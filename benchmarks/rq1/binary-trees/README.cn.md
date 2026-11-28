@@ -38,18 +38,19 @@ camel benchmarks/rq1/binary-trees/model.cml std::fvm --arg max_depth=16
 
 ## 对拍（程序写对了的证据，不是计时）
 
-`max_depth=8` 时本程序的五行 check 值：
+`max_depth=8` 时**参照侧**（官方 python3-2 与 gpp-2，两者逐字相同）的输出：
 
 ```
-stretch tree of depth 8	 check: 511
+stretch tree of depth 9	 check: 1023
 256	 trees of depth 4	 check: 7936
 64	 trees of depth 6	 check: 8128
 16	 trees of depth 8	 check: 8176
 long lived tree of depth 8	 check: 511
 ```
 
-与 CLBG 该深度的参照输出逐行同值；同一规模下与官方 python3-2 的复核放在测量窗口内做（窗口外不跑，
-负载 >10% 的轮次按 `D-1128-207` ④ 整轮丢弃）。
+注意第一行的深度是 **9**（`maxDepth + 1`），不是 8：参照程序的 stretch 树比 long-lived 树深一层。
+本目录的第一版漏了这个 `+1`（写成 depth 8 / check 511），是对拍时对着参照输出抓出来的——所以本行
+以参照侧为准，Camel 侧的同一条命令要在窗口内复核。
 
 **三后端逐字节相同**：`nvm`/`fvm`/`jit` 同一命令三份输出的 sha256 相同 —— 待窗口内补录（本README
 不预先填数字）。

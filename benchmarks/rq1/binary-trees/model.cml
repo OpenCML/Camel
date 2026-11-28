@@ -38,8 +38,10 @@ func run(depth: int, iterations: int) => int {
 func main(max_depth: int) sync {
     let min_depth = 4
     let top = if min_depth + 2 > max_depth then min_depth + 2 else max_depth
+    // The reference's stretch tree is one level deeper than the long-lived one.
+    let stretch_depth = top + 1
 
-    'stretch tree of depth {}\t check: {}'->format<top, check(bottom_up(top))>->println
+    'stretch tree of depth {}\t check: {}'->format<stretch_depth, check(bottom_up(stretch_depth))>->println
 
     let long_lived = bottom_up(top)
 
