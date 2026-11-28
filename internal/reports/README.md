@@ -5,12 +5,42 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：223 页（`<日期>-<主题>.cn.md`）
+## 索引：253 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
+| 2026-11-29 | [`2026-11-29-prl-idle-wake.cn`](2026-11-29-prl-idle-wake.cn.md) — `std::prl` 的空闲停/醒：读数、被否掉的方向、误差棒（交接） |
+| 2026-11-28 | [`2026-11-28-call-typing-order.cn`](2026-11-28-call-typing-order.cn.md) — 调用的定型次序：合并后只剩一个解析器 |
+| 2026-11-28 | [`2026-11-28-each-node-step1.cn`](2026-11-28-each-node-step1.cn.md) — EACH 第 1 步：节点与体区域（交回） |
+| 2026-11-28 | [`2026-11-28-each-node-step2.cn`](2026-11-28-each-node-step2.cn.md) — EACH 节点：第 2 步（两种汇合在 `nvm` 上成立） |
+| 2026-11-28 | [`2026-11-28-each-node-step3-cond.cn`](2026-11-28-each-node-step3-cond.cn.md) — EACH 节点：第 3 步的前半（`if` 是一个区域，`Keep` 保留本轮结果） |
+| 2026-11-28 | [`2026-11-28-editview-block-form.cn`](2026-11-28-editview-block-form.cn.md) — 页：`edit`/`view` 块写法（task-464 施工稿） |
+| 2026-11-28 | [`2026-11-28-pass-as-function-2-3-5.cn`](2026-11-28-pass-as-function-2-3-5.cn.md) — 遍即函数：第 2、3、5 步的改前读数与改动清单 |
+| 2026-11-28 | [`2026-11-28-platform-ci-reds.cn`](2026-11-28-platform-ci-reds.cn.md) — CI 三平台红灯读数（2026-11-28，`develop` = `02208fe542d0`） |
+| 2026-11-28 | [`2026-11-28-refactor-1-graph-in-one-pass.cn`](2026-11-28-refactor-1-graph-in-one-pass.cn.md) — ①「建图一次到位」第一笔：要删什么、换成什么、拿什么比 |
+| 2026-11-28 | [`2026-11-28-refactor-1-progen-roots.cn`](2026-11-28-refactor-1-progen-roots.cn.md) — ①「建图一次到位」的材料：progen 两条坏图读到的子遍顺序与两处根（候选级） |
+| 2026-11-28 | [`2026-11-28-refactor-2-cut-2-write-set.cn`](2026-11-28-refactor-2-cut-2-write-set.cn.md) — 第②件第二刀：写集 —— 「这个值里有没有写者」要有自己的一份事实 |
+| 2026-11-28 | [`2026-11-28-refactor-2-declares-write.cn`](2026-11-28-refactor-2-declares-write.cn.md) — `D-1128-180 ②` 的材料：`declaresWrite` 是"这次访问是写"的唯一说法 |
+| 2026-11-28 | [`2026-11-28-refactor-2-one-effect-fact.cn`](2026-11-28-refactor-2-one-effect-fact.cn.md) — 重构 2「效应事实只有一份」第一笔：要删的清单 / 替换后的形状 / 比对语料 |
+| 2026-11-28 | [`2026-11-28-refactor-3-commit-routine.cn`](2026-11-28-refactor-3-commit-routine.cn.md) — `D-1128-180 ③`（遍即函数）：提交只有一个例程 —— 调用面清单 |
+| 2026-11-28 | [`2026-11-28-refactor-3-pass-names.cn`](2026-11-28-refactor-3-pass-names.cn.md) — 重构③第 2、5 步：遍层按遍名分支——站点清单与归并 |
+| 2026-11-28 | [`2026-11-28-refactor-4-map-is-a-loop.cn`](2026-11-28-refactor-4-map-is-a-loop.cn.md) — 第④件「map 是循环」：第一笔 |
 | 2026-11-27 | [`2026-11-27-a-blocks-root-needs-a-module-the-program-never-imported.cn`](2026-11-27-a-blocks-root-needs-a-module-the-program-never-imported.cn.md) — 块根拿不到「声明它那个算子的模块」：四次推断被读数否证，缺口在语言层 |
+| 2026-11-27 | [`2026-11-27-compound-assignment-name-resolves-to-its-group.cn`](2026-11-27-compound-assignment-name-resolves-to-its-group.cn.md) — `a @= 2`：复合赋值写的名字落到它的算子组上（task-126 收工） |
+| 2026-11-27 | [`2026-11-27-diagnostic-name-or-stage-seven-reds.cn`](2026-11-27-diagnostic-name-or-stage-seven-reds.cn.md) — 七条"诊断名/阶段变了"的红：5 条记录过期、2 条真缺陷 |
+| 2026-11-27 | [`2026-11-27-fifteen-lines-stricter-or-rejected.cn`](2026-11-27-fifteen-lines-stricter-or-rejected.cn.md) — 十五行“变严还是被拒”：七行是缺陷，八行是记录过期 |
+| 2026-11-27 | [`2026-11-27-process-traces-reading.cn`](2026-11-27-process-traces-reading.cn.md) — 过程痕迹：这一笔补的是第五种编号，剩下 511 行是树里已经持有的债 |
+| 2026-11-27 | [`2026-11-27-promotion-24-triage.cn`](2026-11-27-promotion-24-triage.cn.md) — 第二十四次晋级的判词与处置（promo42，钉 P 全快层） |
+| 2026-11-27 | [`2026-11-27-promotion-25.cn`](2026-11-27-promotion-25.cn.md) — 第二十五次晋级（日志里叫 `promo50`）：`new = 0`，可以发布 |
 | 2026-11-27 | [`2026-11-27-report-page-references-and-what-nobody-cites.cn`](2026-11-27-report-page-references-and-what-nobody-cites.cn.md) — 报告页引用：27 条指错目录的改回来了，24 条指向已撤的页，278 页没人引用 |
+| 2026-11-27 | [`2026-11-27-resnet-block-space.cn`](2026-11-27-resnet-block-space.cn.md) — resnet 全批运行的数据块空间：判类（task-77） |
+| 2026-11-27 | [`2026-11-27-the-130-that-no-longer-compile-by-family.cn`](2026-11-27-the-130-that-no-longer-compile-by-family.cn.md) — 第 2 类（“用例不再能编译”，130 行）归族表 |
+| 2026-11-27 | [`2026-11-27-the-reds-by-cause.cn`](2026-11-27-the-reds-by-cause.cn.md) — 快层 531 条红：按根因分类，以及下一刀切哪里 |
+| 2026-11-27 | [`2026-11-27-the-seven-unclear-cards.cn`](2026-11-27-the-seven-unclear-cards.cn.md) — The seven `@unclear` cards, judged one by one |
+| 2026-11-27 | [`2026-11-27-the-shape-of-a-cleanup-list.cn`](2026-11-27-the-shape-of-a-cleanup-list.cn.md) — 批量注释清理先出清单，清单本身要被抽看 |
+| 2026-11-27 | [`2026-11-27-the-twelve-verify-reds-that-are-not-records.cn`](2026-11-27-the-twelve-verify-reds-that-are-not-records.cn.md) — 84 条「校验脚本退出 1」里，只有 12 条要动程序 |
+| 2026-11-27 | [`2026-11-27-two-modifier-tables.cn`](2026-11-27-two-modifier-tables.cn.md) — 两张词表按位置对应，加词必须两处同改 |
+| 2026-11-27 | [`2026-11-27-where-a-graph-lives-and-why-its-frame-record-does-not-move.cn`](2026-11-27-where-a-graph-lives-and-why-its-frame-record-does-not-move.cn.md) — 图住在哪、为什么帧手里那个记录不必跟着搬 |
 | 2026-11-26 | [`2026-11-26-block-identity-hash.cn`](2026-11-26-block-identity-hash.cn.md) — 块身份哈希车道：现在到哪（交接） |
 | 2026-11-26 | [`2026-11-26-ci-develop-two-reds.cn`](2026-11-26-ci-develop-two-reds.cn.md) — Close-of-day Actions run on develop: two reds, one of them a build break |
 | 2026-11-26 | [`2026-11-26-conv2d-shaped-grad-extent.cn`](2026-11-26-conv2d-shaped-grad-extent.cn.md) — `conv2d` 的 `*_shaped` 梯度：步长不整除时，形状静默地少了余数 |
@@ -241,12 +271,36 @@
 - `p0-6-boundary-check-promises-vs-checks.cn.md` — 文件名里没有日期
 - `pending-sum-axis-rank-1.cn.md` — 文件名里没有日期
 
-## 其余页：98 页（文件名不是 `<日期>-<主题>.cn.md`）
+## 其余页：127 页（文件名不是 `<日期>-<主题>.cn.md`）
 
 > 目录里的旧命名页。它们不在上面的两节里，但也不该只靠 `ls` 找，所以一并列出、不并入索引：
 > 索引的条数是 `.cn.md` 页数，这一节单独计数。
 
+- 2026-11-28 `2026-11-28-a-runtime-key-two-paths.md` — 同一个读，两条路：`t.\[k\]` 拒绝运行期键，`:op/access` / `:op/access_key` 接受
+- 2026-11-28 `2026-11-28-array-law-without-a-scalar-int.md` — 疑点查实：没有标量 `int`，就没有 `T=int` 的数组律
+- 2026-11-28 `2026-11-28-bisect-evidence.md` — 二分证据：promo64 那 6 条新红，各自落在哪一笔
+- 2026-11-28 `2026-11-28-cc-blocktail-model-replaced.md` — `cc-blocktail`：模型换了，不是冲突换了
+- 2026-11-28 `2026-11-28-figure1-inline-final.md` — Figure 1（终点版）：inline → cse → algebra，三步各有可见的活，两个入口给出同一张图
+- 2026-11-28 `2026-11-28-revert-and-promotion-record.md` — 撤回与晋级记录（2026-11-28）
+- 2026-11-28 `2026-11-28-shape-legal-wrong-value.md` — "形状合法而数值错"这一类：收口页
+- 2026-11-28 `2026-11-28-task-board-archive.md` — 任务板留底：已完成任务清单（2026-11-28）
+- 2026-11-28 `2026-11-28-task305-stdlib-file-faults.md` — A fault raised inside the standard library names its file, never a line
+- 2026-11-28 `2026-11-28-task318-80-resign.md` — The 80 re-pinned expectations: which route carried the value, and what proves the re-pin is not an emptied test
+- 2026-11-28 `2026-11-28-task364-checkout-lock.md` — 树锁的三层根因：fd 漏进后代、判据只看 pid、输出随本地包装消失
+- 2026-11-27 `2026-11-27-a-compile-step-that-reads-the-programs-exit-code.md` — The exit code the driver gives a `main` that returns a value
+- 2026-11-27 `2026-11-27-a-takes-place-is-text-until-an-error-can-carry-an-origin.md` — 待办：故障的位置今天当文本带，等错误结构能带 `origin` 时升级成 `DiagLabel`
+- 2026-11-27 `2026-11-27-ast-record-stale.md` — The sixteen stale AST rows: expectation out of date, re-recorded
+- 2026-11-27 `2026-11-27-board-prune.md` — Board prune, 2026-11-27 (batch 1)
+- 2026-11-27 `2026-11-27-board-stale-candidates.md` — Stale candidates on the task board, 2026-11-27
+- 2026-11-27 `2026-11-27-build-limit-reading.md` — 构建按进度设限：一次只构建的读数
+- 2026-11-27 `2026-11-27-c2-program-call-design.md` — C2：程序里把一遍当函数调 —— 只读设计（三问三答 + 定稿形状）
 - 2026-11-27 `2026-11-27-ci-develop.md` — 2026-11-27 收工：GitHub Actions 四个工作流在集成尖端上的读数
+- 2026-11-27 `2026-11-27-figure1-cse-algebra.md` — Figure 1 的读数：`cse` 把两处同形合成一颗，`algebra` 才匹配到同一个 `x`
+- 2026-11-27 `2026-11-27-figure1-inline.md` — Figure 1（第二版）：构图不内联，内联之后 cse 才合、algebra 才开火
+- 2026-11-27 `2026-11-27-merge-queue.md` — 合并队列的账（2026-11-27）
+- 2026-11-27 `2026-11-27-promotion-21-new-reds.md` — Promotion 21 — the eight new reds, sorted by what they are
+- 2026-11-27 `2026-11-27-stage3a-graph-readers-closure.md` — 3a 图读者：收口报告（2026-11-27，定稿）
+- 2026-11-27 `2026-11-27-the-thirteen-keys-both-sides-answer.md` — The thirteen keys both sides answer: what each side says, and whether the numbers differ
 - 2026-11-26 `2026-11-26-array-enumerate-zip-range.md` — `array.enumerate` cannot be instantiated: its body calls `zip` with a range
 - 2026-11-26 `2026-11-26-stream-zip-overload.md` — `stream.zip` cannot be called by its own name: it collides with `prelude.zip`
 - 2026-11-19 `2026-11-19-ecoop-pin-2d7c5c3a1.md` — ECOOP 定版测量：`2d7c5c3a1` 上的六计划、(a)(b)(c)、E9 三个数
@@ -314,6 +368,8 @@
 - `opt-cycle-composition-not-found-on-develop.md` — 环：`develop` 上造不出那条用例，以及与之相关的两个计数
 - `order-edge-written-and-judged.md` — 顺序边的「写」与「判」：同一句话、同一处谓词
 - `pass-boundary-effect-order-invariant-in-place.md` — 遍边界效应顺序不变量：已就位，`develop` 上清单为空
+- `pass-op-map-uncovered22.md` — 补 `#op` 覆盖不到的 22 条：分类与结论
+- `pass-op-map.md` — 遍声明 → `#op`：哪些需要显式写
 - `prelude-cache-what-it-can-take.md` — A prelude cache: what it can take, measured
 - `prelude-cost-of-autodiff-rules.md` — 前奏成本：`import autodiff` 现在多编译 `graph` 与 `rewrite`
 - `principles-audit-2026-10-26.md` — 设计原则审计（2026-10-26）
@@ -324,6 +380,8 @@
 - `signature-types-compared-113-differences-and-why-none-is-a-defect.md` — 把签名文字与算子类型逐字比一次：113 条差异，没有一条是参数写错
 - `stale-numbers-in-tonight-reports.md` — 今晚报告里过时的数字：一行一处，带今天的读法
 - `stdlib-blockers.md` — Stdlib drafts not yet integrated: blocker matrix
+- `task-202-debugger-map.md` — task-202 — `GCGraph` / `GraphDraft` in `src/tools`: map for the refactor
+- `task-313-two-stores.md` — 两个事实 store 的逐项对照
 - `tensor-buckets-2026-10-31.md` — 「等第 5 步（外部对象）」的程序按结果类型分桶（2026-10-31，`f80a4cd7e`，原 `lane-census2`，该分支已删；两笔补丁落在 `add32e1c8` 与 `6d535959c`）
 - `tensor-flip-integration.md` — The tensor flip after integrating develop: 292 red, nine SIGSEGVs fixed, rank 0 done, the `var` cell widened, the element type stated at two entries
 - `the-instrument-discipline.md` — 仪器纪律：先确认它存在，再确认它会走到，最后才构建
@@ -337,6 +395,7 @@
 - `vmap-coverage-of-tensor-primitives-2026-11-01.md` — `tensor:*` 原语的 `vmap` 批规则覆盖表（2026-11-01，`lane-m5`）
 - `what-the-derived-chain-place-still-drops.md` — 派生链位还没接上的两处（第三处已修）
 - `when-at-the-call-site.md` — 调用点读 body-less 声明的 `when`：一个静默算错数的缺陷
+- `when-before-the-count.md` — 先读 `when`，再数候选：一个根因、三张脸
 - `where-a-bad-pass-parameter-is-reported.md` — Where a bad pass parameter is reported, and why there is only one place
 - `where-the-forward-replacement-must-live.md` — 前向替换落在哪一层，以及它缺的那一块
 - `where-transpose-stops.md` — 转置今天停在哪儿：四道墙的顺序

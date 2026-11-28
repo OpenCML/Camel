@@ -1,0 +1,87 @@
+# `std::prl` 的空闲停/醒：读数、被否掉的方向、误差棒（交接）
+
+车道 `speed-timing`，工作树 `D:\Projects\Camel-wt\backend-speed`（只读定位在 `Camel-wt\perf`，合并试验在 `backend-speed` 的 `lane/prl-task-granularity`，已撤回）。宿主 `[load]` 22–47 且从不静，全部 wall/cpu 只当量级。
+
+这一页是为了让下一个人**不要重走"任务粒度"那条路**，并且知道在这台机上什么样的差别才值得相信。
+
+## 现读数
+
+```
+kfold（--arg n=440 --arg epochs=200，8 折，并行宽度小）
+  std::fvm  -t 1 / -t 16 ：wall 1.73-1.76 / 1.08-1.13 左右，user 与 sys 同 -t 1，无标度
+  std::jit  同上           ：wall 0.36-0.37，cpu 0.34
+  std::prl  -t 1  ：wall 1.81-1.91  user 1.78-1.82   sys 0.01-0.02   vcsw 15-17
+  std::prl  -t 2  ：wall 3.68-4.19  user 4.50-5.10   sys 1.88-2.54   vcsw 66,962-148,370
+  std::prl  -t 4  ：wall 3.69-8.66  user 4.70-13.36  sys 3.03-18.83  vcsw 221,334-933,873
+  std::prl  -t 16 ：wall 4.53-9.12  user 6.25-13.37  sys 7.48-54.87  vcsw 651,064-1,296,705
+
+monte_carlo（--arg seeds=8 --arg m=1000000，宽度大）
+  std::prl  -t 1  ：wall 1.08-1.25  user 1.06-1.17  sys 0.01-0.02
+  std::prl  -t 16 ：wall 0.61-0.86  user 3.74-5.45  sys 0.02-0.14  vcsw 83-140
+
+strace -f -c（只取次数/占比；耗时被 ptrace 放大，不可用）
+  kfold -t 4 ：futex 80,779-120,781（约 35-40% 是 EAGAIN），sched_yield 251-421
+  kfold -t 16：futex 177,738（其中 65,446 EAGAIN），sched_yield 2,156
+  mc    -t 16：futex 38，sched_yield 2,946
+```
+
+判读：**爆炸只属 `std::prl`**（`fvm`/`jit` 的 `-t 16` 与 `-t 1` 无区别），拐点在 **`-t 2` 就已经出现**。两种程序表现相反——`kfold` 是 `sys` 与 `vcsw` 一起涨、`wall` 也变差（条件变量那一侧：停/醒）；`monte_carlo` 的 `sys` 几乎为零，代价在用户态 `sched_yield`（自旋那一侧）。输出摘要逐配置一致：`kfold` `10667a`、`monte_carlo` `b4e72c`、`mandelbrot_rows` `4c8206`。
+
+## 被否掉的方向：任务粒度
+
+原假设是"一个节点一个 `tf::Task` ⇒ 每任务一次调度动作 ⇒ 停/醒多"，据此把单前驱单后继的节点链合并成一个任务（`taskflow.cpp` 的 `buildRuntimeNodeTasks`，+170/−53，`addEdge` 里跳过同任务自连），任务数下降，读数反而上移：
+
+```
+kfold -t 4  sys 8.3-11.6 → 8.86-18.83   futex 313,719 → 422,203   wall 变差
+kfold -t 16 sys 13.48-35.12 → 46.49-54.87  futex 377,866 → 425,654
+DIGEST 五个配置（fvm1/fvm16/prl1/prl4/prl16）全一致 ⇒ 不是少算
+feat/para -Tier fast：改后 105/105、同尖裸读 105/105 ⇒ 新增红名 0
+```
+
+**改动已撤回**（`git checkout --`，枝干净，无提交）。结论写成"**未分离出收益 + `futex` 次数上升**"：任务数不是主变量，且合并把可并行的相邻节点串成一个任务、并行度下降。
+
+替代假设（待验证，尚未开做）：**停/醒次数 ≈ 进执行器的次数 × 线程数**，与任务数无关。`runOnExecutor`（`src/stdlib/std/prl/taskflow.cpp:1909-1924`）对每个 comprehension 元素调一次 `executor_.run(flow).get()`，从非 worker 线程进入时要唤醒并收拢全部 worker，退出再收一遍；`kfold` 是 8 折 × 200 轮，内层每轮还要 `corun`。
+
+## 误差棒与双峰（判据的唯一依据）
+
+同一份代码（`079ff36cf4`）、同一批、同一把尺子，连跑 6 次 `kfold -t 4`（`[load]` 30–32）：
+
+```
+r=1 wall 5.99 user 8.92 sys 10.26 vcsw 791,778      r=4 wall 4.44 user 5.76 sys 4.31 vcsw 280,944
+r=2 wall 6.14 user 9.24 sys 10.16 vcsw 696,114      r=5 wall 4.60 user 5.87 sys 4.92 vcsw 307,429
+r=3 wall 5.75 user 8.08 sys  9.78 vcsw 785,389      r=6 wall 3.69 user 4.70 sys 3.03 vcsw 221,334
+⇒ wall 3.69-6.14（1.7×）、sys 3.03-10.26（3.4×）、vcsw 22 万-79 万（3.6×）
+⇒ 是**双峰**：三次 ~10 s、三次 ~4-5 s，不是连续噪声
+同一批 strace：futex 80,779 / 94,986 / 91,962（**1.18×**），sched_yield 379-421
+```
+
+跨批次（`[load]` 分别 39–47 / 14–21 / 18–27 / 30–32）同格 `kfold -t 4`：`futex` 12 万 ↔ 42 万，`sys` 3.0 ↔ 18.8 s。**跨批不可比**；`futex` **次数**是同批里最稳的尺子。
+
+因此：`t=4`/`t=16` 的 `sys`、`vcsw` 单次或取中位数都判不出 20–50% 的改善；`t=1`（`sys` 0.01–0.02、`vcsw` 15–17）与 `t=2` 的 `sys`（1.88–2.54 s）稳定，可以当干净判据。
+
+## 代码坐标
+
+```
+src/stdlib/std/prl/taskflow.cpp:1909-1924   runOnExecutor：一次 run 一个 executor，run().get() / corun()
+src/stdlib/std/prl/taskflow.cpp:1503-1576   runScope：sequential 走 runItems，否则取 FlowInstance 池（1511-1520）
+src/stdlib/std/prl/taskflow.cpp:1578-1641   runItems：逐 Item 执行（Leaf/Call/NativeCall/Mark/Branch）
+src/stdlib/std/prl/taskflow.cpp:1643-...    runLinearBody：一条线性体逐节点 executeLinearNode
+src/stdlib/std/prl/taskflow.cpp:2466-2526   buildRuntimeNodeTasks：一个节点一个 tf::Task（**不是主变量**）
+build/taskflow-worker-stack/taskflow/core/executor.hpp（Conan 包在构建期被改写的拷贝）
+  1251-1259 worker 主循环；1321-1352 `_explore_task`（MAX_STEALS=(num_queues()+1)<<1，:1351 yield）；
+  1379-1440 `_wait_for_task`（2PC：prepare_wait → 扫全部 buffer 与 worker 队列 → commit_wait）
+core/nonblocking_notifier.hpp:101/108/123/146/155  两阶段停与自旋里的 yield
+```
+
+`perf` 在本机不可用：`kernel.perf_event_paranoid = 4`，无 `CAP_PERFMON`。`strace -k` 拿不到符号（`camel.real` 无帧指针），停/醒的调用方归因仍缺口。
+
+## 下一步判据（下一轮才能定"共用一次 flow entry"是否成立）
+
+1. **同批交错**：`A1 B1 A2 B2 …` 各 6 次，`kfold -t 4` 与 `-t 16` 两格；比**配对差**（同对相除），并记录每次落在哪个峰（`sys` 10 s 侧 / 4 s 侧）。
+2. 主尺子：`futex` **次数**（同批 1.18×）+ `vcsw`；`sys` 只作旁证；`wall` 只在 `kfold` 上看方向。
+3. 通过条件：`t=4` 的 `futex` 中位配对比值 < 0.7，且**慢峰次数从 3/6 降到 0–1/6**（慢峰次数下降本身即收益，哪怕中位差不够）；`t=2` 的 `sys` 当作拐点是否右移的硬指标。
+4. 语义面：`DIGEST` 全配置一致；`std::prl` 的 `feat`/`para` 与 `feat/compile -Tier fast` 同尖裸读逐名新增 0。
+
+## 边界
+
+本轮只有读数与一次已撤回的试验，没有留在树上的改动。`benchmarks/parallel` 未改（用例需要 `--arg`，用的是 shell 循环 + `/usr/bin/time -v` + `strace -f -c`）。
