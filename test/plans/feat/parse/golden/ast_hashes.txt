@@ -356,11 +356,15 @@ c9f0b6d63b22899a ok benchmarks/lora/lora_mlp.cml
 7894ff86f1170ece ok benchmarks/parallel/cases/collatz_reduce.cml
 0c9a91bb6ee8018b ok benchmarks/parallel/cases/driver_inner.cml
 22aa9fc2408135fe ok benchmarks/parallel/cases/fib.cml
+29bd1fcea7b59075 ok benchmarks/parallel/cases/kfold.cml
+c35cb3daf33c6026 ok benchmarks/parallel/cases/mandelbrot_rows.cml
 9a0d47836dd7b385 ok benchmarks/parallel/cases/map_heavy.cml
 87fcd8cebd09a4e9 ok benchmarks/parallel/cases/map_light.cml
 b3855f1c385a300c ok benchmarks/parallel/cases/map_medium.cml
+cf176f129a0d3a56 ok benchmarks/parallel/cases/markov_chain.cml
 ee356df8f4ae3b3f ok benchmarks/parallel/cases/mc_pi.cml
 0fdd04de4931d055 ok benchmarks/parallel/cases/merge_sort.cml
+8197823d04b6f44f ok benchmarks/parallel/cases/monte_carlo.cml
 9e72cd29ee135973 ok benchmarks/parallel/cases/serial_math.cml
 f93e75150af104ca ok benchmarks/parallel/cases/small_calls.cml
 ee6efd2f05f59d82 ok benchmarks/parallel/cases/tensor_train.cml
