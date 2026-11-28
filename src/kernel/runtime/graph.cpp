@@ -2226,6 +2226,23 @@ template <typename Face> std::vector<gc_node_ref_t> liveNodesWith(const Face &fa
                     }
                 }
             }
+            if (kind == GCNodeKind::Each) {
+                // The ports of its regions are part of it, whether the code reads them or not: the
+                // rounds are the node's, and the element a round is given is the port its region
+                // declares. An element the element expression never reads is still one the round
+                // is handed, so the port is live even with no reader inside the region -- the
+                // walk seeds a LOOP's two regions the same way, and for the same reason. Without
+                // it the subset encode drops the port and writes a kInvalidNodeRef into the
+                // region's port table, which the seal refuses for a control region
+                // (validateRuntimeRegions, "a port the graph does not have").
+                for (auto part : {GCRegionKind::EachCond, GCRegionKind::EachBody}) {
+                    if (const uint32_t region = face.loopRegionOf(current, part); region != 0) {
+                        for (gc_node_ref_t port : face.regionPortsOf(region)) {
+                            pushRoot(port);
+                        }
+                    }
+                }
+            }
             if (kind == GCNodeKind::Brch) {
                 pushRoot(face.joinOf(current));
             } else if (kind == GCNodeKind::Join) {
