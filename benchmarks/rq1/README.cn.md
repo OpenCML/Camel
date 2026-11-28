@@ -38,7 +38,7 @@ RQG1 15 run(s), 15 exit=0, 0 not
 | 日期 | 构建 | 用法 |
 |---|---|---|
 | 2026-11-28 | `out/latest`，revision `d054ae0a4b` | 页上最早的那批数字 |
-| 2026-11-29 | integration 尖 `8f4f068885` 的构建（`out/latest/build-info.json` 的 `revision` 即此值） | "尖构建复核"一段 |
+| 2026-11-29 | integration 尖 `8f4f068885` 的源码；本笔在其上只改 `benchmarks/` 与 `.gitattributes`（`src/` 未改） | "尖构建复核"一段 |
 
 尖构建这一次的 15 条读数与 `d054ae0a4b` 那次**逐条同值**（五个程序各自的 sha256、字节数、三个
 后端一致），也就是说页上的数字在两个构建之间没有漂移。
