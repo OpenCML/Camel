@@ -112,6 +112,15 @@ inline void reportExecPlanCountsAtExit() {
 inline const camel::runtime::ExecPlan &planOf(camel::core::context::Frame &frame) {
     const auto *graph = frame.graph();
     GUARD(graph != nullptr, "an operator ran in a frame that has no runtime graph");
+    static const bool countsOn = [] {
+        const char *want = std::getenv("CAMEL_FVM_COUNTS");
+        const bool on    = want != nullptr && want[0] == '1';
+        if (on) {
+            reportExecPlanCountsAtExit();
+        }
+        return on;
+    }();
+    (void)countsOn;
     static thread_local const void *cachedGraph = nullptr;
     static thread_local std::shared_ptr<const camel::runtime::ExecPlan> cached;
     if (cachedGraph != static_cast<const void *>(graph)) {
