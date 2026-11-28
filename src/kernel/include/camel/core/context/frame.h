@@ -273,6 +273,13 @@ class Frame : public rtdata::Object {
     slot_t *slotBase() { return dynamicArea_; }
     const slot_t *slotBase() const { return dynamicArea_; }
 
+    // The one call this frame handed to another thread whose value it has not read yet
+    // (fastvm.h, FastVMSchedPass::offerCallForFork). The interpreter keeps at most one per frame,
+    // and a slot read asks this word: one load of a field of the frame the read is already about,
+    // which is why the check costs nothing on a run that forks nothing.
+    void *pendingFork          = nullptr;
+    data_idx_t pendingForkSlot = 0;
+
     void printSlotsTo(std::ostream &os) const {
         os << "frame <" << (graph() != nullptr ? graphName() : "(null)") << "> at "
            << mm::formatAddress(this, true) << ":\n";

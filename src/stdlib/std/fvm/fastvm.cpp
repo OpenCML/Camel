@@ -175,22 +175,83 @@ inline void writeCallSlot(Frame *frame, data_idx_t index, slot_t value) {
 
 FastVMSchedPass::~FastVMSchedPass() = default;
 
-void FastVMSchedPass::offerCallForFork(const Bytecode *site, ctx::Frame *callerFrame) {
+bool FastVMSchedPass::offerCallForFork(const Bytecode *site, ctx::Frame *callerFrame) {
     const FastVmForkHook &hook = fastVmForkHook();
     const bool direct          = site->opcode == OpCode::FUNC || site->opcode == OpCode::TAIL;
     camel::runtime::GCGraph *callee = direct ? getFuncExtraRuntimeGraph(site) : nullptr;
+    // One waiting call per thread: a second call is run by its caller, which is what keeps a thread
+    // from chaining one wait after another and, with it, from doing any work of its own
+    // (work-first, design principles 3.6).
+    const bool worth = direct && callerFrame->pendingFork == nullptr && costIsUnbounded(callee);
     const FastVmForkCall call{
         callee,
         direct ? getFuncExtraTargetPc(site) : 0,
         site,
         callerFrame,
         static_cast<uint64_t>(stackDepth_ + nestedCalls_),
-        direct && costIsUnbounded(callee)};
-    // A host that took the call runs that activation on another thread, and the interpreter has
-    // no path that leaves the callee to it: entering it as well would run the call twice.
-    GUARD(
-        !hook.took(hook.host, call),
-        "a fork hook took a call, and the interpreter has no path that leaves the callee to it.");
+        worth,
+        site->result};
+    void *handle = hook.took(hook.host, call);
+    if (handle == nullptr) {
+        // The caller runs the call, in the order a run without a hook had.
+        return false;
+    }
+    callerFrame->pendingFork     = handle;
+    callerFrame->pendingForkSlot = call.resultSlot;
+    return true;
+}
+
+void FastVMSchedPass::joinPendingFork(ctx::Frame *frame, data_idx_t index) {
+    fastVmJoinForkSlot(frame, index);
+}
+
+void FastVMSchedPass::drainPendingFork(ctx::Frame *frame) {
+    fastVmDrainPendingFork(frame);
+}
+
+// The waiting side of a fork. Every slot read asks the frame's own word first, so a run that forks
+// nothing pays one load of a field it is already reading from. One write path for a slot,
+// whichever of the two places the frame keeps it in.
+namespace {
+
+inline void forkWriteSlot(ctx::Frame *frame, data_idx_t index, slot_t value) {
+    if (LIKELY(index > 0)) {
+        frame->slotBase()[static_cast<size_t>(index)] = value;
+    } else {
+        frame->set<slot_t>(index, value);
+    }
+}
+
+} // namespace
+
+void fastVmJoinForkSlot(ctx::Frame *frame, data_idx_t index) {
+    void *handle = frame->pendingFork;
+    if (handle == nullptr || frame->pendingForkSlot != index) {
+        return;
+    }
+    const FastVmForkHook &hook = fastVmForkHook();
+    const slot_t value         = hook.join(hook.host, handle);
+    frame->pendingFork         = nullptr;
+    forkWriteSlot(frame, index, value);
+}
+
+void fastVmDrainPendingFork(ctx::Frame *frame) {
+    if (frame == nullptr || frame->pendingFork == nullptr) {
+        return;
+    }
+    const data_idx_t slot      = frame->pendingForkSlot;
+    const FastVmForkHook &hook = fastVmForkHook();
+    const slot_t value         = hook.join(hook.host, frame->pendingFork);
+    frame->pendingFork         = nullptr;
+    forkWriteSlot(frame, slot, value);
+}
+
+void fastVmAbandonPendingFork(ctx::Frame *frame) {
+    // Not waited for: the run is unwinding and the fault that ends it is the one raised first. The
+    // host still owns the handle and reaps it with the rest of the run.
+    if (frame != nullptr) {
+        frame->pendingFork = nullptr;
+    }
 }
 
 bool FastVMSchedPass::costIsUnbounded(camel::runtime::GCGraph *graph) {

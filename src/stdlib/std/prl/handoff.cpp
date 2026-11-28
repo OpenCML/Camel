@@ -39,14 +39,14 @@ bool hasLoopNode(GCGraph *graph) {
 
 } // namespace
 
-bool hostedCallFork(void *host, const FastVmForkCall &call) noexcept {
+void *hostedCallTake(void *host, const FastVmForkCall &call) noexcept {
     auto *self = static_cast<TaskflowBytecodeHandoff *>(host);
-    self->noteForkCall(call);
-    // The call is not taken yet: the interpreter has no path that leaves the callee to another
-    // thread and joins it where the value is used, so handing the call over would run it twice.
-    // What is settled here is the question the hand-over needs first: is this call one whose cost
-    // the argument decides, and is there a worker with nothing to do?
-    return false;
+    return self->takeCallForFork(call);
+}
+
+slot_t hostedCallForkJoin(void * /*host*/, void * /*handle*/) noexcept {
+    // Nothing is taken yet, so nothing can be waited for: see takeCallForFork.
+    return NullSlot;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -107,6 +107,16 @@ TaskflowBytecodeHandoff::Stats TaskflowBytecodeHandoff::stats() {
         total.calls += interpreter->calls;
     }
     return total;
+}
+
+void *TaskflowBytecodeHandoff::takeCallForFork(const FastVmForkCall &call) noexcept {
+    noteForkCall(call);
+    // The call is not taken yet. The interpreter now has the path that leaves the callee to a
+    // host and joins it where the value is used (fastvm.cpp), and what is left is the host's side
+    // of it: a rooted place for the arguments, a worker to run the activation and a join that
+    // waits for the value. Until that is here, the caller runs the call, in the order it always
+    // did -- the counters below say how many calls were offered and how many could have been.
+    return nullptr;
 }
 
 void TaskflowBytecodeHandoff::noteForkCall(const FastVmForkCall &call) noexcept {

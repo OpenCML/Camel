@@ -92,20 +92,25 @@ struct FastVmForkCall {
     /// (design principles 3.6, the static floor). A call whose callee does not answer this is not
     /// worth a thread of its own -- a task would cost more than the call.
     bool costIsUnbounded = false;
+    /// The caller's slot the callee's result belongs in: the join writes it there, and the first
+    /// instruction that reads that slot is where the caller waits for the callee.
+    data_idx_t resultSlot = 0;
 };
 
 /**
  * Whether a call is run on another thread.
  *
- * `took` answers true when the host took the call: it then runs that activation on another
- * thread and the interpreter must not enter the callee. No host answers true yet, and the
- * interpreter refuses a `true` rather than entering the callee as well and running the call
- * twice. nullptr: the calling thread runs every call itself (std::fvm, std::jit, and a host with
- * no thread to give a call to), which is what a run without a hook did before there was one.
+ * `took` answers with the handle of the activation it took, or nullptr when the calling thread
+ * runs the call itself. A handle is the host's own object: the interpreter only keeps it and hands
+ * it back to `join`, which answers the call's value once the host has it, waiting if it must.
+ * A host that takes a call must therefore be able to answer `join` for every handle it made.
+ * nullptr: the calling thread runs every call itself (std::fvm, std::jit, and a host with no
+ * thread to give a call to), which is what a run without a hook did before there was one.
  */
 struct FastVmForkHook {
-    bool (*took)(void *host, const FastVmForkCall &call) = nullptr;
-    void *host                                           = nullptr;
+    void *(*took)(void *host, const FastVmForkCall &call) = nullptr;
+    slot_t (*join)(void *host, void *handle)              = nullptr;
+    void *host                                            = nullptr;
 };
 
 /// The fork hook of the calling thread (thread-local; hosted.cpp).
@@ -115,6 +120,20 @@ FastVmForkHook &fastVmForkHook() noexcept;
 inline bool fastVmForkInstalled() noexcept {
     return fastVmForkHook().took != nullptr;
 }
+
+/// Waits for the call `frame` handed to another thread and writes its value into the frame's
+/// `index` slot when that is the slot it waits in (fastvm.cpp). Out of line: the readers ask
+/// `frame->pendingFork` first, and that word is null on a run that forks nothing.
+void fastVmJoinForkSlot(ctx::Frame *frame, data_idx_t index);
+
+/// Writes the pending call's value where it belongs, whatever is being read (fastvm.cpp). Called
+/// where a frame may go away.
+void fastVmDrainPendingFork(ctx::Frame *frame);
+
+/// Drops the frame's pending call without waiting for it (fastvm.cpp). Only a run that is
+/// unwinding does this: the fault that ends it is the one raised first, and it never comes out of
+/// another thread.
+void fastVmAbandonPendingFork(ctx::Frame *frame);
 
 /// The graph and entry pc a higher-order operator (map, foreach, ...) calls.
 struct HigherOrderCallSite {
@@ -244,8 +263,22 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     bool saidNoCodeGenerator_ = false;
 
     /// Offers a call to the thread's fork hook (FastVmForkHook) before the interpreter enters the
-    /// callee. Out of line: only a thread with a hook installed reaches it.
-    void offerCallForFork(const Bytecode *site, ctx::Frame *callerFrame);
+    /// callee. Answers whether the call was taken: true means another thread runs it and the
+    /// caller goes on without entering the callee. Out of line: only a thread with a hook
+    /// installed reaches it.
+    bool offerCallForFork(const Bytecode *site, ctx::Frame *callerFrame);
+
+  public:
+    /// Waits for the call this frame handed to another thread and puts its value in the frame's
+    /// `index` slot, when that is the slot it waits in. Called from every slot read, so it is out
+    /// of line and the caller asks the frame's own word first.
+    void joinPendingFork(ctx::Frame *frame, data_idx_t index);
+    /// Puts the value of the pending call where it belongs, whatever slot is being read. Called
+    /// before a frame goes away (a return, the end of a hosted call), so that no caller can read a
+    /// slot after the frame that owned the waiting is gone.
+    void drainPendingFork(ctx::Frame *frame);
+
+  private:
 
     /// Whether a call of `graph` has a cost that no reading of its arguments bounds: the graph
     /// reaches itself through direct calls. Asked once per graph and remembered -- the static

@@ -36,7 +36,8 @@
 /// The fork hook a hosted call installs on its thread (handoff.cpp): every direct call of the
 /// fragment is offered to it, and it answers whether a worker took the call. It answers "the
 /// caller runs it" for now, and it is where the call will be handed to an idle worker.
-bool hostedCallFork(void *host, const FastVmForkCall &call) noexcept;
+void *hostedCallTake(void *host, const FastVmForkCall &call) noexcept;
+slot_t hostedCallForkJoin(void *host, void *handle) noexcept;
 
 class TaskflowBytecodeHandoff {
   public:
@@ -86,7 +87,7 @@ class TaskflowBytecodeHandoff {
         fill(frame);
         ++interpreter.calls;
         const FastVmSafepointScope safepoints({&pollSafepoint, &region});
-        const FastVmForkScope forks({&hostedCallFork, this});
+        const FastVmForkScope forks({&hostedCallTake, &hostedCallForkJoin, this});
         const camel::core::error::DescribedFaultScope describedFaults;
         return interpreter.vm.callHosted(pc, frame, region.thread().callDepth);
     }
@@ -103,8 +104,10 @@ class TaskflowBytecodeHandoff {
     /// Called once, before the run: the pool whose idle workers a call is offered to.
     void setForkWorkers(size_t workers) noexcept { forkWorkers_.store(workers, std::memory_order_relaxed); }
     ForkStats forkStats() const;
-    /// One call the interpreters offered to the fork hook (hostedCallFork, handoff.cpp).
+    /// One call the interpreters offered to the fork hook (hostedCallTake, handoff.cpp).
     void noteForkCall(const FastVmForkCall &call) noexcept;
+    /// Takes a call for another thread, or answers nullptr when the caller runs it.
+    void *takeCallForFork(const FastVmForkCall &call) noexcept;
 
     /// Hosted calls made and interpreters created so far. Exact only once the run has ended
     /// (the counters are per thread and unsynchronised).

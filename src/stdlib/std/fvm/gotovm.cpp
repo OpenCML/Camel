@@ -171,11 +171,17 @@ namespace {
 // storage and do not require type lookup, static-area routing, or slot-0 handling. Keep the rare
 // static/control cases on Frame::get/set so the interpreter preserves the generic semantics.
 template <typename T> inline T fastFrameGet(Frame *frame, data_idx_t index) {
+    if (frame->pendingFork != nullptr) [[unlikely]] {
+        fastVmJoinForkSlot(frame, index);
+    }
     return LIKELY(index > 0) ? fromSlot<T>(frame->slotBase()[static_cast<size_t>(index)])
                              : frame->get<T>(index);
 }
 
 inline slot_t fastFrameGetSlot(Frame *frame, data_idx_t index) {
+    if (frame->pendingFork != nullptr) [[unlikely]] {
+        fastVmJoinForkSlot(frame, index);
+    }
     return LIKELY(index > 0) ? frame->slotBase()[static_cast<size_t>(index)]
                              : frame->get<slot_t>(index);
 }
@@ -313,6 +319,9 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(size_t pc, Frame *root
         opperf::ScopeTimer _timer(bc->opcode);
 
         slot_t result = bc->fastop[0] == 0 ? NullSlot : fastFrameGetSlot(currFrame, bc->fastop[0]);
+        // A call this frame handed to another thread whose value the caller never read: the frame
+        // is about to go away, so its value is written where it belongs now.
+        fastVmDrainPendingFork(currFrame);
         if (currFrame == rootActiveFrame) {
             return CallResult{result, currFrame};
         }
@@ -543,9 +552,6 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(size_t pc, Frame *root
             CAMEL_LOG_DEBUG_S("FastVM", "Executing bytecode: {}", opCodeToString(*bc, context_)));
         opperf::ScopeTimer _timer(bc->opcode);
         fastVmCallBoundarySafepoint();
-        if (fastVmForkInstalled()) [[unlikely]] {
-            offerCallForFork(bc, currFrame);
-        }
 
         const data_arr_t nargs = bc->nargs();
         const data_arr_t wargs = bc->wargs();
@@ -592,7 +598,13 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(size_t pc, Frame *root
         opperf::ScopeTimer _timer(bc->opcode);
         fastVmCallBoundarySafepoint();
         if (fastVmForkInstalled()) [[unlikely]] {
-            offerCallForFork(bc, currFrame);
+            // The host may take this call: another thread then runs the activation, and the caller
+            // goes on to the next instruction and waits where it reads the value. Offered here and
+            // nowhere else -- a direct call is the one call the criterion is about, and the
+            // instruction after it is the caller's continuation.
+            if (offerCallForFork(bc, currFrame)) {
+                NEXT();
+            }
         }
         const data_arr_t srcArgs  = bc->directCallSrcArgs();
         const data_arr_t dstSlots = bc->directCallDstSlots();
@@ -695,9 +707,6 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(size_t pc, Frame *root
             CAMEL_LOG_DEBUG_S("FastVM", "Executing bytecode: {}", opCodeToString(*bc, context_)));
         opperf::ScopeTimer _timer(bc->opcode);
         fastVmCallBoundarySafepoint();
-        if (fastVmForkInstalled()) [[unlikely]] {
-            offerCallForFork(bc, currFrame);
-        }
         const data_arr_t srcArgs  = bc->directCallSrcArgs();
         const data_arr_t dstSlots = bc->directCallDstSlots();
 
