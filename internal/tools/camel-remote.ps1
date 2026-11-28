@@ -584,12 +584,13 @@ if ($FromThisRun) {
 # `gh`. So an unstated -ChangedBase is the develop of the remote whose fetch URL is the upstream
 # repository; a checkout with no such remote keeps `origin/develop`, and a base that does not resolve
 # is still refused, by name, before anything is pushed.
+$changedBaseRef = $ChangedBase
 if (-not $PSBoundParameters.ContainsKey('ChangedBase')) {
     $upstreamRemote = @(git -C $Path remote -v 2>$null) |
         Where-Object { $_ -match '^(\S+)\s+\S*github\.com[:/]OpenCML/Camel(\.git)?\s+\(fetch\)$' } |
         ForEach-Object { ($_ -split '\s+')[0] } |
         Select-Object -First 1
-    if ($upstreamRemote) { $ChangedBase = "$upstreamRemote/develop" }
+    if ($upstreamRemote) { $changedBaseRef = "$upstreamRemote/develop" }
 }
 $cfg = Get-CamelGateConfig -LocalConfig $LocalConfig -ScriptRoot $PSScriptRoot -Override @{
     stateDir         = $StateDir
@@ -2045,23 +2046,23 @@ try {
             # Three different refusals used to read as one: a ref that does not resolve, a ref with
             # no merge-base (a shallow clone, another root's history -- `git diff` answers across
             # that and reports every file), and a diff that failed. Each names itself here.
-            git -C $Path rev-parse --verify --quiet "$ChangedBase^{commit}" 2>$null | Out-Null
+            git -C $Path rev-parse --verify --quiet "$changedBaseRef^{commit}" 2>$null | Out-Null
             if ($LASTEXITCODE -ne 0) {
-                $listProblem = "cannot read $ChangedBase`: it does not resolve to a commit here"
+                $listProblem = "cannot read $changedBaseRef`: it does not resolve to a commit here"
             }
             if (-not $listProblem) {
-                $common = @(git -C $Path merge-base $ChangedBase HEAD 2>$null)
+                $common = @(git -C $Path merge-base $changedBaseRef HEAD 2>$null)
                 $commonOk = ($LASTEXITCODE -eq 0) -and (@($common | Where-Object { "$_".Trim() }).Count -gt 0)
                 if (-not $commonOk) {
-                    $listProblem = "cannot read $ChangedBase`: it shares no merge-base with HEAD (unrelated history, or a shallow clone), so the change against it is undefined"
+                    $listProblem = "cannot read $changedBaseRef`: it shares no merge-base with HEAD (unrelated history, or a shallow clone), so the change against it is undefined"
                 }
             }
             if (-not $listProblem) {
-                $changedList = @(git -C $Path diff --name-only $ChangedBase 2>$null)
-                if ($LASTEXITCODE -ne 0) { $listProblem = "cannot read $ChangedBase`: git diff --name-only against it failed" }
+                $changedList = @(git -C $Path diff --name-only $changedBaseRef 2>$null)
+                if ($LASTEXITCODE -ne 0) { $listProblem = "cannot read $changedBaseRef`: git diff --name-only against it failed" }
             }
         } catch {
-            $listProblem = "cannot read $ChangedBase`: $($_.Exception.Message)"
+            $listProblem = "cannot read $changedBaseRef`: $($_.Exception.Message)"
         }
         if ($listProblem) {
             # What the fallback would have run, counted the way the run reads it: the report has to
@@ -2078,7 +2079,7 @@ try {
             Where-Object { $_ }
         [System.IO.File]::WriteAllText($changedListFile, (($lines -join "`n") + "`n"),
             (New-Object System.Text.UTF8Encoding($false)))
-        Write-Host ("[camel-remote] -Changed: {0} changed file(s) against {1}, listed here for the host" -f $lines.Count, $ChangedBase)
+        Write-Host ("[camel-remote] -Changed: {0} changed file(s) against {1}, listed here for the host" -f $lines.Count, $changedBaseRef)
     }
     # --force: a worktree re-created at another commit (a rebuilt lane, an A/B run) is a
     # non-fast-forward to the same ref name, and without the force the run stopped before it reached
@@ -2360,7 +2361,7 @@ $buildCmd = if ($Config -eq 'Debug') { "npm run debug$stackTraceArg" } else { "n
         # branch, so a selection made there answered "cannot read origin/develop" and the run fell
         # back to the whole fast layer. `CAMEL_TEST_BASE` stays for the sentences the runner prints
         # -- the list is the one taken against that base -- but the list is what it reads.
-        "cd `$R/ && CAMEL_TEST_BASE='$ChangedBase' node scripts/test.js --changed --changed-files '$remoteScratch/changed.txt' --jobs " + "`$CAMEL_JOBS$tierArg$listKnownArg"
+        "cd `$R/ && CAMEL_TEST_BASE='$changedBaseRef' node scripts/test.js --changed --changed-files '$remoteScratch/changed.txt' --jobs " + "`$CAMEL_JOBS$tierArg$listKnownArg"
     } elseif ($planArgs) {
         # No CAMEL_TEST_EXTRA_LIB_DIRS here any more: the install a 26888783c-or-later build writes
         # carries the toolchain's libstdc++.so.6 in its `libs/` and finds it through its own
@@ -2623,11 +2624,11 @@ echo '__CAMEL_REMOTE_GOLDENS_END__'
         # checkout, before anything is transferred.
         if ($checkerSpec.changed) {
             $headSha = "$(& git -C $Path rev-parse HEAD 2>$null)".Trim()
-            $baseSha = "$(& git -C $Path merge-base $ChangedBase HEAD 2>$null)".Trim()
+            $baseSha = "$(& git -C $Path merge-base $changedBaseRef HEAD 2>$null)".Trim()
             if ($headSha -and $baseSha -and $headSha -eq $baseSha) {
                 Write-Host ''
                 Write-Host "[camel-remote] ${checkName}: the base and this tree are the same commit ($($headSha.Substring(0, 10))): there was no change to measure, so nothing was checked" -ForegroundColor Yellow
-                Write-Host "[camel-remote] this checkout's HEAD is already in $ChangedBase, so a diff against it is empty: the check can only pass by measuring nothing. Commit the change you want read (or read it against the commit it adds to) and run this again."
+                Write-Host "[camel-remote] this checkout's HEAD is already in $changedBaseRef, so a diff against it is empty: the check can only pass by measuring nothing. Commit the change you want read (or read it against the commit it adds to) and run this again."
                 Write-Host ''
                 exit 2
             }
@@ -3374,11 +3375,8 @@ echo "HOST_OVERLAP_START=`$(others_now)"
 #
 # Two numbers are left, and neither is a lock. `PLAN_JOBS` is the width a plan run asks for, narrowed
 # by the caller's -Jobs; its cases then take tokens one at a time, so the pool is what actually
-# decides. The build takes the width it gets from the pool at start (see the build stage), which is
-# the same reading one level down.
+# decides. A build takes its tokens the same way, one per compile (see the build stage).
 PLAN_JOBS=16
-# The width a build asks for. The pool decides what it gets; this is the ceiling a build may take.
-BUILD_JOBS=8
 requested_jobs=$Jobs
 budget_jobs() {
     if [ "`$requested_jobs" -lt "`$1" ]; then printf '%s' "`$requested_jobs"; else printf '%s' "`$1"; fi
@@ -3473,16 +3471,9 @@ fi
 if [ '$NoBuild' != 'True' ]; then
     # --- the build, on the token pool ----------------------------------------
     # A build is a set of worker processes like anything else this host runs, so it takes tokens
-    # instead of one of two fixed slots, and the number it takes is the number it compiles at.
-    # take-up-to hands out what is free when the build starts -- at least one, never more than the
-    # request, waiting only while it holds none -- and gives every token back when the build ends.
-    # That is the whole difference from a slot: a build with free tokens beside it could not start,
-    # and the host was idle while a lane queued.
-    #
-    # The width reaches the build as CMAKE_BUILD_PARALLEL_LEVEL, which is how this generator has
-    # always passed it (npm run build -> cmake -> ninja). The pool sets it in the same process that
-    # holds the tokens, because a variable written in this shell does not cross into the command: the
-    # count has to be decided where the locks are.
+    # instead of one of two fixed slots: one token per compile, held while that compile runs. Its
+    # width is therefore whatever the pool can give from moment to moment, the same way a plan run's
+    # cases take theirs one at a time.
     #
     # The build is bounded on progress, not on its total. On a host other work has filled, the pool
     # hands a build the width that is free, and every unit rebuilt at a width of one or two is slow,
@@ -3498,14 +3489,20 @@ if [ '$NoBuild' != 'True' ]; then
     rm -f "`$CCACHE_STATSLOG"
     ninja_log="`$R/build/.ninja_log"
     ninja_before=`$( [ -f "`$ninja_log" ] && wc -l < "`$ninja_log" || echo 0 )
-    build_want=`$(budget_jobs `$BUILD_JOBS)
+    # The width is not decided when the build starts. Each compile takes one token of the pool
+    # before it runs and gives it back when it ends (the compiler launcher, scripts/common.js
+    # getCmakeLauncherFlags), and the generator may start as many jobs as the pool has tokens; a job
+    # waiting for its token holds no CPU. A build that starts while plan runs hold most tokens widens
+    # as soon as they are given back, and a full rebuild uses every token nobody else is using.
+    build_width="`${CAMEL_TOKENS:-24}"
+    echo "HOST_BUILD_JOBS=`$build_width"
     build_started_ns=`$(date +%s%N)
     build_idle_limit=1200
     build_total_limit=10800
     build_progress=`$(mktemp)
 # `6>&-` for the reason beside the reporter above: the token wrappers under this build are the
     # processes that were still holding the checkout lock a day after their run died.
-    CAMEL_TOKEN_CLASS='$buildTokenClass' setsid bash -c 'bash "`$1/internal/tools/host-tokens.sh" take-up-to "`$2" -- $buildCmd 2>&1 | tee "`$3"; exit "`${PIPESTATUS[0]}"' _ "`$R" "`$build_want" "`$build_progress" 6>&- &
+    CAMEL_TOKEN_CLASS='$buildTokenClass' CAMEL_COMPILE_TOKENS="`$R/internal/tools/host-tokens.sh" CMAKE_BUILD_PARALLEL_LEVEL="`$build_width" setsid bash -c '$buildCmd 2>&1 | tee "`$1"; exit "`${PIPESTATUS[0]}"' _ "`$build_progress" 6>&- &
     build_pid=`$!
     build_stopped=''
     while kill -0 "`$build_pid" 2>/dev/null; do
