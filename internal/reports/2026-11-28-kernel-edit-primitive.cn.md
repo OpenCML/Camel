@@ -154,15 +154,47 @@ gc_node_ref_t addRegionPorts(runtime::GraphDraft &, uint32_t region,
 
 **要随合并删掉的注释**：`pullback.cpp:1350-1352`（"the other two writers of a branch in this tree"）、`rule_expand.cpp:1078`（点 `split.cpp#buildHalfBranch` 与 `jvp.cpp`'s lift）。它们把 8 处数成了 3 —— 这次合并不是"又多了一种写法"，是**把数错的那个数消灭掉**。
 
-### 5.5 判据（两条机械的，落代码时逐条贴读数）
+### 5.5 判据：一条性质、三条代理（落代码时逐条贴读数）
 
-1. `git grep -n 'addBrchNode\|addJoinNode' -- src modules` 除内核实现（`src/kernel/runtime/draft_construct.cpp:273/288`）与声明（`src/kernel/include/camel/runtime/draft.h:825/828`）外**为 0**；编译侧包装 `draft_graph_builder.h:146/149` 可保留，但必须是原语的转发而不是自己造。
-2. `git grep -n 'placeholder\|armCount == 0' -- src/compile/src/gir/builder_control.cpp` 里**不得出现"绕过原语"的写法**。今天该文件唯一的 `placeholder` 在 `:4631`，说的是 `void[]` 的**类型占位**，不是分支占位 —— 落实现时要把这两件事分开写，否则判据 2 会误报。
+**性质**：能把一个 `Brch` 与一个 `Join` 配成对的代码路径**只有一条** —— 原语；一对分支**只在收尾时**存在。
+
+**代理 1**（今天要清零的是七个文件里的 16 行）：
+```
+git grep -n 'addBrchNode\|addJoinNode' -- src modules
+```
+除内核实现（`src/kernel/runtime/draft_construct.cpp:273/288`）与声明（`src/kernel/include/camel/runtime/draft.h:825/828`）那 4 行、编译侧包装 6 行外**为 0**。今天的 16 行分布：`split.cpp` 2、`walk.cpp` 4、`pullback.cpp` 2、`defunctionalize.cpp` 2、`jvp.cpp` 2、`rule_expand.cpp` 2、`builder_control.cpp` 2。包装 `draft_graph_builder.h:146/149` 可保留，但必须是原语转发，不是自己造。
+
+**代理 2**（今天 5 行，其中 2 行代码、3 行文字）：
+```
+git grep -n 'setBrchJoin' -- src modules
+```
+今天实测（`op-names` 枝尖，逐行）：
+```
+src/kernel/include/camel/runtime/draft.h:1217          void setBrchJoin(brch, join);      ← 声明，保留
+src/kernel/runtime/draft_regions.cpp:63                实现                              ← 保留
+src/stdlib/test/broken_boundary.cpp:167                draft.setBrchJoin(brch, other);   ← 故意造不一致的 draft 去测编码器
+src/kernel/include/camel/runtime/graph_ref_check.h:46  （注释：那种情形应先 setBrchJoin）
+src/stdlib/test/include/camel/passes/test/broken_boundary.h:61  （注释：fixture 的说明）
+```
+落代码后这 5 行**一行都不多**：声明与实现保留，两处注释随 fixture 一起改字，唯一的调用点是那个故意造坏图的 fixture。
+为什么必须有这一条：`setBrchJoin` 是"造完之后把 `Brch` 指到某个 `Join`"的带类型写法，它能造出半截分支，而代理 1 的 grep **抓不到它** —— 一条判据只按加法入口去数，就会被一个 setter 绕过。
+
+**代理 3**（前端没有例外分支）：
+```
+git grep -n 'placeholder\|armCount == 0' -- src/compile/src/gir/builder_control.cpp
+```
+该文件今天唯一的 `placeholder` 在 `:4631`，说的是 `void[]` 的**类型占位**，与分支占位无关；落实现时这两件事**分开写**，否则这条会误报。
+
+**三条代理都过 ≠ 性质成立**。代理是"今天已知的入口都关了"的读数，性质是"只有一条路"的断言：有人在别处新写一个 setter（或直接往 payload 里写 `GCBrchBody`），三个 grep 仍可以为 0。所以落代码时**另要一条守性质的断言**（提交时检查"每个 `Brch` 的 join 都由 `finishBranch` 写成"，而不是只数拼写）。这页最该防的就是"代理绿了、性质没了"。
+
+**两层检查，别把收尾那道当唯一一道**：`docs/cli.md:512` —— 每次提交的图（含前端编码）在 **release 构建里也**做结构校验，其中就有 `BRCH`/`JOIN` 的臂数与其它交叉引用，违规是 `RuntimeDiag::PassInternalError`。所以收尾那道是**早、且点名**的，提交那道是**兜底**；"删掉收尾检查也没事"是错的 —— 兜底只保证图不自相矛盾，不保证调用方知道自己漏了收尾。
 
 ### 5.6 占位路径的用例：覆盖有、点名没有
 
 - `Builder::buildBranch` 今天有 **16 个调用点**（`builder_control.cpp:1209/1276/1364/1512/1876/1947/2020/2049/2057/2078/2097/4207/4350`、`builder_enum.cpp:604/613`、`builder_generator.cpp:505`）：任何 `if`/`match`/`??` 都走"先开始后加臂"，valueless 分支在 `:1875-1876`。
 - 要补的不是"再来一个 if"，而是把**"先开始、后加臂"钉住**的最小用例：一个 `if` 无 else（valueless）+ 断言 gir 里该 Join/Brch 的 `armCount` 与类型 —— 进 `test/plans/feat/compile/branch_exit.plan.toml`（已有 `unused_arm_exit`/`used_arm_exit`/`unused_arm_exit.wno`/`unused_arm_exit.werror` 四条）。
+- **断言文本先读真输出再写**：`std::gir` 的节点行是 `label="…", type="BRCH"` 形（`test/plans/feat/compile/collections.plan.toml:515` 断的就是 `type="BRCH"`），但全仓**没有一处计划断言过 gir 里的臂数**，`test/goldens/` 在这棵树上是空的（快照跑出来才有）。落那一笔时先实跑那个 `if` 无 else 的程序，把该 `Join`/`Brch` 的那一行 `std::gir` **原文**抄进页与提交里当固定文本 —— 后来人拿它比，不必再猜字段。
+- 用例只断**公开可观察**的事（程序的输出与退出码、`std::gir` 打出来的文本），不断言任何内部 API；它并进落代码那一笔，并在**改前基 `0a0a3c2b59` 与改后**各跑一次、两处都 `[PASS]` 才算守护（改前若红，说明它断的不是今天的行为，改写或撤，不硬塞）。
 
 ### 5.7 基线读数（`0a0a3c2b59`，三组、逐名）
 
