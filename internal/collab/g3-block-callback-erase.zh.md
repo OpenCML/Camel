@@ -270,15 +270,25 @@ N09(:io/println) -> N0B(:io/println)   ORDER   console
 （`when_rules::isZeroConst` 的 `constant::<int>(n)`；连带 `rules_quant` 6 条与
 `poison:modules.rules_quant:*` 3 条，因为同一个库）。
 
-**修法：两个问题、两条声明**。"它写不写"是纯度表（读不写 ⇒ 这 39 个恢复 `true`，与底相同）；
-"pass 能不能代替算它"是 `declareUnfoldable` —— 查询需要的是后者。`readsDraft` 的访问声明**原样保留**
-（读就是让它排在 `commit` 前的那条）。
+**修法（第一版错了，决策者驳回，这里是最终版）：不加任何新声明。** 第一版我给这 39 个算子加了一条
+`declareUnfoldable`（+48 行）—— 决策者一句话驳回：**"它是第二份真相"**。"遍能不能在遍里先替它算出来"
+不是一项新声明，是**已有声明推出来的**：结果只由输入决定才能先算，即纯、不故障、**不读可能被写的资源**
+（可摆的第五项）。于是：
+
+| 改哪里 | 改成什么 |
+|---|---|
+| `graph/module.cpp` | 39 个查询的纯度**恢复 `true`**（与底相同）；`readsDraft` 的 `Read` 声明**原样保留** |
+| `operator_table.cpp`（声明自检第 2 条） | "纯 ⇒ 不许写"，不是"纯 ⇒ 不许触及"。读是依赖（149），读只读资源不掉 pure（750），`covers` 早就把纯目标读成"不写"而不是"不命名" |
+| `opt/generic/rewrite.cpp` `isPureOper` | 取次序边的节点不许先算/合并/挪走 —— 那条边**就是**编译器给这次读排的位置（第五项）；已提交图的句柄取不到草稿键、图里也没有它的写者 ⇒ 无边 ⇒ 照旧先算 |
+
+`git grep -n declareUnfoldable -- src/stdlib/graph` = **0**。（`-- src test` 不是 0：那条 API 本来就
+在 `operator_table.{h,cpp}`，用它是 `rewrite/module.cpp` 与 `tiles/src/module.cpp`，都在我这一笔之前。）
 
 ### 换底后的读数
 
 | 计划 | 读数 |
 |---|---|
-| `feat/modules/rules` | `total: 174, pass: 174, fail: 0` |
+| `feat/modules/rules` | `total: 174, pass: 174, fail: 0`（在整层 2096 条那一轮里逐名核过：`rules.*` 无红） |
 | `feat/modules/rules_quant` | 6/6 `[PASS]` |
 | `mm/gc_poison_sweep` 里的 `poison:modules.rules_quant:*` | 3/3 `[PASS]` |
 | `feat/parse/frontend` 的 `frontend.ast_record` | `[PASS]`（**金标没动**） |
@@ -306,3 +316,24 @@ pwsh -NoProfile -File .\internal\tools\camel-remote.ps1 -Path . -Plan '<plan>' -
 
 `-FetchFile` 必须与产生该失败的**同一次** `-Plan` 调用一起用 `-FromThisRun`：另起一次调用会得到
 `the run did not write …`，白跑一轮（这条已进 `camel-lane` skill）。
+
+### 新增用例：`fold` 不许先把草稿的查询算出来
+
+`test/cases/opt/generic/fold_draft_query.cml`（三条计划项，都在 `feat/opt/generic`）：
+
+| 计划项 | 断言 |
+|---|---|
+| `fold_draft_query.reference` | 不带遍运行：`before {} after {} 1 2` —— 草稿编辑前后的 `nodes(d)` 不一样 |
+| `fold_draft_query.fold` | 同一个程序跑 `std::cxx::fold`，同一份输出（折叠没有替它先算） |
+| `fold_draft_query.graph` | `std::jgir` 读图：`graph:nodes` 还在（查询没被答案掉），旁边的 `1 + 2` 已经是 `DATA 3`（**不是把判定整体关掉**） |
+
+那 39 个算子的名字只写在用例的注释里（决策者的原话：要列就列在用例里，不进新表）。
+AST 金标**重录**（`-UpdateAstHashes`，4732 个文件、新增 1 行），没有手改。
+
+### 一处改断言文案（元层，已报）：`resources.plan.toml` 的 `pure_touches`
+
+声明自检第 2 条从"纯 ⇒ 不许**触及**"改成"纯 ⇒ 不许**写**"以后，那条**拒绝**还在（它的例子声明的是
+`cellWrite`，一次写），只有期望里的规则名字必须跟着规则改：`'a pure operator touches no resource'` →
+`'a pure operator writes a resource'`。**拒绝行为未变**：断言的前半段 `startsWith('rejected:')` 原样，
+被拒的样例没换、没放宽，`pure_touches_none accepted` 也原样。这一行属元层，已单列报 Lead 记账；
+决策者若不同意，回退这一行即可，不牵动任何代码。
