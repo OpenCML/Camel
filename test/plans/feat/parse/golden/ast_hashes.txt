@@ -3500,6 +3500,7 @@ a45e497f0bee295a ok test/cases/modules/optim/pass_imported_name.cml
 dff8026a6da83c18 ok test/cases/modules/optim/unknown_optimizer.cml
 4b7cd39eaf2cbe2d ok test/cases/modules/optim/unknown_optimizer_update.cml
 1f958c984acfc3a1 ok test/cases/modules/optim/written_dtype_exact.cml
+8b4194bacff80cd0 ok test/cases/modules/pass_as_value/churn.cse_after_allocations.cml
 710c423912ae3ca0 ok test/cases/modules/pass_as_value/cse_call.cml
 9885aa5f6fab3c5e ok test/cases/modules/pass_as_value/cse_call_cli.cml
 c513f4d9ce862327 ok test/cases/modules/pass_as_value/take_cse.cml
