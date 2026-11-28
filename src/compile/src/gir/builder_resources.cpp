@@ -1374,9 +1374,16 @@ void Builder::orderEffectsOnOneResourceIn(DraftGraphBuilder *graph) {
             continue;
         }
         const node_handle_t node = draft.ref(id);
-        // Only an effect carries the ordering ("两端都是效应节点或可能出故障的节点", 4.6), and a
-        // node the model lets a pass arrange freely carries none.
-        if (!isEffectNode(graph, node) || !nodeTakesAnOrder(node)) {
+        // An effect carries the ordering ("两端都是效应节点或可能出故障的节点", 4.6), and so does a
+        // node that declares an access to a resource: a pure query of a draft writes nothing, so
+        // `isEffectNode` answered no and the read was free to run after the `commit` that ends the
+        // draft. D-1128-117: an edge sits on effects, on nodes that may fault, or on nodes that
+        // access a resource a write reaches; `nodeTakesAnOrder` is the one answer to the last two.
+        const bool declaresAccesses =
+            nodeKindOf(node) == runtime::GCNodeKind::Oper &&
+            operIdOf(node) != camel::core::kNoOper &&
+            camel::core::OperatorTable::instance().declaresAccesses(operIdOf(node));
+        if ((!isEffectNode(graph, node) && !declaresAccesses) || !nodeTakesAnOrder(node)) {
             continue;
         }
         std::vector<std::string> valueKeys;
