@@ -130,13 +130,6 @@ inline OperatorCallSite siteOfNode(
     return OperatorCallSite{*owner, frame, node, owner};
 }
 
-inline OperatorCallSite siteOfSlot(
-    camel::core::context::Frame &frame, camel::runtime::gc_data_idx_t result,
-    const std::shared_ptr<const camel::runtime::ExecPlan> &owner) {
-    // The owner is kept on the site: an owner replaced between here and the rows being applied
-    // would leave the rows naming a plan the store freed.
-    return OperatorCallSite{*owner, frame, owner->refNodeOfSlot(result), owner};
-}
 /// Runs `call`, then the rows the plan has at the call's position, and answers what the operator
 /// produced. A back end that runs bytecode has not published the value into its slot yet (it does
 /// so after this returns), so the value the callable answers is handed to the rows rather than read
