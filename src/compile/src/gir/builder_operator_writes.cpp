@@ -632,9 +632,10 @@ node_handle_t Builder::ssaAssignmentOf(const GCT::node_ptr_t &gct) {
     } else {
         // The name stands for the value the write gave: the binding is replaced, and the node it
         // stood for before keeps none (a read of it is a read of the old value, and that value is
-        // no name of the program any more). The declaration is carried over, so a cell made later
-        // still points at the place the program declared the name.
-        VersionBinding next{contextEpoch_, versionBound->decl, name};
+        // no name of the program any more). The declaration and the declaring context's region are
+        // carried over, so a cell made later is made where the declaration is and points at the
+        // place the program declared the name.
+        VersionBinding next{contextEpoch_, versionBound->decl, name, versionBound->region};
         versionBound_.erase(versionNode);
         rebindNode(name, value);
         versionBound_[value] = std::move(next);

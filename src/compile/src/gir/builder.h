@@ -1127,6 +1127,10 @@ class Builder {
         uint32_t epoch = 0;
         GCT::node_ptr_t decl;
         std::string name;
+        /// The region the declaring context inserts into. The cell is made there and not where the
+        /// use that asks for it stands: a use inside an arm stands in the arm's region, and a
+        /// `:var/new` there is one the body's `:var/get` may not read (the branch-arm invariant).
+        uint32_t region = 0;
     };
     std::unordered_map<node_handle_t, VersionBinding> versionBound_;
     /// Raised where a context other than the declaring one begins: an arm's body, a loop's body,

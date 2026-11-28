@@ -666,9 +666,25 @@ node_handle_t Builder::materializeCell(node_handle_t version) {
     GUARD(binding != nullptr, "Only a version a `var` name stands for can be made a cell.");
     const std::string name   = binding->name;
     const GCT::node_ptr_t at = binding->decl;
+    const uint32_t home      = binding->region;
     // The cell the declaration would have made: `:var/new` over the version the name stands for
     // now. From here on every read of the name reads the cell and every write stores into it.
+    //
+    // It is made in the region the declaration's context inserts into, not where the use stands: a
+    // use inside an arm stands in the arm's region, and a cell there is one the body's own read may
+    // not be read from afterwards (the branch-arm invariant). Where the two agree -- every use that
+    // does not cross a branch, and every use that crosses a loop or a graph -- this changes
+    // nothing.
+    auto &draft         = currGraph_->transaction().edit();
+    const uint32_t here = draft.insertRegion();
+    const bool move     = home != 0 && home != here;
+    if (move) {
+        draft.setInsertRegion(home);
+    }
     node_handle_t cell = newVariable(version);
+    if (move) {
+        draft.setInsertRegion(here);
+    }
     versionBound_.erase(version);
     rebindNode(name, cell);
     if (at != nullptr) {

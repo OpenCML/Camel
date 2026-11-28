@@ -538,9 +538,13 @@ node_handle_t Builder::visitNRefNode(const GCT::node_ptr_t &gct) {
         originNames_.try_emplace(bound, ident);
     }
     if (success && lazyValue) {
-        // The name stands for the value it was given, in the epoch it was given in. A use in
-        // another epoch makes the cell then.
-        versionBound_[bound] = VersionBinding{contextEpoch_, gct, ident};
+        // The name stands for the value it was given, in the epoch it was given in, and the region
+        // this context inserts into is where the cell is made if a use ever leaves it.
+        versionBound_[bound] = VersionBinding{
+            contextEpoch_,
+            gct,
+            ident,
+            currGraph_ != nullptr ? currGraph_->transaction().edit().insertRegion() : 0u};
     }
     if (!success) {
         diags_->of(SemanticDiag::Redeclaration).atOrigin(gct->origin()).commit(ident);
