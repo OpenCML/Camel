@@ -539,6 +539,18 @@ ResourcesTestPass::apply(const camel::runtime::Program *program, std::ostream &o
             .accesses = {cellWrite},
             .result   = ResultAlias{.kind = ResultAlias::Kind::Same}});
     attempt(os, "pure_touches", "semtest:pure", ResourceSpec{.accesses = {cellWrite}});
+    // A read is a dependency, not an effect (design principles 3.3 "效应就是写"; 750, "读图是对只读
+    // 资源的一次访问，不影响 pure"): a pure operator that says where it reads and writes nothing
+    // states a declaration, not a contradiction. This is the shape a query of a draft has
+    // (`graph/module.cpp`: a `Read` of `graph::draft`), and the reason the refusal above names a
+    // *write* rather than a touch.
+    table.set("semtest:pure_read", {.pure = true});
+    attempt(
+        os,
+        "pure_reads",
+        "semtest:pure_read",
+        ResourceSpec{
+            .accesses = {operandAccess(ResourceClass::Handle, 0, AccessMode::Read, kStream)}});
     attempt(os, "effectful_touches_nothing", "semtest:io", ResourceSpec{});
     attempt(
         os,
