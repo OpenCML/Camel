@@ -2,6 +2,8 @@
 
 `list_sha=ac8288b4f2895df5a0dea5755a4b22c8d81e680524619f61cabc04b98c893f8b`
 
+**这一页的数字是 2026-11-16 的一次测量，之后没有复测。** 348 这个分母随 `S3b`/`S4b` 的落地会变（`docs/roadmap.cn.md` 的 N 车道），读之前先按当天的口径重测一次（`scripts/check-capture-census.mjs`），不要把这里的数当现值：这一页保住的是**分类与判据**，不是那个数。
+
 口径就是 `scripts/check-capture-census.mjs` 的口径：`test/cases/` 下所有 `.cml`，排序；`files=3853
 listed=3853 counted=2688`，`var_new=348`、`var_new_empty=44`、`cell_typed_nodes=1922`。本页把这 348 个按
 「它为什么存在」拆开，并对每一类回答一句：**建图时直接构造 SSA（名字→当前值映射、赋值改映射、JOIN 与循环头放 φ）

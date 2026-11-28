@@ -10,7 +10,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "core"
-desc = "test::resources (test-only): one rejected declaration per rule of check 5 (an access of unknown class, an ambient resource without a name, a named variable, an ambient resource bound to an operand and a variable bound to none, an operator bound to a capture, a same result without its operand, a pure operator that touches something, an effectful one that touches nothing, an external effect for a state-only operator, an ambient allocation, an access bound to the operand that carries a function operand), the two sources of a node's effect accepted together (an operator's own accesses and its function operand's, design principles 3.3), the refinement of an operator its traits count as external, the minor version a declaration of resources adds to an existing record; the bounds of mapped regions and which overlap. In the program: assignments write their cell, reads read it, a var parameter, a handle a closure captures and writes and a recursion (a fixpoint) carry the access to the caller's cell, an array sorted in place is *not* an object read and written -- the `rmw object (any)` the footprint used to carry was the front-end in-place rewrite's own detail, and in-place is unobservable (design principles 10.5), so a program written by value has no access to an array object in its footprint -- the generator, the console and the file system are ambient and external; pairs that conflict are ordered by data or by control edges, the arms of a branch are not a pair, and the program's output is unchanged. The closure's footprint is found by what it says rather than by its graph number, which counts the graphs every compiled module created before it."
+desc = "test::resources (test-only): one rejected declaration per rule of check 5 (an access of unknown class, an ambient resource without a name, a named variable, an ambient resource bound to an operand and a variable bound to none, an operator bound to a capture, a same result without its operand, a pure operator that writes something, and a pure operator that only reads is accepted (a read is a dependency, design principles 3.3), an effectful one that touches nothing, an external effect for a state-only operator, an ambient allocation, an access bound to the operand that carries a function operand), the two sources of a node's effect accepted together (an operator's own accesses and its function operand's, design principles 3.3), the refinement of an operator its traits count as external, the minor version a declaration of resources adds to an existing record; the bounds of mapped regions and which overlap. In the program: assignments write their cell, reads read it, a var parameter, a handle a closure captures and writes and a recursion (a fixpoint) carry the access to the caller's cell, an array sorted in place is *not* an object read and written -- the `rmw object (any)` the footprint used to carry was the front-end in-place rewrite's own detail, and in-place is unobservable (design principles 10.5), so a program written by value has no access to an array object in its footprint -- the generator, the console and the file system are ambient and external; pairs that conflict are ordered by data or by control edges, the arms of a branch are not a pair, and the program's output is unchanged. The closure's footprint is found by what it says rather than by its graph number, which counts the graphs every compiled module created before it."
 kind = "behavior"
 case = "../../../cases/resources/effects.cml"
 args = ["${case}", "test::resources"]
@@ -40,7 +40,7 @@ for (const [check, reason] of [
   ['variable_unbound', 'only an ambient resource is named by no operand'],
   ['operator_bound_to_capture', "an operator's access is bound to an operand, not a capture"],
   ['same_without_operand', 'a result that is same names its operand'],
-  ['pure_touches', 'a pure operator touches no resource'],
+  ['pure_touches', 'a pure operator writes a resource'],
   ['effectful_touches_nothing', 'an operator that is not pure touches, allocates or affects something'],
   ['external_against_state_only', 'its traits give it no external effect'],
   ['allocates_ambient', 'an operator allocates a variable, an object, a handle or a foreign resource'],
@@ -54,6 +54,7 @@ for (const [check, reason] of [
 }
 for (const l of [
   'RESOURCES valid accepted', 'RESOURCES refines_external accepted', 'RESOURCES pure_touches_none accepted',
+  'RESOURCES pure_reads accepted',
   'RESOURCES unnamed_effect_declared accepted',
   'RESOURCES union_of_accesses_and_function_operand accepted',
   'RESOURCES var_param_written accepted', 'RESOURCES late_declared accepted',

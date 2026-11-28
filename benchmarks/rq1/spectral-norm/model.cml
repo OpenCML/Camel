@@ -1,0 +1,57 @@
+/**
+ * spectral-norm, the CLBG workload in the language's own spelling.
+ *
+ * `n` is read at run time (`--arg n=500`). The output is the CLBG program's: one line, the spectral
+ * norm of the 10-step power iteration, printed with nine decimals.
+ *
+ * The arrays are written in place: each `out[i] = ...` replaces the array the name holds, which is
+ * what a reused buffer is spelled like here.
+ *
+ * Run: camel benchmarks/rq1/spectral-norm/model.cml std::fvm --arg n=500
+ */
+
+import { sqrt } from math
+
+/** The matrix the benchmark is named for: 1 / ( ((i+j)*(i+j+1)/2) + i + 1 ). */
+func a(i: int, j: int) => float {
+    let ij = i + j
+    return 1.0 / float((ij * (ij + 1)) / 2 + i + 1)
+}
+
+/** out[i] = sum_j a(i, j) * v[j] */
+func multiply_av(v: float[], n: int, var out: float[]) => int {
+    return loop i = 0 while i < n do {
+        let s = loop j = 0, acc = 0.0 while j < n do (j + 1, acc + a(i, j) * v[j])
+        out[i] = s.1
+        i + 1
+    }
+}
+
+/** out[i] = sum_j a(j, i) * v[j] */
+func multiply_atv(v: float[], n: int, var out: float[]) => int {
+    return loop i = 0 while i < n do {
+        let s = loop j = 0, acc = 0.0 while j < n do (j + 1, acc + a(j, i) * v[j])
+        out[i] = s.1
+        i + 1
+    }
+}
+
+func main(n: int) sync {
+    let rounds = 10
+    var u: float[] = (0 .. n)->map<func (i: int) => float { 1.0 }>
+    var v: float[] = (0 .. n)->map<func (i: int) => float { 0.0 }>
+    var tmp: float[] = (0 .. n)->map<func (i: int) => float { 0.0 }>
+
+    loop k = 0 while k < rounds do {
+        multiply_av(u, n, tmp)
+        multiply_atv(tmp, n, v)
+        multiply_av(v, n, tmp)
+        multiply_atv(tmp, n, u)
+        k + 1
+    }
+
+    let bv = loop i = 0, acc = 0.0 while i < n do (i + 1, acc + u[i] * v[i])
+    let vv = loop i = 0, acc = 0.0 while i < n do (i + 1, acc + v[i] * v[i])
+
+    '{:.9f}'->format<sqrt(bv.1 / vv.1)>->println
+}

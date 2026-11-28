@@ -804,9 +804,9 @@ Builder::compositeDataInType(const data_ptr_t &data, Type *type, const GCT::node
     // extent, or a target that states none, is still taken as it was).
     const bool positionStatesWhatTheValueLeavesOpen = [&] {
         // The position is asked the same question as the source below: an extent can only be
-        // stated by an array, and `type` reaches here for every composite target (`:823`'s guard
-        // comes after this answer, not before it), so a tuple or a struct is answered "no" here
-        // instead of being read as an array.
+        // stated by an array, and `type` reaches here for every composite target
+        // (`TypeCode::Array`'s guard comes after this answer, not before it), so a tuple or a
+        // struct is answered "no" here instead of being read as an array.
         const auto *target =
             type->code() == TypeCode::Array ? tt::as_ptr<ArrayType>(type) : nullptr;
         const auto *source =

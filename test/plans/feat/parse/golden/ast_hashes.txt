@@ -371,6 +371,11 @@ f93e75150af104ca ok benchmarks/parallel/cases/small_calls.cml
 ee6efd2f05f59d82 ok benchmarks/parallel/cases/tensor_train.cml
 fb47f1d0ad4fbbba ok benchmarks/resnet/model.cml
 9298ac73c8e99225 ok benchmarks/resnetbn/model.cml
+0c71a35242700ec5 ok benchmarks/rq1/binary-trees/model.cml
+d9da67af166ee5ce ok benchmarks/rq1/fannkuch-redux/model.cml
+e07d576a4ec64f5d ok benchmarks/rq1/mandelbrot/model.cml
+9c82ecead4d481cb ok benchmarks/rq1/nbody/model.cml
+e1dce2f430b71852 ok benchmarks/rq1/spectral-norm/model.cml
 8674af8d1ebc7143 ok benchmarks/tools/onnx_capabilities.cml
 56c32db419d7e9bc ok benchmarks/transformer/model.cml
 335921afa290259f ok benchmarks/transformer4/model.cml
