@@ -42,3 +42,5 @@ camel benchmarks/rq1/spectral-norm/model.cml std::fvm --arg n=500
 计时表**。
 
 **三后端逐字节相同（已实测，正确性层，不受负载影响）**：同一命令 `--arg n=100` 在 `std::nvm`/`std::fvm`/`std::jit` 上输出相同 —— sha256 `74D5D52A4AA3B77C0C03553B476829A894351BE580ECB6919C74C6FBB0827F00`，11 字节（15 条 run 全部 `exit=0`）。
+
+**记法**：上面这个 sha256 与字节数都按「输出**去掉末尾一个换行**（`0x0A`）」计；直接对整份输出文件算哈希会多一个字节（12）、与这里的记录对不上。本次（2026-11-29）复核用的是既有安装 `out/latest`（revision `d054ae0a4b`，`builtAt 2026-11-28T14:30Z`），**不是 integration 尖的新构建**。
