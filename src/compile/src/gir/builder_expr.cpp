@@ -540,13 +540,21 @@ node_handle_t Builder::visitNRefNode(const GCT::node_ptr_t &gct) {
                                       : (aHandle ? "a `var` holding a counted handle" : ident);
         refuseUnloweredShape(kind, "the `var` " + shape);
     }
-    // ① first cut: a `var` that is not built as SSA is bound to the value it was given, and not to
-    // a cell made here. A read or a write met outside the context of this declaration makes the
-    // cell then (materializeCell); a name whose every use stays in it never has one. A counted
-    // handle keeps the cell path (a cell over a box is released while the name still holds it,
-    // see above), and so does a cell made with only its type.
-    const bool lazyValue = isVar && !typedCell && !aHandle && !ssaValue && node != nullptr &&
-                           lowering_ != LoweringMode::Ssa;
+    // The version the name stands for, and the cell the declaration would have made left to the
+    // first use that leaves the declaring context (materializeCell): a read or a write met in
+    // another epoch, another arm, another loop body or another graph, makes the cell then. A
+    // counted handle keeps the cell path (a cell over a box is released while the name still holds
+    // it, see above), and so does a cell made with only its type.
+    //
+    // Asked only in `Ssa` mode, and it is the same word as `ssaValue`'s: the two together are the
+    // new lowering. In `Ssa` mode the refusal above answers every declaration the scan does not
+    // build as a value, so this binding is not made there either -- it is not made in either mode
+    // today. It stays where the arm and the loop-carried classes will be built: their cells are
+    // made by a use leaving the arm or the body, which is the shape this binding records (a
+    // version, the epoch it was bound in, the declaration it came from, and the region a cell
+    // belongs in). The default lowering makes the cell at the declaration, as it always did.
+    const bool lazyValue = lowering_ == LoweringMode::Ssa && isVar && !typedCell && !aHandle &&
+                           !ssaValue && node != nullptr;
     node_handle_t bound  = node;
     if (isVar && !typedCell && !ssaValue && !lazyValue) {
         bound = newVariable(node);
