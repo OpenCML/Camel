@@ -141,3 +141,16 @@ camel --comprehension each benchmarks/classic/fannkuch/main.cml <pass> std::fvm
 读数：`4 / 4` 通过、零 `graph.kind` 报错（`faaedbec4d` 上的树上，四条命令各一次）。kind 表这一笔
 只承担"不再报 `graph.kind`"这一层；那三条的 payload 死因由 `2b9ca9e779` 修掉，`feat/compile` 的
 13 条既有红在"退两行重建"与"含两行重建"两侧逐名一致（`2763 / 2744 / 13 / known 6`）。
+
+### 推送过程：integration 的到达规则
+
+这一页第一次送 integration 时被挡了两次，两次都是**钩子**挡的，不是权限或网络：
+
+1. 直线推一笔文档提交（`HEAD:integration`，一个父）被拒：
+   `refusing to push <sha> to refs/heads/integration: … is a lane commit that went straight …
+   every arrival is a merge`。⇒ **每次到达都必须是合并提交**（`git merge --no-ff`）。
+2. 换成合并提交后又被拒：`merge(s) without a Lane-Reading trailer`。⇒ **合并正文必须带
+   `Lane-Reading:` trailer**；只改文档的合并写 **`Lane-Reading: docs-only`**。
+
+**这是 integration 的到达规则，不是本次特例**：文档、报告、任何只改文字的提交都走同一条路
+（`merge --no-ff` + `Lane-Reading:`），不要用 fast-forward 直线推。
