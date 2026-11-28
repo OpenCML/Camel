@@ -192,6 +192,30 @@ TopoNodeSeqDumpPass::apply(const camel::runtime::Program *program, std::ostream 
                 }
                 return res;
             }
+            case GCNodeKind::Each: {
+                // An each names no graph either: its body (and its condition, when a comprehension
+                // wrote an `if`) are regions of this graph (node_kind.h, the each-node cut), so what
+                // is printed is how the rounds' results join, what the iteration space is, and where
+                // the node's value goes.
+                const auto *body = runtimeGraph->nodeBodyAs<camel::runtime::GCEachBody>(nodeRef);
+                if (body == nullptr) {
+                    return format("EACH: <no payload> slot={}", node.dataIndex);
+                }
+                string res = format(
+                    "EACH: {} slot={}",
+                    body->join == camel::runtime::EachJoin::Keep ? "keep" : "map",
+                    node.dataIndex);
+                res += format(", space={}", body->spaceForm == 1 ? "range" : "array");
+                const auto normInputs = runtimeGraph->normInputsOf(nodeRef);
+                const auto withInputs = runtimeGraph->withInputsOf(nodeRef);
+                if (!normInputs.empty()) {
+                    res += format(", nargs=[{}]", formatInputs(normInputs));
+                }
+                if (!withInputs.empty()) {
+                    res += format(", wargs=[{}]", formatInputs(withInputs));
+                }
+                return res;
+            }
             default:
                 return format("NODE: kind={} slot={}", static_cast<int>(node.kind), node.dataIndex);
             }
