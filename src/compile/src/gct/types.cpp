@@ -72,6 +72,8 @@ std::string to_string(NodeKind kind) {
         return "SLOOP";
     case NodeKind::EACH:
         return "EACH";
+    case NodeKind::COMPREHENSION:
+        return "COMPREHENSION";
     case NodeKind::ASSIGN:
         return "ASSIGN";
     default:

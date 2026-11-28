@@ -306,14 +306,16 @@ int runCommand(int argc, char *argv[]) {
         selectedCommand == Command::Inspect || selectedCommand == Command::Check;
     context_ptr_t ctx = Context::create(
         EntryConfig{
-            .entryDir          = entryDir,
-            .entryFile         = targetFile,
-            .searchPaths       = std::move(searchPaths),
-            .maxThreads        = Run::maxThreads > 0 ? static_cast<size_t>(Run::maxThreads) : 0,
-            .maxRecursionDepth = Run::maxRecursionDepth,
-            .maxMacroDepth     = Run::maxMacroDepth,
-            .requireEntry      = !analyseOnly,
-            .maxMacroRounds    = Run::maxMacroRounds,
+            .entryDir              = entryDir,
+            .entryFile             = targetFile,
+            .searchPaths           = std::move(searchPaths),
+            .maxThreads            = Run::maxThreads > 0 ? static_cast<size_t>(Run::maxThreads) : 0,
+            .maxRecursionDepth     = Run::maxRecursionDepth,
+            .maxMacroDepth         = Run::maxMacroDepth,
+            .requireEntry          = !analyseOnly,
+            .maxMacroRounds        = Run::maxMacroRounds,
+            .comprehensionLowering = Run::comprehension == "each" ? ComprehensionLowering::Each
+                                                                  : ComprehensionLowering::Calls,
         },
         compileDiagsConfig);
     // However the run ends (main returns, a fault, exit(n)), it ends by returning from here:

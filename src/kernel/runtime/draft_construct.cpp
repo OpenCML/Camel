@@ -387,7 +387,7 @@ gc_node_ref_t GraphDraft::addEachNode(
     const GCEachBody &body, camel::core::type::Type *type, gc_slot_idx_t dataIndex) {
     ++mutations_;
     dataIndex = ensureValueSlot(*this, type, dataIndex);
-    const GCEachRef ref{.join = body.join};
+    const GCEachRef ref{.join = body.join, .spaceForm = body.spaceForm};
     const auto payload = bytesForStruct(ref);
     return addNode(
         DraftNodeInit{

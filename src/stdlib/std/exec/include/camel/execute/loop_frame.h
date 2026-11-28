@@ -102,15 +102,33 @@ CAMEL_ALWAYS_INLINE void bindEachRound(
     if (count == 0) {
         return;
     }
-    ::Array *array = frame.get<::Array *>(loop.iterableSlot);
-    requireFirstDimension(array, loop.origin);
-    if (round >= array->size()) {
-        // The rounds are over: the test that follows reports it, and there is no element to bind.
-        return;
+    // The element of the round: an array's element, or -- for a space that is a range -- the
+    // integer its two bounds and the round's number give, with no array of the range ever built
+    // (design principles 4.2). The two forms are read here the way the round loop reads them, so a
+    // condition and a body are given the same element.
+    if (loop.intervalIterates) {
+        const int64_t from = intervalBoundValue(frame, loop.intervalFrom);
+        const int64_t to   = intervalBoundValue(frame, loop.intervalTo);
+        const uint64_t elements =
+            to > from ? static_cast<uint64_t>(to) - static_cast<uint64_t>(from) : uint64_t{0};
+        if (static_cast<uint64_t>(round) >= elements) {
+            return;
+        }
+        frame.set(
+            loop.slots[first],
+            camel::core::rtdata::toSlot(from + static_cast<int64_t>(round)));
+    } else {
+        ::Array *array = frame.get<::Array *>(loop.iterableSlot);
+        requireFirstDimension(array, loop.origin);
+        if (round >= array->size()) {
+            // The rounds are over: the test that follows reports it, and there is no element to
+            // bind.
+            return;
+        }
+        frame.set(
+            loop.slots[first],
+            loopRoundValue(array, round, frame.typeAt<camel::core::type::Type>(loop.slots[first])));
     }
-    frame.set(
-        loop.slots[first],
-        loopRoundValue(array, round, frame.typeAt<camel::core::type::Type>(loop.slots[first])));
     if (count > 1) {
         frame.set(loop.slots[first + 1], camel::core::rtdata::toSlot(static_cast<int64_t>(round)));
     }
@@ -164,11 +182,33 @@ CAMEL_ALWAYS_INLINE void bindLoopState(
 /// (internal/plans/2026-11-28-each-node.cn.md, step 2).
 inline void
 startEachValue(camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop) {
-    ::Array *iterated = frame.get<::Array *>(loop.iterableSlot);
-    requireFirstDimension(iterated, loop.origin);
     const auto *arrayType = frame.typeAt<camel::core::type::ArrayType>(loop.stateSlot);
-    const size_t rounds =
-        loop.join == camel::runtime::ExecLoop::Join::Position ? iterated->size() : 0;
+    // The number of rounds is the number of elements of the space: the array's length, or -- for a
+    // range -- the difference of its two bounds, taken the way the round loop takes it, so no
+    // array of the range is ever built (design principles 4.2).
+    // `rounds` is the number the value's positions need, and only `Position` has such a number: it
+    // is the count of rounds, and a round writes its result at its own position. `Keep` starts the
+    // value empty and appends, so it needs no count here -- and that is exactly why a `Keep` that
+    // arrives marked `Position` looks right for a while: the count it is given is the count it
+    // would have had anyway, the value comes back the right length, and only the positions of the
+    // rounds a condition skipped are wrong (they hold the default, because nothing appended). Read
+    // the join from the plan, never infer it from a length: this line was green for a whole step
+    // while every comprehension was arriving marked `Position`.
+    size_t rounds = 0;
+    if (loop.join == camel::runtime::ExecLoop::Join::Position) {
+        if (loop.intervalIterates) {
+            const int64_t from = intervalBoundValue(frame, loop.intervalFrom);
+            const int64_t to   = intervalBoundValue(frame, loop.intervalTo);
+            rounds =
+                to > from
+                    ? static_cast<size_t>(static_cast<uint64_t>(to) - static_cast<uint64_t>(from))
+                    : size_t{0};
+        } else {
+            ::Array *iterated = frame.get<::Array *>(loop.iterableSlot);
+            requireFirstDimension(iterated, loop.origin);
+            rounds = iterated->size();
+        }
+    }
     frame.set(loop.stateSlot, ::Array::create(camel::core::mm::autoSpace(), arrayType, rounds));
 }
 
@@ -184,10 +224,12 @@ inline void joinEachRound(
     camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop, int64_t round) {
     const auto *arrayType = frame.typeAt<camel::core::type::ArrayType>(loop.stateSlot);
     ::Array *value        = frame.get<::Array *>(loop.stateSlot);
+
     const slot_t result   = frame.get<slot_t>(loop.bodyResultSlot);
     // `setSlot` and `appendSlot`, not the templated `set`/`append`: the element's storage class is
     // the array's (a compact `i32[]` keeps four bytes an element), and only those two decide it
     // from the array type the way every other write of a value does.
+
     if (loop.join == camel::runtime::ExecLoop::Join::Position) {
         value->setSlot(static_cast<uint64_t>(round), result, arrayType);
     } else {

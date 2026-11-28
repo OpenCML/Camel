@@ -80,6 +80,13 @@ enum class NodeKind : uint8_t {
     EACH,   // a repetition whose rounds have no order against each other
             // (internal/plans/2026-11-28-each-node.cn.md): children: the iteration space, EXEC
             // body; tag: how the rounds join (0 by position, 1 keep by position)
+    COMPREHENSION, // a list comprehension as the front end has it (`--comprehension each`):
+                   // children: the iteration space, the EXEC of the `if` when it has one, the EXEC
+                   // of the element; payload: the element's name. It carries no execution meaning
+                   // of its own -- it says "this is a comprehension, and whether it is one EACH or
+                   // the two built-in calls `filter` and `map` is decided where the source's type
+                   // is known" (the graph builder). The two shapes stay the only ways a
+                   // comprehension is lowered.
 };
 
 std::string to_string(NodeKind kind);

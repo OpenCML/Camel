@@ -421,8 +421,15 @@ enum class EachJoin : uint8_t {
 /// names no graph and the payload is one byte of meaning in a fixed-size record. The condition,
 /// when\n/// the repetition has one, is a region of the same graph (GCRegionKind::EachCond).
 struct GCEachRef {
-    EachJoin join      = EachJoin::Position;
-    uint8_t reserved0  = 0;
+    EachJoin join = EachJoin::Position;
+    /// The form of the iteration space, one byte: 0 when the rounds are the elements of an array,
+    /// 1 when the space is a range, iterated by index -- the element of a round is computed from
+    /// the range's two bounds and the round's number, and no array of it is ever built (design
+    /// principles 4.2, "范围直接按下标迭代，不先转成数组"). Only 0 and 1 are ever written; the plan
+    /// that runs the EACH is the one that reads it (std/exec/exec_plan.cpp), exactly as it reads a
+    /// LOOP's form. The byte was `reserved0`: it carries a meaning now, and a later meaning of this
+    /// record does not take this byte again.
+    uint8_t spaceForm  = 0;
     uint16_t reserved1 = 0;
     uint32_t reserved2 = 0;
 };
@@ -432,6 +439,9 @@ static_assert(sizeof(GCEachRef) == 8, "An EACH payload is one word.");
 /// What an EACH node is, as values: the payload's fields.
 struct GCEachBody {
     EachJoin join = EachJoin::Position;
+    /// The form of the iteration space, as GCEachRef::spaceForm states it: 0 an array, 1 a range
+    /// iterated by index.
+    uint8_t spaceForm = 0;
 };
 static_assert(std::is_trivially_copyable_v<GCEachBody>);
 
@@ -937,7 +947,7 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     /// and its body is the region of kind `GCRegionKind::EachBody` it owns.
     GCEachBody eachBodyOf(gc_node_ref_t ref) const {
         const GCEachRef *body = nodeBodyAs<GCEachRef>(ref);
-        return GCEachBody{.join = body->join};
+        return GCEachBody{.join = body->join, .spaceForm = body->spaceForm};
     }
     /// The two bounds of the interval a loop iterates (LoopIterableForm::Interval), the first
     /// bound first: the pair of integers the front end built for `a..b`, whose components 0 and 1

@@ -71,6 +71,8 @@ bool opensRegion(GCT::NodeKind kind) {
     case GCT::NodeKind::CASE:
     case GCT::NodeKind::EXEC:
     case GCT::NodeKind::LOOP:
+    case GCT::NodeKind::EACH:
+    case GCT::NodeKind::COMPREHENSION:
     case GCT::NodeKind::FUNC:
     case GCT::NodeKind::TMTCH:
     case GCT::NodeKind::TCASE:

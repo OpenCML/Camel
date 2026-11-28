@@ -374,6 +374,7 @@ int maxThreads    = -1; // -1 means use the maximum number of threads
 string maxRecursionDepthOpt = ""; // raw --max-recursion-depth
 string maxMacroDepthOpt     = ""; // raw --max-macro-depth
 string maxMacroRoundsOpt    = ""; // raw --max-macro-rounds
+string comprehension        = ""; // --comprehension calls|each ("" = not given)
 string gcModeOpt            = ""; // from --gc kind=...
 string gcSpec = ""; // raw --gc (kind=...,nursery_mb=...,promotion_age=...,graph_mb=...)
 string spacesSpec =
@@ -816,6 +817,10 @@ bool parseArgs(int argc, char *argv[]) {
          (option("--max-macro-rounds") & value("rounds", maxMacroRoundsOpt)) %
              "limit on the rounds one loop may run while std::macro evaluates it (default: "
              "1000000)",
+         (option("--comprehension") & value("calls|each", comprehension)) %
+             "how a list comprehension is lowered: calls is the two built-in operators filter and "
+             "map, each is one EACH node (default: calls until the back ends without EACH learn "
+             "it)",
          (option("--gc") & value("key=value,...", gcSpec)) %
              "the run-time collector, as key=value words: kind=generational|mark-sweep, "
              "nursery_mb=4, "
@@ -1227,6 +1232,15 @@ bool parseArgs(int argc, char *argv[]) {
                 Run::maxMacroRoundsOpt,
                 camel::execute::kMaxMacroRoundsOption,
                 Run::maxMacroRounds)) {
+            std::exit(1);
+        }
+
+        // --comprehension: the two lowerings the front end has. A word that names neither is
+        // refused here, before anything is compiled or run.
+        if (!Run::comprehension.empty() && Run::comprehension != "calls" &&
+            Run::comprehension != "each") {
+            std::cerr << "Error: --comprehension " << Run::comprehension
+                      << " is not a lowering; give calls or each." << std::endl;
             std::exit(1);
         }
 

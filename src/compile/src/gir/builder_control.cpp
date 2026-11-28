@@ -2851,6 +2851,154 @@ void Builder::handCarriedStatesOut(
     }
 }
 
+node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
+    ENTER("EACH");
+    // The iteration space is an array, and the rounds are its elements. It is not the EACH's value,
+    // so the position the EACH stands in does not reach it (design principles 5.1), exactly as for
+    // a loop's sequence.
+    node_handle_t sequence  = nullptr;
+    node_handle_t spaceNode = nullptr;
+    {
+        ExpectedValueScope sequenceScope(expectedValueType_, nullptr);
+        spaceNode = valueNodeOf(visit(gct->eachSpace()));
+        sequence  = valueOf(functionValueOf(spaceNode, gct->eachSpace()));
+    }
+    Type *spaceType = valueTypeOf(nodeTypeOf(sequence));
+
+    // The space is an array, or a range. A range is iterated by index -- the element of a round is
+    // the integer its two bounds and the round's number give, and no array of it is ever built
+    // (design principles 4.2) -- so it is one form of the same node, not an array made first. The
+    // type of a range is the one the prelude's `to_array(r: Range): int[]` names, read there
+    // rather than spelled here (builder_literal.cpp, rangeValueType).
+    // The lookup this line stands on (`rangeValueType`, builder_literal.cpp) reads a stdlib
+    // declaration -- `to_array(r: Range): int[]` -- and answers nothing until that declaration is
+    // read. It is retried until a read succeeds (rangeTypesRead_ is set only then), and a function
+    // that answers nothing on a miss may not sit on the decision chain as if its answer were a
+    // fact: a source that is not an array is refused below by name, never taken as an array. A
+    // silent fall back to the array form would run the program and give it the answers of the
+    // other lowering, which is the one wrong answer a test cannot see.
+    const bool intervalSpace =
+        spaceType != nullptr && rangeValueType() != nullptr && spaceType->equals(rangeValueType());
+    if (!intervalSpace && (spaceType == nullptr || spaceType->code() != TypeCode::Array)) {
+        // A source with no elements to take. A comprehension's source is refused where it is
+        // analysed when it is not an array (SemanticDiag::ComprehensionSourceRefused); this is the
+        // same answer for the forms that reach here.
+        diags_->of(SemanticDiag::ComprehensionSourceRefused)
+            .atOrigin(gct->eachSpace()->origin())
+            .commit(spaceType != nullptr ? spaceType->toString() : std::string("void"));
+        throw BuildAbortException();
+    }
+    // A round of a range is given the integer the bounds count: the element type of the array the
+    // range stands for (the prelude's `to_array` gives `int[]`), so `x` in `[x for x in 0 .. 4]` is
+    // an `int`, exactly as it is when the range is turned into an array.
+    Type *elementType = intervalSpace
+                            ? tt::as_ptr<ArrayType>(rangeArrayType())->firstDimensionElement()
+                            : tt::as_ptr<ArrayType>(spaceType)->firstDimensionElement();
+
+    // The body (and, when the rounds are told apart, the condition) is a region of this graph, and
+    // the round's element is its port: the name the comprehension binds reads it, and the region
+    // declares it so the graph says what the round is given.
+    const auto declarePorts = [&](ArmBuild &part) {
+        node_handle_t port = currGraph_->addRegionPortNode(elementType, gct->eachElementName());
+        part.graph->edit().setNodeRegion(nodeIdOf(port), part.region);
+        insertNode(gct->eachElementName(), port);
+        part.ports.push_back(port);
+        FunctionTypeFactory params;
+        params.addNormArg(gct->eachElementName(), elementType, false);
+        params.setExitType(Type::Void());
+        const std::vector<runtime::gc_node_ref_t> ids{nodeIdOf(port)};
+        part.graph->edit().setRegionPorts(part.region, ids);
+        part.graph->edit().setRegionParams(part.region, params.build());
+    };
+    arm_ptr_t condPart;
+    arm_ptr_t bodyPart;
+    {
+        ExpectedValueScope partScope(expectedValueType_, nullptr);
+        if (gct->eachCondition() != nullptr) {
+            condPart = buildArm(
+                gct->eachCondition(),
+                {},
+                runtime::GCRegionKind::EachCond,
+                [&](ArmBuild &part) { declarePorts(part); });
+            Type *condType = condPart->exitType();
+            if (condType == nullptr || condType->code() != TypeCode::Bool) {
+                // The condition is the element function a `filter` is given, whose declared return
+                // type is `bool`; this is that report, for the shape a comprehension with an `if`
+                // has once it is one EACH. The text and the position are the same as the ones the
+                // call lowering gives, and a test plan pins both.
+                diags_->of(SemanticDiag::ReturnTypeMismatch)
+                    .atOrigin(gct->eachCondition()->origin())
+                    .commit(
+                        condType != nullptr ? condType->toString() : std::string("void"),
+                        std::string("bool"),
+                        std::string("filter: (") + gct->eachElementName() + ": " +
+                            elementType->toString() + ") => bool");
+                throw BuildAbortException();
+            }
+        }
+        bodyPart =
+            buildArm(gct->eachBody(), {}, runtime::GCRegionKind::EachBody, [&](ArmBuild &part) {
+                declarePorts(part);
+            });
+    }
+    Type *resultType = bodyPart->exitType();
+    GUARD(
+        resultType != nullptr && resultType->code() != TypeCode::Void,
+        "The body of a list comprehension gives no value for the rounds of an EACH.");
+    // The value is the rounds' results: one per round (by position), or one per round whose
+    // condition holds, in the rounds' order (keep).
+    Type *valueType        = ArrayType::create(resultType);
+    node_handle_t eachNode = currGraph_->addRegionEachNode(
+        gct->eachKeeps() ? runtime::EachJoin::Keep : runtime::EachJoin::Position,
+        intervalSpace ? 1 : 0,
+        valueType);
+    registerNodeOrigin(context_, eachNode, gct, "gir.each");
+    stampPermissions(eachNode);
+    linkNodes(LinkType::Norm, sequence, eachNode);
+    // A range's two bounds are the EACH's own normal inputs, after the space: the round's element
+    // is computed from them and the round's number, and no array of the range is ever built
+    // (design principles 4.2). They are read from the graph -- the normal inputs of the space's
+    // `:range/to_range` -- rather than from the shape of the source, so the same fact has one
+    // source. The order is fixed: input 0 is the space, 1 the lower bound, 2 the upper bound, and
+    // an array space has only input 0 (exec_plan.cpp reads them in that order).
+    if (intervalSpace) {
+        for (size_t bound = 0; bound < 2; ++bound) {
+            if (node_handle_t edge = currGraph_->normInputNodeOf(spaceNode, bound)) {
+                linkNodes(LinkType::Norm, edge, eachNode);
+            }
+        }
+    }
+    // The With inputs are the results of the regions (the body's, then the condition's) and the
+    // slot the rounds are counted in; the regions are the node's own, the condition at index 0 and
+    // the body at index 1 (graph_view's regionsOwnedBy reads them in that order).
+    std::vector<arm_ptr_t> parts{bodyPart};
+    linkNodes(LinkType::With, bodyPart->output, eachNode);
+    if (condPart) {
+        parts.push_back(condPart);
+        linkNodes(LinkType::With, condPart->output, eachNode);
+    }
+    linkNodes(LinkType::With, currGraph_->addRegionPortNode(Type::Int64(), ""), eachNode);
+    auto &draft = currGraph_->transaction().edit();
+    draft.setRegionOwner(bodyPart->region, nodeIdOf(eachNode), 1);
+    draft.setRegionResult(bodyPart->region, nodeIdOf(bodyPart->output));
+    if (condPart) {
+        draft.setRegionOwner(condPart->region, nodeIdOf(eachNode), 0);
+        draft.setRegionResult(condPart->region, nodeIdOf(condPart->output));
+    }
+    // Running the EACH is like entering an arm: it uses every variable its regions used and writes
+    // those they wrote.
+    attachRegionStatement(
+        eachNode,
+        parts,
+        gct,
+        eachNode,
+        eachNode,
+        "The repetition",
+        "its rounds write");
+    LEAVE("EACH");
+    return eachNode;
+}
+
 node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     ENTER("LOOP");
     using camel::core::LoopKind;
@@ -3184,7 +3332,8 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
             emptyInitial.push_back(false);
         }
     }
-    node_handle_t sequence = nullptr;
+    node_handle_t sequence    = nullptr;
+    node_handle_t spaceDirect = nullptr;
     Type *elementType      = nullptr;
     // The element type of a sequence a loop iterates: an array gives its own elements along its
     // first dimension, and a string and a map give theirs through the `__iter__` operator their
