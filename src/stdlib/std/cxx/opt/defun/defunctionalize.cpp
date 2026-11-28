@@ -82,6 +82,7 @@
 #include "camel/execute/pass/registration.h"
 #include "camel/execute/pass/warnings.h"
 #include "camel/execute/shaped_operators.h"
+#include "camel/runtime/branch_draft.h"
 #include "camel/runtime/draft_session.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/graph_txn.h"
@@ -616,10 +617,12 @@ gc_node_ref_t emitCallThroughValue(
     }
 
     // The `BRCH` names the `JOIN` and the `JOIN` names the `BRCH`: when the caller has no node for
-    // the result, the `JOIN` is made first so the branch can name it, and its payload is written
-    // once the branch exists.
-    const gc_node_ref_t join =
-        place != kInvalidNodeRef ? place : draft.addJoinNode(resultType, kInvalidNodeRef, count);
+    // the result, the `JOIN` is made first so the branch can name it. One branch, written in three
+    // steps (`camel/runtime/branch_draft.h`): the pair exists from here, each arm hands back the call
+    // it made, and the close writes the tag as the condition, the case patterns and the arm count
+    // together. When the caller already has the node, it is the pair's `Join` (`place`), so the
+    // branch is the same branch and the node keeps its identity.
+    camel::runtime::BranchScope<decltype(draft)> branch(draft, place);
     const gc_node_ref_t tag = draft.addOperNode(ty::Type::Int64(), nullptr, ":enum/tag");
     draft.setNormInputs(tag, std::span<const gc_node_ref_t>(&value, 1));
     std::vector<gc_node_ref_t> cases;
@@ -629,30 +632,19 @@ gc_node_ref_t emitCallThroughValue(
                 static_cast<camel::core::rtdata::Int64>(k)),
             ty::Type::Int64()));
     }
-    const gc_node_ref_t brch = draft.addBrchNode(ty::Type::Int64(), join, count);
-    draft.setNormInputs(brch, std::span<const gc_node_ref_t>(&tag, 1));
-    draft.setWithInputs(brch, cases);
-    std::vector<gc_node_ref_t> armResults;
+    draft.setWithInputs(branch.brch(), cases);
     for (size_t k = 0; k < family.variants.size(); ++k) {
         const Variant &variant   = family.variants[k];
-        const uint32_t armRegion = draft.addRegion(GCRegionKind::Arm, region, brch, k);
+        const uint32_t armRegion = branch.addArm(region);
         draft.setInsertRegion(armRegion);
         const std::vector<gc_node_ref_t> norm = argumentsOf(variant);
         const gc_node_ref_t call = draft.addFuncNode(variant.graph, resultType, 0, 0, 0);
         draft.setNormInputs(call, norm);
         draft.setWithInputs(call, withArguments);
-        draft.setRegionResult(armRegion, call);
+        branch.setArmResult(armRegion, call);
         draft.setInsertRegion(region);
-        armResults.push_back(call);
     }
-    GCJoinBody body{.brch = brch, .armCount = count};
-    DraftNodeInit init = snapshotOf(draft, join);
-    init.kind          = GCNodeKind::Join;
-    init.payload       = payloadOf(&body, sizeof(body));
-    init.normInputs    = std::span<const gc_node_ref_t>(&brch, 1);
-    init.withInputs    = armResults;
-    draft.rewriteNode(join, init);
-    return join;
+    return branch.finishBranch(resultType, tag);
 }
 
 /// The wrapper a widening is written with: a graph of the parameter's type whose last parameter is

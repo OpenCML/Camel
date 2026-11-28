@@ -1409,6 +1409,9 @@ bool buildHalfBranch(
         const uint32_t region   = branch.addArm(0);
         gc_node_ref_t armResult = rt::kInvalidNodeRef;
         if (!cutArm(draft, half, arm, tangentSide, region, refusal, armResult)) {
+            // A refusal drops the whole graph this half was being written into: there is no
+            // branch to close, and the pair stays in a draft nothing commits.
+            branch.discard();
             return false;
         }
         branch.setArmResult(region, armResult);

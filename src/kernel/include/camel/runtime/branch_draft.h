@@ -181,6 +181,26 @@ public:
                 brch_));
     }
 
+    /// Gives the branch up: for a caller that is abandoning the whole draft, which is what a
+    /// refusal path does -- it answers "no" and the graph it was writing is dropped, so there is no
+    /// branch to finish and nothing to hand anywhere. The pair stays in the draft unpaired; a draft
+    /// that holds one must not be committed, and the commit-time check refuses it. That check is
+    /// what keeps this from being a quiet way out: `discard` is the sentence "this draft is dead",
+    /// not "this branch is optional".
+    void discard() {
+        GUARD(
+            !finished_,
+            std::format(
+                "discard after finishBranch on the same branch (scope #{}, Brch {}, Join {}).",
+                ordinal_,
+                brch_,
+                join_));
+        finished_  = true;
+        discarded_ = true;
+    }
+    /// Whether the branch was given up rather than closed (a refusal path, see `discard`).
+    bool discarded() const { return discarded_; }
+
     /// The only close: names the pair, writes the arms' results into the `Join`, and returns it.
     /// `joinType` is what the arms write (the caller synthesises it when it is not the source
     /// value's); `condition` is what chooses the arm, wired into the `Brch` only when it is named.
@@ -216,11 +236,22 @@ public:
         }
         draft_.rewriteNode(brch_, brchInit);
 
-        // The `Join` is the type the arms write, names the `Brch`, and takes their results.
-        draft_.setNodeDataType(join_, joinType);
+        // The `Join` is the type the arms write, names the `Brch`, and takes their results. A
+        // `Join` begun without a type has no value slot yet, and a type without a slot is a node
+        // whose value the runtime cannot carry: the slot is taken here, with the type, before the
+        // rewrite that states both. (`setNodeDataType` alone is not enough -- it writes the header
+        // and leaves the node with no slot.)
         const GCJoinBody joinBody{.brch = brch_, .armCount = armCount};
         DraftNodeInit joinInit = branch_draft_detail::snapshotOf(draft_, join_);
-        joinInit.payload       = std::span<const std::byte>(
+        // A `Join` begun on a node the caller already holds (a rewrite that reuses the node the
+        // branch's value was going to be written into) is that node only in id: the close is what
+        // makes it a `Join`, so the kind is written here and not taken from the snapshot.
+        joinInit.kind = GCNodeKind::Join;
+        if (joinInit.dataIndex == 0 && joinType != nullptr) {
+            joinInit.dataIndex = draft_.allocateRuntimeSlot(joinType);
+        }
+        joinInit.dataType = joinType;
+        joinInit.payload  = std::span<const std::byte>(
             reinterpret_cast<const std::byte *>(&joinBody), sizeof(joinBody));
         const std::array<gc_node_ref_t, 1> joinInput{brch_};
         joinInit.normInputs = std::span<const gc_node_ref_t>(joinInput.data(), joinInput.size());
@@ -239,7 +270,8 @@ private:
     std::vector<gc_node_ref_t> armResults_;
     uint64_t ordinal_;
     std::source_location location_;
-    bool finished_ = false;
+    bool finished_  = false;
+    bool discarded_ = false;
 };
 
 } // namespace camel::runtime

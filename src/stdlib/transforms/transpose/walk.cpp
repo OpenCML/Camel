@@ -3,6 +3,7 @@
 
 #include "transpose.h"
 
+#include "camel/runtime/branch_draft.h"
 #include "camel/runtime/graph.h"
 #include "graph/gc_graph_view.h"
 #include "jvp.h"
@@ -1998,24 +1999,23 @@ bool buildTransposeMember(
             // `float` and then fed one `f32` arm and one `f32` arm breaks the graph's own edge
             // invariant ("arm 0 yields a f32, the JOIN is a float"), which is a graph the run
             // cannot carry.
-            const gc_node_ref_t join = draft.addJoinNode(
-                joinType,
-                rt::kInvalidNodeRef,
-                static_cast<rt::gc_cnt_t>(arms.size()));
-            const gc_node_ref_t brch =
-                draft.addBrchNode(Type::Int64(), join, static_cast<rt::gc_cnt_t>(arms.size()));
-            // The join's norm input is the branch; the branch's own norm input is the condition
-            // this arm was chosen by.
+            //
+            // The branch's own norm input is the condition this arm was chosen by, and it is
+            // wired at the close with the arm count and the join's type: the pair is one branch,
+            // written in three steps (`camel/runtime/branch_draft.h`).
+            rt::BranchScope<decltype(draft)> branch(draft);
             const auto conditionInputs = function->normInputsOf(normBranch.front());
             if (conditionInputs.empty()) {
                 refuse(TransposeRefusalCause::Condition);
                 os << '\n';
+                branch.discard();
                 return rt::kInvalidNodeRef;
             }
             const gc_node_ref_t condition = forward(conditionInputs.front());
             if (!complete || condition == rt::kInvalidNodeRef) {
                 refuse(TransposeRefusalCause::Condition);
                 os << '\n';
+                branch.discard();
                 return rt::kInvalidNodeRef;
             }
             // A condition is a choice, not a magnitude: the branch that ran is decided by it, and
@@ -2026,48 +2026,22 @@ bool buildTransposeMember(
             if (!hasTangentSpace(conditionInputs.front())) {
                 noteZero(conditionInputs.front(), normBranch.front());
             }
-            draft.setNormInputs(brch, std::span<const gc_node_ref_t>(&condition, 1));
-            std::vector<gc_node_ref_t> armCotangents;
             for (size_t k = 0; k < arms.size(); ++k) {
                 const uint32_t oldRegion = function->nodeRegion(arms[k]);
-                const uint32_t newRegion =
-                    draft.addRegion(rt::GCRegionKind::Arm, 0, brch, static_cast<uint32_t>(k));
+                const uint32_t newRegion = branch.addArm(0);
                 draft.setInsertRegion(newRegion);
                 const gc_node_ref_t armCotangent = runArm(oldRegion, arms[k], ctIn, stops);
                 if (!armsOk || armCotangent == rt::kInvalidNodeRef) {
                     refuse(TransposeRefusalCause::Arm);
                     os << " arm=" << k << '\n';
+                    branch.discard();
                     return rt::kInvalidNodeRef;
                 }
-                draft.setRegionResult(newRegion, armCotangent);
+                branch.setArmResult(newRegion, armCotangent);
                 draft.setInsertRegion(0);
-                armCotangents.push_back(armCotangent);
                 armRegionsBuilt.push_back(newRegion);
             }
-            // The join names the branch and the branch names the join: the join was made first and
-            // its payload is written now that the branch and the arms exist.
-            camel::runtime::GCJoinBody joinBody{};
-            joinBody.brch     = brch;
-            joinBody.armCount = static_cast<rt::gc_cnt_t>(arms.size());
-            std::vector<std::byte> bytes(sizeof(joinBody));
-            std::memcpy(bytes.data(), &joinBody, sizeof(joinBody));
-            const camel::runtime::DraftNodeHeader *header = draft.header(join);
-            camel::runtime::DraftNodeInit init;
-            init.dataIndex                 = header->dataIndex;
-            init.dataType                  = header->dataType;
-            init.kind                      = header->kind;
-            init.runtimeFlags              = header->runtimeFlags;
-            init.origin                    = header->origin;
-            init.permissions               = header->permissions;
-            init.attrs                     = header->attrs;
-            init.region                    = header->region;
-            init.name                      = header->name;
-            init.payload                   = std::span<const std::byte>(bytes);
-            const gc_node_ref_t joinBranch = brch;
-            init.normInputs                = std::span<const gc_node_ref_t>(&joinBranch, 1);
-            init.withInputs                = armCotangents;
-            draft.rewriteNode(join, init);
-            return join;
+            return branch.finishBranch(joinType, condition);
         };
         for (const gc_node_ref_t ref : walkOrder) {
             const camel::runtime::GCNode *node = function->node(ref);
@@ -3226,29 +3200,21 @@ bool buildTransposeMember(
                     draft.setNormInputs(
                         nextCount,
                         std::span<const gc_node_ref_t>(oneMorePull.data(), oneMorePull.size()));
-                    // The join and the branch name each other, so the join is made first without a
-                    // branch and its payload is written once the branch and its arms exist -- the
-                    // same order the transposed branch itself is built in, above in this file.
-                    const gc_node_ref_t countJoin = draft.addJoinNode(
-                        countMachineType,
-                        rt::kInvalidNodeRef,
-                        static_cast<rt::gc_cnt_t>(2));
-                    const gc_node_ref_t countBrch =
-                        draft.addBrchNode(Type::Int64(), countJoin, static_cast<rt::gc_cnt_t>(2));
-                    draft.setNormInputs(countBrch, std::span<const gc_node_ref_t>(&over, 1));
+                    // One branch, written in three steps (`camel/runtime/branch_draft.h`): the pair exists
+                    // from the beginning, each arm hands back what it yields, and the close writes
+                    // the arm count, the condition and the join's type together.
+                    rt::BranchScope<decltype(draft)> countBranch(draft);
                     // The round the stream is over: nothing more to read, so the stream stays as it
                     // is and the flag says the stream is finished.
-                    const uint32_t overArm =
-                        draft.addRegion(rt::GCRegionKind::Arm, countBodyRegion, countBrch, 0);
+                    const uint32_t overArm = countBranch.addArm(countBodyRegion);
                     draft.setInsertRegion(overArm);
                     const gc_node_ref_t keptStream =
                         tupleOf({countBodyPorts[0], notOver, nextCount}, machineTypes).first;
-                    draft.setRegionResult(overArm, keptStream);
+                    countBranch.setArmResult(overArm, keptStream);
                     // The round it is not: the pair holds the element -- which this loop has no use
                     // for, since counting needs no values -- and the rest of the stream, which the
                     // next round pulls from.
-                    const uint32_t movingArm =
-                        draft.addRegion(rt::GCRegionKind::Arm, countBodyRegion, countBrch, 1);
+                    const uint32_t movingArm = countBranch.addArm(countBodyRegion);
                     draft.setInsertRegion(movingArm);
                     const gc_node_ref_t answered =
                         draft.addOperNode(pairType, nullptr, ":op/tag_unwrap");
@@ -3257,30 +3223,10 @@ bool buildTransposeMember(
                     draft.setNormInputs(restOfStream, std::span<const gc_node_ref_t>(&answered, 1));
                     const gc_node_ref_t movedOn =
                         tupleOf({restOfStream, notOver, nextCount}, machineTypes).first;
-                    draft.setRegionResult(movingArm, movedOn);
+                    countBranch.setArmResult(movingArm, movedOn);
                     draft.setInsertRegion(0);
-                    camel::runtime::GCJoinBody countJoinBody{};
-                    countJoinBody.brch     = countBrch;
-                    countJoinBody.armCount = static_cast<rt::gc_cnt_t>(2);
-                    std::vector<std::byte> countJoinBytes(sizeof(countJoinBody));
-                    std::memcpy(countJoinBytes.data(), &countJoinBody, sizeof(countJoinBody));
-                    const camel::runtime::DraftNodeHeader *const countJoinHeader =
-                        draft.header(countJoin);
-                    camel::runtime::DraftNodeInit countJoinInit;
-                    countJoinInit.dataIndex    = countJoinHeader->dataIndex;
-                    countJoinInit.dataType     = countJoinHeader->dataType;
-                    countJoinInit.kind         = countJoinHeader->kind;
-                    countJoinInit.runtimeFlags = countJoinHeader->runtimeFlags;
-                    countJoinInit.origin       = countJoinHeader->origin;
-                    countJoinInit.permissions  = countJoinHeader->permissions;
-                    countJoinInit.attrs        = countJoinHeader->attrs;
-                    countJoinInit.region       = countJoinHeader->region;
-                    countJoinInit.name         = countJoinHeader->name;
-                    countJoinInit.payload      = std::span<const std::byte>(countJoinBytes);
-                    countJoinInit.normInputs   = std::span<const gc_node_ref_t>(&countBrch, 1);
-                    const std::array<gc_node_ref_t, 2> armAnswers{keptStream, movedOn};
-                    countJoinInit.withInputs = armAnswers;
-                    draft.rewriteNode(countJoin, countJoinInit);
+                    const gc_node_ref_t countJoin =
+                        countBranch.finishBranch(countMachineType, over);
                     draft.setRegionResult(countBodyRegion, countJoin);
                     const gc_node_ref_t countLoop = draft.addLoopNode(
                         rt::GCLoopBody{.kind = camel::core::LoopKind::While, .collectionCount = 0},
