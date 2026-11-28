@@ -18,6 +18,7 @@
 #include "graph/graph_view.h"
 #include "camel/utils/log.h"
 #include "opperf.h"
+#include "runtime_support.h"
 #include "version_state.h"
 
 #include <algorithm>
@@ -175,41 +176,73 @@ inline void writeCallSlot(Frame *frame, data_idx_t index, slot_t value) {
 
 FastVMSchedPass::~FastVMSchedPass() = default;
 
-bool FastVMSchedPass::offerCallForFork(const Bytecode *site, ctx::Frame *callerFrame) {
+bool FastVMSchedPass::offerCallForFork(
+    const Bytecode *site, ctx::Frame *callerFrame, ctx::Frame *calleeFrame) {
     const FastVmForkHook &hook = fastVmForkHook();
     const bool direct          = site->opcode == OpCode::FUNC || site->opcode == OpCode::TAIL;
     camel::runtime::GCGraph *callee = direct ? getFuncExtraRuntimeGraph(site) : nullptr;
     // One waiting call per thread: a second call is run by its caller, which is what keeps a thread
     // from chaining one wait after another and, with it, from doing any work of its own
-    // (work-first, design principles 3.6).
-    const bool worth = direct && callerFrame->pendingFork == nullptr && costIsUnbounded(callee);
+    // (work-first, design principles 3.6). And only in the shallow part of the recursion: a fork
+    // costs a task and a region, so it is worth taking only where the activation below it is still
+    // large -- the half that stays is run here, the half that goes out is the one offered.
+    constexpr uint64_t kForkDepthCeiling = 64;
+    const uint64_t openCalls             = static_cast<uint64_t>(stackDepth_ + nestedCalls_);
+    const bool worth = direct && callerFrame->pendingFork() == nullptr &&
+                       openCalls <= kForkDepthCeiling && costIsUnbounded(callee);
     const FastVmForkCall call{
         callee,
         direct ? getFuncExtraTargetPc(site) : 0,
         site,
         callerFrame,
-        static_cast<uint64_t>(stackDepth_ + nestedCalls_),
+        openCalls,
         worth,
-        site->result};
+        site->result,
+        calleeFrame};
     void *handle = hook.took(hook.host, call);
     if (handle == nullptr) {
         // The caller runs the call, in the order a run without a hook had.
         return false;
     }
-    callerFrame->pendingFork     = handle;
-    callerFrame->pendingForkSlot = call.resultSlot;
+    callerFrame->setPendingFork(handle, site, call.resultSlot);
+
+    // The frame stays here, in the pool it came from, until the caller has the value: the thread
+    // that runs it never gives it back, because a pool belongs to its own interpreter.
+    forkedFrames_.emplace(handle, calleeFrame);
     return true;
 }
 
-void FastVMSchedPass::joinPendingFork(ctx::Frame *frame, data_idx_t index) {
-    fastVmJoinForkSlot(frame, index);
+void FastVMSchedPass::releaseForkedFrame(void *handle) noexcept {
+    auto it = forkedFrames_.find(handle);
+    if (it == forkedFrames_.end()) {
+        return;
+    }
+    if (it->second != nullptr) {
+        framePool_.release(it->second);
+    }
+    forkedFrames_.erase(it);
 }
 
-void FastVMSchedPass::drainPendingFork(ctx::Frame *frame) {
-    fastVmDrainPendingFork(frame);
+slot_t FastVMSchedPass::callPrepared(size_t pc, ctx::Frame *frame, size_t hostOpenCalls) {
+    // The entry a worker uses for an activation whose frame the caller owns and keeps: as
+    // callHosted, but nothing is acquired or released here.
+    const size_t savedNested = nestedCalls_;
+    const size_t savedDepth  = stackDepth_;
+    // The activation counts itself: the caller's count at the offer does not include the callee's
+    // frame, and a recursion that crosses the fork must reach its limit at the same call as one
+    // that does not.
+    nestedCalls_ = hostOpenCalls + 1 > stackDepth_ ? hostOpenCalls + 1 - stackDepth_ : 0;
+    try {
+        const CallResult result = callBorrowed(pc, frame);
+        nestedCalls_            = savedNested;
+        return result.result;
+    } catch (...) {
+        stackDepth_  = savedDepth;
+        nestedCalls_ = savedNested;
+        throw;
+    }
 }
-
-// The waiting side of a fork. Every slot read asks the frame's own word first, so a run that forks
+// The waiting side of a fork. Every slot read asks the frame own word first, so a run that forks
 // nothing pays one load of a field it is already reading from. One write path for a slot,
 // whichever of the two places the frame keeps it in.
 namespace {
@@ -222,35 +255,65 @@ inline void forkWriteSlot(ctx::Frame *frame, data_idx_t index, slot_t value) {
     }
 }
 
+/// The interpreter of this thread run. A slot read reaches the wait without knowing its
+/// interpreter, and the frame of a forked call goes back to the pool it came from, so the wait asks
+/// this one word. It is read on the slow path only, and a thread that forks nothing never has one.
+thread_local FastVMSchedPass *tlsCurrentPass = nullptr;
+
 } // namespace
 
-void fastVmJoinForkSlot(ctx::Frame *frame, data_idx_t index) {
-    void *handle = frame->pendingFork;
-    if (handle == nullptr || frame->pendingForkSlot != index) {
+FastVMSchedPass *fastVmRunningPass() noexcept { return tlsCurrentPass; }
+
+void fastVmSetRunningPass(FastVMSchedPass *pass) noexcept { tlsCurrentPass = pass; }
+
+void FastVMSchedPass::joinPendingFork(ctx::Frame *frame, data_idx_t index) {
+    void *handle = frame->pendingFork();
+    if (handle == nullptr || frame->pendingForkSlot() != index) {
         return;
     }
     const FastVmForkHook &hook = fastVmForkHook();
-    const slot_t value         = hook.join(hook.host, handle);
-    frame->pendingFork         = nullptr;
+    const slot_t raw           = hook.join(hook.host, handle);
+    const slot_t value = ::camel::passes::sched::fastvm::funcValueForCall(
+        static_cast<const BytecodeHeader *>(frame->pendingForkSite()), frame, raw);
+    frame->clearPendingFork();
+
+    releaseForkedFrame(handle);
     forkWriteSlot(frame, index, value);
 }
 
-void fastVmDrainPendingFork(ctx::Frame *frame) {
-    if (frame == nullptr || frame->pendingFork == nullptr) {
+void FastVMSchedPass::drainPendingFork(ctx::Frame *frame) {
+    if (frame == nullptr || frame->pendingFork() == nullptr) {
         return;
     }
-    const data_idx_t slot      = frame->pendingForkSlot;
+    const data_idx_t slot      = frame->pendingForkSlot();
     const FastVmForkHook &hook = fastVmForkHook();
-    const slot_t value         = hook.join(hook.host, frame->pendingFork);
-    frame->pendingFork         = nullptr;
+    const slot_t raw           = hook.join(hook.host, frame->pendingFork());
+    const slot_t value = ::camel::passes::sched::fastvm::funcValueForCall(
+        static_cast<const BytecodeHeader *>(frame->pendingForkSite()), frame, raw);
+    void *handle               = frame->pendingFork();
+    frame->clearPendingFork();
+    releaseForkedFrame(handle);
     forkWriteSlot(frame, slot, value);
 }
 
+void fastVmJoinForkSlot(ctx::Frame *frame, data_idx_t index) {
+    if (FastVMSchedPass *pass = fastVmRunningPass()) {
+        pass->joinPendingFork(frame, index);
+    }
+}
+
+void fastVmDrainPendingFork(ctx::Frame *frame) {
+    if (FastVMSchedPass *pass = fastVmRunningPass()) {
+        pass->drainPendingFork(frame);
+    }
+}
+
 void fastVmAbandonPendingFork(ctx::Frame *frame) {
-    // Not waited for: the run is unwinding and the fault that ends it is the one raised first. The
-    // host still owns the handle and reaps it with the rest of the run.
+    // Not waited for, and not written anywhere: the run is unwinding and the fault that ends it is
+    // the one raised first. The frame stays in the pool it came from, which the run takes with it.
     if (frame != nullptr) {
-        frame->pendingFork = nullptr;
+        frame->clearPendingFork();
+
     }
 }
 

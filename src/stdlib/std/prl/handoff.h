@@ -37,7 +37,7 @@
 /// fragment is offered to it, and it answers whether a worker took the call. It answers "the
 /// caller runs it" for now, and it is where the call will be handed to an idle worker.
 void *hostedCallTake(void *host, const FastVmForkCall &call) noexcept;
-slot_t hostedCallForkJoin(void *host, void *handle) noexcept;
+slot_t hostedCallForkJoin(void *host, void *handle);
 
 class TaskflowBytecodeHandoff {
   public:
@@ -99,15 +99,23 @@ class TaskflowBytecodeHandoff {
         uint64_t calls    = 0;
         uint64_t unbounded = 0;
         uint64_t idle     = 0;
+        uint64_t taken    = 0;
+        uint64_t busy     = 0;
         size_t workers    = 1;
     };
-    /// Called once, before the run: the pool whose idle workers a call is offered to.
+    /// Called once, before the run: the pool whose idle workers a call is offered to, and the way to
+    /// put one task on it (a forked call runs on a thread that is not the caller).
     void setForkWorkers(size_t workers) noexcept { forkWorkers_.store(workers, std::memory_order_relaxed); }
+    void setForkSubmit(std::function<void(std::function<void()>)> submit) { forkSubmit_ = std::move(submit); }
     ForkStats forkStats() const;
     /// One call the interpreters offered to the fork hook (hostedCallTake, handoff.cpp).
     void noteForkCall(const FastVmForkCall &call) noexcept;
     /// Takes a call for another thread, or answers nullptr when the caller runs it.
     void *takeCallForFork(const FastVmForkCall &call) noexcept;
+    /// Waits for a taken call and gives back its value (hostedCallForkJoin).
+    slot_t joinFork(void *handle);
+    /// Runs a taken call on this thread, where the caller put it (a task of the pool).
+    void runFork(void *handle);
 
     /// Hosted calls made and interpreters created so far. Exact only once the run has ended
     /// (the counters are per thread and unsynchronised).
@@ -131,6 +139,11 @@ class TaskflowBytecodeHandoff {
     };
 
     Interpreter &interpreterOfThisThread();
+    /// The way to put one task on the pool (setForkSubmit).
+    std::function<void(std::function<void()>)> forkSubmit_;
+    /// Calls this run has on another thread right now: the pool keeps the caller a worker to run
+    /// what it kept, so it never hands out more than one fewer than it has.
+    std::atomic<int> forksInFlight_{0};
     /// FastVmSafepointHook::poll; `host` is the region of the thread's hosted call.
     static void pollSafepoint(void *host, std::string_view reason);
     static uint64_t nextRunId();
@@ -149,6 +162,10 @@ class TaskflowBytecodeHandoff {
         std::atomic<uint64_t> calls{0};
         std::atomic<uint64_t> unbounded{0};
         std::atomic<uint64_t> idle{0};
+        /// Calls actually taken by another thread, and calls that could not be taken because the
+        /// pool had nothing to give: the two numbers say whether the rule or the pool is the limit.
+        std::atomic<uint64_t> taken{0};
+        std::atomic<uint64_t> busy{0};
     };
     ForkCounters forkCounters_;
     std::atomic<size_t> forkWorkers_{1};

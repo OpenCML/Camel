@@ -95,6 +95,10 @@ struct FastVmForkCall {
     /// The caller's slot the callee's result belongs in: the join writes it there, and the first
     /// instruction that reads that slot is where the caller waits for the callee.
     data_idx_t resultSlot = 0;
+    /// The callee's frame, already filled with the arguments from the caller's frame. The caller
+    /// takes it from its own pool and keeps it: a worker runs the activation on it and never
+    /// releases it, and the caller releases it once it has the value.
+    ctx::Frame *calleeFrame = nullptr;
 };
 
 /**
@@ -243,6 +247,14 @@ struct CodeLease {
     std::function<void()> onRelease;
 };
 
+class FastVMSchedPass;
+
+/// The interpreter of this thread's run, and the setter its loop uses: a slot read that waits for a
+/// forked call reaches the join without knowing its interpreter, and the frame of that call goes
+/// back to the pool it came from.
+FastVMSchedPass *fastVmRunningPass() noexcept;
+void fastVmSetRunningPass(FastVMSchedPass *pass) noexcept;
+
 class FastVMSchedPass : public RuntimeGraphSchedulePass {
   public:
     struct CallResult {
@@ -263,15 +275,21 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     bool saidNoCodeGenerator_ = false;
 
     /// Offers a call to the thread's fork hook (FastVmForkHook) before the interpreter enters the
-    /// callee. Answers whether the call was taken: true means another thread runs it and the
-    /// caller goes on without entering the callee. Out of line: only a thread with a hook
-    /// installed reaches it.
-    bool offerCallForFork(const Bytecode *site, ctx::Frame *callerFrame);
+    /// callee, whose frame is already filled. Answers whether the call was taken: true means
+    /// another thread runs that frame and the caller goes on without entering the callee. Out of
+    /// line: only a thread with a hook installed reaches it.
+    bool offerCallForFork(const Bytecode *site, ctx::Frame *callerFrame, ctx::Frame *calleeFrame);
+    /// Gives a forked call's frame back to this interpreter's pool, once it has the value.
+    void releaseForkedFrame(void *handle) noexcept;
 
   public:
-    /// Waits for the call this frame handed to another thread and puts its value in the frame's
-    /// `index` slot, when that is the slot it waits in. Called from every slot read, so it is out
-    /// of line and the caller asks the frame's own word first.
+    /// Runs an activation whose frame the caller prepared and still owns: the frame is not
+    /// acquired or released here, so whoever made it keeps it (a forked call, run on a worker).
+    slot_t callPrepared(size_t pc, ctx::Frame *frame, size_t hostOpenCalls);
+
+
+/// Waits for the call this frame handed to another thread, puts its value in the frame's
+    /// `index` slot, and gives the callee's frame back to the pool it came from.
     void joinPendingFork(ctx::Frame *frame, data_idx_t index);
     /// Puts the value of the pending call where it belongs, whatever slot is being read. Called
     /// before a frame goes away (a return, the end of a hosted call), so that no caller can read a
@@ -285,6 +303,9 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     /// floor of the granularity rule (design principles 3.6), not a walk per activation.
     bool costIsUnbounded(camel::runtime::GCGraph *graph);
     std::unordered_map<camel::runtime::GCGraph *, bool> costIsUnbounded_;
+    /// The frames of the calls this thread handed to another thread, by the host's handle: the
+    /// caller keeps them and releases them after the join, in the pool they came from.
+    std::unordered_map<void *, ctx::Frame *> forkedFrames_;
     /// The program a hosted image was compiled from: the graph version each id in it is read in.
     const camel::runtime::Program *hostProgram_ = nullptr;
 
