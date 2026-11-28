@@ -715,8 +715,31 @@ bool Builder::insertDecoratedGraph(const std::string &name, const compile_graph_
     return true;
 }
 
+std::optional<node_handle_t> Builder::importedModuleVariableCell(const std::string &name) {
+    const std::optional<camel::core::module::entity> imported = importedEntity(name);
+    if (!imported.has_value() || !camel::core::module::detail::EntityAccess::isNode(*imported)) {
+        return std::nullopt;
+    }
+    // The export names the value; the node is made on first use (exportedValueNode), which is
+    // also where the module that declares it is built.
+    ExportedValue &value =
+        *static_cast<ExportedValue *>(camel::core::module::detail::EntityAccess::node(*imported));
+    const node_handle_t cell = exportedValueNode(value);
+    if (cell == nullptr || !moduleVariableResources_.contains(cell)) {
+        return std::nullopt;
+    }
+    return cell;
+}
+
 node_handle_t Builder::resolveNodeByRef(const std::string &name) {
     auto optSrcNode = nodeAt(name);
+    if (!optSrcNode.has_value()) {
+        // A name that is another module's exported top-level `var`: the place it stands for is
+        // the module's own cell, and both sides read and write that one place (design principles
+        // 10.1, the module's values). No version of the name is made here and no cell is made
+        // where the name is used: the cell the module declares is what the name denotes.
+        optSrcNode = importedModuleVariableCell(name);
+    }
     if (!optSrcNode.has_value()) {
         EXEC_WHEN_DEBUG({
             nodeScope_->dump(

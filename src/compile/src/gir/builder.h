@@ -3240,6 +3240,14 @@ class Builder {
         const std::vector<GCT::node_ptr_t> &annoNodes);
     node_handle_t applyDecoratorAnno(const GCT::node_ptr_t &annoNode, node_handle_t funcValueNode);
     node_handle_t resolveNodeByRef(const std::string &name);
+    /// The cell of another module's exported top-level `var`: the module exports the cell it
+    /// declares, and the module that imports the name reads and writes that one place
+    /// (design principles 10.1: a module exports a value, and a capture binds by module and name).
+    /// Such a `var` has no export place of its own -- `graphsAt` gives nothing and `declaredTag`
+    /// gives nothing -- because its export exit is `moduleVariableResources_`, the record
+    /// program.cpp keeps of the cells a module's top level declares. Nullopt for every other
+    /// name: a function, a tag, a constant, or a `var` of this module.
+    std::optional<node_handle_t> importedModuleVariableCell(const std::string &name);
     bool isVariable(node_handle_t node) const { return variables_.contains(node); }
     // A new variable holding the value of `value` (`:var/new`).
     node_handle_t newVariable(node_handle_t value);
