@@ -1,3 +1,7 @@
+# Two tests here are red on purpose: block_tail_read.nvm and block_user_filter.nvm are the
+# judge of the edit/view block commit-layer defect -- a body that hands the draft to a call
+# reads it after the commit disposed the handle -- and they turn green when that is fixed.
+# They are not regressions: this plan was added with them red (see the probe commit).
 id = "probe.editview_order"
 order = 990
 tier = "fast"
