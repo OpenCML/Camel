@@ -155,11 +155,6 @@ template <typename Run> slot_t runNode(const OperatorCallSite &site, Run &&run) 
     return produced;
 }
 
-inline OperatorCallSite siteOfSlot(
-    camel::core::context::Frame &frame, camel::runtime::gc_data_idx_t result,
-    const camel::runtime::ExecPlan &plan) {
-    return OperatorCallSite{plan, frame, plan.refNodeOfSlot(result), {}};
-}
 /// Runs `call`, then the rows the plan has at the call's position, and answers what the operator
 /// produced. The operator kind's name for `runNode`: it is the kind that reaches its position by
 /// calling an operator.
