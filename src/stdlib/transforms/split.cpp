@@ -7,6 +7,7 @@
 #include "transpose/signature.h"
 
 #include "camel/core/derivative.h"
+#include "camel/runtime/branch_draft.h"
 
 namespace camel::transforms {
 
@@ -1363,7 +1364,7 @@ template <typename Draft>
 /// nested branch enter this function too, one region at a time, instead of an arm's body being
 /// copied whole.
 bool cutArm(
-    Draft &draft, Half &half, const ArmCut &arm, bool tangentSide, gc_node_ref_t brch,
+    Draft &draft, Half &half, const ArmCut &arm, bool tangentSide, uint32_t region,
     SplitGraph &refusal, gc_node_ref_t &armResult) {
     const gc_node_ref_t root = tangentSide ? arm.tangent : arm.value;
     if (root == rt::kInvalidNodeRef) {
@@ -1374,7 +1375,6 @@ bool cutArm(
             "an arm",
             "the arm's yield does not hold the half this cut keeps");
     }
-    const uint32_t region = draft.addRegion(rt::GCRegionKind::Arm, 0, brch, arm.index);
     draft.setInsertRegion(region);
     const bool copied = half.copyHalf(root, refusal);
     draft.setInsertRegion(0);
@@ -1399,43 +1399,21 @@ bool buildHalfBranch(
             "the branch",
             "the branch has no arm or no condition the cut can name");
     }
-    const gc_node_ref_t join = draft.addJoinNode(joinType, rt::kInvalidNodeRef, armCount);
-    const gc_node_ref_t brch = draft.addBrchNode(Type::Int64(), join, armCount);
     // The condition is not an arm's input: it is a value of the region the branch stands in, so
     // each half reads it there and both halves read the *same* value -- that is what makes the pick
-    // agree.
-    const std::array<gc_node_ref_t, 1> conditionInput{conditionCopy};
-    draft.setNormInputs(brch, std::span<const gc_node_ref_t>(conditionInput.data(), 1));
-    std::vector<gc_node_ref_t> armResults;
-    armResults.reserve(arms.size());
+    // agree. It is wired at the close, together with the arm count and the type the arms write,
+    // because that is when all three are known: one branch, written in three steps
+    // (`camel/runtime/branch_draft.h`).
+    rt::BranchScope<Draft> branch(draft);
     for (const ArmCut &arm : arms) {
+        const uint32_t region   = branch.addArm(0);
         gc_node_ref_t armResult = rt::kInvalidNodeRef;
-        if (!cutArm(draft, half, arm, tangentSide, brch, refusal, armResult)) {
+        if (!cutArm(draft, half, arm, tangentSide, region, refusal, armResult)) {
             return false;
         }
-        armResults.push_back(armResult);
+        branch.setArmResult(region, armResult);
     }
-    // The Join names the Brch and takes the arms' results, written the way `jvp` writes it so the
-    // two writers of a branch in this tree state a branch the same way.
-    const rt::DraftNodeHeader *header = draft.header(join);
-    rt::DraftNodeInit init;
-    init.dataIndex    = header->dataIndex;
-    init.dataType     = header->dataType;
-    init.kind         = rt::GCNodeKind::Join;
-    init.runtimeFlags = header->runtimeFlags;
-    init.origin       = header->origin;
-    init.permissions  = header->permissions;
-    init.attrs        = header->attrs;
-    init.region       = header->region;
-    init.name         = header->name;
-    const rt::GCJoinBody joinBody{.brch = brch, .armCount = armCount};
-    init.payload = std::span<const std::byte>(
-        reinterpret_cast<const std::byte *>(&joinBody),
-        sizeof(joinBody));
-    init.normInputs = std::span<const gc_node_ref_t>(&brch, 1);
-    init.withInputs = armResults;
-    draft.rewriteNode(join, init);
-    joinOut = join;
+    joinOut = branch.finishBranch(joinType, conditionCopy);
     return true;
 }
 
