@@ -1,0 +1,38 @@
+/**
+ * The exported half of `export_train_step.cml`: `main` is the function a stage translates, so the
+ * model's inputs are its parameters (the trained parameters as their four tensors, and the batch) and
+ * its outputs are the loss followed by the updated parameters.
+ *
+ * Used where the point is what the stage does with the graph it receives -- here, that a translation
+ * pass does not expand the macros the graph still contains.
+ */
+import { with_grad } from autodiff
+import { sgd } from nn
+import { relu, mean, reshape } from tensor
+import { export_model } from onnx
+
+type Mlp = { w1: float[...], b1: float[...], w2: float[...], b2: float[...] }
+
+with <m: Mlp>
+func loss(x: float[...]) => float {
+    let h = relu(x @ m.w1 + m.b1)
+    let y = h @ m.w2 + m.b2
+    return float(mean(y * y))
+}
+
+func step(m: Mlp, x: float[...]) => (float, Mlp) {
+    let vg = with_grad(loss)<m>(x)
+    return (vg.0, sgd(m, vg.1, 0.01))
+}
+
+func main(
+    w1: float[2, 3],
+    b1: float[3],
+    w2: float[3, 1],
+    b2: float[1],
+    x: float[2, 2]
+) => (float, float[2, 3], float[3], float[3, 1], float[1]) {
+    let m = { w1: w1, b1: b1, w2: w2, b2: b2 }
+    let r = step(m, x)
+    return (r.0, (r.1.w1) as float[2, 3], (r.1.b1) as float[3], (r.1.w2) as float[3, 1], (r.1.b2) as float[1])
+}

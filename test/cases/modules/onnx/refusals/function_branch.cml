@@ -1,12 +1,14 @@
 /**
- * A branch on a condition that depends on the model input whose arms yield functions: `build`
- * returns either a function that adds `h` or one that multiplies by it. A model has no function
- * values: the export is refused at the branch (line 14), saying so. It used to stop with "the
- * dtype of 'arm_out' is not known statically".
+ * A branch on a condition that depends on the model input whose arms yield functions, as a
+ * **program that runs**: `build` returns either a function that adds `h` or one that multiplies
+ * by it, and `main` applies it and prints the result. What this half measures is that the branch
+ * computes to the end at run time.
  *
+ * This file is the runnable half of a pair. `function_branch_model.cml` carries the same program
+ * with the function the exporter is asked for as its `main`, and no export request in the program;
+ * that half keeps the refusal, this one keeps the run. One source cannot be both, because the runnable
+ * form is entered with no arguments and the exported form is entered with the model input.
  */
-
-import { export_model } from onnx
 import { reshape, sum } from tensor
 
 func build(h: float[...]) => (x: float[...]) => float[...] {
@@ -25,15 +27,13 @@ func twice(
         g(g(x)) * 0.5 + h
     }
 }
-
 func model(x: float[...]) => float[...] {
     let f = build(x)
     return f(x)
 }
 
-func main() => void! sync {
+func main() {
     let x = reshape<[2, 2]>([1.0, 2.0, 3.0, 4.0])
-    export_model<out: 'tmp/test/onnx/refusal_function_branch.onnx'>(func (x: float[...]) => float[...] {
-        model(x)
-    }, x)
+    let f = build(x)
+    println(sum(f(x)))
 }

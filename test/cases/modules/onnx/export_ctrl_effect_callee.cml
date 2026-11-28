@@ -2,11 +2,10 @@
  * The effect sits in a function the exported one still calls after
  * simplification (recursion whose depth depends on the input is not unrolled):
  * the export is refused at the println inside the callee, not only at the
- * leftover call.
+ * leftover call. The command line hands the pass the program, and `main` is
+ * that program.
  */
 
-import { get_env } from env
-import { export_model } from onnx
 import { reshape, sum } from tensor
 
 func shrink(t: f32[...]) => f32[...] sync {
@@ -14,9 +13,7 @@ func shrink(t: f32[...]) => f32[...] sync {
     return if sum(t) > 1.0 then shrink(t * 0.5) else t
 }
 
-func main() => void! sync {
+func main() => f32[...] sync {
     let x = reshape<[2, 2]>([1.0, 2.0, 3.0, 4.0] as f32[])
-    export_model<out: get_env('ONNX_OUT') ?? ''>(func (t: f32[...]) => f32[...] {
-        shrink(t)
-    }, x)
+    return shrink(x)
 }

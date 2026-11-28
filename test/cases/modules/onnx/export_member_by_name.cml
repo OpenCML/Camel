@@ -8,8 +8,6 @@
  * name is a string where a place is an int.
  */
 
-import { get_env } from env
-import { export_model } from onnx
 import { reshape } from tensor
 
 type Params = { gain: f32, bias: f32 }
@@ -19,15 +17,7 @@ func scale(x: f32[...]) => f32[...] {
     return x * access_key::<Params, f32><'bias'>(p)
 }
 
-func main() => string! sync {
+func main(input: f32[2]) => f32[...] {
     let p: Params = { gain: f32(4.0), bias: f32(0.5) }
-    let x = reshape<[2]>([1.0, 2.0] as f32[])
-    return match export_model<out: get_env('ONNX_OUT') ?? ''>(func (x: f32[...]) => f32[...] {
-        scale<p>(x)
-    }, x) {
-        case error e => {
-            return e
-        }
-        case v => 'exported'
-    }
+    return scale<p>(input)
 }

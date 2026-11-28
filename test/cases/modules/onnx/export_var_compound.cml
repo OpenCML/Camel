@@ -1,36 +1,20 @@
 /**
- * Local variables of scalar types with typed and compound assignments (`k += 2`, `s *= 2.0`):
- * each read is the value the chain of assignments gives; the integer one folds to a constant.
  * Camel prints tensor([[18, -18], [42, 54]]) for the example input; the exported model gives
  * x * ((0.5 + sum(x)) * 2 - 1) + 6 on ONNX Runtime (checked by hand for two inputs). The float
  * variable is f64 while the tensor is f32, so each scalar is converted to the tensor's element
  * type where it meets it -- `f32(s)`, `f32(k)` -- and the graph carries the Cast for it (P4: the
- * conversion is written, not assumed).
+ * conversion is written, not assumed). The stage form translates the program the command line
+ * hands it, so `main` is that function.
  */
-import { get_env } from env
-import { export_model } from onnx
 import { reshape, sum } from tensor
 
-func forward(x: f32[...]) => f32[...] sync {
+func main(input: f32[2, 2]) => f32[...] sync {
     var k = 1
     k += 2
     var s = 0.5
-    s += float(sum(x))
+    s += float(sum(input))
     s *= 2.0
     k = k * 2
     s -= 1.0
-    return x * f32(s) + f32(k)
-}
-
-func main() => string! sync {
-    let x = reshape<[2, 2]>([1.0, -2.0, 3.0, 4.0] as f32[])
-    println(forward(x))
-    return match export_model<out: get_env('ONNX_OUT') ?? ''>(func (x: f32[...]) => f32[...] {
-        forward(x)
-    }, x) {
-        case error e => {
-            return e
-        }
-        case v => 'exported'
-    }
+    return input * f32(s) + f32(k)
 }

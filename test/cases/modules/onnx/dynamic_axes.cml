@@ -1,0 +1,9 @@
+/**
+ * A tensor input whose first axis stays open. The declared type says so -- `f32[?, 3]` -- and the
+ * exported model records a symbolic dimension there instead of a fixed extent. The companion case
+ * declares `f32[2, 3]` and finds the extent fixed: the type decides, not a pass parameter.
+ */
+
+func main(x: f32[?, 3]) => f32[?, 3] sync {
+    return x
+}

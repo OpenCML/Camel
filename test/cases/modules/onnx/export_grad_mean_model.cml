@@ -1,0 +1,26 @@
+/**
+ * Value and gradient through mean over an axis and over all elements. For the example
+ * input Camel prints the value 7.889 and the gradient [[1.278, 2.778], [3.833, 5.556],
+ * [6.389, 8.333]]; the exported model gives the same on ONNX Runtime (checked by hand).
+ */
+import { with_grad } from autodiff
+import { reshape, sum, mean } from tensor
+
+type P = { w: f32[...] }
+
+with <m: P>
+func loss(x: f32[...]) => float {
+    let rows = mean<0>(m.w * x)
+    return float(sum(rows * rows)) + float(mean(m.w * x))
+}
+
+func step(w: f32[...], x: f32[...]) => (f32[...], f32[...]) {
+    let m = { w: w }
+    let vg = with_grad(loss)<m>(x)
+    return (reshape<[1]>([f32(vg.0)]), vg.1.w)
+}
+
+func main(w: f32[3, 2], x: f32[3, 2]) => (f32[1], f32[3, 2]) {
+    let r = step(w, x)
+    return ((r.0) as f32[1], (r.1) as f32[3, 2])
+}

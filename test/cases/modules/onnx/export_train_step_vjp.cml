@@ -5,10 +5,10 @@
  * b [0.1628, -0.2505]; NumPy with the declared rule and the exported model on ONNX Runtime
  * agree (checked by hand, artifacts: b2/probes/p11_vjp_step.cml).
  */
-import { with_grad } from autodiff
 import { get_env } from env
+import { model, save } from onnx
+import { with_grad } from autodiff
 import { sgd } from nn
-import { export_model } from onnx
 import { vjp } from prelude
 import { reshape, sum, tanh, where } from tensor
 
@@ -39,14 +39,8 @@ func step(m: P, x: f32[...]) => (float, P) {
 func main() => string! sync {
     let m = { w: reshape<[2, 2]>([0.5, -0.25, 0.75, 1.0] as f32[]), b: reshape<[2]>([0.1, -0.2] as f32[]) }
     let x = reshape<[3, 2]>([1.0, 2.0, -1.0, 0.5, 0.3, -0.7] as f32[])
-    let r = step(m, x)
-    println(r.0)
-    println(r.1.w)
-    println(r.1.b)
-    return match export_model<out: get_env('ONNX_OUT') ?? ''>(step, (m, x)) {
-        case error e => {
-            return e
-        }
-        case v => 'exported'
-    }
+    let md = model(step, (m, x))
+    save<out: get_env('ONNX_OUT') ?? ''>(md!)
+    println('exported')
+    return 'exported'
 }

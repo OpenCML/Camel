@@ -1,0 +1,28 @@
+/**
+ * `run` with no ONNX runtime to hand the model to gives back an error value, rather than failing
+ * the program or writing a wrong answer.
+ */
+
+import { model, run } from onnx
+import { reshape } from tensor
+
+func main() => string! sync {
+    let f = func (t: f32[2]) => f32[2] { t * t }
+    let x = reshape<[2]>([2.0, 3.0] as f32[])
+    return match model(f, x) {
+        case error e => {
+            return e
+        }
+        case m => {
+            return match x->run<model: m> {
+                case error e => {
+                    print(`unavailable ${e}`)
+                    return 'runtime unavailable'
+                }
+                case y => {
+                    return 'ran'
+                }
+            }
+        }
+    }
+}

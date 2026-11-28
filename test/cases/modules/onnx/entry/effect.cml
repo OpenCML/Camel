@@ -1,6 +1,6 @@
 /**
  * A `main` that does more than compute cannot be translated as a whole: the export is refused
- * at the effect (line 10).
+ * at the effect (line 9).
  */
 
 import { tanh } from tensor
