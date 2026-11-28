@@ -9291,8 +9291,8 @@ parameters because they are runtime values: `dynamic_axes` names the axes of the
 that are left unknown in the model (which is what lets one model run at several shapes), and
 `target` names the runtime whose capability data decides whether a node this backend lowers is
 one that runtime has (`'none'` switches the check off).
+Reads the function's graph and writes nothing outside the program: the operator is pure.
 
-- With effects: reads the function's graph.
 - Failure: error value `ExportUnsupported` when `fn` is not a function, when the graph cannot be translated (a call that remains, an operator without an ONNX lowering, a dtype or shape the exporter cannot name), or when the target runtime rejects a node.
 - Example: `let m = model(func (x: float) { x * 2.0 }, 2.0)`
 - Example: `let m = model<dynamic_axes: [0]>(func (xs: f32[2, 3]) { xs[0][0] }, [[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]] as f32[2, 3])`
