@@ -31,6 +31,8 @@
 #include "camel/runtime/exec_plan.h"
 #include "camel/utils/assert.h"
 
+#include <cstdio>
+#include <cstdlib>
 #include <memory>
 #include <utility>
 
@@ -75,11 +77,55 @@ inline OperatorCallSite siteOfSlot(
     return OperatorCallSite{*owner, frame, owner->refNodeOfSlot(result), owner};
 }
 
+/// Counts of the two ways this file reaches a plan, so a reading can show the steady path stopped
+/// asking: printed at exit only when `CAMEL_FVM_COUNTS` is set, so a normal run prints nothing new.
+inline unsigned long long &execPlanAskCount() {
+    static unsigned long long count = 0;
+    return count;
+}
+inline unsigned long long &execPlanCacheHitCount() {
+    static unsigned long long count = 0;
+    return count;
+}
+inline void reportExecPlanCountsAtExit() {
+    static bool registered = false;
+    if (!registered) {
+        registered = true;
+        std::atexit([] {
+            std::fprintf(
+                stderr,
+                "COUNTS execPlanOf=%llu cacheHits=%llu\n",
+                execPlanAskCount(),
+                execPlanCacheHitCount());
+        });
+    }
+}
+
+/// The owner of the plan of the graph this frame runs in, asked once per graph and kept: a back end
+/// reaches an operator instruction far more often than a graph version changes, and asking the fact
+/// store there was the whole cost. The kept owner is what `keepAlive` holds for a call, so a site
+/// still cannot outlive the plan it names.
 inline std::shared_ptr<const camel::runtime::ExecPlan>
 planOwnerOf(camel::core::context::Frame &frame) {
     const auto *graph = frame.graph();
     GUARD(graph != nullptr, "an operator ran in a frame that has no runtime graph");
-    return camel::runtime::execPlanOf(*graph);
+    static thread_local const void *cachedGraph = nullptr;
+    static thread_local std::shared_ptr<const camel::runtime::ExecPlan> cached;
+    if (cachedGraph != static_cast<const void *>(graph)) {
+        cached      = camel::runtime::execPlanOf(*graph);
+        cachedGraph = static_cast<const void *>(graph);
+        ++execPlanAskCount();
+    } else {
+        ++execPlanCacheHitCount();
+    }
+    return cached;
+}
+
+inline void enableExecPlanCounts() {
+    const char *want = std::getenv("CAMEL_FVM_COUNTS");
+    if (want != nullptr && want[0] == '1') {
+        reportExecPlanCountsAtExit();
+    }
 }
 inline OperatorCallSite siteOfNode(
     camel::runtime::GCGraph *graph, camel::core::context::Frame &frame,
