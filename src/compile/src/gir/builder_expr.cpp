@@ -512,8 +512,17 @@ node_handle_t Builder::visitNRefNode(const GCT::node_ptr_t &gct) {
     Type *heldValue     = node != nullptr ? valueTypeOf(nodeTypeOf(node)) : nullptr;
     const bool aHandle  = isVar && !typedCell && RefType::is(heldValue);
     const bool ssaValue = isVar && !typedCell && ssaDeclarationIsEligible(gct, ident, aHandle);
-    node_handle_t bound = (isVar && !typedCell && !ssaValue) ? newVariable(node) : node;
-    if (isVar && !ssaValue) {
+    // ① first cut: a `var` that is not built as SSA is bound to the value it was given, and not to
+    // a cell made here. A read or a write met outside the context of this declaration makes the
+    // cell then (materializeCell); a name whose every use stays in it never has one. A counted
+    // handle keeps the cell path (a cell over a box is released while the name still holds it,
+    // see above), and so does a cell made with only its type.
+    const bool lazyValue = isVar && !typedCell && !aHandle && !ssaValue && node != nullptr;
+    node_handle_t bound  = node;
+    if (isVar && !typedCell && !ssaValue && !lazyValue) {
+        bound = newVariable(node);
+    }
+    if (isVar && !ssaValue && !lazyValue) {
         // The cell is created by its declaration: that is its place in the source.
         registerNodeOrigin(context_, bound, gct, "gir.var");
     }
@@ -525,8 +534,13 @@ node_handle_t Builder::visitNRefNode(const GCT::node_ptr_t &gct) {
         Type *held = bound != nullptr ? valueTypeOf(nodeTypeOf(bound)) : nullptr;
         ssa_.declare(nodeScope_, ident, gct, held != nullptr ? held->widened() : nullptr);
     }
-    if (success && isVar && !ssaValue) {
+    if (success && isVar && !ssaValue && !lazyValue) {
         originNames_.try_emplace(bound, ident);
+    }
+    if (success && lazyValue) {
+        // The name stands for the value it was given, in the epoch it was given in. A use in
+        // another epoch makes the cell then.
+        versionBound_[bound] = VersionBinding{contextEpoch_, gct, ident};
     }
     if (!success) {
         diags_->of(SemanticDiag::Redeclaration).atOrigin(gct->origin()).commit(ident);

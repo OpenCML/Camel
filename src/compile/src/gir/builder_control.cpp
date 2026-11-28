@@ -1042,6 +1042,9 @@ Builder::arm_ptr_t Builder::buildArm(
     enterBlockScope();
     draft.setInsertRegion(arm->region);
     armStack_.push_back(arm.get());
+    // ① first cut: an arm's body is not the context that declared a name outside it. A read or a
+    // write of such a name here makes the cell the declaration would have made.
+    ++contextEpoch_;
     // A body given by the caller is a body of its own like any other (see visitBodyNode).
     const bool outerSynced        = synced_;
     const node_handle_t outerLast = lastSyncedNode_;
@@ -3566,6 +3569,8 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     // environment keeps the port on the declaration, so the innermost head is the one a write
     // inside the body finds and the enclosing one is what a write after the loop finds.
     LoopStateTables carriedScope(*this);
+    // ② first cut: a loop's body is not the context that declared a name outside it.
+    ++contextEpoch_;
     {
         ExpectedValueScope partScope(expectedValueType_, nullptr);
         if (camel::core::loopHasCondition(kind)) {
@@ -4238,6 +4243,8 @@ node_handle_t Builder::buildStreamLoop(
     // The tables that say which port a carried `var`'s name is in the body, and what the round
     // wrote to it, are this loop's while its parts are built (visitLoopNode, LoopStateTables).
     LoopStateTables stateTables(*this);
+    // ③ first cut: a stream loop's body is not the context that declared a name outside it.
+    ++contextEpoch_;
 
     // One pull, where the round stands. The value of `T..` is that function value, so the call
     // reads the step signature and nothing is converted.

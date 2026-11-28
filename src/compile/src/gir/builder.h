@@ -1114,6 +1114,32 @@ class Builder {
     // an outer `var` in a loop body becomes the loop's carried state, so there is no straight-line
     // write for the fold to stand in). The fold reads this set.
     std::unordered_set<node_handle_t> writeOnlyEscaping_;
+    /// ① first cut: a `var` is bound to a version -- the value it now holds -- rather than to a
+    /// cell made at its declaration. The binding records the epoch it was made in (contextEpoch_,
+    /// raised where an arm's body, a loop's body or a graph begins). A read or a write met in
+    /// another epoch has left the context that declared the name: the cell the declaration would
+    /// have made is made then (materializeCell) and the name takes the cell path from that use on;
+    /// a use in the same epoch reads the version, and a write in the same epoch rebinds it, so
+    /// nothing is stored. The name itself resolves through `insertNode`'s scope as it always did;
+    /// the binding is keyed by the node that name stands for, so a block's end drops it with the
+    /// name and an inner `var` of the same name shadows the outer one the same way.
+    struct VersionBinding {
+        uint32_t epoch = 0;
+        GCT::node_ptr_t decl;
+        std::string name;
+    };
+    std::unordered_map<node_handle_t, VersionBinding> versionBound_;
+    /// Raised where a context other than the declaring one begins: an arm's body, a loop's body,
+    /// a graph (a closure's body, a function's). Monotone: raised, never lowered.
+    uint32_t contextEpoch_ = 1;
+    /// The binding `version` stands for, or nullptr when the node is no version a `var` name holds.
+    const VersionBinding *versionBindingOf(node_handle_t version) const;
+    /// The cell the declaration would have made -- `:var/new` over the version the name stands for
+    /// now -- with the name rebound to it. Called where a read or a write of the name is met in
+    /// another epoch than the one the binding was made in.
+    node_handle_t materializeCell(node_handle_t version);
+    /// Binds `name` to `node` in the innermost scope that has the name (a write rebinds it).
+    void rebindNode(const std::string &name, node_handle_t node);
     /// The value a branch carries for a `var` its arms wrote: the cell, and the JOIN the branch's
     /// value is. A write inside an arm is the branch's result (design principles 3.5),
     /// so a read written after the branch takes that join and no `:var/get` is made.
@@ -3220,6 +3246,14 @@ class Builder {
     node_handle_t peekVariable(node_handle_t variable);
     // `node` as a value: read when it is a variable, itself otherwise.
     node_handle_t valueOf(node_handle_t node) {
+        // ① first cut: a version read where it was not bound -- another arm, another loop body,
+        // another graph -- has left the context that declared the name. The cell is made then, and
+        // the read is the one a cell's read is; a read in the binding's own epoch takes the version
+        // itself, with nothing stored and nothing read out of a cell.
+        if (const VersionBinding *binding = versionBindingOf(node);
+            binding != nullptr && binding->epoch != contextEpoch_) {
+            node = materializeCell(node);
+        }
         if (isVariable(node)) {
             return readVariable(node);
         }

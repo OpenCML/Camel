@@ -602,6 +602,10 @@ void Builder::rejectRedeclaredFunction(
 }
 
 void Builder::enterGraphScope(const compile_graph_ptr_t &graph, const std::string &name) {
+    // ① first cut: a version binding made in the enclosing graph cannot be read here -- a closure
+    // body is a graph of its own, and the value would be captured across the boundary. The epoch
+    // says so, and the first read or write of the name in this graph makes the cell.
+    ++contextEpoch_;
     currGraph_ = graph;
     if (auto sourceContext = context_ ? context_->sourceContext() : nullptr) {
         currGraph_->setExtra<camel::source::SourceContext, kSourceContextExtraIndex>(
@@ -635,6 +639,45 @@ bool Builder::insertNode(const std::string &name, node_handle_t node) {
     }
     nodeScope_->insert(name, node);
     return true;
+}
+
+const Builder::VersionBinding *Builder::versionBindingOf(node_handle_t version) const {
+    if (version == nullptr) {
+        return nullptr;
+    }
+    const auto found = versionBound_.find(version);
+    return found == versionBound_.end() ? nullptr : &found->second;
+}
+
+void Builder::rebindNode(const std::string &name, node_handle_t node) {
+    // The innermost scope that has the name is the one a read of it resolves in, so that is the
+    // one the write rebinds: an inner scope's `var` of the same name keeps its own binding.
+    for (node_scope_ptr_t scope = nodeScope_; scope; scope = scope->outer()) {
+        if (scope->has(name, false)) {
+            scope->map()[name] = node;
+            return;
+        }
+    }
+    nodeScope_->insert(name, node);
+}
+
+node_handle_t Builder::materializeCell(node_handle_t version) {
+    const VersionBinding *binding = versionBindingOf(version);
+    GUARD(binding != nullptr, "Only a version a `var` name stands for can be made a cell.");
+    const std::string name   = binding->name;
+    const GCT::node_ptr_t at = binding->decl;
+    // The cell the declaration would have made: `:var/new` over the version the name stands for
+    // now. From here on every read of the name reads the cell and every write stores into it.
+    node_handle_t cell = newVariable(version);
+    versionBound_.erase(version);
+    rebindNode(name, cell);
+    if (at != nullptr) {
+        // The cell is made by a use, not by the declaration, and its place in the source is still
+        // the declaration's: that is where the program says the variable is.
+        registerNodeOrigin(context_, cell, at, "gir.var");
+    }
+    originNames_.try_emplace(cell, name);
+    return cell;
 }
 
 bool Builder::insertGraph(const std::string &name, const compile_graph_ptr_t &graph) {
