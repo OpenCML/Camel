@@ -915,7 +915,12 @@ bool liftGraph(
             // invalid ref when no direction can be handed in): a slot typed `()` where the
             // signature says `int` made every reader after the cut read the wrong half.
             camel::core::type::Type *const userTangent = camel::core::gradientTypeOf(valueType);
-            const auto *userTuple = tt::as_ptr<camel::core::type::TupleType>(userTangent);
+            // Only a tuple can be the `()` slot; a number's tangent is the number, which is a
+            // typed slot here, not an empty one.
+            const bool userIsTuple =
+                userTangent != nullptr && userTangent->code() == camel::core::type::TypeCode::Tuple;
+            const auto *userTuple =
+                userIsTuple ? tt::as_ptr<camel::core::type::TupleType>(userTangent) : nullptr;
             const bool typedSlot =
                 userTangent != nullptr && !(userTuple != nullptr && userTuple->size() == 0);
             camel::core::type::Type *tangentType =

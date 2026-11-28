@@ -4186,8 +4186,15 @@ bool buildTransposeMember(
                         draft.setWithInputs(
                             transposedCall,
                             std::span<const gc_node_ref_t>(&operand, size_t(1)));
+                        // A callee that answers one value answers it directly (`float`), not as the
+                        // first member of a tuple, so the count below is asked of a tuple and every
+                        // other answer is the one value it is -- the `: 1` branch, which `as_ptr`
+                        // could not reach.
                         const auto *answerTuple =
-                            tt::as_ptr<camel::core::type::TupleType>(answerType);
+                            answerType != nullptr &&
+                                    answerType->code() == camel::core::type::TypeCode::Tuple
+                                ? tt::as_ptr<camel::core::type::TupleType>(answerType)
+                                : nullptr;
                         const size_t answerCount = answerTuple != nullptr ? answerTuple->size() : 1;
                         if (answerCount != inputs.size()) {
                             refuse(TransposeRefusalCause::CallNoTranspose);
@@ -4675,7 +4682,13 @@ bool buildTransposeMember(
                 if (portType != nullptr) {
                     if (Type *const gradient =
                             camel::core::gradientTypeOf(const_cast<Type *>(portType))) {
-                        const auto *asTuple = tt::as_ptr<camel::core::type::TupleType>(gradient);
+                        // Only a tuple can be the `()` slot: a number's tangent is that number, and
+                        // it is a space that exists, so the cast is asked of a tuple.
+                        const bool gradientIsTuple =
+                            gradient->code() == camel::core::type::TypeCode::Tuple;
+                        const auto *asTuple =
+                            gradientIsTuple ? tt::as_ptr<camel::core::type::TupleType>(gradient)
+                                            : nullptr;
                         if (!(asTuple != nullptr && asTuple->size() == 0)) {
                             return gradient;
                         }
