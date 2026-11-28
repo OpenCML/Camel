@@ -1,0 +1,68 @@
+id = "probe.editview_order"
+order = 990
+tier = "fast"
+tags = ["probe", "editview", "order"]
+
+[[tests]]
+name = "block_tail_read.nvm"
+desc = "the block body reads the draft it is about to commit"
+kind = "behavior"
+case = "../../cases/probe/editview/block_tail_read.cml"
+args = ["${case}", "${run_nvm}"]
+expect_exit = 0
+expect_stdout_exact = "probe = function answer= 6\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "block_tail_read_only.nvm"
+desc = "only a read in the body: the control"
+kind = "behavior"
+case = "../../cases/probe/editview/block_tail_read_only.cml"
+args = ["${case}", "${run_nvm}"]
+expect_exit = 0
+expect_stdout_exact = "probe = function answer= 6\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "block_tail_println.nvm"
+desc = "a statement before the read"
+kind = "behavior"
+case = "../../cases/probe/editview/block_tail_println.cml"
+args = ["${case}", "${run_nvm}"]
+expect_exit = 0
+expect_stdout_exact = "body ran\nprobe = function answer= 6\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+[[tests]]
+name = "block_bound_only.nvm"
+desc = "bound and used, no function call"
+kind = "behavior"
+case = "../../cases/probe/editview/block_bound_only.cml"
+args = ["${case}", "${run_nvm}"]
+expect_exit = 0
+expect_stdout_exact = "probe = function answer= 6\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "block_user_filter.nvm"
+desc = "bound then handed to a user function"
+kind = "behavior"
+case = "../../cases/probe/editview/block_user_filter.cml"
+args = ["${case}", "${run_nvm}"]
+expect_exit = 0
+expect_stdout_exact = "probe = function answer= 6\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+[[tests]]
+name = "view_body_filter.nvm"
+desc = "the shape README.cn.md:42 writes: filter inside a view block body"
+kind = "behavior"
+case = "../../cases/probe/editview/view_body_filter.cml"
+args = ["${case}", "${run_nvm}"]
+expect_exit = 0
+expect_stdout_contains = ["probe = view answer= 0"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000

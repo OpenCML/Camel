@@ -1,0 +1,14 @@
+id = "probe.editview_jgir"
+order = 991
+tier = "fast"
+tags = ["probe", "editview", "jgir"]
+
+[[tests]]
+name = "block_bound_only.jgir"
+desc = "the block's node table with operator names"
+kind = "behavior"
+case = "../../cases/probe/editview/block_bound_only.cml"
+args = ["${case}", "std::macro", "std::jgir", "std::nop"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
