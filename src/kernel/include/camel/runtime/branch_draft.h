@@ -111,8 +111,41 @@ enum class BranchState : uint8_t { Open, Finished, Discarded };
 /// handle that silently disappears is the third ending this does not have.
 template <class Draft> class BranchHandle {
 public:
-    BranchHandle(BranchHandle &&)            = default;
-    BranchHandle &operator=(BranchHandle &&) = default;
+    BranchHandle(BranchHandle &&other) noexcept
+        : draft_(other.draft_), join_(other.join_), brch_(other.brch_),
+          armRegions_(std::move(other.armRegions_)), armResults_(std::move(other.armResults_)),
+          ordinal_(other.ordinal_), location_(other.location_), state_(other.state_) {
+        // A moved-from handle owns no branch: the pair is the receiver's claim now, so the source
+        // must not report "never closed" when it dies. `Discarded` is the only state that says
+        // "this handle holds nothing"; a handle that still owns a branch is unchanged by this, and
+        // the invariant remains loud for it.
+        other.state_ = BranchState::Discarded;
+        other.draft_ = nullptr;
+    }
+    BranchHandle &operator=(BranchHandle &&other) noexcept {
+        if (this == &other) {
+            return *this;
+        }
+        // Whatever this handle held is dropped here, and dropping a branch silently is the third
+        // ending the primitive does not have: a handle that still owns one is reported instead.
+        if (state_ == BranchState::Open) {
+            reportOpen(
+                "A branch was begun and never closed (finishBranch) or given up (discard), and the "
+                "handle was then given another branch, so the draft holds a pair that is not a "
+                "branch");
+        }
+        draft_      = other.draft_;
+        join_       = other.join_;
+        brch_       = other.brch_;
+        armRegions_ = std::move(other.armRegions_);
+        armResults_ = std::move(other.armResults_);
+        ordinal_    = other.ordinal_;
+        location_   = other.location_;
+        state_      = other.state_;
+        other.state_ = BranchState::Discarded;
+        other.draft_ = nullptr;
+        return *this;
+    }
     BranchHandle(const BranchHandle &)            = delete;
     BranchHandle &operator=(const BranchHandle &) = delete;
 
@@ -343,3 +376,4 @@ public:
 };
 
 } // namespace camel::runtime
+

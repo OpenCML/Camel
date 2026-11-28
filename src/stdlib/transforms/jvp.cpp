@@ -3629,6 +3629,15 @@ bool liftGraph(
         os << "REINTERP jvp built graph=" << rt::toValue(member) << " nodes=" << draft.nodeCount()
            << " exit=" << exit << " regions=" << draft.regionCount() << " function=" << name
            << '\n';
+        // A branch the walk never closed is not a branch: the lift refuses rather than handing a
+        // half pair on. The Join closes its branch, so a handle still open here means the walk
+        // finished without reaching that Join.
+        for (auto &entry : branchOfBrch) {
+            if (entry.second.state() == rt::BranchState::Open) {
+                discardBranches();
+                return fail(refusal);
+            }
+        }
     }
     return true;
 }
@@ -3636,5 +3645,6 @@ bool liftGraph(
 } // namespace
 
 } // namespace camel::transforms
+
 
 
