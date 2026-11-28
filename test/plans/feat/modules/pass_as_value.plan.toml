@@ -6,8 +6,12 @@ tags = ["feat", "modules", "pass", "module"]
 # A pass is a function value: its declaration in `stdlib/std.cml` gives it a type, so a program
 # may name it the way it names any function of the library. Taking the value and giving it to
 # nothing is silent -- the declaration resolved -- and a name the module does not export is still
-# refused. Calling one is the next step, and the
-# kernel reports it as an internal error there rather than pretending the pass ran.
+# refused. Calling one runs the same pass the command line runs: `f(subject)` goes through
+# `applyRegisteredPass`, the entry a pipeline word goes through, and the graph it hands back is
+# the graph the same word on a command line hands back. The four `value.reads_*` entries pin that
+# as one text -- the graph's name and the operator name of each node, in the graph's own order --
+# printed once by a program that reads the graph it was given and once by a program that asked for
+# the pass itself, on each back end.
 
 [defaults]
 kind = "behavior"
@@ -31,3 +35,39 @@ args = ["${case}", "std::nvm"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ImportNameNotExported"
 expect_output_contains = ["Reference 'std::cxx::nope' is declared as imported but is not exported by its module"]
+
+# What a graph reads as: its name, then the operator of each of its nodes in the graph's own order.
+# `subject` is written as `(x + 1) * (x + 1) + (x + 1) * (x + 1)`, so the unreduced reading is eight
+# nodes and `std::cxx::cse` leaves five -- the text below is the reduced one, and both routes to it
+# print it byte for byte.
+[[tests]]
+name = "value.reads_the_pass_graph_from_the_command_line"
+desc = "A program reads the graph of its own function after `std::cxx::cse` ran on the command line: the reading is the reduced graph."
+case = "../../../cases/modules/pass_as_value/cse_call_cli.cml"
+args = ["${case}", "std::cxx::cse", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "subject\n\n\n:op/add_l\n:op/mul_l\n:op/add_l\n"
+
+[[tests]]
+name = "value.program_call_nvm"
+desc = "The program applies the pass itself (`let f = std::cxx::cse`, `f(subject)`) on `std::nvm` and reads the graph the call hands back: the same reading the command line prints."
+case = "../../../cases/modules/pass_as_value/cse_call.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "subject\n\n\n:op/add_l\n:op/mul_l\n:op/add_l\n"
+
+[[tests]]
+name = "value.program_call_fvm"
+desc = "The same program call on `std::fvm`: the back end does not change the graph the call hands back."
+case = "../../../cases/modules/pass_as_value/cse_call.cml"
+args = ["${case}", "std::fvm"]
+expect_exit = 0
+expect_stdout_exact = "subject\n\n\n:op/add_l\n:op/mul_l\n:op/add_l\n"
+
+[[tests]]
+name = "value.program_call_jit"
+desc = "The same program call on `std::jit`: the back end does not change the graph the call hands back."
+case = "../../../cases/modules/pass_as_value/cse_call.cml"
+args = ["${case}", "std::jit"]
+expect_exit = 0
+expect_stdout_exact = "subject\n\n\n:op/add_l\n:op/mul_l\n:op/add_l\n"
