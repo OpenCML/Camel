@@ -42,22 +42,17 @@ tags = ["feat", "compile"]
 # ---- the precondition for flipping the default ----
 #
 # `feat/linear`'s six `exported.*` entries read an exported top-level `var` -- the resource a module
-# declares and the modules that import it read and write -- and they are red on the cell lowering as
-# it stands. The reading is not about the value's shape but about where it is bound: the importing
-# graph does not bind the imported value into its scope, so the name is reported unresolved
-# (`exported.cml:10:1`, which is the `func main` line rather than the use). That binding is the step
-# this lowering's last class is about: an exported value is a `var` at a module's top level, and a
-# value standing for one goes with registering that value on this path. So the default flips only
-# after that step is taken here -- on the day the default flips, those six answer `1 2 2 | 11 11` on
-# this path too and turn green with the flip, instead of carrying the same red under a new account.
-# Until then this path refuses the shape by name and says which shape it is,
-# `an exported value (a `var` at the top level of a module)`.
+# declares and the modules that import it read and write. The reading is not about the value's shape
+# but about where it is bound: the importing graph binds the name to the cell the declaring module's
+# top level made (that export's exit is `moduleVariableResources_`, not `graphsAt`, which holds no
+# graph for a `var`), so the two sides read and write one place and the six answer `1 2 2 | 11 11` on
+# the cell lowering.
 #
-# The registration's own diagnostic is wrong in one place, and the patch that registers the value
-# owns the fix: the report is placed at the graph's origin (`graphOrigin`) -- the line of the
-# function the graph is -- and not at the use that could not be resolved. That patch moves the report
-# to the use's own origin and adds a case pinning the line and the column; that case belongs to the
-# registration, not to this plan.
+# That binding is the step this lowering's last class is about, and the SSA path has not taken it yet:
+# it refuses the shape by name and says which shape it is, `an exported value (a `var` at the top
+# level of a module)`, and `exported.not_lowered` pins that refusal. The default flips onto this path
+# only after a value stands for the module's own resource here too; on that day the entries answer
+# `1 2 2 | 11 11` on this path as well, instead of carrying the shape as a refusal.
 
 [defaults]
 kind = "behavior"
