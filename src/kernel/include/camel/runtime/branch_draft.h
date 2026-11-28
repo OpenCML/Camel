@@ -135,11 +135,12 @@ public:
     /// arm's nodes into it and hands back what the arm yields with `setArmResult`.
     uint32_t addArm(uint32_t outer) {
         requireOpen("addArm");
-        const uint32_t index  = static_cast<uint32_t>(armRegions_.size());
-        const uint32_t region = draft_->addRegion(GCRegionKind::Arm, outer, brch_, index);
-        armRegions_.push_back(region);
+        const uint32_t region = draft_->addRegion(
+            GCRegionKind::Arm, outer, brch_, static_cast<uint32_t>(armRegions_.size()));
+        recordArm(region);
         return region;
     }
+
 
     /// What the arm whose region is `arm` yields.
     void setArmResult(uint32_t arm, gc_node_ref_t result) {
@@ -239,6 +240,22 @@ public:
     }
 
 private:
+    /// The one arm bookkeeping both ways in go through: the arm's place is its order here, and the
+    /// close reads the count from this one list.
+    void recordArm(uint32_t region) {
+        for (uint32_t known : armRegions_) {
+            GUARD(
+                known != region,
+                std::format(
+                    "the same region {} is registered as two arms of one branch (scope #{}, Brch "
+                    "{}).",
+                    region,
+                    ordinal_,
+                    brch_));
+        }
+        armRegions_.push_back(region);
+    }
+
     template <class D>
     friend BranchHandle<D>
     beginBranch(D &draft, gc_node_ref_t existingJoin, std::source_location location);
@@ -322,7 +339,6 @@ public:
     }
     void discard() { handle_.discard(); }
 
-private:
     BranchHandle<std::remove_reference_t<Draft>> handle_;
 };
 

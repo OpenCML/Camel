@@ -1,6 +1,7 @@
 // Copyright (c) the OpenCML Organization
 // SPDX-License-Identifier: MIT
 
+#include "camel/runtime/branch_draft.h"
 #include "jvp.h"
 #include "camel/runtime/graph.h"
 
@@ -1387,21 +1388,20 @@ bool liftGraph(
         // it, from the original graph's own structure. The action *sequence* is the one every
         // writer of a branch uses (src/passes/opt/defun/defunctionalize.cpp); what a branch means
         // for `jvp` is decided here and nowhere else.
+        // Regions are lifted *after* the branch pre-pass below, not before it: an arm's region is
+        // the branch's own and the branch makes it (`addArm`), which is also what writes its owner.
+        // The order is: pre-pass (the two nodes of every branch, then every region with its owner)
+        // -> walk (copies nodes) -> wiring (conditions, arm results, back-references). The two
+        // readers of an arm region (:3117 the insert region, :3125 the result) are in that last
+        // step, after the walk.
         std::vector<uint32_t> liftedRegion(
             function.regionCount() > 0 ? function.regionCount() : 1,
             0);
-        for (uint32_t r = 1; r < function.regionCount(); ++r) {
-            const rt::GCRegion *from = function.region(r);
-            if (from == nullptr) {
-                continue;
-            }
-            const uint32_t parent =
-                from->parent < liftedRegion.size() ? liftedRegion[from->parent] : 0;
-            liftedRegion[r] = draft.addRegion(from->kind, parent, rt::kInvalidNodeRef, from->index);
-        }
         std::unordered_map<gc_node_ref_t, gc_node_ref_t>
             liftedJoin; // the original Join -> its copy
-        std::unordered_map<gc_node_ref_t, gc_node_ref_t> joinOfBrch; // a Brch -> the Join it names
+        std::unordered_map<gc_node_ref_t, rt::BranchHandle<std::remove_reference_t<decltype(draft)>>>
+        branchOfBrch; // a Brch -> the branch it is (the Join made before it)
+    std::unordered_map<gc_node_ref_t, Type *> joinTypeOfBrch; // a Brch -> the type its Join takes
         for (gc_node_ref_t ref = 0; ref < function.nodeCount(); ++ref) {
             const rt::GCNode *node = nodeOf(function, ref);
             if (node == nullptr || node->kind != rt::GCNodeKind::Brch) {
@@ -1428,16 +1428,36 @@ bool liftGraph(
             Type *joinType      = joinPairType != nullptr    ? joinPairType
                                   : mixedJoinType != nullptr ? mixedJoinType
                                                              : join->dataType();
-            const gc_node_ref_t made =
-                draft.addJoinNode(joinType, rt::kInvalidNodeRef, body->armCount);
+            auto branch            = rt::beginBranch(draft);
+            const gc_node_ref_t made = branch.join();
             liftedJoin[body->join] = made;
-            joinOfBrch[ref]        = made;
+            joinTypeOfBrch[ref]    = joinType;
+            branchOfBrch.try_emplace(ref, std::move(branch));
             if (joinPairType != nullptr) {
                 // The Join carries the pair itself: an arm writes the pair into it, so a reader of
                 // the join -- the exit among them -- already holds the pair and must not take it
                 // apart.
                 pairIsTheCopy.insert(body->join);
             }
+        }        for (uint32_t r = 1; r < function.regionCount(); ++r) {
+            const rt::GCRegion *from = function.region(r);
+            if (from == nullptr) {
+                continue;
+            }
+            const uint32_t parent =
+                from->parent < liftedRegion.size() ? liftedRegion[from->parent] : 0;
+            if (from->kind == rt::GCRegionKind::Arm) {
+                // The branch's own region, made in arm order: `addArm` writes the same kind, the
+                // same parent and the same number the generic clone below writes, and names the
+                // owner the clone left unset.
+                const auto branchAt = branchOfBrch.find(from->owner);
+                GUARD(
+                    branchAt != branchOfBrch.end(),
+                    "an arm region whose branch is not a branch of this graph");
+                liftedRegion[r] = branchAt->second.addArm(parent);
+                continue;
+            }
+            liftedRegion[r] = draft.addRegion(from->kind, parent, rt::kInvalidNodeRef, from->index);
         }
         // A function value is made before the walk, not when the walk reaches it: a call names its
         // callee through the *value*, and the call may be written before the value in node order.
@@ -2260,12 +2280,12 @@ bool liftGraph(
                 // copied as written and read by the Brch, never differentiated -- the choice of arm
                 // is not a value the derivative flows through.
                 const auto *body = nodeBodyOrNull<rt::GCBrchBody>(function, ref);
-                const auto at    = joinOfBrch.find(ref);
-                if (body == nullptr || at == joinOfBrch.end()) {
+                const auto at    = branchOfBrch.find(ref);
+                if (body == nullptr || at == branchOfBrch.end()) {
                     complete = false;
                     break;
                 }
-                copyOf[ref] = draft.addBrchNode(Type::Int64(), at->second, body->armCount);
+                copyOf[ref] = at->second.brch();
                 copied[ref] = true;
                 ++copiedKinds;
                 break;
@@ -3121,7 +3141,6 @@ bool liftGraph(
                                                              copyOf[arm->result],
                                                              tangentOf[arm->result])
                                                        : copyOf[arm->result];
-                draft.setRegionOwner(liftedRegion[armRegion], brch, static_cast<uint32_t>(k));
                 draft.setRegionResult(liftedRegion[armRegion], pair);
                 draft.setInsertRegion(0);
                 armResults.push_back(pair);
@@ -3129,25 +3148,10 @@ bool liftGraph(
             if (!complete) {
                 break;
             }
-            const gc_node_ref_t join          = joinOfBrch.at(ref);
-            const rt::DraftNodeHeader *header = draft.header(join);
-            rt::DraftNodeInit init;
-            init.dataIndex    = header->dataIndex;
-            init.dataType     = header->dataType;
-            init.kind         = rt::GCNodeKind::Join;
-            init.runtimeFlags = header->runtimeFlags;
-            init.origin       = header->origin;
-            init.permissions  = header->permissions;
-            init.attrs        = header->attrs;
-            init.region       = header->region;
-            init.name         = header->name;
-            const rt::GCJoinBody joinBody{.brch = brch, .armCount = body->armCount};
-            init.payload = std::span<const std::byte>(
-                reinterpret_cast<const std::byte *>(&joinBody),
-                sizeof(joinBody));
-            init.normInputs = std::span<const gc_node_ref_t>(&brch, 1);
-            init.withInputs = armResults;
-            draft.rewriteNode(join, init);
+            // The close: the type the arms write, the condition that chooses, the arm count. The
+            // arms' results were written into the Join here, one per arm, in arm order.
+            branchOfBrch.at(ref).finishBranch(
+                joinTypeOfBrch.at(ref), condition.empty() ? rt::kInvalidNodeRef : condition.front());
         }
         if (!complete) {
             os << "REINTERP jvp function=" << name
