@@ -26,18 +26,25 @@ tags = ["feat", "opt", "inline", "recursion", "camel"]
 # recursive function, and `recurses` (a walk of the callee's own call graph, in stdlib/opt.cml) for
 # the calls made from outside it.
 #
-# The four corpora are the four shapes:
+# The corpora are the shapes:
 #
 #   self_recursion   one function that calls itself: nothing is inlined, on either side;
 #   mutual_recursion a pair that calls each other: nothing is inlined, on either side;
 #   two_level_call   a plain two-level call: everything is inlined -- the control that says the
 #                    recursion rule did not stop the pass from working;
 #   mixed_call_sites one callee called at three places, one of them its own: the two calls `main`
-#                    makes stay as well, because the callee recurses.
+#                    makes stay as well, because the callee recurses;
+#   capture_write    a callee that writes a variable of the enclosing frame: the runtime's splice
+#                    refuses such a call (`inline_call` reports "a callee that writes a captured
+#                    variable keeps the value it hands on, and is left as it is"), so both sides
+#                    leave it as it is -- the C++ engine because the splice's empty result is one
+#                    more call it passes over, this pass because `expandable` asks the same reading
+#                    (`writes_captures`) before it calls `inline_call`. Selecting the call instead
+#                    used to end the pass on that refusal.
 #
 # Each entry reads the graphs with `std::jgir` and compares, graph by graph, the number of call
 # sites (CALL and FUNC nodes) and the number of nodes. The `by_cpp` entry is the C++ implementation
-# on the same file: it is the side the rule is read from, and three of the four corpora come out
+# on the same file: it is the side the rule is read from, and all but one of the corpora come out
 # identical to the letter. The mutual pair is the one difference, written down instead of hidden:
 # the C++ engine also inlines inside the cycle (`is_even` 9 nodes -> 16), while this pass declines
 # both directions (9 nodes) -- "less inlined" is what stdlib/opt.cml's header says this pass may be.
@@ -241,6 +248,56 @@ verify_script = """
     }
     for (const g of doc.graphs || []) {
         if (g.nodes.length > 64) fail(g.name + " holds " + g.nodes.length + " nodes: the pass grew a graph past the corpus' own shape")
+    }
+}
+"""
+
+[[tests]]
+name = "camel_inline.capture_write.by_cpp"
+desc = "The C++ inlining on a callee that writes a captured variable: the call hands on the tuple of its result and the new versions of what it wrote, the splice refuses it, and the engine leaves the call as it is -- both calls `main` makes stay, and `bump` is unchanged."
+kind = "behavior"
+case = "../../../cases/opt/camel_inline/capture_write.cml"
+args = ["${case}", "std::cxx::inline", "std::jgir", "std::nop"]
+expect_exit = 0
+timeout_ms = 20000
+verify_script = """
+({ input }) => {
+    const doc = JSON.parse(input.normalized.stdout)
+    const fail = (why) => { throw new Error("std::cxx::inline, capture_write: " + why) }
+    const calls = (g) => g.nodes.filter((n) => n.kind === "CALL" || n.kind === "FUNC").length
+    const got = {}
+    for (const g of doc.graphs || []) got[g.name] = calls(g) + "/" + g.nodes.length
+    const want = { __root__: "1/5", main: "2/15", bump: "0/6" }
+    for (const name of Object.keys(want)) {
+        if (got[name] !== want[name]) fail(name + " is " + (got[name] || "missing") + ", not " + want[name])
+    }
+    for (const g of doc.graphs || []) {
+        if (g.nodes.length > 64) fail(g.name + " holds " + g.nodes.length + " nodes: a call the splice refuses was expanded")
+    }
+}
+"""
+
+[[tests]]
+name = "camel_inline.capture_write.by_camel"
+desc = "The Camel inlining (`opt::inline`) on the same file: the same graphs, node for node. The pass asks `writes_captures` before it calls `inline_call`, so a call whose callee writes a captured variable is left as it is instead of ending the pass on the splice's refusal -- the reading the two sides give is the same one."
+kind = "behavior"
+case = "../../../cases/opt/camel_inline/capture_write.cml"
+args = ["${case}", "opt::inline", "std::jgir", "std::nop"]
+expect_exit = 0
+timeout_ms = 20000
+verify_script = """
+({ input }) => {
+    const doc = JSON.parse(input.normalized.stdout)
+    const fail = (why) => { throw new Error("opt::inline, capture_write: " + why) }
+    const calls = (g) => g.nodes.filter((n) => n.kind === "CALL" || n.kind === "FUNC").length
+    const got = {}
+    for (const g of doc.graphs || []) got[g.name] = calls(g) + "/" + g.nodes.length
+    const want = { __root__: "1/5", main: "2/15", bump: "0/6" }
+    for (const name of Object.keys(want)) {
+        if (got[name] !== want[name]) fail(name + " is " + (got[name] || "missing") + ", not " + want[name])
+    }
+    for (const g of doc.graphs || []) {
+        if (g.nodes.length > 64) fail(g.name + " holds " + g.nodes.length + " nodes: a call the splice refuses was expanded")
     }
 }
 """

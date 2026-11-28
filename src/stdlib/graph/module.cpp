@@ -230,13 +230,14 @@ class GraphModule final : public BuiltinModule {
                 {"region_kind", true},
                 {"region_parent", true},
                 // the value's type: the program itself, the number a handle is known by, the
-                // constant a node holds, and the three facts
+                // constant a node holds, and the facts
                 {"id", true},
                 {"creation_id", true},
                 {"constant", true},
                 {"effects", true},
                 {"shape_text", true},
                 {"permissions", true},
+                {"writes_captures", true},
                 // equality of two handles
                 {"eq", true},
                 {"ne", true},

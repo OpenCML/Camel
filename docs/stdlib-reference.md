@@ -6678,6 +6678,21 @@ The numeric permissions the program granted the node, as a bit set (0 for none).
 - Example (a fragment, not compiled): `permissions(n)`
 - Why it is not compiled: n is a node of the surrounding pass
 
+#### `writes_captures`
+
+```camel
+writes_captures: (n: Node) => int
+```
+
+The captured variables the call writes, as a bit set (0 when it writes none). A call whose callee
+writes a captured variable hands on the tuple of its result and the new versions of those
+variables, so expanding it in place would leave what reads that tuple reading the result alone:
+`inline_call` refuses exactly these calls for that reason, and this is the reading it refuses on
+-- the same bits, asked before the call is made rather than learned from the refusal.
+
+- Example (a fragment, not compiled): `writes_captures(n)` gives `0`
+- Why it is not compiled: n is a call node of the surrounding pass
+
 #### `relative_cost`
 
 ```camel
