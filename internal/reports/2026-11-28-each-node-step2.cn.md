@@ -58,11 +58,16 @@ prl_scheduler a=25 b=36 sum=61
 | 判据 | 读数 |
 |---|---|
 | ① 两种汇合在 `nvm` 上都对 | 上面两行数组；`opt.each_node` 三条测试全 `[PASS]` |
-| ② `LOOP` 未变（`feat/linear`+`feat/para` 整层 vs 129 行表） | 987 条：978 pass / 5 fail / 2 skip，**5 条全在基线**（`linear.subscript subscript.step_zero_const`；`linear.loops loops.native_callback.fault`、`…fault.scheduler`、`…open_rank_round_iterate_round`、`…grad_loop_collect`）⇒ 0 new reds by name |
+| ② `LOOP` 未变（`feat/linear`+`feat/para` 整层 vs 129 行表） | 换底后分层跑：`feat/linear` 884 条 875 pass / 5 fail / 2 skip，`feat/para` 103 条 103 pass / 0 fail，**5 条全在基线**（`linear.subscript subscript.step_zero_const`；`linear.loops loops.native_callback.fault`、`…fault.scheduler`、`…open_rank_round_iterate_round`、`…grad_loop_collect`）⇒ 0 new reds by name |
 | ③ `feat/opt` + `feat/trans` 0 new reds | `feat/opt` 1499 条：1493 pass / 6 fail，6 条全在基线 ⇒ 0 new；`feat/trans` 105 条：101 pass / 4 fail，4 条全在基线（`trans.pass_dump dump_after_each_pass`、`trans.effect_trace macro_body_effect_stage`、`trans.source_spelling every_generator_writes_source_the_parser_reads`、`trans.spelling canonical_pairing`）⇒ 0 new |
 | ④ `BUILD_EXIT=0`、`dirty 0`、新 sha | 见下"交回" |
 
-两次计划运行都 `RUN_EXIT=1`：红的全是基线里的名字，没有任何新红。
+三次计划运行里两次 `RUN_EXIT=1`：红的全是基线里的名字，没有任何新红。`check-doc-links --citations`
+三次都 `exit 0`。
+
+换底（rebase 到 `origin/integration` 尖端）之后重跑，**红名集合一字未变**：`feat/linear` 与
+`feat/para` 加起来仍是那 5 条（`feat/linear` 884 + `feat/para` 103 = 换底前的 987），`feat/opt`
+仍是那 6 条，`feat/trans` 仍是那 4 条。
 
 ## 没做 / 留给后面的步
 
@@ -75,7 +80,7 @@ prl_scheduler a=25 b=36 sum=61
 
 ## 交回
 
-- `BUILD_EXIT=0`（`camel-remote.ps1`，`transfer 4.0 s`、`build 15.9 s` 量级）
+- `BUILD_EXIT=0`（换底后的整建 60.2 s，`camel-remote.ps1`）
 - `dirty 0`
-- `HEAD` = `lane/each-node` = 见提交后回执；base = `bbf0366490ea4e744e1593522af5761bb2dfb5b5`
-  （`origin/integration` 已前进到 36 个提交之后，本步按要求不 rebase）
+- 换底后的 `HEAD` = `lane/each-node`，base = `origin/integration` 的尖端；五笔在它之上、它已全在底下
+  （`git rev-list --left-right --count origin/integration...HEAD` = `0 5`）
