@@ -1,0 +1,24 @@
+id = "modules.dup_protocol"
+order = 372
+tier = "fast"
+tags = ["feat", "modules", "executor", "protocol"]
+
+desc = """
+Two modules register one protocol, and the loader stops at the second registration.
+
+A protocol has one executor, so a second registration used to replace the first silently: the
+replaced table's operators answered "no such operator" far from the module that made the mistake,
+and the assertion that said so was compiled out of a Release build. The registration now stops the
+process in every build and names both modules. This entry is the reading of that refusal -- `io` is
+imported first, and `dup_probe` registers `io` again.
+"""
+
+[[tests]]
+name = "modules.dup_protocol_is_refused"
+desc = "The second registration of a protocol stops the process and names both modules, in a Release build."
+kind = "negative"
+case = "../../../cases/modules/dup_protocol.cml"
+args = ["${case}", "std::nvm"]
+expect_signal = "SIGABRT"
+expect_stderr_contains = ["protocol `io` is already registered by `io`, and `dup_probe` registers it again"]
+timeout_ms = 20000

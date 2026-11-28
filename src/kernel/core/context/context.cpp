@@ -411,7 +411,10 @@ std::optional<module_ptr_t> Context::getBuiltinModule(const std::string &name) {
         EXEC_WHEN_DEBUG(CAMEL_LOG_DEBUG_S("Context", "Loading built-in module: <{}>", name));
         camel::utils::phase::Scope phaseScope("builtin_module", name);
         module_ptr_t module = factoryIt->second(shared_from_this());
-        module->load(); // instantly load the builtin module
+        {
+            LoadingModuleScope loading(*this, name);
+            module->load(); // instantly load the builtin module
+        }
         builtinModules_[name] = module;
         return module;
     }
@@ -874,7 +877,10 @@ module_ptr_t Context::acceptModule(
     if (!module->loaded() && !std::dynamic_pointer_cast<UserDefinedModule>(module)) {
         bool loadedOk = false;
         camel::utils::phase::Scope phaseScope("import", importName);
-        loadedOk = module->load();
+        {
+            LoadingModuleScope loading(*this, module->name());
+            loadedOk = module->load();
+        }
         if (!loadedOk) {
             // A module that was found and is in error is not a module that was not
             // found: its own diagnostics say what is wrong with it.
@@ -1016,8 +1022,11 @@ Context::loadModuleFrom(const std::string &moduleName, const std::string &path, 
             // The declarations are checked against the executors and the operator traits of the
             // module they declare, which its own load registers. It loads once: this is the
             // only place the module is loaded before it is asked for an operator.
-            if (!mod->load()) {
-                return mod;
+            {
+                LoadingModuleScope loading(*this, mod->name());
+                if (!mod->load()) {
+                    return mod;
+                }
             }
             camel::core::module::warnUndeclaredOperatorTraits(*mod);
             auto declared = std::static_pointer_cast<UserDefinedModule>(UserDefinedModule::fromFile(
@@ -1187,6 +1196,15 @@ void Context::releaseDetachedRuntimeGraphs() {
 
 void Context::registerExecutorFactory(std::string name, executor_factory_t fact) {
     exeMgr_->registerExecutorFactory(name, fact);
+}
+
+Context::LoadingModuleScope::LoadingModuleScope(Context &context, std::string name)
+    : context_(context), previous_(std::move(context.loadingModuleName_)) {
+    context_.loadingModuleName_ = std::move(name);
+}
+
+Context::LoadingModuleScope::~LoadingModuleScope() {
+    context_.loadingModuleName_ = std::move(previous_);
 }
 
 } // namespace camel::core::context

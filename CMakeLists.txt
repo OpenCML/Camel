@@ -359,6 +359,12 @@ endif()
 # pass 'test::...'` rather than with a sentence about a missing module.
 add_subdirectory(src/stdlib/test)
 
+# The module a protocol-registration case imports (`test/plans/feat/modules/dup_protocol.plan.toml`):
+# it registers a protocol another module owns, which the executor manager refuses in every build.
+# It is here for the same reasons as the test channel above -- not in CAMEL_ALL_MODULES, a module
+# target all the same, so the `.cmo` is built, installed and importable by that one case.
+add_subdirectory(src/stdlib/dup_probe)
+
 # ---------------------------------------------------------------------------------------------
 # The module manifest: one line per .cmo this configure builds, per configuration.
 #

@@ -134,6 +134,8 @@ class Context : public std::enable_shared_from_this<Context> {
     /// The tag uses the program was compiled with (see noteTagUse).
     std::vector<TagUse> tagUses_;
     std::unordered_map<std::string, module_ptr_t> builtinModules_;
+    /// See `loadingModuleName()`: empty when no module's `load` is running.
+    std::string loadingModuleName_;
 
     std::unique_ptr<ExecutorManager> exeMgr_;
     std::unique_ptr<camel::runtime::GCGraphManager> runtimeGraphMgr_;
@@ -469,6 +471,26 @@ class Context : public std::enable_shared_from_this<Context> {
         const std::vector<camel::core::error::Diagnostic> &extra = {}) const;
 
     void registerExecutorFactory(std::string name, std::function<std::shared_ptr<Executor>()> fact);
+
+    /// The module whose `load` is running, if any. A module registers its executors while it
+    /// loads, so this names the registration's owner: the name a protocol registered twice reports
+    /// beside the one that registered it first.
+    const std::string &loadingModuleName() const { return loadingModuleName_; }
+
+    /// Names the context as loading `name` for the length of one module's `load`, and puts back
+    /// the name it had when the scope ends -- a module's load may import another module, and the
+    /// inner load's registrations belong to the inner module.
+    class LoadingModuleScope {
+      public:
+        LoadingModuleScope(Context &context, std::string name);
+        ~LoadingModuleScope();
+        LoadingModuleScope(const LoadingModuleScope &)            = delete;
+        LoadingModuleScope &operator=(const LoadingModuleScope &) = delete;
+
+      private:
+        Context &context_;
+        std::string previous_;
+    };
 
     void clearProcessExitCode() { processExitCode_.reset(); }
     /** The program ended itself with `exit(code)` (camel/core/process_exit.h). */

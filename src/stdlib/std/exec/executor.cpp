@@ -9,6 +9,8 @@
 #include "camel/profile/operators.h"
 #include "camel/utils/log.h"
 
+#include <cstdio>
+#include <cstdlib>
 #include <mutex>
 
 using namespace camel::core::error;
@@ -40,10 +42,27 @@ void ExecutorManager::registerExecutorFactory(std::string name, executor_factory
     std::unique_lock lock(loadedExecutorsMutex);
     EXEC_WHEN_DEBUG(
         CAMEL_LOG_DEBUG_S("ExecMgr", "Registering executor factory for protocol: <{}>", name));
-    ASSERT(
-        executorFactories.find(name) == executorFactories.end(),
-        "Executor factory for protocol '" + name + "' is already registered.");
-    executorFactories[name] = fact;
+    // A protocol has one executor. A second registration replaces the first in this map, and every
+    // operator of the replaced table answers "no such operator" from then on, while both modules
+    // believe they are loaded: the failure is a call that cannot be resolved, far from the module
+    // that made it. The refusal is not an assertion (a Release build compiles those out, which is
+    // how the first two modules to do this stayed silent) and it does not merge the two tables
+    // (which would decide the protocol's owner by accident). It stops the process where the second
+    // registration happens, while both names are still known.
+    const std::string owner = context_ != nullptr ? context_->loadingModuleName() : std::string();
+    const auto first        = executorFactoryOwners.find(name);
+    if (first != executorFactoryOwners.end()) {
+        std::fprintf(
+            stderr,
+            "protocol `%s` is already registered by `%s`, and `%s` registers it again\n",
+            name.c_str(),
+            first->second.c_str(),
+            owner.c_str());
+        std::fflush(stderr);
+        std::abort();
+    }
+    executorFactoryOwners[name] = owner;
+    executorFactories[name]     = std::move(fact);
 }
 
 std::optional<operator_t> ExecutorManager::findWithoutImport(const std::string &uri) const {
