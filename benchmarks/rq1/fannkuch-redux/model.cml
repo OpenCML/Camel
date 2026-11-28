@@ -1,0 +1,84 @@
+/**
+ * fannkuch-redux, the CLBG workload in the language's own spelling.
+ *
+ * `n` is read at run time (`--arg n=9`). The output is the CLBG program's two lines: the checksum,
+ * then `Pfannkuchen(<n>) = <flips>`.
+ *
+ * The permutation order is the CLBG program's own incremental one (rotate `perm1` by `r`, step `r`
+ * up while its counter is spent), not lexicographic: the checksum adds or subtracts each
+ * permutation's flip count by the parity of its index, so the order is part of the answer.
+ *
+ * Every number that changes from round to round is carried in a `loop`'s own state, never by
+ * assigning to a variable declared outside it: a counter written from inside a loop's body is not
+ * a shape this language promises to read back in the loop's own condition, and a first version
+ * written that way never finished.
+ *
+ * Run: camel benchmarks/rq1/fannkuch-redux/model.cml std::fvm --arg n=9
+ */
+
+/** The number of prefix reversals that sorts `perm`; the next head is carried as loop state. */
+func count_flips(var perm: int[], n: int) => int {
+    let r = loop f = 0, head = perm[0] while head != 0 do {
+        // Reverse perm[0 .. head]: the flip the benchmark counts.
+        loop i = 0 while 2 * i < head do {
+            let t = perm[i]
+            perm[i] = perm[head - i]
+            perm[head - i] = t
+            i + 1
+        }
+        (f + 1, perm[0])
+    }
+    return r.0
+}
+
+func fannkuch(n: int) => int[] {
+    var perm1: int[] = 0 .. n
+    var perm: int[] = 0 .. n
+    var count: int[] = 0 .. n
+
+    // State: r, permutations seen, best flip count, checksum, whether the generator ran out.
+    let st = loop r = n, nperm = 0, flips = 0, checksum = 0, done = false while !done do {
+        // The counters for every level above r are reset, then perm is the permutation to score.
+        let reset = loop rr = r, q = 0 while rr > 1 do {
+            count[rr - 1] = rr
+            (rr - 1, q + 1)
+        }
+        loop i = 0 while i < n do {
+            perm[i] = perm1[i]
+            i + 1
+        }
+
+        let f = count_flips(perm, n)
+
+        // One step of the generator: rotate the first r elements, then spend a counter.
+        let step = loop rr = reset.0, more = true while more do {
+            if rr >= n then (rr, false)
+            else {
+                let p0 = perm1[0]
+                loop i = 0 while i < rr do {
+                    perm1[i] = perm1[i + 1]
+                    i + 1
+                }
+                perm1[rr] = p0
+                count[rr] = count[rr] - 1
+                if count[rr] > 0 then (rr, false) else (rr + 1, true)
+            }
+        }
+
+        (
+            step.0,
+            nperm + 1,
+            (if f > flips then f else flips),
+            (if nperm % 2 == 0 then checksum + f else checksum - f),
+            step.0 >= n
+        )
+    }
+
+    return [st.3, st.2]
+}
+
+func main(n: int) sync {
+    let ans = fannkuch(n)
+    println(ans[0])
+    'Pfannkuchen({}) = {}'->format<n, ans[1]>->println
+}

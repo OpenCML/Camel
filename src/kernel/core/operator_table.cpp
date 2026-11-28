@@ -1032,12 +1032,15 @@ std::string checkSemantics(
         }
     }
     // 5. The resources: consistent in themselves, and with the traits (design 4.4, check 2): a
-    //    pure operator touches no resource; any other touches one, allocates one or has an
-    //    external effect; an external effect only where the traits allow one (not pure, not
-    //    state-only). The converse is a refinement (design 8.3): the traits of an assignment
-    //    count it as external (no trait says "writes a variable"), its resources say it writes
-    //    the program's own cell and nothing outside. The effect summaries stay computed from
-    //    the traits.
+    //    pure operator writes no resource; any other writes, allocates or has an external effect;
+    //    an external effect only where the traits allow one (not pure, not state-only). "Writes"
+    //    and not "touches": a read is a dependency rather than an effect (design principles 3.3,
+    //    效应就是写; 750, 读图是对只读资源的一次访问，不影响 pure), so an operator that declares
+    //    where it reads and writes nothing is still pure -- which is how a query of a draft states
+    //    the read that keeps it before the `commit` that writes the draft. The converse is a
+    //    refinement (design 8.3): the traits of an assignment count it as external (no trait says
+    //    "writes a variable"), its resources say it writes the program's own cell and nothing
+    //    outside. The effect summaries stay computed from the traits.
     if (record.resources) {
         const sem::ResourceSpec &r = *record.resources;
         if (auto problem = sem::checkResources(r)) {
@@ -1046,10 +1049,13 @@ std::string checkSemantics(
         if (traits) {
             // A function operand is a touch as far as this rule is concerned: the operator says
             // what it touches by naming where the accesses come from (design principles 3.3), and
-            // a static reader takes that as "an effect it does not itemize".
-            if (traits->pure &&
-                (!r.accesses.empty() || r.allocates || r.externalEffect || r.functionOperand)) {
-                return "resources: a pure operator touches no resource";
+            // a static reader takes that as "an effect it does not itemize". A read, on the other
+            // hand, is a dependency and not a touch: `pure` promises no write (`covers` already
+            // reads a pure target that way, "a pure target promises no write, not an empty set"),
+            // and 750 says a read of a read-only resource does not take purity away.
+            if (traits->pure && (sem::writesSomething(sem::signatureOf(r, 0)) || r.allocates ||
+                                 r.externalEffect || r.functionOperand)) {
+                return "resources: a pure operator writes a resource";
             }
             if (!traits->pure && r.accesses.empty() && !r.allocates && !r.externalEffect &&
                 !r.functionOperand) {
