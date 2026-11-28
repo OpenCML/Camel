@@ -48,8 +48,10 @@
  *
  * --- what this file does not settle -----------------------------------------
  * 1. `find` answers a record that is not `complete`d; the completed flag only refuses a later
- *    statement. Nothing in the tree completes a record yet, so a record that no one completed and
- *    a published one read the same today.
+ *    statement. A record whose `shape` or `subscript` item was stated is completed when the module
+ *    load that stated it finishes (`completeStatedShapes`, called from the load path), because the
+ *    two are read by walks that run while graphs are already being analysed. Every other record is
+ *    still answered while it is open -- completing one is not done by the load path yet.
  * 2. `complete` checks what two statements of one fact can disagree about (the elementwise bit
  *    against an algebra whose laws hold element by element, an in-place form against its plain
  *    operator). The faults a `panic` names and the accesses a purity promise rules out are not
@@ -146,6 +148,11 @@ struct Store {
     /// (an `InPlaceForm` names its operator by view).
     std::vector<std::unique_ptr<std::string>> texts;
     std::vector<bool> completed;
+    /// The records whose `shape` or `subscript` item was stated and not published yet: what
+    /// `completeStatedShapes` completes when a module's load finishes. Kept as the list the
+    /// statements touch rather than as a second flag per record: the two items are stated by the
+    /// kernel's own operators and by nothing else, so the list is a handful of ids.
+    std::vector<OperId> statedShapes;
     std::unordered_map<std::string, OperId> byName;
     std::uint32_t count = 1; // kNoOper is an id the registry answers for
     std::atomic<std::uint64_t> epoch{0};
@@ -780,6 +787,7 @@ void Registry::stateShape(OperId id, OperShape shape) {
                 camel::ops::shapeName(shape)));
     }
     record->shape = shape;
+    s.statedShapes.push_back(id);
 }
 
 void Registry::stateSubscriptForm(OperId id, SubscriptForm form) {
@@ -804,6 +812,7 @@ void Registry::stateSubscriptForm(OperId id, SubscriptForm form) {
                 camel::ops::subscriptFormName(form)));
     }
     record->subscript = form;
+    s.statedShapes.push_back(id);
 }
 
 OperId Registry::registerOperator(CppRegistration &registration) {
@@ -822,6 +831,16 @@ OperId Registry::registerOperator(CppRegistration &registration) {
             std::format("operator {}: the registry has no such record", id));
     }
     if (s.completed[id - 1]) {
+        // A published record accepts a repetition of itself and nothing else. A second context of
+        // the same process loads the same modules again -- the registry and its records are the
+        // process's, so the operators it registers are the ones this record already holds, with the
+        // kernel the first registration handed over. That is a repetition, not a change; anything
+        // else is refused, as every statement of a published record is.
+        Slot *slot = chunkOf(id);
+        if (slot != nullptr &&
+            slot[id & kChunkMask].kernel.load(std::memory_order_acquire) == registration.kernel_) {
+            return id;
+        }
         throw std::invalid_argument(
             std::format(
                 "{}: the record is completed, and a completed record is never changed again",
@@ -908,6 +927,20 @@ void Registry::complete(OperId id) {
 
     s.completed[id - 1] = true;
     s.epoch.fetch_add(1, std::memory_order_acq_rel);
+}
+
+void Registry::completeStatedShapes() {
+    Store &s = store();
+    std::vector<OperId> stated;
+    {
+        // The list is taken under the lock and completed outside it: `complete` takes the same
+        // mutex, and every record here is completed at most once.
+        std::lock_guard lock(s.mutex);
+        stated.swap(s.statedShapes);
+    }
+    for (const OperId id : stated) {
+        complete(id);
+    }
 }
 
 std::uint64_t Registry::epoch() const { return store().epoch.load(std::memory_order_acquire); }

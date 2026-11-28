@@ -610,6 +610,19 @@ class Registry {
      */
     void complete(OperId id);
 
+    /**
+     * Completes the records whose `shape` or `subscript` item was stated since the last call, and
+     * forgets them. This is the caller the promise above names -- "a record is completed while
+     * modules load" -- so it belongs where a module's load finishes and not in a pass.
+     *
+     * Only the two items this method names are published by it: they are stated by the kernel's own
+     * operators, which state them once, and both are read by walks that run while graphs are already
+     * being analysed, so a second answer would reach a reader that had already acted on the first.
+     * A record stated by two entrances (a Camel declaration and a C++ registration) is left open:
+     * the second entrance is still arriving when the first module's load ends.
+     */
+    void completeStatedShapes();
+
     /// Incremented whenever a record is completed or replaced. A fact computed from the records
     /// stamps this, and is stale when it changed.
     std::uint64_t epoch() const;

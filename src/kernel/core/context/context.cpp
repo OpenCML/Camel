@@ -26,6 +26,7 @@
 #include "camel/core/rtdata/tagged.h"
 #include "camel/execute/executor.h"
 #include "camel/facts/facts.h"
+#include "camel/ops/operator_record.h"
 #include "camel/runtime/core_facts.h"
 #include "camel/runtime/definitions.h"
 #include "camel/runtime/facts.h"
@@ -414,6 +415,10 @@ std::optional<module_ptr_t> Context::getBuiltinModule(const std::string &name) {
         {
             LoadingModuleScope loading(*this, name);
             module->load(); // instantly load the builtin module
+            // The load stated the operators and their shapes; the module's statements are all in,
+            // so the records it filled are published now and a later statement of one is refused
+            // (camel/ops/operator_record.h, "a record is completed while modules load").
+            camel::ops::Registry::instance().completeStatedShapes();
         }
         builtinModules_[name] = module;
         return module;
@@ -880,6 +885,12 @@ module_ptr_t Context::acceptModule(
         {
             LoadingModuleScope loading(*this, module->name());
             loadedOk = module->load();
+            if (loadedOk) {
+                // The same publishing as the built-in module's: a C++ module states the operators
+                // and shapes it owns while it loads, and its statements are all in when `load`
+                // returns.
+                camel::ops::Registry::instance().completeStatedShapes();
+            }
         }
         if (!loadedOk) {
             // A module that was found and is in error is not a module that was not
