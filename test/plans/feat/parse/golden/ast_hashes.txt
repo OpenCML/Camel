@@ -364,6 +364,7 @@ b3855f1c385a300c ok benchmarks/parallel/cases/map_medium.cml
 cf176f129a0d3a56 ok benchmarks/parallel/cases/markov_chain.cml
 ee356df8f4ae3b3f ok benchmarks/parallel/cases/mc_pi.cml
 0fdd04de4931d055 ok benchmarks/parallel/cases/merge_sort.cml
+570a347fec4400e9 ok benchmarks/parallel/cases/merge_sort_pure.cml
 8197823d04b6f44f ok benchmarks/parallel/cases/monte_carlo.cml
 9e72cd29ee135973 ok benchmarks/parallel/cases/serial_math.cml
 f93e75150af104ca ok benchmarks/parallel/cases/small_calls.cml
