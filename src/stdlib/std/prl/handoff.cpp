@@ -37,18 +37,16 @@ bool hasLoopNode(GCGraph *graph) {
     return false;
 }
 
-/// The fork hook a hosted call installs: the interpreter offers every direct call of the
-/// fragment to it, and the answer is that the caller runs the call, on this thread, in the
-/// order it always did. A call is only worth another thread when one is idle and the callee's
-/// cost is not bounded by the caller's arguments, and nothing here knows that yet.
-bool callIsRunByItsCaller(void * /*host*/, const FastVmForkCall & /*call*/) {
-    return false;
-}
-
 } // namespace
 
-FastVmForkHook hostedCallForkHook() noexcept {
-    return FastVmForkHook{&callIsRunByItsCaller, nullptr};
+bool hostedCallFork(void *host, const FastVmForkCall &call) noexcept {
+    auto *self = static_cast<TaskflowBytecodeHandoff *>(host);
+    self->noteForkCall(call);
+    // The call is not taken yet: the interpreter has no path that leaves the callee to another
+    // thread and joins it where the value is used, so handing the call over would run it twice.
+    // What is settled here is the question the hand-over needs first: is this call one whose cost
+    // the argument decides, and is there a worker with nothing to do?
+    return false;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -69,6 +67,7 @@ uint64_t TaskflowBytecodeHandoff::nextRunId() {
 void TaskflowBytecodeHandoff::build(
     const camel::runtime::Program &program, std::span<GCGraph *const> serialGraphs) {
     image_.build(context_, program, serialGraphs);
+    program_ = &program;
 }
 
 TaskflowBytecodeHandoff::Interpreter &TaskflowBytecodeHandoff::interpreterOfThisThread() {
@@ -83,7 +82,7 @@ TaskflowBytecodeHandoff::Interpreter &TaskflowBytecodeHandoff::interpreterOfThis
     // The thread's first hosted call of this run. Constructing the interpreter registers its
     // frame pool with the allocator (under the allocator's own lock); the pool is empty until
     // the caller takes a frame from it.
-    auto owned = std::make_unique<Interpreter>(context_, image_.codes());
+    auto owned = std::make_unique<Interpreter>(context_, image_.codes(), program_);
     slot       = {runId_, owned.get()};
     std::lock_guard lock(interpretersMutex_);
     interpreters_.push_back(std::move(owned));
@@ -108,6 +107,30 @@ TaskflowBytecodeHandoff::Stats TaskflowBytecodeHandoff::stats() {
         total.calls += interpreter->calls;
     }
     return total;
+}
+
+void TaskflowBytecodeHandoff::noteForkCall(const FastVmForkCall &call) noexcept {
+    forkCounters_.calls.fetch_add(1, std::memory_order_relaxed);
+    if (!call.costIsUnbounded) {
+        return;
+    }
+    forkCounters_.unbounded.fetch_add(1, std::memory_order_relaxed);
+    // A worker can take the call when there is one that is not the caller: the caller waits for
+    // the activation and helps with it, so the last worker keeps its own work. With one worker no
+    // call is ever offered to another thread, which is why -t 1 pays for the rule and not for it.
+    const size_t workers = forkWorkers_.load(std::memory_order_relaxed);
+    if (workers > 1) {
+        forkCounters_.idle.fetch_add(1, std::memory_order_relaxed);
+    }
+}
+
+TaskflowBytecodeHandoff::ForkStats TaskflowBytecodeHandoff::forkStats() const {
+    ForkStats stats;
+    stats.calls     = forkCounters_.calls.load(std::memory_order_relaxed);
+    stats.unbounded = forkCounters_.unbounded.load(std::memory_order_relaxed);
+    stats.idle      = forkCounters_.idle.load(std::memory_order_relaxed);
+    stats.workers   = forkWorkers_.load(std::memory_order_relaxed);
+    return stats;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -372,6 +395,7 @@ void TaskflowExecSchedPass::prepareBytecodeHandoff(GCGraph *root) {
     }
 
     auto handoff = std::make_unique<TaskflowBytecodeHandoff>(context_);
+    handoff->setForkWorkers(executor_.num_workers());
     try {
         handoff->build(programs_.of(root), image);
     } catch (const std::exception &error) {

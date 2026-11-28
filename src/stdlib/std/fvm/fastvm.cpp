@@ -15,6 +15,7 @@
 #include "camel/profile/profile.h"
 #include "camel/runtime/exec_plan.h"
 #include "camel/runtime/graph.h"
+#include "graph/graph_view.h"
 #include "camel/utils/log.h"
 #include "opperf.h"
 #include "version_state.h"
@@ -177,17 +178,71 @@ FastVMSchedPass::~FastVMSchedPass() = default;
 void FastVMSchedPass::offerCallForFork(const Bytecode *site, ctx::Frame *callerFrame) {
     const FastVmForkHook &hook = fastVmForkHook();
     const bool direct          = site->opcode == OpCode::FUNC || site->opcode == OpCode::TAIL;
+    camel::runtime::GCGraph *callee = direct ? getFuncExtraRuntimeGraph(site) : nullptr;
     const FastVmForkCall call{
-        direct ? getFuncExtraRuntimeGraph(site) : nullptr,
+        callee,
         direct ? getFuncExtraTargetPc(site) : 0,
         site,
         callerFrame,
-        static_cast<uint64_t>(stackDepth_ + nestedCalls_)};
+        static_cast<uint64_t>(stackDepth_ + nestedCalls_),
+        direct && costIsUnbounded(callee)};
     // A host that took the call runs that activation on another thread, and the interpreter has
     // no path that leaves the callee to it: entering it as well would run the call twice.
     GUARD(
         !hook.took(hook.host, call),
         "a fork hook took a call, and the interpreter has no path that leaves the callee to it.");
+}
+
+bool FastVMSchedPass::costIsUnbounded(camel::runtime::GCGraph *graph) {
+    if (graph == nullptr) {
+        return false;
+    }
+    const auto known = costIsUnbounded_.find(graph);
+    if (known != costIsUnbounded_.end()) [[likely]] {
+        return known->second;
+    }
+    // Direct callees, walked out from `graph`: the cost of a call of it is what its argument
+    // decides exactly when the walk comes back to it. The walk is bounded -- a program too large
+    // to settle the question this way is not worth the answer -- and a graph that cannot be
+    // placed in a program (a version from a run-time table) is not claimed to be unbounded.
+    bool unbounded = false;
+    size_t budget  = 512;
+    std::vector<camel::runtime::GCGraph *> pending{graph};
+    std::vector<camel::runtime::GCGraph *> seen;
+    while (!pending.empty() && !unbounded && budget-- > 0) {
+        camel::runtime::GCGraph *current = pending.back();
+        pending.pop_back();
+        if (std::find(seen.begin(), seen.end(), current) != seen.end()) {
+            continue;
+        }
+        seen.push_back(current);
+        try {
+            // A hosted interpreter runs an image compiled from one program, and that program is
+            // what the graph ids in the image are read in. A pass that runs programs itself has
+            // its own registry instead.
+            const camel::runtime::Program &program =
+                (hostProgram_ != nullptr && hostProgram_->contains(current)) ? *hostProgram_
+                                                                             : programs_.of(current);
+            const camel::graph::GraphView &view    = current->view();
+            for (const camel::graph::NodeRef ref : view.nodes()) {
+                if (view.kindOf(ref) != camel::graph::NodeKind::Func) {
+                    continue;
+                }
+                camel::runtime::GCGraph *called = program.calleeOf(*current, ref);
+                if (called == graph) {
+                    unbounded = true;
+                    break;
+                }
+                if (called != nullptr) {
+                    pending.push_back(called);
+                }
+            }
+        } catch (const std::exception &) {
+            // Not a graph the back end can place: nothing is claimed about its cost.
+        }
+    }
+    costIsUnbounded_.emplace(graph, unbounded);
+    return unbounded;
 }
 
 void FastVMSchedPass::populateDirectCallFrame(

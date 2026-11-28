@@ -16,6 +16,7 @@
 #include <cstdlib>
 #include <functional>
 #include <map>
+#include <unordered_map>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -86,6 +87,11 @@ struct FastVmForkCall {
     ctx::Frame *callerFrame = nullptr;
     /// The calls already open on this thread; the callee would run at this depth.
     uint64_t openCalls = 0;
+    /// Whether no reading of the caller's arguments bounds what the callee costs: its body reaches
+    /// itself through direct calls, so the cost the call is about is the one its argument decides
+    /// (design principles 3.6, the static floor). A call whose callee does not answer this is not
+    /// worth a thread of its own -- a task would cost more than the call.
+    bool costIsUnbounded = false;
 };
 
 /**
@@ -240,6 +246,14 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     /// Offers a call to the thread's fork hook (FastVmForkHook) before the interpreter enters the
     /// callee. Out of line: only a thread with a hook installed reaches it.
     void offerCallForFork(const Bytecode *site, ctx::Frame *callerFrame);
+
+    /// Whether a call of `graph` has a cost that no reading of its arguments bounds: the graph
+    /// reaches itself through direct calls. Asked once per graph and remembered -- the static
+    /// floor of the granularity rule (design principles 3.6), not a walk per activation.
+    bool costIsUnbounded(camel::runtime::GCGraph *graph);
+    std::unordered_map<camel::runtime::GCGraph *, bool> costIsUnbounded_;
+    /// The program a hosted image was compiled from: the graph version each id in it is read in.
+    const camel::runtime::Program *hostProgram_ = nullptr;
 
     void populateDirectCallFrame(
         ctx::Frame *callerFrame, ctx::Frame *calleeFrame, data_arr_t srcArgs, data_arr_t dstSlots);
@@ -412,11 +426,13 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     /// (see "Hosted interpreters" below); nullptr for a pass that runs programs itself.
     FastVMSchedPass(
         const ctx::context_ptr_t &ctx, const FastVMConfig &config = {},
-        bytecode_vec_t *hostImage = nullptr)
+        bytecode_vec_t *hostImage = nullptr,
+        const camel::runtime::Program *hostProgram = nullptr)
         : RuntimeGraphSchedulePass(ctx),
           maxRecursionDepth_(camel::execute::recursionLimit(*ctx).frames),
           framePool_(camel::execute::framePoolBytes(maxRecursionDepth_)),
-          bytecodes_(hostImage ? *hostImage : ownBytecodes_)
+          bytecodes_(hostImage ? *hostImage : ownBytecodes_),
+          hostProgram_(hostProgram)
 #if ENABLE_FASTVM_JIT
           ,
           jitConfig_([&config]() {
