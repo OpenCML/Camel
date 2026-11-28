@@ -115,3 +115,29 @@ null is not valid"，三条测试全部变成"pass 内部错误"——**没有�
 
 - 一笔，`HEAD` = `lane/each-node`，base = `origin/integration` 的尖端。
 - `BUILD_EXIT=0`；`dirty 0`；四层 0 new reds；`check-doc-links --citations` 由绿色计划运行带上。
+## 补记：四条 `opt::` 命令在 payload 修前后的对照（2026-11-29）
+
+`opt::fold` / `opt::inline` / `opt::cse` / `opt::dce` 这四个 Camel 侧改写 pass 会读节点"程序能看见
+的 kind"（`graph.kind`）。EACH 是图模型里的一等 kind（`GCNodeKind::Each`），但 `graph.kind` 的
+kind 表里少了它，于是这四个 pass 在任何由推导式下降成 EACH 的形状上直接抛
+`Invalid argument of 'graph.kind': the node has no kind a program shows`。补表之后（kind 表这一笔，
+`5a0cde2b92`），这层错误消失；**其余三族的红与它无关，同根于另一处缺陷**：空 EACH payload 让
+`GCGraph::nodePayloadBytes` 与 `spaceForm` 读出错的值（天文数字的轮数），已由
+`lane/each-fannkuch-payload`（`2b9ca9e779`）在 `nodePayloadBytes` 里补 `case GCNodeKind::Each` 修掉。
+
+命令形状（**`each` 是 `--comprehension` 的取值，写在目标文件之前，不是 pass、也不是源码语法**）：
+
+```
+camel --comprehension each benchmarks/classic/fannkuch/main.cml <pass> std::fvm
+```
+
+| pass | payload 修之前（有 kind 表补丁） | payload 修之后（有 kind 表补丁） |
+|---|---|---|
+| `opt::fold` | FAIL：`std::fvm` 报 `an allocation of 1043925009.2 MB does not fit` | **PASS**（exit 0） |
+| `opt::inline` | FAIL：`main.cml:38:23` "a value with no dimension has no first dimension to iterate over" | **PASS**（exit 0） |
+| `opt::cse` | FAIL：同上 `main.cml:38:23` | **PASS**（exit 0） |
+| `opt::dce` | PASS（exit 0） | PASS（exit 0） |
+
+读数：`4 / 4` 通过、零 `graph.kind` 报错（`faaedbec4d` 上的树上，四条命令各一次）。kind 表这一笔
+只承担"不再报 `graph.kind`"这一层；那三条的 payload 死因由 `2b9ca9e779` 修掉，`feat/compile` 的
+13 条既有红在"退两行重建"与"含两行重建"两侧逐名一致（`2763 / 2744 / 13 / known 6`）。
