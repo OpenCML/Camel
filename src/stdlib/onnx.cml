@@ -75,7 +75,6 @@ export type Model<F>
 /// decides which file, not what is written.
 /// @effect writes a file
 /// @fails error value `IOError` when the file cannot be written
-/// @example-fragment fn and example are the surrounding program's values
 /// @example model(fn, example)->save<out: "/tmp/model.onnx">
 #op('onnx:save')
 with <out: string>
@@ -112,7 +111,6 @@ export func model::<F, E>(fn: F, example: E) => Model<F>! when is_function::<F>(
 /// @effect the effect of the model's function
 /// @fails error value `ExportUnsupported` when the runtime the model targets is unavailable, or its session cannot be loaded or run
 /// @example let m = model(func (x: float) { x * 2.0 }, 2.0)
-/// @example-fragment m is a model the surrounding program holds
 /// @example let y = 3.0->run<model: m>
 #op('onnx:run')
 with <model: Model<F>>

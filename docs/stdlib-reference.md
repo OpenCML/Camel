@@ -9273,8 +9273,7 @@ decides which file, not what is written.
 
 - With effects: writes a file.
 - Failure: error value `IOError` when the file cannot be written.
-- Example (a fragment, not compiled): `model(fn, example)->save<out: "/tmp/model.onnx">`
-- Why it is not compiled: fn and example are the surrounding program's values
+- Example: `model(fn, example)->save<out: "/tmp/model.onnx">`
 
 #### `model`
 
@@ -9317,6 +9316,5 @@ the kernel reads the arguments as the function's parameter list.
 
 - With effects: the effect of the model's function.
 - Failure: error value `ExportUnsupported` when the runtime the model targets is unavailable, or its session cannot be loaded or run.
-- Example (a fragment, not compiled): `let m = model(func (x: float) { x * 2.0 }, 2.0)`
-- Example (a fragment, not compiled): `let y = 3.0->run<model: m>`
-- Why it is not compiled: m is a model the surrounding program holds
+- Example: `let m = model(func (x: float) { x * 2.0 }, 2.0)`
+- Example: `let y = 3.0->run<model: m>`
