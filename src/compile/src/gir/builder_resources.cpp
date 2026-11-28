@@ -1275,6 +1275,10 @@ void Builder::orderEffectsOnOneResource() {
     for (const ModuleUnit *unit : unitOrder_) {
         for (const compile_graph_ptr_t &graph : unit->builtBodies) {
             orderEffectsOnOneResourceIn(graph.get());
+            // The set is filled while bodies are lowered and read only by the pass above, so it is
+            // emptied as soon as the graph is ordered: the next graph's nodes are not this one's
+            // blocks, and no key of a finished block may be read a second time.
+            blockTailEffects_.clear();
         }
     }
 }
@@ -1390,6 +1394,32 @@ void Builder::orderEffectsOnOneResourceIn(DraftGraphBuilder *graph) {
         const node_handle_t target = draft.ref(stands);
         for (draft_node_ref_t from : before) {
             const node_handle_t source = draft.ref(from);
+            // The block's last effect runs after everything else the block wrote, whatever order
+            // the two nodes were recorded in: the direction here is the block boundary's, and the
+            // node ids are not a second answer to it. Only the block the tail belongs to asks
+            // this, so an arm's last statement is not reordered against the block around it.
+            const auto tailOfBlock = blockTailEffects_.find(from);
+            if (tailOfBlock != blockTailEffects_.end() && tailOfBlock->second == blockRegion) {
+                // A data path between the two says the order already, and one in either
+                // direction means an edge added here would be a cycle.
+                if (hasDirectDataDependency(target, source) || dataPathReaches(target, source) ||
+                    dataPathReaches(source, target)) {
+                    continue;
+                }
+                // One edge per pair: an edge between them in either direction is the order this
+                // would write, and two of them would make both ends look first.
+                const auto targetPreds = draft.orderInputsOf(nodeIdOf(target));
+                const auto sourcePreds = draft.orderInputsOf(nodeIdOf(source));
+                if (std::ranges::find(targetPreds, nodeIdOf(source)) != targetPreds.end() ||
+                    std::ranges::find(sourcePreds, nodeIdOf(target)) != sourcePreds.end()) {
+                    continue;
+                }
+                if (nodeTakesAnOrder(target) && nodeTakesAnOrder(source) &&
+                    linkCheek(target, source)) {
+                    linkNodes(LinkType::Order, target, source);
+                }
+                continue;
+            }
             if (!nodeTakesAnOrder(source) || !linkCheek(source, target)) {
                 continue;
             }
