@@ -20,9 +20,34 @@ model) and 4.3.3 (serial graphs run as bytecode).
 | `merge_sort` | recursive split, leaves sorted by a module operator | parallel only (task graphs) |
 | `merge_sort_pure` | the same split with both halves written in the language: insertion-sorted blocks of 16, the merge one `loop` | the whole sort in Camel, with no module operator doing the leaves or the merge |
 | `tensor_train` | SGD steps of a small MLP, after `std::macro` | tensor kernels |
+| `monte_carlo` | a comprehension of independent streams, a loop of draws inside each | parallel only; the draw is serial |
+| `mandelbrot_rows` | rows of a grid as a comprehension, pixels of a row as a loop | parallel only; a row is serial |
+| `kfold` | eight folds as a comprehension, the training rounds of a fold as a loop | parallel only; a fold is serial |
+| `markov_chain` | the steps of a chain as a loop over an array of states | parallel only; mixed |
 
 The first line of a case may name passes that must run before the scheduler
 (`// passes: std::macro`).
+
+### Cases whose `main` takes parameters
+
+`kfold` (`n`, `epochs`), `mandelbrot_rows` (`n`), `markov_chain` (`states`, `steps`) and
+`monte_carlo` (`seeds`, `m`) declare their sizes on `main` and have no defaults of their own: run
+as they are, camel refuses every run and the table is a column of dashes. `run.sh` therefore
+carries one default size per case, in `sized_args`, and passes it with `camel --arg name=value`:
+
+| Case | Default | What the number means |
+|---|---|---|
+| `kfold` | `n=2000 epochs=5` | 2000 samples, 5 passes over the training part |
+| `mandelbrot_rows` | `n=200` | a 200 x 200 grid, the side `benchmarks/classic/mandelbrot` uses |
+| `markov_chain` | `states=64 steps=200` | a 64-state chain advanced 200 steps |
+| `monte_carlo` | `seeds=8 m=20000` | 8 streams of 20000 draws (160000 draws in all) |
+
+The defaults are the small end, chosen so that a default run of the four finishes in about a
+minute and every configuration has a number; they are not a measurement size. `--arg` on `run.sh`
+replaces a default by name and reaches only the cases that take that name, so one run can size
+several cases at once (`--arg m=200000 --arg n=800`); a name no case of the run takes is refused
+rather than silently measured at the default. `prl_bench.py --arg` is the same channel one level
+down, for a single program.
 
 ## Running
 
@@ -41,6 +66,10 @@ BUILDS="new=$CAMEL_HOME old=/path/to/other/out/latest" benchmarks/parallel/run.s
 # the bytecode hand-off on and off in one table: the off column is a parameter of the pass
 # (std::prl bytecode=false evaluates every graph itself, as before 4.3.3)
 CONFIGS="std::fvm std::prl std::prl+bytecode=false" benchmarks/parallel/run.sh fib small_calls
+
+# the sized cases at their defaults, and one of them resized: --arg replaces the default by name
+benchmarks/parallel/run.sh monte_carlo mandelbrot_rows
+benchmarks/parallel/run.sh kfold --arg n=800 --arg epochs=3
 ```
 
 `run.sh` interleaves the configurations round by round and records the load average with
