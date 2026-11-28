@@ -2,7 +2,7 @@
  * **The counterexample** to `DEFECT-nested-loop-array-write-read-stale`: the smallest shape of "a
  * `var` written in a loop body and read in the condition", and it does *not* reproduce the hang.
  *
- * Design principle, line 209 (the author, 2026-11-15): assigning to an outer `var` inside a loop
+ * Assigning to an outer `var` inside a loop
  * body makes it loop-carried state, so the condition must see this round's new value. This program
  * is that shape and nothing else: one counter declared outside the loop, `+=` in the body, read in
  * the condition.

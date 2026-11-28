@@ -3,7 +3,7 @@
  * `DEFECT-nested-loop-array-write-read-stale` (the card this cut is measured against; the earlier
  * name for the family is retired and is not kept as an alias).
  *
- * The defect, as the decision maker stated it (D-1128-219): in one block the program writes
+ * The shape: in one block the program writes
  * `count[rr]` and then reads `count[rr]`, and the read sees the value from before the write -- the
  * SSA version of an assignment to a `var` or to an array element is not wired up. That is the
  * mechanism; the loop-carried condition (`loop ... while more`) is not, which is why the
