@@ -850,6 +850,17 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
+name = "rules.tensor_law_without_scalar"
+desc = "The doubling law where the program holds no scalar of the element type: `int[3]` is a value type and `int` is not, so the instance the law reads this node at is the one its element type solves. The counts read `i64_self 1 0` before the pass and `i64_self 0 1` after it, and the value is the tensor sum."
+kind = "behavior"
+case = "../../../cases/modules/rules/tensor_law_without_scalar.cml"
+args = ["${case}", "tensor_counts_one::report", "rules::simplify", "tensor_counts_one::report", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "i64_self 1 0\ni64_self 0 1\n[1152921504606846978, 4, 6]\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
 name = "rules.tensor_laws_execute"
 desc = "The same tensor program after `rules::simplify` computes the values the laws promise, on the interpreter and the bytecode back ends alike. **This entry pins an exact value and must not be turned into a ulp-bound assertion**: the number is one exact point -- a single rounding of a written value into the element type, or a widening that does not round -- so a 1-ulp difference is a defect here, and loosening this assertion would replace a real criterion with a blunt one."
 kind = "behavior"
@@ -1937,3 +1948,4 @@ args = ["${case}", "std::cxx::saturate", "rewrite::extract cost=rules::nodes", "
 expect_exit = 0
 expect_stdout_exact = "true\n"
 timeout_ms = 20000
+

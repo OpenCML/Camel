@@ -1,0 +1,17 @@
+/**
+ * The array add law on a program that holds no scalar of its element type: `int[3]` is a value
+ * type and `int` is not, and the tensor's elements are the tensor's constant rather than values of
+ * the program. The law's parameter is `T` in `x: T[...]`, so the instance that reads this node is
+ * the one at `T = int`: the matched node's type solves the parameter (design principles 9.11).
+ */
+
+import { reshape } from tensor
+
+func i64_self(t: int[3]) => int[3] {
+    return t + t
+}
+
+func main() sync {
+    let t = reshape<[3]>([576460752303423489, 2, 3])
+    println(i64_self(t))
+}

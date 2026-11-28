@@ -3630,6 +3630,8 @@ f1951d87124b113a ok test/cases/modules/rules/scalar_counts.cml
 ab633260af4475b3 ok test/cases/modules/rules/target.cml
 bc6ce95aea2f0a34 ok test/cases/modules/rules/tensor_boundary.cml
 9e2698c7fff1499b ok test/cases/modules/rules/tensor_counts.cml
+09e3f585d65e3005 ok test/cases/modules/rules/tensor_counts_one.cml
+f1161d371dd371f2 ok test/cases/modules/rules/tensor_law_without_scalar.cml
 942be0d9ff5f0552 ok test/cases/modules/rules/tensor_target.cml
 b93786f8db5f2582 ok test/cases/modules/rules/typed_boundary.cml
 e881a390efa230e9 ok test/cases/modules/rules/typed_boundary_double.cml

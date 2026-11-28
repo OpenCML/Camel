@@ -546,7 +546,13 @@ std::vector<Type *> programValueTypes(const camel::runtime::Program &program) {
 /// The type tuples a generic rule is instantiated at, one per type parameter: for a rule of one
 /// parameter the types themselves, and for a rule of more the product of the types over its
 /// parameters, capped at `kCheckTupleCap` tuples in a fixed order. The types are those of every
-/// value the program being rewritten has, each once, in the order the graphs write them. It binds
+/// value the program being rewritten has, each once, in the order the graphs write them, and then
+/// the element types of its arrays: a pattern position solves its type variables with the type of
+/// the node it matches (design principles 9.11), and the element type of an array is one of them
+/// where the pattern reads the element (`x: T[...]`). An element type need not be a type the
+/// program has a value of its own -- a tensor's elements are the tensor's constant -- so a program
+/// whose only values are `int[3]` tensors still asks for the instance at `T = int`. The value types
+/// come first, so the element types only add tuples after the ones a program already had. It binds
 /// the rule's type variables from the nodes it matches, so the types are the program's own (not the
 /// registered meta-types `check` adds).
 ///
@@ -561,10 +567,31 @@ std::vector<Type *> programValueTypes(const camel::runtime::Program &program) {
 /// engine skips it.
 std::vector<std::vector<Type *>>
 tuplesOf(Context &ctx, const camel::runtime::Program &program, uint64_t ruleId, size_t arity) {
-    const std::vector<Type *> types = programValueTypes(program);
+    std::vector<Type *> types = programValueTypes(program);
     std::vector<std::vector<Type *>> tuples;
     if (types.empty()) {
         return tuples;
+    }
+    // A pattern that reads the element of an array solves its type variable with the element type,
+    // which the program's value types do not give when the elements are a constant (a tensor's
+    // are). Read here, from the value types, so the candidates of a tuple are built in this one
+    // place.
+    const size_t values = types.size();
+    for (size_t i = 0; i < values; ++i) {
+        if (types[i]->code() != TypeCode::Array) {
+            continue;
+        }
+        Type *element = static_cast<const ArrayType *>(types[i])->elemType();
+        if (element == nullptr || element->code() == TypeCode::Void ||
+            element->code() == TypeCode::Never) {
+            continue;
+        }
+        const bool known = std::any_of(types.begin(), types.end(), [&](const Type *seen) {
+            return seen == element || seen->equals(element);
+        });
+        if (!known) {
+            types.push_back(element);
+        }
     }
     // A rule of no type parameters has one instance per value it is bound to: the empty type tuple
     // is the one tuple it is asked at, and the values are the rest of its key (design principles
