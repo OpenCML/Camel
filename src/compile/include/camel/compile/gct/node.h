@@ -228,6 +228,13 @@ class Node {
         check(NodeKind::EXEC);
         return (flags_ & kFlagA) != 0;
     }
+    /// EXEC: a block the lowering writes as a sync block -- one whose statements the program wrote
+    /// in an order the source does not spell as a `sync` block: the body of a block-headed
+    /// expression is the program's own statement list, handed over without the word.
+    void setSynced() {
+        check(NodeKind::EXEC);
+        flags_ |= kFlagA;
+    }
     /// EXEC: a scope the lowering introduced (the operands of a composite literal
     /// `{ a: f(), b: g() }`, the names of a declaration `let (p, q) = f()`): not a block of
     /// the program, so its expressions take the ordering of the block they appear in.

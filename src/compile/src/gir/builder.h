@@ -3059,14 +3059,29 @@ class Builder {
     // uses with two keys do not, which is what makes two references two resources and keeps two
     // operations on one reference in the order they are written. False when the value cannot be
     // pinned to one handle, which the caller records as reaching any resource.
+    // The key of a `kDraft` access (D-1128-72, D-1128-145): the draft the handle belongs to, not
+    // the handle's value. A read or a write on a handle taken from a draft is an access to that
+    // draft, so `erase(n)` inside a callback and `commit_of(d, f)` beside it name one resource and
+    // are ordered by it. The draft is not a value this body can point at -- the handle a statement
+    // took from it is a node handle, and the walk cannot prove which draft a node handle came from
+    // once it has been through a callback's parameter -- so every `kDraft` access in one body is
+    // read as that body's draft: one key, which can add an order edge between two accesses to the
+    // draft and never drops one. Two drafts open in one body are read as one; that is the
+    // conservative side, and the side an undeclared operator already takes.
+    bool draftKeyOf(
+        BodyReach &walk, DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction,
+        draft_node_ref_t value, std::string &key) const;
     bool handleKeyOf(
         BodyReach &walk, DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction,
         draft_node_ref_t value, std::string &key) const;
     // The key a handle access puts on its body: the key of the container the handle names
-    // (`handleKeyOf`), and an empty key when the value cannot be pinned to one handle.
+    // (`handleKeyOf`), and an empty key when the value cannot be pinned to one handle. A handle
+    // taken from a draft is an access to the draft instead (D-1128-72): its key is the draft's one
+    // key (`draftKeyOf`), chosen by the resource the access names (`kDraftResourceName`). One
+    // reader for both, so a call site names its resource and not which key function to call.
     void handleAccessKey(
         BodyReach &walk, DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction,
-        draft_node_ref_t value) const;
+        draft_node_ref_t value, std::string_view resourceName) const;
     // How a node's result relates to its operands' resources, read from the operator or the callee
     // the node names -- the reading handleKeyOf needs to see through a value handed back.
     std::optional<camel::core::sem::ResultAlias> resultAliasOf(

@@ -99,6 +99,14 @@ Arrangeable operatorArrangeable(camel::ops::OperId oper);
 /// `nodeIsFreelyArrangeable` gives -- a call is an anchor that may be an effect, and
 /// naming the callee directly changes neither its effects nor its faults -- and the two readers of
 /// one question answer it the same way.
+/// Whether `oper` declares an access to a resource at all. The builder asks this when it decides
+/// whether a node takes an order edge: a node that reads a resource keeps the place the program
+/// wrote it in among the accesses of that resource (`docs/design-principles.cn.md` 149 "读是依赖，
+/// 不是效应"; 750 "读图是对只读资源的一次访问……不影响 pure"), and `pure` -- "writes nothing", a
+/// promise a read of a handle resource keeps -- cannot answer that question. Whether a resource may
+/// be *written* is a different answer and has one place in the model
+/// (`Record::accessesWritableResource`); this one only says the node declares an access.
+bool operatorHasResourceAccesses(camel::ops::OperId oper);
 Arrangeable nodeArrangeable(const graph::GraphView &view, NodeId node, ReadLog &log);
 
 /// The question a placement decision asks: may a pass drop, move, merge or reorder this node, and
