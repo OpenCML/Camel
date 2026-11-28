@@ -15,6 +15,7 @@
 #include "builder_helpers.h"
 #include "builder_support.h"
 #include "camel/core/trace.h"
+#include "ssa_lowering.h"
 #include <format>
 
 #include "camel/compile/gir/static_function.h"
@@ -512,12 +513,40 @@ node_handle_t Builder::visitNRefNode(const GCT::node_ptr_t &gct) {
     Type *heldValue     = node != nullptr ? valueTypeOf(nodeTypeOf(node)) : nullptr;
     const bool aHandle  = isVar && !typedCell && RefType::is(heldValue);
     const bool ssaValue = isVar && !typedCell && ssaDeclarationIsEligible(gct, ident, aHandle);
+    // The new lowering answers for the flat class only: a `var` whose every read and every write
+    // stays in the region that declares it, which is exactly what a declaration built as a value
+    // is. Anything else stops here, by the name of the class it belongs to, before any of it is
+    // built: a cell made behind the reader's back is the default this path exists to rule out.
+    if (isVar && lowering_ == LoweringMode::Ssa && !ssaValue) {
+        LoweringClass kind = LoweringClass::Flat;
+        if (!typedCell && !aHandle) {
+            switch (ssaDeclarationRefusal(gct)) {
+            case SsaRefusal::Arm:
+                kind = LoweringClass::Arm;
+                break;
+            case SsaRefusal::LoopCarried:
+                kind = LoweringClass::LoopCarried;
+                break;
+            case SsaRefusal::Captured:
+                kind = LoweringClass::Captured;
+                break;
+            case SsaRefusal::None:
+                kind = LoweringClass::Flat;
+                break;
+            }
+        }
+        const std::string shape = typedCell
+                                      ? "a `var` declared with only its type"
+                                      : (aHandle ? "a `var` holding a counted handle" : ident);
+        refuseUnloweredShape(kind, "the `var` " + shape);
+    }
     // ① first cut: a `var` that is not built as SSA is bound to the value it was given, and not to
     // a cell made here. A read or a write met outside the context of this declaration makes the
     // cell then (materializeCell); a name whose every use stays in it never has one. A counted
     // handle keeps the cell path (a cell over a box is released while the name still holds it,
     // see above), and so does a cell made with only its type.
-    const bool lazyValue = isVar && !typedCell && !aHandle && !ssaValue && node != nullptr;
+    const bool lazyValue = isVar && !typedCell && !aHandle && !ssaValue && node != nullptr &&
+                           lowering_ != LoweringMode::Ssa;
     node_handle_t bound  = node;
     if (isVar && !typedCell && !ssaValue && !lazyValue) {
         bound = newVariable(node);

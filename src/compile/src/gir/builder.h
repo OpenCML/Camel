@@ -1036,9 +1036,14 @@ class Builder {
     /// captures the handle itself, and no cell is shared. A write across such a region, a `var`
     /// parameter's write-back and an in-place update of a place keep the cell, in both answers: a
     /// write needs somewhere to land that a captured value cannot give.
+    /// Why the scan answered "not a value": the kind of region a use of the name crossed, which is
+    /// the class of shape the new lowering names when it refuses a `var` it cannot lower. `None`
+    /// when nothing ruled the declaration out.
+    enum class SsaRefusal : uint8_t { None, Arm, LoopCarried, Captured };
     struct SsaAnswer {
         bool asValue  = true;
         bool asHandle = true;
+        SsaRefusal refusal = SsaRefusal::None;
     };
     /// The scan of each body: for every `var` declaration in it, the two answers.
     std::map<const GCT::Node *, std::unordered_map<const GCT::Node *, SsaAnswer>> ssaScan_;
@@ -1055,6 +1060,9 @@ class Builder {
     /// the one a declaration of a plain value takes.
     bool ssaDeclarationIsEligible(
         const GCT::node_ptr_t &decl, const std::string &name, bool aHandle = false);
+    /// The class of shape that rules the declaration out of being a value, for the new lowering's
+    /// refusal: the kind of region a use of the name crossed. `None` when nothing does.
+    SsaRefusal ssaDeclarationRefusal(const GCT::node_ptr_t &decl);
     /// What the value a callee name denotes is, as far as this layer can say before the call is
     /// built: a function of the program, whose signature the declaration carries; an operator
     /// group, whose type the arguments choose; or nothing this scan can name.

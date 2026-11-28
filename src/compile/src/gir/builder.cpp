@@ -58,15 +58,6 @@ void Builder::ensureRootGraph() {
 }
 
 void Builder::buildEntryCall() {
-    // The SSA lowering is selected but no class of shape is lowered yet. Refusing here is the
-    // whole behaviour of the option at this step: a program the new lowering cannot build must
-    // stop by name, never fall back to the cell lowering behind the reader's back.
-    if (lowering_ == LoweringMode::Ssa) {
-        refuseUnloweredShape(
-            LoweringClass::Flat,
-            "the flat lowering is written next; no class is lowered yet (an arm, a loop-carried "
-            "`var` and a captured `var` are refused with it)");
-    }
     // A program is entered at `main`; a library built as a program of its own (buildLibraryEntry)
     // at the function the caller runs, which is an ordinary top-level function of the module.
     const std::string entryName =

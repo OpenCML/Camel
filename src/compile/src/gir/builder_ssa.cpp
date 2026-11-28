@@ -146,12 +146,16 @@ std::unordered_map<const GCT::Node *, Builder::SsaAnswer> Builder::scanBodyForSs
             const size_t declared   = declaredIn[decl];
             bool carried            = depth > declared;
             bool carriedAsAHandle   = depth > declared;
+            SsaRefusal crossed      = SsaRefusal::None;
             for (const OpenRegion &region : regions) {
                 if (region.contentDepth <= declared) {
                     continue;
                 }
                 if (region.kind == SsaRegion::Other) {
                     carried = false;
+                    if (crossed == SsaRefusal::None) {
+                        crossed = SsaRefusal::Captured;
+                    }
                     // A read of a handle across such a region is not a use that has to be carried:
                     // the closure captures the value, which is what a handle is (design principles
                     // 3.5). A write is: it has to land
@@ -159,10 +163,16 @@ std::unordered_map<const GCT::Node *, Builder::SsaAnswer> Builder::scanBodyForSs
                     if (written) {
                         carriedAsAHandle = false;
                     }
+                } else if (crossed == SsaRefusal::None) {
+                    crossed =
+                        region.kind == SsaRegion::Arm ? SsaRefusal::Arm : SsaRefusal::LoopCarried;
                 }
             }
             if (!carried) {
                 answer.asValue = false;
+                if (answer.refusal == SsaRefusal::None) {
+                    answer.refusal = crossed;
+                }
             }
             if (!carriedAsAHandle) {
                 answer.asHandle = false;
@@ -622,6 +632,19 @@ bool Builder::ssaDeclarationIsEligible(
 
 bool Builder::nameIsSsa(const std::string &name) const {
     return ssa_.find(nodeScope_, name) != nullptr;
+}
+
+Builder::SsaRefusal Builder::ssaDeclarationRefusal(const GCT::node_ptr_t &decl) {
+    if (regionBodies_.empty() || currGraph_ == rootGraph_ || decl == nullptr) {
+        return SsaRefusal::None;
+    }
+    const GCT::Node *body = regionBodies_.back();
+    auto scanned          = ssaScan_.find(body);
+    if (scanned == ssaScan_.end()) {
+        scanned = ssaScan_.emplace(body, scanBodyForSsa(body)).first;
+    }
+    const auto found = scanned->second.find(decl);
+    return found == scanned->second.end() ? SsaRefusal::None : found->second.refusal;
 }
 
 } // namespace camel::compile::gir
