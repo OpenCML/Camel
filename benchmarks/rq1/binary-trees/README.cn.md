@@ -52,5 +52,4 @@ long lived tree of depth 8	 check: 511
 本目录的第一版漏了这个 `+1`（写成 depth 8 / check 511），是对拍时对着参照输出抓出来的——所以本行
 以参照侧为准，Camel 侧的同一条命令要在窗口内复核。
 
-**三后端逐字节相同**：`nvm`/`fvm`/`jit` 同一命令三份输出的 sha256 相同 —— 待窗口内补录（本README
-不预先填数字）。
+**三后端逐字节相同（已实测，正确性层，不受负载影响）**：同一命令 `--arg max_depth=8` 在 `std::nvm`/`std::fvm`/`std::jit` 上输出相同 —— sha256 `2E1F5C064D8E613AD0650971C24FA5E1CF64B6F82EDA1C9A15E958B356CCDAE7`，178 字节（15 条 run 全部 `exit=0`）。
