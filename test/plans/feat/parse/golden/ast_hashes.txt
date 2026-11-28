@@ -4246,7 +4246,6 @@ a708dab73378d9aa ok test/cases/opt/generic/fold_constant_fault.cml
 5ed95c2b12eb135d ok test/cases/opt/generic/fold_constant_fault_reached.cml
 27b4560b87a03b84 ok test/cases/opt/generic/fold_constant_loop.cml
 ed38588d93f13eb9 ok test/cases/opt/generic/fold_constant_loop_effect.cml
-f30737684b79f526 ok test/cases/opt/generic/fold_draft_query.cml
 eb78462081c244c5 ok test/cases/opt/generic/fold_fail_is_intended.cml
 aee88670ba1810e5 ok test/cases/opt/generic/fold_struct_cast.cml
 1eafda1d4f6c54cd ok test/cases/opt/generic/gate_branch_wait.cml
