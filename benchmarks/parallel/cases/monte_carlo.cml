@@ -1,0 +1,30 @@
+// C1 monte_carlo: a Monte Carlo estimate whose samples are split into `seeds` independent
+// streams. The streams are a comprehension (nothing orders one against another); the draws inside
+// one stream are a loop (each draw depends on the previous one). Integer arithmetic only, so every
+// back end prints the same number: no rounding order to disagree about.
+//
+// `--arg seeds=` and `--arg m=` size it: seeds x m draws, and the work is the same number of draws
+// whatever the seed count is, so the core-count sweep has a fixed numerator.
+
+func stream_hits(seed: int, m: int) => int sync {
+    var a = seed * 7919 + 1
+    var b = seed * 104729 + 3
+    var hits = 0
+    loop k = 0 while k < m do {
+        let x = (a * 48271 + 12345) % 2147483647
+        let y = (b * 48271 + 7) % 2147483647
+        let u = x % 1048576
+        let v = y % 1048576
+        hits = hits + (if u * u + v * v <= 1099511627776 then 1 else 0)
+        a = x
+        b = y
+        k + 1
+    }
+    return hits
+}
+
+func main(seeds: int, m: int) sync {
+    let per_seed = [ stream_hits(s, m) for s in 0 .. seeds ]
+    let total = loop acc = 0 for v in per_seed do acc + v
+    println(total)
+}
