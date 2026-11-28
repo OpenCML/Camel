@@ -153,6 +153,12 @@ string recordLabel(
         return std::string(graph->nodeBodyAs<camel::runtime::GCOperBody>(nodeRef)->uri());
     case camel::runtime::GCNodeKind::Gate:
         return "GATE";
+    case camel::runtime::GCNodeKind::Each:
+        // The node that runs a body once per round of its iteration space (plan
+        // the each-node cut, step 1). Its body is a region of the graph like a loop's, drawn as
+        // one, and the word is the kind's: the label says what the node is, and how its rounds join
+        // is the payload's.
+        return "EACH";
     case camel::runtime::GCNodeKind::Loop: {
         // `LOOP while`: the condition and the body are regions of the graph, drawn as such. The
         // node names its form only (graph model 3.5, the LOOP card).
@@ -195,6 +201,8 @@ string recordType(camel::runtime::GCGraph &graph, camel::runtime::gc_node_ref_t 
         return "GATE";
     case camel::runtime::GCNodeKind::Loop:
         return "LOOP";
+    case camel::runtime::GCNodeKind::Each:
+        return "EACH";
     default:
         return "NODE";
     }

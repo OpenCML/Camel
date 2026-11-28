@@ -1,0 +1,398 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+/*
+ * The EACH node's first three steps (the each-node cut): step 1 is the node
+ * and its body region, step 2 the execution of both of its joins, step 3 the condition region a
+ * comprehension's `if` becomes.
+ *
+ * Nothing builds an EACH from a program yet: the comprehensions and the standard library that will
+ * are later steps. So the model's one producer here is a test, and it works in the two steps a
+ * publisher would. It drafts two nodes over one array of four integers -- one that collects the
+ * rounds' results by position (`map`'s rule: `[x * 2 for x in xs]`) and one that keeps the results
+ * whose condition holds (`[e for x in xs if c]`, of which `filter` is the case `e = x`), each with
+ * a body region of kind `EachBody` whose ports are the round's element and index; the second has a
+ * condition region of kind `EachCond` as well, whose ports are the same two and whose result is the
+ * `if`. Both are committed, and then this pass reads two things off what the commit published:
+ *
+ *   EACH_JGIR / EACH_CANONICAL / EACH_DOT <the node's lines of the three documents>
+ *
+ * the three documents a reader compares, each with the EACH node in it; and, when a back end
+ * follows this pass, the values the two repetitions produce, which the statements this pass adds
+ * print. Step 2's reading is the program's own stdout: the collected array must be `[2, 4, 6, 8]`,
+ * what `map(xs, x -> x * 2)` gives for `xs = [1, 2, 3, 4]`; step 3's is that the kept array is
+ * `[6, 8]` -- the results `2 * x` of the rounds whose `x > 2`, which is `[e for x in xs if x > 2]`
+ * and *not* `[3, 4]`: what is kept is the round's result, not the element it stood for. The plan's
+ * record of the two is printed with it, because a join with no path through the plan and a body
+ * range with no node in it both look like "no value" in that stdout:
+ *
+ *   EACH_PLAN <index> join=<1|2> cond=<0|1> iterates=<0|1> round=<slot> body=[<begin>,<position>)
+ *
+ * A third draft then writes to the shared console inside a body and commits. That commit must be
+ * refused, and the refusal is the order reading's own rule rather than a second one: within one
+ * region any two accesses to one resource with a write among them must have a path between them,
+ * and an EACH body is one region whose rounds have no order against each other -- there is no edge
+ * from round i to round j to have, because which round is first is not written down. The refusal
+ * names that reason and carries the position of the write, and this pass prints it as it is:
+ *
+ *   EACH_REFUSED <the commit's message> position=<1|0> code=<diagnostic code>
+ *
+ * `EACH_REFUSED` with position=0, or an accepted commit, is the test failing: the message must be
+ * the order check's, and the draft's record must have given the write a place to point at.
+ */
+
+#include "camel/passes/test/each.h"
+
+#include "camel/core/mm.h"
+#include "camel/core/rtdata/array.h"
+#include "camel/core/rtdata/base.h"
+#include "camel/core/type/composite/array.h"
+#include "camel/execute/pass/registration.h"
+#include "camel/passes/trans/dot/graphviz.h"
+#include "camel/passes/trans/json/gir.h"
+#include "camel/runtime/draft_session.h"
+#include "camel/runtime/exec_plan.h"
+#include "camel/runtime/graph.h"
+#include "camel/runtime/oper_shape.h"
+
+#include <exception>
+#include <ostream>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace {
+
+using namespace camel::runtime;
+
+/// The lines of `document` that name the EACH node. The JSON forms write one line per node and DOT
+/// one line per node, so the line carrying the kind is the node, and `EACH` is what `nodeKindName`
+/// answers for the kind -- the one table all three writers ask.
+std::string linesNaming(const std::string &document, std::string_view needle) {
+    std::string out;
+    const std::string_view text(document);
+    size_t start = 0;
+    while (start <= text.size()) {
+        const size_t end            = text.find('\n', start);
+        const std::string_view line = text.substr(
+            start,
+            end == std::string_view::npos ? std::string_view::npos : end - start);
+        // Every writer spells the kind its own way (`EACH` in the DOT form, `each` in the JSON
+        // ones), so the match is on the word and not on one spelling of it.
+        const auto mentions = [&] {
+            if (line.size() < needle.size()) {
+                return false;
+            }
+            for (size_t i = 0; i + needle.size() <= line.size(); ++i) {
+                bool same = true;
+                for (size_t j = 0; j < needle.size(); ++j) {
+                    const char a     = line[i + j];
+                    const char b     = needle[j];
+                    const char lower = a >= 'A' && a <= 'Z' ? static_cast<char>(a - 'A' + 'a') : a;
+                    if (lower != b) {
+                        same = false;
+                        break;
+                    }
+                }
+                if (same) {
+                    return true;
+                }
+            }
+            return false;
+        };
+        if (mentions()) {
+            if (!out.empty()) {
+                out += " | ";
+            }
+            out += line;
+        }
+        if (end == std::string_view::npos) {
+            break;
+        }
+        start = end + 1;
+    }
+    return out;
+}
+
+/// The body region of the EACH node of `draft`, or `kNoRegion` when it holds none.
+///
+/// `kNoRegion` is the value `GCRegion::kInvalid` would be; a count is wanted here and not a lookup,
+/// because a draft is allowed to hold no such region while it is being written.
+constexpr uint32_t kNoRegion = static_cast<uint32_t>(-1);
+
+uint32_t eachBodyRegionOf(const GraphDraft &draft) {
+    for (uint32_t id = 0; id < draft.regionCount(); ++id) {
+        if (draft.region(id).kind == GCRegionKind::EachBody) {
+            return id;
+        }
+    }
+    return kNoRegion;
+}
+
+/// A position a graph of the program already carries: the write this test drafts is written where
+/// the case wrote something, so that the refusal it earns has a place to point at -- a node drafted
+/// with no origin would earn a refusal that is right and silent about where.
+uint64_t positionOf(const GCGraph &graph) {
+    for (gc_node_ref_t ref = 0; ref < graph.nodeCount(); ++ref) {
+        const uint64_t origin = graph.nodeOrigin(ref);
+        if (origin != 0) {
+            return origin;
+        }
+    }
+    return 0;
+}
+
+} // namespace
+
+const camel::runtime::Program *
+EachNodeTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+    if (program == nullptr || program->root() == nullptr) {
+        os << "EACH_SELFTEST skip=no-program\n";
+        return program;
+    }
+
+    // The iteration space both repetitions run over: four integers the graph holds as a value of
+    // its static area. It is the node's normal input -- the space the rounds are taken from.
+    auto *const elementType = camel::core::type::Type::Int32();
+    auto *const indexType   = camel::core::type::Type::Int64();
+    auto *const arrayType   = camel::core::type::ArrayType::create(elementType);
+    ::Array *spaceValue     = ::Array::create(camel::core::mm::autoSpace(), arrayType, 4);
+    for (int32_t i = 0; i < 4; ++i) {
+        spaceValue->set<int32_t>(static_cast<size_t>(i), i + 1, arrayType);
+    }
+
+    // One repetition of each join, so that both are built, committed and -- when a back end follows
+    // this pass -- run: the first fills its value by position (`map`'s rule), the second keeps the
+    // elements its verdict holds (`filter`'s rule). Each body declares the round's element and its
+    // index, and the value of the round is the body region's result.
+    struct Built {
+        gc_node_ref_t each  = kInvalidNodeRef;
+        gc_node_ref_t shown = kInvalidNodeRef;
+    };
+    Built collect;
+    Built keep;
+
+    // Phase one: the two nodes, their body regions, and a round that writes nothing. Committed, so
+    // that the documents read below are the ones a published graph has, and so that a back end
+    // after this pass has a program to run.
+    const camel::runtime::Program *published = program;
+    {
+        RuntimeGraphDraftSession session(context_, program);
+        auto &draft = session.edit(program->root()).edit();
+
+        const gc_node_ref_t space =
+            draft.materializeStaticValue(camel::core::rtdata::toSlot(spaceValue), arrayType);
+        const gc_node_ref_t two =
+            draft.materializeStaticValue(camel::core::rtdata::toSlot<int32_t>(2), elementType);
+        // The statements and nodes this pass adds are the graph's own: they stand in its body. The
+        // region the decoded draft names is read but not trusted as the body -- a draft decoded
+        // from a program can name a region of that program, and a node added there would be a node
+        // of somebody else's control region.
+        const uint32_t around = 0;
+        draft.setInsertRegion(around);
+
+        const auto build = [&](EachJoin join, Built &out) {
+            const bool keeps         = join == EachJoin::Keep;
+            const gc_node_ref_t each = draft.addEachNode(GCEachBody{.join = join}, arrayType);
+            draft.setNormInputs(each, std::span<const gc_node_ref_t>(&space, 1));
+            const uint32_t body = draft.addRegion(GCRegionKind::EachBody, 0, each);
+            // The condition region, for the join whose rounds are decided by an `if`: the case a
+            // comprehension with a condition compiles to (step 3).
+            const uint32_t cond =
+                keeps ? draft.addRegion(GCRegionKind::EachCond, 0, each) : kNoRegion;
+            draft.setInsertRegion(body);
+            // A round's ports: the element the round stands for, then its index. They are nodes of
+            // the region they are read in, as a loop's ports are (builder_control.cpp,
+            // `declarePorts`).
+            const gc_node_ref_t elementPort =
+                draft.addPortNode(elementType, draft.allocateRuntimeSlot(elementType));
+            const gc_node_ref_t indexPort =
+                draft.addPortNode(indexType, draft.allocateRuntimeSlot(indexType));
+            // A port belongs to the region it is read in, as the nodes that read it do -- a port
+            // node is otherwise placed in the body whatever region is being written
+            // (draft.cpp, addNode). The round port is the exception: it is the node's with input,
+            // not a port of the body.
+            draft.setNodeRegion(elementPort, body);
+            draft.setNodeRegion(indexPort, body);
+            const gc_node_ref_t ports[] = {elementPort, indexPort};
+            draft.setRegionPorts(body, std::span<const gc_node_ref_t>(ports, 2));
+            // What the round computes: `element * 2` where the results are collected, and again
+            // `element * 2` where the results are kept -- the kept value is the round's result, so
+            // the two joins differ in the region that decides, not in the value the round makes.
+            const gc_node_ref_t round      = draft.addOperNode(elementType, nullptr, ":op/mul_i");
+            const gc_node_ref_t operands[] = {elementPort, two};
+            draft.setNormInputs(round, std::span<const gc_node_ref_t>(operands, 2));
+            draft.setRegionResult(body, round);
+            // The condition's own ports, read in the condition region the way the body's are read
+            // in the body: the same element and index, and the verdict the join keeps or drops.
+            gc_node_ref_t verdict = kInvalidNodeRef;
+            if (keeps) {
+                draft.setInsertRegion(cond);
+                const gc_node_ref_t condElementPort =
+                    draft.addPortNode(elementType, draft.allocateRuntimeSlot(elementType));
+                const gc_node_ref_t condIndexPort =
+                    draft.addPortNode(indexType, draft.allocateRuntimeSlot(indexType));
+                draft.setNodeRegion(condElementPort, cond);
+                draft.setNodeRegion(condIndexPort, cond);
+                const gc_node_ref_t condPorts[] = {condElementPort, condIndexPort};
+                draft.setRegionPorts(cond, std::span<const gc_node_ref_t>(condPorts, 2));
+                verdict = draft.addOperNode(camel::core::type::Type::Bool(), nullptr, ":op/gt_i");
+                const gc_node_ref_t condOperands[] = {condElementPort, two};
+                draft.setNormInputs(verdict, std::span<const gc_node_ref_t>(condOperands, 2));
+                draft.setRegionResult(cond, verdict);
+            }
+            draft.setInsertRegion(around);
+            // The node's with inputs: the round's value, then -- when there is one -- the
+            // condition's verdict, then the Port node the plan counts the rounds in (the shape a
+            // LOOP's last with input has).
+            const gc_node_ref_t roundPort =
+                draft.addPortNode(indexType, draft.allocateRuntimeSlot(indexType));
+            if (keeps) {
+                const gc_node_ref_t with[] = {round, verdict, roundPort};
+                draft.setWithInputs(each, std::span<const gc_node_ref_t>(with, 3));
+            } else {
+                const gc_node_ref_t with[] = {round, roundPort};
+                draft.setWithInputs(each, std::span<const gc_node_ref_t>(with, 2));
+            }
+            // A statement reads the node's value: a node nothing reads and that writes nothing is
+            // a node a commit drops, and the documents below are about the node the commit keeps.
+            const gc_node_ref_t shown =
+                draft.addOperNode(camel::core::type::Type::Void(), nullptr, ":io/println");
+            // The statement is one of the graph's body statements, where the case's own statement
+            // is: not inside the repetition whose value it prints.
+            draft.setNodeRegion(shown, 0);
+            draft.setNormInputs(shown, std::span<const gc_node_ref_t>(&each, 1));
+            out = Built{each, shown};
+        };
+        build(EachJoin::Position, collect);
+        build(EachJoin::Keep, keep);
+
+        // The two statements are one chain -- the second waits for the first -- and the graph's
+        // exit waits for both, or the layout does not hold them at all: a statement nothing waits
+        // for is a statement that does not run (test/edges.cpp says the same about a node no
+        // anchor reaches). The exit of this program is its own last statement (a Call), so the
+        // chain runs before it rather than after: waiting for the exit would be the cycle
+        // "1 <- 9 <- 1" the edge check refuses.
+        draft.setSyncInputs(keep.shown, std::span<const gc_node_ref_t>(&collect.shown, 1));
+        const gc_node_ref_t exit = draft.exitNode();
+        if (exit != kInvalidNodeRef) {
+            draft.appendControlEdge(exit, collect.shown);
+            draft.appendControlEdge(exit, keep.shown);
+        }
+        // Where the two statements stand, asked last: the region a node is in is what the check of
+        // the sync edges reads, and these two are statements of the graph's body, like the case's
+        // own statement they are ordered against.
+        draft.setNodeRegion(collect.shown, 0);
+        draft.setNodeRegion(keep.shown, 0);
+        os << "EACH_SELFTEST collect=" << collect.each << " keep=" << keep.each
+           << " space=" << space << " printed=" << collect.shown << "," << keep.shown << "\n";
+
+        try {
+            published = session.commitChecked();
+            os << "EACH_COMMIT accepted\n";
+        } catch (const std::exception &error) {
+            os << "EACH_COMMIT refused: " << error.what() << "\n";
+            return program;
+        }
+    }
+
+    // The three documents of the graph the commit published, each cut down to what names the node.
+    const GCGraph *root    = published->root();
+    const std::string jgir = dumpJsonRuntimeGraph(const_cast<GCGraph *>(root), context_);
+    // What the plan made of the two: a repetition that iterates (a LOOP does not), the join each
+    // round makes, and the range the body's nodes occupy -- [begin, position), which ends at the
+    // node because the node ends a round. A body whose ports did not survive the commit would have
+    // that range empty and its rounds would run no node at all.
+    const camel::runtime::ExecPlan &plan = root->execPlan();
+    for (size_t i = 0; i < plan.loops.size(); ++i) {
+        const camel::runtime::ExecLoop &loop = plan.loops[i];
+        os << "EACH_PLAN " << i << " join=" << static_cast<int>(loop.join)
+           << " cond=" << (loop.hasCond ? 1 : 0) << " iterates=" << loop.iterates
+           << " round=" << loop.roundSlot << " body=[" << loop.condEnd << "," << loop.position
+           << ")\n";
+    }
+    const std::string canonical = dumpJsonRuntimeGraph(
+        const_cast<GCGraph *>(root),
+        context_,
+        JsonGirOptions{.canonical = true});
+    const std::string dot         = dumpCompactRuntimeGraph(const_cast<GCGraph *>(root), context_);
+    const std::string inJgir      = linesNaming(jgir, "each");
+    const std::string inCanonical = linesNaming(canonical, "each");
+    const std::string inDot       = linesNaming(dot, "each");
+    os << "EACH_JGIR " << inJgir << "\n";
+    os << "EACH_CANONICAL " << inCanonical << "\n";
+    os << "EACH_DOT " << inDot << "\n";
+    const bool documents = !inJgir.empty() && !inCanonical.empty() && !inDot.empty();
+
+    // Phase two: the same body, with a round that writes the shared console. The commit is refused,
+    // in the order reading's words, with the write's position.
+    {
+        RuntimeGraphDraftSession session(context_, published);
+        auto &draft             = session.edit(published->root()).edit();
+        const uint32_t eachBody = eachBodyRegionOf(draft);
+        if (eachBody == kNoRegion) {
+            os << "EACH_REFUSED no-body-region-in-the-published-graph\n";
+            return published;
+        }
+        const uint32_t around      = draft.insertRegion();
+        const uint64_t writeOrigin = positionOf(*published->root());
+        draft.setInsertRegion(eachBody);
+        const gc_node_ref_t write =
+            draft.addOperNode(camel::core::type::Type::Void(), nullptr, ":io/println");
+        draft.setNodeOrigin(write, writeOrigin);
+        draft.setInsertRegion(around);
+        os << "EACH_WRITE body=" << eachBody << " write=" << write << " position=" << writeOrigin
+           << "\n";
+
+        const size_t before = context_->rtmDiags()->count();
+        try {
+            (void)session.commitChecked();
+            os << "EACH_ACCEPTED the commit took a graph whose EACH body writes a shared "
+                  "resource\n";
+            os << "EACH_RESULT documents=" << (documents ? "ok" : "missing")
+               << " refused=no position=no diag=no\n";
+            return published;
+        } catch (const std::exception &error) {
+            std::string message = error.what();
+            std::string code;
+            if (const auto errors = context_->rtmDiags()->errors(); !errors.empty()) {
+                const camel::core::error::Diagnostic &last = *errors.back();
+                if (!last.message.empty()) {
+                    message = last.message;
+                }
+                code = camel::core::error::Diagnostic::hex8(last.diagCode());
+            }
+            // The position: the write's origin, resolved the way a reader resolves it. A refusal
+            // whose origin is 0 has no place to point at, and this test says so rather than calling
+            // that a pass.
+            std::string where = "none";
+            if (writeOrigin != 0) {
+                if (const auto source = context_->rtmDiags()->sourceContext(); source != nullptr) {
+                    const camel::core::error::CharRange range = source->resolveOrigin(writeOrigin);
+                    where                                     = std::format(
+                        "{}:{}:{}",
+                        source->pathForOrigin(writeOrigin),
+                        range.start.line,
+                        range.start.character);
+                }
+            }
+            const bool recorded = context_->rtmDiags()->count() > before;
+            os << "EACH_REFUSED " << message << " position=" << (writeOrigin != 0 ? 1 : 0)
+               << " at=" << where << " code=" << code << "\n";
+            os << "EACH_RESULT documents=" << (documents ? "ok" : "missing")
+               << " refused=yes position=" << (writeOrigin != 0 ? "yes" : "no")
+               << " diag=" << (recorded ? "yes" : "no") << "\n";
+            return published;
+        }
+    }
+}
+
+namespace {
+
+using camel::execute::makePass;
+using camel::execute::PassKernel;
+
+const PassKernel eachNodeKernel(kEachNodeTestPass, makePass<EachNodeTestPass>());
+
+} // namespace

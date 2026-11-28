@@ -625,9 +625,14 @@ void validateRuntimeRegions(const GCGraph *graph) {
         if (!inGraph(region.owner) || !inGraph(region.result) || !inGraph(region.callSite)) {
             bad("that names a node the graph does not have", r);
         }
-        const bool control = region.kind == GCRegionKind::Arm ||
-                             region.kind == GCRegionKind::LoopCond ||
-                             region.kind == GCRegionKind::LoopBody;
+        // The regions a node owns, and so the regions whose owner is not `kInvalidNodeRef`: a
+        // branch's arms, a loop's condition and body, and an EACH's condition and body (which the
+        // node owns the way a LOOP owns its two -- the rounds are its, and so are the regions they
+        // run in).
+        const bool control =
+            region.kind == GCRegionKind::Arm || region.kind == GCRegionKind::LoopCond ||
+            region.kind == GCRegionKind::LoopBody || region.kind == GCRegionKind::EachBody ||
+            region.kind == GCRegionKind::EachCond;
         if (control != (region.owner != kInvalidNodeRef)) {
             bad("whose owner does not fit its kind", r);
         }
@@ -1018,6 +1023,9 @@ size_t draftPayloadWords(const DraftNodeHeader &header) {
     case GCNodeKind::Loop:
         bodyBytes = sizeof(GCLoopRef);
         break;
+    case GCNodeKind::Each:
+        bodyBytes = sizeof(GCEachRef);
+        break;
     default:
         return 0;
     }
@@ -1398,6 +1406,16 @@ void emitDraftPayload(
                     .iterableForm    = body.iterableForm,
                     .collectionCount = body.collectionCount,
                 });
+        } break;
+        case GCNodeKind::Each: {
+            // An EACH is its body region and its iteration space (its normal inputs): the payload
+            // is how the rounds join, and nothing else.
+            ASSERT(
+                payloadBytes.size_bytes() >= sizeof(GCEachRef),
+                "Draft EACH payload is missing.");
+            GCEachRef body{};
+            std::memcpy(&body, payloadBytes.data(), sizeof(body));
+            writeBody(payload.payload, header, body);
         } break;
         case GCNodeKind::Call:
             writeBody(

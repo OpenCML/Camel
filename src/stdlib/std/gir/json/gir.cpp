@@ -287,8 +287,36 @@ std::string dumpJsonRuntimeGraph(
         const uint32_t bodyAttrs =
             g->regionCount() > 0 ? g->region(0)->attrs : camel::core::attr::kNoAttrs;
         if (g->regionCount() > 1 || bodyAttrs != camel::core::attr::kNoAttrs) {
-            static const char *const kRegionKinds[] =
-                {"body", "arm", "loop_cond", "loop_body", "inline", "block"};
+            // The name of a region's kind, as both JSON forms write it. A switch with a fallback,
+            // not an array indexed by the enum's value: an array has exactly as many slots as the
+            // kinds it was written with and reads past its end the day one is added -- into a null
+            // `const char *`, which becomes a `std::string` right here and throws "construction
+            // from null is not valid" out of a pass, with nothing pointing at this table. That is
+            // what adding `EachCond` did. A kind this switch does not name is written as "region":
+            // a missing case is a compiler warning, not a crash at run time.
+            const auto regionKindText = [](GCRegionKind kind) -> const char * {
+                switch (kind) {
+                case GCRegionKind::Root:
+                    return "body";
+                case GCRegionKind::Arm:
+                    return "arm";
+                case GCRegionKind::LoopCond:
+                    return "loop_cond";
+                case GCRegionKind::LoopBody:
+                    return "loop_body";
+                case GCRegionKind::Inline:
+                    return "inline";
+                case GCRegionKind::Block:
+                    return "block";
+                case GCRegionKind::EachBody:
+                    return "each_body";
+                case GCRegionKind::EachCond:
+                    return "each_cond";
+                case GCRegionKind::Dead:
+                    return "dead";
+                }
+                return "region";
+            };
             json regions = json::array();
             if (bodyAttrs != camel::core::attr::kNoAttrs) {
                 regions.push_back(
@@ -304,7 +332,7 @@ std::string dumpJsonRuntimeGraph(
                 }
                 json entry{
                     {"id", std::format("{}r{}", ids.at(g), r)},
-                    {"kind", kRegionKinds[static_cast<size_t>(region.kind)]},
+                    {"kind", regionKindText(region.kind)},
                     {"parent", std::format("{}r{}", ids.at(g), region.parent)}};
                 if (region.owner != kInvalidNodeRef)
                     entry["owner"] = nodeId(g, region.owner);

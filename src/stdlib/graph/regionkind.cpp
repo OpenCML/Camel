@@ -19,6 +19,8 @@ constexpr std::pair<GCRegionKind, const char *> kRegionKinds[] = {
     {GCRegionKind::Arm, "Arm"},
     {GCRegionKind::LoopCond, "LoopCond"},
     {GCRegionKind::LoopBody, "LoopBody"},
+    {GCRegionKind::EachBody, "EachBody"},
+    {GCRegionKind::EachCond, "EachCond"},
     {GCRegionKind::Inline, "Inline"},
     {GCRegionKind::Block, "Block"},
     {GCRegionKind::Dead, "Dead"},
@@ -48,6 +50,11 @@ std::optional<uint32_t> regionKindTag(GCRegionKind kind) {
     return std::nullopt;
 }
 
-const char *regionKindName(uint32_t tag) { return kRegionKinds[tag].second; }
+const char *regionKindName(uint32_t tag) {
+    // A tag this table does not have is not a region kind: the enum type and this table are written
+    // together, so a caller holding one is a bug of the caller, and it gets a name of no kind
+    // rather than the name of a slot past the end.
+    return tag < std::size(kRegionKinds) ? kRegionKinds[tag].second : "Region";
+}
 
 } // namespace camel::graphmod

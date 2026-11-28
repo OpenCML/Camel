@@ -116,6 +116,8 @@ inline std::string_view nodeKindName(camel::runtime::GCNodeKind kind) noexcept {
         return "DREF";
     case camel::runtime::GCNodeKind::Loop:
         return "LOOP";
+    case camel::runtime::GCNodeKind::Each:
+        return "EACH";
     case camel::runtime::GCNodeKind::Dead:
         return "DEAD";
     default:

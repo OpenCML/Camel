@@ -108,6 +108,12 @@ class Builder {
 
     camel::core::context::context_ptr_t context_;
     camel::core::module::module_ptr_t module_;
+    /// Whether this build lowers a list comprehension to one EACH node (`--comprehension each`)
+    /// instead of the two built-in operator calls `filter` and `map`.
+    bool comprehensionIsEach() const {
+        return context_ != nullptr && context_->comprehensionLowering() ==
+                                          camel::core::context::ComprehensionLowering::Each;
+    }
     camel::core::error::diagnostics_ptr_t diags_;
 
     void initInnerTypes();

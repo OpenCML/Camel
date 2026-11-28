@@ -284,6 +284,45 @@ class Node {
         return back();
     }
 
+    /// EACH: a repetition whose rounds have no order against each other. The children, in order:
+    /// the iteration space; an EXEC holding the condition, when the rounds are told apart; the
+    /// EXEC of the body. `keep` is how the rounds join: by position (`filter` with no condition,
+    /// `map`), or by keeping the results of the rounds whose condition holds (`filter` with one,
+    /// the comprehension with an `if`).
+    ///
+    /// A COMPREHENSION has the same children in the same order and answers the same five
+    /// questions: it is the comprehension as the front end has it (`--comprehension each`), and
+    /// the questions it answers are the ones the shape the graph builder picks from it will ask.
+    bool eachKeeps() const {
+        checkRepetition();
+        return tag_ != 0;
+    }
+    /// EACH/COMPREHENSION: the name of the element the rounds are given.
+    const std::string &eachElementName() const {
+        checkRepetition();
+        return *payload_.names->items[0];
+    }
+    /// EACH/COMPREHENSION: the children, by role.
+    node_ptr_t eachSpace() const {
+        checkRepetition();
+        return front();
+    }
+    node_ptr_t eachCondition() const {
+        checkRepetition();
+        return size() == 3 ? at(1) : nullptr;
+    }
+    node_ptr_t eachBody() const {
+        checkRepetition();
+        return back();
+    }
+    /// Whether this node is a repetition, whose two shapes are one EACH and the two built-in calls.
+    bool isRepetition() const {
+        return kind_ == NodeKind::EACH || kind_ == NodeKind::COMPREHENSION;
+    }
+    /// Whether this repetition is the comprehension the graph builder has still to pick a shape
+    /// for (a COMPREHENSION).
+    bool isComprehension() const { return kind_ == NodeKind::COMPREHENSION; }
+
     /// ACCS: an element by position (`t.0`) or a field by name (`s.x`).
     bool accessByIndex() const {
         check(NodeKind::ACCS);
@@ -562,6 +601,13 @@ class Node {
 
     void check([[maybe_unused]] NodeKind expected) const {
         ASSERT(kind_ == expected, "The node is not of the kind this accessor is for");
+    }
+    /// The check of an accessor both shapes of a repetition answer (an EACH and the COMPREHENSION
+    /// the graph builder lowers).
+    void checkRepetition() const {
+        ASSERT(
+            kind_ == NodeKind::EACH || kind_ == NodeKind::COMPREHENSION,
+            "The node is not a repetition");
     }
 
     NodeKind kind_;

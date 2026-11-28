@@ -632,6 +632,14 @@ static bytecode_vec_t compileRuntimeGraph(
             // were emitted before the node; the LOOP node has no instruction of its own.
             break;
 
+        case camel::runtime::GCNodeKind::Each:
+            // The same shape as Loop: an EACH's rounds are the instructions of its plan's events,
+            // emitted before the node, and the node itself has no instruction. It is the entry in
+            // this switch that says the bytecode generation knows the kind; what a round does --
+            // where its element comes from, whether a condition skips it -- is the plan's, not
+            // this file's.
+            break;
+
         case camel::runtime::GCNodeKind::Data:
             [[fallthrough]];
         case camel::runtime::GCNodeKind::Gate: {

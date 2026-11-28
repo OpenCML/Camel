@@ -862,6 +862,14 @@ class GraphDraft : public camel::graph::Graph {
     /// The caller links its inputs and writes the body's regions on the draft it is made in.
     gc_node_ref_t
     addLoopNode(const GCLoopBody &body, camel::core::type::Type *type, gc_slot_idx_t dataIndex = 0);
+    /// An EACH node (the each-node cut, step 1): how its rounds join. The
+    /// caller links its iteration space as its normal inputs and writes its body region
+    /// (`GCRegionKind::EachBody`) -- and, when the repetition has an `if`, a condition region
+    /// (`GCRegionKind::EachCond`) -- on the draft it is made in.
+    gc_node_ref_t
+    addEachNode(const GCEachBody &body, camel::core::type::Type *type, gc_slot_idx_t dataIndex = 0);
+    /// What EACH node `id` is, as values. A node of another kind is a caller's bug.
+    GCEachBody eachBodyOf(gc_node_ref_t id) const;
     gc_node_ref_t addOperNode(
         camel::core::type::Type *type, operator_t op, std::string_view uri,
         gc_slot_idx_t dataIndex = 0);

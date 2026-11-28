@@ -101,6 +101,10 @@ std::string regionKindName(GCRegionKind kind) {
         return "loop_cond";
     case GCRegionKind::LoopBody:
         return "loop_body";
+    case GCRegionKind::EachCond:
+        return "each_cond";
+    case GCRegionKind::EachBody:
+        return "each_body";
     case GCRegionKind::Inline:
         return "inline";
     case GCRegionKind::Block:
@@ -108,7 +112,11 @@ std::string regionKindName(GCRegionKind kind) {
     case GCRegionKind::Dead:
         return "dead";
     }
-    return "dead";
+    // A kind this switch does not name: one added to `GCRegionKind` and not placed here. The
+    // canonical form still has to write something, and writing "dead" would say the region was
+    // removed -- a claim the document cannot make from a kind it does not know. So the fallback
+    // names no kind; a missing case is also a compiler warning, which is the real guard.
+    return "region";
 }
 
 std::string fillKindName(GCFillKind kind) {

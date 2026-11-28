@@ -575,6 +575,69 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
             }
         }
 
+        // An EACH is one piece for the same reason: its condition's nodes and its body's nodes are
+        // one range ending at the node (buildExecPlan requires that range), so what either region
+        // reads from outside -- and the round port, which is the node's with input and no node of a
+        // region
+        // -- is laid out before the range, never between the range and the node. The condition's
+        // nodes come first: a round runs the `if` before the body it decides on, and the plan's
+        // Test fires where the condition's nodes have run (ExecLoop::condEnd)
+        // (the each-node cut, steps 2 and 3).
+        if (const auto *node = graph->node(index);
+            node && node->kind == camel::runtime::GCNodeKind::Each) {
+            const uint32_t body = regions.eachBodyOf(index);
+            const uint32_t cond = regions.eachCondOf(index);
+            const auto inPart   = [&](gc_node_ref_t input) {
+                const uint32_t control = regions.controlOf(input);
+                return (body != 0 && regions.within(control, body)) ||
+                       (cond != 0 && regions.within(control, cond));
+            };
+            for (const uint32_t part : {cond, body}) {
+                if (part == 0) {
+                    continue;
+                }
+                for (gc_node_ref_t n : subtreeOf(part)) {
+                    for (auto inputs :
+                         {graph->ctrlInputsOf(n), graph->normInputsOf(n), graph->withInputsOf(n)}) {
+                        for (gc_node_ref_t input : inputs) {
+                            if (!inPart(input)) {
+                                visit(input);
+                            }
+                        }
+                    }
+                }
+            }
+            for (gc_node_ref_t input : graph->ctrlInputsOf(index)) {
+                if (!inPart(input)) {
+                    visit(input);
+                }
+            }
+            for (const camel::runtime::GCGraphSyncEdge &edge : graph->syncPredsOf(index)) {
+                if (!inPart(edge.pred)) {
+                    visit(edge.pred);
+                }
+            }
+            for (gc_node_ref_t input : graph->normInputsOf(index)) {
+                visit(input);
+            }
+            for (gc_node_ref_t input : graph->withInputsOf(index)) {
+                if (!inPart(input)) {
+                    visit(input);
+                }
+            }
+            for (const uint32_t part : {cond, body}) {
+                if (part == 0) {
+                    continue;
+                }
+                for (gc_node_ref_t n : ownOf(part)) {
+                    visit(n);
+                }
+                for (gc_node_ref_t n : subtreeOf(part)) {
+                    visit(n);
+                }
+            }
+        }
+
         // Everything that orders another node after this one, read from the one function that
         // says what it is (executionPredecessorsOf): the control inputs, the data ports, the
         // statement a sync edge writes before this one -- which is live whenever the node is, the

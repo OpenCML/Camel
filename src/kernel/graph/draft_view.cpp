@@ -124,6 +124,8 @@ NodeKind DraftGraphAdapter::viewKind(camel::runtime::GCNodeKind stored) {
         return NodeKind::Brch;
     case GCNodeKind::Loop:
         return NodeKind::Loop;
+    case GCNodeKind::Each:
+        return NodeKind::Each;
     case GCNodeKind::Gate:
         return NodeKind::Gate;
     case GCNodeKind::Dref:
@@ -483,6 +485,12 @@ RegionRecord DraftGraphAdapter::region(RegionId id) const {
     case GCRegionKind::LoopBody:
         record.kind = RegionKind::LoopBody;
         break;
+    case GCRegionKind::EachBody:
+        record.kind = RegionKind::EachBody;
+        break;
+    case GCRegionKind::EachCond:
+        record.kind = RegionKind::EachCond;
+        break;
     case GCRegionKind::Root:
     case GCRegionKind::Inline:
     case GCRegionKind::Block:
@@ -589,6 +597,25 @@ std::vector<RegionId> DraftGraphAdapter::regionsOwnedBy(NodeRef ref) const {
         }
         if (body != 0) {
             owned.push_back(static_cast<RegionId>(body));
+        }
+        break;
+    }
+    case GCNodeKind::Each: {
+        // The same answer the frozen graph gives (gc_graph_view.cpp): the condition first, then the
+        // body, each the table's entry whose owner is this node and each at most one.
+        for (std::uint32_t id = 0; id < draft.regionCount(); ++id) {
+            const camel::runtime::GCRegion &part = draft.region(id);
+            if (part.kind == GCRegionKind::EachCond && part.owner == source) {
+                owned.push_back(static_cast<RegionId>(id));
+                break;
+            }
+        }
+        for (std::uint32_t id = 0; id < draft.regionCount(); ++id) {
+            const camel::runtime::GCRegion &part = draft.region(id);
+            if (part.kind == GCRegionKind::EachBody && part.owner == source) {
+                owned.push_back(static_cast<RegionId>(id));
+                break;
+            }
         }
         break;
     }
