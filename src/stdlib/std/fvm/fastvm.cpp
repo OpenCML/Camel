@@ -1203,7 +1203,10 @@ slot_t FastVMSchedPass::runFramedJit(JitEntryFn fn, Frame *frame, void *jitCtx) 
                         // position are the hook's (camel/execute/operator_call.h), the same way the
                         // interpreter runs them at gotovm.cpp's `label_SCHD`.
                         camel::execute::callOperator(
-                            camel::execute::siteOfSlot(*cur, bc->result),
+                            camel::execute::siteOfSlot(
+                                *cur,
+                                bc->result,
+                                camel::execute::planOf(*cur)),
                             [&] {
                                 evalMarkedOperator(
                                     bc->extra()->mark,
@@ -1239,7 +1242,10 @@ slot_t FastVMSchedPass::runFramedJit(JitEntryFn fn, Frame *frame, void *jitCtx) 
                         // gotovm.cpp's `label_CALL` runs (camel/execute/operator_call.h,
                         // `runNode`).
                         (void)camel::execute::runNode(
-                            camel::execute::siteOfSlot(*cur, bc->result),
+                            camel::execute::siteOfSlot(
+                                *cur,
+                                bc->result,
+                                camel::execute::planOf(*cur)),
                             [&] { return value; });
                     }
                     break;

@@ -105,8 +105,7 @@ inline void reportExecPlanCountsAtExit() {
 /// reaches an operator instruction far more often than a graph version changes, and asking the fact
 /// store there was the whole cost. The kept owner is what `keepAlive` holds for a call, so a site
 /// still cannot outlive the plan it names.
-inline std::shared_ptr<const camel::runtime::ExecPlan>
-planOwnerOf(camel::core::context::Frame &frame) {
+inline const camel::runtime::ExecPlan &planOf(camel::core::context::Frame &frame) {
     const auto *graph = frame.graph();
     GUARD(graph != nullptr, "an operator ran in a frame that has no runtime graph");
     static thread_local const void *cachedGraph = nullptr;
@@ -118,7 +117,7 @@ planOwnerOf(camel::core::context::Frame &frame) {
     } else {
         ++execPlanCacheHitCount();
     }
-    return cached;
+    return *cached;
 }
 
 inline void enableExecPlanCounts() {
@@ -135,6 +134,11 @@ inline OperatorCallSite siteOfNode(
     return OperatorCallSite{*owner, frame, node, owner};
 }
 
+inline OperatorCallSite siteOfSlot(
+    camel::core::context::Frame &frame, camel::runtime::gc_data_idx_t result,
+    const camel::runtime::ExecPlan &plan) {
+    return OperatorCallSite{plan, frame, plan.refNodeOfSlot(result), {}};
+}
 /// Runs `call`, then the rows the plan has at the call's position, and answers what the operator
 /// produced. A back end that runs bytecode has not published the value into its slot yet (it does
 /// so after this returns), so the value the callable answers is handed to the rows rather than read
@@ -151,6 +155,11 @@ template <typename Run> slot_t runNode(const OperatorCallSite &site, Run &&run) 
     return produced;
 }
 
+inline OperatorCallSite siteOfSlot(
+    camel::core::context::Frame &frame, camel::runtime::gc_data_idx_t result,
+    const camel::runtime::ExecPlan &plan) {
+    return OperatorCallSite{plan, frame, plan.refNodeOfSlot(result), {}};
+}
 /// Runs `call`, then the rows the plan has at the call's position, and answers what the operator
 /// produced. The operator kind's name for `runNode`: it is the kind that reaches its position by
 /// calling an operator.

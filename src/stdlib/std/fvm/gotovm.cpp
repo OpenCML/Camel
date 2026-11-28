@@ -503,9 +503,12 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(size_t pc, Frame *root
             // The rows the plan has at this JOIN's position (camel/execute/operator_call.h,
             // `runNode`): the arm value this node hands on is a use of its own, and the plan laid
             // that use's reference down at the node whose value it is handed to.
-            (void)camel::execute::runNode(camel::execute::siteOfSlot(*currFrame, bc->result), [&] {
-                return result;
-            });
+            (void)camel::execute::runNode(
+                camel::execute::siteOfSlot(
+                    *currFrame,
+                    bc->result,
+                    camel::execute::planOf(*currFrame)),
+                [&] { return result; });
         }
         NEXT();
     }
@@ -531,9 +534,9 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(size_t pc, Frame *root
         // The rows the plan has at this FILL's position, in the place the node ran
         // (camel/execute/operator_call.h, `runNode`): a FILL makes a value and reads the values it
         // packs, and its position is the one the plan laid its rows out at.
-        (void)camel::execute::runNode(camel::execute::siteOfSlot(*currFrame, bc->result), [&] {
-            return bc->result == 0 ? NullSlot : currFrame->get<slot_t>(bc->result);
-        });
+        (void)camel::execute::runNode(
+            camel::execute::siteOfSlot(*currFrame, bc->result, camel::execute::planOf(*currFrame)),
+            [&] { return bc->result == 0 ? NullSlot : currFrame->get<slot_t>(bc->result); });
 
         NEXT();
     }
@@ -576,9 +579,9 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(size_t pc, Frame *root
         // The rows the plan has at this call's position (camel/execute/operator_call.h, `runNode`):
         // the count a value a call made is born with is taken where the call ran, and the uses the
         // call made of a value it was given come back here.
-        (void)camel::execute::runNode(camel::execute::siteOfSlot(*currFrame, bc->result), [&] {
-            return result;
-        });
+        (void)camel::execute::runNode(
+            camel::execute::siteOfSlot(*currFrame, bc->result, camel::execute::planOf(*currFrame)),
+            [&] { return result; });
 
         NEXT();
     }
@@ -908,10 +911,15 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(size_t pc, Frame *root
             // (camel/execute/operator_call.h), so the count's rows at this instruction's position
             // are run here as they are at OPER's -- the missing place that made std::fvm keep a
             // counted box that std::nvm released.
-            camel::execute::callOperator(camel::execute::siteOfSlot(*currFrame, bc->result), [&] {
-                evalMarkedOperator(mark, bc->result, nargs, wargs, *currFrame);
-                return bc->result == 0 ? NullSlot : currFrame->get<slot_t>(bc->result);
-            });
+            camel::execute::callOperator(
+                camel::execute::siteOfSlot(
+                    *currFrame,
+                    bc->result,
+                    camel::execute::planOf(*currFrame)),
+                [&] {
+                    evalMarkedOperator(mark, bc->result, nargs, wargs, *currFrame);
+                    return bc->result == 0 ? NullSlot : currFrame->get<slot_t>(bc->result);
+                });
         } catch (const camel::core::mm::MemoryExhausted &e) {
             throw e.during(
                 std::string(),
