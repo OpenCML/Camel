@@ -1066,21 +1066,21 @@ bool takesNoOrder(const GraphDraft &draft, gc_node_ref_t id) {
     // A conversion that was ordered when it could fail keeps its place: its record says it may
     // fault (`:op/cast` is declared `panic`), which is the answer the class question gives, and a
     // pass that refines the types can make it infallible -- dropping the order is then the pass's
-    // choice, not this plan's.
-    if (camel::ops::takesItsOperandAsItsType(draftOperationShape(draft, id))) {
-        return false;
-    }
-    if (!camel::facts::nodeIsFreelyArrangeable(draft, id)) {
-        return false;
-    }
+    // choice, not this plan's. The terms are the ones a draft can read, and the conjunction is the
+    // one answer the builder and the seal ask too (`camel::facts::orderBearingNode`), so a draft
+    // that keeps an edge is one the seal keeps.
+    camel::facts::OrderBearingTerms terms;
+    terms.takesItsOperandAsItsType = camel::ops::takesItsOperandAsItsType(draftOperationShape(draft, id));
+    terms.freelyArrangeable        = camel::facts::nodeIsFreelyArrangeable(draft, id);
     if (header->kind == GCNodeKind::Brch || header->kind == GCNodeKind::Loop) {
         for (uint32_t region = 1; region < draft.regionCount(); ++region) {
             if (draft.region(region).owner == id) {
-                return false; // it stands for its region and carries its order
+                terms.standsForItsRegion = true; // it stands for its region and carries its order
+                break;
             }
         }
     }
-    return true;
+    return !camel::facts::orderBearingNode(terms);
 }
 
 /// Every sync edge the draft has is built into the payload, whatever it ends on: the edges stay,

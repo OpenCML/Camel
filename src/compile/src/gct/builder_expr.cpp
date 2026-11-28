@@ -152,6 +152,46 @@ node_ptr_t Builder::makeExec(bool synced, bool operands) {
 }
 
 /*
+Whether this subtree writes a `return` of its own: one that ends a block of the body it is written
+in rather than the body of a function written inside it.
+
+A block's body has no `return` (design `docs/design/graph-editing/README.cn.md` 2 and 15.1): the
+body ends where it ends, and an edit block's commit is written after it, so a `return` written in the
+body ends the body before that commit -- the block would hand on neither the committed function nor
+the draft's changes. "Leave the function alone" is written by writing no edit: a `view` first, then
+an `edit` only for the changes that are real.
+
+A function written in the body (`func f() { ... }`, or a lambda) has a body of its own, where
+`return` is that body's exit, so the walk stops at one: the question is about the block's body and
+not about every `return` under it. A `yield` or an `exit` is an exit of its own kind and not the one
+this rule refuses.
+*/
+AST::node_ptr_t firstReturnOfItsOwn(const AST::node_ptr_t &ast) {
+    if (ast == nullptr) {
+        return nullptr;
+    }
+    const AST::Load *load = ast->load().get();
+    if (dynamic_cast<const AST::FuncDataLoad *>(load) != nullptr ||
+        dynamic_cast<const AST::FuncDeclLoad *>(load) != nullptr) {
+        return nullptr;
+    }
+    if (const auto *stmt = dynamic_cast<const AST::StmtLoad *>(load);
+        stmt != nullptr && stmt->stmtType() == AST::StmtType::Exit) {
+        const auto *exit = dynamic_cast<const AST::ExitStmtLoad *>(load);
+        if (exit != nullptr && exit->exitType() == AST::ExitType::Return) {
+            return ast;
+        }
+        return nullptr;
+    }
+    for (size_t index = 0; index < ast->size(); ++index) {
+        if (AST::node_ptr_t found = firstReturnOfItsOwn(ast->at(index)); found != nullptr) {
+            return found;
+        }
+    }
+    return nullptr;
+}
+
+/*
 EditExpr(Function) : Data over, StmtBlock body, StmtBlock block ;
 ViewExpr(Function) : Data over, StmtBlock body, StmtBlock block ;
 A block over a function value (graph-editing design 15.1): the head binds the name the body reads
@@ -165,6 +205,16 @@ is what the body does with the binding and what the block hands on.
 */
 node_ptr_t Builder::visitBlockHeaded(const AST::node_ptr_t &ast) {
     ENTER("BlockHeaded");
+    // The body has no `return` (design 2, 15.1): the body ends where it ends, and the commit of an
+    // edit block is written after it, so a `return` in the body would end the body before that
+    // commit. The block would then hand on neither the committed function nor the draft's changes,
+    // which is not a program the writer asked for: it is refused here, where the block is read,
+    // and the report says what to write instead. The body is still lowered, so a second error in it
+    // is reported as it stands.
+    if (const AST::node_ptr_t earlyExit = firstReturnOfItsOwn(ast->atAs<AST::StmtBlockLoad>(2));
+        earlyExit != nullptr) {
+        diags_->of(SemanticDiag::BlockBodyExitSkipsTheCommit).at(earlyExit->load()->tokenRange()).commit();
+    }
     // The head is the block's one source of handle types (design 15.1), so the module it imports is
     // read in its body and only there: the scope is pushed for the body the head stands for. The
     // module is the one the import already loaded, so nothing is imported twice and an import that

@@ -1,0 +1,42 @@
+// An edit block's body ends by running out of statements, and the commit is written after it: a body
+// with nothing to change therefore writes nothing, and the commit runs on the function the body was
+// given. The shape a rewrite uses for "nothing to change" is an `if` with no `else` -- the path that
+// changes nothing holds no statement -- and this case pins that shape (design 15.1: the body has no
+// `return`, so "leave the function alone" is written by writing no edit, not by an exit).
+//
+// Only what a caller can see is asserted: the number of nodes a `view` block reads from the function
+// the block handed back, and the answer that function gives. A body whose `then` path did not run
+// wrote no edit, so the commit must give a function that still answers the same way.
+import { Graph, graph_of, nodes } from graph
+
+// The number of nodes the function's graph holds, read through a `view` block: a value, not a handle
+// (a handle does not leave the block it was made in).
+func nodes_in(f: (x: int) => int) => int {
+    return view d = f {
+        len(nodes(d))
+    }
+}
+
+// `all` never holds more than a hundred nodes in this case, so the `else`-less `if` writes nothing.
+func drop_when_many(f: (x: int) => int) => ((x: int) => int)! {
+    return edit d = f {
+        let all = nodes(d)
+        if len(all) > 100 then erase(all[0])
+    }
+}
+
+func identity(x: int) => int {
+    return x
+}
+
+func main() sync {
+    let g = drop_when_many(identity)
+    println('nodes=', match g {
+        case error e => -1
+        case h => nodes_in(h)
+    })
+    println('answer=', match g {
+        case error e => -1
+        case h => h(5)
+    })
+}
