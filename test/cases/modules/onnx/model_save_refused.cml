@@ -5,7 +5,7 @@
 // This case asserts the `save` door, and is not migrated to the command-line stage form: a
 // stage-form failure is the export pass parsing a parameter or failing to write the file, while
 // this one is `save`'s own parameter check -- migrating it would delete an assertion, not move one.
-// `D-1128-49` keeps this door deliberately: the same function exported through `model(f, x)->save`
+// This door is kept deliberately: the same function exported through `model(f, x)->save`
 // and through the `onnx::export_model` stage must write byte-identical files, so this door is the
 // thing the other one is compared against.*/
 
