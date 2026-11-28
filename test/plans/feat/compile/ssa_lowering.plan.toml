@@ -112,10 +112,13 @@ expect_stdout = "0 1 2\n"
 # ---- the class the cut has not taken yet: refused by name ----
 #
 # These two are the corpus programs of the rebinding loop and of fannkuch, run on the SSA lowering.
-# Both write a `var` that a loop body carries, and the loop-carried class is the one after the arm:
-# the lowering refuses the shape by name and stops, rather than lowering it with the cell path behind
-# the reader's back. The entries read that refusal; the day the class is taken, they go red and are
-# updated to the reading the program then gives, which is why they are read here at all.
+# The first writes a `var` that a loop body carries, and the loop-carried class is the one after the
+# arm. The second writes one of its `var`s through a path, which is the one shape with a name and no
+# step of the cut. Both are refused by name and the compilation stops, rather than going on with the
+# cell path behind the reader's back. The entries read that refusal -- the class and the construct
+# together, since a refusal that named only one of them would send the reader to the wrong file. The
+# day a class is taken, its entry goes red and is updated to the reading the program then gives,
+# which is why they are read here at all.
 
 [[tests]]
 name = "ssa_lowering.rebinding_loop.loop_carried"
@@ -128,9 +131,9 @@ expect_output_contains = ["[ssa] not implemented: a loop-carried `var` -- the `v
 
 [[tests]]
 name = "ssa_lowering.fannkuch.not_lowered"
-desc = "The fannkuch program of the consistency corpus on the SSA lowering: `perm1` is written through a path (`perm1[i] = ...`), a shape the lowering does not build as a value, so the compilation is refused by name and stops with exit 1 instead of running the cell path behind the reader's back. The class the message names is the subject of a separate reading (see the note above)."
+desc = "The fannkuch program of the consistency corpus on the SSA lowering: `perm1` is written through a path (`perm1[i] = ...`), a shape the cut does not take at all, so the compilation is refused by name and stops with exit 1 instead of running the cell path behind the reader's back. The message is pinned whole: the class is the one shape with a name and no step of the cut, and the construct is the declaration the program wrote."
 kind = "negative"
 case = "../../../cases/consistency/new_values/fannkuch_v1_original.cml"
 args = ["--lowering", "ssa", "${case}", "std::nvm"]
 expect_exit = 1
-expect_output_contains = ["[ssa] not implemented:", "the `var` perm1"]
+expect_output_contains = ["[ssa] not implemented: a `var` written through a path (an element or a field) -- the `var` perm1"]
