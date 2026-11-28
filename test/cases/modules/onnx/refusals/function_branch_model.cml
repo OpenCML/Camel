@@ -1,0 +1,32 @@
+/**
+ * The same program as `function_branch.cml`, as the **function the exporter is asked for**: `main`
+ * takes the model input, so `onnx::export_model` translates it and is refused at the branch --
+ * a model has no function values. There is no call to `export_model` anywhere in this program; the
+ * request is the plan's stage, which is the point of the migration.
+ */
+import { reshape, sum } from tensor
+
+func build(h: float[...]) => (x: float[...]) => float[...] {
+    return if float(sum(h * h)) < 1.0 then func (x: float[...]) => float[...] {
+        x + h
+    } else func (x: float[...]) => float[...] {
+        x * h
+    }
+}
+
+func twice(
+    h: float[...],
+    g: (x: float[...]) => float[...]
+) => (x: float[...]) => float[...] {
+    return func (x: float[...]) => float[...] {
+        g(g(x)) * 0.5 + h
+    }
+}
+func model(x: float[...]) => float[...] {
+    let f = build(x)
+    return f(x)
+}
+
+func main(x: float[2, 2]) => float[2, 2] {
+    return (model(x)) as float[2, 2]
+}

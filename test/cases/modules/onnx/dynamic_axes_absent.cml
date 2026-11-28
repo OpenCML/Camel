@@ -1,0 +1,8 @@
+/**
+ * The control for `dynamic_axes.cml`: the parameter's type fixes both extents (`f32[2, 3]`), so the
+ * exported input keeps them and no dimension is symbolic.
+ */
+
+func main(x: f32[2, 3]) => f32[2, 3] sync {
+    return x
+}

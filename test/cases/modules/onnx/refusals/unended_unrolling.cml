@@ -1,18 +1,17 @@
 /**
  * A constant typed by a declared struct type that says neither element type nor shape, used
- * inside a recursion. Since a struct type's identity is its declaration (design principles
- *  5.2), the literal `{ w: weights }` is a value of `P`, and `m` is a `P` wherever it is
- * seen, including where the recursion is called. The loop is therefore the same at every
- * level, the simplification ends, and the export succeeds.
+ * inside a recursion, as a **program that runs**. Since a struct type's identity is its
+ * declaration (design principles 5.2), the literal `{ w: weights }` is a value of `P`, and `m` is
+ * a `P` wherever it is seen, including where the recursion is called. The loop is therefore the
+ * same at every level, the simplification ends, and the recursion computes an answer.
  *
- * Before the value was an unnamed struct typed by its fields where the constant was
- * visible: each unrolled level was more precisely typed than the loop, one more level was
- * unrolled each time, and the export was refused (TranslationRefused at the recursive call,
- * or the unlocated "Runtime draft encoding failed to allocate ... bytes"). The onnx plan keeps
- * this program as the record of that change.
+ * This file is the runnable half of a pair. `unended_unrolling_model.cml` carries the same
+ * recursion with the function the exporter is asked for as its `main`, because one file cannot be
+ * both: a program that runs is entered with no arguments, and a model is entered with the input
+ * the plan hands it. What this half asserts is that the recursion **computes to the end** on the
+ * default back end; what the other half asserts is that it **exports**. Neither statement can be
+ * read off the other -- a recursion broken only at run time would still export.
  */
-
-import { export_model } from onnx
 import { reshape, sum, tanh } from tensor
 
 type P = { w: f32[...] }
@@ -30,14 +29,13 @@ func walk(h: f32[...], k: int) => f32[...] {
 func mk() => P {
     return { w: weights() }
 }
-
 func model(x: f32[...]) => f32[...] {
     let m = mk()
     return walk<m>(x, 0)
 }
 
-func main() => void! sync {
+func main() {
     let xs: f32[] = [1.0, 2.0, 3.0, 4.0]
     let x = reshape<[2, 2]>(xs)
-    return export_model<out: 'tmp/test/onnx/refusal_unended_unrolling.onnx'>(model, x)
+    println(sum(model(x)))
 }

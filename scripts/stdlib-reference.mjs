@@ -1985,7 +1985,10 @@ async function verifyDocs() {
             // A marked fragment that does not compile is what the marker is for: the run counts it
             // and the class table says why. An example the page presents as a program has to
             // compile, and the failure names the file, the entry and the compiler's own words.
-            if (!result.ok && !result.fragment) {
+            // A member `EXAMPLE_STOPS` already records carries its reason there, so it is not
+            // reported a second time here -- the same sentence the table's own comment makes.
+            if (!result.ok && !result.fragment
+                && !Object.hasOwn(EXAMPLE_STOPS[exampleStopClass(result)] || {}, result.member)) {
                 problems.push(
                     `${result.file}:${result.line}: '${result.name}' has an @example that does not compile: ` +
                         `\`${result.code}\`: ${result.message}`,
@@ -3140,7 +3143,11 @@ const EXAMPLE_STOPS = {
         'src/stdlib/autodiff/signatures/autodiff.cml#with_grad#2':
             'the function must return a pair whose first element is the loss, which only a declaration in the surrounding program writes',
         'src/stdlib/transforms/signatures/transforms.cml#first_with_as_param#1':
-            'the example reinterprets a function that has a `with` parameter, and a `with` list is written on a declaration: no lambda this page can write inline has one'
+            'the example reinterprets a function that has a `with` parameter, and a `with` list is written on a declaration: no lambda this page can write inline has one',
+        'src/stdlib/onnx.cml#save#1':
+            'the example names `fn` and `example`, values the surrounding program holds: neither is a parameter of `save`, so an example program has nothing to bind them to, and the marker cannot say which name it needs',
+        'src/stdlib/onnx.cml#run#2':
+            'the example names `m`, a model the surrounding program holds: `m` is a `with` parameter of `run`, not a parameter, so an example program has nothing to bind it to, and the marker cannot say which name it needs'
     },
     // `an internal error` is gone. The class held the examples that reached the
     // compiler with a function-typed parameter bound by name: `split`'s own example, which kept a

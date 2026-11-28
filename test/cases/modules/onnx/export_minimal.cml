@@ -1,24 +1,14 @@
 /**
- * The smallest function a model can be: one input-dependent product, exported by the runtime
- * operator. The export simplifies a private copy of the bound function (`rules::simplify` is its
- * algebraic stage), and that copy is not a version of the running program: a checked commit there
- * must not compare it with the program that is running.
+ * The smallest function a model can be: one input-dependent product. The program is the function
+ * the model is made of -- the export pass translates `main` itself -- so the product is the whole
+ * graph. The export simplifies a private copy of the function (`rules::simplify` is its algebraic
+ * stage), and that copy is not a version of the running program: a checked commit there must not
+ * compare it with the program that is running.
  */
 
-import { get_env } from env
-import { export_model } from onnx
 import { reshape } from tensor
 
-func f(x: float[...]) => float[...] {
-    return x * 2.0
-}
-
-func main() => string! sync {
-    let x = reshape<[2]>([1.0, 2.0])
-    return match export_model<out: get_env('ONNX_OUT') ?? ''>(f, x) {
-        case error e => {
-            return e
-        }
-        case v => 'exported'
-    }
+func main(input: f32[2]) => f32[2] {
+    let k = reshape<[2]>([2.0, 2.0] as f32[])
+    return input * k
 }

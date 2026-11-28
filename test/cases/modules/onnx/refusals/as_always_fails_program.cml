@@ -1,0 +1,19 @@
+/**
+ * The program form of the "always fails" conversion: the request names an example (`reshape<[2, 3]>`),
+ * so the exporter knows the input's actual shape and refuses the conversion to `f32[3, 2]` with
+ * "for the exported inputs".
+ */
+import { model, save } from onnx
+import { reshape, tanh } from tensor
+
+func f(x: f32[...]) => f32[...] {
+    let y = tanh(x) as f32[3, 2]
+    return y * 2.0
+}
+
+func main() => string! sync {
+    let ex = reshape<[2, 3]>([1.0, -1.0, 0.5, 2.0, 3.0, -2.0] as f32[])
+    let md = model(f, ex)
+    let _ = save<out: 'tmp/test/onnx/refusal_as_always_fails_program.onnx'>(md!)
+    return 'exported'
+}

@@ -1,4 +1,13 @@
 /**
+ * Retired: this case asserted that the impure call stood where the source
+ * says after the ar parameter inlined -- the observation was the position of that call. In the
+ * stage form that call is not in the program any more (the helper inlines into plain computation),
+ * so the object of the assertion is gone, and it is retired rather than rewritten. The refusal it
+ * used to exercise (a variable read or assigned outside the function that declares it) is covered
+ * by ar_outer.cml. Do not add it back as a product assertion: the product of that program is
+ * the same model xport_var_local.cml states.
+ */
+/**
  * Exported after inlining: the variable is passed to a call that assigns it, but the inliner
  * copies that call into the exported function first, so the variable becomes local to the
  * function and its content is no longer state outside the model. The refusal this case used
