@@ -8,8 +8,10 @@
  * `Ssa` emits the version a read takes directly: no cell is made, no `newVariable` is called, and
  * nothing is folded afterwards.
  *
- * The default is `Legacy`. The two lowerings are compared program by program before the old one is
- * removed, so nothing changes until the switch is set.
+ * The mode is a compilation option (`camel --lowering ssa|legacy`), not an environment variable: a
+ * variable is inherited by a child process and by the plan runner, so one side of a comparison
+ * could carry it while the other did not, invisibly (design principles 9.3). The default is
+ * `Legacy`, and the option exists only while the two lowerings are being compared.
  */
 #pragma once
 
@@ -17,8 +19,10 @@ namespace camel::compile::gir {
 
 enum class LoweringMode { Legacy, Ssa };
 
-/// The lowering this compilation uses. `CAMEL_GIR_LOWERING=ssa` selects `Ssa`; an unset variable
-/// and every other value select `Legacy`.
+/// The lowering this compilation uses. `Legacy` until the option says otherwise.
 LoweringMode loweringMode();
+
+/// Set the lowering for this process. The command line is the only caller.
+void setLoweringMode(LoweringMode mode);
 
 } // namespace camel::compile::gir

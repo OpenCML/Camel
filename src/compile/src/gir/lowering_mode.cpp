@@ -1,14 +1,17 @@
 #include "lowering_mode.h"
 
-#include "camel/utils/env.h"
-
 namespace camel::compile::gir {
 
-LoweringMode loweringMode() {
-    // Read on every call rather than cached: a process that measures both lowerings sets the
-    // variable between compilations, and a cached answer would quietly measure the same path twice.
-    const std::string mode = getEnv("CAMEL_GIR_LOWERING");
-    return mode == "ssa" ? LoweringMode::Ssa : LoweringMode::Legacy;
-}
+namespace {
+
+/// `Legacy` until the command line sets it: the option exists only while the two lowerings are
+/// compared, and the default has to be the path every caller already takes.
+LoweringMode gLoweringMode = LoweringMode::Legacy;
+
+} // namespace
+
+LoweringMode loweringMode() { return gLoweringMode; }
+
+void setLoweringMode(LoweringMode mode) { gLoweringMode = mode; }
 
 } // namespace camel::compile::gir
