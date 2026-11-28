@@ -115,6 +115,9 @@ inline const camel::runtime::ExecPlan &planOf(camel::core::context::Frame &frame
     static thread_local const void *cachedGraph = nullptr;
     static thread_local std::shared_ptr<const camel::runtime::ExecPlan> cachedOwner;
     if (cachedGraph != static_cast<const void *>(graph)) {
+        if (cachedOwner) {
+            ++planOwnerSwitchCount();
+        }
         cachedOwner = camel::runtime::execPlanOf(*graph);
         cachedGraph = static_cast<const void *>(graph);
         ++execPlanAskCount();
