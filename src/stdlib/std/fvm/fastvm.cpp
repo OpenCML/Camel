@@ -699,6 +699,7 @@ FastVMSchedPass::apply(const camel::runtime::Program *program, std::ostream &os)
     }
     opperf::stop();
     opperf::report(std::cout);
+    camel::execute::printExecPlanCountsIfWanted();
     return nullptr;
 }
 
@@ -1203,7 +1204,10 @@ slot_t FastVMSchedPass::runFramedJit(JitEntryFn fn, Frame *frame, void *jitCtx) 
                         // position are the hook's (camel/execute/operator_call.h), the same way the
                         // interpreter runs them at gotovm.cpp's `label_SCHD`.
                         camel::execute::callOperator(
-                            camel::execute::siteOfSlot(*cur, bc->result),
+                            camel::execute::siteOfSlot(
+                                *cur,
+                                bc->result,
+                                camel::execute::planOf(*cur)),
                             [&] {
                                 evalMarkedOperator(
                                     bc->extra()->mark,
@@ -1239,7 +1243,10 @@ slot_t FastVMSchedPass::runFramedJit(JitEntryFn fn, Frame *frame, void *jitCtx) 
                         // gotovm.cpp's `label_CALL` runs (camel/execute/operator_call.h,
                         // `runNode`).
                         (void)camel::execute::runNode(
-                            camel::execute::siteOfSlot(*cur, bc->result),
+                            camel::execute::siteOfSlot(
+                                *cur,
+                                bc->result,
+                                camel::execute::planOf(*cur)),
                             [&] { return value; });
                     }
                     break;
@@ -1666,6 +1673,9 @@ const PassKernel fastVmKernel(
         FastVMConfig config{};
         config.statsPath    = pathArgument(args, "stats");
         config.reportConfig = args.getBool("config");
+        // `counts=true` asks for the plan-reach reading on stderr; the command line asks for it,
+        // so the environment does not (design principles 9.3).
+        camel::execute::execPlanCountsAsked() = args.getBool("counts");
         return std::make_unique<FastVMSchedPass>(ctx, config);
     });
 
@@ -1676,6 +1686,8 @@ const PassKernel fastVmJitKernel(
         config.reportConfig     = args.getBool("config");
         const int64_t threshold = args.getInt("hot_threshold");
         config.jitHotThreshold  = threshold < 0 ? 0 : static_cast<size_t>(threshold);
+        // The same reading `std::fvm` gives, asked for the same way: on the command line.
+        camel::execute::execPlanCountsAsked() = args.getBool("counts");
         return std::make_unique<FastVMSchedPass>(ctx, config);
     });
 
