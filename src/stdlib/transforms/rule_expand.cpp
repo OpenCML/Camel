@@ -1525,6 +1525,16 @@ gc_node_ref_t expandRuleRightSide(
         discardBranches();
         return rt::kInvalidNodeRef;
     }
+    // Every branch the walk met must have been closed where its body's Join was copied: a handle
+    // still open here means the walk finished without reaching that Join, and half a pair is not a
+    // branch. It is given up, and the transform refuses instead of handing the half pair on.
+    for (auto &entry : branchOfBrch) {
+        if (entry.second.state() == rt::BranchState::Open) {
+            why = "the rule's right side has a branch whose join the transform cannot read";
+            discardBranches();
+            return rt::kInvalidNodeRef;
+        }
+    }
     return at->second;
 }
 
@@ -1597,5 +1607,7 @@ gc_node_ref_t expandRuleByName(
 }
 
 } // namespace camel::transforms
+
+
 
 
