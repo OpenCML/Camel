@@ -83,6 +83,10 @@ inline unsigned long long &execPlanAskCount() {
     static unsigned long long count = 0;
     return count;
 }
+inline unsigned long long &planOwnerSwitchCount() {
+    static unsigned long long count = 0;
+    return count;
+}
 inline unsigned long long &execPlanCacheHitCount() {
     static unsigned long long count = 0;
     return count;
@@ -111,6 +115,9 @@ inline const camel::runtime::ExecPlan &planOf(camel::core::context::Frame &frame
     static thread_local const void *cachedGraph = nullptr;
     static thread_local std::shared_ptr<const camel::runtime::ExecPlan> cached;
     if (cachedGraph != static_cast<const void *>(graph)) {
+        if (cached) {
+            ++planOwnerSwitchCount();
+        }
         cached      = camel::runtime::execPlanOf(*graph);
         cachedGraph = static_cast<const void *>(graph);
         ++execPlanAskCount();
