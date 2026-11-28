@@ -21,6 +21,22 @@ case = "../../../cases/consistency/comprehension/values.cml"
 golden = "golden/comprehension_values.txt"
 
 [[tests]]
+name = "comprehension.values.each"
+desc = "The same program with the comprehension lowered to one EACH node (--comprehension each) instead of the calls to filter and map. The output is the values' own, byte for byte: the lowering decides how a comprehension is built, never what it means."
+case = "../../../cases/consistency/comprehension/values.cml"
+args = ["--comprehension", "each", "${case}", "std::nvm"]
+backends = ["nvm"]
+golden = "golden/comprehension_values.txt"
+
+[[tests]]
+name = "comprehension.values.each.fvm"
+desc = "The same, with the bytecode back end running it: an EACH node has no instruction of its own -- the instructions of a round are the events of its plan, emitted before the node -- so this entry is what says the bytecode generation knows the kind instead of refusing it."
+case = "../../../cases/consistency/comprehension/values.cml"
+args = ["--comprehension", "each", "${case}", "std::fvm"]
+backends = ["nvm"]
+golden = "golden/comprehension_values.txt"
+
+[[tests]]
 name = "comprehension.values.opt"
 desc = "The same program through std::opt, std::nvm."
 case = "../../../cases/consistency/comprehension/values.cml"

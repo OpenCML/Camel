@@ -61,6 +61,23 @@ class DraftGraphBuilder {
     /// the same object, which is what makes the split a rename rather than a rewrite.
     auto view() const -> decltype(draft()) { return draft(); }
 
+    /// The node behind `node`'s `index`-th normal input, or an empty handle when it has none: the
+    /// graph says which node feeds a position, and this reads that fact back as the handle a
+    /// caller's links work with. Read only -- it changes no graph, builds no node and caches
+    /// nothing -- and it is what GIR needs to give an EACH the two bounds of the range it iterates,
+    /// those bounds being the normal inputs of the space's `:range/to_range` (a fact of the graph,
+    /// not a shape read off the source).
+    node_handle_t normInputNodeOf(node_handle_t node, size_t index) const {
+        if (!node) {
+            return node_handle_t();
+        }
+        const auto inputs = draft().normInputsOf(node.id);
+        if (index >= inputs.size()) {
+            return node_handle_t();
+        }
+        return node_handle_t(node.draft, inputs[index], node.epoch);
+    }
+
     /// The graph, for a caller that changes it. Same object as view() today; the two names are what
     /// lets the types separate later without touching the call sites again.
     auto edit() -> decltype(draft()) { return draft(); }
@@ -161,6 +178,10 @@ class DraftGraphBuilder {
     /// A LOOP node of form `kind` (camel/runtime/loop.h) whose condition and body are regions of
     /// this graph; its value has type `type`.
     runtime::DraftNodeRef addRegionLoopNode(camel::core::LoopKind kind, camel::core::type::Type *type);
+    /// An EACH node whose body (and condition, when `join` is Keep) are regions of this graph, and
+    /// whose rounds join the way `join` says; its value has type `type`.
+    runtime::DraftNodeRef
+    addRegionEachNode(runtime::EachJoin join, uint8_t spaceForm, camel::core::type::Type *type);
     /// A Port node that is a port of a region (the state of a loop), not a parameter of the graph.
     runtime::DraftNodeRef addRegionPortNode(camel::core::type::Type *type, std::string name);
     /// Makes the OPER node `node` call `op` instead, an overload with the same parameters and

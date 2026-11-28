@@ -851,6 +851,9 @@ any Builder::dispatch(const GCT::node_ptr_t &node) {
         return visitCastNode(node);
     case GCT::NodeKind::LOOP:
         return visitLoopNode(node);
+    case GCT::NodeKind::EACH:
+    case GCT::NodeKind::COMPREHENSION:
+        return visitEachNode(node);
     case GCT::NodeKind::TMTCH:
         return visitTypeMatchNode(node);
     case GCT::NodeKind::SFOR:

@@ -326,6 +326,12 @@ std::string GraphVizDumpPass::dumpGraph(camel::runtime::GCGraph *graph) {
             case camel::runtime::GCRegionKind::LoopBody:
                 kind = "loop_body";
                 break;
+            case camel::runtime::GCRegionKind::EachCond:
+                kind = "each_cond";
+                break;
+            case camel::runtime::GCRegionKind::EachBody:
+                kind = "each_body";
+                break;
             case camel::runtime::GCRegionKind::Inline:
                 kind = "inline";
                 break;
@@ -552,6 +558,12 @@ std::string GraphVizDumpPass::dumpGraph(camel::runtime::GCGraph *graph) {
                     break;
                 case camel::runtime::GCRegionKind::LoopBody:
                     title = "loop body";
+                    break;
+                case camel::runtime::GCRegionKind::EachCond:
+                    title = "each condition";
+                    break;
+                case camel::runtime::GCRegionKind::EachBody:
+                    title = "each body";
                     break;
                 case camel::runtime::GCRegionKind::Inline: {
                     const auto *source = program_->graph(region.inlineOf);

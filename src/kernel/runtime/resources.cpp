@@ -2036,6 +2036,8 @@ uint32_t judgedRegionOf(const GCGraph &graph, uint32_t region) {
         case GCRegionKind::Arm:
         case GCRegionKind::LoopCond:
         case GCRegionKind::LoopBody:
+        case GCRegionKind::EachBody:
+        case GCRegionKind::EachCond:
             return at;
         default:
             break;
@@ -2303,6 +2305,67 @@ std::optional<CommitViolation> orderIncomplete(
     return found;
 }
 
+/// The order question read where the graph itself says the order is missing: an EACH node's rounds
+/// run with no order against each other (internal/plans/2026-11-28-each-node.cn.md), so a write to
+/// a shared resource in its body -- or in its condition, which runs in every round too -- is the
+/// same access in every round with nothing between the rounds
+/// to order them -- no data edge, no sync edge, no order edge and no GATE input can make round i
+/// wait for round j, because which round is "first" is not written down. The commit therefore
+/// refuses the access itself rather than a pair: the second access is the same node, and pairing it
+/// with itself is the one pair the pair reading skips (`x.stands == y.stands`). The reason the
+/// refusal gives is the kind's, not the pair's, and it is the same rule -- an access of which at
+/// least one writes needs an order -- read at the place the graph states the order is absent.
+///
+/// Only an access this commit made or changed is refused: a body the program already had was
+/// accepted when it was published (the same boundary the pair reading keeps).
+std::optional<CommitViolation> eachBodyWrite(
+    const Program &program, const GCGraph &graph, const NodeAccessTable &table,
+    std::span<const gc_node_ref_t> scope) {
+    for (gc_node_ref_t ref : scope) {
+        if (!graph.containsNodeRef(ref)) {
+            continue;
+        }
+        const auto &accesses = table.of(ref);
+        if (accesses.none()) {
+            continue;
+        }
+        const uint32_t region = judgedRegionOf(graph, graph.nodeRegion(ref));
+        if (region == 0 || region >= graph.regionCount()) {
+            continue;
+        }
+        const GCRegion *one = graph.region(region);
+        if (one == nullptr ||
+            (one->kind != GCRegionKind::EachBody && one->kind != GCRegionKind::EachCond)) {
+            continue;
+        }
+        const bool inCondition = one->kind == GCRegionKind::EachCond;
+        for (const NodeAccess &access : accesses.accesses) {
+            if (access.mode == AccessMode::Read) {
+                continue;
+            }
+            return CommitViolation{
+                .check  = CommitCheck::Order,
+                .graph  = &graph,
+                .first  = ref,
+                .second = ref,
+                .origin = graph.nodeOrigin(ref),
+                .text   = std::format(
+                    "{}, in the {} of an EACH of graph '{}', writes ({}): the rounds of an EACH "
+                    "have no order against each other, so this one access is the same access in "
+                    "every round and no data edge, sync edge, order edge or region's GATE input "
+                    "could make one round wait for another -- the {} may read a shared resource "
+                    "but not write it",
+                    namedNode(program, graph, ref),
+                    inCondition ? "condition" : "body",
+                    graph.name(),
+                    nodeAccessText(access),
+                    inCondition ? "condition" : "body"),
+            };
+        }
+    }
+    return std::nullopt;
+}
+
 /// Where the edit that made `node` was written, read off the draft's record: the position of the
 /// last entry whose region is the node's own region or a region around it (a note records the region
 /// its primitives touched, and a node an edit made inside a branch is under the region the note
@@ -2505,6 +2568,11 @@ std::optional<CommitViolation> commitViolation(
     // same question there, and an in-place edit answers for its node's region like a splice does.
     std::vector<gc_node_ref_t> scope(made.begin(), made.end());
     scope.insert(scope.end(), changed.begin(), changed.end());
+    // A write in an EACH body is refused before the pair reading: the rounds have no order, so the
+    // pair to look for is the access and itself, which the pair reading cannot ask.
+    if (auto eachWrite = eachBodyWrite(program, graph, table, scope)) {
+        return withSignatureNote(*eachWrite);
+    }
     return orderIncomplete(program, graph, table, scope, alreadyUnordered);
 }
 

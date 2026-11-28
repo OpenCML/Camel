@@ -2927,6 +2927,19 @@ GCLoopBody GraphDraft::loopGraphsOf(gc_node_ref_t id) const {
     };
 }
 
+GCEachBody GraphDraft::eachBodyOf(gc_node_ref_t id) const {
+    const DraftNode *draftNode = node(id);
+    GUARD(
+        draftNode != nullptr && draftNode->header.kind == GCNodeKind::Each,
+        std::format(
+            "reading the Each of node {}, whose kind is {}: an Each payload is a GCEachRef, which "
+            "only an EACH node carries",
+            id,
+            draftNode == nullptr ? -1 : static_cast<int>(draftNode->header.kind)));
+    const auto *ref = DraftNodeView::payloadAs<GCEachRef>(draftNode);
+    return GCEachBody{.join = ref->join, .spaceForm = ref->spaceForm};
+}
+
 GCGraph *GraphDraft::encode(const std::string &mangledName, const std::string &name) const {
     auto *debugRecord = createGraphDebugRecord(mangledName, name);
     recordDraftDebugData(debugRecord, *this);

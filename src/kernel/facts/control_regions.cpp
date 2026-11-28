@@ -27,9 +27,14 @@ namespace camel::facts {
 namespace {
 
 bool isControl(camel::graph::RegionKind kind) {
-    return kind == camel::graph::RegionKind::Arm ||
-           kind == camel::graph::RegionKind::LoopCond ||
-           kind == camel::graph::RegionKind::LoopBody;
+    // An EACH's condition and body are control regions too: its rounds are the nodes of those two
+    // regions, and they run in the order the plan's events give them rather than in the graph's --
+    // the condition first, then the test the `if` decides, then the body (internal/plans/
+    // 2026-11-28-each-node.cn.md, steps 2 and 3). The plan keeps each region's nodes in one range
+    // that ends at the node, which is this tree's nesting read back.
+    return kind == camel::graph::RegionKind::Arm || kind == camel::graph::RegionKind::LoopCond ||
+           kind == camel::graph::RegionKind::LoopBody ||
+           kind == camel::graph::RegionKind::EachBody || kind == camel::graph::RegionKind::EachCond;
 }
 
 /// The control region around `control`, from the enclosing control of every region.
@@ -95,11 +100,22 @@ ControlRegionTree buildControlRegionTree(ReadLog &log, const graph::GraphView &v
                 arms.resize(region.index + 1, 0);
             }
             arms[region.index] = r;
-        } else {
+        } else if (
+            region.kind == camel::graph::RegionKind::LoopCond ||
+            region.kind == camel::graph::RegionKind::LoopBody) {
             auto &parts =
                 tree.loops.try_emplace(region.owner, std::array<std::uint32_t, 2>{0, 0}).first->second;
             parts[region.kind == camel::graph::RegionKind::LoopCond ? 0 : 1] = r;
+        } else if (region.kind == camel::graph::RegionKind::EachCond) {
+            // An EachCond: the region whose nodes decide which rounds the value keeps.
+            tree.eachConds[region.owner] = r;
+        } else {
+            // An EachBody: one region, owned by the node whose rounds are its nodes.
+            tree.eaches[region.owner] = r;
         }
+        // An EachBody has no part table of its own: the EACH node owns the one region it has, and
+        // `regionsOwnedBy` answers it (gc_graph_view.cpp). The tree keeps it as a child, which is
+        // the only question the plan asks of it.
     }
     std::vector<std::pair<std::uint32_t, std::size_t>> stack{{0, 0}};
     while (!stack.empty()) {

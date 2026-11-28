@@ -607,6 +607,29 @@ node_ptr_t Tree::makeLoop(
     return node;
 }
 
+node_ptr_t Tree::makeEach(const std::string &element, bool keep) {
+    Node *node           = makeNode(NodeKind::EACH);
+    node->tag_           = static_cast<uint16_t>(keep ? 1 : 0);
+    auto *list           = static_cast<Node::NameList *>(allocate(Node::NameList::bytesFor(1)));
+    list->count          = 1;
+    list->items[0]       = intern(element);
+    node->payload_.names = list;
+    return node;
+}
+
+node_ptr_t Tree::makeComprehension(const std::string &element, bool keep) {
+    Node *node = makeNode(NodeKind::COMPREHENSION);
+    // `keep` is how the rounds join: the comprehension wrote an `if`, so the results of the rounds
+    // whose condition holds are kept, in the rounds' order; without one, position i of the value is
+    // round i's result. It is the same tag an EACH carries (Node::eachKeeps).
+    node->tag_           = keep ? 1 : 0;
+    auto *list           = static_cast<Node::NameList *>(allocate(Node::NameList::bytesFor(1)));
+    list->count          = 1;
+    list->items[0]       = intern(element);
+    node->payload_.names = list;
+    return node;
+}
+
 node_ptr_t Tree::clone(const Node *node) {
     Node *copy    = makeNode(node->kind_);
     copy->flags_  = static_cast<uint8_t>(node->flags_ & ~Node::kAttached);
@@ -683,6 +706,8 @@ node_ptr_t Tree::clone(const Node *node) {
         break;
     case NodeKind::EXPT:
     case NodeKind::LOOP:
+    case NodeKind::EACH:
+    case NodeKind::COMPREHENSION:
     case NodeKind::SFOR:
     case NodeKind::SLOOP: {
         const Node::NameList *names = node->payload_.names;
@@ -934,6 +959,12 @@ std::string Node::toString() const {
         return "EXIT: " + to_string(exitType());
     case NodeKind::EXEC:
         return synced() ? "SYNC" : "EXEC";
+    case NodeKind::EACH: {
+        return std::string("EACH: ") + (eachKeeps() ? "keep" : "position") + " (" +
+               eachElementName() + ")";
+    }
+    case NodeKind::COMPREHENSION:
+        return std::string("COMPREHENSION: ") + eachElementName();
     case NodeKind::LOOP: {
         std::string text = std::string("LOOP: ") + camel::core::loopKindName(loopKind()) + " (";
         for (size_t j = 0; j < loopStateCount(); ++j) {

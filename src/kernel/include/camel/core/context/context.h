@@ -78,6 +78,13 @@ size_t hardwareThreadCount();
 /// in a scope can tell whether that context was destroyed when the scope ended.
 size_t liveContextCount() noexcept;
 
+/// How a list comprehension is lowered (`--comprehension`): `Calls` is the two built-in operators
+/// `filter` and `map`, which is what every back end runs today; `Each` is one EACH node
+/// (internal/plans/2026-11-28-each-node.cn.md, step 3). `Calls` stays the default until the back
+/// ends that have no EACH (fvm, jit, prl) learn it, which is where step 5 closes: that commit turns
+/// the default over and deletes the lowering this one still keeps.
+enum class ComprehensionLowering : uint8_t { Calls = 0, Each = 1 };
+
 struct EntryConfig {
     std::string entryDir;                 // root path of the context, used for loading modules
     std::string entryFile;                // entry module path
@@ -94,6 +101,10 @@ struct EntryConfig {
     size_t maxMacroDepth     = 0;
     // Limit on the rounds of one loop under std::macro (`--max-macro-rounds`); 0: not given.
     size_t maxMacroRounds = 0;
+
+    // How a list comprehension is lowered (`--comprehension`), at the end of the record because a
+    // value the command line gives is written after the ones above.
+    ComprehensionLowering comprehensionLowering = ComprehensionLowering::Calls;
 
     // Editor analysis can omit the executable entry and supply unsaved module texts.
     bool requireEntry = true;
@@ -330,6 +341,10 @@ class Context : public std::enable_shared_from_this<Context> {
     size_t maxRecursionDepth() const { return entryConfig_.maxRecursionDepth; }
     size_t maxMacroDepth() const { return entryConfig_.maxMacroDepth; }
     size_t maxMacroRounds() const { return entryConfig_.maxMacroRounds; }
+    /// How a list comprehension is lowered (ComprehensionLowering).
+    ComprehensionLowering comprehensionLowering() const {
+        return entryConfig_.comprehensionLowering;
+    }
     error::DiagsConfig diagConfig() const { return diagConfig_; }
     module_ptr_t mainModule() const { return mainModule_; }
     error::diagnostics_ptr_t rtmDiags() const { return runtimeDiagSink_; }

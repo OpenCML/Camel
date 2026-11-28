@@ -1,0 +1,33 @@
+id = "perf.merge_sort_pure"
+order = 421
+tier = "slow"
+tags = ["perf", "para", "merge_sort"]
+
+# The pure-Camel merge sort (`benchmarks/parallel/cases/merge_sort_pure.cml`) at the case's own size:
+# 8,000,000 values, leaves of 16 sorted by an insertion sort written in the language, and the merge
+# written as one `loop`. It is here, in the slow layer, for two readings the case exists to give: the
+# two linear back ends agree with `merge_sort.cml` byte for byte, and both run it to the end.
+#
+# The two lines below are the case's whole output (`merge_sort.cml` prints the same two), and the
+# first one is the sorted prefix of `0 .. 8000000`: a checker that only asked for exit 0 would call a
+# wrong sort a pass.
+#
+# Both entries are long: at the default size the node VM takes about five minutes and the bytecode
+# VM about six on the shared host, so this plan is `slow` and never part of the default layer.
+[defaults]
+kind = "behavior"
+timeout_ms = 1800000
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+
+[[tests]]
+name = "sorted_output.fvm"
+desc = "The bytecode VM sorts 8,000,000 values in pure Camel and prints the first sixteen and the last four of the result."
+args = ["benchmarks/parallel/cases/merge_sort_pure.cml", "std::fvm", "--arg", "n=8000000", "--arg", "block=16"]
+expect_stdout_contains = ["[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]", "[7999996, 7999997, 7999998, 7999999]"]
+
+[[tests]]
+name = "sorted_output.nvm"
+desc = "The node VM gives the same two lines: the pure-Camel sort is the language's, not a back end's."
+args = ["benchmarks/parallel/cases/merge_sort_pure.cml", "std::nvm", "--arg", "n=8000000", "--arg", "block=16"]
+expect_stdout_contains = ["[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]", "[7999996, 7999997, 7999998, 7999999]"]

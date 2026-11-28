@@ -463,6 +463,23 @@ void Builder::walkStaticBodyNames(
         locals.pop_back();
         return;
     }
+    case GCT::NodeKind::COMPREHENSION:
+    case GCT::NodeKind::EACH: {
+        // The space is read where the repetition is; the element is bound in the condition and in
+        // the body, and nothing else is (an EACH has no state and no index name of its own).
+        walkStaticBodyNames(node->eachSpace(), locals, intoFunctions);
+        locals.emplace_back();
+        const std::string &element = node->eachElementName();
+        if (!element.empty() && element != GCT::kDiscardName) {
+            locals.back().insert(element);
+        }
+        if (const GCT::node_ptr_t condition = node->eachCondition()) {
+            walkStaticBodyNames(condition, locals, intoFunctions);
+        }
+        walkStaticBodyNames(node->eachBody(), locals, intoFunctions);
+        locals.pop_back();
+        return;
+    }
     default:
         for (size_t i = 0; i < node->size(); ++i) {
             walkStaticBodyNames(node->at(i), locals, intoFunctions);

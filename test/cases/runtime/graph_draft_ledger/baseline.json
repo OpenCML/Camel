@@ -42,6 +42,7 @@
       "src/stdlib/std/macro/rewrite.cpp",
       "src/stdlib/test/block_body.cpp",
       "src/stdlib/test/commit_checks.cpp",
+      "src/stdlib/test/each.cpp",
       "src/stdlib/test/edit_record.cpp",
       "src/stdlib/test/facts_compare.cpp",
       "src/stdlib/test/program_identity.cpp",

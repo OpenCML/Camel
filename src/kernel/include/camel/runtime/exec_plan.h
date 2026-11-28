@@ -69,6 +69,11 @@ struct ExecNode {
 /// condition, [condEnd, position) the body. A round is the condition, the test of the round
 /// (at `condEnd`), the body, and the LOOP node, which takes the result of the body as the state
 /// and starts the next round at `begin`. Slots are data slots of the frame.
+///
+/// An EACH is the same chain with no state and a join (`join`): its condition's range, when it has
+/// one, is [begin, condEnd) and its body's is [condEnd, position); the test at `condEnd` decides
+/// whether the round's result is kept and binds the body's element and index, and the node's
+/// position ends the round by writing the round's result into the value's array.
 struct ExecLoop {
     uint32_t position        = 0; // the topo index of the LOOP node
     uint32_t begin           = 0;
@@ -77,6 +82,27 @@ struct ExecLoop {
     uint32_t collectionCount = 0;     // s
     bool iterates            = false; // for, for ... while: one element a round
     bool hasCond             = false; // while, for ... while
+    /// How the rounds join the node's value (internal/plans/2026-11-28-each-node.cn.md, step 2).
+    /// `Loop` is a LOOP: nothing joins, and every member of this record keeps the meaning it always
+    /// had -- nothing below asks `join` unless it is not `Loop`. `Position` and `Keep` are the two
+    /// ways an EACH joins its rounds: a rule about the result, never about the order the rounds run
+    /// in, because an EACH's rounds have no order at all (the kind's commit rule says so).
+    ///
+    /// An EACH carries no state: `stateCount` is 0, it iterates one collection (the node's normal
+    /// input), and `stateSlot` holds its value -- the array the rounds fill. `hasCond` says whether
+    /// its comprehension wrote an `if`: then the rounds' results are joined only where it holds,
+    /// and `condPortCount` says how many ports of that condition the round binds.
+    enum class Join : uint8_t {
+        /// A LOOP: every other member of this record means what it meant before EACH existed.
+        Loop = 0,
+        /// The i-th round's result is the i-th element of the value (`map`'s rule).
+        Position = 1,
+        /// The i-th round's result is kept, in the rounds' order, when the i-th round's condition
+        /// holds -- the `if` of a comprehension (`[e for x in xs if c]` keeps `e`; `filter` is the
+        /// case `e = x`). A round whose condition does not hold runs no body and joins nothing.
+        Keep = 2,
+    };
+    Join join = Join::Loop;
     /// Where the elements come from (camel::core::LoopIterableForm). `false` (Array): the slot of
     /// `iterableSlot` holds the array, and the round takes its element at the round number.
     /// `true` (Interval): Norm input 0 is the pair of the interval's two bounds, and the round
@@ -94,12 +120,19 @@ struct ExecLoop {
     };
     gc_data_idx_t stateSlot    = 0; // the slot of the LOOP node: the state, a tuple if it wraps
     gc_data_idx_t iterableSlot = 0;
+    /// An EACH whose body declares the round's index as its second port: that port's slot, 0 when
+    /// the body declares no such port (and always 0 for a LOOP, whose body has no index port).
+    gc_data_idx_t indexPortSlot = 0;
     /// The two bounds of an interval iterable (intervalIterates): the integers `from` and `to` of
     /// the half-open interval [from, to).
     IntervalBound intervalFrom;
     IntervalBound intervalTo;
     gc_data_idx_t condResultSlot = 0;
     gc_data_idx_t bodyResultSlot = 0;
+    /// How many ports of an EACH's condition the round binds before the condition runs (the element
+    /// first, then the index). 0 for a LOOP and for an EACH with no `if`: a LOOP's condition ports
+    /// are its state's, bound by `bindLoopState`.
+    uint32_t condPortCount = 0;
     /// The slot the rounds are counted in: the number of rounds done while the loop runs, -1 once
     /// its test has stopped it.
     gc_data_idx_t roundSlot = 0;
