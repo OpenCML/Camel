@@ -2001,7 +2001,7 @@ void GraphDraft::eraseNode(gc_node_ref_t id) {
     // the region it stood in changed, recorded before the body does -- an erased node has no region
     // to read afterwards, and a `BRCH` or `LOOP` takes the regions under it with it.
     noteEditedNode(id, false);
-    if (draftNode->header.kind == GCNodeKind::Brch || draftNode->header.kind == GCNodeKind::Loop) {
+    if (ownsControlRegions(draftNode->header.kind)) {
         dissolveRegionsOf(id);
     }
 

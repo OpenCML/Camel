@@ -553,6 +553,27 @@ enum class GCRegionKind : uint8_t {
     Dead     = 255, // the place of a region a rewrite removed (ids are not reused)
 };
 
+/// Whether a region is executed, or skipped, as a whole with the node that owns it: an arm of a
+/// BRCH, a LOOP's condition or body, an EACH's condition or body. An annotation region (`Inline`,
+/// `Block`) only records where nodes came from and is looked through; `Dead` is the place an id
+/// keeps after its region is removed. This is the one reading of "control region" on the payload
+/// side -- the validator, the payload encode and the draft's region dissolving ask it, so the
+/// three cannot drift apart. The view layer spells the same five kinds in `camel::facts`' `isControl`
+/// (src/kernel/facts/control_regions.cpp), which reads `graph::RegionKind`.
+constexpr bool isControlRegionKind(GCRegionKind kind) {
+    return kind == GCRegionKind::Arm || kind == GCRegionKind::LoopCond ||
+           kind == GCRegionKind::LoopBody || kind == GCRegionKind::EachBody ||
+           kind == GCRegionKind::EachCond;
+}
+
+/// Whether a node takes the regions it owns with it when it leaves the graph -- a BRCH's arms, a
+/// LOOP's condition and body, an EACH's condition and body. `GraphDraft::eraseNode` dissolves them
+/// through this, so a draft never keeps a control region whose owner is gone; the node kinds here
+/// and the region kinds in `isControlRegionKind` are the two halves of the same rule.
+constexpr bool ownsControlRegions(GCNodeKind kind) {
+    return kind == GCNodeKind::Brch || kind == GCNodeKind::Loop || kind == GCNodeKind::Each;
+}
+
 struct GCRegion {
     GCRegionKind kind      = GCRegionKind::Root;
     uint8_t reserved0      = 0;
