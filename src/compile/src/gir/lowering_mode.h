@@ -1,3 +1,6 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
 /**
  * Which lowering the graph builder uses for a `var` and for the loop it is carried through.
  *

@@ -1,3 +1,6 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
 #include "ssa_lowering.h"
 
 namespace camel::compile::gir {
