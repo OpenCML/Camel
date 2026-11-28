@@ -181,6 +181,17 @@ class Tree {
     node_ptr_t makeLoop(
         camel::core::LoopKind kind, const std::vector<std::string> &state,
         const std::string &element);
+    /// An EACH node: `element` the name of the element the rounds are given, `keep` how the rounds
+    /// join (`Node::eachKeeps`). The children are appended by the caller: the iteration space, then
+    /// an EXEC holding the condition when the rounds are told apart, then the EXEC of the body.
+    node_ptr_t makeEach(const std::string &element, bool keep);
+    /// A COMPREHENSION node: a list comprehension as the front end has it -- the iteration space,
+    /// the condition's EXEC when it has one, and the element's -- `element` being the name the
+    /// rounds are given. It carries no execution meaning of its own: whether it is lowered to one
+    /// EACH or to the two built-in calls `filter` and `map` is the graph builder's decision, the
+    /// one place that knows the type of the source. The children are appended by the caller, in
+    /// the order Node::eachSpace reads them.
+    node_ptr_t makeComprehension(const std::string &element, bool keep);
 
     /// A copy, made by this tree, of `node` and of everything below it, with the origins of
     /// the original and without a parent: for a subtree that is needed in two places. The

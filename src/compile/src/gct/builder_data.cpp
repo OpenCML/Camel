@@ -411,6 +411,34 @@ node_ptr_t Builder::visitComprehension(const AST::node_ptr_t &ast) {
         *linkNode << withNode << value;
         return linkNode;
     };
+    // One EACH node, when that is how this build lowers comprehensions (`--comprehension each`):
+    // the space, then the condition (when the rounds are told apart), then the body, each of the
+    // last two an EXEC of its own, so each is a region of the graph and the element is its port.
+    // `calls` stays the default until the back ends that have no EACH learn it (step 5 of the
+    // plan), and this branch is what that step deletes.
+    if (comprehensionIsEach()) {
+        const auto region = [&](const AST::node_ptr_t &expr, const char *what) {
+            const ValueUseScope valueUseScope(*this);
+            valueUse_           = {};
+            node_ptr_t bodyNode = place(makeExec(false), expr, what);
+            *bodyNode << visitData(expr);
+            return bodyNode;
+        };
+        // The shape is not decided here: whether this comprehension is one EACH or the two
+        // built-in calls depends on the type of its source, which only the graph builder knows.
+        // So the node says what the comprehension is and leaves the shape to it.
+        node_ptr_t eachNode = place(
+            tree_->makeComprehension(nameRef.ident(), conditionAst != nullptr),
+            ast,
+            "gct.comprehension");
+        *eachNode << visitData(sourceAst);
+        if (conditionAst) {
+            *eachNode << region(conditionAst, "gct.each.cond");
+        }
+        *eachNode << region(elementAst, "gct.each.body");
+        LEAVE("Comprehension");
+        return eachNode;
+    }
     node_ptr_t result = visitData(sourceAst);
     if (conditionAst) {
         result = apply(
