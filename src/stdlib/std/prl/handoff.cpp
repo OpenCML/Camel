@@ -22,6 +22,23 @@
 
 using camel::runtime::GCGraph;
 
+namespace {
+
+/// Whether the graph's own body has a LOOP node. Such a body cannot be cut into scopes
+/// (buildStructuredPlan throws "it has a loop"), so the scheduler can only walk it node by node --
+/// unless the graph is handed to the bytecode compiler as one sequential call.
+bool hasLoopNode(GCGraph *graph) {
+    const camel::graph::GraphView &view = graph->view();
+    for (const camel::graph::NodeRef ref : view.nodes()) {
+        if (view.kindOf(ref) == camel::graph::NodeKind::Loop) {
+            return true;
+        }
+    }
+    return false;
+}
+
+} // namespace
+
 // ---------------------------------------------------------------------------------------------
 // TaskflowBytecodeHandoff
 // ---------------------------------------------------------------------------------------------
@@ -98,6 +115,15 @@ TaskflowExecSchedPass::TaskflowExecSchedPass(
 TaskflowExecSchedPass::~TaskflowExecSchedPass() = default;
 
 std::string_view TaskflowExecSchedPass::serialObstacle(const GraphPlan &plan) const {
+    return obstacleOf(plan, true);
+}
+
+std::string_view TaskflowExecSchedPass::compilableObstacle(const GraphPlan &plan) const {
+    return obstacleOf(plan, false);
+}
+
+std::string_view TaskflowExecSchedPass::obstacleOf(
+    const GraphPlan &plan, bool requireOperatorBodies) const {
     auto *graph = plan.graph;
     // The frame layout is the plan's own subject (section 13) and not on the face.
     if (!graph->hasFrameLayout()) {
@@ -121,9 +147,17 @@ std::string_view TaskflowExecSchedPass::serialObstacle(const GraphPlan &plan) co
             break;
         case camel::graph::NodeKind::Oper: {
             // A CAST, a COPY, a FILL and an ACCS carry the kind `Oper` and name no operator record
-            // (graph_view.h); the record is what "an operator has no body" was asked of.
+            // (graph_view.h); the record is what "an operator has no body" was asked of. The
+            // bytecode compiler compiles those four nodes itself (FastVMHostImage::build compiles
+            // with std::fvm's own strategy), so a graph that only has them to show is still one
+            // sequential run's worth of bytecode: `requireOperatorBodies` is the strict rule for
+            // the serial set, and it is not asked of the graphs a loop adds (see
+            // prepareBytecodeHandoff).
             if (!view.isOperRecord(ref)) {
-                return "an operator has no body";
+                if (requireOperatorBodies) {
+                    return "an operator has no body";
+                }
+                break;
             }
             const auto &table = camel::core::OperatorTable::instance();
             const camel::core::OperId oper = view.operatorOf(ref);
@@ -188,12 +222,17 @@ void TaskflowExecSchedPass::prepareBytecodeHandoff(GCGraph *root) {
 
     // Conditions 1 to 4 for each graph by itself, and who calls whom directly.
     std::vector<std::string_view> obstacle(graphs.size());
+    // The same conditions for a graph the scheduler would run as one sequential call: a body-less
+    // operator is not an obstacle there (see "A loop with nothing to fork" below).
+    std::vector<std::string_view> loopObstacle(graphs.size());
     std::vector<std::vector<size_t>> callersOf(graphs.size());
+    std::vector<std::vector<size_t>> calleesOf(graphs.size());
     std::vector<size_t> spoiled; // not serial, callers not yet told
     for (size_t i = 0; i < graphs.size(); ++i) {
         auto *graph = graphs[i];
         const camel::graph::GraphView &view = graph->view();
-        obstacle[i] = serialObstacle(*planFor(graph));
+        obstacle[i]     = serialObstacle(*planFor(graph));
+        loopObstacle[i] = compilableObstacle(*planFor(graph));
         // The same set of nodes as before: a JOIN, a tombstone and a placeholder answer no kind
         // here, and none of them is the FUNC node this asks about.
         for (const camel::graph::NodeRef ref : view.nodes()) {
@@ -203,8 +242,14 @@ void TaskflowExecSchedPass::prepareBytecodeHandoff(GCGraph *root) {
             const auto callee = indexOf.find(programs_.of(graph).calleeOf(*graph, ref));
             if (callee != indexOf.end()) {
                 callersOf[callee->second].push_back(i);
-            } else if (obstacle[i].empty()) {
-                obstacle[i] = "it calls a graph outside the program's graphs";
+                calleesOf[i].push_back(callee->second);
+            } else {
+                if (obstacle[i].empty()) {
+                    obstacle[i] = "it calls a graph outside the program's graphs";
+                }
+                if (loopObstacle[i].empty()) {
+                    loopObstacle[i] = "it calls a graph outside the program's graphs";
+                }
             }
         }
         if (!obstacle[i].empty()) {
@@ -225,18 +270,82 @@ void TaskflowExecSchedPass::prepareBytecodeHandoff(GCGraph *root) {
         }
     }
 
-    std::vector<GCGraph *> serial;
+    // ---- A loop with nothing to fork ---------------------------------------------------------
+    //
+    // A body with a LOOP in it cannot be cut into scopes (buildStructuredPlan refuses it with "it
+    // has a loop"), so the scheduler can only walk it node by node -- and a walk costs four to six
+    // times the bytecode of the same graph (design principles 9.10). A graph that has a loop and
+    // nothing the scheduler could fork is therefore run as bytecode too: the compiler is what
+    // judges whether it can be one sequential run, and every condition of "serial" still refuses
+    // it, except that a CAST, a COPY, a FILL and an ACCS -- the nodes of the kind `Oper` that name
+    // no operator record -- are compiled by the compiler itself, so they are not an obstacle
+    // (compilableObstacle above; build() below refuses the image if the compiler cannot take one).
+    //
+    // The image is compiled and linked as a whole, so a graph a compiled graph calls must be in it:
+    // the set is closed under direct calls, and one whose callee cannot be compiled keeps its
+    // caller -- and therefore the loop that reaches it -- on the scheduler.
+    std::vector<char> loopGraph(graphs.size(), 0);
     for (size_t i = 0; i < graphs.size(); ++i) {
-        if (obstacle[i].empty()) {
-            serial.push_back(graphs[i]);
+        loopGraph[i] = hasLoopNode(graphs[i]) ? 1 : 0;
+    }
+    std::vector<std::string_view> loopRefusal = loopObstacle;
+    std::vector<size_t> loopSpoiled;
+    for (size_t i = 0; i < graphs.size(); ++i) {
+        if (!loopRefusal[i].empty()) {
+            loopSpoiled.push_back(i);
+        }
+    }
+    while (!loopSpoiled.empty()) {
+        const size_t callee = loopSpoiled.back();
+        loopSpoiled.pop_back();
+        for (size_t caller : callersOf[callee]) {
+            if (loopRefusal[caller].empty()) {
+                loopRefusal[caller] = "it calls a graph that cannot be compiled";
+                loopSpoiled.push_back(caller);
+            }
+        }
+    }
+    // The image keeps the serial graphs exactly as they were, and adds each loop graph that is one
+    // sequential run, with the graphs it calls directly.
+    std::vector<char> inImage(graphs.size(), 0);
+    for (size_t i = 0; i < graphs.size(); ++i) {
+        inImage[i] = obstacle[i].empty() ? 1 : 0;
+    }
+    std::vector<size_t> pending;
+    for (size_t i = 0; i < graphs.size(); ++i) {
+        if (!inImage[i] && loopGraph[i] != 0 && loopRefusal[i].empty()) {
+            inImage[i] = 1;
+            pending.push_back(i);
+        }
+    }
+    while (!pending.empty()) {
+        const size_t caller = pending.back();
+        pending.pop_back();
+        for (size_t callee : calleesOf[caller]) {
+            if (!inImage[callee]) {
+                inImage[callee] = 1;
+                pending.push_back(callee);
+            }
+        }
+    }
+
+    std::vector<GCGraph *> image;
+    for (size_t i = 0; i < graphs.size(); ++i) {
+        if (inImage[i]) {
+            image.push_back(graphs[i]);
         }
     }
     if (diag) {
         for (size_t i = 0; i < graphs.size(); ++i) {
             if (obstacle[i].empty()) {
                 std::cerr << std::format(
-                    "[taskflow] graph '{}' is serial: runs as bytecode\n",
-                    graphs[i]->view().name());
+                    "[taskflow] graph '{}' is serial: runs as bytecode\n", graphs[i]->view().name());
+            } else if (inImage[i] != 0) {
+                std::cerr << std::format(
+                    "[taskflow] graph '{}' is one sequential run: runs as bytecode (it {})\n",
+                    graphs[i]->view().name(),
+                    loopGraph[i] != 0 ? "has a loop and nothing to fork"
+                                      : "is called by a graph with a loop and nothing to fork");
             } else {
                 std::cerr << std::format(
                     "[taskflow] graph '{}' stays on the scheduler: {}\n",
@@ -245,13 +354,13 @@ void TaskflowExecSchedPass::prepareBytecodeHandoff(GCGraph *root) {
             }
         }
     }
-    if (serial.empty()) {
+    if (image.empty()) {
         return;
     }
 
     auto handoff = std::make_unique<TaskflowBytecodeHandoff>(context_);
     try {
-        handoff->build(programs_.of(root), serial);
+        handoff->build(programs_.of(root), image);
     } catch (const std::exception &error) {
         // The hand-off is an optimisation and the evaluator runs every graph: a graph the
         // bytecode compiler refuses (std::fvm would refuse the program) is no reason to fail a
