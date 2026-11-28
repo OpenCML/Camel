@@ -1124,22 +1124,12 @@ expect_output_not_contains = ["onnx::export_model: wrote", ":?:?:"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
 
-[[tests]]
-name = "pass_export_refusal_located.arity"
-desc = "A function with two parameters and one example is located at the export_model call."
-kind = "negative"
-case = "../../../cases/modules/onnx/refusals/bad_arity.cml"
-args = ["${case}", "std::macro", "std::opt", "onnx::export_model", "std::nop"]
-expect_exit = 1
-expect_diagnostic_name = "RuntimeDiag::TranslationRefused"
-expect_diagnostic_code = "0x0400000B"
-expect_diagnostic_line = 10
-expect_diagnostic_column = 25
-expect_output_contains = ["takes 2 arguments but 1 examples were given"]
-expect_output_not_contains = ["onnx::export_model: wrote", ":?:?:"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
-
+# pass_export_refusal_located.arity is retired: the mechanism it names -- a two-parameter function given
+# one example -- is refused by the request form, and what that refusal returns is a value
+# ({ kind: ExportUnsupported, message: "takes 2 arguments but 1 examples were given",
+# location: <onnx::export_model> }) with exit 0, not a located diagnostic with 0x0400000B and a line.
+# The stage form cannot produce it at all: it exports `main`, which has no examples and no arity.
+# The coverage moved to as_refusal.arity_mismatch.pass, which asserts what the mechanism does return.
 [[tests]]
 name = "pass_export_refusal_located.output"
 desc = "A result that is not a tensor or a number is located at the export_model call."
@@ -2714,6 +2704,17 @@ expect_output_contains = ["this conversion to 'f32[3, 2]' always fails: for the 
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000
 
+
+[[tests]]
+name = "as_refusal.arity_mismatch.pass"
+desc = "A two-parameter function given one example is refused by the request form, and the refusal is the value the call returns: kind ExportUnsupported, the message naming the two counts, and exit 0 because the program matches the error instead of propagating it."
+kind = "behavior"
+case = "../../../cases/modules/onnx/refusals/bad_arity.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_output_contains = ["ExportUnsupported", "takes 2 arguments but 1 examples were given", "<onnx::export_model>"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000
 [[tests]]
 name = "as_refusal.constant_fails.pass"
 desc = "A conversion of a constant that fails inside the exported function (a [2, 3] tensor from a function declared to return Tensor, converted to [3, 2]): constant folding leaves it, and the export refuses at the conversion with the conversion's own message. By the pass (std::macro std::opt onnx::export_model): TranslationRefused at the construct."
