@@ -56,7 +56,7 @@
  *                                   and counts as "no verdict", not as red (default 5400)
  *        [--read <command>]         the plan run of step 5; {seat} is the seat path and {plans} the
  *                                   touched plans, comma-joined and relative to the seat. It must leave
- *                                   {seat}/test/results/fetched/summary.json (the runner's summary)
+ *                                   {seat}/test/results/fetched/<run>/summary.json (the runner's summary)
  *        [--read-timeout <s>]       the same limit for the plan run (default 5400)
  *        [--remote origin] [--integration integration] [--base <ref>] [--no-fetch] [--push]
  *        [--stack-on <commit> [--stack-from <seat>] [--stack-wait <s>] [--stack-poll <s>]]
@@ -89,6 +89,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { BUILD_INFO_ROOT_FILES, BUILD_INFO_ROOTS } from './common.js'
+import { fetchedSince } from './lib/fetched.mjs'
 import { runLimitedSync } from './lib/job.mjs'
 
 const DEFAULT_BUILD =
@@ -446,12 +447,11 @@ function readTip(args, baseSha, tip) {
             : `merge-batch: reading ${plans.length} touched plan(s): ${plans.join(', ') || '(none)'}\n`,
     )
     let rows = []
-    const summary = path.join(seat, 'test', 'results', 'fetched', 'summary.json')
+    let summary = null
     // Beside the record, the whole-layer summary a promotion may reuse; an earlier one is not this reading's.
     const summaryCopy = `${recordFile}.summary.json`
     fs.rmSync(summaryCopy, { force: true })
     if (plans.length > 0) {
-        fs.rmSync(summary, { force: true })
         const command = args.read.split('{seat}').join(seat).split('{plans}').join(plans.join(','))
         const started = Date.now()
         const run = runLimitedSync(command, { cwd: seat, shell: true, timeoutMs: readTimeout * 1000 })
@@ -464,6 +464,9 @@ function readTip(args, baseSha, tip) {
         if (run.timedOut || (run.code !== 0 && run.code !== 1)) {
             fail(2, `the plan run did not run to a reading (${run.timedOut ? 'it was cut off at its limit' : `exit ${run.code}`}); nothing was pushed`)
         }
+        // The read command fetches the runner's summary into a directory named after its own run.
+        summary = fetchedSince(seat, 'summary.json', started)
+        if (!summary) fail(2, `the plan run fetched no summary.json into ${path.join(seat, 'test', 'results', 'fetched')}/<run>/; nothing was pushed`)
         rows = readSummary(summary)
     }
     // A plan file named as a target runs every case in it, whatever the tier asked for, while the

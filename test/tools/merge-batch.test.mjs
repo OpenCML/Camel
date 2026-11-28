@@ -343,7 +343,7 @@ fs.writeFileSync(
         `const [seat, plans] = process.argv.slice(2);\n` +
         `fs.appendFileSync(${JSON.stringify(readLog)}, plans + '\\n');\n` +
         `const rows = JSON.parse(fs.readFileSync(${JSON.stringify(scenario)}, 'utf8'));\n` +
-        `const out = path.join(seat, 'test', 'results', 'fetched');\n` +
+        `const out = path.join(seat, 'test', 'results', 'fetched', '20261129_000000_1_test');\n` +
         `fs.mkdirSync(out, { recursive: true });\n` +
         `fs.writeFileSync(path.join(out, 'summary.json'), JSON.stringify({ test_timings: rows }));\n` +
         `process.exit(rows.some((r) => r.status !== 'pass') ? 1 : 0);\n`,
