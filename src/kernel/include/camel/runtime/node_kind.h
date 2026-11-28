@@ -67,7 +67,7 @@ enum class GCNodeKind : uint8_t {
     // camel/runtime/loop.h). Consumers read it through camel/runtime/loop.h (LoopView).
     Loop = 15,
     // A repetition whose rounds have no order against each other
-    // (internal/plans/2026-11-28-each-node.cn.md, step 1: the node and its body region; execution,
+    // (the each-node cut, step 1: the node and its body region; execution,
     // the bytecode loop and `prl`'s split of the index range are later steps). Norm inputs are the
     // iteration space: one or more equally long collections (an array or a range; the length rule
     // is the one `zip` uses). With inputs are the value the body region yields for the round. Ctrl

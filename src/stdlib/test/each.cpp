@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * The EACH node's first three steps (internal/plans/2026-11-28-each-node.cn.md): step 1 is the node
+ * The EACH node's first three steps (the each-node cut): step 1 is the node
  * and its body region, step 2 the execution of both of its joins, step 3 the condition region a
  * comprehension's `if` becomes.
  *

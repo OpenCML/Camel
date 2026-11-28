@@ -3418,7 +3418,7 @@ class Builder {
     /// they are written, like the arms of a branch), and one LOOP node that has them.
     node_handle_t visitLoopNode(const GCT::node_ptr_t &gct);
     /// An EACH node: one region for the rounds' body and, when the rounds are told apart, one for
-    /// the condition that keeps a round (internal/plans/2026-11-28-each-node.cn.md, step 3).
+    /// the condition that keeps a round (the each-node cut, step 3).
     node_handle_t visitEachNode(const GCT::node_ptr_t &gct);
     /// `for x in s` where `s` is a stream (design principles 5.4; the shape the rule gives): the
     /// rounds are the pulls of the stream's step function, so the loop is the `while` the graph

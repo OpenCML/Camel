@@ -120,7 +120,7 @@ void GraphDraft::inheritRegion(gc_node_ref_t input, gc_node_ref_t user, DraftEdg
     // A JOIN reads the results of its arms, and a LOOP those of its parts; an EACH reads its body's
     // result the same way. None of them is pulled into the region it owns: the node stands in the
     // region around its repetition, and its own region's nodes are the rounds it runs
-    // (internal/plans/2026-11-28-each-node.cn.md, step 2).
+    // (the each-node cut, step 2).
     if (reader == nullptr || read == nullptr || reader->header.kind == GCNodeKind::Join ||
         reader->header.kind == GCNodeKind::Loop || reader->header.kind == GCNodeKind::Each) {
         return;

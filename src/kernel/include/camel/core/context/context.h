@@ -80,7 +80,7 @@ size_t liveContextCount() noexcept;
 
 /// How a list comprehension is lowered (`--comprehension`): `Calls` is the two built-in operators
 /// `filter` and `map`, which is what every back end runs today; `Each` is one EACH node
-/// (internal/plans/2026-11-28-each-node.cn.md, step 3). `Calls` stays the default until the back
+/// (the each-node cut, step 3). `Calls` stays the default until the back
 /// ends that have no EACH (fvm, jit, prl) learn it, which is where step 5 closes: that commit turns
 /// the default over and deletes the lowering this one still keeps.
 enum class ComprehensionLowering : uint8_t { Calls = 0, Each = 1 };

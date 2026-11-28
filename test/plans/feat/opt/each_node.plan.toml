@@ -2,7 +2,7 @@ id = "opt.each_node"
 order = 324
 tier = "fast"
 tags = ["feat", "opt", "validation", "each"]
-desc = "The EACH node's first three steps (internal/plans/2026-11-28-each-node.cn.md): the node kind, its body region and its condition region, the payload of the join mode and its place in the three documents a reader compares; the commit refusing a write to a shared resource in its body because the rounds have no order against each other; and, on the node VM, both ways the rounds join -- a Position join that collects the rounds' results by position and a Keep join that keeps the results of the rounds whose condition holds."
+desc = "The EACH node's first three steps (the each-node cut): the node kind, its body region and its condition region, the payload of the join mode and its place in the three documents a reader compares; the commit refusing a write to a shared resource in its body because the rounds have no order against each other; and, on the node VM, both ways the rounds join -- a Position join that collects the rounds' results by position and a Keep join that keeps the results of the rounds whose condition holds."
 
 # No front end builds an EACH yet -- the comprehensions that will are step 3 and the library is step 5
 # -- so the test is the one producer: `test::each_node` drafts the node on a graph of the case through

@@ -3,7 +3,7 @@
 工作树 `perf`，分支 `lane/each-node`，父提交 `848b8ef9763124ca31747171ce07cf16be502084`
 （`origin/integration` = `ba89b4fc91bf052ef484a32dbd467b2ceb6c1bbc`，ahead 6 / behind 0）。
 
-计划页 `internal/plans/2026-11-28-each-node.cn.md` 第 3 步是"推导式降成 `EACH`"。这一步有一个前置
+计划页 `the each-node cut` 第 3 步是"推导式降成 `EACH`"。这一步有一个前置
 问题必须先在模型上定下来：`[e for x in xs if c]` 的那个 `if` 在图上是**什么**。本笔定下并落地它，
 推导式本身的下降（GCT/GIR、图基线更换、后端收窄）是第 3 步的后半，另成一笔。
 

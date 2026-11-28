@@ -403,7 +403,7 @@ struct GCLoopBody {
 };
 static_assert(std::is_trivially_copyable_v<GCLoopBody>);
 
-/// How the rounds of an EACH node join into its value (internal/plans/2026-11-28-each-node.cn.md,
+/// How the rounds of an EACH node join into its value (the each-node cut,
 /// "汇合方式"). The three the plan names, of which step 1 carries the first two: an associative
 /// reduction is not part of this step (`reduce` stays a LOOP until the owner settles whether it is
 /// a separate name or an `assoc` declaration on the element function).

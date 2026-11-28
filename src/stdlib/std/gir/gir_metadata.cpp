@@ -155,7 +155,7 @@ string recordLabel(
         return "GATE";
     case camel::runtime::GCNodeKind::Each:
         // The node that runs a body once per round of its iteration space (plan
-        // 2026-11-28-each-node, step 1). Its body is a region of the graph like a loop's, drawn as
+        // the each-node cut, step 1). Its body is a region of the graph like a loop's, drawn as
         // one, and the word is the kind's: the label says what the node is, and how its rounds join
         // is the payload's.
         return "EACH";

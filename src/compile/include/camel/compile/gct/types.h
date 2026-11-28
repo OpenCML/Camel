@@ -78,7 +78,7 @@ enum class NodeKind : uint8_t {
     ASSIGN, // a write of its target; children: the target, the value; tag: AssignmentForm;
             // payload: the group of the compound operator a compound write follows
     EACH,   // a repetition whose rounds have no order against each other
-            // (internal/plans/2026-11-28-each-node.cn.md): children: the iteration space, EXEC
+            // (the each-node cut): children: the iteration space, EXEC
             // body; tag: how the rounds join (0 by position, 1 keep by position)
     COMPREHENSION, // a list comprehension as the front end has it (`--comprehension each`):
                    // children: the iteration space, the EXEC of the `if` when it has one, the EXEC

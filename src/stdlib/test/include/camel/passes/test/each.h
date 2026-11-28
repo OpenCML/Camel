@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * Test-only check of the EACH node's first step (internal/plans/2026-11-28-each-node.cn.md, step 1:
+ * Test-only check of the EACH node's first step (the each-node cut, step 1:
  * the node and its body region). No front end builds an EACH yet -- the library and the
  * comprehensions that will are step 5 and the execution is step 2 -- so this pass is the one
  * producer the model has: it drafts one on a graph of the program it is given, prints the three

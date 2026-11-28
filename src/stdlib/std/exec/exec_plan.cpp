@@ -267,7 +267,7 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
         // A repetition is asked by the face: its kind, its form, the regions it owns and the ports
         // it reads are the view's answers (graph_view.h). Two kinds are repetitions this chain
         // runs -- a LOOP, which carries state, and an EACH, which has none
-        // (internal/plans/2026-11-28-each-node.cn.md, step 2).
+        // (the each-node cut, step 2).
         const ViewKind kind = view.kindOf(ref);
         const bool each     = kind == ViewKind::Each;
         if (kind != ViewKind::Loop && !each) {

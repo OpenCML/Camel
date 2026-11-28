@@ -1,6 +1,6 @@
 # EACH 第 1 步：节点与体区域（交回）
 
-计划页：`internal/plans/2026-11-28-each-node.cn.md`。这一步按计划页**第 1 步**做：节点 + 体区域 +
+计划页：`the each-node cut`。这一步按计划页**第 1 步**做：节点 + 体区域 +
 `nvm` 之外的编码/提交检查，只 `map`/`filter` 的汇合方式，`reduce` 不碰；换底用的 integration 已经
 把计划页本身收了进来，所以页按仓库里的正式文件引用（不再引 `origin/fsh-dev`）。
 
