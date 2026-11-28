@@ -27,6 +27,13 @@ RQG1 15 run(s), 15 exit=0, 0 not
 - 脚本用 `--only <名字,...>`、`--backend <后端,...>` 缩小范围，用 `--timeout-ms` 放宽单条上限
   （默认 900000 ms，`std::nvm` 的 mandelbrot 是最慢的一条）。
 
+**闸门上的门面**是一次**点名**运行的计划：`node scripts/test.js benchmarks/rq1/readings.plan.toml`；
+在构建主机上是一条 `internal/tools/camel-remote.ps1 -Path <树> -Plan benchmarks/rq1/readings.plan.toml -Tier fast -Jobs 1`。
+这份计划**不在 `test/plans/` 下**，所以没有任何 tier 会自己选中它、`npm run test:all` 也不会每次
+全量都付它——新的量具不进定时检查、合并、晋级、钩子这些频繁流程（`test/tools/opt-cost/measure.plan.toml`
+是同一个规矩的先例，它开头也是这么写的）。计划断言的只有"15 条都 `exit=0`"，期望的 sha256 与
+字节数只在本页与五页上。
+
 **耗时那一列只在安静窗口里可比。** 本次读数期间主机 1 分钟负载 35–42，`wall_ms` 只说明"跑完了"，
 不能与其他机器、其他窗口比较；五页上的计时结论仍以各自的安静窗口读数为准，本页不给计时表。
 
