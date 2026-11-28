@@ -32,8 +32,12 @@ namespace camel::runtime {
 
 /// What the bytecode engine records about one graph version. Only this engine reads and writes it.
 struct FastVmVersionState {
-    /// Where the version's bytecode starts and how long it is, each stored plus one (0 is "not
-    /// compiled"), the JIT entry, the flags, and how often an indirect call from it was made.
+    /// The store's answer for this graph version, taken once when the version first runs and read\n
+    /// /// for the rest of it: a call site keeps a reference to it, so the answer must outlive
+    /// every\n    /// site the version's instructions build -- which a thread-local slot cannot
+    /// promise.\n    std::shared_ptr<const ExecPlan> planOwner;\n    /// Where the version's
+    /// bytecode starts and how long it is, each stored plus one (0 is "not compiled"), the JIT
+    /// entry, the flags, and how often an indirect call from it was made.
     uintptr_t entryPc           = 0;
     uintptr_t graphLength       = 0;
     uintptr_t jitEntry          = 0;
@@ -64,5 +68,9 @@ struct FastVmVersionState {
 
 /// The state of `graph`'s version: made on the first ask and kept while the version lives.
 FastVmVersionState &fastVmStateOf(const GCGraph &graph);
+
+/// The plan of this graph version, taken once and kept by the version state: a call site keeps a
+/// reference to it, so the answer outlives every site the version's instructions build.
+const ExecPlan &fastVmPlanOf(const GCGraph &graph);
 
 } // namespace camel::runtime

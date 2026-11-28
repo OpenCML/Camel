@@ -73,8 +73,10 @@ siteOfSlot(camel::core::context::Frame &frame, camel::runtime::gc_data_idx_t res
 /// call (the same reason as `siteOfSlot`).
 inline OperatorCallSite siteOfSlot(
     camel::core::context::Frame &frame, camel::runtime::gc_data_idx_t result,
-    const std::shared_ptr<const camel::runtime::ExecPlan> &owner) {
-    return OperatorCallSite{*owner, frame, owner->refNodeOfSlot(result), owner};
+    const camel::runtime::ExecPlan &plan) {
+    // The version state of the graph this frame runs in keeps the plan alive for the whole run, so
+    // the site holds the reference and no owner of its own: the hot path has no atomic count.
+    return OperatorCallSite{plan, frame, plan.refNodeOfSlot(result), {}};
 }
 
 /// Counts of the two ways this file reaches a plan, so a reading can show the steady path stopped
@@ -104,22 +106,19 @@ inline void printExecPlanCountsIfWanted() {
         planOwnerSwitchCount());
 }
 
-inline std::shared_ptr<const camel::runtime::ExecPlan> planOf(camel::core::context::Frame &frame) {
+inline const camel::runtime::ExecPlan &planOf(camel::core::context::Frame &frame) {
     const auto *graph = frame.graph();
     GUARD(graph != nullptr, "an operator ran in a frame that has no runtime graph");
     static thread_local const void *cachedGraph = nullptr;
-    static thread_local std::shared_ptr<const camel::runtime::ExecPlan> cached;
+    static thread_local const camel::runtime::ExecPlan *cachedPlan = nullptr;
     if (cachedGraph != static_cast<const void *>(graph)) {
-        if (cached) {
-            ++planOwnerSwitchCount();
-        }
-        cached      = camel::runtime::execPlanOf(*graph);
+        cachedPlan  = &camel::runtime::fastVmPlanOf(*graph);
         cachedGraph = static_cast<const void *>(graph);
         ++execPlanAskCount();
     } else {
         ++execPlanCacheHitCount();
     }
-    return cached;
+    return *cachedPlan;
 }
 
 inline OperatorCallSite siteOfNode(
