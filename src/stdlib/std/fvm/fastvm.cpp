@@ -699,6 +699,7 @@ FastVMSchedPass::apply(const camel::runtime::Program *program, std::ostream &os)
     }
     opperf::stop();
     opperf::report(std::cout);
+    camel::execute::printExecPlanCountsIfWanted();
     return nullptr;
 }
 
