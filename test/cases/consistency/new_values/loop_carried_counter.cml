@@ -1,0 +1,27 @@
+/**
+ * **The counterexample** to `DEFECT-nested-loop-array-write-read-stale`: the smallest shape of "a
+ * `var` written in a loop body and read in the condition", and it does *not* reproduce the hang.
+ *
+ * Assigning to an outer `var` inside a loop
+ * body makes it loop-carried state, so the condition must see this round's new value. This program
+ * is that shape and nothing else: one counter declared outside the loop, `+=` in the body, read in
+ * the condition.
+ *
+ * Reading, measured on the 11-27 build (do not re-derive it, take it from here): **all three back
+ * ends return normally and print `i = 5`** (`std::nvm`, `std::fvm`, `std::jit`). So the trigger of
+ * the defect is not "a counter declared outside the loop" by itself: whoever claims a counter shape
+ * reproduces it is answered with this file.
+ *
+ * This is a corpus record, not a test case: there is deliberately no plan entry and no timeout row
+ * for it. Run it by hand with a small `n` and a timeout, never bare:
+ *   camel test/cases/consistency/new_values/loop_carried_counter.cml std::nvm --arg n=5
+ */
+
+func main(n: int) sync {
+    var i = 0
+    loop tick = 0 while i < n do {
+        i += 1
+        tick + 1
+    }
+    'i = {}'->format<i>->println
+}

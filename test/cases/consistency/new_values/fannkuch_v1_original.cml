@@ -1,0 +1,101 @@
+/**
+ * fannkuch-redux, the CLBG workload in the language's own spelling. **The reproducer** for
+ * `DEFECT-nested-loop-array-write-read-stale` (the card this cut is measured against; the earlier
+ * name for the family is retired and is not kept as an alias).
+ *
+ * The shape: in one block the program writes
+ * `count[rr]` and then reads `count[rr]`, and the read sees the value from before the write -- the
+ * SSA version of an assignment to a `var` or to an array element is not wired up. That is the
+ * mechanism; the loop-carried condition (`loop ... while more`) is not, which is why the
+ * counterexample beside this file prints `i = 5` and this one does not terminate.
+ *
+ * Reading, measured on the 11-27 build (do not re-derive it, take it from here):
+ *   `--arg n=2`, `--arg n=3` and `--arg n=4` each ran 8 s without finishing.
+ * For this cut to count, these 84 lines must *finish* and their output must equal the reference
+ * program's byte for byte (`rebinding_loop.cml` is the smaller member of the same family).
+ *
+ * This is a corpus record, not a test case: there is deliberately no plan entry and no timeout
+ * row for it. Run it by hand with a small `n` and a timeout, never bare:
+ *   camel test/cases/consistency/new_values/fannkuch_v1_original.cml std::fvm --arg n=2
+ *
+ * `n` is read at run time (`--arg n=9`). The output is the CLBG program's two lines: the checksum,
+ * then `Pfannkuchen(<n>) = <flips>`.
+ *
+ * The permutation order is the CLBG program's own incremental one (rotate `perm1` by `r`, step `r`
+ * up while its counter is spent), not lexicographic: the checksum adds or subtracts each
+ * permutation's flip count by the parity of its index, so the order is part of the answer.
+ *
+ * Run: camel benchmarks/rq1/fannkuch-redux/model.cml std::fvm --arg n=9
+ */
+
+/** The number of prefix reversals that sorts `perm` (a pancake flip until the first element is 0). */
+func count_flips(var perm: int[], n: int) => int {
+    let r = loop f = 0 while perm[0] != 0 do {
+        let k = perm[0]
+        // Reverse perm[0 .. k]: the flip the benchmark counts.
+        loop i = 0 while 2 * i < k do {
+            let t = perm[i]
+            perm[i] = perm[k - i]
+            perm[k - i] = t
+            i + 1
+        }
+        f + 1
+    }
+    return r
+}
+
+func fannkuch(n: int) => int[] {
+    var perm1: int[] = 0 .. n
+    var perm: int[] = 0 .. n
+    var count: int[] = 0 .. n
+
+    var r = n
+    var nperm = 0
+    var flips = 0
+    var checksum = 0
+    var done = false
+
+    loop tick = 0 while !done do {
+        // The counters for every level above r are reset, then perm is the permutation to score.
+        loop q = 0 while r > 1 do {
+            count[r - 1] = r
+            r = r - 1
+            q + 1
+        }
+        loop i = 0 while i < n do {
+            perm[i] = perm1[i]
+            i + 1
+        }
+
+        let f = count_flips(perm, n)
+        flips = (if f > flips then f else flips)
+        checksum = (if nperm % 2 == 0 then checksum + f else checksum - f)
+
+        // One step of the generator: rotate the first r elements, then spend a counter.
+        let inc = loop rr = r, more = true while more do {
+            if rr >= n then (rr, false)
+            else {
+                let p0 = perm1[0]
+                loop i = 0 while i < rr do {
+                    perm1[i] = perm1[i + 1]
+                    i + 1
+                }
+                perm1[rr] = p0
+                count[rr] = count[rr] - 1
+                if count[rr] > 0 then (rr, false) else (rr + 1, true)
+            }
+        }
+        r = inc.0
+        done = inc.0 >= n
+        nperm = nperm + 1
+        tick + 1
+    }
+
+    return [checksum, flips]
+}
+
+func main(n: int) sync {
+    let ans = fannkuch(n)
+    println(ans[0])
+    'Pfannkuchen({}) = {}'->format<n, ans[1]>->println
+}

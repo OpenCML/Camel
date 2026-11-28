@@ -564,15 +564,35 @@ node_handle_t Builder::ssaAssignmentOf(const GCT::node_ptr_t &gct) {
     }
     const std::string name       = moduleLevelName(target->name());
     const SsaEnv::Entry *binding = ssa_.find(nodeScope_, name);
+    // ① first cut: a name bound to a version is written the way the SSA one is -- the name is
+    // rebound to the value and nothing is stored. A write met in another epoch has left the
+    // context that declared the name: the cell is made then, and the write is the cell path's.
+    node_handle_t versionNode          = nullptr;
+    const VersionBinding *versionBound = nullptr;
     if (binding == nullptr) {
-        return nullptr;
+        versionNode  = resolveNodeByRef(name);
+        versionBound = versionBindingOf(versionNode);
+        if (versionBound == nullptr) {
+            return nullptr;
+        }
+        if (versionBound->epoch != contextEpoch_) {
+            materializeCell(versionNode);
+            return nullptr;
+        }
     }
     // Design principles 3.5 (198): from the making of a closure to its last use the name may not be
     // assigned. The name is a value here and not a cell, and the rule is about the name, so the
     // check takes the value the binding holds now -- which is the value the closure captured.
-    requireCapturedNameWritable(ssa_.valueOf(binding), name, false, gct->origin());
+    requireCapturedNameWritable(
+        binding != nullptr ? ssa_.valueOf(binding) : versionNode,
+        name,
+        false,
+        gct->origin());
     const GCT::node_ptr_t &written = gct->assignmentValue();
-    Type *held                     = binding->type;
+    Type *held                     = binding != nullptr ? binding->type : [&]() -> Type                     *{
+        Type *value = valueTypeOf(nodeTypeOf(versionNode));
+        return value != nullptr ? value->widened() : nullptr;
+    }();
     node_handle_t value{};
     {
         ExpectedValueScope writeScope(expectedValueType_, held);
@@ -607,7 +627,19 @@ node_handle_t Builder::ssaAssignmentOf(const GCT::node_ptr_t &gct) {
         const camel::source::origin_id_t at = storeOperatorOrigin(gct);
         ssa_.noteWrite(value, at != camel::source::kInvalidOriginId ? at : gct->origin());
     }
-    ssa_.rebind(nodeScope_, name, value, armWritesHere());
+    if (binding != nullptr) {
+        ssa_.rebind(nodeScope_, name, value, armWritesHere());
+    } else {
+        // The name stands for the value the write gave: the binding is replaced, and the node it
+        // stood for before keeps none (a read of it is a read of the old value, and that value is
+        // no name of the program any more). The declaration and the declaring context's region are
+        // carried over, so a cell made later is made where the declaration is and points at the
+        // place the program declared the name.
+        VersionBinding next{contextEpoch_, versionBound->decl, name, versionBound->region};
+        versionBound_.erase(versionNode);
+        rebindNode(name, value);
+        versionBound_[value] = std::move(next);
+    }
     // The write is the round's next state where a loop head carries the name as a value:
     // the head's phi takes it instead of a cell (loopStateAssignmentOf, noteLoopStateWrite).
     noteLoopStateWrite(name, value);

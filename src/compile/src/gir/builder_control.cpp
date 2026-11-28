@@ -1042,6 +1042,9 @@ Builder::arm_ptr_t Builder::buildArm(
     enterBlockScope();
     draft.setInsertRegion(arm->region);
     armStack_.push_back(arm.get());
+    // ① first cut: an arm's body is not the context that declared a name outside it. A read or a
+    // write of such a name here makes the cell the declaration would have made.
+    ++contextEpoch_;
     // A body given by the caller is a body of its own like any other (see visitBodyNode).
     const bool outerSynced        = synced_;
     const node_handle_t outerLast = lastSyncedNode_;
@@ -3170,17 +3173,43 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
                 // into a value (`v.f = e`) is the whole variable's write, which this scan is not
                 // about, and the builder's own rebuilds (`Rebuilt`, `Owned`) are not the program's
                 // writes.
-                const bool nameWrite = node->type() == GCT::NodeKind::ASSIGN &&
-                                       (node->assignmentForm() == GCT::AssignmentForm::Plain ||
-                                        node->assignmentForm() == GCT::AssignmentForm::Compound) &&
-                                       node->assignmentTarget() != nullptr &&
-                                       node->assignmentTarget()->type() == GCT::NodeKind::DREF;
+                // The name a statement of the body writes: the target itself, or -- a path (`v[i] =
+                // e`, `v.f = e`) -- the variable the path starts at. A path writes the whole
+                // variable: this lowering rebuilds it as a new version of that variable
+                // (`pathAssignmentOf`), so the name to carry is the root of the path, and it goes
+                // into the set `x = e` goes into. A cell path (the other lowering) is a store into
+                // the cell and stays out of this set, which is why the walk only runs on the SSA
+                // path.
+                GCT::node_ptr_t writtenName = node->type() == GCT::NodeKind::ASSIGN
+                                                  ? node->assignmentTarget()
+                                                  : GCT::node_ptr_t{};
+                if (writtenName != nullptr && writtenName->type() != GCT::NodeKind::DREF) {
+                    GCT::node_ptr_t root = writtenName;
+                    while (root != nullptr && root->type() != GCT::NodeKind::DREF) {
+                        const bool element = root->type() == GCT::NodeKind::LINK &&
+                                             root->size() == 3 && root->at(0) != nullptr &&
+                                             root->at(0)->type() == GCT::NodeKind::DREF &&
+                                             root->at(0)->name() == "__idx__";
+                        if (lowering_ != LoweringMode::Ssa ||
+                            (root->type() != GCT::NodeKind::ACCS && !element)) {
+                            root = nullptr;
+                            break;
+                        }
+                        root = element ? root->at(1) : root->at(0);
+                    }
+                    writtenName = root;
+                }
                 const bool plainAssign =
-                    nameWrite && node->assignmentForm() == GCT::AssignmentForm::Plain;
+                    (node->type() == GCT::NodeKind::ASSIGN &&
+                     node->assignmentForm() == GCT::AssignmentForm::Plain &&
+                     writtenName != nullptr);
                 const bool compoundAssign =
-                    nameWrite && node->assignmentForm() == GCT::AssignmentForm::Compound;
+                    (node->type() == GCT::NodeKind::ASSIGN &&
+                     node->assignmentForm() == GCT::AssignmentForm::Compound &&
+                     writtenName != nullptr);
+                const bool nameWrite = plainAssign || compoundAssign;
                 if (plainAssign || compoundAssign) {
-                    const std::string written = moduleLevelName(node->assignmentTarget()->name());
+                    const std::string written = moduleLevelName(writtenName->name());
                     if (compoundAssign) {
                         compoundWrites.insert(written);
                         if (seenWrites.insert(written).second) {
@@ -3566,6 +3595,8 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     // environment keeps the port on the declaration, so the innermost head is the one a write
     // inside the body finds and the enclosing one is what a write after the loop finds.
     LoopStateTables carriedScope(*this);
+    // ② first cut: a loop's body is not the context that declared a name outside it.
+    ++contextEpoch_;
     {
         ExpectedValueScope partScope(expectedValueType_, nullptr);
         if (camel::core::loopHasCondition(kind)) {
@@ -4238,6 +4269,8 @@ node_handle_t Builder::buildStreamLoop(
     // The tables that say which port a carried `var`'s name is in the body, and what the round
     // wrote to it, are this loop's while its parts are built (visitLoopNode, LoopStateTables).
     LoopStateTables stateTables(*this);
+    // ③ first cut: a stream loop's body is not the context that declared a name outside it.
+    ++contextEpoch_;
 
     // One pull, where the round stands. The value of `T..` is that function value, so the call
     // reads the step signature and nothing is converted.

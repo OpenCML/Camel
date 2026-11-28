@@ -15,6 +15,7 @@
 #include "builder_helpers.h"
 #include "builder_support.h"
 #include "camel/core/trace.h"
+#include "ssa_lowering.h"
 #include <format>
 
 #include "camel/compile/gir/static_function.h"
@@ -512,8 +513,68 @@ node_handle_t Builder::visitNRefNode(const GCT::node_ptr_t &gct) {
     Type *heldValue     = node != nullptr ? valueTypeOf(nodeTypeOf(node)) : nullptr;
     const bool aHandle  = isVar && !typedCell && RefType::is(heldValue);
     const bool ssaValue = isVar && !typedCell && ssaDeclarationIsEligible(gct, ident, aHandle);
-    node_handle_t bound = (isVar && !typedCell && !ssaValue) ? newVariable(node) : node;
-    if (isVar && !ssaValue) {
+    // The new lowering answers for the flat class only: a `var` whose every read and every write
+    // stays in the region that declares it, which is exactly what a declaration built as a value
+    // is. Anything else stops here, by the name of the class it belongs to, before any of it is
+    // built: a cell made behind the reader's back is the default this path exists to rule out.
+    if (isVar && lowering_ == LoweringMode::Ssa && !ssaValue) {
+        LoweringClass kind = LoweringClass::Flat;
+        if (!typedCell && !aHandle) {
+            switch (ssaDeclarationRefusal(gct)) {
+            case SsaRefusal::Arm:
+                kind = LoweringClass::Arm;
+                break;
+            case SsaRefusal::LoopCarried:
+                kind = LoweringClass::LoopCarried;
+                break;
+            case SsaRefusal::Captured:
+                kind = LoweringClass::Captured;
+                break;
+            case SsaRefusal::ExportedValue:
+                kind = LoweringClass::ExportedValue;
+                break;
+            case SsaRefusal::PathWrite:
+                kind = LoweringClass::PathWrite;
+                break;
+            case SsaRefusal::VarArgument:
+                kind = LoweringClass::VarArgument;
+                break;
+            case SsaRefusal::None:
+                kind = LoweringClass::Flat;
+                break;
+            }
+        }
+        const std::string shape = typedCell
+                                      ? "a `var` declared with only its type"
+                                      : (aHandle ? "a `var` holding a counted handle" : ident);
+        // The report says which lowering has no answer and points at the construct's own place.
+        // This is a shape a program writes -- the default lowering builds it -- so the diagnostic
+        // is about the option that was asked for, not about the compiler's state.
+        diags_->of(SemanticDiag::LoweringNotImplemented)
+            .atOrigin(gct->origin())
+            .commit(loweringClassName(kind), "the `var` " + shape);
+        throw BuildAbortException();
+    }
+    // The version the name stands for, and the cell the declaration would have made left to the
+    // first use that leaves the declaring context (materializeCell): a read or a write met in
+    // another epoch, another arm, another loop body or another graph, makes the cell then. A
+    // counted handle keeps the cell path (a cell over a box is released while the name still holds
+    // it, see above), and so does a cell made with only its type.
+    //
+    // Asked only in `Ssa` mode, and it is the same word as `ssaValue`'s: the two together are the
+    // new lowering. In `Ssa` mode the refusal above answers every declaration the scan does not
+    // build as a value, so this binding is not made there either -- it is not made in either mode
+    // today. It stays where the arm and the loop-carried classes will be built: their cells are
+    // made by a use leaving the arm or the body, which is the shape this binding records (a
+    // version, the epoch it was bound in, the declaration it came from, and the region a cell
+    // belongs in). The default lowering makes the cell at the declaration, as it always did.
+    const bool lazyValue = lowering_ == LoweringMode::Ssa && isVar && !typedCell && !aHandle &&
+                           !ssaValue && node != nullptr;
+    node_handle_t bound  = node;
+    if (isVar && !typedCell && !ssaValue && !lazyValue) {
+        bound = newVariable(node);
+    }
+    if (isVar && !ssaValue && !lazyValue) {
         // The cell is created by its declaration: that is its place in the source.
         registerNodeOrigin(context_, bound, gct, "gir.var");
     }
@@ -525,8 +586,17 @@ node_handle_t Builder::visitNRefNode(const GCT::node_ptr_t &gct) {
         Type *held = bound != nullptr ? valueTypeOf(nodeTypeOf(bound)) : nullptr;
         ssa_.declare(nodeScope_, ident, gct, held != nullptr ? held->widened() : nullptr);
     }
-    if (success && isVar && !ssaValue) {
+    if (success && isVar && !ssaValue && !lazyValue) {
         originNames_.try_emplace(bound, ident);
+    }
+    if (success && lazyValue) {
+        // The name stands for the value it was given, in the epoch it was given in, and the region
+        // this context inserts into is where the cell is made if a use ever leaves it.
+        versionBound_[bound] = VersionBinding{
+            contextEpoch_,
+            gct,
+            ident,
+            currGraph_ != nullptr ? currGraph_->transaction().edit().insertRegion() : 0u};
     }
     if (!success) {
         diags_->of(SemanticDiag::Redeclaration).atOrigin(gct->origin()).commit(ident);

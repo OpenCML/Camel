@@ -987,6 +987,12 @@ void Builder::requireMutableArgument(const Argument &arg, const std::string &cal
     if (arg.expr != nullptr && arg.expr->type() == GCT::NodeKind::DREF) {
         if (const std::string name = moduleLevelName(arg.expr->name()); nodeAt(name).has_value()) {
             node_handle_t node = resolveNodeByRef(name);
+            // ① first cut: a name handed to a `var` parameter is the caller's cell, and the
+            // callee's write-back lands in it, so it is no version: the cell is made here, where
+            // the call is written, and the name takes the cell path from this use on.
+            if (const VersionBinding *version = versionBindingOf(node); version != nullptr) {
+                node = materializeCell(node);
+            }
             // The name a closure captured is a PORT and not a variable once the capture is by value
             // (design principles 3.5, 197): the port is the value the name had where the closure
             // was made, so there is nothing for the callee's write-back to write, and the rule that

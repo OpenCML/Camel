@@ -12,7 +12,19 @@
 
 enum class Command { Run, Info, Check, Inspect };
 
-bool parseArgs(int argc, char *argv[]);
+/// The lowering a `var` is built with, named by `--lowering`: `Ssa` builds it as a value (no cell,
+/// no folding), `Legacy` builds the cell. A choice of one run, so it travels as a value the parse
+/// hands on rather than as state of the process: a second parse of the same program -- `--timeit`
+/// makes one -- must be able to answer differently, and a default read from a global cannot.
+enum class SsaLowering { Legacy, Ssa };
+
+/// The choices a parse of the command line produced, for the parts of a run that are read once.
+/// The caller owns the object and hands what the run needs to the context it builds.
+struct ParsedOptions {
+    SsaLowering lowering = SsaLowering::Legacy;
+};
+
+bool parseArgs(int argc, char *argv[], ParsedOptions &options);
 /// The exit code of the process when parseArgs returns false (an info command such as
 /// --explain can fail; a usage error is reported by the caller as before).
 extern int exitCode;
