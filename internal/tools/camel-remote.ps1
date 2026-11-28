@@ -561,16 +561,18 @@ $runName = New-CamelRunName
 # run builds at `build` and tests at its own class; the merge seat and a promotion are `funnel` in both
 # stages, and work nobody waits for stays `batch` in both.
 $buildTokenClass = if ($TokenClass -eq 'test') { 'build' } else { $TokenClass }
-# Where a `-FromThisRun` fetch lands in this tree: under the fetched directory, keeping the run's
-# relative path as its tail, so two cases of one run cannot overwrite each other and the path says
-# where the file came from. `.gitignore` covers `test/results/`, so a fetched log can never be committed.
+# Where a `-FromThisRun` fetch lands in this tree: under a directory named after this run, keeping the
+# run's relative path as its tail, so two cases of one run cannot overwrite each other and the path
+# says which run the file came from. A path without the run in it was the same for every run, and a
+# file an earlier run fetched there was read as this run's. `.gitignore` covers `test/results/`, so a
+# fetched log can never be committed.
 if ($FromThisRun) {
     if ([string]::IsNullOrWhiteSpace($FetchFile)) {
         Write-Host $script:CamelFetchUsage
         exit 2
     }
     $fetchSuffix = Resolve-CamelFetchSuffix -Suffix $FetchFile
-    $fetchLocalRel = "test/results/fetched/$fetchSuffix"
+    $fetchLocalRel = "test/results/fetched/$runName/$fetchSuffix"
     $fetchDisplay = "test/results/log/$runName/$fetchSuffix"
 } else {
     $fetchSuffix = ''
@@ -4429,7 +4431,7 @@ if ($FromThisRun -and $FetchFile -ne '') {
     } else {
         $runRoot = $runPath.Substring(0, $runPath.Length - $runName.Length - 1)
         $fetched = Get-CamelFetchPaths -LogRootOnHost $runRoot -Run $runName `
-            -Suffix $fetchSuffix -LocalRoot (Join-Path $Path 'test/results/fetched')
+            -Suffix $fetchSuffix -LocalRoot (Join-Path $Path "test/results/fetched/$runName")
         $fetchTarget = $fetched.LocalPath
         $fetchDir = Split-Path -Parent $fetchTarget
         if ($fetchDir -and -not (Test-Path -LiteralPath $fetchDir)) {
@@ -4446,6 +4448,17 @@ if ($FromThisRun -and $FetchFile -ne '') {
         } else {
             $bytes = (Get-Item -LiteralPath $fetchTarget).Length
             Write-Host ("[camel-remote] -FetchFile -FromThisRun: {0} bytes of run {1} written to {2}" -f $bytes, $runName, $fetchTarget)
+            # Fetched runs are kept for reading, not for ever: the newest twenty run directories
+            # stay, and anything else under the fetched directory (a file laid out without its run)
+            # goes, so no path there can be mistaken for this run's.
+            # A run's name starts with its date and time, so the newest sort last by name.
+            $fetchedRoot = Join-Path $Path 'test/results/fetched'
+            $fetchedEntries = @(Get-ChildItem -LiteralPath $fetchedRoot -Force -ErrorAction SilentlyContinue)
+            $keptRuns = @($fetchedEntries |
+                Where-Object { $_.PSIsContainer -and $_.Name -match '^\d{8}_\d{6}_\d+_[a-z0-9]{4}$' } |
+                Sort-Object Name -Descending | Select-Object -First 20 | ForEach-Object { $_.Name }) + @($runName)
+            $fetchedEntries | Where-Object { $keptRuns -notcontains $_.Name } |
+                ForEach-Object { Remove-Item -LiteralPath $_.FullName -Recurse -Force -ErrorAction SilentlyContinue }
         }
     }
 }

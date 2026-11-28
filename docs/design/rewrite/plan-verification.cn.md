@@ -549,7 +549,7 @@ func main() sync {
 pwsh -NoProfile -File internal/tools/camel-remote.ps1 -Path D:\Projects\Camel-wt\compile-view -Plan test/plans/probe/zz_appendix_a.plan.toml -Jobs 4 -NoGpuWatch -QueueOnTreeLock
 ```
 
-控制台只留被截断的尾巴，逐字全文要按名字取回：探针记的都是"今天应该发生的事"，所以取全文时把该条写成一个必然不通过的期望（`expect_stdout_exact = "FORCE-PRINT"` 一类的占位串），它就落进本次运行的失败日志，再用 `-FetchFile … -FromThisRun` 取回来；文件落在 `test/results/fetched/` 下，与主机上同一个后缀。
+控制台只留被截断的尾巴，逐字全文要按名字取回：探针记的都是"今天应该发生的事"，所以取全文时把该条写成一个必然不通过的期望（`expect_stdout_exact = "FORCE-PRINT"` 一类的占位串），它就落进本次运行的失败日志，再用 `-FetchFile … -FromThisRun` 取回来；文件落在 `test/results/fetched/<本次运行名>/` 下，与主机上同一个后缀；路径里带着运行名，别的运行取回的文件不会被当成这一次的。
 
 ```powershell
 pwsh -NoProfile -File internal/tools/camel-remote.ps1 -Path D:\Projects\Camel-wt\compile-view -Plan test/plans/probe/zz_appendix_a.plan.toml -FetchFile 'fail/probe.zz_appendix_a/zz_appendix_a.p1/stdout.txt' -FromThisRun -Jobs 4 -NoGpuWatch -QueueOnTreeLock
