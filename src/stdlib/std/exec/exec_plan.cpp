@@ -326,8 +326,16 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
         loop.origin = view.originOf(ref);
         if (loop.iterates) {
             loop.iterableSlot = dataIndexOf(graph, valueBehindGates(graph, norm.front()));
+            // The form of the space is the node's own payload, both for a LOOP and for an EACH: an
+            // array, or a range iterated by index (设计 4.2, "范围直接按下标迭代，不先转成数组").
+            // One field, one reading: an EACH that iterates a range and a LOOP that iterates one
+            // take the same path below.
             const camel::core::LoopIterableForm iterableForm =
-                each ? camel::core::LoopIterableForm::Array : view.loopFormOf(ref).iterableForm;
+                each ? (graph.eachBodyOf(ref).spaceForm == 1
+                            ? camel::core::LoopIterableForm::Interval
+                            : camel::core::LoopIterableForm::Array)
+                     : view.loopFormOf(ref).iterableForm;
+
             if (iterableForm == camel::core::LoopIterableForm::Interval) {
                 // The sequence is the pair of the interval's two bounds: the loop computes the
                 // element of a round from them and the round number, and no array of the interval
@@ -336,7 +344,14 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
                 // The pair is read where the iterable is, behind the gates that order it after
                 // statements (line above). A bound of it that is a constant is read as that
                 // constant; one the graph computes is read from its slot.
-                const auto bounds = intervalBoundsOf(graph, valueBehindGates(graph, norm.front()));
+                // An EACH's range space names its two bounds as normal inputs 1 and 2, after the
+                // space (the graph builder links them there, builder_control.cpp); a LOOP's space
+                // is the pair itself, which `intervalBoundsOf` reads. Both are the two integers
+                // below.
+                const auto bounds =
+                    each && norm.size() >= 3
+                        ? std::optional{std::pair{boundOf(graph, norm[1]), boundOf(graph, norm[2])}}
+                        : intervalBoundsOf(graph, valueBehindGates(graph, norm.front()));
                 // A loop that iterates an interval and has no pair of bounds behind it is a graph
                 // the front end never builds and no pass may make: the two integers it would read
                 // are not there, and reading them anyway takes the trip count of the loop from
@@ -399,6 +414,15 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
         uint32_t condFirst = li, condLast = li, bodyFirst = li, bodyLast = li;
         for (uint32_t at = 0; at < li; ++at) {
             const uint32_t control = regions->controlOf(plan.topo[at]);
+            // A region's port node declares what the round is given; it neither runs nor belongs to
+            // a round's work, and the order puts it wherever a node with no inputs goes -- often
+            // far from the nodes of its own region. Counting it would stretch the range through
+            // nodes that are not the loop's at all, so it is skipped here, and only it: a node
+            // counts as a port only when its kind is Port *and* it is in the region being measured.
+            if (view.kindOf(plan.topo[at]) == camel::graph::NodeKind::Port && control != 0 &&
+                view.regionOf(plan.topo[at]) == control) {
+                continue;
+            }
             if (condRegion != 0 && regions->within(control, condRegion)) {
                 condFirst = std::min(condFirst, at);
                 condLast  = at + 1;
