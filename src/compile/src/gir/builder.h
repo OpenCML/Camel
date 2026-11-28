@@ -9,6 +9,7 @@
 #pragma once
 
 #include "builder_types.h"
+#include "lowering_mode.h"
 #include "name_layers.h"
 
 #include <string_view>
@@ -25,15 +26,19 @@ namespace camel::compile::gir {
 class Builder {
   public:
     /// A builder for a program of its own: it owns the program's export table (ProgramExports).
-    explicit Builder(const camel::core::context::context_ptr_t &context)
-        : context_(camel::core::context::Context::handleOf(context)), exports_(&ownExports_) {}
+    explicit Builder(
+        const camel::core::context::context_ptr_t &context,
+        LoweringMode lowering = LoweringMode::Legacy)
+        : context_(camel::core::context::Context::handleOf(context)), exports_(&ownExports_),
+          lowering_(lowering) {}
 
     /// A builder that declares its modules into `exports`: the program the table belongs to
     /// (the context's own program, whose table other readers use too).
     Builder(
         const camel::core::context::context_ptr_t &context,
-        camel::core::module::ProgramExports &exports)
-        : context_(camel::core::context::Context::handleOf(context)), exports_(&exports) {}
+        camel::core::module::ProgramExports &exports, LoweringMode lowering = LoweringMode::Legacy)
+        : context_(camel::core::context::Context::handleOf(context)), exports_(&exports),
+          lowering_(lowering) {}
 
     /// The builder of the program compiled on `context`, created on first use.
     static Builder &of(const camel::core::context::context_ptr_t &context);
@@ -1031,9 +1036,23 @@ class Builder {
     /// captures the handle itself, and no cell is shared. A write across such a region, a `var`
     /// parameter's write-back and an in-place update of a place keep the cell, in both answers: a
     /// write needs somewhere to land that a captured value cannot give.
+    /// Why the scan answered "not a value": the kind of region a use of the name crossed, which is
+    /// the class of shape the new lowering names when it refuses a `var` it cannot lower, or the
+    /// shape the walk met in the declaration itself -- a write of one of its places, which needs
+    /// somewhere to land and a value is not such a place. `None` when nothing ruled it out.
+    enum class SsaRefusal : uint8_t {
+        None,
+        Arm,
+        LoopCarried,
+        Captured,
+        PathWrite,
+        ExportedValue,
+        VarArgument
+    };
     struct SsaAnswer {
         bool asValue  = true;
         bool asHandle = true;
+        SsaRefusal refusal = SsaRefusal::None;
     };
     /// The scan of each body: for every `var` declaration in it, the two answers.
     std::map<const GCT::Node *, std::unordered_map<const GCT::Node *, SsaAnswer>> ssaScan_;
@@ -1050,6 +1069,9 @@ class Builder {
     /// the one a declaration of a plain value takes.
     bool ssaDeclarationIsEligible(
         const GCT::node_ptr_t &decl, const std::string &name, bool aHandle = false);
+    /// The class of shape that rules the declaration out of being a value, for the new lowering's
+    /// refusal: the kind of region a use of the name crossed. `None` when nothing does.
+    SsaRefusal ssaDeclarationRefusal(const GCT::node_ptr_t &decl);
     /// What the value a callee name denotes is, as far as this layer can say before the call is
     /// built: a function of the program, whose signature the declaration carries; an operator
     /// group, whose type the arguments choose; or nothing this scan can name.
@@ -1099,6 +1121,11 @@ class Builder {
     };
     std::unordered_map<node_handle_t, VariableRead> variableReadSource_;
     std::unordered_set<node_handle_t> knownCellUsers_;
+    /// Which lowering this builder does (`camel --lowering`): the cell lowering, or the SSA one
+    /// that makes no cell at all. Handed in when the builder is made, and never asked of a
+    /// process-wide switch afterwards: a second answer anyone can set and anyone can read is the
+    /// same fault an environment variable is.
+    LoweringMode lowering_ = LoweringMode::Legacy;
     /// The exits a cell was written at, in the order the writes were recorded, for the writes that
     /// are not a call's (recordWrite's `throughCallee` false): a straight-line write of the body.
     /// The fold asks which of them stands before a read, because that is the value the read sees; a
@@ -1114,6 +1141,36 @@ class Builder {
     // an outer `var` in a loop body becomes the loop's carried state, so there is no straight-line
     // write for the fold to stand in). The fold reads this set.
     std::unordered_set<node_handle_t> writeOnlyEscaping_;
+    /// ① first cut: a `var` is bound to a version -- the value it now holds -- rather than to a
+    /// cell made at its declaration. The binding records the epoch it was made in (contextEpoch_,
+    /// raised where an arm's body, a loop's body or a graph begins). A read or a write met in
+    /// another epoch has left the context that declared the name: the cell the declaration would
+    /// have made is made then (materializeCell) and the name takes the cell path from that use on;
+    /// a use in the same epoch reads the version, and a write in the same epoch rebinds it, so
+    /// nothing is stored. The name itself resolves through `insertNode`'s scope as it always did;
+    /// the binding is keyed by the node that name stands for, so a block's end drops it with the
+    /// name and an inner `var` of the same name shadows the outer one the same way.
+    struct VersionBinding {
+        uint32_t epoch = 0;
+        GCT::node_ptr_t decl;
+        std::string name;
+        /// The region the declaring context inserts into. The cell is made there and not where the
+        /// use that asks for it stands: a use inside an arm stands in the arm's region, and a
+        /// `:var/new` there is one the body's `:var/get` may not read (the branch-arm invariant).
+        uint32_t region = 0;
+    };
+    std::unordered_map<node_handle_t, VersionBinding> versionBound_;
+    /// Raised where a context other than the declaring one begins: an arm's body, a loop's body,
+    /// a graph (a closure's body, a function's). Monotone: raised, never lowered.
+    uint32_t contextEpoch_ = 1;
+    /// The binding `version` stands for, or nullptr when the node is no version a `var` name holds.
+    const VersionBinding *versionBindingOf(node_handle_t version) const;
+    /// The cell the declaration would have made -- `:var/new` over the version the name stands for
+    /// now -- with the name rebound to it. Called where a read or a write of the name is met in
+    /// another epoch than the one the binding was made in.
+    node_handle_t materializeCell(node_handle_t version);
+    /// Binds `name` to `node` in the innermost scope that has the name (a write rebinds it).
+    void rebindNode(const std::string &name, node_handle_t node);
     /// The value a branch carries for a `var` its arms wrote: the cell, and the JOIN the branch's
     /// value is. A write inside an arm is the branch's result (design principles 3.5),
     /// so a read written after the branch takes that join and no `:var/get` is made.
@@ -3183,6 +3240,14 @@ class Builder {
         const std::vector<GCT::node_ptr_t> &annoNodes);
     node_handle_t applyDecoratorAnno(const GCT::node_ptr_t &annoNode, node_handle_t funcValueNode);
     node_handle_t resolveNodeByRef(const std::string &name);
+    /// The cell of another module's exported top-level `var`: the module exports the cell it
+    /// declares, and the module that imports the name reads and writes that one place
+    /// (design principles 10.1: a module exports a value, and a capture binds by module and name).
+    /// Such a `var` has no export place of its own -- `graphsAt` gives nothing and `declaredTag`
+    /// gives nothing -- because its export exit is `moduleVariableResources_`, the record
+    /// program.cpp keeps of the cells a module's top level declares. Nullopt for every other
+    /// name: a function, a tag, a constant, or a `var` of this module.
+    std::optional<node_handle_t> importedModuleVariableCell(const std::string &name);
     bool isVariable(node_handle_t node) const { return variables_.contains(node); }
     // A new variable holding the value of `value` (`:var/new`).
     node_handle_t newVariable(node_handle_t value);
@@ -3220,6 +3285,14 @@ class Builder {
     node_handle_t peekVariable(node_handle_t variable);
     // `node` as a value: read when it is a variable, itself otherwise.
     node_handle_t valueOf(node_handle_t node) {
+        // ① first cut: a version read where it was not bound -- another arm, another loop body,
+        // another graph -- has left the context that declared the name. The cell is made then, and
+        // the read is the one a cell's read is; a read in the binding's own epoch takes the version
+        // itself, with nothing stored and nothing read out of a cell.
+        if (const VersionBinding *binding = versionBindingOf(node);
+            binding != nullptr && binding->epoch != contextEpoch_) {
+            node = materializeCell(node);
+        }
         if (isVariable(node)) {
             return readVariable(node);
         }

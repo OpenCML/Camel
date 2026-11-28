@@ -227,7 +227,10 @@ Builder &Builder::of(const context_ptr_t &context) {
     if (!session) {
         // The context's own program declares its modules into the context's export table: other
         // readers of the program (the semantic analysis, definition lookups) see the same names.
-        session = std::make_shared<Builder>(context, context->programExports());
+        session = std::make_shared<Builder>(
+            context,
+            context->programExports(),
+            context->ssaLowering() ? LoweringMode::Ssa : LoweringMode::Legacy);
     }
     return *std::static_pointer_cast<Builder>(session);
 }

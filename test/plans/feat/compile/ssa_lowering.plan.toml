@@ -1,0 +1,190 @@
+id = "compile.ssa_lowering"
+order = 399
+tier = "fast"
+tags = ["feat", "compile"]
+
+# The two lowerings of a `var`, side by side. `--lowering legacy` builds a cell (`:var/new`) and
+# folds the reads back into their writes; `--lowering ssa` emits the version a read takes and makes
+# no cell at all. The default is the cell lowering, so every program here runs twice and has to
+# answer the same thing: the two paths are two implementations of one language, and a reading that
+# differs between them is the defect this plan exists to catch.
+#
+# The class of shape this plan reads is the arm: a `var` declared outside a branch, written in an
+# arm, and read after the branch. The SSA path carries it in the branch's JOIN -- the arm that wrote
+# hands its value over, the arm that wrote nothing hands the value the declaration had before the
+# branch -- and the other classes (a loop-carried `var`, a captured `var`, a `var` written through a
+# path) are refused by name rather than lowered by the cell path behind the reader's back, which is
+# what the last two entries read on the corpus programs.
+#
+# One reading is deliberately asked for on one lowering only, and one is asked for on both with the
+# default path marked: `arm_nested` writes the same `var` in arms of an `if` written inside the else
+# arm of another. The SSA path answers `0 1 2`; the cell lowering answers `0 -1 -1` on the branch this
+# plan arrives with -- the write of the inner arm does not reach the read after the outer branch. By
+# the program's own text the answer is `0 1 2`: `classify(-5)` takes `n < 0` and writes 0,
+# `classify(0)` takes the else block and its inner `n == 0` arm and writes 1, `classify(9)` takes the
+# else block and the inner else arm and writes 2 -- one write on each path, and one read of each result
+# after both branches. So the default path's `0 -1 -1` is that path's defect, registered below as a
+# marked failure and nothing else: it is not a difference between two readings the lowering chose, it
+# is a wrong reading the SSA lowering answers correctly, and the mark turns green when the default
+# flips. The difference is not counted anywhere as a comparison that failed.
+#
+# ---- the method these entries follow ----
+#
+# A change to the walk's region model is asked for on the SSA path only. The cell lowering makes its
+# own decision about a `var` here (which names are values and which keep a cell) and keeps the walk it
+# has always had, so what it builds does not change. That is measured, not assumed: reading the same
+# region model on both paths turns fifteen tests that are green today red -- `feat/opt` and
+# `feat/linear` go from 17 failures to 32, and the fifteen are `simplify_arm_write_lost.*`,
+# `rc21_seed429.runs.*` and `rc22_flat_if_var.runs.*`, each answering `L6 0` where it pins `L6 5`. A
+# region model that reaches the default path is a change of the default path, and this plan is about
+# the lowering that is not the default yet.
+#
+# ---- the precondition for flipping the default ----
+#
+# `feat/linear`'s six `exported.*` entries read an exported top-level `var` -- the resource a module
+# declares and the modules that import it read and write. The reading is not about the value's shape
+# but about where it is bound: the importing graph binds the name to the cell the declaring module's
+# top level made (that export's exit is `moduleVariableResources_`, not `graphsAt`, which holds no
+# graph for a `var`), so the two sides read and write one place and the six answer `1 2 2 | 11 11` on
+# the cell lowering.
+#
+# That binding is the step this lowering's last class is about, and the SSA path has not taken it yet:
+# it refuses the shape by name and says which shape it is, `an exported value (a `var` at the top
+# level of a module)`, and `exported.not_lowered` pins that refusal. The default flips onto this path
+# only after a value stands for the module's own resource here too; on that day the entries answer
+# `1 2 2 | 11 11` on this path as well, instead of carrying the shape as a refusal.
+
+[defaults]
+kind = "behavior"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "ssa_lowering.arm_join.legacy"
+desc = "A `var` written in both arms of an `if` and read after it, on the cell lowering: `pick(1) = 21` takes the else arm (20 + 1) and `pick(3) = 11` the then arm (10 + 1). Alike on the three back ends."
+case = "../../../cases/compile/ssa_lowering/arm_join.cml"
+args = ["--lowering", "legacy", "${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout = "pick(1) = 21 pick(3) = 11\n"
+
+[[tests]]
+name = "ssa_lowering.arm_join.ssa"
+desc = "The same program on the SSA lowering: the branch's JOIN carries the value the arm wrote, so the read after the branch answers what the cell lowering answers, with no cell made. Alike on the three back ends."
+case = "../../../cases/compile/ssa_lowering/arm_join.cml"
+args = ["--lowering", "ssa", "${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout = "pick(1) = 21 pick(3) = 11\n"
+
+[[tests]]
+name = "ssa_lowering.arm_one_way.legacy"
+desc = "A `var` written in an arm with no else and read after it, on the cell lowering: the arm runs, so `x` reads 7. Alike on the three back ends."
+case = "../../../cases/compile/ssa_lowering/arm_one_way.cml"
+args = ["--lowering", "legacy", "${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout = "x = 7\n"
+
+[[tests]]
+name = "ssa_lowering.arm_one_way.ssa"
+desc = "The same program on the SSA lowering: the arm that wrote hands the join 7, and there is no else arm to hand it the value from before the branch. Alike on the three back ends."
+case = "../../../cases/compile/ssa_lowering/arm_one_way.cml"
+args = ["--lowering", "ssa", "${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout = "x = 7\n"
+
+[[tests]]
+name = "ssa_lowering.arm_nested.legacy"
+desc = "The same program on the cell lowering, which is the default: it answers `0 -1 -1` on the branch this plan arrives with, because the write of the inner arm does not reach the read after the outer branch. The program's own text says `0 1 2` (one write on each of the three paths), which is what the SSA lowering answers and what this entry is marked to end at: the mark turns green when the default flips, and the entry is not a comparison the two lowerings disagree on."
+case = "../../../cases/compile/ssa_lowering/arm_nested.cml"
+args = ["--lowering", "legacy", "${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout = "0 1 2\n"
+expect_output_contains = ["0 1 2"]
+known_fail = ["nvm", "fvm", "jit"]
+known_fail_owner = "the cell lowering's reading of a write in an arm written inside an arm (the default path, which the SSA lowering replaces)"
+known_fail_reason = "the inner arm writes the `var` and the read after the outer branch does not see that write: three calls answer `0 -1 -1` where the program's text says `0 1 2`. The SSA lowering answers `0 1 2` -- the branch's JOIN carries the arm's value -- so this is a defect of the path that is being replaced, not a shape with two readings."
+known_fail_msg = "0 -1 -1"
+known_fail_ends_when = { prints = "0 1 2\n" }
+
+[[tests]]
+name = "ssa_lowering.arm_nested.ssa"
+desc = "The same program on the SSA lowering: two joins, the inner one carrying into the outer arm. Alike on the three back ends."
+case = "../../../cases/compile/ssa_lowering/arm_nested.cml"
+args = ["--lowering", "ssa", "${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout = "0 1 2\n"
+
+# ---- the classes the cut has not taken yet: refused by name ----
+#
+# These three are corpus programs run on the SSA lowering, one shape each. The rebinding loop writes
+# a `var` that a loop body carries, and the loop-carried class is the one after the arm. fannkuch
+# writes one of its `var`s through a path, which is the one shape with a name and no step of the cut.
+# `exported.cml` reads and assigns an exported top-level `var` of another module, which is the
+# migration's last step: a value would have to stand for the module's own resource.
+#
+# Each is refused by name, and the refusal is a diagnostic about the option that was asked for --
+# `--lowering ssa does not handle <shape> yet` -- not an internal error and not a claim about what a
+# program can write: the default lowering builds every one of these programs. The report points at
+# the construct's own place, so an entry pins the diagnostic's name, the file, the line and the
+# column as well as the sentence. The day a class is taken, its entry goes red and is updated to the
+# reading the program then gives, which is why they are read here at all.
+
+[[tests]]
+name = "ssa_lowering.rebinding_loop.loop_carried"
+desc = "The rebinding loop (`acc = acc->append<v>` over a loop body) on the SSA lowering: `acc` is the loop-carried `var`, refused by name at its own declaration (line 40, column 9) with exit 1, and nothing falls back to the cell lowering."
+kind = "negative"
+case = "../../../cases/consistency/new_values/rebinding_loop.cml"
+args = ["--lowering", "ssa", "${case}", "std::nvm"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::LoweringNotImplemented"
+expect_diagnostic_file = "rebinding_loop.cml"
+expect_diagnostic_line = 40
+expect_diagnostic_column = 9
+expect_output_contains = ["--lowering ssa does not handle a loop-carried `var` yet: the `var` acc"]
+
+[[tests]]
+name = "ssa_lowering.fannkuch.not_lowered"
+desc = "The fannkuch program of the consistency corpus on the SSA lowering, whose `var`s run into two shapes the cut does not answer for yet: the branch inside the loop writes more than one `var`, and a branch's join carries one write (line 48, `perm1`, and line 50, `count`), while `perm` is handed to a call that writes it back through its `var` parameter (line 49). All three are refused by name at their own declarations; the first one's sentence, the diagnostic's name and its position are pinned, and no fallback to the cell lowering runs."
+kind = "negative"
+case = "../../../cases/consistency/new_values/fannkuch_v1_original.cml"
+args = ["--lowering", "ssa", "${case}", "std::nvm"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::LoweringNotImplemented"
+expect_diagnostic_file = "fannkuch_v1_original.cml"
+expect_diagnostic_line = 48
+expect_diagnostic_column = 9
+expect_output_contains = ["--lowering ssa does not handle a branch arm yet: the `var` perm1"]
+
+[[tests]]
+name = "ssa_lowering.exported.not_lowered"
+desc = "An exported top-level `var` of another module on the SSA lowering: `exported.cml` reads and assigns `count` of `counter_lib`, whose declaration is the module's resource, and a value standing for one goes with registering that value on this path -- the migration's last step. The refusal is reported at that declaration, in `counter_lib.cml` line 2 column 12, which is the place the program wrote the shape; the sentence and the diagnostic's name are pinned with it. Nothing falls back to the cell lowering."
+kind = "negative"
+case = "../../../cases/linear/toplevel_var/exported.cml"
+args = ["--lowering", "ssa", "${case}", "std::nvm"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::LoweringNotImplemented"
+expect_diagnostic_file = "counter_lib.cml"
+expect_diagnostic_line = 2
+expect_diagnostic_column = 12
+expect_output_contains = ["--lowering ssa does not handle an exported value (a `var` at the top level of a module) yet: the `var` count"]
+
+[[tests]]
+name = "ssa_lowering.exported.not_a_program_error"
+desc = "The same program the same way without asking for the new lowering: `exported.cml` on the default pipeline must not report the lowering's refusal at all. The refusal is about the option, not about the program -- a program that writes an exported top-level `var` is a program the default lowering builds, so the sentence must be absent here whatever else this run says. The default lowering builds the imported top-level `var` as the module's one resource, so the run prints what the module's own function sees (`1 2 2`, then `11 11` after the import's assignment); the sentence is what this entry refuses to see."
+kind = "behavior"
+case = "../../../cases/linear/toplevel_var/exported.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout = "1 2 2\n11 11\n"
+expect_output_not_contains = ["--lowering ssa does not handle"]

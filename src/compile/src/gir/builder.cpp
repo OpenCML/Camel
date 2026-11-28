@@ -4,6 +4,8 @@
 #include "builder.h"
 #include "builder_helpers.h"
 #include "builder_support.h"
+#include "lowering_mode.h"
+#include "ssa_lowering.h"
 
 #include "camel/compile/gir/static_function.h"
 #include "camel/core/numeric_convert.h"
@@ -602,6 +604,10 @@ void Builder::rejectRedeclaredFunction(
 }
 
 void Builder::enterGraphScope(const compile_graph_ptr_t &graph, const std::string &name) {
+    // ① first cut: a version binding made in the enclosing graph cannot be read here -- a closure
+    // body is a graph of its own, and the value would be captured across the boundary. The epoch
+    // says so, and the first read or write of the name in this graph makes the cell.
+    ++contextEpoch_;
     currGraph_ = graph;
     if (auto sourceContext = context_ ? context_->sourceContext() : nullptr) {
         currGraph_->setExtra<camel::source::SourceContext, kSourceContextExtraIndex>(
@@ -637,6 +643,61 @@ bool Builder::insertNode(const std::string &name, node_handle_t node) {
     return true;
 }
 
+const Builder::VersionBinding *Builder::versionBindingOf(node_handle_t version) const {
+    if (version == nullptr) {
+        return nullptr;
+    }
+    const auto found = versionBound_.find(version);
+    return found == versionBound_.end() ? nullptr : &found->second;
+}
+
+void Builder::rebindNode(const std::string &name, node_handle_t node) {
+    // The innermost scope that has the name is the one a read of it resolves in, so that is the
+    // one the write rebinds: an inner scope's `var` of the same name keeps its own binding.
+    for (node_scope_ptr_t scope = nodeScope_; scope; scope = scope->outer()) {
+        if (scope->has(name, false)) {
+            scope->map()[name] = node;
+            return;
+        }
+    }
+    nodeScope_->insert(name, node);
+}
+
+node_handle_t Builder::materializeCell(node_handle_t version) {
+    const VersionBinding *binding = versionBindingOf(version);
+    GUARD(binding != nullptr, "Only a version a `var` name stands for can be made a cell.");
+    const std::string name   = binding->name;
+    const GCT::node_ptr_t at = binding->decl;
+    const uint32_t home      = binding->region;
+    // The cell the declaration would have made: `:var/new` over the version the name stands for
+    // now. From here on every read of the name reads the cell and every write stores into it.
+    //
+    // It is made in the region the declaration's context inserts into, not where the use stands: a
+    // use inside an arm stands in the arm's region, and a cell there is one the body's own read may
+    // not be read from afterwards (the branch-arm invariant). Where the two agree -- every use that
+    // does not cross a branch, and every use that crosses a loop or a graph -- this changes
+    // nothing.
+    auto &draft         = currGraph_->transaction().edit();
+    const uint32_t here = draft.insertRegion();
+    const bool move     = home != 0 && home != here;
+    if (move) {
+        draft.setInsertRegion(home);
+    }
+    node_handle_t cell = newVariable(version);
+    if (move) {
+        draft.setInsertRegion(here);
+    }
+    versionBound_.erase(version);
+    rebindNode(name, cell);
+    if (at != nullptr) {
+        // The cell is made by a use, not by the declaration, and its place in the source is still
+        // the declaration's: that is where the program says the variable is.
+        registerNodeOrigin(context_, cell, at, "gir.var");
+    }
+    originNames_.try_emplace(cell, name);
+    return cell;
+}
+
 bool Builder::insertGraph(const std::string &name, const compile_graph_ptr_t &graph) {
     if (auto graphs = graphScope_->get(name, false); graphs.has_value()) {
         graphs.value()->push_back(graph);
@@ -654,8 +715,31 @@ bool Builder::insertDecoratedGraph(const std::string &name, const compile_graph_
     return true;
 }
 
+std::optional<node_handle_t> Builder::importedModuleVariableCell(const std::string &name) {
+    const std::optional<camel::core::module::entity> imported = importedEntity(name);
+    if (!imported.has_value() || !camel::core::module::detail::EntityAccess::isNode(*imported)) {
+        return std::nullopt;
+    }
+    // The export names the value; the node is made on first use (exportedValueNode), which is
+    // also where the module that declares it is built.
+    ExportedValue &value =
+        *static_cast<ExportedValue *>(camel::core::module::detail::EntityAccess::node(*imported));
+    const node_handle_t cell = exportedValueNode(value);
+    if (cell == nullptr || !moduleVariableResources_.contains(cell)) {
+        return std::nullopt;
+    }
+    return cell;
+}
+
 node_handle_t Builder::resolveNodeByRef(const std::string &name) {
     auto optSrcNode = nodeAt(name);
+    if (!optSrcNode.has_value()) {
+        // A name that is another module's exported top-level `var`: the place it stands for is
+        // the module's own cell, and both sides read and write that one place (design principles
+        // 10.1, the module's values). No version of the name is made here and no cell is made
+        // where the name is used: the cell the module declares is what the name denotes.
+        optSrcNode = importedModuleVariableCell(name);
+    }
     if (!optSrcNode.has_value()) {
         EXEC_WHEN_DEBUG({
             nodeScope_->dump(

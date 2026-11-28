@@ -1,0 +1,19 @@
+/**
+ * The arm class of the SSA lowering: a `var` declared outside a branch, written in an arm, and read
+ * after it. The branch's JOIN carries the value -- the arm that wrote hands it over, the arm that
+ * wrote nothing hands the value the declaration had before the branch -- so no cell is made and the
+ * read after the branch is the join's value.
+ */
+func pick(n: int) => int {
+    var x = 0
+    if n > 2 then {
+        x = 10
+    } else {
+        x = 20
+    }
+    x + 1
+}
+
+func main() sync {
+    'pick(1) = {} pick(3) = {}'->format<pick(1), pick(3)>->println
+}

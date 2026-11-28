@@ -2942,6 +2942,20 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                     node_handle_t{},
                     LinkType::Norm};
             }
+            // ① first cut: the argument stands at a `var` position, where the callee writes the
+            // caller's cell back. A name bound to a version has no cell for that write to land in,
+            // so the cell the declaration would have made is made here, and the name takes the cell
+            // path from this use on. Asked before the immutability check below: what that check
+            // refuses is a `let`, and a `var` bound to a version is not one.
+            if (arg.expr != nullptr && arg.expr->type() == GCT::NodeKind::DREF) {
+                if (const std::string name = moduleLevelName(arg.expr->name());
+                    nodeAt(name).has_value()) {
+                    const node_handle_t bound = resolveNodeByRef(name);
+                    if (versionBindingOf(bound) != nullptr) {
+                        materializeCell(bound);
+                    }
+                }
+            }
             // A name bound by `let` is refused with the reason that names it, and it is refused
             // here
             // -- before the write path below decides how to remember the argument, and before the

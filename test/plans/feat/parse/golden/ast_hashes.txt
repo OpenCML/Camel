@@ -1657,6 +1657,9 @@ b5482fb4205d14b5 ok test/cases/compile/semantic/type_alias_recursion_array.cml
 421fe6cddc6bc67a ok test/cases/compile/semantic/type_contains_itself.cml
 4853d1124f13093a ok test/cases/compile/semantic/type_recursion_through_map.cml
 696866559af70064 ok test/cases/compile/semantic/unresolved_reference.cml
+e3565781e06b7e2a ok test/cases/compile/ssa_lowering/arm_join.cml
+6b972de2b3449fd6 ok test/cases/compile/ssa_lowering/arm_nested.cml
+8ba37d7f4ed1fdcd ok test/cases/compile/ssa_lowering/arm_one_way.cml
 8f7fd1b81270f228 ok test/cases/compile/state_escape/err_escape_array.cml
 4b0bea30d633ce24 ok test/cases/compile/state_escape/err_escape_field.cml
 4eb9db7016f67058 ok test/cases/compile/state_escape/err_escape_into_closure.cml
@@ -2546,6 +2549,8 @@ e56593d7ce52926e ok test/cases/consistency/new_values/dropped_foreach_lambda.cml
 1037d39dfc50c5c7 ok test/cases/consistency/new_values/dropped_if_arm.cml
 f333696142d02f3e ok test/cases/consistency/new_values/dropped_nested_block.cml
 81e291c7cf11572e ok test/cases/consistency/new_values/dropped_void_body.cml
+e3331e06f5f5b4fd ok test/cases/consistency/new_values/fannkuch_v1_original.cml
+a3e1aa68faf0affc ok test/cases/consistency/new_values/loop_carried_counter.cml
 e5104cf865dd57a5 ok test/cases/consistency/new_values/macro_append.cml
 ff2b5624cddf20cf ok test/cases/consistency/new_values/peek.cml
 e9f9d3eed56881f7 ok test/cases/consistency/new_values/peek_loop.cml

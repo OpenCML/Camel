@@ -106,6 +106,10 @@ struct EntryConfig {
     // value the command line gives is written after the ones above.
     ComprehensionLowering comprehensionLowering = ComprehensionLowering::Calls;
 
+    // `--lowering ssa`: lower a `var` to SSA (the version a read takes, no cell, no folding).
+    // Not a process-wide switch: it is an entry of the configuration the context is made with, and
+    // the graph builder takes it as a constructor argument when it is made.
+    bool ssaLowering = false;
     // Editor analysis can omit the executable entry and supply unsaved module texts.
     bool requireEntry = true;
     std::function<std::optional<std::string>(const std::string &)> sourceOverride;
@@ -565,6 +569,15 @@ class Context : public std::enable_shared_from_this<Context> {
      * it on first use (camel::compile::gir::Builder::of).
      */
     std::shared_ptr<void> &graphBuildSession() { return graphBuildSession_; }
+
+    /**
+     * Whether the graph builder lowers a `var` to SSA (the version a read takes, no cell, no
+     * folding) instead of to a cell: an entry of the configuration the context was made with
+     * (`EntryConfig::ssaLowering`), not a switch set after it exists. The builder takes it as a
+     * constructor argument when it is made, so it is one answer handed down and not a value anyone
+     * can read a second time and disagree with.
+     */
+    bool ssaLowering() const { return entryConfig_.ssaLowering; }
 
     /**
      * The templates of the generic rules this context has compiled, and the instances made from
