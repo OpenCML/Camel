@@ -92,10 +92,15 @@ bool opensRegion(GCT::NodeKind kind) {
 /// condition -- has nowhere to put it, so a name used across one of those keeps its cell.
 enum class SsaRegion : uint8_t { Other, Arm, LoopBody };
 
-/// One region the walk below is inside: the depth of the body it holds, and what it can carry.
+/// One region the walk below is inside: the depth of the body it holds, what it can carry, and the
+/// node that opened it. The node kind is what a refusal names, and it is kept apart from what the
+/// region can carry: an arm of a branch whose value is used carries nothing (the join's one slot
+/// holds the branch's own value), and a `var` read in it is still refused as an arm -- naming it a
+/// captured `var` sends the reader to the closures, where there is nothing to find.
 struct OpenRegion {
     size_t contentDepth = 0;
     SsaRegion kind      = SsaRegion::Other;
+    GCT::NodeKind opened = GCT::NodeKind::TYPE;
 };
 
 /// The scan's walk: a node, the region depth it stands at, the call it is an argument of (null when
@@ -130,6 +135,21 @@ std::unordered_map<const GCT::Node *, Builder::SsaAnswer> Builder::scanBodyForSs
         }
         return nullptr;
     };
+    // What a `var` that cannot be carried across a region is refused as: the region the use
+    // crossed, by the node that opened it. The kind is asked of the node and not of `SsaRegion`
+    // above because the two answer different questions -- `SsaRegion` says whether the region can
+    // carry a value, and this says which construct the reader has to look at.
+    const auto refusedAcross = [](const OpenRegion &region) {
+        switch (region.opened) {
+        case GCT::NodeKind::CASE:
+        case GCT::NodeKind::TCASE:
+            return SsaRefusal::Arm;
+        case GCT::NodeKind::LOOP:
+            return SsaRefusal::LoopCarried;
+        default:
+            return SsaRefusal::Captured;
+        }
+    };
     const auto use = [&](const GCT::Node *decl,
                          size_t depth,
                          const GCT::Node *call,
@@ -154,7 +174,9 @@ std::unordered_map<const GCT::Node *, Builder::SsaAnswer> Builder::scanBodyForSs
                 if (region.kind == SsaRegion::Other) {
                     carried = false;
                     if (crossed == SsaRefusal::None) {
-                        crossed = SsaRefusal::Captured;
+                        // The refusal names the construct the use crossed, not the fact that this
+                        // region cannot carry: an arm of a branch whose value is used is an arm.
+                        crossed = refusedAcross(region);
                     }
                     // A read of a handle across such a region is not a use that has to be carried:
                     // the closure captures the value, which is what a handle is (design principles
@@ -230,7 +252,8 @@ std::unordered_map<const GCT::Node *, Builder::SsaAnswer> Builder::scanBodyForSs
                     OpenRegion{
                         inner,
                         statementBranch ? SsaRegion::Arm
-                                        : (carries ? SsaRegion::LoopBody : SsaRegion::Other)});
+                                        : (carries ? SsaRegion::LoopBody : SsaRegion::Other),
+                        node->type()});
             }
             if (declares) {
                 // `var x = e` is a `VARI` over the one name it declares. Any other shape (the names
