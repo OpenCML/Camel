@@ -503,6 +503,31 @@ const reportsOf = (job) => Object.fromEntries((job.files || []).map((file) => [p
     const log = fs.readFileSync(path.join(s.state, 'promotion', job.id, 'worker.log'), 'utf8')
     check('the layer command is not run, and the job completes on the reused reading', job.phase === 'done' && job.verdict === 'no new red' && !fs.existsSync(s.file('pids.jsonl')) && /reused the merge batch's whole-layer reading of /.test(log), `${job.phase} ${job.error ?? ''} ${log}`)
     check('the promotion record says the reading came from the merge batch, and the tip is still published', record.reading_source === 'merge batch' && record.tip === tip && record.readings?.total === 5 && fs.existsSync(s.file('published.json')), JSON.stringify(record))
+    // A range after the reading that changes nothing a reading reads leaves the reading standing.
+    const above = (name, file) => {
+        git(repo, ['checkout', '--quiet', '-b', name, tip])
+        write(path.join(repo, file), `${name}\n`)
+        const sha = commitAll(repo, name)
+        git(repo, ['checkout', '--quiet', 'main'])
+        return sha
+    }
+    const withTip = (args, sha) => args.map((a, i, all) => (all[i - 1] === '--tip' ? sha : a))
+    const toolTip = above('after-notes', 'internal/plans/something.md')
+    const k = scenario({})
+    const kept = promote('start', withTip([...k.args, '--from-batch'], toolTip))
+    const keptEnd = await until(k, ended)
+    const keptFiles = reportsOf(keptEnd.job)
+    const keptRecord = keptFiles['promotion-5.record.json'] ? JSON.parse(fs.readFileSync(keptFiles['promotion-5.record.json'], 'utf8')) : {}
+    check('a range of notes after the reading keeps the tip, does not run the layer, and the record names the reading commit', kept.code === 0 && keptEnd.job.phase === 'done' && !fs.existsSync(k.file('pids.jsonl')) && keptRecord.tip === toolTip && keptRecord.reading_source === 'merge batch' && keptRecord.reading_commit === tip, `${kept.err} ${keptEnd.job.phase} ${keptEnd.job.error ?? ''} ${JSON.stringify(keptRecord)}`)
+    for (const [name, file] of [['after-source', 'src/something.cpp'], ['after-plans', 'test/plans/something.json'], ['after-tooling', 'internal/tools/something.ps1'], ['after-scripts', 'scripts/something.mjs']]) {
+        const moved = above(name, file)
+        const m = scenario({})
+        const back = promote('start', withTip([...m.args, '--from-batch'], moved))
+        const backEnd = await until(m, ended)
+        const backFiles = reportsOf(backEnd.job)
+        const backRecord = backFiles['promotion-5.record.json'] ? JSON.parse(fs.readFileSync(backFiles['promotion-5.record.json'], 'utf8')) : {}
+        check(`a change to ${file} after the reading moves the tip back to the reading's commit and names the file`, back.code === 0 && backRecord.tip === tip && backRecord.reading_commit === tip && back.out.includes(tip.slice(0, 12)) && back.out.includes(file), `${back.out}${back.err} ${JSON.stringify(backRecord)}`)
+    }
     // The completeness check still applies to a reused reading.
     write(path.join(readDir, `${tip}.summary.json`), JSON.stringify({ test_timings: BASE_ROWS.slice(0, 2) }))
     const t = scenario({})

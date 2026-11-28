@@ -88,8 +88,8 @@ import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { BUILD_INFO_ROOT_FILES, BUILD_INFO_ROOTS } from './common.js'
 import { fetchedSince } from './lib/fetched.mjs'
+import { reachesBuild, reachesCases, reachesMachinery } from './lib/reading-scope.mjs'
 import { runLimitedSync } from './lib/job.mjs'
 
 const DEFAULT_BUILD =
@@ -317,11 +317,6 @@ let readTimeout = 5400
 
 const toSlashes = (text) => text.replace(/\\/g, '/').replace(/^\.\//, '')
 
-/** Whether any of the files is one the build reads; the list is the one the build's stamp hashes. */
-function reachesBuild(files) {
-    return files.some((file) => BUILD_INFO_ROOT_FILES.includes(file) || BUILD_INFO_ROOTS.includes(file.split('/')[0]))
-}
-
 /**
  * The plans the batch touched, relative to the seat: the seat's own selector, asked about the change
  * against the integration tip the batch started from. A selector that cannot answer is no answer, and
@@ -423,10 +418,11 @@ function readTip(args, baseSha, tip) {
     const files = git(['diff', '--name-only', baseSha, tip]).out.split('\n').filter(Boolean)
     // What is read follows what changed. A change the build reads can change the answer of any case
     // (a compiler file maps to the plans that name it, but what it prints reaches plans nobody
-    // mapped), so the whole fast layer is read. A change to cases, plans or pages without one is read
-    // through the plans the selector maps it to. A batch that changes neither is not read.
-    const code = reachesBuild(files)
-    const cases = files.some((file) => /^(test|examples|docs)\//.test(file))
+    // mapped), so the whole fast layer is read; so is a change to what builds the program or runs the
+    // plans (reachesMachinery). A change to cases, plans or pages without either is read through the
+    // plans the selector maps it to. A batch that changes none of them is not read.
+    const code = reachesBuild(files) || reachesMachinery(files)
+    const cases = reachesCases(files)
     if (!code && !cases) {
         process.stdout.write('merge-batch: the batch changes no path the build or a plan reads; no plan is run and no reading record is written\n')
         return { skipped: true, newReds: [] }
@@ -448,7 +444,8 @@ function readTip(args, baseSha, tip) {
     )
     let rows = []
     let summary = null
-    // Beside the record, the whole-layer summary a promotion may reuse; an earlier one is not this reading's.
+    // Beside the record, the whole-layer summary a promotion may reuse (for this commit, and for any
+    // later one whose range changes no path the build or a plan reads); an earlier one is not this reading's.
     const summaryCopy = `${recordFile}.summary.json`
     fs.rmSync(summaryCopy, { force: true })
     if (plans.length > 0) {
@@ -708,7 +705,7 @@ function main() {
             const since = git(['merge-base', tip, arrived], { allowFailure: true }).out
             if (!since) break
             const files = git(['diff', '--name-only', since, arrived]).out.split('\n').filter(Boolean)
-            if (reachesBuild(files)) {
+            if (reachesBuild(files) || reachesMachinery(files)) {
                 process.stdout.write(`merge-batch: integration moved to ${arrived.slice(0, 12)} with a change the build reads; run the batch again from the new tip\n`)
                 break
             }
@@ -725,7 +722,8 @@ function main() {
                 break
             }
             const landed = head()
-            if (reachesBuild(git(['diff', '--name-only', tip, landed]).out.split('\n').filter(Boolean))) {
+            const landedFiles = git(['diff', '--name-only', tip, landed]).out.split('\n').filter(Boolean)
+            if (reachesBuild(landedFiles) || reachesMachinery(landedFiles)) {
                 process.stdout.write(`merge-batch: the merge onto ${arrived.slice(0, 12)} differs from the batch in a file the build reads; run the batch again from the new tip\n`)
                 break
             }
