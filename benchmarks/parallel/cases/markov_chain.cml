@@ -1,0 +1,63 @@
+// C0 markov_chain: one chain of `steps` rounds over a real-valued distribution of `states`
+// states. Every round reads the whole distribution and writes the next one, so the rounds are a
+// loop and nothing inside them is independent -- the parallel degree of this program is 1 by
+// construction. It is the neutral sample: whatever speedup a scheduler reports here is its own
+// overhead, not the program's parallelism.
+//
+// The transition is built once from integer arithmetic and the state is renormalized to sum
+// `states` after every round, so the numbers stay bounded for any step count. Cost per round is
+// `states * states` multiply-adds, the same order as C1's `seeds * m` draws.
+//
+// `--arg states=` and `--arg steps=` size it.
+
+func build_matrix(states: int) => float[] sync {
+    var t: float[] = []
+    loop k = 0 while k < states * states do {
+        let i = k / states
+        let j = k % states
+        let base = 16.0 + float((i * 7 + j * 13) % 5) - 2.0
+        t = t->append<base + (if i % 2 == 0 then 0.5 else -0.5)>
+        k + 1
+    }
+    return t
+}
+
+func next_state(p: float[], t: float[], states: int) => float[] sync {
+    var q: float[] = []
+    loop j = 0 while j < states do {
+        var sum = 0.0
+        loop i = 0 while i < states do {
+            sum = sum + p[i] * t[i * states + j]
+            i + 1
+        }
+        q = q->append<sum>
+        j + 1
+    }
+    let total = loop acc = 0.0 for v in q do acc + v
+    let scale = float(states) / total
+    var r: float[] = []
+    loop k = 0 while k < states do {
+        r = r->append<q[k] * scale>
+        k + 1
+    }
+    return r
+}
+
+func main(states: int, steps: int) sync {
+    let t = build_matrix(states)
+    var p: float[] = []
+    loop k = 0 while k < states do {
+        p = p->append<1.0>
+        k + 1
+    }
+    loop s = 0 while s < steps do {
+        p = next_state(p, t, states)
+        s + 1
+    }
+    var checksum = 0
+    loop k = 0 while k < states do {
+        checksum = checksum + int(p[k] * 1000000.0) * (k + 1)
+        k + 1
+    }
+    println(checksum)
+}

@@ -1,0 +1,44 @@
+// C2 mandelbrot_rows: the same computation as benchmarks/classic/mandelbrot (a grid inside the
+// set, one escape count per pixel, and the work count the grid cost), reshaped so the rows are a
+// comprehension and the inside of a row is a loop. The classic program folds both counts over
+// every pixel at once; this one does them row by row, which is the shape the parallel scheduler is
+// asked about: rows are independent, pixels inside a row are not.
+//
+// `--arg n=` is the grid side (the classic program uses 200); the two printed numbers are the same
+// `inside` and `work` the classic program prints for that n.
+
+func escape_count(cr: float, ci: float) => int sync {
+    var zr = 0.0
+    var zi = 0.0
+    var i = 0
+    loop step = 0 while step < 200 && zr * zr + zi * zi <= 4.0 do {
+        let nr = zr * zr - zi * zi + cr
+        let ni = 2.0 * zr * zi + ci
+        zr = nr
+        zi = ni
+        i = i + 1
+        step + 1
+    }
+    return i
+}
+
+func row(r: int, n: int) => (int, int) sync {
+    let cr = float(r) * 3.0 / float(n) - 2.0
+    var inside = 0
+    var work = 0
+    loop c = 0 while c < n do {
+        let v = escape_count(cr, float(c) * 2.0 / float(n) - 1.0)
+        inside = inside + (if v == 200 then 1 else 0)
+        work = work + v
+        c + 1
+    }
+    return (inside, work)
+}
+
+func main(n: int) sync {
+    let rows = [ row(r, n) for r in 0 .. n ]
+    let inside = loop acc = 0 for p in rows do acc + p.0
+    let work = loop acc = 0 for p in rows do acc + p.1
+    println(inside)
+    println(work)
+}

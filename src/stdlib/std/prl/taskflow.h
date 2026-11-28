@@ -585,6 +585,14 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     // created during the run (a gradient built at run time) is not in the image and stays on
     // the scheduler.
     //
+    // One kind of graph is added to the image although it is not serial: a body with a LOOP in it
+    // cannot be cut into scopes at all, so a graph with a loop and nothing to fork has no parallel
+    // work to justify a walk, and walking it costs four to six times its bytecode (design
+    // principles 9.10). Such a graph is compiled as one sequential run when conditions 1 to 4 hold
+    // for it and its direct callees, with "an operator has no body" not asked: a CAST, a COPY, a
+    // FILL and an ACCS are compiled by the compiler itself. It is the strict rule that decides
+    // what else stays; the addition is stated at "A loop with nothing to fork" in handoff.cpp.
+    //
     // The scheduler reaches a graph in two places: a call (callGraph: FUNC, CALL, an element
     // call of a higher-order operator, the call of the fault-isolation node, the entry graph)
     // and a tail call (the loop of evalGraph). Both look at GraphPlan::bytecodeEntry and enter
@@ -595,12 +603,21 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     // scheduler, as before); it is also off under CAMEL_TF_LINEAR and while an execution
     // observer or the inspection mode is active. CAMEL_TF_DIAG=1 prints the decision per graph.
     std::unique_ptr<TaskflowBytecodeHandoff> handoff_;
-    /// Classifies the graphs reachable from `root`, compiles the serial ones and records their
-    /// entry in their plans. On the thread that starts the run, before any graph is evaluated.
+    /// Classifies the graphs reachable from `root`, compiles the serial ones -- and the graphs of
+    /// a loop with nothing to fork, which run as one sequential call of the same image -- and
+    /// records their entry in their plans. On the thread that starts the run, before any graph is
+    /// evaluated.
     void prepareBytecodeHandoff(camel::runtime::GCGraph *root);
     /// Why `plan`'s graph cannot be serial by its own body (conditions 1 to 4 for H = the
     /// graph); empty when its body allows it.
     std::string_view serialObstacle(const GraphPlan &plan) const;
+    /// Why `plan`'s graph cannot be one sequential bytecode run of its own: conditions 1 to 4
+    /// again, except that a body-less operator (a CAST, a COPY, a FILL or an ACCS) is not an
+    /// obstacle, because the compiler compiles those nodes itself. Asked of the graphs a loop
+    /// adds to the image ("A loop with nothing to fork", handoff.cpp), never of the serial set.
+    std::string_view compilableObstacle(const GraphPlan &plan) const;
+    /// The two above, with the rule about a body-less operator chosen by `requireOperatorBodies`.
+    std::string_view obstacleOf(const GraphPlan &plan, bool requireOperatorBodies) const;
     /// Calls `target` on the calling thread and returns its value, inside `region`: on the
     /// bytecode interpreter when the graph is serial, else on a frame of the pool with
     /// evalGraph. `fill(frame)` writes the arguments into the callee's frame (inside the
