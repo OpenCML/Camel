@@ -201,7 +201,16 @@ std::unordered_map<const GCT::Node *, Builder::SsaAnswer> Builder::scanBodyForSs
             if (!carried) {
                 answer.asValue = false;
                 if (answer.refusal == SsaRefusal::None) {
-                    answer.refusal = crossed;
+                    // The name is used in a region a value cannot be carried into. The loop above
+                    // names the construct of the region it crossed; where no region carried a depth
+                    // (an arm's body is walked at the arm's depth without opening a region of its
+                    // own), the innermost region is still the construct the reader has to look at,
+                    // so the refusal names that one instead of falling through to the flat class,
+                    // which this lowering answers and which is not what is missing here.
+                    answer.refusal = crossed != SsaRefusal::None
+                                         ? crossed
+                                         : (regions.empty() ? SsaRefusal::Captured
+                                                            : refusedAcross(regions.back()));
                 }
             }
             if (!carriedAsAHandle) {
@@ -217,6 +226,12 @@ std::unordered_map<const GCT::Node *, Builder::SsaAnswer> Builder::scanBodyForSs
         if (call != nullptr && argumentMayWriteBack(call, index, scopes)) {
             answer.asValue  = false; // written by the callee through its `var` parameter
             answer.asHandle = false;
+            if (answer.refusal == SsaRefusal::None) {
+                // The name escapes to a call that may write it back. A value is not a place the
+                // callee can write, so this shape has no answer here -- and it is not the flat
+                // class: the declaration and its reads are flat, the call is what is missing.
+                answer.refusal = SsaRefusal::VarArgument;
+            }
         }
     };
     SsaWalk walk =
@@ -337,11 +352,36 @@ std::unordered_map<const GCT::Node *, Builder::SsaAnswer> Builder::scanBodyForSs
             // one of these, so it stays a value. A shape this misses only keeps a cell, which is
             // the cheap direction; the other way round drops an in-place update, which `--copies`
             // sees.
+            // A write through a path of places (`v[i] = e`, `v.f = e`) is not a reason for a cell
+            // under this lowering. Under value semantics the write rebinds `v` to the value that
+            // holds `e` where the place was -- a new version of the name and nothing else --
+            // and that is exactly the assignment `pathAssignmentOf` builds (`v = __set_index__(v,
+            // i, ...)`). The in-place form, which keeps the storage of the last use, is an
+            // optimization for that assignment, not its meaning, so the declaration stays a value
+            // and the write lands as a version of it. A place the rebuild declines (a field of a
+            // call's result, a character of a string) has no such assignment to make: that one
+            // keeps the cell, and with it the refusal that names the shape.
+            const auto rebuildablePath = [](const GCT::Node *root) {
+                const auto isDref = [](const GCT::Node *node, std::string_view name) {
+                    return node != nullptr && node->type() == GCT::NodeKind::DREF &&
+                           node->name() == name;
+                };
+                while (root != nullptr && root->type() != GCT::NodeKind::DREF) {
+                    const bool element = root->type() == GCT::NodeKind::LINK && root->size() == 3 &&
+                                         isDref(root->at(0), "__idx__");
+                    if (root->type() != GCT::NodeKind::ACCS && !element) {
+                        return false;
+                    }
+                    root = element ? root->at(1) : root->at(0);
+                }
+                return root != nullptr;
+            };
             if (node->type() == GCT::NodeKind::ASSIGN &&
                 node->assignmentForm() == GCT::AssignmentForm::Plain) {
                 const GCT::Node *target = node->assignmentTarget();
                 const bool plainTarget = target != nullptr && target->type() == GCT::NodeKind::DREF;
-                if (!plainTarget) {
+                const bool rebuiltBySsa = lowering_ == LoweringMode::Ssa && rebuildablePath(target);
+                if (!plainTarget && !rebuiltBySsa) {
                     std::function<void(const GCT::Node *)> keepCell = [&](const GCT::Node *place) {
                         if (place == nullptr) {
                             return;
@@ -425,6 +465,14 @@ std::unordered_map<const GCT::Node *, Builder::SsaAnswer> Builder::scanBodyForSs
             for (const GCT::Node *decl : names) {
                 eligible[decl].asValue  = false;
                 eligible[decl].asHandle = false;
+                if (eligible[decl].refusal == SsaRefusal::None) {
+                    // The branch's arms write more than one `var`, and the join has one value slot
+                    // to carry a write with: the shape has no answer on this path, and the
+                    // construct it names is the arm. Naming the flat class here would say the
+                    // declaration and its reads are what this lowering cannot build, which is not
+                    // the case.
+                    eligible[decl].refusal = SsaRefusal::Arm;
+                }
             }
         }
     }

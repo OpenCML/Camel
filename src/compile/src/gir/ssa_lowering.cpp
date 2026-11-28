@@ -19,6 +19,8 @@ const char *loweringClassName(LoweringClass kind) {
         return "an exported value (a `var` at the top level of a module)";
     case LoweringClass::PathWrite:
         return "a `var` written through a path (an element or a field)";
+    case LoweringClass::VarArgument:
+        return "a `var` handed to a call that writes it through its `var` parameter";
     }
     return "an unknown class";
 }

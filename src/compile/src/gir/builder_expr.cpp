@@ -536,6 +536,9 @@ node_handle_t Builder::visitNRefNode(const GCT::node_ptr_t &gct) {
             case SsaRefusal::PathWrite:
                 kind = LoweringClass::PathWrite;
                 break;
+            case SsaRefusal::VarArgument:
+                kind = LoweringClass::VarArgument;
+                break;
             case SsaRefusal::None:
                 kind = LoweringClass::Flat;
                 break;

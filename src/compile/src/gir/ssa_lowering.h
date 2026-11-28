@@ -33,7 +33,15 @@ namespace camel::compile::gir {
 /// step
 /// (`ExportedValue`, which follows the four), and the one shape the cut does not take at all
 /// (`PathWrite`, which stands outside that order).
-enum class LoweringClass { Flat, Arm, LoopCarried, Captured, ExportedValue, PathWrite };
+enum class LoweringClass {
+    Flat,
+    Arm,
+    LoopCarried,
+    Captured,
+    ExportedValue,
+    PathWrite,
+    VarArgument
+};
 
 /// The class's name as the refusal prints it.
 const char *loweringClassName(LoweringClass kind);

@@ -3173,17 +3173,43 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
                 // into a value (`v.f = e`) is the whole variable's write, which this scan is not
                 // about, and the builder's own rebuilds (`Rebuilt`, `Owned`) are not the program's
                 // writes.
-                const bool nameWrite = node->type() == GCT::NodeKind::ASSIGN &&
-                                       (node->assignmentForm() == GCT::AssignmentForm::Plain ||
-                                        node->assignmentForm() == GCT::AssignmentForm::Compound) &&
-                                       node->assignmentTarget() != nullptr &&
-                                       node->assignmentTarget()->type() == GCT::NodeKind::DREF;
+                // The name a statement of the body writes: the target itself, or -- a path (`v[i] =
+                // e`, `v.f = e`) -- the variable the path starts at. A path writes the whole
+                // variable: this lowering rebuilds it as a new version of that variable
+                // (`pathAssignmentOf`), so the name to carry is the root of the path, and it goes
+                // into the set `x = e` goes into. A cell path (the other lowering) is a store into
+                // the cell and stays out of this set, which is why the walk only runs on the SSA
+                // path.
+                GCT::node_ptr_t writtenName = node->type() == GCT::NodeKind::ASSIGN
+                                                  ? node->assignmentTarget()
+                                                  : GCT::node_ptr_t{};
+                if (writtenName != nullptr && writtenName->type() != GCT::NodeKind::DREF) {
+                    GCT::node_ptr_t root = writtenName;
+                    while (root != nullptr && root->type() != GCT::NodeKind::DREF) {
+                        const bool element = root->type() == GCT::NodeKind::LINK &&
+                                             root->size() == 3 && root->at(0) != nullptr &&
+                                             root->at(0)->type() == GCT::NodeKind::DREF &&
+                                             root->at(0)->name() == "__idx__";
+                        if (lowering_ != LoweringMode::Ssa ||
+                            (root->type() != GCT::NodeKind::ACCS && !element)) {
+                            root = nullptr;
+                            break;
+                        }
+                        root = element ? root->at(1) : root->at(0);
+                    }
+                    writtenName = root;
+                }
                 const bool plainAssign =
-                    nameWrite && node->assignmentForm() == GCT::AssignmentForm::Plain;
+                    (node->type() == GCT::NodeKind::ASSIGN &&
+                     node->assignmentForm() == GCT::AssignmentForm::Plain &&
+                     writtenName != nullptr);
                 const bool compoundAssign =
-                    nameWrite && node->assignmentForm() == GCT::AssignmentForm::Compound;
+                    (node->type() == GCT::NodeKind::ASSIGN &&
+                     node->assignmentForm() == GCT::AssignmentForm::Compound &&
+                     writtenName != nullptr);
+                const bool nameWrite = plainAssign || compoundAssign;
                 if (plainAssign || compoundAssign) {
-                    const std::string written = moduleLevelName(node->assignmentTarget()->name());
+                    const std::string written = moduleLevelName(writtenName->name());
                     if (compoundAssign) {
                         compoundWrites.insert(written);
                         if (seenWrites.insert(written).second) {
