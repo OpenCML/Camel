@@ -57,6 +57,23 @@
 - **库函数用 Camel 写之后的递归**：`reduce` 的二分递归、纯 Camel 的归并排序，都靠上面的粒度控制。没有粒度控制，细粒度的递归会被任务开销吃掉。
 - **`std::fvm` 调用路径**：它是执行层，它的性能回归直接成为 `std::prl` 的回归，所以 `std::fvm` 是这一组读数的前提。
 
+## 现状
+
+这一节只有读数，不写应该怎么改。
+
+`merge_sort`、`fib`、`map_heavy`、`merge_sort_pure`（`benchmarks/parallel/cases/`）在 `std::prl` 上的探针原文：
+
+```
+graph 'main': 1 scope(s), 0 run as task graphs (0 tasks)
+```
+
+四个程序合计 `0 tasks`：没有一个被切成任务图。
+
+- 带 `loop` 的函数整体逐节点：`'sort_block'/'merge_pair' is evaluated node by node: it has a loop`。
+- `fib` 回落字节码：`graph 'fib' is serial: runs as bytecode`，节点级单价 58 ns/次调用。
+- `map_heavy` 的 3.37× 来自 `:mark/map_arr` 这个高阶算子自己扇出，不是任务图；这一类按 `EACH` 计划会被删掉，所以这条加速不是长期机制。
+- 纯 Camel 归并排序（`merge_sort_pure`）的加速等 `EACH` 第 5 步与 prl 第 2 步，CC 之后；块长以 16 为准。
+
 ## 施工顺序
 
 1. **实测（只读）**：在工作站净场下量三个程序：纯 Camel 的归并排序、binary-trees、fib。
