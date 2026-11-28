@@ -35,11 +35,14 @@ enum class LoweringClass { Flat, Arm, LoopCarried, Captured, ExportedValue, Path
 /// The class's name as the refusal prints it.
 const char *loweringClassName(LoweringClass kind);
 
-/// Refuse a shape this lowering does not lower yet.
+/// The message a refusal carries: the class of shape the lowering has no answer for, and the
+/// construct as the program wrote it.
 ///
-/// `where` says what the shape was, so the message names the construct as the program wrote it and
-/// not only the class. The compilation stops here: nothing is emitted for the program, and no
-/// fallback lowering runs behind the reader's back.
-void refuseUnloweredShape(LoweringClass kind, const std::string &where);
+/// The caller publishes it as a diagnostic, because the caller is what knows the source position of
+/// the construct: the report points at that place and names the shape there. A shape this lowering
+/// does not handle is **not** an internal error -- the program wrote it, and the default lowering
+/// builds it -- so the message names the lowering that has no answer yet, never the compiler's own
+/// state and never a claim about what a program can write.
+std::string loweringRefusalMessage(LoweringClass kind, const std::string &where);
 
 } // namespace camel::compile::gir

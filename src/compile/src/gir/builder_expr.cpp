@@ -544,7 +544,13 @@ node_handle_t Builder::visitNRefNode(const GCT::node_ptr_t &gct) {
         const std::string shape = typedCell
                                       ? "a `var` declared with only its type"
                                       : (aHandle ? "a `var` holding a counted handle" : ident);
-        refuseUnloweredShape(kind, "the `var` " + shape);
+        // The report says which lowering has no answer and points at the construct's own place.
+        // This is a shape a program writes -- the default lowering builds it -- so the diagnostic
+        // is about the option that was asked for, not about the compiler's state.
+        diags_->of(SemanticDiag::LoweringNotImplemented)
+            .atOrigin(gct->origin())
+            .commit(loweringClassName(kind), "the `var` " + shape);
+        throw BuildAbortException();
     }
     // The version the name stands for, and the cell the declaration would have made left to the
     // first use that leaves the declaring context (materializeCell): a read or a write met in

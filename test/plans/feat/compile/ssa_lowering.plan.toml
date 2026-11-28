@@ -135,36 +135,59 @@ expect_stdout = "0 1 2\n"
 # a `var` that a loop body carries, and the loop-carried class is the one after the arm. fannkuch
 # writes one of its `var`s through a path, which is the one shape with a name and no step of the cut.
 # `exported.cml` reads and assigns an exported top-level `var` of another module, which is the
-# migration's last step: a value would have to stand for the module's own resource. Each is refused
-# by name and the compilation stops, rather than going on with the cell path behind the reader's
-# back. The entries read that refusal -- the class and the construct together, since a refusal that
-# named only one of them would send the reader to the wrong file. The day a class is taken, its entry
-# goes red and is updated to the reading the program then gives, which is why they are read here at
-# all.
+# migration's last step: a value would have to stand for the module's own resource.
+#
+# Each is refused by name, and the refusal is a diagnostic about the option that was asked for --
+# `--lowering ssa does not handle <shape> yet` -- not an internal error and not a claim about what a
+# program can write: the default lowering builds every one of these programs. The report points at
+# the construct's own place, so an entry pins the diagnostic's name, the file, the line and the
+# column as well as the sentence. The day a class is taken, its entry goes red and is updated to the
+# reading the program then gives, which is why they are read here at all.
 
 [[tests]]
 name = "ssa_lowering.rebinding_loop.loop_carried"
-desc = "The rebinding loop (`acc = acc->append<v>` over a loop body) on the SSA lowering: refused by name as a loop-carried `var`, exit 1, and no fallback to the cell lowering."
+desc = "The rebinding loop (`acc = acc->append<v>` over a loop body) on the SSA lowering: `acc` is the loop-carried `var`, refused by name at its own declaration (line 40, column 9) with exit 1, and nothing falls back to the cell lowering."
 kind = "negative"
 case = "../../../cases/consistency/new_values/rebinding_loop.cml"
 args = ["--lowering", "ssa", "${case}", "std::nvm"]
 expect_exit = 1
-expect_output_contains = ["[ssa] not implemented: a loop-carried `var` -- the `var`"]
+expect_diagnostic_name = "SemanticDiag::LoweringNotImplemented"
+expect_diagnostic_file = "rebinding_loop.cml"
+expect_diagnostic_line = 40
+expect_diagnostic_column = 9
+expect_output_contains = ["--lowering ssa does not handle a loop-carried `var` yet: the `var` acc"]
 
 [[tests]]
 name = "ssa_lowering.fannkuch.not_lowered"
-desc = "The fannkuch program of the consistency corpus on the SSA lowering: `perm1` is written through a path (`perm1[i] = ...`), a shape the cut does not take at all, so the compilation is refused by name and stops with exit 1 instead of running the cell path behind the reader's back. The message is pinned whole: the class is the one shape with a name and no step of the cut, and the construct is the declaration the program wrote."
+desc = "The fannkuch program of the consistency corpus on the SSA lowering: `perm1` is written through a path (`perm1[i] = ...`), a shape the cut does not take at all, refused by name at its own declaration (line 48, column 9). The sentence, the diagnostic's name and its position are pinned, and no fallback to the cell lowering runs."
 kind = "negative"
 case = "../../../cases/consistency/new_values/fannkuch_v1_original.cml"
 args = ["--lowering", "ssa", "${case}", "std::nvm"]
 expect_exit = 1
-expect_output_contains = ["[ssa] not implemented: a `var` written through a path (an element or a field) -- the `var` perm1"]
+expect_diagnostic_name = "SemanticDiag::LoweringNotImplemented"
+expect_diagnostic_file = "fannkuch_v1_original.cml"
+expect_diagnostic_line = 48
+expect_diagnostic_column = 9
+expect_output_contains = ["--lowering ssa does not handle a `var` written through a path (an element or a field) yet: the `var` perm1"]
 
 [[tests]]
 name = "ssa_lowering.exported.not_lowered"
-desc = "An exported top-level `var` of another module on the SSA lowering: `exported.cml` reads and assigns `count` of `counter_lib`, whose declaration is the module's resource, and a value standing for one goes with registering that value on this path -- the migration's last step. So the compilation is refused by name and stops with exit 1. The three lines the compiler prints are pinned whole: the refusal, the internal-error line that repeats the same message, and the sentence that says where the defect is. A class name is what the decision about this step is made on, so half of the message is not enough to read here."
+desc = "An exported top-level `var` of another module on the SSA lowering: `exported.cml` reads and assigns `count` of `counter_lib`, whose declaration is the module's resource, and a value standing for one goes with registering that value on this path -- the migration's last step. The refusal is reported at that declaration, in `counter_lib.cml` line 2 column 12, which is the place the program wrote the shape; the sentence and the diagnostic's name are pinned with it. Nothing falls back to the cell lowering."
 kind = "negative"
 case = "../../../cases/linear/toplevel_var/exported.cml"
 args = ["--lowering", "ssa", "${case}", "std::nvm"]
 expect_exit = 1
-expect_output_contains = ["[ssa] not implemented: an exported value (a `var` at the top level of a module) -- the `var` count", "camel: internal error: [ssa] not implemented: an exported value (a `var` at the top level of a module) -- the `var` count", "This is a defect of the compiler, not an error of the program. No shape the program can write reaches it."]
+expect_diagnostic_name = "SemanticDiag::LoweringNotImplemented"
+expect_diagnostic_file = "counter_lib.cml"
+expect_diagnostic_line = 2
+expect_diagnostic_column = 12
+expect_output_contains = ["--lowering ssa does not handle an exported value (a `var` at the top level of a module) yet: the `var` count"]
+
+[[tests]]
+name = "ssa_lowering.exported.not_a_program_error"
+desc = "The same program the same way without asking for the new lowering: `exported.cml` on the default pipeline must not report the lowering's refusal at all. The refusal is about the option, not about the program -- a program that writes an exported top-level `var` is a program the default lowering builds, so the sentence must be absent here whatever else this run says. The run ends as this program ends, exit 1 with `count` unresolved; this entry reads only the absence of the lowering's sentence."
+kind = "behavior"
+case = "../../../cases/linear/toplevel_var/exported.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 1
+expect_output_not_contains = ["--lowering ssa does not handle"]

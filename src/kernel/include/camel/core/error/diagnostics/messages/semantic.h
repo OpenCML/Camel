@@ -496,6 +496,7 @@ enum class SemanticDiag : uint32_t {
     ReadonlyWriteModifier                          = 0x00021C,
     ObservedReadonlyResource                       = 0x00021D,
     IndexAxisOutOfRange                            = 0x00021E,
+    LoweringNotImplemented                         = 0x00021F,
 
     // Warnings
     IgnoredSideEffect = 0x100002,

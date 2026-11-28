@@ -1,8 +1,5 @@
 #include "ssa_lowering.h"
 
-#include <cstdio>
-#include <stdexcept>
-
 namespace camel::compile::gir {
 
 const char *loweringClassName(LoweringClass kind) {
@@ -23,18 +20,16 @@ const char *loweringClassName(LoweringClass kind) {
     return "an unknown class";
 }
 
-void refuseUnloweredShape(LoweringClass kind, const std::string &where) {
+std::string loweringRefusalMessage(LoweringClass kind, const std::string &where) {
     // The message says both halves: the construct as the program wrote it, and the class of shape
     // the lowering has no answer for. A refusal that named only one of them sends the reader to the
-    // wrong file: "not implemented" alone reads like a missing feature, and the construct alone
-    // reads like a defect in the program.
-    const std::string message =
-        std::string("[ssa] not implemented: ") + loweringClassName(kind) + " -- " + where;
-    std::fprintf(stderr, "%s\n", message.c_str());
-    std::fflush(stderr);
-    // Stopping here is the point: continuing would run the cell lowering behind the reader's back,
-    // and a graph built by the path nobody selected is a default that looks right.
-    throw std::runtime_error(message);
+    // wrong file: the class alone reads like a defect in the program, and the construct alone reads
+    // like a missing feature in the compiler.
+    //
+    // Which lowering answers, the message says by name: a `var` at the top level of a module is a
+    // shape a program writes, and what has no answer for it is this option, not the compiler.
+    return std::string("--lowering ssa does not handle ") + loweringClassName(kind) +
+           " yet: " + where;
 }
 
 } // namespace camel::compile::gir
