@@ -2474,13 +2474,36 @@ node_handle_t Builder::buildBranch(
                     perArm[variable].assign(armList.size(), CarriedArm{});
                 }
                 CarriedArm &arm = perArm[variable][a];
-                // The last write of the arm, and the value it stored: a write's second operand.
-                std::vector<draft_node_ref_t> operands(
-                    normInputsOf(*touched.writerAfter).begin(),
-                    normInputsOf(*touched.writerAfter).end());
-                if (operands.size() >= 2) {
+                // The last write of the arm, and the value it stored. A write written here stores
+                // its value in the operator's second operand; a JOIN stores nothing and hands out
+                // its arms' value, so the JOIN is the value itself. A branch built inside the arm
+                // is that second shape -- its JOIN has the BRCH as its only norm input -- and
+                // reading the stored value as `operands[1]` found nothing, so the arm was taken for
+                // one that wrote nothing: the branch handed out the value the name had before it
+                // and the inner JOIN's value reached no reader (an arm written inside an arm
+                // answered `0 -1 -1` where the program says `0 1 2`; design principles 3.5, a write
+                // inside a branch is the branch's result).
+                //
+                // A LOOP is not one of these, even though a loop's body writing an outer `var` does
+                // reach this point: the loop's value is the state its head carries -- every state
+                // of it, the head's own included -- and not the value the body wrote. Handing the
+                // LOOP in for the write gave `3` where the program says `2` on the shape that has a
+                // branch inside the loop's body, an answer the SSA lowering gives too and which the
+                // program's own text refuses; the loop's carried value is a defect of its own, and
+                // until it is recorded where this scan can read it, this arm stays one that wrote
+                // nothing.
+                const camel::runtime::GCNodeKind writerKind = nodeKindOf(*touched.writerAfter);
+                if (writerKind == camel::runtime::GCNodeKind::Join) {
                     arm.wrote = true;
-                    arm.value = operands[1];
+                    arm.value = nodeIdOf(*touched.writerAfter);
+                } else {
+                    std::vector<draft_node_ref_t> operands(
+                        normInputsOf(*touched.writerAfter).begin(),
+                        normInputsOf(*touched.writerAfter).end());
+                    if (operands.size() >= 2) {
+                        arm.wrote = true;
+                        arm.value = operands[1];
+                    }
                 }
             }
         }
