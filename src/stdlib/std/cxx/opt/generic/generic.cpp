@@ -739,6 +739,21 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t br
                     user == armChainTail) {
                     continue;
                 }
+                // The arm's code becomes the block's code, so the statement that place continued
+                // must run whenever the arm runs. A successor in a nested control region -- the
+                // body of a LOOP written after the branch, an arm of an inner branch -- runs on
+                // that region's own schedule, and chaining it to the arm's tail writes a sync edge
+                // between two blocks: the arm's tail runs with this block and the successor does
+                // not. The commit refuses that graph (design principles 17, 4.1: a node reads only
+                // nodes that run whenever it does), so the branch is left standing instead. The
+                // same reading as `inArmRegion` above: it is the control region a node runs with
+                // that decides, not the region id (`Inline`, `Block` and `Dead` are not control
+                // regions).
+                if (armChainTail != kInvalidNodeRef && draft.alive(armChainTail) &&
+                    controlRegionOf(draft.nodeRegion(user)) !=
+                        controlRegionOf(draft.nodeRegion(armChainTail))) {
+                    continue;
+                }
                 heir = user;
                 ++count;
             }
