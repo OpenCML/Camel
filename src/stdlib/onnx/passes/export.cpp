@@ -785,12 +785,40 @@ OnnxExportPass::apply(const camel::runtime::Program *program, std::ostream &os) 
             options.target      = target_;
             return options;
         };
-        // The body of the stage form: translate what the command line handed the pass (its `f`)
-        // with the same translation `model` uses, write it to `out`, and hand `f` on unchanged
-        // There is no request to look for in the program: the program is
-        // the input, the way it is for every other pass.
-        exportEntry(*context_, program, os, out_, asked(ExportOptions{}));
-        return program;
+        // What is exported is declared in the program, by the export_model call itself, and the
+        // pass looks for that call in the entry graph first. A program that declares nothing is
+        // the other way to export: its `main` is the model, and only then does the whole-translation
+        // path run, with its own check that `main` does nothing but compute. Asking that check
+        // first would refuse the very call that declares the export, so the search comes first.
+        std::vector<Request> requests = collectRequests(*context_, graph, out_);
+        for (Request &request : requests) {
+            request.options = asked(std::move(request.options));
+        }
+        if (requests.empty()) {
+            exportEntry(*context_, program, os, out_, asked(ExportOptions{}));
+            return program;
+        }
+        if (requests.size() > 1 && !out_.empty()) {
+            // Reported at the second call: the first one is what the file name stands for.
+            throw Refusal{
+                requests[1].origin,
+                std::format(
+                    "the parameter out names one model file but the entry graph contains {} "
+                    "onnx.export_model calls",
+                    requests.size())};
+        }
+        std::vector<Model> models;
+        for (const Request &request : requests) {
+            models.push_back(translate(*context_, request));
+        }
+        for (size_t i = 0; i < requests.size(); ++i) {
+            try {
+                writeModelFile(models[i], camel::utils::pathFromUtf8(requests[i].path));
+            } catch (const std::runtime_error &e) {
+                throw Refusal{requests[i].origin, e.what()};
+            }
+            os << std::format("onnx::export_model: wrote {}\n", requests[i].path);
+        }
     } catch (const Refusal &refusal) {
         // Every refusal is located: at the node it names, else at the export_model call it
         // concerns (set where it is raised), else at the entry function.
