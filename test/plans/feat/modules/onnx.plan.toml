@@ -1105,7 +1105,7 @@ expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ParamArgumentUnknown"
 expect_diagnostic_code = "0x030001CD"
 expect_diagnostic_line = 3
-expect_diagnostic_column = 127
+expect_diagnostic_column = 128
 expect_output_contains = ["'dynamic_axes' is not a parameter of 'onnx::export_model'"]
 
 [[tests]]
