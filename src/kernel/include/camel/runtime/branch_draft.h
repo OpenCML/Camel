@@ -21,11 +21,17 @@
  * only then are they known: a front end that makes a branch before its arms are typed starts it
  * early and adds the arms as it writes them. Nothing here needs an exception for that.
  *
- * `finishBranch` is the only exit. A scope that is destroyed without it aborts with the two node
- * ids it left open: a half branch is not a state a draft may be handed on in, and a silent one is
- * worse than a stopped program -- an unfinished branch that is committed computes something else.
- * (`setBrchJoin`, which can still move a `Brch` to another `Join` after the fact, stays for the one
- * fixture that builds a deliberately inconsistent draft to test the encoder.)
+ * `finishBranch` consumes the branch: a branch has one closing, and the handle that holds it is
+ * move-only so that "who closes it" has one answer. The two endings are `finishBranch` and
+ * `discard`; there is no third. `discard` is for a caller that is throwing the whole draft away (a
+ * refusal path), not for skipping a branch: a draft that holds a branch begun and neither closed
+ * nor discarded is refused when it is encoded (see `finishedBranches`), which is the check that
+ * keeps a half branch from reaching a graph.
+ *
+ * `beginBranch(draft, existingJoin)` exists for one shape and one only: a rewrite where the `Join`
+ * has to be made before its `Brch`, because the `Join` is itself a node the walk copies and a
+ * consumer of it may be reached first (stdlib/transforms/rule_expand.cpp). The join is the start
+ * the caller already holds; the close still checks the type, the condition and the arm count.
  */
 
 #pragma once
@@ -39,6 +45,7 @@
 #include <cstdint>
 #include <format>
 #include <source_location>
+#include <type_traits>
 #include <span>
 #include <vector>
 
@@ -69,8 +76,8 @@ template <class Draft> DraftNodeInit snapshotOf(const Draft &draft, gc_node_ref_
 
 } // namespace branch_draft_detail
 
-/// The scope's number in this process, so a report from a destructor can say which branch was left
-/// open as well as which two nodes it left; the other half of that answer is where it was begun.
+/// The branch's number in this process, so a report can say which branch was left open as well as
+/// which two nodes it left; the other half of that answer is where it was begun.
 inline uint64_t nextBranchOrdinal() {
     static std::atomic<uint64_t> next{0};
     return next.fetch_add(1, std::memory_order_relaxed);
@@ -93,75 +100,50 @@ std::vector<gc_node_ref_t> addRegionPorts(Draft &draft, uint32_t region, const T
     return ports;
 }
 
-/// A branch being written: its `Brch`, the `Join` it names, and the arms written so far.
+enum class BranchState : uint8_t { Open, Finished, Discarded };
+
+/// One branch's state, moved where it has to live: onto the stack (in a `BranchScope`), or into a
+/// map for a rewrite whose begin and close are at different points of a walk.
 ///
-/// One scope is one branch and one branch only: it holds two node ids of a draft, so two copies of
-/// it would be two destructors for one pair -- a `finishBranch` that closed the pair would be
-/// followed by a scope reporting it as unfinished, or worse, writing the body a second time. The
-/// copy and the move are deleted for that reason, not for style.
-template <class Draft> class BranchScope {
+/// It is move-only. A copy would be a second claim on one pair of nodes -- two closings, or a
+/// closing followed by a "never closed" report -- so the copy is deleted and the move is the only
+/// way to give the branch to someone else. A handle that is destroyed while still open aborts: a
+/// handle that silently disappears is the third ending this does not have.
+template <class Draft> class BranchHandle {
 public:
-    /// Begins a branch. `join` names a `Join` already in the draft (a rewrite that keeps the node
-    /// and names the branch later); invalid begins one. `location` is where the branch was begun,
-    /// kept so that a branch that is never closed can name the site as well as the nodes.
-    explicit BranchScope(
-        Draft &draft, gc_node_ref_t join           = kInvalidNodeRef,
-        const std::source_location location        = std::source_location::current())
-        : draft_(draft),
-          join_(join != kInvalidNodeRef ? join : draft.addJoinNode(nullptr, kInvalidNodeRef, 0)),
-          brch_(draft.addBrchNode(camel::core::type::Type::Int64(), join_, 0)),
-          ordinal_(nextBranchOrdinal()),
-          location_(location) {}
+    BranchHandle(BranchHandle &&)            = default;
+    BranchHandle &operator=(BranchHandle &&) = default;
+    BranchHandle(const BranchHandle &)            = delete;
+    BranchHandle &operator=(const BranchHandle &) = delete;
 
-    BranchScope(const BranchScope &)            = delete;
-    BranchScope(BranchScope &&)                 = delete;
-    BranchScope &operator=(const BranchScope &) = delete;
-    BranchScope &operator=(BranchScope &&)      = delete;
-
-    ~BranchScope() {
-        GUARD(
-            finished_,
-            std::format(
-                "A branch was begun and never closed (BranchScope::finishBranch): scope #{} begun "
-                "at {}:{} left the Brch {} and the Join {} in the draft as a pair that is not a "
-                "branch.",
-                ordinal_,
-                location_.file_name(),
-                location_.line(),
-                brch_,
-                join_));
+    ~BranchHandle() {
+        if (state_ != BranchState::Open) {
+            return;
+        }
+        reportOpen(
+            "A branch was begun and never closed (finishBranch) or given up (discard): the handle "
+            "died with the branch open, so the draft holds a pair that is not a branch");
     }
 
     /// The `Brch` of the pair: the arms belong to it, and its condition is wired at the close.
     gc_node_ref_t brch() const { return brch_; }
     /// The `Join` of the pair: what the arms' results land in.
     gc_node_ref_t join() const { return join_; }
+    BranchState state() const { return state_; }
 
     /// Opens the next arm's region in `outer`, in arm order, and returns it: the caller writes the
     /// arm's nodes into it and hands back what the arm yields with `setArmResult`.
     uint32_t addArm(uint32_t outer) {
-        GUARD(
-            !finished_,
-            std::format(
-                "addArm after finishBranch on the same branch (scope #{}, Brch {}, Join {}).",
-                ordinal_,
-                brch_,
-                join_));
+        requireOpen("addArm");
         const uint32_t index  = static_cast<uint32_t>(armRegions_.size());
-        const uint32_t region = draft_.addRegion(GCRegionKind::Arm, outer, brch_, index);
+        const uint32_t region = draft_->addRegion(GCRegionKind::Arm, outer, brch_, index);
         armRegions_.push_back(region);
         return region;
     }
 
     /// What the arm whose region is `arm` yields.
     void setArmResult(uint32_t arm, gc_node_ref_t result) {
-        GUARD(
-            !finished_,
-            std::format(
-                "setArmResult after finishBranch on the same branch (scope #{}, Brch {}, Join {}).",
-                ordinal_,
-                brch_,
-                join_));
+        requireOpen("setArmResult");
         for (size_t at = 0; at < armRegions_.size(); ++at) {
             if (armRegions_[at] == arm) {
                 if (armResults_.size() <= at) {
@@ -181,32 +163,13 @@ public:
                 brch_));
     }
 
-    /// Gives the branch up: for a caller that is abandoning the whole draft, which is what a
-    /// refusal path does -- it answers "no" and the graph it was writing is dropped, so there is no
-    /// branch to finish and nothing to hand anywhere. The pair stays in the draft unpaired; a draft
-    /// that holds one must not be committed, and the commit-time check refuses it. That check is
-    /// what keeps this from being a quiet way out: `discard` is the sentence "this draft is dead",
-    /// not "this branch is optional".
-    void discard() {
-        GUARD(
-            !finished_,
-            std::format(
-                "discard after finishBranch on the same branch (scope #{}, Brch {}, Join {}).",
-                ordinal_,
-                brch_,
-                join_));
-        finished_  = true;
-        discarded_ = true;
-    }
-    /// Whether the branch was given up rather than closed (a refusal path, see `discard`).
-    bool discarded() const { return discarded_; }
-
     /// The only close: names the pair, writes the arms' results into the `Join`, and returns it.
     /// `joinType` is what the arms write (the caller synthesises it when it is not the source
     /// value's); `condition` is what chooses the arm, wired into the `Brch` only when it is named.
+    /// Consumes the handle: after this it is neither open nor usable.
     gc_node_ref_t finishBranch(
         camel::core::type::Type *joinType, gc_node_ref_t condition = kInvalidNodeRef) {
-        GUARD(!finished_, "finishBranch called twice on the same branch.");
+        requireOpen("finishBranch");
         GUARD(joinType != nullptr, "finishBranch without a type for the Join.");
         GUARD(!armRegions_.empty(), "finishBranch on a branch with no arm: armCount == 0.");
         GUARD(
@@ -226,7 +189,7 @@ public:
         // The `Brch` names the `Join` and the number of arms: the two are written together, so a
         // reader of either sees one branch.
         const GCBrchBody brchBody{.join = join_, .armCount = armCount};
-        DraftNodeInit brchInit = branch_draft_detail::snapshotOf(draft_, brch_);
+        DraftNodeInit brchInit = branch_draft_detail::snapshotOf(*draft_, brch_);
         brchInit.payload       = std::span<const std::byte>(
             reinterpret_cast<const std::byte *>(&brchBody), sizeof(brchBody));
         const std::array<gc_node_ref_t, 1> conditionInput{condition};
@@ -234,21 +197,21 @@ public:
             brchInit.normInputs =
                 std::span<const gc_node_ref_t>(conditionInput.data(), conditionInput.size());
         }
-        draft_.rewriteNode(brch_, brchInit);
+        draft_->rewriteNode(brch_, brchInit);
 
         // The `Join` is the type the arms write, names the `Brch`, and takes their results. A
         // `Join` begun without a type has no value slot yet, and a type without a slot is a node
         // whose value the runtime cannot carry: the slot is taken here, with the type, before the
         // rewrite that states both. (`setNodeDataType` alone is not enough -- it writes the header
-        // and leaves the node with no slot.)
+        // and leaves the node with no slot; `src/kernel/runtime/draft_construct.cpp:536`.)
         const GCJoinBody joinBody{.brch = brch_, .armCount = armCount};
-        DraftNodeInit joinInit = branch_draft_detail::snapshotOf(draft_, join_);
+        DraftNodeInit joinInit = branch_draft_detail::snapshotOf(*draft_, join_);
         // A `Join` begun on a node the caller already holds (a rewrite that reuses the node the
         // branch's value was going to be written into) is that node only in id: the close is what
         // makes it a `Join`, so the kind is written here and not taken from the snapshot.
         joinInit.kind = GCNodeKind::Join;
         if (joinInit.dataIndex == 0 && joinType != nullptr) {
-            joinInit.dataIndex = draft_.allocateRuntimeSlot(joinType);
+            joinInit.dataIndex = draft_->allocateRuntimeSlot(joinType);
         }
         joinInit.dataType = joinType;
         joinInit.payload  = std::span<const std::byte>(
@@ -256,22 +219,111 @@ public:
         const std::array<gc_node_ref_t, 1> joinInput{brch_};
         joinInit.normInputs = std::span<const gc_node_ref_t>(joinInput.data(), joinInput.size());
         joinInit.withInputs = armResults_;
-        draft_.rewriteNode(join_, joinInit);
+        draft_->rewriteNode(join_, joinInit);
 
-        finished_ = true;
+        // The property the encoder asks for: a `Brch`'s join was written by a close, not by
+        // someone reaching into the draft. `finishedBranches` is what it reads.
+        draft_->noteFinishedBranch(brch_, join_);
+        state_ = BranchState::Finished;
         return join_;
     }
 
+    /// Gives the branch up. Its one legal use: the caller is abandoning the whole draft, which is
+    /// what a refusal path does -- it answers "no" and the graph it was writing is dropped, so
+    /// there is no branch to finish and nothing to hand anywhere. It is not "skip this branch":
+    /// the pair stays in the draft unpaired, and a draft that holds one is refused when encoded,
+    /// so `discard` is the sentence "this draft is dead", never "this branch is optional".
+    void discard() {
+        requireOpen("discard");
+        state_ = BranchState::Discarded;
+    }
+
 private:
-    Draft &draft_;
+    template <class D>
+    friend BranchHandle<D>
+    beginBranch(D &draft, gc_node_ref_t existingJoin, std::source_location location);
+
+    BranchHandle(
+        Draft &draft, gc_node_ref_t join, uint64_t ordinal, std::source_location location)
+        : draft_(&draft),
+          join_(join != kInvalidNodeRef ? join : draft.addJoinNode(nullptr, kInvalidNodeRef, 0)),
+          brch_(draft.addBrchNode(camel::core::type::Type::Int64(), join_, 0)),
+          ordinal_(ordinal),
+          location_(location) {}
+
+    void requireOpen(const char *what) const {
+        GUARD(
+            state_ == BranchState::Open,
+            std::format(
+                "{} on a branch that was already closed: the handle is the closing's only claim, "
+                "and it was {} (scope #{}, Brch {}, Join {}).",
+                what,
+                state_ == BranchState::Finished ? "finished" : "discarded",
+                ordinal_,
+                brch_,
+                join_));
+    }
+
+    [[noreturn]] void reportOpen(const char *head) const {
+        GUARD(
+            false,
+            std::format(
+                "{}: scope #{} begun at {}:{} left the Brch {} and the Join {} in the draft.",
+                head,
+                ordinal_,
+                location_.file_name(),
+                location_.line(),
+                brch_,
+                join_));
+    }
+
+    Draft *draft_;
     gc_node_ref_t join_;
     gc_node_ref_t brch_;
     std::vector<uint32_t> armRegions_;
     std::vector<gc_node_ref_t> armResults_;
     uint64_t ordinal_;
     std::source_location location_;
-    bool finished_  = false;
-    bool discarded_ = false;
+    BranchState state_ = BranchState::Open;
+};
+
+/// Begins a branch: the pair exists (a `Join` made now, or `existingJoin` when the Join has to exist
+/// before its branch), no arm is named yet. Move the handle where it has to live; close it once.
+template <class Draft>
+BranchHandle<Draft> beginBranch(
+    Draft &draft, gc_node_ref_t existingJoin            = kInvalidNodeRef,
+    const std::source_location location                 = std::source_location::current()) {
+    return BranchHandle<Draft>(draft, existingJoin, nextBranchOrdinal(), location);
+}
+
+/// The same three steps, for a branch that lives on the stack for its whole life: a handle that is
+/// destroyed open reports it (the handle's destructor is the only place that does).
+template <class Draft> class BranchScope {
+public:
+    explicit BranchScope(
+        Draft &draft, gc_node_ref_t join           = kInvalidNodeRef,
+        const std::source_location location        = std::source_location::current())
+        : handle_(beginBranch(draft, join, location)) {}
+
+    BranchScope(const BranchScope &)            = delete;
+    BranchScope(BranchScope &&)                 = delete;
+    BranchScope &operator=(const BranchScope &) = delete;
+    BranchScope &operator=(BranchScope &&)      = delete;
+
+    gc_node_ref_t brch() const { return handle_.brch(); }
+    gc_node_ref_t join() const { return handle_.join(); }
+    uint32_t addArm(uint32_t outer) { return handle_.addArm(outer); }
+    void setArmResult(uint32_t arm, gc_node_ref_t result) {
+        handle_.setArmResult(arm, result);
+    }
+    gc_node_ref_t finishBranch(
+        camel::core::type::Type *joinType, gc_node_ref_t condition = kInvalidNodeRef) {
+        return handle_.finishBranch(joinType, condition);
+    }
+    void discard() { handle_.discard(); }
+
+private:
+    BranchHandle<std::remove_reference_t<Draft>> handle_;
 };
 
 } // namespace camel::runtime

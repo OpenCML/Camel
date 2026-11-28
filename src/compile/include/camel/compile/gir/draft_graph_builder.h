@@ -162,6 +162,15 @@ class DraftGraphBuilder {
     runtime::DraftNodeRef addAccsNode(camel::core::type::Type *type, std::string key);
     runtime::DraftNodeRef addBrchNode(
         camel::core::type::Type *type, runtime::DraftNodeRef joinNode, runtime::gc_cnt_t armCount);
+    /// The branch-editing primitive's record (`camel/runtime/branch_draft.h`): a `Brch` whose join
+    /// a close wrote. Forwarded so a compile graph is asked the same question as a runtime draft.
+    void noteFinishedBranch(runtime::gc_node_ref_t brch, runtime::gc_node_ref_t join) {
+        draft().noteFinishedBranch(brch, join);
+    }
+    const std::vector<std::pair<runtime::gc_node_ref_t, runtime::gc_node_ref_t>> &
+    finishedBranches() const {
+        return draft().finishedBranches();
+    }
     runtime::DraftNodeRef addJoinNode(
         camel::core::type::Type *type, runtime::DraftNodeRef brchNode, runtime::gc_cnt_t armCount);
     runtime::DraftNodeRef

@@ -29,7 +29,9 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cstring>
 #include <format>
+#include <stdexcept>
 #include <mutex>
 #include <queue>
 #include <unordered_set>
@@ -477,7 +479,49 @@ GCGraph *encodeDraftGraph(
     const camel::core::context::context_ptr_t &context, const RuntimeDraftIdentity &identity,
     const GraphTransaction &transaction, const Program *program, GCGraph *target, size_t bytes) {
     const auto &draft         = transaction.graph();
-    TupleType *staticDataType = draftStaticDataType(transaction, identity.sourceGraph);
+    TupleType *staticDataType = draftStaticDataType(transaction, identity.sourceGraph);    // Every `Brch` the draft holds must be a branch a close wrote: the pair's join is recorded by
+    // the editing primitive's `finishBranch` (`camel/runtime/branch_draft.h`), and a pair begun and
+    // neither closed nor given up -- or given up with `discard` and then handed on anyway -- is
+    // refused here, naming the graph and the two nodes. This is the check that keeps "the only two
+    // endings" from being a claim about the callers instead of a fact about the graph.
+    {
+        // A draft that names no finished branch is a graph written before the primitive reached
+        // every site that makes one (the front end's placeholder path is the last); it is not
+        // asked yet, and the condition goes when that path is converted. A draft that names any is
+        // asked about every `Brch` it holds: the two must not be true at once for one graph.
+        const auto &finishedPairs = draft.finishedBranches();
+        if (!finishedPairs.empty()) {
+        for (gc_node_ref_t ref = 0; ref < draft.nodeSlotCount(); ++ref) {
+            const DraftNodeHeader *header = draft.header(ref);
+            if (header == nullptr || header->kind != GCNodeKind::Brch) {
+                continue;
+            }
+            const std::span<const std::byte> payload = draft.payloadOf(ref);
+            if (payload.size() < sizeof(GCBrchBody)) {
+                continue;
+            }
+            GCBrchBody body{};
+            std::memcpy(&body, payload.data(), sizeof(body));
+            bool closed = false;
+            for (const auto &pair : finishedPairs) {
+                if (pair.first == ref && pair.second == body.join) {
+                    closed = true;
+                    break;
+                }
+            }
+            if (!closed) {
+                throw std::runtime_error(
+                    std::format(
+                        "graph '{}' holds a Brch {} whose join {} was not written by a branch's "
+                        "close: it is a branch begun and neither finished nor given up.",
+                        identity.sourceGraph != nullptr ? identity.sourceGraph->name()
+                                                       : std::string{"<built>"},
+                        ref,
+                        body.join));
+            }
+        }
+        }
+    }
 
     const std::vector<GraphId> dependencies = collectDraftDependencyGraphs(transaction);
     const std::vector<GraphId> subGraphs(draft.subGraphs().begin(), draft.subGraphs().end());

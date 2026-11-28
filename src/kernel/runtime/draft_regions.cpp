@@ -60,6 +60,13 @@ uint32_t GraphDraft::addInlineRegion(uint32_t parent, GraphId callee, gc_node_re
     return id;
 }
 
+void GraphDraft::noteFinishedBranch(gc_node_ref_t brch, gc_node_ref_t join) {
+    finishedBranches_.emplace_back(brch, join);
+}
+
+const std::vector<std::pair<gc_node_ref_t, gc_node_ref_t>> &GraphDraft::finishedBranches() const {
+    return finishedBranches_;
+}
 void GraphDraft::setBrchJoin(gc_node_ref_t brch, gc_node_ref_t join) {
     noteOriginalNode(brch);
     ++mutations_;

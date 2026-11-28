@@ -1,6 +1,7 @@
 // Copyright (c) the OpenCML Organization
 // SPDX-License-Identifier: MIT
 
+#include "camel/runtime/branch_draft.h"
 #include "rule_expand.h"
 
 #include "graph/graph_view.h"
@@ -1074,10 +1075,11 @@ gc_node_ref_t expandRuleRightSide(
     // A branch's Join is made before the copy walks it, and its head is wired after: an arm yields
     // a value, the Join is where that value lands, and the Brch that chooses the arm is wired to
     // the condition -- a value of the region the branch stands in, which the walk may not have
-    // reached when it meets the Brch. This is the shape the other two writers of a branch in this
-    // tree build (`split.cpp#buildHalfBranch`, and `jvp.cpp`'s lift): the Join is made first and
-    // names the Brch, then the Join is rewritten to take the Brch and the arms' results.
-    std::unordered_map<gc_node_ref_t, gc_node_ref_t> joinOfBrch; // a body Brch -> the Join it names
+    // reached when it meets the Brch. That is the one shape `beginBranch(draft, existingJoin)` is
+    // for (`camel/runtime/branch_draft.h`): the Join is a node the walk copies, and a consumer of it
+    // may be reached before the Brch, so the branch has to begin with the Join already made. The
+    // close still checks the type, the condition and the arm count.
+    std::unordered_map<gc_node_ref_t, rt::BranchHandle<std::remove_reference_t<decltype(draft)>>> branchOfBrch;
     for (gc_node_ref_t ref = 0; ref < body->nodeCount(); ++ref) {
         const rt::GCNode *brch = body->node(ref);
         if (brch == nullptr || brch->kind != rt::GCNodeKind::Brch) {
@@ -1091,9 +1093,15 @@ gc_node_ref_t expandRuleRightSide(
         if (join == nullptr) {
             continue;
         }
-        joinOfBrch[ref] =
-            draft.addJoinNode(join->dataType(), rt::kInvalidNodeRef, brchBody->armCount);
+        branchOfBrch.try_emplace(ref, rt::beginBranch(draft));
     }
+    // Every exit that leaves the walk with a branch begun and not closed has to give the branch up
+    // (`discard`): the draft it was writing is dropped, so there is no branch to close.
+    const auto discardBranches = [&]() {
+        for (auto &entry : branchOfBrch) {
+            entry.second.discard();
+        }
+    };
     // Where a node of a region is written: the region a branch made for its arm. A node of a region
     // no branch made waits for the branch that owns it, like a node whose input is not copied yet.
     std::unordered_map<uint32_t, uint32_t> dstRegionOf;
@@ -1373,27 +1381,25 @@ gc_node_ref_t expandRuleRightSide(
                 // condition is the branch's one ordinary input; it is a value of the region the
                 // branch stands in, so it is copied before the branch and read, never rewritten.
                 const auto *brchBody = body->nodeBodyAs<rt::GCBrchBody>(ref);
-                const auto joinAt    = joinOfBrch.find(ref);
-                if (brchBody == nullptr || joinAt == joinOfBrch.end()) {
+                const auto branchAt = branchOfBrch.find(ref);
+                if (brchBody == nullptr || branchAt == branchOfBrch.end()) {
                     why = "the rule's right side has a branch with no join";
+                    discardBranches();
                     return rt::kInvalidNodeRef;
                 }
                 const auto conditionInputs = body->normInputsOf(ref);
                 if (conditionInputs.size() != 1) {
                     why = "the rule's right side has a branch that names no single condition";
+                    discardBranches();
                     return rt::kInvalidNodeRef;
                 }
                 const auto condition = copied.find(conditionInputs.front());
                 if (condition == copied.end()) {
+                    // Not an exit: the branch is still open and the walk comes back to it.
                     blocked = true;
                     continue;
                 }
-                const gc_node_ref_t madeBrch = draft.addBrchNode(
-                    camel::core::type::Type::Int64(),
-                    joinAt->second,
-                    brchBody->armCount);
-                const std::array<gc_node_ref_t, 1> conditionInput{condition->second};
-                draft.setNormInputs(madeBrch, std::span<const gc_node_ref_t>(conditionInput));
+                const gc_node_ref_t madeBrch = branchAt->second.brch();
                 copied[ref] = madeBrch;
                 // Each arm is a region of the body, taken from the branch's own record of them: the
                 // region this Brch owns whose index is the arm's number. The region is made here
@@ -1403,9 +1409,10 @@ gc_node_ref_t expandRuleRightSide(
                     if (srcArm == 0) {
                         why = "the rule's right side has a branch whose arm " +
                               std::to_string(arm + 1) + " is no region of the rule";
+                        discardBranches();
                         return rt::kInvalidNodeRef;
                     }
-                    dstRegionOf[srcArm] = draft.addRegion(rt::GCRegionKind::Arm, 0, madeBrch, arm);
+                    dstRegionOf[srcArm] = branchAt->second.addArm(0);
                 }
                 break;
             }
@@ -1415,8 +1422,9 @@ gc_node_ref_t expandRuleRightSide(
                 // is wired once every arm has a value to hand it.
                 const auto *joinBody = body->nodeBodyAs<rt::GCJoinBody>(ref);
                 if (joinBody == nullptr || joinBody->brch == rt::kInvalidNodeRef ||
-                    joinOfBrch.find(joinBody->brch) == joinOfBrch.end()) {
+                    branchOfBrch.find(joinBody->brch) == branchOfBrch.end()) {
                     why = "the rule's right side has a join with no branch";
+                    discardBranches();
                     return rt::kInvalidNodeRef;
                 }
                 const auto brchAt = copied.find(joinBody->brch);
@@ -1441,31 +1449,24 @@ gc_node_ref_t expandRuleRightSide(
                     blocked = true;
                     continue;
                 }
-                const gc_node_ref_t madeJoin      = joinOfBrch.at(joinBody->brch);
-                const rt::DraftNodeHeader *header = draft.header(madeJoin);
-                rt::DraftNodeInit init;
-                init.dataIndex    = header->dataIndex;
-                init.dataType     = header->dataType;
-                init.kind         = rt::GCNodeKind::Join;
-                init.runtimeFlags = header->runtimeFlags;
-                init.origin       = header->origin;
-                init.permissions  = header->permissions;
-                init.attrs        = header->attrs;
-                init.region       = header->region;
-                init.name         = header->name;
-                const rt::GCJoinBody joinBodyRecord{
-                    .brch     = brchAt->second,
-                    .armCount = joinBody->armCount};
-                init.payload = std::span<const std::byte>(
-                    reinterpret_cast<const std::byte *>(&joinBodyRecord),
-                    sizeof(joinBodyRecord));
-                init.normInputs = std::span<const gc_node_ref_t>(&brchAt->second, 1);
-                init.withInputs = armResults;
-                draft.rewriteNode(madeJoin, init);
-                copied[ref] = madeJoin;
+                auto branchAt = branchOfBrch.find(joinBody->brch);
+                for (uint32_t arm = 0; arm < joinBody->armCount; ++arm) {
+                    const uint32_t srcArm = armRegionOfBody(joinBody->brch, arm);
+                    const uint32_t dstArm = srcArm == 0 ? 0 : dstRegionOf[srcArm];
+                    GUARD(
+                        dstArm != 0,
+                        "the rule's right side has a branch whose arm has no region to close.");
+                    branchAt->second.setArmResult(dstArm, armResults[arm]);
+                }
+                // The condition of the copy: the same value the Brch case read, already copied --
+                // the branch's close is where it is wired, with the type and the arm count.
+                const auto conditionInputs = body->normInputsOf(joinBody->brch);
+                const auto condition       = copied.find(conditionInputs.front());
+                copied[ref] = branchAt->second.finishBranch(body->node(ref)->dataType(), condition->second);
                 break;
             }
             default:
+                discardBranches();
                 why = std::string(
                           "the rule's right side is not a straight line of computations: node ") +
                       std::to_string(ref) + " kind " +
