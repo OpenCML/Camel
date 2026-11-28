@@ -76,8 +76,8 @@ namespace {
 using camel::execute::makePass;
 using camel::execute::PassKernel;
 
-const PassKernel bytecodeDumpKernel("std::fvm::bytecode", makePass<BytecodeDumpPass>());
+const PassKernel bytecodeDumpKernel("std:fvm::bytecode", makePass<BytecodeDumpPass>());
 const PassKernel
-    linkedBytecodeDumpKernel("std::fvm::linked_bytecode", makePass<LinkedBytecodeDumpPass>());
+    linkedBytecodeDumpKernel("std:fvm::linked_bytecode", makePass<LinkedBytecodeDumpPass>());
 
 } // namespace

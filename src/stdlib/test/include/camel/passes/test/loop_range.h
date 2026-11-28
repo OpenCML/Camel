@@ -25,8 +25,8 @@
 
 #include "camel/execute/pass/opt.h"
 
-inline constexpr const char *kBreakLoopRangeTestPass       = "test::break_loop_range";
-inline constexpr const char *kInterleaveLoopRangeTestPass = "test::interleave_loop_range";
+inline constexpr const char *kBreakLoopRangeTestPass      = "test:break_loop_range";
+inline constexpr const char *kInterleaveLoopRangeTestPass = "test:interleave_loop_range";
 
 /// The wait a loop carries, put back after the loop's piece.
 class BreakLoopRangeTestPass : public RuntimeGraphRewritePass {

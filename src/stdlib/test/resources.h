@@ -24,7 +24,7 @@
 
 #include "camel/execute/pass/opt.h"
 
-inline constexpr const char *kResourcesTestPass = "test::resources";
+inline constexpr const char *kResourcesTestPass = "test:resources";
 
 class ResourcesTestPass : public RuntimeGraphRewritePass {
   public:

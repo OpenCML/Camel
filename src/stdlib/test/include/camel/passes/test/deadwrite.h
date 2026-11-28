@@ -11,7 +11,7 @@
 #pragma once
 #include "camel/execute/pass/opt.h"
 
-inline constexpr const char *kDeadWriteTestPass = "test::deadwrite";
+inline constexpr const char *kDeadWriteTestPass = "test:deadwrite";
 class DeadWriteTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;

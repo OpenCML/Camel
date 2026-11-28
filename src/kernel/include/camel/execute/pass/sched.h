@@ -36,6 +36,12 @@ class NopPass : public GraphSchedulePass {
     /// (`src/stdlib/std/nop/nop.cpp`) and `passListEndsWithoutExecuting`, which answers for a
     /// pipeline before any pass can be built. A rename moves both, so the two cannot disagree.
     static constexpr const char *kName = "std::nop";
+    /// The URI the operator table files the kernel under, beside `kName` because it is the same
+    /// pass in the other spelling the two readers use: a registration writes the URI, and
+    /// `passListEndsWithoutExecuting` compares the name a pipeline wrote. The declaration is the
+    /// one place the two meet; `std.cml` writes no `#op` for this pass, so its operator is its own
+    /// `module:name` (`std` + `nop`, pass_declarations.h, `operatorUriOf` in pass.cpp).
+    static constexpr const char *kUri = "std:nop";
 
     NopPass(const camel::core::context::context_ptr_t &ctx) : GraphSchedulePass(ctx) {};
     virtual ~NopPass() = default;

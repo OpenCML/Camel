@@ -82,6 +82,12 @@ namespace camel::ops {
 struct Record;
 } // namespace camel::ops
 
+/// `camel/execute/pass/params.h` defines it, in the global namespace where the pass layer's
+/// declarations live. The operator table holds a handle to a pass's kernel and names the type here
+/// rather than including the pass headers: what implements an operator's pass belongs to the
+/// operator's entry, and that is the one edge this table takes from the pass layer.
+struct PassDescriptor;
+
 namespace camel::core::context {
 class Context;
 } // namespace camel::core::context
@@ -581,6 +587,29 @@ class OperatorTable {
     /// The operators declared to read tag facts, in the order their ids were seated.
     std::vector<std::string_view> tagReadingOperators() const;
 
+    // ---- The implementation of a pass ------------------------------------------------------
+    //
+    // A pass is a function of the standard library (design principles 9.3) and it is an operator
+    // like any other: its name, documentation and parameters are one body-less declaration in
+    // `stdlib/<module>.cml`, and what C++ contributes is the function that makes it. That function
+    // is held **here**, on the operator's entry -- beside the operator's traits, rule, semantics
+    // and tag-reading flag -- so a pass has one entry and there is no registry of implementations
+    // beside the table. A reader that holds the operator id asks by id and does not spell the name
+    // again. The entry keeps a handle, not a copy: the descriptor is made once, at registration.
+
+    /// Records the kernel of the pass registered as `operatorUri`: the operator's URI (`std:opt`,
+    /// `std:cxx::cse`), the identity a call of the pass carries, filed on the operator's entry.
+    void
+    recordPassKernel(std::string_view operatorUri, std::shared_ptr<const ::PassDescriptor> kernel);
+
+    /// The kernel recorded for the operator `id`, or null when nothing registered one: the
+    /// operator is not a pass, or the pass it names has no implementation.
+    std::shared_ptr<const ::PassDescriptor> passKernelOf(OperId id) const;
+
+    /// Every operator that has a kernel, in the order their ids were seated. The help listing of
+    /// the passes a module contributed reads this instead of keeping a list of registrations.
+    std::vector<OperId> passKernelOperators() const;
+
     // ---- What the result is, when it is not a value of the operator's own ---------------------
     //
     // The operator's result is a value one of its operands already holds instead of a value the
@@ -951,6 +980,10 @@ class OperatorTable {
         /// The operator is a pass that reads tag facts (declareReadsTags): the tag registry's
         /// `isReader` answers from here, and no separate list of readers is kept beside it.
         bool readsTags = false;
+        /// The kernel of the pass this operator is (recordPassKernel), or null when the operator
+        /// is not a pass or nothing implemented it. A handle, not a copy: the descriptor is made
+        /// once, at registration.
+        std::shared_ptr<const ::PassDescriptor> passKernel;
         /// The operator answers a value an operand already holds (declareHandsOnOperandValue):
         /// the element read hands on the slot the array holds. `handsOnOnlyOutsideArrays` says
         /// that holds only when the result is not an array -- a row of a higher-rank value is a

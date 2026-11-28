@@ -78,7 +78,7 @@ class HandleProbePass final : public GraphIRPass {
 
 void registerHandleProbePass() {
     // A test-only pass: reachable by name and in no pipeline, which is the whole switch.
-    registerModulePass("graph::probe_handle", [](const camel::core::context::context_ptr_t &ctx) {
+    registerModulePass("graph:probe_handle", [](const camel::core::context::context_ptr_t &ctx) {
         return std::make_unique<HandleProbePass>(ctx);
     });
 }

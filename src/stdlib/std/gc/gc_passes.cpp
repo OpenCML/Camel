@@ -256,23 +256,21 @@ class GcViewsEscapePass final : public GraphIRPass {
 using camel::execute::makePass;
 using camel::execute::PassKernel;
 
-const PassKernel gcSnapshotKernel("std::gc::snapshot", makePass<GcSnapshotPass>());
-const PassKernel gcVerifyKernel("std::gc::verify", makePass<GcVerifyPass>());
-const PassKernel gcMinorKernel("std::gc::minor", makePass<GcMinorPass>());
-const PassKernel gcMajorKernel("std::gc::major", makePass<GcMajorPass>());
-const PassKernel gcConfigKernel("std::gc::config", makePass<GcConfigPass>());
-const PassKernel gcSummaryKernel("std::gc::summary", makePass<GcSummaryPass>());
-const PassKernel gcBlocksKernel("std::gc::blocks", makePass<GcBlocksPass>());
-const PassKernel gcViewsKernel("std::gc::views", makePass<GcViewsPass>());
-const PassKernel gcViewsEscapeKernel("std::gc::views_escape", makePass<GcViewsEscapePass>());
-const PassKernel gcRememberedSetKernel(
-    "std::gc::remembered_set", makePass<GcRememberedSetPass>());
-const PassKernel gcForeignResourceKernel(
-    "std::gc::foreign_resource", makePass<GcForeignResourcePass>());
-const PassKernel gcPoisonKernel("std::gc::poison", makePass<GcPoisonPass>());
-const PassKernel gcTupleMembersKernel("std::gc::tuple_members", makePass<GcTupleMembersPass>(true));
-const PassKernel gcTupleMembersAgreeKernel(
-    "std::gc::tuple_members_agree",
-    makePass<GcTupleMembersPass>(false));
+const PassKernel gcSnapshotKernel("std:gc::snapshot", makePass<GcSnapshotPass>());
+const PassKernel gcVerifyKernel("std:gc::verify", makePass<GcVerifyPass>());
+const PassKernel gcMinorKernel("std:gc::minor", makePass<GcMinorPass>());
+const PassKernel gcMajorKernel("std:gc::major", makePass<GcMajorPass>());
+const PassKernel gcConfigKernel("std:gc::config", makePass<GcConfigPass>());
+const PassKernel gcSummaryKernel("std:gc::summary", makePass<GcSummaryPass>());
+const PassKernel gcBlocksKernel("std:gc::blocks", makePass<GcBlocksPass>());
+const PassKernel gcViewsKernel("std:gc::views", makePass<GcViewsPass>());
+const PassKernel gcViewsEscapeKernel("std:gc::views_escape", makePass<GcViewsEscapePass>());
+const PassKernel gcRememberedSetKernel("std:gc::remembered_set", makePass<GcRememberedSetPass>());
+const PassKernel
+    gcForeignResourceKernel("std:gc::foreign_resource", makePass<GcForeignResourcePass>());
+const PassKernel gcPoisonKernel("std:gc::poison", makePass<GcPoisonPass>());
+const PassKernel gcTupleMembersKernel("std:gc::tuple_members", makePass<GcTupleMembersPass>(true));
+const PassKernel
+    gcTupleMembersAgreeKernel("std:gc::tuple_members_agree", makePass<GcTupleMembersPass>(false));
 
 } // namespace

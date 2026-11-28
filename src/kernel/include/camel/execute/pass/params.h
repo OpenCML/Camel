@@ -164,20 +164,25 @@ struct PassDescriptor {
 /// Wraps a factory of a pass without parameters.
 PassDescriptor passWithoutParameters(PassFactory factory);
 
-/// Registers the implementation of a pass under its function path (`<module>::<pass>`): the
-/// core's kernels under `std::`, a module's under its own name. The declaration of the pass, with
-/// its documentation and parameters, is the module's `.cml` file; the core registers its kernels
-/// through the same path, so there is one registry of implementations and no separate pass
-/// registry.
-void registerModulePass(const std::string &path, PassDescriptor descriptor);
-
-/// The implementation registered for the operator `pass`, or nullopt when nothing registered one:
-/// the pass the operator names is a declaration the core has no kernel for.
+/// Registers the implementation of a pass under the **operator's URI** (`std:opt`, `std:cxx::cse`,
+/// `tensor:fuse`), not the source name a pipeline writes: the name, documentation and parameters
+/// are the module's declaration, and the declaration is the one place a name and a URI meet
+/// (`#op('module:name')`). A pass no declaration covers -- a test-only pass, a pass written in
+/// Camel -- names its operator by its own `module:name`.
 ///
-/// The registry is keyed by the operator (`OperId`), the identity a call of the function carries, so
-/// a reader that already holds an id -- the pipeline resolving a written name once, a program
-/// calling a pass as a function -- asks here without spelling the name again.
-std::optional<PassDescriptor> findPassKernel(camel::core::OperId pass);
+/// The kernel is recorded on the operator's entry (`OperatorTable::recordPassKernel`), so there is
+/// one table of what an operator is and no registry of implementations beside it.
+void registerModulePass(const std::string &operatorUri, PassDescriptor descriptor);
+
+/// The kernel recorded for the operator `pass`, or null when nothing registered one: the pass the
+/// operator names is a declaration the core has no implementation for.
+///
+/// The kernel is a field of the operator's entry (`OperatorTable::passKernelOf`), keyed by the
+/// operator (`OperId`) -- the identity a call of the function carries, so a reader that already
+/// holds an id (the pipeline resolving a written name once, a program calling a pass as a function)
+/// asks by id and does not spell the name again. There is no registry of implementations beside the
+/// operator table.
+std::shared_ptr<const PassDescriptor> passKernelOf(camel::core::OperId pass);
 
 /// Splits a comma-separated pass list (`--passes std::opt safe_fp=true,std::fvm`) at the commas
 /// outside string literals. Entries are trimmed; empty ones are dropped.

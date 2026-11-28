@@ -23,12 +23,12 @@
 
 #include "camel/execute/pass/opt.h"
 
-inline constexpr const char *kDropCallArgumentPass = "test::drop_call_argument";
-inline constexpr const char *kLeakBranchArmPass    = "test::leak_branch_arm";
-inline constexpr const char *kShareBranchArmPass   = "test::share_branch_arm";
-inline constexpr const char *kOrderOnlyEffectPass  = "test::order_only_effect";
-inline constexpr const char *kRecalleeArityPass    = "test::recallee_arity";
-inline constexpr const char *kRecalleeTypePass     = "test::recallee_type";
+inline constexpr const char *kDropCallArgumentPass = "test:drop_call_argument";
+inline constexpr const char *kLeakBranchArmPass    = "test:leak_branch_arm";
+inline constexpr const char *kShareBranchArmPass   = "test:share_branch_arm";
+inline constexpr const char *kOrderOnlyEffectPass  = "test:order_only_effect";
+inline constexpr const char *kRecalleeArityPass    = "test:recallee_arity";
+inline constexpr const char *kRecalleeTypePass     = "test:recallee_type";
 
 /// TEST-ONLY: strips every edge an effect stands on except its order edges, so the effect is kept
 /// in the graph by an order edge alone. An order edge orders two nodes that both run; it does not

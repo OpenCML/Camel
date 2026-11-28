@@ -414,6 +414,26 @@ Camel favours immutability: `var` and assignment are only an opening left for co
 
 **The operators of the standard library return new values and do not change their arguments** (design principles 11.3): `append`, `extend`, `apply`, the `sort` of the `array` module and the others; after `let ys = xs->append<5>`, `xs` is unchanged. To "append to a variable" write `acc = acc->append<5>`, as with `x = x + 1`; there is no separate explicit in-place operator.
 
+**When merging arrays, carry the result array as the state of a `loop`** (measured 2026-11-28). `append` returns a new array; a merge loop decides every round which side the next element comes from, so the append sits in a branch, and an append written in a branch is not done in place — every round copies the whole array, the copies add up to 1+2+…+n elements, and the merge is O(n²). Carried as `loop` state, each round passes `acc->append<…>` on as the next round's state, and the cost grows linearly with the element count. Another comparison (the local `v0.2.47` build) wrote the append of one loop as a plain statement of the body and then in a branch: at 5000/10000/20000 elements, 87/99/93 ms against 336/905/2724 ms — so "an append in a branch is not done in place" is a measurement, not an inference.
+
+```cml
+// merge, the whole array copied in a branch every round: quadratic in the element count
+var out: int[] = []
+loop i = 0, j = 0 while i < na || j < nb do {
+    if j >= nb || (i < na && lhs[i] <= rhs[j]) then { out = out->append<lhs[i]>; (i + 1, j) }
+    else { out = out->append<rhs[j]>; (i, j + 1) }
+}
+
+// merge, the result array is the state of the loop: linear in the element count
+let empty: int[] = []
+let (i, j, out) = loop i = 0, j = 0, acc = empty while i < na || j < nb do {
+    if j >= nb || (i < na && lhs[i] <= rhs[j]) then (i + 1, j, acc->append<lhs[i]>)
+    else (i, j + 1, acc->append<rhs[j]>)
+}
+```
+
+Measured (`4ada220bf5` Release build, i7 workstation, same input, the minimum of repeated runs): merging two ascending arrays of 20000 elements each, `var` + `append` is **8074 ms** and the same input as `loop` state **189 ms**; at 40000 elements, **30141 ms** against **126 ms**. A preallocated array written element by element with `out[k] = v` measured **492 ms / 1627 ms**, which is superlinear as well.
+
 - **An unused result of a pure operation is a compile-time error** (`SemanticDiag::UnusedPureResult`): `xs->append<5>` written as a statement does nothing, and the diagnostic suggests `xs = xs->append<5>` (when `xs` is not a variable, it suggests using the result, or `let _ = ...` to drop it on purpose). "Pure operation" means an operator declared pure in the operator table (the built-in operators and those of C++ modules; `camel inspect --ops` lists the purity) written as a statement whose value nothing takes; calls of the program's own functions are not covered. The last statement of a block is the value of the block: it is not reported when that value is used (returned, bound, passed on); where the block's value is dropped (a body declared `: void`, an element function written in place for `foreach`, the arm of an `if` without `else`, a block written as a statement), its last statement is reported as well.
 - **Appending in place is an implementation detail, not part of the meaning.** When `acc = acc->append<v>` is a statement, `acc` is a variable and `append` is the built-in one, the compiler writes it with another implementation of the same rebinding: the array is grown where it is when the variable is the only reference to it (nothing has read `acc` since the previous in-place append), and copied (with room to grow) otherwise. So appending in a loop stays linear. A read of `acc` in between whose value may be kept (`let snap = acc`, passing it to a function, an element that is itself an array) makes the next append copy, and `snap` keeps its value; a read whose value only goes to operations that cannot keep the array (`len(acc)`, a numeric element `acc[i]`, a comparison, `format`), in a sync block and before the next write, leaves the in-place append as it is.
 - **`xs = xs->sort` likewise** (design principles 11.3): `sort` returns a new array, and returning a new value versus changing in place is not told apart by two names (there is no `sorted`, and no explicit in-place sort). When `xs = xs->sort` (or `xs = sort(xs)`, `merge_sort` and the others) is a statement of a sync block and `xs` a variable, the array is sorted where it is when the variable is its only holder, and copied first otherwise; a value kept before (`let before = xs`) keeps its value. This is an implementation detail, enabled by an operator declaring an in-place form (`OperatorTable::setInPlaceForm`), which no program writes or sees. Tensors have explicit in-place operators (11.3); arrays do not.

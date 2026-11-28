@@ -3273,7 +3273,7 @@ using camel::execute::PassKernel;
 /// `std::prl`: the execution of `std::nvm` on a task graph, with the parameters the scheduler
 /// declares in stdlib/std.cml.
 const PassKernel taskflowKernel(
-    "std::prl", [](const camel::core::context::context_ptr_t &ctx, const PassArgs &args) {
+    "std:prl", [](const camel::core::context::context_ptr_t &ctx, const PassArgs &args) {
         TaskflowOptions options;
         options.linear         = args.getBool("linear");
         options.fanOutAll      = args.getBool("fanout_all");

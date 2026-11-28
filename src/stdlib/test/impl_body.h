@@ -13,7 +13,7 @@
 
 #include "camel/execute/pass/opt.h"
 
-inline constexpr const char *kImplBodyTestPass = "test::impl";
+inline constexpr const char *kImplBodyTestPass = "test:impl";
 
 class ImplBodyTestPass : public RuntimeGraphRewritePass {
   public:

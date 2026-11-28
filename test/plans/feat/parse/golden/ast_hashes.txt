@@ -3041,6 +3041,7 @@ c24cf32f5d3c26e1 ok test/cases/macro/hof_calls.cml
 b9346aca9e36f775 ok test/cases/modules/bytes_text_reject.cml
 44ddba0260ba52a4 ok test/cases/modules/bytes_values.cml
 34a6e3e1768435e9 ok test/cases/modules/coll_predicates.cml
+099d0364d4c10c82 ok test/cases/modules/dup_protocol.cml
 8b2adc64e712789c ok test/cases/modules/fs_binary_roundtrip.cml
 1c2f46827d5b4f0f ok test/cases/modules/graph_facts.cml
 f7bc0c6372879328 ok test/cases/modules/graph_function.cml

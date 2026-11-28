@@ -9,7 +9,7 @@
 #pragma once
 #include "camel/execute/pass/opt.h"
 
-inline constexpr const char *kDraftEraseUnreadTestPass = "test::draft_erase_unread";
+inline constexpr const char *kDraftEraseUnreadTestPass = "test:draft_erase_unread";
 class DraftEraseUnreadTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;

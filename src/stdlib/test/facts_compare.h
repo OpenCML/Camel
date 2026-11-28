@@ -110,7 +110,7 @@
 
 #include "camel/execute/pass/opt.h"
 
-inline constexpr const char *kFactsCompareTestPass = "test::facts_compare";
+inline constexpr const char *kFactsCompareTestPass = "test:facts_compare";
 
 class FactsCompareTestPass : public RuntimeGraphRewritePass {
   public:
@@ -120,7 +120,7 @@ class FactsCompareTestPass : public RuntimeGraphRewritePass {
 };
 /// The same four-kind comparison alone: `test::core_kinds_compare` prints one line and nothing
 /// else, so a case that pins the verdict is not reading a window of a longer listing.
-inline constexpr const char *kCoreKindsCompareTestPass = "test::core_kinds_compare";
+inline constexpr const char *kCoreKindsCompareTestPass = "test:core_kinds_compare";
 
 class CoreKindsCompareTestPass : public RuntimeGraphRewritePass {
   public:

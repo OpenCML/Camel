@@ -62,7 +62,7 @@ std::optional<ParamRefusal> settleRunsRefusal(const PassArgs &args) {
 
 /// `std::opt`, the C++ implementation the default pipeline's name `std::opt` selects.
 const PassKernel optimizeKernel(
-    "std::opt",
+    "std:opt",
     [](const camel::core::context::context_ptr_t &ctx, const PassArgs &args) {
         OptimizeRewriteConfig config;
         config.safeFloatingPoint   = args.getBool("safe_fp");

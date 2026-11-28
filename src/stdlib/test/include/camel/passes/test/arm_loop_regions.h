@@ -14,7 +14,7 @@
 
 #include "camel/execute/pass/opt.h"
 
-inline constexpr const char *kArmLoopRegionsTestPass = "test::arm_loop_regions";
+inline constexpr const char *kArmLoopRegionsTestPass = "test:arm_loop_regions";
 class ArmLoopRegionsTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;

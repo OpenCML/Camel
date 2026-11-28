@@ -7,7 +7,7 @@
 #pragma once
 #include "camel/execute/pass/opt.h"
 
-inline constexpr const char *kResolverOwnerTestPass = "test::resolver_owner";
+inline constexpr const char *kResolverOwnerTestPass = "test:resolver_owner";
 class ResolverOwnerTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;

@@ -48,7 +48,7 @@
 namespace {
 
 constexpr std::string_view kContextRootSetPrefix = "runtimeGraphRoots";
-constexpr std::string_view kOwnRootSetName       = "test::contexts.roots";
+constexpr std::string_view kOwnRootSetName       = "test:contexts.roots";
 
 /// How many object root sets a given owner name prefix accounts for right now.
 size_t countRootSets(std::string_view prefix) {

@@ -25,8 +25,8 @@
 
 #include "camel/execute/pass/opt.h"
 
-inline constexpr const char *kLoopCollectTestPass        = "test::loop_collect";
-inline constexpr const char *kLoopCollectSummaryTestPass = "test::loop_collect_summary";
+inline constexpr const char *kLoopCollectTestPass        = "test:loop_collect";
+inline constexpr const char *kLoopCollectSummaryTestPass = "test:loop_collect_summary";
 
 class LoopCollectTestPass : public RuntimeGraphRewritePass {
   public:

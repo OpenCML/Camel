@@ -13,7 +13,7 @@
 
 #include "camel/execute/pass/opt.h"
 
-inline constexpr const char *kBoundsFlipTestPass = "test::bounds_flip";
+inline constexpr const char *kBoundsFlipTestPass = "test:bounds_flip";
 
 class BoundsFlipTestPass : public RuntimeGraphRewritePass {
   public:

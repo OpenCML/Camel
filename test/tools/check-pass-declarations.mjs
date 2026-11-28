@@ -250,10 +250,18 @@ const implementations = []
                     )
                     continue
                 }
+                // A registration writes the operator's URI (`std:opt`, `std:cxx::cse`), and a
+                // declaration names the pass (`opt`, `cxx::cse`). The two spellings differ by the
+                // module separator, which is the first `::` of a name and the first `:` of a URI
+                // (`pass.cpp`'s `operatorUriOf`); this check reads both relations, so it folds the
+                // registration into the declaration's spelling once, here, and compares like with
+                // like. Nothing is relaxed: a URI whose declaration does not name it is still a
+                // kernel with no declaration, and the `#op`'s own URI is still read below.
+                const folded = value.replace(/^([^:]*):(?!:)/, '$1::')
                 // `test::...` registrations are the test family's, not the core's: they were
                 // never in this population, and counting them now would report a kernel with
                 // no declaration in `std.cml` for each one.
-                const core = value.match(/^std::([a-z_][a-z0-9_:]*)$/)
+                const core = folded.match(/^std::([a-z_][a-z0-9_:]*)$/)
                 if (core) {
                     implementations.push(core[1])
                     continue
@@ -429,7 +437,12 @@ for (const root of SOURCE_ROOTS) {
             } else {
                 continue // `module + "::" + function`: a Camel pass, resolved at run time
             }
-            registrations.add(value)
+            // A registration writes the operator's URI (`tiles:compile`), and a module's `.cml`
+            // declares the function under its name (`compile`); the relations below are between a
+            // registration and a declaration, so the registration is folded into the declaration's
+            // spelling here, once, where it is read -- the same fold as the core's, and for the
+            // same reason: the two spellings differ by the module separator and by nothing else.
+            registrations.add(value.replace(/^([^:]*):(?!:)/, '$1::'))
         }
     }
 }
