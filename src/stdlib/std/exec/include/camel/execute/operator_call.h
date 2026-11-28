@@ -122,12 +122,6 @@ inline const camel::runtime::ExecPlan &planOf(camel::core::context::Frame &frame
     return *cached;
 }
 
-inline void enableExecPlanCounts() {
-    const char *want = std::getenv("CAMEL_FVM_COUNTS");
-    if (want != nullptr && want[0] == '1') {
-        reportExecPlanCountsAtExit();
-    }
-}
 inline OperatorCallSite siteOfNode(
     camel::runtime::GCGraph *graph, camel::core::context::Frame &frame,
     camel::runtime::gc_node_ref_t node) {
