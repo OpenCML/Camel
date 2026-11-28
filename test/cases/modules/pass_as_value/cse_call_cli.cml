@@ -1,0 +1,32 @@
+import std
+import { Node, nodes, op, op_name, graph_of, name } from graph
+
+// The subject the pass is applied to: two equal expressions, so `std::cxx::cse` has something to
+// merge and the rewritten graph is not the graph the program wrote.
+func subject(x: int) => int {
+    let a = x + 1
+    let b = x + 1
+    return a * b + a * b
+}
+
+func opText(n: Node) => string spelling {
+    return match op(n) {
+        case null => ''
+        case o => op_name(o)
+    }
+}
+
+// The canonical reading of a function's graph: its name, then one line per node in the graph's own
+// order. Two runs that went through the same pass on the same program print the same text.
+func describe(f: (x: int) => int) => string spelling {
+    return name(graph_of(f)) + '\n' + nodes(graph_of(f))->map<func (n: Node) => string {
+        return opText(n)
+    }>->join<'\n'>
+}
+
+// The command-line form: this program only reads the graph it is given, and the pass is named on the
+// command line (`camel cse_call_cli.cml std::cxx::cse std::nvm`). What it prints is the rewritten
+// graph, which is what the program form in cse_call.cml has to reproduce byte for byte.
+func main() spelling sync {
+    println(describe(subject))
+}
