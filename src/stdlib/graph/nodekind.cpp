@@ -26,6 +26,7 @@ constexpr std::pair<GCNodeKind, const char *> kNodeKinds[] = {
     {GCNodeKind::Oper, "Oper"},
     {GCNodeKind::Gate, "Gate"},
     {GCNodeKind::Loop, "Loop"},
+    {GCNodeKind::Each, "Each"},
 };
 
 } // namespace
@@ -60,6 +61,7 @@ std::optional<uint32_t> nodeKindTag(GCNodeKind kind) {
     case GCNodeKind::Oper:
     case GCNodeKind::Gate:
     case GCNodeKind::Loop:
+    case GCNodeKind::Each:
         for (uint32_t i = 0; i < std::size(kNodeKinds); ++i) {
             if (kNodeKinds[i].first == kind) {
                 return i;
