@@ -348,8 +348,16 @@ std::unordered_map<const GCT::Node *, Builder::SsaAnswer> Builder::scanBodyForSs
                         }
                         if (place->type() == GCT::NodeKind::DREF) {
                             if (const GCT::Node *decl = lookup(place->name())) {
-                                eligible[decl].asValue  = false;
-                                eligible[decl].asHandle = false;
+                                SsaAnswer &answer = eligible[decl];
+                                answer.asValue    = false;
+                                answer.asHandle   = false;
+                                if (answer.refusal == SsaRefusal::None) {
+                                    // The write lands in one of the declaration's places, so a cell
+                                    // is what the name needs. That shape is no step of the cut and
+                                    // has a name of its own: the refusal says so rather than
+                                    // naming the flat class, which is one this lowering answers.
+                                    answer.refusal = SsaRefusal::PathWrite;
+                                }
                             }
                         }
                         for (size_t i = 0; i < place->size(); ++i) {

@@ -9,6 +9,11 @@
  * and written, arithmetic and calls), then a branch arm, then a loop-carried `var`, then a captured
  * `var`. A class with no answer yet must be **refused by name** -- a shape that quietly fell back
  * to the cell lowering would be a default that looks right and measures the wrong path.
+ *
+ * One shape has a name of its own and no step of the cut: a `var` written through a path
+ * (`v[i] = e`, `v.f = e`). The cut does not take it at all -- the write needs somewhere to land and
+ * a value is not such a place -- so its name is not a place in the order above, and it is refused
+ * like every class that has no answer.
  */
 #pragma once
 
@@ -16,8 +21,9 @@
 
 namespace camel::compile::gir {
 
-/// The classes of shape the SSA lowering answers for, in the order the cut takes them.
-enum class LoweringClass { Flat, Arm, LoopCarried, Captured };
+/// The classes of shape the SSA lowering answers for, in the order the cut takes them, and the one
+/// shape the cut does not take at all (`PathWrite`, which stands outside that order).
+enum class LoweringClass { Flat, Arm, LoopCarried, Captured, PathWrite };
 
 /// The class's name as the refusal prints it.
 const char *loweringClassName(LoweringClass kind);
