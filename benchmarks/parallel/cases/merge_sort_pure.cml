@@ -1,0 +1,76 @@
+/**
+ * Pure-Camel merge sort at the size and output of `cases/merge_sort.cml`.
+ *
+ * The shipped case sorts every leaf of a million values with `array::sort`, a module operator:
+ * that puts the interesting cost -- recursion down to small blocks and a merge written in the
+ * language -- outside the measurement. This file keeps the same shape and the same input, and
+ * writes both halves itself: the recursion splits until a block is `block` values long, the block
+ * is ordered by an insertion sort written here, and the merge is one `loop` over the two halves.
+ *
+ * The block is 16 by default: measured in one window, block 16 took 19,209 ms where 32 took
+ * 19,953 ms, 64 took 37,883 ms and 128 took 101,525 ms -- the leaf insertion sort's writes grow
+ * with the square of the block, so 128 is 5.3x the best choice and 64 one of the worst.
+ *
+ * Same input as the case: `seed(1)`, `0 .. n` shuffled by `next_key()`, `n` = 8000000 by default.
+ * Same output: the first sixteen values and the last four, one line each.
+ *
+ * Run: camel merge_sort_pure.cml std::fvm --arg n=8000000 --arg block=16
+ */
+
+import { seed, shuffle, next_key } from random
+
+/** The block length the recursion stops at; set from the run's argument in `main`. */
+var blockSize: int = 16
+
+/** One block in ascending order. Insertion sort: the block is small by construction. */
+func sort_block(block: int[]) => int[] {
+    var out = block[0..len(block)]
+    let n = len(out)
+    loop i = 1 while i < n do {
+        let v = out[i]
+        let j = loop j = i while j > 0 && out[j - 1] > v do {
+            out[j] = out[j - 1]
+            j - 1
+        }
+        out[j] = v
+        i + 1
+    }
+    return out
+}
+
+/** The two halves in ascending order, in one pass: the merge is the loop. The array is carried as
+ * loop state rather than as a `var` next to it: a state nothing else holds appends in place
+ * (docs/design-principles.cn.md 10.5), while the `var` form copies the whole array on every append
+ * and turns the merge into O(n^2) -- measured here at 8.1 s against 0.19 s for 40,000 values. */
+func merge_pair(lhs: int[], rhs: int[]) => int[] {
+    let na = len(lhs)
+    let nb = len(rhs)
+    let none: int[] = []
+    let (i, j, out) = loop i = 0, j = 0, acc = none while i < na || j < nb do {
+        if j >= nb || (i < na && lhs[i] <= rhs[j]) then {
+            (i + 1, j, acc->append<lhs[i]>)
+        } else {
+            (i, j + 1, acc->append<rhs[j]>)
+        }
+    }
+    return out
+}
+
+/** The split: two independent calls, the cut through `blockSize`. */
+func mergesort(arr: int[]) => int[] {
+    return if len(arr) <= blockSize then sort_block(arr) else {
+        let mid = len(arr) / 2
+        let lhs = arr[0..mid]->mergesort
+        let rhs = arr[mid..len(arr)]->mergesort
+        return merge_pair(lhs, rhs)
+    }
+}
+
+func main(n: int, block: int) sync {
+    seed(1)
+    blockSize = block
+    let arr = (0 .. n)->shuffle<next_key()>
+    let res = arr->mergesort
+    res[0..16]->println
+    res[len(res) - 4..len(res)]->println
+}

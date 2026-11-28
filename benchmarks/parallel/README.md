@@ -18,6 +18,7 @@ model) and 4.3.3 (serial graphs run as bytecode).
 | `driver_inner` | serial driver loop calling a parallel inner function at every step | mixed: the other way round |
 | `mc_pi`, `asian_mc` | parallel `map`, each element one module operator of 0.1 to 0.3 s | parallel only |
 | `merge_sort` | recursive split, leaves sorted by a module operator | parallel only (task graphs) |
+| `merge_sort_pure` | the same split with both halves written in the language: insertion-sorted blocks of 16, the merge one `loop` | the whole sort in Camel, with no module operator doing the leaves or the merge |
 | `tensor_train` | SGD steps of a small MLP, after `std::macro` | tensor kernels |
 
 The first line of a case may name passes that must run before the scheduler
