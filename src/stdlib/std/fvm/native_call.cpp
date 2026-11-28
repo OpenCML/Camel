@@ -64,10 +64,9 @@ slot_t FastVMSchedPass::invokeNativeOperator(const Bytecode &bc, ctx::Frame &fra
     // here. The site's node comes from the plan's own slot table, because bytecode has a
     // destination slot and not a node; the value the operator makes is handed to the rows rather
     // than read back, because the caller publishes it into the slot after this returns.
-    const slot_t result =
-        camel::execute::callOperator(camel::execute::siteOfSlot(frame, bc.result), [&] {
-            return function(withView, normalView, *context_);
-        });
+    const slot_t result = camel::execute::callOperator(
+        camel::execute::siteOfSlot(frame, bc.result, camel::execute::planOf(frame)),
+        [&] { return function(withView, normalView, *context_); });
     // The anchor reads its bracket after the rows as well as after the call: a row disposes a box
     // and never makes one, so what it reports is what the operator made.
     if (anchorWanted) {

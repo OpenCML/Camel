@@ -178,7 +178,10 @@ with <
     hot_threshold: int = 1,
     /// Print the settings this pass runs with on standard error, before the program does; the
     /// same line `std::fvm` prints, so the two back ends' settings can be read side by side.
-    config: bool = false
+    config: bool = false,
+    /// Print, at exit, how often the run reached an execution plan; the same reading `std::fvm`
+    /// gives, for the run whose code the JIT took over.
+    counts: bool = false
 >
 export func jit::<F>(f: F) => F! when is_function::<F>()
 
@@ -266,7 +269,12 @@ with <
     /// and the call count a graph is compiled after, whether the traced MIR is kept, and where the
     /// run's statistics go. What is printed is the run's own, so it answers "which default did
     /// this run get", which the declaration only says is available.
-    config: bool = false
+    config: bool = false,
+    /// Print, at exit, how often the run reached an execution plan: the steady path asks the store
+    /// once per graph and then borrows the plan it holds, so the asks must not follow the operator
+    /// calls. A run that does not ask prints nothing, and the switch is a pass parameter rather than
+    /// an environment variable (design principles 9.3).
+    counts: bool = false
 >
 export func fvm::<F>(f: F) => F! when is_function::<F>()
 

@@ -1,0 +1,14 @@
+// The plan of a graph version is asked for once, not once per operator call: the body of the loop
+// makes one operator call per round, so the two sizes must differ in calls and not in asks.
+func step(x: int) => int {
+    return x + 1
+}
+
+func main(n: int) sync {
+    var i = 0
+    let total = loop acc = 0 while i < n do {
+        i = i + 1
+        acc + step(i)
+    }
+    println(total)
+}

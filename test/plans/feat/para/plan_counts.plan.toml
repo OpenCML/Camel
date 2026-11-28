@@ -1,0 +1,51 @@
+id = "para.plan_counts"
+order = 352
+tier = "fast"
+tags = ["feat", "para"]
+
+# The plan of a graph version is a fact asked of the store once, not once per operator call. These
+# two tests make the same program call an operator n times, at two sizes, and read the engine's own
+# count of how often it asked: the asks must not follow the calls.
+[[tests]]
+name = "asks_stay_flat.tiny"
+desc = "Checks an operator called 10 times costs the same number of execution-plan asks as one called 1000 times, and prints both counts."
+kind = "behavior"
+case = "../../../cases/para/core/plan_counts.cml"
+args = ["${case}", "std::fvm", "counts=true", "--arg", "n=10"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+({ input, assert }) => {
+const line = input.stderr.match(/COUNTS execPlanOf=(\d+) cacheHits=(\d+) ownerSwitches=(\d+)/)
+assert(line, `no COUNTS line in stderr: ${input.stderr}`)
+const asks = Number(line[1])
+const hits = Number(line[2])
+const switches = Number(line[3])
+console.log(`n=10 asks=${asks} cacheHits=${hits} ownerSwitches=${switches}`)
+assert(asks <= 2, `the plan was asked for ${asks} times for 10 calls`)
+assert(hits >= 10, `only ${hits} calls reached the plan for 10 rounds`)
+}
+"""
+timeout_ms = 20000
+
+[[tests]]
+name = "asks_stay_flat.large"
+desc = "Checks the same program at 1000 calls asks the store for the plan the same number of times as at 10, and prints both counts."
+kind = "behavior"
+case = "../../../cases/para/core/plan_counts.cml"
+args = ["${case}", "std::fvm", "counts=true", "--arg", "n=1000"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+({ input, assert }) => {
+const line = input.stderr.match(/COUNTS execPlanOf=(\d+) cacheHits=(\d+) ownerSwitches=(\d+)/)
+assert(line, `no COUNTS line in stderr: ${input.stderr}`)
+const asks = Number(line[1])
+const hits = Number(line[2])
+const switches = Number(line[3])
+console.log(`n=1000 asks=${asks} cacheHits=${hits} ownerSwitches=${switches}`)
+assert(asks <= 2, `the plan was asked for ${asks} times for 1000 calls`)
+assert(hits > 10, `only ${hits} calls reached the plan, so the loop did not run 1000 rounds`)
+}
+"""
+timeout_ms = 30000

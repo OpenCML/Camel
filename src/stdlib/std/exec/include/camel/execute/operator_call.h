@@ -31,6 +31,8 @@
 #include "camel/runtime/exec_plan.h"
 #include "camel/utils/assert.h"
 
+#include <cstdio>
+#include <cstdlib>
 #include <memory>
 #include <utility>
 
@@ -69,6 +71,68 @@ siteOfSlot(camel::core::context::Frame &frame, camel::runtime::gc_data_idx_t res
 
 /// The site of a call a back end runs as a node: the node itself, and the plan's owner held for the
 /// call (the same reason as `siteOfSlot`).
+inline OperatorCallSite siteOfSlot(
+    camel::core::context::Frame &frame, camel::runtime::gc_data_idx_t result,
+    const camel::runtime::ExecPlan &plan) {
+    // The version state of the graph this frame runs in keeps the plan alive for the whole run, so
+    // the site holds the reference and no owner of its own: the hot path has no atomic count.
+    return OperatorCallSite{plan, frame, plan.refNodeOfSlot(result), {}};
+}
+
+/// Counts of the two ways this file reaches a plan, so a reading can show the steady path stopped
+/// asking. What asks for them is a pass parameter (`std::fvm counts=true`), not an environment
+/// variable: a run's behaviour is decided by the program, the command line and the build options
+/// (design principles 9.3), so a normal run prints nothing new and nothing outside the command line
+/// turns the print on. The back end that reads the parameter sets this before it runs.
+inline bool &execPlanCountsAsked() {
+    static bool asked = false;
+    return asked;
+}
+inline unsigned long long &execPlanAskCount() {
+    static unsigned long long count = 0;
+    return count;
+}
+inline unsigned long long &planOwnerSwitchCount() {
+    static unsigned long long count = 0;
+    return count;
+}
+inline unsigned long long &execPlanCacheHitCount() {
+    static unsigned long long count = 0;
+    return count;
+}
+inline void printExecPlanCountsIfWanted() {
+    if (!execPlanCountsAsked()) {
+        return;
+    }
+    std::fprintf(
+        stderr,
+        "COUNTS execPlanOf=%llu cacheHits=%llu ownerSwitches=%llu\n",
+        execPlanAskCount(),
+        execPlanCacheHitCount(),
+        planOwnerSwitchCount());
+}
+
+inline const camel::runtime::ExecPlan &planOf(camel::core::context::Frame &frame) {
+    const auto *graph = frame.graph();
+    GUARD(graph != nullptr, "an operator ran in a frame that has no runtime graph");
+    // The owner is kept here, and the site only borrows: one store lookup per graph version, then a
+    // dereference per instruction. Holding the owner (not just a pointer) is what lets the borrow
+    // be safe -- the plan cannot be freed while this slot still names it.
+    static thread_local const void *cachedGraph = nullptr;
+    static thread_local std::shared_ptr<const camel::runtime::ExecPlan> cachedOwner;
+    if (cachedGraph != static_cast<const void *>(graph)) {
+        if (cachedOwner) {
+            ++planOwnerSwitchCount();
+        }
+        cachedOwner = camel::runtime::execPlanOf(*graph);
+        cachedGraph = static_cast<const void *>(graph);
+        ++execPlanAskCount();
+    } else {
+        ++execPlanCacheHitCount();
+    }
+    return *cachedOwner;
+}
+
 inline OperatorCallSite siteOfNode(
     camel::runtime::GCGraph *graph, camel::core::context::Frame &frame,
     camel::runtime::gc_node_ref_t node) {
