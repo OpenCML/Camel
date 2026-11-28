@@ -16,12 +16,28 @@ tags = ["feat", "compile"]
 # path) are refused by name rather than lowered by the cell path behind the reader's back, which is
 # what the last two entries read on the corpus programs.
 #
-# One reading is deliberately asked for on one lowering only. `arm_nested` writes the same `var` in
-# arms of an `if` written inside the else arm of another; the SSA path answers `0 1 2`, and the cell
-# lowering answers `0 -1 -1` on the branch this plan arrives with (the write of the inner arm does
-# not reach the read after the outer branch). That difference is a defect of the cell lowering's
-# reading of the same program, not an answer of this plan, so the entries below read the SSA path and
-# the program's own two other cases pin what the two lowerings agree on.
+# One reading is deliberately asked for on one lowering only, and one is asked for on both with the
+# default path marked: `arm_nested` writes the same `var` in arms of an `if` written inside the else
+# arm of another. The SSA path answers `0 1 2`; the cell lowering answers `0 -1 -1` on the branch this
+# plan arrives with -- the write of the inner arm does not reach the read after the outer branch. By
+# the program's own text the answer is `0 1 2`: `classify(-5)` takes `n < 0` and writes 0,
+# `classify(0)` takes the else block and its inner `n == 0` arm and writes 1, `classify(9)` takes the
+# else block and the inner else arm and writes 2 -- one write on each path, and one read of each result
+# after both branches. So the default path's `0 -1 -1` is that path's defect, registered below as a
+# marked failure and nothing else: it is not a difference between two readings the lowering chose, it
+# is a wrong reading the SSA lowering answers correctly, and the mark turns green when the default
+# flips. The difference is not counted anywhere as a comparison that failed.
+#
+# ---- the method these entries follow ----
+#
+# A change to the walk's region model is asked for on the SSA path only. The cell lowering makes its
+# own decision about a `var` here (which names are values and which keep a cell) and keeps the walk it
+# has always had, so what it builds does not change. That is measured, not assumed: reading the same
+# region model on both paths turns fifteen tests that are green today red -- `feat/opt` and
+# `feat/linear` go from 17 failures to 32, and the fifteen are `simplify_arm_write_lost.*`,
+# `rc21_seed429.runs.*` and `rc22_flat_if_var.runs.*`, each answering `L6 0` where it pins `L6 5`. A
+# region model that reaches the default path is a change of the default path, and this plan is about
+# the lowering that is not the default yet.
 
 [defaults]
 kind = "behavior"
@@ -67,6 +83,21 @@ backends = ["nvm", "fvm", "jit"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
 expect_stdout = "x = 7\n"
+
+[[tests]]
+name = "ssa_lowering.arm_nested.legacy"
+desc = "The same program on the cell lowering, which is the default: it answers `0 -1 -1` on the branch this plan arrives with, because the write of the inner arm does not reach the read after the outer branch. The program's own text says `0 1 2` (one write on each of the three paths), which is what the SSA lowering answers and what this entry is marked to end at: the mark turns green when the default flips, and the entry is not a comparison the two lowerings disagree on."
+case = "../../../cases/compile/ssa_lowering/arm_nested.cml"
+args = ["--lowering", "legacy", "${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout = "0 1 2\n"
+known_fail = ["nvm", "fvm", "jit"]
+known_fail_owner = "the cell lowering's reading of a write in an arm written inside an arm (the default path, which the SSA lowering replaces)"
+known_fail_reason = "the inner arm writes the `var` and the read after the outer branch does not see that write: three calls answer `0 -1 -1` where the program's text says `0 1 2`. The SSA lowering answers `0 1 2` -- the branch's JOIN carries the arm's value -- so this is a defect of the path that is being replaced, not a shape with two readings."
+known_fail_msg = "0 -1 -1"
+known_fail_ends_when = { prints = "0 1 2" }
 
 [[tests]]
 name = "ssa_lowering.arm_nested.ssa"
