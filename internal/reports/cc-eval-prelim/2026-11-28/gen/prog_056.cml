@@ -1,0 +1,131 @@
+import { get_env } from env
+
+type P = { x: int, y: int }
+
+type Q = { n: int, tag: string, w: float }
+
+func operator +(a: P, b: P) => P {
+    return { x: a.x + b.x, y: a.y +b.y };
+}
+
+func operator -(a: P) => P {
+    return { x: -a.x, y: -a.y };
+}
+
+func operator *(k: int, a: P) => P {
+    return { x: k *a.x, y: k * a.y };
+}
+
+func operator <(a: P, b: P) => bool {
+    return a.x < b.x;
+}
+
+func operator [](a: P, i: int) => int {
+    return if i == 0 then a.x else a.y;
+}
+
+func f1(a2: (a0: bool) => float, a3: (a0: string) => string, a4: (int, float[])) => P {
+    let n5 = ((if true then null else true) ?? (if true then true else null) ?? true) && (['pq', 'x']->contains<'k9'>);
+    return { x: -3, y: 7 };
+}
+
+func f6(a7: bool, a8: int) => (int, bool, int) {
+    let n9 = { n: 10, tag: 'yz', w: 0.5 };
+    return if a7 then {
+        let n10 = 'yz';
+        let n13 = (loop s11 = '', c12 = 0 while ((c12 < 3) && ({ x: a8, y: c12 } < { x: a8, y: a8 })) do ('ab', c12+1)).0+('<{}>'->format<a8>);
+        return (7- a8, match a8 {
+            case 1 => true
+            case 5 => true
+            case _ => a7
+        }, { x: 2, y: a8 }[1]);
+    } else (if a7 then 31 else a8, a7 && a7, a8);
+}
+
+func k14(a15: int) => int sync {
+    var v16 = int(-1.5);
+    let h21 = func (p17: int) => int sync {
+            v16 -= (loop s18 = 3, c19 = (match p17 {
+                case 10 => p17
+                case _ => p17
+            }) for q20 in [p17] do (0, a15)).0;
+            return match a15 {
+                case 2 => v16
+                case 0 => a15
+                case _ => 0
+            };
+        };
+    let n22 = h21((if true then a15 else null) ?? (if true then v16 else null) ?? v16);
+    let n23 = h21(len([v16, 3, -3]));
+    let n24 = h21(int(4.75));
+    println('L1 {} {} {}'->format<n22, n23, n24>);
+    return n24 + 1;
+}
+
+func m25(a26: string, a27: bool) => string? {
+    return if (loop s28 = a27, c29 = (match a26 {
+        case 'm' => 0.0
+        case 'ab' => -1.5
+        case 'b' => -0.5
+        case _ => 0.25
+    }) for q30 in [a27, a27, a27, a27] do (true, 2.0)).0 then (if a27 then null else a26) ?? a26 else null;
+}
+
+func u31(a32: string?, a33: string) => string {
+    return m25(a33, false) ?? m25('k9', true) ?? (a33 +'');
+}
+
+func q34(a35: int, a36: bool) => bool sync {
+    println('q34 {}'->format<a35>);
+    return a36;
+}
+
+with <k38: string>
+func w37(a39: int, a40: string) => string {
+    return k38;
+}
+
+func main() => int sync {
+    let n41 = int((get_env('PROGEN_I0') ?? ''));
+    let n43 = func (p42: string) => bool {
+        return false;
+    };
+    let n49 = if (if n43('cd') then false else n41 < 12) then {
+        let n48 = (['x', 'm']->map<func (p44: string) => P {
+            return f1(func (p45: bool) => float {
+                return if true then 0.25 else 10.0;
+            }, func (p46: string) => string {
+                return string(false);
+            }, (n41, [0.0, 3.0, 0.0]));
+        }>)->map<func (p47: P) => P {
+            return p47+ p47;
+        }>;
+        return (n41 * 2) + (if true then 7 else 12);
+    } else n41;
+    var v50 = len((-2)..3);
+    let o51: float? = if 'yz' != 'x' then match n41 {
+        case 10 => 10.0
+        case 7 => 0.5
+        case _ => -0.5
+    } else null;
+    let n52 = false || q34((if false then n49 else null) ?? (if true then n49 else null) ?? 100, (if false then true else null) ?? true);
+    let n54 = match n41 {
+        case 3 => sync {
+            v50 += (if true && n52 then n49+0 else (100 + v50) % 11);
+            return if n52 then 2 else 4;
+        }
+        case 0 => sync {
+            let n53 = n52 && q34(v50, [v50, n49]->contains<n49>);
+            return if n52 then n49 else n49;
+        }
+        case _ => len([-2])
+    };
+    var v56 = if n52 then concat([10], [-7, v50, n41, -2]) else [4 for q55 in ['b']];
+    let n57 = q34((if n52 then null else 2) ?? n41, false);
+    println('L2 {}'->format<n49>);
+    println('L3 {}'->format<v50>);
+    println('L4 {}'->format<n52>);
+    println('L5 {}'->format<v56>);
+    println('L6 {}'->format<n57>);
+    return 0;
+}

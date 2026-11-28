@@ -1,0 +1,124 @@
+import { get_env } from env
+
+type P = { x: int, y: int }
+
+type Q = { n: int, tag: string, w: float }
+
+func operator +(a: P, b: P) => P {
+    return { x: a.x + b.x, y: a.y +b.y };
+}
+
+func operator -(a: P) => P {
+    return { x: -a.x, y: -a.y };
+}
+
+func operator *(k: int, a: P) => P {
+    return { x: k *a.x, y: k * a.y };
+}
+
+func operator <(a: P, b: P) => bool {
+    return a.x < b.x;
+}
+
+func operator [](a: P, i: int) => int {
+    return if i == 0 then a.x else a.y;
+}
+
+func f1(a2: bool, a3: string[]) => float {
+    let n6 = concat([31, 4], [-2, -1])->reduce<func (p4: float, p5: int) => float {
+        return 10.0 -0.25;
+    }, float(-2)>;
+    return match a2 {
+        case true => (if a2 then n6 else null) ?? (if false then 2.5 else null) ?? float(10)
+        case false => {
+            let n9 = 'v={} '->format<[n6]->reduce<func (p7: float, p8: float) => float {
+                return p8;
+            }, 10.0>>;
+            return (-1.5) + (n6+ 10.0);
+        }
+    };
+}
+
+func f10(a11: (string, int)[], a12: string[]) => P[] {
+    let n13 = len((-2)..(-2));
+    let n14 = 4.75;
+    return concat([{ x: n13, y: n13 }], [{ x: n13, y: 3 }, { x: n13, y: n13 }]->filter<func (p15: P) => bool {
+        return (if false then null else true) ?? (if true then null else false) ?? false;
+    }>)->map<func (p16: P) => P { x: -1, y: -3 }>;
+}
+
+func f17(a18: (a0: string, a1: string) => string, a19: float) => bool {
+    let n20 = [-0.5, -0.5, a19];
+    let n21 = concat([0, 31]->append<1>, concat([100], [2, 31]));
+    return (((if false then n21 else null) ?? (if true then n21 else null) ?? n21)->map<func (p22: int) => int {
+        return if false then p22 else p22;
+    }>)->contains<(if false then 31 else null) ?? (4 *0)>;
+}
+
+func k23(a24: int) => int sync {
+    var v25 = (a24-2) % 100;
+    let h27 = func (p26: int) => int sync {
+            v25 += 3;
+            return (a24 *0) % 997;
+        };
+    let n28 = h27(loop s29 = v25 for q30 in [100] do v25);
+    let n31 = h27(if false then a24 else 31);
+    println('L1 {} {}'->format<n28, n31>);
+    return n31 +1;
+}
+
+func m32(a33: int, a34: bool) => int? {
+    return if a33 == a33 then null else (loop s35 = a33, c36 = ((if a34 then null else 0.0) ?? (if a34 then 4.75 else null) ?? 0.5) for q41 in ['cd', 'cd'] while f17(func (p37: string, p38: string) => string {
+        return loop s39 = p37 for q40 in [true, a34] do s39;
+    }, c36) do (s35, -1.5)).0;
+}
+
+func u42(a43: int?, a44: int) => int {
+    return (if false then 100 else null) ?? (((-7) - a44) % 11);
+}
+
+func q45(a46: int, a47: bool) => bool sync {
+    println('q45 {}'->format<a46>);
+    return a47;
+}
+
+with <k49: bool>
+func w48(a50: int) => float {
+    return (loop s53 = (loop s51 = 0.5 for q52 in ['x', 'x', 'm'] do s51), c54 = 0 while ((c54 < 5) && ((if k49 then null else k49) ?? k49)) do (10.0, c54 + 1)).0+ (-(0.5* 0.25));
+}
+
+with <k56: string>
+func w55(a57: float) => int {
+    return 3;
+}
+
+func main() => int sync {
+    let n58 = int((get_env('PROGEN_I0') ?? ''));
+    let n59 = int((get_env('PROGEN_I1') ?? ''));
+    let n60 = int((get_env('PROGEN_I2') ?? ''));
+    let n61 = 'm' +'cd';
+    if u42(if false then 1 else null, n59) <= u42(null, -3) then sync {
+        println(n61);
+        let n62 = n60;
+        null;
+    };
+    let n63 = k23({ x: 31, y: 12 }[1]);
+    let n73 = loop s65 = (5 / (-2)), c66 = ((-1.5) +(-0.5)) for q69 in [n63 for q64 in [-1, n60, -1, n58]] while (loop s67 = false, c68 = 0 while ((c68 < 0) && ((if s67 then s67 else null) ?? (if s67 then false else null) ?? s67)) do (s67, c68 +1)).0 do sync {
+        let n72 = k23((loop s70 = 7, c71 = 0 while (c71 < 5) do (n59, c71 + 1)).0);
+        println('L3 {} {} {} {}'->format<n58, n63, n60, (if true then null else false) ?? true>);
+        return (100 % (-3), w48<true>(n63));
+    };
+    let o74: string? = if (-0.5) < 4.75 then n61 else null;
+    let o75: int? = null;
+    let h78 = func (p76: int) => int sync {
+            let n77 = (!true) && q45(n58, { x: -3, y: n60 } < { x: 10, y: n60 });
+            return 10+10;
+        };
+    let n79 = q45(n73.0, n63 >= 5);
+    let n80 = h78(-n63);
+    println('L4 {}'->format<n59>);
+    println('L5 {}'->format<n73>);
+    println('L6 {}'->format<n79>);
+    println('L7 {}'->format<n80>);
+    return 0;
+}

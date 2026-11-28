@@ -1,0 +1,130 @@
+import { get_env } from env
+
+type P = { x: int, y: int }
+
+type Q = { n: int, tag: string }
+
+func operator +(a: P, b: P) => P {
+    return { x: a.x + b.x, y: a.y +b.y };
+}
+
+func operator -(a: P) => P {
+    return { x: -a.x, y: -a.y };
+}
+
+func operator *(k: int, a: P) => P {
+    return { x: k *a.x, y: k * a.y };
+}
+
+func operator <(a: P, b: P) => bool {
+    return a.x < b.x;
+}
+
+func operator [](a: P, i: int) => int {
+    return if i == 0 then a.x else a.y;
+}
+
+func r1(a2: int, a3: int) => int {
+    return if a2 <= 0 then a3 else r1(a2-1, int(-0.5) *((a3 + a2) % 11));
+}
+
+func f4(a5: Q) => int {
+    return -r1(r1(a5.n % 10, 2) % 10, 7);
+}
+
+func r6(a7: int, a8: int) => int {
+    return if a7 <= 0 then f4({ n: 0, tag: 'ab' }) else r6(a7 -1, int(-1.5));
+}
+
+func w9(a10: int, var c11: int, a12: int) => int sync {
+    return if a10 <= 0 then sync {
+        c11 += (2+a10) % 11;
+        return (if true then c11 else null) ?? (if true then a10 else null) ?? (-3);
+    } else sync {
+        println('L1 {} {} {}'->format<a10, a10, [(c11, -1), (c11, 2), (1, a10), (a12, c11)]->filter<func (p13: (int, int)) => bool {
+            return a10 != 5;
+        }>>);
+        return w9(a10-1, c11, a12);
+    };
+}
+
+func e14(a15: string) => string sync {
+    println('L2 {} {}'->format<a15, a15>);
+    if 12 == 100 then println('L3 {} {}'->format<a15, a15>);
+    var v19 = loop s17 = (-1.0) for q18 in (['', 'm', a15]->map<func (p16: string) => float {
+        return if true then 2.5 else 10.0;
+    }>) do if true then q18 else 2.5;
+    let n22 = ((if true then [0, 100] else null) ?? (if true then null else [4, -1])) ?? [(12- 1) % 7 for q21 in [v19, v19]->map<func (p20: float) => string {
+        return a15 + a15;
+    }> if (-2) < 10];
+    return (if false then a15 else a15)+ a15;
+}
+
+func m23(a24: int, a25: bool) => int? {
+    return if (match a24 {
+        case 2 => a25
+        case 0 => false
+        case _ => true
+    }) then match a25 {
+        case false => 4
+        case true => -3
+    } else null;
+}
+
+func u26(a27: int?, a28: int) => int {
+    return a27 ?? (if false then a28 else null) ?? (a28 *(-1));
+}
+
+func q29(a30: int, a31: bool) => bool sync {
+    println('q29 {}'->format<a30>);
+    return a31;
+}
+
+with <k33: bool, k34: float>
+func w32(a35: int) => float {
+    return (loop s36 = (-(if k33 then k34 else 2.5)), c37 = 0 while ((c37 < 5) && ('' >= 'ab')) do (1.0, c37+1)).0;
+}
+
+func main() => int sync {
+    let n38 = (get_env('PROGEN_S0') ?? '');
+    let n39 = int((get_env('PROGEN_I1') ?? ''));
+    let n40 = (get_env('PROGEN_S2') ?? '');
+    var v42 = (['a', 'ab', n38, n40]->map<func (p41: string) => int {
+        return n39;
+    }>)->contains<r6(7, n39)>;
+    println('L4 {}'->format<n38>);
+    let n43 = w32<(-7) >= 1, float(n39)>;
+    if false then q29(0, true);
+    var v47 = (if v42 then 'x' else null) ?? ([3, n39, 4]->reduce<func (p45: string, p46: int) => string {
+        return string(-1);
+    }, 'cd'>);
+    let o48: float? = 3.0;
+    (loop s49 = [n39, n39, n39] for q50 in [true, v42, false] do {
+        let n52 = [(10.0, q51) for q51 in [v47, n40]];
+        return [n39 for q53 in [q50] if false];
+    })->foreach<func (p54: int) sync {
+            v47 = (if true then null else n38) ?? 'm';
+            println('L5 {} {}'->format<v42, v47>);
+        }>;
+    v42 = !v42;
+    let n57 = q29({ x: 7, y: n39 }[0], [v47, n38, n40]->reduce<func (p55: bool, p56: string) => bool {
+        return p55;
+    }, v42>);
+    println('L6 {}'->format<n39>);
+    v42 = !v42;
+    let n58 = w32<[n39]->contains<n39>, 4.75>;
+    let n66 = if (if v42 then n39 else n39) == (if false then 100 else n39) then sync {
+        let n59 = (!(if v42 then n57 else n57)) & q29(len(v47), 4.75 == 0.0);
+        func g60(a61: string) => string {
+            return [n40]->reduce<func (p62: string, p63: string) => string {
+                return if (o48 != null) && true then a61 else string(n39);
+            }, string(31+ n39)>;
+        };
+        return (if v42 then null else n40) ?? v47;
+    } else ([31, n39, n39, n39]->reduce<func (p64: string, p65: int) => string {
+        return string(p65);
+    }, 'a'>)+(n38 + n40);
+    println('L7 {}'->format<n40>);
+    println('L8 {}'->format<n57>);
+    return 0;
+}
