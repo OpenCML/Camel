@@ -412,23 +412,32 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
         }
         // The ranges: the nodes of the condition, then those of the body, then the LOOP node.
         uint32_t condFirst = li, condLast = li, bodyFirst = li, bodyLast = li;
+        // The same four numbers with a region's port nodes left out. They are separate from the
+        // four above and not a replacement for them: those say where a round *begins*
+        // (`ExecLoop::begin`), and the plan emits the loop's first event at that position, which is
+        // how the bytecode's pc-to-origin table lines up with the nodes. A port node declares what
+        // the round is given; it neither runs nor belongs to a round's work, so it is not one of
+        // the nodes the "one contiguous piece" reading below is about -- but moving the round's
+        // beginning to leave it out moved every later pc's origin with it.
+        uint32_t checkCondFirst = li, checkCondLast = li, checkBodyFirst = li, checkBodyLast = li;
         for (uint32_t at = 0; at < li; ++at) {
             const uint32_t control = regions->controlOf(plan.topo[at]);
-            // A region's port node declares what the round is given; it neither runs nor belongs to
-            // a round's work, and the order puts it wherever a node with no inputs goes -- often
-            // far from the nodes of its own region. Counting it would stretch the range through
-            // nodes that are not the loop's at all, so it is skipped here, and only it: a node
-            // counts as a port only when its kind is Port *and* it is in the region being measured.
-            if (view.kindOf(plan.topo[at]) == camel::graph::NodeKind::Port && control != 0 &&
-                view.regionOf(plan.topo[at]) == control) {
-                continue;
-            }
+            const bool regionPort  = view.kindOf(plan.topo[at]) == camel::graph::NodeKind::Port &&
+                                     control != 0 && view.regionOf(plan.topo[at]) == control;
             if (condRegion != 0 && regions->within(control, condRegion)) {
                 condFirst = std::min(condFirst, at);
                 condLast  = at + 1;
+                if (!regionPort) {
+                    checkCondFirst = std::min(checkCondFirst, at);
+                    checkCondLast  = at + 1;
+                }
             } else if (regions->within(control, bodyRegion)) {
                 bodyFirst = std::min(bodyFirst, at);
                 bodyLast  = at + 1;
+                if (!regionPort) {
+                    checkBodyFirst = std::min(checkBodyFirst, at);
+                    checkBodyLast  = at + 1;
+                }
             }
         }
         // The nodes of the loop: the nodes of its condition and those of its body. They are one
@@ -450,14 +459,23 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
         // and no interpreter walks a table that says a round starts somewhere its nodes do not.
         const bool condEmpty     = condLast == li && condFirst == li;
         const bool bodyEmpty     = bodyLast == li && bodyFirst == li;
-        const uint32_t spanFirst = std::min(condFirst, bodyFirst);
-        const uint32_t spanEnd   = std::max(condLast, bodyLast);
-        uint32_t intruder        = li;
+        // The piece the reading below measures is the one the round's *work* occupies: a hole where
+        // a port stands is not a node of somebody else's in the middle of the loop. The numbers are
+        // the port-excluded pair, falling back to the pair above when a region holds nothing else.
+        const uint32_t spanFirst = std::min(
+            checkCondFirst != li ? checkCondFirst : condFirst,
+            checkBodyFirst != li ? checkBodyFirst : bodyFirst);
+        const uint32_t spanEnd = std::max(
+            checkCondLast != li ? checkCondLast : condLast,
+            checkBodyLast != li ? checkBodyLast : bodyLast);
+        uint32_t intruder = li;
         for (uint32_t at = spanFirst; at < li && intruder == li; ++at) {
             const uint32_t control = regions->controlOf(plan.topo[at]);
             const bool member      = (condRegion != 0 && regions->within(control, condRegion)) ||
                                      regions->within(control, bodyRegion);
-            if (!member) {
+            const bool regionPort = view.kindOf(plan.topo[at]) == camel::graph::NodeKind::Port &&
+                                    control != 0 && view.regionOf(plan.topo[at]) == control;
+            if (!member && !regionPort) {
                 intruder = at;
             }
         }

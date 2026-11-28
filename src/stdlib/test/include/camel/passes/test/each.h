@@ -20,7 +20,7 @@
 
 #include "camel/execute/pass/opt.h"
 
-inline constexpr const char *kEachNodeTestPass = "test::each_node";
+inline constexpr const char *kEachNodeTestPass = "test:each_node";
 
 // Prints "EACH_SELFTEST ..." lines: the EACH node as each of the three documents writes it, and
 // what the commit answered. Reads the three documents from the draft, so nothing is committed.
