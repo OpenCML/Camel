@@ -1439,7 +1439,8 @@ bool liftGraph(
                 // apart.
                 pairIsTheCopy.insert(body->join);
             }
-        }        for (uint32_t r = 1; r < function.regionCount(); ++r) {
+        }
+        for (uint32_t r = 1; r < function.regionCount(); ++r) {
             const rt::GCRegion *from = function.region(r);
             if (from == nullptr) {
                 continue;
@@ -1459,6 +1460,16 @@ bool liftGraph(
             }
             liftedRegion[r] = draft.addRegion(from->kind, parent, rt::kInvalidNodeRef, from->index);
         }
+        // Every exit that leaves the lift with a branch begun and not closed gives the branches up:
+        // the draft it was writing is dropped, so there is no branch to close. Not an exit: the
+        // `complete = false; break;` paths, which fall through to the one check below.
+        const auto discardBranches = [&]() {
+            for (auto &entry : branchOfBrch) {
+                if (entry.second.state() == rt::BranchState::Open) {
+                    entry.second.discard();
+                }
+            }
+        };
         // A function value is made before the walk, not when the walk reaches it: a call names its
         // callee through the *value*, and the call may be written before the value in node order.
         // Each original callee graph is lifted once (state.callees), which is what makes two calls
@@ -2351,6 +2362,7 @@ bool liftGraph(
                     std::vector<gc_node_ref_t> carries;
                     for (gc_node_ref_t input : function.withInputsOf(ref)) {
                         if (input >= function.nodeCount() || !copied[input]) {
+                            discardBranches();
                             return fail(refusal);
                         }
                         carries.push_back(copyOf[input]);
@@ -2387,10 +2399,12 @@ bool liftGraph(
                 }
                 const auto at = liftedCalleeOf.find(ref);
                 if (at == liftedCalleeOf.end()) {
+                    discardBranches();
                     return fail(refusal);
                 }
                 auto *callee = program->graph(function.calleeIdOf(ref));
                 if (callee == nullptr) {
+                    discardBranches();
                     return fail(refusal);
                 }
                 // Which of the two this node is: a call, or a function value
@@ -2407,6 +2421,7 @@ bool liftGraph(
                 if (isValue) {
                     calleeSignature = jvpSignature(callee->funcType());
                     if (calleeSignature == nullptr) {
+                        discardBranches();
                         return fail(refusal);
                     }
                 } else {
@@ -2416,6 +2431,7 @@ bool liftGraph(
                                        ? declared->second
                                        : jvpSignature(callee->funcType());
                     if (calleeLifted == nullptr) {
+                        discardBranches();
                         return fail(refusal);
                     }
                 }
@@ -2444,6 +2460,7 @@ bool liftGraph(
                 if (!isValue) {
                     for (gc_node_ref_t input : function.normInputsOf(ref)) {
                         if (input >= function.nodeCount() || !copied[input]) {
+                            discardBranches();
                             return fail(refusal);
                         }
                         const rt::GCNode *in = nodeOf(function, input);
@@ -2456,6 +2473,7 @@ bool liftGraph(
                         values.push_back(half);
                         const gc_node_ref_t tangent = tangentSlotOf(input, in);
                         if (tangent == rt::kInvalidNodeRef) {
+                            discardBranches();
                             return fail(refusal);
                         }
                         tangents.push_back(tangent);
@@ -2465,6 +2483,7 @@ bool liftGraph(
                     for (size_t i = 0; i < withArgs.size(); ++i) {
                         const gc_node_ref_t input = withArgs[i];
                         if (input >= function.nodeCount() || !copied[input]) {
+                            discardBranches();
                             return fail(refusal);
                         }
                         const gc_node_ref_t half =
@@ -2487,6 +2506,7 @@ bool liftGraph(
                         // call the run time checks by count would take every argument one place
                         // off, so this is refused rather than written: the two lists have to be the
                         // same list, and the callee's own signature is what says how long it is.
+                        discardBranches();
                         return fail(refusal);
                     }
                     arguments.reserve(values.size() + tangents.size());
@@ -2505,6 +2525,7 @@ bool liftGraph(
                     // A call whose answer this transform carries no lifted shape for: the lifted
                     // callee would answer one, so the call cannot be copied either. Refused, not
                     // guessed.
+                    discardBranches();
                     return fail(refusal);
                 }
                 camel::core::type::Type *valueType =
@@ -2587,10 +2608,12 @@ bool liftGraph(
                 // downstream has to know which of the two ways the callee arrived by.
                 const std::vector<gc_node_ref_t> withInputs = idListOf(function.withInputsOf(ref));
                 if (withInputs.empty()) {
+                    discardBranches();
                     return fail(refusal);
                 }
                 const gc_node_ref_t calleeValue = withInputs.front();
                 if (calleeValue >= function.nodeCount() || !copied[calleeValue]) {
+                    discardBranches();
                     return fail(refusal);
                 }
                 const rt::GCNode *calleeFace = nodeOf(function, calleeValue);
@@ -2599,6 +2622,7 @@ bool liftGraph(
                         ? tt::as_ptr<FunctionType>(const_cast<Type *>(calleeFace->dataType()))
                         : nullptr;
                 if (calleeType == nullptr) {
+                    discardBranches();
                     return fail(refusal);
                 }
                 // A callee whose answer has no tangent space is copied as it stands, the same
@@ -2611,6 +2635,7 @@ bool liftGraph(
                     std::vector<gc_node_ref_t> callArguments;
                     for (gc_node_ref_t input : function.withInputsOf(ref)) {
                         if (input >= function.nodeCount() || !copied[input]) {
+                            discardBranches();
                             return fail(refusal);
                         }
                         callArguments.push_back(copyOf[input]);
@@ -2632,10 +2657,12 @@ bool liftGraph(
                     // `jvp` takes a function of at least one ordinary parameter whose result has a
                     // tangent space; a value outside that shape has no forward transform to reach,
                     // and the operator says so itself where a program asks for it.
+                    discardBranches();
                     return fail(refusal);
                 }
                 const auto *liftedType = tt::as_ptr<FunctionType>(jvpType->exitType());
                 if (liftedType == nullptr) {
+                    discardBranches();
                     return fail(refusal);
                 }
                 // The value the call goes through is the callee value's **lifted self**
@@ -2649,6 +2676,7 @@ bool liftGraph(
                 // function came from.
                 const gc_node_ref_t liftedValue = liftedValueOf(calleeValue, calleeType);
                 if (liftedValue == rt::kInvalidNodeRef) {
+                    discardBranches();
                     return fail(refusal);
                 }
                 // The value half's length is the lifted signature's own answer, not a count read
@@ -2659,6 +2687,7 @@ bool liftGraph(
                 std::vector<gc_node_ref_t> tangents;
                 for (gc_node_ref_t input : function.normInputsOf(ref)) {
                     if (input >= function.nodeCount() || !copied[input]) {
+                        discardBranches();
                         return fail(refusal);
                     }
                     const rt::GCNode *in = nodeOf(function, input);
@@ -2666,11 +2695,13 @@ bool liftGraph(
                         valueOf[input] != rt::kInvalidNodeRef ? valueOf[input] : copyOf[input]);
                     const gc_node_ref_t tangent = tangentSlotOf(input, in);
                     if (tangent == rt::kInvalidNodeRef) {
+                        discardBranches();
                         return fail(refusal);
                     }
                     tangents.push_back(tangent);
                 }
                 if (values.size() != valueSlots) {
+                    discardBranches();
                     return fail(refusal);
                 }
                 // The `with` arguments of the call, as the values they are: the lifted callee
@@ -2680,12 +2711,14 @@ bool liftGraph(
                 for (size_t i = 1; i < withInputs.size(); ++i) {
                     const gc_node_ref_t input = withInputs[i];
                     if (input >= function.nodeCount() || !copied[input]) {
+                        discardBranches();
                         return fail(refusal);
                     }
                     carries.push_back(
                         valueOf[input] != rt::kInvalidNodeRef ? valueOf[input] : copyOf[input]);
                 }
                 if (carries.size() != liftedType->withTypesCount()) {
+                    discardBranches();
                     return fail(refusal);
                 }
                 // The call's answer is the lifted callee's answer, and its shape is `Lift<call's
@@ -2698,6 +2731,7 @@ bool liftGraph(
                 if (answer.type == nullptr) {
                     // The law answers nothing for this answer type: the copy would answer a value
                     // the readers cannot project. Refused, not guessed.
+                    discardBranches();
                     return fail(refusal);
                 }
                 std::vector<gc_node_ref_t> arguments;
@@ -3072,6 +3106,7 @@ bool liftGraph(
             os << "REINTERP jvp function=" << name
                << " skip=" << refusalCauseName(RefusalCause::Body) << '\n';
             noteRefusal(RefusalReading("jvp", name, RefusalCause::Body));
+            discardBranches();
             return fail(refusal);
         }
         draft.setInsertRegion(0);
@@ -3157,6 +3192,7 @@ bool liftGraph(
             os << "REINTERP jvp function=" << name
                << " skip=" << refusalCauseName(RefusalCause::Branch) << '\n';
             noteRefusal(RefusalReading("jvp", name, RefusalCause::Branch));
+            discardBranches();
             return fail(refusal);
         }
         // A loop's wiring: its state input becomes a pair (the initial state and its zero tangent),
@@ -3312,6 +3348,7 @@ bool liftGraph(
                     os << "REINTERP jvp function=" << name
                        << " skip=" << refusalCauseName(RefusalCause::Loop) << '\n';
                     noteRefusal(RefusalReading("jvp", name, RefusalCause::Loop));
+                    discardBranches();
                     return fail(refusal);
                 }
                 draft.setRegionOwner(liftedRegion[r], loopCopy, part->index);
@@ -3410,6 +3447,7 @@ bool liftGraph(
             os << "REINTERP jvp function=" << name
                << " skip=" << refusalCauseName(RefusalCause::Loop) << '\n';
             noteRefusal(RefusalReading("jvp", name, RefusalCause::Loop));
+            discardBranches();
             return fail(refusal);
         }
         // The value the copied chain produces: the node the original graph's exit names. The exit
@@ -3423,6 +3461,7 @@ bool liftGraph(
             os << "REINTERP jvp function=" << name
                << " skip=" << refusalCauseName(RefusalCause::Value) << '\n';
             noteRefusal(RefusalReading("jvp", name, RefusalCause::Value));
+            discardBranches();
             return fail(refusal);
         }
         const gc_node_ref_t chainValue = copyOf[oldValue];
@@ -3472,6 +3511,7 @@ bool liftGraph(
             os << "REINTERP jvp function=" << name
                << " skip=" << refusalCauseName(RefusalCause::Tangent) << '\n';
             noteRefusal(RefusalReading("jvp", name, RefusalCause::Tangent));
+            discardBranches();
             return fail(refusal);
         }
         // Route B: a lifted graph always ends in a two-member tuple `Fill`, so `split` keeps
@@ -3516,6 +3556,7 @@ bool liftGraph(
                                                   ? liftedValueOf(oldValue, valueTypeOf(oldValue))
                                                   : rt::kInvalidNodeRef;
         if (exitIsLiftedValue && exitLiftedValue == rt::kInvalidNodeRef) {
+            discardBranches();
             return fail(refusal);
         }
         const gc_node_ref_t out =
@@ -3544,6 +3585,7 @@ bool liftGraph(
             // a body this lift will not run in an order nobody wrote.
             const gc_node_ref_t gate = addCopiedGate(originalExit, gateType, out);
             if (gate == rt::kInvalidNodeRef) {
+                discardBranches();
                 return fail(refusal);
             }
             exit = gate;

@@ -1099,7 +1099,9 @@ gc_node_ref_t expandRuleRightSide(
     // (`discard`): the draft it was writing is dropped, so there is no branch to close.
     const auto discardBranches = [&]() {
         for (auto &entry : branchOfBrch) {
+            if (entry.second.state() == rt::BranchState::Open) {
             entry.second.discard();
+            }
         }
     };
     // Where a node of a region is written: the region a branch made for its arm. A node of a region
@@ -1147,6 +1149,7 @@ gc_node_ref_t expandRuleRightSide(
                     why = "the rule's right side multiplies a structurally-zero tangent and the "
                           "zero of "
                           "the product's type cannot be written";
+                    discardBranches();
                     return rt::kInvalidNodeRef;
                 }
                 continue;
@@ -1159,6 +1162,7 @@ gc_node_ref_t expandRuleRightSide(
                 copied[ref] = statedExtentsValue(draft, node->dataType(), stated->second);
                 if (copied[ref] == rt::kInvalidNodeRef) {
                     why = "the rule's right side asks for a shape this graph cannot write down";
+                    discardBranches();
                     return rt::kInvalidNodeRef;
                 }
                 continue;
@@ -1195,6 +1199,7 @@ gc_node_ref_t expandRuleRightSide(
                     }
                     why = "the rule's right side reads a value that is neither a capture nor a "
                           "tangent";
+                    discardBranches();
                     return rt::kInvalidNodeRef;
                 }
                 copied[ref] = at->second;
@@ -1248,6 +1253,7 @@ gc_node_ref_t expandRuleRightSide(
                 // constant to copy -- it is the closure this expansion exists to avoid.
                 if (isFunctionValue) {
                     why = "the rule's right side answers with a function value";
+                    discardBranches();
                     return rt::kInvalidNodeRef;
                 }
                 // The value and its type are the two questions the face answers; the eligibility
@@ -1256,6 +1262,7 @@ gc_node_ref_t expandRuleRightSide(
                 const std::optional<slot_t> constant = body->view().constantOf(ref);
                 if (!constant.has_value()) {
                     why = "the rule's right side reads a value that is not a constant of its graph";
+                    discardBranches();
                     return rt::kInvalidNodeRef;
                 }
                 copied[ref] = draft.materializeStaticValue(
@@ -1268,6 +1275,7 @@ gc_node_ref_t expandRuleRightSide(
                 const auto *oper = body->nodeBodyAs<rt::GCOperBody>(ref);
                 if (oper == nullptr) {
                     why = "the rule's right side has an operator node with no operator";
+                    discardBranches();
                     return rt::kInvalidNodeRef;
                 }
                 const gc_node_ref_t made =
@@ -1290,6 +1298,7 @@ gc_node_ref_t expandRuleRightSide(
                 // type the body gave it.
                 if (inputs.size() != 1) {
                     why = "a cast on the rule's right side does not take one value";
+                    discardBranches();
                     return rt::kInvalidNodeRef;
                 }
                 const gc_node_ref_t made =
@@ -1305,11 +1314,13 @@ gc_node_ref_t expandRuleRightSide(
                 // call.
                 if (isFunctionValue) {
                     why = "the rule's right side answers with a function value";
+                    discardBranches();
                     return rt::kInvalidNodeRef;
                 }
                 const GraphId callee = body->calleeIdOf(ref);
                 if (!rt::isValid(callee)) {
                     why = "the rule's right side calls a function it does not name";
+                    discardBranches();
                     return rt::kInvalidNodeRef;
                 }
                 // Which of the call's arguments are tangents -- the rule's own split, recorded on
@@ -1339,6 +1350,7 @@ gc_node_ref_t expandRuleRightSide(
                                   " of a call, and a call's tangent positions are "
                                   "recorded for its first " +
                                   std::to_string(rt::kTangentArgumentBits) + " arguments";
+                            discardBranches();
                             return rt::kInvalidNodeRef;
                         }
                         tangentMask |= static_cast<uint16_t>(uint16_t{1} << i);
@@ -1473,6 +1485,7 @@ gc_node_ref_t expandRuleRightSide(
                       std::to_string(static_cast<int>(node->kind)) + " of " +
                       std::to_string(body->nodeCount()) + ", answer ref " +
                       std::to_string(answerRef);
+                discardBranches();
                 return rt::kInvalidNodeRef;
             }
         } // the pass over the body's nodes
@@ -1480,6 +1493,7 @@ gc_node_ref_t expandRuleRightSide(
         if (!progress && blocked) {
             // A whole pass copied nothing and something was waiting for a node it never got: the
             // reason the last one was blocked is why this expansion cannot be built.
+            discardBranches();
             return rt::kInvalidNodeRef;
         }
     }
@@ -1489,11 +1503,13 @@ gc_node_ref_t expandRuleRightSide(
         const rt::GCRegion *region = body->region(srcRegion);
         if (region == nullptr || region->result == rt::kInvalidNodeRef) {
             why = "the rule's right side has an arm that answers with no value";
+            discardBranches();
             return rt::kInvalidNodeRef;
         }
         const auto result = copied.find(region->result);
         if (result == copied.end()) {
             why = "the rule's right side has an arm whose value the transform cannot read";
+            discardBranches();
             return rt::kInvalidNodeRef;
         }
         draft.setRegionResult(dstRegion, result->second);
@@ -1506,6 +1522,7 @@ gc_node_ref_t expandRuleRightSide(
     const auto at     = copied.find(out);
     if (at == copied.end()) {
         why = "the rule's right side has no exit the transform can read";
+        discardBranches();
         return rt::kInvalidNodeRef;
     }
     return at->second;
@@ -1580,3 +1597,5 @@ gc_node_ref_t expandRuleByName(
 }
 
 } // namespace camel::transforms
+
+
