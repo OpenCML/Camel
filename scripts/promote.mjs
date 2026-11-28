@@ -316,6 +316,13 @@ function doStart(flags) {
         }
     }
 
+    // A promotion of the commit develop already names measures nothing new, and would take a number
+    // and leave a record for a publish that moves nothing.
+    const developAt = git(repo, ['rev-parse', '--verify', '--quiet', `${remote}/${develop}^{commit}`], { allowFailure: true })
+    if (flags.publish === true && developAt === tip) {
+        fail(2, `${remote}/${develop} is already at ${tip.slice(0, 12)}; there is nothing to promote`)
+    }
+
     const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\..*/, '').replace('T', '-')
     const id = `${stamp}-${tip.slice(0, 8)}`
     const mine = { jobId: id, pid: process.pid, start: startTimeOf(process.pid) }
@@ -805,8 +812,11 @@ async function publish({ config, repo, tip, dir, out, names, promotion, children
     git(tree, ['add', '--', config.reports])
     git(tree, ['-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', `promotion ${promotion}: records of the whole fast layer on ${tip.slice(0, 12)}`])
     const recordCommit = git(tree, ['rev-parse', 'HEAD'])
-    git(repo, ['branch', '-f', `record/promotion-${promotion}`, recordCommit])
-    appendLog(dir, `[publish] records committed as ${recordCommit.slice(0, 12)} on record/promotion-${promotion}; publishing ${tip}`)
+    // The branch names the commit it measured as well as the number, so a second promotion that
+    // takes the same number leaves a branch of its own and nothing has to be pushed over another.
+    const recordBranch = `record/promotion-${promotion}-${tip.slice(0, 12)}`
+    git(repo, ['branch', '-f', recordBranch, recordCommit])
+    appendLog(dir, `[publish] records committed as ${recordCommit.slice(0, 12)} on ${recordBranch}; publishing ${tip}`)
     const run = await children.run(fill(config.publishCommand, { ...values, worktree: tree, sha: tip }), { label: 'publish', cwd: tree, limitSeconds: config.shortTimeout })
     if (run.error || run.code !== 0) throw new Error(`the publish command ${run.error ? `could not run: ${run.error.message}` : `exited ${run.code}`}`)
     if (config.verifyPublish) {

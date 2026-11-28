@@ -84,9 +84,9 @@ node scripts/promote.mjs cancel [<任务号>]                  # 结束工作进
   **只有真正发布了的晋级，才把这三份提交进仓库的 `internal/reports/`** —— 带新红的红表进了仓库，下一次就会拿它当基线。
 - `--publish` 的步骤：在发布工作树（`--publish-worktree`，缺省取本机设置的 `mergeWorktree`）里把三份产物提交在被测提交之上
   （钩子读的是推送所在树的 HEAD，记录写不进它自己所记的提交），再推**被测提交本身**，不是记录提交；推完读回远端核对。
-  记录提交留在分支 `record/promotion-<n>`。
+  记录提交留在分支 `record/promotion-<n>-<被测提交>`：同号的两次晋级各有自己的分支，推到远端也不必覆盖别的分支。`develop` 已经指着被测提交时，`--publish` 直接拒绝，不占号、不留记录。
 - 命令都可换：`--layer`、`--cleanup`、`--publish-command`（`{worktree}` `{sha}` `{jobs}` 会被替换；
-  命令行按空格分词、双引号成组，**直接起程序、不经 shell**）。整层命令必须在 `{worktree}/test/results/fetched/summary.json` 留下运行器的汇总文件（默认命令用 `-FetchFile summary.json -FromThisRun` 把本次运行在构建机上自己名下的那份取回到这里，不会取到同一检出里后来出现的别的运行）。
+  命令行按空格分词、双引号成组，**直接起程序、不经 shell**）。整层命令必须在 `{worktree}/test/results/fetched/<运行名>/summary.json` 留下运行器的汇总文件（默认命令用 `-FetchFile summary.json -FromThisRun` 把本次运行在构建机上自己名下的那份取回到以运行名命名的目录；晋级读的是整层命令开始之后取回的那一份）。
 
 ## 批号（队列页给的号，这里对上靶子）
 
