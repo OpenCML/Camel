@@ -1,0 +1,38 @@
+import std
+import { Node, nodes, op, op_name, graph_of, name } from graph
+
+// The subject the pass is applied to: two equal expressions, so `std::cxx::cse` has something to
+// merge and the rewritten graph is not the graph the program wrote.
+func subject(x: int) => int {
+    let a = x + 1
+    let b = x + 1
+    return a * b + a * b
+}
+
+func opText(n: Node) => string spelling {
+    return match op(n) {
+        case null => ''
+        case o => op_name(o)
+    }
+}
+
+// The canonical reading of a function's graph: its name, then one line per node in the graph's own
+// order. Two runs that went through the same pass on the same program print the same text.
+func describe(f: (x: int) => int) => string spelling {
+    return name(graph_of(f)) + '\n' + nodes(graph_of(f))->map<func (n: Node) => string {
+        return opText(n)
+    }>->join<'\n'>
+}
+
+// The program form: the pass is taken as a value and applied to a function value here, and what the
+// call hands back is read the same way the command-line form reads the graph it was given. The two
+// edges of the comparison are the same pass and the same reading; only the route differs.
+//
+// `std::jgir` is not used to draw the comparison: a dump pass is registered as a `PassKernel` only
+// (`src/stdlib/std/gir/json/gir.cpp#jsonGirKernel`) and has no runtime executor, so a program cannot name one.
+// That is the one reason this case compares a reading the program itself makes.
+func main() spelling sync {
+    let f = std::cxx::cse
+    let g = f(subject) !! subject
+    println(describe(g))
+}
