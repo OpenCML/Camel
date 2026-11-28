@@ -19,6 +19,9 @@ DOT.
 The top-level object contains `format: "camel.gir"`, `version: 1`, the root graph ID in
 `root`, and an array `graphs`. Consumers must reject unsupported format versions.
 
+The default document is version 3: version 1's keys, unchanged in meaning and in order, plus the
+node's resource accesses ("Version 3" below). Version 2 is the canonical document, not this one.
+
 Each graph contains:
 
 - `id`, `name`, `signature`: export-local identity and human-readable information.
@@ -47,6 +50,8 @@ Nodes may additionally contain:
 - `source: { file, start: { line, character }, end: { line, character } }`: zero-based
   source positions with an exclusive end, matching the DOT origin metadata.
 - `roles`: semantic role names; `numeric`: explicitly granted numeric permissions.
+- `accesses`: what the node does to resources besides its operands' values, one entry per access
+  ("Version 3" below).
 
 IDs are consistent within one export; they are not persistent identities across recompilations.
 Use source origins for debugger correlation. Output types describe the actual node value:
@@ -60,11 +65,38 @@ Its text/copy/export view retains the original JSON, not the generated layout DO
 Repeated reads of one source by the same consumer retain separate input edges and target
 indices, sharing their source-side consumer index. They do not require duplicate use entries.
 
+## Version 3: the node's accesses
+
+Version 3 adds one key to a node, `accesses`, and changes nothing else: every version 1 key keeps
+its name, its meaning and its place. A node that touches no resource prints no `accesses` key, as a
+node without a region, attributes or roles prints none of those keys.
+
+`accesses` is an array in the order the kernel resolved the accesses; each entry has:
+
+- `class`: the resource's class — `unknown`, `variable`, `object`, `foreign`, `ambient` or
+  `handle` (`camel::core::sem::ResourceClass`).
+- `resource`: the resource's name, present exactly when the resource has one (`console`,
+  `graph::draft`, `tiles:device`).
+- `mode`: what the access does to it — `read`, `write` or `rmw`, the last being a read-modify-write
+  (`camel::core::sem::AccessMode`).
+- `anyValue`: `true` when the resource cannot be told (any resource of its class the node can
+  reach, so no node names it). Otherwise `value` names the node whose value names the resource,
+  when one does; an ambient access has neither.
+
+The reading is the kernel's (`camel::runtime::resourcesOf`), the same one the scheduler and the
+order check use, so a tool asking what a body touches reads it here instead of walking the
+declarations itself. `std::agir` and `std::argir` print the same text beside the role attribute
+(`accesses="write ambient console"`), which is what a node's role and its footprint together say.
+
+`canonical=true` (version 2) and `egraph=true` do not carry `accesses`: the canonical document is
+compared byte for byte as an equivalence key, and the egraph document is `egraph-serialize`'s own
+shape, to which nothing of ours is added.
+
 ## Canonical documents (version 2)
 
 `std::jgir canonical=true` writes a second, version 2 document, `canonical: true`. It is the
 input of the equivalence checker used by the graph-to-source work; it is not a replacement for
-the version 1 document, which is unchanged and stays the default.
+the display document (version 3, above), which stays the default.
 
 It is a new version, not a new optional field of version 1: the fields version 1 requires
 (`name`, `label`, `outputType`, `origin`, `edges`) are exactly the ones a canonical document
@@ -112,18 +144,19 @@ numbers: the IDs above are the export's own and carry no meaning across exports.
 root's exit chain calls a function constant directly. Hoisting an inlined entry into a virtual
 `main` is not done yet; it belongs with the printer that makes it necessary.
 
-## Ordering edges in the two versions
+## Ordering edges in the display and the canonical document
 
 The `sync` and `order` edges are not ports: they order without carrying a value, so neither
 occupies an input slot and neither is addressed by one (docs/design/effects/edges.cn.md 1.5).
-The two versions write them differently, and deliberately:
+The two write them differently, and deliberately:
 
-| | version 1 (default) | version 2 (`canonical=true`) |
+| | display document (versions 1 and 3) | version 2 (`canonical=true`) |
 | --- | --- | --- |
 | `normal`, `context`, `control` | every edge the graph holds, with consumer indices | the same, as node `inputs` |
 | `sync`, `order` | every edge the graph holds, without indices | the graph's, after the reduction below |
 
-Version 1 is the complete information for tools: it is a dump of the graph as it is. Version 2 is
+The display document is the complete information for tools: it is a dump of the graph as it is
+(version 3 says the same and adds the node's `accesses`). Version 2 is
 the input of an equivalence checker, so it holds what equivalence is defined on, which is the
 order that cannot be derived:
 

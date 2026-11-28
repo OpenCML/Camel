@@ -3,19 +3,20 @@
 
 // Export the materialized runtime graph: IDs and references are data, never parsed labels.
 
-#include "camel/execute/pass/registration.h"
 #include "camel/passes/trans/json/gir.h"
 #include "camel/core/node_attrs.h"
 #include "camel/core/operator_semantics.h"
 #include "camel/core/rtdata/func.h"
 #include "camel/core/source/manager.h"
 #include "camel/core/tags.h"
+#include "camel/execute/pass/registration.h"
 #include "camel/passes/trans/gir_metadata.h"
 #include "camel/runtime/canonical.h"
 #include "camel/runtime/node_roles.h"
-#include "graph/gc_graph_view.h"
 #include "camel/runtime/reachable.h"
+#include "camel/runtime/resources.h"
 #include "camel/runtime/writings.h"
+#include "graph/gc_graph_view.h"
 #include <algorithm>
 #include <format>
 #include <nlohmann/json.hpp>
@@ -154,8 +155,10 @@ std::string dumpJsonRuntimeGraph(
     const JsonGirOptions &options) {
     if (!root || !root->hasNodePayload())
         return {};
-    // The canonical document is a separate shape, not a variation of the display document: the
-    // version 1 body below is untouched so that every existing reader keeps the exact bytes.
+    // The canonical and the egraph documents are separate shapes, not variations of the display
+    // document: each keeps its own body, and neither gains the node's `accesses` (the canonical
+    // document is byte-compared as an equivalence key, and the egraph one is the `egraph-serialize`
+    // crate's shape, which nothing of ours is added to).
     if (options.egraph)
         return dumpEgraphRuntimeGraph(program, root, ctx);
     if (options.canonical)
@@ -245,9 +248,13 @@ std::string dumpJsonRuntimeGraph(
         const gc_node_ref_t exit = g->exitNodeRef();
         return g->node(exit) == nullptr ? json(nullptr) : json(nodeId(g, exit));
     };
+    // Version 2 is the canonical document (`canonical=true`,
+    // src/stdlib/std/gir/json/gir_canonical.cpp#CanonicalDocument), a different shape of the same
+    // `format`: this document moves to 3 so that a reader is never handed two shapes under one
+    // number. A document without `accesses` on the nodes is version 1.
     json document{
         {"format", "camel.gir"},
-        {"version", 1},
+        {"version", 3},
         {"root", ids.at(root)},
         {"graphs", json::array()}};
     for (auto *g : graphs) {
@@ -454,6 +461,33 @@ std::string dumpJsonRuntimeGraph(
                 viewAdapter, g, &program, ctx != nullptr ? &ctx->facts() : nullptr};
             for (const auto &role : NodeRoleRegistry::instance().classify(roleSite, ref))
                 value["roles"].push_back(role.spec.name);
+            // What the node does to resources besides its operands' values
+            // (camel/runtime/resources.h#resourcesOf): the class and the name of the resource and
+            // the mode of the access, said in the semantic layer's own words
+            // (camel/core/resource_semantics.h#accessModeName) rather than in words this document
+            // invents. The reading is the kernel's: a tool that asks what a loop body touches reads
+            // it here instead of walking declarations itself, which is a second answer to the same
+            // question. A node that touches nothing prints no key, as every other optional key of a
+            // node does.
+            const NodeResources nodeResources = resourcesOf(program, *g, ref);
+            if (!nodeResources.accesses.empty()) {
+                json accesses = json::array();
+                for (const auto &access : nodeResources.accesses) {
+                    json entry{{"class", camel::core::sem::resourceClassName(access.resource.cls)}};
+                    if (!access.resource.name.empty())
+                        entry["resource"] = access.resource.name;
+                    entry["mode"] = camel::core::sem::accessModeName(access.mode);
+                    if (access.anyValue) {
+                        // Any resource of this class the node can reach: no value names one, so
+                        // there is no `value` to give.
+                        entry["anyValue"] = true;
+                    } else if (access.value != kInvalidNodeRef) {
+                        entry["value"] = nodeId(g, access.value);
+                    }
+                    accesses.push_back(std::move(entry));
+                }
+                value["accesses"] = std::move(accesses);
+            }
             graph["nodes"].push_back(std::move(value));
             // Explicit edge classes and indices preserve duplicate inputs and their order. The
             // slots and the edges are written in the canonical order, not in the input list's:

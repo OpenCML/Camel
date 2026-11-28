@@ -7,7 +7,7 @@ ports）数。这两个数不在 `std::stats` 里，所以此前每条车道都�
 
 ## 1. 口径
 
-每个文件用 `std::jgir` 翻译一次，读它的版本化 JSON GIR（`format: camel.gir`、`version: 1`）：
+每个文件用 `std::jgir` 翻译一次，读它的版本化 JSON GIR（`format: camel.gir`、`version: 3`）：
 
 | 名字 | 定义 | 读的是 |
 |------|------|--------|
