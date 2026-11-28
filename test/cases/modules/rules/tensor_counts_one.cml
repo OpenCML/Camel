@@ -1,0 +1,29 @@
+/**
+ * One named function's tensor operator counts, for a program whose values include no scalar of the
+ * element type: the counts are read by a pass, so the report itself adds no value of that type to
+ * the program it inspects.
+ */
+
+import { Node, Graph, nodes, op, op_name, name, graphs_of } from graph
+
+func opText(n: Node) => string {
+    return match op(n) {
+        case null => ''
+        case o => op_name(o)
+    }
+}
+
+func countOf::<F>(p: F, function: string, operator: string) => int spelling {
+    let found = graphs_of(p)->filter<func (g: Graph) => bool {
+        name(g) == function
+    }>
+    return len(nodes(found[0])->filter<func (n: Node) => bool {
+        opText(n) == operator
+    }>)
+}
+
+/// `i64_self <adds> <multiplies>`: the doubling law turns the add into a multiply.
+export func report::<F>(p: F) => F! spelling sync {
+    println('i64_self', countOf(p, 'i64_self', 'tensor:add'), countOf(p, 'i64_self', 'tensor:multiply'))
+    return p
+}
