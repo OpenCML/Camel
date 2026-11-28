@@ -66,6 +66,19 @@ enum class GCNodeKind : uint8_t {
     // and the value is (state…, array…), the arrays holding the v of every round (see
     // camel/runtime/loop.h). Consumers read it through camel/runtime/loop.h (LoopView).
     Loop = 15,
+    // A repetition whose rounds have no order against each other
+    // (internal/plans/2026-11-28-each-node.cn.md, step 1: the node and its body region; execution,
+    // the bytecode loop and `prl`'s split of the index range are later steps). Norm inputs are the
+    // iteration space: one or more equally long collections (an array or a range; the length rule
+    // is the one `zip` uses). With inputs are the value the body region yields for the round. Ctrl
+    // inputs are ordering. Its body is a region of this graph (GCRegionKind::EachBody) whose ports
+    // are the round's elements and its index; the payload (`GCEachRef` in camel/runtime/graph.h)
+    // says how the rounds' results join: by position
+    // (`map`), kept by position where the round's verdict holds (`filter`). The kind is the one
+    // place "the rounds are independent" stands on the graph: nothing may be ordered by which round
+    // ran first, so a write to a shared resource in the body leaves two accesses with no order and
+    // the commit refuses it (camel/runtime/resources.cpp, `orderIncomplete`).
+    Each = 16,
     // The place of a node a rewrite removed. A graph keeps the NodeIds of the version it came
     // from, so a removed node leaves a record with this kind and no inputs, which every
     // consumer that walks the nodes skips (GCGraph::nodes() does); ids are not reused. A

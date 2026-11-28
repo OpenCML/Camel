@@ -132,8 +132,8 @@ using RegionId = std::uint32_t;
 inline constexpr RegionId kNoRegion = static_cast<RegionId>(-1);
 
 /**
- * The nine kinds of node (section 1; graph model 3.4.1). Replaces `GCNodeKind` for readers of the
- * view: every `switch` over the sixteen today kinds collapses onto these, and the four kinds named
+ * The ten kinds of node (section 1; graph model 3.4.1). Replaces `GCNodeKind` for readers of the
+ * view: every `switch` over the seventeen today kinds collapses onto these, and the kinds named
  * in the margin are what it collapses *from*, by the rule in the file comment.
  *
  *   Data, Port                 unchanged: a value, and a port of the graph's own body.
@@ -141,9 +141,10 @@ inline constexpr RegionId kNoRegion = static_cast<RegionId>(-1);
  *   Func, Call, Bind           unchanged (Bind stays reserved: nothing creates one).
  *   Brch       <- BRCH and JOIN
  *   Loop                       unchanged.
+ *   Each                       a repetition whose rounds have no order against each other.
  *   Gate                       unchanged, but its value is its only data input.
  *
- * Who migrates: every reader of a node's kind -- `lib/test/graph_faces.cpp`, the ~37 `switch`es
+ * Who migrates: every reader of a node's kind -- the graph-faces self-test, the ~37 `switch`es
  * section 1 counts, and the two backends once they read the view instead of the payload.
  */
 enum class NodeKind : std::uint8_t {
@@ -156,6 +157,7 @@ enum class NodeKind : std::uint8_t {
     Brch = 6,
     Loop = 7,
     Gate = 8,
+    Each = 9,
 };
 
 /// The four kinds of edge (section 1; design principles 3.1). Replaces the split between a node's
@@ -210,7 +212,7 @@ enum class PortGroup : std::uint8_t {
     Capture = 2,
 };
 
-/// What a region is, as far as a reader of the view cares. Replaces `GCRegionKind`: the three kinds
+/// What a region is, as far as a reader of the view cares. Replaces `GCRegionKind`: the kinds
 /// a structural node *owns* are answered by `regionsOwnedBy`, and `Inline`, `Block` and `Dead` do
 /// not appear -- an inlined body is an ordinary region of this graph, a block is a tag set and not
 /// a place, and a removed region is a tombstone. Who migrates: `ControlRegions`,
@@ -224,6 +226,8 @@ enum class RegionKind : std::uint8_t {
     LoopCond = 2,
     /// The body of a LOOP.
     LoopBody = 3,
+    /// The body of an EACH: one round of a repetition whose rounds have no order between them.
+    EachBody = 4,
 };
 
 /**
@@ -243,7 +247,7 @@ enum class RegionKind : std::uint8_t {
  */
 struct RegionRecord {
     RegionKind kind = RegionKind::Root;
-    /// The BRCH or LOOP node that owns this region; `kNoNode` for the body.
+    /// The BRCH, LOOP or EACH node that owns this region; `kNoNode` for the body.
     NodeRef owner = kNoNode;
     /// Which arm, for `RegionKind::Arm`; 0 otherwise.
     std::uint32_t index = 0;

@@ -48,35 +48,38 @@ void collectTypeVarsWithoutPlaceholders(
 
 /// The kind of a node: what it stands for and which accessors of Node apply to it.
 enum class NodeKind : uint8_t {
-    DECL, // a function or type declared ahead of its use; child: TYPE
-    FUNC, // a function; children: TYPE, EXEC (the body), ANNO...
-    DATA, // a constant
-    TYPE, // a type (of a declaration, of a function)
-    NREF, // a name bound to the value of its child
-    DREF, // a name read
-    VARI, // a variable; child: what it is initialised with
-    LINK, // a call; children: the callee, the arguments
-    WITH, // with-arguments bound to a callee; children: the callee, the arguments
-    TAPP, // explicit type application; children: the callee, TYPE arguments; no runtime value
-    ACCS, // an element or a field of its child
-    BRCH, // a branch; children: what is branched on, CASE...
-    CASE, // an arm of a branch
-    CAST, // a conversion of its child to a type
-    ANNO, // an annotation of a function; child: the annotation expression
-    EXIT, // `return`; child: the value
-    EXEC, // a block
-    EXPT, // the names a module exports
-    LOOP, // a loop (design principles 3.10); children: see Node::loopKind
-    TMTCH, // `match type` (design principles 5.5); children: TYPE, TCASE...
-    TCASE, // a case of `match type`; one child, the body
-    SFOR,  // `static for`: children: TYPE, EXEC; payload: the value and type names
-    SACC,  // `t.[key]`: children: the target, the key expression
-    SCOMP, // a comprehension: child: the SFOR that generates it; tag: 0 struct, 1 tuple
-    SLOOP, // `static loop`: children: TYPE, the first values, EXEC body; payload: the
-           // names of the state, then the field name and its type
-    SPRD,  // `..e`, a rest argument; child: the compile-time tuple it expands
+    DECL,   // a function or type declared ahead of its use; child: TYPE
+    FUNC,   // a function; children: TYPE, EXEC (the body), ANNO...
+    DATA,   // a constant
+    TYPE,   // a type (of a declaration, of a function)
+    NREF,   // a name bound to the value of its child
+    DREF,   // a name read
+    VARI,   // a variable; child: what it is initialised with
+    LINK,   // a call; children: the callee, the arguments
+    WITH,   // with-arguments bound to a callee; children: the callee, the arguments
+    TAPP,   // explicit type application; children: the callee, TYPE arguments; no runtime value
+    ACCS,   // an element or a field of its child
+    BRCH,   // a branch; children: what is branched on, CASE...
+    CASE,   // an arm of a branch
+    CAST,   // a conversion of its child to a type
+    ANNO,   // an annotation of a function; child: the annotation expression
+    EXIT,   // `return`; child: the value
+    EXEC,   // a block
+    EXPT,   // the names a module exports
+    LOOP,   // a loop (design principles 3.10); children: see Node::loopKind
+    TMTCH,  // `match type` (design principles 5.5); children: TYPE, TCASE...
+    TCASE,  // a case of `match type`; one child, the body
+    SFOR,   // `static for`: children: TYPE, EXEC; payload: the value and type names
+    SACC,   // `t.[key]`: children: the target, the key expression
+    SCOMP,  // a comprehension: child: the SFOR that generates it; tag: 0 struct, 1 tuple
+    SLOOP,  // `static loop`: children: TYPE, the first values, EXEC body; payload: the
+            // names of the state, then the field name and its type
+    SPRD,   // `..e`, a rest argument; child: the compile-time tuple it expands
     ASSIGN, // a write of its target; children: the target, the value; tag: AssignmentForm;
             // payload: the group of the compound operator a compound write follows
+    EACH,   // a repetition whose rounds have no order against each other
+            // (internal/plans/2026-11-28-each-node.cn.md): children: the iteration space, EXEC
+            // body; tag: how the rounds join (0 by position, 1 keep by position)
 };
 
 std::string to_string(NodeKind kind);

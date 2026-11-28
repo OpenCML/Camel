@@ -124,6 +124,8 @@ NodeKind DraftGraphAdapter::viewKind(camel::runtime::GCNodeKind stored) {
         return NodeKind::Brch;
     case GCNodeKind::Loop:
         return NodeKind::Loop;
+    case GCNodeKind::Each:
+        return NodeKind::Each;
     case GCNodeKind::Gate:
         return NodeKind::Gate;
     case GCNodeKind::Dref:
@@ -482,6 +484,9 @@ RegionRecord DraftGraphAdapter::region(RegionId id) const {
         break;
     case GCRegionKind::LoopBody:
         record.kind = RegionKind::LoopBody;
+        break;
+    case GCRegionKind::EachBody:
+        record.kind = RegionKind::EachBody;
         break;
     case GCRegionKind::Root:
     case GCRegionKind::Inline:

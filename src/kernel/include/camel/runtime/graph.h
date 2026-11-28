@@ -403,6 +403,35 @@ struct GCLoopBody {
 };
 static_assert(std::is_trivially_copyable_v<GCLoopBody>);
 
+/// How the rounds of an EACH node join into its value (internal/plans/2026-11-28-each-node.cn.md,
+/// "汇合方式"). The three the plan names, of which step 1 carries the first two: an associative
+/// reduction is not part of this step (`reduce` stays a LOOP until the owner settles whether it is
+/// a separate name or an `assoc` declaration on the element function).
+enum class EachJoin : uint8_t {
+    /// Position i of the value is round i's result (`map`).
+    Position = 0,
+    /// The rounds whose verdict holds keep their position and their order (`filter`).
+    Keep = 1,
+};
+
+/// Payload of an EACH node in a frozen graph: how its rounds join. The iteration space is the
+/// node's normal inputs and the body is its body *region* (GCRegionKind::EachBody), so the node
+/// names no graph and the payload is one byte of meaning in a fixed-size record.
+struct GCEachRef {
+    EachJoin join      = EachJoin::Position;
+    uint8_t reserved0  = 0;
+    uint16_t reserved1 = 0;
+    uint32_t reserved2 = 0;
+};
+static_assert(std::is_trivially_copyable_v<GCEachRef>);
+static_assert(sizeof(GCEachRef) == 8, "An EACH payload is one word.");
+
+/// What an EACH node is, as values: the payload's fields.
+struct GCEachBody {
+    EachJoin join = EachJoin::Position;
+};
+static_assert(std::is_trivially_copyable_v<GCEachBody>);
+
 struct GCCallBody {
     GCCallKind callKind = GCCallKind::Indirect;
     uint8_t reserved0   = 0;
@@ -506,6 +535,7 @@ enum class GCRegionKind : uint8_t {
     LoopBody = 3,   // the body of a LOOP node (owner)
     Inline   = 4,   // the body of a function inlined here: inlineOf, called at callSite
     Block    = 5,   // a block that carries tags or a decorator
+    EachBody = 6,   // the body of an EACH node (owner): one round of it
     Dead     = 255, // the place of a region a rewrite removed (ids are not reused)
 };
 
@@ -514,7 +544,7 @@ struct GCRegion {
     uint8_t reserved0      = 0;
     uint16_t reserved1     = 0;
     uint32_t parent        = 0;               // the region it is in; 0 for the body
-    gc_node_ref_t owner    = kInvalidNodeRef; // control regions: the BRCH or LOOP node
+    gc_node_ref_t owner    = kInvalidNodeRef; // control regions: the BRCH, LOOP or EACH node
     uint32_t index         = 0;               // Arm: which arm
     gc_node_ref_t result   = kInvalidNodeRef; // the node whose value the region yields, if any
     uint32_t portBegin     = 0; // its form ports: regionPorts[portBegin ..< +portCount]
@@ -898,6 +928,12 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     /// must be a LOOP node.
     camel::core::LoopIterableForm loopIterableFormOf(gc_node_ref_t ref) const {
         return nodeBodyAs<GCLoopRef>(ref)->iterableForm;
+    }
+    /// EACH node `ref`: what it is -- how its rounds join. Its iteration space is its normal inputs
+    /// and its body is the region of kind `GCRegionKind::EachBody` it owns.
+    GCEachBody eachBodyOf(gc_node_ref_t ref) const {
+        const GCEachRef *body = nodeBodyAs<GCEachRef>(ref);
+        return GCEachBody{.join = body->join};
     }
     /// The two bounds of the interval a loop iterates (LoopIterableForm::Interval), the first
     /// bound first: the pair of integers the front end built for `a..b`, whose components 0 and 1

@@ -113,6 +113,8 @@ NodeKind FrozenGraphAdapter::viewKind(camel::runtime::GCNodeKind stored) {
         return NodeKind::Brch;
     case GCNodeKind::Loop:
         return NodeKind::Loop;
+    case GCNodeKind::Each:
+        return NodeKind::Each;
     case GCNodeKind::Gate:
         return NodeKind::Gate;
     case GCNodeKind::Dref:
@@ -400,6 +402,9 @@ RegionRecord FrozenGraphAdapter::region(RegionId id) const {
         break;
     case camel::runtime::GCRegionKind::LoopBody:
         record.kind = RegionKind::LoopBody;
+        break;
+    case camel::runtime::GCRegionKind::EachBody:
+        record.kind = RegionKind::EachBody;
         break;
     case camel::runtime::GCRegionKind::Root:
     case camel::runtime::GCRegionKind::Inline:

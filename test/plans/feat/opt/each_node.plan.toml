@@ -1,0 +1,30 @@
+id = "opt.each_node"
+order = 324
+tier = "fast"
+tags = ["feat", "opt", "validation", "each"]
+desc = "The EACH node's first step (internal/plans/2026-11-28-each-node.cn.md, step 1): the node kind, its body region, the payload of the join mode and its place in the three documents a reader compares, plus the commit refusing a write to a shared resource in its body because the rounds have no order against each other."
+
+# No front end builds an EACH yet -- the comprehensions that will are step 3 and the library is step 5,
+# and the execution is step 2 -- so the test is the one producer: `test::each_node` drafts the node on a
+# graph of the case through the draft API, commits it, prints the node as `std::jgir`, the same writer
+# with `canonical=true` and the DOT form, and then commits a second draft whose body writes the shared
+# console: the commit must refuse it, in the order reading's words, with the write's position.
+[defaults]
+kind = "behavior"
+case = "../../../cases/smoke/core/prl_scheduler.cml"
+timeout_ms = 20000
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+
+[[tests]]
+name = "node_body_and_documents"
+desc = "The EACH node commits, survives into the published graph, and the three documents name it: the JSON forms by its kind and by the body region's kind, the DOT form by its type."
+args = ["${case}", "test::each_node", "std::nop"]
+expect_stdout_contains = ["EACH_COMMIT accepted", "EACH_JGIR", "EACH_CANONICAL", "EACH_DOT", "each_body"]
+
+[[tests]]
+name = "body_write_is_refused_with_position"
+desc = "A write to the shared console inside the body is refused by the order reading: the rounds of an EACH have no order against each other, so no edge could make one round wait for another. The refusal carries the position of the write."
+args = ["${case}", "test::each_node", "std::nop"]
+expect_stdout_contains = ["the rounds of an EACH have no order against each other", "EACH_REFUSED", "position=1", "EACH_RESULT documents=ok refused=yes position=yes"]
+expect_output_not_contains = ["EACH_ACCEPTED", "documents=missing"]

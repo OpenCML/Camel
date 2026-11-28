@@ -70,6 +70,8 @@ std::string to_string(NodeKind kind) {
         return "SCOMP";
     case NodeKind::SLOOP:
         return "SLOOP";
+    case NodeKind::EACH:
+        return "EACH";
     case NodeKind::ASSIGN:
         return "ASSIGN";
     default:

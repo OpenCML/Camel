@@ -19,6 +19,7 @@ constexpr std::pair<GCRegionKind, const char *> kRegionKinds[] = {
     {GCRegionKind::Arm, "Arm"},
     {GCRegionKind::LoopCond, "LoopCond"},
     {GCRegionKind::LoopBody, "LoopBody"},
+    {GCRegionKind::EachBody, "EachBody"},
     {GCRegionKind::Inline, "Inline"},
     {GCRegionKind::Block, "Block"},
     {GCRegionKind::Dead, "Dead"},
