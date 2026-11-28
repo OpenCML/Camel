@@ -623,6 +623,15 @@ class Registry {
      */
     void completeStatedShapes();
 
+    /**
+     * Whether the process has published this record: the flag `complete` sets and every later
+     * statement is refused by. Read-only, and the one question a reader can ask when it has to know
+     * a record is fixed instead of inferring it -- a record that is not published still takes a
+     * statement, so a reader that answered from it would be answering a fact that can change.
+     * `kNoOper` and an id no record was seated for answer false.
+     */
+    bool isCompleted(OperId id) const;
+
     /// Incremented whenever a record is completed or replaced. A fact computed from the records
     /// stamps this, and is stale when it changed.
     std::uint64_t epoch() const;

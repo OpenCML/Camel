@@ -943,6 +943,15 @@ void Registry::completeStatedShapes() {
     }
 }
 
+bool Registry::isCompleted(OperId id) const {
+    Store &s = store();
+    std::lock_guard lock(s.mutex);
+    if (id == kNoOper || id - 1 >= s.completed.size()) {
+        return false;
+    }
+    return s.completed[id - 1];
+}
+
 std::uint64_t Registry::epoch() const { return store().epoch.load(std::memory_order_acquire); }
 
 } // namespace camel::ops
