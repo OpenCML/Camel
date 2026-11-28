@@ -8,23 +8,27 @@
  * up while its counter is spent), not lexicographic: the checksum adds or subtracts each
  * permutation's flip count by the parity of its index, so the order is part of the answer.
  *
+ * Every number that changes from round to round is carried in a `loop`'s own state, never by
+ * assigning to a variable declared outside it: a counter written from inside a loop's body is not
+ * a shape this language promises to read back in the loop's own condition, and a first version
+ * written that way never finished.
+ *
  * Run: camel benchmarks/rq1/fannkuch-redux/model.cml std::fvm --arg n=9
  */
 
-/** The number of prefix reversals that sorts `perm` (a pancake flip until the first element is 0). */
+/** The number of prefix reversals that sorts `perm`; the next head is carried as loop state. */
 func count_flips(var perm: int[], n: int) => int {
-    let r = loop f = 0 while perm[0] != 0 do {
-        let k = perm[0]
-        // Reverse perm[0 .. k]: the flip the benchmark counts.
-        loop i = 0 while 2 * i < k do {
+    let r = loop f = 0, head = perm[0] while head != 0 do {
+        // Reverse perm[0 .. head]: the flip the benchmark counts.
+        loop i = 0 while 2 * i < head do {
             let t = perm[i]
-            perm[i] = perm[k - i]
-            perm[k - i] = t
+            perm[i] = perm[head - i]
+            perm[head - i] = t
             i + 1
         }
-        f + 1
+        (f + 1, perm[0])
     }
-    return r
+    return r.0
 }
 
 func fannkuch(n: int) => int[] {
@@ -32,18 +36,12 @@ func fannkuch(n: int) => int[] {
     var perm: int[] = 0 .. n
     var count: int[] = 0 .. n
 
-    var r = n
-    var nperm = 0
-    var flips = 0
-    var checksum = 0
-    var done = false
-
-    loop tick = 0 while !done do {
+    // State: r, permutations seen, best flip count, checksum, whether the generator ran out.
+    let st = loop r = n, nperm = 0, flips = 0, checksum = 0, done = false while !done do {
         // The counters for every level above r are reset, then perm is the permutation to score.
-        loop q = 0 while r > 1 do {
-            count[r - 1] = r
-            r = r - 1
-            q + 1
+        let reset = loop rr = r, q = 0 while rr > 1 do {
+            count[rr - 1] = rr
+            (rr - 1, q + 1)
         }
         loop i = 0 while i < n do {
             perm[i] = perm1[i]
@@ -51,11 +49,9 @@ func fannkuch(n: int) => int[] {
         }
 
         let f = count_flips(perm, n)
-        flips = (if f > flips then f else flips)
-        checksum = (if nperm % 2 == 0 then checksum + f else checksum - f)
 
         // One step of the generator: rotate the first r elements, then spend a counter.
-        let inc = loop rr = r, more = true while more do {
+        let step = loop rr = reset.0, more = true while more do {
             if rr >= n then (rr, false)
             else {
                 let p0 = perm1[0]
@@ -68,13 +64,17 @@ func fannkuch(n: int) => int[] {
                 if count[rr] > 0 then (rr, false) else (rr + 1, true)
             }
         }
-        r = inc.0
-        done = inc.0 >= n
-        nperm = nperm + 1
-        tick + 1
+
+        (
+            step.0,
+            nperm + 1,
+            (if f > flips then f else flips),
+            (if nperm % 2 == 0 then checksum + f else checksum - f),
+            step.0 >= n
+        )
     }
 
-    return [checksum, flips]
+    return [st.3, st.2]
 }
 
 func main(n: int) sync {
