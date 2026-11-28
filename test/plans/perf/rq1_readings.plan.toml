@@ -1,0 +1,25 @@
+id = "perf.rq1_readings"
+tier = "fast"
+
+# The five programs of `benchmarks/rq1` on the three backends: the reading every page there records
+# as one sha256 and one byte count. This entry is a correctness guard, not a timing plan -- it says
+# the three backends still agree byte for byte, which is what those pages claim, and it is the
+# command that reproduces their numbers on another machine (`benchmarks/rq1/README.cn.md` says why
+# the numbers themselves live on the pages and not here).
+#
+# It runs 15 camel processes one after another; at a quiet host that is about five seconds, and on
+# a loaded one the wall clock a plan measures says nothing about the program. Nothing here reads
+# wall_ms -- the script prints it, the plan does not assert on it.
+[defaults]
+timeout_ms = 1800000
+normalizers = ["normalize_newlines"]
+
+[[tests]]
+name = "rq1.readings"
+desc = "The five rq1 programs on std::nvm, std::fvm and std::jit: every run exits 0 and their outputs are the pages' outputs. The script prints one READING line per run and a last line counting them; the plan requires the count."
+kind = "behavior"
+tool = "node"
+case = "../../../benchmarks/rq1/tools/rq1_readings.mjs"
+args = ["${case}", "--camel", "${camel}"]
+expect_exit = 0
+expect_stdout_contains = ["RQG1 15 run(s), 15 exit=0"]
