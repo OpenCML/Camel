@@ -708,8 +708,15 @@ bool Builder::nameIsSsa(const std::string &name) const {
 }
 
 Builder::SsaRefusal Builder::ssaDeclarationRefusal(const GCT::node_ptr_t &decl) {
-    if (regionBodies_.empty() || currGraph_ == rootGraph_ || decl == nullptr) {
+    if (decl == nullptr) {
         return SsaRefusal::None;
+    }
+    if (regionBodies_.empty() || currGraph_ == rootGraph_) {
+        // A module's top level is not a region of a body: its `var`s are the module's resources,
+        // the ones a value of another module reads and writes. Making a value stand for one is the
+        // step the migration takes last, so the refusal names that shape -- and not the flat class,
+        // which is one this lowering already answers.
+        return SsaRefusal::ExportedValue;
     }
     const GCT::Node *body = regionBodies_.back();
     auto scanned          = ssaScan_.find(body);

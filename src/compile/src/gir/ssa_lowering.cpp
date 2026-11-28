@@ -15,6 +15,8 @@ const char *loweringClassName(LoweringClass kind) {
         return "a loop-carried `var`";
     case LoweringClass::Captured:
         return "a captured `var`";
+    case LoweringClass::ExportedValue:
+        return "an exported value (a `var` at the top level of a module)";
     case LoweringClass::PathWrite:
         return "a `var` written through a path (an element or a field)";
     }

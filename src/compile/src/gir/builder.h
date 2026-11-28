@@ -1040,7 +1040,7 @@ class Builder {
     /// the class of shape the new lowering names when it refuses a `var` it cannot lower, or the
     /// shape the walk met in the declaration itself -- a write of one of its places, which needs
     /// somewhere to land and a value is not such a place. `None` when nothing ruled it out.
-    enum class SsaRefusal : uint8_t { None, Arm, LoopCarried, Captured, PathWrite };
+    enum class SsaRefusal : uint8_t { None, Arm, LoopCarried, Captured, PathWrite, ExportedValue };
     struct SsaAnswer {
         bool asValue  = true;
         bool asHandle = true;

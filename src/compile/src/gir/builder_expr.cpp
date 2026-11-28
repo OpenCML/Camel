@@ -530,6 +530,9 @@ node_handle_t Builder::visitNRefNode(const GCT::node_ptr_t &gct) {
             case SsaRefusal::Captured:
                 kind = LoweringClass::Captured;
                 break;
+            case SsaRefusal::ExportedValue:
+                kind = LoweringClass::ExportedValue;
+                break;
             case SsaRefusal::PathWrite:
                 kind = LoweringClass::PathWrite;
                 break;

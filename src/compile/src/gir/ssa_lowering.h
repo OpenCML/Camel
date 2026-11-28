@@ -14,6 +14,11 @@
  * (`v[i] = e`, `v.f = e`). The cut does not take it at all -- the write needs somewhere to land and
  * a value is not such a place -- so its name is not a place in the order above, and it is refused
  * like every class that has no answer.
+ *
+ * A second name is the order's last step rather than a class inside it: an exported value, which is
+ * a `var` at the top level of a module -- the resource the module's own functions and the modules
+ * that import it read and write. Making a value stand for one goes with registering that value on
+ * this path, so the step comes after the four above and it is refused by name until it is taken.
  */
 #pragma once
 
@@ -21,9 +26,11 @@
 
 namespace camel::compile::gir {
 
-/// The classes of shape the SSA lowering answers for, in the order the cut takes them, and the one
-/// shape the cut does not take at all (`PathWrite`, which stands outside that order).
-enum class LoweringClass { Flat, Arm, LoopCarried, Captured, PathWrite };
+/// The classes of shape the SSA lowering answers for, in the order the cut takes them, the last
+/// step
+/// (`ExportedValue`, which follows the four), and the one shape the cut does not take at all
+/// (`PathWrite`, which stands outside that order).
+enum class LoweringClass { Flat, Arm, LoopCarried, Captured, ExportedValue, PathWrite };
 
 /// The class's name as the refusal prints it.
 const char *loweringClassName(LoweringClass kind);
