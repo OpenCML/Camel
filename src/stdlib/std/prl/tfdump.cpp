@@ -170,6 +170,6 @@ namespace {
 using camel::execute::makePass;
 using camel::execute::PassKernel;
 
-const PassKernel tfDumpKernel("std::tfdump", makePass<TfDumpPass>());
+const PassKernel tfDumpKernel("std:tfdump", makePass<TfDumpPass>());
 
 } // namespace

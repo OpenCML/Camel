@@ -9,7 +9,7 @@
 #pragma once
 #include "camel/execute/pass/opt.h"
 
-inline constexpr const char *kUndoSelfCheckTestPass = "test::undo_selfcheck";
+inline constexpr const char *kUndoSelfCheckTestPass = "test:undo_selfcheck";
 class UndoSelfCheckTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;

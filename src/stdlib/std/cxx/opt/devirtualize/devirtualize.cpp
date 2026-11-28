@@ -31,7 +31,7 @@ using camel::execute::growthBudgetOf;
 using camel::execute::PassKernel;
 
 const PassKernel devirtualizeKernel(
-    "std::cxx::devirtualize",
+    "std:cxx::devirtualize",
     [](const camel::core::context::context_ptr_t &ctx, const PassArgs &args) {
         return std::make_unique<DevirtualizeRewritePass>(
             ctx,

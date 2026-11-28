@@ -376,16 +376,33 @@ bool isReader(std::string_view written) {
     // entry is the one place that says so: the table answers first, and a name that is a path
     // below a reading operator (`std::cxx` for `std::cxx::fold`) is a reader too. What follows is
     // only the Camel passes, whose declarations state it in their own registry.
-    const std::string prefix = std::string(written) + "::";
-    if (camel::core::OperatorTable::instance().readsTags(written)) {
+    //
+    // The table is keyed by the operator's URI (`std:opt`, `std:cxx::cse`), while `read_by` writes
+    // the source name a pipeline writes (`std::opt`, `std::cxx::cse`). The rule between the two is
+    // the one the kernels are registered by: the first `::` of a name is the module separator and
+    // the rest of the name keeps its `::`. It is restated here rather than read from the pipeline
+    // (`pass.cpp`'s `operatorUriOf` is private to its file), because the two spellings meeting in
+    // one place is what the registration change was for: a second derivation would be a second
+    // answer, and this is the same rule, not a copy of the table.
+    std::string uri(written);
+    if (const auto at = uri.find("::"); at != std::string::npos) {
+        uri = uri.substr(0, at) + ":" + uri.substr(at + 2);
+    }
+    // Both of the table's answers are in the URI's form, so the prefix is built in that form too:
+    // `std::cxx` is `std:cxx` and matches `std:cxx::fold`, and `std` is `std:` and matches
+    // `std:opt`. Folding only the name and leaving the prefix in the source spelling would answer
+    // "a reader" for the pass itself and "not a reader" for the module that names it.
+    const std::string uriPrefix = uri.find(':') == std::string::npos ? uri + ":" : uri + "::";
+    if (camel::core::OperatorTable::instance().readsTags(uri)) {
         return true;
     }
     for (const std::string_view reader :
          camel::core::OperatorTable::instance().tagReadingOperators()) {
-        if (reader.starts_with(prefix)) {
+        if (reader.starts_with(uriPrefix)) {
             return true;
         }
     }
+    const std::string prefix = std::string(written) + "::";
     Readers &r = readers();
     std::shared_lock lock(r.mutex);
     if (r.passes.contains(std::string(written))) {

@@ -14,7 +14,7 @@
 #include "camel/execute/pass/opt.h"
 
 /// Erases the exit node of the program's root graph and returns the program.
-inline constexpr const char *kBreakExitTestPass = "test::break_exit";
+inline constexpr const char *kBreakExitTestPass = "test:break_exit";
 class BreakExitTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
@@ -23,7 +23,7 @@ class BreakExitTestPass : public RuntimeGraphRewritePass {
 };
 
 /// Points an operator port at a node of no type, which the guard refuses.
-inline constexpr const char *kBreakPortsTestPass = "test::break_ports";
+inline constexpr const char *kBreakPortsTestPass = "test:break_ports";
 class BreakPortsTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
@@ -33,7 +33,7 @@ class BreakPortsTestPass : public RuntimeGraphRewritePass {
 
 /// Points an operator port at a node the graph does not have: refused by the commit itself, because
 /// a graph version cannot be written around a reference to nothing.
-inline constexpr const char *kDanglePortTestPass = "test::dangle_port";
+inline constexpr const char *kDanglePortTestPass = "test:dangle_port";
 class DanglePortTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
@@ -44,12 +44,12 @@ class DanglePortTestPass : public RuntimeGraphRewritePass {
 /// A pass whose maker refuses to build it. Nothing is wrong with the program: the pass itself
 /// declares that it cannot be built, which is the other thing a construction site has to receive --
 /// a break while being built, as opposed to a parameter the declaration already refused.
-inline constexpr const char *kBrokenMakerTestPass = "test::broken_maker";
+inline constexpr const char *kBrokenMakerTestPass = "test:broken_maker";
 
 /// A pass that ends with an error value and no program (design principles 9.1, `(f: F) => F!`):
 /// the value is its answer, and the driver that ran the list has to report it. The case that runs
 /// this pass is what makes "the driver reports it" a tested claim rather than a comment.
-inline constexpr const char *kFailsWithValueTestPass = "test::fails_with_value";
+inline constexpr const char *kFailsWithValueTestPass = "test:fails_with_value";
 class FailsWithValueTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
@@ -61,7 +61,7 @@ class FailsWithValueTestPass : public RuntimeGraphRewritePass {
 /// to be inconsistent while it is written (the draft's `setBrchJoin` does not validate), the encoder
 /// is not: `encodeDraftGraph` refuses the graph with the branch and the reference that does not
 /// resolve. This is the shape a lift that renumbers a graph can leave behind.
-inline constexpr const char *kBreakJoinTestPass = "test::break_join";
+inline constexpr const char *kBreakJoinTestPass = "test:break_join";
 class BreakJoinTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
@@ -74,7 +74,7 @@ class BreakJoinTestPass : public RuntimeGraphRewritePass {
 /// between that graph and the next pass is the boundary check on this route. A nested pass never
 /// reaches the code that checks a listed pass's result, so this case is what makes the claim "no
 /// pass of the pipeline, nested or listed, ends without the check" true rather than stated.
-inline constexpr const char *kNestedBreakTestPass = "test::nested_break";
+inline constexpr const char *kNestedBreakTestPass = "test:nested_break";
 class NestedBreakTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;

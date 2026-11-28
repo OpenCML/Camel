@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * The registry of pass kernels: **the Camel function's path -> the C++ implementation**.
+ * The registry of pass kernels: **the operator's URI -> the C++ implementation**.
  *
  * A pass is a function of the standard library (design principles 9.3): its name, its
  * documentation and its parameters are one body-less declaration in `stdlib/<module>.cml`, and
@@ -11,13 +11,15 @@
  *
  *     // src/passes/trans/stats/stats.cpp
  *     const camel::execute::PassKernel statsKernel(
- *         "std::stats", camel::execute::makePass<GraphStatsPass>());
+ *         "std:stats", camel::execute::makePass<GraphStatsPass>());
  *
- * The registration is made while the program loads, so no file that runs a pipeline names a pass:
- * the driver looks a name up in the registry (`registerModulePass`, camel/execute/pass/params.h)
- * and calls what it finds. A kernel of the core is registered under `std::`, a module's under the
- * module's name, a test-only pass under `test::`; the path is the Camel function's path, which is
- * the same rule for all three.
+ * The string is the operator's URI, not the source name a pipeline writes: `std::opt` is the name,
+ * `std:opt` is the URI, and `std::cxx::cse` is the name of the URI `std:cxx::cse` (only the first
+ * `::` is the module separator, so the rest of the name keeps its `::`). The declaration is the one
+ * place a name and a URI meet (`#op('module:name')`, pass_declarations.h), and the kernel is filed
+ * on the operator's entry: one table of what an operator is, and no registry of implementations
+ * beside it. A pass whose name no declaration covers -- a test-only pass, a pass written in Camel
+ * -- names its operator by its own `module:name`.
  */
 
 #pragma once
@@ -33,58 +35,60 @@
 
 namespace camel::execute {
 
-/// Registers the implementation of the pass `path` (`std::gir`, `tensor::fuse`,
-/// `test::bounds_flip`) in the pipeline's registry. A later registration of the same path replaces
-/// the earlier one (`registerModulePass`).
+/// Registers the implementation of the pass whose operator URI is `operatorUri` (`std:gir`,
+/// `tensor:fuse`, `test:bounds_flip`) on that operator's entry. One operator, one kernel: a second
+/// registration of the same URI is ignored (`registerModulePass`, camel/execute/pass/params.h).
 ///
 /// This is what `PassKernel` calls; it is public because a file that has to decide at run time
 /// which implementation it registers (the Camel pass of a module, `src/execute/camel_pass.cpp`)
 /// cannot use the load-time object.
-void registerPassKernel(const std::string &path, PassMaker make, bool readsTags = false);
+void registerPassKernel(const std::string &operatorUri, PassMaker make, bool readsTags = false);
 
 /// Registers a pass whose parameters are a list in C++ and not a declaration: a test-only pass
 /// (`test::params`), the one list the pass-declaration guard allows and pins by count. The name
 /// and the implementation are registered the same way as any other kernel.
-void registerPassKernel(const std::string &path, PassMaker make, std::vector<PassParam> params);
+void registerPassKernel(
+    const std::string &operatorUri, PassMaker make, std::vector<PassParam> params);
 
 /// Registers a pass that refuses some values its declaration's type accepts: the pipeline asks
 /// `checkParams` when it reads a call of the pass, before the pass is built.
 void registerPassKernel(
-    const std::string &path, PassMaker make,
+    const std::string &operatorUri, PassMaker make,
     std::function<std::optional<ParamRefusal>(const PassArgs &)> checkParams);
 
 /// Registers a pass that both checks its parameters and reads tag facts.
 void registerPassKernel(
-    const std::string &path, PassMaker make,
+    const std::string &operatorUri, PassMaker make,
     std::function<std::optional<ParamRefusal>(const PassArgs &)> checkParams, bool readsTags);
 
 /// One kernel, registered when the program loads, from the source file that implements the pass.
-/// The object is the whole of what a pass contributes from C++: `path` is the Camel function's
-/// path, `make` builds the implementation from the parameters the declaration resolved, and
-/// `readsTags` says the pass reads tag facts (so a tag's `read_by` may name it).
+/// The object is the whole of what a pass contributes from C++: `operatorUri` is the operator's URI
+/// (`std:stats`, not the source name `std::stats` a pipeline writes), `make` builds the
+/// implementation from the parameters the declaration resolved, and `readsTags` says the pass
+/// reads tag facts (so a tag's `read_by` may name it).
 class PassKernel {
   public:
-    PassKernel(const char *path, PassMaker make, bool readsTags = false) {
-        registerPassKernel(path, std::move(make), readsTags);
+    PassKernel(const char *operatorUri, PassMaker make, bool readsTags = false) {
+        registerPassKernel(operatorUri, std::move(make), readsTags);
     }
-    PassKernel(const char *path, PassMaker make, std::vector<PassParam> params) {
-        registerPassKernel(path, std::move(make), std::move(params));
+    PassKernel(const char *operatorUri, PassMaker make, std::vector<PassParam> params) {
+        registerPassKernel(operatorUri, std::move(make), std::move(params));
     }
     /// The pass refuses some values its declaration's type accepts, and says so here, beside the
     /// implementation: the pipeline asks this while it reads the call, so the refusal lands on the
     /// parameter word and the pass is never built with a value it refuses (Params.h,
     /// `ParamRefusal`).
     PassKernel(
-        const char *path, PassMaker make,
+        const char *operatorUri, PassMaker make,
         std::function<std::optional<ParamRefusal>(const PassArgs &)> checkParams) {
-        registerPassKernel(path, std::move(make), std::move(checkParams));
+        registerPassKernel(operatorUri, std::move(make), std::move(checkParams));
     }
     /// Both facts at once: the pass refuses some values its declaration's type accepts and it reads
     /// tag facts (see the two constructors above).
     PassKernel(
-        const char *path, PassMaker make,
+        const char *operatorUri, PassMaker make,
         std::function<std::optional<ParamRefusal>(const PassArgs &)> checkParams, bool readsTags) {
-        registerPassKernel(path, std::move(make), std::move(checkParams), readsTags);
+        registerPassKernel(operatorUri, std::move(make), std::move(checkParams), readsTags);
     }
 };
 
@@ -92,7 +96,7 @@ class PassKernel {
 /// takes the context and whatever a `with`-parameter list was read into (`makePass<GcTupleMembers>(
 /// true)`). A pass whose maker reads its parameters is written as the lambda itself:
 ///
-///     PassKernel profileKernel("std::profile", [](const context_ptr_t &ctx, const PassArgs &args) {
+///     PassKernel profileKernel("std:profile", [](const context_ptr_t &ctx, const PassArgs &args) {
 ///         ...
 ///     });
 template <class Pass, class... Args> PassMaker makePass(Args &&...args) {

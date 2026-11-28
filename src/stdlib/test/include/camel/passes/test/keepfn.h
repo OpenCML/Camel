@@ -6,7 +6,7 @@
 #pragma once
 #include "camel/execute/pass/opt.h"
 
-inline constexpr const char *kKeepFnTestPass = "test::keepfn";
+inline constexpr const char *kKeepFnTestPass = "test:keepfn";
 class KeepFnTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;

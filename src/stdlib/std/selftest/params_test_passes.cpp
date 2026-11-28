@@ -160,7 +160,7 @@ std::vector<PassParam> paramsTestList() {
 using camel::execute::PassKernel;
 
 const PassKernel paramsTestKernel(
-    "test::params",
+    "test:params",
     [](const context_ptr_t &ctx, const PassArgs &args) -> std::unique_ptr<GraphIRPass> {
         return std::make_unique<PassParamsTestPass>(ctx, args, paramsTestList());
     },
@@ -170,7 +170,7 @@ const PassKernel paramsTestKernel(
 /// declaration it reads is the one its `.cml` writes (there is no parameter list here to fall back
 /// to, which is the point).
 const PassKernel declaredParamsTestKernel(
-    "test::declared",
+    "test:declared",
     [](const context_ptr_t &ctx, const PassArgs &args) -> std::unique_ptr<GraphIRPass> {
         return std::make_unique<DeclaredParamsTestPass>(ctx, args);
     });

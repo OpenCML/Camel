@@ -26,7 +26,7 @@
 
 #include "camel/execute/pass/opt.h"
 
-inline constexpr const char *kBlockBodyTestPass = "test::block_body";
+inline constexpr const char *kBlockBodyTestPass = "test:block_body";
 
 class BlockBodyTestPass : public RuntimeGraphRewritePass {
   public:

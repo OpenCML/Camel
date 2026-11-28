@@ -2019,7 +2019,7 @@ using camel::execute::PassKernel;
 /// program that names the pass is asking what it did, and the pipeline runs it with the parameter
 /// off (`fixedLoweringSteps`), so an inserted step writes nothing on the program's own output.
 const PassKernel defunctionalizeKernel(
-    "std::defunctionalize",
+    "std:defunctionalize",
     [](const camel::core::context::context_ptr_t &ctx, const PassArgs &args) {
         return std::make_unique<DefunctionalizeRewritePass>(
             ctx,

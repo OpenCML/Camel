@@ -1893,7 +1893,7 @@ class ExtractPass final : public RuntimeGraphRewritePass {
 
 void registerExtractPass() {
     camel::execute::registerPassKernel(
-        "rewrite::extract",
+        "rewrite:extract",
         [](const camel::core::context::context_ptr_t &ctx, const PassArgs &args) {
             return std::make_unique<ExtractPass>(ctx, args.getFunction("cost"));
         });

@@ -15,8 +15,8 @@
 
 #include "camel/execute/pass/opt.h"
 
-inline constexpr const char *kInlineUseTestPass     = "test::inline_use";
-inline constexpr const char *kInlineUseDropTestPass = "test::inline_use_drop";
+inline constexpr const char *kInlineUseTestPass     = "test:inline_use";
+inline constexpr const char *kInlineUseDropTestPass = "test:inline_use_drop";
 
 /// Prints the program's standard ambient uses: one line per (resource, way), sorted.
 class InlineUseTestPass : public RuntimeGraphRewritePass {

@@ -50,7 +50,7 @@
 
 #include "camel/execute/pass/opt.h"
 
-inline constexpr const char *kFactSlotsTestPass = "test::fact_slots";
+inline constexpr const char *kFactSlotsTestPass = "test:fact_slots";
 
 class FactSlotsTestPass : public RuntimeGraphRewritePass {
   public:

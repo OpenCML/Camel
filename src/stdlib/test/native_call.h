@@ -6,7 +6,7 @@
 #pragma once
 #include "camel/execute/pass/opt.h"
 
-inline constexpr const char *kNativeCallbackTestPass = "test::native_callback";
+inline constexpr const char *kNativeCallbackTestPass = "test:native_callback";
 class NativeCallbackTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;

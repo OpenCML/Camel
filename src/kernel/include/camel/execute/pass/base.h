@@ -79,13 +79,14 @@ using PassFactory =
     std::function<std::unique_ptr<GraphIRPass>(const camel::core::context::context_ptr_t &ctx)>;
 
 /**
- * Registers a pass contributed by a module under a scoped name such as "tensor::fuse".
+ * Registers a pass contributed by a module under the operator URI its declaration names, such as
+ * `tensor:fuse` (the source name a pipeline writes is `tensor::fuse`).
  *
- * Modules register their passes when they are loaded (during compilation, before any pass
- * runs). Lookup consults the built-in `std` scope first, so modules cannot shadow built-in
- * passes. Registering the same name again replaces the earlier factory.
+ * Modules register their passes when they are loaded (during compilation, before any pass runs).
+ * Lookup consults the built-in `std` scope first, so modules cannot shadow built-in passes. One
+ * operator, one kernel: a second registration of the same URI is ignored, not replaced.
  */
-void registerModulePass(const std::string &path, PassFactory factory);
+void registerModulePass(const std::string &operatorUri, PassFactory factory);
 
 enum class PassApplyStatus {
     Transformed,
@@ -235,6 +236,11 @@ PassRunResult applyRegisteredPass(
     const camel::runtime::Program *program, const std::string &spec,
     const camel::core::context::context_ptr_t &ctx, std::ostream &os,
     GraphIRPass *caller = nullptr);
+/// The source spelling of an operator URI: a pipeline writes `std::opt` for the operator
+/// `std:opt`, and the rest of the URI (`cxx::cse`) keeps its `::` (the module separator is the
+/// first colon -- `module:name`, pass_declarations.h). It is the same rule read backwards, and it
+/// is what a caller that has a URI and must spell it the way a pipeline does uses.
+std::string passDisplayName(std::string_view operatorUri);
 
 /// The boundary check, for a caller that holds the two programs and nothing else: a step inside a
 /// pass -- `std::opt`'s fold, cse, algebra, dce and order rounds run through

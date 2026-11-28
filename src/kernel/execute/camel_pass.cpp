@@ -453,7 +453,11 @@ void registerCamelPass(
                 // library's declaration graphs in the entry program, whose composition is
                 // whatever its own build linked.
                 declareReads(lookup.module, module, function);
-                registerModulePass(module + "::" + function, std::move(generic));
+                // The URI the operator table files it under: a pass written in Camel declares its
+                // `with` list in its own signature and no `#op`, so its operator is its own
+                // `module:name`
+                // (`pass_declarations.h`, and `operatorUriOf` in pass.cpp).
+                registerModulePass(module + ":" + function, std::move(generic));
                 return;
             }
         }

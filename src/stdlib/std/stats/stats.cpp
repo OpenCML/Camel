@@ -162,6 +162,6 @@ using camel::execute::PassKernel;
 
 /// `std::stats`: the name and the parameters are the declaration in stdlib/std.cml; this is the
 /// kernel and nothing else (design principles 9.3, camel/execute/pass/registration.h).
-const PassKernel statsKernel("std::stats", makePass<GraphStatsPass>());
+const PassKernel statsKernel("std:stats", makePass<GraphStatsPass>());
 
 } // namespace

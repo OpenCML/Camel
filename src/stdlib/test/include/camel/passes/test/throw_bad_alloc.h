@@ -11,7 +11,7 @@
 #pragma once
 #include "camel/execute/pass/opt.h"
 
-inline constexpr const char *kThrowBadAllocTestPass = "test::throw_bad_alloc";
+inline constexpr const char *kThrowBadAllocTestPass = "test:throw_bad_alloc";
 class ThrowBadAllocTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;

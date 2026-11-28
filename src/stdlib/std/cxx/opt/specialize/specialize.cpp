@@ -31,7 +31,7 @@ using camel::execute::growthBudgetOf;
 using camel::execute::PassKernel;
 
 const PassKernel specializeKernel(
-    "std::cxx::specialize",
+    "std:cxx::specialize",
     [](const camel::core::context::context_ptr_t &ctx, const PassArgs &args) {
         return std::make_unique<SpecializeRewritePass>(
             ctx,

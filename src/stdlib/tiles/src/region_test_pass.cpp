@@ -431,20 +431,20 @@ void registerRegionTestPasses(
                 ctx, &testCompiledCall, std::optional<SegmentDeviceOps>{}, args.getBool("reasons"),
                 args.getBool("declarations"));
         };
-        registerModulePass("tiles::test_outline_compiled", std::move(descriptor));
+        registerModulePass("tiles:test_outline_compiled", std::move(descriptor));
     }
     registerModulePass(
-        "tiles::test_outline_preferred",
+        "tiles:test_outline_preferred",
         [preferred](const core::context::context_ptr_t &ctx) {
             return std::make_unique<RegionOutlineTestPass>(ctx, preferred.execute, preferred);
         });
     registerModulePass(
-        "tiles::test_outline_host_resident",
+        "tiles:test_outline_host_resident",
         [host](const core::context::context_ptr_t &ctx) {
             return std::make_unique<RegionOutlineTestPass>(ctx, host.execute, host);
         });
     registerModulePass(
-        "tiles::test_outline_resident",
+        "tiles:test_outline_resident",
         [device](const core::context::context_ptr_t &ctx) {
             return std::make_unique<RegionOutlineTestPass>(ctx, device.execute, device);
         });
@@ -456,16 +456,14 @@ void registerRegionTestPasses(
         core::sem::ResourceSpec{
             .functionOperand =
                 core::sem::ResourceBinding{.kind = core::sem::ResourceBinding::Kind::With}});
-    registerModulePass(
-        "tiles::test_outline_native",
-        [](const core::context::context_ptr_t &ctx) {
-            return std::make_unique<RegionOutlineTestPass>(ctx, &testNativeCall);
-        });
-    registerModulePass("tiles::test_outline", [](const core::context::context_ptr_t &ctx) {
+    registerModulePass("tiles:test_outline_native", [](const core::context::context_ptr_t &ctx) {
+        return std::make_unique<RegionOutlineTestPass>(ctx, &testNativeCall);
+    });
+    registerModulePass("tiles:test_outline", [](const core::context::context_ptr_t &ctx) {
         return std::make_unique<RegionOutlineTestPass>(ctx);
     });
     registerModulePass(
-        "tiles::test_outline_gpu",
+        "tiles:test_outline_gpu",
         [run](const core::context::context_ptr_t &ctx) {
             return std::make_unique<RegionOutlineTestPass>(
                 ctx, run, std::optional<SegmentDeviceOps>{}, /*reasons=*/false,

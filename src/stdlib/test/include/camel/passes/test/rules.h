@@ -6,8 +6,8 @@
 #pragma once
 #include "camel/execute/pass/opt.h"
 
-inline constexpr const char *kRulesTestPass       = "test::rules";
-inline constexpr const char *kRulesGreedyTestPass = "test::rules_greedy";
+inline constexpr const char *kRulesTestPass       = "test:rules";
+inline constexpr const char *kRulesGreedyTestPass = "test:rules_greedy";
 class RulesTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
@@ -27,7 +27,7 @@ class RulesGreedyTestPass : public RuntimeGraphRewritePass {
  * it, so running it again gives the result a run that never failed gives; and a saturation round
  * the budget cuts lands nothing, reports where it stopped, and leaves a draft a full run resumes
  * from to the same fixed point. The program is passed on unchanged. */
-inline constexpr const char *kSavepointTestPass = "test::savepoint";
+inline constexpr const char *kSavepointTestPass = "test:savepoint";
 class SavepointTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;

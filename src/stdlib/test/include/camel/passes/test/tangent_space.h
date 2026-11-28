@@ -18,7 +18,7 @@
 
 #include "camel/execute/pass/opt.h"
 
-inline constexpr const char *kTangentSpaceTestPass = "test::tangent_space";
+inline constexpr const char *kTangentSpaceTestPass = "test:tangent_space";
 
 class TangentSpaceTestPass : public RuntimeGraphRewritePass {
   public:

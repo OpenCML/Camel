@@ -16,7 +16,7 @@
 
 #include "camel/execute/pass/opt.h"
 
-inline constexpr const char *kOperShapeTestPass = "test::oper_shape";
+inline constexpr const char *kOperShapeTestPass = "test:oper_shape";
 
 class OperShapeTestPass : public RuntimeGraphRewritePass {
   public:

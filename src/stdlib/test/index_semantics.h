@@ -16,7 +16,7 @@
 
 #include "camel/execute/pass/opt.h"
 
-inline constexpr const char *kIndexSemanticsTestPass = "test::index_semantics";
+inline constexpr const char *kIndexSemanticsTestPass = "test:index_semantics";
 
 class IndexSemanticsTestPass : public RuntimeGraphRewritePass {
   public:

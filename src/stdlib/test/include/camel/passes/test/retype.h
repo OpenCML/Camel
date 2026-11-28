@@ -22,7 +22,7 @@
 #pragma once
 #include "camel/execute/pass/opt.h"
 
-inline constexpr const char *kRetypeTrivialTestPass = "test::retype_f64_i64";
+inline constexpr const char *kRetypeTrivialTestPass = "test:retype_f64_i64";
 class RetypeTrivialTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
@@ -30,7 +30,7 @@ class RetypeTrivialTestPass : public RuntimeGraphRewritePass {
     apply(const camel::runtime::Program *program, std::ostream &os) override;
 };
 
-inline constexpr const char *kRetypeEnumTestPass = "test::retype_enum";
+inline constexpr const char *kRetypeEnumTestPass = "test:retype_enum";
 class RetypeEnumTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;

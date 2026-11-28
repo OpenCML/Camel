@@ -52,6 +52,8 @@ using camel::runtime::GCNodeKind;
 namespace {
 
 constexpr const char *kPassName   = "onnx::export_model";
+/// The operator the declaration `#op('onnx:export_model')` names: the kernel is filed under it.
+constexpr const char *kPassUri    = "onnx:export_model";
 constexpr const char *kRequestUri = "onnx:export_model";
 
 /// Why the pass does not translate, and the node it is about. A refusal that is about no
@@ -828,7 +830,7 @@ void registerOnnxPasses() {
             args.getBool("dump"),
             args.getBool("prep_stats"));
     };
-    registerModulePass(kPassName, std::move(descriptor));
+    registerModulePass(kPassUri, std::move(descriptor));
 }
 
 } // namespace camel::onnx::passes

@@ -14,7 +14,7 @@
  *
  *   * the passes register themselves when this library is loaded -- each implementation file ends
  *     with a `PassKernel` in an anonymous namespace, whose constructor calls
- *     `registerModulePass("test::<name>", ...)` against libcamel's registry, and a `.cmo` is a
+ *     `registerModulePass("test:<name>", ...)` against libcamel's registry, and a `.cmo` is a
  *     shared library whose static initialisers run when it is opened;
  *   * the pipeline opens it on demand: a pass name of the form `<module>::<pass>` that no loaded
  *     implementation answers is looked up by importing that module and asking again

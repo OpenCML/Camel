@@ -182,8 +182,7 @@ namespace {
 using camel::execute::PassKernel;
 
 const PassKernel rulesetsKernel(
-    "std::rulesets",
-    [](const camel::core::context::context_ptr_t &ctx, const PassArgs &args) {
+    "std:rulesets", [](const camel::core::context::context_ptr_t &ctx, const PassArgs &args) {
         return std::make_unique<RulesetsPass>(
             ctx,
             args.isNull("query") ? std::string() : args.getString("query"),
