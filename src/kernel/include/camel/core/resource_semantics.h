@@ -34,7 +34,8 @@
  * (control edges), never a synchronisation primitive of a device.
  *
  * An operator that declares nothing is read conservatively (conservativeResources): a pure one
- * touches no resource and returns a new value; any other reads, writes and may return every
+ * writes nothing and returns a new value (design principles 3.3: `pure` promises no write, and a
+ * read is a dependence rather than an effect); any other reads, writes and may return every
  * operand, and has an external effect when its traits say so.
  */
 
