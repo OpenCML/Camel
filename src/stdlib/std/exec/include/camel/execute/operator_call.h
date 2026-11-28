@@ -104,7 +104,7 @@ inline void printExecPlanCountsIfWanted() {
         planOwnerSwitchCount());
 }
 
-inline const camel::runtime::ExecPlan &planOf(camel::core::context::Frame &frame) {
+inline std::shared_ptr<const camel::runtime::ExecPlan> planOf(camel::core::context::Frame &frame) {
     const auto *graph = frame.graph();
     GUARD(graph != nullptr, "an operator ran in a frame that has no runtime graph");
     static thread_local const void *cachedGraph = nullptr;
@@ -119,7 +119,7 @@ inline const camel::runtime::ExecPlan &planOf(camel::core::context::Frame &frame
     } else {
         ++execPlanCacheHitCount();
     }
-    return *cached;
+    return cached;
 }
 
 inline OperatorCallSite siteOfNode(
@@ -132,8 +132,10 @@ inline OperatorCallSite siteOfNode(
 
 inline OperatorCallSite siteOfSlot(
     camel::core::context::Frame &frame, camel::runtime::gc_data_idx_t result,
-    const camel::runtime::ExecPlan &plan) {
-    return OperatorCallSite{plan, frame, plan.refNodeOfSlot(result), {}};
+    const std::shared_ptr<const camel::runtime::ExecPlan> &owner) {
+    // The owner is kept on the site: an owner replaced between here and the rows being applied
+    // would leave the rows naming a plan the store freed.
+    return OperatorCallSite{*owner, frame, owner->refNodeOfSlot(result), owner};
 }
 /// Runs `call`, then the rows the plan has at the call's position, and answers what the operator
 /// produced. A back end that runs bytecode has not published the value into its slot yet (it does
