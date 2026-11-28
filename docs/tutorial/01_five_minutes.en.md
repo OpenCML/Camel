@@ -49,7 +49,7 @@ Hello, Camel!
 ```
 
 - One `.cml` file is one module, and `module hello` names it (the name may be left out).
-- The program starts at `main`. The `int` it returns is the process exit code, so this one returns `0`.
+- The program starts at `main`. `main` declares no value here: the process exit code is only what `process::exit` gives, and without that call the process ends with `0`.
 - The **`sync`** after the return type says the body is a **sync block**: the statements written directly in it
   run in the order they are written. Why is it needed? Camel computes only the results that are **needed**, and
   "it printed" is a result nobody needs; `sync` makes this body run in the order it is written. The detail is
@@ -84,14 +84,18 @@ Reading this against the source (circles are values, diamonds are operators or g
 - The large box is the **subgraph of `main`**. There is no "what line 5 does" in a graph, only nodes and edges.
 - The circle labelled `Hello, Camel!` is the string constant and the diamond labelled `:io/println` is the
   `println` operator; the **data edge** between them says "this string is its argument".
-- The circle labelled `0` is the returned value and the diamond labelled `GATE` is the exit gate: `0` reaches the
-  gate, and the gate's output is the value of `main`.
-- The edge from `println` to `GATE` is a **sync edge** (`std::rgir` draws it dashed with an empty arrowhead):
-  **a sync block is a sync edge between effects on the graph**. It puts `println` before the exit — that is, before
-  `return 0` — which is exactly what `sync` does. Take `sync` away and neither the edge nor `println` is there
+- The diamond labelled `GATE` is the exit gate: `println`'s result goes to it. The `0` on the edge from the gate to
+  `EXIT` is the exit slot's number (this gate has one exit, so it is `0`; it is a label on an edge, not a circle),
+  and the dashed circle labelled `EXIT` is the exit of `main`. `main` declares no value, so no circle holds a
+  returned value.
+- Between `println` and `GATE` there are three edges: the solid `0|0` is a data edge, the dashed one with an empty
+  arrowhead is the **control edge**, and the heavy one with a solid diamond arrowhead, labelled `SYNC`, is the
+  **sync edge**: **a sync block is a sync edge between effects on the graph**. It puts `println` before the exit —
+  which is exactly what `sync` does. Take `sync` away and neither the edge nor `println` is there
   (chapters 9 and 10).
-- The pair of nodes below is the entry itself: the diamond labelled `CALL` is the entry calling `main`, and its
-  input is the subgraph `main`.
+- The row outside the box is the entry itself, three nodes: the circle drawn with a function value (its label starts
+  with `Function` and is folded onto two lines) is the value of `main` — its graph is the box below; the diamond
+  labelled `CALL` is the entry calling it; the dashed `EXIT` circle on the right is the entry's own exit.
 
 Every picture in this book is drawn from an example by a script: [`tools/render-graphs.mjs`](tools/render-graphs.mjs).
 What it draws goes into [`images/`](images/), and beside each picture is a `.dot` of the same name — the picture is
