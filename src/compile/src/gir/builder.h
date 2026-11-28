@@ -3059,7 +3059,7 @@ class Builder {
     // uses with two keys do not, which is what makes two references two resources and keeps two
     // operations on one reference in the order they are written. False when the value cannot be
     // pinned to one handle, which the caller records as reaching any resource.
-    // The key of a `kDraft` access (the ruling on draft access): the draft the handle belongs to,
+    // The key of a `kDraft` access is the draft the handle belongs to,
     // not the handle's value. A read or a write on a handle taken from a draft is an access to that
     // draft, so `erase(n)` inside a callback and `commit_of(d, f)` beside it name one resource and
     // are ordered by it. The draft is not a value this body can point at -- the handle a statement
