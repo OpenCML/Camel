@@ -29,3 +29,11 @@ B 与 C 都跑 `feat/modules` + 3 条探针，**49 条红、名字集合完全�
    逐名做差；两次 `total` 不同就说明范围不同，**不许相减**。
 2. 若要判"这层抖不抖"，就**同代码、同范围、跑两轮**，比名字集合；名字集合一致即无抖动证据。
 3. 任何"甲为空"的结论都必须带上两轮的 `[provenance] tip` 与 `total`（本页上表就是格式）。
+
+## 现尖（2026-11-29，`faaedbec4d`；本枝换底后 `2165d1934d`）
+
+上表的 60/49 是**那两个旧尖**（`45f096735c`、`a185816a07`/`a41bec0e61`）的读法，随尖与范围而变，不
+跨尖相减。现尖上同一条命令（`test/plans/feat` 快层、`-Jobs 2`）的裸读是
+`[SUMMARY] total: 9894, pass: 9705, fail: 127, skip: 26, known failures: 36`；本枝换底后同一命令读
+`total: 9894, pass: 9706, fail: 126, skip: 26, known failures: 36`，逐名 `Compare-Object` 两侧：
+**新增 0、消失 1（`frontend.ast_record` 转绿）**。

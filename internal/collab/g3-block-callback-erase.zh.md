@@ -337,3 +337,12 @@ AST 金标**重录**（`-UpdateAstHashes`，4732 个文件、新增 1 行），�
 `'a pure operator writes a resource'`。**拒绝行为未变**：断言的前半段 `startsWith('rejected:')` 原样，
 被拒的样例没换、没放宽，`pure_touches_none accepted` 也原样。这一行属元层，已单列报 Lead 记账；
 决策者若不同意，回退这一行即可，不牵动任何代码。
+
+## 现尖（2026-11-29，`faaedbec4d`；本枝换底后 `2165d1934d`）
+
+本页里的 `71d1567483`、`total 174`、`total 2096`、`total 124`、`批 21` 这些数是**当时的尖**的读法，
+不跨尖沿用。现尖裸读：整层 `feat` 快层 `[SUMMARY] total: 9894, pass: 9705, fail: 127, skip: 26,
+known failures: 36`；本枝换底后同命令 `total: 9894, pass: 9706, fail: 126, skip: 26, known 36`，
+逐名 `Compare-Object` **新增 0、消失 1（`frontend.ast_record` 转绿）**。`feat/modules/resources`
+在现尖裸读与本枝上都是 `total: 6, pass: 6, fail: 0`；`feat/opt/generic` 两侧都是 `total: 121,
+pass: 120, fail: 1`，红名同为 `fold_cast.failing_fails_at_run_time`。
