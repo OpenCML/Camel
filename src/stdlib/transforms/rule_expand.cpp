@@ -1093,7 +1093,9 @@ gc_node_ref_t expandRuleRightSide(
         if (join == nullptr) {
             continue;
         }
-        branchOfBrch.try_emplace(ref, rt::beginBranch(draft));
+        if (!branchOfBrch.contains(ref)) {
+            branchOfBrch.try_emplace(ref, rt::beginBranch(draft));
+        }
     }
     // Every exit that leaves the walk with a branch begun and not closed has to give the branch up
     // (`discard`): the draft it was writing is dropped, so there is no branch to close.
@@ -1607,6 +1609,7 @@ gc_node_ref_t expandRuleByName(
 }
 
 } // namespace camel::transforms
+
 
 
 

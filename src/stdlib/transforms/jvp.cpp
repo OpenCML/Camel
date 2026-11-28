@@ -1428,11 +1428,18 @@ bool liftGraph(
             Type *joinType      = joinPairType != nullptr    ? joinPairType
                                   : mixedJoinType != nullptr ? mixedJoinType
                                                              : join->dataType();
+            if (branchOfBrch.contains(ref)) {
+                // The same Brch met twice is one branch with one handle: a second handle would be begun
+                // and closed by nobody (the Join closes the first), and it would be left in the draft.
+                continue;
+            }
             auto branch            = rt::beginBranch(draft);
             const gc_node_ref_t made = branch.join();
             liftedJoin[body->join] = made;
             joinTypeOfBrch[ref]    = joinType;
-            branchOfBrch.try_emplace(ref, std::move(branch));
+            if (!branchOfBrch.contains(ref)) {
+                branchOfBrch.try_emplace(ref, std::move(branch));
+            }
             if (joinPairType != nullptr) {
                 // The Join carries the pair itself: an arm writes the pair into it, so a reader of
                 // the join -- the exit among them -- already holds the pair and must not take it
@@ -3629,3 +3636,5 @@ bool liftGraph(
 } // namespace
 
 } // namespace camel::transforms
+
+
