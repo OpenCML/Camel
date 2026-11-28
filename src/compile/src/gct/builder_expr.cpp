@@ -236,7 +236,16 @@ node_ptr_t Builder::visitBlockHeaded(const AST::node_ptr_t &ast) {
             ast,
             camel::source::OriginKind::GctNode,
             "gct.block.commit");
-        bodyNode = makeExec();
+        // The draft is one thing the body's statements and this commit all touch, but they do not
+        // all name it: an edit names a node of the draft, and a node handle and the draft's own
+        // handle are two handles. The order those statements were written in is therefore the only
+        // order there is, and the block is lowered as the ordered block it is: the body's own
+        // statements first, the commit last. Without it the commit may be reached before a read or
+        // an edit of the same draft, and the draft is over while the program still speaks of it.
+        if (execNode->type() == GCT::NodeKind::EXEC) {
+            execNode->setSynced();
+        }
+        bodyNode = makeExec(true);
         *bodyNode << overNameNode << draftNameNode << execNode << commit;
     }
     // The head's name is the block's root, and a view's body runs as a call of a closure that takes
