@@ -3213,3 +3213,43 @@ expect_exit = 0
 expect_stdout_contains = ["cannot open 'package.json/model_save_refused.onnx' for writing"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
+
+[[tests]]
+name = "model_run_mlp"
+desc = "A two-layer MLP called directly and run through `model` and `run` gives the same value: the weights are captured, so the model holds them as initializers and the call hands over only the input. The two sides are compared relatively at 1e-5, because the matrix multiply accumulates in a different order inside the runtime, and a second run of the same model is compared bit for bit, because the runtime's determinism is a promise of the runtime while the equivalence of two implementations is a promise of neither."
+kind = "behavior"
+case = "../../../cases/modules/onnx/model_run_mlp.cml"
+args = ["${case}"]
+skip_unless = ["${python}", "-c", "import glob,os,sys; h=os.environ.get('CAMEL_HOME') or ''; hits=glob.glob(os.path.join(h,'lib','*onnxruntime*')); sys.exit(0 if hits else 1)"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+async ({ input, assert }) => {
+const lines = input.normalized.output.split('\n').map((s) => s.trim()).filter((s) => s.length > 0)
+const nums = lines.filter((s) => /^-?[0-9]/.test(s)).map(Number)
+assert(nums.length === 5, `the program prints five readings (three values, two differences), it printed ${nums.length}`)
+const [direct, run, again, runMinusDirect, againMinusRun] = nums
+// The criterion is the relative one; the program prints the difference itself so a reader sees
+// the margin rather than taking "the printed values look the same" on trust.
+const scale = Math.max(1, Math.abs(direct))
+const relative = Math.abs(runMinusDirect) / scale
+assert(relative <= 1e-5, `the run and the direct call differ by ${relative} relative, which is over 1e-5`)
+assert(againMinusRun === 0, `two runs of the same model differ by ${againMinusRun}`)
+assert(input.normalized.output.includes('readings printed'), 'the program did not reach the end')
+}
+"""
+timeout_ms = 30000
+
+[[tests]]
+name = "model_run_wrong_shape"
+desc = "Arguments that do not fit the model are refused as a value: the model takes a f32[1, 2] and `run` is given a f32[2], so the call answers an ExportUnsupported error the program matches instead of a diagnostic."
+kind = "behavior"
+case = "../../../cases/modules/onnx/model_run_wrong_shape.cml"
+args = ["${case}"]
+skip_unless = ["${python}", "-c", "import glob,os,sys; h=os.environ.get('CAMEL_HOME') or ''; hits=glob.glob(os.path.join(h,'lib','*onnxruntime*')); sys.exit(0 if hits else 1)"]
+expect_exit = 0
+# The message, not merely an error: a run that answers a *different* error (say, the runtime is
+# absent) must not pass this row, so the row names the refusal the shape mismatch itself produces.
+expect_stdout_contains = ["model input 'input' is f32[1,2], the argument is f32[2]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
