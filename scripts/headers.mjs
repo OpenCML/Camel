@@ -131,6 +131,16 @@ const RULES = [
         reason: 'vendored third-party code; its own authors and licence stay as they are',
     },
     {
+        // External code kept for comparison: the classic suites' C++ column is a port of programs
+        // that are somebody else's work, and their own comment header carries what it must. The
+        // extension is part of the rule so that the suite's `.cml` files keep falling under the
+        // Camel rule below, which is the truth about them.
+        path: /^benchmarks\/classic\//,
+        ext: CPP_EXT,
+        member: false,
+        reason: 'external code, a ported reference program: its own authors and licence stay as they are, and no SPDX header is added',
+    },
+    {
         path: /^docs\//,
         member: false,
         reason: 'documentation, including the source snippets quoted inside it',
