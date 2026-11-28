@@ -84,22 +84,6 @@ std::string &runPassTargetOverride() {
     return target;
 }
 
-/// The kernel of every registered pass, **by the operator the pass's declaration names**. The id is
-/// the function's identity in the operator table -- the one a call of it carries -- so a pass has one
-/// entry whatever spelling a pipeline wrote, and the name is resolved to the id at the boundary where
-/// the name is read (`findDescriptor`), never inside this table.
-struct PassImplementationRegistry {
-    std::mutex mutex;
-    std::vector<std::optional<PassDescriptor>> kernels; // indexed by `OperId`
-};
-
-PassImplementationRegistry &passImplementations() {
-    static PassImplementationRegistry registry;
-    return registry;
-}
-
-
-
 } // namespace
 
 // -----------------------------------------------------------------------------
@@ -237,28 +221,18 @@ void setPassWarningHandler(PassWarningHandler handler, void *userData) {
 
 void registerModulePass(const std::string &path, PassDescriptor descriptor) {
     const bool readsTags = descriptor.readsTags;
-    // The name is resolved to the operator here, at the boundary, and nowhere else: the table
-    // below holds one entry per operator, not one per spelling.
-    const camel::core::OperId id = camel::core::OperatorTable::instance().intern(path);
-    auto &registry               = passImplementations();
-    bool alreadyRegistered       = false;
-    {
-        std::lock_guard lock(registry.mutex);
-        if (static_cast<size_t>(id) >= registry.kernels.size()) {
-            registry.kernels.resize(static_cast<size_t>(id) + 1);
-        }
-        // One operator, one kernel: the first registration is the pass's fact, and a second one is
-        // not a second fact. A pass may register from a module's load path (`registerExtractPass`
-        // in `src/stdlib/rewrite/module.cpp`), which runs once per module instance, so a module
-        // that loads twice re-states the kernel it already contributed; that is ignored rather
-        // than fatal, because aborting here would put a mine in the loader for a case that is
-        // only the same fact said twice.
-        alreadyRegistered = registry.kernels[id].has_value();
-        if (!alreadyRegistered) {
-            registry.kernels[id] = std::move(descriptor);
-        }
-    }
-    if (alreadyRegistered) {
+    // The name is resolved to the operator here, at the boundary, and nowhere else: the operator
+    // table holds one entry per operator, not one per spelling, and the kernel is recorded on that
+    // entry -- there is no registry of implementations beside it.
+    auto &table                  = camel::core::OperatorTable::instance();
+    const camel::core::OperId id = table.intern(path);
+    // One operator, one kernel: the first registration is the pass's fact, and a second one is not
+    // a second fact. A pass may register from a module's load path (`registerExtractPass` in
+    // `src/stdlib/rewrite/module.cpp`), which runs once per module instance, so a module that loads
+    // twice re-states the kernel it already contributed; that is ignored rather than fatal, because
+    // aborting here would put a mine in the loader for a case that is only the same fact said
+    // twice.
+    if (table.passKernelOf(id) != nullptr) {
         // A debug reading of the ignored registration, so a kernel that really is contended is
         // visible while the question is being asked. Release says nothing: the kernel that stands
         // is the same one either way.
@@ -270,11 +244,12 @@ void registerModulePass(const std::string &path, PassDescriptor descriptor) {
 #endif
         return;
     }
+    table.recordPassKernel(path, std::make_shared<const PassDescriptor>(std::move(descriptor)));
     if (readsTags) {
         // The pass is a reader of tag facts, and it says so where the operator is registered: one
         // fact, in the entry the operator's record is published from, which the tag registry's
         // `isReader` reads. No list of readers beside the table names the same passes again.
-        camel::core::OperatorTable::instance().declareReadsTags(path);
+        table.declareReadsTags(path);
     }
 }
 
@@ -282,16 +257,9 @@ void registerModulePass(const std::string &path, PassFactory factory) {
     registerModulePass(path, passWithoutParameters(std::move(factory)));
 }
 
-std::optional<PassDescriptor> findPassKernel(camel::core::OperId pass) {
-    if (pass == camel::core::kNoOper) {
-        return std::nullopt; // no operator, no pass
-    }
-    auto &registry = passImplementations();
-    std::lock_guard lock(registry.mutex);
-    if (static_cast<size_t>(pass) >= registry.kernels.size()) {
-        return std::nullopt;
-    }
-    return registry.kernels[pass];
+std::shared_ptr<const PassDescriptor> passKernelOf(camel::core::OperId pass) {
+    // The operator table answers with what the entry holds; no operator is no pass.
+    return camel::core::OperatorTable::instance().passKernelOf(pass);
 }
 
 namespace {
@@ -312,14 +280,14 @@ std::optional<camel::core::OperId> resolvePassOperator(const std::string &writte
 /// The implementation bound to the function `module::function`, whichever side of the core it
 /// belongs to. The name, documentation and parameters are the declaration's; this answers only
 /// which function implements it. The name is resolved to the operator at this boundary
-/// (`resolvePassOperator`) and the table is asked by id (`findPassKernel`); a name the operator
+/// (`resolvePassOperator`) and the table is asked by id (`passKernelOf`); a name the operator
 /// table does not know has no implementation, and this does not add one.
-std::optional<PassDescriptor> findImplementation(const std::string &path) {
+std::shared_ptr<const PassDescriptor> findImplementation(const std::string &path) {
     const auto id = resolvePassOperator(path);
     if (!id.has_value()) {
-        return std::nullopt;
+        return nullptr;
     }
-    return findPassKernel(*id);
+    return passKernelOf(*id);
 }
 
 /// A pass a name resolves to: how to make it and the parameters its declaration gives. The
@@ -368,7 +336,7 @@ std::optional<FoundPass> findDescriptor(const context_ptr_t &ctx, const std::str
         // registry is asked by id: a reader that already holds the id (a program calling the pass
         // as a function) asks without spelling the name again.
         const auto operatorId = resolvePassOperator(path);
-        auto implementation   = operatorId.has_value() ? findPassKernel(*operatorId) : std::nullopt;
+        auto implementation   = operatorId.has_value() ? passKernelOf(*operatorId) : nullptr;
         // The module's declaration file is read before the pass is looked for in it. A file that
         // does not parse is a diagnostic against that module -- the same one the module loader
         // would give -- and this is where that answer is carried: the report below turns it into
@@ -402,7 +370,7 @@ std::optional<FoundPass> findDescriptor(const context_ptr_t &ctx, const std::str
         if (!implementation && declaration->operatorUri.has_value()) {
             if (const auto tagged = resolvePassOperator(*declaration->operatorUri);
                 tagged.has_value()) {
-                implementation = findPassKernel(*tagged);
+                implementation = passKernelOf(*tagged);
             }
         }
         if (!passDeclarationApplies(*declaration, found.inapplicable)) {
@@ -775,16 +743,14 @@ void listAvailablePasses(const std::string &name, const context_ptr_t &ctx) {
         printPass(help, "std::" + declaration.name, declaration.doc, declaration.params);
     }
     {
-        auto &registry = passImplementations();
-        std::lock_guard lock(registry.mutex);
         bool listed = false;
-        for (size_t id = 1; id < registry.kernels.size(); ++id) {
-            if (!registry.kernels[id].has_value()) {
+        for (const camel::core::OperId id :
+             camel::core::OperatorTable::instance().passKernelOperators()) {
+            const std::string path(camel::core::OperatorTable::instance().uri(id));
+            const std::shared_ptr<const PassDescriptor> kernel = passKernelOf(id);
+            if (kernel == nullptr) {
                 continue;
             }
-            const PassDescriptor &descriptor = *registry.kernels[id];
-            const std::string path(camel::core::OperatorTable::instance().uri(
-                static_cast<camel::core::OperId>(id)));
             // The core's kernels are listed from their declarations above; this section is the
             // passes a module contributed. A test-only pass is not a module's: the section below
             // lists it.
@@ -804,7 +770,7 @@ void listAvailablePasses(const std::string &name, const context_ptr_t &ctx) {
                 help,
                 path,
                 declaration ? declaration->doc : std::string(),
-                declaration ? declaration->params : descriptor.params);
+                declaration ? declaration->params : kernel->params);
         }
     }
     {
@@ -812,16 +778,11 @@ void listAvailablePasses(const std::string &name, const context_ptr_t &ctx) {
         // of the standard library: they are listed from the registry, with whatever `test.cml` the
         // search path publishes for them says about their parameters where it says anything.
         help << std::format("Passes that exist for the tests only:\n");
-        auto &registry = passImplementations();
-        std::lock_guard lock(registry.mutex);
-        for (size_t id = 1; id < registry.kernels.size(); ++id) {
-            if (!registry.kernels[id].has_value()) {
-                continue;
-            }
-            const PassDescriptor &descriptor = *registry.kernels[id];
-            const std::string path(camel::core::OperatorTable::instance().uri(
-                static_cast<camel::core::OperId>(id)));
-            if (path.rfind("test::", 0) != 0) {
+        for (const camel::core::OperId id :
+             camel::core::OperatorTable::instance().passKernelOperators()) {
+            const std::string path(camel::core::OperatorTable::instance().uri(id));
+            const std::shared_ptr<const PassDescriptor> kernel = passKernelOf(id);
+            if (kernel == nullptr || path.rfind("test::", 0) != 0) {
                 continue;
             }
             const std::string function = path.substr(path.find("::") + 2);
@@ -831,7 +792,7 @@ void listAvailablePasses(const std::string &name, const context_ptr_t &ctx) {
                 help,
                 path,
                 declaration ? declaration->doc : std::string(),
-                declaration ? declaration->params : descriptor.params);
+                declaration ? declaration->params : kernel->params);
         }
     }
             "the constant the parameter's declared type reads (a bool, int, float, string or "
