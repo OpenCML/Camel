@@ -167,7 +167,12 @@ FunctionType *transposeSignature(
     for (size_t i = 0; i < count; ++i) {
         Type *const parameter         = function->normTypeAt(i);
         Type *const answerTypeOfParam = camel::core::gradientTypeOf(parameter);
-        const auto *answerTuple       = tt::as_ptr<camel::core::type::TupleType>(answerTypeOfParam);
+        // Only a tuple can be the `()` slot; a number's tangent is the number itself, which is a
+        // space that exists, not an empty one (the `answeredSpace` below).
+        const bool answerIsTuple = answerTypeOfParam != nullptr &&
+                                   answerTypeOfParam->code() == camel::core::type::TypeCode::Tuple;
+        const auto *answerTuple =
+            answerIsTuple ? tt::as_ptr<camel::core::type::TupleType>(answerTypeOfParam) : nullptr;
         // The answer is a space that exists when the parameter's type has one at all -- including
         // the discrete ones, whose tangent is the zero of their own type. "a space with no reader
         // is still a space": that no reader accumulates in it is a fact about the graph, not about

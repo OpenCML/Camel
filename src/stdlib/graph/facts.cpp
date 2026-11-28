@@ -141,6 +141,25 @@ slot_t permissionsKernel(ArgsView &, ArgsView &norm, Context &) {
         camel::facts::permissionsOf(*anchor.graph, static_cast<camel::facts::NodeId>(anchor.node)));
 }
 
+/// The captured variables this call writes, as a bit set (0 when it writes none). A call whose
+/// callee writes a captured variable hands on the tuple of its result and the new versions of those
+/// variables, so a splice into its place would leave the readers of that tuple reading the result
+/// alone: `inline_call` refuses such a call for that reason, and this is the reading it refuses on
+/// (`funcWriteMaskOf`, camel/runtime/graph.h, and `draft_inline.cpp` for the draft). Asked here
+/// instead of guessed from the call's value type, so a pass written in Camel asks the same fact the
+/// runtime asks rather than a second answer to it.
+slot_t writesCapturesKernel(ArgsView &, ArgsView &norm, Context &) {
+    const Handle *handle = norm.get<Handle *>(0);
+    const NodeView node  = viewOf(handle, "graph.writes_captures");
+    if (node.isDraft()) {
+        // A draft keeps the column and the writes that changed it (draft.h), so the draft answers
+        // about the call in it -- the same bits the splice reads, not the published ones.
+        return toSlot<Int64>(node.draft().funcWriteMaskOf(node.ref));
+    }
+    const Anchor anchor = publishedAnchor(handle, "graph.writes_captures", true);
+    return toSlot<Int64>(camel::runtime::funcWriteMaskOf(*anchor.graph, anchor.node));
+}
+
 struct FactOp {
     const char *name;
     operator_t kernel;
@@ -151,6 +170,7 @@ const std::vector<FactOp> &factOps() {
         {"effects", effectsKernel},
         {"shape_text", shapeKernel},
         {"permissions", permissionsKernel},
+        {"writes_captures", writesCapturesKernel},
     };
     return ops;
 }

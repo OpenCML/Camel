@@ -629,10 +629,7 @@ void validateRuntimeRegions(const GCGraph *graph) {
         // branch's arms, a loop's condition and body, and an EACH's condition and body (which the
         // node owns the way a LOOP owns its two -- the rounds are its, and so are the regions they
         // run in).
-        const bool control =
-            region.kind == GCRegionKind::Arm || region.kind == GCRegionKind::LoopCond ||
-            region.kind == GCRegionKind::LoopBody || region.kind == GCRegionKind::EachBody ||
-            region.kind == GCRegionKind::EachCond;
+        const bool control = isControlRegionKind(region.kind);
         if (control != (region.owner != kInvalidNodeRef)) {
             bad("whose owner does not fit its kind", r);
         }
@@ -1205,6 +1202,26 @@ DraftPayloadPlan planDraftPayload(
     for (gc_node_ref_t ref : draft.closureNodes()) {
         requireAlive(kInvalidNodeRef, ref, "closure");
     }
+    // A control region's ports are nodes the graph names, as its own ports are: the round is handed
+    // them whether its region reads them or not, so a dropped one is a hole in the region's port
+    // table and this is where it is named. Two regions are not asked. An annotation region
+    // (`Inline`, `Block`) may keep a port a rewrite removed: that is its contract (test/regions.cpp
+    // pins it), and no round is handed its ports. A control region whose owner is not in this graph
+    // is marked dead by the encode below and is not published either, so what it held is not
+    // published.
+    for (uint32_t r = 1; r < draft.regionCount(); ++r) {
+        const GCRegion region = draft.region(r);
+        if (!isControlRegionKind(region.kind)) {
+            continue;
+        }
+        if (region.owner == kInvalidNodeRef || !draft.alive(region.owner) ||
+            !inGraph(region.owner)) {
+            continue;
+        }
+        for (gc_node_ref_t port : draft.regionPortsOf(r)) {
+            requireAlive(region.owner, port, "region-port");
+        }
+    }
     requireAlive(kInvalidNodeRef, draft.entryNode(), "entry");
     requireAlive(kInvalidNodeRef, draft.exitNode(), "exit");
     requireAlive(kInvalidNodeRef, draft.outputNode(), "output");
@@ -1568,9 +1585,7 @@ void emitDraftPayload(
         region.callSite = mapRegionNode(region.callSite);
         // A control region the graph being built has no owner for is dead: what it held went with
         // the node that ran it. A graph of the draft's every node keeps its regions as they are.
-        if (plan.subset && region.owner == kInvalidNodeRef &&
-            (region.kind == GCRegionKind::Arm || region.kind == GCRegionKind::LoopCond ||
-             region.kind == GCRegionKind::LoopBody)) {
+        if (plan.subset && region.owner == kInvalidNodeRef && isControlRegionKind(region.kind)) {
             region.kind = GCRegionKind::Dead;
         }
         payload.regionTable[r] = region;
@@ -2219,6 +2234,23 @@ template <typename Face> std::vector<gc_node_ref_t> liveNodesWith(const Face &fa
             if (kind == GCNodeKind::Loop) {
                 // The ports of its regions are part of it, whether the code reads them or not.
                 for (auto part : {GCRegionKind::LoopCond, GCRegionKind::LoopBody}) {
+                    if (const uint32_t region = face.loopRegionOf(current, part); region != 0) {
+                        for (gc_node_ref_t port : face.regionPortsOf(region)) {
+                            pushRoot(port);
+                        }
+                    }
+                }
+            }
+            if (kind == GCNodeKind::Each) {
+                // The ports of its regions are part of it, whether the code reads them or not: the
+                // rounds are the node's, and the element a round is given is the port its region
+                // declares. An element the element expression never reads is still one the round
+                // is handed, so the port is live even with no reader inside the region -- the
+                // walk seeds a LOOP's two regions the same way, and for the same reason. Without
+                // it the subset encode drops the port and writes a kInvalidNodeRef into the
+                // region's port table, which the seal refuses for a control region
+                // (validateRuntimeRegions, "a port the graph does not have").
+                for (auto part : {GCRegionKind::EachCond, GCRegionKind::EachBody}) {
                     if (const uint32_t region = face.loopRegionOf(current, part); region != 0) {
                         for (gc_node_ref_t port : face.regionPortsOf(region)) {
                             pushRoot(port);
@@ -3316,6 +3348,16 @@ std::span<const std::byte> GCGraph::nodePayloadBytes(gc_node_ref_t ref) const {
         break;
     case GCNodeKind::Loop:
         bytes = sizeof(GCLoopRef);
+        break;
+    case GCNodeKind::Each:
+        // An EACH's payload is one word (how its rounds join): `graph.h` states the record and
+        // `draftPayloadWords` lays it out for the encoder. It has to be here for the same reason
+        // the other kinds are -- this is where the frozen graph answers how many bytes of a node
+        // are its payload, and `default:` answers "none". Without it a decoded or cloned EACH lost
+        // the two bytes the plan reads (`GraphDraft::decode` -> payloadBytesForSourceNode -> this),
+        // and the spliced EACH reached the runtime with a payload it never had: the plan then took
+        // the array form of a range and `loop_frame.h` refused the iteration space.
+        bytes = sizeof(GCEachRef);
         break;
     default:
         return {};

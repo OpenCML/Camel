@@ -158,9 +158,7 @@ void GraphDraft::dissolveRegionsOf(gc_node_ref_t id) {
     noteOriginalRegions();
     for (uint32_t r = 1; r < regions_.size(); ++r) {
         GCRegion &region   = regions_[r];
-        const bool control = region.kind == GCRegionKind::Arm ||
-                             region.kind == GCRegionKind::LoopCond ||
-                             region.kind == GCRegionKind::LoopBody;
+        const bool control = isControlRegionKind(region.kind);
         if (!control || region.owner != id) {
             continue;
         }
