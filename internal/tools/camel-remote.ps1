@@ -3252,7 +3252,11 @@ else
     git clean -qfd -e build -e out || true
     phase_mark clean
     if [ -s '$remoteScratch/changes.patch' ]; then git apply --whitespace=nowarn '$remoteScratch/changes.patch' || { echo '[camel-remote] patch did not apply'; exit 2; }; fi
-    if [ -f '$remoteScratch/untracked.tar' ]; then tar -xf '$remoteScratch/untracked.tar' -C "`$R" || exit 2; fi
+    # `-m`: an unpacked file gets this host's time, not the one it had on the sending machine. With
+    # that time a file could be older than the object built from its previous content, and the
+    # build would keep the stale object (the build also compares content: scripts/common.js
+    # touchChangedSources).
+    if [ -f '$remoteScratch/untracked.tar' ]; then tar -xmf '$remoteScratch/untracked.tar' -C "`$R" || exit 2; fi
     phase_mark apply
 fi
 $fetchStamp
