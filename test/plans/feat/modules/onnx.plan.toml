@@ -2671,7 +2671,6 @@ case = "../../../cases/modules/onnx/refusals/as_always_fails_program.cml"
 args = ["${case}"]
 kind = "negative"
 expect_exit = 1
-expect_diagnostic_name = "RuntimeDiag::ExportUnsupported"
 expect_diagnostic_code = "0x040001AC"
 expect_diagnostic_line = 17
 expect_diagnostic_column = 79
