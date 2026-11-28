@@ -109,16 +109,19 @@ inline void printExecPlanCountsIfWanted() {
 inline const camel::runtime::ExecPlan &planOf(camel::core::context::Frame &frame) {
     const auto *graph = frame.graph();
     GUARD(graph != nullptr, "an operator ran in a frame that has no runtime graph");
+    // The owner is kept here, and the site only borrows: one store lookup per graph version, then a
+    // dereference per instruction. Holding the owner (not just a pointer) is what lets the borrow
+    // be safe -- the plan cannot be freed while this slot still names it.
     static thread_local const void *cachedGraph = nullptr;
-    static thread_local const camel::runtime::ExecPlan *cachedPlan = nullptr;
+    static thread_local std::shared_ptr<const camel::runtime::ExecPlan> cachedOwner;
     if (cachedGraph != static_cast<const void *>(graph)) {
-        cachedPlan  = &camel::runtime::fastVmPlanOf(*graph);
+        cachedOwner = camel::runtime::execPlanOf(*graph);
         cachedGraph = static_cast<const void *>(graph);
         ++execPlanAskCount();
     } else {
         ++execPlanCacheHitCount();
     }
-    return *cachedPlan;
+    return *cachedOwner;
 }
 
 inline OperatorCallSite siteOfNode(

@@ -47,16 +47,9 @@ FastVmVersionState &fastVmStateOf(const GCGraph &graph) {
     if (found == states.end()) {
         // The versions whose plan is gone end here: their state, and the bytecode range it kept.
         std::erase_if(states, [](const auto &item) { return item.second.plan.expired(); });
-        FastVmVersionState made;
-        made.planOwner = plan;
-        found          = states.emplace(plan.get(), VersionSlot{plan, std::move(made)}).first;
+        found = states.emplace(plan.get(), VersionSlot{plan, FastVmVersionState{}}).first;
     }
     return found->second.state;
-}
-
-const ExecPlan &fastVmPlanOf(const GCGraph &graph) {
-    FastVmVersionState &state = fastVmStateOf(graph);
-    return *state.planOwner;
 }
 
 void noteCountedCreationAt(const void *graph, size_t pc, uint64_t boxes) noexcept {
