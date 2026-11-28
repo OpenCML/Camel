@@ -244,6 +244,52 @@ N09(:io/println) -> N0B(:io/println)   ORDER   console
 `types_and_node_kind`、`node_kinds_match_the_graph`、`outline_delivers_the_graph_it_makes`、
 `outline_delivers_a_graph_the_bytecode_vm_can_compile` —— 四条**全部**在
 `internal/collab/modules-baseline-before-two-bits.tsv` 里标为基线红（`yes`）⇒ **相对基线没有新增红：基线红 4 条、新增 0（甲 ∅、乙 ∅）**。
+## 九、批 21 退回后的重做（2026-11-28 16:2x，换底到 `origin/integration`）
+
+**本页七、八两节的 run id 是换底前的**（`44b2087cf1` / `68e91faf79`，base `8510132334`）。批 21 退回后
+本枝换底到 `origin/integration` 尖端（`71d1567483`，八笔全部原样接上，无冲突）⇒ **那些 run id 现在
+指不到当前树上**，本节是换底后的读数。
+
+### 批 21 的 12 条 `rules.*` 红：是我第一笔，且只那一笔
+
+逐笔 bisect（`test/plans/feat/modules/rules.plan.toml`，174 条）：
+
+| 树 | `[SUMMARY]` |
+|---|---|
+| `origin/integration` 底（`71d1567483`） | `total: 174, pass: 174, fail: 0` |
+| 只加第一笔 `137cdc510c`（"查询读草稿"） | `total: 174, pass: 162, fail: 12` —— 与批 21 逐名相同的那 12 条 |
+
+⇒ 12 条红由**第一笔**引入，与后面七笔无关。
+
+### 原因（读出来的，不是猜的）
+
+那笔为了"查询不许被 pass 重算/挪走"，把 39 个查询算子从 `{"name", true}` 改成 `false`，而那张表
+是**纯度**表：`declare(..., false)` 让 `declaredEffect = Effect::Effectful` ⇒ `effectOf` 答
+`Effectful`（临时打印：`Oper graph:constant effect=3`，`Effect=3` 即 `Effectful`）⇒
+`SemanticDiag::EffectInRuleCondition` 拒掉一切"条件里读草稿"的规则
+（`when_rules::isZeroConst` 的 `constant::<int>(n)`；连带 `rules_quant` 6 条与
+`poison:modules.rules_quant:*` 3 条，因为同一个库）。
+
+**修法：两个问题、两条声明**。"它写不写"是纯度表（读不写 ⇒ 这 39 个恢复 `true`，与底相同）；
+"pass 能不能代替算它"是 `declareUnfoldable` —— 查询需要的是后者。`readsDraft` 的访问声明**原样保留**
+（读就是让它排在 `commit` 前的那条）。
+
+### 换底后的读数
+
+| 计划 | 读数 |
+|---|---|
+| `feat/modules/rules` | `total: 174, pass: 174, fail: 0` |
+| `feat/modules/rules_quant` | 6/6 `[PASS]` |
+| `mm/gc_poison_sweep` 里的 `poison:modules.rules_quant:*` | 3/3 `[PASS]` |
+| `feat/parse/frontend` 的 `frontend.ast_record` | `[PASS]`（**金标没动**） |
+| `feat/modules` 整层 | `total: 2096, pass: 2068, fail: 20, skip: 4, known 4` —— 20 条**全部**在 `internal/collab/modules-baseline-before-two-bits.tsv` 里（逐名核过）⇒ 新增红 0 |
+| `feat/examples` | `total: 124, pass: 119, fail: 4, skip: 1`，4 条就是 `case_study.drop_print.{nvm,fvm,jit,prl}`（anchor，等入口降级那张卡），其余无红 |
+
+### 探针没有进仓库
+
+`137cdc510c` 把 5 个探针用例和 2 个探针计划一起提交了，批 21 因此多了 `probe.block_erase`（在
+`block_edits` 绿、在 `block_reads_draft` 红，同名两计划矛盾）等条目。**探针不进仓库**：本格的提交里
+把它们连同两个计划一起删掉（`3eb562a052`）。
 ## 探针与复算
 
 探针五个文件（`test/cases/probe/editview/g3_erase.cml`、`g3_replace.cml`、
