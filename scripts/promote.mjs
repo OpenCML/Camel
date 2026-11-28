@@ -33,9 +33,12 @@
  *   --from-batch            reuse the whole-fast-layer reading the merge seat took: from the tip, walk the
  *                           first-parent chain back (at most 50 commits) to the first commit that has
  *                           `<git common dir>/camel-read/<sha>.summary.json` and a record with
- *                           `plans=test/plans` and `new=0`; that commit becomes the tip and its summary
+ *                           `plans=test/plans` and `new=0`. If nothing between that commit and the tip
+ *                           changes a path the build or a plan reads (scripts/lib/reading-scope.mjs), the
+ *                           reading stands for the tip; otherwise that commit becomes the tip. Its summary
  *                           stands in for the layer run (the completeness check and everything after are
- *                           unchanged; the record says `reading_source`). No such commit: exit 2
+ *                           unchanged; the record says `reading_source` and `reading_commit`). No such
+ *                           commit: exit 2
  *   --repo <path>           the repository (default: the one this script is in)
  *   --state-dir <dir>       where jobs live; default `stateDir` of internal/tools/camel-gate.local.json
  *   --layer <command>       runs the whole fast layer in {worktree}; must leave {worktree}/test/results/fetched/<run>/summary.json
@@ -72,6 +75,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { fetchedSince } from './lib/fetched.mjs'
+import { reachesBuild, reachesCases, reachesMachinery } from './lib/reading-scope.mjs'
 import {
     Children,
     TERMINAL,
@@ -297,8 +301,19 @@ function doStart(flags) {
         if (!batchReading) {
             fail(2, `no merge-batch whole-layer reading was found within ${BATCH_WALK} commits of ${tip.slice(0, 12)} (first-parent); start without --from-batch`)
         }
-        if (batchReading.sha !== tip) tip = batchReading.sha
-        say(`--from-batch: the tip is ${tip.slice(0, 12)}, the commit the merge batch read the whole fast layer at; its reading is reused and the layer is not run`)
+        if (batchReading.sha === tip) {
+            say(`--from-batch: the tip is ${tip.slice(0, 12)}, the commit the merge batch read the whole fast layer at; its reading is reused and the layer is not run`)
+        } else {
+            const changed = (git(repo, ['diff', '--name-only', batchReading.sha, tip], { allowFailure: true }) || '').split('\n').filter(Boolean)
+            const reaching = changed.filter((file) => reachesBuild([file]) || reachesCases([file]) || reachesMachinery([file]))
+            if (reaching.length === 0) {
+                say(`--from-batch: the tip stays ${tip.slice(0, 12)}; the merge batch read the whole fast layer at ${batchReading.sha.slice(0, 12)} and nothing after it changes a path the build or a plan reads, so that reading stands and the layer is not run`)
+            } else {
+                const named = reaching.slice(0, 2).join(', ')
+                tip = batchReading.sha
+                say(`--from-batch: the tip moves back to ${tip.slice(0, 12)}, the commit the merge batch read the whole fast layer at; a later change reaches the build or the plans (${named}); its reading is reused and the layer is not run`)
+            }
+        }
     }
 
     const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\..*/, '').replace('T', '-')
@@ -707,6 +722,7 @@ async function runWorker(flags) {
             tip,
             tier: 'fast',
             reading_source: config.batchReading ? 'merge batch' : 'layer run',
+            ...(config.batchReading ? { reading_commit: config.batchReading.sha } : {}),
             scope: 'test/plans (the whole plan tree)',
             jobs: config.jobs,
             measured_at: new Date().toISOString(),
