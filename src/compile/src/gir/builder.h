@@ -3059,8 +3059,8 @@ class Builder {
     // uses with two keys do not, which is what makes two references two resources and keeps two
     // operations on one reference in the order they are written. False when the value cannot be
     // pinned to one handle, which the caller records as reaching any resource.
-    // The key of a `kDraft` access (D-1128-72, D-1128-145): the draft the handle belongs to, not
-    // the handle's value. A read or a write on a handle taken from a draft is an access to that
+    // The key of a `kDraft` access (the ruling on draft access): the draft the handle belongs to,
+    // not the handle's value. A read or a write on a handle taken from a draft is an access to that
     // draft, so `erase(n)` inside a callback and `commit_of(d, f)` beside it name one resource and
     // are ordered by it. The draft is not a value this body can point at -- the handle a statement
     // took from it is a node handle, and the walk cannot prove which draft a node handle came from
@@ -3076,7 +3076,7 @@ class Builder {
         draft_node_ref_t value, std::string &key) const;
     // The key a handle access puts on its body: the key of the container the handle names
     // (`handleKeyOf`), and an empty key when the value cannot be pinned to one handle. A handle
-    // taken from a draft is an access to the draft instead (D-1128-72): its key is the draft's one
+    // taken from a draft is an access to the draft instead: its key is the draft's one
     // key (`draftKeyOf`), chosen by the resource the access names (`kDraftResourceName`). One
     // reader for both, so a call site names its resource and not which key function to call.
     void handleAccessKey(

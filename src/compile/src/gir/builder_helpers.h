@@ -773,7 +773,7 @@ inline bool nodeTakesAnOrder(node_handle_t node) {
         // dependency on the last write of that resource and may not be moved across it, and an
         // access of any kind keeps the place the program wrote it in among the accesses of the same
         // resource (`docs/design-principles.cn.md` 149 "read is a dependency, not an effect"; 750).
-        // This is the "accesses a resource" condition of D-1128-117; purity is about writes and
+        // This is the "accesses a resource" condition; purity is about writes and
         // cannot answer it.
         if (camel::facts::operatorHasResourceAccesses(id)) {
             return true;

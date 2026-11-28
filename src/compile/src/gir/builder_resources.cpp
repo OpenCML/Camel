@@ -154,7 +154,7 @@ std::string handleOrderKeyOf(const Type *type, std::string otherwise) {
 
 // The name the graph module gives the resource of an edit (`src/stdlib/graph/module.cpp`,
 // `kDraft`): the resource a read or a write on a handle taken from a draft is an access to
-// (D-1128-72), which is why such an access is keyed by the draft rather than by the handle's value
+//, which is why such an access is keyed by the draft rather than by the handle's value
 // (draftKeyOf).
 constexpr const char *kDraftResourceName = "graph::draft";
 
@@ -637,7 +637,7 @@ void Builder::handleAccessKey(
     // handle pushes an empty key, which the record reads as reaching any resource of its class
     // (design principles 3.3) rather than as reaching nothing.
     //
-    // D-1128-72: a handle taken from a draft is an access to the draft, not to its value, so the
+    // a handle taken from a draft is an access to the draft, not to its value, so the
     // draft's one key stands here instead of the handle's (draftKeyOf). `erase(n)` inside a
     // callback and `commit_of(d, f)` beside it then name one resource and are ordered by it.
     std::string key;
@@ -723,7 +723,7 @@ bool Builder::handleKeyOf(
 bool Builder::draftKeyOf(
     BodyReach &, DraftGraphBuilder *, const runtime::GraphTransaction &, draft_node_ref_t,
     std::string &key) const {
-    // D-1128-72: "a read or a write on a handle taken from a draft is an access to the draft" --
+    // "a read or a write on a handle taken from a draft is an access to the draft" --
     // so the resource is the draft, and one body has one draft it speaks of. Keying the access by
     // the handle's value instead (the `h<value>` `handleKeyOf` gives) made `erase(n)` inside a
     // callback and `commit_of(d, f)` beside it two resources: the draft was committed before the
@@ -1406,7 +1406,7 @@ void Builder::orderEffectsOnOneResourceIn(DraftGraphBuilder *graph) {
         // An effect carries the ordering ("两端都是效应节点或可能出故障的节点", 4.6), and so does a
         // node that declares an access to a resource: a pure query of a draft writes nothing, so
         // `isEffectNode` answered no and the read was free to run after the `commit` that ends the
-        // draft. D-1128-117: an edge sits on effects, on nodes that may fault, or on nodes that
+        // draft. an edge sits on effects, on nodes that may fault, or on nodes that
         // access a resource a write reaches; `nodeTakesAnOrder` is the one answer to the last two.
         const bool declaresAccesses =
             nodeKindOf(node) == runtime::GCNodeKind::Oper &&
