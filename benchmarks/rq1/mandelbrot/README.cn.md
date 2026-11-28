@@ -1,0 +1,50 @@
+# mandelbrot（RQ1 用）
+
+本目录是评估用的基准程序，不是产品代码：`benchmarks/` 不进 `src/`，不改变任何产品行为（决策者
+`D-1128-207` ②）。
+
+## 程序与参数
+
+`model.cml` 把 CLBG mandelbrot 写成语言自己的写法：每像素 50 步逃逸迭代，逐行输出图像。边长从
+命令行读：
+
+```
+camel benchmarks/rq1/mandelbrot/model.cml std::fvm --arg size=500
+```
+
+- 参数名：`size`，默认 `500`（宽 = 高 = `size`）。
+- 输出是 **P1（ASCII PBM）**，见下"偏差"。
+
+## 偏差：P1 代替 P4，且默认规模不是 CLBG 的 16000
+
+**输出格式与参照不同**：参照程序写 P4（二进制 PBM），Camel 侧**没有写裸字节的面**——查过的原文
+（`git grep -n -E "write_bytes|ofstream|\bwrite\b" -- src/stdlib`，2026-11-28）里唯一的字节出口是
+`src/stdlib/fs.cml:55,64` 的 `write_bytes(content: Bytes) => void!`（写**文件路径**），标准输出一侧
+只有文本的 `print`/`println`/`eprintln`（`src/stdlib/prelude.cml:842-861`），没有"往 stdout 写
+Bytes"的算子。按决策者 `D-1128-207` ② 的口径：**不为此改 `src/`、不给 stdlib 加函数**，本程序写
+**P1**，图像内容与迭代与参照相同，只是像素用 ASCII `0`/`1` 而不是位打包。
+
+因此**不能**与参照做逐字节比对；能比的是"同规模下 P1 内容与参照 P4 解码后的图案一致"（窗口内做）。
+
+**默认规模的选择**：CLBG 的常用规模是 `16000`（P4 输出约 32 MB）。同样边长的 P1 是
+`size*size` 个 `0`/`1` 加分隔符，16000 时约 **512 MB 的文本**，输出本身会主导读数；所以本目录
+默认 `500`。报告页的矩阵里 Camel 列与外部参照列必须用**同一个 `size`**。
+
+## 外部参照
+
+| 语言 | 变体 | 来源 | sha256 |
+|---|---|---|---|
+| python3 | 8 | https://benchmarksgame-team.pages.debian.net/benchmarksgame/program/mandelbrot-python3-8.html | `7762F7BCC7D6B3187A00DB158F1D40B512E66466EE30E6EC4940DCD864257050` |
+| gpp | 9 | https://benchmarksgame-team.pages.debian.net/benchmarksgame/program/mandelbrot-gpp-9.html | `E57AF45E7D4B81DCBCE5C2F0A7679E464D6DAB620EAF3FA0927D280985A70E19` |
+| node | 8 | https://benchmarksgame-team.pages.debian.net/benchmarksgame/program/mandelbrot-node-8.html | `0CB2DA23E2E3145A2F4A90A7A40A24B17D911A9774A7947B36C8ABE71B84C46C` |
+
+- 编译（C++ 变体，工作站 `clang++ 22.1.0-rc3`）：
+  ```
+  clang++ -O3 -std=c++20 -o mandelbrot.exe gpp-9.cpp
+  ```
+  运行：`./mandelbrot.exe 500 > out.pbm`。
+
+## 对拍（程序写对了的证据，不是计时）
+
+待窗口内做：把同一 `size` 下 Camel 的 P1 与 python3-8 的 P4 解码成同一张位图逐像素比较，报出不同
+像素数（应为 0）。三后端逐字节相同的 sha256 同样待窗口内补录。

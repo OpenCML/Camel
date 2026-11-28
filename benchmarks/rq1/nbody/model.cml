@@ -1,0 +1,124 @@
+/**
+ * nbody, the CLBG workload in the language's own spelling.
+ *
+ * The step count is read at run time (`--arg steps=200000`). The output is the CLBG program's: the
+ * total energy of the system before the first step and after the last, nine decimals each, so the
+ * two numbers are also the check that this program computes what the reference computes.
+ *
+ * A body is one row of a float array: x y z vx vy vz mass. The rows are written in place.
+ *
+ * Run: camel benchmarks/rq1/nbody/model.cml std::fvm --arg steps=200000
+ */
+
+import { sqrt } from math
+
+func pi() => float {
+    return 3.141592653589793
+}
+
+func solar_mass() => float {
+    return 4.0 * pi() * pi()
+}
+
+func days_per_year() => float {
+    return 365.24
+}
+
+/** The sun and the four gas giants, in the units the benchmark states. */
+func init_bodies() => float[][] {
+    let d = days_per_year()
+    return [
+        [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, solar_mass()],
+        [4.84143144246472090, -1.16032004402742839, -1.03622044471123109e-01,
+            1.66007664274403694e-03 * d, 7.69901118419740425e-03 * d, -6.90460016972063023e-05 * d,
+            9.54791938424326609e-04 * solar_mass()],
+        [8.34336671824457987, 4.12479856412430479, -4.03523417114321381e-01,
+            -2.76742510726862411e-03 * d, 4.99852801234917238e-03 * d, 2.30417297573763929e-05 * d,
+            2.85885980666130812e-04 * solar_mass()],
+        [1.28943695621391310e+01, -1.51111514016986312e+01, -2.23307578892655734e-01,
+            2.96460137564761618e-03 * d, 2.37847173959480950e-03 * d, -2.96589568540237556e-05 * d,
+            4.36624404335156298e-05 * solar_mass()],
+        [1.53796971148509165e+01, -2.59193146099879641e+01, 1.79258772950371181e-01,
+            2.68067772490389322e-03 * d, 1.62824170038242295e-03 * d, -9.51592254519715870e-05 * d,
+            5.15138902046611451e-05 * solar_mass()]
+    ]
+}
+
+/** The sun's velocity takes the momentum the planets have, so the system's total momentum is zero. */
+func offset_momentum(var bodies: float[][]) => int {
+    let n = len(bodies)
+    let sum = loop i = 0, sx = 0.0, sy = 0.0, sz = 0.0 while i < n do {
+        let m = bodies[i][6]
+        (i + 1, sx - bodies[i][3] * m, sy - bodies[i][4] * m, sz - bodies[i][5] * m)
+    }
+    let mass = solar_mass()
+    bodies[0][3] = sum.1 / mass
+    bodies[0][4] = sum.2 / mass
+    bodies[0][5] = sum.3 / mass
+    return 0
+}
+
+/** One step of dt: pairwise forces first, then every body moves. */
+func advance(var bodies: float[][], dt: float) => int {
+    let n = len(bodies)
+    loop i = 0 while i < n do {
+        loop j = i + 1 while j < n do {
+            let dx = bodies[i][0] - bodies[j][0]
+            let dy = bodies[i][1] - bodies[j][1]
+            let dz = bodies[i][2] - bodies[j][2]
+            let d2 = dx * dx + dy * dy + dz * dz
+            let mag = dt / (d2 * sqrt(d2))
+            let mi = bodies[i][6]
+            let mj = bodies[j][6]
+            // Every read-modify-write reads the row as it stands: a copy taken before this loop
+            // would drop the pushes of the earlier pairs.
+            bodies[i][3] = bodies[i][3] - dx * mj * mag
+            bodies[i][4] = bodies[i][4] - dy * mj * mag
+            bodies[i][5] = bodies[i][5] - dz * mj * mag
+            bodies[j][3] = bodies[j][3] + dx * mi * mag
+            bodies[j][4] = bodies[j][4] + dy * mi * mag
+            bodies[j][5] = bodies[j][5] + dz * mi * mag
+            j + 1
+        }
+        i + 1
+    }
+    loop i = 0 while i < n do {
+        bodies[i][0] = bodies[i][0] + dt * bodies[i][3]
+        bodies[i][1] = bodies[i][1] + dt * bodies[i][4]
+        bodies[i][2] = bodies[i][2] + dt * bodies[i][5]
+        i + 1
+    }
+    return 0
+}
+
+/** Kinetic plus potential energy, the number the benchmark prints. */
+func energy(bodies: float[][]) => float {
+    let n = len(bodies)
+    let kinetic = loop i = 0, acc = 0.0 while i < n do {
+        let b = bodies[i]
+        (i + 1, acc + 0.5 * b[6] * (b[3] * b[3] + b[4] * b[4] + b[5] * b[5]))
+    }
+    let potential = loop i = 0, acc = 0.0 while i < n do {
+        let inner = loop j = i + 1, s = 0.0 while j < n do {
+            let dx = bodies[i][0] - bodies[j][0]
+            let dy = bodies[i][1] - bodies[j][1]
+            let dz = bodies[i][2] - bodies[j][2]
+            (j + 1, s + bodies[i][6] * bodies[j][6] / sqrt(dx * dx + dy * dy + dz * dz))
+        }
+        (i + 1, acc - inner.1)
+    }
+    return kinetic.1 + potential.1
+}
+
+func main(steps: int) sync {
+    var bodies = init_bodies()
+    offset_momentum(bodies)
+    '{:.9f}'->format<energy(bodies)>->println
+
+    loop s = 0 while s < steps do {
+        advance(bodies, 0.01)
+        s + 1
+    }
+
+    '{:.9f}'->format<energy(bodies)>->println
+}

@@ -1,0 +1,45 @@
+# fannkuch-redux（RQ1 用）
+
+本目录是评估用的基准程序，不是产品代码：`benchmarks/` 不进 `src/`，不改变任何产品行为（决策者
+`D-1128-207` ②）。
+
+## 程序与参数
+
+`model.cml` 把 CLBG fannkuch-redux 写成语言自己的写法：`perm1`/`perm`/`count` 三个 `int` 数组原地改，
+置换的生成顺序照 CLBG 的增量生成器（把 `perm1` 的前 `r` 个左移一位、被挤出的放回 `perm1[r]`，`r`
+逐级升），**不是**字典序——checksum 按下标奇偶加减每个置换的翻面数，顺序就是答案的一部分。`n`
+从命令行读：
+
+```
+camel benchmarks/rq1/fannkuch-redux/model.cml std::fvm --arg n=9
+```
+
+- 参数名：`n`，默认 `9`。
+- 输出与参照同一格式：第一行 checksum，第二行 `Pfannkuchen(<n>) = <flips>`。
+
+## 外部参照
+
+| 语言 | 变体 | 来源 | sha256 |
+|---|---|---|---|
+| python3 | 8 | https://benchmarksgame-team.pages.debian.net/benchmarksgame/program/fannkuchredux-python3-8.html | `15F39EE91E6DABF43B7B204BC875DB3359FCBF03F665C3AE70D2C86863F42D53` |
+| gpp | 7 | https://benchmarksgame-team.pages.debian.net/benchmarksgame/program/fannkuchredux-gpp-7.html | `DFD33D2CB275D501B9F7CC42AE3CF999C75630764EA0C902097A43EC635ABB3B` |
+| node | 8 | https://benchmarksgame-team.pages.debian.net/benchmarksgame/program/fannkuchredux-node-8.html | `65B32CC0EFB26E5F391BE898813513628665C070FFC4B7E76967C0EF14423A9C` |
+
+- 编译（C++ 变体，工作站 `clang++ 22.1.0-rc3`）：v7 用了 `register` 与 SSSE3 intrinsic，所以要
+  ```
+  clang++ -O3 -std=c++14 -mssse3 -o fannkuchredux.exe gpp-7.cpp
+  ```
+  运行：`./fannkuchredux.exe 9`。
+
+## 对拍（程序写对了的证据，不是计时）
+
+`n=7` 的参照答案（官方 python3-8）：
+
+```
+228
+Pfannkuchen(7) = 16
+```
+
+Camel 版对 `n=7` 的复核在测量窗口内做（窗口外不跑）；**本 README 不预先填 Camel 侧的数字**。
+注意：本程序是照 CLBG 的增量生成器逐段改写的，先前用字典序 `next_permutation` 的写法在 `n=7` 上
+得到 `-502`，与参照的 `228` 不同——原因就是顺序，这条记在这里以免以后有人改回字典序。

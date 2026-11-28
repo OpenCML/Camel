@@ -1,0 +1,55 @@
+/**
+ * binary-trees, the CLBG workload in the language's own spelling.
+ *
+ * `maxDepth` is read at run time (`--arg max_depth=16`), so the tree shapes are not compile-time
+ * constants. The output is the CLBG program's: a stretch tree, one line per depth from 4 up in
+ * steps of two, and the long-lived tree, each `... depth <D>\t check: <N>`.
+ *
+ * Run: camel benchmarks/rq1/binary-trees/model.cml std::fvm --arg max_depth=16
+ */
+
+type Tree = enum { leaf, node(Tree, Tree) }
+
+/** A tree of the given depth with two children per inner node: 2^(depth+1) - 1 nodes. */
+func bottom_up(depth: int) => Tree {
+    return if depth == 0 then Tree::leaf else Tree::node(bottom_up(depth - 1), bottom_up(depth - 1))
+}
+
+/** The check the CLBG program prints: one per node, leaves included. */
+func check(t: Tree) => int {
+    return match t {
+        case Tree::leaf => 1
+        case Tree::node(l, r) => 1 + check(l) + check(r)
+    }
+}
+
+/** 2^n by doubling: the language has no shift operator, and the count is a loop count anyway. */
+func pow2(n: int) => int {
+    let r = loop i = 0, acc = 1 while i < n do (i + 1, acc * 2)
+    return r.1
+}
+
+/** `iterations` trees of depth `depth`, built and checked, their checks summed. */
+func run(depth: int, iterations: int) => int {
+    let acc = loop i = 0, total = 0 while i < iterations do (i + 1, total + check(bottom_up(depth)))
+    return acc.1
+}
+
+func main(max_depth: int) sync {
+    let min_depth = 4
+    let top = if min_depth + 2 > max_depth then min_depth + 2 else max_depth
+
+    'stretch tree of depth {}\t check: {}'->format<top, check(bottom_up(top))>->println
+
+    let long_lived = bottom_up(top)
+
+    // One line per depth: the subtree count doubles as the depth falls, so each line is the same work.
+    (min_depth .. top + 1)
+        ->filter<func (d: int) => bool { (d - min_depth) % 2 == 0 }>
+        ->foreach<func (d: int) sync {
+            let iterations = pow2(top - d + min_depth)
+            '{}	 trees of depth {}\t check: {}'->format<iterations, d, run(d, iterations)>->println
+        }>
+
+    'long lived tree of depth {}\t check: {}'->format<top, check(long_lived)>->println
+}
