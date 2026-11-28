@@ -334,7 +334,6 @@ Command selectedCommand = Command::Run;
 
 namespace Global {
 string logLevelArg;
-bool ssaLowering = false;
 } // namespace Global
 
 namespace Diag {
@@ -751,7 +750,7 @@ void printCliArgs(Command selected) {
     }
 }
 
-bool parseArgs(int argc, char *argv[]) {
+bool parseArgs(int argc, char *argv[], ParsedOptions &options) {
     // An option the command line no longer has is refused by the parser itself: a long word
     // matches an option name whole (see `parameter::match` in third_party/clipp), so a spelling
     // that was renamed or merged into a subcommand reaches the unknown-option report below
@@ -1177,9 +1176,9 @@ bool parseArgs(int argc, char *argv[]) {
     // with by accident.
     if (!loweringConsumed.empty()) {
         if (loweringConsumed == "legacy") {
-            Global::ssaLowering = false;
+            options.lowering = SsaLowering::Legacy;
         } else if (loweringConsumed == "ssa") {
-            Global::ssaLowering = true;
+            options.lowering = SsaLowering::Ssa;
         } else {
             std::cerr << "Invalid --lowering value: '" << loweringConsumed
                       << "'. Expected legacy or ssa." << std::endl;

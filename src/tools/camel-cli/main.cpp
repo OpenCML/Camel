@@ -197,7 +197,10 @@ namespace phase = camel::utils::phase;
 int runCommand(int argc, char *argv[]) {
     std::optional<phase::Scope> startupPhase(std::in_place, "startup");
     camel::ScopedRuntime camelRuntime;
-    if (!parseArgs(argc, argv))
+    // What the command line decided for this run, owned here: the parse fills it, and the context
+    // below is built from it. A choice of one run lives in one place, not in the process.
+    ParsedOptions options;
+    if (!parseArgs(argc, argv, options))
         return exitCode;
 
     ostream &os = cout;
@@ -316,7 +319,7 @@ int runCommand(int argc, char *argv[]) {
             .maxMacroRounds        = Run::maxMacroRounds,
             .comprehensionLowering = Run::comprehension == "each" ? ComprehensionLowering::Each
                                                                   : ComprehensionLowering::Calls,
-            .ssaLowering           = Global::ssaLowering,
+            .ssaLowering           = options.lowering == SsaLowering::Ssa,
         },
         compileDiagsConfig);
     // However the run ends (main returns, a fault, exit(n)), it ends by returning from here:
