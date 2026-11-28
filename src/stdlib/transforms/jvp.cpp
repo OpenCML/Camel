@@ -3186,6 +3186,9 @@ bool liftGraph(
                 draft.setRegionResult(liftedRegion[armRegion], pair);
                 draft.setInsertRegion(0);
                 armResults.push_back(pair);
+                // The handle keeps its own arm table: the close reads it, so the result is
+                // recorded where the close will look for it, not only in this vector.
+                branchOfBrch.at(ref).setArmResult(liftedRegion[armRegion], pair);
             }
             if (!complete) {
                 break;
@@ -3645,6 +3648,8 @@ bool liftGraph(
 } // namespace
 
 } // namespace camel::transforms
+
+
 
 
 
