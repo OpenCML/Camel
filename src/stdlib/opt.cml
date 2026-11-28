@@ -427,13 +427,17 @@ func copy_cost(g: Graph) => int {
     }>)
 }
 
-// How small a callee is: its operators, its calls and its structural nodes (the C++ engine's
-// `inlinedComputeNodeCount`). The C++ counts the nodes of one `??` lowering once; here every node
-// counts for itself.
+// How small a callee is: every node a computation is built from -- all but the constants, the
+// parameters and the gates that order them, which is the switch the C++ engine's
+// `inlinedComputeNodeCount` runs (std/cxx/opt/inline/engine.cpp counts every other kind, an EACH and
+// a FILL included). Asking the kinds by name instead left the ones nobody would think to add: an
+// EACH counted for the C++ engine and not here, so the two sides answered "how small is this
+// function" differently for a callee whose body is a comprehension.
+// The C++ counts the nodes of one `??` lowering once; here every node counts for itself.
 func compute_size(g: Graph) => int {
     return len(nodes(g)->filter<func (n: Node) => bool {
         let k = kind(n)
-        return k == NodeKind::Oper || k == NodeKind::Call || k == NodeKind::Func || k == NodeKind::Brch || k == NodeKind::Join || k == NodeKind::Loop
+        return k != NodeKind::Data && k != NodeKind::Port && k != NodeKind::Gate
     }>)
 }
 
