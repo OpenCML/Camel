@@ -33,6 +33,11 @@
 #include <span>
 #include <vector>
 
+/// The fork hook a hosted call installs on its thread (handoff.cpp). Every direct call the
+/// interpreter makes is offered to it; no call is run on another thread yet, so it answers "the
+/// caller runs it", and the activation order is the one a run without a hook had.
+FastVmForkHook hostedCallForkHook() noexcept;
+
 class TaskflowBytecodeHandoff {
   public:
     explicit TaskflowBytecodeHandoff(ctx::context_ptr_t context);
@@ -81,6 +86,7 @@ class TaskflowBytecodeHandoff {
         fill(frame);
         ++interpreter.calls;
         const FastVmSafepointScope safepoints({&pollSafepoint, &region});
+        const FastVmForkScope forks(hostedCallForkHook());
         const camel::core::error::DescribedFaultScope describedFaults;
         return interpreter.vm.callHosted(pc, frame, region.thread().callDepth);
     }

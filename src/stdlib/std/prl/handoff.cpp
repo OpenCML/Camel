@@ -37,7 +37,19 @@ bool hasLoopNode(GCGraph *graph) {
     return false;
 }
 
+/// The fork hook a hosted call installs: the interpreter offers every direct call of the
+/// fragment to it, and the answer is that the caller runs the call, on this thread, in the
+/// order it always did. A call is only worth another thread when one is idle and the callee's
+/// cost is not bounded by the caller's arguments, and nothing here knows that yet.
+bool callIsRunByItsCaller(void * /*host*/, const FastVmForkCall & /*call*/) {
+    return false;
+}
+
 } // namespace
+
+FastVmForkHook hostedCallForkHook() noexcept {
+    return FastVmForkHook{&callIsRunByItsCaller, nullptr};
+}
 
 // ---------------------------------------------------------------------------------------------
 // TaskflowBytecodeHandoff

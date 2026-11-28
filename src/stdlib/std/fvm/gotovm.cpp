@@ -543,6 +543,9 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(size_t pc, Frame *root
             CAMEL_LOG_DEBUG_S("FastVM", "Executing bytecode: {}", opCodeToString(*bc, context_)));
         opperf::ScopeTimer _timer(bc->opcode);
         fastVmCallBoundarySafepoint();
+        if (fastVmForkInstalled()) [[unlikely]] {
+            offerCallForFork(bc, currFrame);
+        }
 
         const data_arr_t nargs = bc->nargs();
         const data_arr_t wargs = bc->wargs();
@@ -588,6 +591,9 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(size_t pc, Frame *root
             CAMEL_LOG_DEBUG_S("FastVM", "Executing bytecode: {}", opCodeToString(*bc, context_)));
         opperf::ScopeTimer _timer(bc->opcode);
         fastVmCallBoundarySafepoint();
+        if (fastVmForkInstalled()) [[unlikely]] {
+            offerCallForFork(bc, currFrame);
+        }
         const data_arr_t srcArgs  = bc->directCallSrcArgs();
         const data_arr_t dstSlots = bc->directCallDstSlots();
 
@@ -689,6 +695,9 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(size_t pc, Frame *root
             CAMEL_LOG_DEBUG_S("FastVM", "Executing bytecode: {}", opCodeToString(*bc, context_)));
         opperf::ScopeTimer _timer(bc->opcode);
         fastVmCallBoundarySafepoint();
+        if (fastVmForkInstalled()) [[unlikely]] {
+            offerCallForFork(bc, currFrame);
+        }
         const data_arr_t srcArgs  = bc->directCallSrcArgs();
         const data_arr_t dstSlots = bc->directCallDstSlots();
 

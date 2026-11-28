@@ -174,6 +174,22 @@ inline void writeCallSlot(Frame *frame, data_idx_t index, slot_t value) {
 
 FastVMSchedPass::~FastVMSchedPass() = default;
 
+void FastVMSchedPass::offerCallForFork(const Bytecode *site, ctx::Frame *callerFrame) {
+    const FastVmForkHook &hook = fastVmForkHook();
+    const bool direct          = site->opcode == OpCode::FUNC || site->opcode == OpCode::TAIL;
+    const FastVmForkCall call{
+        direct ? getFuncExtraRuntimeGraph(site) : nullptr,
+        direct ? getFuncExtraTargetPc(site) : 0,
+        site,
+        callerFrame,
+        static_cast<uint64_t>(stackDepth_ + nestedCalls_)};
+    // A host that took the call runs that activation on another thread, and the interpreter has
+    // no path that leaves the callee to it: entering it as well would run the call twice.
+    GUARD(
+        !hook.took(hook.host, call),
+        "a fork hook took a call, and the interpreter has no path that leaves the callee to it.");
+}
+
 void FastVMSchedPass::populateDirectCallFrame(
     Frame *callerFrame, Frame *calleeFrame, data_arr_t srcArgs, data_arr_t dstSlots) {
     GUARD(callerFrame != nullptr && calleeFrame != nullptr, "FastVM call frame is null.");

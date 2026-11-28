@@ -25,6 +25,11 @@ FastVmSafepointHook &fastVmSafepointHook() noexcept {
     return hook;
 }
 
+FastVmForkHook &fastVmForkHook() noexcept {
+    thread_local FastVmForkHook hook;
+    return hook;
+}
+
 void fastVmSafepointSlowPath() {
     const FastVmSafepointHook &hook = fastVmSafepointHook();
     if (hook.poll != nullptr) {

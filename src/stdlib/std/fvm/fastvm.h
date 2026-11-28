@@ -68,6 +68,48 @@ inline void fastVmCallBoundarySafepoint() {
     }
 }
 
+/**
+ * One call the interpreter is about to enter, offered to the host that runs bytecode on threads
+ * of its own (FastVmForkHook).
+ *
+ * A host that installs no hook is never asked and never builds this; a host that does installs
+ * one for the duration of a hosted call, the way it installs FastVmSafepointHook.
+ */
+struct FastVmForkCall {
+    /// The graph the call enters and the pc its activation starts at. Null for a call through a
+    /// function value, whose callee is not a graph the image holds.
+    camel::runtime::GCGraph *callee = nullptr;
+    size_t entryPc                  = 0;
+    /// The FUNC / TAIL / CALL instruction that makes the call, and the frame it is made from:
+    /// the caller runs on after the call, so the callee's activation needs frames of its own.
+    const Bytecode *site = nullptr;
+    ctx::Frame *callerFrame = nullptr;
+    /// The calls already open on this thread; the callee would run at this depth.
+    uint64_t openCalls = 0;
+};
+
+/**
+ * Whether a call is run on another thread.
+ *
+ * `took` answers true when the host took the call: it then runs that activation on another
+ * thread and the interpreter must not enter the callee. No host answers true yet, and the
+ * interpreter refuses a `true` rather than entering the callee as well and running the call
+ * twice. nullptr: the calling thread runs every call itself (std::fvm, std::jit, and a host with
+ * no thread to give a call to), which is what a run without a hook did before there was one.
+ */
+struct FastVmForkHook {
+    bool (*took)(void *host, const FastVmForkCall &call) = nullptr;
+    void *host                                           = nullptr;
+};
+
+/// The fork hook of the calling thread (thread-local; hosted.cpp).
+FastVmForkHook &fastVmForkHook() noexcept;
+
+/// Whether this thread has one. A run without a hook pays this load and nothing else.
+inline bool fastVmForkInstalled() noexcept {
+    return fastVmForkHook().took != nullptr;
+}
+
 /// The graph and entry pc a higher-order operator (map, foreach, ...) calls.
 struct HigherOrderCallSite {
     camel::runtime::GCGraph *runtimeGraph = nullptr;
@@ -194,6 +236,10 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     /// Whether this run already reported that the build has no native code generator for `std::jit`
     /// (see apply): once per pass object, and the sentence names the pass, so it is not repeated.
     bool saidNoCodeGenerator_ = false;
+
+    /// Offers a call to the thread's fork hook (FastVmForkHook) before the interpreter enters the
+    /// callee. Out of line: only a thread with a hook installed reaches it.
+    void offerCallForFork(const Bytecode *site, ctx::Frame *callerFrame);
 
     void populateDirectCallFrame(
         ctx::Frame *callerFrame, ctx::Frame *calleeFrame, data_arr_t srcArgs, data_arr_t dstSlots);
