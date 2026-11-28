@@ -421,6 +421,13 @@ std::unordered_map<const GCT::Node *, Builder::SsaAnswer> Builder::scanBodyForSs
                 // sequence stand where the loop is written.
                 const bool childLoopBody =
                     node->type() == GCT::NodeKind::LOOP && node->loopBody() == node->at(i);
+                // A loop's condition is a region of its own, and it carries the head's state the
+                // body does: the head declares its ports for the condition as it does for the body,
+                // so a read there takes this round's value. A `var` the body writes and the
+                // condition reads is therefore loop state, not a reason for a cell.
+                const bool childLoopCond = node->type() == GCT::NodeKind::LOOP &&
+                                           node->loopCondition() != nullptr &&
+                                           node->loopCondition() == node->at(i);
                 // The target of an assignment is written, and a write is what a region that carries
                 // nothing cannot hold (see `use`). A place's write (`v[i] = e`) keeps its cell by
                 // the answer above; what this says is that the name itself is written, so a read
@@ -436,7 +443,7 @@ std::unordered_map<const GCT::Node *, Builder::SsaAnswer> Builder::scanBodyForSs
                         node,
                         i,
                         childStatement,
-                        childLoopBody,
+                        childLoopBody || childLoopCond,
                         childWritten,
                         childArmBody);
                 } else {
@@ -446,7 +453,7 @@ std::unordered_map<const GCT::Node *, Builder::SsaAnswer> Builder::scanBodyForSs
                         nullptr,
                         0,
                         childStatement,
-                        childLoopBody,
+                        childLoopBody || childLoopCond,
                         childWritten,
                         childArmBody);
                 }
