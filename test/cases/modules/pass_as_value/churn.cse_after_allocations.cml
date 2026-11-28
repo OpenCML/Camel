@@ -1,0 +1,45 @@
+import std
+import { Node, nodes, op, op_name, graph_of, name } from graph
+
+// The subject `std::cxx::cse` is applied to: two equal expressions, so the unreduced graph reads
+// eight nodes and the pass leaves five.
+func subject(x: int) => int {
+    let a = x + 1
+    let b = x + 1
+    return a * b + a * b
+}
+
+func opText(n: Node) => string {
+    return match op(n) {
+        case null => ''
+        case o => op_name(o)
+    }
+}
+
+// The canonical reading of a function's graph: its name, then one line per node in the graph's own
+// order. This is the same reading `cse_call.cml` makes, so this case has to print the same text it
+// prints.
+func describe(f: (x: int) => int) => string spelling {
+    return name(graph_of(f)) + '\n' + nodes(graph_of(f))->map<func (n: Node) => string {
+        return opText(n)
+    }>->join<'\n'>
+}
+
+// Ten thousand allocations before the call: the heap moves and the collector runs while the function
+// value the call was given is only reachable through the call's own slot, so an executor that kept a
+// `Function *` read before the pass names memory that has moved. Without the allocation the same
+// program is `cse_call.cml`; this one is the regression guard for the stale pointer, not a new
+// behaviour, and the reading it pins is the clean case's reading.
+func churn() => int {
+    let xs = (0 .. 10000)->map<func (i: int) => int {
+        return i * 2
+    }>
+    return len(xs)
+}
+
+func main() spelling sync {
+    let f = std::cxx::cse
+    println(churn())
+    let g = f(subject) !! subject
+    println(describe(g))
+}

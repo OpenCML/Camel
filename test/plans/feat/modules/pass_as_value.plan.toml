@@ -71,3 +71,12 @@ case = "../../../cases/modules/pass_as_value/cse_call.cml"
 args = ["${case}", "std::jit"]
 expect_exit = 0
 expect_stdout_exact = "subject\n\n\n:op/add_l\n:op/mul_l\n:op/add_l\n"
+
+[[tests]]
+name = "value.program_call_after_the_collector_ran"
+desc = "The program calls `std::cxx::cse` on a function value after 10k allocations, so the collector has run inside the pass: the call still hands back the program it was asked for, and the reading is the clean case's 40 bytes, byte for byte."
+case = "../../../cases/modules/pass_as_value/churn.cse_after_allocations.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "10000\nsubject\n\n\n:op/add_l\n:op/mul_l\n:op/add_l\n"
+expect_output_not_contains = ["Invariant Violation", "internal error", "that type has no aggregate layout"]
