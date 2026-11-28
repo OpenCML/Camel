@@ -73,7 +73,9 @@ src/compile/src/gir/draft_graph_builder.cpp:253   return ref(draft().addJoinNode
 - **`rule_expand.cpp:1078`（copy-walk 形态）**：不是从零造分支，而是**复制一棵已有的 body**，先按 body 里每个 `Brch` 造 `Join`（`joinOfBrch` 映射），再在遍历中把 `Join` 接回 —— 差在"输入的臂是现成的"，它只负责造 Join 与回填。
 - **`jvp.cpp` lift（类型合成形态）**：多一步 `mixedMemberTypeOf`（`:1422`）决定 Join 类型（`mixedJoinType` 优先、否则单一类型，`:1424`），差在"Join 的类型要算"，而前两份的类型是给的。
 
-## 三、合成后的原语签名
+## 三、合成后的原语签名（第一版，已被 `D-1128-228` 改成三步 —— 见第五节）
+
+一次成形的写法留在这里只为对照：它要求"臂数与类型在开始时就知道"，而前端的占位（`builder_control.cpp:2169-2170`）恰恰相反，于是第一版不得不给前端开一个例外。决策者的裁定是**例外是原语形状不对的信号**，所以下面这段作废，现行形状是第五节的 `beginBranch → addArm → finishBranch`。
 
 ```
 // 内核编辑会话的一个原语：在 draft 上造一个完整的分支（Brch + Join 互相指名）
@@ -100,4 +102,78 @@ BranchDraft addBranch(
 
 - **不写实现**：没有改 `src/`（`git diff --stat` 相对 `origin/integration` 只有本页）。
 - 没改语义、没加保守近似、没动调度遍与后端。
-- 下一刀请负责人指定（候选：先给 `addBranch` 签名与 `split.cpp:1372` 的调用替换，或先把"中间态由代码守"落成断言）。
+- 顺序由负责人定：**先跑基线（三组，逐名，见 5.7）→ 把形状写进本页（第五节）→ 未合并枝数降到 20 以下再落代码**（就在本枝上，不新开）。
+- 下一刀候选仍按这个顺序；落代码时第一笔建议 `split.cpp:1372` 的 `buildHalfBranch` 改调三步原语（它是参照形状，改它就能证明形状够用）。
+
+## 五、形状定稿（`D-1128-228`）
+
+### 5.1 三步，不是一次成形
+
+```
+BranchHandle beginBranch(runtime::GraphDraft &draft);   // 只登记"这里开始了一个分支"
+void         addArm(BranchHandle, …);                   // 每臂一次：条件值、臂 region 的所有权
+gc_node_ref_t finishBranch(BranchHandle);               // 唯一出口：造 Join 与 Brch、接臂结果、返回 Join
+```
+
+- **检查放在收尾**（`finishBranch`）：`armCount == 0`、`joinType == nullptr`、条件值与臂数不符，三者都是 draft 的 `fault`，不是异常。理由一句话：**臂数与类型只有收尾时才知道**，开始时报的是猜。
+- **前端不需要例外**：`builder_control.cpp:2163 buildBranch` 今天就是"先占位（`:2169-2170` 的 `addJoinNode(nullptr, nullptr, 0)`）→ 后定类型（`:2234`/`:2237`/`:2247`）→ 连臂（`:2394`）→ 收尾（`:2636` return）"。这就是 `beginBranch → addArm → finishBranch`；第一版那个"一次成形 + 前端例外"是把形状写错了拿例外去补。
+- **两阶段与复用已有 Join 是同一原语的重载，不是第二种入口**：`rule_expand.cpp:1094-1095`+`:1391`、`jvp.cpp:1426-1427`+`:2263` 是"Join 先行、Brch 后到"；`defunctionalize.cpp:621-622` 是"复用已有 `place` 当 Join"。两者都表达为 `beginBranch(draft, existingJoin = kInvalid)`，收尾时才造另一半。
+
+### 5.2 防漏：`finishBranch` 是唯一出口
+
+检查从开始挪到收尾，就多了一条新的静默路径：**有人忘了收尾，会留下半截分支**。所以：
+
+- `finishBranch` 是唯一出口；**未收尾而 draft 被提交/销毁 ⇒ 响亮报错**，并说明是哪个分支没收尾（身份取 `beginBranch` 时的调用点/origin）。
+- 不静默留残枝：今天的"中间态"（`Brch.join == kInvalidNodeRef`，`rule_expand.cpp:1087` 跳过它）在旧机制里是合法的，在新原语里**必须不是**——否则防漏等于没做。
+
+### 5.3 第二件：带端口的区域（第 3 条两库耦合的落点）
+
+`buildReverseCondRegion`（`src/stdlib/autodiff/pullback.cpp:5646-5658`）**不造分支**：它给 region 加端口 → `setRegionPorts` → 造一个 `:op/ge_l` 比较 → `setRegionResult`，用的是 pullback 局部助手 `addPort`(:417)、`addOper`(:353)、`addLoopInt`(:2176)。`walk.cpp:3834` 调它，而这是 `walk.cpp:22` 的 `#include "../../autodiff/pullback.h"` 与 `src/stdlib/transforms/CMakeLists.txt:27-28` 的 `LINK_MODULES autodiff` 的**唯一理由**。
+
+内核今天已有 `addPortNode`（`draft.h:815`）与 `setRegionPorts`（`draft.h:1199`），缺的只是那六行的组合：
+
+```
+gc_node_ref_t addRegionPorts(runtime::GraphDraft &, uint32_t region,
+                             std::span<Type *const> stateTypes);   // 端口 + 结果由调用方写
+```
+
+⇒ 原语集是**两件**：`{ beginBranch/addArm/finishBranch, addRegionPorts }`。只给分支那一件，`walk.cpp:22` 的 include 与 `LINK_MODULES autodiff` 拆不掉，第 3 条等于没做。
+
+### 5.4 八处调用点都走原语（今天是 8 处 / 7 文件）
+
+| # | 站点 | 形态 | 三步里怎么落 |
+|---|---|---|---|
+| 1 | `split.cpp:1384-1385`（`buildHalfBranch`，调用点 `:1528`/`:1632`，收尾 `:1419`） | 一次成形 | `begin`+每臂`addArm`+`finish` |
+| 2 | `walk.cpp:2001-2006`（收尾 `:2069`） | 一次成形 | 同上 |
+| 3 | `walk.cpp:3232-3237`（反向循环"再来一轮"，2 臂） | 一次成形 | 同上 |
+| 4 | `pullback.cpp:1329-1330`（收尾 `:1370`） | 一次成形 | 同上 |
+| 5 | `defunctionalize.cpp:621-632`（收尾 `:648-654`） | Join 可复用 | `beginBranch(draft, place)` |
+| 6 | `rule_expand.cpp:1094-1095` + `:1391`（收尾 `:1444-1464`） | Join 先行 | `beginBranch` 早、`addArm` 晚 |
+| 7 | `jvp.cpp:1426-1427` + `:2263`（收尾 `:3145`） | Join 先行 + 类型合成 | 同上 |
+| 8 | `builder_control.cpp:2169-2170`（前端占位，收尾 `:2636`） | 先占位后定类型 | 同上（**不再需要例外**） |
+
+**要随合并删掉的注释**：`pullback.cpp:1350-1352`（"the other two writers of a branch in this tree"）、`rule_expand.cpp:1078`（点 `split.cpp#buildHalfBranch` 与 `jvp.cpp`'s lift）。它们把 8 处数成了 3 —— 这次合并不是"又多了一种写法"，是**把数错的那个数消灭掉**。
+
+### 5.5 判据（两条机械的，落代码时逐条贴读数）
+
+1. `git grep -n 'addBrchNode\|addJoinNode' -- src modules` 除内核实现（`src/kernel/runtime/draft_construct.cpp:273/288`）与声明（`src/kernel/include/camel/runtime/draft.h:825/828`）外**为 0**；编译侧包装 `draft_graph_builder.h:146/149` 可保留，但必须是原语的转发而不是自己造。
+2. `git grep -n 'placeholder\|armCount == 0' -- src/compile/src/gir/builder_control.cpp` 里**不得出现"绕过原语"的写法**。今天该文件唯一的 `placeholder` 在 `:4631`，说的是 `void[]` 的**类型占位**，不是分支占位 —— 落实现时要把这两件事分开写，否则判据 2 会误报。
+
+### 5.6 占位路径的用例：覆盖有、点名没有
+
+- `Builder::buildBranch` 今天有 **16 个调用点**（`builder_control.cpp:1209/1276/1364/1512/1876/1947/2020/2049/2057/2078/2097/4207/4350`、`builder_enum.cpp:604/613`、`builder_generator.cpp:505`）：任何 `if`/`match`/`??` 都走"先开始后加臂"，valueless 分支在 `:1875-1876`。
+- 要补的不是"再来一个 if"，而是把**"先开始、后加臂"钉住**的最小用例：一个 `if` 无 else（valueless）+ 断言 gir 里该 Join/Brch 的 `armCount` 与类型 —— 进 `test/plans/feat/compile/branch_exit.plan.toml`（已有 `unused_arm_exit`/`used_arm_exit`/`unused_arm_exit.wno`/`unused_arm_exit.werror` 四条）。
+
+### 5.7 基线读数（`0a0a3c2b59`，三组、逐名）
+
+命令形状（一次一个计划集）：`camel-remote.ps1 -Path . -Plan '<一份>' -Tier fast -Jobs 2 -NoGpuWatch -SlotWaitSeconds 900 -QueueOnTreeLock`；三组运行前后 `git -C op-names status --porcelain` 都是 **0 行**。
+
+| 组 | 计划 | `[SUMMARY]` | 红名（逐名） |
+|---|---|---|---|
+| 1 | `test/plans/feat/trans` | `total: 105, pass: 101, fail: 4` | `dump_after_each_pass`、`macro_body_effect_stage`、`every_generator_writes_source_the_parser_reads`、`canonical_pairing` |
+| 2 | `test/plans/feat/opt/defun.plan.toml` | `total: 23, pass: 23, fail: 0` | 无 |
+| 3 | `test/plans/feat/compile` | `total: 2741, pass: 2725, fail: 13, known failures: 3` | `sync.pure_call_has_no_edge_to_the_statement_beside_it`、`passes_never_run_json`、`stream.interval_loop_not_materialised`、`region_roots.writing_freedom_of_two_writes`、`stated_mean_axis_answered_by_the_engine.nvm`、`transpose_runs_a_loop_rounds_backwards.nvm`、`transpose_loop_escape.names_the_value_one_read.nvm`、`transpose_loop_escape.one_value_read_twice_is_one_capture.nvm`、`transpose_loop_escape.two_values_of_two_kinds.nvm`、`transpose_loop_escape.two_states_before_the_escape.nvm`、`transpose_loop_escape.second_state_of_the_same_loop.nvm`、`transpose_loop_escape.int_is_a_zero_tangent_space.nvm`、`cml_var_holding_a_lambda` |
+
+三组的 `BUILD_EXIT=0`，`[provenance] tip 0a0a3c2b59…`。
+
+**读数限制（必须一起读）**：三次运行宿主的 1m load 为 `30.66` / `35` / `40.01`，`camel-remote` 自己打了 `WARNING: 1m load … > 8 -- readings taken now are not comparable to quiet-host readings`。所以这组数只当**基线名册**用：13 条红里 `transpose_loop_escape` 家族、`region_roots.writing_freedom_of_two_writes`、`passes_never_run_json`、`cml_var_holding_a_lambda` 在 11-24 至 11-28 的页里都有记录，是**既有红**，不是这一枝造成的（这一枝 `src/` 零改动）。不当性能读数，也不与安静宿主比。
