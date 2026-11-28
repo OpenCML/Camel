@@ -38,6 +38,11 @@ class ExecutorManager {
   private:
     camel::core::context::context_ptr_t context_;
     std::unordered_map<std::string, executor_factory_t> executorFactories;
+    /// The module that registered each protocol, by protocol: a protocol has one executor, so a
+    /// second registration is a mistake that would otherwise replace the first silently. The name
+    /// is the module whose `load` was running (Context::loadingModuleName), and it is what the
+    /// refusal reports.
+    std::unordered_map<std::string, std::string> executorFactoryOwners;
     mutable std::unordered_map<std::string, executor_ptr_t> loadedExecutors;
     // find() loads an executor on the first use of its protocol, and parallel schedulers call
     // it from several workers at once. The mutex guards both maps.
