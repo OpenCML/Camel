@@ -381,9 +381,8 @@ export function getGitVersion() {
  * `writtenAt`), which is what the log and the `-NoBuild` guard read. It is a record of the build,
  * not the source of the stamp.
  */
-export function pinnedFootprint(config, cmakeOptionFlags, gitVersion, root = BASEDIR) {
+export function pinnedFootprint(config, cmakeOptionFlags, gitVersion, root = BASEDIR, fingerprint = sourceFingerprint(root)) {
     const pinPath = path.join(root, 'build', 'footprint.json')
-    const fingerprint = sourceFingerprint(root)
     const key = createHash('sha256')
         .update(config)
         .update('\0')
@@ -462,11 +461,16 @@ export function runCmakeBuild(config, cmakeOptionFlags) {
     const cmakeEnv = getCmakeEnv()
     const clangFlags = getCmakeClangFlags()
     const ccacheFlags = getCmakeCcacheFlags()
+    const fingerprint = sourceFingerprint()
     const BUILD_FOOTPRINT = pinnedFootprint(
         config,
         `${cmakeOptionFlags} ${clangFlags} ${ccacheFlags} ${process.env.CAMEL_USE_CCACHE || ''}`,
-        gitVersion
+        gitVersion,
+        BASEDIR,
+        fingerprint
     )
+    const touched = touchChangedSources(BASEDIR, fingerprint, buildDir)
+    if (touched > 0) logStep(`${touched} build input(s) whose content changed since the last build are marked new`)
 
     logStep(`Building ${config}... (${BUILD_FOOTPRINT})`)
     runCommand(
@@ -477,6 +481,7 @@ export function runCmakeBuild(config, cmakeOptionFlags) {
     // run shows every error (continuous integration on a platform nobody builds on locally).
     const keepGoing = process.env.CAMEL_BUILD_KEEP_GOING === '1' ? ' -- -k 0' : ''
     runCommand(`cmake --build . --config ${config}${keepGoing}`, cmakeEnv ? { env: cmakeEnv } : {})
+    recordBuiltSources(fingerprint, buildDir)
 }
 
 /**
@@ -703,6 +708,58 @@ export function readFootprintPin(root = BASEDIR) {
  * @param {string} [root] - repository root; defaults to this checkout
  * @returns {{version: number, roots: string[], files: number, hash: string, fileHashes: Record<string, string>}}
  */
+// What the last successful build read: one content hash per build input, beside the build.
+const BUILT_SOURCES = 'built-sources.json'
+
+/**
+ * Makes the generator's out-of-date test follow content. The generator rebuilds a unit when one of
+ * its inputs is newer than its output, so an input whose bytes changed but whose time did not move
+ * past the output's -- a file unpacked with the time another machine gave it, a checkout written by
+ * a clock that runs behind -- leaves a stale object in the binary under test, and the run measures
+ * code that is no longer in the tree. Before a build, every input whose content differs from what
+ * the last successful build read is given the current time; an input with unchanged content is left
+ * alone, so an unchanged tree still builds nothing. A build directory with outputs but no record of
+ * what produced them gives every input the current time once: its objects cannot be vouched for,
+ * and ccache keeps the rebuild cheap.
+ *
+ * @param {string} root - repository root
+ * @param {{fileHashes: Record<string, string>}} fingerprint - sourceFingerprint(root)
+ * @param {string} buildDir - the build directory the record lives in
+ * @returns {number} how many inputs were given the current time
+ */
+export function touchChangedSources(root, fingerprint, buildDir) {
+    let previous = null
+    try {
+        previous = JSON.parse(fs.readFileSync(path.join(buildDir, BUILT_SOURCES), 'utf-8'))
+    } catch {
+        // No record: either nothing was built here yet, or it was built before the record existed.
+    }
+    const hasOutputs = fs.existsSync(path.join(buildDir, '.ninja_log'))
+    if (!previous && !hasOutputs) return 0
+    const now = new Date()
+    let touched = 0
+    for (const [rel, hex] of Object.entries(fingerprint.fileHashes)) {
+        if (previous && previous[rel] === hex) continue
+        try {
+            fs.utimesSync(path.join(root, rel), now, now)
+            touched += 1
+        } catch {
+            // A file that vanished between the hash and here is the generator's to report.
+        }
+    }
+    return touched
+}
+
+/**
+ * Records what a successful build read, for touchChangedSources on the next build.
+ *
+ * @param {{fileHashes: Record<string, string>}} fingerprint - the fingerprint the build started from
+ * @param {string} buildDir - the build directory
+ */
+export function recordBuiltSources(fingerprint, buildDir) {
+    fs.writeFileSync(path.join(buildDir, BUILT_SOURCES), JSON.stringify(fingerprint.fileHashes) + '\n')
+}
+
 export function sourceFingerprint(root = BASEDIR) {
     const entries = fingerprintFileList(root)
         .map((full) => ({

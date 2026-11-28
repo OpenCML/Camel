@@ -64,14 +64,20 @@ const IS_WINDOWS = process.platform === 'win32'
 // The host's token pool. One worker process, one token: the test case takes it through the one line of
 // shell that sits in front of every case on the build host (`internal/tools/host-case.sh`), and the
 // kernel returns it when that case's process tree exits -- so a case that hangs or is killed cannot
-// carry a token away. A case that arrives when the pool is empty *queues*; it does not fail. When no
-// pool is configured (`CAMEL_TOKEN_DIR` unset) nothing here changes and a lane runs as it always did.
+// carry a token away. A case that arrives when the pool is empty *queues*; it does not fail, and the
+// time it queues is not part of its timeout: the shell tells the runner on `CAMEL_CASE_READY_FD` when
+// the token is held and the case is about to start, and the case's clock starts there. A case that
+// waited out `CAMEL_TOKEN_WAIT_S` without a token ran nothing and is `notoken`, not a red reading.
+// When no pool is configured (`CAMEL_TOKEN_DIR` unset) nothing here changes: the clock starts at
+// spawn and a lane runs as it always did.
 const HOST_CASE = path.join(REPO_ROOT, 'internal', 'tools', 'host-case.sh')
 const TOKEN_POOL = !IS_WINDOWS && !!process.env.CAMEL_TOKEN_DIR && fs.existsSync(HOST_CASE)
+// The descriptor number the readiness pipe has in the case's shell (see `runProcess`).
+const READY_FD = 4
 // What the run will report as `tokenWaitSeconds`: how many cases took a token, how long they queued in
-// all, and how many of them queued at all. A pool that is never contended reports a wait of 0.0 s,
+// all, how many of them queued at all, and how many gave up waiting (`noToken`). A pool that is never contended reports a wait of 0.0 s,
 // which is a reading; a report that is absent would be a pool nobody can tell from an unused one.
-const tokenTaking = { cases: 0, waitMs: 0, queued: 0 }
+const tokenTaking = { cases: 0, waitMs: 0, queued: 0, noToken: 0 }
 let tokenSerial = 0
 // The build a run addresses. A Release build lands in out/latest; a Debug build has its own tree
 // at out/debug (scripts/collect-out.js), so `--build debug` cannot silently read a Release binary
@@ -857,10 +863,12 @@ const RERUN_SECOND_DIR = 'rerun/second'
 // kills the child at it either way, so a test that really runs too long still fails.
 export const NO_CPU_TIME_SKIP = 'skipped: this host reports no CPU time'
 
-// The verdicts that are not red: a pass, a `flaky` case that passed on its second attempt, a skip and
-// an expected failure. Every other verdict is red, including any the runner adds later. The summary
+// The verdicts that are not red: a pass, a `flaky` case that passed on its second attempt, a skip, an
+// expected failure and a case that never got a token (`notoken`: it ran nothing, so it measured
+// nothing, which is neither a pass nor a red -- the run says so and exits 2). Every other verdict is
+// red, including any the runner adds later. The summary
 // row states the answer (`red`) so that a reader of the summary does not keep its own list.
-const NOT_RED_STATUSES = new Set(['pass', 'flaky', 'skip', 'xfail'])
+const NOT_RED_STATUSES = new Set(['pass', 'flaky', 'skip', 'xfail', 'notoken'])
 
 export function isRedStatus(status) {
     return !NOT_RED_STATUSES.has(status)
@@ -1037,6 +1045,12 @@ function isSerial(plan, test) {
  * runner: the other tests run while this one waits. The timeout kills the whole process tree
  * (a test may have started a compiler or an interpreter of its own).
  *
+ * `awaitReady` opens one more pipe, at descriptor `READY_FD`, and names it to the child in
+ * `CAMEL_CASE_READY_FD`: the case's shell writes one byte there once the case holds its token and is
+ * about to start. The timeout and `wallMs` start at that byte, so a case that queued for a token is
+ * not charged for the queue (`readyAfterMs` says how long it queued). A pipe that closes without a
+ * byte starts the clock too, so a shell that never signals cannot leave a case without a bound.
+ *
  * `cpuReport` opens a fourth pipe, on which test/tools/child-cpu.mjs writes the CPU time the
  * kernel charged the command's process tree. The runner cannot read that itself: the one reading
  * Node has of a child's CPU is the `cutime` + `cstime` delta of /proc/self/stat, which sums every
@@ -1045,9 +1059,12 @@ function isSerial(plan, test) {
 // How long a killed child's output pipes get to drain before its result is delivered anyway.
 const REAP_GRACE_MS = 2000
 
-function runProcess(command, args, { cwd, env, timeoutMs, marks, cpuReport = false }) {
+function runProcess(command, args, { cwd, env, timeoutMs, marks, cpuReport = false, awaitReady = false }) {
     return new Promise((resolve) => {
         const started = performance.now()
+        // When the case's clock started: the spawn, or the readiness byte when there is one to wait for.
+        let clockStart = started
+        let ready = false
         // A test must not write into the tree it is testing. A Python harness that imports a module
         // beside it (`test/cases/perf/reduce_layout.py` imports `step_budget.py`) leaves a
         // `__pycache__` behind, and one left in a checkout makes the case ledger's answer depend on
@@ -1056,6 +1073,8 @@ function runProcess(command, args, { cwd, env, timeoutMs, marks, cpuReport = fal
         // `PYTHONDONTWRITEBYTECODE` in its `envs`, and that wins because those are already in `env`.
         const childEnv = { ...(env || process.env) }
         if (!('PYTHONDONTWRITEBYTECODE' in childEnv)) childEnv.PYTHONDONTWRITEBYTECODE = '1'
+        if (awaitReady) childEnv.CAMEL_CASE_READY_FD = String(READY_FD)
+        else delete childEnv.CAMEL_CASE_READY_FD
         let stdout = ''
         let stderr = ''
         let cpuReportText = ''
@@ -1078,7 +1097,9 @@ function runProcess(command, args, { cwd, env, timeoutMs, marks, cpuReport = fal
                 signal: signal ?? null,
                 error: error || null,
                 timedOut,
-                wallMs: performance.now() - started,
+                wallMs: performance.now() - clockStart,
+                ready,
+                readyAfterMs: ready ? clockStart - started : null,
                 stdout,
                 stderr,
                 cpuReport: cpuReportText,
@@ -1088,7 +1109,9 @@ function runProcess(command, args, { cwd, env, timeoutMs, marks, cpuReport = fal
             child = spawn(command, args, {
                 cwd,
                 env: childEnv,
-                stdio: cpuReport ? ['ignore', 'pipe', 'pipe', 'pipe'] : ['ignore', 'pipe', 'pipe'],
+                stdio: awaitReady
+                    ? ['ignore', 'pipe', 'pipe', cpuReport ? 'pipe' : 'ignore', 'pipe']
+                    : cpuReport ? ['ignore', 'pipe', 'pipe', 'pipe'] : ['ignore', 'pipe', 'pipe'],
                 windowsHide: true,
                 // On POSIX a process group lets the timeout take the whole tree down; on Windows
                 // `taskkill /T` does that.
@@ -1121,7 +1144,8 @@ function runProcess(command, args, { cwd, env, timeoutMs, marks, cpuReport = fal
         }
         child.on('error', (error) => finish(null, null, error))
         child.on('close', (status, signal) => finish(status, signal, null))
-        if (timeoutMs > 0) {
+        const armTimer = () => {
+            if (settled || timer || !(timeoutMs > 0)) return
             timer = setTimeout(() => {
                 timedOut = true
                 killProcessTree(child)
@@ -1131,6 +1155,20 @@ function runProcess(command, args, { cwd, env, timeoutMs, marks, cpuReport = fal
                 // grace, whether or not the pipes have drained.
                 reapTimer = setTimeout(() => finish(null, 'SIGKILL', null), REAP_GRACE_MS)
             }, timeoutMs)
+        }
+        if (awaitReady) {
+            const pipe = child.stdio[READY_FD]
+            pipe.on('error', () => {})
+            pipe.on('data', () => {
+                if (ready || settled) return
+                ready = true
+                clockStart = performance.now()
+                if (marks) marks.readyAt = clockStart
+                armTimer()
+            })
+            pipe.on('end', () => armTimer())
+        } else {
+            armTimer()
         }
     })
 }
@@ -1790,7 +1828,11 @@ function printStatusLine(status, name, metric = '') {
                     // Yellow, and a tag of its own: the case did not pass, and it is not red. A
                     // reader who greps `[PASS]` does not see it, which is the point.
                     ? `${COLORS.yellow}[FLAKY]${COLORS.reset}`
-                    : `${COLORS.red}[FAIL]${COLORS.reset}`
+                    : status === 'notoken'
+                        // Red text and a tag of its own: the case did not run, so it is not a pass, and
+                        // it is not counted as a red either (`isRedStatus`).
+                        ? `${COLORS.red}[NOTOKEN]${COLORS.reset}`
+                        : `${COLORS.red}[FAIL]${COLORS.reset}`
     const left = `${label} ${name}`
     if (!metric) {
         console.log(left)
@@ -2097,12 +2139,12 @@ function listedName(plan, test) {
 }
 
 /**
- * The four verdicts, added: the number `[SUMMARY] total:` prints, and the number the transcript
+ * The verdicts, added: the number `[SUMMARY] total:` prints, and the number the transcript
  * has to hold. One function so the line a reader reads and the number the check compares cannot be
  * two different sums.
  */
 function summaryTotal(summary) {
-    return summary.pass + summary.fail + summary.skip + summary.xfail + summary.flaky
+    return summary.pass + summary.fail + summary.skip + summary.xfail + summary.flaky + summary.notoken
 }
 
 /**
@@ -2133,6 +2175,9 @@ async function flushOutput() {
 function printRunSummary(summary, transcript) {
     const total = summaryTotal(summary)
     const skipped = summary.skip > 0 ? `, skip: ${summary.skip}` : ''
+    // Cases that never started for want of a token. Printed only when there are some, and never inside
+    // `pass` or `fail`: the reading of these cases is absent, and the run exits 2 for it.
+    const noToken = summary.notoken > 0 ? `, no token: ${summary.notoken}` : ''
     const known = summary.xfail > 0 ? `, known failures: ${summary.xfail}` : ''
     // The cases that were green only on the second attempt: counted here and never folded into
     // `pass`, because a promotion that cannot see them is a promotion reading a green it did not get
@@ -2157,7 +2202,7 @@ function printRunSummary(summary, transcript) {
     console.log('')
     const line =
         `${COLORS.cyan}[SUMMARY]${COLORS.reset} total: ${total}, pass: ${summary.pass}, fail: ${summary.fail}` +
-        `${skipped}${known}${flaky}${timedOut}${crashed}${rerun}${staleAllowedMark()}`
+        `${skipped}${known}${flaky}${noToken}${timedOut}${crashed}${rerun}${staleAllowedMark()}`
     console.log(line)
     // The same line, without its colour, closes the transcript: the file then states the total its
     // own lines were counted under, so a reader of the file alone -- `transcript.mjs --check` -- can
@@ -2196,6 +2241,21 @@ function printKnownRoster(summary) {
         `${COLORS.cyan}[KNOWN]${COLORS.reset} ${missing} of ${rows.length} known failure(s) ` +
             'carry no known_fail_ends_when'
     )
+}
+
+/**
+ * The cases that got no token within the wait, one line each, printed under the run's numbers.
+ *
+ * Such a case ran nothing, so its row is `red: false` and it is in no pass or fail count; this roster
+ * is what keeps it from being read as a pass. The run exits 2 while there is one (see `main`).
+ */
+function printNoTokenRoster(summary) {
+    for (const name of summary.noTokenRows || []) {
+        console.log(
+            `${COLORS.cyan}[INFO]${COLORS.reset} no token: ${name} did not run within CAMEL_TOKEN_WAIT_S, ` +
+                'so this case has no reading (not a pass, not a red)'
+        )
+    }
 }
 
 /**
@@ -3323,6 +3383,7 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
         env.CAMEL_TOKEN_REPORT = tokenReport
         spawned = { command: 'bash', args: [HOST_CASE, launch.command, ...launch.args] }
     }
+    const awaitReady = TOKEN_POOL
     const proc = await runProcess(spawned.command, spawned.args, {
         // The checkout root, and not the test's scratch directory, because `${test_tmp}` is a
         // *repository-relative* path (docs/test-plans.md, "Test Scratch"): a plan writes
@@ -3342,6 +3403,7 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
         timeoutMs,
         marks,
         cpuReport: wrapForCpu,
+        awaitReady,
     })
     // The test program is gone, so the slot has done its job. Everything left -- resuming from the
     // child's `close` event, normalizing and asserting on what it printed, the verification script,
@@ -3352,9 +3414,10 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
     // steps in the slot were 2.9-4.4 s together.
     // A `parallel = false` test passes no hook and keeps its slot to the end (see executePlans).
     if (typeof logContext.releaseSlot === 'function') logContext.releaseSlot()
-    // How long this case queued for its token, in the pool's own millisecond reading. Absent when the
-    // case never got one (it would have exited 6 and this line would not be reached) -- `null` here is
-    // "no pool", never "waited zero".
+    // How long this case queued for its token, in the pool's own millisecond reading, kept apart from
+    // its duration (`wallMs` starts when the token was held). A case that never got a token has no such
+    // reading and takes the time it waited instead (see `noToken` below); `null` is "no pool", never
+    // "waited zero".
     let tokenWaitMs = null
     if (tokenReport) {
         try {
@@ -3375,6 +3438,11 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
             // way, and `tokenWaitSeconds` says it did not see this case.
         }
     }
+    // A pool is configured, the shell never said "token held, starting", and it exited 6: the wait for a
+    // token ran out (`CAMEL_TOKEN_WAIT_S`) and the case did not run. That is not a reading of the case
+    // at all, so it gets a verdict of its own instead of a red one (`notoken`).
+    const noToken = awaitReady && !proc.ready && proc.status === 6 && !proc.timedOut
+    if (noToken) tokenTaking.noToken += 1
     const cpuReading = wrapForCpu
         ? readCpuReport(proc.cpuReport)
         // Nothing was wrapped, because this host has no reading to take and the test declared no
@@ -3383,7 +3451,8 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
         : { cpuMs: null, reason: `no reading was taken: ${NO_CPU_TIME_SKIP}` }
     const raw = {
         command: `${toolExe} ${args.join(' ')}`.trim(),
-        tokenWaitMs,
+        tokenWaitMs: noToken ? Math.round(proc.wallMs) : tokenWaitMs,
+        noToken,
         exitCode: proc.status,
         signal: proc.signal,
         timedOut: proc.timedOut,
@@ -3455,7 +3524,13 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
     // compile is the question, and everything the entry would have judged besides compiling is
     // "not this question" -- never a failure, and never silently dropped either, because a red
     // nobody explains gets read as a defect.
-    const failures = logContext.options.compileOnly
+    const failures = noToken
+        ? [
+              `no token: the pool gave this case none within CAMEL_TOKEN_WAIT_S (${process.env.CAMEL_TOKEN_WAIT_S || 1800} s), ` +
+                  'so it did not run and nothing was measured. The reading of this case is missing, not red',
+              ...String(proc.stderr).split('\n').filter((line) => line.startsWith('host-tokens: no ')).slice(0, 1),
+          ]
+        : logContext.options.compileOnly
         ? test.__notJudged || result.exitCode === 0 || expectsRefusal
             ? []
             : [
@@ -3475,13 +3550,13 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
     // working crosses the timeout while its CPU budget stands still, and a program that works
     // harder crosses the budget while the wall clock may say anything at all. The reading is in
     // 10 ms ticks (USER_HZ), which is a thousandth of the budget these plans declare.
-    if (!logContext.options.compileOnly && cpuBudgetMs !== null && result.timedOut) {
+    if (!noToken && !logContext.options.compileOnly && cpuBudgetMs !== null && result.timedOut) {
         failures.push(
             `killed at its ${formatDurationMs(timeoutMs)} liveness bound after ` +
                 `${formatDurationMs(result.wallMs)}: a cpu_budget_ms test's timeout catches a program ` +
                 `that stopped working, and the CPU budget is what catches one that works harder`
         )
-    } else if (!logContext.options.compileOnly && cpuBudgetMs !== null) {
+    } else if (!noToken && !logContext.options.compileOnly && cpuBudgetMs !== null) {
         if (result.cpuMs === null && !CAN_READ_CHILD_CPU) {
             // The host reports no CPU figure at all, so this is a fact about the host and not a
             // reading of the test: the same split `timeoutMarginVerdict` makes a few lines below,
@@ -3540,7 +3615,7 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
             marginSkippedTests++
         }
     }
-    const status = failures.length === 0 ? 'pass' : 'fail'
+    const status = noToken ? 'notoken' : failures.length === 0 ? 'pass' : 'fail'
     return { ...result, failures, status }
 }
 
@@ -4797,6 +4872,10 @@ function slotTiming(entry, clock, marks, windows) {
         flaky: entry.test.__flaky ?? null,
         status: entry.outcome ? entry.outcome.status : 'fail',
         red: isRedStatus(entry.outcome ? entry.outcome.status : 'fail'),
+        // How long the case queued for its token, apart from its duration: `child_ms` and the
+        // timeout start when the token was held. null where no pool is configured; for a `notoken`
+        // case it is the whole time it waited.
+        token_wait_ms: result && typeof result.tokenWaitMs === 'number' ? roundMs(result.tokenWaitMs) : null,
         // The child was ended at its limit: what separates a case that is slow from one that is wrong.
         timed_out: result ? result.timedOut === true : false,
         serial: clock.serial === true,
@@ -5227,6 +5306,9 @@ async function executePlans(plans, options, sharedVars, logDir) {
     const verifications = new Slots(options.jobs)
     const summary = {
         pass: 0, fail: 0, skip: 0, xfail: 0, timedOut: 0, crashed: 0,
+        // The cases that got no token within the wait: they ran nothing, so they are neither a pass
+        // nor a red, and their names are listed under the summary (`printNoTokenRoster`).
+        notoken: 0, noTokenRows: [],
         // How many cases were given a second attempt because their first attempt timed out, and
         // how many of those came back green. The green one is already in `pass`; these two say that
         // it was not green first time (see `printRunSummary`).
@@ -5313,6 +5395,7 @@ async function executePlans(plans, options, sharedVars, logDir) {
             return
         }
         summary[outcome.status]++
+        if (outcome.status === 'notoken') summary.noTokenRows.push(listedName(plan, test))
         // The known failure's own row for the closing roster: the name the red printed, and the
         // sentence the plan says would end it. Pushed here rather than derived from the plan tree
         // afterwards, so the roster is a reading of the run -- exactly the marks that fired in it.
@@ -5517,7 +5600,7 @@ async function executePlans(plans, options, sharedVars, logDir) {
                 clock.validatedAt = performance.now()
                 completed.set(`${entry.plan.id}/${entry.test.name}`, result)
                 completed.set(entry.test.name, result)
-                if (entry.test.__knownFail) {
+                if (entry.test.__knownFail && result.status !== 'notoken') {
                     // A known failure that fails is reported and counted apart, and does not fail
                     // the run. One that passes fails the run: the mark is out of date.
                     if (result.status === 'fail') {
@@ -6204,6 +6287,7 @@ async function main() {
     printTreeVerdict(treeVerdict)
     printKnownRoster(outcome.summary)
     printFlakyRoster(outcome.summary)
+    printNoTokenRoster(outcome.summary)
     if (marginSkippedTests > 0) {
         // The rule's own reading, so a run on a host without a CPU figure says what it did not judge
         // and how often, instead of leaving 105 bounds looking judged.
@@ -6274,10 +6358,8 @@ async function main() {
             `${COLORS.cyan}[TOKEN]${COLORS.reset} pool ${process.env.CAMEL_TOKEN_DIR} peak=${peak}`
             + `, cases with a token ${tokenTaking.cases}`
             + `, queued ${tokenTaking.queued}`
+            + (tokenTaking.noToken > 0 ? `, no token within the wait ${tokenTaking.noToken}` : '')
             + `, tokenWaitSeconds=${(tokenTaking.waitMs / 1000).toFixed(1)}`
-            // A plan run on the host holds its width as one hold of tokens (`camel-run plan`), and its cases
-            // run inside it instead of taking one each: the count of cases with a token is then 0 by design.
-            + (process.env.CAMEL_TOKENS_COVERED === '1' ? `, cases run inside the run's own ${process.env.CAMEL_TOKENS_HELD || '?'} token(s)` : '')
         )
     }
     console.log(formatGateSplit(split))
@@ -6290,6 +6372,16 @@ async function main() {
     // `nothingStarted` keeps the 2 it always had, and the transcript verdict below can only raise
     // this to 2: neither is 1, because neither is a measurement that came out wrong.
     let exitCode = nothingStarted ? 2 : outcome.summary.fail > 0 || treeVerdict.failed === true ? 1 : 0
+    // A case that got no token is a reading that is missing, and a gate that reads exit 0 or 1 as
+    // "the run finished" must not take it for either: the run is incomplete, exit 2, whatever else it
+    // found (the cases that did run keep their own verdicts above).
+    if (outcome.summary.notoken > 0) {
+        console.log(
+            `${COLORS.cyan}[INFO]${COLORS.reset} ${outcome.summary.notoken} case(s) got no token within the wait ` +
+                'and were not run, so this run is incomplete: exit 2, which is not a green run and not a red one'
+        )
+        exitCode = 2
+    }
     // A third answer, and not a variant of the two above: whether this run's record holds the
     // cases it counted. The count is the summary's own total and is not adjusted; the transcript is
     // the file the run wrote, read back from disk (test/tools/transcript.mjs). A run whose record

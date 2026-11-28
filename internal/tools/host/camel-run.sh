@@ -5,8 +5,8 @@
 # camel-run: the one place on the build host that admits a run, and says what it holds.
 #
 # THE HOST'S ONLY ADMISSION IS THE TOKEN POOL (`host-tokens.sh`). A token is one worker process; a
-# build takes what is free, up to the width it asks for, and a plan run does exactly the same. There
-# is no second mechanism -- no test slot, no single lock, no reserved seat. Two ways to admit a run
+# build takes what is free, up to the width it asks for, and a plan run takes one token per test case
+# while the case runs. There is no second mechanism -- no test slot, no single lock, no reserved seat. Two ways to admit a run
 # that do not know about each other is the same thing as none, and the host is shared: it is only
 # asked whether a run is correct, nothing on it is timed, so a run that is small should not queue
 # behind a count of runs when the pool has room.
@@ -30,25 +30,24 @@
 #
 # A plan run:
 #
-#   * asks for its job count (`CAMEL_JOBS`, which the generated `run.sh` sets from `-Jobs`), takes up to
-#     that many tokens with the pool's own `take-up-to` -- as many as are free, never fewer than one --
-#     and runs the command with the number it got as `CAMEL_JOBS`. `HOST_JOBS=<n>` says that number.
-#   * runs everything under it inside that hold (`CAMEL_TOKENS_COVERED=1`): a case, a nested sweep or
-#     any `host-tokens.sh` call below the run takes nothing more (that rule is in `host-tokens.sh`),
-#     because a descendant waiting for tokens its ancestors' siblings hold is hold-and-wait.
-#   * gives the tokens back when the command ends. The kernel returns a flock when its holder dies, so
-#     a run that is killed returns them too.
+#   * holds no tokens itself. It runs the command with `CAMEL_JOBS` set to the width it was asked for
+#     (default 16) and prints `HOST_JOBS=<n>`: a ceiling on how many cases are in flight, not what the
+#     host will give. Every case takes one token from the pool through `host-case.sh` when it starts
+#     and returns it when it ends, so the run's width at any moment is what the pool can spare at that
+#     moment, and tokens that free up mid-run are used by it.
+#   * does not wait for tokens before it starts, so it never reports "no token" itself. A case that
+#     cannot get a token within `CAMEL_TOKEN_WAIT_S` is reported by the test runner as `notoken`
+#     (not red; the run exits 2).
 #
-# Waiting is not silent: the pool's taker prints who holds what while it waits, and the wait limit
-# is `CAMEL_TOKEN_WAIT_S` (1800 s).
+# A build waits for its tokens and says who holds what while it waits; the wait limit is
+# `CAMEL_TOKEN_WAIT_S` (1800 s).
 #
 # Exit codes, because a run that measured nothing must not look like one that measured a red:
 #   0  the command ran; its own code is what the caller sees
 #   3  this script could not name its version, or the install is behind the bytes, or a tool is missing
-#   4  no token within the wait -- the run measured nothing; `HOST_STATE=noslot` is printed with it
 #
 # Subcommands:
-#   plan      take tokens for the run's job count, then run the command that follows `--`
+#   plan      run the command that follows `--` at the job count it asks for; its cases take the tokens
 #   build     take tokens for a build (`CAMEL_BUILD_TOKENS`, default 8), then run the command
 #   status    print the pool as it is now
 #   self-test check the plan admission against a pool of its own (needs `flock` and `/proc/locks`)
@@ -211,18 +210,12 @@ load_line() {
 }
 
 
-# A plan run takes tokens the way a build does and runs with the number it got.
-#
-# The job count the run asks for is `CAMEL_JOBS`; the pool hands out what is free, at least one, at
-# most that. The command then runs as a child of the pool's taker, so the tokens live exactly as long
-# as it does and the kernel returns them when it dies. The command is not `exec`-ed from here: the
-# caller's last lines report the run's own exit, and a replaced shell prints nothing.
-#
-# The taker exits 6 when no token came within the wait, and the command may exit 6 for its own reasons.
-# A marker file the child touches before it starts the command is what tells them apart: no marker,
-# no run -- that is `noslot` (exit 4), a run that measured nothing.
+# A plan run takes no token of its own. The job count it asks for (`CAMEL_JOBS`, 16 when unset) is
+# the width the test runner opens, and each case takes one token when it starts (`host-case.sh`), so the
+# pool decides from one moment to the next how many of those workers are running. The command is
+# `exec`-ed: nothing here has to outlive it, because there is nothing to give back.
 cmd_plan() {
-    local want="${CAMEL_JOBS:-16}" taker marker code
+    local want="${CAMEL_JOBS:-16}"
     check_tools
     check_version
     say "CAMEL_RUN $VERSION lane=$LANE branch=${BRANCH:-?} plan jobs=$want"
@@ -237,38 +230,16 @@ cmd_plan() {
         echo 'tokensPeak: 0'
         exec "$@"
     fi
-    taker=$(taker_path)
-    [ -x "$taker" ] || die "token pool present but $taker is missing: refusing to run outside the pool"
-    marker=$(mktemp "${TMPDIR:-/tmp}/camel-run-plan.XXXXXX") || die "cannot make a marker file"
-    rm -f "$marker"
     echo "tokensWanted: $want"
     pool_report
     load_line
-    # `HOST_JOBS` is the label the local side records as the width the run ran at; the taker prints
-    # it with the count it took, ahead of the command.
-    CAMEL_TAKE_LABEL=HOST_JOBS "$taker" take-up-to "$want" -- \
-        bash -c 'export CAMEL_JOBS="$CAMEL_TOKENS_HELD" CAMEL_TOKENS_COVERED=1; : > "$1"; shift; exec "$@"' \
-        camel-run-plan "$marker" "$@"
-    code=$?
-    if [ ! -e "$marker" ]; then
-        rm -f "$marker"
-        if [ "$code" = 6 ]; then
-            say "no token within ${CAMEL_TOKEN_WAIT_S:-1800} s (CAMEL_TOKEN_WAIT_S): the host's pool is held by other runs, so this run measured nothing and exits 4"
-            echo 'HOST_NOSLOT=tokens'
-            echo 'HOST_STATE=noslot'
-            exit 4
-        fi
-        exit "$code"
-    fi
-    rm -f "$marker"
-    exit "$code"
+    # `HOST_JOBS` is what the local side records as the width the run ran at: the ceiling it asked for.
+    echo "HOST_JOBS=$want"
+    export CAMEL_JOBS="$want"
+    exec "$@"
 }
-# A build takes tokens the same way a plan run does: what is free, up to the width it asks for, and
-# that width is what it compiles at (`ninja -j k`). Concurrency between runs is the pool's business.
-
-
-# A build takes tokens the same way a plan run does: what is free, up to the width it asks for, and
-# that width is what it compiles at (`ninja -j k`). Concurrency between runs is the pool's business.
+# A build takes what is free, up to the width it asks for, and that width is what it compiles at
+# (`ninja -j k`). Concurrency between runs is the pool's business.
 cmd_build() {
     local want="${CAMEL_BUILD_TOKENS:-8}" peak=0
     check_tools
@@ -366,8 +337,8 @@ cmd_self_test() {
     export CAMEL_TOKEN_DIR="$root/pool" CAMEL_TOKENS=4 CAMEL_LANE=selftest CAMEL_TOKEN_WAIT_S=120
     POOL_DIR="$root/pool"
     # The test measures its own pool, so a cover it inherited does not apply to it (see the same line
-    # in host-tokens.sh's self-test): inside a plan run every take would otherwise take nothing.
-    unset CAMEL_TOKENS_COVERED CAMEL_TOKENS_HELD CAMEL_TAKE_LABEL
+    # in host-tokens.sh's self-test): run as a case, every take would otherwise take nothing.
+    unset CAMEL_TOKENS_COVERED CAMEL_TOKENS_HELD
     "$taker" show >/dev/null 2>&1
 
     # Wait until the pool shows PATTERN, at most about 30 s.
@@ -388,40 +359,65 @@ cmd_self_test() {
         for p in $(ps -o pid= --ppid "$1" 2>/dev/null); do tree_of "$p"; done
     }
 
-    # 1. an empty pool: a run asking for three gets three, and its command sees that width
-    out=$(CAMEL_JOBS=3 "$SELF" plan -- bash -c 'echo "in:$CAMEL_JOBS:$CAMEL_TOKENS_COVERED"; "$1" show | tail -1' _ "$taker" 2>&1)
+    # The test cases of these checks go through the same shell a real case does (host-case.sh), found
+    # beside the taker in a checkout; an installed copy has none and skips the checks that need it.
+    hostcase="$(dirname "$taker")/host-case.sh"
+    [ -f "$hostcase" ] || hostcase=''
+
+    # 1. an empty pool: a run asking for three runs its command at three jobs and holds no token itself
+    out=$(CAMEL_JOBS=3 "$SELF" plan -- bash -c 'echo "in:$CAMEL_JOBS:${CAMEL_TOKENS_COVERED:-unset}"; "$1" show | tail -1' _ "$taker" 2>&1)
     case "$out" in
-        *'HOST_JOBS=3'*'in:3:1'*'free=1 held=3'*) echo 'ok    a plan run on an empty pool takes the three it asked for and runs at three' ;;
+        *'HOST_JOBS=3'*'in:3:unset'*'free=4 held=0'*) echo 'ok    a plan run asks for its width as a ceiling, runs at it, and holds no token of its own' ;;
         *) echo "FAIL  a plan run on an empty pool: $out"; bad=$((bad + 1)) ;;
     esac
-    settle 'free=4 held=0' && echo 'ok    the tokens are back when the run ends' || { echo "FAIL  tokens not back after a run: $out"; bad=$((bad + 1)); }
 
-    # 2. a short pool: three of four held elsewhere, a run asking for three gets the one that is free.
+    # 2. a short pool: three of four held elsewhere. The run still starts at the full width it asked
+    #    for, and its cases take the one free token one at a time: of two cases started together, the
+    #    second does not start until the first has ended. The order is read from what the cases write,
+    #    never from a clock.
     #    The holders are `run N -- sleep`: a token lives as long as the process that took it, so a
     #    separate `take` process would give its tokens back the moment it exits and hold nothing.
     "$taker" run 3 -- sleep 60 >/dev/null 2>&1 &
     sleeper=$!
     settle 'free=1 held=3'
-    out=$(CAMEL_JOBS=3 "$SELF" plan -- bash -c 'echo "in:$CAMEL_JOBS"' 2>&1)
-    case "$out" in
-        *'HOST_JOBS=1'*'in:1'*) echo 'ok    on a short pool a plan run takes what is free and runs with that many jobs' ;;
-        *) echo "FAIL  a plan run on a short pool: $out"; bad=$((bad + 1)) ;;
-    esac
+    if [ -n "$hostcase" ]; then
+        log="$root/cases.log"
+        : > "$log"
+        out=$(CAMEL_JOBS=3 "$SELF" plan -- bash -c '
+            for c in a b; do
+                bash "$1" sh -c "echo $c-start >> \"$2\"; sleep 2; echo $c-end >> \"$2\"" &
+            done
+            wait
+            echo "in:$CAMEL_JOBS"' _ "$hostcase" "$log" 2>&1)
+        order=$(tr '\n' ' ' < "$log")
+        case "$order:$out" in
+            'a-start a-end b-start b-end :'*'HOST_JOBS=3'*'in:3'*|'b-start b-end a-start a-end :'*'HOST_JOBS=3'*'in:3'*)
+                echo 'ok    on a short pool a plan run starts at its full width and its cases wait for the free token one at a time' ;;
+            *) echo "FAIL  a plan run on a short pool: cases wrote '$order', run said: $out"; bad=$((bad + 1)) ;;
+        esac
+    else
+        echo 'skip  the short-pool check: this copy has no host-case.sh beside its taker'
+    fi
 
-    # 3. nothing free: the wait runs out, which is exit 4 with state=noslot, and the command never ran
+    # 3. nothing free: the run does not wait for tokens, so it starts and its command runs; a case that
+    #    cannot get a token within the wait exits 6 without having run
     "$taker" run 1 -- sleep 60 >/dev/null 2>&1 &
     pids="$sleeper $!"
     settle 'free=0 held=4'
     out=$(CAMEL_TOKEN_WAIT_S=2 CAMEL_JOBS=2 "$SELF" plan -- bash -c 'echo ran-the-command' 2>&1)
     code=$?
     case "$code:$out" in
-        4:*'HOST_STATE=noslot'*) ;;
-        *) echo "FAIL  a plan run with no token: exit $code: $out"; bad=$((bad + 1)) ;;
+        0:*'HOST_JOBS=2'*'ran-the-command'*) echo 'ok    a plan run on a full pool still starts: it asks the pool for nothing until a case needs a token' ;;
+        *) echo "FAIL  a plan run on a full pool: exit $code: $out"; bad=$((bad + 1)) ;;
     esac
-    case "$out" in
-        *ran-the-command*) echo 'FAIL  the command ran without a token'; bad=$((bad + 1)) ;;
-        *) [ "$code" = 4 ] && echo 'ok    a plan run that gets no token says state=noslot, exits 4, and does not run the command' ;;
-    esac
+    if [ -n "$hostcase" ]; then
+        out=$(CAMEL_TOKEN_WAIT_S=2 CAMEL_JOBS=2 "$SELF" plan -- bash -c 'bash "$1" echo case-ran; echo "case-exit:$?"' _ "$hostcase" 2>&1)
+        case "$out" in
+            *case-ran*) echo 'FAIL  a case ran without a token'; bad=$((bad + 1)) ;;
+            *'case-exit:6'*) echo 'ok    a case that gets no token within the wait exits 6 and does not run' ;;
+            *) echo "FAIL  a case on a full pool: $out"; bad=$((bad + 1)) ;;
+        esac
+    fi
     # The holder's command inherits its tokens, so the whole tree goes.
     for sleeper in $pids; do
         for i in $(tree_of "$sleeper" | sort -rn); do kill -9 "$i" 2>/dev/null; done
@@ -429,21 +425,23 @@ cmd_self_test() {
     wait 2>/dev/null
     settle 'free=4 held=0' || { echo "FAIL  the test's own holders did not release: $out"; bad=$((bad + 1)); }
 
-    # 4. the command's own exit 6 is its own, not a wait that ran out
+    # 4. the command's own exit 6 is its own
     CAMEL_JOBS=1 "$SELF" plan -- bash -c 'exit 6' >/dev/null 2>&1
     code=$?
     [ "$code" = 6 ] && echo "ok    the command's own exit code 6 reaches the caller as 6" || { echo "FAIL  exit 6 became $code"; bad=$((bad + 1)); }
 
-    # 5. a run killed mid-way returns its tokens
-    ( CAMEL_JOBS=2 "$SELF" plan -- sleep 61 >/dev/null 2>&1 ) &
-    sleeper=$!
-    settle 'free=2 held=2'
-    for i in $(tree_of "$sleeper" | sort -rn); do kill -9 "$i" 2>/dev/null; done
-    wait "$sleeper" 2>/dev/null
-    if settle 'free=4 held=0'; then
-        echo 'ok    a plan run killed mid-way gives its tokens back'
-    else
-        echo "FAIL  a killed plan run kept its tokens: $out"; bad=$((bad + 1))
+    # 5. a case killed mid-way returns its token
+    if [ -n "$hostcase" ]; then
+        ( CAMEL_JOBS=2 "$SELF" plan -- bash "$hostcase" sleep 61 >/dev/null 2>&1 ) &
+        sleeper=$!
+        settle 'free=3 held=1'
+        for i in $(tree_of "$sleeper" | sort -rn); do kill -9 "$i" 2>/dev/null; done
+        wait "$sleeper" 2>/dev/null
+        if settle 'free=4 held=0'; then
+            echo 'ok    a case killed mid-way gives its token back'
+        else
+            echo "FAIL  a killed case kept its token: $out"; bad=$((bad + 1))
+        fi
     fi
 
     local checks=6
