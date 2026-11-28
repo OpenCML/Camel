@@ -283,6 +283,95 @@ function collectCxxRuntimeLibrary(libsDir) {
     logStep(`Bundled ${CXX_RUNTIME_LIBRARY} from ${source}: the binaries load it from libs/`)
 }
 
+// The ONNX Runtime the `run` operator loads, carried by the install the way the C++ runtime is.
+//
+// `onnx::export_model` neither links nor opens a runtime: it writes a file. `run` does open one,
+// and it opens it by the name and in the directories `src/stdlib/onnx/ort_library.h` names --
+// `$CAMEL_HOME/lib/libonnxruntime.so.1` (`onnxruntime.dll` on Windows). Nothing in this tree
+// vendors that library, so before this it could only come from the machine by hand, and every
+// `run` answered `ExportUnsupported: onnx: cannot load libonnxruntime.so` (the reading that named
+// this work). The wheel the build already depends on ships the library in `onnxruntime/capi`, and
+// an interpreter's own installation is the answer to "which one", so the interpreter reports the
+// path and this copies it under the name the loader asks for. A missing runtime is a warning, not
+// a failure: the rest of the install is complete without it, `run` answers with the error value the
+// declaration promises, and the tests that need a runtime skip on their `skip_unless` probe.
+const ONNXRUNTIME_LIBRARY = isWindows ? 'onnxruntime.dll' : 'libonnxruntime.so.1'
+
+/**
+ * The interpreter's answer: the first `onnxruntime/capi` library it can find, or nothing. The
+ * versioned file a wheel carries (`libonnxruntime.so.1.17.1`) is copied to the soname the loader
+ * tries first (`libonnxruntime.so.1`), so the copy answers however the wheel named it.
+ */
+function findOnnxRuntimeLibrary() {
+    const pyCode = `
+import glob, os, sys
+try:
+    import onnxruntime
+except Exception:
+    sys.exit(1)
+capi = os.path.join(os.path.dirname(onnxruntime.__file__), "capi")
+names = ["onnxruntime.dll"] if sys.platform == "win32" else ["libonnxruntime.so.1", "libonnxruntime.so"]
+for name in names:
+    path = os.path.join(capi, name)
+    if os.path.isfile(path):
+        print(path)
+        sys.exit(0)
+if sys.platform != "win32":
+    for path in sorted(glob.glob(os.path.join(capi, "libonnxruntime.so*"))):
+        if os.path.isfile(path):
+            print(path)
+            sys.exit(0)
+sys.exit(1)
+`.trim()
+
+    const interpreters = []
+    if (process.env.VIRTUAL_ENV) {
+        interpreters.push([
+            path.join(process.env.VIRTUAL_ENV, isWindows ? 'Scripts' : 'bin', isWindows ? 'python.exe' : 'python'),
+            []
+        ])
+    }
+    if (process.env.CONDA_PREFIX) {
+        interpreters.push([path.join(process.env.CONDA_PREFIX, isWindows ? 'python.exe' : 'bin/python'), []])
+    }
+    interpreters.push(['python', []], ['python3', []])
+    if (isWindows) interpreters.push(['py', ['-3']])
+
+    for (const [cmd, prefix] of interpreters) {
+        try {
+            const reported = execFileSync(cmd, [...prefix, '-c', pyCode], {
+                encoding: 'utf8',
+                cwd: BASEDIR,
+                stdio: ['ignore', 'pipe', 'ignore']
+            }).trim()
+            if (reported && fs.existsSync(reported)) return reported
+        } catch {
+            // This interpreter has no onnxruntime, or is not there: the next one answers.
+        }
+    }
+    return null
+}
+
+function collectOnnxRuntimeLibrary(outRoot) {
+    const source = findOnnxRuntimeLibrary()
+    if (source === null) {
+        logWarn(
+            `No ${ONNXRUNTIME_LIBRARY} found in any interpreter's onnxruntime/capi (VIRTUAL_ENV, ` +
+                `CONDA_PREFIX, then python on PATH); out/<tag>/lib will not carry it, so \`run\` ` +
+                `answers the error value naming what it looked for and tests needing a runtime skip`
+        )
+        return
+    }
+    // `$CAMEL_HOME/lib` is one of the two directories ort_library.h names; on Windows it also
+    // looks beside the executable, which bin/ already is, so the one copy answers both.
+    const libDir = path.join(outRoot, 'lib')
+    ensureDir(libDir)
+    const destination = path.join(libDir, ONNXRUNTIME_LIBRARY)
+    fs.copyFileSync(source, destination)
+    fs.chmodSync(destination, 0o755)
+    logStep(`Bundled ${ONNXRUNTIME_LIBRARY} from ${source}: \`run\` loads it from out/<tag>/lib`)
+}
+
 const COLLECT_PRIMARY_TAG = 'latest'
 
 function collect(config, tag) {
@@ -394,6 +483,7 @@ function collect(config, tag) {
     }
 
     collectCxxRuntimeLibrary(libsDir)
+    collectOnnxRuntimeLibrary(outRoot)
 
     // `bin/camel` becomes a launcher and `bin/camel.real` the binary it starts (Linux only; see
     // scripts/cxx-runtime-guard.mjs). The install is complete either way: a launcher that cannot be
