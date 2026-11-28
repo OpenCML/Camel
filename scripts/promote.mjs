@@ -38,7 +38,7 @@
  *                           unchanged; the record says `reading_source`). No such commit: exit 2
  *   --repo <path>           the repository (default: the one this script is in)
  *   --state-dir <dir>       where jobs live; default `stateDir` of internal/tools/camel-gate.local.json
- *   --layer <command>       runs the whole fast layer in {worktree}; must leave {worktree}/test/results/fetched/summary.json
+ *   --layer <command>       runs the whole fast layer in {worktree}; must leave {worktree}/test/results/fetched/<run>/summary.json
  *   --layer-timeout <s>     the layer command is ended with its whole tree after this long (default 7200)
  *   --short-timeout <s>     the same for the tree-maker, the cleanup and the publish command (default 600)
  *   --accept-missing <names>  comma-separated `plan/case` names that the previous reading had and
@@ -71,6 +71,7 @@ import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { fetchedSince } from './lib/fetched.mjs'
 import {
     Children,
     TERMINAL,
@@ -547,8 +548,9 @@ async function runWorker(flags) {
         updateJob(dir, { phase, phases: { ...(job?.phases || {}), [phase]: { startedAt: new Date().toISOString() } } })
     }
     // The runner writes its summary into its own run directory under test/results/log on the host;
-    // `-FetchFile summary.json -FromThisRun` brings this invocation's own run's copy back to test/results/fetched.
-    const summaryFile = path.join(tree, 'test', 'results', 'fetched', 'summary.json')
+    // `-FetchFile summary.json -FromThisRun` brings this invocation's own run's copy back to
+    // test/results/fetched/<run>/; the layer run's file is the one written since it started.
+    let summaryFile = null
     const values = { worktree: tree, tip, jobs: config.jobs, repo, remote: config.remote, develop: config.develop, sha: tip }
 
     try {
@@ -566,17 +568,17 @@ async function runWorker(flags) {
         }
         const at = () => git(tree, ['rev-parse', 'HEAD'])
         if (at() !== tip) throw new Error(`the measuring tree is at ${at()}, not at the tip ${tip}`)
-        fs.rmSync(summaryFile, { force: true })
         let layer
         if (config.batchReading) {
             // The merge seat already read the whole fast layer at this commit: its summary stands in
             // for a layer run, and goes through the same completeness check below.
-            fs.mkdirSync(path.dirname(summaryFile), { recursive: true })
-            fs.copyFileSync(config.batchReading.summary, summaryFile)
+            summaryFile = config.batchReading.summary
             layer = { code: 0 }
             appendLog(dir, `[layer] reused the merge batch's whole-layer reading of ${config.batchReading.sha}; no layer run`)
         } else {
+            const layerStarted = Date.now()
             layer = await children.run(fill(config.layer, values), { label: 'layer', cwd: tree, limitSeconds: config.layerTimeout })
+            summaryFile = fetchedSince(tree, 'summary.json', layerStarted) ?? path.join(tree, 'test', 'results', 'fetched', '(no run fetched a summary.json)')
             if (layer.error) throw new Error(`the layer command could not run: ${layer.error.message}`)
             appendLog(dir, `[layer] exit ${layer.code}`)
         }

@@ -230,8 +230,9 @@
 #
 # What it prints is `check=gpu-plans total=<n> pass=<n> fail=<n> skip=<n> red=[<names>]
 # red_more=<n> seconds=<n> state=<read|noslot|nosummary> mode=report`. `state` says whether the layer
-# was read at all: `noslot` is a host that gave no token within the wait (no reading, and no red
-# invented from it), `nosummary` is an observation that could not read its own runner.
+# was read at all: 'noslot' is a layer some of whose cases got no token within the wait (the runner
+# says 'no token: <n>' in its summary; no reading, and no red invented from it), 'nosummary' is an
+# observation that could not read its own runner.
 #
 # --- and the ratchet is what keeps it from being background noise -------------
 # A report-only reading with no ratchet is a reading nobody has to act on: the layer could grow a new
@@ -488,16 +489,18 @@ param(
     # invocation appearing later in the same host checkout cannot change which directory is read. If
     # the named directory is not there, nothing is fetched and no other run is read instead.
     [switch]$FromThisRun,
-    # How long a run waits to be admitted before it says `state=noslot` and stops, in seconds. There
-    # are two admissions. A token of the host's pool is waited for with this number, always (it
-    # reaches the host as `CAMEL_TOKEN_WAIT_S`, for the build and the plan alike). The lock of the
+    # How long a wait for admission lasts, in seconds. There are two admissions. A token of the host's
+    # pool is waited for with this number, always (it reaches the host as `CAMEL_TOKEN_WAIT_S`): a
+    # build waits for its tokens that long, and so does each test case of a plan run for its one token.
+    # A case whose wait runs out did not run and is reported as 'notoken', which is not a red; the run
+    # then ends incomplete (exit 2). The lock of the
     # run's own checkout -- which two runs on one worktree cannot share -- is waited for with it only
     # when the caller asks to wait (`-QueueOnTreeLock`); otherwise a held checkout stops the run at
-    # once. A wait that runs out on the lock names the run that holds it. 1800 s
+    # once. A wait that runs out on the lock is `state=noslot` and names the run that holds it. 1800 s
     # is the shape every wait here has had: a queue behind other lanes' builds is
     # waiting, not a failure, and a reading that was never taken is not a red. It is a parameter
     # because the one case worth measuring on purpose is the refusal -- a lane that wants to see
-    # `noslot` should not have to book half an hour of a shared host to read it.
+    # 'noslot' or 'notoken' should not have to book half an hour of a shared host to read it.
     [int]$SlotWaitSeconds = 1800,
 # How important this run is to everyone else waiting for the host's token pool. The pool serves
     # waiters by class, then by arrival (internal/tools/host-tokens.sh): `funnel` is the run every lane
@@ -558,16 +561,18 @@ $runName = New-CamelRunName
 # run builds at `build` and tests at its own class; the merge seat and a promotion are `funnel` in both
 # stages, and work nobody waits for stays `batch` in both.
 $buildTokenClass = if ($TokenClass -eq 'test') { 'build' } else { $TokenClass }
-# Where a `-FromThisRun` fetch lands in this tree: under the fetched directory, keeping the run's
-# relative path as its tail, so two cases of one run cannot overwrite each other and the path says
-# where the file came from. `.gitignore` covers `test/results/`, so a fetched log can never be committed.
+# Where a `-FromThisRun` fetch lands in this tree: under a directory named after this run, keeping the
+# run's relative path as its tail, so two cases of one run cannot overwrite each other and the path
+# says which run the file came from. A path without the run in it was the same for every run, and a
+# file an earlier run fetched there was read as this run's. `.gitignore` covers `test/results/`, so a
+# fetched log can never be committed.
 if ($FromThisRun) {
     if ([string]::IsNullOrWhiteSpace($FetchFile)) {
         Write-Host $script:CamelFetchUsage
         exit 2
     }
     $fetchSuffix = Resolve-CamelFetchSuffix -Suffix $FetchFile
-    $fetchLocalRel = "test/results/fetched/$fetchSuffix"
+    $fetchLocalRel = "test/results/fetched/$runName/$fetchSuffix"
     $fetchDisplay = "test/results/log/$runName/$fetchSuffix"
 } else {
     $fetchSuffix = ''
@@ -1879,8 +1884,8 @@ $publishedTokens = $null
 # stopped, as `runId:phase` or `none`. `loadAtStart`/`loadAtEnd` are the host's 1-minute load at
 # the same two moments. Without them a duration is a number taken in unknown company: two runs red
 # side by side and two runs red one after the other are different readings, and only these four
-# fields tell them apart. `state` is `read` when the run was measured and `noslot` when the host
-# refused to start it because no token of the pool came in time.
+# fields tell them apart. `state` is `read` when the run was measured and 'noslot' when the host
+# refused to start it because the run's own checkout was held.
 $run = @{
     runId           = "$PID-$($startedAt.ToString('yyyyMMddHHmmss'))"
     pid             = $PID
@@ -1927,11 +1932,11 @@ $run = @{
     buildExit       = $null
     done            = 0
     total           = 0
-    # `jobs` is the width the plan run actually got, reported by the host after
-    # the hold; `jobsRequested` is what the caller wrote on the command line. They are two fields
-    # because they are two facts: a registry whose only `jobs` is the request records an intention,
-    # and an intention of 32 beside a run that started 8 processes is the number that misled every
-    # lane. `buildJobs` is what the token pool handed the build.
+    # `jobs` is the ceiling the host opened the plan run at (`HOST_JOBS`: the request, capped at 16);
+    # `jobsRequested` is what the caller wrote on the command line. They are two fields because they
+    # are two facts. Neither says how many cases ran at once: every case takes a token when it starts,
+    # so that number is whatever the pool could spare from one moment to the next, and the run's own
+    # `[TOKEN]` line carries the peak. `buildJobs` is what the token pool handed the build.
     jobs            = $null
     jobsRequested   = $Jobs
     buildJobs       = $null
@@ -2451,11 +2456,12 @@ code=${PIPESTATUS[0]}
 '@.Replace('RUNPLAN', $runPlanExec)
     }
 
-    # The width the plan asks for: 16 processes, narrowed by -Jobs and never widened. It is a request,
-    # not a promise: `camel-run plan` takes up to that many tokens from the pool, runs the plan at the
-    # number it got and says it as `HOST_JOBS=`, which is the number the registry records -- so "what
-    # was asked for" (`HOST_JOBS_REQUESTED`) and "what ran" are different fields. `-UpdateGolden`
-    # rewrites files and runs one test at a time whatever --jobs says (run-tests.mjs), so its width is 1.
+    # The width the plan asks for: 16 processes, narrowed by -Jobs and never widened. It is a ceiling,
+    # not a promise: `camel-run plan` runs the plan with that many workers and says it as `HOST_JOBS=`
+    # (the number the registry records), and each case takes a token from the pool when it starts, so
+    # how many of the workers are running is the pool's decision from one moment to the next.
+    # `-UpdateGolden` rewrites files and runs one test at a time whatever --jobs says (run-tests.mjs),
+    # so its width is 1.
     $jobsBudget = if (-not ($planArgs -or $Changed)) {
         ':'
     } elseif ($UpdateGolden) {
@@ -2674,17 +2680,17 @@ echo '__CAMEL_REMOTE_GOLDENS_END__'
 
 # --- the gpu layer: observed, never gating (see the header) -----------------
 echo '[camel-remote] --- $($gpuObservationName): $shownGpu ---'
-# The observation is a plan run like any other: it takes tokens from the pool through `camel-run plan`
-# (up to the width asked for, never fewer than one) and runs at the width it got. No token within the
-# wait is exit 4 with `HOST_STATE=noslot` in its output, which is a reading that was not taken and
-# not a red. The sweep's own clock starts here, because the checks stage's seconds carry it: a lane
+# The observation is a plan run like any other: `camel-run plan` opens it at the width asked for and each
+# case takes one token from the pool. A case that gets no token within the wait is 'no token' in the
+# runner's summary, which is a reading that was not taken and not a red.
+# The sweep's own clock starts here, because the checks stage's seconds carry it: a lane
 # comparing that number with an earlier run's has to be able to see what the extra time was.
 gpu_started_ns=`$(date +%s%N)
 CAMEL_JOBS=$gpuJobs "`$CAMEL_RUN" plan --lane "`${CAMEL_LANE:-}" --branch "`${CAMEL_BRANCH:-}" -- bash -c 'node scripts/test.js test/plans/gpu --jobs "`$CAMEL_JOBS" --tier all' > '$gpuReadingFile' 2>&1
 gpu_code=`$?
-if [ "`$gpu_code" -eq 4 ] && grep -q '^HOST_STATE=noslot' '$gpuReadingFile'; then
-    # No tokens is not a red: this observation decides nothing, so it says it did not read and goes.
-    echo '[camel-remote] $($gpuObservationName): no host token within the wait, so the gpu layer was not read'
+if grep -qE ', no token: [0-9]+' '$gpuReadingFile'; then
+    # Cases that got no token are not a red: this observation decides nothing, so it says it did not read and goes.
+    echo '[camel-remote] $($gpuObservationName): some cases got no host token within the wait, so the gpu layer was not read'
     echo "check=$($gpuObservationName) total=unknown pass=unknown fail=unknown skip=unknown red=[unknown] red_more=0 seconds=0 state=noslot mode=report"
 else
     gpu_ms=`$(( (`$(date +%s%N) - gpu_started_ns) / 1000000 ))
@@ -3248,7 +3254,11 @@ else
     git clean -qfd -e build -e out || true
     phase_mark clean
     if [ -s '$remoteScratch/changes.patch' ]; then git apply --whitespace=nowarn '$remoteScratch/changes.patch' || { echo '[camel-remote] patch did not apply'; exit 2; }; fi
-    if [ -f '$remoteScratch/untracked.tar' ]; then tar -xf '$remoteScratch/untracked.tar' -C "`$R" || exit 2; fi
+    # `-m`: an unpacked file gets this host's time, not the one it had on the sending machine. With
+    # that time a file could be older than the object built from its previous content, and the
+    # build would keep the stale object (the build also compares content: scripts/common.js
+    # touchChangedSources).
+    if [ -f '$remoteScratch/untracked.tar' ]; then tar -xmf '$remoteScratch/untracked.tar' -C "`$R" || exit 2; fi
     phase_mark apply
 fi
 $fetchStamp
@@ -3394,8 +3404,8 @@ export CAMEL_TOKEN_DIR="`${CAMEL_TOKEN_DIR:-/tmp/camel-tokens}"
 export CAMEL_TOKENS="`${CAMEL_TOKENS:-24}"
 export CAMEL_LANE='$name'
 export CAMEL_BRANCH='$branch'
-# How long the pool's taker waits for a token before the run says noslot (-SlotWaitSeconds); the
-# checkout's lock above is waited for the same number of seconds.
+# How long a build waits for its tokens, and a test case for its one token, before giving up
+# (-SlotWaitSeconds); the checkout's lock above is waited for the same number of seconds.
 export CAMEL_TOKEN_WAIT_S='$SlotWaitSeconds'
 # The pool's queue order and CPU priority for this run (-TokenClass); the build stage below queues in
 # a class of its own, set on that one command.
@@ -3545,11 +3555,11 @@ fi
 # record this stage writes.
 $astStage
 $vscodeDeps
-# The plan takes tokens from the same pool the build does. They are taken by `camel-run plan`, inside
-# the process that runs the plan, because a token lives on a file descriptor and a descriptor does not
-# cross a process boundary: tokens opened here would be held by this shell and be invisible to the
-# run they are for. A plan waiting for a token is waiting, not failing: only the plan's own exit code
-# reaches the caller, and a wait that runs out is exit 4 with `HOST_STATE=noslot`.
+# The plan draws from the same pool the build does, one token per test case: `camel-run plan` only
+# says the width the plan is opened at, and each case takes its token in the shell in front of it
+# (internal/tools/host-case.sh), because a token lives on a file descriptor and must be held by the
+# process it is for. A case waiting for a token is waiting, not failing; one whose wait runs out did
+# not run and is 'notoken' in the runner's summary (not red, and the run exits 2).
 CAMEL_RUN="`${CAMEL_RUN:-`$HOME/camel-work/bin/camel-run}"
 if [ ! -x "`$CAMEL_RUN" ]; then
     echo "[camel-remote] no admission tool at `$CAMEL_RUN; refusing to run without one." >&2
@@ -3900,21 +3910,14 @@ exit `$code
                 return
             }
             if ($cleanLine -match '^HOST_NOSLOT=(\S+)$') {
-                # The host refused to start: no token of the pool came before the deadline, or the
-                # run's own checkout was held and this run did not ask to wait for it. `noslot` is
-                # the reading of "nothing was measured" -- not a red (no reading was taken) and not a
-                # green.
+                # The host refused to start: the run's own checkout was held and this run either did not
+                # ask to wait for it or waited out the deadline. 'noslot' is the reading of "nothing was
+                # measured" -- not a red (no reading was taken) and not a green.
                 $run.state = 'noslot'
                 $run.noslotWaitedFor = $Matches[1]
                 $run.phase = 'noslot'
                 $held = if ($run.lockHolder) { " -- held by $($run.lockHolder)" } else { '' }
                 $run.lastLine = "[camel-remote] state=noslot: no host $($Matches[1]) within the wait$held"
-                Publish-Run
-                Write-Host $line
-                return
-            }
-            if ($cleanLine -match '^HOST_STATE=(\S+)$') {
-                $run.state = $Matches[1]
                 Publish-Run
                 Write-Host $line
                 return
@@ -4428,7 +4431,7 @@ if ($FromThisRun -and $FetchFile -ne '') {
     } else {
         $runRoot = $runPath.Substring(0, $runPath.Length - $runName.Length - 1)
         $fetched = Get-CamelFetchPaths -LogRootOnHost $runRoot -Run $runName `
-            -Suffix $fetchSuffix -LocalRoot (Join-Path $Path 'test/results/fetched')
+            -Suffix $fetchSuffix -LocalRoot (Join-Path $Path "test/results/fetched/$runName")
         $fetchTarget = $fetched.LocalPath
         $fetchDir = Split-Path -Parent $fetchTarget
         if ($fetchDir -and -not (Test-Path -LiteralPath $fetchDir)) {
@@ -4445,6 +4448,17 @@ if ($FromThisRun -and $FetchFile -ne '') {
         } else {
             $bytes = (Get-Item -LiteralPath $fetchTarget).Length
             Write-Host ("[camel-remote] -FetchFile -FromThisRun: {0} bytes of run {1} written to {2}" -f $bytes, $runName, $fetchTarget)
+            # Fetched runs are kept for reading, not for ever: the newest twenty run directories
+            # stay, and anything else under the fetched directory (a file laid out without its run)
+            # goes, so no path there can be mistaken for this run's.
+            # A run's name starts with its date and time, so the newest sort last by name.
+            $fetchedRoot = Join-Path $Path 'test/results/fetched'
+            $fetchedEntries = @(Get-ChildItem -LiteralPath $fetchedRoot -Force -ErrorAction SilentlyContinue)
+            $keptRuns = @($fetchedEntries |
+                Where-Object { $_.PSIsContainer -and $_.Name -match '^\d{8}_\d{6}_\d+_[a-z0-9]{4}$' } |
+                Sort-Object Name -Descending | Select-Object -First 20 | ForEach-Object { $_.Name }) + @($runName)
+            $fetchedEntries | Where-Object { $keptRuns -notcontains $_.Name } |
+                ForEach-Object { Remove-Item -LiteralPath $_.FullName -Recurse -Force -ErrorAction SilentlyContinue }
         }
     }
 }
@@ -4772,7 +4786,7 @@ if ($FromThisRun -and $FetchFile -ne '') {
             if ($run.lockHolders) { Write-Host "[camel-remote] processes on that lock: $($run.lockHolders)" }
         }
         else {
-            Write-Host ("[camel-remote] state=noslot: the host did not start this run -- it waited {0} s for the host's {1} and gave up (-SlotWaitSeconds). The pool or the checkout was held by other runs, so this is a run that was not started rather than one that failed: nothing above is a reading" -f `
+            Write-Host ("[camel-remote] state=noslot: the host did not start this run -- it waited {0} s for the host's {1} and gave up (-SlotWaitSeconds). The checkout was held by another run, so this is a run that was not started rather than one that failed: nothing above is a reading" -f `
                 $SlotWaitSeconds, $run.noslotWaitedFor)
             if ($run.lockHolder) { Write-Host "[camel-remote] held by: $($run.lockHolder)" }
             if ($run.lockHolders) { Write-Host "[camel-remote] processes on that lock: $($run.lockHolders)" }
@@ -4866,14 +4880,13 @@ if ($FromThisRun -and $FetchFile -ne '') {
             'record may name it only as exit=unknown.'
         Write-Host "[camel-remote] $unknownWhy"
     } else {
-        # 4 is "this run did not start", and its two ways must not read alike: no host token and a
-        # branch another run is using are different next steps. The tag puts the criterion in the
-        # verdict line itself, because `exit 4` printed beside `exit 1` reads like a verdict, and a
+        # 4 is "this run did not start": the checkout is held by another run. The tag puts the criterion
+        # in the verdict line itself, because 'exit 4' printed beside 'exit 1' reads like a verdict, and a
         # reader matching `exit \d+` cannot tell a run that never started from one that came back red.
         # 1 needs no tag (its `[SUMMARY]` is the criterion) and 7 says `exit unknown` for itself.
         # The reason goes *inside* the one parenthesis the line already has: it is half of the same
         # verdict, not a second remark -- two brackets in a row read as two statements.
-        $codeWhy = if ($code -eq 4 -and $run.state -eq 'noslot') { if ($run.noslotWaitedFor -eq 'checkout') { 'checkout held by another run; ' } else { 'no host token; ' } } else { '' }
+        $codeWhy = if ($code -eq 4 -and $run.state -eq 'noslot') { 'checkout held by another run; ' } else { '' }
         Write-Host ("[camel-remote] {0} exit {1} ({2}{3}; total {4} s)" -f `
             $name, $code, $codeWhy, $phases, [math]::Round($sw.Elapsed.TotalSeconds))
     }

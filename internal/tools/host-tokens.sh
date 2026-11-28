@@ -18,12 +18,21 @@
 #   show          what the pool looks like now: free, held, and the peak so far
 #   self-test     check the properties this exists for, without a host
 #
-# A run that already holds its width says so with CAMEL_TOKENS_COVERED=1 (`camel-run plan` sets it),
-# and that means every process under the run is inside the run's tokens. `take`, `take-up-to` and
-# `run` then take nothing and run the command: a descendant that waited for more tokens while its
-# ancestors held theirs would be hold-and-wait, and several plan runs on a nearly full pool would wait
-# on each other for good. `take-up-to` reports the covering run's own width (`CAMEL_JOBS`, at most
-# what was asked for), so a nested sweep runs no wider than the run that holds the tokens.
+#   run-quiet -- CMD  take one token and `exec` CMD: the per-case path, used by `host-case.sh`
+#
+# A plan run holds no tokens of its own: every test case takes one through `run-quiet` and the kernel
+# returns it when the case's process tree exits, so the width a run actually has is whatever the pool
+# can give it from one moment to the next. `run-quiet` is also the one place that says a process is
+# inside a token: once its token is taken it sets CAMEL_TOKENS_COVERED=1 and CAMEL_TOKENS_HELD=1 for
+# the case. `take`, `take-up-to` and `run` under COVERED take nothing and run the command: a
+# descendant that waited for more tokens while its ancestor held one would be hold-and-wait, and several
+# cases on a nearly full pool would wait on each other for good. `take-up-to` reports the width the
+# covering token carries (`CAMEL_TOKENS_HELD`, at most what was asked for), so a sweep inside a case
+# runs at the case's one-token width.
+#
+# `run-quiet` also tells its caller when the token is held and the command is about to start: if
+# CAMEL_CASE_READY_FD names an open descriptor it writes one byte to it and closes it. The test runner
+# starts a case's timeout on that byte, so the time a case spent in the queue is not charged to it.
 #
 # Waiting is not failing, and running out of the wait is not a red reading:
 #
@@ -72,14 +81,14 @@
 #
 #   funnel   what every lane waits on (the merge seat, a promotion)       nice 0
 #   build    a build for one lane                                         nice 0
-#   test     a plan run or a per-case take (the default)                  nice 10
+#   test     a per-case take, which is what a plan run is made of (default) nice 10
 #   batch    work nobody is waiting for                                   nice 19
 #
 # Every `CAMEL_TOKEN_AGE_S` seconds a ticket has waited (default 300) moves its effective class one step
 # toward `funnel`, so nothing waits for ever behind a stream of more important arrivals. `run`,
 # `take-up-to` and the per-case `run-quiet` start the command under `nice` by class; that only lowers
-# the priority and needs no privilege. A run covered by `CAMEL_TOKENS_COVERED` is already inside the
-# priority its covering run chose, so it is not lowered a second time.
+# the priority and needs no privilege. A process covered by `CAMEL_TOKENS_COVERED` is already inside the
+# priority its covering case chose, so it is not lowered a second time.
 #
 # Tokens are held on file descriptors that are inherited by the worker, so `run` is the safe form:
 #   host-tokens.sh run 8 -- cmake --build build -j 8
@@ -539,7 +548,7 @@ acquire() {
         fi
         # The wait is not silent: a run that queues without saying who it waits for looks exactly
         # like a run that hung, and a silent queue has cost a whole measurement.
-        if [ $((attempts % 30)) -eq 0 ]; then
+        if [ $((attempts % 30)) -eq 0 ] && [ "${CAMEL_TOKEN_QUIET:-0}" != 1 ]; then
             echo "host-tokens: waiting for $want token(s) of $POOL_SIZE (lane=$LANE, class=$TOKEN_CLASS, holding $ACQ_N, waited $((tms / 1000))s)"
             show | sed 's/^/  /'
         fi
@@ -571,6 +580,17 @@ run_niced() {
     fi
 }
 
+# Tell the caller that named a descriptor in CAMEL_CASE_READY_FD that the command is about to start:
+# one byte, then the descriptor is closed so the command does not inherit it. Nothing happens when no
+# descriptor is named or the one named is not open.
+signal_ready() {
+    local fd="${CAMEL_CASE_READY_FD:-}"
+    unset CAMEL_CASE_READY_FD
+    case "$fd" in ''|*[!0-9]*) return 0 ;; esac
+    { printf x >&"$fd"; } 2>/dev/null || true
+    eval "exec $fd>&-" 2>/dev/null || true
+}
+
 take() {
     local want="$1"
     [ "${CAMEL_TOKENS_COVERED:-0}" = 1 ] && return 0
@@ -579,7 +599,8 @@ take() {
     prepare
     acquire "$want" all
     # One line per case would drown the run it is measuring: a caller that hands a token to every
-    # case in a plan passes CAMEL_TOKEN_QUIET=1 and hears only about waits.
+    # case in a plan passes CAMEL_TOKEN_QUIET=1 and hears nothing, not even while it waits (the waiting
+    # lines would otherwise land in the output of the case that is about to start).
     [ "${CAMEL_TOKEN_QUIET:-0}" = '1' ] || echo "host-tokens: took $want of $POOL_SIZE tokens (lane=$LANE, waited $((ACQ_MS / 1000))s)"
 }
 
@@ -594,8 +615,7 @@ take() {
 #
 # The count reaches CMD as `CAMEL_TOKENS_HELD` and `CMAKE_BUILD_PARALLEL_LEVEL`, because a number
 # written in the calling shell does not cross into the command: the width has to be decided where the
-# locks are. `HOST_BUILD_JOBS=<n>` (or the label in `CAMEL_TAKE_LABEL`, which a plan run sets to
-# `HOST_JOBS`) is printed first, so a caller that reads the run's stream learns
+# locks are. `HOST_BUILD_JOBS=<n>` is printed first, so a caller that reads the run's stream learns
 # the width the build actually got rather than the width it asked for.
 take_up_to() {
     local want="$1"
@@ -603,8 +623,8 @@ take_up_to() {
     [ "$want" -ge 1 ] || die "take-up-to needs at least one token"
     [ "$want" -le "$POOL_SIZE" ] || want="$POOL_SIZE"
     if [ "${CAMEL_TOKENS_COVERED:-0}" = 1 ]; then
-        # Inside a covering run: nothing is taken, the width is the run's own, capped by the request.
-        ACQ_N="${CAMEL_JOBS:-${CAMEL_TOKENS_HELD:-$want}}"
+        # Inside a covering token: nothing is taken, the width is that token's own, capped by the request.
+        ACQ_N="${CAMEL_TOKENS_HELD:-$want}"
         case "$ACQ_N" in ''|*[!0-9]*) ACQ_N="$want" ;; esac
         [ "$ACQ_N" -le "$want" ] || ACQ_N="$want"
         [ "$ACQ_N" -ge 1 ] || ACQ_N=1
@@ -614,10 +634,7 @@ take_up_to() {
         acquire "$want" upto
     fi
     echo "host-tokens: running at $ACQ_N of $want worker(s) (lane=$LANE, $((ACQ_MS / 1000))s to take them)"
-    echo "${CAMEL_TAKE_LABEL:-HOST_BUILD_JOBS}=$ACQ_N"
-    # The label names this one report line, so the command does not inherit it: a taker started
-    # anywhere below (a build inside a plan run, a self-test run as a case) reports under its own.
-    unset CAMEL_TAKE_LABEL
+    echo "HOST_BUILD_JOBS=$ACQ_N"
     export CAMEL_TOKENS_HELD="$ACQ_N"
     export CMAKE_BUILD_PARALLEL_LEVEL="$ACQ_N"
     run_niced "$@"
@@ -785,7 +802,7 @@ self_test() {
     # The test measures its own pool, so a cover it inherited does not apply to it: run inside a plan
     # run (as a case is), CAMEL_TOKENS_COVERED=1 would make every take below take nothing and every
     # check below read an empty pool.
-    unset CAMEL_TOKENS_COVERED CAMEL_TOKENS_HELD CAMEL_TAKE_LABEL
+    unset CAMEL_TOKENS_COVERED CAMEL_TOKENS_HELD
     # Nor does the class or the aging step it inherited: the order checks below set their own.
     unset CAMEL_TOKEN_CLASS CAMEL_TOKEN_AGE_S
     set_class test
@@ -924,29 +941,38 @@ self_test() {
         1:1) echo 'ok    take-up-to takes the one token that is free rather than waiting for three' ;;
         *) echo "FAIL  take-up-to reported width '$width' and the command saw '$seen', not 1 and 1"; bad=$((bad + 1)) ;;
     esac
-    labelled=$(CAMEL_TAKE_LABEL=HOST_JOBS "$0" take-up-to 3 -- true 2>/dev/null | sed -n 's/^HOST_JOBS=//p' | tail -1)
-    case "$labelled" in
-        1) echo 'ok    take-up-to reports the width under the caller''s own label (a plan run reads it as HOST_JOBS)' ;;
-        *) echo "FAIL  take-up-to under CAMEL_TAKE_LABEL reported '$labelled', not 1"; bad=$((bad + 1)) ;;
-    esac
     kill -9 "$holder4" 2>/dev/null
     wait "$holder4" 2>/dev/null
 
-    # 12b. inside a covering run nothing is taken: with every token held, a nested take returns at
-    # once and a nested take-up-to runs at the covering run's width instead of waiting for the pool.
+    # 12b. inside a covering token nothing is taken: with every token held, a nested take returns at
+    # once and a nested take-up-to runs at the covering token's width instead of waiting for the pool
+    # (the width is CAMEL_TOKENS_HELD; the plan's CAMEL_JOBS, set beside it, is not the case's width).
     ( take 3 >/dev/null; exec sleep 30 ) &
     holder5=$!
     settle 'free=0 held=3'
     CAMEL_TOKENS_COVERED=1 timeout 20 "$0" run 3 -- true >/dev/null 2>&1
     rc=$?
-    nested=$(CAMEL_TOKENS_COVERED=1 CAMEL_JOBS=2 timeout 20 "$0" take-up-to 3 -- sh -c 'printf "w=%s\n" "$CAMEL_TOKENS_HELD"' 2>/dev/null | sed -n 's/^w=//p' | tail -1)
+    nested=$(CAMEL_TOKENS_COVERED=1 CAMEL_TOKENS_HELD=2 CAMEL_JOBS=9 timeout 20 "$0" take-up-to 3 -- sh -c 'printf "w=%s\n" "$CAMEL_TOKENS_HELD"' 2>/dev/null | sed -n 's/^w=//p' | tail -1)
     if [ "$rc" -eq 0 ] && [ "$nested" = 2 ]; then
-        echo 'ok    under a covering run a nested take finishes at once on a full pool, and take-up-to reports the run'"'"'s width'
+        echo 'ok    under a covering token a nested take finishes at once on a full pool, and take-up-to reports the token'"'"'s width'
     else
         echo "FAIL  nested takers under CAMEL_TOKENS_COVERED: run exit $rc, take-up-to width '$nested' (needs 0 and 2)"; bad=$((bad + 1))
     fi
     kill -9 "$holder5" 2>/dev/null
     wait "$holder5" 2>/dev/null
+
+    # 12c. a case's command starts inside its token: run-quiet covers it at a width of one (so a sweep
+    # under it takes nothing more), writes the readiness byte to the descriptor named for it and closes
+    # that descriptor before the command starts, and says nothing on stdout while it takes the token.
+    checks=$((checks + 1))
+    ready_file=$(mktemp)
+    out=$(CAMEL_CASE_READY_FD=7 "$0" run-quiet -- sh -c 'echo "c=$CAMEL_TOKENS_COVERED h=$CAMEL_TOKENS_HELD v=${CAMEL_CASE_READY_FD:-unset}"; if [ -e /proc/$$/fd/7 ]; then echo fd7=open; else echo fd7=closed; fi' 7>"$ready_file" 2>/dev/null)
+    bytes=$(wc -c < "$ready_file" | tr -d ' ')
+    rm -f "$ready_file"
+    case "$bytes:$out" in
+        "1:c=1 h=1 v=unset"*"fd7=closed") echo 'ok    run-quiet signals readiness once, closes the descriptor, and runs the command covered at width one' ;;
+        *) echo "FAIL  run-quiet: $bytes readiness byte(s), command saw: $out"; bad=$((bad + 1)) ;;
+    esac
 
     # 13. two takers that each want more than half of the pool both finish, one after the other.
     # Each takes two of three and holds them; taking one token at a time and waiting for the second
@@ -1165,8 +1191,17 @@ case "$cmd" in
         [ "${1:-}" = '--' ] && shift
         [ "$#" -ge 1 ] || die 'run-quiet needs a command after --'
         CAMEL_TOKEN_QUIET=1 take 1 >/dev/null
+        # Decided before the cover is set below: a case already inside a token keeps the priority it has.
+        lower=0
+        if [ "$NICE_N" -gt 0 ] && [ "${CAMEL_TOKENS_COVERED:-0}" != 1 ]; then lower=1; fi
+        signal_ready
+        # The command is inside this token: anything it starts that would take tokens must not wait for
+        # more while holding this one, and a sweep under it runs at this one-token width.
+        if [ "${CAMEL_TOKENS_COVERED:-0}" != 1 ]; then
+            export CAMEL_TOKENS_COVERED=1 CAMEL_TOKENS_HELD=1
+        fi
         # The per-case path pays the extra `exec` only when its class asks for a lower priority.
-        if [ "$NICE_N" -gt 0 ] && [ "${CAMEL_TOKENS_COVERED:-0}" != 1 ]; then exec nice -n "$NICE_N" "$@"; fi
+        if [ "$lower" = 1 ]; then exec nice -n "$NICE_N" "$@"; fi
         exec "$@"
         ;;
     self-test) self_test ;;
