@@ -559,24 +559,26 @@ pwsh -NoProfile -File internal/tools/camel-remote.ps1 -Path D:\Projects\Camel-wt
 
 ### A.6 计划条目的引用
 
-判定面在计划里的落点（13 条，今天全绿）：
+判定面在计划里的落点（13 条，今天全绿）。**引用的是用例名，不是行号**：行号随每一次编辑移动，
+名字不动；按本仓库的写法规格，计划里的条目写成 `test/plans/feat/modules/rules.plan.toml#rules.check_accepts_rules_that_hold`
+这样的 `文件#name`，`#` 后面是那条用例的 `name` 值。下面是这 13 条的 `name`，逐字取自：
 
 ```powershell
-git grep -n -E 'name = "rules\..*check' -- test/plans/feat/modules/rules.plan.toml
+git grep -h -E 'name = "rules\..*check' -- test/plans/feat/modules/rules.plan.toml
 ```
 
 ```
-test/plans/feat/modules/rules.plan.toml:83:name = "rules.check_accepts_rules_that_hold"
-test/plans/feat/modules/rules.plan.toml:95:name = "rules.check_finds_rules_that_do_not_hold"
-test/plans/feat/modules/rules.plan.toml:119:name = "rules.reduced_element_type_instances_are_checked"
-test/plans/feat/modules/rules.plan.toml:131:name = "rules.check_names_the_type_it_cannot_make"
-test/plans/feat/modules/rules.plan.toml:154:name = "rules.pair_law_instances_are_checked"
-test/plans/feat/modules/rules.plan.toml:178:name = "rules.check_bound_follows_the_permission"
-test/plans/feat/modules/rules.plan.toml:445:name = "rules.when_passes_the_check"
-test/plans/feat/modules/rules.plan.toml:1315:name = "rules.accuracy_check_compares_error"
-test/plans/feat/modules/rules.plan.toml:1379:name = "rules.accuracy_library_passes_the_check"
-test/plans/feat/modules/rules.plan.toml:1415:name = "rules.every_exported_rule_enters_the_check"
-test/plans/feat/modules/rules.plan.toml:1428:name = "rules.the_coverage_check_refuses_every_refuted_law"
-test/plans/feat/modules/rules.plan.toml:1590:name = "rules.check_program_parameter"
-test/plans/feat/modules/rules.plan.toml:1613:name = "rules.check_named_with_argument"
+name = "rules.check_accepts_rules_that_hold"
+name = "rules.check_finds_rules_that_do_not_hold"
+name = "rules.reduced_element_type_instances_are_checked"
+name = "rules.check_names_the_type_it_cannot_make"
+name = "rules.pair_law_instances_are_checked"
+name = "rules.check_bound_follows_the_permission"
+name = "rules.when_passes_the_check"
+name = "rules.accuracy_check_compares_error"
+name = "rules.accuracy_library_passes_the_check"
+name = "rules.every_exported_rule_enters_the_check"
+name = "rules.the_coverage_check_refuses_every_refuted_law"
+name = "rules.check_program_parameter"
+name = "rules.check_named_with_argument"
 ```
