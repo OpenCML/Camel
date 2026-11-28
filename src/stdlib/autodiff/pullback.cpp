@@ -1971,6 +1971,16 @@ void ForwardRewrite::run() {
             indirect.push_back(id);
             break;
         case GCNodeKind::Loop:
+            // A LOOP, and only a LOOP: an EACH owns regions the way a loop does, but `rewriteLoop`
+            // reads a node through `LoopView`, which takes a LOOP node and refuses anything else
+            // (runtime/loop.cpp), so an EACH collected here would only be refused by the view it
+            // is handed to. Nothing is lost by leaving it out: a gradient reaches a LOOP through
+            // its tape, and no gradient reaches an EACH -- the transpose of the operations that
+            // build its array is refused by the rules today (`skip=rule-ranks`), so the
+            // differentiation that would need one ends before this scan; and a graph that merely
+            // holds an EACH, a comprehension in a function that also has a loop, transposes to the
+            // same answer with the EACH in it. When an EACH does become differentiable, this
+            // choice is the one to revisit: it needs a rewrite of its own, not this call.
             loops.push_back(id);
             break;
         default:
@@ -4411,6 +4421,8 @@ void Backward::visit(gc_node_ref_t node) {
         // is read through the site it recorded, and the tape it collects carries the backward
         // pass. A loop that was not rewritten has no tangent of its own (nothing can flow through
         // it), so a gradient cannot arrive here. Reaching this is a defect in the rewrite.
+        // An EACH arrives at the arm below instead, by its kind number: it is no more taped than a
+        // loop that was not rewritten, and the same reasoning says no gradient can reach it.
         failAt(
             forward().nodeOrigin(node),
             std::format(

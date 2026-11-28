@@ -152,6 +152,12 @@ std::string handleOrderKeyOf(const Type *type, std::string otherwise) {
 
 } // namespace
 
+// The name the graph module gives the resource of an edit (`src/stdlib/graph/module.cpp`,
+// `kDraft`): the resource a read or a write on a handle taken from a draft is an access to
+//, which is why such an access is keyed by the draft rather than by the handle's value
+// (draftKeyOf).
+constexpr const char *kDraftResourceName = "graph::draft";
+
 void Builder::numberBodyPorts(
     BodyReach &walk, DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction,
     const FunctionType &type) const {
@@ -401,7 +407,7 @@ bool Builder::readCalleeSignature(
             operand = norm[at];
         }
         if (use.cls == sem::ResourceClass::Handle) {
-            handleAccessKey(walk, graph, transaction, operand);
+            handleAccessKey(walk, graph, transaction, operand, use.name);
         }
         if (walk.captured.contains(operand)) {
             if (!placeCapturedUse(walk, graph, transaction, operand, use.mode)) {
@@ -623,16 +629,22 @@ std::optional<sem::ResultAlias> Builder::resultAliasOf(
 
 void Builder::handleAccessKey(
     BodyReach &walk, DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction,
-    draft_node_ref_t value) const {
+    draft_node_ref_t value, std::string_view resourceName) const {
     // A handle access names a value, not a parameter of this body (design effects plan 3.2): the
     // key is the container that value belongs to, read off it (handleKeyOf), and it is read before
     // any port test, because a handle this body made itself is no port of the caller and still has
     // to meet the other operations on the one box it names. A value the walk cannot pin to one
     // handle pushes an empty key, which the record reads as reaching any resource of its class
     // (design principles 3.3) rather than as reaching nothing.
+    //
+    // a handle taken from a draft is an access to the draft, not to its value, so the
+    // draft's one key stands here instead of the handle's (draftKeyOf). `erase(n)` inside a
+    // callback and `commit_of(d, f)` beside it then name one resource and are ordered by it.
     std::string key;
-    walk.valueKeys.push_back(
-        handleKeyOf(walk, graph, transaction, value, key) ? std::move(key) : std::string());
+    const bool keyed = resourceName == kDraftResourceName
+                           ? draftKeyOf(walk, graph, transaction, value, key)
+                           : handleKeyOf(walk, graph, transaction, value, key);
+    walk.valueKeys.push_back(keyed ? std::move(key) : std::string());
 }
 
 bool Builder::handleKeyOf(
@@ -706,6 +718,23 @@ bool Builder::handleKeyOf(
         return true;
     }
     return false;
+}
+
+bool Builder::draftKeyOf(
+    BodyReach &, DraftGraphBuilder *, const runtime::GraphTransaction &, draft_node_ref_t,
+    std::string &key) const {
+    // "a read or a write on a handle taken from a draft is an access to the draft" --
+    // so the resource is the draft, and one body has one draft it speaks of. Keying the access by
+    // the handle's value instead (the `h<value>` `handleKeyOf` gives) made `erase(n)` inside a
+    // callback and `commit_of(d, f)` beside it two resources: the draft was committed before the
+    // callback's edit ran, and `graph.erase` answered "the draft was committed or aborted already"
+    // (internal/collab/g3-block-callback-erase.zh.md). The handle a statement took from the draft
+    // is a node handle, and which draft it came from cannot be proved once it has been through a
+    // callback parameter, so the one key stands for the draft of this body. Two drafts open in one
+    // body are then read as one: that is the conservative side (an order edge added, never one
+    // dropped), the side an undeclared operator already takes.
+    key = "d";
+    return true;
 }
 
 bool Builder::reachOfOper(
@@ -798,7 +827,7 @@ bool Builder::reachOfOper(
             return false;
         }
         if (access.resource.cls == sem::ResourceClass::Handle) {
-            handleAccessKey(walk, graph, transaction, inputs[at]);
+            handleAccessKey(walk, graph, transaction, inputs[at], access.resource.name);
         }
         if (walk.captured.contains(inputs[at])) {
             if (!placeCapturedUse(walk, graph, transaction, inputs[at], access.mode)) {
@@ -1374,9 +1403,16 @@ void Builder::orderEffectsOnOneResourceIn(DraftGraphBuilder *graph) {
             continue;
         }
         const node_handle_t node = draft.ref(id);
-        // Only an effect carries the ordering ("两端都是效应节点或可能出故障的节点", 4.6), and a
-        // node the model lets a pass arrange freely carries none.
-        if (!isEffectNode(graph, node) || !nodeTakesAnOrder(node)) {
+        // An effect carries the ordering ("两端都是效应节点或可能出故障的节点", 4.6), and so does a
+        // node that declares an access to a resource: a pure query of a draft writes nothing, so
+        // `isEffectNode` answered no and the read was free to run after the `commit` that ends the
+        // draft. an edge sits on effects, on nodes that may fault, or on nodes that
+        // access a resource a write reaches; `nodeTakesAnOrder` is the one answer to the last two.
+        const bool declaresAccesses =
+            nodeKindOf(node) == runtime::GCNodeKind::Oper &&
+            operIdOf(node) != camel::core::kNoOper &&
+            camel::core::OperatorTable::instance().declaresAccesses(operIdOf(node));
+        if ((!isEffectNode(graph, node) && !declaresAccesses) || !nodeTakesAnOrder(node)) {
             continue;
         }
         std::vector<std::string> valueKeys;

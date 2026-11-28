@@ -19,8 +19,8 @@ camel benchmarks/rq1/mandelbrot/model.cml std::fvm --arg size=500
 
 **输出格式与参照不同**：参照程序写 P4（二进制 PBM），Camel 侧**没有写裸字节的面**——查过的原文
 （`git grep -n -E "write_bytes|ofstream|\bwrite\b" -- src/stdlib`，2026-11-28）里唯一的字节出口是
-`src/stdlib/fs.cml:55,64` 的 `write_bytes(content: Bytes) => void!`（写**文件路径**），标准输出一侧
-只有文本的 `print`/`println`/`eprintln`（`src/stdlib/prelude.cml:842-861`），没有"往 stdout 写
+`src/stdlib/fs.cml#write_bytes` 的 `write_bytes(content: Bytes) => void!`（写**文件路径**），标准输出一侧
+只有文本的 `print`/`println`/`eprintln`（`src/stdlib/prelude.cml#println`），没有"往 stdout 写
 Bytes"的算子。按决策者 `D-1128-207` ② 的口径：**不为此改 `src/`、不给 stdlib 加函数**，本程序写
 **P1**，图像内容与迭代与参照相同，只是像素用 ASCII `0`/`1` 而不是位打包。
 

@@ -766,7 +766,19 @@ inline bool nodeTakesAnOrder(node_handle_t node) {
         // loop's termination and an operation's shape all need the graph, and this arithmetic node
         // has none of them to ask about.
         const auto id = operIdOf(node);
-        return id != camel::core::kNoOper && !camel::facts::operatorArrangeable(id).all();
+        if (id == camel::core::kNoOper) {
+            return false;
+        }
+        // A node that declares an access takes an order edge whatever `pure` says: a read is a
+        // dependency on the last write of that resource and may not be moved across it, and an
+        // access of any kind keeps the place the program wrote it in among the accesses of the same
+        // resource (`docs/design-principles.cn.md` 149 "read is a dependency, not an effect"; 750).
+        // This is the "accesses a resource" condition; purity is about writes and
+        // cannot answer it.
+        if (camel::facts::operatorHasResourceAccesses(id)) {
+            return true;
+        }
+        return !camel::facts::operatorArrangeable(id).all();
     }
     // Any other kind, and the node is in the draft the fact reads: `nodeIsFreelyArrangeable` walks
     // what a branch or a loop stands for and reads an operation's shape, so it answers with the
