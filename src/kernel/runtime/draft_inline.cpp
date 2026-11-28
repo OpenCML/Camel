@@ -1792,8 +1792,16 @@ bool waitsOnAnyEdge(const GraphDraft &draft, gc_node_ref_t from, gc_node_ref_t t
 
 /// A region owner has no computation of its own to order. An incoming wait is written on the owner;
 /// the code in its arms or parts is reached through its control region, not by an edge into it.
+///
+/// `Each` is one of these: an EACH's body and condition are regions of the graph, exactly as a
+/// LOOP's parts are (`draft_regions.cpp` reads a node's regions for `Loop` and `Each` alike), so a
+/// spliced EACH keeps the wait itself and nothing orders the code in its body from outside. Leaving
+/// it out made the inliner treat a spliced EACH as an ordinary node of the body: it took an order
+/// edge the region owner must not take, and the comprehension inside an inlined function then
+/// reached the runtime unplanned (`loop_frame.h` refused the iteration space).
 bool nodeOwnsRegions(GCNodeKind kind) {
-    return kind == GCNodeKind::Brch || kind == GCNodeKind::Join || kind == GCNodeKind::Loop;
+    return kind == GCNodeKind::Brch || kind == GCNodeKind::Join || kind == GCNodeKind::Loop ||
+           kind == GCNodeKind::Each;
 }
 
 /// The nodes a spliced body's order edges have to cover (docs/design/effects/edges.cn.md 5.7): the
@@ -1855,8 +1863,9 @@ void addSpliceOrderEdges(
     for (gc_node_ref_t id = static_cast<gc_node_ref_t>(slotsBefore); id < draft.nodeSlotCount();
          ++id) {
         const DraftNodeHeader *header = draft.header(id);
-        const bool ownsRegion         = header != nullptr && (header->kind == GCNodeKind::Brch ||
-                                                              header->kind == GCNodeKind::Loop);
+        // The same question `nodeOwnsRegions` answers, asked of a live node: one list, so that a
+        // kind that gains a region (EACH did) cannot be in one copy and missing from the other.
+        const bool ownsRegion = header != nullptr && nodeOwnsRegions(header->kind);
         if (!draft.alive(id) || (!ownsRegion && !splicedBodyNeedsOrder(transaction, id)) ||
             controlRegionOf(draft, id) != blockRegion) {
             continue;

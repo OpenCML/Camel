@@ -3349,6 +3349,16 @@ std::span<const std::byte> GCGraph::nodePayloadBytes(gc_node_ref_t ref) const {
     case GCNodeKind::Loop:
         bytes = sizeof(GCLoopRef);
         break;
+    case GCNodeKind::Each:
+        // An EACH's payload is one word (how its rounds join): `graph.h` states the record and
+        // `draftPayloadWords` lays it out for the encoder. It has to be here for the same reason
+        // the other kinds are -- this is where the frozen graph answers how many bytes of a node
+        // are its payload, and `default:` answers "none". Without it a decoded or cloned EACH lost
+        // the two bytes the plan reads (`GraphDraft::decode` -> payloadBytesForSourceNode -> this),
+        // and the spliced EACH reached the runtime with a payload it never had: the plan then took
+        // the array form of a range and `loop_frame.h` refused the iteration space.
+        bytes = sizeof(GCEachRef);
+        break;
     default:
         return {};
     }
