@@ -655,7 +655,7 @@ arity_probe: <tag: int, extra: int[] = []> (f: F, example: E) => int when is_fun
 zen: () => string
 ```
 
-**`graph`** — import { ... } from graph — 59 name(s)
+**`graph`** — import { ... } from graph — 60 name(s)
 
 ```text
 graph_of: (f: F) => Graph when is_function::<F>()
@@ -703,6 +703,7 @@ creation_id: (h: Op) => int spelling
 effects: (g: Graph) => Effects
 shape_text: (n: Node) => string?
 permissions: (n: Node) => int
+writes_captures: (n: Node) => int
 relative_cost: (n: Node) => float
 open: (f: F) => Draft<F> when is_function::<F>()
 replace: (old: Node, new: Node) => void

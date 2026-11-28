@@ -25,7 +25,8 @@ with one thread (`t1/tN`), and, with two builds, the ratio of the first build to
 the same configuration (ratio of minima, and median of the per-round ratios).
 
 A configuration is `<pass>[:<threads>[,<threads>...]]`: `std::fvm`, `std::prl:1,2,4,8`. Threads
-are passed as `-t <n>`. A build is `<name>=<CAMEL_HOME>`.
+are passed as `-t <n>`. A build is `<name>=<CAMEL_HOME>`. A program whose `main` takes parameters
+is sized with `--arg <name>=<value>` (repeatable, the same value for every run of the program).
 
 Example (inside the build container):
 
@@ -146,7 +147,7 @@ def digest_of(path: str) -> str:
 
 def run_once(
     home: str, program: str, config: Config, cpus: Optional[List[int]], env_extra: Dict[str, str],
-    timeout: float, keep_output: Optional[str],
+    timeout: float, keep_output: Optional[str], arg_words: Optional[List[str]] = None,
 ) -> Sample:
     env = dict(os.environ)
     env["CAMEL_HOME"] = home
@@ -155,7 +156,8 @@ def run_once(
     cmd = [os.path.join(home, "bin", "camel")]
     if config.threads is not None:
         cmd += ["-t", str(config.threads)]
-    cmd += [program] + config.passes
+    # The program's own parameters come after the file and before the passes (docs/cli.md, --arg).
+    cmd += [program] + list(arg_words or []) + config.passes
 
     def pin() -> None:
         if cpus:
@@ -214,6 +216,10 @@ def main() -> int:
         "--build", action="append", default=[], metavar="NAME=CAMEL_HOME[,VAR=VALUE...]",
         help="a build to run; VAR=VALUE pairs are set for this build only")
     parser.add_argument("--config", action="append", default=[], metavar="PASS[:T,T...]")
+    parser.add_argument(
+        "--arg", action="append", default=[], metavar="NAME=VALUE",
+        help="a parameter of the program's main, passed to every run as `--arg NAME=VALUE` "
+             "(repeatable; a name given twice is an error, as it is for camel)")
     parser.add_argument("--cpus", default="", help="CPU list to pin to, e.g. 0-7 or 0,2,4,6")
     parser.add_argument(
         "--pin-per-thread", action="store_true",
@@ -248,6 +254,16 @@ def main() -> int:
         configs.extend(parse_config(spec))
     cpus = parse_cpus(args.cpus) if args.cpus else None
     env_extra = dict(item.split("=", 1) for item in args.env)
+    arg_words: List[str] = []
+    given_args: Dict[str, str] = {}
+    for spec in args.arg:
+        name, _, value = spec.partition("=")
+        if not name or not _:
+            parser.error(f"--arg needs NAME=VALUE, got {spec!r}")
+        if name in given_args:
+            parser.error(f"--arg {name} is given twice")
+        given_args[name] = value
+        arg_words += ["--arg", spec]
 
     cells: List[Cell] = [
         Cell(program, build, config)
@@ -273,7 +289,7 @@ def main() -> int:
                 pinned = cpus[: max(1, min(len(cpus), cell.config.threads))]
             sample = run_once(
                 homes[cell.build], cell.program, cell.config, pinned,
-                {**env_extra, **build_envs[cell.build]}, args.timeout, None)
+                {**env_extra, **build_envs[cell.build]}, args.timeout, None, arg_words)
             cell.samples.append(sample)
             if not args.quiet:
                 print(

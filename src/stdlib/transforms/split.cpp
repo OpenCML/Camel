@@ -221,7 +221,12 @@ std::vector<size_t> valuePortsOf(const camel::core::type::FunctionType *liftedTy
         // machinery's space would give it, because `Lift<T>` is `(T, Tangent<T>)`.
         Type *const chosen = camel::core::gradientTypeOf(const_cast<Type *>(value));
         if (chosen != nullptr) {
-            const auto *chosenTuple = tt::as_ptr<TupleType>(chosen);
+            // The question is whether the tangent is the `()` slot, and only a tuple can be one:
+            // a number's tangent is that number itself (design principles 9.9), so the cast is
+            // asked of a tuple and every other type answers "not the empty tuple" -- the branch
+            // below, not an abort.
+            const auto *chosenTuple =
+                chosen->code() == TypeCode::Tuple ? tt::as_ptr<TupleType>(chosen) : nullptr;
             if (!(chosenTuple != nullptr && chosenTuple->size() == 0)) {
                 if (tangent != chosen) {
                     return {};
@@ -231,8 +236,12 @@ std::vector<size_t> valuePortsOf(const camel::core::type::FunctionType *liftedTy
             }
         }
         // A parameter with no tangent space takes the `()` slot: the tangent half keeps its place
-        // so that the halves line up position by position.
-        const auto *slot = tt::as_ptr<TupleType>(const_cast<Type *>(tangent));
+        // so that the halves line up position by position. The `nullptr` branch below is the
+        // "not the empty tuple" one, so the slot is asked of a tuple first (`as_ptr` only answers
+        // a pointer, never `nullptr`, for a type that is not one).
+        const auto *slot = tangent->code() == TypeCode::Tuple
+                               ? tt::as_ptr<TupleType>(const_cast<Type *>(tangent))
+                               : nullptr;
         if (slot == nullptr || slot->size() != 0) {
             return {};
         }
@@ -432,9 +441,14 @@ tangentArgumentsOf(const rt::GCGraph &graph, const rt::Program *program, gc_node
             // `string` or a function answers `()` and is not an argument anyone takes. Asking the
             // machinery here dropped the discrete slot and left the callee a port short.
             Type *const userTangent = camel::core::gradientTypeOf(const_cast<Type *>(tangentType));
-            const auto *const userTuple = tt::as_ptr<TupleType>(userTangent);
-            const bool typedSlot        = tangentType != nullptr && userTangent != nullptr &&
-                                          !(userTuple != nullptr && userTuple->size() == 0);
+            // Only a tuple can be the `()` slot; a number's tangent is the number, and that is a
+            // typed slot (the branch below), not an empty one.
+            const auto *const userTuple =
+                userTangent != nullptr && userTangent->code() == TypeCode::Tuple
+                    ? tt::as_ptr<TupleType>(userTangent)
+                    : nullptr;
+            const bool typedSlot = tangentType != nullptr && userTangent != nullptr &&
+                                   !(userTuple != nullptr && userTuple->size() == 0);
             if (!typedSlot) {
                 continue; // the `()` slot of a type with no tangent space
             }
@@ -1241,7 +1255,11 @@ SplitHalves splitHalvesWith(FunctionType *function, Type *residuals) {
         // with a place to accumulate in; asking the second here wrote `()` in an `int`'s place.
         Type *const userTangent =
             camel::core::gradientTypeOf(const_cast<Type *>(function->normTypeAt(i)));
-        const auto *userTuple = tt::as_ptr<TupleType>(userTangent);
+        // Only a tuple can be the `()` slot; a number's tangent is the number, which is a typed
+        // slot (the `typedSlot` branch), not an empty one.
+        const auto *userTuple = userTangent != nullptr && userTangent->code() == TypeCode::Tuple
+                                    ? tt::as_ptr<TupleType>(userTangent)
+                                    : nullptr;
         const bool typedSlot =
             userTangent != nullptr && !(userTuple != nullptr && userTuple->size() == 0);
         if (tangentOfParameter != nullptr &&
@@ -2443,7 +2461,14 @@ SplitGraph buildSplitGraph(
             }
             answerMembers.push_back(forward.copyOf[root]);
         }
-        const auto *forwardExitType = tt::as_ptr<TupleType>(halves.forward->exitType());
+        Type *const answeredExit = halves.forward->exitType();
+        // A forward half that answers one value answers it directly, not as the first member of a
+        // tuple (`float`, not `(float,)`), so the cast is asked of a tuple: the `!= nullptr` below
+        // is the "answers no tuple" branch, and asking `as_ptr` first made it unreachable.
+        const auto *forwardExitType =
+            answeredExit != nullptr && answeredExit->code() == TypeCode::Tuple
+                ? tt::as_ptr<TupleType>(answeredExit)
+                : nullptr;
         Type *answerType            = forwardExitType != nullptr && forwardExitType->size() > 0
                                           ? const_cast<Type *>(forwardExitType->typeAt(0))
                                           : nullptr;

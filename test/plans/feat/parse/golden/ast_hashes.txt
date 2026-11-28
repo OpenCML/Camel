@@ -530,7 +530,7 @@ ff143e01e0e4dbb0 ok src/stdlib/bytes.cml
 a5076fc3f00f63eb ok src/stdlib/ckpt.cml
 091e49283aec1438 ok src/stdlib/env.cml
 bc15f3e20ce8c502 ok src/stdlib/fs.cml
-b2a4a6ea68eecd49 ok src/stdlib/graph.cml
+5149598175884fc3 ok src/stdlib/graph.cml
 f97a7707c3fefb13 ok src/stdlib/hash.cml
 cb32c9dd5cb81d91 ok src/stdlib/io.cml
 70530f2be80f49bf ok src/stdlib/json.cml
@@ -538,7 +538,7 @@ cb32c9dd5cb81d91 ok src/stdlib/io.cml
 ff9eee9cbc6a4008 ok src/stdlib/math.cml
 4bd3189fe34a101a ok src/stdlib/nn.cml
 109cb1c3af0c4f8a ok src/stdlib/onnx.cml
-ca7376aa19c35b5a ok src/stdlib/opt.cml
+0ebb5f98886ea272 ok src/stdlib/opt.cml
 49015cbc4407a506 ok src/stdlib/optim.cml
 cfd1905583789732 ok src/stdlib/para.cml
 a82098797df46210 ok src/stdlib/perf.cml
@@ -4115,6 +4115,7 @@ cba8aa1e075a25bb ok test/cases/opt/algebra_rules/divergence.cml
 76b851f10195d52d ok test/cases/opt/algebra_rules/measure.cml
 5b156f18540f9748 ok test/cases/opt/algebra_rules/shared_term.cml
 88ddfb3da6ad958b ok test/cases/opt/algebra_rules/tensor_forms.cml
+e43c2e1b09d2a25f ok test/cases/opt/camel_inline/capture_write.cml
 00cc3b04b92646ea ok test/cases/opt/camel_inline/mixed_call_sites.cml
 3269418556c614f8 ok test/cases/opt/camel_inline/mutual_recursion.cml
 8117da9e59a3ce26 ok test/cases/opt/camel_inline/self_recursion.cml

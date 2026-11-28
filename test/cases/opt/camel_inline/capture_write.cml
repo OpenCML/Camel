@@ -1,0 +1,27 @@
+/**
+ * A callee that writes a variable of the enclosing frame: `bump` adds to the module's `counter`, so
+ * the call hands on the tuple of its result and the new version of `counter`, and the runtime's
+ * splice refuses it (`graph.inline_call`: "a callee that writes a captured variable keeps the value
+ * it hands on, and is left as it is"). Both inliners leave the call where it is and the program means
+ * the same. `opt::inline` used to select the call and end on that refusal instead of leaving it:
+ * this corpus pins that the pass asks the reading the splice refuses on (`writes_captures`) before
+ * it calls `inline_call`, so the two sides agree.
+ *
+ * The shape is a variable of the enclosing frame, not a closure that writes one: Camel refuses that
+ * in the front end ("a closure holds the value the name has when it is made"), so a module-level
+ * `var` is the smallest program whose call carries a captured write.
+ */
+
+var counter = 0
+
+func bump() => int sync {
+    counter = counter + 1
+    return counter
+}
+
+func main() => int sync {
+    let a = bump()
+    let b = bump()
+    'opt_camel_inline_capture out={}'->format<a + b>->println
+    return 0
+}
