@@ -9,6 +9,7 @@
 #pragma once
 
 #include "builder_types.h"
+#include "lowering_mode.h"
 #include "name_layers.h"
 
 #include <string_view>
@@ -25,15 +26,19 @@ namespace camel::compile::gir {
 class Builder {
   public:
     /// A builder for a program of its own: it owns the program's export table (ProgramExports).
-    explicit Builder(const camel::core::context::context_ptr_t &context)
-        : context_(camel::core::context::Context::handleOf(context)), exports_(&ownExports_) {}
+    explicit Builder(
+        const camel::core::context::context_ptr_t &context,
+        LoweringMode lowering = LoweringMode::Legacy)
+        : context_(camel::core::context::Context::handleOf(context)), exports_(&ownExports_),
+          lowering_(lowering) {}
 
     /// A builder that declares its modules into `exports`: the program the table belongs to
     /// (the context's own program, whose table other readers use too).
     Builder(
         const camel::core::context::context_ptr_t &context,
-        camel::core::module::ProgramExports &exports)
-        : context_(camel::core::context::Context::handleOf(context)), exports_(&exports) {}
+        camel::core::module::ProgramExports &exports, LoweringMode lowering = LoweringMode::Legacy)
+        : context_(camel::core::context::Context::handleOf(context)), exports_(&exports),
+          lowering_(lowering) {}
 
     /// The builder of the program compiled on `context`, created on first use.
     static Builder &of(const camel::core::context::context_ptr_t &context);
@@ -1099,6 +1104,11 @@ class Builder {
     };
     std::unordered_map<node_handle_t, VariableRead> variableReadSource_;
     std::unordered_set<node_handle_t> knownCellUsers_;
+    /// Which lowering this builder does (`camel --lowering`): the cell lowering, or the SSA one
+    /// that makes no cell at all. Handed in when the builder is made, and never asked of a
+    /// process-wide switch afterwards: a second answer anyone can set and anyone can read is the
+    /// same fault an environment variable is.
+    LoweringMode lowering_ = LoweringMode::Legacy;
     /// The exits a cell was written at, in the order the writes were recorded, for the writes that
     /// are not a call's (recordWrite's `throughCallee` false): a straight-line write of the body.
     /// The fold asks which of them stands before a read, because that is the value the read sees; a

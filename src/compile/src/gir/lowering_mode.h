@@ -19,10 +19,4 @@ namespace camel::compile::gir {
 
 enum class LoweringMode { Legacy, Ssa };
 
-/// The lowering this compilation uses. `Legacy` until the option says otherwise.
-LoweringMode loweringMode();
-
-/// Set the lowering for this process. The command line is the only caller.
-void setLoweringMode(LoweringMode mode);
-
 } // namespace camel::compile::gir

@@ -334,6 +334,7 @@ Command selectedCommand = Command::Run;
 
 namespace Global {
 string logLevelArg;
+bool ssaLowering = false;
 } // namespace Global
 
 namespace Diag {
@@ -1176,9 +1177,9 @@ bool parseArgs(int argc, char *argv[]) {
     // with by accident.
     if (!loweringConsumed.empty()) {
         if (loweringConsumed == "legacy") {
-            camel::compile::gir::setLoweringMode(camel::compile::gir::LoweringMode::Legacy);
+            Global::ssaLowering = false;
         } else if (loweringConsumed == "ssa") {
-            camel::compile::gir::setLoweringMode(camel::compile::gir::LoweringMode::Ssa);
+            Global::ssaLowering = true;
         } else {
             std::cerr << "Invalid --lowering value: '" << loweringConsumed
                       << "'. Expected legacy or ssa." << std::endl;

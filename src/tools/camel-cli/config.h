@@ -24,6 +24,9 @@ namespace Global {
 /// Filled by clipp for `--log-level` (for help/validation); effective threshold follows argv scan
 /// in config.cpp.
 extern std::string logLevelArg;
+/// `--lowering ssa`: lower a `var` to SSA (no cell, no folding). Default `false`: the cell
+/// lowering.
+extern bool ssaLowering;
 } // namespace Global
 
 /// How diagnostics are reported; shared by the run, check and inspect commands.

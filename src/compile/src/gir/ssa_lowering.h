@@ -1,0 +1,32 @@
+/**
+ * The SSA lowering of a `var` and of the loops it is carried through.
+ *
+ * The legacy lowering gives a declaration a cell (`:var/new`), reads the cell, and folds the reads
+ * back into their writes after the graph is built. This lowering emits the version a read takes and
+ * makes no cell at all: no `:var/new`, no `newVariable`, no `collapseNonEscapingVariableReads`.
+ *
+ * The cut takes the classes of program one at a time, in this order: flat (sequence, a `var` read
+ * and written, arithmetic and calls), then a branch arm, then a loop-carried `var`, then a captured
+ * `var`. A class with no answer yet must be **refused by name** -- a shape that quietly fell back
+ * to the cell lowering would be a default that looks right and measures the wrong path.
+ */
+#pragma once
+
+#include <string>
+
+namespace camel::compile::gir {
+
+/// The classes of shape the SSA lowering answers for, in the order the cut takes them.
+enum class LoweringClass { Flat, Arm, LoopCarried, Captured };
+
+/// The class's name as the refusal prints it.
+const char *loweringClassName(LoweringClass kind);
+
+/// Refuse a shape this lowering does not lower yet.
+///
+/// `where` says what the shape was, so the message names the construct as the program wrote it and
+/// not only the class. The compilation stops here: nothing is emitted for the program, and no
+/// fallback lowering runs behind the reader's back.
+void refuseUnloweredShape(LoweringClass kind, const std::string &where);
+
+} // namespace camel::compile::gir
