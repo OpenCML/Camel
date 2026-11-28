@@ -139,15 +139,33 @@ ResourceSignature uniteReach(const ResourceSignature &a, const ResourceSignature
 /// types): the handle's type when the type is a handle type, and the name the
 /// body gave the value otherwise. A handle is a run-time value, so two names may be one handle, and
 /// nothing in the body tells two same-typed names apart -- the accesses through them are one
-/// resource's and keep the order they are written in. Two handle types are two handles, a
+/// resource's and keep the order they are written in. Two handle kinds are two handles, a
 /// difference the compiler can prove, so they keep no order. A handle the body made itself is keyed
 /// by its node instead (Builder::handleKeyOf): two `ref` calls are two boxes, which is another
 /// difference the compiler can prove.
+///
+/// The key is the handle's *kind*, not its whole type. A type argument is a fact about the value a
+/// handle names, not a second box: `Node<T>` and `Node` name one node, and `Draft<F>` and `Graph`
+/// name one draft -- a draft "is the `Graph` handle -- the same kind, so every query and edit
+/// kernel takes it as it takes a graph" (src/stdlib/graph/handle.h, `ofDraft`). Keying by the
+/// mangled type told those apart, and the two accesses then kept no order: an edit block's body
+/// reads the draft through `Graph` (`nodes(d)`) while the commit's signature names `Draft<F>`, so
+/// the read and the commit met under two keys. Design principles 3.3 asks one resource to keep the
+/// order it is written in; this is the key that makes the draft one resource.
 std::string handleOrderKeyOf(const Type *type, std::string otherwise) {
     if (!sem::isHandleType(type)) {
         return otherwise;
     }
-    return "H" + camel::core::type::typeMangle(type);
+    std::string key = camel::core::type::typeMangle(type);
+    // `HandleType::mangle` writes `graph.<Kind>` and then `_<argument>` (handle.cpp:176-181): the
+    // kind ends at the first underscore, and a `Draft<F>` is the `Graph` handle it is.
+    if (const auto at = key.find('_'); at != std::string::npos) {
+        key.erase(at);
+    }
+    if (key == "graph.Draft") {
+        key = "graph.Graph";
+    }
+    return "H" + key;
 }
 
 } // namespace
