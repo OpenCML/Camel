@@ -1,0 +1,36 @@
+/**
+ * A pass may not answer a query of a draft instead of running it: the edit below makes the count
+ * `nodes(d)` gives differ from the one it gives before the edit, so a pass that computed the call
+ * ahead of the edit and kept the value would print the two counts equal.
+ *
+ * The query is not `pure` in the sense that lets a pass fold it (design principles 149 "读是依赖，
+ * 不是效应" and 750 "读图是对只读资源的一次访问……不影响 pure"): it declares a `Read` of
+ * `graph::draft`, the edits write that resource, and the compiler states the place that read keeps
+ * as an order edge (`graph:nodes` before `add_constant` is not the same node as after it). So the
+ * pass leaves the call where the program wrote it -- and still folds what stands beside it: `1 + 2`
+ * below is a constant, whatever the draft is doing.
+ *
+ * The operators this is about are the queries of `src/stdlib/graph.cml` -- `nodes`, `graphs`,
+ * `params`, `exit`, `inputs`, `users`, `constant`, `op`, `type_of` and the rest of the read half --
+ * and the ones that write the resource are the edits (`add_constant`, `replace`, `erase`,
+ * `add_param`, ...). The list is not kept anywhere else: it is the declaration each of them
+ * already states.
+ */
+
+import { nodes, add_constant, open, abort } from graph
+
+func one() => int {
+    return 1
+}
+
+func main() sync {
+    let draft = open(one)
+    let before = len(nodes(draft))
+    let c = add_constant(draft, 41)
+    let after = len(nodes(draft))
+    println('before {} after {}', before, after)
+    abort(draft)
+    let folded = 1 + 2
+    println('folded {}', folded)
+    println('answer {}', one())
+}

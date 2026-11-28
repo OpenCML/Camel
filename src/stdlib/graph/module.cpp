@@ -241,8 +241,11 @@ class GraphModule final : public BuiltinModule {
                 // equality of two handles
                 {"eq", true},
                 {"ne", true},
-                // a draft is a state the edits change: none of its operators is pure, except the
-                // reads a function value's own graph answers
+                // A query of a draft reads the draft the handle it is handed names (declared
+                // below): that access is what orders it before the `commit` which writes the
+                // draft, so a pass may not recompute, merge or drop it in its place. Purity
+                // answers the other question -- whether it writes -- and a read writes nothing,
+                // so reading a draft does not make an operator impure (design principles 3.3).
                 {"open", false},
                 {"replace", false},
                 {"erase", false},
@@ -309,6 +312,65 @@ class GraphModule final : public BuiltinModule {
             ResourceSpec opensDraft;
             opensDraft.allocates = Resource{.cls = ResourceClass::Handle, .name = kDraft};
             table.declareResources("graph", {{"open", opensDraft}});
+            // What a query of a draft reads: the draft the handle it is handed names, when that
+            // handle names one (`docs/design/graph-editing/README.cn.md` 5: queries and edits are
+            // ordered by the resources they read and write). The access is a `Read` of the class an
+            // edit writes, so a query of the draft `d` keeps its place before the `commit` that
+            // writes `d` -- the order the block's own statements were written in -- and nothing
+            // else decides it. The declaration does not make the operator impure: a read writes
+            // nothing (`operator_table.cpp`, check 2). A handle of a published graph names no draft
+            // any edit writes, so its read conflicts with nothing and a pass may still recompute,
+            // merge or move it.
+            ResourceSpec readsDraft;
+            readsDraft.accesses.push_back(
+                operandAccess(ResourceClass::Handle, 0, AccessMode::Read, kDraft));
+            table.declareResources(
+                "graph",
+                {
+                    {"graphs", readsDraft},
+                    {"nodes", readsDraft},
+                    {"params", readsDraft},
+                    {"exit", readsDraft},
+                    {"inputs", readsDraft},
+                    {"with_inputs", readsDraft},
+                    {"sync_inputs", readsDraft},
+                    {"order_inputs", readsDraft},
+                    {"users", readsDraft},
+                    {"value_users", readsDraft},
+                    {"is_constant", readsDraft},
+                    {"constant_bytes", readsDraft},
+                    {"kind", readsDraft},
+                    {"op", readsDraft},
+                    {"op_name", readsDraft},
+                    {"is_pure", readsDraft},
+                    {"relative_cost", readsDraft},
+                    {"may_be_recomputed", readsDraft},
+                    {"may_fault", readsDraft},
+                    {"may_be_rearranged", readsDraft},
+                    {"type_of", readsDraft},
+                    {"type_name", readsDraft},
+                    {"callee", readsDraft},
+                    {"callee_is_self", readsDraft},
+                    {"tags", readsDraft},
+                    {"declaration_tags", readsDraft},
+                    {"tag_name", readsDraft},
+                    {"tag_graphs", readsDraft},
+                    {"rule_of", readsDraft},
+                    {"is_anchor", readsDraft},
+                    {"is_written_slot", readsDraft},
+                    {"region_of", readsDraft},
+                    {"region_kind", readsDraft},
+                    {"region_parent", readsDraft},
+                    {"id", readsDraft},
+                    {"constant", readsDraft},
+                    {"effects", readsDraft},
+                    {"shape_text", readsDraft},
+                    {"permissions", readsDraft},
+                    // `writes_captures` asks the draft for the bits when the handle is one of its
+                    // nodes (`facts.cpp`, `writesCapturesKernel`: `funcWriteMaskOf` of the draft),
+                    // the way `permissions`, `effects` and `shape_text` do -- so it reads it too.
+                    {"writes_captures", readsDraft},
+                });
         }
         // What the operators that read the *spelling* of the program say about themselves (design
         // principles 9.5): a graph's or a function's name, a node's source position, the text it
