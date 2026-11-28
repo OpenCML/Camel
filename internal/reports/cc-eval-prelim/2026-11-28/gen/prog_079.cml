@@ -1,0 +1,130 @@
+import { get_env } from env
+
+type P = { x: int, y: int }
+
+type Q = { n: int, tag: string, w: float }
+
+func operator +(a: P, b: P) => P {
+    return { x: a.x + b.x, y: a.y +b.y };
+}
+
+func operator -(a: P) => P {
+    return { x: -a.x, y: -a.y };
+}
+
+func operator *(k: int, a: P) => P {
+    return { x: k *a.x, y: k * a.y };
+}
+
+func operator <(a: P, b: P) => bool {
+    return a.x < b.x;
+}
+
+func operator [](a: P, i: int) => int {
+    return if i == 0 then a.x else a.y;
+}
+
+func r1(a2: int, a3: int) => int {
+    return if a2 <= 0 then (if true then a3 else 100)+ a3 else r1(a2-1, (match a2 {
+        case 7 => a3 +2
+        case _ => a3
+    }) % 97);
+}
+
+func r4(a5: int, a6: int[]) => int[] {
+    return if a5 <= 0 then a6 else {
+        let n7 = r4(a5 - 1, if (if true then false else true) then (if true then null else a6) ?? (if true then a6 else null) ?? a6 else {
+            let n8 = if false then ('yz', 'x') else ('k9', 'pq');
+            return [a5, 4, a5];
+        });
+        return concat(a6, n7);
+    };
+}
+
+func e9() => string sync {
+    if true then println('L1 {}'->format<true && true>);
+    println('L2 {}'->format<(5, ['x', '', 'pq'])>);
+    let n13 = loop s11 = ('b' +'k9', 'yz') for q12 in concat(['x' for q10 in ['b', 'cd', 'k9']], ['k9', 'b', 'yz']) do ('{}|'->format<q12>, if true then q12 else q12);
+    println('L3 {} {}'->format<n13, n13>);
+    return '<{:.2f}|{}|'->format<2.0 *(-1.0), string(100)>;
+}
+
+func m14(a15: string, a16: bool) => string? {
+    return if ['b', a15, a15]->reduce<func (p17: bool, p18: string) => bool {
+        return 0 != (-7);
+    }, a16> then null else loop s19 = a15 for q20 in [4] do a15;
+}
+
+func u21(a22: string?, a23: string) => string {
+    return m14(a23, false) ?? a22 ?? ('' +'a');
+}
+
+func q24(a25: int, a26: bool) => bool sync {
+    println('q24 {}'->format<a25>);
+    return a26;
+}
+
+func q27(a28: int, a29: bool) => bool sync {
+    println('q27 {}'->format<a28>);
+    return a29;
+}
+
+with <k31: int, k32: float>
+func w30(a33: string, a34: bool) => string {
+    return m14(u21(a33, a33), (if a34 then a34 else null) ?? a34) ?? m14(a33, match a34 {
+        case true => a34
+        case _ => a34
+    }) ?? a33;
+}
+
+with <k36: string>
+func w35(a37: string) => string {
+    return u21(if false && true then '{} {}>'->format<100, 'yz'> else null, m14('', true) ?? m14('m', true) ?? ((if true then 'pq' else null) ?? a37));
+}
+
+func main() => int sync {
+    let n38 = int((get_env('PROGEN_I0') ?? ''));
+    let n39 = (get_env('PROGEN_S1') ?? '');
+    let n40 = e9();
+    let n41 = q27((n38+n38) % 100, true && false);
+    (loop s42 = ([n39, n40, n40]->append<n39>) for q43 in [n41, false] do {
+        let n44 = int(1.0);
+        let n45 = if n41 then true else n41;
+        return ['cd', n39, n40];
+    })->foreach<func (p46: string) sync {
+            println('L4 {} {} {}'->format<p46, n38, p46>);
+        }>;
+    let n47 = q27(r1(6, n38), { x: n38, y: n38 } < { x: n38, y: n38 });
+    (0..2)->foreach<func (p48: int) sync {
+            println(p48);
+        }>;
+    println('L6 {} {} {}'->format<n38, n40, n40>);
+    func g49(a50: int) => string {
+        return match a50 {
+            case -1 => {
+                let n53 = r4(2, [n38, 100])->reduce<func (p51: int, p52: int) => int {
+                    return 5 % 2;
+                }, (a50+a50) % 11>;
+                return match a50 {
+                    case -1 => {
+                        let n54 = n53;
+                        return u21(if n41 then null else n39, n39);
+                    }
+                    case _ => {
+                        let n55 = 4 >= a50;
+                        return u21(if n47 then n40 else null, n40);
+                    }
+                };
+            }
+            case 7 => {
+                let n56 = if n47 then (if n47 then [(n39, 0.0)] else null) ?? [('b', 1.0)] else [('k9', 1.5), (n40, -1.5), (n40, 2.5), (n39, 1.5)]->append<('b', 4.75)>;
+                return 'r:{}>{},'->format<if n41 then a50 else n38, 'v={} {}'->format<true, 1>>;
+            }
+            case 1 => (loop s57 = u21('cd', n40), c58 = 0 while (c58 < 1) do (if n41 then n40 else 'b', c58 + 1)).0
+            case _ => u21(if n47 then null else 'a', 'cd')
+        };
+    };
+    println('L7 {}'->format<n41>);
+    println('L8 {}'->format<n47>);
+    return 0;
+}
