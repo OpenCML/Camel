@@ -1,0 +1,26 @@
+/**
+ * `save` cannot write where a component of the path is a file: the program reports it instead of
+ * exporting; the command line mounts no export pass.
+ 
+// This case asserts the `save` door, and is not migrated to the command-line stage form: a
+// stage-form failure is the export pass parsing a parameter or failing to write the file, while
+// this one is `save`'s own parameter check -- migrating it would delete an assertion, not move one.
+// This door is kept deliberately: the same function exported through `model(f, x)->save`
+// and through the `onnx::export_model` stage must write byte-identical files, so this door is the
+// thing the other one is compared against.*/
+
+import { model, save } from onnx
+import { reshape } from tensor
+
+func main() => string! sync {
+    let x = reshape<[2]>([1.0, 2.0])
+    return match model(func (t: float[...]) => float[...] { t * 2.0 }, x)->save<out: 'package.json/model_save_refused.onnx'> {
+        case error e => {
+            println(e)
+            return ''
+        }
+        case v => {
+            return 'exported'
+        }
+    }
+}

@@ -1,16 +1,13 @@
 /**
- * Side effects cannot be expressed in an ONNX model: an impure operator inside
- * the exported function is rejected even when its arguments are constants.
+ * Side effects cannot be expressed in an ONNX model: an impure operator inside the function the
+ * pass translates is rejected even when its arguments are constants. The program is the function
+ * itself, so the refusal stands where the impure call is written.
  */
 
-import { get_env } from env
-import { export_model } from onnx
 import { next_key, normal } from random
 import { reshape } from tensor
 
-func main() => void! sync {
-    let x = reshape<[2, 2]>([1.0, 2.0, 3.0, 4.0])
-    export_model<out: get_env('ONNX_OUT') ?? ''>(func (t: float[...]) => float[...] {
-        t + f64(next_key()->normal::<f32><shape: [2, 2]>)
-    }, x)
+func main(input: float[2, 2]) => float[2, 2] {
+    let noise = f64(next_key()->normal::<f32><shape: [2, 2]>)
+    return input + reshape<[2, 2]>(noise)
 }

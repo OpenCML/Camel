@@ -1,7 +1,9 @@
 /**
- * Value and gradient through mean over an axis and over all elements. For the example
- * input Camel prints the value 7.889 and the gradient [[1.278, 2.778], [3.833, 5.556],
- * [6.389, 8.333]]; the exported model gives the same on ONNX Runtime (checked by hand).
+ * Gradient of mean over an axis and over all elements, asked for from inside the program.
+ *
+ * This is the program half of the pair. `main` runs the step, prints the value and the gradient, and
+ * asks for the model with `export_model`; the exported half is `export_grad_mean_model.cml`, whose
+ * `main` is the function the plan's stage translates.
  */
 import { with_grad } from autodiff
 import { get_env } from env

@@ -1,0 +1,127 @@
+import { get_env } from env
+
+type P = { x: int, y: int }
+
+type Q = { n: int, tag: string }
+
+func operator +(a: P, b: P) => P {
+    return { x: a.x + b.x, y: a.y +b.y };
+}
+
+func operator -(a: P) => P {
+    return { x: -a.x, y: -a.y };
+}
+
+func operator *(k: int, a: P) => P {
+    return { x: k *a.x, y: k * a.y };
+}
+
+func operator <(a: P, b: P) => bool {
+    return a.x < b.x;
+}
+
+func operator [](a: P, i: int) => int {
+    return if i == 0 then a.x else a.y;
+}
+
+#macro func f1(a2: bool, a3: (a0: int) => int) => int {
+    return 12;
+}
+
+func w4(a5: int, var c6: int[]) => int sync {
+    return if a5 <= 0 then 100-2 else sync {
+        c6 = concat(c6, [c6[0]]);
+        println('L1 {} {}'->format<a5, c6>);
+        return w4(a5 - 1, c6);
+    };
+}
+
+func e7(var c8: bool, var c9: bool, a10: P) => (string, string) sync {
+    println('L2 {} {}'->format<c9, c9>);
+    (['yz', 'pq', 'k9']->append<(if c9 then 'x' else null) ?? 'cd'>)->foreach<func (p11: string) sync {
+            let n12 = (0.25 - 2.0, p11 + p11, 100);
+            c8 = !c8;
+        }>;
+    if (if c8 then c9 else c8) || ((-1) >= 12) then println('L3 {} {}'->format<c9, c8>);
+    c8 = !c8;
+    println('L4 {} {}'->format<a10, a10>);
+    return ('a' +'cd', '{}'->format<'pq'>);
+}
+
+func m13(a14: float, a15: bool) => float? {
+    return if (if true then null else false) ?? a15 then float(0) else null;
+}
+
+func u16(a17: float?, a18: float) => float {
+    return m13(a18, false) ?? (if false then a18 else a18);
+}
+
+func q19(a20: int, a21: bool) => bool sync {
+    println('q19 {}'->format<a20>);
+    return a21;
+}
+
+with <k23: string>
+func w22(a24: int, a25: int) => float {
+    return ((0.5 + 1.0) / 0.25) -((if true then [k23, k23] else [k23, 'b', k23])->reduce<func (p26: float, p27: string) => float {
+            let n28 = k23;
+            return 0.0;
+        }, 0.25 +1.5>);
+}
+
+with <k30: float>
+func w29(a31: float, a32: string) => float {
+    return 0.25;
+}
+
+func t40(a41: int) => int {
+    return ((a41* 3)+ 1) % 97;
+}
+
+func main() => int sync {
+    let n33 = (get_env('PROGEN_S0') ?? '');
+    let n34 = int((get_env('PROGEN_I1') ?? ''));
+    let n35 = int((get_env('PROGEN_I2') ?? ''));
+    if (n34 == (-3)) || false then sync {
+        let n36 = q19(if true then n35 else 5, match n33 {
+            case 'cd' => true
+            case _ => true
+        });
+        if ((if false then null else n35) ?? (if n36 then n34 else null) ?? n35) >= ([n35, n35]->reduce<func (p37: int, p38: int) => int {
+            return f1(n36, func (p39: int) => int {
+                return p37;
+            });
+        }, n34>) then println('L5 {} {} {}'->format<n33, n33, n35>);
+        null;
+    };
+    let t42 = (t40(len(if false then [n35, n34, 7, n34] else [100, n34])), t40(t40(len(if false then [n35, n34, 7, n34] else [100, n34]))), t40(t40(t40(len(if false then [n35, n34, 7, n34] else [100, n34])))));
+    println('L6 {} {}'->format<n33, t42>);
+    if true then sync {
+        let n46 = ([n35, n34, 2]->append<t40(7)>)->reduce<func (p44: int, p45: int) => int sync {
+                println('L7 {} {}'->format<n34, p45>);
+                return len('ab'+n33) % 997;
+            }, f1(true, func (p43: int) => int {
+            return 3;
+        })>;
+        null;
+    } else sync {
+        let n47 = (((-1)*{ x: 12, y: n34 }) < (n34*{ x: 12, y: n35 })) || q19(t42.0, false && true);
+        println('L8 {}'->format<n47>);
+        null;
+    };
+    if !(if true then false else true) then println('L9 {} {}'->format<t42, match n34 {
+        case 7 => [n35, -7]
+        case 10 => [n34]
+        case _ => [31, n34]
+    }>);
+    ((if true then [31, -3, -7] else null) ?? [12, 3])->foreach<func (p48: int) sync {
+            let n49 = string(-3) > (n33 + n33);
+            println(n35);
+        }>;
+    let n50 = (((if false then null else 2.0) ?? 1.5) != (if true then 4.75 else -1.5)) || q19((n34 % 5) % 11, false);
+    [n34, 2, 7, -3]->foreach<func (p51: int) sync {
+            println('L11 {}'->format<t42>);
+        }>;
+    println('L12 {} {}'->format<n50, n50>);
+    return 0;
+}

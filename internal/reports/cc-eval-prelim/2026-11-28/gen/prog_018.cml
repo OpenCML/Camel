@@ -1,0 +1,144 @@
+import { get_env } from env
+
+type P = { x: int, y: int }
+
+type Q = { n: int, tag: string }
+
+func operator +(a: P, b: P) => P {
+    return { x: a.x + b.x, y: a.y +b.y };
+}
+
+func operator -(a: P) => P {
+    return { x: -a.x, y: -a.y };
+}
+
+func operator *(k: int, a: P) => P {
+    return { x: k *a.x, y: k * a.y };
+}
+
+func operator <(a: P, b: P) => bool {
+    return a.x < b.x;
+}
+
+func operator [](a: P, i: int) => int {
+    return if i == 0 then a.x else a.y;
+}
+
+func f1(a2: (a0: int) => bool, a3: (a0: float) => int) => string[] {
+    return ['pq'+(loop s4 = 'pq', c5 = ('yz'+ 'cd') for q6 in ['m', 'cd'] do (q6, 'a')).0, 'x'];
+}
+
+func w7(a8: int, var c9: int, a10: int) => int sync {
+    return if a8 <= 0 then sync {
+        return a8;
+    } else sync {
+        c9 /= 2;
+        return w7(a8- 1, c9, a10);
+    };
+}
+
+func k11(a12: int) => int sync {
+    var v13 = match a12 {
+        case 7 => a12
+        case -1 => a12
+        case _ => -7
+    };
+    let h15 = func (p14: int) => int sync {
+            v13 += (2- p14) % 11;
+            return v13;
+        };
+    let n16 = h15(len('yz'));
+    let n17 = h15(10 % 97);
+    println('L1 {} {}'->format<n16, n17>);
+    return n17+ 1;
+}
+
+func m18(a19: string, a20: bool) => string? {
+    return if (if a20 then true else a20) then null else a19;
+}
+
+func u21(a22: string?, a23: string) => string {
+    return m18('pq', false) ?? (if false then null else 'x') ?? (if a22 != null then a22 else a23);
+}
+
+func q24(a25: int, a26: bool) => bool sync {
+    println('q24 {}'->format<a25>);
+    return a26;
+}
+
+with <k28: int>
+func w27(a29: int) => int {
+    return (([-0.5, -0.5]->reduce<func (p30: int, p31: float) => int {
+        return k28;
+    }, 100>)* (match a29 {
+        case 1 => { x: k28, y: k28 }
+        case 3 => { x: 3, y: a29 }
+        case 2 => { x: k28, y: 7 }
+        case _ => { x: a29, y: a29 }
+    }))[0];
+}
+
+func main() => int sync {
+    let n32 = (get_env('PROGEN_S0') ?? '');
+    let n33 = int((get_env('PROGEN_I1') ?? ''));
+    let n34 = w27<(if false then n33 else null) ?? n33>;
+    let n35 = q24((if true then null else 10) ?? (if true then n33 else null) ?? n33, !false);
+    let n36 = k11(if n35 then -7 else n33);
+    let n37 = k11(n34(7));
+    let n38 = q24((if false then 12 else null) ?? 10, { x: n37, y: n36 } < { x: 0, y: -7 });
+    let n40 = match n36 {
+        case 1 => sync {
+            let n39 = k11((if n38 then -2 else null) ?? n37);
+            return [n32, n32]->join<'-'>;
+        }
+        case -1 => 'v={:.3f}{},'->format<1.0, true>
+        case 10 => u21(null, n32)
+        case _ => n32 +''
+    };
+    let n41 = q24(2 % 10, true || n38);
+    let n49 = ((loop s44 = [-0.5, 10.0], c45 = (if n41 then false else n35) for q46 in ((if false then [n35] else null) ?? (if false then null else [true, false, true]) ?? [n41, n41]) while (10 != n37) do ((if false then s44 else null) ?? [1.0], true && true)).0)->reduce<func (p42: bool, p43: float) => bool {
+        return false;
+    }, u21(null, 'b') >= ([n38, false, n38, n35]->reduce<func (p47: string, p48: bool) => string {
+        return n32;
+    }, ''>)>;
+    func g50(a51: int, a52: bool) => int {
+        return match n40 {
+            case 'yz' => ((if true then n36 else n36)- (if n35 then n37 else n36)) % 7
+            case _ => n34((0- n36) % 997)
+        };
+    };
+    if n35 || false then sync {
+        if ((-3) <= n37) & ({ x: n36, y: n36 } < { x: -7, y: n37 }) then sync {
+            let o53: float? = null;
+            if (loop s54 = 3.0, c55 = (if n38 then 0 else n36) for q56 in [-1] while ((if n35 then n35 else null) ?? false) do (s54, 0)).0 < (if n41 then 0.25 else 4.75) then k11(n36);
+            let n58 = (n37, 5, n38);
+            null;
+        };
+        null;
+    } else sync {
+        if (loop s59 = { x: n33, y: -2 }, c60 = 0 while (c60 < 2) do (s59, c60 +1)).0 < (match n40 {
+            case 'x' => { x: n36, y: n33 }
+            case 'b' => { x: n33, y: n36 }
+            case 'ab' => { x: n33, y: n36 }
+            case _ => { x: n33, y: n36 }
+        }) then sync {
+            let n61 = w27<n34(n33)>;
+            var v62 = -7;
+            null;
+        } else sync {
+            let o63: float? = if true && n35 then if false then 0.25 else 1.0 else null;
+            null;
+        };
+        let n64 = q24(n33 % 3, (if false then n38 else null) ?? (if n38 then n38 else null) ?? false);
+        let n65 = k11(if n49 then n33 else -3);
+        null;
+    };
+    println('L2 {}'->format<n32>);
+    println('L3 {}'->format<n33>);
+    println('L4 {}'->format<n35>);
+    println('L5 {}'->format<n36>);
+    println('L6 {}'->format<n37>);
+    println('L7 {}'->format<n41>);
+    println('L8 {}'->format<n49>);
+    return 0;
+}

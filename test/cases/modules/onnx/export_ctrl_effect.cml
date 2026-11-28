@@ -1,12 +1,11 @@
 /**
- * An effect that is only on the control path of the exported function: the
+ * An effect that is only on the control path of the translated program: the
  * println of a sync callee runs for its effect, its value reaches no output.
  * An ONNX model cannot print, so the export is refused at the println (it must
- * not write a model that silently lacks it).
+ * not write a model that silently lacks it). The command line hands the pass
+ * the program, and `main` is that program.
  */
 
-import { get_env } from env
-import { export_model } from onnx
 import { reshape, relu } from tensor
 
 func scaled(t: f32[...]) => f32[...] sync {
@@ -18,9 +17,6 @@ func noisy(t: f32[...]) => f32[...] sync {
     return scaled(t) + 1.0
 }
 
-func main() => void! sync {
-    let x = reshape<[4]>([1.0, -2.0, 3.0, 0.5] as f32[])
-    export_model<out: get_env('ONNX_OUT') ?? ''>(func (t: f32[...]) => f32[...] {
-        noisy(t)
-    }, x)
+func main(x: f32[4]) => f32[...] sync {
+    return noisy(x)
 }

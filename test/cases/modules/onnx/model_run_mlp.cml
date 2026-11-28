@@ -1,0 +1,62 @@
+/**
+ * Running a model computes what its function computes: the same two-layer MLP, once called
+ * directly and once through `model` and `run`. The weights are captured, so the model holds them
+ * as initializers and the input is the only thing handed over.
+ *
+ * The program prints the three readings in order -- the direct call, the run, and a second run of
+ * the same model -- and the plan's verify_script compares them at 1e-5 relative (the matrix
+ * multiply accumulates in a different order inside the runtime) and requires the two runs to be
+ * equal, because the runtime's determinism is a promise of the runtime while the equivalence of
+ * two implementations is a promise of neither.
+ */
+
+import { model, run } from onnx
+import { reshape, relu } from tensor
+
+type Layer = { w: f32[...], b: f32[...] }
+
+with <l1: Layer, l2: Layer>
+func mlp(x: f32[...]) => f32[...] {
+    let h = relu(x @ l1.w + l1.b)
+    return h @ l2.w + l2.b
+}
+
+func main() => string! sync {
+    let l1 = { w: reshape<[2, 2]>([1.0, 0.5, 0.25, 1.5] as f32[]), b: reshape<[2]>([0.1, -0.2] as f32[]) }
+    let l2 = { w: reshape<[2, 1]>([1.0, -1.0] as f32[]), b: reshape<[1]>([0.05] as f32[]) }
+    let x = reshape<[1, 2]>([1.0, 2.0] as f32[])
+    let direct = mlp<l1, l2>(x)
+    let a = direct[0]
+    println(a)
+    return match model(func (v: f32[...]) => f32[...] { mlp<l1, l2>(v) }, x) {
+        case error e => {
+            println(e)
+            return 'model failed'
+        }
+        case m => {
+            return match x->run<model: m> {
+                case error e1 => {
+                    println(e1)
+                    return 'first run failed'
+                }
+                case y => {
+                    let b = y[0]
+                    println(b)
+                    return match x->run<model: m> {
+                        case error e2 => {
+                            println(e2)
+                            return 'second run failed'
+                        }
+                        case again => {
+                            let c = again[0]
+                            println(c)
+                            println(if a > b then a - b else b - a)
+                            println(if b > c then b - c else c - b)
+                            return 'readings printed'
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

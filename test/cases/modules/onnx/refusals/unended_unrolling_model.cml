@@ -1,0 +1,31 @@
+/**
+ * The same recursion as `unended_unrolling.cml`, as the **function the exporter is asked for**:
+ * `main` takes the model input, so `onnx::export_model` translates it and writes the file. There
+ * is no call to `export_model` anywhere in this program -- the export is the plan's stage, which
+ * is the whole point of the migration.
+ *
+ * The pair exists because one source cannot serve both entrances: the runnable form needs a
+ * `main` with no arguments, and the exported form needs a `main` that takes the model's input.
+ * Split into two files, each keeps its own assertion instead of one being weakened to fit both.
+ */
+import { reshape, sum, tanh } from tensor
+
+type P = { w: f32[...] }
+
+func weights() => f32[...] {
+    let w: f32[] = [0.5, -0.25, 0.1, 0.3]
+    return reshape<[2, 2]>(w)
+}
+
+with <m: P>
+func walk(h: f32[...], k: int) => f32[...] {
+    return if k >= 6 | sum(h * h) < 1.0 then h else walk<m>(tanh(h @ m.w) * 0.3 + h * 0.6, k + 1)
+}
+
+func mk() => P {
+    return { w: weights() }
+}
+func main(x: f32[2, 2]) => f32[2, 2] {
+    let m = mk()
+    return (walk<m>(x, 0)) as f32[2, 2]
+}

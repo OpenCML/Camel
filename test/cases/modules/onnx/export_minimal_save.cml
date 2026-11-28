@@ -1,0 +1,30 @@
+/**
+ * The same function as `export_minimal.cml`, saved from inside the program instead of by the pass:
+ * the program names the file and `save` writes what `model` read. Its pair is the case next door,
+ * and `pass_export.py` `bytes` compares the two files byte for byte -- one rule table, two doors.
+ 
+// This case asserts the `save` door, and is not migrated to the command-line stage form: a
+// stage-form failure is the export pass parsing a parameter or failing to write the file, while
+// this one is `save`'s own parameter check -- migrating it would delete an assertion, not move one.
+// This door is kept deliberately: the same function exported through `model(f, x)->save`
+// and through the `onnx::export_model` stage must write byte-identical files, so this door is the
+// thing the other one is compared against.*/
+
+import { get_env } from env
+import { model, save } from onnx
+import { reshape } from tensor
+
+func main() => string! sync {
+    let x = reshape<[2]>([1.0, 2.0] as f32[])
+    return match model(func (t: f32[2]) => f32[2] {
+        let k = reshape<[2]>([2.0, 2.0] as f32[])
+        t * k
+    }, x)->save<out: get_env('ONNX_OUT') ?? ''> {
+        case error e => {
+            return e
+        }
+        case v => {
+            return 'saved'
+        }
+    }
+}

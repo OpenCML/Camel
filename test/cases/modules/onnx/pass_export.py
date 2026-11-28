@@ -136,9 +136,12 @@ def equiv(out: Path) -> bool:
                     feeds[name] = np.array(trial, dtype=np.int64)
             ya, yb = a.run(None, feeds), b.run(None, feeds)
             for o, u, v in zip(a.get_outputs(), ya, yb):
-                same = bool(np.array_equal(u, v)) and u.dtype == v.dtype
-                same = same and u.tobytes() == v.tobytes()
                 diff = float(np.max(np.abs(u.astype(np.float64) - v.astype(np.float64)))) if u.shape == v.shape and u.size else 0.0
+                # The two routes must agree exactly, not within a tolerance: a model pair that
+                # differs semantically usually differs in the last digit of one output, and a
+                # tolerance would swallow exactly that.
+                same = bool(np.array_equal(u, v)) and u.dtype == v.dtype
+                same = same and u.tobytes() == v.tobytes() and diff == 0.0
                 print(
                     f"{program}: trial {trial} output {o.name} shape {list(u.shape)} "
                     f"array_equal {same} max|diff| {diff:.3e}"
@@ -146,6 +149,41 @@ def equiv(out: Path) -> bool:
                 ok &= same
     return ok
 
+
+# The two doors into one translation: the program the pass translates, and the program that saves
+# the same function from inside. Which door a caller uses must not decide which model it gets --
+# one rule table, not two -- so the two files are compared byte for byte.
+BYTE_PAIRS = [("export_minimal.cml", "export_minimal_save.cml")]
+
+
+def bytes_same(out: Path) -> bool:
+    import hashlib
+
+    ok = True
+    for program, saver in BYTE_PAIRS:
+        stem = Path(program).stem
+        by_save = out / f"{stem}.save.onnx"
+        by_pass = out / f"{stem}.pass.onnx"
+        proc = camel([rel(saver)], {"ONNX_OUT": str(by_save)})
+        if proc.returncode != 0 or not by_save.exists():
+            raise SystemExit(f"{saver}: save run failed:\n{proc.stdout}\n{proc.stderr}")
+        proc = camel([rel(program), *with_out(PIPELINE, by_pass)], {"ONNX_OUT": ""})
+        if proc.returncode != 0 or not by_pass.exists():
+            raise SystemExit(f"{program}: pipeline failed:\n{proc.stdout}\n{proc.stderr}")
+        a, b = by_save.read_bytes(), by_pass.read_bytes()
+        same = len(a) == len(b) and hashlib.sha256(a).digest() == hashlib.sha256(b).digest()
+        print(
+            f"two entries, one model: {hashlib.sha256(a).hexdigest()} {len(a)} bytes, "
+            f"byte-identical: {'PASS' if same else 'FAIL'}"
+        )
+        if not same:
+            first = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b)))
+            print(
+                f"{program}: pass wrote {hashlib.sha256(b).hexdigest()} {len(b)} bytes, "
+                f"first difference at byte {first}"
+            )
+        ok &= same
+    return ok
 
 def refuse(out: Path) -> bool:
     ok = True
@@ -195,6 +233,8 @@ def main() -> int:
         out.mkdir(parents=True, exist_ok=True)
         if mode == "equiv":
             ok = equiv(out)
+        elif mode == "bytes":
+            ok = bytes_same(out)
         elif mode == "refuse":
             ok = refuse(out)
         else:

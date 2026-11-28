@@ -1,0 +1,36 @@
+/**
+ * A model built for one shape, run on another: the argument is f32[3] where the model takes f32[2].
+ * The comparison happens before a tensor is made, so this is a diagnostic naming both sides and the
+ * program keeps running -- not a crash and not a failed call into the runtime.
+ */
+
+import { model, run } from onnx
+import { reshape } from tensor
+
+with <w: f32[2, 1]>
+func unit(x: f32[2]) => f32[1] {
+    return x @ w
+}
+
+func main() => string! sync {
+    let w = reshape<[2, 1]>([1.0, 1.0] as f32[])
+    let example = reshape<[2]>([0.3, -0.7] as f32[])
+    return match model(func (t: f32[2]) => f32[1] { unit<w>(t) }, example) {
+        case error e => {
+            return e
+        }
+        case m => {
+            let wrong = reshape<[3]>([1.0, 2.0, 3.0] as f32[])
+            return match wrong->run<model: m> {
+                case error e => {
+                    print(`refused ${e}`)
+                    return 'continued'
+                }
+                case y => {
+                    print(`ran ${y[0]}`)
+                    return 'the shape check did not refuse'
+                }
+            }
+        }
+    }
+}

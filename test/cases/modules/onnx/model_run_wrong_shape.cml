@@ -1,0 +1,29 @@
+/**
+ * `run` answers an error value when the arguments do not fit the model: the model here takes a
+ * `f32[1, 2]` and it is given a `f32[2]`, so the call is refused before a tensor is made. The
+ * program matches the error, so this is a value and not a diagnostic.
+ */
+
+import { model, run } from onnx
+import { reshape } from tensor
+
+func double2(v: f32[...]) => f32[...] {
+    return v * 2.0
+}
+
+func main() => string! sync {
+    let good = reshape<[1, 2]>([1.0, 2.0] as f32[])
+    let bad = reshape<[2]>([1.0, 2.0] as f32[])
+    return match model(func (v: f32[...]) => f32[...] { double2(v) }, good) {
+        case error e => { return e }
+        case m => {
+            return match bad->run<model: m> {
+                case error e => {
+                    println(e)
+                    return 'refused as a value'
+                }
+                case v => { return 'the wrong shape ran' }
+            }
+        }
+    }
+}

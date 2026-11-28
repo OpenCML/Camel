@@ -1,0 +1,41 @@
+/**
+ * A training step (with_grad + sgd) through a function with a custom derivative rule
+ * (#vjp): the exported gradient uses the rule, not the derivative of the body. For the example
+ * input Camel prints the loss 5.56157 and the updated w [[0.3799, -0.2188], [0.6391, 0.8194]],
+ * b [0.1628, -0.2505]; NumPy with the declared rule and the exported model on ONNX Runtime
+ * agree (checked by hand, artifacts: b2/probes/p11_vjp_step.cml).
+ */
+import { with_grad } from autodiff
+import { sgd } from nn
+import { vjp } from prelude
+import { reshape, sum, tanh, where } from tensor
+
+// A hard sign with a straight-through gradient scaled by 0.5: the rule, not the body, is what
+// the gradient uses.
+func hard_sign_rule(x: f32[...], dy: f32[...]) => f32[...] {
+    return dy * 0.5
+}
+
+#vjp(hard_sign_rule)
+func hard_sign(x: f32[...]) => f32[...] {
+    return where(x > 0.0, x * 0.0 + 1.0, x * 0.0 - 1.0)
+}
+
+type P = { w: f32[...], b: f32[...] }
+
+with <m: P>
+func loss(x: f32[...]) => float {
+    let h = hard_sign(x @ m.w + m.b)
+    return float(sum(tanh(h + x @ m.w) * h))
+}
+
+func step(m: P, x: f32[...]) => (float, P) {
+    let vg = with_grad(loss)<m>(x)
+    return (vg.0, sgd(m, vg.1, 0.1))
+}
+
+func main(w: f32[2, 2], b: f32[2], x: f32[3, 2]) => (float, f32[2, 2], f32[2]) {
+    let m = { w: w, b: b }
+    let r = step(m, x)
+    return (r.0, (r.1.w) as f32[2, 2], (r.1.b) as f32[2])
+}

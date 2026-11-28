@@ -1,23 +1,12 @@
 /**
- * The export request that gives `out` and `target` and skips the parameter between them: a
- * named argument jumps over a parameter that has a default (the `dynamic_axes` of the
- * declaration keeps its default, so no axis is left dynamic).
+ * The stage form that gives `target` and skips `dynamic_axes`: a named parameter jumps over one that has a default, and the model the pass writes is the one the request asked for. The program
+ * is the function the model is made of -- the export pass translates `main` itself -- so there is
+ * one translation path, and the command line is the only place an export is asked for.
  */
 
-import { get_env } from env
-import { export_model } from onnx
 import { reshape } from tensor
 
-func f(x: f32[2, 2]) => f32[2, 2] {
-    return x * 2.0
+func main(input: f32[2, 2]) => f32[2, 2] {
+    return input * 2.0
 }
 
-func main() => string! sync {
-    let x = reshape<[2, 2]>([1.0, 2.0, 3.0, 4.0] as f32[])
-    return match export_model<out: get_env('ONNX_OUT') ?? '', target: 'none'>(f, x) {
-        case error e => {
-            return e
-        }
-        case v => 'exported'
-    }
-}
