@@ -408,15 +408,18 @@ static_assert(std::is_trivially_copyable_v<GCLoopBody>);
 /// reduction is not part of this step (`reduce` stays a LOOP until the owner settles whether it is
 /// a separate name or an `assoc` declaration on the element function).
 enum class EachJoin : uint8_t {
-    /// Position i of the value is round i's result (`map`).
+    /// Position i of the value is round i's result (`map`, `[e for x in xs]`).
     Position = 0,
-    /// The rounds whose verdict holds keep their position and their order (`filter`).
+    /// The results of the rounds whose condition holds, in the rounds' order -- the `if` of a
+    /// comprehension (`[e for x in xs if c]`); `filter` is the case `e = x`. A round whose
+    /// condition does not hold runs no body and contributes nothing.
     Keep = 1,
 };
 
 /// Payload of an EACH node in a frozen graph: how its rounds join. The iteration space is the
 /// node's normal inputs and the body is its body *region* (GCRegionKind::EachBody), so the node
-/// names no graph and the payload is one byte of meaning in a fixed-size record.
+/// names no graph and the payload is one byte of meaning in a fixed-size record. The condition,
+/// when\n/// the repetition has one, is a region of the same graph (GCRegionKind::EachCond).
 struct GCEachRef {
     EachJoin join      = EachJoin::Position;
     uint8_t reserved0  = 0;
@@ -536,6 +539,7 @@ enum class GCRegionKind : uint8_t {
     Inline   = 4,   // the body of a function inlined here: inlineOf, called at callSite
     Block    = 5,   // a block that carries tags or a decorator
     EachBody = 6,   // the body of an EACH node (owner): one round of it
+    EachCond = 7,   // the condition of an EACH node (owner): the `if` of a comprehension
     Dead     = 255, // the place of a region a rewrite removed (ids are not reused)
 };
 

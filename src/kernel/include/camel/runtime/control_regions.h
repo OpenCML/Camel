@@ -37,7 +37,8 @@ class ControlRegions {
 
     /// Some branch, loop or EACH of the graph has a region.
     bool any() const {
-        return !tree_->arms.empty() || !tree_->loops.empty() || !tree_->eaches.empty();
+        return !tree_->arms.empty() || !tree_->loops.empty() || !tree_->eaches.empty() ||
+               !tree_->eachConds.empty();
     }
     /// The innermost control region around `node`; 0 when it is in none.
     uint32_t controlOf(gc_node_ref_t node) const {
@@ -81,6 +82,11 @@ class ControlRegions {
     uint32_t eachBodyOf(gc_node_ref_t each) const {
         const auto it = tree_->eaches.find(each);
         return it == tree_->eaches.end() ? 0 : it->second;
+    }
+    /// The EachCond region of the EACH node `each`; 0 where it has none (an EACH without an `if`).
+    uint32_t eachCondOf(gc_node_ref_t each) const {
+        const auto it = tree_->eachConds.find(each);
+        return it == tree_->eachConds.end() ? 0 : it->second;
     }
     /// The arm of `brch` that the control region `control` lies in, -1 for none.
     int64_t armOf(uint32_t control, gc_node_ref_t brch) const {

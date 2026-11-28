@@ -2,7 +2,7 @@ id = "opt.each_node"
 order = 324
 tier = "fast"
 tags = ["feat", "opt", "validation", "each"]
-desc = "The EACH node's first two steps (internal/plans/2026-11-28-each-node.cn.md): the node kind, its body region, the payload of the join mode and its place in the three documents a reader compares; the commit refusing a write to a shared resource in its body because the rounds have no order against each other; and, on the node VM, both ways the rounds join -- a Position join that collects the rounds' results by position and a Keep join that keeps the elements the rounds' verdicts hold."
+desc = "The EACH node's first three steps (internal/plans/2026-11-28-each-node.cn.md): the node kind, its body region and its condition region, the payload of the join mode and its place in the three documents a reader compares; the commit refusing a write to a shared resource in its body because the rounds have no order against each other; and, on the node VM, both ways the rounds join -- a Position join that collects the rounds' results by position and a Keep join that keeps the results of the rounds whose condition holds."
 
 # No front end builds an EACH yet -- the comprehensions that will are step 3 and the library is step 5
 # -- so the test is the one producer: `test::each_node` drafts the node on a graph of the case through
@@ -10,7 +10,9 @@ desc = "The EACH node's first two steps (internal/plans/2026-11-28-each-node.cn.
 # the DOT form, and then commits a second draft whose body writes the shared console: the commit must
 # refuse it, in the order reading's words, with the write's position. The statements it adds print the
 # values the two repetitions produce, so the last test runs the same program on `std::nvm`: the
-# collected array and the kept one are the whole reading of step 2.
+# collected array and the kept one are the whole reading of steps 2 and 3. The two repetitions are
+# `[x * 2 for x in [1, 2, 3, 4]]`, which collects 2, 4, 6, 8, and the same with an `if x > 2`, which
+# keeps 6 and 8 -- the round's *result*, not the element it stood for.
 [defaults]
 kind = "behavior"
 case = "../../../cases/smoke/core/prl_scheduler.cml"
@@ -20,15 +22,15 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 
 [[tests]]
 name = "node_body_and_documents"
-desc = "The EACH node commits, survives into the published graph, and the three documents name it: the JSON forms by its kind and by the body region's kind, the DOT form by its type."
+desc = "The EACH node commits, survives into the published graph, and the three documents name it: the JSON forms by its kind and by its two regions' kinds (the condition of the repetition with an `if`, the body of both), the DOT form by its type."
 args = ["${case}", "test::each_node", "std::nop"]
-expect_stdout_contains = ["EACH_COMMIT accepted", "EACH_JGIR", "EACH_CANONICAL", "EACH_DOT", "each_body"]
+expect_stdout_contains = ["EACH_COMMIT accepted", "EACH_JGIR", "EACH_CANONICAL", "EACH_DOT", "each_body", "each_cond"]
 
 [[tests]]
 name = "both_joins_run_on_nvm"
-desc = "Both joins have a path through the plan and both produce their value: the Position join collects 2, 4, 6, 8 by position and the Keep join keeps 3 and 4, which are the verbs map and filter of [1, 2, 3, 4]. The plan's line per repetition says the body's nodes are one range that ends at the node."
+desc = "Both joins have a path through the plan and both produce their value: the Position join collects 2, 4, 6, 8 by position, and the Keep join -- whose rounds are decided by an `if` -- keeps 6 and 8, the results of the rounds where the element was greater than 2. The plan's line per repetition says the condition's nodes and the body's nodes are one range that ends at the node, and that only the second repetition has a condition."
 args = ["${case}", "test::each_node", "std::nvm"]
-expect_stdout_contains = ["EACH_PLAN 0 join=1 iterates=1", "EACH_PLAN 1 join=2 iterates=1", "body=[3,6)", "body=[9,12)", "[2, 4, 6, 8]", "[3, 4]", "prl_scheduler a=25 b=36 sum=61"]
+expect_stdout_contains = ["EACH_PLAN 0 join=1 cond=0 iterates=1", "EACH_PLAN 1 join=2 cond=1 iterates=1", "body=[3,6)", "body=[12,15)", "[2, 4, 6, 8]", "[6, 8]", "prl_scheduler a=25 b=36 sum=61"]
 expect_output_not_contains = ["EACH_COMMIT refused"]
 
 [[tests]]

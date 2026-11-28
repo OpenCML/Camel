@@ -287,8 +287,15 @@ std::string dumpJsonRuntimeGraph(
         const uint32_t bodyAttrs =
             g->regionCount() > 0 ? g->region(0)->attrs : camel::core::attr::kNoAttrs;
         if (g->regionCount() > 1 || bodyAttrs != camel::core::attr::kNoAttrs) {
-            static const char *const kRegionKinds[] =
-                {"body", "arm", "loop_cond", "loop_body", "inline", "block", "each_body"};
+            static const char *const kRegionKinds[] = {
+                "body",
+                "arm",
+                "loop_cond",
+                "loop_body",
+                "inline",
+                "block",
+                "each_body",
+                "each_cond"};
             json regions = json::array();
             if (bodyAttrs != camel::core::attr::kNoAttrs) {
                 regions.push_back(

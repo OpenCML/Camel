@@ -4,6 +4,11 @@
 计划页 `internal/plans/2026-11-28-each-node.cn.md` 第 2 步；决策者口径：给 `ExecLoop` 加
 `join`（`Loop`/`Position`/`Keep`）与"值是数组本身、不是 state+数组"的标记，**不新增** `ExecEach`。
 
+> **后续改动（2026-11-29）**：第 3 步的前半重写了本步 `Keep` 的用例与规则——`Keep` 追加的是
+> **本轮结果**，不是被迭代的元素。本页记录的 `EACH_PLAN 1 … body=[9,12)`、`[3, 4]`、
+> `printed=9,15`、`write=16` 都是重写**之前**的读数；现状见
+> [`2026-11-28-each-node-step3-cond.cn.md`](2026-11-28-each-node-step3-cond.cn.md)。
+
 ## 做了什么
 
 - **模型**（`exec_plan.h`）：`ExecLoop::Join`（`Loop=0`、`Position=1`、`Keep=2`）与

@@ -228,6 +228,8 @@ enum class RegionKind : std::uint8_t {
     LoopBody = 3,
     /// The body of an EACH: one round of a repetition whose rounds have no order between them.
     EachBody = 4,
+    /// The condition of an EACH: which rounds the value keeps (`[e for x in xs if c]`).
+    EachCond = 5,
 };
 
 /**

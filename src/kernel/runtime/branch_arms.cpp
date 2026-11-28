@@ -82,6 +82,8 @@ std::string describeControl(const GCGraph *graph, uint32_t control) {
         return std::format("the body of LOOP {} (region {})", region.owner, control);
     case GCRegionKind::EachBody:
         return std::format("the body of EACH {} (region {})", region.owner, control);
+    case GCRegionKind::EachCond:
+        return std::format("the condition of EACH {} (region {})", region.owner, control);
     default:
         return std::format("region {}", control);
     }
@@ -352,13 +354,19 @@ void validateRuntimeBranchArms(const Program &program, const GCGraph *graph) {
                     continue;
                 }
             }
-            // An EACH reads its body's result and the ports of its body: those run only while the
-            // rounds do, and the round is the node's own region (regionsOwnedBy,
-            // gc_graph_view.cpp). Nothing else of the body is reachable from the node -- an EACH
-            // value carries the rounds' results, not the body's nodes.
+            // An EACH reads its body's result, the verdict of its condition, and the ports of both:
+            // those run only while the rounds do, and a round is the node's own regions
+            // (regionsOwnedBy, gc_graph_view.cpp). Nothing else of either region is reachable from
+            // the node -- an EACH value carries the rounds' results, not the body's nodes. The
+            // condition is folded in here rather than given a case of its own: the rule it answers
+            // is the same one, and the reason it is exempt is the same -- a round's regions run
+            // only while the round does.
             if (graph->node(ref)->kind == GCNodeKind::Each) {
                 const GCRegion *part = graph->region(there);
-                if (part != nullptr && part->kind == GCRegionKind::EachBody && part->owner == ref) {
+                if (part != nullptr &&
+                    (part->kind == GCRegionKind::EachBody ||
+                     part->kind == GCRegionKind::EachCond) &&
+                    part->owner == ref) {
                     continue;
                 }
             }

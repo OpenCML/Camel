@@ -575,23 +575,32 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
             }
         }
 
-        // An EACH is one piece for the same reason: its body's nodes are one range that ends at the
-        // node (buildExecPlan requires that range), so what the body reads from outside -- and the
-        // round port, which is the node's with input and no node of the body -- is laid out before
-        // the range, never between the range and the node
-        // (internal/plans/2026-11-28-each-node.cn.md, step 2).
+        // An EACH is one piece for the same reason: its condition's nodes and its body's nodes are
+        // one range ending at the node (buildExecPlan requires that range), so what either region
+        // reads from outside -- and the round port, which is the node's with input and no node of a
+        // region
+        // -- is laid out before the range, never between the range and the node. The condition's
+        // nodes come first: a round runs the `if` before the body it decides on, and the plan's
+        // Test fires where the condition's nodes have run (ExecLoop::condEnd)
+        // (internal/plans/2026-11-28-each-node.cn.md, steps 2 and 3).
         if (const auto *node = graph->node(index);
             node && node->kind == camel::runtime::GCNodeKind::Each) {
-            uint32_t body     = regions.eachBodyOf(index);
-            const auto inBody = [&](gc_node_ref_t input) {
-                return body != 0 && regions.within(regions.controlOf(input), body);
+            const uint32_t body = regions.eachBodyOf(index);
+            const uint32_t cond = regions.eachCondOf(index);
+            const auto inPart   = [&](gc_node_ref_t input) {
+                const uint32_t control = regions.controlOf(input);
+                return (body != 0 && regions.within(control, body)) ||
+                       (cond != 0 && regions.within(control, cond));
             };
-            if (body != 0) {
-                for (gc_node_ref_t n : subtreeOf(body)) {
+            for (const uint32_t part : {cond, body}) {
+                if (part == 0) {
+                    continue;
+                }
+                for (gc_node_ref_t n : subtreeOf(part)) {
                     for (auto inputs :
                          {graph->ctrlInputsOf(n), graph->normInputsOf(n), graph->withInputsOf(n)}) {
                         for (gc_node_ref_t input : inputs) {
-                            if (!inBody(input)) {
+                            if (!inPart(input)) {
                                 visit(input);
                             }
                         }
@@ -599,12 +608,12 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
                 }
             }
             for (gc_node_ref_t input : graph->ctrlInputsOf(index)) {
-                if (!inBody(input)) {
+                if (!inPart(input)) {
                     visit(input);
                 }
             }
             for (const camel::runtime::GCGraphSyncEdge &edge : graph->syncPredsOf(index)) {
-                if (!inBody(edge.pred)) {
+                if (!inPart(edge.pred)) {
                     visit(edge.pred);
                 }
             }
@@ -612,15 +621,18 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
                 visit(input);
             }
             for (gc_node_ref_t input : graph->withInputsOf(index)) {
-                if (!inBody(input)) {
+                if (!inPart(input)) {
                     visit(input);
                 }
             }
-            if (body != 0) {
-                for (gc_node_ref_t n : ownOf(body)) {
+            for (const uint32_t part : {cond, body}) {
+                if (part == 0) {
+                    continue;
+                }
+                for (gc_node_ref_t n : ownOf(part)) {
                     visit(n);
                 }
-                for (gc_node_ref_t n : subtreeOf(body)) {
+                for (gc_node_ref_t n : subtreeOf(part)) {
                     visit(n);
                 }
             }

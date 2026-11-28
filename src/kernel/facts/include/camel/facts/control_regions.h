@@ -57,6 +57,10 @@ struct ControlRegionTree {
     /// of that region, laid out as one range that ends at the node
     /// (internal/plans/2026-11-28-each-node.cn.md, step 2).
     std::unordered_map<std::uint32_t, std::uint32_t> eaches;
+    /// The EachCond region of an EACH node (0 where it has none): the region whose nodes decide
+    /// which rounds the value keeps, run before the body of the round
+    /// (internal/plans/2026-11-28-each-node.cn.md, step 3).
+    std::unordered_map<std::uint32_t, std::uint32_t> eachConds;
 
     bool operator==(const ControlRegionTree &) const = default;
 };

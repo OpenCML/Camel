@@ -406,6 +406,9 @@ RegionRecord FrozenGraphAdapter::region(RegionId id) const {
     case camel::runtime::GCRegionKind::EachBody:
         record.kind = RegionKind::EachBody;
         break;
+    case camel::runtime::GCRegionKind::EachCond:
+        record.kind = RegionKind::EachCond;
+        break;
     case camel::runtime::GCRegionKind::Root:
     case camel::runtime::GCRegionKind::Inline:
     case camel::runtime::GCRegionKind::Block:
@@ -510,8 +513,18 @@ std::vector<RegionId> FrozenGraphAdapter::regionsOwnedBy(NodeRef ref) const {
         break;
     }
     case GCNodeKind::Each: {
-        // An EACH owns one region, its body, so the list has at most one entry and no order to put
-        // it in (an arm's list is put in arm order; a body has no index of its own to sort by).
+        // An EACH owns one body and, when it has an `if`, one condition. The condition comes first,
+        // as a LOOP's does: a round runs it before the body, and the list is read in that order by
+        // everything that asks which regions a node owns (a turn's list is an arm's; a body has no
+        // index of its own to sort by, so the order here is the order the round runs them).
+        for (std::uint32_t id = 0; id < graph_.regionCount(); ++id) {
+            const camel::runtime::GCRegion *part = graph_.region(id);
+            if (part != nullptr && part->kind == camel::runtime::GCRegionKind::EachCond &&
+                part->owner == static_cast<camel::runtime::gc_node_ref_t>(ref)) {
+                owned.push_back(static_cast<RegionId>(id));
+                break;
+            }
+        }
         for (std::uint32_t id = 0; id < graph_.regionCount(); ++id) {
             const camel::runtime::GCRegion *part = graph_.region(id);
             if (part != nullptr && part->kind == camel::runtime::GCRegionKind::EachBody &&

@@ -276,13 +276,14 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
         // A loop is its regions (design principles 3.10): a LOOP node without a body region is not
         // a loop this plan can run, and there is no other form for it to be. The two regions come
         // back from `regionsOwnedBy`, and which is which is on each region's own record; a region
-        // the graph does not have is 0, as `loopRegionOf` answered one. An EACH owns one region,
-        // its body.
+        // the graph does not have is 0, as `loopRegionOf` answered one. An EACH owns a body and,
+        // when its comprehension wrote an `if`, a condition.
         uint32_t condRegion = 0;
         uint32_t bodyRegion = 0;
         for (const camel::graph::RegionId owned : view.regionsOwnedBy(ref)) {
             const camel::graph::RegionRecord record = view.region(owned);
-            if (record.kind == camel::graph::RegionKind::LoopCond) {
+            if (record.kind == camel::graph::RegionKind::LoopCond ||
+                record.kind == camel::graph::RegionKind::EachCond) {
                 condRegion = owned;
             } else if (record.kind == camel::graph::RegionKind::LoopBody) {
                 bodyRegion = owned;
@@ -299,12 +300,13 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
         ExecLoop loop;
         loop.position = li;
         if (each) {
-            // An EACH: the record a LOOP uses, with no state and no condition, and the join its
-            // payload names. The rounds' results fill the node's value instead of carrying it.
+            // An EACH: the record a LOOP uses, with no state and -- when its comprehension wrote an
+            // `if` -- a condition region of its own, and the join its payload names. The rounds'
+            // results fill the node's value instead of carrying it.
             loop.join     = graph.eachBodyOf(ref).join == EachJoin::Keep ? ExecLoop::Join::Keep
                                                                          : ExecLoop::Join::Position;
             loop.iterates = true;
-            loop.hasCond  = false;
+            loop.hasCond  = condRegion != 0;
         } else {
             // The form of the loop is one record, not three accessors (LoopForm).
             const camel::graph::LoopForm form = view.loopFormOf(ref);
@@ -385,6 +387,13 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
             // index: the second port, which the round binds from its round number.
             const std::span<const gc_node_ref_t> ports = view.regionParameters(bodyRegion);
             loop.indexPortSlot = ports.size() > 1 ? dataIndexOf(graph, ports[1]) : 0;
+            // An EACH's condition has ports of its own and the round binds them from its element
+            // and its round number, not from a state it does not have: the count is what says where
+            // the body's ports begin in `plan.loopSlots` (loop_frame.h, `bindEachRound`).
+            if (loop.hasCond) {
+                loop.condPortCount =
+                    static_cast<uint32_t>(view.regionParameters(condRegion).size());
+            }
         }
         // The ranges: the nodes of the condition, then those of the body, then the LOOP node.
         uint32_t condFirst = li, condLast = li, bodyFirst = li, bodyLast = li;

@@ -2037,6 +2037,7 @@ uint32_t judgedRegionOf(const GCGraph &graph, uint32_t region) {
         case GCRegionKind::LoopCond:
         case GCRegionKind::LoopBody:
         case GCRegionKind::EachBody:
+        case GCRegionKind::EachCond:
             return at;
         default:
             break;
@@ -2306,7 +2307,8 @@ std::optional<CommitViolation> orderIncomplete(
 
 /// The order question read where the graph itself says the order is missing: an EACH node's rounds
 /// run with no order against each other (internal/plans/2026-11-28-each-node.cn.md), so a write to
-/// a shared resource in its body is the same access in every round with nothing between the rounds
+/// a shared resource in its body -- or in its condition, which runs in every round too -- is the
+/// same access in every round with nothing between the rounds
 /// to order them -- no data edge, no sync edge, no order edge and no GATE input can make round i
 /// wait for round j, because which round is "first" is not written down. The commit therefore
 /// refuses the access itself rather than a pair: the second access is the same node, and pairing it
@@ -2332,9 +2334,11 @@ std::optional<CommitViolation> eachBodyWrite(
             continue;
         }
         const GCRegion *one = graph.region(region);
-        if (one == nullptr || one->kind != GCRegionKind::EachBody) {
+        if (one == nullptr ||
+            (one->kind != GCRegionKind::EachBody && one->kind != GCRegionKind::EachCond)) {
             continue;
         }
+        const bool inCondition = one->kind == GCRegionKind::EachCond;
         for (const NodeAccess &access : accesses.accesses) {
             if (access.mode == AccessMode::Read) {
                 continue;
@@ -2346,14 +2350,16 @@ std::optional<CommitViolation> eachBodyWrite(
                 .second = ref,
                 .origin = graph.nodeOrigin(ref),
                 .text   = std::format(
-                    "{}, in the body of an EACH of graph '{}', writes ({}): the rounds of an EACH "
+                    "{}, in the {} of an EACH of graph '{}', writes ({}): the rounds of an EACH "
                     "have no order against each other, so this one access is the same access in "
                     "every round and no data edge, sync edge, order edge or region's GATE input "
-                    "could make one round wait for another -- the body may read a shared resource "
+                    "could make one round wait for another -- the {} may read a shared resource "
                     "but not write it",
                     namedNode(program, graph, ref),
+                    inCondition ? "condition" : "body",
                     graph.name(),
-                    nodeAccessText(access)),
+                    nodeAccessText(access),
+                    inCondition ? "condition" : "body"),
             };
         }
     }

@@ -87,6 +87,35 @@ CAMEL_ALWAYS_INLINE slot_t loopStateComponent(
     return loopStateComponent(loopShapeOf(loop), frame.get<slot_t>(loop.stateSlot), j);
 }
 
+/// Gives the ports at `loop.slots[first ..< first + count]` the values of one round of an EACH: the
+/// element the round stands for, then — when the part declares it — the round's number.
+///
+/// An EACH has no state to hand over, so its condition's ports cannot be bound the way a LOOP's are
+/// (`bindLoopState`): they are the round's own values, and which round is the one they name is the
+/// caller's answer. The condition's ports are bound at the start of a round -- when the loop
+/// starts, and again where a round ends, because a round after the first resumes at the condition
+/// and `loopBegin` is not run again. The body's ports are bound by `loopTest`, after the `if` said
+/// the round's result is kept (internal/plans/2026-11-28-each-node.cn.md, step 3).
+CAMEL_ALWAYS_INLINE void bindEachRound(
+    camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop, size_t round,
+    uint32_t first, uint32_t count) {
+    if (count == 0) {
+        return;
+    }
+    ::Array *array = frame.get<::Array *>(loop.iterableSlot);
+    requireFirstDimension(array, loop.origin);
+    if (round >= array->size()) {
+        // The rounds are over: the test that follows reports it, and there is no element to bind.
+        return;
+    }
+    frame.set(
+        loop.slots[first],
+        loopRoundValue(array, round, frame.typeAt<camel::core::type::Type>(loop.slots[first])));
+    if (count > 1) {
+        frame.set(loop.slots[first + 1], camel::core::rtdata::toSlot(static_cast<int64_t>(round)));
+    }
+}
+
 /// Gives the ports at loop.slots[first ..< first + k] the values of the state.
 ///
 /// This runs twice a round (the ports of the body after the test, those of the condition after
@@ -144,9 +173,13 @@ startEachValue(camel::core::context::Frame &frame, const camel::runtime::ExecLoo
 }
 
 /// One round of an EACH ended: what the round's result does to the node's value. `Position` writes
-/// it at the round's own position; `Keep` appends the round's input element when the result is
-/// true, so the kept elements keep the order of the rounds they came from (both are rules about the
-/// result, and neither orders the rounds against each other).
+/// it at the round's own position; `Keep` appends it when the round's condition held, so the kept
+/// results keep the order of the rounds they came from (both are rules about the result, and
+/// neither orders the rounds against each other). What `Keep` appends is the round's *result*, not
+/// the element the round stood for: `[e for x in xs if c]` keeps `e`, and only for a `filter`
+/// (`[x for x in xs if p(x)]`) are the two the same value
+/// (docs/design/repetition/README.cn.md,
+/// "按位置保留：留下条件为真的那几轮的结果，保持原来的顺序，对应带 `if` 的推导式").
 inline void joinEachRound(
     camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop, int64_t round) {
     const auto *arrayType = frame.typeAt<camel::core::type::ArrayType>(loop.stateSlot);
@@ -157,8 +190,8 @@ inline void joinEachRound(
     // from the array type the way every other write of a value does.
     if (loop.join == camel::runtime::ExecLoop::Join::Position) {
         value->setSlot(static_cast<uint64_t>(round), result, arrayType);
-    } else if (camel::core::rtdata::fromSlot<bool>(result)) {
-        value->appendSlot(frame.get<slot_t>(loop.slots[0]), arrayType);
+    } else {
+        value->appendSlot(result, arrayType);
     }
 }
 
@@ -171,6 +204,10 @@ inline void loopBegin(camel::core::context::Frame &frame, const camel::runtime::
     if (loop.join != camel::runtime::ExecLoop::Join::Loop) {
         frame.set(loop.roundSlot, camel::core::rtdata::toSlot(int64_t{0}));
         detail::startEachValue(frame, loop);
+        // The condition's ports name the first round: the round's element and its number, which the
+        // condition is about. A round after the first resumes at the condition without running this
+        // again, so `loopEnd` binds them there (bindEachRound).
+        detail::bindEachRound(frame, loop, 0, 0, loop.condPortCount);
         return;
     }
     detail::LoopFrameHost host{frame, loop};
@@ -197,16 +234,26 @@ inline void loopBegin(camel::core::context::Frame &frame, const camel::runtime::
 
 /// The condition (if any) has run: true when the loop stops (the round count becomes -1),
 /// else the ports of the body have the element and the state.
+///
+/// An EACH answers one question more: its condition decides whether *this round* produces a
+/// result, not whether the repetition goes on. A round whose `if` did not hold is skipped -- true
+/// is returned, so the interpreter jumps to the node that ends the round, and the round number is
+/// left as it is for `loopEnd` to move on by one -- and the body does not run, so an element
+/// expression that would fault is not evaluated for an element the value drops
+/// ([e for x in xs if c] evaluates `e` only where `c` holds).
 inline bool loopTest(camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop) {
     using camel::core::rtdata::fromSlot;
     using camel::core::rtdata::toSlot;
     const int64_t round = fromSlot<int64_t>(frame.get<slot_t>(loop.roundSlot));
     bool stop           = false;
     slot_t element      = NullSlot;
-    // The body's ports: the element first (when the loop iterates), then the k of the state.
+    // The body's ports: the element first (when the loop iterates), then the k of the state. An
+    // EACH's ports begin after its condition's -- the condition's are the round's element and
+    // number, bound before the condition ran (bindEachRound).
     const size_t k     = loop.stateCount;
-    const size_t first = k + (loop.hasCond ? k : 0);
-    if (loop.hasCond) {
+    const bool each    = loop.join != camel::runtime::ExecLoop::Join::Loop;
+    const size_t first = each ? loop.condPortCount : k + (loop.hasCond ? k : 0);
+    if (loop.hasCond && !each) {
         stop = !fromSlot<bool>(frame.get<slot_t>(loop.condResultSlot));
     }
     if (!stop && loop.iterates) {
@@ -251,6 +298,12 @@ inline bool loopTest(camel::core::context::Frame &frame, const camel::runtime::E
     }
     if (stop) {
         frame.set(loop.roundSlot, toSlot(int64_t{-1}));
+        return true;
+    }
+    if (each && loop.hasCond && !fromSlot<bool>(frame.get<slot_t>(loop.condResultSlot))) {
+        // The round's `if` did not hold: the round produces no result and its body does not run, so
+        // the interpreter jumps to the node that ends the round, which moves on to the next one.
+        // The round number stays as it is -- this is a round skipped, not the repetition stopped.
         return true;
     }
     if (loop.iterates) {
@@ -330,15 +383,21 @@ inline bool loopEnd(
         return false;
     }
     if (loop.join != camel::runtime::ExecLoop::Join::Loop) {
-        // An EACH's round: what the round's result does to the node's value, then the next round --
-        // there is no state to hand over and no condition to ask
-        // (internal/plans/2026-11-28-each-node.cn.md, step 2).
-        detail::joinEachRound(frame, loop, round);
+        // An EACH's round: what the round's result does to the node's value, then the next round.
+        // There is no state to hand over. A round whose condition did not hold was jumped over by
+        // `loopTest` and the body never ran, so there is no result to join: the condition's verdict
+        // is what says which of the two this round was.
+        if (!loop.hasCond || fromSlot<bool>(frame.get<slot_t>(loop.condResultSlot))) {
+            detail::joinEachRound(frame, loop, round);
+        }
         frame.set(loop.roundSlot, toSlot(round + 1));
         roundDone(loop, static_cast<size_t>(round + 1));
         if (camel::profile::enabledInline()) [[unlikely]] {
             camel::profile::loopRound(loop.origin);
         }
+        // The condition's ports name the next round: this is where a round after the first gets
+        // them, because it resumes at the condition without running `loopBegin` again.
+        detail::bindEachRound(frame, loop, static_cast<size_t>(round + 1), 0, loop.condPortCount);
         return true;
     }
     if (!loop.stateComponents) {

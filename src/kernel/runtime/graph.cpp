@@ -626,11 +626,13 @@ void validateRuntimeRegions(const GCGraph *graph) {
             bad("that names a node the graph does not have", r);
         }
         // The regions a node owns, and so the regions whose owner is not `kInvalidNodeRef`: a
-        // branch's arms, a loop's condition and body, and an EACH's body (which the node owns the
-        // way a LOOP owns its body -- the rounds are its, and so is the region they run in).
+        // branch's arms, a loop's condition and body, and an EACH's condition and body (which the
+        // node owns the way a LOOP owns its two -- the rounds are its, and so are the regions they
+        // run in).
         const bool control =
             region.kind == GCRegionKind::Arm || region.kind == GCRegionKind::LoopCond ||
-            region.kind == GCRegionKind::LoopBody || region.kind == GCRegionKind::EachBody;
+            region.kind == GCRegionKind::LoopBody || region.kind == GCRegionKind::EachBody ||
+            region.kind == GCRegionKind::EachCond;
         if (control != (region.owner != kInvalidNodeRef)) {
             bad("whose owner does not fit its kind", r);
         }

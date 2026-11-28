@@ -27,12 +27,14 @@ namespace camel::facts {
 namespace {
 
 bool isControl(camel::graph::RegionKind kind) {
-    // An EACH's body is a control region too: its rounds are the nodes of that region, and they run
-    // in the order the plan's events give them rather than in the graph's (internal/plans/
-    // 2026-11-28-each-node.cn.md, step 2 -- the plan keeps those nodes in one range that ends at
-    // the node, which is this tree's nesting read back).
+    // An EACH's condition and body are control regions too: its rounds are the nodes of those two
+    // regions, and they run in the order the plan's events give them rather than in the graph's --
+    // the condition first, then the test the `if` decides, then the body (internal/plans/
+    // 2026-11-28-each-node.cn.md, steps 2 and 3). The plan keeps each region's nodes in one range
+    // that ends at the node, which is this tree's nesting read back.
     return kind == camel::graph::RegionKind::Arm || kind == camel::graph::RegionKind::LoopCond ||
-           kind == camel::graph::RegionKind::LoopBody || kind == camel::graph::RegionKind::EachBody;
+           kind == camel::graph::RegionKind::LoopBody ||
+           kind == camel::graph::RegionKind::EachBody || kind == camel::graph::RegionKind::EachCond;
 }
 
 /// The control region around `control`, from the enclosing control of every region.
@@ -104,6 +106,9 @@ ControlRegionTree buildControlRegionTree(ReadLog &log, const graph::GraphView &v
             auto &parts =
                 tree.loops.try_emplace(region.owner, std::array<std::uint32_t, 2>{0, 0}).first->second;
             parts[region.kind == camel::graph::RegionKind::LoopCond ? 0 : 1] = r;
+        } else if (region.kind == camel::graph::RegionKind::EachCond) {
+            // An EachCond: the region whose nodes decide which rounds the value keeps.
+            tree.eachConds[region.owner] = r;
         } else {
             // An EachBody: one region, owned by the node whose rounds are its nodes.
             tree.eaches[region.owner] = r;
