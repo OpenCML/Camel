@@ -2546,6 +2546,8 @@ e56593d7ce52926e ok test/cases/consistency/new_values/dropped_foreach_lambda.cml
 1037d39dfc50c5c7 ok test/cases/consistency/new_values/dropped_if_arm.cml
 f333696142d02f3e ok test/cases/consistency/new_values/dropped_nested_block.cml
 81e291c7cf11572e ok test/cases/consistency/new_values/dropped_void_body.cml
+5cc49620aed840f8 ok test/cases/consistency/new_values/fannkuch_v1_original.cml
+1f91cd84eb0fd96f ok test/cases/consistency/new_values/loop_carried_counter.cml
 e5104cf865dd57a5 ok test/cases/consistency/new_values/macro_append.cml
 ff2b5624cddf20cf ok test/cases/consistency/new_values/peek.cml
 e9f9d3eed56881f7 ok test/cases/consistency/new_values/peek_loop.cml
