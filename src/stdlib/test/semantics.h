@@ -17,7 +17,7 @@
 
 #include "camel/execute/pass/opt.h"
 
-inline constexpr const char *kOperatorSemanticsTestPass = "test::operator_semantics";
+inline constexpr const char *kOperatorSemanticsTestPass = "test:operator_semantics";
 
 class OperatorSemanticsTestPass : public RuntimeGraphRewritePass {
   public:

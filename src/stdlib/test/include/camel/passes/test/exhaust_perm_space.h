@@ -6,7 +6,7 @@
 #pragma once
 #include "camel/execute/pass/opt.h"
 
-inline constexpr const char *kExhaustPermSpaceTestPass = "test::exhaust_perm_space";
+inline constexpr const char *kExhaustPermSpaceTestPass = "test:exhaust_perm_space";
 class ExhaustPermSpaceTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;

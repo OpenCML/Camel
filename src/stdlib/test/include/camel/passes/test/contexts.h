@@ -8,7 +8,7 @@
 #pragma once
 #include "camel/execute/pass/opt.h"
 
-inline constexpr const char *kContextsTestPass = "test::contexts";
+inline constexpr const char *kContextsTestPass = "test:contexts";
 class ContextsTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;

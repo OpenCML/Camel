@@ -15,7 +15,7 @@
 
 #include "camel/execute/pass/opt.h"
 
-inline constexpr const char *kTagsTestPass = "test::tags";
+inline constexpr const char *kTagsTestPass = "test:tags";
 
 class TagsTestPass : public RuntimeGraphRewritePass {
   public:

@@ -9,7 +9,7 @@
 #pragma once
 #include "camel/execute/pass/opt.h"
 
-inline constexpr const char *kEditRecordTestPass = "test::edit_record";
+inline constexpr const char *kEditRecordTestPass = "test:edit_record";
 class EditRecordTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;

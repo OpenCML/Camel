@@ -792,9 +792,9 @@ void OperatorTable::declareReadsTags(std::string_view uri, bool reads) {
 }
 
 void OperatorTable::recordPassKernel(
-    std::string_view pass, std::shared_ptr<const ::PassDescriptor> kernel) {
+    std::string_view operatorUri, std::shared_ptr<const ::PassDescriptor> kernel) {
     std::unique_lock lock(mutex_);
-    entries_[internLocked(pass)].passKernel = std::move(kernel);
+    entries_[internLocked(operatorUri)].passKernel = std::move(kernel);
 }
 
 std::shared_ptr<const ::PassDescriptor> OperatorTable::passKernelOf(OperId id) const {

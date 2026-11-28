@@ -365,7 +365,7 @@ bool TransformsModule::load() {
     descriptor.make = [](const context_ptr_t &ctx, const PassArgs &) {
         return std::make_unique<ReinterpPass>(ctx);
     };
-    registerModulePass("transforms::reinterp", std::move(descriptor));
+    registerModulePass("transforms:reinterp", std::move(descriptor));
     context_->registerExecutorFactory("transforms", [ctx = context_]() -> executor_ptr_t {
         return std::make_shared<TransformsExecutor>(ctx);
     });

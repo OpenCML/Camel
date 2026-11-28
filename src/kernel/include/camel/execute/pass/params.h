@@ -164,13 +164,15 @@ struct PassDescriptor {
 /// Wraps a factory of a pass without parameters.
 PassDescriptor passWithoutParameters(PassFactory factory);
 
-/// Registers the implementation of a pass under its function path (`<module>::<pass>`): the
-/// core's kernels under `std::`, a module's under its own name. The declaration of the pass, with
-/// its documentation and parameters, is the module's `.cml` file; the core registers its kernels
-/// through the same path. The kernel is recorded on the operator's entry
-/// (`OperatorTable::recordPassKernel`), so there is one table of what an operator is and no
-/// registry of implementations beside it.
-void registerModulePass(const std::string &path, PassDescriptor descriptor);
+/// Registers the implementation of a pass under the **operator's URI** (`std:opt`, `std:cxx::cse`,
+/// `tensor:fuse`), not the source name a pipeline writes: the name, documentation and parameters
+/// are the module's declaration, and the declaration is the one place a name and a URI meet
+/// (`#op('module:name')`). A pass no declaration covers -- a test-only pass, a pass written in
+/// Camel -- names its operator by its own `module:name`.
+///
+/// The kernel is recorded on the operator's entry (`OperatorTable::recordPassKernel`), so there is
+/// one table of what an operator is and no registry of implementations beside it.
+void registerModulePass(const std::string &operatorUri, PassDescriptor descriptor);
 
 /// The kernel recorded for the operator `pass`, or null when nothing registered one: the pass the
 /// operator names is a declaration the core has no implementation for.

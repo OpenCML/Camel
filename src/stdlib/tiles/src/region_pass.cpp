@@ -84,7 +84,7 @@ class RegionPass final : public RuntimeGraphRewritePass {
 };
 } // namespace
 void registerRegionPass(SegmentDeviceOps preferred) {
-    registerModulePass("tiles::compile", [preferred](const core::context::context_ptr_t &context) {
+    registerModulePass("tiles:compile", [preferred](const core::context::context_ptr_t &context) {
         return std::make_unique<RegionPass>(context, preferred);
     });
     // The pass reads the kernel, tile and permission facts of the nodes it compiles.

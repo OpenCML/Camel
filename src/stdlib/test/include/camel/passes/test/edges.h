@@ -6,24 +6,24 @@
 #pragma once
 #include "camel/execute/pass/opt.h"
 
-inline constexpr const char *kEdgesCycleTestPass         = "test::edges_cycle";
-inline constexpr const char *kEdgesTypeTestPass          = "test::edges_type";
-inline constexpr const char *kEdgesOkTestPass            = "test::edges_ok";
-inline constexpr const char *kCommitConflictTestPass     = "test::commit_conflict";
-inline constexpr const char *kCommitMergeTestPass        = "test::commit_merge";
-inline constexpr const char *kEdgesOrderOkTestPass       = "test::edges_order_ok";
-inline constexpr const char *kEdgesOrderPureTestPass     = "test::edges_order_pure";
-inline constexpr const char *kEdgesOrderScheduleTestPass = "test::edges_order_schedule";
-inline constexpr const char *kEdgesOrderSpliceTestPass   = "test::edges_order_splice";
-inline constexpr const char *kEdgesOrderReplaceTestPass  = "test::edges_order_replace";
-inline constexpr const char *kEdgesSyncGateTestPass      = "test::edges_sync_gate";
-inline constexpr const char *kEdgesSyncForkTestPass      = "test::edges_sync_fork";
-inline constexpr const char *kEdgesSyncForkGateTestPass  = "test::edges_sync_fork_gate";
-inline constexpr const char *kEdgesSyncCycleTestPass     = "test::edges_sync_cycle";
-inline constexpr const char *kEdgeUsersTestPass          = "test::edge_users";
-inline constexpr const char *kEdgesEditOnlyTestPass      = "test::edges_edit_only";
-inline constexpr const char *kEdgesCommitDiffTestPass    = "test::edges_commit_differential";
-inline constexpr const char *kEdgesDeliveryCheckTestPass = "test::edges_delivery_check";
+inline constexpr const char *kEdgesCycleTestPass         = "test:edges_cycle";
+inline constexpr const char *kEdgesTypeTestPass          = "test:edges_type";
+inline constexpr const char *kEdgesOkTestPass            = "test:edges_ok";
+inline constexpr const char *kCommitConflictTestPass     = "test:commit_conflict";
+inline constexpr const char *kCommitMergeTestPass        = "test:commit_merge";
+inline constexpr const char *kEdgesOrderOkTestPass       = "test:edges_order_ok";
+inline constexpr const char *kEdgesOrderPureTestPass     = "test:edges_order_pure";
+inline constexpr const char *kEdgesOrderScheduleTestPass = "test:edges_order_schedule";
+inline constexpr const char *kEdgesOrderSpliceTestPass   = "test:edges_order_splice";
+inline constexpr const char *kEdgesOrderReplaceTestPass  = "test:edges_order_replace";
+inline constexpr const char *kEdgesSyncGateTestPass      = "test:edges_sync_gate";
+inline constexpr const char *kEdgesSyncForkTestPass      = "test:edges_sync_fork";
+inline constexpr const char *kEdgesSyncForkGateTestPass  = "test:edges_sync_fork_gate";
+inline constexpr const char *kEdgesSyncCycleTestPass     = "test:edges_sync_cycle";
+inline constexpr const char *kEdgeUsersTestPass          = "test:edge_users";
+inline constexpr const char *kEdgesEditOnlyTestPass      = "test:edges_edit_only";
+inline constexpr const char *kEdgesCommitDiffTestPass    = "test:edges_commit_differential";
+inline constexpr const char *kEdgesDeliveryCheckTestPass = "test:edges_delivery_check";
 
 // Each adds nodes to the root graph, commits, and prints "EDGES accepted" or
 // "EDGES refused: <the commit's message>".

@@ -597,9 +597,10 @@ class OperatorTable {
     // beside the table. A reader that holds the operator id asks by id and does not spell the name
     // again. The entry keeps a handle, not a copy: the descriptor is made once, at registration.
 
-    /// Records the kernel of the pass registered as `pass`: the operator's name at the boundary
-    /// that read it (`registerModulePass`), filed on the operator's entry.
-    void recordPassKernel(std::string_view pass, std::shared_ptr<const ::PassDescriptor> kernel);
+    /// Records the kernel of the pass registered as `operatorUri`: the operator's URI (`std:opt`,
+    /// `std:cxx::cse`), the identity a call of the pass carries, filed on the operator's entry.
+    void
+    recordPassKernel(std::string_view operatorUri, std::shared_ptr<const ::PassDescriptor> kernel);
 
     /// The kernel recorded for the operator `id`, or null when nothing registered one: the
     /// operator is not a pass, or the pass it names has no implementation.

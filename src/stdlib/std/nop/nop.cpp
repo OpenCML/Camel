@@ -23,9 +23,9 @@ namespace {
 using camel::execute::makePass;
 using camel::execute::PassKernel;
 
-// The name is the pass's own (`NopPass::kName`): the question "does the pipeline end in the pass
-// that executes nothing" is answered for a pipeline before any pass is built, and it reads the name
-// from there, so this registration is not a second spelling of it.
-const PassKernel nopKernel(NopPass::kName, makePass<NopPass>());
+// The pass states its own name and URI (`NopPass::kName`, `NopPass::kUri`): the question "does the
+// pipeline end in the pass that executes nothing" is answered for a pipeline before any pass is
+// built and reads the name, and the kernel is filed under the URI the operator table holds.
+const PassKernel nopKernel(NopPass::kUri, makePass<NopPass>());
 
 } // namespace

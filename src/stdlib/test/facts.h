@@ -59,14 +59,14 @@
 
 #include "camel/execute/pass/opt.h"
 
-inline constexpr const char *kFactStoreTestPass = "test::facts";
+inline constexpr const char *kFactStoreTestPass = "test:facts";
 
-inline constexpr const char *kFactLoadRulesTestPass = "test::facts_load_rules";
+inline constexpr const char *kFactLoadRulesTestPass = "test:facts_load_rules";
 
-inline constexpr const char *kFactSeedTestPass    = "test::facts_seed";
-inline constexpr const char *kFactCheckTestPass   = "test::facts_check";
-inline constexpr const char *kFactPersistTestPass = "test::facts_persist";
-inline constexpr const char *kFactNodeTestPass    = "test::facts_node";
+inline constexpr const char *kFactSeedTestPass    = "test:facts_seed";
+inline constexpr const char *kFactCheckTestPass   = "test:facts_check";
+inline constexpr const char *kFactPersistTestPass = "test:facts_persist";
+inline constexpr const char *kFactNodeTestPass    = "test:facts_node";
 
 class FactStoreTestPass : public RuntimeGraphRewritePass {
   public:

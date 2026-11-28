@@ -268,7 +268,7 @@ void registerParamEchoTestPass() {
     descriptor.make = [](const core::context::context_ptr_t &ctx, const PassArgs &args) {
         return std::make_unique<ParamEchoTestPass>(ctx, args);
     };
-    registerModulePass("tensor::echo", std::move(descriptor));
+    registerModulePass("tensor:echo", std::move(descriptor));
 }
 
 } // namespace
@@ -281,10 +281,10 @@ void registerTensorPasses() {
     descriptor.make = [](const core::context::context_ptr_t &ctx, const PassArgs &args) {
         return std::make_unique<TensorFusePass>(ctx, args.getBool("safe_fp"));
     };
-    registerModulePass("tensor::fuse", std::move(descriptor));
+    registerModulePass("tensor:fuse", std::move(descriptor));
     // The declaration evaluator is a test (index_eval.h): it is reachable by name and in no default
     // pipeline, which is the whole switch.
-    registerModulePass("tensor::test_index_eval", [](const core::context::context_ptr_t &ctx) {
+    registerModulePass("tensor:test_index_eval", [](const core::context::context_ptr_t &ctx) {
         return std::make_unique<IndexEvalTestPass>(ctx);
     });
     registerParamEchoTestPass();

@@ -6,14 +6,14 @@
 #pragma once
 #include "camel/execute/pass/opt.h"
 
-inline constexpr const char *kSaturateTestPass     = "test::saturate";
-inline constexpr const char *kSaturateSafeTestPass = "test::saturate_safe";
-inline constexpr const char *kSaturateWideTestPass = "test::saturate_wide";
-inline constexpr const char *kSaturateOneRoundTestPass = "test::saturate_one_round";
+inline constexpr const char *kSaturateTestPass         = "test:saturate";
+inline constexpr const char *kSaturateSafeTestPass     = "test:saturate_safe";
+inline constexpr const char *kSaturateWideTestPass     = "test:saturate_wide";
+inline constexpr const char *kSaturateOneRoundTestPass = "test:saturate_one_round";
 /* Reports the properties of saturation instead of a snapshot of its counters: the run terminates,
    a second saturation of the same writings adds no writing and no union, and two sessions over the
    same program produce the same counters. Prints no timing, so its output is comparable. */
-inline constexpr const char *kSaturatePropsTestPass = "test::saturate_props";
+inline constexpr const char *kSaturatePropsTestPass = "test:saturate_props";
 class SaturateTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;

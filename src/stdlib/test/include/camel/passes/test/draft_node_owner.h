@@ -8,7 +8,7 @@
 #pragma once
 #include "camel/execute/pass/opt.h"
 
-inline constexpr const char *kDraftNodeOwnerTestPass = "test::draft_node_owner";
+inline constexpr const char *kDraftNodeOwnerTestPass = "test:draft_node_owner";
 class DraftNodeOwnerTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;

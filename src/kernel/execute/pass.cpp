@@ -264,26 +264,41 @@ std::shared_ptr<const PassDescriptor> passKernelOf(camel::core::OperId pass) {
 
 namespace {
 
+/// The operator a pass's declaration names: the URI the declaration writes (`#op('module:name')`)
+/// when it writes one, and its own `module:name` otherwise (pass_declarations.h). This is the one
+/// derivation of the URI a kernel is filed under from the name a pipeline writes; the module is the
+/// part before the first `::` and the function is what follows (`cxx::cse` keeps its `::`, which is
+/// inside the name).
+std::string operatorUriOf(
+    const std::string &module, const std::string &function,
+    const camel::execute::detail::PassDeclaration *declaration) {
+    if (declaration != nullptr && declaration->operatorUri.has_value()) {
+        return *declaration->operatorUri;
+    }
+    return module + ":" + function;
+}
 
-/// The operator a written path is, resolved here and nowhere else: the operator table answers what
-/// the name is. A name the table does not know is not interned -- asking whether a name is a pass
+/// The operator an operator URI is, resolved here and nowhere else: the operator table answers what
+/// the URI is. A URI the table does not know is not interned -- asking whether a name is a pass
 /// must not make it one -- so a reader that needs the operator a name stands for, and a reader that
 /// only asks whether the name is a pass at all, ask the same question here.
-std::optional<camel::core::OperId> resolvePassOperator(const std::string &written) {
-    const auto id = camel::core::OperatorTable::instance().lookup(written);
+std::optional<camel::core::OperId> resolvePassOperator(const std::string &operatorUri) {
+    const auto id = camel::core::OperatorTable::instance().lookup(operatorUri);
     if (!id.has_value() || *id == camel::core::kNoOper) {
         return std::nullopt;
     }
     return id;
 }
 
-/// The implementation bound to the function `module::function`, whichever side of the core it
-/// belongs to. The name, documentation and parameters are the declaration's; this answers only
-/// which function implements it. The name is resolved to the operator at this boundary
-/// (`resolvePassOperator`) and the table is asked by id (`passKernelOf`); a name the operator
-/// table does not know has no implementation, and this does not add one.
-std::shared_ptr<const PassDescriptor> findImplementation(const std::string &path) {
-    const auto id = resolvePassOperator(path);
+/// The kernel bound to the operator the function `module::function` declares, whichever side of the
+/// core it belongs to. The name, documentation and parameters are the declaration's; this answers
+/// only which function implements it. The name is resolved to the operator at this boundary
+/// (`operatorUriOf` then `resolvePassOperator`) and the table is asked by id (`passKernelOf`); an
+/// operator the table does not know has no kernel, and this does not add one.
+std::shared_ptr<const PassDescriptor> findImplementation(
+    const std::string &module, const std::string &function,
+    const camel::execute::detail::PassDeclaration *declaration) {
+    const auto id = resolvePassOperator(operatorUriOf(module, function, declaration));
     if (!id.has_value()) {
         return nullptr;
     }
@@ -332,11 +347,6 @@ std::optional<FoundPass> findDescriptor(const context_ptr_t &ctx, const std::str
             return std::nullopt;
         }
         const std::string path = module + "::" + function;
-        // The name is resolved to the operator in one place (`resolvePassOperator`), and the
-        // registry is asked by id: a reader that already holds the id (a program calling the pass
-        // as a function) asks without spelling the name again.
-        const auto operatorId = resolvePassOperator(path);
-        auto implementation   = operatorId.has_value() ? passKernelOf(*operatorId) : nullptr;
         // The module's declaration file is read before the pass is looked for in it. A file that
         // does not parse is a diagnostic against that module -- the same one the module loader
         // would give -- and this is where that answer is carried: the report below turns it into
@@ -349,6 +359,13 @@ std::optional<FoundPass> findDescriptor(const context_ptr_t &ctx, const std::str
         }
         const auto *declaration =
             camel::execute::detail::findPassDeclaration(module, function, ctx);
+        // The name is resolved to the operator in one place: the declaration names it
+        // (`#op('module:name')`, design principles 6.2) and a declaration that writes none names
+        // its operator by its own `module:name` (`operatorUriOf`); a pass no declaration covers --
+        // a test-only pass, a pass written in Camel -- names its own. The kernel is filed on that
+        // operator's entry, so the table is asked by id from here on, and a program that calls the
+        // pass as a function holds the same id and asks without spelling the name again.
+        auto implementation = findImplementation(module, function, declaration);
         FoundPass found;
         if (!declaration) {
             // A pass with no declaration in a `.cml` file: a test-only pass, or a pass written in
@@ -362,17 +379,7 @@ std::optional<FoundPass> findDescriptor(const context_ptr_t &ctx, const std::str
             return found;
         }
         found.params = declaration->params;
-        // The declaration may say which URI its name stands for (`#op('module:name')`, design
-        // principles 6.2): a pass whose name is namespaced (`std::cxx::cse`) has the source name
-        // the pipeline writes and the URI the operator table holds, and the declaration is where
-        // the two meet. The written name was tried first, above; the URI written in the declaration
-        // is tried only when that failed, and no other spelling of the name is ever derived.
-        if (!implementation && declaration->operatorUri.has_value()) {
-            if (const auto tagged = resolvePassOperator(*declaration->operatorUri);
-                tagged.has_value()) {
-                implementation = passKernelOf(*tagged);
-            }
-        }
+
         if (!passDeclarationApplies(*declaration, found.inapplicable)) {
             found.inapplicable = path + ": " + found.inapplicable;
             return found;
@@ -538,8 +545,13 @@ ResolvedPass resolvePass(const std::string &spec, const context_ptr_t &ctx) {
         const std::string &resolvedName = parsed.name;
         if (resolvedName.rfind("std::", 0) == 0) {
             const std::string bare = resolvedName.substr(5);
-            if (findImplementation(resolvedName) &&
-                camel::execute::detail::findPassDeclaration("std", bare, ctx) == nullptr) {
+            // A kernel with no declaration is a pass the core implements and the standard library
+            // does not declare: the failure names the module and the files the pipeline looked at.
+            // The kernel is asked for the operator the name would stand for with no declaration
+            // (`operatorUriOf`: `std:<name>`), so a name the core never implemented stays the
+            // unknown-pass answer of `findDescriptor` below.
+            if (camel::execute::detail::findPassDeclaration("std", bare, ctx) == nullptr &&
+                findImplementation("std", bare, nullptr) != nullptr) {
                 result.known           = true;
                 const std::string path = camel::execute::detail::moduleDeclarationPath("std", ctx);
                 if (!path.empty()) {
@@ -746,7 +758,7 @@ void listAvailablePasses(const std::string &name, const context_ptr_t &ctx) {
         bool listed = false;
         for (const camel::core::OperId id :
              camel::core::OperatorTable::instance().passKernelOperators()) {
-            const std::string path(camel::core::OperatorTable::instance().uri(id));
+            const std::string path(passDisplayName(camel::core::OperatorTable::instance().uri(id)));
             const std::shared_ptr<const PassDescriptor> kernel = passKernelOf(id);
             if (kernel == nullptr) {
                 continue;
@@ -780,7 +792,7 @@ void listAvailablePasses(const std::string &name, const context_ptr_t &ctx) {
         help << std::format("Passes that exist for the tests only:\n");
         for (const camel::core::OperId id :
              camel::core::OperatorTable::instance().passKernelOperators()) {
-            const std::string path(camel::core::OperatorTable::instance().uri(id));
+            const std::string path(passDisplayName(camel::core::OperatorTable::instance().uri(id)));
             const std::shared_ptr<const PassDescriptor> kernel = passKernelOf(id);
             if (kernel == nullptr || path.rfind("test::", 0) != 0) {
                 continue;
@@ -851,6 +863,19 @@ std::string providedPassesText(const std::vector<std::string> &passes) {
 }
 
 } // namespace
+
+/// The source spelling of an operator URI, for help text: a pipeline writes `std::opt` for the
+/// operator `std:opt`, and the rest of the URI (`cxx::cse`) keeps its `::`. The module separator is
+/// the first colon (pass_declarations.h: a declaration with no `#op` names its operator by its own
+/// `module:name`), so this is the same rule read backwards and not a second convention.
+std::string passDisplayName(std::string_view operatorUri) {
+    const size_t separator = operatorUri.find(':');
+    if (separator == std::string_view::npos) {
+        return std::string(operatorUri);
+    }
+    return std::string(operatorUri.substr(0, separator)) +
+           "::" + std::string(operatorUri.substr(separator + 1));
+}
 
 PassFactory findPassFactory(const std::string &name, const context_ptr_t &ctx) {
     auto resolved = resolvePass(name, ctx);
@@ -2369,7 +2394,7 @@ std::unique_ptr<GraphIRPass> makeRunPass(const context_ptr_t &ctx, const PassArg
 /// beside it. The name is the literal the declaration writes; `kRunPassName` is the same string and
 /// names the setting's subject in diagnostics.
 const camel::execute::PassKernel
-    runPassKernel("std::run", [](const context_ptr_t &ctx, const PassArgs &args) {
+    runPassKernel("std:run", [](const context_ptr_t &ctx, const PassArgs &args) {
         return makeRunPass(ctx, args);
     });
 

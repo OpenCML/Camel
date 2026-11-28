@@ -26,8 +26,8 @@
 
 #include "camel/execute/pass/opt.h"
 
-inline constexpr const char *kDefinitionsTestPass       = "test::definitions";
-inline constexpr const char *kExpandDefinitionsTestPass = "test::expand_definitions";
+inline constexpr const char *kDefinitionsTestPass       = "test:definitions";
+inline constexpr const char *kExpandDefinitionsTestPass = "test:expand_definitions";
 
 class DefinitionsTestPass : public RuntimeGraphRewritePass {
   public:

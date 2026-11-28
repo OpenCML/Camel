@@ -32,7 +32,7 @@
 
 #include "camel/execute/pass/opt.h"
 
-inline constexpr const char *kResourceTransitionTestPass = "test::resource_transition";
+inline constexpr const char *kResourceTransitionTestPass = "test:resource_transition";
 
 class ResourceTransitionTestPass : public RuntimeGraphRewritePass {
   public:

@@ -6,7 +6,7 @@
 #pragma once
 #include "camel/execute/pass/opt.h"
 
-inline constexpr const char *kGraphReleaseTestPass = "test::graph_release";
+inline constexpr const char *kGraphReleaseTestPass = "test:graph_release";
 class GraphReleaseTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;

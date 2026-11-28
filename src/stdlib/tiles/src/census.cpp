@@ -94,7 +94,7 @@ class CensusPass final : public RuntimeGraphRewritePass {
 } // namespace
 
 void registerCensusPass() {
-    registerModulePass("tiles::census", [](const core::context::context_ptr_t &context) {
+    registerModulePass("tiles:census", [](const core::context::context_ptr_t &context) {
         return std::make_unique<CensusPass>(context);
     });
 }

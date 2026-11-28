@@ -1263,7 +1263,7 @@ using camel::execute::PassKernel;
 
 /// `std::nvm`: the reference executor a pipeline runs a program on, and the fallback pass of a
 /// pipeline that produced no empty graph (AGENTS.md, "Pass Execution Model").
-const PassKernel nodeVmKernel("std::nvm", makePass<NodeVMSchedPass>());
+const PassKernel nodeVmKernel("std:nvm", makePass<NodeVMSchedPass>());
 
 } // namespace
 

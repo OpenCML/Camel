@@ -43,7 +43,7 @@
 /// camel/runtime/resources.h), and each of these drafts adds an access, so each one is asked in every
 /// build the plans run in -- the line is on the record so that a run which was not asked cannot look
 /// like one that was.
-inline constexpr const char *kCommitOrderTestPass = "test::commit_order";
+inline constexpr const char *kCommitOrderTestPass = "test:commit_order";
 class CommitOrderTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
@@ -51,7 +51,7 @@ class CommitOrderTestPass : public RuntimeGraphRewritePass {
     apply(const camel::runtime::Program *program, std::ostream &os) override;
 };
 
-inline constexpr const char *kCommitEffectTestPass = "test::commit_effect";
+inline constexpr const char *kCommitEffectTestPass = "test:commit_effect";
 class CommitEffectTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
@@ -59,7 +59,7 @@ class CommitEffectTestPass : public RuntimeGraphRewritePass {
     apply(const camel::runtime::Program *program, std::ostream &os) override;
 };
 
-inline constexpr const char *kCommitLegalSpliceTestPass = "test::commit_legal_splice";
+inline constexpr const char *kCommitLegalSpliceTestPass = "test:commit_legal_splice";
 class CommitLegalSpliceTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
@@ -69,7 +69,7 @@ class CommitLegalSpliceTestPass : public RuntimeGraphRewritePass {
 
 /// Gives a function graph that prints the type of one that does not, the same body staying where it
 /// is: what a fold that treats two functions as one leaves behind.
-inline constexpr const char *kFoldFunctionTypeTestPass = "test::fold_function_type";
+inline constexpr const char *kFoldFunctionTypeTestPass = "test:fold_function_type";
 class FoldFunctionTypeTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
@@ -80,7 +80,7 @@ class FoldFunctionTypeTestPass : public RuntimeGraphRewritePass {
 /// Retypes one call site twice, through `materializeStaticValue`, and reports the type the encoded
 /// program carries: the second materialization is what a pass does in a round after the first, and a
 /// value that keeps the type of the round before it is a call site that lags its callee.
-inline constexpr const char *kValueRetypeTwiceTestPass = "test::value_retype_twice";
+inline constexpr const char *kValueRetypeTwiceTestPass = "test:value_retype_twice";
 class ValueRetypeTwiceTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
@@ -117,7 +117,7 @@ class ValueRetypeTwiceTestPass : public RuntimeGraphRewritePass {
  *   things and the cell changes neither -- the rule read as a number rather than
  *   asserted: the tier is what the draft added, and no build can move it.
  */
-inline constexpr const char *kCommitExitRegionTestPass = "test::commit_exit_region";
+inline constexpr const char *kCommitExitRegionTestPass = "test:commit_exit_region";
 class CommitExitRegionTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
@@ -125,7 +125,7 @@ class CommitExitRegionTestPass : public RuntimeGraphRewritePass {
     apply(const camel::runtime::Program *program, std::ostream &os) override;
 };
 
-inline constexpr const char *kCommitCycleTestPass = "test::commit_cycle";
+inline constexpr const char *kCommitCycleTestPass = "test:commit_cycle";
 class CommitCycleTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
@@ -133,7 +133,7 @@ class CommitCycleTestPass : public RuntimeGraphRewritePass {
     apply(const camel::runtime::Program *program, std::ostream &os) override;
 };
 
-inline constexpr const char *kCommitAncestorTestPass = "test::commit_ancestor";
+inline constexpr const char *kCommitAncestorTestPass = "test:commit_ancestor";
 class CommitAncestorTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
@@ -141,7 +141,7 @@ class CommitAncestorTestPass : public RuntimeGraphRewritePass {
     apply(const camel::runtime::Program *program, std::ostream &os) override;
 };
 
-inline constexpr const char *kCommitTierTestPass = "test::commit_tier";
+inline constexpr const char *kCommitTierTestPass = "test:commit_tier";
 class CommitTierTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
@@ -177,7 +177,7 @@ class CommitTierTestPass : public RuntimeGraphRewritePass {
  * The pass returns the program it was given: the commits are the reading, and what runs next must be
  * the fixture.
  */
-inline constexpr const char *kCommitInPlaceTestPass = "test::commit_inplace";
+inline constexpr const char *kCommitInPlaceTestPass = "test:commit_inplace";
 class CommitInPlaceTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
@@ -201,7 +201,7 @@ class CommitInPlaceTestPass : public RuntimeGraphRewritePass {
  * in and commits that. The two answers are the reading: a refusal that names the node and the two
  * arms, and a publication, which is what says the refusal is about the arm and not about the copy.
  */
-inline constexpr const char *kCommitSiblingArmTestPass = "test::commit_sibling_arm";
+inline constexpr const char *kCommitSiblingArmTestPass = "test:commit_sibling_arm";
 class CommitSiblingArmTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
@@ -226,7 +226,7 @@ class CommitSiblingArmTestPass : public RuntimeGraphRewritePass {
  * wrong end: the same COPY reading a value of its own region, and a COPY inside the loop's body
  * reading a value the function body computed (the direction every loop body in the language writes).
  */
-inline constexpr const char *kCommitLoopBodyReadTestPass = "test::commit_loop_body_read";
+inline constexpr const char *kCommitLoopBodyReadTestPass = "test:commit_loop_body_read";
 class CommitLoopBodyReadTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
@@ -260,7 +260,7 @@ class CommitLoopBodyReadTestPass : public RuntimeGraphRewritePass {
  * not the only place the two lists are compared: a graph the compiler built for itself is asked the
  * same question, which is how the specialization's own shift was found.
  */
-inline constexpr const char *kCommitPortTypeTestPass = "test::commit_port_type";
+inline constexpr const char *kCommitPortTypeTestPass = "test:commit_port_type";
 class CommitPortTypeTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
@@ -296,7 +296,7 @@ class CommitPortTypeTestPass : public RuntimeGraphRewritePass {
  * edit makes**). The fixture is `test/cases/opt/commit_checks/port_type.cml`, and neither draft
  * touches it: what the program is, is only what `std::nvm` runs after the commits.
  */
-inline constexpr const char *kCommitMadeGraphPortsTestPass = "test::commit_made_graph_ports";
+inline constexpr const char *kCommitMadeGraphPortsTestPass = "test:commit_made_graph_ports";
 class CommitMadeGraphPortsTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
@@ -310,7 +310,7 @@ class CommitMadeGraphPortsTestPass : public RuntimeGraphRewritePass {
  * program holds either graph, so no list of "nodes the draft changed" can name them -- every node in
  * them is one this transaction put there, and the whole graph is what the commit answers for.
  */
-inline constexpr const char *kCommitMadeGraphOrderTestPass = "test::commit_made_order";
+inline constexpr const char *kCommitMadeGraphOrderTestPass = "test:commit_made_order";
 class CommitMadeGraphOrderTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
@@ -345,7 +345,7 @@ class CommitMadeGraphOrderTestPass : public RuntimeGraphRewritePass {
  * what the fixture puts in front of the pass under test, and handing it on would have the boundary
  * check refuse the fixture before the pass under test is read at all.
  */
-inline constexpr const char *kCamelCommitChecksTestPass = "test::camel_commit_checks";
+inline constexpr const char *kCamelCommitChecksTestPass = "test:camel_commit_checks";
 class CamelCommitChecksTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
@@ -381,7 +381,7 @@ class CamelCommitChecksTestPass : public RuntimeGraphRewritePass {
  * declaration cannot be written at all yet -- that case is the one this pass's second half answers
  * for; `one_parameter_runs.cml` is the case the third draft is over.
  */
-inline constexpr const char *kAddParamTestPass = "test::add_param";
+inline constexpr const char *kAddParamTestPass = "test:add_param";
 class AddParamTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
