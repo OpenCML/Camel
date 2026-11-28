@@ -11,7 +11,8 @@
 # Every write is best-effort on purpose: the registry is a reading of the work, never a gate on it.
 # A locked or unwritable file must not fail a build or a plan; the caller learns nothing (the function
 # returns `$false` and the run goes on). The named mutex serialises appends between concurrent runs;
-# the file is compacted only when it grows past half a megabyte, keeping the newest lines.
+# the file is compacted only when it grows past half a megabyte, keeping the last line of each of the
+# newest runs.
 
 function Add-RunRegistryRow {
     param(
@@ -22,7 +23,7 @@ function Add-RunRegistryRow {
         # The snapshot: a hashtable of the run's fields.
         [Parameter(Mandatory = $true)]$Row,
         [int]$CompactBytes = 524288,
-        [int]$KeepLines = 300
+        [int]$KeepRuns = 300
     )
     $encoding = New-Object System.Text.UTF8Encoding($false)
     $held = $false
@@ -36,8 +37,20 @@ function Add-RunRegistryRow {
         if (-not $held) { return $false }
         $info = Get-Item -LiteralPath $Path -ErrorAction SilentlyContinue
         if ($null -ne $info -and $info.Length -gt $CompactBytes) {
-            $keep = @(Get-Content -LiteralPath $Path -ErrorAction SilentlyContinue |
-                Select-Object -Last $KeepLines)
+            # A reader keeps the last line per run, so compaction keeps exactly that: the newest line
+            # of each of the newest $KeepRuns runs. Keeping the newest lines instead kept an hour:
+            # a run writes a snapshot every few seconds, and three hundred lines were fourteen runs.
+            $lines = @(Get-Content -LiteralPath $Path -ErrorAction SilentlyContinue)
+            $seen = @{}
+            $newestFirst = New-Object System.Collections.Generic.List[string]
+            for ($i = $lines.Count - 1; $i -ge 0 -and $seen.Count -lt $KeepRuns; $i--) {
+                $id = if ($lines[$i] -match '"runId"\s*:\s*"([^"]*)"') { $Matches[1] } else { "line $i" }
+                if ($seen.ContainsKey($id)) { continue }
+                $seen[$id] = $true
+                $newestFirst.Add($lines[$i])
+            }
+            $newestFirst.Reverse()
+            $keep = $newestFirst.ToArray()
             $tmp = "$Path.$PID.tmp"
             [System.IO.File]::WriteAllLines($tmp, [string[]]$keep, $encoding)
             # Not `Move-Item -Force`: it reports a destination a reader holds open as

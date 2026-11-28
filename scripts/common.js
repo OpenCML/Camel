@@ -90,6 +90,32 @@ export function getCmakeCcacheFlags() {
 }
 
 /**
+ * The configure flags that make every compile and every link take one token of the host's pool
+ * while it runs:
+ * `CAMEL_COMPILE_TOKENS` names internal/tools/host-tokens.sh (camel-remote.ps1 sets it on the build
+ * host), and its `run-quiet` is the same one-token path a test case takes. A build's width then
+ * follows what the pool can give from moment to moment. ccache, when it is on, runs inside the
+ * token. The wrapper is not part of the footprint: it decides when a unit compiles, not what it
+ * compiles to.
+ * @param {string} ccacheFlags what getCmakeCcacheFlags returned
+ * @returns {string} the launcher flags to configure with
+ */
+export function getCmakeLauncherFlags(ccacheFlags) {
+    const tokens = process.env.CAMEL_COMPILE_TOKENS
+    if (!tokens || !fs.existsSync(tokens)) {
+        return ccacheFlags
+    }
+    const ccache = /CMAKE_CXX_COMPILER_LAUNCHER=(\S+)/.exec(ccacheFlags)
+    const token = ['bash', tokens, 'run-quiet', '--']
+    const compile = [...token, ...(ccache ? [ccache[1]] : [])].join(';')
+    const link = token.join(';')
+    return (
+        `-DCMAKE_C_COMPILER_LAUNCHER="${compile}" -DCMAKE_CXX_COMPILER_LAUNCHER="${compile}" ` +
+        `-DCMAKE_C_LINKER_LAUNCHER="${link}" -DCMAKE_CXX_LINKER_LAUNCHER="${link}"`
+    )
+}
+
+/**
  * `conan install` 要覆盖哪些 build_type，来自 `CAMEL_CONAN_BUILD_TYPES`（逗号分隔，默认三种）。
  * 一个只构建 Release 的 CI job 只要 Release：Debug 与 RelWithDebInfo 的头文件与库没人读，
  * 在 Windows 上却要为每种配置各构建一遍依赖。
@@ -444,7 +470,7 @@ export function runCmakeBuild(config, cmakeOptionFlags) {
 
     logStep(`Building ${config}... (${BUILD_FOOTPRINT})`)
     runCommand(
-        `cmake .. -G "Ninja Multi-Config" -DBUILD_FOOTPRINT="${BUILD_FOOTPRINT}" -DCMAKE_TOOLCHAIN_FILE=./build/conan_toolchain.cmake ${clangFlags} ${ccacheFlags} ${cmakeOptionFlags}`,
+        `cmake .. -G "Ninja Multi-Config" -DBUILD_FOOTPRINT="${BUILD_FOOTPRINT}" -DCMAKE_TOOLCHAIN_FILE=./build/conan_toolchain.cmake ${clangFlags} ${getCmakeLauncherFlags(ccacheFlags)} ${cmakeOptionFlags}`,
         cmakeEnv ? { env: cmakeEnv } : {}
     )
     // CAMEL_BUILD_KEEP_GOING=1: do not stop at the first file that fails to compile, so that one
