@@ -113,6 +113,7 @@ backends = ["nvm", "fvm", "jit"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
 expect_stdout = "0 1 2\n"
+expect_output_contains = ["0 1 2"]
 known_fail = ["nvm", "fvm", "jit"]
 known_fail_owner = "the cell lowering's reading of a write in an arm written inside an arm (the default path, which the SSA lowering replaces)"
 known_fail_reason = "the inner arm writes the `var` and the read after the outer branch does not see that write: three calls answer `0 -1 -1` where the program's text says `0 1 2`. The SSA lowering answers `0 1 2` -- the branch's JOIN carries the arm's value -- so this is a defect of the path that is being replaced, not a shape with two readings."
