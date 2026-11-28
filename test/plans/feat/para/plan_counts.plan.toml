@@ -11,8 +11,7 @@ name = "asks_stay_flat.tiny"
 desc = "Checks an operator called 10 times costs the same number of execution-plan asks as one called 1000 times, and prints both counts."
 kind = "behavior"
 case = "../../../cases/para/core/plan_counts.cml"
-args = ["${case}", "std::fvm", "--arg", "n=10"]
-envs = ["CAMEL_FVM_COUNTS=1"]
+args = ["${case}", "std::fvm", "counts=true", "--arg", "n=10"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -34,8 +33,7 @@ name = "asks_stay_flat.large"
 desc = "Checks the same program at 1000 calls asks the store for the plan the same number of times as at 10, and prints both counts."
 kind = "behavior"
 case = "../../../cases/para/core/plan_counts.cml"
-args = ["${case}", "std::fvm", "--arg", "n=1000"]
-envs = ["CAMEL_FVM_COUNTS=1"]
+args = ["${case}", "std::fvm", "counts=true", "--arg", "n=1000"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """

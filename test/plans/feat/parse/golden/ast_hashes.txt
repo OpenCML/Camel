@@ -543,7 +543,7 @@ eee0557e2c6bfe61 ok src/stdlib/random.cml
 27fc4f4fd00b5fb6 ok src/stdlib/sim.cml
 c850078b6b50daf1 ok src/stdlib/state.cml
 e065061c9e91b782 ok src/stdlib/statistics.cml
-8c62870bcfac9542 ok src/stdlib/std.cml
+cd5a52e447446cec ok src/stdlib/std.cml
 1e853ee4b632ef01 ok src/stdlib/str.cml
 46747b8669c63121 ok src/stdlib/stream.cml
 ed77c186d082145e ok src/stdlib/tensor.cml
@@ -4347,6 +4347,7 @@ da969897f7686242 ok test/cases/para/core/map_ordered_effects.cml
 6bfa448acdda1431 ok test/cases/para/core/monte_carlo_pi.cml
 d25e82bc6f84fdcf ok test/cases/para/core/monte_carlo_pi_small.cml
 23b3e326c8ec50cc ok test/cases/para/core/ordered_operators_inline.cml
+c15e55273ab08eca ok test/cases/para/core/plan_counts.cml
 1fa296a3cdd131b7 ok test/cases/para/core/println_whole_lines.cml
 d1f1aec8c3cba0c2 ok test/cases/para/core/recursion_too_deep.cml
 491a8ec1d4a5947d ok test/cases/para/core/scalar_recursion_inline.cml

@@ -80,7 +80,14 @@ inline OperatorCallSite siteOfSlot(
 }
 
 /// Counts of the two ways this file reaches a plan, so a reading can show the steady path stopped
-/// asking: printed at exit only when `CAMEL_FVM_COUNTS` is set, so a normal run prints nothing new.
+/// asking. What asks for them is a pass parameter (`std::fvm counts=true`), not an environment
+/// variable: a run's behaviour is decided by the program, the command line and the build options
+/// (design principles 9.3), so a normal run prints nothing new and nothing outside the command line
+/// turns the print on. The back end that reads the parameter sets this before it runs.
+inline bool &execPlanCountsAsked() {
+    static bool asked = false;
+    return asked;
+}
 inline unsigned long long &execPlanAskCount() {
     static unsigned long long count = 0;
     return count;
@@ -94,8 +101,7 @@ inline unsigned long long &execPlanCacheHitCount() {
     return count;
 }
 inline void printExecPlanCountsIfWanted() {
-    const char *want = std::getenv("CAMEL_FVM_COUNTS");
-    if (want == nullptr || want[0] != '1') {
+    if (!execPlanCountsAsked()) {
         return;
     }
     std::fprintf(
