@@ -57,15 +57,29 @@ try {
     Remove-Item -LiteralPath $registry -Force
     Write-RegistryRows -Path $registry -Count 6
     $ok = Add-RunRegistryRow -Path $registry -Mutex $mutex -Row @{ runId = 'a'; phase = 'build' } `
-        -CompactBytes 200 -KeepLines 2
+        -CompactBytes 200 -KeepRuns 2
     Check 'a compaction with no reader lands and is reported published' ($ok -eq $true) "returned $ok"
     $rows = @(Get-Content -LiteralPath $registry)
-    Check 'the compacted file keeps only the newest lines plus the new row' ($rows.Count -eq 3) "rows $($rows.Count)"
+    Check 'the compacted file keeps only the newest runs plus the new row' ($rows.Count -eq 3) "rows $($rows.Count)"
     Check 'the first of them is the newest line it kept' (
         ($rows[0] | ConvertFrom-Json).runId -eq 'r5') "first row $($rows[0])"
     Check 'and the last one is the row just appended' (
         ($rows[2] | ConvertFrom-Json).runId -eq 'a' -and ($rows[2] | ConvertFrom-Json).phase -eq 'build') "last row $($rows[2])"
     Check 'and no temp file is left beside it' (-not (Test-Path -LiteralPath "$registry.$PID.tmp"))
+
+    # --- a run's many snapshots count as one run ---------------------------------------------------
+    $lines = @(
+        ('{"runId":"old","phase":"done","pad":"' + ('p' * 90) + '"}'),
+        '{"runId":"busy","phase":"build"}',
+        '{"runId":"busy","phase":"test"}',
+        '{"runId":"busy","phase":"done"}')
+    [System.IO.File]::WriteAllLines($registry, [string[]]$lines, $encoding)
+    $ok = Add-RunRegistryRow -Path $registry -Mutex $mutex -Row @{ runId = 'new'; phase = 'queued' } `
+        -CompactBytes 100 -KeepRuns 2
+    $rows = @(Get-Content -LiteralPath $registry | ForEach-Object { $_ | ConvertFrom-Json })
+    Check 'compaction keeps the last line of each of the newest runs, not the newest lines' (
+        $ok -and $rows.Count -eq 3 -and $rows[0].runId -eq 'old' -and $rows[1].runId -eq 'busy' -and
+        $rows[1].phase -eq 'done' -and $rows[2].runId -eq 'new') (($rows | ForEach-Object { "$($_.runId):$($_.phase)" }) -join ' ')
 
     # --- with a reader holding the file: dropped, not thrown ------------------------------------
     Write-RegistryRows -Path $registry -Count 6
@@ -77,7 +91,7 @@ try {
         $sw = [Diagnostics.Stopwatch]::StartNew()
         try {
             $ok = Add-RunRegistryRow -Path $registry -Mutex $mutex -Row @{ runId = 'b'; phase = 'build' } `
-                -CompactBytes 200 -KeepLines 2
+                -CompactBytes 200 -KeepRuns 2
         } catch {
             $threw = $true
             $ok = $null
@@ -98,7 +112,7 @@ try {
 
     # --- the reader is gone: the next write compacts ---------------------------------------------
     $ok = Add-RunRegistryRow -Path $registry -Mutex $mutex -Row @{ runId = 'c'; phase = 'build' } `
-        -CompactBytes 200 -KeepLines 2
+        -CompactBytes 200 -KeepRuns 2
     $rows = @(Get-Content -LiteralPath $registry)
     Check 'the next write compacts once the reader has gone' (
         $ok -eq $true -and $rows.Count -eq 3 -and ($rows[2] | ConvertFrom-Json).runId -eq 'c') "returned $ok, rows $($rows.Count)"
