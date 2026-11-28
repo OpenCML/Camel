@@ -468,7 +468,13 @@ std::string dumpJsonRuntimeGraph(
             // invents. The reading is the kernel's: a tool that asks what a loop body touches reads
             // it here instead of walking declarations itself, which is a second answer to the same
             // question. A node that touches nothing prints no key, as every other optional key of a
-            // node does.
+            // node does. A loop node is the one node whose empty list is a statement rather than an
+            // absence: its condition and body are regions of the same graph
+            // (camel/runtime/resources.cpp#Resolver::loop), so the nodes inside them are walked
+            // like any other and they say what the loop touches. Aggregating the body into the
+            // loop node as well would state one effect fact twice, so a loop node prints no
+            // accesses of its own: the aggregation belongs to `resourcesOf`, which is what the
+            // fact layer reads, and not to the shape this document gives a node.
             const NodeResources nodeResources = resourcesOf(program, *g, ref);
             if (!nodeResources.accesses.empty()) {
                 json accesses = json::array();
