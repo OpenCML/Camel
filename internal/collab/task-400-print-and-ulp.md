@@ -80,7 +80,7 @@ interpreter 的 f64 核**就是平台的 libm**：`src/stdlib/math/operators.cpp
 glibc 比得到 0 ulp 是**定义上必然**。这张表只否证了"Camel 自己这条路上有偏差"；**没有**测到别的
 平台、别的 libm，也**不能**当作"2 ulp 承诺在跨设备上成立"的证据。
 
-### 限定二：`std::cpp` 这一列今天在这台机上读不出来——原因是链接行的 stdlib 版本
+### 限定二：`std::cpp` 这一列要**手工链接行**才读得出来——四后端那一行读不出，原因是链接行的 stdlib 版本，不是导出、不是桥接代码
 
 含超越函数的程序在 `std::cpp` 生成的代码里走 **bridge**（6 处 `rt::bridge::call`，名字
 `math:{atan,cos,log,pow,sin,tan}_d`，`exp` 被常量折叠掉了）。四后端跑它时 `std::cpp` 构建失败：
@@ -108,7 +108,54 @@ undefined reference to `std::__cxx11::basic_string<...>::_M_replace_cold(...)@GL
 ```
 
 **只影响 bridged 程序**（只有它们才 `-lcamel`）；纯 standalone 的打印探针（0 处 bridge）四后端 PASS。
-⇒ ③ 的"跨后端一致"这一面在这台机上还没有读数，要等链接行选中 install 自带 stdlib 之后才可测。
+
+#### 手工链接行：这一列读得出来，且与 `nvm` 逐字相同
+
+四后端那一行把编译器的 stdlib 放在前面，所以链不上；**把 install 自带的 `libstdc++.so.6`
+显式写在命令行上**就链得上（`-L` 只调顺序**不够**——`-lstdc++` 仍会挑到 gcc-12 那份，实测仍报
+`GLIBCXX_3.4.35` 未定义）：
+
+```bash
+TREE=/home/zjwei/camel-work/docs; LIBSTD=$TREE/out/latest/libs
+# 1) 生成（该命令的 stdout 里，C++ 正文之后还跟着程序自己的输出，按 `int main(int argc, char **argv)`
+#    那一段截到它的 `}` 为止）
+$TREE/out/latest/bin/camel /tmp/probe_ulp.cml std::cpp > /tmp/ulp_out.txt
+n=$(grep -n "int main(int argc, char \*\*argv)" /tmp/ulp_out.txt | head -1 | cut -d: -f1)
+head -n $((n+2)) /tmp/ulp_out.txt > /tmp/ulp.cpp          # 34 行 println 的探针
+# 2) 手工链接行：install 自带的 libstdc++.so.6 显式在列，排在编译器默认的 gcc-12 之前
+clang++ -std=c++20 -O2 -ffp-contract=off -w \
+  -I$TREE/src/stdlib/std/cpp/include -I$TREE/src/kernel/include \
+  /tmp/ulp.cpp -o /tmp/ulp_bin \
+  -L$LIBSTD -lcamel $LIBSTD/libstdc++.so.6 -Wl,-rpath,$LIBSTD
+# 3) 运行要有模块搜索根（程序旁边没有 stdlib 时）：否则运行期抛 camel::core::error::Diagnostic
+CAMEL_HOME=$TREE/out/latest /tmp/ulp_bin > /tmp/cpp_out.txt
+```
+
+读数（tip `2143659574` 的树、`binary built 2026-11-28T08:59:21+08:00`、host `88zjwei`）：
+
+```
+link: exit 0
+/tmp/cpp_out.txt  34 行   /tmp/nvm_out.txt (std::nvm) 34 行
+diff /tmp/nvm_out.txt /tmp/cpp_out.txt   =>  SAME
+```
+
+⇒ ③ 的 cpp 列 **34/34 与 nvm 逐字相同**，既无文本差也无 ulp 差（文本相同 ⇒ 回读的 double 相同 ⇒
+对 glibc 的 ulp 差同样 34/34 为 0）。**导出与桥接代码本身没有问题**，四后端那一行的问题纯粹是
+链接行选 stdlib；`run.py` 属元层，不归本页改。
+
+同一手工行跑对照用例 `test/cases/compile/diag_render/runtime_regex.cml`（唯一被允许桥接并链接运行时的
+程序）：链接 exit 0，运行 exit 1（它就是一条诊断渲染用例），**输出与 `std::nvm` 逐字相同**：
+
+```
+error[RuntimeDiag::RegexInvalid]: 're.test': '(unclosed' is not a valid regular expression: Mismatched '(' and ')' in regular expression.
+  --> test/cases/compile/diag_render/runtime_regex.cml:4:29
+   |
+ 4 |     println('abc'->has_match<'(unclosed'>)
+   |                             ^^^^^^^^^^^^^
+help: Patterns use the ECMAScript syntax. A character with a special meaning is matched literally when it is written with a backslash.
+diff /tmp/regex_nvm.txt /tmp/regex_cpp.txt  =>  SAME
+```
+
 **不要**为此改 `bridge::call`、`bridged.txt` 策略或把桥接调用改直调。
 
 ## 怎么重跑
