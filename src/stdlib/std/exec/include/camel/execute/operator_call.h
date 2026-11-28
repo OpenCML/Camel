@@ -91,36 +91,22 @@ inline unsigned long long &execPlanCacheHitCount() {
     static unsigned long long count = 0;
     return count;
 }
-inline void reportExecPlanCountsAtExit() {
-    static bool registered = false;
-    if (!registered) {
-        registered = true;
-        std::atexit([] {
-            std::fprintf(
-                stderr,
-                "COUNTS execPlanOf=%llu cacheHits=%llu\n",
-                execPlanAskCount(),
-                execPlanCacheHitCount());
-        });
+inline void printExecPlanCountsIfWanted() {
+    const char *want = std::getenv("CAMEL_FVM_COUNTS");
+    if (want == nullptr || want[0] != '1') {
+        return;
     }
+    std::fprintf(
+        stderr,
+        "COUNTS execPlanOf=%llu cacheHits=%llu ownerSwitches=%llu\n",
+        execPlanAskCount(),
+        execPlanCacheHitCount(),
+        planOwnerSwitchCount());
 }
 
-/// The owner of the plan of the graph this frame runs in, asked once per graph and kept: a back end
-/// reaches an operator instruction far more often than a graph version changes, and asking the fact
-/// store there was the whole cost. The kept owner is what `keepAlive` holds for a call, so a site
-/// still cannot outlive the plan it names.
 inline const camel::runtime::ExecPlan &planOf(camel::core::context::Frame &frame) {
     const auto *graph = frame.graph();
     GUARD(graph != nullptr, "an operator ran in a frame that has no runtime graph");
-    static const bool countsOn = [] {
-        const char *want = std::getenv("CAMEL_FVM_COUNTS");
-        const bool on    = want != nullptr && want[0] == '1';
-        if (on) {
-            reportExecPlanCountsAtExit();
-        }
-        return on;
-    }();
-    (void)countsOn;
     static thread_local const void *cachedGraph = nullptr;
     static thread_local std::shared_ptr<const camel::runtime::ExecPlan> cached;
     if (cachedGraph != static_cast<const void *>(graph)) {
