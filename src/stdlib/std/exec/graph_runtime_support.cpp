@@ -575,6 +575,57 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
             }
         }
 
+        // An EACH is one piece for the same reason: its body's nodes are one range that ends at the
+        // node (buildExecPlan requires that range), so what the body reads from outside -- and the
+        // round port, which is the node's with input and no node of the body -- is laid out before
+        // the range, never between the range and the node
+        // (internal/plans/2026-11-28-each-node.cn.md, step 2).
+        if (const auto *node = graph->node(index);
+            node && node->kind == camel::runtime::GCNodeKind::Each) {
+            uint32_t body     = regions.eachBodyOf(index);
+            const auto inBody = [&](gc_node_ref_t input) {
+                return body != 0 && regions.within(regions.controlOf(input), body);
+            };
+            if (body != 0) {
+                for (gc_node_ref_t n : subtreeOf(body)) {
+                    for (auto inputs :
+                         {graph->ctrlInputsOf(n), graph->normInputsOf(n), graph->withInputsOf(n)}) {
+                        for (gc_node_ref_t input : inputs) {
+                            if (!inBody(input)) {
+                                visit(input);
+                            }
+                        }
+                    }
+                }
+            }
+            for (gc_node_ref_t input : graph->ctrlInputsOf(index)) {
+                if (!inBody(input)) {
+                    visit(input);
+                }
+            }
+            for (const camel::runtime::GCGraphSyncEdge &edge : graph->syncPredsOf(index)) {
+                if (!inBody(edge.pred)) {
+                    visit(edge.pred);
+                }
+            }
+            for (gc_node_ref_t input : graph->normInputsOf(index)) {
+                visit(input);
+            }
+            for (gc_node_ref_t input : graph->withInputsOf(index)) {
+                if (!inBody(input)) {
+                    visit(input);
+                }
+            }
+            if (body != 0) {
+                for (gc_node_ref_t n : ownOf(body)) {
+                    visit(n);
+                }
+                for (gc_node_ref_t n : subtreeOf(body)) {
+                    visit(n);
+                }
+            }
+        }
+
         // Everything that orders another node after this one, read from the one function that
         // says what it is (executionPredecessorsOf): the control inputs, the data ports, the
         // statement a sync edge writes before this one -- which is live whenever the node is, the

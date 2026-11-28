@@ -35,8 +35,10 @@ class ControlRegions {
     /// the graph keeps for as long as it lives.
     explicit ControlRegions(const GCGraph &graph);
 
-    /// Some branch or loop of the graph has a region.
-    bool any() const { return !tree_->arms.empty() || !tree_->loops.empty(); }
+    /// Some branch, loop or EACH of the graph has a region.
+    bool any() const {
+        return !tree_->arms.empty() || !tree_->loops.empty() || !tree_->eaches.empty();
+    }
     /// The innermost control region around `node`; 0 when it is in none.
     uint32_t controlOf(gc_node_ref_t node) const {
         const uint32_t r = view_->regionOf(node);
@@ -74,6 +76,11 @@ class ControlRegions {
     std::array<uint32_t, 2> loopPartsOf(gc_node_ref_t loop) const {
         const auto it = tree_->loops.find(loop);
         return it == tree_->loops.end() ? std::array<uint32_t, 2>{0, 0} : it->second;
+    }
+    /// The EachBody region of the EACH node `each`; 0 where it has none.
+    uint32_t eachBodyOf(gc_node_ref_t each) const {
+        const auto it = tree_->eaches.find(each);
+        return it == tree_->eaches.end() ? 0 : it->second;
     }
     /// The arm of `brch` that the control region `control` lies in, -1 for none.
     int64_t armOf(uint32_t control, gc_node_ref_t brch) const {

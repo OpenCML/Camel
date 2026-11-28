@@ -814,6 +814,20 @@ slot_t NodeVMSchedPass::call(
                         "must not remain): the step that lowers loop regions did not run");
                     break;
 
+                case GCNodeKind::Each:
+                    // An EACH of regions runs the way a LOOP does, one plan event a round: its
+                    // rounds have run before this position, and the value they fill -- the array
+                    // the results are collected into, or the elements their verdicts kept -- is in
+                    // the node's own slot, which the plan's record of the repetition holds as its
+                    // state slot (camel/execute/loop_frame.h, `startEachValue` and
+                    // `joinEachRound`). The node itself executes nothing.
+                    GUARD(
+                        hasLoopRegions(currRuntimeGraph->view(), nodeRef),
+                        "NodeVM: an EACH node is not a region of its graph (the rounds of a "
+                        "repetition are the nodes of its body region, so a node without one has "
+                        "no rounds to run)");
+                    break;
+
                 case GCNodeKind::Port:
                     [[fallthrough]];
                 case GCNodeKind::Data:
@@ -836,13 +850,16 @@ slot_t NodeVMSchedPass::call(
             // operator's own execution, which the group replaced).
         node_done:;
             // The rows the plan has at this node's position, for every kind whose rows are its own.
-            // Two kinds keep theirs elsewhere: an operator's run inside `callOperator` above, and a
-            // LOOP node's at its exit (`applyRefEntriesForLoopExit`, reached from `stepLoops`). A
-            // CALL and a FILL are nodes of this loop too, so a value a call made is born with its
-            // count where the call ran -- before every reader, because the edge the plan has from
-            // the call to each reader is also what runs this node first
+            // Three kinds keep theirs elsewhere: an operator's run inside `callOperator` above, and
+            // a LOOP's and an EACH's at the position of the node that ends a round
+            // (`applyRefEntriesForLoopExit`, reached from `stepLoops`; the reader is never inside
+            // the repetition, so the rows at the node's own position are not the ones a round
+            // means). A CALL and a FILL are nodes of this loop too, so a value a call made is born
+            // with its count where the call ran -- before every reader, because the edge the plan
+            // has from the call to each reader is also what runs this node first
             // (camel/execute/operator_call.h, `runNode`).
-            if (n->kind != GCNodeKind::Oper && n->kind != GCNodeKind::Loop) {
+            if (n->kind != GCNodeKind::Oper && n->kind != GCNodeKind::Loop &&
+                n->kind != GCNodeKind::Each) {
                 (void)camel::execute::runNode({*currPlan, *currFrame, nodeRef}, [&] {
                     return n->dataIndex == 0 ? NullSlot : currFrame->get<slot_t>(n->dataIndex);
                 });

@@ -27,9 +27,12 @@ namespace camel::facts {
 namespace {
 
 bool isControl(camel::graph::RegionKind kind) {
-    return kind == camel::graph::RegionKind::Arm ||
-           kind == camel::graph::RegionKind::LoopCond ||
-           kind == camel::graph::RegionKind::LoopBody;
+    // An EACH's body is a control region too: its rounds are the nodes of that region, and they run
+    // in the order the plan's events give them rather than in the graph's (internal/plans/
+    // 2026-11-28-each-node.cn.md, step 2 -- the plan keeps those nodes in one range that ends at
+    // the node, which is this tree's nesting read back).
+    return kind == camel::graph::RegionKind::Arm || kind == camel::graph::RegionKind::LoopCond ||
+           kind == camel::graph::RegionKind::LoopBody || kind == camel::graph::RegionKind::EachBody;
 }
 
 /// The control region around `control`, from the enclosing control of every region.
@@ -95,11 +98,19 @@ ControlRegionTree buildControlRegionTree(ReadLog &log, const graph::GraphView &v
                 arms.resize(region.index + 1, 0);
             }
             arms[region.index] = r;
-        } else {
+        } else if (
+            region.kind == camel::graph::RegionKind::LoopCond ||
+            region.kind == camel::graph::RegionKind::LoopBody) {
             auto &parts =
                 tree.loops.try_emplace(region.owner, std::array<std::uint32_t, 2>{0, 0}).first->second;
             parts[region.kind == camel::graph::RegionKind::LoopCond ? 0 : 1] = r;
+        } else {
+            // An EachBody: one region, owned by the node whose rounds are its nodes.
+            tree.eaches[region.owner] = r;
         }
+        // An EachBody has no part table of its own: the EACH node owns the one region it has, and
+        // `regionsOwnedBy` answers it (gc_graph_view.cpp). The tree keeps it as a child, which is
+        // the only question the plan asks of it.
     }
     std::vector<std::pair<std::uint32_t, std::size_t>> stack{{0, 0}};
     while (!stack.empty()) {

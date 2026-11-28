@@ -509,6 +509,19 @@ std::vector<RegionId> FrozenGraphAdapter::regionsOwnedBy(NodeRef ref) const {
         }
         break;
     }
+    case GCNodeKind::Each: {
+        // An EACH owns one region, its body, so the list has at most one entry and no order to put
+        // it in (an arm's list is put in arm order; a body has no index of its own to sort by).
+        for (std::uint32_t id = 0; id < graph_.regionCount(); ++id) {
+            const camel::runtime::GCRegion *part = graph_.region(id);
+            if (part != nullptr && part->kind == camel::runtime::GCRegionKind::EachBody &&
+                part->owner == static_cast<camel::runtime::gc_node_ref_t>(ref)) {
+                owned.push_back(static_cast<RegionId>(id));
+                break;
+            }
+        }
+        break;
+    }
     default:
         break;
     }

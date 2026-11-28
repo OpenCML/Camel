@@ -80,6 +80,8 @@ std::string describeControl(const GCGraph *graph, uint32_t control) {
         return std::format("the condition of LOOP {} (region {})", region.owner, control);
     case GCRegionKind::LoopBody:
         return std::format("the body of LOOP {} (region {})", region.owner, control);
+    case GCRegionKind::EachBody:
+        return std::format("the body of EACH {} (region {})", region.owner, control);
     default:
         return std::format("region {}", control);
     }
@@ -347,6 +349,16 @@ void validateRuntimeBranchArms(const Program &program, const GCGraph *graph) {
                     continue;
                 }
                 if (regions.within(there, parts[1]) && parts[1] != 0) {
+                    continue;
+                }
+            }
+            // An EACH reads its body's result and the ports of its body: those run only while the
+            // rounds do, and the round is the node's own region (regionsOwnedBy,
+            // gc_graph_view.cpp). Nothing else of the body is reachable from the node -- an EACH
+            // value carries the rounds' results, not the body's nodes.
+            if (graph->node(ref)->kind == GCNodeKind::Each) {
+                const GCRegion *part = graph->region(there);
+                if (part != nullptr && part->kind == GCRegionKind::EachBody && part->owner == ref) {
                     continue;
                 }
             }

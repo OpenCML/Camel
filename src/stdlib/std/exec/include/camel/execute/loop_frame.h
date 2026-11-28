@@ -129,11 +129,50 @@ CAMEL_ALWAYS_INLINE void bindLoopState(
     }
 }
 
+/// The value of an EACH starts as the array its rounds fill: `Position` gives it the rounds' count
+/// (the iteration space decides how many there are) and each round writes its own position; `Keep`
+/// starts it empty and appends the elements the rounds keep
+/// (internal/plans/2026-11-28-each-node.cn.md, step 2).
+inline void
+startEachValue(camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop) {
+    ::Array *iterated = frame.get<::Array *>(loop.iterableSlot);
+    requireFirstDimension(iterated, loop.origin);
+    const auto *arrayType = frame.typeAt<camel::core::type::ArrayType>(loop.stateSlot);
+    const size_t rounds =
+        loop.join == camel::runtime::ExecLoop::Join::Position ? iterated->size() : 0;
+    frame.set(loop.stateSlot, ::Array::create(camel::core::mm::autoSpace(), arrayType, rounds));
+}
+
+/// One round of an EACH ended: what the round's result does to the node's value. `Position` writes
+/// it at the round's own position; `Keep` appends the round's input element when the result is
+/// true, so the kept elements keep the order of the rounds they came from (both are rules about the
+/// result, and neither orders the rounds against each other).
+inline void joinEachRound(
+    camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop, int64_t round) {
+    const auto *arrayType = frame.typeAt<camel::core::type::ArrayType>(loop.stateSlot);
+    ::Array *value        = frame.get<::Array *>(loop.stateSlot);
+    const slot_t result   = frame.get<slot_t>(loop.bodyResultSlot);
+    // `setSlot` and `appendSlot`, not the templated `set`/`append`: the element's storage class is
+    // the array's (a compact `i32[]` keeps four bytes an element), and only those two decide it
+    // from the array type the way every other write of a value does.
+    if (loop.join == camel::runtime::ExecLoop::Join::Position) {
+        value->setSlot(static_cast<uint64_t>(round), result, arrayType);
+    } else if (camel::core::rtdata::fromSlot<bool>(result)) {
+        value->appendSlot(frame.get<slot_t>(loop.slots[0]), arrayType);
+    }
+}
+
 } // namespace detail
 
 /// The loop starts: the round count is 0, the state is the first one, the ports of the condition
-/// have it.
+/// have it. An EACH starts with its value array instead: no state to hand over, and the array its
+/// rounds fill.
 inline void loopBegin(camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop) {
+    if (loop.join != camel::runtime::ExecLoop::Join::Loop) {
+        frame.set(loop.roundSlot, camel::core::rtdata::toSlot(int64_t{0}));
+        detail::startEachValue(frame, loop);
+        return;
+    }
     detail::LoopFrameHost host{frame, loop};
     frame.set(loop.roundSlot, camel::core::rtdata::toSlot(int64_t{0}));
     startLoopState(detail::loopShapeOf(loop), host);
@@ -216,6 +255,12 @@ inline bool loopTest(camel::core::context::Frame &frame, const camel::runtime::E
     }
     if (loop.iterates) {
         frame.set(loop.slots[first], element);
+        if (loop.indexPortSlot != 0) {
+            // The body's second port is the round's index (an EACH; a LOOP's body has no such
+            // port): the round number itself, which is what `map` and `filter` hand their element
+            // functions when they want to know where the round is.
+            frame.set(loop.indexPortSlot, toSlot(static_cast<int64_t>(round)));
+        }
     }
     detail::bindLoopState(frame, loop, first + (loop.iterates ? 1 : 0));
     return false;
@@ -256,6 +301,13 @@ inline bool loopEnd(
     using camel::core::rtdata::toSlot;
     const int64_t round = fromSlot<int64_t>(frame.get<slot_t>(loop.roundSlot));
     if (round < 0) {
+        if (loop.join == camel::runtime::ExecLoop::Join::Keep) {
+            // The kept elements were appended a round at a time, so the value's last array has the
+            // room the rounds that kept nothing did not use: the same call `filter`'s kernel makes
+            // when its rounds are over.
+            frame.get<::Array *>(loop.stateSlot)
+                ->shrinkToFit(frame.typeAt<camel::core::type::ArrayType>(loop.stateSlot));
+        }
         if (loop.stateComponents) {
             // The body's tuple was not made (the plan elides it): the loop's value is the tuple
             // made when the loop started, brought up to date from the components the last round
@@ -276,6 +328,18 @@ inline bool loopEnd(
             camel::runtime::applyRefEntriesForLoopExit(graph->execPlan(), &frame, loop.position);
         }
         return false;
+    }
+    if (loop.join != camel::runtime::ExecLoop::Join::Loop) {
+        // An EACH's round: what the round's result does to the node's value, then the next round --
+        // there is no state to hand over and no condition to ask
+        // (internal/plans/2026-11-28-each-node.cn.md, step 2).
+        detail::joinEachRound(frame, loop, round);
+        frame.set(loop.roundSlot, toSlot(round + 1));
+        roundDone(loop, static_cast<size_t>(round + 1));
+        if (camel::profile::enabledInline()) [[unlikely]] {
+            camel::profile::loopRound(loop.origin);
+        }
+        return true;
     }
     if (!loop.stateComponents) {
         detail::LoopFrameHost host{frame, loop};

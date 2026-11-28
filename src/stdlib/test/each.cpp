@@ -2,21 +2,29 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * The EACH node's first step (internal/plans/2026-11-28-each-node.cn.md, step 1: the node and its
- * body region).
+ * The EACH node's first two steps (internal/plans/2026-11-28-each-node.cn.md): step 1 is the node
+ * and its body region, step 2 the execution of both of its joins.
  *
- * Nothing builds an EACH today: the comprehensions and the standard library that will are step 5,
- * and the execution that runs one is step 2. So the model's one producer here is a test, and it
- * works in the two steps a publisher would: it drafts the node -- an iteration space as its normal
- * input, a body region of kind `EachBody` it owns, and inside that body a round -- commits it, and
- * then reads the three documents a reader compares off the graph the commit published, each with
- * the EACH node in it:
+ * Nothing builds an EACH from a program yet: the comprehensions and the standard library that will
+ * are later steps. So the model's one producer here is a test, and it works in the two steps a
+ * publisher would. It drafts two nodes over one array of four integers -- one that collects the
+ * rounds' results by position (`map`'s rule) and one that keeps the elements the rounds' verdicts
+ * hold (`filter`'s rule), each with a body region of kind `EachBody` whose ports are the round's
+ * element and index -- commits them, and then reads two things off what the commit published:
  *
- *   EACH_JGIR <the node's line of std::jgir's document>
- *   EACH_CANONICAL <the node's line of std::jgir canonical=true's document>
- *   EACH_DOT <the node's line of the DOT document>
+ *   EACH_JGIR / EACH_CANONICAL / EACH_DOT <the node's lines of the three documents>
  *
- * A second draft then writes to the shared console inside the body and commits. That commit must be
+ * the three documents a reader compares, each with the EACH node in it; and, when a back end
+ * follows this pass, the values the two repetitions produce, which the statements this pass adds
+ * print. Step 2's reading is therefore the program's own stdout: the collected array must be
+ * `[2, 4, 6, 8]` and the kept one `[3, 4]` -- what `map(xs, x -> x * 2)` and
+ * `filter(xs, x -> x > 2)` give for `xs = [1, 2, 3, 4]`. The plan's record of the two is printed
+ * with it, because a join with no path through the plan and a body range with no node in it both
+ * look like "no value" in that stdout:
+ *
+ *   EACH_PLAN <index> join=<1|2> iterates=<0|1> round=<slot> body=[<begin>,<position>)
+ *
+ * A third draft then writes to the shared console inside a body and commits. That commit must be
  * refused, and the refusal is the order reading's own rule rather than a second one: within one
  * region any two accesses to one resource with a write among them must have a path between them,
  * and an EACH body is one region whose rounds have no order against each other -- there is no edge
@@ -31,11 +39,15 @@
 
 #include "camel/passes/test/each.h"
 
+#include "camel/core/mm.h"
+#include "camel/core/rtdata/array.h"
 #include "camel/core/rtdata/base.h"
+#include "camel/core/type/composite/array.h"
 #include "camel/execute/pass/registration.h"
 #include "camel/passes/trans/dot/graphviz.h"
 #include "camel/passes/trans/json/gir.h"
 #include "camel/runtime/draft_session.h"
+#include "camel/runtime/exec_plan.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/oper_shape.h"
 
@@ -44,6 +56,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace {
 
@@ -135,55 +148,115 @@ EachNodeTestPass::apply(const camel::runtime::Program *program, std::ostream &os
         return program;
     }
 
-    // Phase one: the node, its body region, and a round that writes nothing. Committed, so that the
-    // documents read below are the ones a published graph has.
+    // The iteration space both repetitions run over: four integers the graph holds as a value of
+    // its static area. It is the node's normal input -- the space the rounds are taken from.
+    auto *const elementType = camel::core::type::Type::Int32();
+    auto *const indexType   = camel::core::type::Type::Int64();
+    auto *const arrayType   = camel::core::type::ArrayType::create(elementType);
+    ::Array *spaceValue     = ::Array::create(camel::core::mm::autoSpace(), arrayType, 4);
+    for (int32_t i = 0; i < 4; ++i) {
+        spaceValue->set<int32_t>(static_cast<size_t>(i), i + 1, arrayType);
+    }
+
+    // One repetition of each join, so that both are built, committed and -- when a back end follows
+    // this pass -- run: the first fills its value by position (`map`'s rule), the second keeps the
+    // elements its verdict holds (`filter`'s rule). Each body declares the round's element and its
+    // index, and the value of the round is the body region's result.
+    struct Built {
+        gc_node_ref_t each  = kInvalidNodeRef;
+        gc_node_ref_t shown = kInvalidNodeRef;
+    };
+    Built collect;
+    Built keep;
+
+    // Phase one: the two nodes, their body regions, and a round that writes nothing. Committed, so
+    // that the documents read below are the ones a published graph has, and so that a back end
+    // after this pass has a program to run.
     const camel::runtime::Program *published = program;
     {
         RuntimeGraphDraftSession session(context_, program);
         auto &draft = session.edit(program->root()).edit();
 
-        // The iteration space is the node's normal input: step 1 fixes the shape -- a payload of
-        // the join mode and the body as a region the node owns -- and leaves the length rule of
-        // several collections to the step that builds one, so a value of the graph's own stands in
-        // for it.
-        const gc_node_ref_t space = draft.materializeStaticValue(
-            camel::core::rtdata::toSlot<int32_t>(0),
-            camel::core::type::Type::Int32());
-        const gc_node_ref_t each = draft.addEachNode(
-            GCEachBody{.join = EachJoin::Position},
-            camel::core::type::Type::Int32());
-        draft.setNormInputs(each, std::span<const gc_node_ref_t>(&space, 1));
-
-        // One round: the element the round stands for, and what the round does with it. A round
-        // that writes nothing is what this step's shape is about; the write comes in phase two.
-        const uint32_t eachBody = draft.addRegion(GCRegionKind::EachBody, 0, each);
-        const uint32_t around   = draft.insertRegion();
-        draft.setInsertRegion(eachBody);
-        const gc_node_ref_t round =
-            draft.addOperNode(camel::core::type::Type::Int32(), nullptr, ":op/copy");
-        draft.setNormInputs(round, std::span<const gc_node_ref_t>(&space, 1));
+        const gc_node_ref_t space =
+            draft.materializeStaticValue(camel::core::rtdata::toSlot(spaceValue), arrayType);
+        const gc_node_ref_t two =
+            draft.materializeStaticValue(camel::core::rtdata::toSlot<int32_t>(2), elementType);
+        // The statements and nodes this pass adds are the graph's own: they stand in its body. The
+        // region the decoded draft names is read but not trusted as the body -- a draft decoded
+        // from a program can name a region of that program, and a node added there would be a node
+        // of somebody else's control region.
+        const uint32_t around = 0;
         draft.setInsertRegion(around);
-        draft.setRegionResult(eachBody, round);
-        // A statement reads the node's value: a node nothing reads and that writes nothing is a
-        // node a commit drops, and the documents below are about the node the commit keeps.
-        const gc_node_ref_t printed =
-            draft.addOperNode(camel::core::type::Type::Void(), nullptr, ":io/println");
-        draft.setNormInputs(printed, std::span<const gc_node_ref_t>(&each, 1));
-        // The case's own console writer is a statement of the region this one is a statement of,
-        // and two writes in one region need a path between them -- the order rule this step reuses
-        // rather than replaces. The new statement waits for it, which is what a reader of the
-        // program would say too: the line this test prints comes after the case's.
-        for (gc_node_ref_t ref = 0; ref < draft.nodeCount(); ++ref) {
-            const DraftNode *candidate = draft.node(ref);
-            if (candidate == nullptr || candidate->header.kind != GCNodeKind::Call ||
-                draft.nodeRegion(ref) != 0) {
-                continue;
-            }
-            draft.setSyncInputs(printed, std::span<const gc_node_ref_t>(&ref, 1));
-            break;
+
+        const auto build = [&](EachJoin join, Built &out) {
+            const gc_node_ref_t each = draft.addEachNode(GCEachBody{.join = join}, arrayType);
+            draft.setNormInputs(each, std::span<const gc_node_ref_t>(&space, 1));
+            const uint32_t body = draft.addRegion(GCRegionKind::EachBody, 0, each);
+            draft.setInsertRegion(body);
+            // A round's ports: the element the round stands for, then its index. They are nodes of
+            // the region they are read in, as a loop's ports are (builder_control.cpp,
+            // `declarePorts`).
+            const gc_node_ref_t elementPort =
+                draft.addPortNode(elementType, draft.allocateRuntimeSlot(elementType));
+            const gc_node_ref_t indexPort =
+                draft.addPortNode(indexType, draft.allocateRuntimeSlot(indexType));
+            // A port belongs to the region it is read in, as the nodes that read it do -- a port
+            // node is otherwise placed in the body whatever region is being written
+            // (draft.cpp, addNode). The round port is the exception: it is the node's with input,
+            // not a port of the body.
+            draft.setNodeRegion(elementPort, body);
+            draft.setNodeRegion(indexPort, body);
+            const gc_node_ref_t ports[] = {elementPort, indexPort};
+            draft.setRegionPorts(body, std::span<const gc_node_ref_t>(ports, 2));
+            // What the round computes: `element * 2` where the results are collected, and
+            // `element > 2` where the elements are kept by their verdict.
+            const bool position       = join == EachJoin::Position;
+            const gc_node_ref_t round = draft.addOperNode(
+                position ? elementType : camel::core::type::Type::Bool(),
+                nullptr,
+                position ? ":op/mul_i" : ":op/gt_i");
+            const gc_node_ref_t operands[] = {elementPort, two};
+            draft.setNormInputs(round, std::span<const gc_node_ref_t>(operands, 2));
+            draft.setRegionResult(body, round);
+            draft.setInsertRegion(around);
+            // The node's with inputs: the round's value, then the Port node the plan counts the
+            // rounds in (the shape a LOOP's last with input has).
+            const gc_node_ref_t roundPort =
+                draft.addPortNode(indexType, draft.allocateRuntimeSlot(indexType));
+            const gc_node_ref_t with[] = {round, roundPort};
+            draft.setWithInputs(each, std::span<const gc_node_ref_t>(with, 2));
+            // A statement reads the node's value: a node nothing reads and that writes nothing is
+            // a node a commit drops, and the documents below are about the node the commit keeps.
+            const gc_node_ref_t shown =
+                draft.addOperNode(camel::core::type::Type::Void(), nullptr, ":io/println");
+            // The statement is one of the graph's body statements, where the case's own statement
+            // is: not inside the repetition whose value it prints.
+            draft.setNodeRegion(shown, 0);
+            draft.setNormInputs(shown, std::span<const gc_node_ref_t>(&each, 1));
+            out = Built{each, shown};
+        };
+        build(EachJoin::Position, collect);
+        build(EachJoin::Keep, keep);
+
+        // The two statements are one chain -- the second waits for the first -- and the graph's
+        // exit waits for both, or the layout does not hold them at all: a statement nothing waits
+        // for is a statement that does not run (test/edges.cpp says the same about a node no
+        // anchor reaches). The exit of this program is its own last statement (a Call), so the
+        // chain runs before it rather than after: waiting for the exit would be the cycle
+        // "1 <- 9 <- 1" the edge check refuses.
+        draft.setSyncInputs(keep.shown, std::span<const gc_node_ref_t>(&collect.shown, 1));
+        const gc_node_ref_t exit = draft.exitNode();
+        if (exit != kInvalidNodeRef) {
+            draft.appendControlEdge(exit, collect.shown);
+            draft.appendControlEdge(exit, keep.shown);
         }
-        os << "EACH_SELFTEST each=" << each << " body=" << eachBody << " round=" << round
-           << " printed=" << printed << "\n";
+        // Where the two statements stand, asked last: the region a node is in is what the check of
+        // the sync edges reads, and these two are statements of the graph's body, like the case's
+        // own statement they are ordered against.
+        draft.setNodeRegion(collect.shown, 0);
+        draft.setNodeRegion(keep.shown, 0);
+        os << "EACH_SELFTEST collect=" << collect.each << " keep=" << keep.each
+           << " space=" << space << " printed=" << collect.shown << "," << keep.shown << "\n";
 
         try {
             published = session.commitChecked();
@@ -197,6 +270,17 @@ EachNodeTestPass::apply(const camel::runtime::Program *program, std::ostream &os
     // The three documents of the graph the commit published, each cut down to what names the node.
     const GCGraph *root         = published->root();
     const std::string jgir      = dumpJsonRuntimeGraph(const_cast<GCGraph *>(root), context_);
+    // What the plan made of the two: a repetition that iterates (a LOOP does not), the join each
+    // round makes, and the range the body's nodes occupy -- [begin, position), which ends at the
+    // node because the node ends a round. A body whose ports did not survive the commit would have
+    // that range empty and its rounds would run no node at all.
+    const camel::runtime::ExecPlan &plan = root->execPlan();
+    for (size_t i = 0; i < plan.loops.size(); ++i) {
+        const camel::runtime::ExecLoop &loop = plan.loops[i];
+        os << "EACH_PLAN " << i << " join=" << static_cast<int>(loop.join)
+           << " iterates=" << loop.iterates << " round=" << loop.roundSlot << " body=["
+           << loop.begin << "," << loop.position << ")\n";
+    }
     const std::string canonical = dumpJsonRuntimeGraph(
         const_cast<GCGraph *>(root),
         context_,

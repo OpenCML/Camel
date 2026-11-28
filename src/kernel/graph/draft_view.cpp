@@ -597,6 +597,18 @@ std::vector<RegionId> DraftGraphAdapter::regionsOwnedBy(NodeRef ref) const {
         }
         break;
     }
+    case GCNodeKind::Each: {
+        // The same answer the frozen graph gives (gc_graph_view.cpp): the table's EachBody entry
+        // whose owner is this node, and there is one at most.
+        for (std::uint32_t id = 0; id < draft.regionCount(); ++id) {
+            const camel::runtime::GCRegion &part = draft.region(id);
+            if (part.kind == GCRegionKind::EachBody && part.owner == source) {
+                owned.push_back(static_cast<RegionId>(id));
+                break;
+            }
+        }
+        break;
+    }
     default:
         break;
     }

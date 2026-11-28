@@ -264,15 +264,20 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
     std::optional<ControlRegions> regions;
     for (uint32_t li = 0; li < plan.topo.size(); ++li) {
         const gc_node_ref_t ref = plan.topo[li];
-        // A LOOP is asked by the face: its kind, its form, the regions it owns and the ports it
-        // reads are the view's answers (graph_view.h).
-        if (view.kindOf(ref) != ViewKind::Loop) {
+        // A repetition is asked by the face: its kind, its form, the regions it owns and the ports
+        // it reads are the view's answers (graph_view.h). Two kinds are repetitions this chain
+        // runs -- a LOOP, which carries state, and an EACH, which has none
+        // (internal/plans/2026-11-28-each-node.cn.md, step 2).
+        const ViewKind kind = view.kindOf(ref);
+        const bool each     = kind == ViewKind::Each;
+        if (kind != ViewKind::Loop && !each) {
             continue;
         }
         // A loop is its regions (design principles 3.10): a LOOP node without a body region is not
         // a loop this plan can run, and there is no other form for it to be. The two regions come
         // back from `regionsOwnedBy`, and which is which is on each region's own record; a region
-        // the graph does not have is 0, as `loopRegionOf` answered one.
+        // the graph does not have is 0, as `loopRegionOf` answered one. An EACH owns one region,
+        // its body.
         uint32_t condRegion = 0;
         uint32_t bodyRegion = 0;
         for (const camel::graph::RegionId owned : view.regionsOwnedBy(ref)) {
@@ -280,6 +285,8 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
             if (record.kind == camel::graph::RegionKind::LoopCond) {
                 condRegion = owned;
             } else if (record.kind == camel::graph::RegionKind::LoopBody) {
+                bodyRegion = owned;
+            } else if (record.kind == camel::graph::RegionKind::EachBody) {
                 bodyRegion = owned;
             }
         }
@@ -289,26 +296,37 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
         if (!regions) {
             regions.emplace(graph);
         }
-        // The form of the loop is one record, not three accessors (LoopForm).
-        const camel::graph::LoopForm form = view.loopFormOf(ref);
         ExecLoop loop;
-        loop.position        = li;
-        loop.iterates        = camel::core::loopHasIterable(form.kind);
-        loop.hasCond         = condRegion != 0;
-        loop.collectionCount = form.collectionCount;
+        loop.position = li;
+        if (each) {
+            // An EACH: the record a LOOP uses, with no state and no condition, and the join its
+            // payload names. The rounds' results fill the node's value instead of carrying it.
+            loop.join     = graph.eachBodyOf(ref).join == EachJoin::Keep ? ExecLoop::Join::Keep
+                                                                         : ExecLoop::Join::Position;
+            loop.iterates = true;
+            loop.hasCond  = false;
+        } else {
+            // The form of the loop is one record, not three accessors (LoopForm).
+            const camel::graph::LoopForm form = view.loopFormOf(ref);
+            loop.iterates                     = camel::core::loopHasIterable(form.kind);
+            loop.hasCond                      = condRegion != 0;
+            loop.collectionCount              = form.collectionCount;
+        }
         const std::span<const gc_node_ref_t> norm =
             view.inputs(ref, camel::graph::PortGroup::Normal);
-        loop.stateCount = static_cast<uint32_t>(norm.size() - (loop.iterates ? 1 : 0));
+        loop.stateCount = each ? 0 : static_cast<uint32_t>(norm.size() - (loop.iterates ? 1 : 0));
         // The node's runtime slot is the plan's own subject (section 13), read as every other slot
         // in this file is; the type it writes is the face's answer.
         loop.stateSlot = dataIndexOf(graph, ref);
-        if (loop.stateCount > 1 || loop.collectionCount != 0) {
+        if (!each && (loop.stateCount > 1 || loop.collectionCount != 0)) {
             loop.valueType = static_cast<const camel::core::type::TupleType *>(view.typeOf(ref));
         }
         loop.origin = view.originOf(ref);
         if (loop.iterates) {
             loop.iterableSlot = dataIndexOf(graph, valueBehindGates(graph, norm.front()));
-            if (form.iterableForm == camel::core::LoopIterableForm::Interval) {
+            const camel::core::LoopIterableForm iterableForm =
+                each ? camel::core::LoopIterableForm::Array : view.loopFormOf(ref).iterableForm;
+            if (iterableForm == camel::core::LoopIterableForm::Interval) {
                 // The sequence is the pair of the interval's two bounds: the loop computes the
                 // element of a round from them and the round number, and no array of the interval
                 // is ever built (`for i in a..b`, design principles 4.2).
@@ -361,6 +379,12 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
         }
         for (gc_node_ref_t port : view.regionParameters(bodyRegion)) {
             plan.loopSlots.push_back(dataIndexOf(graph, port));
+        }
+        if (each) {
+            // The body's ports are the round's element and, when it declares one, the round's
+            // index: the second port, which the round binds from its round number.
+            const std::span<const gc_node_ref_t> ports = view.regionParameters(bodyRegion);
+            loop.indexPortSlot = ports.size() > 1 ? dataIndexOf(graph, ports[1]) : 0;
         }
         // The ranges: the nodes of the condition, then those of the body, then the LOOP node.
         uint32_t condFirst = li, condLast = li, bodyFirst = li, bodyLast = li;
@@ -431,9 +455,11 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
                     intruder));
         }
         // A loop whose body ends in a tuple nothing reads keeps the state as its components
-        // instead of making the tuple again every round (ExecLoop::stateComponents).
+        // instead of making the tuple again every round (ExecLoop::stateComponents). An EACH has
+        // no state to keep, so the question is not asked of it.
         size_t elidedTopo = 0;
-        if (planStateComponents(graph, *regions, plan, bodyRegion, ref, loop, elidedTopo)) {
+        if (!each &&
+            planStateComponents(graph, *regions, plan, bodyRegion, ref, loop, elidedTopo)) {
             if (plan.elidedAt.empty()) {
                 plan.elidedAt.assign(plan.topo.size(), 0);
             }
