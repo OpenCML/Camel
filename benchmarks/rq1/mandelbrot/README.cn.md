@@ -67,6 +67,17 @@ python benchmarks/rq1/tools/compare_mandelbrot.py <camel 的 P1 输出文件> be
 `benchmarks/rq1/README.cn.md` 第三节。仓库里唯一还缺的是外部三语言列的源程序与读数 CSV，记在
 同一页第四节。
 
+**进仓后当场复核过一次（2026-11-29）**：用仓库里的比较脚本与 `reference/` 下的两份 P4 文件跑，
+Camel 侧用的是 2026-11-28 那次读数留下的 P1 输出文件（不是尖构建现跑的 P1；尖上重取只需
+`camel benchmarks/rq1/mandelbrot/model.cml std::nvm --arg size=500 > out.pbm` 一条命令）：
+
+```
+size=500   camel P1: 500x500  reference P4: 500x500   pixels: 250000  differing: 0
+           pixels inside the set (camel): 99274  (reference): 99274        exit 0
+size=8     camel P1: 8x8      reference P4: 8x8       pixels: 64      differing: 0
+           pixels inside the set (camel): 27  (reference): 27              exit 0
+```
+
 一个坑记在这里：第一次比较报 **11672** 个像素不同，**不是图不同，是比较脚本错**——参照程序在 Windows
 上写的 P4 头是 `P4<CR><LF>500 500<CR><LF>`，两个空白字符，脚本只跳了一个空白，于是整个位图错位一行
 多几个像素。修好跳空白后就是 0。**读数的工具也要对拍**。
