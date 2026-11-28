@@ -62,10 +62,10 @@ std::string Builder::bindTemporary(node_handle_t node) {
 // ---------------------------------------------------------------------------------------------
 
 namespace {
-/// Whether a node opens a region of the graph: an `if`/`match` arm, a loop's body, a closure's
-/// body, a block that carries tags, a static loop. A `var` read or written across one of them is
-/// carried into it -- a join's φ or a loop head's port -- and where there is neither, such a name
-/// keeps its cell.
+/// Whether a node opens a region of the graph: a branch, an `if`/`match` arm, a loop's body, a
+/// closure's body, a block that carries tags, a static loop. A `var` read or written across one of
+/// them is carried into it -- a join's φ or a loop head's port -- and where there is neither, such
+/// a name keeps its cell.
 bool opensRegion(GCT::NodeKind kind) {
     switch (kind) {
     case GCT::NodeKind::CASE:
@@ -104,10 +104,12 @@ struct OpenRegion {
 };
 
 /// The scan's walk: a node, the region depth it stands at, the call it is an argument of (null when
-/// it is not one of a call's arguments) and that argument's index, whether it stands in a statement,
-/// whether it is a loop's body, and whether it is written -- an assignment's target -- or read.
-using SsaWalk =
-    std::function<void(const GCT::Node *, size_t, const GCT::Node *, size_t, bool, bool, bool)>;
+/// it is not one of a call's arguments) and that argument's index, whether it stands in a
+/// statement, whether it is a loop's body, whether it is written -- an assignment's target -- or
+/// read, and whether it is an arm's own body (the block an arm is written as, which is the arm and
+/// no region of its own).
+using SsaWalk = std::function<void(
+    const GCT::Node *, size_t, const GCT::Node *, size_t, bool, bool, bool, bool)>;
 } // namespace
 
 std::unordered_map<const GCT::Node *, Builder::SsaAnswer> Builder::scanBodyForSsa(
@@ -141,6 +143,7 @@ std::unordered_map<const GCT::Node *, Builder::SsaAnswer> Builder::scanBodyForSs
     // carry a value, and this says which construct the reader has to look at.
     const auto refusedAcross = [](const OpenRegion &region) {
         switch (region.opened) {
+        case GCT::NodeKind::BRCH:
         case GCT::NodeKind::CASE:
         case GCT::NodeKind::TCASE:
             return SsaRefusal::Arm;
@@ -150,6 +153,11 @@ std::unordered_map<const GCT::Node *, Builder::SsaAnswer> Builder::scanBodyForSs
             return SsaRefusal::Captured;
         }
     };
+    // The branch is a region of the walk, and an arm body belongs to its arm, only on the SSA path:
+    // there a `var` written in an arm is carried by the branch's JOIN, which is what the arm class
+    // is. The cell lowering makes its own decision about a `var` here and keeps the walk it has
+    // always had, so this reading of the regions does not reach it.
+    const bool armRegions = lowering_ == LoweringMode::Ssa;
     const auto use = [&](const GCT::Node *decl,
                          size_t depth,
                          const GCT::Node *call,
@@ -211,13 +219,15 @@ std::unordered_map<const GCT::Node *, Builder::SsaAnswer> Builder::scanBodyForSs
             answer.asHandle = false;
         }
     };
-    SsaWalk walk = [&](const GCT::Node *node,
+    SsaWalk walk =
+        [&](const GCT::Node *node,
             size_t depth,
             const GCT::Node *call,
             size_t index,
             bool statement,
             bool loopBody,
-            bool written) {
+            bool written,
+            bool armBody) {
             if (node == nullptr || node->type() == GCT::NodeKind::TYPE) {
                 return;
             }
@@ -231,16 +241,32 @@ std::unordered_map<const GCT::Node *, Builder::SsaAnswer> Builder::scanBodyForSs
                 node->type() == GCT::NodeKind::VARI || node->type() == GCT::NodeKind::NREF;
             // The declaration's own region is the one it is written in, so a `var` in an arm is at
             // the arm's depth and a use of it in an enclosing block is across a region.
-            const bool region  = node != body && opensRegion(node->type());
+            //
+            // The block an arm is written as is the arm: `if c then { x = 1 }` writes the arm's
+            // body block, and a region opened for that block would be one nothing can carry across,
+            // so every write in an arm would keep its cell. The block is walked as part of the arm
+            // (`armBody`), and its statements are statements of the arm.
+            // A branch is a region of the walk on the SSA path, where the arms of a statement
+            // branch are the depth whose writes the JOIN carries.
+            const bool opens =
+                opensRegion(node->type()) || (armRegions && node->type() == GCT::NodeKind::BRCH);
+            const bool region  = node != body && opens && !(armRegions && armBody);
             const size_t inner = declares ? depth : (region ? depth + 1 : depth);
             // The arms of a statement branch are a depth whose writes are carried, and a loop
             // body is another. A branch whose value is used fills the join's only value slot
             // with its own value, so its arms are not carried -- the red line, settled before any
-            // carry is written.
-            const bool statementBranch = statement && (node->type() == GCT::NodeKind::CASE ||
-                                                       node->type() == GCT::NodeKind::TCASE);
+            // carry is written. The branch node itself is the region that says so: `if` as a
+            // statement is a BRCH whose value is dropped, and its arms may carry.
+            const bool arm =
+                node->type() == GCT::NodeKind::CASE || node->type() == GCT::NodeKind::TCASE;
+            const bool statementBranch =
+                statement && (arm || (armRegions && node->type() == GCT::NodeKind::BRCH));
             // Anything written directly in a region body is a statement of that body.
-            const bool childStatement = region || node == body;
+            const bool childStatement = region || node == body || armBody;
+            // The single child of an arm is the block the arm's body is written as: part of the
+            // arm.
+            const bool childArmBody =
+                node->type() == GCT::NodeKind::CASE || node->type() == GCT::NodeKind::TCASE;
             if (region) {
                 scopes.emplace_back();
                 // A loop node is a region of the walk like its body is: what the head carries is
@@ -265,7 +291,7 @@ std::unordered_map<const GCT::Node *, Builder::SsaAnswer> Builder::scanBodyForSs
                                              node->at(0)->type() == GCT::NodeKind::NREF);
                 if (!single) {
                     for (size_t i = 0; i < node->size(); ++i) {
-                        walk(node->at(i), inner, nullptr, 0, childStatement, false, false);
+                        walk(node->at(i), inner, nullptr, 0, childStatement, false, false, false);
                     }
                     if (region) {
                         scopes.pop_back();
@@ -283,7 +309,7 @@ std::unordered_map<const GCT::Node *, Builder::SsaAnswer> Builder::scanBodyForSs
                 const bool typed =
                     initializer != nullptr && initializer->type() == GCT::NodeKind::TYPE;
                 if (!typed && initializer != nullptr) {
-                    walk(initializer, depth, nullptr, 0, false, false, false);
+                    walk(initializer, depth, nullptr, 0, false, false, false, false);
                 }
                 if (node->type() == GCT::NodeKind::VARI && !typed) {
                     eligible[nameNode]   = SsaAnswer{};
@@ -356,9 +382,25 @@ std::unordered_map<const GCT::Node *, Builder::SsaAnswer> Builder::scanBodyForSs
                     node->assignmentForm() != GCT::AssignmentForm::Rebuilt &&
                     node->assignmentTarget() == node->at(i);
                 if (isCall) {
-                    walk(node->at(i), inner, node, i, childStatement, childLoopBody, childWritten);
+                    walk(
+                        node->at(i),
+                        inner,
+                        node,
+                        i,
+                        childStatement,
+                        childLoopBody,
+                        childWritten,
+                        childArmBody);
                 } else {
-                    walk(node->at(i), inner, nullptr, 0, childStatement, childLoopBody, childWritten);
+                    walk(
+                        node->at(i),
+                        inner,
+                        nullptr,
+                        0,
+                        childStatement,
+                        childLoopBody,
+                        childWritten,
+                        childArmBody);
                 }
             }
             if (region) {
@@ -366,7 +408,7 @@ std::unordered_map<const GCT::Node *, Builder::SsaAnswer> Builder::scanBodyForSs
                 regions.pop_back();
             }
         };
-    walk(body, 0, nullptr, 0, false, false, false);
+    walk(body, 0, nullptr, 0, false, false, false, false);
     // A branch that writes two declarations carries neither: its JOIN has one value slot. The
     // census over the corpus found that shape only in a generator's carried state, which a capture
     // keeps a cell anyway; if a plain branch ever writes two names, the join has to grow the tuple form.

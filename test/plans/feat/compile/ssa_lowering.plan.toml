@@ -1,0 +1,105 @@
+id = "compile.ssa_lowering"
+order = 399
+tier = "fast"
+tags = ["feat", "compile"]
+
+# The two lowerings of a `var`, side by side. `--lowering legacy` builds a cell (`:var/new`) and
+# folds the reads back into their writes; `--lowering ssa` emits the version a read takes and makes
+# no cell at all. The default is the cell lowering, so every program here runs twice and has to
+# answer the same thing: the two paths are two implementations of one language, and a reading that
+# differs between them is the defect this plan exists to catch.
+#
+# The class of shape this plan reads is the arm: a `var` declared outside a branch, written in an
+# arm, and read after the branch. The SSA path carries it in the branch's JOIN -- the arm that wrote
+# hands its value over, the arm that wrote nothing hands the value the declaration had before the
+# branch -- and the other classes (a loop-carried `var`, a captured `var`, a `var` written through a
+# path) are refused by name rather than lowered by the cell path behind the reader's back, which is
+# what the last two entries read on the corpus programs.
+#
+# One reading is deliberately asked for on one lowering only. `arm_nested` writes the same `var` in
+# arms of an `if` written inside the else arm of another; the SSA path answers `0 1 2`, and the cell
+# lowering answers `0 -1 -1` on the branch this plan arrives with (the write of the inner arm does
+# not reach the read after the outer branch). That difference is a defect of the cell lowering's
+# reading of the same program, not an answer of this plan, so the entries below read the SSA path and
+# the program's own two other cases pin what the two lowerings agree on.
+
+[defaults]
+kind = "behavior"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "ssa_lowering.arm_join.legacy"
+desc = "A `var` written in both arms of an `if` and read after it, on the cell lowering: `pick(1) = 21` takes the else arm (20 + 1) and `pick(3) = 11` the then arm (10 + 1). Alike on the three back ends."
+case = "../../../cases/compile/ssa_lowering/arm_join.cml"
+args = ["--lowering", "legacy", "${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout = "pick(1) = 21 pick(3) = 11\n"
+
+[[tests]]
+name = "ssa_lowering.arm_join.ssa"
+desc = "The same program on the SSA lowering: the branch's JOIN carries the value the arm wrote, so the read after the branch answers what the cell lowering answers, with no cell made. Alike on the three back ends."
+case = "../../../cases/compile/ssa_lowering/arm_join.cml"
+args = ["--lowering", "ssa", "${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout = "pick(1) = 21 pick(3) = 11\n"
+
+[[tests]]
+name = "ssa_lowering.arm_one_way.legacy"
+desc = "A `var` written in an arm with no else and read after it, on the cell lowering: the arm runs, so `x` reads 7. Alike on the three back ends."
+case = "../../../cases/compile/ssa_lowering/arm_one_way.cml"
+args = ["--lowering", "legacy", "${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout = "x = 7\n"
+
+[[tests]]
+name = "ssa_lowering.arm_one_way.ssa"
+desc = "The same program on the SSA lowering: the arm that wrote hands the join 7, and there is no else arm to hand it the value from before the branch. Alike on the three back ends."
+case = "../../../cases/compile/ssa_lowering/arm_one_way.cml"
+args = ["--lowering", "ssa", "${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout = "x = 7\n"
+
+[[tests]]
+name = "ssa_lowering.arm_nested.ssa"
+desc = "The same program on the SSA lowering: two joins, the inner one carrying into the outer arm. Alike on the three back ends."
+case = "../../../cases/compile/ssa_lowering/arm_nested.cml"
+args = ["--lowering", "ssa", "${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout = "0 1 2\n"
+
+# ---- the class the cut has not taken yet: refused by name ----
+#
+# These two are the corpus programs of the rebinding loop and of fannkuch, run on the SSA lowering.
+# Both write a `var` that a loop body carries, and the loop-carried class is the one after the arm:
+# the lowering refuses the shape by name and stops, rather than lowering it with the cell path behind
+# the reader's back. The entries read that refusal; the day the class is taken, they go red and are
+# updated to the reading the program then gives, which is why they are read here at all.
+
+[[tests]]
+name = "ssa_lowering.rebinding_loop.loop_carried"
+desc = "The rebinding loop (`acc = acc->append<v>` over a loop body) on the SSA lowering: refused by name as a loop-carried `var`, exit 1, and no fallback to the cell lowering."
+kind = "negative"
+case = "../../../cases/consistency/new_values/rebinding_loop.cml"
+args = ["--lowering", "ssa", "${case}", "std::nvm"]
+expect_exit = 1
+expect_output_contains = ["[ssa] not implemented: a loop-carried `var` -- the `var`"]
+
+[[tests]]
+name = "ssa_lowering.fannkuch.not_lowered"
+desc = "The fannkuch program of the consistency corpus on the SSA lowering: `perm1` is written through a path (`perm1[i] = ...`), a shape the lowering does not build as a value, so the compilation is refused by name and stops with exit 1 instead of running the cell path behind the reader's back. The class the message names is the subject of a separate reading (see the note above)."
+kind = "negative"
+case = "../../../cases/consistency/new_values/fannkuch_v1_original.cml"
+args = ["--lowering", "ssa", "${case}", "std::nvm"]
+expect_exit = 1
+expect_output_contains = ["[ssa] not implemented:", "the `var` perm1"]
