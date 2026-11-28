@@ -92,10 +92,10 @@ import { BUILD_INFO_ROOT_FILES, BUILD_INFO_ROOTS } from './common.js'
 import { runLimitedSync } from './lib/job.mjs'
 
 const DEFAULT_BUILD =
-    'pwsh -NoProfile -File "{seat}/internal/tools/camel-remote.ps1" -Path "{seat}" -Jobs 8 -TokenClass funnel'
+    'pwsh -NoProfile -File "{seat}/internal/tools/camel-remote.ps1" -Path "{seat}" -Jobs 16 -TokenClass funnel'
 
 const DEFAULT_READ =
-    'pwsh -NoProfile -File "{seat}/internal/tools/camel-remote.ps1" -Path "{seat}" -Plan "{plans}" -Tier fast -Jobs 8 -TokenClass funnel -NoGpuWatch -FetchFile summary.json -FromThisRun'
+    'pwsh -NoProfile -File "{seat}/internal/tools/camel-remote.ps1" -Path "{seat}" -Plan "{plans}" -Tier fast -Jobs 16 -TokenClass funnel -NoGpuWatch -FetchFile summary.json -FromThisRun'
 
 // The tier the promotion's red table is measured on; the reading compares only that tier's cases.
 const BASELINE_TIER = 'fast'

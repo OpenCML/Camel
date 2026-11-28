@@ -181,9 +181,9 @@ stops with PowerShell's "no positional parameter accepts 'smoke'" instead of qui
 `-LocalConfig smoke` -- a run that looks right and reads another settings file.
 
 Exit codes: the build's or the plan's own; `5` when the gpu observation read a case red that its
-baseline does not record; `4` when the `-NoBuild` guard refused, a host lock was not obtained, or the
-pool gave no token within the wait (`internal/tools/host/camel-run.sh` prints `HOST_STATE=noslot` with
-it): a run that measured nothing is not a red; `3` when the host is short of disk; `2` when
+baseline does not record; `4` when the `-NoBuild` guard refused or a host lock was not obtained: a run that
+measured nothing is not a red; `2` also when a test case of the plan got no token within the wait (the
+case is `notoken`, not red, and the run is incomplete); `3` when the host is short of disk; `2` when
 the worktree, the push, the transfer or a `-Check` name was wrong.
 
 Reading the host's locks: `fuser -v` lists the processes that have a file **open**, which is not the
@@ -292,15 +292,15 @@ Who takes one:
 
 | caller | how | what it holds |
 | --- | --- | --- |
-| a plan run | `camel-run plan` -> `host-tokens.sh take-up-to N -- CMD`, `N` being `-Jobs` (at most 16) | what is free at start, up to `N` and never fewer than one; the plan runs at that many jobs (`HOST_JOBS=`) and everything under it runs inside that hold: with `CAMEL_TOKENS_COVERED=1` `host-tokens.sh` `take`/`take-up-to`/`run` take nothing (and `take-up-to` reports the run's `CAMEL_JOBS`), so a nested sweep or case cannot wait on the pool while its run holds tokens. Returned when the run ends or is killed; the merge seat queues like every other run |
-| a test case outside a plan run | `internal/tools/host-case.sh`, the one line of shell in front of every case on the host | one token for the case's whole process tree, returned when it exits |
+| a plan run | `camel-run plan` runs the plan with `CAMEL_JOBS` = `-Jobs` (at most 16) and prints `HOST_JOBS=` | nothing itself: the width is a ceiling, and the run is as wide as its cases' tokens allow from one moment to the next, so tokens that free up mid-run are used. The merge seat queues like every other run |
+| a test case | `internal/tools/host-case.sh`, the one line of shell in front of every case on the host (`host-tokens.sh run-quiet`) | one token for the case's whole process tree, taken when the case starts and returned when it exits. The case then runs with `CAMEL_TOKENS_COVERED=1` and `CAMEL_TOKENS_HELD=1`: `take`/`take-up-to`/`run` below it take nothing and `take-up-to` reports width 1, so a sweep inside a case cannot wait on the pool while holding the case's token |
 | a build | the run's own `run.sh` -> `host-tokens.sh take-up-to N -- npm run build` | what is free at start, up to `N` (default 8) and never fewer than one; that count is `CMAKE_BUILD_PARALLEL_LEVEL`, so the width is the tokens it got |
 | the clang syntax sweep | `scripts/check-clang-syntax.mjs` -> `host-tokens.sh run N -- docker ...` | `min(--jobs, pool)` for the container's life, which is also its `-P` |
 
 Queuing is not failing. A taker that finds the pool empty waits, printing who holds what; when the wait
 runs out (`CAMEL_TOKEN_WAIT_S`, default 1800) it exits **6** -- nothing was measured -- which is
 neither `2` (this tool was asked something it cannot do) nor `1` (a reading came back red). A test case
-never pays that price for a full pool: the runner reports it as `tokenWaitSeconds` and moves on. A plan run that gets no token at all within the wait ends with exit `4` and `HOST_STATE=noslot`.
+queues for its token and the queue is not part of its timeout: `host-case.sh` writes one byte to the descriptor the runner named in `CAMEL_CASE_READY_FD` once the token is held, and the runner starts the case's clock there; the wait is reported as `tokenWaitSeconds` and, per case, as `token_wait_ms`. A case whose wait runs out never starts: it is `notoken` (`[NOTOKEN]` is not a result line; the summary says `no token: <n>`, the row has `red: false`, and the run exits `2` because its reading is incomplete).
 
 Waiters are served from an ordered queue, not by whoever polls first. A taker with nobody waiting ahead of
 it that finds its tokens free takes them at once; any other registers a ticket in `$TOKEN_DIR/queue` and
