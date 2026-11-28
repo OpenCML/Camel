@@ -126,3 +126,35 @@ t=8                    corun=0 run=1  futex 286,772 / 263,856   futex 自己的�
 
 - **元素级合并**：`runElements`（`taskflow.cpp:2805-2893`）已经让一个算子的**所有元素共用一次 `run()`**：一个 `tf::Taskflow`、`helpers` 个 `ELEMENTS` 任务、chunk 自适应领取、一次 `runOnExecutor`。
 - **轮/元素共用执行器入口**：A1 实测整个 `kfold` **只进执行器一次**（`run=1`，`corun=0`）。
+### 推断边界：`corun=0` 不等于 `corun` 那条路没有代价
+
+上面的 `corun=0` 只说明**没有从 worker 线程**进入执行器；`kfold` 实际走的是 `run().get()` 那条（非 worker 线程进入）。**不能**拿 `corun=0` 去否定 `corun` 路径的优化价值，也不能据此说"嵌套调用不进执行器"——它只是说这一次运行里没有 worker 发起新的 flow。
+
+## A3'：`GcGate` 那条路的读数（两个点都对不上）
+
+用既有的量具（`std::prl gc_stats=1`，不是新加的）：
+
+```
+t=1 / t=4 / t=16：pending_polls=0 collections=0 in_flow=0 empty=0 capped=0 gave_up=0 backoff=0 wait_ms=0.0
+```
+
+⇒ **`TaskflowGcGate::collect()` 在这条负载上一次都没跑**（一次收集都没有），`region.enter/leave` 没有触发任何会合；`443-459` 那段自旋/`sleep_for` 也没有进入。
+
+再排掉两条：
+
+```
+std::prl bytecode=true   t=4  futex 226,536 / 193,234   futex 自身耗时 5.09 / 4.45 s
+std::prl bytecode=false  t=4  futex 327,401 / 347,684   futex 自身耗时 7.83 / 8.11 s
+std::prl bytecode=false  t=1  futex 10
+```
+
+⇒ 关掉字节码交给解释器那条路**更费**，所以会合不在 handoff/interpreter 一侧；而 `t=1` 时同一份代码只有 10 次 ⇒ 只有在**多线程**下才出现的争用。
+
+按地址分组（`strace -f -e trace=futex`，`epochs=20`、`t=4`）：
+
+```
+11,000 次 futex 里，9,080 次打在同一个地址 0x5adaf1bb84f0、1,843 次打在 0x5adaf22b9950；
+其余地址各 1-3 次。操作分布：FUTEX_WAKE_PRIVATE 7,050 / FUTEX_WAIT_PRIVATE 3,883
+```
+
+⇒ 是**一把锁（最多两把）在每次嵌套图调用上被抢**：`kfold` 1600 次嵌套图调用 → 13–28 万次 futex；`monte_carlo` 只有 8 次调用 → 38 次 futex。**落点未定**（地址没符号化：`strace -k` 在 `camel.real` 上拿不到帧），候选只剩三处按调用取锁的地方：帧池的共享列表（`taskflow_frame_pool.cpp`）、`handoff` 的 `interpretersMutex_`（`handoff.cpp:76/93`）、分配器自己的锁。**没有为收尾硬指其中任何一个。**
