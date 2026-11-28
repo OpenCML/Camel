@@ -334,9 +334,12 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(size_t pc, Frame *root
         // callee, so this -- the caller's own continuation, once the callee's value exists -- is
         // the place the call's node has run (camel/execute/operator_call.h, `runNode`). A value a
         // call made is born with its count here, before the next instruction can read it.
-        (void)camel::execute::runNode(camel::execute::siteOfSlot(*currFrame, lbc.result), [&] {
-            return callerValue;
-        });
+        (void)camel::execute::runNode(
+            camel::execute::siteOfSlot(
+                *currFrame,
+                lbc.result,
+                camel::execute::planOwnerOf(*currFrame)),
+            [&] { return callerValue; });
 
         NEXT();
     }

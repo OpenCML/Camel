@@ -69,6 +69,18 @@ siteOfSlot(camel::core::context::Frame &frame, camel::runtime::gc_data_idx_t res
 
 /// The site of a call a back end runs as a node: the node itself, and the plan's owner held for the
 /// call (the same reason as `siteOfSlot`).
+inline OperatorCallSite siteOfSlot(
+    camel::core::context::Frame &frame, camel::runtime::gc_data_idx_t result,
+    const std::shared_ptr<const camel::runtime::ExecPlan> &owner) {
+    return OperatorCallSite{*owner, frame, owner->refNodeOfSlot(result), owner};
+}
+
+inline std::shared_ptr<const camel::runtime::ExecPlan>
+planOwnerOf(camel::core::context::Frame &frame) {
+    const auto *graph = frame.graph();
+    GUARD(graph != nullptr, "an operator ran in a frame that has no runtime graph");
+    return camel::runtime::execPlanOf(*graph);
+}
 inline OperatorCallSite siteOfNode(
     camel::runtime::GCGraph *graph, camel::core::context::Frame &frame,
     camel::runtime::gc_node_ref_t node) {
