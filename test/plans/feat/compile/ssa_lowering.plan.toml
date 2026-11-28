@@ -186,9 +186,10 @@ expect_output_contains = ["--lowering ssa does not handle an exported value (a `
 
 [[tests]]
 name = "ssa_lowering.exported.not_a_program_error"
-desc = "The same program the same way without asking for the new lowering: `exported.cml` on the default pipeline must not report the lowering's refusal at all. The refusal is about the option, not about the program -- a program that writes an exported top-level `var` is a program the default lowering builds, so the sentence must be absent here whatever else this run says. The run ends as this program ends, exit 1 with `count` unresolved; this entry reads only the absence of the lowering's sentence."
+desc = "The same program the same way without asking for the new lowering: `exported.cml` on the default pipeline must not report the lowering's refusal at all. The refusal is about the option, not about the program -- a program that writes an exported top-level `var` is a program the default lowering builds, so the sentence must be absent here whatever else this run says. The default lowering builds the imported top-level `var` as the module's one resource, so the run prints what the module's own function sees (`1 2 2`, then `11 11` after the import's assignment); the sentence is what this entry refuses to see."
 kind = "behavior"
 case = "../../../cases/linear/toplevel_var/exported.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 1
+expect_exit = 0
+expect_stdout = "1 2 2\n11 11\n"
 expect_output_not_contains = ["--lowering ssa does not handle"]
