@@ -1,0 +1,56 @@
+// C3 kfold: eight-fold cross validation of a two-feature linear model, written in plain Camel
+// arrays. The folds are a comprehension (they share nothing); inside one fold the training rounds
+// are a loop (round g + 1 reads the weights round g produced). The data comes from integer
+// arithmetic plus deterministic noise, so every fold trains on the same samples on every back end;
+// the loss is printed in micro-units, which is the same integer whichever back end ran it.
+//
+// `--arg n=` samples, `--arg epochs=` passes over the training part.
+
+func x0_at(i: int) => float {
+    return float((i * 37 + 11) % 23) / 23.0
+}
+
+func x1_at(i: int) => float {
+    return float((i * 53 + 7) % 29) / 29.0
+}
+
+func noise_at(i: int) => float {
+    return (float((i * 97 + 13) % 13) / 13.0 - 0.5) * 0.3
+}
+
+func y_at(i: int) => float {
+    return 2.0 * x0_at(i) - 1.5 * x1_at(i) + 0.25 + noise_at(i)
+}
+
+func train_fold(fold: int, n: int, epochs: int) => float sync {
+    let block = n / 8
+    let lo = fold * block
+    let train_n = n - block
+    var w0 = 0.0
+    var w1 = 0.0
+    var b = 0.0
+    let end = epochs * train_n
+    loop g = 0 while g < end do {
+        let idx = g % train_n
+        let i = if idx < lo then idx else idx + block
+        let err = (w0 * x0_at(i) + w1 * x1_at(i) + b) - y_at(i)
+        w0 = w0 - 0.01 * err * x0_at(i)
+        w1 = w1 - 0.01 * err * x1_at(i)
+        b = b - 0.01 * err
+        g + 1
+    }
+    var loss = 0.0
+    loop j = 0 while j < block do {
+        let i = lo + j
+        let d = (w0 * x0_at(i) + w1 * x1_at(i) + b) - y_at(i)
+        loss = loss + d * d
+        j + 1
+    }
+    return loss / float(block)
+}
+
+func main(n: int, epochs: int) sync {
+    let losses = [ train_fold(f, n, epochs) for f in 0 .. 8 ]
+    let total = loop acc = 0.0 for v in losses do acc + v
+    println(int(total / 8.0 * 1000000.0))
+}
