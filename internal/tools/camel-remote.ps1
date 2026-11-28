@@ -230,8 +230,8 @@
 #
 # What it prints is `check=gpu-plans total=<n> pass=<n> fail=<n> skip=<n> red=[<names>]
 # red_more=<n> seconds=<n> state=<read|noslot|nosummary> mode=report`. `state` says whether the layer
-# was read at all: `noslot` is a layer some of whose cases got no token within the wait (the runner
-# says `no token: <n>` in its summary; no reading, and no red invented from it), `nosummary` is an
+# was read at all: 'noslot' is a layer some of whose cases got no token within the wait (the runner
+# says 'no token: <n>' in its summary; no reading, and no red invented from it), 'nosummary' is an
 # observation that could not read its own runner.
 #
 # --- and the ratchet is what keeps it from being background noise -------------
@@ -492,7 +492,7 @@ param(
     # How long a wait for admission lasts, in seconds. There are two admissions. A token of the host's
     # pool is waited for with this number, always (it reaches the host as `CAMEL_TOKEN_WAIT_S`): a
     # build waits for its tokens that long, and so does each test case of a plan run for its one token.
-    # A case whose wait runs out did not run and is reported as `notoken`, which is not a red; the run
+    # A case whose wait runs out did not run and is reported as 'notoken', which is not a red; the run
     # then ends incomplete (exit 2). The lock of the
     # run's own checkout -- which two runs on one worktree cannot share -- is waited for with it only
     # when the caller asks to wait (`-QueueOnTreeLock`); otherwise a held checkout stops the run at
@@ -500,7 +500,7 @@ param(
     # is the shape every wait here has had: a queue behind other lanes' builds is
     # waiting, not a failure, and a reading that was never taken is not a red. It is a parameter
     # because the one case worth measuring on purpose is the refusal -- a lane that wants to see
-    # `noslot` or `notoken` should not have to book half an hour of a shared host to read it.
+    # 'noslot' or 'notoken' should not have to book half an hour of a shared host to read it.
     [int]$SlotWaitSeconds = 1800,
 # How important this run is to everyone else waiting for the host's token pool. The pool serves
     # waiters by class, then by arrival (internal/tools/host-tokens.sh): `funnel` is the run every lane
@@ -1882,7 +1882,7 @@ $publishedTokens = $null
 # stopped, as `runId:phase` or `none`. `loadAtStart`/`loadAtEnd` are the host's 1-minute load at
 # the same two moments. Without them a duration is a number taken in unknown company: two runs red
 # side by side and two runs red one after the other are different readings, and only these four
-# fields tell them apart. `state` is `read` when the run was measured and `noslot` when the host
+# fields tell them apart. `state` is `read` when the run was measured and 'noslot' when the host
 # refused to start it because the run's own checkout was held.
 $run = @{
     runId           = "$PID-$($startedAt.ToString('yyyyMMddHHmmss'))"
@@ -2679,7 +2679,7 @@ echo '__CAMEL_REMOTE_GOLDENS_END__'
 # --- the gpu layer: observed, never gating (see the header) -----------------
 echo '[camel-remote] --- $($gpuObservationName): $shownGpu ---'
 # The observation is a plan run like any other: `camel-run plan` opens it at the width asked for and each
-# case takes one token from the pool. A case that gets no token within the wait is `no token` in the
+# case takes one token from the pool. A case that gets no token within the wait is 'no token' in the
 # runner's summary, which is a reading that was not taken and not a red.
 # The sweep's own clock starts here, because the checks stage's seconds carry it: a lane
 # comparing that number with an earlier run's has to be able to see what the extra time was.
@@ -3557,7 +3557,7 @@ $vscodeDeps
 # says the width the plan is opened at, and each case takes its token in the shell in front of it
 # (internal/tools/host-case.sh), because a token lives on a file descriptor and must be held by the
 # process it is for. A case waiting for a token is waiting, not failing; one whose wait runs out did
-# not run and is `notoken` in the runner's summary (not red, and the run exits 2).
+# not run and is 'notoken' in the runner's summary (not red, and the run exits 2).
 CAMEL_RUN="`${CAMEL_RUN:-`$HOME/camel-work/bin/camel-run}"
 if [ ! -x "`$CAMEL_RUN" ]; then
     echo "[camel-remote] no admission tool at `$CAMEL_RUN; refusing to run without one." >&2
@@ -3909,7 +3909,7 @@ exit `$code
             }
             if ($cleanLine -match '^HOST_NOSLOT=(\S+)$') {
                 # The host refused to start: the run's own checkout was held and this run either did not
-                # ask to wait for it or waited out the deadline. `noslot` is the reading of "nothing was
+                # ask to wait for it or waited out the deadline. 'noslot' is the reading of "nothing was
                 # measured" -- not a red (no reading was taken) and not a green.
                 $run.state = 'noslot'
                 $run.noslotWaitedFor = $Matches[1]
@@ -4868,7 +4868,7 @@ if ($FromThisRun -and $FetchFile -ne '') {
         Write-Host "[camel-remote] $unknownWhy"
     } else {
         # 4 is "this run did not start": the checkout is held by another run. The tag puts the criterion
-        # in the verdict line itself, because `exit 4` printed beside `exit 1` reads like a verdict, and a
+        # in the verdict line itself, because 'exit 4' printed beside 'exit 1' reads like a verdict, and a
         # reader matching `exit \d+` cannot tell a run that never started from one that came back red.
         # 1 needs no tag (its `[SUMMARY]` is the criterion) and 7 says `exit unknown` for itself.
         # The reason goes *inside* the one parenthesis the line already has: it is half of the same
