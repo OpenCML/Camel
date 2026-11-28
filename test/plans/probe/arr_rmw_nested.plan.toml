@@ -1,0 +1,56 @@
+# Three tests here are red on purpose: arr_rmw_nested.{default,ssa,legacy}.nvm all answer `2\n3\n`
+# where the program's meaning is `2\n2\n` (a nested loop's read-modify-write on an outer array
+# counts the last round twice). They are the judge of that defect -- the default lowering and
+# `--lowering ssa` and `--lowering legacy` all miss it the same way -- and they turn green when
+# it is fixed. They are not regressions: this plan was added with them red.
+id = "probe.arr_rmw_nested"
+tier = "fast"
+tags = ["probe"]
+desc = "Readings for the nested read-modify-write probe, on the default lowering and on --lowering ssa / legacy."
+
+[[tests]]
+name = "arr_rmw_nested.default.nvm"
+kind = "behavior"
+case = "../../cases/probe/arr_rmw_nested.cml"
+args = ["${case}", "${run_nvm}"]
+expect_exit = 0
+expect_stdout_exact = "2\n2\n"
+timeout_ms = 20000
+
+[[tests]]
+name = "arr_rmw_nested.ssa.nvm"
+kind = "behavior"
+case = "../../cases/probe/arr_rmw_nested.cml"
+args = ["--lowering", "ssa", "${case}", "${run_nvm}"]
+expect_exit = 0
+expect_stdout_exact = "2\n2\n"
+timeout_ms = 20000
+
+[[tests]]
+name = "arr_rmw_nested.legacy.nvm"
+kind = "behavior"
+case = "../../cases/probe/arr_rmw_nested.cml"
+args = ["--lowering", "legacy", "${case}", "${run_nvm}"]
+expect_exit = 0
+expect_stdout_exact = "2\n2\n"
+timeout_ms = 20000
+
+[[tests]]
+name = "arr_rmw_nested.gir.ssa"
+kind = "behavior"
+case = "../../cases/probe/arr_rmw_nested.cml"
+args = ["--lowering", "ssa", "${case}", "std::gir", "std::nop"]
+expect_exit = 0
+expect_stdout_contains = ["digraph"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "arr_rmw_nested.gir.legacy"
+kind = "behavior"
+case = "../../cases/probe/arr_rmw_nested.cml"
+args = ["--lowering", "legacy", "${case}", "std::gir", "std::nop"]
+expect_exit = 0
+expect_stdout_contains = ["digraph"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
