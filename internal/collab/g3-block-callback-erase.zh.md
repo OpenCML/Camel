@@ -158,7 +158,7 @@ B 想补的那条边**已经在**，`erase` 却仍旧落在 commit 之后，这�
 
 ⇒ 换底没有改变这两条读数，第一节的结论在新树上仍然成立。
 
-## 八、`D-1128-145` 的修法（`task-426`）：`kDraft` 类的键改成"这个草稿"
+## 八、`D-1128-145` 的修法（`task-426`）：`kDraft` 类的访问不再按句柄值取键
 
 ### 改了什么（一处判定，两个入口）
 
@@ -167,13 +167,12 @@ B 想补的那条边**已经在**，`erase` 却仍旧落在 commit 之后，这�
   分支、`reachOfOper` 的 `access.resource.name` 分支）改成：**资源名是 `graph::draft` 时问
   `draftKeyOf`，否则仍走 `handleKeyOf`**（原样）。
 - `src/compile/src/gir/builder.h`：`draftKeyOf` 的声明与原由。
-- `draftKeyOf` 给出的键是**一个**（`"d"`）：一个 body 有一个它说的草稿。**为什么不用句柄值**：
-  句柄是从草稿上取下来的**节点句柄**，它经过一次回调参数之后，"它属于哪个草稿"在编译期不可证
-  （`nodes(d)` 的元素经 `filter`/`foreach` 的参数进来）；把 `h<句柄值>` 当键正是这次那条红的
-  来源。**代价**：一个 body 里同时开两个草稿会被读成一个（只会多一条 order 边，不会少一条）——
-  这是保守的一侧，和"未声明算子读作碰任何资源"同一侧。
-- **没有动**：`resource_semantics.h`（`Handle` 类那段文字与 `Ref` 行为）、`txn.cpp:334-357` 的
-  两层拒绝、`graph` 模块的资源声明。
+- `draftKeyOf` 给出的键是**一个**（`"d"`）：一个 body 里所有 `kDraft` 访问读成**同一个**草稿。
+  **为什么不用句柄值**：句柄是从草稿上取下来的**节点句柄**，它经过一次回调参数之后，"它属于
+  哪个草稿"在编译期不可证（`nodes(d)` 的元素经 `filter`/`foreach` 的参数进来）；把
+  `h<句柄值>` 当键正是这次那条红的来源。
+- **没有动**：`resource_semantics.h`（`Handle` 类那段文字与 `Ref` 行为）、`txn.cpp:334-348` 的
+  两层拒绝（见下"剩余挡板"）、`graph` 模块的资源声明。
 
 ### 读数（同一棵树，改前/改后）
 
@@ -184,7 +183,47 @@ B 想补的那条边**已经在**，`erase` 却仍旧落在 commit 之后，这�
 **这就是那条红转绿的那一半**：`erase` 不再撞"草稿已经没了"，它在**活草稿上**执行了，报的是
 `txn.cpp` 的 anchor 规则（案例程序的最后一个 `println` 就是 exit anchor）。**这条 anchor 拒绝是既有
 红（`D-1128-145` 之前就判过：`drop_print` 在 78 红表里 4 行），本格不动它**，所以
-`examples.case_study.drop_print` 仍然红，红的原因换了。
+`examples.case_study.drop_print` 仍然红，红的原因换了。**卡上"由红转绿"这一条没拿到，账上照实记。**
+
+### 剩余挡板：`eraseKernel` 的两层拒绝（`src/stdlib/graph/txn.cpp:334-348`，**边界③不许动**）
+
+```cpp
+// src/stdlib/graph/txn.cpp:334   /// Removes a node nothing reads the value of.
+slot_t eraseKernel(ArgsView &, ArgsView &norm, Context &) {
+    auto [transaction, ref] = draftOf(norm.get<Handle *>(0), "graph.erase");
+    auto &draft             = transaction.edit();
+    if (!camel::passes::generic::isReplaceable(transaction, ref)) {        // :337
+        err::throwRuntimeFault(
+            err::RuntimeDiag::InvalidArgument,
+            "graph.erase",
+            "the node anchors its graph (an exit, an output, a return or the end of a branch arm)");  // :341
+    }
+    if (!draft.normUsersOf(ref).empty() || !draft.withUsersOf(ref).empty()) {   // :343
+        err::throwRuntimeFault(
+            err::RuntimeDiag::InvalidArgument,
+            "graph.erase",
+            "the value of the node is still read");                        // :347
+    }
+```
+
+改后 `drop_print` 撞的是第一层（`:341`），不是"草稿已经没了"。**而第一层挡的正是这条用例的形状**：
+`edits.cml` 的 `drop_print` 要删的 `println` 是函数体最后一个语句 ⇒ 它就是 exit anchor ⇒
+**这条用例的形状本身决定它不可能绿**（图里没有"既没人读又不是 anchor"的节点；唯一候选是
+`add_constant` 造节点，那是 24:00 计划的"不做"项）。**所以本格没有给例子加节点**，这条用例
+能不能绿、要不要换形状，归决策者。
+
+### 保守口径：**过近似**，不是"每个草稿一个键"
+
+`draftKeyOf` 把同一 body 的所有 `kDraft` 访问读成**一个**草稿，这是**编译期保守近似**，
+**不是语义定义**：
+
+- **方向**：过近似**只多 order 边、不会少**。两条本该有序的访问一定被排上；两条本可并行的
+  访问可能被多排一条。
+- **代价**：同一 body 里同时开两个草稿（两次 `open`，或一个 `open` 加一个从外面拿进来的草稿）
+  会被**串行化**。单草稿 body（本轮全部用例）没有额外代价。
+- **为什么只能这样**：节点句柄跨回调参数之后，它属于哪个草稿在编译期不可证；要按草稿分开就
+  得让句柄携带草稿身份 = **类型/图形状改动** —— 那是 `D-1128-145` 边界④的"停下报决策者"，
+  本格没有造这个身份。若决策者裁"必须按草稿分开"，那时才轮到改类型/形状。
 
 ### 边界②的读数：两个 `Ref` 句柄仍是两个资源
 
@@ -204,7 +243,7 @@ N09(:io/println) -> N0B(:io/println)   ORDER   console
 167 条，`pass: 163, fail: 4`，四条是
 `types_and_node_kind`、`node_kinds_match_the_graph`、`outline_delivers_the_graph_it_makes`、
 `outline_delivers_a_graph_the_bytecode_vm_can_compile` —— 四条**全部**在
-`internal/collab/modules-baseline-before-two-bits.tsv` 里标为基线红（`yes`）⇒ **本格没有新增红（乙 ∅）**。
+`internal/collab/modules-baseline-before-two-bits.tsv` 里标为基线红（`yes`）⇒ **相对基线没有新增红：基线红 4 条、新增 0（甲 ∅、乙 ∅）**。
 ## 探针与复算
 
 探针五个文件（`test/cases/probe/editview/g3_erase.cml`、`g3_replace.cml`、
