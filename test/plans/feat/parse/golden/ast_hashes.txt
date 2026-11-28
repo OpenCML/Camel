@@ -324,6 +324,11 @@ a9297b7bf9115e2b no probes/probe_s193.cml
 287b4ec75b2fb3ff ok benchmarks/e10_second.cml
 5b2d47e97901cdd2 ok benchmarks/e10_wrap.cml
 af694ee2d711fd13 ok benchmarks/e10_wrap2.cml
+0b1d7174ff47d88e ok benchmarks/classic/binary_trees/main.cml
+fe1a55e9a28f4c95 ok benchmarks/classic/fannkuch/main.cml
+5981f0b6b3b77f48 ok benchmarks/classic/mandelbrot/main.cml
+267a7ff961e3e878 ok benchmarks/classic/nbody/main.cml
+4c60552ea7a7a2c5 ok benchmarks/classic/spectral_norm/main.cml
 fca92e00131216c7 ok benchmarks/common/camel_bench.cml
 fefb50757b94e9bb ok benchmarks/e13/l2a_early_exit.cml
 553f633c0ffbe886 ok benchmarks/e13/l2b_adaptive_iter.cml
@@ -3630,6 +3635,8 @@ f1951d87124b113a ok test/cases/modules/rules/scalar_counts.cml
 ab633260af4475b3 ok test/cases/modules/rules/target.cml
 bc6ce95aea2f0a34 ok test/cases/modules/rules/tensor_boundary.cml
 9e2698c7fff1499b ok test/cases/modules/rules/tensor_counts.cml
+09e3f585d65e3005 ok test/cases/modules/rules/tensor_counts_one.cml
+f1161d371dd371f2 ok test/cases/modules/rules/tensor_law_without_scalar.cml
 942be0d9ff5f0552 ok test/cases/modules/rules/tensor_target.cml
 b93786f8db5f2582 ok test/cases/modules/rules/typed_boundary.cml
 e881a390efa230e9 ok test/cases/modules/rules/typed_boundary_double.cml
