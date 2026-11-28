@@ -1061,6 +1061,24 @@ class CanonicalDocument {
         return loop;
     }
 
+    /// An EACH node's payload: how its rounds join, and where the elements come from when it is not
+    /// an array. Its body is a region like a loop's and so is the condition of a comprehension's
+    /// `if`, and it names no graph either -- so what it is has to be written here, or two
+    /// repetitions whose rounds join differently would be one document.
+    json eachJson(GCGraph *graph, gc_node_ref_t ref) {
+        const GCEachBody body = graph->eachBodyOf(ref);
+        json each{
+            {"join", body.join == EachJoin::Keep ? "keep" : "position"},
+            {"space", body.spaceForm == 1 ? "range" : "array"}};
+        const uint32_t conditionRegion = graph->loopRegionOf(ref, GCRegionKind::EachCond);
+        const uint32_t bodyRegion      = graph->loopRegionOf(ref, GCRegionKind::EachBody);
+        if (conditionRegion != 0)
+            each["conditionRegion"] = canonicalRegionOf(graph, conditionRegion);
+        if (bodyRegion != 0)
+            each["bodyRegion"] = canonicalRegionOf(graph, bodyRegion);
+        return each;
+    }
+
     json nodeJson(GCGraph *graph, gc_node_ref_t ref, const GCNode &node) {
         json value{
             {"id", nodeIdOf(graph, ref) ? *nodeIdOf(graph, ref) : std::string()},
@@ -1095,6 +1113,9 @@ class CanonicalDocument {
         }
         case GCNodeKind::Loop:
             value["loop"] = loopJson(graph, ref);
+            break;
+        case GCNodeKind::Each:
+            value["each"] = eachJson(graph, ref);
             break;
         case GCNodeKind::Data: {
             if (node.dataIndex < 0) {

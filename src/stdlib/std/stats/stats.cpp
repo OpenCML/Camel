@@ -72,7 +72,8 @@ std::string GraphStats::toJson() const {
     }
     return std::format(
         "{{\"graphs\":{},\"nodes\":{},\"edges\":{},\"opers\":{},\"direct_calls\":{},"
-        "\"indirect_calls\":{},\"closures\":{},\"branches\":{},\"loops\":{},\"bytes\":{},"
+        "\"indirect_calls\":{},\"closures\":{},\"branches\":{},\"loops\":{},\"eaches\":{},"
+        "\"bytes\":{},"
         "\"specializations\":{},\"cycle_dropped_sessions\":{},\"graph_names\":[{}],"
         "\"macro\":[{}]}}",
         graphs,
@@ -84,6 +85,7 @@ std::string GraphStats::toJson() const {
         closures,
         branches,
         loops,
+        eaches,
         bytes,
         specializations,
         cycleDroppedSessions,
@@ -135,6 +137,9 @@ GraphStats collectGraphStats(const camel::runtime::Program &program, GCGraph *ro
                 break;
             case GCNodeKind::Loop:
                 ++stats.loops;
+                break;
+            case GCNodeKind::Each:
+                ++stats.eaches;
                 break;
             case GCNodeKind::Fill:
                 if (graph->nodeBodyAs<GCFillBody>(ref)->fillKind == GCFillKind::FunctionClosure) {

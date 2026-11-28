@@ -41,8 +41,11 @@ string recordShape(const camel::runtime::GCNode &record) {
     case camel::runtime::GCNodeKind::Oper:
     case camel::runtime::GCNodeKind::Gate:
         return "diamond";
+    // An EACH is drawn as its repetition is: its rounds run one body region, as a loop's do, and
+    // the difference between them is the payload's, not the picture's.
     case camel::runtime::GCNodeKind::Func:
     case camel::runtime::GCNodeKind::Loop:
+    case camel::runtime::GCNodeKind::Each:
         return "Mdiamond";
     default:
         return "circle";

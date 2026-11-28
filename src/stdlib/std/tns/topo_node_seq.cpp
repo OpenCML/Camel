@@ -175,6 +175,27 @@ TopoNodeSeqDumpPass::apply(const camel::runtime::Program *program, std::ostream 
                 }
                 return res;
             }
+            case GCNodeKind::Each: {
+                // An EACH names no graph either: its body is a region (3.10) like a loop's, and so
+                // is the condition a comprehension's `if` becomes. What is printed is the payload
+                // -- how the rounds join and what the iteration space is -- and where the value
+                // goes.
+                const camel::runtime::GCEachBody each = runtimeGraph->eachBodyOf(nodeRef);
+                string res                            = format(
+                    "EACH: {} space={} slot={}",
+                    each.join == camel::runtime::EachJoin::Keep ? "keep" : "position",
+                    each.spaceForm == 1 ? "range" : "array",
+                    node.dataIndex);
+                const auto normInputs = runtimeGraph->normInputsOf(nodeRef);
+                const auto withInputs = runtimeGraph->withInputsOf(nodeRef);
+                if (!normInputs.empty()) {
+                    res += format(", nargs=[{}]", formatInputs(normInputs));
+                }
+                if (!withInputs.empty()) {
+                    res += format(", wargs=[{}]", formatInputs(withInputs));
+                }
+                return res;
+            }
             case GCNodeKind::Loop: {
                 // A loop names no graph: the condition and the body are regions (3.10), so what is
                 // printed is the form and where the node's value goes.
