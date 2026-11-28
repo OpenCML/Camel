@@ -97,6 +97,14 @@ B 想补的那条边**已经在**，`erase` 却仍旧落在 commit 之后，这�
 那条路）不会给它们之间建边 —— 它不知道这两个键说的是同一次编辑。这就是**整个结论的支点**：
 `erase` 落在 commit 之后不是链没接上，而是**没有任何一处知道"它们是一件事"**。
 
+> **更正（`D-1128-145`，2026-11-28，决策者裁）**：上面这一节的支点**读窄了**。
+> `resource_semantics.h:71-73`（"Two handles of one declaration are two resources"）说的是
+> **`Ref` 类资源句柄**，**不是节点句柄**；而 `D-1128-72` 已经裁过"**从草稿读出的句柄上的读写
+> 都是对草稿的访问**" ⇒ **资源是那个草稿，不是句柄的值**。所以上面的"两个键"不是设计给的
+> 结论，而是**当前实现的键推导与那条裁决不一致**——它是缺陷，不是语义。修法（`D-1128-145`）：
+> 把 **`kDraft` 类访问的键推导改成"这个句柄所属的那个草稿"**。这一节原文保留，因为它记的是
+> 我当时的读数；结论以这条更正为准。`resource_semantics.h:71-73` 的文字与 `Ref` 行为**不动**。
+
 ## 四、A 是什么（以及为什么车道不实现）
 
 **A** = 给"这一次编辑"一个**资源身份**：经这次编辑的任何句柄（草稿句柄、节点句柄、关系/算子句柄）
@@ -106,6 +114,13 @@ B 想补的那条边**已经在**，`erase` 却仍旧落在 commit 之后，这�
 **但这是语义定义**（"什么算同一个资源"），按 `AGENTS.md`「它列为未决的问题归语言作者；不要临时定」
 归**语言作者/决策者**，**车道不实现**。B 已回退（补丁留档 `D:\Temp\g3-optionB.patch`，7106 B），
 树上不留这半笔。
+
+> **决策已下（`D-1128-145`，2026-11-28）**：A 不是未决问题——`D-1128-72` 已裁"从草稿读出的句柄上
+> 的读写都是对草稿的访问"，所以**资源是那个草稿**，当前按句柄值分键是**实现缺陷**。本格
+> `task-426` 做的就是把 `kDraft` 类访问的键改成"这个句柄所属的那个草稿"。四条硬边界：
+> ① `resource_semantics.h:71-73` 的文字与 `Ref` 行为不动；② 验收含一条"两个 `Ref` 句柄仍是
+> 两条资源"的读数；③ 不改 `txn.cpp:334-357` 的两层拒绝；④ 若"哪个草稿"无法从现有句柄推出
+> （要句柄携带草稿身份＝类型/图形状改动），停下报决策者，不许自己造身份。
 
 ## 五、我自己读错的两条归因（写在这里，因为下一个读的人会重犯）
 
@@ -127,11 +142,76 @@ B 想补的那条边**已经在**，`erase` 却仍旧落在 commit 之后，这�
   `answer= 7`；`edits::break_rate` 也仍以"提交执行、校验按语义拒"通过）。
 - `erase`：**红，原因 = A**（回调里的编辑与 `commit_of` 是两个资源键，见第三节）。
 
+## 七、换底后的重测（2026-11-28 15:38，`D-1128-145` 的代价）
+
+`lane/c4-round-source` 从 `14237e2607`（落后 106 笔）换底到 `origin/integration@8510132334`，
+换底后 tip `44b2087cf1`，`git rev-list --count HEAD..origin/integration = 0`，`git status --porcelain`
+为空。**第一至六节的读数全部是换底前那棵树上的**（保留，作对照）；下面是同一株探针在新树上的
+重测，两条关键读数各一行：
+
+| 读数 | 换底前（15:11 / 15:20） | 换底后（15:38） |
+|---|---|---|
+| `std::gir` 抓取文件大小 | 11861 B | **11861 B** |
+| run | `20261128_151100_81240_l8s0` / `20261128_152009_4056_7ndt` | `20261128_153852_41300_b6uh` |
+| `commit_of`（`N10`）的入边 | 见第一节五条 | **同五条，逐条相同**：`N07→N10 NORM 2\|0`、`N06→N10 NORM 1\|1`、`N07→N10 CTRL`、`N0D→N10 ORDER`、`N07→N10 SYNC` |
+| 块写法 `drop_print` 的拒绝 | `edits.cml:121:13 … the draft was committed or aborted already` | **同一行、同一句**（`probe.r145_drop_print_nvm` FAIL，`edits.cml:121:13`） |
+
+⇒ 换底没有改变这两条读数，第一节的结论在新树上仍然成立。
+
+## 八、`D-1128-145` 的修法（`task-426`）：`kDraft` 类的键改成"这个草稿"
+
+### 改了什么（一处判定，两个入口）
+
+- `src/compile/src/gir/builder_resources.cpp`：新增 `kDraftResourceName = "graph::draft"` 与
+  `Builder::draftKeyOf`；**两处**把 Handle 访问变成键的地方（`readCalleeSignature` 的 `use.name`
+  分支、`reachOfOper` 的 `access.resource.name` 分支）改成：**资源名是 `graph::draft` 时问
+  `draftKeyOf`，否则仍走 `handleKeyOf`**（原样）。
+- `src/compile/src/gir/builder.h`：`draftKeyOf` 的声明与原由。
+- `draftKeyOf` 给出的键是**一个**（`"d"`）：一个 body 有一个它说的草稿。**为什么不用句柄值**：
+  句柄是从草稿上取下来的**节点句柄**，它经过一次回调参数之后，"它属于哪个草稿"在编译期不可证
+  （`nodes(d)` 的元素经 `filter`/`foreach` 的参数进来）；把 `h<句柄值>` 当键正是这次那条红的
+  来源。**代价**：一个 body 里同时开两个草稿会被读成一个（只会多一条 order 边，不会少一条）——
+  这是保守的一侧，和"未声明算子读作碰任何资源"同一侧。
+- **没有动**：`resource_semantics.h`（`Handle` 类那段文字与 `Ref` 行为）、`txn.cpp:334-357` 的
+  两层拒绝、`graph` 模块的资源声明。
+
+### 读数（同一棵树，改前/改后）
+
+| 读数 | 改前 | 改后 |
+|---|---|---|
+| 块写法 `edits::drop_print`（`train.cml`，`std::nvm`） | `edits.cml:121:13 … InvalidArgument: Invalid argument of 'graph.erase': the draft was committed or aborted already` | `edits.cml:121:13 … Invalid argument of 'graph.erase': the node anchors its graph (an exit, an output, a return or the end of a branch arm)` |
+
+**这就是那条红转绿的那一半**：`erase` 不再撞"草稿已经没了"，它在**活草稿上**执行了，报的是
+`txn.cpp` 的 anchor 规则（案例程序的最后一个 `println` 就是 exit anchor）。**这条 anchor 拒绝是既有
+红（`D-1128-145` 之前就判过：`drop_print` 在 78 红表里 4 行），本格不动它**，所以
+`examples.case_study.drop_print` 仍然红，红的原因换了。
+
+### 边界②的读数：两个 `Ref` 句柄仍是两个资源
+
+探针（已删）：`state::ref(1)`、`state::ref(2)`，各写各读，`std::gir` 的 ORDER 边**只有三条**：
+
+```
+N05(state:set a) -> N08(state:get a)   ORDER   同一个 ref：写在前、读在后
+N07(state:set b) -> N0A(state:get b)   ORDER
+N09(:io/println) -> N0B(:io/println)   ORDER   console
+```
+
+**两条 `state:set` 之间没有 ORDER 边**（`N05` 与 `N07` 不相连）⇒ 两个 `Ref` 句柄仍是两个资源；
+`std::nvm` 与 `std::fvm` 都 `[PASS]`，输出 `10` / `20`。
+
+### 范围读数：`feat/modules/graph*` + `arrangeable_families`
+
+167 条，`pass: 163, fail: 4`，四条是
+`types_and_node_kind`、`node_kinds_match_the_graph`、`outline_delivers_the_graph_it_makes`、
+`outline_delivers_a_graph_the_bytecode_vm_can_compile` —— 四条**全部**在
+`internal/collab/modules-baseline-before-two-bits.tsv` 里标为基线红（`yes`）⇒ **本格没有新增红（乙 ∅）**。
 ## 探针与复算
 
 探针五个文件（`test/cases/probe/editview/g3_erase.cml`、`g3_replace.cml`、
 `test/plans/probe/g3_blocks.plan.toml`、`g3_examples.plan.toml`、`g3_gir.plan.toml`）**已删**，
-不进仓库。复算用的命令与上文同形：
+不进仓库。`D-1128-145` 换底后的重测用 `test/plans/probe/r145_gir.plan.toml` 与
+`r145_drop_print.plan.toml`；第八节的两条读数用 `t426_refs.plan.toml` / `t426_refs_gir.plan.toml`
+与 `test/cases/probe/t426_two_refs.cml`（**全部已删**）。复算用的命令与上文同形：
 
 ```powershell
 pwsh -NoProfile -File .\internal\tools\camel-remote.ps1 -Path . -Plan '<plan>' -Tier fast -Jobs 2 `
