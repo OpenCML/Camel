@@ -99,3 +99,30 @@ core/nonblocking_notifier.hpp:101/108/123/146/155  两阶段停与自旋里的 y
 - 复核格：`t=2` 的 `sys`（历史 1.88–2.54 s，稳定），看拐点是否右移。
 - 主尺子：`futex` **次数**（钉核 3 次 100,259 / 71,723 / 87,052，1.4×；未钉核同批 1.18×），3 次取中位，`sys` 作旁证。
 - 语义面：`DIGEST` 全配置一致；`std::prl` 的 `feat`/`para` 与 `feat/compile -Tier fast` 两层逐名新增 0。
+## A1：执行器只进一次，停/醒不在执行器（补记）
+
+临时两个 `static std::atomic` 计数（`runOnExecutor` 的 `corun` 与 `run().get()`，跑完已 `git checkout --` 撤回，树上 `status` 空），`taskset -c 0-3`、`kfold`、每档 2 次：
+
+```
+epochs=200（1600 轮）  PRL_EXEC_ENTRY corun=0 run=1  per_round=0.001   futex 161,878 / 184,338
+epochs=100（ 800 轮）  PRL_EXEC_ENTRY corun=0 run=1  per_round=0.001   futex  99,735 / 133,966
+t=1                    PRL_EXEC_ENTRY corun=0 run=0  per_round=0.000   futex 10
+t=2                    corun=0 run=1  futex 124,162 / 137,084   futex 自己的耗时 1.39 / 1.53 s
+t=4                    corun=0 run=1  futex 159,204 / 159,117   futex 自己的耗时 4.19 / 3.79 s
+t=8                    corun=0 run=1  futex 286,772 / 263,856   futex 自己的耗时 15.06 / 14.50 s
+```
+
+三件事，都是读数：
+
+1. **整个 `kfold` 只进执行器一次**（`run=1`，没有 `corun`）；`t=1` 时连这一次都不进（走线性路径，`futex=10`）。所以"每轮进一次执行器""相邻元素/相邻轮共用一次 `run()`"这两个方向**都没有可切的东西**——`runElements` 已经把元素层合并了，执行器入口本身也不是热点。
+2. **futex 的次数随轮数涨、随线程数涨**：1600 轮时 t=2 约 13 万、t=4 约 16 万、t=8 约 27 万；`t=1` 是 10。⇒ 这是一个**按轮、按参与线程数**的会合（rendezvous），不是执行器的窃取/停醒。
+3. **代价来自争用，不是次数**：同一份 futex 频率下，strace 记到的 futex 自身耗时从 t=2 的 1.4 s 涨到 t=8 的 15 s。这解释了为什么 `sys` 随 `-t` 涨而 `wall` 未必涨（`kfold` 在钉核后 `t=1` 1.84 s、`t=4` 2.43 s、`t=16` 2.60 s，`wall` 几乎不变，`sys` 0.01 → 2.63 → 4.30）。
+
+**方向（修正后）**：剩下的只有一条 —— **`TaskflowGcRegion` / `TaskflowGcGate` 的每轮会合**（`region.enter/leave`、`safepoint`、`flowStarted/flowEnded`）。执行器的调度、任务粒度、元素级合并、轮/元素共用 `run()` 都被读数排除了。
+
+## 被否掉的方向（二）：元素级合并与执行器入口
+
+除了上面的"任务粒度"（`buildRuntimeNodeTasks` 链合并，已撤回），这两条也**不要再去切**：
+
+- **元素级合并**：`runElements`（`taskflow.cpp:2805-2893`）已经让一个算子的**所有元素共用一次 `run()`**：一个 `tf::Taskflow`、`helpers` 个 `ELEMENTS` 任务、chunk 自适应领取、一次 `runOnExecutor`。
+- **轮/元素共用执行器入口**：A1 实测整个 `kfold` **只进执行器一次**（`run=1`，`corun=0`）。
