@@ -1985,7 +1985,10 @@ async function verifyDocs() {
             // A marked fragment that does not compile is what the marker is for: the run counts it
             // and the class table says why. An example the page presents as a program has to
             // compile, and the failure names the file, the entry and the compiler's own words.
-            if (!result.ok && !result.fragment) {
+            // A member `EXAMPLE_STOPS` already records carries its reason there, so it is not
+            // reported a second time here -- the same sentence the table's own comment makes.
+            if (!result.ok && !result.fragment
+                && !Object.hasOwn(EXAMPLE_STOPS[exampleStopClass(result)] || {}, result.member)) {
                 problems.push(
                     `${result.file}:${result.line}: '${result.name}' has an @example that does not compile: ` +
                         `\`${result.code}\`: ${result.message}`,
