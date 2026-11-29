@@ -1,5 +1,12 @@
 # `file:line` in plan assertions: 324 citations, none statically wrong, nine stale when run
 
+> 本页是 [`line-numbers-as-citations-debt.md`](line-numbers-as-citations-debt.md) 的另一半：那页管散文里的
+> `path:line`（7,363 条，只误导读者），本页管 **plan 断言里的 `X.cml:行[:列]`（324 条，会被跑验证）**；两页不合并。
+>
+> The other half of the same debt: that page counts `path:line` in prose (7,363 hits — they mislead a
+> reader, nothing runs them); this page counts `X.cml:line[:column]` inside plan assertions (324 —
+> a run decides every one of them). The two pages are kept apart on purpose.
+
 Read-only audit of every `<file>.cml:<line>[:<column>]` citation written inside `test/plans/**`,
 taken on `lane/edit-view-readings` at tip `a52e4b99c9`, plus one verification run after the nine
 repairs (`d9abc92c09`). No `src/`, no case program and no assertion outside the position token was
