@@ -5,7 +5,7 @@
 > 这一页由 `node scripts/check-doc-links.mjs --questions-index --write` 从目录生成，不要手改：
 > 规矩在 `internal/reviews/` 的裁定里，落没落地看代码和提交，不看这张表。
 
-## 现在在等作者：38 页
+## 现在在等作者：39 页
 
 | 页 | 问什么 |
 | --- | --- |
@@ -47,6 +47,7 @@
 | [`2026-11-29-must-a-loop-over-a-constant-range-be-refused-under-jvp`](2026-11-29-must-a-loop-over-a-constant-range-be-refused-under-jvp.cn.md) | 常量范围的 `for` 在 `jvp` 下该被拒绝吗？ |
 | [`2026-11-29-must-a-transform-read-the-canonical-order-or-a-drafts`](2026-11-29-must-a-transform-read-the-canonical-order-or-a-drafts.cn.md) | 遍该读 canonical 顺序，还是 draft 的写法顺序 |
 | [`2026-11-29-two-entries-and-one-discarded-value`](2026-11-29-two-entries-and-one-discarded-value.cn.md) | 两条 fault 用例少一行输出，与一条「自称 3.9 却查不到」的注释 |
+| [`2026-11-29-when-does-a-family-variants-payload-type-follow-the-substitution`](2026-11-29-when-does-a-family-variants-payload-type-follow-the-substitution.cn.md) | 家族变体的载荷类型，为什么还写着替换前的签名 |
 
 ## 生成器不会删的行：260 行（页已不在 `questions/` 里）
 
