@@ -543,7 +543,7 @@ cb32c9dd5cb81d91 ok src/stdlib/io.cml
 ff9eee9cbc6a4008 ok src/stdlib/math.cml
 4bd3189fe34a101a ok src/stdlib/nn.cml
 03a9ddb605a77350 ok src/stdlib/onnx.cml
-27b93aa9dec9eb91 ok src/stdlib/opt.cml
+96083b1fdb634908 ok src/stdlib/opt.cml
 49015cbc4407a506 ok src/stdlib/optim.cml
 cfd1905583789732 ok src/stdlib/para.cml
 a82098797df46210 ok src/stdlib/perf.cml
@@ -3271,6 +3271,7 @@ fb0007d275a366ba ok test/cases/modules/graph_pass/orderprobe.cml
 e4c4ce9f2ffbc5a1 ok test/cases/modules/graph_pass/over_function.cml
 e81c6f4703ab1178 ok test/cases/modules/graph_pass/params.cml
 54c0c0b653bbb3d0 ok test/cases/modules/graph_pass/probes.cml
+2993b187faf5ee00 ok test/cases/modules/graph_pass/read_edit_read.cml
 5b26035ccf441ea2 ok test/cases/modules/graph_pass/region_target.cml
 8bfbdaa5aa23a65a ok test/cases/modules/graph_pass/regionprobe.cml
 7d8852dc77d0b91f ok test/cases/modules/graph_pass/seconduser.cml
@@ -4420,6 +4421,7 @@ b70ed975fed5efb5 ok test/cases/perf/gc/alloc_small.cml
 550cf518b63791ec ok test/cases/perf/gc/jit_const.cml
 ce64c441678a157c ok test/cases/perf/gc/map_chain.cml
 97e6ecd7c1e51ffe ok test/cases/perf/startup/imports_nothing.cml
+5a17339adf9fb723 ok test/cases/probe/arr_rmw_nested.cml
 21a776dd4c21cb17 no test/cases/probe/dpack1_param.cml
 00ca9984adb304e0 ok test/cases/probe/dpack1_param_ok.cml
 2d81ae8d891b2c10 no test/cases/probe/dpack2_with.cml
@@ -4445,10 +4447,15 @@ c80157a23e7c4146 ok test/cases/probe/t317_axis_read.cml
 a9e417108597fb81 ok test/cases/probe/blockscope/imported_type_at_top_level.cml
 1e07d9d4b8944a15 ok test/cases/probe/blockscope/imported_type_in_body.cml
 697ba2447df5d3a3 ok test/cases/probe/blockscope/no_header_plain_block_still_red.cml
+8a7a22829cb2cc7b ok test/cases/probe/editview/block_bound_only.cml
+f8bdd4a79a6c4e87 ok test/cases/probe/editview/block_tail_println.cml
+8e45c7d3550ce3e1 ok test/cases/probe/editview/block_tail_read.cml
+c80d5031aaedde3c ok test/cases/probe/editview/block_tail_read_only.cml
+2fbe4a91e8fa302a ok test/cases/probe/editview/block_user_filter.cml
 eaefea0af1b1f514 ok test/cases/probe/editview/body_fault_keeps_function.cml
 05a93e12b5ba089b ok test/cases/probe/editview/body_last_expression_42.cml
 0f49860f177d8fa6 ok test/cases/probe/editview/body_last_expression_43.cml
-74d822ce47b2fc37 ok test/cases/probe/editview/body_return.cml
+43d46d677bed5510 ok test/cases/probe/editview/body_return.cml
 ea6e9e3087683be6 ok test/cases/probe/editview/edit_value.cml
 14bf6ee62b5a2794 ok test/cases/probe/editview/head_evaluated_once.cml
 8f0d002cfa68744b ok test/cases/probe/editview/if_without_else.cml
@@ -4461,6 +4468,7 @@ e807a9ac9cd2b060 ok test/cases/probe/editview/sec2_count.cml
 f25c15ccece763f9 ok test/cases/probe/editview/sec2_fold.cml
 9825d995adde09bf ok test/cases/probe/editview/sec2_log.cml
 41b5279c82b7a2ae ok test/cases/probe/editview/syntax_only.cml
+493aa091eaaf1a90 ok test/cases/probe/editview/view_body_filter.cml
 981a2b9e85954048 ok test/cases/probe/editview/view_only.cml
 6ac021df26b03660 ok test/cases/probe/editview/view_value.cml
 880e193a7c753d55 ok test/cases/probe/editview/view_value_is_a_plain_value.cml
@@ -4553,6 +4561,7 @@ a287d3616a4fc582 ok test/cases/trans/canon_order_run.cml
 4ccbeba08e615eb7 ok test/cases/trans/cml_canon_attr_b.cml
 54f5f60a0dda1b8f ok test/cases/trans/cml_canon_name_a.cml
 24fd456e260c3caa ok test/cases/trans/cml_canon_name_b.cml
+4a9d2897bb837b01 ok test/cases/trans/cml_comprehension.cml
 457dc4f64cadca76 ok test/cases/trans/jgir_duplicate.cml
 503d54e49ffc1de1 ok test/cases/trans/library_module.cml
 0641726b6e67df0a ok test/cases/trans/port_fill_metadata.cml
