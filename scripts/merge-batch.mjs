@@ -552,15 +552,16 @@ function main() {
     // The pre-push hook refuses a push whose added lines carry process traces, and it says so only
     // after the build and the reading; asking the same checker about each lane's own added lines
     // first keeps one lane from costing the whole batch that wait. Returns the first hit lines
-    // (up to three, joined) when the lane carries traces, otherwise null. A seat without the checker
-    // is not asked; a checker that cannot read the lane is reported and the lane merges unchecked.
+    // (up to three, joined) when the lane carries traces, otherwise null. A lane the check could not
+    // read -- no checker in the seat, or a checker that failed on it -- is reported and merges
+    // unchecked; the push hook reads it again.
     const processTraces = (lane, sha) => {
         const checker = path.join(seat, 'scripts', 'check-process-traces.mjs')
-        if (!fs.existsSync(checker)) return null
         const unchecked = (why) => {
             process.stdout.write(`merge-batch: the process-trace check could not read ${lane.branch} (${why}); merging it unchecked\n`)
             return null
         }
+        if (!fs.existsSync(checker)) return unchecked(`the seat has no ${path.relative(seat, checker)}`)
         const base = git(['merge-base', baseSha, sha], { allowFailure: true })
         if (base.code !== 0 || !base.out) return unchecked('no merge base with the integration tip')
         const run = spawnSync(process.execPath, [checker, '--root', seat, '--range', `${base.out}..${sha}`], {
@@ -705,11 +706,11 @@ function main() {
             const since = git(['merge-base', tip, arrived], { allowFailure: true }).out
             if (!since) break
             const files = git(['diff', '--name-only', since, arrived]).out.split('\n').filter(Boolean)
-            if (reachesBuild(files) || reachesMachinery(files)) {
-                process.stdout.write(`merge-batch: integration moved to ${arrived.slice(0, 12)} with a change the build reads; run the batch again from the new tip\n`)
+            if (reachesBuild(files) || reachesMachinery(files) || reachesCases(files)) {
+                process.stdout.write(`merge-batch: integration moved to ${arrived.slice(0, 12)} with a change a reading depends on; run the batch again from the new tip\n`)
                 break
             }
-            process.stdout.write(`merge-batch: integration moved to ${arrived.slice(0, 12)} with ${files.length} file(s) the build does not read; merging the batch onto it and pushing again\n`)
+            process.stdout.write(`merge-batch: integration moved to ${arrived.slice(0, 12)} with ${files.length} file(s) no reading depends on; merging the batch onto it and pushing again\n`)
             git(['checkout', '--quiet', '--detach', arrived])
             const lanes = merged.map((one) => one.lane.branch).join(', ')
             const merge = git(
@@ -723,7 +724,7 @@ function main() {
             }
             const landed = head()
             const landedFiles = git(['diff', '--name-only', tip, landed]).out.split('\n').filter(Boolean)
-            if (reachesBuild(landedFiles) || reachesMachinery(landedFiles)) {
+            if (reachesBuild(landedFiles) || reachesMachinery(landedFiles) || reachesCases(landedFiles)) {
                 process.stdout.write(`merge-batch: the merge onto ${arrived.slice(0, 12)} differs from the batch in a file the build reads; run the batch again from the new tip\n`)
                 break
             }

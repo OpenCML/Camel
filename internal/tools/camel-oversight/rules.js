@@ -146,7 +146,7 @@ export const RULES = [
             if (unacked.length === 0) return null
             return {
                 key: unacked.join(','),
-                text: `决策者的派工超过 20 分钟没有回执：${unacked.join('、')}。用 oversight_ack 回执（taken 并记进 backlog / declined 写理由 / done 写提交）。`,
+                text: `决策者的派工超过 20 分钟没有回执：${unacked.join('、')}。用 oversight_ack 回执（taken / declined 写理由 / done 写提交）。`,
             }
         },
     },
@@ -215,22 +215,6 @@ export const RULES = [
             return {
                 key: f.head,
                 text: `fsh-dev 有 ${f.notLanded} 笔还没合进 integration 或 develop（${f.head}）：决策者的原则、计划或答复还没进施工树。整枝合 fsh-dev。`,
-            }
-        },
-    },
-    {
-        id: 'taken-not-recorded',
-        level: 'quiet',
-        hold: 15,
-        cooldown: 60,
-        check: ({ m, taken }) => {
-            if (!readable(m.backlog)) return null
-            const missing = taken.filter((id) => !m.backlog.has(id))
-            if (missing.length === 0) return null
-            const shown = missing.slice(0, 5).join('、') + (missing.length > 5 ? ` 等 ${missing.length} 条` : '')
-            return {
-                key: String(Math.ceil(missing.length / 5)),
-                text: `回执了 taken 超过一小时仍不在 backlog 里：${shown}。接了的活要落一行。`,
             }
         },
     },

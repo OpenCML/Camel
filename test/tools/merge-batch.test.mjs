@@ -555,7 +555,7 @@ check(
     'a page that arrives while the batch is read: the batch is merged onto the new tip, the hook takes it, and it lands',
     docsArrive.status === 0 &&
         /pushed\s+yes/.test(docsArrive.out) &&
-        docsArrive.out.includes('the build does not read; merging the batch onto it') &&
+        docsArrive.out.includes('no reading depends on; merging the batch onto it') &&
         git(readRemote, ['log', '-1', '--format=%(trailers:key=Lane-Reading,valueonly)', 'integration']).trim().startsWith('built and read at') &&
         git(readRemote, ['cat-file', '-e', `${docsTip}:internal/page.md`]) === '' &&
         git(readRemote, ['cat-file', '-e', `${docsTip}:src/second.cpp`]) === '',
@@ -578,7 +578,7 @@ const sourceArrive = runArrival('lane/source-arrives', 'src/arrived.cpp');
 check(
     'a change the build reads that arrives meanwhile stops the batch: nothing of the batch is pushed',
     sourceArrive.status === 3 &&
-        sourceArrive.out.includes('with a change the build reads; run the batch again from the new tip') &&
+        sourceArrive.out.includes('with a change a reading depends on; run the batch again from the new tip') &&
         !git(readRemote, ['log', '--format=%s', `${sourceBefore}..integration`]).includes('lane/source-arrives'),
     sourceArrive.out,
 );

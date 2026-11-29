@@ -1,4 +1,18 @@
+[0.2.48]
+
 [0.2.47]
+Changes:
+- **转置与自动微分**：状态元组的余切逐成员反转；arm 走查能到达分支反转，分支反转只在一个地方做；arm 走查反转不了的 join 说出原因；线性性拒绝点名它说的那个值；`jvp` 提升的循环拥有自己的条件区域；微分后的循环从它的 plan 读捕获端口。
+- **图与 GIR**：draft 携带它的 commit 造出的那个函数的类型；带类型实参的 handle 类型按「是不是同一个」比较；优化里两个「提交 draft」的函数收 draft，不收它的图；sweep 按控制区域给相等运算取键，内联进来的一份因此能合并；`fail` 与 `error` 把 kind 当普通参数，消息可以省略。
+- **算子**：程序写下的算子名只有一处读法；pass 名到一个算子的转换只在一处；rulesets 点名算子自己的拼写；三个核心出门（export）种类在这里声明它们的可移植形式。
+- **prelude 与模块**：prelude 不再记录它 import 不到的名字；示例里的自由名从导出它的模块 import；导出 pass 恢复为它原来的实现；`algebra` 成为模块自己的一个 pass。
+- **通格与 fact**：一个 kernel 的首次注册就是这个 pass 的唯一 fact；store 能区分过期 fact 与重新校验过的 fact；fact 比较时限定它读的层名。
+- **ONNX**：pass 声明并检查自己的 `target`；`dynamic_axes` 有唯一一处定义「一个动态轴对输入做了什么」；stage 表单翻译命令行交给它的程序。
+- **效果与故障**：后缀 `x!` 成为独立的标记，拿取抛出的故障在它站的那个 `!` 旁边说出错在哪；卷积与池化算子的窗口在声明之外没有默认；效果走查点名它读的那张图。
+- **张量与形状**：沿具名维度的读是下标算子的一种调用形式；`shape_text`、权限与实例都向保存 kind 的 store 询问。
+- **命令行与解析**：长选项是一个词，命令行不再有的拼写是 unknown；块头的绑定是块的根，由它的 kind 打开；子命令的名字按它的参数读，不按 parser 的设置读。
+- **规模**：用例文件 3965 → 4168；计划里的用例 9895 → 9859。
+- **本版带发的已知红**（构建主机 fast 层，9859 用例）：149 条。按 plan：`consistency.faults_optimized` 60、`transforms` 8、`examples` 8、`modules.onnx` 6、`modules.rules` 5、`compositions` 4、`modules.tensor.shape_inference` 4、`linear.loops` 4、`modules.graph` 4，其余 46 条分散在 30 个 plan。逐名名单：`internal/reports/2026-11-28-promotion-26-reds.tsv`（测在 `9c6f270c87`）。
 
 [0.2.46]
 Changes:

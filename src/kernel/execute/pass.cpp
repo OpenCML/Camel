@@ -76,8 +76,6 @@ std::string specName(const std::string &spec) {
 /// configuration (`.opencmlrc`'s `passes.run`) may name another scheduling pass, and a front end
 /// that reads one stores it here; `runPassTarget` answers it, and it is the only value the step
 /// hands the program to.
-constexpr const char *kRunPassName          = "std::run";
-constexpr const char *kRunPassDefaultTarget = "std::fvm";
 
 std::string &runPassTargetOverride() {
     static std::string target;
@@ -2356,8 +2354,6 @@ std::string runPassTarget() {
     return kRunPassDefaultTarget;
 }
 
-const char *runPassName() { return kRunPassName; }
-const char *runPassDefaultTarget() { return kRunPassDefaultTarget; }
 
 namespace {
 

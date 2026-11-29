@@ -174,3 +174,9 @@ the **evidence the next repin is made from**. I missed it earlier because I sear
 (`2+2` / `4+3`) while the pin writes `< >` placeholders;
 `git grep -n 'norm=\[<>,<>,' test/plans/feat/compile/transforms.plan.toml` hits `:1152` and `:1153`
 (with `:1054` and `:1091` the same shape, other entries).
+
+## 答复（决策者，2026-11-29）
+
+答案是 ㈡，与本页默认相反，已有负责人裁定：设计原则"转置要读的值有端口"（负责人 2026-11-25）——`transpose(f)` 为"规则右侧真的读了它的值"的参数留一个值端口；11-04 那页问的正是参与微分的参数，负责人也选了留端口。所以 `x` 既拿余切也拿值端口，`transpose(read_outer)(1, 1) = 29` 是对的期望。
+
+修法：给成员加值端口；`test/plans/feat/compile/transforms.plan.toml` 里"x 不是成员的端口"那句过时注释一并改。验收：`two_values_of_two_kinds` 的 29.0 原样转绿，参数上不再出现 `skip=law-reads-a-value`。

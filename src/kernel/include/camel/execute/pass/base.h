@@ -137,8 +137,16 @@ std::string runPassTarget();
  * here beside the declaration and the kernel that are the pass; a front end, a debugger and a
  * tool that need either one ask for it instead of writing the name again.
  */
-const char *runPassName();
-const char *runPassDefaultTarget();
+// A constant, not a lookup: a tool may read one while its own statics are being built, and that is
+// before `camel::initialize()` has added the directories libcamel is found in. On Windows the
+// executable loads libcamel lazily (/DELAYLOAD), so a call made that early ends the process with
+// "module not found" (0xC06D007E) before any output -- the rule main() follows by calling
+// initialize() first. Written once, here, beside the declaration it belongs to.
+inline constexpr const char *kRunPassName          = "std::run";
+inline constexpr const char *kRunPassDefaultTarget = "std::fvm";
+
+inline constexpr const char *runPassName() { return kRunPassName; }
+inline constexpr const char *runPassDefaultTarget() { return kRunPassDefaultTarget; }
 
 /**
  * Checks every name of a pass list, after alias resolution, before anything runs. Passes

@@ -322,6 +322,12 @@ function doStart(flags) {
     if (flags.publish === true && developAt === tip) {
         fail(2, `${remote}/${develop} is already at ${tip.slice(0, 12)}; there is nothing to promote`)
     }
+    // A publish is a fast-forward of develop to the tip. When develop is not an ancestor of the tip
+    // the publish cannot happen, and finding that out after the layer ran left records of a
+    // promotion that was never published, which the next comparison would take as its baseline.
+    if (flags.publish === true && developAt && git(repo, ['merge-base', '--is-ancestor', developAt, tip], { allowFailure: true }) === null) {
+        fail(2, `${remote}/${develop} (${developAt.slice(0, 12)}) is not an ancestor of ${tip.slice(0, 12)}, so a publish would not be a fast-forward; merge ${develop} into the integration branch first`)
+    }
 
     const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\..*/, '').replace('T', '-')
     const id = `${stamp}-${tip.slice(0, 8)}`

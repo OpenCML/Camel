@@ -811,7 +811,7 @@ FastVMSchedPass::apply(const camel::runtime::Program *program, std::ostream &os)
     // accepted and runs the bytecode interpreter. The pass says so itself, at the moment it runs,
     // and not from a table of names in the pipeline: the sentence is a warning the run reports,
     // and it names the pass, not a back end the pipeline picked.
-    if (config_.jitMode != FastVMConfig::JitMode::Off && !saidNoCodeGenerator_) {
+    if (config_.jitMode != FastVMConfig::JitMode::Disabled && !saidNoCodeGenerator_) {
         saidNoCodeGenerator_ = true;
         if (context_) {
             auto warning  = camel::core::error::DiagnosticBuilder::of(
