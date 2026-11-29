@@ -5,7 +5,7 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：315 页（`<日期>-<主题>.cn.md`）
+## 索引：316 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
@@ -52,6 +52,7 @@
 | 2026-11-29 | [`2026-11-29-negative-tests-without-a-diagnostic.cn`](2026-11-29-negative-tests-without-a-diagnostic.cn.md) — 负向用例只钉 `expect_exit` 的全仓清单：`scripts/negative-tests-without-a-diagnostic.mjs` |
 | 2026-11-29 | [`2026-11-29-paper-a-claims-vs-readings.cn`](2026-11-29-paper-a-claims-vs-readings.cn.md) — 论文 A 的「主张 → 用例 → 读数」表（今天这一枝） |
 | 2026-11-29 | [`2026-11-29-position-drift-across-promotion-91.cn`](2026-11-29-position-drift-across-promotion-91.cn.md) — 2026-11-29 位置漂移：promotion 91 的 55 条红逐条读数 |
+| 2026-11-29 | [`2026-11-29-println-still-returns-its-argument.cn`](2026-11-29-println-still-returns-its-argument.cn.md) — `print_and_recompile` 那多出来的一行：`println` 还在交回它的实参 |
 | 2026-11-29 | [`2026-11-29-prl-idle-wake.cn`](2026-11-29-prl-idle-wake.cn.md) — `std::prl` 的空闲停/醒：读数、被否掉的方向、误差棒（交接） |
 | 2026-11-29 | [`2026-11-29-red-table-four-more-2.cn`](2026-11-29-red-table-four-more-2.cn.md) — 红表剩余面·第二批：四条 |
 | 2026-11-29 | [`2026-11-29-red-table-four-more.cn`](2026-11-29-red-table-four-more.cn.md) — 红表剩余面：四条（一批） |
