@@ -62,3 +62,40 @@ Two things follow from either answer and neither is free:
    the language, not a fix.
 
 No change is proposed here.
+
+## What was read afterwards
+
+The question the section above leaves open is whether the effect row survives the fold the
+condition is compared through. It does.
+
+**The type text, before and after folding.** The refusal prints the argument's type as it stands:
+
+```
+(y: float) => float uses var console
+```
+
+The only fold in the tag path is `foldedType` (`src/compile/src/gir/builder_tags.cpp:58-66`): it
+drops whitespace and lowercases, nothing else. Applied to that text it answers
+`(y:float)=>floatusesvarconsole` — **the row is still there**, so a function type that states an
+effect is not folded into the plain function type, and the condition `is_function::<G>()` does not
+see the two as one text.
+
+**But the refusal is not "a function with effects is refused".** The control:
+
+- `test/cases/modules/graph_function/inline.cml:24` declares `func announcing() => string sync`, a
+  function whose body prints, and `:258` passes it to `inline(sum, announcing)`.
+- `test/plans/feat/modules/graph_function`, on tip `5e0116fecd`: `[SUMMARY] total: 3, pass: 3,
+  fail: 0`.
+
+So `G` accepts a function that prints. What the second example has that this one does not is a
+function type whose *text* states the effect (`uses var console`) — the type of a closure written in
+the body, and the type the same design page writes by hand in the enclosing return type
+(`((x: float) => float uses var console)!`). Where that row enters the literal's type is not traced
+here.
+
+**Consequence for the three candidates above.** Candidate 1 ("the fold keeps the row, therefore the
+answer is no") is right about the fold and too broad about the answer: the row is kept, and an
+effectful function still reaches `inline` when its type does not state the row. So the question is
+narrower than the first section put it: it is whether a function *type* may state `uses var`, and
+whether a value whose type does may be a `G`. The card's three candidates stand as written; none is
+withdrawn.
