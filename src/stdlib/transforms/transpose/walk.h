@@ -15,6 +15,7 @@
 #include "transpose.h"
 
 #include "lift.h"
+#include "node_operator.h"
 
 #include "camel/core/context/context.h"
 #include "camel/core/type/base.h"
@@ -248,7 +249,8 @@ Type *cotangentTypeOfValue(WalkContext &ctx, gc_node_ref_t ref);
 /// cut's residuals. An unwitnessed zero is wrong at every length but one, so a missing witness is a
 /// loud refusal, never a quiet wrong width. `kInvalidNodeRef` also answers an array whose element
 /// is not a numeric scalar, whose elements' zeros are the space's business and not one value's; the
-/// caller refuses by name rather than answer a value the slot does not promise.
+/// caller refuses by name rather than answer a value the slot does not promise. A tuple or a struct
+/// space is the aggregate of its members' zeros.
 gc_node_ref_t zeroOfCotangentType(WalkContext &ctx, const Type *primal, Type *tangentType);
 
 /// The zero of the cotangent space of the value at `ref`, asked of the space (`zeroOfSpaceOf`): a
@@ -340,6 +342,8 @@ aggregateOfMembers(WalkContext &ctx, Type *aggregateType, const std::vector<gc_n
 ///   in the shape a caller keeps across members.
 /// - `ruleCotangentOf`: one position's cotangent -- the rule the index filed for this operator, its
 ///   right side expanded where the operator stood, checked against the operand it answers for.
+/// - `memberPlaceOf`, `memberJoinOf`: the place a member read names, and the whole aggregate
+///   cotangent a read of one member sends back (that member's, zero elsewhere).
 /// - `joinMemberReadOf`: the adjoint of reading a value member by member -- that value's own
 ///   cotangent, assembled member by member in the declaration's order (design principles 9.9), with
 ///   the zero of the member's own space where nobody read a member.
@@ -379,6 +383,17 @@ gc_node_ref_t ruleCotangentOf(
     const std::string &ruleName, std::span<const gc_node_ref_t> inputs, size_t position,
     gc_node_ref_t ct, Type *ctType, std::string &why, bool &noInstance, bool &refusedAtTheLaw,
     std::optional<size_t> &unboundSlot);
+
+/// The place a member read names in its aggregate: a tuple read by number is that number, a struct
+/// read by name is the field's index in the declaration -- the order an aggregate cotangent is
+/// assembled in (design principles 9.9). Refuses (and answers nothing) for a field read of a value
+/// that is not a struct or of a field the struct does not have.
+std::optional<size_t> memberPlaceOf(WalkContext &ctx, gc_node_ref_t ref, const MemberRead &read);
+
+/// The aggregate cotangent of the value `ref` that has `slots` filled and every other member
+/// zero, in the value's own tangent space: what reading one member at a time sends back to the
+/// whole. Refuses by name (and answers nothing) when a member has no space or no zero.
+gc_node_ref_t memberJoinOf(WalkContext &ctx, gc_node_ref_t ref, const std::vector<gc_node_ref_t> &slots);
 
 bool joinMemberReadOf(WalkContext &ctx, gc_node_ref_t ref, const std::vector<gc_node_ref_t> &slots);
 

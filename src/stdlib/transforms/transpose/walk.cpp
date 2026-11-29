@@ -1671,6 +1671,43 @@ bool buildTransposeMember(
                     }
                     continue;
                 }
+                if (nodeOperatorOf(*function, ref) == NodeOperator::Accs) {
+                    // Reading one member of an aggregate -- a struct weight's `m.w` -- is a
+                    // projection, and its adjoint puts the cotangent in that member's place of the
+                    // aggregate's own and zero in every other (the main walk's `Accs` case, one
+                    // read at a time): the whole is delivered to the value read, so a holder outside
+                    // the region leaves through the escape channel as a struct, a holder inside it
+                    // takes the sum, and two reads of different members add member by member.
+                    const std::optional<MemberRead> read = memberReadOf(*function, ref);
+                    if (!read.has_value()) {
+                        os << "TRANSPOSE function=" << function->name()
+                           << " arm-stop region=" << oldRegion << " node=" << ref
+                           << " kind=accs why=not-a-member-read\n";
+                        armsOk = false;
+                        return {};
+                    }
+                    const std::optional<size_t> place = memberPlaceOf(walkCtx, ref, *read);
+                    if (!place.has_value()) {
+                        armsOk = false;
+                        return {};
+                    }
+                    std::vector<gc_node_ref_t> slots(aggregateSlots(read->value), rt::kInvalidNodeRef);
+                    if (*place >= slots.size()) {
+                        os << "TRANSPOSE function=" << function->name()
+                           << " arm-stop region=" << oldRegion << " node=" << ref
+                           << " kind=accs why=the-place-is-past-the-aggregate\n";
+                        armsOk = false;
+                        return {};
+                    }
+                    slots[*place] = local[ref];
+                    const gc_node_ref_t whole = memberJoinOf(walkCtx, read->value, slots);
+                    if (whole == rt::kInvalidNodeRef) {
+                        armsOk = false;
+                        return {};
+                    }
+                    deliver(read->value, whole, ref);
+                    continue;
+                }
                 if (const NodeOperator family = nodeOperatorOf(*function, ref);
                     family == NodeOperator::Cast || family == NodeOperator::Copy) {
                     // A conversion passes a cotangent along when both sides can hold one. A cast
@@ -2183,30 +2220,11 @@ bool buildTransposeMember(
                     break;
                 }
                 const gc_node_ref_t holder = read->value;
-                size_t member              = read->place;
-                if (read->kind == rt::GCAccsKind::StructKey) {
-                    const camel::runtime::GCNode *const namedHolder = function->node(holder);
-                    const Type *const holderType =
-                        namedHolder != nullptr ? namedHolder->dataType() : nullptr;
-                    if (holderType == nullptr ||
-                        holderType->code() != camel::core::type::TypeCode::Struct) {
-                        refuse(TransposeRefusalCause::Component);
-                        os << " node=" << ref << " holder=" << holder
-                           << " type=" << (holderType != nullptr ? holderType->toString() : "?")
-                           << " why=a-field-read-of-a-value-that-is-not-a-struct\n";
-                        return false;
-                    }
-                    const auto field =
-                        tt::as_ptr<camel::core::type::StructType>(const_cast<Type *>(holderType))
-                            ->findField(read->key);
-                    if (!field.has_value()) {
-                        refuse(TransposeRefusalCause::Component);
-                        os << " node=" << ref << " holder=" << holder << " key=" << read->key
-                           << " why=no-such-field\n";
-                        return false;
-                    }
-                    member = *field;
+                const std::optional<size_t> place = memberPlaceOf(walkCtx, ref, *read);
+                if (!place.has_value()) {
+                    return false;
                 }
+                const size_t member = *place;
                 // A tuple inside a tuple: the read this node takes a component of is itself read a
                 // component at a time, so its cotangent is a tuple, not a number, and it belongs to
                 // the value the slot holds rather than to a slot of the holder's own cotangent. A

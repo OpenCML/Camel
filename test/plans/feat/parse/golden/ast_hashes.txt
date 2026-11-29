@@ -2051,6 +2051,11 @@ fcf96f6c8fc59fb7 ok test/cases/compile/transforms/log_gradient_both_legs.cml
 132ee6d682ed8029 ok test/cases/compile/transforms/log_softmax_gradient_stops_at_split.cml
 b7c34eaacec00fea ok test/cases/compile/transforms/log_softmax_gradient_through_the_engine.cml
 6dd20705d7de2e51 ok test/cases/compile/transforms/log_softmax_jvp_on_a_non_uniform_lane.cml
+1723378b5e4b68dc ok test/cases/compile/transforms/loop_for_while_gradient.cml
+dae5312dd8965776 ok test/cases/compile/transforms/loop_struct_weight_gradient.cml
+8f2973bd7695a883 ok test/cases/compile/transforms/loop_two_states_gradient.cml
+4841bc9e9a5168dc ok test/cases/compile/transforms/loop_two_tangent_states_gradient.cml
+55908adac54bc1ad ok test/cases/compile/transforms/loop_while_gradient.cml
 4f396cc30f958ebf ok test/cases/compile/transforms/math_scalar_gradient_through_the_library.cml
 a381b4472411a7d8 ok test/cases/compile/transforms/matmul_transpose_law.cml
 ad9257d399b5143a ok test/cases/compile/transforms/matmul_transpose_nonuniform_cotangent.cml
@@ -2076,6 +2081,9 @@ e8630ea3cd8df583 ok test/cases/compile/transforms/mean_axis_negative_axis_throug
 bf857a78f342900e ok test/cases/compile/transforms/pow_gradient_of_a_caret_through_the_library.cml
 10ce22055e8146ed ok test/cases/compile/transforms/pow_gradient_through_the_engine.cml
 f3155ad7468e0e86 ok test/cases/compile/transforms/pow_gradient_through_the_library.cml
+45e8d0633946deed ok test/cases/compile/transforms/recursion_refused_mutual.cml
+df45b15365d1bf6d ok test/cases/compile/transforms/recursion_refused_not_in_tail_position.cml
+09a9c05b8464adca ok test/cases/compile/transforms/recursion_refused_two_calls.cml
 1dd554e44be26f72 ok test/cases/compile/transforms/reinterp_scalar.cml
 a4a36916c462e6be ok test/cases/compile/transforms/relu_gradient_of_a_stated_shape.cml
 479f57e9fc8b9c46 ok test/cases/compile/transforms/relu_gradient_through_the_engine.cml
@@ -2119,6 +2127,9 @@ ebd3cf47be2eabc4 ok test/cases/compile/transforms/stop_gradient_gradient_through
 a925f1af87cc2ae7 ok test/cases/compile/transforms/struct_member_by_index.cml
 e8132e6f2f7ee851 ok test/cases/compile/transforms/sum_axis_in_a_training_step.cml
 a97232a572e4eea1 ok test/cases/compile/transforms/sum_axis_lane_derivative.cml
+8195523e2ab286cc ok test/cases/compile/transforms/tail_recursion_branch_gradient.cml
+197139d788e59ffa ok test/cases/compile/transforms/tail_recursion_scalar_gradient.cml
+f13b0e60486460b9 ok test/cases/compile/transforms/tail_recursion_tensor_gradient.cml
 60aa9f19e0349e74 ok test/cases/compile/transforms/tangent_of_a_pack_keeps_every_parameter.cml
 e6ffc4a430b14c1f ok test/cases/compile/transforms/tanh_gradient_of_a_stated_shape.cml
 d9eef72056a49f4d ok test/cases/compile/transforms/tanh_gradient_through_the_engine.cml
@@ -4755,7 +4766,7 @@ d4a5fd5c2af9ae3c ok test/cases/transforms/split/split_struct_port.cml
 accb42695416a2f8 ok test/cases/transforms/split/split_tuple_member_read.cml
 3290717d309cd839 ok test/cases/transforms/split/split_two_nested_cuts.cml
 6ae28d2738726cda ok test/cases/transforms/split/split_two_params.cml
-80f72257a51dd5bd ok test/cases/transforms/split/split_unread_member_with_no_zero_refused.cml
+189fd99dc0748bd0 ok test/cases/transforms/split/split_unread_member_zero.cml
 255e41a63ae457af ok test/cases/transforms/split/split_whole_and_member_answers.cml
 228aa2aceb74584c ok test/cases/transforms/transpose/cotangent_enters_the_array_port.cml
 4d85351d65a67c4a ok test/cases/transforms/transpose/floatgate_f32_branch.cml

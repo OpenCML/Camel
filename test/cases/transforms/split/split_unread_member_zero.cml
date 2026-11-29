@@ -1,0 +1,21 @@
+// A member nobody read, whose tangent space is an aggregate: the parameter is a tuple whose first
+// member is a struct of floats and the body reads only the second member. The cotangent of the
+// unread member is the zero of its space, built member by member -- `Tangent<Point>` is `Point`
+// itself (a struct of numbers is its own tangent space, design principles 9.9), so its zero is the
+// struct of the members' zeros, the way its sum is the struct of the members' sums.
+//
+// The answer is `({ a: 0.0, b: 0.0 }, 4.0)`: nothing flows back to the struct, and the second member
+// gets the factor the body multiplies it by.
+import rulesets.jvp
+import { vjp } from vjp
+
+type Point = { a: float, b: float }
+
+func g(q: (Point, float)) => float {
+    return q.1 * 4.0
+}
+
+func main() sync {
+    let (y, pullback) = vjp(g)(({ a: 1.0, b: 2.0 }, 3.0))
+    println('answered y=', y, ' dq=', pullback(1.0))
+}
