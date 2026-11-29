@@ -782,7 +782,16 @@ OnnxExportPass::apply(const camel::runtime::Program *program, std::ostream &os) 
             options.trace     = trace_;
             options.dump      = dump_;
             options.prepStats = prepStats_;
-            options.target    = target_;
+            // `target` empty is the declaration's "not given", and "not given" must leave the
+            // export's own default alone: that default is the runtime the operator form writes
+            // for, and the target decides more than the capability check -- an f64 transposed
+            // product is written as Gemm/Einsum for `onnxruntime-cpu` and as MatMul beside a
+            // Transpose for no target, which that runtime fuses into an operator only float has a
+            // kernel for. Assigning it unconditionally also discarded the `target` a request
+            // named. `target=none` is how the check is switched off.
+            if (!target_.empty()) {
+                options.target = target_;
+            }
             return options;
         };
         // What is exported is declared in the program, by the export_model call itself, and the

@@ -9,11 +9,14 @@
            SAVED_DOORS -- is that door, and it asks for the same function. Both
            models must pass onnx.checker.check_model(full_check=True) and give
            bit-identical ONNX Runtime outputs on the same inputs (numpy array_equal).
+  bytes    the two doors into one translation -- the program the pass translates, and the
+           program that saves the same function through the operator -- write the same
+           model file, byte for byte.
   refuse   pipelines that lack a required simplification are refused: non-zero
            exit, the diagnostic RuntimeDiag::TranslationRefused raised in stage
            pass:onnx::export_model at a source position, and no model file.
 
-Usage: python pass_export.py equiv|refuse [--keep DIR]
+Usage: python pass_export.py equiv|bytes|refuse [--keep DIR]
        (equiv needs numpy, onnx and onnxruntime; refuse needs nothing extra)
 """
 
@@ -163,12 +166,16 @@ def equiv(out: Path) -> bool:
     return ok
 
 
-# The two doors into one translation: the program the pass translates, and the program that saves
-# the same function from inside. Which door a caller uses must not decide which model it gets --
-# one rule table, not two -- so the two files are compared byte for byte.
+# The two doors into one translation: the program the pass translates, and the door that saves the
+# same function through the operator. Which door a caller uses must not decide which model it gets
+# -- one rule table, not two -- so the two files are compared byte for byte. `export_train_step.cml`
+# still makes the request itself, so its operator door is the program (the pass then translates the
+# function the request names); the other two were moved to the pass form and their door is the
+# companion next door.
 BYTE_PAIRS = [
     ("export_minimal.cml", "export_minimal_save.cml"),
     ("export_fold.cml", "export_fold_save.cml"),
+    ("export_train_step.cml", "export_train_step.cml"),
 ]
 
 

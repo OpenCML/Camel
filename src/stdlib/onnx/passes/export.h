@@ -58,7 +58,8 @@ class OnnxExportPass : public GraphTranslatePass {
     bool dump_      = false;
     bool prepStats_ = false;
     /// The parameter `target`: the runtime whose capability data decides whether a lowered node
-    /// is one that runtime has; empty or "none" switches the check off.
+    /// is one that runtime has, and which lowerings the target asks for. Empty means "not given":
+    /// the export's own default (`ExportOptions::target`) stays. `none` switches the check off.
     std::string target_;
 };
 

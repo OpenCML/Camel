@@ -899,7 +899,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "pass_export_bytes_same"
-desc = "Two doors into one translation, twice -- `export_minimal` and `export_fold`: the same function exported by the pipeline `std::macro std::opt onnx::export_model` and saved from inside a program by `model`+`save`. Both write a model file and the two files must be byte for byte the same -- the entries share one mapping table and one set of refusals, so which door a caller comes through cannot decide what the model is. A second table, or a rule applied on one path only, turns this red first."
+desc = "Two doors into one translation, three times -- `export_minimal`, `export_fold` and `export_train_step`: the same function exported by the pipeline `std::macro std::opt onnx::export_model` and through the operator (`model`+`save`, or the program's own `export_model` request). Both write a model file and the two files must be byte for byte the same -- the entries share one mapping table and one set of refusals, so which door a caller comes through cannot decide what the model is. A second table, or a rule applied on one path only, turns this red first."
 kind = "behavior"
 tool = "python"
 case = "../../../cases/modules/onnx/pass_export.py"
