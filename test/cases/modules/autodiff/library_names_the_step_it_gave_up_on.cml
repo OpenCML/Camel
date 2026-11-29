@@ -1,0 +1,20 @@
+/**
+ * A step the lift gives up on is named: the operator, and the inputs of it that have no tangent. The
+ * program is `loops/discrete_struct_field.cml` under the library -- a struct with an `int` field, whose
+ * member read the lift does not carry a tangent for -- and what stops it used to be "jvp has no forward
+ * transform for this function", with nothing to say which operator or which value. The engine answers
+ * this program (the gradient is 80); the refusal here is the open item and its text is what is pinned.
+ */
+import { grad } from vjp
+
+type P = { w: float, n: int }
+
+with <x: float>
+func f() => float {
+    let p = { w: x * x, n: int(x * 10.0) }
+    return p.w * float(p.n)
+}
+
+func main() sync {
+    println(grad(f)<2.0>())
+}

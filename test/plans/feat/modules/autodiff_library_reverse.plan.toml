@@ -232,3 +232,14 @@ expect_exit = 0
 expect_stdout_contains = ["library_loop_in_place a=2.0 b=2.0 va=(4.0, 2.0)"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.refusal_names_the_step"
+desc = "`loops/discrete_struct_field.cml` under the library: a struct with an `int` field, whose member read the lift carries no tangent for. The refusal names the operator that stopped the walk and the input it could not make a tangent for, where it used to say only that the function has no forward transform. The engine answers this program (80); the refusal is the open item, and its text is what is pinned."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_names_the_step_it_gave_up_on.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 1
+expect_stderr_contains = ["jvp cannot differentiate through the operator `:op/mul_d` that reads a value the lift could not make", "`:op/access_key` of type float (made, with no tangent)"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
