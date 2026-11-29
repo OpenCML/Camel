@@ -21,15 +21,15 @@
 | `RUN_EXIT` | `1`；`--- check-doc-links: exit 0 ---` |
 | run id | `20261129_153535_20968_fcca` |
 
-一行一条的机器可读副本：[2026-11-29-the-first-complete-slow-layer-red-table.tsv](2026-11-29-the-first-complete-slow-layer-red-table.tsv)（34 行 + 表头口径；列是 plan / test / 时间 / 条目自己的 tier / 账 / 首句，`account` 列只有一条不是 `-`，就是下面那条量具红）。
+一行一条的机器可读副本：[2026-11-29-the-first-complete-slow-layer-red-table.tsv](2026-11-29-the-first-complete-slow-layer-red-table.tsv)（34 行 + 表头口径；列是 plan / test / 时间 / 条目自己的 tier / 账 / 首句，`account` 列只有两条不是 `-`，就是下面那两条量具红）。
 
 ## 34 条红（按计划分组；首句是运行器打印的第一行判词，超 120 字截断）
 
 | 计划 | 测试 | 时间 | 首句 |
 |---|---|---|---|
-| `compile.collections` | `collfuzz.quick` | 3.50 s | `FAIL seed 2 ops 60 size 24 [fvm/flat]: output differs at line 64:` — **量具红**，见"一条红的账" |
+| `compile.collections` | `collfuzz.quick` | 3.50 s | `FAIL seed 2 ops 60 size 24 [fvm/flat]: output differs at line 64:` — **量具红**，见"两条红的账" |
 | `compile.diag_fixes` | `fixes_apply` | 2.72 s | `FAIL leading-zero-09: the text format names the fix in a help: line:` |
-| `compile.type_identity` | `type_identity.corpus` | 15.81 s | `FAIL  int[] and int[?] are one type, but the graph says the opposite` |
+| `compile.type_identity` | `type_identity.corpus` | 15.81 s | `FAIL  int[] and int[?] are one type, but the graph says the opposite` — **量具红**，见"两条红的账" |
 | `consistency.runner` | `runner.backend_matrix` | 45.38 s | `[known_fail gate] missing-owner=refused; missing-reason=refused; placeholder-reason=refused; reason-names-no-wall=refuse…` |
 | `docs.links` | `docs.snippets_compile` | 72.36 s | `src/stdlib/prelude.cml:1346: a semantic error -- [1, 2, 3]->reduce<func (acc: int, x: int) { acc + x }, 0>` |
 | `feat.tools.exit_reporting` | `runner.exit_reporting_names_the_signal` | 5.12 s | `ok   the run is red` |
@@ -62,9 +62,9 @@
 | `trans.cpp` | `every_expect_program_links_no_runtime` | 84.66 s | `FAIL: std::cpp did not write a program` |
 | `trans.cpp` | `every_fault_program_says_what_fvm_says` | 30.09 s | `2    3.8%  differs` |
 
-分类只到"这是哪一类"，不到"该谁修"：**32 条内容红 + 1 条负载红**（`resnetbn_train_step_export`，`re-run: 1, re-run passed: 0`）+ **1 条量具红**（`collfuzz.quick`，下节）。
+分类只到"这是哪一类"，不到"该谁修"：**31 条内容红 + 1 条负载红**（`resnetbn_train_step_export`，`re-run: 1, re-run passed: 0`）+ **2 条量具红**（`collfuzz.quick`、`type_identity.corpus`，下节）。
 
-## 一条红的账：`collfuzz.quick` 不是语义红，是量具落后一条已下的裁定
+## 两条红的账：都是量具落后于同一条已下的裁定
 
 这张表只报"红在哪、说什么"，不报"谁的账"；这一条是例外，因为账落在量具上而不是引擎上，而且只有 `git log` 能证明。
 
@@ -97,3 +97,13 @@
 取上面那次判词时，我在 `test/cases/probe/` 和 `test/plans/probe/` 里放了探针用例与探针计划（跑完就该删）。收尾时我用了 `Remove-Item -Recurse` 删这两个目录——`git status` 立刻冒出 100+ 条删除：**这两个目录在这棵树里是被 git 跟踪的**，别的车道的探针就住在里面。`git checkout -- test/cases/probe test/plans/probe` 之后 `status` 回到 0 行，别人的探针一个没丢。
 
 记在这里而不是只记在脑子里：**探针目录里放东西可以（那里本来就是探针的家），收尾必须按名字逐个删自己放进去的那几个文件；`-Recurse` 会把整条车道共用的东西一起删掉。** 这种事不会在读数里露出来——它只在 `status` 里露出来，而那时你可能已经在看别的东西了。
+
+
+### 第二条：`type_identity.corpus`，同一笔裁定的另一个受害者
+
+`188 checks, 8 that fail`，8 条全是同一句 `X and Y are one type, but the graph says the opposite`——而 `test/cases/compile/type_identity/identity.mjs:31-40` 的 `PAIRS` 里标成"同一类型"的行**正好是 8 行**，标成"不同类型"的 14 行一条没报，`accepts` 的接受/拒绝检查也一条没报。判成"相反"的不是节点，是**读法**：`identity.mjs:142` 用 `result.out.trim() === 'true'` 读整份 stdout，而探针程序的 `main` 声明了返回类型（`identity.mjs:131`），所以那行 `0` 现在跟在 `true` 后面，`trim()` 得到 `"true\n0"`。
+
+- **动手前先做了一次判别读**（untracked 探针，跑完逐个文件删掉）：同样的两图两端口，`type_name` 两边都是 `(a: int) => int pure`，`p == q` 是 **true**，stdout 末尾**多出一行 `0`** ⇒ 类型身份没坏，是量具把驱动程序写出的那行也算进去了。这也否掉了"参数名进了身份"这个更早的猜想：同一个拼写与自身比较是 true。
+- **起点**：`identity.mjs` 的探针 `main` 在 `402be4b390^` 就已声明 `=> int sync`，那时 stdout 只有 `true`；同一天 08:03 之后多一行 ⇒ **与 `collfuzz.quick` 同日同因**。
+- 修法（不在本页范围内，量具归决策者）：读首行，或把探针 `main` 改成不声明返回类型；`PAIRS` 与 `SPELLINGS` 不动。
+- 影响面：全树只有这一个文件用 `out.trim() === 'true'`；`test/cases/modules/stdlib/python_site_packages.mjs:89/92/95` 是同一形状（`trim() === '42'`），今晚它是绿或跳过，没验证，只作提示。

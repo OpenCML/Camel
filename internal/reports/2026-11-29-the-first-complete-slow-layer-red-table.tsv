@@ -7,7 +7,7 @@
 # columns = plan<TAB>test<TAB>time<TAB>tier<TAB>account<TAB>first line of the failure
 compile.collections	collfuzz.quick	3.50 s	slow	instrument: collfuzz.py#expected() lags 402be4b390 by the one line the driver writes for a declared return type	FAIL seed 2 ops 60 size 24 [fvm/flat]: output differs at line 64:
 compile.diag_fixes	fixes_apply	2.72 s	slow	-	FAIL leading-zero-09: the text format names the fix in a help: line:
-compile.type_identity	type_identity.corpus	15.81 s	slow	-	FAIL  int[] and int[?] are one type, but the graph says the opposite
+compile.type_identity	type_identity.corpus	15.81 s	slow	instrument: identity.mjs:142 reads the whole stdout with trim() === true; the driver now writes the declared int return as a second line (402be4b390)	FAIL  int[] and int[?] are one type, but the graph says the opposite
 consistency.runner	runner.backend_matrix	45.38 s	slow	-	[known_fail gate] missing-owner=refused; missing-reason=refused; placeholder-reason=refused; reason-names-no-wall=refuse…
 docs.links	docs.snippets_compile	72.36 s	slow	-	src/stdlib/prelude.cml:1346: a semantic error -- [1, 2, 3]->reduce<func (acc: int, x: int) { acc + x }, 0>
 feat.tools.exit_reporting	runner.exit_reporting_names_the_signal	5.12 s	slow	-	ok   the run is red
