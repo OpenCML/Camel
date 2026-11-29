@@ -182,9 +182,8 @@ TopoNodeSeqDumpPass::apply(const camel::runtime::Program *program, std::ostream 
                 // goes.
                 const camel::runtime::GCEachBody each = runtimeGraph->eachBodyOf(nodeRef);
                 string res                            = format(
-                    "EACH: {}{} space={} slot={}",
-                    camel::runtime::eachJoinName(each.join),
-                    each.unordered ? "!" : "",
+                    "EACH: {} space={} slot={}",
+                    each.join == camel::runtime::EachJoin::Keep ? "keep" : "position",
                     each.spaceForm == 1 ? "range" : "array",
                     node.dataIndex);
                 const auto normInputs = runtimeGraph->normInputsOf(nodeRef);

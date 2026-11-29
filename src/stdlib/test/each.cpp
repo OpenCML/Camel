@@ -192,10 +192,9 @@ EachNodeTestPass::apply(const camel::runtime::Program *program, std::ostream &os
         const uint32_t around = 0;
         draft.setInsertRegion(around);
 
-        const auto build = [&](EachJoin join, uint8_t unordered, Built &out) {
+        const auto build = [&](EachJoin join, Built &out) {
             const bool keeps         = join == EachJoin::Keep;
-            const gc_node_ref_t each =
-                draft.addEachNode(GCEachBody{.join = join, .unordered = unordered}, arrayType);
+            const gc_node_ref_t each = draft.addEachNode(GCEachBody{.join = join}, arrayType);
             draft.setNormInputs(each, std::span<const gc_node_ref_t>(&space, 1));
             const uint32_t body = draft.addRegion(GCRegionKind::EachBody, 0, each);
             // The condition region, for the join whose rounds are decided by an `if`: the case a
@@ -266,8 +265,8 @@ EachNodeTestPass::apply(const camel::runtime::Program *program, std::ostream &os
             draft.setNormInputs(shown, std::span<const gc_node_ref_t>(&each, 1));
             out = Built{each, shown};
         };
-        build(EachJoin::Collect, 0, collect);
-        build(EachJoin::Keep, 0, keep);
+        build(EachJoin::Position, collect);
+        build(EachJoin::Keep, keep);
 
         // The two statements are one chain -- the second waits for the first -- and the graph's
         // exit waits for both, or the layout does not hold them at all: a statement nothing waits
@@ -324,103 +323,7 @@ EachNodeTestPass::apply(const camel::runtime::Program *program, std::ostream &os
     os << "EACH_JGIR " << inJgir << "\n";
     os << "EACH_CANONICAL " << inCanonical << "\n";
     os << "EACH_DOT " << inDot << "\n";
-    // The payload's own fields, which name no "each": the join word and whether the rounds are
-    // declared unordered. Printed apart so the reading of the canonical form is about the payload,
-    // not about the lines that happen to contain the kind's name.
-    os << "EACH_FIELDS " << linesNaming(canonical, "join") << " ; "
-       << linesNaming(canonical, "unordered") << "\n";
     const bool documents = !inJgir.empty() && !inCanonical.empty() && !inDot.empty();
-
-    // Phase one and a half: the payload is one word, and the two things it now says beside the join
-    // -- a join only a later step runs (`first`) and the declaration that its rounds have no order
-    // (`unordered`) -- are written into that word and read back out of a graph a commit published.
-    // The splice path decodes and re-encodes every payload, so a bit the record keeps but
-    // `GraphDraft::addEachNode` does not write would be a bit a splice drops without a word.
-    {
-        RuntimeGraphDraftSession session(context_, published);
-        auto &draft = session.edit(published->root()).edit();
-        const gc_node_ref_t space =
-            draft.materializeStaticValue(camel::core::rtdata::toSlot(spaceValue), arrayType);
-        draft.setInsertRegion(0);
-        const gc_node_ref_t each =
-            draft.addEachNode(GCEachBody{.join = EachJoin::First, .unordered = 1}, arrayType);
-        draft.setNormInputs(each, std::span<const gc_node_ref_t>(&space, 1));
-        const uint32_t body = draft.addRegion(GCRegionKind::EachBody, 0, each);
-        draft.setInsertRegion(body);
-        const gc_node_ref_t elementPort =
-            draft.addPortNode(elementType, draft.allocateRuntimeSlot(elementType));
-        const gc_node_ref_t indexPort =
-            draft.addPortNode(indexType, draft.allocateRuntimeSlot(indexType));
-        draft.setNodeRegion(elementPort, body);
-        draft.setNodeRegion(indexPort, body);
-        const gc_node_ref_t ports[] = {elementPort, indexPort};
-        draft.setRegionPorts(body, std::span<const gc_node_ref_t>(ports, 2));
-        // The round's value, and nothing else: this phase is about the payload, so the body makes
-        // one node from the element's own port (no effect, no constant to materialize).
-        const gc_node_ref_t round      = draft.addOperNode(elementType, nullptr, ":op/mul_i");
-        const gc_node_ref_t operands[] = {elementPort, elementPort};
-        draft.setNormInputs(round, std::span<const gc_node_ref_t>(operands, 2));
-        draft.setRegionResult(body, round);
-        draft.setInsertRegion(0);
-        const gc_node_ref_t roundPort =
-            draft.addPortNode(indexType, draft.allocateRuntimeSlot(indexType));
-        const gc_node_ref_t with[] = {round, roundPort};
-        draft.setWithInputs(each, std::span<const gc_node_ref_t>(with, 2));
-        // A statement reads the node's value: a node nothing reads and that writes nothing is a
-        // node a commit drops, and this phase is about the node the commit keeps.
-        const gc_node_ref_t shown =
-            draft.addOperNode(camel::core::type::Type::Void(), nullptr, ":io/println");
-        draft.setNodeRegion(shown, 0);
-        draft.setNormInputs(shown, std::span<const gc_node_ref_t>(&each, 1));
-        // The statement writes the console, as the two the phase above added do: it is ordered
-        // after the last of the console writes the graph already has, which is the one no other
-        // console write follows (a sync edge joins one statement to the next one, so the chain is
-        // entered at its end), or the order reading refuses the pair: two writes with no edge
-        // between them.
-        std::vector<gc_node_ref_t> earlierWrites;
-        for (auto it = root->nodes().begin(); it != root->nodes().end(); ++it) {
-            const gc_node_ref_t ref = it.ref();
-            if (root->node(ref)->kind != camel::runtime::GCNodeKind::Oper) {
-                continue;
-            }
-            if (root->nodeBodyAs<camel::runtime::GCOperBody>(ref)->uri() == ":io/println") {
-                earlierWrites.push_back(ref);
-            }
-        }
-        gc_node_ref_t lastWrite = kInvalidNodeRef;
-        for (const gc_node_ref_t candidate : earlierWrites) {
-            bool followed = false;
-            for (const gc_node_ref_t other : earlierWrites) {
-                const std::span<const gc_node_ref_t> before = draft.syncInputsOf(other);
-                if (std::find(before.begin(), before.end(), candidate) != before.end()) {
-                    followed = true;
-                    break;
-                }
-            }
-            if (!followed) {
-                lastWrite = candidate;
-                break;
-            }
-        }
-        if (lastWrite != kInvalidNodeRef) {
-            draft.setSyncInputs(shown, std::span<const gc_node_ref_t>(&lastWrite, 1));
-        }
-        const gc_node_ref_t exit = draft.exitNode();
-        if (exit != kInvalidNodeRef) {
-            draft.appendControlEdge(exit, shown);
-        }
-        try {
-            const auto committed      = session.commitChecked();
-            const GCEachBody readBack = committed->root()->eachBodyOf(each);
-            os << "EACH_ROUNDTRIP join=" << static_cast<int>(readBack.join)
-               << " unordered=" << static_cast<int>(readBack.unordered)
-               << " space=" << static_cast<int>(readBack.spaceForm) << " ok="
-               << (readBack.join == EachJoin::First && readBack.unordered == 1 ? "yes" : "no")
-               << "\n";
-        } catch (const std::exception &error) {
-            os << "EACH_ROUNDTRIP refused: " << error.what() << "\n";
-        }
-    }
 
     // Phase two: the same body, with a round that writes the shared console. The commit is refused,
     // in the order reading's words, with the write's position.
