@@ -158,10 +158,10 @@ std::string handleOrderKeyOf(const Type *type, std::string otherwise) {
     }
     std::string key = camel::core::type::typeMangle(type);
     // `HandleType::mangle` writes `graph.Draft_<argument>` for a draft and `graph.<Kind>` for
-    // every other handle (handle.cpp:176-181). A draft is the `Graph` handle it is (handle.h,
-    // `ofDraft`), so its accesses and a graph's are one resource's. Nothing else is folded: a
-    // `Node<T>` and a `Node` are one node for the same reason, but no rule here needs them
-    // together, and merging them ordered accesses nothing asked to be ordered.
+    // every other handle (`handle.cpp#HandleType::mangle`). A draft is the `Graph` handle it is
+    // (handle.h, `ofDraft`), so its accesses and a graph's are one resource's. Nothing else is
+    // folded: a `Node<T>` and a `Node` are one node for the same reason, but no rule here needs
+    // them together, and merging them ordered accesses nothing asked to be ordered.
     if (key.starts_with("graph.Draft")) {
         key = "graph.Graph";
     }
