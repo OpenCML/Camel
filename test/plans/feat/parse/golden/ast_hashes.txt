@@ -714,7 +714,7 @@ d3f4f6b6bc8ef89c ok test/cases/compile/chain/effect_call_first.cml
 4d872270944fe463 ok test/cases/compile/chain/effect_call_second.cml
 4e805da3e89505b3 ok test/cases/compile/chain/fault_call_first.cml
 84d8b3df0943b77e ok test/cases/compile/chain/fault_call_second.cml
-e0ef476eaa454c2b ok test/cases/compile/chain/pure_call_first.cml
+d4289659aa6cd1b1 ok test/cases/compile/chain/pure_call_first.cml
 c2453bcd7060d6ba ok test/cases/compile/chain/pure_call_second.cml
 f10183962ffb8648 ok test/cases/compile/check/clean.cml
 59adde0471119697 no test/cases/compile/check/lexical_error.cml
