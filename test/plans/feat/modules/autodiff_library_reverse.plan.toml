@@ -154,3 +154,16 @@ expect_exit = 0
 expect_stdout_contains = ["flat library=[[2.0, 4.0, 6.0, 8.0], [10.0, 12.0, 14.0, 16.0], [18.0, 20.0, 22.0, 24.0]]", "reshape_both_legs all_same=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.constant_operators_both_legs"
+desc = "Operators that read nothing with a tangent space (`zeros` of a shape list, `numel`) mixed with a live parameter, through both legs. Nothing such an operator reads has a direction, so its tangent is the zero of its answer's own space and no rule is asked; the library used to refuse with `jvp has no forward rule for tensor:zeros`. The gradient is `2 * x * numel(x)` = [6, 12, 18]."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_constant_operators.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["library=[6.0, 12.0, 18.0]", "constant_operators all_same=true"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
