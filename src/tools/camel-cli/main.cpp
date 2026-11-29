@@ -453,6 +453,16 @@ int runCommand(int argc, char *argv[]) {
         // steps -- a module, a pass -- never a loop over nodes). A run that names no profile pass
         // pays that and nothing more; no phase file is written unless a reader asks for one.
         phase::enableRecording();
+        // `std::profile opstats=true` is the pass's other reading of the compilation, and it is
+        // asked here for the same reason: a module's kernel map is built while the program
+        // compiles (a native declaration is checked against the kernel that serves it), so the map
+        // holds timing trampolines only if the flag is set before the first module is parsed. Set
+        // in the pass's constructor, as it once was, the flag arrived after the map it decides had
+        // already been built: the table was asked for and never written
+        // (`test/plans/feat/modules/tensor.plan.toml#op_stats.table`).
+        if (selectedCommand == Command::Run && pipelineAsksKernelTiming(Run::resolvedPassList)) {
+            camel::profile::setKernelTiming(true);
+        }
         std::optional<phase::Scope> parsePhase(std::in_place, "parse", entryModuleName);
         const bool parsedOk = parser->parse(*input);
         parsePhase.reset();
