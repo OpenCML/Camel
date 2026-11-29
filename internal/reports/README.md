@@ -5,10 +5,11 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：256 页（`<日期>-<主题>.cn.md`）
+## 索引：257 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
+| 2026-11-29 | [`2026-11-29-exemplar-dump-02-red.cn`](2026-11-29-exemplar-dump-02-red.cn.md) — `feat.exemplars`：两条 dump golden 按打印器重记，`02_branch_shape_contract` 红在运行面（交接） |
 | 2026-11-29 | [`2026-11-29-kind-asked-for-shape-seven-sites.cn`](2026-11-29-kind-asked-for-shape-seven-sites.cn.md) — 只读审计：七处"用种类回答形状的问题"，同族、无读数支持所以不改 |
 | 2026-11-29 | [`2026-11-29-prl-idle-wake.cn`](2026-11-29-prl-idle-wake.cn.md) — `std::prl` 的空闲停/醒：读数、被否掉的方向、误差棒（交接） |
 | 2026-11-29 | [`2026-11-29-red-triage-26959749c4.cn`](2026-11-29-red-triage-26959749c4.cn.md) — 120 条红的分诊：`26959749c4`（只读） |
