@@ -99,11 +99,13 @@ ProfilePass::ProfilePass(
     : RuntimeGraphRewritePass(ctx), options_(options), jsonPath_(std::move(jsonPath)),
       gcStats_(gcStats), typeStats_(typeStats), effectTracePath_(std::move(effectTracePath)),
       opStats_(opStats), variantTrace_(variantTrace), blockTrace_(blockTrace) {
-    // The kernel-timing table is turned on here, in the constructor, not in apply(): a module's
-    // kernel map is built while the program compiles, which is before any pass is applied, so a
-    // reading that decides what the map holds has to be named before that. The driver constructs
-    // the passes when it parses the pipeline. It records nothing in the session: a run that wants
-    // only this table does not pay for the profiler.
+    // What a construction that does not come through the command line keeps: the flag is set here,
+    // where this pass is built. The command line's own word is read earlier, before the program
+    // compiles (`camel::execute::pipelineAsksKernelTiming`, called from src/tools/camel-cli/main.cpp):
+    // a module's kernel map is built while the program compiles, and only a flag that is already set
+    // reaches it -- this constructor runs when the pipeline builds the passes, which is after the
+    // map it decides has been built. It records nothing in the session: a run that wants only this
+    // table does not pay for the profiler.
     if (opStats_) {
         camel::profile::setKernelTiming(true);
     }
