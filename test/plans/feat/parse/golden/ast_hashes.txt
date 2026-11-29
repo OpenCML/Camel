@@ -1588,8 +1588,8 @@ a252e02767117eb8 ok test/cases/compile/region_roots/dead_loop.cml
 50723745b264ef88 ok test/cases/compile/region_roots/plain_body.cml
 8598f52b3fe99143 ok test/cases/compile/region_roots/read_only.cml
 90ef668f6e955662 ok test/cases/compile/region_roots/resource_write.cml
-c2e4aa921a0773de ok test/cases/compile/region_roots/write_order_print_first.cml
-93e8795274ade0cf ok test/cases/compile/region_roots/write_order_seed_first.cml
+9a773e09daa0906f ok test/cases/compile/region_roots/write_order_print_first.cml
+c1e2aed3e67cc0cd ok test/cases/compile/region_roots/write_order_seed_first.cml
 df6b51199c8cddde ok test/cases/compile/rest_params/lambda_rest_annotated.cml
 7a8ba4adbe6da5fc ok test/cases/compile/rest_params/lambda_rest_empty_pack_forwarded.cml
 ac1c0220946cf1d6 ok test/cases/compile/rest_params/lambda_rest_forward.cml
