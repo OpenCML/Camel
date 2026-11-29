@@ -5,6 +5,7 @@
 #include "camel/core/mm.h"
 #include "camel/core/module/module.h"
 #include "camel/core/rtdata/aggregate.h"
+#include "camel/core/rtdata/base.h"
 #include "camel/core/rtdata/view.h"
 #include "camel/execute/executor.h"
 #include "camel/execute/fault_isolation.h"
@@ -472,7 +473,9 @@ void FastVMSchedPass::populateFunctionClosureFrame(Frame *calleeFrame, Function 
     for (size_t i = 0; i < closureNodes.size(); ++i) {
         const auto *port = targetGraph->node(closureNodes[i]);
         GUARD(port != nullptr, "FastVM closure port is null.");
-        calleeFrame->set(port->dataIndex, closure->get<slot_t>(i));
+        calleeFrame->set(
+            port->dataIndex,
+            narrowSlotByType(port->dataType()->code(), closure->get<slot_t>(i)));
     }
 }
 
@@ -524,7 +527,9 @@ void FastVMSchedPass::populateIndirectCallFrame(
     for (size_t i = 0; i < normPorts.size(); ++i) {
         const auto *port = targetGraph->node(normPorts[i]);
         GUARD(port != nullptr, "FastVM indirect call norm port is null.");
-        calleeFrame->set(port->dataIndex, callerFrame->get<slot_t>(nargs[i]));
+        calleeFrame->set(
+            port->dataIndex,
+            narrowSlotByType(port->dataType()->code(), callerFrame->get<slot_t>(nargs[i])));
     }
 
     const auto withPorts = targetGraph->withPorts();
@@ -542,7 +547,9 @@ void FastVMSchedPass::populateIndirectCallFrame(
     for (size_t i = 0; i < withPorts.size(); ++i) {
         const auto *port = targetGraph->node(withPorts[i]);
         GUARD(port != nullptr, "FastVM indirect call with port is null.");
-        calleeFrame->set(port->dataIndex, callerFrame->get<slot_t>(wargs[i + 1]));
+        calleeFrame->set(
+            port->dataIndex,
+            narrowSlotByType(port->dataType()->code(), callerFrame->get<slot_t>(wargs[i + 1])));
     }
 
     populateFunctionClosureFrame(calleeFrame, func);
