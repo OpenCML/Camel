@@ -5,7 +5,7 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：305 页（`<日期>-<主题>.cn.md`）
+## 索引：306 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
@@ -23,6 +23,7 @@
 | 2026-11-29 | [`2026-11-29-cml-var-lambda.cn`](2026-11-29-cml-var-lambda.cn.md) — 缺陷：`std::cml` 把带注解的 lambda 渲染成不可回读的形式，并给 `main` 补了返回类型（`cml_var_holding_a_lambda`） |
 | 2026-11-29 | [`2026-11-29-compositions-grad-vjp-g-zero.cn`](2026-11-29-compositions-grad-vjp-g-zero.cn.md) — `compositions.grad_vjp_g_zero` 的定性：记录红，不是树红 |
 | 2026-11-29 | [`2026-11-29-deleted-branches-are-still-restorable.cn`](2026-11-29-deleted-branches-are-still-restorable.cn.md) — 删掉的枝还能不能取回：27 条删枝的还原读数 |
+| 2026-11-29 | [`2026-11-29-diag-json-not-executed.cn`](2026-11-29-diag-json-not-executed.cn.md) — `diag_json` 说"未执行"而程序其实执行了：量出来是**用例的读数过期**，不是引擎的判定错 |
 | 2026-11-29 | [`2026-11-29-draft-order-semantics-three-faces.cn`](2026-11-29-draft-order-semantics-three-faces.cn.md) — 草稿的顺序由谁决定：今晚撞了三次的同一个语义面 |
 | 2026-11-29 | [`2026-11-29-drop-print-anchors-and-the-empty-golden.cn`](2026-11-29-drop-print-anchors-and-the-empty-golden.cn.md) — 让 `drop_print` 跳过锚定节点之后，剩下的那条红不是 `erase`，是**空的 golden** |
 | 2026-11-29 | [`2026-11-29-dropped-foreach-lambda.cn`](2026-11-29-dropped-foreach-lambda.cn.md) — 缺陷：`foreach` 的元素函数体没进图，`UnusedPureResult` 也无处可挂（`new_values.dropped_foreach_lambda`） |
