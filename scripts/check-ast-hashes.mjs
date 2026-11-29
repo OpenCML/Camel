@@ -128,6 +128,17 @@
  * step (`--base <the fork point's sha>`, or `git fetch <remote>`) instead of relaying git's
  * `bad revision`.
  *
+ * `--changed` is the same narrowing with the base the tree's other change readers already read:
+ * `$CAMEL_TEST_BASE` when the merge site sets it, `origin/develop` otherwise -- the option
+ * `scripts/milestone-for-changes.mjs` and `scripts/selection-cases.mjs` read. It exists because this
+ * check had no home in the fast layer: the whole-corpus run costs over the layer's two seconds, so it
+ * lives a layer down and a lane read `-Tier fast` saw nothing while the record was stale (the eleven
+ * rows of 2026-11-30, and the same red the year's promotions paid for twice). The narrowing is the
+ * repair the author ruled: not an exception to "over a second is the slow layer", but a cheaper
+ * reading of the same record. The fast layer's case runs it and the whole-corpus run stays where it
+ * was, so the two layers read the same record at two prices and the slow one still answers about the
+ * whole tree.
+ *
  * --- --update: the re-record, through `check.py snapshot` -------------------
  * The hash is not computed here and a second implementation of it never will be: `--update` hands
  * the work to `python3 test/tools/parsecheck/check.py snapshot --update --only <glob>` and prints
@@ -151,6 +162,8 @@
  * --- usage -----------------------------------------------------------------
  *   node scripts/check-ast-hashes.mjs                        # this tree's out/latest, whole corpus
  *   node scripts/check-ast-hashes.mjs --base origin/develop  # the .cml files this tree changed
+ *   node scripts/check-ast-hashes.mjs --changed              # the same, against $CAMEL_TEST_BASE
+ *                                                            #   or origin/develop (the fast layer's case)
  *   node scripts/check-ast-hashes.mjs --base origin/develop --update
  *   node scripts/check-ast-hashes.mjs --update --only '<glob>'   # one row, through check.py
  *   node scripts/check-ast-hashes.mjs --camel out/latest/bin/camel
@@ -257,6 +270,8 @@ let jobs = Math.max(
 )
 /** The ref this run narrows to, or null for the whole corpus. */
 let base = null
+/** `--changed`: narrow to the diff against `$CAMEL_TEST_BASE`, or `origin/develop` when it is unset. */
+let changedScope = false
 let update = false
 const only = []
 for (let i = 0; i < taken.rest.length; i++) {
@@ -280,9 +295,17 @@ for (let i = 0; i < taken.rest.length; i++) {
             jobs = Number(value)
         } else python = value
     } else if (arg === '--update') update = true
+    else if (arg === '--changed') changedScope = true
     else if (arg === '-h' || arg === '--help') usage()
     else usage(`unknown argument '${arg}'`)
 }
+// `--changed` and `--base` answer the same question, and a run that gave both would silently read one
+// of them; the ref `--changed` reads is the one the rest of the tree reads, so a caller that wants a
+// different base names it with `--base`.
+if (changedScope && base !== null) {
+    usage('--changed and --base name the same narrowing; give one of them')
+}
+if (changedScope) base = process.env.CAMEL_TEST_BASE || 'origin/develop'
 // `--only` names what to re-record, so it has no meaning without `--update`: reading it as "compare
 // these rows" would answer a narrower question than the flag reads, and a comparison against a
 // subset of the record is exactly the reading a lane would quote as "the tree is green".

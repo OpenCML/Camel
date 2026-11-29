@@ -17,9 +17,21 @@ normalizers = ["normalize_newlines"]
 timeout_ms = 20000
 
 [[tests]]
+name = "frontend.ast_record_changed"
+desc = "The record read the cheap way, on the files a change touches, in the fast layer: `scripts/check-ast-hashes.mjs --changed` narrows to the corpus `.cml` files this tree changed against `$CAMEL_TEST_BASE` (`origin/develop` when unset), hashes those files only and compares their rows, so the answer costs the diff and not the corpus. It is the same record and the same tool as `frontend.ast_record`, which stays a layer down and reads all of it: a comment edited in a `.cml` moves that file's hash, so this case is red on exactly the row the whole-corpus test would name. A change that touches no `.cml` is this case's own pass and says so in its words (`0 .cml file(s) changed against <ref>`, no line compared) rather than printing a `0 stale` about lines it never opened. Where the ref cannot be resolved the script prints which one it used, and the merge site sets `CAMEL_TEST_BASE` to the base it is merging onto."
+kind = "behavior"
+tool = "node"
+case = "../../../../scripts/check-ast-hashes.mjs"
+args = ["${case}", "--changed"]
+expect_exit = 0
+expect_stdout_matches = ["(ast hashes: [0-9]+ file\\(s\\) read, 0 stale|0 \\.cml file\\(s\\) changed against )"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 30000
+
+[[tests]]
 name = "frontend.ast_record"
 tier = "slow"
-desc = "The record is read by the layer that runs on every change, and by name. `scripts/check-ast-hashes.mjs` hashes every `.cml` file of the repository with the same tool (`camel-parsecheck hashes`) that `frontend.ast_snapshot` runs, compares each file's line with `test/plans/feat/parse/golden/ast_hashes.txt`, and prints one line per file that is not as recorded -- `mismatch <path> recorded <hash> now <hash>` for a file whose tree moved (a `//` comment moves it: the hash covers each node's token range and origin), `missing <path>` for a file the record holds no line for, `gone <path>` for a line whose file the tree lost -- and exits 1. It writes nothing: the repair is `check.py snapshot --update --only <glob>` (`agents/test.md`), and the whole-record re-record is the host's `-UpdateAstHashes`. This is the reading the record did not have: `frontend.ast_snapshot` is one layer down and asserts a count, so a lane reading `-Tier fast` saw nothing while the record was stale -- on 2026-11-25 four lanes each patched rows by hand, and the record was stale again the same night (its first reading named six: `src/stdlib/std.cml`, moved a day after its row was recorded, and five `test/cases/linear/**` cases with no row at all). A run that cannot read the record, the install's `camel-parsecheck` or the scope refuses (exit 2) rather than reporting no stale line."
+desc = "The whole record, read a layer down because of what it costs: `scripts/check-ast-hashes.mjs` hashes every `.cml` file of the repository with the same tool (`camel-parsecheck hashes`) that `frontend.ast_snapshot` runs, compares each file's line with `test/plans/feat/parse/golden/ast_hashes.txt`, and prints one line per file that is not as recorded -- `mismatch <path> recorded <hash> now <hash>` for a file whose tree moved (a `//` comment moves it: the hash covers each node's token range and origin), `missing <path>` for a file the record holds no line for, `gone <path>` for a line whose file the tree lost -- and exits 1. It writes nothing: the repair is `check.py snapshot --update --only <glob>` (`agents/test.md`), and the whole-record re-record is the host's `-UpdateAstHashes`. The fast layer's case is `frontend.ast_record_changed`, which reads only the rows a diff names; this one is what a row no diff names needs, and what a tree that is missing another lane's `.cml` needs, so neither substitutes for the other -- on 2026-11-25 four lanes each patched rows by hand, and the record was stale again the same night (its first reading named six: `src/stdlib/std.cml`, moved a day after its row was recorded, and five `test/cases/linear/**` cases with no row at all). A run that cannot read the record, the install's `camel-parsecheck` or the scope refuses (exit 2) rather than reporting no stale line."
 kind = "behavior"
 tool = "node"
 case = "../../../../scripts/check-ast-hashes.mjs"
@@ -28,9 +40,11 @@ expect_exit = 0
 expect_stdout_contains = ["0 stale"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 60000
-# Fast layer, and it has to stay there: 1.09 s of child wall clock on the gate host 
-# 15:19 (load 32), of which 0.5 s is the hashing in four processes; the same list in one process
-# (`--jobs 1`) read 1.4-2.1 s there, which is over the 2 s the fast layer allows.
+# Slow layer, and by its own cost: 1.09 s of child wall clock on the gate host 15:19 (load 32), of
+# which 0.5 s is the hashing in four processes -- the same list in one process (`--jobs 1`) read
+# 1.4-2.1 s there, so reading the whole corpus in the fast layer would spend that layer's two seconds
+# on a question the diff has already answered. The fast layer reads `frontend.ast_record_changed`
+# (the rows a change touches, tens of milliseconds) and this entry stays for the rows no diff names.
 
 [[tests]]
 name = "frontend.ast_snapshot"
