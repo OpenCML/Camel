@@ -167,9 +167,12 @@ class LoopView {
     std::unique_ptr<camel::graph::GraphView> owned_;
     const camel::graph::GraphView &view_;
     gc_node_ref_t node_;
-    LoopKind kind_;
-    size_t stateCount_;
-    size_t collectionCount_;
+    // `adopt()`, which every constructor calls before the view answers anything, writes these four
+    // from the node; the initializers are here because the declaration is where a reader looks for
+    // what a member is before any graph has been read, and `While` is the enum's zero.
+    LoopKind kind_          = LoopKind::While;
+    size_t stateCount_      = 0;
+    size_t collectionCount_ = 0;
     uint32_t condRegion_ = 0;
     uint32_t bodyRegion_ = 0;
 };

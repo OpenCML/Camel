@@ -521,7 +521,9 @@ class FuncDataLoad : public DataLoad {
 
   private:
     Reference ref_;
-    node_ptr_t when_;
+    /// Empty until a declaration's `when` sets it (`setWhen`); the two constructors above leave it
+    /// out, so the declaration says so here instead.
+    node_ptr_t when_ = nullptr;
     std::string whenText_;
 };
 
