@@ -3073,7 +3073,29 @@ bool buildTransposeMember(
                            << " operands=" << inputs.size() << " reason=" << why << '\n';
                         return false;
                     }
-                    addCotangent(inputs[i], answer);
+                    // A law answers in its own element type and rank (`T[...]`, `sum_to`'s
+                    // rank-zero array for a scalar operand): the cotangent of a number is a number
+                    // of the number's own width, so the answer enters the operand's place converted
+                    // where it enters, the way a loop state takes its answer (`enterStateType`).
+                    // Filed as it stood, a rank-zero array of another width sat in an `f32`
+                    // parameter's slot and was read at that width.
+                    gc_node_ref_t entering = answer;
+                    {
+                        const rt::GCNode *const target = function->node(inputs[i]);
+                        const camel::runtime::DraftNodeHeader *const answered = draft.header(answer);
+                        if (target != nullptr && target->dataType() != nullptr &&
+                            answered != nullptr && answered->dataType != nullptr &&
+                            camel::core::type::isFloatingScalar(target->dataType()->code()) &&
+                            answered->dataType->code() == camel::core::type::TypeCode::Array) {
+                            Type *const scalar = const_cast<Type *>(target->dataType());
+                            entering           = draft.addOperNode(
+                                scalar,
+                                nullptr,
+                                camel::core::constructedOperators().cast);
+                            draft.setNormInputs(entering, std::span<const gc_node_ref_t>(&answer, 1));
+                        }
+                    }
+                    addCotangent(inputs[i], entering);
                 }
                 // The extents belong to this step: the next one asks its own law.
                 extentsValue = rt::kInvalidNodeRef;
