@@ -2359,6 +2359,7 @@ constexpr std::string_view kExecPlanKey = "std.execPlan";
                     "' has values with several writings: it has no execution plan "
                     "until they are extracted.");
             }
+            const camel::profile::PhaseScope timed("exec:plan");
             std::unique_ptr<ExecPlan> built = buildExecPlan(*frozen);
             return std::shared_ptr<const void>(std::move(built));
         },

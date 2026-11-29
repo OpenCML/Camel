@@ -2054,34 +2054,51 @@ const Program *RuntimeGraphDraftSession::runCommit(bool staged, bool detached) {
         }
     }
 
-    // The commit checks of the effect analysis and of the calculus (docs/design/effects/analysis.cn.md
-    // 4.1), asked of every graph this commit changed, through the one function every commit path
-    // uses (`camel::runtime::commitViolation`): a pass written in Camel reaches a rewrite only through
-    // the graph module, and the graph module's `commit` is this commit, so this is the single place
-    // both paths answer the same question. A rewrite through the draft API that splices nodes in
-    // reaches it here too.
+    // The commit checks of the effect analysis and of the calculus
+    // (docs/design/effects/analysis.cn.md 4.1), asked of every graph this commit changed, through
+    // the one function every commit path uses (`camel::runtime::commitViolation`): a pass written
+    // in Camel reaches a rewrite only through the graph module, and the graph module's `commit` is
+    // this commit, so this is the single place both paths answer the same question. A rewrite
+    // through the draft API that splices nodes in reaches it here too.
     //
     // Asked by what the draft added, not by what the build is:
     // a draft that added an access is asked the effect and order
     // checks in every build, and a draft that added none owes no answer about them in any build --
-    // the public edits of the graph module (`replace`, `erase`, `add_constant`, `eval`) make no node
-    // that carries an access, and `replace` promises that what the node it removed ordered stays
-    // ordered (stdlib/graph.cml). The exit check and the seal's acyclicity check are asked of every
-    // commit, from the seal this commit runs just below (`validateRuntimeGraphPayload`): they are
-    // properties of the graph published, not of what the commit added.
+    // the public edits of the graph module (`replace`, `erase`, `add_constant`, `eval`) make no
+    // node that carries an access, and `replace` promises that what the node it removed ordered
+    // stays ordered (stdlib/graph.cml). The exit check and the seal's acyclicity check are asked of
+    // every commit, from the seal this commit runs just below (`validateRuntimeGraphPayload`): they
+    // are properties of the graph published, not of what the commit added.
     //
-    // What is judged is what the commit made: a node whose reference the graph the draft was decoded
-    // from does not have. The regions it answers for are those nodes' regions and every region
-    // around them (`commitViolation`), because an owner node stands for what is under it and a
-    // splice deep inside a branch changes what the branch carries outside.
-    for (const auto &[graph, copy] : fresh) {
+    // What is judged is what the commit made: a node whose reference the graph the draft was
+    // decoded from does not have. The regions it answers for are those nodes' regions and every
+    // region around them (`commitViolation`), because an owner node stands for what is under it and
+    // a splice deep inside a branch changes what the branch carries outside.
+    // `--commit-check all`: every graph the committed program holds answers every question, the
+    // ones this commit did not encode too (and without the tier of the edit record). The graph a
+    // commit left as it was is read as a graph made whole (`owned`): it has nothing to be
+    // compared against and no draft that says what was edited in it.
+    const bool checkAll = context_->commitChecksAll();
+    std::vector<std::pair<GCGraph *, const GCGraph *>> asked(fresh.begin(), fresh.end());
+    if (checkAll) {
+        std::unordered_set<const GCGraph *> encoded;
+        for (const auto &entry : fresh) {
+            encoded.insert(entry.second);
+        }
+        for (const GCGraph *held : committed->graphs()) {
+            if (!encoded.contains(held)) {
+                asked.emplace_back(nullptr, held);
+            }
+        }
+    }
+    for (const auto &[graph, copy] : asked) {
         // A graph this commit made has no version in the program it started from and no draft that
         // recorded an edit of it: every node in it is one this commit put there, so the whole graph
         // is what the checks answer for. `owned` is that reading. Leaving these graphs out asked
         // nothing about the one shape nobody had vouched for yet, and a new graph is exactly where
         // two conflicting writes can stand in one region with nothing explaining their order.
-        const bool owned = !heldBefore(graph);
-        if (!owned && !edited_.contains(graph)) {
+        const bool owned = graph == nullptr || !heldBefore(graph);
+        if (!checkAll && !owned && !edited_.contains(graph)) {
             continue;
         }
         std::vector<gc_node_ref_t> made;
@@ -2126,7 +2143,9 @@ const Program *RuntimeGraphDraftSession::runCommit(bool staged, bool detached) {
                 // unchanged to the character.
                 tier = EditTier{.effects = true, .order = true};
 #else
-                tier = at->second->transaction->edit().editTier();
+                if (!checkAll) {
+                    tier = at->second->transaction->edit().editTier();
+                }
 #endif
                 const std::span<const gc_node_ref_t> edits =
                     at->second->transaction->edit().lowLevelEdits();
