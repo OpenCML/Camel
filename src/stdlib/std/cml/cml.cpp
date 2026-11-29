@@ -4897,7 +4897,20 @@ class CmlPrinter {
             signature += param + ": " + writtenTypeText(type->normTypeAt(i));
         }
         signature += ")";
-        if (type->hasExitType()) {
+        // `main`'s value is a function's value either way (design principles 9.8): the declaration
+        // decides only whether the driver writes it out, so a copy that declares one prints a line
+        // the origin did not. `linear.cml`'s tail `println` returns its first argument, and the
+        // printed program printed that value a second time (`feat/trans/cml`: `print_and_recompile`
+        // fails its `original_run == printed_run`, and `print_then_run_agrees_with_the_origin`
+        // reports five `differs`, the extra line being `two`, `nan`, `6`, `0`, `0.5`). The graph
+        // keeps the value and the body still returns it; only the declaration is dropped, so the
+        // copy declares what the source declared: nothing. The flag is the front end's own word
+        // (`Context::entryResultDeclared`, the one the C++ backend reads too), because whether
+        // `main` wrote a return type is a source fact the graph does not carry.
+        const bool entryUndeclared =
+            type->hasExitType() && graph->name() == "main" && context_ != nullptr &&
+            !context_->entryResultDeclared();
+        if (type->hasExitType() && !entryUndeclared) {
             // The result type is written after `=>` and nowhere else: a colon there is a
             // syntax error, so a signature printed with one is a program the front end
             // refuses. That is what the round trip measured: every printed file failed at
