@@ -139,16 +139,23 @@ class CanonicalDocument {
     CanonicalDocument(const Program &program, GCGraph *root)
         : program_(program), root_(root), graphs_(collectReachableGraphs(program, root)),
           numbering_(program, *root) {
-        for (size_t i = 0; i < graphs_.size(); ++i) {
-            const std::string id                       = std::format("g{}", i);
-            graphIds_[graphs_[i]]                      = id;
-            graphIdByValue_[toValue(graphs_[i]->id())] = id;
-        }
+
         typeEntries_.push_back(json{{"k", "none"}});
+        typeObjects_.push_back(nullptr);
+        typeKeys_.push_back("0");
         typeIndex_[nullptr] = 0;
         indexNodes();
-        collectTags();
+        // What the document numbers is settled before anything is written, and every one of them is
+        // settled by what the program is: the declarations first (a type's key names one), then the
+        // type table (ordered by those keys), then the graphs (ordered by their own content), and
+        // only then the tag atoms, in the order the document writes the nodes. Nothing here takes
+        // the order the walk met its graphs or its nodes.
         collectTypes();
+        orderDecls();
+        rewriteTypeEntries();
+        orderTypes();
+        orderGraphs();
+        collectTags();
     }
 
     std::string dump() {
@@ -177,6 +184,24 @@ class CanonicalDocument {
     }
 
   private:
+    /// What a graph is, apart from where the walk met it: its signature, its nodes in canonical
+    /// order with the type each one makes, and the graphs its nodes name.
+    struct GraphShape {
+        std::string base;
+        std::vector<const GCGraph *> callees;
+    };
+
+    /// A named declaration as the table needs it: what it is (its sort key), what an entry says
+    /// about it, and the atom it was given. See `orderDecls`.
+    struct DeclRecord {
+        std::string kind;
+        std::string sortKey;
+        uint32_t params              = 0;
+        type::StructDecl *structDecl = nullptr;
+        type::EnumDecl *enumDecl     = nullptr;
+        std::string id;
+    };
+
     // program-holder-exempt: borrow-or-foreign-type -- the document reads the program the pass
     // was given and is written inside that call.
     const Program &program_;
@@ -189,14 +214,25 @@ class CanonicalDocument {
     std::unordered_map<const GCGraph *, std::unordered_map<gc_node_ref_t, size_t>> captureRanks_;
     std::unordered_map<const GCGraph *, std::string> graphIds_;
     std::unordered_map<uint32_t, std::string> graphIdByValue_;
+    std::unordered_map<const GCGraph *, GraphShape> graphShapes_;
+    /// How many times the graph keys are refined by their callees' keys before their order is
+    /// taken: a key reaches a graph through the chain of the graphs that call it, and the chain is
+    /// as long as the program's nesting, so the rounds stop at a depth no program of this size
+    /// chains past.
+    static constexpr int kGraphKeyRounds = 16;
 
     std::vector<json> typeEntries_;
+    /// The type each entry was made for, and the key that says what it is: the order of the table
+    /// is the order of those keys, so both are kept beside the entries they belong to.
+    std::vector<type::Type *> typeObjects_;
+    std::vector<std::string> typeKeys_;
     std::unordered_map<const type::Type *, size_t> typeIndex_;
     /// Type objects with the same structure are one entry: parameter names are not part of a
     /// program (plan 2.2 step 4), but the front end interns a function type by its parameter
     /// names, so identity alone would make the table depend on them.
     std::unordered_map<std::string, size_t> typeIndexByKey_;
     std::vector<json> declEntries_;
+    std::vector<DeclRecord> declRecords_;
     std::unordered_map<const void *, std::string> declIds_;
 
     /// Tag key names in the order they are first met, with the atom each one is written as.
@@ -235,6 +271,135 @@ class CanonicalDocument {
     uint32_t numberOf(GCGraph *graph, gc_node_ref_t ref) const {
         const std::vector<uint32_t> &numbers = numbering_.numbers(*graph);
         return ref < numbers.size() ? numbers[ref] : kNoCanonicalNumber;
+    }
+
+    // ---- graph ids ---------------------------------------------------------------------------
+
+    void buildGraphShapes() {
+        for (auto *graph : graphs_) {
+            GraphShape &shape = graphShapes_[graph];
+            std::vector<type::Type *> stack;
+            shape.base = typeKey(graph->funcType(), stack);
+            shape.base +=
+                std::format("|ports {},{}", graph->normPorts().size(), graph->withPorts().size());
+            for (gc_node_ref_t ref : nodeOrder_.at(graph)) {
+                const GCNode *node = graph->node(ref);
+                if (node == nullptr)
+                    continue;
+                shape.base += "|";
+                shape.base += camel::passes::gir::recordType(*graph, ref);
+                shape.base += ":";
+                shape.base += typeKey(camel::passes::gir::nodeStaticSlotType(graph, *node), stack);
+                // What the node computes, not only what kind it is: two graphs of the same shape
+                // whose operators, constants or attributes differ are two graphs.
+                if (const uint32_t region = canonicalRegionOf(graph, graph->nodeRegion(ref));
+                    region != 0)
+                    shape.base += std::format("r{}", region);
+                if (json payload = payloadJson(graph, ref, *node); !payload.is_null())
+                    shape.base += "p" + payload.dump();
+                if (node->kind == GCNodeKind::Data && node->dataIndex < 0) {
+                    const auto slots   = graph->staticSlots();
+                    const size_t index = static_cast<size_t>(-node->dataIndex);
+                    if (index < slots.size())
+                        shape.base +=
+                            "v" + valueJson(
+                                      camel::passes::gir::nodeStaticSlotType(graph, *node),
+                                      slots[index],
+                                      0)
+                                      .dump();
+                }
+                if (const auto facts = camel::core::tag::factsOf(*graph, ref);
+                    facts.tags != attr::kNoAttrs) {
+                    // The tag's name and value, not the atom: the atoms are numbered in the order
+                    // the document writes the nodes, which is not decided yet.
+                    for (const auto &entry : attr::entries(facts.tags)) {
+                        shape.base += "a";
+                        shape.base += attr::keyName(entry.key);
+                        shape.base += "=";
+                        shape.base += attr::valueText(entry.value);
+                    }
+                }
+                if (node->kind == GCNodeKind::Func) {
+                    shape.callees.push_back(program_.calleeOf(*graph, ref));
+                } else if (node->kind == GCNodeKind::Data && node->dataIndex < 0) {
+                    // A function value names a graph too, and which graph it names is part of what
+                    // the graph is: a value that calls one function and a value that calls another
+                    // are two graphs even when their nodes are otherwise the same.
+                    auto *slotType     = camel::passes::gir::nodeStaticSlotType(graph, *node);
+                    const auto slots   = graph->staticSlots();
+                    const size_t index = static_cast<size_t>(-node->dataIndex);
+                    if (slotType != nullptr && slotType->code() == type::TypeCode::Function &&
+                        index < slots.size()) {
+                        const auto *function =
+                            camel::core::rtdata::fromSlot<const ::Function *>(slots[index]);
+                        shape.callees.push_back(function == nullptr ? nullptr : function->graph());
+                    }
+                }
+            }
+        }
+    }
+
+    /// A graph's key at this round: its shape and, after each callee, the key that callee had in
+    /// the round before.
+    std::string
+    graphKeyOf(GCGraph *graph, const std::unordered_map<const GCGraph *, std::string> &previous) {
+        const GraphShape &shape = graphShapes_.at(graph);
+        std::string key         = shape.base;
+        for (const GCGraph *callee : shape.callees) {
+            key += "|";
+            if (callee == nullptr)
+                key += "-";
+            else if (const auto at = previous.find(callee); at != previous.end())
+                key += at->second;
+            else
+                key += "?";
+        }
+        return key;
+    }
+
+    /// The graphs are numbered by what they are, not by the order the walk reached them. The root
+    /// keeps `g0`: it is the document's root, which is a fact about the program and not about the
+    /// walk. Every other graph's id is its place among the keys above, and the rounds repeat until
+    /// no key changes, so a callee's content reaches the key of the graph that calls it however
+    /// deep the chain is. Two graphs whose keys stay equal are the same structure seen twice; their
+    /// order is the only thing this document cannot decide from their content.
+    void orderGraphs() {
+        buildGraphShapes();
+        std::unordered_map<const GCGraph *, std::string> keys;
+        std::unordered_map<const GCGraph *, std::string> next;
+        for (auto *graph : graphs_)
+            keys[graph] = graphKeyOf(graph, next);
+        for (int round = 0; round < kGraphKeyRounds; ++round) {
+            bool changed = false;
+            for (auto *graph : graphs_) {
+                next[graph] = graphKeyOf(graph, keys);
+                changed     = changed || next[graph] != keys.at(graph);
+            }
+            keys.swap(next);
+            if (!changed)
+                break;
+        }
+        std::vector<GCGraph *> ordered;
+        std::vector<GCGraph *> rest;
+        ordered.reserve(graphs_.size());
+        for (auto *graph : graphs_) {
+            if (graph == root_)
+                ordered.push_back(graph);
+            else
+                rest.push_back(graph);
+        }
+        std::stable_sort(rest.begin(), rest.end(), [&](GCGraph *a, GCGraph *b) {
+            return keys.at(a) < keys.at(b);
+        });
+        ordered.insert(ordered.end(), rest.begin(), rest.end());
+        graphs_.swap(ordered);
+        graphIds_.clear();
+        graphIdByValue_.clear();
+        for (size_t i = 0; i < graphs_.size(); ++i) {
+            const std::string id                       = std::format("g{}", i);
+            graphIds_[graphs_[i]]                      = id;
+            graphIdByValue_[toValue(graphs_[i]->id())] = id;
+        }
     }
 
     /// The rank of each capture port among the graph's capture ports, by canonical number: the
@@ -371,8 +536,10 @@ class CanonicalDocument {
 
     void collectTags() {
         for (auto *graph : graphs_) {
-            for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it)
-                noteTags(graph->nodeAttrs(it.ref()));
+            // The nodes in the order the document writes them, so a tag's atom is its place in that
+            // order and not the place the node was created at.
+            for (gc_node_ref_t ref : nodeOrder_.at(graph))
+                noteTags(graph->nodeAttrs(ref));
             for (uint32_t r = 1; r < graph->regionCount(); ++r) {
                 const GCRegion *region = graph->region(r);
                 if (region != nullptr && region->kind != GCRegionKind::Dead)
@@ -414,28 +581,31 @@ class CanonicalDocument {
 
     // ---- types ----------------------------------------------------------------------------
 
-    std::string declareType(const std::string &kind, uint32_t params) {
-        const std::string id = std::format("d{}", declEntries_.size());
-        declEntries_.push_back(json{{"id", id}, {"kind", kind}, {"params", params}});
-        return id;
+    /// What a declaration is, apart from the name it was written with: `docs/technical/
+    /// gir-interchange.md` keeps a declaration an atom without its name, so the name is not a key.
+    /// The fields and the variants are, because they are what the declaration says.
+    std::string declKeyOf(type::StructDecl *decl) const {
+        std::string key = std::format("struct:{}", decl->params().size());
+        for (const auto &field : decl->fields())
+            key += "," + field.first;
+        return key;
     }
 
-    std::string structDeclId(type::StructDecl *decl) {
-        auto found = declIds_.find(decl);
-        if (found != declIds_.end())
-            return found->second;
-        const std::string id = declareType("struct", static_cast<uint32_t>(decl->params().size()));
-        declIds_[decl]       = id;
-        return id;
+    std::string declKeyOf(type::EnumDecl *decl) const {
+        std::string key = std::format("enum:{}", decl->params().size());
+        for (const type::EnumVariant &variant : decl->variants()) {
+            key += "|" + variant.name;
+            key += variant.shape == type::VariantShape::Tuple    ? "t"
+                   : variant.shape == type::VariantShape::Struct ? "s"
+                                                                 : "u";
+            for (const std::string &field : variant.fieldNames)
+                key += "," + field;
+        }
+        return key;
     }
 
-    std::string enumDeclId(type::EnumDecl *decl) {
-        auto found = declIds_.find(decl);
-        if (found != declIds_.end())
-            return found->second;
-        const std::string id = declareType("enum", static_cast<uint32_t>(decl->params().size()));
-        declIds_[decl]       = id;
-        json variants        = json::array();
+    json enumVariantsJson(type::EnumDecl *decl) const {
+        json variants = json::array();
         for (const type::EnumVariant &variant : decl->variants()) {
             std::string shape = "unit";
             if (variant.shape == type::VariantShape::Tuple)
@@ -445,8 +615,153 @@ class CanonicalDocument {
             variants.push_back(
                 json{{"name", variant.name}, {"shape", shape}, {"fields", variant.fieldNames}});
         }
-        declEntries_.back()["variants"] = std::move(variants);
-        return id;
+        return variants;
+    }
+
+    /// The declaration a type names gets an atom before the table is ordered: while the types are
+    /// being discovered, the atom is the declaration's place in that discovery, which is all a type
+    /// key needs to tell two declarations apart. `orderDecls` gives it its final one.
+    std::string structDeclId(type::StructDecl *decl) {
+        if (auto found = declIds_.find(decl); found != declIds_.end())
+            return found->second;
+        DeclRecord record;
+        record.kind       = "struct";
+        record.sortKey    = declKeyOf(decl);
+        record.params     = static_cast<uint32_t>(decl->params().size());
+        record.structDecl = decl;
+        record.id         = std::format("p{}", declRecords_.size());
+        declRecords_.push_back(std::move(record));
+        declIds_[decl] = declRecords_.back().id;
+        return declRecords_.back().id;
+    }
+
+    std::string enumDeclId(type::EnumDecl *decl) {
+        if (auto found = declIds_.find(decl); found != declIds_.end())
+            return found->second;
+        DeclRecord record;
+        record.kind     = "enum";
+        record.sortKey  = declKeyOf(decl);
+        record.params   = static_cast<uint32_t>(decl->params().size());
+        record.enumDecl = decl;
+        record.id       = std::format("p{}", declRecords_.size());
+        declRecords_.push_back(std::move(record));
+        declIds_[decl] = declRecords_.back().id;
+        return declRecords_.back().id;
+    }
+
+    /// The declaration table's order is the declarations', not the order the types were walked in:
+    /// each entry takes its place among the keys above, and its atom is that place. Two
+    /// declarations whose keys are equal stay two atoms (the typing is nominal) and their order is
+    /// the one thing their content cannot decide.
+    void orderDecls() {
+        std::vector<size_t> order(declRecords_.size());
+        for (size_t i = 0; i < order.size(); ++i)
+            order[i] = i;
+        std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) {
+            return declRecords_[a].sortKey < declRecords_[b].sortKey;
+        });
+        declEntries_.clear();
+        for (size_t rank = 0; rank < order.size(); ++rank) {
+            DeclRecord &record = declRecords_[order[rank]];
+            record.id          = std::format("d{}", rank);
+            json entry{{"id", record.id}, {"kind", record.kind}, {"params", record.params}};
+            if (record.enumDecl != nullptr)
+                entry["variants"] = enumVariantsJson(record.enumDecl);
+            declEntries_.push_back(std::move(entry));
+        }
+        declIds_.clear();
+        for (const DeclRecord &record : declRecords_) {
+            if (record.structDecl != nullptr)
+                declIds_[record.structDecl] = record.id;
+            if (record.enumDecl != nullptr)
+                declIds_[record.enumDecl] = record.id;
+        }
+    }
+
+    /// Every entry is written again once the declarations have their final atoms, because a type
+    /// entry names one and a type key of a named type is built from one.
+    void rewriteTypeEntries() {
+        // Every key first and the lookup rebuilt from the new keys, and only then the entries
+        // written: writing an entry asks the table for its components by key, and a key that is not
+        // in the table yet would add the component a second time.
+        for (size_t i = 1; i < typeEntries_.size(); ++i) {
+            std::vector<type::Type *> stack;
+            typeKeys_[i] = typeKey(typeObjects_[i], stack);
+        }
+        typeIndexByKey_.clear();
+        typeIndexByKey_[typeKeys_[0]] = 0;
+        for (size_t i = 1; i < typeEntries_.size(); ++i)
+            typeIndexByKey_[typeKeys_[i]] = i;
+        for (size_t i = 1; i < typeEntries_.size(); ++i)
+            typeEntries_[i] = typeJson(typeObjects_[i]);
+    }
+
+    /// One entry's indices go through the table's new order: `elem`, `type`, `exit`, `key` and
+    /// `value` name an entry, and an array of numbers inside an entry is a list of them (`elems`,
+    /// `args`, `variants`). Nothing else in a type entry is a number.
+    static void remapTypeIndices(json &value, const std::vector<size_t> &rank) {
+        if (value.is_object()) {
+            for (auto &item : value.items()) {
+                const std::string &name = item.key();
+                const bool indexing     = name == "elem" || name == "type" || name == "exit" ||
+                                          name == "key" || name == "value";
+                if (indexing && item.value().is_number_integer()) {
+                    item.value() = rank.at(item.value().get<size_t>());
+                    continue;
+                }
+                remapTypeIndices(item.value(), rank);
+            }
+            return;
+        }
+        if (!value.is_array())
+            return;
+        for (auto &element : value) {
+            if (element.is_number_integer())
+                element = rank.at(element.get<size_t>());
+            else
+                remapTypeIndices(element, rank);
+        }
+    }
+
+    /// The type table's order is its content's, not the order the graphs were walked in: each
+    /// entry's index is its place in the order of `typeKey`, which says what the type is. Two dumps
+    /// then number the table the same way whatever graphs the two programs hold and in whatever
+    /// order the walk met them, which is what a document both dumps can be compared by needs.
+    void orderTypes() {
+        std::vector<size_t> order;
+        order.reserve(typeEntries_.size());
+        for (size_t i = 1; i < typeEntries_.size(); ++i)
+            order.push_back(i);
+        std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) {
+            return typeKeys_[a] < typeKeys_[b];
+        });
+        std::vector<size_t> rank(typeEntries_.size(), 0);
+        for (size_t i = 0; i < order.size(); ++i)
+            rank[order[i]] = i + 1;
+        std::vector<json> entries(typeEntries_.size());
+        std::vector<type::Type *> objects(typeEntries_.size(), nullptr);
+        std::vector<std::string> keys(typeEntries_.size());
+        entries[0] = json{{"k", "none"}};
+        keys[0]    = typeKeys_[0];
+        for (size_t rankOf = 0; rankOf < order.size(); ++rankOf) {
+            const size_t old = order[rankOf];
+            const size_t now = rankOf + 1;
+            objects[now]     = typeObjects_[old];
+            keys[now]        = typeKeys_[old];
+            entries[now]     = typeEntries_[old];
+            remapTypeIndices(entries[now], rank);
+        }
+        typeEntries_ = std::move(entries);
+        typeObjects_ = std::move(objects);
+        typeKeys_    = std::move(keys);
+        typeIndex_.clear();
+        typeIndexByKey_.clear();
+        typeIndex_[nullptr]           = 0;
+        typeIndexByKey_[typeKeys_[0]] = 0;
+        for (size_t now = 1; now < typeObjects_.size(); ++now) {
+            typeIndex_[typeObjects_[now]]   = now;
+            typeIndexByKey_[typeKeys_[now]] = now;
+        }
     }
 
     /// The structure of a type, without its table index: two types with the same key are one entry.
@@ -573,6 +888,8 @@ class CanonicalDocument {
         typeIndex_[t]        = index;
         typeIndexByKey_[key] = index;
         typeEntries_.push_back(json::object());
+        typeObjects_.push_back(t);
+        typeKeys_.push_back(key);
         typeEntries_[index] = typeJson(t);
         return index;
     }
@@ -703,10 +1020,17 @@ class CanonicalDocument {
     }
 
     void collectTypes() {
+        // The tables' indices are the order this walk meets the types in, so the walk is the
+        // document's own: the graphs in the order of their ids and the nodes in canonical order.
+        // Walking the storage instead would number the table by the order the program was built in,
+        // and two dumps of one structure would number it two ways.
         for (auto *graph : graphs_) {
             addType(graph->funcType());
-            for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it)
-                addType(camel::passes::gir::nodeStaticSlotType(graph, **it));
+            for (gc_node_ref_t ref : nodeOrder_.at(graph)) {
+                const GCNode *node = graph->node(ref);
+                if (node != nullptr)
+                    addType(camel::passes::gir::nodeStaticSlotType(graph, *node));
+            }
             for (uint32_t r = 1; r < graph->regionCount(); ++r) {
                 const GCRegion *region = graph->region(r);
                 if (region == nullptr || region->kind == GCRegionKind::Dead ||
