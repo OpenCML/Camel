@@ -2374,13 +2374,13 @@ $buildCmd = if ($Config -eq 'Debug') { "npm run debug$stackTraceArg" } else { "n
         # branch, so a selection made there answered "cannot read origin/develop" and the run fell
         # back to the whole fast layer. `CAMEL_TEST_BASE` stays for the sentences the runner prints
         # -- the list is the one taken against that base -- but the list is what it reads.
-        "cd `$R/ && ulimit -c 0 2>/dev/null; CAMEL_TEST_BASE='$changedBaseRef' node scripts/test.js --changed --changed-files '$remoteScratch/changed.txt' --jobs " + "`$CAMEL_JOBS$tierArg$listKnownArg"
+        "ulimit -c 0 2>/dev/null; cd `$R/ && CAMEL_TEST_BASE='$changedBaseRef' node scripts/test.js --changed --changed-files '$remoteScratch/changed.txt' --jobs " + "`$CAMEL_JOBS$tierArg$listKnownArg"
     } elseif ($planArgs) {
         # No CAMEL_TEST_EXTRA_LIB_DIRS here any more: the install a 26888783c-or-later build writes
         # carries the toolchain's libstdc++.so.6 in its `libs/` and finds it through its own
         # `$ORIGIN` rpath (2026-11-03 15:35 ruling), so the plan step needs no extra directory --
         # and `-Changed` and `-UpdateGolden`, which never had one, now read exactly like this branch.
-        "cd `$R/ && ulimit -c 0 2>/dev/null; node scripts/test.js $planArgs --jobs " + "`$CAMEL_JOBS$tierArg$listKnownArg"
+        "ulimit -c 0 2>/dev/null; cd `$R/ && node scripts/test.js $planArgs --jobs " + "`$CAMEL_JOBS$tierArg$listKnownArg"
     } else {
         ':'
     }
@@ -2388,8 +2388,14 @@ $buildCmd = if ($Config -eq 'Debug') { "npm run debug$stackTraceArg" } else { "n
     # directory after it, the fetch after the plan (-FromThisRun) reads that directory, and a second
     # runner in the same script (the gpu observation, a checker) given the same name would be refused
     # for replacing another run's record. So it is set on this one command and not exported.
+    # The name is a prefix assignment, so it reaches only the command it stands before: that command
+    # must be the runner (after any other assignments), or the runner names its own directory and the
+    # fetch after the plan finds nothing. A plan command shaped otherwise is refused here, not there.
     if ($runPlan -ne ':') {
         $runPlan = $runPlan.Replace('cd $R/ && ', "cd `$R/ && CAMEL_TEST_RUN_NAME='$runName' ")
+        if ($runPlan -notmatch "CAMEL_TEST_RUN_NAME='[^']*' (\w+='[^']*' )*node ") {
+            throw "camel-remote: the plan command does not hand its run name to the runner: $runPlan"
+        }
     }
 
     # The plan runs as a child of `camel-run`, which takes tokens for it and holds them until that
@@ -3570,7 +3576,7 @@ $vscodeDeps
 # process (internal/tools/host-tokens.sh serve) that holds the locks, so no case starts a shell of its
 # own and the tokens go back with the helper if the run dies. A case waiting for a token is waiting, not
 # failing; one whose wait runs out did not run and is 'notoken' in the runner's summary (not red, and
-# the run exits 2). The shell that starts the runner turns core dumps off (``ulimit -c 0``), which every
+# the run exits 2). The shell that starts the runner turns core dumps off (ulimit -c 0), which every
 # case inherits: a crashing case is still red, and does not spend time writing a core.
 CAMEL_RUN="`${CAMEL_RUN:-`$HOME/camel-work/bin/camel-run}"
 if [ ! -x "`$CAMEL_RUN" ]; then

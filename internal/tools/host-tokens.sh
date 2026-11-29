@@ -721,6 +721,13 @@ serve() {
                 *) continue ;;
             esac
         fi
+        # A runner started inside a covering token (a test case that runs a plan of its own) takes
+        # nothing, as `take` and `take-up-to` take nothing there: the case's token already covers what
+        # it starts, and taking more while holding it would wait on the pool the outer run is using.
+        if [ "${CAMEL_TOKENS_COVERED:-0}" = 1 ]; then
+            printf 'ok %s 0 covered 0\n' "$id"
+            continue
+        fi
         acquire 1 all
         rc=$?
         if [ "$rc" -ne 0 ]; then
@@ -1289,6 +1296,22 @@ self_test() {
         echo 'ok    serve hands out distinct tokens, queues a third until one is given back, and frees all when it ends'
     else
         echo "FAIL  serve: ready='$l0' a='$la' b='$lb' c='$lc' mid=$held_mid after=$free_after"; bad=$((bad + 1))
+    fi
+    checks=$((checks + 1))
+
+    # 22. serve inside a covering token (a test case that runs a plan of its own): every take is
+    # answered at once and nothing is taken, so the inner run does not wait on the pool the outer
+    # case's token comes from. The pool is held whole by another process while it runs.
+    st_pool 1
+    ( take 1; sleep 30 ) >/dev/null 2>&1 &
+    holder=$!
+    sleep 1
+    cover_out=$(printf 'take x\ntake y\nquit\n' | CAMEL_TOKENS_COVERED=1 timeout 10 bash "$0" serve 2>/dev/null | tr '\n' '|')
+    kill "$holder" 2>/dev/null; wait "$holder" 2>/dev/null || true
+    if [ "$cover_out" = 'ready|ok x 0 covered 0|ok y 0 covered 0|' ]; then
+        echo 'ok    serve under a covering token answers every take at once and takes nothing'
+    else
+        echo "FAIL  serve under a covering token: '$cover_out'"; bad=$((bad + 1))
     fi
     checks=$((checks + 1))
 
