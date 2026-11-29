@@ -3712,3 +3712,16 @@ expect_stdout_contains = ["loop gap_x=0.000000e+00 gap_w1=0.000000e+00 gap_w2=0.
 expect_output_not_contains = ["skip=", "TransposeNeedsParameterShape"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
+
+[[tests]]
+name = "unread_parameter_zero_after_keepdims"
+desc = "A parameter the function never reads is answered a zero of its own shape, three ways: the cotangent has `w`'s three elements, its squared gap to the engine's is 0.0, and the read operand's cotangent matches a central difference. The functions are `sum<1, true>(x) * x`, the same with `max` and `mean`: the forward half computes a `float[...]` of shape (2, 1) that stood at the end of the closure where the pullback looked for `w`'s value, and `w` was answered two zeros. The witness is now found among the closure entries of its own type by the parameter's rank among the parameters of that type"
+kind = "behavior"
+case = "../../../cases/compile/transforms/unread_parameter_zero_after_keepdims.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["keepdims sum numel_w=3 gap_w=0.000000e+00 directional_ok=true", "keepdims max numel_w=3 gap_w=0.000000e+00 directional_ok=true", "keepdims mean numel_w=3 gap_w=0.000000e+00 directional_ok=true"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000

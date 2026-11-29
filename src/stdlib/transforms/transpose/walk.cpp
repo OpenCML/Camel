@@ -4949,28 +4949,46 @@ bool buildTransposeMember(
                     ports[port] < forwardOf.size() ? forwardOf[ports[port]] : rt::kInvalidNodeRef);
                 if (zero == rt::kInvalidNodeRef) {
                     // The witness this parameter's zero needs: the parameter's **forward value**,
-                    // which the cut appended to its residuals in parameter order (split.cpp, the
-                    // last block of residualsOf). The tail is the only channel, and it is read here
-                    // and nowhere else: this channel carries one fact -- the forward value of
+                    // which the cut carries among its residuals (split.cpp, the
+                    // last block of residualsOf). That channel is read here and nowhere else: this channel carries one fact -- the forward value of
                     // parameter `at`, as the shape witness of a zero -- and it is not a law's read
                     // of a value.
                     //
-                    // The count is derived, not carried: a linear half's parameters are the
-                    // tangents of the graph it was cut from, so the appended tail has exactly one
-                    // entry per parameter of this graph, in this graph's parameter order. The type
-                    // is checked before the witness is used, so a graph whose tail is not that
-                    // shape refuses by name instead of taking a neighbour's length.
-                    if (paramCount > 0 && closureOf.size() >= paramCount && at < paramCount) {
-                        const gc_node_ref_t witness = closureOf[closureOf.size() - paramCount + at];
-                        const auto witnessPort      = closurePortOf.find(witness);
-                        const camel::runtime::GCNode *witnessNode =
-                            witness != rt::kInvalidNodeRef ? function->node(witness) : nullptr;
-                        const Type *witnessType =
-                            witnessNode != nullptr ? witnessNode->dataType() : nullptr;
-                        if (witnessPort != closurePortOf.end() && witnessType != nullptr &&
-                            portType != nullptr &&
-                            witnessType->toString() == portType->toString()) {
-                            zero = zeroOfSpaceOf(draft, space.space, witnessPort->second);
+                    // The cut puts a parameter's value in the closure's prefix, in parameter order,
+                    // ahead of every value the forward half computed, and it always puts the value
+                    // of a parameter whose type cannot state its shape there. So the witness of
+                    // parameter `at` is found by position among the closure entries of its own
+                    // type: the one that stands j-th, where j counts the earlier parameters of that
+                    // same type (all of which carry a witness, because the type does). A computed
+                    // value of the same type stands after the prefix and is never reached. The
+                    // type is compared before the witness is used, so a graph whose closure is not
+                    // that shape refuses by name instead of taking a neighbour's length.
+                    if (paramCount > 0 && at < paramCount && portType != nullptr) {
+                        const std::string wanted = portType->toString();
+                        size_t earlier           = 0;
+                        for (size_t q = 0; q < at; ++q) {
+                            const Type *const other = function->funcType()->normTypeAt(q);
+                            if (other != nullptr && other->toString() == wanted) {
+                                ++earlier;
+                            }
+                        }
+                        size_t seen = 0;
+                        for (const gc_node_ref_t witness : closureOf) {
+                            const camel::runtime::GCNode *const witnessNode =
+                                function->node(witness);
+                            const Type *const witnessType =
+                                witnessNode != nullptr ? witnessNode->dataType() : nullptr;
+                            if (witnessType == nullptr || witnessType->toString() != wanted) {
+                                continue;
+                            }
+                            if (seen++ != earlier) {
+                                continue;
+                            }
+                            if (const auto witnessPort = closurePortOf.find(witness);
+                                witnessPort != closurePortOf.end()) {
+                                zero = zeroOfSpaceOf(draft, space.space, witnessPort->second);
+                            }
+                            break;
                         }
                     }
                 }

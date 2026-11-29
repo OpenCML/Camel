@@ -2175,6 +2175,7 @@ d8350dd83878e910 ok test/cases/compile/transforms/transpose_tuple_nested.cml
 03799a6af40db368 ok test/cases/compile/transforms/transpose_unread_parameter_answers_zero.cml
 9e4d7866e7710845 ok test/cases/compile/transforms/transpose_unread_parameters.cml
 a64457d08988120a ok test/cases/compile/transforms/transpose_unread_state_answers_zero.cml
+600fc260652fb65f ok test/cases/compile/transforms/unread_parameter_zero_after_keepdims.cml
 af3342da4163d4a4 ok test/cases/compile/transforms/value_call_with_a_function_parameter.cml
 702be26184be19e9 ok test/cases/compile/transforms/vjp_analytic_gradient.cml
 b3af52f752d43646 ok test/cases/compile/transforms/vjp_answers_abs_log_maximum_and_minimum.cml
