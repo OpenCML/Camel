@@ -1168,6 +1168,14 @@ export rule jvp_slice::<T>(t: T[...], axis: int, start: int, end: int, step: int
     }
 }
 
+/// `d(slice_stated(t, ..., extents)) = slice_stated(dt, ..., extents)`: the stated slice is linear in its
+/// first word, and the words it states are the call's, so the tangent is the same call on the tangent.
+export rule jvp_slice_stated::<T>(t: T[...], axis: int, start: int, end: int, step: int, written: int, extents: int[]) {
+    slice_stated(t, axis, start, end, step, written, extents) => func (dt: T[...]) {
+        slice_stated(dt, axis, start, end, step, written, extents)
+    }
+}
+
 /// `slice(t, axis, start, end, step)`: the node with the mask left out, which is what the call form
 /// `slice(xs, 0, 0, 6, 2)` builds -- five words, and the kernel reads that as both bounds written
 /// (mask 3). Filed at five operands under the same name, the five words in the node's order.
