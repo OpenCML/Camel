@@ -1,3 +1,6 @@
+# Copyright (c) the OpenCML Organization
+# SPDX-License-Identifier: MIT
+
 """Compare the Camel program's P1 output against the reference program's P4 output, pixel by pixel.
 
 The two files are different formats for the same picture: P1 is ASCII ('0'/'1' per pixel), P4 packs

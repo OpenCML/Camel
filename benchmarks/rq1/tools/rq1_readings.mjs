@@ -1,3 +1,6 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
 // What this is: the readings the pages of `benchmarks/rq1` state, taken again in one pass.
 //
 // Every page there makes the same claim in the same shape -- one command, three backends, one
