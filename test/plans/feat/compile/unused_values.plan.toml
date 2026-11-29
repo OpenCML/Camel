@@ -212,7 +212,11 @@ case = "../../../cases/compile/unused_values/effect_let_sync_is_not_a_program.cm
 args = ["--diag-format", "short", "${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SyntaxDiag::UnexpectedToken"
-expect_stdout_contains = ["Unexpected 'sync'", "expected an expression"]
+# The diagnostic is written to standard error, not standard output: design principles 3.9 says every
+# diagnostic -- a compile error, a running fault, a warning -- goes to standard error, and standard
+# output carries only the program's own output. The message is the same text; the stream
+# it is read from is the one the tool writes it to.
+expect_stderr_contains = ["Unexpected 'sync'", "expected an expression"]
 # Slow layer: over the 2 s the fast layer allows -- 3.19 s of
 # child wall clock.
 tier = "slow"

@@ -36,6 +36,8 @@
 
 ## (a) 内容真红（42 条）
 
+2026-11-29 后续：本节 17 条（`consistency.attempt/*`）已由 `62bd3c6d92` 清掉（`attempt.plan.toml` 148/148 全绿）；57 → 40 为推算值，本页未在新尖重取。
+
 | plan / 测试 | `[FAIL]` 首句原文（截断标 …） | 定性 | 层 | 归属面 |
 |---|---|---|---|---|
 | `consistency.attempt` / `attempt.not_isolated.fault_outside.{nvm,fvm,jit,prl}`（4） | `expected diagnostic RuntimeDiag::DivisionByZero, line 7, column 38`；实测 `-1` | 真缺陷 | slow | 运行时/一致性面 |

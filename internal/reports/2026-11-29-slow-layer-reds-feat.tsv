@@ -6,23 +6,23 @@
 # section: a = content red, b = instrument/record red, c = over budget, known-passes = a known that passed, fast = fast layer (not counted)
 # this is a reading of the OLD tip: the current tip is 19e74db13a (batch100 pushed, newReds: [], name-by-name diff 0 gone / 0 added); not re-taken on it
 section	plan	test	first_sentence	class	layer	owner	note
-a	consistency.attempt	attempt.not_isolated.fault_outside.nvm	expected diagnostic RuntimeDiag::DivisionByZero, line 7, column 38; actual -1	真缺陷	slow	运行时/一致性面	
-a	consistency.attempt	attempt.not_isolated.fault_outside.fvm	expected diagnostic RuntimeDiag::DivisionByZero, line 7, column 38; actual -1	真缺陷	slow	运行时/一致性面	
-a	consistency.attempt	attempt.not_isolated.fault_outside.jit	expected diagnostic RuntimeDiag::DivisionByZero, line 7, column 38; actual -1	真缺陷	slow	运行时/一致性面	
-a	consistency.attempt	attempt.not_isolated.fault_outside.prl	expected diagnostic RuntimeDiag::DivisionByZero, line 7, column 38; actual -1	真缺陷	slow	运行时/一致性面	
-a	consistency.attempt	attempt.not_isolated.fault_in_argument.nvm	expected diagnostic RuntimeDiag::DivisionByZero, line 11, column 31; actual 20	真缺陷	slow	运行时/一致性面	
-a	consistency.attempt	attempt.not_isolated.fault_in_argument.fvm	expected diagnostic RuntimeDiag::DivisionByZero, line 11, column 31; actual 20	真缺陷	slow	运行时/一致性面	
-a	consistency.attempt	attempt.not_isolated.fault_in_argument.jit	expected diagnostic RuntimeDiag::DivisionByZero, line 11, column 31; actual 20	真缺陷	slow	运行时/一致性面	
-a	consistency.attempt	attempt.not_isolated.fault_in_argument.prl	expected diagnostic RuntimeDiag::DivisionByZero, line 11, column 31; actual 20	真缺陷	slow	运行时/一致性面	
-a	consistency.attempt	attempt.resources.fault.nvm	verification exited 1: acquire/use/touch/release order does not match	真缺陷	slow	运行时/一致性面	
-a	consistency.attempt	attempt.resources.fault.fvm	verification exited 1: acquire/use/touch/release order does not match	真缺陷	slow	运行时/一致性面	
-a	consistency.attempt	attempt.resources.fault.jit	verification exited 1: acquire/use/touch/release order does not match	真缺陷	slow	运行时/一致性面	
-a	consistency.attempt	attempt.resources.fault.prl	verification exited 1: acquire/use/touch/release order does not match	真缺陷	slow	运行时/一致性面	
-a	consistency.attempt	attempt.bad_calls	verification exited 1: Error: no diagnostic at line 12	真缺陷	slow	运行时/一致性面	
-a	consistency.attempt	attempt.bad_call.argument	expected diagnostic SemanticDiag::ArgumentsMismatch, line 9, column 27	真缺陷	slow	运行时/一致性面	
-a	consistency.attempt	attempt.translate.cpp	output does not contain 'rt::attempt<double>(depth, at_10_12, tagged0, x)'	真缺陷	slow	运行时/一致性面	
-a	consistency.attempt	attempt.refuse.onnx	expected diagnostic RuntimeDiag::TranslationRefused, line 10, column 12	真缺陷	slow	运行时/一致性面	
-a	consistency.attempt	attempt.refuse.grad	expected diagnostic RuntimeDiag::RuntimeError, line 13	真缺陷	slow	运行时/一致性面	
+a	consistency.attempt	attempt.not_isolated.fault_outside.nvm	expected diagnostic RuntimeDiag::DivisionByZero, line 7, column 38; actual -1	真缺陷	slow	运行时/一致性面	cleared by 62bd3c6d92
+a	consistency.attempt	attempt.not_isolated.fault_outside.fvm	expected diagnostic RuntimeDiag::DivisionByZero, line 7, column 38; actual -1	真缺陷	slow	运行时/一致性面	cleared by 62bd3c6d92
+a	consistency.attempt	attempt.not_isolated.fault_outside.jit	expected diagnostic RuntimeDiag::DivisionByZero, line 7, column 38; actual -1	真缺陷	slow	运行时/一致性面	cleared by 62bd3c6d92
+a	consistency.attempt	attempt.not_isolated.fault_outside.prl	expected diagnostic RuntimeDiag::DivisionByZero, line 7, column 38; actual -1	真缺陷	slow	运行时/一致性面	cleared by 62bd3c6d92
+a	consistency.attempt	attempt.not_isolated.fault_in_argument.nvm	expected diagnostic RuntimeDiag::DivisionByZero, line 11, column 31; actual 20	真缺陷	slow	运行时/一致性面	cleared by 62bd3c6d92
+a	consistency.attempt	attempt.not_isolated.fault_in_argument.fvm	expected diagnostic RuntimeDiag::DivisionByZero, line 11, column 31; actual 20	真缺陷	slow	运行时/一致性面	cleared by 62bd3c6d92
+a	consistency.attempt	attempt.not_isolated.fault_in_argument.jit	expected diagnostic RuntimeDiag::DivisionByZero, line 11, column 31; actual 20	真缺陷	slow	运行时/一致性面	cleared by 62bd3c6d92
+a	consistency.attempt	attempt.not_isolated.fault_in_argument.prl	expected diagnostic RuntimeDiag::DivisionByZero, line 11, column 31; actual 20	真缺陷	slow	运行时/一致性面	cleared by 62bd3c6d92
+a	consistency.attempt	attempt.resources.fault.nvm	verification exited 1: acquire/use/touch/release order does not match	真缺陷	slow	运行时/一致性面	cleared by 62bd3c6d92
+a	consistency.attempt	attempt.resources.fault.fvm	verification exited 1: acquire/use/touch/release order does not match	真缺陷	slow	运行时/一致性面	cleared by 62bd3c6d92
+a	consistency.attempt	attempt.resources.fault.jit	verification exited 1: acquire/use/touch/release order does not match	真缺陷	slow	运行时/一致性面	cleared by 62bd3c6d92
+a	consistency.attempt	attempt.resources.fault.prl	verification exited 1: acquire/use/touch/release order does not match	真缺陷	slow	运行时/一致性面	cleared by 62bd3c6d92
+a	consistency.attempt	attempt.bad_calls	verification exited 1: Error: no diagnostic at line 12	真缺陷	slow	运行时/一致性面	cleared by 62bd3c6d92
+a	consistency.attempt	attempt.bad_call.argument	expected diagnostic SemanticDiag::ArgumentsMismatch, line 9, column 27	真缺陷	slow	运行时/一致性面	cleared by 62bd3c6d92
+a	consistency.attempt	attempt.translate.cpp	output does not contain 'rt::attempt<double>(depth, at_10_12, tagged0, x)'	真缺陷	slow	运行时/一致性面	cleared by 62bd3c6d92
+a	consistency.attempt	attempt.refuse.onnx	expected diagnostic RuntimeDiag::TranslationRefused, line 10, column 12	真缺陷	slow	运行时/一致性面	cleared by 62bd3c6d92
+a	consistency.attempt	attempt.refuse.grad	expected diagnostic RuntimeDiag::RuntimeError, line 13	真缺陷	slow	运行时/一致性面	cleared by 62bd3c6d92
 a	tools.debugger	debugger.dap_session	stdout does not start with "ok "; expected "10\n"	真缺陷	slow	调试器面	
 a	tools.debugger	debugger.dap_stepping	stdout does not start with "ok "; expected "6\n10\n"	真缺陷	slow	调试器面	
 a	tools.debugger	debugger.dap_frames	stdout does not start with "ok "; expected "14\n"	真缺陷	slow	调试器面	
