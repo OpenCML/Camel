@@ -3077,3 +3077,6 @@ egionToGraph 全无），而 EACH 条件/体是当前图的 inline 区域。四�
 
 - **更正（重要）：`feat/` 下快层真跑不到的是 2290 格，不是 363、也不是 492**（`lane-witness` 按解析层逐条重算，含 `[defaults]`；此前两版都作废：363 只数“继承”那一半，492 是**在错误的树上量的**）。读数：`plans=239`、**A(继承 `plan.tier="slow"`)=361**、**B(测试自写 `tier="slow"`)=1929**、`C([defaults] tier)=0`、**合计=2290**。⇒ **B 占八成**：不是“慢计划里的慢测试”，而是**快计划里单独标 slow 的测试**（`feat/examples` 那 8 条真红正是近亲）。`tutorial_examples` 落 A 类 68（`:3`）、`fvm_nvm_diff` A 类 109，两处已读共 177 格；余 2113 格交当日 `-Tier all`。实现与文档**一致**（`testTier = test.tier ?? planLayer(plan)`，`[defaults]` 装载时并进 entry ⇒ `entry.tier ?? defaults.tier ?? plan.tier`）。页 `internal/reports/2026-11-30-feat-layer-coverage.cn.md`（枝 `docsgen/feat-layer-coverage @ 9035995061`）。
 - **判词：两张表对不上时先怀疑量具的 cwd**——这版 492 是把相对路径跑在落后 218 笔的主检出上量出来的；`Set-Location` 到工作树重跑才得到 2290。
+
+- **`task-511`/`task-507` 均 completed**（`lane-witness`）：前者出了 2290 格的口径与两个盲区的首读；后者交付物 `lane/docs-examples-self-contained @ cae43a4e25` 判据齐、随 `batch110` 进车。两条 `docsgen` 页（`49c3d708e4`、`9035995061`）待下次文档合并带上。留给后面人的三条已记：① 读数先对树；② 例外表是断言、例子修好必须删；③ `ref(null)` 写 `ref::<int?>(null)`。
+- **新卡 `task-515`**：`feat/examples` 的 **8 条慢层真红**（昨夜 `124/115/8/1`，快层复核 `33/33/0/1` 全绿 ⇒ 只有慢层读得到）在当前尖 `4bca2a6b1c` 上**逐条复现并归因**（只读，不修）。这是今晚唯一一组“已知存在、没人认领”的红。
