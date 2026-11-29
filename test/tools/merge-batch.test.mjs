@@ -769,7 +769,7 @@ fs.rmSync(readRoot, { recursive: true, force: true });
 // Each scenario is its own remote. Reverting a lane's merge on integration and merging the lane's
 // newer tip leaves the files the first merge added deleted; the tool must stop and name them, and
 // must let a deletion by a later lane of the same batch through, naming that lane.
-function addedScenario(tag, prepare) {
+function addedScenario(tag, prepare, baseFiles = { 'base.txt': 'base\n' }) {
     const dir = path.join(root, `added-${tag}`);
     const bare = path.join(dir, 'remote.git');
     const work = path.join(dir, 'maker');
@@ -778,7 +778,7 @@ function addedScenario(tag, prepare) {
     execFileSync('git', ['init', '--quiet', '--initial-branch=integration', work]);
     identity(work);
     git(work, ['remote', 'add', 'origin', bare]);
-    write(work, 'base.txt', 'base\n');
+    for (const [rel, text] of Object.entries(baseFiles)) write(work, rel, text);
     commit(work, 'integration tip');
     const branches = prepare(work);
     git(work, ['push', '--quiet', 'origin', '--all']);
@@ -840,6 +840,95 @@ check(
     'a file a later lane of the batch deletes on purpose passes, and the report names that lane',
     addedDeleted.status === 0 && addedDeleted.out.includes('gone.txt, added by lane/adds, is deleted on purpose by lane/removes'),
     addedDeleted.out,
+);
+
+// --- generated files: the integration side on conflict, regenerated once at the end ---
+// The fake generator writes generated.txt as "files: <names of inputs/*>"; every lane regenerates it from
+// its own tree, so two lanes that both add a source conflict on it. The generator logs each call
+// outside the tree, and fails when a file named FAIL is in the tree.
+const genLog = path.join(root, 'gen.log');
+const genScript =
+    `import fs from 'node:fs';\n` +
+    `const mode = process.argv[2];\n` +
+    `fs.appendFileSync(${JSON.stringify(genLog)}, mode + '\\n');\n` +
+    `if (fs.existsSync('FAIL')) process.exit(3);\n` +
+    `const names = fs.existsSync('inputs') ? fs.readdirSync('inputs').sort().map((n) => n.replace('.txt', '')) : [];\n` +
+    `const text = 'files: ' + names.join(' ') + '\\n';\n` +
+    `if (mode === 'write') fs.writeFileSync('generated.txt', text);\n` +
+    `else process.exit(fs.readFileSync('generated.txt', 'utf8') === text ? 0 : 1);\n`;
+const generatedBase = {
+    'gen.mjs': genScript,
+    'generated.txt': 'files: \n',
+    'other.txt': 'other\n',
+    'scripts/generated-files.json': JSON.stringify({
+        generated: [{ file: 'generated.txt', regenerate: 'node gen.mjs write', check: 'node gen.mjs check' }],
+    }),
+};
+function generatedLane(work, name, extra = {}) {
+    const short = name.replace('lane/', '');
+    return laneOn(work, name, 'integration', { [`inputs/${short}.txt`]: 'x\n', 'generated.txt': `files: ${short}\n`, ...extra }, `${name} adds a source`);
+}
+function generatedScenario(tag, prepare) {
+    fs.rmSync(genLog, { force: true });
+    const outcome = addedScenario(tag, prepare, generatedBase);
+    const calls = fs.existsSync(genLog) ? fs.readFileSync(genLog, 'utf8').split('\n').filter(Boolean) : [];
+    return { ...outcome, calls, seatDir: path.join(root, `added-${tag}`, 'seat') };
+}
+
+const genTwo = generatedScenario('gen-two', (work) => {
+    generatedLane(work, 'lane/a');
+    git(work, ['checkout', '--quiet', 'integration']);
+    generatedLane(work, 'lane/b');
+    git(work, ['checkout', '--quiet', 'integration']);
+    return ['lane/a', 'lane/b'];
+});
+check('two lanes that both changed a generated file are both merged', genTwo.status === 0 && genTwo.out.includes('merged    2') && genTwo.out.includes('skipped   0'), genTwo.out);
+check('the file is regenerated once for the batch and its check runs once', genTwo.calls.join(',') === 'write,check', genTwo.calls.join(','));
+const genTip = git(genTwo.seatDir, ['rev-parse', 'HEAD']);
+check(
+    'the tree holds the regenerated file, with both lanes sources',
+    fs.readFileSync(path.join(genTwo.seatDir, 'generated.txt'), 'utf8') === 'files: a b\n',
+    fs.readFileSync(path.join(genTwo.seatDir, 'generated.txt'), 'utf8'),
+);
+check(
+    'the regeneration is one merge commit with a Lane-Reading trailer',
+    git(genTwo.seatDir, ['rev-list', '--parents', '-n', '1', genTip]).split(' ').length === 3 &&
+        git(genTwo.seatDir, ['log', '-n', '1', '--format=%s', genTip]) === 'generated files regenerated on the merged tree' &&
+        git(genTwo.seatDir, ['log', '-n', '1', '--format=%(trailers:key=Lane-Reading,valueonly)', genTip]).trim() !== '',
+    git(genTwo.seatDir, ['log', '-n', '1', '--format=%B', genTip]),
+);
+
+const genMixed = generatedScenario('gen-mixed', (work) => {
+    generatedLane(work, 'lane/x', { 'other.txt': 'other, lane edit\n' });
+    git(work, ['checkout', '--quiet', 'integration']);
+    write(work, 'other.txt', 'other, integration edit\n');
+    write(work, 'generated.txt', 'files: integration\n');
+    commit(work, 'integration edits both files');
+    return ['lane/x'];
+});
+check(
+    'a lane that conflicts in a listed file and in an unlisted one is skipped, naming both files',
+    genMixed.status === 0 &&
+        genMixed.out.includes('merged    0') &&
+        genMixed.out.includes('textual conflict in generated.txt, other.txt') &&
+        genMixed.calls.length === 0,
+    genMixed.out,
+);
+
+const genFail = generatedScenario('gen-fail', (work) => {
+    generatedLane(work, 'lane/a', { FAIL: 'x\n' });
+    git(work, ['checkout', '--quiet', 'integration']);
+    generatedLane(work, 'lane/b');
+    git(work, ['checkout', '--quiet', 'integration']);
+    return ['lane/a', 'lane/b'];
+});
+check(
+    'a failing regeneration stops the tool, names the file and the command, and pushes nothing',
+    genFail.status === 2 &&
+        genFail.out.includes('regenerate of generated.txt failed') &&
+        genFail.out.includes('node gen.mjs write') &&
+        !genFail.out.includes('merge-batch summary'),
+    genFail.out,
 );
 
 if (!process.env.KEEP_TMP) fs.rmSync(root, { recursive: true, force: true });

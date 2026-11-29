@@ -11,7 +11,11 @@
  *      drift away from it).
  *   2. Merge each lane in turn as a real merge commit: the first parent is the tip the merge lands
  *      on, the second is the lane. A lane that does not merge textually is skipped and handed back
- *      to its owner to rebase; the seat never resolves a conflict.
+ *      to its owner to rebase; the seat never resolves a conflict -- except in a generated file.
+ *      `scripts/generated-files.json` lists the files each branch regenerates from its own tree
+ *      (two branches that both touched plans always conflict on them) with the command that
+ *      regenerates each and the one that checks it. A merge that conflicts only in listed files takes
+ *      the integration side for them and goes on; a conflict in any other file skips the lane as before.
  *      Before anything is built, every file a lane adds (present at its tip, absent at its merge base
  *      with the integration tip's first-parent line) must exist in the merged result. Git keeps a file deleted when an
  *      earlier merge of the same lane was reverted on the way to the tip (the revert deleted the
@@ -19,6 +23,12 @@
  *      unchanged on theirs"), and a conflict resolved by taking the other side loses them the same
  *      way. A file missing for either reason stops the tool, unless a later lane of the batch deletes
  *      it on purpose; the report then names that lane.
+ *   2b. After the build has settled which lanes stay (steps 3 and 4), each listed file the batch
+ *      changed is regenerated once on the merged tree, in one commit that is itself a merge (the
+ *      pre-push hook lets nothing but merges arrive on integration), and then its check is run. A
+ *      regeneration or a check that fails stops the tool and names the file; nothing is read or
+ *      pushed. The build record of the tree before that commit is carried to it, since the commit
+ *      changes only generated files.
  *   3. Build the result once, incrementally, running no plan. A tip that does not build stops every
  *      lane that rebases on it, which costs far more than one red test, and the build is the only
  *      thing checked here.
@@ -226,6 +236,52 @@ function head() {
     return git(['rev-parse', 'HEAD']).out
 }
 
+/**
+ * The generated files (scripts/generated-files.json in the seat): [{file, regenerate, check}].
+ * A missing list is an empty one; a list that does not parse stops the tool.
+ */
+function readGeneratedList() {
+    const file = path.join(seat, 'scripts', 'generated-files.json')
+    if (!fs.existsSync(file)) return []
+    let parsed
+    try {
+        parsed = JSON.parse(fs.readFileSync(file, 'utf8'))
+    } catch (error) {
+        fail(2, `scripts/generated-files.json does not parse: ${error.message}`)
+    }
+    const list = parsed.generated
+    if (!Array.isArray(list) || list.some((one) => !one || typeof one.file !== 'string' || typeof one.regenerate !== 'string' || typeof one.check !== 'string')) {
+        fail(2, 'scripts/generated-files.json: "generated" must be a list of {file, regenerate, check}')
+    }
+    return list
+}
+
+let generated = []
+/** Generated files whose conflict a merge of this batch settled by taking the integration side. */
+const takenOurs = new Set()
+
+/**
+ * Settle the conflicted files of a merge in progress when every one of them is generated: take the
+ * integration side (the merge's own HEAD) and stage it. A file HEAD does not have stays deleted.
+ * Returns false, touching nothing, when any conflicted file is not on the list.
+ */
+function takeIntegrationSide(files) {
+    const listed = new Set(generated.map((one) => one.file))
+    if (files.length === 0 || !files.every((file) => listed.has(file))) return false
+    for (const file of files) {
+        const inHead = git(['cat-file', '-e', `HEAD:${file}`], { allowFailure: true }).code === 0
+        if (inHead) {
+            git(['checkout', '--ours', '--', file])
+            git(['add', '--', file])
+        } else {
+            git(['rm', '--quiet', '--cached', '--', file], { allowFailure: true })
+            fs.rmSync(path.join(seat, file), { force: true })
+        }
+        takenOurs.add(file)
+    }
+    return true
+}
+
 function mergeOne(lane, laneSha, intoName) {
     const titles = git(['log', '--no-merges', '--format=%s (%h)', `HEAD..${laneSha}`]).out
     const lines = titles ? titles.split('\n').map((line) => `- ${line}`) : []
@@ -240,9 +296,11 @@ function mergeOne(lane, laneSha, intoName) {
     const merged = git(['merge', '--no-ff', '--no-commit', laneSha], { allowFailure: true })
     if (merged.code !== 0) {
         const files = git(['diff', '--name-only', '--diff-filter=U'], { allowFailure: true }).out.split('\n').filter(Boolean)
-        git(['merge', '--abort'], { allowFailure: true })
-        const why = files.length ? `textual conflict in ${files.join(', ')}` : `git merge failed: ${merged.err || merged.out}`
-        return { ok: false, reason: why, conflict: files.length > 0 }
+        if (!takeIntegrationSide(files)) {
+            git(['merge', '--abort'], { allowFailure: true })
+            const why = files.length ? `textual conflict in ${files.join(', ')}` : `git merge failed: ${merged.err || merged.out}`
+            return { ok: false, reason: why, conflict: files.length > 0 }
+        }
     }
     if (git(['diff', '--cached', '--quiet'], { allowFailure: true }).code === 0) {
         git(['merge', '--abort'], { allowFailure: true })
@@ -259,6 +317,52 @@ function mergeOne(lane, laneSha, intoName) {
 }
 
 let buildTimeout = 5400
+
+/**
+ * Regenerate, once, on the merged tree each listed file the batch changed (relative to the batch's
+ * base; this includes the files whose conflict was settled by taking the integration side), commit
+ * the result, then run each check. The commit is a merge of a side commit onto the tip, because
+ * integration takes merges only, and it carries a Lane-Reading trailer like every other merge. A
+ * command that fails stops the tool and names the file. Returns the new tip, or the old one when
+ * nothing was due or the regeneration changed nothing.
+ */
+function regenerateGenerated(baseSha, tip) {
+    if (generated.length === 0) return tip
+    const changed = new Set(git(['diff', '--name-only', baseSha, tip]).out.split('\n').filter(Boolean))
+    for (const file of takenOurs) changed.add(file)
+    const due = generated.filter((one) => changed.has(one.file))
+    if (due.length === 0) return tip
+    git(['checkout', '--quiet', '--detach', tip])
+    const run = (what, one, command) => {
+        process.stdout.write(`merge-batch: ${what} ${one.file}: ${command}\n`)
+        const done = spawnSync(command, { cwd: seat, shell: true, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 })
+        if (done.status !== 0) {
+            const tail = `${done.stdout || ''}${done.stderr || ''}`.trim().split('\n').slice(-5).join('\n')
+            fail(2, `${what} of ${one.file} failed (exit ${done.status ?? -1}): ${command}\n${tail}\nnothing was read or pushed`)
+        }
+    }
+    for (const one of due) run('regenerate', one, one.regenerate)
+    git(['add', '-A', '--', ...due.map((one) => one.file)])
+    let result = tip
+    if (git(['diff', '--cached', '--quiet'], { allowFailure: true }).code !== 0) {
+        const title = 'generated files regenerated on the merged tree'
+        const body = `${title}\n\n${due.map((one) => `- ${one.file}: ${one.regenerate}`).join('\n')}\n`
+        const file = path.join(os.tmpdir(), `merge-batch-${process.pid}.msg`)
+        try {
+            fs.writeFileSync(file, body)
+            git(['commit', '--quiet', '-F', file])
+            const side = head()
+            fs.writeFileSync(file, `${title}\n\nLane-Reading: ${title}; each file regenerated by its own command and then checked\n`)
+            const tree = git(['rev-parse', `${side}^{tree}`]).out
+            result = git(['commit-tree', tree, '-p', tip, '-p', side, '-F', file]).out
+        } finally {
+            fs.rmSync(file, { force: true })
+        }
+        git(['checkout', '--quiet', '--detach', result])
+    }
+    for (const one of due) run('check', one, one.check)
+    return result
+}
 
 /**
  * Stop the batch when a lane's added files are missing from the merged result. A lane's added files
@@ -623,6 +727,7 @@ function main() {
     const baseSha = git(['rev-parse', '--verify', `${args.stackOn ?? args.base}^{commit}`]).out
     git(['checkout', '--quiet', '--detach', baseSha])
 
+    generated = readGeneratedList()
     const skipped = []
     const merged = [] // { lane, sha } in merge order; the chain the build search runs over
     // A lane given as <branch>@<commit> is merged at that commit: the reading was taken there, and a
@@ -752,8 +857,19 @@ function main() {
         }
     }
 
-    const tip = merged.length ? merged[merged.length - 1].sha : baseSha
+    let tip = merged.length ? merged[merged.length - 1].sha : baseSha
     git(['checkout', '--quiet', '--detach', tip])
+    if (merged.length > 0) {
+        const built = tip
+        tip = regenerateGenerated(baseSha, tip)
+        if (tip !== built) {
+            // The commit changes only generated files, which the build does not read, so the record
+            // of the build of `built` speaks for it.
+            const common = path.resolve(seat, git(['rev-parse', '--git-common-dir']).out)
+            const from = path.join(common, 'camel-built', built)
+            if (fs.existsSync(from)) fs.writeFileSync(path.join(common, 'camel-built', tip), `${fs.readFileSync(from, 'utf8').replace(/\n*$/, '\n')}carried-from=${built}\n`)
+        }
+    }
 
     const reading = merged.length > 0 ? readTip(args, baseSha, tip) : { skipped: true, newReds: [] }
     const held = reading.newReds.length > 0
