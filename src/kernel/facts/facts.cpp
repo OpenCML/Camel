@@ -1581,7 +1581,17 @@ class ArrangeWalk {
             // file comment says why this kind declines instead of answering with it.
             return Arrangeable{};
         default:
-            // A BIND node (reserved: nothing creates one): not known to be anything.
+            // A BIND node (reserved: nothing creates one) and an EACH are here. Refusing is the
+            // safe answer for both: a node this fact says nothing about is not moved, and an each's
+            // rounds are independent in what they may *do* without being ordered against each
+            // other -- that order is a promise the graph makes (the commit refuses two accesses it
+            // cannot order), not one this fact may make on the graph's behalf. Answering an each
+            // "freely arrangeable" would let a pass move it on that promise alone.
+            //
+            // When a pass wants to move an each, the case to add is the loop's: the terms ANDed
+            // over `regionsOwnedBy`, with the termination term true because the round count is the
+            // length of the iteration space. The trigger is a placement pass reporting an each it
+            // could not move.
             return Arrangeable{};
         }
     }

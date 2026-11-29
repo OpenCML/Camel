@@ -266,6 +266,15 @@ template <class Reader> struct EffectWalkT {
                 summary.mayNotTerminate = true;
                 break;
             default:
+                // `Each` lands here, and it needs no case of its own: its body (and its condition,
+                // when a comprehension wrote one) are regions of this graph, and `ofNodes(graph,
+                // 0)` walks every node of the graph -- the region filter applies only when a region
+                // is asked for -- so what a round does is in this graph's own summary already. A
+                // round's fault is the fault of the operators in its body, which the walk visits,
+                // and the round count is the length of the iteration space, so it may not be "not
+                // terminating" either. Marking it the way `Loop` is marked would say more than the
+                // graph does, and a summary that over-approximates is what makes a later pass keep
+                // a statement alive for an effect no round has.
                 break;
             }
         }

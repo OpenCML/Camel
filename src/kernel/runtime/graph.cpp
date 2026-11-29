@@ -233,6 +233,23 @@ bool is_chain_statement(
     default:
         // A `Data`, a `Port`, a `Join`, and the three of the four operators that cannot fail:
         // computed from what it reads, with nothing to fail and nothing to order.
+        //
+        // An `Each` lands here too, and that is *not* the answer it deserves: an each runs a body
+        // region the way a loop does, so the statement question is the loop's (does it carry
+        // something?). It is answered here, as "nothing to order", because the answer cannot be
+        // reached: a write inside an each body leaves two accesses with no order between rounds,
+        // and the commit refuses the graph before a pass reads this (`resources.cpp`,
+        // `orderIncomplete`). Measured: a comprehension whose body prints runs its three rounds
+        // under `std::nvm` and under `std::prl`, and `std::opt` is refused at the commit with
+        // "conflicting effects are not ordered ... in the body of an EACH" -- so no pipeline today
+        // drops or reorders that print.
+        //
+        // When an each with an ordered body becomes legal, this default and the two places below
+        // change together, or the answer moves in one place and stays in the others: the loop's
+        // `standsForRegion` arm here, `nodeStandsForItsRegion`
+        // (`src/kernel/runtime/graph_edges.cpp`, which names Brch and Loop by kind), and its
+        // compile-side twin (`src/compile/src/gir/builder_helpers.h`). The trigger is a pass that
+        // reads an each as a statement, or a commit that accepts an unordered write in a body.
         return false;
     }
 }

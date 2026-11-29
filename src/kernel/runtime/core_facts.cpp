@@ -276,6 +276,22 @@ std::optional<RegionEffects> computeRegionEffects(std::span<const Anchor> anchor
         effects.cond = effectwalk::ofRegion(program, &graph, view.condRegion());
         return effects;
     }
+    case GCNodeKind::Each: {
+        // An each runs its body, and its condition when a comprehension wrote an `if`; both are
+        // regions of this graph, so each field is that region's own summary exactly as the loop's
+        // are. An each without an `if` has no condition region (0), and a field for a region that
+        // is not there stays empty: reading region 0 would answer with the graph's own body.
+        const ControlRegions control(graph);
+        const uint32_t body = control.eachBodyOf(node);
+        const uint32_t cond = control.eachCondOf(node);
+        if (body != 0) {
+            effects.body = effectwalk::ofRegion(program, &graph, body);
+        }
+        if (cond != 0) {
+            effects.cond = effectwalk::ofRegion(program, &graph, cond);
+        }
+        return effects;
+    }
     default:
         // A node that runs no region has no answer here: an empty one would read as "asked, and
         // its regions have no effects" rather than "this node runs no regions".
