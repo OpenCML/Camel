@@ -45,8 +45,9 @@ function New-CamelRunName {
 
 # Whether a name is one New-CamelRunName could have made: date, time, pid and the four-character
 # tail. The directories under test/results/fetched are told apart from stray files by this, so the
-# format is written here once, next to the function that makes it.
-function Test-CamelRunName {
+# format is written here once, next to the function that makes it. It is not Test-CamelRunName: that
+# one only asks whether a name is safe to put in a path, and a run another tool named is still a run.
+function Test-CamelMadeRunName {
     [CmdletBinding()]
     param(
         [string]$Name
