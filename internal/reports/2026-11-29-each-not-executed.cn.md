@@ -51,3 +51,4 @@ func main() sync {
 
 不改 `src/`、不改 plan。本页还订正了上一页一句话（"连 `MARK` 都不打"），旧句保留在上一页，
 本页写明读数与订正理由。
+**已修、在本枝之外**：本缺口已由 `lane/rq1-repro` 的 **`66f6f5e2b0`** 修好（`[PASS] new_values.dropped_foreach_lambda 105.18 ms`；把该枝 gir 三文件退回 `66f6f5e2b0^` 即复现本页读数），**未合入 integration** ⇒ 尖上仍红，但**别再修一遍**。
