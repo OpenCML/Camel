@@ -145,7 +145,7 @@ func fuse_round_by_creation::<F>(f: F) => F! spelling sync {
 
 /// The greedy fusion: pairs the multiplications two at a time in the canonical order `nodes` gives
 /// and fuses the pairs that compute one product.
-/// @example (x: int): int => x * 2 + x * 2 ->greedy::fuse
+/// @example (func (x: int) => int { x * 2 + x * 2 })->greedy::fuse
 export func fuse::<F>(f: F) => F! when is_function::<F>() {
     return fuse_round(f)
 }
@@ -154,7 +154,7 @@ export func fuse::<F>(f: F) => F! when is_function::<F>() {
 /// created with. This is the counterfactual the acceptance compares `fuse` with, and it is what a
 /// pass must not do -- two programs that differ only in the order their statements were written in
 /// pair differently here. Reading the spelling is a capability, so the declaration writes it.
-/// @example (x: int): int => x * 2 + x * 2 ->greedy::fuse_by_creation
+/// @example (func (x: int) => int { x * 2 + x * 2 })->greedy::fuse_by_creation
 export func fuse_by_creation::<F>(f: F) => F! spelling when is_function::<F>() {
     return fuse_round_by_creation(f)
 }
