@@ -1,0 +1,13 @@
+# slow layer red table: the failing tests of the slow layer at ff9271069d (read-only; no code, plan or case changed)
+# layer = slow -- every row's test declares tier = "slow", and the fast-layer readings do not select them
+# reading time = 2026-11-29 11:33-11:55 (+08:00)
+# run = 20261129_113352_66276_cj19 (tip ff9271069d); repeat 20261129_115008_3532_5nfx and 20261129_115458_3532_jyby (same tree, per-name symmetric difference 0)
+# tip = ff9271069d19f88b1f073691cbde61c73b6b69f8 | binary built 2026-11-29T10:39:23+08:00 | tree merge-seat-2
+# repeat tip = 713e26b61d9e845bc7cd063f95d81f2a3f168ae4 | binary built 2026-11-29T11:32:41+08:00 | tree bang-suffix
+# summary = total 162, pass 150, fail 9, known failures 3
+plan	test	first_sentence	class	age_from	owner	budget
+modules.onnx	export_loop_for	[Error]: An error value reached the exit of 'main' without being handled: ExportUnsupported: operator ':range/to_range' has no ONNX lowering at opset 17 but receives a value that depends on the model input.	真红	44daab0065 (11-29 06:16, the C7 Model<F> migration)	ONNX export lane (its lowering/refusal path)	-
+modules.onnx	pass_export_equals_export_model	(export_fold)test/cases/modules/onnx/export_fold.cml:24:1: [Error]: No value was given for the parameter 'input' of 'main'.	真红	44daab0065 (11-29 06:16, the C7 Model<F> migration)	ONNX export lane: whether export should execute the program; if so, the case helper passes --arg input=...	-
+modules.onnx	ort_core_slice	negAll: export failed: has failed must be opened before the program ends: give a replacement with '!!', pass it on with '->', or take it apart with 'match ... case error e'. (name=RuntimeDiag::UnhandledError, code=0x04000051)	真红	44daab0065 (11-29 06:16, the C7 Model<F> migration)	ONNX export lane (refusal path and error values in the negative cases)	-
+exemplars	01_scalar_boundary	FAIL 01_scalar_boundary/dump -- stdout differs from expected/dump.agir.dot at line 46: got adds accesses="write ambient console" where the golden has none	记录红	8ee0b4d78d (11-29 07:10, agir writes accesses=; the golden last moved in 245d4f938e, 11-23)	record side: re-record with -UpdateGolden together with the fast-layer reds 02/05	-
+modules.onnx	resnetbn_train_step_export	resnetbn_train_step_export timed out on the first pass, failed again on re-run (load 23.11 25.30 24.18 (1m/5m/15m))	负载	today only (three runs at load ~26); no commit	test runner / merge seat: budget and load window, not a code red	budget (199 s budget, 267 s measured)
