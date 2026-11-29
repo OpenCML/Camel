@@ -64,3 +64,44 @@
 | 2 | `compile.stream.interval_loop_not_materialised` | 量具（待 `--jobs 1` 单跑定） | **要等一次读数** |
 | 3 | `graph_outline.outline_delivers…` | **未定，不猜** | 要等读数/合入 |
 | 4 | `graph_outline` golden `new_id=81` | 记录红（golden 编号） | **不会**（要 `--update-golden`） |
+---
+
+## 订正（按授权的单线程读数，`Jobs 1`）
+
+### #2 `compile.stream.interval_loop_not_materialised`：**改判为量具**（不是真缺陷）
+
+**整 plan 单跑**（`-Plan test/plans/feat/compile/stream.plan.toml -Tier fast -Jobs 1`）原文：
+
+```
+[FAIL] stream.interval_loop_not_materialised                   6.22 s
+[SUMMARY] total: 160, pass: 159, fail: 1
+RUN_EXIT=1
+```
+
+**该条单跑**（同 args、`Jobs 1`）：
+
+```
+[FAIL] lane.stream_interval                                    6.03 s
+[INFO] used 5960 ms of CPU against a 20000 ms timeout, below the 4x margin: the bound is the work's own time, not a bound (raise it with a stated reason, or make the test do less).
+[stdout] 2000000
+[stderr] (empty)
+[SUMMARY] total: 1, pass: 0, fail: 1
+```
+
+**改判**：**量具（时限余量口径）**。读数否掉了"真缺陷"：**stdout 就是期望的 `2000000`**、`stderr` 空，
+运行器**自己写着** FAIL 的来源是"用了 5960 ms 对 20000 ms 超时、**低于 4x 余量**"——即**门的余量规则**，
+不是程序给错了值。按你给的判据"FAIL ⇒ 真缺陷"**在这里被读数否掉**（这条 FAIL 不是行为 FAIL）。
+
+### #1 五条 pin 漂移：**归 `lane-arrangeable` 的位置刷新卡，本条不重复派**（附确切 plan 行号供其复用）
+
+| 诊断 | plan | 行号 | 期望前缀 → 实测行 |
+|---|---|---|---|
+| `PartialApplicationRefused` 族 | `test/plans/feat/consistency/partial_application.plan.toml` | **:87** `partial_application.err_argument_type` | `:4:` → **6** |
+| 同上 | 同上 | **:98** `partial_application.err_configured_twice` | `:5:` → **7** |
+| 同上 | 同上 | **:230** `partial_application.err_context_argument_name` | `:12:` → **14** |
+| 同上 | `test/plans/feat/consistency/generic_values.plan.toml` | **:76** `generic_values.err_no_context` | `:3:` → **5** |
+| 同上 | 同上 | **:87** `generic_values.err_each_waits` | `:4:` → **8** |
+
+（这五行可直接并进 `lane-arrangeable` 的"12 条诊断位置刷新"卡，省它再量一遍。）
+
+### #4 `graph_outline` golden：**归 golden 的所有者**（另派），本页不判。
