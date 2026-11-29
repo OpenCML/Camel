@@ -226,3 +226,26 @@ stdout 都失败：
 + 1 LOOP**；`9b32f66eab` 上没有重取——要补就补一次能取 stdout 的运行（或给一个 `-FetchFile` 还认的
 路径形状）。`test::region_effects` 只打 `REGION-FX …` 逐行、没有汇总计数行，所以不取 stdout 就没法在
 计划里断 11/1；`expect_stdout_matches`/`verify_js` 这两个字段在本仓计划里都还没有用例，我没拿它当试验田。
+
+### 属性读不出来的定位（这一轮读到哪）
+
+发布路径**不是**丢点：`src/kernel/runtime/graph.cpp:1419` 把
+`payload.attrs[planned.ref] = draft.nodeAttrs(planned.draftId)` 逐节点抄进发布图，
+`src/kernel/runtime/definitions.cpp:599` 在合并重复节点时 `attr::unite` 两个集合——
+没有"非系统键过滤"这一句。所以 `attrs=` 不出现只剩两个可疑处，都还没量：
+
+1. **打标签的节点不是被发布的那个**：`buildCollectedLoop` 在 `currGraph_`（可能是被调图）里给
+   `loopNode` 设属性，而区域节点（LOOP 的 body/cond）在发布/建区时可能按 `planned.ref` 重造，
+   属性落在草稿的另一个 id 上。
+2. **`single()`/`unite()` 对只有 `{.kind = ValueKind::Unit}` 的键**：`KeySpec` 的 `combine`/`merge`
+   缺省语义（"null: the inner value" / "equal values only"）在这个集合上是不是把值丢掉了。
+
+Lead 要求的"同一节点并列一个系统已注册键"的最小对比**这一轮没做成**：要在同一节点上放系统键，
+得先找到一个确实进 `attrs=` 的系统 tag 键（`role` 是单独一列、`numeric` 是权限路径），查它要再读
+`declareNodeTag` 的调用表，我这轮余量不够，没做完就不编结论。下一格从上面 1/2 里挑一条量。
+
+### 11 EACH + 1 LOOP：放弃 pin（按 Lead 的口径）
+
+`test::region_effects` **不打汇总行**，只逐区域打 `REGION-FX …`；逐行 pin 需要先看到那 12 行原文，
+而三次取 stdout 都 `FETCH_MISSING`（原文见上一节）。所以这个计数**不 pin**：它的最后一次可信读数是
+**`200fec68f2`：11 EACH + 1 LOOP**，现尖未重取。没有为此新增任何判据字段。
