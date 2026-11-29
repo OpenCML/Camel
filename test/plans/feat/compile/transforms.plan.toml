@@ -3634,3 +3634,15 @@ expect_exit = 0
 expect_output_contains = ["add library value=36.25 dL/db=[3.0, 6.0, 10.0]", "add engine value=36.25 dL/db=[3.0, 6.0, 10.0]", "add max_abs_diff library_vs_engine=0.000000000000e+00"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
+
+[[tests]]
+name = "matmul_transpose_nonuniform_cotangent"
+desc = "The cotangent of a product under a non-uniform seed, at every operand rank `matmul` takes and with no shape that hides a wrong spread: a row times a (3, 2) matrix, a (2, 3) matrix times a column, two matrices, and a row times a square matrix. `vjp` seeded with distinct numbers is compared with the engine's `with_grad` of the same weighted sum (squared gap 0.0) and with a central difference along an arbitrary direction. The outer product that goes to the other operand had its cotangent spread along the wrong axis, so a seed of 1 (every earlier case) and a square weight both answered correctly while a non-square weight raised a broadcast error and a non-uniform seed on a square one answered a wrong number"
+kind = "behavior"
+case = "../../../cases/compile/transforms/matmul_transpose_nonuniform_cotangent.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm"]
+expect_exit = 0
+expect_output_contains = ["nonuniform vector_times_matrix dL/dw=[[0.85, -3.4], [0.75, -3.0], [-0.65, 2.6]] engine_gap=0.000000e+00 dL/dx_gap=0.000000e+00", "nonuniform vector_times_matrix directional_ok=true", "nonuniform matrix_times_vector dL/dx=[[0.25, 0.125, -0.375], [-1.0, -0.5, 1.5]] engine_gap=0.000000e+00 dL/du_gap=0.000000e+00", "nonuniform matrix_times_vector directional_ok=true", "nonuniform matrix_times_matrix dL/dw=[[2.0, -1.875], [-8.0, -4.75], [5.5, 2.5]] engine_gap=0.000000e+00 dL/dx_gap=0.000000e+00", "nonuniform matrix_times_matrix directional_ok=true", "nonuniform square dL/dw=[[0.85, -3.4, 6.8], [0.75, -3.0, 6.0], [-0.65, 2.6, -5.2]] engine_gap=0.000000e+00", "nonuniform square directional_ok=true"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000
