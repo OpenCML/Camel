@@ -5,7 +5,7 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：334 页（`<日期>-<主题>.cn.md`）
+## 索引：335 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
@@ -18,6 +18,7 @@
 | 2026-11-29 | [`2026-11-29-autodiff-compositions-two-gaps.cn`](2026-11-29-autodiff-compositions-two-gaps.cn.md) — `compositions` 那 4 条红：两个缺口，不是“有意边界” |
 | 2026-11-29 | [`2026-11-29-backlog-open-rows.cn`](2026-11-29-backlog-open-rows.cn.md) — `internal/backlog.md` 还开着的行：一个能读的入口 |
 | 2026-11-29 | [`2026-11-29-backlog-without-a-reading.cn`](2026-11-29-backlog-without-a-reading.cn.md) — 无读数的行：**300 是旧口径的错数，正解 156** |
+| 2026-11-29 | [`2026-11-29-catch-up.cn`](2026-11-29-catch-up.cn.md) — 追平：03:30 以后进了什么、现在卡在哪、等你拍板的、论文要的读数 |
 | 2026-11-29 | [`2026-11-29-chain-and-editview-readings.cn`](2026-11-29-chain-and-editview-readings.cn.md) — 读数批：`compile.chain` 一条、`probe.editview` 整 plan（**只有一条红**） |
 | 2026-11-29 | [`2026-11-29-cml-cannot-print-a-range.cn`](2026-11-29-cml-cannot-print-a-range.cn.md) — `std::cml` 打印不出任何用 `..` 的程序 |
 | 2026-11-29 | [`2026-11-29-cml-drops-a-statement-if-whose-value-nothing-reads.cn`](2026-11-29-cml-drops-a-statement-if-whose-value-nothing-reads.cn.md) — `std::cml` 把「值没人读的 `if` 语句」整条丢掉：`users == 0` 那张区域种类表少了 `Join` |
