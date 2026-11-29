@@ -510,6 +510,25 @@ gc_node_ref_t buildLinearClosure(
     return value;
 }
 
+bool typeNeedsAShapeWitness(const camel::core::type::Type *type) {
+    if (type == nullptr || type->code() != camel::core::type::TypeCode::Array) {
+        return false;
+    }
+    const auto *const arrayType = tt::as_ptr<ArrayType>(const_cast<Type *>(type));
+    const std::span<const camel::core::type::ExtentForm> stated =
+        arrayType != nullptr ? arrayType->extents()
+                             : std::span<const camel::core::type::ExtentForm>();
+    if (stated.empty()) {
+        return true;
+    }
+    for (const camel::core::type::ExtentForm &form : stated) {
+        if (!form.evaluate({}).has_value()) {
+            return true;
+        }
+    }
+    return false;
+}
+
 std::vector<Residual>
 residualsOf(const rt::GCGraph &lifted, const rt::Program *program, std::string *why) {
     std::vector<Residual> residuals;
@@ -931,30 +950,8 @@ residualsOf(const rt::GCGraph &lifted, const rt::Program *program, std::string *
         {
             const size_t half =
                 lifted.funcType() != nullptr ? lifted.funcType()->normTypesCount() / 2 : 0;
-            // Only a parameter whose **type cannot state its own shape** needs the witness: an
-            // array with an extent the declaration does not evaluate (or with none at all). A
-            // scalar's zero, and an array whose extents are all written down, are the type's to
-            // answer, so the cut carries nothing extra for them -- the reading `residuals=0` still
-            // means what it meant for a body whose tangent depends on no input
-            // (`stop_gradient_gradient_through_the_library`).
             const auto wantsAWitness = [&](size_t parameter) -> bool {
-                Type *const type = lifted.funcType()->normTypeAt(parameter);
-                if (type == nullptr || type->code() != camel::core::type::TypeCode::Array) {
-                    return false;
-                }
-                const auto *const arrayType = tt::as_ptr<ArrayType>(const_cast<Type *>(type));
-                const std::span<const camel::core::type::ExtentForm> stated =
-                    arrayType != nullptr ? arrayType->extents()
-                                         : std::span<const camel::core::type::ExtentForm>();
-                if (stated.empty()) {
-                    return true;
-                }
-                for (const camel::core::type::ExtentForm &form : stated) {
-                    if (!form.evaluate({}).has_value()) {
-                        return true;
-                    }
-                }
-                return false;
+                return typeNeedsAShapeWitness(lifted.funcType()->normTypeAt(parameter));
             };
             for (size_t k = 0; k < half && k < ports.size(); ++k) {
                 if (!wantsAWitness(k)) {

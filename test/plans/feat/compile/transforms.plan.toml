@@ -3725,3 +3725,16 @@ expect_exit = 0
 expect_stdout_contains = ["keepdims sum numel_w=3 gap_w=0.000000e+00 directional_ok=true", "keepdims max numel_w=3 gap_w=0.000000e+00 directional_ok=true", "keepdims mean numel_w=3 gap_w=0.000000e+00 directional_ok=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
+
+[[tests]]
+name = "open_shape_loop_round_counts"
+desc = "A `float[...]` state and weight through `s' = tanh(s * e + w)` over a literal array of zero, one and three elements: the library's cotangent of `w` has three elements in every case and its squared gap to the engine's is 0.0, and the whole gradient matches a central difference. The weight's cotangent is a sum the loop carries across rounds, started at a zero of `w`'s own shape -- built from the value of `w` that the loop's cut carries beside the tape -- so a loop that runs no round answers three zeros and not the rank-zero zero (`numel_w=1`) it answered when the type, which states no extents, was all the walk had"
+kind = "behavior"
+case = "../../../cases/compile/transforms/open_shape_loop_round_counts.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["rounds=zero numel_w=3 gap_w=0.000000e+00 directional_ok=true", "rounds=one numel_w=3 gap_w=0.000000e+00 directional_ok=true", "rounds=three numel_w=3 gap_w=0.000000e+00 directional_ok=true"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000

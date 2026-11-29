@@ -497,6 +497,46 @@ bool buildTransposeMember(
             closurePorts.push_back(port);
             closurePortOf[ref] = port;
         }
+        // The witness of a parameter's shape: the closure port that stands for the parameter's
+        // own forward value, or invalid. The cut puts a parameter's value in the closure's prefix,
+        // in parameter order, ahead of every value the forward half computed, and it always puts
+        // there the value of a parameter whose type cannot state its shape. So the witness of
+        // parameter `at` is found by position among the closure entries of its own type: the one
+        // that stands j-th, where j counts the earlier parameters of that same type (all of which
+        // carry a witness, because the type does). A computed value of the same type stands after
+        // the prefix and is never reached. The type is compared before the witness is used, so a
+        // graph whose closure is not that shape yields none instead of a neighbour's length.
+        const auto shapeWitnessOfParameter = [&](size_t at) -> gc_node_ref_t {
+            const Type *const portType =
+                at < function->funcType()->normTypesCount() ? function->funcType()->normTypeAt(at)
+                                                            : nullptr;
+            if (portType == nullptr) {
+                return rt::kInvalidNodeRef;
+            }
+            const std::string wanted = portType->toString();
+            size_t earlier           = 0;
+            for (size_t q = 0; q < at; ++q) {
+                const Type *const other = function->funcType()->normTypeAt(q);
+                if (other != nullptr && other->toString() == wanted) {
+                    ++earlier;
+                }
+            }
+            size_t seen = 0;
+            for (const gc_node_ref_t witness : closureOf) {
+                const camel::runtime::GCNode *const witnessNode = function->node(witness);
+                const Type *const witnessType =
+                    witnessNode != nullptr ? witnessNode->dataType() : nullptr;
+                if (witnessType == nullptr || witnessType->toString() != wanted) {
+                    continue;
+                }
+                if (seen++ != earlier) {
+                    continue;
+                }
+                const auto witnessPort = closurePortOf.find(witness);
+                return witnessPort != closurePortOf.end() ? witnessPort->second : rt::kInvalidNodeRef;
+            }
+            return rt::kInvalidNodeRef;
+        };
         // The source's `with` parameters, as `with` ports of this graph: the value a call supplies,
         // read where the body read it. No cotangent is answered for one -- it is a constant of the
         // differentiation -- so these ports are reads only, and the answer tuple has no member for
@@ -4018,8 +4058,22 @@ bool buildTransposeMember(
                     const size_t componentAt = roundComponent + carriedCount + i;
                     Type *const componentType =
                         componentAt < componentTypes.size() ? componentTypes[componentAt] : nullptr;
-                    gc_node_ref_t componentZero =
-                        zeroOfSpaceOf(draft, componentType, rt::kInvalidNodeRef);
+                    // A sum carried for a parameter starts at a zero of that parameter's own
+                    // shape, built from the witness the cut carries -- so a loop that ran no round
+                    // answers the shape the parameter has.
+                    gc_node_ref_t componentZero = rt::kInvalidNodeRef;
+                    if (const std::optional<size_t> escapedParameter =
+                            parameterOwnValue(caught[i].first);
+                        escapedParameter.has_value()) {
+                        if (const gc_node_ref_t witness =
+                                shapeWitnessOfParameter(*escapedParameter);
+                            witness != rt::kInvalidNodeRef) {
+                            componentZero = zeroOfSpaceOf(draft, componentType, witness);
+                        }
+                    }
+                    if (componentZero == rt::kInvalidNodeRef) {
+                        componentZero = zeroOfSpaceOf(draft, componentType, rt::kInvalidNodeRef);
+                    }
                     if (componentZero == rt::kInvalidNodeRef && componentType != nullptr) {
                         componentZero = zeroOfType(componentType, componentType);
                         if (componentZero == rt::kInvalidNodeRef) {
@@ -4954,42 +5008,9 @@ bool buildTransposeMember(
                     // parameter `at`, as the shape witness of a zero -- and it is not a law's read
                     // of a value.
                     //
-                    // The cut puts a parameter's value in the closure's prefix, in parameter order,
-                    // ahead of every value the forward half computed, and it always puts the value
-                    // of a parameter whose type cannot state its shape there. So the witness of
-                    // parameter `at` is found by position among the closure entries of its own
-                    // type: the one that stands j-th, where j counts the earlier parameters of that
-                    // same type (all of which carry a witness, because the type does). A computed
-                    // value of the same type stands after the prefix and is never reached. The
-                    // type is compared before the witness is used, so a graph whose closure is not
-                    // that shape refuses by name instead of taking a neighbour's length.
-                    if (paramCount > 0 && at < paramCount && portType != nullptr) {
-                        const std::string wanted = portType->toString();
-                        size_t earlier           = 0;
-                        for (size_t q = 0; q < at; ++q) {
-                            const Type *const other = function->funcType()->normTypeAt(q);
-                            if (other != nullptr && other->toString() == wanted) {
-                                ++earlier;
-                            }
-                        }
-                        size_t seen = 0;
-                        for (const gc_node_ref_t witness : closureOf) {
-                            const camel::runtime::GCNode *const witnessNode =
-                                function->node(witness);
-                            const Type *const witnessType =
-                                witnessNode != nullptr ? witnessNode->dataType() : nullptr;
-                            if (witnessType == nullptr || witnessType->toString() != wanted) {
-                                continue;
-                            }
-                            if (seen++ != earlier) {
-                                continue;
-                            }
-                            if (const auto witnessPort = closurePortOf.find(witness);
-                                witnessPort != closurePortOf.end()) {
-                                zero = zeroOfSpaceOf(draft, space.space, witnessPort->second);
-                            }
-                            break;
-                        }
+                    if (const gc_node_ref_t witness = shapeWitnessOfParameter(at);
+                        witness != rt::kInvalidNodeRef) {
+                        zero = zeroOfSpaceOf(draft, space.space, witness);
                     }
                 }
                 if (zero == rt::kInvalidNodeRef) {

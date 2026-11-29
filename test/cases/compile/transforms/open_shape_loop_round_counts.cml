@@ -1,0 +1,92 @@
+// A loop whose state and weight are `float[...]` tensors, run for zero, one and three rounds (the
+// literal array iterated decides), through the library, the engine and a central difference.
+//
+// The weight `w` is read by every round, so its cotangent is a sum the loop carries and the loop
+// can run no round at all: the sum then has to be a zero of `w`'s own shape -- three elements here,
+// the shape of the value the cut carried -- and not a zero of some other shape. The squared gap to
+// the engine's answer is 0.0 and `numel` of the cotangent is checked for the shape itself, because
+// a rank-zero zero would also have a gap of 0.0 against a broadcast.
+//
+//     s' = tanh(s * e + w)   per round, e the round's element
+//
+//     camel test/cases/compile/transforms/open_shape_loop_round_counts.cml
+import { with_grad } from autodiff
+import { abs } from math
+import { numel, reshape, sum, tanh } from tensor
+import { vjp } from vjp
+
+func gap(a: float[...], b: float[...]) => float {
+    return sum((a - b) * (a - b))
+}
+
+/// The line one run prints: the library's cotangent of `w` against the engine's and the
+/// whole gradient against a central difference.
+func line(rounds: string, numel_w: int, gap_w: float, ok: bool) => string {
+    return `rounds={} numel_w={} gap_w={:.6e} directional_ok={}`->format<rounds, numel_w, gap_w, ok>
+}
+
+func net_zero(x: float[...], w: float[...]) => float[...] {
+    return loop s = x for e in [] as float[] do tanh(s * e + w)
+}
+
+func loss_zero(x: float[...], w: float[...], seed: float[...]) => float {
+    return sum(net_zero(x, w) * seed)
+}
+
+with <w: float[...]>
+func loss_w_zero(x: float[...], seed: float[...]) => float {
+    return sum(net_zero(x, w) * seed)
+}
+
+func net_one(x: float[...], w: float[...]) => float[...] {
+    return loop s = x for e in [0.5] as float[] do tanh(s * e + w)
+}
+
+func loss_one(x: float[...], w: float[...], seed: float[...]) => float {
+    return sum(net_one(x, w) * seed)
+}
+
+with <w: float[...]>
+func loss_w_one(x: float[...], seed: float[...]) => float {
+    return sum(net_one(x, w) * seed)
+}
+
+func net_three(x: float[...], w: float[...]) => float[...] {
+    return loop s = x for e in [0.5, -1.5, 2.0] as float[] do tanh(s * e + w)
+}
+
+func loss_three(x: float[...], w: float[...], seed: float[...]) => float {
+    return sum(net_three(x, w) * seed)
+}
+
+with <w: float[...]>
+func loss_w_three(x: float[...], seed: float[...]) => float {
+    return sum(net_three(x, w) * seed)
+}
+
+func main() sync {
+    let x = reshape<[2, 3]>([1.0, 2.0, -1.0, 0.5, -3.0, 2.0] as float[])
+    let w = [0.1, -0.2, 0.3] as float[...]
+    let seed = reshape<[2, 3]>([0.5, -2.0, 3.0, 0.25, 1.0, -0.75] as float[])
+    let dx = reshape<[2, 3]>([0.3, -1.0, 0.7, 1.0, 0.5, -0.25] as float[])
+    let dw = [2.0, -1.0, 0.5] as float[...]
+    let h = 0.00001
+
+    let (_, pullback_zero) = vjp(net_zero)(x, w)
+    let (cx_zero, cw_zero) = pullback_zero(seed)
+    let (_, ew_zero) = with_grad(loss_w_zero)<w>(x, seed)
+    let fd_zero = (loss_zero(x + dx * h, w + dw * h, seed) - loss_zero(x - dx * h, w - dw * h, seed)) / (2.0 * h)
+    println(line('zero', numel(cw_zero), gap(cw_zero, ew_zero), abs(fd_zero - (sum(cx_zero * dx) + sum(cw_zero * dw))) < 0.000001))
+
+    let (_, pullback_one) = vjp(net_one)(x, w)
+    let (cx_one, cw_one) = pullback_one(seed)
+    let (_, ew_one) = with_grad(loss_w_one)<w>(x, seed)
+    let fd_one = (loss_one(x + dx * h, w + dw * h, seed) - loss_one(x - dx * h, w - dw * h, seed)) / (2.0 * h)
+    println(line('one', numel(cw_one), gap(cw_one, ew_one), abs(fd_one - (sum(cx_one * dx) + sum(cw_one * dw))) < 0.000001))
+
+    let (_, pullback_three) = vjp(net_three)(x, w)
+    let (cx_three, cw_three) = pullback_three(seed)
+    let (_, ew_three) = with_grad(loss_w_three)<w>(x, seed)
+    let fd_three = (loss_three(x + dx * h, w + dw * h, seed) - loss_three(x - dx * h, w - dw * h, seed)) / (2.0 * h)
+    println(line('three', numel(cw_three), gap(cw_three, ew_three), abs(fd_three - (sum(cx_three * dx) + sum(cw_three * dw))) < 0.000001))
+}

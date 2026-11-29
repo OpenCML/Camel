@@ -144,6 +144,13 @@ std::vector<Residual> residualsOf(
     const camel::runtime::GCGraph &lifted, const camel::runtime::Program *program = nullptr,
     std::string *why = nullptr);
 
+/// Whether the cut has to carry the value of a parameter of this type, so that a zero of the
+/// parameter's shape can be built on the other side: an array with an extent its declaration does
+/// not evaluate, or with none at all. A scalar's zero, and an array whose extents are all written
+/// down, are the type's to answer. Both cuts (a straight line and a loop) put such a parameter's
+/// value in the closure's prefix, in parameter order, and the transposition finds it there.
+bool typeNeedsAShapeWitness(const camel::core::type::Type *type);
+
 /// Whether this graph answers the pair (value, tangent) that `split` cuts -- **by its content**, not by
 /// any record of where it came from. Two questions, both of them, because either one alone names a
 /// different class of functions:
