@@ -502,8 +502,9 @@ std::string ProgramEmitter::entryFunction(GCGraph *root, const Entry &entry) {
     // (design principles 9.8): the generated entry returns 0, and the exit code is only what
     // `exit(n)` gives (`run()` takes that from ExitRequest). A declared `T!` that failed is an
     // error nobody handled: reported on standard error, exit code 1
-    // (src/execute/entry_args.cpp, writeEntryResultTo). A declared value joins the program's
-    // output, as the command line prints it -- an `int` included, which is no exit code.
+    // (src/kernel/execute/entry_args.cpp, writeEntryResultTo, which is what the interpreter does
+    // with the same value). A declared value joins the program's output, as the command line
+    // prints it -- an `int` included, which is no exit code.
     const Type *type    = entry.main->view().funcType()->exitType();
     const bool declared = context_->entryResultDeclared();
     std::string body;
@@ -523,12 +524,12 @@ std::string ProgramEmitter::entryFunction(GCGraph *root, const Entry &entry) {
     }
     if (!declared || type == nullptr || isVoid(type)) {
         body += value == call ? std::format("    {};\n    return 0;\n", call) : "    return 0;\n";
-    } else if (
-        type->code() == TypeCode::Int32 || type->code() == TypeCode::Int64 ||
-        type->code() == TypeCode::Bool) {
-        // Status-like values stay off standard output; they are the function's value, not a code.
-        body += std::format("    (void)({});\n    return 0;\n", value);
     } else {
+        // Every declared type is written the same way, a number and a bool included: the value is
+        // the function's value and joins the program's output as `println` writes it (design
+        // principles 9.8 -- an `int` is no exit code, and `process::exit(n)` is the only thing
+        // that ends the program with another one). `rt::println` is the same rule table the
+        // interpreter's `printSlot` reads: a number as its digits, a bool as `true`/`false`.
         body += std::format("    rt::println({});\n    return 0;\n", value);
     }
     return std::format(
