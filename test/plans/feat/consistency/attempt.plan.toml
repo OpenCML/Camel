@@ -350,9 +350,9 @@ case = "../../../cases/consistency/attempt/bad_call_argument.cml"
 args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ArgumentsMismatch"
-expect_diagnostic_line = 9
+expect_diagnostic_line = 11
 expect_diagnostic_column = 27
-expect_output_contains = ["'(d: int) => int!'", "bad_call_argument.cml:9:27"]
+expect_output_contains = ["'(d: int) => int!'", "bad_call_argument.cml:11:27"]
 expect_output_not_contains = ["Segmentation fault", "dumped core"]
 
 # --- optimisation pipelines ---------------------------------------------------------------
