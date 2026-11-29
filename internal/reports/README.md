@@ -311,12 +311,13 @@
 - `pending-sum-axis-rank-1.cn.md` — 文件名里没有日期
 - `red-table-final-classification.cn.md` — 文件名里没有日期
 
-## 其余页：134 页（文件名不是 `<日期>-<主题>.cn.md`）
+## 其余页：135 页（文件名不是 `<日期>-<主题>.cn.md`）
 
 > 目录里的旧命名页。它们不在上面的两节里，但也不该只靠 `ls` 找，所以一并列出、不并入索引：
 > 索引的条数是 `.cn.md` 页数，这一节单独计数。
 
 - 2026-11-29 `2026-11-29-print-rerun-fidelity.md` — `std::cml` 打印→重跑：保真度实测账（2026-11-29）
+- 2026-11-29 `2026-11-29-printer-coverage-gaps.md` — `std::cml` 今天印不出来的构造：缺口清单（2026-11-29）
 - 2026-11-28 `2026-11-28-a-runtime-key-two-paths.md` — 同一个读，两条路：`t.\[k\]` 拒绝运行期键，`:op/access` / `:op/access_key` 接受
 - 2026-11-28 `2026-11-28-array-law-without-a-scalar-int.md` — 疑点查实：没有标量 `int`，就没有 `T=int` 的数组律
 - 2026-11-28 `2026-11-28-bisect-evidence.md` — 二分证据：promo64 那 6 条新红，各自落在哪一笔
