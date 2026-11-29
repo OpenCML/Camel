@@ -164,6 +164,9 @@ class Emitter {
     /// What the zero-chain fold did, for the export's own statistics (`prep_stats=true`): the
     /// number of `Add`s it dropped, the number of accumulators it dropped them into, and the
     /// `Add`s it left alone because a value on the chain may be a negative zero.
+    /// These counts are readable on the `onnx::export` pass with `prep_stats=true`; the
+    /// `export_model` operator does not forward `prep_stats` (its `with` parameters are `out`,
+    /// `dynamic_axes` and `target`), so a caller that wants them has to go through that pass.
     struct ZeroChainStats {
         size_t addsRemoved          = 0;
         size_t chainsFolded         = 0;
