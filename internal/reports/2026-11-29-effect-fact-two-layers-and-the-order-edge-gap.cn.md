@@ -229,17 +229,48 @@ ORDER 边”的代码不在它里面。
 W1 落地后它必须回到绿；`state:get` 变纯这件事落地后它仍必须绿。
 配套的语义正控仍是 §3 那张表：只读程序 `free=1`、上游有写的程序 `kept=1`。
 
-## 6 材料与口径
+## 6 尺子：`ref.write_then_read_is_kept`（已落地，改语义之前先有的那条）
+
+`test/plans/feat/compile/ref.plan.toml` 末尾新增一条 entry：拿
+`test/cases/compile/ref/refwrite_dead_arm.cml`（两个函数，各自的盒子都**先写后读**）跑
+`test::facts_compare`，断言普查里 `oper=state:get` 那一行 `free === 0`、`kept === nodes`、`nodes >= 2`。
+这是 §3 那张表的**答案形式**：某条写在值里，读就不能自由安排。
+
+三次读数（同一棵树、同一条命令 `-Plan test/plans/feat/compile/ref.plan.toml`）：
+
+| 读数 | 该文件 | 本 entry | 本 entry 的失败信息 |
+|---|---|---|---|
+| 基上（本页 §2 的 4 处改动**不在树里**） | `total 80, pass 80, fail 0`，`RUN_EXIT=0` | `[PASS]` | — |
+| 负控（把 §2 那 4 处改动用 `git apply` 贴回树、只跑这一个文件） | `total 80, pass 69, fail 11`，`RUN_EXIT=1` | `[FAIL]` | `no read of a box a write reaches is freely arrangeable: FACTS_COMPARE answers_row node_kind=oper oper=state:get nodes=2 free=2 kept=0 no_fact=0` |
+| 回滚 `src/` 后重跑 | `total 80, pass 80, fail 0` | `[PASS]` | — |
+
+所以这把尺子在基上绿、在那条会让顺序丢掉的改动下**红**、回滚后回绿——它量的正是"读还在不在写的前后"。
+负控跑完 `git checkout -- src/` 已经还原，树里只剩这条 plan 改动（§2 的 4 处仍然**未提交**）。
+
+§3 那张表的三行里只有第二行（上游有写 ⇒ `kept=1`）在基上是绿的，也只有它能写成断言：
+
+- **上游有写 ⇒ `kept=1`**：绿，能写。上面这条 entry 就是它。
+- **只读 ⇒ `free=1`**：基上是 `kept=1`（今天靠"`get` 不纯 + 可能故障"钉住），**这是纯度那件卡的目标态**，
+  现在写成断言就是一条必红；所以它留在 §3 的表里当目标，等那件卡落地时才成为断言。
+- **下游写 ⇒ `free=1`**：同上，基上是 `kept=1`，同属目标态。
+
+也就是说：**W1 的尺子已经有了，纯度那件的尺子要等纯度那件**。两者不要混在一张 entry 里，
+否则第一条语义改动一落地就会把另一条的断言推红。
+
+## 7 材料与口径
 
 - 改动 diff：`D:\Temp\efffact-attempt.diff`（135 行，4 个文件：`resource_semantics.h`、
-  `operator_record.h`、`operator_semantics.cpp`、`state/module.cpp`）。**未提交**，也不进树。
+  `operator_record.h`、`operator_semantics.cpp`、`state/module.cpp`）。**未提交**，也不进树；
+  负控用的 LF 版本在 `D:\Temp\efffact-attempt-lf.diff`（`git apply` 需要 LF，`Out-File` 存的是 CRLF）。
 - 探针（已删，不进树）：`test/cases/probe/efffact_read_only.cml`、`efffact_written.cml`、
   `efffact_written_upstream.cml`、`test/plans/probe/efffact.plan.toml`。
 - 读数日志：`D:\Temp\efffacts-base.txt`（18 条基线）、`D:\Temp\efffacts-after1.txt`（68）、
-  `D:\Temp\efffacts-rollback-clean.txt`（18，`[TREE] clean: 0 before, 0 after`）。
+  `D:\Temp\efffacts-rollback-clean.txt`（18，`[TREE] clean: 0 before, 0 after`）、
+  `D:\Temp\efffact-ruler-1.txt`（80/80）、`D:\Temp\efffact-ruler-neg.txt`（69/11）、
+  `D:\Temp\efffact-ruler-2.txt`（80/80）。
 - 口径：`pwsh -NoProfile -File internal/tools/camel-remote.ps1 -Path <tree> -Plan
   'test/plans/feat/compile,test/plans/feat/linear,test/plans/feat/trans' -Tier fast -Jobs 8 -NoGpuWatch
   -QueueOnTreeLock`；每次读数带 `[provenance] tip <sha> | binary built …`；`dirty` 不为 0 的读数不当读数用
   （回滚后第一次读数是 `dirty: 1`（宿主 ccache），重取了一次 `dirty: 0` 的那条才是这里的数）。
 - 结论：这件**不推进实现**（决策者裁定 C）；真正要做的下一件是 W1（+W2 一并定），
-  它的规格是 §5，验收是 §5.3 的两条判据。
+  它的规格是 §5，验收是 §5.3 的两条判据；其中"边还在不在"那一半可跑，§6 已落地。
