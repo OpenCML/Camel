@@ -58,6 +58,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "nested_function_value.jit"
+tier = "slow"
 desc = "A function that captures a name, called directly and also used as a value; the value used to lack the captures and the run crashed (progen F25) (jit)"
 kind = "behavior"
 case = "../../../cases/compile/function_values/nested_function_value.cml"
@@ -84,6 +85,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "nested_function_value.prl"
+tier = "slow"
 desc = "A function that captures a name, called directly and also used as a value; the value used to lack the captures and the run crashed (progen F25) (prl)"
 kind = "behavior"
 case = "../../../cases/compile/function_values/nested_function_value.cml"
@@ -152,6 +154,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "return_named_function.jit"
+tier = "slow"
 desc = "A function named after return is returned as its function value; it used to be an internal error without a position (progen F31) (jit)"
 kind = "behavior"
 case = "../../../cases/compile/function_values/return_named_function.cml"
@@ -173,6 +176,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "return_named_function.prl"
+tier = "slow"
 desc = "A function named after return is returned as its function value; it used to be an internal error without a position (progen F31) (prl)"
 kind = "behavior"
 case = "../../../cases/compile/function_values/return_named_function.cml"
@@ -240,6 +244,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "let_named_function.jit"
+tier = "slow"
 desc = "let g = f binds the function value of f, which a lambda can capture; the capture used to be rejected (progen F33) (jit)"
 kind = "behavior"
 case = "../../../cases/compile/function_values/let_named_function.cml"
@@ -263,6 +268,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "let_named_function.prl"
+tier = "slow"
 desc = "let g = f binds the function value of f, which a lambda can capture; the capture used to be rejected (progen F33) (prl)"
 kind = "behavior"
 case = "../../../cases/compile/function_values/let_named_function.cml"
@@ -352,6 +358,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "captured_var_in_two_arms.jit"
+tier = "slow"
 desc = "A call writes a `var` and both arms of an `if` read it: the one access node was made in the arm the first reader stood in, so the graph broke the branch-arm invariant (progen A3) (jit). Same carrier as the other two: the module's `var`, since a captured name cannot be assigned (0x03000213)."
 kind = "behavior"
 case = "../../../cases/compile/function_values/captured_var_in_two_arms.cml"

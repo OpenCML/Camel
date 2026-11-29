@@ -57,6 +57,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "same_resource_order.jit"
+tier = "slow"
 desc = "Two `println` calls in one body print in the order they are written (`9` then `0`), and a call whose callee prints keeps its place between them (`1`, `2`, `3`) (jit)."
 kind = "behavior"
 case = "../../../cases/linear/runtime/same_resource_order.cml"
@@ -75,6 +76,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "same_resource_order.opt_nvm"
+tier = "slow"
 desc = "Two `println` calls in one body print in the order they are written (`9` then `0`), and a call whose callee prints keeps its place between them (`1`, `2`, `3`) (std::opt, then nvm)."
 kind = "behavior"
 case = "../../../cases/linear/runtime/same_resource_order.cml"
@@ -127,6 +129,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "same_resource_order_call.jit"
+tier = "slow"
 desc = "A call whose callee prints is ordered with the `println` calls beside it: `1`, `2`, `3` (jit)."
 kind = "behavior"
 case = "../../../cases/linear/runtime/same_resource_order_call.cml"
@@ -144,6 +147,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "same_resource_order_call.opt_nvm"
+tier = "slow"
 desc = "A call whose callee prints is ordered with the `println` calls beside it: `1`, `2`, `3` (std::opt, then nvm)."
 kind = "behavior"
 case = "../../../cases/linear/runtime/same_resource_order_call.cml"

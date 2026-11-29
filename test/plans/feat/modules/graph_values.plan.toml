@@ -88,6 +88,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "grad_expanded_by_macro_leaves_loss_and_its_callers_fvm"
+tier = "slow"
 desc = "As above, executed by the bytecode VM."
 kind = "behavior"
 case = "../../../cases/modules/graph_values/grad_holders.cml"

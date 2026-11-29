@@ -196,6 +196,7 @@ timeout_ms = 12000
 
 [[tests]]
 name = "combined.jit"
+tier = "slow"
 desc = "The forms in a struct field, as array elements, combined (`int?!`), as `void!`, returned by a lambda, in a `var` and an annotated `let`: through `std::jit`."
 kind = "behavior"
 case = "../../../cases/compile/tagged/combined.cml"
@@ -224,6 +225,7 @@ timeout_ms = 12000
 
 [[tests]]
 name = "combined.prl"
+tier = "slow"
 desc = "The forms in a struct field, as array elements, combined (`int?!`), as `void!`, returned by a lambda, in a `var` and an annotated `let`: through `std::prl`."
 kind = "behavior"
 case = "../../../cases/compile/tagged/combined.cml"
@@ -252,6 +254,7 @@ timeout_ms = 12000
 
 [[tests]]
 name = "combined.inline_nvm"
+tier = "slow"
 desc = "The forms in a struct field, as array elements, combined (`int?!`), as `void!`, returned by a lambda, in a `var` and an annotated `let`: through `std::cxx::inline std::nvm`."
 kind = "behavior"
 case = "../../../cases/compile/tagged/combined.cml"
@@ -398,6 +401,7 @@ timeout_ms = 12000
 
 [[tests]]
 name = "pipeline.fallible.fvm"
+tier = "slow"
 desc = "The `T!` program gives the same result through `std::fvm`."
 kind = "behavior"
 case = "../../../cases/compile/tagged/fallible.cml"
@@ -428,6 +432,7 @@ timeout_ms = 12000
 
 [[tests]]
 name = "pipeline.nullable.fvm"
+tier = "slow"
 desc = "The `T?` program gives the same result through `std::fvm`."
 kind = "behavior"
 case = "../../../cases/compile/tagged/nullable.cml"
@@ -462,6 +467,7 @@ timeout_ms = 12000
 
 [[tests]]
 name = "pipeline.jit"
+tier = "slow"
 desc = "The program over both tagged forms gives the same result through `std::jit`."
 kind = "behavior"
 case = "../../../cases/compile/tagged/pipelines.cml"
@@ -489,6 +495,7 @@ timeout_ms = 12000
 
 [[tests]]
 name = "pipeline.fallible.jit"
+tier = "slow"
 desc = "The `T!` program gives the same result through `std::jit`."
 kind = "behavior"
 case = "../../../cases/compile/tagged/fallible.cml"
@@ -519,6 +526,7 @@ timeout_ms = 12000
 
 [[tests]]
 name = "pipeline.nullable.jit"
+tier = "slow"
 desc = "The `T?` program gives the same result through `std::jit`."
 kind = "behavior"
 case = "../../../cases/compile/tagged/nullable.cml"
@@ -553,6 +561,7 @@ timeout_ms = 12000
 
 [[tests]]
 name = "pipeline.prl"
+tier = "slow"
 desc = "The program over both tagged forms gives the same result through `std::prl`."
 kind = "behavior"
 case = "../../../cases/compile/tagged/pipelines.cml"
@@ -580,6 +589,7 @@ timeout_ms = 12000
 
 [[tests]]
 name = "pipeline.fallible.prl"
+tier = "slow"
 desc = "The `T!` program gives the same result through `std::prl`."
 kind = "behavior"
 case = "../../../cases/compile/tagged/fallible.cml"
@@ -610,6 +620,7 @@ timeout_ms = 12000
 
 [[tests]]
 name = "pipeline.nullable.prl"
+tier = "slow"
 desc = "The `T?` program gives the same result through `std::prl`."
 kind = "behavior"
 case = "../../../cases/compile/tagged/nullable.cml"
@@ -644,6 +655,7 @@ timeout_ms = 12000
 
 [[tests]]
 name = "pipeline.opt_nvm"
+tier = "slow"
 desc = "The program over both tagged forms gives the same result through `std::opt std::nvm`."
 kind = "behavior"
 case = "../../../cases/compile/tagged/pipelines.cml"
@@ -671,6 +683,7 @@ timeout_ms = 12000
 
 [[tests]]
 name = "pipeline.fallible.opt_nvm"
+tier = "slow"
 desc = "The `T!` program gives the same result through `std::opt std::nvm`."
 kind = "behavior"
 case = "../../../cases/compile/tagged/fallible.cml"
@@ -701,6 +714,7 @@ timeout_ms = 12000
 
 [[tests]]
 name = "pipeline.opt_fvm"
+tier = "slow"
 desc = "The program over both tagged forms gives the same result through `std::opt std::fvm`."
 kind = "behavior"
 case = "../../../cases/compile/tagged/pipelines.cml"
@@ -728,6 +742,7 @@ timeout_ms = 12000
 
 [[tests]]
 name = "pipeline.inline_nvm"
+tier = "slow"
 desc = "The program over both tagged forms gives the same result through `std::cxx::inline std::nvm`."
 kind = "behavior"
 case = "../../../cases/compile/tagged/pipelines.cml"
@@ -755,6 +770,7 @@ timeout_ms = 12000
 
 [[tests]]
 name = "pipeline.fallible.inline_nvm"
+tier = "slow"
 desc = "The `T!` program gives the same result through `std::cxx::inline std::nvm`."
 kind = "behavior"
 case = "../../../cases/compile/tagged/fallible.cml"
@@ -785,6 +801,7 @@ timeout_ms = 12000
 
 [[tests]]
 name = "pipeline.nullable.inline_nvm"
+tier = "slow"
 desc = "The `T?` program gives the same result through `std::cxx::inline std::nvm`."
 kind = "behavior"
 case = "../../../cases/compile/tagged/nullable.cml"
@@ -819,6 +836,7 @@ timeout_ms = 12000
 
 [[tests]]
 name = "pipeline.inline_fvm"
+tier = "slow"
 desc = "The program over both tagged forms gives the same result through `std::cxx::inline std::fvm`."
 kind = "behavior"
 case = "../../../cases/compile/tagged/pipelines.cml"
@@ -846,6 +864,7 @@ timeout_ms = 12000
 
 [[tests]]
 name = "pipeline.fold_nvm"
+tier = "slow"
 desc = "The program over both tagged forms gives the same result through `std::cxx::fold std::nvm`."
 kind = "behavior"
 case = "../../../cases/compile/tagged/pipelines.cml"
@@ -873,6 +892,7 @@ timeout_ms = 12000
 
 [[tests]]
 name = "pipeline.cse_dce_nvm"
+tier = "slow"
 desc = "The program over both tagged forms gives the same result through `std::cxx::cse std::cxx::dce std::nvm`."
 kind = "behavior"
 case = "../../../cases/compile/tagged/pipelines.cml"
@@ -900,6 +920,7 @@ timeout_ms = 12000
 
 [[tests]]
 name = "pipeline.macro_opt_fvm"
+tier = "slow"
 desc = "The program over both tagged forms gives the same result through `std::macro std::opt std::fvm`."
 kind = "behavior"
 case = "../../../cases/compile/tagged/pipelines.cml"
@@ -927,6 +948,7 @@ timeout_ms = 12000
 
 [[tests]]
 name = "pipeline.inline_opt_jit"
+tier = "slow"
 desc = "The program over both tagged forms gives the same result through `std::cxx::inline std::opt std::jit`."
 kind = "behavior"
 case = "../../../cases/compile/tagged/pipelines.cml"

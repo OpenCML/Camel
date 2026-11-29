@@ -37,6 +37,7 @@ expect_stdout_starts_with = "checking\nbig\n4\n2\ntail\nthen\nolder\n1 1\n5\n9\n
 
 [[tests]]
 name = "if_without_else.statement.inline"
+tier = "slow"
 desc = "The same program through std::cxx::inline, std::fvm."
 kind = "behavior"
 case = "../../../cases/consistency/if_without_else/statement.cml"
@@ -46,6 +47,7 @@ expect_stdout_starts_with = "checking\nbig\n4\n2\ntail\nthen\nolder\n1 1\n5\n9\n
 
 [[tests]]
 name = "if_without_else.statement.inline_opt"
+tier = "slow"
 desc = "The same program through std::cxx::inline, std::opt, std::jit."
 kind = "behavior"
 case = "../../../cases/consistency/if_without_else/statement.cml"

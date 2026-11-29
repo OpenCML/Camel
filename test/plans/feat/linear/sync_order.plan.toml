@@ -37,6 +37,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "sync_block_order.jit"
+tier = "slow"
 desc = "A sync block runs its expressions in written order: as an arm ending in a value, nested in a sync block, with a multi-name let, as a lambda body. Pipeline: std::jit."
 kind = "behavior"
 case = "../../../cases/linear/runtime/sync_block_order.cml"
@@ -53,6 +54,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "sync_block_order.tf"
+tier = "slow"
 desc = "A sync block runs its expressions in written order: as an arm ending in a value, nested in a sync block, with a multi-name let, as a lambda body. Pipeline: std::prl."
 kind = "behavior"
 case = "../../../cases/linear/runtime/sync_block_order.cml"
@@ -69,6 +71,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "sync_block_order.inline"
+tier = "slow"
 desc = "A sync block runs its expressions in written order: as an arm ending in a value, nested in a sync block, with a multi-name let, as a lambda body. Pipeline: std::cxx::inline."
 kind = "behavior"
 case = "../../../cases/linear/runtime/sync_block_order.cml"
@@ -85,6 +88,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "sync_block_order.specialize"
+tier = "slow"
 desc = "A sync block runs its expressions in written order: as an arm ending in a value, nested in a sync block, with a multi-name let, as a lambda body. Pipeline: std::cxx::specialize."
 kind = "behavior"
 case = "../../../cases/linear/runtime/sync_block_order.cml"
@@ -101,6 +105,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "sync_block_order.devirtualize"
+tier = "slow"
 desc = "A sync block runs its expressions in written order: as an arm ending in a value, nested in a sync block, with a multi-name let, as a lambda body. Pipeline: std::cxx::devirtualize."
 kind = "behavior"
 case = "../../../cases/linear/runtime/sync_block_order.cml"
@@ -117,6 +122,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "sync_block_order.fold"
+tier = "slow"
 desc = "A sync block runs its expressions in written order: as an arm ending in a value, nested in a sync block, with a multi-name let, as a lambda body. Pipeline: std::cxx::fold."
 kind = "behavior"
 case = "../../../cases/linear/runtime/sync_block_order.cml"
@@ -133,6 +139,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "sync_block_order.cse"
+tier = "slow"
 desc = "A sync block runs its expressions in written order: as an arm ending in a value, nested in a sync block, with a multi-name let, as a lambda body. Pipeline: std::cxx::cse."
 kind = "behavior"
 case = "../../../cases/linear/runtime/sync_block_order.cml"
@@ -149,6 +156,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "sync_block_order.dce"
+tier = "slow"
 desc = "A sync block runs its expressions in written order: as an arm ending in a value, nested in a sync block, with a multi-name let, as a lambda body. Pipeline: std::cxx::dce."
 kind = "behavior"
 case = "../../../cases/linear/runtime/sync_block_order.cml"
@@ -165,6 +173,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "sync_block_order.opt"
+tier = "slow"
 desc = "A sync block runs its expressions in written order: as an arm ending in a value, nested in a sync block, with a multi-name let, as a lambda body. Pipeline: std::opt."
 kind = "behavior"
 case = "../../../cases/linear/runtime/sync_block_order.cml"
@@ -181,6 +190,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "sync_block_order.macro"
+tier = "slow"
 desc = "A sync block runs its expressions in written order: as an arm ending in a value, nested in a sync block, with a multi-name let, as a lambda body. Pipeline: std::macro."
 kind = "behavior"
 case = "../../../cases/linear/runtime/sync_block_order.cml"
@@ -197,6 +207,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "sync_block_order.macro_inline"
+tier = "slow"
 desc = "A sync block runs its expressions in written order: as an arm ending in a value, nested in a sync block, with a multi-name let, as a lambda body. Pipeline: std::macro std::cxx::inline."
 kind = "behavior"
 case = "../../../cases/linear/runtime/sync_block_order.cml"
@@ -213,6 +224,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "sync_block_order.macro_specialize"
+tier = "slow"
 desc = "A sync block runs its expressions in written order: as an arm ending in a value, nested in a sync block, with a multi-name let, as a lambda body. Pipeline: std::macro std::cxx::specialize."
 kind = "behavior"
 case = "../../../cases/linear/runtime/sync_block_order.cml"
@@ -229,6 +241,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "sync_block_order.macro_devirtualize"
+tier = "slow"
 desc = "A sync block runs its expressions in written order: as an arm ending in a value, nested in a sync block, with a multi-name let, as a lambda body. Pipeline: std::macro std::cxx::devirtualize."
 kind = "behavior"
 case = "../../../cases/linear/runtime/sync_block_order.cml"
@@ -245,6 +258,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "sync_block_order.macro_fold"
+tier = "slow"
 desc = "A sync block runs its expressions in written order: as an arm ending in a value, nested in a sync block, with a multi-name let, as a lambda body. Pipeline: std::macro std::cxx::fold."
 kind = "behavior"
 case = "../../../cases/linear/runtime/sync_block_order.cml"
@@ -261,6 +275,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "sync_block_order.macro_cse"
+tier = "slow"
 desc = "A sync block runs its expressions in written order: as an arm ending in a value, nested in a sync block, with a multi-name let, as a lambda body. Pipeline: std::macro std::cxx::cse."
 kind = "behavior"
 case = "../../../cases/linear/runtime/sync_block_order.cml"
@@ -277,6 +292,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "sync_block_order.macro_dce"
+tier = "slow"
 desc = "A sync block runs its expressions in written order: as an arm ending in a value, nested in a sync block, with a multi-name let, as a lambda body. Pipeline: std::macro std::cxx::dce."
 kind = "behavior"
 case = "../../../cases/linear/runtime/sync_block_order.cml"
@@ -293,6 +309,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "sync_block_order.macro_opt"
+tier = "slow"
 desc = "A sync block runs its expressions in written order: as an arm ending in a value, nested in a sync block, with a multi-name let, as a lambda body. Pipeline: std::macro std::opt."
 kind = "behavior"
 case = "../../../cases/linear/runtime/sync_block_order.cml"
@@ -309,6 +326,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "sync_block_order.all_6"
+tier = "slow"
 desc = "A sync block runs its expressions in written order: as an arm ending in a value, nested in a sync block, with a multi-name let, as a lambda body. Pipeline: std::cxx::inline std::cxx::specialize std::cxx::devirtualize std::cxx::fold std::cxx::cse std::cxx::dce."
 kind = "behavior"
 case = "../../../cases/linear/runtime/sync_block_order.cml"
@@ -325,6 +343,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "sync_block_order.all_macro_9"
+tier = "slow"
 desc = "A sync block runs its expressions in written order: as an arm ending in a value, nested in a sync block, with a multi-name let, as a lambda body. Pipeline: std::macro std::cxx::inline std::cxx::specialize std::cxx::devirtualize std::cxx::fold std::cxx::cse std::cxx::dce std::opt std::opt."
 kind = "behavior"
 case = "../../../cases/linear/runtime/sync_block_order.cml"
@@ -341,6 +360,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "sync_block_order.opt_fvm"
+tier = "slow"
 desc = "A sync block runs its expressions in written order: as an arm ending in a value, nested in a sync block, with a multi-name let, as a lambda body. Pipeline: std::opt std::fvm."
 kind = "behavior"
 case = "../../../cases/linear/runtime/sync_block_order.cml"
@@ -357,6 +377,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "sync_block_order.opt_jit"
+tier = "slow"
 desc = "A sync block runs its expressions in written order: as an arm ending in a value, nested in a sync block, with a multi-name let, as a lambda body. Pipeline: std::opt std::jit."
 kind = "behavior"
 case = "../../../cases/linear/runtime/sync_block_order.cml"
@@ -373,6 +394,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "sync_block_order.opt_tf"
+tier = "slow"
 desc = "A sync block runs its expressions in written order: as an arm ending in a value, nested in a sync block, with a multi-name let, as a lambda body. Pipeline: std::opt std::prl."
 kind = "behavior"
 case = "../../../cases/linear/runtime/sync_block_order.cml"
@@ -389,6 +411,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "sync_block_order.inline_fvm"
+tier = "slow"
 desc = "A sync block runs its expressions in written order: as an arm ending in a value, nested in a sync block, with a multi-name let, as a lambda body. Pipeline: std::cxx::inline std::fvm."
 kind = "behavior"
 case = "../../../cases/linear/runtime/sync_block_order.cml"
@@ -405,6 +428,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "sync_block_order.inline_jit"
+tier = "slow"
 desc = "A sync block runs its expressions in written order: as an arm ending in a value, nested in a sync block, with a multi-name let, as a lambda body. Pipeline: std::cxx::inline std::jit."
 kind = "behavior"
 case = "../../../cases/linear/runtime/sync_block_order.cml"
@@ -421,6 +445,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "sync_block_order.inline_tf"
+tier = "slow"
 desc = "A sync block runs its expressions in written order: as an arm ending in a value, nested in a sync block, with a multi-name let, as a lambda body. Pipeline: std::cxx::inline std::prl."
 kind = "behavior"
 case = "../../../cases/linear/runtime/sync_block_order.cml"
@@ -437,6 +462,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "sync_block_order.specialize_jit"
+tier = "slow"
 desc = "A sync block runs its expressions in written order: as an arm ending in a value, nested in a sync block, with a multi-name let, as a lambda body. Pipeline: std::cxx::specialize std::jit."
 kind = "behavior"
 case = "../../../cases/linear/runtime/sync_block_order.cml"
@@ -453,6 +479,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "sync_block_order.macro_opt_jit"
+tier = "slow"
 desc = "A sync block runs its expressions in written order: as an arm ending in a value, nested in a sync block, with a multi-name let, as a lambda body. Pipeline: std::macro std::opt std::jit."
 kind = "behavior"
 case = "../../../cases/linear/runtime/sync_block_order.cml"
@@ -469,6 +496,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "sync_block_order.macro_opt_tf"
+tier = "slow"
 desc = "A sync block runs its expressions in written order: as an arm ending in a value, nested in a sync block, with a multi-name let, as a lambda body. Pipeline: std::macro std::opt std::prl."
 kind = "behavior"
 case = "../../../cases/linear/runtime/sync_block_order.cml"

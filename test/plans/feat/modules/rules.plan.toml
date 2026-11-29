@@ -27,6 +27,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "rules.two_way_refused"
+tier = "slow"
 desc = "A rule from <=> given to rewrite is an error value, RuleTwoWay, that names the rule: the pass fails with it, and the error value reaches the exit unhandled, so the program does not run."
 kind = "negative"
 case = "../../../cases/modules/rules/target.cml"
@@ -40,6 +41,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "rules.saturate_and_extract"
+tier = "slow"
 desc = "simplify::saturated saturates both ways (swap rules included) and extracts by node count inside one Camel pass: the same operators as the greedy rewrite, the program prints what it printed."
 kind = "behavior"
 case = "../../../cases/modules/rules/target.cml"
@@ -50,6 +52,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "rules.saturation_alone_needs_an_extraction"
+tier = "slow"
 desc = "simplify::tabled only saturates: the program has values with several writings, and a pass that does not know them (counts::report) gets PassNeedsExtraction instead of the program."
 kind = "negative"
 case = "../../../cases/modules/rules/target.cml"
@@ -60,6 +63,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "rules.saturation_then_the_extract_pass"
+tier = "slow"
 desc = "With `rewrite::extract cost=rules::nodes` after the saturation, the program is back to one writing per value and runs: the cost is a function value the pipeline names."
 kind = "behavior"
 case = "../../../cases/modules/rules/target.cml"
@@ -71,6 +75,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "rules.saturation_then_the_pipeline_refuses"
+tier = "slow"
 desc = "A saturated program given to a back end is not extracted by the pipeline: there is no default cost, so the driver stops with PassNeedsExtraction and names the extraction to put before the back end."
 kind = "negative"
 case = "../../../cases/modules/rules/target.cml"
@@ -152,6 +157,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "rules.pair_law_no_instance_says_the_body_reason"
+tier = "slow"
 desc = "`why_not` asked about a value of a type no instance of a two-parameter law can hold answers with the reason the *body* gave -- here the string value of `pair_target.cml`'s `greet`, whose `-` takes no string -- and not with how many type parameters the rule takes. The question gives one value, so the type tuples that could hold it are the pairs of the registered types with a `string` at either position, and the answer names the first of them that did not come about. Before this, the maker answered `it takes 2 type parameter(s), and it was asked for 1`, which says nothing about the law."
 kind = "behavior"
 case = "../../../cases/modules/rules/pair_target.cml"
@@ -244,6 +250,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "rules.library_simplify"
+tier = "slow"
 desc = "rules::simplify, the library pass, folds x*3 + x*5 and ((x+0)*3)*2 as std::cxx::algebra does, and the program prints what it printed."
 kind = "behavior"
 case = "../../../cases/modules/rules/target.cml"
@@ -254,6 +261,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "rules.library_saturate_all"
+tier = "slow"
 desc = "rules::saturate_all saturates with every rule of the library, the rearranging ones included, and extracts the smallest writing: the same operators."
 kind = "behavior"
 case = "../../../cases/modules/rules/target.cml"
@@ -274,6 +282,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "rules.multiset_folds_constants_written_apart"
+tier = "slow"
 desc = "The same read for a law over two constants: `(x + c1) + c2` folds the sum written with the constants apart from the variable and with the variable between them, since the order of a commutative sum is the matcher's business, not the law's. A three-term sum of one variable and two constants is reachable by exchanging operands alone (the variable is always next to a constant), so this guard pins the outcome of all three writings, and the guard that carries the rest of a sum is the one that needs the association read."
 kind = "behavior"
 case = "../../../cases/modules/rules/multiset_target.cml"
@@ -294,6 +303,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "rules.multiset_keeps_a_term_no_law_names"
+tier = "slow"
 desc = "The read is complete or it is not a match: the coefficient law without a parameter for the rest of the sum leaves `a*3 + z + a*5` alone, since `z` is a term of the chain that no pattern names and dropping it would change the value. A multiset match that cannot cover the whole chain is refused."
 kind = "behavior"
 case = "../../../cases/modules/rules/multiset_target.cml"
@@ -304,6 +314,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "rules.multiset_leaves_a_float_chain_alone"
+tier = "slow"
 desc = "The read follows the operator's declaration: a float sum is commutative and not exactly associative, so no law may read `a*3.0 + z + a*5.0` as one chain of three terms -- the same coefficient law with a rest parameter fires on the int shapes and leaves the float one at two products. The float neutral law still reads each written `x + -0.0` where the program wrote it."
 kind = "behavior"
 case = "../../../cases/modules/rules/multiset_target.cml"
@@ -314,6 +325,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "rules.multiset_keeps_the_effect_a_dropped_factor_runs"
+tier = "slow"
 desc = "A rewrite keeps every effect the program runs (design principles 9.7): `x * 0 => 0` fires on `a * 0` and not on `effectful(a) * 0`, whose other factor runs a call that prints. The counts show the product that stayed, and the program prints the call."
 kind = "behavior"
 case = "../../../cases/modules/rules/multiset_target.cml"
@@ -324,6 +336,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "rules.store_merges_the_writings_of_one_chain"
+tier = "slow"
 desc = "The canonical form is also the store's key: with no rule at all, saturation and extraction already leave one addition for `(a + b) + (b + a)` and one chain for `((a + b) + c) + (a + (b + c))`, because the same-operator terms of an exactly associative chain are one multiset. The same two writings over floats stay apart, where only the exchange of two terms is exact."
 kind = "behavior"
 case = "../../../cases/modules/rules/multiset_target.cml"
@@ -375,6 +388,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "rules.when_in_saturation"
+tier = "slow"
 desc = "saturate applies a rule with a condition to the writings whose match passes it, and the extraction brings the program back to one writing: the same values as the greedy rewrite."
 kind = "behavior"
 case = "../../../cases/modules/rules/when_target.cml"
@@ -682,6 +696,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "rules.typed_laws_keep_the_answer"
+tier = "slow"
 desc = "The typed laws change the writings, not the answers: the target prints the same nine lines before and after `rules::simplify`, on the interpreter, the byte-code VM and the parallel scheduler. The values include INT_MIN through the neutral and negation laws, the wrapping combines and folds, a NaN and an infinity as inputs to the guard-rejected laws, and a subnormal double that the exact-doubling guard rejects."
 kind = "behavior"
 case = "../../../cases/modules/rules/typed_target.cml"
@@ -694,6 +709,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "rules.typed_library_also_covers_int64"
+tier = "slow"
 desc = "`rules::simplify` is the whole library, so on the same four-type target it rewrites all four combines, including the `int` and `float` ones; the typed passes above then show that the new laws are the missing element types, not a replacement."
 kind = "behavior"
 case = "../../../cases/modules/rules/typed_cross.cml"
@@ -839,6 +855,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "rules.tensor_saturation_keeps_values"
+tier = "slow"
 desc = "The tensor saturation (both ways, including the i64 distribution over tensor add) rewrites the same program to writings that still compute the values of the program as written: the point of a two-way law is that either direction is the same value."
 kind = "behavior"
 case = "../../../cases/modules/rules/tensor_target.cml"
@@ -872,6 +889,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "rules.strict_saturation_runs"
+tier = "slow"
 desc = "The strict saturation, the two-way pass with the same policy parameter, runs and preserves the values of the program."
 kind = "behavior"
 case = "../../../cases/modules/rules/strict_target.cml"
@@ -937,6 +955,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "rules.seq_reverse_order"
+tier = "slow"
 desc = "The same two stages in the other order: bump_ten matches nothing (its own probe round), bump_one applies once, so the count is 1 and the result is 6. seq did not reorder the stages to find a match."
 kind = "behavior"
 case = "../../../cases/modules/rules/schedule_target.cml"
@@ -948,6 +967,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "rules.first_takes_the_first_stage_that_rewrites"
+tier = "slow"
 desc = "first tries the stages in the written order and stops at the first that rewrites: with [int_add_zero, bump_one] the zero law wins (order(5) is 5), with the two stages swapped bump_one wins (6). Both are 1 rewrite; the difference is the choice, not the count."
 kind = "behavior"
 case = "../../../cases/modules/rules/schedule_target.cml"
@@ -959,6 +979,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "rules.first_choice_order"
+tier = "slow"
 desc = "The choice with the stages swapped: the bump rule is stage 0, so it rewrites and the zero law is not tried; the result is 6."
 kind = "behavior"
 case = "../../../cases/modules/rules/schedule_target.cml"
@@ -970,6 +991,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "rules.repeat_counts_rounds"
+tier = "slow"
 desc = "repeat applies one round at a time, so a rule that matches again every round fires exactly once per round: the step rule on x+0 for 5 rounds gives x+5 with rewrites=5 and rounds=5. An engine loop hidden inside repeat (or a round applied twice) would show a different count."
 kind = "behavior"
 case = "../../../cases/modules/rules/schedule_target.cml"
@@ -981,6 +1003,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "rules.repeat_honours_the_budget"
+tier = "slow"
 desc = "repeat with a budget of 2 makes 2 rounds and 2 rewrites (x+2, prints 7): the budget is rounds, not calls of a pass that would run to a fixpoint."
 kind = "behavior"
 case = "../../../cases/modules/rules/schedule_target.cml"
@@ -992,6 +1015,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "rules.alternate_alternates_rounds"
+tier = "slow"
 desc = "alternate runs one round of each stage per pair, a then b, so three pairs of step (+1) and step_ten (+10) give +33 with rewrites=6 and rounds=6: a pairwise schedule, not one stage to a fixpoint before the other."
 kind = "behavior"
 case = "../../../cases/modules/rules/schedule_target.cml"
@@ -1003,6 +1027,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "rules.until_reads_the_predicate_before_a_round"
+tier = "slow"
 desc = "until reads its predicate before each round: a predicate that is already true stops the schedule before the first round, so the program is unchanged (5), rewrites=0 and rounds=0. A scheduler that applied one round before checking would print 6 and rewrites=1."
 kind = "behavior"
 case = "../../../cases/modules/rules/schedule_target.cml"
@@ -1014,6 +1039,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "rules.until_honours_the_budget"
+tier = "slow"
 desc = "until with a predicate that never holds and a budget of 2 makes two rounds (rewrites=2, x+2, prints 7)."
 kind = "behavior"
 case = "../../../cases/modules/rules/schedule_target.cml"
@@ -1025,6 +1051,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "rules.a_rule_set_that_must_not_fire"
+tier = "slow"
 desc = "A rule set whose rules match nothing (the product-by-zero law on a program with no product) applies 0 rewrites, makes the one probe round that proves the fixpoint, and leaves the program as it was (5). The count is pinned so a scheduler cannot claim a rewrite it did not make."
 kind = "behavior"
 case = "../../../cases/modules/rules/schedule_target.cml"
@@ -1036,6 +1063,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "rules.untypeable_pattern_is_refused"
+tier = "slow"
 desc = "A rule whose left side calls a user function cannot be a pattern: the application refuses it with the error value RuleInvalid, naming the rule and the term, and the program does not run. This is the refusal, not a crash and not a silent skip."
 kind = "negative"
 case = "../../../cases/modules/rules/schedule_target.cml"
@@ -1140,6 +1168,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "rules.explain_says_nothing_matched"
+tier = "slow"
 desc = "A rule set that matches nothing: the record says in words that no rewrite matched and the program is unchanged, instead of printing an empty step table. The run still counts one round, the round that proved the fixpoint."
 kind = "behavior"
 case = "../../../cases/modules/rules/explain_target.cml"
@@ -1152,6 +1181,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "rules.explain_refuses_a_run_without_attribution"
+tier = "slow"
 desc = "The record is optional: a run made without `explain: true` pays nothing and keeps nothing, so `explain_all` refuses it with `NoAttribution` and the name of the parameter that would have recorded it, rather than answering with an empty log."
 kind = "negative"
 case = "../../../cases/modules/rules/explain_target.cml"
@@ -1165,6 +1195,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "rules.explain_chains_forward"
+tier = "slow"
 desc = "The record answers how supplied rules connected these two values: `explain(r, a, b)` prints the shortest chain between the addition the input had and the addition that replaced it, one step with its rule, round and graph, and nothing else of the record."
 kind = "behavior"
 case = "../../../cases/modules/rules/explain_target.cml"
@@ -1177,6 +1208,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "rules.explain_chain_through_a_rewritten_value"
+tier = "slow"
 desc = "`x + 0` became `x + 1` and then `x + 2`: the chain between the input addition and the final one has two steps and names the intermediate `%4`, a value the final program no longer has. A chain that skipped it would not be a chain, and a chain that stopped at the first step would not connect the two values."
 kind = "behavior"
 case = "../../../cases/modules/rules/explain_target.cml"
@@ -1199,6 +1231,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "rules.explain_chain_reads_backwards"
+tier = "slow"
 desc = "The same pair asked from the final value to the input one: each step is read against its direction and marked `(backwards)`, and the chain still names both rewrites, in reverse order of the schedule. Reading a chain backwards must not invent a rewrite that never happened in that direction."
 kind = "behavior"
 case = "../../../cases/modules/rules/explain_target.cml"
@@ -1219,6 +1252,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "rules.explain_refuses_unconnected_values"
+tier = "slow"
 desc = "A value no rewrite made (the parameter of `f`) and the addition a rewrite produced: no chain connects them, and `explain` refuses it with `NoChain` and says what it looked for, rather than printing an empty chain that would read as `equal`."
 kind = "behavior"
 case = "../../../cases/modules/rules/explain_target.cml"
@@ -1232,6 +1266,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "rules.why_not_names_the_operator_mismatch"
+tier = "slow"
 desc = "`why_not` answers the other question 8.7 names: why a rule did not fire at a value. `mul_zero` at an addition: the pattern writes `:op/mul_l` where the value is `:op/add_l`, and the answer names both."
 kind = "behavior"
 case = "../../../cases/modules/rules/explain_target.cml"
@@ -1243,6 +1278,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "rules.why_not_names_the_false_condition"
+tier = "slow"
 desc = "`add_zero_when` matches the addition `x + 0` and its condition is false: the answer says the left side matched, names the values it bound, and says the condition is false. It must not stop at `the pattern does not match`, which would be wrong."
 kind = "behavior"
 case = "../../../cases/modules/rules/explain_target.cml"
@@ -1254,6 +1290,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "rules.why_not_reports_the_rule_that_fired"
+tier = "slow"
 desc = "At a value the rule did make, `why_not` does not answer `no chain`: it says the rule fired, in which round, in which graph, and from which value, so a user asking the wrong rule at the right value gets a correction rather than a silence."
 kind = "behavior"
 case = "../../../cases/modules/rules/explain_target.cml"
@@ -1460,6 +1497,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "rules.generic_law_instance_is_read_out_for_another_law"
+tier = "slow"
 desc = "The same read-out from the other side: at the float value the float law rewrote, `why_not` for the integer law names the instance that did fire there, `add_minus_zero<float>`. The two laws are separate rules with separate instances, and the answer to a question about one of them names the other rather than staying silent."
 kind = "behavior"
 case = "../../../cases/modules/rules/generic_target.cml"
@@ -1471,6 +1509,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "rules.generic_law_no_instance_is_said_by_why_not"
+tier = "slow"
 desc = "A type the law cannot be written for costs nothing but a remembered attempt: the string value of `generic_target.cml`'s `greet` is not an operator the integer pattern has, the failed instantiation reports nothing where it happens (the run ends at exit 0 with its program intact), and `why_not` repeats the verdict the body gave -- not a phrase the maker guessed about it ."
 kind = "behavior"
 case = "../../../cases/modules/rules/generic_target.cml"
@@ -1482,6 +1521,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "rules.generic_literal_is_instantiated_for_the_type_that_holds_it"
+tier = "slow"
 desc = "A literal inside a generic rule's body takes its type where the body is instantiated, so `cancel_wide_addend` -- the wide addend cancels, asked of every integer type -- is a rule for the `int` sites of `generic_target.cml` and has no instance for the `i32` one. The proof of the run names the instance the `int` site was rewritten by (`cancel_wide_addend<int>`), and nothing of the attempt that the narrow type cannot have reaches the program: the run ends at exit 0 and the program still prints what it printed."
 kind = "behavior"
 case = "../../../cases/modules/rules/generic_target.cml"
@@ -1494,6 +1534,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "rules.generic_literal_refusal_is_what_why_not_repeats"
+tier = "slow"
 desc = "The reason a generic rule has no instance is the verdict the body gave, not a phrase the maker guessed: `i32` satisfies `is_integer` and has `+` and `-`, so the pattern is writable there -- what is not is the literal `3000000000`, which the body refuses where it is instantiated. The refusal reports nothing where it happens (the run ends at exit 0 with its program intact) and `why_not` repeats it ."
 kind = "behavior"
 case = "../../../cases/modules/rules/generic_target.cml"

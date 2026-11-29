@@ -36,6 +36,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "constant_fault_untaken.fold_simplify_fvm"
+tier = "slow"
 desc = "The warning is given once per expression in a pipeline: std::cxx::fold and then std::opt (which runs fold again in every round) print one line, and the program runs as without passes on FastVM."
 kind = "behavior"
 case = "../../../cases/opt/generic/fold_constant_fault.cml"
@@ -52,6 +53,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "constant_fault_untaken.simplify_jit"
+tier = "slow"
 desc = "std::opt alone: one warning, 7, exit 0 on the JIT."
 kind = "behavior"
 case = "../../../cases/opt/generic/fold_constant_fault.cml"
@@ -69,6 +71,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "constant_fault_untaken.inline_no_fold"
+tier = "slow"
 desc = "A pipeline without fold (std::cxx::inline) says nothing: the warning belongs to the pass that would have folded the expression."
 kind = "behavior"
 case = "../../../cases/opt/generic/fold_constant_fault.cml"
@@ -117,6 +120,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "constant_fault_reached.simplify_fvm"
+tier = "slow"
 desc = "The same under std::opt on FastVM: unchanged behaviour, one warning."
 kind = "behavior"
 case = "../../../cases/opt/generic/fold_constant_fault_reached.cml"
@@ -135,6 +139,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "constant_fault_reached.json"
+tier = "slow"
 desc = "With --diag-format json the warning is one JSON array on stderr (severity Warn, stage pass:std::cxx::fold, the position of the division), and stdout is the program's output followed by the error array, which holds the error only."
 kind = "behavior"
 case = "../../../cases/opt/generic/fold_constant_fault_reached.cml"

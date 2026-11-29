@@ -158,6 +158,7 @@ verify_script = '''
 
 [[tests]]
 name = "control_data.ctrl.left"
+tier = "slow"
 case = "../../../cases/opt/generic/control_data_paths.cml"
 args = ["${case}","--arg","x=2","--arg","flag=true","std::macro","std::cxx::devirtualize","std::cxx::inline","std::cxx::order","${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
@@ -170,6 +171,7 @@ verify_script = '''
 
 [[tests]]
 name = "control_data.ctrl.right"
+tier = "slow"
 case = "../../../cases/opt/generic/control_data_paths.cml"
 args = ["${case}","--arg","x=2","--arg","flag=false","std::macro","std::cxx::devirtualize","std::cxx::inline","std::cxx::order","${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
@@ -182,6 +184,7 @@ verify_script = '''
 
 [[tests]]
 name = "control_data.opt.left"
+tier = "slow"
 case = "../../../cases/opt/generic/control_data_paths.cml"
 args = ["${case}","--arg","x=2","--arg","flag=true","std::macro","std::opt","${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
@@ -194,6 +197,7 @@ verify_script = '''
 
 [[tests]]
 name = "control_data.opt.right"
+tier = "slow"
 case = "../../../cases/opt/generic/control_data_paths.cml"
 args = ["${case}","--arg","x=2","--arg","flag=false","std::macro","std::opt","${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]

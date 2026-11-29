@@ -39,6 +39,9 @@ order = 1011
 tier = "fast"
 tags = ["feat", "compile", "effects", "state", "ref"]
 
+# The entries that run under `--gc-stress` or `--gc-check` are in the slow layer: they guard that no raw
+# pointer is held across a safepoint while the collector moves objects.
+
 [defaults]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000
@@ -316,6 +319,7 @@ verify_script = '''
 
 [[tests]]
 name = "ref.content_survives_collection"
+tier = "slow"
 desc = "A reference keeps its content across collections, including a value written into the box after the box's handle was promoted. The box is a C++ object the collector does not walk, so this is what its own root is for; under `--gc-stress` and `--gc-check verify=both,poison` a missing root reads a wrong value here."
 kind = "behavior"
 case = "../../../cases/compile/ref/ref_content_survives.cml"
@@ -335,6 +339,7 @@ verify_script = '''
 
 [[tests]]
 name = "ref.boxes_are_counted"
+tier = "slow"
 desc = "A box's whole lifetime is a count, so the count is read: `--gc-check foreign` prints the blocks made, released and still live when the program stops. A thousand boxes are made and one is kept. The case holds the runtime to the arithmetic -- every box counted (`created` >= 1001), each block released or live and counted once (`created` = `released` + `live`), and the exit releasing exactly what was live (`disposed` = `live`) -- and not to one number: `released` is what a running collection freed, and the backends do not agree on it (an interpreter may still reach a box through the frame that made it)."
 kind = "behavior"
 case = "../../../cases/compile/ref/ref_boxes_are_counted.cml"
@@ -377,6 +382,7 @@ verify_script = '''
 
 [[tests]]
 name = "ref.boxes_loop_ten"
+tier = "slow"
 desc = "The same place makes ten boxes, one per element of a range, and each is dead when its element is done. `--gc-check foreign` reads the counters at exit: the boxes went (`released` >= 1) and the ones still counted are not the range's (`live` <= 10). `ref.boxes_loop_thousand` is the same program over a range a hundred times longer, and its `live` is read beside this one's: a mechanism that never freed anything while the program ran would answer the longer range with a hundred times more live blocks."
 kind = "behavior"
 case = "../../../cases/compile/ref/ref_boxes_loop_ten.cml"
@@ -414,6 +420,7 @@ verify_script = '''
 
 [[tests]]
 name = "ref.boxes_loop_thousand"
+tier = "slow"
 desc = "The same program as `ref.boxes_loop_ten` over a range a hundred times longer: a thousand boxes made in one place, one per element, dead when the element is done. The judgement is the pair of readings: `live` here must be the size of `live` there (not a hundred times it) while the thousand are released (`released` >= 900), because a box is freed when its last handle goes and the element's handle goes with the element."
 kind = "behavior"
 case = "../../../cases/compile/ref/ref_boxes_loop_thousand.cml"
@@ -459,6 +466,7 @@ verify_script = '''
 # flags is not a reading. `live` is what the collector left, not what the count gave back.
 [[tests]]
 name = "ref.boxes_made_per_call_ten"
+tier = "slow"
 desc = "`live` = 0 is not reached and not asserted: a call makes a box and drops it, ten times over, and 2 blocks are still counted at exit (3 on nvm), because the handle count does not follow the holders yet. What this entry asserts instead: `created` >= 11, `created` = `released` + `live`, `live` <= 3, `disposed` = `live`. Its pair `ref.boxes_made_per_call_thousand` is the same program over a range a hundred times longer and reads the same size, so the number of live blocks does not follow the number of calls whose boxes are over."
 kind = "behavior"
 case = "../../../cases/compile/ref/ref_boxes_made_per_call_ten.cml"
@@ -497,6 +505,7 @@ verify_script = '''
 
 [[tests]]
 name = "ref.boxes_made_per_call_thousand"
+tier = "slow"
 desc = "`live` = 0 is not reached and not asserted: the same program as `ref.boxes_made_per_call_ten` over a range a hundred times longer, and 2 blocks are still counted at exit (3 on nvm). What this entry asserts instead: `created` >= 1001, `created` = `released` + `live`, `live` <= 3, `disposed` = `live` -- a thousand calls leave behind what ten left behind, not a hundred times more."
 kind = "behavior"
 case = "../../../cases/compile/ref/ref_boxes_made_per_call_thousand.cml"
@@ -705,6 +714,7 @@ verify_script = '''
 
 [[tests]]
 name = "ref.foreach_gives_back"
+tier = "slow"
 desc = "A `foreach` whose element function captures a reference: `r`'s last use is the operator's position, so the plan lays its give-back row there (`PLAN_REF_MARKED main at 6 node 5 gives 3` and three `PLAN_REF_ENTRIES main at 6 give` rows, the captured handle among them packed). Read without `--gc-stress`, all four back ends release the one box the program made while it ran (`created=1 counted=1 released=1 live=0 disposed=0`); std::fvm and std::jit read `released=0 live=1 disposed=1` before the operator call site was one function."
 kind = "behavior"
 case = "../../../cases/compile/ref/ref_foreach_gives_back.cml"
@@ -752,6 +762,7 @@ verify_script = '''
 
 [[tests]]
 name = "ref.reduce_takes_its_initial"
+tier = "slow"
 desc = "A `reduce` whose `initial` is a reference and whose element function returns its accumulator unchanged: the value the node makes *is* the box, so the plan's give-back row at the operator's position (`PLAN_REF_MARKED main at 5 node 4 gives 1`, one `PLAN_REF_ENTRIES main at 5 give` row) must not release what the node's own value took over. Read without `--gc-stress`, all four back ends print the box's content and release it while they run (`released=1 live=0`); std::nvm and std::prl answered `state.get: the value is not a reference` when the row was run as well."
 kind = "behavior"
 case = "../../../cases/compile/ref/ref_reduce_takes_its_initial.cml"
@@ -849,6 +860,7 @@ verify_script = '''
 '''
 [[tests]]
 name = "ref.counted_sites_are_a_diagnostic"
+tier = "slow"
 desc = "The plan's counted sites are a diagnostic, not a program's output. The five entries above assert they are absent from stdout on every back end; this entry is the half that says the absence is a channel and not a deletion -- the same case run with the log's `RefSites` scope asked for prints one `PLAN_REF_SITES` line per site, on stderr, in the diagnostic's own shape, and prints none of them on stdout. Without this entry `sites < 0` would also hold for a dump that was simply removed, which is why the two are read together."
 kind = "behavior"
 case = "../../../cases/compile/ref/ref_boxes_loop_ten.cml"

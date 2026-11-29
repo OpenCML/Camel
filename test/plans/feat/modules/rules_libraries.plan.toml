@@ -119,6 +119,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "rules.accuracy_scalar_values"
+tier = "slow"
 desc = "After `rules::accuracy` the naive scalar forms print the accurate operators' values: `log(1 + 1e-300)` is 1e-300 and `exp(1e-300) - 1` is 1e-300, where the naive forms printed 0."
 kind = "behavior"
 case = "../../../cases/modules/rules/accuracy_scalar_target.cml"
@@ -146,6 +147,7 @@ tier = "slow"
 
 [[tests]]
 name = "rules.accuracy_scalar_guards"
+tier = "slow"
 desc = "The scalar rules do not match `log(2 + x)` or `exp(x) - 2`: four rewrites (each family law's f64 and f32 instance), the two guarded functions keep their two operators and their values."
 kind = "behavior"
 case = "../../../cases/modules/rules/accuracy_scalar_target.cml"

@@ -40,6 +40,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "regions.dot_clusters"
+tier = "slow"
 desc = "std::gir_regions and std::rgir_regions draw the regions of a graph as clusters inside the cluster of its function; std::gir and std::rgir draw the same graph without them."
 kind = "behavior"
 case = "../../../cases/opt/generic/arm_tail_gate.cml"
@@ -51,6 +52,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "regions.dot_default_unchanged"
+tier = "slow"
 desc = "Without the regions option the dump has no region cluster."
 kind = "behavior"
 case = "../../../cases/opt/generic/arm_tail_gate.cml"
@@ -62,6 +64,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "regions.exec_plan"
+tier = "slow"
 desc = "test::exec_plan prints the order the back ends run a graph in, with the region of each node and the entry and tail of each arm of its branches: the program has a BRCH with both arms."
 kind = "behavior"
 case = "../../../cases/opt/generic/arm_tail_gate.cml"

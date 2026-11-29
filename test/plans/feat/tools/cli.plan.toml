@@ -12,6 +12,7 @@ desc = "Every camel command that compiles or loads the program reports the diagn
 
 [[tests]]
 name = "cli.inspect_gct_reports_a_failed_build"
+tier = "slow"
 desc = "`inspect --gct` exits 1 and reports the diagnostics, with no construction tree, when the tree itself could not be built (an import of a missing module, a declaration module that exists and fails to load); a healthy program, a library, and errors found only after the tree is built (a semantic error, a later type error) still dump it, and a combined `--gct --gir` dump prints neither."
 kind = "behavior"
 tool = "node"
@@ -24,6 +25,7 @@ timeout_ms = 120000
 
 [[tests]]
 name = "cli.failed_program_paths"
+tier = "slow"
 desc = "run, check and --timeit all exit 1 on a semantic error, a missing import, an import that does not compile and a declaration module that fails to load; a failed --timeit run names the iteration and prints the diagnostics but no elapsed time and no summary, and an unknown pass is a failed iteration too."
 kind = "behavior"
 tool = "node"

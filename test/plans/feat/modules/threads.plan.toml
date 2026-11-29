@@ -42,6 +42,7 @@ expect_stdout_exact = "threads=4 expected=4\n"
 
 [[tests]]
 name = "count.default_hardware"
+tier = "slow"
 desc = "Without `-t` the pool reports the hardware concurrency: the program compares `num_threads()` with `process.cpu_count()`, the same machine, and fails if they differ."
 kind = "behavior"
 case = "../../../cases/modules/tensor/thread_count.cml"
@@ -96,6 +97,7 @@ expect_stdout_exact = "threads=4 expected=4\n"
 
 [[tests]]
 name = "count.timeit_cli_four"
+tier = "slow"
 desc = "`-t 4` reaches the pool a `--timeit` run uses: with `--timeit std::prl/1` the program still reports `num_threads()` 4, not the machine's core count."
 kind = "behavior"
 case = "../../../cases/modules/tensor/thread_count.cml"
@@ -157,6 +159,7 @@ compare_fields = ["exit_code", "stdout_normalized"]
 
 [[tests]]
 name = "values.cli_eight"
+tier = "slow"
 desc = "The same reduction and GEMM at `-t 8` are bit-identical to the run at `-t 1`. The product stays on the canonical algorithm (33M multiply-adds, below the library's 2^30 shape threshold), which splits its output tiles over the pool and keeps every accumulator's order, so the relation is exact equality at every thread count, not a tolerance."
 kind = "differential"
 case = "../../../cases/modules/tensor/thread_values.cml"
@@ -190,6 +193,7 @@ compare_fields = ["exit_code", "stdout_normalized"]
 
 [[tests]]
 name = "gemm_budget.cli_one"
+tier = "slow"
 desc = "At `-t 1` the whole-work product runs one library call on one thread and the batch of four takes one thread per call: `gemm_threads` reports 1, `gemm_library_threads` 1, for both."
 kind = "behavior"
 case = "../../../cases/modules/tensor/gemm_threads.cml"
@@ -209,6 +213,7 @@ assert(Number(m[5]) === (m[7] === 'cblas' ? 1 : 0), 'the batched product reports
 
 [[tests]]
 name = "gemm_budget.cli_four"
+tier = "slow"
 desc = "At `-t 4` the whole-work product splits over four pool chunks, each a one-thread library call: `gemm_threads` reports 4 and `gemm_library_threads` 1, while the batch's calls take one thread each."
 kind = "behavior"
 case = "../../../cases/modules/tensor/gemm_threads.cml"
@@ -228,6 +233,7 @@ assert(Number(m[5]) === (m[7] === 'cblas' ? 1 : 0), 'the batched product reports
 
 [[tests]]
 name = "gemm_budget.cli_eight"
+tier = "slow"
 desc = "At `-t 8` the whole-work product splits over eight pool chunks, each a one-thread library call, while the batch's calls take one each: the pool's number is what ran, not a cap."
 kind = "behavior"
 case = "../../../cases/modules/tensor/gemm_threads.cml"
@@ -247,6 +253,7 @@ assert(Number(m[5]) === (m[7] === 'cblas' ? 1 : 0), 'the batched product reports
 
 [[tests]]
 name = "gemm_budget.cli_sixteen"
+tier = "slow"
 desc = "At `-t 16` the whole-work product splits over sixteen pool chunks, each a one-thread library call, and every batch chunk is one thread: one budget, one pool, and the library's width reported separately."
 kind = "behavior"
 case = "../../../cases/modules/tensor/gemm_threads.cml"
@@ -281,6 +288,7 @@ expect_stdout_exact = "thread_pools threads=1 budget=1\n"
 
 [[tests]]
 name = "pools.cli_four"
+tier = "slow"
 desc = "`-t 4` has four threads: the caller and three pool workers, and no library pool."
 kind = "behavior"
 case = "../../../cases/modules/tensor/thread_pools.cml"
@@ -290,6 +298,7 @@ expect_stdout_exact = "thread_pools threads=4 budget=4\n"
 
 [[tests]]
 name = "pools.cli_eight"
+tier = "slow"
 desc = "`-t 8` has eight threads: the caller and seven pool workers, and no library pool."
 kind = "behavior"
 case = "../../../cases/modules/tensor/thread_pools.cml"
@@ -299,6 +308,7 @@ expect_stdout_exact = "thread_pools threads=8 budget=8\n"
 
 [[tests]]
 name = "pools.cli_sixteen"
+tier = "slow"
 desc = "`-t 16` has sixteen threads: the caller and fifteen pool workers. A library pool would put the count above the budget, which is the failure this case pins."
 kind = "behavior"
 case = "../../../cases/modules/tensor/thread_pools.cml"
@@ -311,6 +321,7 @@ expect_stdout_exact = "thread_pools threads=16 budget=16\n"
 # budget, whichever of the two numbers is larger.
 [[tests]]
 name = "pools.cli_three"
+tier = "slow"
 desc = "`-t 3` has three threads: the caller and two pool workers, so the count follows the budget and not the machine's width."
 kind = "behavior"
 case = "../../../cases/modules/tensor/thread_pools.cml"
@@ -323,6 +334,7 @@ expect_stdout_exact = "thread_pools threads=3 budget=3\n"
 # budget on the command line.
 [[tests]]
 name = "inspect.tokens"
+tier = "slow"
 desc = "`inspect -T` prints the entry's token stream, not the run's thread pool: the token of the leading comment and of the first `import`, and no thread line."
 kind = "behavior"
 case = "../../../cases/modules/tensor/thread_pools.cml"

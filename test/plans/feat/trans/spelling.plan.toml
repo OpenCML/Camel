@@ -11,6 +11,7 @@ tags = ["feat", "trans", "graph", "canonical", "effects"]
 
 [[tests]]
 name = "canonical_pairing"
+tier = "slow"
 desc = "`greedy::fuse`, a greedy fusion written in Camel, pairs the multiplications of a graph two at a time in the order `nodes` gives and fuses a pair into one node when the two compute the same product. The same program in two writings -- two statements swapped, every local renamed -- goes through it once each, and the two results are one canonical form (`std::jgir canonical=true`, compared byte for byte, both hashes printed). The counterfactual kept beside it, `greedy::fuse_by_creation`, is the same pairing read against `creation_id`; it declares `spelling` because it reads the number a node was created with, and the two writings then part as two graphs. A body that reads `name` and declares nothing is refused with `SpellingNotDeclared`."
 kind = "behavior"
 tool = "python"

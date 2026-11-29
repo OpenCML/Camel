@@ -9,6 +9,7 @@ desc = "What the modules of this repository register: every operator declares wh
 
 [[tests]]
 name = "registry.purity_declared"
+tier = "slow"
 desc = "No operator of a module of this repository is left without a purity declaration (design principles 3.3), and the ones that read a clock, a random generator, the environment or a file are not declared pure. The assignment operators are declared state and not effectful: this case used to require `:op/assn` and `:op/assn_owned` in the effectful list, and the rule (design principles 3.1, 3.5) makes a write to a `var` a value and not an effect, so the list asks for state now."
 kind = "behavior"
 case = "../../../cases/modules/stdlib/registry_all.cml"
@@ -66,6 +67,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "registry.purity_declared_tensor_stack"
+tier = "slow"
 desc = "The same for nn, tensor, autodiff and onnx."
 kind = "behavior"
 case = "../../../cases/modules/stdlib/registry_tensor.cml"
@@ -87,6 +89,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "registry.signatures_match"
+tier = "slow"
 desc = "The declaration files (stdlib/*.cml and stdlib/signatures/*.cml) list exactly the operators the modules register: every registered operator is declared, every declaration names a registered operator, the parameter counts agree, @pure / @effect is the declared purity, and no signature-file declaration carries a body."
 kind = "behavior"
 tool = "node"
@@ -107,6 +110,7 @@ timeout_ms = 30000
 # this test fails if the comparison reports none, or if it has quietly widened into all-but-a-few.
 [[tests]]
 name = "registry.result_types_match"
+tier = "slow"
 desc = "Every operator's declared result type is the one the operator registers (types compared through the compiler's own spellings, not through the text), and the operators whose result type cannot be compared -- a type variable, a named type, a sentence, or an element type taken from an argument -- are named with what each side says."
 kind = "behavior"
 tool = "node"
@@ -146,6 +150,7 @@ timeout_ms = 30000
 # a parameter type either, so `axis: int` could have been written `axis: float` for months.
 [[tests]]
 name = "registry.parameter_types_match"
+tier = "slow"
 desc = "Every operator's declared parameter types are ones the operator takes, position by position, kind by kind: an `int` array fits a `number` array and an `int` fits a `number`, a tensor does not fit an array, and the parameters that cannot be compared -- a function type, a module's own type, a nameless pack, a bare type variable -- are named with the piece that stopped it."
 kind = "behavior"
 tool = "node"
@@ -195,6 +200,7 @@ timeout_ms = 30000
 # answer, and the half that gets read as "no idea, skip it".
 [[tests]]
 name = "registry.match_type_signatures_read"
+tier = "slow"
 desc = "A declaration whose result is a `match type` (a type function on the argument's shape, the case list written over several lines) is read: `case X[...Dims] => bf16[...Dims]` on both sides is the same promise, the library's own name for a type function (`FirstOf<P>`) is read through its definition, a dimension changed in the declaration's result, a different element type, a dimension changed in its pattern, and a case the operator does not state are each reported as a difference that names the case and the place inside it."
 kind = "behavior"
 tool = "node"
@@ -239,6 +245,7 @@ timeout_ms = 20000
 # `println`, whose parameter count follows the arguments.
 [[tests]]
 name = "registry.overload_position_names_agree"
+tier = "slow"
 desc = "One position, one name: `json.get`'s with-parameter is `key` in every one of its eight declarations and in `:coll/map_get` (a string argument is a member key, an integer one an element index), `len`'s one parameter is `x` in the string, array, map and set rules, `items`' is `m` in the map and set rules, and `json.as_int`'s ordinary parameter is `j` in all four. These are the names the reference page declares for them, and every rule of each such set names the position -- a rule that gives no name would take no named argument silently. `contains` and `py_call` are not such sets: `contains` names its first position `value` in the collection forms and `sub` in the string form, and `py_call`'s parameter count follows its arguments (two forms that differ in arity), so neither takes a named argument, as the reference page states."
 kind = "behavior"
 case = "../../../cases/modules/stdlib/registry_all.cml"
@@ -394,6 +401,7 @@ tier = "slow"
 
 [[tests]]
 name = "registry.declaration_load_failure_is_an_error"
+tier = "slow"
 desc = "`camel inspect --ops` exits 1 and reports on stderr, with a line naming the module and its declaration file, when a declaration module a program imports fails to load; it prints no operator listing it cannot vouch for. A module that is not imported is not an error, and the module's real declaration still lists with the same `CAMEL_STD_LIB`."
 kind = "behavior"
 tool = "node"
@@ -412,6 +420,7 @@ timeout_ms = 120000
 # script nobody has run.
 [[tests]]
 name = "registry.audit_table_matches_the_library"
+tier = "slow"
 desc = "`scripts/stdlib-reference.mjs --audit` answers what the module table and the library on disk say to each other: every entry reads a file that is there, the files no entry reads are named, and each module's declarations are counted with a `pending` column for the ones the page leaves out. It exits 0 with a sentence saying what it audited, and 1 with a `MISMATCH` line when an entry names a file the library does not have."
 kind = "behavior"
 tool = "node"
@@ -424,6 +433,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "registry.reference_is_generated"
+tier = "slow"
 desc = "docs/stdlib-reference.md is what scripts/stdlib-reference.mjs --write produces from the signature files and the library sources: it is generated, not edited."
 kind = "behavior"
 tool = "node"
@@ -439,6 +449,7 @@ timeout_ms = 20000
 # return of the files the module was made of. `docs/` is a record and is not scanned.
 [[tests]]
 name = "registry.algo_module_gone"
+tier = "slow"
 desc = "No source, test, example or benchmark names an `algo:` operator or imports `algo`, and neither `stdlib/algo.cml` nor `modules/algo/` exists: the module was folded into `array` and cannot come back alongside its operators."
 kind = "behavior"
 tool = "node"
@@ -453,6 +464,7 @@ timeout_ms = 20000
 # here, and so does a ledger line whose switch was cleared.
 [[tests]]
 name = "registry.no_env_switches"
+tier = "slow"
 desc = "Every `getenv` under `src/` and `modules/` is in `test/tools/check-env-switches.mjs`: no CAMEL_* variable decides a run's behaviour unless an explicit line says why it is still there, and a line whose switch was cleared fails too."
 kind = "behavior"
 tool = "node"

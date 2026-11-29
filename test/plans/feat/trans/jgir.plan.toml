@@ -1,6 +1,6 @@
 id = "trans.jgir"
 order = 338
-tier = "fast"
+tier = "slow"
 tags = ["feat", "trans", "dump", "json"]
 
 [[tests]]

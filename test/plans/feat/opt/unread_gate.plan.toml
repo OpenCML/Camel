@@ -52,6 +52,7 @@ verify_script = '''
 
 [[tests]]
 name = "unread_gate.graph.inline_dce_twice"
+tier = "slow"
 desc = "dce is idempotent: the second pass leaves the same anchor, still no unread gate, and the same eight effects (the effect count is the property, see the note above the entries)."
 case = "../../../cases/opt/generic/unread_gate.cml"
 args = ["${case}","std::cxx::inline","std::cxx::dce","std::cxx::dce","std::jgir", "std::nop"]
@@ -70,6 +71,7 @@ verify_script = '''
 
 [[tests]]
 name = "unread_gate.graph.opt"
+tier = "slow"
 desc = "The integrated std::opt pipeline does the same as dce here: the anchor gate is there, no gate is left unread, and the program's eight effects (the effect count is the property, see the note above the entries)."
 case = "../../../cases/opt/generic/unread_gate.cml"
 args = ["${case}","std::opt","std::jgir", "std::nop"]
@@ -88,6 +90,7 @@ verify_script = '''
 
 [[tests]]
 name = "unread_gate.graph.opt_dce"
+tier = "slow"
 desc = "std::opt followed by dce leaves the anchor gate, no unread gate, and the program's eight effects: the second removal finds nothing to drop (the effect count is the property, see the note above the entries)."
 case = "../../../cases/opt/generic/unread_gate.cml"
 args = ["${case}","std::opt","std::cxx::dce","std::jgir", "std::nop"]
@@ -106,6 +109,7 @@ verify_script = '''
 
 [[tests]]
 name = "unread_gate.results.reference"
+tier = "slow"
 case = "../../../cases/opt/generic/unread_gate.cml"
 args = ["${case}","${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
@@ -116,6 +120,7 @@ verify_script = '''
 
 [[tests]]
 name = "unread_gate.results.inline"
+tier = "slow"
 case = "../../../cases/opt/generic/unread_gate.cml"
 args = ["${case}","std::cxx::inline","${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
@@ -126,6 +131,7 @@ verify_script = '''
 
 [[tests]]
 name = "unread_gate.results.inline_dce"
+tier = "slow"
 case = "../../../cases/opt/generic/unread_gate.cml"
 args = ["${case}","std::cxx::inline","std::cxx::dce","${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
@@ -136,6 +142,7 @@ verify_script = '''
 
 [[tests]]
 name = "unread_gate.results.opt"
+tier = "slow"
 case = "../../../cases/opt/generic/unread_gate.cml"
 args = ["${case}","std::opt","${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]

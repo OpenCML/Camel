@@ -20,6 +20,7 @@ desc = "The direct-connection ledger of graph-store step 2 b as a gate: the refe
 # and a commit there is exactly the kind that can add a direct connection.
 [[tests]]
 name = "runtime.graph_draft_ledger.never_rises"
+tier = "slow"
 desc = "Every number of the direct-connection ledger is at or below its recorded baseline; a rise is red and names the number and the site."
 kind = "behavior"
 tool = "node"

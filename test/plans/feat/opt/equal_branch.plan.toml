@@ -31,6 +31,7 @@ verify_script_path = "../../../cases/opt/generic/equal_branch_shape.mjs"
 
 [[tests]]
 name = "equal_branch.graph.cse"
+tier = "slow"
 desc = "std::cxx::cse after std::cxx::inline leaves the branch structure as std::cxx::inline does: common subexpression elimination may share the values a branch joins, but the branches stay the source's three conditional expressions over the one runtime `env:get_env` comparison and the equal-armed branch value stays the source's product."
 case = "../../../cases/opt/generic/equal_branch_values.cml"
 args = ["${case}","std::cxx::inline","std::cxx::cse","std::jgir", "std::nop"]
@@ -102,6 +103,7 @@ verify_script = '''
 
 [[tests]]
 name = "equal_branch.cse.left"
+tier = "slow"
 case = "../../../cases/opt/generic/equal_branch_values.cml"
 args = ["${case}","std::cxx::inline","std::cxx::cse","${backend}"]
 envs = ["CAMEL_EQUAL_BRANCH="]
@@ -115,6 +117,7 @@ verify_script = '''
 
 [[tests]]
 name = "equal_branch.cse.right"
+tier = "slow"
 case = "../../../cases/opt/generic/equal_branch_values.cml"
 args = ["${case}","std::cxx::inline","std::cxx::cse","${backend}"]
 envs = ["CAMEL_EQUAL_BRANCH=right"]
@@ -128,6 +131,7 @@ verify_script = '''
 
 [[tests]]
 name = "equal_branch.opt.left"
+tier = "slow"
 case = "../../../cases/opt/generic/equal_branch_values.cml"
 args = ["${case}","std::opt","${backend}"]
 envs = ["CAMEL_EQUAL_BRANCH="]
@@ -141,6 +145,7 @@ verify_script = '''
 
 [[tests]]
 name = "equal_branch.opt.right"
+tier = "slow"
 case = "../../../cases/opt/generic/equal_branch_values.cml"
 args = ["${case}","std::opt","${backend}"]
 envs = ["CAMEL_EQUAL_BRANCH=right"]

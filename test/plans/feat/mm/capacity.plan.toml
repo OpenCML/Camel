@@ -18,6 +18,7 @@ without running Camel. Before the spaces could grow, and while every graph that 
 took a 256 KB block of the 16 MB meta space, 62 such graphs were the limit: 60 functions with an
 `if`, a string, an array or a lambda, or 3051 arithmetic functions (their 62 callers), ended in
 an unlocated std::bad_alloc (progen finding F24).
+The entries that run under `--gc-stress` or `--gc-check` are in the slow layer: they guard that no raw pointer is held across a safepoint while the collector moves objects.
 """
 
 [[tests]]
@@ -54,6 +55,7 @@ tier = "slow"
 
 [[tests]]
 name = "capacity.chunks_shared"
+tier = "slow"
 desc = "A commit that adds a node to a graph of 9000 nodes (36 node chunks) gives the new version every chunk of the old one but the last: the others are the same blocks (GCNodeChunk::shares), found by comparing what the encoder staged with what the old version holds."
 kind = "behavior"
 tool = "python"
@@ -83,6 +85,7 @@ tier = "slow"
 
 [[tests]]
 name = "capacity.f24_const_graphs"
+tier = "slow"
 desc = "progen finding F24: 62 functions that each return a string literal. Each graph that owns a constant took a 256 KB block of the 16 MB meta space, so the 62nd did not fit and the program ended in std::bad_alloc before the first pass. Pipeline: the default pipeline."
 kind = "behavior"
 case = "../../../cases/opt/progen/findings/const_graph_capacity.cml"
@@ -94,6 +97,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "capacity.f24_const_graphs_fvm"
+tier = "slow"
 desc = "progen finding F24 on the bytecode VM."
 kind = "behavior"
 case = "../../../cases/opt/progen/findings/const_graph_capacity.cml"
@@ -105,6 +109,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "capacity.f24_const_graphs_simplify"
+tier = "slow"
 desc = "progen finding F24 through std::opt on the node VM."
 kind = "behavior"
 case = "../../../cases/opt/progen/findings/const_graph_capacity.cml"
@@ -116,6 +121,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "capacity.meta_limit_diagnostic"
+tier = "slow"
 desc = "With the meta space limited to 1 MB, 2000 functions that each own a string constant do not fit (about 1.2 KB each). The program is refused before anything runs with RuntimeDiag::MemoryExhausted, stage compile, at the function that was being compiled, naming the space, the usage, the limit and `--spaces meta_mb=`."
 kind = "behavior"
 tool = "python"
@@ -129,6 +135,7 @@ timeout_ms = 120000
 
 [[tests]]
 name = "capacity.graph_limit_diagnostic"
+tier = "slow"
 desc = "With the graph space limited to 1 MB, the runtime graphs of 2000 functions do not fit (about 0.8 KB each, more with an `if` or a lambda). The program is refused before anything runs with RuntimeDiag::MemoryExhausted, naming the graph that was being encoded, the space, the limit and `--spaces graph_mb=`."
 kind = "behavior"
 tool = "python"
@@ -142,6 +149,7 @@ timeout_ms = 120000
 
 [[tests]]
 name = "capacity.perm_limit_diagnostic"
+tier = "slow"
 desc = "With the permanent space limited to 2 MB, compiling 2750 functions with a lambda hits the limit, and the run ends with exit 1 and the located resource-exhaustion diagnostic: the space, the limit and `--spaces perm_mb=`. Which phase hits it is not pinned (the types are interned, so the lambdas share their types and the encoding of the runtime graphs is what runs out), and neither is whether a function can be named; what is pinned is that the limit is a clean refusal in any phase and that tearing the half-built program down afterwards does not crash (it used to end in a segmentation fault)."
 kind = "behavior"
 tool = "python"
@@ -155,6 +163,7 @@ timeout_ms = 120000
 
 [[tests]]
 name = "capacity.growth_nvm_gc_stress"
+tier = "slow"
 desc = "The three spaces grow by segments while the program is compiled and run: with a first segment of 32 KB (`--spaces segment_kb=`, a test control; since types are interned, the permanent space of 500 functions no longer fills three segments of 64 KB) 500 functions of all shapes need several segments of each space. The program prints the sum the generator computed and the statistics line shows at least 3 segments per space. Pipeline: std::nvm, with a verified major collection (heap verification before and after) at every safepoint: objects of the auto space are reached through graphs in several segments of the graph space."
 kind = "behavior"
 tool = "python"
@@ -202,6 +211,7 @@ tier = "slow"
 
 [[tests]]
 name = "capacity.growth_jit"
+tier = "slow"
 desc = "The three spaces grow by segments while the program is compiled and run: with a first segment of 32 KB (`--spaces segment_kb=`, a test control; since types are interned, the permanent space of 500 functions no longer fills three segments of 64 KB) 500 functions of all shapes need several segments of each space. The program prints the sum the generator computed and the statistics line shows at least 3 segments per space. Pipeline: std::jit."
 kind = "behavior"
 tool = "python"
@@ -224,6 +234,7 @@ timeout_ms = 300000
 
 [[tests]]
 name = "capacity.growth_tf_gc_stress"
+tier = "slow"
 desc = "The three spaces grow by segments while the program is compiled and run: with a first segment of 32 KB (`--spaces segment_kb=`, a test control; since types are interned, the permanent space of 500 functions no longer fills three segments of 64 KB) 500 functions of all shapes need several segments of each space. The program prints the sum the generator computed and the statistics line shows at least 3 segments per space. Pipeline: std::prl, with a verified major collection at every safepoint the scheduler polls: workers allocate while the collector asks the spaces which objects are theirs."
 kind = "behavior"
 tool = "python"
@@ -292,6 +303,7 @@ tier = "slow"
 
 [[tests]]
 name = "capacity.perm_query_types"
+tier = "slow"
 desc = "Queries must not fill the permanent space. A program of 120 lines under std::cxx::specialize std::opt: the rewrites ask for every user of every value whether it is passed to a var parameter, and every question used to leave a new function type in the permanent space (1.4 million of them, past 256 MB; 'Permanent space exhausted' at the old 32 MB). The answers are memoized per operator and argument types, and an unchanged graph keeps the type of its static area across a commit. The program prints what the run without passes prints, inside a permanent space limited to 32 MB, and the statistics line shows less than 4 MB in use (measured: 673 KB; 77 KB without passes)."
 kind = "behavior"
 case = "../../../cases/feat/mm/capacity/perm_query_types.cml"
@@ -312,6 +324,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "capacity.fold_clone_limit"
+tier = "slow"
 desc = "A constant the fold made is cloned once per graph the next commit encodes. With the block space at 24 MB one copy of 2,000,000 ints (15.3 MB) fits and two do not, so the commit exhausts the space while it clones the second and the run reports RuntimeDiag::MemoryExhausted and exits 1. The graphs that commit had bound and never built are given back as memory rather than destructed: the teardown used to dispatch through a vtable that was never written and took the process down after the diagnostic. The case needs a folded constant large enough to be cloned, so it names the budget that admits one: constant_budget's default stays with the pass, and the premise holds whatever that default becomes."
 kind = "behavior"
 case = "../../../cases/opt/generic/fold_constant_clone_limit.cml"

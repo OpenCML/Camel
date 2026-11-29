@@ -48,6 +48,7 @@ expect_stdout_starts_with = "digraph"
 
 [[tests]]
 name = "nop_alone"
+tier = "slow"
 desc = "`std::nop` consumes the graph without executing it: no output at all, and the program's 7 never happens."
 case = "../../../cases/trans/hand_on/hand_on.cml"
 args = ["${case}", "std::nop"]
@@ -56,6 +57,7 @@ expect_stdout_exact = ""
 
 [[tests]]
 name = "after_nop_never_run"
+tier = "slow"
 desc = "`std::nop` answered with an empty graph, so the `std::gir` written after it never runs -- and the warning names it."
 case = "../../../cases/trans/hand_on/hand_on.cml"
 args = ["${case}", "std::nop", "std::gir"]  # camel-pass-scan: keep -- gir is after the nop, so it never runs

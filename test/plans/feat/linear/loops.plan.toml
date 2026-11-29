@@ -3,10 +3,11 @@ order = 348
 tier = "fast"
 debug_tier = true # also selected by --tier debug (Debug build)
 tags = ["feat", "linear", "loops"]
-desc = "The structured loop (design principles 3.10): the `do` form compiled to a LOOP node with its condition and body regions, run by every back end (nvm, fvm, jit and prl in the frame of the function, each reading the same regions), the elements a string, a map and a tensor give it (11.1, 11.3), its diagnostics, and the refusals of the consumers that do not handle it yet."
+desc = "The structured loop (design principles 3.10): the `do` form compiled to a LOOP node with its condition and body regions, run by every back end (nvm, fvm, jit and prl in the frame of the function, each reading the same regions), the elements a string, a map and a tensor give it (11.1, 11.3), its diagnostics, and the refusals of the consumers that do not handle it yet. The entries that run under `--gc-stress` or `--gc-check` are in the slow layer: they guard that no raw pointer is held across a safepoint while the collector moves objects."
 
 [[tests]]
 name = "loops.native_callback"
+tier = "slow"
 desc = "A native graph-reading callback invokes original For/While closures with fresh captures, including concurrent calls to the same graph under moving GC."
 kind = "behavior"
 case = "../../../cases/loops/native_callback.cml"
@@ -17,6 +18,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "loops.native_callback.scheduler"
+tier = "slow"
 kind = "behavior"
 case = "../../../cases/loops/native_callback.cml"
 args = ["--gc-stress", "safepoint=1,kind=minor", "--gc-check", "verify=both", "--gc", "kind=generational", "${case}", "test::native_callback", "std::prl bytecode=false"]
@@ -26,6 +28,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "loops.native_callback.fault"
+tier = "slow"
 kind = "negative"
 case = "../../../cases/loops/native_callback_fault.cml"
 args = ["--gc-stress", "safepoint=1,kind=minor", "--gc-check", "verify=both", "--gc", "kind=generational", "${case}", "test::native_callback", "std::prl"]
@@ -37,6 +40,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "loops.native_callback.fault.scheduler"
+tier = "slow"
 kind = "negative"
 case = "../../../cases/loops/native_callback_fault.cml"
 args = ["--gc-stress", "safepoint=1,kind=minor", "--gc-check", "verify=both", "--gc", "kind=generational", "${case}", "test::native_callback", "std::prl bytecode=false"]
@@ -125,6 +129,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "loops.zero_leaf_state.dump"
+tier = "slow"
 desc = "On the graph the zero-leaf state stays the loop's one state, not a list of components: the state the head declares is the empty struct '{}', and its value enters the named type `Nothing` by the conversion node `:op/enter`, so what the program sees is still a zero-leaf struct of the type it declared. A `for` over a range also carries the stream's cursor and its end beside that state -- that is the loop's own state, not the program's (design principles 5.4) -- so the entry this reads is the user's state, the last component of the tuple."
 kind = "behavior"
 case = "../../../cases/loops/zero_leaf_state.cml"
@@ -377,6 +382,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "loops.passes.simplify"
+tier = "slow"
 desc = "After std::macro std::opt (fold, inline, specialization) the loops give the same results."
 kind = "behavior"
 case = "../../../cases/loops/captures.cml"
@@ -527,6 +533,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "loops.onnx_exported"
+tier = "slow"
 desc = "A function with a loop, handed to onnx.export_model, exports: the LOOP becomes one ONNX Loop, the model is written, it passes onnx.checker's full check and it takes the two tensors the program gave it, while the program prints the loop's value on the default back end. No pass is needed: the exporter reads the program's own graph when the program calls it. The entry used to be `loops.onnx_refused` and pinned the opposite -- the export refused the loop at line 8 with `ExportUnsupported` and the text 'a 'loop' expression is not exported to ONNX yet; write the loop as a tail-recursive function'. That refusal was a 'not implemented yet' diagnostic that told a user to rewrite an idiomatic loop, which the rules forbid, so the ONNX Loop lowering deleted it; the assertion follows the semantics the deletion leaves behind, it is not widened to make a red green."
 kind = "behavior"
 tool = "python"
@@ -621,6 +628,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "loops.onnx_exported_prl"
+tier = "slow"
 desc = "The same export with export_model run by std::prl: the back end schedules the loop in its own copy of the graph, so the export reading the program's own graph must still see the LOOP and write one ONNX Loop, and the model passes onnx.checker's full check while the program prints the loop's value on that back end. This entry used to be `loops.onnx_refused_prl` and pinned the refusal this back end reached; the refusal is gone with the ONNX Loop lowering, so the entry follows the export succeeding."
 kind = "behavior"
 tool = "python"
@@ -798,6 +806,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "loops.compiled.moving"
+tier = "slow"
 desc = "The same loop rounds with the generational collector and safepoint poisoning: every safepoint moves every young object and poisons where it was, so a reference the compiled loop kept outside its frame across a round boundary would fault or go stale. The body allocates a string in each of N rounds."
 kind = "behavior"
 case = "../../../cases/loops/compiled_churn.cml"
@@ -813,6 +822,7 @@ timeout_ms = 120000
 
 [[tests]]
 name = "loops.compiled.round_safepoint"
+tier = "slow"
 desc = "A collection at every safepoint (`--gc-stress safepoint=1`, poisoning on) during 500 rounds of a compiled loop that allocates in the body: the compiled rounds reach the same safepoints as the interpreter's rounds (the same number of collections and the same objects moved, checked by hand with std::profile gc_stats=1), so the state a round carries is always in the frame when the collector runs."
 kind = "behavior"
 case = "../../../cases/loops/compiled_churn.cml"

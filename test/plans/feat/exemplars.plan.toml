@@ -20,6 +20,7 @@ tier = "slow"
 
 [[tests]]
 name = "02_branch_shape_contract"
+tier = "slow"
 desc = "Exemplar: Branch shape contract. internal/exemplars/check.mjs re-runs it and checks its outputs, diagnostics and exported models."
 kind = "behavior"
 tool = "node"
@@ -32,6 +33,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "03_export_capability"
+tier = "slow"
 desc = "Exemplar: Export capability. internal/exemplars/check.mjs re-runs it and checks its outputs, diagnostics and exported models."
 kind = "behavior"
 tool = "node"
@@ -44,6 +46,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "04_staticness"
+tier = "slow"
 desc = "Exemplar: Staticness. internal/exemplars/check.mjs re-runs it and checks its outputs, diagnostics and exported models."
 kind = "behavior"
 tool = "node"
@@ -56,6 +59,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "05_effect_order"
+tier = "slow"
 desc = "Exemplar: Effect and callback order. internal/exemplars/check.mjs re-runs it and checks its outputs, diagnostics and exported models."
 kind = "behavior"
 tool = "node"
@@ -68,6 +72,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "06_loop_carried_state"
+tier = "slow"
 desc = "Exemplar: Loop-carried graph state. internal/exemplars/check.mjs re-runs it and checks its outputs, diagnostics and exported models."
 kind = "behavior"
 tool = "node"
@@ -80,6 +85,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "07_export_integrity"
+tier = "slow"
 desc = "Exemplar: Export graph integrity. internal/exemplars/check.mjs re-runs it and checks its outputs, diagnostics and exported models."
 kind = "behavior"
 tool = "node"
@@ -92,6 +98,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "08_structured_control_flow"
+tier = "slow"
 desc = "Exemplar: Structured control flow. internal/exemplars/check.mjs re-runs it and checks its outputs, diagnostics and exported models."
 kind = "behavior"
 tool = "node"

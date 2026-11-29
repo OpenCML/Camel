@@ -98,6 +98,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "mutable_reference.jit"
+tier = "slow"
 desc = "A write to a var parameter is read by the caller after the call (0 before, 1 after), on: the JIT."
 kind = "behavior"
 case = "../../../cases/linear/nvm/var.cml"
@@ -114,6 +115,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "mutable_reference.tf"
+tier = "slow"
 desc = "A write to a var parameter is read by the caller after the call (0 before, 1 after), on: Taskflow."
 kind = "behavior"
 case = "../../../cases/linear/nvm/var.cml"
@@ -130,6 +132,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "mutable_reference.inline.nvm"
+tier = "slow"
 desc = "A write to a var parameter is read by the caller after the call (0 before, 1 after), on: std::cxx::inline on NodeVM."
 kind = "behavior"
 case = "../../../cases/linear/nvm/var.cml"
@@ -146,6 +149,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "mutable_reference.opt_cse.nvm"
+tier = "slow"
 desc = "A write to a var parameter is read by the caller after the call (0 before, 1 after), on: std::opt std::cxx::cse (used to exit 1: the assignment wrote a constant the exit code shared)."
 kind = "behavior"
 case = "../../../cases/linear/nvm/var.cml"
@@ -194,6 +198,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "var_params.jit"
+tier = "slow"
 desc = "var parameters are passed by reference through direct, nested and indirect calls, tuple replacement and a hot loop, on: the JIT."
 kind = "behavior"
 case = "../../../cases/linear/nvm/var_params.cml"
@@ -210,6 +215,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "var_params.tf"
+tier = "slow"
 desc = "var parameters are passed by reference through direct, nested and indirect calls, tuple replacement and a hot loop, on: Taskflow."
 kind = "behavior"
 case = "../../../cases/linear/nvm/var_params.cml"
@@ -226,6 +232,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "var_params.inline.fvm"
+tier = "slow"
 desc = "var parameters are passed by reference through direct, nested and indirect calls, tuple replacement and a hot loop, on: std::cxx::inline on FastVM."
 kind = "behavior"
 case = "../../../cases/linear/nvm/var_params.cml"
@@ -242,6 +249,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "var_params.opt.nvm"
+tier = "slow"
 desc = "var parameters are passed by reference through direct, nested and indirect calls, tuple replacement and a hot loop, on: std::opt."
 kind = "behavior"
 case = "../../../cases/linear/nvm/var_params.cml"
@@ -258,6 +266,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "var_params.opt_cse.nvm"
+tier = "slow"
 desc = "var parameters are passed by reference through direct, nested and indirect calls, tuple replacement and a hot loop, on: std::opt std::cxx::cse."
 kind = "behavior"
 case = "../../../cases/linear/nvm/var_params.cml"
@@ -274,6 +283,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "var_params.simplify_cse.jit"
+tier = "slow"
 desc = "var parameters are passed by reference through direct, nested and indirect calls, tuple replacement and a hot loop, on: std::opt std::cxx::cse on the JIT."
 kind = "behavior"
 case = "../../../cases/linear/nvm/var_params.cml"

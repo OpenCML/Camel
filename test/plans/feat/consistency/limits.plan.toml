@@ -228,6 +228,7 @@ expect_output_not_contains = ["done", "Segmentation fault", "dumped core"]
 
 [[tests]]
 name = "limit.moved.value.after_saturate.runs"
+tier = "slow"
 backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
 desc = "Limit 100 after std::cxx::saturate and a named extraction: step(50) runs; this pass moves the boundary too."
 case = "../../../cases/consistency/limits/depth_value.cml"
@@ -254,6 +255,7 @@ expect_output_not_contains = ["done", "Segmentation fault", "dumped core"]
 
 [[tests]]
 name = "limit.moved.value.after_std_opt.runs"
+tier = "slow"
 backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
 desc = "Limit 100 after the whole std::opt: step(50) runs."
 case = "../../../cases/consistency/limits/depth_value.cml"
@@ -266,6 +268,7 @@ expect_stdout_starts_with = "start\n50\ndone\n"
 
 [[tests]]
 name = "limit.moved.value.after_std_opt.at_the_doubled_boundary"
+tier = "slow"
 backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
 desc = "Limit 100 after the whole std::opt: step(100) runs."
 case = "../../../cases/consistency/limits/depth_value.cml"
@@ -414,6 +417,7 @@ expect_exit = 0
 
 [[tests]]
 name = "limit.largest.no_crash"
+tier = "slow"
 desc = "The largest limit the option accepts (1000000) with a recursion of 900000: a back end that nests on the native stack (std::nvm, std::prl) stops with MaxRecursionDepthExceeded when the stack is nearly full, std::fvm keeps its calls off the native stack and may finish. Either way the process ends by itself with exit code 0 or 1, never by a signal."
 args = ["--max-recursion-depth", "1000000", "${case}", "${backend}"]
 backends = ["nvm", "fvm", "prl"]
@@ -430,6 +434,7 @@ assert(stopped || finished, `exit ${input.exit_code}: ${input.normalized.stdout.
 
 [[tests]]
 name = "limit.largest.value.no_crash"
+tier = "slow"
 desc = "The same through a function value, where std::fvm nests on the native stack too."
 args = ["--max-recursion-depth", "1000000", "${case}", "${backend}"]
 backends = ["nvm", "fvm", "prl"]
@@ -467,6 +472,7 @@ expect_output_not_contains = ["start"]
 
 [[tests]]
 name = "limit.option.not_a_number"
+tier = "slow"
 backends = false
 args = ["--max-recursion-depth", "deep", "${case}", "${run_nvm}"]
 envs = ["N=1"]
@@ -498,6 +504,7 @@ expect_stdout_starts_with = "100\n"
 
 [[tests]]
 name = "limit.macro.option.invalid"
+tier = "slow"
 backends = false
 case = "../../../cases/consistency/limits/macro_depth.cml"
 args = ["--max-macro-depth", "many", "${case}", "std::macro", "std::nvm"]
@@ -508,6 +515,7 @@ expect_stderr_contains = ["Invalid --max-macro-depth value: 'many'."]
 
 [[tests]]
 name = "limit.direct.exceeds.native"
+tier = "slow"
 desc = "The same limit under std::cxx::inline std::jit, where depth is compiled to native code: the compiled recursion counts its depth and leaves through the fault exit with the interpreter's diagnostic."
 backends = ["inline_jit"]
 envs = ["N=100"]
@@ -636,6 +644,7 @@ assert(stopped || finished, `exit ${input.exit_code}: ${input.normalized.stdout.
 
 [[tests]]
 name = "limit.raised.native.no_crash.1000000.100000"
+tier = "slow"
 desc = "Limit 1000000, 100000 levels."
 backends = ["jit", "inline_jit"]
 timeout_ms = 120000
@@ -668,6 +677,7 @@ assert(stopped || finished, `exit ${input.exit_code}: ${input.normalized.stdout.
 
 [[tests]]
 name = "limit.raised.native.stack_full"
+tier = "slow"
 desc = "Limit 1000000, a native recursion of 900000 levels: the 8 MiB stack of the main thread does not hold it, and the diagnostic says so, at the recursive call."
 args = ["--max-recursion-depth", "1000000", "${case}", "${backend}"]
 backends = ["inline_jit"]
@@ -685,6 +695,7 @@ expect_output_not_contains = ["done", "Segmentation fault", "dumped core"]
 
 [[tests]]
 name = "limit.raised.isolated"
+tier = "slow"
 desc = "The deep recursion inside `attempt`, twice, under a limit of 1000000: whether it finishes or is refused, it ends at the boundary, the stack is back where it was and the function runs again, on every back end and in native code."
 case = "../../../cases/consistency/limits/depth_isolated.cml"
 args = ["--max-recursion-depth", "1000000", "${case}", "${backend}"]

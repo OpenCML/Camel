@@ -38,6 +38,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "captured_write_order.jit"
+tier = "slow"
 desc = "A call of a function, or a branch, that writes a captured variable is a write of it: reads written after it see the new value, a waited one comes after the earlier uses. The one sub-case whose state a nested function writes holds it in a `Ref` (`nested_then_read`), because a closure cannot assign a name of the body around it (design principles 3.5); the handle is handed to the nested function as an argument. Pipeline: std::jit."
 kind = "behavior"
 case = "../../../cases/linear/byref/captured_write_order.cml"
@@ -54,6 +55,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "captured_write_order.tf"
+tier = "slow"
 desc = "A call of a function, or a branch, that writes a captured variable is a write of it: reads written after it see the new value, a waited one comes after the earlier uses. The one sub-case whose state a nested function writes holds it in a `Ref` (`nested_then_read`), because a closure cannot assign a name of the body around it (design principles 3.5); the handle is handed to the nested function as an argument. Pipeline: std::prl."
 kind = "behavior"
 case = "../../../cases/linear/byref/captured_write_order.cml"
@@ -70,6 +72,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "captured_write_order.inline"
+tier = "slow"
 desc = "A call of a function, or a branch, that writes a captured variable is a write of it: reads written after it see the new value, a waited one comes after the earlier uses. The one sub-case whose state a nested function writes holds it in a `Ref` (`nested_then_read`), because a closure cannot assign a name of the body around it (design principles 3.5); the handle is handed to the nested function as an argument. Pipeline: std::cxx::inline."
 kind = "behavior"
 case = "../../../cases/linear/byref/captured_write_order.cml"
@@ -86,6 +89,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "captured_write_order.opt"
+tier = "slow"
 desc = "A call of a function, or a branch, that writes a captured variable is a write of it: reads written after it see the new value, a waited one comes after the earlier uses. The one sub-case whose state a nested function writes holds it in a `Ref` (`nested_then_read`), because a closure cannot assign a name of the body around it (design principles 3.5); the handle is handed to the nested function as an argument. Pipeline: std::opt."
 kind = "behavior"
 case = "../../../cases/linear/byref/captured_write_order.cml"
@@ -102,6 +106,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "captured_write_order.macro"
+tier = "slow"
 desc = "A call of a function, or a branch, that writes a captured variable is a write of it: reads written after it see the new value, a waited one comes after the earlier uses. The one sub-case whose state a nested function writes holds it in a `Ref` (`nested_then_read`), because a closure cannot assign a name of the body around it (design principles 3.5); the handle is handed to the nested function as an argument. Pipeline: std::macro."
 kind = "behavior"
 case = "../../../cases/linear/byref/captured_write_order.cml"
@@ -118,6 +123,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "captured_write_order.macro_fvm"
+tier = "slow"
 desc = "A call of a function, or a branch, that writes a captured variable is a write of it: reads written after it see the new value, a waited one comes after the earlier uses. The one sub-case whose state a nested function writes holds it in a `Ref` (`nested_then_read`), because a closure cannot assign a name of the body around it (design principles 3.5); the handle is handed to the nested function as an argument. Pipeline: std::macro std::fvm."
 kind = "behavior"
 case = "../../../cases/linear/byref/captured_write_order.cml"
@@ -134,6 +140,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "captured_write_order.macro_jit"
+tier = "slow"
 desc = "A call of a function, or a branch, that writes a captured variable is a write of it: reads written after it see the new value, a waited one comes after the earlier uses. The one sub-case whose state a nested function writes holds it in a `Ref` (`nested_then_read`), because a closure cannot assign a name of the body around it (design principles 3.5); the handle is handed to the nested function as an argument. Pipeline: std::macro std::jit."
 kind = "behavior"
 case = "../../../cases/linear/byref/captured_write_order.cml"
@@ -150,6 +157,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "captured_write_order.macro_tf"
+tier = "slow"
 desc = "A call of a function, or a branch, that writes a captured variable is a write of it: reads written after it see the new value, a waited one comes after the earlier uses. The one sub-case whose state a nested function writes holds it in a `Ref` (`nested_then_read`), because a closure cannot assign a name of the body around it (design principles 3.5); the handle is handed to the nested function as an argument. Pipeline: std::macro std::prl."
 kind = "behavior"
 case = "../../../cases/linear/byref/captured_write_order.cml"
@@ -166,6 +174,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "captured_write_order.macro_inline"
+tier = "slow"
 desc = "A call of a function, or a branch, that writes a captured variable is a write of it: reads written after it see the new value, a waited one comes after the earlier uses. The one sub-case whose state a nested function writes holds it in a `Ref` (`nested_then_read`), because a closure cannot assign a name of the body around it (design principles 3.5); the handle is handed to the nested function as an argument. Pipeline: std::macro std::cxx::inline."
 kind = "behavior"
 case = "../../../cases/linear/byref/captured_write_order.cml"
@@ -182,6 +191,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "captured_write_order.macro_opt"
+tier = "slow"
 desc = "A call of a function, or a branch, that writes a captured variable is a write of it: reads written after it see the new value, a waited one comes after the earlier uses. The one sub-case whose state a nested function writes holds it in a `Ref` (`nested_then_read`), because a closure cannot assign a name of the body around it (design principles 3.5); the handle is handed to the nested function as an argument. Pipeline: std::macro std::opt."
 kind = "behavior"
 case = "../../../cases/linear/byref/captured_write_order.cml"
@@ -198,6 +208,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "captured_write_order.inline_fvm"
+tier = "slow"
 desc = "A call of a function, or a branch, that writes a captured variable is a write of it: reads written after it see the new value, a waited one comes after the earlier uses. The one sub-case whose state a nested function writes holds it in a `Ref` (`nested_then_read`), because a closure cannot assign a name of the body around it (design principles 3.5); the handle is handed to the nested function as an argument. Pipeline: std::cxx::inline std::fvm."
 kind = "behavior"
 case = "../../../cases/linear/byref/captured_write_order.cml"
@@ -214,6 +225,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "captured_write_order.simplify_tf"
+tier = "slow"
 desc = "A call of a function, or a branch, that writes a captured variable is a write of it: reads written after it see the new value, a waited one comes after the earlier uses. The one sub-case whose state a nested function writes holds it in a `Ref` (`nested_then_read`), because a closure cannot assign a name of the body around it (design principles 3.5); the handle is handed to the nested function as an argument. Pipeline: std::opt std::prl."
 kind = "behavior"
 case = "../../../cases/linear/byref/captured_write_order.cml"
@@ -230,6 +242,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "captured_write_order.macro_opt_jit"
+tier = "slow"
 desc = "A call of a function, or a branch, that writes a captured variable is a write of it: reads written after it see the new value, a waited one comes after the earlier uses. The one sub-case whose state a nested function writes holds it in a `Ref` (`nested_then_read`), because a closure cannot assign a name of the body around it (design principles 3.5); the handle is handed to the nested function as an argument. Pipeline: std::macro std::opt std::jit."
 kind = "behavior"
 case = "../../../cases/linear/byref/captured_write_order.cml"
@@ -330,6 +343,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "order_direct_user.jit"
+tier = "slow"
 desc = "A(i + 1); modify(i) in a sync body: the value read by `+` is the old one and the read after modify the new one. Pipeline: std::jit."
 kind = "behavior"
 case = "../../../cases/linear/byref/order_direct_user.cml"
@@ -346,6 +360,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "order_direct_user.tf"
+tier = "slow"
 desc = "A(i + 1); modify(i) in a sync body: the value read by `+` is the old one and the read after modify the new one. Pipeline: std::prl."
 kind = "behavior"
 case = "../../../cases/linear/byref/order_direct_user.cml"
@@ -362,6 +377,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "order_direct_user.inline"
+tier = "slow"
 desc = "A(i + 1); modify(i) in a sync body: the value read by `+` is the old one and the read after modify the new one. Pipeline: std::cxx::inline."
 kind = "behavior"
 case = "../../../cases/linear/byref/order_direct_user.cml"
@@ -378,6 +394,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "order_direct_user.opt"
+tier = "slow"
 desc = "A(i + 1); modify(i) in a sync body: the value read by `+` is the old one and the read after modify the new one. Pipeline: std::opt."
 kind = "behavior"
 case = "../../../cases/linear/byref/order_direct_user.cml"
@@ -394,6 +411,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "order_direct_user.macro"
+tier = "slow"
 desc = "A(i + 1); modify(i) in a sync body: the value read by `+` is the old one and the read after modify the new one. Pipeline: std::macro."
 kind = "behavior"
 case = "../../../cases/linear/byref/order_direct_user.cml"
@@ -410,6 +428,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "order_direct_user.macro_fvm"
+tier = "slow"
 desc = "A(i + 1); modify(i) in a sync body: the value read by `+` is the old one and the read after modify the new one. Pipeline: std::macro std::fvm."
 kind = "behavior"
 case = "../../../cases/linear/byref/order_direct_user.cml"
@@ -426,6 +445,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "order_direct_user.macro_jit"
+tier = "slow"
 desc = "A(i + 1); modify(i) in a sync body: the value read by `+` is the old one and the read after modify the new one. Pipeline: std::macro std::jit."
 kind = "behavior"
 case = "../../../cases/linear/byref/order_direct_user.cml"
@@ -442,6 +462,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "order_direct_user.macro_tf"
+tier = "slow"
 desc = "A(i + 1); modify(i) in a sync body: the value read by `+` is the old one and the read after modify the new one. Pipeline: std::macro std::prl."
 kind = "behavior"
 case = "../../../cases/linear/byref/order_direct_user.cml"
@@ -458,6 +479,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "order_direct_user.macro_inline"
+tier = "slow"
 desc = "A(i + 1); modify(i) in a sync body: the value read by `+` is the old one and the read after modify the new one. Pipeline: std::macro std::cxx::inline."
 kind = "behavior"
 case = "../../../cases/linear/byref/order_direct_user.cml"
@@ -474,6 +496,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "order_direct_user.macro_opt"
+tier = "slow"
 desc = "A(i + 1); modify(i) in a sync body: the value read by `+` is the old one and the read after modify the new one. Pipeline: std::macro std::opt."
 kind = "behavior"
 case = "../../../cases/linear/byref/order_direct_user.cml"
@@ -490,6 +513,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "order_direct_user.inline_fvm"
+tier = "slow"
 desc = "A(i + 1); modify(i) in a sync body: the value read by `+` is the old one and the read after modify the new one. Pipeline: std::cxx::inline std::fvm."
 kind = "behavior"
 case = "../../../cases/linear/byref/order_direct_user.cml"
@@ -506,6 +530,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "order_direct_user.simplify_tf"
+tier = "slow"
 desc = "A(i + 1); modify(i) in a sync body: the value read by `+` is the old one and the read after modify the new one. Pipeline: std::opt std::prl."
 kind = "behavior"
 case = "../../../cases/linear/byref/order_direct_user.cml"
@@ -522,6 +547,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "order_direct_user.macro_opt_jit"
+tier = "slow"
 desc = "A(i + 1); modify(i) in a sync body: the value read by `+` is the old one and the read after modify the new one. Pipeline: std::macro std::opt std::jit."
 kind = "behavior"
 case = "../../../cases/linear/byref/order_direct_user.cml"
@@ -538,6 +564,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "order_direct_user.graph"
+tier = "slow"
 desc = "`before(i + 1); modify(i)` in a sync body: the body orders its statements, so the graph has the control edge `before` -> `modify` even though `before` never touches `i`, and the read written after `modify` follows it. (The retired `wait` ordered the direct user of `i` instead: `+` -> `modify` and no `before` -> `modify`.) `before` is a statement of that chain because its body is a `sync` body with a print in it (design principles 3.4), not because it is a call: a call of a function that declares nothing and whose body only computes is arranged freely and stands on no chain (3.1), which `test/plans/feat/compile/chain.plan.toml` reads in both directions. The `2` the program prints before `2011` is the print `before` makes."
 kind = "behavior"
 case = "../../../cases/linear/byref/order_direct_user.cml"
@@ -625,6 +652,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "captured_write_value.jit"
+tier = "slow"
 desc = "The value a call hands on when it writes captured variables: the tuple of its return value and the new version of each variable it wrote, in capture order; a void writer's value is that one version; a call writing nothing is unchanged; an unused return value has no access node. Pipeline: std::jit."
 kind = "behavior"
 case = "../../../cases/linear/byref/captured_write_value.cml"
@@ -641,6 +669,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "captured_write_value.tf"
+tier = "slow"
 desc = "The value a call hands on when it writes captured variables: the tuple of its return value and the new version of each variable it wrote, in capture order; a void writer's value is that one version; a call writing nothing is unchanged; an unused return value has no access node. Pipeline: std::prl."
 kind = "behavior"
 case = "../../../cases/linear/byref/captured_write_value.cml"
@@ -657,6 +686,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "captured_write_value.macro"
+tier = "slow"
 desc = "The value a call hands on when it writes captured variables: the tuple of its return value and the new version of each variable it wrote, in capture order; a void writer's value is that one version; a call writing nothing is unchanged; an unused return value has no access node. Pipeline: std::macro."
 kind = "behavior"
 case = "../../../cases/linear/byref/captured_write_value.cml"
@@ -673,6 +703,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "captured_write_value.inline"
+tier = "slow"
 desc = "The value a call hands on when it writes captured variables: the tuple of its return value and the new version of each variable it wrote, in capture order; a void writer's value is that one version; a call writing nothing is unchanged; an unused return value has no access node. Pipeline: std::cxx::inline."
 kind = "behavior"
 case = "../../../cases/linear/byref/captured_write_value.cml"
@@ -689,6 +720,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "captured_write_value.macro_fvm"
+tier = "slow"
 desc = "The value a call hands on when it writes captured variables: the tuple of its return value and the new version of each variable it wrote, in capture order; a void writer's value is that one version; a call writing nothing is unchanged; an unused return value has no access node. Pipeline: std::macro std::fvm."
 kind = "behavior"
 case = "../../../cases/linear/byref/captured_write_value.cml"
@@ -705,6 +737,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "captured_write_value.shape"
+tier = "slow"
 desc = "The shape of the value of a call that writes captured variables, on the graph dump: two_writes() is (int, var int, var int) with the return value first and the versions in capture order; bump_void() is var int alone, unwrapped; plain() is int with no access node; unused() is (int, var int) with an access node for the version only. No control edge stands in for the version."
 kind = "behavior"
 case = "../../../cases/linear/byref/captured_write_value.cml"
@@ -813,6 +846,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "lambda_capture_write.jit"
+tier = "slow"
 desc = "A lambda bound to a name in the same function has a body the call site can see: `f()` is a write of the `Ref` `c` the lambda captured as a handle, its `sync` body runs with the call, and the read written after it prints 1. Pipeline: std::jit."
 kind = "behavior"
 case = "../../../cases/linear/byref/lambda_capture_write.cml"
@@ -829,6 +863,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "lambda_capture_write.tf"
+tier = "slow"
 desc = "A lambda bound to a name in the same function has a body the call site can see: `f()` is a write of the `Ref` `c` the lambda captured as a handle, its `sync` body runs with the call, and the read written after it prints 1. Pipeline: std::prl."
 kind = "behavior"
 case = "../../../cases/linear/byref/lambda_capture_write.cml"
@@ -877,6 +912,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "lambda_capture_ignored.reports_nothing"
+tier = "slow"
 desc = "The same program with the JSON output format: the call through the `let`-bound lambda runs, so the body prints `1` and `main` its `0`, and nothing is reported for it -- the write is an outside write, the region it runs in uses it (the rule; design principles 3.1 and 3.4), and a warning that describes no defect would be the same mistake in the other direction. The entry used to pin the never-executed warning at the call, which named the call as never executed; it is renamed because what it pins now is the absence of a report. The lambda writes a `Ref` it captured as a handle (design principles 3.5: a closure cannot assign a name of the body around it)."
 kind = "behavior"
 case = "../../../cases/linear/byref/lambda_capture_ignored.cml"

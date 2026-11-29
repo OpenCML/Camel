@@ -44,6 +44,7 @@ expect_stdout_exact = "5\n"
 
 [[tests]]
 name = "dce_effect_under_pure_arithmetic.opt"
+tier = "slow"
 desc = "The same program through the whole optimizer."
 case = "../../../cases/opt/effects/dce_effect_under_pure_arithmetic.cml"
 args = ["${case}", "std::opt", "${backend}"]
@@ -84,6 +85,7 @@ assert(value === '5', `the value main returns, read from -o: ${value}`)
 
 [[tests]]
 name = "inline_argument_effect.opt"
+tier = "slow"
 desc = "The same program through the whole optimizer."
 case = "../../../cases/opt/effects/inline_argument_effect.cml"
 args = ["-o", "${test_tmp}/entry.txt", "${case}", "std::opt", "${backend}"]
@@ -116,6 +118,7 @@ expect_stdout_exact = "1\n2\n1\n"
 
 [[tests]]
 name = "fold_keeps_arm_effect.opt"
+tier = "slow"
 desc = "The same program through the whole optimizer."
 case = "../../../cases/opt/effects/fold_keeps_arm_effect.cml"
 args = ["${case}", "std::opt", "${backend}"]
@@ -140,6 +143,7 @@ expect_stdout_exact = "1\n3\n4\n1\n3\n3\n"
 
 [[tests]]
 name = "branch_keeps_outer_effect.opt"
+tier = "slow"
 desc = "The same program through the whole optimizer."
 case = "../../../cases/opt/effects/branch_keeps_outer_effect.cml"
 args = ["${case}", "std::opt", "${backend}"]
@@ -209,6 +213,7 @@ expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
 
 [[tests]]
 name = "fold_keeps_inner_fault.opt"
+tier = "slow"
 desc = "The same program through the whole optimizer: the fault is not dropped."
 case = "../../../cases/opt/effects/fold_keeps_inner_fault.cml"
 args = ["${case}", "std::opt", "${backend}"]
@@ -242,6 +247,7 @@ expect_stdout_exact = "8\n8\n"
 
 [[tests]]
 name = "fold_leaves_no_control_edge.opt"
+tier = "slow"
 desc = "The same program through the whole optimizer."
 case = "../../../cases/opt/effects/fold_leaves_no_control_edge.cml"
 args = ["${case}", "std::opt", "${backend}"]
@@ -330,6 +336,7 @@ expect_stdout_exact = ""
 
 [[tests]]
 name = "inline_reduce_in_folded_arm.opt"
+tier = "slow"
 desc = "The same program through the whole optimizer."
 case = "../../../cases/opt/effects/inline_reduce_in_folded_arm.cml"
 args = ["${case}", "std::opt", "${backend}"]
@@ -426,6 +433,7 @@ expect_stdout_exact = "41\n41\n"
 
 [[tests]]
 name = "dead_write_held_by_program.opt"
+tier = "slow"
 desc = "The module's cell is a place the graph names, so the write stays: the same 41 is printed after the fold."
 case = "../../../cases/opt/effects/dead_write_held_by_program.cml"
 args = ["${case}", "std::opt", "${backend}"]
@@ -456,6 +464,7 @@ expect_stdout_exact = "1\n2\n3\n"
 
 [[tests]]
 name = "fold_keeps_arm_effect_chain.opt"
+tier = "slow"
 desc = "The same program through the whole optimizer."
 case = "../../../cases/opt/effects/fold_keeps_arm_effect_chain.cml"
 args = ["${case}", "std::opt", "${backend}"]
@@ -480,6 +489,7 @@ expect_stdout_exact = "11\n12\n13\n3\n11\n13\n0\n"
 
 [[tests]]
 name = "fold_keeps_nested_arm_effect.opt"
+tier = "slow"
 desc = "The same program through the whole optimizer."
 case = "../../../cases/opt/effects/fold_keeps_nested_arm_effect.cml"
 args = ["${case}", "std::opt", "${backend}"]
@@ -504,6 +514,7 @@ expect_stdout_exact = "21\n1\n22\n2\n"
 
 [[tests]]
 name = "fold_keeps_taken_arm_only.opt"
+tier = "slow"
 desc = "The same program through the whole optimizer."
 case = "../../../cases/opt/effects/fold_keeps_taken_arm_only.cml"
 args = ["${case}", "std::opt", "${backend}"]

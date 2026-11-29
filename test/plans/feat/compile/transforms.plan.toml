@@ -309,6 +309,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "vjp_arities.jit"
+tier = "slow"
 desc = "One rule for every arity, seen through the one declaration: vjp(f) takes the parameters F has, the body's (...xs) takes them from the instantiated Vjp<F>, and forward(...xs) spreads them into the call. One, two and three parameters, with the value and every cotangent checked."
 kind = "behavior"
 case = "../../../cases/compile/transforms/vjp_arities.cml"
@@ -320,6 +321,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "vjp_arities.prl"
+tier = "slow"
 desc = "One rule for every arity, seen through the one declaration: vjp(f) takes the parameters F has, the body's (...xs) takes them from the instantiated Vjp<F>, and forward(...xs) spreads them into the call. One, two and three parameters, with the value and every cotangent checked."
 kind = "behavior"
 case = "../../../cases/compile/transforms/vjp_arities.cml"
@@ -373,6 +375,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "vjp_loop_gradient.jit"
+tier = "slow"
 desc = "The same case with the JIT: the transposed graph is called through the same call path, so the numbers are the interpreter's."
 kind = "behavior"
 case = "../../../cases/compile/transforms/vjp_loop_gradient.cml"
@@ -384,6 +387,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "vjp_loop_gradient.prl"
+tier = "slow"
 desc = "The same case on the parallel scheduler: the loop runs its rounds and the reverse half its accumulators, and the answer is the interpreter's."
 kind = "behavior"
 case = "../../../cases/compile/transforms/vjp_loop_gradient.cml"
@@ -432,6 +436,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "transpose_unread_state_answers_zero.jit"
+tier = "slow"
 desc = "The same case with the JIT: the transposed graph is built once and called twice, and the second call still answers the zero rather than the first call's cotangent."
 kind = "behavior"
 case = "../../../cases/compile/transforms/transpose_unread_state_answers_zero.cml"
@@ -443,6 +448,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "transpose_unread_state_answers_zero.prl"
+tier = "slow"
 desc = "The same case on the parallel scheduler: the reverse half's accumulator sees no delivery and answers the zero its slot holds."
 kind = "behavior"
 case = "../../../cases/compile/transforms/transpose_unread_state_answers_zero.cml"
@@ -485,6 +491,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "vjp_loop_state_unread_answers_zero.jit"
+tier = "slow"
 desc = "The same case with the JIT: the graph is built once and called twice, and the second call still answers the zero rather than the first call's cotangent."
 kind = "behavior"
 case = "../../../cases/compile/transforms/vjp_loop_state_unread_answers_zero.cml"
@@ -496,6 +503,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "vjp_loop_state_unread_answers_zero.prl"
+tier = "slow"
 desc = "The same case on the parallel scheduler: the region of the loop the answer is the whole of is seeded because its owner is in the execution, and the member the walk builds answers the zero its slot holds."
 kind = "behavior"
 case = "../../../cases/compile/transforms/vjp_loop_state_unread_answers_zero.cml"
@@ -553,6 +561,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "vjp_const_function_answers_zero.jit"
+tier = "slow"
 desc = "The same case with the JIT: the transposed graph is built once and called twice per function, and the second call answers the same zero rather than the first call's cotangent."
 kind = "behavior"
 case = "../../../cases/compile/transforms/vjp_const_function_answers_zero.cml"
@@ -564,6 +573,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "vjp_const_function_answers_zero.prl"
+tier = "slow"
 desc = "The same case on the parallel scheduler: the answer is a constant of the transposed graph and no task computes it, so the schedule that spreads the graph over its lanes answers the same arrays."
 kind = "behavior"
 case = "../../../cases/compile/transforms/vjp_const_function_answers_zero.cml"
@@ -647,6 +657,7 @@ timeout_ms = 20000
 # guards is gone from the library (nothing to drop, and the restored half is the one that failed).
 [[tests]]
 name = "vjp_api.the_jvp_import_is_load_bearing"
+tier = "slow"
 desc = "Dropping `import rulesets.jvp` from `stdlib/vjp.cml` stops a program that only imports `vjp`: the forward walk has no rule for the multiply in `x*x*x`, so the run exits 1 with `jvp has no forward rule for ':op/mul_d'` and a `note: raised here` standing on the library's own line (`stdlib/vjp.cml:<line>:`). With the line back the same program exits 0 and prints its four readings whole -- `vjp_ruleset value=8.0`, `(12.0)`, `vjp_ruleset cotangent=12.0`, `vjp_ruleset grad=12.0` -- and the point is `x = 2`, where the value and the gradient differ, so a run that answered the value for the derivative cannot print them. The tool drops the line in a copy of the installed library and points `CAMEL_STD_LIB` at it, so the library on disk is untouched."
 kind = "behavior"
 tool = "node"
@@ -688,6 +699,7 @@ timeout_ms = 30000
 # `src/` and `modules/`, so the engine side of the comparison is the tree's own.
 [[tests]]
 name = "vjp_api.the_two_tables_are_compared"
+tier = "slow"
 desc = "`scripts/vjp-parity.mjs` reads both derivative tables out of the source -- the library's laws and the engine's `setVjp`/`setRule` registrations, reduced to the same `head@arity` key -- and reports what the exemption list does not hold. The engine's table is the frozen reference, so a key the library answers and the engine does not is a capability added after the freeze and fails nothing; a registration the library does not file is the debt. This entry runs `test/tools/check-vjp-parity.mjs`, which pins five readings: the real tree answers `0 new` and `stale=0` under `--strict` (a row that has outlived its difference is a failure there, so the list cannot grow longer than the tree); a `fake_parity_op_t` law appended to a copy of `stdlib/rulesets/transpose.cml` (with `src/` and `modules/` linked to the real tree, so the engine's table is the tree's own) answers exit 0 and is still named by the tables; a `setRule` appended to a copy of the engine's own `math/module.cpp` is reported by name with exit 1; and that registration with the row it would need appended to a copy of the exemption list is not reported, with exit 0. A gate that answered `0 new` for the last reading would be green on the day a registration is filed with no law behind it, which is the debt this comparison exists to catch."
 kind = "behavior"
 tool = "node"
@@ -1320,6 +1332,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "transpose_no_tangent.bool_condition"
+tier = "slow"
 desc = "A boolean in the middle of a differentiable graph: `f(x) = let b = x > 0.0; if b then x*x else 0.5x`. On paper the arm that runs is a real chain (at 2 the branch takes `x*x`, so the value is 4 and the pullback is 4), and the condition itself is a choice rather than a magnitude -- `b` contributes 0 to the derivative because a bool has no tangent space. The reading must say so (`contribution=0 ... type=bool space=none`) beside the `arms=2` the branch already prints; a transform that answered 0 would be wrong (the arm is differentiable) and one that refused would be wrong for the same reason. The transpose is asked at cotangent 1 and 2, so 4 then 8: proportional, and 8 is on no forward line."
 kind = "behavior"
 case = "../../../cases/compile/transforms/transpose_no_tangent_bool.cml"
@@ -2205,6 +2218,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "transforms.with_grad_from_the_library"
+tier = "slow"
 desc = "The criterion with an object: `stdlib/vjp.cml#with_grad` against the engine's `with_grad`, on the four groups of `grad_first_with_parameter.cml` (`gx/vg`, `pg/pvg`, `wg/wvg`, `sk/sx`), one line per group. The library's name is gone by the rule : a placeholder whose body has not been written is not a name a library keeps, so `stdlib/vjp.cml` exports `vjp` and the one-parameter `grad` and no `with_grad`, until it is written as the composition design principles 9.9 asks for. The case therefore does not compile -- it stops at `import { with_grad } from vjp` -- and this entry is marked `known_fail` for that removal, not for a wall of the composition. The four groups and the engine's four answers stay written because they are the numbers the composition owes, and the pin below is the state the composition replaces: the day the body and its declaration (`FirstOf<WithOf<F>>`, `stdlib/types.cml`) are written, the four `library=` fields carry tuples, this entry goes red on the pin, and the case and the mark turn over together. The four groups are not re-spelled on the engine's transform: `grad_first_with_parameter.macro.nvm` and `grad_first_with_parameter.runtime.nvm` already pin those same four answers as numbers, so an engine-only copy here would measure a second time what those two entries hold, and would hide the library's absence rather than record it. `with_grad_composition_meets_the_split_wall` stays as it is: it pins the cut's own wall through `vjp`, which is a different object and still stands."
 kind = "behavior"
 case = "../../../cases/compile/transforms/with_grad_from_the_library.cml"
@@ -3497,6 +3511,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "trace_transforms_reads_when_asked"
+tier = "slow"
 desc = "The same case, one word different: `--trace transforms` on the command line. The reading appears, on the same line `transpose_runs_the_data_flow_backwards` pins, so the pair says something: the silence above is the switch being off, not the case having nothing to say. Two entries rather than one because a single entry cannot assert both -- a runner that ran the case twice would be two entries wearing one name."
 kind = "behavior"
 case = "../../../cases/compile/transforms/transpose_straight_line.cml"
@@ -3600,6 +3615,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 [[tests]]
 name = "pow_forward_both_legs"
+tier = "slow"
 desc = "`^` on one program, through both routes. `p(x) = x ^ 2.0` at 3.0 with `dx = 1`: the forward route (`jvp` on `transforms`, walking `rulesets.jvp`'s `jvp_pow`) and the engine's `with_grad` both answer `9.0` and `6.0`, and the library's `vjp` answers the same 6.0 -- three routes, one program. `s(x) = x ^ x` at 3.0 is the group that separates the law's second term: the tangent is `x^x (ln x + 1) = 27 * 2.0986122886681098 = 56.66253179403897`, while a law that dropped the exponent's term answers the value 27.0 there. The engine is not on that group on purpose: `with_grad` refuses a varying exponent (`Derivative of ':op/pow_d' requires a constant exponent`), so that group's second route is `vjp`, whose reverse law is `pow_t`. Both comparisons are `== 0.0` and every number is exact in binary floating point, so equal means equal."
 kind = "behavior"
 case = "../../../cases/compile/transforms/pow_forward_both_legs.cml"

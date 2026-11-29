@@ -44,6 +44,7 @@ expect_stdout_contains = ["EACH[collect]", "EACH[keep]"]
 
 [[tests]]
 name = "comprehension.values.each.fvm"
+tier = "slow"
 desc = "The same, with the bytecode back end running it: an EACH node has no instruction of its own -- the instructions of a round are the events of its plan, emitted before the node -- so this entry is what says the bytecode generation knows the kind instead of refusing it."
 case = "../../../cases/consistency/comprehension/values.cml"
 args = ["--comprehension", "each", "${case}", "std::fvm"]
@@ -52,6 +53,7 @@ golden = "golden/comprehension_values.txt"
 
 [[tests]]
 name = "comprehension.values.opt"
+tier = "slow"
 desc = "The same program through std::opt, std::nvm."
 case = "../../../cases/consistency/comprehension/values.cml"
 args = ["${case}", "std::opt", "std::nvm"]
@@ -60,6 +62,7 @@ golden = "golden/comprehension_values.txt"
 
 [[tests]]
 name = "comprehension.values.inline"
+tier = "slow"
 desc = "The same program through std::cxx::inline, std::fvm."
 case = "../../../cases/consistency/comprehension/values.cml"
 args = ["${case}", "std::cxx::inline", "std::fvm"]
@@ -68,6 +71,7 @@ golden = "golden/comprehension_values.txt"
 
 [[tests]]
 name = "comprehension.values.inline_opt"
+tier = "slow"
 desc = "The same program through std::cxx::inline, std::opt, std::jit."
 case = "../../../cases/consistency/comprehension/values.cml"
 args = ["${case}", "std::cxx::inline", "std::opt", "std::jit"]
@@ -76,6 +80,7 @@ golden = "golden/comprehension_values.txt"
 
 [[tests]]
 name = "comprehension.values.macro_opt"
+tier = "slow"
 desc = "The same program through std::macro, std::opt, std::prl."
 case = "../../../cases/consistency/comprehension/values.cml"
 args = ["${case}", "std::macro", "std::opt", "std::prl"]

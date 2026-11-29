@@ -33,6 +33,7 @@ expect_stdout = "0 1 1\n4.0 7.0 2.0 -2.0 4.0 2.0 true false\n3 ab 2 -4 false 5.0
 
 [[tests]]
 name = "operator_overloads.basic.simplify"
+tier = "slow"
 desc = "The same program through std::opt, std::jit."
 kind = "behavior"
 case = "../../../cases/consistency/operator_overloads/basic.cml"

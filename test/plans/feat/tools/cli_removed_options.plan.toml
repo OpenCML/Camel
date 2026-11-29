@@ -34,6 +34,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "removed.output_format"
+tier = "slow"
 desc = "`--output-format` is gone: one name for the diagnostics format."
 kind = "negative"
 case = "../../../cases/compile/check/clean.cml"
@@ -45,6 +46,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "removed.check_short_output_format"
+tier = "slow"
 desc = "`check -O` is gone with it: `check --diag-format` is the same option as the run's."
 kind = "negative"
 case = "../../../cases/compile/check/clean.cml"
@@ -56,6 +58,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "removed.max_warning"
+tier = "slow"
 desc = "`--max-warning` is gone: the option is `--max-warnings`, plural."
 kind = "negative"
 case = "../../../cases/compile/check/clean.cml"
@@ -67,6 +70,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "removed.short_max_warning"
+tier = "slow"
 desc = "`-N` is gone: the option keeps no single letter."
 kind = "negative"
 case = "../../../cases/compile/check/clean.cml"
@@ -78,6 +82,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "removed.block_limit"
+tier = "slow"
 desc = "`--block-limit` is gone: the data-block space is `--spaces block_mb=N`."
 kind = "negative"
 case = "../../../cases/compile/check/clean.cml"
@@ -89,6 +94,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "removed.graph_gc_mb"
+tier = "slow"
 desc = "`--graph-gc-mb` is gone: the graph's collection floor is `--gc graph_mb=N`."
 kind = "negative"
 case = "../../../cases/compile/check/clean.cml"
@@ -100,6 +106,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "removed.gc_nursery"
+tier = "slow"
 desc = "`--gc-nursery-mb` is gone: the collector is one option, `--gc kind=...,nursery_mb=N`."
 kind = "negative"
 case = "../../../cases/compile/check/clean.cml"
@@ -111,6 +118,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "removed.gc_promotion_age"
+tier = "slow"
 desc = "`--gc-promotion-age` is gone: it is `--gc promotion_age=N`."
 kind = "negative"
 case = "../../../cases/compile/check/clean.cml"
@@ -122,6 +130,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "removed.gc_large_threshold"
+tier = "slow"
 desc = "`--gc-large-threshold-kb` is gone: it is `--gc large_threshold_kb=N`."
 kind = "negative"
 case = "../../../cases/compile/check/clean.cml"
@@ -133,6 +142,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "removed.gc_large_budget"
+tier = "slow"
 desc = "`--gc-large-budget-mb` is gone: it is `--gc large_budget_mb=N`."
 kind = "negative"
 case = "../../../cases/compile/check/clean.cml"
@@ -144,6 +154,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "removed.gc_growth_percent"
+tier = "slow"
 desc = "`--gc-growth-percent` is gone: it is `--gc growth_percent=N`."
 kind = "negative"
 case = "../../../cases/compile/check/clean.cml"
@@ -155,6 +166,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "removed.gc_heap_limit"
+tier = "slow"
 desc = "`--gc-heap-limit-mb` is gone: it is `--gc heap_limit_mb=N`."
 kind = "negative"
 case = "../../../cases/compile/check/clean.cml"
@@ -166,6 +178,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "removed.space_segment"
+tier = "slow"
 desc = "`--space-segment-kb` is gone: it is `--spaces segment_kb=N`."
 kind = "negative"
 case = "../../../cases/compile/check/clean.cml"
@@ -177,6 +190,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "removed.meta_space_limit"
+tier = "slow"
 desc = "`--meta-space-limit-mb` is gone: it is `--spaces meta_mb=N`."
 kind = "negative"
 case = "../../../cases/compile/check/clean.cml"
@@ -188,6 +202,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "removed.graph_space_limit"
+tier = "slow"
 desc = "`--graph-space-limit-mb` is gone: it is `--spaces graph_mb=N`."
 kind = "negative"
 case = "../../../cases/compile/check/clean.cml"
@@ -199,6 +214,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "removed.perm_space_limit"
+tier = "slow"
 desc = "`--perm-space-limit-mb` is gone: it is `--spaces perm_mb=N`."
 kind = "negative"
 case = "../../../cases/compile/check/clean.cml"
@@ -210,6 +226,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "removed.no_cache_short"
+tier = "slow"
 desc = "`-n` is gone: the option keeps only `--no-cache`."
 kind = "negative"
 case = "../../../cases/compile/check/clean.cml"
@@ -221,6 +238,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "removed.docs_option"
+tier = "slow"
 desc = "`--docs` is gone: the documentation is the subcommand `camel docs`."
 kind = "negative"
 case = "../../../cases/compile/check/clean.cml"
@@ -232,6 +250,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "removed.docs_short"
+tier = "slow"
 desc = "`-d` is gone with it: the information commands take no single letter."
 kind = "negative"
 case = "../../../cases/compile/check/clean.cml"
@@ -243,6 +262,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "removed.about_option"
+tier = "slow"
 desc = "`--about` is gone: the copyright is the subcommand `camel about`."
 kind = "negative"
 case = "../../../cases/compile/check/clean.cml"
@@ -254,6 +274,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "removed.about_short"
+tier = "slow"
 desc = "`-a` is gone with it."
 kind = "negative"
 case = "../../../cases/compile/check/clean.cml"
@@ -265,6 +286,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "removed.zen_option"
+tier = "slow"
 desc = "`--zen` is gone: the Zen is the subcommand `camel zen`."
 kind = "negative"
 case = "../../../cases/compile/check/clean.cml"
@@ -276,6 +298,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "removed.zen_short"
+tier = "slow"
 desc = "`-z` is gone with it."
 kind = "negative"
 case = "../../../cases/compile/check/clean.cml"
@@ -287,6 +310,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "removed.explain_option"
+tier = "slow"
 desc = "`--explain` is gone: a diagnostic is described by the subcommand `camel explain <name>`."
 kind = "negative"
 case = "../../../cases/compile/check/clean.cml"
@@ -303,6 +327,7 @@ timeout_ms = 8000
 # that once named the spelling.
 [[tests]]
 name = "removed.a_long_option_is_one_word"
+tier = "slow"
 desc = "`--gc-nursery-mb` is refused as an unknown option, not read as `--gc` with `-nursery-mb` attached."
 kind = "negative"
 case = "../../../cases/compile/check/clean.cml"
@@ -317,6 +342,7 @@ timeout_ms = 8000
 # read before the parser is handed the line, and must still be accepted.
 [[tests]]
 name = "removed.the_equals_spelling_still_works"
+tier = "slow"
 desc = "`--time-phases=<file>` is still accepted: the whole-word rule is about which words are one name, not about `=`."
 kind = "behavior"
 case = "../../../cases/compile/check/clean.cml"
@@ -330,6 +356,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "subcommand.docs"
+tier = "slow"
 desc = "`camel docs` is the documentation command: it exits 0 and prints the documentation it has."
 kind = "behavior"
 case = "../../../cases/compile/check/clean.cml"
@@ -340,6 +367,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "subcommand.about"
+tier = "slow"
 desc = "`camel about` prints the copyright and the build, and exits 0."
 kind = "behavior"
 case = "../../../cases/compile/check/clean.cml"
@@ -351,6 +379,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "subcommand.zen"
+tier = "slow"
 desc = "`camel zen` prints the Zen of Camel, and exits 0."
 kind = "behavior"
 case = "../../../cases/compile/check/clean.cml"
@@ -361,6 +390,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "subcommand.explain"
+tier = "slow"
 desc = "`camel explain <name>` describes a diagnostic by name, the same text the option printed."
 kind = "behavior"
 case = "../../../cases/compile/check/clean.cml"
@@ -414,6 +444,7 @@ timeout_ms = 95000
 
 [[tests]]
 name = "spelling.gc_check.refuses_space_after_comma"
+tier = "slow"
 desc = "The same for `--gc-check`."
 kind = "negative"
 tool = "python"
@@ -426,6 +457,7 @@ timeout_ms = 95000
 
 [[tests]]
 name = "spelling.compact_words_accepted"
+tier = "slow"
 desc = "The compact spelling of the same four options is accepted: no space after a comma."
 kind = "behavior"
 tool = "python"
@@ -438,6 +470,7 @@ timeout_ms = 95000
 
 [[tests]]
 name = "spelling.compact_spaces_accepted"
+tier = "slow"
 desc = "The same for `--spaces`."
 kind = "behavior"
 tool = "python"

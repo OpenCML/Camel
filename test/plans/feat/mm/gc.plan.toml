@@ -19,6 +19,9 @@ tags = ["feat", "mm", "gc"]
 # its own comment that "the slow tier is what let the rooting regression this guards against land
 # unnoticed", and 42 of its neighbours were in exactly that position.
 
+# The entries that run under `--gc-stress` or `--gc-check` are in the slow layer: they guard that no raw
+# pointer is held across a safepoint while the collector moves objects.
+
 [[tests]]
 name = "gc.verify_stress_nvm"
 tier = "slow"
@@ -205,6 +208,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "gc.macro_constants.poison.fvm"
+tier = "slow"
 desc = "Object constants produced by std::macro survive the moving collector (poison, fvm)."
 kind = "behavior"
 case = "../../../cases/feat/mm/gc/gc_macro_constants.cml"
@@ -216,6 +220,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "gc.macro_constants.moving_stress.fvm"
+tier = "slow"
 desc = "Object constants produced by std::macro survive the moving collector (moving stress, fvm)."
 kind = "behavior"
 case = "../../../cases/feat/mm/gc/gc_macro_constants.cml"
@@ -227,6 +232,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "gc.macro_constants.poison.prl"
+tier = "slow"
 desc = "Object constants produced by std::macro survive the moving collector (poison, prl)."
 kind = "behavior"
 case = "../../../cases/feat/mm/gc/gc_macro_constants.cml"
@@ -238,6 +244,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "gc.macro_constants.moving_stress.prl"
+tier = "slow"
 desc = "Object constants produced by std::macro survive the moving collector (moving stress, prl)."
 kind = "behavior"
 case = "../../../cases/feat/mm/gc/gc_macro_constants.cml"
@@ -249,6 +256,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "gc.macro_constants.poison.jit"
+tier = "slow"
 desc = "Object constants produced by std::macro survive the moving collector (poison, jit)."
 kind = "behavior"
 case = "../../../cases/feat/mm/gc/gc_macro_constants.cml"
@@ -260,6 +268,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "gc.macro_constants.moving_stress.jit"
+tier = "slow"
 desc = "Object constants produced by std::macro survive the moving collector (moving stress, jit)."
 kind = "behavior"
 case = "../../../cases/feat/mm/gc/gc_macro_constants.cml"
@@ -283,6 +292,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "gc.heap_workload.poison.fvm"
+tier = "slow"
 desc = "Arrays, structs, strings, closures and captured variables under safepoint poisoning (fvm). A constant reached twice in one minor collection (as a graph root and through an active frame) was copied twice."
 kind = "behavior"
 case = "../../../cases/feat/mm/gc/gc_heap_workload.cml"
@@ -294,6 +304,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "gc.heap_workload.poison.prl"
+tier = "slow"
 desc = "Arrays, structs, strings, closures and captured variables under safepoint poisoning (prl). A constant reached twice in one minor collection (as a graph root and through an active frame) was copied twice."
 kind = "behavior"
 case = "../../../cases/feat/mm/gc/gc_heap_workload.cml"
@@ -305,6 +316,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "gc.heap_workload.poison.jit"
+tier = "slow"
 desc = "Arrays, structs, strings, closures and captured variables under safepoint poisoning (jit). A constant reached twice in one minor collection (as a graph root and through an active frame) was copied twice."
 kind = "behavior"
 case = "../../../cases/feat/mm/gc/gc_heap_workload.cml"
@@ -340,6 +352,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "gc.born_old.poison.fvm"
+tier = "slow"
 desc = "A large array filled with young strings by plain stores (random.sample, shuffle) keeps them through minor collections (poison, fvm)."
 kind = "behavior"
 case = "../../../cases/feat/mm/gc/gc_born_old.cml"
@@ -351,6 +364,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "gc.born_old.moving_stress.fvm"
+tier = "slow"
 desc = "A large array filled with young strings by plain stores (random.sample, shuffle) keeps them through minor collections (moving stress, fvm)."
 kind = "behavior"
 case = "../../../cases/feat/mm/gc/gc_born_old.cml"
@@ -362,6 +376,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "gc.born_old.poison.prl"
+tier = "slow"
 desc = "A large array filled with young strings by plain stores (random.sample, shuffle) keeps them through minor collections (poison, prl)."
 kind = "behavior"
 case = "../../../cases/feat/mm/gc/gc_born_old.cml"
@@ -373,6 +388,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "gc.born_old.moving_stress.prl"
+tier = "slow"
 desc = "A large array filled with young strings by plain stores (random.sample, shuffle) keeps them through minor collections (moving stress, prl)."
 kind = "behavior"
 case = "../../../cases/feat/mm/gc/gc_born_old.cml"
@@ -442,6 +458,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "gc.runtime_graph_constants.moving.nvm"
+tier = "slow"
 desc = "The constants of graphs created while the program runs (autodiff pullbacks), reached only through Function values, are traced and updated by minor collections (nvm)."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/pb_statics_gc.cml"
@@ -465,6 +482,7 @@ tier = "slow"
 
 [[tests]]
 name = "gc.live_table.generational.nvm"
+tier = "slow"
 desc = "56,000 live rows are promoted while temporaries die: promotion into a full elder space used to throw std::bad_alloc; the space grows now (nvm)."
 kind = "behavior"
 case = "../../../cases/feat/mm/gc/gc_live_table.cml"
@@ -476,6 +494,7 @@ timeout_ms = 120000
 
 [[tests]]
 name = "gc.live_table.generational.fvm"
+tier = "slow"
 desc = "56,000 live rows are promoted while temporaries die: promotion into a full elder space used to throw std::bad_alloc; the space grows now (fvm)."
 kind = "behavior"
 case = "../../../cases/feat/mm/gc/gc_live_table.cml"
@@ -499,6 +518,7 @@ timeout_ms = 120000
 
 [[tests]]
 name = "gc.macro_round_lifetime.moving_stress.nvm"
+tier = "slow"
 desc = "Function-valued custom VJP results from a completed macro round must not trace retired graph carriers."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/macro_round_lifetime_gc.cml"
@@ -510,6 +530,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "gc.macro_round_lifetime.moving_stress.fvm"
+tier = "slow"
 desc = "Function-valued custom VJP results from a completed macro round must not trace retired graph carriers."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/macro_round_lifetime_gc.cml"
@@ -521,6 +542,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "gc.macro_round_lifetime.moving_stress.jit"
+tier = "slow"
 desc = "Function-valued custom VJP results from a completed macro round must not trace retired graph carriers."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/macro_round_lifetime_gc.cml"
@@ -544,6 +566,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "gc.view_frame_store.stress.nvm"
+tier = "slow"
 desc = "An element of a compact array of pure-data tuples or structs is read as a view into the array block, and a higher-order operator binds it into its callback's frame: the frame is a GC root, so the store materialises the view instead of tracing a pointer into the thread-local view ring. A collection every third allocation and at every safepoint, with the heap verified before and after each, while the callback runs (nvm)."
 kind = "behavior"
 case = "../../../cases/feat/mm/gc/gc_view_frame_store.cml"
@@ -555,6 +578,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "gc.view_frame_store.stress.fvm"
+tier = "slow"
 desc = "An element of a compact array of pure-data tuples or structs is read as a view into the array block, and a higher-order operator binds it into its callback's frame: the frame is a GC root, so the store materialises the view instead of tracing a pointer into the thread-local view ring. A collection every third allocation and at every safepoint, with the heap verified before and after each, while the callback runs (fvm, whose callback calls out and so reaches a call-boundary safepoint)."
 kind = "behavior"
 case = "../../../cases/feat/mm/gc/gc_view_frame_store.cml"
@@ -566,6 +590,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "gc.view_frame_store.stress.jit"
+tier = "slow"
 desc = "An element of a compact array of pure-data tuples or structs is read as a view into the array block, and a higher-order operator binds it into its callback's frame: the frame is a GC root, so the store materialises the view instead of tracing a pointer into the thread-local view ring. A collection every third allocation and at every safepoint, with the heap verified before and after each, while the callback runs (jit)."
 kind = "behavior"
 case = "../../../cases/feat/mm/gc/gc_view_frame_store.cml"

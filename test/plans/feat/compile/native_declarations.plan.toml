@@ -45,6 +45,7 @@ expect_stdout_exact = "5\n5\ngamma\nbeta\n"
 
 [[tests]]
 name = "native.operator_on_the_graph"
+tier = "slow"
 desc = "On the graph a call of a declaration is an OPER of the operator's URI, instantiated: the index operator over `int` and over `string`, not a CALL of `at` and not a graph of the declaration."
 kind = "behavior"
 case = "../../../cases/compile/native/generic.cml"

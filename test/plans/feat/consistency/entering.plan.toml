@@ -45,6 +45,7 @@ golden = "golden/entering_positions.txt"
 
 [[tests]]
 name = "entering.positions.inline"
+tier = "slow"
 desc = "The same program through std::cxx::inline, std::fvm."
 case = "../../../cases/consistency/entering/positions.cml"
 args = ["${case}", "std::cxx::inline", "std::fvm"]
@@ -53,6 +54,7 @@ golden = "golden/entering_positions.txt"
 
 [[tests]]
 name = "entering.positions.fold"
+tier = "slow"
 desc = "The same program through std::cxx::fold, std::fvm."
 case = "../../../cases/consistency/entering/positions.cml"
 args = ["${case}", "std::cxx::fold", "std::fvm"]
@@ -61,6 +63,7 @@ golden = "golden/entering_positions.txt"
 
 [[tests]]
 name = "entering.positions.inline_opt"
+tier = "slow"
 desc = "The same program through std::cxx::inline, std::opt, std::jit."
 case = "../../../cases/consistency/entering/positions.cml"
 args = ["${case}", "std::cxx::inline", "std::opt", "std::jit"]
@@ -69,6 +72,7 @@ golden = "golden/entering_positions.txt"
 
 [[tests]]
 name = "entering.positions.macro_opt"
+tier = "slow"
 desc = "The same program through std::macro, std::opt, std::prl."
 case = "../../../cases/consistency/entering/positions.cml"
 args = ["${case}", "std::macro", "std::opt", "std::prl"]
@@ -118,6 +122,7 @@ golden = "golden/entering_empty_array.txt"
 
 [[tests]]
 name = "entering.empty_array.inline"
+tier = "slow"
 desc = "The same program through std::cxx::inline, std::fvm."
 case = "../../../cases/consistency/entering/empty_array.cml"
 args = ["${case}", "std::cxx::inline", "std::fvm"]
@@ -126,6 +131,7 @@ golden = "golden/entering_empty_array.txt"
 
 [[tests]]
 name = "entering.empty_array.fold"
+tier = "slow"
 desc = "The same program through std::cxx::fold, std::fvm."
 case = "../../../cases/consistency/entering/empty_array.cml"
 args = ["${case}", "std::cxx::fold", "std::fvm"]
@@ -134,6 +140,7 @@ golden = "golden/entering_empty_array.txt"
 
 [[tests]]
 name = "entering.empty_array.inline_opt"
+tier = "slow"
 desc = "The same program through std::cxx::inline, std::opt, std::jit."
 case = "../../../cases/consistency/entering/empty_array.cml"
 args = ["${case}", "std::cxx::inline", "std::opt", "std::jit"]
@@ -142,6 +149,7 @@ golden = "golden/entering_empty_array.txt"
 
 [[tests]]
 name = "entering.empty_array.macro_opt"
+tier = "slow"
 desc = "The same program through std::macro, std::opt, std::prl."
 case = "../../../cases/consistency/entering/empty_array.cml"
 args = ["${case}", "std::macro", "std::opt", "std::prl"]
@@ -158,6 +166,7 @@ golden = "golden/entering_fallback_chain.txt"
 
 [[tests]]
 name = "entering.fallback_chain.inline"
+tier = "slow"
 desc = "The same program through std::cxx::inline, std::fvm."
 case = "../../../cases/consistency/entering/fallback_chain.cml"
 args = ["${case}", "std::cxx::inline", "std::fvm"]
@@ -166,6 +175,7 @@ golden = "golden/entering_fallback_chain.txt"
 
 [[tests]]
 name = "entering.fallback_chain.fold"
+tier = "slow"
 desc = "The same program through std::cxx::fold, std::fvm."
 case = "../../../cases/consistency/entering/fallback_chain.cml"
 args = ["${case}", "std::cxx::fold", "std::fvm"]
@@ -174,6 +184,7 @@ golden = "golden/entering_fallback_chain.txt"
 
 [[tests]]
 name = "entering.fallback_chain.inline_opt"
+tier = "slow"
 desc = "The same program through std::cxx::inline, std::opt, std::jit."
 case = "../../../cases/consistency/entering/fallback_chain.cml"
 args = ["${case}", "std::cxx::inline", "std::opt", "std::jit"]
@@ -182,6 +193,7 @@ golden = "golden/entering_fallback_chain.txt"
 
 [[tests]]
 name = "entering.fallback_chain.macro_opt"
+tier = "slow"
 desc = "The same program through std::macro, std::opt, std::prl."
 case = "../../../cases/consistency/entering/fallback_chain.cml"
 args = ["${case}", "std::macro", "std::opt", "std::prl"]
@@ -320,6 +332,7 @@ expect_stdout_starts_with = "1.0 7 2.5 null\n1.0 7 2.5 -\n"
 
 [[tests]]
 name = "entering.arms_folded.opt"
+tier = "slow"
 desc = "Arms put into T? under a constant condition, std::opt, each back end: a pass that prunes the branch must find the arm's value in a slot of the joined type (progen finding F42)."
 kind = "behavior"
 case = "../../../cases/consistency/entering/arms_folded.cml"
@@ -328,6 +341,7 @@ expect_stdout_starts_with = "1.0 7 2.5 null\n1.0 7 2.5 -\n"
 
 [[tests]]
 name = "entering.arms_folded.inline_fold"
+tier = "slow"
 desc = "Arms put into T? under a constant condition, std::cxx::inline, std::cxx::fold, each back end: a pass that prunes the branch must find the arm's value in a slot of the joined type (progen finding F42)."
 kind = "behavior"
 case = "../../../cases/consistency/entering/arms_folded.cml"

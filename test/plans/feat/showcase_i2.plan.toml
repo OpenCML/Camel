@@ -16,6 +16,7 @@ tags = ["feat", "showcase", "i2", "diffusion", "training"]
 
 [[tests]]
 name = "diffusion_step.seed7.default"
+tier = "slow"
 desc = "Three DDPM steps at seed 7, timestep 1 of the four, on the default back end: the loss of each step falls (1.202875 -> 1.103411 -> 1.020298) and the reading on the trained parameters falls below the last of them."
 kind = "behavior"
 case = "../../../showcase/i2-diffusion-step/step.cml"
@@ -44,6 +45,7 @@ assert(Number(trained[1]) < losses[2], 'the trained reading is below the last st
 
 [[tests]]
 name = "diffusion_step.seed7.prl"
+tier = "slow"
 desc = "The same three steps under std::prl: the same loss for every step, so the scheduler does not change a training run's numbers."
 kind = "behavior"
 case = "../../../showcase/i2-diffusion-step/step.cml"
@@ -61,6 +63,7 @@ assert(losses[0] > losses[1] && losses[1] > losses[2], 'the loss falls under std
 
 [[tests]]
 name = "diffusion_step.seed7.twice"
+tier = "slow"
 desc = "The whole point of seeding the generator: two runs with the same arguments print byte-identical output, so a training run's numbers are an assertion rather than a look."
 kind = "behavior"
 case = "../../../showcase/i2-diffusion-step/step.cml"
@@ -71,6 +74,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 
 [[tests]]
 name = "diffusion_step.seed8.default"
+tier = "slow"
 desc = "Another seed, another starting model and another noise: the loss still falls, which is the property that does not depend on the seed."
 kind = "behavior"
 case = "../../../showcase/i2-diffusion-step/step.cml"

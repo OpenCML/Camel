@@ -5,6 +5,7 @@ tags = ["feat", "compile", "diagnostics"]
 
 [[tests]]
 name = "catalog.check"
+tier = "slow"
 desc = "diagnostics/registry.tsv is valid and the generated headers and message tables are what it produces: no value twice in a section, no name twice, every number inside its section's range, and every declaration says whether it carries a machine-applicable edit or why it carries none. A collision, or a new diagnostic that says neither, fails here before it can be published."
 kind = "behavior"
 tool = "node"
@@ -68,6 +69,7 @@ tier = "slow"
 
 [[tests]]
 name = "catalog.coverage_zero"
+tier = "slow"
 desc = "Every diagnostic code the registry declares is mentioned by a test, and every code a test cites is one the registry declares: a bijection, asserted in both directions."
 kind = "behavior"
 tool = "node"
@@ -80,6 +82,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "catalog.pinned_coverage"
+tier = "slow"
 desc = "The gate that replaced the name counter (P2-19): the set is every entry in `diagnostics/registry.tsv`, enumerated the way `--check` and the generated document enumerate it, and a code counts only when a case asserts *it* -- `expect_diagnostic_name`, `expect_diagnostic_code`, or the same two read out of a `verify_script`. Free text is not read, because free text was what could be pressed: a needle containing a name does not require the run to produce it. A code no program can provoke is a named exception in the script, printed with its reason; the recorded floor is the count this tree stands at, and it may be lowered in the commit that adds a case, never raised."
 kind = "behavior"
 tool = "node"
@@ -92,6 +95,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "catalog.pinned_coverage_report"
+tier = "slow"
 desc = "The same count as a report, with the codes that have no assertion listed so the next case can be picked without re-deriving the set."
 kind = "behavior"
 tool = "node"
@@ -104,6 +108,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "catalog.name_coverage"
+tier = "slow"
 desc = "A measurement, not a target (P2-19, retired as a gate): the semantic codes no case asserts by name, counted the way this counter has always counted them -- free text included. It stays because the number is worth watching and because the two denominators are not the same thing (`5 of 239` of the semantic section, with prose read, against `279 of 307` of the registry, by code); it no longer decides whether a commit passes. The gate is `catalog.pinned_coverage`."
 kind = "behavior"
 tool = "node"
@@ -116,6 +121,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "catalog.text_coverage"
+tier = "slow"
 desc = "The fifth question: does any case read the sentence a code prints? Each code's message is compared with the expected output of the tests that pin it, placeholder text as separator, and a run of at least twelve characters of fixed text has to appear there. A ratchet, like the other counts: the numbers this file records are the floor, so a case that stops quoting a message it used to quote fails here. What it cannot see is the arguments -- a template whose slots are filled with the wrong words still matches the fixed text -- and that class is what the plan cases that run the program are for."
 kind = "behavior"
 tool = "node"
@@ -128,6 +134,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "catalog.no_producer"
+tier = "slow"
 desc = "Every registered semantic code is constructed somewhere in src, include or modules. A row nothing raises is either a path that should refuse and does not, or a row that outlived its last use -- `FeatureNotSupported` was the second kind for a month, and no case could see it, because a code with no producer is also a code no case can pin. Comments and the message table do not count as producers; a ternary inside the call and a helper that returns the code do."
 kind = "behavior"
 tool = "node"

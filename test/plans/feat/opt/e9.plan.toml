@@ -285,6 +285,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "rc11_seed352.std_opt"
+tier = "slow"
 desc = "The same program under the whole `std::opt` pipeline: exit 0 and the same stdout as the reference. The same refusal, under the pipeline the seed was found with."
 kind = "behavior"
 case = "../../../cases/opt/e9/rc11_seed352.cml"
@@ -812,6 +813,7 @@ expect_stdout_exact = "r true\n"
 
 [[tests]]
 name = "rc19_seed70.std_cpp"
+tier = "slow"
 desc = "The writer's text after the same pass: the closure that fills the second surviving parameter is spelled with that parameter's own type -- `rt::Fn<bool(rt::Str, int64_t)>(` and not its predecessor's `rt::Fn<int64_t(double)>(`. Before the fix the text carried the wrong spelling and clang refused it; the run that builds and runs the text, and compares what it prints with `std::fvm`, is `feat/trans/cpp.rc19_seed70_builds_after_specialize`."
 case = "../../../cases/opt/e9/rc19_seed70.cml"
 args = ["${case}", "std::cxx::specialize", "std::cpp", "std::nop"]
@@ -1279,6 +1281,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "rc29_seed311.macro_only"
+tier = "slow"
 desc = "`rc29_seed311` under `std::macro` alone: the same two blank lines. The first reverse pin -- the expansion by itself was never the defect, so a red here would be a different one, and this cell is what says the ladder cell above cannot be read as `std::macro` being broken."
 kind = "behavior"
 case = "../../../cases/opt/e9/rc29_seed311.cml"
@@ -1298,6 +1301,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "rc29_seed311.inline_only"
+tier = "slow"
 desc = "`rc29_seed311` under `std::cxx::inline` alone: the same two blank lines. The second reverse pin -- the inline by itself was never the defect either; only the two passes together lose the statement, which is what the ladder cell above holds, and this one is what keeps that claim from being a claim about the inline."
 kind = "behavior"
 case = "../../../cases/opt/e9/rc29_seed311.cml"

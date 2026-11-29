@@ -1,6 +1,6 @@
 id = "tools.retention"
 order = 917
-tier = "fast"
+tier = "slow"
 tags = ["feat", "tools", "retention"]
 desc = "The runner prunes its own run directories to a stated bound: the newest N stay, a directory a live run owns and one the runner never wrote are never removed, and a run's record keeps no copy of the checkout"
 
