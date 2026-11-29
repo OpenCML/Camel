@@ -98,6 +98,8 @@ const char *transposeRefusalWord(TransposeRefusalCause cause) {
         return "parameter-shape";
     case TransposeRefusalCause::LawReadsAValue:
         return "law-reads-a-value";
+    case TransposeRefusalCause::ParameterValueNotPromised:
+        return "parameter-value-not-promised";
     case TransposeRefusalCause::CotangentOnAPair:
         return "cotangent-on-a-pair";
     case TransposeRefusalCause::State:
@@ -218,25 +220,45 @@ bool buildTransposeMember(
     // log is an `ostringstream` too: a member that succeeds must not print the requests of its own
     // trial.
     if (!state.inProbe) {
-        camel::runtime::GraphDraftGroup scratch(state.context, state.program);
-        TransposeState probe{scratch, state.program, {}, state.context, true};
-        std::ostringstream probeLog;
-        const GraphId probeMember = scratch.reserve("transpose_probe", "transpose_probe");
+        // One attempt answers only the asks it reaches before the first value it is not handed, and
+        // that attempt stops where the port would be: the port has to exist before the walk that
+        // reads it. So the probe is repeated while its answer grows -- each round is built with the
+        // ports the rounds before it found, and the walk of that round reaches the steps behind
+        // them. A body that reads two parameters' values needs two rounds; the bound is only there
+        // so a state that kept asking for something new cannot spin.
         std::vector<size_t> found;
-        (void)buildTransposeMember(probe, function, probeMember, probeLog, participates, &found);
+        for (size_t round = 0; round < 8; ++round) {
+            const size_t known = found.size();
+            camel::runtime::GraphDraftGroup scratch(state.context, state.program);
+            TransposeState probe{scratch, state.program, {}, state.context, true};
+            probe.calleeNeeds[function] = found;
+            std::ostringstream probeLog;
+            const GraphId probeMember = scratch.reserve("transpose_probe", "transpose_probe");
+            std::vector<size_t> asked;
+            (void)
+                buildTransposeMember(probe, function, probeMember, probeLog, participates, &asked);
+            for (const size_t at : asked) {
+                if (std::find(found.begin(), found.end(), at) == found.end()) {
+                    found.push_back(at);
+                }
+            }
+            // The ask is the probe's, so the fact it was a parameter's *shape* is the probe's too:
+            // the member being built here answers those parameters from the ports `found` names and
+            // never reaches the ask, so a fact recorded only there would be lost with the probe's
+            // state. Read here for the same reason `found` is: one discovery, not two.
+            if (probe.shapeWanted && !state.shapeWanted) {
+                state.shapeWanted = true;
+                state.shapeParam  = probe.shapeParam;
+                state.shapeName   = probe.shapeName;
+                state.shapeType   = probe.shapeType;
+            }
+            if (found.size() == known) {
+                break;
+            }
+        }
         // `found` is what this half needs and is recorded on the state; nothing prints it. A
         // probe line here would make every reading carry a line no cause asked for.
         state.calleeNeeds[function] = found;
-        // The ask is the probe's, so the fact it was a parameter's *shape* is the probe's too: the
-        // member being built here answers those parameters from the capture ports `found` names and
-        // never reaches the ask, so a fact recorded only there would be lost with the probe's
-        // state. Read here for the same reason `found` is: one discovery, not two.
-        if (probe.shapeWanted && !state.shapeWanted) {
-            state.shapeWanted = true;
-            state.shapeParam  = probe.shapeParam;
-            state.shapeName   = probe.shapeName;
-            state.shapeType   = probe.shapeType;
-        }
     }
     // The graph being built takes the ports the walk fills, so it asks for the shape its ports can
     // honour: the plain one. A closed half answers `(ct) => (cotangents)` at the call site (the
@@ -311,12 +333,44 @@ bool buildTransposeMember(
     for (size_t port = 0; port < portParameter.size(); ++port) {
         portOfParameter[portParameter[port]] = port;
     }
-    // Nothing records "this member wants a value": there is no channel for a parameter's index per
-    // member, handed to the call site so it could forward the value from the closure; a rule that
-    // needs a value beside the cotangent reads it as an **operand of the call it expands**
-    // (`pick_at(dxs, [i, len(xs)])` states the length), so the value travels in the call and the
-    // member stands on no capture of its own. `needs` is therefore empty for every member built
-    // here; the parameter stays because the call site and `transposeSignature` are written from it.
+    // A value a law reads and no operand of the step hands it: when that value **is** one of this
+    // function's own parameters, the member carries it. The parameter becomes a port of the
+    // transposed function, standing before the cotangent, filled by the caller with the value it
+    // passed to the function (design principles 9.9: "a value the transposition reads has a port";
+    // a parameter no rule reads keeps its old shape, so a call site changes only when it has to).
+    // The alias `src/stdlib/types.cml#Transpose` is `(ct) => (..Tangent<ParamsOf<F>>)` and cannot
+    // spell that port yet -- the type-bundle splice loses multiplicity -- so a member built this
+    // way takes one port more than the operator's type promises, and `buildTransposeGraph` counts
+    // the two and refuses by name (`entry.cpp`, `ParameterValueNotPromised`).
+    //
+    // `needs` is the list such a parameter is recorded in; it is the probe's answer, the set the
+    // signature is written from (`transposeSignature` writes one parameter per entry) and the list
+    // the ports below are built from, so the three cannot disagree about how many ports the member
+    // takes. A value that is not a parameter's own -- a product the body computed, a tangent -- is
+    // still refused by name: no port can be filled with it.
+    const auto parameterOwnValue = [&](gc_node_ref_t value) -> std::optional<size_t> {
+        const auto ports = function->normPorts();
+        for (size_t port = 0; port < ports.size(); ++port) {
+            if (ports[port] != value) {
+                continue;
+            }
+            const size_t at = port < portParameter.size() ? portParameter[port] : paramCount;
+            return at < paramCount ? std::optional<size_t>(at) : std::nullopt;
+        }
+        return std::nullopt;
+    };
+    // True when this attempt learned something new and has to be made again with one more port.
+    const auto askForParameterValue = [&](gc_node_ref_t value) -> bool {
+        if (needs == nullptr) {
+            return false;
+        }
+        const std::optional<size_t> at = parameterOwnValue(value);
+        if (!at.has_value() || std::find(needs->begin(), needs->end(), *at) != needs->end()) {
+            return false;
+        }
+        needs->push_back(*at);
+        return true;
+    };
     gc_node_ref_t result = rt::kInvalidNodeRef;
     std::function<gc_node_ref_t(gc_node_ref_t)> knownValue;
     {
@@ -344,13 +398,17 @@ bool buildTransposeMember(
                                       dynamic_cast<const camel::core::type::TupleType *>(
                                           function->funcType()->normTypeAt(0)) != nullptr;
         std::vector<gc_node_ref_t> paramPorts;
-        // A parameter a cotangent is answered for is **not** a port of the new graph: it is what
-        // the answer is about, and the caller has no value for it to pass. What the transposed
-        // graph cannot get from the caller it gets from the closure the transposed function carries
-        // -- the values the cut captured -- and a body that needs a fixed value is written with
-        // that value captured, which is the caller's spelling and no business of this port list. So
-        // the parameters of an ordinary transposition take no ports at all, and the transposed
-        // function's only port is the cotangent below.
+        // A parameter a cotangent is answered for is **not** a port of the new graph **by
+        // default**: it is what the answer is about, and the caller has no value for it to pass.
+        // The exception is the one this walk asks for: a parameter whose value a law's right side
+        // really reads is also a port (the loop after this one, from `capturesOf`), because the
+        // caller does have that value -- it passed it to the function. What the transposed graph
+        // cannot get from the caller it gets from the closure the transposed function carries --
+        // the values the cut captured -- and a body that needs a fixed value *not* read as a
+        // parameter is written with that value captured, which is the caller's spelling and no
+        // business of this port list. So the parameters of an ordinary transposition take no ports,
+        // and the cotangent is the only port below; a body that reads a parameter's own value takes
+        // that one port as well.
         //
         // That reading rests on the participating flag meaning "this place appears **only as a
         // tangent**": the shape a rule kernel has, and the shape a cut's backward half has, where
@@ -831,17 +889,29 @@ bool buildTransposeMember(
                             // cannot do better.
                             Type *const askType = function->funcType()->normTypeAt(at);
                             if (askType != nullptr &&
-                                askType->code() == camel::core::type::TypeCode::Array) {
-                                // The type does not state the shape, so nothing can be answered
-                                // from it: the walk asks for the value below, as it does for every
-                                // value a law reads, and the *build* decides whether that ask fits
-                                // the type the operator promised (`buildTransposeGraph`). Refusing
-                                // here would be wrong for a call site inside a body, where the
-                                // caller carries the value and the member's type is written with
-                                // it: the adjoint is then a function of `ct` and of a known value,
-                                // which the rule allows. What is recorded is the fact the repair is
-                                // about -- which parameter, and the declaration that should state
-                                // its shape.
+                                askType->code() == camel::core::type::TypeCode::Array &&
+                                // A declaration that states every extent has done its part and is
+                                // no shape repair: `float[1, 1, 6, 6]` states its shape, and saying
+                                // otherwise is a reading that contradicts itself (`param-type=`
+                                // prints the extents the sentence denies). What such a law still
+                                // wants is the **value**, and that is the ask below -- a port of
+                                // the member, refused by name when the operator cannot promise it
+                                // (`ParameterValueNotPromised`). The reading is
+                                // `unstatedParameterBehind`'s (`transpose/signature.cpp`), which
+                                // asks `statedExtentsOf` the same question and refuses only when
+                                // the declaration leaves an extent open, so the two paths name the
+                                // same repair.
+                                !camel::core::type::statedExtentsOf(askType).has_value()) {
+                                // The type states no extent, so nothing can be answered from it:
+                                // the walk asks for the value below, as it does for every value a
+                                // law reads, and the *build* decides whether that ask fits the type
+                                // the operator promised (`buildTransposeGraph`). Refusing here
+                                // would be wrong for a call site inside a body, where the caller
+                                // carries the value and the member's type is written with it: the
+                                // adjoint is then a function of `ct` and of a known value, which
+                                // the rule allows. What is recorded is the fact the repair is about
+                                // -- which parameter, and the declaration that should state its
+                                // shape.
                                 if (!state.shapeWanted) {
                                     state.shapeWanted                       = true;
                                     state.shapeParam                        = at;
@@ -1890,6 +1960,13 @@ bool buildTransposeMember(
                             return {};
                         }
                         if (!noInstance) {
+                            // The value the law read is a parameter's own: the member carries it as
+                            // a port (`#askForParameterValue`), so this attempt stops and the probe
+                            // asks for the member again with the port in hand.
+                            if (unboundSlot.has_value() && *unboundSlot < inputs.size() &&
+                                askForParameterValue(inputs[*unboundSlot])) {
+                                return {};
+                            }
                             refuse(TransposeRefusalCause::LawReadsAValue);
                             // The operands, because the two answers to this refusal are told apart
                             // by them and a reader has nothing else: an operand whose declaration
@@ -2829,6 +2906,14 @@ bool buildTransposeMember(
                             return false;
                         }
                         if (!noInstance) {
+                            // The same ask as the straight-line walk above, for the same reason and
+                            // with the same answer: a parameter's own value becomes a port of the
+                            // member, and this attempt stops so the probe can be made again with
+                            // it.
+                            if (unboundSlot.has_value() && *unboundSlot < inputs.size() &&
+                                askForParameterValue(inputs[*unboundSlot])) {
+                                return false;
+                            }
                             refuse(TransposeRefusalCause::LawReadsAValue);
                             // The operands' own types, because the two answers to this refusal are
                             // told apart by them and a reader has nothing else: an operand whose
