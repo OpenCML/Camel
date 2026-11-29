@@ -1,0 +1,19 @@
+/**
+ * `fetch_add` adds to the content and answers the content from before the add: an integer, an
+ * `i32` and a float each add in their own type, and a sequence of adds reads back the sum.
+ */
+
+import state
+
+func main() sync {
+    let n = state::ref(10)
+    println(state::fetch_add(n, 5))
+    println(state::fetch_add(n, -3))
+    println(state::get(n))
+    let x = state::ref(1.5)
+    println(state::fetch_add(x, 0.25))
+    println(state::get(x))
+    let w = state::ref(i32(2147483647))
+    println(state::fetch_add(w, i32(1)))
+    println(state::get(w))
+}

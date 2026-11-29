@@ -1,0 +1,17 @@
+/**
+ * `set_if_null` writes only into an empty `Ref<T?>`: the first call writes and answers `true`, the
+ * second finds the box full, answers `false` and leaves the first value.
+ */
+
+import state
+
+func main() sync {
+    let r = state::ref::<int?>(null)
+    println(state::set_if_null(r, 7))
+    println(state::get(r) ?? -1)
+    println(state::set_if_null(r, 9))
+    println(state::get(r) ?? -1)
+    let full = state::ref::<int?>(3)
+    println(state::set_if_null(full, 4))
+    println(state::get(full) ?? -1)
+}

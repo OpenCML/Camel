@@ -1,0 +1,22 @@
+/**
+ * `compare_and_set` replaces the content when it equals the expected value by `==`, and answers
+ * whether it did: a number, a `bool` and a `string` each compare by their own `==`.
+ */
+
+import state
+
+func main() sync {
+    let n = state::ref(3)
+    println(state::compare_and_set(n, 3, 4))
+    println(state::get(n))
+    println(state::compare_and_set(n, 3, 5))
+    println(state::get(n))
+    let b = state::ref(true)
+    println(state::compare_and_set(b, false, true))
+    println(state::compare_and_set(b, true, false))
+    println(state::get(b))
+    let s = state::ref("open")
+    println(state::compare_and_set(s, "open", "shut"))
+    println(state::compare_and_set(s, "open", "again"))
+    println(state::get(s))
+}

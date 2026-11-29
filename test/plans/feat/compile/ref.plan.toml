@@ -921,3 +921,107 @@ verify_script = '''
 }
 '''
 timeout_ms = 20000
+
+# ---- the atomic operations: one access of the reference each ----
+
+[[tests]]
+name = "ref.fetch_add"
+desc = "`fetch_add` answers the content from before the add and leaves the sum: an integer adds in `int`, a float in `float`, and an `i32` at its maximum wraps around as `+` does."
+kind = "behavior"
+case = "../../../cases/compile/ref/atomic_fetch_add.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["${case}", "${backend}"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+verify_script = '''
+({ input, assert }) => {
+  const out = input.normalized.stdout
+  assert(out === '10\n15\n12\n1.5\n1.75\n2147483647\n-2147483648\n',
+    'each fetch_add answers the content before the add and leaves the sum: ' + JSON.stringify(out) +
+    ' exit=' + input.exit_code)
+}
+'''
+
+[[tests]]
+name = "ref.set_if_null"
+desc = "`set_if_null` writes into an empty `Ref<int?>` and answers `true`; a second call finds the box full, answers `false` and leaves the first value; a box that started full answers `false` and keeps its content."
+kind = "behavior"
+case = "../../../cases/compile/ref/atomic_set_if_null.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["${case}", "${backend}"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+verify_script = '''
+({ input, assert }) => {
+  const out = input.normalized.stdout
+  assert(out === 'true\n7\nfalse\n7\nfalse\n3\n',
+    'the first write wins and a full box is left alone: ' + JSON.stringify(out) +
+    ' exit=' + input.exit_code)
+}
+'''
+
+[[tests]]
+name = "ref.compare_and_set"
+desc = "`compare_and_set` replaces the content only when it equals the expected value by `==`: a number, a `bool` and a `string` each answer `true` and write on a match, and answer `false` and leave the content on a mismatch."
+kind = "behavior"
+case = "../../../cases/compile/ref/atomic_compare_and_set.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["${case}", "${backend}"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+verify_script = '''
+({ input, assert }) => {
+  const out = input.normalized.stdout
+  assert(out === 'true\n4\nfalse\n4\nfalse\ntrue\nfalse\ntrue\nfalse\nshut\n',
+    'a match writes and a mismatch does not: ' + JSON.stringify(out) + ' exit=' + input.exit_code)
+}
+'''
+
+[[tests]]
+name = "ref.update_is_a_function"
+desc = "`update` is a function written in Camel, a `get`, the call of `f` and a `set`: it answers the new content, the box holds it, and a `compare_and_set` after it sees it. The results are the ones the operator gave."
+kind = "behavior"
+case = "../../../cases/compile/ref/atomic_update_is_two_accesses.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["${case}", "${backend}"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+verify_script = '''
+({ input, assert }) => {
+  const out = input.normalized.stdout
+  assert(out === '6\n6\ntrue\n60\n',
+    'update answers the new content and leaves it in the box: ' + JSON.stringify(out) +
+    ' exit=' + input.exit_code)
+}
+'''
+
+[[tests]]
+name = "ref.compare_and_set_array"
+desc = "`compare_and_set` on a reference to an array is refused where the call is compiled: no candidate applies, and the report names the reference type and the condition `is_supported_yet_by_compare_and_set`."
+kind = "negative"
+case = "../../../cases/compile/ref/err_compare_and_set_array.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::WhenConditionUnmet"
+verify_script = '''
+({ input, assert }) => {
+  const text = ((input.normalized && input.normalized.stderr) || input.stderr || '').replace(/\s+/g, ' ')
+  assert(text.includes('Ref<int[]>'), 'the report names the type: ' + text)
+  assert(text.includes('is_supported_yet_by_compare_and_set'), 'the report names the condition: ' + text)
+}
+'''
+
+[[tests]]
+name = "ref.compare_and_set_struct"
+desc = "`compare_and_set` on a reference to a struct is refused as well: the structural `==` is not offered as an atomic comparison yet."
+kind = "negative"
+case = "../../../cases/compile/ref/err_compare_and_set_struct.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::WhenConditionUnmet"
+verify_script = '''
+({ input, assert }) => {
+  const text = ((input.normalized && input.normalized.stderr) || input.stderr || '').replace(/\s+/g, ' ')
+  assert(text.includes('Ref<{ a: int, b: int }>'), 'the report names the type: ' + text)
+}
+'''

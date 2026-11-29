@@ -4,9 +4,11 @@
 /**
  * An explicit mutable reference: one box, and the handles that point at it.
  *
- * `ref(v)` makes a box holding `v` and answers a handle to it; `get` reads the content, `set` and
- * `update` write it. The handle is a value: a closure may capture it, keep it after the call that
- * made it returned, and two handles to one box see one content. No `var` and no cell of a `var` is
+ * `ref(v)` makes a box holding `v` and answers a handle to it; `get` reads the content, `set`
+ * writes it, `update` writes a function of it, and three atomic operations (`fetch_add`,
+ * `set_if_null`, `compare_and_set`) read and write it in one access. The handle is a value: a closure
+ * may capture it, keep it after the call that made it returned, and two handles to one box
+ * see one content. No `var` and no cell of a `var` is
  * captured by any of them (design principles 3.5, rule two: the exit for state that outlives a
  * call is a reference).
  *
@@ -14,7 +16,7 @@
  * made by two `ref` calls name two boxes, so the operations on one are ordered with the operations
  * on the other only where the program puts them in one `sync` block; two operations on one
  * reference keep the order they are written in. The type is provided by the module
- * (`lib/state`, design principles 10.4): `lib/state/state.cml` declares it and its four
+ * (`lib/state`, design principles 10.4): `lib/state/state.cml` declares it and its
  * operators, and the module keeps the kernels, the resource contract of each operator and the
  * storage.
  *
@@ -25,6 +27,8 @@
  * at a time -- the type itself, a field, an element, a variant's payload, what a function takes or
  * returns, and what a closure captures.
  */
+
+import { is_bool, is_integer, is_real, is_same, is_string } from types
 
 /// A handle to one box: two handles made by two `ref` calls name two boxes, and one handle read
 /// twice reads one box. A reference is not compared with another one, and it cannot be copied into
@@ -50,10 +54,52 @@ export func get::<T>(r: Ref<T>) => T uses r
 #op('state:set')
 export func set::<T>(r: Ref<T>, v: T) => T panic uses var r
 
-/// Writes `f` of the content into the box `r` points at, and answers the new content. `f` is
-/// `pure`, so an update touches the one reference and no other resource: what it writes is a
-/// function of what it read.
+/// Adds `n` to the box `r` points at and answers the content from before the add. One access of
+/// the reference, so two `fetch_add` calls in the rounds of an `each` never lose an addition. An
+/// integer wraps around on overflow, as `+` does.
+/// @example-fragment the box is one the surrounding program holds, so the example names it
+/// @example fetch_add(r, 3)    // the content before the add
+#op('state:fetch_add')
+export func fetch_add::<T>(r: Ref<T>, n: T) => T uses var r when is_supported_by_fetch_add::<T>()
+
+/// Writes `v` into the box `r` points at when its content is `null`, and answers whether it wrote.
+/// One access of the reference: of several calls racing for one empty box, exactly one answers
+/// `true` and the box keeps that one's value.
+/// @example-fragment the box is one the surrounding program holds, so the example names it
+/// @example set_if_null(r, 7)    // true when the box was empty
+#op('state:set_if_null')
+export func set_if_null::<T>(r: Ref<T?>, v: T) => bool panic uses var r
+
+/// Replaces the content of the box `r` points at with `new` when it equals `expected` by `==`,
+/// and answers whether it replaced. One access of the reference, so a read-compute-write that
+/// retries until this answers `true` loses no update. Only the numbers, `bool` and `string` are
+/// supported yet: a reference to any other type is refused where the call is compiled.
+/// @example-fragment the box is one the surrounding program holds, so the example names it
+/// @example compare_and_set(r, 3, 4)    // true when the box held 3
+#op('state:compare_and_set')
+export func compare_and_set::<T>(r: Ref<T>, expected: T, new: T) => bool uses var r
+    when is_supported_yet_by_compare_and_set::<T>()
+
+/// Writes `f` of the content into the box `r` points at, and answers the new content: a `get`, the
+/// call of `f` and a `set`. It is two accesses of the reference, so the rounds of an `each`, the
+/// arms of a `find` or a `race` that update one box are not atomic as a whole and can lose an
+/// update. For an update that must not lose one, retry `compare_and_set` until it answers `true`,
+/// or put the read and the write in an `atomic` block.
 /// @example-fragment the box is one the surrounding program holds, so the example names it
 /// @example update(r, func (x: int) { x + 1 })
-#op('state:update')
-export func update::<T>(r: Ref<T>, f: (x: T) => T pure) => T panic uses var r
+export func update::<T>(r: Ref<T>, f: (x: T) => T pure) => T {
+    let next = f(get(r))
+    set(r, next)
+    return next
+}
+
+// The types `fetch_add` adds: the integers and the two float widths whose slot holds the number
+// itself.
+func is_supported_by_fetch_add::<T>() => bool {
+    return is_integer::<T>() || is_same::<T, float>() || is_same::<T, f32>()
+}
+
+// The types `compare_and_set` compares: the ones whose `==` is a comparison of the value itself.
+func is_supported_yet_by_compare_and_set::<T>() => bool {
+    return is_real::<T>() || is_bool::<T>() || is_string::<T>()
+}
