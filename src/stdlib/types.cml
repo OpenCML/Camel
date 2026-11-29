@@ -263,7 +263,7 @@ export type Jvp<F> = <...WithOf<F>>(...ParamsOf<F>, ...Tangent<ParamsOf<F>>) => 
 /// `()`, so it needs no cotangent, and the call site still has to supply its value -- the transposed
 /// member takes it as one ordinary argument (`transpose(pick)` reads the index and answers the
 /// array's cotangent). And a parameter whose **value a law's right side really reads** (design
-/// principles 9.9, 2026-11-25): `transpose(read_outer)`'s member takes `x`'s value as a port *and*
+/// principles 9.9): `transpose(read_outer)`'s member takes `x`'s value as a port *and*
 /// answers `x`'s cotangent, so that parameter stands in both halves of the shape. Written here as
 /// `(...ValueParamsOf<F>, ct: Tangent<ResultOf<F>>) => (...Tangent<ParamsOf<F>>)` if the splice could
 /// state it; until it can, a member built with such a port takes one port more than this alias
