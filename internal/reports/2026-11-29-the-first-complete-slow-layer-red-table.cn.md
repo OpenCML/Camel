@@ -8,6 +8,8 @@
 
 另：34 条红里 **33 条**的 `tier` 行说 `slow`，**1 条是 `fast`**（`opt/effects_kept` 的计划头就是 `tier = "fast"`，`pass_written.inventory.nvm` 继承它，只因为"文件点名会整份跑"才露出来）——**报账时那 1 条算快层自己的，别记进慢层**。
 
+**量具红的两条（`collfuzz.quick`、`type_identity.corpus`）同因 `402be4b390`；凡是把整份 stdout 当值的量具都受同一偏移影响，已另派全树扫描**——所以 34 条红里可能还有第三、第四条尚未暴露的量具红，读这张表时不要把它当成 34 条彼此独立的语义红。
+
 ## 读数
 
 | 项 | 值 |
@@ -107,3 +109,4 @@
 - **起点**：`identity.mjs` 的探针 `main` 在 `402be4b390^` 就已声明 `=> int sync`，那时 stdout 只有 `true`；同一天 08:03 之后多一行 ⇒ **与 `collfuzz.quick` 同日同因**。
 - 修法（不在本页范围内，量具归决策者）：读首行，或把探针 `main` 改成不声明返回类型；`PAIRS` 与 `SPELLINGS` 不动。
 - 影响面：全树只有这一个文件用 `out.trim() === 'true'`；`test/cases/modules/stdlib/python_site_packages.mjs:89/92/95` 是同一形状（`trim() === '42'`），今晚它是绿或跳过，没验证，只作提示。
+
