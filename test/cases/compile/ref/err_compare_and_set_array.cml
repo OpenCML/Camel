@@ -1,0 +1,11 @@
+/**
+ * `compare_and_set` compares by `==` only the numbers, `bool` and `string` yet: a reference to an
+ * array is refused where the call is compiled.
+ */
+
+import state
+
+func main() sync {
+    let r = state::ref([1, 2, 3])
+    println(state::compare_and_set(r, [1, 2, 3], [4]))
+}

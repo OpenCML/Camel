@@ -1,3 +1,9 @@
+9a2eae9eda7fc8d5 ok test/cases/compile/ref/atomic_compare_and_set.cml
+cef6e3034fbf7a40 ok test/cases/compile/ref/atomic_fetch_add.cml
+95e7b380a4e3aa5e ok test/cases/compile/ref/atomic_set_if_null.cml
+afa8828f7428b534 ok test/cases/compile/ref/atomic_update_is_two_accesses.cml
+9d7b3e8ee2b8b40e ok test/cases/compile/ref/err_compare_and_set_array.cml
+37a6828e7de9ec40 ok test/cases/compile/ref/err_compare_and_set_struct.cml
 3b2cb17f342fdabc ok test/cases/parse/repeated_type_marks.cml
 42891e176f9877f8 ok test/cases/parse/constructs/comprehensions.cml
 dbe4dadb3e89cf97 ok test/cases/parse/constructs/constas.cml
@@ -556,7 +562,7 @@ eee0557e2c6bfe61 ok src/stdlib/random.cml
 6e4c1b57943605d8 ok src/stdlib/rewrite.cml
 6e9b3b9e7d696573 ok src/stdlib/rules.cml
 27fc4f4fd00b5fb6 ok src/stdlib/sim.cml
-60d70e7f88e43806 ok src/stdlib/state.cml
+3e2751ec6b68a7fe ok src/stdlib/state.cml
 e065061c9e91b782 ok src/stdlib/statistics.cml
 cd5a52e447446cec ok src/stdlib/std.cml
 1e853ee4b632ef01 ok src/stdlib/str.cml
@@ -4574,7 +4580,7 @@ a287d3616a4fc582 ok test/cases/trans/canon_order_run.cml
 503d54e49ffc1de1 ok test/cases/trans/library_module.cml
 0641726b6e67df0a ok test/cases/trans/port_fill_metadata.cml
 11fc54f0ca352377 ok test/cases/trans/annotated/boundaries.cml
-953247267435e29b ok test/cases/trans/annotated/effect_union.cml
+b4a1ba609bcf348d ok test/cases/trans/annotated/effect_union.cml
 145e14c220727b77 ok test/cases/trans/cml/arm_read.cml
 ed0278ca54460778 ok test/cases/trans/cml/arm_write.cml
 cd77b8b06014d728 ok test/cases/trans/cml/branch.cml

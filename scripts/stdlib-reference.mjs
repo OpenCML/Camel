@@ -3032,8 +3032,6 @@ const EXCEPTIONS = {
                 'parameter 1 is `<W...>(N...) => (float, aux)`, a function type with a `with` pack',
             'jvp (transforms:jvp)#parameter':
                 'parameter 1 is `(...) => any`, a function type whose positions are not spelled',
-            'update (state:update)#parameter':
-                'parameter 2 is `(x: T) => T pure`, a function type the operator applies inside itself; the declaration writes it `(x: T) => T`, so the two sides are one function type and this checker does not compare a function type',
             'first_with_as_param (transforms:first_with_as_param)#parameter':
                 'parameter 1 is `(...) => any`, a function type whose positions are not spelled',
             'remat (transforms:remat)#parameter':

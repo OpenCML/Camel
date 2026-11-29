@@ -62,6 +62,10 @@ Check 'a name that climbs is not a run name' ((-not (Test-CamelRunName -Name '..
 Check 'a backslash name is not a run name' (-not (Test-CamelRunName -Name 'a\b'))
 Check 'an empty name is not a run name' (-not (Test-CamelRunName -Name ''))
 
+Check 'a made run name is recognised as a run name' ((Test-CamelRunName -Name $nameA) -and (Test-CamelRunName -Name $nameB)) "$nameA / $nameB"
+Check 'fail and summary.json are not run names' ((-not (Test-CamelRunName -Name 'fail')) -and (-not (Test-CamelRunName -Name 'summary.json')))
+Check 'a run name with an extra digit is not a run name' (-not (Test-CamelRunName -Name ($nameA + '1')))
+
 # --- 2. what a suffix may name ----------------------------------------------
 # A suffix names a file *inside* the run's log directory (`fail/<case>.nvm/stdout.txt`). It may not
 # name the live checkout, and it may not climb out of the run: `-FromThisRun` is a way to read a log,
