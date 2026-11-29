@@ -154,6 +154,20 @@ function buildFixture(hookSource, sh) {
             '    case "${2:-}" in *github.com[:/]OpenCML/Camel*) exit 0 ;; esac\n' +
             '    exit 1\n' +
             'fi\n' +
+            '# Which commits a push adds is measured against the remote-tracking refs of the real\n' +
+            "# repository, and this fixture has none: the tip the target ref held is what the push\n" +
+            '# adds, and a push that creates the ref adds everything from the empty tree. Answered\n' +
+            '# here so that the range the hook asks for is a real one, not an empty string.\n' +
+            'if [ "${1:-}" = --judge-range ]; then\n' +
+            '    held="${3:-}"\n' +
+            '    case "$held" in\n' +
+            '        *[!0]*) : ;;\n' +
+            "        *) held='' ;;\n" +
+            '    esac\n' +
+            "    [ -n \"$held\" ] || held='4b825dc642cb6eb9a060e54bf8d69288fbee4904'\n" +
+            "    printf '%s..%s\\n' \"$held\" \"${2:-}\"\n" +
+            '    exit 0\n' +
+            'fi\n' +
             'cat >/dev/null\n' +
             'exit 0\n',
     );
