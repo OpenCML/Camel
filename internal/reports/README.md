@@ -5,7 +5,7 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：322 页（`<日期>-<主题>.cn.md`）
+## 索引：323 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
@@ -72,6 +72,7 @@
 | 2026-11-29 | [`2026-11-29-the-loop-state-port.cn`](2026-11-29-the-loop-state-port.cn.md) — 循环的状态端口：`no-state-port` 是遍自己的账错，改一行；但 6 条红换了一堵更深的墙 |
 | 2026-11-29 | [`2026-11-29-the-spelling-lints-six-hits-a-stale-spelling-not-a-broken-registry.cn`](2026-11-29-the-spelling-lints-six-hits-a-stale-spelling-not-a-broken-registry.cn.md) — 那条 lint 红：不是目录过期，是四行 help 和两条示例里还留着一个已经删掉的写法 |
 | 2026-11-29 | [`2026-11-29-the-three-reds-worth-judging.cn`](2026-11-29-the-three-reds-worth-judging.cn.md) — 三条红各自的读数：drop_print 的那次 `erase`、grad_loop_collect 的块数、C 里最像真缺陷的五条 |
+| 2026-11-29 | [`2026-11-29-the-whole-tree-in-one-reading.cn`](2026-11-29-the-whole-tree-in-one-reading.cn.md) — 全树一份读数：`--tier all` 的名字表（2026-11-29） |
 | 2026-11-29 | [`2026-11-29-three-lists-two-unread-checks.cn`](2026-11-29-three-lists-two-unread-checks.cn.md) — 三个名单、两个没人读的检查：生成物的过期由谁喊 |
 | 2026-11-29 | [`2026-11-29-two-reds-two-walls.cn`](2026-11-29-two-reds-two-walls.cn.md) — 两条红、两堵墙：`transpose_loop_escape` 的最后两条在尖上卡在哪 |
 | 2026-11-29 | [`2026-11-29-two-unblown-holes-driven.cn`](2026-11-29-two-unblown-holes-driven.cn.md) — 两个"未爆但有洞"的空跑证明：假红生成器，与放它过去的门 |
