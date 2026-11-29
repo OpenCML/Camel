@@ -1067,7 +1067,7 @@ reduce: <f: (acc: U, item: T) => U, initial: U> (xs: T[]) => U
 
 The elements combined from left to right: f(...f(f(initial, xs[0]), xs[1])..., xs[n-1]).
 
-- Example: `[1, 2, 3]->reduce<func (acc: int, x: int) { acc + x }, 0>` gives `6`
+- Example: `[1, 2, 3]->reduce<func (acc: int, x: int) => int { acc + x }, 0>` gives `6`
 
 #### `foreach`
 
