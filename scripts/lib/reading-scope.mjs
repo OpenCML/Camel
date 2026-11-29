@@ -28,3 +28,19 @@ export function reachesMachinery(files) {
 export function reachesCases(files) {
     return files.some((file) => /^(test|examples|docs)\//.test(file))
 }
+
+/**
+ * How a change that arrives on integration after a batch was read bears on that reading. 'build':
+ * the build reads it. 'read': it is a case, a plan or part of the machinery that runs them, so the
+ * reading no longer holds. 'cheap': it is only pages, internal records and the generated files named
+ * by the caller; no plan reads those, and the cheap checks (links, the reports index, each generated
+ * file's check) are the only readers, so the reading stands once those pass. 'none': nothing above.
+ * A generated file counts as cheap even where it lives under a path a plan reads.
+ */
+export function arrivalClass(files, generatedFiles = []) {
+    if (reachesBuild(files)) return 'build'
+    const cheap = (file) => generatedFiles.includes(file) || file.startsWith('docs/') || (file.startsWith('internal/') && !file.startsWith('internal/tools/'))
+    const rest = files.filter((file) => !cheap(file))
+    if (reachesMachinery(rest) || reachesCases(rest)) return 'read'
+    return files.some(cheap) ? 'cheap' : 'none'
+}

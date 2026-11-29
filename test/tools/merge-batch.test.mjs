@@ -376,6 +376,31 @@ write(readMaker, 'internal/reports/2026-01-01-promotion-2.record.json', '{"promo
 write(readMaker, 'internal/reports/2026-01-02-promotion-3.record.json', '{"promotion": 3, "pushed_develop_sha": "3333333333333333333333333333333333333333"}\n');
 write(readMaker, 'internal/reports/2026-01-03-promotion-4.record.json', '{"promotion": 4}\n');
 write(readMaker, 'internal/reports/2026-01-03-promotion-4-reds.tsv', '# not published\nplan_a\tknown_red\nplan_a\tonly_in_older\nplan_a\tbrand_new\nplan_a\tfast_new\n');
+// The cheap checks a re-merge runs, as stand-ins: links fail on a page that says so, the reports index
+// holds, and a generated table lists the pages under docs/.
+write(
+    readMaker,
+    'scripts/check-doc-links.mjs',
+    `import fs from 'node:fs';\n` +
+        `const bad = fs.existsSync('docs') && fs.readdirSync('docs').some((n) => fs.readFileSync('docs/' + n, 'utf8').includes('BROKEN-LINK'));\n` +
+        `process.exit(bad ? 1 : 0);\n`,
+);
+write(readMaker, 'scripts/reports-index.mjs', 'process.exit(0);\n');
+write(
+    readMaker,
+    'scripts/gen-table.mjs',
+    `import fs from 'node:fs';\n` +
+        `const text = JSON.stringify({ docs: fs.existsSync('docs') ? fs.readdirSync('docs').sort() : [] }) + '\\n';\n` +
+        `const file = 'test/selection/coverage-table.json';\n` +
+        `if (process.argv[2] === 'write') { fs.mkdirSync('test/selection', { recursive: true }); fs.writeFileSync(file, text); }\n` +
+        `else process.exit(fs.existsSync(file) && fs.readFileSync(file, 'utf8') === text ? 0 : 1);\n`,
+);
+write(readMaker, 'test/selection/coverage-table.json', '{"docs":[]}\n');
+write(
+    readMaker,
+    'scripts/generated-files.json',
+    JSON.stringify({ generated: [{ file: 'test/selection/coverage-table.json', regenerate: 'node scripts/gen-table.mjs write', check: 'node scripts/gen-table.mjs check' }] }),
+);
 const readBase = commit(readMaker, 'the tip with a selector and red tables');
 git(readMaker, ['push', '--quiet', 'origin', 'integration']);
 git(readMaker, ['checkout', '--quiet', '-b', 'lane/code', readBase]);
@@ -517,12 +542,16 @@ const arrivalStub = path.join(readRoot, 'stub-arrival.mjs');
 fs.writeFileSync(
     arrivalStub,
     `import { execFileSync } from 'node:child_process';\nimport fs from 'node:fs';\nimport path from 'node:path';\n` +
-        `const [dir, rel] = process.argv.slice(2);\n` +
+        `const [dir, rels] = process.argv.slice(2);\n` +
         `const g = (...a) => execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8' });\n` +
         `g('fetch', '--quiet', 'origin', 'integration');\n` +
         `g('checkout', '--quiet', '-B', 'arrival', 'origin/integration');\n` +
-        `fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });\n` +
-        `fs.writeFileSync(path.join(dir, rel), 'arrived ' + Date.now() + '\\n');\n` +
+        `for (const rel of rels.split(',')) {\n` +
+        `  fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });\n` +
+        `  fs.writeFileSync(path.join(dir, rel), rel.includes('broken') ? 'BROKEN-LINK\\n' : 'arrived ' + Date.now() + '\\n');\n` +
+        `}\n` +
+        // An arrival that adds a page regenerates the table that lists the pages, as its author would.
+        `if (rels.includes('docs/')) execFileSync(process.execPath, ['scripts/gen-table.mjs', 'write'], { cwd: dir });\n` +
         `g('add', '-A'); g('commit', '--quiet', '-m', 'arrival');\n` +
         `g('push', '--quiet', 'origin', 'HEAD:integration');\n` +
         // The build record camel-remote writes for the commit it built, which the hook asks for.
@@ -582,6 +611,40 @@ check(
         sourceArrive.out.includes('with a change a reading depends on; run the batch again from the new tip') &&
         !git(readRemote, ['log', '--format=%s', `${sourceBefore}..integration`]).includes('lane/source-arrives'),
     sourceArrive.out,
+);
+
+// Pages and the table generated from them arrive together: the batch (which holds a page of its own, so
+// the table on the merged tree is stale) is merged on, the table is regenerated in the landing merge,
+// the cheap checks pass, and it is pushed without a new reading.
+laneFrom('lane/pages', 'docs/lane.md', 'the batch page\n');
+const pagesArrive = runArrival('lane/pages', 'docs/guide.md,internal/note.md', ['--whole']);
+const pagesTip = remoteTip();
+check(
+    'pages and their generated table arrive meanwhile: the batch is merged on, the table regenerated, the checks pass, it lands',
+    pagesArrive.status === 0 &&
+        /pushed\s+yes/.test(pagesArrive.out) &&
+        /re-merging over 1 commit\(s\)/.test(pagesArrive.out) &&
+        git(readRemote, ['show', `${pagesTip}:test/selection/coverage-table.json`]).includes('"guide.md","lane.md"'),
+    pagesArrive.out,
+);
+// A page that breaks the link check stops it.
+laneFrom('lane/links', 'docs/mine.md', 'the batch page\n');
+const linksBefore = remoteTip();
+const linksArrive = runArrival('lane/links', 'docs/broken.md');
+check(
+    'a page that arrives meanwhile and fails the link check: the push is refused and nothing of the batch lands',
+    linksArrive.status === 3 &&
+        linksArrive.out.includes('fails a cheap check') &&
+        !git(readRemote, ['log', '--format=%s', `${linksBefore}..integration`]).includes('lane/links'),
+    linksArrive.out,
+);
+// A plan that arrives meanwhile is a change the reading depends on.
+laneFrom('lane/plans', 'src/fourth.cpp', 'int fourth() { return 4; }\n');
+const plansArrive = runArrival('lane/plans', 'test/plans/arrived.toml');
+check(
+    'a plan that arrives meanwhile stops the batch as before',
+    plansArrive.status === 3 && plansArrive.out.includes('with a change a reading depends on'),
+    plansArrive.out,
 );
 
 // A page that arrives meanwhile and conflicts with the batch's own change to it is refused, not forced.

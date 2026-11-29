@@ -270,7 +270,7 @@ git ls-remote origin refs/heads/integration   # 这一步是判据；上一行�
 |---|---|---|
 | `schannel: failed to receive handshake, SSL/TLS connection failed` / `unable to access '<url>'` | **网络**（exit 128） | 重试同一条命令；`fetch` 一下再看远端有没有动 |
 | `pre-push: refusing to push …` / `husky - pre-push script failed (code 1)` | **钩子的判定** | 读它点名的原因（第一父不对 / 没构建 / 缺 `Lane-Reading` / 走到评论痕迹），**不要重推** |
-| `! [rejected] … (non-fast-forward)` | 远端在你这一批之后动过 | `merge-batch --push` 自己先处理：新来的提交若都不碰构建、用例、机器（`scripts/lib/reading-scope.mjs`），就把新尖合进批次结果（一笔合并，带 `Lane-Reading`，构建与读数记录随带）、核对它们碰到的生成文件重生成后不变，不重读直接再推，输出里说"re-merging over N commit(s) that touch no build input"，每次运行最多两次；碰到构建/用例/机器，或合并有冲突，就按退出码 3 拒绝、什么都不推。手推时：`fetch` → 在新尖端**重放 arrival** → 再推 |
+| `! [rejected] … (non-fast-forward)` | 远端在你这一批之后动过 | `merge-batch --push` 自己先处理：新来的提交若碰构建、用例或读数机器（`scripts/lib/reading-scope.mjs` 的 `arrivalClass`）就拒绝（退出码 3、什么都不推、整批重读）；若只碰 `docs/`、`internal/`（除 `internal/tools/`）和生成物，就把新尖合进批次结果（一笔合并，带 `Lane-Reading`，记录随带）、在合并树上把它们改过的生成物重生成一次并入这笔合并、跑各生成物的 check、doc-links、reports-index --check，过了不重读直接推，输出"re-merging over N commit(s)"；检查红或有冲突同样拒绝；每次运行最多两次。手推时：`fetch` → 在新尖端**重放 arrival** → 再推 |
 | `! [rejected] … (fetch first)` | 同上，但远端 ref 还没取 | 先 `fetch` 再说 |
 
 一句话分界：**`pre-push:`/`husky` 开头才是评价你这批内容，别的都先当网络。**
