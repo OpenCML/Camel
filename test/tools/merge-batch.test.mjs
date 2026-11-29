@@ -340,8 +340,8 @@ fs.writeFileSync(
     readStub,
     `import fs from 'node:fs';\n` +
         `import path from 'node:path';\n` +
-        `const [seat, plans] = process.argv.slice(2);\n` +
-        `fs.appendFileSync(${JSON.stringify(readLog)}, plans + '\\n');\n` +
+        `const [seat, plans, backends] = process.argv.slice(2);\n` +
+        `fs.appendFileSync(${JSON.stringify(readLog)}, plans + '|' + backends + '\\n');\n` +
         `const rows = JSON.parse(fs.readFileSync(${JSON.stringify(scenario)}, 'utf8'));\n` +
         `const out = path.join(seat, 'test', 'results', 'fetched', '20261129_000000_1_test');\n` +
         `fs.mkdirSync(out, { recursive: true });\n` +
@@ -356,6 +356,7 @@ write(
     readMaker,
     'scripts/test.js',
     `import fs from 'node:fs';\n` +
+        `if (process.argv.includes('--list-backends')) { for (const name of (process.env.STUB_BACKENDS || 'fvm').split(',')) console.log(name); process.exit(0); }\n` +
         `fs.appendFileSync(${JSON.stringify(selectLog)}, process.argv.slice(2).join(' ') + ' base=' + process.env.CAMEL_TEST_BASE + '\\n');\n` +
         `console.log('[INFO] --changed: 1 changed file(s) select 2 plan(s)');\n` +
         `console.log(process.cwd() + '/test/plans/smoke');\n` +
@@ -393,7 +394,7 @@ function runRead(rows, extra = []) {
         [
             tool, '--seat', readSeat, '--lane', 'lane/code=adds a unit; plan smoke green',
             '--build', 'node -e "process.exit(0)"',
-            '--read', `node "${readStub}" "{seat}" {plans}`,
+            '--read', `node "${readStub}" "{seat}" {plans} "{backends}"`,
             '--base', 'origin/integration', ...extra,
         ],
         { encoding: 'utf8', timeout: 120000 },
@@ -414,14 +415,14 @@ const known = runRead(
 const knownTip = known.out.split('\n').find((one) => one.startsWith('  tip '))?.trim().split(/\s+/)[1];
 check('reds that are all in the newest promotion table do not stop the batch: exit 0 and pushed', known.status === 0 && knownTip && remoteTip() === knownTip, known.out);
 check(
-    'a batch that changes a path the build reads is read on the whole fast layer, and the selector is not asked',
-    fs.readFileSync(readLog, 'utf8').trim() === 'test/plans' && !fs.existsSync(selectLog),
+    'a batch that changes a path the build reads is read through the selector\'s plans and the always-read back end, not the whole layer',
+    fs.readFileSync(readLog, 'utf8').trim() === 'test/plans/smoke,test/plans/feat/compile|fvm' && fs.existsSync(selectLog),
     `${fs.existsSync(readLog) ? fs.readFileSync(readLog, 'utf8') : ''}${fs.existsSync(selectLog) ? fs.readFileSync(selectLog, 'utf8') : ''}`,
 );
 const record = knownTip && fs.existsSync(path.join(common, 'camel-read', knownTip)) ? fs.readFileSync(path.join(common, 'camel-read', knownTip), 'utf8') : '';
 check(
-    'the reading record is written for the tip: plans, red count, the newest table as baseline, new=0',
-    record.includes('plans=test/plans\n') &&
+    'the reading record is written for the tip: scope, plans, back ends, red count, the newest table as baseline, new=0',
+    record.includes('scope=selected\nplans=test/plans/smoke,test/plans/feat/compile\nbackends=fvm\n') &&
         record.includes('reds=2\n') &&
         record.includes('baseline=2026-01-02-promotion-3-reds.tsv\n') &&
         record.includes('tier=fast\nnew=0\n'),
@@ -534,22 +535,22 @@ fs.writeFileSync(
 // from its own checkout when the pushed one has none), so the merge's shape, its trailer and the
 // records it carries are judged by the same hook integration is pushed through.
 git(readSeat, ['config', 'core.hooksPath', path.join(here, '..', '..', 'scripts', 'hooks')]);
-function runArrival(lane, arrival) {
+function runArrival(lane, arrival, extra = []) {
     fs.writeFileSync(scenario, JSON.stringify([row('plan_a', 'known_red', 'fail')]));
     const result = spawnSync(
         process.execPath,
         [
             tool, '--seat', readSeat, '--lane', `${lane}=adds a unit; plan smoke green`,
             '--build', `node "${arrivalStub}" "${readMaker}" ${arrival}`,
-            '--read', `node "${readStub}" "{seat}" {plans}`,
-            '--base', 'origin/integration', '--push',
+            '--read', `node "${readStub}" "{seat}" {plans} "{backends}"`,
+            '--base', 'origin/integration', '--push', ...extra,
         ],
         { encoding: 'utf8', timeout: 120000 },
     );
     return { status: result.status ?? -1, out: `${result.stdout ?? ''}${result.stderr ?? ''}` };
 }
 laneFrom('lane/docs-arrives', 'src/second.cpp', 'int second() { return 2; }\n');
-const docsArrive = runArrival('lane/docs-arrives', 'internal/page.md');
+const docsArrive = runArrival('lane/docs-arrives', 'internal/page.md', ['--whole']);
 const docsTip = remoteTip();
 check(
     'a page that arrives while the batch is read: the batch is merged onto the new tip, the hook takes it, and it lands',
@@ -594,7 +595,7 @@ const casesOnly = spawnSync(
     [
         tool, '--seat', readSeat, '--lane', 'lane/cases-only=adds a case; its plan green',
         '--build', 'node -e "process.exit(0)"',
-        '--read', `node "${readStub}" "{seat}" {plans}`,
+        '--read', `node "${readStub}" "{seat}" {plans} "{backends}"`,
         '--base', 'origin/integration',
     ],
     { encoding: 'utf8', timeout: 120000 },
@@ -602,7 +603,7 @@ const casesOnly = spawnSync(
 check(
     'a batch that changes only cases is read through the selector\'s plans, relative to the seat, asked against its starting tip',
     (casesOnly.status ?? -1) === 0 &&
-        fs.existsSync(readLog) && fs.readFileSync(readLog, 'utf8').trim() === 'test/plans/smoke,test/plans/feat/compile' &&
+        fs.existsSync(readLog) && fs.readFileSync(readLog, 'utf8').trim() === 'test/plans/smoke,test/plans/feat/compile|fvm' &&
         fs.existsSync(selectLog) && fs.readFileSync(selectLog, 'utf8').trim() === `--changed --list base=${casesBase}`,
     `${casesOnly.stdout ?? ''}${casesOnly.stderr ?? ''}${fs.existsSync(selectLog) ? fs.readFileSync(selectLog, 'utf8') : ''}`,
 );
@@ -626,7 +627,7 @@ const runStack = (lane, extra) => {
         [
             tool, '--seat', readSeat, '--lane', `${lane}=adds a unit; plan smoke green`,
             '--build', `node "${builtStub}"`,
-            '--read', `node "${readStub}" "{seat}" {plans}`,
+            '--read', `node "${readStub}" "{seat}" {plans} "{backends}"`,
             '--base', 'origin/integration', ...extra,
         ],
         { encoding: 'utf8', timeout: 120000 },
@@ -677,7 +678,7 @@ const traced = spawnSync(
         '--lane', 'lane/traced=adds a unit with a comment naming a lane',
         '--lane', 'lane/untraced=adds a unit with no comment',
         '--build', `node "${builtStub}"`,
-        '--read', `node "${readStub}" "{seat}" {plans}`,
+        '--read', `node "${readStub}" "{seat}" {plans} "{backends}"`,
         '--base', 'origin/integration',
     ],
     { encoding: 'utf8', timeout: 120000 },
@@ -696,10 +697,70 @@ check(
 const tracedTip = tracedOut.split('\n').find((one) => one.startsWith('  tip '))?.trim().split(/\s+/)[1];
 const tracedSummary = tracedTip ? path.join(common, 'camel-read', `${tracedTip}.summary.json`) : '';
 check(
-    'a whole-layer reading with no new red leaves the summary it read next to the record, for a promotion to reuse',
-    tracedTip && fs.existsSync(path.join(common, 'camel-read', tracedTip)) && fs.existsSync(tracedSummary) &&
-        Array.isArray(JSON.parse(fs.readFileSync(tracedSummary, 'utf8')).test_timings),
+    'a reading of the selected plans leaves no summary beside its record: only a whole-layer reading can stand in for a promotion\'s',
+    tracedTip && fs.existsSync(path.join(common, 'camel-read', tracedTip)) && !fs.existsSync(tracedSummary),
     tracedOut,
+);
+
+// --whole reads the whole layer on every back end, records scope=whole, and keeps the summary.
+laneFrom('lane/whole', 'src/whole.cpp', 'int whole() { return 1; }\n');
+for (const file of [readLog, selectLog]) fs.rmSync(file, { force: true });
+fs.writeFileSync(scenario, JSON.stringify([row('plan_a', 'known_red', 'fail')]));
+const wholeRun = spawnSync(
+    process.execPath,
+    [
+        tool, '--seat', readSeat, '--lane', 'lane/whole=adds a unit',
+        '--build', `node "${builtStub}"`,
+        '--read', `node "${readStub}" "{seat}" {plans} "{backends}"`,
+        '--base', 'origin/integration', '--whole',
+    ],
+    { encoding: 'utf8', timeout: 120000 },
+);
+const wholeOut = `${wholeRun.stdout ?? ''}${wholeRun.stderr ?? ''}`;
+const wholeTip = wholeOut.split('\n').find((one) => one.startsWith('  tip '))?.trim().split(/\s+/)[1];
+const wholeRecord = wholeTip && fs.existsSync(path.join(common, 'camel-read', wholeTip)) ? fs.readFileSync(path.join(common, 'camel-read', wholeTip), 'utf8') : '';
+check(
+    '--whole reads test/plans on the batch\'s back ends, records scope=whole and keeps the summary for a promotion',
+    wholeRun.status === 0 && fs.readFileSync(readLog, 'utf8').trim() === 'test/plans|fvm' && !fs.existsSync(selectLog) &&
+        wholeRecord.startsWith('scope=whole\nplans=test/plans\nbackends=fvm\n') &&
+        fs.existsSync(path.join(common, 'camel-read', `${wholeTip}.summary.json`)),
+    `${wholeOut}${wholeRecord}`,
+);
+
+// A batch that touches the source of a back end reads that back end as well: the list is the selector's
+// own answer, handed to the plan run unchanged and written into the record.
+laneFrom('lane/jit-source', 'src/stdlib/std/fvm/jit/touched.cpp', 'int touched() { return 1; }\n');
+process.env.STUB_BACKENDS = 'fvm,jit';
+for (const file of [readLog, selectLog]) fs.rmSync(file, { force: true });
+const jitRun = spawnSync(
+    process.execPath,
+    [
+        tool, '--seat', readSeat, '--lane', 'lane/jit-source=changes the jit',
+        '--build', `node "${builtStub}"`,
+        '--read', `node "${readStub}" "{seat}" {plans} "{backends}"`,
+        '--base', 'origin/integration',
+    ],
+    { encoding: 'utf8', timeout: 120000 },
+);
+delete process.env.STUB_BACKENDS;
+const jitOut = `${jitRun.stdout ?? ''}${jitRun.stderr ?? ''}`;
+const jitTip = jitOut.split('\n').find((one) => one.startsWith('  tip '))?.trim().split(/\s+/)[1];
+const jitRecord = jitTip && fs.existsSync(path.join(common, 'camel-read', jitTip)) ? fs.readFileSync(path.join(common, 'camel-read', jitTip), 'utf8') : '';
+check(
+    'the back ends the selector names for the batch reach the plan run and the record',
+    jitRun.status === 0 && fs.readFileSync(readLog, 'utf8').trim().endsWith('|fvm,jit') && jitRecord.includes('backends=fvm,jit\n'),
+    `${jitOut}${jitRecord}`,
+);
+
+// The selection file's own answer: the always-read back ends, plus one for each source group touched.
+const { backendsForChanges } = await import('../runner.mjs');
+const always = backendsForChanges(['src/kernel/core/mm/gc.cpp']);
+const withJit = backendsForChanges(['src/stdlib/std/fvm/jit/emit.cpp']);
+const withPrl = backendsForChanges(['src/stdlib/std/prl/pool.cpp', 'test/cases/x.cml']);
+check(
+    'a change to no back end source reads fvm; one under the jit or the parallel scheduler adds that back end',
+    always?.join() === 'fvm' && withJit?.join() === 'fvm,jit' && withPrl?.join() === 'fvm,prl',
+    JSON.stringify([always, withJit, withPrl]),
 );
 
 fs.rmSync(readRoot, { recursive: true, force: true });

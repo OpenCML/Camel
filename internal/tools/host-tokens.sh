@@ -19,6 +19,22 @@
 #   self-test     check the properties this exists for, without a host
 #
 #   run-quiet -- CMD  take one token and `exec` CMD: the per-case path, used by `host-case.sh`
+#   serve             the same per-case budget for a caller that runs many cases (the test runner): one
+#                     long-lived process answers requests on its standard input and holds the tokens
+#                     for the cases that are running, so no case pays for a shell of its own. Lines in:
+#                       take ID      take one token, waiting its turn in the queue like any taker
+#                       give N       give token N back (N is the number the answer named)
+#                       quit         give everything back and leave
+#                     Lines out, one per request, in the order the tokens arrive:
+#                       ready                  the process is up and the pool is prepared
+#                       ok ID WAIT_MS N NICE   the token is held; WAIT_MS is how long the wait took, N
+#                                              the token's number, NICE the priority its class asks for
+#                       none ID WAIT_MS        the wait ran out (CAMEL_TOKEN_WAIT_S): nothing was taken
+#                     The locks are held on descriptors of this one process, so the kernel gives every
+#                     token back when it exits for any reason, a killed caller included (end of input
+#                     is the caller's death as this process sees it). A case started after `ok` runs
+#                     under CAMEL_TOKENS_COVERED=1, like the one `run-quiet` starts: whatever it starts
+#                     takes nothing more.
 #
 # A plan run holds no tokens of its own: every test case takes one through `run-quiet` and the kernel
 # returns it when the case's process tree exits, so the width a run actually has is whatever the pool
@@ -467,6 +483,9 @@ grab() {
     n=1
     while [ "$n" -le "$POOL_SIZE" ] && [ "$ACQ_N" -lt "$1" ]; do
         case "$HELD_SET" in *" $n "*) n=$((n + 1)); continue ;; esac
+        # A token `serve` has handed to a running case stays locked on its descriptor: opening that
+        # descriptor again here would drop the lock and hand the token out twice.
+        case "${BUSY_SET:- }" in *" $n "*) n=$((n + 1)); continue ;; esac
         # fds 20+ are this script's token hold, by token index. They are inherited by the worker,
         # so a token lives exactly as long as the process tree that took it. A fixed descriptor
         # number on purpose: bash's `{fd}` form can carry close-on-exec, and a token that vanishes
@@ -523,6 +542,9 @@ acquire() {
         fi
     fi
     while [ "$served" = 0 ]; do
+        # `serve` answers the gives that arrived while this take waits, so a token a case has just
+        # finished with is in the pool before the next pass looks at it.
+        [ -z "${WAIT_HOOK:-}" ] || "$WAIT_HOOK"
         if [ -z "$MY_TICKET" ] || [ ! -e "$TOKEN_DIR/queue/$MY_TICKET" ]; then
             register_ticket "$want"
         fi
@@ -544,6 +566,11 @@ acquire() {
         if [ "$tms" -ge $((WAIT_S * 1000)) ]; then
             release_held
             drop_ticket
+            if [ -n "${SERVING:-}" ]; then
+                ACQ_MS=$tms
+                echo "host-tokens: no $want token(s) of $POOL_SIZE within ${WAIT_S} s (lane=$LANE, class=$TOKEN_CLASS)" >&2
+                return 6
+            fi
             die_wait "no $want token(s) of $POOL_SIZE within ${WAIT_S} s ($((tms / 1000)) s waited, lane=$LANE, class=$TOKEN_CLASS): nothing was measured, so this exits 6"
         fi
         # The wait is not silent: a run that queues without saying who it waits for looks exactly
@@ -640,6 +667,73 @@ take_up_to() {
     run_niced "$@"
 }
 
+# The server behind the `serve` verb (see the header). REQUESTS holds takes that were read while
+# another take waited; a give is acted on the moment it is read.
+SERVE_PENDING=()
+serve_handle_give() {
+    local n="$1"
+    case "$n" in ''|*[!0-9]*) return 0 ;; esac
+    case "$BUSY_SET" in *" $n "*) ;; *) return 0 ;; esac
+    eval "exec $((20 + n))>&-"
+    BUSY_SET="${BUSY_SET/ $n / }"
+}
+
+# Read what has arrived without waiting for more: gives are handled, takes are kept for their turn, end
+# of input ends the process (its descriptors close and the kernel returns every token).
+serve_poll() {
+    local line verb rest rc
+    while true; do
+        IFS= read -r -t 0.01 line
+        rc=$?
+        if [ "$rc" -gt 128 ]; then return 0; fi
+        if [ "$rc" -ne 0 ]; then exit 0; fi
+        verb="${line%% *}"
+        rest="${line#* }"
+        case "$verb" in
+            give) serve_handle_give "$rest" ;;
+            take) SERVE_PENDING+=("$rest") ;;
+            quit) exit 0 ;;
+        esac
+    done
+}
+
+serve() {
+    local id line verb rest rc n
+    prepare
+    BUSY_SET=' '
+    SERVING=1
+    WAIT_HOOK=serve_poll
+    CAMEL_TOKEN_QUIET=1
+    echo ready
+    while true; do
+        if [ "${#SERVE_PENDING[@]}" -gt 0 ]; then
+            id="${SERVE_PENDING[0]}"
+            SERVE_PENDING=("${SERVE_PENDING[@]:1}")
+            verb=take
+        else
+            IFS= read -r line || exit 0
+            verb="${line%% *}"
+            rest="${line#* }"
+            case "$verb" in
+                take) id="$rest" ;;
+                give) serve_handle_give "$rest"; continue ;;
+                quit) exit 0 ;;
+                *) continue ;;
+            esac
+        fi
+        acquire 1 all
+        rc=$?
+        if [ "$rc" -ne 0 ]; then
+            printf 'none %s %s\n' "$id" "$ACQ_MS"
+            continue
+        fi
+        n="${HELD_SET// /}"
+        BUSY_SET="$BUSY_SET$n "
+        HELD_SET=' '
+        printf 'ok %s %s %s %s\n' "$id" "$ACQ_MS" "$n" "$NICE_N"
+    done
+}
+
 # --- evidence for the self-test -------------------------------------------------------------------
 #
 # The self-test judges order and concurrency from what the workers write, never from a clock: a busy,
@@ -668,6 +762,17 @@ st_summary() {
         $1 == "fail"  { f++ }
         END { printf "starts=%d ends=%d fails=%d maxopen=%d maxtokens=%d maxheld=%d heldwrong=%d\n", s+0, e+0, f+0, mo+0, mt+0, mh+0, hw+0 }
     ' "$1"
+}
+
+# st_free_count: how many token files can be locked right now, by trying each one without waiting. This
+# does not depend on how /proc/locks names a file, which a container's overlay file system can change.
+st_free_count() {
+    local i f free=0
+    for ((i = 1; i <= POOL_SIZE; i++)); do
+        printf -v f '%s/token-%02d.lock' "$TOKEN_DIR" "$i"
+        if ( flock -n 9 ) 9> "$f" 2> /dev/null; then free=$((free + 1)); fi
+    done
+    echo "$free"
 }
 
 # st_worker FILE NAME WANT TAKER GATE: take WANT tokens with TAKER (`new` is `take`, `old` is
@@ -1160,6 +1265,33 @@ self_test() {
     fi
     checks=$((checks + 1))
 
+    # 21. serve: one process holds the tokens of the running cases. Two takes get two different tokens,
+    # a third waits until one is given back and then gets that very token, and when the process leaves
+    # (the caller's end of input) every token is free again.
+    st_pool 2
+    coproc SRV { exec bash "$0" serve; }
+    srv_in=${SRV[1]}
+    srv_out=${SRV[0]}
+    read -r -t 20 l0 <&"$srv_out"
+    echo 'take a' >&"$srv_in"; read -r -t 20 la <&"$srv_out"
+    echo 'take b' >&"$srv_in"; read -r -t 20 lb <&"$srv_out"
+    set -- $la; na=${4:-}
+    set -- $lb; nb=${4:-}
+    echo 'take c' >&"$srv_in"
+    sleep 1
+    held_mid=$(st_free_count)
+    echo "give $na" >&"$srv_in"; read -r -t 20 lc <&"$srv_out"
+    set -- $lc; nc=${4:-}
+    echo 'quit' >&"$srv_in"
+    wait "$SRV_PID" 2>/dev/null || true
+    free_after=$(st_free_count)
+    if [ "$l0" = ready ] && [ -n "$na" ] && [ -n "$nb" ] && [ "$na" != "$nb" ] && [ "$nc" = "$na" ] && [ "$held_mid" = 0 ] && [ "$free_after" = 2 ]; then
+        echo 'ok    serve hands out distinct tokens, queues a third until one is given back, and frees all when it ends'
+    else
+        echo "FAIL  serve: ready='$l0' a='$la' b='$lb' c='$lc' mid=$held_mid after=$free_after"; bad=$((bad + 1))
+    fi
+    checks=$((checks + 1))
+
     rm -rf "$root"
     if [ "$bad" -eq 0 ]; then echo "selftest: $checks checks, 0 failed"; return 0; fi
     echo "selftest: $bad failed"; return 1
@@ -1187,6 +1319,7 @@ case "$cmd" in
         code=$?
         exit "$code"
         ;;
+    serve)    serve ;;
     run-quiet)
         [ "${1:-}" = '--' ] && shift
         [ "$#" -ge 1 ] || die 'run-quiet needs a command after --'
@@ -1205,5 +1338,5 @@ case "$cmd" in
         exec "$@"
         ;;
     self-test) self_test ;;
-    *) die "unknown command '$cmd' (take, take-up-to, run, run-quiet, show, self-test)" ;;
+    *) die "unknown command '$cmd' (take, take-up-to, run, run-quiet, serve, show, self-test)" ;;
 esac

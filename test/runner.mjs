@@ -54,7 +54,7 @@ const DEFAULT_TARGETS = [
 ]
 
 // Options that take a value: the value belongs to the option, not to the target list.
-const VALUE_FLAGS = new Set(['--tier', '--jobs', '--build', '--camel'])
+const VALUE_FLAGS = new Set(['--tier', '--jobs', '--build', '--camel', '--backends'])
 
 function resolvePlanPathFromSegments(segments) {
     if (segments.length === 0) return null
@@ -161,6 +161,8 @@ function parseArgs(argv) {
     // directory of cases and the change touches some of them; the case list is the answer the
     // selection can be held to, and `scripts/selection-cases.mjs` records it.
     let listCases = false
+    // `--changed --list-backends`: the back ends a merge reads for this change (see `backendsForChanges`).
+    let listBackends = false
     // `--tier-report` asks what a layer's entry count is made of -- the entries the plan files
     // declare and the entries a `[[sweeps]]` entry derives from them -- instead of running
     // anything. It is a query about the plan tree, so its own script (`scripts/tier-report.mjs`)
@@ -184,6 +186,8 @@ function parseArgs(argv) {
             list = true
         } else if (arg === '--list-cases') {
             listCases = true
+        } else if (arg === '--list-backends') {
+            listBackends = true
         } else if (arg === '--tier-report') {
             tierReport = true
         } else if (
@@ -237,6 +241,7 @@ function parseArgs(argv) {
         changed,
         list,
         listCases,
+        listBackends,
         tierReport,
         // Whether a target was actually named on the command line. `targets` cannot answer it: it
         // defaults to the fast layer, and `--tier-report` must refuse a target, not the default.
@@ -450,6 +455,9 @@ function nearestPlanDirectory(file) {
     let dir = path.posix.dirname(file)
     while (dir.startsWith('test/plans/') && dir !== 'test/plans') {
         const absolute = path.join(REPO_ROOT, ...dir.split('/'))
+        // A fixture directory named after a plan file beside it (`docs_links/fixture/...` and
+        // `docs_links.plan.toml`) belongs to that plan alone, not to the plans of the directory above.
+        if (fs.existsSync(`${absolute}.plan.toml`)) return `${absolute}.plan.toml`
         if (fs.existsSync(absolute) && fs.statSync(absolute).isDirectory()) {
             const hasPlan = fs.readdirSync(absolute).some((entry) => {
                 const candidate = path.join(absolute, entry)
@@ -526,6 +534,22 @@ export function caseInputFiles() {
         for (const file of planCaseFiles(planPath)) caseInputCache.add(file)
     }
     return caseInputCache
+}
+
+/**
+ * The back ends a run reads for a change, from the `backends` block of the selection file: the
+ * `always` ones, then each back end whose source paths the change touches. Null when the file has
+ * no such block (every back end is read).
+ */
+export function backendsForChanges(files) {
+    const block = JSON.parse(fs.readFileSync(SELECTION_PATH, 'utf8')).backends
+    if (!block) return null
+    const list = [...(block.always || [])]
+    for (const [name, prefixes] of Object.entries(block.sources || {})) {
+        const touched = files.some((file) => prefixes.some((prefix) => file === prefix || file.startsWith(prefix)))
+        if (touched && !list.includes(name)) list.push(name)
+    }
+    return list
 }
 
 export function plansForChanges(files) {
@@ -884,6 +908,20 @@ export function main(argv = process.argv.slice(2)) {
             process.exit(1)
         }
         process.exit(typeof proc.status === 'number' ? proc.status : 1)
+    }
+    if (options.listBackends) {
+        // The back ends this change reads, one per line, nothing started. Like `--list` it answers
+        // for `--changed` only, and a change that cannot be read is refused the way `--changed` refuses it.
+        if (!options.changed) {
+            console.error('[ERROR] --list-backends answers for a change: pass --changed')
+            process.exit(2)
+        }
+        const files = changedFiles(options.changedFilesList)
+        if (files === null) refuseChanged(changeReadFailure || `cannot read ${changedBase()}`)
+        const list = backendsForChanges(files)
+        if (list === null) console.log('(no back end limit: every back end is read)')
+        else for (const name of list) console.log(name)
+        return
     }
     const selection = options.changed && options.targets.length === 0
         ? selectChangedTargets({ changedFilesList: options.changedFilesList })

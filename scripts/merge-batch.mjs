@@ -22,23 +22,27 @@
  *      batch started from builds; so, once, when the first build fails, the tip itself is built
  *      before any prefix is. A tip that is red stops the tool: no lane is to blame, none is dropped.
  *   5. Read the built tip. A lane's own reading, taken on the lane's branch, says nothing about the
- *      merged tip. A batch whose files reach the build can change the answer of any case, so the
- *      whole fast layer is run; a batch that changes only cases, plans or pages is run through the
- *      plans the selector maps it to (`node scripts/test.js --changed --list`, with the integration
- *      tip the batch started from as the base). The run goes through the same command family as the
- *      build, and the cases that are red are compared by name with the red table of the newest
- *      promotion that published develop (see `newestRedTable`). A red that is
- *      not in that table is new: the
- *      tool prints it with its plan and pushes nothing. It does not look for the lane to blame; the
- *      seat decides. With no new red, the tool writes `<git common dir>/camel-read/<sha>` beside the
- *      build record (`plans=`, `reds=`, `baseline=`, `tier=fast`, `new=0`), which the pre-push hook requires
- *      before a change to the build's inputs reaches integration. A batch that changes no path the
- *      build reads (the hook's own list) is not read and leaves no record; the hook does not ask for
- *      one either.
+ *      merged tip. The merge reads what the batch touches, not the whole layer: the plans the selector
+ *      maps the batch to (`node scripts/test.js --changed --list`, with the integration tip the batch
+ *      started from as the base), whether or not the batch reaches the build, and of the cases that
+ *      run over several back ends only the back ends the selection file names for the change
+ *      (`--changed --list-backends`: the always-read ones plus one per source group the batch
+ *      touches). What a merge leaves unread -- the plans nothing mapped, the other back ends -- is read
+ *      by the promotion, which runs the whole fast layer on every back end. The run goes through the
+ *      same command family as the build, and the cases that are red are compared by name with the red
+ *      table of the newest promotion that published develop (see `newestRedTable`). A red that is not
+ *      in that table is new: the tool prints it with its plan and pushes nothing. It does not look for
+ *      the lane to blame; the seat decides. With no new red, the tool writes
+ *      `<git common dir>/camel-read/<sha>` beside the build record (`scope=selected`, `plans=`,
+ *      `backends=`, `reds=`, `baseline=`, `tier=fast`, `new=0`), which the pre-push hook requires
+ *      before a change to the build's inputs reaches integration. `--whole` reads the whole fast layer
+ *      (on the same back ends) instead and writes `scope=whole` (and keeps the summary a promotion may
+ *      reuse). A batch that changes no path the build, a plan or the test machinery reads is not read
+ *      and leaves no record; the hook does not ask for one either.
  *   6. With --push, the result is pushed to integration.
  *
  * What lanes do to each other beyond the plans a batch touches is not this tool's question. The
- * promotion measures the tip with the full fast layer and compares it with the previous promotion.
+ * promotion measures the tip with the full fast layer on every back end and compares it with the previous promotion.
  *
  * Every merge message lists the lane's own commit titles and ends with the trailer
  * `Lane-Reading: <the line the lane handed in>`; the pre-push hook refuses a merge to integration
@@ -54,10 +58,13 @@
  *        [--red-exit <n>]           the build's exit code that means "the sources do not build"
  *        [--build-timeout <s>]      a build still running after this long is ended with its whole tree
  *                                   and counts as "no verdict", not as red (default 5400)
- *        [--read <command>]         the plan run of step 5; {seat} is the seat path and {plans} the
- *                                   touched plans, comma-joined and relative to the seat. It must leave
+ *        [--read <command>]         the plan run of step 5; {seat} is the seat path, {plans} the
+ *                                   touched plans, comma-joined and relative to the seat, and {backends}
+ *                                   the back ends to read, comma-joined (empty: every back end). It must leave
  *                                   {seat}/test/results/fetched/<run>/summary.json (the runner's summary)
  *        [--read-timeout <s>]       the same limit for the plan run (default 5400)
+ *        [--whole]                  read the whole fast layer ({plans} is test/plans) on the same back
+ *                                   ends and record scope=whole
  *        [--remote origin] [--integration integration] [--base <ref>] [--no-fetch] [--push]
  *        [--stack-on <commit> [--stack-from <seat>] [--stack-wait <s>] [--stack-poll <s>]]
  *                                   build and read on top of another batch's tip that has not landed
@@ -96,7 +103,7 @@ const DEFAULT_BUILD =
     'pwsh -NoProfile -File "{seat}/internal/tools/camel-remote.ps1" -Path "{seat}" -Jobs 16 -TokenClass funnel'
 
 const DEFAULT_READ =
-    'pwsh -NoProfile -File "{seat}/internal/tools/camel-remote.ps1" -Path "{seat}" -Plan "{plans}" -Tier fast -Jobs 16 -TokenClass funnel -NoGpuWatch -FetchFile summary.json -FromThisRun'
+    'pwsh -NoProfile -File "{seat}/internal/tools/camel-remote.ps1" -Path "{seat}" -Plan "{plans}" -Backends "{backends}" -Tier fast -Jobs 16 -TokenClass funnel -NoGpuWatch -FetchFile summary.json -FromThisRun'
 
 // The tier the promotion's red table is measured on; the reading compares only that tier's cases.
 const BASELINE_TIER = 'fast'
@@ -123,6 +130,7 @@ function parseArgs(argv) {
         buildTimeout: 5400,
         read: DEFAULT_READ,
         readTimeout: 5400,
+        whole: false,
         remote: 'origin',
         integration: 'integration',
         base: null,
@@ -152,6 +160,7 @@ function parseArgs(argv) {
         else if (name === '--build-timeout') out.buildTimeout = Number(value())
         else if (name === '--read') out.read = value()
         else if (name === '--read-timeout') out.readTimeout = Number(value())
+        else if (name === '--whole') out.whole = true
         else if (name === '--remote') out.remote = value()
         else if (name === '--integration') out.integration = value()
         else if (name === '--base') out.base = value()
@@ -345,6 +354,33 @@ function touchedPlans(baseSha) {
 }
 
 /**
+ * The back ends the batch's reading keeps: the seat's own answer (`--changed --list-backends`), asked
+ * against the same base as the plans. Null when the selection file sets no limit, which reads every
+ * back end. A selector that cannot answer is no answer, as for the plans.
+ */
+function touchedBackends(baseSha) {
+    const script = path.join(seat, 'scripts', 'test.js')
+    const run = spawnSync(process.execPath, [script, '--changed', '--list-backends'], {
+        cwd: seat,
+        encoding: 'utf8',
+        env: { ...process.env, CAMEL_TEST_BASE: baseSha },
+        maxBuffer: 64 * 1024 * 1024,
+    })
+    if (run.error || run.status !== 0) {
+        const why = run.error ? run.error.message : `exit ${run.status}: ${(run.stdout + run.stderr).trim().split('\n').slice(-3).join(' | ')}`
+        fail(2, `the back ends the batch touched could not be selected (${why}); nothing was pushed`)
+    }
+    const names = []
+    for (const raw of (run.stdout || '').split(/\r?\n/)) {
+        const line = raw.trim()
+        if (!line || line.startsWith('[')) continue
+        if (line.startsWith('(')) return null
+        names.push(line)
+    }
+    return [...new Set(names)]
+}
+
+/**
  * The red table of the newest promotion that published develop, in the seat's tree, or null when there
  * is none. A promotion that found new reds still writes its table, and that table lists those reds:
  * comparing with it would accept them as known. So a table counts only beside a record of the same
@@ -410,23 +446,21 @@ function readSummary(file) {
 }
 
 /**
- * Step 5: run the plans the batch touched on the built tip and compare the reds with the newest
- * promotion. Returns `{ skipped }` when the batch does not reach the build, otherwise the reds that
- * are new. The record the hook asks for is written only when there are none.
+ * Step 5: run what the batch touched on the built tip and compare the reds with the newest
+ * promotion. Returns `{ skipped }` when the batch reaches nothing a reading depends on, otherwise the
+ * reds that are new. The record the hook asks for is written only when there are none.
  */
 function readTip(args, baseSha, tip) {
     const files = git(['diff', '--name-only', baseSha, tip]).out.split('\n').filter(Boolean)
-    // What is read follows what changed. A change the build reads can change the answer of any case
-    // (a compiler file maps to the plans that name it, but what it prints reaches plans nobody
-    // mapped), so the whole fast layer is read; so is a change to what builds the program or runs the
-    // plans (reachesMachinery). A change to cases, plans or pages without either is read through the
-    // plans the selector maps it to. A batch that changes none of them is not read.
-    const code = reachesBuild(files) || reachesMachinery(files)
-    const cases = reachesCases(files)
-    if (!code && !cases) {
+    // A batch is read through the plans the selector maps it to, and the back ends the selection file
+    // names for it, whether it changes the build's inputs or only cases and pages. What that leaves
+    // unread is the promotion's: it reads the whole layer on every back end. `--whole` asks for that
+    // reading here. A batch that changes none of the paths a reading depends on is not read.
+    if (!reachesBuild(files) && !reachesMachinery(files) && !reachesCases(files)) {
         process.stdout.write('merge-batch: the batch changes no path the build or a plan reads; no plan is run and no reading record is written\n')
         return { skipped: true, newReds: [] }
     }
+    const whole = args.whole
     const common = path.resolve(seat, git(['rev-parse', '--git-common-dir']).out)
     const recordFile = path.join(common, 'camel-read', tip)
     // A record of an earlier reading of this commit does not speak for this one.
@@ -436,11 +470,12 @@ function readTip(args, baseSha, tip) {
     if (!baseline) fail(2, 'no promotion red table (internal/reports/*-promotion-<n>-reds.tsv) was found to compare with; nothing was pushed')
     const known = parseRedTable(fs.readFileSync(baseline.file, 'utf8'))
 
-    const plans = code ? ['test/plans'] : touchedPlans(baseSha)
+    const plans = whole ? ['test/plans'] : touchedPlans(baseSha)
+    const backends = touchedBackends(baseSha)
     process.stdout.write(
-        code
-            ? 'merge-batch: reading the whole fast layer (test/plans): the batch changes a path the build reads\n'
-            : `merge-batch: reading ${plans.length} touched plan(s): ${plans.join(', ') || '(none)'}\n`,
+        whole
+            ? `merge-batch: reading the whole fast layer (test/plans); back ends: ${backends ? backends.join(', ') : 'all'}\n`
+            : `merge-batch: reading ${plans.length} touched plan(s): ${plans.join(', ') || '(none)'}; back ends: ${backends ? backends.join(', ') : 'all'}\n`,
     )
     let rows = []
     let summary = null
@@ -449,7 +484,7 @@ function readTip(args, baseSha, tip) {
     const summaryCopy = `${recordFile}.summary.json`
     fs.rmSync(summaryCopy, { force: true })
     if (plans.length > 0) {
-        const command = args.read.split('{seat}').join(seat).split('{plans}').join(plans.join(','))
+        const command = args.read.split('{seat}').join(seat).split('{plans}').join(plans.join(',')).split('{backends}').join(backends ? backends.join(',') : '')
         const started = Date.now()
         const run = runLimitedSync(command, { cwd: seat, shell: true, timeoutMs: readTimeout * 1000 })
         process.stdout.write(
@@ -492,7 +527,9 @@ function readTip(args, baseSha, tip) {
     fs.writeFileSync(
         recordFile,
         [
+            `scope=${whole ? 'whole' : 'selected'}`,
             `plans=${plans.join(',')}`,
+            ...(backends ? [`backends=${backends.join(',')}`] : []),
             `reds=${reds.length}`,
             `baseline=${baseline.name}`,
             `tier=${BASELINE_TIER}`,
@@ -502,7 +539,7 @@ function readTip(args, baseSha, tip) {
         ].join('\n'),
     )
     // Only a reading of the whole layer can stand in for a promotion's own; touched plans cannot.
-    if (code && rows.length > 0) fs.copyFileSync(summary, summaryCopy)
+    if (whole && rows.length > 0) fs.copyFileSync(summary, summaryCopy)
     return { skipped: false, newReds, plans, reds: reds.length, baseline: baseline.name }
 }
 
