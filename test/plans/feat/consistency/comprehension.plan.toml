@@ -153,3 +153,29 @@ expect_stdout_exact = "[4, 16] [2, 3, 4, 5]\nmy map my filter\n"
 expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error", "live DREF"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
+
+[[tests]]
+name = "comprehension.conflicting_rounds.calls"
+desc = "The same program with the default lowering: the rounds' values are what the calls give, in the rounds' order."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/conflicting_rounds.cml"
+args = ["${case}", "std::nvm"]
+backends = ["nvm"]
+expect_exit = 0
+expect_stdout_exact = "element 1\nelement 2\nelement 3\n[1!, 2!, 3!]\n[2, 3, 4]\n[2, 4, 6]\n"
+expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error", "live DREF"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
+
+[[tests]]
+name = "comprehension.conflicting_rounds.each"
+desc = "A comprehension whose rounds write the console is lowered as a LOOP that collects one value per round (--comprehension each): the values are the calls' values, byte for byte, in the rounds' order; a round that only reads stays an EACH and gives the same values."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/conflicting_rounds.cml"
+args = ["--comprehension", "each", "${case}", "std::nvm"]
+backends = ["nvm"]
+expect_exit = 0
+expect_stdout_exact = "element 1\nelement 2\nelement 3\n[1!, 2!, 3!]\n[2, 3, 4]\n[2, 4, 6]\n"
+expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error", "live DREF"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
