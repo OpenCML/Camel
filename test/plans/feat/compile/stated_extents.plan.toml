@@ -48,11 +48,6 @@ expect_exit = 0
 expect_output_contains = ["stated mean value=2.5 dL/dx=[0.25, 0.25, 0.25, 0.25]"]
 expect_output_not_contains = ["skip="]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-known_fail = ["nvm"]
-known_fail_owner = "`split`'s typing of the rank-zero answer of a stated-axis `mean` (`modules/transforms`, the cut's exit)"
-known_fail_reason = "the graph is built and then refused by its own return type: `():?:?: [Error]: The value the graph 'split_of_jvp_of_total_backward' hands on has type 'float[...]', and the graph declares 'float'; the value is node 8.` -- `tensor:mean_axis` computes the element at rank 0, the lift states the pair as `(float, float)` because that is the value's own type, and the tangent the rule's right side wrote (`mean_axis_stated(dxs, at)`) is typed `T[...]`; `split` then copies that node as the backward half's exit, whose declared type is `Tangent<float>`"
-known_fail_msg = "declares 'float'"
-known_fail_ends_when = { prints = "stated mean value=2.5 dL/dx=[0.25, 0.25, 0.25, 0.25]" }
 timeout_ms = 20000
 
 # The law with the mean's answer an element instead of an array: `keepdims = false` on a rank-one
@@ -75,11 +70,6 @@ expect_exit = 0
 expect_output_contains = ["stated mean element value=2.5 dL/dx=[0.25, 0.25, 0.25, 0.25]"]
 expect_output_not_contains = ["skip="]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-known_fail = ["nvm"]
-known_fail_owner = "`split`'s typing of the rank-zero answer of a stated-axis `mean` (`modules/transforms`, the cut's exit)"
-known_fail_reason = "the graph is built and then refused by its own return type: `():?:?: [Error]: The value the graph 'split_of_jvp_of_total_backward' hands on has type 'float[...]', and the graph declares 'float'; the value is node 8.` -- `tensor:mean_axis`'s result is computed now (`cmp:mean_axis` answers the element at rank 0, which is what the declaration `T[...]` used to deny), and the transpose of the jvp graph still hands the rank-zero array where the split signature says `float`"
-known_fail_msg = "declares 'float'"
-known_fail_ends_when = { prints = "stated mean element value=2.5 dL/dx=[0.25, 0.25, 0.25, 0.25]" }
 timeout_ms = 20000
 
 # The signature, where it can be stated: `at` written in the call is a compile-time constant, so

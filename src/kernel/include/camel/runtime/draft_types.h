@@ -15,6 +15,8 @@
 
 #include "camel/runtime/draft.h"
 
+#include <optional>
+
 namespace camel::runtime {
 
 /**
@@ -24,5 +26,14 @@ namespace camel::runtime {
  * type changed.
  */
 size_t reinferDraftTypes(GraphDraft &draft);
+
+/**
+ * The type operator node `id` of `draft` has when its operator record infers it from the types
+ * (and constant values) of the node's own inputs, or `nullopt` when the record cannot answer. A
+ * rewrite that writes an operator node with inputs of its own calls this once the inputs are set:
+ * the type a rule's body gave the node was inferred from the body's symbolic parameters, and the
+ * inputs the node now has can fix more (a constant axis, a known rank).
+ */
+std::optional<camel::core::type::Type *> inferOperNodeType(const GraphDraft &draft, gc_node_ref_t id);
 
 } // namespace camel::runtime
