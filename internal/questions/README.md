@@ -5,7 +5,7 @@
 > 这一页由 `node scripts/check-doc-links.mjs --questions-index --write` 从目录生成，不要手改：
 > 规矩在 `internal/reviews/` 的裁定里，落没落地看代码和提交，不看这张表。
 
-## 现在在等作者：36 页
+## 现在在等作者：38 页
 
 | 页 | 问什么 |
 | --- | --- |
@@ -38,6 +38,7 @@
 | [`2026-11-27-where-a-block-root-handle-comes-from`](2026-11-27-where-a-block-root-handle-comes-from.cn.md) | 块根那个句柄，编译器从哪拿它的类型与算子 |
 | [`2026-11-27-where-a-blocks-root-gets-the-module-that-declares-its-operator`](2026-11-27-where-a-blocks-root-gets-the-module-that-declares-its-operator.cn.md) | 块的根从哪里拿到「声明它那个算子的模块」 |
 | [`2026-11-27-who-erases-what-a-rule-dropped`](2026-11-27-who-erases-what-a-rule-dropped.cn.md) | 规则丢掉的操作数，谁把它从链上摘下来 |
+| [`2026-11-29-a-law-cannot-pass-the-shape-of-its-answer`](2026-11-29-a-law-cannot-pass-the-shape-of-its-answer.cn.md) | 律能不能把答案的形状交给算子 |
 | [`2026-11-29-is-a-borrowed-frame-a-root-of-the-thread-that-mutates-it`](2026-11-29-is-a-borrowed-frame-a-root-of-the-thread-that-mutates-it.cn.md) | 问作者：一个被借给别的线程运行的帧，是"池所属那个线程的根"还是"正在改它的那个线程的根" |
 | [`2026-11-29-is-a-transpose-member-only-for-homogeneous-bodies`](2026-11-29-is-a-transpose-member-only-for-homogeneous-bodies.cn.md) | 转置成员只对「对所读参数齐次」的体函数存在吗？ |
 | [`2026-11-29-is-an-undetermined-exit-a-void-exit`](2026-11-29-is-an-undetermined-exit-a-void-exit.cn.md) | 「exit 尚未确定」该不该按 void 读？——同一个助手 15 处调用里，判「丢弃了值」的两处口径不同 |
@@ -45,6 +46,7 @@
 | [`2026-11-29-may-a-canonical-document-compare-type-numbers`](2026-11-29-may-a-canonical-document-compare-type-numbers.cn.md) | canonical 文档里该不该比「类型号」 |
 | [`2026-11-29-must-a-loop-over-a-constant-range-be-refused-under-jvp`](2026-11-29-must-a-loop-over-a-constant-range-be-refused-under-jvp.cn.md) | 常量范围的 `for` 在 `jvp` 下该被拒绝吗？ |
 | [`2026-11-29-must-a-transform-read-the-canonical-order-or-a-drafts`](2026-11-29-must-a-transform-read-the-canonical-order-or-a-drafts.cn.md) | 遍该读 canonical 顺序，还是 draft 的写法顺序 |
+| [`2026-11-29-two-entries-and-one-discarded-value`](2026-11-29-two-entries-and-one-discarded-value.cn.md) | 两条 fault 用例少一行输出，与一条「自称 3.9 却查不到」的注释 |
 
 ## 生成器不会删的行：260 行（页已不在 `questions/` 里）
 
