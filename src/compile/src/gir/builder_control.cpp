@@ -2492,14 +2492,23 @@ node_handle_t Builder::buildBranch(
                 // program's own text refuses; the loop's carried value is a defect of its own, and
                 // until it is recorded where this scan can read it, this arm stays one that wrote
                 // nothing.
-                const camel::runtime::GCNodeKind writerKind = nodeKindOf(*touched.writerAfter);
-                if (writerKind == camel::runtime::GCNodeKind::Join) {
+                const node_handle_t writer            = *touched.writerAfter;
+                const camel::runtime::GCNodeKind kind = nodeKindOf(writer);
+                // A version whose type is the `var`'s value type carries the value itself and not a
+                // cell of it -- a loop's carried state is handed out that way -- so it stands for
+                // the value the arm wrote, as the JOIN does.
+                Type *writerType = nodeTypeOf(writer);
+                const bool writerIsTheValue =
+                    kind == camel::runtime::GCNodeKind::Join ||
+                    (kind != camel::runtime::GCNodeKind::Loop && writerType != nullptr &&
+                     valueTypeOf(writerType) == writerType);
+                if (writerIsTheValue) {
                     arm.wrote = true;
-                    arm.value = nodeIdOf(*touched.writerAfter);
+                    arm.value = nodeIdOf(writer);
                 } else {
                     std::vector<draft_node_ref_t> operands(
-                        normInputsOf(*touched.writerAfter).begin(),
-                        normInputsOf(*touched.writerAfter).end());
+                        normInputsOf(writer).begin(),
+                        normInputsOf(writer).end());
                     if (operands.size() >= 2) {
                         arm.wrote = true;
                         arm.value = operands[1];
@@ -2872,6 +2881,15 @@ void Builder::handCarriedStatesOut(
             noteLoopStateWrite(carried[j].name, value);
             ssa_.rebind(nodeScope_, carried[j].name, value, armWritesHere());
         } else {
+            // The loop is the cell's version, the way a branch's JOIN is the version of what its
+            // arms wrote: what a read after the loop reads is the state the head hands out, and the
+            // arm the loop is written in has to record the write as that arm's. Without the record
+            // the arm's gather found no write of the cell at all -- the body's write is the loop's
+            // own state and was recorded against the body's port -- so the arm handed out the value
+            // the cell had before it; the loop's carried value reached no reader, and a loop read
+            // by nobody does not stay in the graph, so the arm held nothing where the program's
+            // text says it holds the last value the body wrote.
+            setModifier(carried[j].cell, value);
             carriedVersions_[carried[j].cell] = value;
         }
     }
