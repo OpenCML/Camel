@@ -37,6 +37,19 @@
 - `save` 写出的文件过 ONNX checker，与原 `export_model` 写出的逐字节相同（同一函数、同一参数）；
 - 迁完后 `git grep` 里不再有 `export_model` 的函数形式调用。
 
+### C7 落地备注：程序里写 `model` / `run` / `save` 时先知道这两条
+
+- **`onnx::model` 交回的是错误值 `Model<F>!`，不是裸 `Model<F>`。** `run<model: m>` 与 `save` 的 `with` 参数要的都是裸值，所以模型必须先拆出来：`match model(fn, example) { case error e => { return e } case m => … }`。直接把 `model(...)` 的结果交给 `run` 编不过，诊断是 `SemanticDiag::NoMatchingFunction`「No matching function found for argument types: `<Model<(x: float[4]) => float[4] pure>!>`」。
+- **`match` 的两条臂必须给出同一类型，`return` 要写在臂里。** 一条臂给 `Model`/`f32[…]`、另一条臂给外层的 `string!` 并不汇合（`Return type mismatch between branches … expected 'string', found 'Model<…'`），照 `test/cases/modules/onnx/export_fold_save.cml` 那样写 `case error e => { return e }`、`case v => { return '…' }` 最稳。
+
+两条都是写用例时真撞上的，不是推测。
+
+### C7 已有读数
+
+- 正例（`test/cases/modules/onnx/cc/model_and_run.cml`）：`model(forward, x)` 再 `x->run<model: m>`，`direct [5.5, -0.25, -1.5, 3.0]` 与 `via_ort [5.5, -0.25, -1.5, 3.0]` 逐元素相同，无需容差（同为 f64、同序算子）。
+- `save` 与 `export_model` 同一函数、同一 example：两个文件都 1745 字节、SHA-256 同为 `14731753ed47f62e49e1baca5ca327277016414139fdc641f796a9b530d0201d`、字节逐一相同，两个都过 `onnx.checker.check_model(..., full_check=True)`（各 28 个节点）。一张算子表、两种写法。
+
+核于 `2926c93ea1`。
 ## 3b 两格
 
 | 格 | 做什么 | 验收 |
@@ -76,4 +89,5 @@ C4 的读数分两截。**前向与残差这两截已经通了**：`test/cases/m
 - 新代码放的层对不对（内核、库、后端、工具），依赖方向是不是单向。
 
 返工意见写清是哪一条、在哪个 `文件:行`、要改成什么形状，作为一张新卡派出，排在同一格的下一步之前。
+
 

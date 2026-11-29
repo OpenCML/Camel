@@ -15,3 +15,16 @@ args = ["${case}", "std::nvm"]
 expect_exit = 0
 expect_stdout_contains = ["direct [5.5, -0.25, -1.5, 3.0]", "via_ort [5.5, -0.25, -1.5, 3.0]", "0"]
 timeout_ms = 120000
+
+[[tests]]
+name = "cc_save_matches_export"
+desc = "The same function and the same example, written twice: through `model(fn, example)->save<out: p>` from the program and through `export_model<out: p>(fn, example)` from the export stage. The two files are the same size, have the same SHA-256 and the same bytes, and both pass onnx.checker's full check -- one operator table behind two forms."
+kind = "behavior"
+tool = "python"
+case = "../../../cases/modules/onnx/cc/save_matches_export.py"
+args = ["${case}"]
+skip_unless = ["${python}", "-c", "import onnx"]
+expect_exit = 0
+expect_stdout_contains = ["bytes equal: True", "onnx.checker full_check ok for save:", "onnx.checker full_check ok for export_model:", "save matches export_model: PASS"]
+expect_output_not_contains = ["FAIL"]
+timeout_ms = 180000
