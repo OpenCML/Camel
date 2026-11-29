@@ -1,6 +1,6 @@
 # E3 逐函数一致比例（`test/cases/opt` 全量）：两套单位、六个根因桶，和一个做不完的差（2026-11-30）
 
-> 读数尖 **`16983cd4dc`**（`origin/integration`，"Merge seat/batch113 into integration"）。本页写在它之后两笔的 **`65f9785242`** 上；`16983cd4dc` 是它的祖先（`git merge-base --is-ancestor 16983cd4dc 65f9785242` 退出 0）。
+> 读数尖 **`16983cd4dc`**（`origin/integration`，"Merge seat/batch113 into integration"）。本页写在它之后 21 笔的 **`65f9785242`** 上；`16983cd4dc` 是它的祖先（`git merge-base --is-ancestor 16983cd4dc 65f9785242` 退出 0）。
 > 三句原话先放在前面，后面每一节都要回到它们：**「这是测量口径，不是修法」**；**「两者既不能互相印证，也不能互相替代」**；**「这一项做不完，缺在第一步」**。
 
 ## 结论
@@ -16,7 +16,7 @@
 2. **比的对**：Camel 写的 pass 对它的 C++ 同遍 —— `opt::fold|cse|dce|inline` 对 `std::cxx::fold|cse|dce values_only=true|inline`，与 E3 原名一致。**7 格** = fold/cse/dce × {`plain`, `after_inline`} + inline/plain（`after_inline` 已经内联过一次，再叠 inline 会内联两遍，不做）。
 3. **比较器按内容读**：`test/tools/cml_roundtrip.py`（本树、未改一行）。`signature` 与节点的 `type` 是文档自己表里的下标，检查器按结构解析——一个类型是"从节点走到的一个顶点、按它是什么比"，一个 `g<i>` 是"走到那张图顶点的一条边"，所以**编号不同而内容相同的两份文档判等**。
 
-> **这一条是测量口径，不是修法。** 第五节 `numbers_only` 那个桶不是"被修好了几条"，是"按内容读的比较器不再把它算成差异"；把它读成修复记录，就把一次口径变更记成了内容变更。
+> **这是测量口径，不是修法。** 第五节 `numbers_only` 那个桶不是"被修好了几条"，是"按内容读的比较器不再把它算成差异"；把它读成修复记录，就把一次口径变更记成了内容变更。
 
 ## 二、① 一致比例与分母
 
