@@ -62,7 +62,7 @@ Camel 没有锁对象，也没有 `lock()`、`unlock()`：`atomic` 只是一种�
 
 光有工具不够，资源要说明它能不能被交错地使用。在现有的修饰词（`unordered`、`idempotent`、`overwriting`、`readonly`、`observed`，原则"资源修饰词说明写满足哪些等式"一条）之外，再加一个 `exclusive`：这个资源的访问不能在不同轮之间交错。
 
-| 资源 | 声明 | 在 `each` 一族的体里不加 `lock` 直接用 |
+| 资源 | 声明 | 在 `each` 一族的体里不加 `atomic` 直接用 |
 |---|---|---|
 | `console` | 有顺序，每次访问原子 | 可以，行与行的先后不定 |
 | `Ref<T>` | 有顺序，每次访问原子 | 可以；复合的更新用第 3 层或 `atomic` |
