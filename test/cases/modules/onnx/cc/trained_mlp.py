@@ -63,7 +63,7 @@ def main() -> int:
         ulp = 2.220446049250313e-16
         same = rel <= 8 * ulp
         print(f"direct {direct} via_ort {via}")
-        print(f"delta {delta!r} relative {rel:.3e} within 8 ulp: {same}")
+        print(f"delta {delta:.3e} relative {rel:.3e} within 8 ulp: {same}")
 
         model_path = tmp / "trained_mlp.onnx"
         if not model_path.is_file():
@@ -95,6 +95,7 @@ def main() -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
+
 
 
 

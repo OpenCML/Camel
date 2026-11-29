@@ -50,6 +50,7 @@
 - `save` 与 `export_model` 同一函数、同一 example：两个文件都 1745 字节、SHA-256 同为 `14731753ed47f62e49e1baca5ca327277016414139fdc641f796a9b530d0201d`、字节逐一相同，两个都过 `onnx.checker.check_model(..., full_check=True)`（各 28 个节点）。一张算子表、两种写法。
 
 - 训练后的网络（`test/cases/modules/onnx/cc/trained_mlp.cml`）：参数是捕获的结构体（不是实参），`with_grad` 走三步梯度下降后 `model` 成模型、`run` 交给 ORT、`save` 落盘。`direct [0.4719266185916099]` 与 `via_ort [0.4719266185916101]`，**差 2.2e-16（相对 4.7e-16，约 2 ulp）**，不是逐位相同：`tanh` 是 libm 调用，解释器与 ORT 的最后一位不必一致 —— 这一条按 8 ulp 相对容差（约 1.8e-15）钉住，依据就是这句。"参数走 initializer"的确认：保存的模型有 14 个 initializer，程序打印的四个训练张量（6+2+2+1 个数值）**每一个数值都能在 initializer 的数值里找到**；导出器把捕获的矩阵折成一个值一个标量 initializer（`const_1`…`const_10`），`w2` 则是一个 `[2]` 的 initializer。
+- 负例（`test/cases/modules/onnx/cc/model_unsupported.cml`）：函数里调用一个映射表没有的算子（`nn::softmax_cross_entropy`）时，`model` 自身就交回 `ExportUnsupported`，原文是导出器那句、没有新诊断：`ExportUnsupported: operator 'nn:softmax_cross_entropy' has no ONNX lowering at opset 17 but receives a value that depends on the model input.`，位置 `model_unsupported.cml:16:13`（错误值走到 `main` 出口、无人处理 ⇒ `RuntimeDiag::UnhandledError` / `0x04000051`）。这一条不经过 `save` 也不经过 `run`。
 核于 `2926c93ea1`。
 ## 3b 两格
 
@@ -90,6 +91,7 @@ C4 的读数分两截。**前向与残差这两截已经通了**：`test/cases/m
 - 新代码放的层对不对（内核、库、后端、工具），依赖方向是不是单向。
 
 返工意见写清是哪一条、在哪个 `文件:行`、要改成什么形状，作为一张新卡派出，排在同一格的下一步之前。
+
 
 
 

@@ -38,8 +38,32 @@ case = "../../../cases/modules/onnx/cc/trained_mlp.py"
 args = ["${case}"]
 skip_unless = ["${python}", "-c", "import onnx, numpy"]
 expect_exit = 0
-expect_stdout_contains = ["within 8 ulp: True", "delta ", "onnx.checker full_check ok", "initializers:", "trained_w1: 6 value(s), 6 found among initializer values", "trained_b2: 1 value(s), 1 found among initializer values", "trained_w2: 2 value(s), 2 found among initializer values", "trained mlp as a model: PASS"]
+expect_stdout_contains = ["within 8 ulp: True", "delta 2.220e-16 relative 4.705e-16 within 8 ulp: True", "onnx.checker full_check ok", "initializers:", "trained_w1: 6 value(s), 6 found among initializer values", "trained_b2: 1 value(s), 1 found among initializer values", "trained_w2: 2 value(s), 2 found among initializer values", "trained mlp as a model: PASS"]
 expect_output_not_contains = ["FAIL", "MISSING"]
 timeout_ms = 180000
+
+
+
+
+[[tests]]
+name = "cc_model_refuses_an_unlowered_operator"
+desc = "A function that calls a training loss -- an operator the ONNX mapping table has no entry for -- makes `model` refuse with the exporter's own sentence about the operator, at the source position of the `model` call. No save and no run: the refusal is the error value of `model` itself, and nothing handles it, so the exit reports it as an unhandled error. The case adds no diagnosis of its own."
+kind = "negative"
+case = "../../../cases/modules/onnx/cc/model_unsupported.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::UnhandledError"
+expect_diagnostic_code = "0x04000051"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+verify_script = """
+async ({ input, assert }) => {
+const text = input.normalized.output
+assert(text.includes("operator 'nn:softmax_cross_entropy' has no ONNX lowering at opset 17"), 'missing the exporter own sentence about the operator: ' + text)
+assert(text.includes('ExportUnsupported'), 'the refusal must be the error value of the model call')
+assert(/[^ ]*model_unsupported[.]cml:\d+:\d+:/.test(text), 'missing the source position of the model call')
+assert(!text.includes('MODEL_BUILT'), 'the model must not be built')
+}
+"""
+timeout_ms = 20000
 
 
