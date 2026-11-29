@@ -319,3 +319,16 @@ expect_exit = 0
 expect_stdout_contains = ["bytecode value=", "grad_after_inline_bytecode all_same=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
+
+[[tests]]
+name = "autodiff.captured_var_written"
+desc = "A differentiated function that calls a function writing two module-level `var`s, under the library and the engine from the same counters. The call's value is `(value, calls, total)`: after its value the call hands on the new version of each variable it wrote. The lift answers `((value, tangent), calls, total)` and keeps the call's write mask; the cut read component 1 of the call as the tangent, which is the first version, and now reads the pair at component 0 and the tangent at component 1 of it, types the copy of the call in the forward half with the versions after the forward half's pair, and takes `lin` from the pair. The library's value (19.0), gradient (6.0) and writes (1 and 2) are the engine's on both backends, plain and after `std::opt`."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_captured_var_written.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["engine value=19.0 grad=6.0 calls=1 total=2", "library value=19.0 grad=6.0 calls=1 total=2", "captured_var_written all_same=true"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000

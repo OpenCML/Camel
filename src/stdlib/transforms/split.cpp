@@ -484,7 +484,37 @@ pairTangentReadOf(const rt::GCGraph &graph, const rt::Program *program, gc_node_
     const std::vector<gc_node_ref_t> reads = dataInputsOf(graph.view(), ref);
     // The value read is the node's last data port: a read written as a call states the place
     // first (`access: (Int64, T) => ...`), and a node of the ACCS kind has no other port.
-    if (reads.empty() || !answersAPairAt(graph, program, reads.back())) {
+    if (reads.empty()) {
+        return rt::kInvalidNodeRef;
+    }
+    // A call that writes captured variables answers `(pair, versions...)`: component 1 of the call
+    // is the first version and not a tangent, and the tangent is component 1 of the pair, which is
+    // component 0 of the call.
+    if (rt::funcWriteMaskOf(graph, reads.back()) != 0) {
+        return rt::kInvalidNodeRef;
+    }
+    if (const gc_node_ref_t call = maskedPairCallOf(graph, program, reads.back());
+        call != rt::kInvalidNodeRef) {
+        return call;
+    }
+    if (!answersAPairAt(graph, program, reads.back())) {
+        return rt::kInvalidNodeRef;
+    }
+    return reads.back();
+}
+
+gc_node_ref_t
+maskedPairCallOf(const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_t ref) {
+    if (nodeOperatorOf(graph, ref) != NodeOperator::Accs) {
+        return rt::kInvalidNodeRef;
+    }
+    const std::optional<MemberRead> read = memberReadOf(graph, ref);
+    if (!read.has_value() || read->kind != rt::GCAccsKind::TupleIndex || read->place != 0) {
+        return rt::kInvalidNodeRef;
+    }
+    const std::vector<gc_node_ref_t> reads = dataInputsOf(graph.view(), ref);
+    if (reads.empty() || rt::funcWriteMaskOf(graph, reads.back()) == 0 ||
+        !answersAPairAt(graph, program, reads.back())) {
         return rt::kInvalidNodeRef;
     }
     return reads.back();
@@ -2679,8 +2709,19 @@ SplitGraph buildSplitGraph(
                     noteRefusal(RefusalReading("split", function->name(), RefusalCause::Residual));
                     return built;
                 }
+                // A call that writes variables answers `((value, lin), versions...)`: `lin` is
+                // component 1 of the pair, which is component 0 of the call.
+                gc_node_ref_t pair = call;
+                if (rt::funcWriteMaskOf(*function, residual.node) != 0) {
+                    const auto *answered = draft.node(call)->header.dataType;
+                    pair = draft.addAccsNode(
+                        static_cast<const TupleType *>(answered)->typeAt(0),
+                        0,
+                        0);
+                    draft.setNormInputs(pair, std::span<const gc_node_ref_t>(&call, 1));
+                }
                 const gc_node_ref_t lin = draft.addAccsNode(residual.type, 1, 0);
-                draft.setNormInputs(lin, std::span<const gc_node_ref_t>(&call, 1));
+                draft.setNormInputs(lin, std::span<const gc_node_ref_t>(&pair, 1));
                 residualMembers.push_back(lin);
                 continue;
             }

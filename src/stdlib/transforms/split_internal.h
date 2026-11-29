@@ -189,6 +189,13 @@ bool answersAPairByValueAt(const camel::graph::GraphView &graph, gc_node_ref_t r
 /// callee it names.
 bool answersAPairAt(const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_t ref);
 
+/// A call that writes captured variables answers the tuple `(pair, versions...)`: the pair first,
+/// then the new version of each variable it wrote (`funcWriteMaskOf`). The pair is read as
+/// component 0 of the call, and `ref` is that read when this answers the call; invalid otherwise.
+/// The versions are resource state and take no part in the cut.
+gc_node_ref_t
+maskedPairCallOf(const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_t ref);
+
 /// The tangents of a call to a pair-answering callee: the second half of the arguments the call
 /// passes, minus the `()` slots.
 std::vector<gc_node_ref_t>
@@ -863,12 +870,27 @@ struct Half {
                         "one "
                         "at a time, and this call is inside one");
                 }
+                // A call that writes captured variables hands on, after what the callee's forward
+                // half answers, the new version of each (`callValueTypeOf`): the source's own
+                // type lists them after the pair, and they are the same variables at the same
+                // types, so the copy keeps them and the mask that names them.
+                const uint32_t writeMask = rt::funcWriteMaskOf(*source, ref);
+                Type *answerType         = nested.answer;
+                if (writeMask != 0 && node->dataType() != nullptr &&
+                    node->dataType()->code() == TypeCode::Tuple) {
+                    const auto *sourceType = static_cast<const TupleType *>(node->dataType());
+                    std::vector<Type *> parts{nested.answer};
+                    for (size_t part = 1; part < sourceType->size(); ++part) {
+                        parts.push_back(sourceType->typeAt(part));
+                    }
+                    answerType = TupleType::create(std::move(parts));
+                }
                 const gc_node_ref_t made = draft.addFuncNode(
                     nested.forwardId,
-                    nested.answer,
+                    answerType,
                     0,
-                    draft.allocateRuntimeSlot(nested.answer),
-                    0);
+                    draft.allocateRuntimeSlot(answerType),
+                    writeMask);
                 placeCallArguments(made, ref, inputs);
                 draft.addDependency(nested.forwardId);
                 copyOf[ref] = made;
@@ -1018,9 +1040,21 @@ struct Half {
                 copyOf[ref] = made;
                 return true;
             }
+            // The pair a call that writes variables answers is read at component 0 of the call, and
+            // this half's copy of the call answers the forward half's pair there -- the value and
+            // `lin`, not the value and its tangent -- so the read is typed by the copy.
+            Type *readType = node->dataType();
+            if (!tangent && maskedPairCallOf(*source, program, ref) != rt::kInvalidNodeRef &&
+                !inputs.empty()) {
+                const Type *copied = draft.node(inputs.front())->header.dataType;
+                if (copied != nullptr && copied->code() == TypeCode::Tuple &&
+                    static_cast<const TupleType *>(copied)->size() > 0) {
+                    readType = static_cast<const TupleType *>(copied)->typeAt(0);
+                }
+            }
             const gc_node_ref_t made = read->kind == rt::GCAccsKind::StructKey
-                                           ? draft.addAccsNode(node->dataType(), read->key)
-                                           : draft.addAccsNode(node->dataType(), read->place);
+                                           ? draft.addAccsNode(readType, read->key)
+                                           : draft.addAccsNode(readType, read->place);
             draft.setNormInputs(made, inputs);
             copyOf[ref] = made;
             return true;
