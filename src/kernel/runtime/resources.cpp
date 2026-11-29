@@ -2234,14 +2234,16 @@ void forEachUnorderedPair(
                         if (!conflict) {
                             continue;
                         }
-                        // Whether the two may be ordered either way is the resource declaration's
-                        // answer, asked once (`sem::commute`): `unordered` lets a write swap with a
-                        // write, and a read is ordered against a write whatever the resource
-                        // grants.
+                        // Whether the order matters is the pair rule's answer, asked once
+                        // (`sem::accessesConflict`): `unordered` lets a write swap with a write,
+                        // and a read is ordered against a write whatever the resource grants.
                         const NodeAccess &accessA = table.of(first).accesses[conflict.accessA];
                         const NodeAccess &accessB = table.of(second).accesses[conflict.accessB];
-                        if (sem::commute(accessA.modifiers, accessA.mode, accessB.mode) &&
-                            sem::commute(accessB.modifiers, accessB.mode, accessA.mode)) {
+                        if (!sem::accessesConflict(
+                                accessA.modifiers,
+                                accessA.mode,
+                                accessB.modifiers,
+                                accessB.mode)) {
                             continue; // the declaration promises the order does not matter
                         }
                         if (orderedBefore(graph, x.stands, y.stands) ||

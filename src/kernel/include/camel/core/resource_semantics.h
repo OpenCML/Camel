@@ -225,8 +225,25 @@ ResourceEqualities equalitiesOf(const ResourceModifiers &modifiers, AccessMode m
 /// Whether two accesses to one resource may be ordered either way: a read commutes with a read; a
 /// write commutes with a write only on an `unordered` resource; a read and a write never commute
 /// (`unordered` lets writes swap, not a read and a write -- a read must see the writes before it).
-/// The builder's ordering and the runtime's conflict query both ask this.
 bool commute(const ResourceModifiers &modifiers, AccessMode left, AccessMode right);
+
+/// Whether two accesses to one resource must keep the order they were written in: the pair may not
+/// be swapped, which is one side's declaration read with the other side as "the other access"
+/// (`commute`, asked once per side). Stated as the pair it refuses: a read against a read is never
+/// such a pair, a write against a write is one unless the resource is `unordered`, and a read
+/// against a write is one always.
+///
+/// **The one place "these two conflict" is answered.** A caller that finds two accesses under one
+/// key -- the builder ordering a sync block, the runtime reading a commit, a pass asking whether
+/// two effects may be reordered, an EACH asking whether its rounds may go at once -- asks this and
+/// does not ask `commute` twice and combine the answers itself.
+///
+/// It answers the resource half alone. That the two accesses meet on one resource is the caller's
+/// (the key it found them under), and whether a *computation* may be moved at all also asks that
+/// it cannot fail and that it terminates (design principles 3.3); neither is part of this answer.
+bool accessesConflict(
+    const ResourceModifiers &left, AccessMode leftMode, const ResourceModifiers &right,
+    AccessMode rightMode);
 
 struct ResourceAccess {
     Resource resource;
