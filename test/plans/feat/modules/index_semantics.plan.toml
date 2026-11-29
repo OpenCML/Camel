@@ -176,6 +176,7 @@ for (const l of [
 
 [[tests]]
 name = "evaluator_is_not_in_a_pipeline"
+tier = "slow"
 desc = "tensor::test_index_eval is a test-only pass: the tensor module contributes it, but no pipeline adds it, so a run that names no pass prints no evaluation."
 kind = "behavior"
 case = "../../../cases/modules/tensor/index_semantics.cml"

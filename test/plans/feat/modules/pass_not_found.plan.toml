@@ -46,6 +46,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "pass_absent_from_a_module_that_compiles"
+tier = "slow"
 desc = "no_pass::run: the module provides `ok` and no `run`; the diagnostic names the module and the pass it provides, and prints no global pass list."
 kind = "negative"
 case = "../../../cases/modules/pass_not_found/main.cml"
@@ -58,6 +59,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "the_pass_that_module_provides_runs"
+tier = "slow"
 desc = "no_pass::ok runs the program and prints 42: the module loads fine, so the message above is about the name."
 kind = "behavior"
 case = "../../../cases/modules/pass_not_found/main.cml"
@@ -116,12 +118,12 @@ timeout_ms = 20000
 
 [[tests]]
 name = "pass_module_that_cannot_be_loaded"
-desc = "unloadable::run: the file is found and refused by the loader, so the diagnostic is InvalidPassParameter and keeps the loader's reason."
+desc = "unloadable::run: the file is found and refused by the loader, so the diagnostic is InvalidPassParameter and keeps the loader's reason. unloadable::run: the help says the module itself did not load rather than teaching the key=value spelling; the module's own first reason is in the message the help points at."
 kind = "negative"
 case = "../../../cases/modules/pass_not_found/main.cml"
 args = ["${case}", "unloadable::run", "std::nvm"]
 expect_exit = 1
-expect_output_contains = ["InvalidPassParameter", "its library 'unloadable' cannot be loaded", "Found .cmo but load failed"]
+expect_output_contains = ["InvalidPassParameter", "its library 'unloadable' cannot be loaded", "Found .cmo but load failed", "The module 'unloadable' itself did not load", "Fix what the loader reported about the module"]
 expect_output_not_contains = ["not found, available passes are", "42"]
 normalizers = ["strip_ansi", "normalize_newlines", "normalize_paths", "trim_trailing_space"]
 timeout_ms = 10000
@@ -135,18 +137,8 @@ timeout_ms = 10000
 # exist in a module that loads, because their fixes differ.
 
 [[tests]]
-name = "the_help_of_a_module_that_cannot_be_loaded_is_about_the_module"
-desc = "unloadable::run: the help says the module itself did not load rather than teaching the key=value spelling; the module's own first reason is in the message the help points at."
-kind = "negative"
-case = "../../../cases/modules/pass_not_found/main.cml"
-args = ["${case}", "unloadable::run", "std::nvm"]
-expect_exit = 1
-expect_output_contains = ["The module 'unloadable' itself did not load", "Fix what the loader reported about the module"]
-normalizers = ["strip_ansi", "normalize_newlines", "normalize_paths", "trim_trailing_space"]
-timeout_ms = 10000
-
-[[tests]]
 name = "json_help_of_a_module_that_cannot_be_loaded"
+tier = "slow"
 desc = "unloadable::run with --diag-format json: the whole help, unpinned by the terminal's wrapping; it names the module and carries the loader's first reason, which is the module's own diagnostic from the message."
 kind = "behavior"
 case = "../../../cases/modules/pass_not_found/main.cml"
@@ -181,6 +173,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "a_missing_pass_of_a_module_that_loads_keeps_its_own_help"
+tier = "slow"
 desc = "no_pass::run: the module loads, so the diagnostic stays PassNotProvidedByModule, its help is the one about a module's `.cml` pass declarations, and it is not the module-load help."
 kind = "behavior"
 case = "../../../cases/modules/pass_not_found/main.cml"
@@ -226,6 +219,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "a_name_with_no_module_stays_unknown"
+tier = "slow"
 desc = "none_such::run: no module file anywhere, so the pipeline still lists the passes it knows."
 kind = "negative"
 case = "../../../cases/modules/pass_not_found/main.cml"
@@ -252,6 +246,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "the_deleted_null_spelling_is_not_a_pass"
+tier = "slow"
 desc = "`std::null` resolves to nothing: the pipeline answers the unknown-pass diagnostic and lists the passes and the aliases that exist, and the program does not run. The alias is not a name a pass can have (`null` is a keyword), and no diagnostic points at the spelling that replaced it."
 kind = "negative"
 case = "../../../cases/modules/pass_not_found/main.cml"
@@ -290,6 +285,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "json_data_of_a_pass_the_module_does_not_provide"
+tier = "slow"
 desc = "no_pass::run with --diag-format json: one diagnostic whose data.stage names the module and the pass while both location fields stay empty (a command line has no file), and whose message names both. This is the hash::nosuchpass instance in the form its own module provides."
 kind = "behavior"
 case = "../../../cases/modules/pass_not_found/main.cml"
@@ -313,6 +309,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "json_data_of_a_pass_the_module_does_not_export"
+tier = "slow"
 desc = "declares_not_exported::run with --diag-format json: the same envelope for the other module-specific code; stage names the module and the pass, both location fields are empty."
 kind = "behavior"
 case = "../../../cases/modules/pass_not_found/main.cml"
@@ -334,6 +331,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "json_data_of_a_pass_module_that_cannot_be_loaded"
+tier = "slow"
 desc = "unloadable::run with --diag-format json: the pass specification is refused with InvalidPassParameter, and the same envelope holds -- stage names the specification, both location fields are empty because the refusal is about the command line (the loader's words are in the message and are not pinned here)."
 kind = "behavior"
 case = "../../../cases/modules/pass_not_found/main.cml"
@@ -359,6 +357,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "json_data_of_the_reported_instance"
+tier = "slow"
 desc = "hash::nosuchpass with --diag-format json, the run this diagnostic was reported from: hash is a declaration module that provides no passes; the message is the whole answer and data.stage carries hash::nosuchpass, while both location fields are empty because a command line has no file."
 kind = "behavior"
 case = "../../../cases/linear/byref/order_direct_user.cml"

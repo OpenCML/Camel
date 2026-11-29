@@ -1,6 +1,6 @@
 id = "trans.source_spelling"
 order = 345
-tier = "fast"
+tier = "slow"
 tags = ["feat", "trans", "cml", "spelling"]
 
 [[tests]]

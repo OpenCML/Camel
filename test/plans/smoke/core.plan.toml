@@ -32,6 +32,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "inspect.ast_snapshot"
+tier = "slow"
 desc = "Pins the normalized AST shape for the canonical fib10 smoke program."
 kind = "snapshot"
 case = "../../cases/smoke/core/fib10_pipeline.cml"
@@ -45,6 +46,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "runtime.nvm_runtime"
+tier = "slow"
 desc = "Checks the canonical fib10 program executes correctly on the baseline NVM path."
 kind = "behavior"
 case = "../../cases/smoke/core/fib10_pipeline.cml"
@@ -56,6 +58,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "runtime.fvm_runtime"
+tier = "slow"
 desc = "Checks the canonical fib10 program matches NVM output on the FVM backend."
 kind = "differential"
 case = "../../cases/smoke/core/fib10_pipeline.cml"
@@ -68,6 +71,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "runtime.inline_fvm_runtime"
+tier = "slow"
 desc = "Checks fib10 still matches the NVM baseline after inline plus FVM execution."
 kind = "differential"
 case = "../../cases/smoke/core/fib10_pipeline.cml"
@@ -80,6 +84,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "gir.gir_snapshot"
+tier = "slow"
 desc = "Pins the GIR shape produced by the canonical fib10 program before optimization."
 kind = "snapshot"
 case = "../../cases/smoke/core/fib10_pipeline.cml"
@@ -93,6 +98,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "gir.inline_gir_snapshot"
+tier = "slow"
 desc = "Pins the GIR shape after inline rewriting on the canonical fib10 program."
 kind = "snapshot"
 case = "../../cases/smoke/core/fib10_pipeline.cml"
@@ -106,6 +112,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "gir.rgir_snapshot"
+tier = "slow"
 desc = "Pins the rich, Graphviz-styled GIR dump of the canonical fib10 program before optimization."
 kind = "snapshot"
 case = "../../cases/smoke/core/fib10_pipeline.cml"

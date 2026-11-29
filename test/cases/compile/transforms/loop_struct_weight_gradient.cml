@@ -1,0 +1,41 @@
+// The gradient of a loop that reads a struct weight in every round, through the engine, the library
+// and central differences on an f64 copy.
+//
+// `f(m) = loop s = 1.0, t = 2.0 while ... do (s * m.w + t, t + m.v)` -- the weight `m` is not a state:
+// the tangent of each round reads `m.w` and `m.v` again, so the cotangent of `m` is the sum of what
+// every round sends it, member by member (the escape of the loop's cotangent), and it is the same
+// sum whichever of the state's two members reads it. Two states with a tangent each make the tape
+// hold the round's values of both, and the struct's cotangent is a struct. The rounds are decided by
+// the data (`s < limit`), at a limit that stops the loop after 4 rounds at the weights below.
+import { with_grad } from autodiff
+import { grad } from vjp
+
+type P = { w: float, v: float }
+
+with <m: P>
+func f(limit: float) => float {
+    let (s, t) = loop s = 1.0, t = 2.0 while s < limit do (s * m.w + t, t + m.v)
+    return s + t
+}
+
+func f_plain(w: float, v: float, limit: float) => float {
+    let (s, t) = loop s = 1.0, t = 2.0 while s < limit do (s * w + t, t + v)
+    return s + t
+}
+
+func close(a: float, b: float) => bool {
+    let d = if a > b then a - b else b - a
+    let m = if b > 1.0 then b else if b < -1.0 then 0.0 - b else 1.0
+    return d <= 0.000001 * m
+}
+
+func main() sync {
+    let h = 0.000001
+    let m = { w: 1.5, v: 0.5 }
+    let (value, engine) = with_grad(f)<m>(40.0)
+    let library = grad(f)<m>(40.0)
+    let fdw = (f_plain(1.5 + h, 0.5, 40.0) - f_plain(1.5 - h, 0.5, 40.0)) / (2.0 * h)
+    let fdv = (f_plain(1.5, 0.5 + h, 40.0) - f_plain(1.5, 0.5 - h, 40.0)) / (2.0 * h)
+    'loop_struct_weight value={} engine={} fd_agrees={} {}'->format<value, engine, close(fdw, engine.w), close(fdv, engine.v)>->println
+    'loop_struct_weight library={} library_agrees={} {}'->format<library, close(library.w, engine.w), close(library.v, engine.v)>->println
+}

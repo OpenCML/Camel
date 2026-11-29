@@ -311,6 +311,11 @@ bool buildTransposeMember(
     const auto participatesOf = [&](size_t at) { return participatesInTheAnswer(walkCtx, at); };
     std::vector<std::string> usedRules;
     walkCtx.book.usedRules = &usedRules;
+    // The calls the walk writes through a function value it receives (`transpose(v)` applied to a
+    // cotangent). What such a value reaches is only as known as its type says, so the calls are
+    // written in one order -- the order the walk meets them in -- and a later one waits for the one
+    // before it.
+    gc_node_ref_t lastValueCall = rt::kInvalidNodeRef;
     std::vector<uint32_t> armRegionsBuilt;
     // Which parameter a normal port of this function stands for, and which port a parameter asks
     // for.
@@ -4244,6 +4249,12 @@ bool buildTransposeMember(
                         }
                         Type *const answerType             = transposedFunction->exitType();
                         const gc_node_ref_t transposedCall = draft.addCallNode(answerType);
+                        if (lastValueCall != rt::kInvalidNodeRef) {
+                            draft.setOrderInputs(
+                                transposedCall,
+                                std::span<const gc_node_ref_t>(&lastValueCall, 1));
+                        }
+                        lastValueCall = transposedCall;
                         draft.setNormInputs(
                             transposedCall,
                             std::span<const gc_node_ref_t>(&cotangentOfCall, size_t(1)));

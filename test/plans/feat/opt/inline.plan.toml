@@ -28,6 +28,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "body_chain_verbatim.inline.order_edges"
+tier = "slow"
 desc = "5.7's extra constraint: after the splice every effect node of the body is ordered after the statement written before the call, beside the chain the body brought."
 kind = "behavior"
 case = "../../../cases/opt/inline/body_chain_verbatim.cml"
@@ -126,6 +127,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "consecutive_sync_calls.inline.nvm"
+tier = "slow"
 desc = "Reusing inlined completion gates preserves all four effects and their order on nvm."
 kind = "behavior"
 case = "../../../cases/opt/inline/consecutive_sync_calls.cml"
@@ -142,6 +144,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "consecutive_sync_calls.inline.fvm"
+tier = "slow"
 desc = "Reusing inlined completion gates preserves all four effects and their order on fvm."
 kind = "behavior"
 case = "../../../cases/opt/inline/consecutive_sync_calls.cml"
@@ -158,6 +161,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "consecutive_sync_calls.inline.jit"
+tier = "slow"
 desc = "Reusing inlined completion gates preserves all four effects and their order on jit."
 kind = "behavior"
 case = "../../../cases/opt/inline/consecutive_sync_calls.cml"
@@ -174,23 +178,8 @@ timeout_ms = 10000
 
 [[tests]]
 name = "consecutive_sync_calls.inline.tf"
+tier = "slow"
 desc = "Reusing inlined completion gates preserves all four effects and their order on tf."
-kind = "behavior"
-case = "../../../cases/opt/inline/consecutive_sync_calls.cml"
-args = ["${case}", "std::cxx::inline", "std::prl"]
-expect_exit = 0
-verify_script = """
-({ input, assert }) => {
-    const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' ')
-    assert(out === '1 11 203 4', `unexpected output: ${out}`)
-}
-"""
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000
-
-[[tests]]
-name = "consecutive_sync_calls.inline.prl"
-desc = "Reusing inlined completion gates preserves all four effects and their order on prl."
 kind = "behavior"
 case = "../../../cases/opt/inline/consecutive_sync_calls.cml"
 args = ["${case}", "std::cxx::inline", "std::prl"]
@@ -462,6 +451,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "arm_entry_after_inline.inline.tf"
+tier = "slow"
 desc = "Branch arms whose inlined helper nodes precede the recorded arm head compute the zero-pass values under: std::cxx::inline on Taskflow (printed 0 for 0.512)."
 kind = "behavior"
 case = "../../../cases/opt/inline/arm_entry_after_inline.cml"
@@ -478,6 +468,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "arm_entry_after_inline.inline.fvm"
+tier = "slow"
 desc = "Branch arms whose inlined helper nodes precede the recorded arm head compute the zero-pass values under: std::cxx::inline on FastVM."
 kind = "behavior"
 case = "../../../cases/opt/inline/arm_entry_after_inline.cml"
@@ -494,6 +485,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "arm_entry_after_inline.inline.jit"
+tier = "slow"
 desc = "Branch arms whose inlined helper nodes precede the recorded arm head compute the zero-pass values under: std::cxx::inline on the JIT."
 kind = "behavior"
 case = "../../../cases/opt/inline/arm_entry_after_inline.cml"
@@ -510,6 +502,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "arm_entry_after_inline.opt.nvm"
+tier = "slow"
 desc = "Branch arms whose inlined helper nodes precede the recorded arm head compute the zero-pass values under: std::opt on NodeVM (also got the nested-branch value wrong)."
 kind = "behavior"
 case = "../../../cases/opt/inline/arm_entry_after_inline.cml"
@@ -526,6 +519,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "arm_entry_after_inline.opt.tf"
+tier = "slow"
 desc = "Branch arms whose inlined helper nodes precede the recorded arm head compute the zero-pass values under: std::opt on Taskflow."
 kind = "behavior"
 case = "../../../cases/opt/inline/arm_entry_after_inline.cml"
@@ -542,6 +536,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "arm_entry_after_inline.macro_opt.nvm"
+tier = "slow"
 desc = "Branch arms whose inlined helper nodes precede the recorded arm head compute the zero-pass values under: std::macro std::opt on NodeVM (printed an uninitialized slot)."
 kind = "behavior"
 case = "../../../cases/opt/inline/arm_entry_after_inline.cml"
@@ -590,6 +585,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "arm_entry_after_inline_macro.inline_macro.nvm"
+tier = "slow"
 desc = "A macro function whose recursive arm holds inlined helper nodes before the recorded arm head evaluates to the zero-pass value under: std::cxx::inline std::macro (the macro evaluator printed 0)."
 kind = "behavior"
 case = "../../../cases/opt/inline/arm_entry_after_inline_macro.cml"
@@ -622,6 +618,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "specialized_arg_keeps_order.opt.nvm"
+tier = "slow"
 desc = "A call whose argument is the constant result of an inlined sync call still runs after that call's effects when the constant is bound into a specialization, under: std::opt (printed only 40)."
 kind = "behavior"
 case = "../../../cases/opt/inline/specialized_arg_keeps_order.cml"
@@ -654,6 +651,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "specialized_arg_keeps_order.macro_simplify_cse_dce.nvm"
+tier = "slow"
 desc = "A call whose argument is the constant result of an inlined sync call still runs after that call's effects when the constant is bound into a specialization, under: std::macro std::opt std::cxx::cse std::cxx::dce."
 kind = "behavior"
 case = "../../../cases/opt/inline/specialized_arg_keeps_order.cml"
@@ -670,6 +668,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "consecutive_sync_calls.reference"
+tier = "slow"
 desc = "Consecutive statement calls of sync functions with constant arguments all run, in source order, when each call is specialized and inlined in one rewrite session. Under: no pass."
 kind = "behavior"
 case = "../../../cases/opt/inline/consecutive_sync_calls.cml"
@@ -686,6 +685,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "consecutive_sync_calls.specialize_inline.nvm"
+tier = "slow"
 desc = "Consecutive statement calls of sync functions with constant arguments all run, in source order, when each call is specialized and inlined in one rewrite session. Under: std::cxx::specialize then std::cxx::inline (two sessions, was already correct)."
 kind = "behavior"
 case = "../../../cases/opt/inline/consecutive_sync_calls.cml"
@@ -702,6 +702,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "consecutive_sync_calls.opt.nvm"
+tier = "slow"
 desc = "Consecutive statement calls of sync functions with constant arguments all run, in source order, when each call is specialized and inlined in one rewrite session. Under: std::opt (printed only the last line)."
 kind = "behavior"
 case = "../../../cases/opt/inline/consecutive_sync_calls.cml"
@@ -718,6 +719,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "consecutive_sync_calls.opt.fvm"
+tier = "slow"
 desc = "Consecutive statement calls of sync functions with constant arguments all run, in source order, when each call is specialized and inlined in one rewrite session. Under: std::opt on FastVM."
 kind = "behavior"
 case = "../../../cases/opt/inline/consecutive_sync_calls.cml"
@@ -733,23 +735,8 @@ assert(out === '1 11 203 4', `unexpected output: ${out}`)
 timeout_ms = 10000
 
 [[tests]]
-name = "consecutive_sync_calls.simplify.nvm"
-desc = "Consecutive statement calls of sync functions with constant arguments all run, in source order, when each call is specialized and inlined in one rewrite session. Under: std::opt."
-kind = "behavior"
-case = "../../../cases/opt/inline/consecutive_sync_calls.cml"
-args = ["${case}", "std::opt", "std::nvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' ')
-assert(out === '1 11 203 4', `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 10000
-
-[[tests]]
 name = "consecutive_sync_calls.simplify.jit"
+tier = "slow"
 desc = "Consecutive statement calls of sync functions with constant arguments all run, in source order, when each call is specialized and inlined in one rewrite session. Under: std::opt on the JIT."
 kind = "behavior"
 case = "../../../cases/opt/inline/consecutive_sync_calls.cml"
@@ -766,6 +753,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "consecutive_sync_calls.macro_simplify_cse_dce.nvm"
+tier = "slow"
 desc = "Consecutive statement calls of sync functions with constant arguments all run, in source order, when each call is specialized and inlined in one rewrite session. Under: std::macro std::opt std::cxx::cse std::cxx::dce."
 kind = "behavior"
 case = "../../../cases/opt/inline/consecutive_sync_calls.cml"
@@ -814,6 +802,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "arm_call_then_effect.inline.nvm"
+tier = "slow"
 desc = "A call followed by an effect inside a branch arm (a sync callee inlined into the arm) is not compiled as a tail call: the effect after it still runs, and the tail recursion inside the callee stays a tail call. Under: std::cxx::inline on NodeVM (the println after the call was skipped)."
 kind = "behavior"
 case = "../../../cases/opt/inline/arm_call_then_effect.cml"
@@ -830,6 +819,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "arm_call_then_effect.inline.fvm"
+tier = "slow"
 desc = "A call followed by an effect inside a branch arm (a sync callee inlined into the arm) is not compiled as a tail call: the effect after it still runs, and the tail recursion inside the callee stays a tail call. Under: std::cxx::inline on FastVM (skipped)."
 kind = "behavior"
 case = "../../../cases/opt/inline/arm_call_then_effect.cml"
@@ -846,6 +836,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "arm_call_then_effect.inline.jit"
+tier = "slow"
 desc = "A call followed by an effect inside a branch arm (a sync callee inlined into the arm) is not compiled as a tail call: the effect after it still runs, and the tail recursion inside the callee stays a tail call. Under: std::cxx::inline on the JIT (skipped)."
 kind = "behavior"
 case = "../../../cases/opt/inline/arm_call_then_effect.cml"
@@ -862,6 +853,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "arm_call_then_effect.inline_arm.nvm"
+tier = "slow"
 desc = "A call followed by an effect inside a branch arm (a sync callee inlined into the arm) is not compiled as a tail call: the effect after it still runs, and the tail recursion inside the callee stays a tail call. Under: std::cxx::arm, the minimal pipeline."
 kind = "behavior"
 case = "../../../cases/opt/inline/arm_call_then_effect.cml"
@@ -878,6 +870,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "arm_call_then_effect.simplify.nvm"
+tier = "slow"
 desc = "A call followed by an effect inside a branch arm (a sync callee inlined into the arm) is not compiled as a tail call: the effect after it still runs, and the tail recursion inside the callee stays a tail call. Under: std::opt."
 kind = "behavior"
 case = "../../../cases/opt/inline/arm_call_then_effect.cml"
@@ -894,6 +887,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "arm_call_then_effect.simplify.fvm"
+tier = "slow"
 desc = "A call followed by an effect inside a branch arm (a sync callee inlined into the arm) is not compiled as a tail call: the effect after it still runs, and the tail recursion inside the callee stays a tail call. Under: std::opt on FastVM."
 kind = "behavior"
 case = "../../../cases/opt/inline/arm_call_then_effect.cml"
@@ -929,6 +923,7 @@ tier = "slow"
 
 [[tests]]
 name = "arm_call_then_effect.opt.tf"
+tier = "slow"
 desc = "A branch nested in an arm of the same graph (std::opt inlines measure and timed into the arm of run) does not lose the end of the enclosing arm: the other arm (println 'other') must not run after the taken one. Under: std::opt on Taskflow."
 kind = "behavior"
 case = "../../../cases/opt/inline/arm_call_then_effect.cml"
@@ -945,6 +940,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "arm_call_then_effect.inline.tf"
+tier = "slow"
 desc = "The recursion of timed stays a tail call when std::cxx::inline has unrolled timed into itself: the call then feeds an inner JOIN of nested branches in tail position, and the parallel scheduler took it for an ordinary call (50000 levels: segmentation fault). The println after the call of timed in measure still runs. Under: std::cxx::inline on Taskflow."
 kind = "behavior"
 case = "../../../cases/opt/inline/arm_call_then_effect.cml"
@@ -960,23 +956,8 @@ assert(out === 'start | saved | arm_call_then_effect r=50000', `unexpected outpu
 timeout_ms = 10000
 
 [[tests]]
-name = "arm_call_then_effect.inline.prl"
-desc = "The recursion of timed stays a tail call when std::cxx::inline has unrolled timed into itself: the call then feeds an inner JOIN of nested branches in tail position, and the parallel scheduler took it for an ordinary call (50000 levels: segmentation fault). The println after the call of timed in measure still runs. Under: std::cxx::inline on std::prl."
-kind = "behavior"
-case = "../../../cases/opt/inline/arm_call_then_effect.cml"
-args = ["${case}", "std::cxx::inline", "std::prl"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'start | saved | arm_call_then_effect r=50000', `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 10000
-
-[[tests]]
 name = "arm_call_then_effect.inline.tf_t1"
+tier = "slow"
 desc = "The recursion of timed stays a tail call when std::cxx::inline has unrolled timed into itself: the call then feeds an inner JOIN of nested branches in tail position, and the parallel scheduler took it for an ordinary call (50000 levels: segmentation fault). The println after the call of timed in measure still runs. Under: std::cxx::inline on Taskflow with one worker."
 kind = "behavior"
 case = "../../../cases/opt/inline/arm_call_then_effect.cml"
@@ -992,23 +973,8 @@ assert(out === 'start | saved | arm_call_then_effect r=50000', `unexpected outpu
 timeout_ms = 10000
 
 [[tests]]
-name = "arm_call_then_effect.inline.prl_t1"
-desc = "The recursion of timed stays a tail call when std::cxx::inline has unrolled timed into itself: the call then feeds an inner JOIN of nested branches in tail position, and the parallel scheduler took it for an ordinary call (50000 levels: segmentation fault). The println after the call of timed in measure still runs. Under: std::cxx::inline on std::prl with one worker."
-kind = "behavior"
-case = "../../../cases/opt/inline/arm_call_then_effect.cml"
-args = ["-t", "1", "${case}", "std::cxx::inline", "std::prl"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'start | saved | arm_call_then_effect r=50000', `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 10000
-
-[[tests]]
 name = "arm_call_then_effect.macro.opt.nvm"
+tier = "slow"
 desc = "A branch nested in an arm of the same graph (std::opt inlines measure and timed into the arm of run) does not lose the end of the enclosing arm: the other arm (println 'other') must not run after the taken one. Under: std::macro std::opt on NodeVM."
 kind = "behavior"
 case = "../../../cases/opt/inline/arm_call_then_effect.cml"
@@ -1048,6 +1014,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "loop_wait_after_inline.non_contiguous_loop.refused"
+tier = "slow"
 desc = "test::break_loop_range puts the wait the loop carries back after the loop's piece, where that layout used to leave it, and asks the tables of that order again (rebuildLoopTablesForTests -> buildLoopTables). A release build compiles the assertion in buildLoopTables out, so the answer there used to be the loop table itself: the plan ran and `NodeVMSchedPass` died at si_addr 0x8 inside `__builtin__var_peek__`, after the pass had reported success. The same tables must now be a refusal that names the loop and says what is wrong -- a loop's nodes are one contiguous range of the execution order, and this order broke that -- and fails the pass, with no back end running anything: exit 1, no signal. Which node and which positions the violation landed on belong to the layout of the day and are not pinned; the rule and the loop (`loop #0`) are."
 kind = "behavior"
 case = "../../../cases/opt/inline/loop_wait_after_inline.cml"
@@ -1059,6 +1026,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "loop_wait_after_inline.two_loops_interleaved.refused"
+tier = "slow"
 desc = "test::interleave_loop_range gives the two loops of a graph an order that interleaves them: a node of the second loop's range is put inside the first's. The first loop's nodes are then not one range either -- the node of the other loop stands between them and the LOOP node -- and the same check must refuse it, naming that node. A check that stopped firing here would have been widened until it says nothing. The node ids and positions the interleave lands on are the layout of the day and are not pinned; the two loops must not interleave, and the refusal names the loop it refused."
 kind = "behavior"
 case = "../../../cases/opt/inline/loop_wait_after_inline.cml"

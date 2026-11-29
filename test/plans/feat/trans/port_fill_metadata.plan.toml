@@ -1,6 +1,6 @@
 id = "trans.port_fill_metadata"
 order = 337
-tier = "fast"
+tier = "slow"
 tags = ["feat", "trans", "dump"]
 
 [[tests]]

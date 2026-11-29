@@ -1,0 +1,18 @@
+// Two functions that call each other, each in tail position. Neither calls itself, so neither is the
+// loop of a tail recursion, and the pair is a recursion the cut has no form for: the refusal names
+// both functions.
+import { vjp } from vjp
+
+func halve(n: int, x: float) => float {
+    return if n == 0 then x else double(n - 1, x * 0.5)
+}
+
+func double(n: int, x: float) => float {
+    return if n == 0 then x else halve(n - 1, x * 2.0)
+}
+
+func main() sync {
+    let (value, pullback) = vjp(halve)(4, 1.5)
+    println(value)
+    println(pullback(1.0))
+}

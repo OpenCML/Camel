@@ -1,6 +1,6 @@
 id = "showcase_s1_stream_fib"
 order = 914
-tier = "fast"
+tier = "slow"
 tags = ["feat", "showcase", "s1", "stream", "generator"]
 
 # The stream row of the showcase design (`docs/design/showcase/README.cn.md`, "流与驻留执行")

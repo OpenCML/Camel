@@ -2,7 +2,7 @@ id = "linear.jit_framed"
 order = 356
 tier = "fast"
 tags = ["feat", "linear", "jit", "codegen"]
-desc = "Graphs that need the runtime, compiled by std::jit as framed code (docs/technical/07_jit_architecture.md, section 17): operators, casts, struct and tuple access, match, calls of other graphs, calls through function values and higher-order operators"
+desc = "Graphs that need the runtime, compiled by std::jit as framed code (docs/technical/07_jit_architecture.md, section 17): operators, casts, struct and tuple access, match, calls of other graphs, calls through function values and higher-order operators The entries that run under `--gc-stress` or `--gc-check` are in the slow layer: they guard that no raw pointer is held across a safepoint while the collector moves objects."
 
 # Framed code calls C++ helpers for operators and leaves to its driver for calls of Camel
 # functions. Every test runs the same program on the four back ends and under std::cxx::inline
@@ -24,6 +24,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "framed.operators"
+tier = "slow"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 desc = "Operators in tail loops, match on int and string, struct and tuple values, mutual recursion, a call through a function value, map and reduce in a loop: the same values on every back end."
 expect_exit = 0
@@ -31,6 +32,7 @@ expect_stdout_starts_with = "collatz 111 118\nrepeat >ababababab\nsum_at 31\nmea
 
 [[tests]]
 name = "framed.operators.compiled"
+tier = "slow"
 desc = "Under std::jit those functions are compiled as framed code (fib, whose branch arms are part of it, as frameless code), and the values are the same."
 backends = false
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
@@ -42,6 +44,7 @@ expect_output_not_contains = ["compile skipped", "Segmentation fault", "dumped c
 
 [[tests]]
 name = "framed.operators.inline.compiled"
+tier = "slow"
 desc = "The same after std::cxx::inline, where the branch arms are part of the functions: nothing is left to the interpreter for a construct of the bytecode."
 backends = false
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
@@ -65,6 +68,7 @@ expect_stdout_starts_with = "collatz 111 118\nrepeat >ababababab\nsum_at 31\nmea
 
 [[tests]]
 name = "framed.operators.moving"
+tier = "slow"
 desc = "The same with the generational collector and safepoint poisoning: every safepoint moves every young object and poisons where it was, so a reference that compiled code kept in a register or baked into its code across a safepoint would fault."
 backends = ["fvm", "jit_hot_threshold0", "inline_jit_hot_threshold0"]
 args = ["--gc-check", "poison", "${case}", "${backend}"]
@@ -76,6 +80,7 @@ expect_stdout_starts_with = "collatz 111 118\nrepeat >ababababab\nsum_at 31\nmea
 
 [[tests]]
 name = "framed.operators.moving.compiled"
+tier = "slow"
 desc = "With the generational collector every function is still compiled, as the same kind of code as with mark-sweep: compiled code reads object constants from the static area instead of containing their addresses."
 backends = false
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
@@ -89,6 +94,7 @@ expect_output_not_contains = ["compile skipped", "Segmentation fault", "dumped c
 
 [[tests]]
 name = "framed.faults.isolated"
+tier = "slow"
 desc = "An index out of range, a remainder by zero, a division by zero and a recursion past the limit, raised from compiled functions inside `attempt`: each is an error value at the boundary, and the functions run again afterwards."
 case = "../../../cases/linear/jit/framed_faults.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
@@ -98,6 +104,7 @@ expect_stdout_starts_with = "62\n14\n14\n58\nIndexOutOfRange\nDivisionByZero\nDi
 
 [[tests]]
 name = "framed.faults.index"
+tier = "slow"
 desc = "An operator's fault (index out of range) raised from a helper of compiled code: the located diagnostic of the interpreters."
 case = "../../../cases/linear/jit/framed_faults.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
@@ -110,6 +117,7 @@ expect_output_not_contains = ["done", "Segmentation fault", "dumped core"]
 
 [[tests]]
 name = "framed.faults.rem"
+tier = "slow"
 desc = "A remainder by zero (an operator) in compiled code."
 case = "../../../cases/linear/jit/framed_faults.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
@@ -122,6 +130,7 @@ expect_output_not_contains = ["done", "Segmentation fault", "dumped core"]
 
 [[tests]]
 name = "framed.faults.div"
+tier = "slow"
 desc = "A division by zero, which compiled code checks itself, in a graph that also calls an operator."
 case = "../../../cases/linear/jit/framed_faults.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
@@ -134,6 +143,7 @@ expect_output_not_contains = ["done", "Segmentation fault", "dumped core"]
 
 [[tests]]
 name = "framed.faults.depth"
+tier = "slow"
 desc = "A non-tail recursion of framed code past the limit: refused at the same call as in the interpreter (its calls are counted on the interpreter's stack)."
 case = "../../../cases/linear/jit/framed_faults.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
@@ -147,6 +157,7 @@ expect_output_not_contains = ["done", "Segmentation fault", "dumped core"]
 
 [[tests]]
 name = "framed.faults.compiled"
+tier = "slow"
 desc = "The faulting functions were compiled before they faulted."
 case = "../../../cases/linear/jit/framed_faults.cml"
 backends = false
@@ -161,6 +172,7 @@ expect_output_contains = ["compiled & cached graph 'pick' as framed code", "comp
 
 [[tests]]
 name = "framed.loops"
+tier = "slow"
 desc = "Tail loops of 300000 rounds in framed code (allocating, mutually recursive, with a call in the body): neither the machine stack nor the recursion limit is used per round."
 case = "../../../cases/linear/jit/framed_loops.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
@@ -185,6 +197,7 @@ expect_stdout_starts_with = "108894\n40001\n900\n88894\ndone\n"
 
 [[tests]]
 name = "framed.loops.compiled"
+tier = "slow"
 desc = "The loops were compiled, and ran as compiled code although each is entered only once and then tail-calls itself: the interpreter hands a tail call of compiled code over to the code."
 case = "../../../cases/linear/jit/framed_loops.cml"
 backends = false
@@ -209,6 +222,7 @@ expect_output_not_contains = ["compile skipped", "Segmentation fault", "dumped c
 
 [[tests]]
 name = "framed.loops.regions.lowered"
+tier = "slow"
 desc = "Which rounds of a compiled loop are native code and which go through the loop helpers, from the compile line of `-vv`, which reports the lowering of every loop of the graph: a `while` loop whose state is several components the body writes in place is native (the test a compare and branch, the back edge a jump, no round count kept), and every shape that cannot be lowered says so and why. The line of every graph of this program is pinned whole -- the reasons, the count each carries, and the end of the line -- so a graph that gains a reason or a loop, or a reason that starts naming a position, is a red. No loop of this program that takes the helpers is reported native."
 # Every needle below is the whole line of that graph, reasons included, ending with the newline
 # that terminates it. `expect_output_contains` finds a needle anywhere in the output, so a needle
@@ -265,6 +279,7 @@ expect_output_not_contains = ["OnDemand: compiled & cached graph 'main' as frame
 
 [[tests]]
 name = "framed.loops.moving"
+tier = "slow"
 desc = "The loops with safepoint poisoning: the allocating loop and the loop that builds an array run across thousands of collections that move what they hold."
 case = "../../../cases/linear/jit/framed_loops.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
@@ -278,6 +293,7 @@ expect_stdout_starts_with = "108894\n40001\n900\n88894\ndone\n"
 
 [[tests]]
 name = "framed.faults.moving"
+tier = "slow"
 desc = "The isolated faults with safepoint poisoning."
 case = "../../../cases/linear/jit/framed_faults.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]

@@ -1677,26 +1677,19 @@ SplitGraph cutBranchGraph(
 /// is a cell too, so that its refusal stays named instead of becoming a fall-through.
 enum class ExitShape { Straight, Branch, Loop, NotAPair };
 
-/// One half of a lifted exit, read back to the LOOP cell it comes from: the loop, and the nodes
-/// that read each of its two components (0 the value, 1 the tangent), which are the projections a
-/// half seeds with its own value for the component, so the chain above the loop is copied without
-/// the walk entering the cell. `ok` is false when the half reads no loop, or reads two, or reaches
-/// one other than through a `TupleIndex` of it.
+/// One half of a lifted exit, read back to the LOOP cell it comes from: the loop, and every node on
+/// the chain that reads the cell's value directly. `ok` is false when the half reads no loop, reads
+/// two, or reaches one other than through a `TupleIndex` of it.
 ///
-/// The two components are kept apart rather than folded into one "which component" answer: a chain
-/// may read *both*, and that is not the same fact as reading one. `jvp_idx_arr` states the length
-/// of the array it reads (`pick_at(dxs, i, len(xs))`) so that the transposed rule never reads a
-/// linear operand, and the tangent side of an escape therefore reads `len(xs)` off the loop's
-/// **value** while the tangent itself comes from the loop's **tangent** (as in
-/// `vjp_loop.rounds_are_undone_in_reverse`: the tangent root is `pick_at(35, 0, len(34))`, 34
-/// reading component 0 and 35 component 1). One answer for "which component" cannot
-/// hold that, and refusing it made the exit unreadable.
+/// What a chain reads of the cell is classified afterwards (`classifyLoopReads`), once the states
+/// the loop carries are known: a one-state loop's value is the state's pair, so a node reads it
+/// through component 0 or 1; a loop with several states has a tuple for its value, so a node reads
+/// the member of a state first and, for a state that is a pair, one half of that member.
 struct LoopReach {
     bool ok            = false;
     gc_node_ref_t loop = rt::kInvalidNodeRef;
-    /// The `TupleIndex` nodes that read component 0 (the value) and component 1 (the tangent).
-    std::vector<gc_node_ref_t> valueProjections;
-    std::vector<gc_node_ref_t> tangentProjections;
+    /// Every node the walk met above the loop, the nodes that read the cell among them.
+    std::vector<gc_node_ref_t> visited;
 };
 
 /// The loop a half of the exit comes from. The walk follows the ordinary data edges and stops at a
@@ -1707,7 +1700,7 @@ LoopReach loopBehindExit(const rt::GCGraph *function, gc_node_ref_t root) {
     if (function == nullptr || root >= function->nodeCount() || function->node(root) == nullptr) {
         return reach;
     }
-    std::vector<char> visited(static_cast<size_t>(function->nodeCount()), 0);
+    std::vector<char> seen(static_cast<size_t>(function->nodeCount()), 0);
     std::vector<gc_node_ref_t> stack{root};
     while (!stack.empty()) {
         const gc_node_ref_t ref = stack.back();
@@ -1715,10 +1708,10 @@ LoopReach loopBehindExit(const rt::GCGraph *function, gc_node_ref_t root) {
         if (ref >= function->nodeCount() || function->node(ref) == nullptr) {
             continue;
         }
-        if (visited[ref] != 0) {
+        if (seen[ref] != 0) {
             continue;
         }
-        visited[ref]           = 1;
+        seen[ref]              = 1;
         const rt::GCNode *node = function->node(ref);
         if (node->kind == rt::GCNodeKind::Loop) {
             if (reach.loop != rt::kInvalidNodeRef && reach.loop != ref) {
@@ -1727,41 +1720,78 @@ LoopReach loopBehindExit(const rt::GCGraph *function, gc_node_ref_t root) {
             reach.loop = ref;
             continue;
         }
-        // A projection of the loop's pair is the edge into the cell, and its component is what the
-        // half reads. Any other node reading the loop itself would hold the cell's pair as one
-        // value, which no half can be handed (`split` hands the components, not the pair).
+        reach.visited.push_back(ref);
+        // Any node reading the loop must be a member read of it: a node holding the cell's value
+        // whole is one no half can be handed (`split` hands the components, not the cell).
         const std::vector<gc_node_ref_t> inputs = dataInputsOf(function->view(), ref);
-        bool readsTheCell                       = false;
         for (gc_node_ref_t input : inputs) {
             const rt::GCNode *source =
                 input < function->nodeCount() ? function->node(input) : nullptr;
-            readsTheCell =
-                readsTheCell || (source != nullptr && source->kind == rt::GCNodeKind::Loop);
-        }
-        if (readsTheCell) {
-            const std::optional<MemberRead> read = memberReadOf(*function, ref);
-            if (!read.has_value() || read->kind != rt::GCAccsKind::TupleIndex || read->place > 1) {
-                return LoopReach{};
-            }
-            // Which component, kept as which component. A chain that reads both is not refused
-            // here: the half that reads the *other* component is reading a value computed from the
-            // loop's result, which crosses the cut as a residual taken after the loop
-            // (`afterLoop`).
-            std::vector<gc_node_ref_t> &into =
-                read->place == 0 ? reach.valueProjections : reach.tangentProjections;
-            if (std::find(into.begin(), into.end(), ref) == into.end()) {
-                into.push_back(ref);
+            if (source != nullptr && source->kind == rt::GCNodeKind::Loop) {
+                const std::optional<MemberRead> read = memberReadOf(*function, ref);
+                if (!read.has_value() || read->kind != rt::GCAccsKind::TupleIndex) {
+                    return LoopReach{};
+                }
             }
         }
         for (gc_node_ref_t input : inputs) {
-            if (input < function->nodeCount() && visited[input] == 0) {
+            if (input < function->nodeCount() && seen[input] == 0) {
                 stack.push_back(input);
             }
         }
     }
-    reach.ok = reach.loop != rt::kInvalidNodeRef &&
-               (!reach.valueProjections.empty() || !reach.tangentProjections.empty());
+    reach.ok = reach.loop != rt::kInvalidNodeRef;
     return reach;
+}
+
+/// What each node of a chain reads of the loop, as the half of a state: appended to `reads`. False
+/// when a node reads something the cut cannot hand a half -- the pair of a state whole, a member
+/// that does not exist -- or the chain reads nothing of the cell at all.
+bool classifyLoopReads(
+    const rt::GCGraph *function, const LoopReach &reach, const LoopCut &cut,
+    std::vector<LoopProjection> &reads) {
+    const size_t stateCount = cut.states.size();
+    // The members of a state that is a pair, when the loop has several states: one node per
+    // `TupleIndex j` of the loop. They are never seeded (every reader of one reads a half of it),
+    // so a node that reads one any other way is the whole pair read, which is refused.
+    std::unordered_map<gc_node_ref_t, size_t> memberOf;
+    for (gc_node_ref_t ref : reach.visited) {
+        for (gc_node_ref_t input : dataInputsOf(function->view(), ref)) {
+            if (input != reach.loop) {
+                continue;
+            }
+            const std::optional<MemberRead> read = memberReadOf(*function, ref);
+            if (!read.has_value() || read->kind != rt::GCAccsKind::TupleIndex) {
+                return false;
+            }
+            if (stateCount == 1) {
+                if (!cut.states[0].paired || read->place > 1) {
+                    return false;
+                }
+                reads.push_back(LoopProjection{ref, 0, read->place == 1});
+            } else if (read->place >= stateCount) {
+                return false;
+            } else if (!cut.states[read->place].paired) {
+                reads.push_back(LoopProjection{ref, read->place, false});
+            } else {
+                memberOf.emplace(ref, read->place);
+            }
+        }
+    }
+    for (gc_node_ref_t ref : reach.visited) {
+        for (gc_node_ref_t input : dataInputsOf(function->view(), ref)) {
+            const auto member = memberOf.find(input);
+            if (member == memberOf.end()) {
+                continue;
+            }
+            const std::optional<MemberRead> read = memberReadOf(*function, ref);
+            if (!read.has_value() || read->kind != rt::GCAccsKind::TupleIndex || read->place > 1) {
+                return false;
+            }
+            reads.push_back(LoopProjection{ref, member->second, read->place == 1});
+        }
+    }
+    return !reads.empty();
 }
 
 ExitShape exitShapeOf(const rt::GCGraph *function, gc_node_ref_t exit, LoopCut &cut) {
@@ -1784,37 +1814,61 @@ ExitShape exitShapeOf(const rt::GCGraph *function, gc_node_ref_t exit, LoopCut &
             const std::span<const gc_node_ref_t> halves = function->withInputsOf(exit);
             const LoopReach value                       = loopBehindExit(function, halves[0]);
             const LoopReach tangent                     = loopBehindExit(function, halves[1]);
+            if (!value.ok || !tangent.ok || value.loop != tangent.loop) {
+                return ExitShape::Straight;
+            }
+            std::string why;
+            if (!readLoopStates(function, value.loop, cut, why)) {
+                return ExitShape::Straight;
+            }
+            std::vector<LoopProjection> valueReads;
+            std::vector<LoopProjection> tangentReads;
+            if (!classifyLoopReads(function, value, cut, valueReads) ||
+                !classifyLoopReads(function, tangent, cut, tangentReads)) {
+                return ExitShape::Straight;
+            }
             // What each chain must answer: the value chain the cell's value and nothing of its
             // tangent, the tangent chain the cell's tangent. A value-side read *on the tangent
             // chain* is allowed and is not the tangent half answering the value: it is a value
             // computed from the loop's result (the length `jvp_idx_arr` states), which crosses the
             // cut as a residual taken after the loop. The converse is not: a value
             // that read the tangent would need a tangent the forward half does not have.
-            const bool valueIsTheValue = value.ok && value.loop == tangent.loop &&
-                                         value.tangentProjections.empty() &&
-                                         !value.valueProjections.empty();
-            const bool tangentIsTheTangent =
-                tangent.ok && tangent.loop == value.loop && !tangent.tangentProjections.empty();
+            const auto readsTangent = [](const std::vector<LoopProjection> &reads) {
+                return std::any_of(reads.begin(), reads.end(), [](const LoopProjection &one) {
+                    return one.tangent;
+                });
+            };
+            const bool valueIsTheValue     = !readsTangent(valueReads);
+            const bool tangentIsTheTangent = readsTangent(tangentReads);
             if (valueIsTheValue && tangentIsTheTangent) {
                 cut.loop            = value.loop;
                 cut.exitValueRoot   = halves[0];
                 cut.exitTangentRoot = halves[1];
-                // Every component-0 projection either chain reads: the forward half seeds them all
-                // with the cell's value, because a residual taken after the loop may read one of
-                // them.
-                cut.valueProjections = value.valueProjections;
-                for (gc_node_ref_t projection : tangent.valueProjections) {
-                    if (std::find(
-                            cut.valueProjections.begin(),
-                            cut.valueProjections.end(),
-                            projection) == cut.valueProjections.end()) {
-                        cut.valueProjections.push_back(projection);
+                // Every value read either chain makes: the forward half seeds them all with the
+                // state's value, because a residual taken after the loop may read one of them. The
+                // tangent reads are the tangent chain's alone: the backward half seeds those with
+                // its own tangent state, and a value read seeded there would carry the wrong value.
+                const auto remember = [&cut](const std::vector<LoopProjection> &reads) {
+                    for (const LoopProjection &one : reads) {
+                        const bool known = std::any_of(
+                            cut.projections.begin(),
+                            cut.projections.end(),
+                            [&one](const LoopProjection &held) { return held.node == one.node; });
+                        if (!known) {
+                            cut.projections.push_back(one);
+                        }
+                    }
+                };
+                cut.projections.clear();
+                cut.valueProjections.clear();
+                remember(valueReads);
+                remember(tangentReads);
+                for (const LoopProjection &one : cut.projections) {
+                    if (!one.tangent) {
+                        cut.valueProjections.push_back(one.node);
                     }
                 }
                 std::sort(cut.valueProjections.begin(), cut.valueProjections.end());
-                // Only the component-1 projections: the backward half seeds these with its own
-                // tangent state, and a component-0 one seeded there would carry the wrong value.
-                cut.tangentProjections = tangent.tangentProjections;
                 return ExitShape::Loop;
             }
             return ExitShape::Straight;
@@ -1994,6 +2048,12 @@ SplitGraph buildSplitGraph(
     rt::GCGraph *function, std::ostream &os) {
     if (program == nullptr || function == nullptr) {
         return SplitGraph{};
+    }
+    {
+        SplitGraph recursion;
+        if (refuseRecursion(*function, *program, os, recursion)) {
+            return recursion;
+        }
     }
     // What crosses the cut, read from the graph before either half exists: the residual tuple's
     // members are these values, in this order, and the two halves are typed with it. Nothing here
@@ -2373,7 +2433,10 @@ SplitGraph buildSplitGraph(
                    << (nested.refusedWhy.empty() ? "no reason was given" : nested.refusedWhy)
                    << ")\n";
                 noteRefusal(RefusalReading("split", function->name(), RefusalCause::Callee));
-                return SplitGraph{};
+                SplitGraph refusal;
+                refusal.refusedOrigin   = nested.refusedOrigin;
+                refusal.refusedSentence = nested.refusedSentence;
+                return refusal;
             }
             CutMember member;
             member.forwardId = nested.forward->id();

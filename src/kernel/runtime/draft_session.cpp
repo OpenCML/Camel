@@ -2314,6 +2314,27 @@ void GraphDraftGroup::encode() {
     for (GraphId id : order_) {
         validateRuntimeGraphCalls(*program_, graphs.at(id));
     }
+    // The commit checks of a session commit (effect and order, `commitViolation`), asked of a group
+    // the same way: every graph of a group is one the program has never held, so every node in it
+    // is one this edit made and the whole graph is what the two questions answer for. A graph a
+    // transform builds is published through here, and a transform that built a body reaching past
+    // its own type, or two conflicting accesses nothing orders, would otherwise be published
+    // without a question. Asked where a session asks its own (`draftDeliveryCheckEnabled`: on in a
+    // debug build, and in a test that asks for it).
+    if (draftDeliveryCheckEnabled()) {
+        for (GraphId id : order_) {
+            const GCGraph &graph = *graphs.at(id);
+            std::vector<gc_node_ref_t> made;
+            for (gc_node_ref_t ref = 0; ref < graph.nodeCount(); ++ref) {
+                if (graph.node(ref) != nullptr) {
+                    made.push_back(ref);
+                }
+            }
+            if (const auto violation = commitViolation(*program_, graph, made)) {
+                throw GraphCommitRefused(*violation);
+            }
+        }
+    }
     for (GraphId id : order_) {
         member(id).encoded = graphs.at(id);
     }

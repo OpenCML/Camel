@@ -81,6 +81,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "fold_arms.adb67e081_std_opt"
+tier = "slow"
 desc = "The same program through `std::opt`: accepted, and the same output as the reference (before, `GATE 30 reads OPER 23 ... arm of BRCH 26`)."
 kind = "behavior"
 case = "../../../cases/opt/adb67e081/rc05_seed104.cml"

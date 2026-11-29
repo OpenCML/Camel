@@ -54,6 +54,7 @@ verify_script = '''
 
 [[tests]]
 name = "fusion_group.bits.safe"
+tier = "slow"
 desc = "Under the safe mode (`std::opt safe_fp=true`, 7.4) the group still runs and its bytes are still the bytes of the three operators: the fused kernel consumes no numeric permission, so no permission has to be withheld."
 case = "../../../cases/modules/tensor/fusion_group.cml"
 args = ["${case}", "std::opt safe_fp=true", "${backend}"]
@@ -111,6 +112,7 @@ verify_script = '''
 
 [[tests]]
 name = "fusion_group.profile.shared"
+tier = "slow"
 desc = "When the numerator is differentiated the three-node group declines (the gradient struct reads the divide's result) but the two private nodes still fuse: the operator table has the forward divide and the chain's divide, and neither the multiply nor the neg. The guard is a count of operator runs, not a time."
 case = "../../../cases/modules/tensor/fusion_group_profile.cml"
 args = ["${case}", "--arg", "fused=0", "std::profile", "std::nvm"]
@@ -130,6 +132,7 @@ verify_script = '''
 
 [[tests]]
 name = "fusion_group.profile.shared.fallback"
+tier = "slow"
 desc = "The bytecode VM has no kernel for the group, so the same declared nodes run as the program says: the operator table shows the two divides, the multiply and the neg. That is the fallback a backend without the kernel takes (design principles 9.6)."
 case = "../../../cases/modules/tensor/fusion_group_profile.cml"
 args = ["${case}", "--arg", "fused=0", "std::profile", "std::fvm"]
@@ -188,6 +191,7 @@ verify_script = '''
 
 [[tests]]
 name = "fusion_group.mul_neg.bits.safe"
+tier = "slow"
 desc = "Under the safe mode (`std::opt safe_fp=true`, 7.4) the pair still runs and its bytes are still the two operators' bytes: it consumes no numeric permission, like the three-node group."
 case = "../../../cases/modules/tensor/fusion_group_mul_neg.cml"
 args = ["${case}", "std::opt", "safe_fp=true", "${backend}"]
@@ -203,6 +207,7 @@ verify_script = '''
 
 [[tests]]
 name = "fusion_group.mul_neg.profile"
+tier = "slow"
 desc = "The node VM ran both pairs in the case as one pass each: the operator table has the forward divides and the chains' divides, and no multiply and no neg. Two programs, so four divides and no pair operators."
 case = "../../../cases/modules/tensor/fusion_group_mul_neg.cml"
 args = ["${case}", "std::profile", "std::nvm"]

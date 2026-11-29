@@ -14,6 +14,7 @@
 #include "refusal_readings.h"
 #include "rule_expand.h"
 #include "rule_types.h"
+#include "tail_loop.h"
 
 #include "camel/compile/gir/rule_templates.h"
 #include "camel/core/derivative.h"
@@ -485,6 +486,9 @@ struct LiftState {
     /// the type the call site has to fill in, kept rather than derived again there so the two
     /// cannot disagree about the order or the length of the list (`liftSignature`).
     std::unordered_map<uint32_t, FunctionType *> calleeTypes;
+    /// The programs that hold the loop forms tail-recursive functions were lifted from
+    /// (`tail_loop.h`): the lift reads their graphs until it ends.
+    std::vector<camel::runtime::ProgramHold> loopForms;
 };
 
 /// The build stopped and the graph is dropped, but what an inner refusal already **named** stays.
@@ -566,6 +570,18 @@ bool liftGraph(
     LiftState &state, const camel::runtime::GCGraph &function, std::string_view name,
     camel::runtime::GraphId source, camel::runtime::GraphId member, std::ostream &os,
     JvpGraph &refusal) {
+    // A tail-recursive function is lifted as the loop it is: the loop form computes the same
+    // function and is what the cut and the transposition know how to walk.
+    if (TailLoop loopForm = tailLoopOf(state.context, state.program, function);
+        loopForm.graph != nullptr) {
+        os << "REINTERP jvp function=" << name << " tail=loop states=" << loopForm.states
+           << " invariants=" << loopForm.invariants << '\n';
+        const camel::runtime::GCGraph &loop = *loopForm.graph;
+        state.loopForms.push_back(std::move(loopForm.program));
+        return liftGraph(state, loop, name, source, member, os, refusal);
+    } else if (!loopForm.why.empty() && function.regionCount() > 1) {
+        os << "REINTERP jvp function=" << name << " tail=no why=" << loopForm.why << '\n';
+    }
     const camel::core::context::context_ptr_t &context = state.context;
     const camel::runtime::Program *program             = state.program;
     camel::runtime::GraphDraftGroup &group             = state.group;
@@ -1306,6 +1322,7 @@ bool liftGraph(
                                            &fillTupleOf,
                                            &liftedLoopValueType,
                                            &valueOf,
+                                           &membersOfFill,
                                            &function,
                                            &copyOf,
                                            &tangentOf](
@@ -1335,13 +1352,23 @@ bool liftGraph(
             // member with no tangent space is spliced back as it stands, which is what the loop's
             // value type says of it too. A body whose result carries the iterator (`int..`) has no
             // tuple-level tangent at all, and needs none: nothing here asks for one.
-            const rt::GCNode *exitCopyFace = nodeOf(function, exitCopy);
+            // The copy is a node of the graph being written, so its type is read there: reading it
+            // from the source graph at the same number answers about another node.
+            const rt::DraftNodeHeader *exitCopyHeader = draft.header(exitCopy);
             Type *exitCopyType =
-                exitCopyFace != nullptr ? const_cast<Type *>(exitCopyFace->dataType()) : nullptr;
-            const bool copyHasPairs =
-                exitCopyType != nullptr &&
-                exitCopyType->code() == camel::core::type::TypeCode::Tuple &&
-                static_cast<TupleType *>(exitCopyType)->size() == tuple->size();
+                exitCopyHeader != nullptr ? const_cast<Type *>(exitCopyHeader->dataType) : nullptr;
+            // The copy has pairs when it was written with a pair for each state that has one. A
+            // tuple of values that lifts as a whole (a struct state) is copied as the plain tuple
+            // and its tangent is the tuple of the tangents, which is the other reading below.
+            bool copyHasPairs = exitCopyType != nullptr &&
+                                exitCopyType->code() == camel::core::type::TypeCode::Tuple &&
+                                static_cast<TupleType *>(exitCopyType)->size() == tuple->size();
+            for (size_t j = 0; copyHasPairs && j < stateCount; ++j) {
+                if (TupleType *statePair = pairOf(tuple->typeAt(j)); statePair != nullptr) {
+                    const Type *held = static_cast<TupleType *>(exitCopyType)->typeAt(j);
+                    copyHasPairs = held == statePair || statePair->equals(const_cast<Type *>(held));
+                }
+            }
             Type *liftedType = liftedLoopValueType(exitType, collectionCount, stateCount);
             if (liftedType == nullptr || liftedType->code() != camel::core::type::TypeCode::Tuple) {
                 return rt::kInvalidNodeRef;
@@ -1349,6 +1376,23 @@ bool liftGraph(
             std::vector<gc_node_ref_t> members;
             members.reserve(tuple->size());
             for (size_t j = 0; j < stateCount; ++j) {
+                // A state with no tangent space that the law has no lifted form for either -- the
+                // stream a loop over a range pulls from -- is not a value the lifted loop can
+                // carry.
+                if (pairOf(tuple->typeAt(j)) == nullptr &&
+                    liftedShapeOf(tuple->typeAt(j)).type == nullptr) {
+                    return rt::kInvalidNodeRef;
+                }
+                // The member the fill was written with is already the lifted member -- the pair
+                // built from the member's value and tangent nodes, or the value itself -- so it is
+                // used as it stands: projecting the fill instead would make a member read the other
+                // members, and the value half of the cut would read a tangent.
+                if (const auto filled = membersOfFill.find(exitCopy);
+                    copyHasPairs && filled != membersOfFill.end() && j < filled->second.size() &&
+                    filled->second[j] != rt::kInvalidNodeRef) {
+                    members.push_back(filled->second[j]);
+                    continue;
+                }
                 if (pairOf(tuple->typeAt(j)) == nullptr) {
                     const gc_node_ref_t half =
                         draft.addAccsNode(tuple->typeAt(j), static_cast<uint32_t>(j));
@@ -1357,15 +1401,15 @@ bool liftGraph(
                     continue;
                 }
                 if (copyHasPairs) {
-                    Type *pairType = pairOf(tuple->typeAt(j));
+                    TupleType *pairType = pairOf(tuple->typeAt(j));
                     const gc_node_ref_t held =
                         draft.addAccsNode(pairType, static_cast<uint32_t>(j));
                     draft.setNormInputs(held, std::span<const gc_node_ref_t>(&exitCopy, 1));
                     const gc_node_ref_t half =
-                        draft.addAccsNode(pairType, static_cast<uint32_t>(0));
+                        draft.addAccsNode(pairType->typeAt(0), static_cast<uint32_t>(0));
                     draft.setNormInputs(half, std::span<const gc_node_ref_t>(&held, 1));
                     const gc_node_ref_t halfTangent =
-                        draft.addAccsNode(pairType, static_cast<uint32_t>(1));
+                        draft.addAccsNode(pairType->typeAt(1), static_cast<uint32_t>(1));
                     draft.setNormInputs(halfTangent, std::span<const gc_node_ref_t>(&held, 1));
                     members.push_back(liftedPair(tuple->typeAt(j), half, halfTangent));
                     continue;
@@ -1490,6 +1534,13 @@ bool liftGraph(
                 }
             }
         };
+        // A lift that stops for any reason leaves its draft to be dropped, so a branch still open
+        // when the function returns is given up rather than left for the handle to report: the
+        // refusal that stopped the lift is what the caller is told.
+        struct DiscardOnExit {
+            decltype(discardBranches) &discard;
+            ~DiscardOnExit() { discard(); }
+        } discardOnExit{discardBranches};
         // A function value is made before the walk, not when the walk reaches it: a call names its
         // callee through the *value*, and the call may be written before the value in node order.
         // Each original callee graph is lifted once (state.callees), which is what makes two calls
@@ -1660,18 +1711,21 @@ bool liftGraph(
                 }
             }
         }
-        // The ports of a loop's body, made before the walk. A body's ports are the round's element
-        // and the values it carries, and the front end can write them *after* the nodes that read
-        // them: a tuple state becomes one variable per component when the region is closed, so the
-        // port `s.0` reads can land past the `+` that reads it (measured: `:op/mul_d` at node 5
-        // reading port 11 in a body of five nodes). The walk is in node order (above), and a reader
-        // whose operand is not made yet refuses the whole lift -- a refusal that says "this
-        // function has no forward transform" about a body that is perfectly differentiable. The
-        // ports are therefore made here, the same "made before the walk" a join gets, and the
-        // walk's port case finds them and only wires them.
+        // The ports of a loop's regions, made before the walk. A condition's ports are the values
+        // the loop carries and nothing else, so each takes the same pair its body's port does and
+        // the condition reads the value half through a projection of its own. A body's ports are
+        // the round's element and the values it carries, and the front end can write them *after*
+        // the nodes that read them: a tuple state becomes one variable per component when the
+        // region is closed, so the port `s.0` reads can land past the `+` that reads it (measured:
+        // `:op/mul_d` at node 5 reading port 11 in a body of five nodes). The walk is in node order
+        // (above), and a reader whose operand is not made yet refuses the whole lift -- a refusal
+        // that says "this function has no forward transform" about a body that is perfectly
+        // differentiable. The ports are therefore made here, the same "made before the walk" a join
+        // gets, and the walk's port case finds them and only wires them.
         for (uint32_t region = 1; region < function.regionCount(); ++region) {
             const rt::GCRegion *part = function.region(region);
-            if (part == nullptr || part->kind != rt::GCRegionKind::LoopBody) {
+            if (part == nullptr || (part->kind != rt::GCRegionKind::LoopBody &&
+                                    part->kind != rt::GCRegionKind::LoopCond)) {
                 continue;
             }
             if (region < liftedRegion.size()) {
@@ -2173,6 +2227,48 @@ bool liftGraph(
                     tupleFace != nullptr ? const_cast<Type *>(tupleFace->dataType()) : nullptr);
                 const gc_node_ref_t source =
                     valueOf[tuple] != rt::kInvalidNodeRef ? valueOf[tuple] : copyOf[tuple];
+                // The value of a loop with several states (or with collection slots) is a tuple
+                // with one lifted member per state -- a pair for a state that has a tangent space,
+                // the value itself for one that has none (`liftedLoopValueType`) -- and not the
+                // pair of the whole tuple, which is what the type of the tuple alone would say.
+                // So a member is read at its own lifted shape, and a pair member is read through
+                // its two halves like every other pair.
+                if (const rt::GCNode *loopFace = nodeOf(function, tuple);
+                    loopFace != nullptr && loopFace->kind == rt::GCNodeKind::Loop) {
+                    const auto *loopBody = nodeBodyOrNull<rt::GCLoopBody>(function, tuple);
+                    // A loop whose value has a pair as a whole -- every state has a tangent space,
+                    // so a struct or a tuple of floats -- is read through that pair below; only a
+                    // value that mixes states with and without one is read member by member here.
+                    if (loopBody != nullptr && pairOf(loopFace->dataType()) == nullptr &&
+                        loopStateCountOf(tuple, *loopBody) + loopBody->collectionCount > 1 &&
+                        tupleIndexed && node->dataType() != nullptr) {
+                        TupleType *memberPair = pairOf(node->dataType());
+                        Type *memberType = memberPair != nullptr ? static_cast<Type *>(memberPair)
+                                                                 : node->dataType();
+                        const gc_node_ref_t member = draft.addAccsNode(memberType, read->place);
+                        draft.setNormInputs(member, std::span<const gc_node_ref_t>(&source, 1));
+                        copied[ref] = true;
+                        ++copiedKinds;
+                        if (memberPair != nullptr) {
+                            // A node's copy is its value, and its tangent is a node of its own:
+                            // the pair is only where the two halves are read from.
+                            const gc_node_ref_t half = draft.addAccsNode(node->dataType(), 0);
+                            draft.setNormInputs(half, std::span<const gc_node_ref_t>(&member, 1));
+                            const gc_node_ref_t halfTangent =
+                                draft.addAccsNode(node->dataType(), 1);
+                            draft.setNormInputs(
+                                halfTangent,
+                                std::span<const gc_node_ref_t>(&member, 1));
+                            copyOf[ref]    = half;
+                            valueOf[ref]   = half;
+                            tangentOf[ref] = halfTangent;
+                        } else {
+                            copyOf[ref]  = member;
+                            valueOf[ref] = member;
+                        }
+                        break;
+                    }
+                }
                 if (aggregate.type == nullptr) {
                     // An aggregate with no lifted shape *of its own* -- a loop's value whose state
                     // carries an iterator, `(int.., bool, float)` -- is still carried member by
@@ -3317,14 +3413,11 @@ bool liftGraph(
             }
             // A loop the source program wrote with a `while` also states a **condition**, in a
             // region of its own that the lifted loop owns in the same way and the same place. Its
-            // ports are the loop's states, and the copies the walk built for those ports are the
-            // lifted states -- a number for a state no rule differentiates, the pair for one that
-            // carries a tangent. A condition is a test on the values, so a *read* of a pair port
-            // would have to go through the pair's value half, and that projection is not written
-            // here; a condition that reads one is refused by name rather than closed over with a
-            // port of the wrong type. A condition that never reads the state the caller
-            // differentiates against -- the rounds it decides are not a function of that value --
-            // reads only plain ports, and its copies are the test it wrote.
+            // ports are the loop's states, made before the walk like the body's: the pair for a
+            // state that carries a tangent, the plain value for one that does not, and a read of
+            // a pair goes through the value half the walk registered for the port. A condition is
+            // a test on the values, so it decides the rounds from the values alone: lifting the
+            // loop does not change how many there are.
             for (uint32_t r = 1; r < function.regionCount(); ++r) {
                 const rt::GCRegion *part = function.region(r);
                 if (part == nullptr || part->owner != ref ||
@@ -3332,53 +3425,16 @@ bool liftGraph(
                     continue;
                 }
                 std::vector<gc_node_ref_t> ports;
-                std::unordered_set<gc_node_ref_t> pairedPorts;
                 for (gc_node_ref_t port : function.regionPorts(r)) {
                     if (port >= function.nodeCount() || !copied[port]) {
                         complete = false;
-                        loopGiveUp = "a port of the loop's body has no lifted copy";
+                        loopGiveUp = "a port of the loop's condition has no lifted copy";
                         break;
-                    }
-                    const rt::GCNode *portNode          = nodeOf(function, port);
-                    const rt::DraftNodeHeader *portCopy = draft.header(copyOf[port]);
-                    // The copy is the lifted state: it is a pair exactly when its type moved away
-                    // from the state's own, which is one question about this graph and not a rule
-                    // written from the state's spelt type.
-                    if (portNode != nullptr && portCopy != nullptr &&
-                        portCopy->dataType != portNode->dataType()) {
-                        pairedPorts.insert(port);
                     }
                     ports.push_back(copyOf[port]);
                 }
                 if (!complete) {
                     break;
-                }
-                bool readsAPair = false;
-                for (gc_node_ref_t inside = 0; inside < function.nodeCount() && !readsAPair;
-                     ++inside) {
-                    if (function.nodeRegion(inside) != r || nodeOf(function, inside) == nullptr) {
-                        continue;
-                    }
-                    const auto normInputs = function.normInputsOf(inside);
-                    const auto withInputs = function.withInputsOf(inside);
-                    for (const auto &inputs : {normInputs, withInputs}) {
-                        for (gc_node_ref_t in : inputs) {
-                            if (pairedPorts.count(in) != 0) {
-                                readsAPair = true;
-                                break;
-                            }
-                        }
-                        if (readsAPair) {
-                            break;
-                        }
-                    }
-                }
-                if (readsAPair) {
-                    os << "REINTERP jvp function=" << name
-                       << " skip=" << refusalCauseName(RefusalCause::Loop) << '\n';
-                    noteRefusal(RefusalReading("jvp", name, RefusalCause::Loop));
-                    discardBranches();
-                    return fail(refusal);
                 }
                 draft.setRegionOwner(liftedRegion[r], loopCopy, part->index);
                 if (!ports.empty()) {

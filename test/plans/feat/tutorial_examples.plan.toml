@@ -1,6 +1,6 @@
 id = "tutorial.examples"
 order = 915
-tier = "fast"
+tier = "slow"
 tags = ["feat", "docs", "tutorial", "examples"]
 desc = "Every example beside the tutorial runs as the file it is: what a tutorial page shows is what the file it names prints, on the four back ends"
 

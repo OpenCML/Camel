@@ -46,6 +46,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "loops.collect.large"
+tier = "slow"
 desc = "A hundred thousand rounds, and the two answers the summary form gives. The while loop's state is one value, so the pass summarizes it and the printed value is that state and the two tapes' lengths. The interval `for` pulls a stream, whose loop carries three values -- the stream, the flag that says it is done, and the state the program wrote -- so the summary form, which names one state value, does not apply to it, and the loop is left exactly as written. Where the optimization does not apply, the program's own answer is unchanged: it prints 100000, as it does with no pass at all."
 kind = "behavior"
 case = "../../../cases/loops/collection_large.cml"

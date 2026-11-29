@@ -2,7 +2,7 @@ id = "consistency.attempt"
 order = 355
 tier = "fast"
 tags = ["feat", "consistency", "runtime", "faults", "isolation"]
-desc = "Fault isolation (`attempt`) on the four back ends, and the clean-up of external resources when a run ends (design principles 3.9; docs/technical/33_fault_isolation.md)"
+desc = "Fault isolation (`attempt`) on the four back ends, and the clean-up of external resources when a run ends (design principles 3.9; docs/technical/33_fault_isolation.md) The entries that run under `--gc-stress` or `--gc-check` are in the slow layer: they guard that no raw pointer is held across a safepoint while the collector moves objects."
 
 # A fault raised inside the call `attempt` makes becomes, at the `attempt`, an error value
 # (kind: the name of the fault's diagnostic; message; location). Unless an entry says otherwise
@@ -116,6 +116,7 @@ assert(input.normalized.stdout.trimEnd().endsWith('-29200\nend'), JSON.stringify
 # (x86-64; elsewhere std::jit runs the bytecode interpreter, see test/tools/have-native-jit.mjs).
 [[tests]]
 name = "attempt.compiled.jit_log"
+tier = "slow"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 # Asserts which graphs std::jit compiles and as which kind of code. What is compiled depends on
 # the collector (see docs/technical/07_jit_architecture.md, 17.4), so the test names the default
@@ -378,6 +379,7 @@ golden = "golden/attempt_pipelines.txt"
 
 [[tests]]
 name = "attempt.pipeline.opt"
+tier = "slow"
 desc = "std::opt."
 case = "../../../cases/consistency/attempt/pipelines.cml"
 args = ["${case}", "std::opt", "${backend}"]

@@ -52,6 +52,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "defun.higher_order.lowered"
+tier = "slow"
 desc = "Three functions of one family called through parameters become one enum with three variants and one match on the tag, and two functions of one family called by name become direct calls: no call through a value and no closure is left, the two families of one parameter each get their own enum, and the program prints the same line."
 kind = "behavior"
 case = "../../../cases/opt/defun/higher_order.cml"
@@ -118,6 +119,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "defun.pipeline_order_free"
+tier = "slow"
 desc = "The pass is not an optimizer's round and needs no other pass: before std::opt it lowers the same calls, the optimizer still has a function to hand to its rules, and the program runs the same on the JIT."
 kind = "behavior"
 case = "../../../cases/opt/defun/higher_order.cml"
@@ -399,6 +401,7 @@ timeout_ms = 20000
 # run that does not ask prints nothing.
 [[tests]]
 name = "defun.debug_dispatch"
+tier = "slow"
 desc = "`debug=true` writes the dispatch the pass is about to lower, member by member and variant by variant, before it lowers it: the reading a program the pass cannot lower is diagnosed with, and nothing else the pass writes changes."
 kind = "behavior"
 case = "../../../cases/opt/defun/higher_order.cml"
@@ -411,6 +414,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "defun.debug_off_by_default"
+tier = "slow"
 desc = "The same program with the pass named and `debug` not given writes no dispatch: the reading is off by default."
 kind = "behavior"
 case = "../../../cases/opt/defun/higher_order.cml"

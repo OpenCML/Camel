@@ -129,6 +129,16 @@ slot_t splitKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     const SplitGraph built = buildSplitGraph(
         ctx.shared_from_this(), function->program(), function->graph(), readings());
     if (built.forward == nullptr || built.backward == nullptr) {
+        if (!built.refusedSentence.empty()) {
+            throw camel::core::error::RuntimeFault(
+                RuntimeDiag::RuntimeError,
+                {built.refusedSentence},
+                "",
+                nullptr,
+                camel::core::error::ExecutionSiteHint{
+                    .cachedOrigin  = built.refusedOrigin,
+                    .keepRaiseSite = true});
+        }
         if (built.refusedOrigin == camel::source::kInvalidOriginId) {
             throwRuntimeFault(
                 RuntimeDiag::RuntimeError,

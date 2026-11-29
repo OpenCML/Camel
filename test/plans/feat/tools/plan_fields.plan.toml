@@ -1,6 +1,6 @@
 id = "tools.plan_fields"
 order = 920
-tier = "fast"
+tier = "slow"
 tags = ["feat", "tools"]
 desc = "A plan field the runner never reads is not a test: the guard that reads every plan entry against what its kind evaluates runs here, and its ratchet over the accepted findings may only go down"
 

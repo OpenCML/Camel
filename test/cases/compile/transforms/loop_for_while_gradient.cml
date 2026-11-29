@@ -1,0 +1,49 @@
+// The gradient of a `for ... while` loop, which stops at whichever comes first -- the end of the
+// array or the condition -- through the engine, the library and central differences on an f64 copy.
+//
+// `f(x) = loop s = x for e in [1.0, 2.0, 3.0, 4.0] while s < 50.0 do s * e + x`. The weights 60, 30,
+// 5 and 3 run 0, 1, 3 and 4 rounds: at 60 the condition fails before the first element is taken, at
+// 30 it fails after one round (30 -> 60), at 5 after three (5 -> 10 -> 25 -> 80), and at 3 the array
+// ends first (3 -> 6 -> 15 -> 48 -> 195), so both ways a round count is decided are read. Each stop
+// is at least 2 away from the threshold, so central differences are valid.
+import { with_grad } from autodiff
+import { grad } from vjp
+
+with <x: float>
+func f() => float {
+    return loop s = x for e in [1.0, 2.0, 3.0, 4.0] while s < 50.0 do s * e + x
+}
+
+func f_plain(x: float) => float {
+    return loop s = x for e in [1.0, 2.0, 3.0, 4.0] while s < 50.0 do s * e + x
+}
+
+func close(a: float, b: float) => bool {
+    let d = if a > b then a - b else b - a
+    let m = if b > 1.0 then b else if b < -1.0 then 0.0 - b else 1.0
+    return d <= 0.000001 * m
+}
+
+func main() sync {
+    let h = 0.000001
+    let (v0, e0) = with_grad(f)<60.0>()
+    let fd0 = (f_plain(60.0 + h) - f_plain(60.0 - h)) / (2.0 * h)
+    let l0 = grad(f)<60.0>()
+    'loop_for_while rounds=0 value={} engine={} fd_agrees={}'->format<v0, e0, close(fd0, e0)>->println
+    'loop_for_while rounds=0 library={} library_agrees={}'->format<l0, close(l0, e0)>->println
+    let (v1, e1) = with_grad(f)<30.0>()
+    let fd1 = (f_plain(30.0 + h) - f_plain(30.0 - h)) / (2.0 * h)
+    let l1 = grad(f)<30.0>()
+    'loop_for_while rounds=1 value={} engine={} fd_agrees={}'->format<v1, e1, close(fd1, e1)>->println
+    'loop_for_while rounds=1 library={} library_agrees={}'->format<l1, close(l1, e1)>->println
+    let (v3, e3) = with_grad(f)<5.0>()
+    let fd3 = (f_plain(5.0 + h) - f_plain(5.0 - h)) / (2.0 * h)
+    let l3 = grad(f)<5.0>()
+    'loop_for_while rounds=3 value={} engine={} fd_agrees={}'->format<v3, e3, close(fd3, e3)>->println
+    'loop_for_while rounds=3 library={} library_agrees={}'->format<l3, close(l3, e3)>->println
+    let (v4, e4) = with_grad(f)<3.0>()
+    let fd4 = (f_plain(3.0 + h) - f_plain(3.0 - h)) / (2.0 * h)
+    let l4 = grad(f)<3.0>()
+    'loop_for_while rounds=4 value={} engine={} fd_agrees={}'->format<v4, e4, close(fd4, e4)>->println
+    'loop_for_while rounds=4 library={} library_agrees={}'->format<l4, close(l4, e4)>->println
+}

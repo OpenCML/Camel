@@ -88,8 +88,8 @@ tests) or on one `[[tests]]` entry (an override), with the values `fast`, `slow`
   minutes (measured on a machine that other worktrees were using at the same time, so it
   took longer).
 - `slow` is the release gate's layer: the plan files `scripts/release-gate.mjs` names in
-  `SLOW_PLANS`. Read at `develop` `1b7b986117` on 2026-11-26, that list has **76 rows** and the
-  files it names hold **3,156 entries** -- 793 `slow`, 2,359 `fast` and 4 `milestone`;
+  `SLOW_PLANS`. Read from the tree, that list has **246 rows** and the
+  files it names hold **8,280 entries** -- 3,411 `slow`, 4,860 `fast` and 9 `milestone`;
   `scripts/plan-inventory.mjs#SLOW_PLANS` is the truth and those numbers are one reading of it, so
   read the list rather than these figures. The layer is started as **one command, not one plan
   after another**: `scripts/release-gate.mjs#slowArgv` is every named file, then `--jobs N`, and
@@ -110,7 +110,18 @@ tests) or on one `[[tests]]` entry (an override), with the values `fast`, `slow`
   of its own time (measured, never guessed -- see below), and the GPU tile plans. 2 s is the line
   because below it the case is cheaper than the bookkeeping around it, and above it a case that
   runs in every developer loop spends the loop's own budget: the fast layer's whole run is about
-  220 s for about 9,500 cases, so one case over 2 s is already a percent of it.
+  220 s for about 7,300 cases, so one case over 2 s is already a percent of it.
+- **What the slow layer also holds, and why.** Beyond the cases over 2 s, it holds the work that is large
+  but answers a question the developer loop does not ask each time: the corpus sweeps (one case per
+  file of `examples`, `tutorial_examples`, `exemplars`, `showcase_*`), the drivers that read the whole tree
+  (`docs_links`, `docs_headers`, `docs_ai_reference`, the plan and tool self-checks, the diagnostic
+  catalog, the stdlib registry), the timing readings, the entries marked `known_fail`, and the entries that
+  rerun a program under `--gc-stress` or `--gc-check` -- they guard that no raw pointer is held across a
+  safepoint while the collector moves objects, which only a collection-heavy run can show. A program that
+  one plan runs under three or more pass chains keeps its first two in the fast layer and the rest here. The
+  pack-spelling probes `probe/dpack` and `probe/dpack5` are here too: they are the only guard that the old
+  pack spelling is still refused. The back-end copies of a program stay in the fast layer; which of them a
+  merge runs is the runner's selection, not a layer.
 - **The slow layer's only whole plan is `gpu/tiles` (103 entries, and it needs devices): it cannot
   move into the fast layer** (103 of its 104 entries are in this layer). Its entries skip when the
   cards are busy (`tiles:available()`), so

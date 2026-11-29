@@ -1,5 +1,5 @@
 id = "feat.tools.camel_remote_entry"
-tier = "fast"
+tier = "slow"
 tags = ["feat", "tools", "gate", "bisect"]
 desc = "A tool that takes gate readings names the gate's one entry: `scripts/bisect-merge.mjs` defaults `--wrapper` to `internal/tools/camel-remote.ps1` from its own checkout, never to the copy beside the worktrees, and `--print-wrapper` makes that default readable instead of only checkable by eye"
 

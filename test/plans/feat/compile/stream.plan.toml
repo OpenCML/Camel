@@ -481,6 +481,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "stream.interval_loop_cml"
+tier = "slow"
 desc = "`std::cml` cannot print a loop over a range yet, and the refusal names the reason: since the rule on `a..b` such a loop walks the range's stream through the range's `operator for` in the prelude, whose return type is the stream type `int..`, and the printer does not print a stream type. The line is a pin on the printer's limit, not on the loop's meaning -- the loop itself is pinned over the graph by stream.interval_loop. When the printer learns `T..`, this entry becomes the `for i in a..b` spelling it had."
 kind = "negative"
 case = "../../../cases/compile/stream/interval_loop.cml"
@@ -683,6 +684,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "stream.for_loop_jit"
+tier = "slow"
 desc = "The same case through `std::cxx::inline std::opt std::jit`: the JIT back end runs the same LOOP node, so the four back ends agree on a loop over a stream."
 kind = "behavior"
 case = "../../../cases/compile/stream/for_loop.cml"
@@ -695,6 +697,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "stream.for_loop_prl"
+tier = "slow"
 desc = "The same case through `std::opt std::prl`: the parallel back end runs the same LOOP node, so the four back ends agree on a loop over a stream."
 kind = "behavior"
 case = "../../../cases/compile/stream/for_loop.cml"
@@ -706,6 +709,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 [[tests]]
 name = "stream.for_loop_gir"
+tier = "slow"
 desc = "The graph `for x in s` over a stream becomes, printed before anything runs: the expansion is a LOOP node of the form the graph already has, so the shape is a reading rather than a belief."
 kind = "behavior"
 case = "../../../cases/compile/stream/for_loop.cml"
@@ -752,6 +756,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "stream.unfold_gir"
+tier = "slow"
 desc = "The graph `stream::unfold` and a `for` over its stream become, printed before anything runs: a closure, a call per round, and a LOOP node of the form the graph already has."
 kind = "behavior"
 case = "../../../cases/compile/stream/unfold.cml"

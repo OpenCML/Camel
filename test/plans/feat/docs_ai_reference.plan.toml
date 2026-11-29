@@ -1,6 +1,6 @@
 id = "docs.ai_reference"
 order = 926
-tier = "fast"
+tier = "slow"
 tags = ["feat", "docs"]
 desc = "The pages for AI readers are what their normative sources produce: the four generated regions (keywords, precedence, diagnostics, standard-library signatures) match what scripts/camel-for-ai.mjs reads from the token table, the parser's productions, the diagnostic registry and the generated standard-library page; the two catalogues are documents of their own and carry no budget, so only the page has one; every diagnostic the prose names is declared by the registry; the page stays within the one total it states; and every counter-example in it reports the diagnostic its entry names"
 

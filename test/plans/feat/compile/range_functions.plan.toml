@@ -2,7 +2,7 @@ id = "compile.range_functions"
 order = 324
 tier = "fast"
 tags = ["feat", "compile", "overloads", "range"]
-desc = "Temporary probe: which of the functions a range shares with an `int[]` resolve once they are ordinary prelude functions declared beside the operator of the same name."
+desc = "Which of the functions a range shares with an `int[]` resolve as ordinary prelude functions declared beside the operator of the same name, and what each prints."
 
 [[tests]]
 name = "range_len"

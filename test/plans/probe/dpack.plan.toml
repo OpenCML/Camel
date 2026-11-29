@@ -1,5 +1,5 @@
 id = "probe.dpack"
-tier = "fast"
+tier = "slow"
 tags = ["probe"]
 desc = "Probe for the `...` migration: the old `...` pack spelling is refused with one sentence naming `...`, and the ordinary `...` uses (interval, composition) are untouched."
 

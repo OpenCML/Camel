@@ -44,6 +44,7 @@ expect_stdout_exact = "5\n"
 
 [[tests]]
 name = "dce_effect_under_pure_arithmetic.opt"
+tier = "slow"
 desc = "The same program through the whole optimizer."
 case = "../../../cases/opt/effects/dce_effect_under_pure_arithmetic.cml"
 args = ["${case}", "std::opt", "${backend}"]
@@ -84,6 +85,7 @@ assert(value === '5', `the value main returns, read from -o: ${value}`)
 
 [[tests]]
 name = "inline_argument_effect.opt"
+tier = "slow"
 desc = "The same program through the whole optimizer."
 case = "../../../cases/opt/effects/inline_argument_effect.cml"
 args = ["-o", "${test_tmp}/entry.txt", "${case}", "std::opt", "${backend}"]
@@ -116,6 +118,7 @@ expect_stdout_exact = "1\n2\n1\n"
 
 [[tests]]
 name = "fold_keeps_arm_effect.opt"
+tier = "slow"
 desc = "The same program through the whole optimizer."
 case = "../../../cases/opt/effects/fold_keeps_arm_effect.cml"
 args = ["${case}", "std::opt", "${backend}"]
@@ -140,6 +143,7 @@ expect_stdout_exact = "1\n3\n4\n1\n3\n3\n"
 
 [[tests]]
 name = "branch_keeps_outer_effect.opt"
+tier = "slow"
 desc = "The same program through the whole optimizer."
 case = "../../../cases/opt/effects/branch_keeps_outer_effect.cml"
 args = ["${case}", "std::opt", "${backend}"]
@@ -209,6 +213,7 @@ expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
 
 [[tests]]
 name = "fold_keeps_inner_fault.opt"
+tier = "slow"
 desc = "The same program through the whole optimizer: the fault is not dropped."
 case = "../../../cases/opt/effects/fold_keeps_inner_fault.cml"
 args = ["${case}", "std::opt", "${backend}"]
@@ -242,6 +247,7 @@ expect_stdout_exact = "8\n8\n"
 
 [[tests]]
 name = "fold_leaves_no_control_edge.opt"
+tier = "slow"
 desc = "The same program through the whole optimizer."
 case = "../../../cases/opt/effects/fold_leaves_no_control_edge.cml"
 args = ["${case}", "std::opt", "${backend}"]
@@ -330,6 +336,7 @@ expect_stdout_exact = ""
 
 [[tests]]
 name = "inline_reduce_in_folded_arm.opt"
+tier = "slow"
 desc = "The same program through the whole optimizer."
 case = "../../../cases/opt/effects/inline_reduce_in_folded_arm.cml"
 args = ["${case}", "std::opt", "${backend}"]
@@ -407,17 +414,6 @@ expect_exit = 0
 expect_stdout_exact = "41\n41\n"
 
 [[tests]]
-name = "dead_write.judgement_dropped"
-desc = "`test::deadwrite` prints what `camel::runtime::deadWrite` answers for each write, so the judgement is read on its own. The program it reads is refused since 2026-11-16: `h` is bound to a name and put into the tuple `(1, h)`, and the write `c = 41` stands after it, which design principles 3.5 (198) runs to the rest of the scope (the rule, item 3). The judgement's own readings are the two entries that follow and `dead_write.opt.still_there`."
-kind = "negative"
-case = "../../../cases/opt/effects/dead_write_dropped_closure.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm"]
-expect_exit = 1
-expect_diagnostic_name = "SemanticDiag::CapturedVarWrittenAfterTheClosure"
-expect_diagnostic_code = "0x03000214"
-
-[[tests]]
 name = "dead_write.judgement_rooted"
 desc = "The same judgement where the place the write writes into is one the graph names: the module's cell is a root, so the write is no dead write, and the answer names the half that says so."
 kind = "behavior"
@@ -437,6 +433,7 @@ expect_stdout_exact = "41\n41\n"
 
 [[tests]]
 name = "dead_write_held_by_program.opt"
+tier = "slow"
 desc = "The module's cell is a place the graph names, so the write stays: the same 41 is printed after the fold."
 case = "../../../cases/opt/effects/dead_write_held_by_program.cml"
 args = ["${case}", "std::opt", "${backend}"]
@@ -467,6 +464,7 @@ expect_stdout_exact = "1\n2\n3\n"
 
 [[tests]]
 name = "fold_keeps_arm_effect_chain.opt"
+tier = "slow"
 desc = "The same program through the whole optimizer."
 case = "../../../cases/opt/effects/fold_keeps_arm_effect_chain.cml"
 args = ["${case}", "std::opt", "${backend}"]
@@ -491,6 +489,7 @@ expect_stdout_exact = "11\n12\n13\n3\n11\n13\n0\n"
 
 [[tests]]
 name = "fold_keeps_nested_arm_effect.opt"
+tier = "slow"
 desc = "The same program through the whole optimizer."
 case = "../../../cases/opt/effects/fold_keeps_nested_arm_effect.cml"
 args = ["${case}", "std::opt", "${backend}"]
@@ -515,6 +514,7 @@ expect_stdout_exact = "21\n1\n22\n2\n"
 
 [[tests]]
 name = "fold_keeps_taken_arm_only.opt"
+tier = "slow"
 desc = "The same program through the whole optimizer."
 case = "../../../cases/opt/effects/fold_keeps_taken_arm_only.cml"
 args = ["${case}", "std::opt", "${backend}"]
@@ -568,19 +568,6 @@ backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
 expect_stdout_exact = "stmt_name\nstmt_bound_name\n3\ndone\n"
 
-# The rewrite itself drops the dead write now: the keeper the generic engine writes for an effect
-# whose last reader goes is for the effects the program still has a use for, and a write no root
-# holds is not one (`isObservedRun` asks `camel::runtime::deadWriteOnceUnread`). The reading is the
-# judgement's own: after the fold no graph carries a write it calls dead.
-[[tests]]
-name = "dead_write.opt.still_there"
-desc = "The general engine still keeps the write the judgement calls dead: its sweep does not ask the write question yet, which is what the author's third decision covers. Its program is read on `dead_write_held_by_program` since 2026-11-16 -- the dropped shape this entry used is refused (design principles 3.5, 198, the write after the tuple that holds the closure) -- and the reading is the judgement's own, after the whole pipeline."
-kind = "behavior"
-case = "../../../cases/opt/effects/dead_write_held_by_program.cml"
-args = ["${case}", "std::opt", "test::deadwrite", "${backend}"]
-backends = ["nvm"]
-expect_exit = 0
-expect_stdout_contains = ["oper=:op/assn_l", "rooted=1 read=0 dead=0"]
 [[tests]]
 name = "dead_write.aggregate_two_members_reading"
 desc = "The shape that reaches the judgement: arity 2 with one input, which says the members are not the aggregate's inputs but the frame slots it names -- the reading this rule was built on is wrong."
@@ -600,16 +587,6 @@ args = ["${case}", "std::opt", "test::deadwrite", "${backend}"]
 backends = ["nvm"]
 expect_exit = 0
 expect_stdout_contains = ["AGGREGATE graph=probe"]
-[[tests]]
-name = "dead_write.opt.same_output"
-desc = "And the program still prints the 1 that never depended on the write -- on `dead_write_held_by_program`, whose 41 is the reading since 2026-11-16: the dropped shape is refused (design principles 3.5, 198)."
-kind = "behavior"
-case = "../../../cases/opt/effects/dead_write_held_by_program.cml"
-args = ["${case}", "std::opt", "${backend}"]
-backends = ["nvm"]
-expect_exit = 0
-expect_stdout_exact = "41\n41\n"
-
 # The positive control for the ordering the commit's order check asks, read on the graph and with no
 # pass at all. An effect written before a branch and an effect inside one of its arms reach one
 # resource, so the front end writes an order edge between the statement and the node owning the arm

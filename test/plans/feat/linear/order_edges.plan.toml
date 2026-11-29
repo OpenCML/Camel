@@ -61,6 +61,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "order_edges.jit"
+tier = "slow"
 desc = "An order edge only orders, and it is not what makes an effect run: `let a = println(1); let b = println(2); return b` prints both, because a write to a resource outside the program is used by the region it is written in (design principles 3.1) -- not because the second write was written after it -- `var x = println(1); x = println(2); return x` prints only the second write, and a sync block's own chain still runs every statement of it in order (jit)."
 kind = "behavior"
 case = "../../../cases/linear/runtime/order_edges.cml"
@@ -82,6 +83,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "order_edges.prl"
+tier = "slow"
 desc = "An order edge only orders, and it is not what makes an effect run: `let a = println(1); let b = println(2); return b` prints both, because a write to a resource outside the program is used by the region it is written in (design principles 3.1) -- not because the second write was written after it -- `var x = println(1); x = println(2); return x` prints only the second write, and a sync block's own chain still runs every statement of it in order (prl)."
 kind = "behavior"
 case = "../../../cases/linear/runtime/order_edges.cml"

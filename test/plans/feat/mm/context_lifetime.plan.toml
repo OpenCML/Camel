@@ -75,6 +75,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "context_lifetime.two_contexts_each_own_rule"
+tier = "slow"
 desc = "Two contexts alive at once each answer `to_range` with their own rule, and the `Range` each rule returns is that context's own: the running context's answer is not replaced by the second context's, and it is still there after the second context was destroyed. The defect this pins: the rules lived in the process's operator table, keyed by URI, so the second context's prelude overwrote the first's answer for `to_range` (both contexts then contended for one entry) and a rule outlived the context whose nominal types it names."
 kind = "behavior"
 case = "../../../cases/feat/mm/gc/context_lifetime.cml"

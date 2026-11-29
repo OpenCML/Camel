@@ -1,6 +1,6 @@
 id = "tools.plan_refs"
 order = 918
-tier = "fast"
+tier = "slow"
 tags = ["feat", "tools", "plan_refs"]
 desc = "The references the execution plan says come back, printed (test::plan_refs). The table is route 4's plan half: nothing executes it yet, so this is how a change to it is read."
 
