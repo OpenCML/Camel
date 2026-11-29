@@ -144,6 +144,19 @@ std::optional<Type *> reshapeInfer(const InferContext &ctx) {
     return tensorOf(in.dtype, std::move(shape));
 }
 
+// reshape_stated(t, shape, extents): `reshape`, with the extents of the operand stated beside the target.
+//
+// A reshape forgets the shape it was given, and its adjoint is the reshape back to it: a transpose law
+// reads only known operands and the operand the cotangent comes back through has no value on that side,
+// so the forward half states the extents (`rulesets.jvp`'s `jvp_reshape` passes `shape(x)`) and
+// `rulesets.transpose`'s `reshape_stated_t` reshapes the cotangent to them. The value is `reshape`'s, and
+// the extents are checked against the tensor, so an answer is never built over a shape nobody verified.
+slot_t reshapeStatedKernel(ArgsView &with, ArgsView &norm, context::Context &ctx) {
+    const std::vector<int64_t> extents = intListArg(norm, 2, "reshape_stated");
+    checkStatedExtents(tensorArg(norm, 0, true), extents, 0, "reshape_stated");
+    return reshapeKernel(with, norm, ctx);
+}
+
 // unsqueeze(t, axis)
 slot_t unsqueezeKernel(ArgsView &, ArgsView &norm, context::Context &) {
     return runKernel("unsqueeze", [&] {
@@ -770,6 +783,18 @@ std::vector<OpDef> layoutOps() {
             .ordinaryParams = 1});
     defs.push_back(
         OpDef{
+            .name    = "reshape_stated",
+            .exports = {"reshape_stated"},
+            .params =
+                {{"t", ParamKind::TensorLike},
+                 {"shape", ParamKind::IntArray},
+                 {"extents", ParamKind::IntArray}},
+            .resultDoc = "float[...]",
+            .infer     = reshapeInfer,
+            .kernel    = &reshapeStatedKernel,
+            .traits    = {}});
+    defs.push_back(
+        OpDef{
             .name           = "unsqueeze",
             .exports        = {"unsqueeze"},
             .params         = {{"t", ParamKind::Tensor}, {"axis", ParamKind::Int}},
@@ -900,6 +925,7 @@ std::vector<OpDef> layoutOps() {
             .traits    = {}});
     setVjp(defs, "transpose", &transposeVjp);
     setVjp(defs, "reshape", &reshapeLikeVjp);
+    setVjp(defs, "reshape_stated", &reshapeLikeVjp);
     setVjp(defs, "unsqueeze", &reshapeLikeVjp);
     setVjp(defs, "permute", &permuteVjp);
     setVjp(defs, "concat", &concatVjp);

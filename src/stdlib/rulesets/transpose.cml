@@ -54,7 +54,7 @@ import { erfc as math_erfc, erf as math_erf, exp as math_exp, log as math_log, p
 // layering the build enforces is the C++ kernel's, 10.5) and `rulesets.jvp` records the same
 // import from the forward side.
 import { avg_pool2d, avg_pool2d_grad, conv2d, conv2d_bias_grad, conv2d_bias_grad_shaped, conv2d_input_grad, conv2d_input_grad_shaped, conv2d_kernel_grad, conv2d_kernel_grad_shaped, embedding, embedding_table_grad, max_pool2d, max_pool2d_grad, softmax_cross_entropy, softmax_cross_entropy_grad } from nn
-import { abs, add_stated, broadcast_like, div_stated, erf, erfc, exp, full, gelu, layer_norm, layer_norm_grad, linear, log, log_softmax, matmul, matmul_stated, max, max_axis_stated, maximum, mean, mean_axis_stated, mean_stated, min, min_axis_stated, minimum, mul_stated, numel, permute, pick_at, pow, relu, reshape, rsqrt, shape, sigmoid, softmax, softmax_grad, sqrt, subtract, subtract_stated, sum, sum_axis_stated, sum_stated, sum_to, take, take_stated, tanh, transpose, where, zeros, zeros_like } from tensor
+import { abs, add_stated, broadcast_like, div_stated, erf, erfc, exp, full, gelu, layer_norm, layer_norm_grad, linear, log, log_softmax, matmul, matmul_stated, max, max_axis_stated, maximum, mean, mean_axis_stated, mean_stated, min, min_axis_stated, minimum, mul_stated, numel, permute, pick_at, pow, relu, reshape, reshape_stated, rsqrt, shape, sigmoid, softmax, softmax_grad, sqrt, subtract, subtract_stated, sum, sum_axis_stated, sum_stated, sum_to, take, take_stated, tanh, transpose, where, zeros, zeros_like } from tensor
 import { is_float, is_same } from types
 
 /// The transpose of `x + c`: the cotangent of the sum, of `x` and of `c`.
@@ -1151,6 +1151,17 @@ export rule idx_arr_axis_t::<T, I, A, E>(xs: T[...], i: I, axis: A, extents: E)
     when is_float::<T>() {
     index_into_axis(xs, i, axis) => func (ct: T[...]) {
     scatter_into_axis(zeros_of_shape(ct, extents), i, ct, axis)
+} }
+
+// ---- the transpose rule of `reshape` ----
+//
+// A reshape moves no element, so its adjoint is the reshape back to the shape the operand had -- which
+// the forward half states as the third word of `reshape_stated` (`rulesets.jvp`'s `jvp_reshape`).
+
+/// The cotangent of `reshape_stated(t, shape, extents)`: `ct` reshaped to `extents`. The law reads
+/// `extents` and nothing of `t`.
+export rule reshape_stated_t::<T, X, D, E>(t: X, shape: D, extents: E) when is_float::<T>() { reshape_stated(t, shape, extents) => func (ct: T[...]) {
+    reshape_stated(ct, extents, shape)
 } }
 
 // ---- the transpose rule of `:op/slice_sub`, the slice of one axis ----

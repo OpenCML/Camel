@@ -136,6 +136,19 @@ export func pick_at::<T>(t: T[...], position: int, length: int) => T
 /// @example sum_stated([1.0, 2.0, 3.0] as float[], [3])    // 6.0
 export func sum_stated::<T>(t: T[...], extents: int[]) => T when is_numeric::<T>()
 
+/// `reshape`, with the extents of the operand stated beside the target:
+/// `reshape_stated(t, shape, extents)` is `reshape<shape>(t)`, and `extents` is the shape of `t`.
+///
+/// The value is that reshape. A reshape forgets the shape it was given, so its adjoint -- the reshape
+/// back -- needs it from a known operand; `rulesets.transpose`'s `reshape_stated_t` reads `extents`
+/// for that and nothing of `t`.
+/// @pure
+/// @fails fault `RuntimeError` when `extents` disagrees with the tensor's shape, or the target does not
+/// fit the element count
+/// @example reshape_stated([1.0, 2.0, 3.0, 4.0] as float[4], [2, 2], [4])    // [[1.0, 2.0], [3.0, 4.0]]
+export func reshape_stated::<T>(t: T[...], shape: int[], extents: int[]) => T[...]
+    when is_numeric::<T>()
+
 /// The rows `take` reads, with the indices it reads **and** the operand's extents stated:
 /// `take_stated(t, [i0, ..., i(n-1)], [d0, ..., d(rank-1)])` is `take(t, [i0, ..., i(n-1)])`.
 ///

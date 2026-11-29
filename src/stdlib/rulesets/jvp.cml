@@ -35,7 +35,7 @@ import { erfc as math_erfc, erf as math_erf, exp as math_exp, log as math_log, m
 // a law's left side spells the operator (`nn/signatures/nn.cml`), and a family cannot read
 // another module's private function.
 import { avg_pool2d, conv2d, embedding, max_pool2d, max_pool2d_grad } from nn
-import { abs, add_stated, div_stated, erf, erfc, exp, full, gelu, layer_norm, layer_norm_grad, linear, log, log_softmax, matmul, matmul_stated, max, max_axis_stated, maximum, mean, mean_axis_stated, mean_stated, min, min_axis_stated, minimum, mul_stated, one_hot, ones_like, permute, pick_at, relu, reshape, rsqrt, shape, sigmoid, softmax, sqrt, subtract_stated, sum, sum_axis_stated, sum_stated, sum_to, take, take_stated, tanh, transpose, where, zeros_like } from tensor
+import { abs, add_stated, div_stated, erf, erfc, exp, full, gelu, layer_norm, layer_norm_grad, linear, log, log_softmax, matmul, matmul_stated, max, max_axis_stated, maximum, mean, mean_axis_stated, mean_stated, min, min_axis_stated, minimum, mul_stated, one_hot, ones_like, permute, pick_at, relu, reshape, reshape_stated, rsqrt, shape, sigmoid, softmax, sqrt, subtract_stated, sum, sum_axis_stated, sum_stated, sum_to, take, take_stated, tanh, transpose, where, zeros_like } from tensor
 import { is_array, is_float, is_integer, is_same, is_string, Tangent } from types
 import { shape as array_shape } from array
 
@@ -454,7 +454,13 @@ export func reshape_jvp::<T>(dx: T[...], dims: int[]) => T[...] when is_float::<
 }
 
 export rule jvp_reshape::<T>(x: T[...], dims: int[]) when is_float::<T>() { reshape<dims>(x) => func (dx: T[...]) {
-    reshape_jvp(dx, dims)
+    reshape_stated(dx, dims, shape(x))
+} }
+
+/// `d(reshape_stated(t, shape, extents)) = reshape_stated(dt, shape, extents)`: the stated reshape is linear in
+/// its first word and the words it states are the call's.
+export rule jvp_reshape_stated::<T>(t: T[...], shape: int[], extents: int[]) when is_float::<T>() { reshape_stated(t, shape, extents) => func (dt: T[...]) {
+    reshape_stated(dt, shape, extents)
 } }
 
 /// `d(take(t, indices)) = take(dt, indices)`: which rows a take reads is the call's, not the value's,
