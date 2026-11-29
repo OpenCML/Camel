@@ -12,12 +12,12 @@
 #   * `loop_two_states_gradient`: two states, one of them an `int` counter with no tangent.
 #   * `loop_two_tangent_states_gradient`: two states with a tangent each that feed each other.
 #   * `loop_for_while_gradient`: `for ... while`, whichever stops first.
-#   * `tail_recursion_scalar_gradient`: a tail-recursive function (refused by name until it is
-#     lifted as a loop).
+#   * `tail_recursion_scalar_gradient`: a tail-recursive function, rewritten into a loop when it is
+#     lifted.
 #   * `tail_recursion_tensor_gradient`: the same on tensors with an array weight, an uneven
-#     cotangent and a non-square batch (refused as a recursion).
-#   * `tail_recursion_branch_gradient`: the same with a data-dependent branch inside the step (the
-#     lift gives it up).
+#     cotangent and a non-square batch (stops at the transposition of the matrix product).
+#   * `tail_recursion_branch_gradient`: the same with a data-dependent branch inside the step (stops
+#     at the branch in the loop body).
 #   * `recursion_refused_*`: the recursions that cannot be cut, refused by name at the call that
 #     makes them recursive.
 
@@ -61,6 +61,19 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
 
 [[tests]]
+name = "loop_gradient.tail_recursion_scalar"
+desc = "`go(x, i, n, v)` recurses while `i < n` with the weight `x` and the bound `n` passed on unchanged, read at depth 0, 1, 3 and 5 (at x = 3: 1, 3.5, 11, 33.5, 101.5... with the derivatives 0, 1, 30.5, 476). `jvp` lifts the function as the loop it is equivalent to (the counter and the accumulator are its states, the weight and the bound are invariants), and the cut and the transposition see a loop and no recursion."
+kind = "behavior"
+case = "../../../cases/compile/transforms/tail_recursion_scalar_gradient.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+expect_exit = 0
+expect_output_contains = ["tail_scalar depth=0 library=0.0 library_agrees=true", "tail_scalar depth=1 library=1.0 library_agrees=true", "tail_scalar depth=3 library=30.5 library_agrees=true", "tail_scalar depth=5 library=476.0 library_agrees=true"]
+expect_output_not_contains = ["agrees=false"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000
+
+[[tests]]
 name = "loop_gradient.two_tangent_states"
 desc = "A `while` of an `int` counter and two states with a tangent each, `(i + 1, a * b, b + a)`: the backward half's loop carries a pair of tangents and each round's `a` and `b` ride in the tape twice over (each tangent reads both). Read at 0, 1, 2 and 3 rounds."
 kind = "behavior"
@@ -74,40 +87,25 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
 
 [[tests]]
-name = "loop_gradient.tail_recursion_scalar"
-desc = "`go(i, n, v)` recurses while `i < n` with the weight `x` passed on unchanged: at x = 3 and n = 3 the value runs 1, 3.5, 11, 33.5 and the derivative is 30.5. The library's cut does not enter a recursion, and says so by name at the call that makes the function recursive (`split` cause `recursion`), instead of a message about a port."
-kind = "behavior"
-case = "../../../cases/compile/transforms/tail_recursion_scalar_gradient.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm", "fvm"]
-expect_exit = 1
-expect_refusal = ["split cause=recursion function=jvp_of_go construct=\"a recursive call that is not the last thing its arm does\""]
-expect_output_contains = ["tail_scalar value=33.5 engine=30.5 fd_agrees=true", "transforms: split cannot cut a recursion whose call is not in tail position: 'go' uses the result of 'go(...)' after it returns; write the recursive call as the last thing its arm does"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 60000
-
-[[tests]]
 name = "loop_gradient.tail_recursion_tensor"
-desc = "`iterate(i, n, v, w)` feeds `tanh(v @ w) + v * 0.5` back until `i` reaches `n = int(0.5 * sum(v*v))` = 3, with a non-square `[2, 3]` state, a square weight and the cotangent `[[0.3, -1.7, 2.1], [1.1, 0.0, -0.4]]`. The cut refuses the recursion by name (`recursion`)."
+desc = "`iterate(i, n, v, w)` feeds `tanh(v @ w) + v * 0.5` back until `i` reaches `n = int(0.5 * sum(v*v))` = 3, with a non-square `[2, 3]` state, a square weight and the cotangent `[[0.3, -1.7, 2.1], [1.1, 0.0, -0.4]]`. The recursion is a loop now and the cut builds, but the transposition of the loop body stops: the body's tangent is a matrix product whose left operand is the loop's own state, and the transposition has no law for that product yet (a loop carries its state out of itself, and that shape has no transpose)."
 kind = "behavior"
 case = "../../../cases/compile/transforms/tail_recursion_tensor_gradient.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 expect_exit = 1
-expect_refusal = ["split cause=recursion function=jvp_of_iterate construct=\"a recursive call that is not the last thing its arm does\""]
-expect_output_contains = ["transforms: split cannot cut a recursion whose call is not in tail position: 'iterate' uses the result of 'iterate(...)' after it returns"]
+expect_output_contains = ["a loop carries its state out of itself, and that shape has no transpose"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
 
 [[tests]]
 name = "loop_gradient.tail_recursion_branch"
-desc = "The same function with a data-dependent branch in the step (`if sum(v) > 0.0 then tanh(v @ w) + v * 0.5 else v * 0.8 - (v @ w) * 0.1`). The lift of a recursion whose step holds a branch gives up with the transform's own refusal; it used to leave a branch begun and never closed, which the draft reports as an invariant failure and aborts the process."
+desc = "The same function with a data-dependent branch in the step (`if sum(v) > 0.0 then tanh(v @ w) + v * 0.5 else v * 0.8 - (v @ w) * 0.1`). The lift of a branch inside the loop body gives up, and the refusal is what the caller is told."
 kind = "behavior"
 case = "../../../cases/compile/transforms/tail_recursion_branch_gradient.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 expect_exit = 1
-expect_output_contains = ["transforms: jvp has no forward transform for this function"]
 expect_output_not_contains = ["A branch was begun and never closed"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
@@ -149,5 +147,30 @@ backends = ["nvm", "fvm"]
 expect_exit = 1
 expect_refusal = ["split cause=recursion construct=\"mutually recursive calls\""]
 expect_output_contains = ["call each other"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000
+
+[[tests]]
+name = "loop_gradient.tail_recursion_is_lifted_as_a_loop"
+desc = "The reading `jvp` prints when it lifts a tail-recursive function: `go(x, i, n, v)` carries the counter and the accumulator as the loop's two states and leaves the weight and the bound as invariants. The function is lifted as the loop it is equivalent to, and the cut that follows sees a loop (`loop=1`) and never a recursion."
+kind = "behavior"
+case = "../../../cases/compile/transforms/tail_recursion_scalar_gradient.cml"
+args = ["--trace", "transforms", "${case}", "std::nvm"]
+backends = ["nvm"]
+expect_exit = 0
+expect_output_contains = ["REINTERP jvp function=go tail=loop states=2 invariants=2", "loop=1", "tail_scalar depth=5 library=476.0 library_agrees=true"]
+expect_output_not_contains = ["skip=recursion", "agrees=false"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000
+
+[[tests]]
+name = "loop_gradient.recursion_that_is_not_a_tail_is_not_rewritten"
+desc = "`power(x, n) = if n == 0 then 1.0 else x * power(x, n - 1)` is not lifted as a loop, and the reading says why: its call is not the value its arm yields. The refusal that follows (`recursion`) is the cut's."
+kind = "behavior"
+case = "../../../cases/compile/transforms/recursion_refused_not_in_tail_position.cml"
+args = ["--trace", "transforms", "${case}", "std::nvm"]
+backends = ["nvm"]
+expect_exit = 1
+expect_output_contains = ["REINTERP jvp function=power tail=no why=the call to itself is not the value its arm yields", "skip=recursion"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000

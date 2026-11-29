@@ -14,6 +14,7 @@
 #include "refusal_readings.h"
 #include "rule_expand.h"
 #include "rule_types.h"
+#include "tail_loop.h"
 
 #include "camel/compile/gir/rule_templates.h"
 #include "camel/core/derivative.h"
@@ -485,6 +486,9 @@ struct LiftState {
     /// the type the call site has to fill in, kept rather than derived again there so the two
     /// cannot disagree about the order or the length of the list (`liftSignature`).
     std::unordered_map<uint32_t, FunctionType *> calleeTypes;
+    /// The programs that hold the loop forms tail-recursive functions were lifted from
+    /// (`tail_loop.h`): the lift reads their graphs until it ends.
+    std::vector<camel::runtime::ProgramHold> loopForms;
 };
 
 /// The build stopped and the graph is dropped, but what an inner refusal already **named** stays.
@@ -566,6 +570,18 @@ bool liftGraph(
     LiftState &state, const camel::runtime::GCGraph &function, std::string_view name,
     camel::runtime::GraphId source, camel::runtime::GraphId member, std::ostream &os,
     JvpGraph &refusal) {
+    // A tail-recursive function is lifted as the loop it is: the loop form computes the same
+    // function and is what the cut and the transposition know how to walk.
+    if (TailLoop loopForm = tailLoopOf(state.context, state.program, function);
+        loopForm.graph != nullptr) {
+        os << "REINTERP jvp function=" << name << " tail=loop states=" << loopForm.states
+           << " invariants=" << loopForm.invariants << '\n';
+        const camel::runtime::GCGraph &loop = *loopForm.graph;
+        state.loopForms.push_back(std::move(loopForm.program));
+        return liftGraph(state, loop, name, source, member, os, refusal);
+    } else if (!loopForm.why.empty() && function.regionCount() > 1) {
+        os << "REINTERP jvp function=" << name << " tail=no why=" << loopForm.why << '\n';
+    }
     const camel::core::context::context_ptr_t &context = state.context;
     const camel::runtime::Program *program             = state.program;
     camel::runtime::GraphDraftGroup &group             = state.group;

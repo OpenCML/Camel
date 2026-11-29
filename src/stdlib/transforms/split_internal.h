@@ -80,6 +80,10 @@ bool refuseAt(
     SplitGraph &refusal, const camel::graph::GraphView &source, gc_node_ref_t ref,
     std::string construct, std::string why);
 
+/// The `Brch` node whose Join is `join` (or `kInvalidNodeRef`), and the condition that node reads.
+gc_node_ref_t branchNodeOf(const rt::GCGraph *graph, gc_node_ref_t join);
+gc_node_ref_t branchConditionOf(const rt::GCGraph *graph, gc_node_ref_t join);
+
 /// Whether `function` is recursive in a shape the cut does not enter -- it calls itself in a place
 /// that is not the last thing its arm does, calls itself twice on one path, or calls a function
 /// that calls it back -- and if so, fills `refusal` with the sentence and the call it stands at and
@@ -90,6 +94,22 @@ bool refuseRecursion(
 
 /// The node's data inputs: its norm inputs followed by its with inputs, in order.
 std::vector<gc_node_ref_t> dataInputsOf(const camel::graph::GraphView &view, gc_node_ref_t ref);
+
+/// Whether the node waits for a statement: an order or sync edge, or a control edge from anything
+/// but a branch. A control edge from a branch to a node of one of its arms is where the node lives
+/// (the arm's region), not a statement it waits for.
+inline bool waitsOnAStatement(const rt::GCGraph &graph, gc_node_ref_t ref) {
+    if (!graph.orderPredsOf(ref).empty() || !graph.syncPredsOf(ref).empty()) {
+        return true;
+    }
+    for (gc_node_ref_t pred : graph.ctrlInputsOf(ref)) {
+        const rt::GCNode *source = pred < graph.nodeCount() ? graph.node(pred) : nullptr;
+        if (source == nullptr || source->kind != rt::GCNodeKind::Brch) {
+            return true;
+        }
+    }
+    return false;
+}
 
 /// The word for a construct a half does not carry, and empty for every node it does carry. Those
 /// three are refused at the node itself (`copyHalf`), so what fails to arrive at a reader is the
@@ -412,8 +432,7 @@ struct Half {
         // The effect runs (control, order, sync) are not data: a node that has one stands in a
         // block or on a chain, and copying its values without its place would move a statement.
         // Refused by name, never dropped.
-        if (!source->ctrlInputsOf(ref).empty() || !source->orderPredsOf(ref).empty() ||
-            !source->syncPredsOf(ref).empty()) {
+        if (waitsOnAStatement(*source, ref)) {
             return refuseAt(
                 refusal,
                 source->view(),
