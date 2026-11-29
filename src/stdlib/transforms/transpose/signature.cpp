@@ -54,7 +54,10 @@ FunctionType *transposeOperatorType(FunctionType *function) {
     camel::core::type::FunctionTypeFactory factory;
     factory.addNormArg("f", function, false);
     factory.setExitType(transposed);
-    return factory.build();
+    // The node that applies the operator is the callee of the call of the transposed function, and
+    // a call is judged by the clause its callee states: the operator states the function's own, so
+    // transposing a function that does nothing to the outside world is not a call that might.
+    return factory.build()->withResources(function->resources());
 }
 
 FunctionType *transposeSignature(
