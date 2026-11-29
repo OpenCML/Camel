@@ -1285,9 +1285,17 @@ void Builder::orderEffectsOnOneResource() {
 }
 
 bool Builder::eachRoundsConflict(
-    DraftGraphBuilder *graph, draft_node_ref_t first, std::vector<draft_node_ref_t> &made) const {
+    DraftGraphBuilder *graph, draft_node_ref_t first, std::vector<draft_node_ref_t> &made,
+    std::string *reason) const {
     const auto &draft = graph->transaction().graph();
     bool conflict     = false;
+    // The first criterion that stopped the EACH is the one the LOOP names: a later node could
+    // answer with a criterion of its own, and the reason is one word, not a list.
+    const auto nameReason = [reason](const char *code) {
+        if (reason != nullptr && reason->empty()) {
+            *reason = code;
+        }
+    };
     for (draft_node_ref_t id = first; id < draft.nodeSlotCount(); ++id) {
         if (!draft.alive(id)) {
             continue;
@@ -1301,15 +1309,18 @@ bool Builder::eachRoundsConflict(
         // resource cannot be shown to be a read.
         if (!reach.has_value()) {
             conflict = true;
+            nameReason("unplaced");
             continue;
         }
         const ResourceKeys named = resourceKeysOf(*reach);
         if (named.unnamed) {
             conflict = true;
+            nameReason("unnamed");
         }
         for (const ResourceKey &key : named.keys) {
             if (camel::runtime::roundConflictsWithItself(key.mode)) {
                 conflict = true;
+                nameReason("writes");
             }
         }
     }

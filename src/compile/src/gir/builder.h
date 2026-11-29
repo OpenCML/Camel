@@ -3525,18 +3525,23 @@ class Builder {
     /// ids so a lowering that gives the EACH up can erase them. The criterion is the kernel's
     /// `roundConflictsWithItself`, so the build and the commit refuse the same accesses; an access
     /// the walk cannot place and one it cannot name (`anyOf`) both count as a conflict, and a
-    /// conflict is never reported -- it decides the shape, not the program's meaning.
+    /// conflict is never reported -- it decides the shape, not the program's meaning. `reason`
+    /// receives the first criterion that stopped the EACH (`unplaced`, `unnamed`, `writes`), which
+    /// the LOOP carries afterwards so the fallback can be read off the graph.
     bool eachRoundsConflict(
         DraftGraphBuilder *graph, draft_node_ref_t first,
-        std::vector<draft_node_ref_t> &made) const;
+        std::vector<draft_node_ref_t> &made, std::string *reason) const;
     /// The LOOP a comprehension falls back to when its rounds conflict: it collects the rounds'
     /// values in the rounds' order, the shape `values.cml`'s non-conflicting entries keep and the
     /// one a `for` with `xs->append<v>` has (design principles 3.10, 4.2). The EACH draft is given
     /// up first -- its regions end and the nodes the arms made are erased -- because a region's
-    /// kind cannot change once it is made.
+    /// kind cannot change once it is made. `reason` is the criterion `eachRoundsConflict` named;
+    /// the LOOP carries it as `fallback.reason` (a symbol), so a reader of the graph can tell a
+    /// fallback apart from a loop the program wrote and say which criterion made it one.
     node_handle_t buildCollectedLoop(
         const GCT::node_ptr_t &gct, node_handle_t sequence, Type *elementType, Type *resultType,
-        const arm_ptr_t &bodyPart, const arm_ptr_t &condPart, std::vector<draft_node_ref_t> &made);
+        const arm_ptr_t &bodyPart, const arm_ptr_t &condPart, std::vector<draft_node_ref_t> &made,
+        const std::string &reason);
     /// `for x in s` where `s` is a stream (design principles 5.4; the shape the rule gives): the
     /// rounds are the pulls of the stream's step function, so the loop is the `while` the graph
     /// already has, whose state is the pull together with the state the program wrote. `sequence`

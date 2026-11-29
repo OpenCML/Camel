@@ -4,6 +4,7 @@
 #include "camel/passes/test/region_effects.h"
 
 #include "camel/execute/pass/registration.h"
+#include "camel/core/node_attrs.h"
 #include "camel/runtime/control_regions.h"
 #include "camel/runtime/core_facts.h"
 #include "camel/runtime/reachable.h"
@@ -60,6 +61,17 @@ class RegionEffectsPrinter : public RuntimeGraphRewritePass {
                     // its place.
                     os << " condRegion="
                        << (ControlRegions(*graph).eachCondOf(ref) == 0 ? "absent" : "present");
+                }
+                // A LOOP that a comprehension fell back to says why it is a LOOP; a loop the
+                // program wrote carries nothing and prints nothing here. The attribute is the
+                // graph's own answer, so the pass asks the graph rather than recomputing it.
+                const auto reasonKey = camel::core::attr::findKey("fallback.reason");
+                if (reasonKey.has_value()) {
+                    const camel::core::attr::AttrValueId reason =
+                        camel::core::attr::valueOf(graph->nodeAttrs(ref), *reasonKey);
+                    if (reason != camel::core::attr::kNoValue) {
+                        os << " fallback.reason=" << camel::core::attr::valueText(reason);
+                    }
                 }
                 os << "\n";
             }

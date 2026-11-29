@@ -3001,7 +3001,8 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
         const draft_node_ref_t first = condPart != nullptr
                                            ? std::min(bodyPart->firstNode, condPart->firstNode)
                                            : bodyPart->firstNode;
-        if (eachRoundsConflict(currGraph_.get(), first, made)) {
+        std::string reason;
+        if (eachRoundsConflict(currGraph_.get(), first, made, &reason)) {
             return buildCollectedLoop(
                 gct,
                 sequence,
@@ -3009,7 +3010,8 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
                 resultType,
                 bodyPart,
                 condPart,
-                made);
+                made,
+                reason);
         }
     }
     // The value is the rounds' results: one per round (by position), or one per round whose
@@ -4891,7 +4893,8 @@ camel::core::OperId appendArrayOper() {
 
 node_handle_t Builder::buildCollectedLoop(
     const GCT::node_ptr_t &gct, node_handle_t sequence, Type *elementType, Type *resultType,
-    const arm_ptr_t &bodyPart, const arm_ptr_t &condPart, std::vector<draft_node_ref_t> &made) {
+    const arm_ptr_t &bodyPart, const arm_ptr_t &condPart, std::vector<draft_node_ref_t> &made,
+    const std::string &reason) {
     Type *valueType = ArrayType::create(resultType);
     {
         // The EACH draft is given up before the LOOP is made. The nodes go first (they still name
@@ -4982,6 +4985,22 @@ node_handle_t Builder::buildCollectedLoop(
     node_handle_t loopNode = currGraph_->addRegionLoopNode(camel::core::LoopKind::For, valueType);
     registerNodeOrigin(context_, loopNode, gct, "gir.loop");
     stampPermissions(loopNode);
+    // The shape changed and nothing reported it, so the graph says why: the LOOP carries the
+    // criterion that stopped the EACH as `fallback.reason`. A symbol value, one per node, equal
+    // values only when two such LOOPs are merged -- a fallback is not something to be granted to
+    // code that did not have it, and two fallbacks of different criteria are two facts, not one.
+    {
+        const auto reasonKey = camel::core::attr::registerKey(
+            "fallback.reason",
+            camel::core::attr::KeySpec{
+                .kind    = camel::core::attr::ValueKind::Symbol,
+                .combine = camel::core::attr::rules::inner(),
+                .merge   = camel::core::attr::rules::equalOnly()});
+        const camel::core::attr::AttrSetId attrs = camel::core::attr::single(
+            reasonKey, camel::core::attr::symbol(reason.empty() ? "unplaced" : reason));
+        currGraph_->transaction().edit().setNodeAttrs(
+            static_cast<runtime::gc_node_ref_t>(nodeIdOf(loopNode)), attrs);
+    }
     linkNodes(LinkType::Norm, sequence, loopNode);
     linkNodes(LinkType::Norm, initial, loopNode);
     attachLoopParts(loopNode, loopBody, nullptr, gct);

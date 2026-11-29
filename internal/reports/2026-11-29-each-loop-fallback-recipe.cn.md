@@ -591,3 +591,59 @@ PROBE-READ4 kg=JOIN ref=4 count=0 names=
 - 判"属性在不在"的探针，必须**与一个临时的写者同时在场**，否则读到的 0 无法归因。
 - 查"谁建了它"时，`DraftGraphBuilder::addRegionLoopNode`（`draft_graph_builder.cpp:281`）是
   **唯一 choke point**：在它入口打"调用者 + 目标 kind"一次就能定出生地，比逐个调用点撒探针省。
+
+## 回落可读：原因码写在出生地，由 `test::region_effects` 读出（W5）
+
+**出生地**：这条枝的回落只有一个出生地——`Builder::buildCollectedLoop`（`src/compile/src/gir/builder_control.cpp`），
+唯一调用点是 `visitEachNode` 里"判成冲突就回落"的那一处。两例实测都进了它，LOOP 在那里建。
+
+**判据**：`Builder::eachRoundsConflict`（`src/compile/src/gir/builder_resources.cpp`）本来只答"冲不冲突"；
+现在它同时报**第一个命中的判据**，就是原因码：
+
+| 代码 | 含义 |
+|---|---|
+| `unplaced` | 走不到这段 reach，按"可能写"处理 |
+| `unnamed` | 能到、但分不清（`anyOf`）：不能证明是读 |
+| `writes` | 命名的资源上写与写相撞（`roundConflictsWithItself`） |
+
+**写在图上**：LOOP 节点带 `fallback.reason`（Symbol 属性，`combine=inner`、`merge=equalOnly`——
+回落不是可以授予别人的东西，两个不同判据的回落也不是同一条事实）。程序自己写的 LOOP 不带这个键。
+
+**读出来**（`test::region_effects` 的逐行读数，原文）：
+
+```
+REGION-FX kg=LOOP arms(none) body(external, may fault) cond(none) fallback.reason="writes"
+REGION-FX kg=LOOP arms(none) body(external, may fault, may not terminate) cond(none) fallback.reason="unnamed"
+```
+
+第一行是 `conflicting_rounds.cml`（轮次写控制台），第二行是 `fallback_reason_unnamed.cml`
+（轮次调用一个图只知道其类型的函数值）。两码不同，说明"哪个判据停下了 EACH"是可读的。
+
+**行为不变**：`conflicting_rounds.cml` 的 `each` 与默认降级两条断言仍然逐字节同值；
+`fallback_reason_unnamed.cml` 的 `round 1/2/3` 与 `[2, 3, 4]` 也未动。
+
+### 对前页两处结论的更正
+
+- 本枝之前那句"写者不在这个程序的路径上"是**错的提法**：在 `312da6fb2c` 上 `git grep buildCollectedLoop`
+  是 **0 命中**——那时这个尖上**根本没有**这个写者（写者在 `waits-handed` 上，未合入）。现在它在本枝上，
+  而且就在这条路上。
+- 那条 `11 EACH + 1 LOOP` 的计数仍然**不 pin**：它是旧枝旧 case 的读数，与这里的两条原因码无关；
+  这里的断言是 `expect_stdout_contains` 的逐行读数，不是计数。
+
+### 这条枝的来历
+
+`lane/each-reason-code` 从 `waits-handed`（`60fb070b57`，基 `ea81e14852`）**换基到当时的 `origin/integration`**
+（18 笔全部重放、无冲突），内容 = 换基后的载荷 + 本页的原因码改动。载荷的作者归属见那 18 笔提交；合并时按
+"一条枝一笔"处理。
+
+### `Find`/`Race` 的放行条件（W7/W8，决策者要点）
+
+`Builder::eachJoinOf` **一处**给出 `{join, unordered}`：Each 与推导式 → `Collect`（或 `Keep`）、`Find → First`、
+`Race → Fastest`；`unordered` 只在显式的 `each`/`find`/`race` 上置位。`Find`/`Race` **暂留
+`ConstructNotImplemented`**——**W8 的 `T?` 值类型落地之后，删掉 `eachJoinOf` 末尾那条诊断即可放行**。
+现在不删：现在删等于放一个还没有 `T?` 的 `find`/`race` 出去。
+
+### 一个缺口，归 W11（库改写时一起做）
+
+区间与数组并列的多空间（`for i in 0..3, y in ys`）今天被 zip 拒绝：**zip 不收 Range**。
+这条缺口在 W11 的库改写里一起解决，不在形状层另开一条路。

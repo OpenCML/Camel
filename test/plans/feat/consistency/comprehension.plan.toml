@@ -179,3 +179,27 @@ expect_stdout_exact = "element 1\nelement 2\nelement 3\n[1!, 2!, 3!]\n[2, 3, 4]\
 expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error", "live DREF"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
+
+[[tests]]
+name = "comprehension.fallback_reason.writes"
+desc = "The same program read as a graph: the LOOP a writing comprehension fell back to carries `fallback.reason="writes"`, the criterion that stopped the EACH, and the rounds' values are unchanged."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/conflicting_rounds.cml"
+args = ["--comprehension", "each", "${case}", "test::region_effects", "std::nop"]
+backends = ["nvm"]
+expect_exit = 0
+expect_stdout_contains = ["REGION-FX kg=LOOP", "fallback.reason=\"writes\"", "REGION-FX done"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
+
+[[tests]]
+name = "comprehension.fallback_reason.unnamed"
+desc = "A comprehension whose round calls a function value the graph knows only by its type falls back too, and its LOOP names the other criterion: the walk can reach the callee but cannot tell it apart, so `fallback.reason="unnamed"`."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/fallback_reason_unnamed.cml"
+args = ["--comprehension", "each", "${case}", "test::region_effects", "std::nop"]
+backends = ["nvm"]
+expect_exit = 0
+expect_stdout_contains = ["REGION-FX kg=LOOP", "fallback.reason=\"unnamed\"", "REGION-FX done"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
