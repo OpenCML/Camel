@@ -1369,6 +1369,18 @@ orphan_begin() {
     # (and for anyone reading the host afterwards): the copy is the only place a `[SUMMARY]` survives
     # the workstation side going away, so the path is said rather than hunted for afterwards.
     orphan_copy="$base.out"
+    # The script itself, kept beside the output for the same reason and with the same stamp. A run
+    # that fails on a line of this script leaves nothing readable behind: the scratch the caller
+    # generated it in is removed when the run ends, so a run that fails on one of its own lines leaves
+    # no readable copy behind and the failing line has to be guessed at from the log's order. Kept rather than the whole scratch: what a failure of this kind needs is
+    # the text that was executed, and that is this file. BASH_SOURCE rather than $0 because a sourced
+    # fragment keeps the caller's $0 but names itself here.
+    orphan_script="$base.sh"
+    if [ -n "${BASH_SOURCE[0]:-}" ] && [ -r "${BASH_SOURCE[0]}" ]; then
+        cp -- "${BASH_SOURCE[0]}" "$orphan_script" 2>/dev/null || orphan_script=
+    else
+        orphan_script=
+    fi
     # The host's copy of the run's output. Each stream still reaches ssh byte for byte; a tee whose
     # reader went away ignores the broken pipe and keeps writing the file, so what came before is kept.
     # The pair is made on disk before the prune below counts it: a tee the shell starts asynchronously
@@ -1381,7 +1393,7 @@ orphan_begin() {
     n=0
     for f in $(ls -1t "$orphan_dir"/*.out 2>/dev/null); do
         n=$((n + 1))
-        if [ "$n" -gt 20 ]; then rm -f "$f" "${f%.out}.err"; fi
+        if [ "$n" -gt 20 ]; then rm -f "$f" "${f%.out}.err" "${f%.out}.sh"; fi
     done
     orphan_watch "$1" "$$" "$base.err" </dev/null >/dev/null 2>&1 &
     orphan_watch_pid=$!
@@ -3072,8 +3084,10 @@ $orphanGuard
 # writing to `~/<workroot>/.remote-runs/<stamp>.out` and nothing else does: the run's scratch
 # directory is removed when the run ends, that directory is not. Printing the path here means the
 # last line a person saw names the file that still holds the whole run (`[SUMMARY]`, stack, exit
-# code), rather than leaving a person to find out what happened by running it again.
-[ -n "`${orphan_copy:-}" ] && echo "[camel-remote] this run's output is kept on the host at `$orphan_copy (the .err beside it), also after this connection is gone"
+# code), rather than leaving a person to find out what happened by running it again. The script that
+# was executed is kept under the same stamp (`<stamp>.sh`): a failure on one of its own lines can be
+# read afterwards instead of being guessed at from the log's order.
+[ -n "`${orphan_copy:-}" ] && echo "[camel-remote] this run's output is kept on the host at `$orphan_copy (the .err and the script itself beside it), also after this connection is gone`${orphan_script:+ -- the script: `$orphan_script}"
 # The host's half of -TracePhases: one monotonic mark per segment of "get this checkout to the run's
 # commit". Nothing is printed unless the caller asked, and the mark is taken at the line *after* the
 # work it names -- so a segment's duration is the distance between two marks. `date +%s%N` is
