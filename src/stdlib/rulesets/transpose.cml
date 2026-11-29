@@ -1153,6 +1153,25 @@ export rule idx_arr_axis_t::<T, I, A, E>(xs: T[...], i: I, axis: A, extents: E)
     scatter_into_axis(zeros_of_shape(ct, extents), i, ct, axis)
 } }
 
+// ---- the transpose rule of `append` ----
+//
+// An append makes `y` from `xs` and a value, so the cotangent of `y` splits into the cotangent of `xs`
+// (all but the last element) and the cotangent of the value (the last element). The two halves are the
+// core's own `:tangent/init_arr` and `:tangent/last_arr`, declared privately for this ruleset.
+
+/// All but the last element of the cotangent of an appended array.
+#op(':tangent/init_arr')
+func init_of::<T>(dy: T[]) => T[] panic
+
+/// The last element of the cotangent of an appended array.
+#op(':tangent/last_arr')
+func last_of::<T>(dy: T[]) => T panic
+
+/// The cotangents of `xs->append<value>`: the array's, and the value's.
+export rule append_t::<T, X, V>(xs: X, value: V) when is_float::<T>() { append<value>(xs) => func (ct: T[]) {
+    (init_of(ct), last_of(ct))
+} }
+
 // ---- the transpose rule of `concat` ----
 //
 // A join hands each part the slice of the cotangent its length selects: the first part the positions

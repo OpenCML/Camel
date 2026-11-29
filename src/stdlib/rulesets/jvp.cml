@@ -463,6 +463,21 @@ export rule jvp_reshape_stated::<T>(t: T[...], shape: int[], extents: int[]) whe
     reshape_stated(dt, shape, extents)
 } }
 
+/// The tangent of an appended array: the array's tangent with the value's tangent appended. Written as a
+/// function and not in place because a rule's right side cannot carry the `<>` position the operator
+/// takes its value in; the call is transposed through its body, whose `append` has a law of its own.
+/// @example append_tangent([0.5, 0.25] as float[], 1.0)    // [0.5, 0.25, 1.0]
+export func append_tangent::<T>(dxs: T[], dv: T) => T[] when is_float::<T>() {
+    return append<dv>(dxs)
+}
+
+/// `d(xs->append<value>) = dxs->append<dvalue>`: an append is linear in the array and in the value it
+/// adds. The in-place spelling the loop builder writes (`:struct/append_arr_owned`) is the same call
+/// under the same written name, so one law serves both.
+export rule jvp_append::<T>(xs: T[], value: T) when is_float::<T>() { append<value>(xs) => func (dxs: T[], dv: T) {
+    append_tangent(dxs, dv)
+} }
+
 /// `d(concat<axis>(a, b)) = concat<axis>(da, db)`: a join is linear in both parts, and the axis carries no
 /// tangent. The tangent is written `concat_stated`, which joins the same way and states the shape of
 /// each part beside the axis: a join forgets how long each part was, and the law that transposes it

@@ -245,8 +245,21 @@ ruleKeyOf(const std::string &family, const std::string &uri, std::optional<size_
     // A module's operator: its rule's left side is written as a call of its own name
     // (`matmul(x, w)`, `sum<axis, keepdims>(xs)`), and how many operands that takes is what the
     // family's index holds for that name.
-    const std::string name = nameOf(uri);
-    const auto arity       = arityOfHead(family, name);
+    std::string name = nameOf(uri);
+    auto arity       = arityOfHead(family, name);
+    if (!arity.has_value()) {
+        // The operator's URI says where it lives and not what a program calls it (`:struct/append_arr`
+        // is the call `append`): the name a rule's left side is written with is the one the operator's
+        // own declaration gives, which the table answers. Asked only when the URI's tail files nothing,
+        // so a key that was found by the tail is found as it was.
+        const std::string written = OperatorTable::instance().writtenName(uri);
+        if (written != name) {
+            if (const auto byWritten = arityOfHead(family, written)) {
+                name  = written;
+                arity = byWritten;
+            }
+        }
+    }
     if (!arity.has_value()) {
         return std::nullopt;
     }
