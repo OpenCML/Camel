@@ -248,6 +248,10 @@ const NOT_SOURCE = new Set([
     '.dot',
     '.scopes',
     '.log',
+    // A portable bitmap is the benchmark's reference picture: `.gitattributes` declares `*.pbm`
+    // binary, and the file is data in an image format like the `.png` beside it, not source in a
+    // language this policy names.
+    '.pbm',
     '.png',
     '.jpg',
     '.jpeg',
