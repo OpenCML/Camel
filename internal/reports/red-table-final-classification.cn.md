@@ -1,0 +1,96 @@
+# 55 条红·最终判类汇总（收口表）
+
+**口径**：标的物是 **`d01c5769b8` 尖端的 55 条 `status=fail`**（`summary.fail=55`，取自
+`D:\Projects\Camel\.git\camel-read\d01c5769b87ae837f1e278b24949f19d9784dd3d.summary.json` 的 `test_timings`）。
+**本表只汇总、不重新取证**：每条都指向已写的页与 sha；没有依据的写 **未定性（无人认领）**。
+类别：真缺陷 / 记录红 / 量具 / 缺功能 / 坏门 / **已修未合** / **豁免不修**。
+
+## 页与 sha 索引
+
+| 代号 | 页 | sha |
+|---|---|---|
+| **T** | `2026-11-29-red-triage-26959749c4.cn.md` | `bcc94c11a6` |
+| **G** | `2026-11-29-grad-loop-collect-alloc.cn.md` | `bcc94c11a6` |
+| **S** | `2026-11-29-stated-mean-exit-type.cn.md` | `e936f82e47` |
+| **V** | `2026-11-29-cml-var-lambda.cn.md` | `ed888f6741` |
+| **D** | `2026-11-29-dropped-foreach-lambda.cn.md` / `…-each-not-executed.cn.md` | `9d3b4b05ba` |
+| **M** | `2026-11-29-grammar-checkers-gone.cn.md` | `d7ffd6899b` |
+| **F8** | `2026-11-29-floatgate-eighth-skip-state.cn.md` | `e2fe9be82e` |
+| **B1** | `2026-11-29-red-table-four-more.cn.md` | `54072d8fe9` |
+| **B2** | `2026-11-29-red-table-four-more-2.cn.md` | `dcec986b62` |
+| **C** | `2026-11-29-chain-and-editview-readings.cn.md` | `b68ef2f1e8` |
+| **R** | `2026-11-29-fusion-and-rename-readings.cn.md` | `6a2a418a3b` |
+| **Q** | `2026-11-29-four-families.cn.md` | `3170e0b958` |
+| **E** | `two-signatures-for-one-inline.md`（`lane-editview-a`） | `bc03f7caf8` |
+
+## 表
+
+| # | 红（plan / 名称） | 判类 | 会不会自己消失 | 依据 | 备注 | 重复归因 |
+|---|---|---|---|---|---|---|
+| 1 | compile.chain / `sync.pure_call_has_no_edge…` | **已修未合** | 等合入 | **C** `b68ef2f1e8` | `b595645f4d` 非祖先 | — |
+| 2 | compile.diag_json / `passes_never_run_json` | **真缺陷** | 不会 | **B1** `54072d8fe9` | 诊断 JSON 说未执行 | — |
+| 3 | compile.stream / `interval_loop_not_materialised` | **量具** | 不会（改门） | **B2** `dcec986b62` | 4x 余量口径 | — |
+| 4 | trans.pass_dump / `dump_after_each_pass` | 未定性（无人认领） | — | — | — | — |
+| 5 | trans.effect_trace / `macro_body_effect_stage` | 未定性（无人认领） | — | — | — | — |
+| 6 | trans.source_spelling / `every_generator_writes…` | 未定性（Lead 自管） | — | — | 元层/`src/` | — |
+| 7 | linear.subscript / `subscript.step_zero_const` | **记录红** | 不会 | **B1** `54072d8fe9` | 列 `20`→`28` | — |
+| 8 | linear.loops / `loops.native_callback.fault` | **记录红** | 不会 | **T** `bcc94c11a6` | 行 `3:61`→`6:41` | — |
+| 9 | linear.loops / `loops.native_callback.fault.scheduler` | **记录红** | 不会 | **T** `bcc94c11a6` | 同上 | — |
+| 10 | linear.loops / `loops.open_rank_round_iterate_round` | **缺功能** | 不会 | **T** `bcc94c11a6` | 丙8 | — |
+| 11 | linear.loops / `loops.grad_loop_collect` | **真缺陷** | 不会 | **G** `bcc94c11a6` | 每轮一次分配 | — |
+| 12 | modules.tensor / `op_stats.table.nvm` | **记录红** | 不会 | **T** `bcc94c11a6` | 归 `lane-block-hash` | — |
+| 13 | modules.tensor / `op_stats.table.fvm` | **记录红** | 不会 | **T** `bcc94c11a6` | 同上 | — |
+| 14 | modules.onnx / `as_refusal.constant_fails.pass` | **记录红** | 不会 | **B1** `54072d8fe9` | 新 Warn 排在前面 | — |
+| 15 | modules.onnx / `as_refusal.constant_fails.operator` | **记录红** | 不会 | **B1** `54072d8fe9` | 同上 | — |
+| 16 | consistency.new_values / `new_values.dropped_foreach_lambda` | **已修未合** | 等 `rq1-repro` 合入 | **D** `9d3b4b05ba` | `66f6f5e2b0` | — |
+| 17 | modules.tensor.bounds / `slice_runtime` | **记录红** | 不会 | **T** `bcc94c11a6` | 行 `6:`→`7:19` | — |
+| 18 | shape_inference / `si_as_fails` | **缺功能** | 不会 | **Q** `3170e0b958` | 缺具名诊断 | — |
+| 19 | shape_inference / `si_as_fails_fvm` | **缺功能** | 不会 | **Q** `3170e0b958` | 同上 | — |
+| 20 | shape_inference / `si_as_fails_jit` | **缺功能** | 不会 | **Q** `3170e0b958` | 同上 | — |
+| 21 | shape_inference / `si_as_fails_prl` | **缺功能** | 不会 | **Q** `3170e0b958` | 同上 | — |
+| 22 | modules.fusion_group / `profile.none` | **记录红** | 等 `lane-enter-shape` 重录合入 | **R** `6a2a418a3b` | 另两行 `ok` | — |
+| 23 | modules.tensor.dtype / `npy_generic_wrapper_mismatch` | **记录红** | 不会 | **T** `bcc94c11a6` | 行 `8:55`→`9:20` | — |
+| 24 | mm.gc_poison_sweep / `poison:modules.graph_outline:…` | 未定性（无人认领） | — | — | poison 行 | — |
+| 25 | mm.gc_poison_sweep / `poison:modules.rename_identity:…` | 未定性（无人认领） | — | — | poison 行 | — |
+| 26 | modules.rename_identity / `rename.env_graph_identity` | **记录红** | 不会 | **R** `6a2a418a3b` | digest 过期 | — |
+| 27 | modules.rename_identity / `rename.process_graph_identity` | **记录红** | 不会 | **R** `6a2a418a3b` | 同上 | — |
+| 28 | modules.graph_outline / `outline_delivers_the_graph_it_makes` | **豁免不修** | 不修 | **B2** `dcec986b62` | `new_id=81`，11-28 判词 | — |
+| 29 | modules.graph_outline / `outline_delivers_a_graph_the_bytecode_vm…` | 未定性 | — | **B2** `dcec986b62` | 需单跑取完整 stdout | — |
+| 30 | tools.grammar / `grammar.tables` | **坏门** | 不会 | **M** `d7ffd6899b` | 脚本已删 | — |
+| 31 | tools.grammar / `grammar.files` | **坏门** | 不会 | **M** `d7ffd6899b` | 同上 | — |
+| 32 | exemplars / `02_branch_shape_contract` | 未定性（无人认领） | — | — | — | — |
+| 33 | exemplars / `05_effect_order` | 未定性（无人认领） | — | — | — | — |
+| 34 | examples / `case_study.drop_print.nvm` | **缺功能** | 不会 | **Q** `3170e0b958` | 输出 0 字符 | — |
+| 35 | examples / `case_study.drop_print.fvm` | **缺功能** | 不会 | **Q** `3170e0b958` | 同上 | — |
+| 36 | examples / `case_study.drop_print.jit` | **缺功能** | 不会 | **Q** `3170e0b958` | 同上 | — |
+| 37 | examples / `case_study.drop_print.prl` | **缺功能** | 不会 | **Q** `3170e0b958` | 同上 | — |
+| 38 | tools.compile_bench / `compile_bench.smoke` | 未定性（等进程输出） | — | — | 差值 3 vs 21 行 | — |
+| 39 | trans.spelling / `canonical_pairing` | 未定性（无人认领） | — | — | — | — |
+| 40 | compile.region_roots / `writing_freedom_of_two_writes` | 未定性（无人认领） | — | — | gauge 读数 | — |
+| 41 | stated_extents / `stated_mean_axis_answered_by_the_engine.nvm` | **真缺陷** | 不会 | **S** `e936f82e47` | 声明取标量、产出取余切 | — |
+| 42 | transforms / `transpose_runs_a_loop_rounds_backwards.nvm` | **缺功能** | 待作者定 | **T** `bcc94c11a6` | `skip=state` 家族 | — |
+| 43 | transforms / `transpose_loop_escape.names_the_value_one_read.nvm` | **缺功能** | 待作者定 | **T** `bcc94c11a6` | 同上 | — |
+| 44 | transforms / `…one_value_read_twice_is_one_capture.nvm` | **缺功能** | 待作者定 | **T** `bcc94c11a6` | 同上 | — |
+| 45 | transforms / `…two_values_of_two_kinds.nvm` | **缺功能** | 待作者定 | **T** `bcc94c11a6` | 同上 | — |
+| 46 | transforms / `…two_states_before_the_escape.nvm` | **缺功能** | 待作者定 | **T** `bcc94c11a6` | 同上 | — |
+| 47 | transforms / `…second_state_of_the_same_loop.nvm` | **缺功能** | 待作者定 | **T** `bcc94c11a6` | 同上 | — |
+| 48 | transforms / `…int_is_a_zero_tangent_space.nvm` | **缺功能** | 待作者定 | **T** `bcc94c11a6` | 同上 | — |
+| 49 | transforms / `cml_var_holding_a_lambda` | **真缺陷** | 不会 | **V** `ed888f6741` | printer 不可回读 | — |
+| 50 | compositions / `grad_vmap_f.nvm` | **缺功能** | 不会 | **Q** `3170e0b958` | 缺规则 | — |
+| 51 | compositions / `grad_vmap_f.fvm` | **缺功能** | 不会 | **Q** `3170e0b958` | 同上 | — |
+| 52 | compositions / `grad_vjp_g_zero.nvm` | **缺功能**（+ 期望错） | 不会 | **Q** `3170e0b958` | 期望四个零应为 `2.0×4` | — |
+| 53 | compositions / `grad_vjp_g_zero.fvm` | **缺功能**（+ 期望错） | 不会 | **Q** `3170e0b958` | 同上 | — |
+| 54 | floatgate / `f32_loop_state_cotangent_port.nvm` | **缺功能** | 待作者定 | **F8** `e2fe9be82e` | 第 8 条 `skip=state` | — |
+| 55 | probe.editview / `editview.sec2_log` | **坏门**（设计页与实现不一致） | 不会 | **E** `bc03f7caf8` | 两形参 vs 三实参 | **以 E 为准**（我曾判"真缺陷"，作废） |
+
+## 表尾三个数（只统计已定性的）
+
+- **真缺陷 4**（#2、#11、#41、#49）
+- **记录红 12**（#7、#8、#9、#12、#13、#14、#15、#17、#22、#23、#26、#27）
+- **其余 39** = 缺功能 21（#10、#18–21、#34–37、#42–48、#50–54 中的缺功能项）+ 量具 1（#3）+ 坏门 3（#30、#31、#55）+ 已修未合 2（#1、#16）+ 豁免不修 1（#28）+ **未定性 11**（#4、#5、#6、#24、#25、#29、#32、#33、#38、#39、#40）
+
+## 重复归因冲突
+
+| 红 | 两页 | 以哪页为准 |
+|---|---|---|
+| `probe.editview.sec2_log` | 本道 **B1**（判"真缺陷/或改判缺功能"，`54072d8fe9`） vs `lane-editview-a` **E**（判"设计页与实现不一致"，`bc03f7caf8`） | **以 E 为准**；B1 那句已在 B2 的 §0 订正 |
