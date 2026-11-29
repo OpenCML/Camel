@@ -5,10 +5,13 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：257 页（`<日期>-<主题>.cn.md`）
+## 索引：260 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
+| 2026-11-29 | [`2026-11-29-cml-cannot-print-a-range.cn`](2026-11-29-cml-cannot-print-a-range.cn.md) — `std::cml` 打印不出任何用 `..` 的程序 |
+| 2026-11-29 | [`2026-11-29-cml-printer-coverage-shapes-vs-operators.cn`](2026-11-29-cml-printer-coverage-shapes-vs-operators.cn.md) — 打印器的覆盖率缺口：按“形状规则”算，不按“算子清单”算 |
+| 2026-11-29 | [`2026-11-29-cml-prints-a-statement-as-the-functions-value.cn`](2026-11-29-cml-prints-a-statement-as-the-functions-value.cn.md) — `std::cml` 把语句位上的 `println` 打成函数的返回值 |
 | 2026-11-29 | [`2026-11-29-kind-asked-for-shape-seven-sites.cn`](2026-11-29-kind-asked-for-shape-seven-sites.cn.md) — 只读审计：七处"用种类回答形状的问题"，同族、无读数支持所以不改 |
 | 2026-11-29 | [`2026-11-29-prl-idle-wake.cn`](2026-11-29-prl-idle-wake.cn.md) — `std::prl` 的空闲停/醒：读数、被否掉的方向、误差棒（交接） |
 | 2026-11-29 | [`2026-11-29-red-triage-26959749c4.cn`](2026-11-29-red-triage-26959749c4.cn.md) — 120 条红的分诊：`26959749c4`（只读） |
