@@ -214,3 +214,18 @@ plan 侧逐条（`test/plans/feat/compile/transforms.plan.toml`）：`:971-981` 
 一句话的连续性：上一节修的是"状态数"与"读端口的基址"不一致，这一处是"读端口的基址"与"装余切的向量长度"不一致——**同一个常数 `2`，四种含义**。所以它不是一行能收的；下一件事是只读确认 `runSeeded` 的 `answer` 是 per seed 还是 per 状态（`:1071` 定义、`:3546` 调用、`:3551` 的 `continue`、`answer[i]` 的 `i` 从哪来），那一件事决定"把 `back`/`statePorts` 也按整张端口表编号"和"把 `:3574`/`:3698` 换成分量号"哪一个对。
 
 **`k=3` 时不拒，而是静默取错状态的余切**——这是最危险的一格，今天的用例只覆盖 `k=1`/`k=2`。
+
+## 9. 修法 A 落地后的读数（`0adc379265`）
+
+A 是"把同一个规则写成同一个式子"：`statePorts`（`:3518`）、`oldNorm` 的读（`:3588`）、反向体的两处 `regionPorts` 读（`:3700-3701`）都从 `(iterates ? 1 : 2)` 改成 `(iterates ? 1 : 0)`，`stateCount` 一个端口一个号、机器槽位按类型跳过。改的是 `walk.cpp` 一个文件、三处、四行。
+
+读数（`test/plans/feat/compile/transforms.plan.toml`，tip `0adc379265`）：
+
+- **`:3658` 那堵墙消失了**：`skip=state` 0 行、`no-state-port` 0 行；`read_one`/`read_twice`/`carried_p`/`read_outer` 都打印出了 plan 钉的 `TRANSPOSE … carried=<n> … captures=<n> answer=<summed|per-target>` 与 `ESCAPE …`（`norm=[…]`/`with=[…]` 三段齐全）。
+- **但没有转绿**：6 条里 5 条 40 s 超时（各跑两次都超时），第 6 条 `read_outer` 走到**另一堵**墙——`skip=law-reads-a-value uri=:op/mul_d position=0 operand-types=float,float reason=the rule's right side reads a value the caller does not carry`，在环外，与本节无关。
+- 已建成的 member 与 plan 的**节点数**不一致：`TRANSPOSE function=thrice graph=323 type=(float) => (float,) nodes=36 arms=0 rhs=mul_t`（plan 钉 `nodes=11`），`read_one` `nodes=37`（钉 12）、`read_twice` `38`、`carried_p` `46`——每一条都多 25 个节点；`arms=0` 与 `rhs=` 一致，签名 `type=(float) => (float,)` 也一致。
+- 其它 plan 的异动：`feat/transforms` 里 `floatgate.f32_loop_state_cotangent_port` 超时、四条 `compositions.*` 红（本会话没有改动前的同 plan 读数，不能判定新旧）；`feat/linear/loops` 里 `loops.grad_loop_collect` 第 4 行 `1` → `1000`（前三个数 `6.0/3.0/1998.0` 正确）、`loops.open_rank_round_iterate_round` 的诊断行列 `:12:` → `:10:43:`（没有 `TRANSPOSE` 行，与本改动无涉）。
+
+结论：A 把墙推到了"建成的 member 不对"（节点数 +25、跑不完）与"环外的法则墙"两处，**没有把 6 条转绿**，因此 A 这一笔现在不能进队列；上面每一条都是下一张卡的入口。
+
+**待补用例（留给决策者/后续卡；plan 是元层，本页不写 plan）**：`k=3`（三状态环）的转置今天**没有覆盖**。A 之前那是 `back[2]` 会取到第三个状态、静默错的一格；A 之后算术上闭合，但仍没有任何 plan 跑 `k=3`，`nodes=` 的形状也没有 pin。该补的是一条三状态环（`loop s = x, p = x, r = x for i in 0..3 do …`）的 `TRANSPOSE … carried=3` 行，加一个能分清"第 1 个状态"与"第 3 个状态"余切的数。
