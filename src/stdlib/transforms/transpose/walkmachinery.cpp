@@ -107,6 +107,37 @@ Type *cotangentTypeOfValue(WalkContext &ctx, gc_node_ref_t ref) {
 }
 
 gc_node_ref_t zeroOfCotangentType(WalkContext &ctx, const Type *primal, Type *tangentType) {
+    // An aggregate's zero is its members' zeros in the aggregate's own shape, the same way its sum
+    // is its members' sums (`sumOfCotangents`): a struct weight a loop accumulates the cotangent
+    // of starts from the struct of zeros.
+    if (primal != nullptr && tangentType == primal &&
+        (primal->code() == camel::core::type::TypeCode::Tuple ||
+         primal->code() == camel::core::type::TypeCode::Struct)) {
+        const std::optional<size_t> count = camel::core::type::tree::arity(primal);
+        if (!count.has_value()) {
+            return rt::kInvalidNodeRef;
+        }
+        std::vector<gc_node_ref_t> parts;
+        parts.reserve(*count);
+        for (size_t i = 0; i < *count; ++i) {
+            Type *const memberType = camel::core::type::tree::childType(primal, i);
+            const camel::core::TangentSpaceAnswer memberSpace =
+                memberType != nullptr ? camel::core::tangentSpaceOf(memberType)
+                                      : camel::core::TangentSpaceAnswer{};
+            if (!memberSpace.hasSpace() || memberSpace.space == nullptr) {
+                return rt::kInvalidNodeRef;
+            }
+            gc_node_ref_t part = zeroOfSpaceOf(*ctx.draft, memberSpace.space, rt::kInvalidNodeRef);
+            if (part == rt::kInvalidNodeRef) {
+                part = zeroOfCotangentType(ctx, memberType, memberSpace.space);
+            }
+            if (part == rt::kInvalidNodeRef) {
+                return rt::kInvalidNodeRef;
+            }
+            parts.push_back(part);
+        }
+        return aggregateOfMembers(ctx, tangentType, parts);
+    }
     if (primal == nullptr || primal->code() != camel::core::type::TypeCode::Array ||
         tangentType == nullptr || tangentType != primal) {
         return rt::kInvalidNodeRef;
@@ -706,20 +737,41 @@ gc_node_ref_t ruleCotangentOf(
     return expanded;
 }
 
-bool joinMemberReadOf(
-    WalkContext &ctx, gc_node_ref_t ref, const std::vector<gc_node_ref_t> &slots) {
-    std::vector<gc_node_ref_t> &cotangent        = *ctx.book.cotangent;
-    std::vector<bool> &hasCotangent              = *ctx.book.hasCotangent;
+std::optional<size_t> memberPlaceOf(WalkContext &ctx, gc_node_ref_t ref, const MemberRead &read) {
+    if (read.kind != rt::GCAccsKind::StructKey) {
+        return read.place;
+    }
+    const camel::runtime::GCNode *const namedHolder = ctx.function->node(read.value);
+    const Type *const holderType = namedHolder != nullptr ? namedHolder->dataType() : nullptr;
+    if (holderType == nullptr || holderType->code() != camel::core::type::TypeCode::Struct) {
+        refuseMember(ctx, TransposeRefusalCause::Component);
+        ctx.os << " node=" << ref << " holder=" << read.value
+               << " type=" << (holderType != nullptr ? holderType->toString() : "?")
+               << " why=a-field-read-of-a-value-that-is-not-a-struct\n";
+        return std::nullopt;
+    }
+    const auto field = tt::as_ptr<camel::core::type::StructType>(const_cast<Type *>(holderType))
+                           ->findField(read.key);
+    if (!field.has_value()) {
+        refuseMember(ctx, TransposeRefusalCause::Component);
+        ctx.os << " node=" << ref << " holder=" << read.value << " key=" << read.key
+               << " why=no-such-field\n";
+        return std::nullopt;
+    }
+    return *field;
+}
+
+gc_node_ref_t
+memberJoinOf(WalkContext &ctx, gc_node_ref_t ref, const std::vector<gc_node_ref_t> &slots) {
     const camel::runtime::GCNode *const joinNode = ctx.function->node(ref);
     const Type *const joinPrimal = joinNode != nullptr ? joinNode->dataType() : nullptr;
-    const gc_node_ref_t whole    = cotangent[ref];
     if (joinPrimal == nullptr || (joinPrimal->code() != camel::core::type::TypeCode::Tuple &&
                                   joinPrimal->code() != camel::core::type::TypeCode::Struct)) {
         refuseMember(ctx, TransposeRefusalCause::Component);
         ctx.os << " node=" << ref
                << " type=" << (joinPrimal != nullptr ? joinPrimal->toString() : "?")
                << " why=a-member-read-of-a-value-that-is-not-an-aggregate\n";
-        return false;
+        return rt::kInvalidNodeRef;
     }
     // The value the fill is written at: the value's own tangent space, which for a tuple of numbers
     // and for a struct of them is the value's type itself (`tangentSpaceOf`: `self`), and for a
@@ -730,19 +782,19 @@ bool joinMemberReadOf(
         refuseMember(ctx, TransposeRefusalCause::Component);
         ctx.os << " node=" << ref << " type=" << joinPrimal->toString()
                << " why=no-tangent-space-for-the-parameter\n";
-        return false;
+        return rt::kInvalidNodeRef;
     }
     const auto memberCount = camel::core::type::tree::arity(joinPrimal);
     if (!memberCount) {
         refuseMember(ctx, TransposeRefusalCause::Component);
         ctx.os << " node=" << ref << " type=" << joinPrimal->toString()
                << " why=not-a-type-with-members\n";
-        return false;
+        return rt::kInvalidNodeRef;
     }
     if (slots.size() > *memberCount) {
         refuseMember(ctx, TransposeRefusalCause::Component);
         ctx.os << " node=" << ref << " slots=" << slots.size() << " arity=" << *memberCount << '\n';
-        return false;
+        return rt::kInvalidNodeRef;
     }
     std::vector<gc_node_ref_t> parts;
     for (size_t i = 0; i < *memberCount; ++i) {
@@ -755,7 +807,7 @@ bool joinMemberReadOf(
             ctx.os << " node=" << ref << " member=" << i
                    << " type=" << (memberType != nullptr ? memberType->toString() : "?")
                    << " why=no-tangent-space\n";
-            return false;
+            return rt::kInvalidNodeRef;
         }
         gc_node_ref_t part = i < slots.size() ? slots[i] : rt::kInvalidNodeRef;
         if (part == rt::kInvalidNodeRef) {
@@ -777,7 +829,7 @@ bool joinMemberReadOf(
                        << " memberType=" << (memberType != nullptr ? memberType->toString() : "?")
                        << " space=" << memberSpace.space->toString()
                        << " why=no-zero-for-an-unread-member\n";
-                return false;
+                return rt::kInvalidNodeRef;
             }
         }
         parts.push_back(part);
@@ -787,8 +839,22 @@ bool joinMemberReadOf(
         refuseMember(ctx, TransposeRefusalCause::Component);
         ctx.os << " node=" << ref << " type=" << joinPrimal->toString()
                << " why=the-member-join-built-nothing\n";
+        return rt::kInvalidNodeRef;
+    }
+    return joined;
+}
+
+bool joinMemberReadOf(
+    WalkContext &ctx, gc_node_ref_t ref, const std::vector<gc_node_ref_t> &slots) {
+    std::vector<gc_node_ref_t> &cotangent = *ctx.book.cotangent;
+    std::vector<bool> &hasCotangent       = *ctx.book.hasCotangent;
+    const gc_node_ref_t whole             = cotangent[ref];
+    const gc_node_ref_t joined            = memberJoinOf(ctx, ref, slots);
+    if (joined == rt::kInvalidNodeRef) {
         return false;
     }
+    const Type *const joinPrimal                    = ctx.function->node(ref)->dataType();
+    const camel::core::TangentSpaceAnswer joinSpace = camel::core::tangentSpaceOf(joinPrimal);
     if (whole != rt::kInvalidNodeRef) {
         // The value was read **both whole and by member**, and the adjoint of the two uses is their
         // sum (`f(q) = q.0 * 2.0 + g(q)`). That sum is the aggregate's addition, which is its

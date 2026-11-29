@@ -1,0 +1,39 @@
+// B1 mandelbrot: the Are We Fast Yet mandelbrot. A size x size grid over the square from
+// (-1.5, -1) to (0.5, 1) is iterated at most 50 steps per point; the escape flags of a row are
+// packed eight to a byte, and the printed number is the xor of all the bytes (191 for size 500).
+// The step updates zr first and reads the new zr in the update of zi, as the AWFY program does.
+//
+// Run: camel b1_mandelbrot.cml std::fvm --arg size=500
+
+import { bit_xor } from math
+
+/** 1 when the point escapes within 50 steps, else 0. */
+func escapes(cr: float, ci: float) => int {
+    let r = loop z = 0, zrzr = 0.0, zi = 0.0, zizi = 0.0, esc = 0 while esc == 0 && z < 50 do {
+        let zr = zrzr - zizi + cr
+        let nzi = 2.0 * zr * zi + ci
+        let nzrzr = zr * zr
+        let nzizi = nzi * nzi
+        (z + 1, nzrzr, nzi, nzizi, if nzrzr + nzizi > 4.0 then 1 else 0)
+    }
+    return r.4
+}
+
+/** The xor of the bytes of one row: eight flags to a byte, the last byte padded with zeros. */
+func row_sum(y: int, size: int) => int {
+    let ci = 2.0 * float(y) / float(size) - 1.0
+    let r = loop x = 0, acc = 0, bits = 0, sum = 0 while x < size do {
+        let cr = 2.0 * float(x) / float(size) - 1.5
+        let a = acc * 2 + escapes(cr, ci)
+        let b = bits + 1
+        if b == 8 then (x + 1, 0, 0, bit_xor(sum, a))
+        else if x == size - 1 then (x + 1, 0, 0, bit_xor(sum, a * 2 ^ (8 - b)))
+        else (x + 1, a, b, sum)
+    }
+    return r.3
+}
+
+func main(size: int) sync {
+    let r = loop y = 0, sum = 0 while y < size do (y + 1, bit_xor(sum, row_sum(y, size)))
+    println(r.1)
+}

@@ -1,0 +1,70 @@
+// The same loop as `open_shape_loop_gradient.cml` with every shape written in the types: the state
+// is `float[2, 3]`, so the loop of the pullback's second half carries a tangent of that type and
+// each round's answer, which a rule types without extents, has to enter it as that type. The body
+// used to return a `float[...]` where the state was a `float[2, 3]`, and the graph was refused by
+// the checker as an internal error. The library's cotangents of the input and of the three weights
+// equal the engine's `with_grad` (squared gap 0.0) and a central difference along an arbitrary
+// direction (step 1e-5, bound 1e-6).
+//
+//     s' = (tanh(tanh(s @ w1) @ w2) + b) * i - mean<1, true>(s)
+//
+//     camel test/cases/compile/transforms/stated_shape_loop_gradient.cml
+import { with_grad } from autodiff
+import { abs } from math
+import { matmul, mean, reshape, sum, tanh } from tensor
+import { vjp } from vjp
+
+func gap(a: float[...], b: float[...]) => float {
+    return sum((a - b) * (a - b))
+}
+
+func net(x: float[2, 3], w1: float[3, 4], w2: float[4, 3], b: float[3]) => float[2, 3] {
+    return loop s = x for i in [1.0, 0.5, 2.0] do (tanh(matmul(tanh(matmul(s, w1)), w2)) + b) * i - mean<1, true>(s)
+}
+
+func loss(x: float[2, 3], w1: float[3, 4], w2: float[4, 3], b: float[3], seed: float[2, 3]) => float {
+    return sum(net(x, w1, w2, b) * seed)
+}
+
+with <x: float[2, 3]>
+func loss_x(w1: float[3, 4], w2: float[4, 3], b: float[3], seed: float[2, 3]) => float {
+    return sum(net(x, w1, w2, b) * seed)
+}
+
+with <w1: float[3, 4]>
+func loss_w1(x: float[2, 3], w2: float[4, 3], b: float[3], seed: float[2, 3]) => float {
+    return sum(net(x, w1, w2, b) * seed)
+}
+
+with <w2: float[4, 3]>
+func loss_w2(x: float[2, 3], w1: float[3, 4], b: float[3], seed: float[2, 3]) => float {
+    return sum(net(x, w1, w2, b) * seed)
+}
+
+with <b: float[3]>
+func loss_b(x: float[2, 3], w1: float[3, 4], w2: float[4, 3], seed: float[2, 3]) => float {
+    return sum(net(x, w1, w2, b) * seed)
+}
+
+func main() sync {
+    let x = reshape<[2, 3]>([1.0, 2.0, -1.0, 0.5, -3.0, 2.0] as float[])
+    let w1 = reshape<[3, 4]>([0.3, -0.2, 0.1, 0.5, 0.05, 0.4, -0.3, 0.2, 0.2, 0.1, 0.25, -0.6] as float[])
+    let w2 = reshape<[4, 3]>([0.5, -0.4, 0.1, 0.3, 0.2, -0.1, -0.6, 0.25, 0.4, 0.15, -0.35, 0.05] as float[])
+    let b = [0.1, -0.2, 0.3] as float[3]
+    let seed = reshape<[2, 3]>([0.5, -2.0, 3.0, 0.25, 1.0, -0.75] as float[])
+    let dx = reshape<[2, 3]>([0.3, -1.0, 0.7, 1.0, 0.5, -0.25] as float[])
+    let dw1 = reshape<[3, 4]>([1.0, -0.5, 0.0, 2.0, 0.25, 2.0, 1.0, -1.0, -1.5, 0.75, 0.5, 0.125] as float[])
+    let dw2 = reshape<[4, 3]>([0.5, 1.0, -1.0, 0.25, 2.0, -0.75, 0.0, 1.5, 0.3, -0.2, 0.6, 1.0] as float[])
+    let db = [2.0, -1.0, 0.5] as float[3]
+
+    let (_, pullback) = vjp(net)(x, w1, w2, b)
+    let (cx, cw1, cw2, cb) = pullback(seed)
+    let (_, ex) = with_grad(loss_x)<x>(w1, w2, b, seed)
+    let (_, ew1) = with_grad(loss_w1)<w1>(x, w2, b, seed)
+    let (_, ew2) = with_grad(loss_w2)<w2>(x, w1, b, seed)
+    let (_, eb) = with_grad(loss_b)<b>(x, w1, w2, seed)
+    let h = 0.00001
+    let fd = (loss(x + dx * h, w1 + dw1 * h, w2 + dw2 * h, b + db * h, seed) - loss(x - dx * h, w1 - dw1 * h, w2 - dw2 * h, b - db * h, seed)) / (2.0 * h)
+    `loop gap_x={:.6e} gap_w1={:.6e} gap_w2={:.6e} gap_b={:.6e}`->format<gap(cx, ex), gap(cw1, ew1), gap(cw2, ew2), gap(cb, eb)>->println
+    `loop directional_ok={}`->format<abs(fd - (sum(cx * dx) + sum(cw1 * dw1) + sum(cw2 * dw2) + sum(cb * db))) < 0.000001>->println
+}

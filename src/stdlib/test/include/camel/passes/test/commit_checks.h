@@ -67,6 +67,19 @@ class CommitLegalSpliceTestPass : public RuntimeGraphRewritePass {
     apply(const camel::runtime::Program *program, std::ostream &os) override;
 };
 
+/// Leaves a graph whose body writes under a type that declares nothing in a program no commit
+/// judged
+/// (`RuntimeGraphDraftSession::prepared`), then commits a legal edit of another graph over it. The
+/// default commit asks only the graph that edit re-encoded and publishes; `--commit-check all` asks
+/// the graph it did not edit and refuses.
+inline constexpr const char *kCommitUneditedTestPass = "test:commit_unedited";
+class CommitUneditedTestPass : public RuntimeGraphRewritePass {
+  public:
+    using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
+    const camel::runtime::Program *
+    apply(const camel::runtime::Program *program, std::ostream &os) override;
+};
+
 /// Gives a function graph that prints the type of one that does not, the same body staying where it
 /// is: what a fold that treats two functions as one leaves behind.
 inline constexpr const char *kFoldFunctionTypeTestPass = "test:fold_function_type";

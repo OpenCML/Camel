@@ -212,6 +212,10 @@ std::optional<type::Type *> nodeResultType(const GraphDraft &draft, gc_node_ref_
 
 } // namespace
 
+std::optional<type::Type *> inferOperNodeType(const GraphDraft &draft, gc_node_ref_t id) {
+    return operResultType(draft, id);
+}
+
 size_t reinferDraftTypes(GraphDraft &draft) {
     size_t changed = 0;
     for (gc_node_ref_t id : dependencyOrder(draft)) {

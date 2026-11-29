@@ -1,0 +1,65 @@
+// The same transformer step's gradient asked of the library's reverse transform: `vjp` of the
+// loss with the parameters on the ordinary list.
+//
+// The model is `transformer_step_gradient.cml`'s, digit for digit -- two heads of self attention
+// (sequence 2, hidden 4), softmax over the keys, a layer norm written from `mean<-1, true>`, a
+// residual and one FFN. The cotangent of `w2` (the twelfth parameter) is the engine's
+// `dL/dw2` that file pins, every element equal to the last digit, and the loss is its `165.23036383453388`.
+// The cut used to refuse this body (`a node whose input was not copied`) because it copied a node's
+// inputs from a work stack that skipped an input already pushed and not yet copied.
+//
+//     camel test/cases/compile/transforms/transformer_step_gradient_through_the_library.cml
+import rulesets.jvp
+import { matmul, mean, relu, softmax, sqrt, sum, transpose } from tensor
+import { vjp } from vjp
+
+func loss_plain(
+    wq1: float[4, 2],
+    wk1: float[4, 2],
+    wv1: float[4, 2],
+    wq2: float[4, 2],
+    wk2: float[4, 2],
+    wv2: float[4, 2],
+    wo1: float[2, 4],
+    wo2: float[2, 4],
+    g: float[4],
+    w1: float[4, 4],
+    b1: float[4],
+    w2: float[4, 4],
+    b2: float[4]
+) => float {
+    let x = [[0.25, 0.5, 0.75, 1.0], [2.0, 0.5, 1.5, -0.25]] as float[2, 4]
+    let s1 = ((x @ wq1) @ transpose(x @ wk1)) / 2.0
+    let s2 = ((x @ wq2) @ transpose(x @ wk2)) / 2.0
+    let a1 = softmax<1>(s1)
+    let a2 = softmax<1>(s2)
+    let o1 = a1 @ (x @ wv1)
+    let o2 = a2 @ (x @ wv2)
+    let z = x + o1 @ wo1 + o2 @ wo2
+    let mu = mean<-1, true>(z)
+    let c = z - mu
+    let n = c / sqrt(mean<-1, true>(c * c))
+    let ln = n * g
+    let h = relu(ln @ w1 + b1)
+    return sum((ln + (h @ w2 + b2)) * [[1.0, 2.0, 4.0, 8.0], [1.0, 3.0, 5.0, 7.0]] as float[2, 4])
+}
+
+func main() sync {
+    let wq1 = [[0.25, 0.0], [0.0, 0.25], [-0.25, 0.5], [0.5, -0.25]] as float[4, 2]
+    let wk1 = [[0.5, -0.25], [0.25, 0.0], [0.0, -0.25], [-0.25, 0.5]] as float[4, 2]
+    let wv1 = [[0.0, 0.5], [0.25, -0.25], [-0.5, 0.0], [0.25, 0.75]] as float[4, 2]
+    let wq2 = [[-0.5, 0.5], [0.0, 0.25], [0.25, 0.0], [0.75, -0.25]] as float[4, 2]
+    let wk2 = [[0.25, 0.75], [-0.5, 0.0], [0.0, 0.5], [0.25, -0.25]] as float[4, 2]
+    let wv2 = [[0.75, 0.0], [0.25, 0.5], [-0.5, 0.25], [0.0, -0.25]] as float[4, 2]
+    let wo1 = [[0.25, 0.5, 0.0, -0.25], [0.5, 0.25, -0.25, 0.0]] as float[2, 4]
+    let wo2 = [[0.0, -0.25, 0.75, 0.25], [0.25, 0.0, 0.25, -0.5]] as float[2, 4]
+    let g = [1.0, 2.0, 3.0, 4.0] as float[4]
+    let w1 = [[0.25, 0.5, 0.0, 0.25], [0.0, 0.25, 0.5, 0.25], [0.5, 0.0, 0.25, 0.25], [0.25, 0.25, 0.0, 0.5]] as float[4, 4]
+    let b1 = [1.0, 1.5, 2.0, 2.5] as float[4]
+    let w2 = [[0.25, 0.0, 0.5, 0.25], [0.5, 0.25, 0.0, 0.25], [0.25, 0.5, 0.25, 0.0], [0.0, 0.25, 0.25, 0.5]] as float[4, 4]
+    let b2 = [1.0, 2.0, 3.0, 4.0] as float[4]
+    
+    let (value, pullback) = vjp(loss_plain)(wq1, wk1, wv1, wq2, wk2, wv2, wo1, wo2, g, w1, b1, w2, b2)
+    let cotangents = pullback(1.0)
+    `transformer step library loss={} dL/dw2={}`->format<value, cotangents.11>->println
+}

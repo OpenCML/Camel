@@ -403,6 +403,19 @@ verify_script = """
 """
 
 [[tests]]
+name = "impl.grad.body.library"
+desc = "The same program under the library's `grad`: the transforms read the call of an `#impl` function (one OPER of its kernel) as the direct call of its body, so the gradient of `t` is the body's derivative, `b` = 2.0, and not the kernel rule's `1 / b` = 0.5. The tagged call, the untagged twin and the tagged function as a value agree."
+kind = "behavior"
+case = "../../../cases/compile/native/impl_grad_body_library.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["impl_grad_body_library forward kernel=2.0 body=8.0", "impl_grad_body_library grad direct=2.0 plain=2.0 value=2.0"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
 name = "impl.grad.body.gir"
 desc = "The graph side of the same case: the direct call of the tagged function is still one OPER of the kernel's URI in the forward graph, in `outer` as in `main`, while the untagged call of the same body is a FUNC of the body graph. The body of the tagged function is reachable from nowhere in the forward program (`outer` calls the kernel OPER), so it is exactly the body the ordinary dump does not reach, and the two bodies in the dump are the untagged one and the untagged twin. Differentiation expands that call into the body at the reverse pass; it does not change what the forward program is, so a fix that inlined or lowered the body into the caller would move this."
 kind = "behavior"

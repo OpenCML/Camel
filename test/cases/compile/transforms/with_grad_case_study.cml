@@ -1,0 +1,89 @@
+/**
+ * `examples/case-study/train.cml` with the gradient read through the library's `with_grad` instead of
+ * `grad`: the loss and the step are that program's, and the step takes the gradient from the pair
+ * `(loss, gradient)` one forward evaluation answers. Three things are held against each other.
+ *
+ * The gradient at two points: the engine's `with_grad`, the library's, and a central finite difference
+ * of the loss in each of the weight's two entries. The first point is the program's own start (the
+ * zero weight), the second a non-uniform one, `[[0.5], [-0.25]]`, so a gradient that came out
+ * transposed or averaged across the entries differs from the finite differences where the numbers
+ * are distinct (the two entries are not equal at either point).
+ *
+ * The value: the pair's first member is the loss the program prints as `loss before`, 3.75.
+ *
+ * The run: 200 steps from the zero weight end at the weights the program prints,
+ * `[[1.9999925], [-0.99998784]]`, so the library's `with_grad` is also what trains the model -- the
+ * thing the case study is for.
+ */
+import { with_grad as engine_with_grad } from autodiff
+import { sgd } from nn
+import { reshape, shape, sum } from tensor
+import { with_grad } from vjp
+
+type Linear = { weight: f32[?, ?] }
+
+with <layer: Linear, y: f32[?, ?]>
+func loss(X: f32[?, ?]) => float {
+    let err = X @ layer.weight - y
+    return float(sum(err * err)) / float(shape(X)[0])
+}
+
+func step(layer: Linear, X: f32[?, ?], y: f32[?, ?], rate: float) => Linear {
+    let g = with_grad(loss)<layer, y>(X).1
+    return sgd(layer, g, rate)
+}
+
+func train(
+    layer: Linear,
+    X: f32[?, ?],
+    y: f32[?, ?],
+    rate: float,
+    n: int
+) => Linear {
+    return if n == 0 then layer else train(step(layer, X, y, rate), X, y, rate, n - 1)
+}
+
+func close(a: float, b: float) => bool {
+    return float(if a > b then a - b else b - a) < 0.01
+}
+
+func nudged(da: float, db: float) => Linear {
+    let a = f32(da)
+    let b = f32(db)
+    return { weight: reshape<[2, 1]>([a, b] as f32[]) }
+}
+
+func main() sync {
+    let X = reshape<[4, 2]>([1.0, 0.0, 0.0, 1.0, 1.0, 1.0, 2.0, 1.0] as f32[])
+    let y = reshape<[4, 1]>([2.0, -1.0, 1.0, 3.0] as f32[])
+    let w0 = nudged(0.0, 0.0)
+    let w1 = nudged(0.5, -0.25)
+    let h = 0.001
+
+    let e0 = engine_with_grad(loss)<w0, y>(X)
+    let l0 = with_grad(loss)<w0, y>(X)
+    let e1 = engine_with_grad(loss)<w1, y>(X)
+    let l1 = with_grad(loss)<w1, y>(X)
+    let g0e = e0.1
+    let g0l = l0.1
+    let g1e = e1.1
+    let g1l = l1.1
+    let a0 = g0l.weight
+    let a1 = g1l.weight
+    let fd0a = (loss<nudged(h, 0.0), y>(X) - loss<nudged(-h, 0.0), y>(X)) / (2.0 * h)
+    let fd0b = (loss<nudged(0.0, h), y>(X) - loss<nudged(0.0, -h), y>(X)) / (2.0 * h)
+    let fd1a = (loss<nudged(0.5 + h, -0.25), y>(X) - loss<nudged(0.5 - h, -0.25), y>(X)) / (2.0 * h)
+    let fd1b = (loss<nudged(0.5, -0.25 + h), y>(X) - loss<nudged(0.5, -0.25 - h), y>(X)) / (2.0 * h)
+
+    println('start  value engine={} library={}'->format<e0.0, l0.0>)
+    println('start  gradient {} {}'->format<g0e.weight, g0l.weight>)
+    println('moved  value engine={} library={}'->format<e1.0, l1.0>)
+    println('moved  gradient {} {}'->format<g1e.weight, g1l.weight>)
+    println('start  same={} fd={}'->format<e0.0 == l0.0 && close(float(g0e.weight[0, 0]), float(a0[0, 0])) && close(float(g0e.weight[1, 0]), float(a0[1, 0])), close(float(a0[0, 0]), fd0a) && close(float(a0[1, 0]), fd0b)>)
+    println('moved  same={} fd={}'->format<e1.0 == l1.0 && close(float(g1e.weight[0, 0]), float(a1[0, 0])) && close(float(g1e.weight[1, 0]), float(a1[1, 0])), close(float(a1[0, 0]), fd1a) && close(float(a1[1, 0]), fd1b)>)
+
+    let w = train(w0, X, y, 0.1, 200)
+    println(format<loss<w0, y>(X)>('loss before: {:.4f}'))
+    println(format<loss<w, y>(X)>('loss after:  {:.4f}'))
+    println(w.weight)
+}

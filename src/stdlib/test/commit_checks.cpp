@@ -947,6 +947,49 @@ CommitEffectTestPass::apply(const camel::runtime::Program *program, std::ostream
         throw;
     }
 }
+const camel::runtime::Program *
+CommitUneditedTestPass::apply(const camel::runtime::Program *program, std::ostream &out) {
+    if (program == nullptr) {
+        return program;
+    }
+    const SameShapePair pair = findSameShapePair(*program);
+    if (pair.noisy == nullptr) {
+        out << "commit_unedited: no two functions of one shape to tell apart\n";
+        return program;
+    }
+    // A program that holds a graph whose body writes under a type that declares nothing, made
+    // without a commit judging it: `prepared` encodes the drafts and judges none of them.
+    RuntimeGraphDraftSession first(context_, program);
+    const SplicedPair spliced =
+        spliceUnorderedPrintPair(first.edit(const_cast<GCGraph *>(pair.quiet)));
+    Program *broken = const_cast<Program *>(first.prepared());
+    broken->setRoot(broken->graph(program->root()->id()));
+    out << "commit_unedited: graph '" << pair.quiet->name() << "' writes stdout at nodes "
+        << spliced.first << " and " << spliced.second << " and declares nothing\n"
+        << std::flush;
+    // A second commit edits another graph, legally: a write ordered after the one it already has.
+    GCGraph *writer     = const_cast<GCGraph *>(broken->graph(pair.noisy->id()));
+    gc_node_ref_t print = kInvalidNodeRef;
+    for (const auto ref : writer->view().nodes()) {
+        if (writesTheConsole(writer->view(), ref)) {
+            print = ref;
+            break;
+        }
+    }
+    if (print == kInvalidNodeRef) {
+        out << "commit_unedited: graph '" << pair.noisy->name() << "' does not write\n";
+        return program;
+    }
+    RuntimeGraphDraftSession second(context_, broken);
+    const gc_node_ref_t after = splicePrint(second.edit(writer), print);
+    out << "commit_unedited: graph '" << pair.noisy->name() << "' gets a write at node " << after
+        << " ordered after the one it has; graph '" << pair.quiet->name()
+        << "' is not edited by this commit\n"
+        << std::flush;
+    const Program *committed = second.commit();
+    out << "commit_unedited: the second commit published it\n" << std::flush;
+    return committed;
+}
 
 const camel::runtime::Program *
 CommitLegalSpliceTestPass::apply(const camel::runtime::Program *program, std::ostream &out) {
@@ -1907,6 +1950,7 @@ const PassKernel foldFunctionTypeKernel(kFoldFunctionTypeTestPass, makePass<Fold
 const PassKernel camelCommitChecksKernel(kCamelCommitChecksTestPass, makePass<CamelCommitChecksTestPass>());
 const PassKernel commitOrderKernel(kCommitOrderTestPass, makePass<CommitOrderTestPass>());
 const PassKernel commitEffectKernel(kCommitEffectTestPass, makePass<CommitEffectTestPass>());
+const PassKernel commitUneditedKernel(kCommitUneditedTestPass, makePass<CommitUneditedTestPass>());
 const PassKernel commitLegalSpliceKernel(kCommitLegalSpliceTestPass, makePass<CommitLegalSpliceTestPass>());
 const PassKernel valueRetypeTwiceKernel(kValueRetypeTwiceTestPass, makePass<ValueRetypeTwiceTestPass>());
 const PassKernel commitExitRegionKernel(kCommitExitRegionTestPass, makePass<CommitExitRegionTestPass>());

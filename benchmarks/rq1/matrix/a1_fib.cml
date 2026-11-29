@@ -1,0 +1,12 @@
+// A1 fib: the recursive Fibonacci number. The two recursive calls do not depend on each other;
+// the program is a tree of small calls and nothing else, so the time is the cost of a call.
+//
+// Run: camel a1_fib.cml std::fvm --arg n=32
+
+func fib(n: int) => int {
+    return if n <= 1 then n else fib(n - 1) + fib(n - 2)
+}
+
+func main(n: int) sync {
+    println(fib(n))
+}

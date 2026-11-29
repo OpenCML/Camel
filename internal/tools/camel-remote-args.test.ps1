@@ -184,6 +184,35 @@ $clashes = @($scriptAst.FindAll({
             return -not (& $insideFunction $n)
         }, $true) | ForEach-Object { "line $($_.Extent.StartLineNumber): $($_.Extent.Text.Split("`n")[0].Trim())" })
 Check 'no script-scope assignment or loop variable shares a parameter name' ($clashes.Count -eq 0) ($clashes -join ' / ')
+# --- 6. a change-scoped check inside a plan gets this side's base --------------
+# The base branch exists here and not on the host, so a case whose check reads a diff falls back to
+# `HEAD~1` there -- the last commit only -- and on a merge car, whose last commit usually touches no
+# `.cml`, it then reads nothing and reports "nothing for this gate to read": a green that measured
+# nothing. So the plan command carries the base as a sha computed here, as an assignment so it
+# reaches the runner and nothing else.
+$planStrings = @($scriptAst.FindAll({
+            param($n)
+            ($n -is [System.Management.Automation.Language.StringConstantExpressionAst] -or
+                $n -is [System.Management.Automation.Language.ExpandableStringExpressionAst]) -and
+            $n.Value -like '*node scripts/test.js $planArgs*'
+        }, $true) | ForEach-Object { $_.Value })
+Check 'the plan command carries the base' ($planStrings.Count -eq 1 -and $planStrings[0].Contains('$($planBaseArg)')) ($planStrings -join ' / ')
+$baseAssignments = @($scriptAst.FindAll({
+            param($n)
+            ($n -is [System.Management.Automation.Language.StringConstantExpressionAst] -or
+                $n -is [System.Management.Automation.Language.ExpandableStringExpressionAst]) -and
+            $n.Value -eq "CAMEL_TEST_BASE='`$planBaseSha' "
+        }, $true)).Count
+Check 'the base travels as a sha in an assignment' ($baseAssignments -eq 1) "$baseAssignments"
+$planSample = "cd `$R/ && CAMEL_TEST_RUN_NAME='r' CAMEL_TEST_BASE='abc' node scripts/test.js 'p' --jobs 8"
+Check 'the run-name shape still reads an assignment before the runner' ($planSample -match "CAMEL_TEST_RUN_NAME='[^']*' (\w+='[^']*' )*node ") $planSample
+$silentFallbacks = @($scriptAst.FindAll({
+            param($n)
+            $n -is [System.Management.Automation.Language.StringConstantExpressionAst] -and
+            $n.Value -like '*no base for change-scoped checks*'
+        }, $true)).Count
+Check 'a missing base says so instead of falling back silently' ($silentFallbacks -eq 1) "$silentFallbacks"
+
 # --- result ------------------------------------------------------------------
 Write-Host ''
 if (-not $Keep) { Remove-Item -Recurse -Force $scratch -ErrorAction SilentlyContinue }

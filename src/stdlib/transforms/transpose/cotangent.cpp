@@ -12,6 +12,7 @@
 #include "transpose.h"
 
 #include "camel/core/derivative.h"
+#include "camel/core/operator_table.h"
 #include "camel/core/tangent_space.h"
 #include "camel/core/type/composite/array.h"
 #include "camel/core/type/tree.h"
@@ -302,6 +303,32 @@ zeroOfSpaceOf(camel::runtime::GraphDraft &draft, Type *space, gc_node_ref_t shap
     const gc_node_ref_t zeros = draft.addOperNode(space, nullptr, registered->zerosLikeUri.c_str());
     draft.setNormInputs(zeros, std::span<const gc_node_ref_t>(&shapeFrom, 1));
     return zeros;
+}
+
+gc_node_ref_t zeroOfOpenRankSum(camel::runtime::GraphDraft &draft, Type *space) {
+    if (space == nullptr || space->code() != camel::core::type::TypeCode::Array) {
+        return rt::kInvalidNodeRef;
+    }
+    const auto *const arrayType = tt::as_ptr<camel::core::type::ArrayType>(space);
+    if (arrayType->elemType() == nullptr || !arrayType->extents().empty() ||
+        !camel::core::type::isFloatingScalar(arrayType->elemType()->code())) {
+        return rt::kInvalidNodeRef;
+    }
+    const camel::core::TangentSpace *element =
+        camel::core::DerivativeRegistry::instance().findTangentSpace(arrayType->elemType());
+    if (element == nullptr || !element->zero.has_value()) {
+        return rt::kInvalidNodeRef;
+    }
+    const gc_node_ref_t zero = draft.materializeStaticValue(
+        *element->zero,
+        arrayType->elemType(),
+        rt::kGCNodeFlagConstant);
+    // The rank-zero zero reads as the open-rank array it is by the entering: the operator a value
+    // takes to an array type of its element, which is not a conversion and cannot fault.
+    const gc_node_ref_t entered =
+        draft.addOperNode(space, nullptr, camel::core::constructedOperators().enter);
+    draft.setNormInputs(entered, std::span<const gc_node_ref_t>(&zero, 1));
+    return entered;
 }
 
 } // namespace camel::transforms

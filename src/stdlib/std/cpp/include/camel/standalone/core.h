@@ -28,6 +28,7 @@
 #include "camel/utils/big_stack_thread.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -236,7 +237,12 @@ template <typename Entry> int run(uint32_t translatedLimit, Entry &&entry) {
     recursionLimit = translatedLimit;
 
     int code = 0;
+    // CAMEL_TIME set: the wall time of the program's own `main` is written to standard error at
+    // exit (one line, `camel-time exec_ns=<n>`). Off by default.
+    const bool timed = std::getenv("CAMEL_TIME") != nullptr;
+    std::chrono::steady_clock::time_point began, ended;
     camel::utils::BigStackThread thread(detail::stackBytesFor(recursionLimit), [&] {
+        began = std::chrono::steady_clock::now();
         try {
             code = entry();
         } catch (const Fault &f) {
@@ -252,9 +258,14 @@ template <typename Entry> int run(uint32_t translatedLimit, Entry &&entry) {
         } catch (const ExitRequest &request) {
             code = request.code;
         }
+        ended = std::chrono::steady_clock::now();
     });
     thread.join();
     std::fflush(stdout);
+    if (timed) {
+        const auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(ended - began);
+        std::fprintf(stderr, "camel-time exec_ns=%lld\n", static_cast<long long>(ns.count()));
+    }
     return code;
 }
 

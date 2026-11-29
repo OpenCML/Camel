@@ -1,0 +1,29 @@
+/**
+ * A call of a function declared with `#vjp(rule)` under the library's `grad`.
+ *
+ * The declaration states the function's derivative (`10 * dy`, deliberately not the `2 * x * dy` of
+ * the body), and the library's transforms do not read that tag. Differentiating the body would answer
+ * 8.0 where the declaration says 20.0, so the call is refused by name. The engine's `grad` of the same
+ * program answers 20.0.
+ */
+
+import { vjp } from prelude
+import { grad } from vjp
+
+func scale_rule(x: float, dy: float) => float {
+    return 10.0 * dy
+}
+
+#vjp(scale_rule)
+func scale(x: float) => float {
+    return x * x
+}
+
+with <x: float>
+func through() => float {
+    return scale(x) * 2.0
+}
+
+func main() sync {
+    println(grad(through)<2.0>())
+}
