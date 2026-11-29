@@ -1,0 +1,40 @@
+{
+  "kind": "promotion",
+  "promotion": 91,
+  "tip": "9cde503babbf297897917d0b9d6e1bf46e626386",
+  "tier": "fast",
+  "reading_source": "merge batch",
+  "reading_commit": "9cde503babbf297897917d0b9d6e1bf46e626386",
+  "scope": "test/plans (the whole plan tree)",
+  "jobs": 8,
+  "measured_at": "2026-11-29T17:49:55.433Z",
+  "readings": {
+    "total": 7387,
+    "pass": 7358,
+    "fail": 4,
+    "skip": 22,
+    "known": 3
+  },
+  "comparison": {
+    "against": "2026-11-28-promotion-90-reds.tsv",
+    "new_reds": 0,
+    "vanished_reds": 129,
+    "red_names_file": "internal/reports/2026-11-30-promotion-91-reds.tsv"
+  },
+  "timeouts_rerun": {
+    "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
+    "promotion_reran_plans": false,
+    "count": 0,
+    "run_alone": true,
+    "limit_factor": 2,
+    "green": [],
+    "still_red_not_timeout": []
+  },
+  "red_table": "internal/reports/2026-11-30-promotion-91-reds.tsv",
+  "red_table_rows": 4,
+  "durations_file": "internal/reports/2026-11-30-promotion-91-durations.tsv",
+  "next_promotion_compares_against": "internal/reports/2026-11-30-promotion-91-reds.tsv",
+  "pushed_as": "develop",
+  "develop_before": "f93769cd12ebe8c9336f0deaead2a44da6f0edd0",
+  "pushed_develop_sha": "9cde503babbf297897917d0b9d6e1bf46e626386"
+}
