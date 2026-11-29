@@ -141,3 +141,16 @@ expect_exit = 0
 expect_stdout_contains = ["rows library=[[0.0, 0.0, 0.0], [8.0, 10.0, 12.0], [14.0, 16.0, 18.0], [0.0, 0.0, 0.0]]", "take library=[[0.0, 0.0, 0.0], [16.0, 20.0, 24.0], [0.0, 0.0, 0.0], [20.0, 22.0, 24.0]]", "slice_both_legs all_same=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.reshape_both_legs"
+desc = "A reshape through both legs, on a 3 x 4 array with a squared (non-uniform) seed: read as twelve numbers, a vector read as 4 x 3, and a target with a `-1`. The linear half of a reshape states the shape it came from (`reshape_stated`, a tensor operator like `take_stated`), and `reshape_stated_t` reshapes the cotangent back to it; the engine's rule answers the new operator too. `reshape_both_legs all_same=true` is the reading, and the first library array is printed so the squared seed is on the record."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_reshape_both_legs.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["flat library=[[2.0, 4.0, 6.0, 8.0], [10.0, 12.0, 14.0, 16.0], [18.0, 20.0, 22.0, 24.0]]", "reshape_both_legs all_same=true"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000

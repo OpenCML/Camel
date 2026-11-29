@@ -583,10 +583,10 @@ facd1562ced5e6f9 ok src/stdlib/time.cml
 6ae5ad8be3ee4eec ok src/stdlib/ckpt/signatures/ckpt.cml
 c219592077b5b712 no src/stdlib/nn/signatures/nn.cml
 b9b23c3234979dee ok src/stdlib/rulesets/int8.cml
-fe3fa8af2f336c88 ok src/stdlib/rulesets/jvp.cml
+21577e1431938460 ok src/stdlib/rulesets/jvp.cml
 8375a530eff268c4 ok src/stdlib/rulesets/probe_batch.cml
 7a11798394cc6e2c ok src/stdlib/rulesets/probe_missing.cml
-5202aec117184ffc ok src/stdlib/rulesets/transpose.cml
+15de929e7ca5907f ok src/stdlib/rulesets/transpose.cml
 aa0941df5af401ba ok src/stdlib/rulesets/vmap.cml
 0c368faaef090af5 no src/stdlib/tensor/signatures/tensor.cml
 aa2ab77afb6218d5 ok src/stdlib/tiles/signatures/tiles.cml
@@ -3186,6 +3186,7 @@ b29c2756730c406d ok test/cases/modules/autodiff/library_axis_reduction_flag_omit
 c671c6c19db095fe ok test/cases/modules/autodiff/library_function_value_recursion.cml
 96c5ef0202235911 ok test/cases/modules/autodiff/library_member_read_under_macro.cml
 142e0f4bb523ae1d ok test/cases/modules/autodiff/library_refuses_vjp_rule.cml
+c91b9cf37b507192 ok test/cases/modules/autodiff/library_reshape_both_legs.cml
 033023f3e779915d ok test/cases/modules/autodiff/library_reverse_nn.cml
 221db3dfff40a7ae ok test/cases/modules/autodiff/library_reverse_softmax_layer_norm_pow.cml
 fdba707946fae6b8 ok test/cases/modules/autodiff/library_reverse_sum_to.cml

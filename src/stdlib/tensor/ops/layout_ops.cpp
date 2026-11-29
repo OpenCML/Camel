@@ -17,6 +17,7 @@
 #include "catalog.h"
 #include "support.h"
 
+#include <algorithm>
 #include <array>
 #include <format>
 #include <span>
@@ -153,7 +154,23 @@ std::optional<Type *> reshapeInfer(const InferContext &ctx) {
 // the extents are checked against the tensor, so an answer is never built over a shape nobody verified.
 slot_t reshapeStatedKernel(ArgsView &with, ArgsView &norm, context::Context &ctx) {
     const std::vector<int64_t> extents = intListArg(norm, 2, "reshape_stated");
-    checkStatedExtents(tensorArg(norm, 0, true), extents, 0, "reshape_stated");
+    const Array *const input           = tensorArg(norm, 0, true);
+    // The reverse of a reshape states the *target* of the forward one as the shape of its own operand,
+    // and a target may carry the `-1` the operator fills in: such a word is checked by its rank and
+    // by the extents it does name, and the operator itself refuses a target that does not fit.
+    const bool filled = std::any_of(extents.begin(), extents.end(), [](int64_t e) { return e < 0; });
+    if (!filled) {
+        checkStatedExtents(input, extents, 0, "reshape_stated");
+    } else {
+        const auto actual = input->shapeVector();
+        bool fits         = actual.size() == extents.size();
+        for (size_t i = 0; fits && i < extents.size(); ++i) {
+            fits = extents[i] < 0 || extents[i] == actual[i];
+        }
+        if (!fits) {
+            reportShapeError("reshape_stated", "the stated extents do not fit the tensor's shape");
+        }
+    }
     return reshapeKernel(with, norm, ctx);
 }
 
