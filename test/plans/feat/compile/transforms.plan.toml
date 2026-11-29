@@ -351,12 +351,12 @@ timeout_ms = 8000
 # reversing a backward), so the case pins the value the tree can produce and says so in its comment.
 [[tests]]
 name = "vjp_loop_gradient.nvm"
-desc = "The library's gradient through a loop: `vjp(f)`/`grad(f)` at 3 for `f(x) = loop s = 0.0 for i in [1.0, 2.0, 3.0, 4.0] do s + x*x*i`. On paper `f(x) = 10x^2`, so the value is 90, the cotangent of `1.0` is `(60.0)`, the gradient 60, and the cotangent of `2.0` is 120 (a pullback is linear in its cotangent). The per-round weights 1,2,3,4 are the tape's own: a backward half that paired every round with one element would answer 24. The reading also pins the two halves: `split` carries `tape=4 invariants=1` and the transposed half reports `carried=1 ... answer=per-target`."
+desc = "The library's gradient through a loop: `vjp(f)`/`grad(f)` at 3 for `f(x) = loop s = 0.0 for i in [1.0, 2.0, 3.0, 4.0] do s + x*x*i`. On paper `f(x) = 10x^2`, so the value is 90, the cotangent of `1.0` is `(60.0)`, the gradient 60, and the cotangent of `2.0` is 120 (a pullback is linear in its cotangent). The per-round weights 1,2,3,4 are the tape's own: a backward half that paired every round with one element would answer 24. The reading also pins the two halves: `split` carries `tape=3 invariants=2` (`x * x` depends on no round, so it crosses the cut once and not once per round) and the transposed half reports `carried=1 ... answer=per-target`."
 kind = "behavior"
 case = "../../../cases/compile/transforms/vjp_loop_gradient.cml"
 args = ["--trace", "transforms", "${case}", "std::nvm"]
 expect_exit = 0
-expect_output_contains = ["REINTERP split function=jvp_of_f_at__first_with_as_param", "tape=4 invariants=1", "TRANSPOSE function=split_of_jvp_of_f_at__first_with_as_param_backward carried=1", "answer=per-target", "vjp_loop value=90.0", "(60.0)", "vjp_loop cotangent=60.0", "vjp_loop grad=60.0", "vjp_loop linear-in-ct=120.0"]
+expect_output_contains = ["REINTERP split function=jvp_of_f_at__first_with_as_param", "tape=3 invariants=2", "TRANSPOSE function=split_of_jvp_of_f_at__first_with_as_param_backward carried=1", "answer=per-target", "vjp_loop value=90.0", "(60.0)", "vjp_loop cotangent=60.0", "vjp_loop grad=60.0", "vjp_loop linear-in-ct=120.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000
 
