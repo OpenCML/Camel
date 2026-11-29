@@ -1171,14 +1171,14 @@ export rule jvp_slice::<T>(t: T[...], axis: int, start: int, end: int, step: int
 /// `slice(t, axis, start, end, step)`: the node with the mask left out, which is what the call form
 /// `slice(xs, 0, 0, 6, 2)` builds -- five words, and the kernel reads that as both bounds written
 /// (mask 3). Filed at five operands under the same name, the five words in the node's order.
-/// @example slice_five([1.0, 2.0, 3.0, 4.0, 5.0], 0, 0, 5, 2)    // [1.0, 3.0, 5.0]
+/// @example slice([1.0, 2.0, 3.0, 4.0, 5.0], 0, 0, 5, 2)    // [1.0, 3.0, 5.0]
 #op(':op/slice_sub')
-func slice_five::<T>(t: T[...], axis: int, start: int, end: int, step: int) => T[...] panic
+func slice::<T>(t: T[...], axis: int, start: int, end: int, step: int) => T[...] panic
 
 /// `d(slice(t, axis, start, end, step)) = slice(dt, ...)`: the same range of the tangent, with the
 /// mask the kernel reads for a missing one and the extents of `t` stated beside it.
 export rule jvp_slice_five::<T>(t: T[...], axis: int, start: int, end: int, step: int) {
-    slice_five(t, axis, start, end, step) => func (dt: T[...]) {
+    slice(t, axis, start, end, step) => func (dt: T[...]) {
         slice_stated(dt, axis, start, end, step, 3, shape(t))
     }
 }
