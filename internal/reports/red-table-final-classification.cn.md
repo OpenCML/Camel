@@ -1,5 +1,7 @@
 # 55 条红·最终判类汇总（收口表）
 
+**本表定版于 `ea06a49fd7`**；未定性的 5 条分别等：**整层读数 2 条**（`compile_bench.smoke`、`region_roots`）、**poison 不合并 2 条**、**`source_spelling` 归 Lead 1 条**。
+
 **口径**：标的物是 **`d01c5769b8` 尖端的 55 条 `status=fail`**（`summary.fail=55`，取自
 `D:\Projects\Camel\.git\camel-read\d01c5769b87ae837f1e278b24949f19d9784dd3d.summary.json` 的 `test_timings`）。
 **本表只汇总、不重新取证**：每条都指向已写的页与 sha；没有依据的写 **未定性（无人认领）**。
