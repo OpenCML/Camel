@@ -198,12 +198,21 @@ async function measure(file, entry) {
         const libraryCommand = commandFor(probe)
         const engine = await run(engineCommand.argv, engineCommand.env)
         const library = await run(libraryCommand.argv, libraryCommand.env)
+        // `std::macro` stops on some library derivatives with an internal error before the program
+        // runs, which hides what the library would answer. The same case is run once more without
+        // that pass, and the answer is kept as a second reading beside the refusal.
+        if (library.exit !== 0 && MACRO_DEFECT.test(library.stderr) && libraryCommand.argv.includes('std::macro')) {
+            const without = libraryCommand.argv.filter((w) => w !== 'std::macro')
+            library.withoutMacro = await run(without, libraryCommand.env)
+        }
         return { engine, library, pass: engineCommand.argv.filter((w) => w !== file).join(' ') }
     } finally {
         fs.rmSync(probe, { force: true })
         fs.rmSync(tmp, { recursive: true, force: true })
     }
 }
+
+const MACRO_DEFECT = /Pass 'std::macro' failed with an internal error/
 
 function classify(engine, library, want) {
     // The case is run as its plan runs it, so the engine's side is what the plan expects. A case whose
@@ -215,6 +224,14 @@ function classify(engine, library, want) {
     if (engineOk && libraryOk) {
         const c = compare(engine.stdout, library.stdout)
         return c.same ? { cls: 'same', cause: '', detail: '' } : { cls: c.kind, cause: '', detail: c.detail }
+    }
+    if (engineOk && library.withoutMacro) {
+        // The refusal is the pass's; what the library answers without it is the reading.
+        const bare = library.withoutMacro
+        if (bare.exit !== 0) return { cls: 'library-refuses', cause: causeOf(library), detail: `without std::macro: refuses: ${causeOf(bare)}` }
+        const c = compare(engine.stdout, bare.stdout)
+        if (c.same) return { cls: 'library-refuses', cause: causeOf(library), detail: 'without std::macro: same' }
+        return { cls: c.kind, cause: causeOf(library), detail: `without std::macro: ${c.detail}` }
     }
     if (engineOk) return { cls: 'library-refuses', cause: causeOf(library), detail: '' }
     if (libraryOk) return { cls: 'engine-refuses', cause: causeOf(engine), detail: '' }
