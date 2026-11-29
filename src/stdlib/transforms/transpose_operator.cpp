@@ -39,8 +39,12 @@ using camel::core::type::TypeCode;
 
 /// The type of `transpose(f)`: `(f: (float) => float) => (cotangent: float) => (float,)`. The call
 /// takes the cotangent of `f`'s result and answers one cotangent per parameter of `f` -- every
-/// parameter is a linear input, so the transposed function takes nothing
-/// else and a value the body needs is captured by the function that is transposed. The parameter is
+/// parameter is a linear input, so the transposed function takes nothing else, and a value the body
+/// needs is captured by the function that is transposed. **The one thing this type cannot say** is
+/// that a body reads one of its parameters' own values: that parameter takes a port when the member
+/// is built (`transpose/entry.cpp`), and this signature -- written from a type and no body -- has
+/// no room for it, so that build is refused by name (`ParameterValueNotPromised`) rather than
+/// called with one argument where the graph has two ports. The parameter is
 /// named, so the type prints the way the declaration writes it
 /// (`stdlib/signatures/transforms.cml`), and the two are one string.
 FunctionType *transposeOperatorSignature(FunctionType *function) {
@@ -180,6 +184,20 @@ std::string refusalSentence(const TransposeRefusal &refusal) {
         return position.empty()
                    ? "a parameter is never read by the body, so it answers no cotangent"
                    : position + " is never read by the body, so it answers no cotangent";
+    case TransposeRefusalCause::ParameterValueNotPromised:
+        // The member is the function the body makes it: it takes the parameter's value as a port.
+        // What is missing is the promise -- `transpose(f)` is typed from `f`'s type, and a type
+        // states no body, so the call site was told `(cotangent) => (cotangents)` and has no
+        // argument for the port. Saying "the law reads a value" here would name the law, which is
+        // fine; the edit is the call's shape, through a cut that writes the callee's type with the
+        // values in hand.
+        return (position.empty() ? std::string("the body")
+                                 : "the body reads the value of " + position + ", and") +
+               (position.empty() ? std::string(" reads") : std::string()) +
+               " a parameter's value, so its transpose takes that value as a port -- and the "
+               "operator's type, written from the function's type and no body, has no parameter "
+               "for it: take the cotangent through `vjp`, whose cut carries the value in its "
+               "backward half's closure";
     case TransposeRefusalCause::NeedsAValueOutsideTheClosure:
         return "the member reads a value that the transposed function does not carry in its "
                "closure, "
