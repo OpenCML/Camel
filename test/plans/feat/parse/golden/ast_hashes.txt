@@ -554,7 +554,7 @@ ff9eee9cbc6a4008 ok src/stdlib/math.cml
 aa719c221bb1ea80 ok src/stdlib/opt.cml
 49015cbc4407a506 ok src/stdlib/optim.cml
 cfd1905583789732 ok src/stdlib/para.cml
-a82098797df46210 ok src/stdlib/perf.cml
+19c668f2f6318a43 ok src/stdlib/perf.cml
 ede160d4ddecebef ok src/stdlib/prelude.cml
 0a2356410c7e5b3c ok src/stdlib/process.cml
 8f9a9b5b4701c251 ok src/stdlib/pyplot.cml
@@ -574,7 +574,7 @@ ed77c186d082145e ok src/stdlib/tensor.cml
 0163a9746312978e ok src/stdlib/test_support.cml
 a3ac49ac09dcaed1 ok src/stdlib/this.cml
 e5334eb76ce03465 ok src/stdlib/tiles.cml
-facd1562ced5e6f9 ok src/stdlib/time.cml
+8d39c9b59fcb803b ok src/stdlib/time.cml
 55a69df7d58bcf54 ok src/stdlib/transforms.cml
 52dc2227a3c3668e ok src/stdlib/tree.cml
 97cd75ab278a571b ok src/stdlib/types.cml
@@ -2310,6 +2310,8 @@ c88a7063f8c37555 ok test/cases/compile/var_closure/err_in_place_operator_on_a_ca
 09878e589f6cdb99 ok test/cases/compile/var_closure/ok_closure_in_loop_body.cml
 0765ecdd655523f0 ok test/cases/compile/var_closure/ok_generator_body_is_not_a_program_closure.cml
 ba52a245a3b5955a ok test/cases/compile/var_closure/ok_update_reads_captured.cml
+5a332c05c2bf95cd ok test/cases/compile/var_param_function/called_with_values.cml
+d0f850640423adb0 ok test/cases/compile/var_param_function/read_graphs.cml
 42eb70a58efbd845 ok test/cases/compile/when/applied.cml
 d608a6883b4df499 ok test/cases/compile/when/fold_broken_body.cml
 29eb01f28b3759af ok test/cases/compile/when/function_query.cml
@@ -4209,6 +4211,7 @@ fff71cfafcd2ae61 ok test/cases/opt/commit_checks/inline_two_reads.cml
 3c2aaf979a89286b ok test/cases/opt/commit_checks/loop_body_read.cml
 b70183465aeb1378 ok test/cases/opt/commit_checks/port_type.cml
 04e06cb129f0948f ok test/cases/opt/commit_checks/sibling_arm.cml
+47100cb1a72484e9 ok test/cases/opt/commit_checks/unedited_caller.cml
 e194ac11666ae0b0 ok test/cases/opt/cost/cost_choice.cml
 05a39d7c619af448 ok test/cases/opt/cxx_isolation/algebra_bound.cml
 97be72019c01ccf0 ok test/cases/opt/cxx_isolation/algebra_single_x.cml
@@ -4568,6 +4571,7 @@ dba0e7566d24e508 ok test/cases/runtime/fastvm_invoke/entry_answers_seven.cml
 d03197fa5c1a7ddd ok test/cases/runtime/jit_refusal/compiled_program.cml
 1620df04b3a2a0ee ok test/cases/runtime/oper_shape/cast_pair_conversion.cml
 4a7c569f464b09ab ok test/cases/runtime/oper_shape/two_forms_one_shape.cml
+f87e6a03a8933a4d ok test/cases/runtime/timed/measured_call.cml
 59b7eb78dac6f0af ok test/cases/showcase_s2/train_curve.cml
 c865e16892f38510 ok test/cases/smoke/core/fib10_pipeline.cml
 9b035fabea72a252 ok test/cases/smoke/core/prl_scheduler.cml
