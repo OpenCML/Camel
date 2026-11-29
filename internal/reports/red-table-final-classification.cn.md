@@ -58,8 +58,8 @@
 | 29 | modules.graph_outline / `outline_delivers_a_graph_the_bytecode_vm…` | **记录红**（golden `new_id`） | 不会 | 本笔 §4 | 期望 `new_id=81`、实得 `82`；与 #28 同因 | 归 golden 所有者 |
 | 30 | tools.grammar / `grammar.tables` | **坏门** | 不会 | **M** `d7ffd6899b` | 脚本已删 | — |
 | 31 | tools.grammar / `grammar.files` | **坏门** | 不会 | **M** `d7ffd6899b` | 同上 | — |
-| 32 | exemplars / `02_branch_shape_contract` | 未定性（**要什么读数**：单跑 `exemplars` plan 取该条 `[INFO]`） | — | — | — | — |
-| 33 | exemplars / `05_effect_order` | 未定性（**要什么读数**：同上） | — | — | — | — |
+| 32 | exemplars / `02_branch_shape_contract` | **记录红**（golden `/dump` 的 span） | 不会 | 本笔 §6 | 三个子检 `ok`、`/dump` 的期望行不符 | 归 golden 所有者 |
+| 33 | exemplars / `05_effect_order` | **记录红**（golden `/dump` 的 span） | 不会 | 本笔 §6 | `nvm/fvm/simplified` 三个子检 `ok`、`/dump` 不符 | 归 golden 所有者 |
 | 34 | examples / `case_study.drop_print.nvm` | **缺功能** | 不会 | **Q** `3170e0b958` | 输出 0 字符 | — |
 | 35 | examples / `case_study.drop_print.fvm` | **缺功能** | 不会 | **Q** `3170e0b958` | 同上 | — |
 | 36 | examples / `case_study.drop_print.jit` | **缺功能** | 不会 | **Q** `3170e0b958` | 同上 | — |
@@ -86,8 +86,8 @@
 ## 表尾三个数（只统计已定性的）
 
 - **真缺陷 5**（#2、#11、#41、#49、**#39**）
-- **记录红 15**（#4、#5、#7、#8、#9、#12、#13、#14、#15、#17、#22、#23、**#26、#27、#29**）
-- **其余 35** = 缺功能 21 + 量具 1（#3）+ 坏门 3（#30、#31、#55）+ 已修未合 2（#1、#16）+ 豁免不修 1（#28）+ **未定性 7**（#6、#24、#25、#32、#33、#38、#40）
+- **记录红 17**（#4、#5、#7、#8、#9、#12、#13、#14、#15、#17、#22、#23、#26、#27、#29、**#32、#33**）
+- **其余 33** = 缺功能 21 + 量具 1（#3）+ 坏门 3（#30、#31、#55）+ 已修未合 2（#1、#16）+ 豁免不修 1（#28）+ **未定性 5**（#6（归 Lead）、#24、#25（poison，无读数不合并）、#38、#40（**等整层读数**））
 
 ## 重复归因冲突
 
@@ -143,3 +143,25 @@ Error: the graph changed beyond the module name: normalized sha256 7a53cf63b9deb
 
 ### 仍旧"要什么读数"的 7 行
 #6（归 Lead，元层/`src/`）、#24/#25（poison，无读数不合并）、#32/#33（`exemplars` 两条，待单跑）、#38（`compile_bench.smoke`，等整层）、#40（`region_roots`，等整层 gauge）。
+### §6 `exemplars` 的 `02` 与 `05`（#32/#33）：两条都红在 `/dump` 的期望行
+
+```
+[FAIL] 02_branch_shape_contract                             317.08 ms
+[INFO] expected exit 0, got exit 1
+[stdout] FAIL 02_branch_shape_contract/dump
+[stdout]        expected: "        N15 [label=\"0\", type=\"DATA\", origin=<ORIGIN>, span=\"18:11-18:12\", srcfile=\"internal/exemplars/02_branch_shape_contract/program.cml\", value_type=\"int\"];"
+[stdout] ok   02_branch_shape_contract/true-arm
+[stdout] ok   02_branch_shape_contract/false-arm
+
+[FAIL] 05_effect_order                                      698.11 ms
+[INFO] expected exit 0, got exit 1
+[stdout] ok   05_effect_order/nvm
+[stdout] ok   05_effect_order/fvm
+[stdout] ok   05_effect_order/simplified
+[stdout] FAIL 05_effect_order/dump
+[SUMMARY] total: 8, pass: 4, fail: 3, known failures: 1
+```
+
+⇒ **两条都是记录红（golden 的 `/dump` 期望行过期）**：`02` 的三个子检里 `true-arm`/`false-arm` 都 `ok`、只有 `/dump` 的 DOT 行不符；
+`05` 的三个子检 `nvm`/`fvm`/`simplified` 全 `ok`、只有 `/dump` 不符。**产品行为未变**，差的是一条 DOT 行的 span/serialize。
+**会不会自己消失**：**不会**——归 golden 所有者，`--update-golden` 或改期望行。
