@@ -71,3 +71,22 @@ if (firstCall && requestIsReachable(programOfGraph(ctx, root), root)) {
 ## 5. 一条读数的边界
 
 派工里那条红来自另一条车道的读数；**在这棵树上我复现到的形状是"遍式用法被拒、库式用法绿"**。若那条车道的红是**计划跑出来的**（即 `args` 里点了 `onnx::export_model`），那它的红与我这里复现的是同一句、同一个产出点；若它只是探针式调用，则**它不构成计划里的红**——两种情形的读数都在上面，不需要重跑。
+## 6. 判词建议：**"点名遍"这一形态该不该支持把请求写在 `main` 里？**
+
+页前面证明了差异的机制，这一节给一句可直接引用的取舍。两条路各自要改哪里、代价是什么，都写明；**这页不替作者选，只把选择摆平**。
+
+### 甲：**该支持**——把前置条件从"入口图里没有调用"换成"入口图里没有**无法穿透的**调用"
+
+- **要改什么**：`src/stdlib/onnx/passes/export.cpp:650` 的 `firstCall && requestIsReachable(...)` 一句。现在的判是"入口图里有节点是 `Func`/`Call` ⇒ 拒"；换成"入口图里有调用**并且这条调用挡不住请求**（既不是通往请求的那条链，也不可被图改写穿透）⇒ 才拒"。同处的 `callLeadingToRequest`/`explainCallLeft` 已经是"顺着调用找请求"的形状，判据可以复用。
+- **理由**：`__root__` 调 `main` 是**语言规定的入口形状**，不是程序写法问题；遍历一遍图就知道 `main` 里有没有请求。要求"把 `main` inline 进根图"是把入口本身折进根图——**没有遍该做这件事**，所以现判据对一整类程序不可满足。
+- **代价**：判据要从"看有没有调用节点"变成"看调用后面有没有请求"，`refused` 的那句话也要跟着改（它现在把原因指向 inline）；还要加两条用例：请求写在 `main` 里（应绿）、请求写在别的函数里而入口只调它（这才是真正该拒的形状）。
+
+### 乙：**不该支持**——`docs/` 写明"点名遍的用法要求请求在根图里"
+
+- **要改什么**：`docs/` 里讲 pass 用法的那一节（`docs/cli.md`「Pass parameters」附近与 onnx 导出那一节）加一句：*把 `onnx::export_model` 当遍点名时，`export_model` 请求必须直接出现在入口图里；写在 `main` 里的请求请用库调用式 `export_model<…>(…)` 配 `std::macro`。*
+- **理由**：现有计划全部用库调用式，点名遍是给工具链/探针用的；把两种用法明确分开，比让 pass 去理解入口结构便宜。
+- **代价**：**拒绝语现在指错了原因**（"call to 'main' that was not inlined"——读者会去查 inline，而真正的原因是"请求在 `main` 里"）。至少要把 `:657-661` 那句改成"the request is inside 'main'; name the pass form only for programs whose request sits in the entry graph, or use the library form"。
+
+### 一句话建议（供作者裁）
+
+**判据两条路都能立，但无论选哪条，`src/stdlib/onnx/passes/export.cpp:657-661` 那句拒绝语都要改**——它现在把"请求写在 `main` 里"说成"有一条 `main` 调用没被 inline"，而后半句是**误导**：inline 不是这里缺的东西（`std::opt` 加不加读数一样，见 §3）。倾向甲，因为 `__root__` 调 `main` 是入口形状而不是作者写法，判据对着它拒等于对**全类**程序拒。
