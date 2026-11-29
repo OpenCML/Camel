@@ -21,10 +21,16 @@ refs=$(cat)
 printf '%s\n' "$refs" | sh "$top/scripts/hooks/pre-push" "$@" || exit $?
 
 if sh "$top/scripts/hooks/pre-push" --is-project-remote "${2:-}" </dev/null; then
-    # A push is judged on the lines it adds: the diff from what the remote has to what is sent, so a
-    # push is refused for the traces it writes and not for the ones the tree already held. The tree
-    # is named, not inherited: a hook's directory is whatever git gave it, and `top` is the worktree
-    # resolved above. A push that only deletes refs sends no commit and has nothing to read.
+    # A push is judged on the lines it adds: what no remote-tracking ref already holds, so a push is
+    # refused for the traces it writes and not for the ones the tree already held. Which commits
+    # those are is decided by `scripts/hooks/pre-push --judge-range`, beside the test that
+    # recognises the remote, and the checker is given exactly that range: read from the tip the
+    # remote held, a release merge that fast-forwards a branch over a long-lived line of work would
+    # refuse the push for comments that have been public for weeks. A push that adds no commit says
+    # `nothing judged` on its own line, because a check that did not run must not read like one that
+    # passed. The tree is named, not inherited: a hook's directory is whatever git gave it, and
+    # `top` is the worktree resolved above. A push that only deletes refs sends no commit and has
+    # nothing to read.
     status=0
     while IFS=' ' read -r local_ref local_sha remote_ref remote_sha; do
         [ -n "${local_sha:-}" ] || continue
@@ -33,27 +39,20 @@ if sh "$top/scripts/hooks/pre-push" --is-project-remote "${2:-}" </dev/null; the
             *[!0]*) : ;;
             *) continue ;;
         esac
-        base="${remote_sha:-}"
-        case "$base" in
-            '' | *[!0]*) : ;;
-            *) base='' ;;
-        esac
-        # A remote tip this clone does not hold cannot be diffed against; it is read like a new ref.
-        if [ -n "$base" ] && ! git cat-file -e "$base^{commit}" 2>/dev/null; then
-            base=''
+        # `set -e` is what these hooks run under, so the status of the range is read where it is
+        # produced: an assignment that fails would end the push with no line saying why.
+        if range=$(sh "$top/scripts/hooks/pre-push" --judge-range "$local_sha" "${remote_sha:-}"); then
+            node "$top/scripts/check-process-traces.mjs" --root "$top" --range "$range" || status=1
+            continue
+        else
+            judged=$?
         fi
-        if [ -z "$base" ]; then
-            # A new ref: what it adds is what no remote-tracking ref already has, measured from the
-            # nearest commit that one has. A ref that adds no commit reads an empty range.
-            fresh=$(git rev-list --boundary "$local_sha" --not --remotes 2>/dev/null)
-            if printf '%s\n' "$fresh" | grep -qv -e '^-' -e '^$'; then
-                base=$(printf '%s\n' "$fresh" | sed -n 's/^-//p' | head -n 1)
-                [ -n "$base" ] || base='4b825dc642cb6eb9a060e54bf8d69288fbee4904'
-            else
-                base="$local_sha"
-            fi
+        if [ "$judged" -eq 1 ]; then
+            echo "process-traces: $local_ref adds no commit no remote holds; nothing judged"
+            continue
         fi
-        node "$top/scripts/check-process-traces.mjs" --root "$top" --range "$base..$local_sha" || status=1
+        echo "process-traces: $local_ref refused: its commits could not be read" >&2
+        status=1
     done <<EOF
 $refs
 EOF

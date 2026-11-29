@@ -11,6 +11,12 @@
  * already held does not refuse it, a trace it writes does -- a date of any year, and a bare hash
  * that names a commit of the repository. Hex that names no commit and a constant written in code
  * are not traces. A push that only deletes a ref sends no commit and runs no checker.
+ *
+ * What a push adds is the commits no remote holds, not the commits the target ref did not have: a
+ * release merge fast-forwards a branch over a line of work that is already published under another
+ * name, and read from the tip that branch held, every one of those commits looks written again.
+ * That push is judged on nothing and says so; a commit written on top of published history is still
+ * judged, and still refused when it carries a trace.
  */
 import { execFileSync, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -103,6 +109,31 @@ function push(fx, source, remote, url, line = null) {
     return { status: run.status, text: `${run.stdout ?? ''}${run.stderr ?? ''}` }
 }
 
+/**
+ * Publishes the fixture's current tip to a bare repository under the remote name `gh`, so its
+ * commits are reachable from a remote-tracking ref. The hook recognises the project's remote by the
+ * URL git hands it, so the fixture pushes to a local path while the refs line names that URL.
+ */
+function publish(fx) {
+    const bare = fs.mkdtempSync(path.join(os.tmpdir(), 'push-trace-remote-'))
+    git(bare, 'init', '--quiet', '--bare')
+    git(fx.dir, 'remote', 'add', 'gh', bare)
+    git(fx.dir, 'push', '--quiet', 'gh', 'HEAD:refs/heads/x')
+    return bare
+}
+
+/** Runs the hook for a refs line written here, without making a commit. */
+function hook(fx, refs) {
+    const run = spawnSync(shell.sh, ['-e', '.husky/pre-push', 'gh', project], {
+        cwd: fx.dir,
+        env,
+        input: `${refs}\n`,
+        encoding: 'utf8',
+        timeout: 60000,
+    })
+    return { status: run.status, text: `${run.stdout ?? ''}${run.stderr ?? ''}` }
+}
+
 let checks = 0
 let failed = 0
 function check(name, ok, detail = '') {
@@ -167,6 +198,52 @@ try {
         `(delete) ${zeros} refs/heads/x ${zeros}`,
         (t) => !/scanned|process traces/.test(t),
     )
+
+    // What a push adds is measured against every remote-tracking ref, not against the tip the target
+    // ref held: a branch fast-forwarded over published history adds no line of its own, and a commit
+    // written on top of that history is still judged on the lines it writes.
+    {
+        const fx = fixture(cleanBase)
+        dir.push(fx.dir)
+        dir.push(publish(fx))
+        const overPublished = hook(fx, `refs/heads/release ${fx.base} refs/heads/release ${zeros}`)
+        check(
+            'a fast-forward over published commits is not read as new lines',
+            overPublished.status === 0 && /nothing judged/.test(overPublished.text) && !/scanned/.test(overPublished.text),
+            `exit ${overPublished.status}: ${overPublished.text.trim().slice(0, 300)}`,
+        )
+        const sameCommit = hook(fx, `refs/heads/x ${fx.base} refs/heads/x ${fx.base}`)
+        check(
+            'a ref updated to the commit the remote already holds has nothing to read',
+            sameCommit.status === 0 && /nothing judged/.test(sameCommit.text),
+            `exit ${sameCommit.status}: ${sameCommit.text.trim().slice(0, 300)}`,
+        )
+    }
+    {
+        const fx = fixture(cleanBase)
+        dir.push(fx.dir)
+        dir.push(publish(fx))
+        put(fx.dir, 'src/a.c', `${cleanBase}int other(void) { return 1; }\n`)
+        git(fx.dir, 'add', '-A')
+        git(fx.dir, 'commit', '--quiet', '-m', 'change')
+        const clean = git(fx.dir, 'rev-parse', 'HEAD')
+        const readClean = hook(fx, `refs/heads/x ${clean} refs/heads/x ${fx.base}`)
+        check(
+            'a commit on top of published history is judged, and passes when it is clean',
+            readClean.status === 0 && /scanned/.test(readClean.text) && !/nothing judged/.test(readClean.text),
+            `exit ${readClean.status}: ${readClean.text.trim().slice(0, 300)}`,
+        )
+        put(fx.dir, 'src/a.c', `${cleanBase}${note(`Held on ${stamp(2026)}.`)}int third(void) { return 2; }\n`)
+        git(fx.dir, 'add', '-A')
+        git(fx.dir, 'commit', '--quiet', '-m', 'change')
+        const traced = git(fx.dir, 'rev-parse', 'HEAD')
+        const readTraced = hook(fx, `refs/heads/x ${traced} refs/heads/x ${clean}`)
+        check(
+            'a trace written on top of published history is still refused',
+            readTraced.status === 1 && /scanned/.test(readTraced.text) && /Held on/.test(readTraced.text),
+            `exit ${readTraced.status}: ${readTraced.text.trim().slice(0, 300)}`,
+        )
+    }
 } finally {
     for (const one of dir) fs.rmSync(one, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
 }
