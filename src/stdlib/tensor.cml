@@ -136,6 +136,19 @@ export func pick_at::<T>(t: T[...], position: int, length: int) => T
 /// @example sum_stated([1.0, 2.0, 3.0] as float[], [3])    // 6.0
 export func sum_stated::<T>(t: T[...], extents: int[]) => T when is_numeric::<T>()
 
+/// `concat`, with the extents of both parts stated: `concat_stated(a, b, axis, extents_a, extents_b)` is
+/// `concat<axis>(a, b)`, and the two lists are the parts' shapes.
+///
+/// The value is that concat. A concat forgets how long each part was along the axis, and its adjoint
+/// hands each part the slice of the cotangent its length selects, so `rulesets.transpose`'s
+/// `concat_stated_t` reads the lists and nothing of the parts.
+/// @pure
+/// @fails fault `RuntimeError` when a list disagrees with its tensor's shape, or the parts do not fit
+/// along the axis
+/// @example concat_stated([1.0, 2.0] as float[2], [3.0] as float[1], 0, [2], [1])    // [1.0, 2.0, 3.0]
+export func concat_stated::<T>(a: T[...], b: T[...], axis: int, extents_a: int[], extents_b: int[]) => T[...]
+    when is_numeric::<T>()
+
 /// `reshape`, with the extents of the operand stated beside the target:
 /// `reshape_stated(t, shape, extents)` is `reshape<shape>(t)`, and `extents` is the shape of `t`.
 ///

@@ -284,6 +284,18 @@ std::optional<Type *> concatInfer(const InferContext &ctx) {
     return tensorOf(dtype, out);
 }
 
+// concat_stated(a, b, axis, extents_a, extents_b): `concat`, with the extents of both parts stated.
+//
+// A concat forgets how long each part was along the axis, and its adjoint hands each part the slice of
+// the cotangent its length selects, so the forward half states both shapes (`rulesets.jvp`'s
+// `jvp_concat` passes `shape(a)` and `shape(b)`) and `rulesets.transpose`'s `concat_stated_t` reads them
+// and nothing of the parts. The value is `concat`'s, and both lists are checked against their tensors.
+slot_t concatStatedKernel(ArgsView &with, ArgsView &norm, context::Context &ctx) {
+    checkStatedExtents(tensorArg(norm, 0, true), intListArg(norm, 3, "concat_stated"), 0, "concat_stated");
+    checkStatedExtents(tensorArg(norm, 1, true), intListArg(norm, 4, "concat_stated"), 0, "concat_stated");
+    return concatKernel(with, norm, ctx);
+}
+
 // ---------------------------------------------------------------- take / one_hot
 
 // The slice has one owner: the core's own node `:op/slice_sub`, which answers `t[a:b:s]` and the
@@ -576,6 +588,15 @@ void concatVjp(VjpBuilder &b, const VjpCall &call) {
     }
 }
 
+// concat_stated(a, b, axis, extents_a, extents_b): the adjoint of the concat it states, which reads the
+// first three words and ignores the two lists.
+void concatStatedVjp(VjpBuilder &b, const VjpCall &call) {
+    requireVjpInputs(call, 5, 5);
+    VjpCall concat = call;
+    concat.inputs  = call.inputs.first(3);
+    concatVjp(b, concat);
+}
+
 // take(t, indices): rows are selected with repetition, so the reverse scatters dy back and
 // sums where an index repeats. The indices take no gradient.
 void takeVjp(VjpBuilder &b, const VjpCall &call) {
@@ -857,6 +878,20 @@ std::vector<OpDef> layoutOps() {
             .ordinaryParams = 2});
     defs.push_back(
         OpDef{
+            .name    = "concat_stated",
+            .exports = {"concat_stated"},
+            .params =
+                {{"a", ParamKind::TensorLike},
+                 {"b", ParamKind::TensorLike},
+                 {"axis", ParamKind::Int},
+                 {"extents_a", ParamKind::IntArray},
+                 {"extents_b", ParamKind::IntArray}},
+            .resultDoc = "float[...]",
+            .infer     = concatInfer,
+            .kernel    = &concatStatedKernel,
+            .traits    = {}});
+    defs.push_back(
+        OpDef{
             .name      = "take",
             .exports   = {"take"},
             .params    = {{"t", ParamKind::Tensor}, {"indices", ParamKind::TensorLike}},
@@ -946,6 +981,7 @@ std::vector<OpDef> layoutOps() {
     setVjp(defs, "unsqueeze", &reshapeLikeVjp);
     setVjp(defs, "permute", &permuteVjp);
     setVjp(defs, "concat", &concatVjp);
+    setVjp(defs, "concat_stated", &concatStatedVjp);
     setVjp(defs, "take", &takeVjp);
     setVjp(defs, "shape", &camel::core::noGradient);
     // The subscript forms are differentiated by the same rule as the calls they name: the
