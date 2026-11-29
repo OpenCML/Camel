@@ -1735,6 +1735,14 @@ bool FastVMSchedPass::ensureJitCodeFor(
     if (graph == nullptr) {
         return false;
     }
+    // A back end whose policy is `Disabled` (`std::fvm`) has no JIT state prepared, so a compile here
+    // is a compile against a site that was never set up: it faults, and a fault has no position, so
+    // it cannot be reported the way a refusal can -- it takes down the walk that asked. The question
+    // this answers is "can this run compiled now", and of a back end that never compiles the answer
+    // is no, in the same named refusal a version the back end refused comes back as.
+    if (!jitEnabled()) {
+        return false;
+    }
     if (hasJitCodeFor(graph)) {
         return true;
     }
