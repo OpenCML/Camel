@@ -163,10 +163,10 @@ void synchronise(std::string_view what);
 /// A module compiled code on the device at run time (NVRTC): `what` is the unit, `ns` the time.
 void deviceCompile(std::string_view what, uint64_t ns);
 
-/// Work of the runtime that is not an operator call but costs time, one row of the operator table
-/// per `name` (`exec:plan`, `fvm:bytecode`): `calls` and `total` count the spans, and the row
-/// carries no allocation figures. The time is not part of "time inside operator calls", whose
-/// total counts operators only. Recorded only while the session is on.
+/// Work of the runtime that is not an operator call but costs time, one line of the report's phases
+/// section per `name` (`exec:plan`, `fvm:bytecode`), apart from the operator table: it counts the
+/// spans and their time, and is no operator execution, so it is in none of the operator counts or
+/// in "time inside operator calls". Recorded only while the session is on.
 void phaseTime(std::string_view name, uint64_t ns);
 
 /// Times its own lifetime as one `phaseTime` span of `name`; does nothing while the session is off.

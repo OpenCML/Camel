@@ -486,18 +486,14 @@ struct Row {
 /// the two paths the call belongs to, which is what the report is for.
 std::string deviceOf(const std::string &uri);
 
+std::vector<PhaseStat> phaseRows() {
+    std::lock_guard lock(gMutex);
+    return gPhases;
+}
+
 std::vector<Row> operatorRows() {
     std::vector<Row> rows;
     rows.reserve(gTimedCount);
-    {
-        std::lock_guard lock(gMutex);
-        for (const PhaseStat &phase : gPhases) {
-            if (phase.calls != 0) {
-                rows.push_back(Row{
-                    phase.name, "cpu", phase.calls, phase.ns, phase.firstNs, 0, 0, 0, 0});
-            }
-        }
-    }
     for (size_t i = 0; i < gTimedCount; ++i) {
         const TimedOperator &entry = gTimed[i];
         const uint64_t calls       = entry.calls.load(std::memory_order_relaxed);
@@ -1216,6 +1212,21 @@ void reportText(std::ostream &os, const ReportOptions &options) {
         os << std::format("  ... {} more operator(s)\n", rows.size() - shown);
     }
 
+    if (const std::vector<PhaseStat> phases = phaseRows(); !phases.empty()) {
+        os << "
+phases - runtime work that is not an operator call (spans, total, first)
+";
+        for (const PhaseStat &phase : phases) {
+            os << std::format(
+                "  {:<28} {:>10} {:>12} {:>12}
+",
+                phase.name,
+                phase.calls,
+                formatDuration(phase.ns),
+                formatDuration(phase.firstNs));
+        }
+    }
+
     if (!groupRows.empty()) {
         // A group is not an operator: this table says what its kernel cost and what it stood for,
         // where the operator table cannot (profile.h). Its members' rows would claim calls that
@@ -1487,7 +1498,21 @@ std::string reportJson(const ReportOptions &options) {
                 groups[i].runs * groups[i].members.size());
         }
     }
-    json += "],\"hints\":[";
+    json += "]";
+    if (const std::vector<PhaseStat> phases = phaseRows(); !phases.empty()) {
+        json += ",\"phases\":[";
+        for (size_t i = 0; i < phases.size(); ++i) {
+            json += std::format(
+                "{}{{\"name\":\"{}\",\"spans\":{},\"ns\":{},\"first_ns\":{}}}",
+                i == 0 ? "" : ",",
+                phases[i].name,
+                phases[i].calls,
+                phases[i].ns,
+                phases[i].firstNs);
+        }
+        json += "]";
+    }
+    json += ",\"hints\":[";
     const std::vector<HostLoopHint> loopHints = hints();
     for (size_t i = 0; i < loopHints.size(); ++i) {
         json += std::format(

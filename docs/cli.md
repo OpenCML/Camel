@@ -384,7 +384,7 @@ What the report holds:
   the mean of the calls after it, the share of the operator time, and the allocation part of the
   row (see below). The first call is printed apart because it pays one-time setup (a thread pool,
   a region compiled by NVRTC); a mean that mixes it in says nothing about a step.
-- **Plans and bytecode.** Two rows of the same table are not operators: `exec:plan`, the computation of the execution-plan fact of a graph version (once per version a back end runs), and `fvm:bytecode`, the compilation of graph versions to bytecode by `std::fvm` (the program's graphs at the start, and each version made while the program runs, on its first call). Their calls and times are in the row; they carry no allocation figures, and their time is not counted in "time inside operator calls"
+- **Plans and bytecode.** Two entries of the phases section (text: `phases`; JSON: `phases`, with `spans`, `ns`, `first_ns`), apart from the operator table and printed only when one ran, are not operators: `exec:plan`, the computation of the execution-plan fact of a graph version (once per version a back end runs), and `fvm:bytecode`, the compilation of graph versions to bytecode by `std::fvm` (the program's graphs at the start, and each version made while the program runs, on its first call). Their spans and times are in the entry; they are in no operator count, and their time is not counted in "time inside operator calls"
 - **Allocations.** The same rows carry what the Camel allocators did during the call: the time
   spent inside them (and its share of the row), the number of allocation calls, how many of them
   were data blocks, and the payload bytes those blocks asked for. An aggregate row above the

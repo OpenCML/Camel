@@ -59,10 +59,10 @@ assert(input.exit_code === 0, `unexpected exit ${input.exit_code}`)
 }
 """
 
-# The two rows of the operator table that are not operators.
+# The two phases of the report that are not operators.
 [[tests]]
 name = "cost_probes.timer_rows_fvm"
-desc = "Under std::fvm the report has a row for the plans computed and one for the graph versions compiled to bytecode, each with at least one call and a time."
+desc = "Under std::fvm the report has a phases line for the plans computed and one for the graph versions compiled to bytecode, each with at least one span and a time."
 case = "../../../cases/opt/commit_checks/fold_function_type.cml"
 args = ["${case}", "std::profile top=0 hints=false", "std::fvm"]
 expect_exit = "script"
@@ -70,8 +70,8 @@ verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout
 for (const name of ['exec:plan', 'fvm:bytecode']) {
-  const m = new RegExp('^\\s+cpu\\s+' + name + '\\s+([0-9]+)\\s+([0-9.]+) (ns|µs|ms|s)', 'm').exec(out)
-  assert(m !== null, `no ${name} row in: ${out}`)
+  const m = new RegExp('^\\s+' + name + '\\s+([0-9]+)\\s+([0-9.]+) (ns|µs|ms|s)', 'm').exec(out)
+  assert(m !== null, `no ${name} phase in: ${out}`)
   assert(Number(m[1]) >= 1, `${name} has no calls`)
   assert(Number(m[2]) >= 0, `${name} has a negative time`)
 }
@@ -80,14 +80,14 @@ for (const name of ['exec:plan', 'fvm:bytecode']) {
 
 [[tests]]
 name = "cost_probes.timer_rows_nvm"
-desc = "Under std::nvm the plan row is there and the bytecode row is not: the node interpreter compiles nothing."
+desc = "Under std::nvm the plan phase is there and the bytecode phase is not: the node interpreter compiles nothing."
 case = "../../../cases/opt/commit_checks/fold_function_type.cml"
 args = ["${case}", "std::profile top=0 hints=false", "std::nvm"]
 expect_exit = "script"
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout
-assert(/^\s+cpu\s+exec:plan\s+[0-9]+/m.test(out), `no exec:plan row in: ${out}`)
-assert(!out.includes('fvm:bytecode'), 'a bytecode row under std::nvm')
+assert(/^\s+exec:plan\s+[0-9]+/m.test(out), `no exec:plan phase in: ${out}`)
+assert(!out.includes('fvm:bytecode'), 'a bytecode phase under std::nvm')
 }
 """
