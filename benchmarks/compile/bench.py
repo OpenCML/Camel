@@ -310,6 +310,7 @@ def stdlib_declaration(name: str) -> Optional[Path]:
         REPO / "lib" / tail / f"{tail}.cml",  # lib/<module>/<module>.cml, beside its C++
         REPO / "lib" / "std" / f"{tail}.cml",  # the core's own files: lib/std/std.cml, prelude.cml
         REPO.joinpath("stdlib", *parts[:-1], f"{tail}.cml"),  # the flat library before the move
+        REPO / "src" / "stdlib" / f"{tail}.cml",  # src/stdlib/<module>.cml, the library after the move
     ]
     for candidate in candidates:
         if candidate.is_file():
