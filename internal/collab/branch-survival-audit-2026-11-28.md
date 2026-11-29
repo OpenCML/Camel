@@ -38,11 +38,18 @@
 - `lane/index-axis`：唯一独有提交 `e46300eb77` 2026-11-28 07:10:58
   "compile: a subscript axis one dimension too far is refused where the call is built"；
   `upstream=origin/integration`、`unpushed=1`。**判决：仍在推进（刚做完，等合）**，behind 只 29，换底成本低。
+  **核于 `ddb4fb24db`（2026-11-29，只读）：已合** —— `git log origin/integration --oneline --grep='index-axis'`
+  得 `7b96a0690e Merge lane/index-axis into integration`，内容落成 `b5e28ad7dc`（"compile: a subscript axis
+  one dimension too far is refused where the call is built"，与 `e46300eb77` 同一句 subject）；枝
+  `lane/index-axis` 已不在任何 ref 上（`git for-each-ref` 无此名）⇒ 上面"仍在推进、等合"是 2026-11-28 的现场。
 - `lane/editview-commit`：最后两笔 `67e8e99da6` 07:52:23
   "graph: an effect qualifier does not split the draft type"、`36718a6bcd` 07:36:15
   "test: the two graph-pass libraries that commit a draft take the draft"；**无 upstream** ⇒ 16 笔只在本地。
   **判决：仍在推进**，且 07:52 那一笔看起来正是 `D-1128-59`
   （"effect qualifier 不该把 draft 类型劈开"）要的修法，进合并批前该让 59 的负责人先看它。
+  **核于 `ddb4fb24db`（2026-11-29，只读）：已合** —— `67e8e99da6` 与 `36718a6bcd` 都是 `origin/integration`
+  的祖先（`git merge-base --is-ancestor`），`archive/editview-commit-20261128`（`e0e28a7570`）也在；本地 refs 上
+  `lane/editview-commit` 已不在（`refs/heads/review/editview-commit` 是另一条、停在 2026-11-27 `a5c29944d5`）。
 
 ## 一句
 

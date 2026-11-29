@@ -1,5 +1,7 @@
 # 交接：`lane/editview-commit @ ce14a0e31a` —— 类型有了、提交语义还没有
 
+**状态（核于 `ddb4fb24db`，2026-11-29，只读）：本页记的是 2026-11-28 的现场，那一枝后来进了 integration** —— `67e8e99da6`（"graph: an effect qualifier does not split the draft type"）与 `36718a6bcd`（"test: the two graph-pass libraries that commit a draft take the draft"）都是 `origin/integration` 的祖先，`archive/editview-commit-20261128`（`e0e28a7570`）也是 ⇒ 下面"判不可合"不是今天的结论。那 6 条红今天还红不红**未核；要核得跑 `test/plans/probe/editview.plan.toml`（约 3 分钟）**。
+
 `task-389` 接手第一眼要看的就是这一页。枝 `lane/editview-commit` 已经换底到 `origin/integration = 2df5a3d156`，**8 笔保留、2 笔 skip**，`ahead 8 / behind 0`、`status` 空。**判不可合**：`editview` 计划上新增 6 条红，全是"块值 = 提交产物、故障在边界内"那一族。
 
 ## 一、为什么不可合

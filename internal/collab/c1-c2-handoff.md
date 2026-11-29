@@ -70,6 +70,7 @@ BUILD_EXIT=0
 - `src/kernel/include/camel/execute/pass/registration.h` 里那两个路径重载**声明也已删除**，改为 `PassKernel` / `PrintingPassKernel` 两个类，构造里直接 `registerModulePass`；
 - `src/kernel/execute/pass_declarations.h` 里 `PassDeclaration` **新增 `operatorUri`**（`#op('std:nvm')` 标签），`src/parse/src/pass_declarations.cpp` 读它；`src/stdlib/std.cml` **+327 行无体声明**。
 - 仍按字符串落盘的是 `src/kernel/execute/pass.cpp` 的 `registerModulePass(const std::string &path, …)`（`:300`、`:352` 两处）。按负责人口径，**这不欠 C1 第 2 步的账**（判据是"路径重载为 0 + `findPassKernel` 有调用者"，两条都已满足）；"遍内核登记表只剩一张"是另一件事，尚未定是否单开一格。
+  > **核于 `ddb4fb24db`（2026-11-29，只读）：已定** —— `internal/backlog.md` 有 `TODO-registry-one-table` 一行（2026-11-28 07:02，状态 `待办`）：`pass.cpp:300,352` 仍以字符串键落盘，"若没有，单开一格补"，并写明 `lane-kinds-oper` 在 `lane/pass-decl-2` 上推进、此条只读只报。
 
 ## 4. `task-361` 那份交接页**不是** C1→C2
 
