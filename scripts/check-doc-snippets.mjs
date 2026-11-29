@@ -6,6 +6,13 @@
 // accept, or whose printed output is not what the page says it is; and when a generated
 // reference's example, written as an `@example` line of `src/stdlib/**/*.cml`, does not compile.
 //
+// Exit codes, one per answer, because "the examples are out of date" and "nothing was examined"
+// differ in whether the ruler refused the thing measured (1) or the ruler never got off the page (3):
+//   0  every snippet was examined and none is stale
+//   1  an example the compiler saw is stale, or a source `@example` does not compile
+//   2  the scope holds no Camel fence at all, so no snippet was examined
+//   3  the measurement did not happen: the compiler could not be started (spawn ENOENT/EACCES)
+//
 //   node scripts/check-doc-snippets.mjs              both halves: the pages and the source examples
 //   node scripts/check-doc-snippets.mjs --default-roots  the same, ignoring a script path argument
 //   node scripts/check-doc-snippets.mjs --pages      the reader-facing pages only
@@ -1812,6 +1819,25 @@ if (waiting.size === 0) {
 }
 
 const seconds = ((Date.now() - started) / 1000).toFixed(1)
+// A snippet whose program never started is not a stale example: a failed `spawn` means the run had
+// no compiler to hand, and counting it as stale reports "out of date" for "not examined". The two
+// answers are printed and exit separately: nothing measured exits 3, and only an example a compiler
+// rejected exits 1.
+const unmeasured = problems.filter((problem) => /spawn .* (ENOENT|EACCES)/.test(problem))
+const stale = problems.filter((problem) => !unmeasured.includes(problem))
+if (unmeasured.length > 0) {
+    console.log(
+        `could not measure: ${unmeasured.length} snippet(s) need a camel that runs and none did ` +
+            `(camel: ${CAMEL}); ${stale.length} snippet(s) reported a compiler's own objection`,
+    )
+    if (stale.length > 0) {
+        console.log(
+            `${stale.length} stale snippet problem(s) in ${scanned.length} reader-facing document(s) ` +
+                `(${checkedSnippets.length} snippet(s) checked, ${seconds} s)`,
+        )
+    }
+    process.exit(3)
+}
 if (problems.length > 0) {
     console.log(
         `${problems.length} stale snippet problem(s) in ${scanned.length} reader-facing document(s) ` +
