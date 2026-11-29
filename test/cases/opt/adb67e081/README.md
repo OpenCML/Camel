@@ -19,15 +19,20 @@ every one is the behaviour the program has without the optimization passes: exit
 passes too: the cycle of inputs its run reported was the place-fork guard of the inliner
 (`resolvePlaceForks`, `src/runtime/draft_inline.cpp`) walking four of the five kinds of input edge,
 so a chain end that reached the statement being moved through an order edge only looked free; the
-move closed the cycle and the seal named it. It is in `feat/opt/adb67e081`. `rc03_seed30` still
-fails as recorded, with the same pipeline and the same message, and is in that plan as **work
-owed**: red on purpose, with no `known_fail` mark, so the plan's `fail` count is the debt and
-moves down only when something fixes it.
+move closed the cycle and the seal named it. It is in `feat/opt/e9`, as `reduced.rc04_seed72_reference`
+and the two `reduced.rc04_seed72_within_call_*` entries. `rc03_seed30` was red as recorded, with the
+same pipeline and the same message, and was listed there as **work owed** -- no `known_fail` mark,
+so the plan's `fail` count was the debt. That debt is paid: the same program is pinned in `e9` now
+as `reduced.rc03_seed30_reference` and `reduced.rc03_seed30_std_opt`, both expecting exit 0 and no
+output, the folded run reproducing the run with no pass at all.
 
-`rc00_seed27` is in **no plan**, and that is a gap rather than a decision: it crashes in the
-scheduler (`std::opt std::nvm` SIGSEGV 10/10, while `std::opt` alone returns; `std::opt std::gir`
-and `std::opt std::stats` are fine), which is the execution plan's business and not a rewrite's.
-It is listed here so the next round of lane assignments sees it.
+`rc00_seed27` was in **no plan**, and that was a gap rather than a decision: it crashed in the
+scheduler (`std::opt std::nvm` SIGSEGV 10/10, while `std::opt` alone returned; `std::opt std::gir`
+and `std::opt std::stats` were fine), which is the execution plan's business and not a rewrite's.
+It is no longer a gap. The copy under `opt/e9` is the same file byte for byte, and that copy is
+pinned in `feat/opt/e9` as `rc00_seed27.without_the_pass` and `rc00_seed27.opt`, both expecting exit
+0, after the defunctionalize pass began asking a node's type before reading it as a function. The
+copy in this directory is still named by no plan; the program is measured.
 
 `rc03` and `rc05` are the same family -- a node placed by the folding where it does not run whenever
 the statements around it run -- but they are not one defect, and not one rule: `rc05` handed the
