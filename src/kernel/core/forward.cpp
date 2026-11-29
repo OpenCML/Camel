@@ -88,6 +88,15 @@ const std::array<RuleKeyException, 12> kRuleKeyExceptions{{
      "so five is a shape a graph handed to a transform can have, not one the compiler makes, and "
      "no law is filed at five"},
 
+    {":op/slice_sub",
+     "slice_stated",
+     7,
+     "the slice with the extents of the value it was taken from stated as a seventh word: the kernel "
+     "reads the first six and ignores the rest, so it is the same slice, and it is what the linear "
+     "half of a slice is written with -- a slice forgets how long the axis it took a range of was, "
+     "and the law that transposes it has to scatter into an array of that length, which the "
+     "cotangent does not say (a transpose law reads only known operands)"},
+
     {"tensor:argmax_axis",
      "argmax",
      1,

@@ -1111,10 +1111,13 @@ export rule jvp_idx_arr_axis::<T>(xs: T[...], i: int, at: int) { index_into_axis
 #op(':op/idx_take')
 func index_take::<T>(x: T[...], positions: int[]) => T[...] panic
 
-/// `d(xs[positions]) = dxs[positions]`: the tangent of a take is the take of the tangent.
+/// `d(xs[positions]) = dxs[positions]`: the tangent of a take is the take of the tangent. It is written
+/// as `take_stated`, which reads the same rows of the first dimension and states the extents of `xs`
+/// beside the positions for the law that transposes it (`take_stated_t`): a take forgets how many rows
+/// it read from.
 /// @example index_take([[0.5, 0.25], [3.0, 4.0]], [1])    // the tangent of `xs[[1]]` when `dxs` is that array
 export rule jvp_idx_take::<T>(xs: T[...], positions: int[]) { index_take(xs, positions) => func (dxs: T[...]) {
-    index_take(dxs, positions)
+    take_stated(dxs, positions, shape(xs))
 } }
 
 // ---- the forward rule of `:op/slice_sub`, the slice of one axis ----
@@ -1142,7 +1145,18 @@ export rule jvp_idx_take::<T>(xs: T[...], positions: int[]) { index_take(xs, pos
 #op(':op/slice_sub')
 func slice::<T>(t: T[...], axis: int, start: int, end: int, step: int, written: int) => T[...] panic
 
-/// `d(t[a..b..s]) = dt[a..b..s]`: the tangent of a range of positions is that range of the tangent.
+/// `slice(t, axis, start, end, step, written, extents)`: the same node with the extents of the value it
+/// was taken from stated as a seventh word. The kernel reads the first six (a slice's words are
+/// positional) and ignores the rest, so the value is the slice's own; what the seventh word is for is
+/// the law that transposes the linear half, which scatters into an array of that length -- the
+/// cotangent of a slice says how many positions the range took and not how many the axis had. The
+/// two declarations name one operator the way `index_into` and `index_into_axis` do, and the key is
+/// the call's own name at its own operand count.
+#op(':op/slice_sub')
+func slice_stated::<T>(t: T[...], axis: int, start: int, end: int, step: int, written: int, extents: int[]) => T[...] panic
+
+/// `d(t[a..b..s]) = dt[a..b..s]`: the tangent of a range of positions is that range of the tangent,
+/// written with the extents of `t` stated beside it for the law that transposes it.
 /// The operand is `T[...]` rather than `T[]`: a slice takes an array of any rank along the axis it
 /// names, and the transform asks a law at the operand's element type, so `T[]` would say one
 /// dimension of one element and refuse `f32[2, 4]` as a value of `f32[]` (the same reason
@@ -1150,7 +1164,7 @@ func slice::<T>(t: T[...], axis: int, start: int, end: int, step: int, written: 
 /// @example slice([[0.0, 1.0, 2.0], [3.0, 4.0, 5.0]], 1, 1, 3, 1, 3)    // the columns 1..3 of the tangent
 export rule jvp_slice::<T>(t: T[...], axis: int, start: int, end: int, step: int, written: int) {
     slice(t, axis, start, end, step, written) => func (dt: T[...]) {
-        slice(dt, axis, start, end, step, written)
+        slice_stated(dt, axis, start, end, step, written, shape(t))
     }
 }
 

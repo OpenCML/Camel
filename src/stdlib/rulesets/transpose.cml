@@ -1153,6 +1153,34 @@ export rule idx_arr_axis_t::<T, I, A, E>(xs: T[...], i: I, axis: A, extents: E)
     scatter_into_axis(zeros_of_shape(ct, extents), i, ct, axis)
 } }
 
+// ---- the transpose rule of `:op/slice_sub`, the slice of one axis ----
+//
+// A slice takes a range of positions along one axis, so its adjoint is an array of the parent's
+// shape with the cotangent at the positions the range took and zero everywhere else. The write is
+// `:tangent/scatter_slice_arr(dx, like, axis, start, end, step, written)`, the core's reverse of a
+// slice: `like` is an array of the parent's shape (only its shape and its element type are read),
+// and the axis, bounds, step and mask are the forward's own words, a negative step included.
+//
+// The parent's extents are not in the cotangent, and the transposed map is handed nothing of the
+// operand, so the forward half states them as a seventh word (`rulesets.jvp`'s `slice_stated`) and
+// the law reads that word and builds `like` from it: the same arrangement as `take_stated`.
+
+/// The reverse of a slice, declared privately for this ruleset: `like` is the parent's shape.
+#op(':tangent/scatter_slice_arr')
+func scatter_slice::<T>(dx: T[...], like: T[...], axis: int, start: int, end: int, step: int, written: int) => T[...] panic
+
+/// `slice(t, axis, start, end, step, written, extents)`: the call form of `:op/slice_sub` with the
+/// parent's extents stated as a seventh word, and the left side this rule is filed under.
+#op(':op/slice_sub')
+func slice_stated::<T>(t: T[...], axis: int, start: int, end: int, step: int, written: int, extents: int[]) => T[...] panic
+
+/// The cotangent of `slice_stated(t, axis, start, end, step, written, extents)`: `ct` placed back at the
+/// positions the range took, in an array of `extents` whose other positions are zero. The law reads the
+/// words the forward wrote and nothing of `t`.
+export rule slice_stated_t::<T, X>(t: X, axis: int, start: int, end: int, step: int, written: int, extents: int[]) when is_float::<T>() { slice_stated(t, axis, start, end, step, written, extents) => func (ct: T[...]) {
+    scatter_slice(ct, zeros_of_shape(ct, extents), axis, start, end, step, written)
+} }
+
 // ---- the transpose rule of `tensor:take` ----
 //
 // A take picks rows, so its adjoint puts each row's cotangent back where that row came from and
