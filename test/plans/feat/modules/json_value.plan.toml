@@ -387,7 +387,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 verify_script = """
 ({ input, assert }) => {
 const stderr = input.stderr
-const want = "[Warn]: This constant expression faults whenever it is evaluated (OperandTypeUnsupported: 'json::kind' does not support a value of type 'Json holding no document (the slot of a `Json!` that failed)'; it takes a Json that holds a document.); it is not folded."
+const want = "[Warn]: This constant expression faults whenever it is evaluated (InvalidArgument: Invalid argument of 'json::kind': a Json holding no document (the slot of a `Json!` that failed).); it is not folded."
 assert(stderr.includes(want), `the warning does not name the kind and the kind it takes: ${stderr}`)
 const at = /json_kind_no_document[.]cml:([0-9]+):([0-9]+): .Warn/.exec(stderr)
 assert(at, `the warning has no position: ${stderr}`)
@@ -414,13 +414,13 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 verify_script = """
 ({ input, assert }) => {
 const stderr = input.stderr
-const want = "[Warn]: This constant expression faults whenever it is evaluated (OperandTypeUnsupported: 'json::decode_as' does not support a value of type 'Json holding no document (the slot of a `Json!` that failed)'; it takes a Json that holds a document, or a text.); it is not folded."
+const want = "[Warn]: This constant expression faults whenever it is evaluated (InvalidArgument: Invalid argument of 'json::decode_as': a Json holding no document (the slot of a `Json!` that failed).); it is not folded."
 assert(stderr.includes(want), `the warning does not name the document and the document it takes: ${stderr}`)
 const at = /json_decode_as_no_document[.]cml:([0-9]+):([0-9]+): .Warn/.exec(stderr)
 assert(at, `the warning has no position: ${stderr}`)
 assert(at[1] + ':' + at[2] === '14:35', `warned at ${at[1]}:${at[2]}, not where decode_as(v) stands`)
 assert(stderr.includes('name=RuntimeDiag::ConstantExpressionFaults, code=0x04100015'), `the warning is not the constant-expression one: ${stderr}`)
-assert(stderr.includes('OperandTypeUnsupported:'), `the fault is not the operand-type one: ${stderr}`)
+assert(stderr.includes('InvalidArgument:'), `the fault is not the argument one: ${stderr}`)
 assert(input.normalized.stdout.trim() === 'error', `the run printed: ${input.normalized.stdout}`)
 }
 """

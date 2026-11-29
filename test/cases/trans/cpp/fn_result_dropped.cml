@@ -1,8 +1,8 @@
-// A function that gives a value where a `void` function type is wanted: the function value is
-// made at the position's type and the result is dropped there (design principles 3.9), which is
-// what the interpreter does. The generated code used to spell the closure's own type
-// (`(x: int) => int`), and the C++ compiler rejected the call.
-//
+// A closure that gives a value where a `void` function type is wanted: `apply` takes
+// `(x: int) => void`, the body ends with `x * 10` at a position that asks for no value, and the
+// front end refuses it (`UnusedPureResult`), so `std::cpp` writes no program. The name is history
+// (it pinned the emitter, whose code spelled the closure's own type) and stays: a rename would
+// move the plan entries and the AST record with it. Today the case asserts the refusal.
 // Run: camel test/cases/trans/cpp/fn_result_dropped.cml std::cpp
 
 func apply(f: (x: int) => void) sync {

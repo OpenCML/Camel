@@ -4,16 +4,34 @@ tier = "fast"
 tags = ["feat", "modules", "rename", "identity"]
 
 # A rename is a spelling change: the graph an unchanged program produces is the same before and
-# after it, apart from the module name in the operator URIs. Each sample holds
-# literals only and is dumped with `std::jgir`, a translation pass, so nothing is executed and the
-# graph does not depend on the machine. `identity.mjs` replaces the module name in every string of
-# the JSON document and compares its digest with the one recorded before the rename.
+# after it, apart from the module name in the operator URIs. Each sample holds literals only and is
+# dumped with `std::jgir`, a translation pass, so nothing is executed and the graph does not depend
+# on the machine.
+#
+# The entry is a snapshot of that document: `golden` names the recorded `std::jgir` output, written
+# by `--update-golden` and never by hand, and the plan's normalizers replace the checkout path and
+# the build-internal `origin` ids so the recording does not name the checkout or the build it came
+# from. `identity.mjs` reads the same golden and compares it field by field after replacing the
+# module name in every string, so a red names the field that differs; it also asserts that the new
+# spelling is in the graph and the old one is not.
+#
+# Why the golden is not a sha256 constant instead (the sixth re-recording, and the decision that
+# ended the constants):
+# the question page on a module rename's graph identity
+# -- "不重录摘要；把“图身份”改成名字级断言", and the same said a second time on the same page.
+# A digest of the whole document is a snapshot of the tree: the document moved from
+# version 1 to version 3 and gave every node `accesses` (`src/stdlib/std/gir/json/gir.cpp:257`),
+# which changed the digest while the rename changed nothing, and the red could not say which field
+# moved. The ruling's second half -- compare two same-name sibling samples field by field -- has no
+# pair to compare here: `env_old.cml` is a negative sample (the old spelling is not a module) and
+# `env_new.cml` is a different program, so the golden is what the tree can give.
 
 [defaults]
-kind = "behavior"
+kind = "snapshot"
 expect_exit = 0
 timeout_ms = 20000
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+snapshot_stream = "stdout"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths", "normalize_origins"]
 verify_script_path = "../../../cases/modules/rename/identity.mjs"
 
 [[tests]]
@@ -21,9 +39,11 @@ name = "rename.env_graph_identity"
 desc = "`sys` -> `env`: the graph of a program that reads the environment and the working directory is unchanged apart from `env:` in the two operator URIs."
 case = "../../../cases/modules/rename/env_identity.cml"
 args = ["${case}", "std::jgir", "std::nop"]
+golden = "./golden/rename_identity.env.jgir.json"
 
 [[tests]]
 name = "rename.process_graph_identity"
 desc = "`os` -> `process`: the graph of a program that asks who it is and how many CPUs there are is unchanged apart from `process:` in the operator URIs."
 case = "../../../cases/modules/rename/process_identity.cml"
 args = ["${case}", "std::jgir", "std::nop"]
+golden = "./golden/rename_identity.process.jgir.json"

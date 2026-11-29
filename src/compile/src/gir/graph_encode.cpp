@@ -426,11 +426,14 @@ class EncodeSession {
 
         // The front-end freeze dissolves a GATE that waits on nothing and has a value user: it is
         // plain forwarding, and both places a graph is submitted dissolve it.
-        // The runtime commit already does it (src/runtime/draft_session.cpp, dissolveUnorderedGates);
-        // this is the freeze's half, so validateRuntimeGraphPayload below never sees such a gate.
-        // Whether an effect was dropped beside it is reportDroppedEffects' to say, not this
-        // structural check's. A gate that still waits -- on the sync chain's tail or on a control
-        // input -- and one with no value input are not this case and keep their node.
+        // The runtime commit already does it (src/runtime/draft_session.cpp,
+        // dissolveUnorderedGates); this is the freeze's half, so validateRuntimeGraphPayload below
+        // never sees such a gate. Whether an effect was dropped beside it is reportDroppedEffects'
+        // to say, not this structural check's. A gate that still waits -- on the sync chain's tail
+        // or on a control input -- is not this case and keeps its node. Neither is a gate left with
+        // no value input, but for the opposite reason: it forwards nothing to dissolve into, so the
+        // same walk erases it (src/kernel/runtime/draft.cpp, the no-value-input arm) -- the front
+        // end never writes one, and only a pass that erased a region's writes can leave one.
         graph->edit().normalizeChainPlaces();
         graph->edit().dissolveUnorderedGates();
 

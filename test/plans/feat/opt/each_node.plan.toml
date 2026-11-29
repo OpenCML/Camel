@@ -22,9 +22,9 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 
 [[tests]]
 name = "node_body_and_documents"
-desc = "The EACH node commits, survives into the published graph, and the three documents name it: the JSON forms by its kind and by its two regions' kinds (the condition of the repetition with an `if`, the body of both), the DOT form by its type."
+desc = "The EACH node commits, survives into the published graph, and the three documents name it: the JSON forms by its kind and by its two regions' kinds (the condition of the repetition with an `if`, the body of both), the DOT form by its type. The DOT label carries the payload's join word and, when the rounds are declared unordered, a `!`; a `first` EACH whose rounds are unordered survives a second commit's encode and read back with both bits."
 args = ["${case}", "test::each_node", "std::nop"]
-expect_stdout_contains = ["EACH_COMMIT accepted", "EACH_JGIR", "EACH_CANONICAL", "EACH_DOT", "each_body", "each_cond"]
+expect_stdout_contains = ["EACH_COMMIT accepted", "EACH_JGIR", "EACH_CANONICAL", "EACH_DOT", "each_body", "each_cond", "EACH[collect]", "EACH[keep]", "EACH_FIELDS", "\"join\": \"keep\"", "\"unordered\": false", "EACH_ROUNDTRIP join=2 unordered=1 space=0 ok=yes"]
 
 [[tests]]
 name = "both_joins_run_on_nvm"

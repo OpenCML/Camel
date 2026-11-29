@@ -86,3 +86,5 @@ SUMMARY 都是 `total: 105, pass: 101, fail: 4`（`-Plan test/plans/feat/trans -
 
 两条都**未选**：决策者还没回 B2 报告里②③两处（`value_only` 加问、`dead_value` 用 `users`），本页只是把 B3 的现场与补法记下来，
 让下一个接手的人不必重新量一遍 787 与那张表。
+
+> **核于 `ddb4fb24db`（2026-11-29，只读）：一条已做、一条未做** —— ②（表要拆开）**已做**：`docs/technical/45_graph_module.md:88-90` 已按"能不能挪/并"与"能不能删"各占一行，并写明"删 与 挪/并 不是同一个判据"；①（`mergeable_operation` 并上 `may_be_recomputed`）**仍未做**：`src/stdlib/opt.cml:100` 仍只 `kind(n) == NodeKind::Oper && may_be_rearranged(n) && …`，没有 `may_be_recomputed`。①的验收要跑两侧对照：`-Plan test/plans/feat/opt`（约 5 分钟）。

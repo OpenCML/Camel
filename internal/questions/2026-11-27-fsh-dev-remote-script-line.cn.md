@@ -34,9 +34,11 @@ syntax error near unexpected token `-SlotWaitSeconds'
 
 ## 卡住了什么
 
-- `fsh-dev` 整枝合（7 笔：工作树池 `f4442f6f3a`、槽位换令牌 `db327d65e8`/`4ca6edba9a`、`83a6a088ed`、`f1b9c1a48f` 与两个 merge）—— 决策者的原则与施工实现还没进 integration；
-- `new-worktree.ps1 -Release`/`-Pool` 只存在于 `fsh-dev`，所以已合车道的两棵树（`ref-boxes`、`parked-rebase`）无法释放回池；
-- `camel-host-test-{1,2}.lock` 那套旧测试槽还在用，与令牌池并存（过渡期）。
+**这一节已经全解（2026-11-29 核于 `ddb4fb24db`）**，留着是为了记"当时卡在哪"：
+
+- ~~`fsh-dev` 整枝合（7 笔：工作树池 `f4442f6f3a`、槽位换令牌 `db327d65e8`/`4ca6edba9a`、`83a6a088ed`、`f1b9c1a48f` 与两个 merge）—— 决策者的原则与施工实现还没进 integration~~：**已合**——`origin/fsh-dev` 今天已是 `origin/integration` 的祖先（`git merge-base --is-ancestor origin/fsh-dev origin/integration` exit 0，tip `7f6a7c7c13`）；
+- ~~`new-worktree.ps1 -Release`/`-Pool` 只存在于 `fsh-dev`，所以已合车道的两棵树（`ref-boxes`、`parked-rebase`）无法释放回池~~：**已不成立**——`internal/tools/new-worktree.ps1` 今天**声明了** `-Reuse`、`-Release`、`-Pool`（连同 `-Integration`，见 param 块），池子可以自己还；
+- `camel-host-test-{1,2}.lock` 那套旧测试槽还在用，与令牌池并存（过渡期）——这一条**没有随之解决**，当时就没有人动它。
 
 ## 我的默认做法（不等批复，按此走）
 

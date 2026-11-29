@@ -112,6 +112,12 @@ origin/integration   22aa42ad27   （陈旧快照：整机断网，读数建在�
   程序里多出该模块的图（`cse.by_camel` 节点 43→488，`srcfile` 指向 `stdlib/opt.cml`）。
   「模块装载晚了」这个假设**被实验否掉了**（在 build 前显式装载，888/43 不变）。
   下一个假设指向 `installRuntimeProgramIfCurrent` 装进来的 produced 程序带着工具程序的图 —— 未验证。
+  **核于 `ddb4fb24db`（2026-11-29，只读）**：两个名字都还在（`installRuntimeProgramIfCurrent` 在
+  `src/kernel/core/context/context.cpp:1155`，调用点在 `src/kernel/execute/camel_pass.cpp:334` 与
+  `src/kernel/runtime/draft_session.cpp:2181`；`passListEndsWithoutExecuting` 在
+  `src/kernel/execute/pass.cpp:2466`），而**这个假设今天仍未验证**——本卡没有跑它。要判它：在 88 主机上
+  跑一次 `passListTranslatesProgram → passListEndsWithoutExecuting`，读 `cse.by_camel` 的节点数与
+  `srcfile` 指向（`43` / `stdlib/opt.cml` 是上一轮的那组读数，别当成今天）。
 - `json.loads` 的 `Extra data` **不是**「这条用例靠程序被执行才成立」的证据，恰恰是「程序在 dump 之后被跑了」
   的症状。⟵ 实测：一处 16 条的理由按这个写错了定性，已改为「实测红、需按脚本扫」。
 

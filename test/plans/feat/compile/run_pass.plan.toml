@@ -1,0 +1,21 @@
+id = "feat.compile.run_pass"
+order = 216
+tier = "fast"
+desc = "`std::run` is a pass: it executes the function it was handed and answers with what is left of it, the run configuration's `passes.run` picks which scheduling pass that is, and a value that is not a scheduling pass is refused before anything runs."
+
+[defaults]
+kind = "behavior"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+
+[[tests]]
+name = "run_is_a_pass"
+desc = "Three pipelines over one program print the same bytes -- nothing written (the fallback scheduling pass), `std::run` written out, and `std::macro std::opt std::run`, whose passes hand `std::run` a partially evaluated residual graph; `.opencmlrc`'s `passes.run` naming the interpreter gives the same bytes as writing `std::run`; and `passes.run` naming `std::opt` is refused before the program runs, with an empty standard output and the diagnostic naming both the setting and the pass."
+kind = "behavior"
+tool = "python"
+case = "../../../cases/compile/run_pass/run_is_a_pass.py"
+args = ["${case}"]
+skip_unless = ["${python}", "-c", "import json"]
+expect_exit = 0
+expect_stdout_contains = ["A fallback:", "A std::macro std::opt std::run:", "A three pipelines byte-identical: True", "B same bytes: True", "C exit", "stdout empty True", "passes.run", "run is a pass: PASS"]
+expect_output_not_contains = ["FAIL"]
+timeout_ms = 180000

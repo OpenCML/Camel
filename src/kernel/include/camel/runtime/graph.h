@@ -404,24 +404,45 @@ struct GCLoopBody {
 static_assert(std::is_trivially_copyable_v<GCLoopBody>);
 
 /// How the rounds of an EACH node join into its value (the each-node cut,
-/// "汇合方式"). The three the plan names, of which step 1 carries the first two: an associative
-/// reduction is not part of this step (`reduce` stays a LOOP until the owner settles whether it is
-/// a separate name or an `assoc` declaration on the element function).
+/// "汇合方式"). The design names four, and they are the four names of the repetition: which result
+/// the node's value is. An associative reduction is not among them (`reduce` stays a LOOP until the
+/// owner settles whether it is a separate name or an `assoc` declaration on the element function).
 enum class EachJoin : uint8_t {
     /// Position i of the value is round i's result (`map`, `[e for x in xs]`).
-    Position = 0,
+    Collect = 0,
     /// The results of the rounds whose condition holds, in the rounds' order -- the `if` of a
     /// comprehension (`[e for x in xs if c]`); `filter` is the case `e = x`. A round whose
     /// condition does not hold runs no body and contributes nothing.
     Keep = 1,
+    /// The value is the first round's result that the condition keeps (`find`).
+    First = 2,
+    /// The value is whichever round finishes first (`race`).
+    Fastest = 3,
 };
+
+/// The four words of an EACH's join, as the dumps and the plans write them: "collect", "keep",
+/// "first", "fastest". One spelling for every reader of the payload, so a label, a document and a
+/// text dump name the same join with the same word.
+inline const char *eachJoinName(EachJoin join) {
+    switch (join) {
+    case EachJoin::Collect:
+        return "collect";
+    case EachJoin::Keep:
+        return "keep";
+    case EachJoin::First:
+        return "first";
+    case EachJoin::Fastest:
+        return "fastest";
+    }
+    return "collect";
+}
 
 /// Payload of an EACH node in a frozen graph: how its rounds join. The iteration space is the
 /// node's normal inputs and the body is its body *region* (GCRegionKind::EachBody), so the node
 /// names no graph and the payload is one byte of meaning in a fixed-size record. The condition,
 /// when\n/// the repetition has one, is a region of the same graph (GCRegionKind::EachCond).
 struct GCEachRef {
-    EachJoin join = EachJoin::Position;
+    EachJoin join = EachJoin::Collect;
     /// The form of the iteration space, one byte: 0 when the rounds are the elements of an array,
     /// 1 when the space is a range, iterated by index -- the element of a round is computed from
     /// the range's two bounds and the round's number, and no array of it is ever built (design
@@ -429,8 +450,14 @@ struct GCEachRef {
     /// that runs the EACH is the one that reads it (std/exec/exec_plan.cpp), exactly as it reads a
     /// LOOP's form. The byte was `reserved0`: it carries a meaning now, and a later meaning of this
     /// record does not take this byte again.
-    uint8_t spaceForm  = 0;
-    uint16_t reserved1 = 0;
+    uint8_t spaceForm = 0;
+    /// 1 when the rounds are declared to have no order among them (`unordered`): the write a round
+    /// makes is then no conflict with the same write in another round, because nothing says which
+    /// round is "before" which. It is the payload's word, not a property of the join: a `collect`
+    /// over pure rounds and a `collect` whose rounds write a shared console differ here. The low
+    /// byte of what the record kept as `reserved1`; the payload stays one word.
+    uint8_t unordered  = 0;
+    uint8_t reserved1  = 0;
     uint32_t reserved2 = 0;
 };
 static_assert(std::is_trivially_copyable_v<GCEachRef>);
@@ -438,10 +465,12 @@ static_assert(sizeof(GCEachRef) == 8, "An EACH payload is one word.");
 
 /// What an EACH node is, as values: the payload's fields.
 struct GCEachBody {
-    EachJoin join = EachJoin::Position;
+    EachJoin join = EachJoin::Collect;
     /// The form of the iteration space, as GCEachRef::spaceForm states it: 0 an array, 1 a range
     /// iterated by index.
     uint8_t spaceForm = 0;
+    /// Whether the rounds are declared to have no order among them, as GCEachRef::unordered says.
+    uint8_t unordered = 0;
 };
 static_assert(std::is_trivially_copyable_v<GCEachBody>);
 
@@ -968,7 +997,10 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     /// and its body is the region of kind `GCRegionKind::EachBody` it owns.
     GCEachBody eachBodyOf(gc_node_ref_t ref) const {
         const GCEachRef *body = nodeBodyAs<GCEachRef>(ref);
-        return GCEachBody{.join = body->join, .spaceForm = body->spaceForm};
+        return GCEachBody{
+            .join      = body->join,
+            .spaceForm = body->spaceForm,
+            .unordered = body->unordered};
     }
     /// The two bounds of the interval a loop iterates (LoopIterableForm::Interval), the first
     /// bound first: the pair of integers the front end built for `a..b`, whose components 0 and 1

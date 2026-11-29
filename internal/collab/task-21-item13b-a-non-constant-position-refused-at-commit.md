@@ -5,6 +5,7 @@
 > 13. **`:op/fill`、`:op/access`、`:op/access_key` 改成不会故障，没有测试钉住**：加用例钉住这三类节点可以自由安排；连同"位置不是常量的图在提交时被拒"那一条一起。
 
 也就是说这一条要钉的是**两件**：① 这三类节点可以自由安排（**已完成**，`lane/op-names @ 534ee298d9` 的 `facts.arrangeable_fill_access`）；② **位置不是常量的图在提交时被拒**（未做）。
+> **核于 `ddb4fb24db`（2026-11-29，只读）：②仍未做** —— `git grep -rln 'CommitCheck|checkCommit|kCommit' -- src/compile/src` 仍 **0 文件**，`src/compile/src/gct/commit.cpp` 仍不存在，与下面那三次 grep 同结论。
 
 ## 已排除（三次 grep，`lane-kinds-oper` 2026-11-28）
 
