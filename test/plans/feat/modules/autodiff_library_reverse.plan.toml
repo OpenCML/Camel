@@ -270,3 +270,13 @@ expect_stdout_contains = ["engine value=9.0 grad=6.0 writes=1", "library value=9
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
+[[tests]]
+name = "autodiff.refusal_names_the_variable"
+desc = "A write to a module-level `var` from the differentiated parameter, read back, under the library. The refusal names the construct (a variable that may hold a value derived from the differentiated parameter) and carries the engine's sentence that gradients do not flow through variables."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_refuses_variable_read.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 1
+expect_stderr_contains = ["a variable that may hold a value derived from the differentiated parameter", "Gradients do not flow through variables"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000

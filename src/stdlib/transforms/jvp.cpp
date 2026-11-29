@@ -3775,12 +3775,29 @@ bool liftGraph(
                     return kind < std::size(kinds) ? std::string(kinds[kind]) : std::string("a node");
                 };
                 std::string unmade;
+                // A variable the step reads or writes whose content has a tangent space: it may
+                // hold a value derived from the differentiated parameter, and no direction flows
+                // through a variable (a cell has no tangent of its own). Named by what the program
+                // called it.
+                std::string variableRead;
+                bool variableSeen = false;
                 const auto note = [&](std::span<const gc_node_ref_t> inputs) {
                     for (const gc_node_ref_t input : inputs) {
                         if (input >= function.nodeCount()) {
                             continue;
                         }
                         const rt::GCNode *face = nodeOf(function, input);
+                        if (!variableSeen && face != nullptr && face->dataType() != nullptr) {
+                            camel::core::type::Type *content = camel::core::type::valueTypeOf(
+                                const_cast<camel::core::type::Type *>(face->dataType()));
+                            if (content != face->dataType() &&
+                                camel::core::tangentSpaceOf(content).hasSpace()) {
+                                const std::string_view written = function.nodeName(input);
+                                variableRead = written.empty() ? std::string()
+                                                               : std::format(" `{}`", written);
+                                variableSeen = true;
+                            }
+                        }
                         const bool noTangent =
                             copied[input] && face != nullptr &&
                             camel::core::tangentSpaceOf(face->dataType()).hasSpace() &&
@@ -3805,6 +3822,16 @@ bool liftGraph(
                 refusal.refusedWhy       = unmade.empty()
                                                ? std::string("a step of it gave up before it wrote its tangent")
                                                : std::format("its input(s) {} have no lifted form here", unmade);
+                if (variableSeen) {
+                    refusal.refusedConstruct =
+                        "a variable that may hold a value derived from the differentiated parameter";
+                    refusal.refusedWhy = std::format(
+                        "{} reads or writes the variable{}. Gradients do not flow through "
+                        "variables: use the value itself, or read the variable before it is "
+                        "assigned",
+                        describe(stoppedAt),
+                        variableRead);
+                }
             }
             os << "REINTERP jvp function=" << name
                << " skip=" << refusalCauseName(RefusalCause::Body) << '\n';

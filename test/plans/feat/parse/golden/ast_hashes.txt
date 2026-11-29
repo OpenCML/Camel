@@ -3193,6 +3193,7 @@ c671c6c19db095fe ok test/cases/modules/autodiff/library_function_value_recursion
 56364bf3de736867 ok test/cases/modules/autodiff/library_loop_in_place.cml
 96c5ef0202235911 ok test/cases/modules/autodiff/library_member_read_under_macro.cml
 21bf074009877f77 ok test/cases/modules/autodiff/library_names_the_step_it_gave_up_on.cml
+560ca7191fb6fb2b ok test/cases/modules/autodiff/library_refuses_variable_read.cml
 142e0f4bb523ae1d ok test/cases/modules/autodiff/library_refuses_vjp_rule.cml
 c91b9cf37b507192 ok test/cases/modules/autodiff/library_reshape_both_legs.cml
 033023f3e779915d ok test/cases/modules/autodiff/library_reverse_nn.cml
