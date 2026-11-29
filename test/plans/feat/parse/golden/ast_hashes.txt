@@ -3186,6 +3186,7 @@ b29c2756730c406d ok test/cases/modules/autodiff/library_axis_reduction_flag_omit
 4496587ca1f2aa37 ok test/cases/modules/autodiff/library_concat_both_legs.cml
 8573cfd3e6860c8f ok test/cases/modules/autodiff/library_constant_operators.cml
 d450e8b0cace9234 ok test/cases/modules/autodiff/library_data_dependent_loop.cml
+a74f11b3f57ab518 ok test/cases/modules/autodiff/library_effect_runs_once.cml
 186b4d5d89eafb3f ok test/cases/modules/autodiff/library_erf_widths.cml
 77a85668ad09fbaf ok test/cases/modules/autodiff/library_forward_elementwise_both_legs.cml
 c671c6c19db095fe ok test/cases/modules/autodiff/library_function_value_recursion.cml

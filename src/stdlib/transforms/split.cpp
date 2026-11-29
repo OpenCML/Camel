@@ -1952,12 +1952,12 @@ bool addWithPorts(Half &half, const camel::graph::GraphView &view) {
         return true;
     }
     const size_t withCount = type->withTypesCount();
-    if (withCount == 0) {
-        return true;
-    }
     // A vector, not a span: the face answers a port list it builds, so the list has to be held here
     // for as long as it is read (the frozen graph's `withPorts` was a span of its own table).
     const std::vector<gc_node_ref_t> sourceWith = view.ports(camel::graph::PortGroup::Context);
+    if (withCount == 0 && sourceWith.empty()) {
+        return true;
+    }
     for (size_t i = 0; i < withCount && i < sourceWith.size(); ++i) {
         Type *withType = type->withTypeAt(i);
         if (withType == nullptr) {
@@ -1970,6 +1970,19 @@ bool addWithPorts(Half &half, const camel::graph::GraphView &view) {
         }
         const gc_node_ref_t port =
             half.draft.addPortNode(withType, half.draft.allocateRuntimeSlot(withType));
+        half.draft.appendWithPort(port);
+        half.withPortOf[sourceWith[i]] = port;
+    }
+    // The variables the body captured and its callers hand over as `with` arguments stand after the
+    // declared ones (`callValueTypeOf`), at the type the source's port has: a call of this half
+    // that writes one hands on the new version after its value, and the version is read off these.
+    for (size_t i = withCount; i < sourceWith.size(); ++i) {
+        Type *captureType = const_cast<Type *>(view.typeOf(sourceWith[i]));
+        if (captureType == nullptr) {
+            return false;
+        }
+        const gc_node_ref_t port =
+            half.draft.addPortNode(captureType, half.draft.allocateRuntimeSlot(captureType));
         half.draft.appendWithPort(port);
         half.withPortOf[sourceWith[i]] = port;
     }
@@ -2600,6 +2613,50 @@ SplitGraph buildSplitGraph(
             }
             exitWaits.push_back(forward.copyOf[wait]);
         }
+        // The statements the exit gate waits for through its order, sync and control edges, the
+        // shape a `sync` body writes (a print, a write to a variable): carried the same way, on
+        // the gate of the forward half. Every gate the exit's value passes through is read, the
+        // way `valueBehindGates` walks them.
+        StatementPreds exitStatements;
+        for (gc_node_ref_t gate = function->exitNodeRef();
+             gate != rt::kInvalidNodeRef && gate < function->nodeCount() &&
+             function->node(gate) != nullptr && function->node(gate)->kind == rt::GCNodeKind::Gate;
+             gate = forwardedInputOf(*function, gate)) {
+            const StatementPreds preds = statementPredsOf(*function, gate);
+            exitStatements.order.insert(
+                exitStatements.order.end(), preds.order.begin(), preds.order.end());
+            exitStatements.sync.insert(
+                exitStatements.sync.end(), preds.sync.begin(), preds.sync.end());
+            exitStatements.ctrl.insert(
+                exitStatements.ctrl.end(), preds.ctrl.begin(), preds.ctrl.end());
+        }
+        std::vector<gc_node_ref_t> exitOrder, exitSync, exitCtrl;
+        for (const auto &[from, into] :
+             {std::pair{&exitStatements.order, &exitOrder},
+              std::pair{&exitStatements.sync, &exitSync},
+              std::pair{&exitStatements.ctrl, &exitCtrl}}) {
+            for (gc_node_ref_t statement : *from) {
+                if (statement >= function->nodeCount()) {
+                    os << "REINTERP split function=" << function->name()
+                       << " skip=" << refusalCauseName(RefusalCause::Forward)
+                       << " (the exit waits on a node that is not a node of the graph)\n";
+                    noteRefusal(RefusalReading("split", function->name(), RefusalCause::Forward));
+                    return built;
+                }
+                if (forward.copyOf[statement] == rt::kInvalidNodeRef &&
+                    !forward.copyHalf(statement, built)) {
+                    os << "REINTERP split function=" << function->name()
+                       << " skip=" << refusalCauseName(RefusalCause::Forward)
+                       << " construct=" << built.refusedConstruct
+                       << " uri=" << (built.refusedUri.empty() ? "-" : built.refusedUri)
+                       << " why=" << built.refusedWhy << '\n';
+                    noteRefusal(RefusalReading("split", function->name(), RefusalCause::Forward)
+                                    .atConstruct(built.refusedConstruct));
+                    return built;
+                }
+                into->push_back(forward.copyOf[statement]);
+            }
+        }
         // The residuals: the values `residualsOf` named, in its order -- the forward half computes
         // them all (they are computed before the cut, that is what makes them residuals) and hands
         // them on inside the `lin` it builds. A parameter's value is one of them when the backward
@@ -2689,7 +2746,7 @@ SplitGraph buildSplitGraph(
         // once prints once here too, because a call of this half calls the lift's forward side
         // once.
         gc_node_ref_t exit = out;
-        if (!exitWaits.empty()) {
+        if (!exitWaits.empty() || !exitOrder.empty() || !exitSync.empty() || !exitCtrl.empty()) {
             std::vector<gc_node_ref_t> gateInputs;
             gateInputs.reserve(exitWaits.size() + 1);
             gateInputs.push_back(out);
@@ -2698,6 +2755,15 @@ SplitGraph buildSplitGraph(
             const gc_node_ref_t gate =
                 draft.addGateNode(gateType, draft.allocateRuntimeSlot(gateType));
             draft.setNormInputs(gate, gateInputs);
+            if (!exitOrder.empty()) {
+                draft.setOrderInputs(gate, exitOrder);
+            }
+            if (!exitSync.empty()) {
+                draft.setSyncInputs(gate, exitSync);
+            }
+            if (!exitCtrl.empty()) {
+                draft.setCtrlInputs(gate, exitCtrl);
+            }
             exit = gate;
         }
         draft.setExitNode(exit);

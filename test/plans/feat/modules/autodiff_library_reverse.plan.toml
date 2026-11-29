@@ -256,3 +256,17 @@ expect_exit = 0
 expect_stdout_contains = ["scalar library=80.0 engine=80.0", "array library=[4.0, 24.0, 48.0] engine=[4.0, 24.0, 48.0]", "rounds library=17.75 engine=17.75", "struct_discrete_member all_same=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.effect_runs_once"
+desc = "A print and a write to a module-level `var` in a differentiated function, under the library and under the engine. The cut puts the statements on the forward half's exit gate and copies them with their order, sync and control edges, so the body prints once and the counter reads one write per leg; they were dropped from the cut before, with the value and the gradient right (9.0 and 6.0 at w = 3, x = 1). The backward half runs no statement, and a statement it was asked to copy is refused by name. The body is read in dependency order, which a module variable's read needs: the read is numbered after the sum that uses it."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_effect_runs_once.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["engine value=9.0 grad=6.0 writes=1", "library value=9.0 grad=6.0 writes=1", "effect_runs_once all_same=true"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+

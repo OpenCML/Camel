@@ -9,6 +9,7 @@
 
 #include "lift.h"
 #include "node_operator.h"
+#include "node_order.h"
 
 #include "law_readings.h"
 #include "refusal_readings.h"
@@ -1076,6 +1077,22 @@ bool liftGraph(
                 draft.appendWithPort(port);
                 withPortOf[originalWith[i]] = port;
             }
+            // The variables the body captures and its callers hand over as `with` arguments, after
+            // the declared ones (`callValueTypeOf`: the capture ports are the with-ports past the
+            // declared ones, and a call that writes one hands on its new version after the
+            // value). They are ports of the lifted graph in the same place and at the same type,
+            // or the call's value type and the callee's own would name different versions.
+            for (size_t i = withCount; i < originalWith.size(); ++i) {
+                const rt::GCNode *face = nodeOf(function, originalWith[i]);
+                camel::core::type::Type *captureType = face != nullptr ? face->dataType() : nullptr;
+                if (captureType == nullptr) {
+                    continue;
+                }
+                const gc_node_ref_t port =
+                    draft.addPortNode(captureType, draft.allocateRuntimeSlot(captureType));
+                draft.appendWithPort(port);
+                withPortOf[originalWith[i]] = port;
+            }
         }
         // The values the body *captures* from where it was written, which are not `with` parameters
         // and were the one kind of port this lift left out. A capture is a port of the graph
@@ -1655,7 +1672,16 @@ bool liftGraph(
         // in a port, and a value it says does not move but does would be a wrong number, which the
         // walk checks (`refuseMovingWith`).
         std::vector<bool> mayMove(function.nodeCount(), false);
-        for (gc_node_ref_t ref = 0; ref < function.nodeCount(); ++ref) {
+        // The order the body is read in: every node after the nodes it reads (`node_order.h`). A
+        // body a rewrite or the front end's effect chain wrote has readers numbered before their
+        // operands (a module variable's read sits after the sum that uses it in id order), and a
+        // walk in id order meets the reader first.
+        const std::vector<gc_node_ref_t> walkOrder = dependencyOrderOf(function);
+        std::vector<size_t> rankOf(function.nodeCount(), 0);
+        for (size_t at = 0; at < walkOrder.size(); ++at) {
+            rankOf[walkOrder[at]] = at;
+        }
+        for (const gc_node_ref_t ref : walkOrder) {
             if (nodeOf(function, ref) == nullptr) {
                 continue;
             }
@@ -1666,7 +1692,8 @@ bool liftGraph(
             }
             const auto reads = [&](std::span<const gc_node_ref_t> inputs) {
                 for (gc_node_ref_t input : inputs) {
-                    if (input < ref && mayMove[input]) {
+                    if (input < function.nodeCount() && rankOf[input] < rankOf[ref] &&
+                        mayMove[input]) {
                         return true;
                     }
                 }
@@ -1676,7 +1703,8 @@ bool liftGraph(
                          reads(function.ctrlInputsOf(ref));
             for (const camel::graph::NodeRef edge :
                  function.view().predecessors(ref, camel::graph::EdgeKind::Sync)) {
-                moves = moves || (edge < ref && mayMove[edge]);
+                moves = moves || (edge < function.nodeCount() && rankOf[edge] < rankOf[ref] &&
+                                  mayMove[edge]);
             }
             mayMove[ref] = moves;
         }
@@ -2100,7 +2128,7 @@ bool liftGraph(
         // (the walk goes on after a step gives up, so the last node is not the one that stopped it).
         gc_node_ref_t stoppedAt = rt::kInvalidNodeRef;
         gc_node_ref_t walkingOn = rt::kInvalidNodeRef;
-        for (camel::runtime::gc_node_ref_t ref = 0; ref < function.nodeCount(); ++ref) {
+        for (const gc_node_ref_t ref : walkOrder) {
             if (!complete && stoppedAt == rt::kInvalidNodeRef) {
                 stoppedAt = walkingOn;
             }
@@ -2596,7 +2624,8 @@ bool liftGraph(
                     valueOf[tuple] != rt::kInvalidNodeRef ? valueOf[tuple] : copyOf[tuple];
                 // A struct with a discrete member has no tangent space, and the lift carries it as
                 // the tuple of its members' lifts (`mixedMemberTypeOf`), in the struct's field
-                // order. Such a value is read by the field's **index** in the original struct type:
+                // order; so does the value of a call that writes captured variables, which is its
+                // value followed by the new versions. Such a value is read by the field's **index** in the original struct type:
                 // the lifted value has no names. Which form the copy has is read off the copy, not
                 // guessed from the original's type, because a struct that arrives as a parameter or
                 // a call's result is carried as it is and is read by name. The struct has a gradient
@@ -2604,8 +2633,12 @@ bool liftGraph(
                 // the lifted value is not that pair and is read as the aggregate with no shape of
                 // its own below.
                 std::optional<size_t> liftedField;
-                if (keyed && tupleFace != nullptr && tupleFace->dataType() != nullptr &&
-                    tupleFace->dataType()->code() == camel::core::type::TypeCode::Struct) {
+                if (tupleFace != nullptr && tupleFace->dataType() != nullptr &&
+                    (keyed ? tupleFace->dataType()->code() ==
+                                 camel::core::type::TypeCode::Struct
+                           : tupleFace->kind == rt::GCNodeKind::Func &&
+                                 tupleFace->dataType()->code() ==
+                                     camel::core::type::TypeCode::Tuple)) {
                     Type *liftedStruct =
                         mixedMemberTypeOf(const_cast<Type *>(tupleFace->dataType()));
                     if (liftedStruct != nullptr) {
@@ -2614,9 +2647,11 @@ bool liftGraph(
                         // of such a struct is the lifted tuple whatever its node says now.
                         if (tupleFace->kind == rt::GCNodeKind::Join ||
                             draft.node(copyOf[tuple])->header.dataType == liftedStruct) {
-                            liftedField = static_cast<const camel::core::type::StructType *>(
-                                              tupleFace->dataType())
-                                              ->findField(read->key);
+                            liftedField =
+                                keyed ? static_cast<const camel::core::type::StructType *>(
+                                            tupleFace->dataType())
+                                            ->findField(read->key)
+                                      : std::optional<size_t>(read->place);
                             if (!liftedField.has_value()) {
                                 break;
                             }
@@ -3088,8 +3123,22 @@ bool liftGraph(
                 // answer is the function `vjp(f)` hands back -- **is** the lifted value and has no
                 // tangent half of its own. `pairOf` answers null for the second shape, and asking
                 // it alone refused a call the law carries.
-                const LiftedShape answer =
-                    isValue ? LiftedShape{} : liftedShapeOf(const_cast<Type *>(node->dataType()));
+                //
+                // A call that writes captured variables hands on, after its value, the new version
+                // of each (`funcWriteMaskOf`): the type is the tuple `(value, versions...)`. The
+                // value lifts to its pair and the versions are resource state, not gradient, so the
+                // answer is the tuple of those -- `mixedMemberTypeOf`, the one rule for a tuple
+                // whose members are not all alike -- and the call keeps its write mask, which is
+                // what makes the run time pack the versions after the lifted value. The effect runs
+                // once, in the forward pass, and nothing flows through the version.
+                const uint32_t writeMask = isValue ? 0 : rt::funcWriteMaskOf(function, ref);
+                Type *versionedAnswer =
+                    writeMask != 0 ? mixedMemberTypeOf(const_cast<Type *>(node->dataType()))
+                                   : nullptr;
+                LiftedShape answer = isValue ? LiftedShape{}
+                                     : versionedAnswer != nullptr
+                                         ? LiftedShape{versionedAnswer, false}
+                                         : liftedShapeOf(const_cast<Type *>(node->dataType()));
                 if (!isValue && answer.type == nullptr) {
                     // A call whose answer this transform carries no lifted shape for: the lifted
                     // callee would answer one, so the call cannot be copied either. Refused, not
@@ -3119,7 +3168,7 @@ bool liftGraph(
                     valueType,
                     0,
                     draft.allocateRuntimeSlot(valueType),
-                    0,
+                    writeMask,
                     tangentMask);
                 if (!isValue) {
                     if (!arguments.empty()) {
