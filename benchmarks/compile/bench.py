@@ -846,7 +846,12 @@ def cmd_check(_args) -> int:
         if "## Compile only" not in text or "## Modules" not in text:
             problems.append("the Markdown report misses a section")
         # The option as a user writes it: bare (the report goes to stderr) and with a file,
-        # in front of a program that then runs as without it.
+        # in front of a program that then runs as without it. `main` here declares `=> int`, and
+        # a declared return type is the ask to write the value (design principles 9.8, 2026-11-26):
+        # the driver writes `main`'s value at the boundary as one output effect, after the
+        # program's own output. So the run gives two lines -- `25` from the program's `println`
+        # and `0` from `main`'s `return 0` -- and the second one is that write, not a second
+        # print. Both forms of the option must give exactly those two lines, in that order.
         camel = str(tool_path(default_home(), "camel"))
         plain = inputs[0]["path"]
         for form, report_file in (("--time-phases", None), ("--time-phases=", work / "by_flag.json")):
@@ -858,9 +863,10 @@ def cmd_check(_args) -> int:
                 phases = json.loads(text[text.index("{"):])["phases"]
             except (ValueError, KeyError):
                 phases = []
-            if done.returncode != 0 or done.stdout.strip() != "25" or not any(p["name"] == "gct" for p in phases):
+            lines = done.stdout.strip().splitlines()
+            if done.returncode != 0 or lines != ["25", "0"] or not any(p["name"] == "gct" for p in phases):
                 problems.append(f"`camel {argument} <program>`: exit {done.returncode}, "
-                                f"output {done.stdout.strip()!r}, {len(phases)} phases")
+                                f"output {lines!r} (expected ['25', '0']), {len(phases)} phases")
         # The environment variable asks for the report where the option cannot be given.
         by_env = work / "by_env.json"
         subprocess.run([str(tool_path(default_home(), "camel")), inputs[0]["path"], "std::nop"],
