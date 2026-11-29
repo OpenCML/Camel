@@ -2602,13 +2602,49 @@ size_t GraphDraft::dissolveUnorderedGates() {
         const std::vector<gc_node_ref_t> gates = gateIds_;
         for (gc_node_ref_t id : gates) {
             const DraftNodeHeader *h = header(id);
+            if (!h || h->kind != GCNodeKind::Gate) {
+                continue;
+            }
+            // A gate a pass emptied is not a gate: it forwards no value, so the region whose exit
+            // it stood on has nothing left to hand out. This is the shape an editing pass leaves
+            // when the region's *writes* were what the gate read -- a region's GATE is `[the value
+            // it hands out, the region's writes...]` (design principles 3.1), and the value is
+            // itself a write when the body ends in one (`func main() sync { ... println(v) }`
+            // hands out the trailing print), so a pass that erases the prints takes every input
+            // with it. Keeping it is what the check below the commit refuses, in either of its
+            // arms (src/kernel/runtime/graph.cpp: "without a wait", and, when the erase left the
+            // gate holding a chain place, "without value input"). There is no value to hand a
+            // reader and no place that needs a gate to hold it: `eraseNode` splices the chain over
+            // the node and clears the graph's own names that pointed at it. 5.3's "may not be
+            // deleted, and may not be replaced by its input" is about a gate that forwards a value
+            // through its sync predecessor; a gate with no value input is not that node, and the
+            // chain it holds is what `eraseNode`'s `closeChainOver` hands on.
+            if (normInputsOf(id).empty()) {
+                // Not this arm when the erase could be the *producer* of a value something still
+                // wants: a reader of the gate, or the graph returning through it. That is another
+                // defect -- an edge with no source -- and the check below the commit should say
+                // so; erasing the gate here would only move the dangling edge.
+                // Neither guard has a case: the front end cannot write a gate without a value
+                // (`Builder::layRegionWriteEdges` lays one only when there is a value and a write),
+                // so both shapes are a pass's making, and nothing in the tree makes one. If a
+                // mechanism can ever leave an empty GATE that a reader or the graph's return still
+                // names, this arm must not take it, and the case that fires the check below has to
+                // be added then -- the arm is not to be widened to cover it.
+                if (!normUsersOf(id).empty() || !withUsersOf(id).empty() ||
+                    (returnNode_ == id && returnKind_ != GCReturnKind::None)) {
+                    continue;
+                }
+                eraseNode(id);
+                ++removed;
+                changed = true;
+                continue;
+            }
             // A GATE waits on the sync chain's tail (docs/design/effects/edges.cn.md 5.3): its wait
             // is a **sync predecessor**, and 5.3 keeps a GATE with one -- it "may not be deleted,
             // and may not be replaced by its input, unless its sync predecessor is already gone".
             // A gate whose wait is a control input keeps the old condition. A gate with
             // neither waits on nothing, and is plain forwarding.
-            if (!h || h->kind != GCNodeKind::Gate || !syncInputsOf(id).empty() ||
-                !ctrlInputsOf(id).empty() || normInputsOf(id).empty()) {
+            if (!syncInputsOf(id).empty() || !ctrlInputsOf(id).empty()) {
                 continue;
             }
             // A gate that reads more than the value it forwards is not plain forwarding: the inputs
