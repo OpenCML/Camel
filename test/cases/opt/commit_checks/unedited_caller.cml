@@ -1,0 +1,21 @@
+
+// same shape that prints (`announced`). `test::commit_unedited` gives `doubled` the type of
+// `announced` and a print: legal in `doubled`, and then `twice`, which a commit of that edit does not
+// re-encode, calls a function that writes while declaring that it does not.
+
+func doubled(x: int) => int {
+    return x * 2
+}
+
+func twice(x: int) => int {
+    return doubled(x) + 1
+}
+
+func announced(x: int) => int sync {
+    println(x)
+    return x * 2
+}
+
+func main() => int sync {
+    return twice(5) + announced(3)
+}
