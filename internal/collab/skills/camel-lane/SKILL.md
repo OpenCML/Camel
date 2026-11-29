@@ -371,6 +371,14 @@ pwsh -NoProfile -File <你的工作树>\internal\tools\camel-remote.ps1 `
   **三条都必须 rc 0**；哪条红，就在**同一笔**交回里重生成或改对（重生成按「只读 → 重生成 → 再只读」三步）。
   若某条在**你动手之前**就红（在 `origin/integration` 上能复现），那是基线红：报出来，别用自己的交回替它背账 ——
   记录跟着引起它的那一笔走，生成件那一步归合并位。
+· **交回前在**自己的树**上跑一遍句子痕迹检查**（`D-1130-134`）：合并车的闸门 `check-process-traces` 会拒掉
+  "注释或 `desc` 里写了**车道名、带日期的裁定、派工号、可解析的哈希、主机名**"的枝。今夜它连拦了 5–6 条
+  （`/// (lane/block-identity-by-content), not this cut …` 是**车道名**、`* rows of 2026-11-30 …` 是**日期** ——
+  两次都拦得对，规则不为吞吐收窄）。省时间的办法在车道这一侧：交回前跑
+  `node scripts/check-process-traces.mjs --root <你的树> --range <基>..HEAD`
+  （`--root` **必填、不吃 cwd**；只用 node、秒级），红了就当场把那行改成"只讲事实与理由"的说法
+  （例：把 `(lane/block-identity-by-content), not this cut: here the shape is refused by name` 改成
+  `this cut does not shape it: the shape is refused by name`）**再交**，别等合并车退回来。
 · **只改文字，怎么证明没改行为**（注释与 `desc` 也是判据的一部分：它决定下一个人重不重推一遍，所以改它要能证明"只改了话"）：
   ① `git diff --numstat` **逐行全是注释/文字行**（`#`、`//`、`/* */`、`desc = "…"`），没有一行代码；
   ② 受影响的选择器/解析器各跑一次**改前、改后**，报**条目数 + 名单逐名 0 差异**（不是只报条数）；
