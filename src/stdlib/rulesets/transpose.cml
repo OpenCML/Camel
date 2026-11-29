@@ -55,7 +55,7 @@ import { erfc as math_erfc, erf as math_erf, exp as math_exp, log as math_log, p
 // import from the forward side.
 import { avg_pool2d, avg_pool2d_grad, conv2d, conv2d_bias_grad, conv2d_bias_grad_shaped, conv2d_input_grad, conv2d_input_grad_shaped, conv2d_kernel_grad, conv2d_kernel_grad_shaped, embedding, embedding_table_grad, max_pool2d, max_pool2d_grad, softmax_cross_entropy, softmax_cross_entropy_grad } from nn
 import { abs, add_stated, broadcast_like, div_stated, erf, erfc, exp, full, gelu, layer_norm, layer_norm_grad, linear, log, log_softmax, matmul, matmul_stated, max, max_axis_stated, maximum, mean, mean_axis_stated, mean_stated, min, min_axis_stated, minimum, mul_stated, numel, permute, pick_at, pow, relu, reshape, rsqrt, shape, sigmoid, softmax, softmax_grad, sqrt, subtract, subtract_stated, sum, sum_axis_stated, sum_stated, sum_to, take, take_stated, tanh, transpose, where, zeros, zeros_like } from tensor
-import { is_float } from types
+import { is_float, is_same } from types
 
 /// The transpose of `x + c`: the cotangent of the sum, of `x` and of `c`.
 export rule add_t::<T>(x: T, c: T) when is_float::<T>() { x + c => func (ct: T) {
@@ -667,17 +667,48 @@ func ct_of_b::<T>(ct: T[...], a: T[?, ?], b: T[?]) => T[?] when is_float::<T>() 
     return sum_to(matmul(transpose(a), ct), shape(b)) as T[?]
 }
 
-// ---- the same six answers, with the extents handed over instead of computed ----
+/// `bool` for an array type that states its rank, `int` for one that does not: only the answer's
+/// being one type or the other is read (`has_open_rank`).
+type RankStatement<A> = match type A {
+    case E[...Dims] => bool
+    case E[...] => int
+}
+
+/// True when `A` is an array type that states no rank, `float[...]`. A type that states a rank --
+/// `float[]` (a rank, no length) as much as `float[3, 2]` -- is not one.
+func has_open_rank::<A>() => bool {
+    return is_same::<RankStatement<A>, int>()
+}
+
+/// **A left operand whose type states no rank** -- the answer of an earlier product, `float[...]` --
+/// has no rank for the helpers above to be chosen by, and the two laws below read it from the value
+/// (`shape`). The condition is exactly the open rank (`has_open_rank`), so a product whose operand states a rank of its
+/// own that no helper takes (three, a batch axis) is still refused by name and not read as open.
+///
+/// The cotangent of the left operand against a matrix `b`: `ct · bᵀ` is already `a`'s own shape at
+/// either rank `a` can have, a row or a matrix.
+func ct_of_a::<T, A>(ct: T[...], a: A, b: T[?, ?]) => T[...]
+    when is_float::<T>() && has_open_rank::<A>() {
+    return sum_to(matmul(ct, transpose(b)), shape(a)) as T[...]
+}
+
+/// The cotangent of the right operand, a matrix, against a left operand of open rank.
+func ct_of_b::<T, A>(ct: T[...], a: A, b: T[?, ?]) => T[?, ?]
+    when is_float::<T>() && has_open_rank::<A>() {
+    return ct_of_b_stated(ct, a, b, shape(b))
+}
+
+// ---- the same answers, with the extents handed over instead of computed ----
 //
 // `matmul_stated_t` below answers a node whose two operands' shapes are ports (`sa`, `sb`) rather
 // than values in the cut: `lib/rulesets/jvp.cml#jvp_matmul` states `shape(a)` and `shape(b)` in
 // the linear call, where both operands are values. So each helper here is its `ct_of_a` / `ct_of_b`
 // counterpart with `shape(a)` replaced by `sa` -- and that is the whole difference, which is why the
-// six are written out rather than folded into the six above: what changes is where the list comes
+// helpers are written out rather than folded into the ones above: what changes is where the list comes
 // from, and the reduction itself is the same reduction. Both spellings pass a list into `sum_to`,
 // which is the one signature (`lib/tensor/tensor.cml#sum_to`): one operator, one spelling of the call.
 //
-// **What the six still need of the answered operand is its rank, and what they may not ask the
+// **What they still need of the answered operand is its rank, and what they may not ask the
 // caller for is its value.** The rank picks the helper (`matmul` reads a row operand as a row and
 // contracts its extent against the matrix's first axis), and the walk never holds a value for the
 // position it is answering (`buildTransposeMember`: the transposition is handed the cotangent and the
@@ -716,11 +747,11 @@ func ct_of_b::<T>(ct: T[...], a: T[?, ?], b: T[?]) => T[?] when is_float::<T>() 
 // holds them.
 //
 // Twelve helpers, one family: `T` is the element type of every array here, and the guard
-// `is_float::<T>()` is what the six above and the six below both say. They were written for
+// `is_float::<T>()` is what the helpers above and the ones below both say. They were written for
 // `float[...]` and `float[?, ?]` outright, so a product over `f32` arrays had no law to reach -- the
 // case study's tensors are `f32` -- and the walk reported it as a shape the law does not take. The
 // cotangent of a product has the element type of its operands (`Tangent<f32[...]>` is `f32[...]`),
-// so one type parameter per helper covers every float width and a second set of six is not owed.
+// so one type parameter per helper covers every float width and a second set is not owed.
 
 /// Both operands matrices: `ct · bᵀ`, reduced to `sa`.
 func ct_of_a_stated::<T>(
@@ -770,6 +801,28 @@ func ct_of_b_stated::<T>(ct: T[...], a: T[?], b: T[?, ?], sb: int[]) => T[?, ?]
 func ct_of_b_stated::<T>(ct: T[...], a: T[?, ?], b: T[?], sb: int[]) => T[?]
     when is_float::<T>() {
     return sum_to(matmul(transpose(a), ct), sb) as T[?]
+}
+
+/// The left operand of open rank against a matrix: `ct · bᵀ`, reduced to `sa` (see `ct_of_a`).
+func ct_of_a_stated::<T, A>(ct: T[...], a: A, b: T[?, ?], sa: int[]) => T[...]
+    when is_float::<T>() && has_open_rank::<A>() {
+    return sum_to(matmul(ct, transpose(b)), sa) as T[...]
+}
+
+/// The right operand a matrix against a left operand of open rank, reduced to `sb`: for a row the
+/// outer product `a ⊗ ct` (`ct` along `b`'s columns, `a` down its rows), and `aᵀ · ct` for a
+/// matrix. Which of the two is the value's own rank (`shape`); a value of rank three or more is not
+/// served (the typed case is refused by name, `matmul_transpose_rank_three.cml`) and faults here
+/// instead of being read as a matrix.
+func ct_of_b_stated::<T, A>(ct: T[...], a: A, b: T[?, ?], sb: int[]) => T[?, ?]
+    when is_float::<T>() && has_open_rank::<A>() {
+    let rank = len(shape(a))
+    return if rank == 1 then
+        sum_to(broadcast_like(ct, b) * transpose(broadcast_like(a, transpose(b))), sb) as T[?, ?]
+    else if rank == 2 then
+        sum_to(matmul(transpose(a), ct), sb) as T[?, ?]
+    else
+        fail('InvalidArgument', 'the transpose of a product with a batch axis is not written')
 }
 
 // The head takes three type parameters because the walk hands a rule one type per value it can see:
