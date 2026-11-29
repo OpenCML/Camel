@@ -60,18 +60,16 @@ void registerPassKernel(
     const std::string &operatorUri, PassMaker make, std::vector<PassParam> params,
     bool scheduling = false);
 
-/// Registers a pass that refuses some values its declaration's type accepts: the pipeline asks
-/// `checkParams` when it reads a call of the pass, before the pass is built.
+/// Registers a pass that refuses some values its declaration's type accepts (and may read tag
+/// facts): the pipeline asks `checkParams` when it reads a call of the pass, before the pass is
+/// built. The fourth argument is `readsTags`, the position every overload gives it -- a `true`
+/// there says the pass reads tag facts, never that it schedules. Before this overload was written
+/// that way, `(name, make, checkParams, true)` meant one thing here and another in the overload
+/// next door, and every pass registered with it was recorded as a scheduling pass.
 void registerPassKernel(
     const std::string &operatorUri, PassMaker make,
     std::function<std::optional<ParamRefusal>(const PassArgs &)> checkParams,
-    bool scheduling = false);
-
-/// Registers a pass that both checks its parameters and reads tag facts.
-void registerPassKernel(
-    const std::string &operatorUri, PassMaker make,
-    std::function<std::optional<ParamRefusal>(const PassArgs &)> checkParams, bool readsTags,
-    bool scheduling);
+    bool readsTags = false, bool scheduling = false);
 
 namespace detail {
 
@@ -151,21 +149,12 @@ class PassKernel {
     /// The pass refuses some values its declaration's type accepts, and says so here, beside the
     /// implementation: the pipeline asks this while it reads the call, so the refusal lands on the
     /// parameter word and the pass is never built with a value it refuses (Params.h,
-    /// `ParamRefusal`).
+    /// `ParamRefusal`). The arguments after `checkParams` are `readsTags` and then `scheduling`,
+    /// the order every other overload uses.
     PassKernel(
         const char *operatorUri, PassMaker make,
         std::function<std::optional<ParamRefusal>(const PassArgs &)> checkParams,
-        bool scheduling = false) {
-        registerPassKernel(operatorUri, std::move(make), std::move(checkParams), scheduling);
-    }
-    /// Both facts at once: the pass refuses some values its declaration's type accepts and it reads
-    /// tag facts (see the two constructors above). `scheduling` has no default here: a four-argument
-    /// call is the constructor above, and a default would make `(name, make, checkParams, true)`
-    /// mean two things.
-    PassKernel(
-        const char *operatorUri, PassMaker make,
-        std::function<std::optional<ParamRefusal>(const PassArgs &)> checkParams, bool readsTags,
-        bool scheduling) {
+        bool readsTags = false, bool scheduling = false) {
         registerPassKernel(
             operatorUri, std::move(make), std::move(checkParams), readsTags, scheduling);
     }

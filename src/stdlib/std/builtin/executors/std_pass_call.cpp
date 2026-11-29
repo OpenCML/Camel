@@ -106,61 +106,51 @@ slot_t applyPassToFunctionValue(ArgsView &norm, Context &ctx) {
     return camel::core::rtdata::makeOk(camel::core::rtdata::toSlot(result), fallible);
 }
 
-slot_t __pass_inline__(ArgsView &, ArgsView &norm, Context &ctx) {
+/// The one entry every pass call takes. Which passes a program may name is not written here: it is
+/// read from the operator table, where a pass is registered -- the kernel *is* the registration
+/// (design principles 9.2, one registration in the table). A list of names beside the table would be
+/// a second statement of the same fact, and the two could name different passes.
+slot_t passCall(ArgsView &, ArgsView &norm, Context &ctx) {
     return applyPassToFunctionValue(norm, ctx);
 }
-slot_t __pass_fold__(ArgsView &, ArgsView &norm, Context &ctx) {
-    return applyPassToFunctionValue(norm, ctx);
-}
-slot_t __pass_algebra__(ArgsView &, ArgsView &norm, Context &ctx) {
-    return applyPassToFunctionValue(norm, ctx);
-}
-slot_t __pass_saturate__(ArgsView &, ArgsView &norm, Context &ctx) {
-    return applyPassToFunctionValue(norm, ctx);
-}
-slot_t __pass_cse__(ArgsView &, ArgsView &norm, Context &ctx) {
-    return applyPassToFunctionValue(norm, ctx);
-}
-slot_t __pass_dce__(ArgsView &, ArgsView &norm, Context &ctx) {
-    return applyPassToFunctionValue(norm, ctx);
-}
-slot_t __pass_order__(ArgsView &, ArgsView &norm, Context &ctx) {
-    return applyPassToFunctionValue(norm, ctx);
-}
-
-/// The seven URIs, in one place: the map below and the traits both read it, so the two cannot name
-/// different passes. These are the operators' URIs (`#op('std:cxx::cse')`), not the source names a
-/// pipeline writes (`std::cxx::cse`); the declaration is what connects the two.
-constexpr const char *kPassCallUris[] = {
-    "std:cxx::inline",
-    "std:cxx::fold",
-    "std:cxx::algebra",
-    "std:cxx::saturate",
-    "std:cxx::cse",
-    "std:cxx::dce",
-    "std:cxx::order",
-};
 
 } // namespace
 
 const std::unordered_map<std::string, operator_t> &getStdProtocolOpsMap() {
+    // Every pass whose kernel the table holds, except the ones that execute the program they are
+    // given instead of transforming it: such a pass is a step of a pipeline and hands no function
+    // value on, so a program has nothing to name there.
+    //
     // The executor is handed the operator after the protocol's colon: for `std:cxx::cse` that is
-    // `cxx::cse` (ExecutorManager::find strips the protocol and one character).
-    static const std::unordered_map<std::string, operator_t> map = {
-        {"cxx::inline", __pass_inline__},
-        {"cxx::fold", __pass_fold__},
-        {"cxx::algebra", __pass_algebra__},
-        {"cxx::saturate", __pass_saturate__},
-        {"cxx::cse", __pass_cse__},
-        {"cxx::dce", __pass_dce__},
-        {"cxx::order", __pass_order__},
-    };
+    // `cxx::cse` and for `std:opt` it is `opt` (ExecutorManager::find strips the protocol and one
+    // character).
+    static const std::unordered_map<std::string, operator_t> map = [] {
+        auto &table = camel::core::OperatorTable::instance();
+        std::unordered_map<std::string, operator_t> ops;
+        for (const camel::core::OperId oper : table.passKernelOperators()) {
+            const std::string uri(table.uri(oper));
+            const std::size_t separator = uri.find(':');
+            ASSERT(separator != std::string::npos, "A pass kernel's URI names its module.");
+            if (table.isSchedulingPass(uri)) {
+                continue;
+            }
+            ops.emplace(uri.substr(separator + 1), passCall);
+        }
+        return ops;
+    }();
     return map;
 }
 
 void declareStdPassCallTraits() {
+    // A call to a pass yields a program and reads nothing else, so it is pure (design principles
+    // 3.4: what a pass may arrange). The set is the table's: the loop that fills the executor map
+    // and this one read the same fact, so a pass cannot be callable and not pure, or the reverse.
     auto &table = camel::core::OperatorTable::instance();
-    for (const char *uri : kPassCallUris) {
+    for (const camel::core::OperId oper : table.passKernelOperators()) {
+        const std::string uri(table.uri(oper));
+        if (table.isSchedulingPass(uri)) {
+            continue;
+        }
         table.set(uri, {.pure = true});
     }
 }

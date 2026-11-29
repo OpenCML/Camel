@@ -46,29 +46,6 @@
 
 namespace {
 
-/// The operator URI a written name stands for: the module is the part before the first `::` and the
-/// rest is the name inside it -- the derivation `pass.cpp`'s `operatorUriOf` writes for a pass
-/// declaration that carries no `#op` (`std::fvm` -> `std:fvm`, `std::cxx::cse` -> `std:cxx::cse`).
-/// Empty for a name written without a module: a pass is named by its module.
-std::string passUriOfWrittenName(const std::string &name) {
-    const auto separator = name.find("::");
-    if (separator == std::string::npos || separator == 0) {
-        return {};
-    }
-    return name.substr(0, separator) + ":" + name.substr(separator + 2);
-}
-
-/// Whether `name` -- a module-qualified name the program wrote -- is the name of a pass whose
-/// implementation executes the program. Such a pass is a step of the pipeline, and a program cannot
-/// call it as a function (design principles 9.1).
-/// The operator table answers: the fact is recorded where the kernel is registered, from the
-/// implementation's own type, so no list of scheduling passes is written beside the
-/// implementations. A name the table does not know is not one.
-bool writtenNameIsSchedulingPass(const std::string &name) {
-    const std::string uri = passUriOfWrittenName(name);
-    return !uri.empty() && camel::core::OperatorTable::instance().isSchedulingPass(uri);
-}
-
 } // namespace
 
 using namespace std;
@@ -1409,19 +1386,6 @@ std::any Builder::resolveDRefNode(const GCT::node_ptr_t &gct) {
                     LEAVE("DREF");
                     return drefNode;
                 }
-            }
-            // A scheduling pass is a step of the pipeline, not a function a program calls: its
-            // declaration makes no entity for the table below to find (a pass declaration builds no
-            // graph, no operator group and no export), so the import layer answers first and would
-            // say the module does not export a name the standard library does export. The operator
-            // table is asked before that answer, and what the name *is* decides: a scheduling pass
-            // executes the program, so there is nothing for a program to call (design principles
-            // 9.1).
-            if (writtenNameIsSchedulingPass(name)) {
-                diags_->of(SemanticDiag::SchedulingPassCalled)
-                    .atOrigin(gct->origin())
-                    .commit(name);
-                throw BuildAbortException();
             }
             diags_->of(SemanticDiag::ImportNameNotExported).atOrigin(gct->origin()).commit(name);
             throw BuildAbortException();

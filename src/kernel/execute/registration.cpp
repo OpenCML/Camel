@@ -30,16 +30,6 @@ void registerPassKernel(
 
 void registerPassKernel(
     const std::string &path, PassMaker make,
-    std::function<std::optional<ParamRefusal>(const PassArgs &)> checkParams, bool scheduling) {
-    PassDescriptor descriptor;
-    descriptor.make        = std::move(make);
-    descriptor.checkParams = std::move(checkParams);
-    descriptor.scheduling  = scheduling;
-    registerModulePass(path, std::move(descriptor));
-}
-
-void registerPassKernel(
-    const std::string &path, PassMaker make,
     std::function<std::optional<ParamRefusal>(const PassArgs &)> checkParams, bool readsTags,
     bool scheduling) {
     PassDescriptor descriptor;
