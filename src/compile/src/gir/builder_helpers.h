@@ -739,9 +739,22 @@ inline bool nodeStandsForItsRegion(node_handle_t node) {
 /// model lets a pass arrange freely -- pure and unable to fault (design principles 3.4) -- carries
 /// none. This is a question about order edges and not the question "is this a statement of a
 /// chain": that one is `runtime::isChainStatement`, and the sync-chain link asks it
-/// (`chainLinkSaysSomething`). The two sets are close and not the same -- an operator declared
-/// un-recomputable takes an order and is not a chain statement -- so a caller that is writing a
-/// chain must ask the chain's question, and a caller that is writing an order edge this one.
+/// (`chainLinkSaysSomething`). A caller that is writing a chain must ask the chain's question, and
+/// a caller that is writing an order edge this one.
+///
+/// The two answers are not one answer, and the difference is a term this predicate has no reader
+/// for: a call a pass may not **recompute** must run where the program wrote it even when it is
+/// pure and cannot fault, so it is a chain statement while this predicate still lets an order edge
+/// sit on it -- the chain question gained that arm in `runtime/graph.cpp` (`is_chain_statement`,
+/// `carriesOrdering`, both reading `OperatorTable::mayBeRecomputed` beside `core.arrangeable`).
+/// How far the two sets are apart **today** is measured, not assumed: of the 787 operators the
+/// table can reach, none is un-recomputable without also being un-arrangeable -- the eleven
+/// `foldable == false` ones and the four `macro == true` ones all declare that they may fault, so
+/// `core.arrangeable` refuses them first and the second arm of the chain question changes no
+/// answer for any node in the tree. The signal that this stops being true is the operator that is
+/// pure, cannot fault, ends, touches no written resource **and** is declared unfoldable: it is
+/// arranged freely here and it is not a value, and only the chain question would say so.
+///
 /// A node whose operator is not known is left out rather than ordered: a missing order only leaves
 /// the two writes in the order they were written.
 inline bool nodeTakesAnOrder(node_handle_t node) {
