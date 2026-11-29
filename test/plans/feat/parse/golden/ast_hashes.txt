@@ -1353,6 +1353,7 @@ e8f69c2a1c99482b ok test/cases/compile/native/impl_foreign.cml
 7f071b9c4e20021e ok test/cases/compile/native/impl_generic.cml
 4205074957559150 ok test/cases/compile/native/impl_grad_ambiguous_kernel.cml
 6de8aac118bb2909 ok test/cases/compile/native/impl_grad_body.cml
+12c7c25e9aa6a010 ok test/cases/compile/native/impl_grad_body_library.cml
 71dbb85c60c9cd8f ok test/cases/compile/native/impl_kernel_arms.cml
 6ac9bfc749f3d23b ok test/cases/compile/native/impl_kernel_arms_agreement.cml
 c6a516bbcc066685 ok test/cases/compile/native/impl_kernel_arms_plain.cml
