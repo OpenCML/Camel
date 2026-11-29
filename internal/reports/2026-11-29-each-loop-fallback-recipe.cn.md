@@ -111,3 +111,15 @@ camel::runtime::roundConflictsWithItself`，`camel-cli` 与所有 tools 链接�
 stdout/exit（与顺序写法逐值同）；`values.cml` 两处（`values` 与 `values.each`）的红绿；
 `opt.each_node`、`feat/linear`、`feat/trans`、`feat/para` 的**逐名红表**（不是总数）；旧区/新区的
 kind 读数（`Dead` / `LoopBody`）。
+## 6 Keep（条件臂）按同一形状落地
+
+`[e for x in xs if c]` 冲突时，LOOP 的体不是单个 append，而是一棵分支：
+
+- 条件先读一次（在体区里，用元素端口），再 `buildBranch`；
+- then 臂 = `append($out, 轮值)`（`buildArm` 的 `body` 回调里 `visit` 体表达式再 append）；
+- else 臂 = 状态端口本身（`buildArm(nullptr, [&]{ return statePort; })`，不 visit 任何东西）；
+- 体的下一个状态 = JOIN 的值。
+
+**为什么不用 `Select`/三元**：它们两侧都求值，`[shout(x) for x in [1,2,3] if x > 1]` 会对 `x = 1` 也打印一行——值对、副作用错，比错值更难看见。**为什么臂可以在 `beginBranch()` 之前建**：`buildBranch` 的窗口开在臂建完之后（`builder_control.cpp:2285`），`:2276-2280` 的墓碑注释记的是**臂里写外层 `var`** 的情形；这里的两个臂不写任何外层变量、只读状态端口与轮值，所以没有“读到分支前的版本”的问题。
+
+判据：条件假 ⇒ 少一个元素且**不求值**（期望输出里只有 `element 2`、`element 3`），两种降级逐字节同；`comprehension` 22/22、`opt.each_node` 3/3、`feat/trans` 107/107、`feat/para` 108/108。

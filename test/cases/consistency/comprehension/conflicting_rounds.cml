@@ -20,4 +20,5 @@ func main() sync {
     // A round that only reads: still an EACH, and the same values.
     println([inc(x) for x in [1, 2, 3]])
     println([x * 2 for x in [1, 2, 3]])
+    println([shout(x) for x in [1, 2, 3] if x > 1])
 }
