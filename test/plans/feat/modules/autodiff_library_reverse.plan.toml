@@ -332,3 +332,27 @@ expect_exit = 0
 expect_stdout_contains = ["engine value=19.0 grad=6.0 calls=1 total=2", "library value=19.0 grad=6.0 calls=1 total=2", "captured_var_written all_same=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.captured_vars_three"
+desc = "One call that writes three module-level `var`s, under the library and the engine from zero counters: the call hands on three versions after its value and the lift and the cut keep all three with the mask that names them. Value 42.0, gradient 24.0, writes 1, 2 and 3 on both backends."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_captured_vars_three.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["engine value=42.0 grad=24.0 writes=1 2 3", "library value=42.0 grad=24.0 writes=1 2 3"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.refuses_write_in_loop"
+desc = "A call that writes a captured variable, made in the body of a loop, under the library: refused by name (the cut of a call to a function that answers the pair is built where the callee's cut is known, and a loop body builds its members one at a time). A call that writes a variable in the arm of a branch is refused one step earlier, at the join the arms make."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_refuses_write_in_loop.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 1
+expect_stderr_contains = ["split does not build this function", "a loop body builds its members one at a time"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000

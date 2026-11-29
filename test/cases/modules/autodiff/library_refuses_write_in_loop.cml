@@ -1,0 +1,27 @@
+/**
+ * A call that writes a captured variable, made in the body of a loop, under the library. The cut of a call to
+ * a function that answers the pair is built where the callee's own cut is known, and a loop body builds its
+ * members one at a time, so the library refuses by name instead of answering a number. The engine answers it.
+ */
+import { with_grad } from vjp
+
+var calls: int = 0
+
+with <m: float>
+func bump(x: float) => float sync {
+    calls = calls + 1
+    return m * x
+}
+
+with <m: float>
+func inloop(x: float) => float sync {
+    let (acc, i) = loop acc = x, i = 0 while i < 3 do {
+        return (bump<m>(acc), i + 1)
+    }
+    return acc
+}
+
+func main() sync {
+    let l = with_grad(inloop)<1.1>(2.0)
+    println(l.0)
+}

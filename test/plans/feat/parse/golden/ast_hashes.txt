@@ -3184,6 +3184,7 @@ e717636a9895602d ok test/cases/modules/autodiff/has_aux_library_plain.cml
 f947d2ae98d2b901 ok test/cases/modules/autodiff/library_append_both_legs.cml
 b29c2756730c406d ok test/cases/modules/autodiff/library_axis_reduction_flag_omitted.cml
 8981b1289d9cdecf ok test/cases/modules/autodiff/library_captured_var_written.cml
+2ce99c389438c5aa ok test/cases/modules/autodiff/library_captured_vars_three.cml
 4496587ca1f2aa37 ok test/cases/modules/autodiff/library_concat_both_legs.cml
 8573cfd3e6860c8f ok test/cases/modules/autodiff/library_constant_operators.cml
 d450e8b0cace9234 ok test/cases/modules/autodiff/library_data_dependent_loop.cml
@@ -3198,6 +3199,7 @@ c671c6c19db095fe ok test/cases/modules/autodiff/library_function_value_recursion
 21bf074009877f77 ok test/cases/modules/autodiff/library_names_the_step_it_gave_up_on.cml
 560ca7191fb6fb2b ok test/cases/modules/autodiff/library_refuses_variable_read.cml
 142e0f4bb523ae1d ok test/cases/modules/autodiff/library_refuses_vjp_rule.cml
+557d366e931362d1 ok test/cases/modules/autodiff/library_refuses_write_in_loop.cml
 c91b9cf37b507192 ok test/cases/modules/autodiff/library_reshape_both_legs.cml
 033023f3e779915d ok test/cases/modules/autodiff/library_reverse_nn.cml
 221db3dfff40a7ae ok test/cases/modules/autodiff/library_reverse_softmax_layer_norm_pow.cml
