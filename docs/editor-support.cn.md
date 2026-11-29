@@ -279,22 +279,6 @@ Helix 用 tree-sitter 语法做高亮，而 Camel 还没有 tree-sitter 语法�
 
 ## 5. 修改语法文件
 
-TextMate 语法（扩展自己仓库里的 `syntaxes/camel.tmLanguage.json`）与词法分析器自己的记号表（`parse/include/camel/parse/syntax/token_kinds.def`）保持一致。两类测试保证这一点，它们都随默认测试集（`npm run test`）运行：
+TextMate 语法住在扩展自己的仓库里（`syntaxes/camel.tmLanguage.json`），词法分析器自己的记号表住在本仓库（`src/parse/include/camel/parse/syntax/token_kinds.def`）。本仓库不再带扩展的检出：2026-11-22 起 `editors/` 随扩展一起离开了本仓库。`test/plans/feat/tools/grammar.plan.toml` 还在，但它的每条测试都先问 `test/tools/have-editors-tree.mjs`——没有那个检出时，这一层报告的是它读不到的覆盖，而不是本仓库并不存在的模块路径；扩展自己的检查在扩展仓库的测试里跑。
 
-```bash
-node scripts/test.js test/plans/feat/tools/grammar.plan.toml
-```
-
-这个计划把扩展的脚本写成 `editors/vscode/scripts/…`：那是把扩展仓库检出在本仓库的 `editors/` 下才有的目录，只检出本仓库的树里没有它。
-
-- `grammar.tables` 与 `grammar.files` 跑的是扩展仓库自己的 `scripts/check-grammar.mjs` 与 `scripts/check-manifest.mjs`，不需要安装任何东西，但需要上面那个检出：没有它，这两条报的是找不到用例文件，所以只检出本仓库时两条都是红的。当词法文法增删了关键字、语法文法增删了字面记号、或编译器增删了内建类型名而语法文件没有跟上时，前者会失败。
-- `grammar.scopes.*`（十一条）用 VS Code 自己使用的库对一组程序分词，并把每个记号的作用域与 `test/plans/feat/tools/golden/grammar/` 下的基准文件比较。只有上面那个检出就位、并且依赖已经在它里面装好，这些测试才会跑：前置条件是 `editors/vscode/scripts/have-deps.mjs`，所以只检出本仓库时它们每次都被**跳过**，在别处执行 `npm ci` 也不会让它们跑起来。基准文件记的是**用例文件的文本**，所以用例改了（新增一条语法、把一个关键字退役）而基准没重出时，这十一条会红；`test/tools/run-tests.mjs --update-golden` 就是重出它们的命令。
-
-有意修改语法文件之后，先查看新的作用域，再记录它们：
-
-```bash
-node editors/vscode/scripts/tokenize.mjs test/cases/tools/grammar/functions.cml
-node test/tools/run-tests.mjs --update-golden test/plans/feat/tools/grammar.plan.toml
-```
-
-分词器是那个检出里的 `scripts/tokenize.mjs`，所以第一条命令在本仓库根目录执行、且 `editors/vscode` 就位；它拿到的用例文件是本仓库的。
+本仓库这一侧还是一条检查：`scripts/check-grammar.mjs` 把文法与记号表逐项对照，`parse.frontend` 的 `grammar.reference_in_step` 跑它。改的是本仓库的记号表或关键字表（`src/parse/include/camel/parse/syntax/token_kinds.def`、`scripts/context-keywords.mjs`）时，跑默认测试集（`npm run test`）即可；改的是扩展的语法文件时，那条检查在扩展仓库里跑，本仓库的词法表要同时跟上。

@@ -65,3 +65,74 @@ b	docs.links	docs.snippets_compile	src/stdlib/onnx.cml:114: a semantic error -- 
 c	modules.onnx	resnetbn_train_step_export	timed out on the first pass, failed again on re-run (load 67.62 55.84 66.56); 262 s cpu of 199.00 s budget; the exported graph grew 1125 -> 6205 nodes (5.5x)	超预算	slow	运行器/合并位	
 known-passes	exemplars	08_structured_control_flow	[KNOWN] exemplars/08_structured_control_flow: passes "08_structured_control_flow"	记录红（known 标记过期）	slow	测试计划层	
 fast	exemplars	02_branch_shape_contract	FAIL 02_branch_shape_contract/dump; exit 1 (agir label change)	记录红（fast 层，不计入 slow 57）	fast	测试计划层	
+# ==== retake: the same layer read again on tip 42f7605f82 (2026-11-29 14:39-14:56, +08:00) ====
+# run 20261129_143913_74240_nyfs | [SUMMARY] total 788, pass 740, fail 36, skip 11, known 1, re-run 1, re-run passed 0
+# [provenance] tip 42f7605f82b130be5c6d0fe3ceea1db01e05139a | binary built 2026-11-29T14:40:07+08:00 | tree /home/zjwei/camel-work/bang-suffix | tier slow | jobs 8
+# wall 969.5 s | [TREE] clean: 0 before, 0 after, 1002 directories watched | [load] 44.65 34.36 30.62 before -> 39.69 47.82 46.45 after (WARNING: 1m > 8, not comparable)
+# section: retake-content / retake-record / retake-budget = the new reading (36 reds, one row each); retake-gone = old rows this run did not report (25 rows: 23 reds cleared + 2 fast-layer extras)
+# the rows ABOVE are the old reading at 2d82c98bf0 and stay as they were; nothing here rewrites them
+# (the old block's own line 7 says the layer was not re-taken on the tip current then; that was true when those rows were written -- the retake is the block below, at tip 42f7605f82)
+# first_sentence below is the runner's own words (meta.json failures[0..1]); class = 内容 / 记录 / 预算; note carries 已定 / 新增 / 消失
+section	plan	test	first_sentence	class	layer	owner	note
+retake-content	compile.collections	collfuzz.quick	expected exit 0, got exit 1 | stdout does not contain '128 of 128 runs agree with the reference'	内容	slow	编译面	
+retake-content	compile.diag_fixes	fixes_apply	expected exit 0, got exit 1 | stdout does not contain 'diagnostic fixes proof: checks passed'	内容	slow	编译面	
+retake-content	compile.type_identity	type_identity.corpus	expected exit 0, got exit 1 | stdout does not contain '0 that fail'	内容	slow	编译面	
+retake-record	consistency.runner	runner.backend_matrix	expected exit 0, got exit 1 | stdout does not contain 'runner self-test ok'	记录	slow	运行时/一致性面	
+retake-content	docs.links	docs.snippets_compile	expected exit 0, got exit 1 | stdout does not contain 'no stale snippet in'	内容	slow	文档面	已定：4 处不编译片段；已修 4ddca35c4b（未合，尖端仍红）
+retake-content	feat.tools.exit_reporting	runner.exit_reporting_names_the_signal	expected exit 0, got exit 1 | stdout does not contain 'PASS'	内容	slow	其他	
+retake-content	gate.case_ledger	gate.case_ledger	expected exit 0, got exit 1 | stdout does not contain 'case files, every one of them is read by code or recorded with a reason'	内容	slow	闸门面	
+retake-content	gate.conformance	gate.conformance_matrix	expected exit 0, got exit 1 | stdout does not contain '3/3 columns green'	内容	slow	闸门面	
+retake-content	gate.plan_inventory	gate.plan_inventory	expected exit 0, got exit 1 | stdout does not contain 'plan files, every one of them has a destination'	内容	slow	闸门面	
+retake-record	linear.backend_differential	backend_differential.tree	expected exit 0, got exit 1 | stdout does not contain '[differential] '	记录	slow	运行时/线性面	
+retake-record	linear.var_reference	var_pipelines	expected exit 0, got exit 1 | stdout does not contain '176 program-pipeline cells, 0 wrong'	记录	slow	运行时/线性面	
+retake-content	modules.checkpoints	native_state_checkpoints	expected exit 0, got exit 1 | stdout does not contain 'native checkpoints: schedulers, restart equality, GC, exact bits and rejection checks passed'	内容	slow	状态/检查点面	
+retake-content	modules.onnx	export_loop_for	expected exit 0, got exit 1 | stdout does not contain 'onnx::loop node for: PASS'	内容	slow	ONNX 面	
+retake-content	modules.onnx	ort_core_slice	expected exit 0, got exit 1 | stdout does not contain 'ort core slice: 0 failing'	内容	slow	ONNX 面	
+retake-record	modules.onnx	pass_export_equals_export_model	expected exit 0, got exit 1 | stdout does not contain 'export_fold.cml: pass: onnx.checker full_check ok'	记录	slow	ONNX 面	
+retake-budget	modules.onnx	resnetbn_train_step_export	timed out on the first pass, failed again on re-run (load 55.74 62.76 49.18); the exported graph grew 1125 -> 6205 nodes in the old reading	预算	slow	ONNX 面	超预算：timeout 后重跑仍失败（load 55.74）；旧表同一条
+retake-record	modules.stdlib_registry	registry.docs_complete	expected exit 0, got exit 1 | stdout does not contain 'every declared name has a description and an @example'	记录	slow	模块面	新增：--verify-docs 计数与 plan 记录不符（638/634/607/27）；根因与 docs.snippets_compile 同族
+retake-content	opt.control	control.pipeline_contract	expected exit 0, got exit 1 | stdout does not contain 'Control construction, rewrites, branch protection and linear chain: PASS'	内容	slow	优化面	
+retake-content	opt.effects_kept	pass_written.inventory.nvm	expected exit 0, got exit 1 | stdout does not contain '[FAMILY] :enum/tag cases=6 nodes=6'	内容	slow	优化面	
+retake-content	opt.gate_value	covered_value.graph.false	verification exited 1 | verification output: Error: return completion lost     at assert (file:///tmp/camel-test-verify-8zyZHC/verify-inline.mjs:6:27)     at eval (eval at <anonymous> (file:///tmp/camel-test-verify-8zyZHC/verify-inline.mjs:	内容	slow	优化面	
+retake-content	opt.gate_value	covered_value.graph.true	verification exited 1 | verification output: Error: return completion lost     at assert (file:///tmp/camel-test-verify-8hgDDA/verify-inline.mjs:6:27)     at eval (eval at <anonymous> (file:///tmp/camel-test-verify-8hgDDA/verify-inline.mjs:	内容	slow	优化面	
+retake-record	opt.inline_use	inline_keeps_stdout.drop.nvm	expected exit 0, got exit 1	记录	slow	优化面	内容：drop pass 内部错误（Runtime graph main has GATE node 4 without a wait）；03fd4e66d4 正文点名不属该 plan
+retake-content	tools.arrangeable	facts.arrangeable_every_operator_answers	stdout does not contain 'every node the sweep read was answered by the fact'	内容	slow	工具面	
+retake-content	tools.autodiff_migration_ledger	tools.autodiff_migration_ledger.ratchet	expected exit 0, got exit 1 | stdout does not contain '[LEDGER-CHECK] ok: every case the record names still passes'	内容	slow	工具面	
+retake-content	tools.debugger	debugger.dap_frames	expected exit 0, got exit 1 | stdout does not start with "ok "	内容	slow	调试器面	
+retake-content	tools.debugger	debugger.dap_fusion_group	expected exit 0, got exit 1 | stdout does not start with "ok "	内容	slow	调试器面	
+retake-content	tools.debugger	debugger.dap_protocol	expected exit 0, got exit 1 | stdout does not start with "ok "	内容	slow	调试器面	
+retake-content	tools.debugger	debugger.dap_session	expected exit 0, got exit 1 | stdout does not start with "ok "	内容	slow	调试器面	
+retake-content	tools.debugger	debugger.dap_stepping	expected exit 0, got exit 1 | stdout does not start with "ok "	内容	slow	调试器面	
+retake-record	tools.load_class	load_class.tree	expected exit 0, got exit 1 | stdout does not contain 'PASS every test writes'	记录	slow	工具面	已定：已修 3504670bdf（未合，尖端仍红）
+retake-content	tools.member_init	tools.member_init.sweep	expected exit 0, got exit 1 | stdout does not contain 'check-member-init: 0 finding(s)'	内容	slow	工具面	
+retake-content	trans.cml	print_and_recompile	expected exit 0, got exit 1 | stdout does not contain 'cml round trip: PASS'	内容	slow	转译面	已定：打印器忠实于图；9.8 迁移的跟随红（页 1bf996f54d）
+retake-content	trans.cml	print_then_run_agrees_with_the_origin	expected exit 0, got exit 1 | stdout does not contain 'ROUNDTRIP cases=7 identical=7 differs=0'	内容	slow	转译面	已定：与 print_and_recompile 同族、不是同一个因；四、五处差异未分诊（页 1bf996f54d/103439e75d）
+retake-content	trans.cpp	agree_with_fvm	expected exit 0, got exit 1 | stdout does not contain 'PASS'	内容	slow	转译面	
+retake-record	trans.cpp	every_expect_program_links_no_runtime	expected exit 0, got exit 1 | stdout does not contain 'program(s) need no Camel runtime'	记录	slow	转译面	新增：用例与量具均未改；fn_result_dropped.cml:14:9 今天被"结果未使用"诊断拒绝，std::cpp 没写程序，baseline 1 extra；与该用例注释引的 3.9 冲突，未分诊（候选 8a4eb936bf）
+retake-content	trans.cpp	every_fault_program_says_what_fvm_says	expected exit 0, got exit 1 | stdout does not contain 'fault program(s) print what std::fvm prints'	内容	slow	转译面	
+# --- gone: old rows this run did not report ---
+retake-gone	consistency.attempt	attempt.not_isolated.fault_outside.nvm	expected diagnostic RuntimeDiag::DivisionByZero, line 7, column 38; actual -1	gone	slow	运行时/一致性面	cleared by 62bd3c6d92
+retake-gone	consistency.attempt	attempt.not_isolated.fault_outside.fvm	expected diagnostic RuntimeDiag::DivisionByZero, line 7, column 38; actual -1	gone	slow	运行时/一致性面	cleared by 62bd3c6d92
+retake-gone	consistency.attempt	attempt.not_isolated.fault_outside.jit	expected diagnostic RuntimeDiag::DivisionByZero, line 7, column 38; actual -1	gone	slow	运行时/一致性面	cleared by 62bd3c6d92
+retake-gone	consistency.attempt	attempt.not_isolated.fault_outside.prl	expected diagnostic RuntimeDiag::DivisionByZero, line 7, column 38; actual -1	gone	slow	运行时/一致性面	cleared by 62bd3c6d92
+retake-gone	consistency.attempt	attempt.not_isolated.fault_in_argument.nvm	expected diagnostic RuntimeDiag::DivisionByZero, line 11, column 31; actual 20	gone	slow	运行时/一致性面	cleared by 62bd3c6d92
+retake-gone	consistency.attempt	attempt.not_isolated.fault_in_argument.fvm	expected diagnostic RuntimeDiag::DivisionByZero, line 11, column 31; actual 20	gone	slow	运行时/一致性面	cleared by 62bd3c6d92
+retake-gone	consistency.attempt	attempt.not_isolated.fault_in_argument.jit	expected diagnostic RuntimeDiag::DivisionByZero, line 11, column 31; actual 20	gone	slow	运行时/一致性面	cleared by 62bd3c6d92
+retake-gone	consistency.attempt	attempt.not_isolated.fault_in_argument.prl	expected diagnostic RuntimeDiag::DivisionByZero, line 11, column 31; actual 20	gone	slow	运行时/一致性面	cleared by 62bd3c6d92
+retake-gone	consistency.attempt	attempt.resources.fault.nvm	verification exited 1: acquire/use/touch/release order does not match	gone	slow	运行时/一致性面	cleared by 62bd3c6d92
+retake-gone	consistency.attempt	attempt.resources.fault.fvm	verification exited 1: acquire/use/touch/release order does not match	gone	slow	运行时/一致性面	cleared by 62bd3c6d92
+retake-gone	consistency.attempt	attempt.resources.fault.jit	verification exited 1: acquire/use/touch/release order does not match	gone	slow	运行时/一致性面	cleared by 62bd3c6d92
+retake-gone	consistency.attempt	attempt.resources.fault.prl	verification exited 1: acquire/use/touch/release order does not match	gone	slow	运行时/一致性面	cleared by 62bd3c6d92
+retake-gone	consistency.attempt	attempt.bad_calls	verification exited 1: Error: no diagnostic at line 12	gone	slow	运行时/一致性面	cleared by 62bd3c6d92
+retake-gone	consistency.attempt	attempt.bad_call.argument	expected diagnostic SemanticDiag::ArgumentsMismatch, line 9, column 27	gone	slow	运行时/一致性面	cleared by 62bd3c6d92
+retake-gone	consistency.attempt	attempt.translate.cpp	output does not contain 'rt::attempt<double>(depth, at_10_12, tagged0, x)'	gone	slow	运行时/一致性面	cleared by 62bd3c6d92
+retake-gone	consistency.attempt	attempt.refuse.onnx	expected diagnostic RuntimeDiag::TranslationRefused, line 10, column 12	gone	slow	运行时/一致性面	cleared by 62bd3c6d92
+retake-gone	consistency.attempt	attempt.refuse.grad	expected diagnostic RuntimeDiag::RuntimeError, line 13	gone	slow	运行时/一致性面	cleared by 62bd3c6d92
+retake-gone	compile.unused_values	unused_values.help_let_sync_is_not_a_program	diagnostic is on stderr ([Error]: Unexpected 'sync'; expected an expression.); the case reads stdout only	gone	slow	编译面	cleared by 03fd4e66d4 (诊断读 stderr，不是 stdout；3.9)
+retake-gone	modules.import_audit	import.audit	stdout does not contain 'import.audit modules=30 a=0 b=2 c=28'; actual modules=31 a=0 b=2 c=29	gone	slow	模块面	cleared by 03fd4e66d4 (模块表 30->31 + 9.8 探针不再声明返回类型)
+retake-gone	opt.inline_use	inline_keeps_stdout.write.nvm	stdout does not contain 'INLINE_USE kinds=1 stdout (write)=4'; actual console (write)=4	gone	slow	优化面	cleared by 03fd4e66d4 (console 资源改名；4/5 转绿，drop 仍红)
+retake-gone	opt.inline_use	inline_keeps_stdout.inline.nvm	stdout does not contain 'INLINE_USE kinds=1 stdout (write)=4'; actual console (write)=4	gone	slow	优化面	cleared by 03fd4e66d4 (console 资源改名；4/5 转绿，drop 仍红)
+retake-gone	opt.inline_use	inline_keeps_stdout.twice_write.nvm	stdout does not contain 'INLINE_USE kinds=1 stdout (write)=6'; actual console (write)=6	gone	slow	优化面	cleared by 03fd4e66d4 (console 资源改名；4/5 转绿，drop 仍红)
+retake-gone	opt.inline_use	inline_keeps_stdout.twice_inline.nvm	stdout does not contain 'INLINE_USE kinds=1 stdout (write)=6'; actual console (write)=6	gone	slow	优化面	cleared by 03fd4e66d4 (console 资源改名；4/5 转绿，drop 仍红)
+retake-gone	exemplars	08_structured_control_flow	[KNOWN] exemplars/08_structured_control_flow: passes "08_structured_control_flow"	gone	slow	其他	不在本次 pure --tier slow 的选择里（fast 层；旧读数是整文件跑出的附加项）
+retake-gone	exemplars	02_branch_shape_contract	FAIL 02_branch_shape_contract/dump; exit 1 (agir label change)	gone	slow	其他	不在本次 pure --tier slow 的选择里（fast 层；旧读数是整文件跑出的附加项）

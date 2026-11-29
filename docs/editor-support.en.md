@@ -297,22 +297,6 @@ Helix highlights with tree-sitter grammars, and there is none for Camel: a file 
 
 ## 5. Working on the grammar
 
-The TextMate grammar (`syntaxes/camel.tmLanguage.json` in the extension's own repository) is kept in step with the lexer's own token table (`parse/include/camel/parse/syntax/token_kinds.def`). Two kinds of tests keep it that way; both run with the default test set (`npm run test`):
+The TextMate grammar lives in the extension's own repository (`syntaxes/camel.tmLanguage.json`), the lexer's token table in this one (`src/parse/include/camel/parse/syntax/token_kinds.def`). This repository does not carry the extension's checkout: since 2026-11-22 `editors/` left it with the extension. `test/plans/feat/tools/grammar.plan.toml` stays, but every test in it asks `test/tools/have-editors-tree.mjs` first -- without that checkout the plan reports the coverage it could not take instead of a module path this tree does not have; the extension's own checks run in the extension's tests.
 
-```bash
-node scripts/test.js test/plans/feat/tools/grammar.plan.toml
-```
-
-The plan names the extension's scripts as `editors/vscode/scripts/…`: that is a checkout of the extension's repository placed at `editors/` inside this tree, which a checkout of this repository alone does not have.
-
-- `grammar.tables` and `grammar.files` run the extension's own `scripts/check-grammar.mjs` and `scripts/check-manifest.mjs` and install nothing. They need the checkout above; without it they report a missing case file, so in a checkout of this repository alone both are red. The first fails when the lexer gains or loses a keyword, the parser a literal token, or the compiler a built-in type name that the grammar does not follow.
-- `grammar.scopes.*` (eleven cases) tokenise a set of programs with the libraries VS Code itself uses and compare the scopes of every token with golden files under `test/plans/feat/tools/golden/grammar/`. They are **skipped** unless that checkout is in place and its devDependencies are installed in it: the precondition is `editors/vscode/scripts/have-deps.mjs`, so a checkout of this repository alone skips them in every run, and no `npm ci` run anywhere else brings them back. A golden records the **text of its case file**, so a case that changed (a new spelling, a retired keyword) with no golden regenerated turns these red; `node test/tools/run-tests.mjs --update-golden` is the command that records them again.
-
-After a deliberate change to the grammar, look at the new scopes, then record them:
-
-```bash
-node editors/vscode/scripts/tokenize.mjs test/cases/tools/grammar/functions.cml
-node test/tools/run-tests.mjs --update-golden test/plans/feat/tools/grammar.plan.toml
-```
-
-The tokeniser is `scripts/tokenize.mjs` in that checkout, so the first command is run from this repository's root with `editors/vscode` in place; the case file it is given is this repository's.
+One check stays on this side: `scripts/check-grammar.mjs` compares the grammar with the token table entry by entry, and `parse.frontend`'s `grammar.reference_in_step` runs it. A change to this repository's token or keyword table (`src/parse/include/camel/parse/syntax/token_kinds.def`, `scripts/context-keywords.mjs`) is covered by the default test set (`npm run test`); a change to the extension's grammar file is checked in the extension's repository, and this repository's lexical table follows it there.
