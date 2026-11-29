@@ -724,6 +724,9 @@ git checkout HEAD -- <那一个文件>          # 恢复，git status --porcelai
   `unused_values` 在 stdout 找诊断（诊断按 3.9 一律写 stderr）。**共同的形状**：语义裁定改的是"写出什么、写在哪条流、行号落在哪"，
   而期望是更早的树上的快照。⇒ 看到"期望与实际差一点点"时，**先问"上一次语言/流/位置改了是什么时候"**，
   **改期望前必须能点名那一笔**；点不出来就不改，报上去。**量具里自己生成的那几行程序也会被污染**——那是它最难自查的一处。
+· **临时枝名不带 `/`。** host 镜像本地分支时，`tmp/revert-add` 要在 `refs/remotes/origin/` 下同时建 `tmp`（可能已存在，是文件）和 `tmp/revert-add`（要目录），`git` 就报
+  `cannot lock ref 'refs/remotes/origin/tmp/revert-add': 'refs/remotes/origin/tmp' exists` —— 传输阶段 exit 2、不进 build/plan，**所有车道的远端运行一起停摆**（2026-11-29 发生过一次，改名即解）。
+  临时枝一律 `tmp-xxx`、`abi-xxx`、`probe-xxx`，**不带斜杠**；用 `lane/` 的车道枝不受影响。
 · **一组红先问"几因"。** 今晚两族都是先分组再动手的总账：`consistency.attempt` 17 条 = 13 条位置钉过期 + 4 条 verify 读错流，
   **引擎一条都没丢诊断**；`tools.debugger` 与 `trans.cpp` 同理先分组。**17 条从一个"大族"变成"一次改数字"，靠的是分组表。**
 ```
