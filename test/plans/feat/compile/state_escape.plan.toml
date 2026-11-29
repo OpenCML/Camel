@@ -37,7 +37,7 @@
 # -- and each prints the value the name had where the closure was made. `ok_read_escape_*` are the
 # five.
 #
-# MEASURED, and not yet the reading the design wants: the shape that would separate a value port from
+# MEASURED, and short of the reading the design wants: the shape that would separate a value port from
 # a shared cell binds the `var` twice (0 at the declaration, then 21) before the closure is made, and
 # that shape is legal under 197/198. On this tree four of the five routes print the FIRST binding
 # instead -- 1, 1, 1 and 2+1 -- because the capture port carries the name without reading a version,

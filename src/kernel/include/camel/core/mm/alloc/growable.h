@@ -45,15 +45,27 @@ class MemoryExhausted : public std::bad_alloc {
     /// `space` is the name of the space ("graph", "permanent", "meta", "auto"); `holds` says
     /// what lives there; `limitSetting` is the environment variable that raises the limit,
     /// empty when the limit is the memory of the host.
+    ///
+    /// A space that grows by segments also says what it had reserved from the host and how many
+    /// segments it had: the request failed because no segment could hold it and the room left
+    /// under the limit could not start another, and `usedBytes` alone does not show that (a
+    /// space can be far short of its limit in use and still have no room left to grow). The
+    /// auto space is not segmented and passes neither, which keeps its message as it was.
     MemoryExhausted(
         std::string space, std::string holds, size_t requestedBytes, size_t usedBytes,
-        size_t limitBytes, std::string limitSetting);
+        size_t limitBytes, std::string limitSetting, size_t reservedBytes = 0,
+        size_t segmentCount = 0);
 
     const char *what() const noexcept override { return message_.c_str(); }
 
     const std::string &space() const { return space_; }
     size_t requestedBytes() const { return requestedBytes_; }
     size_t usedBytes() const { return usedBytes_; }
+    /// What the space had reserved from the host: the whole of its segments, in use or not.
+    /// `limitBytes() - reservedBytes()` is what a new segment may claim.
+    size_t reservedBytes() const { return reservedBytes_; }
+    /// How many segments the space had; 0 for a space that does not grow by segments.
+    size_t segmentCount() const { return segmentCount_; }
     /// 0 when the space has no limit of its own and the host refused the memory.
     size_t limitBytes() const { return limitBytes_; }
     const std::string &limitSetting() const { return limitSetting_; }
@@ -75,6 +87,8 @@ class MemoryExhausted : public std::bad_alloc {
     size_t requestedBytes_;
     size_t usedBytes_;
     size_t limitBytes_;
+    size_t reservedBytes_;
+    size_t segmentCount_;
     std::string limitSetting_;
     std::string advice_;
     std::string activity_;
