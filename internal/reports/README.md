@@ -19,7 +19,6 @@
 | 2026-11-29 | [`2026-11-29-backlog-without-a-reading.cn`](2026-11-29-backlog-without-a-reading.cn.md) — 无读数的行：**300 是旧口径的错数，正解 156** |
 | 2026-11-29 | [`2026-11-29-chain-and-editview-readings.cn`](2026-11-29-chain-and-editview-readings.cn.md) — 读数批：`compile.chain` 一条、`probe.editview` 整 plan（**只有一条红**） |
 | 2026-11-29 | [`2026-11-29-cml-cannot-print-a-range.cn`](2026-11-29-cml-cannot-print-a-range.cn.md) — `std::cml` 打印不出任何用 `..` 的程序 |
-| 2026-11-29 | [`2026-11-29-cml-drops-a-statement-if-whose-value-nothing-reads.cn`](2026-11-29-cml-drops-a-statement-if-whose-value-nothing-reads.cn.md) — `std::cml` 把「值没人读的 `if` 语句」整条丢掉：`users == 0` 那张区域种类表少了 `Join` |
 | 2026-11-29 | [`2026-11-29-cml-printed-lambda-is-readable.cn`](2026-11-29-cml-printed-lambda-is-readable.cn.md) — `std::cml` 打印出来的 lambda：回读得了——这条缺陷的前提不成立 |
 | 2026-11-29 | [`2026-11-29-cml-printer-coverage-shapes-vs-operators.cn`](2026-11-29-cml-printer-coverage-shapes-vs-operators.cn.md) — 打印器的覆盖率缺口：按“形状规则”算，不按“算子清单”算 |
 | 2026-11-29 | [`2026-11-29-cml-prints-a-statement-as-the-functions-value.cn`](2026-11-29-cml-prints-a-statement-as-the-functions-value.cn.md) — `std::cml` 把语句位上的 `println` 打成函数的返回值 |
@@ -53,7 +52,6 @@
 | 2026-11-29 | [`2026-11-29-known-fail-by-owner.cn`](2026-11-29-known-fail-by-owner.cn.md) — `known_fail` 按 11-24 裁定分类：25 条、2 条无人、0 条缺结束条件 |
 | 2026-11-29 | [`2026-11-29-loop-carried-state.cn`](2026-11-29-loop-carried-state.cn.md) — 循环的携带值：`Loop` 交出的不是体写下的那个值 |
 | 2026-11-29 | [`2026-11-29-negative-tests-without-a-diagnostic.cn`](2026-11-29-negative-tests-without-a-diagnostic.cn.md) — 负向用例只钉 `expect_exit` 的全仓清单：`scripts/negative-tests-without-a-diagnostic.mjs` |
-| 2026-11-29 | [`2026-11-29-one-ruling-five-gauges.cn`](2026-11-29-one-ruling-five-gauges.cn.md) — 一条裁定，五把量具：`main` 的返回值开始被写出来之后，读整份 stdout 的那一类全歪了 |
 | 2026-11-29 | [`2026-11-29-onnx-export-pass-refuses-a-call-to-main.cn`](2026-11-29-onnx-export-pass-refuses-a-call-to-main.cn.md) — `onnx::export_model` 当遍点名时拒自己：**入口图是 `__root__`，它调着 `main`** |
 | 2026-11-29 | [`2026-11-29-paper-a-claims-vs-readings.cn`](2026-11-29-paper-a-claims-vs-readings.cn.md) — 论文 A 的「主张 → 用例 → 读数」表（今天这一枝） |
 | 2026-11-29 | [`2026-11-29-position-drift-across-promotion-91.cn`](2026-11-29-position-drift-across-promotion-91.cn.md) — 2026-11-29 位置漂移：promotion 91 的 55 条红逐条读数 |
@@ -63,6 +61,8 @@
 | 2026-11-29 | [`2026-11-29-red-table-four-more.cn`](2026-11-29-red-table-four-more.cn.md) — 红表剩余面：四条（一批） |
 | 2026-11-29 | [`2026-11-29-red-triage-26959749c4.cn`](2026-11-29-red-triage-26959749c4.cn.md) — 120 条红的分诊：`26959749c4`（只读） |
 | 2026-11-29 | [`2026-11-29-same-graph-two-gaps-and-the-exit-type.cn`](2026-11-29-same-graph-two-gaps-and-the-exit-type.cn.md) — `same_graph` 的两处缺口，与一条出口类型的实测 |
+| 2026-11-29 | [`2026-11-29-should-a-plan-wide-cuda-free-device-gate-hide-five-tests-that-need-no-card.cn`](2026-11-29-should-a-plan-wide-cuda-free-device-gate-hide-five-tests-that-need-no-card.cn.md) — 计划级的 `cuda_free_device` 该不该把 5 条不需要卡的用例一起挡住 |
+| 2026-11-29 | [`2026-11-29-should-every-known-red-carry-what-ends-it-thirteen-do-not.cn`](2026-11-29-should-every-known-red-carry-what-ends-it-thirteen-do-not.cn.md) — 每一条 known red 该不该带"什么结束它"——这 13 条一条也没有 |
 | 2026-11-29 | [`2026-11-29-si-as-fails-one-line-pin-and-one-unnamed-fault.cn`](2026-11-29-si-as-fails-one-line-pin-and-one-unnamed-fault.cn.md) — `si_as_fails` 四条：一行错位的钉，与一条没有名字的故障 |
 | 2026-11-29 | [`2026-11-29-six-reds-on-2d82c98bf0.cn`](2026-11-29-six-reds-on-2d82c98bf0.cn.md) — 6 条既有红在**新尖 `2d82c98bf0`** 上重判 |
 | 2026-11-29 | [`2026-11-29-slow-layer-reds-feat.cn`](2026-11-29-slow-layer-reds-feat.cn.md) — slow 层红表（feat）：788 条 slow 用例第一次被读完，57 条红 → 新尖重取 36 条红 |
@@ -71,15 +71,15 @@
 | 2026-11-29 | [`2026-11-29-stated-mean-exit-type.cn`](2026-11-29-stated-mean-exit-type.cn.md) — 缺陷：生成的逆图声明 `float`、交出 `float\[\]`（`stated_mean_axis_answered_by_the_engine.nvm`） |
 | 2026-11-29 | [`2026-11-29-the-loop-state-port.cn`](2026-11-29-the-loop-state-port.cn.md) — 循环的状态端口：`no-state-port` 是遍自己的账错，改一行；但 6 条红换了一堵更深的墙 |
 | 2026-11-29 | [`2026-11-29-the-spelling-lints-six-hits-a-stale-spelling-not-a-broken-registry.cn`](2026-11-29-the-spelling-lints-six-hits-a-stale-spelling-not-a-broken-registry.cn.md) — 那条 lint 红：不是目录过期，是四行 help 和两条示例里还留着一个已经删掉的写法 |
+| 2026-11-29 | [`2026-11-29-the-thirteen-known-reds-nobody-read.cn`](2026-11-29-the-thirteen-known-reds-nobody-read.cn.md) — 13 条"已知的红"从 11 月某天起就没人再看见过 |
 | 2026-11-29 | [`2026-11-29-the-three-reds-worth-judging.cn`](2026-11-29-the-three-reds-worth-judging.cn.md) — 三条红各自的读数：drop_print 的那次 `erase`、grad_loop_collect 的块数、C 里最像真缺陷的五条 |
-| 2026-11-29 | [`2026-11-29-the-whole-tree-in-one-reading.cn`](2026-11-29-the-whole-tree-in-one-reading.cn.md) — 全树一份读数：`--tier all` 的名字表（2026-11-29） |
 | 2026-11-29 | [`2026-11-29-three-lists-two-unread-checks.cn`](2026-11-29-three-lists-two-unread-checks.cn.md) — 三个名单、两个没人读的检查：生成物的过期由谁喊 |
 | 2026-11-29 | [`2026-11-29-two-reds-two-walls.cn`](2026-11-29-two-reds-two-walls.cn.md) — 两条红、两堵墙：`transpose_loop_escape` 的最后两条在尖上卡在哪 |
 | 2026-11-29 | [`2026-11-29-two-unblown-holes-driven.cn`](2026-11-29-two-unblown-holes-driven.cn.md) — 两个"未爆但有洞"的空跑证明：假红生成器，与放它过去的门 |
 | 2026-11-29 | [`2026-11-29-undecided-two.cn`](2026-11-29-undecided-two.cn.md) — 两条未定性的读数：`trans.pass_dump` 与 `trans.effect_trace` |
 | 2026-11-29 | [`2026-11-29-vmap-result-is-a-run-time-function-value.cn`](2026-11-29-vmap-result-is-a-run-time-function-value.cn.md) — `vmap` 的产物是一个运行期的函数值 |
 | 2026-11-29 | [`2026-11-29-which-gate-owns-a-generated-page.cn`](2026-11-29-which-gate-owns-a-generated-page.cn.md) — 一张生成页的门在哪一层：三张页、三种口径 |
-| 2026-11-29 | [`2026-11-29-why-a-transpose-refusal-moved-up-a-layer.cn`](2026-11-29-why-a-transpose-refusal-moved-up-a-layer.cn.md) — 拒绝上移一层：法则答得了，卡住的是算子承诺 |
+| 2026-11-29 | [`2026-11-29-zero-chain-fold.cn`](2026-11-29-zero-chain-fold.cn.md) — 零链折叠：训练步导出的 ONNX 图 6205 → 1251 节点，输出逐字节不变 |
 | 2026-11-28 | [`2026-11-28-call-typing-order.cn`](2026-11-28-call-typing-order.cn.md) — 调用的定型次序：合并后只剩一个解析器 |
 | 2026-11-28 | [`2026-11-28-each-node-step1.cn`](2026-11-28-each-node-step1.cn.md) — EACH 第 1 步：节点与体区域（交回） |
 | 2026-11-28 | [`2026-11-28-each-node-step2.cn`](2026-11-28-each-node-step2.cn.md) — EACH 节点：第 2 步（两种汇合在 `nvm` 上成立） |
@@ -343,7 +343,7 @@
 - `pending-sum-axis-rank-1.cn.md` — 文件名里没有日期
 - `red-table-final-classification.cn.md` — 文件名里没有日期
 
-## 其余页：137 页（文件名不是 `<日期>-<主题>.cn.md`）
+## 其余页：136 页（文件名不是 `<日期>-<主题>.cn.md`）
 
 > 目录里的旧命名页。它们不在上面的两节里，但也不该只靠 `ls` 找，所以一并列出、不并入索引：
 > 索引的条数是 `.cn.md` 页数，这一节单独计数。
@@ -465,7 +465,6 @@
 - `tensor-buckets-2026-10-31.md` — 「等第 5 步（外部对象）」的程序按结果类型分桶（2026-10-31，`f80a4cd7e`，原 `lane-census2`，该分支已删；两笔补丁落在 `add32e1c8` 与 `6d535959c`）
 - `tensor-flip-integration.md` — The tensor flip after integrating develop: 292 red, nine SIGSEGVs fixed, rank 0 done, the `var` cell widened, the element type stated at two entries
 - `the-instrument-discipline.md` — 仪器纪律：先确认它存在，再确认它会走到，最后才构建
-- `the-promise-is-not-the-alias.md` — 承诺不是别名：改 `Transpose<F>` 那一处，`promised` 不会跟着变
 - `the-shape-a-comment-promises.md` — The shape a comment promises has to be reachable
 - `the-value-a-pass-ends-with.md` — The value a pass ends with: who carries it -- and a reading that was wrong
 - `tiles-transfer-case-ownership.md` — `gpu/tiles_transfer :: tree_expansion_autodiff_and_device_update`：红的来路、为什么没人认领、现在的读数
