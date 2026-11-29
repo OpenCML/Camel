@@ -152,7 +152,7 @@ def build_inputs(sets: List[str], work: Path, module_counts: List[int], large_si
         inputs.append({"id": ident, "set": group, "path": str(path), "runnable": runnable, "env": env or {}, **extra})
 
     if "small" in sets:
-        add("hello", "small", REPO / "hello.cml", True)
+        add("hello", "small", REPO / "examples" / "hello.cml", True)
         arith = work / "small_arith.cml"
         arith.write_text(SMALL_ARITH, encoding="utf-8", newline="\n")
         add("arith10", "small", arith, True)
@@ -310,6 +310,7 @@ def stdlib_declaration(name: str) -> Optional[Path]:
         REPO / "lib" / tail / f"{tail}.cml",  # lib/<module>/<module>.cml, beside its C++
         REPO / "lib" / "std" / f"{tail}.cml",  # the core's own files: lib/std/std.cml, prelude.cml
         REPO.joinpath("stdlib", *parts[:-1], f"{tail}.cml"),  # the flat library before the move
+        REPO / "src" / "stdlib" / f"{tail}.cml",  # src/stdlib/<module>.cml, the library after the move
     ]
     for candidate in candidates:
         if candidate.is_file():
