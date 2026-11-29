@@ -505,12 +505,13 @@ rand: () => float
 randn: () => float
 ```
 
-**`time`** — import { ... } from time — 3 name(s)
+**`time`** — import { ... } from time — 4 name(s)
 
 ```text
 now: () => float
 strftime: <format: string> (timestamp: float) => string panic
 strptime: <format: string> (text: string) => float!
+timed: (f: (x: T) => R, x: T) => (R, int)
 ```
 
 **`fs`** — import { ... } from fs — 16 name(s)
