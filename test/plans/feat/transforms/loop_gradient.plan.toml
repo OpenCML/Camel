@@ -112,14 +112,14 @@ timeout_ms = 60000
 
 [[tests]]
 name = "loop_gradient.recursion_not_in_tail_position"
-desc = "`power(x, n) = if n == 0 then 1.0 else x * power(x, n - 1)` multiplies the call's result after it returns, so the rounds cannot be run as a loop and the cut has no form for it. The refusal names the shape (`recursion`, `a recursive call that is not the last thing its arm does`) and says what to write instead."
+desc = "`power(x, n) = if n == 0 then 1.0 else x * power(x, n - 1)` multiplies the call's result after it returns, so the rounds cannot be run as a loop and the cut has no form for it. The refusal names the shape (`recursion`, `a recursive call that is not the last thing its arm does`), says what to write instead, and stands at the call the user wrote (line 8), not at the library line that asked for the cut."
 kind = "behavior"
 case = "../../../cases/compile/transforms/recursion_refused_not_in_tail_position.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 expect_exit = 1
 expect_refusal = ["split cause=recursion function=jvp_of_power construct=\"a recursive call that is not the last thing its arm does\""]
-expect_output_contains = ["transforms: split cannot cut a recursion whose call is not in tail position: 'power' uses the result of 'power(...)' after it returns; write the recursive call as the last thing its arm does"]
+expect_output_contains = ["transforms: split cannot cut a recursion whose call is not in tail position: 'power' uses the result of 'power(...)' after it returns; write the recursive call as the last thing its arm does", "recursion_refused_not_in_tail_position.cml:8:"]
 expect_output_not_contains = ["split has no rule for this function", "split does not build this function"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
@@ -133,7 +133,7 @@ args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 expect_exit = 1
 expect_refusal = ["split cause=recursion function=jvp_of_fib construct=\"a tree of recursive calls\""]
-expect_output_contains = ["transforms: split cannot cut 'fib': it calls itself more than once on one path"]
+expect_output_contains = ["transforms: split cannot cut 'fib': it calls itself more than once on one path", "recursion_refused_two_calls.cml:7:"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
 
@@ -146,7 +146,7 @@ args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 expect_exit = 1
 expect_refusal = ["split cause=recursion construct=\"mutually recursive calls\""]
-expect_output_contains = ["call each other"]
+expect_output_contains = ["call each other", "recursion_refused_mutual.cml:11:"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
 

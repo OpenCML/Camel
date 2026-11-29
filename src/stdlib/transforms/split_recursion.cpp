@@ -114,6 +114,49 @@ bool reaches(const rt::GCGraph &from, GraphId target, const rt::Program &program
     return false;
 }
 
+/// The function a call of the lifted graph `graph` means, as the user wrote it: the callee itself
+/// for a call of an ordinary graph, the graph a lifted callee was lifted from.
+GraphId meantCalleeOf(const rt::GCGraph &graph, gc_node_ref_t call, const rt::Program &program) {
+    const GraphId calleeId    = graph.calleeIdOf(call);
+    const rt::GCGraph *callee = rt::isValid(calleeId) ? program.graph(calleeId) : nullptr;
+    return callee != nullptr && rt::isValid(callee->liftedFrom()) ? callee->liftedFrom() : calleeId;
+}
+
+/// Where the user wrote the call `at` of `function`. A lifted graph is made by `jvp`, and the place
+/// its nodes stand at is the lift's, not the program's; the call it lifted is the program's. The graph was lifted from
+/// `function.liftedFrom()`, whose call to the same function -- the k-th one of that function, in node order, when it is called
+/// more than once -- is the one the reader wrote. A graph that is not lifted answers its own.
+camel::source::origin_id_t
+userOriginOf(const rt::GCGraph &function, gc_node_ref_t at, const rt::Program &program) {
+    const auto own = static_cast<camel::source::origin_id_t>(function.nodeOrigin(at));
+    if (!rt::isValid(function.liftedFrom())) {
+        return own;
+    }
+    const rt::GCGraph *written = program.graph(function.liftedFrom());
+    if (written == nullptr) {
+        return own;
+    }
+    const GraphId meant = meantCalleeOf(function, at, program);
+    size_t ordinal      = 0;
+    for (const camel::graph::NodeRef ref : function.view().nodes()) {
+        if (ref == at) {
+            break;
+        }
+        if (function.view().kindOf(ref) == camel::graph::NodeKind::Func &&
+            meantCalleeOf(function, ref, program) == meant) {
+            ++ordinal;
+        }
+    }
+    for (const camel::graph::NodeRef ref : written->view().nodes()) {
+        if (written->view().kindOf(ref) == camel::graph::NodeKind::Func &&
+            meantCalleeOf(*written, ref, program) == meant && ordinal-- == 0) {
+            const auto origin = static_cast<camel::source::origin_id_t>(written->nodeOrigin(ref));
+            return origin != camel::source::kInvalidOriginId ? origin : own;
+        }
+    }
+    return own;
+}
+
 } // namespace
 
 bool refuseRecursion(
@@ -183,6 +226,7 @@ bool refuseRecursion(
         return false;
     }
     refuseAt(refusal, function.view(), at, construct, sentence);
+    refusal.refusedOrigin   = userOriginOf(function, at, program);
     refusal.refusedSentence = sentence;
     os << "REINTERP split function=" << name << " skip=" << refusalCauseName(RefusalCause::Recursion)
        << " construct=" << construct << '\n';
