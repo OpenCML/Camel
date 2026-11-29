@@ -3670,3 +3670,45 @@ expect_exit = 0
 expect_output_contains = ["two_layers row gap_w1=0.000000e+00 gap_w2=0.000000e+00 gap_x=0.000000e+00", "two_layers row directional_ok=true", "two_layers batch gap_w1=0.000000e+00 gap_w2=0.000000e+00", "two_layers batch directional_ok=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
+
+[[tests]]
+name = "open_shape_products_gradient"
+desc = "Products, a mean and a broadcast bias over tensors that are all `float[...]` -- no rank, no extent in any type -- through the library's `vjp`, the engine's `with_grad` and a central difference along an arbitrary direction, with non-uniform seeds and no square shape. Row by matrix, matrix by column and matrix by matrix each answer the engine's cotangents exactly (squared gap 0.0), and so does `mean(x @ w + b)` for all three operands: the shapes are values the forward half computed (`matmul_stated(da, b, shape(a), shape(b))`, `mean_stated(dx, shape(x))`), the pullback carries them as residuals, and `matmul_stated_t` reads the ranks of its two operands from those lists and from the value it holds, never from a type. The law used to stop at `skip=parameter-shape uri=tensor:matmul_stated`, because its helpers were written for operands whose types state a rank, which an open declaration does not"
+kind = "behavior"
+case = "../../../cases/compile/transforms/open_shape_products_gradient.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["row_by_matrix gap_x=0.000000e+00 gap_w=0.000000e+00 directional_ok=true", "matrix_by_column gap_x=0.000000e+00 gap_w=0.000000e+00 directional_ok=true", "matrix_by_matrix gap_x=0.000000e+00 gap_w=0.000000e+00 directional_ok=true", "mean_layer gap_x=0.000000e+00 gap_w=0.000000e+00 gap_b=0.000000e+00 directional_ok=true"]
+expect_output_not_contains = ["skip=parameter-shape", "TransposeNeedsParameterShape"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000
+
+[[tests]]
+name = "open_shape_f32_gradient"
+desc = "`mean(x @ w + b)`, a lane sum and a lane mean in `f32` with every tensor `f32[...]`, library against engine: the squared gap of each pair is below 1e-10 (both sides compute in `f32`, so the agreement is to rounding). The cotangent laws of the whole mean, the lane sum and the lane mean were written with `float` constants, so an `f32` cotangent met a `float` factor, no instance of the law fit, and the walk stopped at `skip=parameter-shape uri=tensor:mean_stated` for a type that did not owe it a shape -- the shapes are operands the forward half wrote. The benchmark networks are `f32[...]` throughout"
+kind = "behavior"
+case = "../../../cases/compile/transforms/open_shape_f32_gradient.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["f32 mean_layer agree=true", "f32 lane_sum agree=true", "f32 lane_mean agree=true"]
+expect_output_not_contains = ["skip=parameter-shape", "TransposeNeedsParameterShape"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000
+
+[[tests]]
+name = "open_shape_loop_gradient"
+desc = "A loop whose state is a `float[...]` tensor, differentiated by the library: each round multiplies the state by two weights through `tanh`, adds a bias that broadcasts over the rows, subtracts the state's own lane mean and scales by the round's element, `s' = (tanh(tanh(s @ w1) @ w2) + b) * i - mean<1, true>(s)`, with a non-uniform seed and no square shape. The library's cotangents of the input and of the three weights equal the engine's `with_grad` of the same weighted loss (squared gap 0.0) and a central difference along an arbitrary direction. Before, the transposition of the round asked the law of each product for the cotangent of an operand that is a value of the round -- a taped residual, never a tangent -- and the law read the tangent beside it, a value the transposed loop does not have (`skip=law-reads-a-value uri=tensor:mul_stated`, then `skip=state`); and a weight read by every round, whose cotangent is a sum the loop carries, had no zero to start from, because the type states no extents. The shapes themselves are operands the forward half computed, so inside a loop they are taped like any other value of the round"
+kind = "behavior"
+case = "../../../cases/compile/transforms/open_shape_loop_gradient.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["loop gap_x=0.000000e+00 gap_w1=0.000000e+00 gap_w2=0.000000e+00 gap_b=0.000000e+00", "loop directional_ok=true"]
+expect_output_not_contains = ["skip=", "TransposeNeedsParameterShape"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000

@@ -578,7 +578,7 @@ b9b23c3234979dee ok src/stdlib/rulesets/int8.cml
 aa4cb7877188c68c ok src/stdlib/rulesets/jvp.cml
 8375a530eff268c4 ok src/stdlib/rulesets/probe_batch.cml
 7a11798394cc6e2c ok src/stdlib/rulesets/probe_missing.cml
-d72645a533a348d1 ok src/stdlib/rulesets/transpose.cml
+f8337bfce2eda6ff ok src/stdlib/rulesets/transpose.cml
 aa0941df5af401ba ok src/stdlib/rulesets/vmap.cml
 0c368faaef090af5 no src/stdlib/tensor/signatures/tensor.cml
 aa2ab77afb6218d5 ok src/stdlib/tiles/signatures/tiles.cml
@@ -2074,6 +2074,9 @@ e8630ea3cd8df583 ok test/cases/compile/transforms/mean_axis_negative_axis_throug
 3c56704109b3c184 ok test/cases/compile/transforms/min_gradient_both_legs.cml
 19446d00d4607cab ok test/cases/compile/transforms/minimum_gradient_both_legs.cml
 10898e2ca86abd5f ok test/cases/compile/transforms/neg_gradient_both_legs.cml
+2ee43862b12ad118 ok test/cases/compile/transforms/open_shape_f32_gradient.cml
+f01770e9e1d2debe ok test/cases/compile/transforms/open_shape_loop_gradient.cml
+d3ca18f52a613e8f ok test/cases/compile/transforms/open_shape_products_gradient.cml
 48a126dd6b5af81f ok test/cases/compile/transforms/pick_at_forward_rule.cml
 17c3624f49db2c59 ok test/cases/compile/transforms/pick_at_gradient_answered_by_the_engine.cml
 306a07062a95ebc3 ok test/cases/compile/transforms/pow_cube_gradient_through_the_engine.cml

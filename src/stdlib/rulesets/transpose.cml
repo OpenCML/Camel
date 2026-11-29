@@ -695,7 +695,7 @@ func ct_of_a::<T, A>(ct: T[...], a: A, b: T[?, ?]) => T[...]
 /// The cotangent of the right operand, a matrix, against a left operand of open rank.
 func ct_of_b::<T, A>(ct: T[...], a: A, b: T[?, ?]) => T[?, ?]
     when is_float::<T>() && has_open_rank::<A>() {
-    return ct_of_b_stated(ct, a, b, shape(b))
+    return ct_of_b_stated(ct, a, b, shape(b)) as T[?, ?]
 }
 
 // ---- the same answers, with the extents handed over instead of computed ----
@@ -803,24 +803,39 @@ func ct_of_b_stated::<T>(ct: T[...], a: T[?, ?], b: T[?], sb: int[]) => T[?]
     return sum_to(matmul(transpose(a), ct), sb) as T[?]
 }
 
-/// The left operand of open rank against a matrix: `ct · bᵀ`, reduced to `sa` (see `ct_of_a`).
-func ct_of_a_stated::<T, A>(ct: T[...], a: A, b: T[?, ?], sa: int[]) => T[...]
-    when is_float::<T>() && has_open_rank::<A>() {
-    return sum_to(matmul(ct, transpose(b)), sa) as T[...]
+/// **A product some operand of which states no rank** -- an earlier product's answer, `float[...]` -- has
+/// no rank for the helpers above to be chosen by, so the two helpers below read each rank from a
+/// value the law holds: the answered operand's from its shape list (`sa` / `sb`, the extents the
+/// forward half stated), the other operand's from the value itself (`shape`), which the walk holds
+/// when it answers the opposite position. The condition is that some operand states no rank
+/// (`has_open_rank`), so a product whose operands both state a rank no helper takes (three, a batch
+/// axis) is still refused by name and not read as open; a rank the lists carry that none of the
+/// branches serves faults here instead of being read as a matrix.
+///
+/// The cotangent of the left operand: `ct · bᵀ` reduced to `sa` when `a` is a row or a matrix and
+/// `b` a matrix, the outer product `ct ⊗ b` when `a` is a matrix and `b` a column.
+func ct_of_a_stated::<T, A, B>(ct: T[...], a: A, b: B, sa: int[]) => T[...]
+    when is_float::<T>() && (has_open_rank::<A>() || has_open_rank::<B>()) {
+    let rank_a = len(sa)
+    let rank_b = len(shape(b))
+    return if (rank_a == 1 || rank_a == 2) && rank_b == 2 then
+        sum_to(matmul(ct, transpose(b)), sa) as T[...]
+    else if rank_a == 2 && rank_b == 1 then
+        transpose(broadcast_like(ct, transpose(a))) * broadcast_like(b, a) as T[...]
+    else
+        fail('InvalidArgument', 'the transpose of a product with a batch axis is not written')
 }
 
-/// The right operand a matrix against a left operand of open rank, reduced to `sb`: for a row the
-/// outer product `a ⊗ ct` (`ct` along `b`'s columns, `a` down its rows), and `aᵀ · ct` for a
-/// matrix. Which of the two is the value's own rank (`shape`); a value of rank three or more is not
-/// served (the typed case is refused by name, `matmul_transpose_rank_three.cml`) and faults here
-/// instead of being read as a matrix.
-func ct_of_b_stated::<T, A>(ct: T[...], a: A, b: T[?, ?], sb: int[]) => T[?, ?]
-    when is_float::<T>() && has_open_rank::<A>() {
-    let rank = len(shape(a))
-    return if rank == 1 then
-        sum_to(broadcast_like(ct, b) * transpose(broadcast_like(a, transpose(b))), sb) as T[?, ?]
-    else if rank == 2 then
-        sum_to(matmul(transpose(a), ct), sb) as T[?, ?]
+/// The cotangent of the right operand: for a row `a` the outer product `a ⊗ ct` (`ct` along `b`'s
+/// columns, `a` down its rows), and `aᵀ · ct` for a matrix `a`, both reduced to `sb`.
+func ct_of_b_stated::<T, A, B>(ct: T[...], a: A, b: B, sb: int[]) => T[...]
+    when is_float::<T>() && (has_open_rank::<A>() || has_open_rank::<B>()) {
+    let rank_a = len(shape(a))
+    let rank_b = len(sb)
+    return if rank_a == 1 && rank_b == 2 then
+        sum_to(broadcast_like(ct, b) * transpose(broadcast_like(a, transpose(b))), sb) as T[...]
+    else if rank_a == 2 && (rank_b == 1 || rank_b == 2) then
+        sum_to(matmul(transpose(a), ct), sb) as T[...]
     else
         fail('InvalidArgument', 'the transpose of a product with a batch axis is not written')
 }
@@ -950,7 +965,7 @@ func lane_spread::<T>(
     axis: int,
     keepdims: bool
 ) => T[...] {
-    return if keepdims then full(extents, 1.0) * ct else full(extents, 1.0) * reshape<lane_shape(extents, axis)>(ct)
+    return if keepdims then full(extents, T(1.0)) * ct else full(extents, T(1.0)) * reshape<lane_shape(extents, axis)>(ct)
 }
 
 /// The cotangent of `sum_axis_stated(t, axis, keepdims, extents)`: each lane's `ct` spread back over
@@ -968,7 +983,7 @@ export rule sum_axis_stated_t::<T, X, A, K, E>(t: X, axis: A, keepdims: K, exten
 /// operation per element over the spread, which is the engine's `(dy / count)` broadcast exactly:
 /// the two orders divide the same values by the same count.
 export rule mean_stated_t::<T, X, A>(t: X, extents: A) when is_float::<T>() { mean_stated(t, extents) => func (ct: T) {
-    spread_over(ct, extents) / float(extent_product(extents))
+    spread_over(ct, extents) / T(extent_product(extents))
 } }
 
 /// The cotangent of `max_axis_stated(t, mask, axis, keepdims, extents)`: the lane's cotangent, spread
@@ -989,7 +1004,7 @@ export rule max_axis_stated_t::<T, X, M, A, K, E>(
     extents: E
 )
     when is_float::<T>() { max_axis_stated(t, mask, axis, keepdims, extents) => func (ct: T[...]) {
-    where(mask, lane_spread(ct, extents, axis, keepdims), 0.0)
+    where(mask, lane_spread(ct, extents, axis, keepdims), T(0.0))
 } }
 
 /// The cotangent of `min_axis_stated(t, mask, axis, keepdims, extents)`: `max_axis_stated_t`'s rule, on
@@ -1002,7 +1017,7 @@ export rule min_axis_stated_t::<T, X, M, A, K, E>(
     extents: E
 )
     when is_float::<T>() { min_axis_stated(t, mask, axis, keepdims, extents) => func (ct: T[...]) {
-    where(mask, lane_spread(ct, extents, axis, keepdims), 0.0)
+    where(mask, lane_spread(ct, extents, axis, keepdims), T(0.0))
 } }
 
 // ---- the transpose rule of `:op/idx_arr` ----
@@ -1210,7 +1225,7 @@ func mean_axis_cotangent::<T>(
     extents: int[]
 ) => T[...]
     when is_float::<T>() {
-    let lanes = float(extent_product(extents)) / float(numel(ct))
+    let lanes = T(extent_product(extents)) / T(numel(ct))
     return lane_spread(ct / lanes, extents, axis, keepdims)
 }
 /// The number of positions a shape holds: what a lane mean divided by.
@@ -1326,8 +1341,8 @@ export rule take_from_type_t::<T, X, I, A>(t: X, indices: I, at: A) when is_floa
 /// all -- `numel(ct)` already says whether the reduced axis is still there.
 func mean_axis_cotangent_from_type::<T>(ct: T[...], at: int[]) => T[...]
     when is_float::<T>() {
-    let lanes = float(extent_product(at)) / float(numel(ct))
-    return full(at, 1.0) * (ct / lanes)
+    let lanes = T(extent_product(at)) / T(numel(ct))
+    return full(at, T(1.0)) * (ct / lanes)
 }
 
 /// The transpose of `mean<axis, keepdims>(t)`, with the extents taken from the operand's type.

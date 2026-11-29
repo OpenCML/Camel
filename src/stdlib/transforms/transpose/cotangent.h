@@ -67,4 +67,13 @@ camel::runtime::gc_node_ref_t zeroOfSpaceOf(
     camel::runtime::GraphDraft &draft, camel::core::type::Type *space,
     camel::runtime::gc_node_ref_t shapeFrom);
 
+/// The zero a loop-carried sum of cotangents starts from when the type states no rank
+/// (`float[...]`): the rank-zero zero, entered at the open-rank type. Adding a cotangent of any
+/// shape to it answers that cotangent, so the sum has the shape of what the rounds contributed. It is
+/// not a zero of the value's own shape -- a loop that ran no round leaves the rank-zero zero, the
+/// zero of every shape under broadcasting -- and so it is asked for only where the sum is
+/// accumulated, never where a zero is the answer. `kInvalidNodeRef` for any other type.
+camel::runtime::gc_node_ref_t
+zeroOfOpenRankSum(camel::runtime::GraphDraft &draft, camel::core::type::Type *space);
+
 } // namespace camel::transforms
