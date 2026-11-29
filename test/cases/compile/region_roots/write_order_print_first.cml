@@ -9,6 +9,13 @@
  * `write_order_seed_first.cml` are one canonical document (`test/tools/writing-freedom.mjs
  * --group region_write`).
  *
+
+ * Both programs close with the same statement on purpose: `func main()` is not a `sync` body, and
+ * a block's value is its last statement's (`src/compile/src/gct/builder_expr.cpp`), so without a
+ * shared closing statement the two programs would exit with two different types -- `void` after
+ * `println`, the seed's own value after `seed` -- and this case would be comparing two different
+ * programs rather than one body written in two orders.
+ *
  * Run: camel test/cases/compile/region_roots/write_order_print_first.cml std::gir
  */
 import { seed } from random
@@ -16,4 +23,5 @@ import { seed } from random
 func main() {
     println('alpha')
     seed(7)
+    println('omega')
 }
