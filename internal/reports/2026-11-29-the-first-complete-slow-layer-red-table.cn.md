@@ -21,13 +21,13 @@
 | `RUN_EXIT` | `1`；`--- check-doc-links: exit 0 ---` |
 | run id | `20261129_153535_20968_fcca` |
 
-一行一条的机器可读副本：[2026-11-29-the-first-complete-slow-layer-red-table.tsv](2026-11-29-the-first-complete-slow-layer-red-table.tsv)（34 行 + 表头口径）。
+一行一条的机器可读副本：[2026-11-29-the-first-complete-slow-layer-red-table.tsv](2026-11-29-the-first-complete-slow-layer-red-table.tsv)（34 行 + 表头口径；列是 plan / test / 时间 / 条目自己的 tier / 账 / 首句，`account` 列只有一条不是 `-`，就是下面那条量具红）。
 
 ## 34 条红（按计划分组；首句是运行器打印的第一行判词，超 120 字截断）
 
 | 计划 | 测试 | 时间 | 首句 |
 |---|---|---|---|
-| `compile.collections` | `collfuzz.quick` | 3.50 s | `FAIL seed 2 ops 60 size 24 [fvm/flat]: output differs at line 64:` |
+| `compile.collections` | `collfuzz.quick` | 3.50 s | `FAIL seed 2 ops 60 size 24 [fvm/flat]: output differs at line 64:` — **量具红**，见"一条红的账" |
 | `compile.diag_fixes` | `fixes_apply` | 2.72 s | `FAIL leading-zero-09: the text format names the fix in a help: line:` |
 | `compile.type_identity` | `type_identity.corpus` | 15.81 s | `FAIL  int[] and int[?] are one type, but the graph says the opposite` |
 | `consistency.runner` | `runner.backend_matrix` | 45.38 s | `[known_fail gate] missing-owner=refused; missing-reason=refused; placeholder-reason=refused; reason-names-no-wall=refuse…` |
@@ -62,7 +62,17 @@
 | `trans.cpp` | `every_expect_program_links_no_runtime` | 84.66 s | `FAIL: std::cpp did not write a program` |
 | `trans.cpp` | `every_fault_program_says_what_fvm_says` | 30.09 s | `2    3.8%  differs` |
 
-分类只到"这是哪一类"，不到"该谁修"：**33 条内容红 + 1 条负载红**（`resnetbn_train_step_export`，`re-run: 1, re-run passed: 0`）。
+分类只到"这是哪一类"，不到"该谁修"：**32 条内容红 + 1 条负载红**（`resnetbn_train_step_export`，`re-run: 1, re-run passed: 0`）+ **1 条量具红**（`collfuzz.quick`，下节）。
+
+## 一条红的账：`collfuzz.quick` 不是语义红，是量具落后一条已下的裁定
+
+这张表只报"红在哪、说什么"，不报"谁的账"；这一条是例外，因为账落在量具上而不是引擎上，而且只有 `git log` 能证明。
+
+- **读法**：`-Plan test/plans/feat/compile/collections.plan.toml -Jobs 1`，三次，同一棵树（`27efe3f5fa`），三次取回的模糊器报告**逐字节相同**（4017 B，SHA-256 `940F32DF21E3AC07…`）⇒ **稳定复现，不是噪声、不是把种子或时钟带进比较**。
+- **形状**：整份报告是 `0 of 128 runs agree with the reference (8 programs x 16 configurations)`——**8 个种子 × 16 种配置，每一条都红在同一处：最后一行**。第 64 行两侧是 `expected: ''` / `printed: 0`。`fvm/tree`、`fvm/flat`、`nvm`、带不带 `--coll validate=on` 的 stdout **逐字节相同**（91892 B）⇒ **不存在"同一程序两个后端给出不同输出"**。
+- **定位**：`main` 声明了返回类型，驱动程序就在 `main` 之后把这个值作为一次输出效应写出来；不声明就不写。三条控制实验：`func main() sync { println("hi") }` → `hi`；`func main() sync { println("hi"); return 0 }` → `hi`；`func main() => int sync { println("hi"); return 0 }` → `hi` 然后 `0`。
+- **归属**：`402be4b390`（**2026-11-28 08:03**，"main: a declared return type is the ask to write the value, whatever the type"）按 [`docs/design-principles.cn.md`](../../docs/design-principles.cn.md) §9.8（负责人 **2026-11-26** 裁定）取消了"状态类不打印"的抑制；它改了 `docs/cli.md`、`docs/technical/06`、`/27`，并把 `entry.declared_int` 的期望改成 `'a\n3\n'`，**没改 `test/tools/collfuzz/collfuzz.py`**（生成器自 `906100e63c`（11-23）起就写 `func main() => int sync` + `return 0`）⇒ **`expected()` 比驱动程序少一行** ⇒ 本测从 11-28 08:03 起红。
+- 所以**引擎侧不用修**：同一判定已被 `entry.declared_int` 锁住（`test/plans/feat/consistency/entry.plan.toml`，`stdout === 'a\n3\n'`，描述"the value is written out as any other value is"）。要修的是**量具**（`expected()` 在程序输出后补那行，分母仍是 128/128）；顺带一处**文档**冲突：`docs/cli.cn.md:147-148` 还写着"状态类值不打印"，与 §9.8 及 `src/kernel/execute/entry_args.cpp:596-635`（注释 "not held back as a status"）冲突——中文版是权威版，已按缺陷另派。
 
 ## 跳过（112 条，两类）
 
@@ -81,3 +91,9 @@
 - `opt.gate_value` 的两条在**本页这棵树**（`52f9b43d41` + 记录件那 5 笔）上红；今晚另一条卡已按"控制边不再存在"的裁定把判据换成 `control||sync||order` 转绿，**那笔不在本页这棵树里**——读数按本树报，**不做跨树合并**。
 - **只读**：未改任何计划/用例/`src/`，未标 `known_fail`，**未重生成 `coverage-table`**（留给晋级位在尖上做）。
 - 唯一没覆盖到的面是 GPU（88 条跳过）；要补需在有闲卡时重跑 `test/plans/gpu/tiles*` 三个计划文件。
+
+## 一条操作教训：探针目录是被跟踪的，删探针要逐个文件删
+
+取上面那次判词时，我在 `test/cases/probe/` 和 `test/plans/probe/` 里放了探针用例与探针计划（跑完就该删）。收尾时我用了 `Remove-Item -Recurse` 删这两个目录——`git status` 立刻冒出 100+ 条删除：**这两个目录在这棵树里是被 git 跟踪的**，别的车道的探针就住在里面。`git checkout -- test/cases/probe test/plans/probe` 之后 `status` 回到 0 行，别人的探针一个没丢。
+
+记在这里而不是只记在脑子里：**探针目录里放东西可以（那里本来就是探针的家），收尾必须按名字逐个删自己放进去的那几个文件；`-Recurse` 会把整条车道共用的东西一起删掉。** 这种事不会在读数里露出来——它只在 `status` 里露出来，而那时你可能已经在看别的东西了。
