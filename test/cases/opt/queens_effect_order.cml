@@ -1,0 +1,46 @@
+/**
+ * The A3 program of the RQ1 matrix, kept as a case: n queens counted, the search recursive over a
+ * body that writes three arrays before it recurses and takes the writes back after.
+ *
+ * It is the program `std::opt` refuses with "committed a graph whose conflicting effects are not
+ * ordered": the accesses of `rows`, `up` and `down` inside `place`'s body carry no order between the
+ * write and the later read, and the inliner's clone is what makes the commit ask. The three arrays
+ * reach `place` as `var` parameters, so the cell an access names is the caller's box, not a cell
+ * `place`'s body made itself -- which is why W1's fix in `src/compile/src/gir/builder_resources.cpp`
+ * (it keys a body's own `var` cell) does not reach this program, and it is still refused after that
+ * fix (reading: `internal/reports/2026-11-29-a3-after-opt-on-five-backends.cn.md`).
+ *
+ * Provenance: `benchmarks/rq1/matrix/a3_queens.cml` of `4fc6bef7f7` (the matrix of the RQ1 paper),
+ * copied verbatim except for this comment. The matrix runs it as `--arg n=20`/`--arg n=13`; the
+ * readings here run it small, and the translation readings run it with no `--arg` at all, because
+ * `--arg n=<k>` lets `std::opt` fold the whole search (2.66 s of readings became 881 s once, doing
+ * exactly that; the reading is on branch `lane/cpp-after-opt`, section 6.2 of its page).
+ *
+ * Run: camel test/cases/opt/queens_effect_order.cml std::opt std::fvm --arg n=6
+ */
+
+func place(c: int, n: int, var rows: int[], var up: int[], var down: int[]) => int sync {
+    return if c == n then 1 else {
+        let r = loop r = 0, total = 0 while r < n do {
+            let free = rows[r] == 0 && up[c + r] == 0 && down[c - r + n - 1] == 0
+            if free then {
+                rows[r] = 1
+                up[c + r] = 1
+                down[c - r + n - 1] = 1
+                let below = place(c + 1, n, rows, up, down)
+                rows[r] = 0
+                up[c + r] = 0
+                down[c - r + n - 1] = 0
+                (r + 1, total + below)
+            } else (r + 1, total)
+        }
+        r.1
+    }
+}
+
+func main(n: int) sync {
+    var rows: int[] = (0 .. n)->map<func (i: int) => int { 0 }>
+    var up: int[] = (0 .. 2 * n)->map<func (i: int) => int { 0 }>
+    var down: int[] = (0 .. 2 * n)->map<func (i: int) => int { 0 }>
+    println(place(0, n, rows, up, down))
+}

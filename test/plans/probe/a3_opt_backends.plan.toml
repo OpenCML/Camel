@@ -1,0 +1,48 @@
+# A3 queens after `std::opt`, read on the five back ends (a reading, not a gate).
+
+id = "probe.a3_opt_backends"
+tier = "debug"
+
+[[tests]]
+name = "a3_opt_backends_refuse"
+desc = "`test/cases/opt/queens_effect_order.cml` (A3 of the RQ1 matrix) under `std::opt` on nvm, fvm, jit, prl and cpp, with no arguments: none of them refuses the committed graph. Prints each exit code, its error line, and the C++'s emitted `int main`."
+kind = "behavior"
+tool = "python"
+case = "../../cases/probe/a3_opt_backends.py"
+args = ["${case}", "refuse"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 900000
+
+[[tests]]
+name = "a3_opt_backends_values"
+desc = "The same program on the five back ends with `--arg n=6`: the four scheduling back ends print their value, the C++ is emitted, compiled and run, and the five printed values are compared."
+kind = "behavior"
+tool = "python"
+case = "../../cases/probe/a3_opt_backends.py"
+args = ["${case}", "values", "6"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 1800000
+
+[[tests]]
+name = "a3_opt_backends_control"
+desc = "Positive control on the same binary: W1's own sample (`test/cases/opt/inline/var_array_loop_then_write.cml`), which that fix turned from refused to running, prints its value under `std::opt` on nvm and fvm. If this passes and A3 still refuses, the binary carries the fix and A3 is another case."
+kind = "behavior"
+tool = "python"
+case = "../../cases/probe/a3_opt_backends.py"
+args = ["${case}", "control"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 300000
+
+[[tests]]
+name = "a3_opt_backends_plain"
+desc = "The same program on the five back ends with `--arg n=6` and no `std::opt`: what the program itself prints on each, compared. This is the half of the reading that says whether a refusal belongs to a back end or to the pass in front of it."
+kind = "behavior"
+tool = "python"
+case = "../../cases/probe/a3_opt_backends.py"
+args = ["${case}", "plain", "6"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 1800000
