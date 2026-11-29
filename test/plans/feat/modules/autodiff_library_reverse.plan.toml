@@ -67,3 +67,14 @@ expect_exit = 0
 expect_stdout_contains = ["sum<0> library=[[2.0, 3.5], [2.0, 3.5], [2.0, 3.5]]", "axis_flag_omitted all_same=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.vjp_rule_is_refused_by_the_library"
+desc = "A call of a function declared with `#vjp(rule)` under the library's `grad`. The declaration's derivative (`10 * dy`) differs from the body's (`2 * x * dy`) on purpose, and the library does not read the tag, so differentiating the body would answer 8.0 where the declaration says 20.0. The refusal names the callee and the tag, at the call."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_refuses_vjp_rule.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 1
+expect_stderr_contains = ["declared with `#vjp(rule)`", "`scale` states its own derivative"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
