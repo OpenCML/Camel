@@ -25,7 +25,7 @@ tags = ["feat", "modules", "graph", "edit", "outline"]
 
 [[tests]]
 name = "outline_delivers_the_graph_it_makes"
-desc = "a group of the graph's nodes becomes a graph of its own; the committed function reaches an id it did not hold before, the call the edit left reads the group's entries, the group's code stands there once, the edited function prints what it printed, and the same commit without `outline` adds no id. The exact-output snapshot pins an absolute node id (`new_id=82`), which moves whenever the tree allocates one node more; it was re-recorded when the entry rule left `main` one node fewer. Taking the id out is a normalizer (`normalize_new_ids`) and belongs to the decision-maker: until it lands, this number is re-recorded rather than compared loosely."
+desc = "a group of the graph's nodes becomes a graph of its own; the committed function reaches an id it did not hold before, the call the edit left reads the group's entries, the group's code stands there once, the edited function prints what it printed, and the same commit without `outline` adds no id. The exact-output snapshot pins an absolute node id (`new_id=82`), which moves whenever the tree allocates one node more. Taking the id out is a normalizer (`normalize_new_ids`); until it lands, this number is re-recorded rather than compared loosely."
 kind = "behavior"
 case = "../../../cases/modules/graph_function/outline.cml"
 args = ["${case}", "std::nvm"]
@@ -35,7 +35,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "outline_delivers_a_graph_the_bytecode_vm_can_compile"
-desc = "the same case on std::fvm: the delivered graph is whole enough for the bytecode VM to compile it, so the call it stands under has a value to take out. The snapshot pins the same absolute node id as the entry above (`new_id=82`) and is re-recorded for the same reason; the normalizer that would take the id out is with the decision-maker."
+desc = "the same case on std::fvm: the delivered graph is whole enough for the bytecode VM to compile it, so the call it stands under has a value to take out. The snapshot pins the same absolute node id as the entry above (`new_id=82`) for the same reason: the normalizer that would take the id out does not exist yet."
 kind = "behavior"
 case = "../../../cases/modules/graph_function/outline.cml"
 args = ["${case}", "std::fvm"]
