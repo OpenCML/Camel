@@ -1,37 +1,40 @@
 id = "probe.cml_printable"
 tier = "fast"
 tags = ["probe"]
-desc = "Probe: whether `std::cml` prints three programs whose printed form is being read for round-trip fidelity — a read of a `var` inside a branch arm, a write in both arms whose value the arm hands on, and a read before the write in a body outside a `sync` block. Each entry only asks that the printer produce source and that the source it produces is the shape the printer writes today: the program's own functions keep their names, and `main`, which the source declares with no result type, is printed with one. A refusal, or a printed `main` without a result type, is the reading."
+desc = "Probe: whether `std::cml` prints three programs whose printed form is being read for round-trip fidelity — a read of a `var` inside a branch arm, a write in both arms whose value the arm hands on, and a read before the write in a body outside a `sync` block. Each entry only asks that the printer produce source and that the source it produces is the shape the printer writes today: the program's own functions keep their names, and `main` is printed with exactly the result type its source declares -- and with none when it declares none (design principles 9.8: that flag decides whether the driver writes the value out). A refusal is the reading."
 
 [[tests]]
 name = "cml.print_arm_read"
-desc = "A read of a `var` inside a branch arm, before that arm's own write (`arm_read.cml`, source `func main() sync`). The printer emits the program and prints `main` with a result type."
+desc = "A read of a `var` inside a branch arm, before that arm's own write (`arm_read.cml`, source `func main() sync`). The printer emits the program and prints `main` with the result type the source declares, of which it declares none."
 kind = "behavior"
 case = "../../cases/trans/cml/arm_read.cml"
 args = ["${case}", "std::cml", "std::nop"]
 expect_exit = 0
-expect_stdout_contains = ["func picked(c: bool) => int sync", "func main() => int sync"]
+# Section 9.8: the entry is printed with the return type the source declared, and this source declares none.
+expect_stdout_contains = ["func picked(c: bool) => int sync", "func main() sync"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
 
 [[tests]]
 name = "cml.print_arm_write"
-desc = "Both arms write the variable and the arm hands on the write's value (`arm_write.cml`). The printer emits the program and prints `main` with a result type."
+desc = "Both arms write the variable and the arm hands on the write's value (`arm_write.cml`). The printer emits the program and prints `main` with the result type the source declares, of which it declares none."
 kind = "behavior"
 case = "../../cases/trans/cml/arm_write.cml"
 args = ["${case}", "std::cml", "std::nop"]
 expect_exit = 0
-expect_stdout_contains = ["func picked_sync(c: bool) => int sync", "func main() => int sync"]
+# Section 9.8: the entry is printed with the return type the source declared, and this source declares none.
+expect_stdout_contains = ["func picked_sync(c: bool) => int sync", "func main() sync"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
 
 [[tests]]
 name = "cml.print_var_read_before_write"
-desc = "A read of a `var` before the write, in bodies outside a `sync` block, one of them a branch arm (`var_read_before_write.cml`). The printer emits the program and prints `main` with a result type."
+desc = "A read of a `var` before the write, in bodies outside a `sync` block, one of them a branch arm (`var_read_before_write.cml`). The printer emits the program and prints `main` with the result type the source declares, of which it declares none."
 kind = "behavior"
 case = "../../cases/linear/runtime/var_read_before_write.cml"
 args = ["${case}", "std::cml", "std::nop"]
 expect_exit = 0
-expect_stdout_contains = ["func through_arm() => int", "func main() => int sync"]
+# Section 9.8: the entry is printed with the return type the source declared, and this source declares none.
+expect_stdout_contains = ["func through_arm() => int", "func main() sync"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
