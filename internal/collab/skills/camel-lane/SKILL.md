@@ -954,3 +954,19 @@ git checkout HEAD -- <那一个文件>          # 恢复，git status --porcelai
 > **先把它实化进草稿**（写时复制模型里"源图有、草稿没有"是常态，草稿本来就该有"把它拿进来"的原语），
 > **再**写区域；只有"源图里根本没有"才是调用方错误，报**带图名的内部错**，不许静默 return
 > （静默返回会把 bug 变成"结果看起来像对的"）。
+
+> **读数之前先问三件事。** 2026-11-30 一夜，一条车道在同一个问题上错四次，四次都不是世界变了：
+> ① **读的是哪棵树、哪条 ref？** 它拿 `editview-commit2` 那棵跑在 `lane/find-race-lowering` 上的树当"集成尖"
+> 用了至少四次，于是"尖上没有 `roundConflictsWithItself`"这种错话说了两回（尖上有 7 处）。⇒ 每次 grep 前
+> `git rev-parse --abbrev-ref HEAD; git rev-parse HEAD; git rev-parse origin/integration`，**两个 sha 相等才算尖**。
+> ② **取的是全部，还是前 N 条？** `| Select-Object -First 3` 把第 4 条起的命中藏掉，于是"符号不存在、编不过"
+> 报了两回；先 `| Measure-Object` 取计数，任何 `-First`/`head`/`tail` 的读数都要写"这是前 N 条"。
+> ③ **判"缺什么"用的是函数名，还是外来词/注释？** 它用 `builder_resources.cpp` 里 `'Loop|collect'` 的
+> **注释命中**判断"没有降级"，而实际实现叫 `buildCollectedLoop`。⇒ 判存在/缺失只查**函数名与值名**。
+> 这三条是同一族：**量具的边界被当成了世界的边界**。第四条同类：**`ASSERT` 在 `NDEBUG` 下等于没写。**
+
+> **冲突两侧哪一侧更新，才是判据——不是"有没有冲突"。** 一条枝 `cherry-pick -n` 撞出四处冲突，
+> 全部是"新旧两代并存"：HEAD 侧 `buildCollectedLoop(..., reason)` 比该笔侧多一个 `reason` 参数、
+> 也多"条件丢轮只在保留的轮追加"那一支。⇒ 这时该笔**判丢弃**（尖上已是它的严格更新版）。
+> 判法：把冲突块**两侧都读一遍**，问"哪一侧多了什么、少了什么"；`AA`（两边都新增）先 `git grep` 查同名用例，
+> 存在就判"测试侧已提供"。**不要在两侧之间取并集**——并集就是把旧一代带回来。
