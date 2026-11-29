@@ -37,7 +37,7 @@ node scripts/merge-batch.mjs --seat <座位工作树> --lanes <lanes.json> --pus
 ```
 
 它做的事：把座位放到 `origin/integration` 尖端，依次把车道合成合并提交（第一父是合并时的尖端），文本冲突的跳过、
-退回车道自己换底；整批做一次增量编译（默认是对座位跑 `internal/tools/camel-remote.ps1 -TokenClass funnel`，不带计划，只构建）；
+退回车道自己换底（例外：只在生成文件里冲突时，取 integration 侧继续合，见下一节）；整批做一次增量编译（默认是对座位跑 `internal/tools/camel-remote.ps1 -TokenClass funnel`，不带计划，只构建）；
 编不过就按合并顺序对前缀二分，找到第一个编不过的前缀，拿掉它的最后一条车道，把后面的在最后一个好前缀上重合，
 再编一次，直到编过。合并说明列出车道的提交标题，末尾是 `Lane-Reading: <读数一行>`（只改文档的写
 `Lane-Reading: docs-only`），推送钩子逐笔查这一行。不带 `--push` 时停在编译之后，只打印汇总：合了哪些、
@@ -205,6 +205,14 @@ node scripts/promote.mjs cancel [<任务号>]                  # 结束工作进
 
 **`write_scopes` 是各车道自己工作树内的相对路径**，所以不同车道之间“根目录重叠”是正常的；
 真正要警觉的是**同一棵工作树里两条任务写同一个文件** —— 出现这种警告，先停手问协调者。
+## 生成文件：冲突时取 integration 侧，批尾重生成一次
+
+有些文件每条分支都从自己的树重新生成（如 `test/selection/coverage-table.json`），两条都动过计划的分支必然在它们上冲突，这样的车道永远合不进去。
+`scripts/generated-files.json` 是唯一的清单：每个文件配一条重生成命令和一条检查命令（都不需要编译器；`ast_hashes.txt` 要跑构建出的编译器，所以不在清单里，仍走下一节）。
+`merge-batch` 遇到只在清单内文件里冲突的合并，取 integration 侧、继续合；只要冲突里有一个文件不在清单上，该车道照旧跳过。
+整批合完、构建定下留哪些车道之后，对批里改过的每个清单文件在合并后的树上重生成一次，提交成一笔合并提交（说明 `generated files regenerated on the merged tree`，integration 只收合并提交），再跑它的检查。
+重生成或检查失败，工具停下并点名是哪个文件，不读不推。清单里加文件：只有该文件的重生成命令不依赖构建时才能加。
+
 ## 每批带新 `.cml` 时：先合、再复录、复检、最后才编
 
 一批里只要有新的 `.cml`（新用例、新探针、或改动了被 AST 记录覆盖的文件），合并之后 `test/plans/feat/parse/golden/ast_hashes.txt` 就会 stale。四步，顺序不能倒：
