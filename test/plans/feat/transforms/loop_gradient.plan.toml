@@ -174,3 +174,15 @@ expect_exit = 1
 expect_output_contains = ["REINTERP jvp function=power tail=no why=the call to itself is not the value its arm yields", "skip=recursion"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
+
+[[tests]]
+name = "loop_gradient.struct_weight"
+desc = "A loop that reads a struct weight in every round (`s * m.w + t` and `t + m.v`, two states with a tangent each, rounds decided by `s < limit`): the cotangent of `m` is a struct, the sum over the rounds of what each round sends to each member. The cut builds (the tape holds the rounds' values and the struct is read through the tangent parameter), and the transposition of the backward loop stops at the member read of the tangent struct inside the body -- the arm walk the loop body goes through has no case for a member read of a linear input -- so the refusal is the loop's (a loop carries its state out of itself). The case holds the comparison the library owes the engine."
+kind = "behavior"
+case = "../../../cases/compile/transforms/loop_struct_weight_gradient.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+expect_exit = 1
+expect_output_contains = ["a loop carries its state out of itself, and that shape has no transpose"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000
