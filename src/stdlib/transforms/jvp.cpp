@@ -1921,7 +1921,7 @@ bool liftGraph(
                     rt::kGCNodeFlagConstant);
             }
             // Only a type with no tangent space at all -- a `string`, a function -- gets the
-                // empty tuple.
+            // empty tuple.
             if (emptyTangent == rt::kInvalidNodeRef) {
                 emptyTangent = draft.materializeStaticValue(
                     camel::core::rtdata::toSlot<camel::core::rtdata::Object *>(

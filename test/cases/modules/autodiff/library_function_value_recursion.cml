@@ -2,8 +2,8 @@ import { grad } from vjp
 
 // The program of `grad_function_value_recursion.cml` under the library's `grad`: a recursive
 // function that passes a function value on. The library used to crash on it (a callee value that
-// is not a function was read as a function type); it now stops with the program it built refused
-// by the edge check, which is a defect of the lift and not an answer -- the engine answers it.
+// is not a function was read as a function type); it now stops, refused
+// by name at the cut of the recursion; the engine answers it.
 func iterate(f: (v: float) => float, n: int, x: float) => float {
     return if n == 0 then x else iterate(f, n - 1, f(x))
 }

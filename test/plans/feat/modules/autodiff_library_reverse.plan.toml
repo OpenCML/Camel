@@ -80,12 +80,12 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
-name = "autodiff.function_value_recursion_does_not_crash"
-desc = "`grad` of a recursive function that passes a function value on, under the library. The lift read the callee value of a call through a value as a function type without checking its code (an unchecked cast in a release build), so a callee value of another type gave a garbage exit type and the compiler died of a signal. The run now ends with an exit code and a diagnostic; the diagnostic is the edge check refusing the lifted graph, which is a defect still open (the engine answers this program), so this entry pins that the process does not crash and nothing more."
+name = "autodiff.function_value_recursion_is_refused_by_name"
+desc = "`grad` of a recursive function that passes a function value on, under the library. Two defects stood in front of the refusal: the lift read the callee value of a call through a value as a function type without checking its code (an unchecked cast in a release build, so the compiler died of a signal), and the call site handed the empty tuple to an `int` parameter because the empty tangent a function argument had cached was reused for the `int` after it. The lift now builds, and the cut stops at the recursion by name (`split` has no rule for the linear half of `iterate`); the engine answers this program, so the refusal is the open item and this entry pins that it is a refusal."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/library_function_value_recursion.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 1
-expect_stderr_contains = ["breaks its edge invariants"]
+expect_stderr_contains = ["split has no rule for this function", "\"function\":\"jvp_of_iterate\""]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
