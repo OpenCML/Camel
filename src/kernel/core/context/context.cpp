@@ -1231,6 +1231,13 @@ Context::programOfRuntimeGraph(const camel::graph::Graph &graph) const {
     return runtimeGraphMgr_->programOf(graph);
 }
 
+void Context::forEachRuntimeProgram(
+    const std::function<void(const camel::runtime::Program &)> &visit) const {
+    if (runtimeGraphMgr_ != nullptr) {
+        runtimeGraphMgr_->forEachProgram(visit);
+    }
+}
+
 void Context::pinRuntimeProgram(const camel::runtime::Program *program) {
     GUARD(runtimeGraphMgr_ != nullptr, "Runtime graph manager is not initialized.");
     runtimeGraphMgr_->pin(program);

@@ -65,6 +65,7 @@ CORPUS = [
     CML / "arm_write.cml",
     CML / "arm_read.cml",
     CML / "unused_loop.cml",
+    CML / "unused_if.cml",
     CML / "loop.cml",
     CML / "interval.cml",
     CML / "closure.cml",
@@ -98,6 +99,10 @@ MARKERS = {
     "arm_write": ["if ", "else "],
     "arm_read": ["if ", "else ", "let ", "var "],
     "unused_loop": ["loop ", "while "],
+    # The other region kind, on the same rule: a `JOIN` whose value nothing reads is a statement
+    # the source wrote. The marker is the statement form, not any `if`: an `else` never appears,
+    # and `then` is what separates the statement from an `if` expression whose value is read.
+    "unused_if": ["if ", "then "],
     "loop": ["loop ", "for ", "while ", "sync {"],
     "interval": ["..", "let "],
     "closure": ["=>", "sync", "offset", "base"],

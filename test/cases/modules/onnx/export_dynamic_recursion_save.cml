@@ -1,0 +1,31 @@
+/**
+ * The same function as `export_dynamic_recursion.cml`, saved from inside the program instead of by
+ * the pass: the program names the function itself and `save` writes what `model` read. Its pair is
+ * the case next door, and `pass_export.py` compares the two files byte for byte -- one rule table,
+ * two doors.
+ *
+ * The migration to `Model<F>` put `main` in the pass's hands, so this case is that door: the same
+ * recursion over the same declared shape `f32[2, 2]`, asked through the operator.
+ */
+
+import { get_env } from env
+import { model, save } from onnx
+import { reshape, sum } from tensor
+
+func shrink(t: f32[...]) => f32[...] {
+    return if sum(t) > 1.0 then shrink(t * 0.5) else t
+}
+
+func main() => string! sync {
+    let x = reshape<[2, 2]>([1.0, 2.0, 3.0, 4.0] as f32[])
+    return match model(func (input: f32[2, 2]) => f32[...] {
+        shrink(input)
+    }, x)->save<out: get_env('ONNX_OUT') ?? ''> {
+        case error e => {
+            return e
+        }
+        case v => {
+            return 'saved'
+        }
+    }
+}

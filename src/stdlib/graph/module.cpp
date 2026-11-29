@@ -196,6 +196,7 @@ class GraphModule final : public BuiltinModule {
                 {"check_pass_boundary", true},
                 {"name", true},
                 {"nodes", true},
+                {"nodes_before_edits", true},
                 {"params", true},
                 {"exit", true},
                 {"inputs", true},
@@ -329,6 +330,7 @@ class GraphModule final : public BuiltinModule {
                 {
                     {"graphs", readsDraft},
                     {"nodes", readsDraft},
+                    {"nodes_before_edits", readsDraft},
                     {"params", readsDraft},
                     {"exit", readsDraft},
                     {"inputs", readsDraft},

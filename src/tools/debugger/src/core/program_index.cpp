@@ -777,9 +777,25 @@ GraphInfo &ProgramIndex::graph(const camel::graph::GraphView *g) {
         return *it->second;
     }
     const auto *gImpl = pairing::graphOf(ctx_, g);
-    ASSERT(gImpl != nullptr, "A graph of the debugged program is in no program.");
-    const camel::runtime::Program *programOfGraph = ctx_->programOfRuntimeGraph(*gImpl);
-    ASSERT(programOfGraph != nullptr, "A graph of the debugged program is in no program.");
+    // A graph the running program does not hold. A transform (`with_grad`) is a pass pipeline run
+    // from inside the program: it builds a program of its own and schedules that, so the debugger
+    // stands in a graph no program of the session has -- `pairing::graphOf` names exactly this
+    // case ("a graph of an earlier run, or of another program"). Its nodes have no source line and
+    // no breakpoint can be resolved in it, but the run is the one the user asked for: the graph is
+    // shown as one with no nodes instead of the session ending. `ASSERT` is `((void)0)` in the
+    // build that ships, so the two checks that stood here were a dereference of null.
+    const camel::runtime::Program *programOfGraph =
+        gImpl != nullptr && ctx_ != nullptr ? ctx_->programOfRuntimeGraph(*gImpl) : nullptr;
+    if (programOfGraph == nullptr) {
+        auto unpaired     = std::make_unique<GraphInfo>();
+        unpaired->graph   = g;
+        unpaired->name    = std::string(g->name());
+        unpaired->display = unpaired->name;
+        unpaired->role    = GraphRole::Function;
+        GraphInfo &kept   = *unpaired;
+        graphs_[g]        = std::move(unpaired);
+        return kept;
+    }
     auto info      = std::make_unique<GraphInfo>();
     info->graph    = g;
     info->name     = std::string(g->name());

@@ -3,14 +3,16 @@
 
 /**
  * A greedy fusion of multiplications, written in Camel: it pairs the multiplications by the order
- * `nodes` gives, which is the graph's own canonical order, and fuses a pair into one node when the
- * two compute the same product.
+ * the opened graph has -- `nodes_before_edits`, which is the canonical order of the program the
+ * pass was handed -- and fuses a pair into one node when the two compute the same product.
  *
  * The point of the file is the *order*, not the arithmetic. A pass that reads the order the source
- * was written in -- `nodes` in NodeId order, or `creation_id` sorted by it -- pairs different
- * multiplications from two programs that differ only in what the source spelled, and gives two
- * different graphs. `nodes` returns the canonical order (design principles 9.5), so the pairing is
- * the same for both writings and the two graphs are one canonical form.
+ * was written in -- `nodes` on the draft, which answers the order its nodes were made in, or
+ * `creation_id` sorted by it -- pairs different multiplications from two programs that differ only
+ * in what the source spelled, and gives two different graphs. The order of the opened graph is the
+ * canonical order (design principles 9.5), so the pairing is the same for both writings and the two
+ * graphs are one canonical form. The order is read before the first edit: an edit removes nodes the
+ * order names, and the reading refuses a graph it can no longer answer the whole order for.
  *
  * `fuse_by_creation` is that counterfactual, kept here on purpose: it is the same pairing written
  * against the spelling query, and it is what a pass must *not* do. Its declaration writes
@@ -26,7 +28,7 @@
  */
 
 import { all, sort_by } from array
-import { Graph, Node, commit, constant, creation_id, graphs, graphs_of, inputs, is_constant, nodes, op, op_name, open, replace, type_name, type_of } from graph
+import { Graph, Node, commit, constant, creation_id, graphs, inputs, is_constant, nodes, nodes_before_edits, op, op_name, open, replace, type_name, type_of } from graph
 import { is_function } from types
 
 // ---- reading a node as the key of a comparison ----
@@ -118,16 +120,25 @@ func by_creation(g: Graph) => Node[] {
     }>
 }
 
+// The multiplications in the order the opened graph has: its canonical order, as `nodes` answers it
+// before a draft moves the places. The draft's own order is not this one -- it is the order the
+// nodes were made in, which is the spelling -- so the order is read from the graph the draft was
+// opened on and the nodes it answers are nodes of the draft, which the edits act on.
 func muls_in_nodes_order(g: Graph) => Node[] {
-    return nodes(g)->filter<is_multiplication>
+    return nodes_before_edits(g)->filter<is_multiplication>
 }
 
 // One round of the greedy fusion over the canonical order: the transaction and the commit, and a
-// `sync` block because the closure that walks the graphs writes through the transaction.
+// `sync` block because the closure that walks the graphs writes through the draft. Every graph's
+// order is read before the first edit: an edit removes nodes an order names, and the reading
+// answers the whole order or refuses, never half of one.
 func fuse_round::<F>(f: F) => F! sync {
     let d = open(f)
-    graphs(d)->foreach<func (g: Graph) => void {
-        fuse_of(muls_in_nodes_order(g))
+    let orders = graphs(d)->map<func (g: Graph) => Node[] {
+        muls_in_nodes_order(g)
+    }>
+    orders->foreach<func (muls: Node[]) => void {
+        fuse_of(muls)
     }>
     return commit(d)
 }
@@ -143,8 +154,8 @@ func fuse_round_by_creation::<F>(f: F) => F! spelling sync {
     return commit(d)
 }
 
-/// The greedy fusion: pairs the multiplications two at a time in the canonical order `nodes` gives
-/// and fuses the pairs that compute one product.
+/// The greedy fusion: pairs the multiplications two at a time in the canonical order the opened
+/// graph has and fuses the pairs that compute one product.
 /// @example (func (x: int) => int { x * 2 + x * 2 })->greedy::fuse
 export func fuse::<F>(f: F) => F! when is_function::<F>() {
     return fuse_round(f)

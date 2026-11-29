@@ -750,7 +750,34 @@ git checkout HEAD -- <那一个文件>          # 恢复，git status --porcelai
   未推、未进合并队列的枝**可以重写那一条消息**（`git rebase -i`、不 `--amend` 末笔、不动内容），并交出「新 sha + `git diff 旧新` 为空」作证明。
 · **一组红先问"几因"。** 今晚两族都是先分组再动手的总账：`consistency.attempt` 17 条 = 13 条位置钉过期 + 4 条 verify 读错流，
   **引擎一条都没丢诊断**；`tools.debugger` 与 `trans.cpp` 同理先分组。**17 条从一个"大族"变成"一次改数字"，靠的是分组表。**
+· **"0 例 + exit 0"不是"全绿"，是"没有目标"。** 2026-11-29 晋级位踩到：`-Tier all` 单独给（没有 `-Plan`、没有 `-Changed`）
+  时，工具照单接受、构建 `BUILD_EXIT=0`、**计划段一个用例都没跑**就 `RUN_EXIT=0` 与 `<lane> exit 0`，输出里
+  **既没有 `[PLAN]` 也没有 `[SUMMARY] total:`** —— 因为 `-Tier` 只拼进计划命令，没有目标时它被**静默丢掉**；
+  `TREE_STATE=clean` 与 `[load]` 照旧，于是它和一次干净的整层读**一字不差地像**。⇒ 规矩：**整层读数必须同时给"层"与
+  "目标"**（`-Plan test/plans`／`-Plan all` 配 `-Tier all`），**只给 `-Tier all` = 没有目标**；判断一次读数到底跑没跑，
+  **看 `[SUMMARY] total:` 在不在**，不看 exit code。旁证是同一次事故的另一半：紧接着单独发 `-FetchFile … -FromThisRun`
+  得到 `the host has no run directory …; nothing was fetched`（exit 2）—— 那两次调用都没有计划段；`-FetchFile` 要跟计划
+  **在同一次调用里**发（见本节 `-FetchFile` 那条）。
 ```
+
+## 11⅞¾. 十处"看起来像绿、像红、或像跑过，其实都不是"的读数（2026-11-29）
+
+同一天里撞到九处（第 6 条是当天下午在同一张卡上补的，第 7 条是当晚读一条诊断时补的，第 8 条是另一条车道当晚撞出来的，第 9 条是当晚用这张表时自己踩的，同一个病）。共同点不是"读数坏了"，而是**判据借错了对象**：看的是 exit code、是目标行、是 `fail:`、是一个带 `dirty` 的数、是一个"看着像正常改写"的 `numstat`。一行一条，出处都能核。
+
+| 形状 | 它读起来像 | 规矩 | 出处 |
+| --- | --- | --- | --- |
+| **没给目标的整层**（`-Tier all` 单独给） | `RUN_EXIT=0` + `<lane> exit 0`，没有 `[PLAN]`、没有 `[SUMMARY]`，`TREE_STATE`/`[load]` 照旧 | 整层读数必须同时给"层"与"目标"；**看 `[SUMMARY] total:` 在不在，不看 exit code** | `camel-remote.ps1:2346`（`-Tier` 只拼进计划命令）、`:2415`（没有计划时 `$planMarker` 是 `:`）；实例见 §11⅞ `:753` |
+| **简写目标被目标行报成不存在**（`-Plan smoke`、`-Plan feat/tools`） | 开头一行 `plan target: … names nothing in this tree (no such file or directory), so the runner will refuse it` | **写全路径**（`test/plans/smoke`、`test/plans/feat/tools`）；**"names nothing" 不是"没跑"的证据** | 包装器按树根拼（`camel-remote-targets.ps1:45`），运行器另有简写表与 `feat/` 回退（`test/runner.mjs:33`、`:86-93`）；实测那行之后照样跑：`[SUMMARY] total: 10, pass: 10` 与 `total: 2916` |
+| **断言钉是 `^…$` 锚定** | `found 0`，像"读数变了" | 改断言先把**整行**抄全（含尾段 `inside=[…]`），每个列表的长度逐项 `<>`；**先看锚点** | `transforms.plan.toml:1197-1198`；实测：2 项找不到、3 项但不带 `inside` 仍 `found 0`，整行 3/3/14 才命中 |
+| **`dirty: N files` 的读数** | 数字齐全，像能进判词 | `dirty` 非 0 只算"半跑"，**不进判词**；换干净树复跑再报 | `[provenance] tip (dirty: 1 files)`（`transforms` 计划 2026-11-29 15:40 那次）；本文件 `:614` 那条 |
+| **跳过的用例** | `fail: 0`，像全绿 | 跳过既不算过也不算红；**那个面这次没有读数**，要单独点名跑 | `docs/test-plans.md:1860`；`[SUMMARY] … skip: 20`（`-Plan feat/tools,feat/compile` 那次）、`check=gpu-plans … skip=124` |
+| **用 exit code 当判据**（`expect_exit = 1`、`if ($LASTEXITCODE -eq 2)`、`grep` 一条、`select-string`） | "这条用例过了"／"这个拒绝发生了" —— 而失败的前提与它要测的原因不是同一个（路径写错、文件不存在、命令没跑起来、跑的是别的东西） | 凡拿 exit code 当判据，**必须同时钉一条只有真执行才会出现的输出**（`expect_output_contains`、诊断类名、`[SUMMARY] total:`）；**exit code 单独不算读数** | 实例：2026-11-29 `test/cases/probe/reduce_doc_as_written.cml` 的 `case` 写成 `../cases/…`（一次 `..` 只到 `test/plans`），camel 打 `Cannot open file …` 也 exit 1，`expect_exit = 1` 当场"过"；补 `expect_output_contains = ["SemanticDiag::UnusedPureResult"]` 重跑才是真读数 |
+| **`No matching function found for argument types: <…>` 里的 `<>`** | "候选集为空"，于是去翻重载解析、修一个不存在的候选缺失 | **`<…>` 是显式类型实参列表**（空 = 调用处没写类型实参）；**候选在紧接着的下一行**（形如 `<graph:inline>: (at: Node, fn: G) => Node uses var at`）；**"候选都在、都不合"与"没有候选"是两件事**，判因之前先看候选行在不在 | 2026-11-29 `editview.sec2_log`：`No matching function found for argument types: <> (Node?, (y: float) => float uses var console, Node?)`，下一行就是唯一候选；真因是**实参 3 个 vs 形参 2 个**（`src/stdlib/graph.cml:476`）与 **`Node?` vs `Node`**（`exit` 见 `src/stdlib/graph.cml:132`），而 `uses var console` 反而是对的（来自体里的 `println`，`src/stdlib/prelude.cml:857`） |
+| **照红表逐条重读，而不先查 `internal/reports/`** | 一份"全新"的判词：完整诊断、完整落点，像刚发现 | **判之前先查页**：`git grep -l '<用例名>' internal/reports/`，或 `Get-ChildItem internal/reports -Filter '*<关键词>*'`；**有页就以那页为底，只交增量**（新的必现性、修正、排除项），**判词不重写**——改别人的页要原主人或协调者点头 | 2026-11-29 `stated_extents/stated_mean_axis_answered_by_the_engine.nvm`：`internal/reports/2026-11-29-exit-type-declared-vs-produced.cn.md` 早已判过"真缺陷"（落点 `src/stdlib/transforms/split.cpp:1314`、`:1668-1670`），另有一页判"诊断无位置属记录红"——**这条红不缺分析，缺的是没人看一眼它是不是已经被读过**；当晚的增量反而是**修正那页**：缝不止 `keepdims=false`，**秩 1（`float[1]` vs `float[...]`）也炸**，且**引擎腿是好的**（`grad(stated)` ⇒ `engine=[0.25,0.25,0.25,0.25]`、exit 0） |
+| **`edit` 的 `old_string` 选中表格"当前最后一行"** | `git diff --numstat` 给 `3 +/3 -` 之类，像一次正常改写；打开文件也"看着对" | **改表格不许拿"最后一行"当 `old_string`**——它把那一行当替换目标吃掉：要么选**相邻两行**做锚，要么**插在末行之后**（锚下一节标题）；**合入前用 `git diff --numstat` 的删除数核：它必须等于你真想删的行数，并且新增的行必须落在表体内（末行与下一节标题之间不许留空行）——空行会把新行踢出表，而 `numstat` 照样好看** | 2026-11-29 本文件 §11⅞¾ 加第 7 行那次：第一版把"用 exit code 当判据"整行吃掉，`numstat` 是 `3 3`（看着像"标题 1 换 1 + 一行换一行"），实际表只剩 6 行；恢复该行、把新行追加其后才是 `3 2` 且表 7 行 |
+| **一条红从表里消失，不先分因就当"修好了"** | 红表少一条，看着像有人修好；也可能正相反，怀疑被谁偷偷挂了标记 | **红消失有三种因，读之前先分**：①**修好**（有人动了代码）；②**挂标记**（`known_fail` 新增，`git log -S '<用例名>' -- test/plans` 能找到那一笔）；③**尺子变了**（`known_fail_msg`／`expected` 的那句被改写，**标记不变、代码不变、比对文本变了** ⇒ 昨天红、今天 xfail）。**判据**：`git log -S '<今天 `known_fail_msg` 的那句原文>' -- test/plans`，若最后改它的是**几天前的一笔**而红是**昨天**的 ⇒ 是③；`git blame -L<起>,<止> -- <计划文件>` 能一次读出**标记**和**那句话**各是哪天落的（两个日期不同就是③的指纹） | 2026-11-29 夜 `modules.onnx/ort_loop_loaded_weights`：`known_fail = true` 是 **11-05**（`bcaa5ad6052`，blame 读），但 `known_fail_msg` 被 **`44182d98993`（11-28 13:37 "onnx: the two carried-loop marks say what the exporter still does not do"）** 整段重写 ⇒ 它从红变 xfail，**不是修好，是尺子换了**；所以"红消失了"既不是好消息也不是坏消息，是**要先归类的事实** |
+
+> **本节十条里有三条（第 6、8、9）是"读的姿势"，不是"读的内容"——它们不解决任何一条红，只让下一个人少绕一圈；第 10 条是唯一一条关于"读数怎么读"的。另有一条贯穿全节的：凡是用 diff 的算术证明自己的改动，先问一句——diff 数得出来的是行，不是结构。**
 
 ## 11⅞½. 生成物的"保鲜"：`coverage-table` 这一类不是验收项，是登记项（2026-11-29）
 
@@ -775,3 +802,7 @@ git checkout HEAD -- <那一个文件>          # 恢复，git status --porcelai
 **"消失的红要逐个点名"**：晋级读数出现"消失 N / 新增 0"时，**N 条都要点名归属到具体车道**（2026-11-29 从 32 降到 13，19 条逐个对上
 `transpose_loop_escape`／`graph_outline`／`poison`／`drop_print`／`op_stats.table`／`compile_bench.smoke` 等清账车道）；
 **"消失一批 + 新增 0"是清账落地的形状，"消失一批 + 新增 1"才是重测信号**——但**必须点名，不能只报数字**。
+
+> **生成物只能从生成器来；而两个各自正确的生成物，合并起来不等于正确。** 两条枝各自跑过一次 `reports-index` / `coverage-table` / `ast_hashes`，行集是并集、计数行只有一侧 ⇒ 合出来的计数必然少 1（2026-11-29 夜：批 `seat/batch99` 与我那一车**各自都对**，合并后 `321` vs 目录 `322`；根因不是"谁忘了跑"，而是**两边跑的底不同**）。⇒ **检查合并后生成物的时机不在枝上，在尖上**：合完立刻在 `integration` 尖上跑该生成器的 `--check`，红就当场重生成、一起落地——**尖上那一道不是多余的一道，是唯一对的那一道**。
+
+> **"纯新增 + 绿"不能证明落在对的底上**：`numstat = 2 0` 与 `check-doc-links` 绿，在**旧底**上同样成立（2026-11-29 夜第一版就落在 `37f1c4acad` 的旧文件上，`numstat` 也 `2 0`、`doc-links` 也绿，只有"表体 769-777 九行连续"这条读数把它抓出来）——**唯一分得出来的是结构读数**（表体行号范围 / `## ` 节数 / 锚点位置）。⇒ **"只加一行"这类活，判据里必须有一条结构读数**。

@@ -1,0 +1,44 @@
+/**
+ * The same function as `export_fold.cml`, saved from inside the program instead of by the pass:
+ * the program names `main`'s function itself and `save` writes the model `model` read. Its pair is
+ * the case next door, and `pass_export.py` compares the two files byte for byte -- one rule table,
+ * two doors.
+ *
+ * The migration to `Model<F>` put `main` in the pass's hands (`func main(input: f32[3, 2])`), so the
+ * program has no run of its own to be the operator door. This case is that door: the same weights,
+ * the same example input and the same declared shape as `export_fold.cml`, asked through the
+ * operator instead of through the command line.
+ */
+
+import { get_env } from env
+import { model, save } from onnx
+import { reshape, relu, shape } from tensor
+
+type Layer = { w: f32[...], b: f32[...] }
+
+/// Applies the layer `steps - t` times; the step count is known at export time.
+with <l: Layer>
+func unroll(t: int, steps: int, h: f32[...]) => f32[...] {
+    return if t >= steps then h else unroll<l>(t + 1, steps, relu(h @ l.w + l.b) * 2)
+}
+
+with <l: Layer>
+func forward(x: f32[...]) => f32[...] {
+    let dims = shape(x)
+    return reshape<[dims[0] * dims[1]]>(unroll<l>(0, 3, x))
+}
+
+func main() => string! sync {
+    let l = { w: reshape<[2, 2]>([1.0, 0.0, 0.0, 1.0] as f32[]), b: reshape<[2]>([0.5, -0.5] as f32[]) }
+    let x = reshape<[3, 2]>([1.0, 2.0, 3.0, 4.0, 5.0, 6.0] as f32[])
+    return match model(func (input: f32[3, 2]) => f32[...] {
+        forward<l>(input)
+    }, x)->save<out: get_env('ONNX_OUT') ?? ''> {
+        case error e => {
+            return e
+        }
+        case v => {
+            return 'saved'
+        }
+    }
+}

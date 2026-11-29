@@ -1,0 +1,32 @@
+/**
+ * A statement `if` whose value nothing reads, and whose arm writes nothing: it is still a
+ * statement the source wrote, so the printed program keeps it.
+ *
+ * The same rule as `unused_loop.cml`, on the other region kind. A value nothing reads is dropped
+ * by design, but a region is not a value: `spin` runs the comparison and the arm, and a print
+ * that loses the `if` hands back a different program that happens to answer the same thing. The
+ * round trip is what notices: a `JOIN` whose value is unread used to reach the printer's
+ * `users == 0` branch with its kind named neither `Loop` nor `Brch`, and returned without writing
+ * anything -- arms and all -- while the printed program still compiled and ran. The rule is the
+ * graph's own: a region in the graph is a statement in the text.
+ *
+ * The arm is a literal and not an operator's result: `if n > 1 then n + 1` is refused as an
+ * unused pure result (`UnusedPureResult`) -- an arm whose value is dropped is no place for one.
+ *
+ * `main` states its own answer instead of ending on a call whose value it drops: a body that ends
+ * on a value is printed as one that answers it, and the answer of `main` is what the run prints,
+ * which would compare an echo against nothing and say nothing about the `if`.
+ *
+ * Expected output:
+ *   0                       `main` answers 0; the arm's value is not what it answers
+ */
+
+func spin(n: int) => int sync {
+    if n > 1 then 42
+    return n
+}
+
+func main() => int sync {
+    spin(2)
+    return 0
+}
