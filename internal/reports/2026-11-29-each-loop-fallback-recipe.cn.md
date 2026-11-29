@@ -176,3 +176,35 @@ each other …`）⇒ **修前 `eachBodyWrite` 就看得见被调函数的写**�
 
 **要你裁**：(甲) 保留这 40 行 + 这个测试（一致性护栏）；(乙) 撤掉那 40 行、只留测试；(丙) 全撤。
 我倾向 (甲)：读法一致本身有价值，且它现在不改变任何读数（`values.cml` 11 EACH + 1 LOOP、四层全绿）。
+
+## 10 W5 "回落可读" 做到哪一步（未完成，交回用）
+
+要做的是：EACH 判成不能并行、回落到 LOOP 时，把这个决定的原因写在图上（哪一条判据拦下的），
+`std::gir` 能读到。做法与读数：
+
+1. 编译器侧：`eachRoundsConflict` 从 `bool` 改成 `std::string`（空＝不冲突），返回
+   `"unplaced"` / `"unnamed"` / `"writes.<资源名>"`；`buildCollectedLoop` 收下这个原因，用
+   `draft.setNodeAttrs` 把它写成 LOOP 节点的一条属性（`gir.each.fallback.<原因>`，Unit 值）。
+   编译通过，行为不变（该回落的仍回落，`values.cml` 的 LOOP 数不变）。
+2. **读不出来，这是卡点**：`std::gir` 的 DOT 里那条 `attrs="…"` 一直不出现——未注册的键试过，
+   用 `attr::registerKey(…, {.kind = ValueKind::Unit})` 预注册也试过，两种情况 DOT 都没有
+   `attrs=`。同一个节点上 `stampPermissions` 写下的权限**能**打成 `numeric="…"`，所以节点就是被
+   打印的那一个，问题出在 `nodeAttrs` 这一路（发布/合并那一步把它丢了，或者 `attr` 的集在被某处
+   规范化时按"无 spec/无规则"丢掉）。下一步应当先定位丢在哪一步（draft→publish 的哪次合并），
+   或者换一个确定会打印的出口（`std::stats` 的 `GRAPH_STATS` JSON 加一项），再谈 ②③。
+3. 判据现状（都以现尖为准）：① `values.cml` 仍 1 LOOP + 11 EACH（行为未变）；② LOOP 的原因
+   **拿不到原文**（上面第 2 点）；③ "写冲突回落"与"未知函数值回落"两个样本**行为**都对
+   （`fallback_reason_unnamed.cml`：`round 1/2/3`、`[2, 3, 4]`，一次一次按序），但原因码同样读不出。
+4. 已回滚代码实验，只留下一个新 case 和一条**行为**断言（现尖通过）；原因码那一半没做完，
+   **不要**按"已可读"记。
+
+### 换底到 `ea81e14852` 后的重取（`db0042b96e` 起算）
+
+`opt.each_node` 4/4、`comprehension` 22/22、`trans` 107/107、新 case 1/1；
+`feat/para` **100/108**，红的是 `concurrent_readers_of_a_call_box` 与
+`closure_capture_gives_its_box_back` 各四个后端。这不是本枝带进来的：本枝相对基只多两个文件
+（`test/cases/consistency/comprehension/fallback_reason_unnamed.cml` 与
+`test/plans/feat/consistency/comprehension_fallback_reason.plan.toml`），而 integration 这 39 个
+提交里有 `6c5e9533f5`（引用的原子读改写、`update` 写）与 `e8237116d9`（`fetch_add`、
+`set_if_null`、`compare_and_set`），动的正是 call box / closure 这两块；这两条也没进
+`known_fail`/`baseline.json`（那两处按规矩没动）。合并位需要把它记成 integration 的红，不是我这条枝的。
