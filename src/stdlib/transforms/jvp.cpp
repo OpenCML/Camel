@@ -1676,6 +1676,23 @@ bool liftGraph(
             if (callee == nullptr) {
                 return false;
             }
+            // A function declared with `#vjp(rule)` has the derivative its rule gives, not the one
+            // of its body. This transform does not read that tag yet, and lifting the body would
+            // answer a different number than the declaration states, so the call is refused by
+            // name instead.
+            if (!callee->ruleGraphs().empty()) {
+                refusal.refusedOrigin =
+                    static_cast<camel::source::origin_id_t>(function.nodeOrigin(ref));
+                refusal.refusedConstruct = "a call of a function declared with `#vjp(rule)`";
+                refusal.refusedWhy       = std::format(
+                    "`{}` states its own derivative with `#vjp`, which the transform does not "
+                    "read, and the derivative of its body is a different function",
+                    callee->name());
+                os << "REINTERP jvp function=" << name
+                   << " skip=" << refusalCauseName(RefusalCause::Callee) << '\n';
+                noteRefusal(RefusalReading("jvp", name, RefusalCause::Callee));
+                return false;
+            }
             // The callee is read the way the caller is: as the graph it is, found through the
             // program that holds both.
             const std::string_view calleeName = callee->name();
