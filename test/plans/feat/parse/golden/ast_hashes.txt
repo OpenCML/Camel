@@ -3189,7 +3189,7 @@ c671c6c19db095fe ok test/cases/modules/autodiff/library_function_value_recursion
 033023f3e779915d ok test/cases/modules/autodiff/library_reverse_nn.cml
 221db3dfff40a7ae ok test/cases/modules/autodiff/library_reverse_softmax_layer_norm_pow.cml
 fdba707946fae6b8 ok test/cases/modules/autodiff/library_reverse_sum_to.cml
-4fcb68dbaf732fac ok test/cases/modules/autodiff/library_scalar_width.cml
+e418c09aaae96f33 ok test/cases/modules/autodiff/library_scalar_width.cml
 16b502ddcf54ffb8 ok test/cases/modules/autodiff/library_square_under_macro.cml
 2ec7cf323294a524 ok test/cases/modules/autodiff/literal_pullback.cml
 5c0d5ff7ef942615 ok test/cases/modules/autodiff/loop_grad_affine.cml
