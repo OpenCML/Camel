@@ -58,6 +58,7 @@ enum class RefusalCause {
     Forward,
     Loop,
     Ports,
+    Recursion,
     Residual,
     Rule,
     Signature,
@@ -93,6 +94,8 @@ inline const char *refusalCauseName(RefusalCause cause) {
         return "loop";
     case RefusalCause::Ports:
         return "ports";
+    case RefusalCause::Recursion:
+        return "recursion";
     case RefusalCause::Residual:
         return "residual";
     case RefusalCause::Rule:

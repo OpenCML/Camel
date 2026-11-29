@@ -1,0 +1,279 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+/*
+ * The loop form of a tail-recursive function (`tail_loop.h`). The new graph is written with the
+ * same copy `split` uses for the halves of a cut (`Half`): a region's nodes are copied from the
+ * function with the parameters the loop carries seeded to the region's own ports, so the condition,
+ * the step and the base case are the function's own nodes, not a second reading of them.
+ */
+
+#include "tail_loop.h"
+
+#include "split_internal.h"
+
+namespace camel::transforms {
+
+namespace {
+
+/// One arm of the `if`: its region and the value it yields.
+struct ArmOf {
+    uint32_t region      = 0;
+    gc_node_ref_t result = rt::kInvalidNodeRef;
+    bool present         = false;
+};
+
+TailLoop notRewritten(std::string why) {
+    TailLoop none;
+    none.why = std::move(why);
+    return none;
+}
+
+} // namespace
+
+TailLoop tailLoopOf(
+    const camel::core::context::context_ptr_t &context, const rt::Program *program,
+    const rt::GCGraph &function) {
+    const camel::graph::GraphView &view = function.view();
+    if (program == nullptr || function.funcType() == nullptr) {
+        return notRewritten("");
+    }
+    // A function that never calls itself is not a recursion: nothing to say about it.
+    std::vector<gc_node_ref_t> selfCalls;
+    for (const camel::graph::NodeRef ref : view.nodes()) {
+        if (view.kindOf(ref) == camel::graph::NodeKind::Func &&
+            function.calleeIdOf(ref) == function.id()) {
+            selfCalls.push_back(ref);
+        }
+    }
+    if (selfCalls.empty()) {
+        return notRewritten("");
+    }
+    if (!function.closureNodes().empty()) {
+        return notRewritten("the function reads values it captured");
+    }
+    // The loop form moves what the function does into regions, and a statement written beside the
+    // computation would not move with it: a function with an effect is left as it is.
+    for (gc_node_ref_t ref = 0; ref < function.nodeCount(); ++ref) {
+        if (function.node(ref) == nullptr) {
+            continue;
+        }
+        const bool gate = function.node(ref)->kind == rt::GCNodeKind::Gate;
+        if (waitsOnAStatement(function, ref) || (gate && !gateWaitsOf(function, ref).empty())) {
+            return notRewritten("the function has an effect");
+        }
+    }
+    const gc_node_ref_t exit = valueBehindGates(function, function.exitNodeRef());
+    const rt::GCNode *join   = exit < function.nodeCount() ? function.node(exit) : nullptr;
+    if (join == nullptr || join->kind != rt::GCNodeKind::Join) {
+        return notRewritten("the result is not the Join of an `if`");
+    }
+    const gc_node_ref_t branch   = branchNodeOf(&function, exit);
+    const gc_node_ref_t selector = branchConditionOf(&function, exit);
+    if (branch == rt::kInvalidNodeRef || selector == rt::kInvalidNodeRef) {
+        return notRewritten("the result is not the Join of an `if`");
+    }
+    std::array<ArmOf, 2> arms{};
+    for (uint32_t region = 1; region < function.regionCount(); ++region) {
+        const rt::GCRegion *one = function.region(region);
+        if (one == nullptr || one->kind != rt::GCRegionKind::Arm || one->owner != branch) {
+            continue;
+        }
+        if (one->index >= arms.size() || arms[one->index].present) {
+            return notRewritten("the `if` has more than two arms");
+        }
+        arms[one->index] = ArmOf{region, one->result, true};
+    }
+    if (!arms[0].present || !arms[1].present || arms[0].result == rt::kInvalidNodeRef ||
+        arms[1].result == rt::kInvalidNodeRef) {
+        return notRewritten("the `if` has no two arms with a value each");
+    }
+    // The calls to the function itself: one, and it is what its arm yields.
+    if (selfCalls.size() != 1) {
+        return notRewritten("the function does not call itself exactly once");
+    }
+    const gc_node_ref_t call = selfCalls.front();
+    size_t recursive         = arms.size();
+    for (size_t i = 0; i < arms.size(); ++i) {
+        if (function.nodeRegion(call) == arms[i].region) {
+            recursive = i;
+        }
+    }
+    if (recursive == arms.size() || valueBehindGates(function, arms[recursive].result) != call) {
+        return notRewritten("the call to itself is not the value its arm yields");
+    }
+    const size_t base = 1 - recursive;
+    // Each parameter: passed on unchanged (an invariant of the loop) or changed (a state).
+    const std::span<const gc_node_ref_t> normPorts = function.normPorts();
+    const std::span<const gc_node_ref_t> passed    = function.normInputsOf(call);
+    if (passed.size() != normPorts.size()) {
+        return notRewritten(
+            "the call passes a different number of arguments than the function takes");
+    }
+    const std::vector<gc_node_ref_t> withPorts      = view.ports(camel::graph::PortGroup::Context);
+    const std::span<const gc_node_ref_t> withPassed = function.withInputsOf(call);
+    if (withPassed.size() != withPorts.size()) {
+        return notRewritten("the call passes a different `with` list than the function takes");
+    }
+    for (size_t i = 0; i < withPorts.size(); ++i) {
+        if (withPassed[i] != withPorts[i]) {
+            return notRewritten("the call changes a `with` value");
+        }
+    }
+    std::vector<size_t> states;
+    for (size_t i = 0; i < normPorts.size(); ++i) {
+        if (passed[i] != normPorts[i]) {
+            states.push_back(i);
+        }
+    }
+    if (states.empty()) {
+        return notRewritten("the call changes no parameter");
+    }
+
+    rt::GraphDraftGroup group(context, program);
+    const std::string name = "loop_of_" + std::string(function.name());
+    const GraphId member   = group.reserve(name, name);
+    auto &draft            = group.transaction(member).edit();
+    draft.setFuncType(function.funcType());
+    Half root(draft, &function, program, false);
+    if (!addWithPorts(root, view)) {
+        return notRewritten("a `with` parameter of the function has no type");
+    }
+    for (size_t i = 0; i < normPorts.size(); ++i) {
+        Type *type               = function.funcType()->normTypeAt(i);
+        const gc_node_ref_t port = draft.addPortNode(type, draft.allocateRuntimeSlot(type));
+        draft.appendNormPort(port);
+        root.portOf[i] = port;
+    }
+    // One copy per region, each seeded with what that region's ports stand for.
+    const auto copyInto = [&](Half &half) {
+        half.portOf     = root.portOf;
+        half.withPortOf = root.withPortOf;
+    };
+    const auto carryOrigins = [&](const Half &half) {
+        for (gc_node_ref_t ref = 0; ref < function.nodeCount(); ++ref) {
+            if (half.copyOf[ref] != rt::kInvalidNodeRef && function.node(ref) != nullptr &&
+                function.nodeOrigin(ref) != 0) {
+                draft.setNodeOrigin(half.copyOf[ref], function.nodeOrigin(ref));
+            }
+        }
+    };
+    SplitGraph refusal;
+    const auto stop = [&](const char *where) {
+        return notRewritten(
+            std::string("the ") + where + " cannot be copied: " + refusal.refusedConstruct + " (" +
+            refusal.refusedWhy + ")");
+    };
+
+    std::vector<Type *> stateTypes;
+    for (size_t k : states) {
+        stateTypes.push_back(function.funcType()->normTypeAt(k));
+    }
+    Type *loopType = states.size() == 1 ? stateTypes.front()
+                                        : static_cast<Type *>(TupleType::create(stateTypes));
+    rt::GCLoopBody loopBody{};
+    loopBody.kind            = camel::core::LoopKind::While;
+    loopBody.iterableForm    = camel::core::LoopIterableForm::Array;
+    loopBody.collectionCount = 0;
+    const gc_node_ref_t loop = draft.addLoopNode(loopBody, loopType);
+
+    // The condition region: keeps going while the function would recurse.
+    const uint32_t condRegion = draft.addRegion(rt::GCRegionKind::LoopCond, 0, loop, 0);
+    draft.setInsertRegion(condRegion);
+    Half condHalf(draft, &function, program, false);
+    copyInto(condHalf);
+    std::vector<gc_node_ref_t> condPorts;
+    for (size_t k : states) {
+        Type *type               = function.funcType()->normTypeAt(k);
+        const gc_node_ref_t port = draft.addPortNode(type, draft.allocateRuntimeSlot(type));
+        condPorts.push_back(port);
+        condHalf.seed(normPorts[k], port);
+    }
+    if (!condHalf.copyHalf(selector, refusal)) {
+        draft.setInsertRegion(0);
+        return stop("condition");
+    }
+    gc_node_ref_t keepGoing = condHalf.copyOf[selector];
+    if (recursive == 1) {
+        // The `if` takes the first arm when its condition holds, so a function that recurses in the
+        // second arm keeps going while the condition does not.
+        const gc_node_ref_t negated = draft.addOperNode(Type::Bool(), nullptr, ":op/not");
+        draft.setNormInputs(negated, std::span<const gc_node_ref_t>(&keepGoing, 1));
+        keepGoing = negated;
+    }
+    draft.setInsertRegion(0);
+    draft.setRegionPorts(condRegion, condPorts);
+    draft.setRegionResult(condRegion, keepGoing);
+    carryOrigins(condHalf);
+
+    // The body region: the call's arguments for the parameters that change.
+    const uint32_t bodyRegion = draft.addRegion(rt::GCRegionKind::LoopBody, 0, loop, 1);
+    draft.setInsertRegion(bodyRegion);
+    Half bodyHalf(draft, &function, program, false);
+    copyInto(bodyHalf);
+    std::vector<gc_node_ref_t> bodyPorts;
+    for (size_t k : states) {
+        Type *type               = function.funcType()->normTypeAt(k);
+        const gc_node_ref_t port = draft.addPortNode(type, draft.allocateRuntimeSlot(type));
+        bodyPorts.push_back(port);
+        bodyHalf.seed(normPorts[k], port);
+    }
+    std::vector<gc_node_ref_t> next;
+    for (size_t k : states) {
+        if (!bodyHalf.copyHalf(passed[k], refusal)) {
+            draft.setInsertRegion(0);
+            return stop("step");
+        }
+        next.push_back(bodyHalf.copyOf[passed[k]]);
+    }
+    const gc_node_ref_t bodyResult =
+        states.size() == 1
+            ? next.front()
+            : fillTuple(draft, loopType, std::span<const gc_node_ref_t>(next.data(), next.size()));
+    draft.setInsertRegion(0);
+    draft.setRegionPorts(bodyRegion, bodyPorts);
+    draft.setRegionResult(bodyRegion, bodyResult);
+    carryOrigins(bodyHalf);
+
+    // The loop: it starts from the parameters, runs while the function would recurse, and its
+    // value is the state the function stops at.
+    std::vector<gc_node_ref_t> starts;
+    for (size_t k : states) {
+        starts.push_back(root.portOf[k]);
+    }
+    draft.setNormInputs(loop, std::span<const gc_node_ref_t>(starts.data(), starts.size()));
+    const gc_node_ref_t round =
+        draft.addPortNode(Type::Int64(), draft.allocateRuntimeSlot(Type::Int64()));
+    const std::array<gc_node_ref_t, 3> loopWith{bodyResult, keepGoing, round};
+    draft.setWithInputs(loop, std::span<const gc_node_ref_t>(loopWith.data(), loopWith.size()));
+
+    // After the loop: the other arm's value, with the parameters read as the state the loop ended
+    // in.
+    Half afterHalf(draft, &function, program, false);
+    copyInto(afterHalf);
+    for (size_t at = 0; at < states.size(); ++at) {
+        gc_node_ref_t ended = loop;
+        if (states.size() > 1) {
+            ended = draft.addAccsNode(stateTypes[at], static_cast<uint32_t>(at));
+            draft.setNormInputs(ended, std::span<const gc_node_ref_t>(&loop, 1));
+        }
+        afterHalf.seed(normPorts[states[at]], ended);
+    }
+    if (!afterHalf.copyHalf(arms[base].result, refusal)) {
+        return stop("base case");
+    }
+    const gc_node_ref_t answer = afterHalf.copyOf[arms[base].result];
+    carryOrigins(afterHalf);
+    draft.setExitNode(answer);
+    draft.setOutputNode(answer);
+    draft.setReturnNode(answer, rt::GCReturnKind::Self);
+    group.encode();
+    TailLoop made;
+    made.graph      = const_cast<rt::GCGraph *>(group.encoded(member));
+    made.program    = rt::ProgramHold(*context, group.program());
+    made.states     = states.size();
+    made.invariants = normPorts.size() - states.size();
+    return made;
+}
+
+} // namespace camel::transforms

@@ -204,6 +204,10 @@ struct SplitGraph {
     std::string refusedConstruct;
     std::string refusedUri;
     std::string refusedWhy;
+    /// The whole sentence the user is told, when the refusal has one of its own (a recursion the
+    /// cut does not enter names the shape and says what to write instead); empty when the construct
+    /// and the reason are what is said.
+    std::string refusedSentence;
     /// How many values cross the cut (`residualsOf`, read from the graph): zero on the identity graph,
     /// one for `x*x`, and three for `f(x, y) = x*x*y` -- `x`, `y`, and `x*x`, because the backward
     /// half's rule for the second `mul` reads that product.
