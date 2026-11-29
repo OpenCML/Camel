@@ -84,14 +84,6 @@ expect_exit = 0
 expect_output_not_contains = ["EntryModuleMissingMain", "Error"]
 
 [[tests]]
-name = "check.program_with_main"
-desc = "A program with `main` keeps its check result: nothing is printed and nothing runs."
-case = "../../../cases/compile/check/clean.cml"
-args = ["check", "--diag-format", "short", "${case}"]
-expect_exit = 0
-expect_output_not_contains = ["not printed by check", "Error"]
-
-[[tests]]
 name = "check.run_syntax_error_module_name"
 desc = "Running a file that does not parse: the syntax diagnostic reads `(syntax_error)`, not `(main)`."
 case = "../../../cases/compile/check/syntax_error.cml"

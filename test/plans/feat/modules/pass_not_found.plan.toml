@@ -116,12 +116,12 @@ timeout_ms = 20000
 
 [[tests]]
 name = "pass_module_that_cannot_be_loaded"
-desc = "unloadable::run: the file is found and refused by the loader, so the diagnostic is InvalidPassParameter and keeps the loader's reason."
+desc = "unloadable::run: the file is found and refused by the loader, so the diagnostic is InvalidPassParameter and keeps the loader's reason. unloadable::run: the help says the module itself did not load rather than teaching the key=value spelling; the module's own first reason is in the message the help points at."
 kind = "negative"
 case = "../../../cases/modules/pass_not_found/main.cml"
 args = ["${case}", "unloadable::run", "std::nvm"]
 expect_exit = 1
-expect_output_contains = ["InvalidPassParameter", "its library 'unloadable' cannot be loaded", "Found .cmo but load failed"]
+expect_output_contains = ["InvalidPassParameter", "its library 'unloadable' cannot be loaded", "Found .cmo but load failed", "The module 'unloadable' itself did not load", "Fix what the loader reported about the module"]
 expect_output_not_contains = ["not found, available passes are", "42"]
 normalizers = ["strip_ansi", "normalize_newlines", "normalize_paths", "trim_trailing_space"]
 timeout_ms = 10000
@@ -133,17 +133,6 @@ timeout_ms = 10000
 # mistake. The codes stay as they are -- this was and is `InvalidPassParameter`; the rule keeps
 # both module codes (`PassNotProvidedByModule` / `PassNotExportedByModule`) for the two names that
 # exist in a module that loads, because their fixes differ.
-
-[[tests]]
-name = "the_help_of_a_module_that_cannot_be_loaded_is_about_the_module"
-desc = "unloadable::run: the help says the module itself did not load rather than teaching the key=value spelling; the module's own first reason is in the message the help points at."
-kind = "negative"
-case = "../../../cases/modules/pass_not_found/main.cml"
-args = ["${case}", "unloadable::run", "std::nvm"]
-expect_exit = 1
-expect_output_contains = ["The module 'unloadable' itself did not load", "Fix what the loader reported about the module"]
-normalizers = ["strip_ansi", "normalize_newlines", "normalize_paths", "trim_trailing_space"]
-timeout_ms = 10000
 
 [[tests]]
 name = "json_help_of_a_module_that_cannot_be_loaded"

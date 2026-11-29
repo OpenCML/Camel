@@ -1333,23 +1333,6 @@ assert(out === 'before grad | grad_unexpanded_specialize loss=225.0 grad=510.0 d
 timeout_ms = 6000
 
 [[tests]]
-name = "grad_unexpanded_specialize.simplify.nvm"
-desc = "with_grad left to run with the program, of a loss that calls a recursive function with a constant start index (the recurrence of benchmarks/gru). Under: std::opt (the failing pipeline of benchmarks/gru training)."
-kind = "behavior"
-case = "../../../cases/modules/autodiff/grad_unexpanded_specialize.cml"
-args = ["${case}", "std::opt", "std::nvm"]
-envs = ["STEPS=3"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'before grad | grad_unexpanded_specialize loss=225.0 grad=510.0 direct=225.0', `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 6000
-
-[[tests]]
 name = "grad_unexpanded_specialize.opt.fvm"
 desc = "with_grad left to run with the program, of a loss that calls a recursive function with a constant start index (the recurrence of benchmarks/gru). Under: std::opt on FastVM."
 kind = "behavior"
@@ -1386,22 +1369,6 @@ timeout_ms = 6000
 [[tests]]
 name = "grad_specialized_callee.opt.nvm"
 desc = "grad left to run with the program, through a callee specialized to constant arguments and through a branch arm that fold turned into an ordinary call (their function types do not describe their ports). Under: std::opt (failed at run time: the arms of the specialized copy of unroll were inlined)."
-kind = "behavior"
-case = "../../../cases/modules/autodiff/grad_specialized_callee.cml"
-args = ["${case}", "std::opt", "std::nvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'before grad | grad_specialized_callee scaled=30.0 unrolled=510.0', `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 6000
-
-[[tests]]
-name = "grad_specialized_callee.simplify.nvm"
-desc = "grad left to run with the program, through a callee specialized to constant arguments and through a branch arm that fold turned into an ordinary call (their function types do not describe their ports). Under: std::opt (unrolled was 0)."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_specialized_callee.cml"
 args = ["${case}", "std::opt", "std::nvm"]

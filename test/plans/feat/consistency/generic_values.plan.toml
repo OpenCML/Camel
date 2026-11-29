@@ -40,14 +40,6 @@ backends = ["nvm"]
 golden = "golden/generic_values.txt"
 
 [[tests]]
-name = "generic_values.values.simplify"
-desc = "The same program through std::opt, std::nvm."
-case = "../../../cases/consistency/generic_values/values.cml"
-args = ["${case}", "std::opt", "std::nvm"]
-backends = ["nvm"]
-golden = "golden/generic_values.txt"
-
-[[tests]]
 name = "generic_values.values.inline_opt"
 desc = "The same program through std::cxx::inline, std::opt, std::jit."
 case = "../../../cases/consistency/generic_values/values.cml"

@@ -292,22 +292,6 @@ assert(out === '2.0 | 10.0 10.0 | 20.0 20.0', `unexpected output: ${out}`)
 timeout_ms = 20000
 
 [[tests]]
-name = "var_tensor.simplify"
-desc = "A tensor variable passed to a `var` parameter is one object: the callee replaces the tensor the caller's variable holds, and a closure that mentions the variable holds its value and returns the new tensor, which the caller binds. Pipeline: std::opt."
-kind = "behavior"
-case = "../../../cases/modules/tensor/var_tensor_reference.cml"
-args = ["${case}", "std::opt"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '2.0 | 10.0 10.0 | 20.0 20.0', `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 20000
-
-[[tests]]
 name = "var_tensor.macro"
 desc = "A tensor variable passed to a `var` parameter is one object: the callee replaces the tensor the caller's variable holds, and a closure that mentions the variable holds its value and returns the new tensor, which the caller binds. Pipeline: std::macro."
 kind = "behavior"
@@ -421,22 +405,6 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_tensor.macro_opt"
-desc = "A tensor variable passed to a `var` parameter is one object: the callee replaces the tensor the caller's variable holds, and a closure that mentions the variable holds its value and returns the new tensor, which the caller binds. Pipeline: std::macro std::opt."
-kind = "behavior"
-case = "../../../cases/modules/tensor/var_tensor_reference.cml"
-args = ["${case}", "std::macro", "std::opt"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '2.0 | 10.0 10.0 | 20.0 20.0', `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 20000
-
-[[tests]]
-name = "var_tensor.macro_simplify"
 desc = "A tensor variable passed to a `var` parameter is one object: the callee replaces the tensor the caller's variable holds, and a closure that mentions the variable holds its value and returns the new tensor, which the caller binds. Pipeline: std::macro std::opt."
 kind = "behavior"
 case = "../../../cases/modules/tensor/var_tensor_reference.cml"
@@ -585,22 +553,6 @@ desc = "A tensor variable passed to a `var` parameter is one object: the callee 
 kind = "behavior"
 case = "../../../cases/modules/tensor/var_tensor_reference.cml"
 args = ["${case}", "std::cxx::specialize", "std::jit"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '2.0 | 10.0 10.0 | 20.0 20.0', `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 20000
-
-[[tests]]
-name = "var_tensor.simplify_jit"
-desc = "A tensor variable passed to a `var` parameter is one object: the callee replaces the tensor the caller's variable holds, and a closure that mentions the variable holds its value and returns the new tensor, which the caller binds. Pipeline: std::opt std::jit."
-kind = "behavior"
-case = "../../../cases/modules/tensor/var_tensor_reference.cml"
-args = ["${case}", "std::opt", "std::jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -820,22 +772,6 @@ assert(out === 'A 1 | modify | B 2 | 10020', `unexpected output: ${out}`)
 timeout_ms = 20000
 
 [[tests]]
-name = "order_before_after.simplify"
-desc = "A(i); modify(i); B(i) in a sync body: A observes the old value and completes first, B observes the new value. Pipeline: std::opt."
-kind = "behavior"
-case = "../../../cases/linear/byref/order_before_after.cml"
-args = ["${case}", "std::opt"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === 'A 1 | modify | B 2 | 10020', `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 20000
-
-[[tests]]
 name = "order_before_after.macro"
 desc = "A(i); modify(i); B(i) in a sync body: A observes the old value and completes first, B observes the new value. Pipeline: std::macro."
 kind = "behavior"
@@ -949,22 +885,6 @@ timeout_ms = 20000
 
 [[tests]]
 name = "order_before_after.macro_opt"
-desc = "A(i); modify(i); B(i) in a sync body: A observes the old value and completes first, B observes the new value. Pipeline: std::macro std::opt."
-kind = "behavior"
-case = "../../../cases/linear/byref/order_before_after.cml"
-args = ["${case}", "std::macro", "std::opt"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === 'A 1 | modify | B 2 | 10020', `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 20000
-
-[[tests]]
-name = "order_before_after.macro_simplify"
 desc = "A(i); modify(i); B(i) in a sync body: A observes the old value and completes first, B observes the new value. Pipeline: std::macro std::opt."
 kind = "behavior"
 case = "../../../cases/linear/byref/order_before_after.cml"
@@ -1113,22 +1033,6 @@ desc = "A(i); modify(i); B(i) in a sync body: A observes the old value and compl
 kind = "behavior"
 case = "../../../cases/linear/byref/order_before_after.cml"
 args = ["${case}", "std::cxx::specialize", "std::jit"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === 'A 1 | modify | B 2 | 10020', `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 20000
-
-[[tests]]
-name = "order_before_after.simplify_jit"
-desc = "A(i); modify(i); B(i) in a sync body: A observes the old value and completes first, B observes the new value. Pipeline: std::opt std::jit."
-kind = "behavior"
-case = "../../../cases/linear/byref/order_before_after.cml"
-args = ["${case}", "std::opt", "std::jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -1626,22 +1530,6 @@ assert(out === '1 | 8 | 10 | 5000 | 3 | 11 11 | 11 | 9 | [1, 2, 3, 4] 4 | 15 | 2
 timeout_ms = 20000
 
 [[tests]]
-name = "var_param.simplify"
-desc = "A var parameter is passed in by value and passed back by value (design principles 3.5): direct, indirect, recursive and tail-recursive calls, forwarding, a struct, array and tuple variable, a with-parameter, and one variable passed to a parameter without `var` and to a `var` parameter in one call. Pipeline: std::opt."
-kind = "behavior"
-case = "../../../cases/linear/byref/var_param_reference.cml"
-args = ["${case}", "std::opt"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '1 | 8 | 10 | 5000 | 3 | 11 11 | 11 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 20000
-
-[[tests]]
 name = "var_param.macro"
 desc = "A var parameter is passed in by value and passed back by value (design principles 3.5): direct, indirect, recursive and tail-recursive calls, forwarding, a struct, array and tuple variable, a with-parameter, and one variable passed to a parameter without `var` and to a `var` parameter in one call. Pipeline: std::macro."
 kind = "behavior"
@@ -1755,22 +1643,6 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_param.macro_opt"
-desc = "A var parameter is passed in by value and passed back by value (design principles 3.5): direct, indirect, recursive and tail-recursive calls, forwarding, a struct, array and tuple variable, a with-parameter, and one variable passed to a parameter without `var` and to a `var` parameter in one call. Pipeline: std::macro std::opt."
-kind = "behavior"
-case = "../../../cases/linear/byref/var_param_reference.cml"
-args = ["${case}", "std::macro", "std::opt"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '1 | 8 | 10 | 5000 | 3 | 11 11 | 11 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 20000
-
-[[tests]]
-name = "var_param.macro_simplify"
 desc = "A var parameter is passed in by value and passed back by value (design principles 3.5): direct, indirect, recursive and tail-recursive calls, forwarding, a struct, array and tuple variable, a with-parameter, and one variable passed to a parameter without `var` and to a `var` parameter in one call. Pipeline: std::macro std::opt."
 kind = "behavior"
 case = "../../../cases/linear/byref/var_param_reference.cml"
@@ -1919,22 +1791,6 @@ desc = "A var parameter is passed in by value and passed back by value (design p
 kind = "behavior"
 case = "../../../cases/linear/byref/var_param_reference.cml"
 args = ["${case}", "std::cxx::specialize", "std::jit"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '1 | 8 | 10 | 5000 | 3 | 11 11 | 11 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 20000
-
-[[tests]]
-name = "var_param.simplify_jit"
-desc = "A var parameter is passed in by value and passed back by value (design principles 3.5): direct, indirect, recursive and tail-recursive calls, forwarding, a struct, array and tuple variable, a with-parameter, and one variable passed to a parameter without `var` and to a `var` parameter in one call. Pipeline: std::opt std::jit."
-kind = "behavior"
-case = "../../../cases/linear/byref/var_param_reference.cml"
-args = ["${case}", "std::opt", "std::jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -2154,22 +2010,6 @@ assert(out === 'plain call: value 1.0 cnt 1 | with_grad: value 2.0 cnt 2 | with_
 timeout_ms = 20000
 
 [[tests]]
-name = "var_grad.simplify"
-desc = "A write to a var parameter of a function called through with_grad reaches the caller's variable. Pipeline: std::opt."
-kind = "behavior"
-case = "../../../cases/modules/autodiff/var_through_with_grad.cml"
-args = ["${case}", "std::opt"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === 'plain call: value 1.0 cnt 1 | with_grad: value 2.0 cnt 2 | with_grad: value 3.0 cnt 3', `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 20000
-
-[[tests]]
 name = "var_grad.macro"
 desc = "A write to a var parameter of a function called through with_grad reaches the caller's variable. Pipeline: std::macro."
 kind = "behavior"
@@ -2283,22 +2123,6 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_grad.macro_opt"
-desc = "A write to a var parameter of a function called through with_grad reaches the caller's variable. Pipeline: std::macro std::opt."
-kind = "behavior"
-case = "../../../cases/modules/autodiff/var_through_with_grad.cml"
-args = ["${case}", "std::macro", "std::opt"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === 'plain call: value 1.0 cnt 1 | with_grad: value 2.0 cnt 2 | with_grad: value 3.0 cnt 3', `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 20000
-
-[[tests]]
-name = "var_grad.macro_simplify"
 desc = "A write to a var parameter of a function called through with_grad reaches the caller's variable. Pipeline: std::macro std::opt."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/var_through_with_grad.cml"
@@ -3266,22 +3090,6 @@ desc = "The rule every rewriting pass must keep for variables: a read is not mov
 kind = "behavior"
 case = "../../../cases/linear/byref/var_rule_subpasses.cml"
 args = ["${case}", "std::opt", "std::cxx::fold", "std::cxx::cse", "std::cxx::dce"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'fold 30510 | cse 20304 3 | dce 2 112 | call 10203 8 | value 10305 5 | branch 10801 80802 8', `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 8000
-
-[[tests]]
-name = "var_rule_subpasses.simplify"
-desc = "The rule every rewriting pass must keep for variables: a read is not moved across a write to the same variable, and a write is not merged or dropped while a later read is reachable. One function per sub-pass built to tempt it (constant-foldable reads around writes, identical reads and identical writes, writes whose value is unused, a writer called with constants, a writer called through a function value, a write in one branch arm); the expected values were computed by hand."
-kind = "behavior"
-case = "../../../cases/linear/byref/var_rule_subpasses.cml"
-args = ["${case}", "std::opt"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """

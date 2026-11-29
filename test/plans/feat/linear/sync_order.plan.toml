@@ -180,22 +180,6 @@ assert(out === 'A1 | A2 | 2 | B1 | 3 | n1 | n2 | 33 | 1 pair | 2 after | 15 | L1
 timeout_ms = 20000
 
 [[tests]]
-name = "sync_block_order.simplify"
-desc = "A sync block runs its expressions in written order: as an arm ending in a value, nested in a sync block, with a multi-name let, as a lambda body. Pipeline: std::opt."
-kind = "behavior"
-case = "../../../cases/linear/runtime/sync_block_order.cml"
-args = ["${case}", "std::opt"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === 'A1 | A2 | 2 | B1 | 3 | n1 | n2 | 33 | 1 pair | 2 after | 15 | L1 | 5', `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 20000
-
-[[tests]]
 name = "sync_block_order.macro"
 desc = "A sync block runs its expressions in written order: as an arm ending in a value, nested in a sync block, with a multi-name let, as a lambda body. Pipeline: std::macro."
 kind = "behavior"
@@ -309,22 +293,6 @@ timeout_ms = 20000
 
 [[tests]]
 name = "sync_block_order.macro_opt"
-desc = "A sync block runs its expressions in written order: as an arm ending in a value, nested in a sync block, with a multi-name let, as a lambda body. Pipeline: std::macro std::opt."
-kind = "behavior"
-case = "../../../cases/linear/runtime/sync_block_order.cml"
-args = ["${case}", "std::macro", "std::opt"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === 'A1 | A2 | 2 | B1 | 3 | n1 | n2 | 33 | 1 pair | 2 after | 15 | L1 | 5', `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 20000
-
-[[tests]]
-name = "sync_block_order.macro_simplify"
 desc = "A sync block runs its expressions in written order: as an arm ending in a value, nested in a sync block, with a multi-name let, as a lambda body. Pipeline: std::macro std::opt."
 kind = "behavior"
 case = "../../../cases/linear/runtime/sync_block_order.cml"
@@ -473,22 +441,6 @@ desc = "A sync block runs its expressions in written order: as an arm ending in 
 kind = "behavior"
 case = "../../../cases/linear/runtime/sync_block_order.cml"
 args = ["${case}", "std::cxx::specialize", "std::jit"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === 'A1 | A2 | 2 | B1 | 3 | n1 | n2 | 33 | 1 pair | 2 after | 15 | L1 | 5', `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 20000
-
-[[tests]]
-name = "sync_block_order.simplify_jit"
-desc = "A sync block runs its expressions in written order: as an arm ending in a value, nested in a sync block, with a multi-name let, as a lambda body. Pipeline: std::opt std::jit."
-kind = "behavior"
-case = "../../../cases/linear/runtime/sync_block_order.cml"
-args = ["${case}", "std::opt", "std::jit"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """

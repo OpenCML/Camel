@@ -51,14 +51,6 @@ backends = ["nvm"]
 golden = "golden/partial_application_values.txt"
 
 [[tests]]
-name = "partial_application.values.simplify"
-desc = "The same program through std::opt, std::nvm."
-case = "../../../cases/consistency/partial_application/values.cml"
-args = ["${case}", "std::opt", "std::nvm"]
-backends = ["nvm"]
-golden = "golden/partial_application_values.txt"
-
-[[tests]]
 name = "partial_application.values.inline_opt"
 desc = "The same program through std::cxx::inline, std::opt, std::jit."
 case = "../../../cases/consistency/partial_application/values.cml"

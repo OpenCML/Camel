@@ -675,19 +675,6 @@ fuse_bits sums=-3.025 1.0
 timeout_ms = 10000
 
 [[tests]]
-name = "fuse_bits.default_again"
-desc = "A second run of the same default-mode program prints the same bytes (7.6): the pass is deterministic and the attribute it writes does not leak into the numbers."
-kind = "behavior"
-case = "../../../cases/modules/tensor/fuse_bits.cml"
-args = ["${case}", "tensor::fuse"]
-expect_exit = 0
-expect_stdout_exact = """[0, 0, 0, 0, 205, 204, 28, 192, 0, 0, 128, 63, 154, 153, 201, 191]
-[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 128, 63, 0, 0, 0, 0]
-fuse_bits sums=-3.025 1.0
-"""
-timeout_ms = 10000
-
-[[tests]]
 name = "fuse_bits.fvm"
 desc = "The FastVM carries the node's attributes into the operator call (the third extra word of OPER): the marked group prints the same bytes as on the node VM."
 kind = "behavior"

@@ -23,26 +23,26 @@ timeout_ms = 30000
 
 [[tests]]
 name = "writings.congruence"
-desc = "Nodes that compute the same thing from the same values are one value: the two writings of `a + 1` are merged when the draft is indexed, merging the parameters `a` and `b` merges what is built from them, and asking for a node that exists gives it."
+desc = "Nodes that compute the same thing from the same values are one value: the two writings of `a + 1` are merged when the draft is indexed, merging the parameters `a` and `b` merges what is built from them, and asking for a node that exists gives it. The equivalences are content of the graph version: a commit that adds some gives a new version that is not in the executable state (no execution plan, the flag set), shares every node chunk but the last, decodes back into the same equivalences, and a commit that adds none leaves the version as it is; a draft with equivalences refuses to change or remove a node. Extraction picks one writing for every value by cost and leaves the executable state: `a + 1` is also written `1 + a`, the cost model likes the second, and the users of the value read it; the program, run after the pass, prints what it printed. A value that is one of its own writings (`a == a * 1`) takes the one that does not read itself, whatever the model likes. The fact of a value with several writings is the join of the facts of its writings (the fact of the rewrite design 7.5); a value with one writing has the fact of that writing."
 kind = "behavior"
 case = "../../../cases/feat/mm/writings/congruence.cml"
 args = ["${case}", "test::writings", "std::nvm"]
 
 expect_exit = 0
-expect_stdout_contains = ["WRITINGS params_are_two ok", "WRITINGS build_merged_repeats ok", "WRITINGS parameters_joined ok", "WRITINGS congruence_follows ok", "WRITINGS classes_grew ok", "WRITINGS lookup_adds_once ok"]
+expect_stdout_contains = ["WRITINGS params_are_two ok", "WRITINGS build_merged_repeats ok", "WRITINGS parameters_joined ok", "WRITINGS congruence_follows ok", "WRITINGS classes_grew ok", "WRITINGS lookup_adds_once ok", "WRITINGS draft_refuses_changes ok", "WRITINGS commit_makes_new_version ok", "WRITINGS flag_set ok", "WRITINGS other_graphs_executable ok", "WRITINGS no_plan ok", "WRITINGS chunks_shared ok", "WRITINGS decode_gives_them_back ok", "WRITINGS unchanged_is_same_version ok", "WRITINGS another_equivalence_exists ok", "WRITINGS table_is_content ok", "WRITINGS commuted_is_new_writing ok", "WRITINGS extract_took_the_liked_writing ok", "WRITINGS extract_rewired_users ok", "WRITINGS extract_is_executable ok", "WRITINGS extracted_graph_runs ok", "WRITINGS one_found ok", "WRITINGS self_reading_writing_excluded ok", "\n15", "WRITINGS class_fact_is_the_join ok", "WRITINGS single_writing_fact_is_its_own ok"]
 expect_output_not_contains = ["FAIL"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 
 [[tests]]
 name = "writings.congruence_chain"
-desc = "Two chains of 300 additions from two parameters: merging the parameters merges every step of the chains (the repair of users runs to a fixed point without scanning the graph again)."
+desc = "Two chains of 300 additions from two parameters: merging the parameters merges every step of the chains (the repair of users runs to a fixed point without scanning the graph again). The same commit on a graph of about 1200 nodes (five node chunks): the equivalences, 300 of them found by congruence, and the node added make a new version that shares the first four chunks with the old one."
 kind = "behavior"
 case = "../../../cases/feat/mm/writings/chains.cml"
 args = ["${case}", "test::writings", "std::nvm"]
 
 expect_exit = 0
-expect_stdout_contains = ["WRITINGS chain_closes ok"]
+expect_stdout_contains = ["WRITINGS chain_closes ok", "WRITINGS chunks_shared ok", "WRITINGS info chunks_shared=4 of 5", "WRITINGS table_is_content ok"]
 expect_output_not_contains = ["FAIL"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
@@ -56,45 +56,6 @@ args = ["${case}", "test::writings", "std::nvm"]
 
 expect_exit = 0
 expect_stdout_contains = ["WRITINGS two_zeros_found ok", "WRITINGS zero_signs_apart ok", "WRITINGS two_events_found ok", "WRITINGS effects_apart ok"]
-expect_output_not_contains = ["FAIL"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 30000
-
-[[tests]]
-name = "writings.commit_roundtrip"
-desc = "The equivalences are content of the graph version: a commit that adds some gives a new version that is not in the executable state (no execution plan, the flag set), shares every node chunk but the last, decodes back into the same equivalences, and a commit that adds none leaves the version as it is; a draft with equivalences refuses to change or remove a node."
-kind = "behavior"
-case = "../../../cases/feat/mm/writings/congruence.cml"
-args = ["${case}", "test::writings", "std::nvm"]
-
-expect_exit = 0
-expect_stdout_contains = ["WRITINGS draft_refuses_changes ok", "WRITINGS commit_makes_new_version ok", "WRITINGS flag_set ok", "WRITINGS other_graphs_executable ok", "WRITINGS no_plan ok", "WRITINGS chunks_shared ok", "WRITINGS decode_gives_them_back ok", "WRITINGS unchanged_is_same_version ok", "WRITINGS another_equivalence_exists ok", "WRITINGS table_is_content ok"]
-expect_output_not_contains = ["FAIL"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 30000
-
-[[tests]]
-name = "writings.commit_chunks"
-desc = "The same commit on a graph of about 1200 nodes (five node chunks): the equivalences, 300 of them found by congruence, and the node added make a new version that shares the first four chunks with the old one."
-kind = "behavior"
-case = "../../../cases/feat/mm/writings/chains.cml"
-args = ["${case}", "test::writings", "std::nvm"]
-
-expect_exit = 0
-expect_stdout_contains = ["WRITINGS chunks_shared ok", "WRITINGS info chunks_shared=4 of 5", "WRITINGS table_is_content ok"]
-expect_output_not_contains = ["FAIL"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 30000
-
-[[tests]]
-name = "writings.extract"
-desc = "Extraction picks one writing for every value by cost and leaves the executable state: `a + 1` is also written `1 + a`, the cost model likes the second, and the users of the value read it; the program, run after the pass, prints what it printed. A value that is one of its own writings (`a == a * 1`) takes the one that does not read itself, whatever the model likes."
-kind = "behavior"
-case = "../../../cases/feat/mm/writings/congruence.cml"
-args = ["${case}", "test::writings", "std::nvm"]
-
-expect_exit = 0
-expect_stdout_contains = ["WRITINGS commuted_is_new_writing ok", "WRITINGS extract_took_the_liked_writing ok", "WRITINGS extract_rewired_users ok", "WRITINGS extract_is_executable ok", "WRITINGS extracted_graph_runs ok", "WRITINGS one_found ok", "WRITINGS self_reading_writing_excluded ok", "\n15"]
 expect_output_not_contains = ["FAIL"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
@@ -258,39 +219,14 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 
 [[tests]]
-name = "writings.facts"
-desc = "The fact of a value with several writings is the join of the facts of its writings (the fact of the rewrite design 7.5); a value with one writing has the fact of that writing."
-kind = "behavior"
-case = "../../../cases/feat/mm/writings/congruence.cml"
-args = ["${case}", "test::writings", "std::nvm"]
-
-expect_exit = 0
-expect_stdout_contains = ["WRITINGS class_fact_is_the_join ok", "WRITINGS single_writing_fact_is_its_own ok"]
-expect_output_not_contains = ["FAIL"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 30000
-
-[[tests]]
 name = "rules.from_functions"
-desc = "A rule is a pair of functions (rewrite design 2.1): the left one is the pattern, the right one what it becomes, the parameters named c... are const. compileRule turns the pairs of the program into the Rules of the engine; the integer rules of the algebra (commutation, neutral elements, x*c1+x*c2, (x*c1)*c2, x*c+x*c) saturate the three functions to one product each, as the native rules do, and the program prints what it printed. A constant the rule computes that faults (1 / 0) makes the rule not apply at that match, and the quotient stays."
+desc = "A rule is a pair of functions (rewrite design 2.1): the left one is the pattern, the right one what it becomes, the parameters named c... are const. compileRule turns the pairs of the program into the Rules of the engine; the integer rules of the algebra (commutation, neutral elements, x*c1+x*c2, (x*c1)*c2, x*c+x*c) saturate the three functions to one product each, as the native rules do, and the program prints what it printed. A constant the rule computes that faults (1 / 0) makes the rule not apply at that match, and the quotient stays. A pair of functions that cannot be a rule says why: a right side that uses a parameter the left side does not, a left side that is a single parameter (it would match every value), a left side that calls a user function."
 kind = "behavior"
 case = "../../../cases/feat/mm/writings/rules_int.cml"
 args = ["${case}", "test::rules", "std::nvm"]
 
 expect_exit = 0
-expect_stdout_contains = ["RULES compiled=10", "RULES integer_coefficients add=0 mul=1 div=0", "RULES integer_chain add=0 mul=1 div=0", "RULES doubled add=0 mul=1 div=0", "RULES fault_case add=0 mul=0 div=1", "56 42 42"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 30000
-
-[[tests]]
-name = "rules.refused"
-desc = "A pair of functions that cannot be a rule says why: a right side that uses a parameter the left side does not, a left side that is a single parameter (it would match every value), a left side that calls a user function."
-kind = "behavior"
-case = "../../../cases/feat/mm/writings/rules_int.cml"
-args = ["${case}", "test::rules", "std::nvm"]
-
-expect_exit = 0
-expect_stdout_contains = ["RULES error bad_unbound: Rule 'bad_unbound': the right side uses the parameter 1, which the left side does not.", "RULES error bad_everything: Rule 'bad_everything': the left side is not an operator applied to something, so it would match every value.", "RULES error bad_call: Rule 'bad_call': the left side has a term that is not an operator, a constant or a parameter."]
+expect_stdout_contains = ["RULES compiled=10", "RULES integer_coefficients add=0 mul=1 div=0", "RULES integer_chain add=0 mul=1 div=0", "RULES doubled add=0 mul=1 div=0", "RULES fault_case add=0 mul=0 div=1", "56 42 42", "RULES error bad_unbound: Rule 'bad_unbound': the right side uses the parameter 1, which the left side does not.", "RULES error bad_everything: Rule 'bad_everything': the left side is not an operator applied to something, so it would match every value.", "RULES error bad_call: Rule 'bad_call': the left side has a term that is not an operator, a constant or a parameter."]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 

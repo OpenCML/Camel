@@ -52,14 +52,6 @@ backends = ["nvm"]
 golden = "golden/entering_positions.txt"
 
 [[tests]]
-name = "entering.positions.simplify"
-desc = "The same program through std::opt, std::nvm."
-case = "../../../cases/consistency/entering/positions.cml"
-args = ["${case}", "std::opt", "std::nvm"]
-backends = ["nvm"]
-golden = "golden/entering_positions.txt"
-
-[[tests]]
 name = "entering.positions.fold"
 desc = "The same program through std::cxx::fold, std::fvm."
 case = "../../../cases/consistency/entering/positions.cml"
@@ -133,14 +125,6 @@ backends = ["nvm"]
 golden = "golden/entering_empty_array.txt"
 
 [[tests]]
-name = "entering.empty_array.simplify"
-desc = "The same program through std::opt, std::nvm."
-case = "../../../cases/consistency/entering/empty_array.cml"
-args = ["${case}", "std::opt", "std::nvm"]
-backends = ["nvm"]
-golden = "golden/entering_empty_array.txt"
-
-[[tests]]
 name = "entering.empty_array.fold"
 desc = "The same program through std::cxx::fold, std::fvm."
 case = "../../../cases/consistency/entering/empty_array.cml"
@@ -177,14 +161,6 @@ name = "entering.fallback_chain.inline"
 desc = "The same program through std::cxx::inline, std::fvm."
 case = "../../../cases/consistency/entering/fallback_chain.cml"
 args = ["${case}", "std::cxx::inline", "std::fvm"]
-backends = ["nvm"]
-golden = "golden/entering_fallback_chain.txt"
-
-[[tests]]
-name = "entering.fallback_chain.simplify"
-desc = "The same program through std::opt, std::nvm."
-case = "../../../cases/consistency/entering/fallback_chain.cml"
-args = ["${case}", "std::opt", "std::nvm"]
 backends = ["nvm"]
 golden = "golden/entering_fallback_chain.txt"
 

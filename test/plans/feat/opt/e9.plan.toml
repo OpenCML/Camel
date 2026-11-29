@@ -123,6 +123,7 @@ expect_stdout_exact = ""
 
 [[tests]]
 name = "rc04_seed72.without_the_pass"
+backends = ["fvm"]
 desc = "Not a run: the closure rule refuses this program before any pass (`v16` is a `var` the closure assigns; the escape it also makes is legal which is why the refusal is now `ClosureAssignsCapturedName`, 0x03000213, and no longer the withdrawn `ClosureCaptureEscapes`). It stays here with the shape pinned as a refusal, because the program is still the reduction the E9 campaign produced and dropping it would hide that `std::opt` no longer reaches it."
 case = "../../../cases/opt/e9/rc04_seed72.cml"
 args = ["${case}", "${backend}"]
@@ -132,6 +133,7 @@ expect_diagnostic_code = "0x03000213"
 
 [[tests]]
 name = "rc04_seed72.opt"
+backends = ["fvm"]
 desc = "The same refusal with `std::opt` on the command line: the rule runs before the pipeline, so this entry holds that the pass never sees the program (it used to abort on a cycle of inputs here). The refusal is `ClosureAssignsCapturedName` since the escape rule was withdrawn; the pass is kept out of the program either way."
 case = "../../../cases/opt/e9/rc04_seed72.cml"
 args = ["${case}", "std::opt", "${backend}"]
@@ -1313,3 +1315,123 @@ assert(lines[1] === '', `second line is ${JSON.stringify(lines[1])}, not a blank
 """
 timeout_ms = 20000
 
+# Reduced programs of a later campaign pass, each expected to exit 0 with no output without the
+# optimization passes; `rc03_seed30` and `rc04_seed72` stay green and these entries guard that.
+
+[[tests]]
+name = "adb67e081.rc03_seed30_reference"
+backends = ["nvm"]
+desc = "`rc03_seed30` without any optimization pass: the reference the folded run must reproduce. Exit 0 and no output."
+kind = "behavior"
+case = "../../../cases/opt/adb67e081/rc03_seed30.cml"
+args = ["${case}", "${run_nvm}"]
+expect_exit = 0
+expect_output_not_contains = ["branch-arm invariant", "PassInternalError", "internal error", "defect of the compiler"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+({ input, assert }) => {
+const out = input.normalized.stdout.trim()
+assert(out === '', `unexpected output: ${out}`)
+}
+"""
+timeout_ms = 20000
+
+[[tests]]
+name = "adb67e081.rc03_seed30_std_opt"
+backends = ["nvm"]
+desc = "`rc03_seed30` under `std::opt`, the pipeline it was found with. Green today, measured 2026-11-05: exits 0 and prints nothing. What it guards against is the refusal it used to meet -- the folding leaves a `DATA` between `BRCH 7` and its `JOIN 6` that belongs to no arm: `Runtime graph '__root__' breaks the branch-arm invariant: DATA 30 runs between BRCH 7 and its JOIN 6 and belongs to no arm: it waits on the BRCH and no arm's result depends on it` (17_graph_rewrite_api_contracts.md, 4.1 rule 2) -- and that sentence is in `expect_output_not_contains`, so a run that reports it again turns red here."
+kind = "behavior"
+case = "../../../cases/opt/adb67e081/rc03_seed30.cml"
+args = ["${case}", "std::opt", "${run_nvm}"]
+expect_exit = 0
+expect_output_not_contains = ["branch-arm invariant", "PassInternalError", "internal error", "defect of the compiler"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+({ input, assert }) => {
+const out = input.normalized.stdout.trim()
+assert(out === '', `unexpected output: ${out}`)
+}
+"""
+timeout_ms = 20000
+
+[[tests]]
+name = "adb67e081.rc04_seed72_reference"
+backends = ["nvm"]
+desc = "`rc04_seed72` as the closure rule leaves it: a compile error, `SemanticDiag::ClosureAssignsCapturedName` at the assignment inside the closure that captured its call's `var`. The entry has pinned a refusal since the program became illegal, and the refusal changed: `SemanticDiag::ClosureCaptureEscapes` (0x03000210) was withdrawn by the author -- a closure captures a value and leaving with it is legal (design principles 3.5) -- so what refuses the program is now the write itself, one step later. It used to be the reference the inlined run reproduced (exit 0, no output); that reading is gone with the program, and the entry pins the refusal instead of deleting the case -- the shape stays in the corpus, and the day the seed is regenerated under the rule it is this entry that has to be rewritten, not a case that quietly vanished. What is lost is stated rather than implied: the splice cycle this pair used to exercise needs a program the front end accepts, so `rc04_seed72` no longer exercises it at all."
+kind = "negative"
+case = "../../../cases/opt/adb67e081/rc04_seed72.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::ClosureAssignsCapturedName"
+expect_diagnostic_code = "0x03000213"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+({ input, assert }) => {
+const text = ((input.output || '') + ' ' + (input.stderr || '')).replace(/\s+/g, ' ')
+assert(text.includes('is assigned inside a closure'), 'the closure rule refuses the write: ' + text)
+assert(text.includes('a `Ref`'), 'and it names the ways out: ' + text)
+}
+"""
+timeout_ms = 20000
+
+# The same measurement for the pair above, on the same tree (6c64f2042):
+#
+#   1. `rc04_seed72` is refused by the state rule before any pass runs -- `camel <case> std::gir`
+#      exits 1 and prints no graph at all -- so neither of the two entries above exercises the
+#      optimizer. Their green is the front end's refusal, not the reading they were written for.
+#   2. With that one call taken out (`checkCellEscapes();` in src/compile/gir/program.cpp), the
+#      program runs at exit 0 with no output, exactly as its legal same shape
+#      `rc04_seed72_within_call.cml` does: the state rule is the only thing in its way.
+#   3. The ring that fix closed is unobservable in this shape today, not gone. With the place
+#      decision that commit added switched off (`if (false && placePreds.empty())` on the
+#      argument-place block of src/runtime/draft_inline.cpp#inlineCallableInDraft), the program
+#      still exits 0 with no cycle and no `PassInternalError`. The byte-for-byte comparison of the
+#      inlined drawing (2246 lines, the 194 `ORDER` edges included) is on the sibling shape and
+#      written in feat/opt/inline_cycle. Making the ring observable again is work on a branch that
+#      reverts that decision, not a new seed.
+#
+# The live half is the inlining the two entries below read: `direct_calls` 2 with no pass and 0
+# under the pass.
+[[tests]]
+name = "adb67e081.rc04_seed72_within_call_no_pass"
+backends = ["nvm"]
+desc = "The legal half of `rc04_seed72` with no pass: the program runs and says nothing, and `std::stats` reads 2 direct calls -- the number the entry below must move. This is the reading still alive in this shape; the place decision that was added is not on this program's path (see the note above). What made this half legal had to change with the rule: the closure used to write `v16`, which the withdrawn state rule allowed and `ClosureAssignsCapturedName` (0x03000213) refuses, so the write is now the line before the closure is made and the closure only reads `v16`. The value is the same (`0 / -2` is 0) and so is this reading."
+kind = "behavior"
+case = "../../../cases/opt/adb67e081/rc04_seed72_within_call.cml"
+args = ["${case}", "std::stats", "${run_nvm}"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+({ input, assert }) => {
+    const out = input.normalized.stdout || ''
+    const m = out.match(/GRAPH_STATS (\{[^}]*\})/)
+    assert(m, 'the stats line is printed: ' + out)
+    const stats = JSON.parse(m[1])
+    assert(stats.direct_calls === 2, 'no pass: 2 direct calls read, got ' + stats.direct_calls)
+    const lines = out.split('\n').filter((l) => l.length && !l.startsWith('GRAPH_STATS'))
+    assert(lines.length === 0, 'the program says nothing, read ' + JSON.stringify(lines))
+}
+"""
+timeout_ms = 20000
+
+[[tests]]
+name = "adb67e081.rc04_seed72_within_call_inline"
+backends = ["nvm"]
+desc = "The same program under `std::cxx::inline`: 0 direct calls remain (from 2), so the inlining this shape still exercises really happened, and the program still says nothing. A pass that stops inlining leaves 2 here and turns the entry red. Same carrier as the entry above: the closure reads `v16` and the write that used to be inside it is one line up."
+kind = "behavior"
+case = "../../../cases/opt/adb67e081/rc04_seed72_within_call.cml"
+args = ["${case}", "std::cxx::inline", "std::stats", "${run_nvm}"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+({ input, assert }) => {
+    const out = input.normalized.stdout || ''
+    const m = out.match(/GRAPH_STATS (\{[^}]*\})/)
+    assert(m, 'the stats line is printed: ' + out)
+    const stats = JSON.parse(m[1])
+    assert(stats.direct_calls === 0, 'inline: 0 direct calls read, got ' + stats.direct_calls)
+    const lines = out.split('\n').filter((l) => l.length && !l.startsWith('GRAPH_STATS'))
+    assert(lines.length === 0, 'the program says nothing after the pass too, read ' + JSON.stringify(lines))
+}
+"""
+timeout_ms = 20000

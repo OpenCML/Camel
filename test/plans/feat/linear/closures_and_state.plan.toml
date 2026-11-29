@@ -161,22 +161,6 @@ assert(out === '0 1', `unexpected output: ${out}`)
 timeout_ms = 10000
 
 [[tests]]
-name = "mutable_reference.simplify_cse.nvm"
-desc = "A write to a var parameter is read by the caller after the call (0 before, 1 after), on: std::opt std::cxx::cse (used to exit 1)."
-kind = "behavior"
-case = "../../../cases/linear/nvm/var.cml"
-args = ["${case}", "std::opt", "std::cxx::cse", "std::nvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' ')
-assert(out === '0 1', `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 10000
-
-[[tests]]
 name = "var_params.nvm"
 desc = "var parameters are passed by reference through direct, nested and indirect calls, tuple replacement and a hot loop, on: NodeVM."
 kind = "behavior"

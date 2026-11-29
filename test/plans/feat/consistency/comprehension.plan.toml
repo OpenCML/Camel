@@ -67,14 +67,6 @@ backends = ["nvm"]
 golden = "golden/comprehension_values.txt"
 
 [[tests]]
-name = "comprehension.values.simplify"
-desc = "The same program through std::opt, std::nvm."
-case = "../../../cases/consistency/comprehension/values.cml"
-args = ["${case}", "std::opt", "std::nvm"]
-backends = ["nvm"]
-golden = "golden/comprehension_values.txt"
-
-[[tests]]
 name = "comprehension.values.inline_opt"
 desc = "The same program through std::cxx::inline, std::opt, std::jit."
 case = "../../../cases/consistency/comprehension/values.cml"

@@ -845,33 +845,6 @@ assert(out === want, `unexpected output: ${out}`)
 timeout_ms = 12000
 
 [[tests]]
-name = "pipeline.simplify_nvm"
-desc = "The program over both tagged forms gives the same result through `std::opt std::nvm`."
-kind = "behavior"
-case = "../../../cases/compile/tagged/pipelines.cml"
-args = ["${case}", "std::opt", "std::nvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-const want = [
-  "4",
-  "0",
-  "3",
-  "-1",
-  "5",
-  "DivByZero",
-  "12",
-  "0",
-  "28",
-].join('\n')
-assert(out === want, `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 12000
-
-[[tests]]
 name = "pipeline.fold_nvm"
 desc = "The program over both tagged forms gives the same result through `std::cxx::fold std::nvm`."
 kind = "behavior"

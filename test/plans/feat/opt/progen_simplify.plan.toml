@@ -522,22 +522,6 @@ assert(out === 'false|', `unexpected output: ${JSON.stringify(out)}`)
 timeout_ms = 8000
 
 [[tests]]
-name = "opt_lambda_effect_lost.simplify_nvm"
-desc = "progen finding F06 under [std::opt std::nvm]. A branch arm whose head is a node nothing follows any more is still run: the effect of a call with an unused result in a sync lambda is printed."
-kind = "behavior"
-case = "../../../cases/opt/progen/findings/opt_lambda_effect_lost.cml"
-args = ["${case}", "std::opt", "std::nvm"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.split(String.fromCharCode(10)).join('|')
-assert(out === 'false|', `unexpected output: ${JSON.stringify(out)}`)
-}
-"""
-timeout_ms = 8000
-
-[[tests]]
 name = "inline_dce_arm_effect_lost.default"
 desc = "progen finding F08 under [no pass]. A branch arm whose head is a node nothing follows any more (dce removed what followed it) is still run: the println of the taken arm is printed."
 kind = "behavior"
