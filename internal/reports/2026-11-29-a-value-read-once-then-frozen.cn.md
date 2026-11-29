@@ -112,4 +112,51 @@ git grep -nE '^[[:space:]]*(explicit[[:space:]]+)?[A-Za-z_][A-Za-z0-9_]*Pass\($'
 所以真正该扫的名单不是“所有 `set*`”，而是“所有**只被读一次**的进程级开关，以及它们各自有没有一条
 会打开它的 plan”。
 
-**一句话**：这一页写的不是“没有缺陷”，是“这类缺陷的判据可以被说死，所以‘没有’是一个结论”。
+## 6 三种姿势：这个代码库对“读一次”只承认三种写法
+
+§5 的提醒可以再进一步：把 `src/` 里 13 个“进程级、读一次”的开关按**晚写的下场**排，答案会变短，而且能
+**预测第 14 个开关长什么样**——这个代码库对“读一次”只有三种姿势，**静默丢只占一处，恰好就是 `op_stats`**。
+
+| 姿势 | 机制（一句） | 代表行号 | 例子 |
+| --- | --- | --- | --- |
+| **拒绝并告知** | 写者检查“读过了没有”，读过就返回 `false`，调用方把它变成一条错误和 `exit(1)`：晚到的设置**不会**被悄悄忽略 | `src/tools/camel-cli/config.cpp:1453-1456` | `--coll`：`selectShape`（`src/kernel/core/rtdata/collection_tree.cpp:48-55`）在读过后返回 `false`，CLI 打印“`--coll` was read after the first collection was made” 并退出；mm 的 `selectCollectorMode` 等四笔同形（`src/kernel/core/mm/mm.cpp:156-204`） |
+| **晚到重设** | 写下来的值同时**补做一次**已经发生过的初始化：读一次的缓存被主动改掉，或者报告在 exit 时才第一次读它 | `src/kernel/core/mm/mm.cpp:211-215` | `enableStatsReport` 在空间已存在时 `autoSpace().setStatsLevel()` + `installStatsAtExit()`；`setNumThreads` 对已建池 `resize`（`src/stdlib/tensor/kernels/parallel.cpp:282-284`） |
+| **静默丢** | 写只改了一个内存位，而读者早把旧值**固化**进表或缓存，之后没有人再看这个位——错得体面，没有任何声音 | `src/stdlib/tensor/ops/registry.cpp:431` | `gKernelTiming`：`kernelMap` 在编译期建好就固化（`registry.cpp:431`），`ProfilePass` 构造（`src/stdlib/std/profile/profile.cpp:110`）里写的 `true` 到不了 |
+
+这三种姿势的用处是**分类能预测**：新来一个开关，先看它的读者属于哪一档——第 ③ 档的读者是“建表时读一次”
+的，就必须问“有没有一条 plan 钉它”；第 ①② 档的读者要么每次再读、要么写者被通知，坏了反而会有声音。
+
+### 6.1 固化型（第 ③ 档）只剩 2 条
+
+| # | 量 | 今天为什么安全 | 谁钉着它 |
+| --- | --- | --- | --- |
+| 1 | `gKernelTiming`（`src/kernel/profile/profile.cpp:180`） | **不是安全，是已修**：读点前移到 `src/tools/camel-cli/main.cpp:463-464`（第一个模块解析之前），`kernelMap` 读到的就是真值 | `test/plans/feat/modules/tensor.plan.toml:1294-1318`（`opstats=true`）——修前它就是红的那两条 |
+| 2 | `graphCollectionFloorBytes`（`src/kernel/runtime/program.cpp:218`） | **靠次序安全，不是靠结构**：唯一写点 `--gc graph_mb=`（`config.cpp:1298`）总在第一个 `GCGraphManager` 构造（`program.cpp:228`）**之前**跑，于是“读一次”读到的总是最终值。结构上没有任何东西阻止有人在 manager 建好之后写它——**次序一挪就红** | `test/plans/feat/mm/graph_space.plan.toml:18`（`args = ["--gc","graph_mb=1",…]`） |
+
+第 2 条的“靠次序”值得单说：它的读点是 `collectionFloor_ = graphCollectionFloorBytes.load(...)`
+（`program.cpp:228`），写点却是一个**用户能通过的 CLI 选项**。今天安全只因为配置解析发生在任何 manager
+之前；若哪天有人把 `--gc` 的解析挪到“先建 manager、后解参数”，这条就会变成第二个 `op_stats`——而且没有
+任何构造上的检查会拦住它。
+
+### 6.2 静默区 3 条：没人打开的那些开关
+
+它们不是第 ③ 档（读点每次再读，晚写有效），而是**没有一条 plan 打开它**——坏了会一直绿：
+
+1. **`block_trace`**（`std::profile block_trace=true`，声明 `src/stdlib/std.cml:140`）——**有文档**：
+   `docs/cli.md:611` 写明 exit 报告会先打逐类块计数；读点散在 `src/kernel/core/mm/block.cpp:103`、`:110`、
+   `:263`、`:274`。**用户可见**（报告里的一段 `[camel] blocks-at-peak: size=…`，`mm.cpp:410-411`），
+   但坏掉只是“少打印一段”，没有任何断言会红。
+2. **`variant_trace`**（`std::profile variant_trace=true`，声明 `src/stdlib/std.cml:135`）——**有参数声明**，
+   每次重定位读一次（`src/kernel/core/rtdata/variant.cpp:39`）；没有 plan 打开它，所以“不打印”与“正常”
+   在测试里长得一样。
+3. **`CAMEL_STARTUP_PROFILE`**（`src/tools/camel-cli/config.cpp:758`）——**启动即打印**，用户可见；无 plan，
+   坏掉就是启动横幅少一行。
+
+### 6.3 建议（只建议，不写 plan）
+
+最该补的是 **`block_trace`**：读点散在四处、有文档、坏了零红。最小改法是一条已经存在的 plan 里加一个条目
+——`args = ["${case}", "std::profile", "gc_stats=1", "block_trace=true", "${backend}"]`，断言 exit 报告里出现
+逐类块计数行（`[camel] blocks-at-peak: size=…`，`mm.cpp:410-411`）。plan 是元层，这一页不动它。
+
+**一句话**：这一页写的不是“没有缺陷”，是“这类缺陷的判据可以被说死，所以‘没有’是一个结论”；而比“还剩 0 处”
+更值钱的是**“这个代码库对‘读一次’只有三种姿势，静默丢只占一处”**——分类能预测第 14 个开关长什么样。
