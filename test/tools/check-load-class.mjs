@@ -10,7 +10,9 @@
  *   * a location in `args` or an environment value that the plan does not already hold as a file
  *     is a place the test creates; if two tests name it, they share it (the guard names both).
  *     A value with no separator is a name relative to something the plan also declares, and is
- *     not read;
+ *     not read; two kinds of word are never a place the test creates: the script a `node`/`python`
+ *     test runs (its first argument, which is the program, not an output), and a path that exists
+ *     under a `--root <dir>` the same test passes (a fixture it reads);
  *   * a port written as a literal (`--port 8765`, `port=8765`) is one machine-wide resource: two
  *     tests using it cannot run at once, and a leftover listener decides the result;
  *   * a fixed OS temporary path in a case file (`/tmp/x`, `C:\...\Temp\x`) is outside the scratch
@@ -145,25 +147,44 @@ for (const planPath of planFiles(path.join(root, 'test', 'plans'))) {
     const planRelative = path.relative(root, planPath)
     for (const test of plan.tests || []) {
         const label = `${plan.id || planRelative}:${test.name || '<unnamed>'}`
-        const words = [
-            ...(defaults.args || []),
-            ...(test.args || []),
-            ...(defaults.envs || []),
-            ...(test.envs || []),
-        ].map(String)
+        const args = [...(defaults.args || []), ...(test.args || [])].map(String)
+        const words = [...args, ...(defaults.envs || []), ...(test.envs || [])].map(String)
         const planDir = path.dirname(planPath)
         const caseDir = test.case ? path.dirname(path.resolve(planDir, test.case)) : planDir
 
-        for (const word of words) {
+        // A tool that runs a script is given the script as its first argument (`node <script> ...`,
+        // `python <script> ...`): that word is the program the test starts, never a place the test
+        // creates. It is not read as one -- twelve grammar tests name
+        // `editors/vscode/scripts/tokenize.mjs` as the program they run, the tree does not carry the
+        // extension so they skip, and reading the word as an output made twelve writers of one path.
+        const tool = String(test.tool || defaults.tool || '').toLowerCase()
+        const runsScript = tool === 'node' || tool === 'python'
+
+        // A word after `--root <dir>` names a path inside that root, not one beside the plan: the
+        // docs fixtures are read through `--root test/plans/feat/docs_ai_reference/fixture`, so the
+        // document `test/plans/feat/docs_ai_reference/fixture/docs/reference/cases/stale.md` exists
+        // under that root and in none of the three places probed below. Without this the fixture
+        // reads as a fixed place the test creates.
+        const roots = []
+        for (let i = 1; i < words.length; i++) {
+            if (words[i - 1].trim() === '--root' && !String(words[i]).includes('${')) {
+                roots.push(path.resolve(root, String(words[i]).trim()))
+            }
+        }
+
+        for (let at = 0; at < words.length; at++) {
+            if (runsScript && at === 0) continue
+            const word = words[at]
             const value = pathInWord(word)
             if (value === null) continue
             declarations++
-            // A path that exists next to the plan, the case or the repository is a checked-in
-            // input: reading it from two tests is what fixtures are for.
+            // A path that exists next to the plan, the case, the repository or a root the test
+            // passes (`--root`) is a checked-in input: reading it from two tests is what fixtures are for.
             if (
                 existsAsFileOrDir(root, value) ||
                 existsAsFileOrDir(planDir, value) ||
-                existsAsFileOrDir(caseDir, value)
+                existsAsFileOrDir(caseDir, value) ||
+                roots.some((dir) => existsAsFileOrDir(dir, value))
             ) {
                 continue
             }
