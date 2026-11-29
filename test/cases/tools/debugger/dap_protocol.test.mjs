@@ -277,7 +277,10 @@ await runTest(async (t) => {
         const stop = await dap.waitStop()
         checkEq(stop?.reason, 'entry', 'entry: the program stops before its first located node')
         const first = lineOf(CALLS, 'let a = double(x)')
-        checkEq(stop?.line, first - 1, 'entry: lines are zero-based for a client that asked for it')
+        // The entry stop is the first located node of the activation, which is the entry of its
+        // function (the debug core's own rule): `main`'s declaration line, one line zero-based.
+        const entryLine = lineOf(CALLS, 'func main()')
+        checkEq(stop?.line, entryLine - 1, 'entry: lines are zero-based for a client that asked for it')
         const r = await dap.request('setBreakpoints', { source: { path: CALLS }, breakpoints: [{ line: first + 1 }] })
         checkEq(r.body?.breakpoints?.[0]?.line, first + 1, 'entry: and breakpoints are answered in the same base')
         await dap.request('continue', { threadId: 1 })

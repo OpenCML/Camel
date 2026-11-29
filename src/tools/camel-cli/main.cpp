@@ -125,36 +125,6 @@ void passDumpHandler(const char *passName, size_t, camel::runtime::GCGraph *grap
 
 namespace {
 
-/// Whether the function `main` declared at the top level of the entry module writes a return
-/// type (`func main(): int`). Only then is what it returns the result of the program (design
-/// principles 9.8). nullopt when the tree holds no such declaration (`main` bound some other
-/// way): the value then counts as it always did.
-std::optional<bool> entryDeclaresReturnType(const AST::node_ptr_t &node, int depth = 0) {
-    if (!node || depth > 3) {
-        return std::nullopt;
-    }
-    if (auto decl = std::dynamic_pointer_cast<AST::FuncDeclLoad>(node->load());
-        decl && decl->ref().plain() && decl->ref().ident() == "main") {
-        for (const auto &child : *node) {
-            if (!child || !std::dynamic_pointer_cast<AST::FuncDataLoad>(child->load())) {
-                continue;
-            }
-            // FuncData(FuncType(with params, params, optional return type), body)
-            if (child->size() == 0 || child->at(0)->size() < 3) {
-                return std::nullopt;
-            }
-            return !child->at(0)->at(2)->empty();
-        }
-        return std::nullopt;
-    }
-    for (const auto &child : *node) {
-        if (auto found = entryDeclaresReturnType(child, depth + 1)) {
-            return found;
-        }
-    }
-    return std::nullopt;
-}
-
 /// `text` as a JSON string literal: what `inspect --facts`'s readers parse.
 std::string jsonText(std::string_view text) {
     std::string out = "\"";
@@ -925,12 +895,13 @@ int runCommand(int argc, char *argv[]) {
                         ctx->runtimeDiagSink()->dump(diagOut, useJsonFormat);
                         return 1;
                     }
-                    // What `main` returns goes to the output: the file given with -o, else
-                    // standard output for the values that join the program's output. The value
-                    // is `main`'s own; the exit code comes only from `process::exit(code)`
-                    // (design principles 9.8), never from the returned value.
+                    // What `main` returns goes to the output when its declaration asks for it: the
+                    // file given with -o, else standard output for the values that join the
+                    // program's output. The value is `main`'s own; the exit code comes only from
+                    // `process::exit(code)` (design principles 9.8), never from the returned value.
                     ctx->setEntryResultDeclared(
-                        entryDeclaresReturnType(parser->ast()).value_or(true));
+                        camel::execute::entryDeclaresReturnType(parser->ast().get())
+                            .value_or(true));
                     camel::execute::writeEntryResultTo(
                         ctx,
                         Run::outputFile.empty() || Run::outputFile == "stdout" ? std::string()
