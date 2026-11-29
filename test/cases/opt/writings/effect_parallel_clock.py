@@ -65,13 +65,18 @@ HERE = Path(__file__).resolve().parent
 def repository_root(start):
     """The first ancestor holding the standard library: neither cwd nor `HERE` is the root.
 
-    The library is `stdlib/std.cml` before the layout move and `lib/std/std.cml` after it, and this
-    case runs against both trees, so either marker answers.
+    The library is `stdlib/std.cml` before the layout move, `lib/std/std.cml` after it, and
+    `src/stdlib/std.cml` once the library moved under `src/` (10c9d41558); this case runs against a
+    tree of any of those layouts, so any of the three markers answers.
     """
     for directory in [start, *start.parents]:
-        if (directory / "stdlib" / "std.cml").is_file() or (directory / "lib" / "std" / "std.cml").is_file():
+        if (
+            (directory / "stdlib" / "std.cml").is_file()
+            or (directory / "lib" / "std" / "std.cml").is_file()
+            or (directory / "src" / "stdlib" / "std.cml").is_file()
+        ):
             return directory
-    raise SystemExit(f"no stdlib/std.cml or lib/std/std.cml above {start}")
+    raise SystemExit(f"no stdlib/std.cml, lib/std/std.cml or src/stdlib/std.cml above {start}")
 
 
 ROOT = repository_root(HERE)
@@ -103,7 +108,7 @@ func wait_meet(ms: int) => int {{
 func main() => int {{
     let a = wait_clock({delay})
     let b = wait_meet({delay})
-    print(a * 1000 + b)
+    println(a * 1000 + b)
     return 0
 }}
 """.format(delay=DELAY_MS)
@@ -119,7 +124,7 @@ func meet(ms: int) => int sync {{
 func main() => int sync {{
     let a = meet({delay})
     let b = meet({delay})
-    print(a * 1000 + b)
+    println(a * 1000 + b)
     return 0
 }}
 """.format(delay=DELAY_MS)
@@ -133,7 +138,7 @@ func meet(ms: int) => int {{
 func main() => int {{
     let a = meet({delay})
     let b = meet({delay})
-    print(a * 1000 + b)
+    println(a * 1000 + b)
     return 0
 }}
 """.format(delay=DELAY_MS)
@@ -155,7 +160,7 @@ func meet() => int {{
 func main() => int {{
     let a = meet()
     let b = meet()
-    print(a * 1000 + b)
+    println(a * 1000 + b)
     return 0
 }}
 """.format(window=f"{WIDE_MS / 1000.0}")
@@ -189,7 +194,9 @@ def run(scratch, program, flags, passes):
             f"{((done.stderr or done.stdout or '').strip().splitlines() or [''])[0]}"
         )
     printed = (done.stdout or "").strip().splitlines()
-    return elapsed, (printed[-1].strip() if printed else "")
+    # The last line is the entry function's own value, which the shell prints after the program's;
+    # the reading is the first line the program wrote (docs/design-principles.cn.md, the shell).
+    return elapsed, (printed[0].strip() if printed else "")
 
 
 def describe(name, samples):

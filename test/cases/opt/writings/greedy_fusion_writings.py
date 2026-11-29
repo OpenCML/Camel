@@ -70,13 +70,18 @@ HERE = Path(__file__).resolve().parent
 def repository_root(start):
     """The first ancestor holding the standard library: neither cwd nor `HERE` is the root.
 
-    The library is `stdlib/std.cml` before the layout move and `lib/std/std.cml` after it, and this
-    case runs against both trees, so either marker answers.
+    The library is `stdlib/std.cml` before the layout move, `lib/std/std.cml` after it, and
+    `src/stdlib/std.cml` once the library moved under `src/` (10c9d41558); this case runs against a
+    tree of any of those layouts, so any of the three markers answers.
     """
     for directory in [start, *start.parents]:
-        if (directory / "stdlib" / "std.cml").is_file() or (directory / "lib" / "std" / "std.cml").is_file():
+        if (
+            (directory / "stdlib" / "std.cml").is_file()
+            or (directory / "lib" / "std" / "std.cml").is_file()
+            or (directory / "src" / "stdlib" / "std.cml").is_file()
+        ):
             return directory
-    raise SystemExit(f"no stdlib/std.cml or lib/std/std.cml above {start}")
+    raise SystemExit(f"no stdlib/std.cml, lib/std/std.cml or src/stdlib/std.cml above {start}")
 
 
 ROOT = repository_root(HERE)
@@ -151,7 +156,10 @@ def run_camel(program, fused):
     words = [EXE, str(program)]
     if fused:
         words.append("greedy::fuse")
-    words += ["std::jgir", "canonical=true"]
+    # `std::nop` ends the pipeline: `std::jgir` writes the document and hands the graph on, and the
+    # fallback `std::run` would then execute the program and print the entry function's value after
+    # the document -- `same_graph` reads the file as JSON and reports "Extra data" on it.
+    words += ["std::jgir", "canonical=true", "std::nop"]
     run = subprocess.run(words, capture_output=True, env=CHILD_ENV)
     text = (run.stdout or b"")
     if run.returncode != 0 or not text.strip():

@@ -36,10 +36,12 @@ export type Ref<T>
 /// @example get(ref(3))    // 3
 export func ref::<T>(v: T) => Ref<T>
 
-/// The content of the box `r` points at: a read of the reference, and nothing else.
+/// The content of the box `r` points at: a read of the reference, and nothing else. A read cannot
+/// fail: `Ref` is made by `ref(v)` alone, so the box always holds a value and the type system
+/// hands this operator a `Ref`, never anything else (design principles 3.3, 3.9).
 /// @example get(ref(3))    // 3
 #op('state:get')
-export func get::<T>(r: Ref<T>) => T panic uses r
+export func get::<T>(r: Ref<T>) => T uses r
 
 /// Writes `v` into the box `r` points at, and answers `v`. A write of the box: the handle itself is
 /// not replaced.

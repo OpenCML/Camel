@@ -1329,6 +1329,14 @@ Arrangeable termsOfOperator(camel::ops::OperId oper) {
         // that reads a draft's writable `Handle` is still pure and is still not freely
         // arrangeable -- one question, two bits, each with its own one statement
         // (`internal/collab/pure-and-footprint-two-bits.md`).
+        //
+        // This is the answer for a caller that holds **only an operator** (`operatorArrangeable`:
+        // the chain predicate of a graph, a listing). It is asked of the table because that caller
+        // has no value to ask about. A caller holding the node -- every reader of the kind -- gets
+        // the per-value answer instead (`termsOfOperNode`, `readKeyIsWrittenInThisValue`): "is the
+        // key it reads written in this value", not "does any operator in the process write a
+        // resource of that name". The two are deliberately different questions and neither is
+        // spelled twice.
         terms.noAccessToWrittenResource = !record->accessesWritableResource();
     } else {
         // No record at all: nobody stated anything about the operator, so none of the three terms
@@ -1352,8 +1360,65 @@ Arrangeable termsOfOperator(camel::ops::OperId oper) {
     return terms;
 }
 
+/// Whether the fifth term holds at the node `node` of `view`: does the clause state a read of a
+/// resource, and does **this value** -- the graph `node` belongs to -- carry a write that resource
+/// reaches? The scope is the value and not the operator table: a clause that reads a draft's
+/// writable `Handle` is defeated by a write in *its own* program, not by the fact that some other
+/// program in the process writes a resource of the same name. That difference is the cut.
+///
+/// `log` takes every node and operator the walk read, because how the answer was reached is what
+/// the stamp has to carry (`Dependence::Reported`, the kind's registration below): a write set that
+/// is computed and not reported would be a fact that stops being re-asked when it should.
+bool readKeyIsWrittenInThisValue(const graph::GraphView &view, NodeId node, ReadLog &log) {
+    const graph::NodeRef ref                = static_cast<graph::NodeRef>(node);
+    const camel::core::OperatorTable &table = camel::core::OperatorTable::instance();
+    const camel::ops::OperId oper           = view.operatorOf(ref);
+    const camel::ops::Record *record        = table.recordOf(oper);
+    if (record == nullptr || !record->uses.stated()) {
+        // A clause nobody stated is not a read of anything this answers about; a node with no
+        // record states nothing at all (`termsOfOperator` fills no term for it either).
+        return false;
+    }
+    for (const camel::core::sem::ResourceAccess &access : record->uses.value.accesses) {
+        if (camel::core::sem::writes(access.mode)) {
+            // Its own write is not what this answers: the term is about the reads this value
+            // carries, and a clause that writes a resource is ordered by that write itself.
+            continue;
+        }
+        for (std::uint32_t slot = 0; slot < view.nodeSlotCount(); ++slot) {
+            const graph::NodeRef other = static_cast<graph::NodeRef>(slot);
+            if (other == ref || !view.contains(other) ||
+                view.kindOf(other) != graph::NodeKind::Oper) {
+                continue;
+            }
+            const camel::ops::OperId otherOper = view.operatorOf(other);
+            if (otherOper == camel::ops::kNoOper) {
+                continue;
+            }
+            const camel::ops::Record *otherRecord = table.recordOf(otherOper);
+            if (otherRecord == nullptr || !otherRecord->declaresWrite(&access.resource)) {
+                continue;
+            }
+            // The walk's reading is what the stamp carries: the node whose write defeated the
+            // read, and its operator.
+            log.node(static_cast<NodeId>(slot));
+            log.record(otherOper);
+            return true;
+        }
+    }
+    return false;
+}
+
 /// The four terms of an OPER node: the operator's four (`termsOfOperator` above), with the fault
-/// term asked of **the node** where the operator is a conversion.
+/// term asked of **the node** where the operator is a conversion, and the fifth term asked of the
+/// **value** rather than of the table.
+///
+/// The fifth term's two questions are not the same question. A reader holding only an operator
+/// cannot see the graph the node is in, so it gets the operator's answer ("does any declaration in
+/// the process write a resource this clause reads"). A reader holding the node -- which is every
+/// reader of this kind -- gets the value's answer: the write has to be in **this** program, because
+/// that is what can reach the read when the node moves (`readKeyIsWrittenInThisValue`). The scope
+/// is the value and not the process, which is the whole point of the cut.
 ///
 /// Whether a conversion fails is a property of the pair of types it converts between and not of the
 /// operator, and `:op/cast` states the operator's half only: its record says "a cast may fault",
@@ -1373,6 +1438,11 @@ Arrangeable termsOfOperator(camel::ops::OperId oper) {
 Arrangeable termsOfOperNode(
     const graph::GraphView &view, graph::NodeRef ref, camel::ops::OperId oper, ReadLog &log) {
     Arrangeable terms = termsOfOperator(oper);
+    // The fifth term, asked of the value: the operator's answer above is the one for a caller that
+    // has no graph to ask about (see `termsOfOperator`). Here there is one, so the question is
+    // "does this value write what this clause reads" -- and the walk reports what it read.
+    terms.noAccessToWrittenResource =
+        !readKeyIsWrittenInThisValue(view, static_cast<NodeId>(ref), log);
     if (camel::runtime::shapeOfOperator(oper) != camel::ops::OperShape::Conversion) {
         return terms;
     }
