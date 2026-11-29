@@ -368,20 +368,20 @@ timeout_ms = 6000
 
 [[tests]]
 name = "passes_never_run_json"
-desc = "The same warning with --diag-format json, after a translation pass: one JSON array on stderr with severity Warn and stage pass:<consuming pass>; stdout is the translation's output and the program is not executed."
+desc = "The same warning with --diag-format json: the scheduling pass ends the pipeline, so the translating pass written after it never runs -- stdout is the program's own output and no document -- and the warning names the pass that answered with an empty graph, with stage pass:<that pass>."
 kind = "behavior"
 case = "../../../cases/linear/byref/order_direct_user.cml"
-args = ["--diag-format", "json", "${case}", "std::rgir", "std::nvm"]
+args = ["--diag-format", "json", "${case}", "std::nvm", "std::rgir"]
 expect_exit = 0
 verify_script = """
-assert(input.stdout.startsWith('digraph GraphIR'), 'stdout is the graph dump')
-assert(!input.stdout.includes('2011\n'), 'the program is not executed')
+assert(!input.stdout.includes('digraph GraphIR'), 'the translating pass written after the scheduling pass never runs')
+assert(input.stdout.trim() === '2\n2011', 'stdout is the program the scheduling pass ran: ' + JSON.stringify(input.stdout))
 const diags = JSON.parse(input.stderr)
 assert(diags.length === 1, 'one warning')
 const d = diags[0]
 assert(d.severity === 'Warn' && d.data.name === 'RuntimeDiag::PassesNeverRun' && d.code === '0x0410000F', JSON.stringify(d))
-assert(d.data.stage === 'pass:std::rgir', 'stage ' + d.data.stage)
-assert(d.message === "Pass 'std::rgir' consumes the graph, so 'std::nvm' written after it will not run.", d.message)
+assert(d.data.stage === 'pass:std::nvm', 'stage ' + d.data.stage)
+assert(d.message === "Pass 'std::nvm' answered with an empty graph, so 'std::rgir' written after it will not run.", d.message)
 assert(d.data.moduleName === '' && d.data.modulePath === '', 'a pipeline warning has no file to name: ' + JSON.stringify(d.data))
 """
 normalizers = ["strip_ansi", "normalize_newlines"]
