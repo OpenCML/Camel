@@ -30,8 +30,8 @@ timeout_ms = 30000
 [[tests]]
 name = "compositions.grad_vmap_f"
 desc = "grad(vmap(f)) with f(x) = x*x at x = [1, 2, 3]: the gradient of sum_j x_j^2 is [2, 4, 6]."
-# The mark this entry carried from 2026-11-24 to 2026-11-29 was deleted when its owner was found
-# gone (9c2652ef02, "6 条删掉照实报红"), and it has read as a fresh red three times since -- the
+# This entry was marked known-failing and the mark was later deleted when its owner was found
+# gone, and it has read as a fresh red three times since -- the
 # reason it was deleted for is the reason it fails today, quoted below. Restored with an owner, a
 # wall and the reading that ends it, so the deletion that recovers the debt does not recur.
 known_fail = ["nvm", "fvm"]

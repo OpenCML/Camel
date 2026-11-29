@@ -8,15 +8,15 @@
 // a snapshot: every change the graph builder makes by design moved it -- an operator's resources,
 // a node's source name, the order edges that order two effects on one resource, a statement's
 // derived chain place, the canonical numbering of a graph's nodes -- and it was re-recorded for
-// each of those, five times. The sixth move is `8ee0b4d78d`: the document went from version 1 to
-// version 3 and every node gained `accesses` (`src/stdlib/std/gir/json/gir.cpp:257`, and `:251-254`
-// "A document without `accesses` on the nodes is version 1"). That commit did not touch
+// each of those, five times. The sixth move: the document went from version 1 to
+// version 3 and every node gained `accesses` (`src/stdlib/std/gir/json/gir.cpp`, the note that a
+// document without `accesses` on the nodes is version 1). That change did not touch
 // `test/cases/modules/rename/*`, so the constants here became stale without anything being wrong
 // with the rename, and the failure could say only "the graph changed beyond the module name".
 //
-// The decision of 2026-11-27
-// (`internal/questions/2026-11-27-should-a-module-renames-graph-identity-be-one-digest.cn.md:47`,
-// `:62`) is that the identity is asserted by name, not by a digest of the tree: the new spelling is
+// The question page on a module rename's graph identity
+// records the decision
+// that the identity is asserted by name, not by a digest of the tree: the new spelling is
 // in the graph and the old spelling is not (the two assertions at the end), and the rest of the
 // document is compared against a golden, so a red names the field that differs instead of one
 // number. The ruling also asks for "the two same-name sibling samples compared field by field": it

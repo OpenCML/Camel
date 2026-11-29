@@ -17,9 +17,9 @@ tags = ["feat", "modules", "rename", "identity"]
 #
 # Why the golden is not a sha256 constant instead (the sixth re-recording, and the decision that
 # ended the constants):
-# `internal/questions/2026-11-27-should-a-module-renames-graph-identity-be-one-digest.cn.md:47`
-# -- "不重录摘要；把“图身份”改成名字级断言", and `:62` -- the same in the decision-maker's words.
-# A digest of the whole document is a snapshot of the tree: `8ee0b4d78d` moved the document from
+# the question page on a module rename's graph identity
+# -- "不重录摘要；把“图身份”改成名字级断言", and the same said a second time on the same page.
+# A digest of the whole document is a snapshot of the tree: the document moved from
 # version 1 to version 3 and gave every node `accesses` (`src/stdlib/std/gir/json/gir.cpp:257`),
 # which changed the digest while the rename changed nothing, and the red could not say which field
 # moved. The ruling's second half -- compare two same-name sibling samples field by field -- has no
