@@ -75,3 +75,24 @@ row has to say "`fn` takes no arguments" the way the declaration's comment does.
 design change, and the example stops being the verbatim text the probe case carries.
 
 No change is proposed here.
+## Why the probe reads this as a probe-side debt, and why that is the wrong reading
+
+The case has been red for a while, and the plan carried a `known_fail` mark for it whose text said
+the same thing this page says: the design declares `inline(at, fn, args...)`
+(`docs/design/graph-editing/README.cn.md:119`) and the module declares two parameters
+(`src/stdlib/graph.cml#inline`), so the example that passes three arguments is refused. That mark was
+removed by `202db467e8` with the message "the case is green now" — and nothing about the case or the
+declaration had changed to make it green: the declaration is `export func inline::<G>(at: Node,
+fn: G) => Node when is_function::<G>()` on that commit (`src/stdlib/graph.cml`, the same two
+parameters) and today, and the case is byte-for-byte the same as it was then (`git diff` between
+`202db467e8` and today's branch on the case is empty).
+
+So the red is neither "the probe did not follow an API that changed" nor "the signature changed on
+the product side". It is the mark that was removed without a reading: a known red turned into an
+unknown one. The two sides of the question are unchanged, and they are the two this page has already
+compared.
+
+A reading of it, taken today on the branch this page was written on: `test/plans/probe/editview.plan.toml`
+runs 20 entries and answers `19 pass, 1 fail`, the failure being `editview.sec2_log` with
+`No matching function found for argument types: <> (Node?, (y: float) => float uses var console, Node?)`
+and the single candidate `<graph:inline>: (at: Node, fn: G) => Node uses var at`.
