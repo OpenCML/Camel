@@ -78,6 +78,8 @@ std::string label(const rt::Program &program, const rt::GCGraph &graph, rt::gc_n
         return "CALL";
     case rt::GCNodeKind::Loop:
         return "LOOP";
+    case rt::GCNodeKind::Each:
+        return "EACH";
     default:
         return "node";
     }

@@ -94,6 +94,7 @@
 #include <memory>
 #include <optional>
 #include <span>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -524,6 +525,30 @@ struct Record {
 };
 
 /**
+ * A statement the registry refuses because it says something other than what the record already
+ * states of one item: `oper` is the operator, `item` the item's name ("shape", "subscript"), and
+ * the two values are the one the record holds and the one this statement writes.
+ *
+ * It is a `std::invalid_argument`, which is the kernel's answer to a statement that cannot be
+ * merged and what a caller of the registry has always caught (`test::oper_shape` asserts on it),
+ * and it carries the three values apart from `what()` so that a load that catches it can name them
+ * in a diagnostic instead of reading them back out of the sentence. `what()` says the sentence it
+ * always said.
+ */
+struct ShapeConflict : std::invalid_argument {
+    ShapeConflict(
+        std::string message, std::string oper, std::string item, std::string published,
+        std::string stated)
+        : std::invalid_argument(std::move(message)), oper(std::move(oper)), item(std::move(item)),
+          published(std::move(published)), stated(std::move(stated)) {}
+
+    std::string oper;
+    std::string item;
+    std::string published;
+    std::string stated;
+};
+
+/**
  * The registry: the records, by OperId, and the two entrances that fill them.
  *
  * The registry never holds a record's properties itself; it holds the records. A statement that
@@ -609,6 +634,28 @@ class Registry {
      * computed from it cannot disagree with the record they were computed from.
      */
     void complete(OperId id);
+
+    /**
+     * Completes the records whose `shape` or `subscript` item was stated since the last call, and
+     * forgets them. This is the caller the promise above names -- "a record is completed while
+     * modules load" -- so it belongs where a module's load finishes and not in a pass.
+     *
+     * Only the two items this method names are published by it: they are stated by the kernel's own
+     * operators, which state them once, and both are read by walks that run while graphs are
+     * already being analysed, so a second answer would reach a reader that had already acted on the
+     * first. A record stated by two entrances (a Camel declaration and a C++ registration) is left
+     * open: the second entrance is still arriving when the first module's load ends.
+     */
+    void completeStatedShapes();
+
+    /**
+     * Whether the process has published this record: the flag `complete` sets and every later
+     * statement is refused by. Read-only, and the one question a reader can ask when it has to know
+     * a record is fixed instead of inferring it -- a record that is not published still takes a
+     * statement, so a reader that answered from it would be answering a fact that can change.
+     * `kNoOper` and an id no record was seated for answer false.
+     */
+    bool isCompleted(OperId id) const;
 
     /// Incremented whenever a record is completed or replaced. A fact computed from the records
     /// stamps this, and is stale when it changed.

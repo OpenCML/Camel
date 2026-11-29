@@ -5,7 +5,7 @@
  * std::stats: graph size statistics of the program as it is at that point of
  * the pass pipeline. Prints one line
  *   GRAPH_STATS {"graphs":..,"nodes":..,"edges":..,"opers":..,"direct_calls":..,
- *                "indirect_calls":..,"closures":..,"branches":..,"loops":..,"bytes":..,
+ *                "indirect_calls":..,"closures":..,"branches":..,"loops":..,"eaches":..,"bytes":..,
  *                "specializations":..,"cycle_dropped_sessions":..,
  *                "graph_names":[..],"macro":[..]}
  * over every graph reachable from the root, and passes the program on
@@ -49,6 +49,8 @@ struct GraphStats {
     size_t closures      = 0;
     size_t branches      = 0;
     size_t loops         = 0; // LOOP nodes
+    size_t eaches        = 0; // EACH nodes: a repetition whose rounds run one body region too, but
+                              // whose rounds join by position or by keeping, which a LOOP does not
     // The graph store's bytes over the reachable graphs: node records, their input runs and
     // their payloads (camel/runtime/graph.h). A baseline for the graph-store work, not a
     // measure of the process's heap.

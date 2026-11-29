@@ -230,6 +230,13 @@ EdgesOrderPureTestPass::apply(const camel::runtime::Program *program, std::ostre
             arena.outputNode    = 0;
         },
         std::span<const slot_t>{});
+    // The seal check's question about a node -- does it take an order? -- is a **fact** now
+    // (`facts::nodeIsFreelyArrangeable`), and a fact is answered only for a graph some store holds:
+    // for a frozen graph that is one the context was told about (`facts.cpp`, `storeHolding`). A
+    // graph built here had been told to nobody, so the answer was "not freely arrangeable" and the
+    // check accepted it. A rewrite's encoded graph is announced the same way before it is bound
+    // (`draft_session.cpp`, `noteUnboundRuntimeGraph`); the bad graph is announced here too.
+    context_->noteUnboundRuntimeGraph(bad);
     try {
         validateRuntimeGraphEdges(*program, bad);
         os << "EDGES accepted\n";

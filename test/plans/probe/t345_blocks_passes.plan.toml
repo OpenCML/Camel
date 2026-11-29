@@ -1,0 +1,38 @@
+id = "probe.t345_blocks_passes"
+order = 973
+tier = "fast"
+tags = ["probe"]
+desc = "The page's acceptance lines 4 and 5: a program with a block ran through the optimizers and through the three schedulers."
+
+[defaults]
+kind = "behavior"
+case = "../../cases/probe/editview/body_last_expression_42.cml"
+expect_exit = 0
+expect_stdout_contains = ["body last expression= 42", "answer= 6"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 120000
+
+[[tests]]
+name = "probe.t345_blocks_nvm"
+desc = "The program on the node VM."
+args = ["${case}", "std::nvm"]
+
+[[tests]]
+name = "probe.t345_blocks_fvm"
+desc = "The program on the bytecode VM."
+args = ["${case}", "std::fvm"]
+
+[[tests]]
+name = "probe.t345_blocks_jit"
+desc = "The program with the JIT on."
+args = ["${case}", "std::jit"]
+
+[[tests]]
+name = "probe.t345_blocks_inline"
+desc = "The same program with the block inlined."
+args = ["${case}", "std::cxx::inline", "std::fvm"]
+
+[[tests]]
+name = "probe.t345_blocks_opt"
+desc = "The same program with the optimizer run."
+args = ["${case}", "std::opt", "std::fvm"]

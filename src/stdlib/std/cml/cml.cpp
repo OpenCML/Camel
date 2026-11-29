@@ -139,6 +139,10 @@ std::string_view regionKindText(camel::runtime::GCRegionKind kind) {
         return "loop condition";
     case camel::runtime::GCRegionKind::LoopBody:
         return "loop body";
+    case camel::runtime::GCRegionKind::EachBody:
+        return "each body";
+    case camel::runtime::GCRegionKind::EachCond:
+        return "each condition";
     case camel::runtime::GCRegionKind::Inline:
         return "inline";
     case camel::runtime::GCRegionKind::Block:
@@ -768,6 +772,14 @@ class CmlPrinter {
             case camel::runtime::GCRegionKind::Arm:
             case camel::runtime::GCRegionKind::LoopCond:
             case camel::runtime::GCRegionKind::LoopBody:
+            // An EACH owns regions the way a LOOP does (`EachBody`, and `EachCond` when the
+            // repetition has an `if`), and this printer has no source form for what such a region
+            // is part of: a comprehension is lowering's (filter-then-map, or an EACH with
+            // `--comprehension each`), and the `loop ... do ...` there is a written `loop`. The
+            // graph is refused at the EACH node instead, where the reason can be named, rather
+            // than here where all this check knows is that the region is not a branch or loop one.
+            case camel::runtime::GCRegionKind::EachBody:
+            case camel::runtime::GCRegionKind::EachCond:
                 break;
             default:
                 fail(
@@ -3398,6 +3410,14 @@ class CmlPrinter {
             return branchExpression(ref);
         case camel::runtime::GCNodeKind::Loop:
             return loopExpression(ref);
+        case camel::runtime::GCNodeKind::Each:
+            // A comprehension, lowered to an EACH (`--comprehension each`). Its source is `[ ...
+            // for i in ... ]` and nothing here builds that text: a comprehension's iteration space
+            // and the name its body reads the element by are the front end's, and the printer's
+            // surface is the straight-line subset with branches and `loop ... do ...`. Naming the
+            // reason is the point -- the region check above passes these regions through, so the
+            // refusal has to be this one and not "an unknown region".
+            fail(ref, "a comprehension (an iteration space, which has no printed form here yet)");
         case camel::runtime::GCNodeKind::Bind:
             fail(ref, "a function bound to its 'with' arguments");
         case camel::runtime::GCNodeKind::Dref:

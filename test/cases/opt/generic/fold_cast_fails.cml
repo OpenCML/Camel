@@ -1,7 +1,7 @@
 /**
  * A conversion of a constant that fails is not folded and is not a compile-time internal
  * error: it stays in the graph and fails when the program runs, after what ran before it, with
- * the conversion's own error at the conversion (line 14).
+ * the conversion's own error at the conversion (line 15).
  */
 
 import { reshape, sum } from tensor

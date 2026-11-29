@@ -494,6 +494,14 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             },
         },
         {
+            SemanticDiag::OperatorShapeConflict,
+            {
+                "OperatorShapeConflict",
+                "{0}: \"{1}\" is completed as \"{2}\" and this statement says \"{3}\"",
+                "One of the two statements is wrong: a shape is stated where its operator is registered, and a later statement of it must repeat the first one.",
+            },
+        },
+        {
             SemanticDiag::OperatorNotOverloadable,
             {
                 "OperatorNotOverloadable",

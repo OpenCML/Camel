@@ -332,6 +332,12 @@ enum class FaultKind : uint8_t {
     ConversionRange,
     ShapeMismatch,
     Other,
+    /// A draft read or written after its block ended: the draft of an `edit` block is closed at
+    /// the block's end, by the commit or by the failure that dropped the draft, and a pass that
+    /// moved the handle out of the block reaches a draft that is gone. The storage is not gone --
+    /// the recycler owns it -- so the answer a closed draft owes is this fault with the position of
+    /// the read or the write, not a dangling read (design page `blocks-as-scopes`, step 2).
+    DraftClosed,
 };
 
 std::string_view faultKindName(FaultKind kind);
