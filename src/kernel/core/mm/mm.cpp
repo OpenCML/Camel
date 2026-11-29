@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <cstdint>
 #include <cstdlib>
 #include <iostream>
 #include <mutex>
@@ -53,6 +54,23 @@ std::once_flag statsAtExitOnce;
 // std::profile block_trace=true: count live blocks per size class and snapshot the counts at the
 // live-byte peak. Read by the block allocator (block.cpp), set by the pass; off unless asked for.
 std::atomic<bool> requestedBlockTrace{false};
+
+// What the sweeps of the graph space left alive (noteGraphSpaceCollection).
+struct GraphSpaceLedger {
+    std::atomic<uint64_t> collections{0};
+    std::atomic<uint64_t> nanoseconds{0};
+    std::atomic<uint64_t> programsMax{0};
+    std::atomic<uint64_t> programsFinal{0};
+    std::atomic<uint64_t> versionsMax{0};
+    std::atomic<uint64_t> versionsFinal{0};
+};
+GraphSpaceLedger graphLedger;
+
+void raiseTo(std::atomic<uint64_t> &slot, uint64_t value) {
+    uint64_t seen = slot.load(std::memory_order_relaxed);
+    while (seen < value && !slot.compare_exchange_weak(seen, value, std::memory_order_relaxed)) {
+    }
+}
 
 // The allocator whose statistics are printed at exit.
 GenerationalAllocatorWithGC *statsInstance = nullptr;
@@ -388,9 +406,24 @@ GrowableBumpAllocator &permSpace() {
     return *allocator;
 }
 
+void noteGraphSpaceCollection(size_t programs, size_t versions, uint64_t nanoseconds) {
+    graphLedger.collections.fetch_add(1, std::memory_order_relaxed);
+    graphLedger.nanoseconds.fetch_add(nanoseconds, std::memory_order_relaxed);
+    raiseTo(graphLedger.programsMax, programs);
+    raiseTo(graphLedger.versionsMax, versions);
+    graphLedger.programsFinal.store(programs, std::memory_order_relaxed);
+    graphLedger.versionsFinal.store(versions, std::memory_order_relaxed);
+}
+
 void reportSpaceUsage(std::ostream &os) {
     os << "[camel] spaces:";
     printSpaceUsage(os, "graph", graphSpace().usage());
+    os << " graph_collections=" << graphLedger.collections.load()
+       << " graph_sweep_ms=" << graphLedger.nanoseconds.load() / 1000000.0
+       << " graph_programs_max=" << graphLedger.programsMax.load()
+       << " graph_programs_final=" << graphLedger.programsFinal.load()
+       << " graph_versions_max=" << graphLedger.versionsMax.load()
+       << " graph_versions_final=" << graphLedger.versionsFinal.load();
     printSpaceUsage(os, "perm", permSpace().usage());
     printSpaceUsage(os, "meta", metaSpace().usage());
     os << '\n';

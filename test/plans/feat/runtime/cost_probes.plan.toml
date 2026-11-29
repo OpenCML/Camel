@@ -1,0 +1,93 @@
+id = "runtime.cost_probes"
+order = 484
+tier = "fast"
+tags = ["feat", "runtime", "commit-checks", "profile"]
+desc = """
+The instruments that measure what the runtime's organisation costs: the option that makes a commit
+ask every graph of the program every question (`--commit-check all`), and the two rows `std::profile`
+adds to its operator table for the computation of an execution plan and the compilation of a graph
+version to bytecode. The counts of live graph versions are read in `feat/mm/graph_space.plan.toml`.
+"""
+
+[defaults]
+kind = "behavior"
+timeout_ms = 60000
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+
+# A graph whose body writes under a type that declares nothing is left in a program no commit judged,
+# and a second commit edits another graph legally. By default only the graph that commit re-encoded is
+# asked, so it publishes (the pipeline's own boundary check refuses the program afterwards, a
+# different check); with the option on, the graph the commit did not touch is asked too.
+[[tests]]
+name = "cost_probes.commit_check_tiered"
+desc = "Default: the commit that edits one graph does not ask the unedited graph that writes under a type declaring nothing, and publishes."
+case = "../../../cases/opt/commit_checks/unedited_caller.cml"
+args = ["${case}", "test::commit_unedited", "std::nvm"]
+expect_exit = 1
+expect_output_contains = ["commit_unedited: the second commit published it"]
+
+[[tests]]
+name = "cost_probes.commit_check_all"
+desc = "--commit-check all: the same commit is refused for the graph it did not edit, and the refusal names it."
+kind = "negative"
+case = "../../../cases/opt/commit_checks/unedited_caller.cml"
+args = ["--commit-check", "all", "${case}", "test::commit_unedited", "std::nvm"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::PassEffectBeyondType"
+expect_output_contains = ["node 4 of graph 'doubled'", "in a graph whose type declares nothing"]
+expect_output_not_contains = ["the second commit published it"]
+
+[[tests]]
+name = "cost_probes.commit_check_unknown"
+desc = "A word that is not a reading of the commit check is refused before anything runs."
+kind = "negative"
+case = "../../../cases/opt/commit_checks/unedited_caller.cml"
+args = ["--commit-check", "sometimes", "${case}", "std::nvm"]
+expect_exit = 1
+expect_output_contains = ["--commit-check sometimes is not a reading; give tiered or all"]
+
+[[tests]]
+name = "cost_probes.commit_check_all_accepts_a_sound_program"
+desc = "--commit-check all changes nothing for a program every graph of which is sound: a legal splice commits and the program runs."
+case = "../../../cases/opt/commit_checks/fold_function_type.cml"
+args = ["--commit-check", "all", "-o", "${test_tmp}/entry.txt", "${case}", "test::commit_legal_splice", "std::nvm"]
+expect_exit = "script"
+expect_stdout_contains = ["commit_legal_splice: the commit published it, and nothing was refused"]
+verify_script = """
+async ({ input, assert }) => {
+assert(input.exit_code === 0, `unexpected exit ${input.exit_code}`)
+}
+"""
+
+# The two rows of the operator table that are not operators.
+[[tests]]
+name = "cost_probes.timer_rows_fvm"
+desc = "Under std::fvm the report has a row for the plans computed and one for the graph versions compiled to bytecode, each with at least one call and a time."
+case = "../../../cases/opt/commit_checks/fold_function_type.cml"
+args = ["${case}", "std::profile top=0 hints=false", "std::fvm"]
+expect_exit = "script"
+verify_script = """
+({ input, assert }) => {
+const out = input.normalized.stdout
+for (const name of ['exec:plan', 'fvm:bytecode']) {
+  const m = new RegExp('^\\s+cpu\\s+' + name + '\\s+([0-9]+)\\s+([0-9.]+) (ns|µs|ms|s)', 'm').exec(out)
+  assert(m !== null, `no ${name} row in: ${out}`)
+  assert(Number(m[1]) >= 1, `${name} has no calls`)
+  assert(Number(m[2]) >= 0, `${name} has a negative time`)
+}
+}
+"""
+
+[[tests]]
+name = "cost_probes.timer_rows_nvm"
+desc = "Under std::nvm the plan row is there and the bytecode row is not: the node interpreter compiles nothing."
+case = "../../../cases/opt/commit_checks/fold_function_type.cml"
+args = ["${case}", "std::profile top=0 hints=false", "std::nvm"]
+expect_exit = "script"
+verify_script = """
+({ input, assert }) => {
+const out = input.normalized.stdout
+assert(/^\s+cpu\s+exec:plan\s+[0-9]+/m.test(out), `no exec:plan row in: ${out}`)
+assert(!out.includes('fvm:bytecode'), 'a bytecode row under std::nvm')
+}
+"""

@@ -113,3 +113,31 @@ if (entries !== null) {
 }
 """
 timeout_ms = 30000
+
+[[tests]]
+name = "graph_space.live_versions_fall_back"
+desc = "4000 gradients are 12000 graph versions made, and the exit statistics say how many the sweeps left alive: at least one sweep ran, and the most it ever left (Programs and versions) is a small fraction of what was made, the last count not above it."
+kind = "behavior"
+case = "../../../cases/feat/mm/gc/graph_space_grad.cml"
+args = ["--gc", "graph_mb=1", "${case}", "std::profile gc_stats=1 report=false hints=false", "std::nvm"]
+
+expect_exit = 0
+expect_stdout_contains = ["40000.0"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+({ input, assert }) => {
+const err = input.normalized.stderr
+const field = (name) => {
+  const m = new RegExp(name + '=([0-9.]+)').exec(err)
+  assert(m !== null, `no ${name} in stderr: ${err}`)
+  return Number(m[1])
+}
+assert(field('graph_collections') >= 1, 'no sweep of the graph space was counted')
+assert(field('graph_sweep_ms') >= 0, 'negative sweep time')
+assert(field('graph_versions_max') < 1000, `${field('graph_versions_max')} versions stayed alive of 12000 made`)
+assert(field('graph_programs_max') < 400, `${field('graph_programs_max')} programs stayed alive of 4000 made`)
+assert(field('graph_versions_final') <= field('graph_versions_max'), 'the last count is above the largest')
+assert(field('graph_programs_final') <= field('graph_programs_max'), 'the last count is above the largest')
+}
+"""
+timeout_ms = 30000

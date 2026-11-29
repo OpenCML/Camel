@@ -30,6 +30,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cstdlib>
 #include <unordered_set>
 #include <utility>
@@ -480,6 +481,7 @@ void GCGraphManager::collect() {
 }
 
 void GCGraphManager::sweepMarked() {
+    const auto started = std::chrono::steady_clock::now();
     std::lock_guard lock(mutex_);
     const auto marked = [](const void *object) {
         return reinterpret_cast<const mm::ObjectHeader *>(object)[-1].marked();
@@ -506,6 +508,12 @@ void GCGraphManager::sweepMarked() {
         }
     }
     freeDead(deadPrograms, deadGraphs);
+    mm::noteGraphSpaceCollection(
+        programs_.size(),
+        graphs_.size(),
+        static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(
+                                  std::chrono::steady_clock::now() - started)
+                                  .count()));
 }
 
 void GCGraphManager::freeDead(

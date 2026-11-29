@@ -354,6 +354,7 @@ int runCommand(int argc, char *argv[]) {
                                              ? ComprehensionLowering::Each
                                              : ComprehensionLowering::Calls,
                 .ssaLowering           = options.lowering == SsaLowering::Ssa,
+                .commitChecksAll       = Run::commitCheck == "all",
             },
             compileDiagsConfig);
         // However the run ends (main returns, a fault, exit(n)), it ends by returning from here:

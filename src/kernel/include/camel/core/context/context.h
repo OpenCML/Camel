@@ -110,6 +110,9 @@ struct EntryConfig {
     // Not a process-wide switch: it is an entry of the configuration the context is made with, and
     // the graph builder takes it as a constructor argument when it is made.
     bool ssaLowering = false;
+    // `--commit-check all`: every commit asks every graph of the program it publishes all the
+    // questions of a commit, not only the graphs it re-encoded and the tier of the edit kind.
+    bool commitChecksAll = false;
     // Editor analysis can omit the executable entry and supply unsaved module texts.
     bool requireEntry = true;
     std::function<std::optional<std::string>(const std::string &)> sourceOverride;
@@ -345,6 +348,8 @@ class Context : public std::enable_shared_from_this<Context> {
     size_t maxRecursionDepth() const { return entryConfig_.maxRecursionDepth; }
     size_t maxMacroDepth() const { return entryConfig_.maxMacroDepth; }
     size_t maxMacroRounds() const { return entryConfig_.maxMacroRounds; }
+    /// Whether a commit asks every graph of the program every question (`--commit-check all`).
+    bool commitChecksAll() const { return entryConfig_.commitChecksAll; }
     /// How a list comprehension is lowered (ComprehensionLowering).
     ComprehensionLowering comprehensionLowering() const {
         return entryConfig_.comprehensionLowering;
