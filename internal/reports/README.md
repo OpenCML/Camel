@@ -5,7 +5,7 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：253 页（`<日期>-<主题>.cn.md`）
+## 索引：254 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
@@ -15,6 +15,7 @@
 | 2026-11-28 | [`2026-11-28-each-node-step2.cn`](2026-11-28-each-node-step2.cn.md) — EACH 节点：第 2 步（两种汇合在 `nvm` 上成立） |
 | 2026-11-28 | [`2026-11-28-each-node-step3-cond.cn`](2026-11-28-each-node-step3-cond.cn.md) — EACH 节点：第 3 步的前半（`if` 是一个区域，`Keep` 保留本轮结果） |
 | 2026-11-28 | [`2026-11-28-editview-block-form.cn`](2026-11-28-editview-block-form.cn.md) — 页：`edit`/`view` 块写法（task-464 施工稿） |
+| 2026-11-28 | [`2026-11-28-kernel-edit-primitive.cn`](2026-11-28-kernel-edit-primitive.cn.md) — 内核编辑会话的一个原语：每日审查第 3、4 条 |
 | 2026-11-28 | [`2026-11-28-pass-as-function-2-3-5.cn`](2026-11-28-pass-as-function-2-3-5.cn.md) — 遍即函数：第 2、3、5 步的改前读数与改动清单 |
 | 2026-11-28 | [`2026-11-28-platform-ci-reds.cn`](2026-11-28-platform-ci-reds.cn.md) — CI 三平台红灯读数（2026-11-28，`develop` = `02208fe542d0`） |
 | 2026-11-28 | [`2026-11-28-refactor-1-graph-in-one-pass.cn`](2026-11-28-refactor-1-graph-in-one-pass.cn.md) — ①「建图一次到位」第一笔：要删什么、换成什么、拿什么比 |
@@ -271,7 +272,7 @@
 - `p0-6-boundary-check-promises-vs-checks.cn.md` — 文件名里没有日期
 - `pending-sum-axis-rank-1.cn.md` — 文件名里没有日期
 
-## 其余页：127 页（文件名不是 `<日期>-<主题>.cn.md`）
+## 其余页：133 页（文件名不是 `<日期>-<主题>.cn.md`）
 
 > 目录里的旧命名页。它们不在上面的两节里，但也不该只靠 `ls` 找，所以一并列出、不并入索引：
 > 索引的条数是 `.cn.md` 页数，这一节单独计数。
@@ -318,8 +319,10 @@
 - `a-b-before-you-know-which-copy-you-edited.md` — A/B 之前先证明“改的是被读的那一份”
 - `a-known-fail-that-prints-success-and-writes-nothing.md` — 一条 `known_fail` 打印了 success、什么都没产出：`export_train_step_dynamic` 与其 `_mean` 孪生
 - `accuracy-softmax-trade.md` — The stable softmax is not always the more accurate form (f32)
+- `an-effectful-function-type-does-not-reach-inline.md` — A function type that carries effects does not reach `graph::inline`'s `G`
 - `assert-is-not-a-release-guard.md` — 断言不是守卫：`ASSERT` 在 `NDEBUG` 下是 `((void)0)`
 - `assert-release-hole.md` — `ASSERT` 在 release 里被编掉：这个洞有多大
+- `ast-record-red-is-a-time-difference.md` — The `ast_record` red on the hand-off case is a time difference, not a defect
 - `build-host-staging-refs.md` — 中转仓库的引用：`\[SUMMARY\]` 不见了就看这里
 - `camel-for-ai-draft.md` — Camel for AI
 - `camel-for-ai-draft.notes.md` — camel-for-ai 必读页草稿说明
@@ -343,10 +346,12 @@
 - `code-review-types.md` — 类型系统核心代码审查
 - `code-review-when.md` — `builder_when.cpp` 代码评审：when 条件与编译期求值路径
 - `compile-census.md` — 编译普查：谁能编译、谁只是没人看
+- `contraction-scope-two-sayings.md` — Two sayings about what `-ffp-contract` covers, and when each was said
 - `control-edge-inventory.md` — The control-edge deletion: what has to move, in what slices
 - `control-edge-readers.md` — 控制边的读侧：谁在读、读它做什么、① 里换成读什么
 - `defun-dispatch-notes.md` — 去函数化：绿、红、崩，三种状态都不是"对"
 - `defun-wrapper-variant.md` — 去函数化的包装变体：遍自己写的图
+- `deleted-known-fail-marks-audit.md` — Every `known_fail` mark removed in the last two weeks, and whether the case behind it is green
 - `entries-2026-10-30-arm-chain-place.md` — 臂的链：效应被旁路，与它留在图上的节点
 - `executable-judgements.md` — 可执行的判据：一句话 + 它落在哪
 - `faults-table-audit.md` — 内置算子声明为“永不出故障”的每一行，核对实现之后
@@ -364,6 +369,7 @@
 - `guard-effectiveness-audit.md` — 守卫有效性审计（不是今晚的完工报告）
 - `invariant-owner-census.md` — 不变式的家谱：全仓普查（不是闸门）
 - `known-failures-two.md` — `known failures: 2` 是哪两条，各自在等什么
+- `line-numbers-as-citations-debt.md` — Line numbers used as citations, and where that debt actually sits
 - `opt-ctrl-inventory.md` — What `std::opt::ctrl` actually does, item by item
 - `opt-cycle-composition-not-found-on-develop.md` — 环：`develop` 上造不出那条用例，以及与之相关的两个计数
 - `order-edge-written-and-judged.md` — 顺序边的「写」与「判」：同一句话、同一处谓词
@@ -391,6 +397,7 @@
 - `today-state-one-number-a-row.md` — 今天的状态：一个数字一行
 - `transpose-two-wrong-cotangents.md` — Two cotangents `transpose` answers wrongly today
 - `two-layer-reds-of-the-flip-line.md` — The flip line's reds, in both layers, from `tip=c5c506e44` to `tip=924bc6070`
+- `two-signatures-for-one-inline.md` — The design page's `inline(at, fn, args...)` and the library's `inline(at, fn)` are two signatures
 - `unpack-count-migration.md` — 解构计数诊断的迁移影响：全树 265 处 `let (`，3 处需要改，0 处在 stdlib/examples/test
 - `vmap-coverage-of-tensor-primitives-2026-11-01.md` — `tensor:*` 原语的 `vmap` 批规则覆盖表（2026-11-01，`lane-m5`）
 - `what-the-derived-chain-place-still-drops.md` — 派生链位还没接上的两处（第三处已修）
