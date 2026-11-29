@@ -1,0 +1,17 @@
+/**
+ * A lambda in a `void` position gives a value nothing takes: its body's last statement is
+ * UnusedPureResult, refused where it is written (design principles 11.3). The position is the
+ * parameter's `(x: int) => void`; the same widening at a position that writes `void` with a value
+ * whose own signature is valued is `defun.widened_parameter.wrapped`, which is legal because the
+ * widening is a property of the value's type and not a value dropped by the body that writes it.
+ */
+
+func apply(f: (x: int) => void, v: int) {
+    f(v)
+}
+
+func main() sync {
+    apply(func (x: int) {
+        x * 10
+    }, 2)
+}

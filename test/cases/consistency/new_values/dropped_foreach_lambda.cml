@@ -1,7 +1,7 @@
 /**
  * The element function of `foreach`, written in place, gives values `foreach` drops: its
- * body's last statement `out->append<i>` is the error UnusedPureResult (block body and
- * expression body).
+ * body's last statement `out->append<i>` is the error UnusedPureResult, in a `sync` body
+ * and in a body whose exit type the `with` parameter's `void` fixes.
  */
 
 func main() sync {

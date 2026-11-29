@@ -2474,13 +2474,45 @@ node_handle_t Builder::buildBranch(
                     perArm[variable].assign(armList.size(), CarriedArm{});
                 }
                 CarriedArm &arm = perArm[variable][a];
-                // The last write of the arm, and the value it stored: a write's second operand.
-                std::vector<draft_node_ref_t> operands(
-                    normInputsOf(*touched.writerAfter).begin(),
-                    normInputsOf(*touched.writerAfter).end());
-                if (operands.size() >= 2) {
+                // The last write of the arm, and the value it stored. A write written here stores
+                // its value in the operator's second operand; a JOIN stores nothing and hands out
+                // its arms' value, so the JOIN is the value itself. A branch built inside the arm
+                // is that second shape -- its JOIN has the BRCH as its only norm input -- and
+                // reading the stored value as `operands[1]` found nothing, so the arm was taken for
+                // one that wrote nothing: the branch handed out the value the name had before it
+                // and the inner JOIN's value reached no reader (an arm written inside an arm
+                // answered `0 -1 -1` where the program says `0 1 2`; design principles 3.5, a write
+                // inside a branch is the branch's result).
+                //
+                // A LOOP is not one of these, even though a loop's body writing an outer `var` does
+                // reach this point: the loop's value is the state its head carries -- every state
+                // of it, the head's own included -- and not the value the body wrote. Handing the
+                // LOOP in for the write gave `3` where the program says `2` on the shape that has a
+                // branch inside the loop's body, an answer the SSA lowering gives too and which the
+                // program's own text refuses; the loop's carried value is a defect of its own, and
+                // until it is recorded where this scan can read it, this arm stays one that wrote
+                // nothing.
+                const node_handle_t writer            = *touched.writerAfter;
+                const camel::runtime::GCNodeKind kind = nodeKindOf(writer);
+                // A version whose type is the `var`'s value type carries the value itself and not a
+                // cell of it -- a loop's carried state is handed out that way -- so it stands for
+                // the value the arm wrote, as the JOIN does.
+                Type *writerType = nodeTypeOf(writer);
+                const bool writerIsTheValue =
+                    kind == camel::runtime::GCNodeKind::Join ||
+                    (kind != camel::runtime::GCNodeKind::Loop && writerType != nullptr &&
+                     valueTypeOf(writerType) == writerType);
+                if (writerIsTheValue) {
                     arm.wrote = true;
-                    arm.value = operands[1];
+                    arm.value = nodeIdOf(writer);
+                } else {
+                    std::vector<draft_node_ref_t> operands(
+                        normInputsOf(writer).begin(),
+                        normInputsOf(writer).end());
+                    if (operands.size() >= 2) {
+                        arm.wrote = true;
+                        arm.value = operands[1];
+                    }
                 }
             }
         }
@@ -2849,6 +2881,15 @@ void Builder::handCarriedStatesOut(
             noteLoopStateWrite(carried[j].name, value);
             ssa_.rebind(nodeScope_, carried[j].name, value, armWritesHere());
         } else {
+            // The loop is the cell's version, the way a branch's JOIN is the version of what its
+            // arms wrote: what a read after the loop reads is the state the head hands out, and the
+            // arm the loop is written in has to record the write as that arm's. Without the record
+            // the arm's gather found no write of the cell at all -- the body's write is the loop's
+            // own state and was recorded against the body's port -- so the arm handed out the value
+            // the cell had before it; the loop's carried value reached no reader, and a loop read
+            // by nobody does not stay in the graph, so the arm held nothing where the program's
+            // text says it holds the last value the body wrote.
+            setModifier(carried[j].cell, value);
             carriedVersions_[carried[j].cell] = value;
         }
     }

@@ -281,3 +281,23 @@ runtime<TAB>ConversionFailed<TAB><TAB>error<TAB>conversion to '{0}' failed: {1}<
 
 1. 四条红要不要用**甲**（一个字符 × 4）修——那是 `test/plans/` 的改动，本车道不做；
 2. **乙**要不要做、叫什么名字、走 A 还是 B 文案、转换故障**该不该可隔离**——这四件定了，才有实现。
+
+## 6. 后记（本页之后发生的事，2026-11-29 10:32）
+
+上面 §1–§5 的读数是 `c125d7695c` 那一刻的；本节只追加，不改上文。
+
+- **甲落地**：`1d6d619fda` `tests: the four si_as_fails pins point at the line the run reports`——
+  四个 `as_fails.cml:8:15` → `9:15`，`git show --stat` 为 1 文件 4 行，`8:15` 改前 4 处、改后 0 处。
+  实跑：单 plan `[SUMMARY] total: 26, pass: 26, fail: 0`（run `20261129_103239_60784_p7j2`，改前
+  `26/22/4`）；`feat/modules/tensor` 目录 `[SUMMARY] total: 188, pass: 186, fail: 2`
+  （run `20261129_103253_59812_rizx`，改前 `188/182/6`）。四条 `si_as_fails*` 全绿。
+- **本页 §1.1 与 §4.2 对剩下两条红的归类要更正**：它们不是"别的机制"这种含糊说法，而是
+  **已修未合**——`69e7f02483`（`test: five more expected positions refreshed, the same reading each`，
+  2026-11-29 10:15）已把 `bounds.plan.toml:84` 钉成 `"slice_runtime.cml:7:"`、把
+  `dtype.plan.toml:334` 钉成 `"npy_generic_wrapper_mismatch.cml:9:20"`，与今天的实报逐字相符
+  （`:7:19` / `:9:20`）；`git merge-base --is-ancestor 69e7f02483 origin/integration` 退出 1，
+  只在 `lane/effect-facts-cut-2` 上。⇒ 两条会随那条车道合进来自己变绿，**不开票、不碰**。
+- **一条与本页无关的门红**已回报并在台账：`check-doc-links --citations` 在
+  `benchmarks/rq1/mandelbrot/README.cn.md:22/23` 报两条"names a line; cite `…#Symbol`"，
+  改前就红（不带 `--citations` 的本地跑是 exit 0），归元层文档引用、决策者。
+- 乙（具名诊断）仍原样未动：`registry.tsv`、`messages/*`、`--pin-examples`、`src/` 一行未改。

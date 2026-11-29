@@ -2478,6 +2478,42 @@ bool passListEndsWithoutExecuting(const std::vector<std::string> &passes, const 
     return specName(passes.back()) == NopPass::kName;
 }
 
+/// True when the pipeline asks for the kernel-timing table (`std::profile opstats=true`).
+///
+/// The answer is a word of the pipeline, and it has to be known earlier than the pass that reads
+/// it: a module's kernel map is built while the program compiles (a native declaration is checked
+/// against the kernel that serves it), so the map holds timing trampolines only if the flag is set
+/// before the first module is parsed. Set in `ProfilePass`'s constructor, as it once was, the flag
+/// arrived after the map it decides had already been built: the table was asked for and never
+/// written (`test/plans/feat/modules/tensor.plan.toml`, `op_stats.table`).
+bool pipelineAsksKernelTiming(const std::vector<std::string> &passes) {
+    bool asked = false;
+    for (const auto &spec : passes) {
+        if (specName(spec) != "std::profile") {
+            continue;
+        }
+        // The words after the pass name are its parameters, `key=value`; the declared type decides
+        // how a value is read (design principles 9.3), but this one word has to be known before the
+        // program compiles, so it is read here as written and `ProfilePass` reads it again.
+        const size_t after = spec.find_first_of(" \t\r\n");
+        std::istringstream words(after == std::string::npos ? std::string() : spec.substr(after));
+        std::string word;
+        while (words >> word) {
+            const size_t equals = word.find('=');
+            if (equals == std::string::npos || trimText(word.substr(0, equals)) != "opstats") {
+                continue;
+            }
+            // A `bool` has two values: `false` (the declaration's default) and a missing word are
+            // off, and any other written word is on -- leaving a caller who asked for the table
+            // watching silence is exactly the failure this answers.
+            if (trimText(word.substr(equals + 1)) != "false") {
+                asked = true;
+            }
+        }
+    }
+    return asked;
+}
+
 std::optional<Diagnostic>
 passesNeverRunWarning(const std::vector<std::string> &passes, const context_ptr_t &ctx) {
     const auto consumer = firstConsumingPass(passes, ctx);

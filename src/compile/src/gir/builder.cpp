@@ -1225,6 +1225,22 @@ compile_graph_ptr_t Builder::visitFuncNode(const GCT::node_ptr_t &gct) {
         // A lambda's parameters that write no type take it from the function type of the
         // position the lambda stands in (design principles 5.9).
         funcType = completeLambdaSignature(gct, funcType, expectedHere);
+        // The position may hand back nothing (`with <f: (item: int) => void>`): the value the
+        // body of the function written there ends with is dropped, so its last statement is a
+        // value nothing takes (design principles 11.3). Which position that is comes from the
+        // parameter's type, not from where the lambda was written; a lambda that writes its own
+        // result type is judged by that instead (`: void` follows the same rule below the body).
+        // The position must write that `void`: a function type whose result is still open
+        // (`(: int) => <null>`, what the pipe passes down before the body decides it) drops
+        // nothing yet.
+        const auto *expectedFunc =
+            expectedHere != nullptr && expectedHere->code() == TypeCode::Function
+                ? tt::as_ptr<FunctionType>(expectedHere)
+                : nullptr;
+        if (!funcType->hasExitType() && expectedFunc != nullptr && expectedFunc->hasExitType() &&
+            isVoidGraphExitType(expectedFunc->exitType()) && gct->size() >= 2) {
+            droppedByPosition_.insert(gct->at(1));
+        }
     }
     rejectRedeclaredFunction(name, funcType, gct, true);
     rejectOperatorConflict(name, funcType, gct);
@@ -2052,7 +2068,8 @@ node_handle_t Builder::visitExecNode(const GCT::node_ptr_t &gct, Type *tailExpec
     bool returned = false;
     // A block that is itself a statement whose value nothing takes drops the value of its last
     // statement too.
-    const bool valueDropped = gct == unusedStatement_ || droppedBodies_.contains(gct);
+    const bool valueDropped =
+        gct == unusedStatement_ || droppedBodies_.contains(gct) || droppedByPosition_.contains(gct);
     std::pair<GCT::node_ptr_t, node_handle_t> lastStatement{};
     // A function declaration is a statement but not a value (below): it leaves the block's value
     // where it was. A block whose value is a branch and which then declares a function is

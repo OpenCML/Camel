@@ -546,6 +546,7 @@ void Builder::buildModuleBody(ModuleUnit &unit) {
     // the nodes of a finished module's tree are gone, and their addresses are handed back to the
     // next module's tree.
     droppedBodies_.clear();
+    droppedByPosition_.clear();
     try {
         reportImportNameConflicts();
     } catch (const BuildAbortException &) {

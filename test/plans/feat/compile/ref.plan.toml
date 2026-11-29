@@ -874,3 +874,50 @@ verify_script = '''
     JSON.stringify(logged.slice(0, 3)))
 }
 '''
+
+# ---- the read that must stay kept: the ruler W1 has to keep green ----
+#
+# `state:get` reads a box, it does not write it, so design principles 3.3 makes it pure -- and the
+# order a read still owes is the footprint's, not the promise's: a read of a box some write reaches
+# must stay where the program put it. Today three different answers keep it, and the purity question
+# and the order question are two separate questions: the declaration layer still calls
+# `get` effectful, so the builder's
+# ordering walk sees it as an effect and lays the ORDER edge, and the arrangeable fact keeps the
+# node. The card after that one makes the declaration layer answer pure, and the card after *that*
+# makes the ordering walk ask the footprint instead of "is this an effect"
+# (`gir/builder_resources.cpp#Builder::orderEffectsOnOneResourceIn`). This entry is the ruler both of those must keep green: in every
+# one of these functions the box is written before it is read, so where the read stands is not free.
+#
+# The reading is the arrangeable fact's own census (`test::facts_compare`, one row per node kind and
+# operator): both `state:get` nodes of this program are kept, and a change that makes either free is
+# a change that lost the order. The program's own output (`r2=0 r2b=0`) is not read here: another
+# entry of this file owns it.
+
+[[tests]]
+name = "ref.write_then_read_is_kept"
+desc = "The arrangeable fact's census for a program whose boxes are written before they are read: both `state:get` nodes are kept, and neither is freely arrangeable. Where the read stands is the footprint's answer (design principles 3.3), not the purity promise's, so a change to either of those two questions must keep this reading."
+kind = "behavior"
+case = "../../../cases/compile/ref/refwrite_dead_arm.cml"
+args = ["${case}", "test::facts_compare"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = '''
+({ input, assert }) => {
+  const out = input.normalized.stdout
+  const line = out.split('\n').find(l => l.startsWith('FACTS_COMPARE answers_row ') && l.includes(' oper=state:get '))
+  assert(line !== undefined, 'the census carries a row for `state:get`: ' +
+    JSON.stringify(out.split('\n').filter(l => l.includes('answers_'))))
+  const row = Object.fromEntries(line.trim().split(/\s+/).slice(1).map((w) => {
+    const at = w.indexOf('=')
+    return [w.slice(0, at), w.slice(at + 1)]
+  }))
+  const nodes = Number(row.nodes), kept = Number(row.kept), free = Number(row.free)
+  assert(nodes >= 2, 'the program carries both reads, so the row covers at least two nodes: ' + line)
+  assert(free === 0, 'no read of a box a write reaches is freely arrangeable: ' + line)
+  assert(kept === nodes, 'every one of them is kept: ' + line)
+  // A census over nothing compares nothing, and `agents/test.md` says such a check passes silently.
+  assert(out.includes('FACTS_COMPARE answers_rows rows='), 'the census printed its total: ' +
+    JSON.stringify(out.split('\n').filter(l => l.includes('answers_rows'))))
+}
+'''
+timeout_ms = 20000

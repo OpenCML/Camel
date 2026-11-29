@@ -11,6 +11,7 @@
 # (`ccache --set-config=cache_dir=$GITHUB_WORKSPACE/.ccache`), and the plan-selection audit counts
 # every file git would add -- 1394 cache objects then read as a file class no rule selects.
 .ccache/
+.camel-build-ccache.log
 __pycache__/
 
 .todolist
