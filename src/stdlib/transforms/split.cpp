@@ -157,6 +157,11 @@ gc_node_ref_t fillTuple(rt::GraphDraft &draft, Type *type, std::span<const gc_no
 /// operator whose **answer** is that lifted function. Both answers come from types; nothing is read
 /// about which graph the value is, because that is not known until the program runs.
 camel::core::type::FunctionType *liftedSignatureOf(const camel::core::type::Type *type) {
+    // `as_ptr` is an unchecked cast in a release build, so a value that is not a function (the
+    // callee of a call through a value can be a parameter of any type) is told apart by its code.
+    if (type == nullptr || type->code() != camel::core::type::TypeCode::Function) {
+        return nullptr;
+    }
     auto *self = const_cast<camel::core::type::FunctionType *>(
         tt::as_ptr<camel::core::type::FunctionType>(const_cast<camel::core::type::Type *>(type)));
     if (self == nullptr) {
@@ -166,6 +171,10 @@ camel::core::type::FunctionType *liftedSignatureOf(const camel::core::type::Type
         return self;
     }
     if (self->normTypesCount() != 1 || !self->hasExitType()) {
+        return nullptr;
+    }
+    if (self->exitType() == nullptr ||
+        self->exitType()->code() != camel::core::type::TypeCode::Function) {
         return nullptr;
     }
     auto *answer = tt::as_ptr<camel::core::type::FunctionType>(self->exitType());
