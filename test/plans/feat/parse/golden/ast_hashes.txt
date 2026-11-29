@@ -565,7 +565,7 @@ ed77c186d082145e ok src/stdlib/tensor.cml
 8f1757aa8f0cbb76 ok src/stdlib/tensor_definitions.cml
 0163a9746312978e ok src/stdlib/test_support.cml
 a3ac49ac09dcaed1 ok src/stdlib/this.cml
-f2211c168b2f74cc ok src/stdlib/tiles.cml
+e5334eb76ce03465 ok src/stdlib/tiles.cml
 facd1562ced5e6f9 ok src/stdlib/time.cml
 55a69df7d58bcf54 ok src/stdlib/transforms.cml
 52dc2227a3c3668e ok src/stdlib/tree.cml
@@ -3485,7 +3485,6 @@ e11c76f0ec834ecd ok test/cases/modules/onnx/ort_struct_casts.cml
 1789a3bceeff0ef9 ok test/cases/modules/onnx/ort_time_axis.cml
 f9cd35def9e2d4f0 ok test/cases/modules/onnx/ort_train_dynamic.cml
 18fc33a46b7dcd0b ok test/cases/modules/onnx/pass_diagnostics.cml
-ae239929acdeb8db ok test/cases/modules/onnx/cc/backward_collect.cml
 404bc70f1d1f68c8 ok test/cases/modules/onnx/entry/constant.cml
 d04f88e11598b36c ok test/cases/modules/onnx/entry/effect.cml
 94d4d185157c9321 ok test/cases/modules/onnx/entry/forward.cml
@@ -4328,7 +4327,6 @@ eacbd96b93033049 ok test/cases/opt/inline/strategy_small_non_arm.cml
 f59f79bfee45de08 ok test/cases/opt/inline/value_ctrl_gate_anchor.cml
 b98855f00dd1b929 ok test/cases/opt/inline_cycle/seed23_fold_inline.cml
 c1080e8a199a2937 ok test/cases/opt/inline_cycle/seed23_fold_inline_within_call.cml
-c5f5c53a64ca6bc7 ok test/cases/opt/jit_compile/scalar_jit.cml
 b6898683ddb1b04f ok test/cases/opt/never_exit/exit_last.cml
 c646765f915a281e ok test/cases/opt/never_exit/fail_last.cml
 dcbe48847fec16db ok test/cases/opt/pass_function/cmlpass.cml
