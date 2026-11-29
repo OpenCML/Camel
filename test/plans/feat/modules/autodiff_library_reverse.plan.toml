@@ -206,3 +206,16 @@ expect_exit = 0
 expect_stdout_contains = ["append one library=56.0 twice library=56.0", "append_both_legs all_same=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.data_dependent_loop"
+desc = "The running example's case A under the library's `with_grad` against the engine's (`modules/onnx/ort_grad_loop.cml`): a struct weight with an open-rank tensor field, a tail recursion whose round count is data, and `v @ m.w`. The reverse loop carries the weight's cotangent as a sum that starts from a struct of zeros, and the open-rank member started at nothing, which left a hole in the loop's inputs and stopped the program in the encoder; it starts at the rank-zero zero now. The value (-0.07575157...) and the 3 x 3 gradient are the engine's on both backends, for `x` and for its negation (value 0.07575157...)."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_data_dependent_loop.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["value=-0.07575157284736633", "data_dependent_loop all_same=true"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000

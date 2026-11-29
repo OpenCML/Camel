@@ -1,0 +1,47 @@
+/**
+ * The gradient of a loop whose length depends on the data, through both legs: the paper's running
+ * example (`modules/onnx/ort_grad_loop.cml`, case A) -- a struct weight `m` with an open-rank tensor
+ * field, a tail recursion `iterate` whose round count is `int(sum(x * x) * 0.5)`, and the product `v @ m.w`
+ * of a vector with a matrix. The library's `with_grad` lifts the recursion as a loop, cuts it with a
+ * tape, and transposes the reverse loop; the sum the reverse loop carries for the weight's cotangent
+ * starts from a struct of zeros, and its open-rank member has no shape to start from but the rounds'
+ * own, so it starts at the rank-zero zero. Without that the reverse loop was built with a hole where the
+ * weight's accumulator belongs and the program stopped in the encoder.
+ *
+ * Both legs are compared on the value and on the 3 x 3 gradient, for an `x` that makes every round's
+ * sum positive and for its negation.
+ */
+import { with_grad as engine_with_grad } from autodiff
+import { abs, reshape, sum, tanh } from tensor
+import { with_grad } from vjp
+
+type P = { w: f32[...] }
+
+with <m: P>
+func iterate(i: int, n: int, v: f32[...]) => f32[...] {
+    return if i >= n then v else iterate<m>(i + 1, n, tanh(v @ m.w) + v * 0.5)
+}
+
+with <m: P>
+func loss(x: f32[...]) => float {
+    return float(sum(iterate<m>(0, int(float(sum(x * x)) * 0.5), x)))
+}
+
+func gap(a: f32[...], b: f32[...]) => float {
+    return float(sum(abs(a - b)))
+}
+
+func main() sync {
+    let w = reshape<[3, 3]>([0.3, -0.2, 0.1, 0.4, 0.25, -0.35, -0.15, 0.5, 0.2] as f32[])
+    let m = { w: w }
+    let x = [1.7, 1.5, -1.3] as f32[]
+    let y = [-1.7, -1.5, 1.3] as f32[]
+    let e = engine_with_grad(loss)<m>(x)
+    let l = with_grad(loss)<m>(x)
+    let e2 = engine_with_grad(loss)<m>(y)
+    let l2 = with_grad(loss)<m>(y)
+    println(`value={}`->format<l.0>)
+    println(`grad={}`->format<l.1.w>)
+    let off = abs(e.0 - l.0) + gap(e.1.w, l.1.w) + abs(e2.0 - l2.0) + gap(e2.1.w, l2.1.w)
+    println(`data_dependent_loop all_same={}`->format<off == 0.0>)
+}
