@@ -880,13 +880,15 @@ verify_script = '''
 # `state:get` reads a box, it does not write it, so design principles 3.3 makes it pure -- and the
 # order a read still owes is the footprint's, not the promise's: a read of a box some write reaches
 # must stay where the program put it. Today three different answers keep it, and the purity question
-# and the order question are two separate questions: the declaration layer still calls
-# `get` effectful, so the builder's
-# ordering walk sees it as an effect and lays the ORDER edge, and the arrangeable fact keeps the
-# node. The card after that one makes the declaration layer answer pure, and the card after *that*
-# makes the ordering walk ask the footprint instead of "is this an effect"
-# (`gir/builder_resources.cpp#Builder::orderEffectsOnOneResourceIn`). This entry is the ruler both of those must keep green: in every
-# one of these functions the box is written before it is read, so where the read stands is not free.
+# and the order question are two cards: the declaration layer still calls `get` effectful, so the
+# builder's ordering walk sees it as an effect and lays the ORDER edge, and the arrangeable fact
+# keeps the node. Both cards are told in
+# `internal/reports/2026-11-29-effect-fact-two-layers-and-the-order-edge-gap.cn.md`. The card after
+# that one makes the declaration layer answer pure, and the card after *that* makes the ordering walk
+# ask the footprint instead of "is this an effect"
+# (`gir/builder_resources.cpp#orderEffectsOnOneResourceIn`). This entry is the ruler both of those
+# must keep green: in every one of these functions the box is written before it is read, so where the
+# read stands is not free.
 #
 # The reading is the arrangeable fact's own census (`test::facts_compare`, one row per node kind and
 # operator): both `state:get` nodes of this program are kept, and a change that makes either free is
