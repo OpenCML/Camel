@@ -880,7 +880,18 @@ async function publish({ config, repo, tip, dir, out, names, promotion, children
         const there = listed.split(/\s+/)[0]
         if (there !== tip) throw new Error(`after the publish ${config.remote}/${config.develop} is ${there || 'unreadable'}, not the measured ${tip}`)
     }
-    updateJob(dir, { published: { sha: tip, recordCommit } })
+    // The record is what the next merge and the next promotion compare against, and they find it in
+    // the tree they read: a record left on a local branch is a promotion the next comparison never
+    // hears of, and every batch after it is held to an older table. The branch goes to the remote with
+    // the publish, for the merge seat to land on integration as a records-only merge; a failure here
+    // does not undo the publish, and is said, not swallowed.
+    const recordPush = await children.run(`git -C "${repo}" push ${config.remote} ${recordBranch}:refs/heads/${recordBranch}`, { label: 'publish-record', cwd: tree, env: publishEnv, limitSeconds: config.shortTimeout })
+    if (recordPush.error || recordPush.code !== 0) {
+        appendLog(dir, `[publish] develop is ${tip.slice(0, 12)}, but the record branch ${recordBranch} did not reach ${config.remote}: push it by hand and land it on integration`)
+    } else {
+        appendLog(dir, `[publish] record branch ${recordBranch} pushed; land it on integration as a records-only merge`)
+    }
+    updateJob(dir, { published: { sha: tip, recordCommit, recordBranch, recordPushed: !recordPush.error && recordPush.code === 0 } })
 }
 
 // ---------------------------------------------------------------- dispatch
