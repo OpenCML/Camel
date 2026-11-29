@@ -2,7 +2,7 @@ id = "compile.recursive_struct"
 order = 333
 tier = "fast"
 tags = ["feat", "compile", "types", "struct", "recursive", "gc"]
-desc = "A struct that mentions itself through an array (design principles 5.2): `type Node = { value: int, children: Node[] }` is one nominal type, the field holds the same type object, construction and reading work, path assignment through `children[i].value` keeps value semantics, and a live tree survives a moving collection because the collector traces the slot array with the element type `Node`."
+desc = "A struct that mentions itself through an array (design principles 5.2): `type Node = { value: int, children: Node[] }` is one nominal type, the field holds the same type object, construction and reading work, path assignment through `children[i].value` keeps value semantics, and a live tree survives a moving collection because the collector traces the slot array with the element type `Node`. The entries that run under `--gc-stress` or `--gc-check` are in the slow layer: they guard that no raw pointer is held across a safepoint while the collector moves objects."
 
 [[tests]]
 name = "recursive_struct.array"
@@ -31,6 +31,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "recursive_struct.array_gc_nvm"
+tier = "slow"
 desc = "The live tree is read after 32 temporary trees forced collections at NVM safepoints; `std::gc::verify` also checks the heap. The tree's values are unchanged, so the collector traced the `children` slot array and every moved Node it reaches."
 kind = "behavior"
 case = "../../../cases/compile/semantic/recursive_struct_array_gc.cml"
@@ -42,6 +43,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "recursive_struct.array_gc_fvm"
+tier = "slow"
 desc = "The same live tree across moving collections at FastVM call-boundary safepoints."
 kind = "behavior"
 case = "../../../cases/compile/semantic/recursive_struct_array_gc.cml"

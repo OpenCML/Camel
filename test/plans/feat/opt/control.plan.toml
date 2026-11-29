@@ -41,6 +41,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "control.test_pass_runs_when_named"
+tier = "slow"
 desc = "Writing a test pass's name on the command line is what runs it; no environment variable decides which passes exist."
 kind = "behavior"
 case = "../../../cases/opt/generic/control_chain.cml"

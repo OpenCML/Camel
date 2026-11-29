@@ -97,6 +97,7 @@ expect_stdout_starts_with = "1\n2\n"
 
 [[tests]]
 name = "dce_chained_division.camel_dce"
+tier = "slow"
 desc = "`opt::dce`, written in Camel, keeps `let r = 5 / z`: the division may fault, so it is no value a pass may drop, and `after` is not printed."
 case = "../../../cases/opt/fault_preservation/dce_chained_division.cml"
 args = ["${case}", "opt::dce", "${backend}"]
@@ -105,6 +106,7 @@ expect_stdout_starts_with = "before\n"
 
 [[tests]]
 name = "dce_chained_division.camel_dce_agrees_with_cpp"
+tier = "slow"
 desc = "The Camel sweep and the C++ sweep of the same program are the same run: the same exit code and the same stdout, the DivisionByZero located at the same place."
 kind = "differential"
 case = "../../../cases/opt/fault_preservation/dce_chained_division.cml"
@@ -115,6 +117,7 @@ compare_fields = ["exit_code", "stdout_normalized"]
 
 [[tests]]
 name = "chained_cast.camel_dce"
+tier = "slow"
 desc = "`opt::dce` keeps the unread checked conversion: `may_fault` answers true for the CAST whose conversion is checked, as `castMayFault` does for the C++ sweep."
 case = "../../../cases/opt/fault_preservation/chained_cast.cml"
 args = ["${case}", "opt::dce", "${backend}"]
@@ -123,6 +126,7 @@ expect_output_contains = ["conversion to 'f32[2, 3]' failed"]
 
 [[tests]]
 name = "chained_cast.camel_dce_agrees_with_cpp"
+tier = "slow"
 desc = "The two sweeps of the conversion program are the same run: the same exit code and the same stdout, the failed conversion located at the same place."
 kind = "differential"
 case = "../../../cases/opt/fault_preservation/chained_cast.cml"
@@ -149,6 +153,7 @@ expect_output_contains = ["Index 3 is out of range for the class dimension of on
 
 [[tests]]
 name = "one_hot_oob.camel_dce_agrees_with_cpp"
+tier = "slow"
 desc = "The two sweeps of the `one_hot` program are the same run: the same exit code and the same stdout, the out-of-range label located at the same place."
 kind = "differential"
 case = "../../../cases/modules/tensor/one_hot_oob.cml"

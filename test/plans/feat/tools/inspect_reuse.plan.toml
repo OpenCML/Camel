@@ -97,6 +97,7 @@ verify_script = '''
 
 [[tests]]
 name = "inspect.copies_does_not_carry_the_new_reading"
+tier = "slow"
 desc = "`camel inspect --copies` is unchanged by the new flag: its output holds no `REUSE` line, every line is still a `COPIES` update row, a graph summary or a `no-plan`, and the summaries still count exactly the rows printed. The two readings share a subject and answer different questions; the new one must not leak into the old one's output."
 case = "../../../cases/consistency/new_values/rebinding_loop.cml"
 args = ["inspect", "--copies", "${case}"]
@@ -125,6 +126,7 @@ verify_script = '''
 
 [[tests]]
 name = "inspect.reuse_and_copies_together"
+tier = "slow"
 desc = "A command line that asks for both readings answers both: the `COPIES` lines are exactly what `--copies` alone prints (same rows, same summary counts) and the `REUSE` lines are the new reading, so the two can be read side by side in one run."
 case = "../../../cases/consistency/new_values/rebinding_loop.cml"
 args = ["inspect", "--copies", "--reuse", "${case}"]

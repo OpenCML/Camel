@@ -105,6 +105,7 @@ assert(text === '121', JSON.stringify(text))
 
 [[tests]]
 name = "read_by.absent"
+tier = "slow"
 desc = "A tag whose `read_by` names a pass that is not in the pipeline is reported where it is written: at the use, and the message names the tag and the pass."
 kind = "behavior"
 case = "../../../cases/compile/tags/decl.cml"
@@ -115,6 +116,7 @@ expect_output_contains = ["SemanticDiag::TagHasNoReader", "The tag 'decl::readab
 
 [[tests]]
 name = "read_by.present"
+tier = "slow"
 desc = "With the pass `std::opt` named by `read_by` in the pipeline the warning is gone."
 kind = "behavior"
 case = "../../../cases/compile/tags/decl.cml"
@@ -447,6 +449,7 @@ assert(outer.chain.every((name, i) => inner.chain[i] === name) && inner.chain.le
 
 [[tests]]
 name = "placement.facts"
+tier = "slow"
 desc = "std::jgir shows the fact where each scope puts it: `body` regions of the tagged functions, Block regions of the tagged blocks (nested, with the parent chain), and `attrs` on the nodes written in a block; a function without a tag has no region fact."
 kind = "behavior"
 case = "../../../cases/compile/tags/placement.cml"
@@ -546,6 +549,7 @@ for (const line of [
 
 [[tests]]
 name = "independent.run"
+tier = "slow"
 desc = "A tagged function runs to the same result on the four back ends: the declaration is a fact, not a change of semantics. The value `main` returns (11) is written to the file -o names and gives no exit code."
 kind = "behavior"
 case = "../../../cases/compile/tags/independent.cml"

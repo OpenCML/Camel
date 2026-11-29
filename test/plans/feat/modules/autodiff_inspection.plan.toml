@@ -42,6 +42,7 @@ verify_script = '''
 
 [[tests]]
 name = "autodiff.open_input.macro.x2"
+tier = "slow"
 case = "../../../cases/modules/autodiff/collapse_runtime.cml"
 args = ["${case}","--arg","x=2","std::macro","${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
@@ -54,6 +55,7 @@ verify_script = '''
 
 [[tests]]
 name = "autodiff.open_input.macro.x3"
+tier = "slow"
 case = "../../../cases/modules/autodiff/collapse_runtime.cml"
 args = ["${case}","--arg","x=3","std::macro","${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
@@ -66,6 +68,7 @@ verify_script = '''
 
 [[tests]]
 name = "autodiff.open_input.macro.x-1"
+tier = "slow"
 case = "../../../cases/modules/autodiff/collapse_runtime.cml"
 args = ["${case}","--arg","x=-1","std::macro","${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
@@ -78,6 +81,7 @@ verify_script = '''
 
 [[tests]]
 name = "autodiff.open_input.opt.x2"
+tier = "slow"
 case = "../../../cases/modules/autodiff/collapse_runtime.cml"
 args = ["${case}","--arg","x=2","std::macro","std::opt","${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
@@ -90,6 +94,7 @@ verify_script = '''
 
 [[tests]]
 name = "autodiff.open_input.opt.x3"
+tier = "slow"
 case = "../../../cases/modules/autodiff/collapse_runtime.cml"
 args = ["${case}","--arg","x=3","std::macro","std::opt","${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
@@ -102,6 +107,7 @@ verify_script = '''
 
 [[tests]]
 name = "autodiff.open_input.opt.x-1"
+tier = "slow"
 case = "../../../cases/modules/autodiff/collapse_runtime.cml"
 args = ["${case}","--arg","x=-1","std::macro","std::opt","${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
@@ -143,6 +149,7 @@ verify_script = '''
 
 [[tests]]
 name = "autodiff.random_input.opt.graph"
+tier = "slow"
 case = "../../../cases/modules/autodiff/collapse_random.cml"
 args = ["${case}","std::macro","std::opt","std::jgir", "std::nop"]
 verify_script = '''
@@ -184,6 +191,7 @@ expect_stdout_contains = ["reshape_adjoint_shape [2.0, 4.0, 6.0, 8.0, 10.0, 12.0
 
 [[tests]]
 name = "autodiff.random_input.opt.results"
+tier = "slow"
 case = "../../../cases/modules/autodiff/collapse_random.cml"
 args = ["${case}","std::macro","std::opt","${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]

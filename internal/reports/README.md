@@ -5,13 +5,19 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：345 页（`<日期>-<主题>.cn.md`）
+## 索引：350 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
+| 2026-11-30 | [`2026-11-30-library-autodiff-coverage.cn`](2026-11-30-library-autodiff-coverage.cn.md) — 库里的求导能不能顶替引擎的 `with_grad`/`grad`：覆盖读数（2026-11-29 实测） |
+| 2026-11-30 | [`2026-11-30-load-class-what-the-classifier-can-and-cannot-see.cn`](2026-11-30-load-class-what-the-classifier-can-and-cannot-see.cn.md) — `load_class` 的检查器看得见什么、看不见什么 |
+| 2026-11-30 | [`2026-11-30-opt-cse-loses-pure.cn`](2026-11-30-opt-cse-loses-pure.cn.md) — `opt::cse` 把 `pure` 丢了：机制闭合不是原因闭合 |
 | 2026-11-30 | [`2026-11-30-refactor-audit.cn`](2026-11-30-refactor-audit.cn.md) — 重构进度核查（只读）：五条路线与六个缺口的完成标志读数，及下一步排序 |
+| 2026-11-30 | [`2026-11-30-rq1-matrix.cn`](2026-11-30-rq1-matrix.cn.md) — RQ1 矩阵（第一版）：进程内执行时间 |
 | 2026-11-30 | [`2026-11-30-runner-freeze.cn`](2026-11-30-runner-freeze.cn.md) — 测试运行器"冻结"诊断（2026-11-30） |
 | 2026-11-30 | [`2026-11-30-startup-profile.cn`](2026-11-30-startup-profile.cn.md) — Camel 编译器启动耗时剖析（2026-11-29 测，develop 顶 ea778b18ec 的 Release 构建） |
+| 2026-11-30 | [`2026-11-30-test-audit.cn`](2026-11-30-test-audit.cn.md) — 测试审计：快层 9,920 条怎么瘦 |
+| 2026-11-30 | [`2026-11-30-test-load.cn`](2026-11-30-test-load.cn.md) — 合并读数减负：慢例清单与合并批前后对比 |
 | 2026-11-29 | [`2026-11-29-a-finished-work-overtaken-by-a-ruling.cn`](2026-11-29-a-finished-work-overtaken-by-a-ruling.cn.md) — 一件做完了却没交回的活：在落后 149 笔之后，它的前提被尖端的一条书面判词推翻了 |
 | 2026-11-29 | [`2026-11-29-a-number-where-the-content-is.cn`](2026-11-29-a-number-where-the-content-is.cn.md) — 一个数站在内容的位置上：`test/tools/` 下比较类量具的编号键普查 |
 | 2026-11-29 | [`2026-11-29-a-printer-that-wrote-one-word-too-many.cn`](2026-11-29-a-printer-that-wrote-one-word-too-many.cn.md) — 一台多写了一个词的打印机 |
@@ -364,11 +370,12 @@
 - `pending-sum-axis-rank-1.cn.md` — 文件名里没有日期
 - `red-table-final-classification.cn.md` — 文件名里没有日期
 
-## 其余页：137 页（文件名不是 `<日期>-<主题>.cn.md`）
+## 其余页：138 页（文件名不是 `<日期>-<主题>.cn.md`）
 
 > 目录里的旧命名页。它们不在上面的两节里，但也不该只靠 `ls` 找，所以一并列出、不并入索引：
 > 索引的条数是 `.cn.md` 页数，这一节单独计数。
 
+- 2026-11-30 `2026-11-30-tonight-readings-index.md` — 今晚读数索引：未合 `lane/*` 一条一行
 - 2026-11-29 `2026-11-29-plan-citation-drift.md` — `file:line` in plan assertions: 324 citations, none statically wrong, nine stale when run
 - 2026-11-29 `2026-11-29-print-rerun-fidelity.md` — `std::cml` 打印→重跑：保真度实测账（2026-11-29）
 - 2026-11-29 `2026-11-29-printer-coverage-gaps.md` — `std::cml` 今天印不出来的构造：缺口清单（2026-11-29）

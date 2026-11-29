@@ -415,6 +415,7 @@ expect_stdout_exact = "1\n"
 
 [[tests]]
 name = "imports.order_root_order_selects_subtree"
+tier = "slow"
 desc = "The same two roots in the other order: pkg.helper comes from roots/two, so its own directory supplies 2. The -I order selects the subtree, and each library still reads its own directory."
 kind = "behavior"
 case = "../../../cases/compile/module_imports/import_order/roots_trap/main.cml"

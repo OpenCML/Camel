@@ -1,6 +1,6 @@
 id = "showcase_d4_mcts"
 order = 912
-tier = "fast"
+tier = "slow"
 tags = ["feat", "showcase", "d4", "mcts", "search", "recursion"]
 
 # The MCTS showcase (showcase/d4-mcts D4). The whole standard output is pinned at a stated

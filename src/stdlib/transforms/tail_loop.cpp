@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * The loop form of a tail-recursive function (`tail_loop.h`). The new graph is written with the same
- * copy `split` uses for the halves of a cut (`Half`): a region's nodes are copied from the function
- * with the parameters the loop carries seeded to the region's own ports, so the condition, the
- * step and the base case are the function's own nodes, not a second reading of them.
+ * The loop form of a tail-recursive function (`tail_loop.h`). The new graph is written with the
+ * same copy `split` uses for the halves of a cut (`Half`): a region's nodes are copied from the
+ * function with the parameters the loop carries seeded to the region's own ports, so the condition,
+ * the step and the base case are the function's own nodes, not a second reading of them.
  */
 
 #include "tail_loop.h"
@@ -68,7 +68,7 @@ TailLoop tailLoopOf(
     if (join == nullptr || join->kind != rt::GCNodeKind::Join) {
         return notRewritten("the result is not the Join of an `if`");
     }
-    const gc_node_ref_t branch = branchNodeOf(&function, exit);
+    const gc_node_ref_t branch   = branchNodeOf(&function, exit);
     const gc_node_ref_t selector = branchConditionOf(&function, exit);
     if (branch == rt::kInvalidNodeRef || selector == rt::kInvalidNodeRef) {
         return notRewritten("the result is not the Join of an `if`");
@@ -107,9 +107,10 @@ TailLoop tailLoopOf(
     const std::span<const gc_node_ref_t> normPorts = function.normPorts();
     const std::span<const gc_node_ref_t> passed    = function.normInputsOf(call);
     if (passed.size() != normPorts.size()) {
-        return notRewritten("the call passes a different number of arguments than the function takes");
+        return notRewritten(
+            "the call passes a different number of arguments than the function takes");
     }
-    const std::vector<gc_node_ref_t> withPorts = view.ports(camel::graph::PortGroup::Context);
+    const std::vector<gc_node_ref_t> withPorts      = view.ports(camel::graph::PortGroup::Context);
     const std::span<const gc_node_ref_t> withPassed = function.withInputsOf(call);
     if (withPassed.size() != withPorts.size()) {
         return notRewritten("the call passes a different `with` list than the function takes");
@@ -171,10 +172,10 @@ TailLoop tailLoopOf(
     Type *loopType = states.size() == 1 ? stateTypes.front()
                                         : static_cast<Type *>(TupleType::create(stateTypes));
     rt::GCLoopBody loopBody{};
-    loopBody.kind                = camel::core::LoopKind::While;
-    loopBody.iterableForm        = camel::core::LoopIterableForm::Array;
-    loopBody.collectionCount     = 0;
-    const gc_node_ref_t loop     = draft.addLoopNode(loopBody, loopType);
+    loopBody.kind            = camel::core::LoopKind::While;
+    loopBody.iterableForm    = camel::core::LoopIterableForm::Array;
+    loopBody.collectionCount = 0;
+    const gc_node_ref_t loop = draft.addLoopNode(loopBody, loopType);
 
     // The condition region: keeps going while the function would recurse.
     const uint32_t condRegion = draft.addRegion(rt::GCRegionKind::LoopCond, 0, loop, 0);
@@ -246,7 +247,8 @@ TailLoop tailLoopOf(
     const std::array<gc_node_ref_t, 3> loopWith{bodyResult, keepGoing, round};
     draft.setWithInputs(loop, std::span<const gc_node_ref_t>(loopWith.data(), loopWith.size()));
 
-    // After the loop: the other arm's value, with the parameters read as the state the loop ended in.
+    // After the loop: the other arm's value, with the parameters read as the state the loop ended
+    // in.
     Half afterHalf(draft, &function, program, false);
     copyInto(afterHalf);
     for (size_t at = 0; at < states.size(); ++at) {

@@ -32,6 +32,7 @@ tags = ["feat", "compile", "var", "gir", "autodiff"]
 
 [[tests]]
 name = "var.assignment_and_let_chain_are_one_graph"
+tier = "slow"
 desc = "An assignment to a `var` and the equivalent `let` chain have one canonical graph: `std::jgir canonical=true` prints the same bytes for the two writings of one gradient step, and so does the canonical output of the derivative (`std::macro std::jgir canonical=true`). The step's `var` chain folds into values, so both documents have no cell in either; a document with no cell proves nothing on its own about a `var` a fold cannot take out. Read the six entries below for the discriminating half."
 kind = "behavior"
 tool = "node"

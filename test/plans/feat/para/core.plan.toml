@@ -3,6 +3,9 @@ order = 350
 tier = "fast"
 tags = ["feat", "para"]
 
+# The entries that run under `--gc-stress` or `--gc-check` are in the slow layer: they guard that no raw
+# pointer is held across a safepoint while the collector moves objects.
+
 [[tests]]
 name = "bootstrap_medians"
 desc = "Checks PRL can execute repeated sample processing and parallel sort reductions coherently."
@@ -75,6 +78,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "unordered_foreach_smoke.prl"
+tier = "slow"
 desc = "Checks PRL accepts unordered_foreach and executes a side-effect-free compute workload."
 kind = "behavior"
 case = "../../../cases/para/core/unordered_foreach_smoke.cml"
@@ -117,6 +121,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "unordered_reduce_sum.prl"
+tier = "slow"
 desc = "Checks PRL accepts unordered_reduce and preserves the expected aggregate."
 kind = "behavior"
 case = "../../../cases/para/core/unordered_reduce_sum.cml"
@@ -192,6 +197,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "map_result_order.prl"
+tier = "slow"
 desc = "The result of map and filter is in element order under every scheduler, also when the element functions run concurrently and finish out of order. (The order of EFFECTS inside element functions under a parallel scheduler is not asserted: it is not defined.)"
 kind = "behavior"
 case = "../../../cases/para/core/map_result_order.cml"
@@ -230,6 +236,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "filter_keeps_all.prl"
+tier = "slow"
 desc = "filter keeps every element whose predicate holds, also when the predicates run concurrently: forty filters over 3000 elements, count and sum of the kept elements checked. (The verdicts were bits of one std::vector<bool>, and concurrent writes to neighbouring bits lost some.)"
 kind = "behavior"
 case = "../../../cases/para/core/filter_keeps_all.cml"
@@ -249,6 +256,7 @@ timeout_ms = 60000
 # every rendezvous times out. Nothing is timed.
 [[tests]]
 name = "concurrent_calls.nvm"
+tier = "slow"
 desc = "The reference back end walks one order, so the two calls run one after the other and neither meets a peer: the count is 0."
 kind = "behavior"
 case = "../../../cases/para/core/concurrent_calls.cml"
@@ -368,6 +376,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "concurrent_alloc.prl_gc_stress"
+tier = "slow"
 desc = "The same under PRL with a collection forced at every safepoint and every 5 allocations, heap verified before and after: values in flight on one worker survive a collection started by another."
 kind = "behavior"
 case = "../../../cases/para/core/concurrent_alloc.cml"
@@ -387,6 +396,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "arm_reads_outer_value.opt_prl"
+tier = "slow"
 desc = "A branch arm that reads values computed outside the branch (through GATE nodes that execute nothing, after std::opt inlined a loop round) waits for them under PRL. The program is scalar, so the granularity rule would run it inline: std::prl fanout_all=true makes every unordered scope a task graph, which is what this test is about."
 kind = "behavior"
 case = "../../../cases/para/core/arm_reads_outer_value.cml"
@@ -403,6 +413,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "arm_reads_outer_value.opt_prl_t1"
+tier = "slow"
 desc = "The same with one worker: the order of the tasks of a graph then differs from the linear order without any concurrency."
 kind = "behavior"
 case = "../../../cases/para/core/arm_reads_outer_value.cml"
@@ -459,6 +470,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "recursion_too_deep.prl_evaluator"
+tier = "slow"
 desc = "The same program with the bytecode hand-off off (std::prl bytecode=false), so that the scheduler's own evaluator runs the recursion and every call nests on the native stack: it stops with MaxRecursionDepthExceeded when the stack of the thread is nearly full (the shared guard reserves space for reporting and fault unwinding on each platform) instead of a segmentation fault; depth(1000) printed before it, nothing after."
 kind = "negative"
 case = "../../../cases/para/core/recursion_too_deep.cml"
@@ -558,6 +570,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "map_chunks.nvm"
+tier = "slow"
 desc = "The reference output of map_chunks on the node VM: map, filter and unordered_foreach over arrays of thousands of elements with light, recursive and module-operator element functions, an empty and a one-element array."
 kind = "behavior"
 case = "../../../cases/para/core/map_chunks.cml"
@@ -612,6 +625,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "map_chunks.prl_gc_stress"
+tier = "slow"
 desc = "map_chunks under PRL with a verified major collection at every safepoint the scheduler polls: the chunks of several workers write into one result array while the collector moves it."
 kind = "behavior"
 case = "../../../cases/para/core/map_chunks.cml"
@@ -639,6 +653,7 @@ timeout_ms = 120000
 # ends print 82 and read `created=1 counted=1 released=1 live=0 disposed=0`.
 [[tests]]
 name = "concurrent_readers_of_a_call_box"
+tier = "slow"
 desc = "Two readers of one box that a call made, with an operator that has an edge to neither: the plan holds the box at the call that made it and gives one reference back at each reader's own position, and all four back ends release it while the program runs (`created=1 counted=1 released=1 live=0 disposed=0`). Written with the rows moved to the next operator, all four read `released=0 live=1 disposed=1`."
 kind = "behavior"
 case = "../../../cases/para/core/concurrent_readers_of_a_call_box.cml"
@@ -686,6 +701,7 @@ assert(counts.disposed === 0, 'so the exit had nothing left to dispose: ' + line
 timeout_ms = 60000
 [[tests]]
 name = "closure_capture_gives_its_box_back"
+tier = "slow"
 desc = "A box a closure carries, in a program that keeps nothing: `test/cases/para/core/closure_capture_gives_its_box_back.cml` makes the box, captures it, reads it twice through the closure, and drops the closure when `main` returns. So the count has to come home while the program runs (`created=1 counted=1 released=1 live=0 disposed=0`) and not be left for the exit to dispose. This is the reading of `test/probe/refleak/fill_carries.cml` put where a gate reads it: the probe tier is named by no plan a lane reports, so a back end that keeps the box was a red that could live on the trunk and report green at every merge. It read `released=0 live=1 disposed=1` on `std::prl` and `released=1 live=0 disposed=0` on the other three when it was written."
 kind = "behavior"
 case = "../../../cases/para/core/closure_capture_gives_its_box_back.cml"

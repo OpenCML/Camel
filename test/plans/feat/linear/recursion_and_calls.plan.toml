@@ -181,6 +181,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "self_recursion_shapes.simplify.jit"
+tier = "slow"
 desc = "The same functions and values under std::macro std::opt on the JIT."
 kind = "behavior"
 case = "../../../cases/linear/jit/self_recursion_shapes.cml"

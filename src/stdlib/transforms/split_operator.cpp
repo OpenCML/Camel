@@ -131,9 +131,13 @@ slot_t splitKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     if (built.forward == nullptr || built.backward == nullptr) {
         if (!built.refusedSentence.empty()) {
             throw camel::core::error::RuntimeFault(
-                RuntimeDiag::RuntimeError, {built.refusedSentence}, "", nullptr,
+                RuntimeDiag::RuntimeError,
+                {built.refusedSentence},
+                "",
+                nullptr,
                 camel::core::error::ExecutionSiteHint{
-                    .cachedOrigin = built.refusedOrigin, .keepRaiseSite = true});
+                    .cachedOrigin  = built.refusedOrigin,
+                    .keepRaiseSite = true});
         }
         if (built.refusedOrigin == camel::source::kInvalidOriginId) {
             throwRuntimeFault(

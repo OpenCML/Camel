@@ -53,6 +53,7 @@ args = ["${case}", "std::opt", "${backend}"]
 
 [[tests]]
 name = "var_parameter.opt_twice"
+tier = "slow"
 case = "../../../cases/consistency/partial_application/var_parameter.cml"
 desc = "The same graph through the pass twice: the second round finds nothing left to splice and no fork to report. The context argument is a `Ref` handle (design principles 3.5; the carrier the case used before was refused at `add<t>`)."
 expect_stdout_exact = "1 3 6 6\n16 16\n"
@@ -62,6 +63,7 @@ args = ["${case}", "std::opt", "std::opt", "${backend}"]
 
 [[tests]]
 name = "var_parameter.opt_inline"
+tier = "slow"
 case = "../../../cases/consistency/partial_application/var_parameter.cml"
 desc = "`std::cxx::inline` alone splices the same bodies and writes the same chain. The context argument is a `Ref` handle (design principles 3.5; the carrier the case used before was refused at `add<t>`)."
 expect_stdout_exact = "1 3 6 6\n16 16\n"
@@ -93,6 +95,7 @@ args = ["${case}", "std::opt", "${backend}"]
 
 [[tests]]
 name = "tee_result_is_tuple.opt_twice"
+tier = "slow"
 case = "../../../cases/compile/stream/tee_result_is_tuple.cml"
 desc = "The same graph through the pass twice: the second round finds nothing left to splice and no fork to report."
 expect_stdout_exact = "6\n6\n"
@@ -102,6 +105,7 @@ args = ["${case}", "std::opt", "std::opt", "${backend}"]
 
 [[tests]]
 name = "tee_result_is_tuple.opt_inline"
+tier = "slow"
 case = "../../../cases/compile/stream/tee_result_is_tuple.cml"
 desc = "`std::cxx::inline` alone splices the same bodies and writes the same chain."
 expect_stdout_exact = "6\n6\n"
@@ -118,6 +122,7 @@ args = ["${case}", "std::cxx::inline", "${backend}"]
 
 [[tests]]
 name = "perf_fib_smoke.reference"
+tier = "slow"
 case = "../../../cases/linear/jit/perf_fib_smoke.cml"
 desc = "The timed helper's twenty rounds with nothing but the executor, and the summary line the case writes after them: the numbers are the measurement, the lines and the exit code are the behavior. The summary used to be dropped -- a bare `->println` statement whose value nobody takes -- and runs now, because a write to a resource outside the program is used by the region it is written in (design principles 3.1)."
 backends = ["nvm", "fvm", "jit", "prl"]
@@ -142,6 +147,7 @@ verify_script = """
 
 [[tests]]
 name = "perf_fib_smoke.opt"
+tier = "slow"
 case = "../../../cases/linear/jit/perf_fib_smoke.cml"
 desc = "`std::opt` inlines the closure the helper is given: the seal reports no fork, and the run still reports the twenty rounds, the summary line and exits 0."
 backends = ["nvm", "fvm", "jit", "prl"]

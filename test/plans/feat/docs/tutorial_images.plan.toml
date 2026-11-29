@@ -1,6 +1,6 @@
 id = "docs.tutorial_images"
 order = 921
-tier = "fast"
+tier = "slow"
 tags = ["feat", "docs", "tutorial"]
 desc = "Every picture in docs/tutorial/images is the graph this tree draws for the example beside it: the check re-dumps each example's graph and compares it with the DOT the picture was drawn from"
 

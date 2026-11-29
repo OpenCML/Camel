@@ -117,7 +117,11 @@ function runRunner(args, extraEnv = {}) {
     } else {
         widthTally.inherited += 1
     }
-    const proc = spawnSync(process.execPath, [runner, ...width, ...args], {
+    // The fixtures here are about the runner itself, and several of them are about one back end by name
+    // (the `.jit` and `.prl` copies of the back end matrix), so a child run reads every back end unless it
+    // says which it wants: the runner's own default is the one back end a run is usually about.
+    const backends = args.some((arg) => arg === '--backends' || arg.startsWith('--backends=')) ? [] : ['--backends', 'all']
+    const proc = spawnSync(process.execPath, [runner, ...width, ...backends, ...args], {
         encoding: 'utf8',
         cwd: repoRoot,
         env: { ...process.env, ...extraEnv },

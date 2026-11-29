@@ -1,5 +1,5 @@
 id = "probe.dpack5"
-tier = "fast"
+tier = "slow"
 tags = ["probe"]
 desc = "The five pack shapes after the `...` migration: each one must report a syntax error naming `...`, and never the semantic sentence it used to report."
 

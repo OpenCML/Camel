@@ -1,4 +1,5 @@
 id = "tools.selfchecks"
+tier = "slow"
 order = 919
 tags = ["feat", "tools", "selfcheck"]
 desc = "The tooling's own tests: every self-check under test/tools, internal/tools and scripts is started by this plan, and the ones a gate host cannot start skip with the reason on the line"
@@ -40,6 +41,7 @@ desc = "The tooling's own tests: every self-check under test/tools, internal/too
 
 [[tests]]
 name = "selfchecks.reading_normal"
+tier = "slow"
 desc = "Both directions of `normalizeReading`: under-normalising makes every comparison say changed, over-normalising makes two different failures one string. The file asserts its three cases and exits non-zero when either direction regresses."
 kind = "behavior"
 tool = "node"
@@ -52,6 +54,7 @@ timeout_ms = 120000
 
 [[tests]]
 name = "selfchecks.selection_docs_only"
+tier = "slow"
 desc = "A change that is only backlog rows and dated plan pages selects feat/docs_links and not the fast layer under another name, and no file of the change is left unmatched."
 kind = "behavior"
 tool = "node"
@@ -64,6 +67,7 @@ timeout_ms = 120000
 
 [[tests]]
 name = "selfchecks.build_report"
+tier = "slow"
 desc = "One build's steps and ccache counts are read off its own logs: only the lines after the build started count, link steps are summed apart from compile steps and the longest ones are named, a statistics log's hits and misses are counted, and a missing log prints `unread` rather than failing the report."
 kind = "behavior"
 tool = "node"
@@ -76,6 +80,7 @@ timeout_ms = 120000
 
 [[tests]]
 name = "selfchecks.built_sources"
+tier = "slow"
 desc = "A build input whose content changed since the last successful build is given the current time so the generator rebuilds what depends on it, even when the file arrived with an older time, and an input with unchanged content keeps its time."
 kind = "behavior"
 tool = "node"
@@ -104,6 +109,7 @@ timeout_ms = 240000
 
 [[tests]]
 name = "selfchecks.oversight_reload"
+tier = "slow"
 desc = "The oversight channel's reload: the state file is replaced on disk and the reader takes the newer version without restarting, and its own log is used rather than the one the session is writing."
 kind = "behavior"
 tool = "node"
@@ -116,6 +122,7 @@ timeout_ms = 120000
 
 [[tests]]
 name = "selfchecks.pass_scan"
+tier = "slow"
 desc = "The pass scanner's own checks: what it counts as a pass declaration, what it leaves alone, and the keep/stale verdicts it prints -- 19 checks, and the count is asserted so a scanner that stopped finding anything fails here."
 kind = "behavior"
 tool = "node"
@@ -128,6 +135,7 @@ timeout_ms = 120000
 
 [[tests]]
 name = "selfchecks.red_table_context"
+tier = "slow"
 desc = "The red table's header round trip, the changed-not-removed case for a name with spaces, fixed-versus-removed with and without a `--cases` inventory, and the two refusals (different `jobs`, quiet-versus-loaded host), CLI wiring included."
 kind = "behavior"
 tool = "node"
@@ -140,6 +148,7 @@ timeout_ms = 120000
 
 [[tests]]
 name = "selfchecks.process_traces"
+tier = "slow"
 desc = "`scripts/check-process-traces.mjs` reads four trees for process traces: a date or a hash that is data is not a trace, a trace in a test's name is refused where the name is written, `--list` prints the same lines and judges nothing while the same tree without the flag is refused, a listing of a tree that read nothing is still red, the GPU lane domain in the tiles compiler is refused on purpose, and a run that read nothing is red rather than green."
 kind = "behavior"
 tool = "node"
@@ -158,6 +167,7 @@ timeout_ms = 120000
 # refusal every push met while the call site was behind the checker's contract.
 [[tests]]
 name = "selfchecks.hook_checker_contract"
+tier = "slow"
 desc = "`.husky/pre-push` started over a throwaway repository: the checker is reached, it is told `--root` and the word is that repository's tree root, it accepts the invocation, and the push is not refused. The subject is the arguments the hook passes and not the text of either file; a copy with the tree name removed turns this red."
 kind = "behavior"
 tool = "node"
@@ -172,6 +182,7 @@ timeout_ms = 120000
 # 11 checks with nothing startable by a gate before this entry existed.
 [[tests]]
 name = "selfchecks.graph_readers"
+tier = "slow"
 desc = "`scripts/count-graph-readers.mjs --self-test`: the row it prints is read back, a run that printed nothing is zero rather than an error, and per-file counts are summed."
 kind = "behavior"
 tool = "node"
@@ -193,6 +204,7 @@ timeout_ms = 120000
 # Fast: 0.6 s on the workstation, 2026-11-25.
 [[tests]]
 name = "selfchecks.camel_remote_args"
+tier = "slow"
 desc = "`internal/tools/camel-remote-args.test.ps1`: the list parameters split on commas as `-Plan` already did, the `--only`/`--drop`/`--entry` words and the `-UpdateGolden` runner line are built from them, an `-AstOnly` that names no `.cml` of this tree is refused instead of selecting nothing on the host, every checker block of the real table names a script and reads no input, a table row without a script is refused by name, and no script-scope variable is a parameter under another spelling."
 kind = "behavior"
 tool = "node"
@@ -207,6 +219,7 @@ timeout_ms = 120000
 # Fast: 0.5 s.
 [[tests]]
 name = "selfchecks.camel_remote_fetch"
+tier = "slow"
 desc = "`internal/tools/camel-remote-fetch.test.ps1`: `-FetchFile -FromThisRun` names the run, decides what a suffix may name and where the fetched file lands, asks the host about that one run directory only, and refuses the spellings that would name a whole directory or a path outside the run."
 kind = "behavior"
 tool = "node"
@@ -221,6 +234,7 @@ timeout_ms = 120000
 # Fast: 15 s (two polls of one second and a grace of two, three times over).
 [[tests]]
 name = "selfchecks.camel_remote_orphan"
+tier = "slow"
 desc = "`internal/tools/camel-remote-orphan.test.ps1`: a plan run on the host ends, with every descendant (also one in its own session), when the process that started it is gone and logs why; one whose starter lives is not touched; the host copy of its stdout and stderr equals the stream, survives the stream's reader leaving, and keeps the newest 20 pairs."
 kind = "behavior"
 tool = "node"
@@ -235,6 +249,7 @@ timeout_ms = 120000
 # Fast: 0.6 s.
 [[tests]]
 name = "selfchecks.camel_remote_targets"
+tier = "slow"
 desc = "`internal/tools/camel-remote-targets.test.ps1`: the sentence a `-Plan` target is announced with before the push -- a directory, a plan file, the whole tree -- and the refusal of the whole tree, which used to be reported as a `--changed` failure the caller never asked for."
 kind = "behavior"
 tool = "node"
@@ -249,6 +264,7 @@ timeout_ms = 120000
 # Fast: 1.9 s.
 [[tests]]
 name = "selfchecks.run_registry"
+tier = "slow"
 desc = "`internal/tools/run-registry.test.ps1`: the registry's one write -- with no reader the compaction lands and keeps the newest lines plus the new row, and while a reader holds the file the compaction is dropped, reported and never thrown, with the old file whole and no temp file left."
 kind = "behavior"
 tool = "node"
@@ -401,6 +417,7 @@ timeout_ms = 300000
 # words it refuses in) is the half neither file shows alone.
 [[tests]]
 name = "selfchecks.promotion_record"
+tier = "slow"
 desc = "`test/tools/promotion-record.test.mjs`: `promotion-record.mjs` accepts a tip whose record sits above it and refuses the records that cannot answer which tip, which layer, what it was compared with or what its timeouts did; a tip this checkout does not carry is exit 2; and the real push hook refuses a develop push whose tip has no promotion record, in the words that name it."
 kind = "behavior"
 tool = "node"
@@ -472,6 +489,7 @@ timeout_ms = 300000
 # own sh over a throwaway repository.
 [[tests]]
 name = "selfchecks.integration_readings"
+tier = "slow"
 desc = "`test/tools/integration-readings.test.mjs`: the real push hook allows merges that all carry a Lane-Reading trailer (one of them docs-only), refuses a push in which one merge lacks it and names that merge, and still refuses a single-parent commit as a lane commit that went straight in."
 kind = "behavior"
 tool = "node"
@@ -487,6 +505,7 @@ timeout_ms = 120000
 # push to the build host is left alone.
 [[tests]]
 name = "selfchecks.push_working_branches"
+tier = "slow"
 desc = "`test/tools/push-working-branches.test.mjs`: the pre-push hook refuses lane/, b/ and archive refs sent to the project's remote (by ssh or https URL), allows deleting one there, and allows a staging push of a lane to the build host."
 kind = "behavior"
 tool = "node"
@@ -503,6 +522,7 @@ timeout_ms = 60000
 # already held is not charged to the push, and a push that only deletes a ref runs no checker.
 [[tests]]
 name = "selfchecks.push_trace_range"
+tier = "slow"
 desc = "`test/tools/push-trace-range.test.mjs`: the pre-push hook judges a push to the project's remote on the lines it adds, whether the push names the URL or a remote called gh or origin, catches a date of any year and a bare hash that names a commit, leaves a hex constant and a trace already in the tree alone, and runs no checker for a push that only deletes."
 kind = "behavior"
 tool = "node"
@@ -517,6 +537,7 @@ timeout_ms = 120000
 # development-slot verdict of `lanes-below`, run without the host.
 [[tests]]
 name = "selfchecks.oversight_binding"
+tier = "slow"
 desc = "`test/tools/oversight-binding.test.mjs`: children are classified by the binding table (by id or by name, no row is buffer), counted per slot, rebinding replaces a row, a row whose child is gone stays visible as stale, and `lanes-below` fires at 7 development slots running with buffer children present and stays quiet at 8."
 kind = "behavior"
 tool = "node"
@@ -575,6 +596,7 @@ timeout_ms = 180000
 # tool of its own.
 [[tests]]
 name = "selfchecks.host_tokens"
+tier = "slow"
 desc = "`internal/tools/host-tokens.sh self-test`: tokens are taken and given back per process, a crashed holder's tokens return to the pool, two takers that each want more than half the pool both finish one after the other, and the peak never exceeds the pool."
 kind = "behavior"
 tool = "node"
@@ -588,6 +610,7 @@ timeout_ms = 180000
 
 [[tests]]
 name = "selfchecks.backend_arg"
+tier = "slow"
 desc = "`test/tools/backend-arg.test.mjs`: an entry with `backends` whose own `args` leave out `${backend}` is refused at load, naming the plan and the entry, and an entry that keeps the default args or writes `${backend}` loads one test per back end."
 kind = "behavior"
 tool = "node"
@@ -600,6 +623,7 @@ timeout_ms = 120000
 
 [[tests]]
 name = "selfchecks.clang_format_pin"
+tier = "slow"
 desc = "`scripts/clang-format-pin.test.mjs`: the commit hook formats only the lines a change touched, passes one `--lines` range per changed region and none for a pure deletion, and leaves the file alone when the installed `clang-format` major version differs from the pinned one."
 kind = "behavior"
 tool = "node"
@@ -612,6 +636,7 @@ timeout_ms = 120000
 
 [[tests]]
 name = "selfchecks.git_bash"
+tier = "slow"
 desc = "`internal/tools/git-bash.test.ps1`: `git-bash.ps1` picks Git for Windows' `bash.exe` and never the WSL launcher under the system directory, whatever order the candidates or `PATH` come in."
 kind = "behavior"
 tool = "node"

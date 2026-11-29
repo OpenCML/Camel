@@ -1,0 +1,32 @@
+// A4 permute: the Are We Fast Yet permutation generator. `permute(v, k)` counts itself, then for k
+// above zero permutes the first k - 1 elements, and for each position i of them swaps it with the
+// last one, permutes again and swaps back. The printed number is the number of calls made over an
+// array of n elements: 8660 for the AWFY size of six.
+//
+// Run: camel a4_permute.cml std::fvm --arg n=9
+
+func swap(var v: int[], i: int, j: int) => int sync {
+    let t = v[i]
+    v[i] = v[j]
+    v[j] = t
+    return 0
+}
+
+func permute(var v: int[], k: int) => int sync {
+    return if k == 0 then 1 else {
+        let k1 = k - 1
+        let first = permute(v, k1)
+        let r = loop i = k1, total = first while i >= 0 do {
+            swap(v, k1, i)
+            let sub = permute(v, k1)
+            swap(v, k1, i)
+            (i - 1, total + sub)
+        }
+        1 + r.1
+    }
+}
+
+func main(n: int) sync {
+    var v: int[] = (0 .. n)->map<func (i: int) => int { 0 }>
+    println(permute(v, n))
+}

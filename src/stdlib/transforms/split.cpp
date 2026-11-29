@@ -1850,9 +1850,7 @@ ExitShape exitShapeOf(const rt::GCGraph *function, gc_node_ref_t exit, LoopCut &
                         const bool known = std::any_of(
                             cut.projections.begin(),
                             cut.projections.end(),
-                            [&one](const LoopProjection &held) {
-                                return held.node == one.node;
-                            });
+                            [&one](const LoopProjection &held) { return held.node == one.node; });
                         if (!known) {
                             cut.projections.push_back(one);
                         }

@@ -73,7 +73,7 @@
 
 id = "opt.second_pass"
 order = 342
-tier = "fast"
+tier = "slow"
 tags = ["feat", "opt", "perf"]
 
 [[tests]]

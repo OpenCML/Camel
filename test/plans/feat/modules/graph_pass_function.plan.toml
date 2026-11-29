@@ -55,6 +55,7 @@ expect_stdout_exact = "diff= 1\nedited(5)= 6\n"
 
 [[tests]]
 name = "a_query_of_a_draft_runs_before_the_commit_that_writes_it_prl"
+tier = "slow"
 desc = "The same program on the parallel scheduler: the order edge keeps the query before the commit, so the two readings are the ones the source wrote."
 case = "../../../cases/modules/graph_pass/read_edit_read.cml"
 args = ["${case}", "std::prl"]

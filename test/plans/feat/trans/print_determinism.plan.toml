@@ -1,6 +1,6 @@
 id = "trans.print_determinism"
 order = 343
-tier = "fast"
+tier = "slow"
 tags = ["feat", "trans", "dump", "determinism"]
 
 # The same input prints the same bytes: `std::gir` draws a node's order predecessors from the

@@ -89,8 +89,7 @@ gc_node_ref_t branchConditionOf(const rt::GCGraph *graph, gc_node_ref_t join);
 /// that calls it back -- and if so, fills `refusal` with the sentence and the call it stands at and
 /// prints the reading. False when `function` is not recursive.
 bool refuseRecursion(
-    const rt::GCGraph &function, const rt::Program &program, std::ostream &os,
-    SplitGraph &refusal);
+    const rt::GCGraph &function, const rt::Program &program, std::ostream &os, SplitGraph &refusal);
 
 /// The node's data inputs: its norm inputs followed by its with inputs, in order.
 std::vector<gc_node_ref_t> dataInputsOf(const camel::graph::GraphView &view, gc_node_ref_t ref);
@@ -1086,15 +1085,15 @@ struct LoopState {
     gc_node_ref_t bodyPort = rt::kInvalidNodeRef;
     gc_node_ref_t condPort = rt::kInvalidNodeRef;
     /// Whether the state is a pair. Everything below that names a tangent is meaningful only then.
-    bool paired            = false;
-    Type *valueType        = nullptr;
-    Type *tangentType      = nullptr;
+    bool paired       = false;
+    Type *valueType   = nullptr;
+    Type *tangentType = nullptr;
     /// The state's value and tangent as the body reads them: the two projections `jvp` wrote of the
     /// port, or the port itself for the value of a state that is not a pair. `condValue` is the
     /// value as the condition reads it (invalid when the condition does not read the state).
-    gc_node_ref_t bodyValue    = rt::kInvalidNodeRef;
-    gc_node_ref_t bodyTangent  = rt::kInvalidNodeRef;
-    gc_node_ref_t condValue    = rt::kInvalidNodeRef;
+    gc_node_ref_t bodyValue   = rt::kInvalidNodeRef;
+    gc_node_ref_t bodyTangent = rt::kInvalidNodeRef;
+    gc_node_ref_t condValue   = rt::kInvalidNodeRef;
     /// The two halves of what the loop starts the state from, and of what the body hands the next
     /// round, as the halves `jvp` wrote them.
     gc_node_ref_t initialValue   = rt::kInvalidNodeRef;
@@ -1119,8 +1118,8 @@ struct LoopCut {
     rt::GCLoopBody body{};
     uint32_t bodyRegion = 0;
     /// The condition region of a `while` and the node it ends in; 0 and invalid for a `for`.
-    uint32_t condRegion       = 0;
-    gc_node_ref_t condResult  = rt::kInvalidNodeRef;
+    uint32_t condRegion      = 0;
+    gc_node_ref_t condResult = rt::kInvalidNodeRef;
     /// The body region's first port when the loop iterates (a `for` loop has one): the round's
     /// element. Invalid for a `while`.
     gc_node_ref_t elementPort = rt::kInvalidNodeRef;
@@ -1165,7 +1164,8 @@ bool addCapturePorts(Half &half, const rt::GCGraph *function);
 /// The states a lifted loop carries, read off its body region (and its condition region): their
 /// ports, which of them are pairs, the two projections of each pair's port. False, with `why`,
 /// when the loop is not a loop `jvp` wrote.
-bool readLoopStates(const rt::GCGraph *function, gc_node_ref_t loop, LoopCut &cut, std::string &why);
+bool readLoopStates(
+    const rt::GCGraph *function, gc_node_ref_t loop, LoopCut &cut, std::string &why);
 
 /// Reads the loop the exit is, or says at the node why this loop is not the shape the cut handles.
 /// Every refusal here names what is missing rather than saying "not supported": a loop that is

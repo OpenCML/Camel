@@ -102,6 +102,7 @@ for (const g of graphs) {
 
 [[tests]]
 name = "cxx_isolation.fold.by_old_name"
+tier = "slow"
 desc = "The name the C++ fold had before the isolation, `std::opt::fold`, is not accepted: the isolation keeps no alias (author's rework, 2026-11-18), so the pipeline is refused as an unknown pass and the refusal names the name. The same program under the same dump pass, one word changed -- the reading differs from `by_cpp` in the only way a retired name can differ: it never runs."
 kind = "behavior"
 case = "../../../cases/opt/cxx_isolation/subject.cml"
@@ -123,6 +124,7 @@ if (/camel\.gir|"graphs"\s*:/.test(input.normalized.stdout)) {
 
 [[tests]]
 name = "cxx_isolation.cse.by_cpp"
+tier = "slow"
 desc = "The C++ common-subexpression elimination (`std::cxx::cse`) on the corpus whose expression is written twice over one value: the canonical document of the graph it leaves, the sweep reached its fixpoint, and the C++ and the Camel readings compared as documents."
 kind = "behavior"
 case = "../../../cases/opt/cxx_isolation/subject.cml"
@@ -158,6 +160,7 @@ for (const g of graphs) {
 
 [[tests]]
 name = "cxx_isolation.cse.by_camel"
+tier = "slow"
 desc = "The Camel common-subexpression elimination (`opt::cse`, stdlib/opt.cml) on the same graph, read the same way: the same graphs, nodes, operators and operands, the sweep reached its fixpoint."
 kind = "behavior"
 case = "../../../cases/opt/cxx_isolation/subject.cml"
@@ -370,6 +373,7 @@ compare_fields = ["exit_code", "stdout_normalized"]
 
 [[tests]]
 name = "cxx_isolation.algebra_display.by_cpp"
+tier = "slow"
 desc = "The same `single_x` run in the display document: the canonical document of the three graphs with the shape the entries above read -- no addition, one multiplication, neither coefficient."
 kind = "behavior"
 case = "../../../cases/opt/cxx_isolation/algebra_single_x.cml"
@@ -413,6 +417,7 @@ if (count(":op/mul_l") !== 1) {
 
 [[tests]]
 name = "cxx_isolation.algebra_display.by_camel"
+tier = "slow"
 desc = "The same Camel run in the display document, compared with the C++ one byte for byte: the two display documents are one document. That equality is the reading: a change to which graphs either implementation commits moves it."
 kind = "differential"
 case = "../../../cases/opt/cxx_isolation/algebra_single_x.cml"
@@ -430,6 +435,7 @@ compare_fields = ["exit_code", "stdout_normalized"]
 # comparison.
 [[tests]]
 name = "cxx_isolation.default_pipeline.by_default_name"
+tier = "slow"
 desc = "The default pipeline, run by the name a program writes -- `std::opt`, the word a program that asks for optimization by name uses -- prints a canonical document of the whole graph set in which no operation over constants is left. This is the reference `by_registered_name` is compared against; it asserts a canonical, non-empty document of five graphs because an empty run against an empty run compares equal, which is the trap the experiment's report names (internal/reports/2026-11-18-two-implementations-of-one-pass.md, section 4)."
 kind = "behavior"
 case = "../../../cases/opt/cxx_isolation/subject.cml"
@@ -464,6 +470,7 @@ for (const g of graphs) {
 
 [[tests]]
 name = "cxx_isolation.default_pipeline.by_registered_name"
+tier = "slow"
 desc = "The same pipeline under the name the isolation registered, `std::opt`: the canonical document is the one the default name printed, byte for byte -- same exit, same bytes, no normalizer. The rework deleted every old sub-pass name and kept `std::opt` alone, so this is the entry that says what it kept still runs the kernel rather than merely resolving to a name."
 kind = "differential"
 case = "../../../cases/opt/cxx_isolation/subject.cml"

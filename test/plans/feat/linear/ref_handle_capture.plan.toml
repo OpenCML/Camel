@@ -9,6 +9,9 @@ tags = ["feat", "linear", "var", "ref", "capture", "graph"]
 # cell should go -- was measured only on a probe under `internal/`, which no plan selects.
 # These two entries are the guard: one reads the graph the compiler builds, one runs the program.
 
+# The entries that run under `--gc-stress` or `--gc-check` are in the slow layer: they guard that no raw
+# pointer is held across a safepoint while the collector moves objects.
+
 [[tests]]
 name = "ref_handle_capture.graph"
 desc = "A `var` holding a `state::Ref` is a holder, not a cell: reading or writing the name from a closure's body captures the handle, so the graph builds no `:var/new` for either declaration and the port the closure captures carries a value (`Ref<int>`), not a cell (`var Ref<int>`). The program is translated with `std::jgir` and the document is read: zero `:var/new` and zero `:var/new/empty` nodes over every graph, and the two closures' capture tables hold exactly two ports, both named `box` and typed `Ref<int>`. The cell put back for either declaration fails this entry even when it still answers the right number. Pipeline: std::jgir."
@@ -57,6 +60,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "ref_handle_capture.runs"
+tier = "slow"
 desc = "The handle a closure captured is the box's handle: the read through the first closure answers the value `state::set` wrote (`5`), and the write through the second closure lands in the same box (`9`). `--gc-check foreign` reads the boxes at exit: two made, two released, none live and none missing, so a handle read after the cell that used to stand here was released is not what answers. Pipeline: default (no pass)."
 kind = "behavior"
 case = "../../../cases/linear/byref/ref_handle_capture.cml"

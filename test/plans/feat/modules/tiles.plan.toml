@@ -3,8 +3,12 @@ order = 367
 tier = "fast"
 tags = ["feat", "modules", "tiles"]
 
+# The entries that run under `--gc-stress` or `--gc-check` are in the slow layer: they guard that no raw
+# pointer is held across a safepoint while the collector moves objects.
+
 [[tests]]
 name = "compiled_region_fresh_inputs"
+tier = "slow"
 kind = "behavior"
 case = "../../../cases/modules/tiles/compiled_region.cml"
 args = ["--gc-stress", "safepoint=1,kind=minor", "--gc-check", "verify=both", "--devices", "cpu", "--gc", "kind=generational", "${case}", "tiles::test_outline_compiled", "${backend}"]
@@ -35,6 +39,7 @@ timeout_ms = 180000
 
 [[tests]]
 name = "compiled_region_tuple_and_embedded_axis"
+tier = "slow"
 kind = "behavior"
 case = "../../../cases/modules/tiles/region_execution.cml"
 args = ["--gc-stress", "safepoint=1,kind=minor", "--gc-check", "verify=both", "--devices", "cpu", "--gc", "kind=generational", "${case}", "tiles::test_outline_compiled", "${backend}"]
@@ -45,6 +50,7 @@ timeout_ms = 180000
 
 [[tests]]
 name = "compiled_region_parallel"
+tier = "slow"
 kind = "behavior"
 case = "../../../cases/modules/tiles/native_parallel.cml"
 args = ["--gc-stress", "safepoint=1,kind=minor", "--gc-check", "verify=both", "--devices", "cpu", "--gc", "kind=generational", "${case}", "tiles::test_outline_compiled", "std::prl bytecode=false"]
@@ -389,6 +395,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "host_resident_region_execution"
+tier = "slow"
 kind = "behavior"
 case = "../../../cases/modules/tiles/region_execution.cml"
 args = ["--gc-stress", "safepoint=1,kind=minor", "--gc-check", "verify=both", "--gc", "kind=generational", "${case}", "tiles::test_outline_host_resident", "${backend}"]
@@ -400,6 +407,7 @@ timeout_ms = 180000
 
 [[tests]]
 name = "outlined_region_execution"
+tier = "slow"
 kind = "behavior"
 case = "../../../cases/modules/tiles/region_execution.cml"
 args = ["--gc-stress", "safepoint=1,kind=minor", "--gc-check", "verify=both", "--gc", "kind=generational", "${case}", "tiles::test_outline", "${backend}"]
@@ -410,6 +418,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "native_region_invocation"
+tier = "slow"
 kind = "behavior"
 case = "../../../cases/modules/tiles/region_execution.cml"
 args = ["--gc-stress", "safepoint=1,kind=minor", "--gc-check", "verify=both", "--gc", "kind=generational", "${case}", "tiles::test_outline_native", "${backend}"]
@@ -420,6 +429,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "native_region_invocation.jit_hot"
+tier = "slow"
 kind = "behavior"
 case = "../../../cases/modules/tiles/region_execution.cml"
 args = ["--gc-stress", "safepoint=1,kind=minor", "--gc-check", "verify=both", "--gc", "kind=generational", "${case}", "tiles::test_outline_native", "std::jit hot_threshold=0"]
@@ -429,6 +439,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "host_resident_parallel"
+tier = "slow"
 kind = "behavior"
 case = "../../../cases/modules/tiles/native_parallel.cml"
 args = ["--gc-stress", "safepoint=1,kind=minor", "--gc-check", "verify=both", "--gc", "kind=generational", "${case}", "tiles::test_outline_host_resident", "std::prl bytecode=false"]
@@ -439,6 +450,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "native_parallel"
+tier = "slow"
 kind = "behavior"
 case = "../../../cases/modules/tiles/native_parallel.cml"
 args = ["--gc-stress", "safepoint=1,kind=minor", "--gc-check", "verify=both", "--gc", "kind=generational", "${case}", "tiles::test_outline_native", "std::prl"]
@@ -448,6 +460,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "native_parallel.scheduler"
+tier = "slow"
 kind = "behavior"
 case = "../../../cases/modules/tiles/native_parallel.cml"
 args = ["--gc-stress", "safepoint=1,kind=minor", "--gc-check", "verify=both", "--gc", "kind=generational", "${case}", "tiles::test_outline_native", "std::prl bytecode=false"]
@@ -457,6 +470,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "native_parallel.linear"
+tier = "slow"
 kind = "behavior"
 case = "../../../cases/modules/tiles/native_parallel.cml"
 args = ["--gc-stress", "safepoint=1,kind=minor", "--gc-check", "verify=both", "--gc", "kind=generational", "${case}", "tiles::test_outline_native", "std::prl linear=true"]
@@ -466,6 +480,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "gpu_preference.no_device"
+tier = "slow"
 kind = "behavior"
 case = "../../../cases/modules/tiles/gpu_fallback.cml"
 args = ["--gc-stress", "safepoint=1,kind=minor", "--gc-check", "verify=both", "--gc", "kind=generational", "${case}", "${backend}"]
@@ -786,6 +801,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "preferred_resident_execution"
+tier = "slow"
 kind = "behavior"
 case = "../../../cases/modules/tiles/region_execution.cml"
 args = ["--gc-stress", "safepoint=1,kind=minor", "--gc-check", "verify=both", "--gc", "kind=generational", "${case}", "tiles::test_outline_preferred", "${backend}"]
@@ -797,6 +813,7 @@ timeout_ms = 180000
 
 [[tests]]
 name = "public_region_pass"
+tier = "slow"
 kind = "behavior"
 case = "../../../cases/modules/tiles/public_pass.cml"
 args = ["--gc-stress", "safepoint=1,kind=minor", "--gc-check", "verify=both", "--gc", "kind=generational", "${case}", "tiles::compile", "${backend}"]

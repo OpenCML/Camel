@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * Recursion the cut does not enter, refused by name. A tail-recursive function is turned into a loop
- * when it is lifted (`tail_loop.h`), and the loop is what `split` cuts, so a lifted graph that still
- * calls itself, or calls a function that calls it back, is one the cut has no form for: the refusal
- * says which of the shapes it is and stands at the call that makes it recursive.
+ * Recursion the cut does not enter, refused by name. A tail-recursive function is turned into a
+ * loop when it is lifted (`tail_loop.h`), and the loop is what `split` cuts, so a lifted graph that
+ * still calls itself, or calls a function that calls it back, is one the cut has no form for: the
+ * refusal says which of the shapes it is and stands at the call that makes it recursive.
  */
 
 #include "refusal_readings.h"
@@ -176,7 +176,7 @@ bool refuseRecursion(
                     at        = selfCalls[j];
                     construct = "a tree of recursive calls";
                     sentence  = "transforms: split cannot cut '" + source +
-                               "': it calls itself more than once on one path";
+                                "': it calls itself more than once on one path";
                     break;
                 }
             }
@@ -185,27 +185,27 @@ bool refuseRecursion(
             construct = "a recursive call that is not the last thing its arm does";
             sentence  = "transforms: split cannot cut a recursion whose call is not in tail "
                         "position: '" +
-                       source + "' uses the result of '" + source +
-                       "(...)' after it returns; write the recursive call as the last thing its "
-                       "arm does";
+                        source + "' uses the result of '" + source +
+                        "(...)' after it returns; write the recursive call as the last thing its "
+                        "arm does";
         }
         if (construct.empty()) {
             construct = "a recursive call that was not rewritten into a loop";
             sentence  = "transforms: split cannot cut '" + source +
-                       "': its recursive call in tail position was not rewritten into a loop";
+                        "': its recursive call in tail position was not rewritten into a loop";
         }
     } else {
         for (const camel::graph::NodeRef ref : function.view().nodes()) {
             if (function.view().kindOf(ref) != camel::graph::NodeKind::Func) {
                 continue;
             }
-            const GraphId calleeId     = function.calleeIdOf(ref);
+            const GraphId calleeId    = function.calleeIdOf(ref);
             const rt::GCGraph *callee = rt::isValid(calleeId) ? program.graph(calleeId) : nullptr;
             if (callee != nullptr && reaches(*callee, function.id(), program)) {
                 at        = ref;
                 construct = "mutually recursive calls";
                 sentence  = "transforms: split cannot cut '" + source + "': it and '" +
-                           sourceNameOf(callee->name()) + "' call each other";
+                            sourceNameOf(callee->name()) + "' call each other";
                 break;
             }
         }
@@ -219,7 +219,8 @@ bool refuseRecursion(
             }
             const GraphId calleeId    = function.calleeIdOf(ref);
             const rt::GCGraph *callee = rt::isValid(calleeId) ? program.graph(calleeId) : nullptr;
-            if (callee != nullptr && callee != &function && reaches(*callee, callee->id(), program)) {
+            if (callee != nullptr && callee != &function &&
+                reaches(*callee, callee->id(), program)) {
                 return refuseRecursion(*callee, program, os, refusal);
             }
         }
@@ -228,8 +229,9 @@ bool refuseRecursion(
     refuseAt(refusal, function.view(), at, construct, sentence);
     refusal.refusedOrigin   = userOriginOf(function, at, program);
     refusal.refusedSentence = sentence;
-    os << "REINTERP split function=" << name << " skip=" << refusalCauseName(RefusalCause::Recursion)
-       << " construct=" << construct << '\n';
+    os << "REINTERP split function=" << name
+       << " skip=" << refusalCauseName(RefusalCause::Recursion) << " construct=" << construct
+       << '\n';
     noteRefusal(RefusalReading("split", name, RefusalCause::Recursion).atConstruct(construct));
     return true;
 }

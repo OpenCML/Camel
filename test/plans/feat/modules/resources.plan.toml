@@ -253,6 +253,7 @@ assert(pairs.length === 1, `every other pair: ${pairs.join(' | ')}`)
 
 [[tests]]
 name = "declared_resources"
+tier = "slow"
 desc = "`camel inspect --ops` shows the declared resources in each operator's semantics: the variable operators and the assignments (state, no external effect), the console, the file system and the generator (ambient, external)."
 kind = "behavior"
 case = "../../../cases/resources/effects.cml"

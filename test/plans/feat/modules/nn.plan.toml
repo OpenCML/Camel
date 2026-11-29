@@ -3,6 +3,9 @@ order = 361
 tier = "fast"
 tags = ["feat", "modules", "nn"]
 
+# The entries that run under `--gc-stress` or `--gc-check` are in the slow layer: they guard that no raw
+# pointer is held across a safepoint while the collector moves objects.
+
 [[tests]]
 name = "with_context_step_demo"
 desc = "Trains a with-context Linear model: with_grad through a with-context helper, then one functional sgd step."
@@ -165,6 +168,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "autoencoder.opt.tf"
+tier = "slow"
 desc = "autoencoder prints exactly what it prints under std::macro std::nvm when run as std::macro std::opt std::prl (this pipeline used to crash: the train loop's inlined arm read a tuple that was never computed)."
 kind = "differential"
 case = "../../../cases/modules/nn/autoencoder.cml"
@@ -177,6 +181,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "autoencoder.devirtualize_inline.nvm"
+tier = "slow"
 desc = "autoencoder prints exactly what it prints under std::macro std::nvm when run as std::macro std::cxx::devirtualize std::cxx::inline std::nvm (this pipeline used to crash: the train loop's inlined arm read a tuple that was never computed)."
 kind = "differential"
 case = "../../../cases/modules/nn/autoencoder.cml"
@@ -219,6 +224,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "tiny_rnn.opt.nvm"
+tier = "slow"
 desc = "tiny_rnn prints exactly what it prints under std::macro std::nvm when run as std::macro std::opt std::nvm (this pipeline used to crash: the train loop's inlined arm read a tuple that was never computed)."
 kind = "differential"
 case = "../../../cases/modules/nn/tiny_rnn.cml"
@@ -231,6 +237,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "tiny_rnn.opt.tf"
+tier = "slow"
 desc = "tiny_rnn prints exactly what it prints under std::macro std::nvm when run as std::macro std::opt std::prl (this pipeline used to crash: the train loop's inlined arm read a tuple that was never computed)."
 kind = "differential"
 case = "../../../cases/modules/nn/tiny_rnn.cml"
@@ -819,6 +826,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "siamese_shared_encoder.opt.nvm"
+tier = "slow"
 desc = "siamese_shared_encoder prints exactly what it prints under std::macro std::nvm when run as std::macro std::opt std::nvm (this pipeline used to crash: the train loop's inlined arm read a tuple that was never computed)."
 kind = "differential"
 case = "../../../cases/modules/nn/siamese_shared_encoder.cml"
@@ -858,6 +866,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "siamese_shared_encoder_gir"
+tier = "slow"
 desc = "Inspects the siamese gradient graph: the shared encoder forward runs twice per loss and the two branch gradients are summed."
 kind = "behavior"
 case = "../../../cases/modules/nn/siamese_shared_encoder.cml"
@@ -1033,6 +1042,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "autoencoder_fused"
+tier = "slow"
 desc = "Same as autoencoder, after tensor::fuse (fused ops must differentiate like the patterns they replace)."
 kind = "behavior"
 case = "../../../cases/modules/nn/autoencoder.cml"
@@ -1062,6 +1072,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "tiny_rnn_fused"
+tier = "slow"
 desc = "Same as tiny_rnn, after tensor::fuse (fused ops must differentiate like the patterns they replace)."
 kind = "behavior"
 case = "../../../cases/modules/nn/tiny_rnn.cml"
@@ -1092,6 +1103,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "softmax_classifier_fused"
+tier = "slow"
 desc = "Same as softmax_classifier, after tensor::fuse (fused ops must differentiate like the patterns they replace)."
 kind = "behavior"
 case = "../../../cases/modules/nn/softmax_classifier.cml"
@@ -1143,6 +1155,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "gru_lite_fused"
+tier = "slow"
 desc = "Same as gru_lite, after tensor::fuse (fused ops must differentiate like the patterns they replace)."
 kind = "behavior"
 case = "../../../cases/modules/nn/gru_lite.cml"
@@ -1174,6 +1187,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "svm.simplify.fvm"
+tier = "slow"
 desc = "Exercises a heavier tensor optimization example with SVM-style training and prediction; simplified, then run by FastVM."
 kind = "behavior"
 case = "../../../cases/modules/nn/svm.cml"
@@ -1184,6 +1198,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "svm.simplify.jit"
+tier = "slow"
 desc = "Exercises a heavier tensor optimization example with SVM-style training and prediction; simplified, then run by the JIT."
 kind = "behavior"
 case = "../../../cases/modules/nn/svm.cml"
@@ -1220,6 +1235,7 @@ tier = "slow"
 
 [[tests]]
 name = "residual_mlp.simplify.jit"
+tier = "slow"
 desc = "Trains a residual MLP struct model (nested Linear layers plus an int field) with sgd and adam over recursive train loops; simplified, then run by the JIT."
 kind = "behavior"
 case = "../../../cases/modules/nn/residual_mlp.cml"
@@ -1243,6 +1259,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "gru_lite_large_bytecode"
+tier = "slow"
 desc = "Same as gru_lite under a pipeline that specialises and simplifies before std::macro: the linked FastVM program has more than 65535 bytecode words, which the 16-bit call-target field used to truncate (crash, or zeros_like: RuntimeError). Run with safepoint poisoning (--gc-check poison), in which every safepoint moves every young object and overwrites where it was: a Program a transform keeps in C++ across one of those safepoints is a Program the collector does not trace, so the old addresses of its static values are left in the slots and the run aborts. The page is internal/reviews/2026-11-06-who-roots-a-program-a-pass-holds-while-a-call-runs.cn.md."
 kind = "behavior"
 case = "../../../cases/modules/nn/gru_lite.cml"
@@ -1274,6 +1291,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "residual_mlp_large_bytecode"
+tier = "slow"
 desc = "Same as residual_mlp under a pipeline whose linked FastVM program has jump targets beyond 65535 bytecode words (they were truncated to 16 bits: a crash, or subtract: Unsupported array element type). Run with safepoint poisoning, like gru_lite_large_bytecode and for the same reason: a Program a transform keeps in C++ was not a root, and the page is internal/reviews/2026-11-06-who-roots-a-program-a-pass-holds-while-a-call-runs.cn.md."
 kind = "behavior"
 case = "../../../cases/modules/nn/residual_mlp.cml"
@@ -1316,6 +1334,7 @@ timeout_ms = 16000
 
 [[tests]]
 name = "gru_lite_large_bytecode.gc_stress"
+tier = "slow"
 desc = "The ruler the rule asked for (internal/reviews/2026-11-06-who-roots-a-program-a-pass-holds-while-a-call-runs.cn.md, section 1): the gru_lite_large_bytecode pipeline under --gc-stress safepoint=1,kind=minor, with no poison. Every safepoint collects the young generation and moves what it holds, so a Program a transform keeps in C++ without a root leaves the old addresses of its static values in the slots: this run segfaulted (rc=139) until a C++ holder rooted its program through `camel::runtime::ProgramHold` (include/camel/runtime/graph.h#ProgramHold). It is the same defect the two poison entries above report, without needing the poison mode."
 kind = "behavior"
 case = "../../../cases/modules/nn/gru_lite.cml"

@@ -88,8 +88,8 @@ tests) or on one `[[tests]]` entry (an override), with the values `fast`, `slow`
   minutes (measured on a machine that other worktrees were using at the same time, so it
   took longer).
 - `slow` is the release gate's layer: the plan files `scripts/release-gate.mjs` names in
-  `SLOW_PLANS`. Read at `develop` `1b7b986117` on 2026-11-26, that list has **76 rows** and the
-  files it names hold **3,156 entries** -- 793 `slow`, 2,359 `fast` and 4 `milestone`;
+  `SLOW_PLANS`. Read from the tree, that list has **246 rows** and the
+  files it names hold **8,280 entries** -- 3,411 `slow`, 4,860 `fast` and 9 `milestone`;
   `scripts/plan-inventory.mjs#SLOW_PLANS` is the truth and those numbers are one reading of it, so
   read the list rather than these figures. The layer is started as **one command, not one plan
   after another**: `scripts/release-gate.mjs#slowArgv` is every named file, then `--jobs N`, and
@@ -110,7 +110,18 @@ tests) or on one `[[tests]]` entry (an override), with the values `fast`, `slow`
   of its own time (measured, never guessed -- see below), and the GPU tile plans. 2 s is the line
   because below it the case is cheaper than the bookkeeping around it, and above it a case that
   runs in every developer loop spends the loop's own budget: the fast layer's whole run is about
-  220 s for about 9,500 cases, so one case over 2 s is already a percent of it.
+  220 s for about 7,300 cases, so one case over 2 s is already a percent of it.
+- **What the slow layer also holds, and why.** Beyond the cases over 2 s, it holds the work that is large
+  but answers a question the developer loop does not ask each time: the corpus sweeps (one case per
+  file of `examples`, `tutorial_examples`, `exemplars`, `showcase_*`), the drivers that read the whole tree
+  (`docs_links`, `docs_headers`, `docs_ai_reference`, the plan and tool self-checks, the diagnostic
+  catalog, the stdlib registry), the timing readings, the entries marked `known_fail`, and the entries that
+  rerun a program under `--gc-stress` or `--gc-check` -- they guard that no raw pointer is held across a
+  safepoint while the collector moves objects, which only a collection-heavy run can show. A program that
+  one plan runs under three or more pass chains keeps its first two in the fast layer and the rest here. The
+  pack-spelling probes `probe/dpack` and `probe/dpack5` are here too: they are the only guard that the old
+  pack spelling is still refused. The back-end copies of a program stay in the fast layer; which of them a
+  merge runs is the runner's selection, not a layer.
 - **The slow layer's only whole plan is `gpu/tiles` (103 entries, and it needs devices): it cannot
   move into the fast layer** (103 of its 104 entries are in this layer). Its entries skip when the
   cards are busy (`tiles:available()`), so
@@ -878,6 +889,37 @@ the cost: `lib/rules/rules.cml` selects the whole `feat/opt` directory (the rewr
 any optimized result), which is 710 tests plus smoke; `lib/tiles/**` selects six plan files and
 the 87 GPU tests among them. Add a rule when a new subsystem gets a plan of its own; do not add a
 rule that maps every change to every plan.
+
+### Which Back Ends A Run Reads
+
+A case that runs over several back ends (`backends = [...]`, see "One Test On Several Back Ends") is one
+copy per back end, and the copies are meant to agree. Reading all of them every time is about half of the
+fast layer's cases, so the rule is:
+
+- A run reads **fvm**. `--backends <list>` (comma-separated) names the back ends of every entry that
+  expands instead: `--backends fvm,jit` starts `<name>.fvm` and `<name>.jit`; `--backends all` starts every
+  copy. A back end is also kept when one of the `_`-separated words of its name is listed (`jit` keeps
+  `inline_jit` and `jit_hot_threshold0`). The first back end that stays is the reference the others agree
+  with, so the comparison stays inside what ran. An entry without `backends` is not affected, and neither
+  is an entry none of whose back ends is listed (a case written for `prl` runs as written); the list
+  chooses among copies and does not delete a case. A lane's own run, with no option, is therefore fvm.
+- A **merge** reads what its batch touches: the plans `node scripts/test.js --changed --list` names for
+  the batch (whether or not the batch changes the build's inputs), on fvm plus each back end whose source
+  the batch changes (`node scripts/test.js --changed --list-backends`). The reading record
+  (`<git common dir>/camel-read/<sha>`) says `scope=selected`, the plans and the back ends.
+  `node scripts/merge-batch.mjs --whole` reads the whole fast layer on the same back ends and writes
+  `scope=whole`.
+- A **promotion** reads the whole fast layer on fvm plus the back ends whose source changed since the last
+  promotion (develop), and `node scripts/promote.mjs start --from-batch` reuses a merge's reading only when
+  its record says `scope=whole`; when the newest record says `selected`, the promotion reads the layer at
+  its own tip. A red the merge did not look for is found there, and a promotion that finds it is repeated
+  without the branch that caused it.
+- The **daily full run** passes `--backends all` (`-Backends all` to `camel-remote.ps1`).
+
+The back end to source map is the `backends` block of `test/plan-selection.json`, beside the rules that
+map sources to plans; the merge and promotion tools only ask the runner. To test one back end on purpose,
+run the plan with that back end named: `node scripts/test.js test/plans/feat/linear --backends jit`. A back
+end with no entry in the map is read only that way, or by the daily full run.
 
 ## Top-Level Plan Fields
 

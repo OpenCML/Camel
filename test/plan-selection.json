@@ -97,9 +97,9 @@
             "plans": ["feat/opt/inline_cycle.plan.toml"]
         },
         {
-            "comment": "The reduced programs of the archiving result adb67e081 (test/cases/opt/adb67e081): the reductions of the finder's report, kept unedited. Two plans run them, and both are named here: `feat/opt/adb67e081` holds the programs whose defect is still open (work owed, so its `fail` count is the debt) and `feat/compile/fold_arms` holds `rc05_seed104`, the one this lane fixed. The rules come first in this list, before the general ones: the directory rule for test/cases below mirrors the segments below test/cases and would look for `test/plans/feat/opt/adb67e081`, which is a plan file, so nothing would reach it.",
+            "comment": "The reduced programs of the archiving result adb67e081 (test/cases/opt/adb67e081): the reductions of the finder's report, kept unedited. Two plans run them, and both are named here: `feat/opt/e9` holds the programs whose defect is still open (work owed, so their `fail` count is the debt) and `feat/compile/fold_arms` holds `rc05_seed104`, the one that was fixed. The rule comes before the general ones: the directory rule for test/cases mirrors the segments below test/cases and would look for a plan named after this directory, which does not exist, so nothing would reach these programs.",
             "paths": ["test/cases/opt/adb67e081/"],
-            "plans": ["feat/opt/adb67e081.plan.toml", "feat/compile/fold_arms.plan.toml"]
+            "plans": ["feat/opt/e9.plan.toml", "feat/compile/fold_arms.plan.toml"]
         },
         {
             "comment": "The writing-freedom comparator: its case is the tool itself, so a change there selects the two plans that run it -- `feat/compile/var` (the `var`-to-SSA pair) and `feat/compile/chain` (what a `sync` block's chain carries). Both are fast, so the rule carries no layer. The tool also has a --group spelling reading, quoted in examples/case-study/README.md and not gated: it compares the case study's program with three writings of it that change no meaning, and two of the three differ today, which is a defect to report and not a red to keep.",
@@ -114,7 +114,7 @@
         {
             "comment": "The probe cases of the canonical pack spelling (test/cases/probe): the programs that must still be refused and the accepted twins written with the canonical spelling. They are named as file rules because the three plans sit in test/plans/probe/, which no directory under test/plans/feat mirrors, and a directory rule cannot name them: its plan path is looked up by the segments below test/cases/probe/, and these cases are directly in that directory, so the lookup has no segment to add and answers with no plan. Naming the three files is the rule the self-test asks for -- every plan under test/plans must be selected by a case path it names.",
             "paths": ["test/cases/probe/"],
-            "plans": ["probe/dpack.plan.toml", "probe/dpack5.plan.toml", "probe/dpack5ok.plan.toml"]
+            "plans": ["probe/dpack.plan.toml", "probe/dpack5.plan.toml"]
         },
         {
             "comment": "The counted-box probes of test/probe/refleak (call_box.cml, fill_carries.cml; ad44fca33). They are named as a file rule for the reason the test/cases/probe rule above gives -- a directory rule cannot reach a plan under test/plans/probe from a case path -- and theirs is the one directory in the tree that no rule named at all, which the self-test reports as a tracked file `--changed` can never run. The plan is `tier = \"debug\"`, so it is exempt from the reachability check and is never run by `--changed`; what the rule buys is that the two programs are not an unowned file.",
@@ -506,7 +506,7 @@
         },
         {
             "comment": "The command line itself: its parser and its diagnostic writer. Every case starts the program through this parser and reads what it wrote to standard output and standard error, so a change here reaches every plan, not a class of them -- the whole fast layer is the selection. A narrower union missed the cases that start with a subcommand (`check`, `inspect`) or pass an inspect option, which went red by the hundred. It comes before `src/tools/` (first match wins), which would otherwise name only feat/tools.",
-            "paths": ["src/tools/camel-cli/"],
+            "paths": ["src/tools/camel-cli/", "third_party/"],
             "plans": ["smoke", "feat"]
         },
         {
@@ -627,7 +627,7 @@
         {
             "comment": "Example programs and their recorded output.",
             "paths": ["examples/"],
-            "plans": ["feat/examples"]
+            "plans": ["feat/examples.plan.toml"]
         },
         {
             "comment": "The CPython binding of the runtime: the extension module links libcamel and is read by the Python binding plan, which drives it from an interpreter (the test skips where the extension was not built).",
@@ -680,8 +680,8 @@
             "plans": ["feat/docs_links.plan.toml"]
         },
         {
-            "comment": "The build definitions: every backend may be affected, so the smoke set and the runtime plans.",
-            "paths": ["CMakeLists.txt", "cmake/"],
+            "comment": "The build definitions: every backend may be affected, so the smoke set and the runtime plans. conanfile.txt pins the packages the same build links.",
+            "paths": ["CMakeLists.txt", "conanfile.txt", "cmake/"],
             "plans": ["smoke", "feat/linear", "feat/para", "feat/modules"]
         },
         {
@@ -810,6 +810,15 @@
             "except": ["test/plans/perf/", "test/plans/feat/mm/gc.plan.toml", "test/plans/feat/mm/gc_collections.plan.toml", "test/plans/feat/mm/gc_elder_exhaustion.plan.toml", "test/plans/feat/mm/gc_root_window.plan.toml", "test/plans/feat/opt/progen.plan.toml", "test/plans/gpu/tiles_regions.plan.toml"]
         }
     ],
+    "backends": {
+        "comment": "The back ends a run reads when a merge reads only what a batch touched (`--backends` of the runner, `--changed --list-backends`). A case that runs over several back ends is one copy per back end; most of the copies agree with the first, so a run reads `fvm` (the `always` back ends) and adds one per source group the change touches; `--backends all` reads every back end, and the daily full run does. A case written for one back end that the list does not name runs as written. A back end whose name is made of words (`inline_jit`, `prl_fanout_all`, `jit_hot_threshold0`) is read whenever one of its words is listed. `sources` maps a back end to the source paths that implement it, as a prefix of the changed file the same way the rules above match; a back end with no entry is read only with `--backends all` or by a test written for it.",
+        "always": ["fvm"],
+        "sources": {
+            "jit": ["src/stdlib/std/fvm/jit/", "docs/technical/jit/"],
+            "prl": ["src/stdlib/std/prl/"],
+            "gir": ["src/stdlib/std/gir/", "src/stdlib/std/nop/"]
+        }
+    },
     "slowCaseOwners": {
         "comment": "Slow plans whose cases live in a directory a fast plan also uses. `ownCases` already keeps such a plan off the cases it does not run; this list records the cases it does run that a fast plan also runs, where the slow plan is therefore not the only owner of the changed path. The reason says why the slow plan must still run. The self-test derives the facts: it requires every entry to be a slow-cost plan (tier slow, a slow test, or a timeout of five minutes or more) that names at least one case a fast plan also names, so an entry that excuses nothing fails.",
         "entries": [

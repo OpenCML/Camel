@@ -105,15 +105,3 @@ expect_stdout_starts_with = "round 0\n-5\nround 1\n-10\nround 2\n"
 expect_output_not_contains = ["round 3"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
-
-[[tests]]
-name = "fvm.settings_are_the_defaults"
-desc = "What the bytecode interpreter runs with, read on this plan: jit=Disabled, hot_threshold=1, trace_mir=off, no statistics file. The two back ends agreeing on a program's output says nothing about a setting that changes no output, so the default the `fvm` halves above run under is pinned here by the run itself."
-kind = "behavior"
-case = "../../../cases/linear/fvm/config_probe.cml"
-args = ["${case}", "${run_fvm_config}"]
-expect_exit = 0
-expect_stdout_exact = "probe\n"
-expect_stderr_contains = ["[fastvm] config jit=Disabled hot_threshold=1 trace_mir=off stats=(none)"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 10000

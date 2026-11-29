@@ -1406,7 +1406,7 @@ bool liftGraph(
             for (size_t j = 0; copyHasPairs && j < stateCount; ++j) {
                 if (TupleType *statePair = pairOf(tuple->typeAt(j)); statePair != nullptr) {
                     const Type *held = static_cast<TupleType *>(exitCopyType)->typeAt(j);
-                    copyHasPairs     = held == statePair || statePair->equals(const_cast<Type *>(held));
+                    copyHasPairs = held == statePair || statePair->equals(const_cast<Type *>(held));
                 }
             }
             Type *liftedType = liftedLoopValueType(exitType, collectionCount, stateCount);
@@ -1417,7 +1417,8 @@ bool liftGraph(
             members.reserve(tuple->size());
             for (size_t j = 0; j < stateCount; ++j) {
                 // A state with no tangent space that the law has no lifted form for either -- the
-                // stream a loop over a range pulls from -- is not a value the lifted loop can carry.
+                // stream a loop over a range pulls from -- is not a value the lifted loop can
+                // carry.
                 if (pairOf(tuple->typeAt(j)) == nullptr &&
                     liftedShapeOf(tuple->typeAt(j)).type == nullptr) {
                     return rt::kInvalidNodeRef;
@@ -1817,13 +1818,13 @@ bool liftGraph(
         // the loop carries and nothing else, so each takes the same pair its body's port does and
         // the condition reads the value half through a projection of its own. A body's ports are
         // the round's element and the values it carries, and the front end can write them *after*
-        // the nodes that read them: a tuple state becomes one variable per component when the region is closed, so the
-        // port `s.0` reads can land past the `+` that reads it (measured: `:op/mul_d` at node 5
-        // reading port 11 in a body of five nodes). The walk is in node order (above), and a reader
-        // whose operand is not made yet refuses the whole lift -- a refusal that says "this
-        // function has no forward transform" about a body that is perfectly differentiable. The
-        // ports are therefore made here, the same "made before the walk" a join gets, and the
-        // walk's port case finds them and only wires them.
+        // the nodes that read them: a tuple state becomes one variable per component when the
+        // region is closed, so the port `s.0` reads can land past the `+` that reads it (measured:
+        // `:op/mul_d` at node 5 reading port 11 in a body of five nodes). The walk is in node order
+        // (above), and a reader whose operand is not made yet refuses the whole lift -- a refusal
+        // that says "this function has no forward transform" about a body that is perfectly
+        // differentiable. The ports are therefore made here, the same "made before the walk" a join
+        // gets, and the walk's port case finds them and only wires them.
         for (uint32_t region = 1; region < function.regionCount(); ++region) {
             const rt::GCRegion *part = function.region(region);
             if (part == nullptr || (part->kind != rt::GCRegionKind::LoopBody &&
@@ -2392,16 +2393,15 @@ bool liftGraph(
                 if (const rt::GCNode *loopFace = nodeOf(function, tuple);
                     loopFace != nullptr && loopFace->kind == rt::GCNodeKind::Loop) {
                     const auto *loopBody = nodeBodyOrNull<rt::GCLoopBody>(function, tuple);
-                    // A loop whose value has a pair as a whole -- every state has a tangent space, so
-                    // a struct or a tuple of floats -- is read through that pair below; only a value
-                    // that mixes states with and without one is read member by member here.
+                    // A loop whose value has a pair as a whole -- every state has a tangent space,
+                    // so a struct or a tuple of floats -- is read through that pair below; only a
+                    // value that mixes states with and without one is read member by member here.
                     if (loopBody != nullptr && pairOf(loopFace->dataType()) == nullptr &&
                         loopStateCountOf(tuple, *loopBody) + loopBody->collectionCount > 1 &&
                         tupleIndexed && node->dataType() != nullptr) {
                         TupleType *memberPair = pairOf(node->dataType());
-                        Type *memberType      = memberPair != nullptr
-                                                    ? static_cast<Type *>(memberPair)
-                                                    : node->dataType();
+                        Type *memberType = memberPair != nullptr ? static_cast<Type *>(memberPair)
+                                                                 : node->dataType();
                         const gc_node_ref_t member = draft.addAccsNode(memberType, read->place);
                         draft.setNormInputs(member, std::span<const gc_node_ref_t>(&source, 1));
                         copied[ref] = true;

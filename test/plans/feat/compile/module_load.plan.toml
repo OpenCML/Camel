@@ -136,6 +136,7 @@ expect_stdout_exact = "true true\n22 11\n(10, 11)\n"
 
 [[tests]]
 name = "load.mutual_check"
+tier = "slow"
 desc = "The same through `camel check`: no diagnostic."
 kind = "behavior"
 case = "../../../cases/compile/module_load/mutual.cml"

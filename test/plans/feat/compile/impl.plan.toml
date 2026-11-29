@@ -127,6 +127,7 @@ expect_stdout_exact = "kernel=42,2,0,1 body=42,2,0,1 diff=0,0,0,0\n"
 
 [[tests]]
 name = "impl.pass.optimizer.run"
+tier = "slow"
 desc = "`std::opt` (inline, devirtualize, specialize, fold, algebra, cse, dce, ctrl) over a program with both paths of `plus`: the direct call is the kernel OPER, the call through the function value is the body. The optimizer may inline the body call and must leave the kernel operator alone; both values stay 42."
 kind = "behavior"
 case = "../../../cases/compile/native/impl_pass_optimizer.cml"
@@ -173,6 +174,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "impl.agreement.gir"
+tier = "slow"
 desc = "`std::gir` shows the split of the same function: four `:op/add_l` OPERs from the direct calls, a `Function(graph=add)` value, four CALLs of it, and the body graph `add` with its two `:op/sub_l` nodes. There is no `FUNC` node: the kernel call is an operator and the body call is a call of the function value."
 kind = "behavior"
 case = "../../../cases/compile/native/impl_agreement.cml"
@@ -193,6 +195,7 @@ verify_script = """
 
 [[tests]]
 name = "impl.agreement.expansion"
+tier = "slow"
 desc = "`test::impl` reads Program::implBodies: the semantic body of the same function is retained as one graph marked body=yes, with the body's five nodes (two `:op/sub_l`) and none of the kernel's `:op/add_l`. The body is the graph a consumer that asks to look inside gets."
 kind = "behavior"
 case = "../../../cases/compile/native/impl_agreement.cml"
@@ -246,6 +249,7 @@ expect_stdout_exact = "kernel=42\n"
 
 [[tests]]
 name = "impl.cross_module.paths"
+tier = "slow"
 desc = "The direct cross-module call runs the kernel once and the retained body zero times: `std::profile` counts one `:op/add_l` and no `:op/sub_l`. A fix that ran the body on the direct call, or ran it twice, would move these counts."
 kind = "behavior"
 case = "../../../cases/compile/native/impl_cross_module.cml"
@@ -351,6 +355,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "impl.disagreement.gir"
+tier = "slow"
 desc = "`std::gir` of the wrong kernel: the direct call is one `:op/sub_l` OPER, and the body of the same function is the one `:op/add_l` in the `add` graph behind the function value. The builder checked the signature and accepted this kernel; only the differential comparison can see the difference."
 kind = "behavior"
 case = "../../../cases/compile/native/impl_disagreement.cml"
@@ -562,6 +567,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "impl.kernel_arms.structure"
+tier = "slow"
 desc = "The graph side of the same case: each `i32` call site is one OPER of its kernel's URI (`:op/add_i`, `:op/sub_i`), and each `int` call site is a call of a body graph, whose operators (`:op/sub_l` for `add`, `:op/add_l` for `flipped`) are the only body nodes the ordinary dump reaches. The `i32` instances' own body graphs are nested entries the dump skips, so no `:op/neg_i` appears: the instance's condition is answered where the instance is built, and a run-time choice or a widened kernel would move these counts."
 kind = "behavior"
 case = "../../../cases/compile/native/impl_kernel_arms.cml"

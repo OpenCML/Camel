@@ -38,6 +38,7 @@ assert(out === '1 2 2 | 11 11', `unexpected output: ${out}`)
 
 [[tests]]
 name = "exported.fvm"
+tier = "slow"
 desc = "An exported top-level var is one resource: the importing module reads it and assigns it, and the module's own function sees the same variable. Pipeline: fvm."
 kind = "behavior"
 case = "../../../cases/linear/toplevel_var/exported.cml"
@@ -52,6 +53,7 @@ assert(out === '1 2 2 | 11 11', `unexpected output: ${out}`)
 
 [[tests]]
 name = "exported.jit"
+tier = "slow"
 desc = "An exported top-level var is one resource: the importing module reads it and assigns it, and the module's own function sees the same variable. Pipeline: jit."
 kind = "behavior"
 case = "../../../cases/linear/toplevel_var/exported.cml"
@@ -66,6 +68,7 @@ assert(out === '1 2 2 | 11 11', `unexpected output: ${out}`)
 
 [[tests]]
 name = "exported.opt"
+tier = "slow"
 desc = "An exported top-level var is one resource: the importing module reads it and assigns it, and the module's own function sees the same variable. Pipeline: opt."
 kind = "behavior"
 case = "../../../cases/linear/toplevel_var/exported.cml"
@@ -80,6 +83,7 @@ assert(out === '1 2 2 | 11 11', `unexpected output: ${out}`)
 
 [[tests]]
 name = "exported.opt_jit"
+tier = "slow"
 desc = "An exported top-level var is one resource: the importing module reads it and assigns it, and the module's own function sees the same variable. Pipeline: opt_jit."
 kind = "behavior"
 case = "../../../cases/linear/toplevel_var/exported.cml"
@@ -122,6 +126,7 @@ assert(out === '1 2 3 | 3', `unexpected output: ${out}`)
 
 [[tests]]
 name = "counter.fvm"
+tier = "slow"
 desc = "A top-level var as a counter, with uses cnt on the function that writes it: three calls in written order, then the variable. Pipeline: fvm."
 kind = "behavior"
 case = "../../../cases/linear/toplevel_var/counter.cml"
@@ -136,6 +141,7 @@ assert(out === '1 2 3 | 3', `unexpected output: ${out}`)
 
 [[tests]]
 name = "counter.jit"
+tier = "slow"
 desc = "A top-level var as a counter, with uses cnt on the function that writes it: three calls in written order, then the variable. Pipeline: jit."
 kind = "behavior"
 case = "../../../cases/linear/toplevel_var/counter.cml"
@@ -150,6 +156,7 @@ assert(out === '1 2 3 | 3', `unexpected output: ${out}`)
 
 [[tests]]
 name = "counter.opt"
+tier = "slow"
 desc = "A top-level var as a counter, with uses cnt on the function that writes it: three calls in written order, then the variable. Pipeline: opt."
 kind = "behavior"
 case = "../../../cases/linear/toplevel_var/counter.cml"
@@ -164,6 +171,7 @@ assert(out === '1 2 3 | 3', `unexpected output: ${out}`)
 
 [[tests]]
 name = "counter.opt_jit"
+tier = "slow"
 desc = "A top-level var as a counter, with uses cnt on the function that writes it: three calls in written order, then the variable. Pipeline: opt_jit."
 kind = "behavior"
 case = "../../../cases/linear/toplevel_var/counter.cml"
@@ -206,6 +214,7 @@ assert(out === '105 | 106', `unexpected output: ${out}`)
 
 [[tests]]
 name = "initial_value.fvm"
+tier = "slow"
 desc = "The initial value of a top-level var is evaluated by dependency, before the first read, even when it names a let written after it. Pipeline: fvm."
 kind = "behavior"
 case = "../../../cases/linear/toplevel_var/initial_value.cml"
@@ -220,6 +229,7 @@ assert(out === '105 | 106', `unexpected output: ${out}`)
 
 [[tests]]
 name = "initial_value.jit"
+tier = "slow"
 desc = "The initial value of a top-level var is evaluated by dependency, before the first read, even when it names a let written after it. Pipeline: jit."
 kind = "behavior"
 case = "../../../cases/linear/toplevel_var/initial_value.cml"
@@ -234,6 +244,7 @@ assert(out === '105 | 106', `unexpected output: ${out}`)
 
 [[tests]]
 name = "initial_value.opt"
+tier = "slow"
 desc = "The initial value of a top-level var is evaluated by dependency, before the first read, even when it names a let written after it. Pipeline: opt."
 kind = "behavior"
 case = "../../../cases/linear/toplevel_var/initial_value.cml"
@@ -248,6 +259,7 @@ assert(out === '105 | 106', `unexpected output: ${out}`)
 
 [[tests]]
 name = "initial_value.opt_jit"
+tier = "slow"
 desc = "The initial value of a top-level var is evaluated by dependency, before the first read, even when it names a let written after it. Pipeline: opt_jit."
 kind = "behavior"
 case = "../../../cases/linear/toplevel_var/initial_value.cml"
@@ -290,6 +302,7 @@ assert(out === '100 110 | 120 120 | 250 | 1 2 | 10 11 | 1 2 | [1, 2, 2] | (2, 3,
 
 [[tests]]
 name = "argument_order.fvm"
+tier = "slow"
 desc = "Two uses of one resource in one expression are ordered as written: a read argument before a call that writes the variable sees the value from before it, for a top-level var, a `Ref` a closure writes (design principles 3.5: a closure captures a handle, not a name) and a var parameter. Pipeline: fvm."
 kind = "behavior"
 case = "../../../cases/linear/toplevel_var/argument_order.cml"
@@ -304,6 +317,7 @@ assert(out === '100 110 | 120 120 | 250 | 1 2 | 10 11 | 1 2 | [1, 2, 2] | (2, 3,
 
 [[tests]]
 name = "argument_order.jit"
+tier = "slow"
 desc = "Two uses of one resource in one expression are ordered as written: a read argument before a call that writes the variable sees the value from before it, for a top-level var, a `Ref` a closure writes (design principles 3.5: a closure captures a handle, not a name) and a var parameter. Pipeline: jit."
 kind = "behavior"
 case = "../../../cases/linear/toplevel_var/argument_order.cml"
@@ -318,6 +332,7 @@ assert(out === '100 110 | 120 120 | 250 | 1 2 | 10 11 | 1 2 | [1, 2, 2] | (2, 3,
 
 [[tests]]
 name = "argument_order.opt"
+tier = "slow"
 desc = "Two uses of one resource in one expression are ordered as written: a read argument before a call that writes the variable sees the value from before it, for a top-level var, a `Ref` a closure writes (design principles 3.5: a closure captures a handle, not a name) and a var parameter. Pipeline: opt."
 kind = "behavior"
 case = "../../../cases/linear/toplevel_var/argument_order.cml"
@@ -332,6 +347,7 @@ assert(out === '100 110 | 120 120 | 250 | 1 2 | 10 11 | 1 2 | [1, 2, 2] | (2, 3,
 
 [[tests]]
 name = "argument_order.opt_jit"
+tier = "slow"
 desc = "Two uses of one resource in one expression are ordered as written: a read argument before a call that writes the variable sees the value from before it, for a top-level var, a `Ref` a closure writes (design principles 3.5: a closure captures a handle, not a name) and a var parameter. Pipeline: opt_jit."
 kind = "behavior"
 case = "../../../cases/linear/toplevel_var/argument_order.cml"
@@ -374,6 +390,7 @@ assert(out === '5 | 0', `unexpected output: ${out}`)
 
 [[tests]]
 name = "unread_write.fvm"
+tier = "slow"
 desc = "A write in a function that is not a sync block, with nothing reading it, does not run. Pipeline: fvm."
 kind = "behavior"
 case = "../../../cases/linear/toplevel_var/unread_write.cml"
@@ -388,6 +405,7 @@ assert(out === '5 | 0', `unexpected output: ${out}`)
 
 [[tests]]
 name = "unread_write.jit"
+tier = "slow"
 desc = "A write in a function that is not a sync block, with nothing reading it, does not run. Pipeline: jit."
 kind = "behavior"
 case = "../../../cases/linear/toplevel_var/unread_write.cml"
@@ -402,6 +420,7 @@ assert(out === '5 | 0', `unexpected output: ${out}`)
 
 [[tests]]
 name = "unread_write.opt"
+tier = "slow"
 desc = "A write in a function that is not a sync block, with nothing reading it, does not run. Pipeline: opt."
 kind = "behavior"
 case = "../../../cases/linear/toplevel_var/unread_write.cml"
@@ -416,6 +435,7 @@ assert(out === '5 | 0', `unexpected output: ${out}`)
 
 [[tests]]
 name = "unread_write.opt_jit"
+tier = "slow"
 desc = "A write in a function that is not a sync block, with nothing reading it, does not run. Pipeline: opt_jit."
 kind = "behavior"
 case = "../../../cases/linear/toplevel_var/unread_write.cml"

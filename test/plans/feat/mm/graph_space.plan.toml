@@ -1,6 +1,6 @@
 id = "mm.graph_space"
 order = 373
-tier = "fast"
+tier = "slow"
 tags = ["feat", "mm", "gc", "graph_space"]
 desc = """
 The graph space holds the Programs and graph versions of the context, and the collector of
@@ -8,10 +8,12 @@ run-time values sweeps it: a Program is reached by the function values made in i
 the Programs that hold it, and what nothing reaches is freed. 4000 calls of grad build 4000
 gradient Programs (3 graphs each, about 12 MB if all were kept); with the graph space asked to
 collect at 1 MB the high-water mark of the space stays a small multiple of what is alive.
+The entries that run under `--gc-stress` or `--gc-check` are in the slow layer: they guard that no raw pointer is held across a safepoint while the collector moves objects.
 """
 
 [[tests]]
 name = "graph_space.grad_in_a_loop"
+tier = "slow"
 desc = "4000 gradients built at run time: the output is right, the collector ran, and the graph space never held more than 6 MB (it held all of them, 12.9 MB, when nothing was freed). Pipeline: std::nvm."
 kind = "behavior"
 case = "../../../cases/feat/mm/gc/graph_space_grad.cml"
@@ -34,6 +36,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "graph_space.grad_in_a_loop_fvm"
+tier = "slow"
 desc = "The same 4000 gradients under FastVM: the bytecode of a graph version the collector frees is given back and the next gradient is compiled into it, so the bytecode vector stays at about 11000 entries (all 4000 gradients kept would take more than 140000)."
 kind = "behavior"
 case = "../../../cases/feat/mm/gc/graph_space_grad.cml"
@@ -69,6 +72,7 @@ tier = "slow"
 
 [[tests]]
 name = "graph_space.encoded_graph_is_released"
+tier = "slow"
 desc = "test::graph_release: a pass that encodes a graph version (what a specialization does) and no program binds it does not leave it in the graph space. The version is a root graph with 20000 nodes more (about 560 KB); a collection while the pass runs keeps it, because the session that made it is still open. When the pass is over and no program bound it, the settle that ends the pass lets the next collection free it: the space it took is given back, and what the collector frees is the version itself, not only its chunks."
 kind = "behavior"
 case = "../../../cases/facts/two_functions.cml"
@@ -93,6 +97,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "graph_space.jit_entries_of_freed_versions"
+tier = "slow"
 desc = "The JIT compiles the graph of a run-time specialization the first time it is called and keeps the version it compiled for, by entry, so that the interpreter can find the graph of an entry. A version the collector frees has its entry erased (its address can be given to another graph, and the map would otherwise grow with every specialization). 4000 gradients are 12000 graph versions; with their entries kept it names 4000 versions (the JIT compiles lazily, once per version), with them erased only the versions alive at the end remain: 306. A build without the JIT prints no such line, and the check is skipped (the JIT is compiled on x86-64 only)."
 kind = "behavior"
 case = "../../../cases/feat/mm/gc/graph_space_grad.cml"

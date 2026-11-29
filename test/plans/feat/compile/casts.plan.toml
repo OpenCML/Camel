@@ -72,6 +72,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "same_type.jit"
+tier = "slow"
 desc = "Converting a value to its own type is legal and does nothing, for a primitive, a text, a complex number, an array, a tuple or a struct, written directly or through an alias, of a variable or of a literal; it used to be DynamicCastForbidden unless both sides were one type object (jit)"
 kind = "behavior"
 case = "../../../cases/compile/casts/same_type.cml"
@@ -105,6 +106,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "same_type.prl"
+tier = "slow"
 desc = "Converting a value to its own type is legal and does nothing, for a primitive, a text, a complex number, an array, a tuple or a struct, written directly or through an alias, of a variable or of a literal; it used to be DynamicCastForbidden unless both sides were one type object (prl)"
 kind = "behavior"
 case = "../../../cases/compile/casts/same_type.cml"
@@ -160,6 +162,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "cast_ends_at_the_type.jit"
+tier = "slow"
 desc = "A cast ends at the type: `+` and `^` written after `as int` are the operators of the expression, so `a as int + 1` is `(a as int) + 1` and the values are 5 and 16. The type operators the grammar reserved (`A & B`, `A \\ B`, `A + B`, `A ^ B`) are not in the language, so nothing else can be read there (jit)"
 kind = "behavior"
 case = "../../../cases/compile/casts/cast_ends_at_the_type.cml"
@@ -171,6 +174,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "cast_ends_at_the_type.prl"
+tier = "slow"
 desc = "A cast ends at the type: `+` and `^` written after `as int` are the operators of the expression, so `a as int + 1` is `(a as int) + 1` and the values are 5 and 16. The type operators the grammar reserved (`A & B`, `A \\ B`, `A + B`, `A ^ B`) are not in the language, so nothing else can be read there (prl)"
 kind = "behavior"
 case = "../../../cases/compile/casts/cast_ends_at_the_type.cml"

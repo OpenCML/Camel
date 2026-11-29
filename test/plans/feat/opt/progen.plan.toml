@@ -44,7 +44,7 @@ desc = "Seed 4 of `generate.VERSION` 9 through the cross matrix, alone: 41 cells
 kind = "behavior"
 # A reading on every run, not only when someone runs the milestone layer: measured at 5.4 s on
 # 2026-11-15, so it is in the fast layer while the batch it belongs to stays in the milestone one.
-tier = "fast"
+tier = "slow"
 tool = "python"
 case = "../../../tools/progen/progen.py"
 args = ["${case}", "--camel", "${camel}", "check", "--seeds", "4"]

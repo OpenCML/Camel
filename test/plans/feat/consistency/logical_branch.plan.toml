@@ -37,6 +37,7 @@ expect_stdout_starts_with = "a1\nfalse\nb1\nb2\nfalse\nc1\ntrue\nd1\nd2\ntrue\ne
 
 [[tests]]
 name = "logical_branch.short_circuit.simplify"
+tier = "slow"
 desc = "The same program through std::opt, std::fvm."
 kind = "behavior"
 case = "../../../cases/consistency/logical/short_circuit.cml"

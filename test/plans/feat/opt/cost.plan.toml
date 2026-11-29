@@ -84,6 +84,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "cost.nodes_ignores_the_record"
+tier = "slow"
 desc = "The positive control of the entry above: the same program, the same saturation, and `rewrite::extract cost=rules::nodes`, which counts nodes and reads no record. It keeps the division (3 against 5), so `halve` has one `:op/div_d` and no product, the division's own record states 8.0, and the program prints 4.0. Two cost functions on one program with two different answers is what makes the pair a reading; the same line twice would say only that an entry ran."
 kind = "behavior"
 case = "../../../cases/opt/cost/cost_choice.cml"

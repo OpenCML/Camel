@@ -2315,8 +2315,8 @@ void GraphDraftGroup::encode() {
         validateRuntimeGraphCalls(*program_, graphs.at(id));
     }
     // The commit checks of a session commit (effect and order, `commitViolation`), asked of a group
-    // the same way: every graph of a group is one the program has never held, so every node in it is
-    // one this edit made and the whole graph is what the two questions answer for. A graph a
+    // the same way: every graph of a group is one the program has never held, so every node in it
+    // is one this edit made and the whole graph is what the two questions answer for. A graph a
     // transform builds is published through here, and a transform that built a body reaching past
     // its own type, or two conflicting accesses nothing orders, would otherwise be published
     // without a question. Asked where a session asks its own (`draftDeliveryCheckEnabled`: on in a
