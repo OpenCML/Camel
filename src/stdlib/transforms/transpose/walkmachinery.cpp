@@ -132,6 +132,13 @@ gc_node_ref_t zeroOfCotangentType(WalkContext &ctx, const Type *primal, Type *ta
                 part = zeroOfCotangentType(ctx, memberType, memberSpace.space);
             }
             if (part == rt::kInvalidNodeRef) {
+                // A member that is an array of open rank has no shape to build its zero from, and the
+                // sum a loop carries across its rounds starts at the rank-zero zero for it: what the
+                // rounds contribute is the shape (`zeroOfOpenRankSum`), the same start a bare
+                // open-rank state or escape gets.
+                part = zeroOfOpenRankSum(*ctx.draft, memberSpace.space);
+            }
+            if (part == rt::kInvalidNodeRef) {
                 return rt::kInvalidNodeRef;
             }
             parts.push_back(part);
