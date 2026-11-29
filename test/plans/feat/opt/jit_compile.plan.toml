@@ -10,11 +10,11 @@ timeout_ms = 10000
 
 [[tests]]
 name = "tag_without_reader"
-desc = "A program writes `#jit` on a function and the pipeline holds no `jit::compile`: the run succeeds and warns once at the tag, so a tag that changed nothing is never silent. The value the program prints is unchanged (the tag is a declaration fact; nothing here claims the code was compiled). The list the message prints is the passes it can see a reader in (`pass.cpp`, the tagUses filter), empty while no module registers `jit::compile` a reader -- the remaining half of C8 -- so the assertion is the prefix that holds either way, not the list."
+desc = "A program writes `#jit` on a function and the pipeline holds no `jit::compile`: the run succeeds and warns once at the tag, so a tag that changed nothing is never silent. The value the program prints is unchanged (the tag is a declaration fact; nothing here claims the code was compiled). The message names the pass the declaration writes in `read_by` -- `pass.cpp` prints the declared names unfiltered, because they answer \"which pass should I add\", and only the passes a module registers as readers decide whether the tag was read -- and while no module in the build registers itself the reader it adds a note saying so."
 kind = "behavior"
 case = "../../../cases/opt/jit_compile/scalar_jit.cml"
 args = ["${case}"]
 expect_exit = 0
 expect_stdout_contains = ["49"]
 expect_diagnostic_name = "SemanticDiag::TagHasNoReader"
-expect_output_contains = ["SemanticDiag::TagHasNoReader", "The tag 'jit' is written, but none of the passes it names ("]
+expect_output_contains = ["SemanticDiag::TagHasNoReader", "The tag 'jit' is written, but none of the passes it names (jit::compile) is in the pipeline."]
