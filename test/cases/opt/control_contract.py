@@ -16,7 +16,10 @@ def run(source, *passes):
     return proc.stdout
 
 def export(source, *passes):
-    return json.loads(run(source, *passes, "std::jgir"))
+    # `std::jgir` is a translation pass: it prints the graph and hands it on, so without `std::nop`
+    # after it the run falls back to executing the program and the graph's JSON is followed by the
+    # program's own output.
+    return json.loads(run(source, *passes, "std::jgir", "std::nop"))
 
 def redundant(graph):
     kinds = {n["id"]: n["kind"] for n in graph["nodes"]}
@@ -45,7 +48,7 @@ raw = export(chain)
 assert all(not redundant(g) for g in raw["graphs"]), "compiler left a redundant control edge"
 assert any(n["kind"] == "GATE" for g in raw["graphs"] for n in g["nodes"])
 for pipeline in ([], ["std::cxx::inline"], ["std::opt"], ["std::cxx::order"]):
-    for backend in ("std::nvm", "std::fvm", "std::jit", "std::prl", "std::prl"):
+    for backend in ("std::nvm", "std::fvm", "std::jit", "std::prl"):
         assert run(chain, *pipeline, backend).split() == ["1", "2"]
 
 sample = CASES / "opt/inline/consecutive_sync_calls.cml"
@@ -64,7 +67,7 @@ for old, new in zip(before["graphs"], after["graphs"]):
     boundaries = {n["id"] for n in old["nodes"] if n["kind"] in ("BRCH", "JOIN")}
     boundary_edges = lambda g: [e for e in g["edges"] if e["source"] in boundaries or e["target"] in boundaries]
     assert boundary_edges(old) == boundary_edges(new), "branch boundary edges changed"
-for backend in ("std::nvm", "std::fvm", "std::jit", "std::prl", "std::prl"):
+for backend in ("std::nvm", "std::fvm", "std::jit", "std::prl"):
     assert run(branch, "std::cxx::inline", "std::cxx::order", backend).strip() == ""
 
 with tempfile.TemporaryDirectory() as folder:
