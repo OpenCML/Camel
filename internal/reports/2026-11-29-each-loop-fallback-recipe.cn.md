@@ -158,3 +158,21 @@ published 图里的 EACH 体区可能不在 `eachBodyRegionOf` 找的位置）�
 `test::each` 另一个入口还是直接用一个更小的 case。找到之后判据 ① 的两行就能贴出来：
 修前 `EACH_CALLEE_ACCEPTED`、修后 `EACH_CALLEE_REFUSED`（后者要靠把内核那 40 行临时拿掉再跑一次，
 `git checkout -- src/kernel/runtime/resources.cpp` 之外别动工作树）。
+
+## 9 判据 ① 的结果：**否证**（反例不区分修前修后）
+
+把内核那 40 行临时撤掉（`git checkout ba4290de39~1 -- src/kernel/runtime/resources.cpp`）后重跑，
+`test::each_node` 第三阶段**仍然**拒绝，且文案就是 `eachBodyWrite` 那一句
+（`…, in the body of an EACH …, writes (write console): the rounds of an EACH have no order against
+each other …`）⇒ **修前 `eachBodyWrite` 就看得见被调函数的写**。
+
+原因：`NodeAccessTable::of(ref)` 对 **Func 节点**不是空的——它顺着函数值把被调图的声明/足迹算进来
+（`resources.cpp:1590` 起的 Func/Call 分支）。所谓"看不到"只可能发生在**Call 穿过值**的节点上
+（那时只有签名、没有图），而这个 case 是直接 `Func`，所以从来不是假绿。
+
+⇒ 结论：`ba4290de39` 那 40 行**不改变任何可观测行为**（两处入口本来就同答），它是"第二个读法也同意"
+的加固，不是修一个缺陷。第三阶段这个测试**保留有意义**（它钉住"被调函数的写必须被拒"，并钉住两个
+入口同答），但**不能作为"修前/修后"的判据**——判据 ① 的"修前判非冲突"这句在事实面前不成立。
+
+**要你裁**：(甲) 保留这 40 行 + 这个测试（一致性护栏）；(乙) 撤掉那 40 行、只留测试；(丙) 全撤。
+我倾向 (甲)：读法一致本身有价值，且它现在不改变任何读数（`values.cml` 11 EACH + 1 LOOP、四层全绿）。

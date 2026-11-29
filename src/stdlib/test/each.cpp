@@ -451,7 +451,6 @@ EachNodeTestPass::apply(const camel::runtime::Program *program, std::ostream &os
                   "resource\n";
             os << "EACH_RESULT documents=" << (documents ? "ok" : "missing")
                << " refused=no position=no diag=no\n";
-            return published;
         } catch (const std::exception &error) {
             std::string message = error.what();
             std::string code;
@@ -482,8 +481,62 @@ EachNodeTestPass::apply(const camel::runtime::Program *program, std::ostream &os
             os << "EACH_RESULT documents=" << (documents ? "ok" : "missing")
                << " refused=yes position=" << (writeOrigin != 0 ? "yes" : "no")
                << " diag=" << (recorded ? "yes" : "no") << "\n";
+        }
+    }
+
+    // Phase three: a round that calls a function whose body writes. The call's own access list is
+    // empty -- a callee publishes its accesses on its own graph -- so a table read node by node
+    // cannot refuse this one; the commit reads the callee's footprint for the same judgment.
+    {
+        const GCGraph *callee = nullptr;
+        for (const GCGraph *candidate : program->graphs()) {
+            if (candidate == nullptr || candidate == program->root() ||
+                candidate == published->root() || candidate->funcType() == nullptr) {
+                continue;
+            }
+            const camel::runtime::GraphFootprint footprint =
+                camel::runtime::footprintOf(*program, candidate);
+            bool writes = footprint.external || !footprint.anyOf.empty();
+            for (const sem::ResourceAccess &access : footprint.accesses) {
+                writes = writes || access.mode != camel::core::sem::AccessMode::Read;
+            }
+            if (writes) {
+                callee = candidate;
+                break;
+            }
+        }
+        if (callee == nullptr) {
+            os << "EACH_CALLEE skip=no-function-that-writes\n";
             return published;
         }
+        os << "EACH_CALLEE found=" << callee->name() << " id=" << static_cast<int>(callee->id())
+           << "\n";
+        RuntimeGraphDraftSession session(context_, published);
+        auto &draft             = session.edit(published->root()).edit();
+        const uint32_t eachBody = eachBodyRegionOf(draft);
+        if (eachBody == kNoRegion) {
+            os << "EACH_CALLEE no-body-region-in-the-published-graph regions="
+               << draft.regionCount() << "\n";
+            return published;
+        }
+        os << "EACH_CALLEE body=" << eachBody << "\n";
+        draft.setInsertRegion(eachBody);
+        gc_node_ref_t call = kInvalidNodeRef;
+        try {
+            call = draft.addFuncNode(callee->id(), callee->funcType());
+        } catch (const std::exception &error) {
+            os << "EACH_CALLEE add-threw " << error.what() << "\n";
+            return published;
+        }
+        os << "EACH_CALLEE call=" << call << " callee=" << callee->name() << "\n";
+        try {
+            (void)session.commitChecked();
+            os << "EACH_CALLEE_ACCEPTED a commit took an EACH whose round calls a function that "
+                  "writes a shared resource\n";
+        } catch (const std::exception &error) {
+            os << "EACH_CALLEE_REFUSED " << error.what() << "\n";
+        }
+        return published;
     }
 }
 
