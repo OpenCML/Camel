@@ -381,10 +381,18 @@ node_handle_t Builder::fillNodeOf(
                 // node that says `:op/fill` and carries another count is refused here, where the
                 // node is built, rather than at execution.
                 const auto *signature = (*op)->funcType();
+                // What the node must carry is the call this builder meant, and that is a
+                // statement of the builder's own convention rather than of the declaration's
+                // parameter counts: the template and one operand per value, and the field order
+                // only when the caller stated one. The declaration's counts are not the same
+                // numbers -- a resolved `fill::<T, ...F>` counts the *pack* as one parameter even
+                // when no value is given, so an empty construction links one operand where the
+                // signature has a slot for the empty pack -- which is why this asks the builder's
+                // count and not the signature's (`values.size()` is the number of fields the call
+                // means, whatever the pack was instantiated as).
                 GUARD(
-                    signature != nullptr &&
-                        normInputsOf(node).size() == signature->normTypesCount() &&
-                        withInputsOf(node).size() == signature->withTypesCount(),
+                    signature != nullptr && normInputsOf(node).size() == 1 + values.size() &&
+                        withInputsOf(node).size() == (statesOrder ? slots.size() : 0),
                     std::format(
                         "a '{}' construction takes one operand per field and its field order as "
                         "with arguments, as its declaration says",
