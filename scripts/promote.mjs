@@ -33,15 +33,17 @@
  *   --from-batch            reuse the whole-fast-layer reading the merge seat took: from the tip, walk the
  *                           first-parent chain back (at most 50 commits) to the first commit that has
  *                           `<git common dir>/camel-read/<sha>.summary.json` and a record with
- *                           `plans=test/plans` and `new=0`. If nothing between that commit and the tip
+ *                           `scope=whole` and `new=0`. If nothing between that commit and the tip
  *                           changes a path the build or a plan reads (scripts/lib/reading-scope.mjs), the
  *                           reading stands for the tip; otherwise that commit becomes the tip. Its summary
  *                           stands in for the layer run (the completeness check and everything after are
- *                           unchanged; the record says `reading_source` and `reading_commit`). No such
- *                           commit: exit 2
+ *                           unchanged; the record says `reading_source` and `reading_commit`). A merge
+ *                           reading that says `scope=selected` (only the plans its batch touched) is
+ *                           not reused: when it is the newest, the layer is read at the tip. No merge
+ *                           reading at all: exit 2
  *   --repo <path>           the repository (default: the one this script is in)
  *   --state-dir <dir>       where jobs live; default `stateDir` of internal/tools/camel-gate.local.json
- *   --layer <command>       runs the whole fast layer in {worktree}; must leave {worktree}/test/results/fetched/<run>/summary.json
+ *   --layer <command>       runs the whole fast layer in {worktree} ({backends}: the back ends to read, comma-joined, or `all`); must leave {worktree}/test/results/fetched/<run>/summary.json
  *   --layer-timeout <s>     the layer command is ended with its whole tree after this long (default 7200)
  *   --short-timeout <s>     the same for the tree-maker, the cleanup and the publish command (default 600)
  *   --accept-missing <names>  comma-separated `plan/case` names that the previous reading had and
@@ -105,7 +107,7 @@ const SCRIPT_REPO = path.resolve(path.dirname(SCRIPT), '..')
 // `-NoGpuWatch`: the gpu observation never decides green or red, and with it the layer can wait up to
 // half an hour for a second slot after the plan itself has finished.
 const DEFAULT_LAYER =
-    'pwsh -NoProfile -File "{worktree}/internal/tools/camel-remote.ps1" -Path "{worktree}" -Plan test/plans -Tier fast -Jobs {jobs} -TokenClass funnel -NoGpuWatch -FetchFile summary.json -FromThisRun'
+    'pwsh -NoProfile -File "{worktree}/internal/tools/camel-remote.ps1" -Path "{worktree}" -Plan test/plans -Backends "{backends}" -Tier fast -Jobs {jobs} -TokenClass funnel -NoGpuWatch -FetchFile summary.json -FromThisRun'
 const DEFAULT_CLEANUP = 'pwsh -NoProfile -File "{worktree}/internal/tools/camel-remote.ps1" -Path "{worktree}" -Clean'
 const DEFAULT_TREE_MAKER =
     'pwsh -NoProfile -File "{repo}/internal/tools/new-worktree.ps1" -Path "{tree}" -Detach {sha} -FromCheckout "{repo}" -NoFetch {hooks}'
@@ -156,6 +158,26 @@ function git(repo, args, { allowFailure = false } = {}) {
     return run.stdout.replace(/\n+$/, '')
 }
 
+// The ssh command a push from `tree` would use (core.sshCommand, else plain ssh), told to refuse
+// rather than ask.
+function publishSshCommand(tree) {
+    const configured = git(tree, ['config', '--get', 'core.sshCommand'], { allowFailure: true }) || 'ssh'
+    return /BatchMode/i.test(configured) ? configured : `${configured} -o BatchMode=yes`
+}
+
+// Who the push reached the remote as, asked with the same ssh command the push used: a remote that
+// lets one account past a protected branch and refuses another reads the same to every other check
+// (both can fetch, both pass the hook), so a refused publish says which account it was. Answers
+// only for an ssh remote; anything else, or no answer within the limit, is left unsaid.
+function remoteIdentity(tree, remote, env) {
+    const url = git(tree, ['remote', 'get-url', remote], { allowFailure: true }) || ''
+    const host = (url.match(/^(?:ssh:\/\/)?([^@/:\s]+@[^/:\s]+)[:/]/) || [])[1]
+    if (!host || !env.GIT_SSH_COMMAND) return ''
+    const run = spawnSync(`${env.GIT_SSH_COMMAND} -T ${host}`, { shell: true, env, encoding: 'utf8', timeout: 20000 })
+    const lines = `${run.stderr || ''}\n${run.stdout || ''}`.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
+    return lines.find((line) => /^Hi |authenticated|Welcome/i.test(line)) || lines[0] || ''
+}
+
 function localSettings(repo) {
     try {
         return JSON.parse(fs.readFileSync(path.join(repo, 'internal', 'tools', 'camel-gate.local.json'), 'utf8'))
@@ -170,6 +192,31 @@ function stateRootOf(flags, repo) {
         fail(2, 'no state directory: pass --state-dir, or set `stateDir` in internal/tools/camel-gate.local.json')
     }
     return path.join(path.resolve(dir), 'promotion')
+}
+
+/**
+ * The back ends a promotion reads: the selection file's own answer for the files that changed since
+ * develop (the last promotion's tip) -- fvm, plus each back end whose source the range touches -- as a
+ * comma-joined list, or `all` when that answer cannot be had (a wider reading is never a wrong one).
+ * `backendsAt` is the tree to ask in; the list of files is written to `dir`.
+ */
+function backendsToRead({ repo, tree, dir, tip, remote, develop }) {
+    const base = git(repo, ['rev-parse', '--verify', '--quiet', `${remote}/${develop}^{commit}`], { allowFailure: true })
+    if (!base) return { list: null, text: 'all' }
+    const files = git(repo, ['diff', '--name-only', base, tip], { allowFailure: true })
+    if (files === null) return { list: null, text: 'all' }
+    const changed = path.join(dir, 'changed-since-develop.txt')
+    fs.writeFileSync(changed, `${files}\n`)
+    const run = spawnSync(process.execPath, [path.join(tree, 'scripts', 'test.js'), '--changed', '--changed-files', changed, '--list-backends'], { cwd: tree, encoding: 'utf8' })
+    if (run.error || run.status !== 0) return { list: null, text: 'all' }
+    const names = []
+    for (const raw of (run.stdout || '').split(/\r?\n/)) {
+        const line = raw.trim()
+        if (!line || line.startsWith('[')) continue
+        if (line.startsWith('(')) return { list: null, text: 'all' }
+        names.push(line)
+    }
+    return names.length > 0 ? { list: names, text: names.join(',') } : { list: null, text: 'all' }
 }
 
 function fill(template, values) {
@@ -258,9 +305,12 @@ function holderAlive(root) {
 const BATCH_WALK = 50
 
 /**
- * The newest commit on the first-parent chain from `tip` (at most BATCH_WALK commits) that the merge
- * seat read the whole fast layer at without a new red: it has `camel-read/<sha>.summary.json` in the
- * git common dir and its record says `plans=test/plans` and `new=0`. Null when there is none.
+ * The newest reading the merge seat left on the first-parent chain from `tip` (at most BATCH_WALK
+ * commits). A reading of the whole fast layer without a new red (`camel-read/<sha>.summary.json` in the
+ * git common dir and a record that says `scope=whole` and `new=0`) is returned as `{ sha, summary }`.
+ * A reading of only the plans a batch touched (`scope=selected`, or a record from before scopes were
+ * written) says nothing about the rest of the layer, so the walk stops there and returns
+ * `{ selected: sha }`: the promotion has to read the layer itself. Null when there is no record.
  */
 function findBatchReading(repo, tip) {
     const commonRaw = git(repo, ['rev-parse', '--git-common-dir'], { allowFailure: true })
@@ -269,14 +319,17 @@ function findBatchReading(repo, tip) {
     const chain = (git(repo, ['rev-list', '--first-parent', '-n', String(BATCH_WALK), tip], { allowFailure: true }) || '').split('\n').filter(Boolean)
     for (const sha of chain) {
         const summary = path.join(readDir, `${sha}.summary.json`)
-        if (!fs.existsSync(summary)) continue
         let record
         try {
             record = fs.readFileSync(path.join(readDir, sha), 'utf8').split(/\r?\n/)
         } catch {
             continue
         }
-        if (record.includes('plans=test/plans') && record.includes('new=0')) return { sha, summary }
+        if (record.includes('scope=whole') && record.includes('new=0') && fs.existsSync(summary)) {
+            const line = record.find((entry) => entry.startsWith('backends='))
+            return { sha, summary, backends: line ? line.slice('backends='.length).split(',').filter(Boolean) : null }
+        }
+        return { selected: sha }
     }
     return null
 }
@@ -298,10 +351,15 @@ function doStart(flags) {
     let batchReading = null
     if (flags['from-batch']) {
         batchReading = findBatchReading(repo, tip)
-        if (!batchReading) {
-            fail(2, `no merge-batch whole-layer reading was found within ${BATCH_WALK} commits of ${tip.slice(0, 12)} (first-parent); start without --from-batch`)
+        if (batchReading?.selected) {
+            say(`--from-batch: the newest merge reading (${batchReading.selected.slice(0, 12)}) read only the plans its batch touched, so the whole fast layer is read at the tip ${tip.slice(0, 12)}`)
+            batchReading = null
+        } else if (!batchReading) {
+            fail(2, `no merge-batch reading was found within ${BATCH_WALK} commits of ${tip.slice(0, 12)} (first-parent); start without --from-batch`)
         }
-        if (batchReading.sha === tip) {
+        if (!batchReading) {
+            // The layer is run at the tip below.
+        } else if (batchReading.sha === tip) {
             say(`--from-batch: the tip is ${tip.slice(0, 12)}, the commit the merge batch read the whole fast layer at; its reading is reused and the layer is not run`)
         } else {
             const changed = (git(repo, ['diff', '--name-only', batchReading.sha, tip], { allowFailure: true }) || '').split('\n').filter(Boolean)
@@ -596,6 +654,8 @@ async function runWorker(flags) {
         }
         const at = () => git(tree, ['rev-parse', 'HEAD'])
         if (at() !== tip) throw new Error(`the measuring tree is at ${at()}, not at the tip ${tip}`)
+        const reading = config.batchReading ? { list: config.batchReading.backends ?? null, text: 'the merge reading' } : backendsToRead({ repo, tree, dir, tip, remote: config.remote, develop: config.develop })
+        values.backends = reading.text
         let layer
         if (config.batchReading) {
             // The merge seat already read the whole fast layer at this commit: its summary stands in
@@ -642,8 +702,17 @@ async function runWorker(flags) {
         const accepted = new Set(config.acceptMissing || [])
         if (rows && previous?.cases) {
             const present = new Set(rows.map((row) => KEY(row.plan, row.test)))
+            // A case of one back end that this reading did not read is not missing from it: the list
+            // chose among the copies of an entry, and the copy it left out was read by the promotion that
+            // read every back end.
+            const unread = (key) => {
+                if (!reading.list) return false
+                const suffix = key.slice(key.lastIndexOf('.') + 1).split('_')
+                const known = ['nvm', 'fvm', 'jit', 'prl', 'gir', 'rgir']
+                return suffix.some((word) => known.includes(word)) && !suffix.some((word) => reading.list.includes(word))
+            }
             const absent = [...previous.cases]
-                .filter((key) => !present.has(key))
+                .filter((key) => !present.has(key) && !unread(key))
                 .map((key) => key.replace('\t', '/'))
                 .filter((name) => !accepted.has(name))
                 .sort()
@@ -833,27 +902,45 @@ async function publish({ config, repo, tip, dir, out, names, promotion, children
     // passphrase, a host key) cannot, and what it would have said goes to a console nobody has: the
     // push then fails with git's one line and no reason. BatchMode makes ssh refuse instead of ask,
     // on its own stderr, which the worker log keeps; a caller's own GIT_SSH_COMMAND is left alone.
-    const publishEnv = { ...process.env, GIT_SSH_COMMAND: process.env.GIT_SSH_COMMAND || 'ssh -o BatchMode=yes' }
+    // BatchMode is added to the ssh the tree would use anyway: GIT_SSH_COMMAND outranks
+    // core.sshCommand, so a bare 'ssh' here would replace the configured client, and with it the key
+    // or agent only that client reaches -- the push would then fail although a fetch from the same
+    // tree succeeds.
+    const publishEnv = { ...process.env, GIT_SSH_COMMAND: process.env.GIT_SSH_COMMAND || publishSshCommand(tree) }
     const logPath = path.join(dir, 'worker.log')
     const logStart = fs.existsSync(logPath) ? fs.statSync(logPath).size : 0
     const run = await children.run(fill(config.publishCommand, { ...values, worktree: tree, sha: tip }), { label: 'publish', cwd: tree, env: publishEnv, limitSeconds: config.shortTimeout })
     if (run.error || run.code !== 0) {
         // The failure names what the push itself printed, so the reason is in the error and not only
-        // in a log the reader has to know to open.
+        // in a log the reader has to know to open. The tail is long enough to hold the hook's lines
+        // and the remote's `remote:` lines after them: a protected branch refuses in those, and a
+        // short tail showed only the hook and git's closing line, which reads as the hook's refusal.
         let said = ''
         try {
-            said = fs.readFileSync(logPath, 'utf8').slice(logStart).trim().split(/\r?\n/).slice(-12).join('\n   ')
+            said = fs.readFileSync(logPath, 'utf8').slice(logStart).trim().split(/\r?\n/).slice(-40).join('\n   ')
         } catch {
             said = ''
         }
-        throw new Error(`the publish command ${run.error ? `could not run: ${run.error.message}` : `exited ${run.code}`}${said ? `; it printed:\n   ${said}` : ''}`)
+        const identity = remoteIdentity(tree, config.remote, publishEnv)
+        throw new Error(`the publish command ${run.error ? `could not run: ${run.error.message}` : `exited ${run.code}`}${identity ? `; it pushed as: ${identity}` : ''}${said ? `; it printed:\n   ${said}` : ''}`)
     }
     if (config.verifyPublish) {
         const listed = git(repo, ['ls-remote', config.remote, `refs/heads/${config.develop}`], { allowFailure: true }) || ''
         const there = listed.split(/\s+/)[0]
         if (there !== tip) throw new Error(`after the publish ${config.remote}/${config.develop} is ${there || 'unreadable'}, not the measured ${tip}`)
     }
-    updateJob(dir, { published: { sha: tip, recordCommit } })
+    // The record is what the next merge and the next promotion compare against, and they find it in
+    // the tree they read: a record left on a local branch is a promotion the next comparison never
+    // hears of, and every batch after it is held to an older table. The branch goes to the remote with
+    // the publish, for the merge seat to land on integration as a records-only merge; a failure here
+    // does not undo the publish, and is said, not swallowed.
+    const recordPush = await children.run(`git -C "${repo}" push ${config.remote} ${recordBranch}:refs/heads/${recordBranch}`, { label: 'publish-record', cwd: tree, env: publishEnv, limitSeconds: config.shortTimeout })
+    if (recordPush.error || recordPush.code !== 0) {
+        appendLog(dir, `[publish] develop is ${tip.slice(0, 12)}, but the record branch ${recordBranch} did not reach ${config.remote}: push it by hand and land it on integration`)
+    } else {
+        appendLog(dir, `[publish] record branch ${recordBranch} pushed; land it on integration as a records-only merge`)
+    }
+    updateJob(dir, { published: { sha: tip, recordCommit, recordBranch, recordPushed: !recordPush.error && recordPush.code === 0 } })
 }
 
 // ---------------------------------------------------------------- dispatch

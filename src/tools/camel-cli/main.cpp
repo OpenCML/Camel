@@ -37,6 +37,7 @@
 #include "camel/utils/phase_timer.h"
 #include "check.h"
 #include "config.h"
+#include "cpu_report.h"
 #include "diag_limit.h"
 #include "module_failures.h"
 #include "src/stdlib/std/gir/dot/graphviz.h"
@@ -1153,6 +1154,7 @@ int main(int argc, char *argv[]) {
     }
     camel::initialize();
     phase::enableFromEnvironment();
+    installCpuReport();
     // The command line is UTF-8 from here on: on Windows `wmain` is what receives it as UTF-16,
     // and the narrow `main` form is decoded in the process code page (see command_line.h).
     std::vector<std::string> arguments = camel::utils::utf8Arguments(argc, argv);

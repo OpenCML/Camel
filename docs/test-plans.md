@@ -890,6 +890,37 @@ any optimized result), which is 710 tests plus smoke; `lib/tiles/**` selects six
 the 87 GPU tests among them. Add a rule when a new subsystem gets a plan of its own; do not add a
 rule that maps every change to every plan.
 
+### Which Back Ends A Run Reads
+
+A case that runs over several back ends (`backends = [...]`, see "One Test On Several Back Ends") is one
+copy per back end, and the copies are meant to agree. Reading all of them every time is about half of the
+fast layer's cases, so the rule is:
+
+- A run reads **fvm**. `--backends <list>` (comma-separated) names the back ends of every entry that
+  expands instead: `--backends fvm,jit` starts `<name>.fvm` and `<name>.jit`; `--backends all` starts every
+  copy. A back end is also kept when one of the `_`-separated words of its name is listed (`jit` keeps
+  `inline_jit` and `jit_hot_threshold0`). The first back end that stays is the reference the others agree
+  with, so the comparison stays inside what ran. An entry without `backends` is not affected, and neither
+  is an entry none of whose back ends is listed (a case written for `prl` runs as written); the list
+  chooses among copies and does not delete a case. A lane's own run, with no option, is therefore fvm.
+- A **merge** reads what its batch touches: the plans `node scripts/test.js --changed --list` names for
+  the batch (whether or not the batch changes the build's inputs), on fvm plus each back end whose source
+  the batch changes (`node scripts/test.js --changed --list-backends`). The reading record
+  (`<git common dir>/camel-read/<sha>`) says `scope=selected`, the plans and the back ends.
+  `node scripts/merge-batch.mjs --whole` reads the whole fast layer on the same back ends and writes
+  `scope=whole`.
+- A **promotion** reads the whole fast layer on fvm plus the back ends whose source changed since the last
+  promotion (develop), and `node scripts/promote.mjs start --from-batch` reuses a merge's reading only when
+  its record says `scope=whole`; when the newest record says `selected`, the promotion reads the layer at
+  its own tip. A red the merge did not look for is found there, and a promotion that finds it is repeated
+  without the branch that caused it.
+- The **daily full run** passes `--backends all` (`-Backends all` to `camel-remote.ps1`).
+
+The back end to source map is the `backends` block of `test/plan-selection.json`, beside the rules that
+map sources to plans; the merge and promotion tools only ask the runner. To test one back end on purpose,
+run the plan with that back end named: `node scripts/test.js test/plans/feat/linear --backends jit`. A back
+end with no entry in the map is read only that way, or by the daily full run.
+
 ## Top-Level Plan Fields
 
 Each plan file may define:
