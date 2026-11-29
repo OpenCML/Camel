@@ -3122,3 +3122,5 @@ egionToGraph 全无），而 EACH 条件/体是当前图的 inline 区域。四�
 - **`task-519` 派给 `lane-parked-rebase`**：`with-args-match @ 31f7fed0bd` 悬挂提交，先判是否已进 integration（`git cherry`），未进才重开枝换底取读数。
 
 - **`D-1130-058`：`dm/autodiff-a7` 可入队（求导线只这一车）**：决策者已推 `ce0e9b732c`（已合进 `4bca2a6b1c`、`merge-tree` 干净；含 `vjp-correct`、`A4@4f97c7a394`、`A5` 第二批、库 `with_grad`(a3)、逐例对照脚本；AST 记录与覆盖表已在枝上重生成）；排在 `rq2-ablation` 之后。**起车硬要求：`ls-remote` 取最新尖**（他后面还会快进 #vjp 规则/#impl 体/一处段错误）+ `merge-tree` 现验（integration 现 `103b1af265`）。已知红 `transforms.transpose_loop_escape` 两条照旧对照；**新增判据**：`resnet*_vs_torch64` 三条若红，**先判超预算还是数值错**——超预算按负载处理、不当新红挡车，但要把耗时原文与当时 `[load]` 报我。落地后要：落地 sha 与来源尖、a7 最新逐例对照（98 同意/158 库拒绝/3 值不同 → 现应是 1 修正 + 2 待修）、新红判词与 `pushed`。
+
+- **`D-1130-059`：四条闲置车道现在就开，不等 05:00**（上主机走令牌池排队，全层日跑不挡车道）：`task-520` → `ssa-residue`（格 2）、`task-521` → `block-hash`（格 1）、`task-522` → `enter-shape`（格 4 程序形态跑通）、`task-523` → `misc`（格 5 C7 正例 1e-5 + 形状负例）。决策者今晚的裁定（`a7`、超线性、慢层清查）都在已有车道上、不占这四条；**格 7 问题页与审查等他 08:00 汇总一起看**；`prl` 第 3 步的时间数字留给工作站净场窗口。
