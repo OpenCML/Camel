@@ -574,7 +574,7 @@ cfd1905583789732 ok src/stdlib/para.cml
 ede160d4ddecebef ok src/stdlib/prelude.cml
 0a2356410c7e5b3c ok src/stdlib/process.cml
 8f9a9b5b4701c251 ok src/stdlib/pyplot.cml
-692ab627c3592a87 ok src/stdlib/python.cml
+541e8000d41e5e1a ok src/stdlib/python.cml
 eee0557e2c6bfe61 ok src/stdlib/random.cml
 4cbcac78fe2296ba ok src/stdlib/re.cml
 6e4c1b57943605d8 ok src/stdlib/rewrite.cml
@@ -4573,6 +4573,7 @@ b2d419f425c52b5c ok test/cases/para/core/concurrent_alloc.cml
 6c419a396e771236 ok test/cases/para/core/concurrent_calls.cml
 be462ea3bc83ce30 ok test/cases/para/core/concurrent_readers_of_a_call_box.cml
 d7f22273465854a0 ok test/cases/para/core/concurrent_recursion.cml
+b12935d53b5bfde3 ok test/cases/para/core/console_file_whole_writes.cml
 8f92e08e525666e9 ok test/cases/para/core/file_chunk_hash.cml
 b8aafd72754e5ce1 ok test/cases/para/core/filter_keeps_all.cml
 64dd722937c1a18f ok test/cases/para/core/map_chunks.cml
