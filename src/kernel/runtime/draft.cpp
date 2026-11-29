@@ -899,6 +899,7 @@ DraftNode *GraphDraft::createDecodedNode(
     draftNode->header.syncInputCount   = static_cast<gc_cnt_t>(syncInputs.size());
     draftNode->header.kind             = sourceNode->kind;
     draftNode->header.runtimeFlags     = sourceNode->flags;
+    draftNode->header.tangentArgs      = sourceNode->tangentArgs;
     draftNode->header.origin           = graph->nodeOrigin(sourceRef);
     draftNode->header.permissions      = graph->nodePermissions(sourceRef);
     draftNode->header.attrs            = graph->nodeAttrs(sourceRef);

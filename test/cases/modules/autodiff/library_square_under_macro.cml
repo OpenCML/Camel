@@ -1,0 +1,19 @@
+/**
+ * The library's `grad` of `x * x` expanded by `std::macro`. The product's law writes a call of a
+ * generic function (`laws::mul_tangent`) and records on it which arguments are tangents; the
+ * macro pass commits the graph between the cut and the transpose, and that record has to survive
+ * the commit, or the transpose reads the two captured values as tangents and asks for values the
+ * call does not carry ("the callee's transpose was built, but the parameter at position 4 reads a
+ * value this call does not carry").
+ */
+
+import { grad } from vjp
+
+with <x: float>
+func square() => float {
+    return x * x
+}
+
+func main() sync {
+    println(grad(square)<3.0>())
+}
