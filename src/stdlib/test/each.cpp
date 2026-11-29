@@ -2,25 +2,27 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * The EACH node's first three steps (the each-node cut): step 1 is the node
- * and its body region, step 2 the execution of both of its joins, step 3 the condition region a
- * comprehension's `if` becomes.
+ * The EACH node: the node and its body region, the execution of both of its joins, and the
+ * condition region a comprehension's `if` becomes.
  *
- * Nothing builds an EACH from a program yet: the comprehensions and the standard library that will
- * are later steps. So the model's one producer here is a test, and it works in the two steps a
- * publisher would. It drafts two nodes over one array of four integers -- one that collects the
- * rounds' results by position (`map`'s rule: `[x * 2 for x in xs]`) and one that keeps the results
- * whose condition holds (`[e for x in xs if c]`, of which `filter` is the case `e = x`), each with
- * a body region of kind `EachBody` whose ports are the round's element and index; the second has a
- * condition region of kind `EachCond` as well, whose ports are the same two and whose result is the
- * `if`. Both are committed, and then this pass reads two things off what the commit published:
+ * A front end produces one when a list comprehension is lowered to it (`--comprehension=each`,
+ * `ComprehensionLowering::Each`); this pass is the other producer and it drafts the node directly,
+ * so the three documents can be read back without a program that lowers to it. It works in the two
+ * steps a publisher would. It drafts two nodes over one array of four integers -- one that collects
+ * the rounds' results by position (`map`'s rule: `[x * 2 for x in xs]`) and one that keeps the
+ * results whose condition holds (`[e for x in xs if c]`, of which `filter` is the case `e = x`),
+ * each with a body region of kind `EachBody` whose ports are the round's element and index; the
+ * second has a condition region of kind `EachCond` as well, whose ports are the same two and whose
+ * result is the `if`. Both are committed, and then this pass reads two things off what the commit
+ * published:
  *
  *   EACH_JGIR / EACH_CANONICAL / EACH_DOT <the node's lines of the three documents>
  *
  * the three documents a reader compares, each with the EACH node in it; and, when a back end
  * follows this pass, the values the two repetitions produce, which the statements this pass adds
- * print. Step 2's reading is the program's own stdout: the collected array must be `[2, 4, 6, 8]`,
- * what `map(xs, x -> x * 2)` gives for `xs = [1, 2, 3, 4]`; step 3's is that the kept array is
+ * print. The `Position` join's reading is the program's own stdout: the collected array must be
+ * `[2, 4, 6, 8]`, what `map(xs, x -> x * 2)` gives for `xs = [1, 2, 3, 4]`; the `Keep` join's is
+ * that the kept array is
  * `[6, 8]` -- the results `2 * x` of the rounds whose `x > 2`, which is `[e for x in xs if x > 2]`
  * and *not* `[3, 4]`: what is kept is the round's result, not the element it stood for. The plan's
  * record of the two is printed with it, because a join with no path through the plan and a body
@@ -199,7 +201,7 @@ EachNodeTestPass::apply(const camel::runtime::Program *program, std::ostream &os
             draft.setNormInputs(each, std::span<const gc_node_ref_t>(&space, 1));
             const uint32_t body = draft.addRegion(GCRegionKind::EachBody, 0, each);
             // The condition region, for the join whose rounds are decided by an `if`: the case a
-            // comprehension with a condition compiles to (step 3).
+            // comprehension with a condition compiles to.
             const uint32_t cond =
                 keeps ? draft.addRegion(GCRegionKind::EachCond, 0, each) : kNoRegion;
             draft.setInsertRegion(body);
@@ -449,7 +451,6 @@ EachNodeTestPass::apply(const camel::runtime::Program *program, std::ostream &os
                   "resource\n";
             os << "EACH_RESULT documents=" << (documents ? "ok" : "missing")
                << " refused=no position=no diag=no\n";
-            return published;
         } catch (const std::exception &error) {
             std::string message = error.what();
             std::string code;
@@ -480,8 +481,62 @@ EachNodeTestPass::apply(const camel::runtime::Program *program, std::ostream &os
             os << "EACH_RESULT documents=" << (documents ? "ok" : "missing")
                << " refused=yes position=" << (writeOrigin != 0 ? "yes" : "no")
                << " diag=" << (recorded ? "yes" : "no") << "\n";
+        }
+    }
+
+    // Phase three: a round that calls a function whose body writes. The call's own access list is
+    // empty -- a callee publishes its accesses on its own graph -- so a table read node by node
+    // cannot refuse this one; the commit reads the callee's footprint for the same judgment.
+    {
+        const GCGraph *callee = nullptr;
+        for (const GCGraph *candidate : program->graphs()) {
+            if (candidate == nullptr || candidate == program->root() ||
+                candidate == published->root() || candidate->funcType() == nullptr) {
+                continue;
+            }
+            const camel::runtime::GraphFootprint footprint =
+                camel::runtime::footprintOf(*program, candidate);
+            bool writes = footprint.external || !footprint.anyOf.empty();
+            for (const sem::ResourceAccess &access : footprint.accesses) {
+                writes = writes || access.mode != camel::core::sem::AccessMode::Read;
+            }
+            if (writes) {
+                callee = candidate;
+                break;
+            }
+        }
+        if (callee == nullptr) {
+            os << "EACH_CALLEE skip=no-function-that-writes\n";
             return published;
         }
+        os << "EACH_CALLEE found=" << callee->name() << " id=" << static_cast<int>(callee->id())
+           << "\n";
+        RuntimeGraphDraftSession session(context_, published);
+        auto &draft             = session.edit(published->root()).edit();
+        const uint32_t eachBody = eachBodyRegionOf(draft);
+        if (eachBody == kNoRegion) {
+            os << "EACH_CALLEE no-body-region-in-the-published-graph regions="
+               << draft.regionCount() << "\n";
+            return published;
+        }
+        os << "EACH_CALLEE body=" << eachBody << "\n";
+        draft.setInsertRegion(eachBody);
+        gc_node_ref_t call = kInvalidNodeRef;
+        try {
+            call = draft.addFuncNode(callee->id(), callee->funcType());
+        } catch (const std::exception &error) {
+            os << "EACH_CALLEE add-threw " << error.what() << "\n";
+            return published;
+        }
+        os << "EACH_CALLEE call=" << call << " callee=" << callee->name() << "\n";
+        try {
+            (void)session.commitChecked();
+            os << "EACH_CALLEE_ACCEPTED a commit took an EACH whose round calls a function that "
+                  "writes a shared resource\n";
+        } catch (const std::exception &error) {
+            os << "EACH_CALLEE_REFUSED " << error.what() << "\n";
+        }
+        return published;
     }
 }
 

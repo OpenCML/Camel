@@ -2307,8 +2307,30 @@ std::optional<CommitViolation> orderIncomplete(
     return found;
 }
 
+/// Whether running `graph` writes anything: the accesses it publishes, and what it cannot name (a
+/// class it may touch any way, or the world outside the program). These are a function value's
+/// accesses, not the ones of the node that runs it -- that node's own list is empty.
+bool footprintWrites(const GraphFootprint &footprint) {
+    for (const sem::ResourceAccess &access : footprint.accesses) {
+        if (roundConflictsWithItself(access.mode)) {
+            return true;
+        }
+    }
+    return !footprint.anyOf.empty() || footprint.external;
+}
+
+/// The graph a node runs, when it runs one: a function value names its graph, a call through a
+/// value does not (only the clause of its type says what it reaches).
+const GCGraph *calleeGraphOf(const Program &program, const GCGraph &graph, gc_node_ref_t ref) {
+    const auto *node = graph.node(ref);
+    if (node == nullptr || node->kind != GCNodeKind::Func) {
+        return nullptr;
+    }
+    return program.calleeOf(graph, ref);
+}
+
 /// The order question read where the graph itself says the order is missing: an EACH node's rounds
-/// run with no order against each other (the each-node cut), so a write to
+/// run with no order against each other, so a write to
 /// a shared resource in its body -- or in its condition, which runs in every round too -- is the
 /// same access in every round with nothing between the rounds
 /// to order them -- no data edge, no sync edge, no order edge and no GATE input can make round i
@@ -2323,12 +2345,19 @@ std::optional<CommitViolation> orderIncomplete(
 std::optional<CommitViolation> eachBodyWrite(
     const Program &program, const GCGraph &graph, const NodeAccessTable &table,
     std::span<const gc_node_ref_t> scope) {
+    FootprintWalk walk(program, core::OperatorTable::instance().declarationEpoch());
     for (gc_node_ref_t ref : scope) {
         if (!graph.containsNodeRef(ref)) {
             continue;
         }
-        const auto &accesses = table.of(ref);
-        if (accesses.none()) {
+        // A node's own accesses come from the table; a function value's do not -- its callee
+        // publishes them on its own graph, and the walk reads them here. Without this the call sits
+        // in the body with an empty access list, the write behind it is never refused, and the same
+        // judgment answers differently at its two entries.
+        const GCGraph *callee   = calleeGraphOf(program, graph, ref);
+        const bool calleeWrites = callee != nullptr && footprintWrites(walk.run(callee));
+        const auto &accesses    = table.of(ref);
+        if (accesses.none() && !calleeWrites) {
             continue;
         }
         const uint32_t region = judgedRegionOf(graph, graph.nodeRegion(ref));
@@ -2342,7 +2371,7 @@ std::optional<CommitViolation> eachBodyWrite(
         }
         const bool inCondition = one->kind == GCRegionKind::EachCond;
         for (const NodeAccess &access : accesses.accesses) {
-            if (access.mode == AccessMode::Read) {
+            if (!roundConflictsWithItself(access.mode)) {
                 continue;
             }
             return CommitViolation{
@@ -2361,6 +2390,28 @@ std::optional<CommitViolation> eachBodyWrite(
                     inCondition ? "condition" : "body",
                     graph.name(),
                     nodeAccessText(access),
+                    inCondition ? "condition" : "body"),
+            };
+        }
+        // The write may stand behind the call instead of in this node: the caller "reads a resource
+        // it cannot see" the same way, and the rounds still have no order against each other.
+        if (calleeWrites) {
+            return CommitViolation{
+                .check  = CommitCheck::Order,
+                .graph  = &graph,
+                .first  = ref,
+                .second = ref,
+                .origin = graph.nodeOrigin(ref),
+                .text   = std::format(
+                    "{}, in the {} of an EACH of graph '{}', runs a function whose body writes: "
+                    "the "
+                    "rounds of an EACH have no order against each other, so what it does happens "
+                    "in "
+                    "every round with nothing to order one round before another -- the {} may read "
+                    "a shared resource but not write it",
+                    namedNode(program, graph, ref),
+                    inCondition ? "condition" : "body",
+                    graph.name(),
                     inCondition ? "condition" : "body"),
             };
         }
@@ -2406,6 +2457,47 @@ uint64_t editOriginOf(
 }
 
 } // namespace
+
+bool roundConflictsWithItself(camel::core::sem::AccessMode mode) {
+    // A read is the same access in every round, and with nothing ordered between the rounds that is
+    // exactly what "may run at once" asks; a write needs an order, and no edge can write one.
+    return mode != camel::core::sem::AccessMode::Read;
+}
+
+bool roundsConflict(const Program &program, const GCGraph &graph, gc_node_ref_t owner) {
+    FootprintWalk walk(program, core::OperatorTable::instance().declarationEpoch());
+    Resolver resolver(program, [&walk](const GCGraph *callee) { return walk.run(callee); });
+    const NodeAccessTable table(graph, resolver);
+    for (gc_node_ref_t ref = 0; ref < graph.nodeCount(); ++ref) {
+        if (graph.node(ref) == nullptr) {
+            continue;
+        }
+        const uint32_t region = judgedRegionOf(graph, graph.nodeRegion(ref));
+        if (region == 0 || region >= graph.regionCount()) {
+            continue;
+        }
+        const GCRegion *one = graph.region(region);
+        if (one == nullptr || one->owner != owner) {
+            continue;
+        }
+        if (one->kind != GCRegionKind::EachBody && one->kind != GCRegionKind::EachCond) {
+            continue;
+        }
+        for (const NodeAccess &access : table.of(ref).accesses) {
+            if (roundConflictsWithItself(access.mode)) {
+                return true;
+            }
+        }
+        // A function value's write is behind it, on its own graph: the same answer the commit's
+        // refusal gives, read here without a message (the compiler asks this one to choose a
+        // shape).
+        const GCGraph *callee = calleeGraphOf(program, graph, ref);
+        if (callee != nullptr && footprintWrites(walk.run(callee))) {
+            return true;
+        }
+    }
+    return false;
+}
 
 /// What a graph's own type declares about what it may reach, as one line a reader can compare: the
 /// clause the analysis spells, "nothing" for a clause that covers nothing, and a phrase for a type

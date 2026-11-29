@@ -289,8 +289,8 @@ function collectCxxRuntimeLibrary(libsDir) {
 // and it opens it by the name and in the directories `src/stdlib/onnx/ort_library.h` names --
 // `$CAMEL_HOME/lib/libonnxruntime.so.1` (`onnxruntime.dll` on Windows). Nothing in this tree
 // vendors that library, so before this it could only come from the machine by hand, and every
-// `run` answered `ExportUnsupported: onnx: cannot load libonnxruntime.so` (the reading that named
-// this work). The wheel the build already depends on ships the library in `onnxruntime/capi`, and
+// `run` answered `ExportUnsupported: onnx: cannot load libonnxruntime.so`. The wheel the build
+// already depends on ships the library in `onnxruntime/capi`, and
 // an interpreter's own installation is the answer to "which one", so the interpreter reports the
 // path and this copies it under the name the loader asks for. A missing runtime is a warning, not
 // a failure: the rest of the install is complete without it, `run` answers with the error value the

@@ -25,9 +25,13 @@
       "nodes": [
         {
           "callee": "g1",
+          "function": {
+            "graph": "g1",
+            "tupleSlots": 0
+          },
           "id": "g0n0",
           "kind": "DATA",
-          "label": "Function(graph=main, tupleSlots=0)",
+          "label": "DATA",
           "origin": "<ORIGIN>",
           "outputType": "() => int uses var console",
           "roles": [],

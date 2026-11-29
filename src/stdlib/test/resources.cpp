@@ -124,8 +124,8 @@ FunctionType *typedUnaryInt(bool usesParameter, bool isVar = false) {
 }
 
 /// Graphs built here rather than by the front end: the model's FUNC/CALL result inference has no
-/// syntax yet (design effects plan steps 1-2 are the internal model), so the shapes the plan
-/// names are built directly and asked the public queries.
+/// syntax yet (the internal model has no spelling to reach it), so the shapes that names are built
+/// directly and asked the public queries.
 void syntheticGraphs(std::ostream &os, const rt::Program &base) {
     uint32_t nextId = static_cast<uint32_t>(base.tableSize()) + 1000;
     const auto alloc = [&] { return static_cast<rt::GraphId>(nextId++); };

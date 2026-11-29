@@ -41,6 +41,10 @@ namespace camel::execute {
  * `graphOf` returns the version that program holds); `of` is what is left for a graph no value
  * names -- a root the run was handed -- and it answers with the program the run was given when
  * that program holds the version.
+ *
+ * `of` answers by **the most recently noted** program that holds the version, not the earliest:
+ * see the loop's comment for why that is the order the bytecode engine's first compile of a version
+ * needs, and for what the order decides when more than one program holds the same version.
  */
 class RunPrograms {
   public:
@@ -73,7 +77,21 @@ class RunPrograms {
             return *main_;
         }
         std::lock_guard lock(mutex_);
-        for (const camel::runtime::Program *program : others_) {
+        // Newest first. This is asked about a version the bytecode engine is compiling for the
+        // first time, and the program that made that version entered this run after the ones
+        // already noted: a program noted earlier was noted before the version existed, so it
+        // answers "no" and is skipped. Scanning from the back therefore answers on the first
+        // entries while a scan from the front answered on the last ones -- and the list grows by
+        // one program per version a program builds (measured on `graph_space_grad`: `of` cost 0.04
+        // us per program scanned and 60% of a late compile once 4000 versions had been built).
+        //
+        // What the order decides: for a version held by several programs the answer is not unique,
+        // and this header says so above. Newest-first answers the most recent holder, where the
+        // earlier front-to-back order answered the earliest. Nothing in the question distinguishes
+        // them; a caller that needs a particular one has the function value in hand
+        // (`function->program()`), which is the documented way to ask.
+        for (auto it = others_.rbegin(); it != others_.rend(); ++it) {
+            const camel::runtime::Program *program = *it;
             // A program the collector freed since it was noted holds nothing that runs.
             if (camel::core::mm::graphSpace().isAllocated(
                     const_cast<camel::runtime::Program *>(program)) &&

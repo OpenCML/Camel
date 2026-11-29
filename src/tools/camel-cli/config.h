@@ -96,8 +96,8 @@ extern size_t maxMacroRounds; // --max-macro-rounds
 /// `all` asks every graph of the published program every question of a commit.
 extern std::string commitCheck;
 /// --comprehension calls|each: how a list comprehension is lowered ("" = not given, which keeps
-/// the default). `calls` is the two built-in operators `filter` and `map`; `each` is one EACH node
-/// (the each-node cut, step 3). Read before anything is compiled.
+/// the default). `calls` is the two built-in operators `filter` and `map`; `each` is one EACH
+/// node. Read before anything is compiled.
 extern std::string comprehension;
 /// --spaces block_mb=<megabytes>: the limit of the data-block space, "" when absent.
 extern std::string blockLimitOpt;
