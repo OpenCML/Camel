@@ -1,0 +1,19 @@
+// **An array construction whose type leaves its length open still has the members it was written
+// with.** `pair` builds an `f32[]`: the rank is stated and the extent is not, so the type names no
+// member count -- but the construction is a literal, its operands are its members, and member `i` of
+// the cotangent goes to operand `i` exactly as for an array whose type states the length. This case
+// used to pin the refusal of that shape ("members=-"); the count is read from the operands now, and
+// the answer is the cotangent itself, member by member.
+//
+// A type that states an extent still has to agree with the operands (`transpose_array_literal_member_projection`).
+import rulesets.transpose
+import { transpose } from transforms
+
+func pair(a: f32, b: f32) => f32[] {
+    return [a, b]
+}
+
+func main() sync {
+    let back = transpose(pair)
+    println('pair_pullback=', back([1.5, 2.5]))
+}

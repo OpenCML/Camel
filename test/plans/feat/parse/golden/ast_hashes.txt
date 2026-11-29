@@ -2153,7 +2153,7 @@ bca2b60af70739d7 ok test/cases/compile/transforms/transformer_step_gradient.cml
 71de51d528e6b8f4 ok test/cases/compile/transforms/transformer_step_gradient_through_the_library.cml
 51a686a06dbff808 ok test/cases/compile/transforms/transpose_after_algebra.cml
 6c77c736344b5439 ok test/cases/compile/transforms/transpose_array_literal_member_projection.cml
-14412ff248f8b532 ok test/cases/compile/transforms/transpose_array_literal_open_extent_refuses.cml
+e3db00ad66e83a61 ok test/cases/compile/transforms/transpose_array_literal_open_extent_projects.cml
 ab9247623d7b6fd0 ok test/cases/compile/transforms/transpose_array_product.cml
 03f38b8f83254aea ok test/cases/compile/transforms/transpose_branch.cml
 009869528d4b08f3 ok test/cases/compile/transforms/transpose_call.cml
