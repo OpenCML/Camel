@@ -89,10 +89,16 @@ async function branchesOf(git) {
         // Behind counts what a merge has to absorb: commits outside internal/ (the backlog, plans and
         // reports are pushed many times an hour and do not meet a lane's code).
         const behind = Number(await git(['rev-list', '--count', '--no-merges', `${branch}..${base}`, '--', '.', ':(exclude)internal']).catch(() => 'x'))
-        rows.push({ branch, ahead, behind: Number.isFinite(behind) ? behind : null })
+        // How long the lane has waited: hours since its tip was committed. A lane that waits long says
+        // the merging is stalled, whatever the count of lanes.
+        const tipSeconds = Number(await git(['log', '-1', '--format=%ct', branch]).catch(() => 'x'))
+        const waitHours = Number.isFinite(tipSeconds) ? (Date.now() / 1000 - tipSeconds) / 3600 : null
+        rows.push({ branch, ahead, behind: Number.isFinite(behind) ? behind : null, waitHours })
     }
     const behinds = rows.map((row) => row.behind).filter((value) => value !== null)
-    return { base, unmerged: rows.length, maxBehind: behinds.length ? Math.max(...behinds) : 0, rows }
+    const waits = rows.filter((row) => row.waitHours !== null).sort((x, y) => y.waitHours - x.waitHours)
+    const oldest = waits.length ? { branch: waits[0].branch, hours: waits[0].waitHours } : null
+    return { base, unmerged: rows.length, maxBehind: behinds.length ? Math.max(...behinds) : 0, oldest, rows }
 }
 
 /// Branches already merged into develop and not deleted, local and on origin.
