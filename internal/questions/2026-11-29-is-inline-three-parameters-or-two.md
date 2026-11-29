@@ -57,18 +57,21 @@ NoMatchingFunction found for argument types: <> (Node?, (y: float) => float uses
 ## 四、影响面
 
 - 计划 `test/plans/probe/editview.plan.toml` 上这是**一条红**（`editview.sec2_log`），不是一族；同一计划的另外两个第 2 节例子（`sec2_fold`、`sec2_count`）与这一行无关。
-- 同一个三参写法还有**一个用例**：`test/cases/probe/editview_b/draft_handle_leaves.cml:18`（`inline(t, nodes(graph_of(subject))[0], answer)`），其计划 `test/plans/probe/editview_b.plan.toml` 也期待 `expect_exit = 0`。**它确实红了，但红的原因不是三参**：那个计划的 `case` 写的是 `../../probe/editview_b/…`，而这三个文件在 `test/cases/probe/editview_b/` 下（`test/probe/` 只剩 `refleak/`），于是运行器**根本没有打开文件**，`inline` 那一行没进语义检查：
+- 同一个三参写法还有**一个用例**：`test/cases/probe/editview_b/draft_handle_leaves.cml:18`（`inline(t, nodes(graph_of(subject))[0], answer)`），其计划 `test/plans/probe/editview_b.plan.toml` 也期待 `expect_exit = 0`。这个计划原本把三条 `case` 写成 `../../probe/editview_b/…`，而文件在 `test/cases/probe/editview_b/` 下（`test/probe/` 只剩 `refleak/`），于是运行器**根本没打开文件**；把三条路径改正之后（另一笔，只动这一个计划文件）再跑，三条**都真的打开了文件**，`draft_handle_leaves` **在同一个算子上红**，读数（我实跑，原文）：
 
   ```
-  [FAIL] probe.editview_b.draft_handle_leaves
-      [INFO] expected exit 0, got exit 1
-      [stderr] Error: Cannot open file …/test/probe/editview_b/draft_handle_leaves.cml
-  [FAIL] probe.editview_b.escapes_accepted      （同一原因）
-  [PASS] probe.editview_b.design_view_min       ← 它期待 exit 1，"打不开文件"也给 1
-  [SUMMARY] total: 3, pass: 1, fail: 2
+  …/test/cases/probe/editview_b/draft_handle_leaves.cml:18:22: [Error]: No matching function found for argument types: <> (Draft<(a: int, b: int) => int pure>, Node, () => int pure). Check the nu...
+      <graph:inline>: (at: Node, fn: G) => Node uses var at
+   (name=SemanticDiag::NoMatchingFunction, code=0x0300000F)
   ```
 
-  ⇒ 这个计划是**两条因旧路径而红的用例 + 一条因同一原因而假绿的用例**，是另一件事（计划自己的 `case` 引用过期）；**三参问题在那里仍然没有被量到**。所以本页的影响面仍是**一条可判的红**（`editview.sec2_log`），那两条红另记。
+  但这一行**同时错两处**：实参是三个，而 `at` 声明为 `Node`、这里给的是 `Draft<…>`。⇒ 它红在同一个算子上，可是"三参还是两参"这一问**在这一行里不能单独量**。
+
+  同一计划另外两条路径改正之后：`escapes_accepted` 还是红，但原因是**另一件事**（`…/escapes_accepted.cml:24:61` 报 `'is_function' is declared in module 'types', but that name is not imported …`）；`design_view_min`（`kind = "negative"`，期待 exit 1）现在由**真行为**给出那个 1 —— `…/design_view_min.cml:6:57` 报 `WhenPredicateNotImported`（`code=0x030001BF`），不再是"打不开文件"给的那个 1。
+
+  ⇒ 那条假绿是本类缺陷里最危险的一种：`[PASS]` 的 cause 是**"文件打不开给 exit 1"撞上"期待 exit 1"**——`expect_exit` 分不开"程序跑了返回 1"和"根本没跑"。这是量具的洞（另有归属），但它让"引用过期"这一类的**绿也会过期**，而且过期的绿比红更难看见：引用过期在负责人的计数里到此是第 7 例，这是**唯一一条以 `[PASS]` 出现的**。
+
+- 所以可判的红有**两条**：`editview.sec2_log`（纯三参，可直接判）与 `draft_handle_leaves`（同算子，但一行同时错两处，只能判"这里也有问题"）。两者都指向同一个问题：这个算子的实参口径，设计页写的与引擎接受的不一致。
 - 库里与测试里所有**跑绿**的 `inline` 调用都是两参（`test/cases/modules/graph_function/inline.cml` 的 `inline(sum, answer)`、`test/cases/modules/graph_function/commit_effect.cml` 的 `inline(at, announce)` 等）；三参只在设计页与从设计页抄下来的两个探针用例里出现。
 
 ## English
@@ -89,4 +92,6 @@ whose message template is `No matching function found for argument types: {0}.` 
 
 **Default until the author answers: (A).** Treat the page as the intent and the engine as the gap: do not change the case, the page or `src/stdlib/graph.cml`; leave the red visible and wait. The single question to answer is whether `inline` takes `args…`.
 
-**Scope.** One red that can be judged in `test/plans/probe/editview.plan.toml` (`editview.sec2_log`), not a family. The same three-argument spelling also appears in one more probe, `test/cases/probe/editview_b/draft_handle_leaves.cml:18`, whose plan also expects `expect_exit = 0` -- and that one is red too, but for a different reason: the plan writes `case = "../../probe/editview_b/…"` while the three files live under `test/cases/probe/editview_b/` (`test/probe/` holds only `refleak/`), so the runner never opens the file (`Error: Cannot open file …/test/probe/editview_b/draft_handle_leaves.cml`) and the `inline` line never reaches the semantic check. That plan's run reads `[SUMMARY] total: 3, pass: 1, fail: 2`: two reds from the stale path, and `design_view_min` green only because "cannot open file" exits 1, which is what it expects. That is another defect (a plan's own case paths), recorded separately; the question on this page stays one judgeable red. Every `inline` call that is green in the library and the tests uses two arguments.
+**Scope.** Two reds can be judged. One is `editview.sec2_log` in `test/plans/probe/editview.plan.toml`, a direct reading of the question. The other is `test/cases/probe/editview_b/draft_handle_leaves.cml:18` in `test/plans/probe/editview_b.plan.toml`: that plan used to write its three case paths as `../../probe/editview_b/…` while the files live under `test/cases/probe/editview_b/`, so nothing was compiled (`Error: Cannot open file …`); with the three paths corrected (a separate change, plan file only) the three tests really open their files, and `draft_handle_leaves` is red at the same operator -- `No matching function found for argument types: <> (Draft<(a: int, b: int) => int pure>, Node, () => int pure)`, candidate `(at: Node, fn: G) => Node uses var at`, `SemanticDiag::NoMatchingFunction`. That line is wrong twice at once (three arguments, and a `Draft<…>` where `at: Node` is declared), so the count question cannot be measured on it by itself; it says "something is wrong here", not which of the two readings is right.
+
+In the same corrected plan, `escapes_accepted` stays red for another reason (`'is_function' is declared in module 'types', but that name is not imported …`), and `design_view_min`, a `kind = "negative"` test that expects exit 1, now gets that 1 from real behaviour (`WhenPredicateNotImported` at `design_view_min.cml:6:57`) rather than from a missing file. Before the fix it was green because "cannot open file" also exits 1: `expect_exit` cannot tell "the program ran and returned 1" from "it never ran". That is a hole in the measuring tool (told separately, and it is not fixed here), and it makes one class of stale reference expire *green* -- the hardest kind to see. Every `inline` call that is green in the library and the tests uses two arguments.
