@@ -542,7 +542,7 @@ cb32c9dd5cb81d91 ok src/stdlib/io.cml
 781c6adf9b64b7fe ok src/stdlib/laws.cml
 ff9eee9cbc6a4008 ok src/stdlib/math.cml
 4bd3189fe34a101a ok src/stdlib/nn.cml
-03a9ddb605a77350 ok src/stdlib/onnx.cml
+47dead3be44c9fe6 ok src/stdlib/onnx.cml
 96083b1fdb634908 ok src/stdlib/opt.cml
 49015cbc4407a506 ok src/stdlib/optim.cml
 cfd1905583789732 ok src/stdlib/para.cml
