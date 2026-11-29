@@ -3738,3 +3738,17 @@ expect_exit = 0
 expect_stdout_contains = ["rounds=zero numel_w=3 gap_w=0.000000e+00 directional_ok=true", "rounds=one numel_w=3 gap_w=0.000000e+00 directional_ok=true", "rounds=three numel_w=3 gap_w=0.000000e+00 directional_ok=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
+
+[[tests]]
+name = "stated_shape_loop_gradient"
+desc = "The loop of `open_shape_loop_gradient` with every shape written in the types (`float[2, 3]` state, `float[3, 4]` and `float[4, 3]` weights, `float[3]` bias): the library's cotangents of the input and of the three weights equal the engine's (squared gap 0.0) and a central difference. The pullback's second half is a loop whose state is the tangent `float[2, 3]` while a rule types each round's answer without extents; the loop's body, its first value and the transposed loop's seeds and results now enter the state's own type, where the checker used to refuse the graph as `PassInternalError: its body graph returns a 'float[...]', the state is 'float[2, 3]'`"
+kind = "behavior"
+case = "../../../cases/compile/transforms/stated_shape_loop_gradient.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["loop gap_x=0.000000e+00 gap_w1=0.000000e+00 gap_w2=0.000000e+00 gap_b=0.000000e+00", "loop directional_ok=true"]
+expect_output_not_contains = ["PassInternalError", "skip="]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000

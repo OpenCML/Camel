@@ -8,6 +8,7 @@
  */
 
 #include "node_operator.h"
+#include "camel/core/operator_table.h"
 #include "refusal_readings.h"
 #include "split_internal.h"
 
@@ -794,7 +795,24 @@ SplitGraph cutLoopGraph(
         }
         draft.setInsertRegion(0);
         draft.setRegionPorts(region, regionPorts);
-        draft.setRegionResult(region, backward.copyOf[cut.tangentRoot]);
+        // The round hands back a value of the state's own tangent type: a rule's answer is typed by
+        // the rule (`T[...]`, no extents) where the state states them (`float[2, 3]`), and a loop's
+        // body returns exactly what its state holds. The conversion checks the extents where the
+        // answer enters the state.
+        gc_node_ref_t roundTangent = backward.copyOf[cut.tangentRoot];
+        {
+            const camel::runtime::DraftNodeHeader *const answered = draft.header(roundTangent);
+            if (answered != nullptr && answered->dataType != nullptr &&
+                !answered->dataType->equals(cut.stateTangentType)) {
+                const gc_node_ref_t converted = draft.addOperNode(
+                    cut.stateTangentType,
+                    nullptr,
+                    camel::core::constructedOperators().cast);
+                draft.setNormInputs(converted, std::span<const gc_node_ref_t>(&roundTangent, 1));
+                roundTangent = converted;
+            }
+        }
+        draft.setRegionResult(region, roundTangent);
         // The loop's inputs: the tape it iterates, then the first tangent -- the tangent half of
         // the pair `jvp` made for the first state.
         gc_node_ref_t firstTangent = rt::kInvalidNodeRef;
@@ -819,7 +837,7 @@ SplitGraph cutLoopGraph(
         const gc_node_ref_t backwardRound =
             draft.addPortNode(Type::Int64(), draft.allocateRuntimeSlot(Type::Int64()));
         const std::array<gc_node_ref_t, 2> backwardWith{
-            backward.copyOf[cut.tangentRoot],
+            roundTangent,
             backwardRound};
         draft.setWithInputs(
             backwardLoop,

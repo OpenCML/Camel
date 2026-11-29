@@ -2110,6 +2110,7 @@ e68ad88d0995a780 ok test/cases/compile/transforms/split_residuals_destructured.c
 db48ff93660a030f ok test/cases/compile/transforms/stated_mean_axis_gradient_square_axis.cml
 070a24e15257fc03 ok test/cases/compile/transforms/stated_mean_gradient.cml
 abe781623cb7efb7 ok test/cases/compile/transforms/stated_min_axis_gradient_negative_axis.cml
+8aee7f1f791d0f0b ok test/cases/compile/transforms/stated_shape_loop_gradient.cml
 ec7a2d8c59b672bb ok test/cases/compile/transforms/stated_sum_answered_by_the_engine.cml
 acc75cbf8aabc0c3 ok test/cases/compile/transforms/stated_sum_axis_gradient.cml
 50e40c90be02d8c6 ok test/cases/compile/transforms/stated_sum_axis_gradient_negative_axis.cml

@@ -26,6 +26,7 @@
 #include "camel/core/forward.h"
 #include "camel/core/loop_kind.h"
 #include "camel/core/mm.h"
+#include "camel/core/operator_table.h"
 #include "camel/core/rtdata/array.h"
 #include "camel/core/rtdata/func.h"
 #include "camel/core/rtdata/struct.h"
@@ -3898,6 +3899,24 @@ bool buildTransposeMember(
                 // loop carries. The port list is written again rather than kept from above, because
                 // how many states there are is known only after the body ran -- the same way a
                 // branch's arm grows its ports when its own walk learns what it reads.
+                // A cotangent a law answered, as a value of the state's own cotangent type. A
+                // law's answer is typed by the law (`T[...]`, no extents) where the state states
+                // them (`float[2, 3]`), and a loop's states and its body's results must be of one
+                // type exactly. The conversion checks the extents where the answer enters the
+                // state, which is the check a stated type owes.
+                const auto enterStateType = [&](gc_node_ref_t value, Type *stateType) {
+                    const camel::runtime::DraftNodeHeader *const answered = draft.header(value);
+                    if (stateType == nullptr || answered == nullptr ||
+                        answered->dataType == nullptr || answered->dataType->equals(stateType)) {
+                        return value;
+                    }
+                    const gc_node_ref_t converted = draft.addOperNode(
+                        stateType,
+                        nullptr,
+                        camel::core::constructedOperators().cast);
+                    draft.setNormInputs(converted, std::span<const gc_node_ref_t>(&value, 1));
+                    return converted;
+                };
                 std::vector<gc_node_ref_t> regionParts;
                 std::vector<Type *> componentTypes;
                 for (size_t i = 0; i < stateCount; ++i) {
@@ -3909,7 +3928,10 @@ bool buildTransposeMember(
                     // A state no rule reached pulls nothing back: the zero of the state's own space
                     // says so, rather than a hole in the tuple -- `0.0` for a number, an array of
                     // zeros for an array.
-                    const gc_node_ref_t part = i < back.size() ? back[i] : rt::kInvalidNodeRef;
+                    gc_node_ref_t part = i < back.size() ? back[i] : rt::kInvalidNodeRef;
+                    if (part != rt::kInvalidNodeRef) {
+                        part = enterStateType(part, stateCotangentTypes[i]);
+                    }
                     regionParts.push_back(
                         part == rt::kInvalidNodeRef && (iterates ? 1 : 0) + i < regionPorts.size()
                             ? zeroOf(regionPorts[(iterates ? 1 : 0) + i])
@@ -4022,7 +4044,7 @@ bool buildTransposeMember(
                         continue;
                     }
                     if (stateCount == 1) {
-                        loopNorm.push_back(ctLoop);
+                        loopNorm.push_back(enterStateType(ctLoop, stateCotangentTypes[i]));
                         continue;
                     }
                     const auto slots = memberCotangents.find(ref);
@@ -4048,7 +4070,9 @@ bool buildTransposeMember(
                             seed = zeroOfOpenRankSum(draft, stateCotangentTypes[i]);
                         }
                     }
-                    loopNorm.push_back(seed);
+                    loopNorm.push_back(
+                        seed == rt::kInvalidNodeRef ? seed
+                                                    : enterStateType(seed, stateCotangentTypes[i]));
                 }
                 for (size_t i = 0; i < caught.size(); ++i) {
                     // Every sum starts at zero: a value a round never reaches adds nothing. The sum
