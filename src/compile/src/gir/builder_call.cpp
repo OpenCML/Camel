@@ -2136,6 +2136,20 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                 }
                 // A function with a `var` parameter given to an operator that calls it with values:
                 // no rule takes it, and the reason is the parameter, not the operator's overloads.
+                // Only a rule the table says calls graphs runs the function, so only such a group
+                // makes the parameter the reason: an operator that takes a function value without
+                // calling it (`graphs_of` reads the graphs the value names) leaves a `var`
+                // parameter a writing convention of a call that never happens here, and the call
+                // reaches no rule for its own reason -- the "no matching function" report below.
+                const auto &operatorTableForVar = camel::core::OperatorTable::instance();
+                bool groupCallsGraphs          = false;
+                for (size_t rule = 0; rule < ops->resolvers().size(); ++rule) {
+                    const camel::core::OperId oper = ops->operAt(rule);
+                    if (oper != camel::core::kNoOper && operatorTableForVar.callsGraphs(oper)) {
+                        groupCallsGraphs = true;
+                        break;
+                    }
+                }
                 for (const auto *inputs : {&withInputs, &normInputs}) {
                     for (const Argument &input : *inputs) {
                         Type *type = valueTypeOf(nodeTypeOf(input.node));
@@ -2147,7 +2161,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                         for (size_t i = 0; i < func->normTypesCount(); ++i) {
                             takesVariable = takesVariable || func->normIsVarAt(i);
                         }
-                        if (takesVariable) {
+                        if (groupCallsGraphs && takesVariable) {
                             diags_->of(SemanticDiag::ArgumentsRejected)
                                 .atOrigin(input.expr->origin())
                                 .commit(
@@ -2542,6 +2556,15 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
             // operator (grad, with_grad, ...) does not call its argument: it rewrites the
             // function's graph into another function, whose `var` parameters are passed by
             // the caller of that function as usual.
+            //
+            // What the operator does with the function is the operator table's answer and not
+            // "this is not a macro": an operator can take a function value without ever calling it
+            // -- `graphs_of` reads the graphs the value names -- and a `var` parameter of that
+            // function is then a writing convention of a call that never happens here (design
+            // principles 3.5: `var` is how a parameter is written, not a value's shape). Only an
+            // operator the table says calls graphs runs the function, and only that one needs a
+            // variable at the argument. A rule that names no operator keeps the conservative
+            // answer, because nothing about it is known here.
             const auto takesVariable = [](Type *type) {
                 if (type == nullptr || type->code() != TypeCode::Function) {
                     return false;
@@ -2559,9 +2582,12 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                 }
                 return false;
             };
-            const bool targetIsMacro =
-                camel::core::OperatorTable::instance().isMacro(targetOperator->uri());
-            const bool callsArguments = !targetIsMacro;
+            const auto &operatorTable = camel::core::OperatorTable::instance();
+            const bool targetIsMacro  = operatorTable.isMacro(targetOperator->uri());
+            const bool callsArguments =
+                !targetIsMacro &&
+                (targetOperator->oper() == camel::core::kNoOper ||
+                 operatorTable.callsGraphs(targetOperator->oper()));
             for (const auto *inputs : {&withInputs, &normInputs}) {
                 for (const Argument &input : *inputs) {
                     Type *type = valueTypeOf(nodeTypeOf(input.node));
