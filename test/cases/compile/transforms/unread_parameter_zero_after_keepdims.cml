@@ -1,0 +1,85 @@
+// The cotangent of a parameter the function never reads is a zero of that parameter's shape, and
+// that shape is the parameter's own value, which the cut carries among its residuals. The pullback
+// found it by position from the end of the closure, which holds the parameter values only when the
+// forward half computed nothing else of the same type: a reduction that keeps its axis
+// (`sum<1, true>(x)`, an `float[...]` of shape (2, 1)) stood there, and `w` of three elements was
+// answered a zero of shape (2, 1) -- a wrong number of zeros, silently.
+//
+// Read three ways against the engine: the shape of the unread cotangent (3 elements, like `w`), its
+// squared gap to the engine's `with_grad` zero, and the cotangent of the read operand against a
+// central difference along an arbitrary direction (step 1e-5, bound 1e-6).
+//
+//     camel test/cases/compile/transforms/unread_parameter_zero_after_keepdims.cml
+import { with_grad } from autodiff
+import { abs } from math
+import { max, mean, numel, reshape, sum } from tensor
+import { vjp } from vjp
+
+func gap(a: float[...], b: float[...]) => float {
+    return sum((a - b) * (a - b))
+}
+
+func kept_sum(x: float[...], w: float[...]) => float[...] {
+    return sum<1, true>(x) * x
+}
+
+func kept_max(x: float[...], w: float[...]) => float[...] {
+    return max<1, true>(x) * x
+}
+
+func kept_mean(x: float[...], w: float[...]) => float[...] {
+    return mean<1, true>(x) * x
+}
+
+func loss_sum(x: float[...], w: float[...], s: float[...]) => float {
+    return sum(kept_sum(x, w) * s)
+}
+
+func loss_max(x: float[...], w: float[...], s: float[...]) => float {
+    return sum(kept_max(x, w) * s)
+}
+
+func loss_mean(x: float[...], w: float[...], s: float[...]) => float {
+    return sum(kept_mean(x, w) * s)
+}
+
+with <w: float[...]>
+func engine_sum(x: float[...], s: float[...]) => float {
+    return sum(kept_sum(x, w) * s)
+}
+
+with <w: float[...]>
+func engine_max(x: float[...], s: float[...]) => float {
+    return sum(kept_max(x, w) * s)
+}
+
+with <w: float[...]>
+func engine_mean(x: float[...], s: float[...]) => float {
+    return sum(kept_mean(x, w) * s)
+}
+
+func main() sync {
+    let x = reshape<[2, 3]>([1.5, 2.0, 3.0, 4.0, 5.5, 6.0] as float[])
+    let w = [0.5, 1.0, 1.5] as float[...]
+    let s = reshape<[2, 3]>([0.5, -2.0, 3.0, 0.25, 1.0, -0.75] as float[])
+    let dx = reshape<[2, 3]>([0.3, -1.0, 0.7, 1.0, 0.5, -0.25] as float[])
+    let h = 0.00001
+
+    let (_, p1) = vjp(kept_sum)(x, w)
+    let (c1, z1) = p1(s)
+    let (_, e1) = with_grad(engine_sum)<w>(x, s)
+    let fd1 = (loss_sum(x + dx * h, w, s) - loss_sum(x - dx * h, w, s)) / (2.0 * h)
+    `keepdims sum numel_w={} gap_w={:.6e} directional_ok={}`->format<numel(z1), gap(z1, e1), abs(fd1 - sum(c1 * dx)) < 0.000001>->println
+
+    let (_, p2) = vjp(kept_max)(x, w)
+    let (c2, z2) = p2(s)
+    let (_, e2) = with_grad(engine_max)<w>(x, s)
+    let fd2 = (loss_max(x + dx * h, w, s) - loss_max(x - dx * h, w, s)) / (2.0 * h)
+    `keepdims max numel_w={} gap_w={:.6e} directional_ok={}`->format<numel(z2), gap(z2, e2), abs(fd2 - sum(c2 * dx)) < 0.000001>->println
+
+    let (_, p3) = vjp(kept_mean)(x, w)
+    let (c3, z3) = p3(s)
+    let (_, e3) = with_grad(engine_mean)<w>(x, s)
+    let fd3 = (loss_mean(x + dx * h, w, s) - loss_mean(x - dx * h, w, s)) / (2.0 * h)
+    `keepdims mean numel_w={} gap_w={:.6e} directional_ok={}`->format<numel(z3), gap(z3, e3), abs(fd3 - sum(c3 * dx)) < 0.000001>->println
+}

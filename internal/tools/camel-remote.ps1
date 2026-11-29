@@ -1369,6 +1369,18 @@ orphan_begin() {
     # (and for anyone reading the host afterwards): the copy is the only place a `[SUMMARY]` survives
     # the workstation side going away, so the path is said rather than hunted for afterwards.
     orphan_copy="$base.out"
+    # The script itself, kept beside the output for the same reason and with the same stamp. A run
+    # that fails on a line of this script leaves nothing readable behind: the scratch the caller
+    # generated it in is removed when the run ends, so a run that fails on one of its own lines leaves
+    # no readable copy behind and the failing line has to be guessed at from the log's order. Kept rather than the whole scratch: what a failure of this kind needs is
+    # the text that was executed, and that is this file. BASH_SOURCE rather than $0 because a sourced
+    # fragment keeps the caller's $0 but names itself here.
+    orphan_script="$base.sh"
+    if [ -n "${BASH_SOURCE[0]:-}" ] && [ -r "${BASH_SOURCE[0]}" ]; then
+        cp -- "${BASH_SOURCE[0]}" "$orphan_script" 2>/dev/null || orphan_script=
+    else
+        orphan_script=
+    fi
     # The host's copy of the run's output. Each stream still reaches ssh byte for byte; a tee whose
     # reader went away ignores the broken pipe and keeps writing the file, so what came before is kept.
     # The pair is made on disk before the prune below counts it: a tee the shell starts asynchronously
@@ -1381,7 +1393,7 @@ orphan_begin() {
     n=0
     for f in $(ls -1t "$orphan_dir"/*.out 2>/dev/null); do
         n=$((n + 1))
-        if [ "$n" -gt 20 ]; then rm -f "$f" "${f%.out}.err"; fi
+        if [ "$n" -gt 20 ]; then rm -f "$f" "${f%.out}.err" "${f%.out}.sh"; fi
     done
     orphan_watch "$1" "$$" "$base.err" </dev/null >/dev/null 2>&1 &
     orphan_watch_pid=$!
@@ -2357,6 +2369,23 @@ try {
     # three branches cannot drift into recording in one and not in another. Empty when the channel
     # was not asked for, which is what keeps the block out of an ordinary run's output.
     $listKnownArg = if ($ListKnown) { ' --list-known' } else { '' }
+    # A plan can carry a case whose check reads a diff (`--changed` inside the case, e.g. the record's
+    # fast case). On the host that base branch does not exist: the host has this checkout's commits,
+    # not `origin/develop`, so the checker falls back to `HEAD~1` -- the last commit only -- and on a
+    # merge car, whose last commit usually touches no `.cml`, it reads nothing and reports "nothing
+    # for this gate to read": a green that measured nothing, exactly what this gate exists to remove.
+    # The base travels as a commit sha because only this side has the base branch, and as an
+    # assignment rather than an export so it reaches no other command in this run. When it cannot be
+    # resolved the line below says so: the fallback is then visible in the transcript instead of
+    # being silent.
+    $planBaseSha = ''
+    if ($planArgs) {
+        $planBaseSha = "$(& git -C $Path merge-base $changedBaseRef HEAD 2>$null)".Trim()
+    }
+    $planBaseArg = if ($planBaseSha) { "CAMEL_TEST_BASE='$planBaseSha' " } else { '' }
+    if ($planArgs -and -not $planBaseSha) {
+        Write-Host '[camel-remote] no base for change-scoped checks; they read HEAD~1'
+    }
     # `-StackTrace` is the one entry point of a diagnostic build: it passes `--stack-trace` to build.js, which
 # adds `-DCAMEL_STACK_TRACE=ON` and nothing else. Leave it off for any reading that decides green or red:
 # a diagnostic build is a different build.
@@ -2380,7 +2409,11 @@ $buildCmd = if ($Config -eq 'Debug') { "npm run debug$stackTraceArg" } else { "n
         # carries the toolchain's libstdc++.so.6 in its `libs/` and finds it through its own
         # `$ORIGIN` rpath (2026-11-03 15:35 ruling), so the plan step needs no extra directory --
         # and `-Changed` and `-UpdateGolden`, which never had one, now read exactly like this branch.
-        "ulimit -c 0 2>/dev/null; cd `$R/ && node scripts/test.js $planArgs --jobs " + "`$CAMEL_JOBS$tierArg$listKnownArg"
+        # The base travels with the plan command for the same reason it travels with `-Changed`: a
+        # change-scoped check inside a case asks the question against this side's base, and the host
+        # cannot answer it. It stands after the run name and before the runner, which is the shape the
+        # run-name check below reads: `CAMEL_TEST_RUN_NAME='...' WORD='...' node ...`.
+        "ulimit -c 0 2>/dev/null; cd `$R/ && $($planBaseArg)node scripts/test.js $planArgs --jobs " + "`$CAMEL_JOBS$tierArg$listKnownArg"
     } else {
         ':'
     }
@@ -3051,8 +3084,10 @@ $orphanGuard
 # writing to `~/<workroot>/.remote-runs/<stamp>.out` and nothing else does: the run's scratch
 # directory is removed when the run ends, that directory is not. Printing the path here means the
 # last line a person saw names the file that still holds the whole run (`[SUMMARY]`, stack, exit
-# code), rather than leaving a person to find out what happened by running it again.
-[ -n "`${orphan_copy:-}" ] && echo "[camel-remote] this run's output is kept on the host at `$orphan_copy (the .err beside it), also after this connection is gone"
+# code), rather than leaving a person to find out what happened by running it again. The script that
+# was executed is kept under the same stamp (`<stamp>.sh`): a failure on one of its own lines can be
+# read afterwards instead of being guessed at from the log's order.
+[ -n "`${orphan_copy:-}" ] && echo "[camel-remote] this run's output is kept on the host at `$orphan_copy (the .err and the script itself beside it), also after this connection is gone`${orphan_script:+ -- the script: `$orphan_script}"
 # The host's half of -TracePhases: one monotonic mark per segment of "get this checkout to the run's
 # commit". Nothing is printed unless the caller asked, and the mark is taken at the line *after* the
 # work it names -- so a segment's duration is the distance between two marks. `date +%s%N` is

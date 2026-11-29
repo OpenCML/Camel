@@ -12,10 +12,11 @@
 #   * `loop_two_states_gradient`: two states, one of them an `int` counter with no tangent.
 #   * `loop_two_tangent_states_gradient`: two states with a tangent each that feed each other.
 #   * `loop_for_while_gradient`: `for ... while`, whichever stops first.
+#   * `loop_struct_weight_gradient`: a loop that reads a struct weight member by member in every round.
 #   * `tail_recursion_scalar_gradient`: a tail-recursive function, rewritten into a loop when it is
 #     lifted.
 #   * `tail_recursion_tensor_gradient`: the same on tensors with an array weight, an uneven
-#     cotangent and a non-square batch (stops at the transposition of the matrix product).
+#     cotangent and a non-square batch.
 #   * `tail_recursion_branch_gradient`: the same with a data-dependent branch inside the step (stops
 #     at the branch in the loop body).
 #   * `recursion_refused_*`: the recursions that cannot be cut, refused by name at the call that
@@ -88,13 +89,14 @@ timeout_ms = 60000
 
 [[tests]]
 name = "loop_gradient.tail_recursion_tensor"
-desc = "`iterate(i, n, v, w)` feeds `tanh(v @ w) + v * 0.5` back until `i` reaches `n = int(0.5 * sum(v*v))` = 3, with a non-square `[2, 3]` state, a square weight and the cotangent `[[0.3, -1.7, 2.1], [1.1, 0.0, -0.4]]`. The recursion is a loop now and the cut builds, but the transposition of the loop body stops: the body's tangent is a matrix product whose left operand is the loop's own state, and the transposition has no law for that product yet (a loop carries its state out of itself, and that shape has no transpose)."
+desc = "`iterate(i, n, v, w)` feeds `tanh(v @ w) + v * 0.5` back until `i` reaches `n = int(0.5 * sum(v*v))` = 3, with a non-square `[2, 3]` state, a square weight and the cotangent `[[0.3, -1.7, 2.1], [1.1, 0.0, -0.4]]`. The recursion is a loop when it is lifted; the transposition of the loop body reads the matrix product with the round's state as its left operand, and a cotangent that reached the wrong row or column of `w` would give a different matrix. The library's gradient equals the engine's lane by lane on the f32 program, and the library on an f64 copy equals a central difference along the non-square direction `E` (`<dw, E>`)."
 kind = "behavior"
 case = "../../../cases/compile/transforms/tail_recursion_tensor_gradient.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
-expect_exit = 1
-expect_output_contains = ["a loop carries its state out of itself, and that shape has no transpose"]
+expect_exit = 0
+expect_output_contains = ["tail_tensor depth=3", "lane_agrees=true", "fd_agrees=true"]
+expect_output_not_contains = ["agrees=false"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
 
@@ -112,14 +114,14 @@ timeout_ms = 60000
 
 [[tests]]
 name = "loop_gradient.recursion_not_in_tail_position"
-desc = "`power(x, n) = if n == 0 then 1.0 else x * power(x, n - 1)` multiplies the call's result after it returns, so the rounds cannot be run as a loop and the cut has no form for it. The refusal names the shape (`recursion`, `a recursive call that is not the last thing its arm does`) and says what to write instead."
+desc = "`power(x, n) = if n == 0 then 1.0 else x * power(x, n - 1)` multiplies the call's result after it returns, so the rounds cannot be run as a loop and the cut has no form for it. The refusal names the shape (`recursion`, `a recursive call that is not the last thing its arm does`), says what to write instead, and stands at the call the user wrote (line 8), not at the library line that asked for the cut."
 kind = "behavior"
 case = "../../../cases/compile/transforms/recursion_refused_not_in_tail_position.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 expect_exit = 1
 expect_refusal = ["split cause=recursion function=jvp_of_power construct=\"a recursive call that is not the last thing its arm does\""]
-expect_output_contains = ["transforms: split cannot cut a recursion whose call is not in tail position: 'power' uses the result of 'power(...)' after it returns; write the recursive call as the last thing its arm does"]
+expect_output_contains = ["transforms: split cannot cut a recursion whose call is not in tail position: 'power' uses the result of 'power(...)' after it returns; write the recursive call as the last thing its arm does", "recursion_refused_not_in_tail_position.cml:8:"]
 expect_output_not_contains = ["split has no rule for this function", "split does not build this function"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
@@ -133,7 +135,7 @@ args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 expect_exit = 1
 expect_refusal = ["split cause=recursion function=jvp_of_fib construct=\"a tree of recursive calls\""]
-expect_output_contains = ["transforms: split cannot cut 'fib': it calls itself more than once on one path"]
+expect_output_contains = ["transforms: split cannot cut 'fib': it calls itself more than once on one path", "recursion_refused_two_calls.cml:7:"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
 
@@ -146,7 +148,7 @@ args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 expect_exit = 1
 expect_refusal = ["split cause=recursion construct=\"mutually recursive calls\""]
-expect_output_contains = ["call each other"]
+expect_output_contains = ["call each other", "recursion_refused_mutual.cml:11:"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
 
@@ -177,12 +179,13 @@ timeout_ms = 60000
 
 [[tests]]
 name = "loop_gradient.struct_weight"
-desc = "A loop that reads a struct weight in every round (`s * m.w + t` and `t + m.v`, two states with a tangent each, rounds decided by `s < limit`): the cotangent of `m` is a struct, the sum over the rounds of what each round sends to each member. The cut builds (the tape holds the rounds' values and the struct is read through the tangent parameter), and the transposition of the backward loop stops at the member read of the tangent struct inside the body -- the arm walk the loop body goes through has no case for a member read of a linear input -- so the refusal is the loop's (a loop carries its state out of itself). The case holds the comparison the library owes the engine."
+desc = "A loop that reads a struct weight in every round (`s * m.w + t` and `t + m.v`, two states with a tangent each, rounds decided by `s < limit`): the cotangent of `m` is a struct, the sum over the rounds of what each round sends to each member. The backward loop reads `dm.w` and `dm.v`, one member of a linear input at a time, and the transposition of a member read sends the cotangent back as the whole struct with that member filled and the others zero; the loop carries it out as an escape and adds it up round by round. The library's gradient is the engine's and a central difference's, member by member."
 kind = "behavior"
 case = "../../../cases/compile/transforms/loop_struct_weight_gradient.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
-expect_exit = 1
-expect_output_contains = ["a loop carries its state out of itself, and that shape has no transpose"]
+expect_exit = 0
+expect_output_contains = ["fd_agrees=true true", "library_agrees=true true"]
+expect_output_not_contains = ["agrees=false"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000

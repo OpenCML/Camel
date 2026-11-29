@@ -1,0 +1,28 @@
+// A range loop in a differentiated function, lifted the way the array loop beside it is.
+//
+// `over_a_range(x) = loop s = x for i in 0 .. 3 do s + 1.0` walks a range, and walking one is the
+// `for` operator of `Range` (`stdlib/prelude.cml`), whose answer is a stream. A stream has no tangent
+// space, and nothing about a constant range depends on `x`: design principles 9.9 refuse a loop only
+// when the value it walks depends on the differentiated parameter and has no tangent, so the range
+// loop lifts with the stream carried as it stands and the accumulator paired. Three rounds of
+// `s + 1.0` from `x = 1` read 4.0 with a tangent of 1.0 for a seed of 1, on the range and on the
+// array alike.
+import rulesets.jvp
+import { jvp } from transforms
+
+func over_an_array(x: float) => float {
+    return loop s = x for i in [1, 2, 3] do s + 1.0
+}
+
+func over_a_range(x: float) => float {
+    return loop s = x for i in 0 .. 3 do s + 1.0
+}
+
+func main() sync {
+    let (value, tangent) = jvp(over_an_array)(1.0, 1.0)
+    println(value)
+    println(tangent)
+    let (rangeValue, rangeTangent) = jvp(over_a_range)(1.0, 1.0)
+    println(rangeValue)
+    println(rangeTangent)
+}

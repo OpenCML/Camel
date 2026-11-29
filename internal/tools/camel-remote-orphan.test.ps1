@@ -256,6 +256,12 @@ cp_out=$(ls "$W"/runs/*.out | grep -v old- | head -1)
 cp_err=$(ls "$W"/runs/*.err | grep -v old- | head -1)
 if cmp -s "$W/c.out" "$cp_out"; then res copy_out 1; else res copy_out 0; fi
 if cmp -s "$W/c.err" "$cp_err"; then res copy_err 1; else res copy_err 0; fi
+# The script that was executed is kept under the same stamp, so a failure on one of its own lines can
+# be read afterwards rather than guessed at from the log's order once the scratch it was generated in
+# is gone. Here the guard is sourced rather
+# than embedded, so the file it names is the guard fragment itself.
+cp_sh=$(ls "$W"/runs/*.sh 2>/dev/null | grep -v old- | head -1)
+if [ -n "$cp_sh" ] && cmp -s "$W/guard.sh" "$cp_sh"; then res copy_script 1; else res copy_script 0; fi
 res pairs "$(ls "$W"/runs/*.out | wc -l)"
 
 # D: the stream's reader leaves after the first line; the host copy still has all seven lines.
@@ -292,6 +298,7 @@ killall_recorded
     Check 'starter alive: nothing is logged as gone' ($r['b_not_logged'] -eq 0) $detail
     Check 'the host copy of stdout equals the stream' ($r['copy_out'] -eq 1) $detail
     Check 'the host copy of stderr equals the stream' ($r['copy_err'] -eq 1) $detail
+    Check 'the script that was executed is kept beside the output' ($r['copy_script'] -eq 1) $detail
     Check 'only the newest 20 pairs stay (19 old + this run)' ($r['pairs'] -eq 20) $detail
     Check 'the host copy keeps all of stdout after the stream''s reader left' ($r['kept_after_reader'] -eq 7) $detail
     Check 'run''s own shell killed: what it started is gone even though it is nobody''s child by then' ($r['e_gone'] -eq 1) $detail

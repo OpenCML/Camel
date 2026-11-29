@@ -1,0 +1,22 @@
+// The smallest program whose cut meets a node that reads the rule's own tangent parameter first and
+// a value computed from that same tangent second: the tangent of `softmax` is
+// `subtract_stated(dx, sum_axis_stated(mul_stated(y, dx, ..), ..), ..)` times `y`, whose subtraction is
+// that node. The cut copied a node's inputs from a work stack that skipped any input already pushed
+// and not yet copied, so the second operand was copied before `dx` and the cut refused with "split
+// does not build this function: a node whose input was not copied".
+//
+// By hand: `softmax<0>([0, 0])` is `[0.5, 0.5]`, and the cotangent of the seed `[1, 0]` is
+// `p * (s - sum(p * s)) = [0.5 * 0.5, 0.5 * -0.5] = [0.25, -0.25]`.
+//
+//     camel test/cases/compile/transforms/split_node_reads_tangent_then_computed_value.cml
+import { softmax } from tensor
+import { vjp } from vjp
+
+func lane(x: float[...]) => float[...] {
+    return softmax<0>(x)
+}
+
+func main() sync {
+    let (_, pullback) = vjp(lane)([0.0, 0.0] as float[...])
+    println(pullback([1.0, 0.0] as float[...]).0)
+}

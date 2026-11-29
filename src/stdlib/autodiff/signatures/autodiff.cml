@@ -9,7 +9,9 @@
  * a function and give a function whose parameter list and result type come from the argument,
  * which a declaration cannot write (the arbitrary-function-type gap). `Gradient<F>` and
  * `ValueAndGradient<F>` below name the result types the resolver computes (`gradientSignature(f)`
- * in `GradResolver`):
+ * in `GradResolver`); the two are declared once, in `stdlib/types.cml`, where the library's `grad` and
+ * `with_grad` name them too (`ValueAndGradientAndAux<F>` is there as well; `GradientAndAux<F>` is not:
+ * a tuple type cannot be taken apart by a type function, so the auxiliary member has no name yet):
  *   - the parameters are those of `F`, `with` parameters included;
  *   - the gradient is a value of the type of the first `with` parameter of `F` (see
  *     lib/autodiff/autodiff.cml for the leaves: integers and bools give a zero of their own type);

@@ -157,6 +157,11 @@ gc_node_ref_t fillTuple(rt::GraphDraft &draft, Type *type, std::span<const gc_no
 /// operator whose **answer** is that lifted function. Both answers come from types; nothing is read
 /// about which graph the value is, because that is not known until the program runs.
 camel::core::type::FunctionType *liftedSignatureOf(const camel::core::type::Type *type) {
+    // `as_ptr` is an unchecked cast in a release build, so a value that is not a function (the
+    // callee of a call through a value can be a parameter of any type) is told apart by its code.
+    if (type == nullptr || type->code() != camel::core::type::TypeCode::Function) {
+        return nullptr;
+    }
     auto *self = const_cast<camel::core::type::FunctionType *>(
         tt::as_ptr<camel::core::type::FunctionType>(const_cast<camel::core::type::Type *>(type)));
     if (self == nullptr) {
@@ -166,6 +171,10 @@ camel::core::type::FunctionType *liftedSignatureOf(const camel::core::type::Type
         return self;
     }
     if (self->normTypesCount() != 1 || !self->hasExitType()) {
+        return nullptr;
+    }
+    if (self->exitType() == nullptr ||
+        self->exitType()->code() != camel::core::type::TypeCode::Function) {
         return nullptr;
     }
     auto *answer = tt::as_ptr<camel::core::type::FunctionType>(self->exitType());
@@ -508,6 +517,25 @@ gc_node_ref_t buildLinearClosure(
     draft.setNormInputs(value, std::span<const gc_node_ref_t>(&source, 1));
     draft.setWithInputs(value, residuals);
     return value;
+}
+
+bool typeNeedsAShapeWitness(const camel::core::type::Type *type) {
+    if (type == nullptr || type->code() != camel::core::type::TypeCode::Array) {
+        return false;
+    }
+    const auto *const arrayType = tt::as_ptr<ArrayType>(const_cast<Type *>(type));
+    const std::span<const camel::core::type::ExtentForm> stated =
+        arrayType != nullptr ? arrayType->extents()
+                             : std::span<const camel::core::type::ExtentForm>();
+    if (stated.empty()) {
+        return true;
+    }
+    for (const camel::core::type::ExtentForm &form : stated) {
+        if (!form.evaluate({}).has_value()) {
+            return true;
+        }
+    }
+    return false;
 }
 
 std::vector<Residual>
@@ -931,30 +959,8 @@ residualsOf(const rt::GCGraph &lifted, const rt::Program *program, std::string *
         {
             const size_t half =
                 lifted.funcType() != nullptr ? lifted.funcType()->normTypesCount() / 2 : 0;
-            // Only a parameter whose **type cannot state its own shape** needs the witness: an
-            // array with an extent the declaration does not evaluate (or with none at all). A
-            // scalar's zero, and an array whose extents are all written down, are the type's to
-            // answer, so the cut carries nothing extra for them -- the reading `residuals=0` still
-            // means what it meant for a body whose tangent depends on no input
-            // (`stop_gradient_gradient_through_the_library`).
             const auto wantsAWitness = [&](size_t parameter) -> bool {
-                Type *const type = lifted.funcType()->normTypeAt(parameter);
-                if (type == nullptr || type->code() != camel::core::type::TypeCode::Array) {
-                    return false;
-                }
-                const auto *const arrayType = tt::as_ptr<ArrayType>(const_cast<Type *>(type));
-                const std::span<const camel::core::type::ExtentForm> stated =
-                    arrayType != nullptr ? arrayType->extents()
-                                         : std::span<const camel::core::type::ExtentForm>();
-                if (stated.empty()) {
-                    return true;
-                }
-                for (const camel::core::type::ExtentForm &form : stated) {
-                    if (!form.evaluate({}).has_value()) {
-                        return true;
-                    }
-                }
-                return false;
+                return typeNeedsAShapeWitness(lifted.funcType()->normTypeAt(parameter));
             };
             for (size_t k = 0; k < half && k < ports.size(); ++k) {
                 if (!wantsAWitness(k)) {

@@ -228,12 +228,13 @@ remat: (f: F) => F when is_function::<F>()
 first_with_as_param: (f: F) => FirstWithAsParam<F> when is_function::<F>()
 ```
 
-**`vjp`** — import { ... } from vjp — 3 name(s)
+**`vjp`** — import { ... } from vjp — 4 name(s)
 
 ```text
 vjp: (f: F) => Vjp<F> when is_function::<F>()
 grad: (f: F) => Gradient<F> when is_function::<F>()
-has_aux: (f: (w: float) => (float, float)) => (w: float) => ((float, float), float)
+with_grad: (f: F) => ValueAndGradient<F> when is_function::<F>()
+has_aux: (f: F) => ValueAndGradientAndAux<F> when is_function::<F>()
 ```
 
 **`tensor`** — import { ... } from tensor — 81 name(s)
@@ -860,7 +861,7 @@ div_cotangent_c: (x: T, c: T, ct: T) => T when is_float::<T>()
 stop_gradient: (x: T) => T pure
 ```
 
-**`rulesets.jvp`** — import { ... } from rulesets.jvp — 14 name(s)
+**`rulesets.jvp`** — import { ... } from rulesets.jvp — 15 name(s)
 
 ```text
 lift: (x: T) => Lift<T>
@@ -871,8 +872,9 @@ sub_jvp: (x: float, y: float, d: (float, float)) => (float, Tangent<float>)
 div_jvp: (x: f32, y: f32, d: (f32, f32)) => (f32, Tangent<f32>)
 div_jvp: (x: float, y: float, d: (float, float)) => (float, Tangent<float>)
 reshape_jvp: (dx: T[...], dims: int[]) => T[...] when is_float::<T>()
-softmax_jvp: (x: T[...], dx: T[...], axis: int) => T[...] when is_float::<T>()
-log_softmax_jvp: (x: T[...], dx: T[...], axis: int) => T[...] when is_float::<T>()
+softmax_of: (x: T[...], axis: int) => T[...] when is_float::<T>()
+lane_extents: (x: T[...], axis: int) => int[] when is_float::<T>()
+softmax_probabilities: (x: T[...], axis: int) => T[...] when is_float::<T>()
 layer_norm_tangent: (gamma: T[...], dgamma: T[...], dbeta: T[...], xhat: T[...], jx: T[...]) => T[...] when is_float::<T>()
 layer_norm_neutral: (t: T[...], v: float) => T[...] when is_float::<T>()
 pow_tangent: (x: T, w: T, dx: T, dw: T) => T when is_float::<T>()
