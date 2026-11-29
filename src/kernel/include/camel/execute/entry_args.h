@@ -60,9 +60,14 @@
 #include "camel/runtime/program.h"
 
 #include <functional>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
+
+namespace camel::parse::ast {
+class Node;
+}
 
 namespace camel::execute {
 
@@ -119,6 +124,20 @@ using EntryResultSaver =
 
 /// Registers the saver for the values of the type with code `code`.
 void registerEntryResultSaver(core::type::TypeCode code, EntryResultSaver saver);
+
+/**
+ * Whether the entry function `main`, declared somewhere in the entry module `entryModule`,
+ * declares a return type (`func main(): int`). A declared return type is the declaration asking
+ * for the value `main` returns to be written out (design principles 9.8); a `main` that declares
+ * none still ends with a value -- its body's -- but nothing writes it.
+ *
+ * `nullopt` when the tree holds no such declaration (`main` bound some other way): the value then
+ * counts as declared, as a tree without a declaration always did.
+ *
+ * Every driver that writes the entry value (writeEntryResultTo) asks this and hands the answer to
+ * Context::setEntryResultDeclared; asking anywhere else is a second copy of the rule.
+ */
+std::optional<bool> entryDeclaresReturnType(const parse::ast::Node *entryModule);
 
 /**
  * Has the value the entry graph returns written to the output when a scheduling pass has run

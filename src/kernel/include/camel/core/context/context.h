@@ -392,6 +392,12 @@ class Context : public std::enable_shared_from_this<Context> {
     /// reader holding a `const graph::Graph *` -- a callee, a fact's anchor, a pass's root -- asks
     /// here without knowing which representation it has, and a draft answers nullptr.
     const camel::runtime::Program *programOfRuntimeGraph(const camel::graph::Graph &graph) const;
+    /// Visits every program the context's graph space holds, newest first (see
+    /// GCGraphManager::forEachProgram). A reader that holds a graph only as a `GraphView` -- the
+    /// debugger, a dump -- finds the program that holds it here. Nothing is returned: the sweep
+    /// frees a program, so the visit is the whole answer.
+    void
+    forEachRuntimeProgram(const std::function<void(const camel::runtime::Program &)> &visit) const;
     /// See GCGraphManager::pin: programs the core keeps for the context's lifetime (the
     /// definition graphs of operators) and programs a holder keeps outside the heap for as long
     /// as it holds them (a draft group's, see camel/runtime/draft_session.h#GraphDraftGroup).

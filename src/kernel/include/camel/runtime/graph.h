@@ -1479,6 +1479,18 @@ class GCGraphManager {
     /// a reader holding a `const graph::Graph *` -- the callee of a call, the anchor of a fact, the
     /// root a pass was handed -- asks once and does not learn which representation it has.
     const Program *programOf(const camel::graph::Graph &graph) const;
+    /// Visits every program the manager holds, newest first, under one hold of the graph space's
+    /// lock. `programOf` answers "which program holds this graph" for a caller that has the graph
+    /// as a value; a reader that has only a face of it -- a `GraphView` from a dump or from the
+    /// debugger -- asks the same question by handing each program to `Program::holds`, and this is
+    /// how it reaches them. A callback and no container: a program is freed by the sweep, so a
+    /// list handed out would be a list of pointers the caller cannot keep.
+    template <typename Visit> void forEachProgram(Visit &&visit) const {
+        std::lock_guard lock(mutex_);
+        for (auto program = programs_.rbegin(); program != programs_.rend(); ++program) {
+            visit(static_cast<const Program &>(**program));
+        }
+    }
     /// Keeps a program whose holder keeps it outside the heap alive: the definition graphs of
     /// operators, for as long as the context (camel/runtime/definitions.h), and every program a
     /// C++ holder keeps across a safepoint, through the handle that says so

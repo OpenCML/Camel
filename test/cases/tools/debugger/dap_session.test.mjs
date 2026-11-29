@@ -188,7 +188,10 @@ await runTest(async (t) => {
         const s = await dap.launch(EXIT, { passes: 'std::fvm', args: ['n=6'] })
         check(s.launch.success, 'exit: launch with a value for a parameter of main', s.launch)
         const exited = await dap.waitEvent('exited')
-        checkEq(exited?.body?.exitCode, 7, 'exit: the exit code is what main returned')
+        // A program's exit code is only what `process::exit(code)` sets, never the value `main`
+        // ends with (design principles 9.8): this program sets none, and its body's last value is
+        // written nowhere, because the entry declares no return type.
+        checkEq(exited?.body?.exitCode, 0, 'exit: no exit code was set, so the program exits 0')
         checkEq(dap.outputOf('stdout'), '6\n', 'exit: the argument reached the program')
         check(await dap.waitEvent('terminated'), 'exit: terminated')
     }
