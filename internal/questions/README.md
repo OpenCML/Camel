@@ -39,6 +39,7 @@
 | [`2026-11-27-where-a-blocks-root-gets-the-module-that-declares-its-operator`](2026-11-27-where-a-blocks-root-gets-the-module-that-declares-its-operator.cn.md) | 块的根从哪里拿到「声明它那个算子的模块」 |
 | [`2026-11-27-who-erases-what-a-rule-dropped`](2026-11-27-who-erases-what-a-rule-dropped.cn.md) | 规则丢掉的操作数，谁把它从链上摘下来 |
 | [`2026-11-29-is-a-borrowed-frame-a-root-of-the-thread-that-mutates-it`](2026-11-29-is-a-borrowed-frame-a-root-of-the-thread-that-mutates-it.cn.md) | 问作者：一个被借给别的线程运行的帧，是"池所属那个线程的根"还是"正在改它的那个线程的根" |
+| [`2026-11-29-is-an-undetermined-exit-a-void-exit`](2026-11-29-is-an-undetermined-exit-a-void-exit.cn.md) | 「exit 尚未确定」该不该按 void 读？——同一个助手 15 处调用里，判「丢弃了值」的两处口径不同 |
 | [`2026-11-29-may-a-canonical-document-compare-type-numbers`](2026-11-29-may-a-canonical-document-compare-type-numbers.cn.md) | canonical 文档里该不该比「类型号」 |
 
 ## 生成器不会删的行：260 行（页已不在 `questions/` 里）

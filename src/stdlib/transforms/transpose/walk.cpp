@@ -3209,7 +3209,7 @@ bool buildTransposeMember(
                     const uint32_t overArm = countBranch.addArm(countBodyRegion);
                     draft.setInsertRegion(overArm);
                     const gc_node_ref_t keptStream =
-                        tupleOf({countBodyPorts[0], notOver, nextCount}, machineTypes).first;
+                        tupleOf({countBodyPorts[0], over, nextCount}, machineTypes).first;
                     countBranch.setArmResult(overArm, keptStream);
                     // The round it is not: the pair holds the element -- which this loop has no use
                     // for, since counting needs no values -- and the rest of the stream, which the
@@ -3321,7 +3321,7 @@ bool buildTransposeMember(
                 stateCotangentTypes.reserve(stateCount);
                 carriedStates.reserve(stateCount);
                 for (size_t i = 0; i < stateCount; ++i) {
-                    const size_t portIndex = (iterates ? 1 : 2) + i;
+                    const size_t portIndex = (iterates ? 1 : 0) + i;
                     // A state port this loop does not have is a count that disagrees with the
                     // region's ports -- the walk's own defect, not the program's -- so it refuses
                     // rather than reading a space off nothing.
@@ -3515,7 +3515,7 @@ bool buildTransposeMember(
                     }
                 }
                 std::vector<gc_node_ref_t> statePorts(
-                    regionPorts.begin() + (iterates ? 1 : 2),
+                    regionPorts.begin() + (iterates ? 1 : 0),
                     regionPorts.end());
                 // The seeds can stand in more than one region: a round's states are answered by
                 // the arms of a branch, and an arm is a region of its own, so the member a state
@@ -3585,7 +3585,7 @@ bool buildTransposeMember(
                 // also a value the body may have read -- an escape can land on one of them.
                 std::vector<gc_node_ref_t> stateInitials;
                 for (size_t i = 0; i < stateCount; ++i) {
-                    const size_t at = (iterates ? 1 : 2) + i;
+                    const size_t at = (iterates ? 1 : 0) + i;
                     stateInitials.push_back(
                         at < oldNorm.size() ? oldNorm[at] : rt::kInvalidNodeRef);
                 }
@@ -3649,6 +3649,39 @@ bool buildTransposeMember(
                         for (const gc_node_ref_t input : function->withInputsOf(ref)) {
                             os << input << ',';
                         }
+                        // What the loop's first `with` input is made of. That input is the body
+                        // region's result, and the value a round's cotangent escaped to is *inside*
+                        // it, not equal to it, whenever the body answers a tuple -- which is what a
+                        // machine loop's body does (`{stream, flag, state}`), and its members are
+                        // built in the body's arms as much as in the body itself. A reading that
+                        // only listed the `with` input could not say where the value went, and the
+                        // only way to keep the claim exact is to list the nodes the input can be
+                        // made of -- the region's own and those of every region inside it: a pin
+                        // then asks "is the product that handed the cotangent out among them", with
+                        // the identity (`from` IS a `with` input) as the shape where the body's
+                        // result is the state itself. Ascending, so the same graph reads the same.
+                        // The list is bounded; a `...` says it was cut, and no pin's number list
+                        // matches that.
+                        os << "] inside=[";
+                        const auto withInputs = function->withInputsOf(ref);
+                        if (!withInputs.empty()) {
+                            const uint32_t bodyRegion = function->nodeRegion(withInputs.front());
+                            size_t listed             = 0;
+                            for (gc_node_ref_t member = 0; member < function->nodeCount();
+                                 ++member) {
+                                if (!function->isAncestorOf(
+                                        bodyRegion,
+                                        function->nodeRegion(member))) {
+                                    continue;
+                                }
+                                if (listed == 24) {
+                                    os << "...";
+                                    break;
+                                }
+                                os << member << ',';
+                                ++listed;
+                            }
+                        }
                         os << "]\n";
                     }
                     if (!carries) {
@@ -3697,8 +3730,8 @@ bool buildTransposeMember(
                     // zeros for an array.
                     const gc_node_ref_t part = i < back.size() ? back[i] : rt::kInvalidNodeRef;
                     regionParts.push_back(
-                        part == rt::kInvalidNodeRef && (iterates ? 1 : 2) + i < regionPorts.size()
-                            ? zeroOf(regionPorts[(iterates ? 1 : 2) + i])
+                        part == rt::kInvalidNodeRef && (iterates ? 1 : 0) + i < regionPorts.size()
+                            ? zeroOf(regionPorts[(iterates ? 1 : 0) + i])
                             : part);
                     componentTypes.push_back(stateCotangentTypes[i]);
                 }

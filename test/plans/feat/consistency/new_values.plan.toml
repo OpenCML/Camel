@@ -278,7 +278,7 @@ expect_output_contains = ["'xs = xs->append<1>'"]
 
 [[tests]]
 name = "new_values.dropped_foreach_lambda"
-desc = "The element function of `foreach`, written in place, gives values `foreach` drops: its last statement is UnusedPureResult, for a block body and for an expression body."
+desc = "The element function of `foreach`, written in place, gives values `foreach` drops: its last statement is UnusedPureResult, in a `sync` body and in a body whose exit type the `with` parameter fixes."
 kind = "negative"
 case = "../../../cases/consistency/new_values/dropped_foreach_lambda.cml"
 args = ["${case}"]
@@ -286,7 +286,7 @@ expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::UnusedPureResult"
 expect_diagnostic_line = 10
 expect_diagnostic_column = 9
-expect_output_contains = ["dropped_foreach_lambda.cml:12:33"]
+expect_output_contains = ["dropped_foreach_lambda.cml:13:9"]
 
 [[tests]]
 name = "new_values.dropped_if_arm"
