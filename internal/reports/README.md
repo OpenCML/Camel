@@ -5,12 +5,13 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：361 页（`<日期>-<主题>.cn.md`）
+## 索引：362 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
 | 2026-11-30 | [`2026-11-30-0400-report.cn`](2026-11-30-0400-report.cn.md) — 04:00 报点（11-30） |
 | 2026-11-30 | [`2026-11-30-0600-report.cn`](2026-11-30-0600-report.cn.md) — 06:00 报点：截至 `develop 887ea7f867` |
+| 2026-11-30 | [`2026-11-30-block-effect-not-in-the-block-type.cn`](2026-11-30-block-effect-not-in-the-block-type.cn.md) — 2026-11-30 块的值类型不带效果位：`sec2_log` 的真因（`D-1130-049` 的 ①） |
 | 2026-11-30 | [`2026-11-30-board-archive.cn`](2026-11-30-board-archive.cn.md) — 板上已完成卡归档（2026-11-30 04:2x） |
 | 2026-11-30 | [`2026-11-30-c7-model-run-five-lines.cn`](2026-11-30-c7-model-run-five-lines.cn.md) — C7 格 5：两层 MLP 先 `model` 再 `run`，与形状不符的负例（读数） |
 | 2026-11-30 | [`2026-11-30-daily-all-6ce0f65dc2.cn`](2026-11-30-daily-all-6ce0f65dc2.cn.md) — 全层读数，`tier=all`，尖 `6ce0f65dc2` |
