@@ -34,6 +34,9 @@ bool TimeModule::load() {
         {
             // The clock.
             {"now", false},
+            // Measuring is not pure either: it reads the clock, and the call it measures carries
+            // the callee's effects (the access list below states both).
+            {"timed", false},
             // Turning a moment into text and back is in UTC and reads nothing: both are pure.
             {"strftime", true},
             {"strptime", true},
@@ -46,12 +49,33 @@ bool TimeModule::load() {
     {
         using camel::core::sem::AccessMode;
         using camel::core::sem::externalAmbient;
+        using camel::core::sem::ResourceBinding;
+        // `timed` touches two things and states both (design principles 3.3: a node's effect is the
+        // union of what the operator touches itself and what the function it runs touches). Its own
+        // is the clock, read around the call and written like `now` writes it. The other is the
+        // callee's, and a callee is a value the node carries: naming the operand that carries it is
+        // the declaration, because a static table cannot be narrower than "the function this
+        // program was handed". A reader that has the value takes the callee's accesses, so
+        // `std::opt` does not find the call free to move or drop.
+        auto timed                         = externalAmbient("clock", AccessMode::Write);
+        timed.functionOperand              = ResourceBinding{.kind = ResourceBinding::Kind::Norm,
+                                                             .index = 0};
         camel::core::OperatorTable::instance().declareResources(
             "time",
             {
                 {"now", externalAmbient("clock", AccessMode::Write)},
+                {"timed", timed},
             });
     }
+    // How it calls its function: once, on the operands the declaration names, and the call's faults
+    // are the call's own -- `timed` measures a call, it does not isolate it. So the operator is
+    // declared to call graphs and given no element shape: an element shape says how the calls of a
+    // higher-order operator are *combined* (a map's, a fold's, an isolated call's error value), and
+    // none of those is what one measured call answers. What is left to say is that it calls graphs,
+    // which is what has a backend install the function-call service the kernel runs its callee
+    // through (the traits a native callback operator states).
+    camel::core::OperatorTable::instance().set(
+        "time:timed", {.pure = false, .callsGraphs = true});
     loaded_ = true;
     return true;
 }
