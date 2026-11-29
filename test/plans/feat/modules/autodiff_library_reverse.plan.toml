@@ -89,3 +89,16 @@ expect_exit = 1
 expect_stderr_contains = ["split has no rule for this function", "\"function\":\"jvp_of_iterate\""]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.library_member_read_under_macro"
+desc = "The library's `with_grad` of a struct-weight and a tuple-weight loss, expanded by `std::macro` (`struct_member_read_grad.cml` under the library). The product's law calls a generic function the rule instantiates (`laws::mul_tangent<float>`); the cut and the transpose are groups over the graphs the lift made, and the record of what the transform made has to travel through them, or the pass boundary reads that instance as a graph the pass was not given and stops the pass. The numbers are the engine's: dw sums to 10, db to 2, dp to 26, dq to 2."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_member_read_under_macro.cml"
+args = ["${case}", "std::macro", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "struct_member_read_grad value=7.0 dw=10.0 db=2.0\ntuple_member_read_grad value=28.0 dp=26.0 dq=2.0\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
