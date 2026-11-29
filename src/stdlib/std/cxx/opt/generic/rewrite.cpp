@@ -13,6 +13,7 @@
 #include "camel/runtime/cycle.h"
 
 #include "camel/core/operator_traits.h"
+#include "camel/runtime/draft.h"
 #include "camel/runtime/draft_session.h"
 #include "camel/runtime/draft_writes.h"
 #include "camel/utils/log.h"
@@ -98,15 +99,25 @@ bool isValueOnly(const camel::runtime::GraphTransaction &transaction, gc_node_re
     }
     // A conversion, a copy, a construction and a member read are values for nothing but their
     // reader, and they are asked by their shape (`camel/execute/shaped_operators.h`), not by the
-    // four node kinds that still spell them.
+    // four node kinds that still spell them. Being arrangeable is not enough to drop one: a node
+    // that is a statement of a chain must run where the program wrote it, and dropping it drops
+    // that running. The chain question is asked in one place for every kind of node
+    // (`runtime::isChainStatement`), the same answer the seal keeps, so the sweep cannot read the
+    // two questions two ways.
     if (camel::execute::shapeOfKind(h->kind) != camel::execute::OperShape::None) {
-        return camel::facts::nodeIsFreelyArrangeable(draft, id);
+        return camel::facts::nodeIsFreelyArrangeable(draft, id) &&
+               !camel::runtime::isChainStatement(draft, id);
     }
     switch (h->kind) {
     case GCNodeKind::Data:
         return h->dataIndex < 0;
     case GCNodeKind::Oper:
-        return camel::facts::nodeIsFreelyArrangeable(draft, id);
+        // The operator's own two answers: a pass may arrange it (`core.arrangeable`) and it may be
+        // computed ahead of time (`OperatorTable::mayBeRecomputed`). An unfoldable, infallible
+        // operator is arrangeable and still not a value -- a `sync` chain orders it, so it is a
+        // statement, and this answers the same `false` for it that the chain does.
+        return camel::facts::nodeIsFreelyArrangeable(draft, id) &&
+               !camel::runtime::isChainStatement(draft, id);
     default:
         return false;
     }

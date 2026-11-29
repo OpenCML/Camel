@@ -5102,7 +5102,12 @@ void Builder::markLoopStateInPlaceOne(
         }
         appends.emplace_back(next, *owned);
     }
-    if (appends.empty() || normUsersOf(port).size() + withUsersOf(port).size() != nexts.size()) {
+    // The count to compare against is the number of arms, not the number of values `stateValues`
+    // names: the walk that list comes from adds the JOIN and the GATEs it passes to the arms' own
+    // results, so a body that ends in an `if` compares against more values than a use per arm
+    // produces. What the criterion is about is one holder per arm, which is what `arms` counts.
+    const size_t armCount = loopArmResultsOf(body->value).size();
+    if (appends.empty() || normUsersOf(port).size() + withUsersOf(port).size() > armCount) {
         return;
     }
     // Nothing else in the round may hold what the state appends to. The runtime decides the write
