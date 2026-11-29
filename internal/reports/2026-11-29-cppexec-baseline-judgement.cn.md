@@ -51,3 +51,54 @@ Error: camel /home/zjwei/camel-work/stdlib-reds/test/cases/opt/defun/stream_pull
 - **没有**碰 `trans.cpp/agree_with_fvm`（#3，归另一张卡）。
 - 逐名 A/B 未另跑：本枝只有这一页（无代码、无计划改动），`feat/trans` 与 `feat/opt` 的条目集合与父提交相同。
 - `[FAIL]` 首句只取到断言原文与差分行；`-FetchFile` 取不到已清掉的 run 目录，故用探针在进程内重取（本次全部这样取）。
+## 第二轮：#9 复现、#5 定位到笔、#4 两种判断
+
+### #9 `stream_pull` 的崩溃：**`SIGABRT`，不是 OOM**
+
+同一条命令、单独复现**两次**（`-Jobs 1`）
+
+```
+attempt 1: returncode=-6 signal=SIGABRT wall=0.26s maxrss_kb=59780 (before 0)
+attempt 2: returncode=-6 signal=SIGABRT wall=0.26s maxrss_kb=59780 (before 59780)
+  stdout_bytes=0 stderr_bytes=469
+```
+`stderr` 全文（去转义）：
+```
+Camel Invariant Violation:
+    Location   : ../src/kernel/core/rtdata/variant.cpp(33)
+    Function   : const EnumType *camel::core::rtdata::(anonymous namespace)::enumTypeOf(const Type *)
+    Guarantee  : enumType != nullptr
+    Reading    : reading a Variant as a tagged value, but the type it carries has type code 1610612746, which is not an enum type
+Stack Trace: (not available on this platform)
+```
+- **四个数**：`exit` = **-6（`SIGABRT`）**、`wall` = **0.26 s**、`maxrss` = **59,780 KB（约 58 MB）**、宿主当时空闲 269 GB ⇒ **不是 OOM，也不是超时**；两次逐字相同 ⇒ 与宿主负载无关（当时 1m load 38–47，两次读数仍一致）。
+- **产出点**：`src/kernel/core/rtdata/variant.cpp:33`（`enumTypeOf` 的保证 `enumType != nullptr`），触发命令 `camel test/cases/opt/defun/stream_pull.cml std::opt std::jgir std::nop`。
+- **只报不改**（崩溃要单开卡）。
+
+### #5 定位到笔：**`5ffd11ffdf`（2026-11-27）**
+
+没有跑 `git bisect`（每步一次构建，代价过高）；**该提交自带的 diff 与说明已经点名了那处行为改变**：
+```
+src/stdlib/std/cpp/program_emitter.cpp 的注释被改写：
+  -  // Only a `main` that declares its return type gives the program a result (9.8): an
+  -  // integer or a bool is the exit code, any other value is printed.
+  +  // The value of `main` is the value of an ordinary function, not a result of the program
+提交说明原文：
+  "… the standalone emitter follows the same rule: a declared status-like entry type is discarded
+   and the generated function returns 0. … a status-like value is still not printed on standard
+   output -- that is the command line's choice of what to print, not a consequence of the exit code."
+```
+⇒ **两侧行为在这一笔分叉**：CLI 侧仍把入口值打印出来（`fvm '50'`），standalone 侧按新规则丢弃入口值、不再打印（`cpp '<end>'`）。该提交的测试清单只提到 `consistency/entry`、`modules/rules` 与 ONNX 那条，**没有带 `compile/chain/fault_call_first|second`** ⇒ 两条老 case 成了"跟随红"。
+
+### #4 两种判断，各自的依据
+
+判定事实（复述）：`fn_result_dropped.cml` 在 `std::cpp` 下**没有写出程序**（`UnusedPureResult`，`registry.tsv:137` / `semantic.cpp:492`），于是 `run.py` 把它算进 `extra`。
+
+- **判断甲：把这条 case 归到"fault 家族"，用 `fault_words.txt` 登记**。
+  依据：`fault_words.txt` 的角色正是"某个后端在这条 case 上给不出与解释器相同的答案"，其中 `GAP` 的定义是"这个后端没有的故障（写下来，然后删掉——缺一个故障比措辞不同更糟）"。
+  **反证（我认为站不住）**：`GAP` 描述的是**故障句子不同/缺失**，不是**翻译被拒**；`bridged.txt` 记的是"哪些程序链接运行期"（1 条），`expect.txt` 记的是每条 case 的期望（165 条）。把"翻译失败"塞进 `fault_words.txt`，会让 `run.py` 的 `extra` 集合永远要靠特例解释。
+- **判断乙：把它写成能翻译的形状（例如让结果被显式接住）**。
+  依据：该文件的头注释自称"依据设计原则 3.9：值在 void 函数类型处被丢弃"；而 **3.9 的正文 `docs/design-principles.cn.md:245-262` 里没有这句话**（只有 §279"未使用的 `T!` 是编译期警告"、§253"`return` 给出的是它所在的块的值"）。**即：这条 case 自称的依据在 3.9 里查不到。**
+  推论：若不能指出它真正依据条款，"故意丢弃"就没有依据，写成能翻译的形状（或改成 `let _ = …` 的显式丢弃）是唯一有依据的选择。
+
+**我不改任何表**：两种判断都要 Language author 或决策者一句话（是"丢弃是合法形状"还是"必须显式丢弃"），那不是我能在实现里定的。
