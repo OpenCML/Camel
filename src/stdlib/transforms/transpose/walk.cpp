@@ -3515,7 +3515,7 @@ bool buildTransposeMember(
                     }
                 }
                 std::vector<gc_node_ref_t> statePorts(
-                    regionPorts.begin() + (iterates ? 1 : 2),
+                    regionPorts.begin() + (iterates ? 1 : 0),
                     regionPorts.end());
                 // The seeds can stand in more than one region: a round's states are answered by
                 // the arms of a branch, and an arm is a region of its own, so the member a state
@@ -3585,7 +3585,7 @@ bool buildTransposeMember(
                 // also a value the body may have read -- an escape can land on one of them.
                 std::vector<gc_node_ref_t> stateInitials;
                 for (size_t i = 0; i < stateCount; ++i) {
-                    const size_t at = (iterates ? 1 : 2) + i;
+                    const size_t at = (iterates ? 1 : 0) + i;
                     stateInitials.push_back(
                         at < oldNorm.size() ? oldNorm[at] : rt::kInvalidNodeRef);
                 }
@@ -3697,8 +3697,8 @@ bool buildTransposeMember(
                     // zeros for an array.
                     const gc_node_ref_t part = i < back.size() ? back[i] : rt::kInvalidNodeRef;
                     regionParts.push_back(
-                        part == rt::kInvalidNodeRef && (iterates ? 1 : 2) + i < regionPorts.size()
-                            ? zeroOf(regionPorts[(iterates ? 1 : 2) + i])
+                        part == rt::kInvalidNodeRef && (iterates ? 1 : 0) + i < regionPorts.size()
+                            ? zeroOf(regionPorts[(iterates ? 1 : 0) + i])
                             : part);
                     componentTypes.push_back(stateCotangentTypes[i]);
                 }
