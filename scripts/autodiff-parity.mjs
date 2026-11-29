@@ -99,6 +99,7 @@ function run(file, pass) {
     return new Promise((resolve) => {
         const child = spawn(camelBinary(ROOT), [file, pass], {
             cwd: ROOT,
+            stdio: ['ignore', 'pipe', 'pipe'],
             env: { ...process.env, CAMEL_HOME: process.env.CAMEL_HOME || path.join(ROOT, 'out', 'latest') },
         })
         let stdout = ''
