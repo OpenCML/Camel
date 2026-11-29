@@ -41,6 +41,7 @@ if (!fs.existsSync(FILE)) {
 const args = new Set(argv.filter((value, index) => argv[index - 1] !== '--path'))
 const tsv = args.has('--tsv')
 const all = args.has('--all')
+const full = args.has('--full')
 const VOCAB = ['done', 'todo', 'open', 'doing', 'taken', 'blocked', 'in_progress']
 
 const text = fs.readFileSync(FILE).toString('utf8').split('\u0000').join('')
@@ -64,7 +65,10 @@ if (current !== null) chunks.push(current)
 const rows = chunks.map((chunk) => {
     const cells = chunk.trim().replace(/^\|/, '').replace(/\|$/, '').split('|')
     const id = cells[0].trim()
-    const subject = (cells[2] ?? '').trim()
+    // The content cell is the longest of the middle cells: a row may lack the lane column, and then a fixed
+    // index lands on the status word instead of the content (several rows would read 	aken as their subject).
+    const middle = cells.slice(1, Math.max(1, cells.length - 3)).map((cell) => cell.trim())
+    const subject = middle.reduce((best, cell) => (cell.length > best.length ? cell : best), middle[0] ?? '')
     let status = ''
     let updated = ''
     for (let i = cells.length - 1; i >= 0; i -= 1) {
@@ -77,7 +81,7 @@ const rows = chunks.map((chunk) => {
         }
     }
     const reading = /读数/.test(chunk) || /`/.test(subject) || /\bsha\b/i.test(chunk) || /[0-9a-f]{8,40}/i.test(subject)
-    return { id, subject, status, updated, reading }
+    return { id, subject, status, updated, reading, chunk }
 })
 
 const open = rows.filter((row) => row.status !== '' && row.status !== 'done')
@@ -97,7 +101,7 @@ for (const row of open) statusCounts.set(row.status, (statusCounts.get(row.statu
 if (tsv) {
     console.log(['id', 'status', 'subject', 'updated', 'reading'].join('\t'))
     for (const row of open) {
-        console.log([row.id, row.status, cut(row.subject, 80).replace(/\t/g, ' '), row.updated || '(none)', row.reading ? 'yes' : 'no'].join('\t'))
+        console.log([row.id, row.status, (full ? row.chunk.replace(/^\|/, '').trim() : cut(row.subject, 80)).replace(/\t/g, ' ').replace(/\n/g, ' '), row.updated || '(none)', row.reading ? 'yes' : 'no'].join('\t'))
     }
 } else if (all) {
     for (const row of open) console.log(`${row.id}\t${row.status}\t${cut(row.subject, 80)}`)
