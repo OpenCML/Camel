@@ -27,7 +27,11 @@ tool = "node"
 case = "../../../tools/roundtrip-compare.mjs"
 args = ["${case}"]
 expect_exit = 0
-expect_stdout_contains = ["ROUNDTRIP cases=7 identical=7 differs=0", "case=linear/runtime/var_read_before_write rc=0 stdout=identical", "case=linear/runtime/order_edges_regions rc=56 stdout=identical", "case=compile/escapes/raw_roundtrip rc=0 stdout=identical"]
+# `order_edges_regions`'s `main` returns `56`, and the expected `rc` is `0`: design principles
+# 9.8 says the value `main` returns is `main`'s own and gives no exit code
+# (`Context::captureProcessExitCode`, "That value is `main`'s own and gives no exit code"), so the
+# `rc=56` this line pinned was the reading from before that ruling.
+expect_stdout_contains = ["ROUNDTRIP cases=7 identical=7 differs=0", "case=linear/runtime/var_read_before_write rc=0 stdout=identical", "case=linear/runtime/order_edges_regions rc=0 stdout=identical", "case=compile/escapes/raw_roundtrip rc=0 stdout=identical"]
 timeout_ms = 120000
 # Slow layer: over the 2 s the fast layer allows -- 2.22 s of
 # child wall clock.
