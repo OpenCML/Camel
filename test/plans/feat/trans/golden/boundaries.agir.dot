@@ -47,7 +47,7 @@ digraph GraphIR {
         N12 [label=":op/idx_arr", type="OPER", role="scalar-boundary", origin=<ORIGIN>, span="19:23-19:24", srcfile="<ROOT>/test/cases/trans/annotated/boundaries.cml", value_type="f32"];
         N13 [label="gate={}", type="DATA", origin=<ORIGIN>, span="19:4-19:13", srcfile="<ROOT>/test/cases/trans/annotated/boundaries.cml", value_type="string"];
         N14 [label=":str/format", type="OPER", role="export-capability", origin=<ORIGIN>, span="19:21-19:27", srcfile="<ROOT>/test/cases/trans/annotated/boundaries.cml", value_type="string"];
-        N15 [label=":io/println", type="OPER", role="effect;export-capability", origin=<ORIGIN>, span="19:29-19:36", srcfile="<ROOT>/test/cases/trans/annotated/boundaries.cml", value_type="string"];
+        N15 [label=":io/println", type="OPER", role="effect;export-capability", accesses="write ambient console", origin=<ORIGIN>, span="19:29-19:36", srcfile="<ROOT>/test/cases/trans/annotated/boundaries.cml", value_type="string"];
         N16 [label="GATE", type="GATE", value_type="string"];
         N16 -> O01 [label="0", type="EXIT"];
         N0D -> N0F [label="0|0", type="WITH"];
@@ -72,7 +72,7 @@ digraph GraphIR {
     }
     O00 [label="EXIT", type="EXIT"];
     N17 [label="Function(graph=main, tupleSlots=0)", type="DATA", origin=<ORIGIN>, span="17:0-20:1", srcfile="<ROOT>/test/cases/trans/annotated/boundaries.cml", value_type="() => string uses var console"];
-    N18 [label="CALL", type="CALL", value_type="string"];
+    N18 [label="CALL", type="CALL", accesses="write ambient console", value_type="string"];
     N18 -> O00 [label="0", type="EXIT"];
     N17 -> N18 [label="0|0", type="WITH"];
     subgraph cluster_legend {

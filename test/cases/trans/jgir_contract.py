@@ -13,7 +13,7 @@ EXE, ARGV = camel_from_argv(ROOT)
 SOURCE = str(ROOT / "test/cases/loops/captures.cml")
 def export(name):
     # Why the pipeline ends in `std::nop`: the case reads the dump this call writes -- a DOT graph
-    # for `gir`/`rgir`/`agir`/`argir` and a version 1 JSON document for `jgir` -- and every one of
+    # for `gir`/`rgir`/`agir`/`argir` and a version 3 JSON document for `jgir` -- and every one of
     # those passes hands the graph on, so the fallback would run `captures.cml` behind the dump.
     # That run is not decoration: its bytes follow the document (`json.loads` below reads them as
     # "Extra data") and its exit code is the one `export` returns. The dump is the subject.
@@ -26,7 +26,17 @@ assert "shape=" in rich and "tooltip=" in rich
 assert 'role="' in export("agir") and "fillcolor=" not in export("agir")
 assert "fillcolor=" in export("argir")
 data = json.loads(export("jgir"))
-assert data["format"] == "camel.gir" and data["version"] == 1
+assert data["format"] == "camel.gir" and data["version"] == 3
+# The one thing version 3 adds: what a node does to resources, said in the semantic layer's own
+# words. This program prints, so some node writes the console, and no node may carry a word from
+# outside that vocabulary (`camel::core::sem::accessModeName` / `resourceClassName`).
+accesses = [a for g in data["graphs"] for n in g["nodes"] for a in n.get("accesses", [])]
+assert accesses, "a program that prints keeps no access in the document"
+assert all(a["class"] in ("unknown", "variable", "object", "foreign", "ambient", "handle") for a in accesses)
+assert all(a["mode"] in ("read", "write", "rmw") for a in accesses)
+assert any(a["class"] == "ambient" and a.get("resource") == "console" and a["mode"] in ("write", "rmw") for a in accesses), "printing is a write to the console"
+# `accesses` is added, not a replacement: every key version 1 requires is still on every node.
+assert all({"id", "kind", "label", "outputType", "roles"} <= set(n) for g in data["graphs"] for n in g["nodes"])
 graphs = {g["id"]: g for g in data["graphs"]}
 assert len(graphs) == len(data["graphs"]) and data["root"] in graphs
 ids = set()
@@ -113,7 +123,7 @@ assert "digraph GraphIR" in lib_dot.stdout and lib_dot.stdout.strip()
 lib_json = invoke(LIBRARY, "std::jgir", "std::nop")
 assert lib_json.returncode == 0, lib_json.stderr
 library = json.loads(lib_json.stdout)
-assert library["format"] == "camel.gir" and library["version"] == 1
+assert library["format"] == "camel.gir" and library["version"] == 3
 assert library["graphs"], "a library module still has graphs"
 lib_graphs = {g["id"]: g for g in library["graphs"]}
 assert len(lib_graphs) == len(library["graphs"])
