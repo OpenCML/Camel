@@ -15,7 +15,6 @@
 #include "camel/facts/arrangeable.h"
 #include "camel/runtime/control_regions.h"
 #include "camel/runtime/draft_session.h"
-#include "camel/runtime/graph_edit.h"
 #include "camel/runtime/loop.h"
 #include "camel/runtime/resources.h"
 #include "graph/graph_view.h"
@@ -904,17 +903,59 @@ const runtime::Program *outlineRegions(
             // The members were statements of a chain (an operator written in an arm, a loop
             // written in the body). The call takes their place in it, so the host statements
             // written around the segment keep their order against it; erasing the members then
-            // closes the chains over the call. The rules are the graph-edit layer's, not this
-            // pass's: `moveStatementPlaceOnto` is the one implementation of edges.cn.md 4 that
-            // `jit::compile` uses too, and it moves every kind that carries the order -- the sync
-            // and the order kinds by taking the statement's place, the control kind by rewriting
-            // the order names of the statements the members ordered and by giving the call the
-            // control predecessors written outside the region.
-            std::vector<rt::gc_node_ref_t> members;
-            members.reserve(region.members.size());
-            for (auto member : region.members)
-                members.push_back(static_cast<rt::gc_node_ref_t>(member));
-            runtime::moveStatementPlaceOnto(draft, *graph, members, call);
+            // closes the chains over the call. What a replaced statement was ordered by, and what
+            // it ordered, goes to the call in every kind that carries that order: the sync kind and
+            // the order kind (takeStatementPlace), and the control kind, which closeChainOver
+            // writes beside the sync one and which this outline moves itself below
+            // (docs/design/effects/edges.cn.md 4). An effect written around the segment is
+            // ordered by this edge alone, so a kind left behind takes the effect with it: with no
+            // edge to the graph it is not executed, and the statement it observed is not
+            // transferred either.
+            const auto isMember = [&](rt::gc_node_ref_t ref) {
+                return std::find(
+                           region.members.begin(),
+                           region.members.end(),
+                           static_cast<size_t>(ref)) != region.members.end();
+            };
+            std::vector<rt::gc_node_ref_t> controls;
+            for (auto member : region.members) {
+                const auto ref = static_cast<rt::gc_node_ref_t>(member);
+                for (auto pred : graph->waitInputsOf(ref)) {
+                    if (isMember(pred) ||
+                        std::find(controls.begin(), controls.end(), pred) != controls.end())
+                        continue;
+                    controls.push_back(pred);
+                }
+                draft.takeStatementPlace(ref, call);
+                // What the replaced statement ordered follows the call. Only its own place moves:
+                // a user keeps every other reference it has to the node (the graph's exit, a
+                // region's value, a branch's join), which the outline moves below with the values.
+                const std::vector<rt::gc_node_ref_t> users = graph->waitUsersOf(ref);
+                for (auto user : users) {
+                    if (isMember(user) || !draft.alive(user))
+                        continue;
+                    std::vector<rt::gc_node_ref_t> ordered(
+                        draft.ctrlInputsOf(user).begin(),
+                        draft.ctrlInputsOf(user).end());
+                    bool moved = false;
+                    for (auto &input : ordered) {
+                        if (input != ref)
+                            continue;
+                        input = call;
+                        moved = true;
+                    }
+                    if (moved)
+                        draft.setCtrlInputs(user, ordered);
+                }
+            }
+            for (auto pred : controls) {
+                auto ctrl = draft.ctrlInputsOf(call);
+                if (std::find(ctrl.begin(), ctrl.end(), pred) != ctrl.end())
+                    continue;
+                std::vector<rt::gc_node_ref_t> grown(ctrl.begin(), ctrl.end());
+                grown.push_back(pred);
+                draft.setCtrlInputs(call, grown);
+            }
             for (size_t i = 0; i < region.outputs.size(); ++i) {
                 const auto old   = static_cast<rt::gc_node_ref_t>(region.outputs[i]);
                 auto replacement = call;

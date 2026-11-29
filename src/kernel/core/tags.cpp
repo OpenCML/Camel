@@ -185,20 +185,6 @@ void declareStandardTags() {
         independent.on    = Func;
         declare(std::move(independent));
 
-        // `#jit` on a function (the jit-compile plan): its calls are what the `jit::compile` pass
-        // replaces with `jit:exec` nodes, which run the function's machine code compiled by the
-        // same entry `std::jit` uses. A standard tag, so a program writes it without an import. It
-        // is a declaration fact only -- what a call to the function becomes is the pass's rewrite,
-        // not this record's -- and, like `#gpu`, a pipeline that holds no `jit::compile` warns that
-        // the label has no reader (design principles 9.4) rather than pretending the code was
-        // compiled.
-        Decl jit;
-        jit.name   = "jit";
-        jit.ident  = "jit";
-        jit.on     = Func;
-        jit.readBy = {"jit::compile"};
-        declare(std::move(jit));
-
         // `#resource` on a type declaration (design effects plan 3.1): a value of the type is a
         // handle, one resource per value, named by the declaration. It is a standard tag, so a
         // program writes it without an import, and it is declaration-only: it says nothing about
