@@ -829,8 +829,25 @@ async function publish({ config, repo, tip, dir, out, names, promotion, children
     const recordBranch = `record/promotion-${promotion}-${tip.slice(0, 12)}`
     git(repo, ['branch', '-f', recordBranch, recordCommit])
     appendLog(dir, `[publish] records committed as ${recordCommit.slice(0, 12)} on ${recordBranch}; publishing ${tip}`)
-    const run = await children.run(fill(config.publishCommand, { ...values, worktree: tree, sha: tip }), { label: 'publish', cwd: tree, limitSeconds: config.shortTimeout })
-    if (run.error || run.code !== 0) throw new Error(`the publish command ${run.error ? `could not run: ${run.error.message}` : `exited ${run.code}`}`)
+    // The worker runs detached and without a console, so an ssh that wants to ask anything (a
+    // passphrase, a host key) cannot, and what it would have said goes to a console nobody has: the
+    // push then fails with git's one line and no reason. BatchMode makes ssh refuse instead of ask,
+    // on its own stderr, which the worker log keeps; a caller's own GIT_SSH_COMMAND is left alone.
+    const publishEnv = { ...process.env, GIT_SSH_COMMAND: process.env.GIT_SSH_COMMAND || 'ssh -o BatchMode=yes' }
+    const logPath = path.join(dir, 'worker.log')
+    const logStart = fs.existsSync(logPath) ? fs.statSync(logPath).size : 0
+    const run = await children.run(fill(config.publishCommand, { ...values, worktree: tree, sha: tip }), { label: 'publish', cwd: tree, env: publishEnv, limitSeconds: config.shortTimeout })
+    if (run.error || run.code !== 0) {
+        // The failure names what the push itself printed, so the reason is in the error and not only
+        // in a log the reader has to know to open.
+        let said = ''
+        try {
+            said = fs.readFileSync(logPath, 'utf8').slice(logStart).trim().split(/\r?\n/).slice(-12).join('\n   ')
+        } catch {
+            said = ''
+        }
+        throw new Error(`the publish command ${run.error ? `could not run: ${run.error.message}` : `exited ${run.code}`}${said ? `; it printed:\n   ${said}` : ''}`)
+    }
     if (config.verifyPublish) {
         const listed = git(repo, ['ls-remote', config.remote, `refs/heads/${config.develop}`], { allowFailure: true }) || ''
         const there = listed.split(/\s+/)[0]
