@@ -25,6 +25,7 @@
 | R7 | 三、算子 | 算子签名只写一份（`prelude.cml` 与 `globals.cpp` 二选一，由声明生成另一侧）；`.cml` 的 `panic` 与 C++ 故障表对齐并进门；剩下 8 处按 URI 的特例改按算子 id（含交接来的 task-33） |
 | R8 | 前端 | `gir::Builder` 按职责拆分（名字解析、类型、重载与泛型、展开、效应、诊断），诊断各归一层 |
 | R9 | 模块 | 每个模块编成自己的图（模块缓存与"库的编译只付一次"的前提，见 `2026-11-30-module-cache.cn.md`） |
+| R9b | 工具 | 源码根只有一份：`check-pass-declarations`、`check-std-includes`、`check-env-switches`、`diagnostics-catalog`、`code-size`、层检查等至少 8 个脚本各写死一份 `src/...` 扫描根，搬目录时会悄悄少扫（`check-std-includes` 少扫 111 个文件仍报绿）；合成一份根列表，各脚本读它 |
 | R10 | 收尾 | 3a 残留六格、task-196/197、task-225（调试器帧栈只存视图）、task-23（内联体挪出类定义，按热路径表） |
 
 每步一枝或几笔小枝，做完就合；每步交回带验收读数与 `code-size` 的净变化。
