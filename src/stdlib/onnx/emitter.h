@@ -196,14 +196,15 @@ class Emitter {
     /// The zero-chain fold. A value is one of:
     ///   `KZero`  -- the scalar `+0.0` widened to its shape: an `Expand` whose data operand is a
     ///               rank-0 initializer of `+0.0` bytes. Today that is exactly the lowering of
-    ///               `tensor:zeros_like` (`lowering_grad.cpp:911` -> `fillLike`, `:244-254`); if
-    ///               `fillLike` ever gets a second producer, this reading has to be revisited.
+    ///               `tensor:zeros_like` (`lowering_grad.cpp#fillLike`, which `zeros_like` is
+    ///               registered to run); if `fillLike` ever gets a second producer, this reading
+    ///               has to be revisited.
     ///   `KNotNegZero` -- provably not `-0.0` (`x + +0.0` for any `x`, and any sum with a `KZero`
     ///               or `KNotNegZero` operand: a sum is `-0.0` only when both operands are).
     ///   `KUnknown` -- may be `-0.0`.
     /// The fold drops an `Add` whose result is bitwise one of its operands: `+0.0 + +0.0` is
-    /// `+0.0`, and `x + +0.0` is `x` when `x` is not `-0.0` (rules.cml:154 states the reason
-    /// `+0.0` is not the neutral element: `-0.0 + 0.0` is `+0.0`). It is not a law of
+    /// `+0.0`, and `x + +0.0` is `x` when `x` is not `-0.0`. `rules.cml#array_add_neg_zero` states
+    /// the reason `+0.0` is not the neutral element: `-0.0 + 0.0` is `+0.0`. It is not a law of
     /// `rules::simplify`: "this chain has one non-zero addend" is a property of a whole data-flow
     /// chain, which a rewrite pattern cannot express. Nothing here changes a value: every dropped
     /// `Add` returns the operand the machine's arithmetic would have produced.
