@@ -2950,3 +2950,15 @@ egionToGraph 全无），而 EACH 条件/体是当前图的 inline 区域。四�
 | 教训：**退出码会撒谎** | 2026-11-30 02:1x | open | 2 号的等窗口脚本实测：`merge-batch` 在“所有车道都被跳过”时 **`exit 0` 而 `MERGE_BATCH_RESULT.pushed=false`** ⇒ 判据只能读 `pushed`/`merged`/`skipped` + `git rev-parse origin/integration`，**不看退出码**。今晚第二次同族实证（第一次：`-Cancel` 报 no run in progress 而远端还在跑）。已修脚本：`pushed=false` 印 `NOT PUSHED` 并 `exit 4`。 |
 | 卡：W7/W8（`find`/`race`）的前置缺两样——前端与**可空类型** | 2026-11-30 02:2x | blocked | 实施页 `internal/plans/2026-11-30-each-family-implementation.cn.md`（在 `fsh-dev` 上）把 `T?` 值槽写进 W7/W8，但**这棵树与 `fsh-dev` 的 `src/kernel/include/camel/core/type` 都没有可空类型**（`Optional`/`enum Option` 全 0 命中；`TypeCode` 只有 `Int32…EnumHole`，退役的是 `0x00C any`/`0x00D union`）；页自己把「`T?` 值槽 / `null` 的 `slot_t` 表示」列为**第 5 条前置**（页 `:220`）。前端 `find`/`race`（W1–W6）也不在本树（`git grep '"find"\|"race"'` = 0 命中）。⇒ **W7 的“命中即停”与“值是 null”是两半**：前者不依赖可空，后者依赖；**`Fastest` 的故障捕获**（每轮捕获、无命中抛最小下标故障、与 GC 安全点一起查）是第三半。**已停手**、旧“数组位”两笔撤掉。等决策者排前置次序。 |
 | 教训：**钩子输出里没有的，未必没发生** | 2026-11-30 02:2x | open | 晋级 publish 四次 `exit 1`，判过“钩子规则二没有出口”（错）。`GIT_TRACE` 现场的真相：`remote: Bypassed rule violations for refs/heads/develop:` / `- Cannot update this protected ref.` ⇒ **远端分支保护规则拒绝**，git 把 `remote:` 行夹在 `error: failed to push some refs` 之间，钩子输出里只看得到后者。**判据**：push 失败时先找 `remote:` 行（要么 `GIT_TRACE`，要么让工具落盘远端行），**再谈钩子**。 |
+
+## 2026-11-30 02:00 · 盘面（本地 04:2x）
+
+- **C-1130-101 `batch106` 读出来是红的（7 条不在 pg90 表里）**：`consistency.runner.backend_matrix`、`parse.frontend.ast_record/ast_snapshot`、`tools.load_class.shared_place/tree`、`tools.selfchecks.golden_scope/red_table_context`。两尖 A/B 中（合并尖 `c56edc3d43` vs 集成尖 `13a77a13a1`）。已排除：7 条用例两尖都在、合并尖 `coverage-table --check` rc 0。**不推，等 A/B。**
+- **C-1130-102 `batch106` 第一次读败于宿主争用**：`[TOKEN] queued 8 / tokenWaitSeconds 103.9`、宿主 6+ plans 同跑 ⇒ `plan run exit 2`、`camel-read` 未生成、`integration` 未动。教训：**整层读要独享窗口**，六条读数活同时上宿主是我调度失误。
+- **C-1130-103 C4 反向导出的 f64 定位**：全图 f64 只有 4 处、全是 `:op/ftod`（源 `line 12` 的 `float(...)`）；循环声明 9 列全 f32 ⇒ **宽在回传端**（f64 cotangent 回 f32 的 `m.w[0]` 未收窄；`vjp.cpp:299` 有标量收窄、这条链漏一处）。下一步只打印定位、不改语义。
+- **C-1130-104 W7/W8 三笔落地**（`557d85feff`/`5a5e34daa1`/`3028b0256b`）：`opt.each_node 3/3` 是**旧二进制**读数 ⇒ 重跑中；W8 体期望类型 `T?` 在本树不可达（等 `dm/each-syntax`）；`Fastest` 故障捕获单列。
+- **C-1130-105 `prl` 第 3 步定论**：`taken=0`（`handoff.cpp:159 kForkTakeEnabled=false`）⇒ 并行路径一次都没执行；`T_1/T_S=1.210` 不成立、`P4/P1=0.992`；下一步 ④（两半都抛报程序序在先的那半），开关前量宽度无判据价值。读数属合成枝 `lane/prl3-readings @ d0a44671b3`。
+- **C-1130-106 `a4_permute` 二次方是“组合喂自己”**：单遍全持平（≈1×），整条 `std::opt` 14.3×（3.53 s → 50.46 s）⇒ 前缀阶梯 + `GRAPH_STATS` 判“图爆炸 vs 工作量爆炸”。
+- **C-1130-107 `lane/block-hash` 锁定到 20 行复现器**：`cut_inc_array_arm` 红、`cut_f_inc_plain_arm` 绿 ⇒ “臂里写数组元素 + 两状态循环”是形状；`OPER 47/LOOP 71/region 2 ← JOIN 29/LOOP 52/region 4`（节点号随程序变）。裁：在 `scanBodyForSsa` 加**窄拒绝**（臂里写的 `var` 又被臂内嵌套循环写），fannkuch 按名拒绝，不硬修。
+- **C-1130-108 `rename_identity` 两红归属**：属 `lane/export-model-one-road` 自己的尖（删请求路改了图），集成尖上图与 golden 配（`0aff8048d4`）⇒ 那条枝合并前自己重录 golden，别在别的枝上改。
+- **C-1130-109 `baseline-reds` 页定稿**：`camel-read/<sha>(.summary.json)` 是读数落点（不进仓库）；pg90 tsv 是 **129 名并集/上界**，不是“当前红数”；`7387` 是某次运行的 total。
