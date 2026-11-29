@@ -3286,17 +3286,19 @@ egionToGraph 全无），而 EACH 条件/体是当前图的 inline 区域。四�
 
 口径：`grep` 命中 207 条里，绝大多数是"现状即正确"的设计注释；**只收"在等某个条件满足/某笔改动落地"的**，共 10 条。危险不是"没人管"，是"**它自己写着等什么，而条件早已满足**"。
 
-| `文件:行` | 在等什么 | 落地后该变成什么 |
-|---|---|---|
-| `test/plans/feat/compile/transforms.plan.toml:1014-1019` | 反向 walk（`split(jvp(...))` 的转置） | 把两个 case 重 pin 成派生期望（`x=2`：value 30 / cotangent 15） |
-| `transforms.plan.toml:1029` | 曾"held back"到 `jvp` 有循环前向变换 | **注释自称"The condition is met now"** ⇒ **可核销**（已改成 `(float) => (float,)`） |
-| `transforms.plan.toml:1653` | `not_contains` 那组数字被删是"purposely"（有 guard 时走不到） | guard 放宽则把 `not_contains` 加回 |
-| `transforms.plan.toml:581` | `sum(dx)=0.0` 是"printed before the refusal on purpose" | 拒绝被移除时改成真结果 |
-| `transforms.plan.toml:3458` | 宽度取 3 是"on purpose"（宽 2 时 `J` 是零矩阵，会 pin 错） | 宽度规则变则重选宽度 |
-| `test/plans/feat/opt/e9.plan.toml:1006` | `311` 曾"deliberately not here while it was red" | **它已不是红** ⇒ **可核销**；再红按红单处理 |
-| `test/cases/opt/adb67e081/README.md:24` | "owed: red on purpose, with no `known_fail` mark, so the plan's `fail` count is the debt" | 每个 owed 项修好后 `fail` 计数应减一；**这张 README 是欠账本** |
-| `test/plans/probe/refleak.plan.toml:21` | "red on purpose: its red is the measurement"（`created=4 released=2 live=2`） | **永远红是设计**，不该进任何一层；变绿则说明泄漏修好、读数要改写 |
-| `test/plans/feat/showcase_s2.plan.toml:102` | 曾是一条 negative 条目"written that way on purpose" | 已转正/改写；若仍标 negative，核对是否在等某个搜索行为 |
-| `test/plans/perf/showcase_c2.plan.toml:22-25` | "deliberately not selectable" 与"nobody ran it"读起来一样，故写明 | 跑起来后补一条"谁跑、何时跑" |
+| `文件:行`（按本枝重找） | 在等什么 | 落地后该变成什么 | 状态（本枝读数） |
+|---|---|---|---|
+| `test/plans/feat/compile/transforms.plan.toml:1045-1050` | 反向 walk（`split(jvp(...))` 的转置）；现在只 pin 到 trace 读数 | 把两个 case 重 pin 成派生期望（`x=2`：value 30 / cotangent 15） | **未满足** — `git grep -n -E 'kLoop/LOOP' -- src/stdlib/transforms/transpose_operator.cpp` **0 行**：转置仍不认 loop。另：注里引的那句拒绝 `…: a loop carries…` 在 `src` 已无原文（`git grep -n 'a loop carries' -- src` 三处都不是它） |
+| `test/plans/feat/compile/transforms.plan.toml:1060-1063` | 曾 held back 到 `jvp` 有循环前向变换 | 注释自称 "The condition is met now"；pin 已是 `(float) => (float,)` | **已满足** — `git grep -n -F '(float) => (float,)' -- <该文件>` 命中 `:1073 expect_output_contains = ["TRANSPOSE function=read_one graph=", "type=(float) => (float,) nodes=37 …`；该用例不在晋级 94 快层红表。口气已在 `docsgen/plan-notes-pinned` 改掉，等落地 |
+| `test/plans/feat/compile/transforms.plan.toml:1724-1726` | `not_contains` 那组数字被删是 "purposely"（有 guard 时走不到打印） | guard 放宽则把 `not_contains` 加回 | **未满足** — 条目 `split_residuals_destructured`（`:1728`）仍断言 `expect_diagnostic_name = TypeNotIndexable` 与 `expect_diagnostic_line = 28`（`:1734-1735`）；用例的三行 `println` 在 `:29-31`，在 `:28` 之后，够不到 |
+| `test/plans/feat/compile/transforms.plan.toml:591` | `sum(dx)=0.0` 是 "printed before the refusal on purpose" | 拒绝被移除时改成真结果 | **未满足** — `git grep -n 'cannot broadcast' -- src` 仍命中 `src/stdlib/tensor/kernels/elementwise.cpp:95`、`gradient.cpp:67`、`gradient.cpp:76` |
+| `test/plans/feat/compile/transforms.plan.toml:3490-3491` | 宽度取 3 是 "on purpose"（宽 2 时 `J` 是零矩阵，会 pin 错） | 宽度规则变则重选宽度 | **未满足** — `git grep -n 'xhat' -- src/stdlib/rulesets/jvp.cml` 仍命中 `:716` 与 `:720`（律仍按 `xhat` 分 lane 拼）；用例 `test/cases/compile/transforms/layer_norm_jvp.cml:6` 仍是 `x = [[-3, 0, 3], [2, 5, 8]]` |
+| `test/plans/feat/opt/e9.plan.toml:1006-1015` | `311` 曾 "deliberately not here while it was red" | **它已不是红** ⇒ 可核销；再红按红单处理 | **已满足** — `git grep -n 'rc29_seed311' -- internal/reports/2026-11-30-promotion-94-reds.tsv` **0 行**；条目在 `e9.plan.toml:1244 rc29_seed311.without_the_pass`。口气已在 `docsgen/plan-notes-pinned` 改掉，等落地 |
+| `test/cases/opt/adb67e081/README.md:24` | "owed: red on purpose, with no `known_fail` mark, so the plan's `fail` count is the debt" | 每个 owed 项修好后 `fail` 计数应减一；这张 README 是欠账本 | **已满足** — 欠账已在计划里变绿：`test/plans/feat/opt/e9.plan.toml:1344 reduced.rc03_seed30_std_opt`，`desc` 写 "Green: exits 0 and prints nothing"（`rc04` 在 e9、`rc05` 在 `feat/compile/fold_arms`）；快层红表 0 行。**这段 README 仍写 "still fails as recorded"** ⇒ 注释已与读数不符，该改 |
+| `test/plans/probe/refleak.plan.toml:21-22` | "red on purpose: its red is the measurement"（`created=4 released=2 live=2`） | 永远红是设计，不该进任何一层；变绿则说明泄漏修好、读数要改写 | **已满足（读数已改写）** — 该条目 `probe.box_of_a_round.released`（`:194`）现在 `expect_exit = 0`，校验断言 `created=4 released=4 live=0 missing=0`（`:209-212`）；`tier = "debug"`（`:26`）仍使它不进快层与整层。**注释仍写 `released=2 live=2`** ⇒ 该改 |
+| `test/plans/feat/showcase_s2.plan.toml:102-107` | 曾是一条 negative 条目 "written that way on purpose" | 已转正/改写；若仍标 negative，核对是否在等某个搜索行为 | **已满足** — `first_step.tensor_vjp_answers_the_step`（`:119`）现为 `kind = "behavior"`（`:121`）、`expect_exit = 0`（`:125`）、`expect_stdout_contains = ["first_step tensor vjp loss=10.34375 dL/dw=([[3.75, 13.5], [5.5, 19.5]])"]`（`:126`） |
+| `test/plans/perf/showcase_c2.plan.toml:22-26` | "deliberately not selectable" 与 "nobody ran it" 读起来一样，故写明 | 跑起来后补一条 "谁跑、何时跑" | **已满足** — `scripts/perf-gate.mjs:308-311` 仍是 `gateable: false` / `refusal: 'policy'`；`test/plan-selection.json:810` 的 `except` 仍含 `test/plans/perf/`；注释 `:21-22` 已写明 "the one list that reaches it is the sweep -- `npm run test:all`" |
 
-**待做（按价值排序）**：① 核销 `transforms.plan.toml:1029`；② 核销 `e9.plan.toml:1006`；③ 核 `test/plans/probe/refleak.plan.toml` **是否被任何层选中**（"永远红"若进了某一层就是真红）。其余 7 条维持"等条件"状态，不作动作。
+状态列的读法：**未满足** = 条件仍在，注释留着是对的；**已满足** = 条件已兑现，注释该改（带"注释仍写…"的两行，注释已与读数不符，但不在本表内改）；**条件已失效** = 那一行指向的东西已不在树里。行号全部按本枝重找，原表的 `1014-1019`/`1029`/`1653`/`581`/`3458` 都已漂移。
+
+**待做（按价值排序，按上表读数重排）**：① `transforms.plan.toml:1045-1050` 与 `:1724-1726`、`:591`、`:3490-3491` 四条仍**未满足**，条件满足那天按第三列改；② `refleak` 的"永远红"已不成立（该条目现在断的是绿），注释该改；③ `test/cases/opt/adb67e081/README.md` 的 "work owed" 与 "still fails as recorded" 两处已与计划不符，该改。
