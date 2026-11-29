@@ -1271,7 +1271,7 @@ bool buildTransposeMember(
                 }
             }
             for (const gc_node_ref_t ref : walkOrder) {
-                if (function->nodeRegion(ref) != oldRegion || !hasLocal[ref]) {
+                if (executingRegionOf(*function, ref) != oldRegion || !hasLocal[ref]) {
                     continue;
                 }
                 const camel::runtime::GCNode *node = function->node(ref);
@@ -2208,7 +2208,7 @@ bool buildTransposeMember(
                 // ended. The three values are printed together rather than three separate refusals,
                 // because which of them is empty is the whole question a reader has.
                 os << "TRANSPOSE function=" << function->name()
-                   << " arm-join-entry region=" << function->nodeRegion(joinRef)
+                   << " arm-join-entry region=" << executingRegionOf(*function, joinRef)
                    << " ref=" << joinRef << " joinType=" << (joinType == nullptr ? "null" : "ok")
                    << " arms=" << arms.size() << " norm=" << normBranch.size() << '\n';
                 return rt::kInvalidNodeRef;
@@ -2246,7 +2246,7 @@ bool buildTransposeMember(
                 noteZero(conditionInputs.front(), normBranch.front());
             }
             for (size_t k = 0; k < arms.size(); ++k) {
-                const uint32_t oldRegion = function->nodeRegion(arms[k]);
+                const uint32_t oldRegion = executingRegionOf(*function, arms[k]);
                 const uint32_t newRegion = branch.addArm(0);
                 draft.setInsertRegion(newRegion);
                 const gc_node_ref_t armCotangent = runArm(oldRegion, arms[k], ctIn, stops);
@@ -2267,7 +2267,7 @@ bool buildTransposeMember(
             if (node == nullptr || !hasCotangent[ref]) {
                 continue;
             }
-            if (function->nodeRegion(ref) != 0) {
+            if (executingRegionOf(*function, ref) != 0) {
                 // An arm's nodes are the arm's business; walking them here would run both arms.
                 continue;
             }
@@ -2316,7 +2316,7 @@ bool buildTransposeMember(
                 // lives: this is the only node that says which member was read, so it is the only
                 // place that can turn a name into the place the answer has for it.
                 const std::optional<MemberRead> read = memberReadOf(*function, ref);
-                if (!read.has_value() || function->nodeRegion(read->value) != 0) {
+                if (!read.has_value() || executingRegionOf(*function, read->value) != 0) {
                     break;
                 }
                 const gc_node_ref_t holder = read->value;
@@ -3282,7 +3282,7 @@ bool buildTransposeMember(
                         const auto condPorts = function->regionPorts(condRegionOld);
                         bool readsAState     = false;
                         for (const gc_node_ref_t inside : walkOrder) {
-                            if (function->nodeRegion(inside) != condRegionOld) {
+                            if (executingRegionOf(*function, inside) != condRegionOld) {
                                 continue;
                             }
                             const auto norm = function->normInputsOf(inside);
@@ -3326,7 +3326,7 @@ bool buildTransposeMember(
                     gc_node_ref_t sourcePull = rt::kInvalidNodeRef;
                     for (const gc_node_ref_t candidate : walkOrder) {
                         const camel::runtime::GCNode *const node = function->node(candidate);
-                        if (node == nullptr || function->nodeRegion(candidate) != bodyRegionOld ||
+                        if (node == nullptr || executingRegionOf(*function, candidate) != bodyRegionOld ||
                             node->kind != camel::runtime::GCNodeKind::Call) {
                             continue;
                         }
@@ -3674,7 +3674,7 @@ bool buildTransposeMember(
                             if (product == rt::kInvalidNodeRef) {
                                 continue;
                             }
-                            const uint32_t productRegion = function->nodeRegion(product);
+                            const uint32_t productRegion = executingRegionOf(*function, product);
                             const camel::runtime::GCNode *const productNode =
                                 function->node(product);
                             Type *const productType =
@@ -3693,7 +3693,7 @@ bool buildTransposeMember(
                                 construction = productFill;
                             } else {
                                 for (const gc_node_ref_t candidateRef : walkOrder) {
-                                    if (function->nodeRegion(candidateRef) != productRegion ||
+                                    if (executingRegionOf(*function, candidateRef) != productRegion ||
                                         nodeOperatorOf(*function, candidateRef) !=
                                             NodeOperator::Fill) {
                                         continue;
@@ -3737,7 +3737,7 @@ bool buildTransposeMember(
                                 memberUsed[chosen]         = true;
                                 const gc_node_ref_t member = construction->values[chosen];
                                 if (member == rt::kInvalidNodeRef ||
-                                    function->nodeRegion(member) != productRegion) {
+                                    executingRegionOf(*function, member) != productRegion) {
                                     continue;
                                 }
                                 seeds.push_back(ArmSeed{member, ctPorts[stateComponent[i]]});
@@ -3775,7 +3775,7 @@ bool buildTransposeMember(
                         if (seed.at == rt::kInvalidNodeRef) {
                             continue;
                         }
-                        const uint32_t seedRegion = function->nodeRegion(seed.at);
+                        const uint32_t seedRegion = executingRegionOf(*function, seed.at);
                         auto slot                 = byRegion.begin();
                         while (slot != byRegion.end() && slot->first != seedRegion) {
                             ++slot;
@@ -3910,13 +3910,13 @@ bool buildTransposeMember(
                         os << "] inside=[";
                         const auto withInputs = function->withInputsOf(ref);
                         if (!withInputs.empty()) {
-                            const uint32_t bodyRegion = function->nodeRegion(withInputs.front());
+                            const uint32_t bodyRegion = executingRegionOf(*function, withInputs.front());
                             size_t listed             = 0;
                             for (gc_node_ref_t member = 0; member < function->nodeCount();
                                  ++member) {
                                 if (!function->isAncestorOf(
                                         bodyRegion,
-                                        function->nodeRegion(member))) {
+                                        executingRegionOf(*function, member))) {
                                     continue;
                                 }
                                 if (listed == 24) {

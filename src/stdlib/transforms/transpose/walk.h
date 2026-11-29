@@ -44,6 +44,13 @@ using camel::runtime::GraphId;
 
 namespace rt = camel::runtime;
 
+/// The region whose running decides whether node `ref` runs: its arm or its loop body, and 0 for
+/// the body of the graph. An inlined body and a tagged block are annotations the program cannot
+/// choose to run or not, so a node in one stands in the region around it -- the walk reads
+/// `GCGraph::nodeRegion` only through this, because a node that came from an inline splice is not
+/// "inside an arm", and a walk that took it for one skipped it and answered a zero.
+uint32_t executingRegionOf(const rt::GCGraph &graph, gc_node_ref_t ref);
+
 /// What the graphs of one transpose share: one group (a callee's transpose is another member of
 /// it, exactly as `jvp` lifts one graph per callee) and the callees already transposed, so that
 /// two calls of one function call one graph.

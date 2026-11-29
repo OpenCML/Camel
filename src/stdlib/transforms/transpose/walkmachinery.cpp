@@ -18,6 +18,7 @@
  */
 
 #include "transpose/walk.h"
+#include "camel/runtime/region_roots.h"
 
 #include "law_readings.h"
 #include "node_operator.h"
@@ -54,6 +55,10 @@
 #include <vector>
 
 namespace camel::transforms {
+
+uint32_t executingRegionOf(const rt::GCGraph &graph, gc_node_ref_t ref) {
+    return camel::runtime::decidingRegionOf(graph.view(), ref);
+}
 
 using camel::core::type::ArrayType;
 using camel::core::type::FunctionType;
@@ -922,7 +927,7 @@ void deliverCotangent(
         noteZeroContribution(ctx, target, from);
         return;
     }
-    if (ctx.function->nodeRegion(target) == arm.oldRegion) {
+    if (executingRegionOf(*ctx.function, target) == arm.oldRegion) {
         addLocalCotangent(ctx, arm, target, node);
         return;
     }

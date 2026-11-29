@@ -1,0 +1,42 @@
+/**
+ * The library's gradient after the inliner has run, against the engine's and against a central difference of
+ * the value. The inliner splices the body of a called function into its caller and records the splice as a
+ * region of the caller; the lifted linear map ends in a call (`laws::add_tangent`) whose body is spliced like
+ * that, so the node that adds the tangent of the last scalar step sat in such a region. The transposition took
+ * a node in any region for a node of a branch's arm and passed over it, and answered the zero of the
+ * gradient's type -- `{ w: 0.0 }` where `{ w: [[...]] }` belongs -- with the value right. A scalar step after the
+ * reduction (`* 3.0 + 1.0`) is what puts that call at the end of the map. The weights are not uniform and the
+ * input is not symmetric, so a gradient that lands on the wrong element or in the wrong place is not the one
+ * compared.
+ */
+import { with_grad as engine_with_grad } from autodiff
+import { abs } from math
+import { abs as abs_t, reshape, sum } from tensor
+import { with_grad } from vjp
+
+type M = { w: f32[...] }
+
+with <m: M>
+func loss(x: f32[...]) => float {
+    let e = x @ m.w
+    return float(sum(e * e)) * 3.0 + 1.0
+}
+
+func gap(a: f32[...], b: f32[...]) => float {
+    return float(sum(abs_t(a - b)))
+}
+
+func main() sync {
+    let w = reshape<[2, 2]>([0.3, -0.2, 0.5, 0.1] as f32[])
+    let x = reshape<[1, 2]>([1.5, 0.5] as f32[])
+    let m = { w: w }
+    let e = engine_with_grad(loss)<m>(x)
+    let l = with_grad(loss)<m>(x)
+    println(`library value={} grad={}`->format<l.0, l.1.w>)
+    let probe = { w: reshape<[2, 2]>([0.3001, -0.2, 0.5, 0.1] as f32[]) }
+    let lo = { w: reshape<[2, 2]>([0.2999, -0.2, 0.5, 0.1] as f32[]) }
+    let central = (loss<probe>(x) - loss<lo>(x)) / 0.0002
+    let first = float(sum(l.1.w * reshape<[2, 2]>([1.0, 0.0, 0.0, 0.0] as f32[])))
+    let same = l.0 == e.0 && gap(l.1.w, e.1.w) == 0.0 && abs(first - central) < 0.05
+    println(`grad_after_inline all_same={}`->format<same>)
+}

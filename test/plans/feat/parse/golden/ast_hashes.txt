@@ -3190,6 +3190,7 @@ a74f11b3f57ab518 ok test/cases/modules/autodiff/library_effect_runs_once.cml
 186b4d5d89eafb3f ok test/cases/modules/autodiff/library_erf_widths.cml
 77a85668ad09fbaf ok test/cases/modules/autodiff/library_forward_elementwise_both_legs.cml
 c671c6c19db095fe ok test/cases/modules/autodiff/library_function_value_recursion.cml
+faeb319fa7b5952c ok test/cases/modules/autodiff/library_grad_after_inline.cml
 56364bf3de736867 ok test/cases/modules/autodiff/library_loop_in_place.cml
 96c5ef0202235911 ok test/cases/modules/autodiff/library_member_read_under_macro.cml
 21bf074009877f77 ok test/cases/modules/autodiff/library_names_the_step_it_gave_up_on.cml
