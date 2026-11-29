@@ -748,7 +748,7 @@ export rule jvp_layer_norm::<T>(x: T[...], gamma: T[...], beta: T[...]) when is_
 /// wall -- a call in the linear half has no transpose of its own (`skip=call-no-transpose`), which
 /// is why `jvp_pow` below writes its law out in place.
 export rule jvp_relu::<T>(x: T[...]) when is_float::<T>() { relu(x) => func (dx: T[...]) {
-    mul_stated(where(x > 0.0, 1.0, 0.0), dx, shape(x), shape(x))
+    mul_stated(where(x > T(0.0), T(1.0), T(0.0)), dx, shape(x), shape(x))
 } }
 
 /// `d(exp(x)) = exp(x) * dx`: the value the operator already produced multiplies the tangent. No
@@ -845,7 +845,7 @@ export rule jvp_neg_tensor::<T>(x: T[...]) when is_float::<T>() { neg(x) => func
     -dx
 } }
 
-/// `d|x| = sign(x) * dx`, the sign as the mask `where(x >= 0.0, 1.0, -1.0)`.
+/// `d|x| = sign(x) * dx`, the sign as the mask `where(x >= T(0.0), T(1.0), T(-1.0))`.
 ///
 /// The zero is the one input the maths leaves open and the law does not: `0.0` is not negative, and
 /// the engine's `absVjp` says so with `tensor:ge`, so the right side is `>=` and not `>`. The two
@@ -853,7 +853,7 @@ export rule jvp_neg_tensor::<T>(x: T[...]) when is_float::<T>() { neg(x) => func
 /// disagree. The product is `mul_stated` with `shape(x)` twice, for the reason `jvp_relu` above
 /// records: the right operand is the tangent, whose type states no extents.
 export rule jvp_abs::<T>(x: T[...]) when is_float::<T>() { abs(x) => func (dx: T[...]) {
-    mul_stated(where(x >= 0.0, 1.0, -1.0), dx, shape(x), shape(x))
+    mul_stated(where(x >= T(0.0), T(1.0), T(-1.0)), dx, shape(x), shape(x))
 } }
 
 /// `d(sqrt(x)) = dx * 0.5 / sqrt(x)`: the slope is one over twice the root, and the root is
@@ -871,11 +871,11 @@ export rule jvp_abs::<T>(x: T[...]) when is_float::<T>() { abs(x) => func (dx: T
 /// and is refused the same way (`jvp_rsqrt`'s `dx * -0.5`, `uri=tensor:multiply`).
 /// The two lists are this quotient's own shapes, which is `shape(x)` twice: `dx * 0.5` carries the
 /// tangent's shape and the tangent carries its value's. The half goes through `mul_stated` with
-/// `full(shape(x), 0.5)` because the stated product takes an array in each operand slot; the value is
+/// `full(shape(x), T(0.5))` because the stated product takes an array in each operand slot; the value is
 /// still `dx * 0.5`, lane for lane and rounding for rounding.
 export rule jvp_sqrt::<T>(x: T[...]) when is_float::<T>() { sqrt(x) => func (dx: T[...]) {
     div_stated(
-        mul_stated(dx, full(shape(x), 0.5), shape(x), shape(x)),
+        mul_stated(dx, full(shape(x), T(0.5)), shape(x), shape(x)),
         sqrt(x),
         shape(x),
         shape(x)
@@ -899,12 +899,12 @@ export rule jvp_log::<T>(x: T[...]) when is_float::<T>() { log(x) => func (dx: T
 ///
 /// Three products, and each is `mul_stated` with `shape(x)` twice for the reason `jvp_relu` above
 /// records: the chain is reached with the tangent on the reverse side, and a tangent's type states
-/// no extents. The constant is `full(shape(x), -0.5)` and not the bare `-0.5`, for the reason
+/// no extents. The constant is `full(shape(x), T(-0.5))` and not the bare `-0.5`, for the reason
 /// `jvp_erf` below records -- `mul_stated` takes an array in each operand slot, and a constant array
 /// multiplies every lane by the same number, so the bits are still `ct * -0.5`'s own.
 export rule jvp_rsqrt::<T>(x: T[...]) when is_float::<T>() { rsqrt(x) => func (dx: T[...]) {
     mul_stated(
-        mul_stated(dx, full(shape(x), -0.5), shape(x), shape(x)),
+        mul_stated(dx, full(shape(x), T(-0.5)), shape(x), shape(x)),
         mul_stated(
             rsqrt(x),
             mul_stated(rsqrt(x), rsqrt(x), shape(x), shape(x)),
@@ -916,7 +916,7 @@ export rule jvp_rsqrt::<T>(x: T[...]) when is_float::<T>() { rsqrt(x) => func (d
     )
 } }
 
-/// `d(maximum(x, w)) = mask * dx + (1 - mask) * dw` with `mask = where(x >= w, 1.0, 0.0)`.
+/// `d(maximum(x, w)) = mask * dx + (1 - mask) * dw` with `mask = where(x >= w, T(1.0), T(0.0))`.
 ///
 /// A tie goes to the left operand, because the engine's `extremumVjp` asks `tensor:ge`: at `x == w`
 /// the mask is 1, the tangent is `dx`, and the cotangents of the two legs are `ct` for `x` and `0`
@@ -934,21 +934,21 @@ export rule jvp_rsqrt::<T>(x: T[...]) when is_float::<T>() { rsqrt(x) => func (d
 /// broadcast differently, and nothing about the numbers says so before that day.
 export rule jvp_maximum::<T>(x: T[...], w: T[...]) when is_float::<T>() { maximum(x, w) => func (dx: T[...], dw: T[...]) {
     add_stated(
-        mul_stated(where(x >= w, 1.0, 0.0), dx, shape(maximum(x, w)), shape(x)),
-        mul_stated(1.0 - where(x >= w, 1.0, 0.0), dw, shape(maximum(x, w)), shape(w)),
+        mul_stated(where(x >= w, T(1.0), T(0.0)), dx, shape(maximum(x, w)), shape(x)),
+        mul_stated(T(1.0) - where(x >= w, T(1.0), T(0.0)), dw, shape(maximum(x, w)), shape(w)),
         shape(maximum(x, w)),
         shape(maximum(x, w))
     )
 } }
 
-/// `d(minimum(x, w)) = mask * dx + (1 - mask) * dw` with `mask = where(x <= w, 1.0, 0.0)`: the
+/// `d(minimum(x, w)) = mask * dx + (1 - mask) * dw` with `mask = where(x <= w, T(1.0), T(0.0))`: the
 /// mirror of `jvp_maximum`, and its own rule because the comparison is the law. A tie goes to the
 /// left operand again (`tensor:le`, the engine's choice). Each product is `mul_stated` with its own
 /// two operands' extents, exactly as `jvp_maximum` records.
 export rule jvp_minimum::<T>(x: T[...], w: T[...]) when is_float::<T>() { minimum(x, w) => func (dx: T[...], dw: T[...]) {
     add_stated(
-        mul_stated(where(x <= w, 1.0, 0.0), dx, shape(minimum(x, w)), shape(x)),
-        mul_stated(1.0 - where(x <= w, 1.0, 0.0), dw, shape(minimum(x, w)), shape(w)),
+        mul_stated(where(x <= w, T(1.0), T(0.0)), dx, shape(minimum(x, w)), shape(x)),
+        mul_stated(T(1.0) - where(x <= w, T(1.0), T(0.0)), dw, shape(minimum(x, w)), shape(w)),
         shape(minimum(x, w)),
         shape(minimum(x, w))
     )

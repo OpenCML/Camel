@@ -3701,3 +3701,17 @@ expect_stdout_contains = ["softmax axis1 agree=true directional_ok=true", "softm
 expect_output_not_contains = ["skip=", "TransposeNeedsParameterShape"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
+
+[[tests]]
+name = "f32_elementwise_gradient"
+desc = "`relu`, `abs`, `sqrt`, `rsqrt`, `maximum` and `minimum` over `f32[...]` tensors with non-uniform seeds, library against engine: every squared gap is below 1e-10 (both sides compute in `f32`), for both operands of the two binary ones, with negatives, a tie and a zero in the operands. The forward rules wrote their masks and constants as `float` literals, so the tangent met a factor of another width and the lift stopped with `jvp has no forward rule for tensor:relu (No matching function found ...)`; the benchmark networks are `f32[...]` throughout"
+kind = "behavior"
+case = "../../../cases/compile/transforms/f32_elementwise_gradient.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["relu agree=true", "abs agree=true", "sqrt agree=true", "rsqrt agree=true", "maximum agree_x=true agree_w=true", "minimum agree_x=true agree_w=true"]
+expect_output_not_contains = ["has no forward rule", "skip="]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000

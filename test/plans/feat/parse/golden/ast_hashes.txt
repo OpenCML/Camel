@@ -575,7 +575,7 @@ a2ca595975c02dee ok src/stdlib/autodiff/signatures/autodiff.cml
 6ae5ad8be3ee4eec ok src/stdlib/ckpt/signatures/ckpt.cml
 c219592077b5b712 no src/stdlib/nn/signatures/nn.cml
 b9b23c3234979dee ok src/stdlib/rulesets/int8.cml
-49064e2efb3d5e8f ok src/stdlib/rulesets/jvp.cml
+b06413bc8524ebbf ok src/stdlib/rulesets/jvp.cml
 8375a530eff268c4 ok src/stdlib/rulesets/probe_batch.cml
 7a11798394cc6e2c ok src/stdlib/rulesets/probe_missing.cml
 f8337bfce2eda6ff ok src/stdlib/rulesets/transpose.cml
@@ -1997,6 +1997,7 @@ f1a1dea4ac6d054e ok test/cases/compile/transforms/exp_gradient_through_the_libra
 7a34e58959740fd0 ok test/cases/compile/transforms/extent_of_open_rank.cml
 56cb8d87894e8f37 ok test/cases/compile/transforms/extent_of_refuses_an_open_rank_type.cml
 8b9827438b6d7c8a ok test/cases/compile/transforms/extent_of_stated_shape.cml
+381b2dcee9e1a3b8 ok test/cases/compile/transforms/f32_elementwise_gradient.cml
 203f4dd2efddce38 ok test/cases/compile/transforms/first_step_library.cml
 26b0c46826f3f4f3 ok test/cases/compile/transforms/first_step_tensor.cml
 2c28449fa14f4c9a ok test/cases/compile/transforms/first_step_tensor_vjp.cml
