@@ -760,9 +760,9 @@ git checkout HEAD -- <那一个文件>          # 恢复，git status --porcelai
   **在同一次调用里**发（见本节 `-FetchFile` 那条）。
 ```
 
-## 11⅞¾. 五处"看起来像绿、像红、或像跑过，其实都不是"的读数（2026-11-29）
+## 11⅞¾. 六处"看起来像绿、像红、或像跑过，其实都不是"的读数（2026-11-29）
 
-同一天里撞到五处。共同点不是"读数坏了"，而是**判据借错了对象**：看的是 exit code、是目标行、是 `fail:`、是一个带 `dirty` 的数。一行一条，出处都能核。
+同一天里撞到六处（第 6 条是当天下午在同一张卡上补的，同一个病）。共同点不是"读数坏了"，而是**判据借错了对象**：看的是 exit code、是目标行、是 `fail:`、是一个带 `dirty` 的数。一行一条，出处都能核。
 
 | 形状 | 它读起来像 | 规矩 | 出处 |
 | --- | --- | --- | --- |
@@ -771,6 +771,7 @@ git checkout HEAD -- <那一个文件>          # 恢复，git status --porcelai
 | **断言钉是 `^…$` 锚定** | `found 0`，像"读数变了" | 改断言先把**整行**抄全（含尾段 `inside=[…]`），每个列表的长度逐项 `<>`；**先看锚点** | `transforms.plan.toml:1197-1198`；实测：2 项找不到、3 项但不带 `inside` 仍 `found 0`，整行 3/3/14 才命中 |
 | **`dirty: N files` 的读数** | 数字齐全，像能进判词 | `dirty` 非 0 只算"半跑"，**不进判词**；换干净树复跑再报 | `[provenance] tip (dirty: 1 files)`（`transforms` 计划 2026-11-29 15:40 那次）；本文件 `:614` 那条 |
 | **跳过的用例** | `fail: 0`，像全绿 | 跳过既不算过也不算红；**那个面这次没有读数**，要单独点名跑 | `docs/test-plans.md:1860`；`[SUMMARY] … skip: 20`（`-Plan feat/tools,feat/compile` 那次）、`check=gpu-plans … skip=124` |
+| **用 exit code 当判据**（`expect_exit = 1`、`if ($LASTEXITCODE -eq 2)`、`grep` 一条、`select-string`） | "这条用例过了"／"这个拒绝发生了" —— 而失败的前提与它要测的原因不是同一个（路径写错、文件不存在、命令没跑起来、跑的是别的东西） | 凡拿 exit code 当判据，**必须同时钉一条只有真执行才会出现的输出**（`expect_output_contains`、诊断类名、`[SUMMARY] total:`）；**exit code 单独不算读数** | 实例：2026-11-29 `test/cases/probe/reduce_doc_as_written.cml` 的 `case` 写成 `../cases/…`（一次 `..` 只到 `test/plans`），camel 打 `Cannot open file …` 也 exit 1，`expect_exit = 1` 当场"过"；补 `expect_output_contains = ["SemanticDiag::UnusedPureResult"]` 重跑才是真读数 |
 
 ## 11⅞½. 生成物的"保鲜"：`coverage-table` 这一类不是验收项，是登记项（2026-11-29）
 
