@@ -83,9 +83,10 @@ enum class TransposeRefusalCause {
     /// here, the shape that value carries -- a law's right side has to read. The transposed
     /// function is handed the cotangent and nothing else, so such a law can only be answered when
     /// the shape is in the type: `float[2, 3]` says how many positions the parameter has, and
-    /// `float[..]` does not. This is the language's rule about what a transposition is -- the adjoint of a linear
-    /// map needs the shape of its domain -- not a limit of this walk: the same thing is why JAX's `linear_transpose` asks the caller for the
-    /// shape of the value it transposes. The refusal is raised as its own diagnostic
+    /// `float[..]` does not. This is the language's rule about what a transposition is -- the
+    /// adjoint of a linear map needs the shape of its domain -- not a limit of this walk: the same
+    /// thing is why JAX's `linear_transpose` asks the caller for the shape of the value it
+    /// transposes. The refusal is raised as its own diagnostic
     /// (`RuntimeDiag::TransposeNeedsParameterShape`), so a reader is told to write the shape in the
     /// type instead of being told the compiler cannot do it.
     ///
@@ -100,18 +101,28 @@ enum class TransposeRefusalCause {
     /// open, which is the shape this diagnostic names. A cause is one class of fact, and this class
     /// has one word.
     ParameterShape,
-    /// A law's right side reads a **value** the walk cannot hand it, and no declaration of a shape
-    /// supplies that value: the parameter's own value is the tangent's (a transposition answers the
-    /// tangent, it is not handed one), or the operand is a number whose shape is already complete
-    /// (`float` needs no extents, so no edit to a declaration adds anything). For example
-    /// `mul_tangent`'s law reads `w` and `dx`, both tangents, and `read_outer`'s `k = x*x` reads a
-    /// `float` parameter -- `skip=law-reads-a-value uri=:op/mul_d position=0`.
+    /// A law's right side reads a **value** the walk cannot hand it, and the value is not one the
+    /// member can carry: the operand is a number the body computed, or a place the answer is about
+    /// whose value no declaration states. A value that **is** a parameter's own is no longer this
+    /// cause -- the member takes that parameter as a port of its own (`needs`, and
+    /// `transposeSignature` writes one parameter per entry before the cotangent), and the caller
+    /// fills it. What is left here is the shape no port can name: `mul_tangent`'s law reads `w` and
+    /// `dx`, both tangents of the value being differentiated.
     ///
     /// It is **not** `ParameterShape`, and the two must not be merged: there the repair is an edit
     /// to a declaration, and here there is no edit to make -- the value has to reach the member
-    /// some other way. A reader who is told to write extents in a declaration that already states them all
-    /// has been told to do something that changes nothing.
+    /// some other way. A reader who is told to write extents in a declaration that already states
+    /// them all has been told to do something that changes nothing.
     LawReadsAValue,
+    /// The member carries a parameter's own value as a port, and the operator's promise has no
+    /// parameter for it: `transpose(f)` is typed from `f`'s type and reads no body, so the type it
+    /// names is `(cotangent) => (cotangents)` and a port the body needs is one the call site cannot
+    /// fill. It is **not** `NeedsAValueOutsideTheClosure`: there the value is a capture the member
+    /// stands on and no one can pass; here the value *is* one of the function's parameters, the
+    /// member takes it, and what is missing is the promise -- a type cannot say "this body reads
+    /// that parameter's value". The two answers a reader has are a call through `vjp` (whose cut
+    /// writes the callee's type with the values in hand) or a declaration that spells the ports.
+    ParameterValueNotPromised,
     /// A call whose answer is the `(value, tangent)` pair is read as a whole, and this step has no
     /// cotangent on the pair's tangent component: there is no rule for a cotangent arriving on a
     /// pair, so the call cannot be turned around by reading one component's cotangent as another's.
@@ -120,18 +131,24 @@ enum class TransposeRefusalCause {
     ///
     /// **No case in the tree reaches it** (the step's own log field,
     /// `why=no-cotangent-on-the-tangent-component`, occurs at the site in
-    /// `transpose/walk.cpp#buildTransposeMember` and in no case, plan or page). It is kept as a guard
-    /// rather than deleted, the way `CallValueMissing` is: a pair read with a cotangent wanted on
-    /// its second component is a state the walk can still enter, and answering it with a cause
-    /// about a missing *value* is what sent a reader to the wrong edit. A program that reaches it
-    /// needs a page of its own before this can be called a language rule.
+    /// `transpose/walk.cpp#buildTransposeMember` and in no case, plan or page). It is kept as a
+    /// guard rather than deleted, the way `CallValueMissing` is: a pair read with a cotangent
+    /// wanted on its second component is a state the walk can still enter, and answering it with a
+    /// cause about a missing *value* is what sent a reader to the wrong edit. A program that
+    /// reaches it needs a page of its own before this can be called a language rule.
     CotangentOnAPair,
     State,
     Range,
     CallNoTranspose,
-    /// No program can reach this one today: the shape that reached it is the one fixed
-    /// by carrying a parameter's own value into the closure, so it is kept to name a state
-    /// the walk can still enter, not because a live check guards it.
+    /// Reachable by two shapes, and the sentence this used to carry -- "no program can reach this
+    /// one today" -- was already stale when it was written: an array's value at the call site
+    /// (`TRANSPOSE-NEEDS ... param=0`, then `skip=call-value-missing ... arg=N`, the
+    /// `vjp`-over-an-array block of `feat/compile/transforms.plan.toml`), and now a parameter's own
+    /// value the member takes as a port (`transpose_many_parameters`): the call's argument at that
+    /// place has no value here -- it is a tangent of the function being transposed, so the
+    /// transposition answers its cotangent and has none to hand on. It is not
+    /// `ParameterValueNotPromised`: there the member and the type disagree at the operator; here
+    /// the type agrees with the member and the *call* cannot fill it.
     CallValueMissing,
     /// Reachable today (`vjp_loop.rounds_are_undone_in_reverse` records it): the value is one the
     /// function's own body computes, so carrying it means transposing that body.
@@ -155,24 +172,25 @@ enum class TransposeRefusalCause {
     /// ties the law's cotangent port to the shape the step has: `mul_tangent`'s law writes `(ct:
     /// T[..])`, and at a `float` step the cotangent the member is handed is the number itself.
     ///
-    /// **This is a compiler defect, not a language rule** : no program reaches it, because the cotangent a program can hand a transposed function
-    /// is `Tangent<ResultOf<F>>` -- the type the declaration states -- so a port that disagrees
-    /// with it is a law whose writing and whose instancing came apart inside the compiler. The
-    /// cause stays as a guard against that inconsistency (the expansion reads the port's type to
-    /// instance the law's right side and hands the value through it, which is how a wrong number or
-    /// a bad read would get in), it is refused before anything is built, it carries both spellings
+    /// **This is a compiler defect, not a language rule** : no program reaches it, because the
+    /// cotangent a program can hand a transposed function is `Tangent<ResultOf<F>>` -- the type the
+    /// declaration states -- so a port that disagrees with it is a law whose writing and whose
+    /// instancing came apart inside the compiler. The cause stays as a guard against that
+    /// inconsistency (the expansion reads the port's type to instance the law's right side and
+    /// hands the value through it, which is how a wrong number or a bad read would get in), it is
+    /// refused before anything is built, it carries both spellings
     /// (`portType`, `handedType`), and its sentence says whose fault it is. No case pins it: a case
     /// cannot reach it, and a criterion nothing reaches is not a criterion.
     CotangentPortMismatch,
     /// The type a law's right side **answers** with is not the type of the operand whose cotangent
-    /// it claims to be (a transposition checks, as it runs, the type of each law's right side against
-    /// the type of the operand it answers for -- shape and rank -- and names the law where the two
-    /// disagree). A rule's right side answers one component per port, in
-    /// the order its left side writes them, and nothing ties that component's shape to the
-    /// operand's: the index files a law under its operator's head and its operand count and reads no
-    /// operand types, so a law can hand back the whole broadcast result for an operand the broadcast
-    /// spread one element of. Without this cause, in `add_tensor_t` and `subtract_t` with
-    /// `x: float[2, 3]`, `b: float[3]`, `y = x + b`, `pullback(1.0)` would answer `dL/db` as a
+    /// it claims to be (a transposition checks, as it runs, the type of each law's right side
+    /// against the type of the operand it answers for -- shape and rank -- and names the law where
+    /// the two disagree). A rule's right side answers one component per port, in the order its left
+    /// side writes them, and nothing ties that component's shape to the operand's: the index files
+    /// a law under its operator's head and its operand count and reads no operand types, so a law
+    /// can hand back the whole broadcast result for an operand the broadcast spread one element of.
+    /// Without this cause, in `add_tensor_t` and `subtract_t` with `x: float[2, 3]`, `b: float[3]`,
+    /// `y = x + b`, `pullback(1.0)` would answer `dL/db` as a
     /// `[[1, 2, 3], [4, 5, 6]]` tensor while the static type said `float[3]`, with exit 0 and no
     /// diagnostic -- a wrong number under a right type, which is the one reading the language
     /// forbids (design principles 9.9: give the correct derivative or refuse by name).
@@ -185,10 +203,10 @@ enum class TransposeRefusalCause {
     /// no instance at these operands): here the law was chosen, its body ran, and what it answered
     /// is a different shape from the one it is answering for.
     ///
-    /// What is compared is what the two types **state** (`statedShapeDisagreement`, `transpose/walk.cpp`):
-    /// an extent a type leaves open is not compared, and a side whose rank is open (`T[..]`, which
-    /// includes rank 0) is not compared on rank. So a law that reduces with `sum_to` -- the repair
-    /// this cause was added beside -- answers `T[..]` and says nothing here.
+    /// What is compared is what the two types **state** (`statedShapeDisagreement`,
+    /// `transpose/walk.cpp`): an extent a type leaves open is not compared, and a side whose rank
+    /// is open (`T[..]`, which includes rank 0) is not compared on rank. So a law that reduces with
+    /// `sum_to` -- the repair this cause was added beside -- answers `T[..]` and says nothing here.
     LawAnswerShape,
     /// The function this call applies is **built by the body out of a parameter** of the function
     /// being transposed: `f(x) = mk(x)(2.0)` with `mk(x) = (y) => x * y`, where the value the call
@@ -296,8 +314,13 @@ struct TransposeGraph {
 /// The signature `transpose(f)` has for `function`, or nullptr when the function has no transpose:
 /// `(ct: float) => (float)` for a function of one `float` parameter returning a `float`, and
 /// `(ct: float) => (float, float)` for one of two -- the cotangent of the result in, one cotangent
-/// per parameter out, always as a tuple, because the law states one shape for every arity. Every parameter of `f` is a linear input, so no parameter is a value the call
-/// passes; a value the body needs is captured by the function that is transposed.
+/// per parameter out, always as a tuple, because the law states one shape for every arity. Every
+/// parameter of `f` is a linear input, so no parameter is a value the call passes **by default**;
+/// and a parameter whose value a law's right side really reads is a value the call **does** pass:
+/// it takes a port of its own before the cotangent (`captures` below is the list the body's asks
+/// name). A body that needs a fixed value it does not read as a parameter still gets it from the
+/// closure the caller spelled (`transpose((dx) => f_lin(x, dx))(y-bar)`), which is the caller's
+/// spelling and not a port.
 ///
 /// `participates` is the one exception, and it belongs to a call site rather than to a type: one
 /// flag per parameter, true where a cotangent is answered for. A parameter outside the set is a
@@ -336,7 +359,9 @@ std::string resultCotangentRefusal(const camel::core::type::Type *result);
 /// before any body is read, so the graph it gets has to be the function that type names: a member
 /// with a port more is a function the call site cannot call, and the build refuses it rather than
 /// let it reach the run (`ParameterShape` when the extra port carries the shape of a parameter
-/// whose type leaves it open, `NeedsAValueOutsideTheClosure` otherwise). A walk that builds a
+/// whose type leaves it open, `ParameterValueNotPromised` when it carries a parameter's own value
+/// -- a port the member is right to take and the type cannot promise -- and
+/// `NeedsAValueOutsideTheClosure` otherwise). A walk that builds a
 /// member for a *call inside a body* is not promised anything: its caller writes the callee's type
 /// with the captures in hand, so the extra ports are filled, and comparing the counts there would
 /// refuse an `index_into` over an array whose extent only the caller knows. The kernel passes true;
