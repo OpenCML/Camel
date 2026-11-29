@@ -149,6 +149,10 @@ verify_script = '''
  const g=JSON.parse(input.normalized.stdout).graphs.find(g=>g.name==='main');
  const gates=g.nodes.filter(n=>n.kind==='GATE');
  assert(gates.some(n=>n.id===g.exit),'the return anchor is missing');
+   // This graph carries one chain GATE besides the exit (measured with std::jgir: the main graph has
+   // two GATE nodes and the exit is one of them), and that gate keeps a `normal` consumer: the entry
+   // judges that gate, it is not an `every` over an empty set. Red as `ordinary consumer gates
+   // remained` when a chain gate loses the value that reads it.
  assert(gates.filter(n=>n.id!==g.exit).every(n=>g.edges.some(e=>e.source===n.id&&e.kind==='normal')),'ordinary consumer gates remained');
  const node=id=>g.nodes.find(n=>n.id===id);
  // The value a print reads, with the forwarding gates it passes through looked through: a GATE
