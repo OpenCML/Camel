@@ -2427,6 +2427,23 @@ bool carriesOrdering(const GraphDraft &draft, gc_node_ref_t node) {
     case GCNodeKind::Bind:
     case GCNodeKind::Dref:
         return false; // not nodes of a graph a pass works on
+    case GCNodeKind::Fill:
+    case GCNodeKind::Accs:
+        // A construction and an access carry no order: they write nothing, cannot fault, and their
+        // product is a value and nothing else. This is the third of three questions that look
+        // alike -- "may a pass move this node" (`core.arrangeable`), "may it go when nothing reads
+        // it" (`isValueOnly`, the value question), and "may an order edge end on it" (this one) --
+        // and it is answered by the chain, not by the fact: the fact now keeps a construction where
+        // the program wrote it (nothing states its four terms), and reading that "kept" here put a
+        // `FILL` at the end of an order edge. A wait is a statement's place; a value can be waited
+        // for only by the place of the statement that made it, and the splice hands that place on
+        // (`draft_inline.cpp`, the body's wait). Answering it from the fact made the caller's graph
+        // carry order edges whose source is a construction, and the code an inline moved was then
+        // laid out around a node the model never meant to order.
+        // The `default` arm below asks the same `kept` term through `mayBeRecomputed`; these two
+        // kinds stay named here because what keeps them where the program wrote them is the chain,
+        // and a chain statement is not a wait.
+        return false;
     default: {
         // Every other node carries the order when either of two questions is answered yes: whether
         // a pass may move it (`core.arrangeable`, design principles 3.4), which is the fact's
