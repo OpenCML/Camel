@@ -399,7 +399,7 @@ function collect(config, tag) {
         path.join(BASEDIR, 'build', 'src', 'tools'),
         path.join(BASEDIR, 'build', 'tools'),
     ].find((dir) => fs.existsSync(dir))
-    // The headers are not in one tree any more: the top-level `include/` was taken apart,
+    // The headers are not in one tree any more: the layout move took the top-level `include/` apart,
     // and which trees hold the public headers is decided by
     // `docs/design/architecture/layout-map.cn.md`. A standalone-exported program needs these two:
     // `camel/standalone/` and the `camel/utils/` headers it includes from the kernel.
