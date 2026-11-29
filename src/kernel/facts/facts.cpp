@@ -777,9 +777,10 @@ void Store::graphGone(const graph::Graph *graph, std::uint64_t identity) {
                 ++entry;
                 continue;
             }
-            if (!ownLine || successor == nullptr) {
+            if (!ownLine || successor == nullptr || kindInfo(row->first.kind).perObject) {
                 // The fact keeps no way back to this graph: its value was computed with the graph
-                // that is now gone, so it goes with it.
+                // that is now gone, so it goes with it. So does a fact of the object itself
+                // (`KindInfo::perObject`): its value points into the object that ended.
                 entry = list.erase(entry);
                 continue;
             }

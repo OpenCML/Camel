@@ -290,6 +290,13 @@ struct KindInfo {
     bool merges = false;
     /// Whether adding nodes or edges to a graph can make a stored value false.
     bool monotone = false;
+    /// Whether the value is a fact of the graph **object** and not of its content: it holds a
+    /// pointer into the object (the graph it was built from, memory the graph owns). Such a value
+    /// is right for as long as that object stands. When the object ends, a fact of the graph's
+    /// content moves to the version that is still there (`Store::graphGone`); one of these goes
+    /// with the object instead, because the version it would move to is another object and the
+    /// pointer would name memory that is freed. The execution plan is one.
+    bool perObject = false;
 
     /// How to compute it, which is also the validator: a verify recomputes and compares. Null only
     /// for a kind computed by its owner alone (a module's fact) or for a Content kind (whose

@@ -2359,6 +2359,7 @@ constexpr std::string_view kExecPlanKey = "std.execPlan";
         .dependence = facts::Dependence::Anchors,
         .merges     = false,
         .monotone   = false,
+        .perObject  = true,
         .compute    = [](std::span<const facts::Anchor> anchors, const facts::GraphAccess &,
                          facts::ReadLog &) -> std::shared_ptr<const void> {
             if (anchors.size() != 1 || anchors[0].graph == nullptr ||
@@ -2431,21 +2432,7 @@ std::shared_ptr<const ExecPlan> execPlanOf(const GCGraph &graph) {
     if (!plan) [[unlikely]] {
         throw std::logic_error("Graph '" + graph.name() + "' has no execution plan.");
     }
-    auto held = std::static_pointer_cast<const ExecPlan>(plan);
-    if (held->graph != &graph) [[unlikely]] {
-        // The store moves a fact to the version that is still there when the graph it was computed
-        // for ends, and a commit that encoded a graph as the copy of an unchanged one gives the
-        // copy the same revision, so the plan of the old object answers for the new one. The
-        // plan's order and tables are the content's and are right for it; what is not is the
-        // plan's own reference to the graph it was built from, which the old object takes with it
-        // when it is freed -- every reader that goes through `ExecPlan::graph` then reads freed
-        // memory. A plan is the fact of one graph object, so it is built for this one and replaces
-        // the entry.
-        std::shared_ptr<const ExecPlan> fresh = buildExecPlan(graph);
-        store->putValue(kind, std::span<const facts::Anchor>(&anchor, 1), fresh);
-        return fresh;
-    }
-    return held;
+    return std::static_pointer_cast<const ExecPlan>(plan);
 }
 
 const ExecPlan &execPlanAtVersion(const FrameLayout &layout, bool *asked) {
