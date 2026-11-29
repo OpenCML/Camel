@@ -207,3 +207,46 @@ mean 63.7us，最长 0.352 s，合计 0.907 s
 ```
 
 **收束：落点未定**。六个候选已排除（gate 0 次、executor 1 次、handoff 更费、帧池 ~10 次 refill、分配器 40 次、libc malloc 调参无效），而现在还知道：它**按嵌套调用计一次**、**四线程均摊**、**每次几十微秒的单峰等待**。`src/kernel/include/camel/execute` 与 `src/kernel/core/execute` 里**没有任何 `std::mutex`/`condition_variable`**，所以这个会合也不在 execute 层。再往深挖需要一个能给出符号的工具（未 strip 构建或 `perf`，两者今晚都不可用），不在本轮范围。
+## A2 该不该批：先把上限算出来
+
+A2 = 相邻轮/元素共用一条执行流。它**还没有被批准**，这一节只给"该不该批"的证据，不改代码。
+
+### ① 现状代价（同一份二进制，`kfold` `n=440 epochs=100`，各 5 次，`wall_ms`）
+
+```
+nvm      1919 2031 2056 2336 2452     中位 2056
+fvm      1346 1175 1299 1031 1464     中位 1299
+prl t=1  1377 1377 1140 1303 1295     中位 1303
+prl t=4  1558 1355 1407 1617 1482     中位 1482
+prl t=16 1431 1497 1708 1810 1810     中位 1708
+[load] 28.11 → 41.12（跑批期间）
+```
+
+**`[load]` 一直在 28–41 ⇒ 这些 wall 中位数只当趋势，不作结论。** 形状：`prl t=1 ≈ fvm`（1303 vs 1299），`prl t=4` 比它们慢 **179 ms（12.1%）**，`t=16` 更慢。**这个负载上并行没有收益**（`kfold` 只有 8 折，窄）。
+
+### ② 代价在哪（只用既有探针，没加量具）
+
+```
+std::stats            GRAPH_STATS {"graphs":10,"nodes":190,"edges":223,"opers":77,
+                                   "direct_calls":14,"indirect_calls":1,"loops":3,"branches":3,...}
+std::prl diag=true    每个图都是 "1 scope(s), 0 run as task graphs (0 tasks)"；
+                      main / train_fold "evaluated node by node: it has a loop"
+std::prl segments=true x0_at / x1_at / noise_at / y_at：1 segment、5 operator、全部 inline
+std::fvm counts=true  COUNTS execPlanOf=4624846 cacheHits=308052 ownerSwitches=4624845（100 epochs）
+```
+
+⇒ **这条负载上 prl 一个 Taskflow 任务都没建**（`0 tasks`），也没有任务图可切；每 epoch 约 4.6 万次 plan 层执行（`counts` 行，`test/plans/feat/para/plan_counts.plan.toml:19` 是同一行的既有判读口径）。`diag` 的打印点 `src/stdlib/std/prl/taskflow.cpp:3280`、`segments` 的打印点 `:773`、任务构建入口 `:2466`（本负载未进入）。
+
+⇒ 那 179 ms **不是任务/分段的钱**，而是 A1–B3 测到的**每次调用一次的会合**（futex ∝ epoch 数、四线程均摊、单峰 10–100 µs）。A2 想动的是这个会合的次数。
+
+### ③ A2 的上限（含前提）
+
+- 可省上限 = `prl t=4 − prl t=1` = **179 ms = 12.1%**（`t=1` 已经不慢于 `fvm`，所以"并行侧"的钱全在这 179 ms 里）。
+- A2 是**摊薄**不是**消除**：把 k 轮并进一次执行流，会合次数降到 1/k，能省的 ≤ **12.1% × (1 − 1/k)**；k=8 ⇒ ≈ **10.5%**，k→∞ ⇒ 12.1%。
+- 前提（逐条可反驳）：**P1** 会合代价与调用数线性（B3 支持：epochs 1/20/200 ⇒ futex 188/8,600/130,676）；**P2** 合并后每一批仍要付一次同样的会合；**P3** 没有 task graph 可省（`diag` 已证 0 tasks）；**P4** 上面 wall 中位数因 `[load]` 28–41 只当趋势。
+
+### 判词（可反驳）
+
+**不值得按现在这样批。** 上限 12.1%（现实 ~10%），而这条负载上并行本身已经是负收益；为 ~1/8 的 `wall` 去改调度器的执行流，风险与收益不成比例。
+
+**若下列任一成立，此结论反转**：① 某个有真实 task graph（`diag` 报 tasks > 0）的负载上 `prl t=N − fvm` 的差距远大于 12%；② 会合能被"不动调用语义"地去掉（例如每线程快路径），那时该修的是会合本身而不是把轮子并起来；③ P2 不成立（合并一批后每批的会合代价明显低于单次调用，例如按批唤醒一次）——那 A2 的上限会高于 12.1%，需要重新算。
