@@ -655,12 +655,13 @@ arity_probe: <tag: int, extra: int[] = []> (f: F, example: E) => int when is_fun
 zen: () => string
 ```
 
-**`graph`** — import { ... } from graph — 60 name(s)
+**`graph`** — import { ... } from graph — 61 name(s)
 
 ```text
 graph_of: (f: F) => Graph when is_function::<F>()
 graphs_of: (f: F) => Graph[] when is_function::<F>()
 nodes: (d: Graph) => Node[]
+nodes_before_edits: (d: Graph) => Node[]
 graphs: (d: Graph) => Graph[]
 params: (d: Graph) => Node[]
 exit: (d: Graph) => Node?

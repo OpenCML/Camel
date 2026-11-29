@@ -535,7 +535,7 @@ ff143e01e0e4dbb0 ok src/stdlib/bytes.cml
 a5076fc3f00f63eb ok src/stdlib/ckpt.cml
 091e49283aec1438 ok src/stdlib/env.cml
 bc15f3e20ce8c502 ok src/stdlib/fs.cml
-5149598175884fc3 ok src/stdlib/graph.cml
+935855dfa5fcbf3c ok src/stdlib/graph.cml
 f97a7707c3fefb13 ok src/stdlib/hash.cml
 cb32c9dd5cb81d91 ok src/stdlib/io.cml
 70530f2be80f49bf ok src/stdlib/json.cml
@@ -4694,7 +4694,7 @@ ed05b8326e702c2c ok test/cases/trans/macro/failed_unreached.cml
 f62aef52f18739e0 ok test/cases/trans/profile/alloc_count.cml
 9d863e6dc337d811 ok test/cases/trans/profile/alloc_step.cml
 ee93b4820f84274c ok test/cases/trans/spelling/declared.cml
-1a9ac06597e15647 ok test/cases/trans/spelling/greedy.cml
+ceb96bacc6fa8d8c ok test/cases/trans/spelling/greedy.cml
 935dbd44687abdf9 ok test/cases/trans/spelling/undeclared.cml
 374f44fb568e9bd9 ok test/cases/transforms/compositions/grad_vjp_g_zero.cml
 3077238bcfd6f28c ok test/cases/transforms/compositions/grad_vmap_f.cml
