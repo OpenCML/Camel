@@ -88,9 +88,6 @@ struct SourceFile {
     std::string content; // Original file text; all span offsets are relative to it.
     std::vector<size_t> lineStarts = {
         0}; // Byte offset of each line start for fast line/column lookup.
-    /// Byte offset of each code point, plus the end of the text; empty for pure ASCII text.
-    /// The parser reports positions as character indices, spans store byte offsets.
-    std::vector<uint32_t> codePointOffsets;
 };
 
 /// Canonicalized source span. All stages reference it indirectly via SpanId instead of copying
@@ -147,8 +144,6 @@ class SourceManager {
     const SourceFile *file(source_file_id_t id) const;
     /// Line and column (both 0-based) of a byte offset; the column counts code points.
     camel::core::error::CharPos offsetToPos(source_file_id_t fileId, size_t offset) const;
-    /// The byte offset of the `index`-th code point of the file.
-    size_t codePointToByteOffset(source_file_id_t fileId, size_t index) const;
     /// The text of a 0-based line without its line terminator; empty when out of range.
     std::string_view lineText(source_file_id_t fileId, size_t line) const;
 

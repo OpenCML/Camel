@@ -170,12 +170,12 @@ deriveAstAnchorOrigin(const node_ptr_t &owner, syn::Node context, const std::str
 
 inline camel::source::SemanticPart semanticPart(
     camel::source::SemanticRole role, camel::source::origin_id_t origin, int32_t slot = -1,
-    const std::string &label = "") {
+    std::string label = {}) {
     return camel::source::SemanticPart{
         .role   = role,
         .origin = origin,
         .slot   = slot,
-        .label  = label};
+        .label  = std::move(label)};
 }
 
 inline void registerAstSemanticBundle(

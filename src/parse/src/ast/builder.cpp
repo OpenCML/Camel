@@ -115,6 +115,11 @@ Value Builder::visitProgram(cst::Program context) {
     g_sourceContext = sourceContext_;
     g_sourceFileId  = sourceFileId_;
     const ArenaScope arena;
+    // Every node of the tree gets a span and an origin, and there are about as many nodes as the
+    // syntax tree has: the tables are given the room at once instead of doubling their way up.
+    if (sourceContext_) {
+        sourceContext_->reserveOrigins(context.tree()->nodeCount(), context.tree()->nodeCount());
+    }
 
     collectProgramPermissionGroups(context);
 

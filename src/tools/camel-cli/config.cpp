@@ -9,6 +9,7 @@
 #include <charconv>
 #include <chrono>
 #include <cstdlib>
+#include <functional>
 #include <string_view>
 #include <vector>
 
@@ -501,14 +502,19 @@ bool applyDiagnosticOptions() {
     }
 
     // Warning names are checked against the catalog: a misspelt -Wno-<name> that silently did
-    // nothing would be worse than no option.
+    // nothing would be worse than no option. The catalog is built when the first name is checked,
+    // so a run that names no warning does not pay for it.
     std::vector<std::string> known;
-    for (const DiagCatalogEntry &entry : diagnosticCatalog()) {
-        if (entry.severity == Severity::Warn) {
-            known.push_back(normalizeDiagnosticName(entry.name));
+    bool catalogRead = false;
+    auto checkName   = [&](const std::string &spec, const std::string &name) {
+        if (!catalogRead) {
+            for (const DiagCatalogEntry &entry : diagnosticCatalog()) {
+                if (entry.severity == Severity::Warn) {
+                    known.push_back(normalizeDiagnosticName(entry.name));
+                }
+            }
+            catalogRead = true;
         }
-    }
-    auto checkName = [&](const std::string &spec, const std::string &name) {
         const std::string key = normalizeDiagnosticName(name);
         if (std::find(known.begin(), known.end(), key) != known.end()) {
             return true;
@@ -909,73 +915,77 @@ bool parseArgs(int argc, char *argv[], ParsedOptions &options) {
     clipp::group zenCommand;
     auto explainCommand = value("name or code", Diag::explain) % "the diagnostic to describe";
 
-    auto check =
-        (option("-i", "--lexical-only").set(lexical) %
-             "lexical analysis only: report lexical errors and stop before parsing",
-         option("-s", "--syntax-only").set(syntaxOnly) %
-             "lexical and syntax analysis only: stop before names and types are checked",
-         diagOps,
-         (option("-c", "--config") & value("config file path", configFilePath)) %
-             "config file path",
-         option("-e", "--ignore").set(Check::ignoreDefiFile) % "ignore the definition file",
-         option("-o", "--output") & value("output file", outputFile = "stdout") % "output file",
-         globalOps,
-         values("input", targetFiles) % "input file");
+    // The grammars of `check` and `inspect` are made where a command line or the usage needs them,
+    // not on every run: each copies the shared groups, and a plain run reads neither.
+    const auto makeCheck = [&]() -> clipp::group {
+        return (option("-i", "--lexical-only").set(lexical) %
+                 "lexical analysis only: report lexical errors and stop before parsing",
+             option("-s", "--syntax-only").set(syntaxOnly) %
+                 "lexical and syntax analysis only: stop before names and types are checked",
+             diagOps,
+             (option("-c", "--config") & value("config file path", configFilePath)) %
+                 "config file path",
+             option("-e", "--ignore").set(Check::ignoreDefiFile) % "ignore the definition file",
+             option("-o", "--output") & value("output file", outputFile = "stdout") % "output file",
+             globalOps,
+             values("input", targetFiles) % "input file");
+    };
 
-    auto inspect =
-        (joinable(
-             option("-t", "-T").set(dumpTokens) % "dump tokens",
-             option("-s", "-S").set(dumpCST) % "dump concrete syntax tree",
-             option("-a", "-A").set(dumpAST) % "dump abstract syntax tree",
-             option("-c", "-C").set(dumpGCT) % "dump graph construct tree",
-             option("-g", "-G").set(dumpGIR) % "dump graph intermediate representation"),
-         option("--tok", "--token-stream").set(dumpTokens) % "dump tokens",
-         option("--cst", "--concrete-syntax-tree").set(dumpCST) % "dump concrete syntax tree",
-         option("--ast", "--abstract-syntax-tree").set(dumpAST) % "dump abstract syntax tree",
-         option("--gct", "--graph-construct-tree").set(dumpGCT) % "dump graph construct tree",
-         option("--gir", "--graph-ir").set(dumpGIR) % "dump graph intermediate representation",
-         option("--tns", "--topo-node-seq").set(dumpTNS) % "dump topological sorted node sequence",
-         option("--ops", "--operators").set(dumpOps) %
-             "list the operators of the built-in module and of every module the program "
-             "imports: name, URI, parameter counts, declared purity, signature",
-         option("--instances").set(dumpInstances) %
-             "print the index semantics (iteration domain, access maps, reduction law) of every "
-             "operator node whose operator declares them",
-         option("--tags").set(dumpTags) %
-             "print the tags the program declares, with the positions each allows and the passes "
-             "it names (read_by), and the facts written on its declarations and struct fields",
-         option("--facts").set(dumpFacts) %
-             "print the graph facts of every kind the fact framework registers and of every kind "
-             "the older store registers (tensor shapes, index instances, effect summaries, "
-             "control regions, freedom to arrange, ...), each with its stamp and with the library "
-             "that answered it",
-         (option("--fact") & value("kind", factKind)) %
-             "print the facts of one kind, named as it is registered ('core.arrangeable'); a key "
-             "no kind is registered under is reported as no such kind rather than printed as an "
-             "empty table",
-         option("--attrs").set(dumpAttrs) %
-             "print every node attribute the tree can write with its fate in the interpreter, "
-             "the dumps, the ONNX export and Tiles, then fail if a loaded module interned an "
-             "attribute key the table does not classify",
-         option("--ties").set(dumpTies) %
-             "print the tie groups the canonical numbering met -- how wide each is, how much of "
-             "it the node key left equal, and which parts were too wide to enumerate -- so that a "
-             "known limitation is reported and not silently arranged in the creation order",
-         option("--copies").set(dumpCopies) %
-             "print what the execution plan decided about every update node (an append, a path "
-             "assignment, a sort rebinding): one line per update saying whether it reuses the "
-             "storage of the value it is given (in-place) or allocates new storage (copied)",
-         option("--reuse").set(dumpReuse) %
-             "print, for every operator node, how many nodes read its value, after which position "
-             "in the plan it is never read again, and what the run recorded about storage reuse "
-             "(the plans' marks and the arrays' answers); the alias column is `unknown` at compile "
-             "time, because whether another live value shares the bytes is a run-time fact",
-         option("--gen", "--gene-code").set(geneCode) % "generate code from AST",
-         (option("-p", "-P", "--pass-until") & integer("pass until", passUntil)) %
-             "pass until the given pass",
-         diagOps,
-         globalOps,
-         values("input", targetFiles) % "input file");
+    const auto makeInspect = [&]() -> clipp::group {
+        return (joinable(
+                 option("-t", "-T").set(dumpTokens) % "dump tokens",
+                 option("-s", "-S").set(dumpCST) % "dump concrete syntax tree",
+                 option("-a", "-A").set(dumpAST) % "dump abstract syntax tree",
+                 option("-c", "-C").set(dumpGCT) % "dump graph construct tree",
+                 option("-g", "-G").set(dumpGIR) % "dump graph intermediate representation"),
+             option("--tok", "--token-stream").set(dumpTokens) % "dump tokens",
+             option("--cst", "--concrete-syntax-tree").set(dumpCST) % "dump concrete syntax tree",
+             option("--ast", "--abstract-syntax-tree").set(dumpAST) % "dump abstract syntax tree",
+             option("--gct", "--graph-construct-tree").set(dumpGCT) % "dump graph construct tree",
+             option("--gir", "--graph-ir").set(dumpGIR) % "dump graph intermediate representation",
+             option("--tns", "--topo-node-seq").set(dumpTNS) % "dump topological sorted node sequence",
+             option("--ops", "--operators").set(dumpOps) %
+                 "list the operators of the built-in module and of every module the program "
+                 "imports: name, URI, parameter counts, declared purity, signature",
+             option("--instances").set(dumpInstances) %
+                 "print the index semantics (iteration domain, access maps, reduction law) of every "
+                 "operator node whose operator declares them",
+             option("--tags").set(dumpTags) %
+                 "print the tags the program declares, with the positions each allows and the passes "
+                 "it names (read_by), and the facts written on its declarations and struct fields",
+             option("--facts").set(dumpFacts) %
+                 "print the graph facts of every kind the fact framework registers and of every kind "
+                 "the older store registers (tensor shapes, index instances, effect summaries, "
+                 "control regions, freedom to arrange, ...), each with its stamp and with the library "
+                 "that answered it",
+             (option("--fact") & value("kind", factKind)) %
+                 "print the facts of one kind, named as it is registered ('core.arrangeable'); a key "
+                 "no kind is registered under is reported as no such kind rather than printed as an "
+                 "empty table",
+             option("--attrs").set(dumpAttrs) %
+                 "print every node attribute the tree can write with its fate in the interpreter, "
+                 "the dumps, the ONNX export and Tiles, then fail if a loaded module interned an "
+                 "attribute key the table does not classify",
+             option("--ties").set(dumpTies) %
+                 "print the tie groups the canonical numbering met -- how wide each is, how much of "
+                 "it the node key left equal, and which parts were too wide to enumerate -- so that a "
+                 "known limitation is reported and not silently arranged in the creation order",
+             option("--copies").set(dumpCopies) %
+                 "print what the execution plan decided about every update node (an append, a path "
+                 "assignment, a sort rebinding): one line per update saying whether it reuses the "
+                 "storage of the value it is given (in-place) or allocates new storage (copied)",
+             option("--reuse").set(dumpReuse) %
+                 "print, for every operator node, how many nodes read its value, after which position "
+                 "in the plan it is never read again, and what the run recorded about storage reuse "
+                 "(the plans' marks and the arrays' answers); the alias column is `unknown` at compile "
+                 "time, because whether another live value shares the bytes is a run-time fact",
+             option("--gen", "--gene-code").set(geneCode) % "generate code from AST",
+             (option("-p", "-P", "--pass-until") & integer("pass until", passUntil)) %
+                 "pass until the given pass",
+             diagOps,
+             globalOps,
+             values("input", targetFiles) % "input file");
+    };
 
     // The subcommands, in the one table every place that needs them reads: the word the command
     // line is read by, the grammar that reads what follows that word, the usage line `--help`
@@ -989,18 +999,28 @@ bool parseArgs(int argc, char *argv[], ParsedOptions &options) {
         const char *name;            // the word, as the first argument of the command line
         Command command;             // what the run is doing, once that word is the first argument
         const char *usage;           // the line `--help` prints for it
-        const clipp::group *grammar; // the settings the word takes after it
-        bool *info;                  // the information word this one turns on (null: none)
-        bool nameIsTheArgument;      // the word after this one is its argument, not a flag
+        std::function<clipp::group()> grammar; // makes the settings the word takes after it
+        bool *info;                            // the information word this one turns on (null: none)
+        bool nameIsTheArgument; // the word after this one is its argument, not a flag
     };
 
     const Subcommand kSubcommands[] = {
-        {"docs", Command::Info, "camel docs [<module>...]", &docsGrammar, &showDocs, false},
-        {"about", Command::Info, "camel about", &aboutGrammar, &showAbout, false},
-        {"zen", Command::Info, "camel zen", &zenGrammar, &showZen, false},
-        {"explain", Command::Info, "camel explain <name or code>", &explainGrammar, nullptr, true},
-        {"check", Command::Check, "camel check [options] <file>", &check, nullptr, false},
-        {"inspect", Command::Inspect, "camel inspect [options] <file>", &inspect, nullptr, false},
+        {"docs",
+         Command::Info,
+         "camel docs [<module>...]",
+         [&] { return docsGrammar; },
+         &showDocs,
+         false},
+        {"about", Command::Info, "camel about", [&] { return aboutGrammar; }, &showAbout, false},
+        {"zen", Command::Info, "camel zen", [&] { return zenGrammar; }, &showZen, false},
+        {"explain",
+         Command::Info,
+         "camel explain <name or code>",
+         [&] { return explainGrammar; },
+         nullptr,
+         true},
+        {"check", Command::Check, "camel check [options] <file>", makeCheck, nullptr, false},
+        {"inspect", Command::Inspect, "camel inspect [options] <file>", makeInspect, nullptr, false},
     };
 
     // The word is read before the grammar is built, so the groups are alternatives only where the
@@ -1038,8 +1058,11 @@ bool parseArgs(int argc, char *argv[], ParsedOptions &options) {
 
     // `--help` lists what the command line can be: the run's settings and each subcommand's line,
     // both taken from the table above.
-    auto cli = docsCommand | aboutCommand | zenCommand | explainCommand | run | infoFlags | check |
-               inspect;
+    // Only the usage and the man page print the grammar of every command, so it is made there.
+    const auto makeCli = [&]() -> clipp::group {
+        return docsCommand | aboutCommand | zenCommand | explainCommand | run | infoFlags |
+               makeCheck() | makeInspect();
+    };
     // The subcommands a reader can use are printed from the same table their names are read from,
     // so a name added there is a name `--help` lists, with the line the table carries.
     const auto subcommandUsage = [&kSubcommands] {
@@ -1068,7 +1091,8 @@ bool parseArgs(int argc, char *argv[], ParsedOptions &options) {
     // -- every command read it once more in `operator bool` (ASAN: heap-use-after-free, read of
     // size 1, `clipp::group::child_t::is_param()` from `config.cpp#parseArgs`).
     const clipp::group runGrammar = run | infoFlags;
-    const parsing_result parsed   = [&]() -> parsing_result {
+    const clipp::group namedGrammar = named != nullptr ? named->grammar() : clipp::group();
+    const parsing_result parsed     = [&]() -> parsing_result {
         if (named == nullptr) {
             return parse(argc, argv, runGrammar);
         }
@@ -1078,9 +1102,9 @@ bool parseArgs(int argc, char *argv[], ParsedOptions &options) {
             if (argc > 1) {
                 Diag::explain = argv[1];
             }
-            return parse(1, argv, *named->grammar);
+            return parse(1, argv, namedGrammar);
         }
-        return parse(argc, argv, *named->grammar);
+        return parse(argc, argv, namedGrammar);
     }();
     if (!parsed) {
         // Name what did not parse (an unknown option, a missing value, a conflict) before the
@@ -1094,7 +1118,7 @@ bool parseArgs(int argc, char *argv[], ParsedOptions &options) {
         std::cerr << std::endl;
         cout << "Usage: " << endl;
         cout << "\tcamel [options] [<target file>]  (run: need --input or positional)\n";
-        cout << usage_lines(cli, "camel") << endl;
+        cout << usage_lines(makeCli(), "camel") << endl;
         cout << subcommandUsage();
         cout << kWarningOptionsHelp;
         exitCode = 1;
@@ -1131,7 +1155,7 @@ bool parseArgs(int argc, char *argv[], ParsedOptions &options) {
     }
 
     if (showHelp) {
-        cout << make_man_page(cli, "camel");
+        cout << make_man_page(makeCli(), "camel");
         cout << subcommandUsage();
         cout << kWarningOptionsHelp;
         cout << kMeasurementOptionsHelp;

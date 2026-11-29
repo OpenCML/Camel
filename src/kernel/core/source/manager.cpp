@@ -4,6 +4,7 @@
 #include "camel/core/source/manager.h"
 
 #include <algorithm>
+#include <cstring>
 
 using camel::core::error::CharPos;
 using camel::core::error::CharRange;
@@ -16,37 +17,12 @@ namespace {
 // Precompute each line's start offset so offset -> line/column only needs one upper_bound later.
 std::vector<size_t> buildLineStarts(const std::string &content) {
     std::vector<size_t> lineStarts = {0};
-    for (size_t i = 0; i < content.size(); ++i) {
-        if (content[i] == '\n') {
-            lineStarts.push_back(i + 1);
-        }
+    const char *const begin        = content.data();
+    const char *const end          = begin + content.size();
+    for (const char *at = begin; (at = static_cast<const char *>(std::memchr(at, 10, end - at)));) {
+        lineStarts.push_back(static_cast<size_t>(++at - begin));
     }
     return lineStarts;
-}
-
-// The byte offset of each code point of `content`, plus one entry for the end of the text.
-// Empty when the text is pure ASCII, where a code point index is its byte offset.
-std::vector<uint32_t> buildCodePointOffsets(const std::string &content) {
-    bool ascii = true;
-    for (unsigned char c : content) {
-        if (c >= 0x80) {
-            ascii = false;
-            break;
-        }
-    }
-    if (ascii) {
-        return {};
-    }
-    std::vector<uint32_t> offsets;
-    offsets.reserve(content.size() + 1);
-    for (size_t i = 0; i < content.size(); ++i) {
-        // A continuation byte (10xxxxxx) belongs to the code point before it.
-        if ((static_cast<unsigned char>(content[i]) & 0xC0) != 0x80) {
-            offsets.push_back(static_cast<uint32_t>(i));
-        }
-    }
-    offsets.push_back(static_cast<uint32_t>(content.size()));
-    return offsets;
 }
 
 } // namespace
@@ -147,20 +123,18 @@ source_file_id_t SourceManager::registerFile(const std::string &path, const std:
     auto it = pathToId_.find(path);
     if (it != pathToId_.end()) {
         SourceFile &file      = files_.at(it->second);
-        file.content          = content;
-        file.lineStarts       = buildLineStarts(content);
-        file.codePointOffsets = buildCodePointOffsets(content);
+        file.content    = content;
+        file.lineStarts = buildLineStarts(content);
         return file.id;
     }
 
     source_file_id_t id = static_cast<source_file_id_t>(files_.size());
     files_.push_back(
         SourceFile{
-            .id               = id,
-            .path             = path,
-            .content          = content,
-            .lineStarts       = buildLineStarts(content),
-            .codePointOffsets = buildCodePointOffsets(content)});
+            .id         = id,
+            .path       = path,
+            .content    = content,
+            .lineStarts = buildLineStarts(content)});
     pathToId_[path] = id;
     return id;
 }
@@ -199,14 +173,6 @@ CharPos SourceManager::offsetToPos(source_file_id_t fileId, size_t offset) const
         }
     }
     return {line, col};
-}
-
-size_t SourceManager::codePointToByteOffset(source_file_id_t fileId, size_t index) const {
-    const SourceFile *src = file(fileId);
-    if (!src || src->codePointOffsets.empty()) {
-        return index;
-    }
-    return src->codePointOffsets[std::min(index, src->codePointOffsets.size() - 1)];
 }
 
 std::string_view SourceManager::lineText(source_file_id_t fileId, size_t line) const {
