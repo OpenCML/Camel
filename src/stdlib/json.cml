@@ -160,5 +160,5 @@ export func encode::<T>(value: T) => string panic when has_json_form::<T>()
 /// @fails fault `InvalidArgument` when the Json it is given holds no document (the slot of a `Json!` that failed)
 /// @example decode_as::<Map<string, int>>('{"a": 1}')    // {a: 1}
 #op('json:decode_as')
-export func decode_as::<T>(source: string) => T! when has_json_form::<T>() panic
-export func decode_as::<T>(source: Json) => T! when has_json_form::<T>() panic
+export func decode_as::<T>(source: string) => T! panic when has_json_form::<T>()
+export func decode_as::<T>(source: Json) => T! panic when has_json_form::<T>()
