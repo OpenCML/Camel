@@ -1,0 +1,33 @@
+// The gradient of a `for ... while` loop, which stops at whichever comes first -- the end of the
+// array or the condition -- through the engine, the library and central differences on an f64 copy.
+//
+// `f(x) = loop s = x for e in [1.0, 2.0, 3.0, 4.0] while s < 50.0 do s * e + x` at x = 3: the state
+// runs 3 -> 6 -> 15 -> 48 -> 195 and the condition `s < 50` fails after the fourth element, so all
+// four rounds run and the value is 195; the last test (48 < 50) is far enough from the threshold that
+// the round count is the same within +-h.
+import { with_grad } from autodiff
+import { grad } from vjp
+
+with <x: float>
+func f() => float {
+    return loop s = x for e in [1.0, 2.0, 3.0, 4.0] while s < 50.0 do s * e + x
+}
+
+func f_plain(x: float) => float {
+    return loop s = x for e in [1.0, 2.0, 3.0, 4.0] while s < 50.0 do s * e + x
+}
+
+func close(a: float, b: float) => bool {
+    let d = if a > b then a - b else b - a
+    let m = if b > 1.0 then b else if b < -1.0 then 0.0 - b else 1.0
+    return d <= 0.000001 * m
+}
+
+func main() sync {
+    let (value, engine) = with_grad(f)<3.0>()
+    let h = 0.000001
+    let fd = (f_plain(3.0 + h) - f_plain(3.0 - h)) / (2.0 * h)
+    'loop_for_while value={} engine={} fd_agrees={}'->format<value, engine, close(fd, engine)>->println
+    let library = grad(f)<3.0>()
+    'loop_for_while library={} library_agrees={}'->format<library, close(library, engine)>->println
+}

@@ -1,0 +1,82 @@
+// The gradient of a tail-recursive tensor function whose depth is decided by the data, through the
+// engine, the library and central differences on an f64 copy.
+//
+// `iterate` feeds `tanh(v @ w) + v * 0.5` back until `i` reaches `n`, with the weight `w` passed on
+// unchanged; the state keeps its `[2, 3]` shape (the weight is square) and `n = int(0.5 * sum(v*v))`
+// is 3 for this input (the sum is 6.36, so 3.18 is far from an integer in both directions).
+//
+// The cotangent is **not uniform**: `ct = [[0.3, -1.7, 2.1], [1.1, 0.0, -0.4]]`, so a cotangent that
+// reached the wrong row or column of `w` would give a different matrix. The comparisons are
+//   * engine and library on the same f32 program, lane by lane within 1e-6 * max(1, |engine|);
+//   * the library on an f64 copy and a central difference of that copy along the non-square
+//     direction `E`, which tests `<dw, E>` and not one lane (h = 1e-6).
+// The depth does not change within +-h of the inputs: n = 3 whatever the weight does, because `n`
+// is computed from `v` alone.
+import { with_grad } from autodiff
+import { abs, maximum, max, reshape, sum, tanh } from tensor
+import { vjp } from vjp
+
+func iterate(i: int, n: int, v: f32[2, 3], w: f32[3, 3]) => f32[2, 3] {
+    return if i >= n then v else iterate(i + 1, n, tanh(v @ w) + v * 0.5, w)
+}
+
+func iterate64(i: int, n: int, v: float[2, 3], w: float[3, 3]) => float[2, 3] {
+    return if i >= n then v else iterate64(i + 1, n, tanh(v @ w) + v * 0.5, w)
+}
+
+func ct32() => f32[2, 3] {
+    return reshape<[2, 3]>([f32(0.3), f32(-1.7), f32(2.1), f32(1.1), f32(0.0), f32(-0.4)])
+}
+
+func ct64() => float[2, 3] {
+    return reshape<[2, 3]>([0.3, -1.7, 2.1, 1.1, 0.0, -0.4])
+}
+
+func w64() => float[3, 3] {
+    return reshape<[3, 3]>([0.3, -0.2, 0.1, 0.05, 0.4, -0.3, 0.2, 0.1, 0.25])
+}
+
+func direction() => float[3, 3] {
+    return reshape<[3, 3]>([0.5, -1.0, 2.0, 1.0, 0.25, -0.5, 0.0, 1.5, -1.0])
+}
+
+func v32() => f32[2, 3] {
+    return reshape<[2, 3]>([f32(0.9), f32(1.2), f32(-0.7), f32(0.4), f32(-1.1), f32(1.5)])
+}
+
+func v64() => float[2, 3] {
+    return reshape<[2, 3]>([0.9, 1.2, -0.7, 0.4, -1.1, 1.5])
+}
+
+func depth() => int {
+    return int(float(sum(v32() * v32())) * 0.5)
+}
+
+with <w: f32[3, 3]>
+func loss() => float {
+    return float(sum(ct32() * iterate(0, depth(), v32(), w)))
+}
+
+func loss64(w: float[3, 3]) => float {
+    return sum(ct64() * iterate64(0, depth(), v64(), w))
+}
+
+func close32(a: f32[...], b: f32[...]) => bool {
+    return float(max(abs(a - b) / maximum(abs(b), f32(1.0)))) <= 0.000001
+}
+
+func main() sync {
+    let w32 = reshape<[3, 3]>([f32(0.3), f32(-0.2), f32(0.1), f32(0.05), f32(0.4), f32(-0.3), f32(0.2), f32(0.1), f32(0.25)])
+    let (value, engine) = with_grad(loss)<w32>()
+    let (y, pullback) = vjp(iterate)(0, depth(), v32(), w32)
+    let cotangents = pullback(ct32())
+    let library = cotangents.3
+    'tail_tensor depth={} value={} engine_value={} lane_agrees={}'->format<depth(), float(sum(ct32() * y)), value, close32(library, engine)>->println
+    let (y64, pullback64) = vjp(iterate64)(0, depth(), v64(), w64())
+    let library64 = pullback64(ct64()).3
+    let h = 0.000001
+    let fd = (loss64(w64() + h * direction()) - loss64(w64() - h * direction())) / (2.0 * h)
+    let paired = sum(library64 * direction())
+    let gap = if fd > paired then fd - paired else paired - fd
+    'tail_tensor fd={} library64={} fd_agrees={}'->format<fd, paired, gap <= 0.000001 * (if paired > 1.0 then paired else if paired < -1.0 then 0.0 - paired else 1.0)>->println
+}

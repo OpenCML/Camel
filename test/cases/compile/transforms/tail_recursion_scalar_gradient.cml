@@ -1,0 +1,37 @@
+// The gradient of a tail-recursive function whose depth is decided by the data, through the engine,
+// the library and central differences on an f64 copy.
+//
+// `go(i, n, v)` recurses while `i < n` and feeds `v * x + 0.5` back, with the weight `x` passed on
+// unchanged; at x = 3 and n = 3 the value runs 1 -> 3.5 -> 11 -> 33.5, so the answer is 33.5 and the
+// derivative 30.5. The depth is a data value (`n`), so nothing in the graph fixes the round count.
+import { with_grad } from autodiff
+import { grad } from vjp
+
+with <x: float>
+func go(i: int, n: int, v: float) => float {
+    return if i >= n then v else go<x>(i + 1, n, v * x + 0.5)
+}
+
+with <x: float>
+func f() => float {
+    return go<x>(0, 3, 1.0)
+}
+
+func go_plain(x: float, i: int, n: int, v: float) => float {
+    return if i >= n then v else go_plain(x, i + 1, n, v * x + 0.5)
+}
+
+func close(a: float, b: float) => bool {
+    let d = if a > b then a - b else b - a
+    let m = if b > 1.0 then b else if b < -1.0 then 0.0 - b else 1.0
+    return d <= 0.000001 * m
+}
+
+func main() sync {
+    let (value, engine) = with_grad(f)<3.0>()
+    let h = 0.000001
+    let fd = (go_plain(3.0 + h, 0, 3, 1.0) - go_plain(3.0 - h, 0, 3, 1.0)) / (2.0 * h)
+    'tail_scalar value={} engine={} fd_agrees={}'->format<value, engine, close(fd, engine)>->println
+    let library = grad(f)<3.0>()
+    'tail_scalar library={} library_agrees={}'->format<library, close(library, engine)>->println
+}
