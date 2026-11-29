@@ -80,3 +80,21 @@ args = ["${case}", "std::nvm"]
 expect_exit = 0
 expect_stdout_exact = "10000\nsubject\n\n\n:op/add_l\n:op/mul_l\n:op/add_l\n"
 expect_output_not_contains = ["Invariant Violation", "internal error", "that type has no aggregate layout"]
+[[tests]]
+name = "cse_on_a_function"
+desc = "The same shape on a rewriting pass: `f->std::cxx::cse` compiles and runs, so a pass a program can name is the ordinary case."
+case = "../../../cases/modules/pass_as_value/cse_on_a_function.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "32\n"
+
+# `std::nop` executes nothing and hands nothing on, and the pipeline names it: that is what it is
+# for. A program may not call it, because a `std::nop` call has no function value to hand back.
+[[tests]]
+name = "nop_in_the_pipeline"
+desc = "The same name where the pipeline is written: `std::nop` drops the graph, so the program does not run and prints nothing, and no diagnostic is reported -- naming a scheduling pass on the command line is what it is for."
+case = "../../../cases/modules/pass_as_value/nop_in_the_pipeline.cml"
+args = ["${case}", "std::nop"]
+expect_exit = 0
+expect_stdout_exact = ""
+expect_no_diagnostics = true

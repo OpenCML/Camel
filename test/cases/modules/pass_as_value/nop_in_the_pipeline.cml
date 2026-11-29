@@ -1,0 +1,14 @@
+import std
+
+// The other half of the pair: where the pipeline is written, `std::nop` is an ordinary word -- it
+// drops the graph, so the program does not run and nothing is printed -- and nothing is diagnosed.
+// `scheduler_nop_called.cml` is the same name in a program's hands, refused. Together they say what
+// the refusal is about: not the name, and not `std::nop`'s class in a table, but whether the place
+// writing it is the pipeline or the program.
+func subject(x: int) => int {
+    return x + 1
+}
+
+func main() => int sync {
+    return subject(3)
+}

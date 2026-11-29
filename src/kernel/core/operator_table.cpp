@@ -828,6 +828,20 @@ bool OperatorTable::readsTags(std::string_view uri) const {
     return entries_[*id].readsTags;
 }
 
+void OperatorTable::declareSchedulingPass(std::string_view uri, bool scheduling) {
+    std::unique_lock lock(mutex_);
+    entries_[internLocked(uri)].schedulingPass = scheduling;
+}
+
+bool OperatorTable::isSchedulingPass(std::string_view uri) const {
+    const auto id = lookup(uri);
+    if (!id) {
+        return false;
+    }
+    std::shared_lock lock(mutex_);
+    return entries_[*id].schedulingPass;
+}
+
 std::vector<std::string_view> OperatorTable::tagReadingOperators() const {
     std::shared_lock lock(mutex_);
     std::vector<std::string_view> readers;

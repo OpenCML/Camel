@@ -22,6 +22,7 @@
 #include "camel/core/data/composite/struct.h"
 #include "camel/core/numeric_convert.h"
 #include "camel/core/operator_names.h"
+#include "camel/core/operator_table.h"
 #include "camel/core/rtdata/string.h"
 #include "camel/execute/entry_args.h"
 #include "camel/runtime/control.h"
@@ -42,6 +43,8 @@
 #include <cctype>
 #include <stdexcept>
 #define DEBUG_LEVEL -1
+
+namespace {} // namespace
 
 using namespace std;
 using namespace camel::core::error;
