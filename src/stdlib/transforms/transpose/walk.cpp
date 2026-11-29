@@ -3649,6 +3649,35 @@ bool buildTransposeMember(
                         for (const gc_node_ref_t input : function->withInputsOf(ref)) {
                             os << input << ',';
                         }
+                        // What the loop's first `with` input is made of. That input is the body
+                        // region's result, and the value a round's cotangent escaped to is *inside*
+                        // it, not equal to it, whenever the body answers a tuple -- which is what a
+                        // machine loop's body does (`{stream, flag, state}`). A reading that only
+                        // listed the `with` input could not say where the value went, and the only
+                        // way to keep the claim exact is to list the region's own nodes: a pin then
+                        // asks "is the product that handed the cotangent out among them", with the
+                        // identity (`from` IS a `with` input) as the shape where the body's result
+                        // is the state itself. Ascending, so the same graph reads the same. The
+                        // list is bounded; a `...` says it was cut, and no pin's number list
+                        // matches that.
+                        os << "] inside=[";
+                        const auto withInputs = function->withInputsOf(ref);
+                        if (!withInputs.empty()) {
+                            const uint32_t bodyRegion = function->nodeRegion(withInputs.front());
+                            size_t listed             = 0;
+                            for (gc_node_ref_t member = 0; member < function->nodeCount();
+                                 ++member) {
+                                if (function->nodeRegion(member) != bodyRegion) {
+                                    continue;
+                                }
+                                if (listed == 24) {
+                                    os << "...";
+                                    break;
+                                }
+                                os << member << ',';
+                                ++listed;
+                            }
+                        }
                         os << "]\n";
                     }
                     if (!carries) {
