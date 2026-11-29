@@ -333,12 +333,14 @@ bool buildTransposeMember(
         portOfParameter[portParameter[port]] = port;
     }
     // A value a law reads and no operand of the step hands it: when that value **is** one of this
-    // function's own parameters, the member can carry it. The parameter becomes a port of the
-    // transposed function, standing before the cotangent, and the caller fills it with the value
-    // it passed to the function -- the same spelling `Transpose<F>` declares
-    // (`(..ParamsOf<F>, ct) => (..Tangent<ParamsOf<F>>)`), narrowed to the parameters a law really
-    // reads (design principles 9.9: "a value the transposition reads has a port"; a parameter no
-    // rule reads keeps its old shape, so a call site changes only when it has to).
+    // function's own parameters, the member carries it. The parameter becomes a port of the
+    // transposed function, standing before the cotangent, filled by the caller with the value it
+    // passed to the function (design principles 9.9: "a value the transposition reads has a port";
+    // a parameter no rule reads keeps its old shape, so a call site changes only when it has to).
+    // The alias `src/stdlib/types.cml#Transpose` is `(ct) => (..Tangent<ParamsOf<F>>)` and cannot
+    // spell that port yet -- the type-bundle splice loses multiplicity -- so a member built this way
+    // takes one port more than the operator's type promises, and `buildTransposeGraph` counts the
+    // two and refuses by name (`entry.cpp`, `ParameterValueNotPromised`).
     //
     // `needs` is the list such a parameter is recorded in; it is the probe's answer, the set the
     // signature is written from (`transposeSignature` writes one parameter per entry) and the list

@@ -120,7 +120,9 @@ enum class TransposeRefusalCause {
     /// stands on and no one can pass; here the value *is* one of the function's parameters, the
     /// member takes it, and what is missing is the promise -- a type cannot say "this body reads
     /// that parameter's value". The two answers a reader has are a call through `vjp` (whose cut
-    /// writes the callee's type with the values in hand) or a declaration that spells the ports.
+    /// writes the callee's type with the values in hand) or a declaration that can spell which
+    /// parameters stand before the cotangent, which `src/stdlib/types.cml#Transpose` cannot today
+    /// (`transpose/signature.cpp` says why: the type-bundle splice loses multiplicity).
     ParameterValueNotPromised,
     /// A call whose answer is the `(value, tangent)` pair is read as a whole, and this step has no
     /// cotangent on the pair's tangent component: there is no rule for a cotangent arriving on a

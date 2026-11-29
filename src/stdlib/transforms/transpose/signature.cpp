@@ -87,18 +87,21 @@ FunctionType *transposeSignature(
     // the result and nothing else. Things stand before that cotangent instead of being passed as
     // themselves: a parameter whose type has no tangent space (an `int`, a `bool`, a string), and
     // **a parameter whose value a law's right side really reads** -- that one takes a port of its
-    // own *and* keeps its cotangent in the answer (`Transpose<F>` writes it that way:
-    // `(..ParamsOf<F>, ct) => (..Tangent<ParamsOf<F>>)` narrowed to the parameters really read).
-    // Which parameters those are is a fact of the body, read below from the function rather than
-    // from its type: `captures` is the list the body's asks name, and the loop at the end of this
-    // function writes one parameter per entry.
+    // own *and* keeps its cotangent in the answer, which is what the loop at the end of this
+    // function writes. Which parameters those are is a fact of the body, read below from the
+    // function rather than from its type: `captures` is the list the body's asks name.
     //
-    // The declaration in `lib/types/types.cml#Transpose` is the contract: a declaration is what the
-    // builder makes, and no declaration is approximate -- the ports are the declaration's, narrower
-    // only where no law reads a parameter. What a type cannot say is which of the two shapes a body
-    // has, so the operator's own resolver (`transpose_operator.cpp`), which sees a type and nothing
-    // else, writes the narrower one and a member that needs a value port is refused by name
-    // (`ParameterValueNotPromised`) instead of being handed a call with the wrong arity.
+    // **The alias cannot spell that port yet.** `src/stdlib/types.cml#Transpose` is
+    // `(ct: Tangent<ResultOf<F>>) => (...Tangent<ParamsOf<F>>)` -- the cotangent and nothing in
+    // front of it, because the type-bundle splice loses multiplicity and has no operation that says
+    // which parameters stand before the cotangent. So the declaration states the shape a member
+    // takes *when no law reads a parameter's value*, and this function builds the shape it really
+    // takes: the two disagree exactly where a body reads one, and `ports` against `promised` is
+    // where that disagreement is counted. A declaration is what the builder makes, so the
+    // declaration is the side that has to grow, and until it does the operator's resolver
+    // (`transpose_operator.cpp`), which sees a type and nothing else, writes the narrower shape and
+    // a member that needs a value port is refused by name (`ParameterValueNotPromised`) instead of
+    // being handed a call with the wrong arity.
     //
     // `participates` is the one exception, and it is a fact of a *call site* rather than of a type:
     // where a call records which of its arguments are tangents, those are the parameters a
