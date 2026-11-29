@@ -76,7 +76,10 @@
 
 ## 还没验的判据（如实）
 
+> **核于 `ddb4fb24db`（2026-11-29，只读）：这一节仍未落地** —— `git grep -n 'finishedPairs' -- src` 仍 2 行（含 `src/kernel/runtime/draft_session.cpp:504` 那条豁免，第 6 步未做）；`addBrchNode`／`addJoinNode` 仍各 7 处、合计 14（页里要的 12 未达到）。其余读数（`feat/trans` 101/105、smoke 10/10、`BUILD_EXIT`、坏路径两行）**未核；要核得跑 `-Plan test/plans/feat/trans` 与 `test/plans/smoke`（约 10 分钟）**。
+
 - 上面 1-7 全未落地（本笔只改文档）。
 - 未验读数：`addBrchNode|addJoinNode` 14 → 12；`feat/trans` 101/105（同 4 红）；`feat/opt/defun` 23/23；
   `BUILD_EXIT=0`；smoke 10/10；坏路径两行；`git grep finishedPairs` 归零。
 - 代码改名（`BranchScope`/`finishBranch`/`addArm` → 通用名）是**另一笔**，未做。
+  **核于 `ddb4fb24db`（2026-11-29，只读）：仍未做** —— 三个名字仍在 `src/`：`BranchScope` 13 处、`finishBranch` 21 处、`addArm` 17 处（`git grep -n` 计数）。

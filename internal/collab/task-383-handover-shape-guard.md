@@ -55,3 +55,5 @@ run_exit = 1
 
 ## 时间盒内的状态
 判法尚未落定即到点；本卡只交读数、排除项与下一行，不改代码。
+
+> **核于 `ddb4fb24db`（2026-11-29，只读）：判法已落定并已落地** —— `src/stdlib/onnx/exporter.cpp:2762-2772` 按 `stateIsTheCollection` 认领，`:2773-2783` 让被认领的 state 不进 carried 列表，注释原文：「such a state is not carried, and the scan output is the value it has after the loop」。⇒ 这页"判法尚未落定"今天不成立。
