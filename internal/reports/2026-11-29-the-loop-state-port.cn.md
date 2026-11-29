@@ -219,6 +219,8 @@ plan 侧逐条（`test/plans/feat/compile/transforms.plan.toml`）：`:971-981` 
 
 A 是"把同一个规则写成同一个式子"：`statePorts`（`:3518`）、`oldNorm` 的读（`:3588`）、反向体的两处 `regionPorts` 读（`:3700-3701`）都从 `(iterates ? 1 : 2)` 改成 `(iterates ? 1 : 0)`，`stateCount` 一个端口一个号、机器槽位按类型跳过。改的是 `walk.cpp` 一个文件、三处、四行。
 
+**现状一句**：A 落地后 `:3658` 打通、member 建出来，但**比 plan 形状多 25 个节点且反向跑不回来（5 条 40 s 超时）**。
+
 读数（`test/plans/feat/compile/transforms.plan.toml`，tip `0adc379265`）：
 
 - **`:3658` 那堵墙消失了**：`skip=state` 0 行、`no-state-port` 0 行；`read_one`/`read_twice`/`carried_p`/`read_outer` 都打印出了 plan 钉的 `TRANSPOSE … carried=<n> … captures=<n> answer=<summed|per-target>` 与 `ESCAPE …`（`norm=[…]`/`with=[…]` 三段齐全）。
@@ -229,3 +231,47 @@ A 是"把同一个规则写成同一个式子"：`statePorts`（`:3518`）、`ol
 结论：A 把墙推到了"建成的 member 不对"（节点数 +25、跑不完）与"环外的法则墙"两处，**没有把 6 条转绿**，因此 A 这一笔现在不能进队列；上面每一条都是下一张卡的入口。
 
 **待补用例（留给决策者/后续卡；plan 是元层，本页不写 plan）**：`k=3`（三状态环）的转置今天**没有覆盖**。A 之前那是 `back[2]` 会取到第三个状态、静默错的一格；A 之后算术上闭合，但仍没有任何 plan 跑 `k=3`，`nodes=` 的形状也没有 pin。该补的是一条三状态环（`loop s = x, p = x, r = x for i in 0..3 do …`）的 `TRANSPOSE … carried=3` 行，加一个能分清"第 1 个状态"与"第 3 个状态"余切的数。
+
+## 10. 那 25 个节点与"跑不回来"是同一台机器：重数轮数的那只环
+
+### 10.1 36 个节点是什么（`nodes=36` vs plan 的 `nodes=11`）
+
+**没有 dump 可交，理由先写明**：`thrice` 的 member 只在 `camel … --trace transforms` 里存在，case 的 args 由 plan 固定（`test/plans/feat/compile/transforms.plan.toml:975`），本轮不改 plan ⇒ 插不进 `std::gir`；host 侧也没有任意命令入口（`internal/tools/camel-remote.ps1` 的 29 个参数里没有跑命令的一项，`-Entry` 只在 `-UpdateGolden` 下生效）。所以下面这份是**按建点逐个数出来的**，不是 dump，并且用六条用例的 `nodes=` 差分交叉验证。
+
+| 来历 | 建点 | 约几个 |
+|---|---|---|
+| 反向体的轮号端口、状态余切端口、`s*2.0` 的 `mul_t`、答案的读 | `:3276-3278`、`:3347`、兜底与答案 `:3872-3938` | 6 |
+| 反向环的 round 分量（`previous = sub_l`、`roundSlot`、双分量 tuple） | `:3732-3742`、`:3864-3865`、`:3743-3750` | 4 |
+| 反向环自己的条件区（端口 ×2、`0`、`ge_l`） | `:3771-3784`、`pullback.cpp:5633-5645` | 4 |
+| **重数轮数那只环**：两个区、6 个端口、`pull`、`tag_is_null`、`add_l`、两个分支臂各一个 tuple、`tag_unwrap`、`accs`、join、`countLoop`、`countRound`、`counted`、两个 `sub_l` 与常量 | `:3113-3262` | **~21** |
+
+差分读数与这份清单一致：`thrice` 36、`read_one` 37（+1 逃逸累加器）、`read_twice` 38（同一个和再加一个 product）、`carried_p` 46（第二个状态与 per-target 答案各加一点），而 plan 钉的 11/12 正是**迭代形状**（没有 round 分量、没有条件区、轮数就是序列的长度）；`arms=0`、`rhs=`、`type=` 全部一致。
+
+⇒ **那 25 个不是"多出来的坏东西"，是机器环（front end 建的环）的转置必须付的代价**：`walk.cpp:3006-3014` 的注释说得明白——"a loop the front end built is the machine's … a transpose has no tape to read -- so the control is run again, in a loop of its own: pull the same stream, count the pulls"。迭代环的轮数是数组长度（`:2983-2988`），机器环的轮数只能**把控制重跑一遍数出来**。plan 的 `nodes=11` 钉的是改动前的迭代形状，对机器环已经过期（元层，不在本轮改）。
+
+### 10.2 `with`/状态表**没有**把两个机器槽位当状态（这一条把我的首选猜法否掉了）
+
+逐个贴原文：
+
+- 反向体的状态分量：`walk.cpp:3689-3694` `for (size_t i = 0; i < stateCount; ++i) { if (stateComponent[i] == kNoComponent) { continue; }` —— 机器槽位没有余切空间，`stateComponent` 是 `kNoComponent`，**在进入 `regionParts` 之前就被跳过**（`:3344-3345` 只在有余切空间时才 `stateComponent[i] = carriedStates.size()`）。
+- 反向环的种子：`:3804-3812` 同样 `if (stateComponent[i] == kNoComponent) { continue; }`，只给有分量的状态加 `loopNorm`。
+- 反向体的端口：`newPorts` 里只有 `ctPorts`（`:3347`）与逃逸累加器（`:3717-3719`），机器槽位没有端口。
+- round 分量插在最前：`:3732` `const size_t roundComponent = iterates ? 0 : 1;` + `:3740-3741` `regionParts.insert(regionParts.begin(), previous); componentTypes.insert(..., Type::Int64());`
+- 消费点：`:3893` `component(roundComponent + stateComponent[i])`、`:3898` `component(roundComponent + carriedCount + i)`、`:3924-3926` `singleState = carriedStates.front(); initial = stateInitials[singleState]` —— 都是**分量号**，没有第二套号。
+- 而且 `portBase = 2` 在代码里**不存在**：GIR 侧唯一的端口基址规则是 `builder_control.cpp:5052`（同 `:4799`、`:4894`）`const size_t portAt = index + (camel::core::loopHasIterable(loop->loopKind()) ? 1 : 0);`，取值 0 或 1；`:4570` 的 `attachVisibleLoopState(loopNode, declaredTypes, 2, gct)` 里的 2 是可见状态的起始偏移，不是端口的基址。
+- 读数佐证：`read_one` 的 `norm=[5,6,0,]`（3 项 = 轮数 + 1 个种子 + 1 个逃逸零）、两状态那条 `norm=[7,8,0,0,]`（4 项 = 轮数 + 2 个种子 + 1 个零），`with=[…]` 恒 3 项（`regionResult`、`condResult`、`roundSlot`，`:3866-3869`）——**机器槽位一项都没进 `norm`/`with`/状态表**。
+
+### 10.3 不终止在哪：重数轮数那只环的旗子永远不变
+
+- 超时那条 `thrice` 的**最后一次打印**：stdout 只有 `8.0`（case 第 25 行 `println(thrice(1.0))`），stderr 最后一行是 `TRANSPOSE function=thrice graph=323 … nodes=36 …` 与 `TRANSPOSE op signature=… same=yes`。后者由 `transpose_operator.cpp:551-555` 打印，在 `buildTransposeGraph` **返回之后** ⇒ member 已经建完，卡住的是 `println(three_back(1.0))`（case 第 26 行），不是编译。没有 `-v` 行级日志可得（args 固定），但代码把那只环的唯一可能位置定死了：机器环转置在运行时**先跑重数轮数那只环**（`:3113-3262`），它的值是反向环的 `firstRound`。
+- 那只环的接线：`notOver` 是**false 常量**（`:3115-3118` `materializeStaticValue(toSlot<bool>(false), Type::Bool(), …)`）；条件是"还在跑"：`:3129-3135` `eq_b(countPorts[1], notOver)` ⇒ `flag == false` 时继续；初值 `countNorm = {streamValue, notOver, 0}`（`:3234-3238`）⇒ 初始 `flag = false` ✓。
+- 但**"流已结束"那一臂把旗子写成 `notOver`（false）**：`:3207-3213`
+  `// The round the stream is over: nothing more to read, so the stream stays as it is and the flag says the stream is finished.` 下面 `const gc_node_ref_t keptStream = tupleOf({countBodyPorts[0], notOver, nextCount}, machineTypes).first;`
+  —— 臂自己的注释说"the flag says the stream is finished"，代码写的是"还没结束"的那个常量；同一区里现成的正确值是 `:3192-3194` 的 `over = tag_is_null(pull)`。
+- 于是：pull 答 null ⇒ 进"已结束"臂 ⇒ 旗子仍是 false ⇒ 条件仍真 ⇒ 流原样保留再 pull ⇒ 又是 null ⇒ …… **无限循环**，而且每轮不打印任何东西。这与"40 s 一点新输出都没有、两次尝试都超时"完全一致。
+
+### 10.4 判定
+
+**是同一个原因**：那 25 个节点就是这只重数轮数的环（机器环独有的代价，本身是设计），而"跑不回来"就是它的旗子写错——两者同一处、同一台机器。**修它不在 `portBase`，也不在 `roundComponent`**：在 `walk.cpp:3207-3213` 的那一臂（把 `notOver` 换成 `over`，或换成一个 `true` 常量，并让条件/初值跟着那套编码对齐）。修好之后 `nodes=` 应当仍是 36（plan 的 11 是迭代形状的旧钉，要不要 repin 是元层的决定）。
+
+顺带两条读数，与本卡的四样分开记：手写 `while` 的转置**有覆盖**（`transpose_loop_condition_reads_state` 改后仍 PASS，它是 `iterates == false` 的另一支）；迭代环与 tape 环全部 PASS（`vjp_loop.rounds_are_undone_in_reverse`、`vjp_loop_gradient.*`、`vjp_loop_state_unread_answers_zero.*`）——**悬住的只有机器环这一支**，正好落在 10.3 那只环上。
