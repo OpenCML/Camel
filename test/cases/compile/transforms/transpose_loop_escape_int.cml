@@ -33,8 +33,8 @@
 // a callee whose result has no tangent space, so the whole function is refused at that callee. The
 // integer escape contributes nothing to the refusal: the same loop over an array literal lifts and
 // differentiates, with `int(3.0 * x)` still inside its body. What is missing is the reading, not the
-// integer rule; until it is written the fault names `stdlib/prelude.cml`'s `operator for` and this
-// file's `jvp` line, which is at least the truth about where the lift stopped.
+// integer rule. Since `3023325f80` the fault reads `a loop the forward lift could not rebuild: the next
+// round's state has no lifted form` (no longer `prelude.cml`'s `operator for`), landing on this `jvp` line.
 import rulesets.jvp
 import rulesets.transpose
 import { jvp, split, transpose } from transforms
