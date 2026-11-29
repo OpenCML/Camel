@@ -62,9 +62,12 @@ Check 'a name that climbs is not a run name' ((-not (Test-CamelRunName -Name '..
 Check 'a backslash name is not a run name' (-not (Test-CamelRunName -Name 'a\b'))
 Check 'an empty name is not a run name' (-not (Test-CamelRunName -Name ''))
 
-Check 'a made run name is recognised as a run name' ((Test-CamelRunName -Name $nameA) -and (Test-CamelRunName -Name $nameB)) "$nameA / $nameB"
-Check 'fail and summary.json are not run names' ((-not (Test-CamelRunName -Name 'fail')) -and (-not (Test-CamelRunName -Name 'summary.json')))
-Check 'a run name with an extra digit is not a run name' (-not (Test-CamelRunName -Name ($nameA + '1')))
+Check 'a made run name is recognised as made' ((Test-CamelMadeRunName -Name $nameA) -and (Test-CamelMadeRunName -Name $nameB)) "$nameA / $nameB"
+Check 'fail and summary.json are not made run names' ((-not (Test-CamelMadeRunName -Name 'fail')) -and (-not (Test-CamelMadeRunName -Name 'summary.json')))
+Check 'a name with an extra digit is not a made run name' (-not (Test-CamelMadeRunName -Name ($nameA + '1')))
+Check 'a run another tool named is still a plain run name' ((Test-CamelRunName -Name 'batch99-r1') -and (-not (Test-CamelMadeRunName -Name 'batch99-r1')))
+$runNameDefinitions = @(Get-Content -LiteralPath $helper | Where-Object { $_ -match '^function Test-CamelRunName\s*\{' }).Count
+Check 'one function per name in the fetch helpers' ($runNameDefinitions -eq 1) "$runNameDefinitions definition(s)"
 
 # --- 2. what a suffix may name ----------------------------------------------
 # A suffix names a file *inside* the run's log directory (`fail/<case>.nvm/stdout.txt`). It may not
