@@ -133,24 +133,29 @@ now that the enforced area has nothing in it.
 whose citations point at today's lines says something false about the day it records. The only
 honest form of that change is a re-scan note per page, which is a different project.
 
-## Correction: the first version of this page counted lines wrong
+## 量具数错了：209 → 4
 
 The first version reported 96 citations past the end of their file in the enforced area and 1,395 in
-the records, and put the enforced-area debt at 209. Those figures were wrong.
+the records, and put the enforced-area debt at 209. Those figures were wrong, and the way they were
+wrong is worth keeping: the instrument was miscounting, not the tree.
 
 The counting read each file with `Get-Content | Measure-Object -Line`, which does not answer the
-number of lines of a file: it counts lines within the strings it is given, and a file read as an
+number of lines of a file: it counts lines **within** the strings it is given, and a file read as an
 array of lines is mostly strings that hold none. Every file's line count came out too small, so
 citations late in a file looked past its end. `[System.IO.File]::ReadAllLines(path).Count` answers
-the question; on that count the enforced area has **no** out-of-range citation, and the records have
-10 rather than 1,395.
+the question; on that count the enforced area has **no** out-of-range citation (`outOfRange=0`) and
+the records have 10 rather than 1,395.
 
-Two claims of the first version fall with it:
+So: **the 96 out-of-range citations were an artefact of the instrument, not a defect.**
+`docs/design/graph-store/plan-roundtrip.cn.md` is **945 lines, not 645**, and its self-citations at
+743-881 are inside it. The enforced-area debt, recounted, is four occurrences over three distinct
+paths — the ones the list of fixes above names.
 
-- "the page `docs/design/graph-store/plan-roundtrip.cn.md` is 645 lines and cites itself at 743-881"
-  — the page is 945 lines and those citations are inside it. Withdrawn.
-- "about a hundred real citations to fix the small way" — what is real is four occurrences, three
-  distinct paths. Withdrawn.
+This is the fifth reading of the night that a measurement, not the code, turned red: the
+`nodeContentKey` renumbering, the `trans.pass_dump` line number, the `:823` shorthand in
+`builder_literal.cpp`, the nine expired line pins, and this one. The four before it were false reds
+about the tree; this one is a false red about the debt, from the same family: a number taken from a
+tool that did not measure what it was asked.
 
 What does not change: the totals (16,479 matches, 1,331 shorthands, 8 `#L`), the distribution, the
 rule and the split the checker already makes (records exempt as history), and the conclusion that no
