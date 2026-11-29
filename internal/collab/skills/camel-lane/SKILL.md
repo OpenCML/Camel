@@ -776,6 +776,8 @@ git checkout HEAD -- <那一个文件>          # 恢复，git status --porcelai
 | **照红表逐条重读，而不先查 `internal/reports/`** | 一份"全新"的判词：完整诊断、完整落点，像刚发现 | **判之前先查页**：`git grep -l '<用例名>' internal/reports/`，或 `Get-ChildItem internal/reports -Filter '*<关键词>*'`；**有页就以那页为底，只交增量**（新的必现性、修正、排除项），**判词不重写**——改别人的页要原主人或协调者点头 | 2026-11-29 `stated_extents/stated_mean_axis_answered_by_the_engine.nvm`：`internal/reports/2026-11-29-exit-type-declared-vs-produced.cn.md` 早已判过"真缺陷"（落点 `src/stdlib/transforms/split.cpp:1314`、`:1668-1670`），另有一页判"诊断无位置属记录红"——**这条红不缺分析，缺的是没人看一眼它是不是已经被读过**；当晚的增量反而是**修正那页**：缝不止 `keepdims=false`，**秩 1（`float[1]` vs `float[...]`）也炸**，且**引擎腿是好的**（`grad(stated)` ⇒ `engine=[0.25,0.25,0.25,0.25]`、exit 0） |
 | **`edit` 的 `old_string` 选中表格"当前最后一行"** | `git diff --numstat` 给 `3 +/3 -` 之类，像一次正常改写；打开文件也"看着对" | **改表格不许拿"最后一行"当 `old_string`**——它把那一行当替换目标吃掉：要么选**相邻两行**做锚，要么**插在末行之后**（锚下一节标题）；**合入前用 `git diff --numstat` 的删除数核：它必须等于你真想删的行数，并且新增的行必须落在表体内（末行与下一节标题之间不许留空行）——空行会把新行踢出表，而 `numstat` 照样好看** | 2026-11-29 本文件 §11⅞¾ 加第 7 行那次：第一版把"用 exit code 当判据"整行吃掉，`numstat` 是 `3 3`（看着像"标题 1 换 1 + 一行换一行"），实际表只剩 6 行；恢复该行、把新行追加其后才是 `3 2` 且表 7 行 |
 
+> **本节九条里有三条（第 6、8、9）是"读的姿势"，不是"读的内容"——它们不解决任何一条红，只让下一个人少绕一圈。另有一条贯穿全节的：凡是用 diff 的算术证明自己的改动，先问一句——diff 数得出来的是行，不是结构。**
+
 ## 11⅞½. 生成物的"保鲜"：`coverage-table` 这一类不是验收项，是登记项（2026-11-29）
 
 `test/selection/coverage-table.json` 把**全树的文件清单**写进自己的 `inputs.files` 摘要、把每行 `files` 计数写进表身。
