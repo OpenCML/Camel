@@ -3209,7 +3209,7 @@ bool buildTransposeMember(
                     const uint32_t overArm = countBranch.addArm(countBodyRegion);
                     draft.setInsertRegion(overArm);
                     const gc_node_ref_t keptStream =
-                        tupleOf({countBodyPorts[0], notOver, nextCount}, machineTypes).first;
+                        tupleOf({countBodyPorts[0], over, nextCount}, machineTypes).first;
                     countBranch.setArmResult(overArm, keptStream);
                     // The round it is not: the pair holds the element -- which this loop has no use
                     // for, since counting needs no values -- and the rest of the stream, which the
