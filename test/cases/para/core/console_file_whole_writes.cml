@@ -1,0 +1,30 @@
+/**
+ * Calls with no order between them write the console and a file at the same time under a parallel
+ * scheduler. Every call hands its whole text to the resource in one write: 400 map elements each
+ * print one long line to standard output, one to standard error, and append one to a file, and
+ * the three outputs are 400 whole lines each, every i once, whatever their order.
+ */
+
+import { get_env } from env
+import { append_text, mkdirs, read_text, write_text } from fs
+
+func target() => string sync {
+    return (get_env('CAMEL_TEST_DIR') ?? '') + '/whole_writes.txt'
+}
+
+func record(i: int) => int sync {
+    let tail = '{:z<3000}'->format<''>
+    println('out {} {}'->format<i, tail>)
+    eprintln('err {} {}'->format<i, tail>)
+    let _ = 'file {} {}\n'->format<i, tail>->append_text<target()>
+    return i
+}
+
+func main() sync {
+    let _ = (get_env('CAMEL_TEST_DIR') ?? '')->mkdirs
+    let path = target()
+    let _ = ''->write_text<path>
+    let done = (0 .. 400)->map<record>
+    print(read_text(path) !! 'unreadable')
+    if len(done) == 400 then 0 else 1
+}

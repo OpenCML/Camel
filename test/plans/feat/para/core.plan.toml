@@ -455,6 +455,40 @@ assert(seen.size === 3000, `expected 3000 distinct lines, got ${seen.size}`)
 timeout_ms = 30000
 
 [[tests]]
+name = "console_file_whole_writes.prl"
+desc = "Long lines written to standard output, to standard error and to a file by concurrent calls under PRL come out whole, each exactly once, whatever their order."
+kind = "behavior"
+case = "../../../cases/para/core/console_file_whole_writes.cml"
+args = ["-t", "8", "${case}", "${run_prl}"]
+envs = ["CAMEL_TEST_DIR=${test_tmp}"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines"]
+verify_script = """
+({ input, assert }) => {
+const nl = String.fromCharCode(10)
+const lineSets = (text) => {
+const lines = text.split(nl)
+if (lines[lines.length - 1] === '') lines.pop()
+return lines
+}
+const check = (lines, head, what) => {
+const seen = new Set()
+for (const line of lines) {
+const m = new RegExp('^' + head + ' ([0-9]+) z{3000}$').exec(line)
+assert(m !== null, `${what}: broken line of ${line.length} characters: '${line.slice(0, 40)}'`)
+seen.add(Number(m[1]))
+}
+assert(lines.length === 400 && seen.size === 400, `${what}: expected 400 distinct lines, got ${lines.length} and ${seen.size}`)
+}
+const out = lineSets(input.normalized.stdout)
+const fileLines = out.filter((line) => line.startsWith('file '))
+check(out.filter((line) => line.startsWith('out ')), 'out', 'standard output')
+check(fileLines, 'file', 'the appended file')
+check(lineSets(input.normalized.stderr), 'err', 'standard error')
+}
+"""
+timeout_ms = 60000
+[[tests]]
 name = "recursion_too_deep"
 desc = "With the limit raised to 1000000, depth(400000) is far deeper than a native stack holds. main and depth are serial, so std::prl runs them on the bytecode interpreter, which keeps direct calls off the native stack: the recursion completes, as on std::fvm (design principles 9.10). The two back ends agree. (Without the option every scheduler stops at 1000: consistency.limits, para.handoff.)"
 kind = "behavior"
