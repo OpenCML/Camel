@@ -43,10 +43,11 @@ export const RULES = [
         cooldown: 60,
         check: ({ m, limits }) => {
             const b = readable(m.branches) && m.branches
-            // The gate holds new branches back only while too many are waiting to be merged. One lane
-            // that has fallen behind is that lane's business (it rebases, or it is judged and archived),
-            // and with integration taking batches every hour any lane a few hours old is past the line:
-            // closing the gate for it stopped every new lane for the sake of one old one.
+            // The gate holds new branches back only when so many lanes wait that merging them would
+            // mostly be conflict resolution. It is a ceiling against that, not the measure of merging: a
+            // count of 20 with every lane a few hours old closed the gate for a day while the lanes were
+            // healthy and the merge queue was the slow part, so the lanes stalled for the queue's sake.
+            // A queue that is slow is reported by merge-stalled, which does not stop new lanes.
             if (!b || b.unmerged <= limits.unmerged) return null
             return {
                 // The news is that the gate is crossed, not each count while it stays crossed: a key
@@ -54,6 +55,20 @@ export const RULES = [
                 // coordinator who had already stopped dispatching.
                 key: 'crossed',
                 text: `分支闸门破线：未合车道分支 ${b.unmerged}（上限 ${limits.unmerged}）。本轮停派新分支，先把交回的合掉。`,
+            }
+        },
+    },
+    {
+        id: 'merge-stalled',
+        level: 'urgent',
+        hold: 0,
+        cooldown: 60,
+        check: ({ m, limits }) => {
+            const b = readable(m.branches) && m.branches
+            if (!b || !b.oldest || b.oldest.hours <= limits.maxWaitHours) return null
+            return {
+                key: b.oldest.branch,
+                text: `合并跟不上：车道枝 ${b.oldest.branch} 交回后已等 ${b.oldest.hours.toFixed(1)} 小时（上限 ${limits.maxWaitHours}）。合并位先读、合它，或按四问判了它；不停派新车道。`,
             }
         },
     },
@@ -437,7 +452,8 @@ export const RULES = [
 
 export const DEFAULT_LIMITS = {
     devSlots: 8,
-    unmerged: 20,
+    unmerged: 40,
+    maxWaitHours: 12,
     maxBehind: 100,
     mergedLocal: 20,
     developStallMinutes: 25,

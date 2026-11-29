@@ -4457,7 +4457,7 @@ if ($FromThisRun -and $FetchFile -ne '') {
             $fetchedRoot = Join-Path $Path 'test/results/fetched'
             $fetchedEntries = @(Get-ChildItem -LiteralPath $fetchedRoot -Force -ErrorAction SilentlyContinue)
             $keptRuns = @($fetchedEntries |
-                Where-Object { $_.PSIsContainer -and (Test-CamelRunName -Name $_.Name) } |
+                Where-Object { $_.PSIsContainer -and (Test-CamelMadeRunName -Name $_.Name) } |
                 Sort-Object Name -Descending | Select-Object -First 20 | ForEach-Object { $_.Name }) + @($runName)
             $fetchedEntries | Where-Object { $keptRuns -notcontains $_.Name } |
                 ForEach-Object { Remove-Item -LiteralPath $_.FullName -Recurse -Force -ErrorAction SilentlyContinue }
