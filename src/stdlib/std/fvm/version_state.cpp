@@ -31,6 +31,39 @@ std::unordered_map<const ExecPlan *, VersionSlot> &versionStates() {
     return states;
 }
 
+/// The table size at which the entries whose plan is gone were last dropped.
+///
+/// Dropping them on every miss walks the whole table. While the table is small that walk is cheap
+/// and it is also the moment a dead version's bytecode range goes back and its JIT entry is cleared
+/// (`CodeLease::onRelease`, in `fastvm.cpp#attachJitEntry`), so it must keep happening promptly:
+/// measured on `graph_space_grad.cml` with a one-megabyte graph space, a run whose versions die
+/// faster than they are made keeps a table of a few hundred entries and is unaffected either way.
+///
+/// What the walk cannot afford is a large table of live entries: a program that builds versions
+/// faster than the collector frees them has a table that cannot shrink, so the walk finds nothing
+/// and costs the table size anyway, on every miss. Measured on the same program with the default
+/// graph space: the same gradient graph compiled per version at 62 us while 500 versions had been
+/// compiled, and at 425 us at 4000 -- the walk paid O(versions so far) per compile, O(n^2) over the
+/// run. Above `kSweepWhileSmall` entries the walk therefore waits for the table to double, which is
+/// O(1) amortised per insertion and leaves the dead entries of at most twice the live set
+/// unreleased, a bound the graph space's own limit already keeps.
+size_t &sweptAtSize() {
+    static size_t size = 0;
+    return size;
+}
+
+/// Below this many entries the walk runs on every miss, as it always did.
+constexpr size_t kSweepWhileSmall = 1024;
+
+/// Whether this miss is a walk: always while the table is small, and above that when it has
+/// doubled since the last walk.
+bool sweepDue(size_t size) {
+    if (size < kSweepWhileSmall) {
+        return true;
+    }
+    return size >= sweptAtSize() * 2;
+}
+
 } // namespace
 
 FastVmVersionState &fastVmStateOf(const GCGraph &graph) {
@@ -46,7 +79,12 @@ FastVmVersionState &fastVmStateOf(const GCGraph &graph) {
     }
     if (found == states.end()) {
         // The versions whose plan is gone end here: their state, and the bytecode range it kept.
-        std::erase_if(states, [](const auto &item) { return item.second.plan.expired(); });
+        // Whether this miss is one that walks the table is `sweepDue`, above.
+        if (sweepDue(states.size())) {
+            // Recorded before the walk, so the next due point is twice the size this walk saw.
+            sweptAtSize() = states.size();
+            std::erase_if(states, [](const auto &item) { return item.second.plan.expired(); });
+        }
         found = states.emplace(plan.get(), VersionSlot{plan, FastVmVersionState{}}).first;
     }
     return found->second.state;
