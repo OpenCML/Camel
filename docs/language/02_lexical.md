@@ -46,7 +46,7 @@ let c = a + b
 | 类别 | 关键字 |
 |---|---|
 | 声明 | `let` `var` `func` `type` `with` `import` `export` `from` `namespace` `using` |
-| 控制 | `if` `then` `else` `match` `case` `return` `yield` `sync` `loop` `while` `do` `for` `in` `static` |
+| 控制 | `if` `then` `else` `match` `case` `return` `yield` `sync` `atomic` `loop` `while` `do` `for` `in` `static` |
 | 类型与转换 | `as` `const` `constas` `enum` `typeof` |
 | 字面量 | `null` `true` `false` |
 
@@ -97,6 +97,7 @@ let c = a + b
 | 类型与模式位置 | `overwriting` | 资源声明里，名字之后的 `overwriting`（`resource sink overwriting`：后写覆盖先写） |
 | 类型与模式位置 | `readonly` | 资源声明里，名字之后的 `readonly`（`resource graph readonly`：它只被读，所以不与任何访问冲突、也不产生顺序；`uses var` 是类型错误） |
 | 类型与模式位置 | `observed` | 资源声明里，名字之后的 `observed`（`resource trace observed`：只有写，且语义上等于什么都没做——不进函数的资源集、不排序，但遍不能删除或合并它，程序也不能读它） |
+| 类型与模式位置 | `exclusive` | 资源声明里，名字之后的 `exclusive`（`resource session exclusive`：这个资源的访问不能在 `each` 一族的不同轮之间交错，所以在那样的体里必须放进 `atomic` 块） |
 | 标签位置名 | `field` | 标签声明的 `on` 之后：标签贴在结构体字段上 |
 | 标签位置名 | `nodes` | 标签声明的 `on` 之后：标签贴在区域内按词法写下的节点上 |
 | 标签位置名 | `param` | 标签声明的 `on` 之后：标签贴在函数参数上 |

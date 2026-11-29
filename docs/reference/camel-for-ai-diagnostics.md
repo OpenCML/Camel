@@ -58,7 +58,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 
 | `ComparisonAcrossLines` | This '>' is read as a comparison with the next line, which starts with {0}: two statements may have been joined into one. |
 
-**Semantic — errors** (`SemanticDiag`) — 247
+**Semantic — errors** (`SemanticDiag`) — 253
 
 | `Redeclaration` | Redeclaration of reference: '{0}'. |
 | `ModuleNotFound` | Module '{0}' not found. {1} |
@@ -310,8 +310,14 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `EditNeedsEditBlock` | {0} changes a graph and needs a node of an edit block; the handles of a view block read a graph that is not being edited. |
 | `TopLevelVarMutable` | A `var` at the top level of a module has nothing to rebind: write `let`. |
 | `ExpressionNestedTooDeep` | The expression nests deeper than the compiler's stack holds: {0} KiB of {1} KiB used. |
+| `ExclusiveUnorderedResource` | The resource '{0}' is declared both 'exclusive' and 'unordered'. |
+| `ExclusiveReadonlyResource` | The resource '{0}' is declared both 'exclusive' and 'readonly'. |
+| `AtomicNested` | An 'atomic' block cannot be written inside another 'atomic' block. |
+| `AtomicUnlistedExclusive` | The 'exclusive' resource '{0}' is used in this 'atomic' block but is not in its list. |
+| `AtomicUnknownFootprint` | What this 'atomic' block touches cannot be told: {0}. |
+| `AtomicEntryNotAResource` | '{0}' in the list of this 'atomic' block is not a resource. |
 
-**Semantic — warnings** (`SemanticDiag`) — 15
+**Semantic — warnings** (`SemanticDiag`) — 16
 
 | `ExitInUnusedBranch` | This '{0}' gives the value of the '{1}' it is in, and nothing uses that value: it does not leave the function. |
 | `EachFallbackToOrderedLoop` | '{0}' runs its rounds in the program's order: the resources its arms reach cannot be named, so no round can be shown to be safe to run before another. |
@@ -328,8 +334,9 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `FailNotExecuted` | This 'fail' is not executed: {0}. |
 | `StatementAfterFail` | This statement cannot run: the 'fail' written before it never returns. |
 | `UnusedAssignedValue` | The value this assignment stores is never read. |
+| `AtomicListedUntouched` | '{0}' is in the list of this 'atomic' block but nothing in the block touches it. |
 
-**Run time and passes — errors** (`RuntimeDiag`) — 48
+**Run time and passes — errors** (`RuntimeDiag`) — 49
 
 | `RuntimeError` | An error has occurred: {0}. |
 | `DivisionByZero` | Attempted division by zero. |
@@ -379,6 +386,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `DeviceNotSelected` | No device to run '{0}' on: {1}. |
 | `GpuScopeMacroNotExpanded` | `#gpu` scope '{0}': {1} is a macro operator no pass has expanded, so the derived graph does not exist when the scope is compiled; put the pass '{2}' before this one. |
 | `NullSlotUnwrapped` | The slot unwrapped here is null, and its type is '{0}': an internal error of the compiler, not a state a program can make. |
+| `PassExclusiveOutsideAtomic` | '{0}' committed a graph that uses an 'exclusive' resource in an each-family body outside an 'atomic' block: {1} |
 
 **Run time and passes — warnings** (`RuntimeDiag`) — 6
 

@@ -23,6 +23,7 @@ constexpr std::pair<GCRegionKind, const char *> kRegionKinds[] = {
     {GCRegionKind::EachCond, "EachCond"},
     {GCRegionKind::Inline, "Inline"},
     {GCRegionKind::Block, "Block"},
+    {GCRegionKind::Atomic, "Atomic"},
     {GCRegionKind::Dead, "Dead"},
 };
 

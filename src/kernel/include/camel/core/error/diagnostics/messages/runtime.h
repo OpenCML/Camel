@@ -122,6 +122,8 @@ enum class RuntimeDiag : uint32_t {
     // never isolated by
     // `attempt` (`isIsolatableFault`: a defect of the compiler is not a fault of the program).
     NullSlotUnwrapped = 0x0001B2,
+    // an `exclusive` resource used in an each-family body outside an `atomic` block
+    PassExclusiveOutsideAtomic = 0x0001B3,
     // A call of a `#jit` function reached `jit:exec` and the machine code for it is not there: the build
     // has no code generator, the backend that met the call is not the fast VM, or the code generator
     // refused this graph version. The refusal is the promise itself -- `#jit` is never replayed on the

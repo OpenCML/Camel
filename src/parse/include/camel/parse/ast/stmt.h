@@ -213,11 +213,18 @@ class StmtBlockLoad : public StmtLoad {
     void sync() { synced_ = true; }
     bool synced() const { return synced_; }
 
+    /// An `atomic` block (design concurrency, layer 4). Its list of resources, when it wrote one, is
+    /// the child "AtomicLock" below.
+    void setAtomic() { atomic_ = true; }
+    bool atomic() const { return atomic_; }
+
     // The children of a block, in this order (each only when it is there):
     //   [0] RepeatedLoad("Stmt")          the statements (always)
     //   [1] RepeatedLoad("FuncAnno")      the decorators after the statements' child, in the
     //                                    order written (`@d { ... }`, language reference 7.6)
     //   [2] RepeatedLoad("TagUse")        the tag uses written `#tag` before the block
+    //       RepeatedLoad("AtomicLock")    the list written after `atomic`: data expressions, each
+    //                                    a resource the block locks (only when a list was written)
     // The GCT builder finds them by their nodeName, not by their index.
 
     const std::string toString() const override;
@@ -225,6 +232,7 @@ class StmtBlockLoad : public StmtLoad {
 
   private:
     bool synced_ = false;
+    bool atomic_ = false;
 };
 
 /// One `#` form (design principles 6.2): `#name`, `#name(args)`, and each member of

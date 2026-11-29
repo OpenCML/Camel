@@ -514,6 +514,13 @@ enum class SemanticDiag : uint32_t {
     EditNeedsEditBlock      = 0x000232,
     TopLevelVarMutable      = 0x000224,
     ExpressionNestedTooDeep = 0x000226,
+    /// An `exclusive` resource used in an each-family body outside an `atomic` block.
+    ExclusiveUnorderedResource  = 0x000223,
+    ExclusiveReadonlyResource   = 0x000229,
+    AtomicNested                = 0x00022A,
+    AtomicUnlistedExclusive     = 0x00022B,
+    AtomicUnknownFootprint      = 0x00022C,
+    AtomicEntryNotAResource     = 0x00022D,
 
     // Warnings
     // 0x90 and up, clear of the warnings above.
@@ -558,7 +565,8 @@ enum class SemanticDiag : uint32_t {
     /// A write to a variable whose value nothing reads (design principles 3.1 and 3.5: assigning to a
     /// `var` is not an effect, so a write nothing reads is a value nothing uses -- one rule for one
     /// thing, and the words are the words of a dropped value, not of an effect).
-    UnusedAssignedValue = 0x1001C3,
+    UnusedAssignedValue   = 0x1001C3,
+    AtomicListedUntouched = 0x1001C4,
 };
 
 constexpr DiagType diagTypeOf(SemanticDiag) { return DiagType::SemanticDiag; }

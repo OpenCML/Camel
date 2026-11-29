@@ -331,6 +331,7 @@ bool ParserImpl::startsStmt(TK kind) const {
     case TK::At:
     case TK::Hash:
     case TK::KwStatic:
+    case TK::KwAtomic:
         return true;
     default:
         return startsExpr(kind);
@@ -484,6 +485,8 @@ void ParserImpl::parseStmt() {
         }
         return parseExpr();
     }
+    case TK::KwAtomic:
+        return parseStmtBlock();
     case TK::KwStatic:
         // `static for` is a statement; `static loop` is an expression with a value, and is
         // read by parseExpr (`static` never starts anything else).
@@ -535,11 +538,20 @@ void ParserImpl::parseStmtList() {
     }
 }
 
-/// stmtBlock : 'sync'? '{' stmtList? '}'
+/// stmtBlock : ('sync' | 'atomic' ('(' dataList ')')?)? '{' stmtList? '}'
+/// The list after `atomic` names the resources the block locks (design concurrency, layer 4); each
+/// entry is an expression, read where the block is built.
 void ParserImpl::parseStmtBlock() {
     Depth depth(*this);
     const size_t m = mark();
-    eat(TK::KwSync);
+    if (eat(TK::KwAtomic)) {
+        if (eat(TK::LParen)) {
+            parseDataList(TK::RParen);
+            expect(TK::RParen);
+        }
+    } else {
+        eat(TK::KwSync);
+    }
     if (!eat(TK::LBrace)) {
         unexpected({e(TK::LBrace), e(TK::KwSync)});
         return close(m, NK::StmtBlock);
@@ -560,7 +572,7 @@ void ParserImpl::parseStmtBlock() {
 /// The block is the first alternative: `{}` is the empty block here. `{ name: ...`, `{ ...` and
 /// `{ static for...` are expressions: a struct literal or a struct comprehension.
 void ParserImpl::parseBlockExpr() {
-    if ((cur_ == TK::KwSync && peek(1) == TK::LBrace) ||
+    if ((cur_ == TK::KwSync && peek(1) == TK::LBrace) || cur_ == TK::KwAtomic ||
         (cur_ == TK::LBrace && !braceIsStruct(0))) {
         return parseStmtBlock();
     }
@@ -758,7 +770,8 @@ void ParserImpl::parseAnnotatedStmt() {
     if (atFactDecl(0)) {
         return parseFactDeclRest(m);
     }
-    if (cur_ == TK::LBrace || (cur_ == TK::KwSync && peek(1) == TK::LBrace)) {
+    if (cur_ == TK::LBrace || cur_ == TK::KwAtomic ||
+        (cur_ == TK::KwSync && peek(1) == TK::LBrace)) {
         parseStmtBlock();
         return close(m, NK::BlockStmt);
     }
@@ -1253,7 +1266,7 @@ void ParserImpl::parseTypeDeclRest(size_t m) {
 }
 
 /// resourceDecl : 'export'? 'resource' identDef ('=' bracketIdents
-///   | ('unordered' | 'idempotent' | 'overwriting' | 'readonly' | 'observed')*)?
+///   | ('unordered' | 'idempotent' | 'overwriting' | 'readonly' | 'observed' | 'exclusive')*)?
 ///
 /// A resource declaration (design effects plan 3.1, design principles 3.3): `resource fs` names
 /// an ambient resource of the module, `resource io = [console, fs]` a group of resources and other

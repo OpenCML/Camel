@@ -1,0 +1,163 @@
+id = "compile.atomic"
+order = 1016
+tier = "fast"
+tags = ["feat", "compile", "effects", "resources", "atomic"]
+desc = "The `atomic` block and the resource qualifier `exclusive` (design concurrency, layer 4 and \"资源声明自己允许怎样的并发\"): the block is a region that names the resources it locks -- the whole footprint, or the list written after `atomic` -- and runs as an ordinary block on the sequential back ends; a listed resource nothing touches is a warning, an `exclusive` resource touched and not listed is an error, a nested `atomic` and a block whose footprint cannot be told are errors; `exclusive` is a word a resource declaration writes, and contradicts `unordered` and `readonly`."
+
+# What each case says is in its own comment. The use-site rule of `exclusive` (an exclusive
+# resource in the body of an `each`, `find` or `race` is used inside an `atomic` block) is a check of
+# the commit and is read by `test::atomic` in `atomic_commit` below; the lock manager the parallel
+# scheduler takes at the block's entry is read by `atomic_locks`.
+
+[defaults]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 30000
+
+# ---- The block runs as a block, and says what it locks ----
+
+[[tests]]
+name = "atomic.block_runs_the_same"
+desc = "`withdraw` reads a balance, decides and writes it inside `atomic { ... }`: the block runs as the ordinary block it is written as, so the sequential back ends print the same four lines (15, 5, 5, 5), and so do the others."
+kind = "behavior"
+case = "../../../cases/effects/atomic_block.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["${case}", "${backend}"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["15\n5\n5\n5"]
+expect_output_not_contains = ["error", "warning"]
+
+[[tests]]
+name = "atomic.list_runs_the_same"
+desc = "`atomic (source, target) { ... }` names both references the block touches: it runs as the same ordinary block and prints 32 and 10 on every back end."
+kind = "behavior"
+case = "../../../cases/effects/atomic_block_list.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["${case}", "${backend}"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["32\n10"]
+expect_output_not_contains = ["error", "warning"]
+
+[[tests]]
+name = "atomic.gir_shows_the_footprint_lock"
+desc = "A block without a list locks its footprint, and `std::gir` shows it on the region of the block: the one reference `withdraw` is handed, named by the resource it is (`state::Ref`)."
+kind = "behavior"
+case = "../../../cases/effects/atomic_block.cml"
+args = ["${case}", "${run_gir}"]
+expect_exit = 0
+expect_stdout_contains = ["atomic parent=0 locks=\"[state::Ref]\""]
+
+[[tests]]
+name = "atomic.gir_shows_the_listed_locks"
+desc = "A block with a list locks exactly the list, and `std::gir` shows the entries as the program wrote them."
+kind = "behavior"
+case = "../../../cases/effects/atomic_block_list.cml"
+args = ["${case}", "${run_gir}"]
+expect_exit = 0
+expect_stdout_contains = ["locks=\"[source, target]\""]
+
+[[tests]]
+name = "atomic.jgir_shows_the_locks"
+desc = "The JSON form of the dump carries the same lock names on the region, whose kind is `atomic`."
+kind = "behavior"
+case = "../../../cases/effects/atomic_block_list.cml"
+args = ["${case}", "std::jgir", "std::nop"]
+expect_exit = 0
+expect_stdout_contains = ["\"kind\": \"atomic\"", "\"locks\""]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+
+# ---- What a block is refused or warned for ----
+
+[[tests]]
+name = "atomic.listed_untouched_warns"
+desc = "`atomic (a, b)` with a block that touches only `a`: `b` is locked for no reason, a warning at the entry that names it. The block still runs."
+kind = "behavior"
+case = "../../../cases/effects/atomic_list_untouched.cml"
+args = ["${case}", "${run_nvm}"]
+expect_exit = 0
+expect_diagnostic_name = "SemanticDiag::AtomicListedUntouched"
+expect_stdout_contains = ["1"]
+expect_output_contains = ["atomic_list_untouched.cml:", "'b'"]
+
+[[tests]]
+name = "atomic.exclusive_unlisted_is_refused"
+desc = "`send` writes the `exclusive` resource `session`, the list names only `a`: refused where `send` is called, naming the resource."
+kind = "negative"
+case = "../../../cases/effects/atomic_exclusive_unlisted.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::AtomicUnlistedExclusive"
+expect_output_contains = ["atomic_exclusive_unlisted.cml:", "'session'"]
+
+[[tests]]
+name = "atomic.exclusive_listed_or_unlisted_runs"
+desc = "The controls of the refusal above: the same block with `session` in its list, and a block with no list at all, lock the exclusive resource and run. The calls leave `a` at 3."
+kind = "behavior"
+case = "../../../cases/effects/atomic_exclusive_listed.cml"
+args = ["${case}", "${run_nvm}"]
+expect_exit = 0
+expect_stdout_contains = ["3"]
+expect_output_not_contains = ["error", "warning"]
+
+[[tests]]
+name = "atomic.nested_is_refused"
+desc = "An `atomic` block inside an `atomic` block is refused at the inner one: a block takes all its resources at its entry."
+kind = "negative"
+case = "../../../cases/effects/err_atomic_nested.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::AtomicNested"
+expect_diagnostic_line = 12
+expect_diagnostic_column = 13
+
+[[tests]]
+name = "atomic.unknown_footprint_is_refused"
+desc = "A call through a function value that names no clause touches anything, so the block's footprint is not known and the block is refused instead of given a guess."
+kind = "negative"
+case = "../../../cases/effects/err_atomic_unknown_footprint.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::AtomicUnknownFootprint"
+
+# ---- The qualifier ----
+
+[[tests]]
+name = "exclusive.with_unordered_is_refused"
+desc = "`resource session exclusive unordered`: refused where it is written, naming the resource."
+kind = "negative"
+case = "../../../cases/effects/err_resource_exclusive_unordered.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::ExclusiveUnorderedResource"
+expect_output_contains = ["err_resource_exclusive_unordered.cml:", "'session'"]
+
+[[tests]]
+name = "exclusive.with_readonly_is_refused"
+desc = "`resource catalog readonly exclusive`: refused where it is written, naming the resource."
+kind = "negative"
+case = "../../../cases/effects/err_resource_exclusive_readonly.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::ExclusiveReadonlyResource"
+expect_output_contains = ["err_resource_exclusive_readonly.cml:", "'catalog'"]
+
+# ---- The use-site rule at the commit, and the lock manager ----
+
+[[tests]]
+name = "atomic.exclusive_in_each_body_outside_atomic_is_refused"
+desc = "`test::atomic` drafts an EACH whose body reads the `exclusive` resource `session` and commits it: refused, naming the resource. The same read inside an Atomic region of the body is accepted."
+kind = "behavior"
+case = "../../../cases/effects/atomic_blocks_empty.cml"
+args = ["${case}", "test::atomic"]
+expect_exit = 0
+expect_stdout_contains = ["ATOMIC_RULE outside refused=yes", "`session`", "ATOMIC_RULE inside accepted=yes"]
+
+[[tests]]
+name = "atomic.lock_manager"
+desc = "Blocks that name the same resources in different orders take them in one canonical order (ambient resources by name, then handles), so eight threads keep exact counters without deadlock; a block that faults gives its resources back; a block entered under another is refused."
+kind = "behavior"
+case = "../../../cases/effects/atomic_blocks_empty.cml"
+args = ["${case}", "test::atomic"]
+expect_exit = 0
+expect_stdout_contains = ["ATOMIC_LOCKS order=console,handle,handle same_for_both_written_orders=yes exact=yes released_on_fault=yes nested=refused"]

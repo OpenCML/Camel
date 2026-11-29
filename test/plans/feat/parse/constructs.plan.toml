@@ -171,12 +171,12 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 
 [[tests]]
 name = "constructs.resource_modifiers_all_words"
-desc = "The five words a resource declaration may write after its name (design principles 3.3, the resource effect system): `unordered`, `idempotent`, `overwriting`, `readonly` and `observed`. `camel inspect --ast` prints each declaration with the word it wrote, and `cell_v` wrote `overwriting idempotent` while the tree prints its words in the canonical order (`idempotent overwriting`), so the reading says the words are a set and the order is the tree's. `overwriting` with `idempotent` is a combination the semantic layer accepts: a write that replaces an earlier one satisfies idempotence by construction."
+desc = "The six words a resource declaration may write after its name (design principles 3.3, the resource effect system): `unordered`, `idempotent`, `overwriting`, `readonly`, `observed` and `exclusive`. `camel inspect --ast` prints each declaration with the word it wrote, and `cell_v` wrote `overwriting idempotent` while the tree prints its words in the canonical order (`idempotent overwriting`), so the reading says the words are a set and the order is the tree's. `overwriting` with `idempotent` is a combination the semantic layer accepts: a write that replaces an earlier one satisfies idempotence by construction."
 kind = "behavior"
 case = "../../../cases/effects/resource_modifier_words.cml"
 args = ["${inspect_ast}", "${case}"]
 expect_exit = 0
-expect_stdout_contains = ["ResourceDecl: queue unordered", "ResourceDecl: ledger idempotent", "ResourceDecl: cell_v idempotent overwriting", "ResourceDecl: geometry readonly", "ResourceDecl: trace observed"]
+expect_stdout_contains = ["ResourceDecl: queue unordered", "ResourceDecl: ledger idempotent", "ResourceDecl: cell_v idempotent overwriting", "ResourceDecl: geometry readonly", "ResourceDecl: trace observed", "ResourceDecl: session exclusive"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 
 [[tests]]

@@ -489,6 +489,7 @@ RegionRecord DraftGraphAdapter::region(RegionId id) const {
         break;
     case GCRegionKind::Root:
     case GCRegionKind::Block:
+    case GCRegionKind::Atomic:
     case GCRegionKind::Dead:
         record.kind = RegionKind::Root;
         break;
