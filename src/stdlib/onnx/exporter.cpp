@@ -5387,6 +5387,16 @@ bindInputs(Emitter &emitter, const ExportOptions &options, std::span<const Examp
 }
 
 Model finishModel(Emitter &emitter, const ExportOptions &options) {
+    // The zero-chain fold has run while the graph was emitted; what it left behind is read here,
+    // before the graph is handed out.
+    emitter.finishZeroChainStats();
+    if (options.prepStats) {
+        const Emitter::ZeroChainStats &zero = emitter.zeroChainStats();
+        std::cerr << "ONNX_ZERO_CHAIN adds_removed=" << zero.addsRemoved
+                  << " chains_folded=" << zero.chainsFolded
+                  << " adds_left_unknown=" << zero.addsLeftUnknown
+                  << " unused_zero_initializers=" << zero.unusedZeroInitializers << std::endl;
+    }
     Model model;
     model.graph    = std::move(emitter.graph());
     model.opset    = options.opset;
