@@ -101,7 +101,7 @@
  *     as a table there;
  *   - `std::jgir` is the versioned JSON GIR built for tooling. A node carries `label`, `kind`,
  *     `outputType` and `parameter` as fields, a graph carries `capturePorts` as a table of node ids,
- *     and the document says `format: camel.gir` / `version: 1`. That is the one reading whose shape
+ *     and the document says `format: camel.gir` / `version: 3`. That is the one reading whose shape
  *     this script can assert instead of guess, and the shape check below refuses (exit 2) when it
  *     does not hold rather than counting zero over a document it did not understand.
  *

@@ -165,14 +165,15 @@ for graph in base["graphs"]:
         assert set(region) <= {"id", "kind", "index", "parent", "owner", "result", "ports", "params", "attrs"}
         assert region["kind"] in ("arm", "loop_cond", "loop_body"), region["kind"]
 
-# The default dump is unchanged: version 1, and the display fields are still there. The `std::nop`
-# says what the reading is: the version 1 document is parsed here, and the pass hands the graph on.
+# The default dump is version 3: the display fields are still there and the canonical document is
+# still the other shape. The `std::nop` says what the reading is: the default document is parsed
+# here, and the pass hands the graph on.
 display = invoke(EXE, LOOPS, "std::jgir", "std::nop")
 assert display.returncode == 0, display.stderr
-v1 = json.loads(display.stdout)
-assert v1["format"] == "camel.gir" and v1["version"] == 1
-assert "canonical" not in v1
-assert any("label" in node for graph in v1["graphs"] for node in graph["nodes"])
+v3 = json.loads(display.stdout)
+assert v3["format"] == "camel.gir" and v3["version"] == 3
+assert "canonical" not in v3
+assert any("label" in node for graph in v3["graphs"] for node in graph["nodes"])
 
 # -- 2. the pairs -------------------------------------------------------------------------
 
@@ -482,8 +483,8 @@ for options in (("--max-steps", "0"), ("--max-steps", "1")):
 
 # A display document is not a canonical one: the checker says so instead of comparing apples
 # with oranges.
-v1_path = write("v1.json", v1)
-done = invoke(PYTHON, CHECKER, v1_path, v1_path)
+v3_path = write("v3.json", v3)
+done = invoke(PYTHON, CHECKER, v3_path, v3_path)
 assert done.returncode == 1 and "canonical" in done.stdout, done.stdout
 
 assert VERDICTS >= 4, f"the case examined only {VERDICTS} pairs"

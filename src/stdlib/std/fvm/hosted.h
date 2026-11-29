@@ -68,3 +68,18 @@ class FastVmSafepointScope {
   private:
     FastVmSafepointHook saved_;
 };
+
+/// Installs `hook` as the calling thread's fork hook for its lifetime and puts back what was
+/// installed before (hosted calls may nest on a thread).
+class FastVmForkScope {
+  public:
+    explicit FastVmForkScope(FastVmForkHook hook) : saved_(fastVmForkHook()) {
+        fastVmForkHook() = hook;
+    }
+    ~FastVmForkScope() { fastVmForkHook() = saved_; }
+    FastVmForkScope(const FastVmForkScope &)            = delete;
+    FastVmForkScope &operator=(const FastVmForkScope &) = delete;
+
+  private:
+    FastVmForkHook saved_;
+};
