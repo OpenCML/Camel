@@ -92,17 +92,76 @@ ls: cannot access '$d/part.onnx'                     ← 改前：`-rw-rw-r-- ..
 
 ## 五、计划读数
 
-- 换底后（`lane/export-exit-code` 换到 `origin/integration` `55347980e7`，新 tip `16323bbb59`，
-  构建 `04:48`）`feat/modules` + `probe/onnx_model_run.plan.toml`，jobs 4：
+- 换底后（`lane/export-exit-code` 换到 `origin/integration` `55347980e7`，构建 `04:48`）
+  `feat/modules` + `probe/onnx_model_run.plan.toml`，jobs 4：
   `[SUMMARY] total: 1192, pass: 1187, fail: 0, skip: 4, known failures: 1` —— **0 新红**；
   已知失败逐名：`modules.onnx/ort_loop_values_dynamic`。
 - 换底前同一对计划（更早的树）：`total: 2108, pass: 2100, fail: 0, skip: 4, known failures: 4`
   —— 已知失败是 `modules.autodiff/second_order_refused_vjp`、`modules.onnx/ort_loop_values_dynamic`、
   `conv2d_shaped_extent/conv2d_shaped.derived_input_states_the_input_extents.nvm`、
-  `conv2d_shaped_extent/conv2d_shaped.kernel_builds_what_it_derived.nvm`。两组的差别来自换底接上
-  的 integration 内容，不是这一格改的。
+  `conv2d_shaped_extent/conv2d_shaped.kernel_builds_what_it_derived.nvm`。
 - `probe.onnx_model_run` 两次都 4/4：`ort_library_in_build`、`model_run_mlp`、`ort_absent_refuses`、
   `model_run_wrong_shape` 全 PASS。
+
+### 少了 916 条：逐条归属
+
+**这句话与上面的数要并排看**：换底后快层 **1192 条里 0 新红**；相对旧基座 **2108 条有 916 条
+不再被选中**（320 换 slow / 575 后端变体不展开 / 21 退役改名），**没有一条是漏跑**。
+
+两次运行**同一条命令**，只差构建（都没有 `-Tier`，都是默认 fast）：
+
+```
+camel-remote -Plan 'test/plans/feat/modules','test/plans/probe/onnx_model_run.plan.toml' -Jobs 4 -QueueOnTreeLock [-NoBuild]
+```
+
+所以少的那些来自**基座与 runner 的选择规则**，不是参数不同。用 runner 自己的 `--list-cases` 在
+宿主上数（旧基座用 `git archive 26f1136d5b` 解到临时目录跑同一份 lister）：
+
+```
+old fast 选中的用例数 = 2104
+new fast 选中的用例数 = 1188
+new --tier all        = 1570
+2104 − 1188 = 916        （运行里的 total 各 +4 条 probe 与 1 条计行 ⇒ 2108 / 1192）
+```
+
+旧 fast 独有的 **916 个名字**，逐个判归属：
+
+| 归属 | 条数 | 证据 |
+|---|---|---|
+| a) 仍在、但现在是 `slow`（换层） | **320** | 这 320 个名字**全都在 `new --tier all` 名单里**（`comm -12` 命中 320） |
+| b) 后端变体不再默认展开（选择规则变了） | **575** | `.nvm` 233 / `.jit` 178 / `.prl` 166 / `.inline_jit` 6，其 `.fvm` 兄弟在 `new_all` 里**全部存在**（575 命中） |
+| c) 退役/改名（计划条目删除） | **21** | 见下，对应计划里删除的 13 个 `name`、新增 0 个 |
+
+**b 的机制**：旧 runner **没有 `--backends` 这个选项**，所以 `backends = ["nvm","fvm","jit","prl"]`
+的条目**每个后端各跑一遍**；新 runner 默认 `--backends fvm`（`test/tools/run-tests.mjs:1344`
+`backends: ['fvm']`，由 `95054b67a7 tests: a run reads fvm, ...` 引入）⇒ 同一族里只留 `.fvm`。
+计划里 `backends` 声明本身只从 207 条减到 204 条，变的是**选择默认值**——这是"默认覆盖面变小"，
+不是用例消失。（runner 默认值属元层，只记录，不在这一格里改。）
+
+**c 的 13 个删除的 name**：
+
+```
+grad_unexpanded_specialize.simplify.nvm、grad_specialized_callee.simplify.nvm、
+program_txn_does_not_republish_current、rewrite_does_not_republish_current、
+discarded_rewrite_does_not_become_current、
+the_help_of_a_module_that_cannot_be_loaded_is_about_the_module、
+rules.check_finds_rules_that_do_not_hold、rules.the_table_reads_column_by_column、
+rules.an_integer_rule_is_translated_to_a_proposition、
+rules.a_rule_outside_the_fragment_is_refused_with_its_reason、
+rules.a_library_law_says_no_premise_yet_and_a_tensor_law_is_out_of_coverage、
+dead_write.direct.same_output、fuse_bits.default_again
+```
+
+归属四笔 integration 提交：
+
+```
+19c65dd11e test: move the heavy and the variant cases from the fast layer to the slow layer
+a09aa5a196 test: delete duplicate cases, merge same-run cases, drop four probe plans
+b289cb2f5f test: a plan whose every case is slow is itself in the slow layer
+11ff3132ed rename_identity: the citation names the file, not a line in it
+```
+
+计划条目总数：`[[tests]]` **1583 → 1570 = −13**，与上面 13 个删除的 name 一一对应。
 
 ## 六、没有做的，和为什么
 
