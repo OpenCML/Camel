@@ -1567,8 +1567,9 @@ class GCGraphManager {
     /// program binds by then is freed like any other.
     void noteUnbound(GCGraph *graph);
     /// Takes `graph` out of the manager's books without destructing it: the memory of a graph
-    /// that was bound before it was built.
-    void forget(GCGraph *graph);
+    /// that was bound before it was built. `id` is the identity it was bound under (`noteGraph`),
+    /// passed in because the block is not a graph and holds no id to read.
+    void forget(GCGraph *graph, GraphId id);
 
     /// The store the facts of this manager's graphs are held in (camel/facts/facts.h): the context
     /// gives it here when it makes the manager, one store for the whole context, and every graph
