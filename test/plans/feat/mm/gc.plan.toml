@@ -1,6 +1,6 @@
 id = "mm.gc"
 order = 365
-tier = "fast"
+tier = "slow"
 tags = ["feat", "mm", "gc"]
 
 # The whole file is the fast layer: read with `-Plan test/plans/feat/mm -Tier milestone -Jobs 8`

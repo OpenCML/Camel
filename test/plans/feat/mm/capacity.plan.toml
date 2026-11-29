@@ -1,6 +1,6 @@
 id = "mm.capacity"
 order = 368
-tier = "fast"
+tier = "slow"
 debug_tier = true # also selected by --tier debug (Debug build)
 tags = ["feat", "mm", "capacity", "scale"]
 desc = """

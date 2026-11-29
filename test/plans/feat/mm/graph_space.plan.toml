@@ -1,6 +1,6 @@
 id = "mm.graph_space"
 order = 373
-tier = "fast"
+tier = "slow"
 tags = ["feat", "mm", "gc", "graph_space"]
 desc = """
 The graph space holds the Programs and graph versions of the context, and the collector of

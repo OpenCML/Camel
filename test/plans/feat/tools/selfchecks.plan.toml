@@ -1,4 +1,5 @@
 id = "tools.selfchecks"
+tier = "slow"
 order = 919
 tags = ["feat", "tools", "selfcheck"]
 desc = "The tooling's own tests: every self-check under test/tools, internal/tools and scripts is started by this plan, and the ones a gate host cannot start skip with the reason on the line"

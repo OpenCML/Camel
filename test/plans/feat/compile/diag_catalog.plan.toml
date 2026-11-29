@@ -1,6 +1,6 @@
 id = "compile.diag_catalog"
 order = 317
-tier = "fast"
+tier = "slow"
 tags = ["feat", "compile", "diagnostics"]
 
 [[tests]]
