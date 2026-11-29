@@ -20,7 +20,7 @@ tags = ["feat", "modules", "rename", "identity"]
 # the question page on a module rename's graph identity
 # -- "不重录摘要；把“图身份”改成名字级断言", and the same said a second time on the same page.
 # A digest of the whole document is a snapshot of the tree: the document moved from
-# version 1 to version 3 and gave every node `accesses` (`src/stdlib/std/gir/json/gir.cpp:257`),
+# version 1 to version 3 and gave every node `accesses` (`src/stdlib/std/gir/json/gir.cpp`),
 # which changed the digest while the rename changed nothing, and the red could not say which field
 # moved. The ruling's second half -- compare two same-name sibling samples field by field -- has no
 # pair to compare here: `env_old.cml` is a negative sample (the old spelling is not a module) and
