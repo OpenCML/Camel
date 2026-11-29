@@ -78,7 +78,7 @@ def make_function(rng: random.Random, j: int):
         pre = 1
     base = rng.choice([0, 7, -1])          # what the last call returns: a constant
     bump = rng.choice([0, 0, 1])           # what each level adds to the result on the way back
-    lines = [f"func rec{j}(i: int, n: int, var c: int): int sync {{", "    return if i >= n then " + str(base) + " else sync {"]
+    lines = [f"func rec{j}(i: int, n: int, var c: int) => int sync {{", "    return if i >= n then " + str(base) + " else sync {"]
     if pre:
         lines.append(f"        c += {pre}")
     lines.append(f"        let r = rec{j}(i + 1, n, c)")
@@ -101,8 +101,8 @@ def make_straight(rng: random.Random, j: int, rec_sims):
     use_rec = rng.random() < 0.6
     rj, depth = rng.randrange(len(rec_sims)), rng.randint(1, 5)
     use_branch = rng.random() < 0.6
-    lines = [f"func ign{j}(x: int, var c: int): int sync {{", f"    c += {wa}", f"    return {wb}", "}", "",
-             f"func line{j}(var c: int): int sync {{", f"    c += {a1}", "    let k1 = c + 0",
+    lines = [f"func ign{j}(x: int, var c: int) => int sync {{", f"    c += {wa}", f"    return {wb}", "}", "",
+             f"func line{j}(var c: int) => int sync {{", f"    c += {a1}", "    let k1 = c + 0",
              f"    let r1 = ign{j}(k1 * 3, c)", "    let k2 = c + 0", f"    c += {a2}"]
     if use_rec:
         lines.append(f"    let r2 = rec{rj}(0, {depth}, c)")
@@ -157,7 +157,7 @@ def make_arms(rng: random.Random, j: int):
         ends = [f"println('basev{j} {{}}'->format<acc>)"] if base_print else []
         ends += [f"c += {base_write}"] if base_write else []
         ends.append(f"acc * {mul}")
-        lines = [f"func loop{j}(i: int, n: int, acc: int, var c: int): int sync {{",
+        lines = [f"func loop{j}(i: int, n: int, acc: int, var c: int) => int sync {{",
                  "    return if i >= n then sync { " + "; ".join(ends) + " } else sync {"]
         if level_write:
             lines.append(f"        c += {level_write}")
@@ -165,8 +165,8 @@ def make_arms(rng: random.Random, j: int):
         call = f"loop{j}({i0}, {bound}, x, c)"
     else:
         end = {"tap": f"tap{j}(acc)", "mul": f"acc * {mul}", "acc": "acc"}[base]
-        lines = [f"func tap{j}(a: int): int sync {{", f"    println('tap{j} {{}}'->format<a>)", f"    return a * {mul}", "}", "",
-                 f"func loop{j}(i: int, n: int, acc: int): int {{", f"    return if i >= n then {end} else {{",
+        lines = [f"func tap{j}(a: int) => int sync {{", f"    println('tap{j} {{}}'->format<a>)", f"    return a * {mul}", "}", "",
+                 f"func loop{j}(i: int, n: int, acc: int) => int {{", f"    return if i >= n then {end} else {{",
                  f"        let a2 = acc + {step}", f"        loop{j}(i + 1, n, a2)", "    }", "}", ""]
         call = f"loop{j}({i0}, {bound}, x)"
 
@@ -186,7 +186,7 @@ def make_arms(rng: random.Random, j: int):
             text = ("sync " if effects else "") + "{\n" + f"let q{depth_index} = {branch}\nq{depth_index}\n" + "}"
         else:
             text = f"let r = {branch}"
-    lines += [f"func arms{j}(k: int, x: int, var c: int): int sync {{", text, "    return r", "}", ""]
+    lines += [f"func arms{j}(k: int, x: int, var c: int) => int sync {{", text, "    return r", "}", ""]
 
     def simulate(k: int, x: int, c: int):
         out = []
