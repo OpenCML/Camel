@@ -110,7 +110,7 @@ fs.appendFileSync(scenario.pids, JSON.stringify({ stub: process.pid, grandchild:
 await new Promise((resolve) => setTimeout(resolve, scenario.layerMs))
 grand.kill()
 fs.mkdirSync(worktree + '/test/results/fetched/20261129_000000_1_test', { recursive: true })
-fs.writeFileSync(worktree + '/test/results/fetched/20261129_000000_1_test/summary.json', JSON.stringify({ test_timings: scenario.rows }))
+fs.writeFileSync(worktree + '/test/results/fetched/20261129_000000_1_test/summary.json', JSON.stringify({ tier: scenario.tier ?? 'fast', test_timings: scenario.rows }))
 process.exit(scenario.layerExit ?? (scenario.rows.some((row) => row.status === 'fail') ? 1 : 0))
 `,
 )
@@ -284,6 +284,23 @@ const reportsOf = (job) => Object.fromEntries((job.files || []).map((file) => [p
     const files = reportsOf(job)
     const record = files['promotion-5.record.json'] ? JSON.parse(fs.readFileSync(files['promotion-5.record.json'], 'utf8')) : { comparison: {}, timeouts_rerun: { still_red_not_timeout: [] } }
     check('the record of a promotion with new reds says so and its timeout is still red', record.comparison.new_reds === 2 && record.timeouts_rerun.still_red_not_timeout[0]?.case === 'q/slow' && /timed out again/.test(record.timeouts_rerun.still_red_not_timeout[0].reason), JSON.stringify(record.comparison))
+}
+
+// ---- 2b. the record names the tier the summary says it measured, and a reading of another tier
+// than the previous promotion's is not compared against it
+{
+    const s = scenario({ tier: 'all' })
+    promote('start', s.args)
+    const { job } = await until(s, ended)
+    check('a reading of the all tier against a fast promotion is refused, naming both tiers', job.phase === 'failed' && /measured the all tier and promotion 4 the fast tier/.test(job.error || ''), `${job.phase} ${job.error ?? ''}`)
+}
+{
+    const s = scenario({})
+    promote('start', s.args)
+    const { job } = await until(s, ended)
+    const files = reportsOf(job)
+    const record = files['promotion-5.record.json'] ? JSON.parse(fs.readFileSync(files['promotion-5.record.json'], 'utf8')) : {}
+    check('the record names the tier its summary measured', record.tier === 'fast', JSON.stringify(record.tier))
 }
 
 // ---- 3. a --publish with a new red publishes nothing; with none, exactly the measured sha
@@ -489,7 +506,7 @@ const reportsOf = (job) => Object.fromEntries((job.files || []).map((file) => [p
     check('--from-batch with no reading of the merge batch fails at start with exit 2 and says so', refused.code === 2 && /no merge-batch reading/.test(refused.err) && /without --from-batch/.test(refused.err) && !fs.existsSync(path.join(none.state, 'promotion', 'lock')), `${refused.code} ${refused.err}`)
     // A reading of only the plans a batch touched (scope=selected, or a record from before scopes) is
     // not the whole layer: the promotion reads the layer itself at the tip and says why.
-    write(path.join(readDir, `${tip}.summary.json`), JSON.stringify({ test_timings: BASE_ROWS }))
+    write(path.join(readDir, `${tip}.summary.json`), JSON.stringify({ tier: 'fast', test_timings: BASE_ROWS }))
     for (const [label, text] of [['scope=selected', 'scope=selected\nplans=smoke\nreds=1\ntier=fast\nnew=0\n'], ['a record with no scope', 'plans=test/plans\nreds=1\ntier=fast\nnew=0\n']]) {
         write(path.join(readDir, tip), text)
         const p = scenario({})
@@ -536,7 +553,7 @@ const reportsOf = (job) => Object.fromEntries((job.files || []).map((file) => [p
         check(`a change to ${file} after the reading moves the tip back to the reading's commit and names the file`, back.code === 0 && backRecord.tip === tip && backRecord.reading_commit === tip && back.out.includes(tip.slice(0, 12)) && back.out.includes(file), `${back.out}${back.err} ${JSON.stringify(backRecord)}`)
     }
     // The completeness check still applies to a reused reading.
-    write(path.join(readDir, `${tip}.summary.json`), JSON.stringify({ test_timings: BASE_ROWS.slice(0, 2) }))
+    write(path.join(readDir, `${tip}.summary.json`), JSON.stringify({ tier: 'fast', test_timings: BASE_ROWS.slice(0, 2) }))
     const t = scenario({})
     promote('start', [...t.args, '--from-batch'])
     const incomplete = await until(t, ended)
