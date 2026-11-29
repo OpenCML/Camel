@@ -6,11 +6,28 @@
 
 ## 0 一句话
 
-这两条红**不是一堵墙**：`two_values_of_two_kinds` 停在**反向 `transpose` 的一条规则**（`skip=law-reads-a-value`，
-主语是"成员的规则读了一个调用方没有携带的值"），`int_is_a_zero_tangent_space` 停在**前向 `jvp` 的切空间**
+这两条红**不是一堵墙**：~~`two_values_of_two_kinds` 停在**反向 `transpose` 的一条规则**（`skip=law-reads-a-value`，
+主语是"成员的规则读了一个调用方没有携带的值"）~~ **（更正于 2026-11-29，见本节末）**，`int_is_a_zero_tangent_space` 停在**前向 `jvp` 的切空间**
 （`cause=loop`，`for` 算子答一个 stream、stream 没有切空间）。**两处只有最粗那层相同，没有共同的那一步；
 把它们并成一条，会得出"改一处两条都绿"的错判。** 另外 `two_values` 的 plan pin 本身**三处不符**（见 §2.2），
 所以它同时是"pin 旧账"和"真墙"两条红叠在一起。
+
+**更正（2026-11-29，尖 `0aff8048d4`，run `20261129_173544_48992_p7qh`）**：上面"停在 `skip=law-reads-a-value`"
+是**更早尖**的话，留着不删。律墙已被 `13a2d5a7f2`（2026-11-29，"transpose: a member carries a parameter's own
+value, and the operator names the promise it cannot write"）推掉——成员现在能把参数自身的值造成端口——**今天停在
+承诺墙**：
+
+```
+TRANSPOSE function=read_outer graph=322 type=(float, float) => (float,) nodes=39 arms=0 rhs=add_t,mul_t
+TRANSPOSE function=read_outer ports=2 promised=1 cause=parameter-value-not-promised param=0 param-type=float
+```
+
+`ports=2 promised=1`：**成员**已是两个端口，**承诺**（`transpose(f)` 的签名）还是一个——签名从 `f` 的类型重算、
+不读 body（`src/stdlib/transforms/transpose/entry.cpp:76-79`），所以调用点没有实参去填第二个端口。故"两处不同"
+这条结论**不变**（另一处仍是 `jvp` 的切空间），变的只是第一处的名字：**律 → 承诺**；这也是
+`internal/reports/the-promise-is-not-the-alias.md` 那页的读数。（同一 run 的 `meta.json` 里 `verification` 跑了、
+`failures` 只有 exit 与 contains 两条 ⇒ §2.2 那三处 pin 不符也已还清，pin 按尖重取见
+`test/plans/feat/compile/transforms.plan.toml:1179-1197`；§2 原文不动。）
 
 ## 1 命令与总读数
 
