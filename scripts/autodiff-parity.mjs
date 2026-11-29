@@ -5,7 +5,7 @@
 // Where the library's derivative (`src/stdlib/vjp.cml`, laws written in Lang) and the engine's
 // (`src/stdlib/autodiff`, the C++ pullback) answer the same program, and where they do not.
 //
-//   node scripts/autodiff-parity.mjs [--tsv FILE] [--jobs N] [--case SUBSTRING] [--quiet]
+//   node scripts/autodiff-parity.mjs [--tsv FILE] [--jobs N] [--case SUBSTRING] [--show] [--quiet]
 //
 // For every case under `test/cases` that imports `grad`, `with_grad` or `vjp` from `autodiff`
 // (the engine), the case is run twice with the passes and options its own plan runs it with:
@@ -59,6 +59,7 @@ const tsvPath = valueOf('--tsv')
 const jobs = Number(valueOf('--jobs') || Math.max(1, Math.min(8, os.cpus().length - 2)))
 const onlyCase = valueOf('--case')
 const quiet = args.includes('--quiet')
+const show = args.includes('--show')
 
 const rel = (file) => path.relative(ROOT, file).split(path.sep).join('/')
 
@@ -231,6 +232,12 @@ async function worker() {
         const entry = expectations.get(file)
         const { engine, library, pass } = await measure(file, entry)
         const verdict = classify(engine, library)
+        if (show) {
+            for (const [side, r] of [['engine', engine], ['library', library]])
+                console.log(`--- ${rel(file)} ${side} exit=${r.exit}
+${normalise(r.stdout).slice(0, 600)}
+${normalise(r.stderr).slice(0, 600)}`)
+        }
         rows[index] = { case: rel(file), pass, engine: engine.exit, library: library.exit, ...verdict, planned: entry ? rel(entry.plan) : '' }
         if (!quiet) process.stderr.write(`${index + 1}/${targets.length} ${rows[index].cls} ${rows[index].case}\n`)
     }
