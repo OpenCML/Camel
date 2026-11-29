@@ -2308,7 +2308,7 @@ std::optional<CommitViolation> orderIncomplete(
 }
 
 /// The order question read where the graph itself says the order is missing: an EACH node's rounds
-/// run with no order against each other (the each-node cut), so a write to
+/// run with no order against each other, so a write to
 /// a shared resource in its body -- or in its condition, which runs in every round too -- is the
 /// same access in every round with nothing between the rounds
 /// to order them -- no data edge, no sync edge, no order edge and no GATE input can make round i

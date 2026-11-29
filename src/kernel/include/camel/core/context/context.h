@@ -79,10 +79,10 @@ size_t hardwareThreadCount();
 size_t liveContextCount() noexcept;
 
 /// How a list comprehension is lowered (`--comprehension`): `Calls` is the two built-in operators
-/// `filter` and `map`, which is what every back end runs today; `Each` is one EACH node
-/// (the each-node cut, step 3). `Calls` stays the default until the back
-/// ends that have no EACH (fvm, jit, prl) learn it, which is where step 5 closes: that commit turns
-/// the default over and deletes the lowering this one still keeps.
+/// `filter` and `map`; `Each` is one EACH node. `Calls` is the default, and the option is the only
+/// way to ask for the other lowering. Every back end here runs an EACH already -- the bytecode
+/// generation knows the kind, and the scheduler hands such a graph to that same compiler -- so the
+/// choice is about the graph a run builds, not about what can run it.
 enum class ComprehensionLowering : uint8_t { Calls = 0, Each = 1 };
 
 struct EntryConfig {
