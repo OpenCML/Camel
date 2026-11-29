@@ -3,7 +3,7 @@ summary = "Arms of different static shapes join to float32[?, ?]; the product th
 
 [[runs]]
 name = "dump"
-args = ["std::agir"]
+args = ["std::agir", "std::nop"]
 exit = 0
 stdout = "expected/dump.agir.dot"
 output_contains = ["role=\"branch-contract\""]
