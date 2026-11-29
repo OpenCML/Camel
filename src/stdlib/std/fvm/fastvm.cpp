@@ -1720,6 +1720,16 @@ void FastVMSchedPass::setJitFailureReportedOf(camel::runtime::GCGraph *graph, bo
     }
 }
 
+bool FastVMSchedPass::hasJitCodeFor(const camel::runtime::GCGraph *graph) const {
+    if (graph == nullptr) {
+        return false;
+    }
+    // The entry a version carries is the one its own compilation attached; a version the back end
+    // refused carries none, and saying so here keeps a caller from reading a stale entry as code.
+    auto *version = const_cast<camel::runtime::GCGraph *>(graph);
+    return jitFnOf(version) != nullptr && !jitCompileFailedOf(version);
+}
+
 std::optional<FastVMSchedPass::JitRefusal>
 FastVMSchedPass::jitRefusalOf(camel::runtime::GCGraph *graph) const {
     if (graph == nullptr) {

@@ -566,6 +566,16 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     /// function and, when the back end named one, the operator it refused. A report (and a test)
     /// reads this instead of parsing a log sentence.
     std::optional<JitRefusal> jitRefusalOf(camel::runtime::GCGraph *graph) const;
+
+    /// Whether `graph`'s version has machine code: an entry the back end compiled for that version
+    /// and that is still the version's own. "Has machine code" is not "the JIT is enabled" -- a
+    /// build without one, a version the back end refused and a version whose entry was erased with
+    /// it all answer false. A caller that must not fall back to the interpreter (`jit::compile` runs
+    /// compiled code and never a replayed interpretation) asks this before it schedules anything.
+    bool hasJitCodeFor(const camel::runtime::GCGraph *graph) const;
+#else
+    /// A build without the JIT compiles no version, so no version has machine code.
+    constexpr bool hasJitCodeFor(const camel::runtime::GCGraph *) const { return false; }
 #endif
 
     CallResult callBorrowed(size_t pc, ctx::Frame *rootFrame);
