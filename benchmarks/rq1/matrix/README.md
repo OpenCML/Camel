@@ -1,7 +1,7 @@
 # RQ1 matrix programs
 
 Twelve programs that every back end runs, each with a reference answer computed outside the
-compiler. The programs are inputs of a later timing run; nothing here reports a time.
+compiler. The cells report their times as described under "Time columns".
 
 | id | program | where | parameters | what is printed |
 |---|---|---|---|---|
@@ -54,11 +54,34 @@ before the back end. The command that is timed is the line it runs:
 
 ```
 camel benchmarks/rq1/matrix/a1_fib.cml std::opt std::fvm --arg n=42      # bench size of A1
-camel-cpp benchmarks/rq1/matrix/a1_fib.cml -o a1 std::opt && ./a1 --arg n=42   # std::cpp: compile counts as start-up
+camel-cpp benchmarks/rq1/matrix/a1_fib.cml -o a1 std::opt && ./a1 --arg n=42   # std::cpp: the C++ compile is its own column
 ```
 
 Parameters are in `programs.tsv` (`check_args` for the quick size, `bench_args` for the timing
 size). The whole matrix: `matrix.sh check|bench > matrix-<size>.csv`.
+
+## Time columns
+
+A cell's line is `program,backend,opt,size,status,exec_ms,frontend_ms,passes_ms,startup_ms,wall_ms,translate_ms,compile_ms,detail`
+(milliseconds, one decimal; `NA` where a number does not exist). RQ1 reports `exec_ms`: execution
+time measured inside the process, with start-up and compilation in columns of their own.
+
+| column | meaning |
+|---|---|
+| `exec_ms` | the program's own execution. `nvm`/`fvm`/`jit`/`prl`: the `pass` row of the scheduling stage in the `camel --time-phases` timeline (the program runs in that stage, so no timer is added to a program). `cpp`: the `camel-time exec_ns=<n>` line the built program writes at exit when `CAMEL_TIME` is set, the wall time of its own `main` |
+| `frontend_ms` | parse, GCT, declare, GIR and encode of the entry module and the modules it loads (the depth-0 `parse`, `compile` and `encode` rows) |
+| `passes_ms` | the passes before the scheduling stage, e.g. `std::opt` (0.0 without it) |
+| `startup_ms` | the rest of the process wall: process and standard-library start-up, memory-manager setup, teardown. It is computed as `wall_ms - exec_ms - frontend_ms - passes_ms` (for `cpp`: `wall_ms - exec_ms`) |
+| `wall_ms` | wall clock of the process the cell runs: `camel` for the Camel back ends, the built program for `cpp` |
+| `translate_ms` | `cpp` only: the `std::cpp` pass |
+| `compile_ms` | `cpp` only: the C++ compiler run |
+
+For `cpp`, `frontend_ms` and `passes_ms` belong to the translation (`camel f.cml [std::opt] std::cpp`),
+which is not part of `wall_ms`; so `exec_ms + startup_ms = wall_ms` there, and the translation and
+the compile are the four columns `frontend_ms`, `passes_ms`, `translate_ms`, `compile_ms`. For the
+Camel back ends `exec_ms + frontend_ms + passes_ms + startup_ms = wall_ms`. `exec_ms` and
+`startup_ms` are `NA` unless the status is `same`. `phases.mjs` reads the timeline (node). The
+repeat count and the median over repeats are the timing run's, not the cell's: one call is one run.
 
 ## Sizes
 
