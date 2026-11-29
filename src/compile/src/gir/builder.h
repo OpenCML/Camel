@@ -2819,6 +2819,12 @@ class Builder {
         recordWrite(variable, writer, false);
     }
     // Orders `node` after the last writer of `variable` in the current graph.
+    /// The last statement of a block, when that statement is an effect: every other effect of the
+    /// same block is ordered before it, whatever order the node ids were recorded in. Per block,
+    /// because an arm's last statement is the arm's, not the block's around it. Filled while a
+    /// block is lowered and consumed by the ordering pass, which runs once the whole graph is
+    /// built; emptied when that pass is done with the graph.
+    std::unordered_map<runtime::gc_node_ref_t, uint32_t> blockTailEffects_;
     void orderAfterLastWriter(node_handle_t variable, node_handle_t node);
     // ---- The conservative writer set (design principles 3.1, 3.5) ---------------------------
     // A call through a function value has no callee at the call; which variable it writes is not

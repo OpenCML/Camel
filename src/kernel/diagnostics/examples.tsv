@@ -60,6 +60,7 @@ SemanticDiag::ArgumentNeedsConversion	test/cases/modules/tensor/shape_inference/
 SemanticDiag::ArgumentsMismatch	test/cases/compile/semantic/decorator_nonfunc_return.cml
 SemanticDiag::ArgumentsRejected	test/cases/compile/fstring/bad_spec.cml
 SemanticDiag::AssignmentTargetNotVariable	test/cases/compile/semantic/assign_to_temporary.cml
+SemanticDiag::BlockBodyExitSkipsTheCommit	test/cases/probe/editview/body_return.cml
 SemanticDiag::BranchElementTypeMismatch	test/cases/compile/semantic/branch_element_type_mismatch.cml
 SemanticDiag::BranchReturnTypeMismatch	test/cases/compile/semantic/branch_return_mismatch.cml
 SemanticDiag::CalledFallibleValue	test/cases/compile/unused_values/called_fallible.cml

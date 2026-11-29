@@ -324,12 +324,18 @@ inline bool walksBeforeGraph(const DraftGraphBuilder *left, const DraftGraphBuil
 /// declaration and answers `nullptr` for a node this builder recorded no target for -- a call a
 /// pass wrote by naming its operator's URI is never resolved by the builder of the graph it hands
 /// on (`DraftGraphBuilder`), and that shape is named by its payload.
+/// The payload is the only place the operator is read, and that is not a preference: the
+/// runtime's `retargetOperNode` (`runtime/draft_construct.cpp`, the low-level "change an
+/// operator" edit) rewrites `GCOperBody::oper` and cannot reach this builder's operator-target
+/// table, so the table may hold the operator the node no longer runs. Asking it first gave one
+/// node two answers -- the builder read the operator it was built with, the plan that encodes the
+/// graph read the one it runs now, and an order edge the builder wrote was dropped there
+/// (measured: `feat/linear/closures_and_state`, `var_params`). The payload always names an
+/// operator from the moment the node exists (`GraphDraft::addOperNode` writes the body,
+/// `bytesForOperPayload` interns a URI there too), so nothing is left for the table to answer.
 inline camel::core::OperId operIdOf(node_handle_t node) {
     if (node == nullptr || !nodeIsKind(node, runtime::GCNodeKind::Oper)) {
         return camel::core::kNoOper;
-    }
-    if (const oper_idx_ptr_t *op = nodeGraphOf(node)->operTarget(node); op != nullptr) {
-        return (*op)->oper();
     }
     const auto payload = nodeDraftOf(node)->payloadOf(nodeIdOf(node));
     if (payload.size() < sizeof(runtime::GCOperBody)) {

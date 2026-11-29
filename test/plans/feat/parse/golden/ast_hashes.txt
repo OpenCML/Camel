@@ -4451,6 +4451,7 @@ eaefea0af1b1f514 ok test/cases/probe/editview/body_fault_keeps_function.cml
 74d822ce47b2fc37 ok test/cases/probe/editview/body_return.cml
 ea6e9e3087683be6 ok test/cases/probe/editview/edit_value.cml
 14bf6ee62b5a2794 ok test/cases/probe/editview/head_evaluated_once.cml
+8f0d002cfa68744b ok test/cases/probe/editview/if_without_else.cml
 21c822df1c93fd16 ok test/cases/probe/editview/names.cml
 fe5250bc58671203 ok test/cases/probe/editview/root_observable_as_function.cml
 72cf7edaa3e10af2 ok test/cases/probe/editview/root_observable_as_graph.cml

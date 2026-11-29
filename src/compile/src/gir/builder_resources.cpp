@@ -139,15 +139,33 @@ ResourceSignature uniteReach(const ResourceSignature &a, const ResourceSignature
 /// types): the handle's type when the type is a handle type, and the name the
 /// body gave the value otherwise. A handle is a run-time value, so two names may be one handle, and
 /// nothing in the body tells two same-typed names apart -- the accesses through them are one
-/// resource's and keep the order they are written in. Two handle types are two handles, a
+/// resource's and keep the order they are written in. Two handle kinds are two handles, a
 /// difference the compiler can prove, so they keep no order. A handle the body made itself is keyed
 /// by its node instead (Builder::handleKeyOf): two `ref` calls are two boxes, which is another
 /// difference the compiler can prove.
+///
+/// The key is the handle's *kind*, not its whole type. A type argument is a fact about the value a
+/// handle names, not a second box: `Node<T>` and `Node` name one node, and `Draft<F>` and `Graph`
+/// name one draft -- a draft "is the `Graph` handle -- the same kind, so every query and edit
+/// kernel takes it as it takes a graph" (src/stdlib/graph/handle.h, `ofDraft`). Keying by the
+/// mangled type told those apart, and the two accesses then kept no order: an edit block's body
+/// reads the draft through `Graph` (`nodes(d)`) while the commit's signature names `Draft<F>`, so
+/// the read and the commit met under two keys. Design principles 3.3 asks one resource to keep the
+/// order it is written in; this is the key that makes the draft one resource.
 std::string handleOrderKeyOf(const Type *type, std::string otherwise) {
     if (!sem::isHandleType(type)) {
         return otherwise;
     }
-    return "H" + camel::core::type::typeMangle(type);
+    std::string key = camel::core::type::typeMangle(type);
+    // `HandleType::mangle` writes `graph.Draft_<argument>` for a draft and `graph.<Kind>` for
+    // every other handle (handle.cpp:176-181). A draft is the `Graph` handle it is (handle.h,
+    // `ofDraft`), so its accesses and a graph's are one resource's. Nothing else is folded: a
+    // `Node<T>` and a `Node` are one node for the same reason, but no rule here needs them
+    // together, and merging them ordered accesses nothing asked to be ordered.
+    if (key.starts_with("graph.Draft")) {
+        key = "graph.Graph";
+    }
+    return "H" + key;
 }
 
 } // namespace
@@ -1257,6 +1275,10 @@ void Builder::orderEffectsOnOneResource() {
     for (const ModuleUnit *unit : unitOrder_) {
         for (const compile_graph_ptr_t &graph : unit->builtBodies) {
             orderEffectsOnOneResourceIn(graph.get());
+            // The set is filled while bodies are lowered and read only by the pass above, so it is
+            // emptied as soon as the graph is ordered: the next graph's nodes are not this one's
+            // blocks, and no key of a finished block may be read a second time.
+            blockTailEffects_.clear();
         }
     }
 }
@@ -1372,6 +1394,32 @@ void Builder::orderEffectsOnOneResourceIn(DraftGraphBuilder *graph) {
         const node_handle_t target = draft.ref(stands);
         for (draft_node_ref_t from : before) {
             const node_handle_t source = draft.ref(from);
+            // The block's last effect runs after everything else the block wrote, whatever order
+            // the two nodes were recorded in: the direction here is the block boundary's, and the
+            // node ids are not a second answer to it. Only the block the tail belongs to asks
+            // this, so an arm's last statement is not reordered against the block around it.
+            const auto tailOfBlock = blockTailEffects_.find(from);
+            if (tailOfBlock != blockTailEffects_.end() && tailOfBlock->second == blockRegion) {
+                // A data path between the two says the order already, and one in either
+                // direction means an edge added here would be a cycle.
+                if (hasDirectDataDependency(target, source) || dataPathReaches(target, source) ||
+                    dataPathReaches(source, target)) {
+                    continue;
+                }
+                // One edge per pair: an edge between them in either direction is the order this
+                // would write, and two of them would make both ends look first.
+                const auto targetPreds = draft.orderInputsOf(nodeIdOf(target));
+                const auto sourcePreds = draft.orderInputsOf(nodeIdOf(source));
+                if (std::ranges::find(targetPreds, nodeIdOf(source)) != targetPreds.end() ||
+                    std::ranges::find(sourcePreds, nodeIdOf(target)) != sourcePreds.end()) {
+                    continue;
+                }
+                if (nodeTakesAnOrder(target) && nodeTakesAnOrder(source) &&
+                    linkCheek(target, source)) {
+                    linkNodes(LinkType::Order, target, source);
+                }
+                continue;
+            }
             if (!nodeTakesAnOrder(source) || !linkCheek(source, target)) {
                 continue;
             }

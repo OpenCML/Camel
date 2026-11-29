@@ -502,6 +502,8 @@ enum class SemanticDiag : uint32_t {
     ObservedReadonlyResource                       = 0x00021D,
     IndexAxisOutOfRange                            = 0x00021E,
     LoweringNotImplemented                         = 0x00021F,
+    /// A `return` written in the body of an `edit` or `view` block.
+    BlockBodyExitSkipsTheCommit = 0x000221,
 
     // Warnings
     IgnoredSideEffect = 0x100002,
