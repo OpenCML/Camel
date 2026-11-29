@@ -3321,7 +3321,7 @@ bool buildTransposeMember(
                 stateCotangentTypes.reserve(stateCount);
                 carriedStates.reserve(stateCount);
                 for (size_t i = 0; i < stateCount; ++i) {
-                    const size_t portIndex = (iterates ? 1 : 2) + i;
+                    const size_t portIndex = (iterates ? 1 : 0) + i;
                     // A state port this loop does not have is a count that disagrees with the
                     // region's ports -- the walk's own defect, not the program's -- so it refuses
                     // rather than reading a space off nothing.
