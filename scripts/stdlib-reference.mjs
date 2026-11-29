@@ -3146,9 +3146,7 @@ const EXAMPLE_STOPS = {
             'the example reinterprets a function that has a `with` parameter, and a `with` list is written on a declaration: no lambda this page can write inline has one',
         'src/stdlib/onnx.cml#save#1':
             'the example names `fn` and `example`, values the surrounding program holds: neither is a parameter of `save`, so an example program has nothing to bind them to, and the marker cannot say which name it needs',
-        'src/stdlib/onnx.cml#run#2':
-            'the example names `m`, a model the surrounding program holds: `m` is a `with` parameter of `run`, not a parameter, so an example program has nothing to bind it to, and the marker cannot say which name it needs'
-    },
+        },
     // `an internal error` is gone. The class held the examples that reached the
     // compiler with a function-typed parameter bound by name: `split`'s own example, which kept a
     // live dereference node, and then, while the split ABI moved, `src/stdlib/vjp.cml`'s example and the
