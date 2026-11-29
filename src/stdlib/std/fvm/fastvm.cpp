@@ -405,20 +405,34 @@ bool FastVMSchedPass::costIsUnbounded(camel::runtime::GCGraph *graph) {
 }
 
 void FastVMSchedPass::populateDirectCallFrame(
-    Frame *callerFrame, Frame *calleeFrame, data_arr_t srcArgs, data_arr_t dstSlots) {
+    Frame *callerFrame, Frame *calleeFrame, data_arr_t srcArgs, data_arr_t dstSlots,
+    data_arr_t argTypes) {
     GUARD(callerFrame != nullptr && calleeFrame != nullptr, "FastVM call frame is null.");
     GUARD(
         srcArgs.size() == dstSlots.size(),
         "FastVM encoded direct-call layout is arity-mismatched.");
+    GUARD(
+        argTypes.size() == dstSlots.size(),
+        "FastVM encoded direct-call layout has no declared type for every destination slot.");
+    // The slot's declaration decides how the argument is written (rtdata/base.h,
+    // narrowSlotByType): the word the caller holds is not the slot's value until it is the
+    // encoding the declaration names.
     if (srcArgs.size() == 1) {
-        writeCallSlot(calleeFrame, dstSlots[0], readCallSlot(callerFrame, srcArgs[0]));
+        writeCallSlot(
+            calleeFrame,
+            dstSlots[0],
+            narrowSlotByType(
+                static_cast<camel::core::type::TypeCode>(argTypes[0]),
+                readCallSlot(callerFrame, srcArgs[0])));
         return;
     }
     for (size_t argIndex = 0; argIndex < srcArgs.size(); ++argIndex) {
         writeCallSlot(
             calleeFrame,
             dstSlots[argIndex],
-            readCallSlot(callerFrame, srcArgs[argIndex]));
+            narrowSlotByType(
+                static_cast<camel::core::type::TypeCode>(argTypes[argIndex]),
+                readCallSlot(callerFrame, srcArgs[argIndex])));
     }
 }
 
@@ -436,17 +450,29 @@ void FastVMSchedPass::captureCallArgValues(
 }
 
 void FastVMSchedPass::populateDirectCallFrameFromValues(
-    Frame *calleeFrame, data_arr_t dstSlots, std::span<const slot_t> argValues) {
+    Frame *calleeFrame, data_arr_t dstSlots, data_arr_t argTypes,
+    std::span<const slot_t> argValues) {
     GUARD(calleeFrame != nullptr, "FastVM direct call target frame is null.");
     GUARD(
         argValues.size() == dstSlots.size(),
         "FastVM encoded direct-call layout is arity-mismatched.");
+    GUARD(
+        argTypes.size() == dstSlots.size(),
+        "FastVM encoded direct-call layout has no declared type for every destination slot.");
     if (argValues.size() == 1) {
-        writeCallSlot(calleeFrame, dstSlots[0], argValues[0]);
+        writeCallSlot(
+            calleeFrame,
+            dstSlots[0],
+            narrowSlotByType(static_cast<camel::core::type::TypeCode>(argTypes[0]), argValues[0]));
         return;
     }
     for (size_t argIndex = 0; argIndex < argValues.size(); ++argIndex) {
-        writeCallSlot(calleeFrame, dstSlots[argIndex], argValues[argIndex]);
+        writeCallSlot(
+            calleeFrame,
+            dstSlots[argIndex],
+            narrowSlotByType(
+                static_cast<camel::core::type::TypeCode>(argTypes[argIndex]),
+                argValues[argIndex]));
     }
 }
 
@@ -1510,7 +1536,8 @@ slot_t FastVMSchedPass::runFramedJit(JitEntryFn fn, Frame *frame, void *jitCtx) 
                         caller,
                         callee,
                         bc->directCallSrcArgs(),
-                        bc->directCallDstSlots());
+                        bc->directCallDstSlots(),
+                        bc->directCallArgTypes());
                     if (auto value = startCallee(target, callee, entry, framedEntry)) {
                         result          = *value;
                         activationEnded = true;
@@ -1532,6 +1559,7 @@ slot_t FastVMSchedPass::runFramedJit(JitEntryFn fn, Frame *frame, void *jitCtx) 
                     populateDirectCallFrameFromValues(
                         callee,
                         bc->directCallDstSlots(),
+                        bc->directCallArgTypes(),
                         tailArgValuesScratch_);
                     if (auto value = startCallee(target, callee, entry, framedEntry)) {
                         result          = *value;
