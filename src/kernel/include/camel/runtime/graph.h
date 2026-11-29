@@ -618,11 +618,16 @@ struct GCRegion {
     GraphId inlineOf       = kInvalidGraphId; // Inline: the function whose body this is
     gc_node_ref_t callSite = kInvalidNodeRef; // Inline: the call it replaced; Arm: the call of the
                                               // graph that is the arm, until it is inlined
+    // The bytes between `callSite` and the pointer after it, named so that no byte of a region
+    // is padding: a region is compared and hashed as the bytes it is (the content hash of a graph,
+    // `RewriteMemo`), and four bytes the compiler left unwritten made equal regions differ.
+    uint32_t reserved2 = 0;
     // The names and types of the form ports, in order, as the arguments of a function type (the
     // loop parts; null where the ports are unnamed).
     const ::camel::core::type::FunctionType *params = nullptr;
 };
 static_assert(std::is_trivially_copyable_v<GCRegion>);
+static_assert(sizeof(GCRegion) == 56, "A frozen region record has no padding: it is hashed as bytes.");
 
 struct GCNodeChunk {
     std::atomic<uint32_t> shares{1};
@@ -1551,7 +1556,10 @@ class GCGraphManager {
     void sweepMarked();
 
     /// Called by Program::bind for a program the manager owns.
-    void noteGraph(GCGraph *graph);
+    /// `id` is the identity the graph is bound under, handed in because the block may not be a graph
+    /// yet: an encoder binds the memory a graph is built in before it builds it, and a graph's own id
+    /// is written by its constructor, so reading it here would read what the allocator left.
+    void noteGraph(GCGraph *graph, GraphId id);
     /// Called for a graph a rewrite encoded but has not bound into a program: a graph version a
     /// session makes on the way (a specialization) is used by the drafts of the session before a
     /// commit binds it, or not at all. The collector knows it from here on, but does not free it

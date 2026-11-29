@@ -256,7 +256,7 @@ class Program final : public camel::core::rtdata::Object {
     void bind(GraphId id, GCGraph *graph) {
         ++version_;
         if (manager_ != nullptr && graph != nullptr) {
-            note(graph);
+            note(graph, id);
         }
         const size_t index = toValue(id);
         if (index >= byId_.size()) {
@@ -329,7 +329,7 @@ class Program final : public camel::core::rtdata::Object {
         }
         return nullptr;
     }
-    void note(GCGraph *graph);
+    void note(GCGraph *graph, GraphId id);
     void noteAll();
     /// What own_ records of a graph a satellite owns: it adds it, or it took it in.
     static constexpr uint8_t kOwnAddedHere = 1;

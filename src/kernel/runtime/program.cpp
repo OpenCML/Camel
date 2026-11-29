@@ -72,12 +72,12 @@ void Program::updateRefs(
     }
 }
 
-void Program::note(GCGraph *graph) { manager_->noteGraph(graph); }
+void Program::note(GCGraph *graph, GraphId id) { manager_->noteGraph(graph, id); }
 
 void Program::noteAll() {
-    for (auto *graph : byId_) {
-        if (graph != nullptr) {
-            manager_->noteGraph(graph);
+    for (size_t index = 0; index < byId_.size(); ++index) {
+        if (byId_[index] != nullptr) {
+            manager_->noteGraph(byId_[index], static_cast<GraphId>(index));
         }
     }
 }
@@ -125,14 +125,14 @@ const Program *makeProgram(
     return program;
 }
 
-void GCGraphManager::noteGraph(GCGraph *graph) {
+void GCGraphManager::noteGraph(GCGraph *graph, GraphId id) {
     std::lock_guard lock(mutex_);
     graphs_.insert(graph);
     unbound_.erase(graph);
     // The context's store is told about every graph it will be asked about, here rather than by
     // each reader: a graph belongs to the store of the context that made it (facts.h).
     if (factsStore_ != nullptr && graph != nullptr) {
-        camel::facts::holdGraph(*factsStore_, *graph, toValue(graph->id()));
+        camel::facts::holdGraph(*factsStore_, *graph, toValue(id));
     }
 }
 
