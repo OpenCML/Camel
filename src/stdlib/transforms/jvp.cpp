@@ -20,6 +20,7 @@
 #include "camel/core/derivative.h"
 #include "camel/core/forward.h"
 #include "camel/core/mm.h"
+#include "camel/core/operator_table.h"
 #include "camel/core/rtdata/array.h"
 #include "camel/core/rtdata/base.h"
 #include "camel/core/rtdata/func.h"
@@ -507,7 +508,41 @@ struct LiftState {
     /// The programs that hold the loop forms tail-recursive functions were lifted from
     /// (`tail_loop.h`): the lift reads their graphs until it ends.
     std::vector<camel::runtime::ProgramHold> loopForms;
+    /// The semantic bodies of the program's `#impl` functions by the kernel they implement, read once
+    /// (`implBodiesOf`): a call of such a function is one OPER of its kernel, and its derivative is
+    /// the body's (design principles 10.4).
+    std::unordered_map<std::string, std::vector<const camel::runtime::GCGraph *>> implByKernel;
+    bool implBuilt = false;
 };
+
+/// The bodies of the program's `#impl` functions by kernel URI. A body that is built on its own
+/// kernel (the scalar `exp` at `float` is `T(exp_kernel(x))`, and the kernel of that instance is the
+/// `math:exp_d` the body calls) has no meaning beyond the atom: the kernel is the primitive there
+/// and keeps its rule, and expanding such a call would expand the body's own call again.
+const std::unordered_map<std::string, std::vector<const camel::runtime::GCGraph *>> &
+implBodiesOf(LiftState &state) {
+    if (state.implBuilt) {
+        return state.implByKernel;
+    }
+    state.implBuilt = true;
+    const auto callsItsKernel = [](const camel::runtime::GCGraph &body, const std::string &uri) {
+        const auto view = body.view();
+        for (const camel::graph::NodeRef id : view.nodes()) {
+            if (view.kindOf(id) == camel::graph::NodeKind::Oper &&
+                camel::core::OperatorTable::instance().uri(view.operatorOf(id)) == uri) {
+                return true;
+            }
+        }
+        return false;
+    };
+    for (const camel::runtime::GCGraph *body : state.program->implBodies()) {
+        const std::string &uri = body->implKernelUri();
+        if (!uri.empty() && !callsItsKernel(*body, uri)) {
+            state.implByKernel[uri].push_back(body);
+        }
+    }
+    return state.implByKernel;
+}
 
 /// The key a callee's lift is filed under: the original graph's id and the set of its `with`
 /// positions that move at the call (`liftSignature`). A function called with no moving `with`
@@ -1667,8 +1702,19 @@ bool liftGraph(
             return own != nullptr && (candidate->dataType() == own ||
                                       const_cast<Type *>(candidate->dataType())->equals(own));
         };
+        // The call of an `#impl` function is one OPER of its kernel, and the kernel carries no meaning
+        // (design principles 10.4: the body is the semantics, the kernel is the execution). Such a
+        // node is read as the direct call of the body it stands for -- the `with` inputs of the OPER
+        // are the function's `with` arguments and its ordinary inputs the ordinary ones, the order
+        // the body's ports are in -- and so is lifted, split and transposed like any call of a Camel
+        // function; the kernel's own rule is never asked.
+        std::unordered_map<gc_node_ref_t, GraphId> implCalleeAt;
+        const auto calleeIdAt = [&](gc_node_ref_t ref) -> GraphId {
+            const auto at = implCalleeAt.find(ref);
+            return at != implCalleeAt.end() ? at->second : function.calleeIdOf(ref);
+        };
         auto liftFuncValue = [&](gc_node_ref_t ref) -> bool {
-            const GraphId calleeId = function.calleeIdOf(ref);
+            const GraphId calleeId = calleeIdAt(ref);
             if (!rt::isValid(calleeId)) {
                 return false;
             }
@@ -1775,7 +1821,49 @@ bool liftGraph(
         // places the view does not have (a JOIN, a placeholder, a tombstone) cannot be a FUNC node,
         // so the set of nodes this loop lifts is the same one the numbering walk lifted.
         for (const camel::graph::NodeRef ref : function.view().nodes()) {
-            if (function.view().kindOf(ref) != camel::graph::NodeKind::Func) {
+            if (function.view().kindOf(ref) == camel::graph::NodeKind::Oper) {
+                const auto *oper = nodeBodyOrNull<rt::GCOperBody>(function, ref);
+                if (oper == nullptr) {
+                    continue;
+                }
+                const auto &bodies = implBodiesOf(state);
+                const auto found   = bodies.find(std::string(oper->uri()));
+                if (found == bodies.end()) {
+                    continue;
+                }
+                std::string reason;
+                const rt::GCGraph *body = found->second.front();
+                if (found->second.size() > 1) {
+                    // Two `#impl` functions name this one kernel, and a call site shows only the
+                    // kernel: which body the call means is not in the graph, and taking one is a
+                    // choice this transform may not make.
+                    reason = std::format(
+                        "{} `#impl` functions implement the kernel `{}`, and the call shows only the "
+                        "kernel, so which body it means is not in the graph",
+                        found->second.size(),
+                        oper->uri());
+                } else if (
+                    function.withInputsOf(ref).size() + function.normInputsOf(ref).size() !=
+                    body->funcType()->withTypesCount() + body->funcType()->normTypesCount()) {
+                    reason = std::format(
+                        "the kernel `{}` is called with a different number of arguments than the "
+                        "body of its `#impl` function `{}` has ports",
+                        oper->uri(),
+                        body->name());
+                }
+                if (!reason.empty()) {
+                    refusal.refusedOrigin =
+                        static_cast<camel::source::origin_id_t>(function.nodeOrigin(ref));
+                    refusal.refusedConstruct = "a call of an `#impl` function";
+                    refusal.refusedWhy       = reason;
+                    os << "REINTERP jvp function=" << name
+                       << " skip=" << refusalCauseName(RefusalCause::Callee) << '
+';
+                    noteRefusal(RefusalReading("jvp", name, RefusalCause::Callee));
+                    return false;
+                }
+                implCalleeAt[ref] = body->id();
+            } else if (function.view().kindOf(ref) != camel::graph::NodeKind::Func) {
                 continue;
             }
             if (!liftFuncValue(ref)) {
@@ -1997,7 +2085,8 @@ bool liftGraph(
             // The four families read as ordinary operators (a conversion, a copy, a construction,
             // a member read) are cases by operator; every other kind is a case by its kind
             // (`node_operator.h`).
-            const NodeCase nodeCase = nodeCaseOf(function, ref);
+            const NodeCase nodeCase =
+                implCalleeAt.contains(ref) ? NodeCase::Func : nodeCaseOf(function, ref);
             if (node != nullptr && node->kind == rt::GCNodeKind::Oper && ref >= 20) {
             }
             switch (nodeCase) {
@@ -2649,7 +2738,7 @@ bool liftGraph(
                     // open
                     // (`zeroOfValueAtRunTime`). A tangent that neither can write stays absent, and
                     // the walk refuses the body where it reads it, exactly as it did before.
-                    const GraphId calleeId = function.calleeIdOf(ref);
+                    const GraphId calleeId = calleeIdAt(ref);
                     const gc_node_ref_t made = draft.addFuncNode(calleeId, node->dataType());
                     draft.addDependency(calleeId);
                     std::vector<gc_node_ref_t> carries;
@@ -2695,7 +2784,7 @@ bool liftGraph(
                     discardBranches();
                     return fail(refusal);
                 }
-                auto *callee = program->graph(function.calleeIdOf(ref));
+                auto *callee = program->graph(calleeIdAt(ref));
                 if (callee == nullptr) {
                     discardBranches();
                     return fail(refusal);
@@ -2725,7 +2814,7 @@ bool liftGraph(
                     }
                 } else {
                     const auto declared =
-                        state.calleeTypes.find(calleeKey(function.calleeIdOf(ref), moving));
+                        state.calleeTypes.find(calleeKey(calleeIdAt(ref), moving));
                     calleeLifted = declared != state.calleeTypes.end()
                                        ? declared->second
                                        : liftSignature(callee->funcType(), moving);
