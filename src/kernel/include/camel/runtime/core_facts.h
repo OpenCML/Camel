@@ -29,7 +29,8 @@
  *                                 answer for a call through a value, fault and non-termination for
  *                                 a loop. Read on demand; nothing reads it in bulk.
  *   core.regionEffects Node, (ii) the regions a control node runs -- a JOIN's arms, a LOOP's body
- *                                 and condition -- each with its own summary. A region is not an
+ *                                 and condition, an EACH's body and condition -- each with its own
+ *                                 summary. A region is not an
  *                                 anchor a fact can name, so the answer is kept at its owner.
  *   core.operatorEffects Node, (ii) the effect of the operator a node runs, read at the node: the
  *                                 accesses its record states united with the ones its function
@@ -151,15 +152,15 @@ std::optional<NodeResources>
 nodeResourcesOf(FactStore &facts, const Program &program, const GCGraph &graph, gc_node_ref_t node);
 
 /// The effects of the regions a control node runs (`core.regionEffects`): a JOIN's arms, a LOOP's
-/// body and condition. Empty for every other node. A region is not an anchor a fact can name, so
-/// the answer is stored at the node that owns the regions and each field is the region's own
-/// summary.
+/// body and condition, an EACH's body and condition. Empty for every other node. A region is not an
+/// anchor a fact can name, so the answer is stored at the node that owns the regions and each field
+/// is the region's own summary.
 struct RegionEffects {
     /// JOIN: the union of its arms.
     EffectSummary arms;
-    /// LOOP: its body region.
+    /// LOOP: its body region. EACH: its body region.
     EffectSummary body;
-    /// LOOP: its condition region.
+    /// LOOP: its condition region. EACH: its condition region, when a comprehension wrote an `if`.
     EffectSummary cond;
     bool operator==(const RegionEffects &) const = default;
 };

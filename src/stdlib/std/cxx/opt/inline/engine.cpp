@@ -234,8 +234,11 @@ bool bodyNeedsOrder(
             }
             break;
         case GCNodeKind::Loop:
-            // A loop is its regions (design principles 3.10): it names no graph, so there is
-            // nothing here to walk.
+        case GCNodeKind::Each:
+            // A loop and an each are their regions (design principles 3.10, the each-node cut):
+            // neither names a graph, so there is nothing here to walk. The nodes written inside a
+            // round are nodes of this graph, and this walk has visited them already; reading an
+            // `Each` as "a node with a body to order" would order a body that is already in hand.
             break;
         default:
             break;

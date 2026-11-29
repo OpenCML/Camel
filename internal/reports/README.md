@@ -5,7 +5,7 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：256 页（`<日期>-<主题>.cn.md`）
+## 索引：257 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
@@ -18,6 +18,7 @@
 | 2026-11-28 | [`2026-11-28-each-node-step2.cn`](2026-11-28-each-node-step2.cn.md) — EACH 节点：第 2 步（两种汇合在 `nvm` 上成立） |
 | 2026-11-28 | [`2026-11-28-each-node-step3-cond.cn`](2026-11-28-each-node-step3-cond.cn.md) — EACH 节点：第 3 步的前半（`if` 是一个区域，`Keep` 保留本轮结果） |
 | 2026-11-28 | [`2026-11-28-editview-block-form.cn`](2026-11-28-editview-block-form.cn.md) — 页：`edit`/`view` 块写法（task-464 施工稿） |
+| 2026-11-28 | [`2026-11-28-kernel-edit-primitive.cn`](2026-11-28-kernel-edit-primitive.cn.md) — 内核编辑会话的一个原语：每日审查第 3、4 条 |
 | 2026-11-28 | [`2026-11-28-pass-as-function-2-3-5.cn`](2026-11-28-pass-as-function-2-3-5.cn.md) — 遍即函数：第 2、3、5 步的改前读数与改动清单 |
 | 2026-11-28 | [`2026-11-28-platform-ci-reds.cn`](2026-11-28-platform-ci-reds.cn.md) — CI 三平台红灯读数（2026-11-28，`develop` = `02208fe542d0`） |
 | 2026-11-28 | [`2026-11-28-refactor-1-graph-in-one-pass.cn`](2026-11-28-refactor-1-graph-in-one-pass.cn.md) — ①「建图一次到位」第一笔：要删什么、换成什么、拿什么比 |

@@ -29,9 +29,11 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cstring>
 #include <format>
 #include <mutex>
 #include <queue>
+#include <stdexcept>
 #include <unordered_set>
 
 namespace camel::runtime {
@@ -478,6 +480,40 @@ GCGraph *encodeDraftGraph(
     const GraphTransaction &transaction, const Program *program, GCGraph *target, size_t bytes) {
     const auto &draft         = transaction.graph();
     TupleType *staticDataType = draftStaticDataType(transaction, identity.sourceGraph);
+    // The branches this primitive began must be one of the two endings: the pair's join is recorded
+    // by the close (`finishBranch`) and a give-up by `discard` (`camel/runtime/branch_draft.h`),
+    // and a pair begun and in neither list -- or given up and then handed on anyway -- is refused
+    // here, naming the graph and the two nodes. The question is asked about the begun pairs and not
+    // about every `Brch` the draft holds: a graph the front end wrote carries branches of its own
+    // (that path is converted elsewhere), and asking about those would refuse a graph for a branch
+    // no pass here touched.
+    {
+        const auto &begunPairs     = draft.begunBranches();
+        const auto &finishedPairs  = draft.finishedBranches();
+        const auto &discardedPairs = draft.discardedBranches();
+        const auto ended = [](const std::pair<gc_node_ref_t, gc_node_ref_t> &begun,
+                              const std::vector<std::pair<gc_node_ref_t, gc_node_ref_t>> &pairs) {
+            for (const auto &pair : pairs) {
+                if (pair.first == begun.first && pair.second == begun.second) {
+                    return true;
+                }
+            }
+            return false;
+        };
+        for (const auto &begun : begunPairs) {
+            if (ended(begun, finishedPairs) || ended(begun, discardedPairs)) {
+                continue;
+            }
+            throw std::runtime_error(
+                std::format(
+                    "graph '{}' holds a Brch {} whose join {} was not written by a branch's "
+                    "close: it is a branch begun and neither finished nor given up.",
+                    identity.sourceGraph != nullptr ? identity.sourceGraph->name()
+                                                    : std::string{"<built>"},
+                    begun.first,
+                    begun.second));
+        }
+    }
 
     const std::vector<GraphId> dependencies = collectDraftDependencyGraphs(transaction);
     const std::vector<GraphId> subGraphs(draft.subGraphs().begin(), draft.subGraphs().end());
