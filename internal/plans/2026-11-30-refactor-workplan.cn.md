@@ -19,6 +19,7 @@
 | 步 | 路线 | 内容 |
 |---|---|---|
 | R4 | 一、执行语义 | 区域与循环的执行关系收成一份：停止规则进 `ExecLoop`（汇合方式补上 `first`/`fastest`），`cpp` 代码生成与 ONNX 导出也走 `loop_driver`/`loop_frame`；删掉 `mark_map_arr` 一族内核（93 处、15 个文件）；尾调用判定三份合一；两个分派循环的去留读数后定 |
+| R4b | 五、两套实现 | 求导以库为准：`vjp.cml` 补上 `with_grad`，补齐循环（轮数由数据决定的循环）、二阶导数、`has_aux` 的缺口，用 `autodiff` 引擎的求导用例全部迁到库（现在 329 个走引擎、146 个走库），`with_grad` 默认走库；C++ 引擎留作对照（负责人 11-26），差分测试比对两条路。程序变换设计第 6 节第 5 步的收尾；覆盖读数见 `internal/reports/2026-11-30-library-autodiff-coverage.cn.md` |
 | R5 | 二、事实 | 建图器（`builder_resources.cpp`）与运行时（`runtime/resources.cpp`）合成一个资源与顺序分析，两侧只是表示不同；这是 `PassEffectOrder` 一类缺陷的结构性出路 |
 | R6 | 二、事实 | 事实存储合一（`runtime::fact::FactStore` 并入 `camel::facts`，含交接来的 task-229/238 四样 kind 迁移）；`GCUseIndex`、`ExecPlan`、资源足迹缓存并成事实 |
 | R7 | 三、算子 | 算子签名只写一份（`prelude.cml` 与 `globals.cpp` 二选一，由声明生成另一侧）；`.cml` 的 `panic` 与 C++ 故障表对齐并进门；剩下 8 处按 URI 的特例改按算子 id（含交接来的 task-33） |
