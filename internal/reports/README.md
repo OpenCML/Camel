@@ -5,7 +5,7 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：316 页（`<日期>-<主题>.cn.md`）
+## 索引：319 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
@@ -25,6 +25,7 @@
 | 2026-11-29 | [`2026-11-29-cml-sweep-cannot-classify.cn`](2026-11-29-cml-sweep-cannot-classify.cn.md) — `cml-sweep` 报 `families=1`：量具与诊断渲染脱节 |
 | 2026-11-29 | [`2026-11-29-cml-var-lambda.cn`](2026-11-29-cml-var-lambda.cn.md) — 缺陷：`std::cml` 把带注解的 lambda 渲染成不可回读的形式，并给 `main` 补了返回类型（`cml_var_holding_a_lambda`） |
 | 2026-11-29 | [`2026-11-29-compositions-grad-vjp-g-zero.cn`](2026-11-29-compositions-grad-vjp-g-zero.cn.md) — `compositions.grad_vjp_g_zero` 的定性：记录红，不是树红 |
+| 2026-11-29 | [`2026-11-29-cppexec-baseline-judgement.cn`](2026-11-29-cppexec-baseline-judgement.cn.md) — `trans.cpp` 两条 × `opt.effects_kept` 一条：**判性质，不修** |
 | 2026-11-29 | [`2026-11-29-deleted-branches-are-still-restorable.cn`](2026-11-29-deleted-branches-are-still-restorable.cn.md) — 删掉的枝还能不能取回：27 条删枝的还原读数 |
 | 2026-11-29 | [`2026-11-29-draft-order-semantics-three-faces.cn`](2026-11-29-draft-order-semantics-three-faces.cn.md) — 草稿的顺序由谁决定：今晚撞了三次的同一个语义面 |
 | 2026-11-29 | [`2026-11-29-drop-print-anchors-and-the-empty-golden.cn`](2026-11-29-drop-print-anchors-and-the-empty-golden.cn.md) — 让 `drop_print` 跳过锚定节点之后，剩下的那条红不是 `erase`，是**空的 golden** |
@@ -50,8 +51,10 @@
 | 2026-11-29 | [`2026-11-29-known-fail-by-owner.cn`](2026-11-29-known-fail-by-owner.cn.md) — `known_fail` 按 11-24 裁定分类：25 条、2 条无人、0 条缺结束条件 |
 | 2026-11-29 | [`2026-11-29-loop-carried-state.cn`](2026-11-29-loop-carried-state.cn.md) — 循环的携带值：`Loop` 交出的不是体写下的那个值 |
 | 2026-11-29 | [`2026-11-29-negative-tests-without-a-diagnostic.cn`](2026-11-29-negative-tests-without-a-diagnostic.cn.md) — 负向用例只钉 `expect_exit` 的全仓清单：`scripts/negative-tests-without-a-diagnostic.mjs` |
+| 2026-11-29 | [`2026-11-29-onnx-export-pass-refuses-a-call-to-main.cn`](2026-11-29-onnx-export-pass-refuses-a-call-to-main.cn.md) — `onnx::export_model` 当遍点名时拒自己：**入口图是 `__root__`，它调着 `main`** |
 | 2026-11-29 | [`2026-11-29-paper-a-claims-vs-readings.cn`](2026-11-29-paper-a-claims-vs-readings.cn.md) — 论文 A 的「主张 → 用例 → 读数」表（今天这一枝） |
 | 2026-11-29 | [`2026-11-29-position-drift-across-promotion-91.cn`](2026-11-29-position-drift-across-promotion-91.cn.md) — 2026-11-29 位置漂移：promotion 91 的 55 条红逐条读数 |
+| 2026-11-29 | [`2026-11-29-println-still-returns-its-argument.cn`](2026-11-29-println-still-returns-its-argument.cn.md) — `print_and_recompile` 那多出来的一行：`println` 还在交回它的实参 |
 | 2026-11-29 | [`2026-11-29-prl-idle-wake.cn`](2026-11-29-prl-idle-wake.cn.md) — `std::prl` 的空闲停/醒：读数、被否掉的方向、误差棒（交接） |
 | 2026-11-29 | [`2026-11-29-red-table-four-more-2.cn`](2026-11-29-red-table-four-more-2.cn.md) — 红表剩余面·第二批：四条 |
 | 2026-11-29 | [`2026-11-29-red-table-four-more.cn`](2026-11-29-red-table-four-more.cn.md) — 红表剩余面：四条（一批） |
@@ -66,12 +69,12 @@
 | 2026-11-29 | [`2026-11-29-the-loop-state-port.cn`](2026-11-29-the-loop-state-port.cn.md) — 循环的状态端口：`no-state-port` 是遍自己的账错，改一行；但 6 条红换了一堵更深的墙 |
 | 2026-11-29 | [`2026-11-29-the-spelling-lints-six-hits-a-stale-spelling-not-a-broken-registry.cn`](2026-11-29-the-spelling-lints-six-hits-a-stale-spelling-not-a-broken-registry.cn.md) — 那条 lint 红：不是目录过期，是四行 help 和两条示例里还留着一个已经删掉的写法 |
 | 2026-11-29 | [`2026-11-29-the-three-reds-worth-judging.cn`](2026-11-29-the-three-reds-worth-judging.cn.md) — 三条红各自的读数：drop_print 的那次 `erase`、grad_loop_collect 的块数、C 里最像真缺陷的五条 |
+| 2026-11-29 | [`2026-11-29-the-whole-tree-in-one-reading.cn`](2026-11-29-the-whole-tree-in-one-reading.cn.md) — 全树一份读数：`--tier all` 的名字表（2026-11-29） |
 | 2026-11-29 | [`2026-11-29-three-lists-two-unread-checks.cn`](2026-11-29-three-lists-two-unread-checks.cn.md) — 三个名单、两个没人读的检查：生成物的过期由谁喊 |
 | 2026-11-29 | [`2026-11-29-two-reds-two-walls.cn`](2026-11-29-two-reds-two-walls.cn.md) — 两条红、两堵墙：`transpose_loop_escape` 的最后两条在尖上卡在哪 |
 | 2026-11-29 | [`2026-11-29-two-unblown-holes-driven.cn`](2026-11-29-two-unblown-holes-driven.cn.md) — 两个"未爆但有洞"的空跑证明：假红生成器，与放它过去的门 |
 | 2026-11-29 | [`2026-11-29-undecided-two.cn`](2026-11-29-undecided-two.cn.md) — 两条未定性的读数：`trans.pass_dump` 与 `trans.effect_trace` |
 | 2026-11-29 | [`2026-11-29-which-gate-owns-a-generated-page.cn`](2026-11-29-which-gate-owns-a-generated-page.cn.md) — 一张生成页的门在哪一层：三张页、三种口径 |
-| 2026-11-29 | [`2026-11-29-why-a-transpose-refusal-moved-up-a-layer.cn`](2026-11-29-why-a-transpose-refusal-moved-up-a-layer.cn.md) — 拒绝上移一层：法则答得了，卡住的是算子承诺 |
 | 2026-11-28 | [`2026-11-28-call-typing-order.cn`](2026-11-28-call-typing-order.cn.md) — 调用的定型次序：合并后只剩一个解析器 |
 | 2026-11-28 | [`2026-11-28-each-node-step1.cn`](2026-11-28-each-node-step1.cn.md) — EACH 第 1 步：节点与体区域（交回） |
 | 2026-11-28 | [`2026-11-28-each-node-step2.cn`](2026-11-28-each-node-step2.cn.md) — EACH 节点：第 2 步（两种汇合在 `nvm` 上成立） |
