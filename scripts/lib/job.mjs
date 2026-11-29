@@ -397,17 +397,29 @@ export class Children {
      */
     run(commandLine, { label, cwd, env, limitSeconds }) {
         return new Promise((resolve, reject) => {
-            const fd = fs.openSync(path.join(this.dir, 'worker.log'), 'a')
-            fs.writeSync(fd, `${new Date().toISOString()} [${label}] ${commandLine}\n`)
+            const logPath = path.join(this.dir, 'worker.log')
+            fs.appendFileSync(logPath, `${new Date().toISOString()} [${label}] ${commandLine}\n`)
             const [program, ...args] = splitCommand(commandLine)
+            // The child writes into pipes this worker copies to the log, not into the log's file handle:
+            // on Windows a shell whose output is a file handle ends the moment a node it started exits,
+            // so a git hook stopped after its first `node` line and the push failed with no reason given.
             const child = spawn(program, args, {
                 cwd,
                 env: env ?? process.env,
                 detached: DETACH_TREE,
-                stdio: ['ignore', fd, fd],
+                stdio: ['ignore', 'pipe', 'pipe'],
                 windowsHide: true,
             })
-            fs.closeSync(fd)
+            const log = fs.createWriteStream(logPath, { flags: 'a' })
+            let open = 2
+            const drained = () => {
+                open -= 1
+                if (open === 0) log.end()
+            }
+            child.stdout.pipe(log, { end: false })
+            child.stderr.pipe(log, { end: false })
+            child.stdout.on('end', drained)
+            child.stderr.on('end', drained)
             const entry = { pid: child.pid, start: null, label, child }
             this.live.set(child.pid, entry)
             // Nothing kills by this pid before its start time is on the record: a record without
@@ -436,7 +448,13 @@ export class Children {
                 clearTimeout(timer)
                 this.live.delete(child.pid)
                 this.#record()
-                resolve({ code, signal })
+                // What the child said is on disk before the caller reads the log's tail for its error.
+                if (open > 0) {
+                    open = 0
+                    log.end()
+                }
+                if (log.closed) resolve({ code, signal })
+                else log.on('close', () => resolve({ code, signal }))
             })
         })
     }

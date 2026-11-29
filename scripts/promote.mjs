@@ -924,8 +924,11 @@ async function publish({ config, repo, tip, dir, out, names, promotion, children
     // git's own trace of the push goes to a file beside the job: a push that fails after the hook has
     // said "allowed" prints only "failed to push some refs", and the trace is where the step that
     // failed (the transport, the remote's answer, a child's exit) is written down.
+    // The second trace records every child git starts (the hook among them) with the code or signal
+    // it ended with: the first one stops at the hook's shell and cannot say how the hook ended.
     const tracePath = path.join(dir, 'publish.trace')
-    const publishEnv = { ...process.env, GIT_SSH_COMMAND: process.env.GIT_SSH_COMMAND || publishSshCommand(tree), GIT_TRACE: tracePath }
+    const exitsPath = path.join(dir, 'publish.exits')
+    const publishEnv = { ...process.env, GIT_SSH_COMMAND: process.env.GIT_SSH_COMMAND || publishSshCommand(tree), GIT_TRACE: tracePath, GIT_TRACE2: exitsPath }
     const logPath = path.join(dir, 'worker.log')
     const logStart = fs.existsSync(logPath) ? fs.statSync(logPath).size : 0
     const run = await children.run(fill(config.publishCommand, { ...values, worktree: tree, sha: tip }), { label: 'publish', cwd: tree, env: publishEnv, limitSeconds: config.shortTimeout })
@@ -946,11 +949,35 @@ async function publish({ config, repo, tip, dir, out, names, promotion, children
         } catch {
             traced = ''
         }
-        const identity = remoteIdentity(tree, config.remote, { ...publishEnv, GIT_TRACE: '' })
+        let exits = ''
+        try {
+            exits = fs
+                .readFileSync(exitsPath, 'utf8')
+                .split(/\r?\n/)
+                .filter((line) => /child_exit|signal|exit/.test(line))
+                .slice(-12)
+                .join('\n   ')
+        } catch {
+            exits = ''
+        }
+        // The environment the worker ran the push in, for the keys that decide which shell and which
+        // node a hook gets: a push that passes from a console and fails here differs in one of them.
+        const environmentPath = path.join(dir, 'publish.environment')
+        const environment = ['PATH', 'HOME', 'USERPROFILE', 'MSYSTEM', 'SHELL', 'NODE_OPTIONS']
+            .map((key) => `${key}=${process.env[key] ?? '(unset)'}`)
+            .join('\n')
+        try {
+            fs.writeFileSync(environmentPath, environment + '\n')
+        } catch {
+            // The error below still says what the push printed; the environment file is the extra.
+        }
+        const identity = remoteIdentity(tree, config.remote, { ...publishEnv, GIT_TRACE: '', GIT_TRACE2: '' })
         throw new Error(
             `the publish command ${run.error ? `could not run: ${run.error.message}` : `exited ${run.code}`}` +
                 `${identity ? `; it pushed as: ${identity}` : ''}${said ? `; it printed:\n   ${said}` : ''}` +
-                `${traced ? `\n  git's trace (${tracePath}) ends:\n   ${traced}` : ''}`,
+                `${traced ? `\n  git's trace (${tracePath}) ends:\n   ${traced}` : ''}` +
+                `${exits ? `\n  the children git started ended (${exitsPath}):\n   ${exits}` : ''}` +
+                `\n  the worker's environment is in ${environmentPath}`,
         )
     }
     if (config.verifyPublish) {
