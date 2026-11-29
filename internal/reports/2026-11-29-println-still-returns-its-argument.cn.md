@@ -1,7 +1,7 @@
 # `print_and_recompile` 那多出来的一行：`println` 还在交回它的实参
 
 工作树 `D:\Projects\Camel-wt\bang-suffix`，分支 `lane/println-98-page`，父提交 `3a5ddd3795`
-（`origin/integration`）。这一页只写一条已经读到底的红，**不改代码**：`trans.cml:print_and_recompile`
+（分支创建时的 `origin/integration`；当晚已前进到 `42f7605f82`，页内行号按新尖端复核过）。这一页只写一条已经读到底的红，**不改代码**：`trans.cml:print_and_recompile`
 里 `linear.cml` 打印再编译后多输出一行 `two`。
 
 一句话：**多出来的那一行不是打印器丢的，是"程序结果"那一层加的**——`println` 今天仍交回它的第一个实参
@@ -55,7 +55,7 @@ two                     ← 多出来的这一行
 
 - **打印器没丢东西**：`:265` 之前，`:251` 的 `compare(before_path, after_path)` 已经比较过两棵 canonical 图并
   通过——打印出的图与原图同构，函数类型也一样。打印器按图上的 exit type 写 `=> <T>`
-  （`src/stdlib/std/cml/cml.cpp:4870`）与尾部的 `return …`（`:2478`），它没有说谎。
+  （`src/stdlib/std/cml/cml.cpp:4875`；守卫在 `:4870`）与尾部的 `return …`（`:2478`），它没有说谎。
 - **图里不区分"声明"与"推断"**：`func f() sync { println("a") }` 的值可以直接 `let x: string = f()`（实测编译通过，
   输出 `a` 再 `a`）⇒ 没有 `=>` 的函数，图上 exit type 也是 `string`。"入口没写 `=>`"这个事实**不在图里**，
   所以打印器既不能靠"少写 `=>`"也不能靠"少写 `return`"修：两种写法都能编过，只有"入口不声明返回类型"才不
@@ -75,7 +75,7 @@ two                     ← 多出来的这一行
 - 这条登记为"**9.8 迁移的跟随红**"：等迁移（`print`/`println`/`eprintln` 交回 `void`，`debug::print` 落地），
   迁移一笔做完之后 `print_and_recompile` 与最小形状同时转绿。**不要**为它单独改打印器：那需要给图加一位
   "声明/推断"，比等迁移贵，而且会造出第二个真相。
-- 同族但另一处：`trans.cml:print_then_run_agrees_with_the_origin`（`ROUNDTRIP cases=7 identical=2 differs=5`）
-  用的是另一份脚本与另一组用例，挂在同一条账下，不在本页分诊。
+- **同族，不是同一个因**：`trans.cml:print_then_run_agrees_with_the_origin`（`ROUNDTRIP cases=7 identical=2 differs=5`）
+  用另一份量具（`test/tools/roundtrip-compare.mjs`）与另一组用例，挂同一条账下，**不在本页分诊**：那条四、五处差异，不能替本条背书。
 - 复现命令：`camel test/cases/trans/cml/linear.cml std::cml std::nop > /tmp/x.cml`，先后跑
   `camel test/cases/trans/cml/linear.cml std::nvm` 与 `camel /tmp/x.cml std::nvm`，`diff` 两处 stdout。
