@@ -5,12 +5,13 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：331 页（`<日期>-<主题>.cn.md`）
+## 索引：334 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
 | 2026-11-29 | [`2026-11-29-a-finished-work-overtaken-by-a-ruling.cn`](2026-11-29-a-finished-work-overtaken-by-a-ruling.cn.md) — 一件做完了却没交回的活：在落后 149 笔之后，它的前提被尖端的一条书面判词推翻了 |
 | 2026-11-29 | [`2026-11-29-a-number-where-the-content-is.cn`](2026-11-29-a-number-where-the-content-is.cn.md) — 一个数站在内容的位置上：`test/tools/` 下比较类量具的编号键普查 |
+| 2026-11-29 | [`2026-11-29-a-printer-that-wrote-one-word-too-many.cn`](2026-11-29-a-printer-that-wrote-one-word-too-many.cn.md) — 一台多写了一个词的打印机 |
 | 2026-11-29 | [`2026-11-29-a-training-step-cannot-be-dumped.cn`](2026-11-29-a-training-step-cannot-be-dumped.cn.md) — 训练步导出的图今天无法被观察 |
 | 2026-11-29 | [`2026-11-29-a-value-read-once-then-frozen.cn`](2026-11-29-a-value-read-once-then-frozen.cn.md) — 一个值被读一次就固化：pass 构造函数里写全局，还剩 0 处 |
 | 2026-11-29 | [`2026-11-29-absolute-counter-pins-audit.cn`](2026-11-29-absolute-counter-pins-audit.cn.md) — 绝对计数器 pin 审计：三根里 6 类，未豁免的还剩 4 处 |
@@ -83,8 +84,10 @@
 | 2026-11-29 | [`2026-11-29-two-unblown-holes-driven.cn`](2026-11-29-two-unblown-holes-driven.cn.md) — 两个"未爆但有洞"的空跑证明：假红生成器，与放它过去的门 |
 | 2026-11-29 | [`2026-11-29-undecided-two.cn`](2026-11-29-undecided-two.cn.md) — 两条未定性的读数：`trans.pass_dump` 与 `trans.effect_trace` |
 | 2026-11-29 | [`2026-11-29-vmap-result-is-a-run-time-function-value.cn`](2026-11-29-vmap-result-is-a-run-time-function-value.cn.md) — `vmap` 的产物是一个运行期的函数值 |
+| 2026-11-29 | [`2026-11-29-what-a-prune-costs.cn`](2026-11-29-what-a-prune-costs.cn.md) — 一次 prune 到底在花什么：106 个目录、1036 ms 的解析，与一个 2 ms 的替代 |
 | 2026-11-29 | [`2026-11-29-what-changed-while-the-author-was-away.cn`](2026-11-29-what-changed-while-the-author-was-away.cn.md) — 今晚（2026-11-29）改变了什么：给明天没有上下文的读者 |
 | 2026-11-29 | [`2026-11-29-which-gate-owns-a-generated-page.cn`](2026-11-29-which-gate-owns-a-generated-page.cn.md) — 一张生成页的门在哪一层：三张页、三种口径 |
+| 2026-11-29 | [`2026-11-29-who-hands-the-waits-over.cn`](2026-11-29-who-hands-the-waits-over.cn.md) — 谁把等待交出去：四处删除者、四格读数、一条被实测改对的判据 |
 | 2026-11-29 | [`2026-11-29-why-a-transpose-refusal-moved-up-a-layer.cn`](2026-11-29-why-a-transpose-refusal-moved-up-a-layer.cn.md) — 拒绝上移一层：法则答得了，卡住的是算子承诺 |
 | 2026-11-29 | [`2026-11-29-zero-chain-fold.cn`](2026-11-29-zero-chain-fold.cn.md) — 零链折叠：训练步导出的 ONNX 图 6205 → 1251 节点，输出逐字节不变 |
 | 2026-11-28 | [`2026-11-28-call-typing-order.cn`](2026-11-28-call-typing-order.cn.md) — 调用的定型次序：合并后只剩一个解析器 |
