@@ -232,3 +232,23 @@ origin/integration   22aa42ad27   （陈旧快照：整机断网，读数建在�
 | 8 | `refactor-guards` → `refactor-testpasses` → `c19fea9317` → `of-newest-first` → `scheduler-pass-diagnostic` → `merge-generated` 之外的其余 `dm/` | — | — | 按它们各自的交回顺序 |
 
 **判定规则（三条，都是今晚付过学费的）**：① 成功只认 `MERGE_BATCH_RESULT."pushed"` 与 `origin/integration` 的新尖；② 车被 `skipped` 要看因（覆盖表 = 通道问题，不是代码问题）；③ 没有 `camel-read/<sha>` 的合并推不进 integration——读数只能由一次真的整层读生成。
+
+## 10. 队列（`integration = 60a8942595`，pg91 记录已进来）
+
+```
+1  dm/test-load-2 @ ce79c8d7e9      serve 被覆盖时不拿令牌（读验证中）
+2  seat/batch106 重合成              在 test-load-2 之后，从新尖重合成
+3  lane/scheduler-pass-diagnostic @ 32cb4ab9db   19 笔；是 parked-rebase 的前置（ensureJitCodeFor/JitRefusal/invoke）
+4  dm/each-syntax @ 92cf4a0893       W4 前端；ssa-residue 已本地合过（31540227e1）
+5  lane/ast-hashes @ bd16aced5a      11 行 AST 记录（只增不删）
+6  dm/startup @ 214ba3c11d
+7  dm/refactor-testpasses @ b147d0a8c7
+8  merge-added-files-2
+9  gc-out-of-fast
+10 dm/atomic-block
+11 dm/access-atomic @ f9e374ae00     带两行 ast_hashes；冲突时以重录为准再补
+```
+
+**入队时两条硬规矩**：换底到当时的 `origin/integration`；`scheduler-pass-diagnostic` 与 `parked-rebase` 都动 `fastvm.*`，**先合前置、再让后者 `--onto`**，不许反过来。
+
+**新读数**：`feat/opt` 整层在 `b6009eec4b` 上 **1511/1511/0**；pg90 表里 `plan ∈ feat/opt` 的 6 行基线红**现在全是绿的**（`opt.edges/order_edge_on_a_pure_node_is_refused`、`opt.generic/fold_cast.failing_fails_at_run_time`、`opt.inline/loop_wait_after_inline.{non_contiguous_loop,two_loops_interleaved}.refused`、`opt.writings/opt.writings.{greedy_fusion_reads_no_writing,two_effects_wall_clock}`）⇒ **“基线红”也会变绿，比对要按当次读的尖，不是按表**。
