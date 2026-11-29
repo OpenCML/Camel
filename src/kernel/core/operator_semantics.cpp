@@ -344,6 +344,8 @@ std::string_view faultKindName(FaultKind kind) {
         return "conversion_range";
     case FaultKind::ShapeMismatch:
         return "shape_mismatch";
+    case FaultKind::DraftClosed:
+        return "draft_closed";
     case FaultKind::Other:
         break;
     }
