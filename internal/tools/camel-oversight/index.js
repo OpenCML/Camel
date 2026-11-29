@@ -853,7 +853,7 @@ export function apply(ctx, rawConfig) {
             checkout: value(reading.checkout),
             worktrees: value(reading.worktrees),
             branches: reading.branches && !reading.branches.unreadable
-                ? { unmerged: reading.branches.unmerged, maxBehind: reading.branches.maxBehind }
+                ? { unmerged: reading.branches.unmerged, maxBehind: reading.branches.maxBehind, oldest: reading.branches.oldest }
                 : value(reading.branches),
             merged: reading.merged && !reading.merged.unreadable
                 ? { local: reading.merged.mergedLocal.length, remote: reading.merged.mergedRemote.length }
