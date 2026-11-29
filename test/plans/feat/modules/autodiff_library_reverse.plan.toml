@@ -180,3 +180,16 @@ expect_exit = 0
 expect_stdout_contains = ["erf64 library=[0.4151074974205947, 1.1283791670955126, 0.4151074974205947]", "erf_widths all_same=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.concat_squared_seed"
+desc = "A join of two arrays under the library's `vjp`: parts of different lengths along the axis (2 x 3 with 1 x 3, then 2 x 2 with 2 x 1 along `-1`) and a squared seed, so each part must read back its own values doubled -- a law that cut at the wrong place or gave both parts the same slice is a different array. The forward half states the shape of each part (`concat_stated`) and the law slices the cotangent by them. The engine's `grad` of this join stops on a type error about the cotangent's extent (`grad(rows_a)` hands on a `float[3, 3]` where `float[2, 3]` is declared), so the reading is the hand value and the engine's gap is recorded here and not hidden."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_concat_both_legs.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["rows a=[[2.0, 4.0, 6.0], [8.0, 10.0, 12.0]] b=[[14.0, 16.0, 18.0]]", "cols a=[[2.0, 4.0], [6.0, 8.0]] b=[[10.0], [12.0]]", "concat_squared_seed matches_hand_value=true"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
