@@ -4,7 +4,9 @@ Each program declares recursive `sync` functions with a `var` parameter that wri
 the way down and / or up (all writes declared, in sync bodies), calls them from `main` at several
 depths, and prints the results and the final values of the variables. The expected output is
 computed here by a direct simulation, so every pipeline is compared with the reference and not
-only with the default run. Depths go beyond the number of inlining rounds after which a lost write
+only with the default run. The line list a program is expected to write ends with the value `main`
+declares: that value is written once, after everything the program printed (design principles 9.8,
+the driver's output effect follows `main`), so the expectation says it too. Depths go beyond the number of inlining rounds after which a lost write
 first appeared (4).
 
 Straight-line functions add the other shape: snapshots of the variable (`let k = c + 0`) interleaved
@@ -69,6 +71,13 @@ PIPELINES = [
 # The run-time integer the programs read (`int(get_env(...))`): no pass knows it.
 ENV_NAME, ENV_VALUE = "VAR_PIPELINES_K", 3
 ARMS_FUNCTIONS = 2   # per program of the third shape
+
+# `main` declares `int`, and a declared value is written once, after everything the program printed
+# (design principles 9.8: the driver's output effect follows `main`). The value is taken from
+# MAIN_RETURN, so the expected list says what `main` returns instead of repeating it.
+MAIN_RETURN = 0
+MAIN_SOURCE_TAIL = f"\n    return {MAIN_RETURN}\n}}\n"
+MAIN_WRITTEN = str(MAIN_RETURN)
 
 
 def make_function(rng: random.Random, j: int):
@@ -234,8 +243,8 @@ def make_arms_program(rng: random.Random, k: int):
             body.append(f"    println('arms{j} +{dk}: {{}} {{}}'->format<x{v}, v{v}>)")
             r, c, printed = sim(ENV_VALUE + dk, x, start)
             expected += printed + [f"arms{j} +{dk}: {r} {c}"]
-    source = f"import {{ get_env }} from env\n\n" + "\n".join(functions) + "func main() => int sync {\n" + "\n".join(body) + "\n    return 0\n}\n"
-    return source, expected
+    source = f"import {{ get_env }} from env\n\n" + "\n".join(functions) + "func main() => int sync {\n" + "\n".join(body) + MAIN_SOURCE_TAIL
+    return source, expected + [MAIN_WRITTEN]
 
 
 def make_program(rng: random.Random, k: int):
@@ -265,8 +274,8 @@ def make_program(rng: random.Random, k: int):
             body.append(f"    println('line{j} from {start}: {{}} {{}}'->format<x{v}, v{v}>)")
             r, c = sim(start)
             expected.append(f"line{j} from {start}: {r} {c}")
-    source = "\n".join(functions) + "func main() => int sync {\n" + "\n".join(body) + "\n    return 0\n}\n"
-    return source, expected
+    source = "\n".join(functions) + "func main() => int sync {\n" + "\n".join(body) + MAIN_SOURCE_TAIL
+    return source, expected + [MAIN_WRITTEN]
 
 
 def main() -> int:
