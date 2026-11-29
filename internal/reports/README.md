@@ -5,7 +5,7 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：326 页（`<日期>-<主题>.cn.md`）
+## 索引：327 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
@@ -76,6 +76,7 @@
 | 2026-11-29 | [`2026-11-29-the-three-reds-worth-judging.cn`](2026-11-29-the-three-reds-worth-judging.cn.md) — 三条红各自的读数：drop_print 的那次 `erase`、grad_loop_collect 的块数、C 里最像真缺陷的五条 |
 | 2026-11-29 | [`2026-11-29-the-whole-tree-in-one-reading.cn`](2026-11-29-the-whole-tree-in-one-reading.cn.md) — 全树一份读数：`--tier all` 的名字表（2026-11-29） |
 | 2026-11-29 | [`2026-11-29-three-lists-two-unread-checks.cn`](2026-11-29-three-lists-two-unread-checks.cn.md) — 三个名单、两个没人读的检查：生成物的过期由谁喊 |
+| 2026-11-29 | [`2026-11-29-three-readings-that-say-there-is-no-gpu.cn`](2026-11-29-three-readings-that-say-there-is-no-gpu.cn.md) — 三个各自都会答话的读数：一台 8 卡机器怎么读成「没有 GPU」 |
 | 2026-11-29 | [`2026-11-29-two-reds-two-walls.cn`](2026-11-29-two-reds-two-walls.cn.md) — 两条红、两堵墙：`transpose_loop_escape` 的最后两条在尖上卡在哪 |
 | 2026-11-29 | [`2026-11-29-two-unblown-holes-driven.cn`](2026-11-29-two-unblown-holes-driven.cn.md) — 两个"未爆但有洞"的空跑证明：假红生成器，与放它过去的门 |
 | 2026-11-29 | [`2026-11-29-undecided-two.cn`](2026-11-29-undecided-two.cn.md) — 两条未定性的读数：`trans.pass_dump` 与 `trans.effect_trace` |
