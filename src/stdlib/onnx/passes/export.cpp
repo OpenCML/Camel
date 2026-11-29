@@ -652,13 +652,23 @@ collectRequests(const core::context::Context &ctx, GCGraph *root, const std::str
         const auto &program      = programOfGraph(ctx, root);
         const gc_node_ref_t call = callLeadingToRequest(program, root).value_or(*firstCall);
         const std::string callee = calleeNameOf(program, root, call);
+        // "Not inlined" is the inliner's reading, and it holds only when one ran: this pass may be
+        // the first of the pipeline, and then the call is the entry graph's own shape -- the
+        // program's root holds one call, and the request is written in the function it calls.
+        const std::string held =
+            ctx.passFact(kInlineReportFactKey)
+                ? std::format(
+                      "the entry graph still contains a call{} that was not inlined, so no "
+                      "onnx.export_model(fn, example, path) request is visible in it",
+                      callee.empty() ? std::string() : std::format(" to '{}'", callee))
+                : std::format(
+                      "the entry graph is a call{} and holds no request: the "
+                      "onnx.export_model(fn, example, path) request is written in a function the "
+                      "entry graph only calls, and this pass reads the entry graph it is handed",
+                      callee.empty() ? std::string() : std::format(" to '{}'", callee));
         throw Refusal{
             originNear(root->view(), call),
-            std::format(
-                "the entry graph still contains a call{} that was not inlined, so no "
-                "onnx.export_model(fn, example, path) request is visible in it; {}",
-                callee.empty() ? std::string() : std::format(" to '{}'", callee),
-                explainCallLeft(ctx, root, call))};
+            std::format("{}; {}", held, explainCallLeft(ctx, root, call))};
     }
     return requests;
 }
@@ -782,7 +792,16 @@ OnnxExportPass::apply(const camel::runtime::Program *program, std::ostream &os) 
             options.trace     = trace_;
             options.dump      = dump_;
             options.prepStats = prepStats_;
-            options.target    = target_;
+            // `target` empty is the declaration's "not given", and "not given" must leave the
+            // export's own default alone: that default is the runtime the operator form writes
+            // for, and the target decides more than the capability check -- an f64 transposed
+            // product is written as Gemm/Einsum for `onnxruntime-cpu` and as MatMul beside a
+            // Transpose for no target, which that runtime fuses into an operator only float has a
+            // kernel for. Assigning it unconditionally also discarded the `target` a request
+            // named. `target=none` is how the check is switched off.
+            if (!target_.empty()) {
+                options.target = target_;
+            }
             return options;
         };
         // What is exported is declared in the program, by the export_model call itself, and the

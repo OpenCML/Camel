@@ -899,7 +899,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "pass_export_bytes_same"
-desc = "Two doors into one translation: the same function exported by the pipeline `std::macro std::opt onnx::export_model` and saved from inside a program by `model`+`save`. Both write a model file and the two files must be byte for byte the same -- the entries share one mapping table and one set of refusals, so which door a caller comes through cannot decide what the model is. A second table, or a rule applied on one path only, turns this red first."
+desc = "Two doors into one translation, seven times -- `export_minimal`, `export_fold`, `export_dynamic_recursion`, `export_var_compound`, `export_var_local` and `export_float_array` (each with the companion case that saves its function through the operator) and `export_train_step` (whose operator door is the program's own `export_model` request): the same function exported by the pipeline `std::macro std::opt onnx::export_model` and through that door. Both write a model file and the two files must be byte for byte the same -- the entries share one mapping table and one set of refusals, so which door a caller comes through cannot decide what the model is. A second table, or a rule applied on one path only, turns this red first."
 kind = "behavior"
 tool = "python"
 case = "../../../cases/modules/onnx/pass_export.py"
@@ -925,6 +925,20 @@ expect_exit = 0
 expect_stdout_contains = ["export_fold.cml: pass: onnx.checker full_check ok", "export_train_step.cml: pass: onnx.checker full_check ok", "onnx::export_model equiv: PASS"]
 expect_output_not_contains = ["array_equal False"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+# A red of the host, named rather than waved: this entry compares twenty-six models by opening each
+# one on the ONNX Runtime of this machine, and two of them carry an operator that runtime's CPU
+# execution provider has no kernel for. The tree is not what fails -- `export_train_step_bn` and
+# `export_train_step_conv` assert the models those two programs write, and both are green.
+#
+# The mark is pinned to the first kernel, so it cannot outlive its reason: when ConvTranspose arrives
+# the failure becomes MaxUnpool, the pin stops matching and the run goes red asking for the second
+# kernel to be named in its turn (runner: `known failure changed its mind`).
+known_fail = true
+known_fail_owner = "the host's onnxruntime (its CPU execution provider's kernel table: no tree change adds a kernel)"
+known_fail_reason = "`NOT_IMPLEMENTED: Could not find an implementation for ConvTranspose(11)` from the ONNX Runtime this entry opens the exported models on"
+known_fail_msg = "Could not find an implementation for ConvTranspose"
+known_fail_note = "Readings on the gate host 2026-11-29, both doors: `export_train_step_bn.cml` stops at `ConvTranspose` on a float64 model (the provider implements it for float only) and `export_train_step_conv.cml` at `MaxUnpool`, which the CPU provider does not implement at all. `internal/reports/deleted-known-fail-marks-audit.md` recorded this red as the host's on 2026-11-26, when the entry was still aborting earlier, at `export_fold.cml`'s operator door (that leg and the pass's lost `target` are fixed)."
+known_fail_ends_when = { prints = "onnx::export_model equiv: PASS" }
 # CPU time, by the same rule and for the same reason as resnetbn_train_step_export above: this
 # case exports twenty-six programs and runs each on ONNX Runtime, so its CPU figure (user + system,
 # summed over its threads) is the work and the wall clock is the host's. Measured this plan in full
