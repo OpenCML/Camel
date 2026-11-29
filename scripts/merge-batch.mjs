@@ -12,6 +12,13 @@
  *   2. Merge each lane in turn as a real merge commit: the first parent is the tip the merge lands
  *      on, the second is the lane. A lane that does not merge textually is skipped and handed back
  *      to its owner to rebase; the seat never resolves a conflict.
+ *      Before anything is built, every file a lane adds (present at its tip, absent at its merge base
+ *      with the integration tip's first-parent line) must exist in the merged result. Git keeps a file deleted when an
+ *      earlier merge of the same lane was reverted on the way to the tip (the revert deleted the
+ *      files that merge added, and a later merge of the lane's newer tip sees "deleted on our side,
+ *      unchanged on theirs"), and a conflict resolved by taking the other side loses them the same
+ *      way. A file missing for either reason stops the tool, unless a later lane of the batch deletes
+ *      it on purpose; the report then names that lane.
  *   3. Build the result once, incrementally, running no plan. A tip that does not build stops every
  *      lane that rebases on it, which costs far more than one red test, and the build is the only
  *      thing checked here.
@@ -252,6 +259,60 @@ function mergeOne(lane, laneSha, intoName) {
 }
 
 let buildTimeout = 5400
+
+/**
+ * Stop the batch when a lane's added files are missing from the merged result. A lane's added files
+ * are those in `git diff --diff-filter=A <fork>...<lane>`, where the fork is the newest commit on the
+ * first-parent line of the integration tip the batch started from that the lane descends from. That is
+ * the merge base of the two for a lane never merged before; for a lane whose merge was reverted on the
+ * line it is the commit before that merge, so the files the reverted merge added still count as the
+ * lane's (the plain merge base would be the lane's earlier tip, and those files would count as already
+ * there). A file missing from the result is accepted only when the
+ * merge of a later lane in the batch deletes it, and that lane is named in the output. Anything else
+ * ends the tool before it builds or pushes.
+ */
+function checkAddedFilesPresent(baseSha, merged, laneShas) {
+    const tip = merged[merged.length - 1].sha
+    const line = git(['rev-list', '--first-parent', baseSha]).out.split('\n').filter(Boolean)
+    // Along the line, the commits the lane descends from form a suffix (older ones): find where it starts.
+    const forkOf = (laneSha) => {
+        const descends = (sha) => git(['merge-base', '--is-ancestor', sha, laneSha], { allowFailure: true }).code === 0
+        let low = 0
+        let high = line.length
+        while (low < high) {
+            const mid = (low + high) >> 1
+            if (descends(line[mid])) high = mid
+            else low = mid + 1
+        }
+        return low < line.length ? line[low] : git(['merge-base', baseSha, laneSha]).out
+    }
+    const deletedBy = (index, file) => {
+        for (let later = index + 1; later < merged.length; later += 1) {
+            const gone = git(['diff', '--name-only', '--diff-filter=D', `${merged[later].sha}^1`, merged[later].sha]).out.split('\n')
+            if (gone.includes(file)) return merged[later].lane.branch
+        }
+        return null
+    }
+    const problems = []
+    merged.forEach((one, index) => {
+        const added = git(['diff', '--name-only', '--diff-filter=A', `${forkOf(laneShas.get(one.lane))}...${laneShas.get(one.lane)}`]).out.split('\n').filter(Boolean)
+        const missing = []
+        for (const file of added) {
+            if (git(['cat-file', '-e', `${tip}:${file}`], { allowFailure: true }).code === 0) continue
+            const by = deletedBy(index, file)
+            if (by) process.stdout.write(`merge-batch: ${file}, added by ${one.lane.branch}, is deleted on purpose by ${by}\n`)
+            else missing.push(file)
+        }
+        if (missing.length > 0) problems.push(`  ${one.lane.branch}: ${missing.join(', ')}`)
+    })
+    if (problems.length > 0) {
+        fail(
+            2,
+            `files a lane adds are missing from the merged result, and no later lane of the batch deletes them:\n${problems.join('\n')}\n` +
+                'likely cause: an earlier merge of that lane was reverted on the seat branch (git keeps the files that merge added as deleted when the lane is merged again), or a conflict was resolved by taking the other side; nothing was built or pushed',
+        )
+    }
+}
 
 /**
  * The holder record camel-remote leaves in the seat when it exits 4 (`test/results/log/<run>/HELD`):
@@ -635,6 +696,7 @@ function main() {
         }
     }
     mergeAll(resolved, '')
+    if (merged.length > 0) checkAddedFilesPresent(baseSha, merged, new Map(resolved.map((one) => [one.lane, one.sha])))
 
     let buildSeconds = 0
     let builds = 0

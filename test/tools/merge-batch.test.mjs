@@ -765,6 +765,83 @@ check(
 
 fs.rmSync(readRoot, { recursive: true, force: true });
 
+// --- the files a lane adds must reach the merged result -----------------------------
+// Each scenario is its own remote. Reverting a lane's merge on integration and merging the lane's
+// newer tip leaves the files the first merge added deleted; the tool must stop and name them, and
+// must let a deletion by a later lane of the same batch through, naming that lane.
+function addedScenario(tag, prepare) {
+    const dir = path.join(root, `added-${tag}`);
+    const bare = path.join(dir, 'remote.git');
+    const work = path.join(dir, 'maker');
+    const seatDir = path.join(dir, 'seat');
+    execFileSync('git', ['init', '--quiet', '--bare', '--initial-branch=integration', bare]);
+    execFileSync('git', ['init', '--quiet', '--initial-branch=integration', work]);
+    identity(work);
+    git(work, ['remote', 'add', 'origin', bare]);
+    write(work, 'base.txt', 'base\n');
+    commit(work, 'integration tip');
+    const branches = prepare(work);
+    git(work, ['push', '--quiet', 'origin', '--all']);
+    execFileSync('git', ['clone', '--quiet', '-c', 'core.autocrlf=false', bare, seatDir]);
+    identity(seatDir);
+    for (const name of branches) git(seatDir, ['fetch', '--quiet', 'origin', `${name}:${name}`]);
+    fs.rmSync(buildLog, { force: true });
+    const laneArgs = branches.flatMap((name) => ['--lane', `${name}=adds files`]);
+    const result = spawnSync(process.execPath, [tool, '--seat', seatDir, ...laneArgs, '--build', `node "${buildStub}"`], { encoding: 'utf8' });
+    return {
+        status: result.status ?? -1,
+        out: `${result.stdout ?? ''}${result.stderr ?? ''}`,
+        built: fs.existsSync(buildLog),
+    };
+}
+function laneOn(work, name, from, files, note) {
+    git(work, ['checkout', '--quiet', '-b', name, from]);
+    for (const [rel, text] of Object.entries(files)) write(work, rel, text);
+    return commit(work, note);
+}
+
+const addedPlain = addedScenario('plain', (work) => {
+    laneOn(work, 'lane/adds', 'integration', { 'new.txt': 'new\n' }, 'add new.txt');
+    git(work, ['checkout', '--quiet', 'integration']);
+    return ['lane/adds'];
+});
+check('a lane that adds a file merges and passes the added-files check', addedPlain.status === 0 && addedPlain.out.includes('merged    1'), addedPlain.out);
+
+const addedReverted = addedScenario('reverted', (work) => {
+    const v1 = laneOn(work, 'lane/adds', 'integration', { 'new.txt': 'new\n' }, 'add new.txt');
+    git(work, ['checkout', '--quiet', 'integration']);
+    git(work, ['merge', '--quiet', '--no-ff', '-m', 'merge the lane', v1]);
+    git(work, ['revert', '--quiet', '--no-edit', '-m', '1', 'HEAD']);
+    git(work, ['checkout', '--quiet', 'lane/adds']);
+    write(work, 'newer.txt', 'newer\n');
+    commit(work, 'the lane goes on');
+    git(work, ['checkout', '--quiet', 'integration']);
+    return ['lane/adds'];
+});
+check(
+    'a lane merged again after its merge was reverted stops the tool before the build, naming the lane and the vanished file',
+    addedReverted.status === 2 &&
+        !addedReverted.built &&
+        addedReverted.out.includes('lane/adds: new.txt') &&
+        addedReverted.out.includes('reverted') &&
+        addedReverted.out.includes('nothing was built or pushed'),
+    addedReverted.out,
+);
+
+const addedDeleted = addedScenario('deleted', (work) => {
+    const a = laneOn(work, 'lane/adds', 'integration', { 'gone.txt': 'gone\n' }, 'add gone.txt');
+    git(work, ['checkout', '--quiet', '-b', 'lane/removes', a]);
+    git(work, ['rm', '--quiet', 'gone.txt']);
+    git(work, ['commit', '--quiet', '-m', 'delete gone.txt']);
+    git(work, ['checkout', '--quiet', 'integration']);
+    return ['lane/adds', 'lane/removes'];
+});
+check(
+    'a file a later lane of the batch deletes on purpose passes, and the report names that lane',
+    addedDeleted.status === 0 && addedDeleted.out.includes('gone.txt, added by lane/adds, is deleted on purpose by lane/removes'),
+    addedDeleted.out,
+);
+
 if (!process.env.KEEP_TMP) fs.rmSync(root, { recursive: true, force: true });
 
 const failed = checks.filter((one) => !one.holds);
