@@ -5,7 +5,7 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：343 页（`<日期>-<主题>.cn.md`）
+## 索引：342 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
@@ -52,7 +52,6 @@
 | 2026-11-29 | [`2026-11-29-grad-vmap-f-is-an-unmarked-honest-red.cn`](2026-11-29-grad-vmap-f-is-an-unmarked-honest-red.cn.md) — `compositions.grad_vmap_f` 是一条没标记的诚实红，不是缺陷 |
 | 2026-11-29 | [`2026-11-29-grammar-checkers-gone.cn`](2026-11-29-grammar-checkers-gone.cn.md) — 缺陷：两条 grammar 检查器随编辑器扩展一起离开仓库，调用方没跟（`tools.grammar.{files,tables}`） |
 | 2026-11-29 | [`2026-11-29-greedy-canonical-pairing-real-red.cn`](2026-11-29-greedy-canonical-pairing-real-red.cn.md) — `trans.spelling.canonical_pairing`：一条按旧前提写的真红（`graphs` 没被改名） |
-| 2026-11-29 | [`2026-11-29-jit-compile-first-cut.cn`](2026-11-29-jit-compile-first-cut.cn.md) — C8 第一刀：`#jit` 标签、`tiles::compile` 注释纠偏，与两处墙 |
 | 2026-11-29 | [`2026-11-29-kind-asked-for-shape-seven-sites.cn`](2026-11-29-kind-asked-for-shape-seven-sites.cn.md) — 只读审计：七处"用种类回答形状的问题"，同族、无读数支持所以不改 |
 | 2026-11-29 | [`2026-11-29-known-fail-by-owner.cn`](2026-11-29-known-fail-by-owner.cn.md) — `known_fail` 按 11-24 裁定分类：25 条、2 条无人、0 条缺结束条件 |
 | 2026-11-29 | [`2026-11-29-loop-carried-state.cn`](2026-11-29-loop-carried-state.cn.md) — 循环的携带值：`Loop` 交出的不是体写下的那个值 |
