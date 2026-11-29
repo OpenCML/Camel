@@ -6156,6 +6156,22 @@ refused rather than answered with a number that says nothing.
 
 - Example: `nodes(graph_of(func (x: int) => int { x + 1 }))`
 
+#### `nodes_before_edits`
+
+```camel
+nodes_before_edits: (d: Graph) => Node[]
+```
+
+The nodes the graph the draft was opened on had, in that graph's canonical order, as nodes of
+the draft: what a pass reads to pair neighbours by the order the program has, before its own
+edits move the draft's places. It is the order of the opened graph, not an order of the draft
+-- a draft has none (`nodes`) -- so a node an edit added is not in this answer: it is a node of
+the draft alone, and the opened program never had it. A node the opened graph had and an edit
+removed is refused rather than skipped, because half of that order is not an order a pairing
+reads from. Read before the first edit, the answer is the whole order.
+
+- Example: `len(nodes_before_edits(open(func (x: int) => int { x + 1 })))`
+
 #### `graphs`
 
 ```camel
