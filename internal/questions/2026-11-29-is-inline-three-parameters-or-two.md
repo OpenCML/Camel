@@ -57,7 +57,18 @@ NoMatchingFunction found for argument types: <> (Node?, (y: float) => float uses
 ## 四、影响面
 
 - 计划 `test/plans/probe/editview.plan.toml` 上这是**一条红**（`editview.sec2_log`），不是一族；同一计划的另外两个第 2 节例子（`sec2_fold`、`sec2_count`）与这一行无关。
-- 同一个三参写法还有**一个用例**：`test/cases/probe/editview_b/draft_handle_leaves.cml:18`（`inline(t, nodes(graph_of(subject))[0], answer)`），其计划 `test/plans/probe/editview_b.plan.toml` 也期待 `expect_exit = 0`。**我没有实跑这一条**，所以这里记成"待核"，不记成红。
+- 同一个三参写法还有**一个用例**：`test/cases/probe/editview_b/draft_handle_leaves.cml:18`（`inline(t, nodes(graph_of(subject))[0], answer)`），其计划 `test/plans/probe/editview_b.plan.toml` 也期待 `expect_exit = 0`。**它确实红了，但红的原因不是三参**：那个计划的 `case` 写的是 `../../probe/editview_b/…`，而这三个文件在 `test/cases/probe/editview_b/` 下（`test/probe/` 只剩 `refleak/`），于是运行器**根本没有打开文件**，`inline` 那一行没进语义检查：
+
+  ```
+  [FAIL] probe.editview_b.draft_handle_leaves
+      [INFO] expected exit 0, got exit 1
+      [stderr] Error: Cannot open file …/test/probe/editview_b/draft_handle_leaves.cml
+  [FAIL] probe.editview_b.escapes_accepted      （同一原因）
+  [PASS] probe.editview_b.design_view_min       ← 它期待 exit 1，"打不开文件"也给 1
+  [SUMMARY] total: 3, pass: 1, fail: 2
+  ```
+
+  ⇒ 这个计划是**两条因旧路径而红的用例 + 一条因同一原因而假绿的用例**，是另一件事（计划自己的 `case` 引用过期）；**三参问题在那里仍然没有被量到**。所以本页的影响面仍是**一条可判的红**（`editview.sec2_log`），那两条红另记。
 - 库里与测试里所有**跑绿**的 `inline` 调用都是两参（`test/cases/modules/graph_function/inline.cml` 的 `inline(sum, answer)`、`test/cases/modules/graph_function/commit_effect.cml` 的 `inline(at, announce)` 等）；三参只在设计页与从设计页抄下来的两个探针用例里出现。
 
 ## English
@@ -78,4 +89,4 @@ whose message template is `No matching function found for argument types: {0}.` 
 
 **Default until the author answers: (A).** Treat the page as the intent and the engine as the gap: do not change the case, the page or `src/stdlib/graph.cml`; leave the red visible and wait. The single question to answer is whether `inline` takes `args…`.
 
-**Scope.** One red in `test/plans/probe/editview.plan.toml` (`editview.sec2_log`), not a family. The same three-argument spelling also appears in one more probe, `test/cases/probe/editview_b/draft_handle_leaves.cml:18`, whose plan also expects `expect_exit = 0`; that one I did not run, so it is recorded as "to check", not as red. Every `inline` call that is green in the library and the tests uses two arguments.
+**Scope.** One red that can be judged in `test/plans/probe/editview.plan.toml` (`editview.sec2_log`), not a family. The same three-argument spelling also appears in one more probe, `test/cases/probe/editview_b/draft_handle_leaves.cml:18`, whose plan also expects `expect_exit = 0` -- and that one is red too, but for a different reason: the plan writes `case = "../../probe/editview_b/…"` while the three files live under `test/cases/probe/editview_b/` (`test/probe/` holds only `refleak/`), so the runner never opens the file (`Error: Cannot open file …/test/probe/editview_b/draft_handle_leaves.cml`) and the `inline` line never reaches the semantic check. That plan's run reads `[SUMMARY] total: 3, pass: 1, fail: 2`: two reds from the stale path, and `design_view_min` green only because "cannot open file" exits 1, which is what it expects. That is another defect (a plan's own case paths), recorded separately; the question on this page stays one judgeable red. Every `inline` call that is green in the library and the tests uses two arguments.
