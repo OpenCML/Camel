@@ -757,32 +757,41 @@ bool liftGraph(
         }
         return TupleType::create(std::move(lifted));
     };
-    // A tuple with no tangent space of its own whose members are not all alike: a member with a
-    // pair lifts to that pair, a member with none stays the value it is. This is the rule for a
+    // An aggregate with no tangent space of its own whose members are not all alike: a member with
+    // a pair lifts to that pair, a member with none stays the value it is. This is the rule for a
     // loop's state over a range -- `(int.., bool, float)`, whose accumulator is the derivative --
-    // and it is asked in three places that must agree: the fill that builds such a tuple, the join
-    // that stands for what the arms write, and the gate that forwards it. One function, three
-    // callers.
+    // and for a struct with a discrete field, `{w: float, n: int}`. The lifted form is one: a
+    // **tuple** of the member lifts, in the aggregate's own member order, so a struct's lift is not
+    // a struct (the lift is internal to the transformation, and a library-only concept gets no
+    // declaration in the type system) and a member read by name is read at its index
+    // (`StructType::findField`). It is asked in three places that must agree: the fill that builds
+    // such a value, the join that stands for what the arms write, and the gate that forwards it.
+    // One function, three callers.
     const auto mixedMemberTypeOf = [&pairOf](Type *valueType) -> Type * {
-        if (valueType == nullptr || valueType->code() != camel::core::type::TypeCode::Tuple) {
+        if (valueType == nullptr) {
             return nullptr;
         }
-        const auto *parts = static_cast<const TupleType *>(valueType);
-        std::vector<Type *> lifted;
-        lifted.reserve(parts->size());
-        size_t paired = 0;
-        for (size_t j = 0; j < parts->size(); ++j) {
-            TupleType *memberPair = pairOf(parts->typeAt(j));
-            paired                = paired + (memberPair != nullptr ? 1 : 0);
-            lifted.push_back(
-                memberPair != nullptr ? static_cast<Type *>(memberPair) : parts->typeAt(j));
+        const camel::core::type::TypeCode code = valueType->code();
+        if (code != camel::core::type::TypeCode::Tuple &&
+            code != camel::core::type::TypeCode::Struct) {
+            return nullptr;
         }
-        // "Not all alike" is the whole of the rule: a tuple whose members all have a pair is the
-        // pair of the tuple (`liftedShapeOf`), and one whose members have none is the value it is.
-        // Answering a lifted type here for either of those would be a second, disagreeing reading
-        // of a type the law already answers -- a struct of floats would come out as a tuple of
-        // pairs, which is the same type written the other way round and not the same value.
-        if (paired == 0 || paired == parts->size()) {
+        const size_t count = camel::core::aggregateSize(valueType);
+        std::vector<Type *> lifted;
+        lifted.reserve(count);
+        size_t paired = 0;
+        for (size_t j = 0; j < count; ++j) {
+            Type *memberType      = camel::core::aggregateElement(valueType, j);
+            TupleType *memberPair = pairOf(memberType);
+            paired                = paired + (memberPair != nullptr ? 1 : 0);
+            lifted.push_back(memberPair != nullptr ? static_cast<Type *>(memberPair) : memberType);
+        }
+        // "Not all alike" is the whole of the rule: an aggregate whose members all have a pair is
+        // the pair of the aggregate (`liftedShapeOf`), and one whose members have none is the value
+        // it is. Answering a lifted type here for either of those would be a second, disagreeing
+        // reading of a type the law already answers -- a struct of floats would come out as a tuple
+        // of pairs, which is the same type written the other way round and not the same value.
+        if (paired == 0 || paired == count) {
             return nullptr;
         }
         return TupleType::create(std::move(lifted));
@@ -1234,6 +1243,16 @@ bool liftGraph(
         // exactly what `split` cannot cut. A slot the payload does not list (it takes the
         // template's constant) is left out and its projection is copied as the projection it is.
         std::unordered_map<gc_node_ref_t, std::vector<gc_node_ref_t>> membersOfFill;
+        // For a struct lifted member by member (`mixedMemberTypeOf`), what each field of its fill
+        // is made of: the field's value node and its tangent node (invalid for a field with no
+        // tangent space), by field. A read of one field answers these two nodes and not a
+        // projection of the lifted tuple, whose pair for a float field holds the value and the
+        // tangent in one node -- a projection of it would make the value half read a tangent,
+        // which is what `split` cannot cut.
+        std::unordered_map<
+            gc_node_ref_t,
+            std::vector<std::pair<gc_node_ref_t, gc_node_ref_t>>>
+            fieldsOfStructFill;
         // The *tangent* of the member in each slot of the same fill, by slot (see `membersOfFill`):
         // the slot's tangent is the one its member node carries, and a slot the payload leaves to
         // the template has none. A tuple with no tangent space of its own cannot be projected for
@@ -2273,8 +2292,6 @@ bool liftGraph(
                 for (const rt::gc_slot_idx_t slot : fill->slots) {
                     fillSlots.push_back(static_cast<size_t>(slot));
                 }
-                const std::vector<std::byte> payload =
-                    rt::makeFillPayload(fill->fillKind, fillSlots);
                 const std::vector<gc_node_ref_t> &members = fill->values;
                 const auto norm                           = function.normInputsOf(ref);
                 // What this tuple becomes is `Lift<its type>` (`liftedShapeOf`), and the members a
@@ -2307,8 +2324,17 @@ bool liftGraph(
                 const Type *fillType = liftsByComponent           ? fillShape.type
                                        : mixedFillType != nullptr ? mixedFillType
                                                                   : node->dataType();
+                // A struct that lifts member by member is built as the tuple of its members' lifts
+                // (`mixedMemberTypeOf`), so the construction is a tuple's -- and it lists every
+                // field, because the struct template its slots would fall back to is not a value of
+                // that tuple type: a field the source leaves to its template (a constant) is listed
+                // here with the constant's own node.
+                const bool structToTuple =
+                    mixedFillType != nullptr &&
+                    node->dataType()->code() == camel::core::type::TypeCode::Struct;
                 std::vector<gc_node_ref_t> values;
                 std::vector<gc_node_ref_t> memberTangents;
+                std::vector<std::pair<gc_node_ref_t, gc_node_ref_t>> memberParts;
                 values.reserve(members.size());
                 memberTangents.reserve(members.size());
                 bool allCopied = true;
@@ -2327,6 +2353,9 @@ bool liftGraph(
                         const gc_node_ref_t plain = valueOf[member] != rt::kInvalidNodeRef
                                                         ? valueOf[member]
                                                         : copyOf[member];
+                        memberParts.emplace_back(
+                            plain,
+                            pairOf(memberType) != nullptr ? tangentOf[member] : rt::kInvalidNodeRef);
                         if (pairOf(memberType) == nullptr) {
                             // A member with no tangent space stays the value it is.
                             values.push_back(plain);
@@ -2366,14 +2395,62 @@ bool liftGraph(
                     // place, which is what a lift with no derivative for a shape owes its caller.
                     break;
                 }
+                if (structToTuple) {
+                    const size_t fields = camel::core::aggregateSize(node->dataType());
+                    std::vector<bool> listed(fields, false);
+                    for (const size_t slot : fillSlots) {
+                        if (slot < fields) {
+                            listed[slot] = true;
+                        }
+                    }
+                    const std::optional<slot_t> templateSlot =
+                        !norm.empty() && norm.front() < function.nodeCount()
+                            ? function.view().constantOf(norm.front())
+                            : std::nullopt;
+                    for (size_t field = 0; field < fields && allCopied; ++field) {
+                        if (listed[field]) {
+                            continue;
+                        }
+                        if (!templateSlot.has_value()) {
+                            allCopied = false;
+                            break;
+                        }
+                        Type *fieldType = camel::core::aggregateElement(node->dataType(), field);
+                        const gc_node_ref_t constant = draft.materializeStaticValue(
+                            camel::core::rtdata::fromSlot<const ::Struct *>(*templateSlot)
+                                ->slotAt(field),
+                            fieldType,
+                            rt::kGCNodeFlagConstant);
+                        const bool paired       = pairOf(fieldType) != nullptr;
+                        const gc_node_ref_t zero = paired ? zeroConstantFor(fieldType)
+                                                          : rt::kInvalidNodeRef;
+                        if (paired && zero == rt::kInvalidNodeRef) {
+                            allCopied = false;
+                            break;
+                        }
+                        values.push_back(paired ? liftedPair(fieldType, constant, zero) : constant);
+                        memberParts.emplace_back(constant, zero);
+                        memberTangents.push_back(zero);
+                        fillSlots.push_back(field);
+                    }
+                    if (!allCopied) {
+                        break;
+                    }
+                }
+                const std::vector<std::byte> payload = rt::makeFillPayload(
+                    structToTuple ? rt::GCFillKind::Tuple : fill->fillKind,
+                    fillSlots);
                 const bool typeIsTuple =
                     node->dataType() != nullptr &&
                     node->dataType()->code() == camel::core::type::TypeCode::Tuple;
                 const size_t arity = typeIsTuple
                                          ? static_cast<TupleType *>(node->dataType())->size()
+                                     : structToTuple
+                                         ? camel::core::aggregateSize(node->dataType())
                                          : members.size();
                 const gc_node_ref_t templateCopy =
-                    !norm.empty() && norm.front() < function.nodeCount() && copied[norm.front()]
+                    !structToTuple && !norm.empty() && norm.front() < function.nodeCount() &&
+                            copied[norm.front()]
                         ? copyOf[norm.front()]
                         : rt::kInvalidNodeRef;
                 const gc_node_ref_t made = draft.addFillNode(const_cast<Type *>(fillType), payload);
@@ -2391,6 +2468,17 @@ bool liftGraph(
                 copyOf[ref] = made;
                 copied[ref] = true;
                 ++copiedKinds;
+                if (structToTuple) {
+                    std::vector<std::pair<gc_node_ref_t, gc_node_ref_t>> byField(
+                        arity,
+                        {rt::kInvalidNodeRef, rt::kInvalidNodeRef});
+                    for (size_t i = 0; i < fillSlots.size() && i < memberParts.size(); ++i) {
+                        if (fillSlots[i] < arity) {
+                            byField[fillSlots[i]] = memberParts[i];
+                        }
+                    }
+                    fieldsOfStructFill[made] = std::move(byField);
+                }
                 // A projection of this tuple is its member's half, not an index into a tuple built
                 // for readers who want the whole thing (see `membersOfFill`).
                 if (typeIsTuple) {
@@ -2506,6 +2594,42 @@ bool liftGraph(
                     tupleFace != nullptr ? const_cast<Type *>(tupleFace->dataType()) : nullptr);
                 const gc_node_ref_t source =
                     valueOf[tuple] != rt::kInvalidNodeRef ? valueOf[tuple] : copyOf[tuple];
+                // A struct with a discrete member has no tangent space, and the lift carries it as
+                // the tuple of its members' lifts (`mixedMemberTypeOf`), in the struct's field
+                // order. Such a value is read by the field's **index** in the original struct type:
+                // the lifted value has no names. Which form the copy has is read off the copy, not
+                // guessed from the original's type, because a struct that arrives as a parameter or
+                // a call's result is carried as it is and is read by name. The struct has a gradient
+                // type of its own (the fields that have one), so `liftedShapeOf` calls it a pair;
+                // the lifted value is not that pair and is read as the aggregate with no shape of
+                // its own below.
+                std::optional<size_t> liftedField;
+                if (keyed && tupleFace != nullptr && tupleFace->dataType() != nullptr &&
+                    tupleFace->dataType()->code() == camel::core::type::TypeCode::Struct) {
+                    Type *liftedStruct =
+                        mixedMemberTypeOf(const_cast<Type *>(tupleFace->dataType()));
+                    if (liftedStruct != nullptr) {
+                        // A join's type is written when its branch is closed, after the walk, and
+                        // from this same answer (`mixedMemberTypeOf` of the join's type), so a join
+                        // of such a struct is the lifted tuple whatever its node says now.
+                        if (tupleFace->kind == rt::GCNodeKind::Join ||
+                            draft.node(copyOf[tuple])->header.dataType == liftedStruct) {
+                            liftedField = static_cast<const camel::core::type::StructType *>(
+                                              tupleFace->dataType())
+                                              ->findField(read->key);
+                            if (!liftedField.has_value()) {
+                                break;
+                            }
+                        }
+                    }
+                }
+                // The member read the walk writes, at the type it is given: by index into the
+                // lifted tuple, or by the key / place the original wrote.
+                const auto addMemberRead = [&](Type *type) {
+                    return liftedField.has_value() ? draft.addAccsNode(type, *liftedField)
+                           : keyed                 ? draft.addAccsNode(type, read->key)
+                                                   : draft.addAccsNode(type, read->place);
+                };
                 // The value of a loop with several states (or with collection slots) is a tuple
                 // with one lifted member per state -- a pair for a state that has a tangent space,
                 // the value itself for one that has none (`liftedLoopValueType`) -- and not the
@@ -2548,7 +2672,20 @@ bool liftGraph(
                         break;
                     }
                 }
-                if (aggregate.type == nullptr) {
+                if (liftedField.has_value()) {
+                    if (const auto fields = fieldsOfStructFill.find(copyOf[tuple]);
+                        fields != fieldsOfStructFill.end() && *liftedField < fields->second.size() &&
+                        fields->second[*liftedField].first != rt::kInvalidNodeRef) {
+                        const auto &[fieldValue, fieldTangent] = fields->second[*liftedField];
+                        copyOf[ref]                            = fieldValue;
+                        valueOf[ref]                           = fieldValue;
+                        tangentOf[ref]                         = fieldTangent;
+                        copied[ref]                            = true;
+                        ++copiedKinds;
+                        break;
+                    }
+                }
+                if (aggregate.type == nullptr || liftedField.has_value()) {
                     // An aggregate with no lifted shape *of its own* -- a loop's value whose state
                     // carries an iterator, `(int.., bool, float)` -- is still carried member by
                     // member (`liftedLoopValueType`): a member with a pair is that pair, and a
@@ -2556,10 +2693,17 @@ bool liftGraph(
                     // an aggregate is a projection **of its lifted value**, at the member's own
                     // lifted shape -- and a member that does not lift is the projection it is.
                     // Refusing was refusing the loop's own escape.
-                    const LiftedShape memberShape = liftedShapeOf(node->dataType());
+                    // A member of a struct lifted by member is a pair exactly when `mixedMemberTypeOf`
+                    // made it one -- `pairOf`, the same question -- and not when the user-facing
+                    // gradient type has a slot for it (an `int` has one, and the lifted tuple
+                    // keeps the `int` as it is).
+                    LiftedShape memberShape = liftedShapeOf(node->dataType());
+                    if (liftedField.has_value()) {
+                        TupleType *memberPair = pairOf(node->dataType());
+                        memberShape           = LiftedShape{memberPair, memberPair != nullptr};
+                    }
                     if (memberShape.type != nullptr) {
-                        copyOf[ref] = keyed ? draft.addAccsNode(memberShape.type, read->key)
-                                            : draft.addAccsNode(memberShape.type, read->place);
+                        copyOf[ref] = addMemberRead(memberShape.type);
                         draft.setNormInputs(
                             copyOf[ref],
                             std::span<const gc_node_ref_t>(&source, 1));
@@ -2581,8 +2725,7 @@ bool liftGraph(
                             valueOf[ref] = copyOf[ref];
                         }
                     } else if (node->dataType() != nullptr) {
-                        copyOf[ref] = keyed ? draft.addAccsNode(node->dataType(), read->key)
-                                            : draft.addAccsNode(node->dataType(), read->place);
+                        copyOf[ref] = addMemberRead(node->dataType());
                         draft.setNormInputs(
                             copyOf[ref],
                             std::span<const gc_node_ref_t>(&source, 1));

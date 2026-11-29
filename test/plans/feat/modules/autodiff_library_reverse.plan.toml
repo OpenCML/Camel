@@ -235,11 +235,24 @@ timeout_ms = 20000
 
 [[tests]]
 name = "autodiff.refusal_names_the_step"
-desc = "`loops/discrete_struct_field.cml` under the library: a struct with an `int` field, whose member read the lift carries no tangent for. The refusal names the operator that stopped the walk and the input it could not make a tangent for, where it used to say only that the function has no forward transform. The engine answers this program (80); the refusal is the open item, and its text is what is pinned."
+desc = "The row take of `array_take_grad.cml` under the library: the index array is an `int[3]` cast of a literal, which the lift carries no value for. The refusal names the operator that stopped the walk and the input it could not make a lifted form for, where it used to say only that the function has no forward transform. The engine answers this program ([7.0, 0.0, 3.0, 0.0, 0.0]); the refusal is the open item, and its text is what is pinned."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/library_names_the_step_it_gave_up_on.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 1
-expect_stderr_contains = ["jvp cannot differentiate through the operator `:op/mul_d` that reads a value the lift could not make", "`:op/access_key` of type float (made, with no tangent)"]
+expect_stderr_contains = ["jvp cannot differentiate through the operator `:op/idx_take` that reads a value the lift could not make", "`:op/cast` of type int[3] (not made)"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.struct_discrete_member"
+desc = "A struct with an `int` field (`{w: float, n: int}`) under the library's `grad`, against the engine's and against central differences. The struct has no tangent space as a whole, and the lift carries it as the tuple of its members' lifts in the struct's field order -- the float field its (value, tangent) pair, the integer field as it is -- and a member read by name is read at the field's index in the original struct type. Three places a value of that shape is built and read: one function (`loops/discrete_struct_field.cml`'s program, gradient 80), a struct whose float member is an array under non-uniform weights 1, 2, 3 (`[4.0, 24.0, 48.0]`), and a struct built and read in each round of a loop whose state also holds an `int` (17.75 at 0.5, central difference 17.75). A struct built in the arms of a branch is lifted the same way, and the cut of a branch is the refusal that stops it (`split` copies straight-line bodies)."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_struct_discrete_member.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["scalar library=80.0 engine=80.0", "array library=[4.0, 24.0, 48.0] engine=[4.0, 24.0, 48.0]", "rounds library=17.75 engine=17.75", "struct_discrete_member all_same=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
