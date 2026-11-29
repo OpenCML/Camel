@@ -1,0 +1,80 @@
+// The reductions and the product of a layer in `f32` with every shape left open, library against
+// engine. The benchmark networks are `f32[...]` throughout; the cotangent laws of the lane sum, the
+// lane mean and the whole mean used to be written with `float` constants (`full(extents, 1.0)`,
+// `float(extent_product(..))`), so an `f32` cotangent met a `float` factor, no instance of the law
+// fit, and the walk reported it as a parameter whose shape the type does not state -- which the
+// type did not need to, because the shapes are operands the forward half wrote.
+//
+// Both sides compute in `f32`, so the agreement is to rounding, not exact: the squared gap of each
+// pair is below 1e-10. Seeds are non-uniform and no shape is square.
+//
+//     camel test/cases/compile/transforms/open_shape_f32_gradient.cml
+import { with_grad } from autodiff
+import { matmul, mean, reshape, sum } from tensor
+import { vjp } from vjp
+
+/// The squared distance between two tensors of one shape, as a `float`.
+func gap(a: f32[...], b: f32[...]) => float {
+    return float(sum((a - b) * (a - b)))
+}
+
+func layer(x: f32[...], w: f32[...], b: f32[...]) => f32 {
+    return mean(matmul(x, w) + b)
+}
+
+with <x: f32[...]>
+func layer_x(w: f32[...], b: f32[...]) => f32 {
+    return mean(matmul(x, w) + b)
+}
+
+with <w: f32[...]>
+func layer_w(x: f32[...], b: f32[...]) => f32 {
+    return mean(matmul(x, w) + b)
+}
+
+with <b: f32[...]>
+func layer_b(x: f32[...], w: f32[...]) => f32 {
+    return mean(matmul(x, w) + b)
+}
+
+func lane_sum(x: f32[...], s: f32[...]) => f32 {
+    return sum(sum<1, false>(x) * s)
+}
+
+with <x: f32[...]>
+func lane_sum_x(s: f32[...]) => f32 {
+    return sum(sum<1, false>(x) * s)
+}
+
+func lane_mean(x: f32[...], s: f32[...]) => f32 {
+    return sum(mean<1, false>(x) * s)
+}
+
+with <x: f32[...]>
+func lane_mean_x(s: f32[...]) => f32 {
+    return sum(mean<1, false>(x) * s)
+}
+
+func main() sync {
+    let x = reshape<[2, 3]>([1.0, 2.0, -1.0, 0.5, -3.0, 2.0] as f32[])
+    let w = reshape<[3, 4]>([0.3, -0.2, 0.1, 0.5, 0.05, 0.4, -0.3, 0.2, 0.2, 0.1, 0.25, -0.6] as f32[])
+    let b = [0.1, -0.4, 0.25, 0.0] as f32[]
+    let s = [3.0, -0.5] as f32[]
+
+    let (_, pullback) = vjp(layer)(x, w, b)
+    let (cx, cw, cb) = pullback(f32(1.0))
+    let (_, ex) = with_grad(layer_x)<x>(w, b)
+    let (_, ew) = with_grad(layer_w)<w>(x, b)
+    let (_, eb) = with_grad(layer_b)<b>(x, w)
+    `f32 mean_layer agree={}`->format<gap(cx, ex) + gap(cw, ew) + gap(cb, eb) < 0.0000000001>->println
+
+    let (_, sum_pullback) = vjp(lane_sum)(x, s)
+    let (sx, _) = sum_pullback(f32(1.0))
+    let (_, esx) = with_grad(lane_sum_x)<x>(s)
+    `f32 lane_sum agree={}`->format<gap(sx, esx) < 0.0000000001>->println
+
+    let (_, mean_pullback) = vjp(lane_mean)(x, s)
+    let (mx, _) = mean_pullback(f32(1.0))
+    let (_, emx) = with_grad(lane_mean_x)<x>(s)
+    `f32 lane_mean agree={}`->format<gap(mx, emx) < 0.0000000001>->println
+}

@@ -1166,6 +1166,59 @@ bool buildTransposeMember(
             const auto deliver = [&](gc_node_ref_t target, gc_node_ref_t node, gc_node_ref_t from) {
                 deliverCotangent(walkCtx, arm, target, node, from);
             };
+            // Whether a cotangent landing on `target` is one this arm can pass on: the value is a
+            // stop of the arm, or is computed from one, or from a value outside the arm's region
+            // that the member answers for. A port of the arm's own region that is no stop is a
+            // value of the round -- the iterated element, a taped residual's carrier -- and a
+            // value computed from those and constants alone is a number the arm reads, so a law
+            // that answers it would ask for the operand beside it that only a tangent has (the
+            // same question `reachesAParticipant` answers for the top of the graph, where the
+            // receivers are the parameters instead of the stops). Ports of an enclosing region are
+            // left as the walk has always read them: reached.
+            std::vector<int8_t> receiverReach(nodeCount, -1);
+            std::function<bool(gc_node_ref_t)> reachesAReceiver =
+                [&](gc_node_ref_t target) -> bool {
+                if (target >= nodeCount) {
+                    return true;
+                }
+                if (receiverReach[target] >= 0) {
+                    return receiverReach[target] != 0;
+                }
+                receiverReach[target]              = 0;
+                bool reach                         = false;
+                const camel::runtime::GCNode *node = function->node(target);
+                if (node != nullptr) {
+                    if (node->kind == rt::GCNodeKind::Port) {
+                        if (std::find(stops.begin(), stops.end(), target) != stops.end()) {
+                            reach = true;
+                        } else if (const auto own = oldRegion != 0
+                                                                 ? function->regionPorts(oldRegion)
+                                                                 : decltype(function->regionPorts(1)){};
+                                   std::find(own.begin(), own.end(), target) != own.end()) {
+                            reach = false;
+                        } else {
+                            reach = wantsCotangent(target);
+                        }
+                    } else if (node->kind != rt::GCNodeKind::Data) {
+                        for (const gc_node_ref_t input : function->normInputsOf(target)) {
+                            if (reachesAReceiver(input)) {
+                                reach = true;
+                                break;
+                            }
+                        }
+                        if (!reach) {
+                            for (const gc_node_ref_t input : function->withInputsOf(target)) {
+                                if (reachesAReceiver(input)) {
+                                    reach = true;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+                receiverReach[target] = reach ? 1 : 0;
+                return reach;
+            };
             for (const ArmSeed &seed : seeds) {
                 if (seed.at != rt::kInvalidNodeRef) {
                     addLocal(seed.at, seed.cotangent);
@@ -1900,6 +1953,9 @@ bool buildTransposeMember(
                         // right side answers one name" is not what the reader did. Recorded as the
                         // zero it is, the same way the caller's walk treats such an operand.
                         noteZero(inputs[i], ref);
+                        continue;
+                    }
+                    if (!reachesAReceiver(inputs[i])) {
                         continue;
                     }
                     std::string why;
@@ -3948,6 +4004,9 @@ bool buildTransposeMember(
                     if (slot == rt::kInvalidNodeRef && seed == rt::kInvalidNodeRef &&
                         stateCotangentTypes[i] != nullptr) {
                         seed = zeroOfType(stateCotangentTypes[i], stateCotangentTypes[i]);
+                        if (seed == rt::kInvalidNodeRef) {
+                            seed = zeroOfOpenRankSum(draft, stateCotangentTypes[i]);
+                        }
                     }
                     loopNorm.push_back(seed);
                 }
@@ -3963,6 +4022,11 @@ bool buildTransposeMember(
                         zeroOfSpaceOf(draft, componentType, rt::kInvalidNodeRef);
                     if (componentZero == rt::kInvalidNodeRef && componentType != nullptr) {
                         componentZero = zeroOfType(componentType, componentType);
+                        if (componentZero == rt::kInvalidNodeRef) {
+                            // A sum carried across the rounds starts at the rank-zero zero when
+                            // the type states no rank: its shape is what the rounds contribute.
+                            componentZero = zeroOfOpenRankSum(draft, componentType);
+                        }
                     }
                     loopNorm.push_back(componentZero);
                 }
