@@ -3916,7 +3916,8 @@ bool liftGraph(
         const rt::GCNode *exitSource = nodeOf(function, oldValue);
         const bool exitIsApplication =
             exitSource != nullptr &&
-            (exitSource->kind == rt::GCNodeKind::Call || exitSource->kind == rt::GCNodeKind::Func);
+            (exitSource->kind == rt::GCNodeKind::Call || exitSource->kind == rt::GCNodeKind::Func ||
+             implCalleeAt.contains(oldValue));
         const bool hydrateExitPair = alreadyLifted && exitIsApplication &&
                                      valueOf[oldValue] != rt::kInvalidNodeRef &&
                                      tangentOf[oldValue] != rt::kInvalidNodeRef;
