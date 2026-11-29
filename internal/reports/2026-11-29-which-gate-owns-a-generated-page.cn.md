@@ -1,6 +1,7 @@
 # 一张生成页的门在哪一层：三张页、三种口径
 
 > 只读判断，2026-11-29，车道 `lane/each-region-live` 尖 `b1d0a7eca3`。不改脚本、不加门：结论给决策者，实施归元层。
+> 全表在 `2026-11-29-every-generated-artifact-and-its-gate.cn.md`（树里 11 类生成产物各挂在哪一层）；本页是诊断页那一条的细节。
 > 起因：`docs/diagnostics.md` 在 `8f4f068885` 上写着 332 个码，而 `registry.tsv` 已是 333（缺 `LoweringNotImplemented`），合并门没响。
 
 ## 结论：三张页一行一张
