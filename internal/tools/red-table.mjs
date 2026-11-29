@@ -232,8 +232,13 @@ const runs = [];              // { id, at, rev, dirty, stems:Set, failed:Set("pl
 const xfailLatest = new Map();
 let failCaseCount = 0;
 for (const root of logRoots) {
-  for (const id of readdirSync(root)) {
-    if (!statSync(join(root, id)).isDirectory()) continue;
+  // A run directory can be removed while it is being read (the runner keeps a bounded number of
+  // them and removes the oldest when a new run starts), so a run that vanishes mid-read is skipped
+  // as a run that is no longer there, not raised as an error of this table.
+  for (const entry of readdirSync(root, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const id = entry.name;
+    try {
     const runJson = join(root, id, 'run.json');
     if (!existsSync(runJson)) continue;
     const run = readJson(runJson);
@@ -281,6 +286,10 @@ for (const root of logRoots) {
       }
     }
     runs.push({ id, at: run.started_at ?? '', rev: run.revision ?? '', dirty: !!run.dirty, stems, failed, why, planPathOfRun, tier: run.tier ?? '', jobs: Number.isInteger(run.jobs) ? run.jobs : null });
+    } catch (error) {
+      if (error?.code === 'ENOENT') continue;
+      throw error;
+    }
   }
 }
 runs.sort((a, b) => (b.at ?? '').localeCompare(a.at ?? ''));
