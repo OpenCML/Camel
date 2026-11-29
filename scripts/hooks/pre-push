@@ -454,5 +454,5 @@ if [ -n "$develop_local" ]; then
     fi
 fi
 
-echo "pre-push: $develop_push from the merge worktree ($top): allowed"
+echo "pre-push: $develop_push from the merge worktree ($top): allowed" >&2
 exit 0
