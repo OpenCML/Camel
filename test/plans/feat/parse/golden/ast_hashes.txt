@@ -1912,7 +1912,7 @@ a2f555691d040704 ok test/cases/compile/tagged/err_match_missing.cml
 37fbd3fcf8be3ca8 ok test/cases/compile/tagged/err_nesting.cml
 a16fb4d6fdc7aa34 ok test/cases/compile/tagged/err_null_left.cml
 17ee2c155137d7a7 ok test/cases/compile/tagged/err_nullable_argument_generic.cml
-55a7005cb7f20099 ok test/cases/compile/tagged/err_nullable_argument_shaped.cml
+be576fb90ec8587d ok test/cases/compile/tagged/err_nullable_argument_shaped.cml
 5b9526fc3f8cb105 ok test/cases/compile/tagged/err_optional_operand.cml
 438eb2b51747d33d ok test/cases/compile/tagged/err_plain_left.cml
 bdff9e3f246ee57b ok test/cases/compile/tagged/err_plain_use.cml
