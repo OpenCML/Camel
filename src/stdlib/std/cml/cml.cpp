@@ -3069,8 +3069,16 @@ class CmlPrinter {
             // 5 vertices and 0 regions on the right, and the round trip stopped being an
             // isomorphism. The rule is the graph's own: a region in the graph is printed.
             const camel::runtime::GCNodeKind region = node->kind;
+            // An `if` statement arrives here as a JOIN and not as a BRCH: `processNode` returns on
+            // the BRCH at the top of this function, and the branch is written by
+            // `expression(join)`. Naming only `Loop` and `Brch` therefore dropped a statement `if`
+            // whose value nothing reads -- arms and all -- and the printed program was accepted,
+            // because dropping it changes no value anything answers. `trans/cml/unused_if.cml`
+            // pins the statement form, and `consistency/unused_fallible/if_arms.cml` is the
+            // program whose body lost three of its four `if` statements this way.
             if (region == camel::runtime::GCNodeKind::Loop ||
-                region == camel::runtime::GCNodeKind::Brch) {
+                region == camel::runtime::GCNodeKind::Brch ||
+                region == camel::runtime::GCNodeKind::Join) {
                 // A region the block yields is the block's value, and nothing in the graph reads it
                 // here: the exit gate hands it on, which is why its reader count is no help. The
                 // statement form would drop that value, so the region is left to the caller, which
@@ -3080,9 +3088,10 @@ class CmlPrinter {
                 if (handsBlockValue(ref, tail, node)) {
                     return;
                 }
-                // The statement form the source writes: `loop ... do ...` / `if ... then ...`. A
-                // JOIN is not written here -- it is the branch's merge point and `expression` of
-                // the BRCH already writes it.
+                // The statement form the source writes: `loop ... do ...` / `if ... then ...`.
+                // The JOIN is written here and only here: it is the branch's merge point, and
+                // `expression(join)` is what spells `if ... then ...` -- the BRCH never reaches
+                // this function (it returns at the top) and so writes nothing of the statement.
                 branchAsStatement_     = true;
                 const std::string text = expression(ref).text;
                 branchAsStatement_     = false;
