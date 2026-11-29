@@ -127,12 +127,10 @@ size_t rewriteGraph(RuntimeGraphDraftSession &session, GCGraph *owner, bool summ
         const gc_node_ref_t produced = body.draftIdOfSourceRef(view.nextState());
         ASSERT(produced != kInvalidNodeRef, "A LOOP body's result is not in its draft.");
         std::vector<gc_node_ref_t> values;
-        std::vector<size_t> slots;
         for (size_t j = 0; j < k; ++j) {
             values.push_back(
                 k == 1 ? produced
                        : addAccs(transaction, produced, stateTypes[j], static_cast<uint32_t>(j)));
-            slots.push_back(j);
         }
         const gc_node_ref_t slot0 = values.front();
         const gc_node_ref_t slot1 = increments
@@ -144,9 +142,7 @@ size_t rewriteGraph(RuntimeGraphDraftSession &session, GCGraph *owner, bool summ
                                                   slot0, addInt(transaction, 1)})
                                         : slot0;
         values.push_back(slot0);
-        slots.push_back(k);
         values.push_back(slot1);
-        slots.push_back(k + 1);
 
         std::vector<Type *> bodyComponents = stateTypes;
         bodyComponents.push_back(elem);
@@ -156,11 +152,7 @@ size_t rewriteGraph(RuntimeGraphDraftSession &session, GCGraph *owner, bool summ
         const gc_node_ref_t source = body.materializeStaticValue(
             camel::core::rtdata::toSlot<camel::core::rtdata::Object *>(empty),
             bodyType);
-        const gc_node_ref_t fill = body.addFillNode(
-            bodyType,
-            camel::runtime::makeFillPayload(camel::runtime::GCFillKind::Tuple, slots));
-        body.setNormInputs(fill, std::span<const gc_node_ref_t>(&source, 1));
-        body.setWithInputs(fill, values);
+        const gc_node_ref_t fill = body.addFillCall(bodyType, source, values);
         body.setNodeOrigin(fill, origin);
         body.setInsertRegion(0);
         // The result of the body is the node's first With input.
