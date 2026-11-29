@@ -42,6 +42,6 @@ func main() sync {
     let l2 = with_grad(loss)<m>(y)
     println(`value={}`->format<l.0>)
     println(`grad={}`->format<l.1.w>)
-    let off = abs(e.0 - l.0) + gap(e.1.w, l.1.w) + abs(e2.0 - l2.0) + gap(e2.1.w, l2.1.w)
-    println(`data_dependent_loop all_same={}`->format<off == 0.0>)
+    let same = e.0 == l.0 && e2.0 == l2.0 && gap(e.1.w, l.1.w) == 0.0 && gap(e2.1.w, l2.1.w) == 0.0
+    println(`data_dependent_loop all_same={}`->format<same>)
 }
