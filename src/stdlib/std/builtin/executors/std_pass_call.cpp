@@ -12,6 +12,8 @@
 #include "camel/execute/pass/params.h"
 #include "camel/runtime/program.h"
 
+#include <cstdio>
+#include <cstdlib>
 #include <iostream>
 
 using namespace camel::core::error;
@@ -128,9 +130,11 @@ slot_t __pass_order__(ArgsView &, ArgsView &norm, Context &ctx) {
     return applyPassToFunctionValue(norm, ctx);
 }
 
-/// The seven URIs, in one place: the map below and the traits both read it, so the two cannot name
-/// different passes. These are the operators' URIs (`#op('std:cxx::cse')`), not the source names a
-/// pipeline writes (`std::cxx::cse`); the declaration is what connects the two.
+/// The seven passes a program may call as a function, written once so this file can say which
+/// operators its executors answer for. It is not the list of every pass: the table is that list,
+/// through `OperatorTable::passKernelOperators()`, and the table also holds passes this file has no
+/// executor for. The two are kept apart on purpose -- this one is an assertion about the table,
+/// checked at startup below, not a second copy of its contents.
 constexpr const char *kPassCallUris[] = {
     "std:cxx::inline",
     "std:cxx::fold",
@@ -161,6 +165,16 @@ const std::unordered_map<std::string, operator_t> &getStdProtocolOpsMap() {
 void declareStdPassCallTraits() {
     auto &table = camel::core::OperatorTable::instance();
     for (const char *uri : kPassCallUris) {
+        // The list above is an assertion, and this is where it is checked: a name in it that the
+        // table does not hold as a pass kernel would be a call this file answers for and the table
+        // does not know is a pass. It is a development-time mistake, said out loud rather than
+        // discovered later as a call that quietly did nothing.
+        if (table.passKernelOf(table.intern(uri)) == nullptr) {
+            std::fprintf(
+                stderr, "camel: operator '%s' is listed as callable as a pass but the table holds no pass kernel for it\n",
+                uri);
+            std::abort();
+        }
         table.set(uri, {.pure = true});
     }
 }
