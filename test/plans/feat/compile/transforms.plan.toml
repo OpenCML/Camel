@@ -3646,3 +3646,15 @@ expect_exit = 0
 expect_output_contains = ["nonuniform vector_times_matrix dL/dw=[[0.85, -3.4], [0.75, -3.0], [-0.65, 2.6]] engine_gap=0.000000e+00 dL/dx_gap=0.000000e+00", "nonuniform vector_times_matrix directional_ok=true", "nonuniform matrix_times_vector dL/dx=[[0.25, 0.125, -0.375], [-1.0, -0.5, 1.5]] engine_gap=0.000000e+00 dL/du_gap=0.000000e+00", "nonuniform matrix_times_vector directional_ok=true", "nonuniform matrix_times_matrix dL/dw=[[2.0, -1.875], [-8.0, -4.75], [5.5, 2.5]] engine_gap=0.000000e+00 dL/dx_gap=0.000000e+00", "nonuniform matrix_times_matrix directional_ok=true", "nonuniform square dL/dw=[[0.85, -3.4, 6.8], [0.75, -3.0, 6.0], [-0.65, 2.6, -5.2]] engine_gap=0.000000e+00", "nonuniform square directional_ok=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
+
+[[tests]]
+name = "library_grad_through_a_with_argument"
+desc = "A weight handed to a callee as its `with` value: `grad` answers the engine's number. `cube_in<x>() + x` at 2.0 is 13.0 (the library answered 1.0, the leg through the callee dropped); a weight passed to a callee beside a constant weight (4.0), reaching it as both its `with` value and its argument (27.0), crossing two callees (37.0), and a tensor weight whose gradient is the non-uniform `x` ([3.0, -4.0, 0.5] where the library answered zeros). The forward lift lifts the callee for the call, with the moving `with` parameters as ordinary ones after the declared parameters, so the direction goes in at a port and `split` and `transpose` see it"
+kind = "behavior"
+case = "../../../cases/compile/transforms/library_grad_through_a_with_argument.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm"]
+expect_exit = 0
+expect_output_contains = ["with_arg outer library=13.0 engine=13.0", "with_arg twice library=4.0 engine=4.0", "with_arg both library=27.0 engine=27.0", "with_arg nested library=37.0 engine=37.0", "with_arg tensor library=[3.0, -4.0, 0.5] engine=[3.0, -4.0, 0.5]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000
