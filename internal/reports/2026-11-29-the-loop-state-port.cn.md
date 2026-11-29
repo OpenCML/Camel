@@ -114,3 +114,103 @@ if (camel::core::loopHasCondition(rt::loopBodyOf(*function, ref).kind)) {
 - 没有加 case、没有改 plan、没有动 `known_fail`、没有动 `baseline.json`。
 - 手写 while 的转置**无覆盖**（见 6c），所以"没被改坏"是算术上成立、测试上没证据。
 - `state` 这个词在 `walk.cpp` 至少三处含义不同：`:2898`（没有体区域/端口）、`:2924`（端口太少，`why=the-loop-carries-no-state`）、`:3328`（本轮修的账错）、`:3674`（体没交回余切，附一句条件注解）。**按词判读会把人领错**——这一轮两次实测（`skip=condition` 与 `skip=state … why=…`）都是被这个词领到错的地方。
+
+## 8. 三个编号空间：一个常数 `2` 在四处被当成同一个意思
+
+上一节把墙从 `no-state-port` 推到了 `:3658`（`!armsOk || bodyCotangent == kInvalid`）。这一节是那一堵墙的只读诊断：**体没有拒，`kInvalid` 是算术上必然的**。
+
+### 8.1 六条读数（完整 stderr，按顺序）
+
+口径：runner 每次只打**最后 12 行**，被截会打一行 `[name] omitted N line(s) above`（`test/tools/run-tests.mjs:1931-1967`）。六个块里都没有那行 ⇒ 下面就是全文。run `20261129-112348-898852`，tip `7a8c0fdd86`。
+
+```
+### transpose_runs_a_loop_rounds_backwards.nvm   (stdout: (empty))
+[stderr] LAW_APPLIED {"transform":"transpose","function":"thrice","law":"mul_t","uri":":op/mul_d"}
+[stderr] LAW_APPLIED {"transform":"transpose","function":"thrice","law":"mul_t","uri":":op/mul_d"}
+[stderr] TRANSPOSE function=thrice skip=state node=32 origin=0 why=a-condition-or-body-that-reads-a-linear-value-leaves-no-transpose
+[stderr] (transpose_loop)/…/test/cases/compile/transforms/transpose_loop.cml:24:22: [Error]: … a loop carries its state out of itself, and…
+
+### transpose_loop_escape.names_the_value_one_read.nvm   (stdout: (empty))
+[stderr] LAW_APPLIED {"transform":"transpose","function":"read_one","law":"add_t","uri":":op/add_d"}
+[stderr] LAW_APPLIED {"transform":"transpose","function":"read_one","law":"mul_t","uri":":op/mul_d"}
+[stderr] LAW_APPLIED {"transform":"transpose","function":"read_one","law":"add_t","uri":":op/add_d"}
+[stderr] LAW_APPLIED {"transform":"transpose","function":"read_one","law":"mul_t","uri":":op/mul_d"}
+[stderr] TRANSPOSE function=read_one skip=state node=33 origin=0 why=a-condition-or-body-that-reads-a-linear-value-leaves-no-transpose
+[stderr] (transpose_loop_escape_reads_one)/…/transpose_loop_escape_reads_one.cml:20:16: [Error]: … a loop ca…
+
+### transpose_loop_escape.one_value_read_twice_is_one_capture.nvm   (stdout: (empty))
+[stderr] LAW_APPLIED {"transform":"transpose","function":"read_twice","law":"add_t","uri":":op/add_d"}
+[stderr] LAW_APPLIED {"transform":"transpose","function":"read_twice","law":"mul_t","uri":":op/mul_d"}
+[stderr] LAW_APPLIED {"transform":"transpose","function":"read_twice","law":"add_t","uri":":op/add_d"}
+[stderr] LAW_APPLIED {"transform":"transpose","function":"read_twice","law":"mul_t","uri":":op/mul_d"}
+[stderr] TRANSPOSE function=read_twice skip=state node=34 origin=0 why=a-condition-or-body-that-reads-a-linear-value-leaves-no-transpose
+[stderr] (transpose_loop_escape_reads_twice)/…/transpose_loop_escape_reads_twice.cml:18:16: [Error]: … a loo…
+
+### transpose_loop_escape.two_values_of_two_kinds.nvm   (stdout: (empty))
+[stderr] LAW_APPLIED {"transform":"transpose","function":"read_outer","law":"add_t","uri":":op/add_d"}
+[stderr] LAW_APPLIED {"transform":"transpose","function":"read_outer","law":"mul_t","uri":":op/mul_d"}
+[stderr] LAW_APPLIED {"transform":"transpose","function":"read_outer","law":"add_t","uri":":op/add_d"}
+[stderr] LAW_APPLIED {"transform":"transpose","function":"read_outer","law":"mul_t","uri":":op/mul_d"}
+[stderr] TRANSPOSE function=read_outer skip=state node=35 origin=0 why=a-condition-or-body-that-reads-a-linear-value-leaves-no-transpose
+[stderr] (transpose_loop_escape_reads_outer)/…/transpose_loop_escape_reads_outer.cml:24:16: [Error]: … a loo…
+
+### transpose_loop_escape.two_states_before_the_escape.nvm   (stdout: 10.0 / 10.0 / 7.0)
+[stderr] TRANSPOSE function=carried skip=state node=36 origin=0 why=a-condition-or-body-that-reads-a-linear-value-leaves-no-transpose
+[stderr] (transpose_loop_escape_two_states)/…/transpose_loop_escape_two_states.cml:47:16: [Error]: … a loop …
+
+### transpose_loop_escape.second_state_of_the_same_loop.nvm   (stdout: 7.0)
+[stderr] LAW_APPLIED {"transform":"transpose","function":"carried_p","law":"add_t","uri":":op/add_d"}
+[stderr] LAW_APPLIED {"transform":"transpose","function":"carried_p","law":"add_t","uri":":op/add_d"}
+[stderr] TRANSPOSE function=carried_p skip=state node=36 origin=0 why=a-condition-or-body-that-reads-a-linear-value-leaves-no-transpose
+[stderr] (transpose_loop_state_second)/…/transpose_loop_state_second.cml:42:16: [Error]: … a loop carries it…
+```
+
+两个观察：① 五条**体的法则跑过了**（`LAW_APPLIED` 1–4 条）⇒ 体的走法在工作；② 只有两状态的 `carried` 一条 `LAW_APPLIED` 都没有（它的 seed 大概为空，`:3503-3515` 的 `seededTheStates` 分支），这是另一个观察，不改变下面的判定。
+
+### 8.2 `kInvalid` 不是体传出来的，是 `walk.cpp:3571-3574` 自己算的
+
+```cpp
+3517   std::vector<gc_node_ref_t> statePorts(
+3518       regionPorts.begin() + (iterates ? 1 : 2),
+3519       regionPorts.end());
+3526   std::vector<gc_node_ref_t> back(statePorts.size(), rt::kInvalidNodeRef);
+...
+3571   const gc_node_ref_t bodyCotangent =
+3572       carriedStates.empty() || carriedStates.front() >= back.size()
+3573           ? rt::kInvalidNodeRef
+3574           : back[carriedStates.front()];
+3658   if (!armsOk || bodyCotangent == rt::kInvalidNodeRef) {
+3659       refuse(TransposeRefusalCause::State);
+```
+
+体那一侧只有三条出口，**六条读数里一条都没出现**：`:3558-3560` 的 `arm-stop … why=no-addition-for-a-stop`（配 `:3561 armsOk = false`）、`:3353` 的 `allowEscapes`、`runSeeded`（`:1071` 定义、`:3546` 调用）返回的 `answer[i]` 为 `kInvalid` 时 `:3551` 的 `continue`（只把 `back[i]` 留空）。⇒ **`armsOk` 没被置假，体没拒；拒的是 `bodyCotangent`。**
+
+为什么它必然 `kInvalid`：机器环的 `regionPorts.size() = 2 + k`（`[stream, done, states…]`），于是
+
+- `statePorts` / `back` 长度 = `2 + k − 2 = k`，编号是"**机器槽位之后**"（0..k−1）；
+- `carriedStates` 装的是 `i`，而 `:3324` 现在是 `(iterates ? 1 : 0) + i` ⇒ 对机器环它是**整张端口表**的编号（从 2 起，`carriedStates.front() = 2`）；
+- 于是 `carriedStates.front() = 2 >= back.size() = k`：k=1 时 `2 ≥ 1`、k=2 时 `2 ≥ 2` ⇒ **恒 `kInvalid`**，与体答得对不对无关。
+
+同一处还有第二个消费者：`:3698` `const gc_node_ref_t part = i < back.size() ? back[i] : kInvalid;` —— 机器环的 `i` 是端口号（≥2）、`back.size() = k` ⇒ 恒走 `:3700-3701` 的 `zeroOf(regionPorts[(iterates ? 1 : 2) + i])` 分支，即每个被携带的状态只拿回零。
+
+`carriedStates` / `stateComponent` 的生成处（上一节改过基址的那段，`:3344-3345`）：`stateComponent[i] = carriedStates.size(); carriedStates.push_back(i);` ⇒ `stateComponent[i]` 是**分量**编号（跳过无余切空间的槽位），`carriedStates` 是**端口**编号，`back` 用第三种（端口号减 2）。**三个编号空间，一个常数 `2` 在四处被当成同一个意思**：`regionPorts`（2+k 项）、`oldNorm`（2+k 项，`:3588` 的 base 2 因此是对的）、`statePorts`/`back`（k 项）、`carriedStates`（端口号）。
+
+### 8.3 那六条 plan 断言要的东西，各自的生成处
+
+| 断言 | 生成处 |
+|---|---|
+| `TRANSPOSE function=<f> carried=<n> node=… captures=<n> answer=summed\|per-target` | **`walk.cpp:3620-3624`**（一处打印）；`captures` = `caught.size()`（逃逸集，`:3578-3580` 排序），`answer` = `answerSummed`（`:3606-3607`） |
+| `ESCAPE target=… from=… kindOfFrom/kindOfTarget/typeOfTarget/norm/with` | `walk.cpp:3632-3653` |
+| `TRANSPOSE function=<f> graph=…`（`thrice`/`quad`/`carried_p` 那几条） | `walk.cpp:4846`（整个 member 建完之后） |
+
+三处**全在一个闸门后面**：`:3608` `if (armsOk && bodyCotangent != rt::kInvalidNodeRef && !caught.empty())`。`bodyCotangent` 恒 `kInvalid` ⇒ 打印、`ESCAPE`、`carried=` 都到不了，`:4846` 的 `graph=` 更到不了。
+
+plan 侧逐条（`test/plans/feat/compile/transforms.plan.toml`）：`:971-981` `transpose_runs_a_loop_rounds_backwards`（`TRANSPOSE function=thrice graph=`、`nodes=11 arms=0 rhs=mul_t`、`8.0`、`16.0`）；`:1021` + `pin` `:1053`（`carried=1 … captures=1 answer=summed`）；`:1065` + `:1090`（同形）；`:1124` + `:1151`（`carried=2 … captures=2 answer=per-target`）；`:1192-1202`（行为数 `7.0/10.0/20.0`）；`:1205-1215`（`carried_p graph=`、`7.0`、`14.0`）。A/B 的出处：`src/stdlib/transforms/transpose/signature.cpp:294-298`（"the same case, the same line, `skip=state` instead of `carried=1`"）。
+
+### 8.4 判定
+
+**"别的原因"** —— 既不是"体里的线性值捕获没实现"（捕获的累加器、`ESCAPE` 行、`carried=`/`answer=` 全在 `:3595-3730` 写好了），也不是被 `condition` 那条恒真判据挡（`:3674` 的 `why=` 只在 `:3658` **决定之后**加一句注解，不参与判定）；挡它的是 **`:3571-3574` 拿 `carriedStates`（端口编号，机器环从 2 起）去索引 `back`（长度 k、按端口减 2 编号）**。
+
+一句话的连续性：上一节修的是"状态数"与"读端口的基址"不一致，这一处是"读端口的基址"与"装余切的向量长度"不一致——**同一个常数 `2`，四种含义**。所以它不是一行能收的；下一件事是只读确认 `runSeeded` 的 `answer` 是 per seed 还是 per 状态（`:1071` 定义、`:3546` 调用、`:3551` 的 `continue`、`answer[i]` 的 `i` 从哪来），那一件事决定"把 `back`/`statePorts` 也按整张端口表编号"和"把 `:3574`/`:3698` 换成分量号"哪一个对。
+
+**`k=3` 时不拒，而是静默取错状态的余切**——这是最危险的一格，今天的用例只覆盖 `k=1`/`k=2`。
