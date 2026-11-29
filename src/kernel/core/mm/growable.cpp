@@ -34,9 +34,10 @@ size_t blockBytesFor(size_t payloadBytes) {
 
 MemoryExhausted::MemoryExhausted(
     std::string space, std::string holds, size_t requestedBytes, size_t usedBytes,
-    size_t limitBytes, std::string limitSetting)
+    size_t limitBytes, std::string limitSetting, size_t reservedBytes, size_t segmentCount)
     : space_(std::move(space)), holds_(std::move(holds)), requestedBytes_(requestedBytes),
-      usedBytes_(usedBytes), limitBytes_(limitBytes), limitSetting_(std::move(limitSetting)) {
+      usedBytes_(usedBytes), limitBytes_(limitBytes), reservedBytes_(reservedBytes),
+      segmentCount_(segmentCount), limitSetting_(std::move(limitSetting)) {
     compose();
 }
 
@@ -63,16 +64,38 @@ void MemoryExhausted::compose() {
                              "raise it with {}=<megabytes> (it is {} now)",
                              limitSetting_,
                              limitBytes_ / MB);
-        message_ = std::format(
-            "The {} space{} is exhausted{}: an allocation of {} does not fit, {} of the limit "
-            "of {} are in use; {}",
-            space_,
-            what,
-            while_,
-            megabytes(requestedBytes_),
-            megabytes(usedBytes_),
-            megabytes(limitBytes_),
-            advice_);
+        // A space that grows by segments failed because none of them could hold the block and
+        // the room left under the limit could not start another. Naming the used bytes there
+        // reads as if the request should have fitted: what the decision used is the reserved
+        // bytes, so the message names those and the room a new segment would have had.
+        const size_t reserved = std::min(reservedBytes_, limitBytes_);
+        const size_t room     = limitBytes_ - reserved;
+        message_ = segmentCount_ != 0
+                       ? std::format(
+                             "The {} space{} is exhausted{}: an allocation of {} does not fit in "
+                             "any of the {} segment(s) this space has reserved, and the {} left of "
+                             "its {} limit cannot start another; {} of the limit is reserved and {} "
+                             "of that is in use; {}",
+                             space_,
+                             what,
+                             while_,
+                             megabytes(requestedBytes_),
+                             segmentCount_,
+                             megabytes(room),
+                             megabytes(limitBytes_),
+                             megabytes(reserved),
+                             megabytes(usedBytes_),
+                             advice_)
+                       : std::format(
+                             "The {} space{} is exhausted{}: an allocation of {} does not fit, {} of "
+                             "the limit of {} are in use; {}",
+                             space_,
+                             what,
+                             while_,
+                             megabytes(requestedBytes_),
+                             megabytes(usedBytes_),
+                             megabytes(limitBytes_),
+                             advice_);
     } else {
         advice_  = "the host has no more memory to give; the space has no limit of its own";
         message_ = std::format(
@@ -110,7 +133,9 @@ size_t GrowableSpaceBase::nextSegmentBytes(size_t blockBytes, size_t segmentCoun
             blockBytes,
             usedBytes_.load(std::memory_order_relaxed),
             config_.limitBytes,
-            config_.limitEnv);
+            config_.limitEnv,
+            reserved,
+            segmentCount);
     }
     // Double the space, within the bounds of one segment and of the limit.
     size_t bytes = std::max(config_.segmentBytes, reserved);
@@ -128,7 +153,9 @@ void GrowableSpaceBase::throwHostExhausted(size_t blockBytes) const {
         blockBytes,
         usedBytes_.load(std::memory_order_relaxed),
         0,
-        {});
+        {},
+        reservedBytes_.load(std::memory_order_relaxed),
+        segmentCount_.load(std::memory_order_acquire));
 }
 
 } // namespace detail
