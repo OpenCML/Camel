@@ -95,8 +95,8 @@ verify_script = '''
  // Red as `RNG ordering lost`: a key is drawn before the seed it comes from.
  assert(g.edges.some(e=>e.kind==='order'&&node(e.source).label==='rand:seed'&&node(e.target).label==='rand:next_key'),'RNG ordering lost');
  // The return completes through the chain's tail: in this model that is the exit gate's `sync`
- // predecessor (docs/design/effects/edges.cn.md:54), not a control edge -- the model dropped those
- // (527cf9018b). Red as `return completion lost`.
+ // predecessor (docs/design/effects/edges.cn.md:54), not a control edge -- the model dropped those.
+ // Red as `return completion lost`.
  assert(g.edges.some(e=>e.kind==='sync'&&node(e.source).label===':io/println'&&e.target===g.exit),'return completion lost');
 }
 '''
@@ -130,8 +130,8 @@ verify_script = '''
  // Red as `RNG ordering lost`: a key is drawn before the seed it comes from.
  assert(g.edges.some(e=>e.kind==='order'&&node(e.source).label==='rand:seed'&&node(e.target).label==='rand:next_key'),'RNG ordering lost');
  // The return completes through the chain's tail: in this model that is the exit gate's `sync`
- // predecessor (docs/design/effects/edges.cn.md:54), not a control edge -- the model dropped those
- // (527cf9018b). Red as `return completion lost`.
+ // predecessor (docs/design/effects/edges.cn.md:54), not a control edge -- the model dropped those.
+ // Red as `return completion lost`.
  assert(g.edges.some(e=>e.kind==='sync'&&node(e.source).label===':io/println'&&e.target===g.exit),'return completion lost');
 }
 '''
