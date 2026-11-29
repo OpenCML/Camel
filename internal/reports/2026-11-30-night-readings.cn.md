@@ -77,9 +77,9 @@ mtime（它是启动器，几百字节）。
 `37+12` 里**逐名是子集**（计数不可比，只比名字）。被排除的 8 笔再逐笔累加
 （`fc05ed275d`→`60fb070b57`，每笔一构建两跑）：8 轮红名逐字不变，仍是 `11+3` ⇒ 补笔救不了。
 
-红的名字形状：闭包/捕获写序 `5`、被忽略的捕获 `2`、实参顺序 `2`、`loops.outer_ref.fvm` `1`、
-`ref_handle_capture.graph` `1`、`fib_nested_sync.nvm` `1`；`feat/consistency` 那 3 条全是
-`fvm` 后端。
+红的名字形状（`feat/linear` 11 条按形状分）：闭包/捕获写序 `4`、被忽略的捕获 `2`、实参顺序 `2`、
+循环外引用 `1`（`loops.outer_ref.fvm`）、句柄捕获的图 `1`（`ref_handle_capture.graph`）、
+嵌套 sync `1`（`fib_nested_sync.nvm`）；`feat/consistency` 那 3 条全是 `fvm` 后端。
 
 这条改了什么判断：换底之后先问"底是不是已经含了我要补的那部分"；补笔前后读数零变化时，第一
 嫌疑是内容已在底上，而不是"改得对"。
