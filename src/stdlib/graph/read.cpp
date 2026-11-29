@@ -258,6 +258,38 @@ slot_t nodesKernel(ArgsView &, ArgsView &norm, Context &) {
     return handleArray(HandleKind::Node, items);
 }
 
+/// The order the graph a draft was opened on has, answered with nodes of the draft: the canonical
+/// order of the *published* graph (design principles 9.5), which the draft's places are a copy of
+/// until an edit moves them. This is not the draft's own order -- a draft answers that from `nodes`,
+/// and has no canonical order of its own -- it is the order of the program the draft is a draft of,
+/// so a node an edit added is not in it and a node an edit removed leaves none to answer: the
+/// reading refuses rather than hand a pass half an order to pair neighbours in.
+slot_t nodesBeforeEditsKernel(ArgsView &, ArgsView &norm, Context &) {
+    const auto *handle = norm.get<Handle *>(0);
+    if (handle->transaction() == nullptr) {
+        err::throwRuntimeFault(
+            err::RuntimeDiag::InvalidArgument,
+            "graph.nodes_before_edits",
+            "the graph is a published one, and the order it had before a draft opened is the order "
+            "it has: read `nodes`");
+    }
+    requireOpenDraft(handle, "graph.nodes_before_edits");
+    const auto &draft = handle->mutableTransaction()->graph();
+    std::vector<Handle *> items;
+    for (const uint32_t ref : canonicalNodeRefs(handle)) {
+        const auto *header = draft.header(ref);
+        if (!draft.alive(ref) || header == nullptr || header->kind == GCNodeKind::Dead) {
+            err::throwRuntimeFault(
+                err::RuntimeDiag::InvalidArgument,
+                "graph.nodes_before_edits",
+                "the draft no longer has a node the graph it was opened on had, so the order that "
+                "graph had is not the order of this draft: an edit removed one of its nodes");
+        }
+        items.push_back(nodeHandle(handle, ref));
+    }
+    return handleArray(HandleKind::Node, items);
+}
+
 /// The parameter ports of the graph, in the order the declaration states them: the nodes the body
 /// takes its parameters as (design 15.2's root query, next to `nodes` and `exit`).
 slot_t paramsKernel(ArgsView &, ArgsView &norm, Context &) {
@@ -1157,6 +1189,7 @@ const std::vector<ReadOp> &readOps() {
         {"graphs_of", graphsOfKernel},
         {"name", nameKernel},
         {"nodes", nodesKernel},
+        {"nodes_before_edits", nodesBeforeEditsKernel},
         {"graphs", graphsKernel},
         {"params", paramsKernel},
         {"exit", exitKernel},
