@@ -1373,10 +1373,10 @@ void Builder::orderEffectsOnOneResourceIn(DraftGraphBuilder *graph) {
                 std::vector<OpenAccess> keep;
                 for (const OpenAccess &previous : found->second) {
                     // An edge joins the two unless the resource declares they may be ordered either
-                    // way. The declaration is the same on both sides, so both ask `commute` and the
-                    // pair is free only when neither statement orders it.
-                    if (sem::commute(previous.modifiers, previous.mode, key.mode) &&
-                        sem::commute(key.modifiers, key.mode, previous.mode)) {
+                    // way: the pair rule, asked once (`sem::accessesConflict`), so the two
+                    // statements cannot be read in an order that leaves the pair free.
+                    if (!sem::accessesConflict(
+                            previous.modifiers, previous.mode, key.modifiers, key.mode)) {
                         keep.push_back(previous);
                         continue;
                     }

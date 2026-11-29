@@ -407,6 +407,16 @@ bool commute(const ResourceModifiers &modifiers, AccessMode left, AccessMode rig
     return equalitiesOf(modifiers, left).commute && equalitiesOf(modifiers, right).commute;
 }
 
+bool accessesConflict(
+    const ResourceModifiers &left, AccessMode leftMode, const ResourceModifiers &right,
+    AccessMode rightMode) {
+    // The pair, as the negation of what `commute` grants: the two may stand in either order only
+    // when each side's declaration lets the other cross it. Written here once, so a caller asking
+    // "do these two conflict" cannot arrive at a different pair rule by asking the two sides in
+    // the other order or by combining the answers itself.
+    return !(commute(left, leftMode, rightMode) && commute(right, rightMode, leftMode));
+}
+
 std::string toString(const ResourceAccess &access) {
     std::string out =
         std::format("{} {}", accessModeName(access.mode), resourceClassName(access.resource.cls));
