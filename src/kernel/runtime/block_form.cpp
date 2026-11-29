@@ -4,6 +4,7 @@
 #include "camel/runtime/block_form.h"
 
 #include "camel/core/operator_table.h"
+#include "camel/core/rtdata/func.h"
 
 #include "fnv.h"
 
@@ -43,6 +44,11 @@ class Walker {
         h.u64(static_cast<uint64_t>(graph->returnKind()));
         stack_.push_back(graph);
         regions_.push_back(regionsOf(*graph));
+        // The canonical position of each constant that has no text: a counter per graph, advanced
+        // by the walk, so the position is the walk's order and not the order the static area
+        // allocated in (D-1129-073, "a constant's identity is its content and its place in the
+        // canonical form").
+        dataOrdinals_.push_back(0);
         // Which node is which parameter: the graph's port lists, by position, and each region's
         // form ports, by position in that region. A parameter node's payload is not its identity --
         // two parameters can carry the same payload -- while a position in the signature it belongs
@@ -54,6 +60,7 @@ class Walker {
         std::unordered_map<gc_node_ref_t, uint64_t> memo;
         h.u64(hashNode(*graph, graph->exitNodeRef(), memo));
         ports_ = std::move(outer);
+        dataOrdinals_.pop_back();
         regions_.pop_back();
         stack_.pop_back();
         return h.h;
@@ -199,10 +206,42 @@ class Walker {
         case GCNodeKind::Data: {
             if (node->dataIndex < 0 && graph.staticArea() != nullptr) {
                 const camel::core::type::Type *type = node->dataType();
-                const slot_t slot = graph.staticArea()->get<slot_t>(size_t(-node->dataIndex));
-                if (type != nullptr && type->isGCTraced()) {
+                // The bits of the slot, read as the value: for a constant the static area holds the
+                // value itself, and this reads it, it does not name where it was put.
+                const slot_t bits = graph.staticArea()->get<slot_t>(size_t(-node->dataIndex));
+                if (type != nullptr && type->isGCTraced() &&
+                    type->code() == camel::core::type::TypeCode::Function) {
+                    // A constant that is a function value has no text (its `print` reads a graph
+                    // the walk has not been told about, and the general printer aborts on it), so
+                    // its content is read as what it names: the callee's canonical form, plus the
+                    // size of the closure it carries. What the closure *holds* does not enter --
+                    // there is no reader for an arbitrary captured value that is also spelling-free
+                    // -- so two closures over one graph with different captures are told apart only
+                    // by the position below. That limit is written down in
+                    // internal/reports/2026-11-29-block-form-traversal-order.cn.md and is not
+                    // hidden here.
+                    h.str("function");
                     if (auto *object =
-                            camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(slot)) {
+                            camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(bits)) {
+                        const auto *function = dynamic_cast<const Function *>(object);
+                        if (function != nullptr) {
+                            if (const GCGraph *callee = function->graph()) {
+                                h.u64(hashGraph(callee));
+                            }
+                            h.u64(function->tuple() != nullptr ? function->tuple()->size() : 0);
+                        } else {
+                            h.str("unread");
+                        }
+                    } else {
+                        h.str("null");
+                    }
+                    // Where in the canonical walk this constant sits: a constant's identity is the
+                    // structure's, and a position in the walk the structure fixes is part of it,
+                    // while the slot it was allocated in is not (D-1129-073).
+                    h.u64(static_cast<uint64_t>(dataOrdinals_.back()++));
+                } else if (type != nullptr && type->isGCTraced()) {
+                    if (auto *object =
+                            camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(bits)) {
                         std::ostringstream text;
                         object->print(text, type);
                         h.str(text.str());
@@ -210,7 +249,7 @@ class Walker {
                         h.str("null");
                     }
                 } else {
-                    h.u64(static_cast<uint64_t>(slot));
+                    h.u64(static_cast<uint64_t>(bits));
                 }
             }
             break;
@@ -269,6 +308,10 @@ class Walker {
     std::vector<const GCGraph *> stack_;
     /// The regions of each graph being hashed, outermost first, beside `stack_`.
     std::vector<RegionTable> regions_;
+    /// How many constants without text the walk of each graph has reached, outermost first: the
+    /// canonical position of the next one. Beside `stack_`, and restored with it, because a
+    /// callee's walk counts in its own graph.
+    std::vector<uint64_t> dataOrdinals_;
     /// The graph being hashed, port refs to their position in the signature they belong to.
     std::unordered_map<gc_node_ref_t, uint64_t> ports_;
 };
