@@ -526,7 +526,7 @@ implBodiesOf(LiftState &state) {
     }
     state.implBuilt = true;
     const auto callsItsKernel = [](const camel::runtime::GCGraph &body, const std::string &uri) {
-        const auto view = body.view();
+        const auto &view = body.view();
         for (const camel::graph::NodeRef id : view.nodes()) {
             if (view.kindOf(id) == camel::graph::NodeKind::Oper &&
                 camel::core::OperatorTable::instance().uri(view.operatorOf(id)) == uri) {
@@ -1857,8 +1857,7 @@ bool liftGraph(
                     refusal.refusedConstruct = "a call of an `#impl` function";
                     refusal.refusedWhy       = reason;
                     os << "REINTERP jvp function=" << name
-                       << " skip=" << refusalCauseName(RefusalCause::Callee) << '
-';
+                       << " skip=" << refusalCauseName(RefusalCause::Callee) << '\n';
                     noteRefusal(RefusalReading("jvp", name, RefusalCause::Callee));
                     return false;
                 }
