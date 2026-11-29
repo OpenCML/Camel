@@ -416,6 +416,7 @@ Camel favours immutability: `var` and assignment are only an opening left for co
 
 **When merging arrays, carry the result array as the state of a `loop`** (measured 2026-11-28). `append` returns a new array; a merge loop decides every round which side the next element comes from, so the append sits in a branch, and an append written in a branch is not done in place — every round copies the whole array, the copies add up to 1+2+…+n elements, and the merge is O(n²). Carried as `loop` state, each round passes `acc->append<…>` on as the next round's state, and the cost grows linearly with the element count. Another comparison (the local `v0.2.47` build) wrote the append of one loop as a plain statement of the body and then in a branch: at 5000/10000/20000 elements, 87/99/93 ms against 336/905/2724 ms — so "an append in a branch is not done in place" is a measurement, not an inference.
 
+<!-- camel-snippet: fragment: the two merge loops are fragments, and `na`, `nb`, `lhs`, `rhs` and the function around them are the merge example's -->
 ```cml
 // merge, the whole array copied in a branch every round: quadratic in the element count
 var out: int[] = []

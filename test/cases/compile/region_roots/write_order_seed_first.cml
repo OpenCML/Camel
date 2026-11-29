@@ -5,10 +5,16 @@
  * half of the region rule the `GATE` is (design principles 3.1, 3.4).
  *
  * Run: camel test/cases/compile/region_roots/write_order_seed_first.cml std::gir
+ * The closing statement is the one write_order_print_first.cml closes with, and it has to be: a
+ * body that is not sync takes its value from its last statement, so the two programs need the
+ * same closing statement or they exit with two different types and are two different programs.
  */
+
+
 import { seed } from random
 
 func main() {
     seed(7)
     println('alpha')
+    println('omega')
 }
