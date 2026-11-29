@@ -156,3 +156,14 @@ origin/integration   22aa42ad27   （陈旧快照：整机断网，读数建在�
   替换掉 run.sh 的 shell ⇒ 尾部（`RUN_EXIT`、after-plan tree probe、goldens、checkers、`rm -rf`）全部不可达，
   上面那个 marker 也不可达。在那几份拷贝上闸门退化为「等截止时间后报 `exit=unknown`」，不再永挂。
   主机上成堆的 `/tmp/camel-remote-*` 就是它的签名。
+
+## 7. 队列规则（2026-11-29 夜，决策者定）
+
+- **`--from-batch` 的读数只在“读数范围覆盖这次合并”时可用**：批头的读数范围一旦包含**构构建或计划读到的路径**（`scripts/hooks/pre-push`、`test/tools/*`、计划文件等），复用就被工具自己拒（原文：`the tip moves back to …; a later change reaches the build or the plans (…)`，随后 `origin/develop (…) is not an ancestor of …`，exit 2）。**这个拒绝保留为默认**（`D-1129-053`）——它是安全网。遇到它就走 **`promote.mjs start --tip origin/integration --publish`**，在尖上真读一层，读完自写记录并发布。⟵ 实测
+- **每批落完即判“够不够条件晋”，不等下一批厚车**（`D-1129-051`）。22:11 那批早够条件、被我排到厚车之后，是排程错。
+- **两个合并位都要在跑**：每次收到合并位的回执或任一车道交回，当轮先看两个合位是否在跑，空着就起批；不要靠 `merge-stalled`（它等 12 小时才响，太晚）。⟵ `D-1129-046`
+- **交回前车道自己跑 `check-process-traces`**：注释不写日期、不写提交哈希、不写问题页锚点。2026-11-29 夜合并位替 5 条枝擦了 10 处、花了 10 分钟。⟵ 实测
+- **逐枝痕迹扫描要用自身提交口径** `<merge-base>..<tip>`：两点 `origin/integration..<tip>` 会把 integration **自己删掉的行**算成“新增”（那一夜 18 条枝各报 4 处假阳性）。两点数字只作参考。⟵ 实测
+- **`--check` 类生成物检查放在“最后一次改动之后”**：改一行注释也会让 `coverage-table` 变，先查后改等于验旧树。⟵ 实测
+- **`coverage-table --check` 因为“加了文件”而红，按“已知判据问题”记、不挡合并**（`D-1129-055`）：它的 `inputs.files` 是 `git ls-files` **路径清单**的哈希（与内容无关），所以任何新增文件（包括 `internal/reports/` 报告页）都会让它红。修法归测试减负枝：输入清单只取可能选中计划的文件、排除 `internal/**`。在那一枝合进来之前，这种红**不挡合并**，但**重生成仍必须放在本批最终尖上做最后一步**。⟵ 实测
+- **慢层归属**（`D-1129-055`，负责人定）：`--gc-stress` / `--gc-check` 复跑的那 155 例**不进快层、挪慢层**；一般只跑 `fvm`，其余后端作为针对性测试。这两条在决策者的测试清理与减负两枝里落，车道不需要在快层里给它们留位置。

@@ -24,32 +24,6 @@ tags = ["feat", "compile", "effects", "hof", "higher_order"]
 #     `stdout` it keeps both, and the runtime footprint carries the write. Before the fix the
 #     declaration said "external, itemizes nothing" and every `map` was an effect, whatever the
 #     callback.
-#   * `state:update` declares both halves: the box it writes (a handle) and the function it runs
-#     (ordinary operand 1). The function its parameter type admits is `pure`, so the union is the
-#     box alone -- and the reading says exactly that, with no external effect.
-[[tests]]
-name = "state.update_union"
-desc = "`state:update` declares both halves of its node's effect -- the box it writes and the function it runs (`functionOperand`, ordinary operand 1) -- and the runtime footprint reads the union: the handle, with no external effect and nothing unplaceable, because the function it can be handed is declared `pure`."
-case = "../../../cases/compile/ref/ref_float.cml"
-kind = "behavior"
-args = ["${case}", "test::resources"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-verify_script = """
-({ input, assert }) => {
-    assert(input.exit_code === 0, `camel exited ${input.exit_code}`)
-    const lines = input.normalized.stdout.split('\n')
-    const updates = lines.filter((l) => /^RESOURCES node main \d+ state:update: /.test(l))
-    assert(updates.length === 1,
-        `expected one state:update node to touch something, got ${updates.length}: ${updates.join(' | ')}`)
-    const line = updates[0]
-    assert(/^RESOURCES node main \d+ state:update: rmw handle \S*Ref \(node \d+\); result unknown$/.test(line),
-        `the update node's reading is not its declared handle and its result: ${line}`)
-    assert(!line.includes('external') && !line.includes('(any)') && !line.includes('conservative'),
-        `the union of a handle write and a pure callback is not external: ${line}`)
-}
-"""
-
 [[tests]]
 name = "map.runtime_footprint"
 desc = "The runtime's resource footprint reads the same clause: the `map` over a callback that writes `stdout` carries that write, the one over a callback that writes nothing carries nothing, and neither is read as touching nothing."
@@ -115,7 +89,7 @@ verify_script = """
 
 [[tests]]
 name = "node_role_reads_the_fact"
-desc = "Both directions of the union, read at the node: `state:update` carries the `effect` role because it writes the reference, even though the function its parameter admits is `pure`, and `map` over a function that writes nothing carries no role, because the operator declares nothing for itself either. The role registry reads the fact layer's answer for the node (`core.resources`) rather than a predicate of its own, so a reader that spelled the union out a fourth time would have to disagree with this case to be noticed."
+desc = "Both directions of the union, read at the node: `state:set` carries the `effect` role because it writes the reference, and `map` over a function that writes nothing carries no role, because the operator declares nothing for itself either. The role registry reads the fact layer's answer for the node (`core.resources`) rather than a predicate of its own, so a reader that spelled the union out a fourth time would have to disagree with this case to be noticed."
 case = "../../../cases/trans/annotated/effect_union.cml"
 kind = "behavior"
 args = ["${case}", "std::agir", "std::nop"]
@@ -125,10 +99,10 @@ verify_script = """
 ({ input, assert }) => {
     assert(input.exit_code === 0, `camel exited ${input.exit_code}`)
     const lines = input.normalized.output.split('\n')
-    const update = lines.find((line) => line.includes('label="state:update"'))
-    assert(update !== undefined, 'no state:update node in the dump')
-    assert(update.includes('role="effect"'),
-        `the update node lost its effect role, though it writes the reference: ${update}`)
+    const write = lines.find((line) => line.includes('label="state:set"'))
+    assert(write !== undefined, 'no state:set node in the dump')
+    assert(write.includes('role="effect"'),
+        `the set node lost its effect role, though it writes the reference: ${write}`)
     const map = lines.find((line) => line.includes('label=":mark/map_arr"'))
     assert(map !== undefined, 'no :mark/map_arr node in the dump')
     assert(!map.includes('role="'),

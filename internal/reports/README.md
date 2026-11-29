@@ -5,7 +5,7 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：338 页（`<日期>-<主题>.cn.md`）
+## 索引：340 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
@@ -65,6 +65,7 @@
 | 2026-11-29 | [`2026-11-29-red-table-four-more-2.cn`](2026-11-29-red-table-four-more-2.cn.md) — 红表剩余面·第二批：四条 |
 | 2026-11-29 | [`2026-11-29-red-table-four-more.cn`](2026-11-29-red-table-four-more.cn.md) — 红表剩余面：四条（一批） |
 | 2026-11-29 | [`2026-11-29-red-triage-26959749c4.cn`](2026-11-29-red-triage-26959749c4.cn.md) — 120 条红的分诊：`26959749c4`（只读） |
+| 2026-11-29 | [`2026-11-29-refactor-handover.cn`](2026-11-29-refactor-handover.cn.md) — 重构交接清单（`D-1129-032`） |
 | 2026-11-29 | [`2026-11-29-same-graph-two-gaps-and-the-exit-type.cn`](2026-11-29-same-graph-two-gaps-and-the-exit-type.cn.md) — `same_graph` 的两处缺口，与一条出口类型的实测 |
 | 2026-11-29 | [`2026-11-29-should-a-plan-wide-cuda-free-device-gate-hide-five-tests-that-need-no-card.cn`](2026-11-29-should-a-plan-wide-cuda-free-device-gate-hide-five-tests-that-need-no-card.cn.md) — 计划级的 `cuda_free_device` 该不该把 5 条不需要卡的用例一起挡住 |
 | 2026-11-29 | [`2026-11-29-should-every-known-red-carry-what-ends-it-thirteen-do-not.cn`](2026-11-29-should-every-known-red-carry-what-ends-it-thirteen-do-not.cn.md) — 每一条 known red 该不该带"什么结束它"——这 13 条一条也没有 |
@@ -93,6 +94,7 @@
 | 2026-11-29 | [`2026-11-29-which-gate-owns-a-generated-page.cn`](2026-11-29-which-gate-owns-a-generated-page.cn.md) — 一张生成页的门在哪一层：三张页、三种口径 |
 | 2026-11-29 | [`2026-11-29-who-hands-the-waits-over.cn`](2026-11-29-who-hands-the-waits-over.cn.md) — 谁把等待交出去：四处删除者、四格读数、一条被实测改对的判据 |
 | 2026-11-29 | [`2026-11-29-why-a-transpose-refusal-moved-up-a-layer.cn`](2026-11-29-why-a-transpose-refusal-moved-up-a-layer.cn.md) — 拒绝上移一层：法则答得了，卡住的是算子承诺 |
+| 2026-11-29 | [`2026-11-29-why-there-is-no-whole-tree-table.cn`](2026-11-29-why-there-is-no-whole-tree-table.cn.md) — 今天没有全量表：四次全量起跑都在 1169 例处冻结 |
 | 2026-11-29 | [`2026-11-29-zero-chain-fold.cn`](2026-11-29-zero-chain-fold.cn.md) — 零链折叠：训练步导出的 ONNX 图 6205 → 1251 节点，输出逐字节不变 |
 | 2026-11-28 | [`2026-11-28-call-typing-order.cn`](2026-11-28-call-typing-order.cn.md) — 调用的定型次序：合并后只剩一个解析器 |
 | 2026-11-28 | [`2026-11-28-each-node-step1.cn`](2026-11-28-each-node-step1.cn.md) — EACH 第 1 步：节点与体区域（交回） |

@@ -1,0 +1,16 @@
+/**
+ * `update` is a function written in Camel -- a `get`, the call of `f` and a `set` -- so it answers
+ * the new content and leaves it in the box, and a `compare_and_set` after it sees that content.
+ */
+
+import state
+
+func main() sync {
+    let r = state::ref(5)
+    println(state::update(r, func (x: int) {
+        x + 1
+    }))
+    println(state::get(r))
+    println(state::compare_and_set(r, 6, 60))
+    println(state::get(r))
+}

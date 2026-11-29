@@ -1,0 +1,11 @@
+/**
+ * `compare_and_set` on a reference to a struct is refused as well: the structural `==` is not
+ * offered as an atomic comparison yet.
+ */
+
+import state
+
+func main() sync {
+    let r = state::ref({ a: 1, b: 2 })
+    println(state::compare_and_set(r, { a: 1, b: 2 }, { a: 3, b: 4 }))
+}
