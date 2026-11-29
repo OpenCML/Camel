@@ -80,6 +80,14 @@ bool refuseAt(
     SplitGraph &refusal, const camel::graph::GraphView &source, gc_node_ref_t ref,
     std::string construct, std::string why);
 
+/// Whether `function` is recursive in a shape the cut does not enter -- it calls itself in a place
+/// that is not the last thing its arm does, calls itself twice on one path, or calls a function
+/// that calls it back -- and if so, fills `refusal` with the sentence and the call it stands at and
+/// prints the reading. False when `function` is not recursive.
+bool refuseRecursion(
+    const rt::GCGraph &function, const rt::Program &program, std::ostream &os,
+    SplitGraph &refusal);
+
 /// The node's data inputs: its norm inputs followed by its with inputs, in order.
 std::vector<gc_node_ref_t> dataInputsOf(const camel::graph::GraphView &view, gc_node_ref_t ref);
 

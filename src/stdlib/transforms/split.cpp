@@ -1995,6 +1995,12 @@ SplitGraph buildSplitGraph(
     if (program == nullptr || function == nullptr) {
         return SplitGraph{};
     }
+    {
+        SplitGraph recursion;
+        if (refuseRecursion(*function, *program, os, recursion)) {
+            return recursion;
+        }
+    }
     // What crosses the cut, read from the graph before either half exists: the residual tuple's
     // members are these values, in this order, and the two halves are typed with it. Nothing here
     // asks a signature how many residuals there are -- a signature is computed from types, and
@@ -2373,7 +2379,10 @@ SplitGraph buildSplitGraph(
                    << (nested.refusedWhy.empty() ? "no reason was given" : nested.refusedWhy)
                    << ")\n";
                 noteRefusal(RefusalReading("split", function->name(), RefusalCause::Callee));
-                return SplitGraph{};
+                SplitGraph refusal;
+                refusal.refusedOrigin   = nested.refusedOrigin;
+                refusal.refusedSentence = nested.refusedSentence;
+                return refusal;
             }
             CutMember member;
             member.forwardId = nested.forward->id();

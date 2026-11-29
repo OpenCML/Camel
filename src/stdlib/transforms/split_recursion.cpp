@@ -1,0 +1,193 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+/*
+ * Recursion the cut does not enter, refused by name. A tail-recursive function is turned into a loop
+ * when it is lifted (`tail_loop.h`), and the loop is what `split` cuts, so a lifted graph that still
+ * calls itself, or calls a function that calls it back, is one the cut has no form for: the refusal
+ * says which of the shapes it is and stands at the call that makes it recursive.
+ */
+
+#include "refusal_readings.h"
+#include "split_internal.h"
+
+namespace camel::transforms {
+
+namespace {
+
+/// The name a reader wrote: the lifted graphs are named after the function they lift, and the
+/// sentence is about that function.
+std::string sourceNameOf(std::string_view lifted) {
+    constexpr std::string_view liftedPrefix = "jvp_of_";
+    constexpr std::string_view movedSuffix  = "__first_with_as_param";
+    if (lifted.starts_with(liftedPrefix)) {
+        lifted.remove_prefix(liftedPrefix.size());
+    }
+    if (lifted.ends_with(movedSuffix)) {
+        lifted.remove_suffix(movedSuffix.size());
+    }
+    return std::string(lifted);
+}
+
+/// The calls `graph` makes by name to the graph `target`, in node order.
+std::vector<gc_node_ref_t> callsTo(const rt::GCGraph &graph, GraphId target) {
+    std::vector<gc_node_ref_t> calls;
+    for (const camel::graph::NodeRef ref : graph.view().nodes()) {
+        if (graph.view().kindOf(ref) == camel::graph::NodeKind::Func &&
+            graph.calleeIdOf(ref) == target) {
+            calls.push_back(ref);
+        }
+    }
+    return calls;
+}
+
+/// The arms a node sits in, innermost first, as (the branch that owns the arm, which arm).
+std::vector<std::pair<gc_node_ref_t, uint32_t>>
+armsAround(const rt::GCGraph &graph, gc_node_ref_t ref) {
+    std::vector<std::pair<gc_node_ref_t, uint32_t>> arms;
+    for (uint32_t at = graph.nodeRegion(ref); at != 0;) {
+        const rt::GCRegion *region = graph.region(at);
+        if (region == nullptr) {
+            break;
+        }
+        if (region->kind == rt::GCRegionKind::Arm) {
+            arms.emplace_back(region->owner, region->index);
+        }
+        if (region->parent == at) {
+            break;
+        }
+        at = region->parent;
+    }
+    return arms;
+}
+
+/// Two calls that never both run: they sit in different arms of one branch.
+bool inDifferentArms(const rt::GCGraph &graph, gc_node_ref_t a, gc_node_ref_t b) {
+    const auto armsOfA = armsAround(graph, a);
+    const auto armsOfB = armsAround(graph, b);
+    for (const auto &[branchA, armA] : armsOfA) {
+        for (const auto &[branchB, armB] : armsOfB) {
+            if (branchA == branchB && armA != armB) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+/// Whether the call is the last thing the region it is in does: the value the region yields, read
+/// through the gates that only order it, is the call itself.
+bool isLastInItsRegion(const rt::GCGraph &graph, gc_node_ref_t call) {
+    const uint32_t at          = graph.nodeRegion(call);
+    const rt::GCRegion *region = graph.region(at);
+    if (region == nullptr) {
+        return false;
+    }
+    if (at == 0) {
+        return valueBehindGates(graph, graph.exitNodeRef()) == call;
+    }
+    return region->kind == rt::GCRegionKind::Arm && region->result != rt::kInvalidNodeRef &&
+           valueBehindGates(graph, region->result) == call;
+}
+
+/// Whether `from` reaches the graph `target` through calls by name.
+bool reaches(const rt::GCGraph &from, GraphId target, const rt::Program &program) {
+    std::unordered_set<GraphId> visited{from.id()};
+    std::vector<const rt::GCGraph *> stack{&from};
+    while (!stack.empty()) {
+        const rt::GCGraph *at = stack.back();
+        stack.pop_back();
+        for (const camel::graph::NodeRef ref : at->view().nodes()) {
+            if (at->view().kindOf(ref) != camel::graph::NodeKind::Func) {
+                continue;
+            }
+            const GraphId calleeId = at->calleeIdOf(ref);
+            if (calleeId == target) {
+                return true;
+            }
+            const rt::GCGraph *callee = rt::isValid(calleeId) ? program.graph(calleeId) : nullptr;
+            if (callee != nullptr && visited.insert(calleeId).second) {
+                stack.push_back(callee);
+            }
+        }
+    }
+    return false;
+}
+
+} // namespace
+
+bool refuseRecursion(
+    const rt::GCGraph &function, const rt::Program &program, std::ostream &os,
+    SplitGraph &refusal) {
+    const std::string name                     = std::string(function.name());
+    const std::string source                   = sourceNameOf(name);
+    const std::vector<gc_node_ref_t> selfCalls = callsTo(function, function.id());
+    std::string construct;
+    std::string sentence;
+    gc_node_ref_t at = rt::kInvalidNodeRef;
+    if (!selfCalls.empty()) {
+        at = selfCalls.front();
+        for (size_t i = 0; i < selfCalls.size() && construct.empty(); ++i) {
+            for (size_t j = i + 1; j < selfCalls.size(); ++j) {
+                if (!inDifferentArms(function, selfCalls[i], selfCalls[j])) {
+                    at        = selfCalls[j];
+                    construct = "a tree of recursive calls";
+                    sentence  = "transforms: split cannot cut '" + source +
+                               "': it calls itself more than once on one path";
+                    break;
+                }
+            }
+        }
+        if (construct.empty() && !isLastInItsRegion(function, at)) {
+            construct = "a recursive call that is not the last thing its arm does";
+            sentence  = "transforms: split cannot cut a recursion whose call is not in tail "
+                        "position: '" +
+                       source + "' uses the result of '" + source +
+                       "(...)' after it returns; write the recursive call as the last thing its "
+                       "arm does";
+        }
+        if (construct.empty()) {
+            construct = "a recursive call that was not rewritten into a loop";
+            sentence  = "transforms: split cannot cut '" + source +
+                       "': its recursive call in tail position was not rewritten into a loop";
+        }
+    } else {
+        for (const camel::graph::NodeRef ref : function.view().nodes()) {
+            if (function.view().kindOf(ref) != camel::graph::NodeKind::Func) {
+                continue;
+            }
+            const GraphId calleeId     = function.calleeIdOf(ref);
+            const rt::GCGraph *callee = rt::isValid(calleeId) ? program.graph(calleeId) : nullptr;
+            if (callee != nullptr && reaches(*callee, function.id(), program)) {
+                at        = ref;
+                construct = "mutually recursive calls";
+                sentence  = "transforms: split cannot cut '" + source + "': it and '" +
+                           sourceNameOf(callee->name()) + "' call each other";
+                break;
+            }
+        }
+    }
+    if (construct.empty()) {
+        // A function that is not recursive itself but calls one that is: the recursion is the
+        // callee's, and so is the refusal.
+        for (const camel::graph::NodeRef ref : function.view().nodes()) {
+            if (function.view().kindOf(ref) != camel::graph::NodeKind::Func) {
+                continue;
+            }
+            const GraphId calleeId    = function.calleeIdOf(ref);
+            const rt::GCGraph *callee = rt::isValid(calleeId) ? program.graph(calleeId) : nullptr;
+            if (callee != nullptr && callee != &function && reaches(*callee, callee->id(), program)) {
+                return refuseRecursion(*callee, program, os, refusal);
+            }
+        }
+        return false;
+    }
+    refuseAt(refusal, function.view(), at, construct, sentence);
+    refusal.refusedSentence = sentence;
+    os << "REINTERP split function=" << name << " skip=" << refusalCauseName(RefusalCause::Recursion)
+       << " construct=" << construct << '\n';
+    noteRefusal(RefusalReading("split", name, RefusalCause::Recursion).atConstruct(construct));
+    return true;
+}
+
+} // namespace camel::transforms

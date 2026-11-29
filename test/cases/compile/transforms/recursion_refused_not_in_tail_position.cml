@@ -1,0 +1,15 @@
+// A recursion whose call is not the last thing its arm does: `power(x, n) = if n == 0 then 1.0 else
+// x * power(x, n - 1)` multiplies the call's result after it returns, so the rounds cannot be run as
+// a loop and the cut has no form for it. The library says so by name and points at the call,
+// instead of answering a number or a message about a port.
+import { vjp } from vjp
+
+func power(x: float, n: int) => float {
+    return if n == 0 then 1.0 else x * power(x, n - 1)
+}
+
+func main() sync {
+    let (value, pullback) = vjp(power)(2.0, 3)
+    println(value)
+    println(pullback(1.0))
+}

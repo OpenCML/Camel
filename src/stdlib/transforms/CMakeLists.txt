@@ -15,6 +15,7 @@ add_camel_module(
     split.cpp
     split_loop_cut.cpp
     split_operator.cpp
+    split_recursion.cpp
     transpose/walk.cpp
     transpose/cotangent.cpp
     transpose/entry.cpp
