@@ -1,0 +1,26 @@
+// B4 sieve: the Are We Fast Yet sieve of Eratosthenes. A flag array of `size` entries is crossed
+// out multiple by multiple, and the program prints how many of the numbers 2 .. size stay flagged
+// (669 for the AWFY size of 5000). The sieve is run `rounds` times over a fresh array and the
+// counts are added, so the problem size and the repetition are separate knobs.
+//
+// Run: camel b4_sieve.cml std::fvm --arg size=5000 --arg rounds=100
+
+func sieve(size: int) => int sync {
+    var flags: int[] = (0 .. size + 1)->map<func (i: int) => int { 1 }>
+    loop p = 2 while p <= size do {
+        if flags[p] == 1 then {
+            loop m = p + p while m <= size do {
+                flags[m] = 0
+                m + p
+            }
+        } else 0
+        p + 1
+    }
+    let r = loop p = 2, count = 0 while p <= size do (p + 1, count + flags[p])
+    return r.1
+}
+
+func main(size: int, rounds: int) sync {
+    let r = loop k = 0, total = 0 while k < rounds do (k + 1, total + sieve(size))
+    println(r.1)
+}
