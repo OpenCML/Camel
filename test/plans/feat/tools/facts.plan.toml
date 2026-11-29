@@ -102,7 +102,7 @@ assert(!out.split('\n').some(l => l.startsWith('FACT ')), 'an empty table was pr
 timeout_ms = 20000
 
 # The two landed kinds against the algorithms they replaced, on one program, item by item
-# (`test::facts_compare`, src/stdlib/test/facts_compare.h). A kind that is a new home for an answer
+# (`test::facts_compare`, test/passes/test/facts_compare.h). A kind that is a new home for an answer
 # is accepted by showing that the answers did not move: the counts are the reading, and a case that
 # compared nothing must be red -- `agents/test.md`, a check over an empty set passes silently -- so
 # each entry demands a lower bound on what was compared beside the zero on what differs.

@@ -5,7 +5,7 @@
  * rebuildLoopTablesForTests (buildLoopTables) what the tables of that order are.
  *
  * `test::break_loop_range` puts the wait a loop carries back where the layout left it before
- * 210b42cc9 -- after the loop's piece, between the last of the loop's nodes and the LOOP node --
+ * the fix -- after the loop's piece, between the last of the loop's nodes and the LOOP node --
  * which is the order that ran a loop table it should have stopped:
  *
  *   test::break_loop_range: graph 'main': the wait the loop carries is put back after the loop's

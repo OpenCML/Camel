@@ -567,7 +567,7 @@ for (const path of moduleDeclarations) {
 // parameters are its module's `.cml` declaration.
 const CPP_PARAMETERS = new Map([
     ['src/stdlib/tensor/passes/fuse.cpp', 4], // tensor::echo, test-only
-    ['src/stdlib/test/params.cpp', 5], // test::params, test-only
+    ['test/passes/test/params.cpp', 5], // test::params, test-only
     // Not a second declaration: built from the Camel function's `with` list, which is the
     // pass's declaration.
     ['src/kernel/execute/camel_pass.cpp', 1],
@@ -581,7 +581,7 @@ for (const root of SOURCE_ROOTS) {
         const text = fs.readFileSync(file, 'utf8')
         const named = (text.match(/PassParam\{/g) || []).length
         const aggregate =
-            relative === 'src/stdlib/test/params.cpp'
+            relative === 'test/passes/test/params.cpp'
                 ? (text.match(/\{\s*"[a-z_]+"\s*,\s*PassParamType::/g) || []).length
                 : 0
         const count = named + aggregate

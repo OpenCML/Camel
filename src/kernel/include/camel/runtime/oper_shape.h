@@ -81,7 +81,7 @@ inline OperShape shapeOfKind(camel::runtime::GCNodeKind kind) noexcept {
 ///
 /// It lives beside `shapeOfKind` because that is the fact it prints. Six dumps each kept their own
 /// copy of this table (`kernel/runtime/branch_arms.cpp`, `compile/src/gir/debug_json.cpp`,
-/// `stdlib/verify/translate.cpp`, `stdlib/test/loop_inputs.cpp`, `stdlib/std/cpp/program_emitter.cpp`
+/// `stdlib/verify/translate.cpp`, `test/passes/test/loop_inputs.cpp`, `stdlib/std/cpp/program_emitter.cpp`
 /// and `tools/debugger/src/core/program_index.cpp`), which is one fact stated six times: a reader
 /// that added a kind had to find all six, and four of them spelled `FILL` and `ACCS` themselves while
 /// the other two asked the shape. The four that spelled them are why this function exists.

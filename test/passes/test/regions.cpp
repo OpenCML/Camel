@@ -343,7 +343,7 @@ RegionsTestPass::apply(const camel::runtime::Program *program, std::ostream &os)
     // commit validates is the one the encoder writes, and a rule that guards the table's shape is
     // therefore pinned by the record it refuses, not by a draft that could not make it -- the same
     // reading `test::edges`' EdgesOrderPureTestPass takes of the order edge on a pure node
-    // (src/passes/test/edges.cpp#EdgesOrderPureTestPass).
+    // (test/passes/test/edges.cpp#EdgesOrderPureTestPass).
     // A reading is 1 only when the refusal carries that rule's own words, so a graph refused by a
     // neighbouring rule reads 0 instead of counting for a check it did not exercise; when a
     // reading is 0 the line says what came back instead, which is what a loosened check prints.
