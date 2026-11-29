@@ -2357,6 +2357,23 @@ try {
     # three branches cannot drift into recording in one and not in another. Empty when the channel
     # was not asked for, which is what keeps the block out of an ordinary run's output.
     $listKnownArg = if ($ListKnown) { ' --list-known' } else { '' }
+    # A plan can carry a case whose check reads a diff (`--changed` inside the case, e.g. the record's
+    # fast case). On the host that base branch does not exist: the host has this checkout's commits,
+    # not `origin/develop`, so the checker falls back to `HEAD~1` -- the last commit only -- and on a
+    # merge car, whose last commit usually touches no `.cml`, it reads nothing and reports "nothing
+    # for this gate to read": a green that measured nothing, exactly what this gate exists to remove.
+    # The base travels as a commit sha because only this side has the base branch, and as an
+    # assignment rather than an export so it reaches no other command in this run. When it cannot be
+    # resolved the line below says so: the fallback is then visible in the transcript instead of
+    # being silent.
+    $planBaseSha = ''
+    if ($planArgs) {
+        $planBaseSha = "$(& git -C $Path merge-base $changedBaseRef HEAD 2>$null)".Trim()
+    }
+    $planBaseArg = if ($planBaseSha) { "CAMEL_TEST_BASE='$planBaseSha' " } else { '' }
+    if ($planArgs -and -not $planBaseSha) {
+        Write-Host '[camel-remote] no base for change-scoped checks; they read HEAD~1'
+    }
     # `-StackTrace` is the one entry point of a diagnostic build: it passes `--stack-trace` to build.js, which
 # adds `-DCAMEL_STACK_TRACE=ON` and nothing else. Leave it off for any reading that decides green or red:
 # a diagnostic build is a different build.
@@ -2380,7 +2397,11 @@ $buildCmd = if ($Config -eq 'Debug') { "npm run debug$stackTraceArg" } else { "n
         # carries the toolchain's libstdc++.so.6 in its `libs/` and finds it through its own
         # `$ORIGIN` rpath (2026-11-03 15:35 ruling), so the plan step needs no extra directory --
         # and `-Changed` and `-UpdateGolden`, which never had one, now read exactly like this branch.
-        "ulimit -c 0 2>/dev/null; cd `$R/ && node scripts/test.js $planArgs --jobs " + "`$CAMEL_JOBS$tierArg$listKnownArg"
+        # The base travels with the plan command for the same reason it travels with `-Changed`: a
+        # change-scoped check inside a case asks the question against this side's base, and the host
+        # cannot answer it. It stands after the run name and before the runner, which is the shape the
+        # run-name check below reads: `CAMEL_TEST_RUN_NAME='...' WORD='...' node ...`.
+        "ulimit -c 0 2>/dev/null; cd `$R/ && $($planBaseArg)node scripts/test.js $planArgs --jobs " + "`$CAMEL_JOBS$tierArg$listKnownArg"
     } else {
         ':'
     }
