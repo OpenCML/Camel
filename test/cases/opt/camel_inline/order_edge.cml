@@ -1,0 +1,40 @@
+/**
+ * Inlining a callee that writes a `var` formal must leave the caller's read ordered before that write.
+ *
+ * `line` reads `c` into `k`, calls `ign`, and uses `k` after the call; `ign` writes the same variable
+ * through its `var` formal. Once the call is spliced in, the write is a node of `line`'s region and the
+ * read is another, and they touch one resource: the commit check asks for a path between them
+ * (design principles 4.1), so the splice has to order the read before the write it brought in.
+ *
+ * It did not. The call stood in no control, sync or order edge -- the block's chain is carried by the
+ * data edges in this shape (`docs/design/effects/edges.cn.md` 5.7 leaves the chain link out where the
+ * statement reads the link's node as a value) -- so the splice's `before` list was empty, and
+ * `graph::commit` refused a program that the interpreter and every other pipeline run correctly:
+ *
+ *     'graph::commit' committed a graph whose conflicting effects are not ordered: node 1 of graph
+ *     'line' (:var/get) ... has no order against node 9 of graph 'line' (:op/assn_l) ...
+ *     (name=RuntimeDiag::PassEffectOrder, code=0x040001B1)
+ *
+ * The C++ engine's graph carries the edge (`ORDER`, from the caller's `:var/get` to the inlined
+ * `:op/assn_l`); the Camel splice wrote none. Both readings were taken from the same program; the report written for them, and
+ * the report written for this defect.
+ *
+ * The program prints `3 1`: `k` is 0, `r` is 3, and `v` ends at 1. A splice that ordered the write
+ * before the read would print `2 1` -- the assertion is the value, not just the exit status.
+ */
+func ign(x: int, var c: int) => int sync {
+    c += 1
+    return 3
+}
+
+func line(var c: int) => int sync {
+    let k = c
+    let r = ign(k, c)
+    return k + r
+}
+
+func main() sync {
+    var v = 0
+    println('{} {}'->format<line(v), v>)
+    return 0
+}
