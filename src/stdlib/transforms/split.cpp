@@ -142,13 +142,7 @@ gc_node_ref_t fillTuple(rt::GraphDraft &draft, Type *type, std::span<const gc_no
     ::Tuple *emptyMembers = ::Tuple::create(members.size(), mm::autoSpace());
     const gc_node_ref_t source =
         draft.materializeStaticValue(toSlot<camel::core::rtdata::Object *>(emptyMembers), type);
-    std::vector<size_t> slots(members.size());
-    std::iota(slots.begin(), slots.end(), size_t{0});
-    const gc_node_ref_t fill =
-        draft.addFillNode(type, rt::makeFillPayload(rt::GCFillKind::Tuple, slots));
-    draft.setNormInputs(fill, std::span<const gc_node_ref_t>(&source, 1));
-    draft.setWithInputs(fill, members);
-    return fill;
+    return draft.addFillCall(type, source, members);
 }
 
 /// The **lifted signature** a function value stands for, read from its type alone: a value of a
@@ -501,13 +495,7 @@ gc_node_ref_t buildLinearClosure(
     std::span<const gc_node_ref_t> residuals) {
     auto *lin                  = ::Function::create(program, backwardId, closure, mm::autoSpace());
     const gc_node_ref_t source = draft.materializeStaticValue(toSlot<::Function *>(lin), linType);
-    std::vector<size_t> slots(residuals.size());
-    std::iota(slots.begin(), slots.end(), size_t{0});
-    const gc_node_ref_t value =
-        draft.addFillNode(linType, rt::makeFillPayload(rt::GCFillKind::FunctionClosure, slots));
-    draft.setNormInputs(value, std::span<const gc_node_ref_t>(&source, 1));
-    draft.setWithInputs(value, residuals);
-    return value;
+    return draft.addFillCall(linType, source, residuals);
 }
 
 std::vector<Residual>

@@ -212,13 +212,8 @@ size_t rewriteGraph(RuntimeGraphDraftSession &session, GCGraph *owner, bool summ
                 camel::core::rtdata::toSlot<camel::core::rtdata::Object *>(summaryEmpty),
                 summaryType);
             const std::array<gc_node_ref_t, 3> summaryValues{state, len0, len1};
-            const gc_node_ref_t summary = ownerDraft.addFillNode(
-                summaryType,
-                camel::runtime::makeFillPayload(
-                    camel::runtime::GCFillKind::Tuple,
-                    std::array<size_t, 3>{0, 1, 2}));
-            ownerDraft.setNormInputs(summary, std::span<const gc_node_ref_t>(&summarySource, 1));
-            ownerDraft.setWithInputs(summary, summaryValues);
+            const gc_node_ref_t summary =
+                ownerDraft.addFillCall(summaryType, summarySource, summaryValues);
             ownerDraft.setNodeOrigin(summary, origin);
 
             for (gc_node_ref_t user : normUsers) {

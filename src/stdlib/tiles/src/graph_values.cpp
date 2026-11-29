@@ -83,17 +83,8 @@ runtime::gc_node_ref_t packGraphAggregate(
     }
     const auto empty = tuple ? core::rtdata::toSlot(::Tuple::create(count, core::mm::autoSpace()))
                              : core::rtdata::toSlot(::Struct::create(count, core::mm::autoSpace()));
-    const auto base  = draft.materializeStaticValue(empty, type);
-    std::vector<size_t> slots(count);
-    std::iota(slots.begin(), slots.end(), 0);
-    const auto output = draft.addFillNode(
-        type,
-        runtime::makeFillPayload(
-            tuple ? runtime::GCFillKind::Tuple : runtime::GCFillKind::Struct,
-            slots),
-        draft.allocateRuntimeSlot(type));
-    draft.setNormInputs(output, std::span(&base, 1));
-    draft.setWithInputs(output, values);
+    const auto base   = draft.materializeStaticValue(empty, type);
+    const auto output = draft.addFillCall(type, base, values, draft.allocateRuntimeSlot(type));
     return output;
 }
 runtime::gc_node_ref_t
