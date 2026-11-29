@@ -152,7 +152,7 @@ def build_inputs(sets: List[str], work: Path, module_counts: List[int], large_si
         inputs.append({"id": ident, "set": group, "path": str(path), "runnable": runnable, "env": env or {}, **extra})
 
     if "small" in sets:
-        add("hello", "small", REPO / "hello.cml", True)
+        add("hello", "small", REPO / "examples" / "hello.cml", True)
         arith = work / "small_arith.cml"
         arith.write_text(SMALL_ARITH, encoding="utf-8", newline="\n")
         add("arith10", "small", arith, True)
