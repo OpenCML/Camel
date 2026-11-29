@@ -191,13 +191,11 @@ std::string refusalSentence(const TransposeRefusal &refusal) {
         // argument for the port. Saying "the law reads a value" here would name the law, which is
         // fine; the edit is the call's shape, through a cut that writes the callee's type with the
         // values in hand.
-        return (position.empty() ? std::string("the body")
-                                 : "the body reads the value of " + position + ", and") +
-               (position.empty() ? std::string(" reads") : std::string()) +
-               " a parameter's value, so its transpose takes that value as a port -- and the "
-               "operator's type, written from the function's type and no body, has no parameter "
-               "for it: take the cotangent through `vjp`, whose cut carries the value in its "
-               "backward half's closure";
+        return (position.empty() ? std::string("the body reads a parameter's value")
+                                 : "the body reads the value of " + position) +
+               ", so its transpose takes that value as a port -- and the operator's type, written "
+               "from the function's type and no body, has no parameter for it: take the cotangent "
+               "through `vjp`, whose cut carries the value in its backward half's closure";
     case TransposeRefusalCause::NeedsAValueOutsideTheClosure:
         return "the member reads a value that the transposed function does not carry in its "
                "closure, "
