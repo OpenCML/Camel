@@ -727,6 +727,9 @@ git checkout HEAD -- <那一个文件>          # 恢复，git status --porcelai
 · **临时枝名不带 `/`。** host 镜像本地分支时，`tmp/revert-add` 要在 `refs/remotes/origin/` 下同时建 `tmp`（可能已存在，是文件）和 `tmp/revert-add`（要目录），`git` 就报
   `cannot lock ref 'refs/remotes/origin/tmp/revert-add': 'refs/remotes/origin/tmp' exists` —— 传输阶段 exit 2、不进 build/plan，**所有车道的远端运行一起停摆**（2026-11-29 发生过一次，改名即解）。
   临时枝一律 `tmp-xxx`、`abi-xxx`、`probe-xxx`，**不带斜杠**；用 `lane/` 的车道枝不受影响。
+· **跨版本的语料不能当控制变量。** 想拿“旧树上的 `model.cml`”喂“当前构建”来把变量单独切出来，会撞语言漂移：2026-11-29 试过，11-26 的 `model.cml`
+  在今天的构建上直接 `NoMatchingFunction … 'conv2d' takes 'c1w, c1b, 1, 1' in angle brackets, not in the parentheses`，10-24 那版更是 `Unexpected 'module'`。
+  一个月的语言改动足以让“同一份输入”不再是同一个输入。**要跨时间比较，就把那一侧的构建一起带上**（A/B 两侧各自构建、各自量），或者改用**不依赖构建的读数**（如导出图的算子直方图）。
 · **一组红先问"几因"。** 今晚两族都是先分组再动手的总账：`consistency.attempt` 17 条 = 13 条位置钉过期 + 4 条 verify 读错流，
   **引擎一条都没丢诊断**；`tools.debugger` 与 `trans.cpp` 同理先分组。**17 条从一个"大族"变成"一次改数字"，靠的是分组表。**
 ```
