@@ -109,3 +109,15 @@ export function rewriteImports(source) {
     if (theirs.length) replacement.push(`import { ${theirs.join(', ')} } from autodiff`)
     return { source: source.replace(line[0], replacement.join('\n')), migrated: mine.length > 0 }
 }
+
+// The whole command line the plan runs the case with, after the case: every pass and option, with
+// `${run_nvm}`, `${backend}` and the like spelled as the nvm run they stand for (the parity script
+// is one run per side, so one backend). A word that holds a space is several arguments.
+export function argvOf(test) {
+    const words = []
+    for (const word of test.args.slice(1)) {
+        const spelled = word === '${backend}' ? 'std::nvm' : (PASS_WORDS[word] ?? word)
+        words.push(...spelled.split(/\s+/).filter(Boolean))
+    }
+    return words.length > 0 ? words : ['std::nvm']
+}

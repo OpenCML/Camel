@@ -8,7 +8,7 @@
 //   node scripts/autodiff-parity.mjs [--tsv FILE] [--jobs N] [--case SUBSTRING] [--quiet]
 //
 // For every case under `test/cases` that imports `grad`, `with_grad` or `vjp` from `autodiff`
-// (the engine), the case is run twice with the pass its own plan runs it with:
+// (the engine), the case is run twice with the passes and options its own plan runs it with:
 //
 //   engine    the case as written;
 //   library   a probe beside it whose `import ... from autodiff` moves those names to `vjp`
@@ -40,8 +40,8 @@ import { fileURLToPath } from 'node:url'
 import {
     LIBRARY_NAMES,
     camelBinary,
+    argvOf,
     loadExpectations,
-    passOf,
     rewriteImports,
 } from './lib/autodiff-cases.mjs'
 
@@ -95,9 +95,9 @@ function libraryProbe(source) {
     return spelled.replace(/^import\s*\{([^}]*)\}\s*from\s*vjp\s*$/m, (_, names) => `import { ${names.trim()}, has_aux } from vjp`)
 }
 
-function run(file, pass) {
+function run(file, argv) {
     return new Promise((resolve) => {
-        const child = spawn(camelBinary(ROOT), [file, pass], {
+        const child = spawn(camelBinary(ROOT), [file, ...argv], {
             cwd: ROOT,
             stdio: ['ignore', 'pipe', 'pipe'],
             env: { ...process.env, CAMEL_HOME: process.env.CAMEL_HOME || path.join(ROOT, 'out', 'latest') },
@@ -178,13 +178,13 @@ function causeOf(run) {
 // --- the run ---------------------------------------------------------------------------------------
 async function measure(file, entry) {
     const source = fs.readFileSync(file, 'utf8')
-    const pass = entry ? passOf(entry.test) : 'std::nvm'
+    const argv = entry ? argvOf(entry.test) : ['std::nvm']
     const probe = file.replace(/\.cml$/, '.parity-probe.cml')
     fs.writeFileSync(probe, libraryProbe(source), 'utf8')
     try {
-        const engine = await run(file, pass)
-        const library = await run(probe, pass)
-        return { engine, library, pass }
+        const engine = await run(file, argv)
+        const library = await run(probe, argv)
+        return { engine, library, pass: argv.join(' ') }
     } finally {
         fs.rmSync(probe, { force: true })
     }
