@@ -3,7 +3,7 @@
 # adding a test must not move another diagnostic's example, and a pin is what makes that true.
 InternalDiag::UnknownInternalError	test/cases/compile/collections/err_key_float.cml
 LexicalDiag::IllegalCharacter	test/cases/compile/check/lexical_error.cml
-LexicalDiag::InvalidEscapeSequence	test/cases/compile/escapes/plain.cml
+LexicalDiag::InvalidEscapeSequence	test/cases/compile/escapes/unknown.cml
 LexicalDiag::InvalidNumberFormat	test/cases/compile/literals/real_leading_zero.cml
 LexicalDiag::UnclosedStringLiteral	test/cases/compile/precedence/unterminated_string.cml
 LexicalDiag::UnterminatedComment	test/cases/parse/syntax/unterminated_comment.cml
@@ -323,7 +323,7 @@ SyntaxDiag::MissingClosingDelimiter	test/cases/parse/syntax/ident_list_open.cml
 SyntaxDiag::MissingComma	test/cases/compile/lambda_inference/func_type.cml
 SyntaxDiag::MissingInitializer	test/cases/parse/syntax/missing_initializer.cml
 SyntaxDiag::MissingThen	test/cases/parse/syntax/missing_then.cml
-SyntaxDiag::MissingToken	test/cases/compile/fstring/lambda_spec.cml
+SyntaxDiag::MissingToken	test/cases/modules/rules/fact_no_type.cml
 SyntaxDiag::UnexpectedEndOfFile	test/cases/compile/fstring/bad_expr.cml
 SyntaxDiag::UnexpectedToken	test/cases/compile/array_shape/err_const_shape.cml
 SyntaxDiag::UnmatchedClosingDelimiter	test/cases/parse/syntax/unmatched_closing_delimiter.cml
