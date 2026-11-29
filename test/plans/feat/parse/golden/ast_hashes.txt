@@ -1,9 +1,3 @@
-9a2eae9eda7fc8d5 ok test/cases/compile/ref/atomic_compare_and_set.cml
-cef6e3034fbf7a40 ok test/cases/compile/ref/atomic_fetch_add.cml
-95e7b380a4e3aa5e ok test/cases/compile/ref/atomic_set_if_null.cml
-afa8828f7428b534 ok test/cases/compile/ref/atomic_update_is_two_accesses.cml
-9d7b3e8ee2b8b40e ok test/cases/compile/ref/err_compare_and_set_array.cml
-37a6828e7de9ec40 ok test/cases/compile/ref/err_compare_and_set_struct.cml
 3b2cb17f342fdabc ok test/cases/parse/repeated_type_marks.cml
 42891e176f9877f8 ok test/cases/parse/constructs/comprehensions.cml
 dbe4dadb3e89cf97 ok test/cases/parse/constructs/constas.cml
@@ -571,7 +565,7 @@ ed77c186d082145e ok src/stdlib/tensor.cml
 8f1757aa8f0cbb76 ok src/stdlib/tensor_definitions.cml
 0163a9746312978e ok src/stdlib/test_support.cml
 a3ac49ac09dcaed1 ok src/stdlib/this.cml
-e5334eb76ce03465 ok src/stdlib/tiles.cml
+f2211c168b2f74cc ok src/stdlib/tiles.cml
 facd1562ced5e6f9 ok src/stdlib/time.cml
 55a69df7d58bcf54 ok src/stdlib/transforms.cml
 52dc2227a3c3668e ok src/stdlib/tree.cml
@@ -1559,6 +1553,12 @@ dadf6e43782d5f6a ok test/cases/compile/prelude_signatures/unimported_function.cm
 209685b189966cf6 ok test/cases/compile/range_as_array/err_scalar.cml
 8c00e48ffa65a648 ok test/cases/compile/range_shared_names/array_versions.cml
 a03b50df176e1c25 ok test/cases/compile/range_shared_names/range_versions.cml
+9a2eae9eda7fc8d5 ok test/cases/compile/ref/atomic_compare_and_set.cml
+cef6e3034fbf7a40 ok test/cases/compile/ref/atomic_fetch_add.cml
+95e7b380a4e3aa5e ok test/cases/compile/ref/atomic_set_if_null.cml
+afa8828f7428b534 ok test/cases/compile/ref/atomic_update_is_two_accesses.cml
+9d7b3e8ee2b8b40e ok test/cases/compile/ref/err_compare_and_set_array.cml
+37a6828e7de9ec40 ok test/cases/compile/ref/err_compare_and_set_struct.cml
 a0cbbea3aeddb86c ok test/cases/compile/ref/err_holds_ref.cml
 c03db13bdba07cf4 ok test/cases/compile/ref/err_holds_ref_closure.cml
 4c85b0b434bdb46c ok test/cases/compile/ref/err_holds_ref_closure_depth.cml
@@ -3485,6 +3485,7 @@ e11c76f0ec834ecd ok test/cases/modules/onnx/ort_struct_casts.cml
 1789a3bceeff0ef9 ok test/cases/modules/onnx/ort_time_axis.cml
 f9cd35def9e2d4f0 ok test/cases/modules/onnx/ort_train_dynamic.cml
 18fc33a46b7dcd0b ok test/cases/modules/onnx/pass_diagnostics.cml
+ae239929acdeb8db ok test/cases/modules/onnx/cc/backward_collect.cml
 404bc70f1d1f68c8 ok test/cases/modules/onnx/entry/constant.cml
 d04f88e11598b36c ok test/cases/modules/onnx/entry/effect.cml
 94d4d185157c9321 ok test/cases/modules/onnx/entry/forward.cml
@@ -4153,6 +4154,7 @@ cba8aa1e075a25bb ok test/cases/opt/algebra_rules/divergence.cml
 e43c2e1b09d2a25f ok test/cases/opt/camel_inline/capture_write.cml
 00cc3b04b92646ea ok test/cases/opt/camel_inline/mixed_call_sites.cml
 3269418556c614f8 ok test/cases/opt/camel_inline/mutual_recursion.cml
+03ab29c5573820da ok test/cases/opt/camel_inline/order_edge.cml
 8117da9e59a3ce26 ok test/cases/opt/camel_inline/self_recursion.cml
 c04ae1905256101b ok test/cases/opt/camel_inline/two_level_call.cml
 dd336349713ffca6 ok test/cases/opt/camel_passes/cse_after_inline.cml
@@ -4328,6 +4330,7 @@ eacbd96b93033049 ok test/cases/opt/inline/strategy_small_non_arm.cml
 f59f79bfee45de08 ok test/cases/opt/inline/value_ctrl_gate_anchor.cml
 b98855f00dd1b929 ok test/cases/opt/inline_cycle/seed23_fold_inline.cml
 c1080e8a199a2937 ok test/cases/opt/inline_cycle/seed23_fold_inline_within_call.cml
+c5f5c53a64ca6bc7 ok test/cases/opt/jit_compile/scalar_jit.cml
 b6898683ddb1b04f ok test/cases/opt/never_exit/exit_last.cml
 c646765f915a281e ok test/cases/opt/never_exit/fail_last.cml
 dcbe48847fec16db ok test/cases/opt/pass_function/cmlpass.cml
@@ -4713,7 +4716,7 @@ ee93b4820f84274c ok test/cases/trans/spelling/declared.cml
 ceb96bacc6fa8d8c ok test/cases/trans/spelling/greedy.cml
 935dbd44687abdf9 ok test/cases/trans/spelling/undeclared.cml
 374f44fb568e9bd9 ok test/cases/transforms/compositions/grad_vjp_g_zero.cml
-3077238bcfd6f28c ok test/cases/transforms/compositions/grad_vmap_f.cml
+c0fe117e6c698644 ok test/cases/transforms/compositions/grad_vmap_f.cml
 ea37224a490652b0 ok test/cases/transforms/compositions/hessian_of_a_quadratic.cml
 651ca8d7e9d11dfa ok test/cases/transforms/compositions/jvp_vjp_f.cml
 40418e5bb453573d ok test/cases/transforms/compositions/nested_grad_min.cml
