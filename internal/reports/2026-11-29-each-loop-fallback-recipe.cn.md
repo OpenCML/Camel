@@ -503,3 +503,26 @@ PROBE-ATTR ref=5 draft=7 kind=6 count=0 fallback=0
 
 下一步只有一条：先找到 `std::gir` 读的那张 `GCGraph` 是谁写的（P0 之后还有谁在造图——`std::gir`
 拿到的是 `Program` 里的图，先确认 `Program` 的图与 P0 产出的是不是同一批），再在**那条**路径上探。
+
+### 两头夹：入口 0 行、出口 0 行（都是一次性打印，已删，`git diff` 0 行）
+
+① **入口**：在 `buildCollectedLoop` 里 `registerNodeOrigin` 之后打 `PROBE-ENTRY loopNode=<id>`
+（无条件）。跑 `values.cml --comprehension each test::region_effects std::gir std::nop`：
+**一行都没有** ⇒ **这个程序根本没进 `buildCollectedLoop`**。
+
+  这跟"我一直在给一条这条程序不用的路径写属性"完全吻合：`values.cml:30` 那个 LOOP 不是这个函数
+  建的。调用点只有一处（`builder_control.cpp:3008`，在 `visitEachNode` 的"判成冲突就回落"分支），
+  说明这个程序连那个分支都没走 —— 它的 LOOP 是**别的降级**给的（下一步要查
+  `values.cml` 那条 `[.. for ..]` 在 `visitEachNode` 之前/之外是怎么被降成 `for` 的）。
+
+② **出口**：在 `std::gir` 的节点打印处（`src/stdlib/std/gir/dot/graphviz.cpp`，`factsOf` 那行之后）
+对 `kind==Loop||Each` 打 `PROBE-READ ref kind count names`。**同样一行都没有** ⇒ 这个打印分支也
+没被打到：`std::gir` 打出的 EACH/LOOP 字样不是走这条 record 路径（或者这个文件不是 `std::gir` 用的
+那个打印器）。
+
+## 两条读数合起来
+
+- 入口 0 行 ⇒ 属性写在了这个程序不走的函数里（**写的错**，不是丢的）。
+- 出口 0 行 ⇒ 读的那处也不是读者真正用的那处（**读的错**，还没找到）。
+- 所以 (a)/(b) 这一格依然无解，但方向变了：先找"`values.cml` 的推导式到底由谁降成 LOOP"，再去
+  那处写原因；否则写多少行都不会出现在任何表里。
