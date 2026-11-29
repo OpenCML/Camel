@@ -9,7 +9,12 @@
 
 | 日期 | 主题 |
 | --- | --- |
+<<<<<<< D:\Temp\r-o.txt
 | 2026-11-29 | [`2026-11-29-deleted-branches-are-still-restorable.cn`](2026-11-29-deleted-branches-are-still-restorable.cn.md) — 删掉的枝还能不能取回：27 条删枝的还原读数 |
+||||||| D:\Temp\r-b.txt
+=======
+| 2026-11-29 | [`2026-11-29-exemplar-dump-02-red.cn`](2026-11-29-exemplar-dump-02-red.cn.md) — `feat.exemplars`：两条 dump golden 按打印器重记，`02_branch_shape_contract` 红在运行面（交接） |
+>>>>>>> D:\Temp\r-t.txt
 | 2026-11-29 | [`2026-11-29-kind-asked-for-shape-seven-sites.cn`](2026-11-29-kind-asked-for-shape-seven-sites.cn.md) — 只读审计：七处"用种类回答形状的问题"，同族、无读数支持所以不改 |
 | 2026-11-28 | [`2026-11-28-call-typing-order.cn`](2026-11-28-call-typing-order.cn.md) — 调用的定型次序：合并后只剩一个解析器 |
 | 2026-11-28 | [`2026-11-28-each-node-step1.cn`](2026-11-28-each-node-step1.cn.md) — EACH 第 1 步：节点与体区域（交回） |
