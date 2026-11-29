@@ -9,9 +9,10 @@
 (a) 方案（`drop_print` 跳过锚定节点）**按字面实现了、也测了**：四条从
 `InvalidArgument of 'graph.erase'` 变成 `snapshot differs from golden` —— 因为被留下的那条锚定 print
 是 `println(w.weight)`，程序于是打印 **`[[1.9999925], [-0.99998784]]` 一行**，
-而 golden `test/plans/feat/golden/examples/case_study_drop_print.txt` 是 **0 字节**（"什么都不打印"）。
-⇒ **在"只动用例程序"的边界内，这四条不可能转绿**：空 stdout 只有"把锚定 print 也删掉"才能得到，
-而 `erase` 按契约拒删锚定节点。要绿只有一条路：**golden 加那一行**（记录层，归决策者）。
+而 golden `test/plans/feat/golden/examples/case_study_drop_print.txt` 原来 **0 字节**（"什么都不打印"）。
+⇒ 在"只动用例程序"的边界内这四条不可能绿：空 stdout 只有"把锚定 print 也删掉"才能得到，
+而 `erase` 按契约拒删锚定节点。**记录层随之对齐之后（golden 换成那一行 + `desc` 改成本意）**，
+四条转绿：`[SUMMARY] total: 124, pass: 123, fail: 0, skip: 1`（§3）。
 
 ## 1 改前 / 改后（同树、同族、逐名对）
 
@@ -98,16 +99,40 @@ diff --git a/examples/case-study/edits.cml b/examples/case-study/edits.cml
  }
 ```
 
-配套的记录改动（**不在我这条边界内，需要一句授权**）：
+配套的记录改动（**决策者授权后已落地**，与上段补丁同一个提交，理由是"记录与契约对齐"、
+不是"为了让红变绿"：`erase` 按契约拒删锚定节点 ⇒ "什么都不打印"只有把锚定 print 也删掉才成立、
+而那不可达 ⇒ 空 golden 记的是一个**不可达的行为**）：
 
-- `test/plans/feat/golden/examples/case_study_drop_print.txt`：空 → `[[1.9999925], [-0.99998784]]`；
-- `test/plans/feat/examples.plan.toml` 那条 `desc` 里 "the program then prints nothing" 一句随之过期
-  （desc 不被验证，只是文档；但"erases every printing call"也得改成"erases the printing calls that
-  are only effects"）。**args 不用动**。
+- `test/plans/feat/golden/examples/case_study_drop_print.txt`：0 字节 → `[[1.9999925], [-0.99998784]]`
+  （29 字节，带行尾换行，与同目录 `case_study_train.txt` 的写法一致；实测 stdout 那一行逐字）；
+- `test/plans/feat/examples.plan.toml` 那条 `desc`：`"…erases every printing call … the program then
+  prints nothing: …"` → `"…erases the printing calls which are only effects … the call that is the graph's
+  exit anchors its graph and stays, so the program then prints only that one value. …"`；
+  **`args`、`expect_exit`、其余断言一律未动**。
 
-改完这处后这四条应当是绿的；要我落的话，回一句"golden 加那一行"，我把补丁 + golden 一起提交、再跑一遍同族给你四条绿 + 逐名对照。
+**落地后的读数**（run `20261129_111942_53908_30zs`，`[provenance] tip (dirty: 4 files) | binary built
+2026-11-29T11:19:54+08:00 | tree /home/zjwei/camel-work/each-ports-tree | tier fast | jobs 8`）：
 
-## 4 这一件没改什么
+```
+[SUMMARY] total: 124, pass: 123, fail: 0, skip: 1
+[PASS] examples.case_study.drop_print.nvm   679.85 ms
+[PASS] examples.case_study.drop_print.fvm   736.91 ms
+[PASS] examples.case_study.drop_print.jit   761.56 ms
+[PASS] examples.case_study.drop_print.prl   830.35 ms
+```
 
-`plan`、`golden`、`src/`、`registry` 一行未动；`examples/case-study/edits.cml` 试完已**改回原样**，
-`git status --porcelain -uall` 空（本页是唯一改动）。
+与改前基线（`20261129_110953_57708_7l4m`）**逐名对照**：123 个具名条目，只有这四条
+`FAIL → PASS`，**其余全部不变、新增红 0**。（这次运行的 shell 退出码是 1，但 `RUN_EXIT=0` —— 非零来自
+同一轮自动跑的 `check-doc-links --citations`：`benchmarks/rq1/mandelbrot/README.cn.md:22/23`
+那两条引用红，早于这件事存在、归决策者，不是这次改动带出来的。）
+
+★ **给下一个人的坑（一行）**：`erase` 之后不要再用同一批 `Node` 句柄调 `is_anchor` 等读节点的问题 ——
+句柄已失效，会报 `Invalid argument of 'graph.is_anchor': the node is not in its graph`；
+要按节点分别处理，就一次遍历、一个节点只碰一次。
+
+## 4 这一件改了什么
+
+`examples/case-study/edits.cml`（`is_anchor` 导入 + `droppable_print` + `drop_print` 的过滤器与文档）、
+`test/plans/feat/golden/examples/case_study_drop_print.txt`、`test/plans/feat/examples.plan.toml` 的
+`desc` 一行 —— 就这三处（同一个提交）。`src/`、`registry`、`args`/`expect_exit`/其余断言、别的 golden
+一行未动。
