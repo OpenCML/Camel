@@ -544,7 +544,7 @@ bc15f3e20ce8c502 ok src/stdlib/fs.cml
 935855dfa5fcbf3c ok src/stdlib/graph.cml
 f97a7707c3fefb13 ok src/stdlib/hash.cml
 cb32c9dd5cb81d91 ok src/stdlib/io.cml
-70530f2be80f49bf ok src/stdlib/json.cml
+9903e9f3375dd34d ok src/stdlib/json.cml
 781c6adf9b64b7fe ok src/stdlib/laws.cml
 ff9eee9cbc6a4008 ok src/stdlib/math.cml
 4bd3189fe34a101a ok src/stdlib/nn.cml
