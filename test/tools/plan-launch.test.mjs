@@ -65,7 +65,16 @@ function run(plan, ...extra) {
             timeout: 120000,
             // Every card on the host is busy: a device selection that ran before the probe would
             // skip with its own reason.
-            env: { ...process.env, CAMEL_TEST_GPU_CARDS: '0, GPU-a, 40000, 40960, busy card' },
+            // The nested runs write their record into this test's own root, not the tree's
+            // `test/results/log`: two of the seven record the failures this test asserts, and a
+            // directory that recorded a failure is never pruned (`test/tools/runner-output.mjs`), so
+            // a shared root makes the tree's log grow by one directory per invocation -- and every
+            // later runner, these seven included, scans all of them before it starts.
+            env: {
+                ...process.env,
+                CAMEL_TEST_RESULTS_ROOT: path.join(WORK, 'results'),
+                CAMEL_TEST_GPU_CARDS: '0, GPU-a, 40000, 40960, busy card',
+            },
         },
     )
     const out = `${proc.stdout || ''}${proc.stderr || ''}`.replace(/\x1b\[[0-9;]*m/g, '')

@@ -1,6 +1,8 @@
 # 两条 fault 用例少一行输出，与一条「自称 3.9 却查不到」的注释
 
-**状态**：待裁（两处判定都要语言作者或决策者一句话；**裁定前两处都保持红、表一个字节不改**）。
+**状态：入口值那一半已裁（2026-11-26 裁定；实现 `402be4b390`（CLI 侧）+ `276dfdc8fd`（emitter 侧））——尖上 `feat/trans/cpp` 已 `56/56/0`；§3 的第二个发现（那条 case 的注释引了 3.9 里查不到的句子）仍待处理。正文不删，见页末 5。**
+
+（原件状态，写在裁定之前，留作过程：**待裁**（两处判定都要语言作者或决策者一句话；**裁定前两处都保持红、表一个字节不改**）。）
 
 写这页的直接原因：`trans.cpp` 的两条 slow 层红（`every_fault_program_says_what_fvm_says` 的 `2 extra`、`every_expect_program_links_no_runtime` 的 `1 extra`）都不是"记录件过期"——第二问甚至牵出一条更重的东西：**有一条 case 的头注释引用了一条原则里不存在的句子**。读数全部只读取来，未改任何表、未改任何 case。
 
@@ -108,3 +110,15 @@ FAIL: the programs that link the runtime are not the ones the baseline names (1 
 两问都由现行规则定。#5 与 is-the-entry-value-visible 一页同一件事：入口值写出，代码已改；`fault_words.txt` 保持空表。#4 选乙：11-27 已定，在声明交回 `void` 的形参处传一个以非 `void` 纯值结尾的函数，报 `UnusedPureResult`，所以前端拒绝是对的；设计原则 3.9 里没有那条注释引的句子，故意丢弃要写 `let _ =`。
 
 修法：把这条 case 改成负向用例，点名 `UnusedPureResult` 并钉位置，移出可翻译集合；若还需要"函数值按位置类型写出"的见证，另写一条结尾是带效应、非 void 值的用例。验收：`fault_call_first`、`fault_call_second` 恢复相同，独立 C++ 0 extra。
+
+## 5. 裁决与取代（2026-11-29 追记）
+
+**§1 的 `2 extra` 已裁、已实现、已不复现。** 11-26 的 owner ruling：`main` 是普通函数、它的值就是函数的值，**声明过就由 driver 写出来**；CLI 侧 `402be4b390`（2026-11-28「main: a declared return type is the ask to write the value, whatever the type」）删掉了按类型分档的抑制，emitter 侧 `276dfdc8fd`（2026-11-29 16:27「cpp: a number and a bool that `main` returns are printed as any other value」）把 `(void)(…)` 换成 `rt::println(value)`，并写明 *No case, no expectation and no harness changed*。
+
+**本页 §1 的"待裁"前提已被尖上的读数取代**：`origin/integration @ 65e5af6fc4` 上整份 `test/plans/feat/trans/cpp.plan.toml` 为 `[SUMMARY] total: 56, pass: 56, fail: 0`（run `20261129_182947_27044_63d1`，`binary built 2026-11-29T18:29:56`）⇒ `fault_call_first|second` 的 `differs` 不复现，`fault_words.txt` 保持空表是对的。
+
+**§4 的两种归法都不用选了**：`run.py --faults` 比的是**故障句子逐字相同**；**入口值在尖上两侧一致（都不多写），`fault_words.txt` 空表即对**（它登记的是"该不同而不同"，不是入口值）。
+
+**那句注释的出处**：`git log -S 'Status-like values stay off'` 只命中两笔——`5ffd11ffdf`（2026-11-27）**加上**它，`276dfdc8fd`（2026-11-29）**删掉**它。**那句注释有出处——出处是一笔正在推翻自己的提交（`5ffd11ffdf` 加、`276dfdc8fd` 删）。所以这里没有谁在违反记录，是记录比实现早两天，而实现今天 16:27 补上了。**
+
+**§3 的红也已在同一棵树上不复现，但它的第二个发现没有消失。** `every_expect_program_links_no_runtime` 在 `acd2aa8a4b` 上 **PASS（63.79 s）**：`test/tools/cppexec/expect.txt:351-357` 记着处置——`std::cpp` 拒翻这条（前端以 `UnusedPureResult` 拒掉闭包末表达式），"A refusal is a classification, not a failure and not a `known_fail`"，该行在该拒翻停止覆盖函数体末表达式时回来。**但那条 case 头注释引的句子（`fn_result_dropped.cml:1-2`「design principles 3.9」）仍在原文里**，§3 的"引了 3.9 里查不到的条款"仍待处理，本页不替它结案。

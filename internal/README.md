@@ -16,7 +16,7 @@
 | `reviews/` | — | 历次裁定与审查（只读；`questions-2026-10-29.md` 是封存的旧长页） |
 | `archive/` | — | 只读：旧批次任务书、m2–m5 笔记、旧的待做清单、标准库笔记等 |
 | `tools/` | — | 内部脚本与 DSH 插件（`camel-oversight/` 是协作引擎：通道、提醒、界面） |
-| `collab/` | 双方 | 协作技能：`SKILL.md` 是共同的协议，`decision-maker.md`、`coordinator.md` 各是一方的操作说明，`rules.md` 是插件每小时复读的铁律；`reading-discipline.md` 是读数的七条纪律（2026-11-29 七次读数出错的原文、判据与命令，派活/回执可直接引用编号）；两边的运行环境都链接到这个目录 |
+| `collab/` | 双方 | 协作技能：`SKILL.md` 是共同的协议，`decision-maker.md`、`coordinator.md` 各是一方的操作说明，`rules.md` 是插件每小时复读的铁律；`reading-discipline.md` 是读数的七条纪律（2026-11-29 七次读数出错的原文、判据与命令，派活/回执可直接引用编号）；`dead-tree-criteria.md` 是判定一棵工作树的运行记录"已经死了、可以清"的四条独立读数与三条流程判据（清盘前按它核一遍，跳过项单列）；两边的运行环境都链接到这个目录 |
 
 ## 流转
 
