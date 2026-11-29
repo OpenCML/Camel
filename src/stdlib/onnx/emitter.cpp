@@ -19,6 +19,7 @@
 #include "camel/core/type/composite/array.h"
 #include "camel/core/type/composite/struct.h"
 
+#include <algorithm>
 #include <cctype>
 #include <cstring>
 #include <format>
@@ -315,6 +316,13 @@ std::string Emitter::fresh(std::string_view hint) {
 std::string Emitter::node(
     std::string opType, std::vector<std::string> inputs, std::vector<Attribute> attributes,
     std::string_view hint) {
+    // The zero-chain fold runs before the reuse table: a dropped `Add` hands back the operand the
+    // arithmetic would have produced, and every later use of it reads that value.
+    if (opType == "Add" && !zeroStates_.empty()) {
+        if (auto folded = foldZeroChain(inputs)) {
+            return *folded;
+        }
+    }
     const std::optional<std::string> key = structuralKey(opType, inputs, attributes);
     if (key) {
         for (auto it = scopes_.rbegin(); it != scopes_.rend(); ++it) {
@@ -330,6 +338,18 @@ std::string Emitter::node(
     }
     if (auto elem = outputElemType(opType, inputs, attributes)) {
         elemTypes_[output] = *elem;
+    }
+    // What the zero-chain fold knows about this value: a zero widened to its shape is `+0.0`, and a
+    // sum's state follows its operands (stateAfterAdd). A sum that may be `-0.0` is counted, and it
+    // is never folded afterwards.
+    if (opType == "Expand" && inputs.size() == 2 && zeroScalars_.contains(inputs[0])) {
+        noteState(output, KZero);
+    } else if (opType == "Add" && inputs.size() == 2) {
+        const Kind kind = stateAfterAdd(stateOf(inputs[0]), stateOf(inputs[1]));
+        if (kind == KUnknown) {
+            ++zeroChain_.addsLeftUnknown;
+        }
+        noteState(output, kind);
     }
     Node n;
     n.opType     = std::move(opType);
@@ -513,9 +533,87 @@ std::string Emitter::int64s(std::span<const int64_t> values) {
 std::string Emitter::addInitializer(TensorValue tensor, const std::string &key) {
     std::string name = tensor.name;
     elemTypes_[name] = tensor.type;
+    // A rank-0 initializer of all-zero bytes is `+0.0` of its element type: `-0.0` carries the sign
+    // bit, so it is not all zero. It is the data operand of every structural zero, and the fold
+    // treats an `Expand` of it as `+0.0` (see foldZeroChain in emitter.h).
+    if (tensor.dims.empty() &&
+        std::all_of(tensor.raw.begin(), tensor.raw.end(), [](unsigned char b) { return b == 0; })) {
+        zeroScalars_.insert(name);
+        noteState(name, KZero);
+    }
     graph().initializers.push_back(std::move(tensor));
     initializerByKey_.emplace(key, name);
     return name;
+}
+
+Emitter::Kind Emitter::stateOf(const std::string &name) const {
+    const auto it = zeroStates_.find(name);
+    return it == zeroStates_.end() ? KUnknown : it->second;
+}
+
+void Emitter::noteState(const std::string &output, Kind kind) {
+    if (kind != KUnknown) {
+        zeroStates_[output] = kind;
+    }
+}
+
+/// The zero-chain fold: drop an `Add` whose result is bitwise one of its operands. The declaration
+/// in emitter.h says what the three states mean, why `+0.0 + +0.0` is exact, and why `x + +0.0` is
+/// exact only for an `x` that is not `-0.0`.
+std::optional<std::string> Emitter::foldZeroChain(const std::vector<std::string> &inputs) {
+    if (inputs.size() != 2) {
+        return std::nullopt;
+    }
+    const Kind left  = stateOf(inputs[0]);
+    const Kind right = stateOf(inputs[1]);
+    // `+0.0 + +0.0` is `+0.0`: the sign bit does not turn over, so either operand is the result.
+    if (left == KZero && right == KZero) {
+        ++zeroChain_.addsRemoved;
+        ++zeroChain_.chainsFolded;
+        return inputs[0];
+    }
+    // `x + +0.0` is `x` exactly when `x` is not `-0.0`; `KNotNegZero` is that proof. The `+0.0`
+    // must be the operand that is `KZero`, and it is the one that is dropped.
+    if (left == KNotNegZero && right == KZero) {
+        ++zeroChain_.addsRemoved;
+        ++zeroChain_.chainsFolded;
+        return inputs[0];
+    }
+    if (left == KZero && right == KNotNegZero) {
+        ++zeroChain_.addsRemoved;
+        ++zeroChain_.chainsFolded;
+        return inputs[1];
+    }
+    return std::nullopt;
+}
+
+/// The state of `left + right`: a sum is `-0.0` only when both operands are, so an operand that is
+/// provably not `-0.0` makes the result not `-0.0`; the result is `+0.0` only while both are.
+Emitter::Kind Emitter::stateAfterAdd(Kind left, Kind right) const {
+    if (left == KZero && right == KZero) {
+        return KZero;
+    }
+    if (left != KUnknown || right != KUnknown) {
+        return KNotNegZero;
+    }
+    return KUnknown;
+}
+
+void Emitter::finishZeroChainStats() {
+    if (zeroScalars_.empty()) {
+        return;
+    }
+    std::unordered_set<std::string> used;
+    for (const Scope &scope : scopes_) {
+        for (const Node &node : scope.graph.nodes) {
+            used.insert(node.inputs.begin(), node.inputs.end());
+        }
+    }
+    for (const std::string &name : zeroScalars_) {
+        if (!used.contains(name)) {
+            ++zeroChain_.unusedZeroInitializers;
+        }
+    }
 }
 
 void Emitter::retain(rtdata::Object *object, const type::Type *type) {

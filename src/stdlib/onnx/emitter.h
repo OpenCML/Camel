@@ -161,6 +161,20 @@ class Emitter {
     void pushScope(std::string name);
     Graph popScope();
 
+    /// What the zero-chain fold did, for the export's own statistics (`prep_stats=true`): the
+    /// number of `Add`s it dropped, the number of accumulators it dropped them into, and the
+    /// `Add`s it left alone because a value on the chain may be a negative zero.
+    struct ZeroChainStats {
+        size_t addsRemoved          = 0;
+        size_t chainsFolded         = 0;
+        size_t addsLeftUnknown      = 0;
+        size_t unusedZeroInitializers = 0;
+    };
+    const ZeroChainStats &zeroChainStats() const { return zeroChain_; }
+    /// Counts what the fold left behind that it did not remove: the zero data operands no node reads
+    /// any more. They stay in the file (`unusedZeroInitializers`); deleting them is another change.
+    void finishZeroChainStats();
+
     /// Speculation: while above 0, the nodes emitted compute an arm of a branch whose
     /// condition depends on the model input, and the model computes both arms and selects
     /// (Where). A node that can fault in ONNX where Camel would not run it must not be emitted
@@ -179,6 +193,26 @@ class Emitter {
     void checkCapability(const std::string &opType, const std::vector<std::string> &inputs) const;
     std::string addInitializer(TensorValue tensor, const std::string &key);
 
+    /// The zero-chain fold. A value is one of:
+    ///   `KZero`  -- the scalar `+0.0` widened to its shape: an `Expand` whose data operand is a
+    ///               rank-0 initializer of `+0.0` bytes. Today that is exactly the lowering of
+    ///               `tensor:zeros_like` (`lowering_grad.cpp:911` -> `fillLike`, `:244-254`); if
+    ///               `fillLike` ever gets a second producer, this reading has to be revisited.
+    ///   `KNotNegZero` -- provably not `-0.0` (`x + +0.0` for any `x`, and any sum with a `KZero`
+    ///               or `KNotNegZero` operand: a sum is `-0.0` only when both operands are).
+    ///   `KUnknown` -- may be `-0.0`.
+    /// The fold drops an `Add` whose result is bitwise one of its operands: `+0.0 + +0.0` is
+    /// `+0.0`, and `x + +0.0` is `x` when `x` is not `-0.0` (rules.cml:154 states the reason
+    /// `+0.0` is not the neutral element: `-0.0 + 0.0` is `+0.0`). It is not a law of
+    /// `rules::simplify`: "this chain has one non-zero addend" is a property of a whole data-flow
+    /// chain, which a rewrite pattern cannot express. Nothing here changes a value: every dropped
+    /// `Add` returns the operand the machine's arithmetic would have produced.
+    enum Kind : uint8_t { KUnknown = 0, KNotNegZero = 1, KZero = 2 };
+    std::optional<std::string> foldZeroChain(const std::vector<std::string> &inputs);
+    void noteState(const std::string &output, Kind kind);
+    Kind stateOf(const std::string &name) const;
+    Kind stateAfterAdd(Kind left, Kind right) const;
+
     struct Scope {
         Graph graph;
         std::map<std::pair<std::string, type::TypeCode>, std::string> casts;
@@ -194,6 +228,12 @@ class Emitter {
     std::unordered_set<std::string> usedNames_;
     std::unordered_map<std::string, size_t> nameCounts_;
     std::unordered_map<std::string, std::string> initializerByKey_;
+    /// Names of the rank-0 initializers whose bytes are all zero, i.e. `+0.0` of their element
+    /// type (`-0.0` would have its sign bit set). The data operand of every zero `Expand`.
+    std::unordered_set<std::string> zeroScalars_;
+    /// The zero-chain state of a value, for the values that have one (see `foldZeroChain`).
+    std::unordered_map<std::string, Kind> zeroStates_;
+    ZeroChainStats zeroChain_;
     std::vector<MetadataEntry> metadata_;
     std::deque<core::mm::RootHandle> roots_;
 };
