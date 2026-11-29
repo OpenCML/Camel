@@ -1,5 +1,5 @@
 // Every keyword of the lexer in a position the parser accepts it in, where there is one.
-// `inner`, `outer`, `atomic`, `shared`, `is`, `of`, `keyof`, `try`, `catch`, `finally` and
+// `inner`, `outer`, `shared`, `is`, `of`, `keyof`, `try`, `catch`, `finally` and
 // `throw` are not keywords: they are ordinary names, so they appear
 // below as values.
 
@@ -22,7 +22,6 @@ type Shape = enum { Circle(float), Rect { w: float, h: float }, Empty }
 
 let inner = 4
 let outer = 5
-let atomic = 6
 let shared = 7
 
 func plain(x: int) => int {

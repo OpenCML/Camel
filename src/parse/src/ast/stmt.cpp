@@ -286,13 +286,16 @@ const std::string ExitStmtLoad::geneCode() const {
     }
 }
 const std::string StmtBlockLoad::toString() const {
-    return std::string("StmtBlock: ") + (synced_ ? "sync" : "");
+    return std::string("StmtBlock: ") + (synced_ ? "sync" : atomic_ ? "atomic" : "");
 }
 
 const std::string StmtBlockLoad::geneCode() const {
     std::string result = "block";
     if (synced_) {
         result += " sync";
+    }
+    if (atomic_) {
+        result += " atomic";
     }
     return result;
 }

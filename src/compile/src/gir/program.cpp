@@ -1211,6 +1211,9 @@ bool Builder::buildFrom(ModuleUnit &entry, bool callEntry) {
                 reportEffectfulConditions();
                 // Before the bodies are let go, like reportDroppedEffectsOfBodies below.
                 checkInferredResources();
+                // The `atomic` blocks lock what their bodies touch, which is read from the settled
+                // measurements and written into their regions before the graphs are encoded.
+                checkAtomicBlocks();
                 // The content rule of `Ref<T>`: a reference
                 // may hold any type but one that holds a reference, because the boxes are
                 // reclaimed by counting the handles that point at them. Also before the bodies are

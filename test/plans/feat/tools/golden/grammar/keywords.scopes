@@ -1,9 +1,9 @@
 >// Every keyword of the lexer in a position the parser accepts it in, where there is one.
 #^^ comment.line.double-slash.camel punctuation.definition.comment.camel
 #  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ comment.line.double-slash.camel
->// `inner`, `outer`, `atomic`, `shared`, `is`, `of`, `keyof`, `try`, `catch`, `finally` and
+>// `inner`, `outer`, `shared`, `is`, `of`, `keyof`, `try`, `catch`, `finally` and
 #^^ comment.line.double-slash.camel punctuation.definition.comment.camel
-#  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ comment.line.double-slash.camel
+#  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ comment.line.double-slash.camel
 >// `throw` are not keywords: they are ordinary names, so they appear
 #^^ comment.line.double-slash.camel punctuation.definition.comment.camel
 #  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ comment.line.double-slash.camel
@@ -104,11 +104,6 @@
 #    ^^^^^ meta.declaration.let.camel variable.other.constant.camel
 #          ^ keyword.operator.assignment.camel
 #            ^ constant.numeric.integer.decimal.camel
->let atomic = 6
-#^^^ meta.declaration.let.camel storage.type.let.camel
-#    ^^^^^^ meta.declaration.let.camel variable.other.constant.camel
-#           ^ keyword.operator.assignment.camel
-#             ^ constant.numeric.integer.decimal.camel
 >let shared = 7
 #^^^ meta.declaration.let.camel storage.type.let.camel
 #    ^^^^^^ meta.declaration.let.camel variable.other.constant.camel

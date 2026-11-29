@@ -366,6 +366,14 @@ const std::unordered_map<RuntimeDiag, DiagInfo> &getRuntimeDiagInfoMap() {
             },
         },
         {
+            RuntimeDiag::PassExclusiveOutsideAtomic,
+            {
+                "PassExclusiveOutsideAtomic",
+                "'{0}' committed a graph that uses an 'exclusive' resource in an each-family body outside an 'atomic' block: {1}",
+                "The rounds of an `each`, `find` or `race` body are not ordered among themselves, and an `exclusive` resource does not allow its accesses to interleave between rounds. The access has to be inside an `atomic` block, which takes the resource for the whole block (design concurrency, the declaration of what a resource allows).",
+            },
+        },
+        {
             RuntimeDiag::PassesNeverRun,
             {
                 "PassesNeverRun",

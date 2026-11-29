@@ -1,0 +1,23 @@
+/**
+ * The same block with `session` in its list, and the same block without a list: both lock the
+ * exclusive resource, so both are accepted and run as ordinary blocks.
+ */
+
+import state
+
+resource session exclusive
+
+func send(x: int) => int uses var session {
+    return x
+}
+
+func main() sync {
+    let a = state::ref(0)
+    atomic (a, session) {
+        state::set(a, send(1))
+    }
+    atomic {
+        state::set(a, state::get(a) + send(2))
+    }
+    println(state::get(a))
+}

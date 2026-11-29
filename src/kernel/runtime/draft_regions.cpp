@@ -152,11 +152,13 @@ void GraphDraft::inheritRegion(gc_node_ref_t input, gc_node_ref_t user, DraftEdg
     if (!syncInputsOf(user).empty() || !syncUsersOf(user).empty()) {
         return;
     }
-    // Inline and Block regions only say where code came from: their values are read from outside.
+    // Inline, Block and Atomic regions only say where code came from: their values are read from
+    // outside.
     const auto controlOf = [&](uint32_t region) {
         while (region != 0 && region < regions_.size() &&
                (regions_[region].kind == GCRegionKind::Inline ||
                 regions_[region].kind == GCRegionKind::Block ||
+                regions_[region].kind == GCRegionKind::Atomic ||
                 regions_[region].kind == GCRegionKind::Dead)) {
             region = regions_[region].parent;
         }

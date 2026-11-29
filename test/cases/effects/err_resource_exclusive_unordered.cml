@@ -1,0 +1,9 @@
+/**
+ * `exclusive` keeps the accesses of a resource from interleaving between rounds, and `unordered`
+ * says two writes to it may be swapped freely: a resource cannot ask for both.
+ */
+resource session exclusive unordered
+
+func main() {
+    println(1)
+}

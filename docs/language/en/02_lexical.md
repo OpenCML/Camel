@@ -46,7 +46,7 @@ The following words are reserved and cannot be used as names (using one gives `S
 | Category | Keywords |
 |---|---|
 | Declarations | `let` `var` `func` `type` `with` `import` `export` `from` `namespace` `using` |
-| Control | `if` `then` `else` `match` `case` `return` `yield` `sync` `loop` `while` `do` `for` `in` `static` |
+| Control | `if` `then` `else` `match` `case` `return` `yield` `sync` `atomic` `loop` `while` `do` `for` `in` `static` |
 | Types and conversion | `as` `const` `constas` `enum` `typeof` |
 | Literals | `null` `true` `false` |
 
@@ -97,6 +97,7 @@ The other way round, `func` and `type` among the position names are reserved wor
 | Type and pattern positions | `overwriting` | in a resource declaration, after the name: `overwriting` (`resource sink overwriting`: a later write overwrites an earlier one) |
 | Type and pattern positions | `readonly` | in a resource declaration, after the name: `readonly` (`resource graph readonly`: it is only ever read, so it conflicts with no access and orders none; `uses var` on it is a type error) |
 | Type and pattern positions | `observed` | in a resource declaration, after the name: `observed` (`resource trace observed`: writes only, and in the semantics nothing at all -- it is not in the resource set of a function and orders nothing, yet a pass may neither drop nor merge it and the program cannot read it) |
+| Type and pattern positions | `exclusive` | in a resource declaration, after the name: `exclusive` (`resource session exclusive`: its accesses may not interleave between the rounds of an `each`-family body, so in such a body they are made inside an `atomic` block) |
 | Tag position names | `field` | after the `on` of a tag declaration: the tag holds for a struct field |
 | Tag position names | `nodes` | after the `on` of a tag declaration: the tag holds for the nodes written lexically in a region |
 | Tag position names | `param` | after the `on` of a tag declaration: the tag holds for a function parameter |

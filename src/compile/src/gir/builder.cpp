@@ -1992,6 +1992,26 @@ node_handle_t Builder::visitExecNode(const GCT::node_ptr_t &gct, Type *tailExpec
         regionScope.transaction->edit().setRegionAttrs(block, blockTags.nodes);
         regionScope.transaction->edit().setInsertRegion(block);
     }
+    // An `atomic` block is a region of its own, nested in the one around it. The values its list
+    // names are built before the region opens, so they are values of the place the block is written
+    // in and the block can wait for them. What it locks is settled later (checkAtomicBlocks).
+    if (gct->atomic()) {
+        AtomicBlock atomic;
+        atomic.graph = currGraph_;
+        atomic.unit  = unit_;
+        if (const auto *locks = GCT::Tree::of(gct)->atomicLocksOf(gct)) {
+            atomic.written = *locks;
+            for (const GCT::AtomicLock &lock : *locks) {
+                atomic.values.push_back(
+                    lock.value == nullptr ? node_handle_t{} : valueNodeOf(visit(lock.value)));
+            }
+        }
+        atomic.region = regionScope.transaction->edit().addRegion(
+            runtime::GCRegionKind::Atomic,
+            regionScope.transaction->edit().insertRegion());
+        regionScope.transaction->edit().setInsertRegion(atomic.region);
+        atomicBlocks_.push_back(std::move(atomic));
+    }
     // The `using namespace` written in this block are in force in it (design principles 10.2).
     UsingScope usings(*this, GCT::Tree::of(gct)->usingsOf(gct));
     bool old                  = synced_;

@@ -1,0 +1,27 @@
+/**
+ * An `atomic` block is a block whose accesses are one step (design concurrency, layer 4): it takes
+ * the resources it touches at its entry and gives them back at its exit. On the sequential back
+ * ends nothing else runs between its statements, so it runs as the ordinary block it is written as,
+ * and the two back ends print the same.
+ *
+ * `withdraw` reads the balance, decides, and writes it: three accesses of one `Ref` that must not
+ * be pulled apart by another round. The block names no list, so it locks its footprint, which is
+ * the one reference it is handed.
+ */
+
+import state
+
+func withdraw(account: state::Ref<int>) => int {
+    atomic {
+        let balance = state::get(account)
+        if balance >= 10 then state::set(account, balance - 10) else balance
+    }
+}
+
+func main() sync {
+    let account = state::ref(25)
+    println(withdraw(account))
+    println(withdraw(account))
+    println(withdraw(account))
+    println(state::get(account))
+}

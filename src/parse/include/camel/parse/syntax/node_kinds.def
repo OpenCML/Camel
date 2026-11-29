@@ -28,8 +28,8 @@ CAMEL_NODE(ExportDecl, Other)          // 'export' (dataDecl | typeDecl | braced
 CAMEL_NODE(ResourceDecl, Other)        // 'export'? 'resource' identDef ('=' bracketIdents | modifier*)?
 CAMEL_NODE(UsingNamespaceDecl, Other)  // 'using' 'namespace' identRef
 CAMEL_NODE(NamespaceDecl, Other)       // 'namespace' identRef '{' SEP? (namespaceItem SEP?)* '}'
-CAMEL_NODE(BlockStmt, Other)           // frontMatter? ('#' tagUse)* ('sync'? stmtBlock | funcDecl | typeDecl)
-CAMEL_NODE(StmtBlock, Other)           // 'sync'? '{' stmtList? '}'
+CAMEL_NODE(BlockStmt, Other)           // frontMatter? ('#' tagUse)* (stmtBlock | funcDecl | typeDecl)
+CAMEL_NODE(StmtBlock, Other)           // ('sync' | 'atomic' ('(' dataList ')')?)? '{' stmtList? '}'
 CAMEL_NODE(FuncAnno, Other)            // '@' identRef (angledValues | parentIdents)?
 CAMEL_NODE(TagDecl, Other)             // 'export'? 'tag' identDef typeParams? parentParams? 'on' tagPositions ('read_by' tagReaders)? whenClause? | 'export'? 'tag' identDef '=' bracketIdents
 CAMEL_NODE(TagPositions, Other)        // identDef (',' identDef)* ','?

@@ -1069,6 +1069,18 @@ node_ptr_t Builder::visitResourceDecl(const AST::node_ptr_t &ast) {
             .commit(name);
         throw BuildAbortException();
     }
+    case sem::ResourceModifierConflict::ExclusiveUnordered: {
+        diags_->of(SemanticDiag::ExclusiveUnorderedResource)
+            .at(ast->load()->tokenRange())
+            .commit(name);
+        throw BuildAbortException();
+    }
+    case sem::ResourceModifierConflict::ExclusiveReadonly: {
+        diags_->of(SemanticDiag::ExclusiveReadonlyResource)
+            .at(ast->load()->tokenRange())
+            .commit(name);
+        throw BuildAbortException();
+    }
     }
     if (module_->resource(decl->ref()) != nullptr) {
         // One name, one resource (design principles 10.2: a name is declared once in a scope).

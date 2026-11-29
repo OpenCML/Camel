@@ -1,0 +1,21 @@
+/**
+ * A list after `atomic` narrows what the block locks, and an `exclusive` resource cannot be left
+ * out of it: `send` writes `session`, the list names only `a`, so the block is refused where the
+ * resource is touched.
+ */
+
+import state
+
+resource session exclusive
+
+func send(x: int) => int uses var session {
+    return x
+}
+
+func main() sync {
+    let a = state::ref(0)
+    atomic (a) {
+        state::set(a, send(1))
+    }
+    println(state::get(a))
+}

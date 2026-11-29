@@ -522,8 +522,8 @@ timed: (f: (x: T) => R, x: T) => (R, int)
 read_text: (path: string) => string!
 read_bytes: (path: string) => Bytes!
 read_chunk: <offset: int, size: int> (path: string) => Bytes! panic
-write_text: <path: string, atomic: bool = false> (content: string) => void!
-write_bytes: <path: string, atomic: bool = false> (content: Bytes) => void!
+write_text: <path: string, via_temp: bool = false> (content: string) => void!
+write_bytes: <path: string, via_temp: bool = false> (content: Bytes) => void!
 append_text: <path: string> (content: string) => void!
 append_bytes: <path: string> (content: Bytes) => void!
 exists: (path: string) => bool

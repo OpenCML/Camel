@@ -412,10 +412,11 @@ RegionRecord FrozenGraphAdapter::region(RegionId id) const {
     case camel::runtime::GCRegionKind::Root:
     case camel::runtime::GCRegionKind::Inline:
     case camel::runtime::GCRegionKind::Block:
+    case camel::runtime::GCRegionKind::Atomic:
     case camel::runtime::GCRegionKind::Dead:
-        // The three the view does not have are read as bodies: an inlined body is an ordinary
-        // region of this graph, a block is a tag set and not a place, and a removed region is a
-        // tombstone. Their parent, owner and result still say where each one sits, which is all a
+        // The four the view does not have are read as bodies: an inlined body is an ordinary
+        // region of this graph, a block is a tag set and not a place, an atomic block is a block
+        // that also names what it locks, and a removed region is a tombstone. Their parent, owner and result still say where each one sits, which is all a
         // reader of this stage asks; no reader treats one as a control region (ControlRegions'
         // test is on the view's kinds, and a body is not one).
         record.kind = RegionKind::Root;

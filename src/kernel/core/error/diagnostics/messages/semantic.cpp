@@ -1966,6 +1966,54 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             },
         },
         {
+            SemanticDiag::ExclusiveUnorderedResource,
+            {
+                "ExclusiveUnorderedResource",
+                "The resource '{0}' is declared both 'exclusive' and 'unordered'.",
+                "An `exclusive` resource keeps the rounds of an `each`-family body from interleaving their accesses; an `unordered` one says two writes may be swapped freely. A resource cannot ask for both (design concurrency, the declaration of what a resource allows). Drop one of the two words.",
+            },
+        },
+        {
+            SemanticDiag::ExclusiveReadonlyResource,
+            {
+                "ExclusiveReadonlyResource",
+                "The resource '{0}' is declared both 'exclusive' and 'readonly'.",
+                "A `readonly` resource is never written, so its accesses cannot interleave in a way that matters, and `exclusive` has nothing to keep apart (design concurrency, the declaration of what a resource allows). Drop one of the two words.",
+            },
+        },
+        {
+            SemanticDiag::AtomicNested,
+            {
+                "AtomicNested",
+                "An 'atomic' block cannot be written inside another 'atomic' block.",
+                "A block takes every resource it locks at its entry, in one order, and that is what makes it free of deadlock; a second block inside it would take resources while holding some. Write one block that covers both, or move the inner one out.",
+            },
+        },
+        {
+            SemanticDiag::AtomicUnlistedExclusive,
+            {
+                "AtomicUnlistedExclusive",
+                "The 'exclusive' resource '{0}' is used in this 'atomic' block but is not in its list.",
+                "A list after `atomic` narrows what the block locks to the resources it names. An `exclusive` resource must not interleave with another round, so it cannot be left out of the list. Add it to the list, or write the block without a list to lock everything it touches.",
+            },
+        },
+        {
+            SemanticDiag::AtomicUnknownFootprint,
+            {
+                "AtomicUnknownFootprint",
+                "What this 'atomic' block touches cannot be told: {0}.",
+                "An `atomic` block locks the resources it touches, and the compiler reads them from the effect record of each operator in the block. An operator with no record may touch anything, so it is refused instead of guessed. Declare what the operator touches, or move the call out of the block.",
+            },
+        },
+        {
+            SemanticDiag::AtomicEntryNotAResource,
+            {
+                "AtomicEntryNotAResource",
+                "'{0}' in the list of this 'atomic' block is not a resource.",
+                "The list after `atomic` names the resources the block locks: a resource declared with `resource`, or a value that is a handle (a `Ref`, a connection). Any other value has no identity another round could hold. Write a handle or the name of a declared resource.",
+            },
+        },
+        {
             SemanticDiag::IgnoredSideEffect,
             {
                 "IgnoredSideEffect",
@@ -2083,6 +2131,14 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
                 "UnusedAssignedValue",
                 "The value this assignment stores is never read.",
                 "An assignment stores a value for whatever reads the variable afterwards, and nothing reads this one: the value the assignment computes is dead. Remove the assignment, or read the variable after it.",
+            },
+        },
+        {
+            SemanticDiag::AtomicListedUntouched,
+            {
+                "AtomicListedUntouched",
+                "'{0}' is in the list of this 'atomic' block but nothing in the block touches it.",
+                "The list names the resources the block locks; a resource nothing in the block touches is locked for no reason. Remove it from the list, or write the access that was meant.",
             },
         },
     };

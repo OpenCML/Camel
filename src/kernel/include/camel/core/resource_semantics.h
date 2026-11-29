@@ -135,7 +135,10 @@ AccessMode uniteAccess(AccessMode left, AccessMode right);
 /// an access to the resource satisfies, so a pass can decide what it may do with the access without
 /// knowing the operator: `unordered` (a write commutes with a write), `idempotent` (the same write
 /// twice is one), `overwriting` (a later write replaces an earlier one), `readonly` (no access ever
-/// writes it) and `observed` (only written, and in the semantics writing it is nothing at all).
+/// writes it), `observed` (only written, and in the semantics writing it is nothing at all) and
+/// `exclusive` (its accesses may not interleave between the rounds of an `each`-family body: they
+/// are made inside an `atomic` block). `exclusive` says nothing about equalities: it is a promise
+/// about concurrency, not about what a pass may do with an access.
 ///
 /// **One record per resource, whichever entry states it.** A module's `resource` declaration and
 /// the C++ side that registers the resource fill the same struct, and `resourceIdentities` compares
@@ -149,6 +152,7 @@ struct ResourceModifiers {
     bool overwriting = false;
     bool readonly    = false;
     bool observed    = false;
+    bool exclusive   = false;
 
     /// Whether the field at `index` is set, and setting it: the positions are this record's own
     /// table (`resource_semantics.cpp`), and they are the positions the parse layer's word table
@@ -175,6 +179,12 @@ enum class ResourceModifierConflict : uint8_t {
     ReadonlyWritten,
     /// `observed` + `readonly`: something only read has nothing to observe.
     ObservedReadonly,
+    /// `exclusive` + `unordered`: a resource whose accesses may not interleave between rounds is
+    /// not one whose writes may be swapped freely.
+    ExclusiveUnordered,
+    /// `exclusive` + `readonly`: nothing writes a resource that is only read, so there is nothing
+    /// to keep from interleaving.
+    ExclusiveReadonly,
 };
 
 /// The conflict the words hold, or `None` when they agree. The one place the answer is computed:

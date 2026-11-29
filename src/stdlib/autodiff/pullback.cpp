@@ -462,7 +462,8 @@ bool regionMember(const rt::GraphTransaction &transaction, uint32_t r, uint32_t 
             return false;
         }
         const rt::GCRegionKind kind = draft.region(r).kind;
-        if (kind != rt::GCRegionKind::Inline && kind != rt::GCRegionKind::Block) {
+        if (kind != rt::GCRegionKind::Inline && kind != rt::GCRegionKind::Block &&
+            kind != rt::GCRegionKind::Atomic) {
             return false;
         }
         r = draft.region(r).parent;

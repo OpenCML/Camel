@@ -618,7 +618,7 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t br
     // the statements after the branch wait on a value that region computes, and the commit refuses
     // that graph (17, 4.1: a node reads only nodes that run whenever it does).
     //
-    // `Inline`, `Block` and `Dead` are not control regions (control_regions.h): they only say where
+    // `Inline`, `Block`, `Atomic` and `Dead` are not control regions (control_regions.h): they only say where
     // code came from, and their nodes run with the region around them, which is why the test below
     // looks through them rather than comparing region ids. An inlined body's tail is such a node.
     const auto controlRegionOf = [&](uint32_t region) {
@@ -626,6 +626,7 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t br
             const camel::runtime::GCRegionKind kind = draft.region(region).kind;
             if (kind != camel::runtime::GCRegionKind::Inline &&
                 kind != camel::runtime::GCRegionKind::Block &&
+                kind != camel::runtime::GCRegionKind::Atomic &&
                 kind != camel::runtime::GCRegionKind::Dead) {
                 break;
             }

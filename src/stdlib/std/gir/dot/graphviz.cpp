@@ -12,6 +12,7 @@
 #include "camel/core/source/ids.h"
 #include "camel/core/source/manager.h"
 #include "camel/execute/pass/registration.h"
+#include "camel/runtime/atomic_region.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/node_roles.h"
 #include "camel/runtime/reachable.h"
@@ -316,7 +317,10 @@ std::string GraphVizDumpPass::dumpGraph(camel::runtime::GCGraph *graph) {
     if (!config_.regions) {
         for (uint32_t region = 1; region < graph->regionCount(); ++region) {
             const auto &record = *graph->region(region);
-            if (record.attrs == camel::core::attr::kNoAttrs) {
+            // An atomic block is a fact of its own: what it locks is graph content as much as a
+            // tag is, so its line is printed with a tag or without one.
+            const bool atomic = record.kind == camel::runtime::GCRegionKind::Atomic;
+            if (record.attrs == camel::core::attr::kNoAttrs && !atomic) {
                 continue;
             }
             const char *kind = "region";
@@ -342,8 +346,28 @@ std::string GraphVizDumpPass::dumpGraph(camel::runtime::GCGraph *graph) {
             case camel::runtime::GCRegionKind::Block:
                 kind = "block";
                 break;
+            case camel::runtime::GCRegionKind::Atomic:
+                kind = "atomic";
+                break;
             default:
                 break;
+            }
+            if (atomic) {
+                res += std::format(
+                    "{}{}region #{} {} parent={} locks=\"{}\"{};\n",
+                    baseIndent_,
+                    indent_,
+                    region,
+                    kind,
+                    record.parent,
+                    escape(
+                        camel::runtime::atomicLocksText(
+                            camel::runtime::atomicLocksOf(*graph, region))),
+                    record.attrs == camel::core::attr::kNoAttrs
+                        ? std::string()
+                        : std::format(
+                              " attrs=\"{}\"", escape(camel::core::attr::text(record.attrs))));
+                continue;
             }
             res += std::format(
                 "{}{}region #{} {} parent={} attrs=\"{}\";\n",
@@ -598,6 +622,10 @@ std::string GraphVizDumpPass::dumpGraph(camel::runtime::GCGraph *graph) {
                 }
                 case camel::runtime::GCRegionKind::Block:
                     title = "block";
+                    break;
+                case camel::runtime::GCRegionKind::Atomic:
+                    title = "atomic locks=" + camel::runtime::atomicLocksText(
+                                                  camel::runtime::atomicLocksOf(*graph, *at));
                     break;
                 default:
                     break;

@@ -72,6 +72,9 @@ class Builder {
     // namespaces the module declares (prefixes of its qualified names).
     std::vector<std::string> namespacePath_;
     std::vector<std::vector<Reference>> usingFrames_;
+    /// Whether the block being lowered is written inside an `atomic` block: a second `atomic`
+    /// there is refused (design concurrency, layer 4).
+    bool insideAtomic_ = false;
     std::unordered_set<std::string> ownNamespaces_;
     // The type a name written in a type position stands for, by the one rule of precedence:
     // the module's types (from the innermost namespace out; the module's own name may qualify
@@ -320,6 +323,10 @@ class Builder {
     /// ANNO...]], the block as a function of no parameters called where it is written. The
     /// EXEC is the block lowered as without decorators (its scope, its exits, its value).
     node_ptr_t visitDecoratedBlock(const AST::node_ptr_t &ast);
+    /// The list written after `atomic`, lowered: a name that a `resource` declaration gives (or a
+    /// group of them) is a resource by key, any other entry an expression whose value names the
+    /// handle to lock.
+    std::vector<GCT::AtomicLock> atomicLocksOf(const AST::node_ptr_t &ast);
     /// `view d = f { ... }` and `edit d = f { ... }`: LINK(0)[FUNC[TYPE, EXEC]], the block over
     /// the function applied where it is written. The AST has already put the head's binding in
     /// front of the body's statements, so both kinds are one lowering; the block's value is the

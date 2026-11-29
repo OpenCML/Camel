@@ -363,7 +363,7 @@ Value Builder::visitBlockStmt(cst::BlockStmt context) {
 }
 
 /*
-stmtBlock  : SYNC? '{' stmtList? '}' ;
+stmtBlock  : (SYNC | ATOMIC ('(' dataList ')')?)? '{' stmtList? '}' ;
 */
 Value Builder::visitStmtBlock(cst::StmtBlock context) {
     ENTER("StmtBlock");
@@ -379,6 +379,20 @@ Value Builder::visitStmtBlock(cst::StmtBlock context) {
         blockNode = createNodeAs<StmtBlockLoad>();
         setNodeTokenRangeByContext(blockNode, context);
         *blockNode << createNodeAs<RepeatedLoad>("Stmt");
+    }
+    if (context->tok(TK::KwAtomic)) {
+        unwrapNodeAs<StmtBlockLoad>(blockNode)->setAtomic();
+        if (const auto list = context->get<cst::DataList>()) {
+            // The resources the block locks, as expressions; the block builder reads them by this
+            // name, so the decorators and tags that join the block later keep their places.
+            node_ptr_t locks = createNodeAs<RepeatedLoad>("AtomicLock");
+            setNodeTokenRangeByContext(locks, list);
+            const node_ptr_t items = any2node(visitDataList(list));
+            for (const auto &item : *items) {
+                *locks << item;
+            }
+            *blockNode << locks;
+        }
     }
     LEAVE("StmtBlock");
     return blockNode;

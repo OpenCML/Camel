@@ -85,6 +85,8 @@ const char *regionKindName(runtime::GCRegionKind kind) {
         return "inline";
     case GCRegionKind::Block:
         return "block";
+    case GCRegionKind::Atomic:
+        return "atomic";
     case GCRegionKind::EachBody:
         return "each_body";
     case GCRegionKind::EachCond:

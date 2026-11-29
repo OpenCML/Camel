@@ -580,7 +580,10 @@ inline constexpr uint32_t kNodeChunkNodes = 1u << kNodeChunkShift;
 
 /// What a region is (docs/design/graph-store 3.3). A control region is executed, or not, as a
 /// whole, with the node that owns it; an annotation region only records where nodes came from.
-/// Region 0 is the function body; the table of a graph that has no other region is empty.
+/// Region 0 is the function body; the table of a graph that has no other region is empty. An Atomic
+/// region is an annotation like Block and Inline -- it changes no order and its nodes run with the
+/// region around it -- that also says which resources the block takes as one step
+/// (runtime/atomic_region.h).
 enum class GCRegionKind : uint8_t {
     Root     = 0,
     Arm      = 1,   // an arm of a BRCH node (owner), `index` the arm
@@ -590,12 +593,13 @@ enum class GCRegionKind : uint8_t {
     Block    = 5,   // a block that carries tags or a decorator
     EachBody = 6,   // the body of an EACH node (owner): one round of it
     EachCond = 7,   // the condition of an EACH node (owner): the `if` of a comprehension
+    Atomic   = 8,   // an `atomic` block: an annotation region whose ports are the locks it takes
     Dead     = 255, // the place of a region a rewrite removed (ids are not reused)
 };
 
 /// Whether a region is executed, or skipped, as a whole with the node that owns it: an arm of a
 /// BRCH, a LOOP's condition or body, an EACH's condition or body. An annotation region (`Inline`,
-/// `Block`) only records where nodes came from and is looked through; `Dead` is the place an id
+/// `Block`, `Atomic`) only records where nodes came from and is looked through; `Dead` is the place an id
 /// keeps after its region is removed. This is the one reading of "control region" on the payload
 /// side -- the validator, the payload encode and the draft's region dissolving ask it, so the
 /// three cannot drift apart. The view layer spells the same five kinds in `camel::facts`'

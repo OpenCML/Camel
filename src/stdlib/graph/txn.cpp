@@ -594,13 +594,14 @@ uint32_t commonRegionOf(const camel::runtime::GraphDraft &draft, gc_node_ref_t a
     return regionA;
 }
 
-/// Whether a region only records where its code came from: an inlined body, or a block carrying
-/// tags or a decorator. Such a region "holds no execution of its own" -- it is a grouping mark a
+/// Whether a region only records where its code came from: an inlined body, a block carrying
+/// tags or a decorator, or an atomic block. Such a region "holds no execution of its own" -- it is a grouping mark a
 /// pass may dissolve, and its nodes are the nodes of the region around it
 /// (docs/design/effects/edges.cn.md 5.8) -- so it is looked through wherever the graph is read.
 bool regionIsLookedThrough(camel::runtime::GCRegionKind kind) {
     return kind == camel::runtime::GCRegionKind::Inline ||
-           kind == camel::runtime::GCRegionKind::Block;
+           kind == camel::runtime::GCRegionKind::Block ||
+           kind == camel::runtime::GCRegionKind::Atomic;
 }
 
 /// The node that stands for `ref` in the region `common`, walking out of the regions it is in.

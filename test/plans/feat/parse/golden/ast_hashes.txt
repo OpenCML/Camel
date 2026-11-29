@@ -557,7 +557,7 @@ b502999c220e05b5 ok src/stdlib/analysis.cml
 ff143e01e0e4dbb0 ok src/stdlib/bytes.cml
 a5076fc3f00f63eb ok src/stdlib/ckpt.cml
 091e49283aec1438 ok src/stdlib/env.cml
-bc15f3e20ce8c502 ok src/stdlib/fs.cml
+14ec9198ca11688c ok src/stdlib/fs.cml
 1acdc81f8c7f2a6b ok src/stdlib/graph.cml
 f97a7707c3fefb13 ok src/stdlib/hash.cml
 723e2a71cf0b30cc ok src/stdlib/hot.cml
@@ -2747,6 +2747,12 @@ a46ea0617c243c90 ok test/cases/definitions/kernels.cml
 99f99a6406a41732 ok test/cases/definitions/mean_empty.cml
 2dc5b6ec3f4ec20e ok test/cases/definitions/numel_shape.cml
 c96885f1d2898978 ok test/cases/effects/a_wait_statement_is_kept.cml
+ff35a571bfa09be5 ok test/cases/effects/atomic_block.cml
+869f78cf3cfbba25 ok test/cases/effects/atomic_block_list.cml
+54fd7f2c19f507c2 ok test/cases/effects/atomic_blocks_empty.cml
+28d4e5e6f27930b8 ok test/cases/effects/atomic_exclusive_listed.cml
+b98655831ff697d5 ok test/cases/effects/atomic_exclusive_unlisted.cml
+87bdf5473419caf4 ok test/cases/effects/atomic_list_untouched.cml
 ec394b9e6a75f5ee ok test/cases/effects/callback_captured_handle_opt.cml
 368fe31a5ab2557d ok test/cases/effects/callback_write_ignored.cml
 1bb063029ded177c ok test/cases/effects/callback_write_through_parameter.cml
@@ -2755,6 +2761,8 @@ ec394b9e6a75f5ee ok test/cases/effects/callback_captured_handle_opt.cml
 2c02e36484562718 ok test/cases/effects/declared.cml
 c249c654bc4dc1e2 ok test/cases/effects/effect_through_parameter.cml
 86145ed1e9956c0f ok test/cases/effects/entries_read_external.cml
+fc6f8a3f2e5dcab5 ok test/cases/effects/err_atomic_nested.cml
+8377d843681079b8 ok test/cases/effects/err_atomic_unknown_footprint.cml
 6ff5d6348cf5ed22 ok test/cases/effects/err_callee_clause_reaches.cml
 9443abb49edbfc69 ok test/cases/effects/err_capture_escapes.cml
 44dbf7bda2f8bb9d ok test/cases/effects/err_closure_capture_pure.cml
@@ -2775,6 +2783,8 @@ d7751bb8e3439a32 ok test/cases/effects/err_pure_parameter_write.cml
 550c76882bf9c087 ok test/cases/effects/err_pure_var.cml
 0208dc22c9668bbb ok test/cases/effects/err_read_entry_writes.cml
 29b54821d67e564e ok test/cases/effects/err_recursive_pure.cml
+7505ae25e72a7859 ok test/cases/effects/err_resource_exclusive_readonly.cml
+05dcd6d9c79a0010 ok test/cases/effects/err_resource_exclusive_unordered.cml
 2a195571d0326ef6 ok test/cases/effects/err_resource_not_imported.cml
 7debbd61cf5fbb2b ok test/cases/effects/err_resource_observed_readonly.cml
 0faea2ba43342ebe ok test/cases/effects/err_resource_readonly_write_word.cml
@@ -2806,7 +2816,7 @@ d873d96d589badca ok test/cases/effects/pure_parameter_takes_lambda.cml
 96443ac9451a004b ok test/cases/effects/pure_writes_an_external_resource_is_refused.cml
 b8f65c2e04cc17f4 ok test/cases/effects/read_write_entries.cml
 02d0ea60c3a94c9f ok test/cases/effects/readonly_resource_read.cml
-d51b82d7753df980 ok test/cases/effects/resource_modifier_words.cml
+f72569d35b6fddb1 ok test/cases/effects/resource_modifier_words.cml
 aa8a047d15bb60d5 ok test/cases/effects/two_calls_through_values_keep_both_writes.cml
 18c38db59c553208 ok test/cases/effects/two_references_write_one_object.cml
 6e8827ed31047b99 ok test/cases/effects/two_references_write_one_object_unsynced.cml
@@ -4733,7 +4743,7 @@ ca55beb97d10bb98 ok test/cases/tools/debugger/fixtures/values.cml
 3d745e647211d229 ok test/cases/tools/grammar/comments.cml
 37fcc88b5bb3b3c2 no test/cases/tools/grammar/context_keywords.cml
 6024145b1d660aa6 ok test/cases/tools/grammar/functions.cml
-142927163e333ba7 ok test/cases/tools/grammar/keywords.cml
+a6f8d960f1594448 ok test/cases/tools/grammar/keywords.cml
 6506b80e4d556aab no test/cases/tools/grammar/literals.cml
 d815d2e33168dc60 ok test/cases/tools/grammar/modules.cml
 9af59da9400b8cc6 ok test/cases/tools/grammar/operators.cml

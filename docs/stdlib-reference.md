@@ -5288,11 +5288,11 @@ it. Reading a large file piece by piece is `read_chunk` with a growing offset.
 #### `write_text`
 
 ```camel
-write_text: <path: string, atomic: bool = false> (content: string) => void!
+write_text: <path: string, via_temp: bool = false> (content: string) => void!
 ```
 
 Replaces the content of the file at path with a text, creating the file and its parent
-directories when they are not there. With atomic the content is first written to a temporary
+directories when they are not there. With via_temp the content is first written to a temporary
 file in the same directory and then renamed over the destination, so a reader sees the old
 content or the new, never half of it.
 
@@ -5302,15 +5302,15 @@ content or the new, never half of it.
 #### `write_bytes`
 
 ```camel
-write_bytes: <path: string, atomic: bool = false> (content: Bytes) => void!
+write_bytes: <path: string, via_temp: bool = false> (content: Bytes) => void!
 ```
 
-Replaces the content of the file at path with bytes; creating, atomic and errors as for
+Replaces the content of the file at path with bytes; creating, via_temp and errors as for
 `write_text`.
 
 - With effects: writes a file.
 - Failure: error value `PermissionDenied` when the file system refuses the write; error value `IOError` when the path is a directory or the write fails for another reason (no space left included).
-- Example: `encode('abc')->write_bytes<'payload.bin', atomic: true>`
+- Example: `encode('abc')->write_bytes<'payload.bin', via_temp: true>`
 
 #### `append_text`
 

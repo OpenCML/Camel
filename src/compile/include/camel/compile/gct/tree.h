@@ -73,6 +73,19 @@ struct TagUse {
     origin_id_t origin = camel::source::kInvalidOriginId;
 };
 
+/// One entry of the list written after `atomic` (design concurrency, layer 4): a resource the
+/// block locks. A resource written by name (`atomic (conn)`, a name a `resource` declaration
+/// gives, a group expanded into its members) is `resource`, the key the effect records use; any
+/// other expression is a value (a handle, `account`), lowered to `value`. `text` is the entry as
+/// written, for the `std::gir` annotation and for diagnostics, and `origin` is where it is
+/// written. Kept beside the block, as the tag uses are.
+struct AtomicLock {
+    std::string resource;
+    node_ptr_t value;
+    std::string text;
+    origin_id_t origin = camel::source::kInvalidOriginId;
+};
+
 class Tree {
   public:
     Tree() = default;
@@ -84,6 +97,12 @@ class Tree {
     /// builder has set it.
     node_ptr_t root() const { return root_; }
     void setRoot(node_ptr_t root) { root_ = root; }
+
+    // ---- The list of an `atomic` block --------------------------------------------------------
+    /// The entries written after `atomic` on the EXEC node `block`.
+    void addAtomicLocks(const Node *block, std::vector<AtomicLock> locks);
+    /// The entries of `block`; nullptr when it wrote no list (it locks its whole footprint).
+    const std::vector<AtomicLock> *atomicLocksOf(const Node *block) const;
 
     // ---- Tags written with `#` (design principles 6.2) --------------------------------------
     /// The tag uses written before `node` (a function, a block, or a type declaration).
@@ -410,6 +429,7 @@ class Tree {
     std::unordered_map<const Node *, std::vector<Reference>> usings_;
     std::unordered_map<const Node *, std::vector<std::string>> namespaces_;
     std::unordered_map<const Node *, std::vector<TagUse>> tagUses_;
+    std::unordered_map<const Node *, std::vector<AtomicLock>> atomicLocks_;
     // The DREFs the compiler made for an operator it knows by id (makeDRef(OperId, name)),
     // and that id: a DREF's payload is its name, so the id is kept beside the node.
     std::unordered_map<const Node *, OperId> operRefs_;

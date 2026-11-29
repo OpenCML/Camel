@@ -1,0 +1,16 @@
+/**
+ * An `atomic` block takes all its resources at its entry; a second block written inside it would
+ * take resources while holding some, so it is refused, at the inner `atomic`.
+ */
+
+import state
+
+func main() sync {
+    let a = state::ref(0)
+    atomic {
+        atomic {
+            state::set(a, 1)
+        }
+    }
+    println(state::get(a))
+}

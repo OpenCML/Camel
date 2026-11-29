@@ -89,6 +89,17 @@ void Tree::addTagUses(const Node *node, std::vector<TagUse> uses) {
         known.end(), std::make_move_iterator(uses.begin()), std::make_move_iterator(uses.end()));
 }
 
+void Tree::addAtomicLocks(const Node *block, std::vector<AtomicLock> locks) {
+    if (!locks.empty()) {
+        atomicLocks_[block] = std::move(locks);
+    }
+}
+
+const std::vector<AtomicLock> *Tree::atomicLocksOf(const Node *block) const {
+    const auto it = atomicLocks_.find(block);
+    return it == atomicLocks_.end() ? nullptr : &it->second;
+}
+
 const std::vector<TagUse> *Tree::tagUsesOf(const Node *node) const {
     const auto it = tagUses_.find(node);
     return it == tagUses_.end() ? nullptr : &it->second;
@@ -735,6 +746,15 @@ node_ptr_t Tree::clone(const Node *node) {
     if (const auto *usingNames = Tree::of(node)->usingsOf(node)) {
         usings_[copy] = *usingNames;
     }
+    if (const auto *locks = Tree::of(node)->atomicLocksOf(node)) {
+        std::vector<AtomicLock> copied = *locks;
+        for (AtomicLock &lock : copied) {
+            if (lock.value != nullptr) {
+                lock.value = clone(lock.value);
+            }
+        }
+        atomicLocks_[copy] = std::move(copied);
+    }
     if (const auto *path = Tree::of(node)->namespaceOf(node)) {
         namespaces_[copy] = *path;
     }
@@ -958,7 +978,7 @@ std::string Node::toString() const {
     case NodeKind::EXIT:
         return "EXIT: " + to_string(exitType());
     case NodeKind::EXEC:
-        return synced() ? "SYNC" : "EXEC";
+        return synced() ? "SYNC" : atomic() ? "ATOMIC" : "EXEC";
     case NodeKind::EACH: {
         return std::string("EACH: ") + (eachKeeps() ? "keep" : "position") + " (" +
                eachElementName() + ")";

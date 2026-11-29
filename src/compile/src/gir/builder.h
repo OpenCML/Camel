@@ -3002,6 +3002,28 @@ class Builder {
         // is what `reach` above holds.
         std::vector<std::string> valueKeys;
         bool unplaceable = false;
+        // What the nodes walked touch, one entry per access, for the reader that needs to know
+        // which resource and through which value (an `atomic` block, `checkAtomicBlocks`); the
+        // measurement above reads none of it. `current` is the node being walked.
+        struct Touch {
+            camel::core::sem::ResourceClass cls = camel::core::sem::ResourceClass::Unknown;
+            std::string name;
+            camel::core::sem::AccessMode mode = camel::core::sem::AccessMode::ReadModifyWrite;
+            camel::core::sem::ResourceModifiers modifiers;
+            bool ambient = false;
+            // The value that names the handle; unset for an ambient resource.
+            std::optional<draft_node_ref_t> value;
+            draft_node_ref_t node = 0;
+        };
+        std::vector<Touch> touches;
+        // A node whose footprint cannot be told: an operator with no effect record, a call whose
+        // callee names no clause, or a use the walk cannot place. `what` names it.
+        struct Unknown {
+            draft_node_ref_t node = 0;
+            std::string what;
+        };
+        std::vector<Unknown> unknown;
+        draft_node_ref_t current = 0;
     };
     // The walk of one body, in the named steps it is made of: the body's ports, the uses one node
     // adds, and the three node kinds whose resources are not their own type's -- an operator, a
@@ -3070,6 +3092,10 @@ class Builder {
         draft_node_ref_t id, const camel::core::sem::ResourceBinding &where,
         camel::core::sem::ElementShape shape) const;
     void readUnknownValue(BodyReach &walk) const;
+    // Records one access of a node to a resource named by a value (`BodyReach::touches`).
+    void noteValueTouch(
+        BodyReach &walk, camel::core::sem::ResourceClass cls, const std::string &name,
+        camel::core::sem::AccessMode mode, draft_node_ref_t value) const;
     bool reachOfOper(
         DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction, BodyReach &walk,
         draft_node_ref_t id) const;
@@ -3098,9 +3124,11 @@ class Builder {
     bool draftKeyOf(
         BodyReach &walk, DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction,
         draft_node_ref_t value, std::string &key) const;
+    /// The key of the handle `value` names; with `root`, also the node the handle comes from once
+    /// the gates, copies and results that only hand it on are looked through.
     bool handleKeyOf(
         BodyReach &walk, DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction,
-        draft_node_ref_t value, std::string &key) const;
+        draft_node_ref_t value, std::string &key, draft_node_ref_t *root = nullptr) const;
     // The key a handle access puts on its body: the key of the container the handle names
     // (`handleKeyOf`), and an empty key when the value cannot be pinned to one handle. A handle
     // taken from a draft is an access to the draft instead: its key is the draft's one
@@ -3126,6 +3154,26 @@ class Builder {
     std::optional<camel::core::sem::ResourceSignature> footprintOf(
         DraftGraphBuilder *graph, std::optional<draft_node_ref_t> only = std::nullopt,
         std::vector<std::string> *valueKeys = nullptr) const;
+    // An `atomic` block built in some body (design concurrency, layer 4): the region it is, the
+    // list it wrote and the value built for each entry of it. What the block locks is settled once
+    // the bodies it calls are measured (`checkAtomicBlocks`), because a call reaches what its
+    // callee settled at.
+    struct AtomicBlock {
+        compile_graph_ptr_t graph;
+        uint32_t region = 0;
+        ModuleUnit *unit = nullptr;
+        // The entries as written; empty when the block locks its whole footprint.
+        std::vector<GCT::AtomicLock> written;
+        // The value built for each entry of `written` (null for a resource named by its key).
+        std::vector<node_handle_t> values;
+    };
+    std::vector<AtomicBlock> atomicBlocks_;
+    // Settles the `atomic` blocks of the module being reported: reads what each block touches,
+    // refuses what cannot be locked, warns of a listed resource the block does not touch, and
+    // writes the lock set into the block's region. Run once the bodies are measured and before
+    // they are let go.
+    void checkAtomicBlocks();
+    void settleAtomicBlock(AtomicBlock &block);
     // Once every body is built: measures each one and settles the measurements against each other
     // (a callee may be written after its caller, in another module, and a body may call itself).
     // The measurements start empty and grow, so a recursive function settles at the least set its

@@ -505,6 +505,12 @@ enum class SemanticDiag : uint32_t {
     /// A `return` written in the body of an `edit` or `view` block.
     BlockBodyExitSkipsTheCommit = 0x000221,
     VarArgumentSameRoot         = 0x000222,
+    ExclusiveUnorderedResource  = 0x000223,
+    ExclusiveReadonlyResource   = 0x000224,
+    AtomicNested                = 0x000225,
+    AtomicUnlistedExclusive     = 0x000226,
+    AtomicUnknownFootprint      = 0x000227,
+    AtomicEntryNotAResource     = 0x000228,
 
     // Warnings
     IgnoredSideEffect = 0x100002,
@@ -549,7 +555,8 @@ enum class SemanticDiag : uint32_t {
     /// A write to a variable whose value nothing reads (design principles 3.1 and 3.5: assigning to a
     /// `var` is not an effect, so a write nothing reads is a value nothing uses -- one rule for one
     /// thing, and the words are the words of a dropped value, not of an effect).
-    UnusedAssignedValue = 0x1001C3,
+    UnusedAssignedValue   = 0x1001C3,
+    AtomicListedUntouched = 0x1001C4,
 };
 
 constexpr DiagType diagTypeOf(SemanticDiag) { return DiagType::SemanticDiag; }

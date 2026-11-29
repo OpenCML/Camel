@@ -289,6 +289,13 @@ export const CONTEXT_KEYWORDS = [
         evidence: ['for (const std::string_view word : ast::kResourceModifierWords) {'],
     },
     {
+        word: 'exclusive',
+        group: 'type',
+        zh: '资源声明里，名字之后的 `exclusive`（`resource session exclusive`：这个资源的访问不能在 `each` 一族的不同轮之间交错，所以在那样的体里必须放进 `atomic` 块）',
+        en: 'in a resource declaration, after the name: `exclusive` (`resource session exclusive`: its accesses may not interleave between the rounds of an `each`-family body, so in such a body they are made inside an `atomic` block)',
+        evidence: ['for (const std::string_view word : ast::kResourceModifierWords) {'],
+    },
+    {
         word: 'field',
         group: 'tag-position',
         zh: '标签声明的 `on` 之后：标签贴在结构体字段上',

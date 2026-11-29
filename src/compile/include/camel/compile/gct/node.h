@@ -235,6 +235,17 @@ class Node {
         check(NodeKind::EXEC);
         flags_ |= kFlagA;
     }
+    /// EXEC: an `atomic` block (design concurrency, layer 4): its statements are one indivisible
+    /// step between the rounds of an `each`-family body, and the resources it locks are on the tree
+    /// (`Tree::atomicLocksOf`).
+    bool atomic() const {
+        check(NodeKind::EXEC);
+        return (flags_ & kFlagC) != 0;
+    }
+    void setAtomic() {
+        check(NodeKind::EXEC);
+        flags_ |= kFlagC;
+    }
     /// EXEC: a scope the lowering introduced (the operands of a composite literal
     /// `{ a: f(), b: g() }`, the names of a declaration `let (p, q) = f()`): not a block of
     /// the program, so its expressions take the ordering of the block they appear in.

@@ -406,7 +406,14 @@ node_ptr_t Builder::visitDecoratedBlock(const AST::node_ptr_t &ast) {
     node_ptr_t funcNode = tree_->makeFunc("");
     funcNode->setDecoratedBlock();
     *funcNode << typeNode << execNode;
-    for (const auto &annoAst : *ast->atAs<AST::RepeatedLoad>(1)) {
+    AST::node_ptr_t annos;
+    for (size_t i = 1; i < ast->size() && annos == nullptr; ++i) {
+        if (ast->at(i)->type() == AST::LoadType::Repeated &&
+            ast->at(i)->loadAs<AST::RepeatedLoad>()->nodeName() == "FuncAnno") {
+            annos = ast->at(i);
+        }
+    }
+    for (const auto &annoAst : *annos) {
         GUARD(annoAst->type() == AST::LoadType::Data, "A decorator should lower to AST Data.");
         node_ptr_t annoNode = tree_->makeAnno();
         *annoNode << visitData(annoAst);
@@ -421,15 +428,58 @@ node_ptr_t Builder::visitDecoratedBlock(const AST::node_ptr_t &ast) {
     return linkNode;
 }
 
+std::vector<GCT::AtomicLock> Builder::atomicLocksOf(const AST::node_ptr_t &ast) {
+    std::vector<GCT::AtomicLock> locks;
+    for (size_t i = 1; i < ast->size(); ++i) {
+        const auto &child = ast->at(i);
+        if (child->type() != AST::LoadType::Repeated ||
+            child->loadAs<AST::RepeatedLoad>()->nodeName() != "AtomicLock") {
+            continue;
+        }
+        for (const auto &item : *child) {
+            const camel::source::origin_id_t origin = item->load()->origin();
+            const std::string text   = item->load()->geneCode();
+            if (item->type() == AST::LoadType::Data &&
+                item->loadAs<AST::DataLoad>()->dataType() == AST::DataType::Ref) {
+                // A name a `resource` declaration gives is a resource of its own, not a value.
+                std::vector<AmbientEntry> entries;
+                std::vector<std::string> active;
+                std::string failed;
+                if (resolveAmbientResource(
+                        module_,
+                        item->loadAs<AST::RefDataLoad>()->ref(),
+                        entries,
+                        active,
+                        &failed,
+                        item)) {
+                    for (const AmbientEntry &entry : entries) {
+                        locks.push_back(GCT::AtomicLock{entry.key, nullptr, text, origin});
+                    }
+                    continue;
+                }
+            }
+            locks.push_back(GCT::AtomicLock{{}, visitData(item), text, origin});
+        }
+    }
+    return locks;
+}
+
 node_ptr_t Builder::visitStmtBlock(const AST::node_ptr_t &ast, bool decorators) {
     ENTER("StmtBlock");
     // Ensure the AST node is of the expected type (Stmt)
     GUARD(ast->type() == AST::LoadType::Stmt, "Expected StmtLoad type for StmtBlock");
     // The block's children after the statement list are its decorators (`FuncAnno`) and the
     // tags written before it (`#tag { ... }`); only a decorator list makes it decorated.
-    const bool decorated = decorators && ast->size() > 1 &&
-                           ast->at(1)->type() == AST::LoadType::Repeated &&
-                           ast->at(1)->loadAs<AST::RepeatedLoad>()->nodeName() == "FuncAnno";
+    const auto repeatedNamed = [&](std::string_view name) -> AST::node_ptr_t {
+        for (size_t i = 1; i < ast->size(); ++i) {
+            if (ast->at(i)->type() == AST::LoadType::Repeated &&
+                ast->at(i)->loadAs<AST::RepeatedLoad>()->nodeName() == name) {
+                return ast->at(i);
+            }
+        }
+        return nullptr;
+    };
+    const bool decorated = decorators && repeatedNamed("FuncAnno") != nullptr;
     if (decorated) {
         LEAVE("StmtBlock");
         return visitDecoratedBlock(ast);
@@ -441,6 +491,23 @@ node_ptr_t Builder::visitStmtBlock(const AST::node_ptr_t &ast, bool decorators) 
     // Numeric permissions are permission tags, resolved by the graph builder where they are
     // written (design principles 7.2, 7.5): the statement block carries none of its own.
     node_ptr_t execNode = makeExec(stmtBlock->synced());
+    // An `atomic` block: its list is read where the block is written, outside the block, and a
+    // second `atomic` inside it is refused (it would take resources while holding some).
+    const bool outerInsideAtomic = insideAtomic_;
+    struct AtomicFrame {
+        bool &flag;
+        bool outer;
+        ~AtomicFrame() { flag = outer; }
+    } atomicFrame{insideAtomic_, outerInsideAtomic};
+    if (stmtBlock->atomic()) {
+        if (outerInsideAtomic) {
+            diags_->of(SemanticDiag::AtomicNested).at(ast->load()->tokenRange()).commit();
+            throw BuildAbortException();
+        }
+        execNode->setAtomic();
+        insideAtomic_ = true;
+        tree_->addAtomicLocks(execNode, atomicLocksOf(ast));
+    }
 
     // Push a new scope for the statement block
     pushScope();

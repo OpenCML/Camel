@@ -542,7 +542,7 @@ There are two mechanisms, very different underneath, so their notations are clea
 
 ### 6.4 Keywords
 
-Keywords are kept only for modifiers that change semantics (such as `sync`, `export`, `resource`, `tag`). `macro` is the standard tag `#macro` (see section 8), usable without an import. There are no `inner`, `outer`, `atomic`, `shared`: a native implementation is expressed by a declaration without a body in a module, an external implementation is taken on by the module system, "as a whole, not expanded" is expressed by tags such as `#kernel`, and data sharing is replaced by immutable data.
+Keywords are kept only for modifiers that change semantics (such as `sync`, `atomic`, `export`, `resource`, `tag`). `macro` is the standard tag `#macro` (see section 8), usable without an import. There are no `inner`, `outer`, `shared`: a native implementation is expressed by a declaration without a body in a module, an external implementation is taken on by the module system, "as a whole, not expanded" is expressed by tags such as `#kernel`, and data sharing is replaced by immutable data.
 
 ### 6.5 The two kinds of early computation are kept apart
 

@@ -282,6 +282,14 @@ std::optional<std::string> Builder::moduleVariableOf(
 void Builder::addAmbientUse(
     BodyReach &walk, const std::string &name, sem::AccessMode mode,
     const sem::ResourceModifiers &modifiers) const {
+    walk.touches.push_back(
+        BodyReach::Touch{
+            .cls       = sem::ResourceClass::Ambient,
+            .name      = name,
+            .mode      = mode,
+            .modifiers = modifiers,
+            .ambient   = true,
+            .node      = walk.current});
     ResourceSignature &out = walk.reach;
     const auto found = std::find_if(out.ambient.begin(), out.ambient.end(), [&](const auto &use) {
         return use.name == name;
@@ -428,6 +436,7 @@ bool Builder::readCalleeSignature(
         if (use.cls == sem::ResourceClass::Handle) {
             handleAccessKey(walk, graph, transaction, operand, use.name);
         }
+        noteValueTouch(walk, use.cls, use.name, use.mode, operand);
         if (walk.captured.contains(operand)) {
             if (!placeCapturedUse(walk, graph, transaction, operand, use.mode)) {
                 return false;
@@ -465,6 +474,9 @@ bool Builder::readCalleeSignature(
     }
     for (sem::ResourceClass cls : sig.anyOf) {
         walk.reach.anyOf.push_back(cls);
+    }
+    if (!sig.anyOf.empty()) {
+        walk.unknown.push_back({.node = id, .what = "a call that reaches resources it cannot name"});
     }
     if (sig.allocates) {
         walk.reach.allocates = sig.allocates;
@@ -570,6 +582,7 @@ void Builder::readUnknownValue(BodyReach &walk) const {
     // parameter of function type that writes no clause of its own (resource-generic, design
     // principles 3.3): a function that wrote a clause carries the clause, and a function that wrote
     // none carries the set its own body was measured to reach, so those two are read above.
+    walk.unknown.push_back({.node = walk.current, .what = "a call through a value that names no clause"});
     for (sem::ResourceClass cls :
          {sem::ResourceClass::Variable,
           sem::ResourceClass::Object,
@@ -646,6 +659,24 @@ std::optional<sem::ResultAlias> Builder::resultAliasOf(
     return std::nullopt;
 }
 
+void Builder::noteValueTouch(
+    BodyReach &walk, sem::ResourceClass cls, const std::string &name, sem::AccessMode mode,
+    draft_node_ref_t value) const {
+    // Only a resource that is a value with an identity can be locked by that value: a handle and
+    // a foreign resource. A variable or an object is a cell of the frame, and an ambient resource
+    // is noted where its name is added (addAmbientUse).
+    if (cls != sem::ResourceClass::Handle && cls != sem::ResourceClass::Foreign) {
+        return;
+    }
+    walk.touches.push_back(
+        BodyReach::Touch{
+            .cls   = cls,
+            .name  = name,
+            .mode  = mode,
+            .value = value,
+            .node  = walk.current});
+}
+
 void Builder::handleAccessKey(
     BodyReach &walk, DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction,
     draft_node_ref_t value, std::string_view resourceName) const {
@@ -668,7 +699,7 @@ void Builder::handleAccessKey(
 
 bool Builder::handleKeyOf(
     BodyReach &walk, DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction,
-    draft_node_ref_t value, std::string &key) const {
+    draft_node_ref_t value, std::string &key, draft_node_ref_t *root) const {
     // The resource a handle value names (design effects plan 3.2: the key is the handle's value).
     // The value is followed through the nodes that only name the same handle again -- a gate, a
     // copy, and a result the operator says is the operand it was handed -- until it lands on a
@@ -682,6 +713,9 @@ bool Builder::handleKeyOf(
     while (draft.alive(value) && seen.insert(value).second) {
         if (const auto port = walk.ports.find(value); port != walk.ports.end()) {
             key = handleOrderKeyOf(nodeTypeOf(draft.ref(value)), std::format("p{}", port->second));
+            if (root != nullptr) {
+                *root = value;
+            }
             return true;
         }
         if (walk.captured.contains(value)) {
@@ -692,6 +726,9 @@ bool Builder::handleKeyOf(
             key = handleOrderKeyOf(
                 nodeTypeOf(draft.ref(value)),
                 std::format("c{}", static_cast<unsigned>(at->second)));
+            if (root != nullptr) {
+                *root = value;
+            }
             return true;
         }
         const node_handle_t node = draft.ref(value);
@@ -705,6 +742,9 @@ bool Builder::handleKeyOf(
             }
             key =
                 handleOrderKeyOf(nodeTypeOf(port), std::format("c{}", static_cast<unsigned>(*at)));
+            if (root != nullptr) {
+                *root = nodeIdOf(port);
+            }
             return true;
         }
         const auto kind = nodeKindOf(node);
@@ -734,6 +774,9 @@ bool Builder::handleKeyOf(
             }
         }
         key = std::format("h{}", static_cast<unsigned>(value));
+        if (root != nullptr) {
+            *root = value;
+        }
         return true;
     }
     return false;
@@ -787,6 +830,9 @@ bool Builder::reachOfOper(
         // `Effectful` (or a clause nobody stated) is the one that reaches outside the program
         // (design principles 3.3). A draft node is not something a fact can be anchored on.
         const sem::Effect effect = table.effectOf(uri);
+        if (effect == sem::Effect::Undeclared) {
+            walk.unknown.push_back({.node = id, .what = "the operator '" + uri + "' has no effect record"});
+        }
         spec = sem::conservativeResources(
             draft.normInputsOf(id).size(),
             draft.withInputsOf(id).size(),
@@ -871,6 +917,7 @@ bool Builder::reachOfOper(
                 continue;
             }
         }
+        noteValueTouch(walk, access.resource.cls, access.resource.name, access.mode, inputs[at]);
         if (walk.captured.contains(inputs[at])) {
             if (!placeCapturedUse(walk, graph, transaction, inputs[at], access.mode)) {
                 return false;

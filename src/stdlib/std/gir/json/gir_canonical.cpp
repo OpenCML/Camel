@@ -54,6 +54,7 @@
 #include "camel/core/type/enum.h"
 #include "camel/passes/trans/gir_metadata.h"
 #include "camel/passes/trans/json/gir.h"
+#include "camel/runtime/atomic_region.h"
 #include "camel/runtime/canonical.h"
 #include "camel/runtime/control.h"
 #include "camel/runtime/draft.h"
@@ -109,6 +110,8 @@ std::string regionKindName(GCRegionKind kind) {
         return "inline";
     case GCRegionKind::Block:
         return "block";
+    case GCRegionKind::Atomic:
+        return "atomic";
     case GCRegionKind::Dead:
         return "dead";
     }
@@ -1501,6 +1504,14 @@ class CanonicalDocument {
             for (size_t i = 0; i < region.params->normTypesCount(); ++i)
                 norm.push_back(addType(region.params->normTypeAt(i)));
             value["params"] = json{{"with", std::move(with)}, {"norm", std::move(norm)}};
+        }
+        if (region.kind == GCRegionKind::Atomic) {
+            // What the block locks, by the names the dump shows: the ports and parameter types
+            // above are how the region stores it (runtime/atomic_region.h).
+            json locks = json::array();
+            for (const auto &lock : atomicLocksOf(*graph, original))
+                locks.push_back(lock.name);
+            value["locks"] = std::move(locks);
         }
         if (region.attrs != attr::kNoAttrs)
             value["attrs"] = attrsJson(region.attrs);

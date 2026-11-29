@@ -22,6 +22,7 @@
 #include "camel/core/rtdata/func.h"
 #include "camel/core/rtdata/tuple.h"
 #include "camel/core/type/composite/func.h"
+#include "camel/runtime/atomic_region.h"
 #include "camel/runtime/draft.h"
 #include "camel/runtime/loop.h"
 #include "camel/runtime/oper_shape.h"
@@ -1827,6 +1828,8 @@ std::string_view commitCheckName(CommitCheck check) {
         return "effect";
     case CommitCheck::Order:
         return "order";
+    case CommitCheck::Exclusive:
+        return "exclusive";
     }
     return "effect";
 }
@@ -2425,6 +2428,41 @@ std::optional<CommitViolation> eachBodyWrite(
     return std::nullopt;
 }
 
+/// The rule of `exclusive`, read over the accesses a table already holds (`exclusiveOutsideAtomic`).
+std::optional<CommitViolation> exclusiveUse(
+    const Program &program, const GCGraph &graph, const NodeAccessTable &table,
+    std::span<const gc_node_ref_t> scope,
+    const std::function<bool(const GCGraph &, gc_node_ref_t)> &inEachFamilyBody) {
+    for (gc_node_ref_t ref : scope) {
+        if (!graph.containsNodeRef(ref)) {
+            continue;
+        }
+        for (const NodeAccess &access : table.of(ref).accesses) {
+            if (!access.modifiers.exclusive || !inEachFamilyBody(graph, ref) ||
+                atomicRegionAround(graph, graph.nodeRegion(ref)) != 0) {
+                continue;
+            }
+            return CommitViolation{
+                .check  = CommitCheck::Exclusive,
+                .graph  = &graph,
+                .first  = ref,
+                .second = ref,
+                .origin = graph.nodeOrigin(ref),
+                .text   = std::format(
+                    "{} of graph '{}' uses the exclusive resource `{}` ({}) in the body of an "
+                    "each-family node outside an `atomic` block: the rounds of that body may run "
+                    "at the same time, and an exclusive resource does not allow its accesses to "
+                    "interleave between rounds -- write the access inside `atomic {{ ... }}`",
+                    namedNode(program, graph, ref),
+                    graph.name(),
+                    core::sem::resourceDisplayName(access.resource.name),
+                    nodeAccessText(access)),
+            };
+        }
+    }
+    return std::nullopt;
+}
+
 /// Where the edit that made `node` was written, read off the draft's record: the position of the
 /// last entry whose region is the node's own region or a region around it (a note records the region
 /// its primitives touched, and a node an edit made inside a branch is under the region the note
@@ -2503,6 +2541,33 @@ bool roundsConflict(const Program &program, const GCGraph &graph, gc_node_ref_t 
         }
     }
     return false;
+}
+
+bool nodeInUnorderedEachBody(const GCGraph &graph, gc_node_ref_t node) {
+    uint32_t region = graph.nodeRegion(node);
+    for (uint32_t steps = 0; region != 0 && region < graph.regionCount() &&
+                             steps <= graph.regionCount();
+         ++steps) {
+        const GCRegion *one = graph.region(region);
+        if (one == nullptr) {
+            break;
+        }
+        if ((one->kind == GCRegionKind::EachBody || one->kind == GCRegionKind::EachCond) &&
+            one->owner != kInvalidNodeRef) {
+            return graph.eachBodyOf(one->owner).unordered != 0;
+        }
+        region = one->parent;
+    }
+    return false;
+}
+
+std::optional<CommitViolation> exclusiveOutsideAtomic(
+    const Program &program, const GCGraph &graph, std::span<const gc_node_ref_t> scope,
+    const std::function<bool(const GCGraph &, gc_node_ref_t)> &inEachFamilyBody) {
+    FootprintWalk walk(program, core::OperatorTable::instance().declarationEpoch());
+    Resolver resolver(program, [&walk](const GCGraph *callee) { return walk.run(callee); });
+    const NodeAccessTable table(graph, resolver);
+    return exclusiveUse(program, graph, table, scope, inEachFamilyBody);
 }
 
 /// What a graph's own type declares about what it may reach, as one line a reader can compare: the
@@ -2716,6 +2781,11 @@ std::optional<CommitViolation> commitViolation(
     // same question there, and an in-place edit answers for its node's region like a splice does.
     std::vector<gc_node_ref_t> scope(made.begin(), made.end());
     scope.insert(scope.end(), changed.begin(), changed.end());
+    // The rule of `exclusive` is asked of the same nodes: an each-family body is where the rounds
+    // interleave, and an exclusive resource may not.
+    if (auto exclusive = exclusiveUse(program, graph, table, scope, nodeInUnorderedEachBody)) {
+        return withSignatureNote(*exclusive);
+    }
     // A write in an EACH body is refused before the pair reading: the rounds have no order, so the
     // pair to look for is the access and itself, which the pair reading cannot ask.
     if (auto eachWrite = eachBodyWrite(program, graph, table, scope)) {
@@ -2751,6 +2821,8 @@ void reportCommitViolation(
             return core::error::RuntimeDiag::PassEffectBeyondType;
         case CommitCheck::Order:
             return core::error::RuntimeDiag::PassEffectOrder;
+        case CommitCheck::Exclusive:
+            return core::error::RuntimeDiag::PassExclusiveOutsideAtomic;
         }
         return core::error::RuntimeDiag::PassEffectBeyondType;
     }();

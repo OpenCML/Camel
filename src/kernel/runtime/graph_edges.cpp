@@ -1240,6 +1240,8 @@ std::vector<std::string> checkGraphCrossReferences(const GCGraph &graph) {
             return std::string_view("Inline");
         case GCRegionKind::Block:
             return std::string_view("Block");
+        case GCRegionKind::Atomic:
+            return std::string_view("Atomic");
         default:
             return std::string_view("Dead");
         }

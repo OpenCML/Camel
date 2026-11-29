@@ -150,6 +150,8 @@ std::string_view regionKindText(camel::runtime::GCRegionKind kind) {
         return "inline";
     case camel::runtime::GCRegionKind::Block:
         return "block";
+    case camel::runtime::GCRegionKind::Atomic:
+        return "atomic";
     case camel::runtime::GCRegionKind::Dead:
         return "dead";
     }

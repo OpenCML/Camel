@@ -114,7 +114,8 @@ enum class RuntimeDiag : uint32_t {
     // No other fault in this table is of that kind, so the code says so in its own words and it is
     // never isolated by
     // `attempt` (`isIsolatableFault`: a defect of the compiler is not a fault of the program).
-    NullSlotUnwrapped = 0x0001B2,
+    NullSlotUnwrapped          = 0x0001B2,
+    PassExclusiveOutsideAtomic = 0x0001B3,
     // Warnings (severity bits = Warn).
     PassesNeverRun                = 0x10000F,
     ConstantExpressionFaults      = 0x100015,

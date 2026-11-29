@@ -997,7 +997,7 @@ const STDLIB_ROOT = takeStdlibDir(ARGV)
 const DOC_NAME = /^[A-Za-z_]\w*$/
 const DOC_RESERVED = new Set([
     'true', 'false', 'null', 'func', 'let', 'var', 'if', 'else', 'for', 'while', 'match', 'return',
-    'sync', 'with', 'type', 'struct', 'enum', 'rule', 'export', 'module', 'import', 'as', 'is',
+    'sync', 'atomic', 'with', 'type', 'struct', 'enum', 'rule', 'export', 'module', 'import', 'as', 'is',
 ])
 // Types that resolve nowhere because they are built in. `Map` and `Set` included, as in the
 // reference generator: a signature file never imports them.
