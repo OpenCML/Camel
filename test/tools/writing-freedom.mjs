@@ -369,12 +369,16 @@ function operatorCounts(document) {
 /// What a node says, with nothing about *where* it stands: its kind, its payload, its value. `id` is
 /// the node's position in the dump and `type` is an index into the document's type table, and both
 /// follow the order the nodes are written in, so neither can be part of a reading that is not about
-/// that order. Everything else is kept, so two nodes with different kinds, operators or values do not
-/// read as the same node.
+/// that order. `inputs` is the same hazard in another place: the edge list of the node it is read by,
+/// which `renumberedShape` reads as edges, and it names its sources by `id` -- kept here it would put
+/// the sources' *numbers* into what the node says, and two writings that swap two nodes would read as
+/// two graphs even though the dumps differ only in the numbering (the reading below then has the edges
+/// without it: `edgesOf` rebuilds them from this same list). Everything else is kept, so two nodes
+/// with different kinds, operators or values do not read as the same node.
 function nodeContentKey(node) {
     const content = {}
     for (const key of Object.keys(node).sort()) {
-        if (key === 'id' || key === 'type') continue
+        if (key === 'id' || key === 'type' || key === 'inputs') continue
         content[key] = sortedDeep(node[key])
     }
     return JSON.stringify(content)
