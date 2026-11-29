@@ -58,32 +58,38 @@ every edit; name the symbol)", and its citation pass refuses both `path:line` ("
 the places that are **history**: `internal`, `docs/reviews`, `changes.log` — the records of a day,
 which must be read as of that day.
 
-Splitting the scan the same way:
+Splitting the scan the same way (these are the corrected numbers — see the correction at the end of
+the page, and read that first if you are here for the debt figure):
 
 | | matches | line in range | out of range | target missing | no directory in the citation |
 | --- | --- | --- | --- | --- | --- |
-| **enforced pages** (not a record) | 1,229 | 560 | 96 | 113 | 460 |
-| **records** (`internal`, `docs/reviews`, `changes.log`) | 15,250 | 8,235 | 1,395 | 1,502 | 4,118 |
+| **enforced pages** (not a record) | 1,229 | 656 | 0 | 113 | 460 |
+| **records** (`internal`, `docs/reviews`, `changes.log`) | 15,250 | 9,620 | 10 | 1,502 | 4,118 |
 
 The "no directory" column is a citation written with a bare name (`graph.cml:466`), which can be
 right or wrong but cannot be answered without the page's own context; those are not counted as debt.
 
-So the debt that can be checked mechanically, today, outside the records: **209 citations** whose
-target is gone or whose line is past the end of the file. By the type of the thing cited: `.cml`
-102, `.md` 54, `.toml` 36, `.cpp` 10, `.c` 2, `.py` 2, `.txt` 2, `.mjs` 1.
+**No citation outside the records points past the end of its file.** The 113 "target missing" ones
+are mostly not citations: a `<work>`/`<checkout>` placeholder inside a diagnostic block, a sample
+path written with a leading slash (`/test/cases/compile/diag_render/...` in a golden text file), or a
+module-relative name (`stdlib/vjp.cml`, `modules/transforms/jvp_operator.cpp`). Two are as-of
+citations whose path has moved (`lib/tensor/CMakeLists.txt` on a page written as of `6bf31d1f`), and
+one was a path that had moved (`src/execute/limits.cpp`, now `src/kernel/execute/limits.cpp`).
 
-Of those 102 `.cml`, most are **not citations at all**: they are sample programs inside a diagnostic
-or a plan page (`prog.cml:3:13` in a compiler-output block, `t1_stream_type.cml:8` in a design page
-describing an experiment). They name a file that never existed in this tree on purpose. The `.cpp`,
-`.c`, `.md` and `.toml` ones — about a hundred — are the citations one would want to fix.
+What is left, and what was done with it:
 
-Examples that are real drift:
-
-- `cmake/Warnings.cmake` cites `src/execute/limits.cpp:74`; there is no `src/execute/limits.cpp` in
-  the tree any more.
-- `docs/design/graph-store/plan-roundtrip.cn.md` cites itself at lines 743, 772, 774, 775, 778, 821,
-  855, 856; the page is 645 lines long.
-- `test/plans/feat/compile/native_declarations.plan.toml` has eight that no longer land.
+- `cmake/Warnings.cmake` cited `src/execute/limits.cpp:74`, a file that no longer exists. The
+  function is `src/kernel/execute/limits.cpp#stackHere`; the citation names that now.
+- `docs/design/op-semantics/README.cn.md` cited `lib/tensor/CMakeLists.txt:37-52` twice on a page
+  whose citations are as of `6bf31d1f`; both now say the old path was that and today's is
+  `src/stdlib/tensor/CMakeLists.txt`.
+- 10 sample `.cml` paths in `docs/design/io-concurrency-streams/plan.cn.md`, 3 in
+  `docs/design/rewrite/plan-verification.cn.md`, 2 external ones in
+  `docs/technical/56_cpu_baselines_and_cuda_visible_devices.md`, and the output blocks in
+  `docs/technical/57_python_bindings.md` are **samples and program output, not citations**; they are
+  left as written.
+- `test/plans` citations are pins inside assertions, a different class with its own criterion; not
+  touched.
 
 ## Tonight's three readings (quoted, not re-checked)
 
@@ -112,19 +118,43 @@ Examples that are real drift:
 
 ## What it would cost, three ways
 
-**Small: fix only the enforced-area real drift.** About a hundred citations in `docs/`, `test/plans`,
-`cmake/` and `showcase/`. Touch: comment and page text only, no code; one commit per area; the
-checker as it stands. Cost of not doing it: each is a reader sent to the wrong line, and the class
-keeps growing because nothing stops a new one.
+**Small: fix only the enforced-area real drift.** What is real outside the records came to four
+citations, two of them the same as-of path twice (`src/execute/limits.cpp`, `lib/tensor/CMakeLists.txt`
+in `docs/design/op-semantics/README.cn.md`). Both batches are done: `cmake/`'s in one commit,
+`docs/`'s in another. Touch: comment and page text only, no code. Cost of not doing it: a reader sent
+to a file that is not there, and the class keeps growing because nothing stops a new one.
 
 **Medium: make the checker refuse new ones.** Its modes for this exist (`--source-line-citations`,
 `--citations`); what does not exist is a gate that fails a commit which adds a `path:line` to an
-enforced page. Turning it on today fails on the 209 above first, so the order is small-then-medium.
-Touch: `test/plans` membership or the CI check list, plus the small fixes; no code.
+enforced page. Touch: `test/plans` membership or the CI check list; no code. Turning it on is cheap
+now that the enforced area has nothing in it.
 
 **Large: convert the records too.** 15,250 rewrites, and the result is worse than the debt: a record
 whose citations point at today's lines says something false about the day it records. The only
 honest form of that change is a re-scan note per page, which is a different project.
+
+## Correction: the first version of this page counted lines wrong
+
+The first version reported 96 citations past the end of their file in the enforced area and 1,395 in
+the records, and put the enforced-area debt at 209. Those figures were wrong.
+
+The counting read each file with `Get-Content | Measure-Object -Line`, which does not answer the
+number of lines of a file: it counts lines within the strings it is given, and a file read as an
+array of lines is mostly strings that hold none. Every file's line count came out too small, so
+citations late in a file looked past its end. `[System.IO.File]::ReadAllLines(path).Count` answers
+the question; on that count the enforced area has **no** out-of-range citation, and the records have
+10 rather than 1,395.
+
+Two claims of the first version fall with it:
+
+- "the page `docs/design/graph-store/plan-roundtrip.cn.md` is 645 lines and cites itself at 743-881"
+  — the page is 945 lines and those citations are inside it. Withdrawn.
+- "about a hundred real citations to fix the small way" — what is real is four occurrences, three
+  distinct paths. Withdrawn.
+
+What does not change: the totals (16,479 matches, 1,331 shorthands, 8 `#L`), the distribution, the
+rule and the split the checker already makes (records exempt as history), and the conclusion that no
+line citation under `src/` exists.
 
 No change is proposed; the numbers above are the deliverable.
 
