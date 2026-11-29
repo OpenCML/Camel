@@ -1,0 +1,85 @@
+# 入口值该写出来，还是该丢掉
+
+- 时间：2026-11-29
+- 缘起：`test/plans/feat/trans/cpp.plan.toml#agree_with_fvm` 的一条红（`trans.cpp`），在尖 `24ef03a3d8` 上复现；同一条用例里还夹着一条"用例已不是程序"的另一件事（见 ④）
+- 对象：`src/stdlib/std/cpp/program_emitter.cpp#ProgramEmitter::entryText`、`src/tools/camel-cli/main.cpp`（`writeEntryResultTo` 的调用处）、`src/tools/camel-cli/config.cpp`（`-o/--output`）
+- 相关：`internal/questions/2026-11-29-two-entries-and-one-discarded-value.cn.md`（④ 那件事的页）；`5ffd11ffdf`（"the exit code is only what `exit(code)` gives, never the value `main` returns"）
+
+一句话：同一个程序，**解释器把 `main` 的返回值写到标准输出，生成的 C++ 程序把它丢掉**。两边都不报错、都退出 0，只有那一行输出不同 —— 而"入口值算不算程序的输出"没有一条裁定。
+
+## ① 逐例原文（8 例 `differs`）
+
+`agree_with_fvm` 自己的汇总：`8 4.4% differs` / `1 0.6% not a program`。逐例（`stdout.txt` 原文，未截断）：
+
+```
+test/cases/compile/entry_args/scalars.cml --arg n=0b1010 --arg rate=0.5 --arg name=hi --arg loud=true: differs: exit fvm 0, cpp 0; line 2, column 1: fvm '11', cpp '<end>'
+test/cases/compile/entry_args/scalars.cml --arg n=0x10 --arg rate=0xFF --arg name=hi --arg loud=true: differs: exit fvm 0, cpp 0; line 2, column 1: fvm '17', cpp '<end>'
+test/cases/compile/entry_args/scalars.cml --arg n=3 --arg rate=+0.5 --arg name=hi --arg loud=true: differs: exit fvm 0, cpp 0; line 2, column 1: fvm '4', cpp '<end>'
+test/cases/compile/entry_args/scalars.cml --arg n=3 --arg rate=-inf --arg name=hi --arg loud=true: differs: exit fvm 0, cpp 0; line 2, column 1: fvm '4', cpp '<end>'
+test/cases/compile/entry_args/scalars.cml --arg n=3 --arg rate=0.5 --arg name=hi --arg loud=true: differs: exit fvm 0, cpp 0; line 2, column 1: fvm '4', cpp '<end>'
+test/cases/compile/entry_args/scalars.cml --arg n=3 --arg rate=inf --arg name=hi --arg loud=true: differs: exit fvm 0, cpp 0; line 2, column 1: fvm '4', cpp '<end>'
+test/cases/compile/entry_args/scalars.cml --arg n=3 --arg rate=nan --arg name=hi --arg loud=true: differs: exit fvm 0, cpp 0; line 2, column 1: fvm '4', cpp '<end>'
+test/cases/consistency/entry/fallible_ok.cml: differs: exit fvm 0, cpp 0; line 2, column 1: fvm '7', cpp '<end>'
+```
+
+`--arg` 那几行不是噪声：它们证明**入口值确实存在且随实参变**（`n=0b1010` 得 `11`、`n=0x10` 得 `17`、`n=3` 得 `4`），所以这不是"某一边恰好打印了别的东西"，而是"一边写了入口值、另一边没写"。`cpp '<end>'` 是"这一边在第 2 行什么都没写就到了结尾"。
+
+## ② 两侧的实现原文
+
+**C++ 一侧：入口值按类型分三支，`int`/`i64`/`bool` 明确不写。**
+`src/stdlib/std/cpp/program_emitter.cpp:525-533`：
+
+```cpp
+    body += value == call ? std::format("    {};\n    return 0;\n", call) : "    return 0;\n";
+} else if (
+    type->code() == TypeCode::Int32 || type->code() == TypeCode::Int64 ||
+    type->code() == TypeCode::Bool) {
+    // Status-like values stay off standard output; they are the function's value, not a code.
+    body += std::format("    (void)({});\n    return 0;\n", value);
+} else {
+    body += std::format("    rt::println({});\n    return 0;\n", value);
+}
+```
+
+⇒ 8 例的分歧全部落在中间那一支：`fvm '4'` 的那个值在 C++ 里是 `(void)(...)`，只求值不输出。
+
+**解释器一侧：入口值写到输出，退出码与它无关。**
+`src/tools/camel-cli/main.cpp:928-938`：
+
+```cpp
+    // What `main` returns goes to the output: the file given with -o, else
+    // standard output for the values that join the program's output. The value
+    // is `main`'s own; the exit code comes only from `process::exit(code)`
+    // (design principles 9.8), never from the returned value.
+    ctx->setEntryResultDeclared(
+        entryDeclaresReturnType(parser->ast()).value_or(true));
+    camel::execute::writeEntryResultTo(
+        ctx,
+        Run::outputFile.empty() || Run::outputFile == "stdout" ? std::string()
+                                                               : Run::outputFile,
+        useJsonFormat);
+```
+
+`-o/--output` 的说明同样写着入口值是输出（`src/tools/camel-cli/config.cpp:881-883`）：*"where the value main returns is written (default: stdout): a scalar as text, a tensor as .npy, a struct or tuple as a directory of those"*。
+
+**两侧的措辞不一样，代码因此不一样**：解释器这一侧说"main 返回的值**是输出**"，C++ 那一侧说"状态类值是函数的值、**不是输出**"（`program_emitter.cpp:529` 的注释原文）。
+
+## ③ 问题：入口值该写 stdout，还是该丢
+
+**选择一：写。** 删掉 `program_emitter.cpp:526-531` 那一支，让 `int`/`i64`/`bool` 也走 `rt::println`。
+代价：生成程序的标准输出与解释器一致；改变的是"状态类返回值不出现在 stdout"这条既有行为，凡是拿生成程序当工具用（把 `int` 返回值当退出状态传下去、而输出要保持干净）的地方都要跟着改；`test/tools/cppexec/expect.txt` 那 174 个程序的期望输出里凡是这类值都要重钉。
+
+**选择二：丢。** 让解释器不写入口值（`writeEntryResultTo` 只写非状态类值，或 `-o` 之外不写）。
+代价：`main.cpp:928-931` 那段注释与 `-o` 的帮助文字都要改；更重的是**今天依赖"程序的输出里有一行入口值"的用例全部要重钉**（`entry_args/scalars.cml`、`consistency/entry/fallible_ok.cml` 这两族就是用那一行做判据的），并且那会把"程序跑出了什么"从 `main` 的返回里拿走 —— 与 `5ffd11ffdf` 把退出码从返回值里拿走是**同一个方向的第二次**。
+
+**两个选择都要动别处**：写要重钉 C++ 侧的期望输出，丢要重钉解释器侧的一批用例。所以这不是"改一处"的红。
+
+## ④ 另一件事：`fn_result_dropped.cml:14:9` 不是程序了
+
+同一条用例里还有 `1 0.6% not a program`：
+
+```
+test/cases/trans/cpp/fn_result_dropped.cml: not a program: (fn_result_dropped)…/fn_result_dropped.cml:14:9: [Error]: The result of '*' is …
+```
+
+用例第 13-15 行是一个 lambda 体里以 `x * 10` 作语句（值被丢弃），今天这条写法被前端拒绝。**与 C++ 发射器无关**，另有页面在写：`internal/questions/2026-11-29-two-entries-and-one-discarded-value.cn.md`。这里只作指针，不重复。
