@@ -146,7 +146,7 @@ export const RULES = [
             if (unacked.length === 0) return null
             return {
                 key: unacked.join(','),
-                text: `决策者的派工超过 20 分钟没有回执：${unacked.join('、')}。用 oversight_ack 回执（taken 并记进 backlog / declined 写理由 / done 写提交）。`,
+                text: `决策者的派工超过 20 分钟没有回执：${unacked.join('、')}。用 oversight_ack 回执（taken / declined 写理由 / done 写提交）。`,
             }
         },
     },
