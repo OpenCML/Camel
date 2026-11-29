@@ -3,8 +3,10 @@
 
 #pragma once
 
+#include <atomic>
 #include <cstddef>
 #include <limits>
+#include <memory>
 #include <string>
 
 namespace camel::core::type {
@@ -32,6 +34,15 @@ namespace camel::runtime {
 /// `camel/core/context/frame.h` is written against this record instead of against the graph, which
 /// is what lets a frame's header not include `camel/runtime/graph.h`.
 struct FrameLayout {
+    /// A record is made in place and freed in place (`graph.cpp`: `new FrameLayout{}`, and `delete`
+    /// in `~GCGraph`); no reader copies it, they all hold a pointer to the one record. Copying is
+    /// deleted as well, and deliberately: a copy would give two records one version's bytecode range
+    /// and JIT entry, and the second one would return the range a second time.
+    FrameLayout()                               = default;
+    FrameLayout(const FrameLayout &)            = delete;
+    FrameLayout &operator=(const FrameLayout &) = delete;
+    FrameLayout(FrameLayout &&)                 = delete;
+    FrameLayout &operator=(FrameLayout &&)      = delete;
     /// The graph this record describes. Kept current by `GCGraph::onMoved()`.
     GCGraph *graph = nullptr;
     /// The tuple of the dynamic area (the frame's data layout), null until it is final.
@@ -47,6 +58,22 @@ struct FrameLayout {
     std::string name;
     /// True once the frame layout is final (`GCGraph::hasFrameLayout()`).
     bool finalized = false;
+    /// The bytecode engine's own state about this version -- where its bytecode starts, how long it
+    /// is, the JIT entry it made, and the lease that keeps its bytecode range: made on the version's
+    /// first compile and freed with this record, so a version that dies takes its state, its range
+    /// and its JIT entry with it. `void` is the header layering, not an arbitrary type: the only
+    /// code that fills this is the bytecode engine's own, and it is the only code that casts it back.
+    mutable std::shared_ptr<void> engineStateOwner;
+    /// The borrow the engine reads: null until the first compile filled the owner beside it.
+    ///
+    /// **RULE, and it is checked by reading this file rather than by the compiler: `engineState` is
+    /// declared after `engineStateOwner` and must stay after it.** Members die in reverse order of
+    /// declaration, so this order is what makes the record's teardown safe -- the borrowed pointer
+    /// goes first, so nothing can reach the state through the record once the freeing has begun, and
+    /// the owner then destroys the state, which hands the version's bytecode range back and clears
+    /// its JIT entry. Anyone adding a field that must outlive the engine state puts it *above* these
+    /// two; anyone adding one that dies with or before it puts it *below* `engineState`.
+    mutable std::atomic<void *> engineState{nullptr};
 };
 
 } // namespace camel::runtime
