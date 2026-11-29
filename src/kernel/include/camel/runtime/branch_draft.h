@@ -237,7 +237,7 @@ public:
         // `Join` begun without a type has no value slot yet, and a type without a slot is a node
         // whose value the runtime cannot carry: the slot is taken here, with the type, before the
         // rewrite that states both. (`setNodeDataType` alone is not enough -- it writes the header
-        // and leaves the node with no slot; `src/kernel/runtime/draft_construct.cpp:536`.)
+        // and leaves the node with no slot; `src/kernel/runtime/draft_construct.cpp#GraphDraft::setNodeDataType`.)
         const GCJoinBody joinBody{.brch = brch_, .armCount = armCount};
         DraftNodeInit joinInit = branch_draft_detail::snapshotOf(*draft_, join_);
         // A `Join` begun on a node the caller already holds (a rewrite that reuses the node the
