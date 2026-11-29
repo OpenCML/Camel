@@ -32,6 +32,12 @@ const PASS_WORDS = {
     '${run_macro}': 'std::macro',
 }
 
+function tomlStrings(list) {
+    return [...list.matchAll(/"((?:[^"\\]|\\.)*)"|'([^']*)'/g)].map((m) =>
+        m[2] !== undefined ? m[2] : m[1].replace(/\\(.)/g, '$1'),
+    )
+}
+
 function readTests(file) {
     const text = fs.readFileSync(file, 'utf8')
     const tests = []
@@ -46,6 +52,10 @@ function readTests(file) {
         if (run) {
             test.args = [...run[1].matchAll(/"([^"]*)"/g)].map((m) => m[1].replace('${case}', test.case))
         }
+        // The command line as written, for `commandOf`: a word is a TOML string in either quote style.
+        test.rawArgs = run ? tomlStrings(run[1]) : []
+        const envs = /^envs = \[(.*)\]/m.exec(block)
+        test.envs = envs ? tomlStrings(envs[1]) : []
         const exit = /^expect_exit = (-?\d+)/m.exec(block)
         if (exit) test.expectExit = Number(exit[1])
         const contains = /^expect_output_contains = \[(.*)\]/m.exec(block)
@@ -110,14 +120,21 @@ export function rewriteImports(source) {
     return { source: source.replace(line[0], replacement.join('\n')), migrated: mine.length > 0 }
 }
 
-// The whole command line the plan runs the case with, after the case: every pass and option, with
-// `${run_nvm}`, `${backend}` and the like spelled as the nvm run they stand for (the parity script
-// is one run per side, so one backend). A word that holds a space is several arguments.
-export function argvOf(test) {
-    const words = []
-    for (const word of test.args.slice(1)) {
-        const spelled = word === '${backend}' ? 'std::nvm' : (PASS_WORDS[word] ?? word)
-        words.push(...spelled.split(/\s+/).filter(Boolean))
+// The command the plan runs the case with: the arguments as the plan writes them (options before the
+// case, a pass with its options as one word), with the case, `${run_nvm}`, `${backend}` and
+// `${test_tmp}` spelled out -- the parity script is one run per side, so one backend -- and the
+// environment its `envs` set.
+export function commandOf(test, file, tmp) {
+    const spell = (word) => {
+        if (word === '${backend}') return 'std::nvm'
+        if (PASS_WORDS[word]) return PASS_WORDS[word]
+        return word.replaceAll('${case}', file).replaceAll('${test_tmp}', tmp)
     }
-    return words.length > 0 ? words : ['std::nvm']
+    const argv = test.rawArgs.map(spell)
+    const env = {}
+    for (const entry of test.envs) {
+        const cut = entry.indexOf('=')
+        env[entry.slice(0, cut)] = spell(entry.slice(cut + 1))
+    }
+    return { argv: argv.length > 0 ? argv : [file, 'std::nvm'], env }
 }

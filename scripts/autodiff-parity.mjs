@@ -44,7 +44,7 @@ import { fileURLToPath } from 'node:url'
 import {
     LIBRARY_NAMES,
     camelBinary,
-    argvOf,
+    commandOf,
     loadExpectations,
     rewriteImports,
 } from './lib/autodiff-cases.mjs'
@@ -100,12 +100,12 @@ function libraryProbe(source) {
     return spelled.replace(/^import\s*\{([^}]*)\}\s*from\s*vjp\s*$/m, (_, names) => `import { ${names.trim()}, has_aux } from vjp`)
 }
 
-function run(file, argv) {
+function run(argv, extraEnv) {
     return new Promise((resolve) => {
-        const child = spawn(camelBinary(ROOT), [file, ...argv], {
+        const child = spawn(camelBinary(ROOT), argv, {
             cwd: ROOT,
             stdio: ['ignore', 'pipe', 'pipe'],
-            env: { ...process.env, CAMEL_HOME: process.env.CAMEL_HOME || path.join(ROOT, 'out', 'latest') },
+            env: { ...process.env, ...extraEnv, CAMEL_HOME: process.env.CAMEL_HOME || path.join(ROOT, 'out', 'latest') },
         })
         let stdout = ''
         let stderr = ''
@@ -173,8 +173,13 @@ function compare(engineOut, libraryOut) {
 // refusal at two places is one cause.
 function causeOf(run) {
     if (run.timedOut) return 'timeout'
-    const lines = `${run.stderr}\n${run.stdout}`.replace(ANSI, '').split('\n')
-    const hit = lines.find((l) => /error\[|\[Error\]|Error:|has no (forward|transpose)|refus/.test(l)) || lines.find((l) => l.trim()) || '(no message)'
+    const err = run.stderr.replace(ANSI, '').split('\n')
+    const out = run.stdout.replace(ANSI, '').split('\n')
+    const hit =
+        err.find((l) => /\[Error\]|error\[|Invariant Violation/.test(l)) ||
+        err.find((l) => l.trim()) ||
+        out.find((l) => /error|Error/.test(l)) ||
+        '(no message)'
     let text = hit.replace(/^.*?(?:error\[[^\]]*\]|\[Error\]):?\s*/, '').trim()
     text = text.replace(/\(node \d+\)/g, '(node N)').replace(/\d+/g, 'N').replace(/\s+/g, ' ')
     return text.slice(0, 140)
@@ -183,15 +188,20 @@ function causeOf(run) {
 // --- the run ---------------------------------------------------------------------------------------
 async function measure(file, entry) {
     const source = fs.readFileSync(file, 'utf8')
-    const argv = entry ? argvOf(entry.test) : ['std::nvm']
-    const probe = file.replace(/\.cml$/, '.parity-probe.cml')
+    const probe = file.replace(/.cml$/, '.parity-probe.cml')
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'autodiff-parity-'))
     fs.writeFileSync(probe, libraryProbe(source), 'utf8')
     try {
-        const engine = await run(file, argv)
-        const library = await run(probe, argv)
-        return { engine, library, pass: argv.join(' ') }
+        const commandFor = (target) =>
+            entry ? commandOf(entry.test, target, tmp) : { argv: [target, 'std::nvm'], env: {} }
+        const engineCommand = commandFor(file)
+        const libraryCommand = commandFor(probe)
+        const engine = await run(engineCommand.argv, engineCommand.env)
+        const library = await run(libraryCommand.argv, libraryCommand.env)
+        return { engine, library, pass: engineCommand.argv.filter((w) => w !== file).join(' ') }
     } finally {
         fs.rmSync(probe, { force: true })
+        fs.rmSync(tmp, { recursive: true, force: true })
     }
 }
 
