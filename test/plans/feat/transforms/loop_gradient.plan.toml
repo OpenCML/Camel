@@ -4,59 +4,72 @@
 # The gradient of loops whose round count the data decides, and of tail-recursive functions, through
 # the library (`vjp.cml`: `transpose(split(jvp(f)))`), the engine (`autodiff`) and central
 # differences on an f64 copy of the same program. Every case prints the engine's answer first, then
-# what the library answers, so a refusal of the library shows beside the number it owes.
+# what the library answers, so a refusal of the library shows beside the number it owes. A line
+# `... library=<g> library_agrees=true` says the library's gradient is within 1e-6 * max(1, |g|) of the
+# engine's; `fd_agrees=true` says the central difference agrees with the engine the same way.
 #
-# The six programs are the probes of the derivative library's loop work. They are pinned here at
-# the state the library is in: each stops at a refusal (or, for the last, at an invariant failure)
-# whose text and cause are held below, and each entry is rewritten into the comparison it stands for
-# when the step that removes the refusal lands -- the engine's number, the library's number and the
-# finite difference agreeing within 1e-6 * max(1, |g|), on the node VM and the bytecode VM.
-#
-#   * `loop_while_gradient`: one state, a condition that reads it (the lift gave the condition's port
-#     the state's own type while the body's port took the pair).
+#   * `loop_while_gradient`: one state, a condition that reads it.
 #   * `loop_two_states_gradient`: two states, one of them an `int` counter with no tangent.
+#   * `loop_two_tangent_states_gradient`: two states with a tangent each that feed each other.
 #   * `loop_for_while_gradient`: `for ... while`, whichever stops first.
+#   * `tail_recursion_scalar_gradient`: a tail-recursive function (refused by name until it is
+#     lifted as a loop).
+#   * `tail_recursion_tensor_gradient`: the same on tensors with an array weight, an uneven
+#     cotangent and a non-square batch (refused as a recursion).
+#   * `tail_recursion_branch_gradient`: the same with a data-dependent branch inside the step (the
+#     lift gives it up).
 #   * `recursion_refused_*`: the recursions that cannot be cut, refused by name at the call that
 #     makes them recursive.
-#   * `tail_recursion_scalar_gradient`: a tail-recursive function with a `with` weight.
-#   * `tail_recursion_tensor_gradient`: the same on tensors with an array weight, an uneven
-#     cotangent and a non-square batch.
-#   * `tail_recursion_branch_gradient`: the same with a data-dependent branch inside the step.
 
 [[tests]]
 name = "loop_gradient.while_condition"
-desc = "`loop s = x while s > 1.0 do s / 2.0 + 0.01 * x` at x = 16 runs five rounds to 0.81 and its derivative is 0.050625 (engine, and a central difference). The library lifts the loop and builds a graph whose condition region takes the state as a plain float while the body takes the pair, which the loop check refuses as a defect of the compiler (`state 0 is a 'float' in the condition and a '(float, float)' in the body`)."
+desc = "`loop s = x while s > 1.0 do s / 2.0 + 0.01 * x` read at four weights that run 0, 1, 3 and 5 rounds (0.5, 1.5, 4.0, 16.0). The condition reads the state, so the lifted loop's condition region takes the state's pair and reads its value half; the cut's forward half is a `while` with the same condition and one collection slot, and the backward half is a `for` over the tape, so the number of rounds is the tape's length. The derivative of the five-round case is 0.050625 (engine, library and a central difference). A loop that ran a round too many or too few, or read one round's state twice, is wrong at all but one of the four."
 kind = "behavior"
 case = "../../../cases/compile/transforms/loop_while_gradient.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
-expect_exit = 1
-expect_output_contains = ["loop_while value=0.81 engine=0.050625 fd_agrees=true", "state 0 is a 'float' in the condition and a '(float, float)' in the body"]
+expect_exit = 0
+expect_output_contains = ["loop_while rounds=0 library=1.0 library_agrees=true", "loop_while rounds=1 library=0.51 library_agrees=true", "loop_while rounds=3 library=0.1425 library_agrees=true", "loop_while rounds=5 library=0.050625 library_agrees=true"]
+expect_output_not_contains = ["agrees=false"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
 
 [[tests]]
 name = "loop_gradient.two_states"
-desc = "Two states, `loop i = 1, s = x while i <= 3 do (i + 1, s * s * 0.5 + x * float(i))` at x = 1.5: the rounds do not commute (the state is squared and then offset by a per-round weight), so a derivative that swapped two rounds or read one round's counter twice would differ. The library refuses to lift it (`jvp`, cause `loop`: the next round's state has no lifted form)."
+desc = "Two states, `loop i = 1, s = x while i <= m do (i + 1, s * s * 0.5 + x * float(i))`, at 0, 1, 3 and 5 rounds: the per-round maps do not commute (the state is squared and offset by a per-round weight), so a derivative that swapped two rounds or read one round's counter twice would differ. The `int` counter has no tangent, so the loop's value is a tuple of an `int` and a pair, the cut carries one tangent state and the counter rides in the tape."
 kind = "behavior"
 case = "../../../cases/compile/transforms/loop_two_states_gradient.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
-expect_exit = 1
-expect_refusal = ["jvp cause=loop function=f__first_with_as_param"]
-expect_output_contains = ["loop_two_states value=25.271026611328125 engine=58.18798828125 fd_agrees=true", "the next round's state has no lifted form"]
+expect_exit = 0
+expect_output_contains = ["loop_two_states rounds=0 library=1.0 library_agrees=true", "loop_two_states rounds=1 library=1.5 library_agrees=true", "loop_two_states rounds=3 library=6.51123046875 library_agrees=true", "loop_two_states rounds=5 library=86.99406082830558 library_agrees=true"]
+expect_output_not_contains = ["agrees=false"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
 
 [[tests]]
 name = "loop_gradient.for_while"
-desc = "`loop s = x for e in [1.0, 2.0, 3.0, 4.0] while s < 50.0 do s * e + x` at x = 3: the state runs 3, 6, 15, 48, 195 and the condition stops it after the array's last element, so the value is 195 and the derivative 65. The same refusal as the `while`: the condition's port is not the pair the body's is."
+desc = "`loop s = x for e in [1.0, 2.0, 3.0, 4.0] while s < 50.0 do s * e + x` at four weights that stop it after 0, 1, 3 and 4 rounds -- the first three by the condition, the last by the end of the array -- so both ways a round count is decided are read. The cut's forward half keeps the source's form (`for ... while`, over the same array) and the backward half walks the tape, whatever ended the rounds."
 kind = "behavior"
 case = "../../../cases/compile/transforms/loop_for_while_gradient.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
-expect_exit = 1
-expect_output_contains = ["loop_for_while value=195.0 engine=65.0 fd_agrees=true", "state 0 is a 'float' in the condition and a '(float, float)' in the body"]
+expect_exit = 0
+expect_output_contains = ["loop_for_while rounds=0 library=1.0 library_agrees=true", "loop_for_while rounds=1 library=2.0 library_agrees=true", "loop_for_while rounds=3 library=16.0 library_agrees=true", "loop_for_while rounds=4 library=65.0 library_agrees=true"]
+expect_output_not_contains = ["agrees=false"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000
+
+[[tests]]
+name = "loop_gradient.two_tangent_states"
+desc = "A `while` of an `int` counter and two states with a tangent each, `(i + 1, a * b, b + a)`: the backward half's loop carries a pair of tangents and each round's `a` and `b` ride in the tape twice over (each tangent reads both). Read at 0, 1, 2 and 3 rounds."
+kind = "behavior"
+case = "../../../cases/compile/transforms/loop_two_tangent_states_gradient.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+expect_exit = 0
+expect_output_contains = ["loop_two_tangent_states rounds=0", "loop_two_tangent_states rounds=3"]
+expect_output_not_contains = ["agrees=false"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
 
@@ -88,13 +101,14 @@ timeout_ms = 60000
 
 [[tests]]
 name = "loop_gradient.tail_recursion_branch"
-desc = "The same function with a data-dependent branch in the step (`if sum(v) > 0.0 then tanh(v @ w) + v * 0.5 else v * 0.8 - (v @ w) * 0.1`). The lift leaves a branch begun and never closed, which the draft's own check reports as an invariant violation and aborts the process."
+desc = "The same function with a data-dependent branch in the step (`if sum(v) > 0.0 then tanh(v @ w) + v * 0.5 else v * 0.8 - (v @ w) * 0.1`). The lift of a recursion whose step holds a branch gives up with the transform's own refusal; it used to leave a branch begun and never closed, which the draft reports as an invariant failure and aborts the process."
 kind = "behavior"
 case = "../../../cases/compile/transforms/tail_recursion_branch_gradient.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
-expect_signal = "ABRT"
-expect_output_contains = ["A branch was begun and never closed"]
+expect_exit = 1
+expect_output_contains = ["transforms: jvp has no forward transform for this function"]
+expect_output_not_contains = ["A branch was begun and never closed"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
 

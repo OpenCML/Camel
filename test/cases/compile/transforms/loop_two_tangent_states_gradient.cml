@@ -1,0 +1,52 @@
+// The gradient of a `while` that carries two states with a tangent each, beside an `int` counter,
+// through the engine, the library and central differences on an f64 copy.
+//
+// `f(x) = loop i = 1, a = x, b = 2.0 * x while i <= m do (i + 1, a * b, b + a)`: both states feed the
+// other every round, so the tangent state of the backward loop is a pair and each round's value of
+// `a` and `b` is read twice -- once by each tangent. The tape therefore holds several members per
+// round (`a`, `b`), and a derivative that read the wrong round's member, or swapped the two
+// cotangents, is wrong at m = 2 and m = 3. The function is read at 0, 1, 2 and 3 rounds at
+// x = 0.4 (the products stay below 10, so the central difference is accurate to 1e-6).
+import { with_grad } from autodiff
+import { grad } from vjp
+
+with <x: float>
+func f(m: int) => float {
+    let (i, a, b) = loop i = 1, a = x, b = 2.0 * x while i <= m do (i + 1, a * b, b + a)
+    return a + b
+}
+
+func f_plain(x: float, m: int) => float {
+    let (i, a, b) = loop i = 1, a = x, b = 2.0 * x while i <= m do (i + 1, a * b, b + a)
+    return a + b
+}
+
+func close(a: float, b: float) => bool {
+    let d = if a > b then a - b else b - a
+    let m = if b > 1.0 then b else if b < -1.0 then 0.0 - b else 1.0
+    return d <= 0.000001 * m
+}
+
+func main() sync {
+    let h = 0.000001
+    let (v0, e0) = with_grad(f)<0.4>(0)
+    let fd0 = (f_plain(0.4 + h, 0) - f_plain(0.4 - h, 0)) / (2.0 * h)
+    let l0 = grad(f)<0.4>(0)
+    'loop_two_tangent_states rounds=0 value={} engine={} fd_agrees={}'->format<v0, e0, close(fd0, e0)>->println
+    'loop_two_tangent_states rounds=0 library={} library_agrees={}'->format<l0, close(l0, e0)>->println
+    let (v1, e1) = with_grad(f)<0.4>(1)
+    let fd1 = (f_plain(0.4 + h, 1) - f_plain(0.4 - h, 1)) / (2.0 * h)
+    let l1 = grad(f)<0.4>(1)
+    'loop_two_tangent_states rounds=1 value={} engine={} fd_agrees={}'->format<v1, e1, close(fd1, e1)>->println
+    'loop_two_tangent_states rounds=1 library={} library_agrees={}'->format<l1, close(l1, e1)>->println
+    let (v2, e2) = with_grad(f)<0.4>(2)
+    let fd2 = (f_plain(0.4 + h, 2) - f_plain(0.4 - h, 2)) / (2.0 * h)
+    let l2 = grad(f)<0.4>(2)
+    'loop_two_tangent_states rounds=2 value={} engine={} fd_agrees={}'->format<v2, e2, close(fd2, e2)>->println
+    'loop_two_tangent_states rounds=2 library={} library_agrees={}'->format<l2, close(l2, e2)>->println
+    let (v3, e3) = with_grad(f)<0.4>(3)
+    let fd3 = (f_plain(0.4 + h, 3) - f_plain(0.4 - h, 3)) / (2.0 * h)
+    let l3 = grad(f)<0.4>(3)
+    'loop_two_tangent_states rounds=3 value={} engine={} fd_agrees={}'->format<v3, e3, close(fd3, e3)>->println
+    'loop_two_tangent_states rounds=3 library={} library_agrees={}'->format<l3, close(l3, e3)>->println
+}

@@ -1053,24 +1053,56 @@ void addResidualCaptures(Draft &draft, const std::vector<Residual> &residuals, H
     }
 }
 
-/// The loop a lifted graph's exit is, as the cut needs it: the node, its regions, the pair the body
-/// yields, the two halves of the state, and what the backward half reads from a round (the tape)
-/// and from outside the loop (the invariants that cross the cut).
+/// One state the loop carries, as the cut reads it off the lifted loop. A state that has a tangent
+/// space is a pair `(value, tangent)` in the lifted loop and is read through two projections of its
+/// port; a state that has none (a round counter) is its own value and has no second half.
+struct LoopState {
+    /// The body region's port of the state, and the condition region's (invalid when the loop has
+    /// no condition region).
+    gc_node_ref_t bodyPort = rt::kInvalidNodeRef;
+    gc_node_ref_t condPort = rt::kInvalidNodeRef;
+    /// Whether the state is a pair. Everything below that names a tangent is meaningful only then.
+    bool paired            = false;
+    Type *valueType        = nullptr;
+    Type *tangentType      = nullptr;
+    /// The state's value and tangent as the body reads them: the two projections `jvp` wrote of the
+    /// port, or the port itself for the value of a state that is not a pair. `condValue` is the
+    /// value as the condition reads it (invalid when the condition does not read the state).
+    gc_node_ref_t bodyValue    = rt::kInvalidNodeRef;
+    gc_node_ref_t bodyTangent  = rt::kInvalidNodeRef;
+    gc_node_ref_t condValue    = rt::kInvalidNodeRef;
+    /// The two halves of what the loop starts the state from, and of what the body hands the next
+    /// round, as the halves `jvp` wrote them.
+    gc_node_ref_t initialValue   = rt::kInvalidNodeRef;
+    gc_node_ref_t initialTangent = rt::kInvalidNodeRef;
+    gc_node_ref_t nextValue      = rt::kInvalidNodeRef;
+    gc_node_ref_t nextTangent    = rt::kInvalidNodeRef;
+};
+
+/// A node outside the loop that reads one half of one state of the loop's value: the half a cut
+/// seeds the node with, on the side that computes it.
+struct LoopProjection {
+    gc_node_ref_t node = rt::kInvalidNodeRef;
+    size_t state       = 0;
+    bool tangent       = false;
+};
+
+/// The loop a lifted graph's exit is, as the cut needs it: the node, its regions, the states it
+/// carries, and what the backward half reads from a round (the tape) and from outside the loop (the
+/// invariants that cross the cut).
 struct LoopCut {
     gc_node_ref_t loop = rt::kInvalidNodeRef;
     rt::GCLoopBody body{};
     uint32_t bodyRegion = 0;
-    /// The body region's ports: the round's element first (a `for` loop has one), then the state.
+    /// The condition region of a `while` and the node it ends in; 0 and invalid for a `for`.
+    uint32_t condRegion       = 0;
+    gc_node_ref_t condResult  = rt::kInvalidNodeRef;
+    /// The body region's first port when the loop iterates (a `for` loop has one): the round's
+    /// element. Invalid for a `while`.
     gc_node_ref_t elementPort = rt::kInvalidNodeRef;
-    gc_node_ref_t statePort   = rt::kInvalidNodeRef;
-    /// The body's yield, read off the pair the region answers with: the next state and its tangent.
-    gc_node_ref_t valueRoot   = rt::kInvalidNodeRef;
-    gc_node_ref_t tangentRoot = rt::kInvalidNodeRef;
-    /// The two projections `jvp` wrote inside the region: the state's value and its tangent. The
-    /// forward half hands the first the loop's state port, the backward half hands the second its
-    /// own -- a state that is a pair is two ports once it is cut.
-    gc_node_ref_t stateValue   = rt::kInvalidNodeRef;
-    gc_node_ref_t stateTangent = rt::kInvalidNodeRef;
+    std::vector<LoopState> states;
+    /// The states that are pairs, in order: the backward half carries one tangent for each.
+    std::vector<size_t> paired;
     /// What the backward half reads from the round: this is the tape, in node order.
     std::vector<gc_node_ref_t> tape;
     /// What the backward half reads from outside the loop: the invariants that cross the cut, then
@@ -1079,19 +1111,15 @@ struct LoopCut {
     /// the same way, one closure member each; the flag says where the forward half takes the value,
     /// before the loop or after it.
     std::vector<Residual> outside;
-    /// The nodes that read one component of the loop's pair through `GCAccsKind::TupleIndex` and
-    /// stand outside the body: a half seeds each of them with its own value for that component (the
-    /// forward half's `(state, tape)` component 0, the backward half's tangent state), so the chain
-    /// above the loop is copied without the walk ever entering the loop cell. `valueProjections` is
-    /// every node that reads component 0, including the ones only the tangent chain reads (they
-    /// feed a residual taken after the loop); `tangentProjections` is the component-1 ones, and
-    /// only those -- a component-0 projection seeded in the backward half would carry the wrong
-    /// value.
+    /// The nodes outside the body that read one half of one state of the loop's value: a half seeds
+    /// each of them with its own value for that half, so the chain above the loop is copied without
+    /// the walk ever entering the loop cell. `projections` is every one of them;
+    /// `valueProjections` is the nodes of the value ones, including the ones only the tangent chain
+    /// reads (they feed a residual taken after the loop). Only the tangent ones are seeded in the
+    /// backward half: a value seeded there would carry the wrong value.
+    std::vector<LoopProjection> projections;
     std::vector<gc_node_ref_t> valueProjections;
-    std::vector<gc_node_ref_t> tangentProjections;
-    Type *stateValueType   = nullptr;
-    Type *stateTangentType = nullptr;
-    Type *elementType      = nullptr;
+    Type *elementType = nullptr;
     /// The exit as the program wrote it, when the pair the exit answers with is not the loop cell's
     /// own value but a chain above it: the loop is then *inside* the chain the exit reads (for
     /// example `g(s) = (loop x = s ...)[0]` -- the exit is a tuple fill whose two members are
@@ -1102,6 +1130,18 @@ struct LoopCut {
     gc_node_ref_t exitValueRoot   = rt::kInvalidNodeRef;
     gc_node_ref_t exitTangentRoot = rt::kInvalidNodeRef;
 };
+
+/// Declares the ports a half stands on for what the source reads besides its parameters: the
+/// `with` parameters, then the values the source captured where it was written. Only a forward half
+/// declares them -- a backward half reads what it needs from `lin`'s closure -- and every layer of
+/// the cut (a straight body, a branch, a loop) declares them the same way.
+bool addWithPorts(Half &half, const camel::graph::GraphView &view);
+bool addCapturePorts(Half &half, const rt::GCGraph *function);
+
+/// The states a lifted loop carries, read off its body region (and its condition region): their
+/// ports, which of them are pairs, the two projections of each pair's port. False, with `why`,
+/// when the loop is not a loop `jvp` wrote.
+bool readLoopStates(const rt::GCGraph *function, gc_node_ref_t loop, LoopCut &cut, std::string &why);
 
 /// Reads the loop the exit is, or says at the node why this loop is not the shape the cut handles.
 /// Every refusal here names what is missing rather than saying "not supported": a loop that is
