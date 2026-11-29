@@ -25,6 +25,7 @@
 #include "camel/core/type/ref.h"
 
 #include <memory>
+#include <mutex>
 
 namespace camel::statemod {
 
@@ -52,11 +53,26 @@ class RefBox final {
     type::Type *contentType() const { return contentType_; }
     /// The content as a value of `contentType()`: read the root each time, never a cached pointer.
     slot_t get() const;
-    /// Writes the content. The new value comes from `ref`/`set`/`update`, where the compiler has
-    /// already held it to the box's type, so the type is not changed here.
+    /// Writes the content. The new value comes from `ref`/`set`, where the compiler has already
+    /// held it to the box's type, so the type is not changed here.
     void set(slot_t value);
 
+    /// Adds `n` to a numeric content and answers the content before the add: one critical section.
+    slot_t fetchAdd(slot_t n);
+    /// Writes `value` (a `T`, tagged here as the `T?` the box holds) when the content is null;
+    /// answers whether it wrote.
+    bool setIfNull(slot_t value);
+    /// Writes `value` when the content equals `expected` by the language's `==`; answers whether it
+    /// wrote.
+    bool compareAndSet(slot_t expected, slot_t value);
+
   private:
+    slot_t getLocked() const;
+    void setLocked(slot_t value);
+
+    /// Every access of the box takes it, so each operation stays whole when the rounds of an
+    /// `each` run on several threads.
+    mutable std::mutex mutex_;
     type::Type *contentType_ = nullptr;
     /// The content when the collector does not trace it (an `int`, a `float`, ...).
     slot_t inline_ = NullSlot;

@@ -5,15 +5,19 @@
  * The state module: an explicit mutable reference, as a handle the core provides.
  *
  * A reference is one box a handle points at (design principles 3.3, "handle types"). `ref` makes a
- * box and answers a handle to it; `get` reads the content; `set` writes it; `update` writes `f` of
- * it, for a `pure` `f`. The four are operators of this module, so what each touches is declared
+ * box and answers a handle to it; `get` reads the content; `set` writes it; `fetch_add`,
+ * `set_if_null` and `compare_and_set` read and write it in one access. (`update` is not here: it is a
+ * function written in Camel in state.cml, a `get` and a `set`.) The six are operators of this
+ * module, so what each touches is declared
  * where the operator contract declares it
  * (`OperatorTable::declareResources`, principle 10.5) and not by a body the scheduler cannot see:
  *
  *   ref                     allocates one handle (`state::Ref`), result fresh
  *   get(r)                  reads the resource the handle value names
  *   set(r, v)               read-modify-write of it (the handle itself is not replaced: the box is)
- *   update(r, f)            read-modify-write of it
+ *   fetch_add(r, n)         read-modify-write of it, one access
+ *   set_if_null(r, v)       read-modify-write of it, one access
+ *   compare_and_set(r, e, v) read-modify-write of it, one access
  *
  * One resource per value follows from those two declarations together: a handle names its
  * resource, and a `ref` call's result is fresh, so two references made in one body are two
@@ -123,29 +127,20 @@ slot_t setKernel(ArgsView &, ArgsView &norm, Context &) {
     return value;
 }
 
-/// `update(r, f)`: write `f` of the content into the box, and answer the new content. `f` is
-/// declared `pure`, so running it here touches no resource but the one being written.
-slot_t updateKernel(ArgsView &, ArgsView &norm, Context &ctx) {
-    RefBox &box    = boxOf(norm, 0);
-    auto *function = norm.get<::Function *>(1);
-    if (function == nullptr) {
-        err::throwRuntimeFault(
-            err::RuntimeDiag::InvalidArgument,
-            "state.update",
-            "the update is not a function");
-    }
-    // The call runs under the box's own root: nothing here can be collected while `f` runs, so the
-    // value read out and the value written back are the same objects before and after it.
-    mm::NoCollectionScope noCollection;
-    const slot_t current      = box.get();
-    const slot_t arguments[1] = {current};
-    const slot_t next         = camel::execute::invokeFunction(
-        ctx,
-        function,
-        std::span<const slot_t>(),
-        std::span<const slot_t>(arguments, 1));
-    box.set(next);
-    return next;
+/// `fetch_add(r, n)`: add `n` to the content, and answer the content from before the add.
+slot_t fetchAddKernel(ArgsView &, ArgsView &norm, Context &) {
+    return boxOf(norm, 0).fetchAdd(norm.slot(1));
+}
+
+/// `set_if_null(r, v)`: write `v` when the content is null, and answer whether it wrote.
+slot_t setIfNullKernel(ArgsView &, ArgsView &norm, Context &) {
+    return rtdata::toSlot<rtdata::Bool>(boxOf(norm, 0).setIfNull(norm.slot(1)));
+}
+
+/// `compare_and_set(r, expected, new)`: write `new` when the content equals `expected`, and answer
+/// whether it wrote.
+slot_t compareAndSetKernel(ArgsView &, ArgsView &norm, Context &) {
+    return rtdata::toSlot<rtdata::Bool>(boxOf(norm, 0).compareAndSet(norm.slot(1), norm.slot(2)));
 }
 
 class StateExecutor final : public Executor {
@@ -158,7 +153,9 @@ class StateExecutor final : public Executor {
             {"ref", refKernel},
             {"get", getKernel},
             {"set", setKernel},
-            {"update", updateKernel}};
+            {"fetch_add", fetchAddKernel},
+            {"set_if_null", setIfNullKernel},
+            {"compare_and_set", compareAndSetKernel}};
     }
 };
 
@@ -185,18 +182,24 @@ class StateModule final : public BuiltinModule {
         // `design-principles.cn.md` 161-163), and 760 says a read of a read-only resource does not
         // take purity away -- so declaring it pure is what the principle says. It is declared here
         // as **not** pure, and the reason is the edge rather than the promise: a read of a box must
-        // stay where the program put it against the `set`/`update` that writes the same box, and
+        // stay where the program put it against the `set` that writes the same box, and
         // today no edge is generated for that dependence (`appendOrderDependency` has no caller).
         // A read marked pure while its dependence has no edge leaves the order of the read against
         // the write to the optimizer: `ref.one_box_two_names` then reads the value before the
         // write and `refwrite.shapes` / `ref.array_element` read the wrong one. The declaration is
         // made again the moment a declaration lays the edge (design principles 166,
         // `docs/design/effects/analysis.cn.md` 79: 顺序边按冲突生成); until then stating it would
-        // claim an order that nothing keeps. The other three make the box a resource: `ref`
-        // allocates it, and `set`/`update` write it, so their traits say they have an effect.
-        // `update` runs the function value it is handed, so its traits say it calls graphs.
-        table.declare("state", {{"ref", false}, {"get", false}, {"set", false}, {"update", false}});
-        table.set("state:update", {.pure = false, .callsGraphs = true});
+        // claim an order that nothing keeps. The others make the box a resource: `ref` allocates
+        // it, and `set` and the three atomic operations write it, so their traits say they have
+        // an effect.
+        table.declare(
+            "state",
+            {{"ref", false},
+             {"get", false},
+             {"set", false},
+             {"fetch_add", false},
+             {"set_if_null", false},
+             {"compare_and_set", false}});
         // What each touches, in the operator contract (principle 10.5): the handle the operand
         // names. `ref` allocates one, and its result is fresh -- a new box is a new resource.
         {
@@ -219,8 +222,7 @@ class StateModule final : public BuiltinModule {
                 .kind    = camel::core::sem::ResultAlias::Kind::MayAlias,
                 .operand = 0};
 
-            // `set` answers the value it was handed, and `update` answers whatever `f` made of the
-            // content: the first is its own operand, the second nothing this can name.
+            // `set` answers the value it was handed: its own operand.
             ResourceSpec writes;
             writes.accesses = {
                 operandAccess(ResourceClass::Handle, 0, AccessMode::ReadModifyWrite, name)};
@@ -228,18 +230,11 @@ class StateModule final : public BuiltinModule {
                 .kind    = camel::core::sem::ResultAlias::Kind::Same,
                 .operand = 1};
 
-            ResourceSpec updates = writes;
-            updates.result =
-                camel::core::sem::ResultAlias{.kind = camel::core::sem::ResultAlias::Kind::Unknown};
-            // `update` writes the box *and* runs the function it is handed (ordinary operand 1),
-            // so its declaration states both halves of the node's effect (design principles 3.3):
-            // the box, and whatever the function value's type says it touches. The parameter type
-            // is `(x: T) => T pure`, so a program can hand it only a function that touches
-            // nothing -- the union is then the box alone -- but which function it runs is the
-            // node's business, not a fact the declaration may leave out.
-            updates.functionOperand = camel::core::sem::ResourceBinding{
-                .kind  = camel::core::sem::ResourceBinding::Kind::Norm,
-                .index = 1};
+            // The three atomic operations answer a number or a bool that is not in the box any more:
+            // a fresh value, and one access of the reference each.
+            ResourceSpec atomic = writes;
+            atomic.result       = camel::core::sem::ResultAlias{};
+            atomic.result.kind  = camel::core::sem::ResultAlias::Kind::Fresh;
 
             table.declareResources(
                 "state",
@@ -247,7 +242,9 @@ class StateModule final : public BuiltinModule {
                     {"ref", makes},
                     {"get", reads},
                     {"set", writes},
-                    {"update", updates},
+                    {"fetch_add", atomic},
+                    {"set_if_null", atomic},
+                    {"compare_and_set", atomic},
                 });
         }
         loaded_ = true;

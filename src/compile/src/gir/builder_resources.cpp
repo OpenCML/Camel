@@ -513,9 +513,9 @@ Builder::OperandReach Builder::readFunctionOperandReach(
     BodyReach &walk, DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction,
     draft_node_ref_t id, const sem::ResourceBinding &where, sem::ElementShape shape) const {
     if (where.kind != sem::ResourceBinding::Kind::With) {
-        // An operator that takes the function as an ordinary operand (`:mark/isolate`,
-        // `state:update`) puts its other operands after it, so the callback's parameters do not
-        // line up with the node's operands here. What can still be read is the clause itself: one
+        // An operator that takes the function as an ordinary operand (`:mark/isolate`) puts its
+        // other operands after it, so the callback's parameters do not line up with the node's
+        // operands here. What can still be read is the clause itself: one
         // that names nothing (`pure`) has no parameter to place, so the value carries no use and
         // the reading is the empty one -- it is placed, and it placed nothing. A clause that names
         // something keeps the conservative answer, because a use this walk cannot place is not a
