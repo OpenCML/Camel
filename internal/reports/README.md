@@ -5,7 +5,7 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：296 页（`<日期>-<主题>.cn.md`）
+## 索引：301 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
@@ -17,11 +17,13 @@
 | 2026-11-29 | [`2026-11-29-cml-printed-lambda-is-readable.cn`](2026-11-29-cml-printed-lambda-is-readable.cn.md) — `std::cml` 打印出来的 lambda：回读得了——这条缺陷的前提不成立 |
 | 2026-11-29 | [`2026-11-29-cml-printer-coverage-shapes-vs-operators.cn`](2026-11-29-cml-printer-coverage-shapes-vs-operators.cn.md) — 打印器的覆盖率缺口：按“形状规则”算，不按“算子清单”算 |
 | 2026-11-29 | [`2026-11-29-cml-prints-a-statement-as-the-functions-value.cn`](2026-11-29-cml-prints-a-statement-as-the-functions-value.cn.md) — `std::cml` 把语句位上的 `println` 打成函数的返回值 |
+| 2026-11-29 | [`2026-11-29-cml-return-type-three-shapes.cn`](2026-11-29-cml-return-type-three-shapes.cn.md) — 一台打印机在三种形状里找人：谁写了返回类型，打印机就替谁愁 |
 | 2026-11-29 | [`2026-11-29-cml-sweep-cannot-classify.cn`](2026-11-29-cml-sweep-cannot-classify.cn.md) — `cml-sweep` 报 `families=1`：量具与诊断渲染脱节 |
 | 2026-11-29 | [`2026-11-29-cml-var-lambda.cn`](2026-11-29-cml-var-lambda.cn.md) — 缺陷：`std::cml` 把带注解的 lambda 渲染成不可回读的形式，并给 `main` 补了返回类型（`cml_var_holding_a_lambda`） |
 | 2026-11-29 | [`2026-11-29-compositions-grad-vjp-g-zero.cn`](2026-11-29-compositions-grad-vjp-g-zero.cn.md) — `compositions.grad_vjp_g_zero` 的定性：记录红，不是树红 |
 | 2026-11-29 | [`2026-11-29-deleted-branches-are-still-restorable.cn`](2026-11-29-deleted-branches-are-still-restorable.cn.md) — 删掉的枝还能不能取回：27 条删枝的还原读数 |
 | 2026-11-29 | [`2026-11-29-draft-order-semantics-three-faces.cn`](2026-11-29-draft-order-semantics-three-faces.cn.md) — 草稿的顺序由谁决定：今晚撞了三次的同一个语义面 |
+| 2026-11-29 | [`2026-11-29-drop-print-anchors-and-the-empty-golden.cn`](2026-11-29-drop-print-anchors-and-the-empty-golden.cn.md) — 让 `drop_print` 跳过锚定节点之后，剩下的那条红不是 `erase`，是**空的 golden** |
 | 2026-11-29 | [`2026-11-29-dropped-foreach-lambda.cn`](2026-11-29-dropped-foreach-lambda.cn.md) — 缺陷：`foreach` 的元素函数体没进图，`UnusedPureResult` 也无处可挂（`new_values.dropped_foreach_lambda`） |
 | 2026-11-29 | [`2026-11-29-each-body-in-graph.cn`](2026-11-29-each-body-in-graph.cn.md) — 读数：`Each` 的 body **在**图里，问题在"它不执行"（推翻上一页的判类） |
 | 2026-11-29 | [`2026-11-29-each-not-executed.cn`](2026-11-29-each-not-executed.cn.md) — 三点对照：流程没截断，`Each` 没执行（并订正上一页的一句话） |
@@ -29,6 +31,7 @@
 | 2026-11-29 | [`2026-11-29-every-generated-artifact-and-its-gate.cn`](2026-11-29-every-generated-artifact-and-its-gate.cn.md) — 凡生成物都要有门：11 类产物、四种层级、6 处缺口 |
 | 2026-11-29 | [`2026-11-29-exemplar-dump-02-red.cn`](2026-11-29-exemplar-dump-02-red.cn.md) — `feat.exemplars`：两条 dump golden 按打印器重记，`02_branch_shape_contract` 红在运行面（交接） |
 | 2026-11-29 | [`2026-11-29-exit-type-declared-vs-produced.cn`](2026-11-29-exit-type-declared-vs-produced.cn.md) — 图声明了 `float`，交出来的却是 `float\[...\]` |
+| 2026-11-29 | [`2026-11-29-exit-type-mismatch-carries-no-position.cn`](2026-11-29-exit-type-mismatch-carries-no-position.cn.md) — 一条诊断为什么不带位置：`RuntimeDiag::ExitTypeMismatch` 的 `():?:?` |
 | 2026-11-29 | [`2026-11-29-floatgate-eighth-skip-state.cn`](2026-11-29-floatgate-eighth-skip-state.cn.md) — 第 8 条 `skip=state`：`floatgate.f32_loop_state_cotangent_port.nvm`（在另一个 plan 里） |
 | 2026-11-29 | [`2026-11-29-four-families.cn`](2026-11-29-four-families.cn.md) — 剩余面四条（`si_as_fails`、`compositions`、`drop_print`、`rename` 取证项） |
 | 2026-11-29 | [`2026-11-29-fusion-and-rename-readings.cn`](2026-11-29-fusion-and-rename-readings.cn.md) — 两条读数：`fusion_group.profile.none` 与 `rename_identity`（本树上都还红） |
@@ -40,6 +43,7 @@
 | 2026-11-29 | [`2026-11-29-greedy-canonical-pairing-real-red.cn`](2026-11-29-greedy-canonical-pairing-real-red.cn.md) — `trans.spelling.canonical_pairing`：一条按旧前提写的真红（`graphs` 没被改名） |
 | 2026-11-29 | [`2026-11-29-kind-asked-for-shape-seven-sites.cn`](2026-11-29-kind-asked-for-shape-seven-sites.cn.md) — 只读审计：七处"用种类回答形状的问题"，同族、无读数支持所以不改 |
 | 2026-11-29 | [`2026-11-29-paper-a-claims-vs-readings.cn`](2026-11-29-paper-a-claims-vs-readings.cn.md) — 论文 A 的「主张 → 用例 → 读数」表（今天这一枝） |
+| 2026-11-29 | [`2026-11-29-position-drift-across-promotion-91.cn`](2026-11-29-position-drift-across-promotion-91.cn.md) — 2026-11-29 位置漂移：promotion 91 的 55 条红逐条读数 |
 | 2026-11-29 | [`2026-11-29-prl-idle-wake.cn`](2026-11-29-prl-idle-wake.cn.md) — `std::prl` 的空闲停/醒：读数、被否掉的方向、误差棒（交接） |
 | 2026-11-29 | [`2026-11-29-red-table-four-more-2.cn`](2026-11-29-red-table-four-more-2.cn.md) — 红表剩余面·第二批：四条 |
 | 2026-11-29 | [`2026-11-29-red-table-four-more.cn`](2026-11-29-red-table-four-more.cn.md) — 红表剩余面：四条（一批） |
@@ -49,6 +53,7 @@
 | 2026-11-29 | [`2026-11-29-ssa-residue.cn`](2026-11-29-ssa-residue.cn.md) — SSA 残留：哪些是"按旧表示假设"的东西，哪些是活机制（只读盘点） |
 | 2026-11-29 | [`2026-11-29-stated-mean-exit-type.cn`](2026-11-29-stated-mean-exit-type.cn.md) — 缺陷：生成的逆图声明 `float`、交出 `float\[\]`（`stated_mean_axis_answered_by_the_engine.nvm`） |
 | 2026-11-29 | [`2026-11-29-the-spelling-lints-six-hits-a-stale-spelling-not-a-broken-registry.cn`](2026-11-29-the-spelling-lints-six-hits-a-stale-spelling-not-a-broken-registry.cn.md) — 那条 lint 红：不是目录过期，是四行 help 和两条示例里还留着一个已经删掉的写法 |
+| 2026-11-29 | [`2026-11-29-the-three-reds-worth-judging.cn`](2026-11-29-the-three-reds-worth-judging.cn.md) — 三条红各自的读数：drop_print 的那次 `erase`、grad_loop_collect 的块数、C 里最像真缺陷的五条 |
 | 2026-11-29 | [`2026-11-29-two-unblown-holes-driven.cn`](2026-11-29-two-unblown-holes-driven.cn.md) — 两个"未爆但有洞"的空跑证明：假红生成器，与放它过去的门 |
 | 2026-11-29 | [`2026-11-29-undecided-two.cn`](2026-11-29-undecided-two.cn.md) — 两条未定性的读数：`trans.pass_dump` 与 `trans.effect_trace` |
 | 2026-11-29 | [`2026-11-29-which-gate-owns-a-generated-page.cn`](2026-11-29-which-gate-owns-a-generated-page.cn.md) — 一张生成页的门在哪一层：三张页、三种口径 |

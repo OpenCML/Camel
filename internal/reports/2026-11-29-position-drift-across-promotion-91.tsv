@@ -1,0 +1,56 @@
+tsv	plan	test	pinned	actual	class	already_fixed_on	basis
+1	compile.chain	sync.pure_call_has_no_edge_to_the_statement_beside_it	—（非位置："[edges] first apart FUNC"）	—（无诊断输出）	C		expected exit 0, got exit 1
+2	compile.diag_json	passes_never_run_json	—（这一条的失败里没有 needle）	—（无诊断输出）	C		verification exited 1
+3	compile.region_roots	region_roots.writing_freedom_of_two_writes	—（非位置："[graph] seed_first same_graph"）	—（无诊断输出）	C		expected exit 0, got exit 1
+4	compile.stream	stream.interval_loop_not_materialised	—（这一条的失败里没有 needle）	—（无诊断输出）	C		used 6060 ms of CPU against a 20000 ms timeout, below the 4x margin: the bound is the work's own time, not a b
+5	compositions	compositions.grad_vjp_g_zero.fvm	—（这一条的失败里没有 needle）	grad_vjp_g_zero.cml:40:16	C		expected exit 0, got exit 1
+6	compositions	compositions.grad_vjp_g_zero.nvm	—（这一条的失败里没有 needle）	grad_vjp_g_zero.cml:40:16	C		expected exit 0, got exit 1
+7	compositions	compositions.grad_vmap_f.fvm	—（这一条的失败里没有 needle）	grad_vmap_f.cml:24:20	C		expected exit 0, got exit 1
+8	compositions	compositions.grad_vmap_f.nvm	—（这一条的失败里没有 needle）	grad_vmap_f.cml:24:20	C		expected exit 0, got exit 1
+9	consistency.new_values	new_values.dropped_foreach_lambda	dropped_foreach_lambda.cml:12:33	—（无诊断输出）	B		expected exit 1, got exit 0
+10	examples	examples.case_study.drop_print.fvm	—（这一条的失败里没有 needle）	edits.cml:90:9	C		expected exit 0, got exit 1
+11	examples	examples.case_study.drop_print.jit	—（这一条的失败里没有 needle）	edits.cml:90:9	C		expected exit 0, got exit 1
+12	examples	examples.case_study.drop_print.nvm	—（这一条的失败里没有 needle）	edits.cml:90:9	C		expected exit 0, got exit 1
+13	examples	examples.case_study.drop_print.prl	—（这一条的失败里没有 needle）	edits.cml:90:9	C		expected exit 0, got exit 1
+14	exemplars	02_branch_shape_contract	—（非位置："exemplars: all checks passed"）	—（无诊断输出）	C		expected exit 0, got exit 1
+15	exemplars	05_effect_order	—（非位置："exemplars: all checks passed"）	—（无诊断输出）	C		expected exit 0, got exit 1
+16	floatgate	floatgate.f32_loop_state_cotangent_port.nvm	—（非位置："loop f32 value=27.0"）	floatgate_f32_loop.cml:28:16	C		expected exit 0, got exit 1
+17	linear.loops	loops.grad_loop_collect	—（这一条的失败里没有 needle）	—（无诊断输出）	C		expect_stdout_exact differs: first difference at offset 16 (expected 17 chars, got 20 chars): expected "6.0\n3
+18	linear.loops	loops.native_callback.fault	native_callback_fault.cml:3:61	native_callback_fault.cml:6:41	A	native_callback_fault.cml:3:61 -> 6:41	output does not contain 'native_callback_fault.cml:3:61'
+19	linear.loops	loops.native_callback.fault.scheduler	native_callback_fault.cml:3:61	native_callback_fault.cml:6:41	A	native_callback_fault.cml:3:61 -> 6:41	output does not contain 'native_callback_fault.cml:3:61'
+20	linear.loops	loops.open_rank_round_iterate_round	open_rank_round_iterate_round.cml:12:	open_rank_round_iterate_round.cml:10:43	A	open_rank_round_iterate_round.cml:12: -> 10:	output does not contain 'open_rank_round_iterate_round.cml:12:'
+21	linear.subscript	subscript.step_zero_const	expect_diagnostic_line/column: SemanticDiag::SliceStepZero, 0x030001E9, line 8, column 20	subscript_step_zero_const.cml:8:28	A′	column 20 -> 28	expected diagnostic SemanticDiag::SliceStepZero, 0x030001E9, line 8, column 20
+22	mm.gc_poison_sweep	poison:modules.graph_outline:outline_delivers_the_graph_it_makes	—（这一条的失败里没有 needle）	—（无诊断输出）	C		source plan                  test/plans/feat/modules/graph_outline.plan.toml
+23	mm.gc_poison_sweep	poison:modules.rename_identity:rename.env_graph_identity	—（这一条的失败里没有 needle）	—（无诊断输出）	C		source plan                  test/plans/feat/modules/rename_identity.plan.toml
+24	modules.fusion_group	fusion_group.profile.none	—（非位置："fusion group profile: PASS"）	—（无诊断输出）	C		expected exit 0, got exit 1
+25	modules.graph_outline	outline_delivers_a_graph_the_bytecode_vm_can_compile	—（这一条的失败里没有 needle）	—（无诊断输出）	C		expect_stdout_exact differs: first difference at offset 194 (expected 633 chars, got 633 chars): expected "...
+26	modules.graph_outline	outline_delivers_the_graph_it_makes	—（这一条的失败里没有 needle）	—（无诊断输出）	C		expect_stdout_exact differs: first difference at offset 194 (expected 633 chars, got 633 chars): expected "...
+27	modules.onnx	as_refusal.constant_fails.operator	expect_diagnostic_line/column: RuntimeDiag::UnhandledError, 0x04000051, line 15, column 13	as_constant_fails.cml:17:13	A′	line 15 -> 17	expected diagnostic RuntimeDiag::UnhandledError, 0x04000051, line 15, column 13
+28	modules.onnx	as_refusal.constant_fails.pass	expect_diagnostic_line/column: RuntimeDiag::TranslationRefused, 0x0400000B, line 15, column 13	as_constant_fails.cml:17:13	A′	line 15 -> 17	expected diagnostic RuntimeDiag::TranslationRefused, 0x0400000B, line 15, column 13
+29	modules.rename_identity	rename.env_graph_identity	—（这一条的失败里没有 needle）	—（无诊断输出）	C		verification exited 1
+30	modules.rename_identity	rename.process_graph_identity	—（这一条的失败里没有 needle）	—（无诊断输出）	C		verification exited 1
+31	modules.tensor	op_stats.table.fvm	—（非位置："tensor op stats:"）	—（无诊断输出）	C		stderr does not contain 'tensor op stats:'
+32	modules.tensor	op_stats.table.nvm	—（非位置："tensor op stats:"）	—（无诊断输出）	C		stderr does not contain 'tensor op stats:'
+33	modules.tensor.bounds	slice_runtime	slice_runtime.cml:6:	slice_runtime.cml:7:19	A	slice_runtime.cml:6: -> 7:	output does not contain 'slice_runtime.cml:6:'
+34	modules.tensor.dtype	npy_generic_wrapper_mismatch	npy_generic_wrapper_mismatch.cml:8:55	npy_generic_wrapper_mismatch.cml:9:20	A	npy_generic_wrapper_mismatch.cml:8:55 -> 9:20	output does not contain 'npy_generic_wrapper_mismatch.cml:8:55'
+35	modules.tensor.shape_inference	si_as_fails	as_fails.cml:8:15	as_fails.cml:9:15	A	as_fails.cml:8:15 -> 9:15	output does not contain 'as_fails.cml:8:15'
+36	modules.tensor.shape_inference	si_as_fails_fvm	as_fails.cml:8:15	as_fails.cml:9:15	A	as_fails.cml:8:15 -> 9:15	output does not contain 'as_fails.cml:8:15'
+37	modules.tensor.shape_inference	si_as_fails_jit	as_fails.cml:8:15	as_fails.cml:9:15	A	as_fails.cml:8:15 -> 9:15	output does not contain 'as_fails.cml:8:15'
+38	modules.tensor.shape_inference	si_as_fails_prl	as_fails.cml:8:15	as_fails.cml:9:15	A	as_fails.cml:8:15 -> 9:15	output does not contain 'as_fails.cml:8:15'
+39	probe.editview	editview.sec2_log	—（这一条的失败里没有 needle）	sec2_log.cml:6:23	C		expected exit 0, got exit 1
+40	stated_extents	stated_mean_axis_answered_by_the_engine.nvm	—（非位置："value=2.5 engine dL/dw=[0.25, 0.25, 0.25, 0.25] library dL/dx=[0.25, 0.25, 0.25, 0.25]"）	—（无诊断输出）	C		expected exit 0, got exit 1
+41	tools.compile_bench	compile_bench.smoke	—（这一条的失败里没有 needle）	—（无诊断输出）	C		expected exit 0, got exit 1
+42	tools.grammar	grammar.files	—（非位置："manifest check passed"）	—（无诊断输出）	C		expected exit 0, got exit 1
+43	tools.grammar	grammar.tables	—（非位置："grammar check passed"）	—（无诊断输出）	C		expected exit 0, got exit 1
+44	trans.effect_trace	macro_body_effect_stage	—（非位置："effect trace: PASS"）	—（无诊断输出）	C		expected exit 0, got exit 1
+45	trans.pass_dump	dump_after_each_pass	—（非位置："pass dump: PASS"）	basic.cml:11:17	C		expected exit 0, got exit 1
+46	trans.source_spelling	every_generator_writes_source_the_parser_reads	—（非位置："SOURCE-SPELLING PASS"）	—（无诊断输出）	C		expected exit 0, got exit 1
+47	trans.spelling	canonical_pairing	—（非位置："two writings through one greedy fusion are one canonical form: PASS"）	undeclared.cml:7:1	C		expected exit 0, got exit 1
+48	transforms	cml_var_holding_a_lambda	—（非位置："((x: int): int => x + 100)(1)"）	—（无诊断输出）	C		output does not contain '((x: int): int => x + 100)(1)'
+49	transforms	transpose_loop_escape.int_is_a_zero_tangent_space.nvm	—（非位置："(1.0)"）	transpose_loop_escape_int.cml:59:28	C		expected exit 0, got exit 1
+50	transforms	transpose_loop_escape.names_the_value_one_read.nvm	—（非位置："TRANSPOSE function=read_one graph="）	transpose_loop_escape_reads_one.cml:20:16	C		expected exit 0, got exit 1
+51	transforms	transpose_loop_escape.one_value_read_twice_is_one_capture.nvm	—（非位置："22.0"）	transpose_loop_escape_reads_twice.cml:18:16	C		expected exit 0, got exit 1
+52	transforms	transpose_loop_escape.second_state_of_the_same_loop.nvm	—（非位置："TRANSPOSE function=carried_p graph="）	transpose_loop_state_second.cml:42:16	C		expected exit 0, got exit 1
+53	transforms	transpose_loop_escape.two_states_before_the_escape.nvm	—（非位置："20.0"）	transpose_loop_escape_two_states.cml:47:16	C		expected exit 0, got exit 1
+54	transforms	transpose_loop_escape.two_values_of_two_kinds.nvm	—（非位置："29.0"）	transpose_loop_escape_reads_outer.cml:24:16	C		expected exit 0, got exit 1
+55	transforms	transpose_runs_a_loop_rounds_backwards.nvm	—（非位置："TRANSPOSE function=thrice graph="）	transpose_loop.cml:24:22	C		expected exit 0, got exit 1
