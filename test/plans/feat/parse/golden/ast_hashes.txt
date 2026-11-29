@@ -3184,10 +3184,12 @@ e717636a9895602d ok test/cases/modules/autodiff/has_aux_library_plain.cml
 b29c2756730c406d ok test/cases/modules/autodiff/library_axis_reduction_flag_omitted.cml
 77a85668ad09fbaf ok test/cases/modules/autodiff/library_forward_elementwise_both_legs.cml
 c671c6c19db095fe ok test/cases/modules/autodiff/library_function_value_recursion.cml
+96c5ef0202235911 ok test/cases/modules/autodiff/library_member_read_under_macro.cml
 142e0f4bb523ae1d ok test/cases/modules/autodiff/library_refuses_vjp_rule.cml
 033023f3e779915d ok test/cases/modules/autodiff/library_reverse_nn.cml
 221db3dfff40a7ae ok test/cases/modules/autodiff/library_reverse_softmax_layer_norm_pow.cml
 fdba707946fae6b8 ok test/cases/modules/autodiff/library_reverse_sum_to.cml
+16b502ddcf54ffb8 ok test/cases/modules/autodiff/library_square_under_macro.cml
 2ec7cf323294a524 ok test/cases/modules/autodiff/literal_pullback.cml
 5c0d5ff7ef942615 ok test/cases/modules/autodiff/loop_grad_affine.cml
 32e05b6fa3c83869 ok test/cases/modules/autodiff/loop_grad_capture_table.cml

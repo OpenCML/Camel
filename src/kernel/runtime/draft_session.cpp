@@ -2268,6 +2268,13 @@ GraphDraftGroup::GraphDraftGroup(
     program_  = ProgramHold(*context_, context_->reserveProgram());
     *program_ = *base;
     program_->makeSatellite();
+    // A copy does not carry the record of what `base` made (`Program::operator=`), but a group is
+    // made over the program an earlier transform of the same pass handed on -- the cut of a lifted
+    // function, the transpose of a cut -- and the graphs that transform made (a rule's instance
+    // among them) are still the pass's own edits one step later. The record is carried on.
+    if (!base->madeGraphs().empty()) {
+        program_->setMadeGraphs(base->madeGraphs());
+    }
 }
 
 GraphDraftGroup::~GraphDraftGroup() = default;
@@ -2297,7 +2304,17 @@ void GraphDraftGroup::define(GraphId id, std::unique_ptr<GraphTransaction> trans
     member(id).transaction = std::move(transaction);
 }
 
-void GraphDraftGroup::adopt(const Program &program) { program_->adoptMissing(program); }
+void GraphDraftGroup::adopt(const Program &program) {
+    // The graphs adopted here are the ones the transformation asked for on the way (a rule's
+    // instance, a nested cut): the group made them, and its program records them as made, so the
+    // pass boundary does not read them as graphs the pass was handed.
+    for (GCGraph *graph : program.graphs()) {
+        const GraphId id = graph->id();
+        if (program.owns(id) && program_->graph(id) == nullptr) {
+            program_->bindTaken(id, graph, true);
+        }
+    }
+}
 
 void GraphDraftGroup::encode() {
     ASSERT(!encoded_, "Graph draft group was already encoded.");
