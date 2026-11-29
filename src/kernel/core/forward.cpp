@@ -44,7 +44,7 @@ constexpr std::array<WrittenOperation, 6> kWrittenOperations{{
 /// reduction's name with the axis and the flag in angle brackets -- `mean<axis, keepdims>(xs)` --
 /// so their laws are filed under `mean` at one operand, and the name inside the URI says neither
 /// ( a reduction over an axis has one name).
-const std::array<RuleKeyException, 12> kRuleKeyExceptions{{
+const std::array<RuleKeyException, 13> kRuleKeyExceptions{{
     {":op/idx_arr",
      "index_into",
      2,
