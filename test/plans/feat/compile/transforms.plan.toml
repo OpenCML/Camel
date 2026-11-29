@@ -1176,7 +1176,20 @@ backends_agree = ["exit_code"]
 expect_exit = 0
 expect_output_contains = ["29.0"]
 # The three lines name nodes by position, so each position is `<>` and the rest of each line is
-# exact, as in the two readings above. What the lines say is `answer=per-target` -- two values
+# exact, as in the two readings above. The pin's shape was re-taken on the 2026-11-29 tip
+# (`a8d6a3062994…`) because the old one matched nothing, and it matched nothing for **two** reasons,
+# not one: the lists are `norm=[6,7,0,]` and `with=[33,13,36,]` (three places each -- the two carried
+# values beside the one carried cotangent), while the old pin wrote two; and the line goes on with
+# `inside=[15,16,17,18,19,22,23,25,27,28,29,32,33,34,]` (fourteen places, the body's arms), which the
+# old pin did not name at all -- `^...$` is an anchored match, so a pin that stops at `with` finds
+# nothing whatever its list lengths. Measured on the same run: a three-place pin that still stops at
+# `with` also finds nothing. So the tail is written here, and every length is part of the assertion:
+# a pin that asked for a non-empty list would accept a shape with a state or an arm missing. The
+# reading at `4f77c54192` in
+# `internal/questions/2026-11-29-is-a-transpose-member-only-for-homogeneous-bodies.cn.md` §6 has four
+# places in the two lists instead; the two readings are left apart on purpose -- which shape this
+# case's loop has is what that page holds, and this pin is re-taken when it is answered, not split
+# down the middle now. What the lines say is `answer=per-target` -- two values
 # escaped, not two reads of one -- and that is what the numbers are read as a relation for: the two
 # `target`s and the two `from`s are four distinct nodes, and exactly one of the two escaped values
 # is one of the loop's `norm` inputs (the value the state starts from, `x`) while the other is not
@@ -1194,8 +1207,8 @@ const field = (text, name) => Number(text.split(name + '=')[1].split(/[ ,\]]/)[0
 const list = (text, name) => text.split(name + '=[')[1].split(']')[0].split(',').filter(Boolean).map(Number)
 const stderr = input.normalized.stderr
 pin(stderr, 'TRANSPOSE function=read_outer carried=2 node=<> origin=0 captures=2 answer=per-target')
-const port = pin(stderr, 'ESCAPE target=<> from=<> kindOfFrom=11 kindOfTarget=1 typeOfTarget=float norm=[<>,<>,] with=[<>,<>,]')
-const oper = pin(stderr, 'ESCAPE target=<> from=<> kindOfFrom=11 kindOfTarget=11 typeOfTarget=float norm=[<>,<>,] with=[<>,<>,]')
+const port = pin(stderr, 'ESCAPE target=<> from=<> kindOfFrom=11 kindOfTarget=1 typeOfTarget=float norm=[<>,<>,<>,] with=[<>,<>,<>,] inside=[<>,<>,<>,<>,<>,<>,<>,<>,<>,<>,<>,<>,<>,<>,]')
+const oper = pin(stderr, 'ESCAPE target=<> from=<> kindOfFrom=11 kindOfTarget=11 typeOfTarget=float norm=[<>,<>,<>,] with=[<>,<>,<>,] inside=[<>,<>,<>,<>,<>,<>,<>,<>,<>,<>,<>,<>,<>,<>,]')
 const targets = [field(port, 'target'), field(oper, 'target')]
 const froms = [field(port, 'from'), field(oper, 'from')]
 assert(targets[0] !== targets[1], `two values escaped, not two reads of one: target ${targets[0]} twice`)
