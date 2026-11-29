@@ -58,6 +58,7 @@
  *                                                  one file's selection, with the cases each plan
  *                                                  contributes (why the row is that wide)
  *   node scripts/coverage-table.mjs --tier <name>  the layer the counts are for (default fast)
+ *   node scripts/coverage-table.mjs --help         this usage, and the tree it reads
  *   node scripts/coverage-table.mjs --out <path>   write somewhere else (a probe, not the record)
  */
 
@@ -84,7 +85,7 @@ const VERSION = 1
 const TIERS = ['fast', 'slow', 'milestone', 'debug', 'all']
 
 function die(why) {
-    console.error(`coverage-table: ${why}`)
+    console.error(`coverage-table: ${why} (tree: ${ROOT})`)
     process.exit(2)
 }
 
@@ -101,6 +102,11 @@ function parseArgv(argv) {
         else if (arg === '--check') options.check = true
         else if (arg === '--print') options.print = true
         else if (arg === '--quiet') options.quiet = true
+        else if (arg === '--help' || arg === '-h') {
+            console.log(`usage: node scripts/coverage-table.mjs [--check | --print | --explain <path>] [--tier <name>] [--out <path>] [--quiet]`)
+            console.log(`coverage-table: ${treeLine()}`)
+            process.exit(0)
+        }
         else die(`unknown argument '${arg}'`)
     }
     if (!TIERS.includes(options.tier)) die(`--tier must be one of ${TIERS.join(', ')}, got '${options.tier}'`)
@@ -118,6 +124,26 @@ function sha256(text) {
 
 function git(args) {
     return spawnSync('git', args, { cwd: ROOT, encoding: 'utf8', windowsHide: true, maxBuffer: 256 * 1024 * 1024 })
+}
+
+/**
+ * The tree this tool reads: the one the script file is in, whatever directory it was started from. A
+ * table is about a tree, and a check run from another tree's directory would otherwise compare that
+ * tree's files with this tree's record without saying so.
+ */
+function treeLine() {
+    return `reads the tree at ${ROOT} (the one this script is in, not the current directory ${process.cwd()}), and its table at ${rel(DEFAULT_OUT)}`
+}
+
+/**
+ * Whether a file is a page no selection rule looks at: it sits under internal/ and neither a file rule,
+ * a directory rule nor the self rule selects a plan for it. Such a file is not a row and not part of the
+ * file list the table pins, so adding one (a note, a review, a collaboration page) leaves the table as
+ * it was. A page under internal/ that a rule does select (plans, reports, questions, tools, the
+ * backlog) stays: a rule reads it, and so does the table.
+ */
+function isInertPage(file) {
+    return file.startsWith('internal/') && plansForChanges([file]) === null
 }
 
 /**
@@ -218,7 +244,7 @@ function main() {
     const dirRules = loadDirectoryRules()
 
     const files = repositoryFiles()
-        .filter((file) => file !== outRelative)
+        .filter((file) => file !== outRelative && !isInertPage(file))
         .sort()
     if (files.length === 0) die(`${rel(ROOT)} holds no file git would list`)
     const fileSet = new Set(files)
@@ -373,6 +399,7 @@ function main() {
         inputs: {
             selection: sha256(fs.readFileSync(SELECTION_PATH, 'utf8')),
             files: sha256(files.join('\n')),
+            filesScope: 'every tracked or untracked file that is not ignored, except a page under internal/ that no selection rule matches',
             plans: sha256(planInput)
         },
         totals: {
@@ -450,7 +477,7 @@ function check(text, options) {
     const after = text.split('\n')
     let line = 0
     while (line < before.length && line < after.length && before[line] === after[line]) line++
-    console.error(`coverage-table: ${rel(options.out)} is not what this tree generates`)
+    console.error(`coverage-table: ${rel(options.out)} is not what this tree generates (${treeLine()})`)
     console.error(`coverage-table: first difference at line ${line + 1}`)
     console.error(`coverage-table:   recorded: ${(before[line] || '<end of file>').slice(0, 200)}`)
     console.error(`coverage-table:   now:      ${(after[line] || '<end of file>').slice(0, 200)}`)

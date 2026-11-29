@@ -61,24 +61,103 @@ const LOG_ROOT = path.join(RESULTS_ROOT, 'log')
 const REPO_ROOT = path.dirname(TEST_ROOT)
 const IS_WINDOWS = process.platform === 'win32'
 
-// The host's token pool. One worker process, one token: the test case takes it through the one line of
-// shell that sits in front of every case on the build host (`internal/tools/host-case.sh`), and the
-// kernel returns it when that case's process tree exits -- so a case that hangs or is killed cannot
-// carry a token away. A case that arrives when the pool is empty *queues*; it does not fail, and the
-// time it queues is not part of its timeout: the shell tells the runner on `CAMEL_CASE_READY_FD` when
-// the token is held and the case is about to start, and the case's clock starts there. A case that
-// waited out `CAMEL_TOKEN_WAIT_S` without a token ran nothing and is `notoken`, not a red reading.
-// When no pool is configured (`CAMEL_TOKEN_DIR` unset) nothing here changes: the clock starts at
-// spawn and a lane runs as it always did.
-const HOST_CASE = path.join(REPO_ROOT, 'internal', 'tools', 'host-case.sh')
-const TOKEN_POOL = !IS_WINDOWS && !!process.env.CAMEL_TOKEN_DIR && fs.existsSync(HOST_CASE)
-// The descriptor number the readiness pipe has in the case's shell (see `runProcess`).
-const READY_FD = 4
+// The host's token pool. One worker process, one token: a case takes one from `internal/tools/host-tokens.sh
+// serve`, the single helper process this run starts, and gives it back when the case's process has
+// ended. The helper holds the locks, so the kernel returns every token when it or this runner dies --
+// a case that hangs and is killed cannot carry a token away. A case that arrives when the pool is
+// empty *queues*; it does not fail, and the time it queues is not part of its timeout: the case's
+// clock starts when the helper has answered. A case that waited out `CAMEL_TOKEN_WAIT_S` without a
+// token ran nothing and is `notoken`, not a red reading. The case itself starts directly, under
+// `CAMEL_TOKENS_COVERED=1`, so whatever it starts takes nothing more. When no pool is configured
+// (`CAMEL_TOKEN_DIR` unset) nothing here changes: the clock starts at spawn and a lane runs as it
+// always did.
+const HOST_TOKENS = path.join(REPO_ROOT, 'internal', 'tools', 'host-tokens.sh')
+const TOKEN_POOL = !IS_WINDOWS && !!process.env.CAMEL_TOKEN_DIR && fs.existsSync(HOST_TOKENS)
+
+/**
+ * The runner's end of `host-tokens.sh serve`: one process for the whole run, asked for a token per case
+ * over its standard input and answering on its standard output (the protocol is in that script's
+ * header). Nothing here takes a lock; the script owns that, and a runner that dies ends the pipe, which
+ * ends the script and returns the tokens.
+ */
+class TokenHelper {
+    constructor() {
+        this.waiting = new Map()
+        this.serial = 0
+        this.buffer = ''
+        this.ready = null
+        this.gone = false
+        this.child = spawn('bash', [HOST_TOKENS, 'serve'], { stdio: ['pipe', 'pipe', 'inherit'], env: { ...process.env, CAMEL_TOKEN_QUIET: '1' } })
+        this.child.stdin.on('error', () => {})
+        this.child.stdout.setEncoding('utf8')
+        this.child.stdout.on('data', (chunk) => this.onData(chunk))
+        this.child.on('close', () => this.onGone())
+        this.started = new Promise((resolve) => {
+            this.ready = resolve
+        })
+    }
+
+    onData(chunk) {
+        this.buffer += chunk
+        let at
+        while ((at = this.buffer.indexOf('\n')) >= 0) {
+            const line = this.buffer.slice(0, at).trim()
+            this.buffer = this.buffer.slice(at + 1)
+            const words = line.split(' ')
+            if (words[0] === 'ready') {
+                this.ready()
+            } else if (words[0] === 'ok' || words[0] === 'none') {
+                const settle = this.waiting.get(words[1])
+                this.waiting.delete(words[1])
+                if (settle) settle({ got: words[0] === 'ok', waitMs: Number(words[2]) || 0, token: words[3] ?? null, nice: Number(words[4]) || 0 })
+            }
+        }
+    }
+
+    onGone() {
+        this.gone = true
+        this.ready()
+        for (const settle of this.waiting.values()) settle({ got: false, waitMs: 0, token: null, nice: 0, helperGone: true })
+        this.waiting.clear()
+    }
+
+    /** One token: resolves when the helper holds it for this case, or says the wait ran out. */
+    async take() {
+        await this.started
+        if (this.gone) return { got: false, waitMs: 0, token: null, nice: 0, helperGone: true }
+        this.serial += 1
+        const id = String(this.serial)
+        return new Promise((resolve) => {
+            this.waiting.set(id, resolve)
+            this.child.stdin.write(`take ${id}\n`)
+        })
+    }
+
+    give(token) {
+        if (!this.gone && token) this.child.stdin.write(`give ${token}\n`)
+    }
+
+    /** Ends the helper; the tokens it still holds go back with it. */
+    close() {
+        if (this.gone) return
+        this.child.stdin.end('quit\n')
+    }
+}
+
+let tokenHelper = null
+function tokenHelperOfRun() {
+    if (!tokenHelper) {
+        tokenHelper = new TokenHelper()
+        tokenHelper.child.unref()
+        process.once('exit', () => tokenHelper?.child.kill())
+    }
+    return tokenHelper
+}
 // What the run will report as `tokenWaitSeconds`: how many cases took a token, how long they queued in
 // all, how many of them queued at all, and how many gave up waiting (`noToken`). A pool that is never contended reports a wait of 0.0 s,
 // which is a reading; a report that is absent would be a pool nobody can tell from an unused one.
 const tokenTaking = { cases: 0, waitMs: 0, queued: 0, noToken: 0 }
-let tokenSerial = 0
+
 // The build a run addresses. A Release build lands in out/latest; a Debug build has its own tree
 // at out/debug (scripts/collect-out.js), so `--build debug` cannot silently read a Release binary
 // and the two configurations can be tested without rebuilding one over the other.
@@ -926,7 +1005,7 @@ let budgetSkippedTests = 0
  * It never decides whether a test ran too long; that is the runner's own kill at `timeout_ms`,
  * whose verdict is a timeout on any platform.
  */
-export function timeoutMarginVerdict({ cpuMs, cpuReason, wallMs, timeoutMs, canReadCpu }) {
+export function timeoutMarginVerdict({ cpuMs, cpuReason, wallMs, timeoutMs, canReadCpu, endedUnreported = false }) {
     if (cpuMs !== null) {
         if (cpuMs * TIMEOUT_MARGIN > timeoutMs) {
             return {
@@ -941,6 +1020,9 @@ export function timeoutMarginVerdict({ cpuMs, cpuReason, wallMs, timeoutMs, canR
         return { failure: null, skipped: null }
     }
     if (!canReadCpu) return { failure: null, skipped: NO_CPU_TIME_SKIP }
+    // A program that reports its own CPU time writes nothing when it dies on a signal or leaves
+    // without running its exit handlers: there is no figure, and the margin is not judged.
+    if (endedUnreported) return { failure: null, skipped: 'the program ended without reporting its CPU time (a signal or a hard exit)' }
     return {
         failure:
             `no CPU reading to judge the margin of its ${timeoutMs.toFixed(0)} ms timeout by: ` +
@@ -1045,12 +1127,6 @@ function isSerial(plan, test) {
  * runner: the other tests run while this one waits. The timeout kills the whole process tree
  * (a test may have started a compiler or an interpreter of its own).
  *
- * `awaitReady` opens one more pipe, at descriptor `READY_FD`, and names it to the child in
- * `CAMEL_CASE_READY_FD`: the case's shell writes one byte there once the case holds its token and is
- * about to start. The timeout and `wallMs` start at that byte, so a case that queued for a token is
- * not charged for the queue (`readyAfterMs` says how long it queued). A pipe that closes without a
- * byte starts the clock too, so a shell that never signals cannot leave a case without a bound.
- *
  * `cpuReport` opens a fourth pipe, on which test/tools/child-cpu.mjs writes the CPU time the
  * kernel charged the command's process tree. The runner cannot read that itself: the one reading
  * Node has of a child's CPU is the `cutime` + `cstime` delta of /proc/self/stat, which sums every
@@ -1059,7 +1135,7 @@ function isSerial(plan, test) {
 // How long a killed child's output pipes get to drain before its result is delivered anyway.
 const REAP_GRACE_MS = 2000
 
-function runProcess(command, args, { cwd, env, timeoutMs, marks, cpuReport = false, awaitReady = false }) {
+function runProcess(command, args, { cwd, env, timeoutMs, marks, cpuReport = false, nice = 0 }) {
     return new Promise((resolve) => {
         const started = performance.now()
         // When the case's clock started: the spawn, or the readiness byte when there is one to wait for.
@@ -1073,8 +1149,7 @@ function runProcess(command, args, { cwd, env, timeoutMs, marks, cpuReport = fal
         // `PYTHONDONTWRITEBYTECODE` in its `envs`, and that wins because those are already in `env`.
         const childEnv = { ...(env || process.env) }
         if (!('PYTHONDONTWRITEBYTECODE' in childEnv)) childEnv.PYTHONDONTWRITEBYTECODE = '1'
-        if (awaitReady) childEnv.CAMEL_CASE_READY_FD = String(READY_FD)
-        else delete childEnv.CAMEL_CASE_READY_FD
+        delete childEnv.CAMEL_CASE_READY_FD
         let stdout = ''
         let stderr = ''
         let cpuReportText = ''
@@ -1109,14 +1184,21 @@ function runProcess(command, args, { cwd, env, timeoutMs, marks, cpuReport = fal
             child = spawn(command, args, {
                 cwd,
                 env: childEnv,
-                stdio: awaitReady
-                    ? ['ignore', 'pipe', 'pipe', cpuReport ? 'pipe' : 'ignore', 'pipe']
-                    : cpuReport ? ['ignore', 'pipe', 'pipe', 'pipe'] : ['ignore', 'pipe', 'pipe'],
+                stdio: cpuReport ? ['ignore', 'pipe', 'pipe', 'pipe'] : ['ignore', 'pipe', 'pipe'],
                 windowsHide: true,
                 // On POSIX a process group lets the timeout take the whole tree down; on Windows
                 // `taskkill /T` does that.
                 detached: !IS_WINDOWS,
             })
+            // The priority the pool's class asks for is set on the child after it exists and is inherited
+            // by what it starts. Starting it under `nice` instead costs a second exec for every case.
+            if (nice > 0 && child.pid) {
+                try {
+                    os.setPriority(child.pid, nice)
+                } catch {
+                    // A priority that cannot be set is a case that runs at the runner's own.
+                }
+            }
             // `spawn` returns only after the operating system created the child (fork/exec or
             // CreateProcess), so the interval before this mark is runner work, not test work.
             if (marks) {
@@ -1156,20 +1238,7 @@ function runProcess(command, args, { cwd, env, timeoutMs, marks, cpuReport = fal
                 reapTimer = setTimeout(() => finish(null, 'SIGKILL', null), REAP_GRACE_MS)
             }, timeoutMs)
         }
-        if (awaitReady) {
-            const pipe = child.stdio[READY_FD]
-            pipe.on('error', () => {})
-            pipe.on('data', () => {
-                if (ready || settled) return
-                ready = true
-                clockStart = performance.now()
-                if (marks) marks.readyAt = clockStart
-                armTimer()
-            })
-            pipe.on('end', () => armTimer())
-        } else {
-            armTimer()
-        }
+        armTimer()
     })
 }
 
@@ -1225,6 +1294,7 @@ const KNOWN_ARGV = [
     '--build release|debug|profile',
     '--camel <install>',
     '--jobs <n>',
+    '--backends <list>|all  (comma-separated; default fvm: of the cases that expand over back ends, only these back ends run, and `all` runs every one; a back end is also kept when one of the `_`-separated words of its name is listed)',
     '--update-golden  (rewrites the snapshot of every entry the run starts: with no --entry that is every entry of the named plans)',
     '--entry <name or plan/name, * wildcard>  (repeatable; only these entries run, so only their goldens are written)',
     '--compile-only',
@@ -1268,6 +1338,10 @@ function parseArgs(argv) {
         // exactly the historical serial execution, which is how the runner's own self-test
         // compares parallel output with serial output.
         jobs: DEFAULT_JOBS,
+        // `--backends fvm` (the default): the back ends an expanded case keeps; `all` keeps every one
+        // (null). A case with no `backends` list is not expanded and is not affected, and neither is
+        // one of whose back ends none is listed (see `expandBackends`).
+        backends: ['fvm'],
         targets: [],
         // Plan files that `--changed` selected through a `layer: true` rule: they stay named
         // targets but follow `--tier`, so a plan whose slow cases must not run from an ordinary
@@ -1315,6 +1389,11 @@ function parseArgs(argv) {
             options.entries.push(argv[++i])
         } else if (arg.startsWith('--entry=')) {
             options.entries.push(arg.slice('--entry='.length))
+        } else if (arg === '--backends' || arg.startsWith('--backends=')) {
+            const raw = arg === '--backends' ? argv[++i] : arg.slice('--backends='.length)
+            const list = String(raw ?? '').split(',').map((word) => word.trim()).filter(Boolean)
+            if (list.length === 0) throw argvRefusal('--backends needs a comma-separated list of back ends, e.g. nvm,fvm')
+            options.backends = list.includes('all') ? null : list
         } else if (arg === '--selection-empty') {
             options.selectionEmpty = true
         } else if (arg === '--print-time-sensitive') {
@@ -2363,7 +2442,29 @@ async function selectCudaDeviceFor(test) {
  * probe answered no, and `{ fail }` with the message when the probe did not answer within its
  * limit: a probe that never returns is a defect of the entry, not a fact about the host.
  */
-async function checkPrecondition(test, sharedVars, scratch, scratchRelative) {
+/**
+ * The environment a `skip_unless` probe starts with: the runner's own, the test's scratch directory, and
+ * `CAMEL_HOME` set to the install this run measures. A probe that asks about the build (does this
+ * `std::jit` generate native code) must ask about the build the cases will run on, so it is given the
+ * place of that build instead of the default one (`out/latest` of the tree), which `--camel` can
+ * make a different build.
+ */
+export function preconditionEnv(options, scratch, base = process.env) {
+    return { ...base, CAMEL_TEST_TMPDIR: scratch, CAMEL_HOME: camelInstall(options) }
+}
+
+/**
+ * Whether an entry takes a place at the front of the slot queue: a test that waits for another test's
+ * result, and a test whose probe has just come back. The cases without a probe are all queued when the run
+ * starts; a case that came back from its probe behind them would wait for every one of them and hold up the
+ * in-order printer, which looks like a run that hung.
+ */
+export function slotPriority(entry) {
+    const wantsProbe = Array.isArray(entry.test.skip_unless) && entry.test.skip_unless.length > 0
+    return entry.dependencies.length > 0 || wantsProbe
+}
+
+async function checkPrecondition(test, sharedVars, scratch, scratchRelative, options) {
     if (!test.skip_unless || test.skip_unless.length === 0) {
         return null
     }
@@ -2373,7 +2474,7 @@ async function checkPrecondition(test, sharedVars, scratch, scratchRelative) {
     // The precondition is a Python child of the runner too, and it gets the same visibility as
     // the test it guards: a precondition that fails on a busy card would skip the test, and a
     // skip is a silent loss of coverage, not a red (docs/test-plans.md, "CUDA visibility").
-    const env = { ...process.env, CAMEL_TEST_TMPDIR: scratch }
+    const env = preconditionEnv(options, scratch)
     if (pythonEntryPoints(test).precondition) hideCudaDevicesFrom(env, test)
     const limitMs = test.skip_unless_timeout_ms || PRECONDITION_TIMEOUT_MS
     const proc = await runProcess(cmd, args, {
@@ -3369,22 +3470,48 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
     // test fails for it. The cost of the wrapper for the whole fast layer, measured on the host at
     // -Jobs 8: 2.80 min for smoke + feat against 2.60 min for the same 5,890 tests unwrapped.
     const cpuBudgetMs = typeof test.cpu_budget_ms === 'number' ? test.cpu_budget_ms : null
-    const wrapForCpu = CAN_READ_CHILD_CPU || cpuBudgetMs !== null
+    // A `camel` case reports its own CPU time on the fourth pipe (`CAMEL_CPU_REPORT_FD`, see
+    // src/tools/camel-cli/cpu_report.cpp), so it starts directly instead of under a second node process,
+    // which cost about as much as the small cases themselves. A program that ends on a signal reports
+    // nothing; such a case has no CPU figure and its timeout margin is not judged. A case that declares
+    // a `cpu_budget_ms` keeps the wrapper: a bound is judged on a figure that is always there.
+    const reportsItself = CAN_READ_CHILD_CPU && cpuBudgetMs === null && toolName === 'camel'
+    const wrapForCpu = (CAN_READ_CHILD_CPU && !reportsItself) || cpuBudgetMs !== null
+    if (reportsItself) env.CAMEL_CPU_REPORT_FD = '3'
     const launch = wrapForCpu
         ? { command: process.execPath, args: [CHILD_CPU_TOOL, '--', toolExe, ...args] }
         : { command: toolExe, args }
-    // The token sits outermost, so it is held for the whole of the case -- including the CPU wrapper
-    // and anything the case itself starts -- and it is the case's own token, not the runner's.
-    let tokenReport = null
-    let spawned = launch
+    // The case's token is taken before the case starts and given back when its process has ended; it
+    // covers whatever the case starts, which is what `CAMEL_TOKENS_COVERED` tells it. The clock of the
+    // case starts after the helper's answer, so a case that queued is not charged for the queue.
+    let tokenWaitMs = null
+    let token = null
+    let tokenAnswer = null
+    let niceValue = 0
+    const spawned = launch
     if (TOKEN_POOL) {
-        tokenSerial += 1
-        tokenReport = path.join(os.tmpdir(), `camel-token-${process.pid}-${tokenSerial}.txt`)
-        env.CAMEL_TOKEN_REPORT = tokenReport
-        spawned = { command: 'bash', args: [HOST_CASE, launch.command, ...launch.args] }
+        tokenAnswer = await tokenHelperOfRun().take()
+        if (tokenAnswer.got) {
+            token = tokenAnswer.token
+            tokenWaitMs = tokenAnswer.waitMs
+            env.CAMEL_TOKENS_COVERED = '1'
+            env.CAMEL_TOKENS_HELD = '1'
+            niceValue = tokenAnswer.nice
+            if (marks) marks.readyAt = performance.now()
+        }
     }
-    const awaitReady = TOKEN_POOL
-    const proc = await runProcess(spawned.command, spawned.args, {
+    const noToken = TOKEN_POOL && !tokenAnswer.got
+    if (noToken) tokenTaking.noToken += 1
+    else if (TOKEN_POOL) {
+        tokenTaking.cases += 1
+        tokenTaking.waitMs += tokenWaitMs
+        // A take that costs a few milliseconds is the pool's own overhead, not a queue: a case counts as
+        // queued only when it waited long enough to be a wait (100 ms).
+        if (tokenWaitMs >= 100) tokenTaking.queued += 1
+    }
+    const proc = noToken
+        ? { status: 6, signal: null, error: null, timedOut: false, wallMs: tokenAnswer.waitMs, stdout: '', stderr: '', cpuReport: '' }
+        : await runProcess(spawned.command, spawned.args, {
         // The checkout root, and not the test's scratch directory, because `${test_tmp}` is a
         // *repository-relative* path (docs/test-plans.md, "Test Scratch"): a plan writes
         // `ONNX_OUT=${test_tmp}/m.onnx`, and a program started anywhere but here resolves that one
@@ -3402,9 +3529,10 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
         env,
         timeoutMs,
         marks,
-        cpuReport: wrapForCpu,
-        awaitReady,
+        cpuReport: wrapForCpu || reportsItself,
+        nice: niceValue,
     })
+    if (token) tokenHelper.give(token)
     // The test program is gone, so the slot has done its job. Everything left -- resuming from the
     // child's `close` event, normalizing and asserting on what it printed, the verification script,
     // removing the scratch directory -- is the runner's own work. Measured over eight runs of the
@@ -3414,36 +3542,7 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
     // steps in the slot were 2.9-4.4 s together.
     // A `parallel = false` test passes no hook and keeps its slot to the end (see executePlans).
     if (typeof logContext.releaseSlot === 'function') logContext.releaseSlot()
-    // How long this case queued for its token, in the pool's own millisecond reading, kept apart from
-    // its duration (`wallMs` starts when the token was held). A case that never got a token has no such
-    // reading and takes the time it waited instead (see `noToken` below); `null` is "no pool", never
-    // "waited zero".
-    let tokenWaitMs = null
-    if (tokenReport) {
-        try {
-            const text = fs.existsSync(tokenReport) ? fs.readFileSync(tokenReport, 'utf8') : ''
-            fs.rmSync(tokenReport, { force: true })
-            const lines = text.split('\n').filter((line) => line.trim() !== '')
-            if (lines.length > 0) {
-                tokenWaitMs = lines.reduce((sum, line) => sum + Number(line.split(' ')[1] || 0), 0)
-                tokenTaking.cases += lines.length
-                tokenTaking.waitMs += tokenWaitMs
-                // A take that costs a few milliseconds is the pool's own overhead, not a queue: count
-                // a case as queued only when it waited long enough to be a wait (100 ms), so the line
-                // does not report a queue that nobody stood in.
-                if (tokenWaitMs >= 100) tokenTaking.queued += 1
-            }
-        } catch {
-            // A reading that could not be taken is not a case that failed: the token was held either
-            // way, and `tokenWaitSeconds` says it did not see this case.
-        }
-    }
-    // A pool is configured, the shell never said "token held, starting", and it exited 6: the wait for a
-    // token ran out (`CAMEL_TOKEN_WAIT_S`) and the case did not run. That is not a reading of the case
-    // at all, so it gets a verdict of its own instead of a red one (`notoken`).
-    const noToken = awaitReady && !proc.ready && proc.status === 6 && !proc.timedOut
-    if (noToken) tokenTaking.noToken += 1
-    const cpuReading = wrapForCpu
+    const cpuReading = wrapForCpu || reportsItself
         ? readCpuReport(proc.cpuReport)
         // Nothing was wrapped, because this host has no reading to take and the test declared no
         // budget: the reason is still recorded, so that `cpu_ms: null` never has to be read as `0`
@@ -3606,6 +3705,7 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
             wallMs: result.wallMs,
             timeoutMs,
             canReadCpu: CAN_READ_CHILD_CPU,
+            endedUnreported: reportsItself && (raw.signal !== null || raw.timedOut || raw.exitCode !== 0),
         })
         if (margin.failure) failures.push(margin.failure)
         if (margin.skipped) {
@@ -3751,6 +3851,39 @@ function writeLogFiles(plan, test, result, status, logDir, attempt = '') {
  * by name instead of being ignored.
  */
 function expandBackends(test) {
+    const expanded = expandAllBackends(test)
+    if (backendFilter === null) return expanded
+    // Keep the listed back ends, in the entry's own order. The first one kept is the reference the
+    // others agree with, so a list that leaves out the entry's first back end moves the reference
+    // to the first one that stays. An entry that was not expanded carries no `__backend` and stays.
+    // An entry none of whose back ends is listed (a case written for one back end the list does not
+    // name) runs as written: the list chooses among copies, and does not delete a case.
+    const chosen = expanded.filter((one) => !one.__backend || backendListed(one.__backend))
+    const kept = chosen.length > 0 ? chosen : expanded
+    const [first] = kept
+    if (first?.__backend && first.__backendReference) first.__backendReference = null
+    for (const one of kept.slice(1)) {
+        if (one.__backend && first.__backend) one.__backendReference = first.name
+    }
+    return kept
+}
+
+let backendFilter = null
+
+/** A back end is listed by its own name or by one of the `_`-separated words of it (`inline_jit` by `jit`). */
+function backendListed(name) {
+    return backendFilter.has(name) || name.split('_').some((word) => backendFilter.has(word))
+}
+
+/**
+ * Limit the back ends of every entry loaded after this call to the listed ones; null lifts the
+ * limit. Exported for the callers that count or list cases under the same limit a run has.
+ */
+export function limitBackends(list) {
+    backendFilter = list === null || list === undefined ? null : new Set(list)
+}
+
+function expandAllBackends(test) {
     const marked = test.known_fail ?? false
     // A field the run reads before the first attempt: an entry that is intermittent says so here,
     // and `executePlans` gives a failing attempt one more chance only for these (see
@@ -5481,7 +5614,7 @@ async function executePlans(plans, options, sharedVars, logDir) {
             // A test that needs another test's result queues at the front: it starts right after
             // its reference instead of behind every test of the run, which would also delay the
             // in-order printer until the end.
-            const priority = entry.dependencies.length > 0
+            const priority = slotPriority(entry)
             let scratch = null
             let probeHeld = false
             let slotAcquired = false
@@ -5526,7 +5659,7 @@ async function executePlans(plans, options, sharedVars, logDir) {
                     // probe goes first and holds no card: a test that cannot run on this host
                     // never takes one.
                     clock.probeAt = performance.now()
-                    const answer = await checkPrecondition(entry.test, sharedVars, scratch, scratchRelative)
+                    const answer = await checkPrecondition(entry.test, sharedVars, scratch, scratchRelative, options)
                     const deviceSkip = answer ? null : await selectCudaDeviceFor(entry.test)
                     clock.preconditionAt = performance.now()
                     probes.release(1)
@@ -5565,7 +5698,7 @@ async function executePlans(plans, options, sharedVars, logDir) {
                     // around a call that returns at once is a rounding artefact (0.1 ms) on
                     // thousands of tests, not a probe, and it would be counted as one.
                     if (wantsProbe) clock.probeAt = performance.now()
-                    const answer = await checkPrecondition(entry.test, sharedVars, scratch, scratchRelative)
+                    const answer = await checkPrecondition(entry.test, sharedVars, scratch, scratchRelative, options)
                     if (wantsProbe) clock.preconditionAt = performance.now()
                     if (answer) {
                         entry.outcome = preconditionOutcome(entry.test, answer)
@@ -5861,6 +5994,7 @@ async function main() {
         console.error(`[ARGV] this tree is ${sha} (committed ${when}); a word this list lacks is newer than it`)
         process.exit(1)
     }
+    limitBackends(options.backends)
     if (options.printTimeSensitive) {
         // A question about plan files, not a run: nothing executes and no lock is taken, which is
         // what lets the gate ask it before it decides to take the host.
@@ -6343,6 +6477,7 @@ async function main() {
     // The pool's own reading, beside the wall clock it is paid out of: how many cases took a token, the
     // high-water mark the pool recorded for itself, and the time the run spent queuing rather than
     // running. `peak` is the number a person checks against "two runs and a build must stay under 24".
+    tokenHelper?.close()
     if (TOKEN_POOL) {
         let peak = 0
         try {

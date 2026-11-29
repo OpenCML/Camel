@@ -1,0 +1,15 @@
+{
+    "about": "Files that every branch regenerates from its own tree, so two branches that both touched the plans always conflict on them. scripts/merge-batch.mjs takes the integration side for a merge that conflicts only in these, then runs `regenerate` once on the merged tree and `check` after it. Each command runs in the seat and must need no build of the compiler. Not listed on purpose: test/plans/feat/parse/golden/ast_hashes.txt, whose recording (scripts/check-ast-hashes.mjs --update, through test/tools/parsecheck/check.py) runs the built compiler.",
+    "generated": [
+        {
+            "file": "test/selection/coverage-table.json",
+            "regenerate": "node scripts/coverage-table.mjs --tier fast",
+            "check": "node scripts/coverage-table.mjs --check"
+        },
+        {
+            "file": "docs/stdlib-reference.md",
+            "regenerate": "node scripts/stdlib-reference.mjs --write",
+            "check": "node scripts/stdlib-reference.mjs --verify-doc"
+        }
+    ]
+}
