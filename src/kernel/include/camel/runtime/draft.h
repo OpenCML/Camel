@@ -879,6 +879,20 @@ class GraphDraft : public camel::graph::Graph {
     gc_node_ref_t addOperNode(
         camel::core::type::Type *type, operator_t op, camel::core::OperId oper,
         gc_slot_idx_t dataIndex = 0);
+    /// A construction as the language states one: `:op/fill` (`lib/std/prelude.cml`) with the
+    /// template as its first ordinary operand and then one value per component, in the target's
+    /// own component order. `with` is the call's field order and is not written here: a caller
+    /// whose values are a permutation of the components writes it itself (`setWithInputs`, one
+    /// `int` per component), and one whose values are already in component order states no order
+    /// at all -- the two are the same construction (see `__fill_value__`).
+    ///
+    /// This is the node a construction gets wherever one is built on a draft: what the FILL kind
+    /// said with a payload -- "these values land in these components" -- a call says with its
+    /// operands and its `with` arguments, so no reader has to know a second spelling of
+    /// construction.
+    gc_node_ref_t addFillCall(
+        camel::core::type::Type *type, gc_node_ref_t source, std::span<const gc_node_ref_t> values,
+        gc_slot_idx_t dataIndex = 0);
     gc_node_ref_t addGateNode(camel::core::type::Type *type, gc_slot_idx_t dataIndex = 0);
     gc_node_ref_t addDrefNode(camel::core::type::Type *type = nullptr, gc_slot_idx_t dataIndex = 0);
 
