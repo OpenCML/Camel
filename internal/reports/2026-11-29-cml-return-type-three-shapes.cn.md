@@ -10,7 +10,10 @@
 
 这一族**不是一种墙，是三种**：**31/216（14%）是打印机替"没写返回类型的人"发愁**（伪墙）；
 **137/216（63%）是作者自己写了 `=> <type>` 而打印机写不出来**（其中 **98 例是 `T!`**，另一条车道正在吃）；
-**48/216（22%）拒绝的图在文件里根本没有声明**（综合图、prelude、库图），没有"谁写了什么"可言。
+**48/216（22%）拒绝的图不是用例作者写的**：**G 生成图 21**（`__g_NN__`，编译器给的号）、
+**L 库图 21**（`prelude::operator for`、`fs::write_text`、`geo::Geo::p`、`pair_models::pair`）、
+**R 用例自己用 `rule` 声明的图 6**。它们**都在程序里**、都真的会被打印（见 ⑤）⇒
+**48/48 是真实拒绝，这一族不该被"减掉 48"降到 168**；要改的是**归属与修法**，不是计数。
 ⇒ **把 145/241 当成"用户写了打不出的类型"，那张优先级表有两处会错**：98 例是 `T!`（已有人在修），
 31 例是**本来就不该写出来**的东西。
 
@@ -51,15 +54,27 @@ binary  D:\Projects\Camel\out\latest\bin\camel.exe
 的辅助函数（例：`test/cases/compile/collections/generics.cml` 的 `main` 是 `func main() sync`，
 但文件里另有 `=> Map<string, int>` 的函数）。
 
+**判据三（这张图是谁写的）**：三个判据合起来 —— 同一个文件里有 `func <name>` 的声明头 ⇒ **own**；
+名字形如 `__g_` + 数字 + `__` ⇒ **generated**；名字带 `::` ⇒ **在别的模块/库里**（再去库里找声明）；
+既不是 `func`、也不是上面两种，但在文件里是 `rule <name>`（`export`、`with <…>` 前缀也算）⇒ **rule**。
+**这一条是本页换过的判据**：上一版只认 `func <name>`，于是 **48 条里有 27 条被记成"没人写"** ——
+21 条其实声明在库里、6 条在文件里用 `rule` 声明。**这个错留在页里**，它是"判据太窄"的样本。
+
 | 形状 | 例数 | 判据（怎么认出来） | 该谁修 |
 |---|---|---|---|
 | **伪墙**：声明没写 `=>` | **31**（main 30 + `fill` 1） | 判据二成立 | 打印机：省略箭头（见 ④ 的规则） |
 | **真墙·作者写了 tagged** | **98** | 头里是 `=> T!`（`int!`、`Json!`…） | 打印机：`T!` 是有源码拼写的类型（另一条车道已在放行 tagged、只留 cell） |
 | **真墙·作者写了其它类型** | **35** has-the-type + **4** named-type | 头里写了 `=> <name>`，而 `checkType` 的 `default:` 拒绝它（`Set<…>`、`Map<…>`、`Shape`、`bf16`、`f16`、`Node`…） | 打印机 / 语言：这些类型今天没有打印面 |
-| **无声明**：拒绝的图没人写过 | **48** | 文件里找不到这个图的声明 | 打印机：不该给"没人写的签名"找类型 |
+| **G 生成图** | **21** | 判据三：名字是 `__g_NN__`，任何源码文件里都没有、也不可能有声明 | 打印机：它的签名是推出来的，见 ④ 的两条反推规则 |
+| **L 库图** | **21** | 判据三：声明在库里（`prelude` 17 / `fs::write_text` 2 / `geo::Geo::p` 1 / `pair_models::pair` 1），被调用链进程序 | 打印机 / 库：缺的拼写不同，见 ⑤ 的表 |
+| **R 用例 `rule` 图** | **6** | 判据三：文件里有 `rule <name>`（`export`、`with <…>` 前缀） | 打印机：**不该让它能打**，只该换拒绝理由（建议，见 ⑤） |
 
-`48` 条细分：`__g_NN__` 这类综合图 **23**、`prelude::operator for` **17**（类型 `int..`）、
-库里的 `Rule` **6**、库泛型声明 **2**（`Pair<int>`、`Geo::P`）。
+`48` 条按**图的来源**分：**G 21**（`__g_62__` 7、`__g_65__` 7、`__g_63__` 3、
+`__g_68__` / `__g_69__` / `__g_72__` / `__g_78__` 各 1）、**L 21**（`prelude::operator for` 17、
+`fs::write_text` 2、`geo::Geo::p` 1、`pair_models::pair` 1）、**R 6**（`scale_rule`、`scaled_zero`、
+`add_shift`、`tiled`、`tile_scale`、`add_zero_tiled`）。
+按 **family 桶**则是 23 tagged/cell（21 G + 2 `fs::write_text`）+ 17 has-the-type（`int..`）+
+8 其它（6 R + 2 named）—— **两种分法不是一回事**：前一种说"谁写的"，后一种只说"消息长什么样"。
 `31` 条细分（按推断出来的类型）：tagged/cell **10**、`never` **6**、`bf16` **4**、`f16` **2**、
 `Map<string, int>` / `Set<i32>` / `Set<int>` / `Set<string>` / `Set<Value>` / `Shape` / `Node` /
 `NodeKind` 各 **1**。`never` 的六条是 `consistency/entry/exit_after_fault.cml`、`…/exit_code.cml`、
@@ -140,12 +155,41 @@ test/cases/compile/array_shape/linear.cml
 `src/kernel/include/camel/core/type/base.h:106` 有 `Never` —— 在 `checkType` 的 switch 里加一句
 `case TypeCode::Never: return;` 就清，与省略箭头无关）。
 
-## ⑤ 怎么重跑，产物在哪
+## ⑤ 谁写的决定谁该修，不决定算不算墙
+
+那 48 条不是"没人写"，是"三种人写的"。但**归属只改变修法，不改变计数**：`cml.cpp:373` 的
+`graphs_ = collectReachableGraphs(program_, root)` 把它们收进来、`:387-389` 对每一张 `validateGraph`、
+`:407-412` 再把除 root 与 lambda 外的每一张当函数打印 ⇒ **它们都是 `std::cml` 真会写的图**。
+
+**两条实测支撑**（不是读代码）：
+
+- 打印成功的 **894** 个程序里，**3 个**的图含带命名空间的图（`compile/namespace_rules/lib.cml` 的
+  `Tools::inc/dec`、`Deep::Inner::three`；`modules/graph_pass/valuereader.cml` 的 `valuelib::nine`），
+  输出正是 `namespace Tools { func inc(x: int) => int { … } }` 这样的**命名空间块** ⇒ 外来图确实被当函数写。
+  （`collectImports` 只管 `GCNodeKind::Oper` 节点，`cml.cpp:1887-1919`，函数图不受它管辖。）
+- 同样 894 个里，**86 个**的图含 `__g_NN__`（`compile/lambda_inference/positions.cml` 一个文件 11 个），
+  而它们都打出来了 ⇒ **生成图平时是可打的**，G 那 21 条只是"它的推断类型恰好写不出来"。
+
+| 类 | 缺的信息（一例） | 修法 |
+|---|---|---|
+| **G 21** | `__g_62__ (slot: int?) => int!` 的 `int!` 是**推出来**的，打印机没有"不写"的规则 | ④ 的两条反推规则（`Void` 省略；图的出口就是正文末句的值则省略） |
+| **L·tagged 2** | `fs::write_text … => void!` 缺 `T!` 的拼写 | 已被 tagged 改动吃掉（`compile-view` 那版放行 tagged、只留 cell） |
+| **L·range 17** | `prelude::__iter__ (r: Range) => int..`（打印机把它命名成 `operator for`）缺 `int..` 的源拼写 | 要么给 range 类型拼写，要么**该不打印这个图**（循环打自己的源码形式）—— 是设计判断，不是一行 |
+| **L·named 2** | `geo::Geo::p … => Geo::P`（`Geo::P` 不是源码标识符）、`pair_models::pair … => Pair<int>` | 命名类型与泛型声明的打印（`collectNamedTypes` 有骨架，缺这两个拼写） |
+| **R 6** | `add_zero_tiled <tile: int> () => Rule`：缺 `rule` 形式 | **建议：不要让它能打** —— 打成 `func … => Rule` 是另一个程序；只把拒绝理由换成 "a rule, which the printer does not write"。**改动诊断文本要过决策者，本页不动手。** |
+
+⇒ 一句话：**谁写的决定谁该修，不决定算不算墙。**同一个 48，按 `func` 分是"没人写"，
+按来源分是"三种人写的"——**判据的粒度决定结论的方向**。
+
+## ⑥ 怎么重跑，产物在哪
 
 ```
 D:\Temp\ret-wall\scan.mjs      扫描：cml-sweep 的第一段，但保留未掩码的 reason 与图名
 D:\Temp\ret-wall\classify.mjs  按"声明头有没有 =>"分类（判据二）
 D:\Temp\ret-wall\probe.mjs     ④ 的探针
+D:\Temp\ret-wall\graphsigs.mjs 取一个程序里每张图的签名（判据三与 ⑤ 的证据）
+D:\Temp\ret-wall\progshape.mjs 894 个打印成功的程序里，多少含库图 / 生成图，以及输出里怎么写它们
+D:\Temp\ret-wall\nsfunc.mjs / synfunc.mjs  输出里有没有带命名空间 / 生成名的 `func`
 D:\Temp\ret-wall\camel-tip.tsv 4246 行 verdict/rel/graph/family/reason（2156 条被拒全在里面）
 D:\Temp\ret-wall\returntype-classified.tsv  216 行 bucket/typeFromMessage/wroteArrow/header
 ```
