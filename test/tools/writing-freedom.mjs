@@ -215,7 +215,11 @@ const GROUPS = {
     // matches the operator's name with or without the version the dump appends (`:io/println@1.0`).
     chainpure_edges: {
         expect: 'identical',
-        phases: [['graph', ['std::jgir', 'canonical=true']]],
+        // The phase ends in `std::nop`: a translating pass hands the graph on (design principles
+        // 9.1), so a pipeline that stops at one falls through to the default scheduling pass, runs
+        // the program and appends its own output to the document this reading parses. `std::nop` is
+        // the scheduling pass that executes nothing, so the bytes read here are the document alone.
+        phases: [['graph', ['std::jgir', 'canonical=true', 'std::nop']]],
         cases: [
             ['first', 'test/cases/compile/chain/pure_call_first.cml'],
             ['second', 'test/cases/compile/chain/pure_call_second.cml'],
@@ -253,7 +257,10 @@ const GROUPS = {
     // the two writes in either), under the correspondence that survives renumbering.
     region_write: {
         expect: 'same-graph',
-        phases: [['graph', ['std::jgir', 'canonical=true']]],
+        // Ends in `std::nop` for the reason `chainpure_edges` does: the reading compares two
+        // documents, and a scheduling pass at the end is what keeps the program from writing anything
+        // of its own after them.
+        phases: [['graph', ['std::jgir', 'canonical=true', 'std::nop']]],
         cases: [
             ['print_first', 'test/cases/compile/region_roots/write_order_print_first.cml'],
             ['seed_first', 'test/cases/compile/region_roots/write_order_seed_first.cml'],
