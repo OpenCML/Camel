@@ -52,3 +52,14 @@ args = ["${case}", "std::cml"]
 expect_exit = 0
 expect_stdout_contains = ["map<func (x: int) => int twice(x)>(xs)"]
 timeout_ms = 20000
+
+[[tests]]
+name = "never_and_fallible_round_trip_is_the_same_text"
+desc = "The two types a signature can name that the printer used to refuse: `never` (a function that gives no value, `func boom() => never`, which `consistency/fail_never/` writes) and a fallible `int!` (written by the same sentence that writes `T?`, design principles 3.9). The reading is the round trip and not an exit status: `std::cml` prints the program, the printed text names both types, the printed text is fed back in and printed again, and the second text is byte-identical to the first; the printed program also runs with the same stdout and exit status as the original on `std::nvm`. One line per reading (`spelling:`, `text:`, `run:`) so the entry says which spellings it saw. A cell tuple keeps its refusal: it has no source form."
+kind = "behavior"
+tool = "python"
+case = "../../../cases/trans/cml_never_and_fallible_roundtrip.py"
+args = ["${case}", "--camel", "${camel}"]
+expect_exit = 0
+expect_stdout_contains = ["spelling: func boom() => never {", "spelling: func parse(s: string) => int! {", "text: printed again", "run: rc=0 stdout=identical", "never and fallible: PASS"]
+timeout_ms = 60000
