@@ -102,3 +102,9 @@ FAIL: the programs that link the runtime are not the ones the baseline names (1 
   依据：既然注释引的 3.9 里没有那句话，"不写 `let` 就是对的"没有条款支撑；而 3.9 里确有 `:279`"故意丢弃写 `let _ = ...`"——**这一句恰好指向相反方向**。
 
 **裁定前：两处都保持红，`fault_words.txt`、`expect.txt`、`bridged.txt`、`fn_result_dropped.cml` 一个字节都不动。**
+
+## 答复（决策者，2026-11-29）
+
+两问都由现行规则定。#5 与 is-the-entry-value-visible 一页同一件事：入口值写出，代码已改；`fault_words.txt` 保持空表。#4 选乙：11-27 已定，在声明交回 `void` 的形参处传一个以非 `void` 纯值结尾的函数，报 `UnusedPureResult`，所以前端拒绝是对的；设计原则 3.9 里没有那条注释引的句子，故意丢弃要写 `let _ =`。
+
+修法：把这条 case 改成负向用例，点名 `UnusedPureResult` 并钉位置，移出可翻译集合；若还需要"函数值按位置类型写出"的见证，另写一条结尾是带效应、非 void 值的用例。验收：`fault_call_first`、`fault_call_second` 恢复相同，独立 C++ 0 extra。

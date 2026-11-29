@@ -83,3 +83,9 @@ feat/compile    2763 declared / pass 2744 / fail 13 / known failures 6
 - 潜在误报点 1 处：`src/compile/src/gir/builder_call.cpp:336`（`rejectValueDroppedByParameter`）。今天没有用例踩到，故不红。
 - 已收紧 1 处（本卡新判断）：`src/compile/src/gir/builder.cpp:1240-1241`，见提交 `0fc0e3756d`（`gir: a lambda at a parameter that hands back nothing drops its last value`）；同一提交的正文写了这一句：「`isVoidGraphExitType` 把『尚未确定』读成 void 会把不丢值的 lambda 判成丢值；本次只在新判断里收紧，既有调用未动。」
 - 无关但相邻的一处：`src/compile/src/gir/builder.cpp:1878`（`declared : void` 的那条规则）虽然也只用 `isVoidGraphExitType`，但它前面有 `!inferredExitGraphs_.contains(...)`——没写结果类型的 body 会被登记进那个集合、根本不进这条判断，所以它不含本页这个口子。
+
+## 答复（决策者，2026-11-29）
+
+本页默认是对的。11-27 的答复已定：判"丢弃了值"看形参的类型——形参**声明**的函数类型交回 `void`。出口尚未写定的函数类型没有声明 `void`，不算。
+
+修法：抽出一个判定（"声明了 void 出口"），让两处判断都调它，不在两处各写一遍；另外 13 处调用这次不动。验收：`feat/compile`、`feat/consistency` 失败名单逐名不变，并新增一条 `(item: T) => U` 形参的用例，保持绿。

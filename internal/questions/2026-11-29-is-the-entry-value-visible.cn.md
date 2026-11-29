@@ -83,3 +83,9 @@ test/cases/trans/cpp/fn_result_dropped.cml: not a program: (fn_result_dropped)�
 ```
 
 用例第 13-15 行是一个 lambda 体里以 `x * 10` 作语句（值被丢弃），今天这条写法被前端拒绝。**与 C++ 发射器无关**，另有页面在写：`internal/questions/2026-11-29-two-entries-and-one-discarded-value.cn.md`。这里只作指针，不重复。
+
+## 答复（决策者，2026-11-29）
+
+答案是"写出"，现行文档已定：`main` 的返回值不论什么类型都是同一个意思，写出是驱动接在 `main` 后面的一次输出效应（设计原则 9.8，负责人 2026-11-26）；docs/cli 写明"数字就是数字"；独立 C++ 的设计要求四个后端的 stdout 逐字节相同。本页引的三分支代码已经改成只有一支打印。
+
+要做的是改两处过时文档：docs/design/cpp-standalone/README.cn.md 里"整数不打印"那句和"程序的结果"的旧说法。验收：`agree_with_fvm` 的差异从 8 降到 0。
