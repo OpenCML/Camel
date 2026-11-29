@@ -5,6 +5,7 @@
 #include "binary.h"
 #include "camel/core/context/context.h"
 #include "camel/core/error/runtime.h"
+#include "camel/core/mm/blocking.h"
 #include "camel/core/mm/block.h"
 #include "camel/core/operator.h"
 #include "camel/core/rtdata/array.h"
@@ -19,6 +20,8 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <mutex>
+#include <shared_mutex>
 #include <vector>
 
 #ifdef _WIN32
@@ -213,7 +216,29 @@ bool makeParents(const fs_impl::path &target, std::error_code &error) {
     return !error;
 }
 
+// One lock for the file system resource: a write or an append takes it alone, a read shares it
+// with other reads, for the whole call. Calls with no order between them run at the same time
+// under a parallel scheduler, and a read must see a file as it was before or after a write, and
+// two appends must not cut each other's bytes.
+// The wait for the lock is announced to the collector (camel/core/mm/blocking.h): the holder
+// allocates, and a waiter inside a collection region would stall the world until it gave up.
+std::shared_mutex &fileAccessLock() {
+    static std::shared_mutex lock;
+    return lock;
+}
+
+std::unique_lock<std::shared_mutex> lockForWrite() {
+    mm::BlockingWaitScope wait;
+    return std::unique_lock<std::shared_mutex>(fileAccessLock());
+}
+
+std::shared_lock<std::shared_mutex> lockForRead() {
+    mm::BlockingWaitScope wait;
+    return std::shared_lock<std::shared_mutex>(fileAccessLock());
+}
+
 slot_t writeImpl(ArgsView &with, ArgsView &norm, bool append) {
+    std::unique_lock access = lockForWrite();
     const std::string location = append ? "<fs::append_bytes>" : "<fs::write_bytes>";
     const std::string_view bytes = norm.get<BytesObject *>(0)->view();
     String *path                 = with.get<String *>(0);
@@ -253,6 +278,7 @@ slot_t writeImpl(ArgsView &with, ArgsView &norm, bool append) {
 // The bytes [offset, offset + size) of the file, fewer at its end; the whole file when size is
 // negative.
 slot_t readImpl(const std::string &location, String *path, int64_t offset, int64_t size) {
+    std::shared_lock access = lockForRead();
     static const camel::core::type::TupleType *resultType =
         camel::core::type::TupleType::fallible(camel::core::type::BytesType::get());
     const std::string name(path->view());
