@@ -78,10 +78,11 @@ slot_t FastVMSchedPass::callHosted(size_t pc, Frame *frame, size_t hostOpenCalls
         return result.result;
     } catch (const Diagnostic &) {
         // A fault: the loop released every frame of the activation and unwound its stack. A call
-        // this thread handed to another thread is abandoned, not waited for: the fault that ends
-        // the run is the one that was raised first, and it does not come out of another thread.
+        // this thread handed to another thread is abandoned here, on the thread whose pool owns the
+        // frame it runs on: its value is dropped and the frame goes back, which is what keeps the
+        // run from carrying a wait whose fault already ended it.
         nestedCalls_ = savedNested;
-        fastVmAbandonPendingFork(frame);
+        abandonPendingFork(frame);
         throw;
     } catch (...) {
         // Anything else an operator throws (ProcessExit of `exit`, a C++ exception) passes the
@@ -90,7 +91,7 @@ slot_t FastVMSchedPass::callHosted(size_t pc, Frame *frame, size_t hostOpenCalls
         // stack, releasing the root frame releases everything above it.
         stackDepth_  = savedDepth;
         nestedCalls_ = savedNested;
-        fastVmAbandonPendingFork(frame);
+        abandonPendingFork(frame);
         if (framePool_.isActive(frame)) {
             framePool_.release(frame);
         }

@@ -295,8 +295,17 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     /// before a frame goes away (a return, the end of a hosted call), so that no caller can read a
     /// slot after the frame that owned the waiting is gone.
     void drainPendingFork(ctx::Frame *frame);
+    /// Waits for the pending call and throws its value away (the run is unwinding): the frame the
+    /// call was run on goes back to the pool it came from, and the waiting on the caller's frame
+    /// ends. A fault of the child is dropped with the value -- the fault that ends this run is the
+    /// one that was raised first.
+    void abandonPendingFork(ctx::Frame *frame);
 
   private:
+    /// The one wait for a pending call: waits for it, gives the callee's frame back to the pool it
+    /// came from, and ends the waiting on the caller's frame -- on the way out of a fault as well,
+    /// since neither the frame nor the host's handle may outlive the wait.
+    slot_t takePendingFork(ctx::Frame *frame);
 
     /// Whether a call of `graph` has a cost that no reading of its arguments bounds: the graph
     /// reaches itself through direct calls. Asked once per graph and remembered -- the static

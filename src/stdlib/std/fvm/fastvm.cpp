@@ -266,18 +266,34 @@ FastVMSchedPass *fastVmRunningPass() noexcept { return tlsCurrentPass; }
 
 void fastVmSetRunningPass(FastVMSchedPass *pass) noexcept { tlsCurrentPass = pass; }
 
+slot_t FastVMSchedPass::takePendingFork(ctx::Frame *frame) {
+    // One wait, in the one place: the child is done when the join returns (a fault of the child comes
+    // out of the join), and whatever it says, the frame the caller kept for it goes back to the pool
+    // it came from and the waiting on the caller's frame ends. A fault is re-raised after both: a
+    // frame that outlived its wait, or a handle left behind in `forkedFrames_`, is what makes a later
+    // fork get the address of a finished one.
+    void *handle               = frame->pendingFork();
+    const FastVmForkHook &hook = fastVmForkHook();
+    slot_t raw;
+    try {
+        raw = hook.join(hook.host, handle);
+    } catch (...) {
+        frame->clearPendingFork();
+        releaseForkedFrame(handle);
+        throw;
+    }
+    frame->clearPendingFork();
+    releaseForkedFrame(handle);
+    return raw;
+}
+
 void FastVMSchedPass::joinPendingFork(ctx::Frame *frame, data_idx_t index) {
-    void *handle = frame->pendingFork();
-    if (handle == nullptr || frame->pendingForkSlot() != index) {
+    if (frame->pendingFork() == nullptr || frame->pendingForkSlot() != index) {
         return;
     }
-    const FastVmForkHook &hook = fastVmForkHook();
-    const slot_t raw           = hook.join(hook.host, handle);
-    const slot_t value = ::camel::passes::sched::fastvm::funcValueForCall(
-        static_cast<const BytecodeHeader *>(frame->pendingForkSite()), frame, raw);
-    frame->clearPendingFork();
-
-    releaseForkedFrame(handle);
+    const auto *site  = static_cast<const BytecodeHeader *>(frame->pendingForkSite());
+    const slot_t raw  = takePendingFork(frame);
+    const slot_t value = ::camel::passes::sched::fastvm::funcValueForCall(site, frame, raw);
     forkWriteSlot(frame, index, value);
 }
 
@@ -285,15 +301,26 @@ void FastVMSchedPass::drainPendingFork(ctx::Frame *frame) {
     if (frame == nullptr || frame->pendingFork() == nullptr) {
         return;
     }
-    const data_idx_t slot      = frame->pendingForkSlot();
-    const FastVmForkHook &hook = fastVmForkHook();
-    const slot_t raw           = hook.join(hook.host, frame->pendingFork());
-    const slot_t value = ::camel::passes::sched::fastvm::funcValueForCall(
-        static_cast<const BytecodeHeader *>(frame->pendingForkSite()), frame, raw);
-    void *handle               = frame->pendingFork();
-    frame->clearPendingFork();
-    releaseForkedFrame(handle);
+    const data_idx_t slot = frame->pendingForkSlot();
+    const auto *site      = static_cast<const BytecodeHeader *>(frame->pendingForkSite());
+    const slot_t raw      = takePendingFork(frame);
+    const slot_t value    = ::camel::passes::sched::fastvm::funcValueForCall(site, frame, raw);
     forkWriteSlot(frame, slot, value);
+}
+
+void FastVMSchedPass::abandonPendingFork(ctx::Frame *frame) {
+    // The value is dropped; the waiting is not. A fault ends the run the frame belonged to, but the
+    // child of a taken call is still running on the frame the caller kept for it, and that frame is
+    // in this pool: giving it back before the child is done would hand a frame another thread is
+    // still writing to the next activation. So the wait happens here too, and only its outcome is
+    // thrown away -- a fault of the child is not the fault that ends this run.
+    if (frame == nullptr || frame->pendingFork() == nullptr) {
+        return;
+    }
+    try {
+        (void)takePendingFork(frame);
+    } catch (...) {
+    }
 }
 
 void fastVmJoinForkSlot(ctx::Frame *frame, data_idx_t index) {
@@ -309,12 +336,17 @@ void fastVmDrainPendingFork(ctx::Frame *frame) {
 }
 
 void fastVmAbandonPendingFork(ctx::Frame *frame) {
-    // Not waited for, and not written anywhere: the run is unwinding and the fault that ends it is
-    // the one raised first. The frame stays in the pool it came from, which the run takes with it.
-    if (frame != nullptr) {
-        frame->clearPendingFork();
-
+    // Without the interpreter of the thread the frame's pool belongs to there is no way to give the
+    // frame back, so the waiting is only ended here: the caller clears it on the frame it owns, and
+    // the pool goes with the run.
+    if (frame == nullptr) {
+        return;
     }
+    if (FastVMSchedPass *pass = fastVmRunningPass()) {
+        pass->abandonPendingFork(frame);
+        return;
+    }
+    frame->clearPendingFork();
 }
 
 bool FastVMSchedPass::costIsUnbounded(camel::runtime::GCGraph *graph) {
