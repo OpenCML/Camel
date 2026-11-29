@@ -153,7 +153,7 @@ test/tools/writing-freedom.mjs
 
 ### 两处已知未做（都不是遗漏，是范围）
 1. `closeChainOver` 交不出去时**仍然静默**——裁定第 2 条要它失败，那是跨 pass 的契约变更（`placeLostStatements` 还在 fold 里），另开车道；
-2. `collapseNonEscapingVariableReads` 删「没人用的 read」仍直接 `eraseNode`——**同一类判据的第二个、也是最自然的调用者**。
+2. `collapseNonEscapingVariableReads` 删「没人用的 read」仍直接 `eraseNode`——**同一类判据的第二个、也是最自然的调用者**。（**已关**：`a01c41447` 起走 `GraphDraft::eraseUnreadNodes`，见下方 2026-11-20 补记；函数今天在 `src/compile/src/gir/builder_variables.cpp`。）
 
 ### 补记（2026-11-20）：调用点这一侧钉不住，且原因已量清
 
