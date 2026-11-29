@@ -16,7 +16,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "control.pipeline_contract"
-desc = "Compiler and built-in rewrites avoid redundant controls; integrated cleanup retains the effect chain and all branch/value edges on five backends."
+desc = "Compiler and built-in rewrites avoid redundant controls; integrated cleanup retains the effect chain and all branch/value edges on the four back ends."
 kind = "behavior"
 tool = "python"
 case = "../../../cases/opt/control_contract.py"
