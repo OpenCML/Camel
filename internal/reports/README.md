@@ -5,7 +5,7 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：268 页（`<日期>-<主题>.cn.md`）
+## 索引：269 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
@@ -15,6 +15,7 @@
 | 2026-11-29 | [`2026-11-29-each-body-in-graph.cn`](2026-11-29-each-body-in-graph.cn.md) — 读数：`Each` 的 body **在**图里，问题在"它不执行"（推翻上一页的判类） |
 | 2026-11-29 | [`2026-11-29-each-not-executed.cn`](2026-11-29-each-not-executed.cn.md) — 三点对照：流程没截断，`Each` 没执行（并订正上一页的一句话） |
 | 2026-11-29 | [`2026-11-29-floatgate-eighth-skip-state.cn`](2026-11-29-floatgate-eighth-skip-state.cn.md) — 第 8 条 `skip=state`：`floatgate.f32_loop_state_cotangent_port.nvm`（在另一个 plan 里） |
+| 2026-11-29 | [`2026-11-29-four-families.cn`](2026-11-29-four-families.cn.md) — 剩余面四条（`si_as_fails`、`compositions`、`drop_print`、`rename` 取证项） |
 | 2026-11-29 | [`2026-11-29-fusion-and-rename-readings.cn`](2026-11-29-fusion-and-rename-readings.cn.md) — 两条读数：`fusion_group.profile.none` 与 `rename_identity`（本树上都还红） |
 | 2026-11-29 | [`2026-11-29-grad-loop-collect-alloc.cn`](2026-11-29-grad-loop-collect-alloc.cn.md) — 缺陷：append 型 loop state 每轮分配一次（`loops.grad_loop_collect`） |
 | 2026-11-29 | [`2026-11-29-grammar-checkers-gone.cn`](2026-11-29-grammar-checkers-gone.cn.md) — 缺陷：两条 grammar 检查器随编辑器扩展一起离开仓库，调用方没跟（`tools.grammar.{files,tables}`） |
