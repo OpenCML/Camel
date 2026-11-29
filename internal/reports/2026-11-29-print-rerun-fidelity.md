@@ -1,0 +1,95 @@
+# `std::cml` 打印→重跑：保真度实测账（2026-11-29）
+
+只出账，不改语义、不改 plan、不改用例、不改断言、不修任何一条差异。
+
+## 一、这一族今天在枝上的读数（权威，宿主）
+
+命令（`internal/tools/camel-remote.ps1`，树 `3dfed9e711`，构建 `2026-11-29T09:42:26+08:00`，run id `20261129_103645_39880_k0g9`）：
+
+```
+pwsh -NoProfile -File internal/tools/camel-remote.ps1 -Path . -Plan 'test/plans/feat/trans/cml.plan.toml' -Tier fast -Jobs 2 -NoGpuWatch -QueueOnTreeLock -SlotWaitSeconds 1800 -NoBuild
+[SUMMARY] total: 3, pass: 1, fail: 2
+[FAIL] print_and_recompile
+[FAIL] print_then_run_agrees_with_the_origin
+[PASS] print_then_run_negative_swap_is_seen
+```
+
+- `print_and_recompile` 红，原文断言：
+  `AssertionError: ('linear.cml', 'the printed program does not run like the original', ('bonus = 24\ntwo 23 23 true 24 points\n', 0), ('bonus = 24\ntwo 23 23 true 24 points\ntwo\n', 0))`
+  ⇒ **回读多一行 `two`**。
+- `print_then_run_agrees_with_the_origin` 红，汇总行：**`ROUNDTRIP cases=7 identical=2 differs=5`**；日志里看得到的逐例差异：
+  - `case=consistency/values/float_special rc=0 stdout=differs at line 24`（`line 24 before: ""` / `after: ""`，`the other side: "0.5"`）
+  - `case=compile/escapes/raw_roundtrip rc=0 stdout=differs at line 4`
+  - 另有一处 `line 5 before: ""` / `after: ""` / `the other side: "0.5"`
+  - 其余几例的逐行差异被跑测器的 12 行截断（`omitted 11 line(s) above`），**这 3 例在宿主侧今天只能算“红”，不能算“差异内容已知”**。
+- `print_then_run_negative_swap_is_seen` **绿**：把打印体里两句 `println` 对调，工具必须报差异——它是这一族读数的**可分辨性**证明，不是保真证明。
+
+## 二、24 例的整表（代理口径，见“测量口径”）
+
+**测量口径（必须写在表头）**：宿主上没有“打印 20 个用例”的入口（见第四节），所以这张表在**本机**用 `D:\Projects\Camel-wt\witness\out\latest\bin\camel.exe`（构建 `2026-11-29T03:19`，树 `bf3fee5a01`）跑的；该树与我这枝的**打印器与解析器逐字节相同**：
+
+```
+git diff --stat bf3fee5a01 HEAD -- src/stdlib/std/cml src/parse
+（空输出：printer+parser identical）
+```
+
+用例取自我这枝 `test/cases/…`，临时目录 `D:\Temp\roundtrip-witness\printed\`，脚本 `D:\Temp\rtsweep2.ps1`。每例三步：`camel <case> std::cml std::nop` 打印（**必须带 `std::nop`**，否则 `std::cml` 后 `std::run` 会兜底执行，打印文本里混进程序自己的输出——我第一版 sweep 就踩了这个坑，`bonus = 24` 落在打印文本第 29 行）；打印体写文件后再 `camel <printed>`；比 `rc` 与 `stdout`。
+
+| case | 源输出 | 回读输出 | 差异位置 | 分类 |
+| --- | --- | --- | --- | --- |
+| `consistency/fail_never/statement_after_fail.cml` | rc=1 `NoPremise` | rc=1 `NoPremise` | — | 源不通过（本二进制按 `fail<…>` 新写法解析，两边同为 rc=1） |
+| `linear/runtime/var_read_before_write.cml` | rc=0 | 打印阶段失败 | 打印 | 打印失败（printer 产出的运行图破坏 branch-arm invariant） |
+| `linear/runtime/order_edges_regions.cml` | rc=0 | rc=0 同文 | — | 一致 |
+| `parse/rulings/power.cml` | `…` | `…` + `0.5` | 第 4 行 | 多一行 |
+| `trans/cpp/exec/print_formats.cml` | `…` | `…` + `0.5` | 第 5 行 | 多一行 |
+| `consistency/values/float_special.cml` | rc=1（`math:sqrt` 未加载） | 打印阶段失败 | 打印 | 打印失败（本二进制 stdlib 缺 `math` 模块 ⇒ 环境，不判往返） |
+| `compile/escapes/raw_roundtrip.cml` | `101` | `101` + `6` | 第 4 行 | 多一行 |
+| `trans/cml/arm_read.cml` | rc=0 | 打印阶段失败 | 打印 | 打印失败（`internal error: Runtime graph 'picked' breaks the branch-arm invariant`） |
+| `trans/cml/arm_write.cml` | rc=0 | 打印阶段失败 | 打印 | 打印失败（同上，`picked_sync`） |
+| `trans/cml/branch.cml` | `positive 4 … 5` | `… 5` + `3` | 第 4 行 | 多一行 |
+| `trans/cml/closure.cml` | `…` | `…` + `15` | 第 2 行 | 多一行 |
+| `trans/cml/interval.cml` | `…` | `…` + `1` | 第 2 行 | 多一行 |
+| `trans/cml/linear.cml` | `bonus = 24 … points` | 同 + `two` | 第 3 行 | 多一行（与宿主 `cml_contract.py` 读到的是同一条） |
+| `trans/cml/loop.cml` | `…` | `…` + `6` | 第 5 行 | 多一行 |
+| `trans/cml/map_with_closure.cml` | 空 | `2` | 第 1 行 | 措辞或位置不同（源不打印，回读多一行） |
+| `trans/cml/named_type.cml` | `…` | `…` + `6` | 第 4 行 | 多一行 |
+| `trans/cml/nullable_null.cml` | rc=0 | 打印阶段失败 | 打印 | 打印失败（`CmlUnsupportedConstruct: … ':op/tag_is_null'`，printer 覆盖缺口） |
+| `trans/cml/nullable_value.cml` | 空 | `0` | 第 1 行 | 措辞或位置不同（同上） |
+| `trans/cml/string_conversion.cml` | `…` | `…` + `i7` | 第 6 行 | 多一行 |
+| `trans/cml/struct_let_annotation.cml` | `…` | `…` + `1` | 第 2 行 | 多一行 |
+| `trans/cml/unused_loop.cml` | 空 | `0` | 第 1 行 | 措辞或位置不同（同上） |
+| `trans/cml/var_param.cml` | `…` | `…` + `1` | 第 2 行 | 多一行 |
+| `trans/cml/with_param.cml` | `…` | `…` + `17` | 第 2 行 | 多一行 |
+| `trans/cml/write_value.cml` | `…` | `…` + `2` | 第 2 行 | 多一行 |
+
+**计数行**：`total=24 一致=1 多一行=14 少一行=0 措辞或位置不同=3 打印失败=5 源不通过=1`（多一行 14 + 措辞/位置 3，其实是同一件事：**回读多打了一行**，只是 3 例的源程序什么都不打印，所以被算成“第 1 行不同”）。
+
+## 三、多出来的那一行是什么
+
+**是 `main` 的返回值。** 源程序写 `func main() sync`（没有返回类型），打印体写 `func main() => int sync`，而运行器会把 `main` 的返回值打印出来：
+
+```
+源        : func main() sync { let a = 3 … }
+打印体    : func main() => int sync { let a: int = 3 … }     ← 多的 `=> int`
+回读输出  : … 末尾多一行 "3"
+```
+
+这与今晚另一处零散读数（`printFunction` 把 `void` 的 `main` 印成 `main() => int`，源 `101`、回读 `101` 两行）是**同一个根因**：打印器给无返回类型的 `main` 补了 `=> int`，于是 `main` 有了值要返回、运行时把该值印出来。表里 `3 / 15 / 1 / 6 / 2 / 17 / 6 / i7 / 0.5 / two` 这些多出来的行，都是各自的返回值。
+
+## 四、宿主侧为什么没有 20 例的表
+
+`test/tools/roundtrip-compare.mjs` 的用例表是文件里的常量（`CASES`，7 例），参数只认 `--camel` 与 `--negative`，**没有“给我一个 case”的入口**；`test/plans/feat/trans/cml.plan.toml` 三个条目把参数写死。所以想在**枝的尖端**上量 20 例，必须动两处之一：
+
+1. `test/tools/roundtrip-compare.mjs` 加一个 `--case <path>`（或 `--cases <file>`）参数；
+2. 或在 `test/plans/feat/trans/cml.plan.toml` 加一个逐例条目。
+
+两者都超出本件边界（不改 plan、不改用例、不改断言），**我没有动**。第二节因此是**代理口径**：同一份 printer+parser 源码（已验证逐字节相同），不同的构建日期与不同的其余引擎代码。**枝尖端的 7 例权威数字是 `identical=2 differs=5`；20 例在尖端上没有读数。**
+
+## 五、这份账能派什么活
+
+- 一条根因（`main` 的 `=> int`）能解释表里 **17/24**（14 多一行 + 3 首行不同）；
+- 打印阶段直接失败的 3 例（`arm_read`、`arm_write`、`var_read_before_write`）是**另一个缺陷**：`std::cml` 产出的运行图违反 branch-arm invariant（`internal error: Runtime graph … breaks the branch-arm invariant`），与返回值无关；
+- `nullable_null` 是 printer 覆盖缺口（`CmlUnsupportedConstruct: ':op/tag_is_null'`），已知形态；
+- `float_special` 在代理口径下是环境问题（该构建的 stdlib 没加载 `math`），**不判为往返缺陷**。
+
+临时文件：`D:\Temp\roundtrip-witness\`（`printed\` 下每个打印体、`rows.json` 全表），脚本 `D:\Temp\rtsweep2.ps1`。
