@@ -3,12 +3,12 @@
  *
  * The program makes one function into a model and saves it (`model(fn, example)->save<out: p>`),
  * then asks the export stage for a file of the same function and the same example
- * (`export_model<out: p>(fn, example)`). The two writes are compared byte for byte by
+ * (`model(fn, example)->save<out: p>`). The two writes are compared byte for byte by
  * save_matches_export.py, which also puts both through onnx.checker.
  */
 
 import { get_env } from env
-import { export_model, model, save } from onnx
+import { model, save } from onnx
 
 /// The network: two layers over a row of four numbers, adds, multiplies and subtractions only.
 func forward(x: float[4]) => float[4] {
@@ -28,9 +28,9 @@ func main() => string! sync {
         }
         case v => 'saved'
     }
-    let exported = match export_model<out: viaExport>(func (y: float[4]) => float[4] {
+    let exported = match model(func (y: float[4]) => float[4] {
         forward(y)
-    }, x) {
+    }, x)->save<out: viaExport> {
         case error e => {
             println('EXPORT_ERROR {}'->format<e>)
             'export_failed'
