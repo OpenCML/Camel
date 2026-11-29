@@ -1,0 +1,67 @@
+# slow layer red table (feat): 788 slow cases read for the first time at tip 2d82c98bf0, 57 red
+# reading time = 2026-11-29 13:06-13:55 (+08:00); tier = slow; jobs = 1
+# runs: A 20261129_130640_61124_kqof (126), B 20261129_132212_90852_1b26 (181), C 20261129_131807_86312_stz7 (286), D 20261129_135516_61208_ypmm (225)
+# tip = 2d82c98bf037cad6806f9bf16a5ba53ee42d9599 | binary built 2026-11-29T12:48:17+08:00 | tree merge-seat-2
+# load: A 143.43->111.07 | B 67.62 (resnetbn re-run line) | C 160.43->72.68 | D 33.71->28.68 (1m/5m/15m)
+# section: a = content red, b = instrument/record red, c = over budget, known-passes = a known that passed, fast = fast layer (not counted)
+# this is a reading of the OLD tip: the current tip is 19e74db13a (batch100 pushed, newReds: [], name-by-name diff 0 gone / 0 added); not re-taken on it
+section	plan	test	first_sentence	class	layer	owner	note
+a	consistency.attempt	attempt.not_isolated.fault_outside.nvm	expected diagnostic RuntimeDiag::DivisionByZero, line 7, column 38; actual -1	真缺陷	slow	运行时/一致性面	
+a	consistency.attempt	attempt.not_isolated.fault_outside.fvm	expected diagnostic RuntimeDiag::DivisionByZero, line 7, column 38; actual -1	真缺陷	slow	运行时/一致性面	
+a	consistency.attempt	attempt.not_isolated.fault_outside.jit	expected diagnostic RuntimeDiag::DivisionByZero, line 7, column 38; actual -1	真缺陷	slow	运行时/一致性面	
+a	consistency.attempt	attempt.not_isolated.fault_outside.prl	expected diagnostic RuntimeDiag::DivisionByZero, line 7, column 38; actual -1	真缺陷	slow	运行时/一致性面	
+a	consistency.attempt	attempt.not_isolated.fault_in_argument.nvm	expected diagnostic RuntimeDiag::DivisionByZero, line 11, column 31; actual 20	真缺陷	slow	运行时/一致性面	
+a	consistency.attempt	attempt.not_isolated.fault_in_argument.fvm	expected diagnostic RuntimeDiag::DivisionByZero, line 11, column 31; actual 20	真缺陷	slow	运行时/一致性面	
+a	consistency.attempt	attempt.not_isolated.fault_in_argument.jit	expected diagnostic RuntimeDiag::DivisionByZero, line 11, column 31; actual 20	真缺陷	slow	运行时/一致性面	
+a	consistency.attempt	attempt.not_isolated.fault_in_argument.prl	expected diagnostic RuntimeDiag::DivisionByZero, line 11, column 31; actual 20	真缺陷	slow	运行时/一致性面	
+a	consistency.attempt	attempt.resources.fault.nvm	verification exited 1: acquire/use/touch/release order does not match	真缺陷	slow	运行时/一致性面	
+a	consistency.attempt	attempt.resources.fault.fvm	verification exited 1: acquire/use/touch/release order does not match	真缺陷	slow	运行时/一致性面	
+a	consistency.attempt	attempt.resources.fault.jit	verification exited 1: acquire/use/touch/release order does not match	真缺陷	slow	运行时/一致性面	
+a	consistency.attempt	attempt.resources.fault.prl	verification exited 1: acquire/use/touch/release order does not match	真缺陷	slow	运行时/一致性面	
+a	consistency.attempt	attempt.bad_calls	verification exited 1: Error: no diagnostic at line 12	真缺陷	slow	运行时/一致性面	
+a	consistency.attempt	attempt.bad_call.argument	expected diagnostic SemanticDiag::ArgumentsMismatch, line 9, column 27	真缺陷	slow	运行时/一致性面	
+a	consistency.attempt	attempt.translate.cpp	output does not contain 'rt::attempt<double>(depth, at_10_12, tagged0, x)'	真缺陷	slow	运行时/一致性面	
+a	consistency.attempt	attempt.refuse.onnx	expected diagnostic RuntimeDiag::TranslationRefused, line 10, column 12	真缺陷	slow	运行时/一致性面	
+a	consistency.attempt	attempt.refuse.grad	expected diagnostic RuntimeDiag::RuntimeError, line 13	真缺陷	slow	运行时/一致性面	
+a	tools.debugger	debugger.dap_session	stdout does not start with "ok "; expected "10\n"	真缺陷	slow	调试器面	
+a	tools.debugger	debugger.dap_stepping	stdout does not start with "ok "; expected "6\n10\n"	真缺陷	slow	调试器面	
+a	tools.debugger	debugger.dap_frames	stdout does not start with "ok "; expected "14\n"	真缺陷	slow	调试器面	
+a	tools.debugger	debugger.dap_protocol	stdout does not start with "ok "; expected "10\n"	真缺陷	slow	调试器面	
+a	tools.debugger	debugger.dap_fusion_group	stdout does not start with "ok "; actual 0	真缺陷	slow	调试器面	
+a	trans.cpp	agree_with_fvm	scalars.cml --arg n=3 ...: differs: exit fvm 0, cpp 0; line 2, column 1: fvm '4', cpp '<end>'	真缺陷	slow	cpp 后端面	
+a	trans.cpp	every_fault_program_says_what_fvm_says	fault programs: 52; 48 92.3% same	真缺陷	slow	cpp 后端面	
+a	trans.cml	print_then_run_agrees_with_the_origin	stdout does not contain 'ROUNDTRIP cases=7 identical=7 differs=0'; line 5 before: ""	真缺陷	slow	打印面	
+a	compile.collections	collfuzz.quick	0 of 128 runs agree with the reference (8 programs x 16 configurations)	真缺陷	slow	编译/后端面	
+a	compile.diag_fixes	fixes_apply	stdout does not contain 'diagnostic fixes proof: checks passed' (after 'ok leading-zero-09: applying it removes the diagnostic')	真缺陷	slow	诊断工具面	
+a	compile.type_identity	type_identity.corpus	FAIL int[] and int[?] are one type, but the graph says the opposite	真缺陷	slow	类型面	
+a	tools.member_init	tools.member_init.sweep	check-member-init: src/kernel/include/camel/runtime/loop.h:171 size_t stateCount_	真缺陷	slow	运行时面	red in the 55 unnamed
+a	tools.arrangeable	facts.arrangeable_every_operator_answers	ARRANGEABLE_SKIPPED test/cases/compile/generic_explicit_mixed.cml refused	真缺陷	slow	图/事实面	
+a	tools.autodiff_migration_ledger	tools.autodiff_migration_ledger.ratchet	stdout does not contain '[LEDGER-CHECK] ok: every case the record names still passes'	真缺陷	slow	autodiff 面	
+a	feat.tools.exit_reporting	runner.exit_reporting_names_the_signal	stdout does not contain 'PASS' (detail: 'ok a signal kill never says null')	真缺陷	slow	运行器面	
+a	gate.conformance	gate.conformance_matrix	case 'same_resource_order_call', fvm: expected exit 123, stdout "1\n2\n3\n", actual exit 0	真缺陷	slow	编译/一致性面	
+a	gate.plan_inventory	gate.plan_inventory	stdout does not contain 'plan files, every one of them has a destination'; detail = 16 problems / 55 UNKNOWN	真缺陷（元层账本）	slow	测试计划层（决策者）	see the UNKNOWN section
+a	gate.case_ledger	gate.case_ledger	the other half of the same inventory output (16 problems)	真缺陷（元层账本）	slow	测试计划层（决策者）	see the UNKNOWN section
+a	modules.checkpoints	native_state_checkpoints	AssertionError: { kind: IOError, message: .../camel-checkpoint-.../fail... }	真缺陷	slow	模块面	
+a	modules.onnx	export_loop_for	[Error]: ... ExportUnsupported: operator ':range/to_range' has no ONNX lowering at opset 17 ...	真缺陷（出口能力缺口）	slow	ONNX 导出车道	
+a	modules.onnx	ort_core_slice	negAll: export failed: has failed must be opened before the program ends ... 0x04000051	真缺陷	slow	ONNX/核心切片面	
+a	opt.control	control.pipeline_contract	stdout does not contain 'Control construction, rewrites, branch protection and linear chain: PASS'	真缺陷	slow	优化面	
+a	opt.gate_value	covered_value.graph.true	verification exited 1: verification output: Error: return completion lost	真缺陷	slow	优化/验证面	
+a	opt.gate_value	covered_value.graph.false	verification exited 1: verification output: Error: return completion lost	真缺陷	slow	优化/验证面	
+a	opt.effects_kept	pass_written.inventory.nvm	stdout does not contain '[FAMILY] :enum/tag cases=6 nodes=6'	真缺陷	slow	优化面	
+b	compile.unused_values	unused_values.help_let_sync_is_not_a_program	diagnostic is on stderr ([Error]: Unexpected 'sync'; expected an expression.); the case reads stdout only	量具	slow	测试计划层	
+b	trans.cml	print_and_recompile	Traceback ... test/cases/trans/cml_contract.py:376	量具	slow	测试计划层	
+b	tools.load_class	load_class.tree	WARN docs.ai_reference:...stale_region names docs/reference/cases/stale.md, which is not a checked-in file	量具	slow	测试计划层	
+b	consistency.runner	runner.backend_matrix	stdout does not contain 'runner self-test ok'; log: [known_fail gate] missing-owner=refused...	量具	slow	测试计划层	
+b	linear.var_reference	var_pipelines	program p0 [default]: exit 1; 0 of 15 lines; stderr: a list whose items have no ',' between them	量具	slow	linear 面	
+b	linear.backend_differential	backend_differential.tree	TypeError [ERR_INVALID_ARG_TYPE]: The "paths[1]" argument must be of type string. Received undefined ... at selectPrograms	量具	slow	linear 面	
+b	modules.import_audit	import.audit	stdout does not contain 'import.audit modules=30 a=0 b=2 c=28'; actual modules=31 a=0 b=2 c=29	记录红	slow	模块面	
+b	opt.inline_use	inline_keeps_stdout.write.nvm	stdout does not contain 'INLINE_USE kinds=1 stdout (write)=4'; actual console (write)=4	记录红	slow	测试计划层	
+b	opt.inline_use	inline_keeps_stdout.inline.nvm	stdout does not contain 'INLINE_USE kinds=1 stdout (write)=4'; actual console (write)=4	记录红	slow	测试计划层	
+b	opt.inline_use	inline_keeps_stdout.twice_write.nvm	stdout does not contain 'INLINE_USE kinds=1 stdout (write)=6'; actual console (write)=6	记录红	slow	测试计划层	
+b	opt.inline_use	inline_keeps_stdout.twice_inline.nvm	stdout does not contain 'INLINE_USE kinds=1 stdout (write)=6'; actual console (write)=6	记录红	slow	测试计划层	
+b	opt.inline_use	inline_keeps_stdout.drop.nvm	expected exit 0, got exit 1; INLINE_USE_DROP erased=3	记录红	slow	测试计划层	
+b	modules.onnx	pass_export_equals_export_model	export_fold.cml: export_model run failed: No value was given for the parameter 'input' of 'main'.	记录红	slow	测试计划层	
+b	docs.links	docs.snippets_compile	src/stdlib/onnx.cml:114: a semantic error -- let y = 3.0->run<model: m>	记录红	slow	文档面	
+c	modules.onnx	resnetbn_train_step_export	timed out on the first pass, failed again on re-run (load 67.62 55.84 66.56); 262 s cpu of 199.00 s budget; the exported graph grew 1125 -> 6205 nodes (5.5x)	超预算	slow	运行器/合并位	
+known-passes	exemplars	08_structured_control_flow	[KNOWN] exemplars/08_structured_control_flow: passes "08_structured_control_flow"	记录红（known 标记过期）	slow	测试计划层	
+fast	exemplars	02_branch_shape_contract	FAIL 02_branch_shape_contract/dump; exit 1 (agir label change)	记录红（fast 层，不计入 slow 57）	fast	测试计划层	
