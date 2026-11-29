@@ -6,8 +6,8 @@
  *
  * The checker exists because a comment may say what the code does and why, not how the project got
  * there. When it read `src/` only it reported green while the same day's merges left work item
- * numbers in plans, lane codes in `known_fail_owner`, and dated rulings in sixty `desc` fields. So
- * each case here is a spelling that did occur, in the tree and in the file type where it occurred:
+ * numbers in plans and dated rulings in sixty `desc` fields. So each case here is a spelling that
+ * did occur, in the tree and in the file type where it occurred:
  * a C++ comment, a test plan's `desc`, a PowerShell comment, a case file's comment. A pattern that
  * stops matching one of them is a pattern that went quietly out of date, and this is the file that
  * notices.
@@ -44,7 +44,14 @@ const cases = [
     // define: this is the row of that manifest as it was written on that machine.
     ['internal/tools', 'camel-cleanup.rows.sh', '# row  checkout\t/home/u/camel-work/tmp/lane-1/src\n'],
     ['test', 'plans/feat/mm/writings.plan.toml', '[[test]]\nname = "x"\ndesc = "The ruling of 2026-11-15 stopped asking it."\n'],
-    ['test', 'plans/feat/mm/other.plan.toml', '[[test]]\nname = "y"\nknown_fail_owner = "lane-shapeext"\n'],
+    // The owner field names the lane that owns the case, and the plans spell a lane code there, so a
+    // lane code in that field is not a trace. The same field carrying a day is still refused: the
+    // condition that exempts is the lane code, not the field.
+    ['test', 'plans/feat/mm/other.plan.toml', '[[test]]\nname = "y"\nknown_fail_owner = "unowned since 2026-11-04"\n'],
+    // A stage in a comment is the step a refactor had reached, and it is refused wherever it was
+    // written; the `clean` list carries the same words in a case's `desc`, where the stage is the
+    // artifact's and the field is what tells the two apart.
+    ['src', 'kernel/ops/staged.h', '// This landed at stage 2 of the refactor, before the split.\n'],
     ['test', 'plans/feat/mm/third.plan.toml', '[[test]]\nname = "z"\n# The author\'s ruling of 2026-11-23 is why.\n'],
     ['test', 'cases/compile/loop.cml', '// The notation the author gave on 2026-11-23.\n'],
     ['test', 'cases/compile/tuple.cml', '// It was 当时 read the other way round.\n'],
@@ -77,6 +84,12 @@ const cases = [
 
 const clean = [
     ['src', 'kernel/core/mm/mm.cpp', '// A coercion decides with 5.4: a rank-zero operand spreads as that value.\n'],
+    // A lane code where a plan states which lane owns the case: the field's subject is the lane, so
+    // the word is the answer to "whose" and not a record of how the code got here.
+    ['test', 'plans/feat/mm/owned.plan.toml', '[[test]]\nname = "o"\nknown_fail = ["nvm"]\nknown_fail_owner = "lane-shapeext"\n'],
+    // A stage of the artifact a case measures, in the field that describes the case: the same three
+    // words in a comment are refused (see `cases`), and the field is the condition.
+    ['test', 'plans/feat/mm/staged.plan.toml', '[[test]]\nname = "s"\ndesc = "the stage 2 model compiles and stops in `attention.pb`: same tensors, one step later."\n'],
     ['test', 'plans/feat/mm/clean.plan.toml', '[[test]]\nname = "w"\ndesc = "Two writings of `a + 1` are one value."\nprogram = "let d = 2026-11-15"\n'],
     // The work root the tools define, written the way they write it: rooted at `$HOME` or `~`, or
     // under `...` in a quoted placeholder. That is the layout this script works on, not a record of

@@ -13,7 +13,8 @@
 // (after `//`, `///`, `#` in CMake/TOML/shell/PowerShell, and inside `/* */`), so a date or a path
 // that is data in a string literal is not its business. A test plan's `name`, `desc` and
 // `known_fail_*` fields are prose a person reads when they pick the case up -- the name is what the
-// other entries cite -- so those count as comments: they are scanned too.
+// other entries cite -- so those count as comments: they are scanned too. Two of the spellings are
+// asked of a field with a condition a comment does not need (see `fieldPattern` and `ownerPattern`).
 //
 // The step a refactor had reached is the trace this check exists for: `refactor stage 2.3` records
 // a schedule, and a schedule expires while the code does not, so the page it pointed at is gone six
@@ -112,8 +113,17 @@ const exts = new Set([
 // the step -- while the name is also the one string a reader quotes when they say which case is red.
 const proseKeys = ['name', 'desc', 'known_fail_owner', 'known_fail_reason', 'note', 'title'];
 
-const pattern = new RegExp(
-  [
+// Two of these alternatives name a different domain when they are read in a test plan's field than
+// when they are read in a comment, so they are held apart and the pattern is built from the answer
+// the field gives. Neither is an allowlist: the condition below says which field is about something
+// else, and every other spelling is still asked of it (see the note above `fieldPattern`).
+const laneAlternatives = [
+  '\\blane/[a-z0-9][a-z0-9-]*',
+  '\\blane-[a-z0-9]*[a-z][a-z0-9]*(?:-[a-z0-9]+)*\\b',
+];
+const stageAlternative = '\\bstage\\s+\\d+(?:\\.\\d+)?\\b';
+
+const alternatives = [
     'internal/(questions|plans|reports|reviews|archive)/|internal/(inbox|lanes|backlog)\\.md',
     '\\bruling of 20\\d\\d',
     "\\bauthor'?s (ruling|answer|call|spec)",
@@ -131,12 +141,11 @@ const pattern = new RegExp(
     '\\b20\\d\\d-[01]\\d-[0-3]\\d\\b',
     // The step a refactor had reached, in the spellings it has been written in.
     '\\brefactor\\s+(?:stage|plan|step)\\b',
-    '\\bstage\\s+\\d+(?:\\.\\d+)?\\b',
+    stageAlternative,
     '\\bstep\\s+\\d+\\.\\d+\\b',
     '\\bthe ruling\\b',
     // A lane branch name, and a commit named in a comment.
-    '\\blane/[a-z0-9][a-z0-9-]*',
-    '\\blane-[a-z0-9]*[a-z][a-z0-9]*(?:-[a-z0-9]+)*\\b',
+    ...laneAlternatives,
     '\\bcommit\\s+[0-9a-f]{6,40}\\b',
     '`(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}`',
     // Who decided it, and which work item it was: neither belongs in the code. The left side is
@@ -153,8 +162,26 @@ const pattern = new RegExp(
     '\\biron rule \\d+\\b',
     // What the code used to be, in the words that narration uses.
     '曾经|原本|暂时|当时',
-  ].join('|'),
-);
+];
+
+const build = (drop) => new RegExp(alternatives.filter((one) => !drop.includes(one)).join('|'));
+
+// A comment is where all of it is refused.
+const pattern = build([]);
+
+// A test plan's field value is prose too, but two of the alternatives name something else there:
+//
+// - A case's `desc`, `name` and `known_fail_*` text numbers the stage of the artifact the case
+//   measures -- a stage of a model or a pipeline, the thing the case is about -- where a comment's
+//   number is the step a refactor had reached. The condition is the field, and it is the only one
+//   that tells the two apart: a sentence about a model compiling and a sentence about a refactor
+//   share their words once the nouns around the number are dropped, so the field has to decide.
+// - `known_fail_owner` states which lane owns the case, and the plans spell a lane code there
+//   (`docs/test-plans.md`, "known_fail_owner") -- the field names a lane the way a `known_fail` line
+//   names a backend. The rest of `pattern` is asked of it unchanged: a date, a ruling, a hash or a
+//   work item number in that field is still refused.
+const fieldPattern = build([stageAlternative]);
+const ownerPattern = build([stageAlternative, ...laneAlternatives]);
 
 function commentText(line, state, lang) {
   // Returns [text inside comments on this line, still-in-block-comment].
@@ -193,27 +220,28 @@ function tomlProse(line, inBlockString) {
   const trimmed = stripped.trimStart();
   if (inBlockString) {
     const end = stripped.indexOf('"""');
-    return [end < 0 ? stripped : stripped.slice(0, end), end < 0];
+    return [end < 0 ? stripped : stripped.slice(0, end), end < 0, null];
   }
-  const open = trimmed.match(new RegExp(`^(?:${proseKeys.join('|')})\\s*=\\s*(.*)$`));
+  const open = trimmed.match(new RegExp(`^(?:(${proseKeys.join('|')}))\\s*=\\s*(.*)$`));
   if (open) {
-    const value = open[1];
+    const key = open[1];
+    const value = open[2];
     if (value.startsWith('"""')) {
       const rest = value.slice(3);
       const end = rest.indexOf('"""');
-      return [end < 0 ? rest : rest.slice(0, end), end < 0];
+      return [end < 0 ? rest : rest.slice(0, end), end < 0, key];
     }
     const quoted = value.match(/^"((?:[^"\\]|\\.)*)"/);
-    return [quoted ? quoted[1] : value, false];
+    return [quoted ? quoted[1] : value, false, key];
   }
   const hash = stripped.indexOf('#');
   if (hash >= 0) {
     // A `#` inside a string is data, not a comment: only take it when the quotes before it balance.
     const before = stripped.slice(0, hash);
     const quotes = (before.match(/"/g) || []).length;
-    if (quotes % 2 === 0) return [stripped.slice(hash + 1), false];
+    if (quotes % 2 === 0) return [stripped.slice(hash + 1), false, null];
   }
-  return ['', false];
+  return ['', false, null];
 }
 
 function* walk(dir) {
@@ -250,10 +278,12 @@ function scanText(key, rel, text, only) {
   let inTomlString = false;
   text.split('\n').forEach((line, k) => {
     let prose;
+    let keyed = null;
     if (toml) {
-      const [value, still] = tomlProse(line, inTomlString);
+      const [value, still, key] = tomlProse(line, inTomlString);
       inTomlString = still;
       prose = value;
+      keyed = key;
       // A `#` comment on the same line as a prose key is still a comment, and may carry a trace.
       const [comment] = commentText(line, false, 'hash');
       if (comment.trim()) prose += ' ' + comment;
@@ -266,7 +296,10 @@ function scanText(key, rel, text, only) {
     if (only && !only.has(k + 1)) return;
     commentLines += 1;
     const entry = { file: key, n: k + 1, text: `${rel}:${k + 1}: ${line.trim().slice(0, 160)}` };
-    if (pattern.test(prose)) {
+    // Which domain a plan's field value is read in: `known_fail_owner` names a lane, the other prose
+    // fields of a case number the stage of what the case measures, and a comment is read whole.
+    const asked = keyed === 'known_fail_owner' ? ownerPattern : keyed ? fieldPattern : pattern;
+    if (asked.test(prose)) {
       hits.push(entry);
     } else {
       const tokens = prose.match(hashToken);
