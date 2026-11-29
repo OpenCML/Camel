@@ -614,6 +614,16 @@ class CanonicalWalk {
         const std::vector<gc_node_ref_t> savedOrder = sequence_;
         const size_t begin                          = sequence_.size();
         const bool savedEnumerating                 = enumerating_;
+        // `active_` is the walk's "I am inside this node's numbering" mark: `number` sets it on its
+        // entry and clears it on its way out, and `number` enters no node that carries it -- that
+        // refusal is what keeps a graph's own cycle from being walked forever. The table is read
+        // here in the middle of other `number` calls, because the arrangements below walk into
+        // nodes whose `number` frames are live on the stack: the marks those frames left are part
+        // of what this call borrows, and the clear `number` does on exit belongs to the call that
+        // set it. So the marks are saved and put back with `places_` and `sequence_` -- a table
+        // handed back without them would let the node an outer frame is numbering be entered again,
+        // the same node's table be read again inside it, and so on with no end.
+        const std::vector<bool> savedActive         = active_;
         enumerating_                                = true;
         for (gc_node_ref_t ref : arrangement) {
             number(ref);
@@ -626,7 +636,8 @@ class CanonicalWalk {
         places_      = savedPlaces;
         sequence_    = savedOrder;
         enumerating_ = savedEnumerating;
-        active_.assign(active_.size(), false);
+        // Put back, not cleared: these marks are the frames this call was made from.
+        active_ = savedActive;
         return table;
     }
 
