@@ -1,21 +1,58 @@
 # 基线红清单：没人认领的缺陷，不是"已知可接受"
 
-## 权威红表在哪（2026-11-30 补：这一句先看）
+## 权威红表在哪（2026-11-30 补：这四段先看）
 
-- **本目录没有红表**：`internal/collab/references/` 只有 md（本页、`pitfalls.md`、`workflows.md`、`dispatch.md`、`host-88.md`、`audit-by-content.md`），**没有 `promotion-90-reds.tsv` 这样的文件**。红表都在 **`internal/reports/`**，一行 `plan<TAB>case`（plan 写运行器原样的 id）。
-- **一张表 = 一个尖 × 一层 × 一次运行**：文件名里带尖（如 `internal/reports/2026-11-29-full-layer-a8d6a3062994-reds.tsv`）；promotion 的那几张还配同名 `*.record.json`，里面写着它量的是哪个尖（`measured_tip` / `develop_after`）、表里有多少行（`red_table_rows`）、以及"下一次晋级对哪张表比"（`next_promotion_compares_against`）。**要今天的基线，打开今天那张表的 `record.json` 看它量的尖，别照文件名猜。**
-- **树里现存的几张（都在 `internal/reports/`，行数按文件实际数）**：
+### ① 读数落在哪：不在仓库里，在 git common dir 的 `camel-read/`
 
-| 表 | 行数 | 量的尖 / 性质 |
+`merge-batch` 每读一遍整层写**两个**文件：
+
+- `<git common dir>/camel-read/<sha>`：五行文本 —— `plans=…` / `reds=…` / `baseline=…` / `tier=…` / `new=…`；
+- `<git common dir>/camel-read/<sha>.summary.json`：**约 11 MB** 的逐例结果 —— `summary` 块给 `pass / fail / skip / xfail / timedOut / crashed`，`test_timings[]` 给每条用例的 `plan`、`test`、`status`（`pass` / `fail` / `skip` / `xfail`）、`cpu_ms` 等。
+
+这两样**不进仓库**、不随提交走，所以引用它们要**连路径与 sha 一起写**（如 `camel-read/9cde503bab…`），否则下一个人只能再来问一次。`internal/collab/references/` 里没有任何红表（本目录只有 6 个 md）。
+
+### ② 对照表是什么：`2026-11-28-promotion-90-reds.tsv` 是**上界**，不是"当前红数"
+
+`internal/reports/2026-11-28-promotion-90-reds.tsv` 是 promotion **90** 那次量出来的红名**并集**：**129 个名字**（它的 `2026-11-28-promotion-90.record.json` 写着 `red_table_rows: 129`、`measured_tip`/`develop_after = 54039c1c0bf5`、`next_promotion_compares_against: internal/reports/2026-11-28-promotion-90-reds.tsv (129 names)`）。一行 `plan<TAB>case`，plan 写运行器原样的 id。
+
+今天的红是它的**子集**：所以 `merge-batch` 的判词写 `reds=4` 且 `new=0`，即 **4 red, 0 not in 2026-11-28-promotion-90-reds.tsv**。**把 129 当成"当前红数"就错了一层**——它是比对的基准并集，不是读数本身。
+
+### ③ 当前 4 条（引自 `camel-read/9cde503bab…`，本页不改它）
+
+`<git common dir>/camel-read/9cde503babbf297897917d0b9d6e1bf46e626386` 原文五行：
+
+```
+plans=test/plans
+reds=4
+baseline=2026-11-28-promotion-90-reds.tsv
+tier=fast
+new=0
+```
+
+与它同名的 `9cde503babbf297897917d0b9d6e1bf46e626386.summary.json`（11280277 B）里，`summary` 是 **`pass 7358 / fail 4 / skip 22 / xfail 3`**，`test_timings[]` 里 `status=fail` 正好这四条：
+
+| plan | 用例 |
+|---|---|
+| `stated_extents` | `stated_mean_axis_answered_by_the_engine.nvm` |
+| `transforms` | `transpose_loop_escape.two_values_of_two_kinds.nvm` |
+| `transforms` | `transpose_loop_escape.int_is_a_zero_tangent_space.nvm` |
+| `probe.editview` | `editview.sec2_log` |
+
+（同一份 `summary` 的 `xfail` 三条是 `modules.onnx / ort_loop_values_dynamic`、`compositions / compositions.grad_vmap_f.nvm`、`compositions / compositions.grad_vmap_f.fvm`；`skip` 22 条是各机器的 `skip_unless`。）
+
+### ④ "快层 7387 例"是一次运行的 total，不是树的属性
+
+那个 7387 就是上面这份 `summary` 四个桶之和：`7358 + 4 + 22 + 3 = 7387`。**总数随分档与选择变化**，抄它当"树有多少例"会误导：今晚 `feat/opt` 在三个尖上读出 **1501 / 1503 / 877**，就是现成的反例。要写例数，写"某次运行的 total"，并带上那次运行的 sha 与 `tier`。
+
+### ⑤ 仓库里还留着哪些红表（对照用，不是当前读数）
+
+| 表（都在 `internal/reports/`） | 行数 | 量的尖 / 性质 |
 |---|---|---|
 | `2026-11-29-full-layer-a8d6a3062994-reds.tsv` | 79 | 尖 `a8d6a3062994`，全层 |
 | `2026-11-29-full-layer-9ac769731dc5-reds.tsv` | 68 | 尖 `9ac769731dc5`，全层 |
 | `2026-11-29-position-drift-across-promotion-91.tsv` | 56 | promotion 91 前后**位移表**（不是某一尖的完整红表） |
 | `2026-11-29-slow-layer-reds.tsv` / `-feat.tsv` | 13 / 138 | 慢层 |
-| `2026-11-28-promotion-90-reds.tsv` | 129 个名字（表格 133 行） | 尖 `54039c1c0bf5`；其 `record.json` 的 `red_table_rows` 也是 129 |
-
-- **一条还在口述、树里还没有表的（待落）**：协调者 2026-11-30 说的"今天快层 4 条红"是 `stated_mean_axis_answered_by_the_engine.nvm`、`transpose_loop_escape.two_values_of_two_kinds.nvm`、`transpose_loop_escape.int_is_a_zero_tangent_space.nvm`、`editview.sec2_log`。**`internal/reports/` 里没有任何一张表与这四条一一对上**（这四条在最近两张全层表里都出现，但和很多别的名字一起），所以这里按口述记；等那一次运行的 `*-reds.tsv` 落进 `internal/reports/`，把这条换成指针。别把上面任何一张表当成"就这 4 条"。
-- **下面两节是历史读数**：`feat/opt` 9 条与 `feat/compile` 16 条量在**尖 `d41b67101f`**（`371f202832` 上逐名相同）。**不要拿它当今天的基线**——它比今天的尖早得多，今天的红表是上表里最近的那一张。
+| `2026-11-28-promotion-90-reds.tsv` | 129 个名字（表格 133 行） | 尖 `54039c1c0bf5`，promotion 90 的红名并集（见 ②） |
 
 ## 判据：层基线是 (尖, 层) 的函数
 
@@ -24,7 +61,7 @@
 所以：
 1. **按名字比**（差集），不比条数；
 2. **同尖对跑**：要判"新增红"，得在同一个尖上跑两层再比（本枝合并后的尖跑一遍，与同尖的基线表比）；
-3. 比之前先确认两张表各自量的是哪个尖（`record.json` 的 `measured_tip` / 文件名里的尖）。
+3. 比之前先确认两张表各自量的是哪个尖（`record.json` 的 `measured_tip` / 文件名里的尖；`camel-read/<sha>` 里的 sha 就是那次读的尖）。
 
 口径（协调者 2026-11-27 定，`lane-editview-commit` 交回时写入）：
 - 基线红 = 在某个尖端上**已经红着**的用例。它们是**没人认领的缺陷**，不是"已接受的现状"。
