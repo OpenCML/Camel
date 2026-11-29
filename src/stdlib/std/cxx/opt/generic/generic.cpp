@@ -1434,17 +1434,6 @@ size_t placeLostStatements(camel::runtime::GraphTransaction &transaction) {
                 !camel::runtime::carriesOrdering(view, next)) {
                 continue;
             }
-            // "Carries the order" is not the endpoint question, and `isPureOper` is not the rest of
-            // it: `isPureOper` answers "no" for a node that is not an OPER (a construction, an
-            // access), so a node whose operator is not a record reads there as an impure statement
-            // while the chain does not accept it as one. The edge invariants ask
-            // `graph::is_chain_statement` (`canEndSyncEdge` in graph_edges.cpp), so this asks the
-            // same question of the draft: a node the chain does not accept as a statement may not
-            // be the one a lost place is handed to -- and the search goes on to the next order user
-            // instead of giving up, because the place still belongs to the statement written after.
-            if (!camel::runtime::isChainStatement(view, next)) {
-                continue;
-            }
             // ... and both ends are statements whose running is the reason the place exists: a pure
             // computation needs no place, and giving one to it is what turned a `:var/get` into a
             // node that waits on its branch (`used_arm_exit.cml`).

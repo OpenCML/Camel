@@ -158,13 +158,6 @@ class DraftGraphBuilder {
     runtime::DraftNodeRef addFillNode(camel::core::type::Type *type, const runtime::GCFillBody &body);
     runtime::DraftNodeRef
     addFillNode(camel::core::type::Type *type, std::span<const std::byte> payload);
-    /// A construction as the language states one: `:op/fill` with the template first and one
-    /// value per component after it (see `GraphDraft::addFillCall`). A caller whose values are a
-    /// permutation of the target's components still writes the order itself, with
-    /// `setWithInputs` -- one `int` per component.
-    runtime::DraftNodeRef addFillCall(
-        camel::core::type::Type *type, runtime::DraftNodeRef source,
-        std::span<const runtime::DraftNodeRef> values);
     runtime::DraftNodeRef addAccsNode(camel::core::type::Type *type, uint32_t tupleIndex);
     runtime::DraftNodeRef addAccsNode(camel::core::type::Type *type, std::string key);
     runtime::DraftNodeRef addBrchNode(

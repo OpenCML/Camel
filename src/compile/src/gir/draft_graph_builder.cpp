@@ -233,17 +233,6 @@ DraftGraphBuilder::addFillNode(camel::core::type::Type *type, std::span<const st
     return ref(draft().addFillNode(type, payload));
 }
 
-runtime::DraftNodeRef DraftGraphBuilder::addFillCall(
-    camel::core::type::Type *type, runtime::DraftNodeRef source,
-    std::span<const runtime::DraftNodeRef> values) {
-    std::vector<runtime::gc_node_ref_t> operands;
-    operands.reserve(values.size());
-    for (const runtime::DraftNodeRef &value : values) {
-        operands.push_back(value.id);
-    }
-    return ref(draft().addFillCall(type, source.id, operands));
-}
-
 runtime::DraftNodeRef
 DraftGraphBuilder::addAccsNode(camel::core::type::Type *type, uint32_t tupleIndex) {
     return ref(draft().addAccsNode(type, tupleIndex));

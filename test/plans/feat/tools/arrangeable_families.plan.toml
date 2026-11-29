@@ -17,7 +17,7 @@
 
 [[tests]]
 name = "arrangeable_families.loops_and_branches"
-desc = "The whole table at once, on the program that carries every family: 210 nodes, and the eight family rows that cover them. `brch` 11 with 5 kept is the branch whose arm carries an exit GATE -- the branch is then a statement on the chain its arm runs on, and a pass that moved it would move the order it holds (3.4). `loop` 11 with 7 free is the other side of the same principle: a bounded `for` over a body that cannot fault and reaches nothing is known to end, so 3.4 tells nothing a pass may not move about, while the 4 kept ones carry their order inside them. `oper_may_fault` 17 kept and `oper_no_record` 1 kept are the operator record read for what it states, and the record's absence read the way principle 3.3 says: a division may fault where it is written, and a FILL or an ACCS names no operator, so nothing states its four terms and "没有声明的算子按有效应对待" -- it is taken to have an effect and kept, at the cost of an optimization and not of a wrong answer. `value` 132, `oper` 20, `call` 17 and `gate` 1 are the four other families, and the rows add up to the total. The draft answers the same 210 nodes the same way, so this is a reading of the model and not of one representation of it."
+desc = "The whole table at once, on the program that carries every family: 210 nodes, and the eight family rows that cover them. `brch` 11 with 5 kept is the branch whose arm carries an exit GATE -- the branch is then a statement on the chain its arm runs on, and a pass that moved it would move the order it holds (3.4). `loop` 11 with 7 free is the other side of the same principle: a bounded `for` over a body that cannot fault and reaches nothing is known to end, so 3.4 tells nothing a pass may not move about, while the 4 kept ones carry their order inside them. `oper_may_fault` 17 kept and `oper_no_record` 1 free are the operator record read for what it states: a division may fault where it is written, and a FILL names no operator, so the fact answers it by the operation the node performs. `value` 132, `oper` 20, `call` 17 and `gate` 1 are the four other families, and the rows add up to the total. The draft answers the same 210 nodes the same way, so this is a reading of the model and not of one representation of it."
 kind = "behavior"
 case = "../../../cases/loops/arm_loops.cml"
 args = ["${case}", "test::facts_compare"]
@@ -37,7 +37,7 @@ const want = {
     value: [132, 132, 0],
     oper: [20, 20, 0],
     oper_may_fault: [17, 0, 17],
-    oper_no_record: [1, 0, 1],
+    oper_no_record: [1, 1, 0],
     call: [17, 0, 17],
     brch: [11, 6, 5],
     loop: [11, 7, 4],
@@ -59,7 +59,7 @@ assert(fam.reduce((acc, l) => acc + num(l, 'nodes'), 0) === num(line, 'nodes'),
     `the family rows do not cover the nodes: ${fam.join(' ; ')}`)
 assert(num(line, 'nodes') === 210, `the program's node count moved: ${line}`)
 assert(num(line, 'no_fact') === 0, `a node got no answer from the kind at all: ${line}`)
-assert(num(line, 'free') === 165 && num(line, 'kept') === 45,
+assert(num(line, 'free') === 166 && num(line, 'kept') === 44,
     `the two answers no longer split the program the way the rows do: ${line}`)
 // The two rows the batch exists for, by name: the branch whose arm holds an order, and the bounded
 // loop over a pure body.

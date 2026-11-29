@@ -4244,19 +4244,15 @@ class Builder {
     node_handle_t copyNodeOf(node_handle_t value, camel::core::type::Type *type);
     /// A construction written as the operator it is (`fill::<T, ...F>` of the prelude): an OPER
     /// node whose ordinary operands are the template the compiler made and then the values, in
-    /// component order. Nothing about a construction configures the call but its order -- `with` is
-    /// what says which function this is -- so the whole call is ordinary parameters: the
-    /// declaration says so, and the order the components are written in is the operand order.
-    /// `target` is the type being made and the values' types are the declaration's `...F`.
-    ///
-    /// `slots` names the component each value fills, in the order the values are given, for a
-    /// construction whose field order the target does not spell (`with <...slots: int>` of the
-    /// declaration, one `int` per value). Left out or empty, the values are the components in
-    /// order. That list is the whole of what the FILL kind's payload said and a call could not, so
-    /// a construction no longer needs the kind to state its order.
+    /// component order. Nothing about a construction configures the call -- `with` is what says
+    /// which function this is -- so the whole call is ordinary parameters: the declaration says so,
+    /// and the order the components are written in is the operand order. `target` is the type being
+    /// made and the values' types are the declaration's `...F`. Falls back to `addFillNode` where
+    /// no declaration answers, so a construction the rule does not cover keeps the node kind it
+    /// had.
     node_handle_t fillNodeOf(
         node_handle_t tmpl, camel::core::type::Type *target,
-        const std::vector<node_handle_t> &values, const std::vector<size_t> &slots = {});
+        const std::vector<node_handle_t> &values);
     /// A member read written as the operator it is (`access::<T, U>` by place, `access_key::<T, U>`
     /// by name, of the prelude): an OPER node whose first ordinary operand is the place or the name
     /// -- a constant of the program, so a DATA node -- and whose second is the value it reads,

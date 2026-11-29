@@ -628,41 +628,23 @@ struct Half {
             for (const rt::gc_slot_idx_t slot : body->slots) {
                 slots.push_back(static_cast<size_t>(slot));
             }
+            const std::vector<std::byte> payload = rt::makeFillPayload(body->fillKind, slots);
+            const gc_node_ref_t made             = draft.addFillNode(node->dataType(), payload);
             // A fill's data ports are its template (the ordinary one) and the values it
-            // carries (the context ones); `inputs` is both, in the source's port order, and a
-            // call states the same two things in its own operands, template first. The payload's
-            // slot list is the order the components take those values in, which a call writes as
-            // integer operands of its own when it is not the identity.
-            if (inputs.empty()) {
-                return refuseAt(
-                    refusal,
-                    source->view(),
-                    ref,
-                    "a construction",
-                    "the node has no template port, so no call can build it");
+            // carries (the context ones); `inputs` is both, in the source's port order. A
+            // construction the source wrote as a call states the same two things in its own
+            // operands, template first, so the copy splits at the same place either way: one
+            // template, every value after it.
+            const size_t normCount = inputs.empty() ? 0 : 1;
+            if (normCount > 0) {
+                draft.setNormInputs(made, std::span<const gc_node_ref_t>(inputs.data(), normCount));
             }
-            const gc_node_ref_t made = draft.addFillCall(
-                node->dataType(),
-                inputs.front(),
-                std::span<const gc_node_ref_t>(inputs.data() + 1, inputs.size() - 1));
-            bool identityOrder = true;
-            for (size_t i = 0; i < slots.size(); ++i) {
-                if (slots[i] != i) {
-                    identityOrder = false;
-                    break;
-                }
-            }
-            if (!identityOrder) {
-                std::vector<gc_node_ref_t> order;
-                order.reserve(slots.size());
-                for (const size_t slot : slots) {
-                    order.push_back(draft.materializeStaticValue(
-                        camel::core::rtdata::toSlot<camel::core::rtdata::Int64>(
-                            static_cast<int64_t>(slot)),
-                        camel::core::type::Type::Int64(),
-                        rt::kGCNodeFlagConstant));
-                }
-                draft.setWithInputs(made, std::span<const gc_node_ref_t>(order));
+            if (inputs.size() > normCount) {
+                draft.setWithInputs(
+                    made,
+                    std::span<const gc_node_ref_t>(
+                        inputs.data() + normCount,
+                        inputs.size() - normCount));
             }
             copyOf[ref] = made;
             return true;

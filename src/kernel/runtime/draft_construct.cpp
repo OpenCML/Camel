@@ -25,10 +25,6 @@ namespace camel::runtime {
 
 namespace {
 
-/// The operator a construction is stated with: `fill` in `lib/std/prelude.cml`, whose declaration
-/// says the field order is `with <...slots: int>` and whose kernel is `__fill_value__`.
-constexpr std::string_view kFillCallUri = ":op/fill";
-
 std::vector<std::byte> bytesForStruct(const auto &body) {
     std::vector<std::byte> bytes(sizeof(body));
     std::memcpy(bytes.data(), &body, sizeof(body));
@@ -429,20 +425,6 @@ gc_node_ref_t GraphDraft::addOperNode(
             .kind      = GCNodeKind::Oper,
             .payload   = payload,
         });
-}
-
-gc_node_ref_t GraphDraft::addFillCall(
-    camel::core::type::Type *type, gc_node_ref_t source, std::span<const gc_node_ref_t> values,
-    gc_slot_idx_t dataIndex) {
-    // The operator is named, not resolved: an `:op/fill` node carries its URI and the executor
-    // looks the operator up when the graph runs, which is how every other pass writes one.
-    const gc_node_ref_t node = addOperNode(type, nullptr, kFillCallUri, dataIndex);
-    std::vector<gc_node_ref_t> operands;
-    operands.reserve(values.size() + 1);
-    operands.push_back(source);
-    operands.insert(operands.end(), values.begin(), values.end());
-    setNormInputs(node, operands);
-    return node;
 }
 
 gc_node_ref_t GraphDraft::addGateNode(camel::core::type::Type *type, gc_slot_idx_t dataIndex) {

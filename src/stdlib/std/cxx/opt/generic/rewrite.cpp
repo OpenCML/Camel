@@ -91,25 +91,6 @@ bool isPureOper(const camel::runtime::GraphTransaction &transaction, gc_node_ref
     return camel::core::OperatorTable::instance().mayBeRecomputed(body->oper);
 }
 
-/// Whether a node is no more than its value: nothing it does can be observed besides the value it
-/// hands on, so a node nothing reads is not run (design principles 3.1, "a node runs iff the run
-/// uses it") and may go.
-///
-/// That is the **value** question, and it is not the arrangement question `core.arrangeable`
-/// answers ("may a pass *move* this node somewhere else"). The two were read as one here, and the
-/// fact's answer for a node no operator record speaks for changed: such a node is now kept where
-/// the program wrote it. What a `FILL` *does* did not change with that -- a construction writes
-/// nothing and cannot fail -- so reading the arrangement fact here was how a construction nothing
-/// reads stayed in the graph and kept alive the closure it builds.
-///
-/// Which statement answers it: an operation is asked by its shape (`execute::shapeOfKind`), the one
-/// place a node kind says which operation it spells, and being arrangeable is not enough to drop
-/// one -- a node that is a statement of a chain must run where the program wrote it, so the sweep
-/// asks the same chain question the seal keeps (`runtime::isChainStatement`) instead of reading the
-/// two questions two ways. An `OPER` node asks the operator's record through the fact, the one
-/// statement of what running a call of it can do, and the same chain question; a `DATA` node is a
-/// value when nothing indexes it. A node no record speaks for answers no, which is what keeps an
-/// undeclared operator's call running.
 bool isValueOnly(const camel::runtime::GraphTransaction &transaction, gc_node_ref_t id) {
     const auto &draft = transaction.graph();
     const auto *h     = draft.header(id);
