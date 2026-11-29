@@ -140,3 +140,13 @@ C4 的读数分两截。**前向与残差这两截已经通了**：`test/cases/m
 **落后笔数是会过期的读数。** 同一批枝，一小时前的读数是 139 / 104 / 127，现在是 **392 / 290 / 356** —— 期间 integration 被连续晋级。**判枝前先 `git fetch`，量现数**；拿旧数下结论会把"早就被取代的枝"当成"还有价值待换底"。
 
 **归档而不删掉的做法**：`git tag archive/<枝名> <枝名>`（tag 指向原尖，`3ae32e3f21` / `5ad6afc003`），`git branch --contains <sha>` 确认没有别的枝依赖它，再 `git branch -D`。内容去哪了要写在页里，别让下一个人再找一遍。
+
+### 一个不可达的诊断：`SemanticDiag::EachAssignsOuterVar`（撤笔留痕）
+
+`b98eaf8054`（EACH body 赋外层变量的独立诊断）在换底时通过了编译、却带着一条**走不到的诊断**：它的触发条件是 EACH body 自己写回外层名字（`src/compile/src/gir/builder_control.cpp:2994-3010` 读 `bodyPart->writes.order()`），而今天 EACH 的唯一来源是推导式，**推导式的 body 是一个表达式** —— 表达式里唯一能产生写入的是"调一个带 `var` 形参的函数"，那条路必然先撞 `src/compile/src/gir/captures.cpp:451` 的 `ClosureAssignsCapturedName`。两条读数合起来：**这条诊断当前不可达，不是用例写错了。**
+
+处理：整笔撤掉（诊断 + 用例 + 计划条目一起去掉），不"改断言迁就"，也不"改诊断先后"（那是语义改动），更不造假绿。`catalog.coverage_zero` / `catalog.pinned_coverage` 因此自动转绿 —— 诊断根本不存在了。
+
+**判词：诊断不是文字，是一条能走到的路；走不到就别先声明。**
+
+**待补的卡**：W4 语法（`each` 与块体）落地后，`EachAssignsOuterVar` 才有触发表面；届时由那一格补诊断 + 用例 + 计划条目，并核 `catalog.*` 两条。
