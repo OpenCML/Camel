@@ -219,3 +219,16 @@ expect_exit = 0
 expect_stdout_contains = ["value=-0.07575157284736633", "data_dependent_loop all_same=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
+
+[[tests]]
+name = "autodiff.loop_in_place"
+desc = "`loop_grad_in_place.cml` under the library: a loop that grows an array one element a round. The tangent the lift writes for the state's first value is typed `float[...]` where the state is a `float[]`, and the reverse loop was built with the one where the other belongs (the encoder: \"the first value of state 0 is a 'float[...]', the state is a 'float[]'\"). The first value is read at the state's own tangent type now, and the numbers are the engine's: a = 2.0, b = 2.0, va = (4.0, 2.0)."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_loop_in_place.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["library_loop_in_place a=2.0 b=2.0 va=(4.0, 2.0)"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
