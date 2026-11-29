@@ -1827,7 +1827,7 @@ bool liftGraph(
         // places the view does not have (a JOIN, a placeholder, a tombstone) cannot be a FUNC node,
         // so the set of nodes this loop lifts is the same one the numbering walk lifted.
         for (const camel::graph::NodeRef ref : function.view().nodes()) {
-            if (function.view().kindOf(ref) == camel::graph::NodeKind::Oper) {
+            if (nodeCaseOf(function, ref) == NodeCase::Oper) {
                 const auto *oper = nodeBodyOrNull<rt::GCOperBody>(function, ref);
                 if (oper == nullptr) {
                     continue;
