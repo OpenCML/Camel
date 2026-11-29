@@ -279,11 +279,17 @@ RunOutcome runScriptOnce(const std::string &targetFile) {
         requireKnownPasses(passes, st.ctx);
         const auto *program = st.ctx->runtimeProgram();
         // The values given for the parameters of `main` become constants of the entry graph
-        // before the first pass sees it; what `main` returns goes to standard output.
+        // before the first pass sees it. What `main` returns is written to standard output only
+        // when its declaration asks for it (design principles 9.8), the same rule the command
+        // line follows: a `main` that declares no return type ends with its body's value and
+        // nothing writes it.
         program = camel::execute::bindEntryArgumentSpecs(st.ctx, program, st.runArgs);
         if (program == nullptr)
             return failed();
         auto *graph = program->root();
+        st.ctx->setEntryResultDeclared(
+            camel::execute::entryDeclaresReturnType(st.parser ? st.parser->ast().get() : nullptr)
+                .value_or(true));
         camel::execute::writeEntryResultTo(st.ctx, std::string());
 
         // The graph before the passes is snapshot 0 (no pass name); the hook collects the
