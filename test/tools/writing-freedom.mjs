@@ -348,11 +348,37 @@ function canonicalJson(buffer) {
     }
 }
 
-/// What a node says, for a report: the operator it runs, or its kind when it runs none.
-function nodeShape(node) {
-    if (node && node.payload && typeof node.payload.op === 'string') return node.payload.op
-    if (node && node.kind === 'DATA') return `DATA ${JSON.stringify(node.value)}`
-    return String(node && node.kind)
+/// The type an index in the document's table names, as the table spells it. A type that carries other
+/// types -- a function's exit, an element, the arguments -- carries them in the line too: `func` alone
+/// would print the same for a function returning `void` and one returning `string`, and those are not
+/// the same node's type. Two levels down is enough to tell such a pair apart and short enough to read.
+function typeText(document, index, depth = 0) {
+    const entry = index === undefined ? undefined : (document.types || [])[index]
+    if (!entry) return ''
+    const says =
+        typeof entry.spelling === 'string' ? entry.spelling : typeof entry.k === 'string' ? entry.k : ''
+    if (depth >= 2) return says
+    const parts = []
+    if (typeof entry.exit === 'number') parts.push(`exit=${typeText(document, entry.exit, depth + 1)}`)
+    if (typeof entry.elem === 'number') parts.push(`elem=${typeText(document, entry.elem, depth + 1)}`)
+    if (Array.isArray(entry.args) && entry.args.length > 0) {
+        parts.push(`args=${entry.args.map((item) => typeText(document, item, depth + 1)).join(',')}`)
+    }
+    return parts.length > 0 ? `${says}(${parts.join(' ')})` : says
+}
+
+/// What a node says, for a report: the operator it runs, or its kind when it runs none, and the type
+/// the document gives it. The type is printed with the node because two nodes that differ only in
+/// type are two nodes, and a report that leaves it out cannot say which difference it found.
+function nodeShape(document, node) {
+    const says =
+        node && node.payload && typeof node.payload.op === 'string'
+            ? node.payload.op
+            : node && node.kind === 'DATA'
+              ? `DATA ${JSON.stringify(node.value)}`
+              : String(node && node.kind)
+    const type = node ? typeText(document, node.type) : ''
+    return type ? `${says} type=${type}` : says
 }
 
 function operatorCounts(document) {
@@ -366,16 +392,106 @@ function operatorCounts(document) {
     return counts
 }
 
-/// What a node says, with nothing about *where* it stands: its kind, its payload, its value. `id` is
-/// the node's position in the dump and `type` is an index into the document's type table, and both
-/// follow the order the nodes are written in, so neither can be part of a reading that is not about
-/// that order. Everything else is kept, so two nodes with different kinds, operators or values do not
-/// read as the same node.
-function nodeContentKey(node) {
+/// The keys of a type entry that hold another type's position, and the keys that hold a list of them.
+const TYPE_REFERENCE_KEYS = new Set(['elem', 'key', 'value', 'exit'])
+const TYPE_REFERENCE_LIST_KEYS = new Set(['args', 'elems'])
+
+/// A declaration as content: the table its positions index is the document's own, and a declaration is
+/// compared by what it is -- the kind it declares and how many parameters it takes -- and not by where
+/// it sits in that table.
+function declarationContentKey(document, index) {
+    const entry = (document.decls || [])[index]
+    if (!entry) return 'absent'
+    return JSON.stringify({ kind: entry.kind, params: entry.params })
+}
+
+/// The document's type table read as content. A node's `type` is a position in that table, and two
+/// documents that number their entries differently still say the same thing there when the entries say
+/// it: `{"k":"void"}` and `{"k":"string"}` are not one type however the two dumps numbered them.
+/// References to another type are decoded the same way; a type that names one already on its path
+/// stops at the distance it was first read, which no numbering can move, so a recursive type reads the
+/// same from either document.
+function typeContentKey(document, index, path = []) {
+    const entry = index === undefined ? undefined : (document.types || [])[index]
+    if (!entry) return 'absent'
+    const first = path.indexOf(index)
+    if (first >= 0) return `cycle+${path.length - first}`
+    const here = path.concat([index])
+    const content = {}
+    for (const key of Object.keys(entry).sort()) {
+        const value = entry[key]
+        if (TYPE_REFERENCE_KEYS.has(key) && typeof value === 'number') {
+            content[key] = typeContentKey(document, value, here)
+        } else if (TYPE_REFERENCE_LIST_KEYS.has(key) && Array.isArray(value)) {
+            content[key] = value.map((item) => typeContentKey(document, item, here))
+        } else if (key === 'fields' && Array.isArray(value)) {
+            content[key] = value.map((field) => ({
+                name: field.name,
+                type: typeContentKey(document, field.type, here),
+            }))
+        } else if (key === 'variants' && Array.isArray(value)) {
+            content[key] = value.map((variant) =>
+                Array.isArray(variant) ? variant.map((item) => typeContentKey(document, item, here)) : variant,
+            )
+        } else if ((key === 'with' || key === 'norm') && Array.isArray(value)) {
+            content[key] = value.map((item) => ({ ...item, type: typeContentKey(document, item.type, here) }))
+        } else if (key === 'decl' && typeof value === 'number') {
+            content[key] = declarationContentKey(document, value)
+        } else {
+            content[key] = sortedDeep(value)
+        }
+    }
+    return JSON.stringify(content)
+}
+
+/// Where each graph sits in the document, by the id the dump gave it: the position, not the id, is
+/// what the same-graph reading compares graphs by, so a reference to a graph is read through this.
+function graphPositions(document) {
+    const positions = new Map()
+    ;(document.graphs || []).forEach((graph, index) => {
+        if (graph && typeof graph.id === 'string') positions.set(graph.id, index)
+    })
+    return positions
+}
+
+/// A value with every reference to a graph read as that graph's position. The dump numbers its graphs
+/// in the order it finds them, so `callee` and a function value's `graph` are the same defect as `id`
+/// and `type`: a number where the content is. A `graph` field that does not name one of the document's
+/// graphs is left as it is -- that is a value the document is about, not a numbering.
+function renumberGraphReferences(value, positions) {
+    if (Array.isArray(value)) return value.map((item) => renumberGraphReferences(item, positions))
+    if (value && typeof value === 'object') {
+        const out = {}
+        for (const key of Object.keys(value).sort()) {
+            out[key] =
+                key === 'graph' && typeof value[key] === 'string' && positions.has(value[key])
+                    ? positions.get(value[key])
+                    : renumberGraphReferences(value[key], positions)
+        }
+        return out
+    }
+    return value
+}
+
+/// What a node says, with nothing about *where* it stands: its kind, its payload, its value, and its
+/// type read through the table (`typeContentKey`). `id` is the node's position in the dump, and
+/// `inputs` names the node's sources by that same position; both are the numbering a same-graph
+/// reading exists to forgive, and the edges are read separately, as the pair of node contents they
+/// join, so the list is not content here. `callee` and a function value's `graph` name another graph
+/// by its number, so they are read as that graph's position (`renumberGraphReferences`). Everything
+/// else is kept, so two nodes with different kinds, operators, values or types do not read as the
+/// same node.
+function nodeContentKey(document, node, positions = graphPositions(document)) {
     const content = {}
     for (const key of Object.keys(node).sort()) {
-        if (key === 'id' || key === 'type') continue
-        content[key] = sortedDeep(node[key])
+        if (key === 'id' || key === 'inputs') continue
+        if (key === 'type') {
+            content[key] = typeContentKey(document, node[key])
+        } else if (key === 'callee' && typeof node[key] === 'string' && positions.has(node[key])) {
+            content[key] = positions.get(node[key])
+        } else {
+            content[key] = renumberGraphReferences(sortedDeep(node[key]), positions)
+        }
     }
     return JSON.stringify(content)
 }
@@ -384,13 +500,14 @@ function nodeContentKey(node) {
 /// wrote them in is not read), and every edge as the pair of node contents it joins plus its kind.
 /// Two documents spell the same graph when these agree, whatever the two dumps numbered the nodes.
 function renumberedShape(document) {
+    const positions = graphPositions(document)
     return (document.graphs || []).map((graph) => {
         const nodes = graph.nodes || []
-        const byId = new Map(nodes.map((node) => [node.id, nodeContentKey(node)]))
+        const byId = new Map(nodes.map((node) => [node.id, nodeContentKey(document, node, positions)]))
         const edges = edgesOf(graph)
             .map((edge) => `${byId.get(edge.source)} --${edge.kind}--> ${byId.get(edge.target)}`)
             .sort()
-        return { nodes: nodes.map(nodeContentKey).sort(), edges }
+        return { nodes: nodes.map((node) => nodeContentKey(document, node, positions)).sort(), edges }
     })
 }
 
@@ -419,6 +536,7 @@ function shapeOfDifference(referenceLabel, referenceDocument, label, document) {
     lines.push(
         `  shape: graphs ${referenceLabel}=${referenceGraphs.length} ${label}=${graphs.length}`,
     )
+    let differingGraphs = 0
     for (let g = 0; g < Math.min(referenceGraphs.length, graphs.length); g += 1) {
         const referenceNodes = referenceGraphs[g].nodes || []
         const nodes = graphs[g].nodes || []
@@ -430,20 +548,53 @@ function shapeOfDifference(referenceLabel, referenceDocument, label, document) {
             const b = byId.get(id)
             return JSON.stringify(sortedDeep(a)) !== JSON.stringify(sortedDeep(b))
         })
-        if (differing.length === 0) continue
+        // What differs by content, not by position: a node one document has and the other does not is
+        // the difference no numbering explains, and it is the line a reader acts on -- the per-id lines
+        // below are only where the numbers put the two dumps' versions of it. The type is printed with
+        // each of them (`nodeShape`), because two nodes that differ only in type are two nodes.
+        const contentsOf = (sideNodes, sideDocument) => {
+            const counts = new Map()
+            for (const node of sideNodes) {
+                const key = nodeContentKey(sideDocument, node)
+                if (!counts.has(key)) counts.set(key, { node, count: 0 })
+                counts.get(key).count += 1
+            }
+            return counts
+        }
+        const referenceContents = contentsOf(referenceNodes, referenceDocument)
+        const contents = contentsOf(nodes, document)
+        const onlyIn = (mine, other, sideDocument) =>
+            [...mine.entries()]
+                .filter(([key, entry]) => (other.get(key)?.count || 0) < entry.count)
+                .map(([, entry]) => nodeShape(sideDocument, entry.node))
+        const onlyReferenceNodes = onlyIn(referenceContents, contents, referenceDocument)
+        const onlyOtherNodes = onlyIn(contents, referenceContents, document)
+        if (differing.length === 0 && onlyReferenceNodes.length === 0 && onlyOtherNodes.length === 0) continue
         lines.push(
             `  shape: graph ${g} nodes ${referenceLabel}=${referenceNodes.length} ${label}=${nodes.length}`,
         )
+        for (const shape of onlyReferenceNodes.slice(0, 4)) {
+            lines.push(`  shape: graph ${g} only in ${referenceLabel}: ${shape}`)
+        }
+        for (const shape of onlyOtherNodes.slice(0, 4)) {
+            lines.push(`  shape: graph ${g} only in ${label}: ${shape}`)
+        }
         for (const id of differing.slice(0, 4)) {
             lines.push(
-                `  shape: graph ${g} node ${id} ${referenceLabel}=${nodeShape(referenceById.get(id))} ` +
-                    `${label}=${nodeShape(byId.get(id))}`,
+                `  shape: graph ${g} node ${id} ${referenceLabel}=${nodeShape(referenceDocument, referenceById.get(id))} ` +
+                    `${label}=${nodeShape(document, byId.get(id))}`,
             )
         }
         if (differing.length > 4) {
             lines.push(`  shape: graph ${g} ${differing.length - 4} further node(s) differ`)
         }
-        break
+        // Two graphs are enough to say what moved and where: a document is a small tree of graphs and
+        // the first difference in each of the first two is what a reader can act on. Stopping at the
+        // first graph altogether would hide a difference in another one behind it -- the region pair's
+        // entry graph differs in the type of its call, and the graph it calls differs in the type of
+        // its exit.
+        differingGraphs += 1
+        if (differingGraphs >= 2) break
     }
     const referenceOps = operatorCounts(referenceDocument)
     const ops = operatorCounts(document)
