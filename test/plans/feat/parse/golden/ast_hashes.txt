@@ -575,7 +575,7 @@ a2ca595975c02dee ok src/stdlib/autodiff/signatures/autodiff.cml
 6ae5ad8be3ee4eec ok src/stdlib/ckpt/signatures/ckpt.cml
 c219592077b5b712 no src/stdlib/nn/signatures/nn.cml
 b9b23c3234979dee ok src/stdlib/rulesets/int8.cml
-b06413bc8524ebbf ok src/stdlib/rulesets/jvp.cml
+d788fae78d4e5402 ok src/stdlib/rulesets/jvp.cml
 8375a530eff268c4 ok src/stdlib/rulesets/probe_batch.cml
 7a11798394cc6e2c ok src/stdlib/rulesets/probe_missing.cml
 f8337bfce2eda6ff ok src/stdlib/rulesets/transpose.cml
@@ -2098,6 +2098,7 @@ b76fca4cd607be26 ok test/cases/compile/transforms/softmax_gradient_open_shape.cm
 e8290275be4c5390 ok test/cases/compile/transforms/softmax_gradient_through_the_engine.cml
 38f7fff37a901b28 ok test/cases/compile/transforms/softmax_without_its_axis.cml
 bd17239ce93f6030 ok test/cases/compile/transforms/split_identity_pipeline.cml
+31292cc9474cb8ae ok test/cases/compile/transforms/split_node_reads_tangent_then_computed_value.cml
 b9d00ed8b7896b4f ok test/cases/compile/transforms/split_of_a_call_through_a_value.cml
 e68ad88d0995a780 ok test/cases/compile/transforms/split_residuals_destructured.cml
 9ad05c412be58990 ok test/cases/compile/transforms/sqrt_gradient_both_legs.cml
@@ -2128,8 +2129,8 @@ a97232a572e4eea1 ok test/cases/compile/transforms/sum_axis_lane_derivative.cml
 e6ffc4a430b14c1f ok test/cases/compile/transforms/tanh_gradient_of_a_stated_shape.cml
 d9eef72056a49f4d ok test/cases/compile/transforms/tanh_gradient_through_the_engine.cml
 baccb3c6e09c0cea ok test/cases/compile/transforms/tanh_gradient_through_the_library.cml
-81c2d8fc207cf712 ok test/cases/compile/transforms/transformer_step_gradient.cml
-2f0153211a17bc00 ok test/cases/compile/transforms/transformer_step_gradient_stops_at_split.cml
+bca2b60af70739d7 ok test/cases/compile/transforms/transformer_step_gradient.cml
+71de51d528e6b8f4 ok test/cases/compile/transforms/transformer_step_gradient_through_the_library.cml
 51a686a06dbff808 ok test/cases/compile/transforms/transpose_after_algebra.cml
 6c77c736344b5439 ok test/cases/compile/transforms/transpose_array_literal_member_projection.cml
 14412ff248f8b532 ok test/cases/compile/transforms/transpose_array_literal_open_extent_refuses.cml

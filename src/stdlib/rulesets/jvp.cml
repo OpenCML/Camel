@@ -565,9 +565,7 @@ export rule jvp_mul_tensor::<T>(x: T[...], w: T[...]) when is_float::<T>() { mul
 /// as values the primal computes: `dx` is a tangent, so its type states no extents and the reverse
 /// half cannot read them off it, and the extents are operands like any other value. That is also
 /// why this is not a call of one function: a callee's body would have to be transposed with the
-/// operands' extents unknown. The difference `dx - S` is written `-(S - dx)` with the computed
-/// operand first, because the cut copies a node whose first operand is the rule's own tangent
-/// parameter and whose second is computed from it in the wrong order.
+/// operands' extents unknown.
 ///
 /// The law does not write `<1>` in its own left side, which would make it answer one axis. Since the fit
 /// compares the `<>` value a law writes against the node's configuration it would answer no other axis
@@ -578,12 +576,12 @@ export rule jvp_mul_tensor::<T>(x: T[...], w: T[...]) when is_float::<T>() { mul
 /// answers every node, which is what `jvp_reshape` and `jvp_permute` do.
 export rule jvp_softmax::<T>(x: T[...], axis: int) when is_float::<T>() { softmax<axis>(x) => func (dx: T[...]) {
     mul_stated(
-        -softmax_of(x, axis),
+        softmax_of(x, axis),
         subtract_stated(
-            sum_axis_stated(mul_stated(softmax_of(x, axis), dx, shape(x), shape(x)), axis, true, shape(x)),
             dx,
-            lane_extents(x, axis),
-            shape(x)
+            sum_axis_stated(mul_stated(softmax_of(x, axis), dx, shape(x), shape(x)), axis, true, shape(x)),
+            shape(x),
+            lane_extents(x, axis)
         ),
         shape(x),
         shape(x)
@@ -622,13 +620,13 @@ export func lane_extents::<T>(x: T[...], axis: int) => int[]
 ///
 /// The axis is the operator's second port and this law names it, exactly as `jvp_softmax` above
 /// does; it does not write `<0>`, which would answer the first axis of a rank-1 input and nothing else.
-/// The tangent is written with the `*_stated` operators, and as `-(S - dx)`, for the reasons `jvp_softmax` gives.
+/// The tangent is written with the `*_stated` operators for the reason `jvp_softmax` gives.
 export rule jvp_log_softmax::<T>(x: T[...], axis: int) when is_float::<T>() { log_softmax<axis>(x) => func (dx: T[...]) {
-    -subtract_stated(
-        sum_axis_stated(mul_stated(softmax_probabilities(x, axis), dx, shape(x), shape(x)), axis, true, shape(x)),
+    subtract_stated(
         dx,
-        lane_extents(x, axis),
-        shape(x)
+        sum_axis_stated(mul_stated(softmax_probabilities(x, axis), dx, shape(x), shape(x)), axis, true, shape(x)),
+        shape(x),
+        lane_extents(x, axis)
     )
 } }
 

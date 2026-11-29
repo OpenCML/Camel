@@ -29,11 +29,8 @@
 //
 // The second leg is the library's **forward** transform, seeded one direction at a time, and it
 // answers the same digits (`dL/db2[0] = 2.0`, `dL/dwq1[0][0] = 2.6228809748826416`). The library's
-// **reverse** transform -- what a training loop actually uses -- does not build this program at all:
-// it stops at the cut, and `transformer_step_gradient_stops_at_split.cml` records that refusal with
-// the sentence it answered. The lift itself is complete: every operator of this body has a forward
-// law (`rules=jvp_matmul,jvp_transpose,jvp_divide,jvp_softmax,jvp_add_tensor,jvp_mean_axis,
-// jvp_subtract,jvp_mul_tensor,jvp_sqrt,jvp_relu,jvp_sum`), so what is missing is not a law here.
+// **reverse** transform answers the engine's numbers too, in
+// `transformer_step_gradient_through_the_library.cml`.
 //
 //     camel test/cases/compile/transforms/transformer_step_gradient.cml
 import { with_grad } from autodiff
