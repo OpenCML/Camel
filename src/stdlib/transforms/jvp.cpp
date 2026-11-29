@@ -2077,7 +2077,15 @@ bool liftGraph(
             }
             return false;
         };
+        // The node whose step stopped the walk: the first one the walk was on when `complete` went false
+        // (the walk goes on after a step gives up, so the last node is not the one that stopped it).
+        gc_node_ref_t stoppedAt = rt::kInvalidNodeRef;
+        gc_node_ref_t walkingOn = rt::kInvalidNodeRef;
         for (camel::runtime::gc_node_ref_t ref = 0; ref < function.nodeCount(); ++ref) {
+            if (!complete && stoppedAt == rt::kInvalidNodeRef) {
+                stoppedAt = walkingOn;
+            }
+            walkingOn              = ref;
             const rt::GCNode *node = nodeOf(function, ref);
             if (node == nullptr) {
                 continue;
@@ -3550,6 +3558,47 @@ bool liftGraph(
             }
         }
         if (!complete) {
+            if (stoppedAt == rt::kInvalidNodeRef) {
+                stoppedAt = walkingOn;
+            }
+            // Name where the walk stopped: the step, and the inputs of it the lift had not made. A
+            // reader of "no forward transform for this function" is owed which operator, and which of
+            // the values it reads is the one nothing produced.
+            if (refusal.refusedConstruct.empty() && stoppedAt != rt::kInvalidNodeRef) {
+                const auto describe = [&](gc_node_ref_t at) -> std::string {
+                    const rt::GCNode *face = nodeOf(function, at);
+                    if (face == nullptr) {
+                        return std::format("node {}", at);
+                    }
+                    if (const auto *oper = face->kind == rt::GCNodeKind::Oper
+                                               ? nodeBodyOrNull<rt::GCOperBody>(function, at)
+                                               : nullptr) {
+                        return std::format("the operator `{}`", std::string(oper->uri()));
+                    }
+                    static constexpr const char *kinds[] = {
+                        "a constant", "a parameter", "?", "?", "a construction", "a member read",
+                        "a branch", "a join", "a call", "?", "a function value", "an operator",
+                        "?", "a gate", "?", "a loop"};
+                    const auto kind = static_cast<size_t>(face->kind);
+                    return kind < std::size(kinds) ? std::string(kinds[kind]) : std::string("a node");
+                };
+                std::string unmade;
+                const auto note = [&](std::span<const gc_node_ref_t> inputs) {
+                    for (const gc_node_ref_t input : inputs) {
+                        if (input < function.nodeCount() && !copied[input]) {
+                            unmade += std::format("{}{}", unmade.empty() ? "" : ", ", describe(input));
+                        }
+                    }
+                };
+                note(function.normInputsOf(stoppedAt));
+                note(function.withInputsOf(stoppedAt));
+                refusal.refusedOrigin =
+                    static_cast<camel::source::origin_id_t>(function.nodeOrigin(stoppedAt));
+                refusal.refusedConstruct = std::format("{} that reads a value the lift could not make", describe(stoppedAt));
+                refusal.refusedWhy       = unmade.empty()
+                                               ? std::string("a step of it gave up before it wrote its tangent")
+                                               : std::format("its input(s) {} have no lifted form here", unmade);
+            }
             os << "REINTERP jvp function=" << name
                << " skip=" << refusalCauseName(RefusalCause::Body) << '\n';
             noteRefusal(RefusalReading("jvp", name, RefusalCause::Body));
