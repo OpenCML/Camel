@@ -68,6 +68,7 @@ let fast = race for m in models do ask(m, q)    // 最先成功完成的那一�
 - **`find`**：确定的查找，与按下标顺序一个个找的结果相同：结果是下标最小的命中，以及在它之前碰到的故障；命中之后的故障不算。体是纯的时候结果是确定的。库函数 `find` 就是它，`any`、`all` 用它写（`any` 是"找到一个就是真"，`all` 是"找不到一个反例"）。
 - **`race`**：谁先成功完成就要谁。出错的轮不算赢；都没赢时是 `null`；都出错时报下标最小的那个错误。写下 `race` 就接受结果随时间而变，它就是 `first_of`。同时问几个模型、谁先给出合格的回答就用谁，写成 `race for m in models do accept(ask(m, q))`。
 - **被放弃的轮**：纯的计算直接放弃；带效应的，声明为可取消的才取消，不可取消的跑完、丢掉结果。效应可能已经发生，这在 `each` 一族接受的不确定里。
+- **值就是循环变量本身时省掉 `do`**（负责人 2026-11-29）：只有一个循环变量时，`do x` 可以不写，`find for x in xs if x > 9` 就是 `find for x in xs if x > 9 do x`，`each for x in xs if x > 0` 就是按条件保留元素。循环头的 `for` 不省：`each`、`find`、`race` 与 `loop` 的头逐词相同。
 - `find` 与 `race` 与 `each` 一样声明不同轮之间不定先后，一轮之内照普通的块排序，体里给外面的 `var` 赋值是编译错误。
 
 不需要原语，也没有算子回调后端：三个关键字都落成 `EACH`，差别只在汇合方式，调度器读汇合方式决定何时停。
@@ -176,6 +177,4 @@ let fast = race for m in models do ask(m, q)    // 最先成功完成的那一�
 
 ## 待定
 
-- `find`、`race` 的值就是循环变量本身时，要不要允许省掉 `do`（`find for x in xs if x > 9`）。
-- `each` 的写法：`each for x in xs …`（与 `loop` 的循环头逐词对称，现行写法）还是更短的 `each x in xs …`。
 - 原子操作的名字与范围：只收值、一次访问内完成，不收函数（收函数就要在原子区里执行它，等于回调后端）。候选：`compare_and_set(expected, new)`、`set_if_null(v)`、数值的 `fetch_add(n)`。
