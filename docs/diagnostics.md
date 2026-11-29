@@ -15,7 +15,7 @@ prints one entry.
 - **Message, help.** The templates; `{0}`, `{1}`, ... are filled in by the report.
 - **Example.** A program of the test suite that raises the diagnostic, where one is small enough to show.
 
-332 diagnostics: 310 errors, 22 warnings. 14 carry a machine-applicable edit, 318 say why they carry none.
+333 diagnostics: 311 errors, 22 warnings. 14 carry a machine-applicable edit, 319 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -286,6 +286,7 @@ prints one entry.
 | `0x0300021C` | [SemanticDiag::ReadonlyWriteModifier](#readonlywritemodifier) | Error | no |
 | `0x0300021D` | [SemanticDiag::ObservedReadonlyResource](#observedreadonlyresource) | Error | no |
 | `0x0300021E` | [SemanticDiag::IndexAxisOutOfRange](#indexaxisoutofrange) | Error | no |
+| `0x0300021F` | [SemanticDiag::LoweringNotImplemented](#loweringnotimplemented) | Error | no |
 | `0x03100002` | [SemanticDiag::IgnoredSideEffect](#ignoredsideeffect) | Warn | no |
 | `0x03100090` | [SemanticDiag::ExitInUnusedBranch](#exitinunusedbranch) | Warn | no |
 | `0x031000C0` | [SemanticDiag::UnusedFallibleValue](#unusedfalliblevalue) | Warn | no |
@@ -378,10 +379,9 @@ The compiler reached a state it has no code for. This is a defect of the compile
 
 ```camel
 // A floating-point number is not a key type (NaN, and 0.0 == -0.0).
-func main() => int sync {
+func main() sync {
     let m = [(1.5, 1)] as Map<float, int>
     println('never printed')
-    return 0
 }
 ```
 
@@ -410,9 +410,8 @@ No token starts with this character. Outside strings and comments a program cons
 **Example** (`test/cases/compile/check/lexical_error.cml`, run as `camel check --lexical-only --diag-format short test/cases/compile/check/lexical_error.cml`)
 
 ```camel
-func main() => int sync {
+func main() sync {
     let x = 1 $ 2
-    return 0
 }
 ```
 
@@ -443,11 +442,10 @@ A number is decimal digits without a leading zero in its whole part (an integer 
 // `007.5` (compile.precedence.leading_zero_real) and like `077`. The point does not make the
 // leading zero unambiguous, and the token is not read as an octal number either: octal is `0o77`.
 // `0.5` is a number.
-func main() => int sync {
+func main() sync {
     let a = 0.5
     let b = 077.5
     println(a + b)
-    return 0
 }
 ```
 
@@ -539,9 +537,8 @@ A string decodes '\n', '\t', '\r', '\a', '\b', '\f', '\v', '\0', '\\', '\'', '\"
 **Example** (`test/cases/compile/escapes/unknown.cml`, run as `camel test/cases/compile/escapes/unknown.cml`)
 
 ```camel
-func main() => int sync {
+func main() sync {
     println('\q')
-    return 0
 }
 ```
 
@@ -608,9 +605,8 @@ Remove the '{0}', or add the '{1}' it was meant to close.
 // repairs -- remove it, or add the opener it was meant to close -- because only the writer knows
 // which of the two happened.
 
-func main() => int sync {
+func main() sync {
     let x: int = 1)
-    return x
 }
 ```
 
@@ -674,10 +670,9 @@ Statements are separated by a line break or by one ';'. Remove the extra ';'.
 // the one before it is refused where it is written: the parser does not read it as an empty
 // statement, because a reader who wrote it meant one statement, not two.
 
-func main() => int sync {
+func main() sync {
     let x: int = 1;;
     println(x)
-    return 0
 }
 ```
 
@@ -708,12 +703,11 @@ To compare, write '==': if x == 1 then ...
 // almost always a comparison written one `=` short. The parser refuses it at the `=` rather than
 // reading it as an assignment or as `==`, and names the operator to write instead.
 
-func main() => int sync {
+func main() sync {
     let x: int = 1
     if x = 1 then
         println('one')
     end
-    return 0
 }
 ```
 
@@ -740,10 +734,9 @@ Choose another name, for example '{0}_'.
 **Example** (`test/cases/compile/stream/yield_keyword.cml`, run as `camel test/cases/compile/stream/yield_keyword.cml`)
 
 ```camel
-func main() => int sync {
+func main() sync {
     let yield = 1
     println(yield)
-    return 0
 }
 ```
 
@@ -772,8 +765,8 @@ The items of a list (parameters, arguments, elements) are separated by ','.
 ```camel
 func apply(f: (x) => int, x: int) => int { return f(x) }
 
-func main() => int sync {
-    return apply(func (x: int) { x + 1 }, 1)
+func main() sync {
+    apply(func (x: int) { x + 1 }, 1)
 }
 ```
 
@@ -804,9 +797,8 @@ A declaration binds a name to a value: let {0} = <value>, or with a type: let {0
 // nothing to bind. Refused at the name, with both forms that would fix it -- `= <value>` or
 // `: <type> = <value>` -- in the message.
 
-func main() => int sync {
+func main() sync {
     let x
-    return 0
 }
 ```
 
@@ -840,8 +832,7 @@ fact depth(n) match n {
     case _            => 0
 } join max
 
-func main() => int sync {
-    return 0
+func main() sync {
 }
 ```
 
@@ -875,8 +866,7 @@ func bad(x: f32[const 3]) => int {
     return 0
 }
 
-func main() => int sync {
-    return 0
+func main() sync {
 }
 ```
 
@@ -903,9 +893,8 @@ Something opened earlier is not finished: check the last declaration of the file
 **Example** (`test/cases/compile/fstring/bad_expr.cml`, run as `camel test/cases/compile/fstring/bad_expr.cml`)
 
 ```camel
-func main() => int sync {
+func main() sync {
     println(`value: ${1 +}`)
-    return 0
 }
 ```
 
@@ -1002,10 +991,9 @@ A line break ends a statement unless the line is visibly unfinished. To continue
 ```camel
 /// A line that starts with '+' ends the statement of the line above.
 
-func main() => int {
+func main() {
     let x = 1
     + x
-    return 0
 }
 ```
 
@@ -1032,9 +1020,8 @@ Write an expression between '${' and '}': ${value}. For a literal '${' write '\$
 **Example** (`test/cases/compile/fstring/empty_interpolation.cml`, run as `camel test/cases/compile/fstring/empty_interpolation.cml`)
 
 ```camel
-func main() => int sync {
+func main() sync {
     print(`A ${}`)
-    return 0
 }
 ```
 
@@ -1063,8 +1050,7 @@ Write it between the parameters and the body: rule add_zero::<T>(x: T) when is_i
 ```camel
 rule guarded(x: int) { x + 0 => x } when true
 
-func main() => int sync {
-    return 0
+func main() sync {
 }
 ```
 
@@ -1091,11 +1077,10 @@ The right side of '{0}' is a type; write the interval as '(a..b)'.
 **Example** (`test/cases/parse/rulings/stream_type_as_interval.cml`, run as `camel test/cases/parse/rulings/stream_type_as_interval.cml`)
 
 ```camel
-func main() => int sync {
+func main() sync {
     let n = 3
     let r = n as int..5
     println(r)
-    return 0
 }
 ```
 
@@ -1126,11 +1111,11 @@ func ident(x: int) => int {
     return x
 }
 
-func main() => int sync {
+func main() sync {
     let composed: (x: int) => int = ident <> ident
     let written: (x: int) => int = x => ident(ident(x))
     println(composed(3))
-    return written(3)
+    written(3)
 }
 ```
 
@@ -1162,9 +1147,8 @@ In parentheses a list of types is a tuple type, and '(float, float)' is read as 
 
 func g(x: float, y: float) => float sync { return x + y }
 
-func main() => int sync {
+func main() sync {
     let f: (float, float) => float = g
-    return 0
 }
 ```
 
@@ -1225,12 +1209,11 @@ A '>' after a space, at the end of a line, is the comparison operator, and the e
 **Example** (`test/cases/compile/surface/angle_then_name_line.cml`, run as `camel --diag-format short test/cases/compile/surface/angle_then_name_line.cml`)
 
 ```camel
-func main() => int sync {
+func main() sync {
     let total = [1, 2]->reduce<func (acc: int, x: int) => int {
         acc + x
     }, 0>
     total->format<total>->println
-    return 0
 }
 ```
 
@@ -1263,8 +1246,8 @@ func bad(t: (int, int)) => int {
     return static loop acc = 0 for j, F in indices t do acc + t.[j]
 }
 
-func main() => int {
-    return bad((1, 2))
+func main() {
+    bad((1, 2))
 }
 ```
 
@@ -1299,9 +1282,8 @@ func id(x: int) => int {
     return x
 }
 
-func main() => int sync {
+func main() sync {
     println(id(1))
-    return 0
 }
 ```
 
@@ -1335,8 +1317,7 @@ func f(a: thing) => int {
     return 1
 }
 
-func main() => int sync {
-    return 0
+func main() sync {
 }
 ```
 
@@ -1366,9 +1347,8 @@ Avoid using names like '__example__'; choose different identifiers. To overload 
 func __add__(a: int, b: int) => int {
     return 99
 }
-func main() => int sync {
+func main() sync {
     println(1 + 2)
-    return 0
 }
 ```
 
@@ -1401,11 +1381,10 @@ func apply_all(ps: (int, int)[]) => int[] {
     return ps->map<f>
 }
 
-func main() => int sync {
+func main() sync {
     println(apply_all<func ((a, b, c)) {
         a + b + c
     }>([(1, 2)]))
-    return 0
 }
 ```
 
@@ -1432,9 +1411,8 @@ Ensure the literal '{1}' is valid and supported by the language.
 **Example** (`test/cases/compile/literals/int_base_with_exponent.cml`, run as `camel --diag-format short test/cases/compile/literals/int_base_with_exponent.cml`)
 
 ```camel
-func main() => int sync {
+func main() sync {
     println(0b1e5)
-    return 0
 }
 ```
 
@@ -1461,11 +1439,10 @@ Make sure all keys in a dictionary are unique.
 **Example** (`test/cases/compile/semantic/duplicate_struct_field.cml`, run as `camel test/cases/compile/semantic/duplicate_struct_field.cml`)
 
 ```camel
-func main() => int sync {
+func main() sync {
     let s = { x: 1, x: 2 }
     println('never printed')
     println(s)
-    return 0
 }
 ```
 
@@ -1494,8 +1471,7 @@ Remove or rename the duplicated parameter.
 ```camel
 type Two<T, T> = (T, T)
 
-func main() => int sync {
-    return 0
+func main() sync {
 }
 ```
 
@@ -1535,12 +1511,11 @@ func count(t: Tensor) => int {
     return len(t)
 }
 
-func main() => int sync {
+func main() sync {
     let ints: int[3] = [1, 2, 3]
     let floats: f32[2, 3] = ones::<f32>([2, 3])
     println(count(ints))
     println(count(floats))
-    return 0
 }
 ```
 
@@ -1567,9 +1542,8 @@ Make sure the name is declared and in scope.
 **Example** (`test/cases/compile/check/semantic_error.cml`, run as `camel check --diag-format short test/cases/compile/check/semantic_error.cml`)
 
 ```camel
-func main() => int sync {
+func main() sync {
     let x = undefined_name + 1
-    return 0
 }
 ```
 
@@ -1600,9 +1574,8 @@ func pick(n: int) => int {
     return if n > 0 then 1 else 'oops'
 }
 
-func main() => int sync {
+func main() sync {
     println(pick(1))
-    return 0
 }
 ```
 
@@ -1629,11 +1602,10 @@ Ensure the index is within bounds for arrays or refers to a valid field in struc
 **Example** (`test/cases/consistency/faults/tuple_index_static.cml`, run as `camel test/cases/consistency/faults/tuple_index_static.cml ${backend}`)
 
 ```camel
-func main() => int sync {
+func main() sync {
     println('not reached')
     let t = (1, 2, 3)
     println(t.5)
-    return 0
 }
 ```
 
@@ -1660,11 +1632,10 @@ Check the type and ensure it is a tuple or a struct that supports indexing.
 **Example** (`test/cases/compile/bounds/array_member_access.cml`, run as `camel test/cases/compile/bounds/array_member_access.cml`)
 
 ```camel
-func main() => int sync {
+func main() sync {
     let xs = [1, 2, 3]
     println(xs.1)
     println('never printed')
-    return 0
 }
 ```
 
@@ -1699,10 +1670,9 @@ func takes(a: f32[...], b: f32[2, 3]) => int {
     return 0
 }
 
-func main() => int sync {
+func main() sync {
     let s: string[] = ['a']
     println(takes(s, s))
-    return 0
 }
 ```
 
@@ -1739,8 +1709,8 @@ func base(x: int) => int {
     return x
 }
 
-func main() => int sync {
-    return base(1)
+func main() sync {
+    base(1)
 }
 ```
 
@@ -1770,10 +1740,9 @@ Ensure that the value returned from the function matches the type specified in t
 func f() => int {
     return 'abc'
 }
-func main() => int sync {
+func main() sync {
     println('ran')
     println(f())
-    return 0
 }
 ```
 
@@ -1802,11 +1771,10 @@ Ensure the data type matches the {0}'s element type, or convert the data to the 
 ```camel
 type Point = { x: float, y: float }
 
-func main() => int sync {
+func main() sync {
     let n: int = 1
     let p: Point = { x: n, y: 2.0 }
     println(p)
-    return 0
 }
 ```
 
@@ -1840,9 +1808,8 @@ let area = pi * r * r
 let pi = 3.14159
 let r = 2.0
 
-func main() => int sync {
+func main() sync {
     println(area, twice(), offset())
-    return 0
 }
 
 func twice() {
@@ -1884,9 +1851,8 @@ Check that the module exports the name '{0}' or remove the import declaration.
 // `import <name> from <module>`: what does the single name mean?
 import T from lib
 
-func main() => int sync {
+func main() sync {
     println(T::root())
-    return 0
 }
 ```
 
@@ -1918,10 +1884,9 @@ func zero_of::<T>(x: T) => T {
     return z
 }
 
-func main() => int sync {
+func main() sync {
     println(zero_of(5))
     println(zero_of(2.5))
-    return 0
 }
 ```
 
@@ -1949,10 +1914,9 @@ Use types that allow safe conversion, or ensure the conversion is valid. Nothing
 
 ```camel
 // Nothing is converted implicitly: an int is not the float the map holds.
-func main() => int sync {
+func main() sync {
     let m = [('a', 1)] as Map<string, float>
     println('never printed')
-    return 0
 }
 ```
 
@@ -1984,8 +1948,7 @@ Check the file for syntax errors.
 // not later, and not with a pass diagnostic: nothing asked for a pass of it.
 import unparsable_pass
 
-func main() => int sync {
-    return 0
+func main() sync {
 }
 ```
 
@@ -2016,8 +1979,8 @@ Use a valid operator URI in the form protocol:path (e.g. std:add).
 #op('stdadd')
 func add(a: int, b: int) => int
 
-func main() => int sync {
-    return add(1, 2)
+func main() sync {
+    add(1, 2)
 }
 ```
 
@@ -2081,9 +2044,8 @@ The argument kinds match the operator's signature, but their statically known pr
 **Example** (`test/cases/compile/fstring/bad_spec.cml`, run as `camel test/cases/compile/fstring/bad_spec.cml`)
 
 ```camel
-func main() => int sync {
+func main() sync {
     println(`value: ${'text':d}`)
-    return 0
 }
 ```
 
@@ -2114,11 +2076,10 @@ func bump(var x: int) {
     x += 1
 }
 
-func main() => int sync {
+func main() sync {
     let k = 0
     bump(k)
     println(k)
-    return 0
 }
 ```
 
@@ -2151,9 +2112,8 @@ func point() => P {
     return { x: 1, y: 2 }
 }
 
-func main() => int sync {
+func main() sync {
     point().x = 9
-    return 0
 }
 ```
 
@@ -2185,9 +2145,8 @@ func size(m: Map) => int {
     return 0
 }
 
-func main() => int sync {
+func main() sync {
     println('never printed')
-    return 0
 }
 ```
 
@@ -2223,9 +2182,8 @@ func exact(a: f32[2, 3]) => float {
 func f(x: f32[?, 3], n: int) => float {
     return exact(reshape<[n, 3]>(x))
 }
-func main() => int sync {
+func main() sync {
     println(f(reshape<[2, 3]>([1.0, 2.0, 3.0, 4.0, 5.0, 6.0]), 2))
-    return 0
 }
 ```
 
@@ -2260,10 +2218,9 @@ func firstTwo(x: f32[n]) => f32[2] {
     return x
 }
 
-func main() => int sync {
+func main() sync {
     let v: f32[3] = [1.0, 2.0, 3.0]
     println(len(firstTwo(v)))
-    return 0
 }
 ```
 
@@ -2293,9 +2250,8 @@ Two imports that bring the same name with the same parameter types conflict, and
 import { f } from conf_b
 import { f } from conf_c
 
-func main() => int sync {
+func main() sync {
     println(f(1))
-    return 0
 }
 ```
 
@@ -2326,9 +2282,8 @@ func same::<T, T>(a: T, b: T) => T {
     return a
 }
 
-func main() => int sync {
+func main() sync {
     println(same(1, 2))
-    return 0
 }
 ```
 
@@ -2361,8 +2316,7 @@ func f::<T>(p: Tag<T>) => int {
     return 1
 }
 
-func main() => int sync {
-    return 0
+func main() sync {
 }
 ```
 
@@ -2395,10 +2349,9 @@ func total(constas n: int, x: f32[n]) => float {
     return float(sum(x))
 }
 
-func main() => int sync {
+func main() sync {
     // The instance for n = 3 takes a f32[3]; this argument has extent 4.
     println(total(3, ones::<f32>([4])))
-    return 0
 }
 ```
 
@@ -2429,10 +2382,9 @@ func id::<T>(x: T) => T {
     return x
 }
 
-func main() => int sync {
+func main() sync {
     let f = id
     println([1, 2]->map<id>)
-    return 0
 }
 ```
 
@@ -2482,9 +2434,8 @@ func churn::<T>(x: T, k: int) => int {
     else if k == 9 then churn(aC64, k - 1) else churn(aC128, k - 1)
 }
 
-func main() => int sync {
+func main() sync {
     println(churn(0, 3))
-    return 0
 }
 ```
 
@@ -2517,8 +2468,7 @@ func f(p: Pair<int, string>) => int {
     return 1
 }
 
-func main() => int sync {
-    return 0
+func main() sync {
 }
 ```
 
@@ -2554,9 +2504,8 @@ func id::<T>(x: T) => T {
     return x
 }
 
-func main() => int sync {
+func main() sync {
     println(id(1))
-    return 0
 }
 ```
 
@@ -2589,8 +2538,7 @@ func blend::<...A, ...B>(...xs: ...A) => ...{ left: A, right: B } {
     return { left: xs.[0], right: xs.[1] }
 }
 
-func main() => int sync {
-    return 0
+func main() sync {
 }
 ```
 
@@ -2627,13 +2575,12 @@ func over(x: float) => float {
     return x
 }
 
-func main() => int sync {
+func main() sync {
     let c = true
     let fs = [println, inc]
     let t = (over, 1)
     let k = if c then println else inc
     println('never printed')
-    return 0
 }
 ```
 
@@ -2663,9 +2610,8 @@ The type '{0}' marks '{1}' twice.
 func optional::<T>(x: T) => T? {
     return null
 }
-func main() => int sync {
+func main() sync {
     println(optional::<int?>(null))
-    return 0
 }
 ```
 
@@ -2692,11 +2638,10 @@ A value that may be null ('T?') or may have failed ('T!') is opened only by '??'
 **Example** (`test/cases/compile/tagged/err_member.cml`, run as `camel test/cases/compile/tagged/err_member.cml`)
 
 ```camel
-func main() => int sync {
+func main() sync {
     println('never printed')
     let r = parse_int('1')
     println(r.0)
-    return 0
 }
 ```
 
@@ -2723,12 +2668,11 @@ None: choice: the operands carry tags that do not meet; the repair is in what is
 **Example** (`test/cases/compile/tagged/err_wrong_form.cml`, run as `camel test/cases/compile/tagged/err_wrong_form.cml`)
 
 ```camel
-func main() => int sync {
+func main() sync {
     println('never printed')
     let a = 1 as int?
     let b = a !! 7
     println(b)
-    return 0
 }
 ```
 
@@ -2762,8 +2706,8 @@ func f(x: int?) => int {
     }
 }
 
-func main() => int sync {
-    return f(null)
+func main() sync {
+    f(null)
 }
 ```
 
@@ -2793,9 +2737,8 @@ The errors are reported for that module. This one follows from them and goes awa
 /// imports `short`, whose `import..lib` cannot be formed against its one-component name.
 import short
 
-func main() => int sync {
+func main() sync {
     println(short::name())
-    return 0
 }
 ```
 
@@ -2823,10 +2766,9 @@ A key of a Map and an element of a Set must have an order and an equality that c
 
 ```camel
 // A floating-point number is not a key type (NaN, and 0.0 == -0.0).
-func main() => int sync {
+func main() sync {
     let m = [(1.5, 1)] as Map<float, int>
     println('never printed')
-    return 0
 }
 ```
 
@@ -2854,10 +2796,9 @@ A map holds one value per key. In an array computed when the program runs the la
 
 ```camel
 // Two equal constant keys in a literal converted to a map are taken for a mistake.
-func main() => int sync {
+func main() sync {
     let m = [('a', 1), ('b', 2), ('a', 3)] as Map<string, int>
     println('never printed')
-    return 0
 }
 ```
 
@@ -2890,8 +2831,8 @@ func a(n: int) => int {
     }
 }
 
-func main() => int sync {
-    return a(1)
+func main() sync {
+    a(1)
 }
 ```
 
@@ -2918,11 +2859,10 @@ An 'if' without 'else' has no value: its arm may be of any type and what the arm
 **Example** (`test/cases/consistency/if_without_else/as_value_let.cml`, run as `camel --diag-format short test/cases/consistency/if_without_else/as_value_let.cml`)
 
 ```camel
-func main() => int sync {
+func main() sync {
     let debug = true
     let x = if debug then 1
     println(x)
-    return 0
 }
 ```
 
@@ -2949,10 +2889,9 @@ The empty array literal takes its element type from where it stands: a declared 
 **Example** (`test/cases/consistency/entering/err_empty_array_untyped.cml`, run as `camel --diag-format short test/cases/consistency/entering/err_empty_array_untyped.cml`)
 
 ```camel
-func main() => int sync {
+func main() sync {
     let ys = []
     println(ys)
-    return 0
 }
 ```
 
@@ -2979,9 +2918,8 @@ The context arguments <{0}> cannot be bound to '{1}' as a value: {2}.
 **Example** (`test/cases/compile/surface/name_as_value_bound_operator.cml`, run as `camel --diag-format short test/cases/compile/surface/name_as_value_bound_operator.cml`)
 
 ```camel
-func main() => int sync {
+func main() sync {
     println(len<1>)
-    return 0
 }
 ```
 
@@ -3002,15 +2940,14 @@ The source of this list comprehension has type '{0}', which has no elements to t
 **Help**
 
 ```text
-A list comprehension '[e for x in xs if c]' is 'xs->filter<(x) => c>->map<(x) => e>': 'xs' must be an array (or another value 'map' and 'filter' accept), and 'x' has the type of its elements.
+A list comprehension '[e for x in xs if c]' is 'xs->filter<func (x) { c }>->map<func (x) { e }>': 'xs' must be an array (or another value 'map' and 'filter' accept), and 'x' has the type of its elements.
 ```
 
 **Example** (`test/cases/consistency/comprehension/err_not_an_array.cml`, run as `camel --diag-format short test/cases/consistency/comprehension/err_not_an_array.cml`)
 
 ```camel
-func main() => int sync {
+func main() sync {
     println([x + 1 for x in 5])
-    return 0
 }
 ```
 
@@ -3037,11 +2974,10 @@ The {1} side of '{0}' has type '{2}', not 'bool'.
 **Example** (`test/cases/compile/tagged/err_optional_operand.cml`, run as `camel test/cases/compile/tagged/err_optional_operand.cml`)
 
 ```camel
-func main() => int sync {
+func main() sync {
     let o: bool? = true
     let p = o || false
     println(p)
-    return 0
 }
 ```
 
@@ -3073,9 +3009,8 @@ let a = b + 1
 let b = c * 2
 let c = a - 3
 
-func main() => int sync {
+func main() sync {
     println(a)
-    return 0
 }
 ```
 
@@ -3112,9 +3047,8 @@ func walk(n: int) => int sync {
     return rest + count
 }
 
-func main() => int sync {
+func main() sync {
     println(walk(3))
-    return 0
 }
 ```
 
@@ -3147,9 +3081,8 @@ import lib2
 
 using namespace lib::Tools
 using namespace lib2::Tools
-func main() => int sync {
+func main() sync {
     println(inc(1))
-    return 0
 }
 ```
 
@@ -3185,8 +3118,8 @@ func check(a: Json) => int sync {
     return 0
 }
 
-func main() => int sync {
-    return decode('true')->check !! 1
+func main() sync {
+    decode('true')->check !! 1
 }
 ```
 
@@ -3220,8 +3153,8 @@ func f(s: string) => int {
     }
 }
 
-func main() => int sync {
-    return f('a')
+func main() sync {
+    f('a')
 }
 ```
 
@@ -3251,11 +3184,10 @@ The operations of the standard library return new values and leave their argumen
 import { abs } from math
 import { unordered_foreach } from para
 
-func main() => int sync {
+func main() sync {
     unordered_foreach<func (item: int) {
         abs(item)
     }>([-1, 2])
-    return 0
 }
 ```
 
@@ -3288,8 +3220,7 @@ func operator &&(a: M, b: M) => M {
     return a
 }
 
-func main() => int {
-    return 0
+func main() {
 }
 ```
 
@@ -3322,8 +3253,7 @@ func operator +(a: M) => M {
     return a
 }
 
-func main() => int {
-    return 0
+func main() {
 }
 ```
 
@@ -3356,8 +3286,7 @@ func operator +(a: int, b: int) => int {
     return 99
 }
 
-func main() => int {
-    return 0
+func main() {
 }
 ```
 
@@ -3392,10 +3321,9 @@ func scale(x: float) => float {
     return x * 2.0
 }
 
-func main() => int sync {
+func main() sync {
     println(scale(2))
     println('never printed')
-    return 0
 }
 ```
 
@@ -3428,11 +3356,10 @@ A declaration written with a type takes a value of that type; nothing is convert
 // source whose own nesting already gives the shape -- a nested literal, a constant a folded
 // `reshape` names -- is read as the shape the position states. Nothing is reshaped to fit.
 
-func main() => int sync {
+func main() sync {
     let flat: f32[] = [1.0, 2.0, 3.0, 4.0]
     let one = flat as f32[4]
     let b: f32[2, 2] = one
-    return 0
 }
 ```
 
@@ -3461,8 +3388,7 @@ Each of these types needs the next one to be declared first, and the last needs 
 ```camel
 type A = { a: A }
 
-func main() => int {
-    return 0
+func main() {
 }
 ```
 
@@ -3493,8 +3419,7 @@ A line that starts with '@' annotates the function declaration or the block that
 /// replaced it (design principles 7.2 made numeric permissions tags).
 
 @numeric(contract)
-func main() => int {
-    return 0
+func main() {
 }
 ```
 
@@ -3522,10 +3447,9 @@ A loop's 'for x in xs' visits the elements of xs in order (design principles 3.1
 
 ```camel
 // `for` takes the elements of an array, a string, a map or a tensor; an int is none of them.
-func main() => int sync {
+func main() sync {
     let n = loop s = 0 for x in 42 do s + x
     println(n)
-    return 0
 }
 ```
 
@@ -3556,8 +3480,8 @@ func bad(t: { a: int }) => int {
     return static loop acc = 0 for n, F in fields { a: int } do 'not an int'
 }
 
-func main() => int {
-    return bad({ a: 1 })
+func main() {
+    bad({ a: 1 })
 }
 ```
 
@@ -3584,10 +3508,9 @@ The state of a loop has the type of its first value. 'null' and the empty array 
 **Example** (`test/cases/loops/err_untyped_state.cml`, run as `camel --diag-format short test/cases/loops/err_untyped_state.cml`)
 
 ```camel
-func main() => int sync {
+func main() sync {
     let best = loop b = null for x in [1, 2] do x
     println(best)
-    return 0
 }
 ```
 
@@ -3614,10 +3537,9 @@ There is no truth-value conversion: compare explicitly ('n != 0', 'len(s) > 0', 
 **Example** (`test/cases/loops/err_condition.cml`, run as `camel --diag-format short test/cases/loops/err_condition.cml`)
 
 ```camel
-func main() => int sync {
+func main() sync {
     let n = loop s = 3 while s do s - 1
     println(n)
-    return 0
 }
 ```
 
@@ -3648,8 +3570,8 @@ func bad(t: { a: int }) => int {
     return static loop n = 0 for n, F in fields { a: int } do n + 1
 }
 
-func main() => int {
-    return bad({ a: 1 })
+func main() {
+    bad({ a: 1 })
 }
 ```
 
@@ -3890,9 +3812,8 @@ The fields of the variant do not say what the argument is; where the value is us
 /// A variant whose fields do not say the type argument of the enum.
 type Option<T> = enum { Some(T), None }
 
-func main() => int sync {
+func main() sync {
     let x = Option::None
-    return 0
 }
 ```
 
@@ -3996,8 +3917,7 @@ func f(y: Vec<const constas n>) => int {
     return 0
 }
 
-func main() => int {
-    return 0
+func main() {
 }
 ```
 
@@ -4031,8 +3951,7 @@ func bad(x: f32[]) => f32[n] {
     return x
 }
 
-func main() => int sync {
-    return 0
+func main() sync {
 }
 ```
 
@@ -4066,8 +3985,7 @@ func bad(x: f32[n], y: f32[...n]) => int {
     return 0
 }
 
-func main() => int sync {
-    return 0
+func main() sync {
 }
 ```
 
@@ -4102,13 +4020,12 @@ func dot(x: f32[n], y: f32[n]) => f32 {
     return x[0] + y[0]
 }
 
-func main() => int sync {
+func main() sync {
     let v: f32[] = [1.0, 2.0, 3.0]
     let w: f32[] = [4.0, 5.0]
     let a = v as f32[3]
     let b = w as f32[2]
     println(dot(a, b))
-    return 0
 }
 ```
 
@@ -4140,8 +4057,7 @@ func bad(x: f32[-1]) => int {
     return 0
 }
 
-func main() => int sync {
-    return 0
+func main() sync {
 }
 ```
 
@@ -4175,10 +4091,9 @@ func pair_loss() => (float, float) {
     return (x * x, x * 3.0)
 }
 
-func main() => int sync {
+func main() sync {
     let d = grad(pair_loss)<2.0>()
     println(d)
-    return 0
 }
 ```
 
@@ -4209,8 +4124,7 @@ Write the tag where its declaration says it belongs, or add the position to the 
 export tag shape on type
 
 #shape
-func main() => int {
-    return 0
+func main() {
 }
 ```
 
@@ -4239,8 +4153,7 @@ A tag has a space of its own, separate from functions, types and values, and the
 ```camel
 /// A tag that is not declared.
 #nope
-func main() => int {
-    return 0
+func main() {
 }
 ```
 
@@ -4309,8 +4222,8 @@ func f(n: int) => int {
     return 0
 }
 
-func main() => int {
-    return f(1)
+func main() {
+    f(1)
 }
 ```
 
@@ -4344,8 +4257,7 @@ func f(x: { #width(8) a: int }) => int {
     return x.a
 }
 
-func main() => int {
-    return 0
+func main() {
 }
 ```
 
@@ -4380,8 +4292,7 @@ func g() => int {
     return 0
 }
 
-func main() => int {
-    return 0
+func main() {
 }
 ```
 
@@ -4414,8 +4325,7 @@ export tag width(w: int) on type
 #width(1.5)
 type T = { a: int }
 
-func main() => int {
-    return 0
+func main() {
 }
 ```
 
@@ -4482,8 +4392,7 @@ tag fast on nodes
 #fast
 rule r(x: int) { x + 0 => x }
 
-func main() => int {
-    return 0
+func main() {
 }
 ```
 
@@ -4516,8 +4425,7 @@ tag callback(xs: int[]) on type
 #callback(1)
 type T = { x: int }
 
-func main() => int {
-    return 0
+func main() {
 }
 ```
 
@@ -4546,8 +4454,7 @@ A numeric permission (design principles 7.2) and its group and `strict` (7.4) ar
 ```camel
 tag reassociate on func
 
-func main() => int {
-    return 0
+func main() {
 }
 ```
 
@@ -4581,9 +4488,8 @@ func only_composite::<T>(t: T) => int {
     }
 }
 
-func main() => int sync {
+func main() sync {
     println(only_composite(1))
-    return 0
 }
 ```
 
@@ -4617,9 +4523,8 @@ func after_leaf::<T>(t: T) => int {
     }
 }
 
-func main() => int sync {
+func main() sync {
     println(after_leaf(1))
-    return 0
 }
 ```
 
@@ -4653,8 +4558,8 @@ func f::<T>(x: int) => int {
     }
 }
 
-func main() => int sync {
-    return f(1)
+func main() sync {
+    f(1)
 }
 ```
 
@@ -4707,9 +4612,8 @@ func count::<T>(xs: T[], i: int) {
     return if i >= len(xs) then 0 else 1 + count(xs, i + 1)
 }
 
-func main() => int sync {
+func main() sync {
     println(count([1, 2], 0))
-    return 0
 }
 ```
 
@@ -4742,9 +4646,8 @@ func walk(t: int) {
     }
 }
 
-func main() => int {
+func main() {
     walk(1)
-    return 0
 }
 ```
 
@@ -4773,11 +4676,10 @@ A field cannot be taken from '{0}' by a compile-time key.
 ```camel
 import { tree_map } from tree
 
-func main() => int sync {
+func main() sync {
     println(tree_map<func (a: int, b: int) => int {
         a + b
     }>({ block: (1, 2) }, { block: 3 }))
-    return 0
 }
 ```
 
@@ -4808,8 +4710,8 @@ func field(t: { a: int, b: int }) => int {
     return t.['c']
 }
 
-func main() => int {
-    return field({ a: 1, b: 2 })
+func main() {
+    field({ a: 1, b: 2 })
 }
 ```
 
@@ -4840,8 +4742,8 @@ func element(t: (int, int)) => int {
     return t.[2]
 }
 
-func main() => int {
-    return element((1, 2))
+func main() {
+    element((1, 2))
 }
 ```
 
@@ -4872,8 +4774,8 @@ func field(t: { a: int, b: int }, k: string) => int {
     return t.[k]
 }
 
-func main() => int {
-    return field({ a: 1, b: 2 }, 'a')
+func main() {
+    field({ a: 1, b: 2 }, 'a')
 }
 ```
 
@@ -4904,9 +4806,8 @@ func broken(t: { a: int, b: int }) {
     return {static for n, F in fields { a: int, b: int } do {}}
 }
 
-func main() => int sync {
+func main() sync {
     let r = broken({ a: 1, b: 2 })
-    return 0
 }
 ```
 
@@ -4936,8 +4837,7 @@ A body-less declaration is the whole signature of a C++ operator, result include
 /// A body-less declaration is a whole signature, result type included.
 func foo(x: int)
 
-func main() => int {
-    return 0
+func main() {
 }
 ```
 
@@ -4966,8 +4866,8 @@ A body-less declaration stands for an operator of a loaded C++ module. Import th
 ```camel
 import { absent } from missing_module
 
-func main() => int {
-    return absent(1)
+func main() {
+    absent(1)
 }
 ```
 
@@ -4994,12 +4894,11 @@ A lambda takes the type of a parameter it does not write from the function type 
 **Example** (`test/cases/compile/lambda_inference/no_expected.cml`, run as `camel test/cases/compile/lambda_inference/no_expected.cml`)
 
 ```camel
-func main() => int sync {
+func main() sync {
     let g = func (x) {
         x + 1
     }
     println(g(1))
-    return 0
 }
 ```
 
@@ -5034,9 +4933,8 @@ export func pick::<T>(xs: T[], i: int) => T
 #op(':op/idx_arr')
 export func pick::<U>(xs: U[], i: int) => U
 
-func main() => int sync {
+func main() sync {
     println(pick([10, 20, 30], 1))
-    return 0
 }
 ```
 
@@ -5066,10 +4964,9 @@ A module declares only the operators it implements: a body-less declaration stan
 import bytes
 import { to_array } from bytes_tag
 
-func main() => int sync {
+func main() sync {
     let b = bytes::encode('abc')
     println(to_array(b))
-    return 0
 }
 ```
 
@@ -5100,8 +4997,8 @@ func bad(t: { a: int, b: int }) => int {
     return static loop acc = 0 for j in indices t do acc + 1
 }
 
-func main() => int {
-    return bad({ a: 1, b: 2 })
+func main() {
+    bad({ a: 1, b: 2 })
 }
 ```
 
@@ -5132,8 +5029,8 @@ func bad(...ts, x: int) => int {
     return x
 }
 
-func main() => int sync {
-    return bad(1, 2)
+func main() sync {
+    bad(1, 2)
 }
 ```
 
@@ -5164,8 +5061,8 @@ func bad(...ts: int) => int {
     return 0
 }
 
-func main() => int sync {
-    return bad(1)
+func main() sync {
+    bad(1)
 }
 ```
 
@@ -5196,8 +5093,8 @@ func sum(...ts) => int {
     return static loop acc = 0 for j in indices ts do acc + ts.[j]
 }
 
-func main() => int sync {
-    return sum(...(1, 2), 3)
+func main() sync {
+    sum(...(1, 2), 3)
 }
 ```
 
@@ -5228,8 +5125,8 @@ func sum(...ts) => int {
     return static loop acc = 0 for j in indices ts do acc + ts.[j]
 }
 
-func main() => int sync {
-    return sum(...5)
+func main() sync {
+    sum(...5)
 }
 ```
 
@@ -5260,9 +5157,9 @@ func sum(...ts) => int {
     return static loop acc = 0 for j in indices ts do acc + ts.[j]
 }
 
-func main() => int sync {
+func main() sync {
     let f = sum
-    return f(1, 2)
+    f(1, 2)
 }
 ```
 
@@ -5293,8 +5190,8 @@ func first(a: int, ...ts) => int {
     return a
 }
 
-func main() => int sync {
-    return first()
+func main() sync {
+    first()
 }
 ```
 
@@ -5326,9 +5223,8 @@ func bad(constas n) => int {
     return n
 }
 
-func main() => int sync {
+func main() sync {
     println(bad(1))
-    return 0
 }
 ```
 
@@ -5365,9 +5261,8 @@ func use(m: int) => float {
     return total(m, ones::<f32>([3]))
 }
 
-func main() => int sync {
+func main() sync {
     println(use(3))
-    return 0
 }
 ```
 
@@ -5404,10 +5299,9 @@ func apply(f: (x: f32[...]) => float, x: f32[...]) => float {
     return f(x)
 }
 
-func main() => int sync {
+func main() sync {
     // The value must be known where the call is written, so `total` has no function value.
     println(apply(total, ones::<f32>([3])))
-    return 0
 }
 ```
 
@@ -5440,9 +5334,8 @@ func total(constas n: int, x: f32[n]) => float {
     return float(sum(x))
 }
 
-func main() => int sync {
+func main() sync {
     println(total())
-    return 0
 }
 ```
 
@@ -5473,8 +5366,8 @@ func first(...ts) => int {
     return ts
 }
 
-func main() => int sync {
-    return first(1, 2)
+func main() sync {
+    first(1, 2)
 }
 ```
 
@@ -5509,8 +5402,8 @@ func both(x: int) => int {
     return x
 }
 
-func main() => int {
-    return both(1)
+func main() {
+    both(1)
 }
 ```
 
@@ -5542,8 +5435,7 @@ func bad(x: f32[...rest, 3]) => int {
     return 0
 }
 
-func main() => int sync {
-    return 0
+func main() sync {
 }
 ```
 
@@ -5576,8 +5468,8 @@ func f(x: int) => int uses nowhere {
     return x
 }
 
-func main() => int {
-    return f(1)
+func main() {
+    f(1)
 }
 ```
 
@@ -5610,8 +5502,8 @@ func f() => int pure uses fs {
     return 0
 }
 
-func main() => int {
-    return f()
+func main() {
+    f()
 }
 ```
 
@@ -5643,8 +5535,7 @@ A group names resources, or other groups that name resources. Expand them in an 
 resource a = [b]
 resource b = [a]
 
-func main() => int {
-    return 0
+func main() {
 }
 ```
 
@@ -5676,8 +5567,7 @@ A handle is a type with an identity of its own, one resource per value. Write th
 #resource
 type Id = int
 
-func main() => int {
-    return 0
+func main() {
 }
 ```
 
@@ -5709,9 +5599,8 @@ import { read_text } from fs
 #op('fs:exists')
 export func exists(path: string) => bool pure
 
-func main() => int sync {
+func main() sync {
     println(exists('no/such/file'))
-    return 0
 }
 ```
 
@@ -5747,10 +5636,9 @@ This version prints expressions, `let` and `var`, branches, loops, closures, `wi
 // widen it to invent a value that is not there. A printed program cannot say something the source
 // did not, so the refusal is the answer, and the entry pins the node it names.
 
-func main() => int sync {
+func main() sync {
     let c: int? = null
     println(c ?? -1)
-    return 0
 }
 ```
 
@@ -5803,8 +5691,8 @@ func bad(x: int) => int when 1 {
     return x
 }
 
-func main() => int sync {
-    return bad(1)
+func main() sync {
+    bad(1)
 }
 ```
 
@@ -5837,9 +5725,8 @@ func only_int::<T>(x: T) => T when is_integerr::<T>() {
     return x
 }
 
-func main() => int sync {
+func main() sync {
     println(1)
-    return 0
 }
 ```
 
@@ -5870,8 +5757,8 @@ func bad(x: int) => int when x {
     return x
 }
 
-func main() => int sync {
-    return bad(1)
+func main() sync {
+    bad(1)
 }
 ```
 
@@ -5909,8 +5796,8 @@ func bad::<T>(x: int) => int when is_numeric::<T>() {
     return x
 }
 
-func main() => int sync {
-    return bad(1)
+func main() sync {
+    bad(1)
 }
 ```
 
@@ -5939,9 +5826,8 @@ A 'when' that is false makes its declaration inapplicable, not erroneous, and th
 ```camel
 /// `when ...is_array::<A>()` asks every member of the pack: an argument that is not an array makes
 /// the declaration inapplicable, and `zip` has no other.
-func main() => int sync {
+func main() sync {
     println(zip([1, 2], 3))
-    return 0
 }
 ```
 
@@ -5990,16 +5876,16 @@ func redex(x: int) => int {
     return x * 1 + 0
 }
 
-func main() => int sync {
+func main() sync {
     let p = redex
-    return match p->rewrite<[add_zero]> {
+    match p->rewrite<[add_zero]> {
         case error e => sync {
             println('outer error value: ', e.kind)
-            return 1
+            1
         }
         case q => sync {
             println('rewritten')
-            return 0
+            0
         }
     }
 }
@@ -6030,9 +5916,8 @@ typeof {0} has no value type: {1}.
 ```camel
 func nothing() => void {}
 
-func main() => int sync {
+func main() sync {
     static for j, C in fields typeof (nothing()) do println(j)
-    return 0
 }
 ```
 
@@ -6059,9 +5944,8 @@ typeof is written inside the larger type {0}.
 **Example** (`test/cases/compile/static_expansion/typeof_inside_type.cml`, run as `camel test/cases/compile/static_expansion/typeof_inside_type.cml`)
 
 ```camel
-func main() => int sync {
+func main() sync {
     static for j, C in fields typeof (1)[] do println(j)
-    return 0
 }
 ```
 
@@ -6094,9 +5978,8 @@ func build(t: int) {
     return N { static for n, F in fields N do t }
 }
 
-func main() => int sync {
+func main() sync {
     println(build(1))
-    return 0
 }
 ```
 
@@ -6130,9 +6013,8 @@ func build(u: B) {
     return A { static for n, F in fields B do u.[n] }
 }
 
-func main() => int sync {
+func main() sync {
     println(build({ b: 1, c: 2 }))
-    return 0
 }
 ```
 
@@ -6164,8 +6046,8 @@ func f(x: int) => int {
     return x + rounds
 }
 
-func main() => int sync {
-    return f<round: 2>(1)
+func main() sync {
+    f<round: 2>(1)
 }
 ```
 
@@ -6197,8 +6079,8 @@ func f(x: int) => int {
     return x + rounds
 }
 
-func main() => int sync {
-    return f<2, rounds: 3>(1)
+func main() sync {
+    f<2, rounds: 3>(1)
 }
 ```
 
@@ -6230,8 +6112,8 @@ func f(x: int) => int {
     return if strict then x * rounds else x + rounds
 }
 
-func main() => int sync {
-    return f<strict: true>(1)
+func main() sync {
+    f<strict: true>(1)
 }
 ```
 
@@ -6263,8 +6145,8 @@ func f(x: int) => int {
     return x + b
 }
 
-func main() => int sync {
-    return f(1)
+func main() sync {
+    f(1)
 }
 ```
 
@@ -6296,8 +6178,8 @@ func f(x: int) => int {
     return x + rounds
 }
 
-func main() => int sync {
-    return f(1)
+func main() sync {
+    f(1)
 }
 ```
 
@@ -6329,8 +6211,8 @@ func f(x: int) => int {
     return x + b
 }
 
-func main() => int sync {
-    return f(1)
+func main() sync {
+    f(1)
 }
 ```
 
@@ -6357,9 +6239,8 @@ Name the one function the binding is for, or give the 'with' arguments positiona
 **Example** (`test/cases/compile/with_defaults/callee_unknown.cml`, run as `camel test/cases/compile/with_defaults/callee_unknown.cml`)
 
 ```camel
-func main() => int sync {
+func main() sync {
     'a{}'->format<x: 1>->println
-    return 0
 }
 ```
 
@@ -6391,9 +6272,9 @@ func f(x: int) => int {
     return x + rounds
 }
 
-func main() => int sync {
+func main() sync {
     let g = f<rounds: 2>
-    return g(1)
+    g(1)
 }
 ```
 
@@ -6423,9 +6304,8 @@ A condition resolves names where its declaration is written, as a call in its bo
 import predicates
 import unimported_user
 
-func main() => int sync {
+func main() sync {
     println(unimported_user::describe((1, 2)))
-    return 0
 }
 ```
 
@@ -6458,8 +6338,8 @@ func bad(x: int) => int when ready() {
     return x
 }
 
-func main() => int sync {
-    return bad(1)
+func main() sync {
+    bad(1)
 }
 ```
 
@@ -6493,9 +6373,8 @@ func describe::<T>(x: T) => string when is_compound::<T>() {
     return 'compound'
 }
 
-func main() => int sync {
+func main() sync {
     println(describe((1, 2)))
-    return 0
 }
 ```
 
@@ -6530,9 +6409,8 @@ func kind::<T>() => string {
     }
 }
 
-func main() => int sync {
+func main() sync {
     println(kind::<int[]>())
-    return 0
 }
 ```
 
@@ -6572,8 +6450,7 @@ join max
 
 rule bad_arg(x: int, y: int) when capped<y>(x) == 0 { x * y => x }
 
-func main() => int sync {
-    return 0
+func main() sync {
 }
 ```
 
@@ -6607,8 +6484,7 @@ fact sign(v: int): int match v {
 }
 join max
 
-func main() => int sync {
-    return 0
+func main() sync {
 }
 ```
 
@@ -6643,8 +6519,8 @@ func at(t: (int, int, int), n: int) => int {
     return t.[half(n)]
 }
 
-func main() => int {
-    return at((10, 20, 30), 4)
+func main() {
+    at((10, 20, 30), 4)
 }
 ```
 
@@ -6676,9 +6552,9 @@ func reveal(s: string) => string uses var console {
     return s
 }
 
-func main() => int {
+func main() {
     let t = { x: 1 }
-    return t.[reveal('x')]
+    t.[reveal('x')]
 }
 ```
 
@@ -6709,9 +6585,9 @@ func spin(n: int) => int {
     return spin(n + 1)
 }
 
-func main() => int {
+func main() {
     let xs = (1, 2)
-    return xs.[spin(0)]
+    xs.[spin(0)]
 }
 ```
 
@@ -6742,9 +6618,9 @@ func pair() => (int, int) {
     return (1, 2)
 }
 
-func main() => int {
+func main() {
     let t = { x: 1 }
-    return t.[pair()]
+    t.[pair()]
 }
 ```
 
@@ -6778,9 +6654,9 @@ func first_of_list() => int {
     return step(1)
 }
 
-func main() => int {
+func main() {
     let t = (10, 20, 30)
-    return t.[first_of_list()]
+    t.[first_of_list()]
 }
 ```
 
@@ -6811,8 +6687,8 @@ func f(a: int, b: int = 0) => int {
     return a + b
 }
 
-func main() => int sync {
-    return f(1, z: 2)
+func main() sync {
+    f(1, z: 2)
 }
 ```
 
@@ -6843,8 +6719,8 @@ func f(a: int, b: int = 0) => int {
     return a + b
 }
 
-func main() => int sync {
-    return f(1, a: 2)
+func main() sync {
+    f(1, a: 2)
 }
 ```
 
@@ -6875,8 +6751,8 @@ func f(a: int, b: int, c: int = 3) => int {
     return a + b + c
 }
 
-func main() => int sync {
-    return f(1, c: 5)
+func main() sync {
+    f(1, c: 5)
 }
 ```
 
@@ -6903,9 +6779,8 @@ Name one function, or give the arguments positionally.
 **Example** (`test/cases/compile/param_defaults/stdlib_no_place_for_name.cml`, run as `camel test/cases/compile/param_defaults/stdlib_no_place_for_name.cml`)
 
 ```camel
-func main() => int sync {
+func main() sync {
     println(fn: 'printf')
-    return 0
 }
 ```
 
@@ -6936,8 +6811,8 @@ func f(a: int, b: int = 0) => int {
     return a + b
 }
 
-func main() => int sync {
-    return f(a: 1, 2)
+func main() sync {
+    f(a: 1, 2)
 }
 ```
 
@@ -6968,8 +6843,8 @@ func f(a: int, b: int = a) => int {
     return a + b
 }
 
-func main() => int sync {
-    return f(1)
+func main() sync {
+    f(1)
 }
 ```
 
@@ -7000,8 +6875,8 @@ func f(a: int = 'x') => int {
     return a
 }
 
-func main() => int sync {
-    return f()
+func main() sync {
+    f()
 }
 ```
 
@@ -7032,8 +6907,8 @@ func f(a: int = 1, b: int) => int {
     return a + b
 }
 
-func main() => int sync {
-    return f(2, 3)
+func main() sync {
+    f(2, 3)
 }
 ```
 
@@ -7066,9 +6941,9 @@ func entry_name(g: Graph) => string {
     return name(g)
 }
 
-func main() => int {
+func main() {
     let text = entry_name(graph_of(main))
-    return len(text)
+    len(text)
 }
 ```
 
@@ -7095,9 +6970,9 @@ Write a value of the parameter's type; an integer may be given where a float is 
 **Example** (`test/cases/modules/graph_pass/tiny.cml`, run as `camel test/cases/modules/graph_pass/tiny.cml params::report label='x' n=1.5 std::nvm`)
 
 ```camel
-func main() => int sync {
+func main() sync {
     println(21 * 2)
-    return 0
+    0
 }
 ```
 
@@ -7128,8 +7003,7 @@ The body-less declaration '{0}' cannot carry '#impl({1})': it has no Camel body.
 #impl(add_kernel)
 func add_kernel(a: int, b: int) => int
 
-func main() => int sync {
-    return 0
+func main() sync {
 }
 ```
 
@@ -7161,8 +7035,8 @@ func add(a: int, b: int) => int {
     return a + b
 }
 
-func main() => int sync {
-    return add(1, 2)
+func main() sync {
+    add(1, 2)
 }
 ```
 
@@ -7196,8 +7070,8 @@ func first(xs: int[], i: int) => int {
     return xs[i]
 }
 
-func main() => int sync {
-    return first([1, 2, 3], 0)
+func main() sync {
+    first([1, 2, 3], 0)
 }
 ```
 
@@ -7232,8 +7106,7 @@ func add(a: float, b: float) => float {
     return a + b
 }
 
-func main() => int sync {
-    return 0
+func main() sync {
 }
 ```
 
@@ -7269,8 +7142,8 @@ func add(a: int, b: int) => int {
     return a - (0 - b)
 }
 
-func main() => int sync {
-    return add(1, 2)
+func main() sync {
+    add(1, 2)
 }
 ```
 
@@ -7307,8 +7180,7 @@ export func apply(p: () => int) => (() => int)! {
     return p->rewrite<rules>
 }
 
-func main() => int sync {
-    return 0
+func main() sync {
 }
 ```
 
@@ -7348,9 +7220,8 @@ func scaled(x: int) => int {
     return x * 2
 }
 
-func main() => int sync {
+func main() sync {
     println(scaled(21))
-    return 0
 }
 ```
 
@@ -7377,9 +7248,8 @@ Give every overload the same parameter names at the same positions, or give the 
 **Example** (`test/cases/compile/param_defaults/stdlib_group_names_differ.cml`, run as `camel test/cases/compile/param_defaults/stdlib_group_names_differ.cml`)
 
 ```camel
-func main() => int sync {
+func main() sync {
     println([1, 2, 3]->contains<value: 2>)
-    return 0
 }
 ```
 
@@ -7431,11 +7301,10 @@ func combine::<T>(a: T, b: T) => T {
     return a * b
 }
 
-func main() => int sync {
+func main() sync {
     let x: i32 = 19
     let y: i32 = 23
     println(combine(x, y))
-    return 0
 }
 ```
 
@@ -7456,7 +7325,7 @@ None: choice: the repair is a decision only the writer can make
 **Help**
 
 ```text
-`..` is the interval `a..b` (design principles 4.2): the integers from 'a' to 'b - 1' as the array 'int[]', left closed and right open, as the slice 't[a..b]' is, and its two operands must be two `int`s. `<>` is the composition `f <> g`: the lambda `(x) => g(f(x))`, so 'f' is unary and 'g' takes what 'f' returns, and its two operands must be functions. Nothing else is composed or bounded, so `1 <> 2` is refused where `1..2` is an interval.
+`..` is the interval `a..b` (design principles 4.2): the integers from 'a' to 'b - 1' as the array 'int[]', left closed and right open, as the slice 't[a..b]' is, and its two operands must be two `int`s. `<>` is the composition `f <> g`: the lambda `func (x) { g(f(x)) }`, so 'f' is unary and 'g' takes what 'f' returns, and its two operands must be functions. Nothing else is composed or bounded, so `1 <> 2` is refused where `1..2` is an interval.
 ```
 
 **Example** (`test/cases/compile/stream/comp_operand_mismatch.cml`, run as `camel test/cases/compile/stream/comp_operand_mismatch.cml`)
@@ -7465,10 +7334,9 @@ None: choice: the repair is a decision only the writer can make
 // A text is not an integer, and `..` is the interval of two integers (design principles 4.2), so
 // the compiler refuses the two ends and names what it does take.
 
-func main() => int sync {
+func main() sync {
     let xs = 'a' .. 'b'
     println(xs)
-    return 0
 }
 ```
 
@@ -7489,7 +7357,7 @@ None: choice: the repair is a decision only the writer can make
 **Help**
 
 ```text
-The composition `f <> g` is the lambda `(x) => g(f(x))` (design principles 4.2): 'f' takes the one argument the composed function takes, and 'g' takes the result of 'f'. Write the lambda with the parameters you mean.
+The composition `f <> g` is the lambda `func (x) { g(f(x)) }` (design principles 4.2): 'f' takes the one argument the composed function takes, and 'g' takes the result of 'f'. Write the lambda with the parameters you mean.
 ```
 
 **Example** (`test/cases/compile/stream/comp_operand_not_unary.cml`, run as `camel test/cases/compile/stream/comp_operand_not_unary.cml`)
@@ -7505,10 +7373,9 @@ func inc(x: int) => int {
     return x + 1
 }
 
-func main() => int sync {
+func main() sync {
     let g = add2 <> inc
     println(g(3))
-    return 0
 }
 ```
 
@@ -7535,10 +7402,9 @@ A stream is read one element at a time and is done when it ends. Write the strea
 **Example** (`test/cases/compile/stream/type_in_container.cml`, run as `camel test/cases/compile/stream/type_in_container.cml`)
 
 ```camel
-func main() => int sync {
+func main() sync {
     let s: int..[3] = [1, 2, 3]
     println(0)
-    return 0
 }
 ```
 
@@ -7559,7 +7425,7 @@ None: choice: which instance the operand stands for is the writer's to say, and 
 **Help**
 
 ```text
-The name of a generic function stands for no one function until a position fixes its types (design principles 5.5). The composition `f <> g` is the lambda `(x) => g(f(x))` (design principles 4.2), and the type the whole expression is expected to have is what gives that lambda its parameter type and instantiates what it calls: `let h: (x: int) => int = ident <> ident` composes `ident::<int>`, as `(x) => ident(ident(x))` does under the same type. With no expected function type, write the instance each operand is: `ident::<int> <> ident::<int>`. Only a name that is generic is refused here; an operand of a type the construct cannot take stays CompOperandMismatch.
+The name of a generic function stands for no one function until a position fixes its types (design principles 5.5). The composition `f <> g` is the lambda `func (x) { g(f(x)) }` (design principles 4.2), and the type the whole expression is expected to have is what gives that lambda its parameter type and instantiates what it calls: `let h: (x: int) => int = ident <> ident` composes `ident::<int>`, as `func (x) { ident(ident(x)) }` does under the same type. With no expected function type, write the instance each operand is: `ident::<int> <> ident::<int>`. Only a name that is generic is refused here; an operand of a type the construct cannot take stays CompOperandMismatch.
 ```
 
 **Example** (`test/cases/compile/stream/comp_operand_generic.cml`, run as `camel test/cases/compile/stream/comp_operand_generic.cml`)
@@ -7576,10 +7442,9 @@ func ident::<T>(x: T) => T {
     return x
 }
 
-func main() => int sync {
+func main() sync {
     let composed = ident <> ident
     println(composed(4))
-    return 0
 }
 ```
 
@@ -7628,8 +7493,8 @@ func twice(s: int..) => int {
     return first + firstOf(s())
 }
 
-func main() => int sync {
-    return twice(count(3))
+func main() sync {
+    twice(count(3))
 }
 ```
 
@@ -7660,8 +7525,8 @@ func sum() => int {
     return static loop acc = 0 for i in range(0, 9, 0) do acc + i
 }
 
-func main() => int {
-    return sum()
+func main() {
+    sum()
 }
 ```
 
@@ -7736,9 +7601,8 @@ func shifted(a: int) => int {
     return a + 1
 }
 
-func main() => int sync {
+func main() sync {
     println(shifted(41))
-    return 0
 }
 ```
 
@@ -7765,11 +7629,10 @@ A slice takes every step-th element from its start, so the step decides which el
 **Example** (`test/cases/linear/faults/subscript_step_zero_const.cml`, run as `camel test/cases/linear/faults/subscript_step_zero_const.cml`)
 
 ```camel
-func main() => int sync {
+func main() sync {
     let xs = [1, 2, 3, 4, 5, 6]
     println(xs[range(0, 6, 0)])
     println('not reached')
-    return 0
 }
 ```
 
@@ -7806,9 +7669,8 @@ func read(b: Box) => int {
     return static loop acc = 0 for n, F, tags in fields Box do acc + 1
 }
 
-func main() => int sync {
+func main() sync {
     println(read({ marked: 3 }))
-    return 0
 }
 ```
 
@@ -7854,9 +7716,8 @@ func read(b: Box) => int {
     })
 }
 
-func main() => int sync {
+func main() sync {
     println(read({ scaled: 1, plain: 2 }))
-    return 0
 }
 ```
 
@@ -7887,9 +7748,8 @@ func grow::<T>(x: T, n: int) => int {
     return if n <= 0 then 0 else grow([x], n - 1)
 }
 
-func main() => int sync {
+func main() sync {
     println(grow(1, 3))
-    return 0
 }
 ```
 
@@ -7937,8 +7797,8 @@ func twice(s: int..) => int {
     return loop acc = 0 while acc < 2 do acc + firstOf(s())
 }
 
-func main() => int sync {
-    return twice(count(3))
+func main() sync {
+    twice(count(3))
 }
 ```
 
@@ -7969,9 +7829,9 @@ func pick(flag: bool, whole: int[], real: f32[]) => int[] {
     return if flag then whole else real
 }
 
-func main() => int sync {
+func main() sync {
     let picked = pick(true, [1, 2, 3] as int[], [f32(1.0), f32(2.0), f32(3.0)])
-    return if picked[0] > 0 then 0 else 1
+    if picked[0] > 0 then 0 else 1
 }
 ```
 
@@ -8014,9 +7874,9 @@ func total(s: int..) => int {
     return loop acc = 0 for x in s do acc + x
 }
 
-func main() => int sync {
+func main() sync {
     let (left, right) = stream::tee<0>(count(3))
-    return total(left) + total(right)
+    total(left) + total(right)
 }
 ```
 
@@ -8053,8 +7913,7 @@ func apply(p: () => int, tile: int) => (() => int)! {
     return p->rewrite<[add_tile<tile>]>
 }
 
-func main() => int sync {
-    return 0
+func main() sync {
 }
 ```
 
@@ -8089,9 +7948,8 @@ func twice(x: int) => int {
     return x * 2
 }
 
-func main() => int sync {
+func main() sync {
     println(applyPure(twice))
-    return 0
 }
 ```
 
@@ -8120,8 +7978,7 @@ A type may reach itself indirectly, through an array, a map, a set or an enum (d
 ```camel
 type Node = { children: Map<int, Node> }
 
-func main() => int {
-    return 0
+func main() {
 }
 ```
 
@@ -8154,8 +8011,7 @@ func take(s: enum { Dot }) => int {
     return 0
 }
 
-func main() => int {
-    return 0
+func main() {
 }
 ```
 
@@ -8186,9 +8042,9 @@ func bad(t: (int, int)) => { a: int, b: int } {
     return {static for j in indices t do t.[j]}
 }
 
-func main() => int {
+func main() {
     let v = bad((1, 2))
-    return v.a
+    v.a
 }
 ```
 
@@ -8222,10 +8078,9 @@ func f(n: int) => int {
     }
 }
 
-func main() => int sync {
+func main() sync {
     println('never printed')
     println(f(1))
-    return 0
 }
 ```
 
@@ -8254,9 +8109,8 @@ A variable takes its type from where it stands, and an empty literal states no e
 ```camel
 import { show } from tensor
 
-func main() => int sync {
+func main() sync {
     show([])
-    return 0
 }
 ```
 
@@ -8291,8 +8145,7 @@ fact one: int match v {
 }
 join max
 
-func main() => int sync {
-    return 0
+func main() sync {
 }
 ```
 
@@ -8327,8 +8180,7 @@ fact one(v: int): int match v {
 }
 join max
 
-func main() => int sync {
-    return 0
+func main() sync {
 }
 ```
 
@@ -8362,8 +8214,7 @@ fact sign(v: int): int match v {
     case _ => 0
 }
 
-func main() => int sync {
-    return 0
+func main() sync {
 }
 ```
 
@@ -8415,10 +8266,9 @@ func read() => () => int {
     }
 }
 
-func main() => int sync {
+func main() sync {
     let take = read()
     println(take())
-    return 0
 }
 ```
 
@@ -8449,8 +8299,7 @@ import { mean } from array // loads the C++ module `math`: a file named `math` i
 
 export let tau: float
 
-func main() => int sync {
-    return 0
+func main() sync {
 }
 ```
 
@@ -8481,8 +8330,7 @@ import { mean } from array // loads the C++ module `math`: a file named `math` i
 
 export let inf: int
 
-func main() => int sync {
-    return 0
+func main() sync {
 }
 ```
 
@@ -8511,8 +8359,7 @@ A type written without '=' (`export type Graph`, `export type Txn<F>`) is the on
 ```camel
 export type Nope
 
-func main() => int sync {
-    return 0
+func main() sync {
 }
 ```
 
@@ -8551,8 +8398,7 @@ func f(x: Mix<Weighted>) => int {
     return 0
 }
 
-func main() => int sync {
-    return 0
+func main() sync {
 }
 ```
 
@@ -8594,9 +8440,9 @@ func run(x: f32[8]) => int {
     return 0
 }
 
-func main() => int sync {
+func main() sync {
     let x: f32[8] = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0]
-    return run(x as f32[8])
+    run(x as f32[8])
 }
 ```
 
@@ -8627,10 +8473,9 @@ func count(var w: f32[...], v: f32) => int {
     return len(w)
 }
 
-func main() => int sync {
+func main() sync {
     var a: f32[] = [1.0, 2.0, 3.0]
     println(count(a, 0.0))
-    return 0
 }
 ```
 
@@ -8664,9 +8509,8 @@ func g() => int sync {
     return 1
 }
 
-func main() => int sync {
+func main() sync {
     println(g())
-    return 0
 }
 ```
 
@@ -8705,8 +8549,7 @@ func label(x: int) => int {
     return x
 }
 
-func main() => int sync {
-    return 0
+func main() sync {
 }
 ```
 
@@ -8739,9 +8582,8 @@ A tag is a compile-time fact attached to a declaration or to the nodes of a regi
 
 tag label(x: int) on func
 
-func main() => int sync {
+func main() sync {
     let f = label
-    return 0
 }
 ```
 
@@ -8774,9 +8616,8 @@ rule id_rule(x: float) { x => func (dx: float) {
     dx
 } }
 
-func main() => int sync {
+func main() sync {
     println(1)
-    return 0
 }
 ```
 
@@ -8813,9 +8654,8 @@ rule second_rule(x: float, w: float) { x + w => func (dx: float, dw: float) {
     dw
 } }
 
-func main() => int sync {
+func main() sync {
     println(1)
-    return 0
 }
 ```
 
@@ -8846,9 +8686,8 @@ func g() sync {
     yield 1
 }
 
-func main() => int sync {
+func main() sync {
     g()
-    return 0
 }
 ```
 
@@ -8882,10 +8721,9 @@ func f(x: float) => float {
     return x * 2.0
 }
 
-func main() => int sync {
+func main() sync {
     let xs: float[3] = [1.0, 2.0, 3.0]
     println(vmap(f)(xs))
-    return 0
 }
 ```
 
@@ -8918,8 +8756,7 @@ func g() => int.. sync {
     }
 }
 
-func main() => int sync {
-    return 0
+func main() sync {
 }
 ```
 
@@ -8959,10 +8796,9 @@ func loss(x: float) => float {
     return w * x + w * x
 }
 
-func main() => int sync {
+func main() sync {
     let step = loss->cse
     println(step<2.0>(3.0))
-    return 0
 }
 ```
 
@@ -8996,9 +8832,8 @@ func g(x: float) => float {
     return x
 }
 
-func main() => int sync {
+func main() sync {
     println(g<1.0>(2.5))
-    return 0
 }
 ```
 
@@ -9046,10 +8881,9 @@ Every extent of the type has to be a number written in it: `float[2, 3]` answers
 // reading of the extents.
 import rulesets.transpose
 
-func main() => int sync {
+func main() sync {
     let extents: int[] = extent_of::<float[]>()
     println(extents)
-    return 0
 }
 ```
 
@@ -9081,10 +8915,9 @@ func bump(var acc: int) => int uses var acc sync {
     return acc
 }
 
-func main() => int sync {
+func main() sync {
     var acc = 0
     println(bump(acc))
-    return 0
 }
 ```
 
@@ -9113,12 +8946,11 @@ A reference is a box reclaimed by counting the handles that point at it: the las
 ```camel
 import state
 
-func main() => int sync {
+func main() sync {
     let inner = state::ref(1)
     let outer = state::ref(inner)
     let back = state::get(outer)
     println(state::get(back))
-    return 0
 }
 ```
 
@@ -9166,10 +8998,9 @@ func wide(x: int) => int sync {
     return x + 3
 }
 
-func main() => int sync {
+func main() sync {
     let h = pick(true)
     println(h(1))
-    return 0
 }
 ```
 
@@ -9206,9 +9037,8 @@ func make(x: int) => int {
     a
 }
 
-func main() => int sync {
+func main() sync {
     println(make(3))
-    return 0
 }
 ```
 
@@ -9235,14 +9065,13 @@ The closure holds the value `{0}` had when it was made, so this assignment canno
 **Example** (`test/cases/compile/var_closure/err_captured_var_written_after_the_closure.cml`, run as `camel test/cases/compile/var_closure/err_captured_var_written_after_the_closure.cml`)
 
 ```camel
-func main() => int sync {
+func main() sync {
     var x = 1
     let g = func () {
         x
     }
     x = 2
     println(g())
-    return 0
 }
 ```
 
@@ -9273,14 +9102,13 @@ func bump(var p: int) => void {
     p = p + 10
 }
 
-func main() => int sync {
+func main() sync {
     var x = 1
     let g = func () {
         x
     }
     bump(x)
     println(g())
-    return 0
 }
 ```
 
@@ -9315,10 +9143,9 @@ func add(x: int) => int sync {
     return acc
 }
 
-func main() => int sync {
+func main() sync {
     let g = add<total>
     println(g(1), total)
-    return 0
 }
 ```
 
@@ -9356,9 +9183,8 @@ func twice(f: int) => int uses var graph {
     return f * 2
 }
 
-func main() => int {
+func main() {
     println(twice(21))
-    return 0
 }
 ```
 
@@ -9467,9 +9293,8 @@ The resource '{0}' is declared both 'unordered' and 'overwriting'.
 
 resource cell_v unordered overwriting
 
-func main() => int {
+func main() {
     println(42)
-    return 0
 }
 ```
 
@@ -9504,9 +9329,8 @@ The resource '{0}' is declared 'readonly' and '{1}'.
 
 resource geometry readonly idempotent
 
-func main() => int {
+func main() {
     println(42)
-    return 0
 }
 ```
 
@@ -9540,9 +9364,8 @@ An `observed` resource is written so a person watching the run sees the value; a
 
 resource trace observed readonly
 
-func main() => int {
+func main() {
     println(42)
-    return 0
 }
 ```
 
@@ -9576,6 +9399,38 @@ func main() => int sync {
     let xs: float[3] = [1.0, 2.0, 3.0]
     let y = xs[[1], 0]
     return 0
+}
+```
+
+### LoweringNotImplemented
+
+`0x0300021F` · Error · `SemanticDiag::LoweringNotImplemented`
+
+**Fix**
+
+None: choice: which lowering to run is the writer's decision
+
+**Message**
+
+```text
+--lowering ssa does not handle {0} yet: {1}.
+```
+
+**Help**
+
+```text
+A `var` at the top level of a module is the module's resource -- the value its own functions and the modules that import it read and write -- and a `var` written through one of its places keeps a cell for the same reason: the write needs somewhere to land, and a value is not such a place. The default lowering, `--lowering legacy`, builds both; this one has no answer for the shape yet, so it stops instead of building it another way behind the reader's back.
+```
+
+**Example** (`test/cases/linear/toplevel_var/exported.cml`, run as `camel --lowering ssa test/cases/linear/toplevel_var/exported.cml std::nvm`)
+
+```camel
+import { count, bump } from counter_lib
+
+func main() sync {
+    println(bump(), bump(), count)
+    count = 10
+    println(bump(), count)
 }
 ```
 
@@ -9615,9 +9470,8 @@ func add(x: int) => int {
     return counter
 }
 
-func main() => int sync {
+func main() sync {
     println(add(3))
-    return 0
 }
 ```
 
@@ -9686,10 +9540,9 @@ func check_same(a: int, b: int) => bool! {
     return if a == b then true else error('Mismatch', 'not the same')
 }
 
-func main() => int sync {
+func main() sync {
     check_same(1, 2)
     println('done')
-    return 0
 }
 ```
 
@@ -9718,12 +9571,11 @@ Only a value of type 'T?' can be null. In the arm of 'if x != null' the name 'x'
 ```camel
 // A value that cannot be null may be compared with `null`: the result is fixed, and the
 // compiler warns (design principles 3.8).
-func main() => int sync {
+func main() sync {
     let a = 1
     println(a == null) // line 5: warned, always false
     println(null != a) // line 6: warned, always true
     println(a + 1 == null) // line 7: warned, a value that is not a name
-    return 0
 }
 ```
 
@@ -9750,11 +9602,10 @@ Only a value of type 'T?' can be null. A plain value cannot be null, and in the 
 **Example** (`test/cases/compile/tagged/err_plain_left.cml`, run as `camel test/cases/compile/tagged/err_plain_left.cml`)
 
 ```camel
-func main() => int sync {
+func main() sync {
     let a = 1
     let b = a ?? 7
     println(b)
-    return 0
 }
 ```
 
@@ -9911,9 +9762,8 @@ func f(x: int) => int {
     return x
 }
 
-func main() => int {
+func main() {
     println(f(1))
-    return 0
 }
 ```
 
@@ -9945,9 +9795,8 @@ func first(x: f32[n]) => f32 {
     return x[0]
 }
 
-func main() => int sync {
+func main() sync {
     println(first([1.0, 2.0]))
-    return 0
 }
 ```
 
@@ -9978,9 +9827,8 @@ func show::<T>(x: int) => string {
     return 'x'
 }
 
-func main() => int sync {
+func main() sync {
     println(show(1))
-    return 0
 }
 ```
 
@@ -10048,9 +9896,8 @@ func f(x: int) => int {
     return x + 1
 }
 
-func main() => int sync {
+func main() sync {
     println(f(1))
-    return 0
 }
 ```
 
@@ -10108,11 +9955,11 @@ An assignment stores a value for whatever reads the variable afterwards, and not
 **Example** (`test/cases/compile/var/unused_assigned_value.cml`, run as `camel test/cases/compile/var/unused_assigned_value.cml std::nvm`)
 
 ```camel
-func main() => int {
+func main() {
     var x = 0
     let y = x
     x = 1
-    return println(y)
+    println(y)
 }
 ```
 
@@ -10160,10 +10007,9 @@ func beside_map() => float {
     return m->get_or<1, 0.0> * x
 }
 
-func main() => int sync {
+func main() sync {
     println(grad(beside_map)<3.0>())
     println(grad(through_map)<3.0>())
-    return 0
 }
 ```
 
@@ -10194,12 +10040,11 @@ func risky(d: int) => int {
     return 100 / d
 }
 
-func main() => int sync {
+func main() sync {
     println(attempt(risky)(0) !! -1)
     println(attempt(risky)(4) !! -1)
     println(risky(0))
     println('not reached')
-    return 0
 }
 ```
 
@@ -10234,8 +10079,8 @@ func f(n: int) => int {
     }
 }
 
-func main() => int sync {
-    return f(1)
+func main() sync {
+    f(1)
 }
 ```
 
@@ -10268,12 +10113,11 @@ func depth(n: int) => int {
     return if n == 0 then 0 else 1 + depth(n - 1)
 }
 
-func main() => int sync {
+func main() sync {
     let n = int(get_env('N') ?? '')
     println('start')
     println(depth(n))
     println('done')
-    return 0
 }
 ```
 
@@ -10314,12 +10158,11 @@ func toShape::<T>(t: T[...], s: int[]) => T[...] {
     return reshape<s>(t)
 }
 
-func main() => int sync {
+func main() sync {
     let no: int[] = []
     let s = toShape(zeros::<f32>([2]), no)
     let n = loop c = 0 for x in s do c + 1
     println(n)
-    return 0
 }
 ```
 
@@ -10350,9 +10193,8 @@ func div(a: int, b: int) => int {
     return a / b
 }
 
-func main() => int sync {
+func main() sync {
     println(div(1, 0))
-    return 0
 }
 ```
 
@@ -10382,9 +10224,9 @@ A translation pass only translates the graph the preceding passes left. Run the 
 // A pure `main` that goes through a set: what the translation passes (std::cpp,
 // onnx::export_model) are asked to translate and must refuse with a position.
 
-func main() => int {
+func main() {
     let s = [3, 1, 2, 3] as Set<int>
-    return len(s)
+    len(s)
 }
 ```
 
@@ -10418,10 +10260,9 @@ func twice(x: int) => int {
     return x + x
 }
 
-func main() => int sync {
+func main() sync {
     println('main start')
     println(twice(21))
-    return 0
 }
 ```
 
@@ -10477,7 +10318,7 @@ func bump(var t: int) => int sync {
     return t
 }
 
-func main() => int sync {
+func main() sync {
     let s: Stream = { id: 7 }
     consume(s)
     consume(s)
@@ -10488,7 +10329,6 @@ func main() => int sync {
     bump(cell)
     println(s.id)
     println(cell)
-    return 0
 }
 ```
 
@@ -10534,10 +10374,9 @@ func beside_map() => float {
     return m->get_or<1, 0.0> * x
 }
 
-func main() => int sync {
+func main() sync {
     println(grad(beside_map)<3.0>())
     println(grad(through_map)<3.0>())
-    return 0
 }
 ```
 
@@ -10593,7 +10432,7 @@ func bump(var t: int) => int sync {
     return t
 }
 
-func main() => int sync {
+func main() sync {
     let s: Stream = { id: 7 }
     consume(s)
     consume(s)
@@ -10604,7 +10443,6 @@ func main() => int sync {
     bump(cell)
     println(s.id)
     println(cell)
-    return 0
 }
 ```
 
@@ -10746,7 +10584,7 @@ func bump(var t: int) => int sync {
     return t
 }
 
-func main() => int sync {
+func main() sync {
     let s: Stream = { id: 7 }
     consume(s)
     consume(s)
@@ -10757,7 +10595,6 @@ func main() => int sync {
     bump(cell)
     println(s.id)
     println(cell)
-    return 0
 }
 ```
 
@@ -10788,10 +10625,9 @@ The graph, permanent and meta spaces hold the compiled program (its runtime grap
 // are the two bounds walked, so two million rounds run where an `int[]` of the same interval does
 // not fit the heap cap the plan sets (`int64` x 2,000,000 is 16 MB, the cap is 8).
 
-func main() => int sync {
+func main() sync {
     let n = 2000000
     println(loop acc = 0 for i in 0 .. n do acc + 1)
-    return 0
 }
 ```
 
@@ -10822,11 +10658,10 @@ func conv(s: string) => int {
     return int(s)
 }
 
-func main() => int sync {
+func main() sync {
     println(conv('12'))
     println(conv('12abc'))
     println('not reached')
-    return 0
 }
 ```
 
@@ -10887,13 +10722,12 @@ Convert the value to a supported type before the call.
 import { conv2d } from nn
 import { reshape, sum } from tensor
 
-func main() => int sync {
+func main() sync {
     let x = reshape<[1, 1, 2, 2]>([1, 2, 3, 4])
     let kernel = reshape<[1, 1, 1, 1]>([1])
     let bias = reshape<[1]>([0])
     let y = conv2d<1, 0>(x, kernel, bias)
     println(sum(y))
-    return 0
 }
 ```
 
@@ -10969,11 +10803,10 @@ func counted(k: int) => int[] {
     return range(0, 10, k)
 }
 
-func main() => int sync {
+func main() sync {
     println(counted(3))
     println(counted(-3))
     println(counted(0))
-    return 0
 }
 ```
 
@@ -11061,10 +10894,9 @@ func loss() => float {
     return pick(xs, 1)
 }
 
-func main() => int sync {
+func main() sync {
     let g = grad(loss)<[1.0, 2.0, 3.0]>()
     'refuse_gradient_element_type_rule grad={}'->format<g>->println
-    return 0
 }
 ```
 
@@ -11098,7 +10930,7 @@ func mul(a: float, b: float) => float {
     return a * b
 }
 
-func main() => int sync {
+func main() sync {
     let inf = mul(1.0e308, 10.0)
     println('before')
     println(conv(9.0e18))
@@ -11107,7 +10939,6 @@ func main() => int sync {
     println(conv(inf))
     println(conv(inf - inf))
     println('not reached')
-    return 0
 }
 ```
 
@@ -11175,12 +11006,11 @@ func head(xs: int[], n: int) => int[] {
     return xs[0..n]
 }
 
-func main() => int sync {
+func main() sync {
     let xs = [10, 20, 30]
     println(head(xs, 2))
     println(head(xs, 7))
     println('not reached')
-    return 0
 }
 ```
 
@@ -11207,9 +11037,9 @@ A pass is written on the pipeline as its name followed by its parameters as key=
 **Example** (`test/cases/modules/graph_pass/tiny.cml`, run as `camel test/cases/modules/graph_pass/tiny.cml unparsable_pass::run std::nvm`)
 
 ```camel
-func main() => int sync {
+func main() sync {
     println(21 * 2)
-    return 0
+    0
 }
 ```
 
@@ -11243,9 +11073,8 @@ func f(a: int, b: int) => int {
     return p * q + r
 }
 
-func main() => int sync {
+func main() sync {
     println(f(2, 3))
-    return 0
 }
 ```
 
@@ -11291,14 +11120,13 @@ func pair(a: float, b: float) => (float, float) {
     return (a + b, a * b)
 }
 
-func main() => int sync {
+func main() sync {
     println(available())
     println(download(run_preferred_resident<add>((2.0, 3.0))))
     println(download(run_preferred_resident<effect>(4.0)))
     println(download(run_preferred_resident<nested>((2.0, 3.0))))
     let p = download(run_preferred_resident<pair>((2.0, 3.0)))
     println(p.0, p.1)
-    return 0
 }
 ```
 
@@ -11325,9 +11153,9 @@ A pass of a module is one of the passes its `.cml` file declares — `export fun
 **Example** (`test/cases/modules/graph_pass/tiny.cml`, run as `camel test/cases/modules/graph_pass/tiny.cml identity::nosuch std::nvm`)
 
 ```camel
-func main() => int sync {
+func main() sync {
     println(21 * 2)
-    return 0
+    0
 }
 ```
 
@@ -11357,9 +11185,8 @@ Write `export func {1}::<F>(f: F): F! when is_function::<F>()` in module {0}, or
 // A program to run a pass list against. It imports nothing: the passes named on the
 // pipeline are the only modules the pipeline has to find.
 
-func main() => int sync {
+func main() sync {
     println(42)
-    return 0
 }
 ```
 
@@ -11438,9 +11265,8 @@ func defaulted() => float {
     return m->get_or<2, w>() * 3.0
 }
 
-func main() => int sync {
+func main() sync {
     println(grad(defaulted)<5.0>())
-    return 0
 }
 ```
 
@@ -11492,7 +11318,7 @@ func step_host(m: M) => f32[3] sync {
     return vg.1.p0
 }
 
-func main() => int sync {
+func main() sync {
     let m = {
         p0: reshape<[3]>([0.5, 0.25, 2.0] as f32[]),
         x: reshape<[2, 3]>([1.0, 2.0, 3.0, 4.0, 5.0, 6.0] as f32[])
@@ -11505,7 +11331,6 @@ func main() => int sync {
     println('outside {}'->format<outside>)
     println('moved {}'->format<zero + sum(abs(in_scope - outside))>)
     println('wrong {}'->format<zero + sum(abs(outside - expected))>)
-    return 0
 }
 ```
 
@@ -11539,10 +11364,9 @@ func noisy(x: f32[...]) => f32[...] sync {
     println('BODY MUST NOT EXECUTE')
     return x + x
 }
-func main() => int sync {
+func main() sync {
     let x = reshape<[2]>([1.0, 2.0] as f32[])
     println(source<noisy>(x))
-    return 0
 }
 ```
 
@@ -11592,10 +11416,9 @@ func pair(x: f32[3]) => f32[3] {
     return z - 1.0
 }
 
-func main() => int sync {
+func main() sync {
     let x = reshape<[3]>([1.0, 2.0, 3.0] as f32[])
     println(benchmark<pair>(x))
-    return 0
 }
 ```
 
@@ -11626,11 +11449,10 @@ func limit(q: float) => float {
     return if q > 0.0 then q else fail('BadLimit', 'the limit must be positive')
 }
 
-func main() => int sync {
+func main() sync {
     println('before')
     println(limit(-1.0))
     println('not reached')
-    return 0
 }
 ```
 
@@ -11665,10 +11487,9 @@ func loss_mean(x: float[...]) => float {
     return float(sum(mean<0, false>(x) * ([1.0, 2.0, 3.0] as float[])))
 }
 
-func main() => int sync {
+func main() sync {
     let back = transpose(loss_mean)(1.0)
     'transpose should have been refused, and it answered {}'->format<back.0>->println
-    return 0
 }
 ```
 
@@ -11703,11 +11524,10 @@ func target(n: float) => float {
     n * 1.0
 }
 
-func main() => int sync {
+func main() sync {
     let rules = [retype]
     let g = target->rewrite<rules> !! target
     print(g(7.0))
-    return 0
 }
 ```
 
@@ -11881,9 +11701,9 @@ The unwrap is placed where the compiler has already read the tag, so a null here
 **Example** (`test/cases/compile/tagged/unwrap_null.cml`, run as `camel test/cases/compile/tagged/unwrap_null.cml`)
 
 ```camel
-func main() => int {
+func main() {
     let slot: int? = null
-    return __unwrap__(slot)
+    __unwrap__(slot)
 }
 ```
 
@@ -11928,9 +11748,8 @@ func run() => int sync {
     return a * 1000 + b
 }
 
-func main() => int sync {
+func main() sync {
     println(run())
-    return 0
 }
 ```
 
@@ -11959,11 +11778,10 @@ All its operands are known and computing it fails, so there is no value to put i
 ```camel
 import { now } from time
 
-func main() => int sync {
+func main() sync {
     let n = int(now() * 0.0) + 3
     let a = if n > 5 then 1 / 0 + n else 7
     println(a)
-    return 0
 }
 ```
 
@@ -11993,9 +11811,8 @@ Every other operator is translated into C++ that needs only the standard library
 /// std::cpp has no standalone translation of a string operator: the program links the runtime.
 import str
 
-func main() => int sync {
+func main() sync {
     println(str::to_upper('a'))
-    return 0
 }
 ```
 
@@ -12026,7 +11843,7 @@ func apply_n(f: (x: int) => int, xs: int[]) => int[] {
     return xs->map<f>
 }
 
-func main() => int sync {
+func main() sync {
     let k = 10
     let with_k = func (x: int) {
         x + k
@@ -12037,7 +11854,6 @@ func main() => int sync {
     }, [1, 2, 3])
     let pairs = zip([1, 2], [10, 20])
     'MAP ys={} zs={} pairs={}'->format<ys, zs, pairs>->println
-    return 0
 }
 ```
 
@@ -12080,12 +11896,11 @@ func fcmp(a: float, b: float, c: float, d: float, n: int) => int {
     return if n <= 0 then (if a < b then 1 else 0) + (if b <= c then 10 else 0) + (if c > d then 100 else 0) + (if d >= a then 1000 else 0) + (if a == c then 10000 else 0) + (if b != d then 100000 else 0) else fcmp(d, a, b, c, n - 1)
 }
 
-func main() => int sync {
+func main() sync {
     println('mix {} {} {} {}'->format<mix(3, 5, 7, 11, 13, 0), mix(3, 5, 7, 11, 13, 4), mix(3, 5, 7, 11, 13, 9), mix(0 - 3, 5, 0 - 7, 11, 0 - 13, 6)>)
     println('cmp {} {} {} {}'->format<cmp(1, 2, 3, 4, 0), cmp(1, 2, 3, 4, 3), cmp(4, 4, 4, 2, 5), cmp(9, 1, 9, 1, 6)>)
     println('fmix {} {} {}'->format<fmix(1.5, 2.5, 3.5, 4.5, 5.5, 0), fmix(1.5, 2.5, 3.5, 4.5, 5.5, 4), fmix(1.5, 2.5, 3.5, 4.5, 5.5, 7)>)
     println('fcmp {} {} {} {}'->format<fcmp(1.0, 2.0, 3.0, 4.0, 0), fcmp(1.0, 2.0, 3.0, 4.0, 3), fcmp(4.0, 4.0, 4.0, 2.0, 5), fcmp(9.0, 1.0, 9.0, 1.0, 6)>)
-    return 0
 }
 ```
 
@@ -12116,9 +11931,8 @@ func total(n: int) => int {
     return if n <= 0 then 0 else n + total(n - 1)
 }
 
-func main() => int sync {
+func main() sync {
     println(total(40))
-    return 0
 }
 ```
 
