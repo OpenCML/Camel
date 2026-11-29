@@ -3,8 +3,10 @@
 
 #pragma once
 
+#include <atomic>
 #include <cstddef>
 #include <limits>
+#include <memory>
 #include <string>
 
 namespace camel::core::type {
@@ -47,6 +49,22 @@ struct FrameLayout {
     std::string name;
     /// True once the frame layout is final (`GCGraph::hasFrameLayout()`).
     bool finalized = false;
+    /// The execution plan of this version. `execPlanOwner` is the fact store's share, kept here so
+    /// that a call site which borrows the plan needs no count of its own; `execPlan` is that borrow,
+    /// and it is the one a call site reads. The record is the version's own -- made with the graph
+    /// (`graph.cpp`), freed in `~GCGraph`, never moved by a collection -- so the share is taken once
+    /// per version, on the first ask, and every frame of that version borrows it
+    /// (docs/technical/23_gc_runtime_lifetime.md: the layout is "freed with the graph";
+    /// docs/technical/22_gcgraph_native_layout.md: "released with the graph", and "only the graph's
+    /// frames refer to it").
+    ///
+    /// The type is `const void` because this header must not include `camel/runtime/exec_plan.h`
+    /// (that header includes `camel/runtime/graph.h`, which includes this one): the only code that
+    /// casts it back is `execPlanAtVersion` in `src/stdlib/std/exec/exec_plan.cpp`, and what it
+    /// casts to is `const ExecPlan`, never anything else.
+    mutable std::shared_ptr<const void> execPlanOwner;
+    /// The borrow a call site reads: null until the first ask filled the owner beside it.
+    mutable std::atomic<const void *> execPlan{nullptr};
 };
 
 } // namespace camel::runtime

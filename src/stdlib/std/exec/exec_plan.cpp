@@ -2416,6 +2416,40 @@ std::shared_ptr<const ExecPlan> execPlanOf(const GCGraph &graph) {
     return std::static_pointer_cast<const ExecPlan>(plan);
 }
 
+const ExecPlan &execPlanAtVersion(const FrameLayout &layout, bool *asked) {
+    if (asked != nullptr) {
+        *asked = false;
+    }
+    // Two loads on the steady path: the record's borrow, already filled. The record belongs to one
+    // graph version (frame_layout.h), so nothing here has to compare graph identities or keep a
+    // thread-local slot: a frame of the version that holds a record borrows exactly that version's
+    // plan, and a call that runs another version reaches that version's own record.
+    const void *borrowed = layout.execPlan.load(std::memory_order_acquire);
+    if (borrowed == nullptr) [[unlikely]] {
+        static std::mutex filling;
+        std::lock_guard<std::mutex> guard(filling);
+        borrowed = layout.execPlan.load(std::memory_order_acquire);
+        if (borrowed == nullptr) {
+            GCGraph *graph = layout.graph;
+            if (graph == nullptr) [[unlikely]] {
+                throw std::logic_error(
+                    "a frame asked for its version's plan before the version named its graph");
+            }
+            std::shared_ptr<const ExecPlan> owner = execPlanOf(*graph);
+            layout.execPlanOwner = owner;
+            borrowed             = owner.get();
+            layout.execPlan.store(borrowed, std::memory_order_release);
+            if (asked != nullptr) {
+                *asked = true;
+            }
+        }
+    }
+    // The cast the record's `const void` borrow is for: `execPlanAtVersion` is the only code that
+    // fills the field, it fills it with an `ExecPlan`, and it is the reason frame_layout.h can name
+    // the plan only as `const void` (that header cannot include this one).
+    return *static_cast<const ExecPlan *>(borrowed);
+}
+
 void rebuildLoopTablesForTests(const GCGraph &graph, ExecPlan &plan) {
     // What buildLoopTables appends to, given back first: the tables are a function of the order, so
     // a second call on a reordered plan must not find the first call's rows beside its own.

@@ -50,6 +50,12 @@ class Frame : public rtdata::Object {
     camel::runtime::GCGraph *runtimeGraph() { return graph(); }
     const camel::runtime::GCGraph *runtimeGraph() const { return graph(); }
 
+    // The frame's own record, which is the graph version's: it is made with the graph, freed in
+    // `~GCGraph` and a collection never moves it (camel/runtime/frame_layout.h). A call site borrows
+    // the version's execution plan from it, so no operator call takes a count of its own; `planOf`
+    // (camel/execute/operator_call.h) is the reader.
+    const camel::runtime::FrameLayout *frameLayout() const { return layout_; }
+
     // These two stay inline: `codeAt`, `typeAt`, `get` and `set` reach them, and the interpreter
     // runs those for every node it executes -- a static-area operand or a typed read costs one
     // call per instruction if the layout lookup is out of line. They read the frame's own record
