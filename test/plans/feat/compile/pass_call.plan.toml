@@ -7,14 +7,13 @@ tags = ["feat", "compile"]
 # runs: the call compiles to the operator whose URI is `std:cxx::cse`, the one whose kernel the
 # command line's word reaches, the ordinary argument is the function value it is applied to, and
 # the answer is a function value of the same type, `(f: F) => F!` (design principles 9.1). The
-# name is the module's and is imported like any other function's (internal/plans/
-# 2026-11-26-pass-as-function.cn.md step 1: "遍的声明照常编进模块并导出；命令行解析遍名用与
-# `import` 相同的解析（模块名加导出名）").
+# name is the module's and is imported like any other function's: a pass declaration is compiled
+# into its module and exported like any other, and the pass word on the command line is resolved
+# the way `import` resolves a name (module name plus exported name).
 #
-# Read on the clean tip (0c46e32704) at 2026-11-29 13:50: the same case prints 42 three ways --
-# `import std` and `f->std::cxx::cse`, `import std::cxx` and `f->cxx::cse`, `import { cse } from
-# std::cxx` and `f->cse` -- so the call needs no special case for being a pass; only the module it
-# names has to be in scope, as for any other name.
+# The same case prints 42 three ways -- `import std` and `f->std::cxx::cse`, `import std::cxx` and
+# `f->cxx::cse`, `import { cse } from std::cxx` and `f->cse` -- so the call needs no special case
+# for being a pass; only the module it names has to be in scope, as for any other name.
 
 [defaults]
 kind = "behavior"

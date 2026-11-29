@@ -7,7 +7,7 @@
 // transposition has no value for a tangent -- the tangent's cotangent is the answer, not an input.
 //
 // Under the rule the member takes the values it needs as **ports** of its own, and a parameter
-// whose value a law reads is one of them (design principles 9.9, ratified 2026-11-25): `mt`'s member
+// whose value a law reads is one of them (design principles 9.9): `mt`'s member
 // takes the values of all four, `(x, w, dx, dw, ct) => (..)`. So the refusal is no longer the law's
 // -- the law is answered -- and it is the **call's**: `mt(3.0, 2.0, dx, dw)` inside `lin` is turned
 // around by `lin`'s member, which has `3.0`/`2.0` (literals in the body) and has no value for
