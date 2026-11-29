@@ -1,0 +1,139 @@
+{
+  "kind": "daily-all",
+  "date": "2026-11-30",
+  "tip": "6ce0f65dc212d840c4f880891e8ff6a8043ff3f4",
+  "measured_tip": "6ce0f65dc212d840c4f880891e8ff6a8043ff3f4",
+  "tier": "all",
+  "scope": "test/plans (the whole plan tree): the fast layer, the slow layer and the milestone layer",
+  "jobs": 8,
+  "host": "the build host, the merge seat's checkout at 6ce0f65dc2; the run itself is the only writer",
+  "binary_built": "built by this run alone: binary built 2026-11-30T03:17:50+08:00",
+  "first_reading": false,
+  "readings": {
+    "total": 16212,
+    "pass": 15962,
+    "fail": 47,
+    "skip": 164,
+    "known": 39,
+    "re_run": 1,
+    "re_run_passed": 0,
+    "reds_by_tier": {
+      "fast": 4,
+      "slow": 21,
+      "milestone": 22
+    },
+    "load_before": "[load] 36.00 (HOST_LOAD_START)",
+    "load_after": "[load] 74.43 64.66 62.57 (1m/5m/15m) after run",
+    "load_warning": "[load] WARNING: 1m load 34.61 > 8 -- readings taken now are not comparable to quiet-host readings",
+    "load_note": "the run did not start in a quiet window. The names are comparable; the timing columns are not. This table exists for the names."
+  },
+  "comparison": {
+    "against": "internal/reports/2026-11-29-full-layer-a8d6a3062994-reds.tsv",
+    "note": "The previous all-tier table carries 79 names at tip a8d6a3062994. This one carries 47 at 6ce0f65dc2. Both are all-tier, so the two name sets are comparable; the case count moved (16212 here), which is why a name that appears here and not there is the only thing that counts as new.",
+    "added": 5,
+    "removed": 37,
+    "added_names": [
+      { "plan": "docs.headers", "case": "docs.headers.canonical", "tier": "slow" },
+      { "plan": "mm.gc_poison_sweep", "case": "poison:modules.rules:rules.every_exported_rule_enters_the_check", "tier": "milestone" },
+      { "plan": "modules.stdlib_registry", "case": "registry.no_env_switches", "tier": "slow" },
+      { "plan": "parse.frontend", "case": "frontend.ast_record", "tier": "slow" },
+      { "plan": "parse.frontend", "case": "frontend.ast_snapshot", "tier": "slow" }
+    ],
+    "removed_names": [
+      { "plan": "compile.collections", "case": "collfuzz.quick" },
+      { "plan": "compile.region_roots", "case": "region_roots.writing_freedom_of_two_writes" },
+      { "plan": "compile.stream", "case": "stream.interval_loop_not_materialised" },
+      { "plan": "compile.type_identity", "case": "type_identity.corpus" },
+      { "plan": "compositions", "case": "compositions.grad_vmap_f.fvm" },
+      { "plan": "compositions", "case": "compositions.grad_vmap_f.nvm" },
+      { "plan": "docs.links", "case": "docs.snippets_compile" },
+      { "plan": "mm.gc_collections", "case": "gc.collfuzz" },
+      { "plan": "mm.gc_poison_sweep", "case": "poison:modules.rename_identity:rename.env_graph_identity" },
+      { "plan": "mm.gc_poison_sweep", "case": "poison:modules.rename_identity:rename.process_graph_identity" },
+      { "plan": "mm.gc_poison_sweep", "case": "poison:transforms:cml_var_holding_a_lambda" },
+      { "plan": "modules.onnx", "case": "pass_export_equals_export_model" },
+      { "plan": "modules.rename_identity", "case": "rename.env_graph_identity" },
+      { "plan": "modules.rename_identity", "case": "rename.process_graph_identity" },
+      { "plan": "opt.control", "case": "control.pipeline_contract" },
+      { "plan": "opt.gate_value", "case": "covered_value.graph.false" },
+      { "plan": "opt.gate_value", "case": "covered_value.graph.true" },
+      { "plan": "opt.inline_use", "case": "inline_keeps_stdout.drop.nvm" },
+      { "plan": "perf.collections_fuzz", "case": "collfuzz.gc" },
+      { "plan": "perf.collections_fuzz", "case": "collfuzz.gc_large" },
+      { "plan": "perf.gc", "case": "gc_live_gb.generational" },
+      { "plan": "perf.gc", "case": "gc_soak_long.generational" },
+      { "plan": "perf.gc", "case": "gc_soak_long.mark_sweep" },
+      { "plan": "tools.debugger", "case": "debugger.dap_frames" },
+      { "plan": "tools.debugger", "case": "debugger.dap_fusion_group" },
+      { "plan": "tools.debugger", "case": "debugger.dap_protocol" },
+      { "plan": "tools.debugger", "case": "debugger.dap_session" },
+      { "plan": "tools.debugger", "case": "debugger.dap_stepping" },
+      { "plan": "tools.load_class", "case": "load_class.tree" },
+      { "plan": "tools.member_init", "case": "tools.member_init.sweep" },
+      { "plan": "trans.cml", "case": "print_and_recompile" },
+      { "plan": "trans.cml", "case": "print_then_run_agrees_with_the_origin" },
+      { "plan": "trans.cpp", "case": "agree_with_fvm" },
+      { "plan": "trans.cpp", "case": "every_expect_program_links_no_runtime" },
+      { "plan": "trans.cpp", "case": "every_fault_program_says_what_fvm_says" },
+      { "plan": "trans.spelling", "case": "canonical_pairing" },
+      { "plan": "transforms", "case": "cml_var_holding_a_lambda" }
+    ],
+    "removal_note": "37 names left the table. Most of them are reds the day's lanes fixed; the removed set is not attributed lane by lane here, and it does not need to be: only a name that appears in this table and not in the previous one is a new red.",
+    "fast_segment": {
+      "compared_against": "internal/reports/2026-11-30-promotion-92-reds.tsv",
+      "fast_reds": 4,
+      "verdict": "the four fast reds are the same four names the ninety-second promotion table carries, name for name: editview.sec2_log, stated_mean_axis_answered_by_the_engine.nvm, transpose_loop_escape.int_is_a_zero_tangent_space.nvm, transpose_loop_escape.two_values_of_two_kinds.nvm"
+    },
+    "slow_only": {
+      "note": "43 reds sit outside the fast layer, so no promotion table can carry them; the plan/test pairs are in the red table beside this file",
+      "total": 43,
+      "by_tier": {
+        "slow": 21,
+        "milestone": 22
+      },
+      "load_family": 12,
+      "load_family_note": "twelve of the forty-three are the load and budget family (progen_check 169.66/250 s; collfuzz.large 263/151 and collfuzz.many_small 146/100; nvm_timeit 11.73/9; inline_nvm_timeit 12.01/9; startup.cost 20.08/17.5; gc_timeit_cycles.generational 6.52/6 and .mark_sweep 8.04/8; d4 small 8.05/6; backend_differential.tree; step.budget; resnetbn_train_step_export timed out and its re-run timed out). They are not counted as reds of the code."
+    }
+  },
+  "expected_reds": [
+    {
+      "plan": "parse.frontend",
+      "case": "frontend.ast_record",
+      "why": "the car that changes the AST record was in flight when this tip was read; its own page records the record as expected to move until that car lands"
+    },
+    {
+      "plan": "parse.frontend",
+      "case": "frontend.ast_snapshot",
+      "why": "same source as the record: the snapshot says a case is not in it yet, which is the same pending car"
+    }
+  ],
+  "attribution_pending": [
+    {
+      "plan": "docs.headers",
+      "case": "docs.headers.canonical",
+      "why": "a census check over the repository's file set: it counts files whose header the policy covers, so a file added or removed anywhere moves it. The name is new to this table; the cause has to be pointed at one commit before it is called a red of a lane."
+    },
+    {
+      "plan": "modules.stdlib_registry",
+      "case": "registry.no_env_switches",
+      "why": "also a census check (the registry's switch column), same shape as above"
+    },
+    {
+      "plan": "mm.gc_poison_sweep",
+      "case": "poison:modules.rules:rules.every_exported_rule_enters_the_check",
+      "why": "the same census over the exported rules, seen through the poison sweep; the three are the only new names in this table and all three count a set rather than compute an answer"
+    }
+  ],
+  "debug_layer_note": "6 plan(s) of the debug layer are not selected by -Tier all by design (deliberate abort; they need a Debug build and only --tier debug selects them) -- they are not missing, and the all-layer entry count does not include them; AGENTS.md, Test Execution.",
+  "red_table": "internal/reports/2026-11-30-daily-all-reds.tsv",
+  "red_table_rows": 47,
+  "red_table_plans": 27,
+  "red_table_format": "two columns, the plan id exactly as the runner writes it in test_timings[].plan, then the case name; the same format and ordering as the promotion red tables",
+  "checks": {
+    "check-doc-links": "not run by this reading",
+    "gpu-plans": "not run by this reading"
+  },
+  "run_name": "20261130_031735_62592_dqcc",
+  "run_exit": 1,
+  "run_wall_seconds": 3047
+}
