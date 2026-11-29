@@ -6,6 +6,9 @@
 // assignment, `return` and straight-line `sync`, and branches (`if`, `match`, the join that
 // gives their value), loops (`for`, `while`, `for ... while`, their state and their regions),
 // closures (a lambda as a value, its captures, a body that is a sync block), and `with` and
+// A comprehension is one of them and is not a gap: `[e for x in xs if c]` *is*
+// `xs->filter<...>->map<...>` (docs/language/06_expressions.md:27) and the graph holds no
+// comprehension node of its own (:497), so the printer writes the call the sugar expands to.//
 // `var` parameters. A construct outside that subset is refused by name instead of being printed
 // wrongly.
 

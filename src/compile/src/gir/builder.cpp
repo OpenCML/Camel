@@ -2112,6 +2112,17 @@ node_handle_t Builder::visitExecNode(const GCT::node_ptr_t &gct, Type *tailExpec
                 result = visit(child);
             }
             unusedStatement_ = nullptr;
+            // The last statement of the block is where the block ends: an effect there runs after
+            // everything else the block wrote, and the ordering pass needs to know which node that
+            // is rather than reading it off the node ids (`blockTailEffects_`).
+            if (!gct->operands() && i + 1 == gct->size() && result.has_value() &&
+                result.type() == typeid(node_handle_t)) {
+                const node_handle_t tail = any_cast<node_handle_t>(result);
+                if (tail != nullptr && isEffectNode(currGraph_.get(), tail)) {
+                    blockTailEffects_[nodeIdOf(tail)] =
+                        nodeDraftOf(tail)->nodeRegion(nodeIdOf(tail));
+                }
+            }
             if (!gct->operands() && child->type() == GCT::NodeKind::EXIT &&
                 child->exitType() == ExitType::Return) {
                 returned = true;

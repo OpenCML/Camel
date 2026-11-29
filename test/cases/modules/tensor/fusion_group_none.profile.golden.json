@@ -2,10 +2,10 @@
  "allocations": {
   "blocks": 0,
   "bytes": 0,
-  "calls": 63,
+  "calls": 68,
   "inside_blocks": 0,
   "inside_bytes": 0,
-  "inside_calls": 49,
+  "inside_calls": 54,
   "inside_ns": 0,
   "ns": 0
  },
@@ -25,7 +25,7 @@
   {
    "elementwise": false,
    "graph": "main",
-   "operators": "tensor:multiply, tensor:subtract, :op/add_l",
+   "operators": ":op/access, :op/access_key, tensor:multiply, tensor:subtract, :op/add_l",
    "origin": "L0",
    "reason": "no device region covers this loop, and its body could not be one kernel even then: the body calls a function. It runs in the host interpreter.",
    "tensor": false
@@ -33,7 +33,7 @@
  ],
  "loops": [
   {
-   "operators_per_round": 20,
+   "operators_per_round": 25.0,
    "origin": "L0",
    "rounds": 3,
    "samples": 2
@@ -55,6 +55,26 @@
    "alloc_bytes": 0,
    "alloc_calls": 0,
    "alloc_ns": 0,
+   "calls": 5,
+   "device": "cpu",
+   "ns": 0,
+   "uri": ":op/access"
+  },
+  {
+   "alloc_blocks": 0,
+   "alloc_bytes": 0,
+   "alloc_calls": 0,
+   "alloc_ns": 0,
+   "calls": 10,
+   "device": "cpu",
+   "ns": 0,
+   "uri": ":op/access_key"
+  },
+  {
+   "alloc_blocks": 0,
+   "alloc_bytes": 0,
+   "alloc_calls": 0,
+   "alloc_ns": 0,
    "calls": 3,
    "device": "cpu",
    "ns": 0,
@@ -69,6 +89,16 @@
    "device": "cpu",
    "ns": 0,
    "uri": ":op/dtof"
+  },
+  {
+   "alloc_blocks": 0,
+   "alloc_bytes": 0,
+   "alloc_calls": 3,
+   "alloc_ns": 0,
+   "calls": 3,
+   "device": "cpu",
+   "ns": 0,
+   "uri": ":op/fill"
   },
   {
    "alloc_blocks": 0,
@@ -103,7 +133,7 @@
   {
    "alloc_blocks": 0,
    "alloc_bytes": 0,
-   "alloc_calls": 7,
+   "alloc_calls": 9,
    "alloc_ns": 0,
    "calls": 1,
    "device": "cpu",
@@ -192,7 +222,7 @@
   }
  ],
  "operators": {
-  "calls": 70,
+  "calls": 88,
   "ns": 0,
   "overhead_ns": 0,
   "untimed": 0
@@ -201,18 +231,18 @@
  "schema": 1,
  "step": {
   "allocations_per_round": {
-   "blocks": 0,
-   "bytes": 0,
-   "calls": 12,
+   "blocks": 0.0,
+   "bytes": 0.0,
+   "calls": 13.0,
    "ns": 0
   },
-  "kernels_per_round": 0,
-  "operators_per_round": 20,
+  "kernels_per_round": 0.0,
+  "operators_per_round": 25.0,
   "origin": "L0",
   "rounds": 3,
   "samples": 2,
-  "syncs_per_round": 0,
-  "transfers_per_round": 0,
+  "syncs_per_round": 0.0,
+  "transfers_per_round": 0.0,
   "wall_per_round_ns": 0
  }
 }

@@ -116,7 +116,11 @@ def main() -> int:
             check([l["stage"] for l in macro_lines] == ["macro", "run"], "with std::macro: stages macro, run")
             drop = lambda ls: [{k: v for k, v in l.items() if k not in ("seq", "stage")} for l in ls]
             check(drop(run_lines) == drop(macro_lines), "traces agree on uri, origin and payload")
-            check(run_lines[0]["origin"]["line"] == 7, "the macro body println is at line 7")
+            # `origin.line` is 1-based (`camel/core/effect_trace.h`, "the source position
+            # (1-based)"), and `println('in macro body')` is the eighth line of `macro_effect.cml`;
+            # the check read 7 until 2026-11-29, when the reading it failed on named `line: 8, col: 5`
+            # -- the position of that println -- for both pipelines.
+            check(run_lines[0]["origin"]["line"] == 8, "the macro body println is at line 8")
         elif mode == "payload":
             # One ASCII letter then 1500 two-byte characters: with the "string=" prefix the
             # 2048-byte limit falls inside a character, so the cut backs off by one byte.

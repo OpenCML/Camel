@@ -37,3 +37,26 @@ expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::UnhandledError"
 expect_output_contains = ["GraphInvalid", "has its exit at node", "instead of the function body", "the read never happens"]
 expect_output_not_contains = ["Cycle detected"]
+[[tests]]
+name = "a_query_of_a_draft_runs_before_the_commit_that_writes_it_nvm"
+desc = "A query of a draft written before the edit block's commit is a read conflicting with that commit's write, and the builder's order walk lays the edge between them (design principles 3.3): the program's two readings still come out in the order they were written, on the plain node VM."
+case = "../../../cases/modules/graph_pass/read_edit_read.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "diff= 1\nedited(5)= 6\n"
+
+[[tests]]
+name = "a_query_of_a_draft_runs_before_the_commit_that_writes_it_opt"
+desc = "The same program through the optimiser: the query and the commit reach the commit's check ordered, so `std::opt` no longer refuses the graph it publishes with `PassEffectOrder`, and the query is not merged with the one written after the edit."
+case = "../../../cases/modules/graph_pass/read_edit_read.cml"
+args = ["${case}", "std::opt", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "diff= 1\nedited(5)= 6\n"
+
+[[tests]]
+name = "a_query_of_a_draft_runs_before_the_commit_that_writes_it_prl"
+desc = "The same program on the parallel scheduler: the order edge keeps the query before the commit, so the two readings are the ones the source wrote."
+case = "../../../cases/modules/graph_pass/read_edit_read.cml"
+args = ["${case}", "std::prl"]
+expect_exit = 0
+expect_stdout_exact = "diff= 1\nedited(5)= 6\n"

@@ -1,0 +1,27 @@
+// A query of a draft is a read of one resource and the `commit` at the end of the edit block is a
+// write of that same resource, so the two conflict and the read has to finish first (design
+// principles 3.3: "同一资源上的两次访问，至少一方是写就冲突 ... 之后的写要等这次读完成（顺序边）").
+// Nothing else says so: a read has no version of the draft to read, so no data edge carries the
+// order, and the query is pure -- it writes nothing -- so it stands in no sync chain. The edge is
+// the builder's to lay (`Builder::orderEffectsOnOneResourceIn`), and without it the commit's own
+// order check refuses the graph the optimiser publishes (`std::opt` stops with
+// `RuntimeDiag::PassEffectOrder`), which is what this case pins.
+//
+// The reading is the difference of the two counts: one added constant makes the second count one
+// larger, and the two reads are written on either side of the edit that adds it. `nvm`, `opt` then
+// `nvm`, and `prl` all have to print the same two lines -- the same program, in the same order.
+import { nodes, graphs, add_constant } from graph
+
+func body(x: int) => int { x + 1 }
+
+func main() sync {
+    let n = edit d = body {
+        let before = len(nodes(d))
+        let g = graphs(d)[0]
+        let _c = add_constant(g, 7)
+        let after = len(nodes(d))
+        println('diff=', after - before)
+    }
+    let edited = n !! body
+    println('edited(5)=', edited(5))
+}

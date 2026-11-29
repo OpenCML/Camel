@@ -1,0 +1,13 @@
+/** Shrink: one nested loop doing read-modify-write on an array of the enclosing scope. */
+func main() sync {
+    var a: int[] = 0 .. 4
+    loop t = 0 while t < 2 do {
+        loop i = 0 while i < 2 do {
+            a[i] = a[i] + 1
+            i + 1
+        }
+        t + 1
+    }
+    println(a[0])
+    println(a[1])
+}

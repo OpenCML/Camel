@@ -154,7 +154,7 @@ check(
 code, bound = run(["std::rulesets", "forward=true"])
 check(code == 0, f"the program exits 0 asking for the keys (got {code}):\n{bound}")
 
-# The count is twelve: five whose reason is a spelling, and the six axis reductions, whose reason
+# The entries are these: five whose reason is a spelling, and the six axis reductions, whose reason
 # is that a reduction over an axis has one name -- the whole reduction's -- with the axis and the
 # flag in `<>` (author's ruling, 2026-11-05). The pair went three -> two on 2026-11-03: `:op/ltod`
 # was the third earlier the same day (it was bound through the table to `float_of_int/1`, because
@@ -168,9 +168,26 @@ check(code == 0, f"the program exits 0 asking for the keys (got {code}):\n{bound
 # The slice is the second such URI and it has two: `t[a..b..s]` and the function form build one node
 # of six positional words (the value, the axis, the two bounds, the step and the mask saying which
 # bounds the program wrote), and the maskless five-word shape a graph can hand a transform is listed
-# beside it (`twelve lines over nine URIs`).
+# beside it (nine URIs, twelve lines).
 exceptions = [line for line in bound.splitlines() if line.startswith("RULEKEY-EXCEPTION ")]
-check(len(exceptions) == 12, f"exactly twelve entries have a key that cannot be derived: {exceptions}")
+# No count here: this file's own rule is that nothing in it counts rules (`Nothing in this file counts
+# rules`, above). What the two halves let a run judge, line by line, is that every entry says which
+# operator's key it is about, under a head the table files rules for, and why the key cannot be
+# derived -- an exception about an operator the index does not know would be a line nobody could act
+# on. The arity is not required to be in the table: a shape a graph can hand a transform is a key
+# without a rule filed at it (the slice's five words are the six-word rule's node with the mask left
+# out). Which keys they are is the list below.
+heads = {
+    line.split()[2].rsplit("/", 1)[0]
+    for line in bound.splitlines()
+    if line.startswith("RULESET ") and "/" in line.split()[2]
+}
+for line in exceptions:
+    parts = line.split()
+    check(len(parts) > 5 and parts[2] == "->" and parts[4] == "because",
+          f"an exception line is not '<uri> -> <key> because <why>': {line}")
+    check(parts[3].rsplit("/", 1)[0] in heads,
+          f"the exception names a head the table files no rule under: {line}")
 keys = [(line.split()[1], line.split()[3]) for line in exceptions]
 check(
     keys

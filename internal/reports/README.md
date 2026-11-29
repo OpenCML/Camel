@@ -5,14 +5,49 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：257 页（`<日期>-<主题>.cn.md`）
+## 索引：292 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
+| 2026-11-29 | [`2026-11-29-a-finished-work-overtaken-by-a-ruling.cn`](2026-11-29-a-finished-work-overtaken-by-a-ruling.cn.md) — 一件做完了却没交回的活：在落后 149 笔之后，它的前提被尖端的一条书面判词推翻了 |
+| 2026-11-29 | [`2026-11-29-a-number-where-the-content-is.cn`](2026-11-29-a-number-where-the-content-is.cn.md) — 一个数站在内容的位置上：`test/tools/` 下比较类量具的编号键普查 |
+| 2026-11-29 | [`2026-11-29-absolute-counter-pins-audit.cn`](2026-11-29-absolute-counter-pins-audit.cn.md) — 绝对计数器 pin 审计：三根里 6 类，未豁免的还剩 4 处 |
+| 2026-11-29 | [`2026-11-29-chain-and-editview-readings.cn`](2026-11-29-chain-and-editview-readings.cn.md) — 读数批：`compile.chain` 一条、`probe.editview` 整 plan（**只有一条红**） |
+| 2026-11-29 | [`2026-11-29-cml-cannot-print-a-range.cn`](2026-11-29-cml-cannot-print-a-range.cn.md) — `std::cml` 打印不出任何用 `..` 的程序 |
+| 2026-11-29 | [`2026-11-29-cml-printed-lambda-is-readable.cn`](2026-11-29-cml-printed-lambda-is-readable.cn.md) — `std::cml` 打印出来的 lambda：回读得了——这条缺陷的前提不成立 |
+| 2026-11-29 | [`2026-11-29-cml-printer-coverage-shapes-vs-operators.cn`](2026-11-29-cml-printer-coverage-shapes-vs-operators.cn.md) — 打印器的覆盖率缺口：按“形状规则”算，不按“算子清单”算 |
+| 2026-11-29 | [`2026-11-29-cml-prints-a-statement-as-the-functions-value.cn`](2026-11-29-cml-prints-a-statement-as-the-functions-value.cn.md) — `std::cml` 把语句位上的 `println` 打成函数的返回值 |
+| 2026-11-29 | [`2026-11-29-cml-var-lambda.cn`](2026-11-29-cml-var-lambda.cn.md) — 缺陷：`std::cml` 把带注解的 lambda 渲染成不可回读的形式，并给 `main` 补了返回类型（`cml_var_holding_a_lambda`） |
+| 2026-11-29 | [`2026-11-29-compositions-grad-vjp-g-zero.cn`](2026-11-29-compositions-grad-vjp-g-zero.cn.md) — `compositions.grad_vjp_g_zero` 的定性：记录红，不是树红 |
+| 2026-11-29 | [`2026-11-29-deleted-branches-are-still-restorable.cn`](2026-11-29-deleted-branches-are-still-restorable.cn.md) — 删掉的枝还能不能取回：27 条删枝的还原读数 |
+| 2026-11-29 | [`2026-11-29-draft-order-semantics-three-faces.cn`](2026-11-29-draft-order-semantics-three-faces.cn.md) — 草稿的顺序由谁决定：今晚撞了三次的同一个语义面 |
+| 2026-11-29 | [`2026-11-29-dropped-foreach-lambda.cn`](2026-11-29-dropped-foreach-lambda.cn.md) — 缺陷：`foreach` 的元素函数体没进图，`UnusedPureResult` 也无处可挂（`new_values.dropped_foreach_lambda`） |
+| 2026-11-29 | [`2026-11-29-each-body-in-graph.cn`](2026-11-29-each-body-in-graph.cn.md) — 读数：`Each` 的 body **在**图里，问题在"它不执行"（推翻上一页的判类） |
+| 2026-11-29 | [`2026-11-29-each-not-executed.cn`](2026-11-29-each-not-executed.cn.md) — 三点对照：流程没截断，`Each` 没执行（并订正上一页的一句话） |
+| 2026-11-29 | [`2026-11-29-effect-fact-two-layers-and-the-order-edge-gap.cn`](2026-11-29-effect-fact-two-layers-and-the-order-edge-gap.cn.md) — 效应事实：两层答的不是同一件事，以及缺的那条顺序边 |
+| 2026-11-29 | [`2026-11-29-every-generated-artifact-and-its-gate.cn`](2026-11-29-every-generated-artifact-and-its-gate.cn.md) — 凡生成物都要有门：11 类产物、四种层级、6 处缺口 |
+| 2026-11-29 | [`2026-11-29-exemplar-dump-02-red.cn`](2026-11-29-exemplar-dump-02-red.cn.md) — `feat.exemplars`：两条 dump golden 按打印器重记，`02_branch_shape_contract` 红在运行面（交接） |
+| 2026-11-29 | [`2026-11-29-floatgate-eighth-skip-state.cn`](2026-11-29-floatgate-eighth-skip-state.cn.md) — 第 8 条 `skip=state`：`floatgate.f32_loop_state_cotangent_port.nvm`（在另一个 plan 里） |
+| 2026-11-29 | [`2026-11-29-four-families.cn`](2026-11-29-four-families.cn.md) — 剩余面四条（`si_as_fails`、`compositions`、`drop_print`、`rename` 取证项） |
+| 2026-11-29 | [`2026-11-29-fusion-and-rename-readings.cn`](2026-11-29-fusion-and-rename-readings.cn.md) — 两条读数：`fusion_group.profile.none` 与 `rename_identity`（本树上都还红） |
+| 2026-11-29 | [`2026-11-29-grad-loop-collect-alloc.cn`](2026-11-29-grad-loop-collect-alloc.cn.md) — 缺陷：append 型 loop state 每轮分配一次（`loops.grad_loop_collect`） |
+| 2026-11-29 | [`2026-11-29-grad-loop-collect-blast-radius.cn`](2026-11-29-grad-loop-collect-blast-radius.cn.md) — (a) 的爆炸半径：仓库里有多少"区间形状的循环" |
+| 2026-11-29 | [`2026-11-29-grad-loop-collect-ir.cn`](2026-11-29-grad-loop-collect-ir.cn.md) — `loops.grad_loop_collect` 的"每轮一次分配"：中间表示里的落点 |
+| 2026-11-29 | [`2026-11-29-grad-loop-collect-stream-access.cn`](2026-11-29-grad-loop-collect-stream-access.cn.md) — 把在点判据接进 stream 路径：两条接入路线与探针读数 |
+| 2026-11-29 | [`2026-11-29-grammar-checkers-gone.cn`](2026-11-29-grammar-checkers-gone.cn.md) — 缺陷：两条 grammar 检查器随编辑器扩展一起离开仓库，调用方没跟（`tools.grammar.{files,tables}`） |
+| 2026-11-29 | [`2026-11-29-greedy-canonical-pairing-real-red.cn`](2026-11-29-greedy-canonical-pairing-real-red.cn.md) — `trans.spelling.canonical_pairing`：一条按旧前提写的真红（`graphs` 没被改名） |
 | 2026-11-29 | [`2026-11-29-kind-asked-for-shape-seven-sites.cn`](2026-11-29-kind-asked-for-shape-seven-sites.cn.md) — 只读审计：七处"用种类回答形状的问题"，同族、无读数支持所以不改 |
+| 2026-11-29 | [`2026-11-29-paper-a-claims-vs-readings.cn`](2026-11-29-paper-a-claims-vs-readings.cn.md) — 论文 A 的「主张 → 用例 → 读数」表（今天这一枝） |
 | 2026-11-29 | [`2026-11-29-prl-idle-wake.cn`](2026-11-29-prl-idle-wake.cn.md) — `std::prl` 的空闲停/醒：读数、被否掉的方向、误差棒（交接） |
+| 2026-11-29 | [`2026-11-29-red-table-four-more-2.cn`](2026-11-29-red-table-four-more-2.cn.md) — 红表剩余面·第二批：四条 |
+| 2026-11-29 | [`2026-11-29-red-table-four-more.cn`](2026-11-29-red-table-four-more.cn.md) — 红表剩余面：四条（一批） |
 | 2026-11-29 | [`2026-11-29-red-triage-26959749c4.cn`](2026-11-29-red-triage-26959749c4.cn.md) — 120 条红的分诊：`26959749c4`（只读） |
+| 2026-11-29 | [`2026-11-29-si-as-fails-one-line-pin-and-one-unnamed-fault.cn`](2026-11-29-si-as-fails-one-line-pin-and-one-unnamed-fault.cn.md) — `si_as_fails` 四条：一行错位的钉，与一条没有名字的故障 |
 | 2026-11-29 | [`2026-11-29-ssa-residue.cn`](2026-11-29-ssa-residue.cn.md) — SSA 残留：哪些是"按旧表示假设"的东西，哪些是活机制（只读盘点） |
+| 2026-11-29 | [`2026-11-29-stated-mean-exit-type.cn`](2026-11-29-stated-mean-exit-type.cn.md) — 缺陷：生成的逆图声明 `float`、交出 `float\[\]`（`stated_mean_axis_answered_by_the_engine.nvm`） |
+| 2026-11-29 | [`2026-11-29-two-unblown-holes-driven.cn`](2026-11-29-two-unblown-holes-driven.cn.md) — 两个"未爆但有洞"的空跑证明：假红生成器，与放它过去的门 |
+| 2026-11-29 | [`2026-11-29-undecided-two.cn`](2026-11-29-undecided-two.cn.md) — 两条未定性的读数：`trans.pass_dump` 与 `trans.effect_trace` |
+| 2026-11-29 | [`2026-11-29-which-gate-owns-a-generated-page.cn`](2026-11-29-which-gate-owns-a-generated-page.cn.md) — 一张生成页的门在哪一层：三张页、三种口径 |
 | 2026-11-28 | [`2026-11-28-call-typing-order.cn`](2026-11-28-call-typing-order.cn.md) — 调用的定型次序：合并后只剩一个解析器 |
 | 2026-11-28 | [`2026-11-28-each-node-step1.cn`](2026-11-28-each-node-step1.cn.md) — EACH 第 1 步：节点与体区域（交回） |
 | 2026-11-28 | [`2026-11-28-each-node-step2.cn`](2026-11-28-each-node-step2.cn.md) — EACH 节点：第 2 步（两种汇合在 `nvm` 上成立） |
@@ -267,15 +302,16 @@
 | 2026-11-02 | [`2026-11-02-what-each-transpose-call-becomes.cn`](2026-11-02-what-each-transpose-call-becomes.cn.md) — 每一处 `transpose(f)(值…, ȳ)` 要改成什么（迁移表） |
 | 2026-10-25 | [`2026-10-25-flip-landing-checklist.cn`](2026-10-25-flip-landing-checklist.cn.md) — 翻转线落地检查清单（协调者自用，仓库外） |
 
-## 格式不合：2 页
+## 格式不合：3 页
 
 > 文件名里没有日期、或正文开头没有 `#` 标题的 `.cn.md` 页。它们照样列在这里，没有静默跳过；
 > 上面的索引与这一节合起来，恰好各点一次目录里每一个 `.cn.md` 页。
 
 - `p0-6-boundary-check-promises-vs-checks.cn.md` — 文件名里没有日期
 - `pending-sum-axis-rank-1.cn.md` — 文件名里没有日期
+- `red-table-final-classification.cn.md` — 文件名里没有日期
 
-## 其余页：127 页（文件名不是 `<日期>-<主题>.cn.md`）
+## 其余页：133 页（文件名不是 `<日期>-<主题>.cn.md`）
 
 > 目录里的旧命名页。它们不在上面的两节里，但也不该只靠 `ls` 找，所以一并列出、不并入索引：
 > 索引的条数是 `.cn.md` 页数，这一节单独计数。
@@ -322,8 +358,10 @@
 - `a-b-before-you-know-which-copy-you-edited.md` — A/B 之前先证明“改的是被读的那一份”
 - `a-known-fail-that-prints-success-and-writes-nothing.md` — 一条 `known_fail` 打印了 success、什么都没产出：`export_train_step_dynamic` 与其 `_mean` 孪生
 - `accuracy-softmax-trade.md` — The stable softmax is not always the more accurate form (f32)
+- `an-effectful-function-type-does-not-reach-inline.md` — A function type that carries effects does not reach `graph::inline`'s `G`
 - `assert-is-not-a-release-guard.md` — 断言不是守卫：`ASSERT` 在 `NDEBUG` 下是 `((void)0)`
 - `assert-release-hole.md` — `ASSERT` 在 release 里被编掉：这个洞有多大
+- `ast-record-red-is-a-time-difference.md` — The `ast_record` red on the hand-off case is a time difference, not a defect
 - `build-host-staging-refs.md` — 中转仓库的引用：`\[SUMMARY\]` 不见了就看这里
 - `camel-for-ai-draft.md` — Camel for AI
 - `camel-for-ai-draft.notes.md` — camel-for-ai 必读页草稿说明
@@ -347,10 +385,12 @@
 - `code-review-types.md` — 类型系统核心代码审查
 - `code-review-when.md` — `builder_when.cpp` 代码评审：when 条件与编译期求值路径
 - `compile-census.md` — 编译普查：谁能编译、谁只是没人看
+- `contraction-scope-two-sayings.md` — Two sayings about what `-ffp-contract` covers, and when each was said
 - `control-edge-inventory.md` — The control-edge deletion: what has to move, in what slices
 - `control-edge-readers.md` — 控制边的读侧：谁在读、读它做什么、① 里换成读什么
 - `defun-dispatch-notes.md` — 去函数化：绿、红、崩，三种状态都不是"对"
 - `defun-wrapper-variant.md` — 去函数化的包装变体：遍自己写的图
+- `deleted-known-fail-marks-audit.md` — Every `known_fail` mark removed in the last two weeks, and whether the case behind it is green
 - `entries-2026-10-30-arm-chain-place.md` — 臂的链：效应被旁路，与它留在图上的节点
 - `executable-judgements.md` — 可执行的判据：一句话 + 它落在哪
 - `faults-table-audit.md` — 内置算子声明为“永不出故障”的每一行，核对实现之后
@@ -368,6 +408,7 @@
 - `guard-effectiveness-audit.md` — 守卫有效性审计（不是今晚的完工报告）
 - `invariant-owner-census.md` — 不变式的家谱：全仓普查（不是闸门）
 - `known-failures-two.md` — `known failures: 2` 是哪两条，各自在等什么
+- `line-numbers-as-citations-debt.md` — Line numbers used as citations, and where that debt actually sits
 - `opt-ctrl-inventory.md` — What `std::opt::ctrl` actually does, item by item
 - `opt-cycle-composition-not-found-on-develop.md` — 环：`develop` 上造不出那条用例，以及与之相关的两个计数
 - `order-edge-written-and-judged.md` — 顺序边的「写」与「判」：同一句话、同一处谓词
@@ -395,6 +436,7 @@
 - `today-state-one-number-a-row.md` — 今天的状态：一个数字一行
 - `transpose-two-wrong-cotangents.md` — Two cotangents `transpose` answers wrongly today
 - `two-layer-reds-of-the-flip-line.md` — The flip line's reds, in both layers, from `tip=c5c506e44` to `tip=924bc6070`
+- `two-signatures-for-one-inline.md` — The design page's `inline(at, fn, args...)` and the library's `inline(at, fn)` are two signatures
 - `unpack-count-migration.md` — 解构计数诊断的迁移影响：全树 265 处 `let (`，3 处需要改，0 处在 stdlib/examples/test
 - `vmap-coverage-of-tensor-primitives-2026-11-01.md` — `tensor:*` 原语的 `vmap` 批规则覆盖表（2026-11-01，`lane-m5`）
 - `what-the-derived-chain-place-still-drops.md` — 派生链位还没接上的两处（第三处已修）

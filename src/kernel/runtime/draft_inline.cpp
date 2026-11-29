@@ -1640,6 +1640,38 @@ gc_node_ref_t resolveTupleProjection(const GraphDraft &draft, gc_node_ref_t id) 
 /// ordering (in sync code the callee is gated after the previous statement), the FUNC keeps it
 /// as a control input, so the statements before still run first. A callee that waits on nothing
 /// (a constant, a closure built from values) carries no ordering.
+///
+/// The test is `waitInputsOf` (the node's control and sync inputs, `GraphDraft::waitInputsOf`),
+/// so it answers "this value has something to wait for", not "this value is a statement". The two
+/// are not one question in either direction:
+///
+/// - a sync predecessor makes the value a chain statement: a sync edge may only end on one
+///   (`graph_edges.cpp`, `canEndSyncEdge` asks `graph::is_chain_statement` first, and the failure
+///   it guards is "ends on a node that is not a statement"), so on that side the value's wait is
+///   the statement's wait;
+/// - a control predecessor does not: nothing checks where a control edge ends, and control edges
+///   are written on values (`appendControlDependency`, `control.cpp`; the gates in `gates.cpp`).
+///   Asking anyway is the safe side here: once the read of the callee is gone, nothing else keeps
+///   that control order, so a wait that is not a chain place is still kept;
+/// - a statement with no predecessor is not caught, deliberately: a chain head has nothing before
+///   it to wait for, and a call or a closure is a statement by its kind (`is_chain_statement`,
+///   `graph.cpp`). What such a node stood in is moved to the FUNC with `snapshotNodeInit`
+///   (`draft_inline.cpp`), which carries the control, order and sync inputs across because a
+///   rewrite that drops them loses where the node stood -- the comment on that function is the
+///   place that says so.
+///
+/// So this is not a hand-written copy of a predicate a pass asks (`may_be_rearranged`,
+/// `isValueOnly`, `is_chain_statement`, `mergeable_operation`), and it is deliberately not
+/// replaced by `is_chain_statement`: that question answers "no order to keep" for a value whose
+/// only wait is a control predecessor, and this one keeps that order -- the two cover different
+/// nodes, so neither answers for the other.
+///
+/// Unmeasured: a callee whose value comes from a call that itself waits on nothing. Such a call is
+/// a statement by its kind, the test above answers "no order to keep", and whether that call's
+/// running still has to be kept has not been read -- it is not claimed here either way. The
+/// instruments that would read it: a pass order that devirtualizes a call without inlining the
+/// FUNC away; a program whose callee value is neither erased nor gated; or a probe on the test
+/// that prints whether `waitInputsOf(callee)` is empty and what kind the callee is.
 void keepCalleeOrdering(
     camel::runtime::GraphTransaction &transaction, gc_node_ref_t funcNodeId, gc_node_ref_t callee) {
     auto &draft                   = transaction.edit();

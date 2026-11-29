@@ -1,13 +1,12 @@
-// A `return` written in an edit block's body ends the body, not the function the block stands in,
-// and the block still commits (graph-editing design 15.1: the body's value is not the block's). The
-// `return` here is the body's last statement, and what says it ended the body rather than the
-// function is the statement after the block: it runs. What says the returned value is not the
-// block's is the answer: it is the function's, not `100`.
+// A `return` written in an edit block's body is a compile error (graph-editing design 2, 5 and
+// 15.1): the body ends where it ends, and the commit is written after it, so a `return` there would
+// end the body before the commit and the block would hand on neither the committed function nor the
+// draft's changes. The diagnostic says what to write instead -- 「块走到尾才结束；不想改就不写编辑」:
+// a block whose body has nothing to change writes no edit and lets the commit hand the unchanged
+// function back, and a rewrite that has to decide queries the graph in a `view` first.
 //
-// The body was rewritten for the block's new reading: `d` is the draft's root, so the body no
-// longer calls it as a function (`let _ = d(1)` was the older reading, where the head's name was
-// the function). What it does instead is a query on the draft, which is what a body is for, and
-// the `return` stays to keep the panel it pins.
+// The `return` in `inc` is a function body's, which is not this rule; the one in the block's body is
+// what this case pins. Its neighbour `if_without_else` is the same body written the way that runs.
 func inc(x: int) => int {
     return x + 1
 }

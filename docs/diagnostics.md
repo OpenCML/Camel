@@ -15,7 +15,7 @@ prints one entry.
 - **Message, help.** The templates; `{0}`, `{1}`, ... are filled in by the report.
 - **Example.** A program of the test suite that raises the diagnostic, where one is small enough to show.
 
-334 diagnostics: 312 errors, 22 warnings. 14 carry a machine-applicable edit, 320 say why they carry none.
+335 diagnostics: 313 errors, 22 warnings. 14 carry a machine-applicable edit, 321 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -288,6 +288,7 @@ prints one entry.
 | `0x0300021E` | [SemanticDiag::IndexAxisOutOfRange](#indexaxisoutofrange) | Error | no |
 | `0x0300021F` | [SemanticDiag::LoweringNotImplemented](#loweringnotimplemented) | Error | no |
 | `0x03000220` | [SemanticDiag::OperatorShapeConflict](#operatorshapeconflict) | Error | no |
+| `0x03000221` | [SemanticDiag::BlockBodyExitSkipsTheCommit](#blockbodyexitskipsthecommit) | Error | no |
 | `0x03100002` | [SemanticDiag::IgnoredSideEffect](#ignoredsideeffect) | Warn | no |
 | `0x03100090` | [SemanticDiag::ExitInUnusedBranch](#exitinunusedbranch) | Warn | no |
 | `0x031000C0` | [SemanticDiag::UnusedFallibleValue](#unusedfalliblevalue) | Warn | no |
@@ -9456,6 +9457,59 @@ One of the two statements is wrong: a shape is stated where its operator is regi
 ```
 
 *No example: no test small enough to show raises it.*
+
+### BlockBodyExitSkipsTheCommit
+
+`0x03000221` · Error · `SemanticDiag::BlockBodyExitSkipsTheCommit`
+
+**Fix**
+
+None: choice: what the body wanted to do with the early exit is the writer's, and both ways out -- write no edit, or decide before the block -- are written in the program
+
+**Message**
+
+```text
+块走到尾才结束；不想改就不写编辑
+```
+
+**Help**
+
+```text
+The body of a block is statements, and it ends where it ends: the commit of an edit block is written after the body, so a return written in the body ends the body before that commit, and the block hands on neither the committed function nor the draft changes. A block body has no exit of its own: a rewrite whose decision is whether to change anything writes a view of the graph first and enters an edit only for the changes that are real.
+```
+
+**Example** (`test/cases/probe/editview/body_return.cml`, run as `camel test/cases/probe/editview/body_return.cml`)
+
+```camel
+// A `return` written in an edit block's body is a compile error (graph-editing design 2, 5 and
+// 15.1): the body ends where it ends, and the commit is written after it, so a `return` there would
+// end the body before the commit and the block would hand on neither the committed function nor the
+// draft's changes. The diagnostic says what to write instead -- 「块走到尾才结束；不想改就不写编辑」:
+// a block whose body has nothing to change writes no edit and lets the commit hand the unchanged
+// function back, and a rewrite that has to decide queries the graph in a `view` first.
+//
+// The `return` in `inc` is a function body's, which is not this rule; the one in the block's body is
+// what this case pins. Its neighbour `if_without_else` is the same body written the way that runs.
+func inc(x: int) => int {
+    return x + 1
+}
+
+func body_returns(f: (x: int) => int) => int sync {
+    let g = edit d = f {
+        let _ = len(nodes(d))
+        return 100
+    }
+    println('after the block')
+    return match g {
+        case error e => -1
+        case h => h(5)
+    }
+}
+
+func main() sync {
+    println('answer=', body_returns(inc))
+}
+```
 
 ### IgnoredSideEffect
 
