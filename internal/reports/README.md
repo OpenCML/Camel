@@ -5,10 +5,11 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：257 页（`<日期>-<主题>.cn.md`）
+## 索引：258 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
+| 2026-11-29 | [`2026-11-29-compositions-grad-vjp-g-zero.cn`](2026-11-29-compositions-grad-vjp-g-zero.cn.md) — `compositions.grad_vjp_g_zero` 的定性：记录红，不是树红 |
 | 2026-11-29 | [`2026-11-29-grad-loop-collect-blast-radius.cn`](2026-11-29-grad-loop-collect-blast-radius.cn.md) — (a) 的爆炸半径：仓库里有多少"区间形状的循环" |
 | 2026-11-29 | [`2026-11-29-grad-loop-collect-ir.cn`](2026-11-29-grad-loop-collect-ir.cn.md) — `loops.grad_loop_collect` 的"每轮一次分配"：中间表示里的落点 |
 | 2026-11-29 | [`2026-11-29-grad-loop-collect-stream-access.cn`](2026-11-29-grad-loop-collect-stream-access.cn.md) — 把在点判据接进 stream 路径：两条接入路线与探针读数 |
