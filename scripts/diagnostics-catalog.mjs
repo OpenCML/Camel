@@ -125,6 +125,14 @@ const NO_PRODUCER_RECORDED = new Map([
 // pinned by a case, and it cannot have its message read, for the same reason.
 const NO_POSITIVE_CASE = new Map([
     [
+        'SemanticDiag::OperatorShapeConflict',
+        'a shape is stated only from C++ (`Registry::stateShape`, called from the kernel\'s own'
+            + ' registrations in src/stdlib/std/builtin/executors/builtin.cpp and from a module\'s'
+            + ' load), so no program can state one and no case can raise the refusal; the load that'
+            + ' does raises it, and the test that reads the registry\'s side of it is'
+            + ' `test::oper_shape`, which catches the exception rather than a diagnostic',
+    ],
+    [
         'InternalDiag::UnknownInternalError',
         'the compiler reports it when it reaches a state it has no code for; the tests that name it'
             + ' assert its absence (expect_output_not_contains), and making it happen would mean'
@@ -1439,6 +1447,15 @@ const PINNED_COVERAGE_EXCEPTIONS = [
         reason:
             'the compiler reporting that it has no code for a state it reached; no program provokes it,'
             + ' so no case can pin it -- the registry entry exists so the reporter has something to say',
+    },
+    {
+        fullName: 'SemanticDiag::OperatorShapeConflict',
+        reason:
+            'a shape is stated only from C++ (`Registry::stateShape`, from the kernel\'s own'
+            + ' registrations and from a module\'s load), so no program can state one and no case can'
+            + ' raise the refusal; `test::oper_shape` reads the registry\'s side of it as the'
+            + ' exception it is (its fields and its sentence), and the load that raises it reports'
+            + ' the diagnostic, which is why the code is also listed under `NO_POSITIVE_CASE`',
     },
     {
         fullName: 'SemanticDiag::OperatorAccessesUndeclared',

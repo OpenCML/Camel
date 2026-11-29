@@ -35,17 +35,26 @@ timeout_ms = 30000
 
 # The registry behind the answer above, checked directly: the shape a statement writes, the shape a
 # reader gets back off the record, and the refusal a completed record gives a second, different
-# statement. None of it is visible to a program, so nothing in a case can stand in for it: a
+# statement.
+#
+# What that refusal looks like when a *load* meets it is `SemanticDiag::OperatorShapeConflict`
+# (code 0x03000220): the module-load funnel catches the exception and reports it as a diagnostic
+# naming the operator, the item and the two values, at the path of the module whose load stated it
+# and with no line or column (a shape is stated from C++, so the statement has no source line --
+# the report prints `?:?` for the position it cannot give and a note saying whose load it was). No
+# case can raise that one: no program states a shape, so there is nothing here to assert it with.
+# The code is therefore listed in `scripts/diagnostics-catalog.mjs` under `NO_POSITIVE_CASE`, with
+# the reason, rather than left out of the counts silently. None of it is visible to a program, so nothing in a case can stand in for it: a
 # `stateShape` that took the second statement would leave the four operators' shapes as whatever was
 # registered last, and the `oper=` lines above would keep matching while the registry drifted.
 [[tests]]
 name = "runtime.oper_shape.the_registry_states_one_shape"
-desc = "`declareShape` states a shape at an operator and `shapeOfOperator` reads it back off the record; before the record is completed a later statement stands; after it is completed the same statement is a repetition and a different one is refused, naming both shapes, with the published shape left as it was. It also asks whether the load published the record of an operator a program can call (`:op/fill`): the three answers above hold with or without a load ever publishing one, this one does not."
+desc = "`declareShape` states a shape at an operator and `shapeOfOperator` reads it back off the record; before the record is completed a later statement stands; after it is completed the same statement is a repetition and a different one is refused, naming both shapes, with the published shape left as it was. The refusal also carries the operator, the item and both values as fields, which is what the load turns into the conflict diagnostic. It also asks whether the load published the record of an operator a program can call (`:op/fill`): the answers about the record hold with or without a load ever publishing one, that one does not."
 kind = "behavior"
 case = "../../../cases/compile/ref/ref_float.cml"
 args = ["${case}", "test::oper_shape"]
 expect_exit = 0
-expect_stdout_contains = ["[SHAPE_REGISTRY] unstated_is_none ok", "[SHAPE_REGISTRY] declareShape ok", "[SHAPE_REGISTRY] completed_refuses_a_second_shape ok", "[SHAPE_REGISTRY] a_stated_shape_is_published ok"]
+expect_stdout_contains = ["[SHAPE_REGISTRY] unstated_is_none ok", "[SHAPE_REGISTRY] declareShape ok", "[SHAPE_REGISTRY] completed_refuses_a_second_shape ok", "[SHAPE_REGISTRY] a_conflict_names_its_item_and_two_values ok", "[SHAPE_REGISTRY] a_stated_shape_is_published ok"]
 expect_stdout_not_contains = ["not ok"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000

@@ -94,6 +94,7 @@
 #include <memory>
 #include <optional>
 #include <span>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -521,6 +522,33 @@ struct Record {
     /// Whether running it is visible outside the program, which is what orders two effects of
     /// one resource and keeps them where the program wrote them.
     bool external() const;
+};
+
+/**
+ * A statement the registry refuses because it says something other than what the record already
+ * states of one item: `oper` is the operator, `item` the item's name ("shape", "subscript"), and
+ * the two values are the one the record holds and the one this statement writes.
+ *
+ * It is a `std::invalid_argument`, which is the kernel's answer to a statement that cannot be
+ * merged and what a caller of the registry has always caught (`test::oper_shape` asserts on it),
+ * and it carries the three values apart from `what()` so that a load that catches it can name them
+ * in a diagnostic instead of reading them back out of the sentence. `what()` says the sentence it
+ * always said.
+ */
+struct ShapeConflict : std::invalid_argument {
+    ShapeConflict(
+        std::string message,
+        std::string oper,
+        std::string item,
+        std::string published,
+        std::string stated)
+        : std::invalid_argument(std::move(message)), oper(std::move(oper)), item(std::move(item)),
+          published(std::move(published)), stated(std::move(stated)) {}
+
+    std::string oper;
+    std::string item;
+    std::string published;
+    std::string stated;
 };
 
 /**

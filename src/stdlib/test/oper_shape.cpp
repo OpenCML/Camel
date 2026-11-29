@@ -134,8 +134,21 @@ void checkShapeRegistry(std::ostream &os) {
         repetition = false;
     }
     std::string refusal;
+    // The refusal carries the operator, the item and both values apart from its sentence: the load
+    // that catches it builds the catalog's `SemanticDiag::OperatorShapeConflict` out of the fields,
+    // so they have to be the values the sentence names and not a second reading of the text.
+    std::string conflictOper;
+    std::string conflictItem;
+    std::string conflictPublished;
+    std::string conflictStated;
     try {
         table.declareShape(uri, OperShape::Access);
+    } catch (const camel::ops::ShapeConflict &conflict) {
+        refusal           = conflict.what();
+        conflictOper      = conflict.oper;
+        conflictItem      = conflict.item;
+        conflictPublished = conflict.published;
+        conflictStated    = conflict.stated;
     } catch (const std::invalid_argument &error) {
         refusal = error.what();
     }
@@ -144,6 +157,12 @@ void checkShapeRegistry(std::ostream &os) {
         repetition && refusal.find("is completed as \"COPY\"") != std::string::npos &&
             refusal.find("says \"ACCS\"") != std::string::npos &&
             camel::runtime::shapeOfOperator(oper) == OperShape::Clone);
+    // The same refusal, read apart from its sentence. The item is `shape` and not the subscript
+    // form's refusal, which is written the same way for the other item of the record.
+    report(
+        "a_conflict_names_its_item_and_two_values",
+        conflictOper == uri && conflictItem == "shape" && conflictPublished == "COPY" &&
+            conflictStated == "ACCS");
     // The four operations' shapes are stated where the kernel registers them, and the load that
     // stated them publishes the records: the reader that would have been handed an answer still
     // open to change is handed a fixed one. `:op/fill` is the one this asserted above as a

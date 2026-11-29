@@ -307,21 +307,31 @@ int runCommand(int argc, char *argv[]) {
     // for the pass list needs the context, because a pass may be contributed by a module.
     const bool analyseOnly =
         selectedCommand == Command::Inspect || selectedCommand == Command::Check;
-    context_ptr_t ctx = Context::create(
-        EntryConfig{
-            .entryDir              = entryDir,
-            .entryFile             = targetFile,
-            .searchPaths           = std::move(searchPaths),
-            .maxThreads            = Run::maxThreads > 0 ? static_cast<size_t>(Run::maxThreads) : 0,
-            .maxRecursionDepth     = Run::maxRecursionDepth,
-            .maxMacroDepth         = Run::maxMacroDepth,
-            .requireEntry          = !analyseOnly,
-            .maxMacroRounds        = Run::maxMacroRounds,
-            .comprehensionLowering = Run::comprehension == "each" ? ComprehensionLowering::Each
-                                                                  : ComprehensionLowering::Calls,
-            .ssaLowering           = options.lowering == SsaLowering::Ssa,
-        },
-        compileDiagsConfig);
+    // The context is created before the handler block below starts, so an exception out of it has
+    // no handler between here and `main` and the process ends in `std::terminate`. A load that fails
+    // with a diagnostic -- a module whose statements disagree with values the process already
+    // published -- is rendered here for that reason, and the run stops at it.
+    context_ptr_t ctx;
+    try {
+        ctx = Context::create(
+            EntryConfig{
+                .entryDir              = entryDir,
+                .entryFile             = targetFile,
+                .searchPaths           = std::move(searchPaths),
+                .maxThreads            = Run::maxThreads > 0 ? static_cast<size_t>(Run::maxThreads) : 0,
+                .maxRecursionDepth     = Run::maxRecursionDepth,
+                .maxMacroDepth         = Run::maxMacroDepth,
+                .requireEntry          = !analyseOnly,
+                .maxMacroRounds        = Run::maxMacroRounds,
+                .comprehensionLowering = Run::comprehension == "each" ? ComprehensionLowering::Each
+                                                                      : ComprehensionLowering::Calls,
+                .ssaLowering           = options.lowering == SsaLowering::Ssa,
+            },
+            compileDiagsConfig);
+    } catch (Diagnostic &d) {
+        diagOut << d.toText(diagOut) << endl;
+        return 1;
+    }
     // However the run ends (main returns, a fault, exit(n)), it ends by returning from here:
     // the external resources the program still holds are released first, before the context
     // and the modules that own their release code go away (design principles 3.9).

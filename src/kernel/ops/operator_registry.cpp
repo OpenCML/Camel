@@ -779,12 +779,16 @@ void Registry::stateShape(OperId id, OperShape shape) {
     if (s.completed[id - 1]) {
         // A completed record is never changed again, and the shape is read by walks that run while
         // graphs are already being analysed: a second answer is refused, not taken.
-        throw std::invalid_argument(
+        throw ShapeConflict(
             std::format(
                 "{}: \"shape\" is completed as \"{}\" and this statement says \"{}\"",
                 record->uri(),
                 camel::ops::shapeName(record->shape),
-                camel::ops::shapeName(shape)));
+                camel::ops::shapeName(shape)),
+            record->uri(),
+            "shape",
+            camel::ops::shapeName(record->shape),
+            camel::ops::shapeName(shape));
     }
     record->shape = shape;
     s.statedShapes.push_back(id);
@@ -804,12 +808,16 @@ void Registry::stateSubscriptForm(OperId id, SubscriptForm form) {
     if (s.completed[id - 1]) {
         // The same rule as the shape's: a completed record is never changed again, and readers
         // ask the form while graphs are already being analysed.
-        throw std::invalid_argument(
+        throw ShapeConflict(
             std::format(
                 "{}: \"subscript\" is completed as \"{}\" and this statement says \"{}\"",
                 record->uri(),
                 camel::ops::subscriptFormName(record->subscript),
-                camel::ops::subscriptFormName(form)));
+                camel::ops::subscriptFormName(form)),
+            record->uri(),
+            "subscript",
+            camel::ops::subscriptFormName(record->subscript),
+            camel::ops::subscriptFormName(form));
     }
     record->subscript = form;
     s.statedShapes.push_back(id);
