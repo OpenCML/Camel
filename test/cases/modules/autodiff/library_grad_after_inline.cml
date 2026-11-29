@@ -8,10 +8,15 @@
  * reduction (`* 3.0 + 1.0`) is what puts that call at the end of the map. The weights are not uniform and the
  * input is not symmetric, so a gradient that lands on the wrong element or in the wrong place is not the one
  * compared.
+ *
+ * A second loss divides by a count read off the shape (`float(shape(e)[0])`). The inliner leaves the value a
+ * rule reads beside the cotangent -- that count -- behind the gate an inlined body ends in, and the walk that
+ * recomputes such a value refused the gate (`the rule's right side reads a value the caller does not carry`);
+ * it reads through a gate now.
  */
 import { with_grad as engine_with_grad } from autodiff
 import { abs } from math
-import { abs as abs_t, reshape, sum } from tensor
+import { abs as abs_t, reshape, shape, sum } from tensor
 import { with_grad } from vjp
 
 type M = { w: f32[...] }
@@ -20,6 +25,12 @@ with <m: M>
 func loss(x: f32[...]) => float {
     let e = x @ m.w
     return float(sum(e * e)) * 3.0 + 1.0
+}
+
+with <m: M>
+func mean_loss(x: f32[...]) => float {
+    let e = x @ m.w
+    return float(sum(e * e)) / float(shape(e)[0])
 }
 
 func gap(a: f32[...], b: f32[...]) => float {
@@ -38,5 +49,9 @@ func main() sync {
     let central = (loss<probe>(x) - loss<lo>(x)) / 0.0002
     let first = float(sum(l.1.w * reshape<[2, 2]>([1.0, 0.0, 0.0, 0.0] as f32[])))
     let same = l.0 == e.0 && gap(l.1.w, e.1.w) == 0.0 && abs(first - central) < 0.05
-    println(`grad_after_inline all_same={}`->format<same>)
+    let ml = with_grad(mean_loss)<m>(x)
+    let me = engine_with_grad(mean_loss)<m>(x)
+    let mean_same = ml.0 == me.0 && gap(ml.1.w, me.1.w) == 0.0
+    println(`mean library value={} grad={}`->format<ml.0, ml.1.w>)
+    println(`grad_after_inline all_same={}`->format<same && mean_same>)
 }

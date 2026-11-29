@@ -283,10 +283,12 @@ timeout_ms = 20000
 
 [[tests]]
 name = "autodiff.grad_after_inline"
-desc = "The library's `with_grad` of `sum((x @ w)^2) * 3.0 + 1.0` after the inliner, against the engine's and a central difference. The linear map ends in a call whose body the inliner splices in as a region of the caller, and the transposition took a node of such a region for one of a branch's arm and skipped it, so the gradient came out as the zero `{ w: 0.0 }` with the value right. A node is now read in the region that decides whether it runs (`executingRegionOf`), which looks through an inlined body. The program is run on the node VM only: the bytecode VM stops with a segmentation fault in its compile of the optimized library graph (the operator uri of a node that has none), which is the case with or without this change and has its own entry. The values are the engine's on the plain run, after `std::opt` and after `std::cxx::inline`: gradient [[6.3, -2.25], [2.1, -0.75]], value 2.6575."
+desc = "The library's `with_grad` of `sum((x @ w)^2) * 3.0 + 1.0` after the inliner, against the engine's and a central difference. The linear map ends in a call whose body the inliner splices in as a region of the caller, and the transposition took a node of such a region for one of a branch's arm and skipped it, so the gradient came out as the zero `{ w: 0.0 }` with the value right. A node is now read in the region that decides whether it runs (`executingRegionOf`), which looks through an inlined body. It runs on the node VM, the bytecode VM and the JIT: the optimized library graph used to stop the bytecode VM with a segmentation fault (`autodiff.grad_after_inline_bytecode`). The values are the engine's on the plain run, after `std::opt` and after `std::cxx::inline`: gradient [[6.3, -2.25], [2.1, -0.75]], value 2.6575."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/library_grad_after_inline.cml"
-args = ["${case}", "std::macro", "std::opt", "std::nvm"]
+args = ["${case}", "std::macro", "std::opt", "${backend}"]
+backends = ["nvm", "fvm", "jit"]
+backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
 expect_stdout_contains = ["library value=2.657500207424164 grad=[[6.3, -2.25], [2.1000001, -0.75]]", "grad_after_inline all_same=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -297,8 +299,23 @@ name = "autodiff.grad_after_inline_pass"
 desc = "The same program with the inliner alone, the pass that made the splice the transposition skipped (`autodiff.grad_after_inline` runs it after the whole of `std::opt`)."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/library_grad_after_inline.cml"
-args = ["${case}", "std::macro", "std::cxx::inline", "std::nvm"]
+args = ["${case}", "std::macro", "std::cxx::inline", "${backend}"]
+backends = ["nvm", "fvm", "jit"]
+backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
 expect_stdout_contains = ["grad_after_inline all_same=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.grad_after_inline_bytecode"
+desc = "The library's `with_grad` of `x @ w` and `tanh` after the whole of `std::opt`, on the bytecode VM and the JIT. The execution plan of the `with_grad` instance graph was the plan of the version before the optimizer: the store hands a fact to the version that is still there when the graph it was computed for ends, and a commit that encodes a graph as the copy of an unchanged one gives it the same revision, so the plan of the freed object answered for the new one and `ExecPlan::graph` named memory that was gone (the bytecode compile read an operator's uri out of it and stopped with a segmentation fault, or with 'ran out of memory'). `execPlanOf` builds the plan for the object asked about when the plan it finds was built for another."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_grad_after_inline_bytecode.cml"
+args = ["${case}", "std::macro", "std::opt", "${backend}"]
+backends = ["nvm", "fvm", "jit"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["bytecode value=", "grad_after_inline_bytecode all_same=true"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000

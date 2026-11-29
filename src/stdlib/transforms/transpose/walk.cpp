@@ -1094,6 +1094,23 @@ bool buildTransposeMember(
                 forwardOf[ref] = made;
                 return made;
             }
+            if (node->kind == rt::GCNodeKind::Gate) {
+                // A gate hands on the value it forwards, and what it waits on is a statement, not a
+                // value a rule reads: an inlined body ends in one, so the value a rule asks for
+                // beside the cotangent can stand behind it. Recomputed from the value alone -- the
+                // transposed graph runs no statement.
+                const gc_node_ref_t behind = valueBehindGates(*function, ref);
+                if (behind == rt::kInvalidNodeRef || behind == ref) {
+                    stoppedAtARegion = true;
+                    complete         = false;
+                    return rt::kInvalidNodeRef;
+                }
+                const gc_node_ref_t carried = forward(behind);
+                if (carried != rt::kInvalidNodeRef) {
+                    forwardOf[ref] = carried;
+                }
+                return carried;
+            }
             if (node->kind != rt::GCNodeKind::Oper) {
                 // A kind `forward` cannot copy: a loop's rounds, a branch's arms -- a value that
                 // comes out of a **region**. Recorded here rather than guessed from the kind of the
