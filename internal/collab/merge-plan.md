@@ -252,3 +252,22 @@ origin/integration   22aa42ad27   （陈旧快照：整机断网，读数建在�
 **入队时两条硬规矩**：换底到当时的 `origin/integration`；`scheduler-pass-diagnostic` 与 `parked-rebase` 都动 `fastvm.*`，**先合前置、再让后者 `--onto`**，不许反过来。
 
 **新读数**：`feat/opt` 整层在 `b6009eec4b` 上 **1511/1511/0**；pg90 表里 `plan ∈ feat/opt` 的 6 行基线红**现在全是绿的**（`opt.edges/order_edge_on_a_pure_node_is_refused`、`opt.generic/fold_cast.failing_fails_at_run_time`、`opt.inline/loop_wait_after_inline.{non_contiguous_loop,two_loops_interleaved}.refused`、`opt.writings/opt.writings.{greedy_fusion_reads_no_writing,two_effects_wall_clock}`）⇒ **“基线红”也会变绿，比对要按当次读的尖，不是按表**。
+
+## 11. 队列（03:40 实况，尖以 `rev-parse` 为准，不以记忆为准）
+
+`origin/integration = d54eb39f7a`。预判来自 `lane-witness` 的 `merge-tree` 实测（只读）。
+
+| 序 | 枝 | 实际尖 | merge-tree | 冲突 | behind/ahead | 处置 |
+|---|---|---|---|---|---|---|
+| 1 | `dm/test-load-2` + 通道 | `ce79c8d7e9` | 1 | **只有 `test/selection/coverage-table.json`** | 66/7 | 与 `seat/batch106` 合成 `batch107`，覆盖表取 integration 侧由 `merge-batch` 重生成 |
+| 2 | `lane/scheduler-pass-diagnostic` | `47a461cde5` | 0 | — | 5/17 | 干净合；**其 `2230d42a2e` 已 revert**，别再把那 8 红当归宿 |
+| 3 | `dm/each-syntax` | `92cf4a0893` | 0 | — | 66/7 | 干净合 |
+| 4 | `lane/ast-hashes` | `bd16aced5a` | 0 | — | 7/1 | 干净合（11 行只增） |
+| 5 | `dm/startup` | `214ba3c11d` | 0 | — | **203**/4 | **先换底**再入队 |
+| 6 | `dm/refactor-testpasses` | `b147d0a8c7` | 1 | 只有覆盖表 | 54/4 | 同 1 的处置 |
+| 7 | `lane/d1130-main-reverse` | **`e1efd39192`** | 0 | — | **161**/6 | 先换底；`d8a46d9bdf` 的读数已过时 |
+| 8 | `lane/ssa-residue` | `8e76dad555` | 0 | — | 7/29 | 干净合（含 SSA 结案页） |
+| 9 | `dm/access-atomic` | **`6a69a1856a`** | 0 | — | 47/4 | 尖已前移，`f9e374ae00` 是旧读数尖 |
+| — | `dm/atomic-block` | **枝不存在** | — | — | — | 从队列下掉 |
+
+**两条硬规矩**：入队前按当时的 `origin/integration` 换底；`behind > 100` 的两条（`dm/startup` 203、`lane/d1130-main-reverse` 161）必须先换底——**跨尖数字不可比，`total` 会变**（`feat/linear` 例子：33 个 plan、795 条 `[[tests]]`，`-Tier fast` 目录形式只跑 447）。
