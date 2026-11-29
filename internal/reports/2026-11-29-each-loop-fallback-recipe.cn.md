@@ -208,3 +208,21 @@ each other …`）⇒ **修前 `eachBodyWrite` 就看得见被调函数的写**�
 提交里有 `6c5e9533f5`（引用的原子读改写、`update` 写）与 `e8237116d9`（`fetch_add`、
 `set_if_null`、`compare_and_set`），动的正是 call box / closure 这两块；这两条也没进
 `known_fail`/`baseline.json`（那两处按规矩没动）。合并位需要把它记成 integration 的红，不是我这条枝的。
+
+### 11 计数这一步的取数尝试（未取到，原因原文）
+
+想 pin 住 `values.cml` 的 11 EACH + 1 LOOP：加了 `region.effects.values_cml_counts` 条目
+（`test::region_effects`，`--comprehension each`），跑出 `[FAIL]`（故意的 PROBE 期望），三次取
+stdout 都失败：
+
+1. `-FetchFile 'fail/region.effects.each/region.effects.values_cml_counts.nvm/stdout.txt'`
+   → `FETCH_MISSING`，`nothing was fetched`。
+2. `-FetchFile 'fail/feat.compile.region_effects_each/.../stdout.txt'`（把计划的 id 当目录名）
+   → 同样 `FETCH_MISSING`。
+3. `-FetchFile 'rerun/first/fail/region.effects.each/region.effects.values_cml_counts.nvm/stdout.txt'`
+   → 没有任何 fetch 结果行，`test/results/fetched/` 里最新的文件仍是 22:11 那一份。
+
+取不到，条目已撤（枝上没有红、没有半成品）。这个计数最后一次可信的读数是 **`200fec68f2`：11 EACH
++ 1 LOOP**；`9b32f66eab` 上没有重取——要补就补一次能取 stdout 的运行（或给一个 `-FetchFile` 还认的
+路径形状）。`test::region_effects` 只打 `REGION-FX …` 逐行、没有汇总计数行，所以不取 stdout 就没法在
+计划里断 11/1；`expect_stdout_matches`/`verify_js` 这两个字段在本仓计划里都还没有用例，我没拿它当试验田。
