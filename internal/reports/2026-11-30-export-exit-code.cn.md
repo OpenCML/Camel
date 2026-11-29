@@ -92,6 +92,9 @@ ls: cannot access '$d/part.onnx'                     ← 改前：`-rw-rw-r-- ..
 
 ## 五、计划读数
 
+**本节读数取自基座 `55347980e7`；合并座落地时如换到新基座、层数有变，以晋级读数与该次
+`[SUMMARY]` 为准，本页的数不追改。**
+
 - 换底后（`lane/export-exit-code` 换到 `origin/integration` `55347980e7`，构建 `04:48`）
   `feat/modules` + `probe/onnx_model_run.plan.toml`，jobs 4：
   `[SUMMARY] total: 1192, pass: 1187, fail: 0, skip: 4, known failures: 1` —— **0 新红**；
