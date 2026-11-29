@@ -306,6 +306,13 @@ pre-push: integration was merged into the seat instead of the lanes into integra
 手工做的合并也一样：推之前要有这条记录，补法是对该尖端跑 `merge-batch`（或同样的计划读数），不要绕。
 下面的手工步骤只在工具跑不了时才用。
 
+**`camel-read/<sha>` 只有工具能写。** 跑过一次整层不等于"登记过了"：晋级作业目录里的
+`…/promotion/tree/test/results/fetched/<run>/summary.json` 是**这一次作业的临时件**，不是可以复用的登记——
+`promote.mjs` 唯一的复用通路是 `--from-batch`，它只认 `camel-read/<sha>`（+ 同名 `.summary.json`）。
+所以要么让**合并位按正常通路**把这趟读数写成登记，要么**重跑一次整层**；**不要**把作业目录里的 summary 拷进
+`camel-read/`，也不要手写一条 `reds=… new=0` 的文件——那不是"复用读数"，那是伪造记录
+（2026-11-29 有一次真实的分叉：晋级跑到发布被拒，读数只留在作业目录，差点被当成"已经量过了"）。
+
 这条规矩来自一次真实的漏失：一批合进来时，我贴的是**该车道自己的读数**加一句 `no new red against <sha>`，
 并没有在**集成后**重跑那批碰过的计划 —— 于是那批带进来的 +80 条红，直到下一轮整层快层才被发现。
 一句话：**车道上的绿、和集成后的绿，不是同一个绿**；而且**同一个绿，还必须在同一个尖端上** ——
