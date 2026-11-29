@@ -70,6 +70,8 @@ new=0
 
 也就是说跨层比有两种走法：拿 fast 的读数去对 slow 的表（自己比错）；或者**那条红没有记 `tier`**（`row.tier === undefined`）——合位照样把它拿去比，于是慢层的红会被当成快层的甲。另一处同义表述见 `docs/test-plans.md`「Naming a plan **file** as the target runs all its tests, whatever `--tier` says」。
 
+**但这两个名字不是同一类事，别混**：`frontend.ast_snapshot`（`frontend.plan.toml:36`，**没写 `tier` ⇒ 继承 `:3` 的 `fast`**）是**快层**用例；它若红、而 `2026-11-28-promotion-90-reds.tsv` 里没有它，那是「**既有红而表未列**」（那张表是 promotion 90 那次的并集，比今天旧），**不是跨层比**。跨层比只适用于 `frontend.ast_record` 这类自带 `tier = "slow"` 的用例（同一个文件里还有 `frontend.fuzz_lossless_tree`，:79）。判词要分开写：一个是**表旧了**，一个是**层错了**。
+
 ### ② "判红"不一定是"行为红"：余量规则也会判红
 
 `test/tools/run-tests.mjs:929-941` 的 `timeoutMarginVerdict`：**`cpuMs * 4 > timeoutMs` 就红**（`TIMEOUT_MARGIN = 4`，:844），失败句是
@@ -82,7 +84,7 @@ new=0
 
 ### ③ 一条没有位置的失败会伪装成多个红：先按环境读
 
-一条红若是 `ENOENT … <path>`（缺文件、缺 `test/results/log/<run>`、路径写错），**它的落点就是判据**：那是环境/契约问题，不是代码回归。`internal/tools/red-table.mjs` 读的是 `test/results/log/<run>/run.json`（:15-18、:234-239），**没有 `run.json` 的目录直接跳过**（:238）——所以"run 名字对不上"在它这里不会报错，只会让表少几行；报得出 `ENOENT` 的是**去读那个路径的调用者**（自检里的 fixture / 换了个工具）。看到 `ENOENT` 先核路径与那个 run 在不在，别把它记成用例的行为回归。
+一条红若是 `ENOENT … <path>`，**它的落点就是判据**：那是环境/契约问题，不是代码回归。实测的栈是 `at file:///…/internal/tools/red-table.mjs:236:10` + `statSync` —— `red-table.mjs` 在 **`:236` 先 `statSync` 那个 run 目录**（`statSync(join(root, id))`），`:238` 的 `if (!existsSync(runJson)) continue` 是"目录在、但没有 `run.json`"那条分支，**这次没轮到**。被 stat 的目录名来自**运行名**，所以这一类与 test-load 的 serve/run-name 契约同族：名字与那台机器上真有的 run 对不上，就是 `ENOENT`。看到它先核运行名与那个目录在不在，别把它记成用例的行为回归。（机制上别写成"`--tsv` 写出时抛错"：抛出发生在读入口，`--tsv` 只是走到那里的一个参数。）
 
 （`selfchecks.red_table_context` 正是这样一条自检：`tier = "slow"`，`case = internal/tools/red-table-context.test.mjs`，断言 `red-table-context: … checks passed`。）
 
