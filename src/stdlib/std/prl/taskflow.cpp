@@ -1341,6 +1341,18 @@ TaskflowExecSchedPass::apply(const camel::runtime::Program *program, std::ostrea
                 stats.bytecodes,
                 stats.calls,
                 stats.interpreters);
+            // The granularity rule, as the interpreters saw it: every direct call of a hosted
+            // fragment, the ones whose callee reaches itself (whose cost the argument decides),
+            // and the ones that had a worker to take them.
+            const auto forks = handoff_->forkStats();
+            std::cerr << std::format(
+                "[taskflow] fork: calls={} unbounded={} idle={} taken={} busy={} workers={}\n",
+                forks.calls,
+                forks.unbounded,
+                forks.idle,
+                forks.taken,
+                forks.busy,
+                forks.workers);
         } else {
             std::cerr << "[taskflow] bytecode: off\n";
         }
