@@ -3,8 +3,8 @@
 An install of Camel is started by a binary that links `libcamel.so`, which in turn links
 `libstdc++.so.6`. The version of that library the binary was linked against is newer than the one
 an older distribution ships, and the loader refuses a binary whose version requirements the library
-it finds does not satisfy. This note records what the install does about it, why one half of the
-answer has to be a launcher, and what the size costs.
+it finds does not satisfy. This note records what the install does about it, why the sentence is written
+when the install is, and what the size costs.
 
 The ruling it implements (language author, 2026-11-03 18:55) is "A, plus the C sentence": an install
 finds its own runtime, no caller exports anything, and a runtime that is too old ends the run with
@@ -55,53 +55,29 @@ exit status 1
 
 Not one line of that came from Camel. A check written into `main` would never run: the process is
 ended before it. Nothing inside the process can precede the check, so the sentence has to come from
-the only thing that runs before the process exists -- a launcher. (A `--version-script` cannot help
+the only thing that runs before the process exists -- the install writer. (A `--version-script` cannot help
 either: it decides which symbols an object *exports*, not which versions it *requires*.)
 
-## 3. What the launcher does
+## 3. What the install-time check does
 
-On Linux, `scripts/collect-out.js` turns `bin/camel` into a POSIX `sh` script and renames the
-binary to `bin/camel.real` (`scripts/cxx-runtime-guard.mjs`). The script:
+`bin/camel` is the binary itself. A launcher in front of it has to fork several processes and run
+`ld.so --list` on every start (6 to 19 ms of a run that takes tens), so the question is asked once,
+when the install is written. At the end of `scripts/collect-out.js` the install's loader (the
+`PT_INTERP` of the binary) is run as `ld.so --list bin/camel`, which maps exactly what an `exec` would
+map and names the file it picked. When that report holds a `GLIBCXX_* not found` line, `collect-out`
+prints two lines and exits 1 (`cxxRuntimeVerdict` in `scripts/cxx-runtime-guard.mjs`); every other
+loader complaint is not its business.
 
-* locates its own directory (following a symbolic link, so `ln -s <install>/bin/camel /usr/local/bin/camel`
-  still finds the install), and `bin/camel.real` beside it;
-* asks the loader the same question the kernel would -- `ld.so --list <binary>`, with the
-  interpreter read from the binary's `PT_INTERP` at collect time -- because that maps exactly what
-  an `exec` would map and names the file it picked, so the verdict cannot disagree with the run it
-  is about to start;
-* when that report is a `GLIBCXX_* not found` line, prints two lines and exits 1;
-* otherwise `exec`s the binary, so arguments, exit status, signals and every other loader complaint
-  are exactly what they were before the script existed. A launcher that cannot be written (not
-  Linux, no ELF, no interpreter) leaves the install as it was.
-
-The user sees, for a `libs/libstdc++.so.6` replaced by an older one:
+The reader sees, for a `libs/libstdc++.so.6` replaced by an older one:
 
 ```
 camel: cannot start: this install needs the C++ runtime GLIBCXX_3.4.36, and /tmp/probe/libstdc++.so.6 has at most GLIBCXX_3.4.30.
 camel: put a libstdc++.so.6 that has GLIBCXX_3.4.36 (the one the toolchain that built this install ships) into /tmp/probe/libs, and run this again.
 ```
 
-and for an install whose `libs/` was not carried along at all -- the other way this happens -- the
-same two lines, naming the distribution's copy the loader fell back to:
-
-```
-camel: cannot start: this install needs the C++ runtime GLIBCXX_3.4.36, and /usr/lib/x86_64-linux-gnu/libstdc++.so.6.0.30 has at most GLIBCXX_3.4.30.
-camel: put a libstdc++.so.6 that has GLIBCXX_3.4.36 (the one the toolchain that built this install ships) into /tmp/probe/libs, and run this again.
-```
-
-Both are one sentence of fact and one of remedy, and both exit 1 -- the status the loader itself
-uses, so a caller that already treated "the binary did not start" as a failure keeps doing so.
-
-The cost is one extra process per `camel` start. Measured on the host at load 21: `camel.real
---version` 6.85 ms, `camel --version` 12.6 ms, so about 5.8 ms, on a command whose work is elsewhere
-in the millisecond range only for `--version` itself.
-
-**Only `camel` is wrapped.** It is the entry point every caller starts -- the test runner, the
-scripts, the wheel's console entry, a user -- and it is the one the ruling names. The other tools in
-`bin/` link the same library and would print the same loader lines if they were started first; making
-each of them a launcher is a one-line addition in `scripts/collect-out.js` and deliberately not taken
-here, because `lang-server` and `debugger` resolve their own location from `argv[0]` and there is no
-reading that the extra two files per tool buy anything for the documented path.
+An install that is later copied to a host whose runtime is too old, or without its `libs/`, is not
+answered by a sentence of ours: the loader's own "GLIBCXX_x.y.z not found" lines are what that start
+prints. That is the price of a start that costs only what the program costs.
 
 ## 4. What it costs
 
@@ -122,5 +98,5 @@ a wheel gains the same bytes before compression (the `internal/archive/pitfalls.
 | --- | --- |
 | the rpath entries | `CMakeLists.txt` (`libcamel`), `src/tools/libcamel_tool.cmake#target_link_libcamel_runtime` (tools) |
 | the copy into `libs/`, and the distribution-directory rule | `scripts/collect-out.js#collectCxxRuntimeLibrary`, `#isSystemLibraryDir` |
-| the launcher | `scripts/cxx-runtime-guard.mjs#installCxxRuntimeGuard`, `#launcherText`, `#elfInterpreter` |
-| the check the launcher makes | `test/plans/feat/tools/install_runtime.plan.toml` |
+| the check | `scripts/cxx-runtime-guard.mjs#cxxRuntimeVerdict`, `#elfInterpreter`; called from `scripts/collect-out.js` |
+| the case that holds it | `test/plans/feat/tools/install_runtime.plan.toml` |
