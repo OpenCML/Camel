@@ -1,5 +1,7 @@
 # 基线红清单：没人认领的缺陷，不是"已知可接受"
 
+> **读一张红表之前，先问三层：哪个尖、哪一层、哪一类红（断言 / 余量 / 环境）。三问没答完，别谈"多出来的是不是甲"。**（三条教训见下面「读数口径」一节。）
+
 ## 权威红表在哪（2026-11-30 补：这四段先看）
 
 ### ① 读数落在哪：不在仓库里，在 git common dir 的 `camel-read/`
@@ -53,6 +55,36 @@ new=0
 | `2026-11-29-position-drift-across-promotion-91.tsv` | 56 | promotion 91 前后**位移表**（不是某一尖的完整红表） |
 | `2026-11-29-slow-layer-reds.tsv` / `-feat.tsv` | 13 / 138 | 慢层 |
 | `2026-11-28-promotion-90-reds.tsv` | 129 个名字（表格 133 行） | 尖 `54039c1c0bf5`，promotion 90 的红名并集（见 ②） |
+
+## 读数口径：先问三层（今晚三条实测，2026-11-30）
+
+一张红表到手，**先答三问**：**哪个尖**（`camel-read/<sha>` 的 sha / `record.json` 的 `measured_tip`）、**哪一层**（`tier`）、**哪一类红**（断言 / 余量 / 环境）。三问没答完，别把"多出来的名字"记成回归。
+
+### ① 点名 plan 文件会整份跑，`--tier` 不作数 —— 那是**跨层比**
+
+实测：`test/plans/feat/parse/frontend.plan.toml` 的 `tier = "fast"`（:3），里面 `frontend.ast_record` 自己写着 `tier = "slow"`（:21）；而一次 `tier=fast` 的读数里它确实跑过并且 `pass`（`camel-read/04dc1c2b4224`，`total 10009`，`parse.frontend / frontend.ast_record`，`cpu_ms 1740`）。
+
+判据（原文，`scripts/merge-batch.mjs:469-472`）：
+
+> A plan file named as a target runs every case in it, whatever the tier asked for, while the table is measured on one tier. Only the cases of that tier are compared; a row that says nothing about its tier is compared, because a red that cannot be placed must not be dropped.
+
+也就是说跨层比有两种走法：拿 fast 的读数去对 slow 的表（自己比错）；或者**那条红没有记 `tier`**（`row.tier === undefined`）——合位照样把它拿去比，于是慢层的红会被当成快层的甲。另一处同义表述见 `docs/test-plans.md`「Naming a plan **file** as the target runs all its tests, whatever `--tier` says」。
+
+### ② "判红"不一定是"行为红"：余量规则也会判红
+
+`test/tools/run-tests.mjs:929-941` 的 `timeoutMarginVerdict`：**`cpuMs * 4 > timeoutMs` 就红**（`TIMEOUT_MARGIN = 4`，:844），失败句是
+
+> `used <n> ms of CPU against a <m> ms timeout, below the 4x margin: the bound is the work's own time, not a bound`
+
+用例自己 exit 0、断言全过，照样能红。两个现成的形状：`selfchecks.golden_scope`（`tier = "slow"`，`timeout_ms = 180000`，断言 `golden-scope: … checks, 0 failed`）与 `load_class.shared_place`（断言 `load-class self-test ok`，`timeout_ms = 120000`）——它们打印的都是"全过"的话，却可能败在余量上（协调者今晚的读数：`62300 ms` 对 `180000 ms`，门槛 45000 ms）。
+
+读法：打开 `failures[]` 先分类 —— `expected …` / `stdout does not contain` 一类是**行为红**；`used … below the 4x margin` 是**负载红**；`ENOENT`、路径不对是**环境红**。三类混在同一张 `fail` 里，不先分开就分不清谁是甲。
+
+### ③ 一条没有位置的失败会伪装成多个红：先按环境读
+
+一条红若是 `ENOENT … <path>`（缺文件、缺 `test/results/log/<run>`、路径写错），**它的落点就是判据**：那是环境/契约问题，不是代码回归。`internal/tools/red-table.mjs` 读的是 `test/results/log/<run>/run.json`（:15-18、:234-239），**没有 `run.json` 的目录直接跳过**（:238）——所以"run 名字对不上"在它这里不会报错，只会让表少几行；报得出 `ENOENT` 的是**去读那个路径的调用者**（自检里的 fixture / 换了个工具）。看到 `ENOENT` 先核路径与那个 run 在不在，别把它记成用例的行为回归。
+
+（`selfchecks.red_table_context` 正是这样一条自检：`tier = "slow"`，`case = internal/tools/red-table-context.test.mjs`，断言 `red-table-context: … checks passed`。）
 
 ## 判据：层基线是 (尖, 层) 的函数
 
