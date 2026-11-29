@@ -1,9 +1,10 @@
-# slow 层红表（feat）：788 条 slow 用例第一次被读完，57 条红
+# slow 层红表（feat）：788 条 slow 用例第一次被读完，57 条红 → 新尖重取 36 条红
 
-**尖 = `2d82c98bf0`，读数时刻 2026-11-29 13:06–13:55（+08:00）。** 按读数三档口径，这是**③旧尖读数**：
-**当前尖已是 `19e74db13a`（batch100 已推、`newReds: []`、逐名差消失 0/新增 0），本表未在新尖重取。**
-（落页时 `git fetch` 到的 `origin/integration` 已再前进到 `f0688723d8`：`2d82c98bf0..尖` 共 149 笔，
-`19e74db13a`、`f0688723d8` 都是 batch99 的合并位，后者之后还有 batch101 的记录提交。**两个尖上我都没重取。**）
+**旧读数：尖 = `2d82c98bf0`，2026-11-29 13:06–13:55（+08:00）；新读数：尖 = `42f7605f82`，2026-11-29 14:39–14:56（+08:00）。**
+两套读数各有一节、各带自己的 run 与 `[provenance]`：本文件下面的 (a)/(b)/(c) 是**旧尖**那一次，
+"新尖重取"一节是**新尖**那一次（`total 788 / pass 740 / fail 36`，run `20261129_143913_74240_nyfs`）。
+旧读数之后 integration 又前进过（`19e74db13a`、`f0688723d8` 等 batch99/100 的合并位），那些中间尖未重取；
+**`42f7605f82` 这一个尖已重取，且它就是本节成文时的 `origin/integration`。**
 
 ## 为什么有这张表
 
@@ -34,9 +35,58 @@
 `gate.plan_inventory` 自己的账（它今天正红）：`slow layer: 80 named plan file(s) … 3189 test entries in them
 (2375 fast, 812 slow, 2 milestone, 0 debug); **55 slow test(s) in files the list does not name**` —— 见下面的一节。
 
+## 新尖重取：57 → 36（尖 `42f7605f82`，2026-11-29 14:39–14:56）
+
+整层一次跑完，不再推算。**这一节替代"57 → 40 为推算值"那句**；下面的 (a)/(b)/(c) 各节是**旧读数**（尖 `2d82c98bf0`），保持原样。
+
+| 项 | 读数 |
+|---|---|
+| 尖 | `42f7605f82b130be5c6d0fe3ceea1db01e05139a`（`origin/integration`；本页这一节起于这个尖） |
+| run | `20261129_143913_74240_nyfs` |
+| `[SUMMARY]` | **total 788 / pass 740 / fail 36 / skip 11 / known 1 / re-run 1（re-run passed 0）** |
+| `[provenance]` | `tip 42f7605f82b130be5c6d0fe3ceea1db01e05139a \| binary built 2026-11-29T14:40:07+08:00 \| tree /home/zjwei/camel-work/bang-suffix \| tier slow \| jobs 8` |
+| `[TREE]` | `clean: the run left nothing under the checkout (git status --porcelain -u normal: 0 before, 0 after, 1002 directories watched)` |
+| wall | `969.5 s, jobs: 8` |
+| `[load]` | `44.65 34.36 30.62 (1m/5m/15m) before` → `39.69 47.82 46.45 after`，带 `WARNING: 1m load 39.69 > 8 -- readings taken now are not comparable to quiet-host readings` |
+| 层 | `--tier slow --list-cases` = 789 行；runner 选到 **788** 条（与旧读数同） |
+
+**36 = 27 内容 + 8 记录 + 1 预算**（旧 57 = 42 + 14 + 1）。逐名、首句、四类标注在 `.tsv` 的 `retake-content/retake-record/retake-budget` 节；旧行一条未动。
+
+### 逐名差：消失 23 / 新增 2 / 仍红 34
+
+**消失 23 条**（旧有今无，每条都有落笔）：
+
+| 旧条目 | 条数 | 谁清的 |
+|---|---|---|
+| `consistency.attempt/*` | 17 | `62bd3c6d92`（`attempt.plan.toml` 148/148 全绿） |
+| `opt.inline_use` / `inline_keeps_stdout.{write,inline,twice_write,twice_inline}` | 4 | `03fd4e66d4`（console 成为单一环境资源，3.3/9.5；`drop` 那一行没修，仍在红） |
+| `modules.import_audit` / `import.audit` | 1 | `03fd4e66d4`（模块表 30→31；9.8 之后探针不再声明返回类型） |
+| `compile.unused_values` / `unused_values.help_let_sync_is_not_a_program` | 1 | `03fd4e66d4`（诊断在 stderr，旧期望读的是 stdout；3.9） |
+
+另有两条**旧表本就不计数**的行（`known-passes` `exemplars/08_structured_control_flow`、`fast` `exemplars/02_branch_shape_contract`）：
+它们是旧读数"整文件"跑出来的 fast 层附加项；这次是纯 `--tier slow`，两例都在层外，也不进 36。
+
+**新增 2 条**（今有旧无；旧尖上两例的记录都在 `pass/` 下，即真回归）：
+
+1. `trans.cpp/every_expect_program_links_no_runtime` —— **为什么新增**：用例与量具在 `2d82c98bf0..42f7605f82` 之间**一处没改**
+   （`git diff --stat` 空），但 `test/cases/trans/cpp/fn_result_dropped.cml:14:9` 今天被语义规则拒绝：
+   `The result of '*' is not used, and '*' changes nothing: it returns a new value; use the result ('let ys = ...') or drop i…`；
+   于是 `std::cpp did not write a program`，基线比对报 `1 extra, 0 gone`。该用例自己的注释写的是"设计原则 3.9：`void` 位置的返回值被丢弃"——
+   **诊断与 3.9 直接冲突**，未分诊；候选落笔是 `8a4eb936bf`（把两个此前没人调用的检查接上），**未证实**。
+2. `modules.stdlib_registry/registry.docs_complete` —— **为什么新增**：它断言 `scripts/stdlib-reference.mjs --verify-docs` 的计数
+   与 plan 里记录的一致；今天脚本报 `the examples: 638 written in the modules, 634 a program of their own, 607 compile, 27 do not`，
+   与记录不符。根因与 `docs.snippets_compile` 同族（stdlib 文档例子不编译），**记录面**，不另分诊。
+
+**仍红 34 条**，按面：调试器 5、优化 5、转译 5（`trans.cpp` 3 + `trans.cml` 2）、工具 4、ONNX 4、编译 3、闸门 3、
+运行时/线性 2、编码/登记 1（`registry.docs_complete`）、模块面 1、文档 1、一致性 1（`runner.backend_matrix`）、状态/检查点 1、运行器 1。
+其中三处**已定**：`print_and_recompile`（打印器忠实于图，9.8 迁移的跟随红，页 `1bf996f54d`）、
+`docs.snippets_compile`（4 处不编译片段，已修 `4ddca35c4b`，未合）、`load_class.tree`（已修 `3504670bdf`，未合）。
+
 ## (a) 内容真红（42 条）
 
-2026-11-29 后续：本节 17 条（`consistency.attempt/*`）已由 `62bd3c6d92` 清掉（`attempt.plan.toml` 148/148 全绿）；57 → 40 为推算值，本页未在新尖重取。
+2026-11-29 后续：本节 17 条（`consistency.attempt/*`）已由 `62bd3c6d92` 清掉（`attempt.plan.toml` 148/148 全绿）。
+**整层已在尖 `42f7605f82` 上重取过一次（见上面"新尖重取"一节）：57 → 36 是那一次的真读数（run `20261129_143913_74240_nyfs`），
+旧的"57 → 40 为推算值"一句作废。**
 
 | plan / 测试 | `[FAIL]` 首句原文（截断标 …） | 定性 | 层 | 归属面 |
 |---|---|---|---|---|
