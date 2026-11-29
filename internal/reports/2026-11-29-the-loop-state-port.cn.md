@@ -275,3 +275,43 @@ A 是"把同一个规则写成同一个式子"：`statePorts`（`:3518`）、`ol
 **是同一个原因**：那 25 个节点就是这只重数轮数的环（机器环独有的代价，本身是设计），而"跑不回来"就是它的旗子写错——两者同一处、同一台机器。**修它不在 `portBase`，也不在 `roundComponent`**：在 `walk.cpp:3207-3213` 的那一臂（把 `notOver` 换成 `over`，或换成一个 `true` 常量，并让条件/初值跟着那套编码对齐）。修好之后 `nodes=` 应当仍是 36（plan 的 11 是迭代形状的旧钉，要不要 repin 是元层的决定）。
 
 顺带两条读数，与本卡的四样分开记：手写 `while` 的转置**有覆盖**（`transpose_loop_condition_reads_state` 改后仍 PASS，它是 `iterates == false` 的另一支）；迭代环与 tape 环全部 PASS（`vjp_loop.rounds_are_undone_in_reverse`、`vjp_loop_gradient.*`、`vjp_loop_state_unread_answers_zero.*`）——**悬住的只有机器环这一支**，正好落在 10.3 那只环上。
+
+## 11. 那只环的旗子改对之后（`1e2a75ee49`）
+
+一处一个词：`walk.cpp:3212`「流已结束」那一臂的 `notOver` → `over`（`over` 就是 `:3192-3194` 的 `tag_is_null(pull)`，与 `notOver` 同一套 bool 编码；条件 `:3129-3135` 与初值 `:3236` 都没动）。`git show --stat` 只有 `walk.cpp`，1+/1−。
+
+### 11.1 六条用例的结局（`transforms.plan.toml`，tip `1e2a75ee49`，run `20261129_115745_34896_j0qt`）
+
+`[SUMMARY] total: 229, pass: 222, fail: 6, known failures: 1`（改前 `220/8/1` 且 **timed out: 5**）；`[TREE] clean … 0 before, 0 after, 981 directories watched`。
+
+| 用例 | 改前 | 改后 |
+|---|---|---|
+| `thrice`（`transpose_runs_a_loop_rounds_backwards`） | 40 s 超时 ×2 | **跑完**：stdout `8.0` / `(8.0)` / `(16.0)` / `16.0` / `(16.0)`（case `:25-30` 五行，正反两个函数都答对）；只剩 `nodes=` 钉过期 |
+| `read_one`（`names_the_value_one_read`） | 40 s 超时 ×2 | **跑完**：`(15.0)`（plan 钉 `15.0` ✓）；只剩 `nodes=` 与 `ESCAPE` 两条钉过期 |
+| `read_twice`（`one_value_read_twice_is_one_capture`） | 40 s 超时 ×2 | **跑完**：`(22.0)`（plan 钉 `22`✓）；同样只剩那两条钉 |
+| `two_states_before_the_escape` | 40 s 超时 ×2 | **PASS** |
+| `second_state_of_the_same_loop` | 40 s 超时 ×2 | **PASS** |
+| `two_values_of_two_kinds` | 明确红（环外的 law 墙） | 仍明确红，同一句 law 墙 |
+
+**没有一条仍超时** ⇒ `notOver` 只在这一处被当成"结束"用（§11.3）。
+
+### 11.2 剩下的三条红钉的是**迭代形状**
+
+- `nodes=`：`thrice` 36（钉 11）、`read_one` 37（钉 12）、`read_twice` 38（钉 12 位）；`quad` 也是 36。
+- `ESCAPE` 那行：`norm=[<>,<>,] with=[<>,<>,]`（钉 **2+2**），实际是 `norm=[5,6,0,] with=[32,12,35,]`（**3+3**）——迭代环没有条件区，`with` 只有 `{regionResult, roundValue}`；机器环多一个 `condResult` 与 `roundSlot`（`:3866-3869`），`norm` 多一项转置后的轮数。
+三处都是同一件事：**钉的是迭代形状，而机器环的形状不一样**。按授权**本轮不 repin**，另起一笔；repin 的判词要写清"钉的是机器环形状"。
+
+### 11.3 `:3113-3262` 里写 `notOver` 的四处（对称检查）
+
+| 行 | 位置 | 意思 | 对不对 |
+|---|---|---|---|
+| `:3115` | `const gc_node_ref_t notOver = materializeStaticValue(false)` | 常量：false = "还没结束" | ✓（命名即值） |
+| `:3129` | `stillRunning{countPorts[1], notOver}` → `eq_b(flag, false)` | 条件：还在跑 | ✓ |
+| `:3236` | `countNorm = {streamValue, notOver, 0}` | 初始化：旗子从"还没结束"开始 | ✓ |
+| `:3225` | 继续臂 `tupleOf({restOfStream, notOver, nextCount})` | 继续：流还没完 | ✓ |
+| `:3212` | 结束臂 `tupleOf({countBodyPorts[0], over, nextCount})` | 结束：流已完 | **改的就是这一处**（原为 `notOver`） |
+
+### 11.4 两族的读数与耗时
+
+- `feat/compile`（116 plans / 2764）：`[SUMMARY] total: 2764, pass: 2747, fail: 11, known failures: 6`；改前 `2745/13/6`。**新增红 0**（11 个名字是改前 13 个的子集，转绿 2 = `two_states_before_the_escape`、`second_state_of_the_same_loop`）。
+- 耗时（墙钟，含构建）：`transforms.plan.toml` **41.4 s**（A 时 278.4 s，A 之前 54.6 s）；`feat/compile` 全族 **119.6 s**（A 时 280.4 s，A 之前 89.6 s）⇒ 回到原量级（差 30 s 是构建与那四条更重的失败用例）。
