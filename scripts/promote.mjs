@@ -560,14 +560,18 @@ function previousPromotion(repo, ref, reports) {
     // Every case that promotion measured, with its plan id: what this reading has to still hold.
     const cases = durationFiles.has(n) ? parseRedTable(git(repo, ['show', `${ref}:${durationFiles.get(n)}`])) : null
     let tip = null
+    // Records written before the tier was read from the summary all measured the fast layer.
+    let tier = 'fast'
     if (records.has(n)) {
         try {
-            tip = JSON.parse(git(repo, ['show', `${ref}:${records.get(n).file}`])).tip || null
+            const record = JSON.parse(git(repo, ['show', `${ref}:${records.get(n).file}`]))
+            tip = record.tip || null
+            if (typeof record.tier === 'string' && record.tier) tier = record.tier
         } catch {
             tip = null
         }
     }
-    return { n, names, table: table.base, tip, cases }
+    return { n, names, table: table.base, tip, cases, tier }
 }
 
 function readSummary(file) {
@@ -580,7 +584,9 @@ function readSummary(file) {
     if (!Array.isArray(doc.test_timings) || doc.test_timings.length === 0) {
         throw new Error(`${file} holds no test_timings rows, so nothing was measured`)
     }
-    return doc.test_timings
+    // The layer the runner was asked for, as it wrote it: the record names what was measured, not
+    // what this tool's default command asks for, since --layer may ask for another tier.
+    return { rows: doc.test_timings, tier: typeof doc.tier === 'string' && doc.tier ? doc.tier : null }
 }
 
 function localDate() {
@@ -686,11 +692,15 @@ async function runWorker(flags) {
             problems.push(`the layer command exited ${layer.code ?? `by signal ${layer.signal}`}; a finished run exits 0 or 1, so this run was cut short or never ran`)
         }
         let rows = null
+        let readTier = null
         try {
-            rows = readSummary(summaryFile)
+            const read = readSummary(summaryFile)
+            rows = read.rows
+            readTier = read.tier
         } catch (error) {
             problems.push(error.message)
         }
+        if (rows && !readTier) problems.push(`${summaryFile} does not say which tier it measured, so the record could not name it`)
         const reportsRef = config.reportsRef || tip
         let previous = null
         let previousError = null
@@ -698,6 +708,11 @@ async function runWorker(flags) {
             previous = previousPromotion(repo, reportsRef, config.reports)
         } catch (error) {
             previousError = error
+        }
+        // Like with like: a red table of one tier against a reading of another calls every case the
+        // other tier holds new or fixed.
+        if (rows && readTier && previous && previous.n > 0 && previous.tier !== readTier) {
+            problems.push(`this reading measured the ${readTier} tier and promotion ${previous.n} the ${previous.tier} tier; a promotion compares against one of the same tier`)
         }
         const accepted = new Set(config.acceptMissing || [])
         if (rows && previous?.cases) {
@@ -802,7 +817,7 @@ async function runWorker(flags) {
             kind: 'promotion',
             promotion,
             tip,
-            tier: 'fast',
+            tier: readTier,
             reading_source: config.batchReading ? 'merge batch' : 'layer run',
             ...(config.batchReading ? { reading_commit: config.batchReading.sha } : {}),
             scope: 'test/plans (the whole plan tree)',
