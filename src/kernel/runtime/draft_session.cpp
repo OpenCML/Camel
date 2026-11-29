@@ -2280,6 +2280,8 @@ void GraphDraftGroup::define(GraphId id, std::unique_ptr<GraphTransaction> trans
 
 void GraphDraftGroup::adopt(const Program &program) { program_->adoptMissing(program); }
 
+void GraphDraftGroup::adoptMade(const Program &program) { program_->adoptMissingAsMade(program); }
+
 void GraphDraftGroup::encode() {
     ASSERT(!encoded_, "Graph draft group was already encoded.");
     std::unordered_map<GraphId, GCGraph *> graphs;
