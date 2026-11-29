@@ -28,3 +28,18 @@ expect_exit = 0
 expect_stdout_contains = ["bytes equal: True", "onnx.checker full_check ok for save:", "onnx.checker full_check ok for export_model:", "save matches export_model: PASS"]
 expect_output_not_contains = ["FAIL"]
 timeout_ms = 180000
+
+[[tests]]
+name = "cc_trained_mlp_as_model"
+desc = "A two-layer network trained for three gradient-descent steps inside the program -- the parameters are a captured struct, not arguments -- is made into a model, saved and run through ONNX Runtime: the runtime's value equals the plain call's value element for element (same f64), and every trained tensor appears among the saved model's initializers, so the parameters travelled with the model instead of being passed to it."
+kind = "behavior"
+tool = "python"
+case = "../../../cases/modules/onnx/cc/trained_mlp.py"
+args = ["${case}"]
+skip_unless = ["${python}", "-c", "import onnx, numpy"]
+expect_exit = 0
+expect_stdout_contains = ["within 8 ulp: True", "delta ", "onnx.checker full_check ok", "initializers:", "trained_w1: 6 value(s), 6 found among initializer values", "trained_b2: 1 value(s), 1 found among initializer values", "trained_w2: 2 value(s), 2 found among initializer values", "trained mlp as a model: PASS"]
+expect_output_not_contains = ["FAIL", "MISSING"]
+timeout_ms = 180000
+
+
