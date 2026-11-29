@@ -107,4 +107,10 @@ git grep -o -E 'func main[^;)]*\)[[:space:]]*=>' ec35f41d8e -- test ':(exclude)*
 - 没跑修复分支的任何计划（故无 `[provenance]`／`[TREE]` 可报）。
 - 没在无卡／有卡机器上实测 `have-cuda-device`（本机无 CUDA 构建）：第 4 处的判定来自**源码行 + 实现
   注释**（`entry_args.cpp:624-635` 的"再写一行"），不是一次探针运行。
+- **补测：机制那一半已经实测**（同一棵树 `edfffbe018`，run `20261129_164522_53824_7as7`，遍 `std::nvm`，
+  两个临时探针跑完即删）：`func main() => int sync { println(true); return 0 }` 的 **stdout 是两行，
+  `true` 换行 `0`**；把同一程序的 `=> int` 去掉（`func main() sync { println(true) }`），**stdout 只有一行
+  `true`**。⇒ "读整份 stdout 就是会多一行"在这里是**实测**；**`available()` 那一半仍然没有实测**（无有卡
+  机器，见上一条），所以第 4 处"12 条 `skip_unless` 永远 skip"仍是**由这两件合成**的结论：多一行（实测）
+  + 判据只认 `'true'`（源码行）。
 - 没改任何用例、计划、`src/`；没加 `known_fail`。
