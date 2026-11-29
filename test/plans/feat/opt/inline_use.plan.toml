@@ -5,14 +5,14 @@ order = 355
 # so the line goes on the plan and not on each entry.
 tier = "slow"
 tags = ["feat", "opt", "effects", "inline", "resources"]
-desc = "Inlining retains stdout uses; a generic pass can intentionally erase them without selecting a preserving check."
+desc = "Inlining retains console uses; a generic pass can intentionally erase them without selecting a preserving check."
 
 # Design principles 3.3: what a program does to state it does not own is its effects, and a pass may
 # move code, copy it or inline a body without changing them. Inlining moves a print from the callee
-# graph into its caller; the node is new, its origin is the call's, and what it does to `stdout` has
+# graph into its caller; the node is new, its origin is the call's, and what it does to `console` has
 # to be the same afterwards.
 #
-#   inline_keeps_stdout.write    the program as written: two writes of `stdout`, one per graph
+#   inline_keeps_stdout.write    the program as written: two writes of `console`, one per graph
 #   inline_keeps_stdout.inline   `std::cxx::inline` folds `noisy` into `main`: still two writes,
 #                                and the program prints what it printed
 #   inline_keeps_stdout.drop     `test::inline_use_drop` erases both prints after the inline: the
@@ -38,20 +38,20 @@ timeout_ms = 20000
 
 [[tests]]
 name = "inline_keeps_stdout.write"
-desc = "No pass: `noisy` and `main` each write `stdout` once, and the program prints `noisy` then `2`."
+desc = "No pass: `noisy` and `main` each write `console` once, and the program prints `noisy` then `2`."
 case = "../../../cases/opt/effects/inline_keeps_stdout.cml"
 args = ["${case}", "test::inline_use", "${backend}"]
 expect_exit = 0
-expect_stdout_contains = ["INLINE_USE kinds=1 stdout (write)=4"]
+expect_stdout_contains = ["INLINE_USE kinds=1 console (write)=4"]
 expect_output_not_contains = ["PassBoundaryResources", "changed the ambient resources"]
 
 [[tests]]
 name = "inline_keeps_stdout.inline"
-desc = "`std::cxx::inline` folds `noisy` into its caller: the print moved graphs, the program still writes `stdout` twice, and the output is unchanged."
+desc = "`std::cxx::inline` folds `noisy` into its caller: the print moved graphs, the program still writes `console` twice, and the output is unchanged."
 case = "../../../cases/opt/effects/inline_keeps_stdout.cml"
 args = ["${case}", "std::cxx::inline", "test::inline_use", "${backend}"]
 expect_exit = 0
-expect_stdout_contains = ["INLINE_USE kinds=1 stdout (write)=4", "noisy", "2"]
+expect_stdout_contains = ["INLINE_USE kinds=1 console (write)=4", "noisy", "2"]
 expect_output_not_contains = ["PassBoundaryResources", "changed the ambient resources"]
 
 [[tests]]
@@ -65,11 +65,11 @@ expect_output_not_contains = ["PassBoundaryNodes", "PassBoundaryPorts"]
 
 [[tests]]
 name = "inline_keeps_stdout.twice_write"
-desc = "Two call sites of the same print: six nodes name `stdout`, one per print the source wrote plus the ones the calls bring."
+desc = "Two call sites of the same print: six nodes name `console`, one per print the source wrote plus the ones the calls bring."
 case = "../../../cases/opt/effects/inline_keeps_stdout_twice.cml"
 args = ["${case}", "test::inline_use", "${backend}"]
 expect_exit = 0
-expect_stdout_contains = ["INLINE_USE kinds=1 stdout (write)=6"]
+expect_stdout_contains = ["INLINE_USE kinds=1 console (write)=6"]
 expect_output_not_contains = ["PassBoundaryResources"]
 
 [[tests]]
@@ -78,5 +78,5 @@ desc = "Both calls inlined: the count stays six and so does the output, and the 
 case = "../../../cases/opt/effects/inline_keeps_stdout_twice.cml"
 args = ["${case}", "std::cxx::inline", "test::inline_use", "${backend}"]
 expect_exit = 0
-expect_stdout_contains = ["INLINE_USE kinds=1 stdout (write)=6", "noisy", "3"]
+expect_stdout_contains = ["INLINE_USE kinds=1 console (write)=6", "noisy", "3"]
 expect_output_not_contains = ["PassBoundaryResources", "changed the ambient resources"]
