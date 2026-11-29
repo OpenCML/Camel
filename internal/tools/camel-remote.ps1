@@ -3570,7 +3570,7 @@ $vscodeDeps
 # process (internal/tools/host-tokens.sh serve) that holds the locks, so no case starts a shell of its
 # own and the tokens go back with the helper if the run dies. A case waiting for a token is waiting, not
 # failing; one whose wait runs out did not run and is 'notoken' in the runner's summary (not red, and
-# the run exits 2). The shell that starts the runner turns core dumps off (`ulimit -c 0`), which every
+# the run exits 2). The shell that starts the runner turns core dumps off (ulimit -c 0), which every
 # case inherits: a crashing case is still red, and does not spend time writing a core.
 CAMEL_RUN="`${CAMEL_RUN:-`$HOME/camel-work/bin/camel-run}"
 if [ ! -x "`$CAMEL_RUN" ]; then
