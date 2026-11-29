@@ -1844,7 +1844,12 @@ case = "../../../cases/opt/generic/fold_cast_fails.cml"
 args = ["${case}", "std::opt", "${run_nvm}"]
 expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::RuntimeError"
-expect_diagnostic_line = 13
+# Line 15, not 13: the pin was set in 2e362cb1e3 when the conversion sat on line 13, and eb20efab7b
+# split `weights()` from one line into three, which moved it down two. The reading is the diagnostic's
+# own line -- `fold_cast_fails.cml:15:13: [Error]: ... conversion to 'f32[3, 2]' failed: the array has
+# shape [2, 3]` -- and this corrects an expired pin; it does not loosen the test: an error reported on
+# any other line is still red.
+expect_diagnostic_line = 15
 expect_diagnostic_column = 13
 expect_output_contains = ["before", "conversion to 'f32[3, 2]' failed: the array has shape [2, 3]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
