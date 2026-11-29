@@ -116,6 +116,71 @@ H2/H3/H4 今天**不存在**：程序形连文档都产不出，停在类型检�
 计划与四条用例（~80）。**依赖第 2 步**：`passKernelOf` 是这一笔唯一能拿到实现的地方。
 ```
 
+### 读数（2026-11-29 夜，十二小时表第 4 格的 00:00 列）
+
+`internal/plans/2026-11-30-next-12h.cn.md` 第 4 格要的是「重新读出今天断在哪（原断点判据已作废）」。
+上面的「改前读数」量的是 11-28 的断点：`let g = f->std::cxx::cse` 过、`g(3)` 报 `This value has type
+'((x: int) => int pure)!' and it is fallible`。**今天这个断点不在遍调用上**——它当时量的是「把可失败的返回值
+直接当函数调」，写 `!!` 就能调；类型系统那句话说的是那个用法错，不是遍调用本身。今天重新量，断点只剩一处，
+且只在读数入口，不在调用入口：
+
+1. **程序形的遍调用今天跑通**，七个 pass-call URI 逐个试过（下表）。
+2. **断点在「用哪份文档比」上**：本节上面 H1/H2/H3/H4 的定义用 `std::jgir canonical=true` 的规范文档，
+   而程序里点不出 dump 遍——`let f = std::jgir` 今天得到（exit 1、stdout 空）
+   `jgir_as_value.cml:26:13: [Error]: Reference 'std::jgir' is declared as imported but is not exported by its module.`
+   ⇒ 已落的四条用例因此改成**程序自己读图**（`graph_of` + 每个节点算子的名字），四个读数逐字节同一段文本
+   `subject\n\n\n:op/add_l\n:op/mul_l\n:op/add_l\n`。**旧的四 sha256 口径作废，新口径是这段文本相等。**
+
+**墓碑：旧判据为什么量错了**（留在页上，免得下一个人再判一次）。旧判据写的是
+`let g = f->std::cxx::cse; g(3)` 期望「程序里能调一个遍」，而报错的那一句是
+`This value has type '((x: int) => int pure)!' and it is fallible: calling it as a function leaves
+the error it may hold nowhere to be read.`——它说的是**把一个可失败的返回值直接当函数调用**时错误无处安放，
+不是遍不能当函数调；写成 `let g = f->std::cxx::cse(...) !! 兜底` 就过。所以那条判据量的对象错了
+（怎么调一个可失败值），它今天不再复现并不是被修好了。**判断"断点在哪"要问的是它量的是不是调用本身，
+不是它是否报错。**
+
+探针 25 条（`test/plans/probe/t497.plan.toml`，未入库），`total: 25, pass: 25, fail: 0`，
+每条把自己的读数钉死在 `expect_stdout_exact` 上：
+
+| 探针 | rc | stdout / 说明 |
+|---|---|---|
+| `call_inline` / `call_fold` / `call_algebra` / `call_dce` / `call_order`（程序形） | 0 | `subject\n\n\n:op/add_l\n\n:op/add_l\n:op/mul_l\n:op/mul_l\n:op/add_l\n`（8 节点，未归约） |
+| `cli_inline` / `cli_fold` / `cli_algebra` / `cli_dce` / `cli_order`（命令行形，同一主语） | 0 | 同上，**逐字节相同** ⇒ 两条路同一入口 |
+| `call_saturate`（程序形） | 0 | 372 字符的饱和状态（36 行节点） |
+| `cli_saturate` | 1 | `Pass 'std::nvm' cannot take the program: some values of it have several writings…`——饱和后必须由流水线说明怎么抽取，是流水线规则，不是第 3 步的断点 |
+| `closure_called`（非根函数值：闭包） | 0 | `__g_66__\n\n\n:op/mul_l\n:op/add_l\n` ⇒ 闭包也成立 |
+| `twice`（同一函数值调两次） | 0 | 两次都读到 `subject\n\n\n:op/add_l\n:op/mul_l\n:op/add_l\n` ⇒ 原函数调用后不变 |
+
+**两处读数入口的偏差**（`kPassCallUris` 7 条 vs 算子表 12 条内核）只记录、不增删，见本节末
+「待决策层」。
+
+**三个后端，同一份文本**（十二小时表第 4 格的 08:00 列）：六个遍（`inline`/`fold`/`algebra`/`saturate`/`dce`/`order`）
+各在 `std::fvm`、`std::jit` 上重跑同一条程序，与 `std::nvm` 的读数**逐字节相同**——12 条全相等、0 条反例，
+`total: 37, pass: 37, fail: 0`（37 = 25 条上表 + 12 条后端）。`std::cxx::cse` 的三后端由
+`value.program_call_{nvm,fvm,jit}` 三条在同一段文本上钉住。⇒ 这一格的 00:00/04:00/08:00 三列都成立。
+
+### 回归读数（本格未逐名对齐的那一项）
+
+`feat/opt` + `feat/tools` 的 fast 层在本枝上是 `total: 1647, pass: 1627, fail: 0, skip: 20`
+（`RUN_EXIT=0`）；在 integration 尖 `ea778b18ec` 的干净树上用**完全相同的命令**再跑一次，得到同一组数字
+（`1647/1627/0/20`、`RUN_EXIT=0`）。两尖的 `test/plans` 逐字节无差异（opt+tools 两边各 1155 条
+`[[tests]]`、70 个计划），且两侧 `fail` 皆 0 ⇒ **新红 0 成立**。
+
+基线 `1660/1632/0/28` 来自更早的尖，其 run 日志已不在；差 13 条（5 pass + 8 skip）按「选择集不同」
+记录，**不作逐名对齐，也不影响「新红 0」**。
+
+### 待决策层（只记录，不动）
+
+`std.cxx` 的遍有**两份清单**：`kPassCallUris`（7 条，决定哪些遍能当值被程序调用）与算子表的遍内核
+（12 条）。差集是 `std:cxx::{arm,small,hybrid,devirtualize,specialize}`——它们有内核
+（`inline.cpp:55-59`、`devirtualize.cpp:34`、`specialize.cpp:34`），`std.cml:365-381` 也按
+`export func arm::<F>(f: F) => F! when is_function::<F>()` 声明，却不在那张表里。今天的后果可量：
+命令行上照常跑（`cldrift_*` 探针 rc 0），程序里被拒（`drift_*` 探针 rc 1，
+`Reference 'std::cxx::arm' is declared as imported but is not exported by its module.`）——
+与 `std::jgir` 同一个回答。这是「同一件事只写一处」这条判据的**第二个落点**：第一个是上一个格子里
+`describesSchedulingPass` 已经把"调度遍"这一事实从类型里读出来、不再手写第二份；这里是"哪些遍能当值"仍由
+一张手写表回答。补齐与否、用哪一份做事实源，属决策层；本次只记录，清单内容一字未动。
+
 ## 3. 第 5 步：调度遍留一条诊断
 
 ### 判据（页 `:32`）
