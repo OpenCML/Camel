@@ -647,3 +647,21 @@ REGION-FX kg=LOOP arms(none) body(external, may fault, may not terminate) cond(n
 
 区间与数组并列的多空间（`for i in 0..3, y in ys`）今天被 zip 拒绝：**zip 不收 Range**。
 这条缺口在 W11 的库改写里一起解决，不在形状层另开一条路。
+
+### 换基时抓到的一处真伤：`state/module.cpp` 被旧冲突解写回去了
+
+换基到 fetch 后的 `origin/integration` 后，`feat/opt` 出现 35 红，全是
+`state.cml:62 [Error]: The declaration 'fetch_add' names the operator 'state:fetch_add', which no
+loaded module implements`。基线（同一个尖、不含本枝）**1503/1503 全绿**，所以那些红是本枝带进去的。
+
+追到源头：本枝那笔只改注释的提交（`comments: what the code does and why…`）里，`src/stdlib/state/module.cpp`
+被写回了一个**更旧的内容**——`fetch_add`、`set_if_null`、`compare_and_set` 三个 kernel 整段消失（112 行 ±）。
+这是**早前一次换基里 `git checkout --theirs` 留下的解**，被带进载荷：注释提交换基后变成了"顺手回滚一个模块"。
+
+处置：把那笔里的该文件恢复成基的内容（`git checkout origin/integration -- src/stdlib/state/module.cpp`），
+`commit --amend`，再把其后 18 笔重放上去。现在 `git diff origin/integration..HEAD -- src/stdlib/state/module.cpp`
+是 **0 行**，`feat/opt` **1504/1504 全绿**。
+
+**教训（给任何换基的人）**：`--theirs`/rerere 的旧解**不等于**对的解。只改注释的提交换基后，
+要拿 `git diff <新基> -- <文件>` 逐文件看**有没有非注释行**；混进一行真代码，就是一次静默回滚，
+而它只会在别人的测试里露头（这里是 `state:fetch_add` 没有实现）。
