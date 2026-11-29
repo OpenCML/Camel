@@ -5,7 +5,7 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：325 页（`<日期>-<主题>.cn.md`）
+## 索引：330 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
@@ -63,6 +63,8 @@
 | 2026-11-29 | [`2026-11-29-red-table-four-more.cn`](2026-11-29-red-table-four-more.cn.md) — 红表剩余面：四条（一批） |
 | 2026-11-29 | [`2026-11-29-red-triage-26959749c4.cn`](2026-11-29-red-triage-26959749c4.cn.md) — 120 条红的分诊：`26959749c4`（只读） |
 | 2026-11-29 | [`2026-11-29-same-graph-two-gaps-and-the-exit-type.cn`](2026-11-29-same-graph-two-gaps-and-the-exit-type.cn.md) — `same_graph` 的两处缺口，与一条出口类型的实测 |
+| 2026-11-29 | [`2026-11-29-should-a-plan-wide-cuda-free-device-gate-hide-five-tests-that-need-no-card.cn`](2026-11-29-should-a-plan-wide-cuda-free-device-gate-hide-five-tests-that-need-no-card.cn.md) — 计划级的 `cuda_free_device` 该不该把 5 条不需要卡的用例一起挡住 |
+| 2026-11-29 | [`2026-11-29-should-every-known-red-carry-what-ends-it-thirteen-do-not.cn`](2026-11-29-should-every-known-red-carry-what-ends-it-thirteen-do-not.cn.md) — 每一条 known red 该不该带"什么结束它"——这 13 条一条也没有 |
 | 2026-11-29 | [`2026-11-29-si-as-fails-one-line-pin-and-one-unnamed-fault.cn`](2026-11-29-si-as-fails-one-line-pin-and-one-unnamed-fault.cn.md) — `si_as_fails` 四条：一行错位的钉，与一条没有名字的故障 |
 | 2026-11-29 | [`2026-11-29-six-reds-on-2d82c98bf0.cn`](2026-11-29-six-reds-on-2d82c98bf0.cn.md) — 6 条既有红在**新尖 `2d82c98bf0`** 上重判 |
 | 2026-11-29 | [`2026-11-29-slow-layer-reds-feat.cn`](2026-11-29-slow-layer-reds-feat.cn.md) — slow 层红表（feat）：788 条 slow 用例第一次被读完，57 条红 → 新尖重取 36 条红 |
@@ -72,6 +74,7 @@
 | 2026-11-29 | [`2026-11-29-the-cost-that-grows-by-itself.cn`](2026-11-29-the-cost-that-grows-by-itself.cn.md) — 一条自己会长大的成本：`plan_launch.probe_and_selection` 的 8 s，而不是 45 s |
 | 2026-11-29 | [`2026-11-29-the-loop-state-port.cn`](2026-11-29-the-loop-state-port.cn.md) — 循环的状态端口：`no-state-port` 是遍自己的账错，改一行；但 6 条红换了一堵更深的墙 |
 | 2026-11-29 | [`2026-11-29-the-spelling-lints-six-hits-a-stale-spelling-not-a-broken-registry.cn`](2026-11-29-the-spelling-lints-six-hits-a-stale-spelling-not-a-broken-registry.cn.md) — 那条 lint 红：不是目录过期，是四行 help 和两条示例里还留着一个已经删掉的写法 |
+| 2026-11-29 | [`2026-11-29-the-thirteen-known-reds-nobody-read.cn`](2026-11-29-the-thirteen-known-reds-nobody-read.cn.md) — 13 条"已知的红"从 11 月某天起就没人再看见过 |
 | 2026-11-29 | [`2026-11-29-the-three-reds-worth-judging.cn`](2026-11-29-the-three-reds-worth-judging.cn.md) — 三条红各自的读数：drop_print 的那次 `erase`、grad_loop_collect 的块数、C 里最像真缺陷的五条 |
 | 2026-11-29 | [`2026-11-29-the-whole-tree-in-one-reading.cn`](2026-11-29-the-whole-tree-in-one-reading.cn.md) — 全树一份读数：`--tier all` 的名字表（2026-11-29） |
 | 2026-11-29 | [`2026-11-29-three-lists-two-unread-checks.cn`](2026-11-29-three-lists-two-unread-checks.cn.md) — 三个名单、两个没人读的检查：生成物的过期由谁喊 |
@@ -82,6 +85,7 @@
 | 2026-11-29 | [`2026-11-29-what-changed-while-the-author-was-away.cn`](2026-11-29-what-changed-while-the-author-was-away.cn.md) — 今晚（2026-11-29）改变了什么：给明天没有上下文的读者 |
 | 2026-11-29 | [`2026-11-29-which-gate-owns-a-generated-page.cn`](2026-11-29-which-gate-owns-a-generated-page.cn.md) — 一张生成页的门在哪一层：三张页、三种口径 |
 | 2026-11-29 | [`2026-11-29-why-a-transpose-refusal-moved-up-a-layer.cn`](2026-11-29-why-a-transpose-refusal-moved-up-a-layer.cn.md) — 拒绝上移一层：法则答得了，卡住的是算子承诺 |
+| 2026-11-29 | [`2026-11-29-zero-chain-fold.cn`](2026-11-29-zero-chain-fold.cn.md) — 零链折叠：训练步导出的 ONNX 图 6205 → 1251 节点，输出逐字节不变 |
 | 2026-11-28 | [`2026-11-28-call-typing-order.cn`](2026-11-28-call-typing-order.cn.md) — 调用的定型次序：合并后只剩一个解析器 |
 | 2026-11-28 | [`2026-11-28-each-node-step1.cn`](2026-11-28-each-node-step1.cn.md) — EACH 第 1 步：节点与体区域（交回） |
 | 2026-11-28 | [`2026-11-28-each-node-step2.cn`](2026-11-28-each-node-step2.cn.md) — EACH 节点：第 2 步（两种汇合在 `nvm` 上成立） |
