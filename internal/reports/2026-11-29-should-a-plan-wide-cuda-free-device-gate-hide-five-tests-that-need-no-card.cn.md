@@ -1,5 +1,7 @@
 # 计划级的 `cuda_free_device` 该不该把 5 条不需要卡的用例一起挡住
 
+**更正（2026-11-29）**：本文标题与文件名里的 `five` 实为 `four`：`resident_graph_transfers` 需要一张卡（fallback 执行的需要，不是判据的需要）；文件名保留以免断链。
+
 **性质**：问题页（不裁决，带默认）。读数全部来自 `2026-11-29-the-thirteen-known-reds-nobody-read.cn.md`；本页不重复表，只陈述分歧点与选项。未改计划、未改 `internal/tools/gpu-plans.exceptions.txt`、未改 `src/`。
 
 ## 卡在哪
