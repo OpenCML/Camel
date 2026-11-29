@@ -2438,7 +2438,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "transformer_step_gradient"
-desc = "One training step of a small transformer through the engine: `loss = 165.23036383453388`, `dL/db2 = [2.0, 5.0, 9.0, 15.0]`, `dL/db1 = [8.75, 6.0, 5.25, 11.0]`, `dL/dw2` with row 0 `[4.38858824941554, 9.903549154057314, 18.680725652888395, 33.98233334009809]`, and `dL/dwq1 = [[2.6228809748826416, -2.760927341981728], [1.3498587252198266, -1.4209039212840278], [2.8596244930894805, -3.0101310453573475], [1.3083234416734186, -1.3771825701825458]]`. The model is two heads of self attention (sequence 2, hidden 4, one `float[2, 2]` score matrix per head, `softmax<1>` over the keys), a layer norm built from `mean<-1, true>` and `sqrt` with no `eps` (an array-and-number add has no rule, so the model has none), a residual, and one FFN. The numbers are hand-derived outside the repository in float64 and agree here digit for digit except one element of `dL/dwq1` in its last place. The forward transform answers two of them by a route the engine does not take (`2.0` and `2.6228809748826416`). The reverse transform is refused on this body -- see `transformer_step_gradient_stops_at_split` -- so this entry pins the engine's side, which is the number the library will have to reproduce."
+desc = "One training step of a small transformer through the engine: `loss = 165.23036383453388`, `dL/db2 = [2.0, 5.0, 9.0, 15.0]`, `dL/db1 = [8.75, 6.0, 5.25, 11.0]`, `dL/dw2` with row 0 `[4.38858824941554, 9.903549154057314, 18.680725652888395, 33.98233334009809]`, and `dL/dwq1 = [[2.6228809748826416, -2.760927341981728], [1.3498587252198266, -1.4209039212840278], [2.8596244930894805, -3.0101310453573475], [1.3083234416734186, -1.3771825701825458]]`. The model is two heads of self attention (sequence 2, hidden 4, one `float[2, 2]` score matrix per head, `softmax<1>` over the keys), a layer norm built from `mean<-1, true>` and `sqrt` with no `eps` (an array-and-number add has no rule, so the model has none), a residual, and one FFN. The numbers are hand-derived outside the repository in float64 and agree here digit for digit except one element of `dL/dwq1` in its last place. The forward transform answers two of them by a route the engine does not take (`2.0` and `2.6228809748826416`). The reverse transform answers the same numbers -- see `transformer_step_gradient_through_the_library`."
 kind = "behavior"
 case = "../../../cases/compile/transforms/transformer_step_gradient.cml"
 args = ["${case}", "${backend}"]
@@ -2465,26 +2465,18 @@ timeout_ms = 60000
 # same `skip=forward construct=a node whose input was not copied uri=- why=an operand of the node is
 # not reachable from the half's exit`; the refusal is neither the struct's nor a spelling's.
 [[tests]]
-name = "transformer_step_gradient_stops_at_split"
-desc = "The transformer step of the entry above, asked of the library's `vjp`: the forward half is built with every rule named (`rules=jvp_matmul,jvp_transpose,jvp_divide,jvp_softmax,jvp_add_tensor,jvp_mean_axis,jvp_subtract,jvp_mul_tensor,jvp_sqrt,jvp_relu,jvp_sum`, `nodes=254`), and then `split` refuses -- `skip=forward construct=a node whose input was not copied uri=- why=an operand of the node is not reachable from the half's exit`, `READING_REFUSAL {...\"cause\":\"forward\",\"construct\":\"a node whose input was not copied\"}`, `(name=RuntimeDiag::RuntimeError, code=0x04000000)`. Two separate defects are named here and neither answers the other: the cut does not build this body at all, and past the cut `stdlib/rulesets/transpose.cml` still has no `softmax_t`, so the `softmax<1>` cotangent has no law to be asked for. So `softmax` is not one rule away, and the cut is not the softmax's: the same refusal is answered by the same body with its parameters in one `with` value read through `grad`. Pinned as readings, so the day the cut is answered this entry goes red and names what replaced it."
-kind = "negative"
-case = "../../../cases/compile/transforms/transformer_step_gradient_stops_at_split.cml"
-args = ["--trace", "transforms", "${case}", "${backend}"]
+name = "transformer_step_gradient_through_the_library"
+desc = "The transformer step of the entry above, asked of the library's `vjp`: the cotangent of `w2` is the engine's `dL/dw2` element for element, digit for digit, and the loss is `165.23036383453388`. The cut used to refuse the body (`skip=forward construct=a node whose input was not copied`) because it copied a node's inputs from a work stack that skipped any input already pushed and not yet copied; the softmax tangent reads its own tangent parameter and a value computed from it"
+kind = "behavior"
+case = "../../../cases/compile/transforms/transformer_step_gradient_through_the_library.cml"
+args = ["${case}", "${backend}"]
 backends = ["nvm"]
-expect_exit = 1
-expect_stderr_contains = ["split does not build this function", "skip=forward construct=a node whose input was not copied", "rules=jvp_matmul,jvp_transpose,jvp_divide,jvp_softmax,jvp_add_tensor,jvp_mean_axis,jvp_subtract,jvp_mul_tensor,jvp_sqrt,jvp_relu,jvp_sum"]
+expect_exit = 0
+expect_stdout_contains = ["transformer step library loss=165.23036383453388 dL/dw2=[[4.38858824941554, 9.903549154057314, 18.680725652888395, 33.98233334009809], [1.9439192425555119, 4.379464831663211, 8.267303316774235, 15.059727593891907], [3.238849588840009, 8.386073108055626, 14.863772285735646, 24.002422780344464], [4.67971314135844, 9.83089421806433, 19.190320500781212, 36.96623719552007]]"]
+expect_output_not_contains = ["split does not build this function"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
 
-# The mean's tangent takes its length from the operand (`stdlib/rulesets/jvp.cml#jvp_mean_axis`,
-# author 2026-11-03 16:15), and the tangent it builds keeps the *operand's* shape while the reduced
-# output's tangent is the reduced one. The two shapes broadcast only when the reduced axis is the
-# last one, or when `keepdims` keeps a 1 in its place. This entry pins the reading that is correct
-# TODAY -- `axis = 1` (not the last axis) with `keepdims = true` -- element by element. It is not a
-# wish: the numbers it names were answered and they are the hand-derived ones.
-# What it guards is the day the `arity` wall falls and `mean_axis_stated_t`
-# (`stdlib/rulesets/transpose.cml#mean_axis_stated_t`) starts running: the same numbers must come out of
-# the law rather than out of the kernel's broadcast.
 [[tests]]
 name = "mean_axis1_keepdims_gradient_reads_the_row_length"
 desc = "The library's `vjp` of `f(x) = sum(mean<1, true>(x) * [[10], [20]])` on `x = [[1, 2, 3], [4, 5, 6]]`: `120.0`, and a cotangent read ELEMENT BY ELEMENT as `[[3.3333333333333335, 3.3333333333333335, 3.3333333333333335], [6.666666666666667, 6.666666666666667, 6.666666666666667]]` -- `w[i] / 3`, constant along each row, because every position of a row was averaged over that row's three positions. The two strings are `10.0 / 3.0` and `20.0 / 3.0` rounded to double, which is what `w[i] / 3` is; they used to be `3.333333333333333` and `6.666666666666666` here, and those are `10.0 * (1.0 / 3.0)` and `20.0 * (1.0 / 3.0)` -- the projection of a reciprocal multiply (`ct * (1/n)`) and not of the division the case states. The two readings differ by one ulp in the last place and in nothing else, and the pinned string follows the arithmetic the case writes down: the transposed law divides by the lane count (`mean_axis_stated_t`'s `mean_axis_cotangent`: `full(extents, 1.0) * (ct / lanes)`), so `3.3333333333333335` and not the reciprocal's `3.333333333333333`. The axis is NOT the last one and `keepdims` is true: that is the shape pair the law builds for today (`keepdims = false` at this axis is refused in the tensor kernel instead, `cannot broadcast [2, 3] with [2]`). The wrong lengths separate from the target at the FIRST element: the other extent (2) would answer `[[5, 5, 5], [10, 10, 10]]`, and the total `numel(x) = 6` would answer `[[1.666..., x3], [3.333..., x3]]`; the axis-0 sibling answers `[[5, 10, 15], [5, 10, 15]]` on weights `[10, 20, 30]`, increasing along a row where this one is constant. Pinned with the absence of `skip=arity uri=tensor:mean_axis` as well, so a law that regresses to the three-operand form fails here instead of silently moving the numbers. `std::fvm` was measured to answer the same line and is not pinned, to keep this entry one test."
@@ -3739,3 +3731,17 @@ expect_stdout_contains = ["relu agree=true", "abs agree=true", "sqrt agree=true"
 expect_output_not_contains = ["has no forward rule", "skip="]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
+
+[[tests]]
+name = "split_node_reads_tangent_then_computed_value"
+desc = "`softmax<0>` over `[0, 0]` through `vjp` with the seed `[1, 0]` answers `[0.25, -0.25]`, the hand value `p * (s - sum(p * s))`. The tangent of softmax is a subtraction whose first operand is the rule's own tangent parameter and whose second is computed from that tangent: the cut copied a node's inputs from a work stack that skipped any input already pushed and not yet copied, so the second operand was copied first and the cut refused (`a node whose input was not copied`); the rule had been written `-(S - dx)` to avoid it"
+kind = "behavior"
+case = "../../../cases/compile/transforms/split_node_reads_tangent_then_computed_value.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["[0.25, -0.25]"]
+expect_output_not_contains = ["split does not build this function", "a node whose input was not copied"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
