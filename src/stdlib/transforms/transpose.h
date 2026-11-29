@@ -101,18 +101,30 @@ enum class TransposeRefusalCause {
     /// open, which is the shape this diagnostic names. A cause is one class of fact, and this class
     /// has one word.
     ParameterShape,
-    /// A law's right side reads a **value** the walk cannot hand it, and no declaration of a shape
-    /// supplies that value: the parameter's own value is the tangent's (a transposition answers the
-    /// tangent, it is not handed one), or the operand is a number whose shape is already complete
-    /// (`float` needs no extents, so no edit to a declaration adds anything). For example
-    /// `mul_tangent`'s law reads `w` and `dx`, both tangents, and `read_outer`'s `k = x*x` reads a
-    /// `float` parameter -- `skip=law-reads-a-value uri=:op/mul_d position=0`.
+    /// A law's right side reads a **value** the walk cannot hand it, and the value is not one the
+    /// member can carry: the operand is a number the body computed, or a place the answer is about
+    /// whose value no declaration states. A value that **is** a parameter's own is no longer this
+    /// cause -- the member takes that parameter as a port of its own (`needs`, and
+    /// `transposeSignature` writes one parameter per entry before the cotangent), and the caller
+    /// fills it. What is left here is the shape no port can name: `mul_tangent`'s law reads `w` and
+    /// `dx`, both tangents of the value being differentiated.
     ///
     /// It is **not** `ParameterShape`, and the two must not be merged: there the repair is an edit
     /// to a declaration, and here there is no edit to make -- the value has to reach the member
     /// some other way. A reader who is told to write extents in a declaration that already states
     /// them all has been told to do something that changes nothing.
     LawReadsAValue,
+    /// The member carries a parameter's own value as a port, and the operator's promise has no
+    /// parameter for it: `transpose(f)` is typed from `f`'s type and reads no body, so the type it
+    /// names is `(cotangent) => (cotangents)` and a port the body needs is one the call site cannot
+    /// fill. It is **not** `NeedsAValueOutsideTheClosure`: there the value is a capture the member
+    /// stands on and no one can pass; here the value *is* one of the function's parameters, the
+    /// member takes it, and what is missing is the promise -- a type cannot say "this body reads
+    /// that parameter's value". The two answers a reader has are a call through `vjp` (whose cut
+    /// writes the callee's type with the values in hand) or a declaration that can spell which
+    /// parameters stand before the cotangent, which `src/stdlib/types.cml#Transpose` cannot today
+    /// (`transpose/signature.cpp` says why: the type-bundle splice loses multiplicity).
+    ParameterValueNotPromised,
     /// A call whose answer is the `(value, tangent)` pair is read as a whole, and this step has no
     /// cotangent on the pair's tangent component: there is no rule for a cotangent arriving on a
     /// pair, so the call cannot be turned around by reading one component's cotangent as another's.
@@ -130,9 +142,15 @@ enum class TransposeRefusalCause {
     State,
     Range,
     CallNoTranspose,
-    /// No program can reach this one today: the shape that reached it is the one fixed
-    /// by carrying a parameter's own value into the closure, so it is kept to name a state
-    /// the walk can still enter, not because a live check guards it.
+    /// Reachable by two shapes, and the sentence this used to carry -- "no program can reach this
+    /// one today" -- was already stale when it was written: an array's value at the call site
+    /// (`TRANSPOSE-NEEDS ... param=0`, then `skip=call-value-missing ... arg=N`, the
+    /// `vjp`-over-an-array block of `feat/compile/transforms.plan.toml`), and now a parameter's own
+    /// value the member takes as a port (`transpose_many_parameters`): the call's argument at that
+    /// place has no value here -- it is a tangent of the function being transposed, so the
+    /// transposition answers its cotangent and has none to hand on. It is not
+    /// `ParameterValueNotPromised`: there the member and the type disagree at the operator; here
+    /// the type agrees with the member and the *call* cannot fill it.
     CallValueMissing,
     /// Reachable today (`vjp_loop.rounds_are_undone_in_reverse` records it): the value is one the
     /// function's own body computes, so carrying it means transposing that body.
@@ -299,8 +317,12 @@ struct TransposeGraph {
 /// `(ct: float) => (float)` for a function of one `float` parameter returning a `float`, and
 /// `(ct: float) => (float, float)` for one of two -- the cotangent of the result in, one cotangent
 /// per parameter out, always as a tuple, because the law states one shape for every arity. Every
-/// parameter of `f` is a linear input, so no parameter is a value the call passes; a value the body
-/// needs is captured by the function that is transposed.
+/// parameter of `f` is a linear input, so no parameter is a value the call passes **by default**;
+/// and a parameter whose value a law's right side really reads is a value the call **does** pass:
+/// it takes a port of its own before the cotangent (`captures` below is the list the body's asks
+/// name). A body that needs a fixed value it does not read as a parameter still gets it from the
+/// closure the caller spelled (`transpose((dx) => f_lin(x, dx))(y-bar)`), which is the caller's
+/// spelling and not a port.
 ///
 /// `participates` is the one exception, and it belongs to a call site rather than to a type: one
 /// flag per parameter, true where a cotangent is answered for. A parameter outside the set is a
@@ -339,7 +361,9 @@ std::string resultCotangentRefusal(const camel::core::type::Type *result);
 /// before any body is read, so the graph it gets has to be the function that type names: a member
 /// with a port more is a function the call site cannot call, and the build refuses it rather than
 /// let it reach the run (`ParameterShape` when the extra port carries the shape of a parameter
-/// whose type leaves it open, `NeedsAValueOutsideTheClosure` otherwise). A walk that builds a
+/// whose type leaves it open, `ParameterValueNotPromised` when it carries a parameter's own value
+/// -- a port the member is right to take and the type cannot promise -- and
+/// `NeedsAValueOutsideTheClosure` otherwise). A walk that builds a
 /// member for a *call inside a body* is not promised anything: its caller writes the callee's type
 /// with the captures in hand, so the extra ports are filled, and comparing the counts there would
 /// refuse an `index_into` over an array whose extent only the caller knows. The kernel passes true;
