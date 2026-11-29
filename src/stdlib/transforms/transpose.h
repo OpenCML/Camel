@@ -139,12 +139,15 @@ enum class TransposeRefusalCause {
     State,
     Range,
     CallNoTranspose,
-    /// Reachable today (`transpose_many_parameters` records it): the member of the callee takes a
-    /// parameter's own value as a port, and the call's argument at that place has no value here --
-    /// it is a tangent of the function being transposed, so the transposition answers its cotangent
-    /// and has none to hand on. It is not `ParameterValueNotPromised`: there the member and the
-    /// type disagree at the operator; here the type agrees with the member and the *call* cannot
-    /// fill it.
+    /// Reachable by two shapes, and the sentence this used to carry -- "no program can reach this one
+    /// today" -- was already stale when it was written: an array's value at the call site
+    /// (`TRANSPOSE-NEEDS ... param=0`, then `skip=call-value-missing ... arg=N`, the
+    /// `vjp`-over-an-array block of `feat/compile/transforms.plan.toml`), and now a parameter's own
+    /// value the member takes as a port (`transpose_many_parameters`): the call's argument at that
+    /// place has no value here -- it is a tangent of the function being transposed, so the
+    /// transposition answers its cotangent and has none to hand on. It is not
+    /// `ParameterValueNotPromised`: there the member and the type disagree at the operator; here the
+    /// type agrees with the member and the *call* cannot fill it.
     CallValueMissing,
     /// Reachable today (`vjp_loop.rounds_are_undone_in_reverse` records it): the value is one the
     /// function's own body computes, so carrying it means transposing that body.
