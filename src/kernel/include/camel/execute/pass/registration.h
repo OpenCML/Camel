@@ -25,14 +25,12 @@
 #pragma once
 
 #include "params.h"
-#include "sched.h"
 
 #include <functional>
 #include <memory>
 #include <optional>
 #include <string>
 #include <tuple>
-#include <type_traits>
 #include <utility>
 
 namespace camel::execute {
@@ -41,132 +39,56 @@ namespace camel::execute {
 /// `tensor:fuse`, `test:bounds_flip`) on that operator's entry. One operator, one kernel: a second
 /// registration of the same URI is ignored (`registerModulePass`, camel/execute/pass/params.h).
 ///
-/// `scheduling` says the implementation is a `GraphSchedulePass`: the pass executes the program and
-/// is a step of the pipeline, which is the fact the compiler reads where a program writes the name
-/// as a function (operator_table.h, `isSchedulingPass`). `PassKernel` derives it from the maker's
-/// return type, so a registration does not state it twice.
-///
 /// This is what `PassKernel` calls; it is public because a file that has to decide at run time
 /// which implementation it registers (the Camel pass of a module, `src/execute/camel_pass.cpp`)
 /// cannot use the load-time object.
-void registerPassKernel(
-    const std::string &operatorUri, PassMaker make, bool readsTags = false,
-    bool scheduling = false);
+void registerPassKernel(const std::string &operatorUri, PassMaker make, bool readsTags = false);
 
 /// Registers a pass whose parameters are a list in C++ and not a declaration: a test-only pass
 /// (`test::params`), the one list the pass-declaration guard allows and pins by count. The name
 /// and the implementation are registered the same way as any other kernel.
 void registerPassKernel(
-    const std::string &operatorUri, PassMaker make, std::vector<PassParam> params,
-    bool scheduling = false);
+    const std::string &operatorUri, PassMaker make, std::vector<PassParam> params);
 
-/// Registers a pass that refuses some values its declaration's type accepts (and may read tag
-/// facts): the pipeline asks `checkParams` when it reads a call of the pass, before the pass is
-/// built. The fourth argument is `readsTags`, the position every overload gives it -- a `true`
-/// there says the pass reads tag facts, never that it schedules. Before this overload was written
-/// that way, `(name, make, checkParams, true)` meant one thing here and another in the overload
-/// next door, and every pass registered with it was recorded as a scheduling pass.
+/// Registers a pass that refuses some values its declaration's type accepts: the pipeline asks
+/// `checkParams` when it reads a call of the pass, before the pass is built.
 void registerPassKernel(
     const std::string &operatorUri, PassMaker make,
-    std::function<std::optional<ParamRefusal>(const PassArgs &)> checkParams,
-    bool readsTags = false, bool scheduling = false);
+    std::function<std::optional<ParamRefusal>(const PassArgs &)> checkParams);
 
-namespace detail {
-
-/// The pass a maker's type names: the pointee of what calling it answers (`unique_ptr<X>` -> `X`),
-/// and `void` when the type says nothing about the pass -- a `PassMaker`, whose return is the
-/// erased `GraphIRPass`, or a type that is not callable with a context and a parameter list.
-template <class Maker, class = void> struct MakerPointee {
-    using type = void;
-};
-
-template <class Maker>
-struct MakerPointee<
-    Maker,
-    std::void_t<typename std::invoke_result_t<
-        Maker &, const camel::core::context::context_ptr_t &, const PassArgs &>::element_type>> {
-    using type = typename std::invoke_result_t<
-        Maker &, const camel::core::context::context_ptr_t &, const PassArgs &>::element_type;
-};
-
-} // namespace detail
-
-/// Whether a maker built by `makePass<X>(...)`, or a lambda that returns `std::unique_ptr<X>`,
-/// names a scheduling pass: `X` is a `GraphSchedulePass`. The question is asked of the type the
-/// implementation wrote, so the fact is stated once -- where the pass is implemented -- and the
-/// descriptors (`PassDescriptor::scheduling`) and the operator entry's flag are read from it
-/// (design principles 9.1).
-template <class Maker> constexpr bool describesSchedulingPass() {
-    return std::is_base_of_v<GraphSchedulePass, typename detail::MakerPointee<Maker>::type>;
-}
+/// Registers a pass that both checks its parameters and reads tag facts.
+void registerPassKernel(
+    const std::string &operatorUri, PassMaker make,
+    std::function<std::optional<ParamRefusal>(const PassArgs &)> checkParams, bool readsTags);
 
 /// One kernel, registered when the program loads, from the source file that implements the pass.
 /// The object is the whole of what a pass contributes from C++: `operatorUri` is the operator's URI
 /// (`std:stats`, not the source name `std::stats` a pipeline writes), `make` builds the
 /// implementation from the parameters the declaration resolved, and `readsTags` says the pass
 /// reads tag facts (so a tag's `read_by` may name it).
-///
-/// Whether the pass is a scheduling pass is not written beside the implementation: it is the type
-/// of what the maker builds (`describesSchedulingPass`), so `PassKernel("std:fvm",
-/// makePass<FastVMSchedPass>())` says "a scheduling pass" by the class it names and a kernel cannot
-/// state it wrongly. A maker whose type says nothing -- a `PassMaker` -- states it with the
-/// `scheduling` argument instead.
 class PassKernel {
   public:
-    /// A kernel whose maker names its pass in its return type (`makePass<X>()`, or a lambda that
-    /// returns `std::unique_ptr<X>`): the pass is a scheduling pass exactly when `X` is a
-    /// `GraphSchedulePass`.
-    template <
-        class Maker,
-        class = std::enable_if_t<
-            !std::is_same_v<std::decay_t<Maker>, PassMaker> &&
-            std::is_invocable_v<
-                Maker &, const camel::core::context::context_ptr_t &, const PassArgs &>>>
-    PassKernel(const char *operatorUri, Maker make) {
-        registerPassKernel(
-            operatorUri,
-            PassMaker(std::move(make)),
-            false,
-            describesSchedulingPass<Maker>());
+    PassKernel(const char *operatorUri, PassMaker make, bool readsTags = false) {
+        registerPassKernel(operatorUri, std::move(make), readsTags);
     }
-    /// The same, for a kernel that reads tag facts.
-    template <
-        class Maker,
-        class = std::enable_if_t<
-            !std::is_same_v<std::decay_t<Maker>, PassMaker> &&
-            std::is_invocable_v<
-                Maker &, const camel::core::context::context_ptr_t &, const PassArgs &>>>
-    PassKernel(const char *operatorUri, Maker make, bool readsTags) {
-        registerPassKernel(
-            operatorUri,
-            PassMaker(std::move(make)),
-            readsTags,
-            describesSchedulingPass<Maker>());
-    }
-    PassKernel(
-        const char *operatorUri, PassMaker make, bool readsTags = false, bool scheduling = false) {
-        registerPassKernel(operatorUri, std::move(make), readsTags, scheduling);
-    }
-    PassKernel(
-        const char *operatorUri, PassMaker make, std::vector<PassParam> params,
-        bool scheduling = false) {
-        registerPassKernel(operatorUri, std::move(make), std::move(params), scheduling);
+    PassKernel(const char *operatorUri, PassMaker make, std::vector<PassParam> params) {
+        registerPassKernel(operatorUri, std::move(make), std::move(params));
     }
     /// The pass refuses some values its declaration's type accepts, and says so here, beside the
     /// implementation: the pipeline asks this while it reads the call, so the refusal lands on the
     /// parameter word and the pass is never built with a value it refuses (Params.h,
-    /// `ParamRefusal`). The arguments after `checkParams` are `readsTags` and then `scheduling`,
-    /// the order every other overload uses.
+    /// `ParamRefusal`).
     PassKernel(
         const char *operatorUri, PassMaker make,
-        std::function<std::optional<ParamRefusal>(const PassArgs &)> checkParams,
-        bool readsTags = false, bool scheduling = false) {
-        registerPassKernel(
-            operatorUri,
-            std::move(make),
-            std::move(checkParams),
-            readsTags,
-            scheduling);
+        std::function<std::optional<ParamRefusal>(const PassArgs &)> checkParams) {
+        registerPassKernel(operatorUri, std::move(make), std::move(checkParams));
+    }
+    /// Both facts at once: the pass refuses some values its declaration's type accepts and it reads
+    /// tag facts (see the two constructors above).
+    PassKernel(
+        const char *operatorUri, PassMaker make,
+        std::function<std::optional<ParamRefusal>(const PassArgs &)> checkParams, bool readsTags) {
+        registerPassKernel(operatorUri, std::move(make), std::move(checkParams), readsTags);
     }
 };
 
@@ -177,16 +99,10 @@ class PassKernel {
 ///     PassKernel profileKernel("std:profile", [](const context_ptr_t &ctx, const PassArgs &args) {
 ///         ...
 ///     });
-///
-/// The return type is the concrete pass, not the erased `GraphIRPass` every caller reads the maker
-/// through: it is what `PassKernel` reads to learn whether the pass is a scheduling pass
-/// (`describesSchedulingPass`), so the answer is the class the implementation names and not a
-/// second statement beside it. A `PassMaker` still takes the lambda (a `std::unique_ptr<X>`
-/// converts to `std::unique_ptr<GraphIRPass>`).
-template <class Pass, class... Args> auto makePass(Args &&...args) {
+template <class Pass, class... Args> PassMaker makePass(Args &&...args) {
     return [arguments = std::tuple<Args...>(std::forward<Args>(args)...)](
                const camel::core::context::context_ptr_t &ctx,
-               const PassArgs &) -> std::unique_ptr<Pass> {
+               const PassArgs &) -> std::unique_ptr<GraphIRPass> {
         return std::apply(
             [&](const auto &...unpacked) { return std::make_unique<Pass>(ctx, unpacked...); },
             arguments);

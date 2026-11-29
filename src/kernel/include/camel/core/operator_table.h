@@ -587,19 +587,6 @@ class OperatorTable {
     /// The operators declared to read tag facts, in the order their ids were seated.
     std::vector<std::string_view> tagReadingOperators() const;
 
-    /// Declares that the operator `uri` is a scheduling pass: its implementation is a
-    /// `GraphSchedulePass`, so it executes the program instead of rewriting it and is a step of the
-    /// pipeline, never a function a program calls (design principles 9.1). One fact, stated where
-    /// the kernel is registered, read from the implementation's own type (`PassKernel`,
-    /// camel/execute/pass/registration.h); the compiler asks it where a program writes the name
-    /// (`isSchedulingPass`), so that the refusal of such a call is about what the name is and not
-    /// about a module's exports.
-    void declareSchedulingPass(std::string_view uri, bool scheduling = true);
-
-    /// Whether the operator `uri` was declared a scheduling pass. False for a URI the table does
-    /// not know: asking whether a name is a scheduling pass must not make it one.
-    bool isSchedulingPass(std::string_view uri) const;
-
     // ---- The implementation of a pass ------------------------------------------------------
     //
     // A pass is a function of the standard library (design principles 9.3) and it is an operator
@@ -993,10 +980,6 @@ class OperatorTable {
         /// The operator is a pass that reads tag facts (declareReadsTags): the tag registry's
         /// `isReader` answers from here, and no separate list of readers is kept beside it.
         bool readsTags = false;
-        /// The operator is a scheduling pass (declareSchedulingPass): the program is executed by it
-        /// rather than rewritten, so it is a step of the pipeline and not a function a program
-        /// calls. Guarded by mutex_, written at module load time only.
-        bool schedulingPass = false;
         /// The kernel of the pass this operator is (recordPassKernel), or null when the operator
         /// is not a pass or nothing implemented it. A handle, not a copy: the descriptor is made
         /// once, at registration.

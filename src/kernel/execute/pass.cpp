@@ -218,8 +218,7 @@ void setPassWarningHandler(PassWarningHandler handler, void *userData) {
 }
 
 void registerModulePass(const std::string &path, PassDescriptor descriptor) {
-    const bool readsTags  = descriptor.readsTags;
-    const bool scheduling = descriptor.scheduling;
+    const bool readsTags = descriptor.readsTags;
     // The name is resolved to the operator here, at the boundary, and nowhere else: the operator
     // table holds one entry per operator, not one per spelling, and the kernel is recorded on that
     // entry -- there is no registry of implementations beside it.
@@ -244,13 +243,6 @@ void registerModulePass(const std::string &path, PassDescriptor descriptor) {
         return;
     }
     table.recordPassKernel(path, std::make_shared<const PassDescriptor>(std::move(descriptor)));
-    if (scheduling) {
-        // The pass executes the program instead of rewriting it, so it is a step of the pipeline
-        // and not a function a program calls (design principles 9.1). The fact goes on the
-        // operator's entry, beside the kernel it describes, and the compiler asks it there
-        // (`isSchedulingPass`) where a program writes a pass name as a function.
-        table.declareSchedulingPass(path);
-    }
     if (readsTags) {
         // The pass is a reader of tag facts, and it says so where the operator is registered: one
         // fact, in the entry the operator's record is published from, which the tag registry's
@@ -2397,16 +2389,10 @@ std::unique_ptr<GraphIRPass> makeRunPass(const context_ptr_t &ctx, const PassArg
 /// declaration check reads (`test/tools/check-pass-declarations.mjs`) rather than a registry entry
 /// beside it. The name is the literal the declaration writes; `kRunPassName` is the same string and
 /// names the setting's subject in diagnostics.
-///
-/// `std::run` is a scheduling pass -- it hands the program to the pass `passes.run` names -- and it
-/// states that here, in the erased `PassMaker` form: its maker returns whatever the configured
-/// target's type says, so the type says nothing and the fact is written instead (design principles
-/// 9.1: `std::run` is refused in a program exactly as `std::fvm` is).
-const camel::execute::PassKernel runPassKernel(
-    "std:run", PassMaker([](const context_ptr_t &ctx, const PassArgs &args) {
+const camel::execute::PassKernel
+    runPassKernel("std:run", [](const context_ptr_t &ctx, const PassArgs &args) {
         return makeRunPass(ctx, args);
-    }),
-    false, true);
+    });
 
 /// `std::run` runs the program, so the pass it names has to be a scheduling pass. The value is
 /// the run configuration's (`passes.run`), not the pipeline's, so a wrong one is refused before

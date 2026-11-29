@@ -8,13 +8,14 @@
 
 #include "camel/execute/executor.h"
 
-/// The operators the `std` protocol answers as pass calls: every pass whose kernel the operator
-/// table holds and whose implementation transforms a function value (design principles 9.1, 9.2).
-/// The map is read from the table, so a pass registered there is callable from a program without a
-/// second statement naming it -- there is no list of passes beside the table.
+/// The operators the `std` protocol answers: the optimization passes a program may name as
+/// values (`std.cml`, `namespace cxx`). Nothing
+/// runs them yet -- each kernel reports that and throws (plan step 3) -- so a call that resolves
+/// is answered by a message rather than by silence.
 ///
-/// A scheduling pass is not in the map: it executes the program it is given instead of handing a
-/// function value back, so a program has nothing to name there.
+/// The map holds those seven and nothing else. Every other name of `std` is answered exactly as it
+/// was before this executor existed: the protocol has an executor, that executor has no such
+/// operator, and the answer is "no operator" either way.
 const std::unordered_map<std::string, operator_t> &getStdProtocolOpsMap();
 
 /// Declares those operators' traits: a call to a pass yields a program and reads nothing else, so

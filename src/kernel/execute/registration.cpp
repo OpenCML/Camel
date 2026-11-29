@@ -10,32 +10,36 @@
 
 namespace camel::execute {
 
-void registerPassKernel(const std::string &path, PassMaker make, bool readsTags, bool scheduling) {
+void registerPassKernel(const std::string &path, PassMaker make, bool readsTags) {
     PassDescriptor descriptor;
-    descriptor.make       = std::move(make);
-    descriptor.readsTags  = readsTags;
-    descriptor.scheduling = scheduling;
+    descriptor.make      = std::move(make);
+    descriptor.readsTags = readsTags;
     registerModulePass(path, std::move(descriptor));
 }
 
-void registerPassKernel(
-    const std::string &path, PassMaker make, std::vector<PassParam> params, bool scheduling) {
+void registerPassKernel(const std::string &path, PassMaker make, std::vector<PassParam> params) {
     PassDescriptor descriptor;
-    descriptor.make       = std::move(make);
-    descriptor.params     = std::move(params);
-    descriptor.scheduling = scheduling;
+    descriptor.make   = std::move(make);
+    descriptor.params = std::move(params);
     registerModulePass(path, std::move(descriptor));
 }
 
 void registerPassKernel(
     const std::string &path, PassMaker make,
-    std::function<std::optional<ParamRefusal>(const PassArgs &)> checkParams, bool readsTags,
-    bool scheduling) {
+    std::function<std::optional<ParamRefusal>(const PassArgs &)> checkParams) {
+    PassDescriptor descriptor;
+    descriptor.make        = std::move(make);
+    descriptor.checkParams = std::move(checkParams);
+    registerModulePass(path, std::move(descriptor));
+}
+
+void registerPassKernel(
+    const std::string &path, PassMaker make,
+    std::function<std::optional<ParamRefusal>(const PassArgs &)> checkParams, bool readsTags) {
     PassDescriptor descriptor;
     descriptor.make        = std::move(make);
     descriptor.checkParams = std::move(checkParams);
     descriptor.readsTags   = readsTags;
-    descriptor.scheduling  = scheduling;
     registerModulePass(path, std::move(descriptor));
 }
 

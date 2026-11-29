@@ -361,27 +361,22 @@ namespace cxx {
     export func inline::<F>(f: F) => F! when is_function::<F>()
     
     /// Inlining only, small targets.
-    #op('std:cxx::small')
     with <growth_budget: int = 4096>
     export func small::<F>(f: F) => F! when is_function::<F>()
     
     /// Inlining only, branch-arm targets.
-    #op('std:cxx::arm')
     with <growth_budget: int = 4096>
     export func arm::<F>(f: F) => F! when is_function::<F>()
     
     /// Inlining only, hybrid target strategy.
-    #op('std:cxx::hybrid')
     with <growth_budget: int = 4096>
     export func hybrid::<F>(f: F) => F! when is_function::<F>()
     
     /// Devirtualization only.
-    #op('std:cxx::devirtualize')
     with <growth_budget: int = 4096>
     export func devirtualize::<F>(f: F) => F! when is_function::<F>()
     
     /// Specialization only.
-    #op('std:cxx::specialize')
     with <growth_budget: int = 4096>
     export func specialize::<F>(f: F) => F! when is_function::<F>()
     
