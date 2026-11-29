@@ -80,3 +80,33 @@ site=indirect.norm graph=take i=0 code=0 raw=0x00000000fffffffd narrowed=0x00000
 - 待决策者的那句：**"槽里小类型的无效位，有没有规范"** —— 有规范就按第 1 条修，没有就按第 2 条写文档。
 - 2026-11-30 05:5x：`lane/nullable-not-implicit` 落了归一的**笔 1**（`rtdata/base.h` 的 `narrowSlotByType` + fvm 三处 + nvm 一处，`3500ee9691`）。读数（`-Plan test/plans/feat/compile/equality,test/plans/feat/compile -Tier fast`，118 计划/1917 项）`total 1917, pass 1914, fail 3`，三个红名与 promotion-92 红表逐一相同（`stated_mean_axis_answered_by_the_engine.nvm`、`transpose_loop_escape.int_is_a_zero_tangent_space.nvm`、`transpose_loop_escape.two_values_of_two_kinds.nvm`；表里第四条 `probe.editview/editview.sec2_log` 在 `test/plans/probe/` 下，本层没选到），失败正文是 transpose 族的 `float[...]`/`float` 形状错，与 `i32` 编码无关。**本笔是规则落地，不是修一个还看得见的缺陷**（见上节读数）。
 - 笔 2（jit 腿）待裁：三处写点、nvm 侧要扩写权到 `exec_plan.h`/`exec_plan.cpp`。
+
+### 笔 2 落地（2026-11-30，`lane/nullable-not-implicit`，`222c2d81d4`）
+
+裁下来的是 (b)：只做 jit 两条腿（trampoline + `populateDirectCallFrame*`），`x64_backend.cpp` 与 nvm 腿不做。做法是**一处算好**：
+
+- `compile.cpp` 的 `directCallLayoutOf` 走一遍被调图的端口（norm 后 with），同时返回槽号与**声明的 `TypeCode`**（`port->dataType()->code()`），编译期算一次；
+- `appendBytecode` 把这两个数组**并列**写进 FUNC/TAIL 的操作数块（槽在前、类型在后，每槽一个字——`TypeCode` 是 32 位，正好一个操作数宽度），整块仍按 16 字节取整，别的 opcode 布局不动；
+- `BytecodeHeader::directCallArgTypes()` 用与槽相同的计数把类型读回来（`operands() + argsCnt()`，`withCnt()` 个字），**每次调用零分配**；
+- 三个写点按声明窄化：`trampoline.cpp` 的 `writeDirectCallArgsToFrame`（JIT→JIT），`fastvm.cpp` 的 `populateDirectCallFrame` / `populateDirectCallFrameFromValues`（JIT 退出→fvm）。**解释器通用直调路径随 `directCallArgTypes()` 一并窄化**（`gotovm.cpp` 9 处调用点，传的是同一个 `bc->directCallArgTypes()`）——这是判据①"三后端一致"的前提；一元快路（`gotovm.cpp:632/709`）未动，仍两槽同型整字拷贝。
+
+**已知缺口（写进提交正文，不修）**：
+
+- `x64_backend.cpp:1448-1467`（原生直调 `params->args[].dstDisp`）与 `:1489+`（自尾调用重写参数槽）——机器码里没有窄化，只有 codegen 侧能拿到 `runtimeDataType()`；
+- nvm 直调（`ExecPlan::calleePortSlots` 只有槽号，`nodevm.cpp:181/187/258/1012/1019/1029`）——加 `calleePortTypes` 是改数据布局，截稿前不值；
+- 解释器一元快路（`gotovm.cpp:632/709`）——两槽声明同型的整字拷贝，仍是普通拷贝。
+
+**读数（判据①③）**：同一程序（两个 i32 常量路线：变量 `m`、算术 `m + z`，各走直调与间接调），`std::fvm` / `std::nvm` / `std::jit hot_threshold=0` 三后端的参数槽逐字节相同：
+
+```
+std::fvm  PROBE leg=populate i=0 code=0 raw=0x00000000fffffffd narrowed=0x00000000fffffffd slot=0x00000000fffffffd
+          PROBE leg=populate i=1 code=0 raw=0x0000000000000000 narrowed=0x0000000000000000 slot=0x0000000000000000
+std::nvm  PROBE leg=nvm.direct i=0 raw=0x00000000fffffffd slot=0x00000000fffffffd
+          PROBE leg=nvm.direct i=1 raw=0x0000000000000000 slot=0x0000000000000000
+std::jit  PROBE leg=populate i=0 code=0 raw=0x00000000fffffffd narrowed=0x00000000fffffffd slot=0x00000000fffffffd
+          PROBE leg=populate i=1 code=0 raw=0x0000000000000000 narrowed=0x0000000000000000 slot=0x0000000000000000
+```
+
+`raw == narrowed == slot == 0x00000000fffffffd` 三处一致 ⇒ 落槽后仍只有一种编码；nvm 列（不窄化）也是同一个字 ⇒ 三后端逐字节相同。函数值那一位（`code=1610612745/6`）同样 `raw == narrowed == slot`，指针原样过。
+
+**trampoline 腿没有探针读数（拒绝也是读数）**：四个探针程序（`apply2(f, v, w)` 间接调、`take2(m, z)` 直调、`sumr`/`fib` 自递归、给调用者加 comprehension 让它成 framed code）在 `std::jit hot_threshold=0` 下 `leg=trampoline` 计数**全为 0**，只有 `leg=populate`。原因可读：`trampolineFunc` 只从 JIT 后端的 helper 表取地址（`fastvm.cpp:1675`、`backend.h:49`），要 framed code（`collectRuntimeConstructs` 非空，`x64_backend.cpp:681`）且被调图的 `getFuncExtraFn` 已置（同一图上只有自调用会置，`fastvm.cpp:1755`）；frameless 直调走原生发射，跨图调用一律 exit 回 VM（`populate`）。所以那条腿是**按构造**验的（同一个 `writeDirectCallArgsToFrame`、一处 `narrowSlotByType`），不是按读数验的——这需要一个能真到 framed JIT→JIT 的程序，是遗留。
