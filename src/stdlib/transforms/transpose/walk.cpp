@@ -1176,6 +1176,53 @@ bool buildTransposeMember(
                     addLocal(seed.at, seed.cotangent);
                 }
             }
+            // Whether a value of the arm is **linear**: it reads one of the arm's stops (the state
+            // a round carries) or a parameter the answer is a cotangent of. A value that reads only
+            // the tape element, a closure member or a constant is a known number: the round's
+            // product with it asks the law for the other operand's cotangent and nothing for this
+            // one, because the law of `ds * c` would read `ds` as a value for `c`'s cotangent and
+            // a tangent has no value. The same question the top of the graph asks
+            // (`reachesAParticipant`), with the arm's own ports told apart: a region port that is
+            // not a stop is the round's known value and not a participant.
+            std::unordered_map<gc_node_ref_t, bool> linearReach;
+            const std::function<bool(gc_node_ref_t)> reachesLinear = [&](gc_node_ref_t target) -> bool {
+                if (target >= nodeCount) {
+                    return false;
+                }
+                if (const auto known = linearReach.find(target); known != linearReach.end()) {
+                    return known->second;
+                }
+                linearReach[target]                = false; // a cycle answers "no" rather than recursing
+                bool reach                         = false;
+                const camel::runtime::GCNode *node = function->node(target);
+                if (node != nullptr) {
+                    if (std::find(stops.begin(), stops.end(), target) != stops.end()) {
+                        reach = true;
+                    } else if (node->kind == rt::GCNodeKind::Port) {
+                        const auto ports = function->normPorts();
+                        reach            = std::find(ports.begin(), ports.end(), target) !=
+                                    ports.end() &&
+                                wantsCotangent(target);
+                    } else if (node->kind != rt::GCNodeKind::Data) {
+                        for (const gc_node_ref_t input : function->normInputsOf(target)) {
+                            if (reachesLinear(input)) {
+                                reach = true;
+                                break;
+                            }
+                        }
+                        if (!reach) {
+                            for (const gc_node_ref_t input : function->withInputsOf(target)) {
+                                if (reachesLinear(input)) {
+                                    reach = true;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+                linearReach[target] = reach;
+                return reach;
+            };
             for (const gc_node_ref_t ref : walkOrder) {
                 if (function->nodeRegion(ref) != oldRegion || !hasLocal[ref]) {
                     continue;
@@ -1868,7 +1915,7 @@ bool buildTransposeMember(
                     }
                     bool anyReceiver = false;
                     for (const gc_node_ref_t operand : function->normInputsOf(ref)) {
-                        if (!isConstant(operand) && hasTangentSpace(operand)) {
+                        if (!isConstant(operand) && hasTangentSpace(operand) && reachesLinear(operand)) {
                             anyReceiver = true;
                             break;
                         }
@@ -1944,6 +1991,10 @@ bool buildTransposeMember(
                         noteZero(inputs[i], ref);
                         continue;
                     }
+                    if (!reachesLinear(inputs[i])) {
+                        // A known value of the round: nothing flows back to it.
+                        continue;
+                    }
                     std::string why;
                     bool noInstance      = false;
                     bool refusedAtTheLaw = false;
@@ -2016,7 +2067,9 @@ bool buildTransposeMember(
                             // neighbour, `ParameterShape`, says so when one is behind it), while a
                             // pair whose types state no extents is a value to carry. The list is
                             // the node's normal inputs in order, the ct not among them.
-                            os << " uri=" << body->uri() << " position=" << i << " operand-types=";
+                            os << " uri=" << body->uri() << " position=" << i
+                               << " unbound-operand=" << (unboundSlot.has_value() ? std::to_string(*unboundSlot) : "-")
+                               << " operand-types=";
                             for (size_t operand = 0; operand < inputs.size(); ++operand) {
                                 const camel::runtime::GCNode *const inputNode =
                                     function->node(inputs[operand]);
@@ -2945,7 +2998,9 @@ bool buildTransposeMember(
                             // while a pair whose types state no extents is a value to carry. This
                             // is the same field the arm walk prints; `operands=` at the rank
                             // refusal above is a count and not a list.
-                            os << " uri=" << uri << " position=" << i << " operand-types=";
+                            os << " uri=" << uri << " position=" << i
+                               << " unbound-operand=" << (unboundSlot.has_value() ? std::to_string(*unboundSlot) : "-")
+                               << " operand-types=";
                             for (size_t operand = 0; operand < inputs.size(); ++operand) {
                                 const camel::runtime::GCNode *const inputNode =
                                     function->node(inputs[operand]);

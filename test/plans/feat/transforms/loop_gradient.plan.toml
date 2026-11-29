@@ -12,10 +12,11 @@
 #   * `loop_two_states_gradient`: two states, one of them an `int` counter with no tangent.
 #   * `loop_two_tangent_states_gradient`: two states with a tangent each that feed each other.
 #   * `loop_for_while_gradient`: `for ... while`, whichever stops first.
+#   * `loop_struct_weight_gradient`: a loop that reads a struct weight member by member in every round.
 #   * `tail_recursion_scalar_gradient`: a tail-recursive function, rewritten into a loop when it is
 #     lifted.
 #   * `tail_recursion_tensor_gradient`: the same on tensors with an array weight, an uneven
-#     cotangent and a non-square batch (stops at the transposition of the matrix product).
+#     cotangent and a non-square batch.
 #   * `tail_recursion_branch_gradient`: the same with a data-dependent branch inside the step (stops
 #     at the branch in the loop body).
 #   * `recursion_refused_*`: the recursions that cannot be cut, refused by name at the call that
@@ -88,13 +89,14 @@ timeout_ms = 60000
 
 [[tests]]
 name = "loop_gradient.tail_recursion_tensor"
-desc = "`iterate(i, n, v, w)` feeds `tanh(v @ w) + v * 0.5` back until `i` reaches `n = int(0.5 * sum(v*v))` = 3, with a non-square `[2, 3]` state, a square weight and the cotangent `[[0.3, -1.7, 2.1], [1.1, 0.0, -0.4]]`. The recursion is a loop now and the cut builds, but the transposition of the loop body stops: the body's tangent is a matrix product whose left operand is the loop's own state, and the transposition has no law for that product yet (a loop carries its state out of itself, and that shape has no transpose)."
+desc = "`iterate(i, n, v, w)` feeds `tanh(v @ w) + v * 0.5` back until `i` reaches `n = int(0.5 * sum(v*v))` = 3, with a non-square `[2, 3]` state, a square weight and the cotangent `[[0.3, -1.7, 2.1], [1.1, 0.0, -0.4]]`. The recursion is a loop when it is lifted; the transposition of the loop body reads the matrix product with the round's state as its left operand, and a cotangent that reached the wrong row or column of `w` would give a different matrix. The library's gradient equals the engine's lane by lane on the f32 program, and the library on an f64 copy equals a central difference along the non-square direction `E` (`<dw, E>`)."
 kind = "behavior"
 case = "../../../cases/compile/transforms/tail_recursion_tensor_gradient.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
-expect_exit = 1
-expect_output_contains = ["a loop carries its state out of itself, and that shape has no transpose"]
+expect_exit = 0
+expect_output_contains = ["tail_tensor depth=3", "lane_agrees=true", "fd_agrees=true"]
+expect_output_not_contains = ["agrees=false"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
 
