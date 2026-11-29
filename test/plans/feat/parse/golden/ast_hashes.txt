@@ -578,7 +578,7 @@ b9b23c3234979dee ok src/stdlib/rulesets/int8.cml
 aa4cb7877188c68c ok src/stdlib/rulesets/jvp.cml
 8375a530eff268c4 ok src/stdlib/rulesets/probe_batch.cml
 7a11798394cc6e2c ok src/stdlib/rulesets/probe_missing.cml
-25911ef36873955b ok src/stdlib/rulesets/transpose.cml
+d72645a533a348d1 ok src/stdlib/rulesets/transpose.cml
 aa0941df5af401ba ok src/stdlib/rulesets/vmap.cml
 0c368faaef090af5 no src/stdlib/tensor/signatures/tensor.cml
 aa2ab77afb6218d5 ok src/stdlib/tiles/signatures/tiles.cml
@@ -2044,6 +2044,7 @@ dbd828b65f41d076 ok test/cases/compile/transforms/layer_norm_jvp.cml
 a547c4e546ae0aa5 ok test/cases/compile/transforms/library_grad_carries_the_second_with_value.cml
 6e6ba62f8b15d7d5 ok test/cases/compile/transforms/library_grad_is_the_composition.cml
 e05610179553e704 ok test/cases/compile/transforms/library_grad_of_a_with_weight.cml
+8a6fc9bd1f7872de ok test/cases/compile/transforms/library_grad_through_a_with_argument.cml
 f1bbeb37776cdcad ok test/cases/compile/transforms/linear_gradient_both_legs.cml
 fcf96f6c8fc59fb7 ok test/cases/compile/transforms/log_gradient_both_legs.cml
 9540ce09fb5434f6 ok test/cases/compile/transforms/log_softmax_axis_jvp.cml
@@ -2052,7 +2053,9 @@ b7c34eaacec00fea ok test/cases/compile/transforms/log_softmax_gradient_through_t
 6dd20705d7de2e51 ok test/cases/compile/transforms/log_softmax_jvp_on_a_non_uniform_lane.cml
 4f396cc30f958ebf ok test/cases/compile/transforms/math_scalar_gradient_through_the_library.cml
 a381b4472411a7d8 ok test/cases/compile/transforms/matmul_transpose_law.cml
+ad9257d399b5143a ok test/cases/compile/transforms/matmul_transpose_nonuniform_cotangent.cml
 b06c4cbe27372f60 ok test/cases/compile/transforms/matmul_transpose_rank_three.cml
+51e5c542a9c19b0c ok test/cases/compile/transforms/matmul_transpose_two_layers.cml
 282871e1b2c06c95 ok test/cases/compile/transforms/matmul_transpose_vector_lhs.cml
 6476914ffc80e916 ok test/cases/compile/transforms/matmul_transpose_vector_lhs_stated_extent.cml
 a4f84544f9ff8a0d ok test/cases/compile/transforms/matmul_transpose_vector_rhs.cml

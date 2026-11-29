@@ -1,0 +1,100 @@
+// Two products in a row, so the left operand of the second is itself a product: `(x @ w1) @ w2`.
+//
+// The first product's answer is a value of the walk with no stated rank, so the law for the second
+// one meets a left operand whose type says nothing about rank, and its cotangent has to be written
+// for a row and for a matrix alike (`stdlib/rulesets/transpose.cml#ct_of_a_stated` and
+// `#ct_of_b_stated`: the product against a matrix `b` reads the left operand's rank from its value
+// and not from its type). Before that, the walk stopped at the second product with
+// `the law matmul_stated_t has no cotangent for tensor:matmul_stated at operands of rank (0, 2, 1, 1)`,
+// which is every weight of a network past its first layer.
+//
+// The seed is not uniform and no shape is square: for each of the three operands the library's
+// answer is read against the engine's `with_grad` of the same weighted sum, and the whole gradient
+// against a central difference along an arbitrary direction (step 1e-4; the error of a central
+// difference over a trilinear function is of the order of the step squared, far inside the 1e-6 bound).
+//
+//     camel test/cases/compile/transforms/matmul_transpose_two_layers.cml
+import { with_grad } from autodiff
+import { abs } from math
+import { matmul, sum } from tensor
+import { vjp } from vjp
+
+/// The squared distance between two tensors of one shape: zero exactly when they agree.
+func gap(a: float[...], b: float[...]) => float {
+    return sum((a - b) * (a - b))
+}
+
+// ---- a row through two layers: x (3), w1 (3, 4), w2 (4, 2) ----
+
+func row_net(x: float[], w1: float[3, 4], w2: float[4, 2]) => float[...] {
+    return matmul(matmul(x, w1), w2)
+}
+
+func row_loss(x: float[], w1: float[3, 4], w2: float[4, 2]) => float {
+    return sum(matmul(matmul(x, w1), w2) * [0.5, -2.0])
+}
+
+with <w1: float[3, 4]>
+func row_loss_with_w1(x: float[], w2: float[4, 2]) => float {
+    return sum(matmul(matmul(x, w1), w2) * [0.5, -2.0])
+}
+
+with <w2: float[4, 2]>
+func row_loss_with_w2(x: float[], w1: float[3, 4]) => float {
+    return sum(matmul(matmul(x, w1), w2) * [0.5, -2.0])
+}
+
+with <x: float[]>
+func row_loss_with_x(w1: float[3, 4], w2: float[4, 2]) => float {
+    return sum(matmul(matmul(x, w1), w2) * [0.5, -2.0])
+}
+
+// ---- a batch through two layers: x (2, 3), w1 (3, 4), w2 (4, 2) ----
+
+func batch_net(x: float[2, 3], w1: float[3, 4], w2: float[4, 2]) => float[...] {
+    return matmul(matmul(x, w1), w2)
+}
+
+func batch_loss(x: float[2, 3], w1: float[3, 4], w2: float[4, 2]) => float {
+    return sum(matmul(matmul(x, w1), w2) * ([[0.5, -2.0], [3.0, 0.25]] as float[2, 2]))
+}
+
+with <w1: float[3, 4]>
+func batch_loss_with_w1(x: float[2, 3], w2: float[4, 2]) => float {
+    return sum(matmul(matmul(x, w1), w2) * ([[0.5, -2.0], [3.0, 0.25]] as float[2, 2]))
+}
+
+with <w2: float[4, 2]>
+func batch_loss_with_w2(x: float[2, 3], w1: float[3, 4]) => float {
+    return sum(matmul(matmul(x, w1), w2) * ([[0.5, -2.0], [3.0, 0.25]] as float[2, 2]))
+}
+
+func main() sync {
+    let w1 = [[0.3, -0.2, 0.1, 0.5], [0.05, 0.4, -0.3, 0.2], [0.2, 0.1, 0.25, -0.6]] as float[3, 4]
+    let w2 = [[1.0, -0.5], [0.25, 2.0], [-1.5, 0.75], [0.5, 0.125]] as float[4, 2]
+    let dir1 = [[1.0, -0.5, 0.0, 2.0], [0.25, 2.0, 1.0, -1.0], [-1.5, 0.75, 0.5, 0.125]] as float[3, 4]
+    let dir2 = [[0.5, 1.0], [-1.0, 0.25], [2.0, -0.75], [0.0, 1.5]] as float[4, 2]
+
+    // a row through two layers
+    let x = [1.7, 1.5, -1.3] as float[3]
+    let dirx = [0.3, -1.0, 0.7] as float[3]
+    let (_, rpb) = vjp(row_net)(x, w1, w2)
+    let (rdx, rd1, rd2) = rpb([0.5, -2.0] as float[2])
+    let (_, rg1) = with_grad(row_loss_with_w1)<w1>(x, w2)
+    let (_, rg2) = with_grad(row_loss_with_w2)<w2>(x, w1)
+    let (_, rgx) = with_grad(row_loss_with_x)<x>(w1, w2)
+    let rfd = (row_loss(x + dirx * 0.0001, w1 + dir1 * 0.0001, w2 + dir2 * 0.0001) - row_loss(x - dirx * 0.0001, w1 - dir1 * 0.0001, w2 - dir2 * 0.0001)) / 0.0002
+    `two_layers row gap_w1={:.6e} gap_w2={:.6e} gap_x={:.6e}`->format<gap(rd1, rg1), gap(rd2, rg2), gap(rdx, rgx)>->println
+    `two_layers row directional_ok={}`->format<abs(rfd - (sum(rdx * dirx) + sum(rd1 * dir1) + sum(rd2 * dir2))) < 0.000001>->println
+
+    // a batch through two layers
+    let bx = [[1.0, 2.0, -1.0], [0.5, -3.0, 2.0]] as float[2, 3]
+    let dirbx = [[0.3, -1.0, 0.7], [1.0, 0.5, -0.25]] as float[2, 3]
+    let (_, bpb) = vjp(batch_net)(bx, w1, w2)
+    let (bdx, bd1, bd2) = bpb([[0.5, -2.0], [3.0, 0.25]] as float[2, 2])
+    let (_, bg1) = with_grad(batch_loss_with_w1)<w1>(bx, w2)
+    let (_, bg2) = with_grad(batch_loss_with_w2)<w2>(bx, w1)
+    let bfd = (batch_loss(bx + dirbx * 0.0001, w1 + dir1 * 0.0001, w2 + dir2 * 0.0001) - batch_loss(bx - dirbx * 0.0001, w1 - dir1 * 0.0001, w2 - dir2 * 0.0001)) / 0.0002
+    `two_layers batch gap_w1={:.6e} gap_w2={:.6e}`->format<gap(bd1, bg1), gap(bd2, bg2)>->println
+    `two_layers batch directional_ok={}`->format<abs(bfd - (sum(bdx * dirbx) + sum(bd1 * dir1) + sum(bd2 * dir2))) < 0.000001>->println
+}

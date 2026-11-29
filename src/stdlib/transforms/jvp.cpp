@@ -113,7 +113,7 @@ camel::core::type::TupleType *pairTypeOf(camel::core::type::Type *type) {
 /// `Lift<T>` -- declared in `lift.h` with its three cases, defined below the signature law it
 /// answers with (`liftSignature`), because a function's lift *is* its lifted signature and the two
 /// must not be able to disagree.
-FunctionType *liftSignature(FunctionType *function);
+FunctionType *liftSignature(FunctionType *function, uint32_t movingWith = 0);
 
 /// The empty tuple `()`, which is the tangent space of a parameter that has none
 /// (`Tangent<int> = ()`, `stdlib/types.cml`). It is **the** empty tuple type and not a second one:
@@ -278,13 +278,23 @@ gc_node_ref_t buildRuleTangent(
 /// only such node -- `Dref` -- belongs to graph construction and is refused outright in a runtime
 /// graph (src/runtime/graph.cpp).
 ///
-/// A `with` value keeps its place in the `with` list in **every** lift: the top-level one `jvp(f)`
-/// answers, and the `jvp_of_g` this transform writes for a call it meets while lifting somebody
-/// else's body. A transform differentiates the ordinary parameters, so a `with` value is a constant
+/// A `with` value keeps its place in the `with` list in every lift but one (the exception is
+/// below): the top-level one `jvp(f)` answers, and the `jvp_of_g` this transform writes for a call it
+/// meets while lifting somebody else's body. A transform differentiates the ordinary parameters, so a
+/// `with` value is a constant
 /// the lifted body reads and not a direction it receives: there is no port in which a caller could
 /// hand one in, and no slot in the tangent half from which one could be dropped. A `var` `with`
 /// parameter is a cell the body writes, listed as the variable it is; the lift reads it and does
 /// not write it.
+///
+/// **A `with` value that moves is the exception, and it is a callee-only one.** `movingWith` is the set
+/// of positions in the `with` list (bit `i` for the `i`-th) whose argument at a call site carries a
+/// direction. Those `with` parameters are lifted as ordinary ones: they stand after the declared
+/// parameters in both halves, so the direction goes in at a port like any other, and `split` and
+/// `transpose` see a tangent where there is one. The rest keep their place in the `with` list.
+/// `jvp(f)` itself takes no set (a caller of `jvp(f)` hands in no direction for a weight, and
+/// `vjp` moves the weight to the parameter list first with `first_with_as_param`), so its signature is the
+/// one above; a call site whose `with` argument moves lifts the callee for that set, once per set.
 ///
 /// A value with no tangent space -- the `n` of `xs[n]` -- keeps a *slot* in the tangent half as
 /// `()`, for the reason a parameter does: the halves line up position by position, so a reader that
@@ -292,7 +302,7 @@ gc_node_ref_t buildRuleTangent(
 /// cotangent could be written with nothing to write in it. Giving such a parameter no slot at all
 /// is the alternative, and it is refused: that makes the halves two lists of different lengths and
 /// leaves the pairing to arithmetic. The slot is the rule.
-FunctionType *liftSignature(FunctionType *function) {
+FunctionType *liftSignature(FunctionType *function, uint32_t movingWith) {
     if (function == nullptr) {
         return nullptr;
     }
@@ -316,6 +326,11 @@ FunctionType *liftSignature(FunctionType *function) {
     values.reserve(function->normTypesCount());
     for (size_t i = 0; i < function->normTypesCount(); ++i) {
         values.push_back(function->normTypeAt(i));
+    }
+    for (size_t i = 0; i < function->withTypesCount(); ++i) {
+        if ((movingWith >> i & 1U) != 0) {
+            values.push_back(function->withTypeAt(i));
+        }
     }
     // Every value becomes two parameters, the value and its tangent, in the two halves described
     // above.
@@ -344,6 +359,9 @@ FunctionType *liftSignature(FunctionType *function) {
         camel::core::type::Type *withType = function->withTypeAt(i);
         if (withType == nullptr) {
             return nullptr;
+        }
+        if ((movingWith >> i & 1U) != 0) {
+            continue;
         }
         if (function->withIsVarAt(i)) {
             if (camel::core::type::Type *value = camel::core::type::valueTypeOf(withType)) {
@@ -481,15 +499,22 @@ struct LiftState {
     // was given and outlives no call.
     const camel::runtime::Program *program;
     camel::runtime::GraphDraftGroup &group;
-    std::unordered_map<uint32_t, camel::runtime::GraphId> callees;
+    std::unordered_map<uint64_t, camel::runtime::GraphId> callees;
     /// The lifted signature of each callee this build made, keyed by the **original** graph's id --
     /// the type the call site has to fill in, kept rather than derived again there so the two
     /// cannot disagree about the order or the length of the list (`liftSignature`).
-    std::unordered_map<uint32_t, FunctionType *> calleeTypes;
+    std::unordered_map<uint64_t, FunctionType *> calleeTypes;
     /// The programs that hold the loop forms tail-recursive functions were lifted from
     /// (`tail_loop.h`): the lift reads their graphs until it ends.
     std::vector<camel::runtime::ProgramHold> loopForms;
 };
+
+/// The key a callee's lift is filed under: the original graph's id and the set of its `with`
+/// positions that move at the call (`liftSignature`). A function called with no moving `with`
+/// argument is the set `0`, the lift every body and every function value shares.
+uint64_t calleeKey(camel::runtime::GraphId callee, uint32_t movingWith) {
+    return static_cast<uint64_t>(movingWith) << 32 | rt::toValue(callee);
+}
 
 /// The build stopped and the graph is dropped, but what an inner refusal already **named** stays.
 ///
@@ -512,7 +537,7 @@ bool fail(JvpGraph &refusal, JvpGraph &&why) {
 bool liftGraph(
     LiftState &state, const camel::runtime::GCGraph &function, std::string_view name,
     camel::runtime::GraphId source, camel::runtime::GraphId member, std::ostream &os,
-    JvpGraph &refusal);
+    JvpGraph &refusal, uint32_t movingWith = 0);
 
 } // namespace
 
@@ -569,7 +594,7 @@ namespace {
 bool liftGraph(
     LiftState &state, const camel::runtime::GCGraph &function, std::string_view name,
     camel::runtime::GraphId source, camel::runtime::GraphId member, std::ostream &os,
-    JvpGraph &refusal) {
+    JvpGraph &refusal, uint32_t movingWith) {
     // A tail-recursive function is lifted as the loop it is: the loop form computes the same
     // function and is what the cut and the transposition know how to walk.
     if (TailLoop loopForm = tailLoopOf(state.context, state.program, function);
@@ -578,7 +603,7 @@ bool liftGraph(
            << " invariants=" << loopForm.invariants << '\n';
         const camel::runtime::GCGraph &loop = *loopForm.graph;
         state.loopForms.push_back(std::move(loopForm.program));
-        return liftGraph(state, loop, name, source, member, os, refusal);
+        return liftGraph(state, loop, name, source, member, os, refusal, movingWith);
     } else if (!loopForm.why.empty() && function.regionCount() > 1) {
         os << "REINTERP jvp function=" << name << " tail=no why=" << loopForm.why << '\n';
     }
@@ -587,7 +612,7 @@ bool liftGraph(
     camel::runtime::GraphDraftGroup &group             = state.group;
     // The one lifted signature: `f`'s `with` list stays its own in every lift, so the graph a
     // callee gets and the type a call site fills in are the same list.
-    FunctionType *signature = jvpSignature(function.funcType());
+    FunctionType *signature = liftSignature(function.funcType(), movingWith);
     if (signature == nullptr) {
         // A graph with no lift of its own is refused **here**, and the refusal says so. What the
         // transform refused, it says (`readings.h`), and a caller one level up must not be handed
@@ -618,7 +643,7 @@ bool liftGraph(
     if (rt::isValid(source)) {
         // The call site fills its arguments in from this: the order and the length of the value
         // half are what `liftSignature` decided, and nothing else has to know them.
-        state.calleeTypes[rt::toValue(source)] = signature;
+        state.calleeTypes[calleeKey(source, movingWith)] = signature;
     }
 
     // Steps 1 and 2: a new member with the lifted signature, and one port per parameter, the port
@@ -905,6 +930,13 @@ bool liftGraph(
         for (size_t i = 0; i < parameterCount; ++i) {
             valueTypes.push_back(function.funcType()->normTypeAt(i));
         }
+        // The `with` parameters that move stand after the ordinary ones, in the order of the
+        // `with` list (`liftSignature`).
+        for (size_t i = 0; i < withCount; ++i) {
+            if ((movingWith >> i & 1U) != 0) {
+                valueTypes.push_back(function.funcType()->withTypeAt(i));
+            }
+        }
         std::vector<gc_node_ref_t> valuePorts;
         std::vector<gc_node_ref_t> tangentPorts;
         valuePorts.reserve(valueTypes.size());
@@ -963,6 +995,14 @@ bool liftGraph(
         for (size_t i = 0; i < originalPorts.size(); ++i) {
             parameterOf[originalPorts[i]] = i;
         }
+        {
+            size_t next = parameterCount;
+            for (size_t i = 0; i < withCount && i < originalWith.size(); ++i) {
+                if ((movingWith >> i & 1U) != 0) {
+                    parameterOf[originalWith[i]] = next++;
+                }
+            }
+        }
         // A `with` parameter is not a parameter of the lifted graph: no direction is handed in for
         // one (`liftSignature`), so its port is a `with` port below and nothing here refers to it.
         //
@@ -979,7 +1019,7 @@ bool liftGraph(
         {
             for (size_t i = 0; i < withCount && i < originalWith.size(); ++i) {
                 camel::core::type::Type *withType = function.funcType()->withTypeAt(i);
-                if (withType == nullptr) {
+                if (withType == nullptr || (movingWith >> i & 1U) != 0) {
                     continue;
                 }
                 if (function.funcType()->withIsVarAt(i)) {
@@ -1545,6 +1585,63 @@ bool liftGraph(
         // Each original callee graph is lifted once (state.callees), which is what makes two calls
         // of one function one graph.
         std::unordered_map<gc_node_ref_t, GraphId> liftedCalleeOf;
+        // Which values of this body can carry a direction. A value can when it is one of the
+        // lifted graph's parameters (an ordinary one, a `with` one that moves, or a port of a
+        // region or loop, which is taken to move), or when anything it is computed from can; a
+        // constant, a captured value and a `with` value that does not move cannot. This is read
+        // before the walk, because the callee a call lifts is chosen by it, and it only has to be
+        // **safe**: a value it says moves and whose tangent turns out to be the zero costs a zero
+        // in a port, and a value it says does not move but does would be a wrong number, which the
+        // walk checks (`refuseMovingWith`).
+        std::vector<bool> mayMove(function.nodeCount(), false);
+        for (gc_node_ref_t ref = 0; ref < function.nodeCount(); ++ref) {
+            if (nodeOf(function, ref) == nullptr) {
+                continue;
+            }
+            if (nodeCaseOf(function, ref) == NodeCase::Port) {
+                mayMove[ref] = parameterOf.contains(ref) ||
+                               (!withPortOf.contains(ref) && !capturePortOf.contains(ref));
+                continue;
+            }
+            const auto reads = [&](std::span<const gc_node_ref_t> inputs) {
+                for (gc_node_ref_t input : inputs) {
+                    if (input < ref && mayMove[input]) {
+                        return true;
+                    }
+                }
+                return false;
+            };
+            bool moves = reads(function.normInputsOf(ref)) || reads(function.withInputsOf(ref)) ||
+                         reads(function.ctrlInputsOf(ref));
+            for (const camel::graph::NodeRef edge :
+                 function.view().predecessors(ref, camel::graph::EdgeKind::Sync)) {
+                moves = moves || (edge < ref && mayMove[edge]);
+            }
+            mayMove[ref] = moves;
+        }
+        // The `with` positions of the call at `ref` whose argument can carry a direction and whose
+        // type has a tangent space (`liftSignature`'s `movingWith`). A `var` `with` is a cell the
+        // body writes and is never one of them.
+        const auto movingWithOf = [&](gc_node_ref_t ref, const FunctionType *calledType) -> uint32_t {
+            uint32_t mask = 0;
+            if (calledType == nullptr) {
+                return mask;
+            }
+            const std::span<const gc_node_ref_t> withArgs = function.withInputsOf(ref);
+            for (size_t i = 0; i < withArgs.size() && i < calledType->withTypesCount() && i < 32;
+                 ++i) {
+                const gc_node_ref_t input = withArgs[i];
+                if (input >= function.nodeCount() || !mayMove[input] ||
+                    calledType->withIsVarAt(i) || calledType->withTypeAt(i) == nullptr ||
+                    !camel::core::tangentSpaceOf(calledType->withTypeAt(i)).hasSpace()) {
+                    continue;
+                }
+                mask |= 1U << i;
+            }
+            return mask;
+        };
+        // The set each call lifts its callee for, filled by the pre-pass below and read by the walk.
+        std::unordered_map<gc_node_ref_t, uint32_t> movingWithAt;
         // The calls whose callee takes no ordinary parameter. The pre-pass below names them and the
         // walk copies them as values (the `Func` case): such a call has no lifted graph to call,
         // and its tangent is the zero of its own type.
@@ -1611,24 +1708,30 @@ bool liftGraph(
             const bool answersNoTangentSpace =
                 calledType != nullptr &&
                 !camel::core::tangentSpaceOf(calledType->exitType()).hasSpace();
+            // A call whose `with` argument carries a direction is not a constant even when the
+            // callee takes no ordinary parameter: the callee reads that weight, so its answer
+            // moves with it, and the callee is lifted with the weight as a parameter.
+            const uint32_t moving =
+                isFunctionValue || answersNoTangentSpace ? 0 : movingWithOf(ref, calledType);
             if (!isFunctionValue && calledType != nullptr &&
-                (calledType->normTypesCount() == 0 || answersNoTangentSpace)) {
+                ((calledType->normTypesCount() == 0 && moving == 0) || answersNoTangentSpace)) {
                 constantCalls.insert(ref);
                 return true;
             }
+            movingWithAt[ref] = moving;
             GraphId liftedCallee;
-            const auto at = state.callees.find(rt::toValue(calleeId));
+            const auto at = state.callees.find(calleeKey(calleeId, moving));
             if (at == state.callees.end()) {
                 liftedCallee = group.reserve(
                     "jvp_of_" + std::string(callee->name()),
                     "jvp_of_" + std::string(callee->name()));
-                state.callees.emplace(rt::toValue(calleeId), liftedCallee);
+                state.callees.emplace(calleeKey(calleeId, moving), liftedCallee);
                 // The lift this starts is a **callee's**: it is called from a body that is itself
                 // lifted, and it keeps the same lifted signature the top-level one has -- values,
                 // tangents, and the callee's own `with` list (`liftSignature`).
                 JvpGraph sub;
                 const bool lifted =
-                    liftGraph(state, *callee, calleeName, calleeId, liftedCallee, os, sub);
+                    liftGraph(state, *callee, calleeName, calleeId, liftedCallee, os, sub, moving);
                 if (!lifted) {
                     refusal = std::move(sub);
                     return false;
@@ -1639,7 +1742,7 @@ bool liftGraph(
             // The signature the call site fills in has to be the one the callee's lift declared,
             // and it is already there (the lift recorded it): asking for it again is how the two
             // could drift apart.
-            FunctionType *calleeSignature = jvpSignature(callee->funcType());
+            FunctionType *calleeSignature = liftSignature(callee->funcType(), moving);
             if (calleeSignature == nullptr) {
                 return false;
             }
@@ -1805,6 +1908,60 @@ bool liftGraph(
                     emptyTupleType());
             }
             return emptyTangent;
+        };
+        // A `with` argument that carries a direction the lifted callee has no port for is refused.
+        // The callee keeps a `with` value as a value (`liftSignature`) unless the call lifts it as
+        // a parameter (`movingWith`, which `allowed` holds); handing a direction to one that
+        // is neither would drop that leg of the derivative and answer the rest as if it were all of
+        // it. `k * k * k + x` with `x` passed as `cube_in<x>()` is that shape, and a zero tangent
+        // for `x` there is a wrong number, so the lift stops and names the callee and the `with`
+        // parameter. Only a tangent known to be zero before anything runs
+        // (`isStructuralZeroTangent`) lets the value through. A call through a function value is
+        // the case this is for: its graph is known only at run time, so no port can be made.
+        //
+        // `callee` is the graph the call names, or null for a call through a function value;
+        // `firstWith` is the position of the first `with` argument among the call's `with`
+        // inputs (a call through a value has the callee value first).
+        const auto refuseMovingWith = [&](gc_node_ref_t call,
+                                          const rt::GCGraph *callee,
+                                          size_t firstWith,
+                                          uint32_t allowed) -> bool {
+            const std::vector<gc_node_ref_t> withArgs = idListOf(function.withInputsOf(call));
+            for (size_t i = firstWith; i < withArgs.size(); ++i) {
+                const gc_node_ref_t input = withArgs[i];
+                if (input >= function.nodeCount() || tangentOf[input] == rt::kInvalidNodeRef ||
+                    isStructuralZeroTangent(draft.view(), zeroMade, tangentOf[input])) {
+                    continue;
+                }
+                const size_t position = i - firstWith;
+                if (position < 32 && (allowed >> position & 1U) != 0) {
+                    continue;
+                }
+                std::string parameter = std::format("#{}", position);
+                if (callee != nullptr && position < callee->withPorts().size()) {
+                    const std::string_view portName = callee->nodeName(callee->withPorts()[position]);
+                    if (!portName.empty()) {
+                        parameter = std::format("`{}`", portName);
+                    }
+                }
+                const std::string calleeName =
+                    callee != nullptr ? std::format("`{}`", callee->name()) : "a function value";
+                refusal.refusedOrigin =
+                    static_cast<camel::source::origin_id_t>(function.nodeOrigin(call));
+                refusal.refusedConstruct = "a call that hands a value with a tangent to a `with` parameter";
+                refusal.refusedWhy       = std::format(
+                    "{} takes the value as its `with` parameter {}, and a `with` value takes no "
+                    "direction, so the derivative through it would be lost; make the value an "
+                    "ordinary argument of {}",
+                    calleeName,
+                    parameter,
+                    calleeName);
+                os << "REINTERP jvp function=" << name
+                   << " skip=" << refusalCauseName(RefusalCause::Callee) << '\n';
+                noteRefusal(RefusalReading("jvp", name, RefusalCause::Callee));
+                return true;
+            }
+            return false;
         };
         for (camel::runtime::gc_node_ref_t ref = 0; ref < function.nodeCount(); ++ref) {
             const rt::GCNode *node = nodeOf(function, ref);
@@ -2472,7 +2629,7 @@ bool liftGraph(
                     // open
                     // (`zeroOfValueAtRunTime`). A tangent that neither can write stays absent, and
                     // the walk refuses the body where it reads it, exactly as it did before.
-                    const GraphId calleeId   = function.calleeIdOf(ref);
+                    const GraphId calleeId = function.calleeIdOf(ref);
                     const gc_node_ref_t made = draft.addFuncNode(calleeId, node->dataType());
                     draft.addDependency(calleeId);
                     std::vector<gc_node_ref_t> carries;
@@ -2527,6 +2684,12 @@ bool liftGraph(
                 // (`isFunctionValueNode`, above -- the node's type against the callee's, not the
                 // answer's kind).
                 const bool isValue = isFunctionValueNode(ref, *callee);
+                const uint32_t moving =
+                    movingWithAt.contains(ref) ? movingWithAt.at(ref) : 0U;
+                if (!isValue && refuseMovingWith(ref, callee, 0, moving)) {
+                    discardBranches();
+                    return fail(refusal);
+                }
                 // A **call** is filled in against the callee's own lifted signature -- the one its
                 // lift declared (`liftSignature`) -- so that signature is what says how long the
                 // value half is. A function **value** keeps the declared `Jvp<F>`: a value is
@@ -2542,10 +2705,10 @@ bool liftGraph(
                     }
                 } else {
                     const auto declared =
-                        state.calleeTypes.find(rt::toValue(function.calleeIdOf(ref)));
+                        state.calleeTypes.find(calleeKey(function.calleeIdOf(ref), moving));
                     calleeLifted = declared != state.calleeTypes.end()
                                        ? declared->second
-                                       : jvpSignature(callee->funcType());
+                                       : liftSignature(callee->funcType(), moving);
                     if (calleeLifted == nullptr) {
                         discardBranches();
                         return fail(refusal);
@@ -2604,17 +2767,23 @@ bool liftGraph(
                         }
                         const gc_node_ref_t half =
                             valueOf[input] != rt::kInvalidNodeRef ? valueOf[input] : copyOf[input];
-                        // A `with` argument travels as it stands, value only: the lifted callee
-                        // keeps its `with` list (`liftSignature`), and a `with` value takes no
-                        // direction for the same reason it takes none at `jvp(f)` -- the transform
-                        // differentiates the ordinary parameters, and a captured value does not
-                        // move in forward mode. So the direction this graph may carry for the value
-                        // (it is zero when the value is a constant, and could be a real one when
-                        // the caller's own direction reached it) is not handed in, and a `with`
-                        // value that is *not* constant must not be differentiated through a call
-                        // this way
-                        // -- `grad` reads a weight by moving it onto the ordinary list
-                        // (`first_with_as_param`, `stdlib/vjp.cml`), not by calling it in as one.
+                        // A `with` argument that moves is a parameter of the lifted callee
+                        // (`liftSignature`'s `movingWith`): its value goes after the ordinary
+                        // arguments' and its direction after theirs, so the callee reads a tangent
+                        // where it reads the weight. The others travel as they stand, value only:
+                        // a `with` value that cannot move has the zero for its tangent and the
+                        // callee keeps it in its `with` list.
+                        if (i < 32 && (moving >> i & 1U) != 0) {
+                            values.push_back(half);
+                            const gc_node_ref_t tangent =
+                                tangentSlotOf(input, nodeOf(function, input));
+                            if (tangent == rt::kInvalidNodeRef) {
+                                discardBranches();
+                                return fail(refusal);
+                            }
+                            tangents.push_back(tangent);
+                            continue;
+                        }
                         carries.push_back(half);
                     }
                     if (values.size() != valueSlots) {
@@ -2729,6 +2898,10 @@ bool liftGraph(
                 }
                 const gc_node_ref_t calleeValue = withInputs.front();
                 if (calleeValue >= function.nodeCount() || !copied[calleeValue]) {
+                    discardBranches();
+                    return fail(refusal);
+                }
+                if (refuseMovingWith(ref, nullptr, 1, 0)) {
                     discardBranches();
                     return fail(refusal);
                 }
