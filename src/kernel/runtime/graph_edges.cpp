@@ -21,7 +21,6 @@
  */
 
 #include "camel/facts/arrangeable.h"
-#include "graph/gc_graph_view.h"
 #include "runtime/graph_build.h"
 
 #include "camel/core/operator_table.h"
@@ -1067,30 +1066,17 @@ bool nodeStandsForItsRegion(const GCGraph &graph, gc_node_ref_t ref) {
 }
 
 bool nodeTakesNoOrder(const GCGraph &graph, gc_node_ref_t ref) {
-    // The one answer (`camel::facts::orderBearingNode`), with the terms a frozen graph can read. A
-    // conversion that was ordered when it could fail keeps its place: a pass that refines the
-    // types can make it infallible, and dropping the order is the pass's choice, not a defect. The
-    // question is which operation the node performs, so it is `shapeOfOperation` that answers it: a
-    // conversion is a call of `:op/cast` now, whose kind is `Oper` and whose record says it may
-    // fault (`oper_shape.h`), and asking the kind half (`shapeOfKind`) answered None for it -- so
-    // the encoder dropped an order edge the seal must keep (measured: opt.edges /
-    // order_edge_survives_the_commit and the four cases beside it). The builder asks the same term
-    // of the operator's shape (`gir/builder_helpers.h`, `nodeTakesAnOrder`), so the edge it writes
-    // is one this check keeps.
-    camel::facts::OrderBearingTerms terms;
-    terms.takesItsOperandAsItsType =
-        camel::ops::takesItsOperandAsItsType(camel::runtime::shapeOfOperation(graph, ref));
-    // The arrangeable term is read off the frozen graph itself, not out of the fact store: this
-    // check judges what a graph holds, and a graph the store does not hold -- a pass that writes a
-    // bad graph straight into the records, the case `opt.edges` pins -- has no stored answer at all
-    // (`nodeIsFreelyArrangeable` refuses a graph no store holds, which read as "it takes an order"
-    // and let the very edge this check exists for through). One reader of the fact, asked of the
-    // view: `nodeArrangeable` is the computation the store caches.
-    const camel::graph::FrozenGraphAdapter view(graph);
-    camel::facts::ReadLog log;
-    terms.freelyArrangeable = camel::facts::nodeArrangeable(view, ref, log).all();
-    terms.standsForItsRegion     = nodeStandsForItsRegion(graph, ref);
-    return !camel::facts::orderBearingNode(terms);
+    // A conversion that was ordered when it could fail keeps its place: a pass that refines the
+    // types can make it infallible, and dropping the order is the pass's choice, not a defect.
+    // The question is which operation the node performs, so it is `shapeOfOperation` that answers
+    // it: a conversion is a call of `:op/cast` now, whose kind is `Oper` and whose record says it
+    // may fault (`oper_shape.h`), and asking the kind half (`shapeOfKind`) answered None for it --
+    // so the encoder dropped an order edge the seal must keep (measured: opt.edges /
+    // order_edge_survives_the_commit and the four cases beside it).
+    if (camel::ops::takesItsOperandAsItsType(camel::runtime::shapeOfOperation(graph, ref))) {
+        return false;
+    }
+    return camel::facts::nodeIsFreelyArrangeable(graph, ref) && !nodeStandsForItsRegion(graph, ref);
 }
 } // namespace camel::runtime
 

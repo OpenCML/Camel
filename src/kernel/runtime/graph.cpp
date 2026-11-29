@@ -72,21 +72,6 @@ std::string_view GCOperBody::uri() const {
 /// It is declared in `camel/runtime/draft.h`, because the view a fact reads a draft through answers
 /// `GraphView::shapeOf` with it, and it is defined here where the rest of the draft's questions
 /// are.
-/// The operator an OPER node of a draft names, and `kNoOper` for every other node: the operator's
-/// record is what the order-bearing question asks of an OPER node
-/// (`camel::facts::freelyArrangeableTerm`), and the payload is where the id is (`draftOperationShape`
-/// reads it the same way, so the operator is read in one place).
-camel::core::OperId draftOperIdOf(const GraphDraft &draft, gc_node_ref_t id) {
-    const DraftNodeHeader *header = draft.header(id);
-    if (header == nullptr || header->kind != GCNodeKind::Oper) {
-        return camel::core::kNoOper;
-    }
-    const std::span<const std::byte> payload = draft.payloadOf(id);
-    return payload.size() >= sizeof(GCOperBody)
-               ? reinterpret_cast<const GCOperBody *>(payload.data())->oper
-               : camel::core::kNoOper;
-}
-
 camel::ops::OperShape draftOperationShape(const GraphDraft &draft, gc_node_ref_t id) {
     const DraftNodeHeader *header = draft.header(id);
     if (header == nullptr) {
@@ -1081,29 +1066,21 @@ bool takesNoOrder(const GraphDraft &draft, gc_node_ref_t id) {
     // A conversion that was ordered when it could fail keeps its place: its record says it may
     // fault (`:op/cast` is declared `panic`), which is the answer the class question gives, and a
     // pass that refines the types can make it infallible -- dropping the order is then the pass's
-    // choice, not this plan's. The terms are the ones a draft can read, and the conjunction is the
-    // one answer the builder and the seal ask too (`camel::facts::orderBearingNode`), so a draft
-    // that keeps an edge is one the seal keeps.
-    camel::facts::OrderBearingTerms terms;
-    terms.takesItsOperandAsItsType = camel::ops::takesItsOperandAsItsType(draftOperationShape(draft, id));
-    // An OPER node's term is its operator's record, not the walk over the node as a whole: the
-    // builder that writes an order edge asks the record (`builder_helpers.h`,
-    // `freelyArrangeableTerm`), and this plan dropped the edge the builder wrote because it asked
-    // the walk instead (measured: `feat/linear/closures_and_state`, the `var_params` cases, whose
-    // encode left `node 36 order predecessors: draft [31] frozen []`).
-    const camel::core::OperId oper = draftOperIdOf(draft, id);
-    terms.freelyArrangeable        = camel::facts::freelyArrangeableTerm(
-        header->kind == GCNodeKind::Oper, oper, oper != camel::core::kNoOper,
-        [&] { return camel::facts::nodeIsFreelyArrangeable(draft, id); });
+    // choice, not this plan's.
+    if (camel::ops::takesItsOperandAsItsType(draftOperationShape(draft, id))) {
+        return false;
+    }
+    if (!camel::facts::nodeIsFreelyArrangeable(draft, id)) {
+        return false;
+    }
     if (header->kind == GCNodeKind::Brch || header->kind == GCNodeKind::Loop) {
         for (uint32_t region = 1; region < draft.regionCount(); ++region) {
             if (draft.region(region).owner == id) {
-                terms.standsForItsRegion = true; // it stands for its region and carries its order
-                break;
+                return false; // it stands for its region and carries its order
             }
         }
     }
-    return !camel::facts::orderBearingNode(terms);
+    return true;
 }
 
 /// Every sync edge the draft has is built into the payload, whatever it ends on: the edges stay,

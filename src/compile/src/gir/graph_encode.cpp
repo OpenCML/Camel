@@ -312,16 +312,19 @@ class EncodeSession {
                     prepared.liveNodes,
                     calleeGraphOf);
                 const camel::graph::FrozenGraphAdapter frozenView(*prepared.runtime, calleeGraphOf);
-                // The two readings are the same reading: the encoder only encodes. It used to drop
-                // every order edge into a node that arranges itself freely
-                // (`nodeTakesNoOrder`, camel/runtime/graph.h) before comparing, and that filter was
-                // the encoder judging what the draft wrote -- an edge a conversion needs was dropped
-                // there and the seal never saw it (opt.edges, order_edge_survives_the_commit). What
-                // may carry an order is one question with one answer (`camel::facts::orderBearingNode`),
-                // asked by the builder that writes the edge and by the seal check that judges the
-                // frozen graph; a difference between the two readings is a defect of the encoding,
-                // not something to filter out of the comparison.
-                const std::string difference = camel::graph::firstDifference(draftView, frozenView);
+                // The one rule that makes the two readings differ on purpose, named to the check
+                // rather than read out of it: the encoder writes no order edge into a node that
+                // arranges itself freely (`nodeTakesNoOrder`, camel/runtime/graph.h), while the
+                // draft keeps the edge it was built with (consistency.h says the same).
+                const auto &frozenGraph = *prepared.runtime;
+                const camel::graph::OrderDropped orderDropped =
+                    [&frozenGraph](camel::graph::NodeRef ref) {
+                        return camel::runtime::nodeTakesNoOrder(
+                            frozenGraph,
+                            static_cast<camel::runtime::gc_node_ref_t>(ref));
+                    };
+                const std::string difference =
+                    camel::graph::firstDifference(draftView, frozenView, orderDropped);
                 GUARD(
                     difference.empty(),
                     std::format(

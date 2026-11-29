@@ -125,46 +125,6 @@ Arrangeable nodeArrangeable(const graph::GraphView &view, NodeId node, ReadLog &
 /// this kind declines for (a call, a gate) is not freely arrangeable either.
 bool nodeIsFreelyArrangeable(const graph::Graph &graph, NodeId node);
 
-/// Whether an order edge may end on a node: one answer for the three places that ask it -- the
-/// builder that writes the edge (`gir/builder_helpers.h`), the payload plan that counts the order
-/// edges a draft carries (`runtime/graph.cpp`, `takesNoOrder`), and the seal check that judges a
-/// frozen graph (`runtime/graph_edges.cpp`, `EdgeChecker::checkOrderEdges`). An order edge only
-/// orders, and only something that has an order carries one (docs/design/effects/edges.cn.md 4.6):
-/// a node that arranges itself freely has no order to write, a node that may fault has one, and the
-/// owner of a control region carries its region's order.
-///
-/// The terms are gathered by the caller, because what a caller can read differs -- a builder holds
-/// a construction tree whose payload is still being written and knows the operator's id, while the
-/// plan and the seal read a graph -- and the conjunction over them is this function, so the three
-/// askers cannot answer one question three ways. Two terms carry a real difference:
-///
-///   * `takesItsOperandAsItsType` is the fault term of a conversion, and **every** reader answers
-///     it: an operator id and a node's shape both say it (`camel::ops::takesItsOperandAsItsType`,
-///     `runtime::shapeOfOperator`, `runtime::shapeOfOperation`). It is not a difference between
-///     readers. An encoder that dropped the edge a conversion needs hid a fault the seal must keep
-///     (`opt.edges`, `order_edge_survives_the_commit`), and the same is why the builder asks it.
-///   * `operatorKnown` is the one term only a builder can fill: a node whose payload is not written
-///     yet may name no operator (`kNoOper`), and such a node is left out rather than ordered -- a
-///     missing order only leaves the two writes in the order they were written. Every reader of a
-///     finished graph leaves it true.
-struct OrderBearingTerms {
-    /// The node is the owner of a control region and carries the order of what the region holds.
-    bool standsForItsRegion = false;
-    /// `core.arrangeable`'s conjunction at the node (design principles 3.4).
-    bool freelyArrangeable = false;
-    /// The node performs a conversion, whose fault depends on the pair of types it converts
-    /// between (file comment, `runtime::castMayFault`).
-    bool takesItsOperandAsItsType = false;
-    /// False for a node whose operator the caller cannot name yet (`kNoOper`).
-    bool operatorKnown = true;
-};
-
-/// The conjunction: may an order edge end on this node?
-inline bool orderBearingNode(const OrderBearingTerms &terms) {
-    return terms.operatorKnown &&
-           (terms.standsForItsRegion || terms.takesItsOperandAsItsType || !terms.freelyArrangeable);
-}
-
 /// The four terms as one line: "freely arrangeable", or what fails.
 std::string toString(const Arrangeable &arrangeable);
 
