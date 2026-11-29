@@ -86,6 +86,15 @@ device to serve the operator with」*）。
 事实（卡被占）已经被底层正确地算出来并写成人话，问题只是"用哪个信封"；而现成的信封就在表里（`0x0001AB`），
 连修法都写好了。若作者认为"环境状态"值得机器可判，(i) 可以在此之上再加，不必先做。
 
+### 4.1 (ii) 之后用户会看到什么（**仍有一处半真，记在这里**）
+
+换类后用户看到的是 `RuntimeDiag::DeviceNotSelected`，正文模板（`registry.tsv:565`）是
+`No device to run '{0}' on: {1}.`，`{1}` 会是那句「CUDA device 0 has no free memory for a context…」。
+⇒ **它比 `PassInternalError` 好得多**（不再劝人报编译器缺陷、不再说"编译器缺陷"），
+**但仍然不说"被占"**——它说「没有设备可跑」，而事实是「有 8 台设备，其中默认的那台被别人占着」。
+**要不要让用户直接读到"被占"这两个字**，是本页 (i)/(ii) 之间还没裁的那部分，**不属于"换类"这一笔**；
+换类只解决"信封类别"，不解决"信封上的措辞"。
+
 ## 5 裁定前不改什么
 
 `src/`（含 `cuda_backend.cpp`、`registry.tsv`、`capability.h`、`module.cpp`）、诊断生成物、计划、探针、

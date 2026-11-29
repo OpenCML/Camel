@@ -45,8 +45,14 @@ func main() => int sync {
 因为 `available()` 本身也为假（§1.2）——**两处都为假，读数才看起来像一处真**。
 
 `973f3e5be8` 的提交说明里有一句括注：*「`tiles:available()` reports driver/NVRTC initialization and that fails
-there」*。**这一句在本宿主上不成立**：驱动与 NVRTC 都装载成功（见 §2.2、§3），失败的是**上下文申请**。
-括注后半句「the probe's shape is what this commit fixes, the host's device is another matter」是对的。
+there」*。**这一句在本宿主上不成立**：驱动与 NVRTC 都装载成功（见 §2.1、§2.2），失败的是**上下文申请**。
+
+> **`973f3e5be8` 的提交说明括注「`tiles:available()` reports driver/NVRTC initialization and that fails there」
+> 在本宿主上不成立，事实见 `cuda_backend.cpp:257-267`；该括注前半句（探针形状是本笔修的、宿主设备是另一回事）仍对；
+> 按「不改写历史」的规矩，此处更正而不回改提交。**
+
+（缩写：`:257-259` 先 `nvrtcGetNumSupportedArchs`/`nvrtcGetSupportedArchs` 并 `api.check` 通过 ⇒ NVRTC 已能应答；
+`:267` `cuDevicePrimaryCtxRetain` 返回 `CUDA_ERROR_OUT_OF_MEMORY`，`:268-276` 抛出「卡被别人的进程占着」。）
 
 ### 1.2 第二层：`available()` 把「被占」压成「没有」
 
