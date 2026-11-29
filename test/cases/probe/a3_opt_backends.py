@@ -191,6 +191,87 @@ def control() -> int:
     return 0
 
 
+
+TINY = {
+    "local_var_arr": """
+func g() sync {
+    var a: int[] = [1]
+    a[0] = a[0] + 1
+    println(a[0])
+}
+func main() sync { g() }
+""",
+    "param_var_arr": """
+func bump(var a: int[]) sync { a[0] = a[0] + 1 }
+func main() sync {
+    var x: int[] = [1]
+    bump(x)
+    println(x[0])
+}
+""",
+    "param_var_arr_read_after_write": """
+func f(var a: int[]) sync {
+    a[0] = 7
+    println(a[0])
+}
+func main() sync {
+    var x: int[] = [1]
+    f(x)
+}
+""",
+    "param_var_scalar": """
+func h(var k: int) sync { k = k + 1 }
+func main() sync {
+    var v: int = 1
+    h(v)
+    println(v)
+}
+""",
+    "recursive_param_var_arr": """
+func place(c: int, var rows: int[]) => int sync {
+    rows[0] = c
+    return rows[0]
+}
+func main() sync {
+    var rows: int[] = [0]
+    println(place(1, rows))
+}
+""",
+    "recursive_param_var_arr_two_writes": """
+func place(c: int, n: int, var rows: int[]) => int sync {
+    return if c == n then 1 else {
+        rows[c] = c
+        let below = place(c + 1, n, rows)
+        rows[c] = 0
+        below + 1
+    }
+}
+func main() sync {
+    var rows: int[] = (0 .. 3)->map<func (i: int) => int { 0 }>
+    println(place(0, 3, rows))
+}
+""",
+}
+
+
+def tiny() -> int:
+    """Smallest programs around one `var` box, to see which shape the commit still refuses."""
+    outdir = Path(tempfile.mkdtemp(prefix="a3-tiny-"))
+    for name, text in TINY.items():
+        path = outdir / f"{name}.cml"
+        path.write_text(text)
+        result = subprocess.run([str(camel()), str(path), "std::opt", "std::nvm"],
+                                capture_output=True, text=True, timeout=600)
+        first = ""
+        for line in (result.stderr or "").splitlines():
+            if "[Error]" in line:
+                first = line.strip().replace(str(path), name)
+                break
+        print(f"[tiny {name}] exit {result.returncode}, stdout {(result.stdout or '').strip()[:40]!r}")
+        if first:
+            print(f"[tiny {name}] stderr | {first[:300]}")
+    return 0
+
 def main() -> int:
     which = sys.argv[1] if len(sys.argv) > 1 else "refuse"
     if which == "refuse":
@@ -201,12 +282,15 @@ def main() -> int:
         return values(int(sys.argv[2]) if len(sys.argv) > 2 else 6)
     if which == "plain":
         return values(int(sys.argv[2]) if len(sys.argv) > 2 else 6, with_opt=False)
+    if which == "tiny":
+        return tiny()
     print(f"unknown mode {which}")
     return 2
 
 
 if __name__ == "__main__":
     sys.exit(main())
+
 
 
 

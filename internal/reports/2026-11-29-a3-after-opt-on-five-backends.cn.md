@@ -122,3 +122,20 @@ A3 的三个数组是 `place` 的 **`var` 参数**（`func place(c: int, n: int,
 ## 9. 交回
 
 判据 ① 不成立，按判词不动语义。等决定：回 `lane/opt-order-footprint` 继续修（方向是把 `var` **参数**上的 `Variable` 访问也记进 `walk.valueKeys`，一个 box 一个键，与 `localCell` 同一口径），还是另开一条。§3 的代码位置与两支分流是下一手要看的入口；§5 的对照说明这条活只需要改一处、不需要怀疑构建。
+
+## 10. 缩小形状：六个最小程序全绿，所以"一 box 一键"不是缺的那一层（追加读数）
+
+给 `var` 参数上的 `Variable` 访问补键（`walk.valueKeys` 里一 box 一键，与 `localCell` 同口径）之后，A3 **仍然被拒**，原文不变。为了分清"补的键没生效"和"缺的不是键"，写六条最小程序，在**未补键的树**（只有 W1，binary `2026-11-30T00:09:38`）上跑 `std::opt std::nvm`：
+
+```
+[tiny local_var_arr] exit 0, stdout '2'                    # body 自己造的 var 数组
+[tiny param_var_arr] exit 0, stdout '2'                    # var 参数：a[0] = a[0] + 1
+[tiny param_var_arr_read_after_write] exit 0, stdout '7'    # var 参数：先写后读
+[tiny param_var_scalar] exit 0, stdout '2'                  # var 标量参数
+[tiny recursive_param_var_arr] exit 0, stdout '1'           # 递归函数 + var 数组参数
+[tiny recursive_param_var_arr_two_writes] exit 0, stdout '4' # 递归 + 写/读/复位
+```
+
+**六条在补键之前就全是绿的**（补键之后同样全绿）。⇒ `var` 参数上"读一次、写一次"这种成对，commit 从来不缺；A3 的 pair（`node 41 :var/get` ↔ `node 49 :op/assn`，`place$spec3`）在 **`loop` 里的 `if` 分支里**，两次访问落在**不同的 region**，诊断问的是"没有一条 region 的 GATE 输入让一个等另一个"——缺的是**跨 region 那一层**的排序依据（谁把 GATE 输入接到哪），不是同一个 block 里的资源键。§9 那条方向（补键）只够到同 block 的成对，够不到 A3 的形状；这一步没有改变任何行为，我的补丁没有进任何提交。
+
+⇒ A3 的下一手应该在"region 的 GATE 输入如何带上顺序"这一侧，而不是再往 `valueKeys` 里加口径。

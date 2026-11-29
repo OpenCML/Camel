@@ -46,3 +46,14 @@ args = ["${case}", "plain", "6"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 1800000
+
+[[tests]]
+name = "a3_opt_backends_tiny"
+desc = "Six smallest programs around one `var` box -- a cell the body made itself, a `var` parameter read and written, a `var` scalar, and the recursive shape A3 has -- under `std::opt`: which of them the commit refuses. Narrows the shape the fix has to reach."
+kind = "behavior"
+tool = "python"
+case = "../../cases/probe/a3_opt_backends.py"
+args = ["${case}", "tiny"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 600000
