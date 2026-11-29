@@ -3278,3 +3278,25 @@ egionToGraph 全无），而 EACH 条件/体是当前图的 inline 区域。四�
     - **工具层旁证（归元层，`cap-probe` 自核）**：`camel-remote` 会在**车道正在编辑时传树**，传到中间态 ⇒ 远端构建报 `exporter.cpp:1460 redefinition of 'fields'`，而盘上代码是对的。⇒ **"远端构建失败"不能直接当"代码缺陷"读**；判据应补一条"`git diff` 在失败时刻是否稳定/`status` 是否在动"。已让 `lane-oper-shape-guard` 旁证。
     - **两棵空闲树的主人与处置**：`export-exit-code` → `lane-oper-shape-guard`（枝里 4 笔 committer 身份直证），其 28 行未提交已问；`dap-fusion` → `cap-probe`（按卡认：`C-1130-105`/`C-1130-165`/`C-1130-172`），树上是 `lane/prl3-readings @ 786347139c`，与 `task-551` 的换底判词是同一枝。
     - **`lane/export-model-one-road` 的"句子痕迹"已清**：`8bf176f530`（旧 `5249c47702` 作废），`check-process-traces --range origin/integration..HEAD` 由 `6 …`/exit 1 变 `no trace`/exit 0，`numstat` 2/2 + 4/4 + 1/1，只动注释与 `desc`；`python -m tomllib` **验不了**两个计划文件（`transforms.plan.toml:997` 既有 `\`` 转义，仓库自己的解析器接受）⇒ 验证器具改用 `node test/tools/run-tests.mjs --list-cases`。
+  - **`grad_expand.scope_sees_the_derived_graph` 已修（`lane/d1130-main-reverse @ 60a829c19f`，`numstat 8+/10−`，接口未改）**：`src/stdlib/tensor/ops/vjp.cpp:283-294` 去掉 `sum_to` 梯度上多余的 `tensorCastTo` —— `sum_to` 输出本来同宽（`f32[2,3]`）、`Backward::checkGradientType` 守着宽度 ⇒ 那个 `cast_like` 是**同宽空转**，`accumulateInto` 无需改。四条判据：`GpuScopeUnsupported` 0 次；`TILES_PLACEMENT` 里 `grad(loss)` 行出现（`nodes:35, gpu_required:35, kind:"body"`）；`gpu` 层 `total 8 / pass 6 / fail 0 / skip 2`，该用例 `[PASS] 88.04 ms`；派生图节点 **37→35**（少 2，正好两个）。结构证据：改前 `g5n17 sum_to(f32[2,3])` 后挂 `g5n18 cast_like(f32[2,3])`，改后同一位置直接 `g5n18 :op/fill`（编号前移）。
+    - **`tensorCastTo` 现无调用者，判"保留不删"**：对异宽值它仍是正确转换，删掉等于把"如何正确窄化"的知识拿掉；12-03 后仍无调用者再议。**不以"它错了"为理由删**。
+    - **读数纪律（今夜第二次栽在"分类读数用子串"上）**：`grep 'cast_like'` 会命中 `broadcast_like` ⇒ 判"某算子是否存在"**一律用 `"label": "<全名>"` 精确匹配**。精确匹配的结论是 `tensor:cast_like` **改前 4 → 改后 0**（彻底清了），而 `broadcast_like`（`g5n14`/`g6n14`，把标量 `1.0` 广播成 `f32[2,3]`）**在设备能力清单里、不是空转、不动**。
+    - **候选 2（"窄化留在派生图边界外"）经读数判死**：`gradientOf` 访问器存在（`derivative.h:67/130`、`pullback.cpp:1348/:3415`），但三个读点 `:3282/:4938/:5195` **都在派生图构造内部** ⇒ 在那里插 cast 仍是图内。改走更小落法后**接口与 80 个调用点零改动**。
+### 账面待兑现（"故意不锁 / 等条件"的注释清单，2026-11-30 由 `lane-witness` 只读盘出）
+
+口径：`grep` 命中 207 条里，绝大多数是"现状即正确"的设计注释；**只收"在等某个条件满足/某笔改动落地"的**，共 10 条。危险不是"没人管"，是"**它自己写着等什么，而条件早已满足**"。
+
+| `文件:行` | 在等什么 | 落地后该变成什么 |
+|---|---|---|
+| `test/plans/feat/compile/transforms.plan.toml:1014-1019` | 反向 walk（`split(jvp(...))` 的转置） | 把两个 case 重 pin 成派生期望（`x=2`：value 30 / cotangent 15） |
+| `transforms.plan.toml:1029` | 曾"held back"到 `jvp` 有循环前向变换 | **注释自称"The condition is met now"** ⇒ **可核销**（已改成 `(float) => (float,)`） |
+| `transforms.plan.toml:1653` | `not_contains` 那组数字被删是"purposely"（有 guard 时走不到） | guard 放宽则把 `not_contains` 加回 |
+| `transforms.plan.toml:581` | `sum(dx)=0.0` 是"printed before the refusal on purpose" | 拒绝被移除时改成真结果 |
+| `transforms.plan.toml:3458` | 宽度取 3 是"on purpose"（宽 2 时 `J` 是零矩阵，会 pin 错） | 宽度规则变则重选宽度 |
+| `test/plans/feat/opt/e9.plan.toml:1006` | `311` 曾"deliberately not here while it was red" | **它已不是红** ⇒ **可核销**；再红按红单处理 |
+| `test/cases/opt/adb67e081/README.md:24` | "owed: red on purpose, with no `known_fail` mark, so the plan's `fail` count is the debt" | 每个 owed 项修好后 `fail` 计数应减一；**这张 README 是欠账本** |
+| `test/plans/probe/refleak.plan.toml:21` | "red on purpose: its red is the measurement"（`created=4 released=2 live=2`） | **永远红是设计**，不该进任何一层；变绿则说明泄漏修好、读数要改写 |
+| `test/plans/feat/showcase_s2.plan.toml:102` | 曾是一条 negative 条目"written that way on purpose" | 已转正/改写；若仍标 negative，核对是否在等某个搜索行为 |
+| `test/plans/perf/showcase_c2.plan.toml:22-25` | "deliberately not selectable" 与"nobody ran it"读起来一样，故写明 | 跑起来后补一条"谁跑、何时跑" |
+
+**待做（按价值排序）**：① 核销 `transforms.plan.toml:1029`；② 核销 `e9.plan.toml:1006`；③ 核 `test/plans/probe/refleak.plan.toml` **是否被任何层选中**（"永远红"若进了某一层就是真红）。其余 7 条维持"等条件"状态，不作动作。
