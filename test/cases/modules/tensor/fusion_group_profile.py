@@ -107,6 +107,25 @@ GOLDEN_JSON = HERE / "fusion_group_none.profile.golden.json"
 # pass that would hoist it. The values the program prints, the block payloads, the hint, the loop's
 # step numbers and every other row are the same, which is what makes the re-record safe. The nine
 # calls are the ruling's price on this path and are named as such, not as an improvement.
+#
+# Re-recorded on 2026-11-29: the record had stopped describing the program it names, and the reading
+# that showed it is the one this plan reported (run 20261129_094542_74940_v2kc, `FAIL: the report is
+# the recorded report, byte for byte apart from the measured numbers`). Three things moved, and none
+# of them is the program's output: the first line is still `none steps=3 w=92.44482 value=16.0`.
+# (1) The loop moved from line 29 to line 24, because the entry lost its declared result and the
+# `return` that carried it (ee550f53dc, 2026-11-28, "main: the entry declares no value"), so every
+# line below it in `fusion_group_none.cml` rose by five -- the hint names the same loop at its new
+# position. (2) A member read is an access operator with its form stated at build time
+# (`:op/access_key` for a field name, `:op/access` for a position; the operator identity and
+# subscript-form work of 2026-11-26, b275999268 and c6e29b3347), so the report gains the rows
+# `cpu :op/access 5`, `cpu :op/access_key 10` and `cpu :op/fill 3` (with its three allocator calls),
+# and the hint's operator list gains the two access operators: operator calls rise 70 -> 88,
+# allocations 63 -> 68 (inside calls 49 -> 54), operators per step 20 -> 25, allocations per step
+# 12.0 -> 13.0, and `autodiff:with_grad`'s allocator calls 7 -> 9 -- 18 new calls, all of them the
+# three names above. (3) The compilation table is printed in the order the phases ran, and that
+# order moved with module resolution (autodiff now resolves before tensor, the order its import is
+# written in); the table's rows are the same, in a different order. Every other row, every block
+# payload, every byte count and the loop's three rounds are as they were.
 
 # The measured numbers a report prints: durations, shares and byte counts. Everything else in the
 # report is a count or a name, and must not change.
