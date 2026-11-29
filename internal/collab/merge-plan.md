@@ -287,3 +287,7 @@ origin/integration   22aa42ad27   （陈旧快照：整机断网，读数建在�
 - **不可摘**：带未提交 7 棵（`export-exit-code` 28、`ssa-residue2` 11、`dap-fusion` 6、`stdlib-reds` 4、`inline-use-gate` 2、`witness` 2、`coord` 1）+ 枝未合且干净 24 棵（等交回后摘）。
 - **可疑 49**：`Camel-wt` 下 detached 17 棵（15 棵无枝名、须创建者说钉在哪个 sha；`merge-seat-1`/`merge-seat-2` **永远不可摘**）；`D:/Temp/**` 32 棵（含 `camel-gate-state/promotion/*`，**属晋级系统，问主人**）。
 - 判词：**清场不是删东西，是先把“能删”变成一张能指名的表**；带未提交的树摘之前必须车道先交回。
+
+**05:35 一件要记的**：`batch108` 在座 1 上停了 ~25 分钟没有读数。我按铁律 21 **先看树**：`HEAD = 0c803c268a`、`status` 空、**没有 `seat/batch108` 本地枝**、宿主上没有该树起的 `merge-batch`/`camel-remote` 进程，最后一次 run 是 23:32 ⇒ **不是“慢”，是“没在动”**。⇒ 改派座 2（它本来就要跑 pg92，且已主动给出“必须等 108”的证据与合成路线）。
+· 判词：**“派工的次数不是进度”；一条活停住时，先读它的树与宿主上的进程，再决定加活还是换人。**
+· 另：座 2 举证“现在跑 pg92 必白跑”的三行原文（`promote.mjs` 里 `pushed_develop_sha` 仍是老字段、`GIT_SSH_COMMAND` 仍硬编码、`red-table.mjs` 无 `withFileTypes`）也记一笔：**等得对，但要等对东西——等的是“108 落地”，不是“座 1 动”。**
