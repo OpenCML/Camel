@@ -1030,6 +1030,8 @@ bool liftGraph(
         // new graph -- the value came out of an input nobody had copied.
         std::vector<gc_node_ref_t> copyOf(function.nodeCount(), rt::kInvalidNodeRef);
         std::vector<bool> copied(function.nodeCount(), false);
+        // Why the loop lift gave up, named in the sentence the refusal carries.
+        const char *loopGiveUp = nullptr;
         // The order a gate carries, copied as the gate it was written on: a gate hands one value on
         // and makes the rest of the graph wait for what it names, so the copy must name the copies
         // of the same nodes in the same kinds, or the order the body runs in changes.
@@ -3255,6 +3257,7 @@ bool liftGraph(
                 for (gc_node_ref_t port : function.regionPorts(r)) {
                     if (port >= function.nodeCount() || !copied[port]) {
                         complete = false;
+                        loopGiveUp = "a port of the loop's body has no lifted copy";
                         break;
                     }
                     ports.push_back(copyOf[port]);
@@ -3268,6 +3271,7 @@ bool liftGraph(
                 const gc_node_ref_t exit = part->result;
                 if (exit == rt::kInvalidNodeRef || !copied[exit]) {
                     complete = false;
+                    loopGiveUp = "the body's result has no lifted copy";
                     break;
                 }
                 draft.setInsertRegion(liftedRegion[r]);
@@ -3287,6 +3291,7 @@ bool liftGraph(
                             newState = copyOf[exit];
                         } else {
                             complete = false;
+                            loopGiveUp = "the walk stopped inside the loop";
                             break;
                         }
                     } else {
@@ -3304,6 +3309,7 @@ bool liftGraph(
 
                 if (newState == rt::kInvalidNodeRef) {
                     complete = false;
+                    loopGiveUp = "the next round's state has no lifted form";
                     break;
                 }
                 draft.setRegionResult(liftedRegion[r], newState);
@@ -3330,6 +3336,7 @@ bool liftGraph(
                 for (gc_node_ref_t port : function.regionPorts(r)) {
                     if (port >= function.nodeCount() || !copied[port]) {
                         complete = false;
+                        loopGiveUp = "a port of the loop's body has no lifted copy";
                         break;
                     }
                     const rt::GCNode *portNode          = nodeOf(function, port);
@@ -3379,12 +3386,14 @@ bool liftGraph(
                 }
                 if (part->result == rt::kInvalidNodeRef || !copied[part->result]) {
                     complete = false;
+                    loopGiveUp = "the walk stopped inside the loop";
                     break;
                 }
                 draft.setRegionResult(liftedRegion[r], copyOf[part->result]);
             }
             if (!complete || newState == rt::kInvalidNodeRef) {
                 complete = false;
+                loopGiveUp = "the next round's state has no lifted form";
                 break;
             }
             std::vector<gc_node_ref_t> loopInputs;
@@ -3401,6 +3410,7 @@ bool liftGraph(
             for (gc_node_ref_t input : function.normInputsOf(ref)) {
                 if (input >= function.nodeCount() || !copied[input]) {
                     complete = false;
+                    loopGiveUp = "an input of the loop has no lifted copy";
                     break;
                 }
                 const rt::GCNode *in     = nodeOf(function, input);
@@ -3434,6 +3444,7 @@ bool liftGraph(
                 if (in != nullptr && pairOf(in->dataType()) != nullptr) {
                     if (tangentOf[input] == rt::kInvalidNodeRef) {
                         complete = false;
+                        loopGiveUp = "the state has no lifted pair (no tangent)";
                         break;
                     }
                     loopInputs.push_back(liftedPair(in->dataType(), copy, tangentOf[input]));
@@ -3456,6 +3467,7 @@ bool liftGraph(
                 const gc_node_ref_t input = loopWithOriginals[i];
                 if (input >= function.nodeCount() || !copied[input]) {
                     complete = false;
+                    loopGiveUp = "an input of the loop has no lifted copy";
                     break;
                 }
                 loopWith.push_back(copyOf[input]);
@@ -3466,6 +3478,18 @@ bool liftGraph(
             draft.setWithInputs(loopCopy, loopWith);
         }
         if (!complete) {
+            if (refusal.refusedConstruct.empty()) {
+                // The walk stopped inside a loop and nothing said why, so the refusal it carries is
+                // empty -- and an empty refusal prints as `jvp has no forward transform for this
+                // function`, which is true of every refusal and therefore says nothing about this
+                // one. Name the construct here, where the loop is the only thing that failed, and
+                // leave the place alone: this transform has no node of its own to point at inside
+                // the loop, so the fault stays where `jvp` was called (which `jvp_operator.cpp`
+                // prints, and which a plan entry pins).
+                refusal.refusedConstruct = "a loop the forward lift could not rebuild";
+                refusal.refusedWhy =
+                    loopGiveUp != nullptr ? loopGiveUp : "the walk stopped inside the loop";
+            }
             os << "REINTERP jvp function=" << name
                << " skip=" << refusalCauseName(RefusalCause::Loop) << '\n';
             noteRefusal(RefusalReading("jvp", name, RefusalCause::Loop));

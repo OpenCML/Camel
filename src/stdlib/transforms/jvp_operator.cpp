@@ -225,9 +225,17 @@ slot_t jvpKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
         buildJvpGraph(ctx.shared_from_this(), function->program(), function->graph(), readings());
     if (built.graph == nullptr) {
         if (built.refusedOrigin == camel::source::kInvalidOriginId) {
-            throwRuntimeFault(
-                RuntimeDiag::RuntimeError,
-                "transforms: jvp has no forward transform for this function");
+            // No place is known, so the fault stays where it was raised and the fallback sentence
+            // stays whole (a plan entry pins it on this shape). What is added, only when the build
+            // wrote it down, is **what stopped**: a loop the forward lift could not rebuild carries
+            // a sentence (`jvp.cpp`, the walk's loop give-up) and without it a reader of
+            // `int_escape` was told that something had no forward transform, never which construct
+            // -- and the loop's iterable is what a reader has to know first.
+            std::string why = "transforms: jvp has no forward transform for this function";
+            if (!built.refusedConstruct.empty()) {
+                why += std::format(" ({}: {})", built.refusedConstruct, built.refusedWhy);
+            }
+            throwRuntimeFault(RuntimeDiag::RuntimeError, why);
         }
         // The fault stands where the primitive was written, not where `jvp` was called: the hint
         // names the node's origin and keeps the raising site as a related position, so the error
