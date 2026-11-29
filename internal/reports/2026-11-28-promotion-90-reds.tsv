@@ -115,6 +115,7 @@ stated_extents	stated_mean_axis_answered_by_the_engine.nvm
 tools.compile_bench	compile_bench.smoke
 tools.grammar	grammar.files
 tools.grammar	grammar.tables
+tools.plan_launch	plan_launch.probe_and_selection	COST	the budget is timeout_ms 180000 / 4 = 45000 ms, which is what the runner's 4x margin leaves a case that declares 180000 (test/tools/run-tests.mjs); measured 50740 / 55590 ms on two full-layer readings, and 51.21 / 53.51 / 63.75 s on the single case at jobs 1; cause: the result tree is unbounded and it is read as seconds -- 76 ms per run directory, +37 directories today, RUN_DIRS_KEPT=20 retires only green ones while failed directories are kept for good (82 of the 100 are red) and summary.json is 244 MB, so a low-contention single run of 7.8-8.5 s becomes ~50 s under contention: an overrun of contention x curve, not of the work the case does
 trans.effect_trace	macro_body_effect_stage
 trans.pass_dump	dump_after_each_pass
 trans.source_spelling	every_generator_writes_source_the_parser_reads
