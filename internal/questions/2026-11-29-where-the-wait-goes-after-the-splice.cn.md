@@ -184,3 +184,10 @@ const bool holdsEffectPlace =
   ⇒ `[SUMMARY] total: 2386, pass: 2382, fail: 0, skip: 2, known: 2`，`RUN_EXIT=0`。
 - 探针图：`line2` 在 `finish` 前 129 节点 / 10 region，`brch 24` 的 ctrl 前驱 `{17,70}`，
   `70` = `inline r4 of=70` 的尾 GATE。
+## 答复（决策者，2026-11-30）
+
+**选 (c)，删除时的动作照 (b)。** "这个节点是不是一个位置"只有一处回答：`arrangeable.h` 给出 kind 级的判断，并补上"别人在等它"这一侧——一个节点自己不等任何人，但有 ctrl 用户，它就是一个位置。`dissolveUnorderedGates` 与 `eraseOrphanedChainGates` 都读这一个回答，不再各自拼条件。删掉一个位置时，两处做同一件事：把位置交给它转发的那个值的效应节点，让等它的用户改等那个效应——就是 `eraseOrphanedChainGates` 今天已经在做的（`draft.cpp:2562-2581`），推广到溶解那一步。不选 (a)：留下只为占位的 GATE，会让后续每一个遍都要认出"这是个占位的"。
+
+**规则写在设计里**：`docs/design/effects/edges.cn.md` 第 3 条与 3.1 补上 ctrl 一侧——"一个节点只要有别的节点在等它，它就占着一个位置；删除它的遍必须把这个位置交给它所转发的效应，不能让等它的节点失去前驱"。`arrangeable.h` 是这条规则的实现，注释指回设计。
+
+验收照本页第二节的 `p2` 两红：`std::opt` 与 `opt::inline` 都不再拒绝，`feat/opt` 逐名 0 新红。
