@@ -153,6 +153,9 @@ verify_script = '''
    // two GATE nodes and the exit is one of them), and that gate keeps a `normal` consumer: the entry
    // judges that gate, it is not an `every` over an empty set. Red as `ordinary consumer gates
    // remained` when a chain gate loses the value that reads it.
+   // Measured today: 1 chain GATE (2 GATE nodes, the exit and one chain gate) -- the railing that
+   // keeps the every below from judging an empty set. A change in that count is this entry going red.
+   assert(gates.filter(n=>n.id!==g.exit).length>0,'gate_value_dependency.cml: this graph no longer has a chain GATE, so the entry below would judge nothing');
  assert(gates.filter(n=>n.id!==g.exit).every(n=>g.edges.some(e=>e.source===n.id&&e.kind==='normal')),'ordinary consumer gates remained');
  const node=id=>g.nodes.find(n=>n.id===id);
  // The value a print reads, with the forwarding gates it passes through looked through: a GATE
