@@ -228,12 +228,13 @@ remat: (f: F) => F when is_function::<F>()
 first_with_as_param: (f: F) => FirstWithAsParam<F> when is_function::<F>()
 ```
 
-**`vjp`** — import { ... } from vjp — 3 name(s)
+**`vjp`** — import { ... } from vjp — 4 name(s)
 
 ```text
 vjp: (f: F) => Vjp<F> when is_function::<F>()
 grad: (f: F) => Gradient<F> when is_function::<F>()
-has_aux: (f: (w: float) => (float, float)) => (w: float) => ((float, float), float)
+with_grad: (f: F) => ValueAndGradient<F> when is_function::<F>()
+has_aux: (f: F) => ValueAndGradientAndAux<F> when is_function::<F>()
 ```
 
 **`tensor`** — import { ... } from tensor — 81 name(s)

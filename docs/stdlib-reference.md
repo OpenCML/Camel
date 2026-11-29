@@ -1994,57 +1994,47 @@ numbers are pinned against that wall and not against the call form.
 - Example (a fragment, not compiled): `let slope = grad(f)`
 - Why it is not compiled: `f` is a function value, so the example is a fragment of a program that declares one
 
+#### `with_grad`
+
+```camel
+with_grad: (f: F) => ValueAndGradient<F> when is_function::<F>()
+```
+
+The value and the gradient from one forward evaluation: `with_grad(f)` answers `(value, gradient)`
+-- the order and the type (`ValueAndGradient<F>`, `lib/types/types.cml`) the engine's `with_grad`
+answers, so a program switches `import { with_grad } from autodiff` to `from vjp` and changes
+nothing else. It is called the way `f` is -- `with_grad(weighted)<3.0>(2.0)`.
+
+It is `grad`'s composition keeping the value instead of dropping it: `split(jvp(first_with_as_param(f)))`
+read at the point answers `(value, lin)` in one pass, and `transpose(lin)` read at the seed 1
+answers the cotangents, the first of which is the weight's. The cut is made here, once, for the
+reason `grad` states.
+
+- Written in Camel: a subgraph, pure when the functions passed to it are.
+- Example (a fragment, not compiled): `let step = with_grad(f)`
+- Why it is not compiled: `f` is a function value, so the example is a fragment of a program that declares one
+
 #### `has_aux`
 
 ```camel
-has_aux: (f: (w: float) => (float, float)) => (w: float) => ((float, float), float)
+has_aux: (f: F) => ValueAndGradientAndAux<F> when is_function::<F>()
 ```
 
 The value, the auxiliary value and the gradient together, for a function whose result is the pair
-`(value, aux)`: `has_aux(f)` gives a function of the weight that answers `((value, aux), gradient)`
--- the shape and the order the engine's `with_grad(f, has_aux: true)` answers, JAX's
-`value_and_grad(f, has_aux=True)`. This name is written once, for a subject of one `float`
-parameter, and that parameter *is* the weight here: a declaration whose parameter list is a pack
-is what the generic form needs, and the library does not have it yet (see the last paragraph).
-`grad` above does not read its weight that way -- it takes the differentiated function's own
-`with` list, because that is where a `with` value is written (`Gradient<F>`).
+`(value, aux)`: `has_aux(f)` answers `((value, aux), gradient)` -- the shape and the order the
+engine's `with_grad(f, has_aux: true)` answers (`ValueAndGradientAndAux<F>`), JAX's
+`value_and_grad(f, has_aux=True)`. Like `with_grad` it takes `f`'s whole `with` list and `f`'s own
+parameters, and differentiates the first `with` parameter.
 
-The body is the composition, not a second transform, and it composes **forward**: `jvp(f)` is the
-function `(w, dw) => (result, tangent)`, so `jvp(f)(w, 1.0)` reads one direction -- the weight's --
-and answers the pair and the pair's tangent; the value's derivative is the tangent's first
-member, because a pair's tangent is a pair in the same order (`core/tangent_space.h`). One pass
-answers all three numbers.
-
-The transposed half is not what this is written on, and the reason is the pair: `vjp`'s second
-half turns the cotangent of what the function answers around, and a pair has no cotangent --
-`transpose` takes a function whose result has one, which is why handing a pair-returning function
-to `vjp` is refused rather than guessed at (`has_aux_vjp_pair` in
-test/cases/modules/autodiff/). A pair **does** have a tangent space, which is what the forward
-direction needs, so the composition that reads all three numbers is the one above.
-
-The backward spelling of this body was tried and **refused by name**: `split(jvp(f))`
-read for `(pair, lin)`, the value member built as `(t) => lin(t).0`, and that member transposed at
-the seed `1.0` -- the construction that does not invent a zero cotangent for the auxiliary
-member. `transpose` cannot turn around a body that calls a **function value**: the mirrored graph
-of `(t) => lin(t).0` needs a transposed graph for `lin`, `lin` is a value and not a named callee,
-and the pass stops with `transforms: transpose has no transpose for this function: this call's
-callee has no transpose of its own, so the call cannot be turned around`. The wall is
-`transpose`'s (a written body whose callee arrives as a value), not this composition's, so this
-name stays forward and the backward spelling waits for that rule.
-
-The pair is carried and the auxiliary value is not differentiated: `frozen(w) = (1.0, w*w)`
-answers a gradient of 0.0 with an auxiliary value of 9.0. The tangent's second member is the
-auxiliary value's own slope; it is built (the lift answers the whole pair's direction) and not
-read, which is what makes "carried, not differentiated" a fact about the body rather than about
-the numbers it happens to print.
-
-The shape is written once, for a weight of one `float` and a result of two, the way `grad` above
-is written once for one parameter; the declarations whose parameters and results are packs are
-what the generic form is written with when the library takes it, and this name keeps answering
-that shape until then.
+The body is `with_grad`'s, read at the seed `(1.0, 0.0)`: a pair's cotangent is the pair of its
+members' cotangents, so the value member is seeded with 1 and the auxiliary member with 0 -- the
+auxiliary value is carried and not differentiated, and `frozen(w) = (1.0, w*w)` answers a gradient of
+0.0 with an auxiliary value of 9.0. The seed's zero is a `float` zero, so the auxiliary member is a
+`float` today: a zero of an arbitrary auxiliary type is not something the language writes.
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `let step = has_aux(func (w: float) { (w * 2.0, w) })`
+- Example (a fragment, not compiled): `let step = has_aux(f)`
+- Why it is not compiled: `f` is a function value, so the example is a fragment of a program that declares one
 
 <a id="tensor"></a>
 
@@ -8486,28 +8476,15 @@ The forward rule of `/` on two 64-bit floats.
 - Written in Camel: a subgraph, pure when the functions passed to it are.
 - Example: `div_jvp(6.0, 2.0, (1.0, 0.25))` gives `(3.0, 0.125)`
 
-### The extents a reduction's or a gather's adjoint spreads over
+### The axis reductions written with the axis alone
 
-Each of the three laws below is linear in its data, so its tangent is the same operation on the
-tangents -- and the adjoint of that operation gives one cotangent back to every element the
-operation consumed. That is `shape(xs)` of them, a value of the primal which the tangent does not
-carry, so the **linear call states it**: one known actual argument beside the tangent, and the law
-that answers it (`src/stdlib/rulesets/transpose.cml`, `sum_stated_t` and its two neighbours) reads
-that argument and nothing of the operand the cotangent comes back through. A transpose law may
-read only known operands, and `T[...]` carries no extents in its type (design principles 5.4).
-`jvp_idx_arr` below is the same arrangement for a read, and `tensor:pick_at` is the operator it
-states a length to.
-
-The extents do not ride inside one integer list with the axis and the flag. A list holds one
-element type, so the flag would have to be written `1` or `0`; and the walk asks a law for a
-cotangent per **port** rather than for one operand list -- `int` and `bool` have no tangent space,
-so the axis and the flag are positions no cotangent is asked of (`sum_axis_stated_t` declares all
-four names and answers the tensor's). So the stated reductions take their axis, their flag and
-their extents as parameters of their own (`src/stdlib/tensor.cml`, `tensor:sum_axis_stated` and
-the three stated spellings beside it), and the laws read them by name. The plain axis form needs
-no list either: with the axis and the flag in angle brackets it carries one normal operand and
-two context ports (`sum<axis, keepdims>(xs)`). Each of those parameters is a parameter of its
-own, and nothing has to build a list for a call's arguments.
+`sum<0>(xs)` leaves `keepdims` out and the call carries one `<>` port, not two: the operator's own
+default (false) is applied where the kernel runs, not written into the node. A law that names three
+ports cannot be filled from a node that has two, so without the laws below the node was taken by
+the whole-tensor law of the same name (`jvp_sum`), which answers a scalar's tangent for an array's
+value and read memory that was never written. Each law below is the three-port law with the flag
+written as the default the operator applies, so `sum<0>(xs)` and `sum<0, false>(xs)` have the
+one tangent.
 
 #### `reshape_jvp`
 
