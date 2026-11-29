@@ -44,6 +44,7 @@ args = ["${case}", "std::opt check_screens=true", "std::nop"]
 
 [[tests]]
 name = "nn.checkpoint_roundtrip"
+tier = "slow"
 case = "../../../cases/modules/nn/checkpoint_roundtrip.cml"
 args = ["${case}", "std::opt check_screens=true", "std::nop"]
 
@@ -84,6 +85,7 @@ args = ["${case}", "std::opt check_screens=true", "std::nop"]
 
 [[tests]]
 name = "nn.gru_lite"
+tier = "slow"
 case = "../../../cases/modules/nn/gru_lite.cml"
 args = ["${case}", "std::opt check_screens=true", "std::nop"]
 
@@ -95,21 +97,25 @@ args = ["${case}", "std::opt check_screens=true", "std::nop"]
 
 [[tests]]
 name = "nn.lrit"
+tier = "slow"
 case = "../../../cases/modules/nn/lrit.cml"
 args = ["${case}", "std::opt check_screens=true", "std::nop"]
 
 [[tests]]
 name = "nn.matrix_factorization"
+tier = "slow"
 case = "../../../cases/modules/nn/matrix_factorization.cml"
 args = ["${case}", "std::opt check_screens=true", "std::nop"]
 
 [[tests]]
 name = "nn.mnist"
+tier = "slow"
 case = "../../../cases/modules/nn/mnist.cml"
 args = ["${case}", "std::opt check_screens=true", "std::nop"]
 
 [[tests]]
 name = "nn.residual_mlp"
+tier = "slow"
 case = "../../../cases/modules/nn/residual_mlp.cml"
 args = ["${case}", "std::opt check_screens=true", "std::nop"]
 
@@ -120,6 +126,7 @@ args = ["${case}", "std::opt check_screens=true", "std::nop"]
 
 [[tests]]
 name = "nn.softmax_classifier"
+tier = "slow"
 case = "../../../cases/modules/nn/softmax_classifier.cml"
 args = ["${case}", "std::opt check_screens=true", "std::nop"]
 
@@ -135,6 +142,7 @@ args = ["${case}", "std::opt check_screens=true", "std::nop"]
 
 [[tests]]
 name = "nn.softmax_labels"
+tier = "slow"
 case = "../../../cases/modules/nn/softmax_labels.cml"
 args = ["${case}", "std::opt check_screens=true", "std::nop"]
 
@@ -145,11 +153,13 @@ args = ["${case}", "std::opt check_screens=true", "std::nop"]
 
 [[tests]]
 name = "nn.spatial_ops"
+tier = "slow"
 case = "../../../cases/modules/nn/spatial_ops.cml"
 args = ["${case}", "std::opt check_screens=true", "std::nop"]
 
 [[tests]]
 name = "nn.svm"
+tier = "slow"
 case = "../../../cases/modules/nn/svm.cml"
 args = ["${case}", "std::opt check_screens=true", "std::nop"]
 
@@ -160,16 +170,19 @@ args = ["${case}", "std::opt check_screens=true", "std::nop"]
 
 [[tests]]
 name = "nn.tiny_attention"
+tier = "slow"
 case = "../../../cases/modules/nn/tiny_attention.cml"
 args = ["${case}", "std::opt check_screens=true", "std::nop"]
 
 [[tests]]
 name = "nn.tiny_cnn"
+tier = "slow"
 case = "../../../cases/modules/nn/tiny_cnn.cml"
 args = ["${case}", "std::opt check_screens=true", "std::nop"]
 
 [[tests]]
 name = "nn.tiny_rnn"
+tier = "slow"
 case = "../../../cases/modules/nn/tiny_rnn.cml"
 args = ["${case}", "std::opt check_screens=true", "std::nop"]
 
@@ -190,6 +203,7 @@ args = ["${case}", "std::opt check_screens=true", "std::nop"]
 
 [[tests]]
 name = "onnx.export_ctrl_effect"
+tier = "slow"
 case = "../../../cases/modules/onnx/export_ctrl_effect.cml"
 args = ["${case}", "std::opt check_screens=true", "std::nop"]
 
@@ -215,11 +229,13 @@ args = ["${case}", "std::opt check_screens=true", "std::nop"]
 
 [[tests]]
 name = "onnx.export_fold"
+tier = "slow"
 case = "../../../cases/modules/onnx/export_fold.cml"
 args = ["${case}", "std::opt check_screens=true", "std::nop"]
 
 [[tests]]
 name = "onnx.export_gated_gru_forward"
+tier = "slow"
 case = "../../../cases/modules/onnx/export_gated_gru_forward.cml"
 args = ["${case}", "std::opt check_screens=true", "std::nop"]
 
@@ -245,6 +261,7 @@ args = ["${case}", "std::opt check_screens=true", "std::nop"]
 
 [[tests]]
 name = "onnx.export_impure"
+tier = "slow"
 case = "../../../cases/modules/onnx/export_impure.cml"
 args = ["${case}", "std::opt check_screens=true", "std::nop"]
 
@@ -521,6 +538,7 @@ args = ["${case}", "std::opt check_screens=true", "std::nop"]
 
 [[tests]]
 name = "generic.simplify_growth_budget"
+tier = "slow"
 case = "../../../cases/opt/generic/simplify_growth_budget.cml"
 args = ["${case}", "std::opt check_screens=true", "std::nop"]
 
@@ -622,6 +640,7 @@ args = ["${case}", "std::opt check_screens=true", "std::nop"]
 
 [[tests]]
 name = "perf.fib_recursive"
+tier = "slow"
 case = "../../../cases/perf/fib_recursive.cml"
 args = ["${case}", "std::opt check_screens=true", "std::nop"]
 

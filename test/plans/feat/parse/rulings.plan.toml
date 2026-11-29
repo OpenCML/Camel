@@ -124,6 +124,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "rulings.loop_graph"
+tier = "slow"
 desc = "Each loop is one LOOP node of the graph, of its form (`LOOP for-while`); its condition and its body are regions of the graph."
 kind = "behavior"
 case = "../../../cases/parse/rulings/loop_forms.cml"

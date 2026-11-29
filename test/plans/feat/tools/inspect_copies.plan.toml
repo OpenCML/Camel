@@ -142,6 +142,7 @@ verify_script = '''
 
 [[tests]]
 name = "inspect.copies.case_study_step_answers"
+tier = "slow"
 desc = "The case study's own program (examples/case-study/train.cml), read through `camel inspect --copies`: the `main` graph is answered for -- with its summary line, whose counts add up to the rows printed. Whatever the training step's update is in this tree, the tool names the graph and gives a count, which is what makes 'nothing to reuse' a reading instead of silence."
 case = "../../../../examples/case-study/train.cml"
 args = ["inspect", "--copies", "${case}"]

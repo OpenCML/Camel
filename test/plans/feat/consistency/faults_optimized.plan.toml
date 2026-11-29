@@ -269,6 +269,7 @@ expect_output_contains = ["The range -2 to 3 is out of range for an array of len
 
 [[tests]]
 name = "fault.tuple_index_static"
+backends = ["fvm"]
 desc = "A tuple index past the end is a compile-time error: nothing runs."
 case = "../../../cases/consistency/faults/tuple_index_static.cml"
 expect_diagnostic_name = "SemanticDiag::InvalidAccessIndex"
@@ -277,6 +278,7 @@ expect_diagnostic_column = 13
 
 [[tests]]
 name = "fault.struct_field_static"
+backends = ["fvm"]
 desc = "A field the struct does not have is a compile-time error: nothing runs."
 case = "../../../cases/consistency/faults/struct_field_static.cml"
 expect_diagnostic_name = "SemanticDiag::InvalidAccessIndex"

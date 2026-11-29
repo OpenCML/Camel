@@ -499,19 +499,20 @@ slot_t __json_decode_as__(ArgsView &with, ArgsView &norm, Context &ctx) {
     if (isJsonType(norm.type(0))) {
         // A Json decoded before: its document, read again with a type. A Json that holds no
         // document -- the zero slot a binding of a `match` arm has when the tag selects another
-        // case (see `__json_kind__`) -- has nothing to read, so the call is refused the way an
-        // operand the operator cannot take is, naming what it was given and what it takes. The
-        // sentence goes in the detail as well: a fold reports what it caught through `what()`.
+        // case (see `__json_kind__`) -- has nothing to read. A program can write that value, so
+        // what refuses it is a fault of the program and not the compiler's: `InvalidArgument`
+        // names the operator and the argument it cannot take (design principles 3.9, the same
+        // item `array:dim` states). The sentence goes in the detail as well: a fold reports what
+        // it caught through `what()`.
         const JsonValue *value = fromSlot<JsonValue *>(norm.slot(0));
         if (value == nullptr) {
             const std::vector<std::string> args{
                 "json::decode_as",
-                "Json holding no document (the slot of a `Json!` that failed)",
-                "a Json that holds a document, or a text"};
+                "a Json holding no document (the slot of a `Json!` that failed)"};
             throw RuntimeFault(
-                RuntimeDiag::OperandTypeUnsupported,
+                RuntimeDiag::InvalidArgument,
                 args,
-                runtimeDiagMessage(RuntimeDiag::OperandTypeUnsupported, args));
+                runtimeDiagMessage(RuntimeDiag::InvalidArgument, args));
         }
         document = value->toJson();
     } else {
@@ -631,12 +632,11 @@ slot_t __json_kind__(ArgsView &, ArgsView &norm, Context &) {
         // that text to learn what the call was given and what it takes.
         const std::vector<std::string> args{
             "json::kind",
-            "Json holding no document (the slot of a `Json!` that failed)",
-            "a Json that holds a document"};
+            "a Json holding no document (the slot of a `Json!` that failed)"};
         throw RuntimeFault(
-            RuntimeDiag::OperandTypeUnsupported,
+            RuntimeDiag::InvalidArgument,
             args,
-            runtimeDiagMessage(RuntimeDiag::OperandTypeUnsupported, args));
+            runtimeDiagMessage(RuntimeDiag::InvalidArgument, args));
     }
     return toSlot(String::from(JsonValue::kindName(value->kind()), mm::autoSpace()));
 }

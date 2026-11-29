@@ -49,6 +49,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "rounds.silenced"
+tier = "slow"
 desc = "The diagnostic is a warning and is switchable like every other: -Wno-optimization-stopped-short prints nothing, and the program still prints 820."
 kind = "behavior"
 case = "../../../cases/opt/generic/rounds_exhausted.cml"
@@ -63,6 +64,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "rounds.promoted_by_werror"
+tier = "slow"
 desc = "-Werror makes it the error the user asked for: the pipeline stops before the program runs (no 820 on stdout) and the same sentence is reported as an error. It appears on stdout and on stderr because a promoted pass warning is printed where the run-time errors are read and by the warning's own printer, which is how every -Werror promotion of a pass warning reads, not something this diagnostic added."
 kind = "behavior"
 case = "../../../cases/opt/generic/rounds_exhausted.cml"
@@ -80,6 +82,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "rounds.fold_only"
+tier = "slow"
 desc = "One pass of the loop is not the loop: std::cxx::fold alone runs no rounds, so it says nothing about a bound it never reached, and the program prints 820."
 kind = "behavior"
 case = "../../../cases/opt/generic/rounds_exhausted.cml"
@@ -115,6 +118,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "budget.spent_is_not_a_fixpoint"
+tier = "slow"
 desc = "A program the growth budget stops (`perf_fib_smoke` under `std::opt` twice): the round that copies nothing further is the budget, not a fixed point, so the run says so with `RuntimeDiag::OptimizationStoppedShort` naming the budget and prints no `fixpoint after N round(s)` at all. The program still runs and still prints what it prints. Before this change the same run printed `std::opt: fixpoint after 7 round(s)` and `after 3`, and named no budget anywhere."
 kind = "behavior"
 case = "../../../cases/linear/jit/perf_fib_smoke.cml"

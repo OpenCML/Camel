@@ -486,14 +486,21 @@ const reportsOf = (job) => Object.fromEntries((job.files || []).map((file) => [p
     const readDir = path.join(path.resolve(repo, git(repo, ['rev-parse', '--git-common-dir'])), 'camel-read')
     const none = scenario({})
     const refused = promote('start', [...none.args, '--from-batch'])
-    check('--from-batch with no whole-layer reading of the merge batch fails at start with exit 2 and says so', refused.code === 2 && /no merge-batch whole-layer reading/.test(refused.err) && /without --from-batch/.test(refused.err) && !fs.existsSync(path.join(none.state, 'promotion', 'lock')), `${refused.code} ${refused.err}`)
-    // A summary without a record that says plans=test/plans and new=0 does not count.
+    check('--from-batch with no reading of the merge batch fails at start with exit 2 and says so', refused.code === 2 && /no merge-batch reading/.test(refused.err) && /without --from-batch/.test(refused.err) && !fs.existsSync(path.join(none.state, 'promotion', 'lock')), `${refused.code} ${refused.err}`)
+    // A reading of only the plans a batch touched (scope=selected, or a record from before scopes) is
+    // not the whole layer: the promotion reads the layer itself at the tip and says why.
     write(path.join(readDir, `${tip}.summary.json`), JSON.stringify({ test_timings: BASE_ROWS }))
-    write(path.join(readDir, tip), 'plans=smoke\nreds=1\ntier=fast\nnew=0\n')
-    const partial = promote('start', [...none.args, '--from-batch'])
-    check('a reading of touched plans only is not taken for the whole layer', partial.code === 2, `${partial.code} ${partial.err}`)
+    for (const [label, text] of [['scope=selected', 'scope=selected\nplans=smoke\nreds=1\ntier=fast\nnew=0\n'], ['a record with no scope', 'plans=test/plans\nreds=1\ntier=fast\nnew=0\n']]) {
+        write(path.join(readDir, tip), text)
+        const p = scenario({})
+        const partial = promote('start', [...p.args, '--from-batch'])
+        const partialEnd = await until(p, ended)
+        const partialFiles = reportsOf(partialEnd.job)
+        const partialRecord = partialFiles['promotion-5.record.json'] ? JSON.parse(fs.readFileSync(partialFiles['promotion-5.record.json'], 'utf8')) : {}
+        check(`a reading with ${label} is not taken for the whole layer: the layer is run at the tip`, partial.code === 0 && /read only the plans its batch touched/.test(partial.out) && partialRecord.reading_source === 'layer run' && fs.existsSync(p.file('pids.jsonl')), `${partial.code} ${partial.out}${partial.err} ${JSON.stringify(partialRecord)}`)
+    }
 
-    write(path.join(readDir, tip), 'plans=test/plans\nreds=1\nbaseline=x\ntier=fast\nnew=0\n')
+    write(path.join(readDir, tip), 'scope=whole\nplans=test/plans\nreds=1\nbaseline=x\ntier=fast\nnew=0\n')
     const s = scenario({})
     const begun = promote('start', [...s.args, '--from-batch', '--publish'])
     check('--from-batch says which commit it took and that it is the merge batch\'s reading', begun.code === 0 && begun.out.includes(tip.slice(0, 12)) && /merge batch/.test(begun.out), `${begun.out}${begun.err}`)

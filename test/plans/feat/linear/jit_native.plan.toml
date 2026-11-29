@@ -27,6 +27,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "native_registers.prl"
+tier = "slow"
 desc = "Arithmetic and comparisons with more live values in one block than the JIT has registers, in every operand position of every register: the same values on every back end (prl)."
 kind = "behavior"
 case = "../../../cases/linear/jit/native_registers.cml"
@@ -38,6 +39,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "native_registers.inline_fvm"
+tier = "slow"
 desc = "Arithmetic and comparisons with more live values in one block than the JIT has registers, in every operand position of every register: the same values on every back end (inline_fvm)."
 kind = "behavior"
 case = "../../../cases/linear/jit/native_registers.cml"
@@ -49,6 +51,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "native_registers.inline_jit"
+tier = "slow"
 desc = "Arithmetic and comparisons with more live values in one block than the JIT has registers, in every operand position of every register: the same values on every back end (inline_jit)."
 kind = "behavior"
 case = "../../../cases/linear/jit/native_registers.cml"
@@ -62,6 +65,7 @@ timeout_ms = 8000
 # (x86-64; elsewhere std::jit runs the bytecode interpreter, see test/tools/have-native-jit.mjs).
 [[tests]]
 name = "native_registers.inline_jit.compiled"
+tier = "slow"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 desc = "Arithmetic and comparisons with more live values in one block than the JIT has registers, in every operand position of every register: the functions are compiled by the JIT, not left to the interpreter (the -vv log names them), and the values are the same."
 kind = "behavior"
@@ -96,6 +100,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "native_calls.prl"
+tier = "slow"
 desc = "Self calls with six arguments and a constant argument, self tail calls that exchange and rotate their parameters, tail calls inside natively called activations: the same values on every back end (prl)."
 kind = "behavior"
 case = "../../../cases/linear/jit/native_calls.cml"
@@ -107,6 +112,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "native_calls.inline_fvm"
+tier = "slow"
 desc = "Self calls with six arguments and a constant argument, self tail calls that exchange and rotate their parameters, tail calls inside natively called activations: the same values on every back end (inline_fvm)."
 kind = "behavior"
 case = "../../../cases/linear/jit/native_calls.cml"
@@ -118,6 +124,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "native_calls.inline_jit"
+tier = "slow"
 desc = "Self calls with six arguments and a constant argument, self tail calls that exchange and rotate their parameters, tail calls inside natively called activations: the same values on every back end (inline_jit)."
 kind = "behavior"
 case = "../../../cases/linear/jit/native_calls.cml"
@@ -131,6 +138,7 @@ timeout_ms = 8000
 # (x86-64; elsewhere std::jit runs the bytecode interpreter, see test/tools/have-native-jit.mjs).
 [[tests]]
 name = "native_calls.inline_jit.compiled"
+tier = "slow"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 desc = "Self calls with six arguments and a constant argument, self tail calls that exchange and rotate their parameters, tail calls inside natively called activations: the functions are compiled by the JIT, not left to the interpreter (the -vv log names them), and the values are the same."
 kind = "behavior"
@@ -165,6 +173,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "native_division.prl"
+tier = "slow"
 desc = "Integer and float divisions by values that are not constants, operands and quotient in every register, a divisor of -1: the same values on every back end (prl)."
 kind = "behavior"
 case = "../../../cases/linear/jit/native_division.cml"
@@ -176,6 +185,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "native_division.inline_fvm"
+tier = "slow"
 desc = "Integer and float divisions by values that are not constants, operands and quotient in every register, a divisor of -1: the same values on every back end (inline_fvm)."
 kind = "behavior"
 case = "../../../cases/linear/jit/native_division.cml"
@@ -187,6 +197,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "native_division.inline_jit"
+tier = "slow"
 desc = "Integer and float divisions by values that are not constants, operands and quotient in every register, a divisor of -1: the same values on every back end (inline_jit)."
 kind = "behavior"
 case = "../../../cases/linear/jit/native_division.cml"
@@ -200,6 +211,7 @@ timeout_ms = 8000
 # (x86-64; elsewhere std::jit runs the bytecode interpreter, see test/tools/have-native-jit.mjs).
 [[tests]]
 name = "native_division.inline_jit.compiled"
+tier = "slow"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 desc = "Integer and float divisions by values that are not constants, operands and quotient in every register, a divisor of -1: the functions are compiled by the JIT, not left to the interpreter (the -vv log names them), and the values are the same."
 kind = "behavior"

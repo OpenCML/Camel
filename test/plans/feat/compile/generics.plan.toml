@@ -501,6 +501,7 @@ timeout_ms = 12000
 
 [[tests]]
 name = "pipeline.jit"
+tier = "slow"
 desc = "The same generic program gives the same result through `std::jit`."
 kind = "behavior"
 case = "../../../cases/compile/generics/pipelines.cml"
@@ -532,6 +533,7 @@ timeout_ms = 12000
 
 [[tests]]
 name = "pipeline.prl"
+tier = "slow"
 desc = "The same generic program gives the same result through `std::prl`."
 kind = "behavior"
 case = "../../../cases/compile/generics/pipelines.cml"
@@ -563,6 +565,7 @@ timeout_ms = 12000
 
 [[tests]]
 name = "pipeline.opt_nvm"
+tier = "slow"
 desc = "The same generic program gives the same result through `std::opt std::nvm`."
 kind = "behavior"
 case = "../../../cases/compile/generics/pipelines.cml"
@@ -594,6 +597,7 @@ timeout_ms = 12000
 
 [[tests]]
 name = "pipeline.inline_nvm"
+tier = "slow"
 desc = "The same generic program gives the same result through `std::cxx::inline std::nvm`."
 kind = "behavior"
 case = "../../../cases/compile/generics/pipelines.cml"
@@ -625,6 +629,7 @@ timeout_ms = 12000
 
 [[tests]]
 name = "pipeline.inline_fvm"
+tier = "slow"
 desc = "The same generic program gives the same result through `std::cxx::inline std::fvm`."
 kind = "behavior"
 case = "../../../cases/compile/generics/pipelines.cml"
@@ -656,6 +661,7 @@ timeout_ms = 12000
 
 [[tests]]
 name = "pipeline.inline_jit"
+tier = "slow"
 desc = "The same generic program gives the same result through `std::cxx::inline std::jit`."
 kind = "behavior"
 case = "../../../cases/compile/generics/pipelines.cml"
@@ -687,6 +693,7 @@ timeout_ms = 12000
 
 [[tests]]
 name = "pipeline.opt_inline_fvm"
+tier = "slow"
 desc = "The same generic program gives the same result through `std::opt std::cxx::inline std::fvm`."
 kind = "behavior"
 case = "../../../cases/compile/generics/pipelines.cml"
@@ -718,6 +725,7 @@ timeout_ms = 12000
 
 [[tests]]
 name = "pipeline.macro_opt_jit"
+tier = "slow"
 desc = "The same generic program gives the same result through `std::macro std::opt std::jit`."
 kind = "behavior"
 case = "../../../cases/compile/generics/pipelines.cml"
@@ -1025,6 +1033,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "generic_exported_instances"
+tier = "slow"
 desc = "One instance per set of types in the whole program (design principles 2.1): rev<int> is one graph, though two modules call it, named with the module that declares it (10.2)."
 kind = "behavior"
 case = "../../../cases/compile/generics/export_use.cml"

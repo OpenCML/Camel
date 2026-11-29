@@ -29,6 +29,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "retype.float_to_int"
+tier = "slow"
 desc = "Every `float` on every graph of the program becomes an `int` (test::retype_f64_i64), and the rebuilt program runs on the node VM, the bytecode VM, the JIT and the parallel scheduler. The pass prints what it checked: the graph count, the node and edge counts the program had, that no `float` is left anywhere in a node, a slot, a signature or a region's form ports, that a rebuild under an empty substitution is recognized as the same content and leaves the same version, and that the graph the program was built from still has the records and the types it had. What the program prints is a value the substitution does not touch, so all four back ends must print the bytes the program prints without the pass: the values of a retyped graph keep the representation of the old type until the rewrite that builds them, which is the limit the primitive documents."
 kind = "behavior"
 case = "../../../cases/feat/mm/retype/retype_trivial.cml"

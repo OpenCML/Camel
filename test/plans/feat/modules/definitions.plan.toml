@@ -89,6 +89,7 @@ expect_exit = 0
 
 [[tests]]
 name = "expanded_nodes"
+tier = "slow"
 desc = "test::expand_definitions reports on stderr what it expanded: 10 softmax, 8 log_softmax, 5 mean, 3 sigmoid and 2 relu nodes, none left."
 kind = "behavior"
 case = "../../../cases/definitions/kernels.cml"
@@ -139,6 +140,7 @@ assert(input.normalized.stderr.includes('EXPANDED tensor:softmax 2\n'), 'softmax
 
 [[tests]]
 name = "declared_definitions"
+tier = "slow"
 desc = "`camel inspect --ops` shows each definition with how the operands bind it."
 kind = "behavior"
 case = "../../../cases/definitions/kernels.cml"

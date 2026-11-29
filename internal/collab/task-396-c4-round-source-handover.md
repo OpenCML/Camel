@@ -32,6 +32,7 @@ cml_var_holding_a_lambda                                    （同在 68 表 tra
 ```
 
 **没跑的**：`probe.editview`、`feat/modules`、`feat/trans`（这格还没改代码，等改完一起跑）；本卡不知道有没有现成用例能触发那条态拒绝，**尚未找到**（见 ③ 的第一件事）。
+> **核于 `ddb4fb24db`（2026-11-29，只读）：找到了** —— 用例 `test/cases/compile/transforms/transpose_loop_condition_reads_state.cml`，计划 `test/plans/feat/compile/transforms.plan.toml:3557-3566`（`name = "transpose_loop_condition_reads_state"`）已把三条读数钉住：`TRANSPOSE function=halve skip=state node=`、`origin=0`、`why=this-version-does-not-yet-recompute-the-rounds-of-a-loop-whose-condition-reads-a-state`（`:3564`）。同族还有 `transpose_loop_escape_two_states.cml`、`transpose_loop_state_second.cml`、`transpose_unread_state_answers_zero.cml`。
 
 ## ③ 下一刀怎么接（代码位置全部读过，按此落笔）
 

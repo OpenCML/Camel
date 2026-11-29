@@ -1,5 +1,5 @@
 id = "feat.tools.build_waiters"
-tier = "fast"
+tier = "slow"
 tags = ["feat", "tools", "gate"]
 desc = "The waiters list of the local build queue file shows only processes that exist: every touch of the file drops a waiter whose pid is gone or was reused, so a waiter killed without running its cleanup does not stay for ever"
 

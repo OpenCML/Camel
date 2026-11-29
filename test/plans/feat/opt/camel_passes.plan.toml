@@ -49,6 +49,7 @@ golden = "./golden/camel_passes.cse.dot"
 
 [[tests]]
 name = "camel_passes.cse.by_camel"
+tier = "slow"
 desc = "opt::cse, written in Camel with the graph module, gives the graph the C++ pass gives: the golden of the entry above, compared node by node and edge by edge."
 case = "../../../cases/opt/camel_passes/cse_subject.cml"
 args = ["${case}", "opt::cse", "std::gir", "std::nop"]
@@ -56,6 +57,7 @@ verify_script_path = "../../../cases/opt/camel_passes/graph_equal.mjs"
 
 [[tests]]
 name = "camel_passes.cse.is_a_fixpoint"
+tier = "slow"
 desc = "opt::cse run on its own output gives the same graph: the sweep repeats its rounds until no two nodes are one value, so a version that merged one round of duplicates and stopped is refused here."
 kind = "differential"
 case = "../../../cases/opt/camel_passes/cse_subject.cml"
@@ -65,6 +67,7 @@ compare_fields = ["exit_code", "stdout_normalized"]
 
 [[tests]]
 name = "camel_passes.cse.property"
+tier = "slow"
 desc = "What opt::cse leaves: no graph keeps two nodes that are one value, `written`'s twice-written product stays two nodes over the two different values it reads while its twice-written 3 is one node, `shared`'s sum reads its one product twice, `literals`' product reads one value twice, and `apart`'s two sums keep the constants 1 and 2."
 case = "../../../cases/opt/camel_passes/cse_subject.cml"
 args = ["${case}", "opt::cse", "std::jgir", "std::nop"]
@@ -72,6 +75,7 @@ verify_script_path = "../../../cases/opt/camel_passes/cse_property.mjs"
 
 [[tests]]
 name = "camel_passes.cse.program_still_runs"
+tier = "slow"
 desc = "The program after opt::cse prints `shared(3)`, `literals()`, `written(4)` and `apart(5)`: merging equal values changed no result, on NVM, FastVM, JIT and the parallel scheduler."
 case = "../../../cases/opt/camel_passes/cse_subject.cml"
 args = ["${case}", "opt::cse", "${backend}"]
@@ -97,6 +101,7 @@ verify_script_path = "../../../cases/opt/camel_passes/graph_equal.mjs"
 
 [[tests]]
 name = "camel_passes.cse_written_variable.program_still_runs"
+tier = "slow"
 desc = "The program after opt::cse prints what it printed before it, the same nine values the reference entry of `feat.opt.generic` (`written_variable.cse.nvm`) pins for the C++ pass."
 case = "../../../cases/opt/generic/written_variable.cml"
 args = ["${case}", "opt::cse", "${backend}"]
@@ -129,6 +134,7 @@ golden = "./golden/camel_passes.dce.dot"
 
 [[tests]]
 name = "camel_passes.dce.by_camel"
+tier = "slow"
 desc = "opt::dce, written in Camel with the graph module, gives the graph the C++ pass gives, on the corpus whose dead chain needs two rounds: the product, then the constant it reads."
 case = "../../../cases/opt/camel_passes/dce_subject.cml"
 args = ["${case}", "std::cxx::inline", "opt::dce", "std::gir", "std::nop"]
@@ -136,6 +142,7 @@ verify_script_path = "../../../cases/opt/camel_passes/graph_equal.mjs"
 
 [[tests]]
 name = "camel_passes.dce.is_a_fixpoint"
+tier = "slow"
 desc = "opt::dce run on its own output gives the same graph: the sweep repeats its rounds until no value nobody reads is left, so removing `chain`'s product and leaving the constant it read behind is refused here."
 kind = "differential"
 case = "../../../cases/opt/camel_passes/dce_subject.cml"
@@ -145,6 +152,7 @@ compare_fields = ["exit_code", "stdout_normalized"]
 
 [[tests]]
 name = "camel_passes.dce.property"
+tier = "slow"
 desc = "What opt::dce leaves: no graph keeps a value nobody reads, and the value the program uses is still there — `kept`'s product is read by its sum and keeps both its operands."
 case = "../../../cases/opt/camel_passes/dce_subject.cml"
 args = ["${case}", "std::cxx::inline", "opt::dce", "std::jgir", "std::nop"]
@@ -152,6 +160,7 @@ verify_script_path = "../../../cases/opt/camel_passes/dce_property.mjs"
 
 [[tests]]
 name = "camel_passes.dce.program_still_runs"
+tier = "slow"
 desc = "The program after opt::dce prints `chain(3)` and `kept(5)`: removing values nobody reads changed no result, on NVM, FastVM, JIT and the parallel scheduler."
 case = "../../../cases/opt/camel_passes/dce_subject.cml"
 args = ["${case}", "std::cxx::inline", "opt::dce", "${backend}"]
@@ -186,6 +195,7 @@ golden = "./golden/camel_passes.fold.dot"
 
 [[tests]]
 name = "camel_passes.fold.by_camel"
+tier = "slow"
 desc = "opt::fold, written in Camel with the graph module's `eval`, gives the graph the C++ pass gives: the golden of the entry above, compared node by node and edge by edge."
 case = "../../../cases/opt/camel_passes/fold_subject.cml"
 args = ["${case}", "opt::fold", "std::gir", "std::nop"]
@@ -193,6 +203,7 @@ verify_script_path = "../../../cases/opt/camel_passes/graph_equal.mjs"
 
 [[tests]]
 name = "camel_passes.fold.same_text"
+tier = "slow"
 desc = "The two runs of `by_cpp` and `by_camel` as text: with the origin ids normalized the dumps are identical character for character, which is stronger than the isomorphic comparison and holds the two passes to the same node ids in the same order."
 kind = "differential"
 case = "../../../cases/opt/camel_passes/fold_subject.cml"
@@ -202,6 +213,7 @@ compare_fields = ["exit_code", "stdout_normalized"]
 
 [[tests]]
 name = "camel_passes.fold.by_cpp_jgir"
+tier = "slow"
 desc = "The reference as one document: `std::cxx::fold`, then `std::jgir canonical=true`, prints the graph the C++ pass leaves and nothing else, so the whole document is what the pair below is compared against."
 kind = "behavior"
 case = "../../../cases/opt/camel_passes/fold_subject.cml"
@@ -209,6 +221,7 @@ args = ["${case}", "std::cxx::fold", "std::jgir canonical=true", "std::nop"]
 
 [[tests]]
 name = "camel_passes.fold.by_camel_jgir"
+tier = "slow"
 desc = "The two folds as the same document: `opt::fold` prints the graph it commits, and the comparison is the whole `std::jgir` text -- the whole document -- so a commit path that settles gates without recording it cannot pass here."
 kind = "differential"
 case = "../../../cases/opt/camel_passes/fold_subject.cml"
@@ -218,6 +231,7 @@ compare_fields = ["exit_code", "stdout_normalized"]
 
 [[tests]]
 name = "camel_passes.fold.is_a_fixpoint"
+tier = "slow"
 desc = "opt::fold run on its own output gives the same graph: `chain` needs two rounds, so a version that folded one round and stopped is refused here."
 kind = "differential"
 case = "../../../cases/opt/camel_passes/fold_subject.cml"
@@ -227,6 +241,7 @@ compare_fields = ["exit_code", "stdout_normalized"]
 
 [[tests]]
 name = "camel_passes.fold.property"
+tier = "slow"
 desc = "What opt::fold leaves: no operation over constants anywhere, the value `chain` and `compare` print is the constant the folding computed, and `live`'s operation over a parameter still reads its port."
 case = "../../../cases/opt/camel_passes/fold_subject.cml"
 args = ["${case}", "opt::fold", "std::jgir", "std::nop"]
@@ -234,6 +249,7 @@ verify_script_path = "../../../cases/opt/camel_passes/fold_property.mjs"
 
 [[tests]]
 name = "camel_passes.fold.program_still_runs"
+tier = "slow"
 desc = "The program after opt::fold prints what it printed before — `chain`'s 20 before `main`'s print of its 0, `compare`'s true, `live(4)`'s 13 — on NVM, FastVM, JIT and the parallel scheduler: folding a value into the constant it computes changed no result."
 case = "../../../cases/opt/camel_passes/fold_subject.cml"
 args = ["${case}", "opt::fold", "${backend}"]
@@ -268,6 +284,7 @@ golden = "./golden/camel_passes.fold_fault.jgir"
 
 [[tests]]
 name = "camel_passes.fold_fault.same_text"
+tier = "slow"
 desc = "The two folds as text: with the origin ids and the paths normalized the dumps and the warnings are both identical character for character, so the Camel pass evaluates the same node, leaves it there and warns at the same position with the same words as the C++ pass."
 kind = "differential"
 case = "../../../cases/opt/camel_passes/fold_fault.cml"
@@ -277,6 +294,7 @@ compare_fields = ["exit_code", "stdout_normalized", "stderr_normalized"]
 
 [[tests]]
 name = "camel_passes.fold_fault.by_cpp_jgir"
+tier = "slow"
 desc = "The reference as one document: `std::cxx::fold` on the corpus that can only fault, printed through `std::jgir canonical=true`; the exit and the diagnostic are what the pair below compares."
 kind = "behavior"
 case = "../../../cases/opt/camel_passes/fold_fault.cml"
@@ -284,6 +302,7 @@ args = ["${case}", "std::cxx::fold", "std::jgir canonical=true", "std::nop"]
 
 [[tests]]
 name = "camel_passes.fold_fault.by_camel_jgir"
+tier = "slow"
 desc = "The two folds end the same way: neither leaves a graph, so this pair compares the exit code and the diagnostic text rather than a document."
 kind = "differential"
 case = "../../../cases/opt/camel_passes/fold_fault.cml"
@@ -293,6 +312,7 @@ compare_fields = ["exit_code", "stdout_normalized", "stderr_normalized"]
 
 [[tests]]
 name = "camel_passes.fold_fault.property"
+tier = "slow"
 desc = "What opt::fold leaves: the division over constants is still the value the function returns, the product beside it is gone and its constant 6 reaches the print, no other operation over constants is left, and the order the source wrote is untouched."
 case = "../../../cases/opt/camel_passes/fold_fault.cml"
 args = ["${case}", "opt::fold", "std::jgir", "std::nop"]
@@ -300,6 +320,7 @@ verify_script_path = "../../../cases/opt/camel_passes/fold_fault_property.mjs"
 
 [[tests]]
 name = "camel_passes.fold_fault.without_the_pass"
+tier = "slow"
 desc = "The corpus with no pass at all: `main` returns `1 / 0`, so the run reports the division by zero where the expression is written and exits 1 — the run the entry below holds the folded program to."
 case = "../../../cases/opt/camel_passes/fold_fault.cml"
 args = ["${case}", "std::nvm"]
@@ -307,6 +328,7 @@ expect_exit = 1
 
 [[tests]]
 name = "camel_passes.fold_fault.same_run"
+tier = "slow"
 desc = "The program with the fold runs to the same fault as without it, on the same exit code and the same stdout: an expression that can only fault is left as written, so the run reaches it exactly as it did before (design principles 3.9). The warning the fold adds is on stderr and is compared by `same_text`."
 kind = "differential"
 case = "../../../cases/opt/camel_passes/fold_fault.cml"
@@ -317,6 +339,7 @@ compare_fields = ["exit_code", "stdout_normalized"]
 
 [[tests]]
 name = "camel_passes.fold_fault.fault_is_reported"
+tier = "slow"
 desc = "Both reports are there when the folded program runs: the run-time DivisionByZero of the expression the fold left in place, and the fold's own ConstantExpressionFaults warning, both pointing at the position the expression is written at."
 case = "../../../cases/opt/camel_passes/fold_fault.cml"
 args = ["${case}", "opt::fold", "std::nvm"]
@@ -367,6 +390,7 @@ compare_fields = ["exit_code", "stdout_normalized"]
 
 [[tests]]
 name = "camel_passes.cse.after_inline.by_cpp_jgir"
+tier = "slow"
 desc = "The reference as one document: `std::cxx::inline` then `std::cxx::cse`, printed through `std::jgir canonical=true`."
 kind = "behavior"
 case = "../../../cases/opt/camel_passes/cse_after_inline.cml"
@@ -374,6 +398,7 @@ args = ["${case}", "std::cxx::inline", "std::cxx::cse", "std::jgir canonical=tru
 
 [[tests]]
 name = "camel_passes.cse.after_inline.by_camel_jgir"
+tier = "slow"
 desc = "opt::cse as the same document: the node count the text pair counts is one reading, this is the whole document -- so the two commit paths are held to the same output."
 kind = "differential"
 case = "../../../cases/opt/camel_passes/cse_after_inline.cml"
@@ -383,6 +408,7 @@ compare_fields = ["exit_code", "stdout_normalized"]
 
 [[tests]]
 name = "camel_passes.cse.after_inline.reaches_the_shape"
+tier = "slow"
 desc = "The sweep and the algebra together leave one addition and one multiplication of the body's own value: `x -> (+1) -> (*7)`, the shape the C++ pair gives."
 kind = "behavior"
 case = "../../../cases/opt/camel_passes/cse_after_inline.cml"
@@ -391,6 +417,7 @@ expect_stdout_contains = ["\"nodes\":16"]
 
 [[tests]]
 name = "camel_passes.cse.after_inline.still_runs"
+tier = "slow"
 desc = "The program after the inlining and the sweep prints 21, the number the source computes."
 kind = "behavior"
 case = "../../../cases/opt/camel_passes/cse_after_inline.cml"

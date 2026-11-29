@@ -3,6 +3,9 @@ order = 366
 tier = "milestone"
 tags = ["feat", "mm", "gc", "program"]
 
+# The entries that run under `--gc-stress` or `--gc-check` are in the slow layer: they guard that no raw
+# pointer is held across a safepoint while the collector moves objects.
+
 [[tests]]
 name = "root_window.gru_lite.poison"
 # Fast layer: `-Plan test/plans/feat/mm -Tier milestone -Jobs 8` reads it at 0.74 s,
@@ -21,7 +24,7 @@ timeout_ms = 120000
 [[tests]]
 name = "root_window.gru_lite.moving_stress"
 desc = "The same holder remains valid when moving collection runs at every safepoint without poison."
-tier = "fast"
+tier = "slow"
 kind = "behavior"
 case = "../../../cases/modules/nn/gru_lite.cml"
 args = ["--gc", "kind=generational", "--gc-stress", "safepoint=1,kind=minor", "--gc-check", "verify=both", "${case}", "std::cxx::specialize", "std::opt", "tensor::fuse", "std::cxx::dce", "std::cxx::fold", "std::macro", "std::cxx::devirtualize", "std::fvm"]

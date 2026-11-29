@@ -61,5 +61,6 @@ args = ["${case}", "std::cxx::inline", "std::cxx::fold", "${backend}"]
 
 [[tests]]
 name = "progen8_arm.std_opt"
+tier = "slow"
 desc = "The pipeline the batch found it with: `std::opt`, whose round runs the inlining and then the fold. Green today, measured 2026-11-05: exit 0 and no output. It guards the relation that round used to write -- `JOIN 30 reads GATE 41, which lies in an arm of BRCH 26 that may not be taken when JOIN 30 runs` -- and the run asserts an empty stdout, so that sentence printing again turns red here."
 args = ["${case}", "std::opt", "${backend}"]

@@ -30,6 +30,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.scalars_nvm"
+tier = "slow"
 desc = "The same program under std::nvm. The value `main` returns (4) is the function's own and gives no exit code."
 kind = "behavior"
 case = "../../../cases/compile/entry_args/scalars.cml"
@@ -42,6 +43,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.scalars_jit"
+tier = "slow"
 desc = "The same program under std::jit. The value `main` returns (4) is the function's own and gives no exit code."
 kind = "behavior"
 case = "../../../cases/compile/entry_args/scalars.cml"
@@ -54,6 +56,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.scalars_tf"
+tier = "slow"
 desc = "The same program under std::prl. The value `main` returns (4) is the function's own and gives no exit code."
 kind = "behavior"
 case = "../../../cases/compile/entry_args/scalars.cml"
@@ -66,6 +69,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.scalars_simplify"
+tier = "slow"
 desc = "The same program after std::opt (then the default scheduler) and after std::macro std::opt under std::fvm: the rewriting passes accept an entry graph whose main has parameters. The value `main` returns (4) is the function's own and gives no exit code."
 kind = "behavior"
 case = "../../../cases/compile/entry_args/scalars.cml"
@@ -78,6 +82,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.scalars_macro_simplify_fvm"
+tier = "slow"
 desc = "std::macro std::opt std::fvm on the same program. The value `main` returns (4) is the function's own and gives no exit code."
 kind = "behavior"
 case = "../../../cases/compile/entry_args/scalars.cml"
@@ -90,6 +95,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.rgir_open_parameters"
+tier = "slow"
 desc = "std::rgir on the program without any --arg: a dump needs no values. The entry graph has one port per parameter of main, named like it, and passes them on to main."
 kind = "behavior"
 case = "../../../cases/compile/entry_args/scalars.cml"
@@ -119,6 +125,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.rgir_partly_bound"
+tier = "slow"
 desc = "A bound parameter is a constant of the entry graph, the others stay ports: with --arg n=3 the entry graph has three ports left."
 kind = "behavior"
 case = "../../../cases/compile/entry_args/scalars.cml"
@@ -135,6 +142,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.missing_argument"
+tier = "slow"
 desc = "Running needs every parameter: a missing value is the error EntryArgumentMissing located at the definition of main, naming the parameters without a value; nothing runs (no zeros, no random values)."
 kind = "behavior"
 case = "../../../cases/compile/entry_args/scalars.cml"
@@ -164,6 +172,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "entry_args.unknown_name"
+tier = "slow"
 desc = "An --arg that names no parameter is EntryArgumentInvalid at main and lists the parameters; the program does not run."
 kind = "behavior"
 case = "../../../cases/compile/entry_args/scalars.cml"
@@ -180,6 +189,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.bad_literal"
+tier = "slow"
 desc = "A value that is not a literal of the parameter's type is refused, naming the argument."
 kind = "behavior"
 case = "../../../cases/compile/entry_args/scalars.cml"
@@ -194,6 +204,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.float_hex_refused"
+tier = "slow"
 desc = "A float parameter reads the language's whole number grammar, not strtod's: the hexadecimal float `0x1.8p1` is refused as a located error."
 kind = "behavior"
 case = "../../../cases/compile/entry_args/scalars.cml"
@@ -208,6 +219,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.float_trailing_dot_refused"
+tier = "slow"
 desc = "`1.` has no digit after the decimal point and is not a number text of the language (reference 2.5.2), so a float parameter refuses it."
 kind = "behavior"
 case = "../../../cases/compile/entry_args/scalars.cml"
@@ -222,6 +234,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.float_leading_dot_refused"
+tier = "slow"
 desc = "`.5` has no digit before the decimal point and is not a number text of the language (reference 2.5.2), so a float parameter refuses it."
 kind = "behavior"
 case = "../../../cases/compile/entry_args/scalars.cml"
@@ -241,6 +254,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.integer_hex"
+tier = "slow"
 desc = "An integer parameter reads a hexadecimal token as the language does (`--arg n=0x10` is 16), and a float parameter reads one too (`--arg rate=0xFF` is 255.0), because a source literal in those positions does. The value `main` returns (17) is the function's own and gives no exit code."
 kind = "behavior"
 case = "../../../cases/compile/entry_args/scalars.cml"
@@ -253,6 +267,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.integer_leading_zero_refused"
+tier = "slow"
 desc = "A leading zero before another digit is no number token at the entry, as in source: `--arg n=077` is refused (octal is `0o77`), as is `077.5` for a float parameter (reference 2.5.2)."
 kind = "negative"
 case = "../../../cases/compile/entry_args/scalars.cml"
@@ -265,6 +280,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.integer_binary_value"
+tier = "slow"
 desc = "A binary token is read as the language reads it (`0b1010` is 10), and a real token that fits prints as itself (`0.5`). The value `main` returns (11) is the function's own and gives no exit code."
 kind = "behavior"
 case = "../../../cases/compile/entry_args/scalars.cml"
@@ -289,6 +305,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.leading_zero_decimal_refused"
+tier = "slow"
 desc = "`09` is no number token at the entry, as in source: it is refused, not read as the decimal 9."
 kind = "negative"
 case = "../../../cases/compile/entry_args/scalars.cml"
@@ -301,6 +318,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.int_exponent_refused"
+tier = "slow"
 desc = "`1e3` is a real token, not an integer one; an integer parameter refuses it, as `let n: int = 1e3` does (an entry argument is the token a literal is)."
 kind = "behavior"
 case = "../../../cases/compile/entry_args/scalars.cml"
@@ -315,6 +333,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.integer_too_large_for_float_refused"
+tier = "slow"
 desc = "An integer token whose value does not fit the int64 an integer literal is refused, naming the integer's range, not read as a float that could hold its magnitude: a source literal is refused the same way."
 kind = "behavior"
 case = "../../../cases/compile/entry_args/scalars.cml"
@@ -329,6 +348,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.float_hex_fraction_refused"
+tier = "slow"
 desc = "A hexadecimal fraction without the `p` exponent (`0x1.8`) is not a number token: the language has no hexadecimal float, and a hexadecimal integer token has no point."
 kind = "behavior"
 case = "../../../cases/compile/entry_args/scalars.cml"
@@ -343,6 +363,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.float_leading_space_refused"
+tier = "slow"
 desc = "A number text has no blanks: a leading space is refused by the whole-token parser (strtod used to skip it)."
 kind = "behavior"
 case = "../../../cases/compile/entry_args/scalars.cml"
@@ -357,6 +378,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.float_trailing_space_refused"
+tier = "slow"
 desc = "A number text has no blanks: a trailing space is refused."
 kind = "behavior"
 case = "../../../cases/compile/entry_args/scalars.cml"
@@ -371,6 +393,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.float_overflow_refused"
+tier = "slow"
 desc = "A number too large for the declared float is a value that does not fit, refused rather than read as infinity: the message says it is out of range and names the range, not that it is not a number."
 kind = "behavior"
 case = "../../../cases/compile/entry_args/scalars.cml"
@@ -385,6 +408,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.float_underflow_refused"
+tier = "slow"
 desc = "A nonzero real token too small to tell from zero is refused, not read as 0.0: the same rule a source literal and a conversion function apply ."
 kind = "behavior"
 case = "../../../cases/compile/entry_args/scalars.cml"
@@ -399,6 +423,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.int_overflow_refused"
+tier = "slow"
 desc = "An integer text that is a number but does not fit int is refused as out of range, with the range in the message; it is not 'not an integer'."
 kind = "behavior"
 case = "../../../cases/compile/entry_args/scalars.cml"
@@ -425,6 +450,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.i32_min_and_f32_subnormal_fit"
+tier = "slow"
 desc = "The smallest i32 and the smallest positive f32 (a subnormal, 1.4e-45) fit: the width rule refuses a value the type cannot hold, not every value near its end."
 kind = "behavior"
 case = "../../../cases/compile/entry_args/widths.cml"
@@ -437,6 +463,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.i32_overflow_refused"
+tier = "slow"
 desc = "3000000000 is a number an `i32` cannot hold: it is refused as out of range, naming the declared type `i32` and its range, not read as an int64 and narrowed."
 kind = "behavior"
 case = "../../../cases/compile/entry_args/widths.cml"
@@ -451,6 +478,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.i32_underflow_refused"
+tier = "slow"
 desc = "-2147483649 is one below the smallest i32: refused as out of range, naming `i32` and its range."
 kind = "behavior"
 case = "../../../cases/compile/entry_args/widths.cml"
@@ -465,6 +493,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.i32_not_a_number_names_i32"
+tier = "slow"
 desc = "Text that is not an integer names the declared type too: the cause is InvalidNumberText and the message says `i32`."
 kind = "behavior"
 case = "../../../cases/compile/entry_args/widths.cml"
@@ -479,6 +508,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.f32_overflow_refused"
+tier = "slow"
 desc = "3.5e38 is a number an `f32` cannot hold: refused as out of range, naming `f32` and its range, rather than read as a double and narrowed to an infinity."
 kind = "behavior"
 case = "../../../cases/compile/entry_args/widths.cml"
@@ -493,6 +523,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.f32_underflow_refused"
+tier = "slow"
 desc = "1e-50 is a number too small to tell from zero in an `f32`, and a source literal in an `f32` position is refused: the entry argument is refused with the same reason, not read as 0.0."
 kind = "behavior"
 case = "../../../cases/compile/entry_args/widths.cml"
@@ -507,6 +538,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.f32_once_at_width"
+tier = "slow"
 desc = "A value that fits is converted once, at the declared width: 1.00000005960464479 sits just above the float midpoint 1 + 2^-24, out of the f32 range's even value but so close that a double rounds it to the midpoint and a second narrowing would give 1.0. Read once as a float it is the next float, 1.0000001."
 kind = "behavior"
 case = "../../../cases/compile/entry_args/widths.cml"
@@ -519,6 +551,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.float_leading_plus"
+tier = "slow"
 desc = "A leading `+` is the number's sign in the language (reference 2.5.1) and is accepted: `+0.5` is `0.5`. The value `main` returns (4) is the function's own and gives no exit code."
 kind = "behavior"
 case = "../../../cases/compile/entry_args/scalars.cml"
@@ -531,6 +564,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.float_inf"
+tier = "slow"
 desc = "`inf` is the text a float is printed as, so an entry argument reads it (reference 2.5.2); there is no source literal for it. The value `main` returns (4) is the function's own and gives no exit code."
 kind = "behavior"
 case = "../../../cases/compile/entry_args/scalars.cml"
@@ -543,6 +577,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.float_negative_inf"
+tier = "slow"
 desc = "`-inf` is the printed negative infinity and is read back as one. The value `main` returns (4) is the function's own and gives no exit code."
 kind = "behavior"
 case = "../../../cases/compile/entry_args/scalars.cml"
@@ -555,6 +590,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.float_nan"
+tier = "slow"
 desc = "`nan` is the printed NaN and is read back as one; it carries no sign. The value `main` returns (4) is the function's own and gives no exit code."
 kind = "behavior"
 case = "../../../cases/compile/entry_args/scalars.cml"
@@ -567,6 +603,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.float_uppercase_inf_refused"
+tier = "slow"
 desc = "The language writes an infinity as `inf` (reference 2.5.2); `INF`, which strtod also reads, is not a number text and is refused."
 kind = "behavior"
 case = "../../../cases/compile/entry_args/scalars.cml"
@@ -581,6 +618,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.given_twice"
+tier = "slow"
 desc = "An argument given twice is refused."
 kind = "behavior"
 case = "../../../cases/compile/entry_args/scalars.cml"
@@ -631,6 +669,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.tensor_npy_tf"
+tier = "slow"
 desc = "The same under std::prl."
 kind = "behavior"
 case = "../../../cases/compile/entry_args/tensors.cml"
@@ -643,6 +682,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.tensor_wrong_shape"
+tier = "slow"
 desc = "A tensor that does not have the declared shape is refused when it is bound, with both shapes in the message; the program does not run."
 kind = "behavior"
 case = "../../../cases/compile/entry_args/tensors.cml"
@@ -657,6 +697,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.tensor_missing_file"
+tier = "slow"
 desc = "A tensor argument that names no file is refused."
 kind = "behavior"
 case = "../../../cases/compile/entry_args/tensors.cml"
@@ -701,6 +742,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.with_parameters_missing"
+tier = "slow"
 desc = "A `with` parameter without a value is reported like any other, `with` parameters first."
 kind = "behavior"
 case = "../../../cases/compile/entry_args/with_params.cml"
@@ -715,6 +757,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.struct_directory_and_result"
+tier = "slow"
 desc = "A struct parameter is a directory with one .npy file per leaf (fc.w.npy, fc.b.npy); -o / --output writes the tuple main returns as a directory (0.npy, 1.npy) and a scalar result as a text file (EntryResultNotWritten when main returns nothing); without -o the tuple is printed on standard output as println prints it, while an int result is written there too -- a declared return type is the ask to write the value (design principles 9.8) -- and the returned value gives no exit code (the program ends with 0)."
 kind = "behavior"
 tool = "node"
@@ -754,6 +797,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "entry_args.cpp_bound"
+tier = "slow"
 desc = "std::cpp translates a main with parameters (design principles 10.6): values bound with --arg when it translates are constants of the program."
 kind = "behavior"
 case = "../../../cases/compile/entry_args/scalars.cml"
@@ -766,6 +810,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.cpp_open"
+tier = "slow"
 desc = "Parameters left open are read by the generated program from its command line, --arg name=value as camel takes them, each by its declared type (design principles 10.6). That the program's output and reports agree with camel's is checked by feat/trans/cpp.agree_with_fvm (test/tools/cppexec/expect.txt)."
 kind = "behavior"
 case = "../../../cases/compile/entry_args/scalars.cml"
@@ -778,6 +823,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.cpp_width_open"
+tier = "slow"
 desc = "An `i32` / `f32` parameter left open is read by the generated program at its declared width: rt::EntryKind::Int32 / Float32, with the refusals rendered for `i32` / `f32` and their ranges. That the program's output and reports agree with camel's byte for byte is checked by feat/trans/cpp.agree_with_fvm (test/tools/cppexec/expect.txt)."
 kind = "behavior"
 case = "../../../cases/compile/entry_args/widths.cml"
@@ -814,6 +860,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.complex_negative_parts"
+tier = "slow"
 desc = "A negative real part and a negative imaginary part: `-1.5-0.25i`; the sign of the imaginary part is the separator."
 kind = "behavior"
 case = "../../../cases/compile/entry_args/complex.cml"
@@ -826,6 +873,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.complex_real_text"
+tier = "slow"
 desc = "A real number is read as the real part with an imaginary part of zero, at both widths: a literal takes its type from context (design principles 5.1), so `z=1.5` is `1.5+0i` for the c128 and a negative `w=-2` is `-2+0i` for the c64."
 kind = "behavior"
 case = "../../../cases/compile/entry_args/complex.cml"
@@ -838,6 +886,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.complex_real_exponent"
+tier = "slow"
 desc = "A real text with an exponent and an infinity are read as the real part, with an imaginary part of zero (`1e-3` is `0.001+0i`, `inf` is `inf+0i`)."
 kind = "behavior"
 case = "../../../cases/compile/entry_args/complex.cml"
@@ -850,6 +899,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.complex_real_hex_refused"
+tier = "slow"
 desc = "A hexadecimal floating text is not a number the language writes (reference 2.5.2 has no hexadecimal float), so it is refused as a complex number too. The real entry parser reads the language's number grammar, not strtod's."
 kind = "behavior"
 case = "../../../cases/compile/entry_args/complex.cml"
@@ -864,6 +914,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.complex_real_trailing_dot_refused"
+tier = "slow"
 desc = "`1.` has no digit after the decimal point, which the language's number grammar requires (reference 2.5.2); it is not read as `1+0i`."
 kind = "behavior"
 case = "../../../cases/compile/entry_args/complex.cml"
@@ -878,6 +929,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.complex_real_leading_space_refused"
+tier = "slow"
 desc = "A number text has no blanks: a leading space is refused, as it is for a float parameter."
 kind = "behavior"
 case = "../../../cases/compile/entry_args/complex.cml"
@@ -892,6 +944,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.complex_real_signed"
+tier = "slow"
 desc = "A leading `+` is the number's sign in the language (reference 2.5.1), so `+1.5` is read as `1.5+0i`."
 kind = "behavior"
 case = "../../../cases/compile/entry_args/complex.cml"
@@ -904,6 +957,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.complex_real_nan"
+tier = "slow"
 desc = "A NaN real text is read as the real part (`nan` is `nan+0i`); it is a number, so it is not refused, and the NaN's sign is not written."
 kind = "behavior"
 case = "../../../cases/compile/entry_args/complex.cml"
@@ -916,6 +970,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.complex_malformed"
+tier = "slow"
 desc = "A malformed complex text is the same located error at the argument, naming it and showing the text; the program does not run. `1+2` has no imaginary part (`i`), so it is not a complex number."
 kind = "behavior"
 case = "../../../cases/compile/entry_args/complex.cml"
@@ -930,6 +985,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.complex_malformed_suffix"
+tier = "slow"
 desc = "The imaginary part must be the language's `i`: `1+2j` is refused like any other malformed complex text."
 kind = "behavior"
 case = "../../../cases/compile/entry_args/complex.cml"
@@ -944,6 +1000,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.complex_not_a_number"
+tier = "slow"
 desc = "Text that is not a number at all is refused, not read as a complex value: `abc` is the located EntryArgumentInvalid."
 kind = "behavior"
 case = "../../../cases/compile/entry_args/complex.cml"
@@ -958,6 +1015,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.complex_incomplete"
+tier = "slow"
 desc = "An incomplete complex text is refused: `1+` has no imaginary part, and it is not a number either."
 kind = "behavior"
 case = "../../../cases/compile/entry_args/complex.cml"
@@ -972,6 +1030,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.complex_real_out_of_range"
+tier = "slow"
 desc = "A complex text whose real part is a number c128 cannot hold is refused as out of range, naming the part and the range; it is not 'not a complex number'."
 kind = "behavior"
 case = "../../../cases/compile/entry_args/complex.cml"
@@ -986,6 +1045,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.complex_imaginary_underflow_refused"
+tier = "slow"
 desc = "Each part of a complex text is a number token of the language: an imaginary part too small to tell from zero is refused with the part named, not read as `0i` ."
 kind = "behavior"
 case = "../../../cases/compile/entry_args/complex.cml"
@@ -1000,6 +1060,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.complex_integer_bases"
+tier = "slow"
 desc = "Each part of a complex text is one number token, so the integer tokens work in it too: `1+0x10i` is `1+16i`, and `0x10-0o77i` is `16-63i` (octal 63), as the same literals in the language are (octal is written `0o77`)."
 kind = "behavior"
 case = "../../../cases/compile/entry_args/complex.cml"
@@ -1012,6 +1073,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.complex_c64_part_boundary_fit"
+tier = "slow"
 desc = "Each part of a c64 is a float: the largest f32 is a part it holds, converted once at that width, and the value prints as the f32 it was read as."
 kind = "behavior"
 case = "../../../cases/compile/entry_args/complex.cml"
@@ -1024,6 +1086,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.complex_c64_real_part_out_of_range"
+tier = "slow"
 desc = "3.5e38 is a number a c64's real part cannot hold: refused as out of range, naming the part and `c64` with its range, rather than read at c128 width and narrowed."
 kind = "behavior"
 case = "../../../cases/compile/entry_args/complex.cml"
@@ -1038,6 +1101,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.complex_c64_imaginary_part_out_of_range"
+tier = "slow"
 desc = "The same for the imaginary part of a c64: 3.5e38 does not fit a float, and the message names the imaginary part."
 kind = "behavior"
 case = "../../../cases/compile/entry_args/complex.cml"
@@ -1052,6 +1116,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.cpp_complex_open"
+tier = "slow"
 desc = "A c64 / c128 parameter left open is read by the generated program from its command line: std::cpp used to refuse a complex entry parameter (TranslationRefused) and now writes rt::EntryKind::C64 / C128. That the two agree is checked by feat/trans/cpp.agree_with_fvm (test/tools/cppexec/expect.txt)."
 kind = "behavior"
 case = "../../../cases/compile/entry_args/complex.cml"
@@ -1064,6 +1129,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.cpp_complex_bound"
+tier = "slow"
 desc = "A complex value bound with --arg when std::cpp translates is a constant of the program, a std::complex of the parameter's width."
 kind = "behavior"
 case = "../../../cases/compile/entry_args/complex.cml"
@@ -1076,6 +1142,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "entry_args.cpp_complex_real_bound"
+tier = "slow"
 desc = "A real text bound to a complex parameter with --arg is the real part of the constant std::cpp writes, with an imaginary part of zero."
 kind = "behavior"
 case = "../../../cases/compile/entry_args/complex.cml"

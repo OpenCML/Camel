@@ -1,6 +1,6 @@
 id = "para.exec_pred"
 order = 352
-tier = "fast"
+tier = "slow"
 tags = ["feat", "para", "consistency"]
 desc = "The nodes one node waits for have one implementation, and the differential test that pins it: the same seven programs on std::nvm (the reference) and on the parallel scheduler, whose task graph is cut by that implementation, print the same lines in the same order"
 

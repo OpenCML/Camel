@@ -104,6 +104,7 @@ timeout_ms = 6000
 
 [[tests]]
 name = "run_stage_nvm"
+tier = "slow"
 desc = "A run-time fault under NodeVM is reported with stage run and the source range of the failing expression."
 kind = "behavior"
 case = "../../../cases/compile/diag_json/div_zero.cml"
@@ -127,6 +128,7 @@ timeout_ms = 6000
 
 [[tests]]
 name = "run_stage_after_rewrite_fvm"
+tier = "slow"
 desc = "The same fault after rewrite passes under FastVM still has stage run."
 kind = "behavior"
 case = "../../../cases/compile/diag_json/div_zero.cml"
@@ -304,6 +306,7 @@ timeout_ms = 6000
 
 [[tests]]
 name = "unknown_pass_after_rewrite_and_scheduler"
+tier = "slow"
 desc = "The first unknown name is the one reported, wherever it is written: after a rewrite pass and a scheduling pass, in text mode. Nothing runs."
 kind = "behavior"
 case = "../../../cases/linear/byref/order_direct_user.cml"
@@ -322,6 +325,7 @@ timeout_ms = 6000
 
 [[tests]]
 name = "unknown_module_pass"
+tier = "slow"
 desc = "A pass name whose module does not exist is an unknown pass, and the program does not run. (This test used onnx::export_model on a program without `import onnx`, which was unknown then; naming a module's pass now loads the module, see module_pass_autoload, so the test names a module that does not exist.)"
 kind = "behavior"
 case = "../../../cases/linear/byref/order_direct_user.cml"
@@ -337,6 +341,7 @@ timeout_ms = 6000
 
 [[tests]]
 name = "module_pass_autoload"
+tier = "slow"
 desc = "Naming a module's pass on the command line loads the module: tensor::fuse on a program that imports nothing is a known pass (it finds nothing to fuse) and the program runs under the scheduler after it."
 kind = "behavior"
 case = "../../../cases/linear/byref/order_direct_user.cml"
@@ -351,6 +356,7 @@ timeout_ms = 6000
 
 [[tests]]
 name = "passes_never_run_text"
+tier = "slow"
 desc = "Passes written after a scheduling pass can never run. The program still runs; before it does, the warning PassesNeverRun on stderr names the consuming pass and the passes after it."
 kind = "behavior"
 case = "../../../cases/linear/byref/order_direct_user.cml"
@@ -368,6 +374,7 @@ timeout_ms = 6000
 
 [[tests]]
 name = "passes_never_run_json"
+tier = "slow"
 desc = "The same warning with --diag-format json: the scheduling pass ends the pipeline, so the translating pass written after it never runs -- stdout is the program's own output and no document -- and the warning names the pass that answered with an empty graph, with stage pass:<that pass>."
 kind = "behavior"
 case = "../../../cases/linear/byref/order_direct_user.cml"
@@ -389,6 +396,7 @@ timeout_ms = 6000
 
 [[tests]]
 name = "passes_last_consumer_quiet"
+tier = "slow"
 desc = "A consuming pass written last is the normal pipeline: no warning."
 kind = "behavior"
 case = "../../../cases/linear/byref/order_direct_user.cml"

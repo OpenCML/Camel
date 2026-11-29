@@ -5,10 +5,19 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：338 页（`<日期>-<主题>.cn.md`）
+## 索引：350 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
+| 2026-11-30 | [`2026-11-30-library-autodiff-coverage.cn`](2026-11-30-library-autodiff-coverage.cn.md) — 库里的求导能不能顶替引擎的 `with_grad`/`grad`：覆盖读数（2026-11-29 实测） |
+| 2026-11-30 | [`2026-11-30-load-class-what-the-classifier-can-and-cannot-see.cn`](2026-11-30-load-class-what-the-classifier-can-and-cannot-see.cn.md) — `load_class` 的检查器看得见什么、看不见什么 |
+| 2026-11-30 | [`2026-11-30-opt-cse-loses-pure.cn`](2026-11-30-opt-cse-loses-pure.cn.md) — `opt::cse` 把 `pure` 丢了：机制闭合不是原因闭合 |
+| 2026-11-30 | [`2026-11-30-refactor-audit.cn`](2026-11-30-refactor-audit.cn.md) — 重构进度核查（只读）：五条路线与六个缺口的完成标志读数，及下一步排序 |
+| 2026-11-30 | [`2026-11-30-rq1-matrix.cn`](2026-11-30-rq1-matrix.cn.md) — RQ1 矩阵（第一版）：进程内执行时间 |
+| 2026-11-30 | [`2026-11-30-runner-freeze.cn`](2026-11-30-runner-freeze.cn.md) — 测试运行器"冻结"诊断（2026-11-30） |
+| 2026-11-30 | [`2026-11-30-startup-profile.cn`](2026-11-30-startup-profile.cn.md) — Camel 编译器启动耗时剖析（2026-11-29 测，develop 顶 ea778b18ec 的 Release 构建） |
+| 2026-11-30 | [`2026-11-30-test-audit.cn`](2026-11-30-test-audit.cn.md) — 测试审计：快层 9,920 条怎么瘦 |
+| 2026-11-30 | [`2026-11-30-test-load.cn`](2026-11-30-test-load.cn.md) — 合并读数减负：慢例清单与合并批前后对比 |
 | 2026-11-29 | [`2026-11-29-a-finished-work-overtaken-by-a-ruling.cn`](2026-11-29-a-finished-work-overtaken-by-a-ruling.cn.md) — 一件做完了却没交回的活：在落后 149 笔之后，它的前提被尖端的一条书面判词推翻了 |
 | 2026-11-29 | [`2026-11-29-a-number-where-the-content-is.cn`](2026-11-29-a-number-where-the-content-is.cn.md) — 一个数站在内容的位置上：`test/tools/` 下比较类量具的编号键普查 |
 | 2026-11-29 | [`2026-11-29-a-printer-that-wrote-one-word-too-many.cn`](2026-11-29-a-printer-that-wrote-one-word-too-many.cn.md) — 一台多写了一个词的打印机 |
@@ -65,6 +74,7 @@
 | 2026-11-29 | [`2026-11-29-red-table-four-more-2.cn`](2026-11-29-red-table-four-more-2.cn.md) — 红表剩余面·第二批：四条 |
 | 2026-11-29 | [`2026-11-29-red-table-four-more.cn`](2026-11-29-red-table-four-more.cn.md) — 红表剩余面：四条（一批） |
 | 2026-11-29 | [`2026-11-29-red-triage-26959749c4.cn`](2026-11-29-red-triage-26959749c4.cn.md) — 120 条红的分诊：`26959749c4`（只读） |
+| 2026-11-29 | [`2026-11-29-refactor-handover.cn`](2026-11-29-refactor-handover.cn.md) — 重构交接清单（`D-1129-032`） |
 | 2026-11-29 | [`2026-11-29-same-graph-two-gaps-and-the-exit-type.cn`](2026-11-29-same-graph-two-gaps-and-the-exit-type.cn.md) — `same_graph` 的两处缺口，与一条出口类型的实测 |
 | 2026-11-29 | [`2026-11-29-should-a-plan-wide-cuda-free-device-gate-hide-five-tests-that-need-no-card.cn`](2026-11-29-should-a-plan-wide-cuda-free-device-gate-hide-five-tests-that-need-no-card.cn.md) — 计划级的 `cuda_free_device` 该不该把 5 条不需要卡的用例一起挡住 |
 | 2026-11-29 | [`2026-11-29-should-every-known-red-carry-what-ends-it-thirteen-do-not.cn`](2026-11-29-should-every-known-red-carry-what-ends-it-thirteen-do-not.cn.md) — 每一条 known red 该不该带"什么结束它"——这 13 条一条也没有 |
@@ -76,6 +86,8 @@
 | 2026-11-29 | [`2026-11-29-stated-mean-exit-type.cn`](2026-11-29-stated-mean-exit-type.cn.md) — 缺陷：生成的逆图声明 `float`、交出 `float\[\]`（`stated_mean_axis_answered_by_the_engine.nvm`） |
 | 2026-11-29 | [`2026-11-29-the-cost-that-grows-by-itself.cn`](2026-11-29-the-cost-that-grows-by-itself.cn.md) — 一条自己会长大的成本：`plan_launch.probe_and_selection` 的 8 s，而不是 45 s |
 | 2026-11-29 | [`2026-11-29-the-first-complete-slow-layer-red-table.cn`](2026-11-29-the-first-complete-slow-layer-red-table.cn.md) — 第一张完整的 slow 层红表：94 个计划文件整份跑完，4047 条，34 条红 |
+| 2026-11-29 | [`2026-11-29-the-inline-splice-misses-an-edge.cn`](2026-11-29-the-inline-splice-misses-an-edge.cn.md) — `opt::inline` 缺的那条边 |
+| 2026-11-29 | [`2026-11-29-the-loop-order-diagnostic-is-right-or-wrong.cn`](2026-11-29-the-loop-order-diagnostic-is-right-or-wrong.cn.md) — 这 16 格的 `PassEffectOrder` 是真诊断，账在优化器 |
 | 2026-11-29 | [`2026-11-29-the-loop-state-port.cn`](2026-11-29-the-loop-state-port.cn.md) — 循环的状态端口：`no-state-port` 是遍自己的账错，改一行；但 6 条红换了一堵更深的墙 |
 | 2026-11-29 | [`2026-11-29-the-spelling-lints-six-hits-a-stale-spelling-not-a-broken-registry.cn`](2026-11-29-the-spelling-lints-six-hits-a-stale-spelling-not-a-broken-registry.cn.md) — 那条 lint 红：不是目录过期，是四行 help 和两条示例里还留着一个已经删掉的写法 |
 | 2026-11-29 | [`2026-11-29-the-thirteen-known-reds-nobody-read.cn`](2026-11-29-the-thirteen-known-reds-nobody-read.cn.md) — 13 条"已知的红"从 11 月某天起就没人再看见过 |
@@ -93,6 +105,7 @@
 | 2026-11-29 | [`2026-11-29-which-gate-owns-a-generated-page.cn`](2026-11-29-which-gate-owns-a-generated-page.cn.md) — 一张生成页的门在哪一层：三张页、三种口径 |
 | 2026-11-29 | [`2026-11-29-who-hands-the-waits-over.cn`](2026-11-29-who-hands-the-waits-over.cn.md) — 谁把等待交出去：四处删除者、四格读数、一条被实测改对的判据 |
 | 2026-11-29 | [`2026-11-29-why-a-transpose-refusal-moved-up-a-layer.cn`](2026-11-29-why-a-transpose-refusal-moved-up-a-layer.cn.md) — 拒绝上移一层：法则答得了，卡住的是算子承诺 |
+| 2026-11-29 | [`2026-11-29-why-there-is-no-whole-tree-table.cn`](2026-11-29-why-there-is-no-whole-tree-table.cn.md) — 今天没有全量表：四次全量起跑都在 1169 例处冻结 |
 | 2026-11-29 | [`2026-11-29-zero-chain-fold.cn`](2026-11-29-zero-chain-fold.cn.md) — 零链折叠：训练步导出的 ONNX 图 6205 → 1251 节点，输出逐字节不变 |
 | 2026-11-28 | [`2026-11-28-call-typing-order.cn`](2026-11-28-call-typing-order.cn.md) — 调用的定型次序：合并后只剩一个解析器 |
 | 2026-11-28 | [`2026-11-28-each-node-step1.cn`](2026-11-28-each-node-step1.cn.md) — EACH 第 1 步：节点与体区域（交回） |
@@ -357,11 +370,12 @@
 - `pending-sum-axis-rank-1.cn.md` — 文件名里没有日期
 - `red-table-final-classification.cn.md` — 文件名里没有日期
 
-## 其余页：137 页（文件名不是 `<日期>-<主题>.cn.md`）
+## 其余页：138 页（文件名不是 `<日期>-<主题>.cn.md`）
 
 > 目录里的旧命名页。它们不在上面的两节里，但也不该只靠 `ls` 找，所以一并列出、不并入索引：
 > 索引的条数是 `.cn.md` 页数，这一节单独计数。
 
+- 2026-11-30 `2026-11-30-tonight-readings-index.md` — 今晚读数索引：未合 `lane/*` 一条一行
 - 2026-11-29 `2026-11-29-plan-citation-drift.md` — `file:line` in plan assertions: 324 citations, none statically wrong, nine stale when run
 - 2026-11-29 `2026-11-29-print-rerun-fidelity.md` — `std::cml` 打印→重跑：保真度实测账（2026-11-29）
 - 2026-11-29 `2026-11-29-printer-coverage-gaps.md` — `std::cml` 今天印不出来的构造：缺口清单（2026-11-29）

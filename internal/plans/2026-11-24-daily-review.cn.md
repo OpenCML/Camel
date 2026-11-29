@@ -73,8 +73,8 @@
 
 修法：闸门问跑测工具（同一个 TOML 解析器）这个计划是不是时间敏感的，不自己解析。令牌池那一步本来要改主机脚本，一起做。
 
-## 9. 一处已裁、还没落地的期望
+## 9. 一处已裁、后来落地的期望
 
-`test/plans/feat/compile/stream.plan.toml` 的 `stream.range_value_map_no_instance` 仍然钉 `expect_exit = 1`（`map` 作用在范围上报找不到函数）。今天的问题页已经答了 A：按设计原则"范围是值，不是数组"，`map` 作用在范围上给出结果数组，应当编译。这不算审查出的缺陷，但要有一条车道负责：改实现，并把这条期望改成 `expect_exit = 0`，合并说明里点名它。
+`test/plans/feat/compile/stream.plan.toml` 的 `stream.range_value_map_no_instance` 曾经钉 `expect_exit = 1`（`map` 作用在范围上报找不到函数）。问题页答了 A：按设计原则"范围是值，不是数组"，`map` 作用在范围上给出结果数组，应当编译。这不算审查出的缺陷，**而这条期望已经落地**：同一份用例今天在计划里叫 `stream.range_value_map`，`expect_exit = 0`、`expect_stdout_contains = ["[2, 4, 6, 8]"]`。
 
 同一族的还有 `random.cml`、`str.cml`：推导式的源先 `to_array` 再遍历。注释说要等 `operator for` 落地，而 `for` 遍历范围已经在 range-ri 里合进来了。核实推导式能不能直接遍历 `0 .. n`：能，就改回去；不能，注释写清技术原因（不写编号）。

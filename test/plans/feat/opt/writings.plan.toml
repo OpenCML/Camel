@@ -63,7 +63,7 @@
 
 id = "opt.writings"
 order = 484
-tier = "fast"
+tier = "slow"
 tags = ["feat", "opt", "graph", "effects", "writings"]
 
 [[tests]]

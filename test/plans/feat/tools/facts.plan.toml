@@ -81,6 +81,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "facts.inspect_kind_no_such"
+tier = "slow"
 desc = "camel inspect --fact <key> for a key no store registers a kind under prints FACT-KIND-ABSENT and fails, instead of printing a table with no rows. The key is the one the author ruled out (the execution plan is `std.execPlan`, registered by the module that reads it, and is not a `core.*` kind), which is the rule's own case: 'if the kind is not registered, report that there is no such fact kind, and do not guess'. An enumeration of the registered kinds cannot report a kind nobody registered, so the absence is asked by name."
 kind = "behavior"
 case = "../../../cases/facts/two_functions.cml"
@@ -159,6 +160,7 @@ assert(num('same') + num('no_old') === num('nodes'), 'the two counts do not cove
 timeout_ms = 20000
 [[tests]]
 name = "facts.arrangeable_answers"
+tier = "slow"
 desc = "`core.arrangeable` read as a census of its own answers: at every node of a program the fact answers either freely arrangeable (all four terms of design principles 3.4) or not, and never answers nothing. The tables under the total are the same answers cut by node kind, by the family the answer comes from, and by node kind and operator together, so a case can name the row it is about instead of reading one total. This program's two loops carry their order inside them -- a `while` whose condition is read again on every pass -- so the loop row is two nodes kept and none free, and the free nodes of the program are its values and its pure operators."
 kind = "behavior"
 case = "../../../cases/facts/tensors_and_loops.cml"
@@ -245,6 +247,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "facts.arrangeable_answers_calls"
+tier = "slow"
 desc = "The call family: a program of two functions, one of them called from the other. A call is an anchor that may be an effect and the body it runs is another graph's content, so the fact answers no at every call node -- and the row says so with its nodes named rather than by a total that would hide which rows were free. The functions' own values are the control: they are computed from what they read and the same fact answers them freely arrangeable."
 kind = "behavior"
 case = "../../../cases/facts/two_functions.cml"
@@ -273,6 +276,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "facts.compare_arrangeable_draft"
+tier = "slow"
 desc = "test::facts_compare asks `core.arrangeable` of the draft each reachable graph decodes into, at every node, and reads the counts: the framework found a store for every draft (`no_store=0`), answered every node (`no_fact=0`) with the same terms the frozen graph gives at that node (`diff=0`, and `same=nodes`), answered a second ask from what it kept (`kept=nodes`), and dropped the stored answers when the draft was edited (`stale=graphs`). Before the change the `storeHolding` of a draft answered nothing (`state=no-store`), so the count was zero and the reading said nothing: a kind that cannot be asked where a draft is all the caller has is the wall this test reads across."
 kind = "behavior"
 case = "../../../cases/facts/tensors_and_loops.cml"
@@ -306,6 +310,7 @@ timeout_ms = 20000
 # must not be mistaken for. `no_old` is the framework answering where the frozen store does not.
 [[tests]]
 name = "facts.core_kinds_two_stores"
+tier = "slow"
 desc = "The four core kinds a move has to carry answer the same thing from both stores, node by node."
 kind = "behavior"
 case = "../../../cases/facts/tensors_and_loops.cml"

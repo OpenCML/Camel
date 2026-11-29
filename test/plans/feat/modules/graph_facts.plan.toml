@@ -150,6 +150,7 @@ assert(!out.includes('shared id'), 'one graph per GraphId')
 
 [[tests]]
 name = "rewrite_opt"
+tier = "slow"
 desc = "The same across std::opt, which does not change layer, total or count (their revisions are the same before and after) but loads the rules library, and that library's import declares operators: the declaration epoch moves. On the graphs it did not change, exactly the kinds that read declarations (core.instance, core.reorder, core.effects) go stale, and the kinds that read none (core.shape, Dependency::Node, and core.loopDomain) stay valid. main changed, so every fact about it is stale. Everything stale is computed again; after that no fact a consumer can read is stale, and every stored fact equals a fresh computation."
 kind = "behavior"
 case = "../../../cases/facts/tensors_and_loops.cml"
@@ -208,6 +209,7 @@ assert(/FACTS verify equal=\d+ differ=0\n/.test(out), 'every stored fact equals 
 
 [[tests]]
 name = "rewrite_macro_simplify"
+tier = "slow"
 desc = "The same across std::macro and std::opt: std::macro adds no declaration and changes none of these graphs; std::opt's algebra phase loads the rules library, which declares operators, so the epoch moves and exactly the declaration-reading kinds go stale on the graphs std::opt did not change. As in rewrite_opt, everything stale is recomputed and no readable fact is stale afterwards."
 kind = "behavior"
 case = "../../../cases/facts/tensors_and_loops.cml"
@@ -254,6 +256,7 @@ assert(/FACTS verify equal=\d+ differ=0\n/.test(out), 'every stored fact equals 
 
 [[tests]]
 name = "persistence_round_trip"
+tier = "slow"
 desc = "test::facts_persist: every encodable fact (shapes, reorder freedom, effects: class ii; permissions: class i) is exported in a process-independent form whose text reads back to the same fact; loaded into an empty store against the same program, each is stored (or matches the graph) and equals a fresh computation; after main changes, the facts about main and the root (which refers to it) are refused as 'graph changed' and the others are stored."
 kind = "behavior"
 case = "../../../cases/facts/tensors_and_loops.cml"
@@ -280,6 +283,7 @@ assert(!/FACTS reloaded (layer|total|twice|count)\S* graph changed/.test(out), '
 
 [[tests]]
 name = "node_versions"
+tier = "slow"
 desc = "test::facts_node: a fact of a kind about a node's own version (Dependency::Node, design 4.4) holds across a commit that changed its graph but not the node, where the fact of the conservative rule on the same node goes stale; the node's fact goes stale once the node itself changes. Every fact of that rule is about the record and the inputs of its nodes, so a rewrite that leaves a node where it was keeps its facts however many other nodes it changed."
 kind = "behavior"
 case = "../../../cases/facts/two_functions.cml"
@@ -302,6 +306,7 @@ for (const l of [
 
 [[tests]]
 name = "slots"
+tier = "slow"
 desc = "test::fact_slots: the slots a frozen graph keeps for the facts about it (camel/runtime/fact_slots.h) are the answer a reader gets without asking the store, so they are the one place a read can name a value nobody owns. A Graph fact's slot and a Node fact's slot are published when the store computes, cleared when that one fact is invalidated (and the store then answers absent), and cleared again when every fact about the graph goes -- which is the call `~GCGraph` makes through `facts::forgetGraph`. Each is published once more afterwards, so a cleared slot is a slot that works. The table itself is made by the graph's first fact: the one a compiled graph carries is smaller than the fixed thirty-two (table_smaller_than_the_fixed_thirty_two), registering more kinds does not enlarge it (table_not_grown_by_registration), a kind nobody has written has no slot (kind_without_a_fact_has_no_slot), a kind registered past thirty-two still lands in one after the growth (slot_past_thirty_two, table_covers_registered_kinds), and a reader that took the table before a growth reads it afterwards (table_grown_for_later_kind, old_table_read_after_growth). The store is left as the check found it."
 kind = "behavior"
 case = "../../../cases/facts/two_functions.cml"
@@ -391,6 +396,7 @@ expect_stderr_contains = ["the effects of a draft are not computed: a draft has 
 # anchor's identity must not lose; it was green before that change and must stay green after it.
 [[tests]]
 name = "two_commits_keep_a_fact"
+tier = "slow"
 desc = "A fact recorded on `f` is still readable after one more commit, which changed `main` and not `f`: the commit kept `f`'s GraphId and its revision, and the fact is found both through the program after the commit (`valid`) and through the program that recorded it (`valid`). A pin for the reading an `Anchor` keeps when it stops naming a Program -- it was green before that change, so it is not the reading that shows the change working."
 kind = "behavior"
 case = "../../../cases/facts/two_functions.cml"

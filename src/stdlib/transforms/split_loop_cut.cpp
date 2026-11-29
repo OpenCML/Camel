@@ -10,6 +10,7 @@
 #include "node_operator.h"
 #include "refusal_readings.h"
 #include "split_internal.h"
+#include "transpose/signature.h"
 
 namespace camel::transforms {
 
@@ -92,33 +93,22 @@ void regionClosure(
     }
 }
 
-/// Reads the loop the exit is, or says at the node why this loop is not the shape the cut handles.
-/// Every refusal here names what is missing rather than saying "not supported": a loop that is
-/// lifted but not cut is a reading of its own (`skip=loop ... why=`), and the next cell of the cut
-/// is one of these lines, not a second entry.
-bool readLoopCut(const rt::GCGraph *function, gc_node_ref_t loop, std::ostream &os, LoopCut &cut) {
-    // The face answers the name, the regions, their ports and the types; the payload readers
-    // (the member reads below) stay on the frozen graph, which is where the bytes are.
+bool readLoopStates(
+    const rt::GCGraph *function, gc_node_ref_t loop, LoopCut &cut, std::string &why) {
     const camel::graph::GraphView &view = function->view();
-    const std::string name              = std::string(view.name());
-    const auto refuse      = [&](std::string_view what) {
-        os << "REINTERP split function=" << name << " skip=" << refusalCauseName(RefusalCause::Loop)
-           << " (" << what << ")\n";
-        noteRefusal(RefusalReading("split", name, RefusalCause::Loop));
-        return false;
-    };
-    cut.loop = loop;
+    cut.loop                            = loop;
+    cut.states.clear();
+    cut.paired.clear();
+    cut.bodyRegion                    = 0;
+    cut.condRegion                    = 0;
     const camel::graph::LoopForm form = view.loopFormOf(loop);
     cut.body.kind                     = form.kind;
     cut.body.iterableForm             = form.iterableForm;
     cut.body.collectionCount          = form.collectionCount;
-    // The iterable form does not decide whether a loop can be cut: `jvp` lifts both forms
-    // . Only the element type
-    // differs, and it is read from the tail's own form.
     if (cut.body.collectionCount != 0) {
-        return refuse(
-            "this loop already collects values, and a cut's tape would have to be merged into a "
-            "collection the program asked for");
+        why = "this loop already collects values, and a cut's tape would have to be merged into a "
+              "collection the program asked for";
+        return false;
     }
     for (uint32_t region = 1; region < view.regionCount(); ++region) {
         const camel::graph::RegionRecord one = view.region(region);
@@ -126,111 +116,221 @@ bool readLoopCut(const rt::GCGraph *function, gc_node_ref_t loop, std::ostream &
             continue;
         }
         if (one.kind == camel::graph::RegionKind::LoopCond) {
-            return refuse(
-                "this loop's round count comes from a condition region (`while`), and the cut does "
-                "not enter a condition region yet: the tape says how many rounds ran, but the "
-                "forward half would have to lift the condition into the same region");
-        }
-        if (one.kind == camel::graph::RegionKind::LoopBody) {
+            cut.condRegion = region;
+        } else if (one.kind == camel::graph::RegionKind::LoopBody) {
             cut.bodyRegion = region;
         }
     }
     if (cut.bodyRegion == 0) {
-        return refuse("this loop has no body region, so there is nothing to cut");
+        why = "this loop has no body region, so there is nothing to cut";
+        return false;
     }
+    const bool iterates                                = camel::core::loopHasIterable(form.kind);
     const std::span<const camel::graph::NodeRef> ports = view.regionParameters(cut.bodyRegion);
-    // One state, and `jvp` writes the round's element as the first port of a `for` loop's body.
-    if (ports.size() != 2) {
-        return refuse(
-            "this loop carries " + std::to_string(ports.size() > 0 ? ports.size() - 1 : 0) +
-            " states, and the cut handles one: a tape per state would have to be interleaved, "
-            "which the round's single element cannot express");
+    const size_t first                                 = iterates ? 1 : 0;
+    if (ports.size() <= first) {
+        why = "this loop carries no state";
+        return false;
     }
-    cut.elementPort             = ports[0];
-    cut.statePort               = ports[1];
-    const camel::core::type::Type *stateType =
-        view.contains(cut.statePort) ? view.typeOf(cut.statePort) : nullptr;
-    if (stateType == nullptr || stateType->code() != TypeCode::Tuple) {
-        return refuse(
-            "the loop's state port is not the pair `jvp` writes, so the loop is not lifted");
-    }
-    const auto *statePair = tt::as_ptr<TupleType>(const_cast<camel::core::type::Type *>(stateType));
-    if (statePair->size() != 2) {
-        return refuse("the loop's state is not a pair, so it is not a lifted loop");
-    }
-    cut.stateValueType   = statePair->typeAt(0);
-    cut.stateTangentType = statePair->typeAt(1);
-    cut.elementType      = view.contains(cut.elementPort)
-                               ? const_cast<camel::core::type::Type *>(view.typeOf(cut.elementPort))
-                               : nullptr;
-    if (cut.stateValueType == nullptr || cut.stateTangentType == nullptr ||
-        cut.elementType == nullptr) {
-        return refuse("the loop's state or element has no type");
-    }
-    // The body's yield: the pair (next state, its tangent). Read off the Fill the region answers
-    // with, never guessed from the shape of the region.
-    const camel::graph::RegionRecord bodyRegion = view.region(cut.bodyRegion);
-    const gc_node_ref_t result =
-        bodyRegion.result != camel::graph::kNoNode && view.contains(bodyRegion.result)
-            ? bodyRegion.result
-            : rt::kInvalidNodeRef;
-    const std::span<const camel::graph::NodeRef> yielded =
-        view.inputs(result, camel::graph::PortGroup::Context);
-    if (result == rt::kInvalidNodeRef || yielded.size() != 2) {
-        return refuse(
-            "the loop's body does not yield the pair (next state, tangent), so the loop is not "
-            "lifted");
-    }
-    cut.valueRoot   = yielded[0];
-    cut.tangentRoot = yielded[1];
-    // The state's two halves, as `jvp` wrote them: projections of the state port inside the region.
-    for (const camel::graph::NodeRef ref : view.nodes()) {
-        if (view.regionOf(ref) != cut.bodyRegion) {
-            continue;
+    const size_t stateCount = ports.size() - first;
+    std::span<const camel::graph::NodeRef> condPorts;
+    if (cut.condRegion != 0) {
+        condPorts = view.regionParameters(cut.condRegion);
+        if (condPorts.size() != stateCount) {
+            why = "the condition region does not take the loop's states one for one";
+            return false;
         }
-        const std::optional<MemberRead> read       = memberReadOf(*function, ref);
-        const std::span<const camel::graph::NodeRef> reads =
-            view.inputs(ref, camel::graph::PortGroup::Normal);
-        if (!view.contains(ref) || !read.has_value() || read->kind != rt::GCAccsKind::TupleIndex ||
-            reads.size() != 1 || reads.front() != cut.statePort) {
-            continue;
-        }
-        if (read->place == 0) {
-            cut.stateValue = ref;
-        } else if (read->place == 1) {
-            cut.stateTangent = ref;
+        cut.condResult = view.region(cut.condRegion).result;
+        if (cut.condResult == camel::graph::kNoNode || !view.contains(cut.condResult)) {
+            why = "the loop's condition region yields no value";
+            return false;
         }
     }
-    if (cut.stateValue == rt::kInvalidNodeRef || cut.stateTangent == rt::kInvalidNodeRef) {
+    if (iterates) {
+        cut.elementPort = ports[0];
+        cut.elementType = view.contains(cut.elementPort)
+                              ? const_cast<camel::core::type::Type *>(view.typeOf(cut.elementPort))
+                              : nullptr;
+        if (cut.elementType == nullptr) {
+            why = "the loop's element has no type";
+            return false;
+        }
+    }
+    const std::span<const gc_node_ref_t> inputs = function->normInputsOf(loop);
+    if (inputs.size() != first + stateCount) {
+        why = "the loop takes " + std::to_string(inputs.size()) + " inputs for " +
+              std::to_string(stateCount) + " states";
+        return false;
+    }
+    // What the body hands the next round: the pair of a one-state loop, the tuple of the states'
+    // members otherwise, each member of a state that is a pair being the pair itself.
+    const gc_node_ref_t bodyResult = view.region(cut.bodyRegion).result;
+    if (bodyResult == camel::graph::kNoNode || !view.contains(bodyResult)) {
+        why = "the loop's body yields no value";
+        return false;
+    }
+    std::vector<gc_node_ref_t> members;
+    if (stateCount == 1) {
+        members.push_back(bodyResult);
+    } else {
+        const std::span<const camel::graph::NodeRef> held =
+            view.inputs(bodyResult, camel::graph::PortGroup::Context);
+        if (held.size() != stateCount) {
+            why = "the loop's body does not yield one member for each of its states";
+            return false;
+        }
+        members.assign(held.begin(), held.end());
+    }
+    const auto projectionsOf =
+        [&](uint32_t region, gc_node_ref_t port, gc_node_ref_t &value, gc_node_ref_t &tangent) {
+            for (const camel::graph::NodeRef ref : view.nodes()) {
+                if (view.regionOf(ref) != region) {
+                    continue;
+                }
+                const std::optional<MemberRead> read = memberReadOf(*function, ref);
+                const std::span<const camel::graph::NodeRef> reads =
+                    view.inputs(ref, camel::graph::PortGroup::Normal);
+                if (!read.has_value() || read->kind != rt::GCAccsKind::TupleIndex ||
+                    reads.size() != 1 || reads.front() != port) {
+                    continue;
+                }
+                if (read->place == 0) {
+                    value = ref;
+                } else if (read->place == 1) {
+                    tangent = ref;
+                }
+            }
+        };
+    for (size_t j = 0; j < stateCount; ++j) {
+        LoopState state;
+        state.bodyPort = ports[first + j];
+        state.condPort = condPorts.empty() ? rt::kInvalidNodeRef : condPorts[j];
+        const camel::core::type::Type *portType =
+            view.contains(state.bodyPort) ? view.typeOf(state.bodyPort) : nullptr;
+        if (portType == nullptr) {
+            why = "a state of the loop has no type";
+            return false;
+        }
+        const LiftedMember lifted = liftedMemberOf(const_cast<camel::core::type::Type *>(portType));
+        state.paired              = lifted.value;
+        state.valueType =
+            state.paired ? lifted.forward : const_cast<camel::core::type::Type *>(portType);
+        state.tangentType         = state.paired ? lifted.tangent : nullptr;
+        const gc_node_ref_t input = inputs[first + j];
+        if (state.paired) {
+            gc_node_ref_t bodyValue   = rt::kInvalidNodeRef;
+            gc_node_ref_t bodyTangent = rt::kInvalidNodeRef;
+            projectionsOf(cut.bodyRegion, state.bodyPort, bodyValue, bodyTangent);
+            if (bodyValue == rt::kInvalidNodeRef || bodyTangent == rt::kInvalidNodeRef) {
+                why = "the body does not read the state's two halves as projections of the state "
+                      "port, so the cut cannot say which half is the value and which the tangent";
+                return false;
+            }
+            state.bodyValue   = bodyValue;
+            state.bodyTangent = bodyTangent;
+            if (cut.condRegion != 0) {
+                gc_node_ref_t condValue   = rt::kInvalidNodeRef;
+                gc_node_ref_t condTangent = rt::kInvalidNodeRef;
+                projectionsOf(cut.condRegion, state.condPort, condValue, condTangent);
+                state.condValue = condValue;
+            }
+            const std::span<const gc_node_ref_t> start = function->withInputsOf(input);
+            if (start.size() != 2) {
+                why = "the loop's start for a state is not the pair `jvp` writes, so the loop is "
+                      "not lifted";
+                return false;
+            }
+            state.initialValue   = start[0];
+            state.initialTangent = start[1];
+            const std::span<const camel::graph::NodeRef> next =
+                view.inputs(members[j], camel::graph::PortGroup::Context);
+            if (next.size() != 2) {
+                why = "the loop's body does not yield the pair (next state, tangent), so the loop "
+                      "is not lifted";
+                return false;
+            }
+            state.nextValue   = next[0];
+            state.nextTangent = next[1];
+            cut.paired.push_back(j);
+        } else {
+            state.bodyValue    = state.bodyPort;
+            state.condValue    = state.condPort;
+            state.initialValue = input;
+            state.nextValue    = members[j];
+        }
+        cut.states.push_back(state);
+    }
+    return true;
+}
+
+/// Reads the loop the exit is, or says at the node why this loop is not the shape the cut handles.
+/// Every refusal here names what is missing rather than saying "not supported": a loop that is
+/// lifted but not cut is a reading of its own (`skip=loop ... why=`), and the next cell of the cut
+/// is one of these lines, not a second entry.
+bool readLoopCut(const rt::GCGraph *function, gc_node_ref_t loop, std::ostream &os, LoopCut &cut) {
+    const camel::graph::GraphView &view = function->view();
+    const std::string name              = std::string(view.name());
+    const auto refuse                   = [&](std::string_view what) {
+        os << "REINTERP split function=" << name << " skip=" << refusalCauseName(RefusalCause::Loop)
+           << " (" << what << ")\n";
+        noteRefusal(RefusalReading("split", name, RefusalCause::Loop));
+        return false;
+    };
+    std::string why;
+    if (!readLoopStates(function, loop, cut, why)) {
+        return refuse(why);
+    }
+    if (cut.paired.empty()) {
+        return refuse("no state of the loop carries a tangent, so the loop is not lifted");
+    }
+    // The loop is the exit itself only when it carries one state: its value is then the pair the
+    // function answers. A loop of several states answers a tuple, and the function reads a member
+    // of it through a chain above the loop (`exitValueRoot`).
+    if (cut.exitValueRoot == rt::kInvalidNodeRef && cut.states.size() != 1) {
         return refuse(
-            "the body does not read the state's two halves as projections of the state port, so "
-            "the cut cannot say which half is the value and which the tangent");
+            "the loop is the function's answer and carries several states, so its value is not "
+            "the pair (value, tangent)");
     }
     // What crosses. The tangent side is the closure of the body's tangent; the values it reads that
     // the forward side also has -- computed in the round, or one of the round's ports -- are this
     // loop's tape, and the ones it reads from outside the loop are the invariants.
     std::unordered_set<gc_node_ref_t> valueInside;
     std::vector<gc_node_ref_t> valueOutside;
-    regionClosure(view, cut.bodyRegion, cut.valueRoot, valueInside, valueOutside);
+    for (const LoopState &state : cut.states) {
+        regionClosure(view, cut.bodyRegion, state.nextValue, valueInside, valueOutside);
+    }
     std::unordered_set<gc_node_ref_t> tangentInside;
     std::vector<gc_node_ref_t> tangentOutside;
-    regionClosure(view, cut.bodyRegion, cut.tangentRoot, tangentInside, tangentOutside);
+    std::vector<gc_node_ref_t> tangentRoots;
+    for (size_t j : cut.paired) {
+        tangentRoots.push_back(cut.states[j].nextTangent);
+        regionClosure(
+            view,
+            cut.bodyRegion,
+            cut.states[j].nextTangent,
+            tangentInside,
+            tangentOutside);
+    }
+    std::unordered_set<gc_node_ref_t> roundValues; // the element and the state values
+    if (cut.elementPort != rt::kInvalidNodeRef) {
+        roundValues.insert(cut.elementPort);
+    }
+    std::unordered_set<gc_node_ref_t> skipped; // the pair ports and the tangent halves
+    for (const LoopState &state : cut.states) {
+        roundValues.insert(state.bodyValue);
+        if (state.paired) {
+            skipped.insert(state.bodyPort);
+            skipped.insert(state.bodyTangent);
+        }
+    }
     std::vector<gc_node_ref_t> tape;
     for (gc_node_ref_t ref : tangentInside) {
-        if (ref == cut.stateTangent) {
-            // The state's tangent is not a residual: it is what the backward half's loop carries.
+        if (skipped.contains(ref)) {
+            // The state's tangent is not a residual: it is what the backward half's loop carries,
+            // and the pair port itself is not a value a round reads -- the round reads its halves.
             continue;
         }
-        if (ref == cut.elementPort || ref == cut.stateValue) {
-            tape.push_back(ref);
-            continue;
-        }
-        // The state port itself is not a value a round reads: the round reads its two halves, and
-        // those are the projections. A port of the region is either the element or the state.
-        if (ref == cut.statePort) {
-            continue;
-        }
-        if (valueInside.contains(ref)) {
+        if (roundValues.contains(ref) || valueInside.contains(ref)) {
             tape.push_back(ref);
         }
     }
@@ -283,7 +383,14 @@ bool readLoopCut(const rt::GCGraph *function, gc_node_ref_t loop, std::ostream &
     // above.
     {
         std::unordered_set<gc_node_ref_t> visited;
-        std::vector<gc_node_ref_t> stack{cut.tangentRoot};
+        std::vector<gc_node_ref_t> stack(tangentRoots.begin(), tangentRoots.end());
+        // The tangents the loop starts from are computed in the backward half too, before its loop.
+        for (size_t j : cut.paired) {
+            stack.push_back(cut.states[j].initialTangent);
+        }
+        if (cut.exitTangentRoot != rt::kInvalidNodeRef) {
+            stack.push_back(cut.exitTangentRoot);
+        }
         while (!stack.empty()) {
             const gc_node_ref_t ref = stack.back();
             stack.pop_back();
@@ -291,7 +398,8 @@ bool readLoopCut(const rt::GCGraph *function, gc_node_ref_t loop, std::ostream &
                 continue;
             }
             const rt::GCNode *node = function->node(ref);
-            if (node == nullptr || node->kind == rt::GCNodeKind::Data) {
+            if (node == nullptr || node->kind == rt::GCNodeKind::Data ||
+                node->kind == rt::GCNodeKind::Loop) {
                 continue;
             }
             if (node->kind == rt::GCNodeKind::Port) {
@@ -325,6 +433,7 @@ bool readLoopCut(const rt::GCGraph *function, gc_node_ref_t loop, std::ostream &
             }
             return a < b;
         });
+    cut.outside.clear();
     for (gc_node_ref_t ref : invariants) {
         Residual one;
         one.node      = ref;
@@ -359,23 +468,49 @@ bool readLoopCut(const rt::GCGraph *function, gc_node_ref_t loop, std::ostream &
             if (node == nullptr || node->kind == rt::GCNodeKind::Data) {
                 continue;
             }
-            const std::vector<gc_node_ref_t> inputs = dataInputsOf(function->view(), ref);
+            const std::vector<gc_node_ref_t> reads = dataInputsOf(function->view(), ref);
             const bool readsTheCellsValue =
-                std::any_of(inputs.begin(), inputs.end(), [&cut](gc_node_ref_t input) {
+                std::any_of(reads.begin(), reads.end(), [&cut](gc_node_ref_t input) {
                     return std::find(
                                cut.valueProjections.begin(),
                                cut.valueProjections.end(),
                                input) != cut.valueProjections.end();
                 });
             if (readsTheCellsValue) {
-                above.push_back(ref);
+                // A node that reads the cell's value and also one of its tangents is a tangent
+                // computation: the forward half cannot take it, and what crosses is the value it
+                // reads. A node that reads values alone is the residual itself.
+                const bool readsATangent =
+                    std::any_of(reads.begin(), reads.end(), [&cut](gc_node_ref_t input) {
+                        return std::any_of(
+                            cut.projections.begin(),
+                            cut.projections.end(),
+                            [input](const LoopProjection &one) {
+                                return one.tangent && one.node == input;
+                            });
+                    });
+                if (!readsATangent) {
+                    above.push_back(ref);
+                    continue;
+                }
+                for (gc_node_ref_t input : reads) {
+                    if (std::find(
+                            cut.valueProjections.begin(),
+                            cut.valueProjections.end(),
+                            input) != cut.valueProjections.end()) {
+                        above.push_back(input);
+                    } else {
+                        stack.push_back(input);
+                    }
+                }
                 continue;
             }
-            for (gc_node_ref_t input : inputs) {
+            for (gc_node_ref_t input : reads) {
                 stack.push_back(input);
             }
         }
         std::sort(above.begin(), above.end());
+        above.erase(std::unique(above.begin(), above.end()), above.end());
         for (gc_node_ref_t ref : above) {
             const rt::GCNode *node = function->node(ref);
             if (node == nullptr || node->dataType() == nullptr) {
@@ -395,7 +530,8 @@ bool readLoopCut(const rt::GCGraph *function, gc_node_ref_t loop, std::ostream &
 
 /// The whole cut of a loop: the forward half runs the primal loop and tapes each round, the
 /// backward half loops over that tape and hands the tangent on. Both halves keep the source's round
-/// count by construction -- the tape has one element per round the forward half ran.
+/// count by construction -- the tape has one element per round the forward half ran, and the
+/// backward half walks the tape, so the condition of a `while` is read by the forward half alone.
 SplitGraph cutLoopGraph(
     const camel::core::context::context_ptr_t &context, const rt::Program *program,
     rt::GCGraph *function, std::ostream &os, LoopCut &cut) {
@@ -404,6 +540,8 @@ SplitGraph cutLoopGraph(
         return built;
     }
     const std::span<const gc_node_ref_t> sourcePorts = function->normPorts();
+    const size_t stateCount                          = cut.states.size();
+    const size_t tangentCount                        = cut.paired.size();
     // The tape's element type: one tuple per round. A body whose tangent half reads nothing from
     // the round still has to say how many rounds ran (design principles 9.9:
     // 循环体回传不读残差时仍收一个 常量 1，反向循环靠它知道轮数), so the tape is then one `1` per
@@ -454,27 +592,11 @@ SplitGraph cutLoopGraph(
     for (size_t i = 0; i < cut.outside.size(); ++i) {
         residualIndexOf[cut.outside[i].node] = i;
     }
-    // The loop's inputs, as the source writes them: the array it iterates, then its first state.
+    // The loop's inputs, as the source writes them: the array it iterates when it iterates, then
+    // the first value of each state.
     const std::span<const gc_node_ref_t> loopInputs = function->normInputsOf(cut.loop);
-    if (loopInputs.size() != 2) {
-        os << "REINTERP split function=" << function->name()
-           << " skip=" << refusalCauseName(RefusalCause::Loop) << " (the loop takes "
-           << loopInputs.size()
-           << " inputs, and a `for` loop with one state takes the array and its first state)\n";
-        noteRefusal(RefusalReading("split", function->name(), RefusalCause::Loop));
-        return built;
-    }
-    const gc_node_ref_t iterable                       = loopInputs[0];
-    const gc_node_ref_t initialState                   = loopInputs[1];
-    const std::span<const gc_node_ref_t> initialHalves = function->withInputsOf(initialState);
-    if (initialHalves.size() != 2) {
-        os << "REINTERP split function=" << function->name()
-           << " skip=" << refusalCauseName(RefusalCause::Loop)
-           << " (the loop's first state is not the pair `jvp` writes, so the loop is not "
-              "lifted)\n";
-        noteRefusal(RefusalReading("split", function->name(), RefusalCause::Loop));
-        return built;
-    }
+    const bool iterates                             = cut.elementPort != rt::kInvalidNodeRef;
+    const gc_node_ref_t iterable = iterates ? loopInputs[0] : rt::kInvalidNodeRef;
     // The chain above the cell answers the half's own result: the forward half's value on the value
     // side, the backward half's tangent on the tangent side. Read off the source graph before
     // either half exists -- a chain that answers something else is not the pair this cut splits,
@@ -501,6 +623,24 @@ SplitGraph cutLoopGraph(
             return built;
         }
     }
+    const auto stopForward = [&]() {
+        os << "REINTERP split function=" << function->name()
+           << " skip=" << refusalCauseName(RefusalCause::Forward)
+           << " construct=" << built.refusedConstruct
+           << " uri=" << (built.refusedUri.empty() ? "-" : built.refusedUri)
+           << " why=" << built.refusedWhy << '\n';
+        noteRefusal(RefusalReading("split", function->name(), RefusalCause::Forward)
+                        .atConstruct(built.refusedConstruct));
+    };
+    const auto stopBackward = [&]() {
+        os << "REINTERP split function=" << function->name()
+           << " skip=" << refusalCauseName(RefusalCause::Backward)
+           << " construct=" << built.refusedConstruct
+           << " uri=" << (built.refusedUri.empty() ? "-" : built.refusedUri)
+           << " why=" << built.refusedWhy << '\n';
+        noteRefusal(RefusalReading("split", function->name(), RefusalCause::Backward)
+                        .atConstruct(built.refusedConstruct));
+    };
     const std::string base = "split_of_" + std::string(function->name());
     rt::GraphDraftGroup group(context, program);
     const GraphId forwardId  = group.reserve(base + "_forward", base + "_forward");
@@ -510,6 +650,20 @@ SplitGraph cutLoopGraph(
         auto &draft = group.transaction(forwardId).edit();
         draft.setFuncType(halves.forward);
         Half forward(draft, function, program, false);
+        if (!addWithPorts(forward, function->view())) {
+            os << "REINTERP split function=" << function->name()
+               << " skip=" << refusalCauseName(RefusalCause::Forward)
+               << " (a `with` parameter of the source has no type)\n";
+            noteRefusal(RefusalReading("split", function->name(), RefusalCause::Forward));
+            return SplitGraph{};
+        }
+        if (!addCapturePorts(forward, function)) {
+            os << "REINTERP split function=" << function->name()
+               << " skip=" << refusalCauseName(RefusalCause::Forward)
+               << " (the closure of the source does not name its captured values)\n";
+            noteRefusal(RefusalReading("split", function->name(), RefusalCause::Forward));
+            return SplitGraph{};
+        }
         const size_t valueCount = sourcePorts.size() / 2;
         for (size_t i = 0; i < valueCount; ++i) {
             Type *type               = function->funcType()->normTypeAt(i);
@@ -526,45 +680,79 @@ SplitGraph cutLoopGraph(
                 continue;
             }
             if (!forward.copyHalf(one.node, built)) {
-                os << "REINTERP split function=" << function->name()
-                   << " skip=" << refusalCauseName(RefusalCause::Forward)
-                   << " construct=" << built.refusedConstruct
-                   << " uri=" << (built.refusedUri.empty() ? "-" : built.refusedUri)
-                   << " why=" << built.refusedWhy << '\n';
-                noteRefusal(RefusalReading("split", function->name(), RefusalCause::Forward)
-                                .atConstruct(built.refusedConstruct));
+                stopForward();
                 return built;
             }
         }
-        // The primal loop: the same rounds, the value state alone, and one collection slot.
+        // The primal loop: the same rounds, the value states alone, and one collection slot.
         rt::GCLoopBody forwardBody  = cut.body;
         forwardBody.collectionCount = 1;
-        Type *forwardLoopType =
-            TupleType::create(std::vector<Type *>{cut.stateValueType, tapeType});
+        std::vector<Type *> forwardLoopMembers;
+        for (const LoopState &state : cut.states) {
+            forwardLoopMembers.push_back(state.valueType);
+        }
+        forwardLoopMembers.push_back(tapeType);
+        Type *forwardLoopType                     = TupleType::create(forwardLoopMembers);
         const gc_node_ref_t forwardLoop = draft.addLoopNode(forwardBody, forwardLoopType);
-        const uint32_t region = draft.addRegion(rt::GCRegionKind::LoopBody, 0, forwardLoop, 1);
+        const camel::graph::GraphView &sourceView = function->view();
+        // The condition of a `while`, in a region of its own: its ports are the value states, and
+        // the half reads each state's value through the port.
+        gc_node_ref_t condResult = rt::kInvalidNodeRef;
+        if (cut.condRegion != 0) {
+            const uint32_t region = draft.addRegion(
+                rt::GCRegionKind::LoopCond,
+                0,
+                forwardLoop,
+                sourceView.region(cut.condRegion).index);
+            draft.setInsertRegion(region);
+            std::vector<gc_node_ref_t> ports;
+            for (const LoopState &state : cut.states) {
+                const gc_node_ref_t port =
+                    draft.addPortNode(state.valueType, draft.allocateRuntimeSlot(state.valueType));
+                ports.push_back(port);
+                if (state.condValue != rt::kInvalidNodeRef) {
+                    forward.seed(state.condValue, port);
+                }
+            }
+            if (!forward.copyHalf(cut.condResult, built)) {
+                draft.setInsertRegion(0);
+                stopForward();
+                return built;
+            }
+            condResult = forward.copyOf[cut.condResult];
+            draft.setInsertRegion(0);
+            draft.setRegionPorts(region, ports);
+            draft.setRegionResult(region, condResult);
+        }
+        const uint32_t region = draft.addRegion(
+            rt::GCRegionKind::LoopBody,
+            0,
+            forwardLoop,
+            sourceView.region(cut.bodyRegion).index);
         draft.setInsertRegion(region);
         std::vector<gc_node_ref_t> regionPorts;
-        const gc_node_ref_t element =
-            draft.addPortNode(cut.elementType, draft.allocateRuntimeSlot(cut.elementType));
-        forward.seed(cut.elementPort, element);
-        regionPorts.push_back(element);
-        const gc_node_ref_t state =
-            draft.addPortNode(cut.stateValueType, draft.allocateRuntimeSlot(cut.stateValueType));
-        // The state's value projection *is* this port: the state was a pair, and the forward half's
-        // loop carries the value alone.
-        forward.seed(cut.stateValue, state);
-        regionPorts.push_back(state);
-        if (!forward.copyHalf(cut.valueRoot, built)) {
-            draft.setInsertRegion(0);
-            os << "REINTERP split function=" << function->name()
-               << " skip=" << refusalCauseName(RefusalCause::Forward)
-               << " construct=" << built.refusedConstruct
-               << " uri=" << (built.refusedUri.empty() ? "-" : built.refusedUri)
-               << " why=" << built.refusedWhy << '\n';
-            noteRefusal(RefusalReading("split", function->name(), RefusalCause::Forward)
-                            .atConstruct(built.refusedConstruct));
-            return built;
+        if (iterates) {
+            const gc_node_ref_t element =
+                draft.addPortNode(cut.elementType, draft.allocateRuntimeSlot(cut.elementType));
+            forward.seed(cut.elementPort, element);
+            regionPorts.push_back(element);
+        }
+        for (const LoopState &state : cut.states) {
+            const gc_node_ref_t port =
+                draft.addPortNode(state.valueType, draft.allocateRuntimeSlot(state.valueType));
+            // The state's value projection *is* this port: the state was a pair, and the forward
+            // half's loop carries the value alone.
+            forward.seed(state.bodyValue, port);
+            regionPorts.push_back(port);
+        }
+        std::vector<gc_node_ref_t> nextMembers;
+        for (const LoopState &state : cut.states) {
+            if (!forward.copyHalf(state.nextValue, built)) {
+                draft.setInsertRegion(0);
+                stopForward();
+                return built;
+            }
+            nextMembers.push_back(forward.copyOf[state.nextValue]);
         }
         std::vector<gc_node_ref_t> tapeMembers;
         tapeMembers.reserve(cut.tape.size() + 1);
@@ -576,55 +764,59 @@ SplitGraph cutLoopGraph(
             }
         }
         const gc_node_ref_t tapeTuple = fillTuple(draft, tapeElementType, tapeMembers);
-        const std::array<gc_node_ref_t, 2> yielder{forward.copyOf[cut.valueRoot], tapeTuple};
+        nextMembers.push_back(tapeTuple);
+        std::vector<Type *> bodyMembers;
+        for (const LoopState &state : cut.states) {
+            bodyMembers.push_back(state.valueType);
+        }
+        bodyMembers.push_back(tapeElementType);
         const gc_node_ref_t bodyResult = fillTuple(
             draft,
-            TupleType::create(std::vector<Type *>{cut.stateValueType, tapeElementType}),
-            std::span<const gc_node_ref_t>(yielder.data(), yielder.size()));
+            TupleType::create(bodyMembers),
+            std::span<const gc_node_ref_t>(nextMembers.data(), nextMembers.size()));
         draft.setInsertRegion(0);
         draft.setRegionPorts(region, regionPorts);
         draft.setRegionResult(region, bodyResult);
-        // The loop's inputs: the array, then the first state -- which is the value half of the pair
-        // `jvp` made for it, not the pair.
-        gc_node_ref_t firstState = rt::kInvalidNodeRef;
-        {
-            const gc_node_ref_t half = initialHalves[0];
-            if (!forward.copyHalf(half, built)) {
-                os << "REINTERP split function=" << function->name()
-                   << " skip=" << refusalCauseName(RefusalCause::Forward)
-                   << " construct=" << built.refusedConstruct
-                   << " uri=" << (built.refusedUri.empty() ? "-" : built.refusedUri)
-                   << " why=" << built.refusedWhy << '\n';
-                noteRefusal(RefusalReading("split", function->name(), RefusalCause::Forward)
-                                .atConstruct(built.refusedConstruct));
+        // The loop's inputs: the array when it iterates, then the first value of each state --
+        // which is the value half of the pair `jvp` made for it, not the pair.
+        std::vector<gc_node_ref_t> forwardInputs;
+        if (iterates) {
+            if (!forward.copyHalf(iterable, built)) {
+                stopForward();
                 return built;
             }
-            firstState = forward.copyOf[half];
+            forwardInputs.push_back(forward.copyOf[iterable]);
         }
-        if (!forward.copyHalf(iterable, built)) {
-            os << "REINTERP split function=" << function->name()
-               << " skip=" << refusalCauseName(RefusalCause::Forward)
-               << " construct=" << built.refusedConstruct
-               << " uri=" << (built.refusedUri.empty() ? "-" : built.refusedUri)
-               << " why=" << built.refusedWhy << '\n';
-            noteRefusal(RefusalReading("split", function->name(), RefusalCause::Forward)
-                            .atConstruct(built.refusedConstruct));
-            return built;
+        for (const LoopState &state : cut.states) {
+            if (!forward.copyHalf(state.initialValue, built)) {
+                stopForward();
+                return built;
+            }
+            forwardInputs.push_back(forward.copyOf[state.initialValue]);
         }
-        const std::array<gc_node_ref_t, 2> forwardInputs{forward.copyOf[iterable], firstState};
         draft.setNormInputs(
             forwardLoop,
             std::span<const gc_node_ref_t>(forwardInputs.data(), forwardInputs.size()));
         const gc_node_ref_t forwardRound =
             draft.addPortNode(Type::Int64(), draft.allocateRuntimeSlot(Type::Int64()));
-        const std::array<gc_node_ref_t, 2> forwardWith{bodyResult, forwardRound};
+        std::vector<gc_node_ref_t> forwardWith{bodyResult};
+        if (condResult != rt::kInvalidNodeRef) {
+            forwardWith.push_back(condResult);
+        }
+        forwardWith.push_back(forwardRound);
         draft.setWithInputs(
             forwardLoop,
             std::span<const gc_node_ref_t>(forwardWith.data(), forwardWith.size()));
-        // The two components of the loop's value: the state the program sees, and the tape.
-        const gc_node_ref_t value = draft.addAccsNode(cut.stateValueType, 0);
-        draft.setNormInputs(value, std::span<const gc_node_ref_t>(&forwardLoop, 1));
-        const gc_node_ref_t tapeValue = draft.addAccsNode(tapeType, 1);
+        // The components of the loop's value: the states the program sees, and the tape.
+        std::vector<gc_node_ref_t> values;
+        for (size_t j = 0; j < stateCount; ++j) {
+            const gc_node_ref_t value =
+                draft.addAccsNode(cut.states[j].valueType, static_cast<uint32_t>(j));
+            draft.setNormInputs(value, std::span<const gc_node_ref_t>(&forwardLoop, 1));
+            values.push_back(value);
+        }
+        const gc_node_ref_t tapeValue =
+            draft.addAccsNode(tapeType, static_cast<uint32_t>(stateCount));
         draft.setNormInputs(tapeValue, std::span<const gc_node_ref_t>(&forwardLoop, 1));
         // The exit the program wrote may read the loop's value through a chain above the cell
         // (`g(s) = (loop ...)[0]`): then the half copies that chain, with the cell's value seeded
@@ -636,8 +828,10 @@ SplitGraph cutLoopGraph(
         // The seeding is done here, before anything above the loop is copied and whatever the exit
         // is: a residual taken *after* the loop reads one of these projections, so its copy needs
         // them in place even when the program's own exit is the cell itself.
-        for (gc_node_ref_t projection : cut.valueProjections) {
-            forward.seed(projection, value);
+        for (const LoopProjection &one : cut.projections) {
+            if (!one.tangent) {
+                forward.seed(one.node, values[one.state]);
+            }
         }
         // The residuals computed from the loop's result: copied once, here -- after the loop, after
         // its projections, and outside the body region, so one value for the whole loop and never
@@ -650,26 +844,14 @@ SplitGraph cutLoopGraph(
                 continue;
             }
             if (!forward.copyHalf(one.node, built)) {
-                os << "REINTERP split function=" << function->name()
-                   << " skip=" << refusalCauseName(RefusalCause::Forward)
-                   << " construct=" << built.refusedConstruct
-                   << " uri=" << (built.refusedUri.empty() ? "-" : built.refusedUri)
-                   << " why=" << built.refusedWhy << '\n';
-                noteRefusal(RefusalReading("split", function->name(), RefusalCause::Forward)
-                                .atConstruct(built.refusedConstruct));
+                stopForward();
                 return built;
             }
         }
-        gc_node_ref_t answered = value;
+        gc_node_ref_t answered = values.front();
         if (cut.exitValueRoot != rt::kInvalidNodeRef) {
             if (!forward.copyHalf(cut.exitValueRoot, built)) {
-                os << "REINTERP split function=" << function->name()
-                   << " skip=" << refusalCauseName(RefusalCause::Forward)
-                   << " construct=" << built.refusedConstruct
-                   << " uri=" << (built.refusedUri.empty() ? "-" : built.refusedUri)
-                   << " why=" << built.refusedWhy << '\n';
-                noteRefusal(RefusalReading("split", function->name(), RefusalCause::Forward)
-                                .atConstruct(built.refusedConstruct));
+                stopForward();
                 return built;
             }
             answered = forward.copyOf[cut.exitValueRoot];
@@ -703,12 +885,12 @@ SplitGraph cutLoopGraph(
         draft.setFuncType(halves.backward);
         Half backward(draft, function, program, true, &cut.outside, &residualIndexOf);
         addResidualCaptures(draft, cuts, backward);
-        for (size_t i = sourcePorts.size() / 2; i < sourcePorts.size(); ++i) {
-            Type *type = function->funcType()->normTypeAt(i);
-            if (type == nullptr || !camel::core::tangentSpaceOf(type).hasSpace()) {
-                // A () slot is an answer this half gives, never an argument it takes.
-                continue;
-            }
+        // Which parameters take a port is read from the half's own type, as in every other cut
+        // (`portParametersOf`): a `()` slot is an answer this half gives, a discrete slot is an
+        // argument like any other.
+        for (size_t parameter : portParametersOf(halves.backward)) {
+            const size_t i           = sourcePorts.size() / 2 + parameter;
+            Type *type               = function->funcType()->normTypeAt(i);
             const gc_node_ref_t port = draft.addPortNode(type, draft.allocateRuntimeSlot(type));
             draft.appendNormPort(port);
             backward.portOf[i] = port;
@@ -724,13 +906,7 @@ SplitGraph cutLoopGraph(
                 continue;
             }
             if (!backward.copyHalf(one.node, built)) {
-                os << "REINTERP split function=" << function->name()
-                   << " skip=" << refusalCauseName(RefusalCause::Backward)
-                   << " construct=" << built.refusedConstruct
-                   << " uri=" << (built.refusedUri.empty() ? "-" : built.refusedUri)
-                   << " why=" << built.refusedWhy << '\n';
-                noteRefusal(RefusalReading("split", function->name(), RefusalCause::Backward)
-                                .atConstruct(built.refusedConstruct));
+                stopBackward();
                 return built;
             }
         }
@@ -743,68 +919,95 @@ SplitGraph cutLoopGraph(
             noteRefusal(RefusalReading("split", function->name(), RefusalCause::Backward));
             return built;
         }
-        rt::GCLoopBody backwardBody  = cut.body;
-        backwardBody.collectionCount = 0;
-        // The tape is an array, whatever the primal loop iterated: the backward half walks one
-        // element per round the forward half taped, so it is not the interval's pair.
+        // The loop over the tape is a `for` whatever the primal loop was: the backward half walks
+        // one element per round the forward half taped, so it has no condition and no interval.
+        rt::GCLoopBody backwardBody{};
+        backwardBody.kind                = camel::core::LoopKind::For;
         backwardBody.iterableForm        = camel::core::LoopIterableForm::Array;
-        const gc_node_ref_t backwardLoop = draft.addLoopNode(backwardBody, cut.stateTangentType);
+        backwardBody.collectionCount     = 0;
+        std::vector<Type *> tangentTypes;
+        for (size_t j : cut.paired) {
+            tangentTypes.push_back(cut.states[j].tangentType);
+        }
+        Type *backwardLoopType = tangentCount == 1
+                                     ? tangentTypes.front()
+                                     : static_cast<Type *>(TupleType::create(tangentTypes));
+        const gc_node_ref_t backwardLoop = draft.addLoopNode(backwardBody, backwardLoopType);
         const uint32_t region = draft.addRegion(rt::GCRegionKind::LoopBody, 0, backwardLoop, 1);
         draft.setInsertRegion(region);
         const gc_node_ref_t tapeElement =
             draft.addPortNode(tapeElementType, draft.allocateRuntimeSlot(tapeElementType));
-        const gc_node_ref_t state = draft.addPortNode(
-            cut.stateTangentType,
-            draft.allocateRuntimeSlot(cut.stateTangentType));
-        std::vector<gc_node_ref_t> regionPorts{tapeElement, state};
-        // The round's residuals, read out of the tape's element by position, and the tangent state.
+        std::vector<gc_node_ref_t> regionPorts{tapeElement};
+        // The round's residuals, read out of the tape's element by position, and the tangent
+        // states.
         for (size_t i = 0; i < cut.tape.size(); ++i) {
             Type *type               = function->node(cut.tape[i])->dataType();
             const gc_node_ref_t part = draft.addAccsNode(type, static_cast<uint32_t>(i));
             draft.setNormInputs(part, std::span<const gc_node_ref_t>(&tapeElement, 1));
             backward.seed(cut.tape[i], part);
         }
-        backward.seed(cut.stateTangent, state);
-        if (!backward.copyHalf(cut.tangentRoot, built)) {
-            draft.setInsertRegion(0);
-            os << "REINTERP split function=" << function->name()
-               << " skip=" << refusalCauseName(RefusalCause::Backward)
-               << " construct=" << built.refusedConstruct
-               << " uri=" << (built.refusedUri.empty() ? "-" : built.refusedUri)
-               << " why=" << built.refusedWhy << '\n';
-            noteRefusal(RefusalReading("split", function->name(), RefusalCause::Backward)
-                            .atConstruct(built.refusedConstruct));
-            return built;
+        std::vector<gc_node_ref_t> tangentPorts;
+        for (size_t j : cut.paired) {
+            const LoopState &state = cut.states[j];
+            const gc_node_ref_t port =
+                draft.addPortNode(state.tangentType, draft.allocateRuntimeSlot(state.tangentType));
+            backward.seed(state.bodyTangent, port);
+            regionPorts.push_back(port);
+            tangentPorts.push_back(port);
+        }
+        std::vector<gc_node_ref_t> nextTangents;
+        for (size_t j : cut.paired) {
+            if (!backward.copyHalf(cut.states[j].nextTangent, built)) {
+                draft.setInsertRegion(0);
+                stopBackward();
+                return built;
+            }
+            nextTangents.push_back(backward.copyOf[cut.states[j].nextTangent]);
+        }
+        // A tangent the rules compute has the type their operators state, which can be wider than
+        // the tangent space of the state (`f32[...]` for the tangent of an `f32[2, 3]`). A loop
+        // carries one type per state, so a result that does not fit its state is read through a
+        // one-member tuple that states the state's type -- the way a tuple fill states the types of
+        // the members the lift builds.
+        for (size_t t = 0; t < tangentCount; ++t) {
+            const rt::DraftNodeHeader *header = draft.header(nextTangents[t]);
+            Type *carried = header != nullptr ? const_cast<Type *>(header->dataType) : nullptr;
+            if (tangentCount == 1 && carried != nullptr &&
+                !tangentTypes[t]->assignableFrom(carried)) {
+                Type *wrapped = TupleType::create(std::vector<Type *>{tangentTypes[t]});
+                const gc_node_ref_t held =
+                    fillTuple(draft, wrapped, std::span<const gc_node_ref_t>(&nextTangents[t], 1));
+                const gc_node_ref_t read = draft.addAccsNode(tangentTypes[t], 0);
+                draft.setNormInputs(read, std::span<const gc_node_ref_t>(&held, 1));
+                nextTangents[t] = read;
+            }
+        }
+        gc_node_ref_t backwardResult = nextTangents.front();
+        if (tangentCount > 1) {
+            backwardResult = fillTuple(
+                draft,
+                backwardLoopType,
+                std::span<const gc_node_ref_t>(nextTangents.data(), nextTangents.size()));
         }
         draft.setInsertRegion(0);
         draft.setRegionPorts(region, regionPorts);
-        draft.setRegionResult(region, backward.copyOf[cut.tangentRoot]);
-        // The loop's inputs: the tape it iterates, then the first tangent -- the tangent half of
-        // the pair `jvp` made for the first state.
-        gc_node_ref_t firstTangent = rt::kInvalidNodeRef;
-        {
-            const gc_node_ref_t half = initialHalves[1];
-            if (!backward.copyHalf(half, built)) {
-                os << "REINTERP split function=" << function->name()
-                   << " skip=" << refusalCauseName(RefusalCause::Backward)
-                   << " construct=" << built.refusedConstruct
-                   << " uri=" << (built.refusedUri.empty() ? "-" : built.refusedUri)
-                   << " why=" << built.refusedWhy << '\n';
-                noteRefusal(RefusalReading("split", function->name(), RefusalCause::Backward)
-                                .atConstruct(built.refusedConstruct));
+        draft.setRegionResult(region, backwardResult);
+        // The loop's inputs: the tape it iterates, then the first tangent of each pair state -- the
+        // tangent half of the pair `jvp` made for it.
+        std::vector<gc_node_ref_t> backwardInputs{tapePort};
+        for (size_t j : cut.paired) {
+            if (!backward.copyHalf(cut.states[j].initialTangent, built)) {
+                stopBackward();
                 return built;
             }
-            firstTangent = backward.copyOf[half];
+            backwardInputs.push_back(backward.copyOf[cut.states[j].initialTangent]);
         }
-        const std::array<gc_node_ref_t, 2> backwardInputs{tapePort, firstTangent};
         draft.setNormInputs(
             backwardLoop,
             std::span<const gc_node_ref_t>(backwardInputs.data(), backwardInputs.size()));
         const gc_node_ref_t backwardRound =
             draft.addPortNode(Type::Int64(), draft.allocateRuntimeSlot(Type::Int64()));
-        const std::array<gc_node_ref_t, 2> backwardWith{
-            backward.copyOf[cut.tangentRoot],
-            backwardRound};
+        const std::array<gc_node_ref_t, 2> backwardWith{backwardResult, backwardRound};
         draft.setWithInputs(
             backwardLoop,
             std::span<const gc_node_ref_t>(backwardWith.data(), backwardWith.size()));
@@ -813,17 +1016,28 @@ SplitGraph cutLoopGraph(
         // computes is the tangent of what the forward half's chain computed.
         gc_node_ref_t answered = backwardLoop;
         if (cut.exitTangentRoot != rt::kInvalidNodeRef) {
-            for (gc_node_ref_t projection : cut.tangentProjections) {
-                backward.seed(projection, backwardLoop);
+            std::vector<gc_node_ref_t> tangentValues;
+            for (size_t t = 0; t < tangentCount; ++t) {
+                if (tangentCount == 1) {
+                    tangentValues.push_back(backwardLoop);
+                    continue;
+                }
+                const gc_node_ref_t part =
+                    draft.addAccsNode(tangentTypes[t], static_cast<uint32_t>(t));
+                draft.setNormInputs(part, std::span<const gc_node_ref_t>(&backwardLoop, 1));
+                tangentValues.push_back(part);
+            }
+            for (const LoopProjection &one : cut.projections) {
+                if (!one.tangent) {
+                    continue;
+                }
+                const size_t at = static_cast<size_t>(
+                    std::find(cut.paired.begin(), cut.paired.end(), one.state) -
+                    cut.paired.begin());
+                backward.seed(one.node, tangentValues[at]);
             }
             if (!backward.copyHalf(cut.exitTangentRoot, built)) {
-                os << "REINTERP split function=" << function->name()
-                   << " skip=" << refusalCauseName(RefusalCause::Backward)
-                   << " construct=" << built.refusedConstruct
-                   << " uri=" << (built.refusedUri.empty() ? "-" : built.refusedUri)
-                   << " why=" << built.refusedWhy << '\n';
-                noteRefusal(RefusalReading("split", function->name(), RefusalCause::Backward)
-                                .atConstruct(built.refusedConstruct));
+                stopBackward();
                 return built;
             }
             answered = backward.copyOf[cut.exitTangentRoot];
@@ -856,7 +1070,8 @@ SplitGraph cutLoopGraph(
     if (function->recomputesOnBackward()) {
         os << " recompute=1";
     }
-    os << '\n';
+    os << " kind=" << camel::core::loopKindName(cut.body.kind) << " states=" << stateCount
+       << " tangents=" << tangentCount << '\n';
     built.program  = rt::ProgramHold(*context, group.program());
     built.forward  = const_cast<rt::GCGraph *>(forwardMade);
     built.backward = const_cast<rt::GCGraph *>(backwardMade);

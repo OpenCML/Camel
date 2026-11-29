@@ -32,6 +32,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "tensor.compound_assign.inline"
+tier = "slow"
 desc = "The same through std::cxx::inline."
 kind = "behavior"
 case = "../../../../cases/modules/tensor/compound_assign.cml"

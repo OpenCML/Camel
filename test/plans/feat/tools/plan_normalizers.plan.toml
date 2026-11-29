@@ -1,6 +1,6 @@
 id = "tools.plan_normalizers"
 order = 919
-tier = "fast"
+tier = "slow"
 tags = ["feat", "tools"]
 
 # The guard for the class of red that says nothing about the program: a Python child writes the

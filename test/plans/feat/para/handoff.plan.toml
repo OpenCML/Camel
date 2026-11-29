@@ -2,7 +2,7 @@ id = "para.handoff"
 order = 351
 tier = "fast"
 tags = ["feat", "para", "consistency"]
-desc = "The parallel scheduler runs serial graphs on the bytecode interpreter (design principles 9.10): same output, faults and recursion limit as the other back ends"
+desc = "The parallel scheduler runs serial graphs on the bytecode interpreter (design principles 9.10): same output, faults and recursion limit as the other back ends The entries that run under `--gc-stress` or `--gc-check` are in the slow layer: they guard that no raw pointer is held across a safepoint while the collector moves objects."
 
 # std::prl hands every graph with nothing to parallelise to a bytecode interpreter of the
 # calling thread (docs/technical/06_runtime_and_execution.md, 4.3.3). These tests check the
@@ -22,6 +22,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "shapes"
+tier = "slow"
 desc = "Serial graphs called from graphs of the scheduler, as map/filter element functions, from a serial driver around a parallel inner function, by a tail call, behind attempt; allocation in serial code on several workers. The same output on std::nvm, std::fvm and std::prl."
 case = "../../../cases/para/handoff/shapes.cml"
 backends = ["nvm", "fvm", "prl"]
@@ -31,6 +32,7 @@ expect_stdout_starts_with = "6765\n21\n111\n5.0\n[2, 5, 1, 7, 0, 9]\n"
 
 [[tests]]
 name = "shapes.prl_counts"
+tier = "slow"
 desc = "Under std::prl the serial graphs of the program did run as bytecode, on more than one thread: the statistics line of the hand-off (std::prl gc_stats=1) shows compiled graphs, hosted calls and interpreters."
 case = "../../../cases/para/handoff/shapes.cml"
 args = ["-t", "4", "${case}", "${run_prl_gc_stats1}"]
@@ -46,6 +48,7 @@ assert(Number(m[3]) > 0, 'no hosted call was made')
 
 [[tests]]
 name = "shapes.prl_off"
+tier = "slow"
 desc = "std::prl bytecode=false switches the hand-off off: the statistics line says so, and the output is the same."
 case = "../../../cases/para/handoff/shapes.cml"
 args = ["-t", "4", "${case}", "${run_prl_gc_stats1_no_bytecode}"]
@@ -55,6 +58,7 @@ expect_stderr_contains = ["[taskflow] bytecode: off"]
 
 [[tests]]
 name = "shapes.prl_gc_stress_generational"
+tier = "slow"
 desc = "The generational (moving) collector with a verified minor collection at every safepoint, four workers: the frames of the interpreters of several threads are roots that are updated, and the collector stops every thread at a safepoint of the scheduler or of an interpreter."
 case = "../../../cases/para/handoff/shapes.cml"
 args = ["--gc-stress", "safepoint=1,kind=minor", "--gc-check", "verify=both", "--gc", "kind=generational", "-t", "4", "${case}", "${run_prl}"]
@@ -63,6 +67,7 @@ expect_stdout_starts_with = "6765\n21\n111\n5.0\n[2, 5, 1, 7, 0, 9]\n"
 
 [[tests]]
 name = "shapes.prl_gc_stress_major"
+tier = "slow"
 desc = "The same with the default collector and a verified major collection at every safepoint."
 case = "../../../cases/para/handoff/shapes.cml"
 args = ["--gc-stress", "safepoint=1,kind=major", "--gc-check", "verify=both", "-t", "4", "${case}", "${run_prl}"]
@@ -73,6 +78,7 @@ expect_stdout_starts_with = "6765\n21\n111\n5.0\n[2, 5, 1, 7, 0, 9]\n"
 
 [[tests]]
 name = "fault_deep"
+tier = "slow"
 desc = "Faults raised deep in serial recursions inside map elements: isolated thirty times over (the interpreters must be left as they were), then one let through: of elements 5, 9 and 13 the fault of element 5 ends the program (design principles 3.9), with one diagnostic at the index expression."
 kind = "negative"
 case = "../../../cases/para/handoff/fault_deep.cml"
@@ -87,6 +93,7 @@ expect_output_contains = ["Index 105 is out of range"]
 
 [[tests]]
 name = "fault_deep.prl_off"
+tier = "slow"
 desc = "The same with the hand-off off."
 kind = "negative"
 case = "../../../cases/para/handoff/fault_deep.cml"
@@ -107,6 +114,7 @@ expect_output_contains = ["Index 105 is out of range"]
 
 [[tests]]
 name = "depth_across.fits"
+tier = "slow"
 desc = "Default limit: A = 10, B = 987 (1000 calls open) runs."
 case = "../../../cases/para/handoff/depth_across.cml"
 backends = ["nvm", "fvm", "prl"]
@@ -117,6 +125,7 @@ expect_stdout_starts_with = "start\n997\ndone\n"
 
 [[tests]]
 name = "depth_across.exceeds"
+tier = "slow"
 desc = "Default limit: A = 10, B = 988 stops with MaxRecursionDepthExceeded (1000) at the recursive call of the serial function, the same diagnostic on every back end."
 kind = "negative"
 case = "../../../cases/para/handoff/depth_across.cml"
@@ -132,6 +141,7 @@ expect_output_contains = ["Maximum recursion depth (1000) exceeded"]
 
 [[tests]]
 name = "depth_across.bytecode_only.fits"
+tier = "slow"
 desc = "Default limit: A = 0, B = 997: the bottom of the recursion is all bytecode, entered from a map element."
 case = "../../../cases/para/handoff/depth_across.cml"
 backends = ["nvm", "fvm", "prl"]
@@ -142,6 +152,7 @@ expect_stdout_starts_with = "start\n997\ndone\n"
 
 [[tests]]
 name = "depth_across.bytecode_only.exceeds"
+tier = "slow"
 desc = "Default limit: A = 0, B = 998 stops at the same call on every back end."
 kind = "negative"
 case = "../../../cases/para/handoff/depth_across.cml"
@@ -156,6 +167,7 @@ expect_output_contains = ["Maximum recursion depth (1000) exceeded"]
 
 [[tests]]
 name = "depth_across.prl_off.fits"
+tier = "slow"
 desc = "The same boundary with the hand-off off: A = 10, B = 987 runs."
 case = "../../../cases/para/handoff/depth_across.cml"
 args = ["${case}", "${run_prl_no_bytecode}"]
@@ -165,6 +177,7 @@ expect_stdout_starts_with = "start\n997\ndone\n"
 
 [[tests]]
 name = "depth_across.prl_off.exceeds"
+tier = "slow"
 desc = "The same boundary with the hand-off off: A = 10, B = 988 stops."
 kind = "negative"
 case = "../../../cases/para/handoff/depth_across.cml"
@@ -222,6 +235,7 @@ assert(idle === 0, `${idle} call(s) were offered to another thread at one worker
 
 [[tests]]
 name = "fork_counts.handoff_off"
+tier = "slow"
 desc = "The fork line belongs to the hand-off: with `std::prl bytecode=false` the statistics line says the hand-off is off and no fork line is printed. This one is green on a tree without these changes as well -- it guards the line's owner, not the fork, and the two entries above are the ones that are red there."
 case = "../../../cases/para/handoff/fork_cost.cml"
 args = ["-t", "4", "${case}", "${run_prl_gc_stats1_no_bytecode}"]

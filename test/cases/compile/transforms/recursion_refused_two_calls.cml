@@ -1,0 +1,14 @@
+// A recursion that calls itself twice on one path: `fib` over a float accumulator. The calls form a
+// tree, not a chain of rounds, and the cut has no form for a tree. The two calls sit on one path
+// (they are operands of one addition), which is what the refusal names.
+import { vjp } from vjp
+
+func fib(n: int, x: float) => float {
+    return if n < 2 then x else fib(n - 1, x) + fib(n - 2, x)
+}
+
+func main() sync {
+    let (value, pullback) = vjp(fib)(4, 1.5)
+    println(value)
+    println(pullback(1.0))
+}

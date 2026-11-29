@@ -38,6 +38,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "stated_mean_axis_gradient"
+tier = "slow"
 desc = "The gradient of `mean<0, false>(x)` over `[1.0, 2.0, 3.0, 4.0]`: the value is the mean of the four, 2.5, and every position gets a quarter, `dL/dx=[0.25, 0.25, 0.25, 0.25]` -- the lane length `numel(t) / numel(ct)` the reverse law reads off the stated extents. A law that spread the whole cotangent over the lane (the sum's answer) would read 1.0 here, and one that divided by the cotangent's count would read 0.5. The answer is the element itself -- one axis, no `keepdims`, design principles 5.4 -- so the cotangent the law works from has no shape while its port says `T[...]`, and the compiler's rank-zero conversion is what makes `numel(ct)` answer 1 (`camel/core/type/composite/array.h#isRankZeroEdge`, `Array::createRankZero` through `ArrayType::castSlotFrom`). The case wrote `keepdims = true` until the rule turned it back, so this reading is the one that says the conversion did not change the derivative."
 kind = "behavior"
 case = "../../../cases/compile/transforms/stated_mean_axis_gradient.cml"
@@ -65,6 +66,7 @@ timeout_ms = 20000
 # from `T` to `T[...]` -- so this entry's own red is now the next boundary, not this one.
 [[tests]]
 name = "stated_mean_axis_element_gradient"
+tier = "slow"
 desc = "The gradient of a lane mean whose answer is the element itself: `mean<0, false>(x)` over `[1.0, 2.0, 3.0, 4.0]` is 2.5, and the adjoint gives every position a quarter, `dL/dx=[0.25, 0.25, 0.25, 0.25]`. The lane length `numel(t) / numel(ct)` divides by three extents' product over `numel(ct)`, so a cotangent read as a pointer is a SIGSEGV and one spread over the lane answers 1.0 -- the number, not just the exit, is what says the conversion happened."
 kind = "behavior"
 case = "../../../cases/compile/transforms/stated_mean_axis_element_gradient.cml"
@@ -139,6 +141,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "stated_sum_axis_gradient_negative_axis"
+tier = "slow"
 desc = "The same reading with the axis written `-1`: `sum<-1, false>(x)` sums each row, so the lanes are `[6.0, 15.0]`, the picked lane is `15.0` and the gradient is `[[0.0, 0.0, 0.0], [1.0, 1.0, 1.0]]`. The axis reaches the stated operator exactly as the call wrote it -- the reduction resolves it on entry and no law normalizes it a second time -- and the ones landing on row 1 and not down column 1 is what rules out a spread along the wrong axis. Both legs `same=true`."
 kind = "behavior"
 case = "../../../cases/compile/transforms/stated_sum_axis_gradient_negative_axis.cml"

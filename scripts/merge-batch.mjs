@@ -11,7 +11,24 @@
  *      drift away from it).
  *   2. Merge each lane in turn as a real merge commit: the first parent is the tip the merge lands
  *      on, the second is the lane. A lane that does not merge textually is skipped and handed back
- *      to its owner to rebase; the seat never resolves a conflict.
+ *      to its owner to rebase; the seat never resolves a conflict -- except in a generated file.
+ *      `scripts/generated-files.json` lists the files each branch regenerates from its own tree
+ *      (two branches that both touched plans always conflict on them) with the command that
+ *      regenerates each and the one that checks it. A merge that conflicts only in listed files takes
+ *      the integration side for them and goes on; a conflict in any other file skips the lane as before.
+ *      Before anything is built, every file a lane adds (present at its tip, absent at its merge base
+ *      with the integration tip's first-parent line) must exist in the merged result. Git keeps a file deleted when an
+ *      earlier merge of the same lane was reverted on the way to the tip (the revert deleted the
+ *      files that merge added, and a later merge of the lane's newer tip sees "deleted on our side,
+ *      unchanged on theirs"), and a conflict resolved by taking the other side loses them the same
+ *      way. A file missing for either reason stops the tool, unless a later lane of the batch deletes
+ *      it on purpose; the report then names that lane.
+ *   2b. After the build has settled which lanes stay (steps 3 and 4), each listed file the batch
+ *      changed is regenerated once on the merged tree, in one commit that is itself a merge (the
+ *      pre-push hook lets nothing but merges arrive on integration), and then its check is run. A
+ *      regeneration or a check that fails stops the tool and names the file; nothing is read or
+ *      pushed. The build record of the tree before that commit is carried to it, since the commit
+ *      changes only generated files.
  *   3. Build the result once, incrementally, running no plan. A tip that does not build stops every
  *      lane that rebases on it, which costs far more than one red test, and the build is the only
  *      thing checked here.
@@ -22,23 +39,27 @@
  *      batch started from builds; so, once, when the first build fails, the tip itself is built
  *      before any prefix is. A tip that is red stops the tool: no lane is to blame, none is dropped.
  *   5. Read the built tip. A lane's own reading, taken on the lane's branch, says nothing about the
- *      merged tip. A batch whose files reach the build can change the answer of any case, so the
- *      whole fast layer is run; a batch that changes only cases, plans or pages is run through the
- *      plans the selector maps it to (`node scripts/test.js --changed --list`, with the integration
- *      tip the batch started from as the base). The run goes through the same command family as the
- *      build, and the cases that are red are compared by name with the red table of the newest
- *      promotion that published develop (see `newestRedTable`). A red that is
- *      not in that table is new: the
- *      tool prints it with its plan and pushes nothing. It does not look for the lane to blame; the
- *      seat decides. With no new red, the tool writes `<git common dir>/camel-read/<sha>` beside the
- *      build record (`plans=`, `reds=`, `baseline=`, `tier=fast`, `new=0`), which the pre-push hook requires
- *      before a change to the build's inputs reaches integration. A batch that changes no path the
- *      build reads (the hook's own list) is not read and leaves no record; the hook does not ask for
- *      one either.
+ *      merged tip. The merge reads what the batch touches, not the whole layer: the plans the selector
+ *      maps the batch to (`node scripts/test.js --changed --list`, with the integration tip the batch
+ *      started from as the base), whether or not the batch reaches the build, and of the cases that
+ *      run over several back ends only the back ends the selection file names for the change
+ *      (`--changed --list-backends`: the always-read ones plus one per source group the batch
+ *      touches). What a merge leaves unread -- the plans nothing mapped, the other back ends -- is read
+ *      by the promotion, which runs the whole fast layer on every back end. The run goes through the
+ *      same command family as the build, and the cases that are red are compared by name with the red
+ *      table of the newest promotion that published develop (see `newestRedTable`). A red that is not
+ *      in that table is new: the tool prints it with its plan and pushes nothing. It does not look for
+ *      the lane to blame; the seat decides. With no new red, the tool writes
+ *      `<git common dir>/camel-read/<sha>` beside the build record (`scope=selected`, `plans=`,
+ *      `backends=`, `reds=`, `baseline=`, `tier=fast`, `new=0`), which the pre-push hook requires
+ *      before a change to the build's inputs reaches integration. `--whole` reads the whole fast layer
+ *      (on the same back ends) instead and writes `scope=whole` (and keeps the summary a promotion may
+ *      reuse). A batch that changes no path the build, a plan or the test machinery reads is not read
+ *      and leaves no record; the hook does not ask for one either.
  *   6. With --push, the result is pushed to integration.
  *
  * What lanes do to each other beyond the plans a batch touches is not this tool's question. The
- * promotion measures the tip with the full fast layer and compares it with the previous promotion.
+ * promotion measures the tip with the full fast layer on every back end and compares it with the previous promotion.
  *
  * Every merge message lists the lane's own commit titles and ends with the trailer
  * `Lane-Reading: <the line the lane handed in>`; the pre-push hook refuses a merge to integration
@@ -54,10 +75,13 @@
  *        [--red-exit <n>]           the build's exit code that means "the sources do not build"
  *        [--build-timeout <s>]      a build still running after this long is ended with its whole tree
  *                                   and counts as "no verdict", not as red (default 5400)
- *        [--read <command>]         the plan run of step 5; {seat} is the seat path and {plans} the
- *                                   touched plans, comma-joined and relative to the seat. It must leave
+ *        [--read <command>]         the plan run of step 5; {seat} is the seat path, {plans} the
+ *                                   touched plans, comma-joined and relative to the seat, and {backends}
+ *                                   the back ends to read, comma-joined (empty: every back end). It must leave
  *                                   {seat}/test/results/fetched/<run>/summary.json (the runner's summary)
  *        [--read-timeout <s>]       the same limit for the plan run (default 5400)
+ *        [--whole]                  read the whole fast layer ({plans} is test/plans) on the same back
+ *                                   ends and record scope=whole
  *        [--remote origin] [--integration integration] [--base <ref>] [--no-fetch] [--push]
  *        [--stack-on <commit> [--stack-from <seat>] [--stack-wait <s>] [--stack-poll <s>]]
  *                                   build and read on top of another batch's tip that has not landed
@@ -96,7 +120,7 @@ const DEFAULT_BUILD =
     'pwsh -NoProfile -File "{seat}/internal/tools/camel-remote.ps1" -Path "{seat}" -Jobs 16 -TokenClass funnel'
 
 const DEFAULT_READ =
-    'pwsh -NoProfile -File "{seat}/internal/tools/camel-remote.ps1" -Path "{seat}" -Plan "{plans}" -Tier fast -Jobs 16 -TokenClass funnel -NoGpuWatch -FetchFile summary.json -FromThisRun'
+    'pwsh -NoProfile -File "{seat}/internal/tools/camel-remote.ps1" -Path "{seat}" -Plan "{plans}" -Backends "{backends}" -Tier fast -Jobs 16 -TokenClass funnel -NoGpuWatch -FetchFile summary.json -FromThisRun'
 
 // The tier the promotion's red table is measured on; the reading compares only that tier's cases.
 const BASELINE_TIER = 'fast'
@@ -123,6 +147,7 @@ function parseArgs(argv) {
         buildTimeout: 5400,
         read: DEFAULT_READ,
         readTimeout: 5400,
+        whole: false,
         remote: 'origin',
         integration: 'integration',
         base: null,
@@ -152,6 +177,7 @@ function parseArgs(argv) {
         else if (name === '--build-timeout') out.buildTimeout = Number(value())
         else if (name === '--read') out.read = value()
         else if (name === '--read-timeout') out.readTimeout = Number(value())
+        else if (name === '--whole') out.whole = true
         else if (name === '--remote') out.remote = value()
         else if (name === '--integration') out.integration = value()
         else if (name === '--base') out.base = value()
@@ -210,6 +236,52 @@ function head() {
     return git(['rev-parse', 'HEAD']).out
 }
 
+/**
+ * The generated files (scripts/generated-files.json in the seat): [{file, regenerate, check}].
+ * A missing list is an empty one; a list that does not parse stops the tool.
+ */
+function readGeneratedList() {
+    const file = path.join(seat, 'scripts', 'generated-files.json')
+    if (!fs.existsSync(file)) return []
+    let parsed
+    try {
+        parsed = JSON.parse(fs.readFileSync(file, 'utf8'))
+    } catch (error) {
+        fail(2, `scripts/generated-files.json does not parse: ${error.message}`)
+    }
+    const list = parsed.generated
+    if (!Array.isArray(list) || list.some((one) => !one || typeof one.file !== 'string' || typeof one.regenerate !== 'string' || typeof one.check !== 'string')) {
+        fail(2, 'scripts/generated-files.json: "generated" must be a list of {file, regenerate, check}')
+    }
+    return list
+}
+
+let generated = []
+/** Generated files whose conflict a merge of this batch settled by taking the integration side. */
+const takenOurs = new Set()
+
+/**
+ * Settle the conflicted files of a merge in progress when every one of them is generated: take the
+ * integration side (the merge's own HEAD) and stage it. A file HEAD does not have stays deleted.
+ * Returns false, touching nothing, when any conflicted file is not on the list.
+ */
+function takeIntegrationSide(files) {
+    const listed = new Set(generated.map((one) => one.file))
+    if (files.length === 0 || !files.every((file) => listed.has(file))) return false
+    for (const file of files) {
+        const inHead = git(['cat-file', '-e', `HEAD:${file}`], { allowFailure: true }).code === 0
+        if (inHead) {
+            git(['checkout', '--ours', '--', file])
+            git(['add', '--', file])
+        } else {
+            git(['rm', '--quiet', '--cached', '--', file], { allowFailure: true })
+            fs.rmSync(path.join(seat, file), { force: true })
+        }
+        takenOurs.add(file)
+    }
+    return true
+}
+
 function mergeOne(lane, laneSha, intoName) {
     const titles = git(['log', '--no-merges', '--format=%s (%h)', `HEAD..${laneSha}`]).out
     const lines = titles ? titles.split('\n').map((line) => `- ${line}`) : []
@@ -224,9 +296,11 @@ function mergeOne(lane, laneSha, intoName) {
     const merged = git(['merge', '--no-ff', '--no-commit', laneSha], { allowFailure: true })
     if (merged.code !== 0) {
         const files = git(['diff', '--name-only', '--diff-filter=U'], { allowFailure: true }).out.split('\n').filter(Boolean)
-        git(['merge', '--abort'], { allowFailure: true })
-        const why = files.length ? `textual conflict in ${files.join(', ')}` : `git merge failed: ${merged.err || merged.out}`
-        return { ok: false, reason: why, conflict: files.length > 0 }
+        if (!takeIntegrationSide(files)) {
+            git(['merge', '--abort'], { allowFailure: true })
+            const why = files.length ? `textual conflict in ${files.join(', ')}` : `git merge failed: ${merged.err || merged.out}`
+            return { ok: false, reason: why, conflict: files.length > 0 }
+        }
     }
     if (git(['diff', '--cached', '--quiet'], { allowFailure: true }).code === 0) {
         git(['merge', '--abort'], { allowFailure: true })
@@ -243,6 +317,106 @@ function mergeOne(lane, laneSha, intoName) {
 }
 
 let buildTimeout = 5400
+
+/**
+ * Regenerate, once, on the merged tree each listed file the batch changed (relative to the batch's
+ * base; this includes the files whose conflict was settled by taking the integration side), commit
+ * the result, then run each check. The commit is a merge of a side commit onto the tip, because
+ * integration takes merges only, and it carries a Lane-Reading trailer like every other merge. A
+ * command that fails stops the tool and names the file. Returns the new tip, or the old one when
+ * nothing was due or the regeneration changed nothing.
+ */
+function regenerateGenerated(baseSha, tip) {
+    if (generated.length === 0) return tip
+    const changed = new Set(git(['diff', '--name-only', baseSha, tip]).out.split('\n').filter(Boolean))
+    for (const file of takenOurs) changed.add(file)
+    const due = generated.filter((one) => changed.has(one.file))
+    if (due.length === 0) return tip
+    git(['checkout', '--quiet', '--detach', tip])
+    const run = (what, one, command) => {
+        process.stdout.write(`merge-batch: ${what} ${one.file}: ${command}\n`)
+        const done = spawnSync(command, { cwd: seat, shell: true, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 })
+        if (done.status !== 0) {
+            const tail = `${done.stdout || ''}${done.stderr || ''}`.trim().split('\n').slice(-5).join('\n')
+            fail(2, `${what} of ${one.file} failed (exit ${done.status ?? -1}): ${command}\n${tail}\nnothing was read or pushed`)
+        }
+    }
+    for (const one of due) run('regenerate', one, one.regenerate)
+    git(['add', '-A', '--', ...due.map((one) => one.file)])
+    let result = tip
+    if (git(['diff', '--cached', '--quiet'], { allowFailure: true }).code !== 0) {
+        const title = 'generated files regenerated on the merged tree'
+        const body = `${title}\n\n${due.map((one) => `- ${one.file}: ${one.regenerate}`).join('\n')}\n`
+        const file = path.join(os.tmpdir(), `merge-batch-${process.pid}.msg`)
+        try {
+            fs.writeFileSync(file, body)
+            git(['commit', '--quiet', '-F', file])
+            const side = head()
+            fs.writeFileSync(file, `${title}\n\nLane-Reading: ${title}; each file regenerated by its own command and then checked\n`)
+            const tree = git(['rev-parse', `${side}^{tree}`]).out
+            result = git(['commit-tree', tree, '-p', tip, '-p', side, '-F', file]).out
+        } finally {
+            fs.rmSync(file, { force: true })
+        }
+        git(['checkout', '--quiet', '--detach', result])
+    }
+    for (const one of due) run('check', one, one.check)
+    return result
+}
+
+/**
+ * Stop the batch when a lane's added files are missing from the merged result. A lane's added files
+ * are those in `git diff --diff-filter=A <fork>...<lane>`, where the fork is the newest commit on the
+ * first-parent line of the integration tip the batch started from that the lane descends from. That is
+ * the merge base of the two for a lane never merged before; for a lane whose merge was reverted on the
+ * line it is the commit before that merge, so the files the reverted merge added still count as the
+ * lane's (the plain merge base would be the lane's earlier tip, and those files would count as already
+ * there). A file missing from the result is accepted only when the
+ * merge of a later lane in the batch deletes it, and that lane is named in the output. Anything else
+ * ends the tool before it builds or pushes.
+ */
+function checkAddedFilesPresent(baseSha, merged, laneShas) {
+    const tip = merged[merged.length - 1].sha
+    const line = git(['rev-list', '--first-parent', baseSha]).out.split('\n').filter(Boolean)
+    // Along the line, the commits the lane descends from form a suffix (older ones): find where it starts.
+    const forkOf = (laneSha) => {
+        const descends = (sha) => git(['merge-base', '--is-ancestor', sha, laneSha], { allowFailure: true }).code === 0
+        let low = 0
+        let high = line.length
+        while (low < high) {
+            const mid = (low + high) >> 1
+            if (descends(line[mid])) high = mid
+            else low = mid + 1
+        }
+        return low < line.length ? line[low] : git(['merge-base', baseSha, laneSha]).out
+    }
+    const deletedBy = (index, file) => {
+        for (let later = index + 1; later < merged.length; later += 1) {
+            const gone = git(['diff', '--name-only', '--diff-filter=D', `${merged[later].sha}^1`, merged[later].sha]).out.split('\n')
+            if (gone.includes(file)) return merged[later].lane.branch
+        }
+        return null
+    }
+    const problems = []
+    merged.forEach((one, index) => {
+        const added = git(['diff', '--name-only', '--diff-filter=A', `${forkOf(laneShas.get(one.lane))}...${laneShas.get(one.lane)}`]).out.split('\n').filter(Boolean)
+        const missing = []
+        for (const file of added) {
+            if (git(['cat-file', '-e', `${tip}:${file}`], { allowFailure: true }).code === 0) continue
+            const by = deletedBy(index, file)
+            if (by) process.stdout.write(`merge-batch: ${file}, added by ${one.lane.branch}, is deleted on purpose by ${by}\n`)
+            else missing.push(file)
+        }
+        if (missing.length > 0) problems.push(`  ${one.lane.branch}: ${missing.join(', ')}`)
+    })
+    if (problems.length > 0) {
+        fail(
+            2,
+            `files a lane adds are missing from the merged result, and no later lane of the batch deletes them:\n${problems.join('\n')}\n` +
+                'likely cause: an earlier merge of that lane was reverted on the seat branch (git keeps the files that merge added as deleted when the lane is merged again), or a conflict was resolved by taking the other side; nothing was built or pushed',
+        )
+    }
+}
 
 /**
  * The holder record camel-remote leaves in the seat when it exits 4 (`test/results/log/<run>/HELD`):
@@ -345,6 +519,33 @@ function touchedPlans(baseSha) {
 }
 
 /**
+ * The back ends the batch's reading keeps: the seat's own answer (`--changed --list-backends`), asked
+ * against the same base as the plans. Null when the selection file sets no limit, which reads every
+ * back end. A selector that cannot answer is no answer, as for the plans.
+ */
+function touchedBackends(baseSha) {
+    const script = path.join(seat, 'scripts', 'test.js')
+    const run = spawnSync(process.execPath, [script, '--changed', '--list-backends'], {
+        cwd: seat,
+        encoding: 'utf8',
+        env: { ...process.env, CAMEL_TEST_BASE: baseSha },
+        maxBuffer: 64 * 1024 * 1024,
+    })
+    if (run.error || run.status !== 0) {
+        const why = run.error ? run.error.message : `exit ${run.status}: ${(run.stdout + run.stderr).trim().split('\n').slice(-3).join(' | ')}`
+        fail(2, `the back ends the batch touched could not be selected (${why}); nothing was pushed`)
+    }
+    const names = []
+    for (const raw of (run.stdout || '').split(/\r?\n/)) {
+        const line = raw.trim()
+        if (!line || line.startsWith('[')) continue
+        if (line.startsWith('(')) return null
+        names.push(line)
+    }
+    return [...new Set(names)]
+}
+
+/**
  * The red table of the newest promotion that published develop, in the seat's tree, or null when there
  * is none. A promotion that found new reds still writes its table, and that table lists those reds:
  * comparing with it would accept them as known. So a table counts only beside a record of the same
@@ -410,23 +611,21 @@ function readSummary(file) {
 }
 
 /**
- * Step 5: run the plans the batch touched on the built tip and compare the reds with the newest
- * promotion. Returns `{ skipped }` when the batch does not reach the build, otherwise the reds that
- * are new. The record the hook asks for is written only when there are none.
+ * Step 5: run what the batch touched on the built tip and compare the reds with the newest
+ * promotion. Returns `{ skipped }` when the batch reaches nothing a reading depends on, otherwise the
+ * reds that are new. The record the hook asks for is written only when there are none.
  */
 function readTip(args, baseSha, tip) {
     const files = git(['diff', '--name-only', baseSha, tip]).out.split('\n').filter(Boolean)
-    // What is read follows what changed. A change the build reads can change the answer of any case
-    // (a compiler file maps to the plans that name it, but what it prints reaches plans nobody
-    // mapped), so the whole fast layer is read; so is a change to what builds the program or runs the
-    // plans (reachesMachinery). A change to cases, plans or pages without either is read through the
-    // plans the selector maps it to. A batch that changes none of them is not read.
-    const code = reachesBuild(files) || reachesMachinery(files)
-    const cases = reachesCases(files)
-    if (!code && !cases) {
+    // A batch is read through the plans the selector maps it to, and the back ends the selection file
+    // names for it, whether it changes the build's inputs or only cases and pages. What that leaves
+    // unread is the promotion's: it reads the whole layer on every back end. `--whole` asks for that
+    // reading here. A batch that changes none of the paths a reading depends on is not read.
+    if (!reachesBuild(files) && !reachesMachinery(files) && !reachesCases(files)) {
         process.stdout.write('merge-batch: the batch changes no path the build or a plan reads; no plan is run and no reading record is written\n')
         return { skipped: true, newReds: [] }
     }
+    const whole = args.whole
     const common = path.resolve(seat, git(['rev-parse', '--git-common-dir']).out)
     const recordFile = path.join(common, 'camel-read', tip)
     // A record of an earlier reading of this commit does not speak for this one.
@@ -436,11 +635,12 @@ function readTip(args, baseSha, tip) {
     if (!baseline) fail(2, 'no promotion red table (internal/reports/*-promotion-<n>-reds.tsv) was found to compare with; nothing was pushed')
     const known = parseRedTable(fs.readFileSync(baseline.file, 'utf8'))
 
-    const plans = code ? ['test/plans'] : touchedPlans(baseSha)
+    const plans = whole ? ['test/plans'] : touchedPlans(baseSha)
+    const backends = touchedBackends(baseSha)
     process.stdout.write(
-        code
-            ? 'merge-batch: reading the whole fast layer (test/plans): the batch changes a path the build reads\n'
-            : `merge-batch: reading ${plans.length} touched plan(s): ${plans.join(', ') || '(none)'}\n`,
+        whole
+            ? `merge-batch: reading the whole fast layer (test/plans); back ends: ${backends ? backends.join(', ') : 'all'}\n`
+            : `merge-batch: reading ${plans.length} touched plan(s): ${plans.join(', ') || '(none)'}; back ends: ${backends ? backends.join(', ') : 'all'}\n`,
     )
     let rows = []
     let summary = null
@@ -449,7 +649,7 @@ function readTip(args, baseSha, tip) {
     const summaryCopy = `${recordFile}.summary.json`
     fs.rmSync(summaryCopy, { force: true })
     if (plans.length > 0) {
-        const command = args.read.split('{seat}').join(seat).split('{plans}').join(plans.join(','))
+        const command = args.read.split('{seat}').join(seat).split('{plans}').join(plans.join(',')).split('{backends}').join(backends ? backends.join(',') : '')
         const started = Date.now()
         const run = runLimitedSync(command, { cwd: seat, shell: true, timeoutMs: readTimeout * 1000 })
         process.stdout.write(
@@ -492,7 +692,9 @@ function readTip(args, baseSha, tip) {
     fs.writeFileSync(
         recordFile,
         [
+            `scope=${whole ? 'whole' : 'selected'}`,
             `plans=${plans.join(',')}`,
+            ...(backends ? [`backends=${backends.join(',')}`] : []),
             `reds=${reds.length}`,
             `baseline=${baseline.name}`,
             `tier=${BASELINE_TIER}`,
@@ -502,7 +704,7 @@ function readTip(args, baseSha, tip) {
         ].join('\n'),
     )
     // Only a reading of the whole layer can stand in for a promotion's own; touched plans cannot.
-    if (code && rows.length > 0) fs.copyFileSync(summary, summaryCopy)
+    if (whole && rows.length > 0) fs.copyFileSync(summary, summaryCopy)
     return { skipped: false, newReds, plans, reds: reds.length, baseline: baseline.name }
 }
 
@@ -525,6 +727,7 @@ function main() {
     const baseSha = git(['rev-parse', '--verify', `${args.stackOn ?? args.base}^{commit}`]).out
     git(['checkout', '--quiet', '--detach', baseSha])
 
+    generated = readGeneratedList()
     const skipped = []
     const merged = [] // { lane, sha } in merge order; the chain the build search runs over
     // A lane given as <branch>@<commit> is merged at that commit: the reading was taken there, and a
@@ -598,6 +801,7 @@ function main() {
         }
     }
     mergeAll(resolved, '')
+    if (merged.length > 0) checkAddedFilesPresent(baseSha, merged, new Map(resolved.map((one) => [one.lane, one.sha])))
 
     let buildSeconds = 0
     let builds = 0
@@ -653,8 +857,19 @@ function main() {
         }
     }
 
-    const tip = merged.length ? merged[merged.length - 1].sha : baseSha
+    let tip = merged.length ? merged[merged.length - 1].sha : baseSha
     git(['checkout', '--quiet', '--detach', tip])
+    if (merged.length > 0) {
+        const built = tip
+        tip = regenerateGenerated(baseSha, tip)
+        if (tip !== built) {
+            // The commit changes only generated files, which the build does not read, so the record
+            // of the build of `built` speaks for it.
+            const common = path.resolve(seat, git(['rev-parse', '--git-common-dir']).out)
+            const from = path.join(common, 'camel-built', built)
+            if (fs.existsSync(from)) fs.writeFileSync(path.join(common, 'camel-built', tip), `${fs.readFileSync(from, 'utf8').replace(/\n*$/, '\n')}carried-from=${built}\n`)
+        }
+    }
 
     const reading = merged.length > 0 ? readTip(args, baseSha, tip) : { skipped: true, newReds: [] }
     const held = reading.newReds.length > 0

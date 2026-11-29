@@ -7,6 +7,9 @@ tags = ["feat", "modules", "json", "gc"]
 # definite type whose content describes itself, looked into with the accessors of the json
 # module, and traced by both collectors through the types its kinds fix.
 
+# The entries that run under `--gc-stress` or `--gc-check` are in the slow layer: they guard that no raw
+# pointer is held across a safepoint while the collector moves objects.
+
 [[tests]]
 name = "json.value.nvm"
 desc = "decode gives a Json! (an error value for text that is not JSON, design principles 11.2); kind, get (by key and by index, chained over Json?), the as_ accessors, decode_as of a Json and of a shape with a Json member, encode and printing (nvm)."
@@ -31,6 +34,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "json.value.jit"
+tier = "slow"
 desc = "decode gives a Json! (an error value for text that is not JSON, design principles 11.2); kind, get (by key and by index, chained over Json?), the as_ accessors, decode_as of a Json and of a shape with a Json member, encode and printing (jit)."
 kind = "behavior"
 case = "../../../cases/modules/std/json/json_value.cml"
@@ -42,6 +46,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "json.value.prl"
+tier = "slow"
 desc = "decode gives a Json! (an error value for text that is not JSON, design principles 11.2); kind, get (by key and by index, chained over Json?), the as_ accessors, decode_as of a Json and of a shape with a Json member, encode and printing (prl)."
 kind = "behavior"
 case = "../../../cases/modules/std/json/json_value.cml"
@@ -101,6 +106,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "json.gc.poison.nvm"
+tier = "slow"
 desc = "A Json kept across allocation in a frame slot, through a function and in an array of Json is traced (safepoint poisoning; nvm). As an `any` it was not."
 kind = "behavior"
 case = "../../../cases/modules/std/json/json_gc.cml"
@@ -135,6 +141,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "json.gc.forced_major.fvm"
+tier = "slow"
 desc = "A Json kept across allocation in a frame slot, through a function and in an array of Json is traced (mark-sweep, a major collection at every safepoint; fvm). As an `any` it was not."
 kind = "behavior"
 case = "../../../cases/modules/std/json/json_gc.cml"
@@ -146,6 +153,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "json.gc.forced_minor.fvm"
+tier = "slow"
 desc = "A Json kept across allocation in a frame slot, through a function and in an array of Json is traced (generational, a minor collection at every safepoint, everything promoted at once (the write-barrier check of docs/technical/36, section 6); fvm). As an `any` it was not."
 kind = "behavior"
 case = "../../../cases/modules/std/json/json_gc.cml"
@@ -157,6 +165,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "json.gc.poison.fvm"
+tier = "slow"
 desc = "A Json kept across allocation in a frame slot, through a function and in an array of Json is traced (safepoint poisoning; fvm). As an `any` it was not."
 kind = "behavior"
 case = "../../../cases/modules/std/json/json_gc.cml"
@@ -180,6 +189,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "json.gc.generational.prl"
+tier = "slow"
 desc = "A Json kept across allocation in a frame slot, through a function and in an array of Json is traced (generational; prl). As an `any` it was not."
 kind = "behavior"
 case = "../../../cases/modules/std/json/json_gc.cml"
@@ -191,6 +201,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "json.gc.forced_major.prl"
+tier = "slow"
 desc = "A Json kept across allocation in a frame slot, through a function and in an array of Json is traced (mark-sweep, a major collection at every safepoint; prl). As an `any` it was not."
 kind = "behavior"
 case = "../../../cases/modules/std/json/json_gc.cml"
@@ -202,6 +213,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "json.gc.forced_minor.prl"
+tier = "slow"
 desc = "A Json kept across allocation in a frame slot, through a function and in an array of Json is traced (generational, a minor collection at every safepoint, everything promoted at once (the write-barrier check of docs/technical/36, section 6); prl). As an `any` it was not."
 kind = "behavior"
 case = "../../../cases/modules/std/json/json_gc.cml"
@@ -213,6 +225,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "json.gc.poison.prl"
+tier = "slow"
 desc = "A Json kept across allocation in a frame slot, through a function and in an array of Json is traced (safepoint poisoning; prl). As an `any` it was not."
 kind = "behavior"
 case = "../../../cases/modules/std/json/json_gc.cml"
@@ -247,6 +260,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "json.gc_macro.forced_major.nvm"
+tier = "slow"
 desc = "A Json computed by std::macro is a constant in the static area of main and is traced there (mark-sweep, a major collection at every safepoint; nvm). As an `any` constant it was not."
 kind = "behavior"
 case = "../../../cases/modules/std/json/json_gc_macro.cml"
@@ -258,6 +272,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "json.gc_macro.forced_minor.nvm"
+tier = "slow"
 desc = "A Json computed by std::macro is a constant in the static area of main and is traced there (generational, a minor collection at every safepoint, everything promoted at once (the write-barrier check of docs/technical/36, section 6); nvm). As an `any` constant it was not."
 kind = "behavior"
 case = "../../../cases/modules/std/json/json_gc_macro.cml"
@@ -304,6 +319,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "json.gc_macro.forced_major.fvm"
+tier = "slow"
 desc = "A Json computed by std::macro is a constant in the static area of main and is traced there (mark-sweep, a major collection at every safepoint; fvm). As an `any` constant it was not."
 kind = "behavior"
 case = "../../../cases/modules/std/json/json_gc_macro.cml"
@@ -315,6 +331,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "json.gc_macro.forced_minor.fvm"
+tier = "slow"
 desc = "A Json computed by std::macro is a constant in the static area of main and is traced there (generational, a minor collection at every safepoint, everything promoted at once (the write-barrier check of docs/technical/36, section 6); fvm). As an `any` constant it was not."
 kind = "behavior"
 case = "../../../cases/modules/std/json/json_gc_macro.cml"
@@ -326,6 +343,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "json.gc_macro.poison.fvm"
+tier = "slow"
 desc = "A Json computed by std::macro is a constant in the static area of main and is traced there (safepoint poisoning; fvm). As an `any` constant it was not."
 kind = "behavior"
 case = "../../../cases/modules/std/json/json_gc_macro.cml"
@@ -387,7 +405,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 verify_script = """
 ({ input, assert }) => {
 const stderr = input.stderr
-const want = "[Warn]: This constant expression faults whenever it is evaluated (OperandTypeUnsupported: 'json::kind' does not support a value of type 'Json holding no document (the slot of a `Json!` that failed)'; it takes a Json that holds a document.); it is not folded."
+const want = "[Warn]: This constant expression faults whenever it is evaluated (InvalidArgument: Invalid argument of 'json::kind': a Json holding no document (the slot of a `Json!` that failed).); it is not folded."
 assert(stderr.includes(want), `the warning does not name the kind and the kind it takes: ${stderr}`)
 const at = /json_kind_no_document[.]cml:([0-9]+):([0-9]+): .Warn/.exec(stderr)
 assert(at, `the warning has no position: ${stderr}`)
@@ -414,13 +432,13 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 verify_script = """
 ({ input, assert }) => {
 const stderr = input.stderr
-const want = "[Warn]: This constant expression faults whenever it is evaluated (OperandTypeUnsupported: 'json::decode_as' does not support a value of type 'Json holding no document (the slot of a `Json!` that failed)'; it takes a Json that holds a document, or a text.); it is not folded."
+const want = "[Warn]: This constant expression faults whenever it is evaluated (InvalidArgument: Invalid argument of 'json::decode_as': a Json holding no document (the slot of a `Json!` that failed).); it is not folded."
 assert(stderr.includes(want), `the warning does not name the document and the document it takes: ${stderr}`)
 const at = /json_decode_as_no_document[.]cml:([0-9]+):([0-9]+): .Warn/.exec(stderr)
 assert(at, `the warning has no position: ${stderr}`)
 assert(at[1] + ':' + at[2] === '14:35', `warned at ${at[1]}:${at[2]}, not where decode_as(v) stands`)
 assert(stderr.includes('name=RuntimeDiag::ConstantExpressionFaults, code=0x04100015'), `the warning is not the constant-expression one: ${stderr}`)
-assert(stderr.includes('OperandTypeUnsupported:'), `the fault is not the operand-type one: ${stderr}`)
+assert(stderr.includes('InvalidArgument:'), `the fault is not the argument one: ${stderr}`)
 assert(input.normalized.stdout.trim() === 'error', `the run printed: ${input.normalized.stdout}`)
 }
 """

@@ -1026,7 +1026,12 @@ gc_node_ref_t expandRuleRightSide(
         return true;
     };
     std::unordered_map<gc_node_ref_t, gc_node_ref_t> bound;
-    for (size_t i = 0; i < capturePorts.size(); ++i) {
+    // The bound is the captures the rule declares, and the index into `right.captures` uses that
+    // same count: the body's closure list can be longer than the values the left side bound, since
+    // a construction the right side writes is a call named through a function value and that value
+    // is a closure node too. Those are not captured values of the rule, so they take no binding
+    // here -- and a longer list used as this bound indexes past the declared captures.
+    for (size_t i = 0; i < right.captures.size(); ++i) {
         const auto at = std::find(rhsPorts.begin(), rhsPorts.end(), right.captures[i]);
         if (at == rhsPorts.end()) {
             why = "a value the rule's right side captures is not one of its parameters";

@@ -32,6 +32,7 @@ expect_stdout_contains = ["test::declared cost=10 (given) flag=true (given) decl
 
 [[tests]]
 name = "declared.default_absent"
+tier = "slow"
 desc = "A function parameter has no default, so leaving it out is a missing value at the call and nothing runs: the other parameter's default needs no word, and the function one always does."
 args = ["-I", ".", "${case}", "test::declared flag=true", "std::nvm"]
 expect_exit = 1
@@ -41,6 +42,7 @@ expect_output_not_contains = ["camel-ran-marker"]
 
 [[tests]]
 name = "declared.names_the_module_path"
+tier = "slow"
 desc = "The word names a module by its whole path, so the library this word looks for is `std.cost`: `std::cost::default` is `default` of the module `std.cost` (the file `std/cost.cml`), and the diagnostic says that library is not there. Read at the first `::` the word would name a function `cost::default` of the module `std`, which is a different module and a different complaint."
 args = ["-I", ".", "${case}", "test::declared cost=std::cost::default flag=true", "std::nvm"]
 expect_exit = 1
@@ -50,6 +52,7 @@ expect_output_not_contains = ["camel-ran-marker"]
 
 [[tests]]
 name = "declared.no_module"
+tier = "slow"
 desc = "A word that names no function is refused at the call, in the word's own column: the parameter takes `<module>::<function>`, and `twice` is neither."
 args = ["-I", ".", "${case}", "test::declared cost=twice flag=true", "std::nvm"]
 expect_exit = 1
@@ -59,6 +62,7 @@ expect_output_not_contains = ["camel-ran-marker"]
 
 [[tests]]
 name = "declared.no_such_function"
+tier = "slow"
 desc = "A library that is there and has no such function is a diagnostic of the call, with the library's own reason, and nothing runs."
 args = ["-I", ".", "${case}", "test::declared cost=lib::nope flag=true", "std::nvm"]
 expect_exit = 1
@@ -68,6 +72,7 @@ expect_output_not_contains = ["camel-ran-marker"]
 
 [[tests]]
 name = "camel_pass.function_value"
+tier = "slow"
 desc = "The other entry: a pass written in Camel declares the parameter in its own `with` list, and the pipeline hands the pass the function value, which the pass calls. The pass prints what the function gave (10) before the program prints its marker."
 args = ["-I", ".", "${case}", "cmlpass::show cost=lib::twice", "std::nvm"]
 expect_exit = 0
@@ -75,6 +80,7 @@ expect_stdout_starts_with = "10\ncamel-ran-marker\n"
 
 [[tests]]
 name = "camel_pass.required"
+tier = "slow"
 desc = "The Camel pass declares the function parameter, so the pipeline knows it is required: it is listed and a call that leaves it out is refused before the pass is built."
 args = ["-I", ".", "${case}", "cmlpass::show", "std::nvm"]
 expect_exit = 1

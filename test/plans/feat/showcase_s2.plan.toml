@@ -1,6 +1,6 @@
 id = "showcase_s2_first_step_gradient"
 order = 918
-tier = "fast"
+tier = "slow"
 tags = ["feat", "showcase", "s2", "vjp", "autodiff", "gradient"]
 
 # S2 is one end-to-end training example written with the library's own derivative

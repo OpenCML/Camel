@@ -294,6 +294,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "si_as_fails_jit"
+tier = "slow"
 desc = "A conversion that fails when it runs names the declared type, the shape the tensor has, and the position of the conversion (under std::jit)."
 kind = "behavior"
 case = "../../../../cases/modules/tensor/shape_inference/as_fails.cml"
@@ -305,6 +306,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "si_as_fails_prl"
+tier = "slow"
 desc = "A conversion that fails when it runs names the declared type, the shape the tensor has, and the position of the conversion (under std::prl)."
 kind = "behavior"
 case = "../../../../cases/modules/tensor/shape_inference/as_fails.cml"

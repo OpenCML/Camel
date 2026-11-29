@@ -80,6 +80,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "unused_arm_exit.werror"
+tier = "slow"
 desc = "-Werror=ExitInUnusedBranch makes it an error and the program does not run."
 kind = "behavior"
 case = "../../../cases/compile/branch_exit/unused_arm_exit.cml"

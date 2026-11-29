@@ -35,6 +35,7 @@ expect_stdout_exact = "2\n4\n4\n"
 
 [[tests]]
 name = "root.own_values_prl"
+tier = "slow"
 desc = "The same on the parallel scheduler."
 kind = "behavior"
 case = "../../../cases/compile/module_root/own_values.cml"
@@ -71,6 +72,7 @@ expect_stdout_exact = "11 61 11\n21 [11, 12] [15]\n"
 
 [[tests]]
 name = "root.lib_uses_simplify"
+tier = "slow"
 desc = "The same after the macro evaluator and the simplifier."
 kind = "behavior"
 case = "../../../cases/compile/module_root/lib_uses.cml"
@@ -147,6 +149,7 @@ expect_stdout_exact = "geometry: making the unit vector\nmain starts\n3.14159 12
 
 [[tests]]
 name = "root.values_simplify"
+tier = "slow"
 desc = "The same after the macro evaluator and the simplifier, which fold the constant values."
 kind = "behavior"
 case = "../../../cases/compile/module_root/values.cml"

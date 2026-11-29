@@ -1,6 +1,6 @@
 id = "tools.install_runtime"
 order = 940
-tier = "fast"
+tier = "slow"
 tags = ["feat", "tools", "install", "runtime"]
 desc = "An install whose C++ runtime is too old says which version it needs, which copy provided too little and where to put a newer one -- two lines and exit 1, instead of the loader's own pile of `version `GLIBCXX_x.y.z' not found` -- and the ordinary install still starts through the launcher."
 

@@ -37,6 +37,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "multi_pattern.jit"
+tier = "slow"
 desc = "`case a | b => body` enters the body when any pattern matches (only the first used to be read); a wildcard among the alternatives makes the case the default (jit)."
 kind = "behavior"
 case = "../../../cases/linear/match/multi_pattern.cml"
@@ -53,6 +54,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "multi_pattern.inline_jit"
+tier = "slow"
 desc = "`case a | b => body` enters the body when any pattern matches (only the first used to be read); a wildcard among the alternatives makes the case the default (inline_jit)."
 kind = "behavior"
 case = "../../../cases/linear/match/multi_pattern.cml"
@@ -69,6 +71,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "multi_pattern.prl"
+tier = "slow"
 desc = "`case a | b => body` enters the body when any pattern matches (only the first used to be read); a wildcard among the alternatives makes the case the default (prl)."
 kind = "behavior"
 case = "../../../cases/linear/match/multi_pattern.cml"
@@ -85,6 +88,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "multi_pattern.tf"
+tier = "slow"
 desc = "`case a | b => body` enters the body when any pattern matches (only the first used to be read); a wildcard among the alternatives makes the case the default (tf)."
 kind = "behavior"
 case = "../../../cases/linear/match/multi_pattern.cml"
@@ -165,6 +169,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "wildcard_first.jit"
+tier = "slow"
 desc = "Nothing after the wildcard case is reachable: the case after it used to be entered for every value that matched no pattern (jit)."
 kind = "behavior"
 case = "../../../cases/linear/match/wildcard_first.cml"
@@ -181,6 +186,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "let_multi_binding.jit"
+tier = "slow"
 desc = "`let a, b = 1, 2` and `var c, d = 3, 4` bind every name; only the last used to be bound (jit)."
 kind = "behavior"
 case = "../../../cases/linear/match/let_multi_binding.cml"
@@ -197,6 +203,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "wildcard_first.inline_jit"
+tier = "slow"
 desc = "Nothing after the wildcard case is reachable: the case after it used to be entered for every value that matched no pattern (inline_jit)."
 kind = "behavior"
 case = "../../../cases/linear/match/wildcard_first.cml"
@@ -213,6 +220,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "let_multi_binding.inline_jit"
+tier = "slow"
 desc = "`let a, b = 1, 2` and `var c, d = 3, 4` bind every name; only the last used to be bound (inline_jit)."
 kind = "behavior"
 case = "../../../cases/linear/match/let_multi_binding.cml"
@@ -229,6 +237,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "wildcard_first.prl"
+tier = "slow"
 desc = "Nothing after the wildcard case is reachable: the case after it used to be entered for every value that matched no pattern (prl)."
 kind = "behavior"
 case = "../../../cases/linear/match/wildcard_first.cml"
@@ -245,6 +254,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "let_multi_binding.prl"
+tier = "slow"
 desc = "`let a, b = 1, 2` and `var c, d = 3, 4` bind every name; only the last used to be bound (prl)."
 kind = "behavior"
 case = "../../../cases/linear/match/let_multi_binding.cml"
@@ -261,6 +271,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "wildcard_first.tf"
+tier = "slow"
 desc = "Nothing after the wildcard case is reachable: the case after it used to be entered for every value that matched no pattern (tf)."
 kind = "behavior"
 case = "../../../cases/linear/match/wildcard_first.cml"
@@ -277,6 +288,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "let_multi_binding.tf"
+tier = "slow"
 desc = "`let a, b = 1, 2` and `var c, d = 3, 4` bind every name; only the last used to be bound (tf)."
 kind = "behavior"
 case = "../../../cases/linear/match/let_multi_binding.cml"

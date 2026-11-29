@@ -55,6 +55,7 @@ all(71, 'test.level=5')              // its block: the inner value
 
 [[tests]]
 name = "grants.inline"
+tier = "slow"
 desc = "std::cxx::inline keeps each node's own attributes: the inlined body of plain has none in its decorated caller, the inlined lambda keeps its flags."
 kind = "behavior"
 case = "../../../cases/compile/decorators/grants.cml"
@@ -98,6 +99,7 @@ assert(muls.filter((l) => l.includes('attrs="test.flags={1}"')).length === 1, 't
 
 [[tests]]
 name = "cse.result"
+tier = "slow"
 desc = "The program after std::cxx::cse prints the same result."
 kind = "behavior"
 case = "../../../cases/compile/decorators/cse.cml"
@@ -136,6 +138,7 @@ expect_output_contains = ["NoMatchingFunction", "block_mismatch.cml:13:"]
 
 [[tests]]
 name = "test_module_exported"
+tier = "slow"
 desc = "test_attrs always exports its decorators; the module is imported by name like any other."
 kind = "behavior"
 case = "../../../cases/compile/decorators/cse.cml"

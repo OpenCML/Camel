@@ -5,6 +5,9 @@ tags = ["feat", "modules", "graph"]
 
 # The graph module: a program as a value.
 
+# The entries that run under `--gc-stress` or `--gc-check` are in the slow layer: they guard that no raw
+# pointer is held across a safepoint while the collector moves objects.
+
 [[tests]]
 name = "types_and_node_kind"
 desc = "The graph a function names is the graph it belongs to, read twice by two routes and compared; `nodes` answers the same node twice, and `id` gives the positions in `nodes`. The creation number is a counter -- a graph is created with the number the counter holds, and a change that builds more graphs earlier moves every number after it -- so the case reads the order of two graphs created one after the other and never a number: `creation_id` of `later` is greater than `creation_id` of `main` (agents/refactor.md: a test does not measure a count that changes for reasons unrelated to the reading). The node kind prints as its own name."
@@ -121,6 +124,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "camel_function_that_is_not_a_pass_is_refused"
+tier = "slow"
 desc = "An exported function of another signature is not a pass; the diagnostic says what a pass is."
 kind = "negative"
 case = "../../../cases/modules/graph_pass/tiny.cml"
@@ -131,6 +135,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "unknown_camel_pass"
+tier = "slow"
 desc = "A module that exports no such function names itself and the passes it does provide , instead of leaving the pass unknown."
 kind = "negative"
 case = "../../../cases/modules/graph_pass/tiny.cml"
@@ -147,6 +152,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "camel_pass_reads_module_level_values"
+tier = "slow"
 desc = "A pass reads module-level values of its module: a literal, an expression of them, the result of a call and a value a helper reads."
 kind = "behavior"
 case = "../../../cases/modules/graph_pass/tiny.cml"
@@ -157,6 +163,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "camel_pass_module_level_values_run_each_time"
+tier = "slow"
 desc = "The same pass twice: each run computes the module-level values of its program before the pass body."
 kind = "behavior"
 case = "../../../cases/modules/graph_pass/tiny.cml"
@@ -167,6 +174,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "camel_pass_reads_values_computed_from_a_c_module"
+tier = "slow"
 desc = "A pass reads a value imported from a module written in C++ (pi) and values computed from it and from an imported function at the module's top level."
 kind = "behavior"
 case = "../../../cases/modules/graph_pass/tiny.cml"
@@ -177,6 +185,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "camel_pass_module_importing_a_camel_module"
+tier = "slow"
 desc = "A pass module may import a library written in Camel: the imported function is declared and built by the pass program's builder and runs ."
 kind = "behavior"
 case = "../../../cases/modules/graph_pass/tiny.cml"
@@ -187,6 +196,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "camel_pass_reads_a_value_imported_from_a_camel_library"
+tier = "slow"
 desc = "A pass reads a value imported from a library written in Camel, and a top-level value built from it and from a call into that library (the definition-library property)."
 kind = "behavior"
 case = "../../../cases/modules/graph_pass/tiny.cml"
@@ -197,6 +207,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "camel_pass_reads_the_handover_reproduction"
+tier = "slow"
 desc = "The reproduction program: a module-level literal (`two = 2`) and a module-level value computed by a call (`twelve = two + ten()`), read by the pass."
 kind = "behavior"
 case = "../../../cases/modules/graph_pass/tiny.cml"
@@ -241,6 +252,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "txn_invalid_edit_is_refused_at_commit"
+tier = "slow"
 desc = "A string put where an int is passed: the commit names the graph, the node and the broken edge."
 kind = "negative"
 case = "../../../cases/modules/graph_pass/edits.cml"
@@ -255,6 +267,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "txn_two_commits_are_two_values"
+tier = "slow"
 desc = "Two transactions edit one graph of the same Program; each commit makes a Program of its own (design principles 9.1), so the second succeeds too."
 kind = "behavior"
 case = "../../../cases/modules/graph_pass/edits.cml"
@@ -265,6 +278,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "txn_erase_of_a_read_value_is_a_fault"
+tier = "slow"
 desc = "Erasing a node whose value is read is refused, naming the operator."
 kind = "negative"
 case = "../../../cases/modules/graph_pass/edits.cml"
@@ -275,6 +289,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "txn_abort"
+tier = "slow"
 desc = "An aborted transaction changes nothing."
 kind = "behavior"
 case = "../../../cases/modules/graph_pass/edits.cml"
@@ -311,6 +326,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "neutral_elements_program_still_runs"
+tier = "slow"
 desc = "The program after the Camel pass computes what it did."
 kind = "behavior"
 case = "../../../cases/modules/graph_pass/neutral_target.cml"
@@ -376,6 +392,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "neutral_identities_execution"
+tier = "slow"
 desc = "The five identities keep the value, including at the type's upper bound, on every back end."
 kind = "behavior"
 case = "../../../cases/modules/graph_pass/neutral_identities.cml"
@@ -442,6 +459,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "neutral_mode_keeps_the_named_node"
+tier = "slow"
 desc = "neutral_only=true leaves x+0 when that add is the graph's return node."
 kind = "behavior"
 case = "../../../cases/modules/graph_pass/neutral_target.cml"
@@ -461,6 +479,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "the_rule_engine_retargets_the_named_node"
+tier = "slow"
 desc = "rules::simplify rewrites the same add and moves the graph's return to the port: the rule engine's job is the handover, not the refusal the C++ pass's isReplaceable applies (this is the engine's job, not a rule condition)."
 kind = "behavior"
 case = "../../../cases/modules/graph_pass/neutral_target.cml"
@@ -505,6 +524,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "unused_values_program_still_runs"
+tier = "slow"
 desc = "The program after the Camel pass computes what it did."
 kind = "behavior"
 case = "../../../cases/modules/graph_pass/unused_target.cml"
@@ -566,6 +586,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "neutral_elements_with_var_still_runs"
+tier = "slow"
 desc = "The program after the Camel pass prints what it did."
 kind = "behavior"
 case = "../../../cases/modules/graph_pass/neutral_var_target.cml"
@@ -579,6 +600,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "pass_module_imports_a_camel_library"
+tier = "slow"
 desc = "imports::count uses array::flat_map on a local array; the Camel library is built with the pass module."
 kind = "behavior"
 case = "../../../cases/modules/graph_pass/tiny.cml"
@@ -592,6 +614,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "pass_module_calls_a_monomorphic_camel_function"
+tier = "slow"
 desc = "monomorphic::show calls libvals::nine and libvals::addOne directly; both return their values."
 kind = "behavior"
 case = "../../../cases/modules/graph_pass/tiny.cml"
@@ -633,6 +656,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "pass_module_imports_a_camel_library_transitively"
+tier = "slow"
 desc = "chain::show calls chainlib::six, which calls innerlib::triple; both modules are built with the pass."
 kind = "behavior"
 case = "../../../cases/modules/graph_pass/tiny.cml"
@@ -647,6 +671,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "pass_module_that_does_not_compile"
+tier = "slow"
 desc = "unparsable_pass::run: the pass is InvalidPassParameter, the message names the pass and its library, and the parse error is a secondary location."
 kind = "negative"
 case = "../../../cases/modules/graph_pass/tiny.cml"
@@ -662,6 +687,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "pass_module_error_is_a_secondary_location"
+tier = "slow"
 desc = "The unparsable pass module's syntax diagnostic is a note with the module's file, line, column and source line; the outer message stays InvalidPassParameter."
 kind = "snapshot"
 case = "../../../cases/modules/graph_pass/tiny.cml"
@@ -764,6 +790,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "run_reports_a_failing_pass_library_as_invalid_pass_parameter"
+tier = "slow"
 desc = "A healthy program with an unparsable pass library on the pipeline reports InvalidPassParameter naming the library, with the parse error as a secondary location, and no bare SyntaxDiag of the library."
 kind = "negative"
 case = "../../../cases/modules/graph_pass/tiny.cml"
@@ -821,6 +848,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "run_compile_failure_counts_only_the_program_modules"
+tier = "slow"
 desc = "The text format of the same compile failure counts the program's two errors (`camel: 2 errors`), not a third from the pass library."
 kind = "negative"
 case = "../../../cases/modules/graph_pass/imports_unparsable.cml"
@@ -836,6 +864,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "run_json_compile_failure_report_excludes_the_pass_library"
+tier = "slow"
 desc = "Under --diag-format json the program's compile failure reports the program's modules only: the unrelated pass library's module and file do not appear."
 kind = "negative"
 case = "../../../cases/modules/graph_pass/imports_unparsable.cml"
@@ -852,6 +881,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "timeit_reports_a_failing_pass_library_as_invalid_pass_parameter"
+tier = "slow"
 desc = "`--timeit` on an unparsable pass library names the failed iteration, reports InvalidPassParameter with the library's parse error as a secondary location, and prints no bare SyntaxDiag, no elapsed time and no summary."
 kind = "negative"
 case = "../../../cases/modules/graph_pass/tiny.cml"
@@ -864,6 +894,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "timeit_json_reports_a_failing_pass_library_as_invalid_pass_parameter"
+tier = "slow"
 desc = "The JSON form of the same failed iteration carries the InvalidPassParameter diagnostic with the library's file and location, not the bare SyntaxDiag object, and no summary fields."
 kind = "negative"
 case = "../../../cases/modules/graph_pass/tiny.cml"
@@ -878,6 +909,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "camel_pass_parameters"
+tier = "slow"
 desc = "params::report reads string, int, f64, f32 and bool parameters, at a call site and in a closure."
 kind = "behavior"
 case = "../../../cases/modules/graph_pass/tiny.cml"
@@ -888,6 +920,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "camel_pass_parameter_missing"
+tier = "slow"
 desc = "A parameter without a source default is required; a missing one is a resolution error that names it."
 kind = "negative"
 case = "../../../cases/modules/graph_pass/tiny.cml"
@@ -900,6 +933,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "camel_pass_parameter_unknown"
+tier = "slow"
 desc = "A parameter the pass does not declare is a located diagnostic that lists the ones it takes."
 kind = "negative"
 case = "../../../cases/modules/graph_pass/tiny.cml"
@@ -914,6 +948,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "camel_pass_parameter_wrong_type"
+tier = "slow"
 desc = "A value of the wrong type names both types and the column in the specification."
 kind = "negative"
 case = "../../../cases/modules/graph_pass/tiny.cml"
@@ -941,6 +976,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "constant_folding_survives_a_safepoint"
+tier = "slow"
 desc = "The same pass with a collection forced at every safepoint while the new string constant is live."
 kind = "behavior"
 case = "../../../cases/modules/graph_pass/fold_target.cml"
@@ -965,6 +1001,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "constants_of_every_type_survive_a_safepoint"
+tier = "slow"
 desc = "The same pass with a collection forced at every safepoint while the four new values are live."
 kind = "behavior"
 case = "../../../cases/modules/graph_pass/typed_target.cml"
@@ -978,6 +1015,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "regions_of_a_program_without_regions"
+tier = "slow"
 desc = "Every node of a graph with the body only is in region 0, whose kind is Root."
 kind = "behavior"
 case = "../../../cases/modules/graph_pass/tiny.cml"

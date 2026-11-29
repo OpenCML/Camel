@@ -245,7 +245,7 @@ func count_words(words: string[]) => Map<string, int> {{
     return words->reduce<func (acc: Map<string, int>, w: string) => Map<string, int> {{ acc->put<w, (acc[w] ?? 0) + 1> }}, [] as Map<string, int>>
 }}
 
-func main() => int sync {{
+func main() sync {{
 """
 
 WORDS = ["", "a", "ab", "abc", "b", "B", "ba", "k1", "k10", "k2", "x", "xy", "z", "zz", "Z"]

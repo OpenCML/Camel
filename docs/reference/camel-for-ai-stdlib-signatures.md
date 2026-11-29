@@ -564,7 +564,7 @@ get_cwd: () => string!
 
 ```text
 decode: (text: string) => Json!
-kind: (j: Json) => string
+kind: (j: Json) => string panic
 is_null: (j: Json) => bool
 get: <key: string> (j: Json) => Json?
 get: <key: string> (j: Json?) => Json?
@@ -599,8 +599,8 @@ as_object: (j: Json?) => Map<string, Json>?
 as_object: (j: Json!) => Map<string, Json>!?
 as_object: (j: Json!?) => Map<string, Json>!?
 encode: <indent: int? = null> (value: T) => string panic when has_json_form::<T>()
-decode_as: (source: string) => T! when has_json_form::<T>()
-decode_as: (source: Json) => T! when has_json_form::<T>()
+decode_as: (source: string) => T! panic when has_json_form::<T>()
+decode_as: (source: Json) => T! panic when has_json_form::<T>()
 ```
 
 **`hash`** — import { ... } from hash — 2 name(s)
@@ -610,13 +610,16 @@ sha256: (data: Bytes) => string
 sha256: (text: string) => string
 ```
 
-**`state`** — import { ... } from state — 4 name(s)
+**`state`** — import { ... } from state — 7 name(s)
 
 ```text
 ref: (v: T) => Ref<T>
 get: (r: Ref<T>) => T uses r
 set: (r: Ref<T>, v: T) => T panic uses var r
-update: (r: Ref<T>, f: (x: T) => T pure) => T panic uses var r
+fetch_add: (r: Ref<T>, n: T) => T uses var r when is_supported_by_fetch_add::<T>()
+set_if_null: (r: Ref<T?>, v: T) => bool panic uses var r
+compare_and_set: (r: Ref<T>, expected: T, new: T) => bool uses var r when is_supported_yet_by_compare_and_set::<T>()
+update: (r: Ref<T>, f: (x: T) => T pure) => T
 ```
 
 **`re`** — import { ... } from re — 7 name(s)

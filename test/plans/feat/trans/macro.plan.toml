@@ -190,6 +190,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "failed_evaluation.without_macro"
+tier = "slow"
 desc = "Without std::macro the same macro function is an ordinary function: the program runs up to the failing call and stops there with the run-time error."
 kind = "behavior"
 case = "../../../cases/trans/macro/failed_evaluation.cml"

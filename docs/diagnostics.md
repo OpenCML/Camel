@@ -14,6 +14,8 @@ prints one entry.
   the part after `::`, ignoring case, `-` and `_`: `-Wno-ignored-side-effect`, `-Werror=IgnoredSideEffect`.
 - **Message, help.** The templates; `{0}`, `{1}`, ... are filled in by the report.
 - **Example.** A program of the test suite that raises the diagnostic, where one is small enough to show.
+  A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
+  or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
 335 diagnostics: 313 errors, 22 warnings. 14 carry a machine-applicable edit, 321 say why they carry none.
 
@@ -377,15 +379,7 @@ An error has occurred: {0}.
 The compiler reached a state it has no code for. This is a defect of the compiler, not an error of the program.
 ```
 
-**Example** (`test/cases/compile/collections/err_key_float.cml`, run as `camel test/cases/compile/collections/err_key_float.cml`)
-
-```camel
-// A floating-point number is not a key type (NaN, and 0.0 == -0.0).
-func main() sync {
-    let m = [(1.5, 1)] as Map<float, int>
-    println('never printed')
-}
-```
+*No example: no test small enough to show raises it.*
 
 ## Lexical (`LexicalDiag`)
 
@@ -1208,14 +1202,21 @@ This '>' is read as a comparison with the next line, which starts with {0}: two 
 A '>' after a space, at the end of a line, is the comparison operator, and the expression goes on with the next line. The '>' that closes '<...>' arguments touches the last argument; a chain of comparisons (a < b > c) is never what a program means.
 ```
 
-**Example** (`test/cases/compile/surface/angle_then_name_line.cml`, run as `camel --diag-format short test/cases/compile/surface/angle_then_name_line.cml`)
+**Example** (`test/cases/parse/syntax/comparison_across_lines.cml`, run as `camel test/cases/parse/syntax/comparison_across_lines.cml`)
 
 ```camel
-func main() sync {
-    let total = [1, 2]->reduce<func (acc: int, x: int) => int {
-        acc + x
-    }, 0>
-    total->format<total>->println
+// A `>` ending its line inside a chain of comparisons is read as a comparison with the next line:
+// `a >` then `b < c` parses as `a > b < c`, which is never what a program means. A warning, not a
+// refusal -- the program compiles -- because the fix is the writer's (join the lines, or close the
+// argument list where it belongs).
+
+func main() => int {
+    let a = 3
+    let b = 2
+    let c = 1
+    if a >
+        b < c then { return 1 }
+    return 0
 }
 ```
 
@@ -1497,7 +1498,7 @@ Unresolved type reference: '{0}'.
 Ensure the type is defined and visible in the current scope.
 ```
 
-**Example** (`test/cases/compile/array_alias/bare_tensor.cml`, run as `camel test/cases/compile/array_alias/bare_tensor.cml ${backend}`)
+**Example** (`test/cases/compile/array_alias/bare_tensor.cml`, run as `camel test/cases/compile/array_alias/bare_tensor.cml std::fvm`)
 
 ```camel
 // The old tensor name is no type at all (the arrays and memory plan, section 5.1): a program that
@@ -1601,7 +1602,7 @@ Invalid access index: '{0}'.
 Ensure the index is within bounds for arrays or refers to a valid field in structs.
 ```
 
-**Example** (`test/cases/consistency/faults/tuple_index_static.cml`, run as `camel test/cases/consistency/faults/tuple_index_static.cml ${backend}`)
+**Example** (`test/cases/consistency/faults/tuple_index_static.cml`, run as `camel test/cases/consistency/faults/tuple_index_static.cml std::fvm`)
 
 ```camel
 func main() sync {
@@ -1661,7 +1662,7 @@ No matching function found for argument types: {0}.
 Check the number and types of arguments to ensure they match one of the available overloaded function signatures. Available overloads: {1}
 ```
 
-**Example** (`test/cases/compile/array_alias/type_text.cml`, run as `camel test/cases/compile/array_alias/type_text.cml ${backend}`)
+**Example** (`test/cases/compile/array_alias/type_text.cml`, run as `camel test/cases/compile/array_alias/type_text.cml std::fvm`)
 
 ```camel
 // The printed form of an array type is the array spelling: `f32[...]` and `f32[2, 3]`. The
@@ -1698,21 +1699,15 @@ Function of type '{0}' cannot be called with argument types: {1}.
 Check that the function type '{0}' matches the number and types of arguments provided ({1}).
 ```
 
-**Example** (`test/cases/compile/semantic/decorator_nonfunc_return.cml`, run as `camel test/cases/compile/semantic/decorator_nonfunc_return.cml`)
+**Example** (`test/cases/consistency/attempt/bad_call_argument.cml`, run as `camel test/cases/consistency/attempt/bad_call_argument.cml`)
 
 ```camel
-with <k: int>
-func bad_decorator(f: (x: int) => int) => int {
-    return k + 1
-}
-
-@bad_decorator<1>
-func base(x: int) => int {
-    return x
+func risky(d: int) => int {
+    return 100 / d
 }
 
 func main() sync {
-    base(1)
+    println(attempt(risky)('one') !! -1)
 }
 ```
 
@@ -8859,7 +8854,7 @@ None: choice: the extents the type should write, or the value whose shape stands
 Every extent of the type has to be a number written in it: `float[2, 3]` answers `[2, 3]`, and that is what `extent_of::<float[2, 3]>()` gives. `float[]` (= `float[?]`) states one dimension and no length, and `float[...]` states neither the rank nor a length, so neither tells the function what to answer. Write the extents in the type the call names (`float[2, 3]`), or take the shape from a value the program has (`shape(xs)`). A transposition reaches this rule for a parameter whose value nobody has, and the type is then the only place its shape can come from.
 ```
 
-**Example** (`test/cases/compile/transforms/extent_of_needs_a_type_that_states_its_shape.cml`, run as `camel test/cases/compile/transforms/extent_of_needs_a_type_that_states_its_shape.cml ${backend}`)
+**Example** (`test/cases/compile/transforms/extent_of_needs_a_type_that_states_its_shape.cml`, run as `camel test/cases/compile/transforms/extent_of_needs_a_type_that_states_its_shape.cml std::fvm`)
 
 ```camel
 // `extent_of::<A>()` answers the extents a type writes down, and `float[]` writes none.
@@ -9643,7 +9638,7 @@ None: choice: the repair is a decision only the writer can make
 Only a value of type 'T?' can be null. In the arm of 'if x != null' the name 'x' is already a 'T'. Remove the test, or test a value that may be null.
 ```
 
-**Example** (`test/cases/consistency/narrowing/compare_plain_with_null.cml`, run as `camel --diag-format short test/cases/consistency/narrowing/compare_plain_with_null.cml ${backend}`)
+**Example** (`test/cases/consistency/narrowing/compare_plain_with_null.cml`, run as `camel --diag-format short test/cases/consistency/narrowing/compare_plain_with_null.cml std::fvm`)
 
 ```camel
 // A value that cannot be null may be compared with `null`: the result is fixed, and the
@@ -10110,7 +10105,7 @@ Attempted division by zero.
 Ensure the denominator is not zero before performing division.
 ```
 
-**Example** (`test/cases/consistency/attempt/fault_outside.cml`, run as `camel test/cases/consistency/attempt/fault_outside.cml ${backend}`)
+**Example** (`test/cases/consistency/attempt/fault_outside.cml`, run as `camel test/cases/consistency/attempt/fault_outside.cml std::fvm`)
 
 ```camel
 func risky(d: int) => int {
@@ -10181,7 +10176,7 @@ Maximum recursion depth ({1}) exceeded when evaluating graph '{0}'.
 Check for infinite recursion. A call in tail position takes no frame, so write a deep recursion as a tail call; or raise the limit with --max-recursion-depth <n>.
 ```
 
-**Example** (`test/cases/consistency/limits/depth_direct.cml`, run as `N=100 camel --max-recursion-depth 100 test/cases/consistency/limits/depth_direct.cml ${backend}`)
+**Example** (`test/cases/consistency/limits/depth_direct.cml`, run as `N=100 camel --max-recursion-depth 100 test/cases/consistency/limits/depth_direct.cml std::fvm`)
 
 ```camel
 import { get_env } from env
@@ -10218,7 +10213,7 @@ Array shape mismatch in '{0}': {1}.
 Check the shapes of all operands involved in the operation and ensure they are compatible for broadcasting or direct computation.
 ```
 
-**Example** (`test/cases/loops/fault_tensor_rank0.cml`, run as `camel --diag-format short test/cases/loops/fault_tensor_rank0.cml ${backend}`)
+**Example** (`test/cases/loops/fault_tensor_rank0.cml`, run as `camel --diag-format short test/cases/loops/fault_tensor_rank0.cml std::fvm`)
 
 ```camel
 // Reshaping a tensor to no dimension makes it the one element it holds,
@@ -10363,51 +10358,7 @@ Pass '{0}' changed the ambient resources the program touches: before {1}, after 
 This invocation selected a pass boundary check requiring equal standard ambient resource/access-mode support. The before and after programs differ under that check. Equal support does not establish equal event counts, payloads, or full observational behavior.
 ```
 
-**Example** (`test/cases/effects/declared.cml`, run as `camel test/cases/effects/declared.cml std::cxx::inline std::opt`)
-
-```camel
-// What a call touches, written on the declaration (design effects plan 3.1): a resource of the
-// module, a group of them, a handle type and `uses` on a handle parameter and on a group. How it
-// touches each one is written the way a parameter is (design principles 3.3): an entry without
-// `var` reads the resource and one with `var` writes it. A variable is never written in a clause --
-// a `var` parameter is declared by the `var` in the parameter list, and which calls touch the cell
-// is measured from the body -- so `bump` gets its footprint from the write in its body while the
-// other two bodies touch nothing and the clause is the whole truth a call site reads.
-
-resource db
-resource io = [db, console]
-
-#resource
-type Stream = { id: int }
-
-/// The body touches nothing; the clause says a call writes the handle it is given.
-func consume(s: Stream) => int uses var s {
-    return 0
-}
-
-/// The body is empty; every call touches what the group names.
-func tick() => void uses var io {}
-
-/// The body writes the cell it is handed: the parameter list declares the cell and the body is
-/// where writing it is written, so the clause names neither.
-func bump(var t: int) => int sync {
-    t += 1
-    return t
-}
-
-func main() sync {
-    let s: Stream = { id: 7 }
-    consume(s)
-    consume(s)
-    tick()
-    tick()
-    var cell = 0
-    bump(cell)
-    bump(cell)
-    println(s.id)
-    println(cell)
-}
-```
+*No example: no test small enough to show raises it.*
 
 ### MacroEvaluationFailed
 
@@ -10601,7 +10552,7 @@ Cannot write the result of 'main' to '{0}': {1}.
 --output <file> (-o) writes the value 'main' returns: a number, bool or text as a text file, a tensor as a .npy file, a struct or tuple as a directory with one file per member. Without it the value is printed on standard output.
 ```
 
-**Example** (`test/cases/consistency/entry/undeclared_println.cml`, run as `camel -o ${test_tmp}/entry_undeclared.out test/cases/consistency/entry/undeclared_println.cml`)
+**Example** (`test/cases/consistency/entry/undeclared_println.cml`, run as `camel -o tmp/entry_undeclared.out test/cases/consistency/entry/undeclared_println.cml`)
 
 ```camel
 func main() sync {
@@ -10728,7 +10679,7 @@ Cannot convert the string '{0}' to {1}.
 The whole string must be {2}: no blanks before or after it and nothing else. A conversion that fails is a fault and ends the program; parse_int and parse_float return an error value (T!) instead.
 ```
 
-**Example** (`test/cases/consistency/faults/int_text_trailing.cml`, run as `camel test/cases/consistency/faults/int_text_trailing.cml ${backend}`)
+**Example** (`test/cases/consistency/faults/int_text_trailing.cml`, run as `camel test/cases/consistency/faults/int_text_trailing.cml std::fvm`)
 
 ```camel
 func conv(s: string) => int {
@@ -10997,7 +10948,7 @@ Cannot convert {0} to {1}: {2}.
 A conversion whose value does not fit the target type is a fault (design principles 5.1): a float that is NaN, infinite or beyond the integer's range, an integer beyond the range of a narrower integer type, or a text that is a number the type cannot hold (out of range, which is not the same as text that is not a number: that is InvalidNumberText). Check the value before converting it, or clamp it (min, max) to the range of the target.
 ```
 
-**Example** (`test/cases/consistency/faults/float_to_int_range.cml`, run as `camel test/cases/consistency/faults/float_to_int_range.cml ${backend}`)
+**Example** (`test/cases/consistency/faults/float_to_int_range.cml`, run as `camel test/cases/consistency/faults/float_to_int_range.cml std::fvm`)
 
 ```camel
 func conv(x: float) => int {
@@ -11039,7 +10990,7 @@ An error value reached the exit of 'main' without being handled: {0}: {1}.
 A value of type T! that has failed must be opened before the program ends: give a replacement with '!!', pass it on with '->', or take it apart with 'match ... case error e'. The position is where the error was made (the definition of 'main' when the error records none).
 ```
 
-**Example** (`test/cases/consistency/entry/error_thrown.cml`, run as `camel test/cases/consistency/entry/error_thrown.cml ${backend}`)
+**Example** (`test/cases/consistency/entry/error_thrown.cml`, run as `camel test/cases/consistency/entry/error_thrown.cml std::fvm`)
 
 ```camel
 func check(x: int) => int! {
@@ -11076,7 +11027,7 @@ The range {0} to {1} is out of range for {2} of length {3}.
 A bound of 'slice' is a position from 0 to the length; the end is one past the last element taken. A range that leaves the sequence is a fault, as an index out of range is. To take or leave out at most n elements, use 'take' and 'drop' of the module 'array', which cut by definition.
 ```
 
-**Example** (`test/cases/consistency/faults/slice_out_of_range.cml`, run as `camel test/cases/consistency/faults/slice_out_of_range.cml ${backend}`)
+**Example** (`test/cases/consistency/faults/slice_out_of_range.cml`, run as `camel test/cases/consistency/faults/slice_out_of_range.cml std::fvm`)
 
 ```camel
 func head(xs: int[], n: int) => int[] {
@@ -11111,12 +11062,13 @@ Invalid pass specification '{0}': {1}.
 A pass is written on the pipeline as its name followed by its parameters as key=value words, never in parentheses: `std::opt safe_fp=true growth_budget=8192`. A value is the constant the parameter's declared type reads: a `bool`, `int`, `float`, `string` or `int[]` constant, or `null` where the declaration writes `T?`. The message names the parameter, the type it has and the parameters the pass declares.
 ```
 
-**Example** (`test/cases/modules/graph_pass/tiny.cml`, run as `camel test/cases/modules/graph_pass/tiny.cml unparsable_pass::run std::nvm`)
+**Example** (`test/cases/opt/pass_params/plain.cml`, run as `camel test/cases/opt/pass_params/plain.cml std::opt safe_fp= std::fvm`)
 
 ```camel
+import tensor
+
 func main() sync {
-    println(21 * 2)
-    0
+    println('camel-ran-marker')
 }
 ```
 
@@ -11227,12 +11179,16 @@ Module '{0}' provides no pass '{1}'; it provides {2}.
 A pass of a module is one of the passes its `.cml` file declares — `export func {1}::<F>(f: F): F! when is_function::<F>()`; check the name. The module named here is the one the pass name resolved to: a file of the entry directory with that name shadows the library one.
 ```
 
-**Example** (`test/cases/modules/graph_pass/tiny.cml`, run as `camel test/cases/modules/graph_pass/tiny.cml identity::nosuch std::nvm`)
+**Example** (`test/cases/modules/pass_not_found/shadowed_rules/main.cml`, run as `camel test/cases/modules/pass_not_found/shadowed_rules/main.cml std::opt std::nvm`)
 
 ```camel
+// `std::opt` needs the pass `rules::simplify`, which the standard library's rules.cml provides.
+// This directory's rules.cml is found first, and it has no `simplify`: the pipeline must say
+// that this module provides no such pass, not that the pass is not found anywhere (
+// probe C).
+
 func main() sync {
-    println(21 * 2)
-    0
+    println(42)
 }
 ```
 
@@ -11519,7 +11475,7 @@ None: runtime: the fault is raised while the program runs, and where to check th
 The fault was raised by the program itself, and its message says which premise it states.
 ```
 
-**Example** (`test/cases/consistency/fail_never/fail_located.cml`, run as `camel test/cases/consistency/fail_never/fail_located.cml ${backend}`)
+**Example** (`test/cases/consistency/fail_never/fail_located.cml`, run as `camel test/cases/consistency/fail_never/fail_located.cml std::fvm`)
 
 ```camel
 func limit(q: float) => float {
@@ -11553,7 +11509,7 @@ The transpose of '{0}' needs the shape of {1}, and the type '{2}' does not state
 A type states the extents its declaration writes and no others: `float[2, 3]` states `[2, 3]`, `float[]` is `float[?]` -- one dimension and no length -- and `float[...]` states neither a rank nor a length, so {1} declares no extents in the type '{2}' (design principles 5.4; the same rule is what `SemanticDiag::ExtentOfNeedsStatedShape` states where a program asks a type for extents). A bare transposition requires the shape of every parameter to come from its type, and `transpose(f)` is handed the cotangent of the result and nothing else: the cotangent does not say how many positions the parameter has, and with no residual carrying the shape the declaration is the only place left. Two writings make it readable, both measured here. Write the extents the parameter's value has in its declaration -- 'func total(x: float[...])' becomes 'func total(x: float[2, 3])' -- and 'transpose(total)(1.0)' answers ([[1.0, 1.0, 1.0], [1.0, 1.0, 1.0]]) by `sum_from_type_t`, the law that reads `extent_of` off the type. Or keep the open declaration and reach the transposition through `vjp`, whose jvp rule states the shape as a residual for `sum_stated_t` to read: 'vjp(total)' over the same 'x: float[...]' answers value=21.0 dL/dx=[[1.0, 1.0, 1.0], [1.0, 1.0, 1.0]].
 ```
 
-**Example** (`test/cases/modules/autodiff/transpose_needs_parameter_shape.cml`, run as `camel test/cases/modules/autodiff/transpose_needs_parameter_shape.cml ${backend}`)
+**Example** (`test/cases/modules/autodiff/transpose_needs_parameter_shape.cml`, run as `camel test/cases/modules/autodiff/transpose_needs_parameter_shape.cml std::fvm`)
 
 ```camel
 import rulesets.transpose

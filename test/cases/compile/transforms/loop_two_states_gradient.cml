@@ -1,0 +1,52 @@
+// The gradient of a `while` with two states whose rounds do not commute, through the engine, the
+// library and central differences on an f64 copy.
+//
+// `f(x) = loop i = 1, s = x while i <= m do (i + 1, s * s * 0.5 + x * float(i))`: the state `s` is
+// squared each round and `x` is added with the round's own weight, so swapping two rounds or reading
+// one round's `i` twice changes the answer; the state `i` is an `int` and has no tangent. The bound
+// `m` is a data value, and the function is read at m = 0, 1, 3 and 5 rounds at x = 0.5 (the state
+// stays small, so the rounds do not blow the derivative up and the central difference stays
+// accurate to better than 1e-6).
+import { with_grad } from autodiff
+import { grad } from vjp
+
+with <x: float>
+func f(m: int) => float {
+    let (i, s) = loop i = 1, s = x while i <= m do (i + 1, s * s * 0.5 + x * float(i))
+    return s
+}
+
+func f_plain(x: float, m: int) => float {
+    let (i, s) = loop i = 1, s = x while i <= m do (i + 1, s * s * 0.5 + x * float(i))
+    return s
+}
+
+func close(a: float, b: float) => bool {
+    let d = if a > b then a - b else b - a
+    let m = if b > 1.0 then b else if b < -1.0 then 0.0 - b else 1.0
+    return d <= 0.000001 * m
+}
+
+func main() sync {
+    let h = 0.000001
+    let (v0, e0) = with_grad(f)<0.5>(0)
+    let fd0 = (f_plain(0.5 + h, 0) - f_plain(0.5 - h, 0)) / (2.0 * h)
+    let l0 = grad(f)<0.5>(0)
+    'loop_two_states rounds=0 value={} engine={} fd_agrees={}'->format<v0, e0, close(fd0, e0)>->println
+    'loop_two_states rounds=0 library={} library_agrees={}'->format<l0, close(l0, e0)>->println
+    let (v1, e1) = with_grad(f)<0.5>(1)
+    let fd1 = (f_plain(0.5 + h, 1) - f_plain(0.5 - h, 1)) / (2.0 * h)
+    let l1 = grad(f)<0.5>(1)
+    'loop_two_states rounds=1 value={} engine={} fd_agrees={}'->format<v1, e1, close(fd1, e1)>->println
+    'loop_two_states rounds=1 library={} library_agrees={}'->format<l1, close(l1, e1)>->println
+    let (v3, e3) = with_grad(f)<0.5>(3)
+    let fd3 = (f_plain(0.5 + h, 3) - f_plain(0.5 - h, 3)) / (2.0 * h)
+    let l3 = grad(f)<0.5>(3)
+    'loop_two_states rounds=3 value={} engine={} fd_agrees={}'->format<v3, e3, close(fd3, e3)>->println
+    'loop_two_states rounds=3 library={} library_agrees={}'->format<l3, close(l3, e3)>->println
+    let (v5, e5) = with_grad(f)<0.5>(5)
+    let fd5 = (f_plain(0.5 + h, 5) - f_plain(0.5 - h, 5)) / (2.0 * h)
+    let l5 = grad(f)<0.5>(5)
+    'loop_two_states rounds=5 value={} engine={} fd_agrees={}'->format<v5, e5, close(fd5, e5)>->println
+    'loop_two_states rounds=5 library={} library_agrees={}'->format<l5, close(l5, e5)>->println
+}

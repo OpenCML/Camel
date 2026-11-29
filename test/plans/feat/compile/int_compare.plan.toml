@@ -62,6 +62,7 @@ assert(out === want, `unexpected output: ${out}`)
 
 [[tests]]
 name = "i32_compares_by_number.jit"
+tier = "slow"
 desc = "Two `i32` values of the same number compare equal and unordered, whether each came from a variable, from `i32` arithmetic or from a narrowing conversion, at `-3` and at the smallest `i32`; the same for `i64` (jit)"
 kind = "behavior"
 case = "../../../cases/compile/equality/i32_compares_by_number.cml"

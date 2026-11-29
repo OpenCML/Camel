@@ -21,11 +21,6 @@ desc = "The core self-test: inline int[3], promotion by a view, int[100] block b
 args = ["${case}", "std::gc::blocks", "std::nvm"]
 
 [[tests]]
-name = "blocks.selftest_alias"
-desc = "The same self-test through its short alias."
-args = ["${case}", "std::gc::blocks", "std::nvm"]
-
-[[tests]]
 name = "dlpack_complex_numpy"
 desc = "The NumPy side of the DLPack contract for complex numbers, which the self-test round trip asserts from the C++ side: a NumPy complex128 array is dtype code 5, 128 bits, lanes 1, its capsule names the array's own memory, and its bytes are the (real, imaginary) float64 pairs the self-test writes. Skips where NumPy is not importable (there is no capsule bridge from a Camel array to Python yet; the self-test is the round trip itself)."
 kind = "behavior"

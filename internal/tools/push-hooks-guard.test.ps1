@@ -195,6 +195,14 @@ cat | sh "$top/scripts/hooks/pre-push" "$@"
     $noTrace = Test-PushHookGuard -Tree $repo -Target integration
     Check 'a hook that never runs the trace checker is refused, though the lock half answers' `
         ((-not $noTrace.Ok) -and $noTrace.Kind -eq 'no trace reading') "Ok=$($noTrace.Ok) Kind=$($noTrace.Kind)"
+    Write-FixtureFile $repo '.husky/pre-push' @'
+top=$(git rev-parse --show-toplevel 2>/dev/null) || top='.'
+cat | sh "$top/scripts/hooks/pre-push" "$@"
+echo "process-traces: refs/heads/integration adds no commit no remote holds; nothing judged"
+'@
+    $nothingJudged = Test-PushHookGuard -Tree $repo -Target integration
+    Check "a hook whose trace check says it had nothing to judge is answered (a fresh tree's HEAD is on a remote)" `
+        ($nothingJudged.Kind -ne 'no trace reading') "Ok=$($nothingJudged.Ok) Kind=$($nothingJudged.Kind)"
 
     # --- 4c. a hook that never exits: stopped within the limit, with its children --
     Write-FixtureFile $repo '.husky/pre-push' @'

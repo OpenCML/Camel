@@ -4,7 +4,9 @@ Each program declares recursive `sync` functions with a `var` parameter that wri
 the way down and / or up (all writes declared, in sync bodies), calls them from `main` at several
 depths, and prints the results and the final values of the variables. The expected output is
 computed here by a direct simulation, so every pipeline is compared with the reference and not
-only with the default run. Depths go beyond the number of inlining rounds after which a lost write
+only with the default run. The line list a program is expected to write ends with the value `main`
+declares: that value is written once, after everything the program printed (design principles 9.8,
+the driver's output effect follows `main`), so the expectation says it too. Depths go beyond the number of inlining rounds after which a lost write
 first appeared (4).
 
 Straight-line functions add the other shape: snapshots of the variable (`let k = c + 0`) interleaved
@@ -70,6 +72,13 @@ PIPELINES = [
 ENV_NAME, ENV_VALUE = "VAR_PIPELINES_K", 3
 ARMS_FUNCTIONS = 2   # per program of the third shape
 
+# `main` declares `int`, and a declared value is written once, after everything the program printed
+# (design principles 9.8: the driver's output effect follows `main`). The value is taken from
+# MAIN_RETURN, so the expected list says what `main` returns instead of repeating it.
+MAIN_RETURN = 0
+MAIN_SOURCE_TAIL = f"\n    return {MAIN_RETURN}\n}}\n"
+MAIN_WRITTEN = str(MAIN_RETURN)
+
 
 def make_function(rng: random.Random, j: int):
     pre = rng.choice([0, 1, 2, 10])
@@ -78,7 +87,7 @@ def make_function(rng: random.Random, j: int):
         pre = 1
     base = rng.choice([0, 7, -1])          # what the last call returns: a constant
     bump = rng.choice([0, 0, 1])           # what each level adds to the result on the way back
-    lines = [f"func rec{j}(i: int, n: int, var c: int): int sync {{", "    return if i >= n then " + str(base) + " else sync {"]
+    lines = [f"func rec{j}(i: int, n: int, var c: int) => int sync {{", "    return if i >= n then " + str(base) + " else sync {"]
     if pre:
         lines.append(f"        c += {pre}")
     lines.append(f"        let r = rec{j}(i + 1, n, c)")
@@ -101,8 +110,8 @@ def make_straight(rng: random.Random, j: int, rec_sims):
     use_rec = rng.random() < 0.6
     rj, depth = rng.randrange(len(rec_sims)), rng.randint(1, 5)
     use_branch = rng.random() < 0.6
-    lines = [f"func ign{j}(x: int, var c: int): int sync {{", f"    c += {wa}", f"    return {wb}", "}", "",
-             f"func line{j}(var c: int): int sync {{", f"    c += {a1}", "    let k1 = c + 0",
+    lines = [f"func ign{j}(x: int, var c: int) => int sync {{", f"    c += {wa}", f"    return {wb}", "}", "",
+             f"func line{j}(var c: int) => int sync {{", f"    c += {a1}", "    let k1 = c + 0",
              f"    let r1 = ign{j}(k1 * 3, c)", "    let k2 = c + 0", f"    c += {a2}"]
     if use_rec:
         lines.append(f"    let r2 = rec{rj}(0, {depth}, c)")
@@ -157,7 +166,7 @@ def make_arms(rng: random.Random, j: int):
         ends = [f"println('basev{j} {{}}'->format<acc>)"] if base_print else []
         ends += [f"c += {base_write}"] if base_write else []
         ends.append(f"acc * {mul}")
-        lines = [f"func loop{j}(i: int, n: int, acc: int, var c: int): int sync {{",
+        lines = [f"func loop{j}(i: int, n: int, acc: int, var c: int) => int sync {{",
                  "    return if i >= n then sync { " + "; ".join(ends) + " } else sync {"]
         if level_write:
             lines.append(f"        c += {level_write}")
@@ -165,8 +174,8 @@ def make_arms(rng: random.Random, j: int):
         call = f"loop{j}({i0}, {bound}, x, c)"
     else:
         end = {"tap": f"tap{j}(acc)", "mul": f"acc * {mul}", "acc": "acc"}[base]
-        lines = [f"func tap{j}(a: int): int sync {{", f"    println('tap{j} {{}}'->format<a>)", f"    return a * {mul}", "}", "",
-                 f"func loop{j}(i: int, n: int, acc: int): int {{", f"    return if i >= n then {end} else {{",
+        lines = [f"func tap{j}(a: int) => int sync {{", f"    println('tap{j} {{}}'->format<a>)", f"    return a * {mul}", "}", "",
+                 f"func loop{j}(i: int, n: int, acc: int) => int {{", f"    return if i >= n then {end} else {{",
                  f"        let a2 = acc + {step}", f"        loop{j}(i + 1, n, a2)", "    }", "}", ""]
         call = f"loop{j}({i0}, {bound}, x)"
 
@@ -186,7 +195,7 @@ def make_arms(rng: random.Random, j: int):
             text = ("sync " if effects else "") + "{\n" + f"let q{depth_index} = {branch}\nq{depth_index}\n" + "}"
         else:
             text = f"let r = {branch}"
-    lines += [f"func arms{j}(k: int, x: int, var c: int): int sync {{", text, "    return r", "}", ""]
+    lines += [f"func arms{j}(k: int, x: int, var c: int) => int sync {{", text, "    return r", "}", ""]
 
     def simulate(k: int, x: int, c: int):
         out = []
@@ -234,8 +243,8 @@ def make_arms_program(rng: random.Random, k: int):
             body.append(f"    println('arms{j} +{dk}: {{}} {{}}'->format<x{v}, v{v}>)")
             r, c, printed = sim(ENV_VALUE + dk, x, start)
             expected += printed + [f"arms{j} +{dk}: {r} {c}"]
-    source = f"import {{ get_env }} from env\n\n" + "\n".join(functions) + "func main() => int sync {\n" + "\n".join(body) + "\n    return 0\n}\n"
-    return source, expected
+    source = f"import {{ get_env }} from env\n\n" + "\n".join(functions) + "func main() sync {\n" + "\n".join(body) + MAIN_SOURCE_TAIL
+    return source, expected + [MAIN_WRITTEN]
 
 
 def make_program(rng: random.Random, k: int):
@@ -265,8 +274,8 @@ def make_program(rng: random.Random, k: int):
             body.append(f"    println('line{j} from {start}: {{}} {{}}'->format<x{v}, v{v}>)")
             r, c = sim(start)
             expected.append(f"line{j} from {start}: {r} {c}")
-    source = "\n".join(functions) + "func main() => int sync {\n" + "\n".join(body) + "\n    return 0\n}\n"
-    return source, expected
+    source = "\n".join(functions) + "func main() sync {\n" + "\n".join(body) + MAIN_SOURCE_TAIL
+    return source, expected + [MAIN_WRITTEN]
 
 
 def main() -> int:

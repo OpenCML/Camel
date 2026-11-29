@@ -70,6 +70,7 @@ assert(value === '56', `the value main returns, read from -o: ${value}`)
 
 [[tests]]
 name = "order_edges_regions.fvm"
+tier = "slow"
 desc = "The three shapes print `9`, then the two lines of the arm the branch takes, then the loop's rounds, and return 56 (stdio pipeline: std::fvm)."
 args = ["-o", "${test_tmp}/entry.txt", "${case}", "${run_fvm}"]
 expect_exit = "script"
@@ -86,6 +87,7 @@ assert(value === '56', `the value main returns, read from -o: ${value}`)
 
 [[tests]]
 name = "order_edges_regions.jit"
+tier = "slow"
 desc = "The three shapes print `9`, then the two lines of the arm the branch takes, then the loop's rounds, and return 56 (stdio pipeline: std::jit)."
 args = ["-o", "${test_tmp}/entry.txt", "${case}", "${run_jit}"]
 expect_exit = "script"
@@ -102,6 +104,7 @@ assert(value === '56', `the value main returns, read from -o: ${value}`)
 
 [[tests]]
 name = "order_edges_regions.prl"
+tier = "slow"
 desc = "The three shapes print `9`, then the two lines of the arm the branch takes, then the loop's rounds, and return 56, at four threads (stdio pipeline: std::prl)."
 args = ["-o", "${test_tmp}/entry.txt", "-t", "4", "${case}", "${run_prl}"]
 expect_exit = 0
@@ -118,6 +121,7 @@ assert(value === '56', `the value main returns, read from -o: ${value}`)
 
 [[tests]]
 name = "order_edges_regions.gir"
+tier = "slow"
 desc = "No order edge crosses the border of a control region: the read before the branch that does not feed its condition is ordered by an edge on the BRCH, no edge hangs on the LOOP (a `var` write is not a resource and orders nothing), and the statements inside an arm are still ordered among themselves by an edge inside that arm (docs/design/effects/edges.cn.md 4.6; design principles 3.1). The edge inside the first arm changed with the rule on a branch written as a statement: that branch joins no value, so its two writes are the cell's two versions and the pair that still carries the arm's order is its two prints (design principles 3.5, F3)."
 case = "../../../cases/linear/runtime/order_edges_regions.cml"
 args = ["-o", "${test_tmp}/entry.txt", "${case}", "std::jgir", "std::nop"]

@@ -42,6 +42,9 @@ verify_script = '''
  const g=JSON.parse(input.normalized.stdout).graphs.find(g=>g.name==='main');
  const gates=g.nodes.filter(n=>n.kind==='GATE');
  assert(gates.some(n=>n.id===g.exit),'the caller return anchor is missing');
+   // Measured today: 1 chain GATE (2 GATE nodes, the exit and one chain gate) -- the railing that
+   // keeps the every below from judging an empty set. A change in that count is this entry going red.
+   assert(gates.filter(n=>n.id!==g.exit).length>0,'unread_gate.cml: this graph no longer has a chain GATE, so the entry below would judge nothing');
  assert(gates.filter(n=>n.id!==g.exit).every(n=>g.edges.some(e=>e.source===n.id&&e.kind==='normal')),'a gate no value reads survived');
  assert(g.nodes.filter(n=>n.label===':io/println').length===8,'effect lost');
 }
@@ -49,6 +52,7 @@ verify_script = '''
 
 [[tests]]
 name = "unread_gate.graph.inline_dce_twice"
+tier = "slow"
 desc = "dce is idempotent: the second pass leaves the same anchor, still no unread gate, and the same eight effects (the effect count is the property, see the note above the entries)."
 case = "../../../cases/opt/generic/unread_gate.cml"
 args = ["${case}","std::cxx::inline","std::cxx::dce","std::cxx::dce","std::jgir", "std::nop"]
@@ -57,6 +61,9 @@ verify_script = '''
  const g=JSON.parse(input.normalized.stdout).graphs.find(g=>g.name==='main');
  const gates=g.nodes.filter(n=>n.kind==='GATE');
  assert(gates.some(n=>n.id===g.exit),'the caller return anchor is missing');
+   // Measured today: 1 chain GATE (2 GATE nodes, the exit and one chain gate) -- the railing that
+   // keeps the every below from judging an empty set. A change in that count is this entry going red.
+   assert(gates.filter(n=>n.id!==g.exit).length>0,'unread_gate.cml: this graph no longer has a chain GATE, so the entry below would judge nothing');
  assert(gates.filter(n=>n.id!==g.exit).every(n=>g.edges.some(e=>e.source===n.id&&e.kind==='normal')),'a gate no value reads survived');
  assert(g.nodes.filter(n=>n.label===':io/println').length===8,'effect lost');
 }
@@ -64,6 +71,7 @@ verify_script = '''
 
 [[tests]]
 name = "unread_gate.graph.opt"
+tier = "slow"
 desc = "The integrated std::opt pipeline does the same as dce here: the anchor gate is there, no gate is left unread, and the program's eight effects (the effect count is the property, see the note above the entries)."
 case = "../../../cases/opt/generic/unread_gate.cml"
 args = ["${case}","std::opt","std::jgir", "std::nop"]
@@ -72,6 +80,9 @@ verify_script = '''
  const g=JSON.parse(input.normalized.stdout).graphs.find(g=>g.name==='main');
  const gates=g.nodes.filter(n=>n.kind==='GATE');
  assert(gates.some(n=>n.id===g.exit),'the caller return anchor is missing');
+   // Measured today: 1 chain GATE (2 GATE nodes, the exit and one chain gate) -- the railing that
+   // keeps the every below from judging an empty set. A change in that count is this entry going red.
+   assert(gates.filter(n=>n.id!==g.exit).length>0,'unread_gate.cml: this graph no longer has a chain GATE, so the entry below would judge nothing');
  assert(gates.filter(n=>n.id!==g.exit).every(n=>g.edges.some(e=>e.source===n.id&&e.kind==='normal')),'a gate no value reads survived');
  assert(g.nodes.filter(n=>n.label===':io/println').length===8,'effect lost');
 }
@@ -79,6 +90,7 @@ verify_script = '''
 
 [[tests]]
 name = "unread_gate.graph.opt_dce"
+tier = "slow"
 desc = "std::opt followed by dce leaves the anchor gate, no unread gate, and the program's eight effects: the second removal finds nothing to drop (the effect count is the property, see the note above the entries)."
 case = "../../../cases/opt/generic/unread_gate.cml"
 args = ["${case}","std::opt","std::cxx::dce","std::jgir", "std::nop"]
@@ -87,6 +99,9 @@ verify_script = '''
  const g=JSON.parse(input.normalized.stdout).graphs.find(g=>g.name==='main');
  const gates=g.nodes.filter(n=>n.kind==='GATE');
  assert(gates.some(n=>n.id===g.exit),'the caller return anchor is missing');
+   // Measured today: 1 chain GATE (2 GATE nodes, the exit and one chain gate) -- the railing that
+   // keeps the every below from judging an empty set. A change in that count is this entry going red.
+   assert(gates.filter(n=>n.id!==g.exit).length>0,'unread_gate.cml: this graph no longer has a chain GATE, so the entry below would judge nothing');
  assert(gates.filter(n=>n.id!==g.exit).every(n=>g.edges.some(e=>e.source===n.id&&e.kind==='normal')),'a gate no value reads survived');
  assert(g.nodes.filter(n=>n.label===':io/println').length===8,'effect lost');
 }
@@ -94,6 +109,7 @@ verify_script = '''
 
 [[tests]]
 name = "unread_gate.results.reference"
+tier = "slow"
 case = "../../../cases/opt/generic/unread_gate.cml"
 args = ["${case}","${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
@@ -104,6 +120,7 @@ verify_script = '''
 
 [[tests]]
 name = "unread_gate.results.inline"
+tier = "slow"
 case = "../../../cases/opt/generic/unread_gate.cml"
 args = ["${case}","std::cxx::inline","${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
@@ -114,6 +131,7 @@ verify_script = '''
 
 [[tests]]
 name = "unread_gate.results.inline_dce"
+tier = "slow"
 case = "../../../cases/opt/generic/unread_gate.cml"
 args = ["${case}","std::cxx::inline","std::cxx::dce","${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
@@ -124,6 +142,7 @@ verify_script = '''
 
 [[tests]]
 name = "unread_gate.results.opt"
+tier = "slow"
 case = "../../../cases/opt/generic/unread_gate.cml"
 args = ["${case}","std::opt","${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]

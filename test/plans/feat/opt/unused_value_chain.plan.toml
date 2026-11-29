@@ -41,6 +41,7 @@ expect_stdout_exact = "5\n6\n"
 
 [[tests]]
 name = "unused_effect_chain.opt"
+tier = "slow"
 desc = "The integrated `std::opt` pipeline (fold, cse, dce, inline in one fixpoint) keeps both prints in written order."
 case = "../../../cases/opt/generic/unused_effect_chain.cml"
 args = ["${case}", "std::opt", "${backend}"]
@@ -50,6 +51,7 @@ expect_stdout_exact = "5\n6\n"
 
 [[tests]]
 name = "unused_effect_chain.opt_nvm"
+tier = "slow"
 desc = "`std::opt std::nvm`, the pipeline the report names: the optimized graph runs the prints exactly as the program writes them."
 case = "../../../cases/opt/generic/unused_effect_chain.cml"
 args = ["${case}", "std::opt", "std::nvm"]
@@ -57,6 +59,7 @@ expect_stdout_exact = "5\n6\n"
 
 [[tests]]
 name = "unused_effect_chain.graph"
+tier = "slow"
 desc = "After dce the two prints are still there and still reach the exit through the block's GATE, the GATE still waits on the chain, and the unread value (`:op/add_l`, `:op/sub_l`) is gone: the value is removed, not kept."
 case = "../../../cases/opt/generic/unused_effect_chain.cml"
 args = ["${case}", "std::cxx::dce", "std::jgir", "std::nop"]
@@ -108,6 +111,7 @@ expect_stdout_exact = "5\n6\n"
 
 [[tests]]
 name = "unused_effect_chain_param.opt_nvm"
+tier = "slow"
 desc = "The non-constant shape through `std::opt std::nvm`: the prints run in written order."
 case = "../../../cases/opt/generic/unused_effect_chain_param.cml"
 args = ["${case}", "--arg", "x=3", "std::opt", "std::nvm"]
@@ -141,6 +145,7 @@ verify_script = '''
 
 [[tests]]
 name = "unused_pure_chain.reference"
+tier = "slow"
 desc = "The control runs and prints nothing."
 case = "../../../cases/opt/generic/unused_pure_chain.cml"
 args = ["${case}", "${backend}"]

@@ -1,6 +1,6 @@
 id = "examples"
 order = 910
-tier = "fast"
+tier = "slow"
 tags = ["feat", "examples"]
 desc = "Every program under examples/ that can run on its own runs as its header says and prints the recorded output, on the four back ends"
 
