@@ -472,3 +472,34 @@ PROBE-ATTR ref=5 draft=7 kind=6 count=0 fallback=0
 
 ```
 </details>
+
+### 复制点清单 + 每个点一条探针（`path=` 列），`values.cml` 一次跑出
+
+`grep -rn "payload\.attrs\[" src/` 与 `grep -rn "nodeAttrs(" src/` 之后，草稿→`GCGraph` 的**复制点**：
+
+| 点 | 位置（文件:行 / 函数） | 性质 |
+|---|---|---|
+| P0-encode | `src/compile/src/gir/graph_encode.cpp:446` 的 `for (sourceId : prepared.liveNodes)`（"Prepare compile graph"） | 编译侧把草稿编成 `GCGraph` 的那一段 |
+| P1-publish | `src/kernel/runtime/graph.cpp:1419`（`payload.attrs[planned.ref] = draft.nodeAttrs(...)`） | 运行时发布 |
+| P2-graph2draft | `src/kernel/runtime/draft.cpp:904`（`draftNode->header.attrs = graph->nodeAttrs(sourceRef)`） | 图→草稿（重造） |
+| P3-clone | `src/kernel/runtime/draft_clone.cpp:412`（`DraftNodeInit{.attrs = …}`） | 草稿克隆 |
+| P4-definition | `src/kernel/runtime/definitions.cpp:599`（`setNodeAttrs(id, unite(...))`） | 按定义重造并 unite |
+
+每个点各放一条 `PROBE path=… ref=… kind=… count=… fallback=…`：
+
+- **P0 176 行、P1 176 行**，两张直方图**完全相同**：`kind=0:63`、`1:42`、`4:3`、`6:1`、`7:1`、
+  `8:16`、`10:13`、`11:36`、`13:1`。
+- **P2/P3/P4 一次都没打**（这个程序没走这三条路）。
+- **`kind=15`/`kind=16` 一行都没有**；**`count=[1-9]` 一行都没有**（属性处处为 0）。
+
+**结论（按 Lead 新加的判据）**：`std::gir` 打得出 EACH/LOOP，而连**编译侧编码器**（P0）都看不到
+`kind=15/16` ⇒ **探针仍未落在承载 EACH/LOOP 的那条路上**；那张图是在 P0 之后（或另一条路径）生成
+的。所以 "属性处处为 0" **仍然不能读成 (a)**。这已经是同一件"读不到 ≠ 没变化"的第四次现场。
+
+### 新判据（以后每个做这类探针的人先过这句）
+
+> 探针的 `kind` 直方图里**必须出现 15（Loop）或 16（Each）**；没有，就说明探针没落在承载
+> EACH/LOOP 的那条发布路径上，这一轮的任何"没有属性/没有变化"都不能当结论。
+
+下一步只有一条：先找到 `std::gir` 读的那张 `GCGraph` 是谁写的（P0 之后还有谁在造图——`std::gir`
+拿到的是 `Program` 里的图，先确认 `Program` 的图与 P0 产出的是不是同一批），再在**那条**路径上探。
