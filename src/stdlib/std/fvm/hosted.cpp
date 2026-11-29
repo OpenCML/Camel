@@ -25,6 +25,11 @@ FastVmSafepointHook &fastVmSafepointHook() noexcept {
     return hook;
 }
 
+FastVmForkHook &fastVmForkHook() noexcept {
+    thread_local FastVmForkHook hook;
+    return hook;
+}
+
 void fastVmSafepointSlowPath() {
     const FastVmSafepointHook &hook = fastVmSafepointHook();
     if (hook.poll != nullptr) {
@@ -65,13 +70,19 @@ slot_t FastVMSchedPass::callHosted(size_t pc, Frame *frame, size_t hostOpenCalls
         // observer is installed, so the inspected loop is never wanted here.
         const CallResult result = callBorrowed(pc, frame);
         nestedCalls_            = savedNested;
+        // Nothing the host was waiting for may outlive the activation that owned the wait.
+        fastVmDrainPendingFork(frame);
         if (result.rootFrame) {
             framePool_.release(result.rootFrame);
         }
         return result.result;
     } catch (const Diagnostic &) {
-        // A fault: the loop released every frame of the activation and unwound its stack.
+        // A fault: the loop released every frame of the activation and unwound its stack. A call
+        // this thread handed to another thread is abandoned here, on the thread whose pool owns the
+        // frame it runs on: its value is dropped and the frame goes back, which is what keeps the
+        // run from carrying a wait whose fault already ended it.
         nestedCalls_ = savedNested;
+        abandonPendingFork(frame);
         throw;
     } catch (...) {
         // Anything else an operator throws (ProcessExit of `exit`, a C++ exception) passes the
@@ -80,6 +91,7 @@ slot_t FastVMSchedPass::callHosted(size_t pc, Frame *frame, size_t hostOpenCalls
         // stack, releasing the root frame releases everything above it.
         stackDepth_  = savedDepth;
         nestedCalls_ = savedNested;
+        abandonPendingFork(frame);
         if (framePool_.isActive(frame)) {
             framePool_.release(frame);
         }

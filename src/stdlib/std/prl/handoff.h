@@ -33,6 +33,12 @@
 #include <span>
 #include <vector>
 
+/// The fork hook a hosted call installs on its thread (handoff.cpp): every direct call of the
+/// fragment is offered to it, and it answers whether a worker took the call. It answers "the
+/// caller runs it" for now, and it is where the call will be handed to an idle worker.
+void *hostedCallTake(void *host, const FastVmForkCall &call) noexcept;
+slot_t hostedCallForkJoin(void *host, void *handle);
+
 class TaskflowBytecodeHandoff {
   public:
     explicit TaskflowBytecodeHandoff(ctx::context_ptr_t context);
@@ -81,9 +87,39 @@ class TaskflowBytecodeHandoff {
         fill(frame);
         ++interpreter.calls;
         const FastVmSafepointScope safepoints({&pollSafepoint, &region});
+        const FastVmForkScope forks({&hostedCallTake, &hostedCallForkJoin, this});
         const camel::core::error::DescribedFaultScope describedFaults;
         return interpreter.vm.callHosted(pc, frame, region.thread().callDepth);
     }
+
+    /// What the fork hook of this run has seen: every direct call the interpreters of the hosted
+    /// fragments made, how many of them are calls whose cost the argument decides, and how many
+    /// had a worker idle enough to take them.
+    struct ForkStats {
+        uint64_t calls     = 0;
+        uint64_t unbounded = 0;
+        uint64_t idle      = 0;
+        uint64_t taken     = 0;
+        uint64_t busy      = 0;
+        size_t workers     = 1;
+    };
+    /// Called once, before the run: the pool whose idle workers a call is offered to, and the way
+    /// to put one task on it (a forked call runs on a thread that is not the caller).
+    void setForkWorkers(size_t workers) noexcept {
+        forkWorkers_.store(workers, std::memory_order_relaxed);
+    }
+    void setForkSubmit(std::function<void(std::function<void()>)> submit) {
+        forkSubmit_ = std::move(submit);
+    }
+    ForkStats forkStats() const;
+    /// One call the interpreters offered to the fork hook (hostedCallTake, handoff.cpp).
+    void noteForkCall(const FastVmForkCall &call) noexcept;
+    /// Takes a call for another thread, or answers nullptr when the caller runs it.
+    void *takeCallForFork(const FastVmForkCall &call) noexcept;
+    /// Waits for a taken call and gives back its value (hostedCallForkJoin).
+    slot_t joinFork(void *handle);
+    /// Runs a taken call on this thread, where the caller put it (a task of the pool).
+    void runFork(void *handle);
 
     /// Hosted calls made and interpreters created so far. Exact only once the run has ended
     /// (the counters are per thread and unsynchronised).
@@ -98,13 +134,20 @@ class TaskflowBytecodeHandoff {
   private:
     // On a line of its own: `calls` is written at every hosted call of its thread.
     struct alignas(64) Interpreter {
-        Interpreter(const ctx::context_ptr_t &context, bytecode_vec_t &image)
-            : vm(context, FastVMConfig{}, &image) {}
+        Interpreter(
+            const ctx::context_ptr_t &context, bytecode_vec_t &image,
+            const camel::runtime::Program *program)
+            : vm(context, FastVMConfig{}, &image, program) {}
         FastVMSchedPass vm;
         uint64_t calls = 0;
     };
 
     Interpreter &interpreterOfThisThread();
+    /// The way to put one task on the pool (setForkSubmit).
+    std::function<void(std::function<void()>)> forkSubmit_;
+    /// Calls this run has on another thread right now: the pool keeps the caller a worker to run
+    /// what it kept, so it never hands out more than one fewer than it has.
+    std::atomic<int> forksInFlight_{0};
     /// FastVmSafepointHook::poll; `host` is the region of the thread's hosted call.
     static void pollSafepoint(void *host, std::string_view reason);
     static uint64_t nextRunId();
@@ -112,7 +155,22 @@ class TaskflowBytecodeHandoff {
     ctx::context_ptr_t context_;
     // Tells this run's interpreters apart from an earlier run's in the thread-local slots.
     const uint64_t runId_ = nextRunId();
+    // The program the image was compiled from: the graph version each id in it is read in.
+    const camel::runtime::Program *program_ = nullptr;
     FastVMHostImage image_;
     std::mutex interpretersMutex_;
     std::vector<std::unique_ptr<Interpreter>> interpreters_;
+    // What the fork hook answers with, and what it has seen. The counters are on their own line:
+    // they are written at every call the interpreters make.
+    struct alignas(64) ForkCounters {
+        std::atomic<uint64_t> calls{0};
+        std::atomic<uint64_t> unbounded{0};
+        std::atomic<uint64_t> idle{0};
+        /// Calls actually taken by another thread, and calls that could not be taken because the
+        /// pool had nothing to give: the two numbers say whether the rule or the pool is the limit.
+        std::atomic<uint64_t> taken{0};
+        std::atomic<uint64_t> busy{0};
+    };
+    ForkCounters forkCounters_;
+    std::atomic<size_t> forkWorkers_{1};
 };

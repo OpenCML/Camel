@@ -81,7 +81,7 @@ args = ["--diag-format", "short", "${case}"]
 backends = ["nvm"]
 expect_exit = 1
 expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error", "live DREF"]
-expect_output_contains = ["name=SemanticDiag::GenericFunctionAsValue", "err_no_context.cml:3:", "its type variable(s) A cannot be determined", "let f: (x: int) => int = id"]
+expect_output_contains = ["name=SemanticDiag::GenericFunctionAsValue", "err_no_context.cml:5:", "its type variable(s) A cannot be determined", "let f: (x: int) => int = id"]
 
 [[tests]]
 name = "generic_values.err_each_waits"
@@ -92,7 +92,7 @@ args = ["--diag-format", "short", "${case}"]
 backends = ["nvm"]
 expect_exit = 1
 expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error", "live DREF"]
-expect_output_contains = ["name=SemanticDiag::GenericArgumentsMismatch", "err_each_waits.cml:4:", "the type variable(s) T, U of 'apply' are not determined by the other arguments"]
+expect_output_contains = ["name=SemanticDiag::GenericArgumentsMismatch", "err_each_waits.cml:8:", "the type variable(s) T, U of 'apply' are not determined by the other arguments"]
 
 [[tests]]
 name = "generic_values.err_wrong_result"

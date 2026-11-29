@@ -175,3 +175,57 @@ expect_diagnostic_name = "RuntimeDiag::MaxRecursionDepthExceeded"
 expect_diagnostic_line = 21
 expect_diagnostic_column = 38
 expect_output_contains = ["Maximum recursion depth (1000) exceeded"]
+
+# --- the granularity rule of the fork ----------------------------------------------------------
+#
+# `fork_cost.cml` calls `fib(10)` once and `mix(7, 11)` once from `main`, which the scheduler runs on
+# the bytecode interpreter: the calls the interpreter made are the 177 activations of the recursion
+# plus the one call of `mix` (read off the statistics line at four workers). `fib` reaches
+# itself, so every call to it is one whose cost the argument decides and is offered to an idle worker;
+# `mix` does not, so that call is bounded and is never offered. The line is what the change produces -- the hook, the rule, the frame that keeps the handed-on call and the host side
+# that would take it -- so on a tree without them there is no line to read.
+
+[[tests]]
+name = "fork_counts.four_threads"
+desc = "A call whose callee reaches itself is offered to another thread when there is one, and a bounded call is not: the fork line of the hand-off (std::prl gc_stats=1) counts the calls the hosted interpreter made, every one of them to `fib` as unbounded and the one to `mix` as bounded, and every unbounded one had a worker to take it. The numbers are read as the rule, not as a state: with the take switched off the caller's interpreter sees the 177 activations of the recursion (calls=178, unbounded=177), with it on the forked child runs them whole on its own thread (calls=2, unbounded=1) -- both are `unbounded = calls - 1`, and `taken` is not asserted either way."
+case = "../../../cases/para/handoff/fork_cost.cml"
+args = ["-t", "4", "${case}", "${run_prl_gc_stats1}"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+const m = /\[taskflow\] fork: calls=([0-9]+) unbounded=([0-9]+) idle=([0-9]+) taken=[0-9]+ busy=[0-9]+ workers=([0-9]+)/.exec(input.normalized.stderr)
+assert(m !== null, `no fork statistics line: ${input.normalized.stderr}`)
+const calls = Number(m[1]), unbounded = Number(m[2]), idle = Number(m[3]), workers = Number(m[4])
+assert(unbounded >= 1, `${unbounded} call(s) counted as unbounded: the recursion of fib reaches itself`)
+assert(unbounded === calls - 1, `${calls} calls and ${unbounded} unbounded: the one bounded call (mix) is counted as a call and not as unbounded`)
+assert(idle === unbounded, `${idle} call(s) had a worker to take them, ${unbounded} were unbounded: with four workers every unbounded call is offered to another thread`)
+assert(workers === 4, `${workers} worker(s), not the four the run was given`)
+}
+"""
+
+[[tests]]
+name = "fork_counts.one_thread"
+desc = "With one worker no call is ever offered to another thread: the same program and the same unbounded ones, and the statistics line's `idle` is 0 rather than the count the four-worker run reports."
+case = "../../../cases/para/handoff/fork_cost.cml"
+args = ["-t", "1", "${case}", "${run_prl_gc_stats1}"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+const m = /\[taskflow\] fork: calls=([0-9]+) unbounded=([0-9]+) idle=([0-9]+) taken=[0-9]+ busy=[0-9]+ workers=([0-9]+)/.exec(input.normalized.stderr)
+assert(m !== null, `no fork statistics line: ${input.normalized.stderr}`)
+const calls = Number(m[1]), unbounded = Number(m[2]), idle = Number(m[3]), workers = Number(m[4])
+assert(workers === 1, `${workers} worker(s), not the one the run was given`)
+assert(unbounded >= 1 && unbounded === calls - 1, `the same rule as at four workers was expected (one bounded call of mix, the rest unbounded), got calls=${calls} unbounded=${unbounded}`)
+assert(idle === 0, `${idle} call(s) were offered to another thread at one worker, and there is no other thread`)
+}
+"""
+
+[[tests]]
+name = "fork_counts.handoff_off"
+desc = "The fork line belongs to the hand-off: with `std::prl bytecode=false` the statistics line says the hand-off is off and no fork line is printed. This one is green on a tree without these changes as well -- it guards the line's owner, not the fork, and the two entries above are the ones that are red there."
+case = "../../../cases/para/handoff/fork_cost.cml"
+args = ["-t", "4", "${case}", "${run_prl_gc_stats1_no_bytecode}"]
+expect_exit = 0
+expect_stdout = "55\n228\n"
+expect_stderr_contains = ["[taskflow] bytecode: off"]
+expect_output_not_contains = ["[taskflow] fork:"]

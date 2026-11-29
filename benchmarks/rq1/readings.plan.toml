@@ -1,0 +1,34 @@
+id = "rq1.readings"
+tier = "fast"
+
+# A reading, not a gate entry: the five programs of `benchmarks/rq1` on the three back ends, the
+# reading every page there records as one sha256 and one byte count.
+#
+# This file is **not** under `test/plans/`, so no tier selects it and `npm run test:all` does not pay
+# for it: a new measuring instrument does not go into the flows that run all the time (the timed
+# checks, merges, promotion, hooks). It is named explicitly, the same way
+# `test/tools/opt-cost/measure.plan.toml` is:
+#
+#   node scripts/test.js benchmarks/rq1/readings.plan.toml
+#
+# and on the build host, from a lane:
+#
+#   internal/tools/camel-remote.ps1 -Path <tree> -Plan benchmarks/rq1/readings.plan.toml -Tier fast -Jobs 1
+#
+# It exits 0 only when all 15 runs end with exit 0. Nothing here reads `wall_ms`: on a loaded host the
+# wall clock a plan measures says nothing about the program, and this reading is about the outputs,
+# not the times. `benchmarks/rq1/README.cn.md` says why the numbers themselves live on the pages and
+# not in here.
+[defaults]
+timeout_ms = 1800000
+normalizers = ["normalize_newlines"]
+
+[[tests]]
+name = "readings"
+desc = "The five rq1 programs on std::nvm, std::fvm and std::jit: every run exits 0. The script prints one READING line per run and a last line counting them; the plan requires the count, and the pages hold the expected sha256 and byte count."
+kind = "behavior"
+tool = "node"
+case = "tools/rq1_readings.mjs"
+args = ["${case}", "--camel", "${camel}"]
+expect_exit = 0
+expect_stdout_contains = ["RQG1 15 run(s), 15 exit=0"]

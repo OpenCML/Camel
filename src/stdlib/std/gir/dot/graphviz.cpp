@@ -14,11 +14,12 @@
 #include "camel/execute/pass/registration.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/node_roles.h"
-#include "graph/gc_graph_view.h"
 #include "camel/runtime/reachable.h"
+#include "camel/runtime/resources.h"
 #include "camel/runtime/writings.h"
 #include "camel/utils/scope.h"
 #include "camel/utils/type.h"
+#include "graph/gc_graph_view.h"
 
 #include <format>
 #include <iomanip>
@@ -477,7 +478,12 @@ std::string GraphVizDumpPass::dumpGraph(camel::runtime::GCGraph *graph) {
                        ", attrs=\"{}\"", escape(camel::core::attr::text(facts.tags))));
         // Boundary roles: a role attribute; styled dumps also fill the node with its first role's
         // color and list every role in the tooltip.
-        string roleAttr, roleFill, roleTooltip;
+        string roleAttr, roleFill, roleTooltip, accessAttr;
+        // What the node does to resources, beside what it may do to the schedule: a boundary role
+        // says whether a node may be reordered, and the accesses say what it touches, which is the
+        // other half of the same reading (camel/runtime/resources.h#resourcesOf). The words are the
+        // semantic layer's (camel/core/resource_semantics.h), in the order its own text form writes
+        // them: mode, class, then the resource's name.
         if (config_.annotateRoles) {
             // The site names the graph and the store the fact a role reads is answered by: a role
             // that speaks about a fact asks it there (camel/runtime/node_roles.h). The adapter is a
@@ -501,6 +507,20 @@ std::string GraphVizDumpPass::dumpGraph(camel::runtime::GCGraph *graph) {
                     rolesSeen_.push_back({match.spec.name, {match.spec.title, match.spec.color}});
                 }
             }
+            for (const camel::runtime::NodeAccess &access :
+                 camel::runtime::resourcesOf(*program_, *graph, nodeRef).accesses) {
+                string text = std::format(
+                    "{} {}",
+                    camel::core::sem::accessModeName(access.mode),
+                    camel::core::sem::resourceClassName(access.resource.cls));
+                if (!access.resource.name.empty())
+                    text += " " + access.resource.name;
+                if (access.anyValue)
+                    text += " (any)";
+                accessAttr += (accessAttr.empty() ? "" : ";") + text;
+            }
+            if (!accessAttr.empty())
+                roleTooltip += std::format("\\naccesses: {}", escape(accessAttr));
         }
         const size_t lineStart = res.size();
         // The class of the value this node is a writing of, when the value has several: the
@@ -512,13 +532,14 @@ std::string GraphVizDumpPass::dumpGraph(camel::runtime::GCGraph *graph) {
         }
         if (!config_.rich) {
             res += std::format(
-                "{}{}{} [label=\"{}\", type=\"{}\"{}{}{}];\n",
+                "{}{}{} [label=\"{}\", type=\"{}\"{}{}{}{}];\n",
                 baseIndent_,
                 indent_,
                 nodeIdent(node),
                 escape(label),
                 type,
                 roleAttr.empty() ? "" : std::format(", role=\"{}\"", roleAttr),
+                accessAttr.empty() ? "" : std::format(", accesses=\"{}\"", escape(accessAttr)),
                 debugOriginAttr(graph->view(), nodeRef) + valueAttr,
                 classAttr);
         } else {
@@ -534,9 +555,11 @@ std::string GraphVizDumpPass::dumpGraph(camel::runtime::GCGraph *graph) {
                 roleFill.empty() ? style : std::format("\"filled,{}\"", style),
                 (size.empty() ? "" : ", " + size) + valueAttr +
                     debugOriginAttr(graph->view(), nodeRef),
-                roleFill.empty()
-                    ? ""
-                    : std::format(", fillcolor=\"{}\", role=\"{}\"", roleFill, roleAttr),
+                (roleFill.empty()
+                     ? ""
+                     : std::format(", fillcolor=\"{}\", role=\"{}\"", roleFill, roleAttr)) +
+                    (accessAttr.empty() ? ""
+                                        : std::format(", accesses=\"{}\"", escape(accessAttr))),
                 std::format("{}\\n{}{}", escape(label), escape(tooltip), roleTooltip),
                 classAttr);
         }

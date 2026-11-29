@@ -39,6 +39,16 @@ bool hasLoopNode(GCGraph *graph) {
 
 } // namespace
 
+void *hostedCallTake(void *host, const FastVmForkCall &call) noexcept {
+    auto *self = static_cast<TaskflowBytecodeHandoff *>(host);
+    return self->takeCallForFork(call);
+}
+
+slot_t hostedCallForkJoin(void *host, void *handle) {
+    auto *self = static_cast<TaskflowBytecodeHandoff *>(host);
+    return self->joinFork(handle);
+}
+
 // ---------------------------------------------------------------------------------------------
 // TaskflowBytecodeHandoff
 // ---------------------------------------------------------------------------------------------
@@ -57,6 +67,7 @@ uint64_t TaskflowBytecodeHandoff::nextRunId() {
 void TaskflowBytecodeHandoff::build(
     const camel::runtime::Program &program, std::span<GCGraph *const> serialGraphs) {
     image_.build(context_, program, serialGraphs);
+    program_ = &program;
 }
 
 TaskflowBytecodeHandoff::Interpreter &TaskflowBytecodeHandoff::interpreterOfThisThread() {
@@ -71,7 +82,7 @@ TaskflowBytecodeHandoff::Interpreter &TaskflowBytecodeHandoff::interpreterOfThis
     // The thread's first hosted call of this run. Constructing the interpreter registers its
     // frame pool with the allocator (under the allocator's own lock); the pool is empty until
     // the caller takes a frame from it.
-    auto owned = std::make_unique<Interpreter>(context_, image_.codes());
+    auto owned = std::make_unique<Interpreter>(context_, image_.codes(), program_);
     slot       = {runId_, owned.get()};
     std::lock_guard lock(interpretersMutex_);
     interpreters_.push_back(std::move(owned));
@@ -96,6 +107,140 @@ TaskflowBytecodeHandoff::Stats TaskflowBytecodeHandoff::stats() {
         total.calls += interpreter->calls;
     }
     return total;
+}
+
+namespace {
+
+/// One call the interpreter handed to another thread. The frame is the caller's: it was filled with
+/// the arguments before the call was offered and stays in the caller's pool until the value is
+/// read, so nothing here roots it and nothing here releases it -- the pool of that interpreter
+/// traces its active frames and takes them back.
+struct ForkHandle {
+    size_t entryPc    = 0;
+    size_t openCalls  = 0;
+    ctx::Frame *frame = nullptr;
+    /// The one value of the activation, and the fault it ended on when it ended on one. The waiter
+    /// reads both after `done` says the worker is finished.
+    slot_t value = NullSlot;
+    std::exception_ptr fault;
+    std::atomic<int> done{0};
+};
+
+} // namespace
+
+// Whether a call is actually handed to another thread. Off, and the two reasons are the work that
+// comes next: a fault that crosses a fork does not unwind cleanly yet (the activation of the child
+// and the frame the caller keeps are released by two threads), and a split deeper than one level
+// stops the run (a worker that waits for a child of its own holds a thread the pool needs for that
+// child, so every worker can end up waiting for work that is still queued). The machinery on both
+// sides of the hook is in place and measured with this switched on; the switch is what keeps a run
+// without those two answers exactly as it was.
+constexpr bool kForkTakeEnabled = false;
+
+void *TaskflowBytecodeHandoff::takeCallForFork(const FastVmForkCall &call) noexcept {
+    noteForkCall(call);
+    if (!kForkTakeEnabled) {
+        return nullptr;
+    }
+    if (call.calleeFrame == nullptr || !forkSubmit_ || !call.costIsUnbounded) {
+        return nullptr;
+    }
+    const size_t workers = forkWorkers_.load(std::memory_order_relaxed);
+    // A worker can take the call when there is one that is not the caller: the caller keeps its own
+    // share of the work and waits for the rest, so the last worker is never given away. With one
+    // worker no call is offered to another thread at all, which is what makes `-t 1` fork nothing.
+    if (workers <= 1) {
+        return nullptr;
+    }
+    if (forksInFlight_.load(std::memory_order_relaxed) >= static_cast<int>(workers) - 1) {
+        forkCounters_.busy.fetch_add(1, std::memory_order_relaxed);
+        return nullptr;
+    }
+    // Only near the top of the split: a fork costs a task and a region, so it is taken while the
+    // tree is still coarse (about two leaves per worker) and not below it. What stays here is run
+    // by the caller as bytecode, which is the lazy half of the split.
+    if (call.openCalls > 2 * static_cast<uint64_t>(workers)) {
+        return nullptr;
+    }
+    auto *handle = new ForkHandle{
+        call.entryPc,
+        static_cast<size_t>(call.openCalls),
+        call.calleeFrame,
+        NullSlot,
+        std::exception_ptr{},
+        {0}};
+    forksInFlight_.fetch_add(1, std::memory_order_relaxed);
+    forkCounters_.taken.fetch_add(1, std::memory_order_relaxed);
+    forkSubmit_([this, handle] { runFork(handle); });
+    return handle;
+}
+
+void TaskflowBytecodeHandoff::runFork(void *raw) {
+    auto *handle = static_cast<ForkHandle *>(raw);
+    try {
+        // The activation is a piece of leaf work of this thread, as a hosted call is: it runs
+        // inside a region, and its own safepoints leave and re-enter that region.
+        TaskflowGcRegion region;
+        region.enter();
+        Interpreter &interpreter = interpreterOfThisThread();
+        ++interpreter.calls;
+        // A taken call runs its activation whole, on this thread: no fork is offered from here. A
+        // worker that waits for a child of its own would hold a thread the pool needs for that very
+        // child, and with every worker waiting on a call that is still queued the run stops -- a
+        // waiting join has to be able to run the work it waits for before a split can go deeper
+        // than one level (the next step of the granularity work, not this one).
+        // A fault of this activation is not recorded here: it is kept and raised where the caller
+        // waits for the value, and that is the thread and the scope the run records it in.
+        const camel::core::error::DescribedFaultScope describedFaults;
+        handle->value =
+            interpreter.vm.callPrepared(handle->entryPc, handle->frame, handle->openCalls);
+        region.leave();
+    } catch (...) {
+        // The fault is kept, not raised here: it comes out of the join, on the thread that waited
+        // for the value, so a fault never crosses out of a worker.
+        handle->fault = std::current_exception();
+    }
+    forksInFlight_.fetch_sub(1, std::memory_order_relaxed);
+    handle->done.store(1, std::memory_order_release);
+    handle->done.notify_all();
+}
+
+slot_t TaskflowBytecodeHandoff::joinFork(void *raw) {
+    auto *handle = static_cast<ForkHandle *>(raw);
+    handle->done.wait(0, std::memory_order_acquire);
+    const slot_t value       = handle->value;
+    std::exception_ptr fault = handle->fault;
+    delete handle;
+    if (fault) {
+        std::rethrow_exception(fault);
+    }
+    return value;
+}
+
+void TaskflowBytecodeHandoff::noteForkCall(const FastVmForkCall &call) noexcept {
+    forkCounters_.calls.fetch_add(1, std::memory_order_relaxed);
+    if (!call.costIsUnbounded) {
+        return;
+    }
+    forkCounters_.unbounded.fetch_add(1, std::memory_order_relaxed);
+    // A worker can take the call when there is one that is not the caller: the caller waits for
+    // the activation and helps with it, so the last worker keeps its own work. With one worker no
+    // call is ever offered to another thread, which is why -t 1 pays for the rule and not for it.
+    const size_t workers = forkWorkers_.load(std::memory_order_relaxed);
+    if (workers > 1) {
+        forkCounters_.idle.fetch_add(1, std::memory_order_relaxed);
+    }
+}
+
+TaskflowBytecodeHandoff::ForkStats TaskflowBytecodeHandoff::forkStats() const {
+    ForkStats stats;
+    stats.calls     = forkCounters_.calls.load(std::memory_order_relaxed);
+    stats.unbounded = forkCounters_.unbounded.load(std::memory_order_relaxed);
+    stats.idle      = forkCounters_.idle.load(std::memory_order_relaxed);
+    stats.taken     = forkCounters_.taken.load(std::memory_order_relaxed);
+    stats.busy      = forkCounters_.busy.load(std::memory_order_relaxed);
+    stats.workers   = forkWorkers_.load(std::memory_order_relaxed);
+    return stats;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -360,6 +505,11 @@ void TaskflowExecSchedPass::prepareBytecodeHandoff(GCGraph *root) {
     }
 
     auto handoff = std::make_unique<TaskflowBytecodeHandoff>(context_);
+    handoff->setForkWorkers(executor_.num_workers());
+    // A call the interpreter hands on runs as one task of this pool: that is the thread that is not
+    // the caller, and it is all the handoff needs from the scheduler.
+    handoff->setForkSubmit(
+        [this](std::function<void()> task) { executor_.silent_async(std::move(task)); });
     try {
         handoff->build(programs_.of(root), image);
     } catch (const std::exception &error) {

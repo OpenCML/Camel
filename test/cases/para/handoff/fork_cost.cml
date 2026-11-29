@@ -1,0 +1,22 @@
+/**
+ * The granularity rule of the fork (design principles 3.6), as the statistics line of the hand-off
+ * reports it: every direct call the interpreters of the serial graphs made, the ones whose cost the
+ * callee's own recursion leaves to the argument, and the ones a second worker could have taken.
+ *
+ * `fib` reaches itself, so the calls to it are the unbounded ones; `mix` does not, so a call to it
+ * is bounded and is not offered to another thread. Both are called from `main`, which the parallel
+ * scheduler runs on the bytecode interpreter (nothing in it or below it can be parallelised), so
+ * every call here is one the hosted interpreter made.
+ */
+func fib(n: int) => int {
+    return if n <= 1 then n else fib(n - 1) + fib(n - 2)
+}
+
+func mix(a: int, b: int) => int {
+    return (a * 31 + b) % 1000003
+}
+
+func main() sync {
+    println(fib(10))
+    println(mix(7, 11))
+}

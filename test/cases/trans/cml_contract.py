@@ -167,13 +167,13 @@ def run_source(source, backend="std::nvm"):
 
 
 def named_nodes(source):
-    """The node names `std::jgir` version 1 reports, per graph."""
-    # Why the pipeline ends in `std::nop`: the version 1 document is parsed here, and the pass hands
+    """The node names `std::jgir` version 3 reports, per graph."""
+    # Why the pipeline ends in `std::nop`: the default document is parsed here, and the pass hands
     # the graph on, so the run would write behind the document. Same reading as `canonical()`.
     done = invoke(EXE, source, "std::jgir", "std::nop")
     assert done.returncode == 0, (source, done.stdout, done.stderr)
     document = json.loads(done.stdout)
-    assert document["version"] == 1, document["version"]
+    assert document["version"] == 3, document["version"]
     result = {}
     for graph in document["graphs"]:
         result[graph["name"]] = {

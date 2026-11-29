@@ -44,6 +44,13 @@
           }
         },
         {
+          "accesses": [
+            {
+              "class": "ambient",
+              "mode": "write",
+              "resource": "console"
+            }
+          ],
           "id": "g0n1",
           "kind": "CALL",
           "label": "CALL",
@@ -247,6 +254,13 @@
           }
         },
         {
+          "accesses": [
+            {
+              "class": "ambient",
+              "mode": "write",
+              "resource": "console"
+            }
+          ],
           "id": "g1n4",
           "kind": "OPER",
           "label": ":io/println",
@@ -268,6 +282,13 @@
           }
         },
         {
+          "accesses": [
+            {
+              "class": "ambient",
+              "mode": "write",
+              "resource": "console"
+            }
+          ],
           "id": "g1n5",
           "kind": "OPER",
           "label": ":io/println",
@@ -289,6 +310,13 @@
           }
         },
         {
+          "accesses": [
+            {
+              "class": "ambient",
+              "mode": "write",
+              "resource": "console"
+            }
+          ],
           "callee": "g4",
           "id": "g1n6",
           "kind": "FUNC",
@@ -309,6 +337,13 @@
           }
         },
         {
+          "accesses": [
+            {
+              "class": "ambient",
+              "mode": "write",
+              "resource": "console"
+            }
+          ],
           "id": "g1n7",
           "kind": "OPER",
           "label": ":io/println",
@@ -632,6 +667,13 @@
           }
         },
         {
+          "accesses": [
+            {
+              "class": "ambient",
+              "mode": "write",
+              "resource": "console"
+            }
+          ],
           "id": "g4n2",
           "kind": "OPER",
           "label": ":io/println",
@@ -692,6 +734,13 @@
           }
         },
         {
+          "accesses": [
+            {
+              "class": "ambient",
+              "mode": "write",
+              "resource": "console"
+            }
+          ],
           "id": "g4n5",
           "kind": "OPER",
           "label": ":io/println",
@@ -725,5 +774,5 @@
     }
   ],
   "root": "g0",
-  "version": 1
+  "version": 3
 }
