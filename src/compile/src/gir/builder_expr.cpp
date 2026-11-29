@@ -297,10 +297,86 @@ node_handle_t Builder::visitDataNode(const GCT::node_ptr_t &gct) {
                     }
                 }
             }
-            auto payload = runtime::makeFillPayload(fillKindForType(filledType), holeSlots);
+            // A composite literal with some members computed is a construction whose call states
+            // one operand per field: the members the literal wrote as constants are in the template
+            // already, and they become operands of their own here, in the target's own component
+            // order. What the FILL kind's payload said with a sparse slot table -- "these values
+            // fill components 1 and 3, the rest keep the template's" -- is therefore said by the
+            // call without any order at all, and the construction means what it always did: the
+            // template cloned, then every component written with the value the literal gave it.
+            //
+            // A component that has no value to write is a construction this walk cannot state:
+            // the template's placeholder would be an invented value, and inventing one is how a
+            // check turns green by changing what the program means (design principles 3.8, 5.1).
+            Type *componentType    = nullptr;
+            const auto componentOf = [&](size_t at) -> data_ptr_t {
+                componentType = nullptr;
+                if (filledType->code() == TypeCode::Array) {
+                    const auto *arrayType = tt::as_ptr<ArrayType>(filledType);
+                    const auto array      = std::dynamic_pointer_cast<ArrayData>(literalData);
+                    if (arrayType == nullptr || array == nullptr || at >= array->raw().size()) {
+                        return nullptr;
+                    }
+                    componentType = arrayType->elemType();
+                    return array->raw()[at];
+                }
+                if (filledType->code() == TypeCode::Tuple) {
+                    const auto *tupleType = tt::as_ptr<TupleType>(filledType);
+                    const auto tuple      = std::dynamic_pointer_cast<TupleData>(literalData);
+                    if (tupleType == nullptr || tuple == nullptr || at >= tuple->raw().size()) {
+                        return nullptr;
+                    }
+                    componentType = tupleType->typeAt(at);
+                    return tuple->raw()[at];
+                }
+                if (filledType->code() == TypeCode::Struct) {
+                    const auto *structType = tt::as_ptr<StructType>(filledType);
+                    const auto object      = std::dynamic_pointer_cast<StructData>(literalData);
+                    if (structType == nullptr || object == nullptr || at >= structType->size()) {
+                        return nullptr;
+                    }
+                    componentType = structType->typeAt(at);
+                    return object->get(std::string(structType->fieldName(at)));
+                }
+                return nullptr;
+            };
+            // The component count is the literal's own: an array's extent is a form over names,
+            // not a number, and what a literal wrote is the count the call is built with.
+            size_t componentCount = 0;
+            if (const auto array = std::dynamic_pointer_cast<ArrayData>(literalData)) {
+                componentCount = array->raw().size();
+            } else if (const auto tuple = std::dynamic_pointer_cast<TupleData>(literalData)) {
+                componentCount = tuple->raw().size();
+            } else if (const auto object = std::dynamic_pointer_cast<StructData>(literalData)) {
+                componentCount = object->raw().size();
+            }
+            std::vector<node_handle_t> fieldValues(componentCount, nullptr);
+            for (size_t h = 0; h < holeSlots.size() && h < refNodes.size(); ++h) {
+                if (holeSlots[h] < componentCount) {
+                    fieldValues[holeSlots[h]] = refNodes[h];
+                }
+            }
+            std::vector<data_ptr_t> constantValues(componentCount);
+            for (size_t c = 0; c < componentCount; ++c) {
+                if (fieldValues[c] != nullptr) {
+                    continue;
+                }
+                constantValues[c] = componentOf(c);
+                if (componentType == nullptr || constantValues[c] == nullptr ||
+                    constantValues[c]->type() == nullptr) {
+                    diags_->of(InternalDiag::UnknownInternalError)
+                        .commit(
+                            std::format(
+                                "a composite literal's component {} has no value to write: the "
+                                "construction states one operand per component",
+                                c));
+                    throw BuildAbortException();
+                }
+                fieldValues[c] = currGraph_->addStaticDataNode(constantValues[c], componentType);
+                rememberConstant(fieldValues[c], constantValues[c]);
+            }
             node_handle_t srcNode = currGraph_->addStaticDataNode(literalData, filledType);
-            node                  = currGraph_->addFillNode(filledType, payload);
-            linkNodes(LinkType::Norm, srcNode, node);
+            node                  = fillNodeOf(srcNode, filledType, fieldValues);
             // An array written in place with some elements computed: the constant elements
             // stay known to the operators the array is passed to (StaticArg::elements).
             if (auto array = std::dynamic_pointer_cast<ArrayData>(literalData);
@@ -335,7 +411,8 @@ node_handle_t Builder::visitDataNode(const GCT::node_ptr_t &gct) {
             }
             std::vector<camel::source::origin_id_t> mergedInputs;
             for (const auto &refNode : refNodes) {
-                linkNodes(LinkType::With, refNode, node);
+                // The values are the call's ordinary operands now (`fillNodeOf` linked them, in
+                // the order the call gives them); this walk is about where they came from.
                 if (auto *sourceContext = context_ ? context_->sourceContext().get() : nullptr) {
                     auto origin = sourceContext->resolveGirNodeOrigin(draftDebugKey(refNode), "");
                     if (origin != camel::source::kInvalidOriginId) {

@@ -374,14 +374,12 @@ gc_node_ref_t addFill(
     rt::GraphTransaction &transaction, Type *type, rt::GCFillKind kind, gc_node_ref_t source,
     std::span<const gc_node_ref_t> values) {
     auto &draft = transaction.edit();
-    std::vector<size_t> slots(values.size());
-    for (size_t i = 0; i < slots.size(); ++i) {
-        slots[i] = i;
-    }
-    const auto payload       = rt::makeFillPayload(kind, slots);
-    const gc_node_ref_t node = draft.addFillNode(type, payload);
-    draft.setNormInputs(node, std::span<const gc_node_ref_t>(&source, 1));
-    draft.setWithInputs(node, values);
+    // The values go in component order, which is what a call states in its own operands, so the
+    // copy builds the same construction without writing an order: the payload said nothing the
+    // template and the values do not say. kind stays in the signature so the frozen callers keep
+    // their shape; what the aggregate is comes from the template's type.
+    (void)kind;
+    const gc_node_ref_t node = draft.addFillCall(type, source, values);
     return node;
 }
 

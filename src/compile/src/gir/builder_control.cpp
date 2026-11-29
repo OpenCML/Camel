@@ -319,16 +319,39 @@ node_handle_t Builder::copyNodeOf(node_handle_t value, Type *type) {
     throw BuildAbortException();
 }
 
-node_handle_t
-Builder::fillNodeOf(node_handle_t tmpl, Type *type, const std::vector<node_handle_t> &values) {
+node_handle_t Builder::fillNodeOf(
+    node_handle_t tmpl, Type *type, const std::vector<node_handle_t> &values,
+    const std::vector<size_t> &slots) {
     // `fill::<T, ...F>(template: T, ...fields: ...F): T` says a construction is about the type it
     // makes and the values it is made of: the template comes first as an ordinary operand and the
-    // values follow it in the order the target lays its components out, which is the order the call
-    // is built with. Nothing here configures the call -- `with` is what says which function this
-    // is -- so the whole call is ordinary parameters, and the two facts of the payload are carried
-    // by the call: the type (the result and the first type argument) and the order (the operand
-    // order). The values' types are the written `...F`, so the call is resolved with the list it is
-    // linked with.
+    // values follow it, in the order the caller gives them. Nothing here configures the call but
+    // the order -- `with` is what says which function this is -- so the whole call is ordinary
+    // parameters, and both facts the FILL kind kept in its payload are carried by the call: the
+    // type (the result and the first type argument) and the order (the operand order, or `slots`
+    // when the caller fills components in an order the target does not spell). The values' types
+    // are the written `...F`, so the call is resolved with the list it is linked with.
+    //
+    // `slots` is the one fact a construction could state in its payload and a call could not, and
+    // it is why the kind outlived the read that also states one: the declaration gives the call
+    // `with <...slots: int>` (prelude.cml), one `int` per value, and the kernel reads them as the
+    // components the values fill (`__fill_value__`). So the kind now says nothing a call cannot.
+    bool statesOrder = slots.size() != values.size();
+    for (size_t i = 0; !statesOrder && i < slots.size(); ++i) {
+        statesOrder = slots[i] != i;
+    }
+    const auto linkOrder = [&](node_handle_t node) {
+        if (!statesOrder) {
+            return;
+        }
+        for (size_t slot : slots) {
+            const data_ptr_t at = tt::as_shared<Data>(
+                std::make_shared<PrimaryData<int64_t>>(static_cast<int64_t>(slot)));
+            node_handle_t atNode = currGraph_->addStaticDataNode(at);
+            rememberConstant(atNode, at);
+            registerNodeOrigin(context_, atNode, nullptr, "gir.data");
+            linkNodes(LinkType::With, atNode, node);
+        }
+    };
     if (type != nullptr) {
         std::vector<Type *> types;
         types.reserve(values.size() + 1);
@@ -343,7 +366,8 @@ Builder::fillNodeOf(node_handle_t tmpl, Type *type, const std::vector<node_handl
         const oper_group_ptr_t group = importedOperatorGroupNamed("fill");
         if (group != nullptr && complete) {
             const std::vector<StaticArg> statics(types.size());
-            const auto op = group->resolveForCall(types, type, {}, types, statics);
+            const std::vector<Type *> withTypes(statesOrder ? values.size() : 0, Type::Int64());
+            const auto op = group->resolveForCall(types, type, withTypes, types, statics);
             if (op.has_value()) {
                 node_handle_t node = currGraph_->addOperNode(*op, 0);
                 stampPermissions(node);
@@ -351,25 +375,47 @@ Builder::fillNodeOf(node_handle_t tmpl, Type *type, const std::vector<node_handl
                 for (node_handle_t value : values) {
                     linkNodes(LinkType::Norm, value, node);
                 }
+                linkOrder(node);
+                // A construction's operands are what its declaration says: the template, one
+                // operand per value, and the field order as `with` when the caller stated one. A
+                // node that says `:op/fill` and carries another count is refused here, where the
+                // node is built, rather than at execution.
+                const auto *signature = (*op)->funcType();
+                // What the node must carry is the call this builder meant, and that is a
+                // statement of the builder's own convention rather than of the declaration's
+                // parameter counts: the template and one operand per value, and the field order
+                // only when the caller stated one. The declaration's counts are not the same
+                // numbers -- a resolved `fill::<T, ...F>` counts the *pack* as one parameter even
+                // when no value is given, so an empty construction links one operand where the
+                // signature has a slot for the empty pack -- which is why this asks the builder's
+                // count and not the signature's (`values.size()` is the number of fields the call
+                // means, whatever the pack was instantiated as).
+                GUARD(
+                    signature != nullptr && normInputsOf(node).size() == 1 + values.size() &&
+                        withInputsOf(node).size() == (statesOrder ? slots.size() : 0),
+                    std::format(
+                        "a '{}' construction takes one operand per field and its field order as "
+                        "with arguments, as its declaration says",
+                        (*op)->uri()));
                 registerNodeOrigin(context_, node, nullptr, "gir.fill");
                 return node;
             }
         }
     }
-    // No declaration answered: the FILL node is what the graph gets, and it is the same
-    // construction. Its payload is also where the order is stated, so a construction that fills
-    // components in another order than the target lays them out is one no call of `fill` names,
-    // and it stays a FILL until the operator can say that order.
-    std::vector<size_t> slots(values.size());
-    std::iota(slots.begin(), slots.end(), size_t{0});
-    node_handle_t fillNode =
-        currGraph_->addFillNode(type, runtime::makeFillPayload(fillKindForType(type), slots));
-    linkNodes(LinkType::Norm, tmpl, fillNode);
+    // No declaration answered -- a program that shadows the name `fill`, say -- and the call is
+    // still the construction the language means: the node names the operator by its URI, which no
+    // name in scope can shadow. The FILL kind used to be the answer here; the kind said nothing
+    // the call cannot now that the declaration states the field order (`copyNodeOf` writes its
+    // operator the same way for the same reason).
+    node_handle_t fillCall = currGraph_->addOperNode(type, ":op/fill");
+    stampPermissions(fillCall);
+    linkNodes(LinkType::Norm, tmpl, fillCall);
     for (node_handle_t value : values) {
-        linkNodes(LinkType::With, value, fillNode);
+        linkNodes(LinkType::Norm, value, fillCall);
     }
-    registerNodeOrigin(context_, fillNode, nullptr, "gir.fill");
-    return fillNode;
+    linkOrder(fillCall);
+    registerNodeOrigin(context_, fillCall, nullptr, "gir.fill");
+    return fillCall;
 }
 
 node_handle_t Builder::memberReadNodeOf(
@@ -5011,24 +5057,15 @@ std::vector<Type *> Builder::collectLoopAppends(
         resultTypes.push_back(element);
     }
     Type *resultType = TupleType::create(resultTypes);
-    std::vector<size_t> slots(resultTypes.size());
-    std::iota(slots.begin(), slots.end(), size_t{0});
-    // The tuple is a node of the body.
+    // The tuple is a call of the construction operator, in the body's region: the components are
+    // the call's operands, in state order and then one per collection, which is the order the type
+    // lays them out.
     const uint32_t outerRegion = draft.insertRegion();
     draft.setInsertRegion(body->region);
-    node_handle_t result = currGraph_->addFillNode(
-        resultType,
-        runtime::makeFillPayload(runtime::GCFillKind::Tuple, slots));
     const slot_t empty = camel::core::rtdata::toSlot(
         ::Tuple::create(resultTypes.size(), camel::core::mm::autoSpace()));
     node_handle_t source = draft.ref(draft.materializeStaticValue(empty, resultType));
-    const std::array<runtime::gc_node_ref_t, 1> sourceInput{nodeIdOf(source)};
-    draft.setNormInputs(nodeIdOf(result), sourceInput);
-    std::vector<runtime::gc_node_ref_t> componentIds;
-    for (node_handle_t component : components) {
-        componentIds.push_back(nodeIdOf(component));
-    }
-    draft.setWithInputs(nodeIdOf(result), componentIds);
+    node_handle_t result = fillNodeOf(source, resultType, components);
     draft.setInsertRegion(outerRegion);
     body->output = result;
     body->value  = result;

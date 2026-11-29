@@ -1498,26 +1498,25 @@ class ArrangeWalk {
             const camel::ops::OperId oper = view.operatorOf(ref);
             log_.record(oper);
             if (oper == camel::ops::kNoOper) {
-                // An OPER node that names no operator is one of the operations the kind states in
-                // full: a construction (`FILL`) and an access (`ACCS`), which keep their own
-                // payload and answer `kNoOper` (`gc_graph_view.h`). What a pass may do with one is
-                // decided by what it *does*, and `shapeOf` says that, so this is the one place the
-                // question is asked of the operation instead of the operator.
+                // An OPER node that names no operator is a node no record speaks for, and the
+                // principle that decides such a node is design principles 3.3, whose sentence is
+                // "算子的纯度必须声明。没有声明的算子按有效应对待（最多少优化，不会算错）": an
+                // operator nobody declared is *taken to have effects*, and the most that costs is
+                // an optimization -- it never makes an answer wrong. So this kind declines.
                 //
-                // A construction makes a value out of a template and its fields and an access reads
-                // a member out of one: neither writes a cell, reaches outside the program, raises a
-                // fault where the program wrote it, or fails to end -- the four terms of design
-                // principles 3.4, and the answer `runtime::nodeMayFault` gave for both kinds before
-                // this fact learned to read them. A node whose shape is one of the other four has a
-                // record to read (`:op/cast`, `:op/copy`) and a node whose shape is `None` states
-                // nothing, so both decline rather than guess.
-                switch (view.shapeOf(ref)) {
-                case camel::ops::OperShape::Construction:
-                case camel::ops::OperShape::Access:
-                    return Arrangeable{true, true, true, true, true};
-                default:
-                    return Arrangeable{};
-                }
+                // It used to answer instead, from `shapeOf` (`gc_graph_view.h`): a construction
+                // (`FILL`) and an access (`ACCS`) name no operator, so the kind read what the node
+                // *does* and called both freely arrangeable. That is the misreading the principle
+                // names: "the operator states nothing" is not "the operation has no effects", and
+                // the four terms are what an operator *record* states -- a node without one has
+                // nothing stating them. Declining costs the optimization; answering "yes" costs the
+                // order of a node whose effects nobody wrote down.
+                //
+                // A value (`DATA`) and a port (`PORT`) are a different answer and stay where they
+                // were: they are not operators at all, their content is computed from what they
+                // read, and the case below returns them freely arrangeable -- the family table's
+                // `value` row is that reading and this branch must not touch it.
+                return Arrangeable{};
             }
             return termsOfOperNode(view, ref, oper, log_);
         }

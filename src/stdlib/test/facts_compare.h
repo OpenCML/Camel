@@ -42,8 +42,11 @@
  *   `terminates`           `oper_not_free`               it may not end
  *   all four hold          `oper`                        the row that is free
  *   --                     `oper_no_record`              an OPER node naming no operator: a FILL or
- *                                                        an ACCS (`graph/gc_graph_view.h`),
- * answered from the operation the node performs
+ *                                                        an ACCS (`graph/gc_graph_view.h`); with no
+ *                                                        record it is taken to have an effect
+ *                                                        (design principles 3.3, "没有声明的算子按
+ *                                                        有效应对待"), so it lands here and not in
+ *                                                        the free row
  *   --                     `value`, `call`, `brch`,      the answer is not an operator record's: a
  *                          `loop`, `gate`                value is computed from what it reads, a
  *                                                        call and a gate are anchors, a branch and

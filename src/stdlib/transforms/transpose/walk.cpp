@@ -913,14 +913,6 @@ bool buildTransposeMember(
                 for (const rt::gc_slot_idx_t slot : fill->slots) {
                     fillSlots.push_back(static_cast<size_t>(slot));
                 }
-                const std::vector<std::byte> fillPayload =
-                    rt::makeFillPayload(fill->fillKind, fillSlots);
-                // A Fill is a value, so it needs a slot of its own: without one the loop reads its
-                // bounds from whatever slot 0 happens to hold.
-                const gc_node_ref_t made = draft.addFillNode(
-                    node->dataType(),
-                    std::span<const std::byte>(fillPayload),
-                    draft.allocateRuntimeSlot(node->dataType()));
                 // A Fill's Norm input is the static template of the pair it builds: without it the
                 // node has no components, and a loop reading its bounds finds none. It is the one
                 // template port in either form, and the values are the payload's -- a construction
@@ -935,8 +927,12 @@ bool buildTransposeMember(
                     }
                     fillNorm.push_back(copied);
                 }
-                if (!fillNorm.empty()) {
-                    draft.setNormInputs(made, std::span<const gc_node_ref_t>(fillNorm));
+                if (fillNorm.empty()) {
+                    // A construction with no template builds nothing, and a call states its
+                    // template as its first operand: the walk refuses rather than hand a call a
+                    // template it does not have.
+                    complete = false;
+                    return rt::kInvalidNodeRef;
                 }
                 std::vector<gc_node_ref_t> with;
                 for (gc_node_ref_t input : fill->values) {
@@ -946,8 +942,35 @@ bool buildTransposeMember(
                     }
                     with.push_back(copied);
                 }
-                if (!with.empty()) {
-                    draft.setWithInputs(made, std::span<const gc_node_ref_t>(with));
+                // A Fill is a value, so it needs a slot of its own: without one the loop reads
+                // its bounds from whatever slot 0 happens to hold.
+                const gc_node_ref_t made = draft.addFillCall(
+                    node->dataType(),
+                    fillNorm.front(),
+                    with,
+                    draft.allocateRuntimeSlot(node->dataType()));
+                // The component order of a construction is its payload's slot list: component
+                // i takes the value at port slots[i]. A call states that order among its own
+                // with operands, so the list is written as integers when it is not the
+                // identity -- the one case where the two forms say different things.
+                bool identityOrder = true;
+                for (size_t i = 0; i < fillSlots.size(); ++i) {
+                    if (fillSlots[i] != i) {
+                        identityOrder = false;
+                        break;
+                    }
+                }
+                if (!identityOrder) {
+                    std::vector<gc_node_ref_t> order;
+                    order.reserve(fillSlots.size());
+                    for (const size_t slot : fillSlots) {
+                        order.push_back(draft.materializeStaticValue(
+                            camel::core::rtdata::toSlot<camel::core::rtdata::Int64>(
+                                static_cast<int64_t>(slot)),
+                            Type::Int64(),
+                            rt::kGCNodeFlagConstant));
+                    }
+                    draft.setWithInputs(made, std::span<const gc_node_ref_t>(order));
                 }
                 forwardOf[ref] = made;
                 return made;
@@ -4847,19 +4870,12 @@ bool buildTransposeMember(
                 partTypes.push_back(answerTypeOf(portType, space.space));
             }
             if (!parts.empty()) {
-                std::vector<size_t> slots;
-                for (size_t i = 0; i < parts.size(); ++i) {
-                    slots.push_back(i);
-                }
                 Type *const tupleType      = camel::core::type::TupleType::create(partTypes);
                 ::Tuple *emptyTuple        = ::Tuple::create(parts.size(), mm::autoSpace());
                 const gc_node_ref_t source = draft.materializeStaticValue(
                     camel::core::rtdata::toSlot<camel::core::rtdata::Object *>(emptyTuple),
                     tupleType);
-                const gc_node_ref_t tuple =
-                    draft.addFillNode(tupleType, rt::makeFillPayload(rt::GCFillKind::Tuple, slots));
-                draft.setNormInputs(tuple, std::span<const gc_node_ref_t>(&source, 1));
-                draft.setWithInputs(tuple, std::span<const gc_node_ref_t>(parts));
+                const gc_node_ref_t tuple = draft.addFillCall(tupleType, source, parts);
                 result = tuple;
             }
         }
