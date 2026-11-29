@@ -2,12 +2,11 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * Test-only check of the EACH node's first step (the each-node cut, step 1:
- * the node and its body region). No front end builds an EACH yet -- the library and the
- * comprehensions that will are step 5 and the execution is step 2 -- so this pass is the one
- * producer the model has: it drafts one on a graph of the program it is given, prints the three
- * documents a reader compares (`std::jgir`, the same with `canonical=true`, and the DOT form) with
- * the EACH node in them, and then commits the draft.
+ * Test-only check of an EACH draft: the node and its body region. A comprehension is lowered to one
+ * when the front end is told to (`--comprehension=each`, `ComprehensionLowering::Each`); this pass
+ * drafts one directly on a graph of the program it is given, prints the three documents a reader
+ * compares (`std::jgir`, the same with `canonical=true`, and the DOT form) with the EACH node in
+ * them, and then commits the draft.
  *
  * The commit must be refused: the rounds of an EACH have no order against each other, so a write to
  * a shared resource in its body is one access repeated in every round with nothing that orders one

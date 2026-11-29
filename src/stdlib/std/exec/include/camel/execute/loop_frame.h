@@ -95,7 +95,7 @@ CAMEL_ALWAYS_INLINE slot_t loopStateComponent(
 /// caller's answer. The condition's ports are bound at the start of a round -- when the loop
 /// starts, and again where a round ends, because a round after the first resumes at the condition
 /// and `loopBegin` is not run again. The body's ports are bound by `loopTest`, after the `if` said
-/// the round's result is kept (the each-node cut, step 3).
+/// the round's result is kept.
 CAMEL_ALWAYS_INLINE void bindEachRound(
     camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop, size_t round,
     uint32_t first, uint32_t count) {
@@ -178,8 +178,7 @@ CAMEL_ALWAYS_INLINE void bindLoopState(
 
 /// The value of an EACH starts as the array its rounds fill: `Position` gives it the rounds' count
 /// (the iteration space decides how many there are) and each round writes its own position; `Keep`
-/// starts it empty and appends the elements the rounds keep
-/// (the each-node cut, step 2).
+/// starts it empty and appends the elements the rounds keep.
 inline void
 startEachValue(camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop) {
     const auto *arrayType = frame.typeAt<camel::core::type::ArrayType>(loop.stateSlot);

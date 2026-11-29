@@ -19,6 +19,7 @@
 #include "camel/core/type/composite/struct.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/text.h"
+#include "camel/runtime/resources.h"
 #include "camel/utils/type.h"
 
 #include <algorithm>
@@ -1281,6 +1282,49 @@ void Builder::orderEffectsOnOneResource() {
             blockTailEffects_.clear();
         }
     }
+}
+
+bool Builder::eachRoundsConflict(
+    DraftGraphBuilder *graph, draft_node_ref_t first, std::vector<draft_node_ref_t> &made,
+    std::string *reason) const {
+    const auto &draft = graph->transaction().graph();
+    bool conflict     = false;
+    // The first criterion that stopped the EACH is the one the LOOP names: a later node could
+    // answer with a criterion of its own, and the reason is one word, not a list.
+    const auto nameReason = [reason](const char *code) {
+        if (reason != nullptr && reason->empty()) {
+            *reason = code;
+        }
+    };
+    for (draft_node_ref_t id = first; id < draft.nodeSlotCount(); ++id) {
+        if (!draft.alive(id)) {
+            continue;
+        }
+        made.push_back(id);
+        std::vector<std::string> valueKeys;
+        const auto reach = footprintOf(graph, id, &valueKeys);
+        // A reach the walk cannot place is read conservatively, as the ordering walk reads it: the
+        // round may touch anything, so it may write. What the walk can name but not tell apart
+        // (`anyOf`) is the same answer, for the reason the commit's refusal takes it: an unnamed
+        // resource cannot be shown to be a read.
+        if (!reach.has_value()) {
+            conflict = true;
+            nameReason("unplaced");
+            continue;
+        }
+        const ResourceKeys named = resourceKeysOf(*reach);
+        if (named.unnamed) {
+            conflict = true;
+            nameReason("unnamed");
+        }
+        for (const ResourceKey &key : named.keys) {
+            if (camel::runtime::roundConflictsWithItself(key.mode)) {
+                conflict = true;
+                nameReason("writes");
+            }
+        }
+    }
+    return conflict;
 }
 
 void Builder::orderEffectsOnOneResourceIn(DraftGraphBuilder *graph) {

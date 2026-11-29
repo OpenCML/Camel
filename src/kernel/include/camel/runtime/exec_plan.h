@@ -82,7 +82,7 @@ struct ExecLoop {
     uint32_t collectionCount = 0;     // s
     bool iterates            = false; // for, for ... while: one element a round
     bool hasCond             = false; // while, for ... while
-    /// How the rounds join the node's value (the each-node cut, step 2).
+    /// How the rounds join the node's value.
     /// `Loop` is a LOOP: nothing joins, and every member of this record keeps the meaning it always
     /// had -- nothing below asks `join` unless it is not `Loop`. `Position` and `Keep` are the two
     /// ways an EACH joins its rounds: a rule about the result, never about the order the rounds run
