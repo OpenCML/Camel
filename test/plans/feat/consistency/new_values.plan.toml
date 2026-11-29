@@ -289,6 +289,19 @@ expect_diagnostic_column = 9
 expect_output_contains = ["dropped_foreach_lambda.cml:13:9"]
 
 [[tests]]
+name = "new_values.dropped_lambda_in_a_void_position"
+desc = "A lambda written at a parameter whose type writes a `void` exit gives a value nothing takes: its body's last statement `x * 10` is `SemanticDiag::UnusedPureResult` (code `0x030000F0`) where it is written -- at the statement, not at the call and not at the parameter -- because the position's exit is what makes the value dropped (design principles 11.3). It is the refusal half of a pair: the same valued signature standing where a `void` one is expected is `defun.widened_parameter.wrapped`, which is legal because that widening is a property of the value's type, while here the value is the last statement of a body written at a `void` position."
+kind = "negative"
+case = "../../../cases/consistency/new_values/dropped_lambda_in_a_void_position.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::UnusedPureResult"
+expect_diagnostic_code = "0x030000F0"
+expect_diagnostic_line = 15
+expect_diagnostic_column = 9
+expect_output_contains = ["dropped_lambda_in_a_void_position.cml:15:9"]
+
+[[tests]]
 name = "new_values.dropped_if_arm"
 desc = "The arm of an `if` without `else` gives a value nothing takes: a single-expression arm and a block arm are both UnusedPureResult."
 kind = "negative"
