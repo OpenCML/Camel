@@ -102,10 +102,14 @@ BreakLoopRangeTestPass::apply(const camel::runtime::Program *program, std::ostre
                 --first;
             }
             const uint32_t at = li - static_cast<uint32_t>(from + 1 - first);
-            os << "test::break_loop_range: graph '" << graph->name() << "': the wait " << wait
-               << " and the " << (from - first) << " nodes it is laid out with stand at " << at
-               << " again, after the loop's piece and before the LOOP node " << loopRef << " at "
-               << li << '\n';
+            // What the case states is which graph and which violation. The ids and positions this
+            // order happens to give (the wait, how many nodes are laid out with it, the two
+            // positions, the LOOP node) are the layout of the moment: printing them makes a case
+            // red when the layout moves although the refusal below still fires, and the refusal's
+            // own message already names the loop it refused.
+            os << "test::break_loop_range: graph '" << graph->name()
+               << "': the wait the loop carries is put back after the loop's piece, and the tables "
+                  "of that order must refuse the loop\n";
             moveRange(*plan, first, from + 1, li);
             // The tables of that order, which is what a back end would run: this refuses a loop
             // whose nodes are not one contiguous range of it.
@@ -136,10 +140,12 @@ InterleaveLoopRangeTestPass::apply(const camel::runtime::Program *program, std::
         if (at <= first.begin || at >= first.position) {
             continue;
         }
-        os << "test::interleave_loop_range: graph '" << graph->name() << "': node "
-           << plan->topo[member] << " of the loop of the LOOP node " << plan->topo[second.position]
-           << " stands inside the range of the loop of the LOOP node " << plan->topo[first.position]
-           << " at " << at << '\n';
+        // Which graph and which violation, and no coordinate: the node ids and the position the
+        // interleave lands on belong to this layout, and the refusal's own message names the loop
+        // and the node that is not one of its nodes.
+        os << "test::interleave_loop_range: graph '" << graph->name()
+           << "': a node of one loop is put inside the other loop's range, so neither loop's nodes "
+              "are one range any more\n";
         moveRange(*plan, member, member + 1, at);
         rebuildLoopTablesForTests(*graph, *plan);
         return program;

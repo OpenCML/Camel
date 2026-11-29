@@ -282,6 +282,7 @@ assert len(written["graphs"]) == plain["graphs"], (len(written["graphs"]), plain
 print(
     f"block_body: body_graphs={bodies['body']['graphs']} body_nodes={bodies['body']['nodes']} "
     f"blocks={len(bodies)} store={store} block_calls={sum(len(v) for v in values.values())} "
-    f"entry_nodes={plain['nodes']}->{again['nodes']} entry_opers={plain['opers']}->{again['opers']}"
+    f"entry_nodes_gained={again['nodes'] - plain['nodes']} "
+    f"entry_opers_gained={again['opers'] - plain['opers']}"
 )
 print("Block body: PASS")
