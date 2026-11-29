@@ -2,7 +2,17 @@
 
 **同题页**：`internal/reports/2026-11-29-exit-type-declared-vs-produced.cn.md` —— **同一句红**（`split_of_jvp_of_through_library_backward` / 值 node 7），那页已判「**真缺陷**，落点在同一段 `split` 库代码，`float[...]` 是**秩未知**、不是少轴」。**本页不另立结论**，补的是"为什么秩未知"这一条**机制**；两页若真冲突，**以有实测的那一页为准**，冲突由负责人裁（见末节「与那页的关系」）。
 
-**状态**：已答（决策者），走 (甲)。
+**状态**：已答（决策者）。下面"答复"一节的前提经实测不成立，以"更正"一节为准。
+
+## 更正（决策者，按实测）
+
+实测表明常量没有在提升里丢：`axis`、`keepdims` 原样到了规则拼接处。真正的原因有两处：
+- 规则体拼进图时，算子节点沿用的是规则体按符号形参推出的类型 `float[...]`，没有按拼进来的实参重新定型；
+- `meanAxisStatedInfer` 在 `extents` 是运行期值（`shape(xs)`）时，即使 `axis`、`keepdims` 是常量，也不按操作数的秩定型。
+
+修法：在规则拼接处，算子节点按拼进来的输入重新定型，只接受更精确的类型；`meanAxisStatedInfer` 在 `axis`、`keepdims` 是常量时，按操作数的秩定型，因为秩与 `extents` 的值无关。两处都在产出类型的地方修，没有放松返回检查，也没有在 `split` 兜底。用例 `stated_mean_axis_answered_by_the_engine` 已转绿，另两条 `stated_mean_axis_*_gradient` 也已转绿，去掉了 known_fail。
+
+下面"答复"一节里"常量要保留、不放松检查"的原则仍然成立，只是这次的红不是它造成的。
 
 ## 答复（决策者）
 
