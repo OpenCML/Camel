@@ -132,12 +132,11 @@
  * `$CAMEL_TEST_BASE` when the merge site sets it, `origin/develop` otherwise -- the option
  * `scripts/milestone-for-changes.mjs` and `scripts/selection-cases.mjs` read. It exists because this
  * check had no home in the fast layer: the whole-corpus run costs over the layer's two seconds, so it
- * lives a layer down and a lane read `-Tier fast` saw nothing while the record was stale (the eleven
- * rows of 2026-11-30, and the same red the year's promotions paid for twice). The narrowing is the
- * repair the author ruled: not an exception to "over a second is the slow layer", but a cheaper
- * reading of the same record. The fast layer's case runs it and the whole-corpus run stays where it
- * was, so the two layers read the same record at two prices and the slow one still answers about the
- * whole tree.
+ * lives a layer down, so a `-Tier fast` run saw nothing while the record was stale (eleven rows,
+ * and the same red the promotions keep paying for twice). The narrowing is not an exception to
+ * "over a second is the slow layer" but a cheaper reading of the same record. The fast layer's
+ * case runs it and the whole-corpus run stays where it was, so the two layers read the same record
+ * at two prices and the slow one still answers about the whole tree.
  *
  * --- --update: the re-record, through `check.py snapshot` -------------------
  * The hash is not computed here and a second implementation of it never will be: `--update` hands
