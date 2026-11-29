@@ -5,7 +5,7 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：354 页（`<日期>-<主题>.cn.md`）
+## 索引：355 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
@@ -38,7 +38,8 @@
 | 2026-12-01 | [`2026-12-01-w4-prl-window-recipe.cn`](2026-12-01-w4-prl-window-recipe.cn.md) — W4：`prl` 的 `T_S` / `T_1` / `T_P` 测量配方 |
 | 2026-12-01 | [`2026-12-01-what-the-selection-actually-reads.cn`](2026-12-01-what-the-selection-actually-reads.cn.md) — 选择到底读了哪些计划：`--changed` 的覆盖底账 |
 | 2026-11-30 | [`2026-11-30-0400-report.cn`](2026-11-30-0400-report.cn.md) — 04:00 报点（11-30） |
-| 2026-11-30 | [`2026-11-30-ast-record-gate-base.cn`](2026-11-30-ast-record-gate-base.cn.md) — 新用例咬得住真改动，闸上却没人给它基：`--changed` 两读 |
+| 2026-11-30 | [`2026-11-30-board-archive.cn`](2026-11-30-board-archive.cn.md) — 板上已完成卡归档（2026-11-30 04:2x） |
+| 2026-11-30 | [`2026-11-30-e3-the-opt-corpus-two-units.cn`](2026-11-30-e3-the-opt-corpus-two-units.cn.md) — E3 逐函数一致比例（`test/cases/opt` 全量）：两套单位、六个根因桶，和一个做不完的差（2026-11-30） |
 | 2026-11-30 | [`2026-11-30-feat-blind-spots-first-reading.cn`](2026-11-30-feat-blind-spots-first-reading.cn.md) — feat/ 的两个最大盲区：第一次读数 |
 | 2026-11-30 | [`2026-11-30-four-behaviour-reds-at-887ea7f867.cn`](2026-11-30-four-behaviour-reds-at-887ea7f867.cn.md) — 2026-11-30 四条行为红在 `887ea7f867` 上的重测：三条还在、一条已随 a7 消失 |
 | 2026-11-30 | [`2026-11-30-function-value-text.cn`](2026-11-30-function-value-text.cn.md) — 函数值在文本那一侧：`std::jgir` 的结构字段，和打印器的可读拒绝 |
