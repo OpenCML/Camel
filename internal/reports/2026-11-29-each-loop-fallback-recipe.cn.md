@@ -268,3 +268,207 @@ Lead 要求的"同一节点并列一个系统已注册键"的最小对比**这�
 "先记定义、发布时按定义重造"的路（`definitions.cpp:599` 那一支就是合并重造节点时 unite 属性），
 后设的属性就落在一个不会被发布重建的 id 上。要把它钉死，下一格应当把探针改成**无条件逐节点打印
 kind 与条数**（只在这个 case 上跑），那一版能一眼看出 LOOP 节点的 `draftId` 与它到底有没有属性。
+
+### 无条件逐节点探针（`values.cml`，`git diff` 已回 0 行）
+
+探针改成无条件打印：`PROBE-ATTR ref=… draft=… kind=<int> count=<属性条数> fallback=<0|1>`，
+`--update-golden` 把它写成 golden 再读回（这是今晚唯一能拿到 stdout 的路子：golden 落在工作树里，
+`-FetchFile` 三条路都取不到）。这张表 **176 行**，属性条数 **全是 0**——包括所有节点，没有一行
+`count=[1-9]`，也没有一行 `fallback=1`。
+
+kind 直方图：`kind=0: 63`、`kind=1: 42`、`kind=4: 3`、`kind=6: 1`、`kind=7: 1`、`kind=8: 16`、
+`kind=10: 13`、`kind=11: 36`、`kind=13: 1`。
+
+**这张表不能当 (a)/(b) 的结论，原因写在读数里**：`GCNodeKind` 里 `Loop = 15`、`Each = 16`
+（`src/kernel/include/camel/runtime/node_kind.h:68`、`:75` 起），而表里**没有 15、也没有 16**——
+可 `std::gir` 明明打出了 EACH/LOOP。所以探针打的那个 `record.kind` 不是发布后的最终 kind
+（或者这段循环发布的不是承载 EACH/LOOP 的那张图）。结论：
+1. 可确定：**被这段循环发布的 176 个节点，一个带属性的都没有**；
+2. 不可确定：这段循环是不是发布 EACH/LOOP 的那条路 —— **"零行/零属性" 依然不能直接读成 (a)**，
+   这和昨晚"读不到 ≠ 没变化"是同一类现场，第三次。
+
+下一步（下一格）：先确认 EACH/LOOP 是从哪个发布路径进图的（`std::gir` 读的那张 `GCGraph` 由谁写），
+再把探针放到**那条**路径的复制处，用 `kind` 与 `attrs` 同表；否则每次都会得到"没有 LOOP 节点"的表。
+
+<details><summary>176 行原表</summary>
+
+```
+PROBE-ATTR ref=0 draft=10 kind=0 count=0 fallback=0
+PROBE-ATTR ref=1 draft=11 kind=8 count=0 fallback=0
+PROBE-ATTR ref=0 draft=0 kind=1 count=0 fallback=0
+PROBE-ATTR ref=1 draft=1 kind=1 count=0 fallback=0
+PROBE-ATTR ref=2 draft=2 kind=8 count=0 fallback=0
+PROBE-ATTR ref=3 draft=3 kind=8 count=0 fallback=0
+PROBE-ATTR ref=0 draft=1 kind=0 count=0 fallback=0
+PROBE-ATTR ref=0 draft=0 kind=1 count=0 fallback=0
+PROBE-ATTR ref=0 draft=3 kind=0 count=0 fallback=0
+PROBE-ATTR ref=1 draft=4 kind=0 count=0 fallback=0
+PROBE-ATTR ref=2 draft=5 kind=10 count=0 fallback=0
+PROBE-ATTR ref=3 draft=8 kind=0 count=0 fallback=0
+PROBE-ATTR ref=4 draft=9 kind=0 count=0 fallback=0
+PROBE-ATTR ref=5 draft=10 kind=10 count=0 fallback=0
+PROBE-ATTR ref=6 draft=13 kind=0 count=0 fallback=0
+PROBE-ATTR ref=7 draft=14 kind=0 count=0 fallback=0
+PROBE-ATTR ref=8 draft=15 kind=10 count=0 fallback=0
+PROBE-ATTR ref=9 draft=18 kind=0 count=0 fallback=0
+PROBE-ATTR ref=10 draft=19 kind=0 count=0 fallback=0
+PROBE-ATTR ref=11 draft=20 kind=10 count=0 fallback=0
+PROBE-ATTR ref=12 draft=21 kind=11 count=0 fallback=0
+PROBE-ATTR ref=13 draft=26 kind=0 count=0 fallback=0
+PROBE-ATTR ref=14 draft=27 kind=0 count=0 fallback=0
+PROBE-ATTR ref=15 draft=28 kind=0 count=0 fallback=0
+PROBE-ATTR ref=16 draft=29 kind=10 count=0 fallback=0
+PROBE-ATTR ref=17 draft=33 kind=0 count=0 fallback=0
+PROBE-ATTR ref=18 draft=34 kind=0 count=0 fallback=0
+PROBE-ATTR ref=19 draft=35 kind=0 count=0 fallback=0
+PROBE-ATTR ref=20 draft=36 kind=10 count=0 fallback=0
+PROBE-ATTR ref=21 draft=40 kind=0 count=0 fallback=0
+PROBE-ATTR ref=22 draft=41 kind=0 count=0 fallback=0
+PROBE-ATTR ref=23 draft=42 kind=0 count=0 fallback=0
+PROBE-ATTR ref=24 draft=43 kind=10 count=0 fallback=0
+PROBE-ATTR ref=25 draft=44 kind=11 count=0 fallback=0
+PROBE-ATTR ref=26 draft=48 kind=0 count=0 fallback=0
+PROBE-ATTR ref=27 draft=49 kind=0 count=0 fallback=0
+PROBE-ATTR ref=28 draft=50 kind=10 count=0 fallback=0
+PROBE-ATTR ref=29 draft=51 kind=11 count=0 fallback=0
+PROBE-ATTR ref=30 draft=52 kind=0 count=0 fallback=0
+PROBE-ATTR ref=31 draft=56 kind=0 count=0 fallback=0
+PROBE-ATTR ref=32 draft=57 kind=11 count=0 fallback=0
+PROBE-ATTR ref=33 draft=60 kind=0 count=0 fallback=0
+PROBE-ATTR ref=34 draft=61 kind=11 count=0 fallback=0
+PROBE-ATTR ref=35 draft=64 kind=0 count=0 fallback=0
+PROBE-ATTR ref=36 draft=65 kind=0 count=0 fallback=0
+PROBE-ATTR ref=37 draft=66 kind=11 count=0 fallback=0
+PROBE-ATTR ref=38 draft=69 kind=0 count=0 fallback=0
+PROBE-ATTR ref=39 draft=70 kind=0 count=0 fallback=0
+PROBE-ATTR ref=40 draft=71 kind=11 count=0 fallback=0
+PROBE-ATTR ref=41 draft=72 kind=11 count=0 fallback=0
+PROBE-ATTR ref=42 draft=76 kind=0 count=0 fallback=0
+PROBE-ATTR ref=43 draft=77 kind=0 count=0 fallback=0
+PROBE-ATTR ref=44 draft=78 kind=0 count=0 fallback=0
+PROBE-ATTR ref=45 draft=79 kind=11 count=0 fallback=0
+PROBE-ATTR ref=46 draft=82 kind=0 count=0 fallback=0
+PROBE-ATTR ref=47 draft=83 kind=0 count=0 fallback=0
+PROBE-ATTR ref=48 draft=84 kind=0 count=0 fallback=0
+PROBE-ATTR ref=49 draft=85 kind=11 count=0 fallback=0
+PROBE-ATTR ref=50 draft=88 kind=0 count=0 fallback=0
+PROBE-ATTR ref=51 draft=89 kind=0 count=0 fallback=0
+PROBE-ATTR ref=52 draft=90 kind=0 count=0 fallback=0
+PROBE-ATTR ref=53 draft=91 kind=11 count=0 fallback=0
+PROBE-ATTR ref=54 draft=92 kind=11 count=0 fallback=0
+PROBE-ATTR ref=55 draft=96 kind=0 count=0 fallback=0
+PROBE-ATTR ref=56 draft=97 kind=0 count=0 fallback=0
+PROBE-ATTR ref=57 draft=98 kind=11 count=0 fallback=0
+PROBE-ATTR ref=58 draft=99 kind=11 count=0 fallback=0
+PROBE-ATTR ref=59 draft=102 kind=0 count=0 fallback=0
+PROBE-ATTR ref=60 draft=104 kind=0 count=0 fallback=0
+PROBE-ATTR ref=61 draft=105 kind=10 count=0 fallback=0
+PROBE-ATTR ref=62 draft=107 kind=0 count=0 fallback=0
+PROBE-ATTR ref=63 draft=109 kind=0 count=0 fallback=0
+PROBE-ATTR ref=64 draft=110 kind=10 count=0 fallback=0
+PROBE-ATTR ref=65 draft=111 kind=11 count=0 fallback=0
+PROBE-ATTR ref=66 draft=113 kind=0 count=0 fallback=0
+PROBE-ATTR ref=67 draft=115 kind=0 count=0 fallback=0
+PROBE-ATTR ref=68 draft=117 kind=0 count=0 fallback=0
+PROBE-ATTR ref=69 draft=118 kind=8 count=0 fallback=0
+PROBE-ATTR ref=70 draft=119 kind=0 count=0 fallback=0
+PROBE-ATTR ref=71 draft=120 kind=8 count=0 fallback=0
+PROBE-ATTR ref=72 draft=122 kind=10 count=0 fallback=0
+PROBE-ATTR ref=73 draft=123 kind=0 count=0 fallback=0
+PROBE-ATTR ref=74 draft=124 kind=8 count=0 fallback=0
+PROBE-ATTR ref=75 draft=125 kind=11 count=0 fallback=0
+PROBE-ATTR ref=76 draft=128 kind=0 count=0 fallback=0
+PROBE-ATTR ref=77 draft=129 kind=0 count=0 fallback=0
+PROBE-ATTR ref=78 draft=130 kind=10 count=0 fallback=0
+PROBE-ATTR ref=79 draft=131 kind=11 count=0 fallback=0
+PROBE-ATTR ref=80 draft=133 kind=0 count=0 fallback=0
+PROBE-ATTR ref=81 draft=134 kind=0 count=0 fallback=0
+PROBE-ATTR ref=82 draft=135 kind=10 count=0 fallback=0
+PROBE-ATTR ref=83 draft=136 kind=11 count=0 fallback=0
+PROBE-ATTR ref=84 draft=137 kind=11 count=0 fallback=0
+PROBE-ATTR ref=85 draft=138 kind=13 count=0 fallback=0
+PROBE-ATTR ref=0 draft=0 kind=1 count=0 fallback=0
+PROBE-ATTR ref=0 draft=0 kind=1 count=0 fallback=0
+PROBE-ATTR ref=1 draft=1 kind=1 count=0 fallback=0
+PROBE-ATTR ref=2 draft=2 kind=8 count=0 fallback=0
+PROBE-ATTR ref=0 draft=0 kind=1 count=0 fallback=0
+PROBE-ATTR ref=1 draft=1 kind=1 count=0 fallback=0
+PROBE-ATTR ref=2 draft=2 kind=8 count=0 fallback=0
+PROBE-ATTR ref=0 draft=0 kind=1 count=0 fallback=0
+PROBE-ATTR ref=1 draft=1 kind=0 count=0 fallback=0
+PROBE-ATTR ref=2 draft=2 kind=4 count=0 fallback=0
+PROBE-ATTR ref=0 draft=0 kind=1 count=0 fallback=0
+PROBE-ATTR ref=1 draft=1 kind=1 count=0 fallback=0
+PROBE-ATTR ref=2 draft=2 kind=8 count=0 fallback=0
+PROBE-ATTR ref=0 draft=0 kind=1 count=0 fallback=0
+PROBE-ATTR ref=1 draft=2 kind=0 count=0 fallback=0
+PROBE-ATTR ref=2 draft=3 kind=11 count=0 fallback=0
+PROBE-ATTR ref=0 draft=0 kind=1 count=0 fallback=0
+PROBE-ATTR ref=1 draft=1 kind=1 count=0 fallback=0
+PROBE-ATTR ref=2 draft=2 kind=8 count=0 fallback=0
+PROBE-ATTR ref=0 draft=0 kind=1 count=0 fallback=0
+PROBE-ATTR ref=1 draft=1 kind=0 count=0 fallback=0
+PROBE-ATTR ref=2 draft=2 kind=11 count=0 fallback=0
+PROBE-ATTR ref=0 draft=0 kind=1 count=0 fallback=0
+PROBE-ATTR ref=1 draft=1 kind=1 count=0 fallback=0
+PROBE-ATTR ref=2 draft=2 kind=1 count=0 fallback=0
+PROBE-ATTR ref=3 draft=3 kind=8 count=0 fallback=0
+PROBE-ATTR ref=4 draft=4 kind=8 count=0 fallback=0
+PROBE-ATTR ref=0 draft=0 kind=1 count=0 fallback=0
+PROBE-ATTR ref=0 draft=0 kind=1 count=0 fallback=0
+PROBE-ATTR ref=1 draft=1 kind=1 count=0 fallback=0
+PROBE-ATTR ref=2 draft=2 kind=1 count=0 fallback=0
+PROBE-ATTR ref=3 draft=3 kind=8 count=0 fallback=0
+PROBE-ATTR ref=4 draft=4 kind=8 count=0 fallback=0
+PROBE-ATTR ref=0 draft=0 kind=1 count=0 fallback=0
+PROBE-ATTR ref=1 draft=2 kind=0 count=0 fallback=0
+PROBE-ATTR ref=2 draft=3 kind=11 count=0 fallback=0
+PROBE-ATTR ref=0 draft=0 kind=1 count=0 fallback=0
+PROBE-ATTR ref=1 draft=1 kind=0 count=0 fallback=0
+PROBE-ATTR ref=2 draft=2 kind=4 count=0 fallback=0
+PROBE-ATTR ref=0 draft=0 kind=1 count=0 fallback=0
+PROBE-ATTR ref=1 draft=1 kind=1 count=0 fallback=0
+PROBE-ATTR ref=2 draft=2 kind=1 count=0 fallback=0
+PROBE-ATTR ref=3 draft=3 kind=8 count=0 fallback=0
+PROBE-ATTR ref=4 draft=4 kind=8 count=0 fallback=0
+PROBE-ATTR ref=0 draft=0 kind=1 count=0 fallback=0
+PROBE-ATTR ref=1 draft=4 kind=11 count=0 fallback=0
+PROBE-ATTR ref=2 draft=5 kind=0 count=0 fallback=0
+PROBE-ATTR ref=3 draft=6 kind=11 count=0 fallback=0
+PROBE-ATTR ref=4 draft=7 kind=0 count=0 fallback=0
+PROBE-ATTR ref=5 draft=8 kind=0 count=0 fallback=0
+PROBE-ATTR ref=6 draft=9 kind=11 count=0 fallback=0
+PROBE-ATTR ref=7 draft=11 kind=11 count=0 fallback=0
+PROBE-ATTR ref=0 draft=0 kind=1 count=0 fallback=0
+PROBE-ATTR ref=1 draft=1 kind=1 count=0 fallback=0
+PROBE-ATTR ref=2 draft=3 kind=11 count=0 fallback=0
+PROBE-ATTR ref=0 draft=0 kind=1 count=0 fallback=0
+PROBE-ATTR ref=1 draft=1 kind=1 count=0 fallback=0
+PROBE-ATTR ref=2 draft=3 kind=11 count=0 fallback=0
+PROBE-ATTR ref=0 draft=0 kind=1 count=0 fallback=0
+PROBE-ATTR ref=1 draft=1 kind=1 count=0 fallback=0
+PROBE-ATTR ref=2 draft=3 kind=0 count=0 fallback=0
+PROBE-ATTR ref=3 draft=4 kind=4 count=0 fallback=0
+PROBE-ATTR ref=4 draft=5 kind=11 count=0 fallback=0
+PROBE-ATTR ref=0 draft=0 kind=1 count=0 fallback=0
+PROBE-ATTR ref=1 draft=3 kind=11 count=0 fallback=0
+PROBE-ATTR ref=2 draft=4 kind=0 count=0 fallback=0
+PROBE-ATTR ref=3 draft=5 kind=11 count=0 fallback=0
+PROBE-ATTR ref=0 draft=0 kind=1 count=0 fallback=0
+PROBE-ATTR ref=1 draft=1 kind=1 count=0 fallback=0
+PROBE-ATTR ref=2 draft=3 kind=11 count=0 fallback=0
+PROBE-ATTR ref=0 draft=0 kind=1 count=0 fallback=0
+PROBE-ATTR ref=1 draft=1 kind=1 count=0 fallback=0
+PROBE-ATTR ref=2 draft=3 kind=11 count=0 fallback=0
+PROBE-ATTR ref=0 draft=0 kind=1 count=0 fallback=0
+PROBE-ATTR ref=1 draft=2 kind=0 count=0 fallback=0
+PROBE-ATTR ref=2 draft=3 kind=11 count=0 fallback=0
+PROBE-ATTR ref=0 draft=0 kind=1 count=0 fallback=0
+PROBE-ATTR ref=1 draft=1 kind=1 count=0 fallback=0
+PROBE-ATTR ref=2 draft=3 kind=11 count=0 fallback=0
+PROBE-ATTR ref=3 draft=5 kind=11 count=0 fallback=0
+PROBE-ATTR ref=4 draft=6 kind=7 count=0 fallback=0
+PROBE-ATTR ref=5 draft=7 kind=6 count=0 fallback=0
+
+```
+</details>
