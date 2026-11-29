@@ -1,0 +1,45 @@
+# canonical 文档里该不该比「类型号」
+
+- 时间：2026-11-29
+- 缘起：`test/plans/feat/compile/region_roots.plan.toml#region_roots.writing_freedom_of_two_writes` 的一条红
+- 对象：`src/stdlib/std/gir/json/gir_canonical.cpp`（`addType`、`collectTypes`）、`test/tools/writing-freedom.mjs`（`region_write`、节点形状）
+- 相关：`internal/questions/2026-11-27-does-a-type-table-belong-to-a-context.cn.md`（类型号的空间分两段：进程前缀 + 每个 `Context` 自己的表）
+
+## ① 现象
+
+这条用例要钉的是「同一区域内两条写、两种书写顺序，是**一张** canonical 图」（`test/plans/feat/compile/region_roots.plan.toml:214`：`expect_stdout_contains = ["expect=same-graph", "[graph] seed_first same_graph"]`；两个用例是 `test/cases/compile/region_roots/write_order_print_first.cml` 与 `write_order_seed_first.cml`，比较方式见 `test/tools/writing-freedom.mjs:254-261`）。
+
+实跑红，两边第一个不同的字节落在一个节点的 `"type"` 上（原文）：
+
+```
+[stdout]   print_first   53 |           "inputs": [],
+[stdout]   print_first   54 |           "kind": "DATA",
+[stdout]   print_first   55 >           "type": 4,
+[stdout]   print_first   56 |           "value": {
+[stdout]   print_first   57 |             "k": "i64",
+[stdout]   seed_first   53 |           "inputs": [],
+[stdout]   seed_first   54 |           "kind": "DATA",
+[stdout]   seed_first   55 >           "type": 2,
+[stdout]   seed_first   56 |           "value": {
+```
+
+同一个节点：`kind` 相同（`DATA`），紧跟的值两侧都打印 `"k": "i64"`，只有 `"type"` 的数是 4 与 2。
+
+## ② 那个数是「本文档类型表里的下标」
+
+- 文档里每个类型引用写的是**下标**：`{"type", addType(...)}`（`gir_canonical.cpp:619`、`:640`、`:645`、`:652`、`:1068`、`:1152`），配套一张 `{"types", typeEntries_}`（`:174`）。所以 `"type": 4` 的含义只是「本文档 types 表第 4 项」。
+- 表**按结构去重**：`addType` 用 `typeKey(t)`（`:452`）当键，`typeIndexByKey_` 命中就复用同一项（`:559-576`）⇒ 一份文档里，结构相同的两个类型不会占两个下标。
+- 但**下标取「首次出现顺序」**：`const size_t index = typeEntries_.size();`（`:572`），而 `collectTypes()`（`:705-721`）按 `graphs_` 与 `graph->nodes()` 的迭代顺序把类型过一遍。⇒ 同一组类型、不同的遍历顺序，得到不同的下标。
+- 两个写法恰好制造这种差：canonical 的节点顺序本来就随书写顺序变（`writing-freedom.mjs:248-253` 自己写着：canonical 文档按节点被写下的顺序编号，换两行顺序就会让两个节点换号）。节点号在节点层被**重新编过**（`numbers[g]`），类型号没有经过同一层对应。
+
+## ③ 为什么类型号不该成为比较对象
+
+1. `"type": 4` 单独读不出来任何东西：它是**本文档** types 表的位置。拿两份文档的这个数比，比的是两张表的**排列**，不是类型。
+2. 这条用例的判词是「两种写法是同一张 canonical 图」。两份文档的节点、算子、值、边都一样，只有表的排列不同 —— 那是表示层的编号，不是图的事实。
+3. `same-graph` 这个比较存在的理由正是「有对应关系地比」：它已经把节点号当布局抹掉（`writing-freedom.mjs:362-384`，节点形状「不带它站在哪」，`id` 不读），却没有对类型号做同样的处理 —— 一处按结构对应，另一处按数字相等。
+4. 这条红里两侧 `value` 都打印 `{"k": "i64"}`，所以至少在这一处两个数指向的**不是**两个不同的类型；若 `"type"` 真承载类型差异，抹掉它应当让某条真差异消失，而这里不是。
+5. 还有一层放大：两个写法是**两次独立编译**（两次 `camel` 调用）。`internal/questions/2026-11-27-does-a-type-table-belong-to-a-context.cn.md` 定的编号口径是「内置类型在进程前缀里编号固定，其余一切由 `Context` 自己的表在编译中 intern」⇒ 两份不同程序的类型编号空间本来就不必相同，把它们按数字比，等于假设两次编译的 intern 顺序一致。
+
+## ④ 不主张改法
+
+三个方向各有代价，本页不下判词：类型表按 key 排序、比较时先对齐两张类型表、给类型一个与顺序无关的名字。要判的是「canonical 文档的承诺到哪一层：只承诺节点与边的对应，还是也承诺每个引用处处一致」。这是设计页与作者的裁定，不属于这条读数能回答的问题。
