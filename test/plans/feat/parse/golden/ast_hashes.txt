@@ -4582,6 +4582,7 @@ f76b3477c34ba086 ok test/cases/trans/cml/linear.cml
 7b155549f6bd5a7e ok test/cases/trans/cml/nullable_value.cml
 50691bd83c31273e ok test/cases/trans/cml/string_conversion.cml
 47c75728f431e68a ok test/cases/trans/cml/struct_let_annotation.cml
+f44d8e12b0489e49 ok test/cases/trans/cml/unused_if.cml
 45b810e0a29bde43 ok test/cases/trans/cml/unused_loop.cml
 feb48daeaa2bea2a ok test/cases/trans/cml/var_param.cml
 8e223bfc300edebc ok test/cases/trans/cml/with_param.cml
