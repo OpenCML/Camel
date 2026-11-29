@@ -526,3 +526,29 @@ PROBE-ATTR ref=5 draft=7 kind=6 count=0 fallback=0
 - 出口 0 行 ⇒ 读的那处也不是读者真正用的那处（**读的错**，还没找到）。
 - 所以 (a)/(b) 这一格依然无解，但方向变了：先找"`values.cml` 的推导式到底由谁降成 LOOP"，再去
   那处写原因；否则写多少行都不会出现在任何表里。
+
+### 读者入口探针：`GraphVizDumpPass::apply` 也不是 `std::gir` 的读者（0 行）
+
+在 `src/stdlib/std/gir/dot/graphviz.cpp:965` 的 `GraphVizDumpPass::apply`（`program->root()` 之后）
+遍历 `program->graphs()`，对 `kind==Loop||Each` 打 `PROBE-READ2 graph ref kind count names`：
+**零行**。所以那个类不是 `std::gir` 用的读者。
+
+**真实读者已找到**：`dumpCompactRuntimeGraph`（`src/stdlib/std/gir/dot/graphviz.cpp:955`，
+声明在 `src/stdlib/std/gir/dot/include/camel/passes/trans/dot/graphviz.h:84`）——`test::each_node`
+自己就是直接调它（`src/stdlib/test/each.cpp:321`）。下一个探针应放在**它的第一行**（遍历
+`graph->node(ref)` 处），那是 `std::gir` 看到的那张图，也是最近读者的一处。**这一处还没探。**
+
+### 写者这侧：`buildCollectedLoop` 不是这条路，下一步读 `visitEachNode` 的另一条出口
+
+`buildCollectedLoop` 的唯一调用点在 `builder_control.cpp:3008`（`visitEachNode` 判成冲突才回落），
+而入口探针零行 ⇒ `values.cml:30` 那个 LOOP 由**别的降级**建出。下一步：读 `visitEachNode` 里
+"不回落"的那条出口（以及 `visitEachNode` 之前/之后对推导式的其它处理），找到真正建这个 LOOP 的
+函数名，再谈在那里写原因。
+
+### 定位汇总（下一个人从这里接着走）
+
+| 问题 | 结论 | 确切位置 |
+|---|---|---|
+| 我写属性的地方 | **不在这个程序的路径上** | `src/compile/src/gir/builder_control.cpp:4891`（`buildCollectedLoop`），唯一调用点 `:3008` |
+| `std::gir` 的读者 | **不是** `GraphVizDumpPass::apply` | `src/stdlib/std/gir/dot/graphviz.cpp:965`（已探，0 行）；真读者 `dumpCompactRuntimeGraph` `:955`（未探） |
+| `values.cml:30` 的 LOOP 由谁建 | **还未找到** | 从 `visitEachNode`（`builder_control.cpp` 起 `:2900` 前后）的非回落出口读起 |

@@ -2989,10 +2989,7 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
     GUARD(
         resultType != nullptr && resultType->code() != TypeCode::Void,
         "The body of a list comprehension gives no value for the rounds of an EACH.");
-    // A round that writes a resource has no order against its other rounds, so this comprehension
-    // is a sequence: the EACH draft just built is given up and the rounds are lowered as a LOOP
-    // that collects one value per round. Nothing is reported -- the shape changes, the meaning does
-    // not: the values are the ones the ordered lowering gives, in the rounds' order.
+
     // A round that writes a resource has no order against its other rounds, so this comprehension
     // is a sequence: the EACH draft just built is given up and the rounds are lowered as a LOOP
     // that collects one value per round. The condition's accesses are read too -- a condition that
