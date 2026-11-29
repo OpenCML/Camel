@@ -128,6 +128,35 @@ export rule dtod_t::<T, S>(x: S) when is_float::<S>() && is_float::<T>() { float
     }
 } }
 
+/// The transpose of `f32(x)`, `f16(x)` and `bf16(x)` where `x` is a float: the same law `dtod_t` states for
+/// `float(x)`, one rule per destination because the destination is the head the index files a
+/// conversion under (`jvp_f32_from_float` is the forward half). The cotangent of the result is carried
+/// back into the width of `x`.
+export rule f32_t::<T, S>(x: S) when is_float::<S>() && is_float::<T>() { f32(x) => func (ct: T) {
+    return match type S {
+        case float => float(ct)
+        case f32 => f32(ct)
+        case f16 => f16(ct)
+        case bf16 => bf16(ct)
+    }
+} }
+export rule f16_t::<T, S>(x: S) when is_float::<S>() && is_float::<T>() { f16(x) => func (ct: T) {
+    return match type S {
+        case float => float(ct)
+        case f32 => f32(ct)
+        case f16 => f16(ct)
+        case bf16 => bf16(ct)
+    }
+} }
+export rule bf16_t::<T, S>(x: S) when is_float::<S>() && is_float::<T>() { bf16(x) => func (ct: T) {
+    return match type S {
+        case float => float(ct)
+        case f32 => f32(ct)
+        case f16 => f16(ct)
+        case bf16 => bf16(ct)
+    }
+} }
+
 // ---- the transpose rule of `stop_gradient` ----
 //
 // The engine answers `stop_gradient` with `camel::core::noGradient` (`lib/autodiff/operators.cpp`
