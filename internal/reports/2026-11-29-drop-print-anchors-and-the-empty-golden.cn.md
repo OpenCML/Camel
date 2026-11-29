@@ -130,9 +130,30 @@ diff --git a/examples/case-study/edits.cml b/examples/case-study/edits.cml
 句柄已失效，会报 `Invalid argument of 'graph.is_anchor': the node is not in its graph`；
 要按节点分别处理，就一次遍历、一个节点只碰一次。
 
+### 3.1 "提交 ≡ 读数"（这句必须留）
+
+- **`d95a519316`（用例 + golden + `desc`）的文件内容 ≡ 上面那次 `(dirty: 4 files)` 读数所测的内容**：
+  从跑完到提交之间没有再改过这三个文件，且**提交后 `git status --porcelain -uall` 空**。
+- 第 4 件只改注释（`54f7b92f92`，`test/plans/feat/examples.plan.toml:268-272` 的 `#` 文字，不动断言/args）。
+  改完又在**本机干净的树上**重跑了一次，run `20261129_112222_18060_kpru`：
+
+```
+[provenance] tip (dirty: 1 files) | binary built 2026-11-29T11:22:30+08:00 | tree /home/zjwei/camel-work/each-ports-tree | tier fast | jobs 8
+[SUMMARY] total: 124, pass: 123, fail: 0, skip: 1
+RUN_EXIT=0
+[TREE] clean: the run left nothing under the checkout (git status --porcelain -u normal: 1 before, 1 after, 975 directories watched)
+[TREE] 1 path were already uncommitted when this run started, not this run's: .camel-build-ccache.log
+```
+
+  那个 `(dirty: 1 files)` **不是我的改动**：本机 `git status --porcelain -uall` 空、HEAD = `54f7b92f92`，
+  主机 checkout 里唯一的未提交项是 build 自己写在那儿的 `.camel-build-ccache.log`（`[TREE] … not this run's`，
+  跑前跑后各 1）。⇒ **记录下来的状态（`54f7b92f92`）本身就是绿的状态**，不是脏树上的读数。
+- shell 退出码仍是 1，但 **`RUN_EXIT=0`**；非零来自同一轮自动跑的 `check-doc-links --citations`
+  （`benchmarks/rq1/mandelbrot/README.cn.md:22/23`，既有的、归决策者，别动它）。
+
 ## 4 这一件改了什么
 
 `examples/case-study/edits.cml`（`is_anchor` 导入 + `droppable_print` + `drop_print` 的过滤器与文档）、
 `test/plans/feat/golden/examples/case_study_drop_print.txt`、`test/plans/feat/examples.plan.toml` 的
-`desc` 一行 —— 就这三处（同一个提交）。`src/`、`registry`、`args`/`expect_exit`/其余断言、别的 golden
-一行未动。
+`desc` 一行（这三个是 `d95a519316`），以及同一文件 `:268-272` 的注释文字（`54f7b92f92`，只改注释）。
+`src/`、`registry`、`args`/`expect_exit`/其余断言、别的 golden 一行未动。
