@@ -40,8 +40,8 @@ operators (device, calls, total, first call, mean after the first, share of oper
  cpu tensor:sum_to 9 <time> <time> <time> <pct> <time> (<pct>) 0 0 <bytes>
  cpu tensor:zeros 2 <time> <time> <time> <pct> <time> (<pct>) 3 0 <bytes>
 
-phases - runtime work that is not an operator call (spans, total, first)
- exec:plan 3 <time> <time>
+phases - runtime work that is not an operator call (spans, total, first, mean after the first)
+ exec:plan 3 <time> <time> <time>
 
 hints - loops that run on the host element by element
  test/cases/modules/tensor/fusion_group_none.cml:24:26 (main) - element-wise loop
