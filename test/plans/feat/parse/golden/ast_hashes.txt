@@ -569,7 +569,7 @@ e5334eb76ce03465 ok src/stdlib/tiles.cml
 facd1562ced5e6f9 ok src/stdlib/time.cml
 55a69df7d58bcf54 ok src/stdlib/transforms.cml
 52dc2227a3c3668e ok src/stdlib/tree.cml
-06766142ff961b13 ok src/stdlib/types.cml
+14aff5a8a9a15c9d ok src/stdlib/types.cml
 2084aa444b22675b ok src/stdlib/vjp.cml
 a2ca595975c02dee ok src/stdlib/autodiff/signatures/autodiff.cml
 6ae5ad8be3ee4eec ok src/stdlib/ckpt/signatures/ckpt.cml
@@ -2138,7 +2138,7 @@ ccaf40a38c453a68 ok test/cases/compile/transforms/transpose_loop_escape_int.cml
 d38a0ee19715815a ok test/cases/compile/transforms/transpose_loop_escape_reads_twice.cml
 6f2963f047f3ae51 ok test/cases/compile/transforms/transpose_loop_escape_two_states.cml
 db79ecceeb773d9a ok test/cases/compile/transforms/transpose_loop_state_second.cml
-15590450b263fe79 ok test/cases/compile/transforms/transpose_many_parameters.cml
+bb508e208a7f1926 ok test/cases/compile/transforms/transpose_many_parameters.cml
 4f13f3e4b741abc8 ok test/cases/compile/transforms/transpose_many_parameters_in_ct.cml
 1860d9c50c68510f ok test/cases/compile/transforms/transpose_no_tangent_bool.cml
 023d0e3cca2119ac ok test/cases/compile/transforms/transpose_no_tangent_closure.cml
@@ -3363,7 +3363,7 @@ bb1dc8c8bb75111a ok test/cases/modules/nn/library_law_max_pool2d.cml
 190ebb2aa8c2a7b9 ok test/cases/modules/nn/lr.cml
 d07613028be3ae0f ok test/cases/modules/nn/lrit.cml
 1f1757de7bd07f96 ok test/cases/modules/nn/matrix_factorization.cml
-b6fdae8a5d5c22bb ok test/cases/modules/nn/max_pool2d_window_transpose.cml
+ca0a11fc74de1482 ok test/cases/modules/nn/max_pool2d_window_transpose.cml
 ff4a2e595163f252 ok test/cases/modules/nn/mnist.cml
 4c7b8281282dd9da ok test/cases/modules/nn/residual_mlp.cml
 7fb03a9d2a9b491f ok test/cases/modules/nn/sgd_leaves_its_argument.cml
