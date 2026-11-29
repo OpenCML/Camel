@@ -3394,6 +3394,7 @@ c9656bb731ad5448 ok test/cases/modules/onnx/export_dynamic_recursion.cml
 22d6738f6a041215 ok test/cases/modules/onnx/export_entry_impure_recursion.cml
 6a9981a92c221c78 ok test/cases/modules/onnx/export_float_array.cml
 30db29a74aeebb4a ok test/cases/modules/onnx/export_fold.cml
+fe46b8a388144e9a ok test/cases/modules/onnx/export_fold_save.cml
 3145bbbdcc963933 ok test/cases/modules/onnx/export_fused_linear.cml
 26e447e190dc7092 ok test/cases/modules/onnx/export_gated_gru_forward.cml
 eb3b7232c2379f60 ok test/cases/modules/onnx/export_gated_gru_step.cml
