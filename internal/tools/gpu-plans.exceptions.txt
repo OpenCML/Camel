@@ -10,6 +10,41 @@
 # list that is allowed to grow is a list nobody reads, and the cases below stayed red for weeks
 # because nothing had to notice them.
 #
+# WHOEVER CHANGES A GPU PLAN UPDATES THIS RECORD IN THE SAME COMMIT. An entry that outlives the
+# reading it came from is dearer than the red it records: the gate reads it as a fact about today and
+# a lane reads it as permission. The reading stands under each block below; when a plan, a case or a
+# tier changes, this file changes in that commit, or the entry is stale the day it is written.
+#
+# WHAT STANDS AS OF 2026-11-30, ON TWO READINGS THAT RAN THE LAYER RATHER THAN SKIPPING IT:
+#   * `2026-11-30-daily-all-887ea7f867` (`internal/reports/2026-11-30-daily-all-887ea7f867-reds.tsv`,
+#     46 reds over 29 plans, tier all): the gpu layer read `check=gpu-plans total=125 pass=22 fail=0
+#     skip=103`, and the gate then said `0 red, 0 recorded, 0 new, 0 recorded for another reason, 9
+#     recorded name(s) no longer red`. 22 of 125 executed, so those nine EXECUTED AND PASSED -- this
+#     is not the `skip=124` reading the block above warns about.
+#   * the gate run at `a4a190a48` (fast layer, run `20261130_055915_910490`) read the same nine gone
+#     and kept four: "recorded but skipped in this run, so not shown to pass and kept".
+#
+# So the nine `.jit`/`.nvm`/`.prl` entries of the three outlined/resident families are deleted, in the
+# commit that writes this. What is left is four names -- the three `.fvm` entries and
+# `resident_graph_transfers` -- and they stay because they were SKIPPED on that host and a skip is
+# not a pass (the block above). A reading that runs them may trim them; a reading that skips them
+# says nothing about them.
+#
+# ONE NAME A READING CALLS RED IS DELIBERATELY NOT ADDED (2026-11-30):
+# `grad_expand.scope_sees_the_derived_graph` was red on `lane/d1130-main-reverse @ a4a190a48` and the
+# gate reported it as NOT RECORDED. It is not recorded, because the red is the code's, in four readings:
+# the case runs `--devices cpu` with `envs = ["CUDA_VISIBLE_DEVICES=-1"]`
+# (`test/plans/gpu/tiles.plan.toml:1544-1545`), so a host without a card cannot be its reason; the same
+# host and the same layer had it PASS at `887ea7f867` (`[PASS] grad_expand.scope_sees_the_derived_graph
+# 88.36 ms`, the `2026-11-30-daily-all-887ea7f867` reading); at `a4a190a48` the failure is Camel's own
+# `GpuScopeUnsupported ... operators 'tensor:cast...'` (evidence `0x04000051`); and that tip is 15
+# commits ahead of integration, the decisive one being `774357c195 autodiff: record a tensor's gradient
+# at the value's width`. It belongs to that lane's fix -- the rule further down says why: a case that is
+# red because Camel is wrong belongs in a fix, not in this file.
+#
+# The paragraphs below are the history of why these names were recorded and what their reasons mean.
+# Their counts ("thirteen", "the other twelve") are the counts of the days they were written.
+#
 # WHAT THESE ARE, by measurement rather than by hope. The first reading of the whole layer
 # (`check=gpu-plans total=145 pass=129 fail=16 skip=0`) suggested they might be environmental. The
 # first gate run that actually executed the layer says otherwise: of fifteen reds, THIRTEEN ARE ONE
@@ -132,17 +167,8 @@
 # and the question is open there. A reason recorded below does not answer it; this file says so rather
 # than let a green gate read as an answer.
 outlined_execution.fvm :: exact-output-diff:TILES-OUTLINED-10->TILES-OUTLINED-12
-outlined_execution.jit :: exact-output-diff:TILES-OUTLINED-10->TILES-OUTLINED-12
-outlined_execution.nvm :: exact-output-diff:TILES-OUTLINED-10->TILES-OUTLINED-12
-outlined_execution.prl :: exact-output-diff:TILES-OUTLINED-10->TILES-OUTLINED-12
 outlined_resident_execution.fvm :: exact-output-diff:TILES-OUTLINED-10->TILES-OUTLINED-5
-outlined_resident_execution.jit :: exact-output-diff:TILES-OUTLINED-10->TILES-OUTLINED-5
-outlined_resident_execution.nvm :: exact-output-diff:TILES-OUTLINED-10->TILES-OUTLINED-5
-outlined_resident_execution.prl :: exact-output-diff:TILES-OUTLINED-10->TILES-OUTLINED-5
 preferred_resident_execution.fvm :: exact-output-diff:TILES-OUTLINED-10->TILES-OUTLINED-5
-preferred_resident_execution.jit :: exact-output-diff:TILES-OUTLINED-10->TILES-OUTLINED-5
-preferred_resident_execution.nvm :: exact-output-diff:TILES-OUTLINED-10->TILES-OUTLINED-5
-preferred_resident_execution.prl :: exact-output-diff:TILES-OUTLINED-10->TILES-OUTLINED-5
 resident_graph_transfers :: TILES-OUTLINED-5
 
 # Nothing is listed as unclassified any more: the two bit-preservation names were fixed on
