@@ -1,53 +1,54 @@
 /**
- * The library's `has_aux`, which is a composition and not a second transform: `has_aux(loss)(3.0)`
+ * The library's `has_aux`, which is a composition and not a second transform: `has_aux(loss)<3.0>()`
  * answers `((value, aux), gradient)` -- `((9.0, 13.0), 6.0)` for `loss(w) = (w*w, w + 10.0)` at 3,
- * which are the engine's three numbers in the engine's order.
+ * which are the engine's three numbers in the engine's order, and it is called the way the engine's
+ * `with_grad(f, has_aux: true)` is: the weight is the first `with` value, `f`'s own parameters follow.
  *
- * The body is `jvp` read at the weight's direction (`lib/vjp/vjp.cml#has_aux`): `jvp(loss)(3.0, 1.0)`
- * answers the pair and the pair's tangent, so the value's derivative is the tangent's first member.
- * It is the forward direction because the transposed one cannot carry a pair: `vjp`'s second half
- * turns a cotangent around, a pair has no cotangent, and handing a pair-returning function to `vjp`
- * is refused rather than guessed at (test/cases/modules/autodiff/has_aux_vjp_pair.cml). A pair does
- * have a tangent space, which is what the forward direction reads.
+ * The body is `with_grad`'s (`lib/vjp/vjp.cml#has_aux`) read at the pair seed `(1.0, 0.0)`: a pair's
+ * cotangent is the pair of its members' cotangents, so the value is seeded with 1 and the auxiliary
+ * value with 0, and the weight's cotangent is the value's gradient alone.
  *
- * The library's name takes a function of one ordinary parameter, as `grad` does: the engine's
- * `with` form is closed over in the lambda that is handed in. Both legs are written so that the
- * three quantities can be compared as floats in the program, which is what makes the two ways this
- * composition can be wrong two `false` lines: the pair's first element handed back where the
- * gradient belongs (9.0), and the auxiliary value's own slope added to the gradient (7.0 instead of
- * 6.0). `frozen(w) = (1.0, w*w)` is the sharpest form of the same statement: the value does not
- * depend on the weight at all, so the gradient is 0.0 while the auxiliary value is 9.0 -- a pass
- * that differentiated the pair instead of its first member answers 6.0 there.
+ * One declaration for every parameter list, which is what the second half of the case reads: `scaled`
+ * has an ordinary parameter and a second `with` value (the data), `dot3` a tensor weight at a
+ * non-uniform point (`w = [1, 2, 3]`, `x = [4, 5, 6]`, gradient `2*w*x = [8, 20, 36]`, so a gradient in
+ * the wrong order differs), each against the engine's leg. The three ways the composition can be wrong
+ * are three `false` lines: the pair's first element handed back where the gradient belongs (9.0), the
+ * auxiliary value's own slope added to the gradient (7.0 instead of 6.0), and the pair's value
+ * member seeded with 0. `frozen(w) = (1.0, w*w)` is the sharpest form: the value does not depend on the
+ * weight, so the gradient is 0.0 while the auxiliary value is 9.0.
  */
 import { with_grad } from autodiff
 import { has_aux } from vjp
-
-func loss(w: float) => (float, float) {
-    return (w * w, w + 10.0)
-}
-
-func frozen(w: float) => (float, float) {
-    return (1.0, w * w)
-}
+import { reshape, sum } from tensor
 
 with <w: float>
-func loss_engine() => (float, float) {
+func loss() => (float, float) {
     return (w * w, w + 10.0)
 }
 
 with <w: float>
-func frozen_engine() => (float, float) {
+func frozen() => (float, float) {
     return (1.0, w * w)
+}
+
+with <w: float, y: float>
+func scaled(x: float) => (float, float) {
+    return (w * x + y, w * y)
+}
+
+with <w: f64[...]>
+func dot3(x: f64[...]) => (float, float) {
+    return (float(sum(w * w * x)), float(sum(x)))
 }
 
 func main() sync {
-    let engine = with_grad(loss_engine, has_aux: true)<3.0>()
+    let engine = with_grad(loss, has_aux: true)<3.0>()
     let engine_pair = engine.0
     let engine_value = engine_pair.0
     let engine_aux = engine_pair.1
     let engine_grad = engine.1
     
-    let library = has_aux(loss)(3.0)
+    let library = has_aux(loss)<3.0>()
     let library_pair = library.0
     let library_value = library_pair.0
     let library_aux = library_pair.1
@@ -61,13 +62,29 @@ func main() sync {
     let same_grad = engine_grad == library_grad
     println('same_value={} same_aux={} same_grad={}'->format<same_value, same_aux, same_grad>)
     
-    let held_engine = with_grad(frozen_engine, has_aux: true)<3.0>()
+    let held_engine = with_grad(frozen, has_aux: true)<3.0>()
     let held_engine_pair = held_engine.0
-    let held_library = has_aux(frozen)(3.0)
+    let held_library = has_aux(frozen)<3.0>()
     let held_library_pair = held_library.0
     let same_held_grad = held_engine.1 == held_library.1
     let same_held_value = held_engine_pair.0 == held_library_pair.0
     let same_held_aux = held_engine_pair.1 == held_library_pair.1
     println('held value={} aux={} grad={}'->format<held_library_pair.0, held_library_pair.1, held_library.1>)
     println('held_same value={} aux={} grad={}'->format<same_held_value, same_held_aux, same_held_grad>)
+
+    // an ordinary parameter and a second `with` value: w*x + y at w = 2, x = 3, y = 5 is (11, 10), gradient x = 3
+    let es = with_grad(scaled, has_aux: true)<2.0, 5.0>(3.0)
+    let ls = has_aux(scaled)<2.0, 5.0>(3.0)
+    println('scaled engine={} library={}'->format<es, ls>)
+    println('scaled same={}'->format<es.0 == ls.0 && es.1 == ls.1>)
+
+    // a tensor weight: the value is sum(w*w*x) = 78, the auxiliary value sum(x) = 15
+    let w = reshape<[3]>([1.0, 2.0, 3.0])
+    let x = reshape<[3]>([4.0, 5.0, 6.0])
+    let et = with_grad(dot3, has_aux: true)<w>(x)
+    let lt = has_aux(dot3)<w>(x)
+    let eg = et.1
+    let lg = lt.1
+    println('tensor engine={} library={}'->format<et, lt>)
+    println('tensor same={}'->format<et.0 == lt.0 && eg[0] == lg[0] && eg[1] == lg[1] && eg[2] == lg[2]>)
 }

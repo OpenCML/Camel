@@ -1,0 +1,91 @@
+// A weight handed to a callee as its `with` value: the library's `grad` answers the engine's number.
+//
+// `grad(f)` moves the weight of `f` onto the ordinary parameters (`first_with_as_param`) and
+// differentiates from there. When `f` then passes that weight to a callee in the callee's own angle
+// brackets, the callee reads it as a `with` value, and a `with` value has no port for a direction. The
+// forward lift therefore lifts the callee for the call: the weights that move are lifted as ordinary
+// parameters, after the declared ones, so the direction goes in at a port like any other and the
+// callee's body reads a tangent where it reads the weight (`stdlib/transforms/jvp.cpp`,
+// `liftSignature`'s `movingWith`). Before that, the callee's answer was written as a constant and
+// the leg of the derivative that runs through it was dropped without a word: `k * k * k + x` at 2.0
+// answered 1.0 where the engine answers 13.0.
+//
+// Every case below has a derivative that is not 1 and whose legs are told apart by their numbers:
+//
+//     outer      cube_in<x>() + x                   at x = 2:  3x^2 + 1 = 13
+//     twice      scaled<m>(a) + scaled<2.0>(a)      at m = 3, a = 2:  d/dm = a^2 = 4 (the second call's weight is a constant)
+//     both       scaled<m>(m)                       at m = 3:  d/dm of m^3 = 27 (the weight reaches the callee twice)
+//     nested     mid<m>(3.0) + m                    at m = 2:  d/dm of 9 m^2 + m = 37 (the weight crosses two callees)
+//     tensor     dot_in<w>(x)                       the gradient is `x`, which is not uniform
+import { with_grad } from autodiff
+import { grad } from vjp
+import { sum } from tensor
+
+with <k: float>
+func cube_in() => float {
+    return k * k * k
+}
+
+with <x: float>
+func outer() => float {
+    return cube_in<x>() + x
+}
+
+with <w: float>
+func scaled(a: float) => float {
+    return w * a * a
+}
+
+with <m: float>
+func twice(a: float) => float {
+    return scaled<m>(a) + scaled<2.0>(a)
+}
+
+with <m: float>
+func both() => float {
+    return scaled<m>(m)
+}
+
+with <p: float>
+func squared() => float {
+    return p * p
+}
+
+with <q: float>
+func mid(s: float) => float {
+    return squared<q * s>()
+}
+
+with <m: float>
+func nested() => float {
+    return mid<m>(3.0) + m
+}
+
+with <w: float[3]>
+func dot_in(x: float[3]) => float {
+    return sum(w * x)
+}
+
+with <w: float[3]>
+func tensor_top(x: float[3]) => float {
+    return dot_in<w>(x) * 2.0
+}
+
+func main() sync {
+    let (_, e_outer) = with_grad(outer)<2.0>()
+    `with_arg outer library={} engine={}`->format<grad(outer)<2.0>(), e_outer>->println
+
+    let (_, e_twice) = with_grad(twice)<3.0>(2.0)
+    `with_arg twice library={} engine={}`->format<grad(twice)<3.0>(2.0), e_twice>->println
+
+    let (_, e_both) = with_grad(both)<3.0>()
+    `with_arg both library={} engine={}`->format<grad(both)<3.0>(), e_both>->println
+
+    let (_, e_nested) = with_grad(nested)<2.0>()
+    `with_arg nested library={} engine={}`->format<grad(nested)<2.0>(), e_nested>->println
+
+    let x = [1.5, -2.0, 0.25] as float[3]
+    let w = [0.5, 0.25, -1.0] as float[3]
+    let (_, e_tensor) = with_grad(tensor_top)<w>(x)
+    `with_arg tensor library={} engine={}`->format<grad(tensor_top)<w>(x), e_tensor>->println
+}

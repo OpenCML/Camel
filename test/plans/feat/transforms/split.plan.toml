@@ -247,7 +247,7 @@ case = "../../../cases/transforms/split/split_loop_value_projected.cml"
 args = ["--trace", "transforms", "${case}", "std::nvm"]
 backends = ["nvm"]
 expect_exit = 0
-expect_output_contains = ["proj y= 32.0", "proj d1= 10.0", "proj d2= 11.0", "loop=1 tape=5 invariants=0"]
+expect_output_contains = ["proj y= 32.0", "proj d1= 10.0", "proj d2= 11.0", "loop=1 tape=5 invariants=1"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
@@ -429,19 +429,18 @@ expect_output_contains = ["vjp   y= 9.0  dq= ((3.0, 1.0))", "vpjp  y= 9.0  dp= (
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
-# The zero side of the same question: a member nobody read, whose tangent space has no zero this file
-# can build. `Tangent<Point>` is `Point` for a struct of floats, so the space is known and it is the
-# **zero** that is missing -- a struct has neither a zero constant in the registry nor a shape a
-# `zerosLike` could be asked of. The same refusal an unread parameter gets from the answer assembly.
+# The zero side of an aggregate cotangent: a member nobody read, whose tangent space is a struct, is
+# answered with the struct of the members' zeros -- the same rule an unread parameter gets from the
+# answer assembly and a loop's accumulator gets for its start.
 [[tests]]
-name = "split_unread_member_with_no_zero"
-desc = "A tuple parameter whose first member is a struct of floats, with the body reading only the second member: the unread member's space is `Point` and there is no zero of it -- no registered constant, no `zerosLike` shape. Reads `skip=component` and `member=0 memberType=Point space=Point why=no-zero-for-an-unread-member`, exit 1, instead of writing a `float` zero into a place that holds a struct. Building an aggregate's zero member by member is a separate capability; when it lands this entry turns green."
+name = "split_unread_member_zero"
+desc = "A tuple parameter whose first member is a struct of floats, with the body reading only the second member: the unread member's space is `Point` and its zero is the struct of the members' zeros, so the pullback at 1.0 answers `({ a: 0.0, b: 0.0 }, 4.0)`."
 kind = "behavior"
-case = "../../../cases/transforms/split/split_unread_member_with_no_zero_refused.cml"
+case = "../../../cases/transforms/split/split_unread_member_zero.cml"
 args = ["${case}", "std::nvm"]
 backends = ["nvm"]
-expect_exit = 1
-expect_output_contains = ["has no transpose for this function", "skip=component", "member=0 memberType=Point space=Point why=no-zero-for-an-unread-member"]
+expect_exit = 0
+expect_output_contains = ["answered y= 12.0", "dq= (({ a: 0.0, b: 0.0 }, 4.0))"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 

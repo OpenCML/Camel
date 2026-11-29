@@ -1,37 +1,15 @@
 /**
  * The library's `with_grad` against the engine's, on the four groups of
- * `test/cases/modules/autodiff/grad_first_with_parameter.cml`. This is the entry the criterion
- * "库层 `with_grad` 在 `grad_first_with_parameter` 上与引擎同答" (the rule
- * 17:55) is measured by, and it is written so that the criterion has an object either way: the
- * engine's answer and the library's answer stand on one line per group, so the day the two agree
- * the pin below changes and nothing else has to be re-derived.
+ * `test/cases/modules/autodiff/grad_first_with_parameter.cml`: `weighted` is `x*y + x` with `x` the
+ * first `with` parameter, `point_loss` has a struct there, `dot` a tensor, and `scaled` has two `with`
+ * parameters where the second stays constant. That case explains why each one is here and which wrong
+ * law each of its numbers separates.
  *
- * The library name is gone by the rule : a placeholder whose
- * body has not been written is not a name a library keeps, so `stdlib/vjp.cml` exports `vjp` and the
- * one-parameter `grad` and no `with_grad`, until that name is written as the composition design
- * principles 9.9 asks for. This case therefore does not compile -- `with_grad` is not a name of
- * `vjp` any more -- and the plan entry that runs it is marked `known_fail` for that reason.
- *
- * The four groups stay here with the engine's answers, because they are the numbers the composition
- * owes: (merged) carries a `with` argument's direction through a lifted
- * call, and `library_grad_of_a_with_weight` pins `weighted` answering 3.0 through `vjp` -- the
- * composition works; what is missing is the pair body and the declaration beside it
- * (`FirstOf<WithOf<F>>`, `stdlib/types.cml`). The day it is written, this case turns over with it:
- * the four `library=` fields become tuples and the mark goes.
- *
- * The four groups are the case's own, group for group: `weighted` is `x*y + x` with `x` the first
- * `with` parameter, `point_loss` has a struct there, `dot` a tensor, and `scaled` has two `with`
- * parameters where the second stays constant. `grad_first_with_parameter.cml` explains why each one
- * is here and which wrong law each of its numbers separates.
- *
- * The four calls the case keeps read their refusals through `attempt`, the way
- * `consistency/attempt/refuse_grad.cml` reads a transform's refusal: a fault inside an `attempt`ed
- * call becomes an error value, and its kind and its message are what the assertion holds. They stay
- * written against the library's name so that the case is the one that turns over when the
- * composition lands: no `library=` field carries a number today, and a tuple on any of the four
- * lines would be the gradient the library owes.
+ * Each line prints the engine's `(value, gradient)`, the library's, and whether they are the same
+ * -- value and gradient, the tensor and the struct compared member by member -- so the program
+ * switches `import { with_grad } from autodiff` to `from vjp` and nothing else changes.
  */
-import { grad as engine_grad, with_grad as engine_with_grad } from autodiff
+import { with_grad as engine_with_grad } from autodiff
 import { reshape, sum } from tensor
 import { with_grad } from vjp
 
@@ -65,49 +43,27 @@ func main() sync {
     let p = { a: 2.0, b: 3.0 }
     let w = reshape<[3]>([1.0, 2.0, 3.0])
     let x = reshape<[3]>([4.0, 5.0, 6.0])
-    
-    let e1 = attempt(func () {
-        with_grad(weighted)<3.0>(2.0)
-    })()
-    let e2 = attempt(func () {
-        with_grad(point_loss)<p>(4.0)
-    })()
-    let e3 = attempt(func () {
-        with_grad(dot)<w>(x)
-    })()
-    let e4 = attempt(func () {
-        with_grad(scaled)<2.0, 3.0>()
-    })()
-    
-    let k1 = match e1 {
-        case error e => e.kind
-        case _ => 'a value, not a refusal'
-    }
-    let k2 = match e2 {
-        case error e => e.kind
-        case _ => 'a value, not a refusal'
-    }
-    let k3 = match e3 {
-        case error e => e.kind
-        case _ => 'a value, not a refusal'
-    }
-    let k4 = match e4 {
-        case error e => e.kind
-        case _ => 'a value, not a refusal'
-    }
-    let why = match e1 {
-        case error e => e.message
-        case _ => 'a value, not a refusal'
-    }
-    // `sx` is the same function with the *second* `with` parameter moved to the front of a lambda,
-    // so the pair `sk`/`sx` separates "first" from "second" by two numbers (6.0 against 4.0).
-    let sx = engine_grad(func <xx: float>(k: float) => float {
-        scaled<k, xx>()
-    })<3.0>(2.0)
-    
-    'gx/vg  engine={} library={}'->format<engine_with_grad(weighted)<3.0>(2.0), k1>->println
-    'pg/pvg engine={} library={}'->format<engine_with_grad(point_loss)<p>(4.0), k2>->println
-    'wg/wvg engine={} library={}'->format<engine_with_grad(dot)<w>(x), k3>->println
-    'sk/sx  engine={} {} library={}'->format<engine_grad(scaled)<2.0, 3.0>(), sx, k4>->println
-    'why={}'->format<why>->println
+
+    let e1 = engine_with_grad(weighted)<3.0>(2.0)
+    let l1 = with_grad(weighted)<3.0>(2.0)
+    let e2 = engine_with_grad(point_loss)<p>(4.0)
+    let l2 = with_grad(point_loss)<p>(4.0)
+    let e3 = engine_with_grad(dot)<w>(x)
+    let l3 = with_grad(dot)<w>(x)
+    let e4 = engine_with_grad(scaled)<2.0, 3.0>()
+    let l4 = with_grad(scaled)<2.0, 3.0>()
+
+    'gx/vg  engine={} library={}'->format<e1, l1>->println
+    'pg/pvg engine={} library={}'->format<e2, l2>->println
+    'wg/wvg engine={} library={}'->format<e3, l3>->println
+    'sk/sx  engine={} library={}'->format<e4, l4>->println
+    let g2e = e2.1
+    let g2l = l2.1
+    let g3e = e3.1
+    let g3l = l3.1
+    'same   {} {} {} {}'->format<
+        e1.0 == l1.0 && e1.1 == l1.1,
+        e2.0 == l2.0 && g2e.a == g2l.a && g2e.b == g2l.b,
+        e3.0 == l3.0 && g3e[0] == g3l[0] && g3e[1] == g3l[1] && g3e[2] == g3l[2],
+        e4.0 == l4.0 && e4.1 == l4.1>->println
 }

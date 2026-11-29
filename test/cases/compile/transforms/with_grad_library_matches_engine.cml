@@ -1,0 +1,121 @@
+/**
+ * The library's `with_grad` against the engine's on every shape of program the library covers:
+ * straight-line scalars, a call, a branch, a fixed-count loop, a function after `opt::cse`, and a
+ * tensor weight with a non-uniform point. The program switches `import { with_grad } from autodiff` to
+ * `from vjp` and nothing else changes, so each line calls both with the same function and the same
+ * arguments and prints three things: the engine's pair, the library's pair, and whether the
+ * library's value and gradient are the engine's and a central finite difference of the value.
+ *
+ * Why the finite difference is here as well. Two answers that agree prove the library is the
+ * engine, not that either is a derivative; the quotient `(f(w+h) - f(w-h)) / 2h` is computed from
+ * values alone, so it fails when both are wrong in the same way. `h = 1e-5` and a tolerance of 1e-4
+ * leave room for the quotient's own truncation error (about `h^2 * f'''`) and none for a wrong
+ * law (a dropped leg of a product is off by whole units here).
+ *
+ * The tensor line is the point of the non-uniform data. `w = [1, 2, 3]` against `x = [4, 5, 6]` for
+ * `sum(w*w*x)` has the gradient `2*w*x = [8, 20, 36]`: three different numbers, so a gradient that
+ * came out in the wrong order, or broadcast one component, differs from it in a place a uniform
+ * `[1, 1, 1]` would hide. Each component is checked against its own finite difference.
+ */
+import { with_grad as engine_with_grad } from autodiff
+import { cse } from opt
+import { reshape, sum } from tensor
+import { with_grad } from vjp
+
+func close(a: float, b: float) => bool {
+    return (if a > b then a - b else b - a) < 0.0001
+}
+
+// Straight-line: f = w*x + w*x + x*x, df/dw = 2x.
+with <w: float>
+func line(x: float) => float {
+    return w * x + w * x + x * x
+}
+
+func callee(x: float) => float {
+    return 2.0 * x
+}
+
+// A call: g = callee(w) * w = 2 w^2, dg/dw = 4w.
+with <w: float>
+func through_call() => float {
+    return callee(w) * w
+}
+
+// A branch on the weight: each arm has its own derivative (3 w^2 = 12 on the then-arm at w = 2,
+// 3 on the else-arm at w = -2). A branch in a function with a second port -- an ordinary parameter or a second
+// `with` value read in an arm -- is a shape the library's cut does not build yet (`arm-tangents`).
+with <w: float>
+func branch() => float {
+    return if w > 0.0 then w * w * w else w * 3.0
+}
+
+// A fixed-count loop: adds i*w*w each round, 10 w^2 in all, 20 w.
+with <w: float>
+func rounds() => float {
+    return loop s = 0.0 for i in [1.0, 2.0, 3.0, 4.0] do s + w * w * i
+}
+
+
+with <w: f64[...]>
+func dot3(x: f64[...]) => float {
+    return float(sum(w * w * x))
+}
+
+func main() sync {
+    // scalar straight-line at w = 2, x = 3
+    let e1 = engine_with_grad(line)<2.0>(3.0)
+    let l1 = with_grad(line)<2.0>(3.0)
+    let fd1 = (line<2.00001>(3.0) - line<1.99999>(3.0)) / 0.00002
+    println('line   engine={} library={}'->format<e1, l1>)
+    println('line   same={} fd={}'->format<close(e1.0, l1.0) && close(e1.1, l1.1), close(l1.1, fd1)>)
+
+    // a call at w = 3
+    let e2 = engine_with_grad(through_call)<3.0>()
+    let l2 = with_grad(through_call)<3.0>()
+    let fd2 = (through_call<3.00001>() - through_call<2.99999>()) / 0.00002
+    println('call   engine={} library={}'->format<e2, l2>)
+    println('call   same={} fd={}'->format<close(e2.0, l2.0) && close(e2.1, l2.1), close(l2.1, fd2)>)
+
+    // both arms of the branch
+    let e3 = engine_with_grad(branch)<2.0>()
+    let l3 = with_grad(branch)<2.0>()
+    let fd3 = (branch<2.00001>() - branch<1.99999>()) / 0.00002
+    let e4 = engine_with_grad(branch)<-2.0>()
+    let l4 = with_grad(branch)<-2.0>()
+    let fd4 = (branch<-1.99999>() - branch<-2.00001>()) / 0.00002
+    println('then   engine={} library={}'->format<e3, l3>)
+    println('then   same={} fd={}'->format<close(e3.0, l3.0) && close(e3.1, l3.1), close(l3.1, fd3)>)
+    println('else   engine={} library={}'->format<e4, l4>)
+    println('else   same={} fd={}'->format<close(e4.0, l4.0) && close(e4.1, l4.1), close(l4.1, fd4)>)
+
+    // the fixed-count loop at w = 3: 10 w^2 = 90, 20 w = 60
+    let e5 = engine_with_grad(rounds)<3.0>()
+    let l5 = with_grad(rounds)<3.0>()
+    let fd5 = (rounds<3.00001>() - rounds<2.99999>()) / 0.00002
+    println('loop   engine={} library={}'->format<e5, l5>)
+    println('loop   same={} fd={}'->format<close(e5.0, l5.0) && close(e5.1, l5.1), close(l5.1, fd5)>)
+
+    // after cse
+    let g = line->cse !! line
+    let e6 = engine_with_grad(g)<2.0>(3.0)
+    let l6 = with_grad(g)<2.0>(3.0)
+    println('cse    engine={} library={}'->format<e6, l6>)
+    println('cse    same={} plain={}'->format<close(e6.0, l6.0) && close(e6.1, l6.1), close(l6.1, l1.1) && close(l6.0, l1.0)>)
+
+    // a tensor weight, non-uniform: w = [1, 2, 3], x = [4, 5, 6], gradient 2*w*x = [8, 20, 36]
+    let w = reshape<[3]>([1.0, 2.0, 3.0])
+    let x = reshape<[3]>([4.0, 5.0, 6.0])
+    let e7 = engine_with_grad(dot3)<w>(x)
+    let l7 = with_grad(dot3)<w>(x)
+    let h = 0.00001
+    let fd_a = (dot3<reshape<[3]>([1.0 + h, 2.0, 3.0])>(x) - dot3<reshape<[3]>([1.0 - h, 2.0, 3.0])>(x)) / (2.0 * h)
+    let fd_b = (dot3<reshape<[3]>([1.0, 2.0 + h, 3.0])>(x) - dot3<reshape<[3]>([1.0, 2.0 - h, 3.0])>(x)) / (2.0 * h)
+    let fd_c = (dot3<reshape<[3]>([1.0, 2.0, 3.0 + h])>(x) - dot3<reshape<[3]>([1.0, 2.0, 3.0 - h])>(x)) / (2.0 * h)
+    println('tensor engine={} library={}'->format<e7, l7>)
+    let lg = l7.1
+    let eg = e7.1
+    println('tensor same={} fd={}'->format<
+        close(e7.0, l7.0) && close(eg[0], lg[0]) && close(eg[1], lg[1]) && close(eg[2], lg[2]),
+        close(lg[0], fd_a) && close(lg[1], fd_b) && close(lg[2], fd_c)>)
+}

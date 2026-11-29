@@ -1,0 +1,118 @@
+// The gradient of products, reductions and broadcasts whose operands state no rank -- every tensor
+// here is `float[...]` -- read three ways: the library's `vjp`, the engine's `with_grad`, and a
+// central difference along an arbitrary direction (step 1e-4; each function is at most quadratic
+// in the perturbation, so the difference is exact to rounding and the bound is 1e-6).
+//
+// A transposition is the adjoint of a linear map and needs the shape of the map's domain. The type
+// `float[...]` states none, so the shape is an operand like any other: the forward half writes
+// `matmul_stated(da, b, shape(a), shape(b))`, the pullback carries the two lists as residuals, and
+// `transpose.cml#matmul_stated_t` picks the cotangent from the ranks those lists have. The cases
+// are every pairing of ranks a product can serve -- row by matrix, matrix by column, matrix by
+// matrix -- with a non-uniform seed and no square shape, and a mean over a product plus a broadcast
+// bias, which is the loss of a layer.
+//
+//     camel test/cases/compile/transforms/open_shape_products_gradient.cml
+import { with_grad } from autodiff
+import { abs } from math
+import { matmul, mean, reshape, sum } from tensor
+import { vjp } from vjp
+
+/// The squared distance between two tensors of one shape: zero exactly when they agree.
+func gap(a: float[...], b: float[...]) => float {
+    return sum((a - b) * (a - b))
+}
+
+func seeded(x: float[...], w: float[...], s: float[...]) => float {
+    return sum(matmul(x, w) * s)
+}
+
+with <w: float[...]>
+func seeded_w(x: float[...], s: float[...]) => float {
+    return sum(matmul(x, w) * s)
+}
+
+with <x: float[...]>
+func seeded_x(w: float[...], s: float[...]) => float {
+    return sum(matmul(x, w) * s)
+}
+
+func product(x: float[...], w: float[...]) => float[...] {
+    return matmul(x, w)
+}
+
+func layer(x: float[...], w: float[...], b: float[...]) => float {
+    return float(mean(matmul(x, w) + b))
+}
+
+with <w: float[...]>
+func layer_w(x: float[...], b: float[...]) => float {
+    return float(mean(matmul(x, w) + b))
+}
+
+with <x: float[...]>
+func layer_x(w: float[...], b: float[...]) => float {
+    return float(mean(matmul(x, w) + b))
+}
+
+with <b: float[...]>
+func layer_b(x: float[...], w: float[...]) => float {
+    return float(mean(matmul(x, w) + b))
+}
+
+/// One product: the library's cotangents of both operands against the engine's and against a
+/// central difference along `dx`, `dw`. `s` is the seed, shaped like the product.
+func check(name: string, x: float[...], w: float[...], s: float[...], dx: float[...], dw: float[...]) => string {
+    let (_, pullback) = vjp(product)(x, w)
+    let (cx, cw) = pullback(s)
+    let (_, ex) = with_grad(seeded_x)<x>(w, s)
+    let (_, ew) = with_grad(seeded_w)<w>(x, s)
+    let h = 0.0001
+    let fd = (seeded(x + dx * h, w + dw * h, s) - seeded(x - dx * h, w - dw * h, s)) / (2.0 * h)
+    return `{} gap_x={:.6e} gap_w={:.6e} directional_ok={}`->format<name, gap(cx, ex), gap(cw, ew), abs(fd - (sum(cx * dx) + sum(cw * dw))) < 0.000001>
+}
+
+func main() sync {
+    // row (3) by matrix (3, 4): the answer is a row of four
+    println(check(
+        'row_by_matrix',
+        [1.7, 1.5, -1.3] as float[...],
+        reshape<[3, 4]>([0.3, -0.2, 0.1, 0.5, 0.05, 0.4, -0.3, 0.2, 0.2, 0.1, 0.25, -0.6] as float[]),
+        [0.5, -2.0, 3.0, 0.25] as float[...],
+        [0.3, -1.0, 0.7] as float[...],
+        reshape<[3, 4]>([1.0, -0.5, 0.0, 2.0, 0.25, 2.0, 1.0, -1.0, -1.5, 0.75, 0.5, 0.125] as float[])
+    ))
+    // matrix (2, 3) by column (3): the answer is a column of two
+    println(check(
+        'matrix_by_column',
+        reshape<[2, 3]>([1.0, 2.0, -1.0, 0.5, -3.0, 2.0] as float[]),
+        [0.4, -0.7, 1.1] as float[...],
+        [3.0, -0.5] as float[...],
+        reshape<[2, 3]>([0.3, -1.0, 0.7, 1.0, 0.5, -0.25] as float[]),
+        [1.0, 2.0, -1.0] as float[...]
+    ))
+    // matrix (2, 3) by matrix (3, 4): a batch of two rows through one layer
+    println(check(
+        'matrix_by_matrix',
+        reshape<[2, 3]>([1.0, 2.0, -1.0, 0.5, -3.0, 2.0] as float[]),
+        reshape<[3, 4]>([0.3, -0.2, 0.1, 0.5, 0.05, 0.4, -0.3, 0.2, 0.2, 0.1, 0.25, -0.6] as float[]),
+        reshape<[2, 4]>([0.5, -2.0, 3.0, 0.25, 1.0, 0.125, -1.0, 2.0] as float[]),
+        reshape<[2, 3]>([0.3, -1.0, 0.7, 1.0, 0.5, -0.25] as float[]),
+        reshape<[3, 4]>([1.0, -0.5, 0.0, 2.0, 0.25, 2.0, 1.0, -1.0, -1.5, 0.75, 0.5, 0.125] as float[])
+    ))
+
+    // a layer's loss: the mean of `x @ w + b`, the bias broadcast over the batch
+    let x = reshape<[2, 3]>([1.0, 2.0, -1.0, 0.5, -3.0, 2.0] as float[])
+    let w = reshape<[3, 4]>([0.3, -0.2, 0.1, 0.5, 0.05, 0.4, -0.3, 0.2, 0.2, 0.1, 0.25, -0.6] as float[])
+    let b = [0.1, -0.4, 0.25, 0.0] as float[...]
+    let dx = reshape<[2, 3]>([0.3, -1.0, 0.7, 1.0, 0.5, -0.25] as float[])
+    let dw = reshape<[3, 4]>([1.0, -0.5, 0.0, 2.0, 0.25, 2.0, 1.0, -1.0, -1.5, 0.75, 0.5, 0.125] as float[])
+    let db = [2.0, -1.0, 0.5, 1.5] as float[...]
+    let (_, pullback) = vjp(layer)(x, w, b)
+    let (cx, cw, cb) = pullback(1.0)
+    let (_, ex) = with_grad(layer_x)<x>(w, b)
+    let (_, ew) = with_grad(layer_w)<w>(x, b)
+    let (_, eb) = with_grad(layer_b)<b>(x, w)
+    let h = 0.0001
+    let fd = (layer(x + dx * h, w + dw * h, b + db * h) - layer(x - dx * h, w - dw * h, b - db * h)) / (2.0 * h)
+    `mean_layer gap_x={:.6e} gap_w={:.6e} gap_b={:.6e} directional_ok={}`->format<gap(cx, ex), gap(cw, ew), gap(cb, eb), abs(fd - (sum(cx * dx) + sum(cw * dw) + sum(cb * db))) < 0.000001>->println
+}
