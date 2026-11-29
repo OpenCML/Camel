@@ -5,13 +5,14 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：335 页（`<日期>-<主题>.cn.md`）
+## 索引：338 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
 | 2026-11-29 | [`2026-11-29-a-finished-work-overtaken-by-a-ruling.cn`](2026-11-29-a-finished-work-overtaken-by-a-ruling.cn.md) — 一件做完了却没交回的活：在落后 149 笔之后，它的前提被尖端的一条书面判词推翻了 |
 | 2026-11-29 | [`2026-11-29-a-number-where-the-content-is.cn`](2026-11-29-a-number-where-the-content-is.cn.md) — 一个数站在内容的位置上：`test/tools/` 下比较类量具的编号键普查 |
 | 2026-11-29 | [`2026-11-29-a-printer-that-wrote-one-word-too-many.cn`](2026-11-29-a-printer-that-wrote-one-word-too-many.cn.md) — 一台多写了一个词的打印机 |
+| 2026-11-29 | [`2026-11-29-a-test-moved-out-of-the-fast-layer-takes-its-red.cn`](2026-11-29-a-test-moved-out-of-the-fast-layer-takes-its-red.cn.md) — 移出快层必须点名它带走的红：`tools.member_init.sweep` 在两层之间消失了 |
 | 2026-11-29 | [`2026-11-29-a-training-step-cannot-be-dumped.cn`](2026-11-29-a-training-step-cannot-be-dumped.cn.md) — 训练步导出的图今天无法被观察 |
 | 2026-11-29 | [`2026-11-29-a-value-read-once-then-frozen.cn`](2026-11-29-a-value-read-once-then-frozen.cn.md) — 一个值被读一次就固化：pass 构造函数里写全局，还剩 0 处 |
 | 2026-11-29 | [`2026-11-29-absolute-counter-pins-audit.cn`](2026-11-29-absolute-counter-pins-audit.cn.md) — 绝对计数器 pin 审计：三根里 6 类，未豁免的还剩 4 处 |
@@ -74,6 +75,7 @@
 | 2026-11-29 | [`2026-11-29-ssa-residue.cn`](2026-11-29-ssa-residue.cn.md) — SSA 残留：哪些是"按旧表示假设"的东西，哪些是活机制（只读盘点） |
 | 2026-11-29 | [`2026-11-29-stated-mean-exit-type.cn`](2026-11-29-stated-mean-exit-type.cn.md) — 缺陷：生成的逆图声明 `float`、交出 `float\[\]`（`stated_mean_axis_answered_by_the_engine.nvm`） |
 | 2026-11-29 | [`2026-11-29-the-cost-that-grows-by-itself.cn`](2026-11-29-the-cost-that-grows-by-itself.cn.md) — 一条自己会长大的成本：`plan_launch.probe_and_selection` 的 8 s，而不是 45 s |
+| 2026-11-29 | [`2026-11-29-the-first-complete-slow-layer-red-table.cn`](2026-11-29-the-first-complete-slow-layer-red-table.cn.md) — 第一张完整的 slow 层红表：94 个计划文件整份跑完，4047 条，34 条红 |
 | 2026-11-29 | [`2026-11-29-the-loop-state-port.cn`](2026-11-29-the-loop-state-port.cn.md) — 循环的状态端口：`no-state-port` 是遍自己的账错，改一行；但 6 条红换了一堵更深的墙 |
 | 2026-11-29 | [`2026-11-29-the-spelling-lints-six-hits-a-stale-spelling-not-a-broken-registry.cn`](2026-11-29-the-spelling-lints-six-hits-a-stale-spelling-not-a-broken-registry.cn.md) — 那条 lint 红：不是目录过期，是四行 help 和两条示例里还留着一个已经删掉的写法 |
 | 2026-11-29 | [`2026-11-29-the-thirteen-known-reds-nobody-read.cn`](2026-11-29-the-thirteen-known-reds-nobody-read.cn.md) — 13 条"已知的红"从 11 月某天起就没人再看见过 |
@@ -81,6 +83,7 @@
 | 2026-11-29 | [`2026-11-29-the-whole-tree-in-one-reading.cn`](2026-11-29-the-whole-tree-in-one-reading.cn.md) — 全树一份读数：`--tier all` 的名字表（2026-11-29） |
 | 2026-11-29 | [`2026-11-29-the-whole-tree-on-a-fixed-sha.cn`](2026-11-29-the-whole-tree-on-a-fixed-sha.cn.md) — 整棵树，一次读数：固定 sha 上的全量读（2026-11-29 17:26） |
 | 2026-11-29 | [`2026-11-29-three-lists-two-unread-checks.cn`](2026-11-29-three-lists-two-unread-checks.cn.md) — 三个名单、两个没人读的检查：生成物的过期由谁喊 |
+| 2026-11-29 | [`2026-11-29-three-readings-that-say-there-is-no-gpu.cn`](2026-11-29-three-readings-that-say-there-is-no-gpu.cn.md) — 三个各自都会答话的读数：一台 8 卡机器怎么读成「没有 GPU」 |
 | 2026-11-29 | [`2026-11-29-two-reds-two-walls.cn`](2026-11-29-two-reds-two-walls.cn.md) — 两条红、两堵墙：`transpose_loop_escape` 的最后两条在尖上卡在哪 |
 | 2026-11-29 | [`2026-11-29-two-unblown-holes-driven.cn`](2026-11-29-two-unblown-holes-driven.cn.md) — 两个"未爆但有洞"的空跑证明：假红生成器，与放它过去的门 |
 | 2026-11-29 | [`2026-11-29-undecided-two.cn`](2026-11-29-undecided-two.cn.md) — 两条未定性的读数：`trans.pass_dump` 与 `trans.effect_trace` |

@@ -62,6 +62,30 @@ expect_stdout_contains = [" fail 0"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 120000
 
+[[tests]]
+name = "selfchecks.build_report"
+desc = "One build's steps and ccache counts are read off its own logs: only the lines after the build started count, link steps are summed apart from compile steps and the longest ones are named, a statistics log's hits and misses are counted, and a missing log prints `unread` rather than failing the report."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/build-report.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["build-report: ", "0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 120000
+
+[[tests]]
+name = "selfchecks.built_sources"
+desc = "A build input whose content changed since the last successful build is given the current time so the generator rebuilds what depends on it, even when the file arrived with an older time, and an input with unchanged content keeps its time."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/built-sources.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["built-sources: ", "0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 120000
+
 # The one slow entry: it copies `test/tools` and starts the engine and the runner several times,
 # which is 5.6 s of the host's wall clock at `-Jobs 8` (18 s on the workstation). It carries its own
 # tier line rather than the plan's, because the nine above it are seconds long and this one is not.
