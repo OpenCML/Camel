@@ -2552,6 +2552,7 @@ c769535d920d5c6c ok test/cases/consistency/narrowing/var_not_narrowed.cml
 701c02ab48f8a44c ok test/cases/consistency/new_values/container_held.cml
 44730681cc693c8a ok test/cases/consistency/new_values/dropped_foreach_lambda.cml
 1037d39dfc50c5c7 ok test/cases/consistency/new_values/dropped_if_arm.cml
+d815ab4f72bd8a5a ok test/cases/consistency/new_values/dropped_lambda_in_a_void_position.cml
 f333696142d02f3e ok test/cases/consistency/new_values/dropped_nested_block.cml
 81e291c7cf11572e ok test/cases/consistency/new_values/dropped_void_body.cml
 e3331e06f5f5b4fd ok test/cases/consistency/new_values/fannkuch_v1_original.cml
@@ -4175,7 +4176,7 @@ a8576aebb5fe9952 ok test/cases/opt/defun/native_map.cml
 6b0662e3f239d41b ok test/cases/opt/defun/nested_signature.cml
 74210fa255cffb54 ok test/cases/opt/defun/stream_pull.cml
 e11cd9e95ec30dfc ok test/cases/opt/defun/value_tag.cml
-a13bbc126af2c3d8 ok test/cases/opt/defun/widened_own_values.cml
+881c4a01d0ea1a8c ok test/cases/opt/defun/widened_own_values.cml
 896d49b78f7bebdb ok test/cases/opt/devirtualize/recallee_arity.cml
 a82b1a8e94737926 ok test/cases/opt/devirtualize/recallee_type.cml
 9d7ca59539f0f005 ok test/cases/opt/e9/rc00_seed27.cml
