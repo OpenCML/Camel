@@ -573,9 +573,26 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     /// it all answer false. A caller that must not fall back to the interpreter (`jit::compile` runs
     /// compiled code and never a replayed interpretation) asks this before it schedules anything.
     bool hasJitCodeFor(const camel::runtime::GCGraph *graph) const;
+
+    /// Compiles `graph`'s version now and answers whether it has machine code afterwards: the other
+    /// half of the question above, and the one a caller that must not fall back to the interpreter
+    /// (`jit::compile`) has to ask, because `#jit` allows no replayed interpretation. Asking
+    /// "has it code" before that call would refuse a program for a version the JIT simply has not
+    /// warmed up yet (`hot_threshold`), and asking after would let the interpreter run it once.
+    /// The refusal must therefore be learned after a compile attempt and before any execution.
+    ///
+    /// This forces the compilation of one version, bypassing the tier policy; it changes no default
+    /// scheduling -- only a caller that asks gets the compile. When the back end refuses, the answer
+    /// is false and `why`, if given, is the refusal the back end recorded (function, operator,
+    /// reason, pc), the same one `jitRefusalOf` reads.
+    bool ensureJitCodeFor(camel::runtime::GCGraph *graph, JitRefusal *why = nullptr);
 #else
     /// A build without the JIT compiles no version, so no version has machine code.
     constexpr bool hasJitCodeFor(const camel::runtime::GCGraph *) const { return false; }
+    /// And none can be compiled now.
+    constexpr bool ensureJitCodeFor(camel::runtime::GCGraph *, JitRefusal * = nullptr) {
+        return false;
+    }
 #endif
 
     CallResult callBorrowed(size_t pc, ctx::Frame *rootFrame);

@@ -1730,6 +1730,28 @@ bool FastVMSchedPass::hasJitCodeFor(const camel::runtime::GCGraph *graph) const 
     return jitFnOf(version) != nullptr && !jitCompileFailedOf(version);
 }
 
+bool FastVMSchedPass::ensureJitCodeFor(
+    camel::runtime::GCGraph *graph, FastVMSchedPass::JitRefusal *why) {
+    if (graph == nullptr) {
+        return false;
+    }
+    if (hasJitCodeFor(graph)) {
+        return true;
+    }
+    // The version's own entry pc, and the pass's one on-demand compile: the tier policy decides
+    // when a version is compiled on its own, and a caller that must not run interpreted decides
+    // instead. The refusal is read after the attempt, so the caller learns it before anything runs.
+    compileAndCacheGraph(graph, graphEntryPc(graph));
+    if (!hasJitCodeFor(graph) && why != nullptr) {
+        std::lock_guard lock(jitCacheMutex_);
+        const auto found = jitRefusals_.find(graph);
+        if (found != jitRefusals_.end()) {
+            *why = found->second;
+        }
+    }
+    return hasJitCodeFor(graph);
+}
+
 std::optional<FastVMSchedPass::JitRefusal>
 FastVMSchedPass::jitRefusalOf(camel::runtime::GCGraph *graph) const {
     if (graph == nullptr) {
