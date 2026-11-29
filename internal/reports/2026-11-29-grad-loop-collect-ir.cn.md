@@ -1,8 +1,9 @@
 # `loops.grad_loop_collect` 的"每轮一次分配"：中间表示里的落点
 
-**类型**：只读定位（前期），**不改代码、不改用例、不改 plan**。与
-`internal/reports/2026-11-29-grad-loop-collect-alloc.cn.md`（`bcc94c11a6`）交叉引用，**不改那张卡**：
-那张卡证明"分配数随轮数线性、落点不在 `blocks()` 度量侧"，这一页只说**落点在中间表示的哪条 state 上**。
+**类型**：只读定位（前期），**不改用例、不改 plan**；**④ 记 A 的判词**（A 本身是单独一笔 `8000c58038`，
+只改 `builder_control.cpp` 的计数口径）。与 `internal/reports/2026-11-29-grad-loop-collect-alloc.cn.md`
+（`bcc94c11a6`）交叉引用，**不改那张卡**：
+那张卡证明"分配数随轮数线性、落点不在 `blocks()` 度量侧"，这一页说**落点在中间表示的哪条 state 上**。
 
 ## 程序（`test/cases/loops/grad_loop_collect.cml:11-15`）
 
@@ -58,20 +59,27 @@ func sum_losses(n: int) => float {
 （"appends inside that storage"，`src/stdlib/std/builtin/executors/builtin.cpp:577-580`）的判据**：
 `Builder::markLoopStateInPlace` / `markLoopStateInPlaceOne`（`builder_control.cpp:4959-5194`）。
 
-**它在这里为什么没生效（推断，非探针读数）**：
-`markLoopStateInPlaceOne` 在 `:5105` 要求
-`normUsersOf(port).size() + withUsersOf(port).size() == nexts.size()`；
-而 `nexts = loopStateValues(body->value, arms)`（`:545-561`）把 **每个 arm 的结果 + JOIN + 沿途 GATE**
-都算进去，一条以 `BRCH`/`JOIN` + 每 arm 一个 FILL tuple 收尾的体（本程序就是：
-`n13`/`n25` 两个 FILL、`n27` JOIN）会让 `nexts.size()` 大于 state 口的用户数（这里用户数 = 2）。
-条件不等 ⇒ 提前 return ⇒ 保持复制形式。**这条链的后半段（`nexts` 究竟算出几个）我没读到**，
-见"未测"。
+**它在这里为什么没生效（探针读数，已实测；先前那版"推断"是错的）**：
+
+- **区间 `for` 循环根本不进这条判据**：`visitLoopNode`（`builder_control.cpp:3006`）把区间迭代
+  （`for i in 0 .. n`）交给 `buildStreamLoop`（`:4226`），`markLoopStateInPlace` 的唯一调用点
+  （`:4106`）在这条路上不经过。探针读数（临时打点，跑完已删）：
+  `[probe-entry] visitLoopNode` 后紧接 `[probe-entry] buildStreamLoop`，而
+  `[probe-parent] enter …` / `[probe-inplace] …` **一次都没有** ⇒ 本用例的 append 从不被这条判据看过。
+- **能进判据的形状是数组迭代**：`loop acc = [] for x in xs do acc->append<x * 2.0>`
+  （对照程序）读数 `[probe-parent] enter stateCount=1`，
+  `[probe-inplace] state=0 nexts=1 portUsers=1 initPriv=0 nexts: [kind=1 op=:struct/append_arr same=0]`
+  ⇒ `:5105` 的那个等式**成立**（1 = 1），判据走完、append 变 `:struct/append_arr_owned`，
+  1000 轮分配 **2**。
+- ⇒ 先前的"`nexts.size()` 大于用户数所以被拒"**不是**本用例的原因；`nexts` 在同一状态单臂的情形下
+  就是 1（`stateValues` 只在多臂/JOIN 的情形才比臂多，那时 `:5105` 用的是每状态每臂的 `nexts`，
+  大小等于臂数）。
 
 ## ③ 候选修法（2–3 条，**一条都不选**，归决策者）
 
 | # | 修法 | 改哪一层 | 数值语义 | `blocks()` 语义 | 代价/风险 |
 |---|---|---|---|---|---|
-| A | 让 `:5105` 的计数按"每个 arm 至多一个 holder"比，而不是拿"臂 + JOIN + GATE 的总数"比；使以 `JOIN`+FILL 收尾的体也能进 in-place（append → `:struct/append_arr_owned`） | 编译期一处（`builder_control.cpp:5105`，可能连带 `:546-561`） | 不变（元素与顺序不变） | 不变（真的少分配） | 最小改动；但 owned 的增长策略是 `capacity_ * 3 / 2 + 1`（`array.cpp:1014-1015`、`:1028-1029`），所以分配数从"每轮一次"降到"扩张次数"，**按源码推断到不了期望的 1**（该数未测） |
+| A | 让 `:5105` 的计数按"每个 arm 至多一个 holder"比（**已实现**，`8000c58038`） | 编译期一处（`builder_control.cpp:5105`） | 不变 | 不变 | 已量：**对本用例无效**（区间 `for` 走 `buildStreamLoop`，根本不到这条判据；1000/10/2 三点读数与改前逐字相同，见下节）。对能进判据的形状（数组迭代）也不变（本来就已经通过） |
 | B | 让程序读到的就是收集槽那一趟建出来的数组：collecting 时把 state 的 append 结果移出 loop 值，收集槽成为 state 的值（每轮的复制 append 变死代码，由 DCE 删） | 编译期（`collectLoopAppends`、`loopValueType` `:4106-4120`）+ driver 的收集构建（`loop_driver.h:180-230`）+ autodiff tape（`pullback.cpp:2674` 也设 collectionCount） | 不变 | 不变，且**能到 1**（一趟、精确大小） | 三层联动，风险最大；`test/cases/loops` 与 autodiff 的既有取值索引都要看一遍 |
 | C | 折中：保留两个身份，只把"每轮那一份"消掉 —— collecting 的 state 不再携带数组（`k` 少一个），由收集槽承担 state 的值；driver 的收集方式不动 | 编译期（`collectLoopAppends`）+ loop 值类型 | 不变 | 不变；分配 = 收集槽的每轮 O(1) 摊销追加（扩张次数，**不到 1**） | 比 B 小；但循环体里若读 state（本用例不读）就得退回旧路 |
 
@@ -80,22 +88,36 @@ state 的复制 append 每轮一次（读数），收集槽的摊销追加也只
 所以 A/C 大概只能把 1000 降到 ~log，**B 才是唯一对上用例注释
 "the driver builds the array in one pass"（`grad_loop_collect.cml:5-7`）的形状**。这是判断，不是读数。
 
+## ④ A 的判词（`8000c58038`，只改 `:5105` 一处计数口径）
+
+- **A 对 `grad_loop_collect` 无效**：1000 / 10 / 2 轮三点仍是 `1000` / `10` / `2`，
+  四行输出 `6.0 / 3.0 / 1998.0 / …` 与改前**逐字相同**；`std::jgir` 里仍是 `:struct/append_arr`（2 处）。
+  原因见上：区间 `for` 由 `buildStreamLoop` 建，不经过 `markLoopStateInPlace`。
+- **A 对能进判据的形状也不变读数**：数组迭代对照程序 1000 轮仍是 **2**（改前也是 2：
+  该形状本来就已经满足 `:5105` 的等式，A 只是把等式换成"用者数 ≤ 臂数"）。
+- 四层逐名 **新增 0 / 消失 0**：`feat/compile 2763/2744/13 known 6`、`feat/opt 1501/1497/4`、
+  `feat/trans 105/101/4`、`feat/consistency 1201/1135/66`。
+- ⇒ **A 不是本缺陷的修法**，它只是把一个计数口径写成了注释本来描述的意思（"one use in each arm"）。
+  真正的落点是**区间/stream 循环这条路径上没有 in-place 判据**：要么让 `buildStreamLoop` 的
+  state 也走同一判据，要么把收集/原地两条机制移到它前面 —— 两条都未选、未改。
+
 ## 未测（缺的仪器，点名）
 
-1. `markLoopStateInPlaceOne` 里 `nexts` 对"`BRCH`/`JOIN` + 每臂一个 FILL"的体究竟算出几个值：
-   要一次编译期打点（`:5105` 前打印 `nexts.size()` 与两个用户数），或把该判据写成一条单测。
-   **本轮不改代码，所以没打点**；本页对它只写了"推断"。
-2. `:struct/append_arr_owned` 在本形状下 1000 轮的实际分配数（≈3/2 增长的次数）：要改判据才能测。
+1. ~~`nexts` 究竟算出几个~~ **已测**（临时编译期打点，跑完已删，见 ②）：单臂单状态时是 1，
+   用户数也是 1；区间 `for` 的情形这条函数根本没进。
+2. `:struct/append_arr_owned` 在数组迭代 1000 轮下的分配数 = **2**（实测）；
+   区间 `for` 形状下若让它进 in-place，会是多少：**未测**（判据不到那条路）。
 3. `blocks()` 数的是哪一级分配（`Block` 还是 `FixedArray`）：本页只引用了两张卡都成立的"线性"读数，
    没有拆到分配源；原卡已证明度量侧如实。
 
 ## 边界
-
 - 只读：`test/cases/loops/grad_loop_collect.cml` 与 plan **未改**；探针不进树；
   `internal/reports/2026-11-29-grad-loop-collect-alloc.cn.md` **未改**。
-- 本页所有 jgir 读数来自宿主 `out/latest`（树 `lane/order-bearing-terms @ 5f4442e0ea`，干净），
-  命令：`camel <probe>.cml std::macro std::jgir canonical=true std::nop`，探针为
-  `test/cases/loops/grad_loop_collect.cml` 把 `1000` 改成 `2` 的副本（`/tmp/glc2.cml`）。
-- `[provenance]` 分配数读数：`camel test/cases/loops/grad_loop_collect.cml std::macro`
+- **A 之后的再读数**：树 `lane/order-bearing-terms @ 8000c58038`（含 A），宿主 `out/latest` 重建后：
+  1000 轮 → `6.0 / 3.0 / 1998.0 / 1000`；10 轮 → `… / 18.0 / 10`；2 轮 → `… / 2.0 / 2`；
+  数组迭代对照 → `1998.0 / 2`；`std::jgir` 里 `:struct/append_arr` 仍 2 处。
+- ② 里那组 `[probe-*]` 行是**临时编译期打点**（`markLoopStateInPlace` / `markLoopStateInPlaceOne` /
+  `visitLoopNode` / `buildStreamLoop` 的入口与每处 `return`），**跑完已从树里删掉**，A 那笔不含它。
+- `[provenance]` 分配数读数（改前）：`camel test/cases/loops/grad_loop_collect.cml std::macro`
   → `6.0 / 3.0 / 1998.0 / 1000`；2 轮探针 → `6.0 / 3.0 / 2.0 / 2`；
   非泛型副本（去掉 `with <w>`，用 `2.0`）→ `1998.0 / 1000` ⇒ 与泛型无关。
