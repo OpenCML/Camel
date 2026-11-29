@@ -5,7 +5,7 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：293 页（`<日期>-<主题>.cn.md`）
+## 索引：294 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
@@ -34,6 +34,7 @@
 | 2026-11-29 | [`2026-11-29-grad-loop-collect-blast-radius.cn`](2026-11-29-grad-loop-collect-blast-radius.cn.md) — (a) 的爆炸半径：仓库里有多少"区间形状的循环" |
 | 2026-11-29 | [`2026-11-29-grad-loop-collect-ir.cn`](2026-11-29-grad-loop-collect-ir.cn.md) — `loops.grad_loop_collect` 的"每轮一次分配"：中间表示里的落点 |
 | 2026-11-29 | [`2026-11-29-grad-loop-collect-stream-access.cn`](2026-11-29-grad-loop-collect-stream-access.cn.md) — 把在点判据接进 stream 路径：两条接入路线与探针读数 |
+| 2026-11-29 | [`2026-11-29-grad-vmap-f-is-an-unmarked-honest-red.cn`](2026-11-29-grad-vmap-f-is-an-unmarked-honest-red.cn.md) — `compositions.grad_vmap_f` 是一条没标记的诚实红，不是缺陷 |
 | 2026-11-29 | [`2026-11-29-grammar-checkers-gone.cn`](2026-11-29-grammar-checkers-gone.cn.md) — 缺陷：两条 grammar 检查器随编辑器扩展一起离开仓库，调用方没跟（`tools.grammar.{files,tables}`） |
 | 2026-11-29 | [`2026-11-29-greedy-canonical-pairing-real-red.cn`](2026-11-29-greedy-canonical-pairing-real-red.cn.md) — `trans.spelling.canonical_pairing`：一条按旧前提写的真红（`graphs` 没被改名） |
 | 2026-11-29 | [`2026-11-29-kind-asked-for-shape-seven-sites.cn`](2026-11-29-kind-asked-for-shape-seven-sites.cn.md) — 只读审计：七处"用种类回答形状的问题"，同族、无读数支持所以不改 |
