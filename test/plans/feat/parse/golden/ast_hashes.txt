@@ -3197,6 +3197,8 @@ c671c6c19db095fe ok test/cases/modules/autodiff/library_function_value_recursion
 56364bf3de736867 ok test/cases/modules/autodiff/library_loop_in_place.cml
 96c5ef0202235911 ok test/cases/modules/autodiff/library_member_read_under_macro.cml
 21bf074009877f77 ok test/cases/modules/autodiff/library_names_the_step_it_gave_up_on.cml
+a258fe7b6f3dd1ac ok test/cases/modules/autodiff/library_refuses_loop_collect.cml
+4c575b812969a2f0 ok test/cases/modules/autodiff/library_refuses_nested_grad.cml
 560ca7191fb6fb2b ok test/cases/modules/autodiff/library_refuses_variable_read.cml
 142e0f4bb523ae1d ok test/cases/modules/autodiff/library_refuses_vjp_rule.cml
 557d366e931362d1 ok test/cases/modules/autodiff/library_refuses_write_in_loop.cml
@@ -3208,6 +3210,7 @@ e418c09aaae96f33 ok test/cases/modules/autodiff/library_scalar_width.cml
 35dd0508ebfcb5be ok test/cases/modules/autodiff/library_slice_both_legs.cml
 16b502ddcf54ffb8 ok test/cases/modules/autodiff/library_square_under_macro.cml
 b50c7fe7c9864728 ok test/cases/modules/autodiff/library_struct_discrete_member.cml
+0557e480af2a838b ok test/cases/modules/autodiff/library_struct_loop_state.cml
 2ec7cf323294a524 ok test/cases/modules/autodiff/literal_pullback.cml
 5c0d5ff7ef942615 ok test/cases/modules/autodiff/loop_grad_affine.cml
 32e05b6fa3c83869 ok test/cases/modules/autodiff/loop_grad_capture_table.cml

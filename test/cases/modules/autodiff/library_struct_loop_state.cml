@@ -1,0 +1,22 @@
+/**
+ * A struct that is the state of a loop, differentiated under the library against the engine. The state's
+ * tangent is the struct of the fields' tangents, built by a fill that lists the fields the body writes and
+ * leaves the rest to its template; the template was a tuple, or a struct of as many fields as were
+ * listed, and the graph stopped the process at the first read of a field the template did not have
+ * ("Struct field out of range: field 1 of a value with 1 fields"). The second field is carried through
+ * unchanged, which is the shape that leaves it to the template.
+ */
+import { grad as engine_grad } from autodiff
+import { grad } from vjp
+
+with <x: float>
+func rounds() => float {
+    let q = loop q = { a: x, b: 1.0 } for d in [1.0, 2.0, 3.0] do { a: q.a * d + q.b, b: q.b }
+    return q.a
+}
+
+func main() sync {
+    let e = engine_grad(rounds)<3.0>()
+    let l = grad(rounds)<3.0>()
+    println(`struct_loop_state engine={} library={} all_same={}`->format<e, l, e == l>)
+}
