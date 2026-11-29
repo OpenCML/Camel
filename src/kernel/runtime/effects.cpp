@@ -99,7 +99,11 @@ EffectSummary ofNode(Reader reader, const GCGraph *graph, gc_node_ref_t ref) {
         break;
     default:
         // A value, a port, a gate, a branch: it computes (or hands on) a value, and what runs
-        // inside a branch is a region of this graph rather than this node's own running.
+        // inside a branch is a region of this graph rather than this node's own running. `Each` is
+        // here for the same reason, and it is a region of this graph too (`EachBody`, and
+        // `EachCond` when a comprehension wrote an `if`): what a round does is in this graph's own
+        // summary, a round's fault is the fault of the operators in its body, and the round count
+        // is bounded, so neither flag is set for it.
         break;
     }
     return summary;
