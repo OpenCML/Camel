@@ -1521,7 +1521,7 @@ async function checkSourceExamples() {
             `${excused.length > 0 ? `, ${excused.length} more are exempted by their @example-fragment marker` : ''}: ` +
             'each line above is the file, the line and the example as it is written',
     )
-    return { failed: red.length > 0 }
+    return { failed: red.length > 0, red: red.length, total: jobs.length }
 }
 
 // ---- Main ----------------------------------------------------------------------------------
@@ -1535,9 +1535,17 @@ const args = ARGV.filter((arg) => !arg.startsWith('--'))
 const wantSources = ARGV.includes('--source-examples') || (args.length === 0 && !ARGV.includes('--pages'))
 const wantPages = !ARGV.includes('--pages') && (args.length > 0 || !ARGV.includes('--source-examples'))
 let sourceFailed = false
+let sourceCounts = null
 if (wantSources) {
-    sourceFailed = (await checkSourceExamples()).failed
-    if (!wantPages) process.exit(sourceFailed ? 1 : 0)
+    const source = await checkSourceExamples()
+    sourceFailed = source.failed
+    sourceCounts = { red: source.red, total: source.total }
+    if (!wantPages) {
+        // The line above already named the file and the line; this one says which half and how
+        // many, so that an exit code never arrives without an answer to "what refused it".
+        console.log(`source examples: ${source.red} of ${source.total} failed to compile`)
+        process.exit(sourceFailed ? 1 : 0)
+    }
 }
 const entries = ARGV.includes('--default-roots') || args.length === 0 ? ['README.md', 'docs'] : args
 // The default roots are the whole reader-facing scope; a run over named files or directories has
@@ -1856,5 +1864,12 @@ console.log(
         `${RECORDS.length} record directories not scanned; ${seconds} s)`,
 )
 // The two halves are one answer: a page that holds is not enough when the examples it prints were
-// not compiled at their source.
-if (sourceFailed) process.exit(1)
+// not compiled at their source. The exit code alone would not say which half refused, so the run
+// says it in a line: the pages half is silent when it holds, and this line speaks for the sources.
+if (sourceFailed) {
+    console.log(
+        `source examples: ${sourceCounts.red} of ${sourceCounts.total} failed to compile ` +
+            '(the reader-facing pages are not what this code is about)',
+    )
+    process.exit(1)
+}
