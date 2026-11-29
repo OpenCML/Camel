@@ -25,6 +25,7 @@
 | 2026-11-29 | [`2026-11-29-cml-sweep-cannot-classify.cn`](2026-11-29-cml-sweep-cannot-classify.cn.md) — `cml-sweep` 报 `families=1`：量具与诊断渲染脱节 |
 | 2026-11-29 | [`2026-11-29-cml-var-lambda.cn`](2026-11-29-cml-var-lambda.cn.md) — 缺陷：`std::cml` 把带注解的 lambda 渲染成不可回读的形式，并给 `main` 补了返回类型（`cml_var_holding_a_lambda`） |
 | 2026-11-29 | [`2026-11-29-compositions-grad-vjp-g-zero.cn`](2026-11-29-compositions-grad-vjp-g-zero.cn.md) — `compositions.grad_vjp_g_zero` 的定性：记录红，不是树红 |
+| 2026-11-29 | [`2026-11-29-cppexec-baseline-judgement.cn`](2026-11-29-cppexec-baseline-judgement.cn.md) — `trans.cpp` 两条 × `opt.effects_kept` 一条：**判性质，不修** |
 | 2026-11-29 | [`2026-11-29-deleted-branches-are-still-restorable.cn`](2026-11-29-deleted-branches-are-still-restorable.cn.md) — 删掉的枝还能不能取回：27 条删枝的还原读数 |
 | 2026-11-29 | [`2026-11-29-draft-order-semantics-three-faces.cn`](2026-11-29-draft-order-semantics-three-faces.cn.md) — 草稿的顺序由谁决定：今晚撞了三次的同一个语义面 |
 | 2026-11-29 | [`2026-11-29-drop-print-anchors-and-the-empty-golden.cn`](2026-11-29-drop-print-anchors-and-the-empty-golden.cn.md) — 让 `drop_print` 跳过锚定节点之后，剩下的那条红不是 `erase`，是**空的 golden** |
