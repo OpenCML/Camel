@@ -1,0 +1,28 @@
+/**
+ * Two types the language writes in a signature and the printer has to write back: `never` (a
+ * function that gives no value: `boom` fails) and `int!` (a fallible result). Both are types of
+ * the source's own sentences -- `=> never` is what `consistency/fail_never/` writes, and `T!` is
+ * spelled by the same sentence as `T?` -- so a printed program that names them is not inventing
+ * a construct, and the round trip is what proves it: printed, parsed and printed again, the text
+ * is the same bytes.
+ *
+ * Expected output:
+ *   done
+ *
+ * `main` gives `0` rather than ending on the print: a body that ends on a value is printed as one
+ * that answers it (`print_and_recompile` says so of `main`), and an answer that is a print's value
+ * would print twice.
+ */
+
+func boom() => never {
+    return fail('NoPremise')
+}
+
+func parse(s: string) => int! {
+    return parse_int(s)
+}
+
+func main() => int sync {
+    println('done')
+    return 0
+}
