@@ -4365,6 +4365,10 @@ node_handle_t Builder::buildStreamLoop(
 
     arm_ptr_t condPart;
     arm_ptr_t bodyPart;
+    // Each arm's next value for each state, taken where the machine's tuple is assembled: the
+    // in-place rule below reads a state's next value out of it, and the tuple's first two
+    // components are the round's own (the rest of the stream, and the flag that says it is over).
+    std::vector<std::vector<node_handle_t>> armStateNexts;
     {
         ExpectedValueScope partScope(expectedValueType_, nullptr);
         // The condition of the loop: where the stream is not over, the condition of the head --
@@ -4417,6 +4421,8 @@ node_handle_t Builder::buildStreamLoop(
                     for (size_t j = 0; j < stateCount; ++j) {
                         next.push_back(*nodeAt(stateNames[j]));
                     }
+                    armStateNexts.push_back(
+                        std::vector<node_handle_t>(next.begin() + 2, next.end()));
                     return machineStateOf(next);
                 });
                 // The machine state the round ends with, when the body reaches its end (see the
@@ -4500,6 +4506,7 @@ node_handle_t Builder::buildStreamLoop(
                         }
                         components[k + j] = written;
                     }
+                    armStateNexts.push_back(components);
                     // The body runs after the pull it reads its element from: the pull is ordered
                     // before the value the body gave, which the components below read (the same
                     // pair the pull's edge made when the machine's state was the program's value).
@@ -4556,6 +4563,32 @@ node_handle_t Builder::buildStreamLoop(
             });
     }
 
+
+    // The one rule that produces `:struct/append_arr_owned` (markLoopStateInPlaceOne,
+    // docs/design/arrays-memory/README.cn.md 4.3.1) reads a `while`-form body by its own port
+    // layout; this loop is the same body behind the stream machine, whose ports sit two slots in
+    // front of the states (the sequence and the flag that says it is over). The next values are the
+    // state's component of each arm, taken where the machine assembles its tuple. Nothing about the
+    // collection slot or the driver changes: only which `append` a state that this round alone
+    // holds is written with.
+    std::vector<node_handle_t> initialForRewrite(initial.begin(), initial.end());
+    if (bodyPart != nullptr && k > 0 && !armStateNexts.empty() && !initialForRewrite.empty()) {
+        const std::vector<node_handle_t> stateArms = loopArmResultsOf(bodyPart->value);
+        const std::vector<node_handle_t> stateValues = loopStateValues(bodyPart->value, stateArms);
+        for (size_t j = 0; j < k && j < initialForRewrite.size(); ++j) {
+            std::vector<node_handle_t> nexts;
+            for (const std::vector<node_handle_t> &perArm : armStateNexts) {
+                nexts.push_back(j < perArm.size() ? perArm[j] : nullptr);
+            }
+            const node_handle_t wasInitial = initialForRewrite[j];
+            markLoopStateInPlaceOne(bodyPart, gct, initialForRewrite, j, nexts, false, stateValues, 2);
+            if (initialForRewrite[j] != wasInitial) {
+                // The loop starts from the copy the rule made, and the port stands for that copy.
+                machineInitial[2 + j] = initialForRewrite[j];
+                noteMachinePortOrigin(bodyPart->ports[2 + j], initialForRewrite[j]);
+            }
+        }
+    }
     node_handle_t loopNode = currGraph_->addRegionLoopNode(LoopKind::While, machineType);
     registerNodeOrigin(context_, loopNode, gct, "gir.loop");
     stampPermissions(loopNode);
@@ -4994,7 +5027,8 @@ void Builder::markLoopStateInPlace(
             0,
             arms,
             !privateInitial.empty() && privateInitial[0],
-            stateValues);
+            stateValues,
+            camel::core::loopHasIterable(loop->loopKind()) ? 1 : 0);
         return;
     }
     std::vector<std::vector<node_handle_t>> nexts(stateCount);
@@ -5026,14 +5060,15 @@ void Builder::markLoopStateInPlace(
             j,
             nexts[j],
             !privateInitial.empty() && j < privateInitial.size() && privateInitial[j],
-            stateValues);
+            stateValues,
+            camel::core::loopHasIterable(loop->loopKind()) ? 1 : 0);
     }
 }
 
 void Builder::markLoopStateInPlaceOne(
     const arm_ptr_t &body, const GCT::node_ptr_t &loop, std::vector<node_handle_t> &initial,
     size_t index, const std::vector<node_handle_t> &nexts, bool initialIsPrivate,
-    const std::vector<node_handle_t> &stateValues) {
+    const std::vector<node_handle_t> &stateValues, size_t portBase) {
     if (nexts.empty()) {
         return;
     }
@@ -5049,7 +5084,7 @@ void Builder::markLoopStateInPlaceOne(
     if (stateType == nullptr || stateType->code() != TypeCode::Array) {
         return;
     }
-    const size_t portAt = index + (camel::core::loopHasIterable(loop->loopKind()) ? 1 : 0);
+    const size_t portAt = index + portBase;
     if (portAt >= body->ports.size()) {
         return;
     }

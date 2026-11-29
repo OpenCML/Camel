@@ -3556,11 +3556,13 @@ class Builder {
     /// that is not one of them, or that assembles one out of the value, is a second holder the
     /// runtime's reference count cannot see). `initialIsPrivate`: the first value is a projection
     /// of a value the loop does not own (a part of a struct state); it is copied once before the
-    /// loop either way.
+    /// loop either way. `portBase`: where state `index`'s port sits in the body's ports -- 1 for a
+    /// `while` head that has an iterable, and 2 for the stream machine, whose ports are the
+    /// sequence and the flag that says it is over in front of the states.
     void markLoopStateInPlaceOne(
         const arm_ptr_t &body, const GCT::node_ptr_t &loop, std::vector<node_handle_t> &initial,
         size_t index, const std::vector<node_handle_t> &nexts, bool initialIsPrivate,
-        const std::vector<node_handle_t> &stateValues);
+        const std::vector<node_handle_t> &stateValues, size_t portBase);
     /// Recognises a state that starts as an empty array and whose only use is appending one
     /// value per round, and gives the loop a collection slot for the appended values
     /// (design principles 3.10). The state itself stays: it is the value the program sees and
