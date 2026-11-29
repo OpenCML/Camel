@@ -77,11 +77,26 @@ verify_script = '''
 ({input,assert})=>{
  const g=JSON.parse(input.normalized.stdout).graphs.find(g=>g.name==='main');
  const gates=g.nodes.filter(n=>n.kind==='GATE');
- assert(gates.filter(n=>n.id===g.exit).length===1&&gates.filter(n=>n.id!==g.exit).every(n=>g.edges.some(e=>e.kind==='sync'&&e.source===n.id)),'a chain GATE has no successor, or the block-value return anchor is missing');
+ // Red as `the block-value return anchor is missing`: the graph hands no value on.
+ assert(gates.filter(n=>n.id===g.exit).length===1,'the block-value return anchor is missing');
+ // `main` here writes its block value itself, so the exit is the only GATE and there is no chain
+ // GATE to judge -- an `every` over that empty set would pass and judge nothing. The entry that
+ // does judge a chain GATE is `other_wait.graph`, on gate_value_dependency.cml.
+ // Red as `this case grew a chain GATE: the exit-only claim below no longer describes it`.
+ assert(gates.filter(n=>n.id!==g.exit).length===0,'this case grew a chain GATE: the exit-only claim below no longer describes it');
  const node=id=>g.nodes.find(n=>n.id===id);
  const ctrl=g.edges.filter(e=>e.kind==='control');
- assert(ctrl.every(e=>node(e.target)?.kind==='GATE' || g.edges.some(x => x.kind === 'sync' && x.source === e.source && x.target === e.target)),'a control dependency bypasses the gates');
+ // Red as `no control edge in this graph`: the entry below would judge nothing.
+ assert(ctrl.length>0,'no control edge in this graph, so this entry would judge nothing');
+ // A control dependency must not bypass the gates: its source is a node of a chain -- it has a
+ // `sync` successor, and a chain ends at a GATE -- and a GATE takes no control input of its own
+ // (docs/design/effects/edges.cn.md:54). Red as `a control dependency bypasses the gates`.
+ assert(ctrl.every(e=>node(e.target)?.kind!=='GATE'&&g.edges.some(x=>x.kind==='sync'&&x.source===e.source)),'a control dependency bypasses the gates');
+ // Red as `RNG ordering lost`: a key is drawn before the seed it comes from.
  assert(g.edges.some(e=>e.kind==='order'&&node(e.source).label==='rand:seed'&&node(e.target).label==='rand:next_key'),'RNG ordering lost');
+ // The return completes through the chain's tail: in this model that is the exit gate's `sync`
+ // predecessor (docs/design/effects/edges.cn.md:54), not a control edge -- the model dropped those
+ // (527cf9018b). Red as `return completion lost`.
  assert(g.edges.some(e=>e.kind==='sync'&&node(e.source).label===':io/println'&&e.target===g.exit),'return completion lost');
 }
 '''
@@ -97,11 +112,26 @@ verify_script = '''
 ({input,assert})=>{
  const g=JSON.parse(input.normalized.stdout).graphs.find(g=>g.name==='main');
  const gates=g.nodes.filter(n=>n.kind==='GATE');
- assert(gates.filter(n=>n.id===g.exit).length===1&&gates.filter(n=>n.id!==g.exit).every(n=>g.edges.some(e=>e.kind==='sync'&&e.source===n.id)),'a chain GATE has no successor, or the block-value return anchor is missing');
+ // Red as `the block-value return anchor is missing`: the graph hands no value on.
+ assert(gates.filter(n=>n.id===g.exit).length===1,'the block-value return anchor is missing');
+ // `main` here writes its block value itself, so the exit is the only GATE and there is no chain
+ // GATE to judge -- an `every` over that empty set would pass and judge nothing. The entry that
+ // does judge a chain GATE is `other_wait.graph`, on gate_value_dependency.cml.
+ // Red as `this case grew a chain GATE: the exit-only claim below no longer describes it`.
+ assert(gates.filter(n=>n.id!==g.exit).length===0,'this case grew a chain GATE: the exit-only claim below no longer describes it');
  const node=id=>g.nodes.find(n=>n.id===id);
  const ctrl=g.edges.filter(e=>e.kind==='control');
- assert(ctrl.every(e=>node(e.target)?.kind==='GATE' || g.edges.some(x => x.kind === 'sync' && x.source === e.source && x.target === e.target)),'a control dependency bypasses the gates');
+ // Red as `no control edge in this graph`: the entry below would judge nothing.
+ assert(ctrl.length>0,'no control edge in this graph, so this entry would judge nothing');
+ // A control dependency must not bypass the gates: its source is a node of a chain -- it has a
+ // `sync` successor, and a chain ends at a GATE -- and a GATE takes no control input of its own
+ // (docs/design/effects/edges.cn.md:54). Red as `a control dependency bypasses the gates`.
+ assert(ctrl.every(e=>node(e.target)?.kind!=='GATE'&&g.edges.some(x=>x.kind==='sync'&&x.source===e.source)),'a control dependency bypasses the gates');
+ // Red as `RNG ordering lost`: a key is drawn before the seed it comes from.
  assert(g.edges.some(e=>e.kind==='order'&&node(e.source).label==='rand:seed'&&node(e.target).label==='rand:next_key'),'RNG ordering lost');
+ // The return completes through the chain's tail: in this model that is the exit gate's `sync`
+ // predecessor (docs/design/effects/edges.cn.md:54), not a control edge -- the model dropped those
+ // (527cf9018b). Red as `return completion lost`.
  assert(g.edges.some(e=>e.kind==='sync'&&node(e.source).label===':io/println'&&e.target===g.exit),'return completion lost');
 }
 '''
