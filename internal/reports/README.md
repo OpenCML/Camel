@@ -5,7 +5,7 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：263 页（`<日期>-<主题>.cn.md`）
+## 索引：264 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
@@ -13,6 +13,7 @@
 | 2026-11-29 | [`2026-11-29-dropped-foreach-lambda.cn`](2026-11-29-dropped-foreach-lambda.cn.md) — 缺陷：`foreach` 的元素函数体没进图，`UnusedPureResult` 也无处可挂（`new_values.dropped_foreach_lambda`） |
 | 2026-11-29 | [`2026-11-29-each-body-in-graph.cn`](2026-11-29-each-body-in-graph.cn.md) — 读数：`Each` 的 body **在**图里，问题在"它不执行"（推翻上一页的判类） |
 | 2026-11-29 | [`2026-11-29-each-not-executed.cn`](2026-11-29-each-not-executed.cn.md) — 三点对照：流程没截断，`Each` 没执行（并订正上一页的一句话） |
+| 2026-11-29 | [`2026-11-29-floatgate-eighth-skip-state.cn`](2026-11-29-floatgate-eighth-skip-state.cn.md) — 第 8 条 `skip=state`：`floatgate.f32_loop_state_cotangent_port.nvm`（在另一个 plan 里） |
 | 2026-11-29 | [`2026-11-29-grad-loop-collect-alloc.cn`](2026-11-29-grad-loop-collect-alloc.cn.md) — 缺陷：append 型 loop state 每轮分配一次（`loops.grad_loop_collect`） |
 | 2026-11-29 | [`2026-11-29-grammar-checkers-gone.cn`](2026-11-29-grammar-checkers-gone.cn.md) — 缺陷：两条 grammar 检查器随编辑器扩展一起离开仓库，调用方没跟（`tools.grammar.{files,tables}`） |
 | 2026-11-29 | [`2026-11-29-kind-asked-for-shape-seven-sites.cn`](2026-11-29-kind-asked-for-shape-seven-sites.cn.md) — 只读审计：七处"用种类回答形状的问题"，同族、无读数支持所以不改 |
