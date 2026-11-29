@@ -193,3 +193,16 @@ expect_exit = 0
 expect_stdout_contains = ["rows a=[[2.0, 4.0, 6.0], [8.0, 10.0, 12.0]] b=[[14.0, 16.0, 18.0]]", "cols a=[[2.0, 4.0], [6.0, 8.0]] b=[[10.0], [12.0]]", "concat_squared_seed matches_hand_value=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.append_both_legs"
+desc = "An array append through both legs, the array's own elements and the appended value all moving with the parameter, under a squared seed (`[x, 2x, 3x]`, `sum(y * y) = 14 x^2`, gradient `28 x` = 56.0 at 2). Three defects stood in front of it: the index asked for an operator by its URI's tail (`struct/append_arr`), so no law could ever be filed for the append; the append had no forward or reverse law (the reverse splits the cotangent into all but the last element and the last, the core's init and last operators); and the cotangent of an array literal whose type leaves its length open (`float[]`) was refused for stating no member count. Two appends in a row check that the half the first hands back is the array the second received."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_append_both_legs.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["append one library=56.0 twice library=56.0", "append_both_legs all_same=true"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000

@@ -583,10 +583,10 @@ facd1562ced5e6f9 ok src/stdlib/time.cml
 6ae5ad8be3ee4eec ok src/stdlib/ckpt/signatures/ckpt.cml
 c219592077b5b712 no src/stdlib/nn/signatures/nn.cml
 b9b23c3234979dee ok src/stdlib/rulesets/int8.cml
-634a722e0c85eb22 ok src/stdlib/rulesets/jvp.cml
+30e6cb1fead4926b ok src/stdlib/rulesets/jvp.cml
 8375a530eff268c4 ok src/stdlib/rulesets/probe_batch.cml
 7a11798394cc6e2c ok src/stdlib/rulesets/probe_missing.cml
-8c02c917732e7d2c ok src/stdlib/rulesets/transpose.cml
+eab7ae5422a7ebc0 ok src/stdlib/rulesets/transpose.cml
 aa0941df5af401ba ok src/stdlib/rulesets/vmap.cml
 0c368faaef090af5 no src/stdlib/tensor/signatures/tensor.cml
 aa2ab77afb6218d5 ok src/stdlib/tiles/signatures/tiles.cml
@@ -3181,6 +3181,7 @@ e717636a9895602d ok test/cases/modules/autodiff/has_aux_library_plain.cml
 75005bd2520b3b79 ok test/cases/modules/autodiff/jax_has_aux.cml
 220063341d017ebe ok test/cases/modules/autodiff/jax_vmap.cml
 4077c83a0e58b19d ok test/cases/modules/autodiff/jax_vmap_tensor.cml
+f947d2ae98d2b901 ok test/cases/modules/autodiff/library_append_both_legs.cml
 b29c2756730c406d ok test/cases/modules/autodiff/library_axis_reduction_flag_omitted.cml
 4496587ca1f2aa37 ok test/cases/modules/autodiff/library_concat_both_legs.cml
 8573cfd3e6860c8f ok test/cases/modules/autodiff/library_constant_operators.cml
