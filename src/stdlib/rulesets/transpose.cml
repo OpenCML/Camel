@@ -1177,7 +1177,7 @@ func slice_stated::<T>(t: T[...], axis: int, start: int, end: int, step: int, wr
 /// The cotangent of `slice_stated(t, axis, start, end, step, written, extents)`: `ct` placed back at the
 /// positions the range took, in an array of `extents` whose other positions are zero. The law reads the
 /// words the forward wrote and nothing of `t`.
-export rule slice_stated_t::<T, X>(t: X, axis: int, start: int, end: int, step: int, written: int, extents: int[]) when is_float::<T>() { slice_stated(t, axis, start, end, step, written, extents) => func (ct: T[...]) {
+export rule slice_stated_t::<T, X, A, B, E, S, W, L>(t: X, axis: A, start: B, end: E, step: S, written: W, extents: L) when is_float::<T>() { slice_stated(t, axis, start, end, step, written, extents) => func (ct: T[...]) {
     scatter_slice(ct, zeros_of_shape(ct, extents), axis, start, end, step, written)
 } }
 
