@@ -5,7 +5,7 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：320 页（`<日期>-<主题>.cn.md`）
+## 索引：321 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
@@ -52,6 +52,7 @@
 | 2026-11-29 | [`2026-11-29-known-fail-by-owner.cn`](2026-11-29-known-fail-by-owner.cn.md) — `known_fail` 按 11-24 裁定分类：25 条、2 条无人、0 条缺结束条件 |
 | 2026-11-29 | [`2026-11-29-loop-carried-state.cn`](2026-11-29-loop-carried-state.cn.md) — 循环的携带值：`Loop` 交出的不是体写下的那个值 |
 | 2026-11-29 | [`2026-11-29-negative-tests-without-a-diagnostic.cn`](2026-11-29-negative-tests-without-a-diagnostic.cn.md) — 负向用例只钉 `expect_exit` 的全仓清单：`scripts/negative-tests-without-a-diagnostic.mjs` |
+| 2026-11-29 | [`2026-11-29-one-ruling-five-gauges.cn`](2026-11-29-one-ruling-five-gauges.cn.md) — 一条裁定，五把量具：`main` 的返回值开始被写出来之后，读整份 stdout 的那一类全歪了 |
 | 2026-11-29 | [`2026-11-29-onnx-export-pass-refuses-a-call-to-main.cn`](2026-11-29-onnx-export-pass-refuses-a-call-to-main.cn.md) — `onnx::export_model` 当遍点名时拒自己：**入口图是 `__root__`，它调着 `main`** |
 | 2026-11-29 | [`2026-11-29-paper-a-claims-vs-readings.cn`](2026-11-29-paper-a-claims-vs-readings.cn.md) — 论文 A 的「主张 → 用例 → 读数」表（今天这一枝） |
 | 2026-11-29 | [`2026-11-29-position-drift-across-promotion-91.cn`](2026-11-29-position-drift-across-promotion-91.cn.md) — 2026-11-29 位置漂移：promotion 91 的 55 条红逐条读数 |
