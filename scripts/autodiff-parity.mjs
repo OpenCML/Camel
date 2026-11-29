@@ -24,7 +24,11 @@
 //   same            both ran and print the same, numbers within 1e-6 relative.
 //   library-refuses the engine ran, the library stopped; the cause is the library's own message.
 //   engine-refuses  the library ran, the engine stopped.
-//   both-refuse     both stopped (the cases that guard a refusal land here).
+//   both-refuse     both stopped, as the case's plan expects of the engine (the cases that guard
+//                   a refusal land here).
+//   engine-unrunnable
+//                   the engine's own run is not the exit its plan wants (the case needs files,
+//                   arguments or a device this run does not give it): not comparable here.
 //
 // A case that expects a non-zero exit is run and classified like the rest: its plan decides what
 // the engine is asked to do, and this script only compares the two answers.
@@ -191,7 +195,11 @@ async function measure(file, entry) {
     }
 }
 
-function classify(engine, library) {
+function classify(engine, library, want) {
+    // The case is run as its plan runs it, so the engine's side is what the plan expects. A case whose
+    // engine side is not the exit its own plan wants cannot be compared here (it needs files, arguments
+    // or a host this run does not give it), and is said so rather than read as a refusal.
+    if (engine.exit !== want) return { cls: 'engine-unrunnable', cause: causeOf(engine), detail: `want exit ${want}, engine exit ${engine.exit}` }
     const engineOk = engine.exit === 0
     const libraryOk = library.exit === 0
     if (engineOk && libraryOk) {
@@ -231,7 +239,7 @@ async function worker() {
         const file = targets[index]
         const entry = expectations.get(file)
         const { engine, library, pass } = await measure(file, entry)
-        const verdict = classify(engine, library)
+        const verdict = classify(engine, library, entry ? entry.test.expectExit : 0)
         if (show) {
             for (const [side, r] of [['engine', engine], ['library', library]])
                 console.log(`--- ${rel(file)} ${side} exit=${r.exit}
@@ -244,7 +252,7 @@ ${normalise(r.stderr).slice(0, 600)}`)
 }
 await Promise.all(Array.from({ length: jobs }, worker))
 
-const ORDER = ['different', 'different-text', 'library-refuses', 'engine-refuses', 'both-refuse', 'same']
+const ORDER = ['different', 'different-text', 'library-refuses', 'engine-refuses', 'both-refuse', 'engine-unrunnable', 'same']
 rows.sort((x, y) => ORDER.indexOf(x.cls) - ORDER.indexOf(y.cls) || x.case.localeCompare(y.case))
 
 const tsv = [
