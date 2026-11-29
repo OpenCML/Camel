@@ -810,6 +810,12 @@ async function publish({ config, repo, tip, dir, out, names, promotion, children
         await makeTree({ config, children, dir, repo, tree, sha: tip, hooks: true, what: 'publish' })
         setPhase('publish')
     }
+    // The publish checks out the tip in its tree. A main checkout -- a `.git` directory rather than
+    // the `.git` file a linked worktree has -- is where a person works, and its HEAD is not the
+    // promotion's to move: the publish runs only in a worktree made for it.
+    if (fs.statSync(path.join(tree, '.git')).isDirectory()) {
+        throw new Error(`the publish tree ${tree} is a main checkout; publish from a worktree made for it (set mergeWorktree or --publish-worktree to one)`)
+    }
     if (git(tree, ['status', '--porcelain']) !== '') throw new Error(`the publish tree ${tree} is not clean`)
     git(tree, ['checkout', '--quiet', '--detach', tip])
     const reportsDir = path.join(tree, config.reports)

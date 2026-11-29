@@ -5779,9 +5779,11 @@ The SHA-256 digest of the UTF-8 bytes of a text, as 64 lower-case hexadecimal di
 
 An explicit mutable reference: one box, and the handles that point at it.
 
-`ref(v)` makes a box holding `v` and answers a handle to it; `get` reads the content, `set` and
-`update` write it. The handle is a value: a closure may capture it, keep it after the call that
-made it returned, and two handles to one box see one content. No `var` and no cell of a `var` is
+`ref(v)` makes a box holding `v` and answers a handle to it; `get` reads the content, `set`
+writes it, `update` writes a function of it, and three atomic operations (`fetch_add`,
+`set_if_null`, `compare_and_set`) read and write it in one access. The handle is a value: a closure
+may capture it, keep it after the call that made it returned, and two handles to one box
+see one content. No `var` and no cell of a `var` is
 captured by any of them (design principles 3.5, rule two: the exit for state that outlives a
 call is a reference).
 
@@ -5789,7 +5791,7 @@ A reference is a **handle type** (design principles 3.3): one resource per value
 made by two `ref` calls name two boxes, so the operations on one are ordered with the operations
 on the other only where the program puts them in one `sync` block; two operations on one
 reference keep the order they are written in. The type is provided by the module
-(`lib/state`, design principles 10.4): `lib/state/state.cml` declares it and its four
+(`lib/state`, design principles 10.4): `lib/state/state.cml` declares it and its
 operators, and the module keeps the kernels, the resource contract of each operator and the
 storage.
 
@@ -5835,15 +5837,57 @@ not replaced.
 - Example (a fragment, not compiled): `set(r, 7)` gives `7`
 - Why it is not compiled: the box is one the surrounding program holds, so the example names it
 
+#### `fetch_add`
+
+```camel
+fetch_add: (r: Ref<T>, n: T) => T uses var r when is_supported_by_fetch_add::<T>()
+```
+
+Adds `n` to the box `r` points at and answers the content from before the add. One access of
+the reference, so two `fetch_add` calls in the rounds of an `each` never lose an addition. An
+integer wraps around on overflow, as `+` does.
+
+- Example (a fragment, not compiled): `fetch_add(r, 3)` gives `the content before the add`
+- Why it is not compiled: the box is one the surrounding program holds, so the example names it
+
+#### `set_if_null`
+
+```camel
+set_if_null: (r: Ref<T?>, v: T) => bool panic uses var r
+```
+
+Writes `v` into the box `r` points at when its content is `null`, and answers whether it wrote.
+One access of the reference: of several calls racing for one empty box, exactly one answers
+`true` and the box keeps that one's value.
+
+- Example (a fragment, not compiled): `set_if_null(r, 7)` gives `true when the box was empty`
+- Why it is not compiled: the box is one the surrounding program holds, so the example names it
+
+#### `compare_and_set`
+
+```camel
+compare_and_set: (r: Ref<T>, expected: T, new: T) => bool uses var r when is_supported_yet_by_compare_and_set::<T>()
+```
+
+Replaces the content of the box `r` points at with `new` when it equals `expected` by `==`,
+and answers whether it replaced. One access of the reference, so a read-compute-write that
+retries until this answers `true` loses no update. Only the numbers, `bool` and `string` are
+supported yet: a reference to any other type is refused where the call is compiled.
+
+- Example (a fragment, not compiled): `compare_and_set(r, 3, 4)` gives `true when the box held 3`
+- Why it is not compiled: the box is one the surrounding program holds, so the example names it
+
 #### `update`
 
 ```camel
-update: (r: Ref<T>, f: (x: T) => T pure) => T panic uses var r
+update: (r: Ref<T>, f: (x: T) => T pure) => T
 ```
 
-Writes `f` of the content into the box `r` points at, and answers the new content. `f` is
-`pure`, so an update touches the one reference and no other resource: what it writes is a
-function of what it read.
+Writes `f` of the content into the box `r` points at, and answers the new content: a `get`, the
+call of `f` and a `set`. It is two accesses of the reference, so the rounds of an `each`, the
+arms of a `find` or a `race` that update one box are not atomic as a whole and can lose an
+update. For an update that must not lose one, retry `compare_and_set` until it answers `true`,
+or put the read and the write in an `atomic` block.
 
 - Example (a fragment, not compiled): `update(r, func (x: int) { x + 1 })`
 - Why it is not compiled: the box is one the surrounding program holds, so the example names it
