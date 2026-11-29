@@ -167,3 +167,16 @@ expect_exit = 0
 expect_stdout_contains = ["library=[6.0, 12.0, 18.0]", "constant_operators all_same=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.erf_widths_both_legs"
+desc = "`erf` and `erfc` of an array through both legs at `f64` and `f32`. The laws build `2 / sqrt(pi)` as an array and multiply the tangent by it; the array is made from the operand (`ones_like(x) * k`) so it has the operand's element type and one law serves every width, where `full(shape(x), k)` was a `float` array and the `f32` operand stopped the lift. `erf_widths all_same=true` is the reading, bit for bit on each of the four, and the `f64` erf gradient is printed."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_erf_widths.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["erf64 library=[0.4151074974205947, 1.1283791670955126, 0.4151074974205947]", "erf_widths all_same=true"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000

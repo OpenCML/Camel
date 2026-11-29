@@ -1721,14 +1721,15 @@ export rule jvp_bf16_from_string(x: string) { bf16(x) => func () {
 /// `dx`, a parameter of the backward half, and the step was refused by name
 /// (`skip=law-reads-a-value uri=tensor:multiply`).
 ///
-/// The second product's second operand is `full(shape(x), kScale)` and not the bare `kScale`, because
+/// The second product's second operand is `ones_like(x) * kScale` and not the bare `kScale`, because
 /// `mul_stated` takes an array in each operand slot: a constant array multiplies every lane by the
 /// same number, so the bits are `A * kScale`'s own, while the chain's order -- the thing the paragraph
-/// above is about -- is untouched.
+/// above is about -- is untouched. The array is made from `x`, so it has `x`'s element type and one
+/// law serves every float width (`full(shape(x), kScale)` was a `float` array whatever `x` was).
 export rule jvp_erf::<T>(x: T[...]) when is_float::<T>() { erf(x) => func (dx: T[...]) {
     mul_stated(
         mul_stated(dx, exp((x * x) * -1.0), shape(x), shape(x)),
-        full(shape(x), 1.1283791670955126),
+        ones_like(x) * 1.1283791670955126,
         shape(x),
         shape(x)
     )
@@ -1742,7 +1743,7 @@ export rule jvp_erf::<T>(x: T[...]) when is_float::<T>() { erf(x) => func (dx: T
 export rule jvp_erfc::<T>(x: T[...]) when is_float::<T>() { erfc(x) => func (dx: T[...]) {
     mul_stated(
         mul_stated(dx, exp((x * x) * -1.0), shape(x), shape(x)),
-        full(shape(x), -1.1283791670955126),
+        ones_like(x) * -1.1283791670955126,
         shape(x),
         shape(x)
     )
