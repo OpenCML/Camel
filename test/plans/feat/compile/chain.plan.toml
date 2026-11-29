@@ -27,9 +27,9 @@
 # `std::jgir canonical=true` and compares the documents byte for byte, reporting the first byte at
 # which they part with two lines of context from each side and the shape of the difference.
 #
-# Red today: `twice` is a call, and a call is a statement of the chain whatever its
-# callee holds, so the pure writing stands on the chain and the two documents part. The fix makes the
-# chain ask the callee.
+# The chain asks the callee: the pure, faultless call has no order to keep, so the two writings of
+# that program are one document, while the call that prints and the call that divides stand on the
+# chain and their two writings part -- the readings the three groups below are.
 
 id = "compile.chain"
 order = 315
@@ -39,7 +39,7 @@ desc = "A `sync` block's chain carries the statements that have an effect or may
 
 [[tests]]
 name = "sync.pure_call_is_arranged_freely"
-desc = "A call of a pure, infallible, non-recursive function standing between the first and last statement of a `sync` block has no order to keep: the block written with the call before the print and the block written with the print before the call have one canonical graph, byte for byte (`std::jgir canonical=true`). Red today: every call is a statement of the chain, so the call's place reaches the graph and the two writings part."
+desc = "A call of a pure, infallible, non-recursive function standing between the first and last statement of a `sync` block has no order to keep: the block written with the call before the print and the block written with the print before the call have one canonical graph, byte for byte (`std::jgir canonical=true`). The call's place does not reach the document, so the two writings are the same one."
 kind = "behavior"
 tool = "node"
 case = "../../../../test/tools/writing-freedom.mjs"
