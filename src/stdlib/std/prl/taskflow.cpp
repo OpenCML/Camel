@@ -13,6 +13,7 @@
 #include "camel/core/operator.h"
 #include "camel/core/rtdata/array.h"
 #include "camel/core/rtdata/foreign.h"
+#include "camel/execute/atomic_locks.h"
 #include "camel/execute/executor.h"
 #include "camel/execute/fault_isolation.h"
 #include "camel/execute/graph_runtime_support.h"
@@ -21,6 +22,7 @@
 #include "camel/execute/shaped_operators.h"
 #include "camel/profile/operators.h"
 #include "camel/profile/profile.h"
+#include "camel/runtime/atomic_region.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/reachable.h"
 #include "camel/utils/log.h"
@@ -551,6 +553,21 @@ void TaskflowGcGate::collect(ThreadState &ts, std::string_view reason) {
 // Graph plans
 // ---------------------------------------------------------------------------------------------
 
+namespace {
+
+/// Whether the graph has an `atomic` block: its region is where the locks are taken.
+bool graphHasAtomicRegion(const GCGraph *graph) {
+    for (uint32_t region = 1; region < graph->regionCount(); ++region) {
+        const camel::runtime::GCRegion *record = graph->region(region);
+        if (record != nullptr && record->kind == camel::runtime::GCRegionKind::Atomic) {
+            return true;
+        }
+    }
+    return false;
+}
+
+} // namespace
+
 bool TaskflowExecSchedPass::graphIsHeavy(GCGraph *graph) {
     if (graph == nullptr) {
         return true; // unknown callee
@@ -572,6 +589,11 @@ bool TaskflowExecSchedPass::graphIsHeavy(GCGraph *graph) {
         // What a node is and which operator it names are the face's answers; the walk keeps the
         // representation because a callee is a `GraphId` in the program's table, which the face
         // does not answer (`CalleeRef` names the value).
+        // A graph with an atomic block is never run as bytecode: the block takes locks.
+        if (graphHasAtomicRegion(current)) {
+            heavy = true;
+            break;
+        }
         const camel::graph::GraphView &view = current->view();
         for (const camel::graph::NodeRef ref : view.nodes()) {
             switch (view.kindOf(ref)) {
@@ -918,6 +940,11 @@ void TaskflowExecSchedPass::buildStructuredPlan(GraphPlan &plan) {
     // evaluated node by node (and, when it is serial, as bytecode).
     if (!plan.shared->loops.empty()) {
         throw PlanMismatch{"it has a loop"};
+    }
+    // An atomic block takes its locks around the nodes of its region, which one activation runs on
+    // one thread: the node-by-node evaluator does that (runLinearBody), the scopes do not.
+    if (graphHasAtomicRegion(graph)) {
+        throw PlanMismatch{"it has an atomic block"};
     }
     std::vector<uint32_t> pos(blocks, kNo);
     for (size_t i = 0; i < topo.size(); ++i) {
@@ -1679,11 +1706,44 @@ void TaskflowExecSchedPass::runLinearBody(
     // Same as NodeVM: the (tail, join) pairs of the arms that enclose a nested branch.
     std::vector<std::pair<gc_node_ref_t, gc_node_ref_t>> enclosingArms;
 
+    // The atomic blocks of the graph: the locks of a block are taken when the first node of its
+    // region runs and given back after the last one, and by unwinding when the activation faults.
+    // A block whose last node is skipped (an arm not taken) keeps them until another block starts
+    // or the activation ends.
+    std::unordered_map<uint32_t, size_t> atomicLast;
+    for (size_t i = 0; i < nodes.size(); ++i) {
+        if (const uint32_t block = camel::runtime::atomicRegionAround(*graph, graph->nodeRegion(nodes[i]));
+            block != 0) {
+            atomicLast[block] = i;
+        }
+    }
+    std::optional<camel::execute::AtomicGuard> held;
+    uint32_t heldRegion = 0;
+    const auto identityOf = [&](gc_node_ref_t ref) -> const void * {
+        auto *handle = camel::core::rtdata::fromSlot<camel::core::rtdata::ForeignResourceObject *>(
+            frame->get<slot_t>(dataIndexOf(graph, ref)));
+        return handle == nullptr || handle->disposed() ? nullptr : handle->resource();
+    };
+
     const auto &shared   = *plan.shared;
     uint32_t resumedLoop = camel::execute::kNoLoop;
     for (size_t i = 0; i < nodes.size(); ++i) {
         const gc_node_ref_t nodeRef = nodes[i];
         const auto *node            = requireNode(graph, nodeRef);
+        if (!atomicLast.empty()) {
+            const uint32_t block =
+                camel::runtime::atomicRegionAround(*graph, graph->nodeRegion(nodeRef));
+            if (block != 0 && block != heldRegion) {
+                held.reset();
+                held.emplace(camel::execute::atomicLockTargets(
+                    camel::runtime::atomicLocksOf(*graph, block), identityOf));
+                heldRegion = block;
+            }
+            if (held.has_value() && atomicLast[heldRegion] < i) {
+                held.reset();
+                heldRegion = 0;
+            }
+        }
 
         if (tillNode != kInvalidNodeRef) {
             if (tillNode == nodeRef) {
