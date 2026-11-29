@@ -53,9 +53,30 @@ Bytes"的算子。按决策者 `D-1128-207` ② 的口径：**不为此改 `src/
 
 **P1 ↔ P4 只比解码后的位图**（格式不同，逐字节不可比）。已实测（`size=500`，Camel `std::nvm` vs
 python3-8）：两边都是 500×500，**不同像素数 0**，集合内像素数两边都是 **99274**；`size=8` 也 0 差。
-比较脚本 `D:\Temp\cc-rq1\out\compare_mandelbrot.py`（P1 按 ASCII、P4 按每行 `ceil(w/8)` 字节 MSB 优先解码）。
+比较脚本是 `benchmarks/rq1/tools/compare_mandelbrot.py`（P1 按 ASCII、P4 按每行 `ceil(w/8)` 字节
+MSB 优先解码），参照侧的 P4 文件在 `benchmarks/rq1/mandelbrot/reference/` 下。
 
-**留白**：这一条的参照侧资产（参照程序写出的 P4 文件 `ref-mandelbrot-500.pbm`、`ref-mb-8.pbm`，以及那个比较脚本）只存在 `D:\Temp\cc-rq1\out`，**不在仓库里**——只拿仓库复现不了这条对拍，做论文材料时要把它们一起存档。
+复现对拍（本次读数用的正是这两份文件）：
+
+```
+python benchmarks/rq1/tools/compare_mandelbrot.py <camel 的 P1 输出文件> benchmarks/rq1/mandelbrot/reference/ref-mandelbrot-500.pbm
+```
+
+**留白已经补上**：这一条的参照侧资产原先只在说话人的临时目录里，**现在进仓**——三个文件合计
+34085 字节，逐个的体积、sha256，以及"重新生成必须逐字节等于哪个 sha256"写在
+`benchmarks/rq1/README.cn.md` 第三节。仓库里唯一还缺的是外部三语言列的源程序与读数 CSV，记在
+同一页第四节。
+
+**进仓后当场复核过一次（2026-11-29）**：用仓库里的比较脚本与 `reference/` 下的两份 P4 文件跑，
+Camel 侧用的是 2026-11-28 那次读数留下的 P1 输出文件（不是尖构建现跑的 P1；尖上重取只需
+`camel benchmarks/rq1/mandelbrot/model.cml std::nvm --arg size=500 > out.pbm` 一条命令）：
+
+```
+size=500   camel P1: 500x500  reference P4: 500x500   pixels: 250000  differing: 0
+           pixels inside the set (camel): 99274  (reference): 99274        exit 0
+size=8     camel P1: 8x8      reference P4: 8x8       pixels: 64      differing: 0
+           pixels inside the set (camel): 27  (reference): 27              exit 0
+```
 
 一个坑记在这里：第一次比较报 **11672** 个像素不同，**不是图不同，是比较脚本错**——参照程序在 Windows
 上写的 P4 头是 `P4<CR><LF>500 500<CR><LF>`，两个空白字符，脚本只跳了一个空白，于是整个位图错位一行
@@ -63,4 +84,6 @@ python3-8）：两边都是 500×500，**不同像素数 0**，集合内像素�
 
 **三后端逐字节相同（已实测，正确性层，不受负载影响）**：同一命令 `--arg size=500` 在 `std::nvm`/`std::fvm`/`std::jit` 上输出相同 —— sha256 `D9A2E10F6E6129399FC981E32A6F409B238086676F8D2B37D5A5486353750362`，500010 字节（15 条 run 全部 `exit=0`）。
 
-**记法**：上面这个 sha256 与字节数都按「输出**去掉末尾一个换行**（`0x0A`）」计；直接对整份输出文件算哈希会多一个字节（500011）、与这里的记录对不上。本次（2026-11-29）复核用的是既有安装 `out/latest`（revision `d054ae0a4b`，`builtAt 2026-11-28T14:30Z`），**不是 integration 尖的新构建**。
+**记法**：上面这个 sha256 与字节数都按「输出**去掉末尾一个换行**（`0x0A`）」计；直接对整份输出文件算哈希会多一个字节（500011）、与这里的记录对不上。
+
+**两次复核分开记**：上一条是既有安装 `out/latest`（revision `d054ae0a4b`，`builtAt 2026-11-28T14:30Z`）上的读数。**尖构建复核（2026-11-29）**用的是 integration 尖 `8f4f068885` 的源码（本笔在其上只改 `benchmarks/` 与 `.gitattributes`，`src/` 一字未改；`out/latest/build-info.json` 的 `revision` 记的是本笔所在的提交）：同一命令 `--arg size=500` 在三个后端上**仍逐字节相同**，且与上一次**同值** —— sha256 `D9A2E10F6E6129399FC981E32A6F409B238086676F8D2B37D5A5486353750362`，500010 字节（15 条 run 全部 `exit=0`）。两次数值是两次读数，不合并；取数命令见 `benchmarks/rq1/README.cn.md`。

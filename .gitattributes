@@ -15,3 +15,7 @@
 *.ico binary
 *.onnx binary
 *.pdf binary
+# The rq1 reference bitmaps are P4 PBM: a header and packed rows, written with CRLF in the header.
+# A checkout that converted line endings would change the bytes the comparison reads, so they are
+# marked here rather than left to `* text=auto eol=lf`.
+*.pbm binary
