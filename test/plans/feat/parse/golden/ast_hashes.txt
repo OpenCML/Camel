@@ -575,7 +575,7 @@ a2ca595975c02dee ok src/stdlib/autodiff/signatures/autodiff.cml
 6ae5ad8be3ee4eec ok src/stdlib/ckpt/signatures/ckpt.cml
 c219592077b5b712 no src/stdlib/nn/signatures/nn.cml
 b9b23c3234979dee ok src/stdlib/rulesets/int8.cml
-aa4cb7877188c68c ok src/stdlib/rulesets/jvp.cml
+49064e2efb3d5e8f ok src/stdlib/rulesets/jvp.cml
 8375a530eff268c4 ok src/stdlib/rulesets/probe_batch.cml
 7a11798394cc6e2c ok src/stdlib/rulesets/probe_missing.cml
 f8337bfce2eda6ff ok src/stdlib/rulesets/transpose.cml
@@ -2048,7 +2048,6 @@ e05610179553e704 ok test/cases/compile/transforms/library_grad_of_a_with_weight.
 f1bbeb37776cdcad ok test/cases/compile/transforms/linear_gradient_both_legs.cml
 fcf96f6c8fc59fb7 ok test/cases/compile/transforms/log_gradient_both_legs.cml
 9540ce09fb5434f6 ok test/cases/compile/transforms/log_softmax_axis_jvp.cml
-132ee6d682ed8029 ok test/cases/compile/transforms/log_softmax_gradient_stops_at_split.cml
 b7c34eaacec00fea ok test/cases/compile/transforms/log_softmax_gradient_through_the_engine.cml
 6dd20705d7de2e51 ok test/cases/compile/transforms/log_softmax_jvp_on_a_non_uniform_lane.cml
 4f396cc30f958ebf ok test/cases/compile/transforms/math_scalar_gradient_through_the_library.cml
@@ -2094,7 +2093,7 @@ e6bd10bf1a3516cb ok test/cases/compile/transforms/sigmoid_gradient_through_the_e
 568f98a690a7a26c ok test/cases/compile/transforms/sigmoid_gradient_through_the_library.cml
 2c163f60ba55d856 ok test/cases/compile/transforms/softmax_axis_after_layout.cml
 23f47d78be276da7 ok test/cases/compile/transforms/softmax_axis_jvp.cml
-aff48af63705d8f5 ok test/cases/compile/transforms/softmax_gradient_stops_at_split.cml
+b76fca4cd607be26 ok test/cases/compile/transforms/softmax_gradient_open_shape.cml
 e8290275be4c5390 ok test/cases/compile/transforms/softmax_gradient_through_the_engine.cml
 38f7fff37a901b28 ok test/cases/compile/transforms/softmax_without_its_axis.cml
 bd17239ce93f6030 ok test/cases/compile/transforms/split_identity_pipeline.cml
@@ -3160,7 +3159,7 @@ e717636a9895602d ok test/cases/modules/autodiff/has_aux_library_plain.cml
 4077c83a0e58b19d ok test/cases/modules/autodiff/jax_vmap_tensor.cml
 77a85668ad09fbaf ok test/cases/modules/autodiff/library_forward_elementwise_both_legs.cml
 033023f3e779915d ok test/cases/modules/autodiff/library_reverse_nn.cml
-09b418ef077ab30d ok test/cases/modules/autodiff/library_reverse_softmax_layer_norm_pow.cml
+221db3dfff40a7ae ok test/cases/modules/autodiff/library_reverse_softmax_layer_norm_pow.cml
 fdba707946fae6b8 ok test/cases/modules/autodiff/library_reverse_sum_to.cml
 2ec7cf323294a524 ok test/cases/modules/autodiff/literal_pullback.cml
 5c0d5ff7ef942615 ok test/cases/modules/autodiff/loop_grad_affine.cml

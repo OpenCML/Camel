@@ -277,9 +277,9 @@ export rule jvp_matmul::<T>(a: T[...], b: T[...]) when is_float::<T>() { matmul(
 // side is a closure over the values the left side bound, and that position asks the closure for a
 // compile-time value it does not carry ("jvp has no forward rule for `tensor:reshape` (the rule's
 // right side passes a context argument it does not carry)"). So the value is
-// handed to a function that writes the operator -- `reshape_jvp`, `permute_jvp`, `softmax_jvp`. A
+// handed to a function that writes the operator -- `reshape_jvp`, `permute_jvp`, `softmax_of`. A
 // permutation and a reshape need the value and the tangent; a softmax's tangent reads its operand as
-// well (`y = softmax<axis>(x)` is recomputed), so `softmax_jvp` takes the operand too.
+// well (`y = softmax<axis>(x)` is recomputed), so `softmax_of` takes the operand too.
 //
 // `softmax`'s axis is a parameter with a default, so `softmax(x)` has one port and `softmax<0>(x)`
 // has two under the same key, and no single law names both spellings. The named form is the one
@@ -556,9 +556,18 @@ export rule jvp_mul_tensor::<T>(x: T[...], w: T[...]) when is_float::<T>() { mul
 ///
 /// `axis` is the operator's second port and this law names it, so the call's own `<>` value reaches
 /// the right side as an ordinary value -- the protocol `jvp_reshape` above states, and the one
-/// `jvp_permute` below states again. The tangent is a call to `softmax_jvp`, for the reason
-/// `reshape_jvp` records: a `<>` position written in a rule's right side asks the closure for a
-/// compile-time value it does not carry.
+/// `jvp_permute` below states again. The values that depend on the operand alone -- `y`, and the extents of
+/// `sum<axis, true>(y * dx)` -- are computed by calls with the axis as an argument
+/// (`softmax_of`, `lane_extents`), for the reason `reshape_jvp` records: a `<>` position written
+/// in a rule's right side asks the closure for a compile-time value it does not carry.
+///
+/// The tangent is written with the `*_stated` operators, each carrying the extents of its operands
+/// as values the primal computes: `dx` is a tangent, so its type states no extents and the reverse
+/// half cannot read them off it, and the extents are operands like any other value. That is also
+/// why this is not a call of one function: a callee's body would have to be transposed with the
+/// operands' extents unknown. The difference `dx - S` is written `-(S - dx)` with the computed
+/// operand first, because the cut copies a node whose first operand is the rule's own tangent
+/// parameter and whose second is computed from it in the wrong order.
 ///
 /// The law does not write `<1>` in its own left side, which would make it answer one axis. Since the fit
 /// compares the `<>` value a law writes against the node's configuration it would answer no other axis
@@ -568,16 +577,34 @@ export rule jvp_mul_tensor::<T>(x: T[...], w: T[...]) when is_float::<T>() { mul
 /// (`rules_angle_args.softmax_after_layout` is that chain). A law that reads its angle from the node
 /// answers every node, which is what `jvp_reshape` and `jvp_permute` do.
 export rule jvp_softmax::<T>(x: T[...], axis: int) when is_float::<T>() { softmax<axis>(x) => func (dx: T[...]) {
-    softmax_jvp(x, dx, axis)
+    mul_stated(
+        -softmax_of(x, axis),
+        subtract_stated(
+            sum_axis_stated(mul_stated(softmax_of(x, axis), dx, shape(x), shape(x)), axis, true, shape(x)),
+            dx,
+            lane_extents(x, axis),
+            shape(x)
+        ),
+        shape(x),
+        shape(x)
+    )
 } }
 
-/// The tangent the rule above writes, with the axis handed over as an ordinary value: the softmax
-/// itself (`y`), the tangent's own sum over the axis, and the subtraction element by element. Written
-/// as one function and not in the rule's right side for the reason `reshape_jvp` gives.
-/// @example softmax_jvp([0.0, 0.0] as float[], [1.0, 0.0] as float[], 0)    // [0.25, -0.25]
-export func softmax_jvp::<T>(x: T[...], dx: T[...], axis: int) => T[...]
+/// `softmax<axis>(x)` with the axis handed over as an ordinary value: the primal `y` the tangent of
+/// `jvp_softmax` multiplies.
+/// @example softmax_of([0.0, 0.0] as float[], 0)    // [0.5, 0.5]
+export func softmax_of::<T>(x: T[...], axis: int) => T[...]
     when is_float::<T>() {
-    return softmax<axis>(x) * (dx - sum<axis, true>(softmax<axis>(x) * dx))
+    return softmax<axis>(x)
+}
+
+/// The extents of `x` reduced along `axis` with the axis kept as an extent of one: the shape of
+/// `sum<axis, true>(y * dx)`, which the subtraction in the tangent of a softmax states for that
+/// operand.
+/// @example lane_extents([[1.0, 2.0], [3.0, 4.0]] as float[2, 2], 1)    // [2, 1]
+export func lane_extents::<T>(x: T[...], axis: int) => int[]
+    when is_float::<T>() {
+    return shape(sum<axis, true>(x))
 }
 
 /// `d(log_softmax<axis>(x)) = dx - sum<axis, true>(exp(y) * dx)` with `y = log_softmax<axis>(x)`:
@@ -595,17 +622,21 @@ export func softmax_jvp::<T>(x: T[...], dx: T[...], axis: int) => T[...]
 ///
 /// The axis is the operator's second port and this law names it, exactly as `jvp_softmax` above
 /// does; it does not write `<0>`, which would answer the first axis of a rank-1 input and nothing else.
+/// The tangent is written with the `*_stated` operators, and as `-(S - dx)`, for the reasons `jvp_softmax` gives.
 export rule jvp_log_softmax::<T>(x: T[...], axis: int) when is_float::<T>() { log_softmax<axis>(x) => func (dx: T[...]) {
-    log_softmax_jvp(x, dx, axis)
+    -subtract_stated(
+        sum_axis_stated(mul_stated(softmax_probabilities(x, axis), dx, shape(x), shape(x)), axis, true, shape(x)),
+        dx,
+        lane_extents(x, axis),
+        shape(x)
+    )
 } }
 
-/// The tangent the rule above writes: `p = exp(log_softmax<axis>(x))`, the product `p * dx` summed
-/// over the axis, and that sum subtracted from the tangent element by element -- `p` inside the sum,
-/// which is what makes this the forward reading and not `log_softmax_t`'s.
-/// @example log_softmax_jvp([1.0, 2.0] as float[], [1.0, 0.0] as float[], 0)    // [0.7310585786300049, -0.2689414213699951]
-export func log_softmax_jvp::<T>(x: T[...], dx: T[...], axis: int) => T[...]
+/// `exp(log_softmax<axis>(x))`, the probabilities the tangent of `jvp_log_softmax` weights by.
+/// @example softmax_probabilities([1.0, 2.0] as float[], 0)    // [0.2689414213699951, 0.7310585786300049]
+export func softmax_probabilities::<T>(x: T[...], axis: int) => T[...]
     when is_float::<T>() {
-    return dx - sum<axis, true>(exp(log_softmax<axis>(x)) * dx)
+    return exp(log_softmax<axis>(x))
 }
 
 // ---- the forward rule of `layer_norm` ----
@@ -630,7 +661,7 @@ export func log_softmax_jvp::<T>(x: T[...], dx: T[...], axis: int) => T[...]
 //     reads. `dgamma` and `dbeta` need nothing of that kind: they multiply `xhat` and `1`.
 //
 // `xhat` is the forward call with a neutral gain rather than the call's own `gamma` and `beta`,
-// because the call's output is not bound on a rule's right side (`softmax_jvp` recomputes its
+// because the call's output is not bound on a rule's right side (`softmax_of` recomputes its
 // `y` for the same reason) and `gamma` and `beta` are what it must *not* carry: this factor is
 // the normalized value alone.
 //

@@ -1,0 +1,104 @@
+// The gradient of `softmax` and `log_softmax` over tensors that state no shape, through the library's
+// `vjp`, the engine's `with_grad` and a central difference along an arbitrary direction (step 1e-5,
+// bound 1e-6; the library and the engine agree to rounding, a squared gap below 1e-10), with a non-uniform seed on a non-square operand, along each axis; and in `f32`, library
+// against engine.
+//
+// The tangent of both laws is `y * (dx - sum<axis, true>(y * dx))`-shaped (`log_softmax` weights the
+// sum by the probabilities and keeps `dx` whole), written with the `*_stated` operators: every
+// operand's extents are values the forward half computed, so the reverse half needs no extent from
+// a type that states none. It used to stop at `skip=parameter-shape uri=tensor:multiply` inside a
+// call of one helper, and then at `skip=call-no-transpose`.
+//
+//     camel test/cases/compile/transforms/softmax_gradient_open_shape.cml
+import { with_grad } from autodiff
+import { abs } from math
+import { log_softmax, numel, reshape, softmax, sum } from tensor
+import { vjp } from vjp
+
+func gap(a: float[...], b: float[...]) => float {
+    return sum((a - b) * (a - b))
+}
+
+func soft1(x: float[...]) => float[...] {
+    return softmax<1>(x)
+}
+
+func soft0(x: float[...]) => float[...] {
+    return softmax<0>(x)
+}
+
+func logsoft1(x: float[...]) => float[...] {
+    return log_softmax<1>(x)
+}
+
+func loss_soft1(x: float[...], s: float[...]) => float {
+    return sum(soft1(x) * s)
+}
+
+func loss_soft0(x: float[...], s: float[...]) => float {
+    return sum(soft0(x) * s)
+}
+
+func loss_logsoft1(x: float[...], s: float[...]) => float {
+    return sum(logsoft1(x) * s)
+}
+
+with <x: float[...]>
+func engine_soft1(s: float[...]) => float {
+    return sum(soft1(x) * s)
+}
+
+with <x: float[...]>
+func engine_soft0(s: float[...]) => float {
+    return sum(soft0(x) * s)
+}
+
+with <x: float[...]>
+func engine_logsoft1(s: float[...]) => float {
+    return sum(logsoft1(x) * s)
+}
+
+func soft1_f32(x: f32[...]) => f32[...] {
+    return softmax<1>(x)
+}
+
+func loss_soft1_f32(x: f32[...], s: f32[...]) => f32 {
+    return sum(soft1_f32(x) * s)
+}
+
+with <x: f32[...]>
+func engine_soft1_f32(s: f32[...]) => f32 {
+    return sum(soft1_f32(x) * s)
+}
+
+func main() sync {
+    let x = reshape<[2, 4]>([1.0, 2.0, 3.0, 4.0, 0.5, -1.0, 2.0, 0.0] as float[])
+    let s = reshape<[2, 4]>([0.5, -2.0, 3.0, 0.25, 1.0, -0.75, 2.0, -1.5] as float[])
+    let d = reshape<[2, 4]>([0.3, -1.0, 0.7, 1.0, 0.5, -0.25, 1.5, -0.6] as float[])
+    let h = 0.00001
+
+    let (_, p1) = vjp(soft1)(x)
+    let c1 = p1(s).0
+    let (_, e1) = with_grad(engine_soft1)<x>(s)
+    let f1 = (loss_soft1(x + d * h, s) - loss_soft1(x - d * h, s)) / (2.0 * h)
+    `softmax axis1 agree={} directional_ok={}`->format<gap(c1, e1) < 0.0000000001, abs(f1 - sum(c1 * d)) < 0.000001>->println
+
+    let (_, p0) = vjp(soft0)(x)
+    let c0 = p0(s).0
+    let (_, e0) = with_grad(engine_soft0)<x>(s)
+    let f0 = (loss_soft0(x + d * h, s) - loss_soft0(x - d * h, s)) / (2.0 * h)
+    `softmax axis0 agree={} directional_ok={}`->format<gap(c0, e0) < 0.0000000001, abs(f0 - sum(c0 * d)) < 0.000001>->println
+
+    let (_, pl) = vjp(logsoft1)(x)
+    let cl = pl(s).0
+    let (_, el) = with_grad(engine_logsoft1)<x>(s)
+    let fl = (loss_logsoft1(x + d * h, s) - loss_logsoft1(x - d * h, s)) / (2.0 * h)
+    `log_softmax axis1 agree={} directional_ok={}`->format<gap(cl, el) < 0.0000000001, abs(fl - sum(cl * d)) < 0.000001>->println
+
+    let x32 = reshape<[2, 4]>([1.0, 2.0, 3.0, 4.0, 0.5, -1.0, 2.0, 0.0] as f32[])
+    let s32 = reshape<[2, 4]>([0.5, -2.0, 3.0, 0.25, 1.0, -0.75, 2.0, -1.5] as f32[])
+    let (_, p32) = vjp(soft1_f32)(x32)
+    let c32 = p32(s32).0
+    let (_, e32) = with_grad(engine_soft1_f32)<x32>(s32)
+    `softmax f32 numel={} agree={}`->format<numel(c32), float(sum((c32 - e32) * (c32 - e32))) < 0.0000000001>->println
+}
