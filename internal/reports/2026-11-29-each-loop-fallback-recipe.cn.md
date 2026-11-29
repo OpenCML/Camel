@@ -123,3 +123,12 @@ kind 读数（`Dead` / `LoopBody`）。
 **为什么不用 `Select`/三元**：它们两侧都求值，`[shout(x) for x in [1,2,3] if x > 1]` 会对 `x = 1` 也打印一行——值对、副作用错，比错值更难看见。**为什么臂可以在 `beginBranch()` 之前建**：`buildBranch` 的窗口开在臂建完之后（`builder_control.cpp:2285`），`:2276-2280` 的墓碑注释记的是**臂里写外层 `var`** 的情形；这里的两个臂不写任何外层变量、只读状态端口与轮值，所以没有“读到分支前的版本”的问题。
 
 判据：条件假 ⇒ 少一个元素且**不求值**（期望输出里只有 `element 2`、`element 3`），两种降级逐字节同；`comprehension` 22/22、`opt.each_node` 3/3、`feat/trans` 107/107、`feat/para` 108/108。
+
+## 7 怎么跑（两个跑法上的坑）
+
+- **先构建重打戳，再跑计划**：提交钩子（clang-format）改过 `.cpp` 之后，`camel-remote.ps1 -Plan … -NoBuild`
+  会以 `exit 4` 拒绝运行——它发现 `changed since the build: 1 source file`，说“这是旧二进制、旧
+  `out/latest/stdlib`”。**正确顺序**：先 `camel-remote.ps1 -Path <worktree>` 跑一次构建（重打戳），
+  再用 `-Plan … -NoBuild` 跑计划；读数才是这棵树自己的。
+- **同一工作树的第二次远程跑会撞锁**：`state=noslot … another run holds its lock`。加
+  `-QueueOnTreeLock` 排队即可，不要以为构建/计划失败了。
