@@ -4573,7 +4573,7 @@ b2d419f425c52b5c ok test/cases/para/core/concurrent_alloc.cml
 6c419a396e771236 ok test/cases/para/core/concurrent_calls.cml
 be462ea3bc83ce30 ok test/cases/para/core/concurrent_readers_of_a_call_box.cml
 d7f22273465854a0 ok test/cases/para/core/concurrent_recursion.cml
-b12935d53b5bfde3 ok test/cases/para/core/console_file_whole_writes.cml
+17a10ffbb10f1685 ok test/cases/para/core/console_file_whole_writes.cml
 8f92e08e525666e9 ok test/cases/para/core/file_chunk_hash.cml
 b8aafd72754e5ce1 ok test/cases/para/core/filter_keeps_all.cml
 64dd722937c1a18f ok test/cases/para/core/map_chunks.cml

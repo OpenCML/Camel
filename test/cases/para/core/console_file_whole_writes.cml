@@ -2,29 +2,49 @@
  * Calls with no order between them write the console and a file at the same time under a parallel
  * scheduler. Every call hands its whole text to the resource in one write: 400 map elements each
  * print one long line to standard output, one to standard error, and append one to a file, and
- * the three outputs are 400 whole lines each, every i once, whatever their order.
+ * the three outputs are 400 whole lines each, every i once, whatever their order. Then 400 more
+ * elements each replace one shared file with a 400000-byte text of one letter and read it back:
+ * a read that sees half of another call's write is counted, and there must be none.
  */
 
 import { get_env } from env
 import { append_text, mkdirs, read_text, write_text } from fs
 
-func target() => string sync {
-    return (get_env('CAMEL_TEST_DIR') ?? '') + '/whole_writes.txt'
+func target(name: string) => string sync {
+    return (get_env('CAMEL_TEST_DIR') ?? '') + '/' + name
 }
 
 func record(i: int) => int sync {
     let tail = '{:z<3000}'->format<''>
     println('out {} {}'->format<i, tail>)
     eprintln('err {} {}'->format<i, tail>)
-    let _ = 'file {} {}\n'->format<i, tail>->append_text<target()>
+    let path = target('whole_writes.txt')
+    let _ = 'file {} {}\n'->format<i, tail>->append_text<path>
     return i
+}
+
+// 1 when the file read back is not one of the two whole texts a writer leaves.
+func replace_and_read(i: int) => int sync {
+    let path = target('replaced.txt')
+    let a = '{:a<400000}'->format<''>
+    let b = '{:b<400000}'->format<''>
+    let _ = (if i % 2 == 0 then a else b)->write_text<path>
+    let seen = read_text(path) !! ''
+    return if seen == a || seen == b then 0 else 1
 }
 
 func main() sync {
     let _ = (get_env('CAMEL_TEST_DIR') ?? '')->mkdirs
-    let path = target()
+    let path = target('whole_writes.txt')
     let _ = ''->write_text<path>
     let done = (0 .. 400)->map<record>
     print(read_text(path) !! 'unreadable')
+    let replaced = target('replaced.txt')
+    let _ = 'a'->write_text<replaced>
+    let torn = (0 .. 400)->map<replace_and_read>
+    let total = torn->reduce<func (x: int, y: int) => int {
+        x + y
+    }, 0>
+    println('torn reads {}'->format<total>)
     if len(done) == 400 then 0 else 1
 }
