@@ -1,9 +1,3 @@
-9a2eae9eda7fc8d5 ok test/cases/compile/ref/atomic_compare_and_set.cml
-cef6e3034fbf7a40 ok test/cases/compile/ref/atomic_fetch_add.cml
-95e7b380a4e3aa5e ok test/cases/compile/ref/atomic_set_if_null.cml
-afa8828f7428b534 ok test/cases/compile/ref/atomic_update_is_two_accesses.cml
-9d7b3e8ee2b8b40e ok test/cases/compile/ref/err_compare_and_set_array.cml
-37a6828e7de9ec40 ok test/cases/compile/ref/err_compare_and_set_struct.cml
 3b2cb17f342fdabc ok test/cases/parse/repeated_type_marks.cml
 42891e176f9877f8 ok test/cases/parse/constructs/comprehensions.cml
 dbe4dadb3e89cf97 ok test/cases/parse/constructs/constas.cml
@@ -544,7 +538,7 @@ bc15f3e20ce8c502 ok src/stdlib/fs.cml
 935855dfa5fcbf3c ok src/stdlib/graph.cml
 f97a7707c3fefb13 ok src/stdlib/hash.cml
 cb32c9dd5cb81d91 ok src/stdlib/io.cml
-70530f2be80f49bf ok src/stdlib/json.cml
+9903e9f3375dd34d ok src/stdlib/json.cml
 781c6adf9b64b7fe ok src/stdlib/laws.cml
 ff9eee9cbc6a4008 ok src/stdlib/math.cml
 4bd3189fe34a101a ok src/stdlib/nn.cml
@@ -1559,6 +1553,12 @@ dadf6e43782d5f6a ok test/cases/compile/prelude_signatures/unimported_function.cm
 209685b189966cf6 ok test/cases/compile/range_as_array/err_scalar.cml
 8c00e48ffa65a648 ok test/cases/compile/range_shared_names/array_versions.cml
 a03b50df176e1c25 ok test/cases/compile/range_shared_names/range_versions.cml
+9a2eae9eda7fc8d5 ok test/cases/compile/ref/atomic_compare_and_set.cml
+cef6e3034fbf7a40 ok test/cases/compile/ref/atomic_fetch_add.cml
+95e7b380a4e3aa5e ok test/cases/compile/ref/atomic_set_if_null.cml
+afa8828f7428b534 ok test/cases/compile/ref/atomic_update_is_two_accesses.cml
+9d7b3e8ee2b8b40e ok test/cases/compile/ref/err_compare_and_set_array.cml
+37a6828e7de9ec40 ok test/cases/compile/ref/err_compare_and_set_struct.cml
 a0cbbea3aeddb86c ok test/cases/compile/ref/err_holds_ref.cml
 c03db13bdba07cf4 ok test/cases/compile/ref/err_holds_ref_closure.cml
 4c85b0b434bdb46c ok test/cases/compile/ref/err_holds_ref_closure_depth.cml
@@ -4151,6 +4151,7 @@ cba8aa1e075a25bb ok test/cases/opt/algebra_rules/divergence.cml
 e43c2e1b09d2a25f ok test/cases/opt/camel_inline/capture_write.cml
 00cc3b04b92646ea ok test/cases/opt/camel_inline/mixed_call_sites.cml
 3269418556c614f8 ok test/cases/opt/camel_inline/mutual_recursion.cml
+03ab29c5573820da ok test/cases/opt/camel_inline/order_edge.cml
 8117da9e59a3ce26 ok test/cases/opt/camel_inline/self_recursion.cml
 c04ae1905256101b ok test/cases/opt/camel_inline/two_level_call.cml
 dd336349713ffca6 ok test/cases/opt/camel_passes/cse_after_inline.cml
@@ -4622,7 +4623,7 @@ ca60f66f3ea34589 ok test/cases/trans/cpp/fault_narrow_text_range.cml
 790fb41247d53213 ok test/cases/trans/cpp/field_name_missing.cml
 f6d04491fef475d3 ok test/cases/trans/cpp/field_store.cml
 e48aa7e0ad4be787 ok test/cases/trans/cpp/float_reduce.cml
-5dcaa247c78ecc69 ok test/cases/trans/cpp/fn_result_dropped.cml
+60445de0598525d5 ok test/cases/trans/cpp/fn_result_dropped.cml
 2bca088e6799cb49 ok test/cases/trans/cpp/format_array.cml
 80d626fab922ec9d ok test/cases/trans/cpp/fstring.cml
 51ba695c5b43e842 ok test/cases/trans/cpp/index_rank.cml
@@ -4711,7 +4712,7 @@ ee93b4820f84274c ok test/cases/trans/spelling/declared.cml
 ceb96bacc6fa8d8c ok test/cases/trans/spelling/greedy.cml
 935dbd44687abdf9 ok test/cases/trans/spelling/undeclared.cml
 374f44fb568e9bd9 ok test/cases/transforms/compositions/grad_vjp_g_zero.cml
-3077238bcfd6f28c ok test/cases/transforms/compositions/grad_vmap_f.cml
+c0fe117e6c698644 ok test/cases/transforms/compositions/grad_vmap_f.cml
 ea37224a490652b0 ok test/cases/transforms/compositions/hessian_of_a_quadratic.cml
 651ca8d7e9d11dfa ok test/cases/transforms/compositions/jvp_vjp_f.cml
 40418e5bb453573d ok test/cases/transforms/compositions/nested_grad_min.cml

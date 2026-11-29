@@ -1,5 +1,7 @@
 # `lift` 该不该保留算子的角度参数（`mean<0,false>` 的 `0` 与 `false`）
 
+**同题页**：`internal/reports/2026-11-29-exit-type-declared-vs-produced.cn.md` —— **同一句红**（`split_of_jvp_of_through_library_backward` / 值 node 7），那页已判「**真缺陷**，落点在同一段 `split` 库代码，`float[...]` 是**秩未知**、不是少轴」。**本页不另立结论**，补的是"为什么秩未知"这一条**机制**；两页若真冲突，**以有实测的那一页为准**，冲突由负责人裁（见末节「与那页的关系」）。
+
 **状态**：等负责人回答（两条路在 ④，本页不替它选）
 
 一件事：`grad`/`vjp` 走的是 jvp 规则加一次切分。规则右边写的是 `mean_axis_stated(dxs, axis, keepdims, shape(xs))`，
@@ -123,3 +125,27 @@ G: N04 [label="tensor:mean_axis_stated", … => value_type: float
 - 读数出处：单跑 `test/plans/feat/compile/stated_extents.plan.toml`，`-Tier fast -Jobs 1`，
   run `20261129_183405_74980_sb07`（基上）、`20261129_183734_35732_43jm`（那 3 行改动之后，结论未变）；
   树 `lane/stdlib-example-reduce-int @ 995101081c`。
+
+## 与那页的关系
+
+同一句红有两页，是因为我写这一页之前没有查到那一页（派工时也没查）——**撞题的责任不在读的人**。
+两页的分工写在这里，免得后来的人把它们读成两个结论。
+
+**(a) 那页判的是「缺陷 + 落点」，本页补的是「为什么秩未知」。** 那页
+（`internal/reports/2026-11-29-exit-type-declared-vs-produced.cn.md`，`lane/order-bearing-terms @ 53c10e9e96`）
+把这条红判成**真缺陷**：`split` 造出的后半图自己声明 `float`、自己交出 `float[...]`，两条都在同一段库代码里；
+并且写明 `float[...]` 是**秩未知**，不是少了一个轴。本页不重复那个判断，只补它的**上游一步**：
+秩为什么未知 —— `meanAxisStatedInfer` 在这次调用上读到 `axis=0 keep=0 ext=0 shape=-1`（三个参数都不是常量），
+而原图里 `mean<0,false>` 的 `0`/`false` 是两张 DATA 常量（②③ 有读数）。**常量是在 `lift` 里变成值的。**
+
+**(b) 实测结论：`splitHalvesWith` 两半的类型是对的。** `[lane-dbg] exit=(float, float) result=float
+tangent=float params=1` —— `(R, Tangent<R>)` 就是 `(float, float)`。所以"秩未知"**不是切分造成的**：
+切分按声明派活，派的是对的；是它拿到的那个切向根节点（`root=6`，`tensor:mean_axis_stated`）已经带了
+`float[...]`。这一条也把本页与"改 `split` 的定型"这个方向分开：那 3 行的改动试过、红没动（③）。
+
+**(c) 口径与裁决。** 本页按负责人的口径写：**不另立结论，补的是一条机制**。所以——
+- 若两页结论一致（那页说缺陷、落点在 `split`；本页说秩未知源自 `lift` 丢常量，两件事不互斥），
+  则**先修 `split` 那一处，`lift` 的常量问题作为第二件事记在这里**；
+- 若两页结论真冲突（例如有人认为"缺陷就在 `lift`，不该由 `split` 兜"），**以有实测的那一页为准**，
+  同题两页的取舍**由负责人裁**，不由本文或那篇自己定。
+- 两页都写清这一条：**同题页存在**是事实，**结论只有一个**也是要求。

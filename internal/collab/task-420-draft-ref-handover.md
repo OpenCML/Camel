@@ -1,5 +1,10 @@
 # 交接：`task-420` 非法 draft 引用已复现，探针未做
 
+> **2026-11-29：本页已被 `internal/collab/task-420-handover.md` 取代。** 两页今天逐字相同
+> （`SHA256 = 58A5E83951EA03E19B983FF5DF36B56A47B72AFB4126A90BC657685978C8CE26`，各 102 行），
+> 取代页是 2026-11-29 那一笔（`bf3fee5a01`），本页是 2026-11-28 那一笔（`436ce86ee9`）。
+> 读进度、接活请看 `task-420-handover.md`；本页内容原样留着，是为了不丢当时的记账。
+
 ## 结论等级（照此记账，别升级）
 
 - **已证**：`Pass 'std::nvm' failed with an internal error: The norm input list of node 29 names draft node 4294967295 … (it holds 61, the reserved empty reference being 42…)` 在 `wip/c4-replay` 基上可复现；同一程序在 `0967afd615` 上不报这条（尖端没有重放循环那套改动）。

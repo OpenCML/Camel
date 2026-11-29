@@ -1875,10 +1875,13 @@ gc_node_ref_t spliceChainAnchor(
 
 /// 5.7's extra constraint, written beside the splice: the chain the call stood in runs
 /// `before -> body -> after`, and *beside* that the body's effect and may-fault nodes are ordered
-/// after the statement written before the call and before the one written after it. An order edge
-/// only orders -- it makes nothing run, and it crosses a function boundary without claiming the
-/// body's statements are statements of the caller's block -- which is why the splice needs it for
-/// a body that carries no chain of its own, and keeps it for one that does.
+/// after the statements written before the call and before the ones written after it. `before`
+/// carries the predecessors the call waited for and the ones that fed it with a value -- an access
+/// among the latter is ordered too, because once the call is gone its data edge is what said it
+/// came first (`orderPreds` at the call site says why). An order edge only orders -- it makes
+/// nothing run, and it crosses a function boundary without claiming the body's statements are
+/// statements of the caller's block -- which is why the splice needs it for a body that carries no
+/// chain of its own, and keeps it for one that does.
 ///
 /// Only the body's nodes in the block the call itself is a statement of are ordered: what the body
 /// does inside a region of its own (the parts of a loop, the arms of a branch) is laid out by that
@@ -2297,6 +2300,16 @@ DraftInlineResult inlineCallableInDraft(
     const std::vector<gc_node_ref_t> callOrderUsers(
         draft.orderUsersOf(funcNodeId).begin(),
         draft.orderUsersOf(funcNodeId).end());
+    // The values the call reads, beside the edges it stands in. A predecessor that feeds the call
+    // is one the body has to wait for, because the call did -- and for an *access* among them that
+    // is not only an input, it is an order: in a `sync` block the chain link is left out where the
+    // statement reads the link's node as a value, and the data edge is then the only thing that
+    // says the read came first (docs/design/effects/edges.cn.md 5.7). Read here, with the other
+    // edges, because replacing the call's uses below is what makes them the body's predecessors
+    // too.
+    const std::vector<gc_node_ref_t> callValuePreds(
+        draft.normInputsOf(funcNodeId).begin(),
+        draft.normInputsOf(funcNodeId).end());
 
     // The body goes in a region of its own, inside the region of the call: where the code
     // came from stays recorded after the call is gone. The body of an arm of a branch is the
@@ -2800,6 +2813,20 @@ DraftInlineResult inlineCallableInDraft(
     // same order for a body whose statements it reaches; this edge is what orders a body that
     // carries no chain of its own, and it is what survives when the chain's edges change kind.
     std::vector<gc_node_ref_t> orderPreds = ctrlPreds;
+    // A predecessor that feeds the call with an ordinary value orders the body too. Without it, a
+    // read the body's write has to follow keeps no edge against that write once the call is gone,
+    // and the commit refuses a program that was legal before the splice: the check asks for a path
+    // between two accesses to one resource of one region (camel/runtime/resources.cpp,
+    // `orderIncomplete`), and the data edge the read stood in was the path. Only the predecessors
+    // that hold an access or an effect are taken -- `splicedBodyNeedsOrder` is the predicate an
+    // order edge may sit on at all (4.6), so a constant or a computed value in front of the call
+    // orders nothing by being named here.
+    for (gc_node_ref_t pred : callValuePreds) {
+        if (std::ranges::find(orderPreds, pred) == orderPreds.end() &&
+            splicedBodyNeedsOrder(transaction, pred)) {
+            orderPreds.push_back(pred);
+        }
+    }
     for (gc_node_ref_t pred : callOrderInputs) {
         if (std::ranges::find(orderPreds, pred) == orderPreds.end()) {
             orderPreds.push_back(pred);

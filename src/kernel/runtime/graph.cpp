@@ -932,9 +932,15 @@ void validateRuntimeGraphPayloadImpl(const GCGraph *graph) {
             // (src/stdlib/std/cxx/opt/generic/generic.cpp, the dead-gate branch: no reader, and it
             // waited on something). A fault-injection pass that stripped both the control input and
             // the sync predecessor of the first gate committed and ran with no error, and that gate
-            // was gone afterwards (2 gates before it, 1 after). If this ever fires, either
-            // `dceDraft` stopped removing such a gate or the builder started writing one that
-            // nothing waits on.
+            // was gone afterwards (2 gates before it, 1 after). The other way a gate is left
+            // without a wait is a pass that erases the writes a region's GATE read (design
+            // principles 3.1: the region GATE is `[the value, the writes...]`, so erasing them all
+            // can empty the gate); that one the commit's own dissolve takes before this check sees
+            // it, gate with no wait and gate with no value input alike
+            // (src/kernel/runtime/draft.cpp, `dissolveUnorderedGates`; the `drop` row of
+            // test/plans/feat/opt/inline_use.plan.toml is the case that found it). If this ever
+            // fires, one of those two removals stopped working or the builder started writing a
+            // gate that nothing waits on.
             if (!hasWaitEdge && !isSyncStatement && !holdsReads) {
                 throw std::runtime_error(
                     std::format(

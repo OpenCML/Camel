@@ -128,7 +128,7 @@ func reach() => int {
     let b = second
     return 0
 }
-func main() => int sync {
+func main() sync {
     println(match firstType(graphNamed('first')) {
         case null => false
         case p => match firstType(graphNamed('second')) {

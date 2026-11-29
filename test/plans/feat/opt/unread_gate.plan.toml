@@ -42,6 +42,9 @@ verify_script = '''
  const g=JSON.parse(input.normalized.stdout).graphs.find(g=>g.name==='main');
  const gates=g.nodes.filter(n=>n.kind==='GATE');
  assert(gates.some(n=>n.id===g.exit),'the caller return anchor is missing');
+   // Measured today: 1 chain GATE (2 GATE nodes, the exit and one chain gate) -- the railing that
+   // keeps the every below from judging an empty set. A change in that count is this entry going red.
+   assert(gates.filter(n=>n.id!==g.exit).length>0,'unread_gate.cml: this graph no longer has a chain GATE, so the entry below would judge nothing');
  assert(gates.filter(n=>n.id!==g.exit).every(n=>g.edges.some(e=>e.source===n.id&&e.kind==='normal')),'a gate no value reads survived');
  assert(g.nodes.filter(n=>n.label===':io/println').length===8,'effect lost');
 }
@@ -57,6 +60,9 @@ verify_script = '''
  const g=JSON.parse(input.normalized.stdout).graphs.find(g=>g.name==='main');
  const gates=g.nodes.filter(n=>n.kind==='GATE');
  assert(gates.some(n=>n.id===g.exit),'the caller return anchor is missing');
+   // Measured today: 1 chain GATE (2 GATE nodes, the exit and one chain gate) -- the railing that
+   // keeps the every below from judging an empty set. A change in that count is this entry going red.
+   assert(gates.filter(n=>n.id!==g.exit).length>0,'unread_gate.cml: this graph no longer has a chain GATE, so the entry below would judge nothing');
  assert(gates.filter(n=>n.id!==g.exit).every(n=>g.edges.some(e=>e.source===n.id&&e.kind==='normal')),'a gate no value reads survived');
  assert(g.nodes.filter(n=>n.label===':io/println').length===8,'effect lost');
 }
@@ -72,6 +78,9 @@ verify_script = '''
  const g=JSON.parse(input.normalized.stdout).graphs.find(g=>g.name==='main');
  const gates=g.nodes.filter(n=>n.kind==='GATE');
  assert(gates.some(n=>n.id===g.exit),'the caller return anchor is missing');
+   // Measured today: 1 chain GATE (2 GATE nodes, the exit and one chain gate) -- the railing that
+   // keeps the every below from judging an empty set. A change in that count is this entry going red.
+   assert(gates.filter(n=>n.id!==g.exit).length>0,'unread_gate.cml: this graph no longer has a chain GATE, so the entry below would judge nothing');
  assert(gates.filter(n=>n.id!==g.exit).every(n=>g.edges.some(e=>e.source===n.id&&e.kind==='normal')),'a gate no value reads survived');
  assert(g.nodes.filter(n=>n.label===':io/println').length===8,'effect lost');
 }
@@ -87,6 +96,9 @@ verify_script = '''
  const g=JSON.parse(input.normalized.stdout).graphs.find(g=>g.name==='main');
  const gates=g.nodes.filter(n=>n.kind==='GATE');
  assert(gates.some(n=>n.id===g.exit),'the caller return anchor is missing');
+   // Measured today: 1 chain GATE (2 GATE nodes, the exit and one chain gate) -- the railing that
+   // keeps the every below from judging an empty set. A change in that count is this entry going red.
+   assert(gates.filter(n=>n.id!==g.exit).length>0,'unread_gate.cml: this graph no longer has a chain GATE, so the entry below would judge nothing');
  assert(gates.filter(n=>n.id!==g.exit).every(n=>g.edges.some(e=>e.source===n.id&&e.kind==='normal')),'a gate no value reads survived');
  assert(g.nodes.filter(n=>n.label===':io/println').length===8,'effect lost');
 }
