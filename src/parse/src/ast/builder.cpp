@@ -10,14 +10,33 @@
 namespace camel::parse::ast {
 
 // The build in progress, defined here once for every unit (builder_internal.h declares them).
-thread_local camel::source::source_context_ptr_t g_sourceContext = nullptr;
-thread_local camel::source::source_file_id_t g_sourceFileId = camel::source::kInvalidSourceFileId;
-thread_local std::shared_ptr<NodeArena> g_arena             = nullptr;
+thread_local camel::source::SourceContext *g_sourceContext = nullptr;
+thread_local camel::source::source_file_id_t g_sourceFileId =
+    camel::source::kInvalidSourceFileId;
+thread_local const std::shared_ptr<NodeArena> *g_arena = nullptr;
 
-// The arena of one build: the nodes of the tree being built live in it, and it goes away after.
-struct ArenaScope {
-    std::shared_ptr<NodeArena> previous = std::exchange(g_arena, std::make_shared<NodeArena>());
-    ~ArenaScope() { g_arena = std::move(previous); }
+// One build: the arena the nodes of the tree being built live in (it goes away after, with the
+// last node), the tables its origins are made in and the file they point into. The state of the
+// build it was opened inside, if any, is put back when it ends.
+struct BuildScope {
+    BuildScope(camel::source::SourceContext *context, camel::source::source_file_id_t file)
+        : previousContext(std::exchange(g_sourceContext, context)),
+          previousFile(std::exchange(g_sourceFileId, file)),
+          previousArena(std::exchange(g_arena, &arena)) {}
+    ~BuildScope() {
+        g_arena         = previousArena;
+        g_sourceFileId  = previousFile;
+        g_sourceContext = previousContext;
+    }
+    BuildScope(const BuildScope &)            = delete;
+    BuildScope &operator=(const BuildScope &) = delete;
+
+    std::shared_ptr<NodeArena> arena = std::make_shared<NodeArena>();
+
+  private:
+    camel::source::SourceContext *previousContext;
+    camel::source::source_file_id_t previousFile;
+    const std::shared_ptr<NodeArena> *previousArena;
 };
 
 } // namespace camel::parse::ast
@@ -112,9 +131,7 @@ camel::core::sem::PermissionMask Builder::programPermissionOf(std::string_view n
 
 Value Builder::visitProgram(cst::Program context) {
     ENTER("Program");
-    g_sourceContext = sourceContext_;
-    g_sourceFileId  = sourceFileId_;
-    const ArenaScope arena;
+    const BuildScope build(sourceContext_.get(), sourceFileId_);
     // Every node of the tree gets a span and an origin, and there are about as many nodes as the
     // syntax tree has: the tables are given the room at once instead of doubling their way up.
     if (sourceContext_) {
