@@ -265,11 +265,11 @@ class SourceContext {
 
     /// A span of `fileId` from byte offset `startOffset` to `endOffset` (half-open).
     span_id_t createSpan(source_file_id_t fileId, size_t startOffset, size_t endOffset);
-    /// Announces about `count` spans and origins to come (the AST of a file has one of each per
-    /// node): the tables grow once instead of doubling their way up.
-    void reserveOrigins(size_t count) {
-        spans_.reserve(count);
-        origins_.reserve(count);
+    /// Announces `spans` spans and `origins` origins to come, on top of those there are: the
+    /// tables grow once instead of doubling their way up, and the ones already made stay put.
+    void reserveOrigins(size_t spans, size_t origins) {
+        spans_.reserve(spans);
+        origins_.reserve(origins);
     }
 
     origin_id_t createOrigin(

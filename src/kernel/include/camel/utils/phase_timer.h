@@ -49,6 +49,11 @@ void end();
 /// the flag itself cannot be read from another binary. Scopes are coarse; the call is cheap.
 bool enabled();
 
+/// Whether the counters will be read: a report was asked for (`enable`), not only recording
+/// (`enableRecording`). Work that exists only to produce a counter, such as walking a tree to
+/// count its nodes, is done under this and not under enabled().
+bool counting();
+
 /// Starts recording; the report goes to `path` (`-`: standard error) when report() is called.
 /// The time origin of the report is this call. Calling it again only replaces the path.
 void enable(const std::string &path);
@@ -90,7 +95,8 @@ void open(std::string_view name, std::string_view detail = {});
 void closeOpen();
 
 /// Adds `value` to the counter `name` of the report (object counts: "gct.nodes", ...). The
-/// counters are for quantities that are free to obtain or are only computed under enabled().
+/// counters are for quantities that are free to obtain or are only computed under counting().
+/// Ignored when nothing will read them.
 void count(std::string_view name, uint64_t value);
 
 /// Writes the report and stops recording. Phases still open are closed first. No-op when off.
