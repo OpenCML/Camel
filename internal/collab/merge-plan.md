@@ -279,3 +279,11 @@ origin/integration   22aa42ad27   （陈旧快照：整机断网，读数建在�
 **更正（04:10，`D-1130-039`，两处）**：
 1. **`dm/startup` 不用换底**。落后 207 笔 ≠ 冲突：决策者用 `git merge-tree` 实测它在当前 integration 上**干净无冲突**；`merge-batch` 本来就是**合并**而不是变基 ⇒ **照原位置合**。上一节“behind > 100 必须先换底”对**决策者的枝**不再作为合并前提；**换底纪律只约束车道枝**（交回前/落后过百/暂停/恢复四处），不约束合批。**判据改为：以 `merge-tree` 的 exit 为准——exit 0 就按原位合，exit≠0 才看冲突文件。**
 2. **`dm/atomic-block` 不是不存在**，是在决策者的子代理手上**未推**；`dm/access-atomic`（`6a69a1856a`）**继续排在它后面**，位置不动。等它推出来再合。
+
+## 12. 宿主工作树清场账（05:20，`lane-witness` 全量清点，93 棵）
+
+**判法**：`git worktree list --porcelain` 取全集；对每个 `refs/heads/<br>` 跑 `merge-base --is-ancestor`；再对每棵树取 `status --porcelain -uall` 行数。**只给清单，未 remove、未删枝、未 prune。**
+- **可摘 12**（枝已合 + 干净）：`baseline-reds`、`dap-entry-value`、`diag-recipe`、`effect-facts-cut-2`、`fact-value`、`gate-wait`、`kinds-oper`、`mean-axis-tangent`、`op-names`、`region-roots`、`stale-rows`、`timeit-iter`；另 `promo2` 挂 `integration` 本身，**特例，未动**。
+- **不可摘**：带未提交 7 棵（`export-exit-code` 28、`ssa-residue2` 11、`dap-fusion` 6、`stdlib-reds` 4、`inline-use-gate` 2、`witness` 2、`coord` 1）+ 枝未合且干净 24 棵（等交回后摘）。
+- **可疑 49**：`Camel-wt` 下 detached 17 棵（15 棵无枝名、须创建者说钉在哪个 sha；`merge-seat-1`/`merge-seat-2` **永远不可摘**）；`D:/Temp/**` 32 棵（含 `camel-gate-state/promotion/*`，**属晋级系统，问主人**）。
+- 判词：**清场不是删东西，是先把“能删”变成一张能指名的表**；带未提交的树摘之前必须车道先交回。
