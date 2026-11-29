@@ -56,7 +56,14 @@
  *      (on the same back ends) instead and writes `scope=whole` (and keeps the summary a promotion may
  *      reuse). A batch that changes no path the build, a plan or the test machinery reads is not read
  *      and leaves no record; the hook does not ask for one either.
- *   6. With --push, the result is pushed to integration.
+ *   6. With --push, the result is pushed to integration. When the push is refused because integration
+ *      moved during the build and the reading, the tool fetches it. If every commit that arrived
+ *      touches no path the build, the cases or the machinery read (`scripts/lib/reading-scope.mjs`),
+ *      it merges the new tip into the batch result (one merge with a `Lane-Reading` trailer, the build
+ *      and reading records carried over), checks that the arrivals' generated files regenerate
+ *      identical, and pushes without reading again, saying how many commits it re-merged over. This
+ *      happens at most twice per run. An arrival that reaches the build, the cases or the machinery,
+ *      or one that does not merge cleanly, ends the run as a refused push (exit 3), nothing pushed.
  *
  * What lanes do to each other beyond the plans a batch touches is not this tool's question. The
  * promotion measures the tip with the full fast layer on every back end and compares it with the previous promotion.
@@ -115,6 +122,9 @@ import path from 'node:path'
 import { fetchedSince } from './lib/fetched.mjs'
 import { reachesBuild, reachesCases, reachesMachinery } from './lib/reading-scope.mjs'
 import { runLimitedSync } from './lib/job.mjs'
+
+// How many times a refused push is answered by merging the batch over what arrived meanwhile.
+const MAX_REMERGES = 2
 
 const DEFAULT_BUILD =
     'pwsh -NoProfile -File "{seat}/internal/tools/camel-remote.ps1" -Path "{seat}" -Jobs 16 -TokenClass funnel'
@@ -910,14 +920,18 @@ function main() {
         // carried to it, saying where they were taken. An arrival the build reads means the reading is
         // of a tree that is not the one integration would hold, so the batch stops there.
         const common = path.resolve(seat, git(['rev-parse', '--git-common-dir']).out)
-        for (let attempt = 1; ; attempt++) {
+        let remerges = 0
+        let pushedOnto = ''
+        for (;;) {
             const run = spawnSync('git', ['-C', seat, 'push', args.remote, `HEAD:refs/heads/${args.integration}`], { encoding: 'utf8' })
             process.stdout.write(`${run.stdout || ''}${run.stderr || ''}`)
             pushCode = run.status ?? -1
             pushed = pushCode === 0
-            if (pushed || attempt >= 5) break
+            if (pushed || remerges >= MAX_REMERGES) break
             if (git(['fetch', '--quiet', args.remote, args.integration], { allowFailure: true }).code !== 0) break
             const arrived = git(['rev-parse', 'FETCH_HEAD']).out
+            // A refusal by the hook leaves integration where it was; merging again would change nothing.
+            if (arrived === pushedOnto) break
             const since = git(['merge-base', tip, arrived], { allowFailure: true }).out
             if (!since) break
             const files = git(['diff', '--name-only', since, arrived]).out.split('\n').filter(Boolean)
@@ -925,7 +939,10 @@ function main() {
                 process.stdout.write(`merge-batch: integration moved to ${arrived.slice(0, 12)} with a change a reading depends on; run the batch again from the new tip\n`)
                 break
             }
-            process.stdout.write(`merge-batch: integration moved to ${arrived.slice(0, 12)} with ${files.length} file(s) no reading depends on; merging the batch onto it and pushing again\n`)
+            const count = git(['rev-list', '--count', `${since}..${arrived}`]).out
+            process.stdout.write(`merge-batch: integration moved to ${arrived.slice(0, 12)}; re-merging over ${count} commit(s) that touch no build input (${files.length} file(s)), and pushing without reading again\n`)
+            remerges++
+            pushedOnto = arrived
             git(['checkout', '--quiet', '--detach', arrived])
             const lanes = merged.map((one) => one.lane.branch).join(', ')
             const merge = git(
@@ -938,6 +955,16 @@ function main() {
                 break
             }
             const landed = head()
+            // A generated file the arrivals touched must come out of its own command exactly as it stands.
+            const stale = generated.filter((one) => files.includes(one.file)).filter((one) => {
+                const done = spawnSync(one.regenerate, { cwd: seat, shell: true, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 })
+                return done.status !== 0 || git(['status', '--porcelain', '--', one.file]).out !== ''
+            })
+            if (stale.length > 0) {
+                git(['checkout', '--quiet', '--force', '--detach', tip])
+                process.stdout.write(`merge-batch: ${stale.map((one) => one.file).join(', ')} does not regenerate identical on the merge onto ${arrived.slice(0, 12)}; run the batch again from the new tip\n`)
+                break
+            }
             const landedFiles = git(['diff', '--name-only', tip, landed]).out.split('\n').filter(Boolean)
             if (reachesBuild(landedFiles) || reachesMachinery(landedFiles) || reachesCases(landedFiles)) {
                 process.stdout.write(`merge-batch: the merge onto ${arrived.slice(0, 12)} differs from the batch in a file the build reads; run the batch again from the new tip\n`)

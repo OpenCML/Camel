@@ -556,7 +556,7 @@ check(
     'a page that arrives while the batch is read: the batch is merged onto the new tip, the hook takes it, and it lands',
     docsArrive.status === 0 &&
         /pushed\s+yes/.test(docsArrive.out) &&
-        docsArrive.out.includes('no reading depends on; merging the batch onto it') &&
+        /re-merging over 1 commit\(s\) that touch no build input/.test(docsArrive.out) &&
         git(readRemote, ['log', '-1', '--format=%(trailers:key=Lane-Reading,valueonly)', 'integration']).trim().startsWith('built and read at') &&
         git(readRemote, ['cat-file', '-e', `${docsTip}:internal/page.md`]) === '' &&
         git(readRemote, ['cat-file', '-e', `${docsTip}:src/second.cpp`]) === '',
@@ -582,6 +582,18 @@ check(
         sourceArrive.out.includes('with a change a reading depends on; run the batch again from the new tip') &&
         !git(readRemote, ['log', '--format=%s', `${sourceBefore}..integration`]).includes('lane/source-arrives'),
     sourceArrive.out,
+);
+
+// A page that arrives meanwhile and conflicts with the batch's own change to it is refused, not forced.
+laneFrom('lane/conflict', 'internal/contested.md', 'the batch side\n');
+const conflictBefore = remoteTip();
+const conflictArrive = runArrival('lane/conflict', 'internal/contested.md');
+check(
+    'a page that arrives meanwhile and conflicts with the batch: the push is refused and nothing of the batch lands',
+    conflictArrive.status === 3 &&
+        conflictArrive.out.includes('the batch does not merge onto') &&
+        !git(readRemote, ['log', '--format=%s', `${conflictBefore}..integration`]).includes('lane/conflict'),
+    conflictArrive.out,
 );
 
 // A batch that changes cases and no path the build reads is read through the plans the selector maps
