@@ -552,3 +552,19 @@ PROBE-ATTR ref=5 draft=7 kind=6 count=0 fallback=0
 | 我写属性的地方 | **不在这个程序的路径上** | `src/compile/src/gir/builder_control.cpp:4891`（`buildCollectedLoop`），唯一调用点 `:3008` |
 | `std::gir` 的读者 | **不是** `GraphVizDumpPass::apply` | `src/stdlib/std/gir/dot/graphviz.cpp:965`（已探，0 行）；真读者 `dumpCompactRuntimeGraph` `:955`（未探） |
 | `values.cml:30` 的 LOOP 由谁建 | **还未找到** | 从 `visitEachNode`（`builder_control.cpp` 起 `:2900` 前后）的非回落出口读起 |
+
+### 探针放进真读者 `dumpCompactRuntimeGraph`：还是 0 行（第五次无信号）
+
+在 `src/stdlib/std/gir/dot/graphviz.cpp:955` `dumpCompactRuntimeGraph` 第一行遍历 `graph->node(ref)`，
+对 `kind==Loop||Each` 打 `PROBE-READ3 graph ref kind count names`：**零行**。
+
+但同一次运行里，`test::region_effects` **打出了** `REGION-FX kg=EACH`/`kg=LOOP`，而它读的也是
+节点 kind（`src/stdlib/test/region_effects.cpp:54`：`os << "REGION-FX kg=" << kindName(node->kind)`）。
+⇒ **`values.cml --comprehension each` 的图里确实有 kind 15/16 的节点**，只是
+`region_effects` 之后（或另一份 `Program`）我探的那些地方拿到的图里没有。这是关键新线索：
+**探针要放到 `region_effects.cpp:54` 那处**（最早读到 EACH/LOOP 的地方），一次就能同时给
+"kind 出现"与"属性条数"两个数——这是下一步唯一该做的探针。
+
+五种探针零信号的汇总：P0 编码器、P1 发布、P2 图→草稿、P3 克隆、P4 定义重造（前三者各 176 行无
+15/16）；`apply`（读者别的类）、`dumpCompactRuntimeGraph`（真读者）也都 0 行。**结论只有一条：
+"没有属性"到目前为止一次都不是关于回落的陈述。**
