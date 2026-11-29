@@ -5,7 +5,7 @@
 > 这一页由 `node scripts/check-doc-links.mjs --questions-index --write` 从目录生成，不要手改：
 > 规矩在 `internal/reviews/` 的裁定里，落没落地看代码和提交，不看这张表。
 
-## 现在在等作者：33 页
+## 现在在等作者：35 页
 
 | 页 | 问什么 |
 | --- | --- |
@@ -41,7 +41,9 @@
 | [`2026-11-29-is-a-borrowed-frame-a-root-of-the-thread-that-mutates-it`](2026-11-29-is-a-borrowed-frame-a-root-of-the-thread-that-mutates-it.cn.md) | 问作者：一个被借给别的线程运行的帧，是"池所属那个线程的根"还是"正在改它的那个线程的根" |
 | [`2026-11-29-is-a-transpose-member-only-for-homogeneous-bodies`](2026-11-29-is-a-transpose-member-only-for-homogeneous-bodies.cn.md) | 转置成员只对「对所读参数齐次」的体函数存在吗？ |
 | [`2026-11-29-is-an-undetermined-exit-a-void-exit`](2026-11-29-is-an-undetermined-exit-a-void-exit.cn.md) | 「exit 尚未确定」该不该按 void 读？——同一个助手 15 处调用里，判「丢弃了值」的两处口径不同 |
+| [`2026-11-29-is-inline-three-parameters-or-two`](2026-11-29-is-inline-three-parameters-or-two.md) | `inline` 是三个参数还是两个？—— 用例逐字照抄设计页的三参写法，引擎只有两参 |
 | [`2026-11-29-may-a-canonical-document-compare-type-numbers`](2026-11-29-may-a-canonical-document-compare-type-numbers.cn.md) | canonical 文档里该不该比「类型号」 |
+| [`2026-11-29-must-a-loop-over-a-constant-range-be-refused-under-jvp`](2026-11-29-must-a-loop-over-a-constant-range-be-refused-under-jvp.cn.md) | 常量范围的 `for` 在 `jvp` 下该被拒绝吗？ |
 
 ## 生成器不会删的行：260 行（页已不在 `questions/` 里）
 

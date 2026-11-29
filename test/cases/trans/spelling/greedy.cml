@@ -26,7 +26,7 @@
  */
 
 import { all, sort_by } from array
-import { Graph, Node, commit, constant, creation_id, graphs_of, inputs, is_constant, nodes, op, op_name, open, replace, type_name, type_of } from graph
+import { Graph, Node, commit, constant, creation_id, graphs, graphs_of, inputs, is_constant, nodes, op, op_name, open, replace, type_name, type_of } from graph
 import { is_function } from types
 
 // ---- reading a node as the key of a comparison ----
