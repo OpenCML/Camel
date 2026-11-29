@@ -509,7 +509,7 @@ timeout_ms = 20000
 # readings above are about a number, whose zero is the constant `0.0`, and an array's is an array of
 # zeros whose shape is the parameter's. That shape is what the two halves of the answer wear, and
 # both of them were wrong in the same place (`buildTransposeMember`'s answer section,
-# modules/transforms/transpose.cpp):
+# src/stdlib/transforms/transpose/rules.cpp):
 #
 #   * the member built the zero with the operator name `:tangent/zeros_arr` written in the source.
 #     The array code is shared by two kinds whose zeros are different operators -- a numeric array's
@@ -2448,7 +2448,7 @@ timeout_ms = 20000
 # (`internal/reviews/2026-11-03-when-the-tangent-recomputes-a-value-what-does-split-carry.cn.md`).
 [[tests]]
 name = "exp_gradient_through_the_engine"
-desc = "The gradient of `sum(exp(x))` through the engine's own rule (`expVjp`, `modules/tensor/ops/__elementwise_ops.cpp`, registered by `setVjp(defs, `"exp`", ...)`), both components written out: `[2.718281828459045, 7.38905609893065]` on `[1.0, 2.0]`. Both components are the criterion: a `exp_t` written as `ct` answers `[1.0, 1.0]` and one written as `ct * x` answers `[1.0, 2.0]`, so the pair separates the three laws without a tolerance, while a single component or an aggregate would not. This is the number the library's rules reproduce in the neighbouring case."
+desc = "The gradient of `sum(exp(x))` through the engine's own rule (`expVjp`, `src/stdlib/tensor/ops/elementwise_ops.cpp`, registered by `setVjp(defs, `"exp`", ...)`), both components written out: `[2.718281828459045, 7.38905609893065]` on `[1.0, 2.0]`. Both components are the criterion: a `exp_t` written as `ct` answers `[1.0, 1.0]` and one written as `ct * x` answers `[1.0, 2.0]`, so the pair separates the three laws without a tolerance, while a single component or an aggregate would not. This is the number the library's rules reproduce in the neighbouring case."
 kind = "behavior"
 case = "../../../cases/compile/transforms/exp_gradient_through_the_engine.cml"
 args = ["${case}", "${backend}"]

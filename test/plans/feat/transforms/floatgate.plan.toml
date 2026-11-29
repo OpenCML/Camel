@@ -4,7 +4,7 @@
 # it requires a result whose *tangent space* is a width the walk can add
 # (`modules/transforms/transpose/signature.cpp#transposeSignature`, `transpose/cotangent.cpp#hasResultCotangent`). That is what lets the five cases here
 # reach a law at all. The readings they pin are the other half of that change: the places inside
-# `modules/transforms/transpose.cpp` that were written as `Type::Float64()` because, behind a gate
+# `src/stdlib/transforms/transpose/rules.cpp` that were written as `Type::Float64()` because, behind a gate
 # that only admitted `float`, a `float` was the true answer.
 #
 # Each case names the line it holds, and each number below was derived by hand from the derivative
