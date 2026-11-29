@@ -128,8 +128,20 @@ async function pool(items, width, worker) {
 // are `128 bytes, over max_literal_bytes (64)` and its siblings.
 function reasonOf(text) {
     const match = text.match(/error\[[^\]]*(CmlUnsupportedConstruct|CmlBigConstant)\]:\s*(.+)/)
-    if (match === null) return 'unclassified'
-    return match[2]
+    // The same diagnostic is written two ways, and which one a program meets is the renderer's
+    // choice, not this tool's: `error[CmlUnsupportedConstruct]: <reason>` and the text a program
+    // actually sees, `…: [Error]: <reason> (name=SemanticDiag::CmlUnsupportedConstruct, code=…)`.
+    // Reading only the first marked every refusal of the second kind `unclassified` (measured
+    // 2026-11-29: 2224 refusals, `families=1`), which is a reading of this tool and not of the
+    // printer. The second branch is added beside the first, so a reason the first one already
+    // classified keeps its family; the reason itself is the first line, the rest of the rendered
+    // message being the sentence every refusal of the printer carries.
+    const rendered =
+        match === null
+            ? text.match(/\[Error\]:\s*([^\n]*?)\s*\(name=SemanticDiag::(?:CmlUnsupportedConstruct|CmlBigConstant)\b/)
+            : null
+    if (match === null && rendered === null) return 'unclassified'
+    return (match === null ? rendered[1] : match[2])
         .replace(/std::cml cannot print [^']*?: /, 'std::cml cannot print <graph>: ')
         .replace(/'[^']*'/g, "'<name>'")
         .replace(/`[^`]*`/g, '`<name>`')
