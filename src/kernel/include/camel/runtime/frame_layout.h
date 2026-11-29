@@ -58,12 +58,33 @@ struct FrameLayout {
     std::string name;
     /// True once the frame layout is final (`GCGraph::hasFrameLayout()`).
     bool finalized = false;
+    /// **RULE, one rule for both records below: a borrow is declared below its own owner, and both
+    /// borrows are declared below both owners**, because members die in reverse order of
+    /// declaration. The engine state and the execution plan are independent of each other --
+    /// neither is read while the other is being freed -- so this is the one shape that satisfies
+    /// both records and keeps a later field from being added between a borrow and its owner. The
+    /// execution plan of this version. `execPlanOwner` is the fact store's share, kept here so that
+    /// a call site which borrows the plan needs no count of its own; `execPlan` is that borrow, and
+    /// it is the one a call site reads. The record is the version's own -- made with the graph
+    /// (`graph.cpp`), freed in `~GCGraph`, never moved by a collection -- so the share is taken
+    /// once per version, on the first ask, and every frame of that version borrows it
+    /// (docs/technical/23_gc_runtime_lifetime.md: the layout is "freed with the graph";
+    /// docs/technical/22_gcgraph_native_layout.md: "released with the graph", and "only the graph's
+    /// frames refer to it").
+    ///
+    /// The type is `const void` because this header must not include `camel/runtime/exec_plan.h`
+    /// (that header includes `camel/runtime/graph.h`, which includes this one): the only code that
+    /// casts it back is `execPlanAtVersion` in `src/stdlib/std/exec/exec_plan.cpp`, and what it
+    /// casts to is `const ExecPlan`, never anything else.
+    mutable std::shared_ptr<const void> execPlanOwner;
     /// The bytecode engine's own state about this version -- where its bytecode starts, how long it
     /// is, the JIT entry it made, and the lease that keeps its bytecode range: made on the version's
     /// first compile and freed with this record, so a version that dies takes its state, its range
     /// and its JIT entry with it. `void` is the header layering, not an arbitrary type: the only
     /// code that fills this is the bytecode engine's own, and it is the only code that casts it back.
     mutable std::shared_ptr<void> engineStateOwner;
+    /// The borrow a call site reads: null until the first ask filled the owner beside it.
+    mutable std::atomic<const void *> execPlan{nullptr};
     /// The borrow the engine reads: null until the first compile filled the owner beside it.
     ///
     /// **RULE, and it is checked by reading this file rather than by the compiler: `engineState` is
