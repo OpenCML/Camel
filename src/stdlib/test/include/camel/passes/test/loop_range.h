@@ -8,12 +8,21 @@
  * 210b42cc9 -- after the loop's piece, between the last of the loop's nodes and the LOOP node --
  * which is the order that ran a loop table it should have stopped:
  *
- *   test::break_loop_range: graph 'main': the wait 4 and the 3 nodes it is laid out with stand at
- *   15 again, after the loop's piece and before the LOOP node 52 at 19
+ *   test::break_loop_range: graph 'main': the wait the loop carries is put back after the loop's
+ *   piece, and the tables of that order must refuse the loop
  *
  * `test::interleave_loop_range` gives the two loops of one graph an order that interleaves them: a
  * node of the second loop's range is moved into the middle of the first's, so the first loop's
- * range has a node of another loop in it.
+ * range has a node of another loop in it:
+ *
+ *   test::interleave_loop_range: graph 'f8': a node of one loop is put inside the other loop's
+ *   range, so neither loop's nodes are one range any more
+ *
+ * The two lines say which graph and which violation, and no coordinate: the numbers a particular
+ * layout gives (the wait's id, how many nodes it is laid out with, the positions and the LOOP node's
+ * id) are the layout of the moment, and a case that pins them goes red when the layout moves while
+ * the refusal still fires. The check's own message names the loop it refused (`loop #N`) and what is
+ * not one range.
  *
  * Both orders are refused by the check, which names the loop and the node standing in it. What the
  * check must not refuse is a loop whose own nodes are one range with the condition inside it: that
