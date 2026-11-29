@@ -5,7 +5,7 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：335 页（`<日期>-<主题>.cn.md`）
+## 索引：336 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
@@ -64,6 +64,7 @@
 | 2026-11-29 | [`2026-11-29-red-table-four-more-2.cn`](2026-11-29-red-table-four-more-2.cn.md) — 红表剩余面·第二批：四条 |
 | 2026-11-29 | [`2026-11-29-red-table-four-more.cn`](2026-11-29-red-table-four-more.cn.md) — 红表剩余面：四条（一批） |
 | 2026-11-29 | [`2026-11-29-red-triage-26959749c4.cn`](2026-11-29-red-triage-26959749c4.cn.md) — 120 条红的分诊：`26959749c4`（只读） |
+| 2026-11-29 | [`2026-11-29-refactor-handover.cn`](2026-11-29-refactor-handover.cn.md) — 重构交接清单（`D-1129-032`） |
 | 2026-11-29 | [`2026-11-29-same-graph-two-gaps-and-the-exit-type.cn`](2026-11-29-same-graph-two-gaps-and-the-exit-type.cn.md) — `same_graph` 的两处缺口，与一条出口类型的实测 |
 | 2026-11-29 | [`2026-11-29-should-a-plan-wide-cuda-free-device-gate-hide-five-tests-that-need-no-card.cn`](2026-11-29-should-a-plan-wide-cuda-free-device-gate-hide-five-tests-that-need-no-card.cn.md) — 计划级的 `cuda_free_device` 该不该把 5 条不需要卡的用例一起挡住 |
 | 2026-11-29 | [`2026-11-29-should-every-known-red-carry-what-ends-it-thirteen-do-not.cn`](2026-11-29-should-every-known-red-carry-what-ends-it-thirteen-do-not.cn.md) — 每一条 known red 该不该带"什么结束它"——这 13 条一条也没有 |
