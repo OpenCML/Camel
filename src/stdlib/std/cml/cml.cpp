@@ -931,6 +931,14 @@ class CmlPrinter {
         case TypeCode::Complex64:
         case TypeCode::Complex128:
             return;
+        case TypeCode::Never:
+            // `never` is a type the source writes (`func boom() => never`, and the corpus'
+            // `consistency/fail_never/fail_no_message.cml` does), so a signature that names it is
+            // an ordinary rendering of what the declaration says. It is auxiliary (`base.h`, the
+            // entry for `Never`): no value has it, and a function whose body ends in `exit` or
+            // `fail` has it as the type of an exit that gives nothing, which is what the
+            // declaration says rather than a construct the printer would have to invent.
+            return;
         case TypeCode::Array: {
             const auto *array = static_cast<const ArrayType *>(type);
             checkType(array->elemType(), "an array element");
@@ -947,10 +955,21 @@ class CmlPrinter {
                 checkType(tuple->typeAt(0), "the payload of a nullable value");
                 return;
             }
-            if (tuple->isTagged() || tuple->isCell()) {
-                fail(
-                    camel::runtime::kInvalidNodeRef,
-                    std::format("{} is a tagged or a cell tuple", where));
+            // `T!` is written by the same sentence that writes `T?` (design principles 3.9, and
+            // `text.cpp#tupleParts` spells it `payload` + `!`), so a fallible type is a type the
+            // printer can name for the same reason a nullable one is: the source states it where
+            // the value's type is written (`func safe_div(a: int, b: int) => int!` is in the
+            // corpus), and naming it loses nothing the position did not already say. What a value
+            // of one holds is the payload and its tag, and the tag is the branch the value came
+            // from, which is printed where the value is made.
+            if (tuple->isTagged()) {
+                checkType(tuple->typeAt(0), "the payload of a fallible value");
+                return;
+            }
+            // A cell tuple has no source form: the printer would have to invent a spelling for
+            // it, which is a language decision and not the printer's. It keeps the refusal.
+            if (tuple->isCell()) {
+                fail(camel::runtime::kInvalidNodeRef, std::format("{} is a cell tuple", where));
             }
             for (size_t i = 0; i < tuple->size(); ++i) {
                 checkType(tuple->typeAt(i), "a tuple element");
@@ -4876,7 +4895,19 @@ class CmlPrinter {
             signature += param + ": " + writtenTypeText(type->normTypeAt(i));
         }
         signature += ")";
-        if (type->hasExitType()) {
+        // `main`'s value is a function's value either way (design principles 9.8): the declaration
+        // decides only whether the driver writes it out, so a copy that declares one prints a line
+        // the origin did not. `linear.cml`'s tail `println` returns its first argument, and the
+        // printed program printed that value a second time (`feat/trans/cml`: `print_and_recompile`
+        // fails its `original_run == printed_run`, and `print_then_run_agrees_with_the_origin`
+        // reports five `differs`, the extra line being `two`, `nan`, `6`, `0`, `0.5`). The graph
+        // keeps the value and the body still returns it; only the declaration is dropped, so the
+        // copy declares what the source declared: nothing. The flag is the front end's own word
+        // (`Context::entryResultDeclared`, the one the C++ backend reads too), because whether
+        // `main` wrote a return type is a source fact the graph does not carry.
+        const bool entryUndeclared = type->hasExitType() && graph->name() == "main" &&
+                                     context_ != nullptr && !context_->entryResultDeclared();
+        if (type->hasExitType() && !entryUndeclared) {
             // The result type is written after `=>` and nowhere else: a colon there is a
             // syntax error, so a signature printed with one is a program the front end
             // refuses. That is what the round trip measured: every printed file failed at

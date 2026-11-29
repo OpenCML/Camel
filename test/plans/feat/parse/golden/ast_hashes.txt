@@ -4583,6 +4583,7 @@ f76b3477c34ba086 ok test/cases/trans/cml/linear.cml
 7095beda1cc6ce03 ok test/cases/trans/cml/loop.cml
 1f6c9f8cd1f12f42 ok test/cases/trans/cml/map_with_closure.cml
 51aa4c6a0987d4ae ok test/cases/trans/cml/named_type.cml
+a9c941c50ec7d9ce ok test/cases/trans/cml/never_and_fallible.cml
 77c1ffcdd47d3102 ok test/cases/trans/cml/nullable_null.cml
 7b155549f6bd5a7e ok test/cases/trans/cml/nullable_value.cml
 50691bd83c31273e ok test/cases/trans/cml/string_conversion.cml
