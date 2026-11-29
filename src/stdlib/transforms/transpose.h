@@ -139,9 +139,12 @@ enum class TransposeRefusalCause {
     State,
     Range,
     CallNoTranspose,
-    /// No program can reach this one today: the shape that reached it is the one fixed
-    /// by carrying a parameter's own value into the closure, so it is kept to name a state
-    /// the walk can still enter, not because a live check guards it.
+    /// Reachable today (`transpose_many_parameters` records it): the member of the callee takes a
+    /// parameter's own value as a port, and the call's argument at that place has no value here --
+    /// it is a tangent of the function being transposed, so the transposition answers its cotangent
+    /// and has none to hand on. It is not `ParameterValueNotPromised`: there the member and the
+    /// type disagree at the operator; here the type agrees with the member and the *call* cannot
+    /// fill it.
     CallValueMissing,
     /// Reachable today (`vjp_loop.rounds_are_undone_in_reverse` records it): the value is one the
     /// function's own body computes, so carrying it means transposing that body.

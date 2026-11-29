@@ -6,13 +6,15 @@
 // split half reads from its residual tuple; the other two are the **tangents** `dx` and `dw`, and a
 // transposition has no value for a tangent -- the tangent's cotangent is the answer, not an input.
 //
-// Under the rule a transposed member may take the values it needs **out
-// of the closure it was built with** -- the closure of the function it is the transposition of -- and
-// must be refused otherwise: the closure is how a value reaches a transposed function without the type
-// naming it, and a value that is not in the closure is not in the call. For `lin` below the closure is
-// empty (`3.0` and `2.0` are literals inside the body, and `dx`/`dw` are `lin`'s own parameters, not
-// captures), so there is nowhere for `dx`'s value to come from, and the transposition is refused by
-// name instead of being answered with a number it does not have.
+// Under the rule the member takes the values it needs as **ports** of its own, and a parameter
+// whose value a law reads is one of them (design principles 9.9, ratified 2026-11-25): `mt`'s member
+// takes the values of all four, `(x, w, dx, dw, ct) => (..)`. So the refusal is no longer the law's
+// -- the law is answered -- and it is the **call's**: `mt(3.0, 2.0, dx, dw)` inside `lin` is turned
+// around by `lin`'s member, which has `3.0`/`2.0` (literals in the body) and has no value for
+// `dx`/`dw` (they are `lin`'s own parameters, and `lin`'s transposition answers their cotangents
+// instead of reading their values). The first such argument the walk reaches is `dw`, and that is
+// the port it cannot fill: `skip=call-value-missing param=3 node=4 arg=3` on `TRANSPOSE
+// function=mt`, with the closure's `skip=call-no-transpose ... callee=mt` above it.
 //
 // This is the case's answer and not a missing piece: a function of four parameters **is** transposed
 // when nothing it answers a cotangent for is needed as a value -- `transpose_unread_parameters` reads
@@ -21,10 +23,10 @@
 // operands' two and answers the tangents' two). What is refused here is the one shape neither route
 // supports: the pullback of the whole rule with respect to the tangents themselves.
 //
-// The reading is the refusal's own words -- `skip=law-reads-a-value` on `:op/mul_d`,
-// `position=0`, "the rule's right side reads a value the caller does not carry" -- and it is
-// deliberately one level deeper than the user-facing sentence, because that sentence ("transpose has
-// no transpose for this function") says nothing about *which* value is missing.
+// The reading is the refusal's own words -- `skip=call-value-missing`, with the parameter and the
+// argument position (`param=3 arg=3`) -- and it is deliberately one level below the user-facing
+// sentence, because that sentence ("transpose has no transpose for this function") says nothing
+// about *which* value is missing.
 import { mul_tangent } from laws
 import rulesets.jvp
 import rulesets.transpose
