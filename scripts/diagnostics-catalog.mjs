@@ -738,6 +738,13 @@ function testsNamingWords(tests) {
     return index
 }
 
+// A pin that nothing can honour is reported, not skipped. The page shows the search's pick while the
+// table names another case, and `--verify-doc` compares the page with what this script generates from
+// the same inputs, so it cannot see the table and the page disagree: a stale pin used to survive every
+// check by making both sides consistently wrong. Which case an example shows is what the pin records,
+// so a pin that stopped naming a case that raises the code is a repair, not a preference.
+const pinMisses = []
+
 function exampleFor(entry, tests, root, pins) {
     const candidates = []
     const code = hex8(entry.code)
@@ -780,6 +787,12 @@ function exampleFor(entry, tests, root, pins) {
     if (!best) {
         const small = candidates.filter((c) => c.lines <= 40)
         best = small.find((c) => c.exact) || small[0]
+    }
+    if (pinned && !candidates.some((c) => relOf(c) === pinned)) {
+        pinMisses.push(
+            `${entry.fullName}: the pin names ${pinned}, which no longer raises it; ` +
+                (best ? `the page shows ${relOf(best)} instead` : 'the page shows no example')
+        )
     }
     if (!best) return null
     const rel = relOf(best)
@@ -1614,6 +1627,9 @@ if (mode === '--write' || mode === '--generate') {
             if (found) pins.set(entry.fullName, found.rel)
         }
         const doc = emitDoc(entries, tests, root, pins)
+        // A page that names one case while the table names another is refused rather than written:
+        // `--write` is what keeps them agreeing, and writing the disagreement down is how it spread.
+        if (pinMisses.length) fail(pinMisses)
         if (writeFile(root, DOC_REL, doc)) wrote++
         if (writeExamplePins(root, pins)) wrote++
     }
@@ -1628,6 +1644,7 @@ if (mode === '--write' || mode === '--generate') {
 if (mode === '--verify-doc') {
     const entries = catalogEntries(records)
     const expected = emitDoc(entries, loadTests(root), root, loadExamplePins(root))
+    if (pinMisses.length) fail(pinMisses)
     const problems = []
     verifyFile(root, DOC_REL, expected, problems)
     if (problems.length) fail(problems)
