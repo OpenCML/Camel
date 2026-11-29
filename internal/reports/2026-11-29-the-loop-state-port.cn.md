@@ -315,3 +315,13 @@ A 是"把同一个规则写成同一个式子"：`statePorts`（`:3518`）、`ol
 
 - `feat/compile`（116 plans / 2764）：`[SUMMARY] total: 2764, pass: 2747, fail: 11, known failures: 6`；改前 `2745/13/6`。**新增红 0**（11 个名字是改前 13 个的子集，转绿 2 = `two_states_before_the_escape`、`second_state_of_the_same_loop`）。
 - 耗时（墙钟，含构建）：`transforms.plan.toml` **41.4 s**（A 时 278.4 s，A 之前 54.6 s）；`feat/compile` 全族 **119.6 s**（A 时 280.4 s，A 之前 89.6 s）⇒ 回到原量级（差 30 s 是构建与那四条更重的失败用例）。
+
+### 11.5 `ESCAPE` 行新增 `inside=`（`9795aecc44` → `c5284fb175`）
+
+`ESCAPE` 原来只列 `norm=` 与 `with=`（都是 ref），而机器形状的体区结果是一个 tuple `{stream, flag, state}`：交出去的积在 `with[0]` **里面**、不等于它，行里没有地方说这件事。所以加一格 `inside=[…]`——`with[0]` 所在 region **及其内部各 region** 的节点，升序、上限 24、截断时打 `...`（任何钉的数字列表都匹配不上 `...`，宁可红也不说谎）。
+
+第一次跑就给了反证：`inside=[14,15,16,17,18,31,32]`，而积是 **27** —— 机器环把状态建在**读流的分支臂**里，臂是体区**里面**的 region，不是体区自身；`c5284fb175` 用 `isAncestorOf` 把它改成"体区及其内部"，钉原样通过。
+
+断言没有放宽：`prefix()` 匹配到 `with=` 为止，**arity 用数字断**（`norm` 3 项、`with` 3 项），`norm` 含 `target`，**`inside` 含 `from`**；"等于"那条恒等留给"体区结果就是状态本身"的形状。`:1190-1191` 那两条 2+2 一个字未动。
+
+读数（tip `c5284fb175`，run `20261129_121349_...`）：`[SUMMARY] total: 229, pass: 225, fail: 3, known failures: 1`，`[TREE] clean … 0 before, 0 after`；只剩三条：`two_values_of_two_kinds`（环外的 law 墙，且它的 `ESCAPE` 钉仍是 2+2 而实体是 4+3，下一笔的依据）、`int_is_a_zero_tangent_space`、`cml_var_holding_a_lambda`。
