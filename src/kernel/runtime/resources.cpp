@@ -2225,9 +2225,19 @@ void forEachUnorderedPair(
                 if (covers(x, y.stands) || covers(y, x.stands) || x.members == y.members) {
                     continue;
                 }
+                // Whether the pair is ordered is a question about the two nodes that stand here, not
+                // about the members: both readings are asked once for the entrant pair. The member
+                // walk then asks only what does depend on the members -- the conflict and the pair
+                // rule -- and a pair this reading orders is passed over whole, where every member
+                // pair of it used to be passed over at this same check.
+                const bool orderedXY = orderedBefore(graph, x.stands, y.stands);
+                const bool orderedYX = orderedBefore(graph, y.stands, x.stands);
                 for (gc_node_ref_t first : x.members) {
                     for (gc_node_ref_t second : y.members) {
                         if (first == second) {
+                            continue;
+                        }
+                        if (orderedXY || orderedYX) {
                             continue;
                         }
                         const ResourceConflict conflict = table.conflict(first, second);
@@ -2245,10 +2255,6 @@ void forEachUnorderedPair(
                                 accessB.modifiers,
                                 accessB.mode)) {
                             continue; // the declaration promises the order does not matter
-                        }
-                        if (orderedBefore(graph, x.stands, y.stands) ||
-                            orderedBefore(graph, y.stands, x.stands)) {
-                            continue;
                         }
                         if (!visit(x.stands, y.stands, first, second, conflict)) {
                             return;
