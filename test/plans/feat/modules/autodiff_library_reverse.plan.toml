@@ -128,3 +128,16 @@ expect_exit = 0
 expect_stdout_exact = "library_scalar_width multiply=(12.0,6.0)\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.slice_and_take_both_legs"
+desc = "A slice and a take of rows through both legs, on a 4 x 3 array with a squared (non-uniform) seed: the first-axis range, a range on the second axis, a negative step, an open end, the five-word call form, and a row read twice by a take. The linear half of a slice states the extents of the parent as a seventh word (`slice_stated`) and of a take as `take_stated`, so the law that transposes them scatters into an array of the right shape; the five-word slice had no forward law at all. `slice_both_legs all_same=true` is the reading, and the first two library arrays are printed so the squared seed is on the record."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_slice_both_legs.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["rows library=[[0.0, 0.0, 0.0], [8.0, 10.0, 12.0], [14.0, 16.0, 18.0], [0.0, 0.0, 0.0]]", "take library=[[0.0, 0.0, 0.0], [16.0, 20.0, 24.0], [0.0, 0.0, 0.0], [20.0, 22.0, 24.0]]", "slice_both_legs all_same=true"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
