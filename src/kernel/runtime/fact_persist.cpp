@@ -103,14 +103,16 @@ uint64_t ownContentHash(const Program &program, const GCGraph &graph) {
             break;
         case GCNodeKind::Each: {
             // Unlike a loop, an EACH has meaning outside its regions: the body region's nodes say
-            // what a round computes, and nothing in them says how the rounds join (positions, or
-            // the elements the condition keeps) or whether the space is an array iterated by
-            // element or a range iterated by index. A loop's `kind` is hashed here for the same
-            // reason, and leaving these two bytes out made two graphs that differ only in them one
-            // graph to the fact file.
+            // what a round computes, and nothing in them says how the rounds join (positions, the
+            // elements the condition keeps, one round's result), whether the space is an array
+            // iterated by element or a range iterated by index, or whether the rounds are declared
+            // to have no order among them. A loop's `kind` is hashed here for the same reason, and
+            // leaving these bytes out made two graphs that differ only in them one graph to the
+            // fact file.
             const auto *body = graph.nodeBodyAs<GCEachRef>(ref);
             h.u64(static_cast<uint64_t>(body->join));
             h.u64(body->spaceForm);
+            h.u64(body->unordered);
             break;
         }
         case GCNodeKind::Accs: {
