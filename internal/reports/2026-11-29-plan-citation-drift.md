@@ -41,7 +41,9 @@ the three entry tiers are:
 
 That is the whole of what a static pass can say, and it says nothing about whether the citation is
 right. The eight citations this lane had already repaired in `2086231575` were red while sitting
-comfortably inside their files, and so were nine more found here.
+comfortably inside their files, and so were nine more found here. That first commit did not survive
+the rebase — `7d41f50370` had meanwhile refreshed the same entries upstream — but the reading that
+produced it does, and it is the reason the audit below exists.
 
 ## 2. Twenty sampled, across eleven plans
 
@@ -113,7 +115,8 @@ that still said `:3:61`, one entry disagreeing with itself.
 
 ## 5. What was repaired, and what was recorded instead
 
-Repaired in `d9abc92c09` (rebased: `db5065815f`) — the nine above, and nothing but the position
+Repaired in `d9abc92c09` (rebased: `db5065815f`; eight of the nine turned out to be already upstream
+when the rebase replayed it — see §7) — the nine above, and nothing but the position
 token in each. The run that follows proves it: `feat/consistency/attempt` 148/132 (16 reds, all of
 them the `not_isolated`, `refuse`, `resources` families; `bad_call.argument` is green),
 `feat/consistency/generic_values` 26/26, `feat/consistency/partial_application` 27/27,
@@ -164,5 +167,17 @@ the same tip (2/2 and 3/3) because a rebase moves the node allocator, and both s
 
 The eight `modules` citations this lane repaired earlier came back **as already upstream** when the
 rebase replayed them: `7d41f50370` had refreshed the same twelve entries, so the rebase dropped this
-lane's copy of that commit. The nine `consistency`/`linear` citations did not exist upstream and are
-the branch's own contribution.
+lane's copy of that commit.
+
+Eight of the nine `consistency`/`linear` citations were already upstream too, and the rebase says so
+by leaving only one hunk of that commit standing: `f4afd6a2ff` ("the optimized fault plan's positions
+are taken from the run, not from October") had refreshed `generic_values` and `partial_application`,
+and `7d41f50370` had refreshed the three `loops` entries. What the branch still carries is
+`attempt.bad_call.argument` — the string `9:27 -> 11:27` and, with it, the numeric
+`expect_diagnostic_line = 9 -> 11`. That is the one the audit called the numeric family, and it is the
+one nobody else had repaired.
+
+So the branch's own remaining debt is stated plainly: of the nine citations this page reports as
+repaired, **eight arrived on the tip independently of this lane**; the measurement that found them is
+this page's, and the one repair that is still this lane's contribution is the pair where a string
+citation and a numeric pin had drifted away from each other.
