@@ -5,7 +5,7 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：307 页（`<日期>-<主题>.cn.md`）
+## 索引：313 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
@@ -14,6 +14,8 @@
 | 2026-11-29 | [`2026-11-29-a-value-read-once-then-frozen.cn`](2026-11-29-a-value-read-once-then-frozen.cn.md) — 一个值被读一次就固化：pass 构造函数里写全局，还剩 0 处 |
 | 2026-11-29 | [`2026-11-29-absolute-counter-pins-audit.cn`](2026-11-29-absolute-counter-pins-audit.cn.md) — 绝对计数器 pin 审计：三根里 6 类，未豁免的还剩 4 处 |
 | 2026-11-29 | [`2026-11-29-autodiff-compositions-two-gaps.cn`](2026-11-29-autodiff-compositions-two-gaps.cn.md) — `compositions` 那 4 条红：两个缺口，不是“有意边界” |
+| 2026-11-29 | [`2026-11-29-backlog-open-rows.cn`](2026-11-29-backlog-open-rows.cn.md) — `internal/backlog.md` 还开着的行：一个能读的入口 |
+| 2026-11-29 | [`2026-11-29-backlog-without-a-reading.cn`](2026-11-29-backlog-without-a-reading.cn.md) — 无读数的行：**300 是旧口径的错数，正解 156** |
 | 2026-11-29 | [`2026-11-29-chain-and-editview-readings.cn`](2026-11-29-chain-and-editview-readings.cn.md) — 读数批：`compile.chain` 一条、`probe.editview` 整 plan（**只有一条红**） |
 | 2026-11-29 | [`2026-11-29-cml-cannot-print-a-range.cn`](2026-11-29-cml-cannot-print-a-range.cn.md) — `std::cml` 打印不出任何用 `..` 的程序 |
 | 2026-11-29 | [`2026-11-29-cml-printed-lambda-is-readable.cn`](2026-11-29-cml-printed-lambda-is-readable.cn.md) — `std::cml` 打印出来的 lambda：回读得了——这条缺陷的前提不成立 |
@@ -47,6 +49,7 @@
 | 2026-11-29 | [`2026-11-29-kind-asked-for-shape-seven-sites.cn`](2026-11-29-kind-asked-for-shape-seven-sites.cn.md) — 只读审计：七处"用种类回答形状的问题"，同族、无读数支持所以不改 |
 | 2026-11-29 | [`2026-11-29-known-fail-by-owner.cn`](2026-11-29-known-fail-by-owner.cn.md) — `known_fail` 按 11-24 裁定分类：25 条、2 条无人、0 条缺结束条件 |
 | 2026-11-29 | [`2026-11-29-loop-carried-state.cn`](2026-11-29-loop-carried-state.cn.md) — 循环的携带值：`Loop` 交出的不是体写下的那个值 |
+| 2026-11-29 | [`2026-11-29-negative-tests-without-a-diagnostic.cn`](2026-11-29-negative-tests-without-a-diagnostic.cn.md) — 负向用例只钉 `expect_exit` 的全仓清单：`scripts/negative-tests-without-a-diagnostic.mjs` |
 | 2026-11-29 | [`2026-11-29-paper-a-claims-vs-readings.cn`](2026-11-29-paper-a-claims-vs-readings.cn.md) — 论文 A 的「主张 → 用例 → 读数」表（今天这一枝） |
 | 2026-11-29 | [`2026-11-29-position-drift-across-promotion-91.cn`](2026-11-29-position-drift-across-promotion-91.cn.md) — 2026-11-29 位置漂移：promotion 91 的 55 条红逐条读数 |
 | 2026-11-29 | [`2026-11-29-prl-idle-wake.cn`](2026-11-29-prl-idle-wake.cn.md) — `std::prl` 的空闲停/醒：读数、被否掉的方向、误差棒（交接） |
@@ -55,6 +58,7 @@
 | 2026-11-29 | [`2026-11-29-red-triage-26959749c4.cn`](2026-11-29-red-triage-26959749c4.cn.md) — 120 条红的分诊：`26959749c4`（只读） |
 | 2026-11-29 | [`2026-11-29-same-graph-two-gaps-and-the-exit-type.cn`](2026-11-29-same-graph-two-gaps-and-the-exit-type.cn.md) — `same_graph` 的两处缺口，与一条出口类型的实测 |
 | 2026-11-29 | [`2026-11-29-si-as-fails-one-line-pin-and-one-unnamed-fault.cn`](2026-11-29-si-as-fails-one-line-pin-and-one-unnamed-fault.cn.md) — `si_as_fails` 四条：一行错位的钉，与一条没有名字的故障 |
+| 2026-11-29 | [`2026-11-29-six-reds-on-2d82c98bf0.cn`](2026-11-29-six-reds-on-2d82c98bf0.cn.md) — 6 条既有红在**新尖 `2d82c98bf0`** 上重判 |
 | 2026-11-29 | [`2026-11-29-slow-layer-reds.cn`](2026-11-29-slow-layer-reds.cn.md) — slow 层红表：`ff9271069d` 上今天实测的 5 条（只读记录） |
 | 2026-11-29 | [`2026-11-29-ssa-residue.cn`](2026-11-29-ssa-residue.cn.md) — SSA 残留：哪些是"按旧表示假设"的东西，哪些是活机制（只读盘点） |
 | 2026-11-29 | [`2026-11-29-stated-mean-exit-type.cn`](2026-11-29-stated-mean-exit-type.cn.md) — 缺陷：生成的逆图声明 `float`、交出 `float\[\]`（`stated_mean_axis_answered_by_the_engine.nvm`） |
