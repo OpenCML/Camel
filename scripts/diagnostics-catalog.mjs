@@ -68,6 +68,7 @@ import { fileURLToPath } from 'url'
 // reference page and the suite cannot disagree about what a test is.
 import { expandArgs, loadPlanTests } from '../test/tools/run-tests.mjs'
 import { scopeFor } from './lib/plan-scope.mjs'
+import { scanDirs, ENGINE_PARTS } from './lib/source-roots.mjs'
 
 const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const REGISTRY_REL = 'src/kernel/diagnostics/registry.tsv'
@@ -624,10 +625,9 @@ function walk(dir, predicate, out = []) {
 // the rewrite that carried the move will not touch it, and a root list that no longer exists makes
 // every code look unproduced, which is the reading this function exists to deny. Both layouts are
 // listed: the four blocks under `src/` since the move, and their own names before it.
-const PRODUCER_ROOTS = ['src/kernel', 'src/compile', 'src/parse', 'src/stdlib', 'kernel', 'compile', 'parse', 'lib']
 
 function producedNames(root) {
-    const files = PRODUCER_ROOTS.flatMap((dir) =>
+    const files = scanDirs(ENGINE_PARTS, root).flatMap((dir) =>
         walk(path.join(root, dir), (f) => /\.(cpp|h|hpp|cc)$/.test(f))
     ).filter((f) => !/[\\/]diagnostics[\\/]messages[\\/]/.test(f))
     const names = new Set()

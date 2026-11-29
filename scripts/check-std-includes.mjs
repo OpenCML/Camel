@@ -35,6 +35,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { scanDirs, ENGINE_PARTS } from './lib/source-roots.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 // The blocks the layout map files the sources under (`docs/design/architecture/layout-map.cn.md`,
@@ -49,7 +50,8 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 // sentence, and the line claimed the tree had been checked. So the five are spelled here, and
 // `main` refuses (exit 2) when one of them is not in the tree, naming the root and the directory it
 // expected. A check that quietly scans a smaller tree reports on a tree it did not read.
-const SCAN_DIRS = ['src/kernel', 'src/parse', 'src/compile', 'src/stdlib', 'src/tools']
+// `tools` with the engine; the host binding (`bindings`) is not read, as before this list was shared.
+const SCAN_DIRS = scanDirs([...ENGINE_PARTS, 'tools'], ROOT)
 // Where `#include "a/b.h"` is looked up after the directory of the including file: every block
 // carries its own `include/` (`src/kernel/include/camel`, `src/parse/include/camel/parse`, `src/compile/include/camel`, and one per
 // module directory under `src/stdlib/`), and a tool names a header of another tool from the tree root.
@@ -72,7 +74,7 @@ function includeRoots() {
             else if (entry.name !== 'third_party' && entry.name !== 'node_modules') walk(full, depth - 1)
         }
     }
-    for (const block of ['src/kernel', 'src/parse', 'src/compile', 'src/stdlib']) {
+    for (const block of scanDirs(ENGINE_PARTS, ROOT)) {
         walk(path.join(ROOT, block), 2)
     }
     return roots
