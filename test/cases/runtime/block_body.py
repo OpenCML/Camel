@@ -71,10 +71,10 @@ bits_lines = [line for line in lines if line.startswith("BLOCK_BITS ")]
 for line in body_lines + trait_lines + bits_lines + arrange_lines + cost_lines + call_lines:
     print(line)
 
-# Seventeen bodies, each a program of its own: a root graph and the function's graph, in a program
+# Twenty bodies, each a program of its own: a root graph and the function's graph, in a program
 # that is not the one they were compiled for.
 built = [line for line in body_lines if line.startswith("BLOCK_BODY built ")]
-assert len(built) == 17, f"expected seventeen bodies to compile, got: {body_lines}"
+assert len(built) == 20, f"expected twenty bodies to compile, got: {body_lines}"
 bodies = {}
 for line in built:
     what = line[len("BLOCK_BODY built ") :].split(" ")[0]
@@ -131,6 +131,9 @@ print(
             "after_call_right",
             "loop_state_left",
             "loop_state_right",
+            "fnone",
+            "fntwo",
+            "fnone_again",
         )
     )
 )
@@ -139,6 +142,15 @@ assert len({uris["body"], uris["second"], uris["effectful"], uris["fallible"]}) 
 # The same body, compiled twice, is one block under one name: a body is compiled as the block's own
 # module, so the name of the module that handed it over is not an input of its identity.
 assert uris["twin"] == uris["body"], (uris["body"], uris["twin"])
+# A constant the walk cannot read as text -- a function value -- is named by what it holds and by
+# where the walk meets it, not by the slot an allocator put it in (D-1129-073 ②): the same body
+# compiled twice is one block (`fnone` and `fnone_again`), and a second such constant in a second
+# place of one body is a second block (`fntwo`). The first half is the defect this pair was written
+# for: with the slot in the hash, `fnone` and `fnone_again` were two names, and neither survived a
+# second run.
+assert uris["fnone"] == uris["fnone_again"], (uris["fnone"], uris["fnone_again"])
+assert uris["fntwo"] != uris["fnone"], (uris["fnone"], uris["fntwo"])
+assert uris["fnone"] != uris["body"], (uris["body"], uris["fnone"])
 # The record, read from the body's graphs: arithmetic is pure and cannot fault, printing is not
 # pure, and a division can divide by zero.
 assert traits["body"]["pure"] and not traits["body"]["mayFault"], traits["body"]

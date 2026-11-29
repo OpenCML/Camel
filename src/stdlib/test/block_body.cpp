@@ -157,6 +157,30 @@ constexpr const char *kLoopStateRightText = R"cml(export func loop_state_right(n
 }
 )cml";
 
+/// Two bodies whose graphs hold function values, which is the one kind of constant the canonical
+/// walk meets and cannot read as text: `stream::from_array` puts a function into the body's static
+/// area, so the walk has to name the constant by what it holds and by where it stands in the walk.
+/// The first holds one such constant, the second two, at two places of one body -- enough to tell
+/// "a second constant is a second place" from "a constant is whatever the allocator put it in",
+/// which is the reading D-1129-073 ② asked for. The `_again` body in the list is this one under
+/// another function name: spelling is not an input of the name.
+constexpr const char *kFnOneText = R"cml(import stream
+export func fnone(n: int) => int {
+    let s = stream::from_array([1, 2, 3])
+    let acc = loop a = 0 for v in s do a + v
+    return acc + n
+}
+)cml";
+constexpr const char *kFnTwoText = R"cml(import stream
+export func fntwo(n: int) => int {
+    let s = stream::from_array([1, 2, 3])
+    let acc = loop a = 0 for v in s do a + v
+    let t = stream::from_array([4, 5])
+    let rest = loop b = 0 for w in t do b + w
+    return acc + rest + n
+}
+)cml";
+
 /// A body that may fault: dividing by a parameter can divide by zero (design principles 3.9).
 constexpr const char *kRiskyText  = R"cml(export func risky(x: int) => int {
     return 10 / x
@@ -370,6 +394,16 @@ BlockBodyTestPass::apply(const camel::runtime::Program *program, std::ostream &o
         // ports are named by their positions in that region, not by what the nodes happen to hold.
         {.what = "loop_state_left", .function = "loop_state_left", .text = kLoopStateLeftText},
         {.what = "loop_state_right", .function = "loop_state_right", .text = kLoopStateRightText},
+        // Three bodies whose graphs hold function values: constants a canonical walk meets and
+        // cannot read as text. `fnone` holds one, `fntwo` two at two places of the same body, and
+        // `fnone_again` is `fnone` handed over under another function name. The names say what the
+        // identity is made of -- the callee's form and the constant's place in the walk, and no
+        // spelling: `fntwo` is not `fnone` (a second constant is a second place, D-1129-073 ②), and
+        // `fnone_again` is `fnone` (the name of the function that carries the body is not an
+        // input).
+        {.what = "fnone", .function = "fnone", .text = kFnOneText},
+        {.what = "fntwo", .function = "fntwo", .text = kFnTwoText},
+        {.what = "fnone_again", .function = "fnone", .text = kFnOneText},
     };
     for (Compiled &compiled : blocks) {
         compiled.program = compileBody(compiled.text, compiled.function, compiled.what, os);
