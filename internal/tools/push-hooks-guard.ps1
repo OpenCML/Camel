@@ -153,8 +153,11 @@ function Invoke-PushHookProbe {
 # The sentences a hooks directory that is in force answers with, one per half of the hook. A probe
 # counts as answered only when both came back: the trace check speaks with its reading, and
 # `scripts/hooks/pre-push` (the develop lock and the arrival rules) speaks when the probe variable is
-# set. A `.husky/pre-push` that skips either half answers with one of them at most.
-$script:PushHookGuardReadingPattern = 'process traces in comments:|scanned \d+ files, \d+ comment lines'
+# set. A `.husky/pre-push` that skips either half answers with one of them at most. The trace check
+# reads only the commits no remote holds, so a probe of a tree whose HEAD a remote already holds
+# gets the hook's own `nothing judged` line: the check was reached and said why it read nothing,
+# which is an answer, not a silence.
+$script:PushHookGuardReadingPattern = 'process traces in comments:|scanned \d+ files, \d+ comment lines|process-traces: .* adds no commit no remote holds; nothing judged'
 $script:PushHookGuardLockPattern = 'pre-push: probe answered by scripts/hooks/pre-push'
 
 function Test-PushHookGuard {
