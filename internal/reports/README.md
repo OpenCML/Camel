@@ -5,7 +5,7 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：269 页（`<日期>-<主题>.cn.md`）
+## 索引：270 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
@@ -26,6 +26,7 @@
 | 2026-11-29 | [`2026-11-29-red-triage-26959749c4.cn`](2026-11-29-red-triage-26959749c4.cn.md) — 120 条红的分诊：`26959749c4`（只读） |
 | 2026-11-29 | [`2026-11-29-ssa-residue.cn`](2026-11-29-ssa-residue.cn.md) — SSA 残留：哪些是"按旧表示假设"的东西，哪些是活机制（只读盘点） |
 | 2026-11-29 | [`2026-11-29-stated-mean-exit-type.cn`](2026-11-29-stated-mean-exit-type.cn.md) — 缺陷：生成的逆图声明 `float`、交出 `float\[\]`（`stated_mean_axis_answered_by_the_engine.nvm`） |
+| 2026-11-29 | [`2026-11-29-undecided-two.cn`](2026-11-29-undecided-two.cn.md) — 两条未定性的读数：`trans.pass_dump` 与 `trans.effect_trace` |
 | 2026-11-28 | [`2026-11-28-call-typing-order.cn`](2026-11-28-call-typing-order.cn.md) — 调用的定型次序：合并后只剩一个解析器 |
 | 2026-11-28 | [`2026-11-28-each-node-step1.cn`](2026-11-28-each-node-step1.cn.md) — EACH 第 1 步：节点与体区域（交回） |
 | 2026-11-28 | [`2026-11-28-each-node-step2.cn`](2026-11-28-each-node-step2.cn.md) — EACH 节点：第 2 步（两种汇合在 `nvm` 上成立） |

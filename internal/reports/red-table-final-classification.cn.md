@@ -30,8 +30,8 @@
 | 1 | compile.chain / `sync.pure_call_has_no_edge…` | **已修未合** | 等合入 | **C** `b68ef2f1e8` | `b595645f4d` 非祖先 | — |
 | 2 | compile.diag_json / `passes_never_run_json` | **真缺陷** | 不会 | **B1** `54072d8fe9` | 诊断 JSON 说未执行 | — |
 | 3 | compile.stream / `interval_loop_not_materialised` | **量具** | 不会（改门） | **B2** `dcec986b62` | 4x 余量口径 | — |
-| 4 | trans.pass_dump / `dump_after_each_pass` | 未定性（无人认领） | — | — | — | — |
-| 5 | trans.effect_trace / `macro_body_effect_stage` | 未定性（无人认领） | — | — | — | — |
+| 4 | trans.pass_dump / `dump_after_each_pass` | **记录红** | 不会 | 新页 `2026-11-29-undecided-two.cn.md`（本笔 sha） | 行号 pin `10` vs `11:17` | — |
+| 5 | trans.effect_trace / `macro_body_effect_stage` | 未定性（**要什么读数**：完整 stdout，失败在第 3 条断言之后） | — | 新页 `2026-11-29-undecided-two.cn.md`（本笔 sha） | 前两条 `ok` | — |
 | 6 | trans.source_spelling / `every_generator_writes…` | 未定性（Lead 自管） | — | — | 元层/`src/` | — |
 | 7 | linear.subscript / `subscript.step_zero_const` | **记录红** | 不会 | **B1** `54072d8fe9` | 列 `20`→`28` | — |
 | 8 | linear.loops / `loops.native_callback.fault` | **记录红** | 不会 | **T** `bcc94c11a6` | 行 `3:61`→`6:41` | — |
@@ -50,23 +50,23 @@
 | 21 | shape_inference / `si_as_fails_prl` | **缺功能** | 不会 | **Q** `3170e0b958` | 同上 | — |
 | 22 | modules.fusion_group / `profile.none` | **记录红** | 等 `lane-enter-shape` 重录合入 | **R** `6a2a418a3b` | 另两行 `ok` | — |
 | 23 | modules.tensor.dtype / `npy_generic_wrapper_mismatch` | **记录红** | 不会 | **T** `bcc94c11a6` | 行 `8:55`→`9:20` | — |
-| 24 | mm.gc_poison_sweep / `poison:modules.graph_outline:…` | 未定性（无人认领） | — | — | poison 行 | — |
-| 25 | mm.gc_poison_sweep / `poison:modules.rename_identity:…` | 未定性（无人认领） | — | — | poison 行 | — |
+| 24 | mm.gc_poison_sweep / `poison:modules.graph_outline:…` | 未定性（**保持**：没读数不合并归因） | — | — | poison 行 | — |
+| 25 | mm.gc_poison_sweep / `poison:modules.rename_identity:…` | 未定性（**保持**：没读数不合并归因） | — | — | poison 行 | — |
 | 26 | modules.rename_identity / `rename.env_graph_identity` | **记录红** | 不会 | **R** `6a2a418a3b` | digest 过期 | — |
 | 27 | modules.rename_identity / `rename.process_graph_identity` | **记录红** | 不会 | **R** `6a2a418a3b` | 同上 | — |
 | 28 | modules.graph_outline / `outline_delivers_the_graph_it_makes` | **豁免不修** | 不修 | **B2** `dcec986b62` | `new_id=81`，11-28 判词 | — |
-| 29 | modules.graph_outline / `outline_delivers_a_graph_the_bytecode_vm…` | 未定性 | — | **B2** `dcec986b62` | 需单跑取完整 stdout | — |
+| 29 | modules.graph_outline / `outline_delivers_a_graph_the_bytecode_vm…` | 未定性（**要什么读数**：单跑该 plan 取完整 stdout） | — | **B2** `dcec986b62` | — | — |
 | 30 | tools.grammar / `grammar.tables` | **坏门** | 不会 | **M** `d7ffd6899b` | 脚本已删 | — |
 | 31 | tools.grammar / `grammar.files` | **坏门** | 不会 | **M** `d7ffd6899b` | 同上 | — |
-| 32 | exemplars / `02_branch_shape_contract` | 未定性（无人认领） | — | — | — | — |
-| 33 | exemplars / `05_effect_order` | 未定性（无人认领） | — | — | — | — |
+| 32 | exemplars / `02_branch_shape_contract` | 未定性（**要什么读数**：单跑 `exemplars` plan 取该条 `[INFO]`） | — | — | — | — |
+| 33 | exemplars / `05_effect_order` | 未定性（**要什么读数**：同上） | — | — | — | — |
 | 34 | examples / `case_study.drop_print.nvm` | **缺功能** | 不会 | **Q** `3170e0b958` | 输出 0 字符 | — |
 | 35 | examples / `case_study.drop_print.fvm` | **缺功能** | 不会 | **Q** `3170e0b958` | 同上 | — |
 | 36 | examples / `case_study.drop_print.jit` | **缺功能** | 不会 | **Q** `3170e0b958` | 同上 | — |
 | 37 | examples / `case_study.drop_print.prl` | **缺功能** | 不会 | **Q** `3170e0b958` | 同上 | — |
-| 38 | tools.compile_bench / `compile_bench.smoke` | 未定性（等进程输出） | — | — | 差值 3 vs 21 行 | — |
-| 39 | trans.spelling / `canonical_pairing` | 未定性（无人认领） | — | — | — | — |
-| 40 | compile.region_roots / `writing_freedom_of_two_writes` | 未定性（无人认领） | — | — | gauge 读数 | — |
+| 38 | tools.compile_bench / `compile_bench.smoke` | 未定性（**要什么读数**：整层里的进程输出，3 vs 21 行的差值来源） | — | — | — | — |
+| 39 | trans.spelling / `canonical_pairing` | 未定性（**要什么读数**：先定位其 plan 条目，再单跑一次） | — | — | — | — |
+| 40 | compile.region_roots / `writing_freedom_of_two_writes` | 未定性（**要什么读数**：整层的 gauge 读数；判据在 Lead 真缺陷账里已有条目，见下节） | — | — | — | — |
 | 41 | stated_extents / `stated_mean_axis_answered_by_the_engine.nvm` | **真缺陷** | 不会 | **S** `e936f82e47` | 声明取标量、产出取余切 | — |
 | 42 | transforms / `transpose_runs_a_loop_rounds_backwards.nvm` | **缺功能** | 待作者定 | **T** `bcc94c11a6` | `skip=state` 家族 | — |
 | 43 | transforms / `transpose_loop_escape.names_the_value_one_read.nvm` | **缺功能** | 待作者定 | **T** `bcc94c11a6` | 同上 | — |
@@ -86,11 +86,21 @@
 ## 表尾三个数（只统计已定性的）
 
 - **真缺陷 4**（#2、#11、#41、#49）
-- **记录红 12**（#7、#8、#9、#12、#13、#14、#15、#17、#22、#23、#26、#27）
-- **其余 39** = 缺功能 21（#10、#18–21、#34–37、#42–48、#50–54 中的缺功能项）+ 量具 1（#3）+ 坏门 3（#30、#31、#55）+ 已修未合 2（#1、#16）+ 豁免不修 1（#28）+ **未定性 11**（#4、#5、#6、#24、#25、#29、#32、#33、#38、#39、#40）
+- **记录红 13**（#7、#8、#9、#12、#13、#14、#15、#17、#22、#23、#26、#27、**#4**）
+- **其余 38** = 缺功能 21（#10、#18–21、#34–37、#42–48、#50–54 中的缺功能项）+ 量具 1（#3）+ 坏门 3（#30、#31、#55）+ 已修未合 2（#1、#16）+ 豁免不修 1（#28）+ **未定性 10**（#5、#6、#24、#25、#29、#32、#33、#38、#39、#40）
 
 ## 重复归因冲突
 
 | 红 | 两页 | 以哪页为准 |
 |---|---|---|
 | `probe.editview.sec2_log` | 本道 **B1**（判"真缺陷/或改判缺功能"，`54072d8fe9`） vs `lane-editview-a` **E**（判"设计页与实现不一致"，`bc03f7caf8`） | **以 E 为准**；B1 那句已在 B2 的 §0 订正 |
+## 与 Lead 真缺陷账的差（口径不同，别拿两个数对不上）
+
+- **本表的"真缺陷 4"** 指：**`d01c5769b8` 那 55 条红里**判为真缺陷的 4 条（#2、#11、#41、#49）。
+- **Lead 维护的真缺陷账是 8 条**，覆盖范围比 55 条红更宽（含已修未合与不在本轮红表里的条目）：
+  ① `region_roots` 区域出口取最后一条写的类型；② `Each` 运行时不执行（**已修未合** `66f6f5e2b0`）；
+  ③ `split.cpp:2085` 打裸编号；④ 图交出与声明不同类（`split` 签名写死 float 标量）；
+  ⑤ `std::cml` printer 不可回读；⑥ `grad_loop_collect` 每轮一次分配；
+  ⑦ `diag_json` 的"是否执行"与事实不符；⑧ `greedy` 规范顺序前提失效（`graph.cml:97-99`）。
+- **对应关系**：本表 #41=④、#49=⑤、#11=⑥、#2=⑦；②③⑧ 与 ① 的一条形态不在 55 条红内（② 是"已修未合"，③⑧ 是另一面）。
+- **结论**：**两个数不矛盾**——"4" 是"55 条里的份额"，"8" 是"今晚已知真缺陷的总数"。
