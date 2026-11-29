@@ -38,14 +38,14 @@ git diff --stat bf3fee5a01 HEAD -- src/stdlib/std/cml src/parse
 | case | 源输出 | 回读输出 | 差异位置 | 分类 |
 | --- | --- | --- | --- | --- |
 | `consistency/fail_never/statement_after_fail.cml` | rc=1 `NoPremise` | rc=1 `NoPremise` | — | 源不通过（本二进制按 `fail<…>` 新写法解析，两边同为 rc=1） |
-| `linear/runtime/var_read_before_write.cml` | rc=0 | 打印阶段失败 | 打印 | 打印失败（printer 产出的运行图破坏 branch-arm invariant） |
+| `linear/runtime/var_read_before_write.cml` | `int 2 1 … after 2 2`（11-27 树） | 逐字相同，rc 0 | — | **一致**（11-27 树的二进制打印并重跑）；witness 树上连源程序都编译不过（`Runtime graph 'through_arm' breaks the branch-arm invariant`），打印机没被走到 |
 | `linear/runtime/order_edges_regions.cml` | rc=0 | rc=0 同文 | — | 一致 |
 | `parse/rulings/power.cml` | `…` | `…` + `0.5` | 第 4 行 | 多一行 |
 | `trans/cpp/exec/print_formats.cml` | `…` | `…` + `0.5` | 第 5 行 | 多一行 |
 | `consistency/values/float_special.cml` | rc=1（`math:sqrt` 未加载） | 打印阶段失败 | 打印 | 打印失败（本二进制 stdlib 缺 `math` 模块 ⇒ 环境，不判往返） |
 | `compile/escapes/raw_roundtrip.cml` | `101` | `101` + `6` | 第 4 行 | 多一行 |
-| `trans/cml/arm_read.cml` | rc=0 | 打印阶段失败 | 打印 | 打印失败（`internal error: Runtime graph 'picked' breaks the branch-arm invariant`） |
-| `trans/cml/arm_write.cml` | rc=0 | 打印阶段失败 | 打印 | 打印失败（同上，`picked_sync`） |
+| `trans/cml/arm_read.cml` | `int 3 4 / int 0 3`（11-27 树） | 逐字相同，rc 7 | 退出码 | 打印体 stdout 一致、**只有退出码不同**（打印体是 `func main() => int sync`，返回值成了退出码）；witness 树上源程序本身不编译 |
+| `trans/cml/arm_write.cml` | `4 2 4 2`（11-27 树） | 逐字相同，rc 4 | 退出码 | 同上：stdout 一致、退出码 4 |
 | `trans/cml/branch.cml` | `positive 4 … 5` | `… 5` + `3` | 第 4 行 | 多一行 |
 | `trans/cml/closure.cml` | `…` | `…` + `15` | 第 2 行 | 多一行 |
 | `trans/cml/interval.cml` | `…` | `…` + `1` | 第 2 行 | 多一行 |
@@ -64,6 +64,13 @@ git diff --stat bf3fee5a01 HEAD -- src/stdlib/std/cml src/parse
 
 **计数行**：`total=24 一致=1 多一行=14 少一行=0 措辞或位置不同=3 打印失败=5 源不通过=1`（多一行 14 + 措辞/位置 3，其实是同一件事：**回读多打了一行**，只是 3 例的源程序什么都不打印，所以被算成“第 1 行不同”）。
 
+那张表里的 `打印失败` 5 例**不是同一类**，两棵树合起来才看得清：
+
+- `arm_read`、`arm_write`、`var_read_before_write`：在 **witness 那棵树（`bf3fee5a01`，今天 03:19 构建）** 上连**源程序自己**都编译不过 —— 报的 `internal error: Runtime graph … breaks the branch-arm invariant` 与 pass 列表无关（`std::nop` 单独跑也一样，`std::gir`/`std::fvm`/`std::nvm`/`std::prl` 全一样），**打印机从头到尾没被走到**。同一份用例（`git diff --stat bf3fee5a01 HEAD -- test/cases/trans/cml/arm_read.cml …` 为空）在 **11-27 那棵树的二进制**上打印**成功**：打印体的 stdout 与源程序逐字相同，只有**退出码**不同（`arm_read` 0→7、`arm_write` 0→4、`var_read_before_write` 0→0）。
+- `float_special` 是环境（那颗二进制的 stdlib 没加载 `math`），`nullable_null` 是 printer 的覆盖缺口（拒绝原文 `CmlUnsupportedConstruct: … ':op/tag_is_null'`）。
+
+**所以“这 3 例是 printer 的真错”这个读法不成立**：它们不是与返回值无关的第二类缺陷，`arm_read`/`arm_write` 剩下的差就是 `func main() sync` 被印成 `func main() => int sync` 之后**返回值成了退出码** —— 与表里那 17 例同一个根（第三节）。`var_read_before_write` 在能打印它的那颗二进制上**完全一致**（stdout 与 rc 都相同）。
+
 ## 三、多出来的那一行是什么
 
 **是 `main` 的返回值。** 源程序写 `func main() sync`（没有返回类型），打印体写 `func main() => int sync`，而运行器会把 `main` 的返回值打印出来：
@@ -76,20 +83,25 @@ git diff --stat bf3fee5a01 HEAD -- src/stdlib/std/cml src/parse
 
 这与今晚另一处零散读数（`printFunction` 把 `void` 的 `main` 印成 `main() => int`，源 `101`、回读 `101` 两行）是**同一个根因**：打印器给无返回类型的 `main` 补了 `=> int`，于是 `main` 有了值要返回、运行时把该值印出来。表里 `3 / 15 / 1 / 6 / 2 / 17 / 6 / i7 / 0.5 / two` 这些多出来的行，都是各自的返回值。
 
-## 四、宿主侧为什么没有 20 例的表
+## 四、为什么第二张表是代理口径，而枝尖端的逐例读数取不到
 
-`test/tools/roundtrip-compare.mjs` 的用例表是文件里的常量（`CASES`，7 例），参数只认 `--camel` 与 `--negative`，**没有“给我一个 case”的入口**；`test/plans/feat/trans/cml.plan.toml` 三个条目把参数写死。所以想在**枝的尖端**上量 20 例，必须动两处之一：
+**有一份全语料读数，但没有逐例入口。** `test/plans/feat/trans/cml_sweep.plan.toml`（slow 层）跑 `test/tools/cml-sweep.mjs`：把 `test/cases/**` 下每一个 `*.cml` 用 `std::cml` 打印，按 `files / printed / refused / frontend / timeout` 分桶，再给一行 `ROUNDTRIP checked= / equivalent= / not_equivalent=`。今天在枝尖端上它是**绿**的（`[PASS] cml.corpus_sweep 59.28 s`，同一次 run 里 `var_read_before_write` 计划的 8 条也全绿）。但工具的输出只在**条目失败**时才被跑测器打出来，绿的时候这三个数不落地；工具本身有 `--only <substring>` / `--limit N`，而计划条目把参数写死成 `["${case}"]`，**宿主上就没有“给我这三个 case 的桶”的入口**。
 
-1. `test/tools/roundtrip-compare.mjs` 加一个 `--case <path>`（或 `--cases <file>`）参数；
-2. 或在 `test/plans/feat/trans/cml.plan.toml` 加一个逐例条目。
+逐例的另一条路也断在别处：`test/cases/trans/cml_contract.py` 的用例表是 `linear.cml` 在前、`arm_write.cml`/`arm_read.cml` 在后（`CML / "linear.cml"`、`CML / "arm_write.cml"`、`CML / "arm_read.cml"`），而今天它在 `linear.cml` 就断言失败（回读多一行 `two`）⇒ 后两例**没被走到**。
 
-两者都超出本件边界（不改 plan、不改用例、不改断言），**我没有动**。第二节因此是**代理口径**：同一份 printer+parser 源码（已验证逐字节相同），不同的构建日期与不同的其余引擎代码。**枝尖端的 7 例权威数字是 `identical=2 differs=5`；20 例在尖端上没有读数。**
+⇒ 要在**枝尖端**上取这三例逐例读数，只能动两处之一（都超出本件的边界，**我没有动**）：
+
+1. `test/plans/feat/trans/cml_sweep.plan.toml` 那个条目加一轮带 `--only` 的调用；
+2. 或给 `test/tools/roundtrip-compare.mjs` 加 `--case <path>`（它的 `CASES` 是文件里的常量，参数只认 `--camel`/`--negative`）。
+
+第二节因此是**代理口径**：printer+parser 源码逐字节相同（`git diff --stat bf3fee5a01 HEAD -- src/stdlib/std/cml src/parse` 空），其余引擎代码与构建日期不同。**枝尖端的 7 例权威数字是 `identical=2 differs=5`。**
 
 ## 五、这份账能派什么活
 
-- 一条根因（`main` 的 `=> int`）能解释表里 **17/24**（14 多一行 + 3 首行不同）；
-- 打印阶段直接失败的 3 例（`arm_read`、`arm_write`、`var_read_before_write`）是**另一个缺陷**：`std::cml` 产出的运行图违反 branch-arm invariant（`internal error: Runtime graph … breaks the branch-arm invariant`），与返回值无关；
+- 一条根因（打印器给无返回类型的 `main` 补 `=> int`）能解释表里 **17/24**（14 多一行 + 3 首行不同），**再加上 `arm_read`/`arm_write` 的退出码差**就是 **19/24**；
+- `var_read_before_write` 在能打印它的那颗二进制上**完全一致**，它的问题是**那棵树编译不过**，不是打印错；
 - `nullable_null` 是 printer 覆盖缺口（`CmlUnsupportedConstruct: ':op/tag_is_null'`），已知形态；
-- `float_special` 在代理口径下是环境问题（该构建的 stdlib 没加载 `math`），**不判为往返缺陷**。
+- `float_special` 在代理口径下是环境问题（该构建的 stdlib 没加载 `math`），**不判为往返缺陷**；
+- 要按“往返保真”动手，先决定 `main` 末句的值怎么印（多出来的那一行、以及退出码），**这一条是语义裁定，不是打印器的自由度**。
 
-临时文件：`D:\Temp\roundtrip-witness\`（`printed\` 下每个打印体、`rows.json` 全表），脚本 `D:\Temp\rtsweep2.ps1`。
+临时文件：`D:\Temp\roundtrip-witness\`（witness 口径，`printed\` 与 `rows.json`）、`D:\Temp\roundtrip-sweep2\`（11-27 口径）、`D:\Temp\arm-check\`（三例的打印体与两次运行对照）；脚本 `D:\Temp\rtsweep.ps1`、`D:\Temp\rtsweep2.ps1`。
