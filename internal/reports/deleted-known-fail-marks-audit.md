@@ -57,3 +57,37 @@ Taken on `fe75ff270d`, `[TREE] 0 before, 0 after` for the tracked tree.
 Of the nine, then: **1 false green, 6 true greens, 1 red that is the host's, 1 not judged** (perf
 layer not run). The class the lead asked about — a mark removed while the tree did not move — exists
 exactly once here, and one reading was enough to name it.
+## 环境红（不在树上的红）
+
+**定义**：判据依赖宿主或外部库的能力，换一台机器、换一个 `onnxruntime` 版本（或换一个装了什么算子的环境）就可能变绿的红。它不改代码就消失，改代码也不一定消失——所以它既不能当成树上的缺陷，也不能当成已知红豁免，只能记在这里。
+
+**已知一条**：`pass_export_equals_export_model`（`test/plans/feat/modules/onnx.plan.toml`）
+
+```
+[FAIL] pass_export_equals_export_model 13.82 s cpu of 75.00 s budget, 4.73 s wall
+    [INFO] expected exit 0, got exit 1
+    [INFO] stdout does not contain 'onnx::export_model equiv: PASS'
+[stderr] onnxruntime.capi.onnxruntime_pybind11_state.NotImplemented: [ONNXRuntimeError] : 9 :
+         NOT_IMPLEMENTED : Could not find an implementation for ConvTranspose(11) node with name
+         'n_ConvTranspose'
+```
+
+`9c2652ef02` 删掉这条的标记没有错：删的理由是"没人负责就照实报红"，而这条红确实照实报出来了；红落在宿主的 `onnxruntime` 上，不在树上。**换环境会消失、改代码不会。**
+
+**扫的结果**：`feat.modules.onnx` 那一次读数共 10 条 `fail`，整个日志里出现"外部能力"字样的只有上面那一条（`NotImplemented` / `Could not find an implementation` / `onnxruntime` 三个词都只在这一处）；其余 9 条的红都在树上：
+
+| test | 红在哪 | 外部能力字样 |
+| --- | --- | --- |
+| `var_pipelines` | `program a7 [std::fvm]` 等启动即 `SyntaxDiag`，166 行差异 | 无 |
+| `export_unsupported_op` | `ExportUnsupported: operator 'nn:softmax_cross_entropy' has n…` 未被接住 | 无 |
+| `export_impure_op` | `ExportUnsupported: impure operator 'rand:next_key' cannot be exported` | 无 |
+| `export_loop_for` | `ExportUnsupported: operator ':range/to_range' has no ONNX loweri…` | 无 |
+| `ort_core_slice` | 单元格 `fails ok` 之外仍有失败格，摘要未给失败格的原因 | 无 |
+| `pass_export_refusal_located.request_in_arm_json` | `unexpected range {…17:11 … 30:12}`，验证器与诊断位置不一致 | 无 |
+| `as_refusal.constant_fails.pass` | 期望 `TranslationRefused 15:13`，实读 `17:13` | 无 |
+| `as_refusal.constant_fails.operator` | 期望 `UnhandledError 0x04000051`，实读 `TranslationRefused 0x0400000B` | 无 |
+| `resnetbn_train_step_export` | `258.04 s cpu of 199.00 s budget` **且** `expected exit 0, got exit 1` | 无（预算行依赖宿主速度，但同一行还有 exit 1，不能只归给预算） |
+
+**表尾**：**环境红 = 1 条**（另有 `resnetbn_train_step_export` 一条**疑似但未定**：预算超限是宿主速度的事，可它的 `[FAIL]` 原文同时带 `expected exit 0, got exit 1`，所以不计数）。
+
+这条数是"我们的红里有多少不是我们的问题"的分子；10 条 `fail` 里 1 条，也就是 **10%** 的红在这一台机器之外可能不存在。
