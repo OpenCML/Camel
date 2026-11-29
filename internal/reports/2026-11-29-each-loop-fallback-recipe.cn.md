@@ -249,3 +249,22 @@ Lead 要求的"同一节点并列一个系统已注册键"的最小对比**这�
 `test::region_effects` **不打汇总行**，只逐区域打 `REGION-FX …`；逐行 pin 需要先看到那 12 行原文，
 而三次取 stdout 都 `FETCH_MISSING`（原文见上一节）。所以这个计数**不 pin**：它的最后一次可信读数是
 **`200fec68f2`：11 EACH + 1 LOOP**，现尖未重取。没有为此新增任何判据字段。
+
+### 发布那一刻的探针读数（临时打印，已删；`git diff` 0 行）
+
+在 `src/kernel/runtime/graph.cpp:1419` 后按 Lead 的口径加临时打印（`planned.ref`、`planned.draftId`、
+`draft.nodeAttrs(...)` 的条数、是否有 `gir.each.fallback.*`），跑
+`values.cml --comprehension each test::region_effects std::gir std::nop`。
+
+**读数：一条 `PROBE-ATTR` 都没打出来。** 探针的打印条件是 `nodeAttrs != 0`（有属性才打），所以：
+
+- 至少可以确定：**被发布的那些草稿节点里，一个带属性的都没有**（否则会有一行）。
+- 但"没打出来"分不清两件事：(1) 发布循环里根本没有节点带属性；(2) 这段发布路径没走到（别的
+  发布函数负责这张图）。探针没在"每节点无条件打印 + 打 kind"那一版改造，所以这一格**不能**按
+  Lead 的二分法直接落到 (a)/(b)。
+
+倾向 (a) 的旁证：`eachRoundsConflict` 的原因确实算出来了（`values.cml` 里那一个 LOOP 就是它导致
+的），而属性是在 `buildCollectedLoop` 里设到 `currGraph_` 的 `loopNode` 上的；如果区域节点走
+"先记定义、发布时按定义重造"的路（`definitions.cpp:599` 那一支就是合并重造节点时 unite 属性），
+后设的属性就落在一个不会被发布重建的 id 上。要把它钉死，下一格应当把探针改成**无条件逐节点打印
+kind 与条数**（只在这个 case 上跑），那一版能一眼看出 LOOP 节点的 `draftId` 与它到底有没有属性。
