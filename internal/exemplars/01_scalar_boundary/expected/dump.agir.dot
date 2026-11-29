@@ -43,15 +43,14 @@ digraph GraphIR {
         N0E [label="[1.0, -2.0, 3.0, 0.5]", type="DATA", origin=<ORIGIN>, span="17:30-17:60", srcfile="internal/exemplars/01_scalar_boundary/program.cml", value_type="f32[]"];
         N0F [label="tensor:reshape", type="OPER", origin=<ORIGIN>, span="17:24-17:29", srcfile="internal/exemplars/01_scalar_boundary/program.cml", value_type="f32[4]"];
         N10 [label="gate", type="FUNC", origin=<ORIGIN>, span="17:12-17:62", srcfile="internal/exemplars/01_scalar_boundary/program.cml", value_type="f32[4]"];
-        N11 [label=":io/println", type="OPER", role="effect", origin=<ORIGIN>, span="17:4-17:11", srcfile="internal/exemplars/01_scalar_boundary/program.cml", value_type="f32[4]"];
+        N11 [label=":io/println", type="OPER", role="effect", accesses="write ambient console", origin=<ORIGIN>, span="17:4-17:11", srcfile="internal/exemplars/01_scalar_boundary/program.cml", value_type="f32[4]"];
         N12 [label="[4]", type="DATA", origin=<ORIGIN>, span="18:25-18:28", srcfile="internal/exemplars/01_scalar_boundary/program.cml", value_type="int[]"];
         N13 [label="[0.25, -2.0, 3.0, 0.5]", type="DATA", origin=<ORIGIN>, span="18:30-18:61", srcfile="internal/exemplars/01_scalar_boundary/program.cml", value_type="f32[]"];
         N14 [label="tensor:reshape", type="OPER", origin=<ORIGIN>, span="18:24-18:29", srcfile="internal/exemplars/01_scalar_boundary/program.cml", value_type="f32[4]"];
         N15 [label="gate", type="FUNC", origin=<ORIGIN>, span="18:12-18:63", srcfile="internal/exemplars/01_scalar_boundary/program.cml", value_type="f32[4]"];
-        N16 [label=":io/println", type="OPER", role="effect", origin=<ORIGIN>, span="18:4-18:11", srcfile="internal/exemplars/01_scalar_boundary/program.cml", value_type="f32[4]"];
-        N17 [label="0", type="DATA", origin=<ORIGIN>, span="19:11-19:12", srcfile="internal/exemplars/01_scalar_boundary/program.cml", value_type="int"];
-        N18 [label="GATE", type="GATE", value_type="int"];
-        N18 -> O01 [label="0", type="EXIT"];
+        N16 [label=":io/println", type="OPER", role="effect", accesses="write ambient console", origin=<ORIGIN>, span="18:4-18:11", srcfile="internal/exemplars/01_scalar_boundary/program.cml", value_type="f32[4]"];
+        N17 [label="GATE", type="GATE", value_type="f32[4]"];
+        N17 -> O01 [label="0", type="EXIT"];
         N0D -> N0F [label="0|0", type="WITH"];
         N0E -> N0F [label="0|0", type="NORM"];
         N0F -> N10 [label="0|0", type="NORM"];
@@ -71,15 +70,15 @@ digraph GraphIR {
         N15 -> N16 [label="0|0", type="CTRL"];
         N11 -> N16 [label="ORDER", type="ORDER"];
         N15 -> N16 [label="SYNC", type="SYNC"];
-        N17 -> N18 [label="0|0", type="NORM"];
-        N16 -> N18 [label="0|0", type="CTRL"];
-        N16 -> N18 [label="SYNC", type="SYNC"];
+        N16 -> N17 [label="0|0", type="NORM"];
+        N16 -> N17 [label="0|0", type="CTRL"];
+        N16 -> N17 [label="SYNC", type="SYNC"];
     }
     O00 [label="EXIT", type="EXIT"];
-    N19 [label="Function(graph=main, tupleSlots=0)", type="DATA", origin=<ORIGIN>, span="16:0-20:1", srcfile="internal/exemplars/01_scalar_boundary/program.cml", value_type="() => int uses var stdout"];
-    N1A [label="CALL", type="CALL", value_type="int"];
-    N1A -> O00 [label="0", type="EXIT"];
-    N19 -> N1A [label="0|0", type="WITH"];
+    N18 [label="Function(graph=main, tupleSlots=0)", type="DATA", origin=<ORIGIN>, span="16:0-19:1", srcfile="internal/exemplars/01_scalar_boundary/program.cml", value_type="() => f32[4] uses var console"];
+    N19 [label="CALL", type="CALL", accesses="write ambient console", value_type="f32[4]"];
+    N19 -> O00 [label="0", type="EXIT"];
+    N18 -> N19 [label="0|0", type="WITH"];
     subgraph cluster_legend {
         label="roles";
         "legend_scalar-boundary" [label="scalar boundary (tensor <-> host number)", type="LEGEND", role="scalar-boundary"];
@@ -87,3 +86,5 @@ digraph GraphIR {
         "legend_effect" [label="effect (ordered, never folded or removed)", type="LEGEND", role="effect"];
     }
 }
+[1.0, 0.0, 3.0, 0.5]
+[-1.0, 8.0, -12.0, -2.0]

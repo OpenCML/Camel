@@ -1,0 +1,49 @@
+id = "feat.compile.edit_view"
+tier = "fast"
+tags = ["feat", "compile"]
+desc = "The two readings of a headed block, in the layer the merge gate runs: an edit block's value is the function its commit gives (so its body's own tail is a line of the body, not the block's value), and a view block stands for the statements of its own body."
+
+[[tests]]
+name = "compile.edit_view.edit_value_is_the_function"
+desc = "An edit block whose body's last expression prints: the tail runs (the line says 42), and the block's value is still the function (`answer= 6`). A lowering that made the block's value the body's tail answers something else."
+kind = "behavior"
+case = "../../../cases/probe/editview/body_last_expression_42.cml"
+args = ["${case}", "std::nvm"]
+backends = ["nvm"]
+expect_exit = 0
+expect_stdout_contains = ["body last expression= 42", "answer= 6"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "compile.edit_view.edit_value_is_the_function_twin"
+desc = "The twin, whose body's tail says 43: the two differ in the body's own line and agree in the answer, so the answer comes from the function and not from that tail."
+kind = "behavior"
+case = "../../../cases/probe/editview/body_last_expression_43.cml"
+args = ["${case}", "std::nvm"]
+backends = ["nvm"]
+expect_exit = 0
+expect_stdout_contains = ["body last expression= 43", "answer= 6"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "compile.edit_view.view_is_its_own_statements"
+desc = "A view block whose body ends in a plain value stands for that value where it is written: the position states `int`, and `check` accepts the block there."
+kind = "behavior"
+case = "../../../cases/probe/editview/view_value_is_a_plain_value.cml"
+args = ["check", "${case}"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "compile.edit_view.view_head_name_is_a_graph"
+desc = "The counter-proof: a view block's head binds the block's root, a `Graph`, so calling that name is refused. A compiler that accepted the call would be reading the name as the function the block is over."
+kind = "behavior"
+case = "../../../cases/probe/editview/root_observable_as_function.cml"
+args = ["check", "${case}"]
+expect_exit = 1
+expect_output_contains = ["Invalid call to 'd' with argument types"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000

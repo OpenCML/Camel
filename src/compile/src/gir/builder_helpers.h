@@ -324,12 +324,18 @@ inline bool walksBeforeGraph(const DraftGraphBuilder *left, const DraftGraphBuil
 /// declaration and answers `nullptr` for a node this builder recorded no target for -- a call a
 /// pass wrote by naming its operator's URI is never resolved by the builder of the graph it hands
 /// on (`DraftGraphBuilder`), and that shape is named by its payload.
+/// The payload is the only place the operator is read, and that is not a preference: the
+/// runtime's `retargetOperNode` (`runtime/draft_construct.cpp`, the low-level "change an
+/// operator" edit) rewrites `GCOperBody::oper` and cannot reach this builder's operator-target
+/// table, so the table may hold the operator the node no longer runs. Asking it first gave one
+/// node two answers -- the builder read the operator it was built with, the plan that encodes the
+/// graph read the one it runs now, and an order edge the builder wrote was dropped there
+/// (measured: `feat/linear/closures_and_state`, `var_params`). The payload always names an
+/// operator from the moment the node exists (`GraphDraft::addOperNode` writes the body,
+/// `bytesForOperPayload` interns a URI there too), so nothing is left for the table to answer.
 inline camel::core::OperId operIdOf(node_handle_t node) {
     if (node == nullptr || !nodeIsKind(node, runtime::GCNodeKind::Oper)) {
         return camel::core::kNoOper;
-    }
-    if (const oper_idx_ptr_t *op = nodeGraphOf(node)->operTarget(node); op != nullptr) {
-        return (*op)->oper();
     }
     const auto payload = nodeDraftOf(node)->payloadOf(nodeIdOf(node));
     if (payload.size() < sizeof(runtime::GCOperBody)) {
@@ -745,9 +751,22 @@ inline bool nodeStandsForItsRegion(node_handle_t node) {
 /// model lets a pass arrange freely -- pure and unable to fault (design principles 3.4) -- carries
 /// none. This is a question about order edges and not the question "is this a statement of a
 /// chain": that one is `runtime::isChainStatement`, and the sync-chain link asks it
-/// (`chainLinkSaysSomething`). The two sets are close and not the same -- an operator declared
-/// un-recomputable takes an order and is not a chain statement -- so a caller that is writing a
-/// chain must ask the chain's question, and a caller that is writing an order edge this one.
+/// (`chainLinkSaysSomething`). A caller that is writing a chain must ask the chain's question, and
+/// a caller that is writing an order edge this one.
+///
+/// The two answers are not one answer, and the difference is a term this predicate has no reader
+/// for: a call a pass may not **recompute** must run where the program wrote it even when it is
+/// pure and cannot fault, so it is a chain statement while this predicate still lets an order edge
+/// sit on it -- the chain question gained that arm in `runtime/graph.cpp` (`is_chain_statement`,
+/// `carriesOrdering`, both reading `OperatorTable::mayBeRecomputed` beside `core.arrangeable`).
+/// How far the two sets are apart **today** is measured, not assumed: of the 787 operators the
+/// table can reach, none is un-recomputable without also being un-arrangeable -- the eleven
+/// `foldable == false` ones and the four `macro == true` ones all declare that they may fault, so
+/// `core.arrangeable` refuses them first and the second arm of the chain question changes no
+/// answer for any node in the tree. The signal that this stops being true is the operator that is
+/// pure, cannot fault, ends, touches no written resource **and** is declared unfoldable: it is
+/// arranged freely here and it is not a value, and only the chain question would say so.
+///
 /// A node whose operator is not known is left out rather than ordered: a missing order only leaves
 /// the two writes in the order they were written.
 inline bool nodeTakesAnOrder(node_handle_t node) {

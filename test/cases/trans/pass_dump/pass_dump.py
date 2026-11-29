@@ -85,9 +85,14 @@ def main() -> int:
         check(removed == [("FUNC", "add_one")], f"removed is the macro call (got {removed})")
         check(added == [("DATA", "42")], f"added is the materialized constant (got {added})")
         call = report["removed"][0]
+        # `span` is the source range as the compiler stores it -- line and column 0-based -- and the
+        # call `add_one(41)` is the eleventh line of `basic.cml` (`location` reads `basic.cml:11:17`,
+        # 1-based). The check read `9:` (line 10) until 2026-11-29: the call was on line 10 before the
+        # case grew the `#macro` line above it, and the reading the stale check failed on said
+        # `10:16-10:27` beside `location ...:11:17`.
         check(call["srcfile"].replace("\\", "/").endswith("trans/macro/basic.cml")
-              and call["span"].startswith("9:"),
-              f"the removed call is located at its call site, line 10 (got {call['location']})")
+              and call["span"].startswith("10:"),
+              f"the removed call is located at its call site, line 11 (got {call['location']})")
 
         same = subprocess.run(
             [sys.executable, str(GRAPH_DIFF),

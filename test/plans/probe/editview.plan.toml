@@ -71,14 +71,15 @@ timeout_ms = 20000
 
 [[tests]]
 name = "editview.body_return"
-desc = "A `return` in an edit block's body ends the body, not the function the block stands in, and the block still commits (design 15.1). The statement after the block runs, and the answer is the function's, not the value the body returned. The body was rewritten for the block's new reading: `d` is the draft's root, so the body no longer calls it as a function, and the `return` it keeps is what pins the panel."
-kind = "behavior"
+desc = "A `return` written in an edit block's body is refused at compile time (design 2, 5, 15.1): the body ends where it ends, and the commit is written after it, so an exit written in the body would end the body before the commit. The diagnostic is the design's own sentence, `块走到尾才结束；不想改就不写编辑`. This test pinned the older reading -- the `return` ended the body and the block still committed -- and it was flipped with the rule: the reading it pinned is the defect the rule refuses, so the case is the negative one now, and `if_without_else` is the same body written the way that runs."
+kind = "negative"
 case = "../../cases/probe/editview/body_return.cml"
-args = ["${case}", "std::nvm"]
+args = ["${case}"]
 backends = ["nvm"]
-expect_exit = 0
-expect_stdout_contains = ["after the block", "answer= 6"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::BlockBodyExitSkipsTheCommit"
+expect_stderr_contains = ["块走到尾才结束；不想改就不写编辑"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000
 
 [[tests]]
@@ -211,5 +212,17 @@ case = "../../cases/probe/editview/view_value_is_a_plain_value.cml"
 args = ["${case}", "std::gir"]
 expect_exit = 0
 expect_stdout_contains = ["graph_of"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "editview.if_without_else"
+desc = "An edit block's body that has nothing to change writes no edit: the `if` has no `else`, its `then` path is not taken, and the body reaches its end, so the commit runs on the function the body was given (design 15.1). What is asserted is only what a caller can see -- the count of nodes a `view` block reads from the function the block handed back, and the answer that function gives -- because the body has no `return` to say 'leave it alone', and this is the shape that says it instead."
+kind = "behavior"
+case = "../../cases/probe/editview/if_without_else.cml"
+args = ["${case}", "std::nvm"]
+backends = ["nvm"]
+expect_exit = 0
+expect_stdout_contains = ["nodes= 1", "answer= 5"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000

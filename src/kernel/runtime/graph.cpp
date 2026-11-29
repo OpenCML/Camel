@@ -87,6 +87,26 @@ camel::ops::OperShape draftOperationShape(const GraphDraft &draft, gc_node_ref_t
             : camel::core::kNoOper;
     return shapeOfOperator(oper);
 }
+
+namespace {
+
+/// The operator a node of a draft names, `kNoOper` for a node that names none and for a kind that
+/// is not an operation. It reads the payload the way `draftOperationShape` above does, so the two
+/// questions whose answer depends on the operation (which shape it is, whether it may be
+/// recomputed) read the payload in one place.
+camel::core::OperId draftOperatorOf(const GraphDraft &draft, gc_node_ref_t id) {
+    const DraftNodeHeader *header = draft.header(id);
+    if (header == nullptr || header->kind != GCNodeKind::Oper) {
+        return camel::core::kNoOper;
+    }
+    const std::span<const std::byte> payload = draft.payloadOf(id);
+    return payload.size() >= sizeof(GCOperBody)
+               ? reinterpret_cast<const GCOperBody *>(payload.data())->oper
+               : camel::core::kNoOper;
+}
+
+} // namespace
+
 bool castMayFault(const camel::core::type::Type *target, const camel::core::type::Type *source) {
     if (target == nullptr || source == nullptr) {
         return true;
@@ -222,13 +242,20 @@ bool is_chain_statement(
         // that value (edges.cn.md 5.3): the chain orders it even though the gate computes nothing.
         return true;
     case GCNodeKind::Oper: {
-        // An operator node's statement is whether it is freely arrangeable (design principles
-        // 3.4): pure, with no external effect, unable to fault, and known to terminate -- and an
-        // operator node always terminates, so that last term is the operator's own answer here.
-        // The four-term conjunction is `core.arrangeable` (`camel/facts/arrangeable.h`), which is
-        // also the fact the passes read: a statement that a node is on a chain is the negation of
-        // it, and is asked of that one answer rather than assembled from the atoms here.
-        return !camel::facts::operatorArrangeable(oper).all();
+        // Two questions meet at an operator node, and the fact answers one of them: whether a pass
+        // may move, merge or drop the call (`core.arrangeable`, design principles 3.4 -- pure, no
+        // external effect, cannot fault, ends), and whether the call must run where the program
+        // wrote it. The second is not the first's negation: an operator whose result may not be
+        // computed ahead of time keeps its place even when it is pure and cannot fault, and the
+        // table states that apart (`mayBeRecomputed`: a stated pure effect, foldable, not a macro,
+        // known to end -- `operator_table.cpp`). A chain statement is either: a node an order edge
+        // sits on, or a node a pass may not recompute. The second arm adds no node today -- every
+        // un-recomputable operator of the tree is also un-arrangeable, because the eleven
+        // unfoldable ones and the four macro ones all declare that they may fault -- so this line
+        // answers as it did; it is here for the operator that is pure, cannot fault and still may
+        // not be recomputed, which the fact alone would read as a value.
+        return !camel::facts::operatorArrangeable(oper).all() ||
+               !camel::core::OperatorTable::instance().mayBeRecomputed(oper);
     }
     default:
         // A `Data`, a `Port`, a `Join`, and the three of the four operators that cannot fail:
@@ -2400,14 +2427,23 @@ bool carriesOrdering(const GraphDraft &draft, gc_node_ref_t node) {
     case GCNodeKind::Bind:
     case GCNodeKind::Dref:
         return false; // not nodes of a graph a pass works on
-    default:
-        // Every other node carries the order exactly when a pass may not move it, and that is the
-        // fact's answer (`core.arrangeable`, four terms of design principles 3.4) rather than a
-        // second reading of the node's kind and operator. A caller that used to be able to ask it
-        // with the shapes of the types (`byShape`) cannot any more: the fact has no shape term.
-        // What a pair of types decides is a conversion's fault term, which the fact reads itself at
-        // the node (`termsOfOperNode`), so a caller holding a pair asks the fact and not the shape.
+    default: {
+        // Every other node carries the order when either of two questions is answered yes: whether
+        // a pass may move it (`core.arrangeable`, design principles 3.4), which is the fact's
+        // answer and not a second reading of the node's kind; and whether it may be recomputed
+        // ahead of time (`OperatorTable::mayBeRecomputed`), which the fact layer has no term for.
+        // An operator whose result may not be recomputed has to stay where the program wrote it
+        // even when it is pure and infallible, and this is the only place a node's own operator is
+        // asked that question. A caller that used to ask with the shapes of the types (`byShape`)
+        // cannot any more: what a pair of types decides is a conversion's fault term, which the
+        // fact reads at the node (`termsOfOperNode`), so a caller holding a pair asks the fact.
+        const camel::core::OperId oper = draftOperatorOf(draft, node);
+        if (oper != camel::core::kNoOper &&
+            !camel::core::OperatorTable::instance().mayBeRecomputed(oper)) {
+            return true;
+        }
         return !camel::facts::nodeIsFreelyArrangeable(draft, node);
+    }
     }
 }
 
