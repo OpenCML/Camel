@@ -12,4 +12,4 @@ func main() spelling sync {
 // A `T?` is not a `T` in an argument position (design principles 3.8; docs/technical/29:
 // "`T?` is assignable from `T?` only"): `out` is `exit(d)`'s `Node?`, the parameter is written
 // `Node`, and the call is refused. This pair with the generic case beside it is the reading that
-// the two roads judging a declared signature answer the same thing (D-1130-034).
+// the two roads judging a declared signature answer the same thing.

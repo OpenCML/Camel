@@ -1533,14 +1533,14 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 8000
 
 # The two roads that judge a declared signature against its arguments answer one thing, and this
-# pair is what keeps them doing so (D-1130-034): the same call, once on a declaration whose
+# pair is what keeps them doing so: the same call, once on a declaration whose
 # parameter is written plainly and once on a declaration with a type parameter in its head -- the
 # first is decided by `assignableFrom`, the second by `unifyTypeVars`. A `T?` is not a `T` on
 # either road (docs/technical/29, "`T?` is assignable from `T?` only"), and a change that teaches
 # one of them to take the payload of a tagged argument turns exactly one of these red.
 [[tests]]
 name = "nullable_argument_not_plain"
-desc = "A `Node?` standing where a declared parameter is written `Node` is refused (`SemanticDiag::NoMatchingFunction`): a `T?` is opened with `??`, `!!`, `match` or `?->`, never by being passed on as its payload (design principles 3.8; ruling 2026-10-11)."
+desc = "A `Node?` standing where a declared parameter is written `Node` is refused (`SemanticDiag::NoMatchingFunction`): a `T?` is opened with `??`, `!!`, `match` or `?->`, never by being passed on as its payload (design principles 3.8)."
 kind = "negative"
 case = "../../../cases/compile/tagged/err_nullable_argument_shaped.cml"
 args = ["${case}"]
