@@ -96,12 +96,32 @@ git diff --stat bf3fee5a01 HEAD -- src/stdlib/std/cml src/parse
 
 第二节因此是**代理口径**：printer+parser 源码逐字节相同（`git diff --stat bf3fee5a01 HEAD -- src/stdlib/std/cml src/parse` 空），其余引擎代码与构建日期不同。**枝尖端的 7 例权威数字是 `identical=2 differs=5`。**
 
+### 四½、枝尖端这三例怎么取的（一条探针，不是改工具）
+
+上面那两条路都不走，第三条是**只加一条探针计划** `test/plans/probe/cml_printable.plan.toml`：三个条目，各用 `camel <case> std::cml std::nop` 要一次源码，再把今天打印器写出的两处形状钉住——程序自己的函数保持源码名字，`main` 在源码里没有返回类型而打印体有。它只读，不动任何工具、用例、计划条目。
+
+读数（`tip 3e86f6f64252de1eb85cb54096fea28f2cf22ece`，`binary built 2026-11-29T11:03:25+08:00`，宿主 run `63544-20261129110538`，`[TREE] clean 0/0`，`op-names exit 0`）：
+
+```
+[PASS] cml.print_arm_read
+[PASS] cml.print_arm_write
+[PASS] cml.print_var_read_before_write
+[SUMMARY] total: 3, pass: 3, fail: 0
+```
+
+⇒ **枝尖端的打印器把这三例都印出来了**（`func main() => int sync` 也在），它们从来不是「打印阶段失败」。第三节那两段解释的差（多一行、退出码）才是它们与源程序的全部差别。
+
+这两条读数合起来给出一条判据，值得记住：**同一个现象换一棵树就不成立时，先查读数出处，再查代码。** 那条 `internal error: Runtime graph … breaks the branch-arm invariant` 在**任何** pass 列表下都出现（`std::nop` 单独跑也一样），说明它发生在打印机之前——它量的是**那棵树**的编译缺陷，不是打印器的。
+
 ## 五、这份账能派什么活
 
 - 一条根因（打印器给无返回类型的 `main` 补 `=> int`）能解释表里 **17/24**（14 多一行 + 3 首行不同），**再加上 `arm_read`/`arm_write` 的退出码差**就是 **19/24**；
-- `var_read_before_write` 在能打印它的那颗二进制上**完全一致**，它的问题是**那棵树编译不过**，不是打印错；
-- `nullable_null` 是 printer 覆盖缺口（`CmlUnsupportedConstruct: ':op/tag_is_null'`），已知形态；
+- `var_read_before_write` 在能打印它的那颗二进制上**完全一致**，它的问题是**那棵树编译不过**，不是打印错；枝尖端上它**打印得出来**（第四节½）；
+- `nullable_null` 是 printer 覆盖缺口（`CmlUnsupportedConstruct: ':op/tag_is_null'`），归「缺功能」，另有整份清单见 `internal/reports/2026-11-29-printer-coverage-gaps.md`；
 - `float_special` 在代理口径下是环境问题（该构建的 stdlib 没加载 `math`），**不判为往返缺陷**；
 - 要按“往返保真”动手，先决定 `main` 末句的值怎么印（多出来的那一行、以及退出码），**这一条是语义裁定，不是打印器的自由度**。
+
+**结论（今天的口径）**：**没有「打印器把图印坏」这一类缺陷。** 今天读到的差只有三类 —— 多一行/退出码（`main` 末句值，等裁定）、覆盖缺口（印不出来的构造，属缺功能）、环境（stdlib 缺模块）。
+这次能得出它，靠的是三步：① 三个树各跑一次，发现现象只在其中一棵上出现；② 换 pass 列表（`std::nop` 单独跑）证明它发生在打印机之前；③ 在枝尖端补一条只读探针，确认打印器今天照常打印。
 
 临时文件：`D:\Temp\roundtrip-witness\`（witness 口径，`printed\` 与 `rows.json`）、`D:\Temp\roundtrip-sweep2\`（11-27 口径）、`D:\Temp\arm-check\`（三例的打印体与两次运行对照）；脚本 `D:\Temp\rtsweep.ps1`、`D:\Temp\rtsweep2.ps1`。
