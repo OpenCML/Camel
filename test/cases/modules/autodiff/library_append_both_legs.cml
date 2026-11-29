@@ -1,0 +1,38 @@
+/**
+ * An append through both legs: the array's own elements and the appended value both move with the
+ * parameter, and the loss squares the result so the cotangent each of them gets back is its own value
+ * doubled -- the cotangent of the appended array splits into all but its last element (the array's)
+ * and its last element (the value's). `[x, 2x]->append<3x>` is `[x, 2x, 3x]`, `sum(y * y)` is `14 x^2`,
+ * and the gradient is `28 x`. Two appends in a row check that the half the first one hands back is the
+ * array the second one received. The engine's `grad` and the library's are compared.
+ */
+import { grad } from autodiff
+import { sum } from tensor
+import { vjp } from vjp
+
+with <x: float>
+func one() => float {
+    let y = [x, x * 2.0]->append<x * 3.0>
+    return sum(y * y)
+}
+func one_plain(x: float) => float {
+    let y = [x, x * 2.0]->append<x * 3.0>
+    return sum(y * y)
+}
+
+with <x: float>
+func twice() => float {
+    let y = [x]->append<x * 2.0>->append<x * 3.0>
+    return sum(y * y)
+}
+func twice_plain(x: float) => float {
+    let y = [x]->append<x * 2.0>->append<x * 3.0>
+    return sum(y * y)
+}
+
+func main() sync {
+    let l_one = vjp(one_plain)(2.0).1(1.0).0
+    let l_twice = vjp(twice_plain)(2.0).1(1.0).0
+    println(`append one library={} twice library={}`->format<l_one, l_twice>)
+    println(`append_both_legs all_same={}`->format<grad(one)<2.0>() == l_one && grad(twice)<2.0>() == l_twice>)
+}

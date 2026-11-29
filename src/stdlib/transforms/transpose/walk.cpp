@@ -2455,6 +2455,19 @@ bool buildTransposeMember(
                         if (extents.has_value() && extents->size() == 1) {
                             memberCount    = static_cast<size_t>((*extents)[0]);
                             membersByIndex = true;
+                        } else if (
+                            !extents.has_value() &&
+                            wholeType->code() == camel::core::type::TypeCode::Array &&
+                            tt::as_ptr<camel::core::type::ArrayType>(wholeType)->elemType() !=
+                                nullptr &&
+                            tt::as_ptr<camel::core::type::ArrayType>(wholeType)->rank() == 1) {
+                            // An array of one dimension whose length the type leaves open
+                            // (`float[]`): the construction's operands are its members -- an array
+                            // literal has exactly as many elements as it was written with -- so the
+                            // count is the operands', and each member is still read back by index.
+                            // A type that states a length has to agree with it (the branch above).
+                            memberCount    = parts.size();
+                            membersByIndex = true;
                         }
                     }
                     // The count has to be **known** as well as matched: a type that states neither
