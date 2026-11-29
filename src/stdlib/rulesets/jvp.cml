@@ -478,6 +478,17 @@ export rule jvp_append::<T>(xs: T[], value: T) when is_float::<T>() { append<val
     append_tangent(dxs, dv)
 } }
 
+/// A copy of an array, the one the loop builder writes where a state is rebuilt (`:struct/copy_arr`): the
+/// same elements in a block of their own, which no program spells. Declared here so the rule can be
+/// written against its name.
+#op(':struct/copy_arr')
+func copy_arr::<T>(xs: T[...]) => T[...] panic
+
+/// `d(copy(xs)) = copy(dxs)`: a copy moves no element, so the tangent of the copy is the copy of the tangent.
+export rule jvp_copy_arr::<T>(xs: T[...]) when is_float::<T>() { copy_arr(xs) => func (dxs: T[...]) {
+    copy_arr(dxs)
+} }
+
 /// `d(concat<axis>(a, b)) = concat<axis>(da, db)`: a join is linear in both parts, and the axis carries no
 /// tangent. The tangent is written `concat_stated`, which joins the same way and states the shape of
 /// each part beside the axis: a join forgets how long each part was, and the law that transposes it
