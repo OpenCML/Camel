@@ -82,23 +82,24 @@ FunctionType *transposeSignature(
     }
     // The law: `transpose(g)` treats **every parameter
     // of `g` as a linear input** and answers `(y-bar) => (one cotangent per parameter)`. So no
-    // parameter of `g` that takes a cotangent is a value its caller passes **by default**, and a
-    // body that only reads such parameters gives a transposed function that takes the cotangent of
-    // the result and nothing else. Things stand before that cotangent instead of being passed as
-    // themselves: a parameter whose type has no tangent space (an `int`, a `bool`, a string), and
-    // **a parameter whose value a law's right side really reads** -- that one takes a port of its
-    // own *and* keeps its cotangent in the answer (`Transpose<F>` writes it that way:
-    // `(..ParamsOf<F>, ct) => (..Tangent<ParamsOf<F>>)` narrowed to the parameters really read).
-    // Which parameters those are is a fact of the body, read below from the function rather than
-    // from its type: `captures` is the list the body's asks name, and the loop at the end of this
-    // function writes one parameter per entry.
+    // parameter of `g` that takes a cotangent is a value its caller passes, and a body that only
+    // reads such parameters gives a transposed function that takes the cotangent of the result and
+    // nothing else. Two things stand before that cotangent instead of being passed as themselves:
+    // a parameter whose type has no tangent space (an `int`, a `bool`, a string) is a value the
+    // call site still fills, and so is a value the body reads from outside; which parameters those
+    // are is a fact of the body, read below from the function rather than from its type.
     //
     // The declaration in `lib/types/types.cml#Transpose` is the contract: a declaration is what the
-    // builder makes, and no declaration is approximate -- the ports are the declaration's, narrower
-    // only where no law reads a parameter. What a type cannot say is which of the two shapes a body
-    // has, so the operator's own resolver (`transpose_operator.cpp`), which sees a type and nothing
-    // else, writes the narrower one and a member that needs a value port is refused by name
-    // (`ParameterValueNotPromised`) instead of being handed a call with the wrong arity.
+    // builder makes, and no declaration is approximate. That the two do not agree today is a
+    // missing capability of the type-bundle splice
+    // -- multiplicity is lost, and the exact shape needs an operation saying which parameters stand
+    // before the cotangent -- so this build is the side that has to move once the splice can write
+    // it, and the difference is a defect to be closed rather than a wording to be kept. A fixed
+    // value a body needs is not a parameter: it is captured by the function that is transposed --
+    // `transpose((dx) => f_lin(x, dx))(y-bar)` -- and that is the caller's spelling. What it buys
+    // is that the type of a function says nothing about which half of a pair it came from, so no
+    // bit has to be carried and the operator resolver -- which sees a type and nothing else -- has
+    // every fact it needs.
     //
     // `participates` is the one exception, and it is a fact of a *call site* rather than of a type:
     // where a call records which of its arguments are tangents, those are the parameters a

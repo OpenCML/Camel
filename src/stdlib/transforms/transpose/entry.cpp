@@ -13,7 +13,6 @@
 
 #include "transpose/walk.h"
 
-#include "camel/core/type/text.h"
 #include "camel/runtime/draft.h"
 #include "camel/runtime/draft_session.h"
 #include "camel/runtime/graph.h"
@@ -78,33 +77,18 @@ TransposeGraph buildTransposeGraph(
         const size_t promisedPorts = promised != nullptr ? promised->normTypesCount() : 0;
         const size_t builtPorts    = made != nullptr ? made->normPorts().size() : 0;
         if (promisedPorts != 0 && builtPorts != promisedPorts) {
-            // Which repair the reader is owed depends on *what* the extra port carries, and the
-            // three answers are different edits: a parameter's own value (the port the member is
-            // right to take, and the promise that has no room for it), the shape of a parameter
-            // whose declaration leaves it open (a declaration to edit, and a diagnostic that says
-            // so), or a capture of the body's own (a value nobody can pass).
+            // Which repair the reader is owed depends on *what* the extra port carries: a value a
+            // law reads that no type states (a capture the operator's type cannot name) or the
+            // shape of a parameter whose declaration leaves it open. The second has a declaration
+            // to edit and a rule behind it, so it is refused with the
+            // diagnostic that says so; the first keeps the sentence about the closure.
             TransposeRefusal refusal;
             refusal.graph = function->name();
-            const std::vector<size_t> &values = state.calleeNeeds[function];
-            // The parameters past the first one whose value the body reads: each is a port of the
-            // member too, and naming only the first would leave a reader with a count that does not
-            // add up. Printed after the parameter the sentence names.
-            std::vector<size_t> moreValuePorts;
             if (state.shapeWanted) {
                 refusal.cause     = TransposeRefusalCause::ParameterShape;
                 refusal.param     = state.shapeParam;
                 refusal.paramName = state.shapeName;
                 refusal.paramType = state.shapeType;
-            } else if (!values.empty()) {
-                refusal.cause = TransposeRefusalCause::ParameterValueNotPromised;
-                refusal.param = values.front();
-                const FunctionType *const signature = function->funcType();
-                if (signature != nullptr && *refusal.param < signature->normTypesCount()) {
-                    if (const Type *const type = signature->normTypeAt(*refusal.param)) {
-                        refusal.paramType = camel::core::type::typeToString(type);
-                    }
-                }
-                moreValuePorts.assign(values.begin() + 1, values.end());
             } else {
                 refusal.cause = TransposeRefusalCause::NeedsAValueOutsideTheClosure;
             }
@@ -114,11 +98,8 @@ TransposeGraph buildTransposeGraph(
             const char *const word = transposeRefusalWord(refusal.cause);
             os << "TRANSPOSE function=" << function->name() << " ports=" << builtPorts
                << " promised=" << promisedPorts << " cause=" << (word != nullptr ? word : "-");
-            if (refusal.param.has_value()) {
-                os << " param=" << *refusal.param << " param-type=" << refusal.paramType;
-                for (const size_t at : moreValuePorts) {
-                    os << " port-for=" << at;
-                }
+            if (state.shapeWanted) {
+                os << " param=" << state.shapeParam << " param-type=" << state.shapeType;
             }
             os << '\n';
             return TransposeGraph{refusal};
