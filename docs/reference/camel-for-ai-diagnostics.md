@@ -58,7 +58,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 
 | `ComparisonAcrossLines` | This '>' is read as a comparison with the next line, which starts with {0}: two statements may have been joined into one. |
 
-**Semantic — errors** (`SemanticDiag`) — 241
+**Semantic — errors** (`SemanticDiag`) — 242
 
 | `Redeclaration` | Redeclaration of reference: '{0}'. |
 | `ModuleNotFound` | Module '{0}' not found. {1} |
@@ -120,6 +120,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `ConditionNotBool` | The condition of this 'if' has type '{0}'; a condition is a 'bool'. |
 | `MatchCaseTypeMismatch` | This case of a 'match' on a value of type '{0}' is a value of type '{1}'. |
 | `UnusedPureResult` | The result of '{0}' is not used, and '{0}' changes nothing: it returns a new value{1}. |
+| `OperatorShapeConflict` | {0}: "{1}" is completed as "{2}" and this statement says "{3}" |
 | `OperatorNotOverloadable` | '{0}' cannot be overloaded: {1}. |
 | `OperatorOverloadInvalid` | This overload of operator '{0}' is not valid: {1}. |
 | `OperatorOverloadConflict` | Operator '{0}' is already defined for ({1}){2}. |

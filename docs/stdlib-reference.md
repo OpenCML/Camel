@@ -5814,10 +5814,12 @@ is the value `v` gives, not the cell of a `var` the program handed in.
 #### `get`
 
 ```camel
-get: (r: Ref<T>) => T panic uses r
+get: (r: Ref<T>) => T uses r
 ```
 
-The content of the box `r` points at: a read of the reference, and nothing else.
+The content of the box `r` points at: a read of the reference, and nothing else. A read cannot
+fail: `Ref` is made by `ref(v)` alone, so the box always holds a value and the type system
+hands this operator a `Ref`, never anything else (design principles 3.3, 3.9).
 
 - Example: `get(ref(3))` gives `3`
 

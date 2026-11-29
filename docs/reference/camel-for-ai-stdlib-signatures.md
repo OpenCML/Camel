@@ -614,7 +614,7 @@ sha256: (text: string) => string
 
 ```text
 ref: (v: T) => Ref<T>
-get: (r: Ref<T>) => T panic uses r
+get: (r: Ref<T>) => T uses r
 set: (r: Ref<T>, v: T) => T panic uses var r
 update: (r: Ref<T>, f: (x: T) => T pure) => T panic uses var r
 ```
