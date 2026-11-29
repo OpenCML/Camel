@@ -32,24 +32,41 @@ namespace debugger::core::pairing {
 using GraphHandle = std::remove_reference_t<
     decltype(std::declval<const camel::runtime::Program &>().graphs().front())>;
 
-/// The graph `view` is the view of, among the graphs of the program `ctx` holds. A graph makes
-/// its view once and keeps it, so the view's address names the graph. Null when the program does
-/// not hold a graph whose view this is (a graph of an earlier run, or of another program).
+/// Which program holds the graph `view` is the view of, and the graph itself. A graph makes its
+/// view once and keeps it, so the view's address names the graph; a program holds a graph by its
+/// identity, so the question is answered by handing each program the graph.
+///
+/// The program the run was given is asked first: a stop is in it unless something else is running.
+/// A transform is that something else -- `grad` and `with_grad` are pass pipelines run from inside
+/// the program, so they build a program of their own and schedule that -- and the debugger stands
+/// in the graphs of that program while it runs. Null when no program the context holds has a graph
+/// whose view this is (a graph of an earlier run, of another context): the caller says so rather
+/// than following the null.
 inline GraphHandle
 graphOf(const camel::core::context::context_ptr_t &ctx, const camel::graph::GraphView *view) {
     if (ctx == nullptr || view == nullptr) {
         return nullptr;
     }
-    const camel::runtime::Program *program = ctx->runtimeProgram();
-    if (program == nullptr) {
-        return nullptr;
-    }
-    for (GraphHandle graph : program->graphs()) {
-        if (graph != nullptr && &graph->view() == view) {
-            return graph;
+    if (const camel::runtime::Program *program = ctx->runtimeProgram()) {
+        for (GraphHandle graph : program->graphs()) {
+            if (graph != nullptr && &graph->view() == view) {
+                return graph;
+            }
         }
     }
-    return nullptr;
+    GraphHandle found = nullptr;
+    ctx->forEachRuntimeProgram([&](const camel::runtime::Program &program) {
+        if (found != nullptr) {
+            return;
+        }
+        for (GraphHandle graph : program.graphs()) {
+            if (graph != nullptr && &graph->view() == view) {
+                found = graph;
+                return;
+            }
+        }
+    });
+    return found;
 }
 
 /// The view of a graph: the face a reader is given.
