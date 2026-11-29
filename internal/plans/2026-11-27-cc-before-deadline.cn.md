@@ -132,3 +132,11 @@ C4 的读数分两截。**前向与残差这两截已经通了**：`test/cases/m
 
 
 
+
+### 判枝的两条读数纪律
+
+**`git cherry` 干净 ≠ 内容没进 develop。** 三条落后枝用 `git cherry origin/integration <枝>` 都是 0 笔"已在上游"，但其中两条的内容其实已经在 integration 里：`lane/knownfail-vmap-call` 那笔只改 `test/plans/feat/transforms/compositions.plan.toml`，同一件事由 `589e008379` 落地；`lane/rename-resnapshot` 那笔只改 `test/cases/modules/rename/identity.mjs` 与它的计划，由 `0aff8048d4` 落地。它们与 integration 的差不再是"没进"，而是"旧基上的同一段改动"（patch-id 对不上，cherry 就看不出来）。**判枝要按它改的文件去查 integration 的历史，不能只看 cherry。**
+
+**落后笔数是会过期的读数。** 同一批枝，一小时前的读数是 139 / 104 / 127，现在是 **392 / 290 / 356** —— 期间 integration 被连续晋级。**判枝前先 `git fetch`，量现数**；拿旧数下结论会把"早就被取代的枝"当成"还有价值待换底"。
+
+**归档而不删掉的做法**：`git tag archive/<枝名> <枝名>`（tag 指向原尖，`3ae32e3f21` / `5ad6afc003`），`git branch --contains <sha>` 确认没有别的枝依赖它，再 `git branch -D`。内容去哪了要写在页里，别让下一个人再找一遍。
