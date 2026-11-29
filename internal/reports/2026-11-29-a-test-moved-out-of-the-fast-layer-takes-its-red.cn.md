@@ -23,7 +23,7 @@ plan-inventory: 16 problem(s): …            EXIT=1
 | 基线（干净树） | `ef13086232`，`-Plan 'feat/tools/member_init,feat/opt/control'`，`[SUMMARY] total: 5, pass: 4, fail: 1`，`RUN_EXIT=1` |
 | 修后（干净树） | `6c6aa94dcb`，同一条 `-Plan`，`[SUMMARY] total: 5, pass: 5, fail: 0`，`RUN_EXIT=0`；`tools.member_init.sweep` 1.57 s |
 | 量具原文 | 修前 `check-member-init: 4 finding(s) [text read, 1364 file(s), …]`；修后 `check-member-init: 0 finding(s)` |
-| 依赖面 | `ef13086232` 树上同一批跑 `feat/para/core` 与 `opt/control`：`total: 53, pass: 53, fail: 0`，逐名无变化 |
+| 依赖面 | `6986ff23fb`（本页那一笔）上同一批跑 `feat/para/core`、`feat/tools/member_init`、`feat/opt/control`：`total: 53, pass: 53, fail: 0`，`[TREE] clean: … 0 before, 0 after`，逐名无变化 |
 | provenance | 两次读数都带 `[TREE] clean: … 0 before, 0 after`，tip 如上一列 |
 
 ## 为什么它一直在两层之间
