@@ -5,7 +5,7 @@
 #define CONFIG_H
 #endif
 
-#define VERSION "0.2.47"
+#define VERSION "0.2.49"
 
 #include <string>
 #include <vector>

@@ -1,4 +1,38 @@
+[0.2.49]
+
+[0.2.48]
+
+Changes:
+- **通格层**：一个 pass 只有一个名字，就是它声明写的那个；`std::run` 成为 fallback，目标由运行配置命名；并行调度器统一叫 `std::prl`，fast VM 的长拼写与 JIT 的 dump 缩写退役。
+- **自动微分**：`grad` 恢复拒绝不匹配的类型对（闸门问的是梯度类型，不是离散结果）；转置的反向半边按参数索引读同一张列表，离散位置的余切取它自己类型的零；`one_hot` 的前向导数是结果形状的零；数组幂有了转置律。
+- **图与 GIR**：outline 造出的图被交付并命名；记录「某个 commit 看过这张图的 gate」的标记连同读它的路径一起删掉；draft 已消失时拒绝而不是解引用；fact store 在它命名的任一图结束时会被告知，只通过它认识的图清理。
+- **算子**：一条声明写出它的名字代表哪个算子；模板算子不再按调用点写的类型实参判；算子组向声明这个算子的模块询问。
+- **ONNX**：exporter 按算子 id 识别 append，不按 URI 文本；导出路径永不调用的闭包是延后，不是拒绝；`Loop` 可以携带序列，序列的元素类型是 TypeProto 而不是 Tensor；收集循环反向里的 append 按名字拒绝。
+- **张量**：`tanh`、`erf`、`erfc`、`gelu` 写明语义，表从 32 条到 36 条；`abs`、`relu`、`neg` 记录它们返回的元素类型；`batch_norm` 的 `[C]` 参数按 `shape_rules.h` 判断轴；秩 1 的 `batch_norm` 与 `layer_norm` 参数拟合不止一个起点时拒绝。
+- **解析与拼写**：核心别名表删掉，每个拼写直指它的 pass；`const` 从参数语法里移除；资源修饰符只有一张词表，环境资源叫 `console` 而不是 `stdout`。
+- **效果与故障**：第五项问读，不问写——写是效果，不是依赖；切片键是节点六个词的调用，进异常表；effect 限定符不再切分 draft 类型；已释放的 draft 节点给出名字，而不是段错误。
+- **循环与 VM**：分支与循环的合取从 AND 的幺元开始，footprint 项也在内；循环的状态数按运行时的读法读；`fvm` 间接调用元数不符是失败而不是 abort；`nvm` 的走查填两块它自己的缓冲，不再每个节点一块。
+- **规模**：用例文件 4168 → 4219。
+- **推导式降成 EACH**：comprehension 现在降成 EACH 节点——形状、两种空间形态、区间与开关；`print` 说清楚为什么按展开后的调用打印，并锁进用例。
+- **lowering 是一个值**：`--lowering legacy|ssa` 选择它，ssa 那一半拒绝它造不出的东西；它不再是进程的一个开关。
+- **安装带上 `run` 会加载的 ONNX Runtime**：`run` 需要的那一份不再靠用户自备。
+- **JIT 关掉的构建恢复**：`JitMode::Off` 是枚举里没有的拼写，改成 `Disabled`；no-JIT 的构建此前编译不过（macOS 与 linux-arm64 的 wheel 腿停在这里）。
+- **Windows 上 `camel` 起得来**：CLI 的两个静态初始化器在进程还在启动时读 `std::run` 的名字，也就是在库被找到之前就调用 libcamel；Windows 按需加载 `libcamel.dll`，于是进程直接以 0xC06D007E 退出、没有任何输出（闸门 9916 条里 8881 条全是这一个退出码，同一个提交的 linux 腿只有 13 条红）。名字改成声明处的常量，读它不再是一次调用。
+- **已知红**：以 `54039c1c0b` 的读数为基线——9946 用例里 129 条（`consistency.faults_optimized` 60、`transforms` 8、`modules.onnx` 5，其余 40 条分散在 33 个 plan；逐名名单 `internal/reports/2026-11-28-promotion-90-reds.tsv`）。本版在这个边界之后又落了 155 个提交，三平台各自的闸门读数记在发布记录里，不在这条里另抄一遍。
+
 [0.2.47]
+Changes:
+- **转置与自动微分**：状态元组的余切逐成员反转；arm 走查能到达分支反转，分支反转只在一个地方做；arm 走查反转不了的 join 说出原因；线性性拒绝点名它说的那个值；`jvp` 提升的循环拥有自己的条件区域；微分后的循环从它的 plan 读捕获端口。
+- **图与 GIR**：draft 携带它的 commit 造出的那个函数的类型；带类型实参的 handle 类型按「是不是同一个」比较；优化里两个「提交 draft」的函数收 draft，不收它的图；sweep 按控制区域给相等运算取键，内联进来的一份因此能合并；`fail` 与 `error` 把 kind 当普通参数，消息可以省略。
+- **算子**：程序写下的算子名只有一处读法；pass 名到一个算子的转换只在一处；rulesets 点名算子自己的拼写；三个核心出门（export）种类在这里声明它们的可移植形式。
+- **prelude 与模块**：prelude 不再记录它 import 不到的名字；示例里的自由名从导出它的模块 import；导出 pass 恢复为它原来的实现；`algebra` 成为模块自己的一个 pass。
+- **通格与 fact**：一个 kernel 的首次注册就是这个 pass 的唯一 fact；store 能区分过期 fact 与重新校验过的 fact；fact 比较时限定它读的层名。
+- **ONNX**：pass 声明并检查自己的 `target`；`dynamic_axes` 有唯一一处定义「一个动态轴对输入做了什么」；stage 表单翻译命令行交给它的程序。
+- **效果与故障**：后缀 `x!` 成为独立的标记，拿取抛出的故障在它站的那个 `!` 旁边说出错在哪；卷积与池化算子的窗口在声明之外没有默认；效果走查点名它读的那张图。
+- **张量与形状**：沿具名维度的读是下标算子的一种调用形式；`shape_text`、权限与实例都向保存 kind 的 store 询问。
+- **命令行与解析**：长选项是一个词，命令行不再有的拼写是 unknown；块头的绑定是块的根，由它的 kind 打开；子命令的名字按它的参数读，不按 parser 的设置读。
+- **规模**：用例文件 3965 → 4168；计划里的用例 9895 → 9859。
+- **本版带发的已知红**（构建主机 fast 层，9859 用例）：149 条。按 plan：`consistency.faults_optimized` 60、`transforms` 8、`examples` 8、`modules.onnx` 6、`modules.rules` 5、`compositions` 4、`modules.tensor.shape_inference` 4、`linear.loops` 4、`modules.graph` 4，其余 46 条分散在 30 个 plan。逐名名单：`internal/reports/2026-11-28-promotion-26-reds.tsv`（测在 `9c6f270c87`）。
 
 [0.2.46]
 Changes:

@@ -42,3 +42,9 @@
 
 - `0b2ada29a8` 修掉的是另一半（跨 fork 的故障路上，帧与句柄比等待活得久：`drainPendingFork`/`joinPendingFork` 先 `join` 再清、再还帧，而子激活的故障正是从 `join` 抛出 ⇒ `forkedFrames_` 留旧键、宿主已 `delete` handle、下一次 fork 拿到同一地址、`emplace` 静默撞键、释放已释放的帧 ⇒ 栈式池双释放）。修完后 `fault_deep.prl` 从"稳定崩"变成"崩或撞递归上限"，说明这半确实是缺陷，也说明它不是剩下那半。
 - 开关 OFF 的交付树：`para.handoff` 28/28、`feat/para` 108/108，与修复前一致。
+
+## 答复（决策者，2026-11-29）
+
+运行时协议，按并行调度设计定：取走的子激活在工作线程自己池里的帧上跑——取走时把实参抄进去，汇合时只把结果写回调用方的结果槽。依据：帧池每个线程一份、安全点只放在任务边界（docs/design/parallel-scheduling/README.cn.md"热路径上没有共享锁"一节）；拷贝只在真被取走时发生，合 work-first。不取"跨线程的被借根"：它要另造一套根模型，与"每线程一份池"冲突。汇合处的等待用调度器已登记的阻塞等待（与 taskflow 里那处钩子同一套），不另造。
+
+验收：开关打开后，`-t 4` 下 `fault_deep.prl` 在默认收集器与 `--gc-check verify=both` 下各连跑 20 次全过；`para.handoff` 与 `feat/para` 结果不变，再在同一车道真正打开开关。
