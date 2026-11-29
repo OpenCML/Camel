@@ -627,7 +627,7 @@
         {
             "comment": "Example programs and their recorded output.",
             "paths": ["examples/"],
-            "plans": ["feat/examples"]
+            "plans": ["feat/examples.plan.toml"]
         },
         {
             "comment": "The CPython binding of the runtime: the extension module links libcamel and is read by the Python binding plan, which drives it from an interpreter (the test skips where the extension was not built).",
