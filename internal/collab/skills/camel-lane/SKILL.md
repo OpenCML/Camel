@@ -348,6 +348,13 @@ pwsh -NoProfile -File <你的工作树>\internal\tools\camel-remote.ps1 `
   ① **盘上有没有** —— `git grep` 那个名字，0 命中就别用；
   ② **盘上的是不是我说的那件** —— `git show <sha>:<path>` 读原文，别凭记忆；
   ③ **我写出去的新名字会不会指向别处** —— 把自己新造的词再 `grep` 一遍。
+· **交回前跑这三条只读检查**（它们不在车道自己的 fast 跑里，没人替你跑）：
+  `node scripts/diagnostics-catalog.mjs --verify-doc`（`docs/diagnostics.md` 是否还是 `src/kernel/diagnostics/registry.tsv` 的生成结果）
+  `node scripts/reports-index.mjs --check`（`internal/reports/README.md` 是否还列全了目录；全仓库零调用）
+  `node scripts/coverage-table.mjs --check`（`test/selection/coverage-table.json` 是否还对得上 `test/plan-selection.json`；全仓库零调用）
+  **三条都必须 rc 0**；哪条红，就在**同一笔**交回里重生成或改对（重生成按「只读 → 重生成 → 再只读」三步）。
+  若某条在**你动手之前**就红（在 `origin/integration` 上能复现），那是基线红：报出来，别用自己的交回替它背账 ——
+  记录跟着引起它的那一笔走，生成件那一步归合并位。
 ```
 
 ## 7¾. 换底的四个时机
