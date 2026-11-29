@@ -1,6 +1,6 @@
 id = "showcase_i2_diffusion"
 order = 913
-tier = "fast"
+tier = "slow"
 tags = ["feat", "showcase", "i2", "diffusion", "training"]
 
 # I2, the CPU precursor of the diffusion training step (showcase/i2-diffusion-step).  The whole
