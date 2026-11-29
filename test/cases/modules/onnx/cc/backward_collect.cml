@@ -11,7 +11,7 @@
 
 import { with_grad } from autodiff
 import { get_env } from env
-import { export_model } from onnx
+import { model, save } from onnx
 import { reshape, slice, sum } from tensor
 
 type P = { w: float[4] }
@@ -126,9 +126,9 @@ func main() => string! sync {
     println('hand_ok {}'->format<hand_err < 1e-12 * scale>)
     let out = get_env('ONNX_OUT') ?? ''
     return if out == '' then '0'
-    else match export_model<out: out>(func (w: float[4], xs: float[6, 4], ts: float[6], budget: float[1]) => float {
+    else match model(func (w: float[4], xs: float[6, 4], ts: float[6], budget: float[1]) => float {
         total_loss(w, xs, ts, budget)
-    }, (w, xs, ts, budget)) {
+    }, (w, xs, ts, budget))->save<out: out> {
         case error e => {
             println('export_error {}'->format<e>)
             return '0'
@@ -139,4 +139,5 @@ func main() => string! sync {
         }
     }
 }
+
 

@@ -52,6 +52,14 @@
 - 训练后的网络（`test/cases/modules/onnx/cc/trained_mlp.cml`）：参数是捕获的结构体（不是实参），`with_grad` 走三步梯度下降后 `model` 成模型、`run` 交给 ORT、`save` 落盘。`direct [0.4719266185916099]` 与 `via_ort [0.4719266185916101]`，**差 2.2e-16（相对 4.7e-16，约 2 ulp）**，不是逐位相同：`tanh` 是 libm 调用，解释器与 ORT 的最后一位不必一致 —— 这一条按 8 ulp 相对容差（约 1.8e-15）钉住，依据就是这句。"参数走 initializer"的确认：保存的模型有 14 个 initializer，程序打印的四个训练张量（6+2+2+1 个数值）**每一个数值都能在 initializer 的数值里找到**；导出器把捕获的矩阵折成一个值一个标量 initializer（`const_1`…`const_10`），`w2` 则是一个 `[2]` 的 initializer。
 - 负例（`test/cases/modules/onnx/cc/model_unsupported.cml`）：函数里调用一个映射表没有的算子（`nn::softmax_cross_entropy`）时，`model` 自身就交回 `ExportUnsupported`，原文是导出器那句、没有新诊断：`ExportUnsupported: operator 'nn:softmax_cross_entropy' has no ONNX lowering at opset 17 but receives a value that depends on the model input.`，位置 `model_unsupported.cml:16:13`（错误值走到 `main` 出口、无人处理 ⇒ `RuntimeDiag::UnhandledError` / `0x04000051`）。这一条不经过 `save` 也不经过 `run`。
 - 负例（`test/cases/modules/onnx/cc/model_absent_runtime.cml`）：**不可用的运行时在建模阶段就被判掉**，不在 `run` 里。`model<target: 'onnxruntime-absent'>` 走 `CapabilityTable::forTarget` 拿到 `nullptr`（`src/stdlib/onnx/capability.cpp:78-85`），导出器当场拒绝，原文 `unknown export target 'onnxruntime-absent' (known: onnxruntime-cpu, or 'none')`（`src/stdlib/onnx/exporter.cpp:5236-5246`）。也就是说 `run` 交回错误值的那条"运行时不可用 / 会话加载失败"分支（`src/stdlib/onnx/module.cpp:423-426` 在进程内建会话）**用程序文本够不到**：它要 ORT 的库本身不在，那是宿主环境的事（不许动别人的库），所以这一格按"建模阶段拒绝"照实钉住，不为了凑 `run` 的错误值去改行为。
+- **写法迁移的两个样本**（`model(...)->save<out: …>` 取代函数形式 `export_model<out: …>(fn, example)`）。判据是"迁移后导出的 `.onnx` 逐字节不变"，做法：把两个用例分别按旧写法还原成临时副本，同一函数、同一 example 各写一次并比字节：
+  ```
+  backward_collect.cml: new 2987 bytes 5434ac6e6e8f4714, old 2987 bytes 5434ac6e6e8f4714, equal True
+  export_branch.cml:    new   896 bytes c8d670ea4c2e5934, old   896 bytes c8d670ea4c2e5934, equal True
+  ```
+  `cc_backward_export.ort` 与 `cc_backward_residuals.nvm` 迁移后仍绿 ⇒ 迁移没有动模型内容，也没有动程序输出。
+- **另有一处不是用例、但必须跟着改的**：`src/stdlib/onnx/passes/export.cpp:255` 的拒绝诊断里写着 `export_model<out: "model.onnx">(fn, example)` 这个写法。全量迁移时要连同它一起改成 `model(fn, example)->save<out: …>`，否则诊断教人写过时的写法。**这一处单独列，不混在用例清单里**；改它会动到断言该诊断文字的用例，属于全量迁移那一笔的活。
+- 全量清单的实况（供那一格估量）：`git grep "export_model\s*<"` 命中 97 个文件，其中 `test/cases/…` 的真实调用点 86 个、`src/stdlib/onnx.cml` 的 `@example` 三行、`docs/` 若干、`passes/export.cpp:255` 一处诊断文字；命令行阶段形式 `export_model::<F>` 保留不动。
 核于 `2926c93ea1`。
 ## 3b 两格
 
@@ -92,6 +100,7 @@ C4 的读数分两截。**前向与残差这两截已经通了**：`test/cases/m
 - 新代码放的层对不对（内核、库、后端、工具），依赖方向是不是单向。
 
 返工意见写清是哪一条、在哪个 `文件:行`、要改成什么形状，作为一张新卡派出，排在同一格的下一步之前。
+
 
 
 
