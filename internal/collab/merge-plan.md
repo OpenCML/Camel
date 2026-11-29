@@ -293,3 +293,8 @@ origin/integration   22aa42ad27   （陈旧快照：整机断网，读数建在�
 · 另：座 2 举证“现在跑 pg92 必白跑”的三行原文（`promote.mjs` 里 `pushed_develop_sha` 仍是老字段、`GIT_SSH_COMMAND` 仍硬编码、`red-table.mjs` 无 `withFileTypes`）也记一笔：**等得对，但要等对东西——等的是“108 落地”，不是“座 1 动”。**
 
 **02:46 一条自纠：我这几轮的报点时钟标错过。** 我在盘面里写过 `04:xx`/`05:xx`/`06:xx`，本机 `Get-Date` 原文是 **`11-30 02:46`**——真实的夜里才两点多。原因是我按“轮次感觉”往后估，没有每次读钟。处置：**报点一律贴 `Get-Date -Format 'MM-dd HH:mm'` 原文**，不再写估出来的时刻。这与 backlog 里那条“时间列有未来时刻”是同一类错误：**估出来的时间会污染所有按时间做的判断**（包括“在做超 2 小时”的告警）。
+
+**02:55 两处“已知将来冲突”，先记账，免得落地时当成意外：**
+1. **`src/kernel/include/camel/runtime/frame_layout.h`**（`batch109` 内实测）：`lane/version-state-dies-with-version` 与 `lane/frame-plan-keepalive` 都要在 `FrameLayout` 尾部加“owner + 借用”一对成员，**取任一边就丢掉另一边**（`--theirs` 试过：`engineState`/`engineStateOwner` 整块消失）。**处置**：协调者给序——两个 owner 在前（`execPlanOwner`、`engineStateOwner`），两个借用在后（`execPlan`、`engineState`）；依据是**两条 RULE 同构**（借用指针必须在它的 owner 之前失效，成员逆序析构），**不是二选一**。合并位照序手解，并在交回里单列这句。
+2. **`internal/reports/2026-11-30-tonight-readings-index.md`**：`lane/load-class-classifier`（6 笔，全集 + 第四/五节）与 `lane/canonical-walk-termination`（前 72 行原样）**各有一份** ⇒ 两条都落地时是 **add/add 冲突**，**以 `load-class-classifier` 的全集为准**（内容前 72 行一致、后者是前缀）。
+· 判词：**“先记账、后落地”**——已知冲突写进页，落地时就是“照页执行”，不是“临场判断”。
