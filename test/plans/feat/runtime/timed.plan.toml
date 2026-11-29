@@ -1,0 +1,49 @@
+id = "runtime.timed"
+order = 26
+tier = "fast"
+tags = ["runtime", "time"]
+# One measured call on every backend that runs bytecode. `timed` reads the clock and runs the
+# function value it is given through the running backend's function-call service, so what each of
+# these pins is that the call happens (the result) and that a span was measured (it is positive).
+#
+# The operator refuses on a thread with no `callsGraphs` execution scope, with
+# `native subgraph invocation requires a callsGraphs execution scope` (camel/execute/function_call.h).
+# No backend does that today: `std::fvm`'s interpreter loops, `std::jit`'s native-operator call and
+# the interpreter a `std::prl` graph is handed to all reach `invokeNativeOperator`, which installs
+# the scope, so `std::prl` measures a call as well. The refusal stays a clause of the operator and
+# is not a case here, because a case would need a backend that does not exist yet.
+#
+# The durations are not compared against anything: the host's load is not this case's business, and
+# a positive span is the whole claim a plan can make on a loaded machine.
+
+[[tests]]
+name = "timed.fvm"
+desc = "the fast VM measures one call: fib(25) answers 75025 and the span it took is positive"
+case = "../../../cases/runtime/timed/measured_call.cml"
+args = ["${case}", "std::fvm"]
+expect_exit = 0
+expect_stdout_exact = "75025\ntrue\n0\n"
+
+[[tests]]
+name = "timed.jit"
+desc = "the JIT-ing fast VM measures the same call: the span is read around the call, compiled or not"
+case = "../../../cases/runtime/timed/measured_call.cml"
+args = ["${case}", "std::jit"]
+expect_exit = 0
+expect_stdout_exact = "75025\ntrue\n0\n"
+
+[[tests]]
+name = "timed.nvm"
+desc = "the node VM measures one call through its own function-call service"
+case = "../../../cases/runtime/timed/measured_call.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "75025\ntrue\n0\n"
+
+[[tests]]
+name = "timed.prl"
+desc = "the parallel scheduler reaches the same native-operator hook, so it measures the call too"
+case = "../../../cases/runtime/timed/measured_call.cml"
+args = ["${case}", "std::prl"]
+expect_exit = 0
+expect_stdout_exact = "75025\ntrue\n0\n"

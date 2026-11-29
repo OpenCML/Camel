@@ -5148,6 +5148,28 @@ The moment a text gives when read with a strptime format; the fields are taken a
 - Failure: error value `ParseError` when the text does not have the format, or gives a moment outside the range of calendar time.
 - Example: `'1970-01-02'->strptime<'%Y-%m-%d'> !! 0.0` gives `86400.0`
 
+#### `timed`
+
+```camel
+timed: (f: (x: T) => R, x: T) => (R, int)
+```
+
+Runs `f(x)` once and answers its result with how long the call took, in whole nanoseconds.
+
+The call is measured as a dependency and not as a side observation: what `timed` answers is the
+result of this call, so the call cannot be computed early, moved, or merged with another, and a
+backend waits for the computation to finish before it reads the clock again (design principles
+3.4). A span is a count and not a moment, so the duration is an integer number of nanoseconds
+while `now()` answers a moment as a fraction of a second; taking a span as the difference of two
+such moments loses the resolution it is asked for, which is why this operator exists.
+
+`timeit` (module `bench`) is built on this: it repeats the measurement and reports the statistics
+a benchmark needs, and it does not read the clock itself.
+
+- With effects: reads the clock; runs `f`.
+- Failure: fault `T` whatever `f(x)` raises, at the call's own position.
+- Example: `timed(func (x: int) => int { return x * x }, 7)` gives `(49, 120)`
+
 <a id="fs"></a>
 
 ## `fs`: files

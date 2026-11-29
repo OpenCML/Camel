@@ -1,0 +1,15 @@
+// One measured call: `timed` runs fib(25) once and answers its result with the nanoseconds the call
+// took. The result is what the call answered, so nothing here can be computed earlier, and the
+// span is read around the call rather than inferred from two moments the program took.
+import { timed } from time
+
+func fib(n: int) => int {
+    return if n < 2 then n else fib(n - 1) + fib(n - 2)
+}
+
+func main() => int {
+    let (result, nanoseconds) = timed(fib, 25)
+    println(result)
+    println(nanoseconds > 0)
+    return 0
+}

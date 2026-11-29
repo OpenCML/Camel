@@ -1,0 +1,11 @@
+// The same function handed to an operator that does call it with values: `map` runs its function
+// once per element, and there is no variable at the element to pass the new value back to.
+func bump(var x: int) => int sync {
+    x + 1
+}
+
+func main() => int sync {
+    let ys = [1, 2, 3]->map<bump>
+    println(len(ys))
+    return 0
+}

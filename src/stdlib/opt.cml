@@ -576,4 +576,23 @@ export func inline::<F>(f: F) => F! when is_function::<F>() {
     return inline_rounds(f, growth_budget)
 }
 
+/// The standard optimization pipeline, as a function a program names (`f->opt::optimize`) and the
+/// pipeline runs (`camel prog.cml opt::optimize`): every stage this module writes, once each, in the
+/// order the C++ pass runs the same stages inside one of its rounds -- inline, fold, cse, algebra,
+/// dce (`std/cxx/opt/generic/generic.cpp`, the round at `simplifyGraph`). The C++ engine runs those
+/// rounds up to its own bound with one growth budget spent across them and a settle run between
+/// them; a function body has no reach into that loop, so this is one pass over the stages, and a
+/// program that wants another round names the passes it wants, `f->opt::cse->opt::dce`.
+///
+/// The stages take their own defaults here, which are the C++ pass's: the inliner may copy as many
+/// nodes as `std::opt`'s `growth_budget` (4096), folding may materialize as many constant bytes as
+/// its `constant_budget` (8388608), and the algebraic stage is not restricted to strictly
+/// equivalent floating-point rewrites, which is `safe_fp=false` there. Handing these three values
+/// to the stages from a caller is the `->pass<parameter: value>` form design principles 9.3 writes,
+/// which a program cannot spell yet.
+/// @example (func (x: int) { x * 3 + x * 4 })->opt::optimize
+export func optimize::<F>(f: F) => F! when is_function::<F>() {
+    return f->inline -> fold -> cse -> algebra -> dce
+}
+
 
