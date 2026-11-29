@@ -882,10 +882,8 @@ verify_script = '''
 # must stay where the program put it. Today three different answers keep it, and the purity question
 # and the order question are two cards: the declaration layer still calls `get` effectful, so the
 # builder's ordering walk sees it as an effect and lays the ORDER edge, and the arrangeable fact
-# keeps the node. Both cards are told in
-# `internal/reports/2026-11-29-effect-fact-two-layers-and-the-order-edge-gap.cn.md`. The card after
-# that one makes the declaration layer answer pure, and the card after *that* makes the ordering walk
-# ask the footprint instead of "is this an effect"
+# keeps the node. The question after that one makes the declaration layer answer pure, and the one
+# after *that* makes the ordering walk ask the footprint instead of "is this an effect"
 # (`gir/builder_resources.cpp#orderEffectsOnOneResourceIn`). This entry is the ruler both of those
 # must keep green: in every one of these functions the box is written before it is read, so where the
 # read stands is not free.

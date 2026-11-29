@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 /**
- * Lists the rows of `internal/backlog.md` that are still open, one row per line, for whoever has to read it.
+ * Lists the backlog rows that are still open, one row per line.
  *
  * The backlog is one markdown table of 2379 lines and two and a third megabytes, appended to by a tool that
  * writes raw bytes, so this reads the bytes and drops NULs rather than trusting an editor's reader.
@@ -11,8 +11,7 @@
  * contain a `|` of its own, so counting pipes from the left lands on the wrong column and the status is found
  * by scanning the cells from the right for a word in the status vocabulary instead. And a row may have been
  * split across several lines by whatever wrote it, so a new row starts only at a line that opens with an id,
- * and following `|` lines are folded into the same row; the file itself says one row was cut into four pieces
- * (see `C-1124-6`).
+ * and following `|` lines are folded into the same row; one row in the file was cut into four pieces.
  *
  * A row counts as open when its status is not `done`: `todo`, `open`, `doing`, `taken`, `blocked` and
  * `in_progress` all mean "not finished". `doing` is counted apart because it is somebody's current work, and
