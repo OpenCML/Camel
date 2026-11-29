@@ -1374,9 +1374,16 @@ void Builder::orderEffectsOnOneResourceIn(DraftGraphBuilder *graph) {
             continue;
         }
         const node_handle_t node = draft.ref(id);
-        // Only an effect carries the ordering ("两端都是效应节点或可能出故障的节点", 4.6), and a
-        // node the model lets a pass arrange freely carries none.
-        if (!isEffectNode(graph, node) || !nodeTakesAnOrder(node)) {
+        // A read is a row here as well as an effect. Two accesses to one resource conflict when at
+        // least one of them writes (design principles 3.3), and the edge this walk lays is what
+        // keeps such a pair in the order it was written: a query of a draft written before the
+        // `commit` that writes that draft must finish first, and nothing else says so -- a read has
+        // no version to read, so no data edge carries the order either. The walk was "effects
+        // only" while every read was reached by the value it read; a handle read is not, and the
+        // commit's order check refused the graphs this left unordered (analysis 4.1). A node the
+        // model lets a pass arrange freely still carries no order, and a node whose reach this walk
+        // cannot name is dropped below like any other that touches nothing.
+        if (!nodeTakesAnOrder(node)) {
             continue;
         }
         std::vector<std::string> valueKeys;
