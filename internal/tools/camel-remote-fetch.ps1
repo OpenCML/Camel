@@ -43,6 +43,17 @@ function New-CamelRunName {
     return ('{0}_{1}_{2}' -f (Get-Date -Format 'yyyyMMdd_HHmmss'), $PID, $tail)
 }
 
+# Whether a name is one New-CamelRunName could have made: date, time, pid and the four-character
+# tail. The directories under test/results/fetched are told apart from stray files by this, so the
+# format is written here once, next to the function that makes it.
+function Test-CamelRunName {
+    [CmdletBinding()]
+    param(
+        [string]$Name
+    )
+    return ($Name -cmatch '^\d{8}_\d{6}_\d+_[a-z0-9]{4}$')
+}
+
 # What a suffix may name: a file *inside* the run's log directory, written the way the runner writes
 # it (`fail/<case>.<backend>/stdout.txt`). Not the live checkout, not anything above the run: a suffix
 # that climbs (`../..`) or that names an absolute path (`/etc/...`) is refused here, by the flag's own

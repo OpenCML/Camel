@@ -231,7 +231,7 @@
 # What it prints is `check=gpu-plans total=<n> pass=<n> fail=<n> skip=<n> red=[<names>]
 # red_more=<n> seconds=<n> state=<read|noslot|nosummary> mode=report`. `state` says whether the layer
 # was read at all: 'noslot' is a layer some of whose cases got no token within the wait (the runner
-# says 'no token: <n>' in its summary; no reading, and no red invented from it), 'nosummary' is an
+# exits 2 for that; no reading, and no red invented from it), 'nosummary' is an
 # observation that could not read its own runner.
 #
 # --- and the ratchet is what keeps it from being background noise -------------
@@ -2688,9 +2688,11 @@ echo '[camel-remote] --- $($gpuObservationName): $shownGpu ---'
 gpu_started_ns=`$(date +%s%N)
 CAMEL_JOBS=$gpuJobs "`$CAMEL_RUN" plan --lane "`${CAMEL_LANE:-}" --branch "`${CAMEL_BRANCH:-}" -- bash -c 'node scripts/test.js test/plans/gpu --jobs "`$CAMEL_JOBS" --tier all' > '$gpuReadingFile' 2>&1
 gpu_code=`$?
-if grep -qE ', no token: [0-9]+' '$gpuReadingFile'; then
-    # Cases that got no token are not a red: this observation decides nothing, so it says it did not read and goes.
-    echo '[camel-remote] $($gpuObservationName): some cases got no host token within the wait, so the gpu layer was not read'
+if [ "`$gpu_code" -eq 2 ]; then
+    # The runner exits 2 when it took no reading: some case got no token within the wait, nothing
+    # started, or the transcript fell short of the count. None of these is a red; this observation
+    # decides nothing, so it says it did not read and goes.
+    echo '[camel-remote] $($gpuObservationName): the runner took no reading (exit 2: a case got no host token, nothing started, or the transcript fell short), so the gpu layer was not read'
     echo "check=$($gpuObservationName) total=unknown pass=unknown fail=unknown skip=unknown red=[unknown] red_more=0 seconds=0 state=noslot mode=report"
 else
     gpu_ms=`$(( (`$(date +%s%N) - gpu_started_ns) / 1000000 ))
@@ -4455,7 +4457,7 @@ if ($FromThisRun -and $FetchFile -ne '') {
             $fetchedRoot = Join-Path $Path 'test/results/fetched'
             $fetchedEntries = @(Get-ChildItem -LiteralPath $fetchedRoot -Force -ErrorAction SilentlyContinue)
             $keptRuns = @($fetchedEntries |
-                Where-Object { $_.PSIsContainer -and $_.Name -match '^\d{8}_\d{6}_\d+_[a-z0-9]{4}$' } |
+                Where-Object { $_.PSIsContainer -and (Test-CamelRunName -Name $_.Name) } |
                 Sort-Object Name -Descending | Select-Object -First 20 | ForEach-Object { $_.Name }) + @($runName)
             $fetchedEntries | Where-Object { $keptRuns -notcontains $_.Name } |
                 ForEach-Object { Remove-Item -LiteralPath $_.FullName -Recurse -Force -ErrorAction SilentlyContinue }

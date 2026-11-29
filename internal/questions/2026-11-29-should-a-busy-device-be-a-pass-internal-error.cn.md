@@ -106,3 +106,10 @@ device to serve the operator with」*）。
 「请把程序和 pass 列表报给编译器作者」——而真正该做的是等另一个进程把卡放开，或者换一张卡。**
 **更细一层：`registry.tsv:560-565` 早就写着"什么都没点名、而操作需要设备"该报 `DeviceNotSelected`；
 这条被占的路径只是没走到那一行。**
+## 答复（决策者，2026-11-29）
+
+不该。"卡被别的进程占着"是运行环境的状态，不是编译器缺陷，报成 `PassInternalError` 并劝人报 bug 是错的信封。病在产出处：`cuda_backend.cpp` 对这一种失败抛了裸的 `std::runtime_error`，而同文件的另外两种失败都用了专用类，于是它越过了算子边界，落到遍的兜底。
+
+不新造类别。"被占"与"没有设备"让程序做的是同一件事（换一台、退回 CPU），区别只在原因，原因已经写在那句话里。修法：这里抛 `DeviceUnavailable`，消息就用现成的那句（`CUDA device 0 has no free memory for a context …; another process is using it -- see nvidia-smi, or name another ordinal with --devices`），由 `deviceKernel` 与 `checked()` 照现有映射交回错误值。顺带一条规则：算子里的环境失败一律变成错误值或运行时诊断，越过算子边界的只应是真的缺陷；`PassInternalError` 这条兜底不动。
+
+验收：在卡被占的宿主上，那条用例得到的是 `DeviceUnavailable` 的错误值（`match` 接得住），stderr 里没有 "internal error" 与 "report the program"。
