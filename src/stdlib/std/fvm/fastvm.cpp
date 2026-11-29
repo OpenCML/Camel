@@ -6,6 +6,7 @@
 #include "camel/core/module/module.h"
 #include "camel/core/rtdata/aggregate.h"
 #include "camel/core/rtdata/view.h"
+#include "camel/execute/executor.h"
 #include "camel/execute/fault_isolation.h"
 #include "camel/execute/loop_driver.h"
 #include "camel/execute/loop_frame.h"
@@ -684,6 +685,13 @@ void FastVMSchedPass::compileLate(camel::runtime::GCGraph *graph) {
         leaseCode(runtimeGraph, offset, length);
 #if ENABLE_FASTVM_JIT
         setJitCompileFailedOf(runtimeGraph, false, true);
+        {
+            // A version leased here has no entry and no refusal: both belong to the code an earlier
+            // version of it was given, and the entry pc on the version is what makes the next call
+            // compile it.
+            std::lock_guard lock(jitCacheMutex_);
+            jitRefusals_.erase(runtimeGraph);
+        }
 #endif
         statsNoteGraph(runtimeGraph, offset);
     }
@@ -878,6 +886,8 @@ FastVMSchedPass::apply(const camel::runtime::Program *program, std::ostream &os)
     for (const auto &[g, _] : offsetMap_) {
         if (g) {
             setJitCompileFailedOf(g, false, true);
+            std::lock_guard lock(jitCacheMutex_);
+            jitRefusals_.erase(g);
         }
     }
     JitContext jitCtx{this, bytecodes_.data()};
@@ -1710,6 +1720,19 @@ void FastVMSchedPass::setJitFailureReportedOf(camel::runtime::GCGraph *graph, bo
     }
 }
 
+std::optional<FastVMSchedPass::JitRefusal>
+FastVMSchedPass::jitRefusalOf(camel::runtime::GCGraph *graph) const {
+    if (graph == nullptr) {
+        return std::nullopt;
+    }
+    std::lock_guard lock(jitCacheMutex_);
+    const auto found = jitRefusals_.find(graph);
+    if (found == jitRefusals_.end()) {
+        return std::nullopt;
+    }
+    return found->second;
+}
+
 #endif
 
 size_t FastVMSchedPass::graphLengthOf(camel::runtime::GCGraph *graph) const {
@@ -1757,14 +1780,37 @@ void FastVMSchedPass::compileAndCacheGraph(camel::runtime::GCGraph *graph, size_
     auto compiled = jitBackend_->compile(unit, &failureReason);
     if (!compiled) {
         setJitCompileFailedOf(graph, true);
+        // The refusal is kept where a report can read it, keyed by the version this graph is: the
+        // function is the graph's, and the operator is the one the back end would not compile --
+        // which it names only when the blocker is an operator bytecode. A compiler that fails after
+        // the blocker scan (register allocation) names none, and the reading says so by leaving it
+        // empty instead of guessing the operator of a node.
+        JitRefusal refusal{.function = graph->name()};
+        const auto blockers = jitBackend_->blockers(unit);
+        if (!blockers.empty()) {
+            const auto &first = blockers.front();
+            refusal.reason    = first.text;
+            refusal.pc        = first.pc;
+            if (first.kind == "OPER" && first.pc < bytecodes_.size()) {
+                refusal.rejectedOperator = context_->execMgr().getNameOfAnOperator(
+                    bytecodes_[first.pc].extra()->func);
+            }
+        } else {
+            refusal.reason = failureReason.empty() ? "unknown failure" : failureReason;
+        }
         if (!jitFailureReportedOf(graph)) {
             CAMEL_LOG_WARN_S(
                 "JIT",
-                "OnDemand compile skipped for graph '{}': {}",
+                "OnDemand compile skipped for graph '{}' (function '{}'){}: {}",
                 graph->name(),
-                failureReason.empty() ? "unknown failure" : failureReason);
+                refusal.function,
+                refusal.rejectedOperator.empty()
+                    ? std::string("; the back end named no operator")
+                    : std::format("; the back end refuses operator '{}'", refusal.rejectedOperator),
+                refusal.reason);
             setJitFailureReportedOf(graph, true);
         }
+        jitRefusals_[graph] = std::move(refusal);
         return;
     }
     // Hex dump of generated machine code (only when Info for "JIT" would emit; avoids work when

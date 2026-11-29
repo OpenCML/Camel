@@ -367,7 +367,22 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
         }
     };
     std::shared_ptr<JitGraphCache> jitCache_ = std::make_shared<JitGraphCache>();
-    std::mutex jitCacheMutex_;
+    mutable std::mutex jitCacheMutex_;
+    /// What a graph version's JIT compilation refused it for, keyed by the version -- the function
+    /// the graph is, the operator the back end would not compile, the sentence and the pc. The
+    /// version's own state carries one flag (`jitCompileFailedOf`); this is what a report names, and
+    /// it is erased with the version's code (the same place the version's failure flag is reset).
+    /// The operator is empty when the blocker is not an operator bytecode (a call that writes
+    /// captured variables, a branch table the lowering cannot read) and when the compiler failed
+    /// after the blocker scan (register allocation): the back end names no operator then, and the
+    /// reading says so rather than guessing one.
+    struct JitRefusal {
+        std::string function;
+        std::string rejectedOperator;
+        std::string reason;
+        size_t pc = 0;
+    };
+    std::unordered_map<camel::runtime::GCGraph *, JitRefusal> jitRefusals_;
     jit::JitConfig jitConfig_{};
     jit::TierPolicy tierPolicy_{jitConfig_};
     bool enableJitTraceMir_ = false;
@@ -545,6 +560,13 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     /// Calls that found their graph version's prepared state already built: the reading that says a
     /// function invoked twice was compiled once.
     size_t invokeReuseCount() const { return invokeReuse_; }
+
+#if ENABLE_FASTVM_JIT
+    /// The refusal recorded for `graph`'s version, when the back end would not compile it: the
+    /// function and, when the back end named one, the operator it refused. A report (and a test)
+    /// reads this instead of parsing a log sentence.
+    std::optional<JitRefusal> jitRefusalOf(camel::runtime::GCGraph *graph) const;
+#endif
 
     CallResult callBorrowed(size_t pc, ctx::Frame *rootFrame);
     /// The same loop compiled a second time with the hooks of the execution observer
