@@ -5,10 +5,13 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：340 页（`<日期>-<主题>.cn.md`）
+## 索引：345 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
+| 2026-11-30 | [`2026-11-30-refactor-audit.cn`](2026-11-30-refactor-audit.cn.md) — 重构进度核查（只读）：五条路线与六个缺口的完成标志读数，及下一步排序 |
+| 2026-11-30 | [`2026-11-30-runner-freeze.cn`](2026-11-30-runner-freeze.cn.md) — 测试运行器"冻结"诊断（2026-11-30） |
+| 2026-11-30 | [`2026-11-30-startup-profile.cn`](2026-11-30-startup-profile.cn.md) — Camel 编译器启动耗时剖析（2026-11-29 测，develop 顶 ea778b18ec 的 Release 构建） |
 | 2026-11-29 | [`2026-11-29-a-finished-work-overtaken-by-a-ruling.cn`](2026-11-29-a-finished-work-overtaken-by-a-ruling.cn.md) — 一件做完了却没交回的活：在落后 149 笔之后，它的前提被尖端的一条书面判词推翻了 |
 | 2026-11-29 | [`2026-11-29-a-number-where-the-content-is.cn`](2026-11-29-a-number-where-the-content-is.cn.md) — 一个数站在内容的位置上：`test/tools/` 下比较类量具的编号键普查 |
 | 2026-11-29 | [`2026-11-29-a-printer-that-wrote-one-word-too-many.cn`](2026-11-29-a-printer-that-wrote-one-word-too-many.cn.md) — 一台多写了一个词的打印机 |
@@ -77,6 +80,8 @@
 | 2026-11-29 | [`2026-11-29-stated-mean-exit-type.cn`](2026-11-29-stated-mean-exit-type.cn.md) — 缺陷：生成的逆图声明 `float`、交出 `float\[\]`（`stated_mean_axis_answered_by_the_engine.nvm`） |
 | 2026-11-29 | [`2026-11-29-the-cost-that-grows-by-itself.cn`](2026-11-29-the-cost-that-grows-by-itself.cn.md) — 一条自己会长大的成本：`plan_launch.probe_and_selection` 的 8 s，而不是 45 s |
 | 2026-11-29 | [`2026-11-29-the-first-complete-slow-layer-red-table.cn`](2026-11-29-the-first-complete-slow-layer-red-table.cn.md) — 第一张完整的 slow 层红表：94 个计划文件整份跑完，4047 条，34 条红 |
+| 2026-11-29 | [`2026-11-29-the-inline-splice-misses-an-edge.cn`](2026-11-29-the-inline-splice-misses-an-edge.cn.md) — `opt::inline` 缺的那条边 |
+| 2026-11-29 | [`2026-11-29-the-loop-order-diagnostic-is-right-or-wrong.cn`](2026-11-29-the-loop-order-diagnostic-is-right-or-wrong.cn.md) — 这 16 格的 `PassEffectOrder` 是真诊断，账在优化器 |
 | 2026-11-29 | [`2026-11-29-the-loop-state-port.cn`](2026-11-29-the-loop-state-port.cn.md) — 循环的状态端口：`no-state-port` 是遍自己的账错，改一行；但 6 条红换了一堵更深的墙 |
 | 2026-11-29 | [`2026-11-29-the-spelling-lints-six-hits-a-stale-spelling-not-a-broken-registry.cn`](2026-11-29-the-spelling-lints-six-hits-a-stale-spelling-not-a-broken-registry.cn.md) — 那条 lint 红：不是目录过期，是四行 help 和两条示例里还留着一个已经删掉的写法 |
 | 2026-11-29 | [`2026-11-29-the-thirteen-known-reds-nobody-read.cn`](2026-11-29-the-thirteen-known-reds-nobody-read.cn.md) — 13 条"已知的红"从 11 月某天起就没人再看见过 |

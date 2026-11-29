@@ -231,6 +231,8 @@ component[0] 与 component[6] 是同一个节点（与 ① 的 `components[6] ==
 `SequenceInsert` 接进 append 的降级、`ConcatFromSequence` 的消费端强制转换、`SequenceEmpty` 的 init、
 取 `stateIsTheCollection` 的认领一致性（"同一数组两条路 ⇒ `unsupported`"）。三条 known-fail 与正向化
 按 `D-1128-57` 排在降级能过之后。
+
+> **核于 `ddb4fb24db`（2026-11-29，只读），逐条：**① `SequenceInsert` 接进 append 的降级——**仍没做**（`src/stdlib/onnx/` 里只有 `exporter.cpp:4294` 的注释与 `value.h:43` 的说明提到它，没有发出它的代码）；② `ConcatFromSequence` 消费端强制转换——**仍没做**（同样只有 `value.h:43` 一行注释）；③ `SequenceEmpty` 的 init——**仍没做**（同上）；④ 取 `stateIsTheCollection` 的认领一致性——**函数本体在**（`exporter.cpp:2653`，`:2767` 在用），但页里点的那一半"同一数组两条路 ⇒ `unsupported`"**没有对应的拒绝行**（`git grep -i 'claim|two paths' -- src/stdlib/onnx/exporter.cpp` 只命中分支与线性递归的同构检查）⇒ 仍未做，要彻底核得读 `exporter.cpp:2740-2790`（约 10 分钟）。三条 known-fail 与正向化：**未核；要核得跑 `test/plans/feat/modules` 里 ONNX 那格（约 10 分钟）**。
 ## 十、step 8：四段一笔的落法（插入点 + 元素秩这条新约束）
 
 ### 插入点（`exporter.cpp:4275-4299`，`applyOper` 里 registry-miss **之前**）

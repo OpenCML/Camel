@@ -708,7 +708,13 @@ const declaredText = new WeakMap()
 function declaredFields(test) {
     let text = declaredText.get(test)
     if (text === undefined) {
-        text = JSON.stringify(test, (key, value) => (key.startsWith('__') ? undefined : value))
+        // `expect_output_not_contains` is left out: a test that asserts a code is *not* printed names
+        // it no less than one that expects it, and reading that mention as "this test names the code"
+        // made the case an example of a diagnostic it is written to prove is absent -- which is how
+        // `InternalDiag::UnknownInternalError` stayed pinned to a case that asserts the opposite.
+        text = JSON.stringify(test, (key, value) =>
+            key.startsWith('__') || key === 'expect_output_not_contains' ? undefined : value
+        )
         declaredText.set(test, text)
     }
     return text
@@ -737,6 +743,13 @@ function testsNamingWords(tests) {
     declaredWords.set(tests, index)
     return index
 }
+
+// A pin that nothing can honour is reported, not skipped. The page shows the search's pick while the
+// table names another case, and `--verify-doc` compares the page with what this script generates from
+// the same inputs, so it cannot see the table and the page disagree: a stale pin used to survive every
+// check by making both sides consistently wrong. Which case an example shows is what the pin records,
+// so a pin that stopped naming a case that raises the code is a repair, not a preference.
+const pinMisses = []
 
 function exampleFor(entry, tests, root, pins) {
     const candidates = []
@@ -781,15 +794,33 @@ function exampleFor(entry, tests, root, pins) {
         const small = candidates.filter((c) => c.lines <= 40)
         best = small.find((c) => c.exact) || small[0]
     }
+    if (pinned && !candidates.some((c) => relOf(c) === pinned)) {
+        pinMisses.push(
+            `${entry.fullName}: the pin names ${pinned}, which no longer raises it; ` +
+                (best ? `the page shows ${relOf(best)} instead` : 'the page shows no example')
+        )
+    }
     if (!best) return null
     const rel = relOf(best)
-    const vars = { run_nvm: 'std::nvm', run_fvm: 'std::fvm', run_jit: 'std::jit', run_prl: 'std::prl' }
+    // `backend` is the pass a test written against every back end runs under on the page: a `run as`
+    // line must be a command a reader can paste, and the configured default is what `std::run` takes
+    // when no pass is written (`.opencmlrc`'s `passes.run`, `std::fvm`). `${test_tmp}` is this run's
+    // scratch directory, which a reader has no run to take it from: the runner's own scratch is the
+    // repository-relative `tmp/`, so that is the path the page names.
+    const vars = {
+        run_nvm: 'std::nvm',
+        run_fvm: 'std::fvm',
+        run_jit: 'std::jit',
+        run_prl: 'std::prl',
+        backend: 'std::fvm',
+    }
     const args = (best.test.args || [])
         .flat()
         .map((a) =>
             String(a)
                 .replace('${case}', rel)
                 .replace(/^\$\{(\w+)\}$/, (_, v) => vars[v] || `\${${v}}`)
+                .replaceAll('${test_tmp}', 'tmp')
         )
     const envs = (best.test.envs || []).map((e) => `${e} `).join('')
     return { rel, source: best.source, command: `${envs}camel ${args.join(' ')}` }
@@ -830,6 +861,8 @@ function emitDoc(entries, tests, root, pins) {
     out.push('  the part after `::`, ignoring case, `-` and `_`: `-Wno-ignored-side-effect`, `-Werror=IgnoredSideEffect`.')
     out.push('- **Message, help.** The templates; `{0}`, `{1}`, ... are filled in by the report.')
     out.push('- **Example.** A program of the test suite that raises the diagnostic, where one is small enough to show.')
+    out.push('  A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,')
+    out.push('  or a check no pass in the tree breaks, is not shown by a program that would not raise it.')
     out.push('')
     out.push(
         `${entries.length} diagnostics: ${entries.filter((e) => e.severity === 'Error').length} errors, ` +
@@ -1602,6 +1635,9 @@ if (mode === '--write' || mode === '--generate') {
             if (found) pins.set(entry.fullName, found.rel)
         }
         const doc = emitDoc(entries, tests, root, pins)
+        // A page that names one case while the table names another is refused rather than written:
+        // `--write` is what keeps them agreeing, and writing the disagreement down is how it spread.
+        if (pinMisses.length) fail(pinMisses)
         if (writeFile(root, DOC_REL, doc)) wrote++
         if (writeExamplePins(root, pins)) wrote++
     }
@@ -1616,6 +1652,7 @@ if (mode === '--write' || mode === '--generate') {
 if (mode === '--verify-doc') {
     const entries = catalogEntries(records)
     const expected = emitDoc(entries, loadTests(root), root, loadExamplePins(root))
+    if (pinMisses.length) fail(pinMisses)
     const problems = []
     verifyFile(root, DOC_REL, expected, problems)
     if (problems.length) fail(problems)

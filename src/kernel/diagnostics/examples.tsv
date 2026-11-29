@@ -1,9 +1,8 @@
 # The example each diagnostic shows in docs/diagnostics.md: the diagnostic, and the case
 # that raises it. `--write` fills in the ones that are missing and never rewrites the others:
 # adding a test must not move another diagnostic's example, and a pin is what makes that true.
-InternalDiag::UnknownInternalError	test/cases/compile/collections/err_key_float.cml
 LexicalDiag::IllegalCharacter	test/cases/compile/check/lexical_error.cml
-LexicalDiag::InvalidEscapeSequence	test/cases/compile/escapes/plain.cml
+LexicalDiag::InvalidEscapeSequence	test/cases/compile/escapes/unknown.cml
 LexicalDiag::InvalidNumberFormat	test/cases/compile/literals/real_leading_zero.cml
 LexicalDiag::UnclosedStringLiteral	test/cases/compile/precedence/unterminated_string.cml
 LexicalDiag::UnterminatedComment	test/cases/parse/syntax/unterminated_comment.cml
@@ -25,7 +24,7 @@ RuntimeDiag::GraphNoDeviceProgram	test/cases/modules/tiles/reject_effect.cml
 RuntimeDiag::IndexOutOfRange	test/cases/compile/match_guard/faulting_guard.cml
 RuntimeDiag::InvalidArgument	test/cases/compile/stream/range_step_runtime.cml
 RuntimeDiag::InvalidNumberText	test/cases/consistency/faults/int_text_trailing.cml
-RuntimeDiag::InvalidPassParameter	test/cases/modules/graph_pass/tiny.cml
+RuntimeDiag::InvalidPassParameter	test/cases/opt/pass_params/plain.cml
 RuntimeDiag::JitWithoutCodeGenerator	test/cases/linear/jit/native_registers.cml
 RuntimeDiag::MacroEvaluationFailed	test/cases/compile/collections/refuse_grad.cml
 RuntimeDiag::MaxRecursionDepthExceeded	test/cases/consistency/limits/depth_direct.cml
@@ -35,14 +34,13 @@ RuntimeDiag::OperandTypeUnsupported	test/cases/modules/tensor/dtype/f32_only.cml
 RuntimeDiag::OptimizationStoppedShort	test/cases/opt/generic/rounds_exhausted.cml
 RuntimeDiag::PassBoundaryNodes	test/cases/effects/declared.cml
 RuntimeDiag::PassBoundaryPorts	test/cases/effects/declared.cml
-RuntimeDiag::PassBoundaryResources	test/cases/effects/declared.cml
 RuntimeDiag::PassEffectBeyondType	test/cases/opt/commit_checks/fold_function_type.cml
 RuntimeDiag::PassEffectContainment	test/cases/opt/commit_checks/fold_function_type.cml
 RuntimeDiag::PassEffectOrder	test/cases/opt/commit_checks/fold_function_type.cml
 RuntimeDiag::PassInternalError	test/cases/opt/generic/broken_graph.cml
 RuntimeDiag::PassNeedsExtraction	test/cases/feat/mm/writings/congruence.cml
 RuntimeDiag::PassNotExportedByModule	test/cases/modules/pass_not_found/main.cml
-RuntimeDiag::PassNotProvidedByModule	test/cases/modules/graph_pass/tiny.cml
+RuntimeDiag::PassNotProvidedByModule	test/cases/modules/pass_not_found/shadowed_rules/main.cml
 RuntimeDiag::PassesNeverRun	test/cases/linear/byref/order_direct_user.cml
 RuntimeDiag::ProgramFault	test/cases/consistency/fail_never/fail_located.cml
 RuntimeDiag::RuntimeError	test/cases/compile/collections/refuse_grad.cml
@@ -57,7 +55,7 @@ RuntimeDiag::ValueWithNoDerivativeRule	test/cases/modules/autodiff/value_with_re
 SemanticDiag::AmbiguousCall	test/cases/compile/overloads/ambiguous_literal.cml
 SemanticDiag::AmbiguousName	test/cases/compile/namespace_rules/p14_using_conflict.cml
 SemanticDiag::ArgumentNeedsConversion	test/cases/modules/tensor/shape_inference/computed_extent_stays_open.cml
-SemanticDiag::ArgumentsMismatch	test/cases/compile/semantic/decorator_nonfunc_return.cml
+SemanticDiag::ArgumentsMismatch	test/cases/consistency/attempt/bad_call_argument.cml
 SemanticDiag::ArgumentsRejected	test/cases/compile/fstring/bad_spec.cml
 SemanticDiag::AssignmentTargetNotVariable	test/cases/compile/semantic/assign_to_temporary.cml
 SemanticDiag::BlockBodyExitSkipsTheCommit	test/cases/probe/editview/body_return.cml
@@ -310,7 +308,7 @@ SemanticDiag::YieldRequiresStreamHead	test/cases/compile/stream/yield_head_no_st
 SyntaxDiag::AngleCloseAfterSpace	test/cases/parse/syntax/angle_close_after_space.cml
 SyntaxDiag::AsRightSideIsType	test/cases/parse/rulings/stream_type_as_interval.cml
 SyntaxDiag::AssignmentInCondition	test/cases/parse/syntax/assignment_in_condition.cml
-SyntaxDiag::ComparisonAcrossLines	test/cases/compile/surface/angle_then_name_line.cml
+SyntaxDiag::ComparisonAcrossLines	test/cases/parse/syntax/comparison_across_lines.cml
 SyntaxDiag::ComparisonNeedsSpace	test/cases/parse/syntax/comparison_needs_space.cml
 SyntaxDiag::EmptyInterpolation	test/cases/compile/fstring/empty_interpolation.cml
 SyntaxDiag::ExtraSemicolon	test/cases/parse/syntax/extra_semicolon.cml
@@ -323,7 +321,7 @@ SyntaxDiag::MissingClosingDelimiter	test/cases/parse/syntax/ident_list_open.cml
 SyntaxDiag::MissingComma	test/cases/compile/lambda_inference/func_type.cml
 SyntaxDiag::MissingInitializer	test/cases/parse/syntax/missing_initializer.cml
 SyntaxDiag::MissingThen	test/cases/parse/syntax/missing_then.cml
-SyntaxDiag::MissingToken	test/cases/compile/fstring/lambda_spec.cml
+SyntaxDiag::MissingToken	test/cases/modules/rules/fact_no_type.cml
 SyntaxDiag::UnexpectedEndOfFile	test/cases/compile/fstring/bad_expr.cml
 SyntaxDiag::UnexpectedToken	test/cases/compile/array_shape/err_const_shape.cml
 SyntaxDiag::UnmatchedClosingDelimiter	test/cases/parse/syntax/unmatched_closing_delimiter.cml

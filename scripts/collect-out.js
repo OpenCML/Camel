@@ -399,7 +399,14 @@ function collect(config, tag) {
         path.join(BASEDIR, 'build', 'src', 'tools'),
         path.join(BASEDIR, 'build', 'tools'),
     ].find((dir) => fs.existsSync(dir))
-    const includeSrc = path.join(BASEDIR, 'include')
+    // The headers are not in one tree any more: the top-level `include/` was taken apart,
+    // and which trees hold the public headers is decided by
+    // `docs/design/architecture/layout-map.cn.md`. A standalone-exported program needs these two:
+    // `camel/standalone/` and the `camel/utils/` headers it includes from the kernel.
+    const includeSrcs = [
+        path.join(BASEDIR, 'src', 'stdlib', 'std', 'cpp', 'include'),
+        path.join(BASEDIR, 'src', 'kernel', 'include')
+    ]
     const stdlibSrc = path.join(BASEDIR, 'stdlib')
 
     if (toolsBuildDir === undefined) {
@@ -557,7 +564,14 @@ function collect(config, tag) {
         }
     }
 
-    if (fs.existsSync(includeSrc)) {
+    for (const includeSrc of includeSrcs) {
+        if (!fs.existsSync(includeSrc)) {
+            // Said out loud: a missing tree used to leave an empty `out/<tag>/include` behind with
+            // nothing in the build log, and `camel-cpp` then failed on
+            // `camel/standalone/runtime.h` with no hint of why.
+            logWarn(`[collect-out] include tree missing: ${includeSrc}`)
+            continue
+        }
         fs.cpSync(includeSrc, includeDir, { recursive: true })
     }
 

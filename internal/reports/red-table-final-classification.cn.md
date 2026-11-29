@@ -53,9 +53,9 @@
 | 22 | modules.fusion_group / `profile.none` | **记录红** | 等 `lane-enter-shape` 重录合入 | **R** `6a2a418a3b` | 另两行 `ok` | — |
 | 23 | modules.tensor.dtype / `npy_generic_wrapper_mismatch` | **记录红** | 不会 | **T** `bcc94c11a6` | 行 `8:55`→`9:20` | — |
 | 24 | mm.gc_poison_sweep / `poison:modules.graph_outline:…` | 未定性（**保持**：没读数不合并归因） | — | — | poison 行 | — |
-| 25 | mm.gc_poison_sweep / `poison:modules.rename_identity:…` | 未定性（**保持**：没读数不合并归因） | — | — | poison 行 | — |
-| 26 | modules.rename_identity / `rename.env_graph_identity` | **记录红** | 不会 | **R** `6a2a418a3b` + 本笔 §3（正文） | `normalized sha256 7a53…, expected 888f…` | — |
-| 27 | modules.rename_identity / `rename.process_graph_identity` | **记录红** | 不会 | **R** `6a2a418a3b` + 本笔 §3 | 同上 | — |
+| 25 | mm.gc_poison_sweep / `poison:modules.rename_identity:…` | **同因**（#26 的 poison 副本） | 随 #26 一起（同一笔） | **R** + 本笔 §3 | 与 #26 **同一摘要** `6df591be…` | poison 行：`--gc-check poison` 没加任何东西 |
+| 26 | modules.rename_identity / `rename.env_graph_identity` | **记录红** | 不会自己绿（换哨兵后绿） | **R** `6a2a418a3b` + 本笔 §3（正文） | 12-29 实得 `6df591be…`，expected `888f2f44…` | 12-29 换哨兵，见 §3 |
+| 27 | modules.rename_identity / `rename.process_graph_identity` | **记录红** | 不会自己绿（换哨兵后绿） | **R** `6a2a418a3b` + 本笔 §3 | 12-29 实得 `cc84d438…`，expected `a47eb096…` | 同上 |
 | 28 | modules.graph_outline / `outline_delivers_the_graph_it_makes` | **豁免不修** | 不修 | **B2** `dcec986b62` | `new_id=81`，11-28 判词 | — |
 | 29 | modules.graph_outline / `outline_delivers_a_graph_the_bytecode_vm…` | **记录红**（golden `new_id`） | 不会 | 本笔 §4 | 期望 `new_id=81`、实得 `82`；与 #28 同因 | 归 golden 所有者 |
 | 30 | tools.grammar / `grammar.tables` | **坏门** | 不会 | **M** `d7ffd6899b` | 脚本已删 | — |
@@ -88,8 +88,8 @@
 ## 表尾三个数（只统计已定性的）
 
 - **真缺陷 5**（#2、#11、#41、#49、**#39**）
-- **记录红 17**（#4、#5、#7、#8、#9、#12、#13、#14、#15、#17、#22、#23、#26、#27、#29、**#32、#33**）
-- **其余 33** = 缺功能 21 + 量具 1（#3）+ 坏门 3（#30、#31、#55）+ 已修未合 2（#1、#16）+ 豁免不修 1（#28）+ **未定性 5**（#6（归 Lead）、#24、#25（poison，无读数不合并）、#38、#40（**等整层读数**））
+- **记录红 18**（#4、#5、#7、#8、#9、#12、#13、#14、#15、#17、#22、#23、#25（与 #26 同因，不单列）、#26、#27、#29、**#32、#33**）
+- **其余 33** = 缺功能 21 + 量具 1（#3）+ 坏门 3（#30、#31、#55）+ 已修未合 2（#1、#16）+ 豁免不修 1（#28）+ **未定性 4**（#6（归 Lead）、#24（poison，无读数不合并）、#38、#40（**等整层读数**））
 
 ## 重复归因冲突
 
@@ -123,13 +123,32 @@
 ```
 ⇒ **记录红（行号 pin）**：六条断言里唯一失败是"宏体 `println` 在第 7 行"。
 
-### §3 `rename_identity` 的 message 正文（#26/#27）——合并位落盘文件里取到，**不是猜的**
-`verify_stderr.txt` 原文：
+### §3 `rename_identity` 的正文与机制（#25/#26/#27）——两处落盘文件各取过一次，**不是猜的**
+
+**先更正 §3 原来只取到半句的那次读数**（合并位落盘文件，`7a53…`）：那是一天前的树；今天（尖 `7bf82b77b6`）两条的正文完整如下，`stdout` 正文里 `[INFO] verification exited 1` 是第 1 句、消息是第 2 句：
+
 ```
-Error: the graph changed beyond the module name: normalized sha256 7a53cf63b9debeeefad89bf5b452defe4e218c7e17c7d2bdc48a59bdb9b9a353, expected 888f2f441fe164df4f6de610c61c4faddff38cbc2e11d8ac65c43b36a5e7a57f
+Error: the graph changed beyond the module name: normalized sha256 6df591be9020b8a1002f857186ac5cf04e8a529c9fc5ebdb7cf3f773d46a976c, expected 888f2f441fe164df4f6de610c61c4faddff38cbc2e11d8ac65c43b36a5e7a57f
+    at assert (…/identity.mjs:44:27)
+Error: the graph changed beyond the module name: normalized sha256 cc84d4382a5c9e1926251772a2e9a0585c1c46df9130854f704a6d8e7679b62f, expected a47eb096d8a2b75e0e25321a40108fe5a849e843e58870a1d7188f8a38c9cf83
     at assert (…/identity.mjs:44:27)
 ```
-⇒ **记录红**：正文确认"模块名之外也变了"（digest 差），与 #26/#27 原判一致。
+
+⇒ **记录红**：`:44` 只是 `throw` 行，消息由调用处的 `assert(cond, msg)` 传入；两个程序本身 `exit 0`、`stderr` 空，红的是"整图摘要 vs 记录值"这一条断言。
+
+**机制（这是"为什么必然过期"的读数，不是推断）**：
+- 摘要的对象是**整篇归一化 JSON**：`identity.mjs` 只把模块名换成 `MODULE:`、把检出路径换成 `CASE/`、删掉每个对象的 `origin`（`:115`、`:119-126`），其余整篇进 sha256。
+- 两个记录值落在 **`146bb01bad`（2026-11-14）**。那一刻的 jgir 写的是 `{"version", 1}`、且**没有 `accesses`**（`146bb01bad:src/passes/trans/json/gir.cpp:256`，该文件里 `accesses` 出现 0 次）。
+- **`8ee0b4d78d`（2026-11-28）**"jgir: a node says what it does to resources … The document moves from version 1 to version 3"把文档提到 `{"version", 3}` 并给每个节点加 `accesses`（`src/stdlib/std/gir/json/gir.cpp:257`；`:251-254` 原话"A document without `accesses` on the nodes is version 1"）。`git show --stat` 显示它**没有碰 `test/cases/modules/rename/*`**。
+- ⇒ 版本号与 `accesses` 都在被哈希的文档里，**摘要必然变**，与 rename 改没改图无关。这是这个文件头注释记过的**第六次**同类漂移（前五次：算子资源、节点源名、效应顺序边、派生链位、规范节点编号）。
+
+**#25 同因（这一条比红本身重要）**：`poison:modules.rename_identity:rename.env_graph_identity` 是源用例的**扫掠副本**（命名约定 `<sweep>:<源计划 id>:<原名>`，`test/tools/run-tests.mjs:3874`、`identity.mjs:64-67`），同一个 case、同一个断言、`--gc-check poison` 只是加参数。两次 run 的落盘文件里，**副本与源的摘要完全相同（`6df591be…`）** ⇒ poison 模式没加任何东西，#25 不是独立红、更不是 GC 扫出了坏对象（`stderr` 空、exit 0）。表里那个 `/` 是"计划 id/用例名"的分隔，不是两个名字被拼接。
+
+**结论/后续：换掉哨兵，不是重录。** 整图 sha 是快照，红的时候说不出哪里变了。按 11-27 裁定（`internal/questions/2026-11-27-should-a-module-renames-graph-identity-be-one-digest.cn.md:47`「不重录摘要；把"图身份"改成名字级断言」、`:62` 决策者原话），本道把哨兵换成：**名字级两条**（新拼写在、旧拼写不在，本来就有）+ **落盘 golden 逐字段对比**（golden 由 `--update-golden` 写，红的话里说得出是哪一处：`document.graphs[0].nodes[1].accesses[1].mode: records "write", this run printed "read"`）。判据：整份 `rename_identity.plan.toml` `2/2`、`feat/mm` fast 层 `373/372/0`（#25 一起绿）。
+
+**换底到最新尖后重录（这是"golden 是生成物"的复核）**：在尖 `eee00dd2d3` 上（枝 `b66c3039d0`）用 `--update-golden` 重录两个 golden，**两块都 `already identical`**、`git diff --stat` 为空 ⇒ **没有别的车动过 jgir 的输出**（这是最好的结果）。随后三条读数在同一个尖上重取：整份 `2/2`（`20261129_170227_37800_cj5c`）、`feat/mm` fast 层 `373/372/0/skip 1`（`20261129_170253_37800_jgxq`）、负面读仍然报出同一个字段路径（`20261129_170438_76968_iapq`），还原（`Get-FileHash` 同值）后 `2/2`（`20261129_170508_58456_h99s`）。中间新增的 13 笔只碰了 `src/kernel/…`（`context.cpp`、`entry_args.cpp`、`graph.h`），**没有碰 `src/compile/gir`、`src/stdlib/std/gir`**，所以文档不动。
+
+**裁定与树不一致的一处（照原样留着，别假装裁定的依据成立）**：裁定说"用例目录里已有 `env_old.cml`/`env_new.cml` … 正是为这件事准备的比较对象"——**实测不成立**：`env_old.cml` 是**负样本**（`import { get_env } from sys`：旧拼写已不是模块，编译不过），`env_new.cml` 与 `env_identity.cml` 是**不同程序**（打两个布尔 vs 打两个值）⇒ "两个同名兄弟样本逐字段相同"照字面做不到，golden 是这棵树能给的那一对。
 
 ### §4 `graph_outline`（#28/#29）
 `expect_stdout_exact differs: first difference at offset 194 …`；实际 `[outline] graphs=1->2 new_id=82`、golden 写 `new_id=81` ⇒ **记录红（golden 编号）**，两条同因。
@@ -144,7 +163,7 @@ Error: the graph changed beyond the module name: normalized sha256 7a53cf63b9deb
 ⇒ **真缺陷**：`same_graph=None` 说明两条写法的规范形根本没合出来；正是真缺陷账第 ⑧ 条（`greedy` 规范顺序前提失效，`graph.cml:97-99`）。
 
 ### 仍旧"要什么读数"的 7 行
-#6（归 Lead，元层/`src/`）、#24/#25（poison，无读数不合并）、#32/#33（`exemplars` 两条，待单跑）、#38（`compile_bench.smoke`，等整层）、#40（`region_roots`，等整层 gauge）。
+#6（归 Lead，元层/`src/`）、#24（poison，无读数不合并）、#32/#33（`exemplars` 两条，待单跑）、#38（`compile_bench.smoke`，等整层）、#40（`region_roots`，等整层 gauge）。
 ### §6 `exemplars` 的 `02` 与 `05`（#32/#33）：两条都红在 `/dump` 的期望行
 
 ```

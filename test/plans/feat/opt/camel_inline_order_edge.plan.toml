@@ -1,0 +1,79 @@
+id = "opt.camel_inline_order_edge"
+order = 489
+tier = "fast"
+tags = ["feat", "opt", "inline", "order", "camel"]
+
+# The order edge the inline splice owes a body that writes a `var` formal.
+#
+# `camel_inline.plan.toml` reads the recursion rule and the shapes the two inliners agree on. This file
+# reads one rule of the splice itself: a call that writes a variable of the caller, spliced into a block
+# whose chain is carried by data edges, leaves the caller's read and the inlined write touching one
+# resource in one region. The commit check asks for a path between them (design principles 4.1), and the
+# splice writes one -- `addSpliceOrderEdges` (src/kernel/runtime/draft_inline.cpp) now reads the
+# predecessors that feed the call with an ordinary value, not only the control and order ones.
+#
+# Two entries, and the second is the one that says the *same* thing was fixed: the program's output
+# (`3 1`) is what a wrong order would change (`2 1`), and the graph is where the edge has to be, from
+# the caller's `:var/get` to the inlined `:op/assn_l`. A green first entry alone could come from any
+# accidental edge; the second one names the pair.
+#
+# Both readings are the same program the report on this defect took its readings from,
+# shrunk to the smallest shape that refuses: one read before the call, one write inside the callee, and
+# the read's value still live after the call.
+
+[[tests]]
+name = "camel_inline.order_edge.runs"
+desc = "The program through `opt::inline`: the pass no longer refuses a legal program, and the value the read took is the one from before the inlined write (`3 1`, not `2 1`)."
+kind = "behavior"
+case = "../../../cases/opt/camel_inline/order_edge.cml"
+args = ["${case}", "opt::inline"]
+expect_exit = 0
+expect_stdout_contains = ["3 1"]
+timeout_ms = 20000
+
+[[tests]]
+name = "camel_inline.order_edge.edge"
+desc = "The graph after the splice: an ORDER edge from the caller's `:var/get` to the inlined `:op/assn_l`, which is the edge the C++ engine's graph carries and the splice used to miss."
+kind = "behavior"
+case = "../../../cases/opt/camel_inline/order_edge.cml"
+args = ["${case}", "opt::inline", "std::gir", "std::nop"]
+expect_exit = 0
+timeout_ms = 20000
+verify_script = '''
+({ input }) => {
+    const fail = (why) => { throw new Error("opt::inline, order_edge: " + why) }
+    const lines = input.normalized.stdout.split("\n")
+    const label = new Map()
+    for (const line of lines) {
+        const text = line.trim()
+        if (!text.startsWith("N")) continue
+        const at = text.indexOf(' [label="')
+        if (at < 0) continue
+        const id = text.slice(0, at)
+        const rest = text.slice(at + 9)
+        const close = rest.indexOf('"')
+        if (close > 0) label.set(id, rest.slice(0, close))
+    }
+    const of = (name) => [...label].filter(([, l]) => l === name).map(([id]) => id)
+    const reads = of(":var/get")
+    const writes = of(":op/assn_l")
+    if (reads.length === 0 || writes.length === 0) {
+        fail("the graph has no :var/get (" + reads.length + ") or no :op/assn_l (" + writes.length + ")")
+    }
+    const order = new Set()
+    for (const line of lines) {
+        const text = line.trim()
+        if (!text.includes(" -> ") || !text.includes('type="ORDER"')) continue
+        const from = text.slice(0, text.indexOf(" -> "))
+        const rest = text.slice(text.indexOf(" -> ") + 4)
+        const to = rest.slice(0, rest.indexOf(" "))
+        order.add(from + "->" + to)
+    }
+    const wanted = []
+    for (const read of reads) for (const write of writes) wanted.push(read + "->" + write)
+    if (!wanted.some((pair) => order.has(pair))) {
+        fail("no ORDER edge from a :var/get to an :op/assn_l; ORDER edges: " + [...order].join(" ") +
+             "; reads: " + reads.join(" ") + "; writes: " + writes.join(" "))
+    }
+}
+'''

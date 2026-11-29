@@ -224,7 +224,7 @@ pwsh -NoProfile -File <你的工作树>\internal\tools\camel-remote.ps1 `
   ⇒ **`exit` 非 0 时先看 `RUN_EXIT` 与 `[camel-remote] checks:` 两行，再开口说红**（2026-11-27 一条车道实测）：`RUN_EXIT=0` + `checks: 1 run, 1 failed (check-doc-links exit 1)` = **计划全绿、收尾文档检查红**（那次是别人探针文件里一条失效引用 `test/cases/probe/probe_pools_reverse.cml:1` 把行号当引用）。这类“计划绿但命令红”最常见的误读是把红记到自己的改动上 —— 先分清是 `[SUMMARY]` 里的 fail 还是 `checks:` 里的 failed。
 · **要换一把宿主 tree lock，就换 checkout 路径**：锁是按 checkout 路径的 cksum 建的。合法的换法只有“另开一棵树”（`-Detach <sha>` 造测量树，或 `git worktree add --detach`）并跑完删掉；**不要动别人的树，也不要去动别人的锁**。
 · **新开的树没有钩子**：`git worktree add` 不会装 `.husky/_`，而 `npx husky` 需要那棵树里有 `node_modules`。缺钩子时 git **不报错**（`core.hooksPath` 指向不存在的目录 ⇒ 每一次 push 的所有钩子静默跳过）。要么用 `new-worktree.ps1` 建（它把这件事做成一步），要么从主检出复制 **husky 自己的 `_` 目录**（不是手写），再用 `-VerifyOnly` 读到检查器自己的输出才算有守卫。
-· **新开的树还缺 `internal/tools/camel-gate.local.json`**（git-ignored 的本地闸门配置）：2026-11-27 一条车道换到新树后，第一次起跑直接报错退出，把本地配置从原树复制过去才跑起来。`new-worktree.ps1` 不管这个文件（它不入库，所以也不该入库）。换树时先 `Test-Path <新树>\internal\tools\camel-gate.local.json`，缺就从原树复制（同机、只读来源）。
+· **新开的树还缺 `internal/tools/camel-gate.local.json`**（git-ignored 的本地闸门配置）：2026-11-27 一条车道换到新树后，第一次起跑直接报错退出，把本地配置从原树复制过去才跑起来。`new-worktree.ps1` **会替你把它复制过去**：`Copy-GateSettings` 做 `Copy-Item -LiteralPath <源> -Destination <目标> -Force`，然后打印 `copied internal/tools/camel-gate.local.json from <repo>`；源不存在时打一行 warning（"the new tree has no settings file; a develop push from it will be refused until one is written"）。所以**用 `new-worktree.ps1` 建的树不用自己补**；只有手抄 `git worktree add` 的树才要：`Test-Path <树>\internal\tools\camel-gate.local.json`，缺就从原树复制（同机、只读来源）。它不入库，也不该入库。（2026-11-29 核于 `ddb4fb24db`：`internal/tools/new-worktree.ps1:124-134`；本页 `:313` 早就写着它把这件事与 `.husky/_` 做成一步 —— 是这一行旧了，不是那一行。）
 · **`-Check` 这一步现在是坏的**：出现 `[camel-remote] --- check <name>: node   ---`（脚本路径为空）之后 `node`
   会等 stdin 永久挂住，40 分钟后才 `exit 124`。见到这一行**不要等**：记下它、结束自己那个作业，改按
   `[SUMMARY]` / `RUN_EXIT` / `[TREE]` 取数，并在交回里写一行「该检查未取到、工具态」。
@@ -288,9 +288,17 @@ pwsh -NoProfile -File <你的工作树>\internal\tools\camel-remote.ps1 `
    跨 base 的差先当“base 的差”处理 —— 同一个用例可以在一格上红、在下一格绿，只因后者的祖先重钉了快照；
    既不要把跨 base 的差算成自己造成的，也不要把同一 base 上的新红说成既存，两句话都要有读数。
 · **优先领一个池位，不另建树**：工作树是按槽位命名的固定一组、车道间轮用，忽略的构建产物（`build/`、`out/`）
-  留着，下一条车道的构建是增量的。**池子没有 `-Reuse`/`-Release`/`-Pool` 这些开关**（`new-worktree.ps1` 的参数只有
-  `Path/Branch/Base/FromCheckout/VerifyOnly/NoHusky/NoFetch`；2026-11-27 之前这里写着有，害得两条车道找了半天）：
-  领槽位 = **挑一棵 detached 且干净的树**，直接 `git -C <槽位> checkout -B <branch>`；还槽位 = `git -C <槽位> checkout --detach origin/integration`
+  留着，下一条车道的构建是增量的。**池子的开关今天在**——`new-worktree.ps1` 的 param 块逐字是：
+  `[string] $Path`、`[string] $Branch`、`[string] $Detach`、`[string] $Base = 'origin/develop'`、
+  `[string] $FromCheckout`、`[switch] $VerifyOnly`、`[switch] $NoHusky`、`[switch] $NoFetch`、
+  `[string] $Reuse`、`[string] $Release`、`[string] $Pool`、`[string] $Integration = 'origin/integration'`
+  （2026-11-29 核于 `ddb4fb24db`，抄自 `internal/tools/new-worktree.ps1:56-85`；2026-11-27 这里曾写着
+  "池子没有 `-Reuse`/`-Release`/`-Pool` 这些开关"，那是那 7 笔合进来之前的读法）：
+  `-Reuse <槽位> -Branch <branch> [-Base <ref>]` 领一个槽位（有 tracked 改动、或有未忽略的未跟踪文件就拒绝；
+  然后 `git switch -C`、`git clean -fd`（从不 `-x`，忽略的构建产物要留着）、装设置文件、验推挡）；
+  `-Release <槽位>` 还槽位（detach 到 `-Integration`，默认 `origin/integration`；分支由合并的那一方删，不在这里删）；
+  `-Pool <dir>` 列出那个目录下的树：free（detached 且干净）/ busy、分支、干净与否、是否已并入 `-Integration`。
+  不用开关的老办法仍然成立：领槽位 = **挑一棵 detached 且干净的树**，直接 `git -C <槽位> checkout -B <branch>`；还槽位 = `git -C <槽位> checkout --detach origin/integration`
   （分支由合并的那一方删，不在这里删）。「空闲」只认两条：`rev-parse --abbrev-ref HEAD` 是 `HEAD`、`status --porcelain` 为空。
 · **要换一把 `flock` 锁就换路径**：宿主的 tree lock 按 checkout 路径的 `cksum` 建，同一棵树同时只许一条 run。
   换锁的合法办法是另开一棵（`-Path D:\Projects\Camel-wt\<新名字> -Branch <branch> -Base <sha>`，或 `git worktree add --detach <路径>`），
