@@ -921,7 +921,11 @@ async function publish({ config, repo, tip, dir, out, names, promotion, children
     // core.sshCommand, so a bare 'ssh' here would replace the configured client, and with it the key
     // or agent only that client reaches -- the push would then fail although a fetch from the same
     // tree succeeds.
-    const publishEnv = { ...process.env, GIT_SSH_COMMAND: process.env.GIT_SSH_COMMAND || publishSshCommand(tree) }
+    // git's own trace of the push goes to a file beside the job: a push that fails after the hook has
+    // said "allowed" prints only "failed to push some refs", and the trace is where the step that
+    // failed (the transport, the remote's answer, a child's exit) is written down.
+    const tracePath = path.join(dir, 'publish.trace')
+    const publishEnv = { ...process.env, GIT_SSH_COMMAND: process.env.GIT_SSH_COMMAND || publishSshCommand(tree), GIT_TRACE: tracePath }
     const logPath = path.join(dir, 'worker.log')
     const logStart = fs.existsSync(logPath) ? fs.statSync(logPath).size : 0
     const run = await children.run(fill(config.publishCommand, { ...values, worktree: tree, sha: tip }), { label: 'publish', cwd: tree, env: publishEnv, limitSeconds: config.shortTimeout })
@@ -936,8 +940,18 @@ async function publish({ config, repo, tip, dir, out, names, promotion, children
         } catch {
             said = ''
         }
-        const identity = remoteIdentity(tree, config.remote, publishEnv)
-        throw new Error(`the publish command ${run.error ? `could not run: ${run.error.message}` : `exited ${run.code}`}${identity ? `; it pushed as: ${identity}` : ''}${said ? `; it printed:\n   ${said}` : ''}`)
+        let traced = ''
+        try {
+            traced = fs.readFileSync(tracePath, 'utf8').trim().split(/\r?\n/).slice(-20).join('\n   ')
+        } catch {
+            traced = ''
+        }
+        const identity = remoteIdentity(tree, config.remote, { ...publishEnv, GIT_TRACE: '' })
+        throw new Error(
+            `the publish command ${run.error ? `could not run: ${run.error.message}` : `exited ${run.code}`}` +
+                `${identity ? `; it pushed as: ${identity}` : ''}${said ? `; it printed:\n   ${said}` : ''}` +
+                `${traced ? `\n  git's trace (${tracePath}) ends:\n   ${traced}` : ''}`,
+        )
     }
     if (config.verifyPublish) {
         const listed = git(repo, ['ls-remote', config.remote, `refs/heads/${config.develop}`], { allowFailure: true }) || ''
