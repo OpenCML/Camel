@@ -323,6 +323,9 @@ pwsh -NoProfile -File <你的工作树>\internal\tools\camel-remote.ps1 `
   而 `git status` 在你自己树上**仍然干净**——**照出它的唯一办法是 `[TREE]` 那行 “N paths were already uncommitted”
   与随后 `git status` 里的一片 ` D`**：`[TREE]` 一旦报“本来就脏”，先 `git status --porcelain | Select-String '^ D'`
   把删除逐条看一遍，再决定是恢复还是提交。
+· **“未跟踪探针 N 个、已跟踪 0 行”是可以交回的状态**（2026-11-29，一条枝交回时报 `untracked 79`）：只要交回里写明
+  `git status --porcelain -u no` = **0**、`-u all` = N、以及**按目录分组的原值**（`58 test\plans\probe` / `21 test\cases\probe`），
+  并说明它们是只读探针、不进提交。**唯一不能交回的是“已跟踪的改动没提交”。** 别为了“看起来干净”去删那些目录。
 ```
 
 ## 7½. 交回
