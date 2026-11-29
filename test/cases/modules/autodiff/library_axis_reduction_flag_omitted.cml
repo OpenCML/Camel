@@ -1,0 +1,77 @@
+/**
+ * `sum<0>`, `mean<0>`, `max<0>` and `min<0>` -- the axis written alone, `keepdims` left to the
+ * operator's default -- differentiated by both legs on the same numbers.
+ *
+ * The call carries one `<>` port when the flag is left out, so the three-port laws of the library
+ * (`jvp_sum_axis` and its three neighbours) cannot be filled from it. Before the one-axis laws
+ * existed the node was taken by the whole-tensor law of the same name, whose tangent is a scalar
+ * where the value is an array, and the gradient was memory nobody had written (`1e19`-sized numbers
+ * that moved between runs). The function squares the lane result so that the cotangent each lane
+ * hands back is not uniform: a law that spread a constant, or spread along the wrong axis, is a
+ * different array.
+ */
+import { grad } from autodiff
+import { abs, max, mean, min, sum } from tensor
+import { vjp } from vjp
+
+with <w: float[3, 2]>
+func sum_lane() => float {
+    let lane = sum<0>(w)
+    return sum(lane * lane)
+}
+
+func sum_lane_plain(w: float[3, 2]) => float {
+    let lane = sum<0>(w)
+    return sum(lane * lane)
+}
+
+with <w: float[3, 2]>
+func mean_lane() => float {
+    let lane = mean<1>(w)
+    return sum(lane * lane)
+}
+
+func mean_lane_plain(w: float[3, 2]) => float {
+    let lane = mean<1>(w)
+    return sum(lane * lane)
+}
+
+with <w: float[3, 2]>
+func max_lane() => float {
+    let lane = max<0>(w)
+    return sum(lane * lane)
+}
+
+func max_lane_plain(w: float[3, 2]) => float {
+    let lane = max<0>(w)
+    return sum(lane * lane)
+}
+
+with <w: float[3, 2]>
+func min_lane() => float {
+    let lane = min<1>(w)
+    return sum(lane * lane)
+}
+
+func min_lane_plain(w: float[3, 2]) => float {
+    let lane = min<1>(w)
+    return sum(lane * lane)
+}
+
+func main() sync {
+    let w = [[0.5, 0.25], [-1.0, 2.0], [1.5, -0.5]] as float[3, 2]
+    let engine_sum = grad(sum_lane)<w>()
+    let library_sum = vjp(sum_lane_plain)(w).1(1.0).0
+    let engine_mean = grad(mean_lane)<w>()
+    let library_mean = vjp(mean_lane_plain)(w).1(1.0).0
+    let engine_max = grad(max_lane)<w>()
+    let library_max = vjp(max_lane_plain)(w).1(1.0).0
+    let engine_min = grad(min_lane)<w>()
+    let library_min = vjp(min_lane_plain)(w).1(1.0).0
+    println(`sum<0> library={}`->format<library_sum>)
+    println(`mean<1> library={}`->format<library_mean>)
+    println(`max<0> library={}`->format<library_max>)
+    println(`min<1> library={}`->format<library_min>)
+    let same = sum(abs(engine_sum - library_sum)) + sum(abs(engine_mean - library_mean)) + sum(abs(engine_max - library_max)) + sum(abs(engine_min - library_min)) == 0.0
+    println(`axis_flag_omitted all_same={}`->format<same>)
+}

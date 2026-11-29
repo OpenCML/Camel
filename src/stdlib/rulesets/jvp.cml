@@ -399,6 +399,28 @@ export rule jvp_min_axis::<T>(xs: T[...], axis: int, keepdims: bool) when is_flo
     sum_axis_stated(where(xs <= min<axis, true>(xs), dxs, 0.0), axis, keepdims, shape(xs))
 } }
 
+// ---- the axis reductions written with the axis alone ----
+//
+// `sum<0>(xs)` leaves `keepdims` out and the call carries one `<>` port, not two: the operator's own
+// default (false) is applied where the kernel runs, not written into the node. A law that names three
+// ports cannot be filled from a node that has two, so without the laws below the node was taken by
+// the whole-tensor law of the same name (`jvp_sum`), which answers a scalar's tangent for an array's
+// value and read memory that was never written. Each law below is the three-port law with the flag
+// written as the default the operator applies, so `sum<0>(xs)` and `sum<0, false>(xs)` have the
+// one tangent.
+export rule jvp_sum_axis_flag_omitted::<T>(xs: T[...], axis: int) when is_float::<T>() { sum<axis>(xs) => func (dxs: T[...]) {
+    sum_axis_stated(dxs, axis, false, shape(xs))
+} }
+export rule jvp_mean_axis_flag_omitted::<T>(xs: T[...], axis: int) when is_float::<T>() { mean<axis>(xs) => func (dxs: T[...]) {
+    mean_axis_stated(dxs, axis, false, shape(xs))
+} }
+export rule jvp_max_axis_flag_omitted::<T>(xs: T[...], axis: int) when is_float::<T>() { max<axis>(xs) => func (dxs: T[...]) {
+    sum_axis_stated(where(xs >= max<axis, true>(xs), dxs, 0.0), axis, false, shape(xs))
+} }
+export rule jvp_min_axis_flag_omitted::<T>(xs: T[...], axis: int) when is_float::<T>() { min<axis>(xs) => func (dxs: T[...]) {
+    sum_axis_stated(where(xs <= min<axis, true>(xs), dxs, 0.0), axis, false, shape(xs))
+} }
+
 /// `d(mean(xs)) = mean(dxs)`: the mean of every element is a sum divided by a count, and the
 /// division reads the count and not the value, so it is linear and the tangent of the mean is the
 /// mean of the tangents.

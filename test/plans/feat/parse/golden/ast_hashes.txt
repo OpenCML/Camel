@@ -1,11 +1,3 @@
-9a2eae9eda7fc8d5 ok test/cases/compile/ref/atomic_compare_and_set.cml
-cef6e3034fbf7a40 ok test/cases/compile/ref/atomic_fetch_add.cml
-95e7b380a4e3aa5e ok test/cases/compile/ref/atomic_set_if_null.cml
-afa8828f7428b534 ok test/cases/compile/ref/atomic_update_is_two_accesses.cml
-9d7b3e8ee2b8b40e ok test/cases/compile/ref/err_compare_and_set_array.cml
-37a6828e7de9ec40 ok test/cases/compile/ref/err_compare_and_set_struct.cml
-b739119632ccc4db ok test/cases/compile/transforms/with_grad_case_study.cml
-139473aa7bad1e5b ok test/cases/compile/transforms/with_grad_library_matches_engine.cml
 3b2cb17f342fdabc ok test/cases/parse/repeated_type_marks.cml
 42891e176f9877f8 ok test/cases/parse/constructs/comprehensions.cml
 dbe4dadb3e89cf97 ok test/cases/parse/constructs/constas.cml
@@ -1561,6 +1553,12 @@ dadf6e43782d5f6a ok test/cases/compile/prelude_signatures/unimported_function.cm
 209685b189966cf6 ok test/cases/compile/range_as_array/err_scalar.cml
 8c00e48ffa65a648 ok test/cases/compile/range_shared_names/array_versions.cml
 a03b50df176e1c25 ok test/cases/compile/range_shared_names/range_versions.cml
+9a2eae9eda7fc8d5 ok test/cases/compile/ref/atomic_compare_and_set.cml
+cef6e3034fbf7a40 ok test/cases/compile/ref/atomic_fetch_add.cml
+95e7b380a4e3aa5e ok test/cases/compile/ref/atomic_set_if_null.cml
+afa8828f7428b534 ok test/cases/compile/ref/atomic_update_is_two_accesses.cml
+9d7b3e8ee2b8b40e ok test/cases/compile/ref/err_compare_and_set_array.cml
+37a6828e7de9ec40 ok test/cases/compile/ref/err_compare_and_set_struct.cml
 a0cbbea3aeddb86c ok test/cases/compile/ref/err_holds_ref.cml
 c03db13bdba07cf4 ok test/cases/compile/ref/err_holds_ref_closure.cml
 4c85b0b434bdb46c ok test/cases/compile/ref/err_holds_ref_closure_depth.cml
@@ -2216,8 +2214,10 @@ cc43a6a1b9463fe1 ok test/cases/compile/transforms/vmap_whole_argmax.cml
 0d59d68a6a90f722 ok test/cases/compile/transforms/vmap_whole_extrema.cml
 c4d64025e5f917f1 ok test/cases/compile/transforms/vmap_whole_reduction.cml
 148455d106c8d4c7 ok test/cases/compile/transforms/where_gradient_both_legs.cml
+b739119632ccc4db ok test/cases/compile/transforms/with_grad_case_study.cml
 7ad921d1f58068de ok test/cases/compile/transforms/with_grad_composition_meets_the_split_wall.cml
 029cdadf06aa1b85 ok test/cases/compile/transforms/with_grad_from_the_library.cml
+139473aa7bad1e5b ok test/cases/compile/transforms/with_grad_library_matches_engine.cml
 ccf309385ee64f25 ok test/cases/compile/transforms/with_value_call_is_not_lifted.cml
 9649bec449f1a803 ok test/cases/compile/transforms/law_answer_shape/transpose_refuses_a_law_that_answers_the_wrong_shape.cml
 fc3b7b65100876ba ok test/cases/compile/transforms/law_answer_shape/rulesets/transpose.cml
@@ -3168,6 +3168,7 @@ e717636a9895602d ok test/cases/modules/autodiff/has_aux_library_plain.cml
 75005bd2520b3b79 ok test/cases/modules/autodiff/jax_has_aux.cml
 220063341d017ebe ok test/cases/modules/autodiff/jax_vmap.cml
 4077c83a0e58b19d ok test/cases/modules/autodiff/jax_vmap_tensor.cml
+b29c2756730c406d ok test/cases/modules/autodiff/library_axis_reduction_flag_omitted.cml
 77a85668ad09fbaf ok test/cases/modules/autodiff/library_forward_elementwise_both_legs.cml
 033023f3e779915d ok test/cases/modules/autodiff/library_reverse_nn.cml
 09b418ef077ab30d ok test/cases/modules/autodiff/library_reverse_softmax_layer_norm_pow.cml
