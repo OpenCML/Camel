@@ -562,6 +562,12 @@ class Builder {
     // the set is emptied when a module's body begins, so a node of a finished module cannot be
     // mistaken for one of this module's at the same address.
     std::unordered_set<const GCT::Node *> droppedBodies_;
+    // The bodies whose value the position they stand in drops: a function written at a parameter
+    // that hands back nothing (`with <f: (item: int) => void>`) ends with a value nothing takes,
+    // whether the body is sync or not -- the parameter's type says so, and it is the same rule a
+    // body declared `: void` follows (design principles 11.3). The set is emptied when a module's
+    // body begins, for the reason `droppedBodies_` is.
+    std::unordered_set<const GCT::Node *> droppedByPosition_;
     /// Their graphs, by `GraphId`: a graph is dropped after it is built and its address is reused,
     /// its id is not (camel/runtime/graph_id.h).
     std::unordered_set<uint32_t> droppedGraphs_;
