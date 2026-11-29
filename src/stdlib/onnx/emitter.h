@@ -234,6 +234,8 @@ class Emitter {
     std::unordered_set<std::string> zeroScalars_;
     /// The zero-chain state of a value, for the values that have one (see `foldZeroChain`).
     std::unordered_map<std::string, Kind> zeroStates_;
+    /// The accumulators a zero `Add` was folded into: `chainsFolded` counts chains, not drops.
+    std::unordered_set<std::string> foldedInto_;
     ZeroChainStats zeroChain_;
     std::vector<MetadataEntry> metadata_;
     std::deque<core::mm::RootHandle> roots_;

@@ -571,19 +571,25 @@ std::optional<std::string> Emitter::foldZeroChain(const std::vector<std::string>
     // `+0.0 + +0.0` is `+0.0`: the sign bit does not turn over, so either operand is the result.
     if (left == KZero && right == KZero) {
         ++zeroChain_.addsRemoved;
-        ++zeroChain_.chainsFolded;
+        if (foldedInto_.insert(inputs[0]).second) {
+            ++zeroChain_.chainsFolded;
+        }
         return inputs[0];
     }
     // `x + +0.0` is `x` exactly when `x` is not `-0.0`; `KNotNegZero` is that proof. The `+0.0`
     // must be the operand that is `KZero`, and it is the one that is dropped.
     if (left == KNotNegZero && right == KZero) {
         ++zeroChain_.addsRemoved;
-        ++zeroChain_.chainsFolded;
+        if (foldedInto_.insert(inputs[0]).second) {
+            ++zeroChain_.chainsFolded;
+        }
         return inputs[0];
     }
     if (left == KZero && right == KNotNegZero) {
         ++zeroChain_.addsRemoved;
-        ++zeroChain_.chainsFolded;
+        if (foldedInto_.insert(inputs[1]).second) {
+            ++zeroChain_.chainsFolded;
+        }
         return inputs[1];
     }
     return std::nullopt;
