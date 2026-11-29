@@ -28,6 +28,20 @@ args = ["--comprehension", "each", "${case}", "std::nvm"]
 backends = ["nvm"]
 golden = "golden/comprehension_values.txt"
 
+# W2 of the each-family guide, on the compile path rather than on a draft: the DOT label of an EACH
+# carries the payload's join word in brackets -- a comprehension with an `if` keeps, one without
+# collects -- so a reader of `std::gir` tells the two repetitions apart without the JSON. The form
+# `EACH[...]!` (rounds declared unordered) has no producer yet: the declaration arrives with the
+# syntax, and `opt.each_node` reads the flag through the draft API.
+[[tests]]
+name = "comprehension.each.labels"
+desc = "With --comprehension each, the DOT label of every EACH names its join in brackets: the comprehension `[x * x for x in xs if x % 2 == 0]` keeps and `[x + k for x in xs]` collects. The graph is unread afterwards (std::nop), so this entry is only the label."
+case = "../../../cases/consistency/comprehension/values.cml"
+kind = "behavior"
+args = ["--comprehension", "each", "${case}", "std::gir", "std::nop"]
+backends = ["nvm"]
+expect_stdout_contains = ["EACH[collect]", "EACH[keep]"]
+
 [[tests]]
 name = "comprehension.values.each.fvm"
 desc = "The same, with the bytecode back end running it: an EACH node has no instruction of its own -- the instructions of a round are the events of its plan, emitted before the node -- so this entry is what says the bytecode generation knows the kind instead of refusing it."

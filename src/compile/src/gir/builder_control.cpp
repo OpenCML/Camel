@@ -2990,11 +2990,15 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
         resultType != nullptr && resultType->code() != TypeCode::Void,
         "The body of a list comprehension gives no value for the rounds of an EACH.");
     // The value is the rounds' results: one per round (by position), or one per round whose
-    // condition holds, in the rounds' order (keep).
+    // condition holds, in the rounds' order (keep). The rounds are not declared unordered here: a
+    // comprehension says nothing about the order its element functions run in beyond not being
+    // read by the program, and whether a round's effects may then go at once is the commit's
+    // reading of the declaration, not a flag the builder sets.
     Type *valueType        = ArrayType::create(resultType);
     node_handle_t eachNode = currGraph_->addRegionEachNode(
-        gct->eachKeeps() ? runtime::EachJoin::Keep : runtime::EachJoin::Position,
+        gct->eachKeeps() ? runtime::EachJoin::Keep : runtime::EachJoin::Collect,
         intervalSpace ? 1 : 0,
+        0,
         valueType);
     registerNodeOrigin(context_, eachNode, gct, "gir.each");
     stampPermissions(eachNode);
