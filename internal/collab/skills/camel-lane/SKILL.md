@@ -288,9 +288,17 @@ pwsh -NoProfile -File <你的工作树>\internal\tools\camel-remote.ps1 `
    跨 base 的差先当“base 的差”处理 —— 同一个用例可以在一格上红、在下一格绿，只因后者的祖先重钉了快照；
    既不要把跨 base 的差算成自己造成的，也不要把同一 base 上的新红说成既存，两句话都要有读数。
 · **优先领一个池位，不另建树**：工作树是按槽位命名的固定一组、车道间轮用，忽略的构建产物（`build/`、`out/`）
-  留着，下一条车道的构建是增量的。**池子没有 `-Reuse`/`-Release`/`-Pool` 这些开关**（`new-worktree.ps1` 的参数只有
-  `Path/Branch/Base/FromCheckout/VerifyOnly/NoHusky/NoFetch`；2026-11-27 之前这里写着有，害得两条车道找了半天）：
-  领槽位 = **挑一棵 detached 且干净的树**，直接 `git -C <槽位> checkout -B <branch>`；还槽位 = `git -C <槽位> checkout --detach origin/integration`
+  留着，下一条车道的构建是增量的。**池子的开关今天在**——`new-worktree.ps1` 的 param 块逐字是：
+  `[string] $Path`、`[string] $Branch`、`[string] $Detach`、`[string] $Base = 'origin/develop'`、
+  `[string] $FromCheckout`、`[switch] $VerifyOnly`、`[switch] $NoHusky`、`[switch] $NoFetch`、
+  `[string] $Reuse`、`[string] $Release`、`[string] $Pool`、`[string] $Integration = 'origin/integration'`
+  （2026-11-29 核于 `ddb4fb24db`，抄自 `internal/tools/new-worktree.ps1:56-85`；2026-11-27 这里曾写着
+  "池子没有 `-Reuse`/`-Release`/`-Pool` 这些开关"，那是那 7 笔合进来之前的读法）：
+  `-Reuse <槽位> -Branch <branch> [-Base <ref>]` 领一个槽位（有 tracked 改动、或有未忽略的未跟踪文件就拒绝；
+  然后 `git switch -C`、`git clean -fd`（从不 `-x`，忽略的构建产物要留着）、装设置文件、验推挡）；
+  `-Release <槽位>` 还槽位（detach 到 `-Integration`，默认 `origin/integration`；分支由合并的那一方删，不在这里删）；
+  `-Pool <dir>` 列出那个目录下的树：free（detached 且干净）/ busy、分支、干净与否、是否已并入 `-Integration`。
+  不用开关的老办法仍然成立：领槽位 = **挑一棵 detached 且干净的树**，直接 `git -C <槽位> checkout -B <branch>`；还槽位 = `git -C <槽位> checkout --detach origin/integration`
   （分支由合并的那一方删，不在这里删）。「空闲」只认两条：`rev-parse --abbrev-ref HEAD` 是 `HEAD`、`status --porcelain` 为空。
 · **要换一把 `flock` 锁就换路径**：宿主的 tree lock 按 checkout 路径的 `cksum` 建，同一棵树同时只许一条 run。
   换锁的合法办法是另开一棵（`-Path D:\Projects\Camel-wt\<新名字> -Branch <branch> -Base <sha>`，或 `git worktree add --detach <路径>`），
