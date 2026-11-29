@@ -27,8 +27,18 @@
 import fs from 'node:fs'
 import path from 'node:path'
 
-const FILE = path.join(process.cwd(), 'internal', 'backlog.md')
-const args = new Set(process.argv.slice(2))
+// The authoritative copy is the one the coordinator appends to, under another worktree; every other worktree
+// holds a copy that falls behind. `--path` exists so both can be read with the same parser rather than with two.
+const argv = process.argv.slice(2)
+const pathFlag = argv.indexOf('--path')
+const FILE = pathFlag === -1
+    ? path.join(process.cwd(), 'internal', 'backlog.md')
+    : path.resolve(argv[pathFlag + 1])
+if (!fs.existsSync(FILE)) {
+    console.error(`no such backlog file: ${FILE}`)
+    process.exit(2)
+}
+const args = new Set(argv.filter((value, index) => argv[index - 1] !== '--path'))
 const tsv = args.has('--tsv')
 const all = args.has('--all')
 const VOCAB = ['done', 'todo', 'open', 'doing', 'taken', 'blocked', 'in_progress']

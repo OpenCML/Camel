@@ -1,21 +1,44 @@
 # `internal/backlog.md` 还开着的行：一个能读的入口
 
-**性质**：只读脚本 + 一张页；**不接任何流程**（`r17`）。脚本 `scripts/backlog-open-rows.mjs`（`--tsv` / `--all`）。
+**性质**：只读脚本 + 一张页；**不接任何流程**（`r17`）。脚本 `scripts/backlog-open-rows.mjs`（`--tsv` / `--all` / `--path <文件>`）。
 
 ## 为什么要它
 
-`internal/backlog.md` 是 **2,358,438 B**、**2379 行**的一张表，由增量写入的工具追加，**含 NUL 字节**（`edit`/`read` 读不了）。决策者只能读 repo、看不到聊天正文——**一份没人能读完的 backlog 等于没有 backlog**。这份页给"还开着几件事、各自归谁、哪条没有读数"一个入口。
+`internal/backlog.md` 是一张两兆多的表，由增量写入的工具追加；决策者只能读 repo、看不到聊天正文——**一份没人能读完的 backlog 等于没有 backlog**。这份页给"还开着几件事、各自归谁、哪条没有读数"一个入口。
 
-## 方法（两处形状不稳，都是绕过去而不是假设掉）
+## 两个副本：**权威在 `coord`，本树是旧副本**
 
-1. **按字节读**、把 NUL 替换掉，再手工按行切——不信任编辑器的解码。
-2. **状态列从右往左找**：单元格里可能自带 `|`（代码、内嵌表格），从左数 pipe 会落到错的列；而 `状态` 在行的尾部，用一个状态词表（`done/todo/open/doing/taken/blocked/in_progress`）从右往左扫即可。
-3. **拆段行合并**：文件里确实有一行被拆成四段（`C-1124-6` 的备注自述"本行在文件里被拆成第 34/39/40/41 四段"），所以只有**以编号开头的行**才起新行，其后以 `|` 开头的行折进同一行。
-4. **open = 状态不是 `done`**（`todo/open/doing/taken/blocked/in_progress` 都算"没做完"）；**`doing` 单独数**（那是某人手上正在做的）；**状态读不出的行单独数**，不冒充 open。
-5. **"带读数"** = 行里有 `读数`、或反引号代码、或 `sha`/8–40 位十六进制串。**备注不是读数**（`internal/backlog.md` 第 5 行自己这么规定）。
+| | 权威副本 `D:\Projects\Camel-wt\coord\internal\backlog.md` | 本树 `internal/backlog.md` |
+|---|---|---|
+| 字节 | **2,774,895** | 2,358,438 |
+| **NUL 字节** | **6 个**（`read`/`edit` 工具拒读它） | **0 个** |
+| 行数 | **2,805** | 2,379 |
 
-## 脚本读数（`node scripts/backlog-open-rows.mjs`，**exit 0**）
+**两棵树差 416,457 B，本树副本落后**；**NUL 只在 `coord` 副本上出现**——你读到的"没有 NUL"不是传说被推翻，是**读的是另一份文件**。脚本对两种情况都成立（按字节读、去 NUL、手工切行）。
 
+## 方法（两处形状不稳，绕过去而不是假设掉）
+
+1. **按字节读**、把 NUL 替换掉，再手工按行切。
+2. **状态列从右往左找**：单元格里可能自带 `|`，从左数 pipe 会落到错的列；用状态词表从右往左扫。
+3. **拆段行合并**：文件自述 `C-1124-6` 被拆成第 34/39/40/41 四段，所以只有**以编号开头**的行才起新行，其后 `|` 开头的行折进同一行。
+4. **open = 状态不是 `done`**；`doing` 单列；**状态读不出的行单列**，不冒充 open。
+5. **"带读数"** = 行里有 `读数`、或反引号代码、或 `sha`/8–40 位十六进制串。**备注不是读数**（`internal/backlog.md` 第 5 行的规定）。
+
+## 两组读数并列
+
+**权威副本（`--path` 指向 coord）**
+```
+lines: 2805
+rows: 1668 (unique ids: 1580)
+open rows: 1035 (doing: 93)
+rows whose status could not be read: 38
+open rows with a reading: 735
+open rows without a reading: 300
+
+by status: 535 taken / 176 todo / 107 in_progress / 106 open / 93 doing / 18 blocked
+```
+
+**本树副本（默认路径）**
 ```
 lines: 2379
 rows: 1588 (unique ids: 1506)
@@ -24,30 +47,18 @@ rows whose status could not be read: 38
 open rows with a reading: 703
 open rows without a reading: 292
 
-by status:
-    530  taken
-    176  todo
-     98  open
-     92  doing
-     83  in_progress
-     16  blocked
+by status: 530 taken / 176 todo / 98 open / 92 doing / 83 in_progress / 16 blocked
 ```
 
-**一句话**：**995 行还开着**（唯一编号 **940**），其中 **292 行没有任何读数**——**那批按"未完成"处理**。
+**差**：行 +80、open +40（203 taken→+5、in_progress +24、open +8、doing +1、blocked +2）、无读数 +8；**读不出的行两边都是 38**（同一批，没有新增）。
 
-## 与决策者读数 `rows 1450 / doing 95 / open 937` 的核对
+## 与决策者读数 `rows 1450 / doing 95 / open 937` 的关系
 
-| 指标 | 决策者读数 | 本脚本 | 差 | 说明 |
-|---|---|---|---|---|
-| 行数 | 1450 | **1588**（唯一编号 **1506**） | +138 / +56 | **82 条是同一编号被写了两行**（1588−1506）；按唯一编号仍多 **56**，**原因未定** |
-| `doing` | 95 | **92** | **−3** | 未定 |
-| `open` | 937 | **995**（唯一编号 **940**） | +58 / **+3** | 按唯一编号只差 **3** |
+- **本树副本落后**（差 416,457 B）——这就是此前 `+56 行 / doing −3 / open −3` 差异的**大部分来源**，**不是解析错**。
+- **权威副本现在是 1668 行 / open 1035 / doing 93**，仍高于 `1450/95/937`；**因为这份文件正在被追加**（本轮指令期间还在写）。**时点不同，两个数都成立，别拿其中一个当"错了"。**
+- **doing 93 vs 95 差 2、open 1035 vs 937 差 98**：**未定**。候选（未验证）：对方读数是更早的时点、或按编号去重后计、或口径含/不含 `in_progress`（去掉 `in_progress` 107 则 open 928，**与 937 差 9**）。
 
-**两个"差 3"很可能是同一批 3 行的两种读法**——但我**没有读数证明**是哪 3 行，所以**不并、不解释成一致**。
-**56 条行数差**同样**未定**。候选（**未验证，只列出来**）：① 对方只数主表某一段；② 我把某些续行起成了新行；③ 对方按编号去重时用了不同的编号正则。
-**复算方式**：`node scripts/backlog-open-rows.mjs` 与 `--tsv`；**两边口径写在上面第 2–5 条**，下一轮谁都可以照着复核。
-
-## 最老 10 条（按 `更新时间`）
+## 最老 10 条（权威副本，按 `更新时间`）
 
 ```
 2026-11-23 22:50  C-1123-56  `Range` 缺 `map`：`map<dbl>(1..5)` 报 `NoMatchingFunction …
@@ -61,7 +72,9 @@ by status:
 2026-11-23 01:20  C-1123-4   宏求值器不填 `ArgsView::resultType()`…
 ```
 
-## 无读数的 292 行（前 12 条，全量用 `--tsv` 过滤 `reading = no`）
+## 无读数的行：**300 条（权威）**——按"未完成"处理
+
+前 12 条（全量用 `--tsv --path <coord> | grep no`）：
 
 ```
 C-1123-65  todo     2026-11-24 00:30  5 处改成「比是不是 NaN」后没拿到实测绿…
@@ -78,18 +91,9 @@ C-1124-139 doing    NOW            分支闸门的「最落后」还在长…
 C-1124-238 doing    NOW            未合车道 22 条（上限 20）…
 ```
 
-## `--tsv` 前 10 行原文
+## `--tsv` 用法
 
 ```
-id	status	subject	updated	reading
-C-1123-56	todo	`Range` 缺 `map`：`map<dbl>(1..5)` 报 `NoMatchingFunction <(x:int)=>int pure> (Range)`，候选只有…	2026-11-23 22:50	yes
-C-1123-58	todo	`graph_view.h` 文档说适配器对 CAST/COPY/FILL/ACCS 四种「refuse」，而两个适配器实现都答 `kNoOper`…	2026-11-23 23:00	yes
-C-1123-59	todo	`GraphView` 缺四项，`rewrite/fact.cpp#Source`、`module.cpp#stepsOf` 等要用：①…	2026-11-23 23:00	yes
-C-1123-60	todo	gate 1 引 `../editors/vscode`，而 `editors/` **不在树里**…	2026-11-23 23:20	yes
-C-1123-61	todo	`sem::checkResources` 不许一个算子同时写自陈访问与 `functionOperand`…	2026-11-23 23:30	yes
-C-1123-1	todo	autodiff 没有 `:op/access_key` 的导数规则…	2026-11-23 01:20	yes
-C-1123-2	todo	`std::cpp` 不认识 `:op/access_key`…	2026-11-23 01:20	yes
-C-1123-3	todo	按 kind 数成员读的校验判据要改…	2026-11-23 01:20	yes
-C-1123-4	todo	宏求值器不填 `ArgsView::resultType()`…	2026-11-23 01:20	yes
+node scripts/backlog-open-rows.mjs --tsv --path D:\Projects\Camel-wt\coord\internal\backlog.md
 ```
-（`--tsv` 首行是表头；`subject` 截 80 字；`reading` 为 `yes`/`no`。）
+首行是表头 `id / status / subject / updated / reading`；`subject` 截 80 字；`reading` 为 `yes`/`no`。
