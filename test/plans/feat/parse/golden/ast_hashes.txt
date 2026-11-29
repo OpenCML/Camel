@@ -2036,7 +2036,7 @@ f4816ff2d0100bce ok test/cases/compile/transforms/jvp_loop_struct_state.cml
 adbe4a6f40d77bee ok test/cases/compile/transforms/jvp_matmul.cml
 d6814d2181f3ec82 ok test/cases/compile/transforms/jvp_of_a_pow_call.cml
 5781510c67f6689b ok test/cases/compile/transforms/jvp_of_a_power.cml
-8dfecb12a08cf823 ok test/cases/compile/transforms/jvp_range_loop_names_its_iterable.cml
+ee0fda5808092360 ok test/cases/compile/transforms/jvp_range_loop_is_lifted.cml
 ae565c7b50f651f5 ok test/cases/compile/transforms/jvp_rule_at_the_operand_type.cml
 68273407703307d0 ok test/cases/compile/transforms/jvp_structural_zero_at_the_half_widths.cml
 6130306271748bca ok test/cases/compile/transforms/jvp_structural_zero_at_the_wide_widths.cml

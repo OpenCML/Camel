@@ -3487,15 +3487,14 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
-name = "transforms.jvp_range_loop_names_its_iterable"
-desc = "A range loop in a differentiated function, read against the array loop beside it. `over_an_array` walks `[1, 2, 3]`, which has no `for` operator to call, so it lifts: `jvp(over_an_array)(1.0, 1.0)` reads 4.0 and 1.0, and those two lines print. `over_a_range` walks `0 .. 3`, whose `for` operator answers a stream -- a value with no tangent space -- so the forward lift has no transform for that callee and refuses where the `jvp` call stands (line 31, column 21), naming the function it refused and its cause (`READING_REFUSAL {\"transform\":\"jvp\",\"function\":\"over_a_range\",\"cause\":\"loop\"}`). The case's own header asks for more than that: the callee's line in `prelude.cml` and the cause in prose. The sentence is still the bare fallback the case exists to replace (`The runtime has no diagnostic of its own for this fault`), so this entry pins where the refusal stops today rather than blessing the sentence -- the case says a refusal is not an answer, and the message that names the iterable's line is a change of its own."
+name = "transforms.jvp_range_loop_is_lifted"
+desc = "A range loop in a differentiated function lifts like the array loop beside it. `over_an_array` walks `[1, 2, 3]` and `over_a_range` walks `0 .. 3`, whose `for` operator answers a stream -- a value with no tangent space that nothing about a constant range makes depend on `x`; design principles 9.9 refuse a loop only when the value it walks depends on the differentiated parameter and has no tangent. So the stream is carried as it stands, the accumulator is paired, and both read 4.0 with a tangent of 1.0 for three rounds of `s + 1.0` from `x = 1` at seed 1."
 kind = "behavior"
-case = "../../../cases/compile/transforms/jvp_range_loop_names_its_iterable.cml"
+case = "../../../cases/compile/transforms/jvp_range_loop_is_lifted.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm"]
-expect_exit = 1
-expect_stdout_exact = "4.0\n1.0\n"
-expect_stderr_contains = ["READING_REFUSAL {\"transform\":\"jvp\",\"function\":\"over_a_range\",\"cause\":\"loop\"}", "jvp_range_loop_names_its_iterable.cml:31:21: [Error]: An error has occurred: transforms: jvp has no forward transform for this function"]
+expect_exit = 0
+expect_stdout_exact = "4.0\n1.0\n4.0\n1.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 # A loop decides its own rounds when its condition reads the loop's state: `s` halves while it is
