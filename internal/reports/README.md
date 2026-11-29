@@ -62,7 +62,7 @@
 | 2026-11-29 | [`2026-11-29-same-graph-two-gaps-and-the-exit-type.cn`](2026-11-29-same-graph-two-gaps-and-the-exit-type.cn.md) — `same_graph` 的两处缺口，与一条出口类型的实测 |
 | 2026-11-29 | [`2026-11-29-si-as-fails-one-line-pin-and-one-unnamed-fault.cn`](2026-11-29-si-as-fails-one-line-pin-and-one-unnamed-fault.cn.md) — `si_as_fails` 四条：一行错位的钉，与一条没有名字的故障 |
 | 2026-11-29 | [`2026-11-29-six-reds-on-2d82c98bf0.cn`](2026-11-29-six-reds-on-2d82c98bf0.cn.md) — 6 条既有红在**新尖 `2d82c98bf0`** 上重判 |
-| 2026-11-29 | [`2026-11-29-slow-layer-reds-feat.cn`](2026-11-29-slow-layer-reds-feat.cn.md) — slow 层红表（feat）：788 条 slow 用例第一次被读完，57 条红 |
+| 2026-11-29 | [`2026-11-29-slow-layer-reds-feat.cn`](2026-11-29-slow-layer-reds-feat.cn.md) — slow 层红表（feat）：788 条 slow 用例第一次被读完，57 条红 → 新尖重取 36 条红 |
 | 2026-11-29 | [`2026-11-29-slow-layer-reds.cn`](2026-11-29-slow-layer-reds.cn.md) — slow 层红表：`ff9271069d` 上今天实测的 5 条（只读记录） |
 | 2026-11-29 | [`2026-11-29-ssa-residue.cn`](2026-11-29-ssa-residue.cn.md) — SSA 残留：哪些是"按旧表示假设"的东西，哪些是活机制（只读盘点） |
 | 2026-11-29 | [`2026-11-29-stated-mean-exit-type.cn`](2026-11-29-stated-mean-exit-type.cn.md) — 缺陷：生成的逆图声明 `float`、交出 `float\[\]`（`stated_mean_axis_answered_by_the_engine.nvm`） |
