@@ -277,7 +277,7 @@ kind = "behavior"
 case = "../../../../cases/modules/tensor/shape_inference/as_fails.cml"
 args = ["${case}"]
 expect_exit = 1
-expect_output_contains = ["ran", "conversion to 'f32[4]' failed: the array has shape [6]", "as_fails.cml:8:15"]
+expect_output_contains = ["ran", "conversion to 'f32[4]' failed: the array has shape [6]", "as_fails.cml:9:15"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
@@ -288,7 +288,7 @@ kind = "behavior"
 case = "../../../../cases/modules/tensor/shape_inference/as_fails.cml"
 args = ["${case}", "std::fvm"]
 expect_exit = 1
-expect_output_contains = ["ran", "conversion to 'f32[4]' failed: the array has shape [6]", "as_fails.cml:8:15"]
+expect_output_contains = ["ran", "conversion to 'f32[4]' failed: the array has shape [6]", "as_fails.cml:9:15"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
@@ -299,7 +299,7 @@ kind = "behavior"
 case = "../../../../cases/modules/tensor/shape_inference/as_fails.cml"
 args = ["${case}", "std::jit"]
 expect_exit = 1
-expect_output_contains = ["ran", "conversion to 'f32[4]' failed: the array has shape [6]", "as_fails.cml:8:15"]
+expect_output_contains = ["ran", "conversion to 'f32[4]' failed: the array has shape [6]", "as_fails.cml:9:15"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
@@ -310,6 +310,6 @@ kind = "behavior"
 case = "../../../../cases/modules/tensor/shape_inference/as_fails.cml"
 args = ["${case}", "std::prl"]
 expect_exit = 1
-expect_output_contains = ["ran", "conversion to 'f32[4]' failed: the array has shape [6]", "as_fails.cml:8:15"]
+expect_output_contains = ["ran", "conversion to 'f32[4]' failed: the array has shape [6]", "as_fails.cml:9:15"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
