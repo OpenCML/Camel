@@ -163,6 +163,19 @@ function publishSshCommand(tree) {
     return /BatchMode/i.test(configured) ? configured : `${configured} -o BatchMode=yes`
 }
 
+// Who the push reached the remote as, asked with the same ssh command the push used: a remote that
+// lets one account past a protected branch and refuses another reads the same to every other check
+// (both can fetch, both pass the hook), so a refused publish says which account it was. Answers
+// only for an ssh remote; anything else, or no answer within the limit, is left unsaid.
+function remoteIdentity(tree, remote, env) {
+    const url = git(tree, ['remote', 'get-url', remote], { allowFailure: true }) || ''
+    const host = (url.match(/^(?:ssh:\/\/)?([^@/:\s]+@[^/:\s]+)[:/]/) || [])[1]
+    if (!host || !env.GIT_SSH_COMMAND) return ''
+    const run = spawnSync(`${env.GIT_SSH_COMMAND} -T ${host}`, { shell: true, env, encoding: 'utf8', timeout: 20000 })
+    const lines = `${run.stderr || ''}\n${run.stdout || ''}`.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
+    return lines.find((line) => /^Hi |authenticated|Welcome/i.test(line)) || lines[0] || ''
+}
+
 function localSettings(repo) {
     try {
         return JSON.parse(fs.readFileSync(path.join(repo, 'internal', 'tools', 'camel-gate.local.json'), 'utf8'))
@@ -850,14 +863,17 @@ async function publish({ config, repo, tip, dir, out, names, promotion, children
     const run = await children.run(fill(config.publishCommand, { ...values, worktree: tree, sha: tip }), { label: 'publish', cwd: tree, env: publishEnv, limitSeconds: config.shortTimeout })
     if (run.error || run.code !== 0) {
         // The failure names what the push itself printed, so the reason is in the error and not only
-        // in a log the reader has to know to open.
+        // in a log the reader has to know to open. The tail is long enough to hold the hook's lines
+        // and the remote's `remote:` lines after them: a protected branch refuses in those, and a
+        // short tail showed only the hook and git's closing line, which reads as the hook's refusal.
         let said = ''
         try {
-            said = fs.readFileSync(logPath, 'utf8').slice(logStart).trim().split(/\r?\n/).slice(-12).join('\n   ')
+            said = fs.readFileSync(logPath, 'utf8').slice(logStart).trim().split(/\r?\n/).slice(-40).join('\n   ')
         } catch {
             said = ''
         }
-        throw new Error(`the publish command ${run.error ? `could not run: ${run.error.message}` : `exited ${run.code}`}${said ? `; it printed:\n   ${said}` : ''}`)
+        const identity = remoteIdentity(tree, config.remote, publishEnv)
+        throw new Error(`the publish command ${run.error ? `could not run: ${run.error.message}` : `exited ${run.code}`}${identity ? `; it pushed as: ${identity}` : ''}${said ? `; it printed:\n   ${said}` : ''}`)
     }
     if (config.verifyPublish) {
         const listed = git(repo, ['ls-remote', config.remote, `refs/heads/${config.develop}`], { allowFailure: true }) || ''
