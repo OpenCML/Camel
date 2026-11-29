@@ -15,7 +15,7 @@ tags = ["opt", "camel-pass"]
 
 [[tests]]
 name = "camel_optimize.program_form"
-desc = "`opt::optimize(subject)` hands back the rewritten function: the three operations become one, and the reading is the same as the stages written out below."
+desc = "`opt::optimize` hands back the rewritten function: the three operations become one, and the reading is the same as the stages written out below."
 case = "../../../cases/opt/camel_optimize/optimize.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 0
