@@ -5,7 +5,7 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：292 页（`<日期>-<主题>.cn.md`）
+## 索引：294 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
@@ -27,6 +27,7 @@
 | 2026-11-29 | [`2026-11-29-effect-fact-two-layers-and-the-order-edge-gap.cn`](2026-11-29-effect-fact-two-layers-and-the-order-edge-gap.cn.md) — 效应事实：两层答的不是同一件事，以及缺的那条顺序边 |
 | 2026-11-29 | [`2026-11-29-every-generated-artifact-and-its-gate.cn`](2026-11-29-every-generated-artifact-and-its-gate.cn.md) — 凡生成物都要有门：11 类产物、四种层级、6 处缺口 |
 | 2026-11-29 | [`2026-11-29-exemplar-dump-02-red.cn`](2026-11-29-exemplar-dump-02-red.cn.md) — `feat.exemplars`：两条 dump golden 按打印器重记，`02_branch_shape_contract` 红在运行面（交接） |
+| 2026-11-29 | [`2026-11-29-exit-type-declared-vs-produced.cn`](2026-11-29-exit-type-declared-vs-produced.cn.md) — 图声明了 `float`，交出来的却是 `float\[...\]` |
 | 2026-11-29 | [`2026-11-29-floatgate-eighth-skip-state.cn`](2026-11-29-floatgate-eighth-skip-state.cn.md) — 第 8 条 `skip=state`：`floatgate.f32_loop_state_cotangent_port.nvm`（在另一个 plan 里） |
 | 2026-11-29 | [`2026-11-29-four-families.cn`](2026-11-29-four-families.cn.md) — 剩余面四条（`si_as_fails`、`compositions`、`drop_print`、`rename` 取证项） |
 | 2026-11-29 | [`2026-11-29-fusion-and-rename-readings.cn`](2026-11-29-fusion-and-rename-readings.cn.md) — 两条读数：`fusion_group.profile.none` 与 `rename_identity`（本树上都还红） |
@@ -42,6 +43,7 @@
 | 2026-11-29 | [`2026-11-29-red-table-four-more-2.cn`](2026-11-29-red-table-four-more-2.cn.md) — 红表剩余面·第二批：四条 |
 | 2026-11-29 | [`2026-11-29-red-table-four-more.cn`](2026-11-29-red-table-four-more.cn.md) — 红表剩余面：四条（一批） |
 | 2026-11-29 | [`2026-11-29-red-triage-26959749c4.cn`](2026-11-29-red-triage-26959749c4.cn.md) — 120 条红的分诊：`26959749c4`（只读） |
+| 2026-11-29 | [`2026-11-29-same-graph-two-gaps-and-the-exit-type.cn`](2026-11-29-same-graph-two-gaps-and-the-exit-type.cn.md) — `same_graph` 的两处缺口，与一条出口类型的实测 |
 | 2026-11-29 | [`2026-11-29-si-as-fails-one-line-pin-and-one-unnamed-fault.cn`](2026-11-29-si-as-fails-one-line-pin-and-one-unnamed-fault.cn.md) — `si_as_fails` 四条：一行错位的钉，与一条没有名字的故障 |
 | 2026-11-29 | [`2026-11-29-ssa-residue.cn`](2026-11-29-ssa-residue.cn.md) — SSA 残留：哪些是"按旧表示假设"的东西，哪些是活机制（只读盘点） |
 | 2026-11-29 | [`2026-11-29-stated-mean-exit-type.cn`](2026-11-29-stated-mean-exit-type.cn.md) — 缺陷：生成的逆图声明 `float`、交出 `float\[\]`（`stated_mean_axis_answered_by_the_engine.nvm`） |
