@@ -462,7 +462,7 @@ async function main() {
                 `${total.nodes} nodes, ${total.free} free, ` +
                 `${total.kept} kept, ${rows.length} (kind, operator) rows and ${families.length} families`)
     }
-    process.exit(red ? 1 : 0)
+    process.exitCode = red ? 1 : 0
 }
 
 main().catch((error) => {

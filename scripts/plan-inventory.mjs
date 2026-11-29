@@ -69,12 +69,30 @@ export const FAST_TARGETS = ['test/plans']
 // the fact that a list says so. Before that, the row was a `continue` before any reading -- a file
 // named here could be unreadable, empty, or hold nothing but `fast` entries and the check would
 // still call the layer covered. The three ways a row can be true and empty are reported by name.
+//
+// The fourteen rows for the files that gained slow entries after this list was last read are here
+// for the same reason as the rest: a file whose own `tier` lines put a test in this layer belongs in
+// the list, and a file that is not named is a file neither layer reads -- its slow tests are UNKNOWN
+// in the fast layer and absent from the slow one. What each one holds, and the wall clock it took in
+// one run at `-Jobs 8` on a clean tree (the host's numbers under that width, not the developer
+// loop's): `compile/enum`'s `gc_mark_sweep`, 0.08 s; `consistency/faults`' four `end.sleep_seconds`,
+// 0.20-0.26 s, and `consistency/faults_optimized`'s four, 0.08-0.10 s; `consistency/new_values`' six
+// collection-stress entries, 0.09-0.13 s; `mm/gc`'s twenty-four, 0.08-0.81 s with the slowest
+// `gc.live_table.generational.prl` (a 56,000-row table swept once); `modules/json_value`'s four,
+// 0.09-0.41 s; `modules/stdlib_values`' `stdlib.math.abs_smallest_int.standalone`, 3.36 s;
+// `opt/screens`' `inline.registry_sweep_unique_arm`, 0.20 s; `opt/splice_place`'s four
+// `perf_fib_smoke.opt_twice`, 0.82-1.05 s; `para/core`'s `concurrent_recursion.nvm`, 40.09 s;
+// `tools/cli_removed_options`' `spelling.gc.refuses_space_after_comma`, 0.08 s; `tools/member_init`'s
+// sweep over the tree, 1.76 s; `tools/plan_refs_sweep`'s `plan_refs.every_case_balances`, 80.40 s, a
+// pass over every case the tree has; and `perf/merge_sort_pure`'s two, 208.84 s and 312.52 s, for
+// eight million values sorted by a merge sort written in the language.
 export const SLOW_PLANS = [
     'test/plans/feat/bindings/python_binding.plan.toml',
     'test/plans/feat/compile/collections.plan.toml',
     'test/plans/feat/compile/diag_catalog.plan.toml',
     'test/plans/feat/compile/diag_fixes.plan.toml',
     'test/plans/feat/compile/diag_options.plan.toml',
+    'test/plans/feat/compile/enum.plan.toml',
     'test/plans/feat/compile/generics.plan.toml',
     'test/plans/feat/compile/numeric_permissions.plan.toml',
     'test/plans/feat/compile/return_type.plan.toml',
@@ -83,7 +101,10 @@ export const SLOW_PLANS = [
     'test/plans/feat/compile/unused_values.plan.toml',
     'test/plans/feat/compile/with_defaults.plan.toml',
     'test/plans/feat/consistency/attempt.plan.toml',
+    'test/plans/feat/consistency/faults.plan.toml',
+    'test/plans/feat/consistency/faults_optimized.plan.toml',
     'test/plans/feat/consistency/match.plan.toml',
+    'test/plans/feat/consistency/new_values.plan.toml',
     'test/plans/feat/consistency/runner.plan.toml',
     'test/plans/feat/consistency/surface.plan.toml',
     'test/plans/feat/consistency/values.plan.toml',
@@ -96,6 +117,7 @@ export const SLOW_PLANS = [
     'test/plans/feat/linear/fvm_nvm_diff.plan.toml',
     'test/plans/feat/linear/var_reference.plan.toml',
     'test/plans/feat/mm/capacity.plan.toml',
+    'test/plans/feat/mm/gc.plan.toml',
     'test/plans/feat/mm/gc_elder_exhaustion.plan.toml',
     'test/plans/feat/mm/gc_pacing.plan.toml',
     'test/plans/feat/mm/gc_soak.plan.toml',
@@ -104,6 +126,7 @@ export const SLOW_PLANS = [
     'test/plans/feat/modules/autodiff.plan.toml',
     'test/plans/feat/modules/checkpoints.plan.toml',
     'test/plans/feat/modules/import_cost.plan.toml',
+    'test/plans/feat/modules/json_value.plan.toml',
     'test/plans/feat/modules/nn.plan.toml',
     'test/plans/feat/modules/onnx.plan.toml',
     'test/plans/feat/modules/onnx_loop_collect.plan.toml',
@@ -111,6 +134,7 @@ export const SLOW_PLANS = [
     'test/plans/feat/modules/rules.plan.toml',
     'test/plans/feat/modules/rules_libraries.plan.toml',
     'test/plans/feat/modules/stdlib_registry.plan.toml',
+    'test/plans/feat/modules/stdlib_values.plan.toml',
     'test/plans/feat/modules/tiles.plan.toml',
     'test/plans/feat/opt/algebra.plan.toml',
     'test/plans/feat/opt/control.plan.toml',
@@ -125,18 +149,24 @@ export const SLOW_PLANS = [
     'test/plans/feat/opt/inline_use.plan.toml',
     'test/plans/feat/opt/pass_params.plan.toml',
     'test/plans/feat/opt/progen_simplify.plan.toml',
+    'test/plans/feat/opt/screens.plan.toml',
+    'test/plans/feat/opt/splice_place.plan.toml',
+    'test/plans/feat/para/core.plan.toml',
     'test/plans/feat/parse/frontend.plan.toml',
     'test/plans/feat/tools/autodiff_migration_ledger.plan.toml',
     'test/plans/feat/tools/arrangeable.plan.toml',
     'test/plans/feat/tools/build_stamp.plan.toml',
     'test/plans/feat/tools/clean.plan.toml',
     'test/plans/feat/tools/cli.plan.toml',
+    'test/plans/feat/tools/cli_removed_options.plan.toml',
     'test/plans/feat/tools/debugger.plan.toml',
     'test/plans/feat/tools/exit_reporting.plan.toml',
     'test/plans/feat/tools/find_fix.plan.toml',
     'test/plans/feat/tools/layer_accounting.plan.toml',
     'test/plans/feat/tools/load_class.plan.toml',
     'test/plans/feat/tools/lsp.plan.toml',
+    'test/plans/feat/tools/member_init.plan.toml',
+    'test/plans/feat/tools/plan_refs_sweep.plan.toml',
     'test/plans/feat/tools/portability.plan.toml',
     'test/plans/feat/tools/provenance.plan.toml',
     'test/plans/feat/tools/selfchecks.plan.toml',
@@ -147,6 +177,7 @@ export const SLOW_PLANS = [
     'test/plans/gpu/tiles.plan.toml',
     'test/plans/gpu/tiles_rows.plan.toml',
     'test/plans/gpu/tiles_transfer.plan.toml',
+    'test/plans/perf/merge_sort_pure.plan.toml',
     'test/plans/perf/para_speedup.plan.toml',
     'test/plans/perf/reduce_layout_counts.plan.toml',
     'test/plans/perf/step_counts.plan.toml',

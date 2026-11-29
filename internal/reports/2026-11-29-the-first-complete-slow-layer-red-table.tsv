@@ -1,0 +1,41 @@
+# slow layer red table (read-only: no plan, case, src or mark changed)
+# reading: the 94 plan files SLOW_PLANS names, each named as a target so it runs in full (fast entries included)
+# denominator = 4047 entries in those 94 files; of them 867 carry tier = "slow" in their own line -- this table is not the 867
+# run = 20261129_153535_20968_fcca | tip 3eb90b49d07db84bcba745ac71bfbf7e2a2f7652 | binary built 2026-11-29T15:35:42+08:00 | tier label fast (plan files named) | jobs 8
+# summary = total 4047, pass 3897, fail 34, skip 112, known failures 4, re-run 1, re-run passed 0
+# layer column = the entry's own tier line (inherited from the plan header when the entry writes none)
+# columns = plan<TAB>test<TAB>time<TAB>tier<TAB>account<TAB>first line of the failure
+compile.collections	collfuzz.quick	3.50 s	slow	instrument: collfuzz.py#expected() lags 402be4b390 by the one line the driver writes for a declared return type	FAIL seed 2 ops 60 size 24 [fvm/flat]: output differs at line 64:
+compile.diag_fixes	fixes_apply	2.72 s	slow	-	FAIL leading-zero-09: the text format names the fix in a help: line:
+compile.type_identity	type_identity.corpus	15.81 s	slow	instrument: identity.mjs:142 reads the whole stdout with trim() === true; the driver now writes the declared int return as a second line (402be4b390)	FAIL  int[] and int[?] are one type, but the graph says the opposite
+consistency.runner	runner.backend_matrix	45.38 s	slow	-	[known_fail gate] missing-owner=refused; missing-reason=refused; placeholder-reason=refused; reason-names-no-wall=refuse…
+docs.links	docs.snippets_compile	72.36 s	slow	-	src/stdlib/prelude.cml:1346: a semantic error -- [1, 2, 3]->reduce<func (acc: int, x: int) { acc + x }, 0>
+feat.tools.exit_reporting	runner.exit_reporting_names_the_signal	5.12 s	slow	-	ok   the run is red
+gate.conformance	gate.conformance_matrix	7.91 s	slow	-	[conformance]   case 'same_resource_order_call', fvm: expected exit 123, stdout "1\n2\n3\n", actual exit 0, stdout "1\n2…
+linear.backend_differential	backend_differential.tree	740.00 ms	slow	-	TypeError [ERR_INVALID_ARG_TYPE]: The "paths[1]" argument must be of type string. Received undefined
+linear.var_reference	var_pipelines	3.55 s	slow	-	FAIL
+modules.checkpoints	native_state_checkpoints	5.78 s	slow	-	actual: 0,
+modules.onnx	export_loop_for	776.54 ms	slow	-	camel failed (sweep):
+modules.onnx	ort_core_slice	5.95 s	slow	-	rank2: Slice axes=[0] starts=[1] ends=[2] steps=[1] -> declared [1, 2], inferred [1, 2]
+modules.onnx	pass_export_equals_export_model	840.00 ms	slow	-	export_fold.cml: export_model run failed:
+modules.onnx	resnetbn_train_step_export		slow	-	timed out on the first pass, failed again on re-run (load 37.43 45.45 44.46 (1m/5m/15m))
+modules.stdlib_registry	registry.docs_complete	24.78 s	slow	-	entered: 'a semantic error' + src/stdlib/prelude.cml#reduce#2 -- (main)/tmp/camel-doc-example-UNRQFH/main.cml:2:69: [Err…
+opt.effects_kept	pass_written.inventory.nvm	4.33 s	fast	-	at histogram (file:///home/zjwei/camel-work/effect-facts-cut-2/test/cases/opt/pass_written/check.mjs:117:15)
+opt.gate_value	covered_value.graph.false	320.05 ms	slow	-	"roles": []
+opt.gate_value	covered_value.graph.true	284.95 ms	slow	-	"roles": []
+opt.inline_use	inline_keeps_stdout.drop.nvm	81.97 ms	slow	-	():?:?: [Error]: Pass 'test::inline_use_drop' failed with an internal error: Runtime graph 'main' has GATE node 4 withou…
+perf.step_counts	step.count	1.98 s	slow	-	train_step.cml changed: the timed body is not the expected one
+perf.step_counts	step.elementwise	2.17 s	slow	-	FAIL: tensor:add: 251199 payload bytes per call, expected 495676 (4 times the 123919 elements per call the shape table c…
+tools.arrangeable	facts.arrangeable_every_operator_answers	70.59 s	slow	-	ARRANGEABLE_SKIPPED test/cases/compile/param_defaults/stdlib_group_names_differ.cml refused
+tools.autodiff_migration_ledger	tools.autodiff_migration_ledger.ratchet	25.09 s	slow	-	test/cases/modules/autodiff/vjp_lib.cml  exit=-
+tools.debugger	debugger.dap_frames	909.75 ms	slow	-	expected "14\n"
+tools.debugger	debugger.dap_fusion_group	413.89 ms	slow	-	actual   0
+tools.debugger	debugger.dap_protocol	1.96 s	slow	-	expected "10\n"
+tools.debugger	debugger.dap_session	796.17 ms	slow	-	expected "10\n"
+tools.debugger	debugger.dap_stepping	2.61 s	slow	-	expected "6\n10\n"
+tools.load_class	load_class.tree	1.03 s	slow	-	WARN docs.ai_reference:docs.ai_reference.stale_region names docs/reference/cases/stale.md, which is not a checked-in fil…
+trans.cml	print_and_recompile	542.34 ms	slow	-	AssertionError: ('linear.cml', 'the printed program does not run like the original', ('bonus = 24\ntwo 23 23 true 24 poi…
+trans.cml	print_then_run_agrees_with_the_origin	1.09 s	slow	-	case=consistency/values/float_special rc=0 stdout=differs at line 24
+trans.cpp	agree_with_fvm	83.66 s	slow	-	test/cases/compile/entry_args/scalars.cml --arg n=3 --arg rate=inf --arg name=hi --arg loud=true: differs: exit fvm 0, c…
+trans.cpp	every_expect_program_links_no_runtime	84.66 s	slow	-	FAIL: std::cpp did not write a program
+trans.cpp	every_fault_program_says_what_fvm_says	30.09 s	slow	-	2    3.8%  differs

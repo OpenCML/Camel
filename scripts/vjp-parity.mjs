@@ -1821,4 +1821,4 @@ console.log(
         `no-tangent step, ${rows.transformHandled.length} handled by the transform before it looks ` +
         `a law up, 0 new, stale=${stale.length}`
 )
-process.exit(0)
+process.exitCode = 0
