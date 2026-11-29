@@ -165,10 +165,46 @@ stops at the second half of the same wall"；plan 里 `feat/modules/autodiff.pla
 **要有读数才算数的缺口**：本页没量"二阶组合 `grad(vjp(g))` 写成程序会得到什么"——那正是
 `nested-transforms` 里"暂不做"的 A.2 面；本页只量了它**今天被拒绝**（②）。
 
+## ⑤ 记录已改对（`dac8e13838`，只改 plan 那一条 entry）
+
+**`known_fail` 是记录该拒绝已被别处钉住，不是把红藏起来**——同一句拒绝另有两条 entry 在钉：
+`test/plans/feat/modules/autodiff.plan.toml:456`（`second_order_refused_vjp`）与 `:473`
+（`second_order_refused_vjp_func`）。本 entry 的 mark 也照这个形状：`known_fail = ["nvm", "fvm"]`、
+`known_fail_msg = "is not a function that is named or built in it"`（**今天**实际打印的那半句）、
+`known_fail_ends_when = { prints = "the function is read from a tuple, a struct or an array" }`
+（用例头 `:33-34` 点名的**同一面墙的另一半**）。
+
+改法：`kind` 从 `behavior` 改成 `negative`，`expect_exit` 从 `0` 改成 `1`，`verify_script`（那四行
+`[0, 0, 0, 0]`）**整段去掉**——不是改成 `2/2/2/2`：这程序今天**被拒绝**，它的读数不是数，是诊断。
+`backends` 与后端一致性没动。`expect_output_contains` 写的是拒绝前半句 + 那另一半墙的句子。
+
+**读数（同一 plan，改前 / 改后）**：
+
+```
+改前： [SUMMARY] total: 26, pass: 6, fail: 4, known failures: 16
+改后： [SUMMARY] total: 26, pass: 6, fail: 2, known failures: 18
+```
+
+改后的两条行：`[XFAIL] compositions.grad_vjp_g_zero.nvm` / `.fvm`（`[INFO] known_fail_owner (hold/vjpgrad)`），
+`[KNOWN]` 行原文：`compositions/compositions.grad_vjp_g_zero.nvm: prints "the function is read from a tuple, a struct or an array"`（fvm 同）。
+
+**钉住那个拒绝的两条 entry 的状态**（`feat/modules/autodiff.plan.toml` 整层，`-Tier fast`）：
+
+```
+[SUMMARY] total: 294, pass: 293, fail: 0, known failures: 1
+[XFAIL] second_order_refused_vjp                            234.79 ms
+[PASS] second_order_refused_vjp_func                        215.41 ms
+[KNOWN] modules.autodiff/second_order_refused_vjp: prints "which function it calls is not evident where it is called: the function is computed at run time"
+```
+
+`second_order_refused_vjp_func`（钉今天那半句的）**PASS**；`second_order_refused_vjp` 是 **XFAIL**——
+那是它本来的状态（`:465` 的 mark 在我这轮之前就在，我没动那个文件），不是这轮改出来的红。
+
 ## 边界与 provenance
 
-- 只读：`src/`、用例、plan **一字未改**（本页只是新增一个报告页）。探针在 `D:\Temp\rq2` 与宿主
-  `/tmp`，不在树里。
+- ①–④ 是只读（`src/`、用例、plan 一字未改；探针在 `D:\Temp\rq2` 与宿主 `/tmp`，不在树里）。
+  ⑤ 起按授权只改 `test/plans/feat/transforms/compositions.plan.toml` **那一条 entry**（提交
+  `dac8e13838`，`git show --stat`：**1 file changed, 11 insertions(+), 11 deletions(-)**）；`src/` 与用例仍未改。
 - 树状态：`git status --porcelain=v1 -uall` = 0 行（提交本页前），提交后仍 0 行。
 - 读数命令：见 ②（plan）与 ④（探针）；结果目录
   `test/results/log/20261129_104012_39452_2ajz/fail/compositions/`（宿主）。
