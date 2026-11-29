@@ -1224,11 +1224,18 @@ class GraphDraft : public camel::graph::Graph {
     /// to be able to hold the state in between.
     void setBrchJoin(gc_node_ref_t brch, gc_node_ref_t join);
 
-    /// A branch's `Brch` and the `Join` a close wrote into it: recorded by the editing primitive
-    /// (`camel/runtime/branch_draft.h`), read when the draft is encoded. A `Brch` whose join is not
-    /// in this list was made by something that did not close a branch, and the encoder refuses it.
+    /// A branch's `Brch` and the `Join` the close wrote into it, and the other ending: what the
+    /// editing primitive (`camel/runtime/branch_draft.h`) records when it begins a branch, when it
+    /// closes one and when it gives one up. The encoder reads all three: a branch that was begun
+    /// and is in neither ending list is refused. The begun list is what the question is asked
+    /// about -- a draft also holds branches the front end wrote, and those are not this primitive's
+    /// to account for.
+    void noteBegunBranch(gc_node_ref_t brch, gc_node_ref_t join);
     void noteFinishedBranch(gc_node_ref_t brch, gc_node_ref_t join);
+    void noteDiscardedBranch(gc_node_ref_t brch, gc_node_ref_t join);
+    const std::vector<std::pair<gc_node_ref_t, gc_node_ref_t>> &begunBranches() const;
     const std::vector<std::pair<gc_node_ref_t, gc_node_ref_t>> &finishedBranches() const;
+    const std::vector<std::pair<gc_node_ref_t, gc_node_ref_t>> &discardedBranches() const;
     /// The region a node is put in when it is added without one (0: the body). The front end
     /// sets it to the arm it is writing; passes leave it alone.
     uint32_t insertRegion() const { return insertRegion_; }
@@ -1579,7 +1586,9 @@ class GraphDraft : public camel::graph::Graph {
     bool namedEditDismissed_ = false;
     /// The edit record (see `editNotes`), and the listeners told about each entry.
     std::vector<EditNote> editNotes_;
+    std::vector<std::pair<gc_node_ref_t, gc_node_ref_t>> begunBranches_;
     std::vector<std::pair<gc_node_ref_t, gc_node_ref_t>> finishedBranches_;
+    std::vector<std::pair<gc_node_ref_t, gc_node_ref_t>> discardedBranches_;
     size_t editCount_ = 0;
     /// The kinds used, one bit per `EditKind`: the record a region cannot answer for -- an edit
     /// that changed no region is still an edit of its kind, and the tier reads kinds.

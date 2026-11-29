@@ -270,6 +270,9 @@ public:
     void discard() {
         requireOpen("discard");
         state_ = BranchState::Discarded;
+        // The encoder asks a begun branch to be one of the two endings; this is the second, so it
+        // is recorded here as the close records the first.
+        draft_->noteDiscardedBranch(brch_, join_);
     }
 
 private:
@@ -299,7 +302,13 @@ private:
           join_(join != kInvalidNodeRef ? join : draft.addJoinNode(nullptr, kInvalidNodeRef, 0)),
           brch_(draft.addBrchNode(camel::core::type::Type::Int64(), join_, 0)),
           ordinal_(ordinal),
-          location_(location) {}
+          location_(location) {
+        // The pair is recorded as begun, so the encoder asks about the branches this primitive
+        // made and not about every `Brch` a draft holds: a graph the front end wrote still carries
+        // branches of its own (that path is converted elsewhere), and asking about those here would
+        // refuse a graph whose branches were not this primitive's business at all.
+        draft_->noteBegunBranch(brch_, join_);
+    }
 
     void requireOpen(const char *what) const {
         GUARD(
