@@ -3420,6 +3420,21 @@ bool liftGraph(
                 if (!complete) {
                     break;
                 }
+                // An operator none of whose operands has a tangent space -- a `zeros` of a shape list,
+                // a shape query, a constructor of numbers -- cannot move with a parameter: nothing it
+                // reads has a direction, so the tangent of its answer is the zero of the answer's own
+                // space, the same reading a call of no differentiable parameter gets (the `Func` case
+                // above). No rule is asked, because there is none to write: the zero is a fact about
+                // the operands' types and not a law of the operator.
+                if (tangents.empty() && camel::core::tangentSpaceOf(node->dataType()).hasSpace()) {
+                    const gc_node_ref_t constantZero = zeroConstantFor(node->dataType());
+                    tangentOf[ref] = constantZero != rt::kInvalidNodeRef
+                                         ? constantZero
+                                         : zeroOfValueAtRunTime(copyOf[ref], node->dataType());
+                    if (tangentOf[ref] != rt::kInvalidNodeRef) {
+                        break;
+                    }
+                }
                 std::string ruleName;
                 std::string ruleWhy;
                 // The tangents whose zero is a fact about this graph rather than a number a program
