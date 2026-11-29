@@ -34,7 +34,6 @@
 #include "camel/core/rtdata/foreign.h"
 #include "camel/core/rtdata/func.h"
 #include "camel/core/rtdata/tagged.h"
-#include "camel/core/type/composite/func.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/resolver.h"
 #include "camel/execute/executor.h"
@@ -230,28 +229,6 @@ slot_t functionOf(TxnState &state, const Program *program, const TupleType *resu
             ? static_cast<const FunctionType *>(declared)
             : (state.functionType != nullptr ? static_cast<const FunctionType *>(state.functionType)
                                              : nullptr);
-    // The clause a function type writes (`pure`, `uses s, var fs`) is part of the type, and a
-    // commit copies the opened function's own signature rather than rebuilding it, so the two
-    // clauses below can only agree. Where they do not, the value that reached this call was built
-    // with another clause by an earlier step -- a function value taken apart as data and put back
-    // together is where a clause goes missing -- and the graph's exit check reports the two types
-    // without naming this call. Naming it is the point of the assertion: the step that built the
-    // value is the one to look at, and this call says it did not build it.
-    const FunctionType *openedType =
-        state.functionType != nullptr && state.functionType->code() == TypeCode::Function
-            ? static_cast<const FunctionType *>(state.functionType)
-            : nullptr;
-    if (openedType != nullptr && committedType != nullptr &&
-        openedType->resources().pure() != committedType->resources().pure()) {
-        return makeError(
-            "GraphInvalid",
-            "the commit hands the function on with type '" + committedType->toString() +
-                "', and the function it opened is of type '" + openedType->toString() +
-                "': the two differ in the resource clause, a commit copies that clause and does "
-                "not rebuild it, so the value answered here was built with another clause by an "
-                "earlier step -- that step is what to look at, not this one",
-            "<graph::commit>");
-    }
     auto *function =
         static_cast<::Function *>(state.function->clone(mm::autoSpace(), committedType, false));
     function->rebind(program, graph->id());
