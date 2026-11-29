@@ -70,3 +70,33 @@ FILL（`stream'、done'、states…`，`:4306 machineStateOf`、`:4511-4513`）�
   `camel test/cases/loops/grad_loop_collect.cml std::macro`；打点在 `buildStreamLoop` 建完 body 之后，
   输出走 stderr，读数见 ②。**打点已删**，`git status --porcelain -uall` 为空。
 - 分配数读数（1000 / 10 / 2 轮）见两张前页；本页没有新增分配数读数。
+## ⑤ (a) 已实现并量过：`fcd7834c06`
+
+**改动**（只这一个提交、只两个文件 `builder_control.cpp` + `builder.h`）：`markLoopStateInPlaceOne` 多一个
+`portBase` 参数（`while` 头仍是 `loopHasIterable ? 1 : 0`，stream 机器传 `2`）；`buildStreamLoop` 里在 body
+建完之后、建 LOOP 节点之前，按 `2 + j` 取每个 arm 的 state 分量并逐个 state 调判据；判据成立时把
+`machineInitial[2 + j]` 换成它做的副本，并 `noteMachinePortOrigin` 重挂端口来源。收集槽、driver、autodiff
+的取值索引都没动，`$done` 的语义也没动（判据不读它，只有 `portBase` 跳过它）。
+
+**读数**（宿主 `out/latest`，`-Tier fast -Jobs 4 -NoGpuWatch`，命令见下）：
+
+| 判据 | 读数 |
+| --- | --- |
+| ① `grad_loop_collect` 1000 轮分配 | **1**（前：1000）；输出四行 `6.0 / 3.0 / 1998.0 / 1`，与 plan 的 `expect_stdout_exact` 逐字相同 |
+| ② 四条钉分配量的绿用例 | `loops.state_in_place`、`loops.state_in_place.multi`、`loops.hof_compact_element_view`、`path_assigned.allocs` 四后端（nvm/fvm/jit/prl）**逐字未变**（层跑全 PASS，且手跑四后端串逐字比对相同） |
+| ③ 三层逐名差 | `feat/compile` 2763/2744/13（known 6）→ 同名 13 红，新增 0、消失 0；`feat/trans` 105/101/4 → 同名 4 红，新增 0、消失 0；`feat/linear` 884/875/5 → 884/876/4，**新增 0**，消失的是 `loops.grad_loop_collect` 本身 |
+| ④ `stream.cml:183` `collect` | `stream::collect` 一千个元素：分配 **1000 → 1**，值四后端相同（`[3, 1, 4, 1, 5, 9, 2, 6]`、`[25, 16, 9, 4, 1]`）；`std::mem::blocks()` 前后差 `1000 → 1` |
+| ⑤ 其余 8 条 blocks 用例 | `mem_blocks`、`probe/gc_pacing_probe2` 读数逐字未变；`feat/mm` 层 370/367/2 与基线同名同数（新增 0）；6 条 `tier = "slow"` 的 gc 用例**没有重跑**，只用源读证据排除（那 6 个文件 `for` 计数全 0 ⇒ 无循环 ⇒ (a) 不可能改到它们） |
+
+**上一页 ③④ 的推断被读数修正**：当时估"到 2 量级、到不了 1"；实测是 **1**（进入时一次副本，之后
+`_owned` 的 append 连增长都不计新块）。推断不是读数，这一条以本页读数为准。
+
+**命令**：
+
+```
+pwsh -NoProfile -File internal\tools\camel-remote.ps1 -Path D:\Projects\Camel-wt\jgir-accesses
+pwsh -NoProfile -File internal\tools\camel-remote.ps1 -Path D:\Projects\Camel-wt\jgir-accesses -Plan test/plans/feat/compile -Tier fast -Jobs 4 -NoGpuWatch -NoBuild
+（同上，-Plan 分别换成 test/plans/feat/linear、test/plans/feat/trans、test/plans/feat/mm）
+```
+
+**边界**：用例与 plan 未改；`expected = 1` 这条嘴没动；探针（`D:\Temp\rq2`、宿主 `/tmp`）不在树里。
