@@ -279,3 +279,22 @@ origin/integration   22aa42ad27   （陈旧快照：整机断网，读数建在�
 **更正（04:10，`D-1130-039`，两处）**：
 1. **`dm/startup` 不用换底**。落后 207 笔 ≠ 冲突：决策者用 `git merge-tree` 实测它在当前 integration 上**干净无冲突**；`merge-batch` 本来就是**合并**而不是变基 ⇒ **照原位置合**。上一节“behind > 100 必须先换底”对**决策者的枝**不再作为合并前提；**换底纪律只约束车道枝**（交回前/落后过百/暂停/恢复四处），不约束合批。**判据改为：以 `merge-tree` 的 exit 为准——exit 0 就按原位合，exit≠0 才看冲突文件。**
 2. **`dm/atomic-block` 不是不存在**，是在决策者的子代理手上**未推**；`dm/access-atomic`（`6a69a1856a`）**继续排在它后面**，位置不动。等它推出来再合。
+
+## 12. 宿主工作树清场账（05:20，`lane-witness` 全量清点，93 棵）
+
+**判法**：`git worktree list --porcelain` 取全集；对每个 `refs/heads/<br>` 跑 `merge-base --is-ancestor`；再对每棵树取 `status --porcelain -uall` 行数。**只给清单，未 remove、未删枝、未 prune。**
+- **可摘 12**（枝已合 + 干净）：`baseline-reds`、`dap-entry-value`、`diag-recipe`、`effect-facts-cut-2`、`fact-value`、`gate-wait`、`kinds-oper`、`mean-axis-tangent`、`op-names`、`region-roots`、`stale-rows`、`timeit-iter`；另 `promo2` 挂 `integration` 本身，**特例，未动**。
+- **不可摘**：带未提交 7 棵（`export-exit-code` 28、`ssa-residue2` 11、`dap-fusion` 6、`stdlib-reds` 4、`inline-use-gate` 2、`witness` 2、`coord` 1）+ 枝未合且干净 24 棵（等交回后摘）。
+- **可疑 49**：`Camel-wt` 下 detached 17 棵（15 棵无枝名、须创建者说钉在哪个 sha；`merge-seat-1`/`merge-seat-2` **永远不可摘**）；`D:/Temp/**` 32 棵（含 `camel-gate-state/promotion/*`，**属晋级系统，问主人**）。
+- 判词：**清场不是删东西，是先把“能删”变成一张能指名的表**；带未提交的树摘之前必须车道先交回。
+
+**05:35 一件要记的**：`batch108` 在座 1 上停了 ~25 分钟没有读数。我按铁律 21 **先看树**：`HEAD = 0c803c268a`、`status` 空、**没有 `seat/batch108` 本地枝**、宿主上没有该树起的 `merge-batch`/`camel-remote` 进程，最后一次 run 是 23:32 ⇒ **不是“慢”，是“没在动”**。⇒ 改派座 2（它本来就要跑 pg92，且已主动给出“必须等 108”的证据与合成路线）。
+· 判词：**“派工的次数不是进度”；一条活停住时，先读它的树与宿主上的进程，再决定加活还是换人。**
+· 另：座 2 举证“现在跑 pg92 必白跑”的三行原文（`promote.mjs` 里 `pushed_develop_sha` 仍是老字段、`GIT_SSH_COMMAND` 仍硬编码、`red-table.mjs` 无 `withFileTypes`）也记一笔：**等得对，但要等对东西——等的是“108 落地”，不是“座 1 动”。**
+
+**02:46 一条自纠：我这几轮的报点时钟标错过。** 我在盘面里写过 `04:xx`/`05:xx`/`06:xx`，本机 `Get-Date` 原文是 **`11-30 02:46`**——真实的夜里才两点多。原因是我按“轮次感觉”往后估，没有每次读钟。处置：**报点一律贴 `Get-Date -Format 'MM-dd HH:mm'` 原文**，不再写估出来的时刻。这与 backlog 里那条“时间列有未来时刻”是同一类错误：**估出来的时间会污染所有按时间做的判断**（包括“在做超 2 小时”的告警）。
+
+**02:55 两处“已知将来冲突”，先记账，免得落地时当成意外：**
+1. **`src/kernel/include/camel/runtime/frame_layout.h`**（`batch109` 内实测）：`lane/version-state-dies-with-version` 与 `lane/frame-plan-keepalive` 都要在 `FrameLayout` 尾部加“owner + 借用”一对成员，**取任一边就丢掉另一边**（`--theirs` 试过：`engineState`/`engineStateOwner` 整块消失）。**处置**：协调者给序——两个 owner 在前（`execPlanOwner`、`engineStateOwner`），两个借用在后（`execPlan`、`engineState`）；依据是**两条 RULE 同构**（借用指针必须在它的 owner 之前失效，成员逆序析构），**不是二选一**。合并位照序手解，并在交回里单列这句。
+2. **`internal/reports/2026-11-30-tonight-readings-index.md`**：`lane/load-class-classifier`（6 笔，全集 + 第四/五节）与 `lane/canonical-walk-termination`（前 72 行原样）**各有一份** ⇒ 两条都落地时是 **add/add 冲突**，**以 `load-class-classifier` 的全集为准**（内容前 72 行一致、后者是前缀）。
+· 判词：**“先记账、后落地”**——已知冲突写进页，落地时就是“照页执行”，不是“临场判断”。

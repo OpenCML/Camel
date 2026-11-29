@@ -1,0 +1,26 @@
+// C1 monte carlo: an estimate of pi from points in the unit square. The `streams` streams are a
+// comprehension over keys split from one key (`fold(k, s)` is the s-th derived key), so every
+// stream has its own random numbers and no stream waits for another; the same key gives the same
+// numbers on every back end. A draw is the pair of floats of two keys folded from the stream's
+// key, so the m draws of a stream are independent too. The printed number is the count of points
+// inside the quarter circle.
+//
+// Run: camel c1_monte_carlo.cml std::prl --arg streams=8 --arg m=100000
+
+import { Key, key, fold, uniform } from random
+
+func hit(k: Key, i: int) => int {
+    let x = uniform::<float>(fold(k, 2 * i))
+    let y = uniform::<float>(fold(k, 2 * i + 1))
+    return if x * x + y * y < 1.0 then 1 else 0
+}
+
+func stream_hits(k: Key, m: int) => int {
+    return loop acc = 0 for i in 0 .. m do acc + hit(k, i)
+}
+
+func main(streams: int, m: int) sync {
+    let root = key(42)
+    let hits = [ stream_hits(fold(root, s), m) for s in 0 .. streams ]
+    println(loop acc = 0 for h in hits do acc + h)
+}
