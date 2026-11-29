@@ -1,0 +1,17 @@
+id = "feat.modules.onnx_c7_in_program"
+order = 215
+tier = "fast"
+desc = "C7: the model made and run inside the program. `onnx::model` translates a function into a model value and `onnx::run` hands that model to ONNX Runtime -- the runtime is only how the function is computed, so the value it returns is the value of the plain call."
+
+[defaults]
+kind = "behavior"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+
+[[tests]]
+name = "cc_model_run_in_program.nvm"
+desc = "A function of one row of four numbers is made into a model (`model(fn, example)`) and run through ONNX Runtime (`x->run<model: m>`) in the same program; the value the runtime gives is the value of calling the function directly, element for element -- [5.5, -0.25, -1.5, 3.0] from both paths, in f64 with the same operations in the same order, so no tolerance is needed and equality is exact."
+case = "../../../cases/modules/onnx/cc/model_and_run.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["direct [5.5, -0.25, -1.5, 3.0]", "via_ort [5.5, -0.25, -1.5, 3.0]", "0"]
+timeout_ms = 120000
