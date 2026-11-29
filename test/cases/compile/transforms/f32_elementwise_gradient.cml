@@ -1,0 +1,118 @@
+// `relu`, `abs`, `sqrt`, `rsqrt`, `maximum` and `minimum` over `f32[...]` tensors, library against
+// engine. The forward rules of these six wrote their masks and constants as `float` literals
+// (`where(x > 0.0, 1.0, 0.0)`, `full(shape(x), 0.5)`), so a tangent of `f32` met a `float` factor and
+// the lift refused the operator (`jvp has no forward rule for tensor:relu`). The benchmark networks
+// are `f32[...]` throughout. Both sides compute in `f32`, so they agree to rounding (squared gap below
+// 1e-10); the operands hold negatives, ties and positives, and the seed is non-uniform.
+//
+//     camel test/cases/compile/transforms/f32_elementwise_gradient.cml
+import { with_grad } from autodiff
+import { abs, maximum, minimum, relu, reshape, rsqrt, sqrt, sum } from tensor
+import { vjp } from vjp
+
+func gap(a: f32[...], b: f32[...]) => float {
+    return float(sum((a - b) * (a - b)))
+}
+
+func relu_net(x: f32[...]) => f32[...] {
+    return relu(x)
+}
+
+with <x: f32[...]>
+func relu_engine(s: f32[...]) => f32 {
+    return sum(relu_net(x) * s)
+}
+
+func abs_net(x: f32[...]) => f32[...] {
+    return abs(x)
+}
+
+with <x: f32[...]>
+func abs_engine(s: f32[...]) => f32 {
+    return sum(abs_net(x) * s)
+}
+
+func sqrt_net(x: f32[...]) => f32[...] {
+    return sqrt(x)
+}
+
+with <x: f32[...]>
+func sqrt_engine(s: f32[...]) => f32 {
+    return sum(sqrt_net(x) * s)
+}
+
+func rsqrt_net(x: f32[...]) => f32[...] {
+    return rsqrt(x)
+}
+
+with <x: f32[...]>
+func rsqrt_engine(s: f32[...]) => f32 {
+    return sum(rsqrt_net(x) * s)
+}
+
+func maximum_net(x: f32[...], w: f32[...]) => f32[...] {
+    return maximum(x, w)
+}
+
+with <x: f32[...]>
+func maximum_engine_x(w: f32[...], s: f32[...]) => f32 {
+    return sum(maximum_net(x, w) * s)
+}
+
+with <w: f32[...]>
+func maximum_engine_w(x: f32[...], s: f32[...]) => f32 {
+    return sum(maximum_net(x, w) * s)
+}
+
+func minimum_net(x: f32[...], w: f32[...]) => f32[...] {
+    return minimum(x, w)
+}
+
+with <x: f32[...]>
+func minimum_engine_x(w: f32[...], s: f32[...]) => f32 {
+    return sum(minimum_net(x, w) * s)
+}
+
+with <w: f32[...]>
+func minimum_engine_w(x: f32[...], s: f32[...]) => f32 {
+    return sum(minimum_net(x, w) * s)
+}
+
+func main() sync {
+    let x = reshape<[2, 3]>([1.5, -2.0, 3.0, 0.5, -0.25, 2.0] as f32[])
+    let p = reshape<[2, 3]>([1.5, 2.0, 3.0, 0.5, 4.0, 2.25] as f32[])
+    let w = reshape<[2, 3]>([1.0, -2.0, 4.0, 0.25, 0.0, 2.0] as f32[])
+    let s = reshape<[2, 3]>([0.5, -2.0, 3.0, 0.25, 1.0, -0.75] as f32[])
+
+    let (_, pb_relu) = vjp(relu_net)(x)
+    let c_relu = pb_relu(s).0
+    let (_, e_relu) = with_grad(relu_engine)<x>(s)
+    `relu agree={}`->format<gap(c_relu, e_relu) < 0.0000000001>->println
+
+    let (_, pb_abs) = vjp(abs_net)(x)
+    let c_abs = pb_abs(s).0
+    let (_, e_abs) = with_grad(abs_engine)<x>(s)
+    `abs agree={}`->format<gap(c_abs, e_abs) < 0.0000000001>->println
+
+    let (_, pb_sqrt) = vjp(sqrt_net)(p)
+    let c_sqrt = pb_sqrt(s).0
+    let (_, e_sqrt) = with_grad(sqrt_engine)<p>(s)
+    `sqrt agree={}`->format<gap(c_sqrt, e_sqrt) < 0.0000000001>->println
+
+    let (_, pb_rsqrt) = vjp(rsqrt_net)(p)
+    let c_rsqrt = pb_rsqrt(s).0
+    let (_, e_rsqrt) = with_grad(rsqrt_engine)<p>(s)
+    `rsqrt agree={}`->format<gap(c_rsqrt, e_rsqrt) < 0.0000000001>->println
+
+    let (_, pb_maximum) = vjp(maximum_net)(x, w)
+    let (cx_maximum, cw_maximum) = pb_maximum(s)
+    let (_, ex_maximum) = with_grad(maximum_engine_x)<x>(w, s)
+    let (_, ew_maximum) = with_grad(maximum_engine_w)<w>(x, s)
+    `maximum agree_x={} agree_w={}`->format<gap(cx_maximum, ex_maximum) < 0.0000000001, gap(cw_maximum, ew_maximum) < 0.0000000001>->println
+
+    let (_, pb_minimum) = vjp(minimum_net)(x, w)
+    let (cx_minimum, cw_minimum) = pb_minimum(s)
+    let (_, ex_minimum) = with_grad(minimum_engine_x)<x>(w, s)
+    let (_, ew_minimum) = with_grad(minimum_engine_w)<w>(x, s)
+    `minimum agree_x={} agree_w={}`->format<gap(cx_minimum, ex_minimum) < 0.0000000001, gap(cw_minimum, ew_minimum) < 0.0000000001>->println
+}

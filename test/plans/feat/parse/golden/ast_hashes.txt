@@ -1997,6 +1997,7 @@ f1a1dea4ac6d054e ok test/cases/compile/transforms/exp_gradient_through_the_libra
 7a34e58959740fd0 ok test/cases/compile/transforms/extent_of_open_rank.cml
 56cb8d87894e8f37 ok test/cases/compile/transforms/extent_of_refuses_an_open_rank_type.cml
 8b9827438b6d7c8a ok test/cases/compile/transforms/extent_of_stated_shape.cml
+381b2dcee9e1a3b8 ok test/cases/compile/transforms/f32_elementwise_gradient.cml
 203f4dd2efddce38 ok test/cases/compile/transforms/first_step_library.cml
 26b0c46826f3f4f3 ok test/cases/compile/transforms/first_step_tensor.cml
 2c28449fa14f4c9a ok test/cases/compile/transforms/first_step_tensor_vjp.cml
@@ -2048,7 +2049,6 @@ e05610179553e704 ok test/cases/compile/transforms/library_grad_of_a_with_weight.
 f1bbeb37776cdcad ok test/cases/compile/transforms/linear_gradient_both_legs.cml
 fcf96f6c8fc59fb7 ok test/cases/compile/transforms/log_gradient_both_legs.cml
 9540ce09fb5434f6 ok test/cases/compile/transforms/log_softmax_axis_jvp.cml
-132ee6d682ed8029 ok test/cases/compile/transforms/log_softmax_gradient_stops_at_split.cml
 b7c34eaacec00fea ok test/cases/compile/transforms/log_softmax_gradient_through_the_engine.cml
 6dd20705d7de2e51 ok test/cases/compile/transforms/log_softmax_jvp_on_a_non_uniform_lane.cml
 1723378b5e4b68dc ok test/cases/compile/transforms/loop_for_while_gradient.cml
@@ -2076,6 +2076,7 @@ e8630ea3cd8df583 ok test/cases/compile/transforms/mean_axis_negative_axis_throug
 10898e2ca86abd5f ok test/cases/compile/transforms/neg_gradient_both_legs.cml
 2ee43862b12ad118 ok test/cases/compile/transforms/open_shape_f32_gradient.cml
 f01770e9e1d2debe ok test/cases/compile/transforms/open_shape_loop_gradient.cml
+92aba38fe61b096a ok test/cases/compile/transforms/open_shape_loop_round_counts.cml
 d3ca18f52a613e8f ok test/cases/compile/transforms/open_shape_products_gradient.cml
 48a126dd6b5af81f ok test/cases/compile/transforms/pick_at_forward_rule.cml
 17c3624f49db2c59 ok test/cases/compile/transforms/pick_at_gradient_answered_by_the_engine.cml
@@ -2101,7 +2102,7 @@ e6bd10bf1a3516cb ok test/cases/compile/transforms/sigmoid_gradient_through_the_e
 568f98a690a7a26c ok test/cases/compile/transforms/sigmoid_gradient_through_the_library.cml
 2c163f60ba55d856 ok test/cases/compile/transforms/softmax_axis_after_layout.cml
 23f47d78be276da7 ok test/cases/compile/transforms/softmax_axis_jvp.cml
-aff48af63705d8f5 ok test/cases/compile/transforms/softmax_gradient_stops_at_split.cml
+b76fca4cd607be26 ok test/cases/compile/transforms/softmax_gradient_open_shape.cml
 e8290275be4c5390 ok test/cases/compile/transforms/softmax_gradient_through_the_engine.cml
 38f7fff37a901b28 ok test/cases/compile/transforms/softmax_without_its_axis.cml
 bd17239ce93f6030 ok test/cases/compile/transforms/split_identity_pipeline.cml
@@ -2117,6 +2118,7 @@ e68ad88d0995a780 ok test/cases/compile/transforms/split_residuals_destructured.c
 db48ff93660a030f ok test/cases/compile/transforms/stated_mean_axis_gradient_square_axis.cml
 070a24e15257fc03 ok test/cases/compile/transforms/stated_mean_gradient.cml
 abe781623cb7efb7 ok test/cases/compile/transforms/stated_min_axis_gradient_negative_axis.cml
+8aee7f1f791d0f0b ok test/cases/compile/transforms/stated_shape_loop_gradient.cml
 ec7a2d8c59b672bb ok test/cases/compile/transforms/stated_sum_answered_by_the_engine.cml
 acc75cbf8aabc0c3 ok test/cases/compile/transforms/stated_sum_axis_gradient.cml
 50e40c90be02d8c6 ok test/cases/compile/transforms/stated_sum_axis_gradient_negative_axis.cml
@@ -2186,6 +2188,7 @@ d8350dd83878e910 ok test/cases/compile/transforms/transpose_tuple_nested.cml
 03799a6af40db368 ok test/cases/compile/transforms/transpose_unread_parameter_answers_zero.cml
 9e4d7866e7710845 ok test/cases/compile/transforms/transpose_unread_parameters.cml
 a64457d08988120a ok test/cases/compile/transforms/transpose_unread_state_answers_zero.cml
+600fc260652fb65f ok test/cases/compile/transforms/unread_parameter_zero_after_keepdims.cml
 af3342da4163d4a4 ok test/cases/compile/transforms/value_call_with_a_function_parameter.cml
 702be26184be19e9 ok test/cases/compile/transforms/vjp_analytic_gradient.cml
 b3af52f752d43646 ok test/cases/compile/transforms/vjp_answers_abs_log_maximum_and_minimum.cml
@@ -3171,7 +3174,7 @@ e717636a9895602d ok test/cases/modules/autodiff/has_aux_library_plain.cml
 b29c2756730c406d ok test/cases/modules/autodiff/library_axis_reduction_flag_omitted.cml
 77a85668ad09fbaf ok test/cases/modules/autodiff/library_forward_elementwise_both_legs.cml
 033023f3e779915d ok test/cases/modules/autodiff/library_reverse_nn.cml
-09b418ef077ab30d ok test/cases/modules/autodiff/library_reverse_softmax_layer_norm_pow.cml
+221db3dfff40a7ae ok test/cases/modules/autodiff/library_reverse_softmax_layer_norm_pow.cml
 fdba707946fae6b8 ok test/cases/modules/autodiff/library_reverse_sum_to.cml
 2ec7cf323294a524 ok test/cases/modules/autodiff/literal_pullback.cml
 5c0d5ff7ef942615 ok test/cases/modules/autodiff/loop_grad_affine.cml

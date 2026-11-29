@@ -72,7 +72,8 @@ camel::runtime::gc_node_ref_t zeroOfSpaceOf(
 /// shape to it answers that cotangent, so the sum has the shape of what the rounds contributed. It is
 /// not a zero of the value's own shape -- a loop that ran no round leaves the rank-zero zero, the
 /// zero of every shape under broadcasting -- and so it is asked for only where the sum is
-/// accumulated, never where a zero is the answer. `kInvalidNodeRef` for any other type.
+/// accumulated for a value that is no parameter (a parameter's sum starts at a zero of its own
+/// shape), never where a zero is the answer. `kInvalidNodeRef` for any other type.
 camel::runtime::gc_node_ref_t
 zeroOfOpenRankSum(camel::runtime::GraphDraft &draft, camel::core::type::Type *space);
 

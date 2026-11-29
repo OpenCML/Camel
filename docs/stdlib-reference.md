@@ -8539,31 +8539,41 @@ is handed to a function that writes the reshape, which is the arrangement `rules
 
 Two laws and the two tangents they write, indexed by the axis the call names.
 
-#### `softmax_jvp`
+#### `softmax_of`
 
 ```camel
-softmax_jvp: (x: T[...], dx: T[...], axis: int) => T[...] when is_float::<T>()
+softmax_of: (x: T[...], axis: int) => T[...] when is_float::<T>()
 ```
 
-The tangent the rule above writes, with the axis handed over as an ordinary value: the softmax
-itself (`y`), the tangent's own sum over the axis, and the subtraction element by element. Written
-as one function and not in the rule's right side for the reason `reshape_jvp` gives.
+`softmax<axis>(x)` with the axis handed over as an ordinary value: the primal `y` the tangent of
+`jvp_softmax` multiplies.
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `softmax_jvp([0.0, 0.0] as float[], [1.0, 0.0] as float[], 0)` gives `[0.25, -0.25]`
+- Example: `softmax_of([0.0, 0.0] as float[], 0)` gives `[0.5, 0.5]`
 
-#### `log_softmax_jvp`
+#### `lane_extents`
 
 ```camel
-log_softmax_jvp: (x: T[...], dx: T[...], axis: int) => T[...] when is_float::<T>()
+lane_extents: (x: T[...], axis: int) => int[] when is_float::<T>()
 ```
 
-The tangent the rule above writes: `p = exp(log_softmax<axis>(x))`, the product `p * dx` summed
-over the axis, and that sum subtracted from the tangent element by element -- `p` inside the sum,
-which is what makes this the forward reading and not `log_softmax_t`'s.
+The extents of `x` reduced along `axis` with the axis kept as an extent of one: the shape of
+`sum<axis, true>(y * dx)`, which the subtraction in the tangent of a softmax states for that
+operand.
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `log_softmax_jvp([1.0, 2.0] as float[], [1.0, 0.0] as float[], 0)` gives `[0.7310585786300049, -0.2689414213699951]`
+- Example: `lane_extents([[1.0, 2.0], [3.0, 4.0]] as float[2, 2], 1)` gives `[2, 1]`
+
+#### `softmax_probabilities`
+
+```camel
+softmax_probabilities: (x: T[...], axis: int) => T[...] when is_float::<T>()
+```
+
+`exp(log_softmax<axis>(x))`, the probabilities the tangent of `jvp_log_softmax` weights by.
+
+- Written in Camel: a subgraph, pure when the functions passed to it are.
+- Example: `softmax_probabilities([1.0, 2.0] as float[], 0)` gives `[0.2689414213699951, 0.7310585786300049]`
 
 ### The forward rule of `layer_norm`
 
@@ -8587,7 +8597,7 @@ and they are the whole of this law:
     reads. `dgamma` and `dbeta` need nothing of that kind: they multiply `xhat` and `1`.
 
 `xhat` is the forward call with a neutral gain rather than the call's own `gamma` and `beta`,
-because the call's output is not bound on a rule's right side (`softmax_jvp` recomputes its
+because the call's output is not bound on a rule's right side (`softmax_of` recomputes its
 `y` for the same reason) and `gamma` and `beta` are what it must *not* carry: this factor is
 the normalized value alone.
 

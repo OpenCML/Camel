@@ -8,6 +8,7 @@
  */
 
 #include "node_operator.h"
+#include "camel/core/operator_table.h"
 #include "refusal_readings.h"
 #include "split_internal.h"
 #include "transpose/signature.h"
@@ -469,6 +470,22 @@ bool readLoopCut(const rt::GCGraph *function, gc_node_ref_t loop, std::ostream &
             }
             for (gc_node_ref_t input : dataInputsOf(function->view(), ref)) {
                 stack.push_back(input);
+            }
+        }
+    }
+    // **The value of every parameter whose type cannot state its shape crosses the cut**, read or
+    // not, as it does for a straight-line cut: the transposition builds the zero of an unread
+    // parameter's cotangent, and the sum a loop carries for a weight its rounds read, from that
+    // value, and finds it by its place among the parameters' values at the front of the closure.
+    {
+        const size_t half = function->funcType() != nullptr
+                                ? function->funcType()->normTypesCount() / 2
+                                : 0;
+        for (size_t k = 0; k < half && k < graphPorts.size(); ++k) {
+            if (typeNeedsAShapeWitness(function->funcType()->normTypeAt(k)) &&
+                std::find(invariants.begin(), invariants.end(), graphPorts[k]) ==
+                    invariants.end()) {
+                invariants.push_back(graphPorts[k]);
             }
         }
     }

@@ -6,29 +6,12 @@
  * (`jvp_pow`, `jvp_softmax`, `jvp_layer_norm`) and the reverse one was not, so the library answered
  * the key in one direction only.
  *
- * **One of the three is read by both legs; the other two by the engine's alone, and the reason is
- * the same for both.** `^` at a constant exponent is differentiated twice -- the engine`s `grad(f)`
- * and the library`s `vjp(f)` of the same function -- and the two numbers are compared.
- *
- * `softmax` and `layer_norm` stop one step *before* their new law, in the forward half that was
- * already there, and the two sentences below are measured on this host, not guessed:
- *
- *     TRANSPOSE function=rulesets.jvp::softmax_jvp<float>
- *     skip=parameter-shape uri=tensor:multiply node=9 position=1 param=1 param-type=float[...]
- *     TRANSPOSE function=split_of_jvp_of_softmax_total_plain_backward
- *     skip=call-no-transpose node=19 callee=rulesets.jvp::softmax_jvp<float>
- *
- * `softmax_jvp` is a **call** in the linear half, and a call with no transpose of its own stops the
- * walk -- the rule `jvp_sigmoid` writes down ("no helper: a helper named here becomes a call in the
- * linear half") and the one `jvp_softmax` breaks by factoring its tangent out. Inside it, the
- * product of the probabilities with the tangent is a bare `*` on a value whose type states no
- * extents, which the walk refuses by name as well. `jvp_layer_norm` has the same shape: it writes
- * `layer_norm_grad(x, layer_norm_neutral(gamma, 1.0), dx, 0)` into its linear half.
- *
- * So both laws are filed (the two halves must agree on the key) and neither is walked yet, and the
- * work that unblocks them is a rewrite of the two **forward** halves -- a straight-line right side
- * with `mul_stated` and `shape(x)` where `jvp_softmax` calls a helper -- not a change to these
- * laws. The engine`s number is printed for each so the law`s target is on the record.
+ * `^` at a constant exponent is differentiated twice -- the engine`s `grad(f)` and the library`s
+ * `vjp(f)` of the same function -- and the two numbers are compared. `softmax` is compared the
+ * same way in `softmax_gradient_open_shape.cml`. `layer_norm` is printed by the engine's leg only:
+ * `jvp_layer_norm` writes a *call* (`layer_norm_grad(x, layer_norm_neutral(gamma, 1.0), dx, 0)`) into
+ * its linear half, and a call with no transpose of its own stops the walk. The engine`s number is
+ * printed so the law`s target is on the record.
  *
  * The numbers, derived by hand:
  *
