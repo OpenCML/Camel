@@ -604,6 +604,7 @@ constexpr size_t kLateBytecodeReserve = size_t{1} << 22; // 4M bytecodes, 32 MiB
 void FastVMSchedPass::precompile(
     const camel::runtime::Program &program, camel::runtime::GCGraph *runtimeRoot) {
     GUARD(runtimeRoot != nullptr, "Runtime root graph is null.");
+    const camel::profile::PhaseScope timed("fvm:bytecode");
     auto linked = compileAndLink(context_, program, runtimeRoot, kFastVmCompileStrategy);
     codeSpace_  = std::make_shared<CodeSpace>();
     bytecodes_  = std::move(linked.codes);
@@ -633,6 +634,7 @@ void FastVMSchedPass::leaseCode(camel::runtime::GCGraph *graph, size_t start, si
 }
 
 void FastVMSchedPass::compileLate(camel::runtime::GCGraph *graph) {
+    const camel::profile::PhaseScope timed("fvm:bytecode");
     // What is compiled is read from the graphs themselves, not from a table keyed by address: a
     // graph created at run time can be collected and its address reused by a new one.
     // Bytecode a freed graph version left is used first. The size is not known before the graph

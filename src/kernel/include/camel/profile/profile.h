@@ -47,6 +47,7 @@
 #pragma once
 
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <iosfwd>
 #include <ostream>
@@ -161,6 +162,39 @@ void transferToHost(uint64_t bytes);
 void synchronise(std::string_view what);
 /// A module compiled code on the device at run time (NVRTC): `what` is the unit, `ns` the time.
 void deviceCompile(std::string_view what, uint64_t ns);
+
+/// Work of the runtime that is not an operator call but costs time, one line of the report's phases
+/// section per `name` (`exec:plan`, `fvm:bytecode`), apart from the operator table: it counts the
+/// spans and their time, and is no operator execution, so it is in none of the operator counts or
+/// in "time inside operator calls". Recorded only while the session is on.
+void phaseTime(std::string_view name, uint64_t ns);
+
+/// Times its own lifetime as one `phaseTime` span of `name`; does nothing while the session is off.
+/// `name` must outlive the scope.
+class PhaseScope {
+  public:
+    explicit PhaseScope(std::string_view name) : name_(name), on_(enabled()) {
+        if (on_) {
+            start_ = std::chrono::steady_clock::now();
+        }
+    }
+    PhaseScope(const PhaseScope &)            = delete;
+    PhaseScope &operator=(const PhaseScope &) = delete;
+    ~PhaseScope() {
+        if (on_) {
+            phaseTime(
+                name_,
+                static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(
+                                          std::chrono::steady_clock::now() - start_)
+                                          .count()));
+        }
+    }
+
+  private:
+    std::string_view name_;
+    bool on_;
+    std::chrono::steady_clock::time_point start_{};
+};
 
 /// The back end that ran the program, as the report shows it (`std::fvm`).
 void setBackend(std::string backend);
