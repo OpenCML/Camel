@@ -97,9 +97,9 @@
             "plans": ["feat/opt/inline_cycle.plan.toml"]
         },
         {
-            "comment": "The reduced programs of the archiving result adb67e081 (test/cases/opt/adb67e081): the reductions of the finder's report, kept unedited. Two plans run them, and both are named here: `feat/opt/adb67e081` holds the programs whose defect is still open (work owed, so its `fail` count is the debt) and `feat/compile/fold_arms` holds `rc05_seed104`, the one this lane fixed. The rules come first in this list, before the general ones: the directory rule for test/cases below mirrors the segments below test/cases and would look for `test/plans/feat/opt/adb67e081`, which is a plan file, so nothing would reach it.",
+            "comment": "The reduced programs of the archiving result adb67e081 (test/cases/opt/adb67e081): the reductions of the finder's report, kept unedited. Two plans run them, and both are named here: `feat/opt/e9` holds the programs whose defect is still open (work owed, so their `fail` count is the debt) and `feat/compile/fold_arms` holds `rc05_seed104`, the one that was fixed. The rule comes before the general ones: the directory rule for test/cases mirrors the segments below test/cases and would look for a plan named after this directory, which does not exist, so nothing would reach these programs.",
             "paths": ["test/cases/opt/adb67e081/"],
-            "plans": ["feat/opt/adb67e081.plan.toml", "feat/compile/fold_arms.plan.toml"]
+            "plans": ["feat/opt/e9.plan.toml", "feat/compile/fold_arms.plan.toml"]
         },
         {
             "comment": "The writing-freedom comparator: its case is the tool itself, so a change there selects the two plans that run it -- `feat/compile/var` (the `var`-to-SSA pair) and `feat/compile/chain` (what a `sync` block's chain carries). Both are fast, so the rule carries no layer. The tool also has a --group spelling reading, quoted in examples/case-study/README.md and not gated: it compares the case study's program with three writings of it that change no meaning, and two of the three differ today, which is a defect to report and not a red to keep.",
