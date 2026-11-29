@@ -1,5 +1,8 @@
 # 今晚读数索引：未合 `lane/*` 一条一行
 
+> **这一页同时存在于 `lane/canonical-walk-termination @ 642f09d683`（前 72 行）与本枝（前 72 行原文 + 第四节），
+> 落地顺序决定谁为准；两边内容一致。**
+
 > **每行三样可追的东西：枝名、尖（sha）、读数。** 读数只从两个来源进这张表：① 枝与笔数由
 > `git rev-list --count origin/integration..<枝>` 现取；② 判据读数转抄协调位本夜回执，行里写明"读数尖"。
 > **没给读数的地方写"无读数"，不估、不补。**
@@ -117,9 +120,12 @@ carried-from=178b8a3a1bdcfca70a603ffb90c5e9ba7299fa78
 **3. batch108（`fsh-dev`）。** 整层读：`7358 pass / 4 fail / 22 skip / 3 xfail = 7387`，四条红与 pg91 那四个**同名**
 ⇒ `0 not in pg91`、`new=0`。这次推送被 `non-fast-forward` 拒（107 先落地）⇒ **这条要读成"读数有效、未落地"，不是绿**；
 `0c803c268a` 现在不属于任何 ref（`git branch -a --contains` 为空），正是"没落地"的样子。
+**108 已改由座 2 用 `fsh-dev @ 7fcc573cd5` 重做，最终尖待报**（`0c803c268a` 是座 1 那版被拒的候选，不再当 108 的尖）。
 
-**4. fast/slow 层判据。** `scripts/merge-batch.mjs:102` 写死 `const BASELINE_TIER = 'fast'`；`:472` 的过滤是
+**4. fast/slow 层判据。** `scripts/merge-batch.mjs:126` 写死 `const BASELINE_TIER = 'fast'`；`:672` 的过滤是
 `rows.filter((row) => row.red !== false && (row.tier === undefined || row.tier === BASELINE_TIER))`。
+（行号属于尖：上面这两个行号是 `6d5150dac1` / `aaec45a58b` 上的；`3316cae254` 上它们是 `:102` 与 `:472`，
+本页首版按后者写、写错了尖，已改正。）
 所以**条目级 `slow`** 的 `parse.frontend.ast_record` / `parse.frontend.ast_snapshot`，与**计划级 `slow`** 的
 `consistency.runner.backend_matrix` / `tools.load_class.tree` / `tools.selfchecks.red_table_context`——
 它们**跑了，但不计入**这层的逐名比较；跨尖、跨层都不许按 `total` 比。
@@ -135,7 +141,9 @@ carried-from=178b8a3a1bdcfca70a603ffb90c5e9ba7299fa78
 **6. `selfchecks.red_table_context` 的间歇。** `ce79c8d7e9` 上 PASS 690.73 ms（ENOENT 消失），`6d5150dac1` 上 FAIL。
 根因在扫描与保留清理之间：`internal/tools/red-table.mjs:235-236` 先 `readdirSync(root)` 再 `statSync(join(root, id))`，
 而 `[RETAIN]` 那一步（`test/tools/run-tests.mjs:6118`）会在两次之间删掉 run 目录 ⇒ ENOENT。
-按此标 `flaky`、**不挡车**；该用例在 `test/plans/feat/tools/selfchecks.plan.toml:137` 现在还没有 `flaky` 字段，本枝未改计划。
+**根因已由 `fsh-dev @ 7fcc573cd5` 修掉**（`red-table: a run directory removed while it is read is skipped, not raised`：
+`readdirSync` 带 `withFileTypes`、`ENOENT` 即跳过、自检 20/20）⇒ **不再标 `flaky`**；若 pg92 里它红了，那是真红。
+计划文件不动（`test/plans/feat/tools/selfchecks.plan.toml:137` 仍只有 `tier = "slow"`）。
 
 **7. SSA 残余结案。** 词边界数 **64 行**、不带词边界 `git grep -ci 'ssa' -- src` = **1295 行**（差 1231 行全是
 `passa*`/`neces*` 的误命中）、residue **0**。读数为该枝 `8e76dad555`、页在 `lane/ssa-residue` 上（不在本枝）：
