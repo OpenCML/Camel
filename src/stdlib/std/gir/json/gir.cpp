@@ -383,10 +383,21 @@ std::string dumpJsonRuntimeGraph(
             if (!node)
                 continue;
             const auto kind = recordType(*g, ref);
+            // A function value has no text (print.cpp, printScalar: `Function::print` names the
+            // graph the value stands for, and a slot a pass filled with a tagged value names none).
+            // The document says that as a field of its own -- `function` below -- and the label
+            // stays the node kind, because a machine document that carries a human text is how a
+            // value that cannot be printed took the process down in the first place.
+            const auto *slotType =
+                node->kind == GCNodeKind::Data ? nodeStaticSlotType(g, *node) : nullptr;
+            const bool functionValued = slotType != nullptr &&
+                                        slotType->code() == camel::core::type::TypeCode::Function &&
+                                        node->dataIndex < 0;
             json value{
                 {"id", nodeId(g, ref)},
                 {"kind", kind},
-                {"label", recordLabel(program, g, ref, *node)},
+                {"label",
+                 functionValued ? json("DATA") : json(recordLabel(program, g, ref, *node))},
                 {"outputType", nullptr}};
             if (const std::string_view name = g->nodeName(ref); !name.empty())
                 value["name"] = std::string(name);
@@ -408,16 +419,28 @@ std::string dumpJsonRuntimeGraph(
             }
             if (node->kind == GCNodeKind::Func)
                 value["callee"] = graphId(program.calleeOf(*g, ref));
-            if (node->kind == GCNodeKind::Data && node->dataIndex < 0) {
-                auto *type      = nodeStaticSlotType(g, *node);
+            if (functionValued) {
+                // What the value is, as data: the graph it stands for and the size of the closure
+                // it carries. Only a function value names a graph, so the read is one a tagged
+                // value is never asked for (the shape that used to abort, `Variant::print`).
+                json identity   = json::object();
                 const auto slot = static_cast<size_t>(-node->dataIndex);
-                if (type && type->code() == camel::core::type::TypeCode::Function &&
-                    slot < g->staticSlots().size()) {
-                    const auto *fn =
-                        camel::core::rtdata::fromSlot<::Function *>(g->staticSlots()[slot]);
-                    if (fn)
-                        value["callee"] = graphId(fn->graph());
+                const auto *object =
+                    slot < g->staticSlots().size()
+                        ? camel::core::rtdata::fromSlot<const camel::core::rtdata::Object *>(
+                              g->staticSlots()[slot])
+                        : nullptr;
+                if (object != nullptr && typeid(*object) == typeid(::Function)) {
+                    const auto *fn         = static_cast<const ::Function *>(object);
+                    identity["graph"]      = graphId(fn->graph());
+                    identity["tupleSlots"] = fn->closureType() ? fn->closureType()->size() : 0;
+                    value["callee"]        = identity["graph"];
+                } else {
+                    // A slot typed Function that holds something else has no graph to name; the
+                    // field says so instead of splicing a text that does not exist.
+                    identity["graph"] = nullptr;
                 }
+                value["function"] = std::move(identity);
             }
             if (node->kind == GCNodeKind::Loop) {
                 value["loop"] = {
