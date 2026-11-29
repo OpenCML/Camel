@@ -10,36 +10,43 @@
 
 namespace camel::execute {
 
-void registerPassKernel(const std::string &path, PassMaker make, bool readsTags) {
+void registerPassKernel(
+    const std::string &path, PassMaker make, bool readsTags, bool scheduling) {
     PassDescriptor descriptor;
-    descriptor.make      = std::move(make);
-    descriptor.readsTags = readsTags;
+    descriptor.make       = std::move(make);
+    descriptor.readsTags  = readsTags;
+    descriptor.scheduling = scheduling;
     registerModulePass(path, std::move(descriptor));
 }
 
-void registerPassKernel(const std::string &path, PassMaker make, std::vector<PassParam> params) {
+void registerPassKernel(
+    const std::string &path, PassMaker make, std::vector<PassParam> params, bool scheduling) {
     PassDescriptor descriptor;
-    descriptor.make   = std::move(make);
-    descriptor.params = std::move(params);
+    descriptor.make       = std::move(make);
+    descriptor.params     = std::move(params);
+    descriptor.scheduling = scheduling;
     registerModulePass(path, std::move(descriptor));
 }
 
 void registerPassKernel(
     const std::string &path, PassMaker make,
-    std::function<std::optional<ParamRefusal>(const PassArgs &)> checkParams) {
+    std::function<std::optional<ParamRefusal>(const PassArgs &)> checkParams, bool scheduling) {
     PassDescriptor descriptor;
     descriptor.make        = std::move(make);
     descriptor.checkParams = std::move(checkParams);
+    descriptor.scheduling  = scheduling;
     registerModulePass(path, std::move(descriptor));
 }
 
 void registerPassKernel(
     const std::string &path, PassMaker make,
-    std::function<std::optional<ParamRefusal>(const PassArgs &)> checkParams, bool readsTags) {
+    std::function<std::optional<ParamRefusal>(const PassArgs &)> checkParams, bool readsTags,
+    bool scheduling) {
     PassDescriptor descriptor;
     descriptor.make        = std::move(make);
     descriptor.checkParams = std::move(checkParams);
     descriptor.readsTags   = readsTags;
+    descriptor.scheduling  = scheduling;
     registerModulePass(path, std::move(descriptor));
 }
 

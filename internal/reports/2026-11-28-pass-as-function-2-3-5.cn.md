@@ -145,6 +145,22 @@ H2/H3/H4 今天**不存在**：程序形连文档都产不出，停在类型检�
 约 5-7 个文件 / 约 80-140 行（std.cml 一行一处、registry/examples/帮助/生成文档、一条用例、一条计划条目）。
 ```
 
+### 更正（2026-11-29，第 5 步落地时的读数）
+
+```
+· 上面"改前读数"的原因一句要改：那是旧 tip 上的读数。65e5af6fc4 上 src/stdlib/std.cml 里
+  nvm(:262)/fvm(:279)/prl(:331) 本来就是 export 的，而程序里写这些名字仍然拿到
+  ImportNameNotExported —— 原因不是"没导出"，而是遍声明按设计不建图、不建算子组、不建导出
+  （builder.h:190-209、builder.h:217），导入检查先答。由此改动清单第 1 项不成立：std.cml 不动。
+· 实际落点：诊断挂在**使用处**（builder_expr.cpp 里那条 ImportNameNotExported 之前，遍名被
+  当作函数值读到的位置），编号 0x000113、名字 SemanticDiag::SchedulingPassCalled、文案
+  "The pass '{0}' is a step of the pipeline, not a function a program calls."、位置 = 那个遍名。
+  判据是算子表上一条事实：这个遍的实现是 GraphSchedulePass（PassKernel 从 maker 的返回类型读出，
+  登记时写到算子记录上，operator_table.h 的 isSchedulingPass），不靠遍名或后端名。
+· 还是口子：import { fvm } from std 这类导入子句仍在导入检查处报原来的诊断
+  （internal/backlog.md 2026-11-29 14:22 那条）；设计原则 §9 那句话（上面第 4 项）不在这一笔里。
+```
+
 ## 4. 五处里的剩下那一处（`D-1128-199` ②：可单步性做成 C++ 接口）
 
 ```

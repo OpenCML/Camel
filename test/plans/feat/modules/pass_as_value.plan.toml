@@ -80,3 +80,60 @@ args = ["${case}", "std::nvm"]
 expect_exit = 0
 expect_stdout_exact = "10000\nsubject\n\n\n:op/add_l\n:op/mul_l\n:op/add_l\n"
 expect_output_not_contains = ["Invariant Violation", "internal error", "that type has no aggregate layout"]
+# The scheduling-pass refusal: a pass that executes the program is a step of the pipeline, and a
+# program cannot call it. The same shape on a rewriting pass still compiles (`cse_on_a_function.cml`),
+# which is what says the refusal is about what the name is and not about passes being uncallable.
+[[tests]]
+name = "scheduler_pass_called"
+desc = "A program calls `std::fvm` as a function (`f->std::fvm`): the answer is `SchedulingPassCalled` at the pass's name -- it is a step of the pipeline, not a function a program calls."
+kind = "negative"
+case = "../../../cases/modules/pass_as_value/scheduler_pass_called.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::SchedulingPassCalled"
+expect_diagnostic_code = "0x03000113"
+expect_output_contains = ["The pass 'std::fvm' is a step of the pipeline, not a function a program calls."]
+
+[[tests]]
+name = "scheduler_run_called"
+desc = "The same call of `std::run`, the pass that stands for the run configuration's target: the refusal names it the same way, because it is a scheduling pass all the same."
+kind = "negative"
+case = "../../../cases/modules/pass_as_value/scheduler_run_called.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::SchedulingPassCalled"
+expect_diagnostic_code = "0x03000113"
+expect_output_contains = ["The pass 'std::run' is a step of the pipeline, not a function a program calls."]
+
+[[tests]]
+name = "cse_on_a_function"
+desc = "The positive control, the same shape on a rewriting pass: `f->std::cxx::cse` compiles and runs, so the refusal above is the pass's kind and not the syntax."
+case = "../../../cases/modules/pass_as_value/cse_on_a_function.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "32\n"
+expect_output_not_contains = ["SchedulingPassCalled", "not a function a program calls"]
+
+# `std::nop` is the case that shows the rule is about the *place*, not about a list of names: it
+# executes nothing and hands nothing on, yet a program may not call it, and the pipeline may still
+# name it. These two entries are one pair -- if someone adds `std::nop` to a scheduling-pass
+# predicate, or takes it out, one of them says so.
+[[tests]]
+name = "scheduler_nop_called"
+desc = "A program calls `std::nop` as a function (`f->std::nop`): `SchedulingPassCalled` at the name, the same answer a pass that executes the program gets -- dropping the graph is still a step of the pipeline, not something a program calls."
+kind = "negative"
+case = "../../../cases/modules/pass_as_value/scheduler_nop_called.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::SchedulingPassCalled"
+expect_diagnostic_code = "0x03000113"
+expect_output_contains = ["The pass 'std::nop' is a step of the pipeline, not a function a program calls."]
+
+[[tests]]
+name = "nop_in_the_pipeline"
+desc = "The same name where the pipeline is written: `std::nop` drops the graph, so the program does not run and prints nothing, and no diagnostic is reported -- naming a scheduling pass on the command line is what it is for."
+case = "../../../cases/modules/pass_as_value/nop_in_the_pipeline.cml"
+args = ["${case}", "std::nop"]
+expect_exit = 0
+expect_stdout_exact = ""
+expect_no_diagnostics = true

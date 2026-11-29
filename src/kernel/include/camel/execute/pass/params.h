@@ -155,6 +155,12 @@ struct PassDescriptor {
     /// `read_by` names it. `registerModulePass` registers such a pass in the tag reader
     /// registry, which the `TagHasNoReader` warning consults (camel/core/tags.h).
     bool readsTags = false;
+    /// The pass executes the program (its implementation is a `GraphSchedulePass`), so it is a step
+    /// of the pipeline and not a function a program calls (design principles 9.1). Stated where the
+    /// kernel is registered, from the implementation's own type (`PassKernel`, registration.h), and
+    /// recorded on the operator's entry (`declareSchedulingPass`), which is where the compiler asks
+    /// it when a program writes the name as a function.
+    bool scheduling = false;
     /// The values the declaration's type let through and the pass cannot use, checked while the
     /// pipeline is read: the pass says what its own parameters mean, and the refusal carries the
     /// word that wrote the value. Null when the pass has no such rule.

@@ -126,6 +126,7 @@ enum class SemanticDiag : uint32_t {
     DeclaredTypeMismatch = 0x000110,
     ModuleTypeCycle      = 0x000111,
     InvalidAnnotation    = 0x000112,
+    SchedulingPassCalled = 0x000113,
     // The structured loop (design principles 3.10): 0x120 and up.
     LoopBodyTypeMismatch    = 0x000121,
     LoopStateWithoutType    = 0x000122,

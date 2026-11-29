@@ -1,0 +1,16 @@
+import std
+
+// A scheduling pass executes the program: it is a step of the pipeline and not a function a program
+// calls (design principles 9.1). `f->std::fvm` asks the bytecode VM to be *called* on a function
+// value, and what the name is decides the answer -- the pass executes the program, so there is
+// nothing for a program to call. This is a negative case: the diagnostic is the reading, and a
+// rewriting pass written the same way still compiles (`take_cse.cml`, `cse_call.cml`).
+func subject(x: int) => int {
+    return x + 1
+}
+
+func main() => int sync {
+    let f = subject
+    let g = f->std::fvm !! subject
+    return g(0)
+}

@@ -3535,6 +3535,11 @@ dff8026a6da83c18 ok test/cases/modules/optim/unknown_optimizer.cml
 8b4194bacff80cd0 ok test/cases/modules/pass_as_value/churn.cse_after_allocations.cml
 710c423912ae3ca0 ok test/cases/modules/pass_as_value/cse_call.cml
 9885aa5f6fab3c5e ok test/cases/modules/pass_as_value/cse_call_cli.cml
+4ae627681962c0f7 ok test/cases/modules/pass_as_value/cse_on_a_function.cml
+8737c796381cf332 ok test/cases/modules/pass_as_value/nop_in_the_pipeline.cml
+a29e3f9477eccb4d ok test/cases/modules/pass_as_value/scheduler_nop_called.cml
+75e065eb93e11d74 ok test/cases/modules/pass_as_value/scheduler_pass_called.cml
+a11376b1397044ff ok test/cases/modules/pass_as_value/scheduler_run_called.cml
 c513f4d9ce862327 ok test/cases/modules/pass_as_value/take_cse.cml
 8c07ed2ce3f365a5 ok test/cases/modules/pass_as_value/unknown_name.cml
 1e4f99c4ca6956b0 ok test/cases/modules/pass_not_found/declares_not_exported.cml

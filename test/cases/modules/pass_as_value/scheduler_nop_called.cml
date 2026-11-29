@@ -1,0 +1,15 @@
+import std
+
+// One half of the pair that pins `std::nop`'s side of the rule. `std::nop` hands nothing on -- it
+// drops the graph -- so it is a step of the pipeline and a program cannot call it, exactly as a pass
+// that executes the program cannot. The other half is `nop_in_the_pipeline.cml`: the same name is an
+// ordinary word where the pipeline is written, and neither half is a reading of the other.
+func subject(x: int) => int {
+    return x + 1
+}
+
+func main() => int sync {
+    let f = subject
+    let g = f->std::nop !! subject
+    return g(3)
+}

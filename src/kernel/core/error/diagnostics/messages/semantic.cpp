@@ -558,6 +558,14 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             },
         },
         {
+            SemanticDiag::SchedulingPassCalled,
+            {
+                "SchedulingPassCalled",
+                "The pass '{0}' is a step of the pipeline, not a function a program calls.",
+                "A scheduling pass executes the program (design principles 9.1), so it is named where the pipeline is written -- on the command line or in the run's configuration -- and the program itself cannot call it. Remove the call, and write '{0}' in the pipeline.",
+            },
+        },
+        {
             SemanticDiag::LoopBodyTypeMismatch,
             {
                 "LoopBodyTypeMismatch",

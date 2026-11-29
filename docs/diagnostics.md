@@ -15,7 +15,7 @@ prints one entry.
 - **Message, help.** The templates; `{0}`, `{1}`, ... are filled in by the report.
 - **Example.** A program of the test suite that raises the diagnostic, where one is small enough to show.
 
-335 diagnostics: 313 errors, 22 warnings. 14 carry a machine-applicable edit, 321 say why they carry none.
+336 diagnostics: 314 errors, 22 warnings. 14 carry a machine-applicable edit, 322 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -112,6 +112,7 @@ prints one entry.
 | `0x03000110` | [SemanticDiag::DeclaredTypeMismatch](#declaredtypemismatch) | Error | no |
 | `0x03000111` | [SemanticDiag::ModuleTypeCycle](#moduletypecycle) | Error | no |
 | `0x03000112` | [SemanticDiag::InvalidAnnotation](#invalidannotation) | Error | no |
+| `0x03000113` | [SemanticDiag::SchedulingPassCalled](#schedulingpasscalled) | Error | no |
 | `0x03000120` | [SemanticDiag::LoopSequenceNotIterable](#loopsequencenotiterable) | Error | no |
 | `0x03000121` | [SemanticDiag::LoopBodyTypeMismatch](#loopbodytypemismatch) | Error | no |
 | `0x03000122` | [SemanticDiag::LoopStateWithoutType](#loopstatewithouttype) | Error | no |
@@ -3422,6 +3423,47 @@ A line that starts with '@' annotates the function declaration or the block that
 
 @numeric(contract)
 func main() {
+}
+```
+
+### SchedulingPassCalled
+
+`0x03000113` · Error · `SemanticDiag::SchedulingPassCalled`
+
+**Fix**
+
+None: choice: a scheduling pass is a step of the pipeline, and where the pipeline is written is the writer's
+
+**Message**
+
+```text
+The pass '{0}' is a step of the pipeline, not a function a program calls.
+```
+
+**Help**
+
+```text
+A scheduling pass executes the program (design principles 9.1), so it is named where the pipeline is written -- on the command line or in the run's configuration -- and the program itself cannot call it. Remove the call, and write '{0}' in the pipeline.
+```
+
+**Example** (`test/cases/modules/pass_as_value/scheduler_pass_called.cml`, run as `camel test/cases/modules/pass_as_value/scheduler_pass_called.cml std::nvm`)
+
+```camel
+import std
+
+// A scheduling pass executes the program: it is a step of the pipeline and not a function a program
+// calls (design principles 9.1). `f->std::fvm` asks the bytecode VM to be *called* on a function
+// value, and what the name is decides the answer -- the pass executes the program, so there is
+// nothing for a program to call. This is a negative case: the diagnostic is the reading, and a
+// rewriting pass written the same way still compiles (`take_cse.cml`, `cse_call.cml`).
+func subject(x: int) => int {
+    return x + 1
+}
+
+func main() => int sync {
+    let f = subject
+    let g = f->std::fvm !! subject
+    return g(0)
 }
 ```
 
