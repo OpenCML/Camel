@@ -274,3 +274,12 @@ assert(!input.normalized.stderr.includes('is never executed'), input.normalized.
 # Slow layer: over the 2 s the fast layer allows -- 2.25 s of
 # child wall clock.
 tier = "slow"
+
+[[tests]]
+name = "unused_values.tail_let_initializer_has_its_own_position"
+desc = "A `let` written last in the body of a function that declares `=> void` binds a name: its initializer is in the position of that name, and the position the body hands on (one that takes no value) does not reach inside it. The element function of the reduction is the reduction's function, so `acc + x` is the result it gives and not a dropped value -- the program compiled only when the initializer was built in the body's position, where the element function was refused (UnusedPureResult at `acc + x`). The element function prints one line per element, so the output is the proof that the body ran."
+kind = "behavior"
+case = "../../../cases/compile/unused_values/tail_let_initializer_takes_its_own_position.cml"
+args = ["--diag-format", "short", "${case}"]
+expect_exit = 0
+expect_stdout_exact = "1\n3\n6\n"
