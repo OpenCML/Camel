@@ -13,6 +13,7 @@
 
 import { sum } from array
 import { grad } from autodiff
+import rulesets.vmap
 import { vmap } from transforms
 
 func sq(x: f32) => f32 {

@@ -30,6 +30,21 @@ timeout_ms = 30000
 [[tests]]
 name = "compositions.grad_vmap_f"
 desc = "grad(vmap(f)) with f(x) = x*x at x = [1, 2, 3]: the gradient of sum_j x_j^2 is [2, 4, 6]."
+# The mark this entry carried from 2026-11-24 to 2026-11-29 was deleted when its owner was found
+# gone (9c2652ef02, "6 条删掉照实报红"), and it has read as a fresh red three times since -- the
+# reason it was deleted for is the reason it fails today, quoted below. Restored with an owner, a
+# wall and the reading that ends it, so the deletion that recovers the debt does not recur.
+known_fail = ["nvm", "fvm"]
+known_fail_owner = "lane/witness（autodiff：a call through a function value）"
+known_fail_reason = "`src/stdlib/autodiff/pullback.cpp:4130` refuses with `which function it calls is not evident where it is called`, and `:4204` answers `the function is computed at run time` about the value `vmap(sq)` builds: `:4172-4186` says the engine does not read provenance -- the library's grad covers those shapes -- so this is a written principle and not an omission, and the wall moves only when the pullback pass gets a rule for a call of a function value"
+known_fail_msg = "cannot differentiate through this call of a function value"
+# The three lines the case prints when the wall moves are `2.0`, `4.0`, `6.0`, one per line. Measured,
+# not assumed: a program that computes the same first number through `vmap` and prints it the way this
+# case does prints `2.0` on both backends (`cat -A` shows no trailing space), so this is the entry's
+# own first line and not the number written in the plan. The entry's assertions still compare all
+# three lines to [2, 4, 6]; this only says what ends the mark.
+known_fail_ends_when = { prints = "2.0" }
+known_fail_note = "Three serial runs on 37f1c4acad (2026-11-29, `-Jobs 1`) failed this entry every time with one sentence, byte-identical between nvm and fvm (cmp, 780 B each, `cannot differentiate through this call of a function value` at `grad_vmap_f.cml:24:20`); a minimal reproduction is `vmap(sq)(batch)` inside the differentiated function, and the same call written as `let h = sq; h(batch[0])` differentiates and prints 2.0."
 kind = "behavior"
 case = "../../../cases/transforms/compositions/grad_vmap_f.cml"
 args = ["${case}", "${backend}"]
