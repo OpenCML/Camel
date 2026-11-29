@@ -750,6 +750,14 @@ git checkout HEAD -- <那一个文件>          # 恢复，git status --porcelai
   未推、未进合并队列的枝**可以重写那一条消息**（`git rebase -i`、不 `--amend` 末笔、不动内容），并交出「新 sha + `git diff 旧新` 为空」作证明。
 · **一组红先问"几因"。** 今晚两族都是先分组再动手的总账：`consistency.attempt` 17 条 = 13 条位置钉过期 + 4 条 verify 读错流，
   **引擎一条都没丢诊断**；`tools.debugger` 与 `trans.cpp` 同理先分组。**17 条从一个"大族"变成"一次改数字"，靠的是分组表。**
+· **"0 例 + exit 0"不是"全绿"，是"没有目标"。** 2026-11-29 晋级位踩到：`-Tier all` 单独给（没有 `-Plan`、没有 `-Changed`）
+  时，工具照单接受、构建 `BUILD_EXIT=0`、**计划段一个用例都没跑**就 `RUN_EXIT=0` 与 `<lane> exit 0`，输出里
+  **既没有 `[PLAN]` 也没有 `[SUMMARY] total:`** —— 因为 `-Tier` 只拼进计划命令，没有目标时它被**静默丢掉**；
+  `TREE_STATE=clean` 与 `[load]` 照旧，于是它和一次干净的整层读**一字不差地像**。⇒ 规矩：**整层读数必须同时给"层"与
+  "目标"**（`-Plan test/plans`／`-Plan all` 配 `-Tier all`），**只给 `-Tier all` = 没有目标**；判断一次读数到底跑没跑，
+  **看 `[SUMMARY] total:` 在不在**，不看 exit code。旁证是同一次事故的另一半：紧接着单独发 `-FetchFile … -FromThisRun`
+  得到 `the host has no run directory …; nothing was fetched`（exit 2）—— 那两次调用都没有计划段；`-FetchFile` 要跟计划
+  **在同一次调用里**发（见本节 `-FetchFile` 那条）。
 ```
 
 ## 11⅞½. 生成物的"保鲜"：`coverage-table` 这一类不是验收项，是登记项（2026-11-29）
