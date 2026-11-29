@@ -761,3 +761,9 @@ git checkout HEAD -- <那一个文件>          # 恢复，git status --porcelai
 **没有一个能靠手改维持**；看到它们红，先问"哪个生成器没跑"，不要问"哪一行数字错了"。
 
 **放节的位置很重要**：这一节在"生成物"，不在"判据"——**它是登记项的保鲜，不是又一条要跑通的测试**；放错节会有人把它当验收项去"修绿"。
+
+**它落地时的形状（2026-11-29 第一次执行，撞了一次钩子之后）**：晋级前那次重生成**不能是单亲提交**——pre-push 钩子拒收直入的枝提交
+（`is a lane commit that went straight in … every arrival is a merge`），要以**合并提交**（上一车 + 登记提交）加 `Lane-Reading: registration-only: …` 尾注的形式落。
+**"消失的红要逐个点名"**：晋级读数出现"消失 N / 新增 0"时，**N 条都要点名归属到具体车道**（2026-11-29 从 32 降到 13，19 条逐个对上
+`transpose_loop_escape`／`graph_outline`／`poison`／`drop_print`／`op_stats.table`／`compile_bench.smoke` 等清账车道）；
+**"消失一批 + 新增 0"是清账落地的形状，"消失一批 + 新增 1"才是重测信号**——但**必须点名，不能只报数字**。
