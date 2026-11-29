@@ -5,7 +5,7 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：295 页（`<日期>-<主题>.cn.md`）
+## 索引：296 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
@@ -17,6 +17,7 @@
 | 2026-11-29 | [`2026-11-29-cml-printed-lambda-is-readable.cn`](2026-11-29-cml-printed-lambda-is-readable.cn.md) — `std::cml` 打印出来的 lambda：回读得了——这条缺陷的前提不成立 |
 | 2026-11-29 | [`2026-11-29-cml-printer-coverage-shapes-vs-operators.cn`](2026-11-29-cml-printer-coverage-shapes-vs-operators.cn.md) — 打印器的覆盖率缺口：按“形状规则”算，不按“算子清单”算 |
 | 2026-11-29 | [`2026-11-29-cml-prints-a-statement-as-the-functions-value.cn`](2026-11-29-cml-prints-a-statement-as-the-functions-value.cn.md) — `std::cml` 把语句位上的 `println` 打成函数的返回值 |
+| 2026-11-29 | [`2026-11-29-cml-sweep-cannot-classify.cn`](2026-11-29-cml-sweep-cannot-classify.cn.md) — `cml-sweep` 报 `families=1`：量具与诊断渲染脱节 |
 | 2026-11-29 | [`2026-11-29-cml-var-lambda.cn`](2026-11-29-cml-var-lambda.cn.md) — 缺陷：`std::cml` 把带注解的 lambda 渲染成不可回读的形式，并给 `main` 补了返回类型（`cml_var_holding_a_lambda`） |
 | 2026-11-29 | [`2026-11-29-compositions-grad-vjp-g-zero.cn`](2026-11-29-compositions-grad-vjp-g-zero.cn.md) — `compositions.grad_vjp_g_zero` 的定性：记录红，不是树红 |
 | 2026-11-29 | [`2026-11-29-deleted-branches-are-still-restorable.cn`](2026-11-29-deleted-branches-are-still-restorable.cn.md) — 删掉的枝还能不能取回：27 条删枝的还原读数 |
