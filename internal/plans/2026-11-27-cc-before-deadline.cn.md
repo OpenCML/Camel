@@ -50,6 +50,21 @@
 
 带四样：本格判据的读数原文、快层逐名比的新增红（0）、`code-size` 的净变化、下一步还差什么。
 
+## 收集循环的反向：导出器现在拒在哪
+
+C4 的读数分两截。**前向与残差这两截已经通了**：`test/cases/modules/onnx/cc/backward_collect.cml` 的循环携带状态、每轮把残差收进数组、loss 读这个数组；同一个程序里
+
+- `with_grad` 的梯度与**手写倒序反传**（从最后一个残差往回读 `residual[j]`，不碰前向状态）差 1.4e-14（相对 2.7e-16，机器精度）；
+- 与中心差分差 3.1e-09（相对 5.9e-11，判据界 1e-4）；
+- 前向导出过 `onnx.checker` 的 full_check，ORT 上的值与 nvm 的值相对差 **0.00e+00**（`test/plans/feat/modules/onnx_cc_backward.plan.toml` 的两条）。
+
+**没通的是把反向本身导出成 Loop**，落点是一句现成的拒绝（`src/stdlib/onnx/exporter.cpp:4300-4308`），原文：
+
+> `this exporter does not yet lower a collecting loop's reverse into ONNX sequences`
+
+它上面 4290-4299 的注释已经把理由与两条正路写清：反向 replay（`emitLoop` 的倒序 Loop + `linearReplay`，从 `a_0` 重算状态、无 tape、代价对 n 二次）会把前向体里的 append 再走一遍，而 append 没有 ONNX lowering；要么携带 sequence（`SequenceInsert` / `SequenceAt`），要么携带长大的张量（`Concat`）。这是"还没写"，不是"ONNX 做不到"，所以拒绝的是它自己那句，不是通用的 "no lowering at opset N"。
+
+核于 `0b218584fd`。
 ## 决策者的定期审查
 
 合并照常走，不等审查。决策者定期翻看 CC 六格与 3b 两格已合进 integration 的代码，有问题就开返工格。看的是架构层面：
@@ -61,3 +76,4 @@
 - 新代码放的层对不对（内核、库、后端、工具），依赖方向是不是单向。
 
 返工意见写清是哪一条、在哪个 `文件:行`、要改成什么形状，作为一张新卡派出，排在同一格的下一步之前。
+
