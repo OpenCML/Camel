@@ -5,10 +5,11 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：266 页（`<日期>-<主题>.cn.md`）
+## 索引：267 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
+| 2026-11-29 | [`2026-11-29-chain-and-editview-readings.cn`](2026-11-29-chain-and-editview-readings.cn.md) — 读数批：`compile.chain` 一条、`probe.editview` 整 plan（**只有一条红**） |
 | 2026-11-29 | [`2026-11-29-cml-var-lambda.cn`](2026-11-29-cml-var-lambda.cn.md) — 缺陷：`std::cml` 把带注解的 lambda 渲染成不可回读的形式，并给 `main` 补了返回类型（`cml_var_holding_a_lambda`） |
 | 2026-11-29 | [`2026-11-29-dropped-foreach-lambda.cn`](2026-11-29-dropped-foreach-lambda.cn.md) — 缺陷：`foreach` 的元素函数体没进图，`UnusedPureResult` 也无处可挂（`new_values.dropped_foreach_lambda`） |
 | 2026-11-29 | [`2026-11-29-each-body-in-graph.cn`](2026-11-29-each-body-in-graph.cn.md) — 读数：`Each` 的 body **在**图里，问题在"它不执行"（推翻上一页的判类） |
