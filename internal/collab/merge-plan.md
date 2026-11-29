@@ -214,3 +214,21 @@ origin/integration   22aa42ad27   （陈旧快照：整机断网，读数建在�
 - **`merge-batch` 的“推成功”只有一个判据**：`MERGE_BATCH_RESULT."pushed"` 与 `origin/integration` 的新尖；`exit 0`、本地有合并提交、`ls-remote` 能读，三样都不算。⟵ 实测（今晚两次）
 - **`--amend` 之后要立刻重报交回尖**：枝主 amend 了最后一笔（同一笔的新版本），但交回里报的是旧 sha ⇒ 核对者 `merge-base --is-ancestor` 得 rc=1、判“声明尖不在枝上”，白查一轮。**判据：任何 amend（哪怕只在本地、没 push）都改变“读数属于哪个尖”，交回前 `git log -1` 重读一遍。**⟵ 实测（`lane/arrangeable-one-answer`）
 - **`camel-read` 门禁的确切形状**：`<git common dir>/camel-read/<sha>`（末尾一行 `new=0` + `.summary.json`）。`pre-push` 在“该 range 动了构建读取的路径”时，**从远端尖往后逐笔找这条记录**，找到即放行；`new=` 非 0 直接拒。⇒ **“没有读数”与“读数有红”是两种拒因，原文不同**（`no commit … has a reading` vs `the reading of … has reds`）。⟵ 读钩子（`scripts/hooks/pre-push:233-290`）
+
+## 8. 凌晨三点的队列（2026-11-30 02:0x，`integration = 13a77a13a1`）
+
+按顺序，先解锁链、再语义、再收尾。**`dm/` 枝自带覆盖表的，都排在 `dm/merge-generated` 之后**（否则必撞 `textual conflict in test/selection/coverage-table.json`）。已核每条的尖端在其中：
+
+| 顺序 | 枝 | 尖 | 领先 | 为什么在这个位置 |
+|---|---|---|---|---|
+| 0 | `seat/batch106`（在飞） | `81d727a927` | 9 | **解锁链**：`dm/merge-generated` 让 `merge-batch` 按清单取 integration 一侧、批尾重生成 |
+| 1 | `dm/each-syntax` | `92cf4a0893` | 7 | W4 前端（`each`/`find`/`race` 语法、多迭代空间）；`lane-ssa-residue` 的 C/D 用例的前提 |
+| 2 | `dm/test-load-2` | `29788c94b5` | 6 | 运行名前缀契约的修复；它落地后 `test-load-2` 的读数才可信 |
+| 3 | `dm/startup` | `214ba3c11d` | 4 | CC 启动开销那格的前提 |
+| 4 | `dm/refactor-testpasses` | `b147d0a8c7` | 4 | 触及覆盖表；必须排在 0 之后 |
+| 5 | `dm/merge-added-files-2` | `56eff93953` | 5 | 合并工具的第二道保险（缺文件即停） |
+| 6 | `dm/gc-out-of-fast` | `6d40866235` | 1 | 压力测试出快层（7363→7091）；覆盖表走生成物通道 |
+| 7 | `lane/canonical-walk-termination` | `642f09d683` | 4 | 页与 trace 扫描的收尾 |
+| 8 | `refactor-guards` → `refactor-testpasses` → `c19fea9317` → `of-newest-first` → `scheduler-pass-diagnostic` → `merge-generated` 之外的其余 `dm/` | — | — | 按它们各自的交回顺序 |
+
+**判定规则（三条，都是今晚付过学费的）**：① 成功只认 `MERGE_BATCH_RESULT."pushed"` 与 `origin/integration` 的新尖；② 车被 `skipped` 要看因（覆盖表 = 通道问题，不是代码问题）；③ 没有 `camel-read/<sha>` 的合并推不进 integration——读数只能由一次真的整层读生成。
