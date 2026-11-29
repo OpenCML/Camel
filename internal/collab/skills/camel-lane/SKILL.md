@@ -392,6 +392,21 @@ pwsh -NoProfile -File <你的工作树>\internal\tools\camel-remote.ps1 `
 之后拿 `origin/integration` 核“某笔是不是已进去”会得到**反结论**（2026-11-27 一条车道因此报「我的改动被回退了」，
 实际是它本地的远程追踪 ref 落后 40 多笔）。一律 `git fetch origin`（无 refspec），
 并先打印 `git log -1 --format=%h origin/integration` 的 sha 再动手。
+**换底之后必须对账：`range-diff` 一遍，并把被跳过的笔逐个核到内容层**（2026-11-30，一晚两次）。
+`git rebase` 会**静默丢笔**：判"这一笔已经在上游"用的是 patch 等价，**不看内容在不在尖上**。两次实例：
+```
+cc-forward-backward   `git rebase origin/integration` 只排 14 笔（应 15）：`e9cf92839e`（CC 反向主用例，
+                      270 行）被判"已在上游"直接不排，而 integration 里根本没有 `test/cases/modules/onnx/cc/`
+                      ⇒ 换 `git rebase --reapply-cherry-picks origin/integration` 重来，15 笔全排，两百多行捡回
+jit-exec-onto-invoke  同款；补救靠 `git range-diff <旧基底>..<旧尖> <新基底>..<新尖>`
+```
+⇒ 交回里必须有两行：`range-diff` 的统计（`= / ! / < / >` 各几笔），以及**每一笔 `<` 的逐条证据**
+（"那笔改的文件，其新增行在尖上是 100%、缺口只有被后续笔重写的 `desc` 行"这种，要写出来）；
+只写"换底成功"不算数，**"git 说等价"不是证据**。纯生成物（`coverage-table.json`、
+`internal/reports/README.md`）被跳过是正常的，写一句"生成物，合并位重生成"即可。
+**换底前先断言当前枝**：`git checkout <枝>` 在枝被别的 worktree 占用时**静默失败**，随后的 `rebase`
+会落到当时签出的枝上（2026-11-30 一晚把三次 rebase 打到了 `jit` 那条枝上）。开头一律：
+`test "$(git rev-parse --abbrev-ref HEAD)" = "<你的枝>" || { echo STOPPED; exit 2; }`。
 **被唤起续做时，第一件事是重读本 skill**，再 `git log --oneline -5` 认自己的位置。
 **你的 `git fetch` 可能根本取不到远端（2026-11-27 实测）**：`origin` 是 SSH（`git@github.com:…`），而机器上的代理只配给
 HTTP(S)（`http.proxy=127.0.0.1:7890`），SSH 走 `ssh.github.com:443` 直连会 `Connection timed out`（握手前就失败，
