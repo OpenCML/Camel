@@ -270,13 +270,19 @@ function caseDir() {
 
 // A program that imports `module` and does nothing else. The module name is unique per case so
 // that no stale `.cmc`/`.cmo` of a previous run can stand in for the source.
+//
+// The entry declares no return type: a declared type is the ask to write the value (design
+// principles 9.8, 2026-11-26; `ee550f53dc` took the declaration off the corpus programs whose
+// subject is not their own declaration), so `=> int { return 0 }` makes the driver write `0` after
+// the program's own output -- and every row would then be dirty for a reason that is not import-time
+// work. With no declaration the program writes nothing, which is the shape this audit is about.
 function importOnlyProgram(dir, module) {
     const file = path.join(dir, `import_only_${module}.cml`)
     fs.writeFileSync(
         file,
         `// probe: import ${module} and do nothing else.\n` +
             `import ${module}\n\n` +
-            `func main() => int {\n    return 0\n}\n`,
+            `func main() {\n}\n`,
     )
     return file
 }
