@@ -25,7 +25,7 @@ desc = "`core.arrangeable`'s own answers on the one node kind whose answer canno
 # The second entry is the sweep, and it is `slow` because it starts one `camel` per tracked `.cml`
 # (4,706 tracked programs, 4,235 of them cases: 3,142 readable without the arguments their own plans
 # give them -- 74.2%, against the 70% floor the sweep recomputes as `ceil(cases * 0.7)` on every run, so
-# a corpus that gains cases raises the floor with them; the numbers are the reading of 2026-11-29). A
+# a corpus that gains cases raises the floor with them; the numbers are what one reading of the corpus came to). A
 # named plan file runs in full whatever `--tier` says, which is why the selection rule that names this
 # file is layered (test/plan-selection.json).
 [[tests]]
