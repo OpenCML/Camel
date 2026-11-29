@@ -1,0 +1,34 @@
+/**
+ * The same function as `export_var_compound.cml`, saved from inside the program instead of by the
+ * pass: the program names the function itself and `save` writes what `model` read. Its pair is the
+ * case next door, and `pass_export.py` compares the two files byte for byte.
+ *
+ * The migration to `Model<F>` put `main` in the pass's hands, so this case is that door: the same
+ * compound assignments and the same written conversions (`f32(s)`, `f32(k)`) over the same declared
+ * shape `f32[2, 2]`, asked through the operator.
+ */
+
+import { get_env } from env
+import { model, save } from onnx
+import { reshape, sum } from tensor
+
+func main() => string! sync {
+    let x = reshape<[2, 2]>([1.0, 2.0, 3.0, 4.0] as f32[])
+    return match model(func (input: f32[2, 2]) => f32[...] sync {
+        var k = 1
+        k += 2
+        var s = 0.5
+        s += float(sum(input))
+        s *= 2.0
+        k = k * 2
+        s -= 1.0
+        return input * f32(s) + f32(k)
+    }, x)->save<out: get_env('ONNX_OUT') ?? ''> {
+        case error e => {
+            return e
+        }
+        case v => {
+            return 'saved'
+        }
+    }
+}

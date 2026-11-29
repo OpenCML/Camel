@@ -72,7 +72,13 @@ PROGRAMS = [
 # weights, the same example and the same declared shape; `equiv` exports through that door and the
 # pair is compared as every other pair is. The key stays in PROGRAMS so the pipeline leg, the label
 # and the pipeline-did-not-run assertion are the ones they always were.
-SAVED_DOORS = {"export_fold.cml": "export_fold_save.cml"}
+SAVED_DOORS = {
+    "export_fold.cml": "export_fold_save.cml",
+    "export_dynamic_recursion.cml": "export_dynamic_recursion_save.cml",
+    "export_var_compound.cml": "export_var_compound_save.cml",
+    "export_var_local.cml": "export_var_local_save.cml",
+    "export_float_array.cml": "export_float_array_save.cml",
+}
 
 # (program, passes, expected fragment of the message, expected 1-based line of the position)
 REFUSALS = [
@@ -176,6 +182,10 @@ BYTE_PAIRS = [
     ("export_minimal.cml", "export_minimal_save.cml"),
     ("export_fold.cml", "export_fold_save.cml"),
     ("export_train_step.cml", "export_train_step.cml"),
+    ("export_dynamic_recursion.cml", "export_dynamic_recursion_save.cml"),
+    ("export_var_compound.cml", "export_var_compound_save.cml"),
+    ("export_var_local.cml", "export_var_local_save.cml"),
+    ("export_float_array.cml", "export_float_array_save.cml"),
 ]
 
 
