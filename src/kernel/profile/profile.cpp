@@ -1213,13 +1213,10 @@ void reportText(std::ostream &os, const ReportOptions &options) {
     }
 
     if (const std::vector<PhaseStat> phases = phaseRows(); !phases.empty()) {
-        os << "
-phases - runtime work that is not an operator call (spans, total, first)
-";
+        os << "\nphases - runtime work that is not an operator call (spans, total, first)\n";
         for (const PhaseStat &phase : phases) {
             os << std::format(
-                "  {:<28} {:>10} {:>12} {:>12}
-",
+                "  {:<28} {:>10} {:>12} {:>12}\n",
                 phase.name,
                 phase.calls,
                 formatDuration(phase.ns),
