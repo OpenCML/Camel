@@ -2134,7 +2134,7 @@ export rule jvp_ones_like(t: float[...]) {
 //
 /// The shape `one_hot`'s zero has: the labels' extent, with the class count appended.
 func one_hot_zero_shape(labels: int[], classes: int) => int[] {
-    return [...array_shape(labels), classes]
+    return append<classes>(array_shape(labels))
 }
 
 export rule jvp_one_hot(labels: int[], classes: int) {
