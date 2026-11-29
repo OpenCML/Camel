@@ -723,6 +723,12 @@ inline bool nodeStandsForItsRegion(node_handle_t node) {
     }
     const runtime::GCNodeKind kind = nodeKindOf(node);
     if (kind != runtime::GCNodeKind::Brch && kind != runtime::GCNodeKind::Loop) {
+        // An `Each` owns regions as a branch and a loop do, so this is the same question for it;
+        // it is answered "no" because the graph that would make it matter cannot be committed (a
+        // write inside an each body has no order between rounds, `resources.cpp`,
+        // `orderIncomplete`), not because "no" is the answer an each deserves. The change is the
+        // three places together -- here, `is_chain_statement` and `nodeStandsForItsRegion`
+        // (`src/kernel/runtime/graph.cpp`, `src/kernel/runtime/graph_edges.cpp`) -- never one.
         return false;
     }
     const auto *draft = nodeDraftOf(node);

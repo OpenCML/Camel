@@ -1045,6 +1045,15 @@ bool nodeStandsForItsRegion(const GCGraph &graph, gc_node_ref_t ref) {
         return false;
     }
     if (node->kind != GCNodeKind::Brch && node->kind != GCNodeKind::Loop) {
+        // An `Each` owns regions too (`EachBody`, and `EachCond` when a comprehension wrote an
+        // `if`), so "stands for its region" is the same question asked of it. It answers "no"
+        // here because the answer is unreachable rather than because it is right: a write in an
+        // each body is refused by the commit for lack of an order between rounds
+        // (`resources.cpp`, `orderIncomplete`), so no graph that reaches a reader carries an each
+        // whose body has something to stand for. When one can, this line adds `Each` together
+        // with the statement question (`src/kernel/runtime/graph.cpp`, `is_chain_statement`) and
+        // its compile-side twin (`src/compile/src/gir/builder_helpers.h`): three places, one
+        // answer.
         return false;
     }
     for (uint32_t region = 1; region < graph.regionCount(); ++region) {
