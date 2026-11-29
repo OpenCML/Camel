@@ -3,6 +3,9 @@ order = 362
 tier = "fast"
 tags = ["feat", "modules", "tensor"]
 
+# The entries that run under `--gc-stress` or `--gc-check` are in the slow layer: they guard that no raw
+# pointer is held across a safepoint while the collector moves objects.
+
 [[tests]]
 name = "binary_roundtrip"
 desc = "Typed and context-inferred binary decoding preserves storage bits, including NaN payloads and subnormals."
@@ -360,6 +363,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "gc_tail_chain"
+tier = "slow"
 desc = "Tensors in the root frame survive GC stress across a chain of distinct NodeVM tail calls (else-if ladder)."
 kind = "behavior"
 case = "../../../cases/modules/tensor/gc_tail_chain.cml"
@@ -430,6 +434,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "fuse_linear_graph"
+tier = "slow"
 desc = "tensor::fuse changes no operator: the graph keeps every matmul/add/relu and records tensor.kernel on each matmul and tensor.fusion on the nodes of the five groups it found; the product with a second reader is in no group."
 kind = "behavior"
 case = "../../../cases/modules/tensor/fuse_linear.cml"
@@ -457,6 +462,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "fuse_linear_graph_safe"
+tier = "slow"
 desc = "tensor::fuse safe_fp=true keeps the groups but records the canonical algorithm on every matmul (design principles 7.4)."
 kind = "behavior"
 case = "../../../cases/modules/tensor/fuse_linear.cml"
@@ -523,6 +529,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "reshape_view_gc.nvm"
+tier = "slow"
 desc = "reshape shares its input's block: views that outlive their owners read the right elements while the collector copies the young generation and marks the heap at every safepoint (NodeVM)."
 kind = "behavior"
 case = "../../../cases/modules/tensor/reshape_view_gc.cml"
@@ -534,6 +541,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "reshape_view_gc.fvm"
+tier = "slow"
 desc = "reshape shares its input's block: views that outlive their owners read the right elements while the collector copies the young generation and marks the heap at every safepoint (FastVM)."
 kind = "behavior"
 case = "../../../cases/modules/tensor/reshape_view_gc.cml"
@@ -545,6 +553,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "reshape_view_gc.jit"
+tier = "slow"
 desc = "reshape shares its input's block: views that outlive their owners read the right elements while the collector copies the young generation and marks the heap at every safepoint (the JIT)."
 kind = "behavior"
 case = "../../../cases/modules/tensor/reshape_view_gc.cml"
@@ -663,6 +672,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "fuse_bits.default"
+tier = "slow"
 desc = "In default mode the marked group's bytes are still the unfused expression's: the library GEMM name resolves to the canonical kernel in a build without CAMEL_TENSOR_BLAS, and the fusion changed no operator."
 kind = "behavior"
 case = "../../../cases/modules/tensor/fuse_bits.cml"
@@ -675,20 +685,8 @@ fuse_bits sums=-3.025 1.0
 timeout_ms = 10000
 
 [[tests]]
-name = "fuse_bits.default_again"
-desc = "A second run of the same default-mode program prints the same bytes (7.6): the pass is deterministic and the attribute it writes does not leak into the numbers."
-kind = "behavior"
-case = "../../../cases/modules/tensor/fuse_bits.cml"
-args = ["${case}", "tensor::fuse"]
-expect_exit = 0
-expect_stdout_exact = """[0, 0, 0, 0, 205, 204, 28, 192, 0, 0, 128, 63, 154, 153, 201, 191]
-[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 128, 63, 0, 0, 0, 0]
-fuse_bits sums=-3.025 1.0
-"""
-timeout_ms = 10000
-
-[[tests]]
 name = "fuse_bits.fvm"
+tier = "slow"
 desc = "The FastVM carries the node's attributes into the operator call (the third extra word of OPER): the marked group prints the same bytes as on the node VM."
 kind = "behavior"
 case = "../../../cases/modules/tensor/fuse_bits.cml"
@@ -702,6 +700,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "fuse_bits.jit"
+tier = "slow"
 desc = "The JIT path (which falls back to the interpreter for OPER) prints the same bytes: the attribute is carried, and it changes no number on a build without CAMEL_TENSOR_BLAS."
 kind = "behavior"
 case = "../../../cases/modules/tensor/fuse_bits.cml"
@@ -743,6 +742,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "gemm_canonical.library"
+tier = "slow"
 desc = "K=600 is below the library's measured size threshold, so even with a BLAS the default policy's product runs the canonical kernel (diff 0). The test keeps the below-threshold side of the shape decision: the three sums are the canonical ones and the linear/canonical difference stays inside the licence's bound. The above-threshold equivalence is library_gemm.tolerance."
 kind = "behavior"
 case = "../../../cases/modules/tensor/gemm_canonical.cml"
@@ -771,6 +771,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "gemm_canonical.generic_unit"
+tier = "slow"
 desc = "The portable GEMM unit (--tensor-isa generic hides AVX2/AVX-512) gives the same bits as the vector units: it writes each fused multiply-add explicitly (on an x86-64 processor without FMA it used to round twice)."
 kind = "behavior"
 case = "../../../cases/modules/tensor/gemm_canonical.cml"

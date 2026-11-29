@@ -1,6 +1,6 @@
 id = "docs.headers"
 order = 924
-tier = "fast"
+tier = "slow"
 tags = ["feat", "docs"]
 desc = "Every hand-written source file carries the two-line header of docs/design/public-repo/README.cn.md 4.5 (copyright, SPDX, one blank line, then the file's own note); scripts/headers.mjs --fix writes it and --check reports every file whose header is not canonical"
 

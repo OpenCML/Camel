@@ -1,6 +1,6 @@
 id = "tools.portability"
 order = 915
-tier = "fast"
+tier = "slow"
 tags = ["feat", "tools", "portability"]
 desc = "Properties of the sources that one platform's toolchain does not check for the others."
 
@@ -34,6 +34,7 @@ tier = "slow"
 
 [[tests]]
 name = "portability.source_artifacts"
+tier = "slow"
 desc = "No build output (.cmo, .so, .dll, .pdb, .o) sits under a source directory."
 kind = "behavior"
 tool = "node"

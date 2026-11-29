@@ -66,6 +66,7 @@ expect_stdout_exact = "subject\n\n\n:op/add_l\n:op/mul_l\n:op/add_l\n"
 
 [[tests]]
 name = "value.program_call_jit"
+tier = "slow"
 desc = "The same program call on `std::jit`: the back end does not change the graph the call hands back."
 case = "../../../cases/modules/pass_as_value/cse_call.cml"
 args = ["${case}", "std::jit"]

@@ -22,46 +22,24 @@ timeout_ms = 20000
 
 [[tests]]
 name = "program_txn_leaves_the_program_and_the_running_code"
-desc = "open/replace/commit over a function that reaches `target`: the committed function has no `+ 1`, the function the transaction was opened on still has it, and the running target -- called by name, read through graph_of, and through a closure made after the commit -- is the original."
+desc = "open/replace/commit over a function that reaches `target`: the committed function has no `+ 1`, the function the transaction was opened on still has it, and the running target -- called by name, read through graph_of, and through a closure made after the commit -- is the original. A commit made by the program itself gives a value and changes nothing another holder sees (design principles 9.1), so `main` still names the running program afterwards."
 kind = "behavior"
 case = "../../../cases/modules/graph_values/program_txn.cml"
 backends = ["nvm", "fvm", "jit"]
 args = ["${case}", "${backend}"]
 expect_exit = 0
-expect_stdout_contains = ["committed: 0\n", "opened on: 1\n", "running: 18 1\n", "made after: 1018\n"]
-timeout_ms = 20000
-
-[[tests]]
-name = "program_txn_does_not_republish_current"
-desc = "A commit made by the program itself gives a value and changes nothing another holder sees (design principles 9.1), so `main` still names the running program afterwards."
-kind = "behavior"
-case = "../../../cases/modules/graph_values/program_txn.cml"
-backends = ["nvm", "fvm", "jit"]
-args = ["${case}", "${backend}"]
-expect_exit = 0
-expect_stdout_contains = ["current: 1\n"]
+expect_stdout_contains = ["committed: 0\n", "opened on: 1\n", "running: 18 1\n", "made after: 1018\n", "current: 1\n"]
 timeout_ms = 20000
 
 [[tests]]
 name = "rewrite_leaves_the_program_and_the_running_code"
-desc = "user->rewrite<[x + 1 => x]>: the result has no `+ 1`, the function it was given still has it, and the running target -- by name, through graph_of, and through a closure made afterwards -- is the original."
+desc = "user->rewrite<[x + 1 => x]>: the result has no `+ 1`, the function it was given still has it, and the running target -- by name, through graph_of, and through a closure made afterwards -- is the original. p->rewrite<rules> gives a function and changes nothing another holder sees (design principles 9.1), so `main` still names the running program afterwards."
 kind = "behavior"
 case = "../../../cases/modules/graph_values/rewrite_rule.cml"
 backends = ["nvm", "fvm", "jit"]
 args = ["${case}", "${backend}"]
 expect_exit = 0
-expect_stdout_contains = ["rewritten: 0\n", "given: 1\n", "running: 18 1\n", "made after: 1018\n"]
-timeout_ms = 20000
-
-[[tests]]
-name = "rewrite_does_not_republish_current"
-desc = "p->rewrite<rules> gives a function and changes nothing another holder sees (design principles 9.1), so `main` still names the running program afterwards."
-kind = "behavior"
-case = "../../../cases/modules/graph_values/rewrite_rule.cml"
-backends = ["nvm", "fvm", "jit"]
-args = ["${case}", "${backend}"]
-expect_exit = 0
-expect_stdout_contains = ["current: 1\n"]
+expect_stdout_contains = ["rewritten: 0\n", "given: 1\n", "running: 18 1\n", "made after: 1018\n", "current: 1\n"]
 timeout_ms = 20000
 
 [[tests]]
@@ -110,6 +88,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "grad_expanded_by_macro_leaves_loss_and_its_callers_fvm"
+tier = "slow"
 desc = "As above, executed by the bytecode VM."
 kind = "behavior"
 case = "../../../cases/modules/graph_values/grad_holders.cml"
@@ -167,22 +146,11 @@ timeout_ms = 20000
 
 [[tests]]
 name = "discarded_rewrite_does_not_reach_the_run"
-desc = "A pass written in Camel tries a rewrite and returns the Program it was given: the pipeline goes on with that Program, so target computes 18."
+desc = "A pass written in Camel tries a rewrite and returns the Program it was given: the pipeline goes on with that Program, so target computes 18. The same run: the rewrite the pass threw away is no holder's value, so `main` inside the run still names the Program the pass returned, with the `+ 1`."
 kind = "behavior"
 case = "../../../cases/modules/graph_values/discard_target.cml"
 backends = ["nvm", "fvm", "jit"]
 args = ["${case}", "discard_pass::discard", "${backend}"]
 expect_exit = 0
-expect_stdout_contains = ["running: 18\n"]
-timeout_ms = 20000
-
-[[tests]]
-name = "discarded_rewrite_does_not_become_current"
-desc = "The same run: the rewrite the pass threw away is no holder's value, so `main` inside the run still names the Program the pass returned, with the `+ 1`."
-kind = "behavior"
-case = "../../../cases/modules/graph_values/discard_target.cml"
-backends = ["nvm", "fvm", "jit"]
-args = ["${case}", "discard_pass::discard", "${backend}"]
-expect_exit = 0
-expect_stdout_contains = ["current: 1\n"]
+expect_stdout_contains = ["running: 18\n", "current: 1\n"]
 timeout_ms = 20000

@@ -31,6 +31,7 @@ golden = "golden/stdlib/str_unicode.txt"
 
 [[tests]]
 name = "stdlib.str_unicode.inline_opt"
+tier = "slow"
 desc = "The same through std::cxx::inline std::opt."
 snapshot_stream = "stdout"
 snapshot_compare = "text_exact"
@@ -41,6 +42,7 @@ args = ["${case}", "std::cxx::inline", "std::opt", "std::fvm"]
 
 [[tests]]
 name = "stdlib.str_unicode.macro_opt"
+tier = "slow"
 desc = "The same through std::macro std::opt."
 snapshot_stream = "stdout"
 snapshot_compare = "text_exact"
@@ -69,6 +71,7 @@ args = ["${case}", "std::cxx::inline", "std::opt", "std::fvm"]
 
 [[tests]]
 name = "stdlib.str_chars.macro_opt"
+tier = "slow"
 desc = "The same through std::macro std::opt."
 snapshot_stream = "stdout"
 snapshot_compare = "text_exact"
@@ -97,6 +100,7 @@ args = ["${case}", "std::cxx::inline", "std::opt", "std::fvm"]
 
 [[tests]]
 name = "stdlib.math_functions.macro_opt"
+tier = "slow"
 desc = "The same through std::macro std::opt."
 snapshot_stream = "stdout"
 snapshot_compare = "text_exact"
@@ -125,6 +129,7 @@ args = ["${case}", "std::cxx::inline", "std::opt", "std::fvm"]
 
 [[tests]]
 name = "stdlib.math_numbers.macro_opt"
+tier = "slow"
 desc = "The same through std::macro std::opt."
 snapshot_stream = "stdout"
 snapshot_compare = "text_exact"
@@ -153,6 +158,7 @@ args = ["${case}", "std::cxx::inline", "std::opt", "std::fvm"]
 
 [[tests]]
 name = "stdlib.math_bits.macro_opt"
+tier = "slow"
 desc = "The same through std::macro std::opt."
 snapshot_stream = "stdout"
 snapshot_compare = "text_exact"
@@ -181,6 +187,7 @@ args = ["${case}", "std::cxx::inline", "std::opt", "std::fvm"]
 
 [[tests]]
 name = "stdlib.stats_quantiles.macro_opt"
+tier = "slow"
 desc = "The same through std::macro std::opt."
 snapshot_stream = "stdout"
 snapshot_compare = "text_exact"
@@ -209,6 +216,7 @@ args = ["${case}", "std::cxx::inline", "std::opt", "std::fvm"]
 
 [[tests]]
 name = "stdlib.array_basic.macro_opt"
+tier = "slow"
 desc = "The same through std::macro std::opt."
 snapshot_stream = "stdout"
 snapshot_compare = "text_exact"
@@ -227,6 +235,7 @@ golden = "golden/stdlib/array_hof.txt"
 
 [[tests]]
 name = "stdlib.array_hof.inline_opt"
+tier = "slow"
 desc = "The same through std::cxx::inline std::opt."
 snapshot_stream = "stdout"
 snapshot_compare = "text_exact"
@@ -237,6 +246,7 @@ args = ["${case}", "std::cxx::inline", "std::opt", "std::fvm"]
 
 [[tests]]
 name = "stdlib.array_hof.macro_opt"
+tier = "slow"
 desc = "The same through std::macro std::opt."
 snapshot_stream = "stdout"
 snapshot_compare = "text_exact"
@@ -247,6 +257,7 @@ args = ["${case}", "std::macro", "std::opt", "std::nvm"]
 
 [[tests]]
 name = "stdlib.array_large"
+tier = "slow"
 desc = "The array module on 2000 elements with a function that does real work: the functions passed in are applied without an order among their calls, and the results agree on the four back ends."
 snapshot_stream = "stdout"
 snapshot_compare = "text_exact"
@@ -265,6 +276,7 @@ args = ["${case}", "std::cxx::inline", "std::opt", "std::fvm"]
 
 [[tests]]
 name = "stdlib.array_large.macro_opt"
+tier = "slow"
 desc = "The same through std::macro std::opt."
 snapshot_stream = "stdout"
 snapshot_compare = "text_exact"

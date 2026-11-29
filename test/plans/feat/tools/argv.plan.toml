@@ -44,6 +44,7 @@ timeout_ms = 120000
 
 [[tests]]
 name = "argv.empty"
+tier = "slow"
 desc = "A deliberately empty selection still says that nothing was started and nothing was measured, and that the plan tree was not widened to fill it -- not 'unknown option', not 'no Release binary'."
 kind = "behavior"
 tool = "node"
@@ -60,6 +61,7 @@ timeout_ms = 120000
 # assertion lands on the pair, and the tool is kept from rotting by having a caller in the gate.
 [[tests]]
 name = "argv.gate"
+tier = "slow"
 desc = "The old-tree probe: a tree whose runner predates --list-cases, asked for its cases by this checkout's selection-cases.mjs, answers with the version mismatch itself -- the runner does not know the word, nothing was selected and this is not an empty selection -- and neither 'refused this selection' nor 'the cases this change selects could not be computed' appears. It proves itself on this tree first, so a probe that can only go red cannot pass for one that works."
 kind = "behavior"
 tool = "node"
@@ -77,6 +79,7 @@ timeout_ms = 180000
 # things, because a refusal and a red finding that read alike are the defect this plan is about.
 [[tests]]
 name = "argv.exits"
+tier = "slow"
 desc = "scripts/old-tree-probe.mjs answers four ways: 0 PASS (the pit is there and the chain behaves), 1 FAIL (the pit is there and the chain misbehaves), 2 for a ref that cannot be read, and 2 for a checkout that is not a green starting point -- and the two 2s say different things."
 kind = "behavior"
 tool = "node"

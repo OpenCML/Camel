@@ -113,6 +113,7 @@ expect_output_contains = ["commit_effect: the draft splices a write to stdout in
 # the reading that says the two refusals above are about the defect.
 [[tests]]
 name = "commit_refusal.legal_splice"
+tier = "slow"
 desc = "A splice of the same write, ordered after the write the program already had and declared by the graph's type, is committed and the program runs."
 kind = "behavior"
 case = "../../../cases/opt/commit_checks/fold_function_type.cml"
@@ -166,6 +167,7 @@ expect_stdout_contains = ["7"]
 # reading, and the refusal is what the principle asks for.
 [[tests]]
 name = "commit_refusal.narrowed_signature"
+tier = "slow"
 desc = "Two drafts and the one build cell: the draft that adds an access is refused with the cell off, the draft that only narrows the graph's type is refused with the cell on, and the refusal names the access and the clause that changed."
 kind = "behavior"
 case = "../../../cases/opt/commit_checks/fold_function_type.cml"
@@ -202,6 +204,7 @@ expect_stdout_contains = ["commit_exit_region: the seal asks it", "now reads its
 # this plan's reading of the graph's shape, so it hands the program back and `std::nvm` runs it.
 [[tests]]
 name = "commit_refusal.cycle"
+tier = "slow"
 desc = "A draft leaves one node reading itself: the commit refuses the graph as one that closes a cycle of inputs, and the program it did not publish still runs."
 kind = "behavior"
 case = "../../../cases/opt/commit_checks/fold_function_type.cml"
@@ -375,6 +378,7 @@ assert(value === '42', `the value main returns, read from -o: ${value}`)
 
 [[tests]]
 name = "commit_refusal.made_graph_port_type"
+tier = "slow"
 desc = "Two graphs a transaction makes out of nothing, handed to the session as made: the one whose port node carries another type than its own signature declares is refused, naming the parameter, and the one whose port agrees is published."
 kind = "behavior"
 case = "../../../cases/opt/commit_checks/port_type.cml"
@@ -394,6 +398,7 @@ assert(value === '42', `the value main returns, read from -o: ${value}`)
 # 答案只可能是两句之一：第二次的类型活到了编码里（缺陷不在草稿接口），或者第一次的还在（缺陷在这里）。
 [[tests]]
 name = "commit_refusal.value_retype_twice"
+tier = "slow"
 desc = "A call site retyped twice through materializeStaticValue carries the second type into the encoded program."
 kind = "behavior"
 case = "../../../cases/opt/commit_checks/fold_function_type.cml"

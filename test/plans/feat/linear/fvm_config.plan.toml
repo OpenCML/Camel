@@ -49,6 +49,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "fvm.stats_path_is_the_one_given"
+tier = "slow"
 desc = "The statistics path the reading reports is the word the pipeline gave it, not a default: this line can only be read from the run. `stats=` is also the one key whose value the run acts on, so the case pins the path it was handed."
 kind = "behavior"
 case = "../../../cases/linear/fvm/config_probe.cml"
@@ -61,6 +62,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "jit.defaults"
+tier = "slow"
 desc = "The same line, same keys, for the JIT: mode OnDemand and the declaration's call count of 1. Read beside `fvm.defaults`, this is the difference between the two back ends' settings, which the sources could say and a run could not."
 kind = "behavior"
 case = "../../../cases/linear/fvm/config_probe.cml"
@@ -74,6 +76,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "jit.hot_threshold_is_the_one_given"
+tier = "slow"
 desc = "The call count the reading reports is the one the parameter gave (0 compiles at the first call), so the line is the run's and not a copy of the declaration's default."
 kind = "behavior"
 case = "../../../cases/linear/fvm/config_probe.cml"
@@ -87,6 +90,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "fvm.unknown_parameter_is_refused"
+tier = "slow"
 desc = "The reading is a parameter of the declaration like any other: a misspelled one is refused with the declaration's diagnostic, at the pipeline, before the program runs. A spelling the declaration does not carry reads exactly this way."
 kind = "negative"
 case = "../../../cases/linear/fvm/config_probe.cml"

@@ -24,6 +24,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "conv2d_shaped.derived_input_states_the_input_extents"
+tier = "slow"
 desc = "`conv2d_input_grad_shaped(w, dy, 2)` and `conv2d_kernel_grad_shaped(x, dy, 2)` fold their answer's extents from the type: they must state the extents the plain spellings state (6x6 and 3x3), because a gradient's shape is the shape of the operand it is the gradient of. Today the fold states 5x5 and 4x4."
 kind = "behavior"
 case = "../../../cases/modules/nn/conv2d_shaped_derived_extent.cml"
@@ -41,6 +42,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "conv2d_shaped.kernel_builds_what_it_derived"
+tier = "slow"
 desc = "With `dy` handed on under a type that states no extents, the call has no static extents, so the numbers printed are the ones `conv2dInputGradShaped` derived and allocated: they must be the input's 6x6 (36 elements) and the kernel's 3x3 (9). Today the kernel builds 5x5 and 4x4 -- the second, independent copy of the same inversion."
 kind = "behavior"
 case = "../../../cases/modules/nn/conv2d_shaped_derived_extent.cml"

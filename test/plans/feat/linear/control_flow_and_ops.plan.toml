@@ -124,6 +124,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "float_compare_branch.jit"
+tier = "slow"
 desc = "Branches on every float comparison and compares 64-bit integers for equality."
 kind = "behavior"
 case = "../../../cases/linear/runtime/float_compare_branch.cml"

@@ -71,6 +71,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "string_ordering.jit"
+tier = "slow"
 desc = "Strings are ordered by their bytes with < <= > >=; the four used to compile and give false (progen F27) (jit)"
 kind = "behavior"
 case = "../../../cases/linear/operators/string_ordering.cml"
@@ -103,6 +104,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "string_ordering.prl"
+tier = "slow"
 desc = "Strings are ordered by their bytes with < <= > >=; the four used to compile and give false (progen F27) (prl)"
 kind = "behavior"
 case = "../../../cases/linear/operators/string_ordering.cml"
@@ -181,6 +183,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "string_plus_assign.jit"
+tier = "slow"
 desc = "+= on a string variable appends, also through a var parameter; it used to leave the variable unchanged (progen F28) (jit)"
 kind = "behavior"
 case = "../../../cases/linear/operators/string_plus_assign.cml"
@@ -204,6 +207,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "string_plus_assign.prl"
+tier = "slow"
 desc = "+= on a string variable appends, also through a var parameter; it used to leave the variable unchanged (progen F28) (prl)"
 kind = "behavior"
 case = "../../../cases/linear/operators/string_plus_assign.cml"
@@ -317,6 +321,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "compound_assign.jit"
+tier = "slow"
 desc = "Every compound assignment on every type that has one; %= ^= &= |= used to fail when run (progen F29) (jit)"
 kind = "behavior"
 case = "../../../cases/linear/operators/compound_assign.cml"
@@ -362,6 +367,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "compound_assign.prl"
+tier = "slow"
 desc = "Every compound assignment on every type that has one; %= ^= &= |= used to fail when run (progen F29) (prl)"
 kind = "behavior"
 case = "../../../cases/linear/operators/compound_assign.cml"
@@ -439,6 +445,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "mod_assign_by_zero.jit"
+tier = "slow"
 desc = "%= by zero is DivisionByZero at the operator, as % by zero is (jit)"
 kind = "negative"
 case = "../../../cases/linear/operators/mod_assign_by_zero.cml"
@@ -455,6 +462,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "mod_assign_by_zero.prl"
+tier = "slow"
 desc = "%= by zero is DivisionByZero at the operator, as % by zero is (prl)"
 kind = "negative"
 case = "../../../cases/linear/operators/mod_assign_by_zero.cml"
@@ -533,6 +541,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "conversions.jit"
+tier = "slow"
 desc = "int, i32, int, float, f32, float and string on every argument type they take; string(true) used to crash (progen F26) (jit)"
 kind = "behavior"
 case = "../../../cases/linear/operators/conversions.cml"
@@ -564,6 +573,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "conversions.prl"
+tier = "slow"
 desc = "int, i32, int, float, f32, float and string on every argument type they take; string(true) used to crash (progen F26) (prl)"
 kind = "behavior"
 case = "../../../cases/linear/operators/conversions.cml"
@@ -627,6 +637,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "int_of_text.jit"
+tier = "slow"
 desc = "int of a string that is not a number is a located fault when it runs, InvalidNumberText with the string and the target type (jit)"
 kind = "negative"
 case = "../../../cases/linear/operators/int_of_text.cml"
@@ -643,6 +654,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "int_of_text.prl"
+tier = "slow"
 desc = "int of a string that is not a number is a located fault when it runs, InvalidNumberText with the string and the target type (prl)"
 kind = "negative"
 case = "../../../cases/linear/operators/int_of_text.cml"

@@ -1,6 +1,6 @@
 id = "tools.plan_launch"
 order = 922
-tier = "fast"
+tier = "slow"
 tags = ["feat", "tools"]
 desc = "How the runner starts an entry: a `tool = \"node\"` entry gets exactly the arguments its plan wrote, and a `skip_unless` probe is skipped when it fails, failed when it does not return, and never takes a card"
 

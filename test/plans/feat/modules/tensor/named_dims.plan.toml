@@ -93,6 +93,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "unknown_extent_mismatch_jit"
+tier = "slow"
 desc = "The run-time check of the same call under std::jit."
 kind = "negative"
 case = "../../../../cases/modules/tensor/named_dims/unknown_extent_mismatch.cml"
@@ -104,6 +105,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "unknown_extent_mismatch_prl"
+tier = "slow"
 desc = "The run-time check of the same call under std::prl."
 kind = "negative"
 case = "../../../../cases/modules/tensor/named_dims/unknown_extent_mismatch.cml"

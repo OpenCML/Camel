@@ -3,6 +3,9 @@ order = 344
 tier = "fast"
 tags = ["feat", "linear", "var", "reference"]
 
+# The entries that run under `--gc-stress` or `--gc-check` are in the slow layer: they guard that no raw
+# pointer is held across a safepoint while the collector moves objects.
+
 [[tests]]
 name = "let_to_var_param"
 desc = "A `let` name passed to a `var` parameter of a function. It is a compile-time error located at the argument."
@@ -149,6 +152,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_tensor.jit"
+tier = "slow"
 desc = "A tensor variable passed to a `var` parameter is one object: the callee replaces the tensor the caller's variable holds, and a closure that mentions the variable holds its value and returns the new tensor, which the caller binds. Pipeline: std::jit."
 kind = "behavior"
 case = "../../../cases/modules/tensor/var_tensor_reference.cml"
@@ -165,6 +169,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_tensor.tf"
+tier = "slow"
 desc = "A tensor variable passed to a `var` parameter is one object: the callee replaces the tensor the caller's variable holds, and a closure that mentions the variable holds its value and returns the new tensor, which the caller binds. Pipeline: std::prl."
 kind = "behavior"
 case = "../../../cases/modules/tensor/var_tensor_reference.cml"
@@ -181,6 +186,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_tensor.inline"
+tier = "slow"
 desc = "A tensor variable passed to a `var` parameter is one object: the callee replaces the tensor the caller's variable holds, and a closure that mentions the variable holds its value and returns the new tensor, which the caller binds. Pipeline: std::cxx::inline."
 kind = "behavior"
 case = "../../../cases/modules/tensor/var_tensor_reference.cml"
@@ -197,6 +203,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_tensor.specialize"
+tier = "slow"
 desc = "A tensor variable passed to a `var` parameter is one object: the callee replaces the tensor the caller's variable holds, and a closure that mentions the variable holds its value and returns the new tensor, which the caller binds. Pipeline: std::cxx::specialize."
 kind = "behavior"
 case = "../../../cases/modules/tensor/var_tensor_reference.cml"
@@ -213,6 +220,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_tensor.devirtualize"
+tier = "slow"
 desc = "A tensor variable passed to a `var` parameter is one object: the callee replaces the tensor the caller's variable holds, and a closure that mentions the variable holds its value and returns the new tensor, which the caller binds. Pipeline: std::cxx::devirtualize."
 kind = "behavior"
 case = "../../../cases/modules/tensor/var_tensor_reference.cml"
@@ -229,6 +237,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_tensor.fold"
+tier = "slow"
 desc = "A tensor variable passed to a `var` parameter is one object: the callee replaces the tensor the caller's variable holds, and a closure that mentions the variable holds its value and returns the new tensor, which the caller binds. Pipeline: std::cxx::fold."
 kind = "behavior"
 case = "../../../cases/modules/tensor/var_tensor_reference.cml"
@@ -245,6 +254,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_tensor.cse"
+tier = "slow"
 desc = "A tensor variable passed to a `var` parameter is one object: the callee replaces the tensor the caller's variable holds, and a closure that mentions the variable holds its value and returns the new tensor, which the caller binds. Pipeline: std::cxx::cse."
 kind = "behavior"
 case = "../../../cases/modules/tensor/var_tensor_reference.cml"
@@ -261,6 +271,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_tensor.dce"
+tier = "slow"
 desc = "A tensor variable passed to a `var` parameter is one object: the callee replaces the tensor the caller's variable holds, and a closure that mentions the variable holds its value and returns the new tensor, which the caller binds. Pipeline: std::cxx::dce."
 kind = "behavior"
 case = "../../../cases/modules/tensor/var_tensor_reference.cml"
@@ -277,22 +288,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_tensor.opt"
-desc = "A tensor variable passed to a `var` parameter is one object: the callee replaces the tensor the caller's variable holds, and a closure that mentions the variable holds its value and returns the new tensor, which the caller binds. Pipeline: std::opt."
-kind = "behavior"
-case = "../../../cases/modules/tensor/var_tensor_reference.cml"
-args = ["${case}", "std::opt"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '2.0 | 10.0 10.0 | 20.0 20.0', `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 20000
-
-[[tests]]
-name = "var_tensor.simplify"
+tier = "slow"
 desc = "A tensor variable passed to a `var` parameter is one object: the callee replaces the tensor the caller's variable holds, and a closure that mentions the variable holds its value and returns the new tensor, which the caller binds. Pipeline: std::opt."
 kind = "behavior"
 case = "../../../cases/modules/tensor/var_tensor_reference.cml"
@@ -309,6 +305,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_tensor.macro"
+tier = "slow"
 desc = "A tensor variable passed to a `var` parameter is one object: the callee replaces the tensor the caller's variable holds, and a closure that mentions the variable holds its value and returns the new tensor, which the caller binds. Pipeline: std::macro."
 kind = "behavior"
 case = "../../../cases/modules/tensor/var_tensor_reference.cml"
@@ -325,6 +322,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_tensor.macro_inline"
+tier = "slow"
 desc = "A tensor variable passed to a `var` parameter is one object: the callee replaces the tensor the caller's variable holds, and a closure that mentions the variable holds its value and returns the new tensor, which the caller binds. Pipeline: std::macro std::cxx::inline."
 kind = "behavior"
 case = "../../../cases/modules/tensor/var_tensor_reference.cml"
@@ -341,6 +339,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_tensor.macro_specialize"
+tier = "slow"
 desc = "A tensor variable passed to a `var` parameter is one object: the callee replaces the tensor the caller's variable holds, and a closure that mentions the variable holds its value and returns the new tensor, which the caller binds. Pipeline: std::macro std::cxx::specialize."
 kind = "behavior"
 case = "../../../cases/modules/tensor/var_tensor_reference.cml"
@@ -357,6 +356,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_tensor.macro_devirtualize"
+tier = "slow"
 desc = "A tensor variable passed to a `var` parameter is one object: the callee replaces the tensor the caller's variable holds, and a closure that mentions the variable holds its value and returns the new tensor, which the caller binds. Pipeline: std::macro std::cxx::devirtualize."
 kind = "behavior"
 case = "../../../cases/modules/tensor/var_tensor_reference.cml"
@@ -373,6 +373,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_tensor.macro_fold"
+tier = "slow"
 desc = "A tensor variable passed to a `var` parameter is one object: the callee replaces the tensor the caller's variable holds, and a closure that mentions the variable holds its value and returns the new tensor, which the caller binds. Pipeline: std::macro std::cxx::fold."
 kind = "behavior"
 case = "../../../cases/modules/tensor/var_tensor_reference.cml"
@@ -389,6 +390,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_tensor.macro_cse"
+tier = "slow"
 desc = "A tensor variable passed to a `var` parameter is one object: the callee replaces the tensor the caller's variable holds, and a closure that mentions the variable holds its value and returns the new tensor, which the caller binds. Pipeline: std::macro std::cxx::cse."
 kind = "behavior"
 case = "../../../cases/modules/tensor/var_tensor_reference.cml"
@@ -405,6 +407,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_tensor.macro_dce"
+tier = "slow"
 desc = "A tensor variable passed to a `var` parameter is one object: the callee replaces the tensor the caller's variable holds, and a closure that mentions the variable holds its value and returns the new tensor, which the caller binds. Pipeline: std::macro std::cxx::dce."
 kind = "behavior"
 case = "../../../cases/modules/tensor/var_tensor_reference.cml"
@@ -421,22 +424,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_tensor.macro_opt"
-desc = "A tensor variable passed to a `var` parameter is one object: the callee replaces the tensor the caller's variable holds, and a closure that mentions the variable holds its value and returns the new tensor, which the caller binds. Pipeline: std::macro std::opt."
-kind = "behavior"
-case = "../../../cases/modules/tensor/var_tensor_reference.cml"
-args = ["${case}", "std::macro", "std::opt"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '2.0 | 10.0 10.0 | 20.0 20.0', `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 20000
-
-[[tests]]
-name = "var_tensor.macro_simplify"
+tier = "slow"
 desc = "A tensor variable passed to a `var` parameter is one object: the callee replaces the tensor the caller's variable holds, and a closure that mentions the variable holds its value and returns the new tensor, which the caller binds. Pipeline: std::macro std::opt."
 kind = "behavior"
 case = "../../../cases/modules/tensor/var_tensor_reference.cml"
@@ -453,6 +441,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_tensor.all_6"
+tier = "slow"
 desc = "A tensor variable passed to a `var` parameter is one object: the callee replaces the tensor the caller's variable holds, and a closure that mentions the variable holds its value and returns the new tensor, which the caller binds. Pipeline: std::cxx::inline std::cxx::specialize std::cxx::devirtualize std::cxx::fold std::cxx::cse std::cxx::dce."
 kind = "behavior"
 case = "../../../cases/modules/tensor/var_tensor_reference.cml"
@@ -469,6 +458,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_tensor.all_macro_9"
+tier = "slow"
 desc = "A tensor variable passed to a `var` parameter is one object: the callee replaces the tensor the caller's variable holds, and a closure that mentions the variable holds its value and returns the new tensor, which the caller binds. Pipeline: std::macro std::cxx::inline std::cxx::specialize std::cxx::devirtualize std::cxx::fold std::cxx::cse std::cxx::dce std::opt std::opt."
 kind = "behavior"
 case = "../../../cases/modules/tensor/var_tensor_reference.cml"
@@ -485,6 +475,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_tensor.opt_fvm"
+tier = "slow"
 desc = "A tensor variable passed to a `var` parameter is one object: the callee replaces the tensor the caller's variable holds, and a closure that mentions the variable holds its value and returns the new tensor, which the caller binds. Pipeline: std::opt std::fvm."
 kind = "behavior"
 case = "../../../cases/modules/tensor/var_tensor_reference.cml"
@@ -501,6 +492,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_tensor.opt_jit"
+tier = "slow"
 desc = "A tensor variable passed to a `var` parameter is one object: the callee replaces the tensor the caller's variable holds, and a closure that mentions the variable holds its value and returns the new tensor, which the caller binds. Pipeline: std::opt std::jit."
 kind = "behavior"
 case = "../../../cases/modules/tensor/var_tensor_reference.cml"
@@ -517,6 +509,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_tensor.opt_tf"
+tier = "slow"
 desc = "A tensor variable passed to a `var` parameter is one object: the callee replaces the tensor the caller's variable holds, and a closure that mentions the variable holds its value and returns the new tensor, which the caller binds. Pipeline: std::opt std::prl."
 kind = "behavior"
 case = "../../../cases/modules/tensor/var_tensor_reference.cml"
@@ -533,6 +526,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_tensor.inline_fvm"
+tier = "slow"
 desc = "A tensor variable passed to a `var` parameter is one object: the callee replaces the tensor the caller's variable holds, and a closure that mentions the variable holds its value and returns the new tensor, which the caller binds. Pipeline: std::cxx::inline std::fvm."
 kind = "behavior"
 case = "../../../cases/modules/tensor/var_tensor_reference.cml"
@@ -549,6 +543,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_tensor.inline_jit"
+tier = "slow"
 desc = "A tensor variable passed to a `var` parameter is one object: the callee replaces the tensor the caller's variable holds, and a closure that mentions the variable holds its value and returns the new tensor, which the caller binds. Pipeline: std::cxx::inline std::jit."
 kind = "behavior"
 case = "../../../cases/modules/tensor/var_tensor_reference.cml"
@@ -565,6 +560,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_tensor.inline_tf"
+tier = "slow"
 desc = "A tensor variable passed to a `var` parameter is one object: the callee replaces the tensor the caller's variable holds, and a closure that mentions the variable holds its value and returns the new tensor, which the caller binds. Pipeline: std::cxx::inline std::prl."
 kind = "behavior"
 case = "../../../cases/modules/tensor/var_tensor_reference.cml"
@@ -581,6 +577,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_tensor.specialize_jit"
+tier = "slow"
 desc = "A tensor variable passed to a `var` parameter is one object: the callee replaces the tensor the caller's variable holds, and a closure that mentions the variable holds its value and returns the new tensor, which the caller binds. Pipeline: std::cxx::specialize std::jit."
 kind = "behavior"
 case = "../../../cases/modules/tensor/var_tensor_reference.cml"
@@ -596,23 +593,8 @@ assert(out === '2.0 | 10.0 10.0 | 20.0 20.0', `unexpected output: ${out}`)
 timeout_ms = 20000
 
 [[tests]]
-name = "var_tensor.simplify_jit"
-desc = "A tensor variable passed to a `var` parameter is one object: the callee replaces the tensor the caller's variable holds, and a closure that mentions the variable holds its value and returns the new tensor, which the caller binds. Pipeline: std::opt std::jit."
-kind = "behavior"
-case = "../../../cases/modules/tensor/var_tensor_reference.cml"
-args = ["${case}", "std::opt", "std::jit"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '2.0 | 10.0 10.0 | 20.0 20.0', `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 20000
-
-[[tests]]
 name = "var_tensor.macro_opt_jit"
+tier = "slow"
 desc = "A tensor variable passed to a `var` parameter is one object: the callee replaces the tensor the caller's variable holds, and a closure that mentions the variable holds its value and returns the new tensor, which the caller binds. Pipeline: std::macro std::opt std::jit."
 kind = "behavior"
 case = "../../../cases/modules/tensor/var_tensor_reference.cml"
@@ -629,6 +611,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_tensor.macro_opt_tf"
+tier = "slow"
 desc = "A tensor variable passed to a `var` parameter is one object: the callee replaces the tensor the caller's variable holds, and a closure that mentions the variable holds its value and returns the new tensor, which the caller binds. Pipeline: std::macro std::opt std::prl."
 kind = "behavior"
 case = "../../../cases/modules/tensor/var_tensor_reference.cml"
@@ -677,6 +660,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "order_before_after.jit"
+tier = "slow"
 desc = "A(i); modify(i); B(i) in a sync body: A observes the old value and completes first, B observes the new value. Pipeline: std::jit."
 kind = "behavior"
 case = "../../../cases/linear/byref/order_before_after.cml"
@@ -693,6 +677,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "order_before_after.tf"
+tier = "slow"
 desc = "A(i); modify(i); B(i) in a sync body: A observes the old value and completes first, B observes the new value. Pipeline: std::prl."
 kind = "behavior"
 case = "../../../cases/linear/byref/order_before_after.cml"
@@ -709,6 +694,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "order_before_after.inline"
+tier = "slow"
 desc = "A(i); modify(i); B(i) in a sync body: A observes the old value and completes first, B observes the new value. Pipeline: std::cxx::inline."
 kind = "behavior"
 case = "../../../cases/linear/byref/order_before_after.cml"
@@ -725,6 +711,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "order_before_after.specialize"
+tier = "slow"
 desc = "A(i); modify(i); B(i) in a sync body: A observes the old value and completes first, B observes the new value. Pipeline: std::cxx::specialize."
 kind = "behavior"
 case = "../../../cases/linear/byref/order_before_after.cml"
@@ -741,6 +728,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "order_before_after.devirtualize"
+tier = "slow"
 desc = "A(i); modify(i); B(i) in a sync body: A observes the old value and completes first, B observes the new value. Pipeline: std::cxx::devirtualize."
 kind = "behavior"
 case = "../../../cases/linear/byref/order_before_after.cml"
@@ -757,6 +745,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "order_before_after.fold"
+tier = "slow"
 desc = "A(i); modify(i); B(i) in a sync body: A observes the old value and completes first, B observes the new value. Pipeline: std::cxx::fold."
 kind = "behavior"
 case = "../../../cases/linear/byref/order_before_after.cml"
@@ -773,6 +762,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "order_before_after.cse"
+tier = "slow"
 desc = "A(i); modify(i); B(i) in a sync body: A observes the old value and completes first, B observes the new value. Pipeline: std::cxx::cse."
 kind = "behavior"
 case = "../../../cases/linear/byref/order_before_after.cml"
@@ -789,6 +779,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "order_before_after.dce"
+tier = "slow"
 desc = "A(i); modify(i); B(i) in a sync body: A observes the old value and completes first, B observes the new value. Pipeline: std::cxx::dce."
 kind = "behavior"
 case = "../../../cases/linear/byref/order_before_after.cml"
@@ -805,22 +796,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "order_before_after.opt"
-desc = "A(i); modify(i); B(i) in a sync body: A observes the old value and completes first, B observes the new value. Pipeline: std::opt."
-kind = "behavior"
-case = "../../../cases/linear/byref/order_before_after.cml"
-args = ["${case}", "std::opt"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === 'A 1 | modify | B 2 | 10020', `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 20000
-
-[[tests]]
-name = "order_before_after.simplify"
+tier = "slow"
 desc = "A(i); modify(i); B(i) in a sync body: A observes the old value and completes first, B observes the new value. Pipeline: std::opt."
 kind = "behavior"
 case = "../../../cases/linear/byref/order_before_after.cml"
@@ -837,6 +813,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "order_before_after.macro"
+tier = "slow"
 desc = "A(i); modify(i); B(i) in a sync body: A observes the old value and completes first, B observes the new value. Pipeline: std::macro."
 kind = "behavior"
 case = "../../../cases/linear/byref/order_before_after.cml"
@@ -853,6 +830,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "order_before_after.macro_inline"
+tier = "slow"
 desc = "A(i); modify(i); B(i) in a sync body: A observes the old value and completes first, B observes the new value. Pipeline: std::macro std::cxx::inline."
 kind = "behavior"
 case = "../../../cases/linear/byref/order_before_after.cml"
@@ -869,6 +847,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "order_before_after.macro_specialize"
+tier = "slow"
 desc = "A(i); modify(i); B(i) in a sync body: A observes the old value and completes first, B observes the new value. Pipeline: std::macro std::cxx::specialize."
 kind = "behavior"
 case = "../../../cases/linear/byref/order_before_after.cml"
@@ -885,6 +864,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "order_before_after.macro_devirtualize"
+tier = "slow"
 desc = "A(i); modify(i); B(i) in a sync body: A observes the old value and completes first, B observes the new value. Pipeline: std::macro std::cxx::devirtualize."
 kind = "behavior"
 case = "../../../cases/linear/byref/order_before_after.cml"
@@ -901,6 +881,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "order_before_after.macro_fold"
+tier = "slow"
 desc = "A(i); modify(i); B(i) in a sync body: A observes the old value and completes first, B observes the new value. Pipeline: std::macro std::cxx::fold."
 kind = "behavior"
 case = "../../../cases/linear/byref/order_before_after.cml"
@@ -917,6 +898,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "order_before_after.macro_cse"
+tier = "slow"
 desc = "A(i); modify(i); B(i) in a sync body: A observes the old value and completes first, B observes the new value. Pipeline: std::macro std::cxx::cse."
 kind = "behavior"
 case = "../../../cases/linear/byref/order_before_after.cml"
@@ -933,6 +915,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "order_before_after.macro_dce"
+tier = "slow"
 desc = "A(i); modify(i); B(i) in a sync body: A observes the old value and completes first, B observes the new value. Pipeline: std::macro std::cxx::dce."
 kind = "behavior"
 case = "../../../cases/linear/byref/order_before_after.cml"
@@ -949,22 +932,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "order_before_after.macro_opt"
-desc = "A(i); modify(i); B(i) in a sync body: A observes the old value and completes first, B observes the new value. Pipeline: std::macro std::opt."
-kind = "behavior"
-case = "../../../cases/linear/byref/order_before_after.cml"
-args = ["${case}", "std::macro", "std::opt"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === 'A 1 | modify | B 2 | 10020', `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 20000
-
-[[tests]]
-name = "order_before_after.macro_simplify"
+tier = "slow"
 desc = "A(i); modify(i); B(i) in a sync body: A observes the old value and completes first, B observes the new value. Pipeline: std::macro std::opt."
 kind = "behavior"
 case = "../../../cases/linear/byref/order_before_after.cml"
@@ -981,6 +949,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "order_before_after.all_6"
+tier = "slow"
 desc = "A(i); modify(i); B(i) in a sync body: A observes the old value and completes first, B observes the new value. Pipeline: std::cxx::inline std::cxx::specialize std::cxx::devirtualize std::cxx::fold std::cxx::cse std::cxx::dce."
 kind = "behavior"
 case = "../../../cases/linear/byref/order_before_after.cml"
@@ -997,6 +966,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "order_before_after.all_macro_9"
+tier = "slow"
 desc = "A(i); modify(i); B(i) in a sync body: A observes the old value and completes first, B observes the new value. Pipeline: std::macro std::cxx::inline std::cxx::specialize std::cxx::devirtualize std::cxx::fold std::cxx::cse std::cxx::dce std::opt std::opt."
 kind = "behavior"
 case = "../../../cases/linear/byref/order_before_after.cml"
@@ -1013,6 +983,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "order_before_after.opt_fvm"
+tier = "slow"
 desc = "A(i); modify(i); B(i) in a sync body: A observes the old value and completes first, B observes the new value. Pipeline: std::opt std::fvm."
 kind = "behavior"
 case = "../../../cases/linear/byref/order_before_after.cml"
@@ -1029,6 +1000,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "order_before_after.opt_jit"
+tier = "slow"
 desc = "A(i); modify(i); B(i) in a sync body: A observes the old value and completes first, B observes the new value. Pipeline: std::opt std::jit."
 kind = "behavior"
 case = "../../../cases/linear/byref/order_before_after.cml"
@@ -1045,6 +1017,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "order_before_after.opt_tf"
+tier = "slow"
 desc = "A(i); modify(i); B(i) in a sync body: A observes the old value and completes first, B observes the new value. Pipeline: std::opt std::prl."
 kind = "behavior"
 case = "../../../cases/linear/byref/order_before_after.cml"
@@ -1061,6 +1034,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "order_before_after.inline_fvm"
+tier = "slow"
 desc = "A(i); modify(i); B(i) in a sync body: A observes the old value and completes first, B observes the new value. Pipeline: std::cxx::inline std::fvm."
 kind = "behavior"
 case = "../../../cases/linear/byref/order_before_after.cml"
@@ -1077,6 +1051,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "order_before_after.inline_jit"
+tier = "slow"
 desc = "A(i); modify(i); B(i) in a sync body: A observes the old value and completes first, B observes the new value. Pipeline: std::cxx::inline std::jit."
 kind = "behavior"
 case = "../../../cases/linear/byref/order_before_after.cml"
@@ -1093,6 +1068,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "order_before_after.inline_tf"
+tier = "slow"
 desc = "A(i); modify(i); B(i) in a sync body: A observes the old value and completes first, B observes the new value. Pipeline: std::cxx::inline std::prl."
 kind = "behavior"
 case = "../../../cases/linear/byref/order_before_after.cml"
@@ -1109,6 +1085,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "order_before_after.specialize_jit"
+tier = "slow"
 desc = "A(i); modify(i); B(i) in a sync body: A observes the old value and completes first, B observes the new value. Pipeline: std::cxx::specialize std::jit."
 kind = "behavior"
 case = "../../../cases/linear/byref/order_before_after.cml"
@@ -1124,23 +1101,8 @@ assert(out === 'A 1 | modify | B 2 | 10020', `unexpected output: ${out}`)
 timeout_ms = 20000
 
 [[tests]]
-name = "order_before_after.simplify_jit"
-desc = "A(i); modify(i); B(i) in a sync body: A observes the old value and completes first, B observes the new value. Pipeline: std::opt std::jit."
-kind = "behavior"
-case = "../../../cases/linear/byref/order_before_after.cml"
-args = ["${case}", "std::opt", "std::jit"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === 'A 1 | modify | B 2 | 10020', `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 20000
-
-[[tests]]
 name = "order_before_after.macro_opt_jit"
+tier = "slow"
 desc = "A(i); modify(i); B(i) in a sync body: A observes the old value and completes first, B observes the new value. Pipeline: std::macro std::opt std::jit."
 kind = "behavior"
 case = "../../../cases/linear/byref/order_before_after.cml"
@@ -1157,6 +1119,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "order_before_after.macro_opt_tf"
+tier = "slow"
 desc = "A(i); modify(i); B(i) in a sync body: A observes the old value and completes first, B observes the new value. Pipeline: std::macro std::opt std::prl."
 kind = "behavior"
 case = "../../../cases/linear/byref/order_before_after.cml"
@@ -1173,6 +1136,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "order_graph.before_after"
+tier = "slow"
 desc = "`A(i); modify(i); B(i)` in a sync body: the call statements are chained, and the read of i used by B is ordered after modify."
 kind = "behavior"
 case = "../../../cases/linear/byref/order_before_after.cml"
@@ -1483,6 +1447,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_param.jit"
+tier = "slow"
 desc = "A var parameter is passed in by value and passed back by value (design principles 3.5): direct, indirect, recursive and tail-recursive calls, forwarding, a struct, array and tuple variable, a with-parameter, and one variable passed to a parameter without `var` and to a `var` parameter in one call. Pipeline: std::jit."
 kind = "behavior"
 case = "../../../cases/linear/byref/var_param_reference.cml"
@@ -1499,6 +1464,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_param.tf"
+tier = "slow"
 desc = "A var parameter is passed in by value and passed back by value (design principles 3.5): direct, indirect, recursive and tail-recursive calls, forwarding, a struct, array and tuple variable, a with-parameter, and one variable passed to a parameter without `var` and to a `var` parameter in one call. Pipeline: std::prl."
 kind = "behavior"
 case = "../../../cases/linear/byref/var_param_reference.cml"
@@ -1515,6 +1481,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_param.inline"
+tier = "slow"
 desc = "A var parameter is passed in by value and passed back by value (design principles 3.5): direct, indirect, recursive and tail-recursive calls, forwarding, a struct, array and tuple variable, a with-parameter, and one variable passed to a parameter without `var` and to a `var` parameter in one call. Pipeline: std::cxx::inline."
 kind = "behavior"
 case = "../../../cases/linear/byref/var_param_reference.cml"
@@ -1531,6 +1498,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_param.specialize"
+tier = "slow"
 desc = "A var parameter is passed in by value and passed back by value (design principles 3.5): direct, indirect, recursive and tail-recursive calls, forwarding, a struct, array and tuple variable, a with-parameter, and one variable passed to a parameter without `var` and to a `var` parameter in one call. Pipeline: std::cxx::specialize."
 kind = "behavior"
 case = "../../../cases/linear/byref/var_param_reference.cml"
@@ -1547,6 +1515,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_param.devirtualize"
+tier = "slow"
 desc = "A var parameter is passed in by value and passed back by value (design principles 3.5): direct, indirect, recursive and tail-recursive calls, forwarding, a struct, array and tuple variable, a with-parameter, and one variable passed to a parameter without `var` and to a `var` parameter in one call. Pipeline: std::cxx::devirtualize."
 kind = "behavior"
 case = "../../../cases/linear/byref/var_param_reference.cml"
@@ -1563,6 +1532,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_param.fold"
+tier = "slow"
 desc = "A var parameter is passed in by value and passed back by value (design principles 3.5): direct, indirect, recursive and tail-recursive calls, forwarding, a struct, array and tuple variable, a with-parameter, and one variable passed to a parameter without `var` and to a `var` parameter in one call. Pipeline: std::cxx::fold."
 kind = "behavior"
 case = "../../../cases/linear/byref/var_param_reference.cml"
@@ -1579,6 +1549,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_param.cse"
+tier = "slow"
 desc = "A var parameter is passed in by value and passed back by value (design principles 3.5): direct, indirect, recursive and tail-recursive calls, forwarding, a struct, array and tuple variable, a with-parameter, and one variable passed to a parameter without `var` and to a `var` parameter in one call. Pipeline: std::cxx::cse."
 kind = "behavior"
 case = "../../../cases/linear/byref/var_param_reference.cml"
@@ -1595,6 +1566,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_param.dce"
+tier = "slow"
 desc = "A var parameter is passed in by value and passed back by value (design principles 3.5): direct, indirect, recursive and tail-recursive calls, forwarding, a struct, array and tuple variable, a with-parameter, and one variable passed to a parameter without `var` and to a `var` parameter in one call. Pipeline: std::cxx::dce."
 kind = "behavior"
 case = "../../../cases/linear/byref/var_param_reference.cml"
@@ -1611,22 +1583,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_param.opt"
-desc = "A var parameter is passed in by value and passed back by value (design principles 3.5): direct, indirect, recursive and tail-recursive calls, forwarding, a struct, array and tuple variable, a with-parameter, and one variable passed to a parameter without `var` and to a `var` parameter in one call. Pipeline: std::opt."
-kind = "behavior"
-case = "../../../cases/linear/byref/var_param_reference.cml"
-args = ["${case}", "std::opt"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '1 | 8 | 10 | 5000 | 3 | 11 11 | 11 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 20000
-
-[[tests]]
-name = "var_param.simplify"
+tier = "slow"
 desc = "A var parameter is passed in by value and passed back by value (design principles 3.5): direct, indirect, recursive and tail-recursive calls, forwarding, a struct, array and tuple variable, a with-parameter, and one variable passed to a parameter without `var` and to a `var` parameter in one call. Pipeline: std::opt."
 kind = "behavior"
 case = "../../../cases/linear/byref/var_param_reference.cml"
@@ -1643,6 +1600,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_param.macro"
+tier = "slow"
 desc = "A var parameter is passed in by value and passed back by value (design principles 3.5): direct, indirect, recursive and tail-recursive calls, forwarding, a struct, array and tuple variable, a with-parameter, and one variable passed to a parameter without `var` and to a `var` parameter in one call. Pipeline: std::macro."
 kind = "behavior"
 case = "../../../cases/linear/byref/var_param_reference.cml"
@@ -1659,6 +1617,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_param.macro_inline"
+tier = "slow"
 desc = "A var parameter is passed in by value and passed back by value (design principles 3.5): direct, indirect, recursive and tail-recursive calls, forwarding, a struct, array and tuple variable, a with-parameter, and one variable passed to a parameter without `var` and to a `var` parameter in one call. Pipeline: std::macro std::cxx::inline."
 kind = "behavior"
 case = "../../../cases/linear/byref/var_param_reference.cml"
@@ -1675,6 +1634,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_param.macro_specialize"
+tier = "slow"
 desc = "A var parameter is passed in by value and passed back by value (design principles 3.5): direct, indirect, recursive and tail-recursive calls, forwarding, a struct, array and tuple variable, a with-parameter, and one variable passed to a parameter without `var` and to a `var` parameter in one call. Pipeline: std::macro std::cxx::specialize."
 kind = "behavior"
 case = "../../../cases/linear/byref/var_param_reference.cml"
@@ -1691,6 +1651,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_param.macro_devirtualize"
+tier = "slow"
 desc = "A var parameter is passed in by value and passed back by value (design principles 3.5): direct, indirect, recursive and tail-recursive calls, forwarding, a struct, array and tuple variable, a with-parameter, and one variable passed to a parameter without `var` and to a `var` parameter in one call. Pipeline: std::macro std::cxx::devirtualize."
 kind = "behavior"
 case = "../../../cases/linear/byref/var_param_reference.cml"
@@ -1707,6 +1668,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_param.macro_fold"
+tier = "slow"
 desc = "A var parameter is passed in by value and passed back by value (design principles 3.5): direct, indirect, recursive and tail-recursive calls, forwarding, a struct, array and tuple variable, a with-parameter, and one variable passed to a parameter without `var` and to a `var` parameter in one call. Pipeline: std::macro std::cxx::fold."
 kind = "behavior"
 case = "../../../cases/linear/byref/var_param_reference.cml"
@@ -1723,6 +1685,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_param.macro_cse"
+tier = "slow"
 desc = "A var parameter is passed in by value and passed back by value (design principles 3.5): direct, indirect, recursive and tail-recursive calls, forwarding, a struct, array and tuple variable, a with-parameter, and one variable passed to a parameter without `var` and to a `var` parameter in one call. Pipeline: std::macro std::cxx::cse."
 kind = "behavior"
 case = "../../../cases/linear/byref/var_param_reference.cml"
@@ -1739,6 +1702,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_param.macro_dce"
+tier = "slow"
 desc = "A var parameter is passed in by value and passed back by value (design principles 3.5): direct, indirect, recursive and tail-recursive calls, forwarding, a struct, array and tuple variable, a with-parameter, and one variable passed to a parameter without `var` and to a `var` parameter in one call. Pipeline: std::macro std::cxx::dce."
 kind = "behavior"
 case = "../../../cases/linear/byref/var_param_reference.cml"
@@ -1755,22 +1719,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_param.macro_opt"
-desc = "A var parameter is passed in by value and passed back by value (design principles 3.5): direct, indirect, recursive and tail-recursive calls, forwarding, a struct, array and tuple variable, a with-parameter, and one variable passed to a parameter without `var` and to a `var` parameter in one call. Pipeline: std::macro std::opt."
-kind = "behavior"
-case = "../../../cases/linear/byref/var_param_reference.cml"
-args = ["${case}", "std::macro", "std::opt"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '1 | 8 | 10 | 5000 | 3 | 11 11 | 11 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 20000
-
-[[tests]]
-name = "var_param.macro_simplify"
+tier = "slow"
 desc = "A var parameter is passed in by value and passed back by value (design principles 3.5): direct, indirect, recursive and tail-recursive calls, forwarding, a struct, array and tuple variable, a with-parameter, and one variable passed to a parameter without `var` and to a `var` parameter in one call. Pipeline: std::macro std::opt."
 kind = "behavior"
 case = "../../../cases/linear/byref/var_param_reference.cml"
@@ -1787,6 +1736,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_param.all_6"
+tier = "slow"
 desc = "A var parameter is passed in by value and passed back by value (design principles 3.5): direct, indirect, recursive and tail-recursive calls, forwarding, a struct, array and tuple variable, a with-parameter, and one variable passed to a parameter without `var` and to a `var` parameter in one call. Pipeline: std::cxx::inline std::cxx::specialize std::cxx::devirtualize std::cxx::fold std::cxx::cse std::cxx::dce."
 kind = "behavior"
 case = "../../../cases/linear/byref/var_param_reference.cml"
@@ -1803,6 +1753,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_param.all_macro_9"
+tier = "slow"
 desc = "A var parameter is passed in by value and passed back by value (design principles 3.5): direct, indirect, recursive and tail-recursive calls, forwarding, a struct, array and tuple variable, a with-parameter, and one variable passed to a parameter without `var` and to a `var` parameter in one call. Pipeline: std::macro std::cxx::inline std::cxx::specialize std::cxx::devirtualize std::cxx::fold std::cxx::cse std::cxx::dce std::opt std::opt."
 kind = "behavior"
 case = "../../../cases/linear/byref/var_param_reference.cml"
@@ -1819,6 +1770,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_param.opt_fvm"
+tier = "slow"
 desc = "A var parameter is passed in by value and passed back by value (design principles 3.5): direct, indirect, recursive and tail-recursive calls, forwarding, a struct, array and tuple variable, a with-parameter, and one variable passed to a parameter without `var` and to a `var` parameter in one call. Pipeline: std::opt std::fvm."
 kind = "behavior"
 case = "../../../cases/linear/byref/var_param_reference.cml"
@@ -1835,6 +1787,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_param.opt_jit"
+tier = "slow"
 desc = "A var parameter is passed in by value and passed back by value (design principles 3.5): direct, indirect, recursive and tail-recursive calls, forwarding, a struct, array and tuple variable, a with-parameter, and one variable passed to a parameter without `var` and to a `var` parameter in one call. Pipeline: std::opt std::jit."
 kind = "behavior"
 case = "../../../cases/linear/byref/var_param_reference.cml"
@@ -1851,6 +1804,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_param.opt_tf"
+tier = "slow"
 desc = "A var parameter is passed in by value and passed back by value (design principles 3.5): direct, indirect, recursive and tail-recursive calls, forwarding, a struct, array and tuple variable, a with-parameter, and one variable passed to a parameter without `var` and to a `var` parameter in one call. Pipeline: std::opt std::prl."
 kind = "behavior"
 case = "../../../cases/linear/byref/var_param_reference.cml"
@@ -1867,6 +1821,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_param.inline_fvm"
+tier = "slow"
 desc = "A var parameter is passed in by value and passed back by value (design principles 3.5): direct, indirect, recursive and tail-recursive calls, forwarding, a struct, array and tuple variable, a with-parameter, and one variable passed to a parameter without `var` and to a `var` parameter in one call. Pipeline: std::cxx::inline std::fvm."
 kind = "behavior"
 case = "../../../cases/linear/byref/var_param_reference.cml"
@@ -1883,6 +1838,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_param.inline_jit"
+tier = "slow"
 desc = "A var parameter is passed in by value and passed back by value (design principles 3.5): direct, indirect, recursive and tail-recursive calls, forwarding, a struct, array and tuple variable, a with-parameter, and one variable passed to a parameter without `var` and to a `var` parameter in one call. Pipeline: std::cxx::inline std::jit."
 kind = "behavior"
 case = "../../../cases/linear/byref/var_param_reference.cml"
@@ -1899,6 +1855,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_param.inline_tf"
+tier = "slow"
 desc = "A var parameter is passed in by value and passed back by value (design principles 3.5): direct, indirect, recursive and tail-recursive calls, forwarding, a struct, array and tuple variable, a with-parameter, and one variable passed to a parameter without `var` and to a `var` parameter in one call. Pipeline: std::cxx::inline std::prl."
 kind = "behavior"
 case = "../../../cases/linear/byref/var_param_reference.cml"
@@ -1915,6 +1872,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_param.specialize_jit"
+tier = "slow"
 desc = "A var parameter is passed in by value and passed back by value (design principles 3.5): direct, indirect, recursive and tail-recursive calls, forwarding, a struct, array and tuple variable, a with-parameter, and one variable passed to a parameter without `var` and to a `var` parameter in one call. Pipeline: std::cxx::specialize std::jit."
 kind = "behavior"
 case = "../../../cases/linear/byref/var_param_reference.cml"
@@ -1930,23 +1888,8 @@ assert(out === '1 | 8 | 10 | 5000 | 3 | 11 11 | 11 | 9 | [1, 2, 3, 4] 4 | 15 | 2
 timeout_ms = 20000
 
 [[tests]]
-name = "var_param.simplify_jit"
-desc = "A var parameter is passed in by value and passed back by value (design principles 3.5): direct, indirect, recursive and tail-recursive calls, forwarding, a struct, array and tuple variable, a with-parameter, and one variable passed to a parameter without `var` and to a `var` parameter in one call. Pipeline: std::opt std::jit."
-kind = "behavior"
-case = "../../../cases/linear/byref/var_param_reference.cml"
-args = ["${case}", "std::opt", "std::jit"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '1 | 8 | 10 | 5000 | 3 | 11 11 | 11 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 20000
-
-[[tests]]
 name = "var_param.macro_opt_jit"
+tier = "slow"
 desc = "A var parameter is passed in by value and passed back by value (design principles 3.5): direct, indirect, recursive and tail-recursive calls, forwarding, a struct, array and tuple variable, a with-parameter, and one variable passed to a parameter without `var` and to a `var` parameter in one call. Pipeline: std::macro std::opt std::jit."
 kind = "behavior"
 case = "../../../cases/linear/byref/var_param_reference.cml"
@@ -1963,6 +1906,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_param.macro_opt_tf"
+tier = "slow"
 desc = "A var parameter is passed in by value and passed back by value (design principles 3.5): direct, indirect, recursive and tail-recursive calls, forwarding, a struct, array and tuple variable, a with-parameter, and one variable passed to a parameter without `var` and to a `var` parameter in one call. Pipeline: std::macro std::opt std::prl."
 kind = "behavior"
 case = "../../../cases/linear/byref/var_param_reference.cml"
@@ -2011,6 +1955,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_grad.jit"
+tier = "slow"
 desc = "A write to a var parameter of a function called through with_grad reaches the caller's variable. Pipeline: std::jit."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/var_through_with_grad.cml"
@@ -2027,6 +1972,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_grad.tf"
+tier = "slow"
 desc = "A write to a var parameter of a function called through with_grad reaches the caller's variable. Pipeline: std::prl."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/var_through_with_grad.cml"
@@ -2043,6 +1989,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_grad.inline"
+tier = "slow"
 desc = "A write to a var parameter of a function called through with_grad reaches the caller's variable. Pipeline: std::cxx::inline."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/var_through_with_grad.cml"
@@ -2059,6 +2006,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_grad.specialize"
+tier = "slow"
 desc = "A write to a var parameter of a function called through with_grad reaches the caller's variable. Pipeline: std::cxx::specialize."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/var_through_with_grad.cml"
@@ -2075,6 +2023,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_grad.devirtualize"
+tier = "slow"
 desc = "A write to a var parameter of a function called through with_grad reaches the caller's variable. Pipeline: std::cxx::devirtualize."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/var_through_with_grad.cml"
@@ -2091,6 +2040,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_grad.fold"
+tier = "slow"
 desc = "A write to a var parameter of a function called through with_grad reaches the caller's variable. Pipeline: std::cxx::fold."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/var_through_with_grad.cml"
@@ -2107,6 +2057,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_grad.cse"
+tier = "slow"
 desc = "A write to a var parameter of a function called through with_grad reaches the caller's variable. Pipeline: std::cxx::cse."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/var_through_with_grad.cml"
@@ -2123,6 +2074,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_grad.dce"
+tier = "slow"
 desc = "A write to a var parameter of a function called through with_grad reaches the caller's variable. Pipeline: std::cxx::dce."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/var_through_with_grad.cml"
@@ -2139,22 +2091,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_grad.opt"
-desc = "A write to a var parameter of a function called through with_grad reaches the caller's variable. Pipeline: std::opt."
-kind = "behavior"
-case = "../../../cases/modules/autodiff/var_through_with_grad.cml"
-args = ["${case}", "std::opt"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === 'plain call: value 1.0 cnt 1 | with_grad: value 2.0 cnt 2 | with_grad: value 3.0 cnt 3', `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 20000
-
-[[tests]]
-name = "var_grad.simplify"
+tier = "slow"
 desc = "A write to a var parameter of a function called through with_grad reaches the caller's variable. Pipeline: std::opt."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/var_through_with_grad.cml"
@@ -2171,6 +2108,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_grad.macro"
+tier = "slow"
 desc = "A write to a var parameter of a function called through with_grad reaches the caller's variable. Pipeline: std::macro."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/var_through_with_grad.cml"
@@ -2187,6 +2125,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_grad.macro_inline"
+tier = "slow"
 desc = "A write to a var parameter of a function called through with_grad reaches the caller's variable. Pipeline: std::macro std::cxx::inline."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/var_through_with_grad.cml"
@@ -2203,6 +2142,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_grad.macro_specialize"
+tier = "slow"
 desc = "A write to a var parameter of a function called through with_grad reaches the caller's variable. Pipeline: std::macro std::cxx::specialize."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/var_through_with_grad.cml"
@@ -2219,6 +2159,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_grad.macro_devirtualize"
+tier = "slow"
 desc = "A write to a var parameter of a function called through with_grad reaches the caller's variable. Pipeline: std::macro std::cxx::devirtualize."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/var_through_with_grad.cml"
@@ -2235,6 +2176,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_grad.macro_fold"
+tier = "slow"
 desc = "A write to a var parameter of a function called through with_grad reaches the caller's variable. Pipeline: std::macro std::cxx::fold."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/var_through_with_grad.cml"
@@ -2251,6 +2193,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_grad.macro_cse"
+tier = "slow"
 desc = "A write to a var parameter of a function called through with_grad reaches the caller's variable. Pipeline: std::macro std::cxx::cse."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/var_through_with_grad.cml"
@@ -2267,6 +2210,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_grad.macro_dce"
+tier = "slow"
 desc = "A write to a var parameter of a function called through with_grad reaches the caller's variable. Pipeline: std::macro std::cxx::dce."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/var_through_with_grad.cml"
@@ -2283,22 +2227,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_grad.macro_opt"
-desc = "A write to a var parameter of a function called through with_grad reaches the caller's variable. Pipeline: std::macro std::opt."
-kind = "behavior"
-case = "../../../cases/modules/autodiff/var_through_with_grad.cml"
-args = ["${case}", "std::macro", "std::opt"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === 'plain call: value 1.0 cnt 1 | with_grad: value 2.0 cnt 2 | with_grad: value 3.0 cnt 3', `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 20000
-
-[[tests]]
-name = "var_grad.macro_simplify"
+tier = "slow"
 desc = "A write to a var parameter of a function called through with_grad reaches the caller's variable. Pipeline: std::macro std::opt."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/var_through_with_grad.cml"
@@ -2315,6 +2244,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_grad.all_6"
+tier = "slow"
 desc = "A write to a var parameter of a function called through with_grad reaches the caller's variable. Pipeline: std::cxx::inline std::cxx::specialize std::cxx::devirtualize std::cxx::fold std::cxx::cse std::cxx::dce."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/var_through_with_grad.cml"
@@ -2331,6 +2261,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_grad.all_macro_9"
+tier = "slow"
 desc = "A write to a var parameter of a function called through with_grad reaches the caller's variable. Pipeline: std::macro std::cxx::inline std::cxx::specialize std::cxx::devirtualize std::cxx::fold std::cxx::cse std::cxx::dce std::opt std::opt."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/var_through_with_grad.cml"
@@ -2347,6 +2278,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_grad.opt_fvm"
+tier = "slow"
 desc = "A write to a var parameter of a function called through with_grad reaches the caller's variable. Pipeline: std::opt std::fvm."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/var_through_with_grad.cml"
@@ -2363,6 +2295,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_grad.opt_jit"
+tier = "slow"
 desc = "A write to a var parameter of a function called through with_grad reaches the caller's variable. Pipeline: std::opt std::jit."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/var_through_with_grad.cml"
@@ -2398,6 +2331,7 @@ tier = "slow"
 
 [[tests]]
 name = "var_grad.inline_fvm"
+tier = "slow"
 desc = "A write to a var parameter of a function called through with_grad reaches the caller's variable. Pipeline: std::cxx::inline std::fvm."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/var_through_with_grad.cml"
@@ -2414,6 +2348,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_grad.inline_jit"
+tier = "slow"
 desc = "A write to a var parameter of a function called through with_grad reaches the caller's variable. Pipeline: std::cxx::inline std::jit."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/var_through_with_grad.cml"
@@ -2449,6 +2384,7 @@ tier = "slow"
 
 [[tests]]
 name = "var_grad.specialize_jit"
+tier = "slow"
 desc = "A write to a var parameter of a function called through with_grad reaches the caller's variable. Pipeline: std::cxx::specialize std::jit."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/var_through_with_grad.cml"
@@ -2484,6 +2420,7 @@ tier = "slow"
 
 [[tests]]
 name = "var_grad.macro_opt_jit"
+tier = "slow"
 desc = "A write to a var parameter of a function called through with_grad reaches the caller's variable. Pipeline: std::macro std::opt std::jit."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/var_through_with_grad.cml"
@@ -2500,6 +2437,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_grad.macro_opt_tf"
+tier = "slow"
 desc = "A write to a var parameter of a function called through with_grad reaches the caller's variable. Pipeline: std::macro std::opt std::prl."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/var_through_with_grad.cml"
@@ -2530,6 +2468,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_param_jit"
+tier = "slow"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 desc = "std::cxx::inline std::jit compiles a function that passes its var parameter on (200000-deep tail recursion) as frameless code, and a function that reads the variable as framed code: :var/get is a generic operator, called through a helper."
 kind = "behavior"
@@ -2588,6 +2527,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_tensor_read.macro_simplify_jit"
+tier = "slow"
 desc = "Gradients do not flow through variables: a read of a var tensor parameter in the differentiated function, before the function writes it, is a constant of the call; the gradient goes to the with-parameter only and the write reaches the caller's variable."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/var_tensor_read.cml"
@@ -2655,6 +2595,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "grad_tuple_read.macro_simplify_jit"
+tier = "slow"
 desc = "Element reads of a with_grad result: the tuple's elements read as values, through a second name, and a field of the gradient; a tuple a function returns is read the same way."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_tuple_read.cml"
@@ -2671,6 +2612,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "grad_tuple_read.opt_macro_nvm"
+tier = "slow"
 desc = "Element reads of a with_grad result: the tuple's elements read as values, through a second name, and a field of the gradient; a tuple a function returns is read the same way."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/grad_tuple_read.cml"
@@ -2859,6 +2801,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "var_writes_through_recursion.macro_simplify_fvm"
+tier = "slow"
 desc = "Declared writes to a var made on the way down (and up) a recursion whose last call returns a constant are all made, on every pipeline. std::opt used to drop the write ordered before the innermost call once inlining had reduced that call to a body with no effect and no use of its argument (counters 2, 2, 4, 23 instead of 3, 3, 5, 33; silent)."
 kind = "behavior"
 case = "../../../cases/linear/byref/var_writes_through_recursion.cml"
@@ -2875,6 +2818,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "var_writes_through_recursion.macro_simplify_jit"
+tier = "slow"
 desc = "Declared writes to a var made on the way down (and up) a recursion whose last call returns a constant are all made, on every pipeline. std::opt used to drop the write ordered before the innermost call once inlining had reduced that call to a body with no effect and no use of its argument (counters 2, 2, 4, 23 instead of 3, 3, 5, 33; silent)."
 kind = "behavior"
 case = "../../../cases/linear/byref/var_writes_through_recursion.cml"
@@ -2891,6 +2835,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "var_writes_through_recursion.inline_x4"
+tier = "slow"
 desc = "Declared writes to a var made on the way down (and up) a recursion whose last call returns a constant are all made, on every pipeline. std::opt used to drop the write ordered before the innermost call once inlining had reduced that call to a body with no effect and no use of its argument (counters 2, 2, 4, 23 instead of 3, 3, 5, 33; silent)."
 kind = "behavior"
 case = "../../../cases/linear/byref/var_writes_through_recursion.cml"
@@ -2907,6 +2852,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "var_writes_through_recursion.simplify_tf"
+tier = "slow"
 desc = "Declared writes to a var made on the way down (and up) a recursion whose last call returns a constant are all made, on every pipeline. std::opt used to drop the write ordered before the innermost call once inlining had reduced that call to a body with no effect and no use of its argument (counters 2, 2, 4, 23 instead of 3, 3, 5, 33; silent)."
 kind = "behavior"
 case = "../../../cases/linear/byref/var_writes_through_recursion.cml"
@@ -2955,6 +2901,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "var_read_before_callee_write.opt_fold"
+tier = "slow"
 desc = "A read of a var stays before later writes made by a callee, also when the only thing ordering the call after the read was an argument the callee does not use. After inlining, the callee's write used to be free to run before the read under std::opt (a snapshot came out as the variable's final value; silent)."
 kind = "behavior"
 case = "../../../cases/linear/byref/var_read_before_callee_write.cml"
@@ -2990,6 +2937,7 @@ tier = "slow"
 
 [[tests]]
 name = "var_read_before_callee_write.macro_simplify_jit"
+tier = "slow"
 desc = "A read of a var stays before later writes made by a callee, also when the only thing ordering the call after the read was an argument the callee does not use. After inlining, the callee's write used to be free to run before the read under std::opt (a snapshot came out as the variable's final value; silent)."
 kind = "behavior"
 case = "../../../cases/linear/byref/var_read_before_callee_write.cml"
@@ -3054,6 +3002,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "var_rule_subpasses.fvm"
+tier = "slow"
 desc = "The rule every rewriting pass must keep for variables: a read is not moved across a write to the same variable, and a write is not merged or dropped while a later read is reachable. One function per sub-pass built to tempt it (constant-foldable reads around writes, identical reads and identical writes, writes whose value is unused, a writer called with constants, a writer called through a function value, a write in one branch arm); the expected values were computed by hand."
 kind = "behavior"
 case = "../../../cases/linear/byref/var_rule_subpasses.cml"
@@ -3070,6 +3019,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "var_rule_subpasses.jit"
+tier = "slow"
 desc = "The rule every rewriting pass must keep for variables: a read is not moved across a write to the same variable, and a write is not merged or dropped while a later read is reachable. One function per sub-pass built to tempt it (constant-foldable reads around writes, identical reads and identical writes, writes whose value is unused, a writer called with constants, a writer called through a function value, a write in one branch arm); the expected values were computed by hand."
 kind = "behavior"
 case = "../../../cases/linear/byref/var_rule_subpasses.cml"
@@ -3086,6 +3036,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "var_rule_subpasses.tf"
+tier = "slow"
 desc = "The rule every rewriting pass must keep for variables: a read is not moved across a write to the same variable, and a write is not merged or dropped while a later read is reachable. One function per sub-pass built to tempt it (constant-foldable reads around writes, identical reads and identical writes, writes whose value is unused, a writer called with constants, a writer called through a function value, a write in one branch arm); the expected values were computed by hand."
 kind = "behavior"
 case = "../../../cases/linear/byref/var_rule_subpasses.cml"
@@ -3102,6 +3053,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "var_rule_subpasses.fold"
+tier = "slow"
 desc = "The rule every rewriting pass must keep for variables: a read is not moved across a write to the same variable, and a write is not merged or dropped while a later read is reachable. One function per sub-pass built to tempt it (constant-foldable reads around writes, identical reads and identical writes, writes whose value is unused, a writer called with constants, a writer called through a function value, a write in one branch arm); the expected values were computed by hand."
 kind = "behavior"
 case = "../../../cases/linear/byref/var_rule_subpasses.cml"
@@ -3118,6 +3070,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "var_rule_subpasses.cse"
+tier = "slow"
 desc = "The rule every rewriting pass must keep for variables: a read is not moved across a write to the same variable, and a write is not merged or dropped while a later read is reachable. One function per sub-pass built to tempt it (constant-foldable reads around writes, identical reads and identical writes, writes whose value is unused, a writer called with constants, a writer called through a function value, a write in one branch arm); the expected values were computed by hand."
 kind = "behavior"
 case = "../../../cases/linear/byref/var_rule_subpasses.cml"
@@ -3134,6 +3087,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "var_rule_subpasses.dce"
+tier = "slow"
 desc = "The rule every rewriting pass must keep for variables: a read is not moved across a write to the same variable, and a write is not merged or dropped while a later read is reachable. One function per sub-pass built to tempt it (constant-foldable reads around writes, identical reads and identical writes, writes whose value is unused, a writer called with constants, a writer called through a function value, a write in one branch arm); the expected values were computed by hand."
 kind = "behavior"
 case = "../../../cases/linear/byref/var_rule_subpasses.cml"
@@ -3150,6 +3104,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "var_rule_subpasses.inline"
+tier = "slow"
 desc = "The rule every rewriting pass must keep for variables: a read is not moved across a write to the same variable, and a write is not merged or dropped while a later read is reachable. One function per sub-pass built to tempt it (constant-foldable reads around writes, identical reads and identical writes, writes whose value is unused, a writer called with constants, a writer called through a function value, a write in one branch arm); the expected values were computed by hand."
 kind = "behavior"
 case = "../../../cases/linear/byref/var_rule_subpasses.cml"
@@ -3166,6 +3121,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "var_rule_subpasses.specialize"
+tier = "slow"
 desc = "The rule every rewriting pass must keep for variables: a read is not moved across a write to the same variable, and a write is not merged or dropped while a later read is reachable. One function per sub-pass built to tempt it (constant-foldable reads around writes, identical reads and identical writes, writes whose value is unused, a writer called with constants, a writer called through a function value, a write in one branch arm); the expected values were computed by hand."
 kind = "behavior"
 case = "../../../cases/linear/byref/var_rule_subpasses.cml"
@@ -3182,6 +3138,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "var_rule_subpasses.devirtualize"
+tier = "slow"
 desc = "The rule every rewriting pass must keep for variables: a read is not moved across a write to the same variable, and a write is not merged or dropped while a later read is reachable. One function per sub-pass built to tempt it (constant-foldable reads around writes, identical reads and identical writes, writes whose value is unused, a writer called with constants, a writer called through a function value, a write in one branch arm); the expected values were computed by hand."
 kind = "behavior"
 case = "../../../cases/linear/byref/var_rule_subpasses.cml"
@@ -3198,6 +3155,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "var_rule_subpasses.opt"
+tier = "slow"
 desc = "The rule every rewriting pass must keep for variables: a read is not moved across a write to the same variable, and a write is not merged or dropped while a later read is reachable. One function per sub-pass built to tempt it (constant-foldable reads around writes, identical reads and identical writes, writes whose value is unused, a writer called with constants, a writer called through a function value, a write in one branch arm); the expected values were computed by hand."
 kind = "behavior"
 case = "../../../cases/linear/byref/var_rule_subpasses.cml"
@@ -3214,6 +3172,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "var_rule_subpasses.opt_fold"
+tier = "slow"
 desc = "The rule every rewriting pass must keep for variables: a read is not moved across a write to the same variable, and a write is not merged or dropped while a later read is reachable. One function per sub-pass built to tempt it (constant-foldable reads around writes, identical reads and identical writes, writes whose value is unused, a writer called with constants, a writer called through a function value, a write in one branch arm); the expected values were computed by hand."
 kind = "behavior"
 case = "../../../cases/linear/byref/var_rule_subpasses.cml"
@@ -3230,6 +3189,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "var_rule_subpasses.opt_cse"
+tier = "slow"
 desc = "The rule every rewriting pass must keep for variables: a read is not moved across a write to the same variable, and a write is not merged or dropped while a later read is reachable. One function per sub-pass built to tempt it (constant-foldable reads around writes, identical reads and identical writes, writes whose value is unused, a writer called with constants, a writer called through a function value, a write in one branch arm); the expected values were computed by hand."
 kind = "behavior"
 case = "../../../cases/linear/byref/var_rule_subpasses.cml"
@@ -3246,6 +3206,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "var_rule_subpasses.opt_dce"
+tier = "slow"
 desc = "The rule every rewriting pass must keep for variables: a read is not moved across a write to the same variable, and a write is not merged or dropped while a later read is reachable. One function per sub-pass built to tempt it (constant-foldable reads around writes, identical reads and identical writes, writes whose value is unused, a writer called with constants, a writer called through a function value, a write in one branch arm); the expected values were computed by hand."
 kind = "behavior"
 case = "../../../cases/linear/byref/var_rule_subpasses.cml"
@@ -3262,6 +3223,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "var_rule_subpasses.opt_fold_cse_dce"
+tier = "slow"
 desc = "The rule every rewriting pass must keep for variables: a read is not moved across a write to the same variable, and a write is not merged or dropped while a later read is reachable. One function per sub-pass built to tempt it (constant-foldable reads around writes, identical reads and identical writes, writes whose value is unused, a writer called with constants, a writer called through a function value, a write in one branch arm); the expected values were computed by hand."
 kind = "behavior"
 case = "../../../cases/linear/byref/var_rule_subpasses.cml"
@@ -3277,23 +3239,8 @@ assert(out === 'fold 30510 | cse 20304 3 | dce 2 112 | call 10203 8 | value 1030
 timeout_ms = 8000
 
 [[tests]]
-name = "var_rule_subpasses.simplify"
-desc = "The rule every rewriting pass must keep for variables: a read is not moved across a write to the same variable, and a write is not merged or dropped while a later read is reachable. One function per sub-pass built to tempt it (constant-foldable reads around writes, identical reads and identical writes, writes whose value is unused, a writer called with constants, a writer called through a function value, a write in one branch arm); the expected values were computed by hand."
-kind = "behavior"
-case = "../../../cases/linear/byref/var_rule_subpasses.cml"
-args = ["${case}", "std::opt"]
-expect_exit = 0
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim().split(String.fromCharCode(10)).join(' | ')
-assert(out === 'fold 30510 | cse 20304 3 | dce 2 112 | call 10203 8 | value 10305 5 | branch 10801 80802 8', `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 8000
-
-[[tests]]
 name = "var_rule_subpasses.simplify_twice"
+tier = "slow"
 desc = "The rule every rewriting pass must keep for variables: a read is not moved across a write to the same variable, and a write is not merged or dropped while a later read is reachable. One function per sub-pass built to tempt it (constant-foldable reads around writes, identical reads and identical writes, writes whose value is unused, a writer called with constants, a writer called through a function value, a write in one branch arm); the expected values were computed by hand."
 kind = "behavior"
 case = "../../../cases/linear/byref/var_rule_subpasses.cml"
@@ -3310,6 +3257,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "var_rule_subpasses.macro_simplify_fvm"
+tier = "slow"
 desc = "The rule every rewriting pass must keep for variables: a read is not moved across a write to the same variable, and a write is not merged or dropped while a later read is reachable. One function per sub-pass built to tempt it (constant-foldable reads around writes, identical reads and identical writes, writes whose value is unused, a writer called with constants, a writer called through a function value, a write in one branch arm); the expected values were computed by hand."
 kind = "behavior"
 case = "../../../cases/linear/byref/var_rule_subpasses.cml"
@@ -3326,6 +3274,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "var_rule_subpasses.simplify_jit"
+tier = "slow"
 desc = "The rule every rewriting pass must keep for variables: a read is not moved across a write to the same variable, and a write is not merged or dropped while a later read is reachable. One function per sub-pass built to tempt it (constant-foldable reads around writes, identical reads and identical writes, writes whose value is unused, a writer called with constants, a writer called through a function value, a write in one branch arm); the expected values were computed by hand."
 kind = "behavior"
 case = "../../../cases/linear/byref/var_rule_subpasses.cml"
@@ -3355,6 +3304,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_param_reference.an_escaping_var_keeps_its_cell"
+tier = "slow"
 desc = "A `var` handed to a function as a `var` argument escapes: it is a resource shared with the callee, so it keeps its cell and its reads stay cell reads -- the graph has :var/get and :var/new nodes. A `var` that only its own graph reads and writes becomes SSA instead: its reads take the value of the write that made them and no :var/get is left (test/cases/opt/generic/specialization_survives_the_round.cml, where the graph has none)."
 kind = "behavior"
 case = "../../../cases/linear/byref/var_param_reference.cml"

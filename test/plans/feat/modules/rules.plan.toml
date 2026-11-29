@@ -27,6 +27,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "rules.two_way_refused"
+tier = "slow"
 desc = "A rule from <=> given to rewrite is an error value, RuleTwoWay, that names the rule: the pass fails with it, and the error value reaches the exit unhandled, so the program does not run."
 kind = "negative"
 case = "../../../cases/modules/rules/target.cml"
@@ -40,6 +41,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "rules.saturate_and_extract"
+tier = "slow"
 desc = "simplify::saturated saturates both ways (swap rules included) and extracts by node count inside one Camel pass: the same operators as the greedy rewrite, the program prints what it printed."
 kind = "behavior"
 case = "../../../cases/modules/rules/target.cml"
@@ -50,6 +52,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "rules.saturation_alone_needs_an_extraction"
+tier = "slow"
 desc = "simplify::tabled only saturates: the program has values with several writings, and a pass that does not know them (counts::report) gets PassNeedsExtraction instead of the program."
 kind = "negative"
 case = "../../../cases/modules/rules/target.cml"
@@ -60,6 +63,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "rules.saturation_then_the_extract_pass"
+tier = "slow"
 desc = "With `rewrite::extract cost=rules::nodes` after the saturation, the program is back to one writing per value and runs: the cost is a function value the pipeline names."
 kind = "behavior"
 case = "../../../cases/modules/rules/target.cml"
@@ -71,6 +75,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "rules.saturation_then_the_pipeline_refuses"
+tier = "slow"
 desc = "A saturated program given to a back end is not extracted by the pipeline: there is no default cost, so the driver stops with PassNeedsExtraction and names the extraction to put before the back end."
 kind = "negative"
 case = "../../../cases/modules/rules/target.cml"
@@ -81,25 +86,13 @@ timeout_ms = 10000
 
 [[tests]]
 name = "rules.check_accepts_rules_that_hold"
-desc = "The check every rule passes before it enters a library (graph store decision 5): 100 random instances of the two sides agree bit for bit (the rules that need no permission), and the engine fires the rule on its own left side and gets a function that agrees too. Integer rules, a rule with const parameters, a rule from <=> and the float rules x + -0.0 and x * 1.0. Each line is a row of the verdict table: the verdict `sampled` (100 samples were compared and no solver established anything), the proposition `equality` (these rules ask for no permission) and the evidence `samples 100` . The old wording `ok ...: 100 samples agree` and the old words `FAIL`/`unchecked` are gone from the report."
+desc = "The check every rule passes before it enters a library (graph store decision 5): 100 random instances of the two sides agree bit for bit (the rules that need no permission), and the engine fires the rule on its own left side and gets a function that agrees too. Integer rules, a rule with const parameters, a rule from <=> and the float rules x + -0.0 and x * 1.0. Each line is a row of the verdict table: the verdict `sampled` (100 samples were compared and no solver established anything), the proposition `equality` (these rules ask for no permission) and the evidence `samples 100` . The old wording `ok ...: 100 samples agree` and the old words `FAIL`/`unchecked` are gone from the report. A rule that is not an equation (x * 2 => x + 2 differs at the integer limit), one that flips a sign, and x + 0.0 => x (it turns -0.0 into 0.0) are reported with the arguments where the two sides differ."
 kind = "behavior"
 case = "../../../cases/modules/rules/check_rules.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 0
-expect_stdout_contains = ["sampled add_zero: proposition equality, evidence samples 100, fired 8 of 8", "sampled mul_one: proposition equality, evidence samples 100, fired 8 of 8", "sampled combine: proposition equality, evidence samples 100, fired 8 of 8", "sampled swap: proposition equality, evidence samples 100, fired 8 of 8", "sampled minus_zero: proposition equality, evidence samples 100, fired 8 of 8", "sampled times_one: proposition equality, evidence samples 100, fired 8 of 8"]
-expect_output_not_contains = ["refuted add_zero", "refuted mul_one", "refuted combine", "refuted swap", "refuted minus_zero", "refuted times_one", "proved ", "ok ", "unchecked "]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 20000
-
-[[tests]]
-name = "rules.check_finds_rules_that_do_not_hold"
-desc = "A rule that is not an equation (x * 2 => x + 2 differs at the integer limit), one that flips a sign, and x + 0.0 => x (it turns -0.0 into 0.0) are reported with the arguments where the two sides differ."
-kind = "behavior"
-case = "../../../cases/modules/rules/check_rules.cml"
-args = ["${case}", "std::nvm"]
-expect_exit = 0
-expect_stdout_contains = ["refuted wrong: proposition equality, evidence counterexample, the two sides differ at (100): 200 and 102", "refuted sign: proposition equality, evidence counterexample, the two sides differ at (", "refuted plus_zero: proposition equality, evidence counterexample, the two sides differ at (-0): 0 and -0"]
-expect_output_not_contains = ["ok ", "unchecked ", "FAIL "]
+expect_stdout_contains = ["sampled add_zero: proposition equality, evidence samples 100, fired 8 of 8", "sampled mul_one: proposition equality, evidence samples 100, fired 8 of 8", "sampled combine: proposition equality, evidence samples 100, fired 8 of 8", "sampled swap: proposition equality, evidence samples 100, fired 8 of 8", "sampled minus_zero: proposition equality, evidence samples 100, fired 8 of 8", "sampled times_one: proposition equality, evidence samples 100, fired 8 of 8", "refuted wrong: proposition equality, evidence counterexample, the two sides differ at (100): 200 and 102", "refuted sign: proposition equality, evidence counterexample, the two sides differ at (", "refuted plus_zero: proposition equality, evidence counterexample, the two sides differ at (-0): 0 and -0"]
+expect_output_not_contains = ["refuted add_zero", "refuted mul_one", "refuted combine", "refuted swap", "refuted minus_zero", "refuted times_one", "proved ", "ok ", "unchecked ", "FAIL "]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
@@ -164,6 +157,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "rules.pair_law_no_instance_says_the_body_reason"
+tier = "slow"
 desc = "`why_not` asked about a value of a type no instance of a two-parameter law can hold answers with the reason the *body* gave -- here the string value of `pair_target.cml`'s `greet`, whose `-` takes no string -- and not with how many type parameters the rule takes. The question gives one value, so the type tuples that could hold it are the pairs of the registered types with a `string` at either position, and the answer names the first of them that did not come about. Before this, the maker answered `it takes 2 type parameter(s), and it was asked for 1`, which says nothing about the law."
 kind = "behavior"
 case = "../../../cases/modules/rules/pair_target.cml"
@@ -198,24 +192,13 @@ timeout_ms = 40000
 
 [[tests]]
 name = "rules.every_verdict_line_wears_a_verdict_word"
-desc = "The check answers a verdict table, and every line of its rendering begins with one of the three verdict words -- `proved`, `refuted`, `sampled` -- and names what the verdict is about in a fixed column and what it rests on in another (the rule, 2, and on `verification-licence-to-precondition`, licence 2). A rule that needs no permission is a claim of bit-for-bit `equality`; a rule that asks for `reassociate` claims `real equality + IEEE on special values`; one that asks for `refine_accuracy` claims an `error bound`. Evidence is `samples <n>` where samples were compared, `counterexample` where a value is the witness, and `none` where nothing could be compared -- and in that last case the reason is written in its own column, so a `sampled` that sampled is never read as one that did not (licence 3, option A). The fourth word the check used to print is gone from the report, and no line of it says `proved`: with no solver in the build, comparing samples is all that happened."
+desc = "The check answers a verdict table, and every line of its rendering begins with one of the three verdict words -- `proved`, `refuted`, `sampled` -- and names what the verdict is about in a fixed column and what it rests on in another (the rule, 2, and on `verification-licence-to-precondition`, licence 2). A rule that needs no permission is a claim of bit-for-bit `equality`; a rule that asks for `reassociate` claims `real equality + IEEE on special values`; one that asks for `refine_accuracy` claims an `error bound`. Evidence is `samples <n>` where samples were compared, `counterexample` where a value is the witness, and `none` where nothing could be compared -- and in that last case the reason is written in its own column, so a `sampled` that sampled is never read as one that did not (licence 3, option A). The fourth word the check used to print is gone from the report, and no line of it says `proved`: with no solver in the build, comparing samples is all that happened. The report is a table of rows, not a string: each row carries its rule, its instance (a generic law's type tuple, empty otherwise), its verdict, its proposition and its evidence or reason, and the readers answer one column of one row at a time. The rendering and the columns are the same table read two ways: `check_text` is the rendering of the rows the readers answer. A row the report does not have is an error value, not an empty string (`check_rule(r, 5)` on a five-row report fails with `IndexError`)."
 kind = "behavior"
 case = "../../../cases/modules/rules/verify_report.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 0
-expect_stdout_contains = ["sampled holds: proposition equality, evidence samples 100", "refuted differ: proposition equality, evidence counterexample, the two sides differ at (", "sampled anywhere: proposition equality, evidence none, reason no numeric bound", "sampled fold: proposition real equality + IEEE on special values, evidence samples 100", "sampled near_zero: proposition error bound, evidence samples 100"]
+expect_stdout_contains = ["sampled holds: proposition equality, evidence samples 100", "refuted differ: proposition equality, evidence counterexample, the two sides differ at (", "sampled anywhere: proposition equality, evidence none, reason no numeric bound", "sampled fold: proposition real equality + IEEE on special values, evidence samples 100", "sampled near_zero: proposition error bound, evidence samples 100", "rows 5", "0 Verdict::Sampled Proposition::Equality samples 100 [  ]", "1 Verdict::Refuted Proposition::Equality counterexample [  ]", "2 Verdict::Sampled Proposition::Equality none [ no numeric bound ]", "3 Verdict::Sampled Proposition::RealEquality samples 100 [ fold ]", "4 Verdict::Sampled Proposition::ErrorBound samples 100 [  ]"]
 expect_output_not_contains = ["ok ", "unchecked ", "proved "]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 40000
-
-[[tests]]
-name = "rules.the_table_reads_column_by_column"
-desc = "The report is a table of rows, not a string: each row carries its rule, its instance (a generic law's type tuple, empty otherwise), its verdict, its proposition and its evidence or reason, and the readers answer one column of one row at a time. The rendering and the columns are the same table read two ways: `check_text` is the rendering of the rows the readers answer. A row the report does not have is an error value, not an empty string (`check_rule(r, 5)` on a five-row report fails with `IndexError`)."
-kind = "behavior"
-case = "../../../cases/modules/rules/verify_report.cml"
-args = ["${case}", "std::nvm"]
-expect_exit = 0
-expect_stdout_contains = ["rows 5","0 Verdict::Sampled Proposition::Equality samples 100 [  ]","1 Verdict::Refuted Proposition::Equality counterexample [  ]","2 Verdict::Sampled Proposition::Equality none [ no numeric bound ]","3 Verdict::Sampled Proposition::RealEquality samples 100 [ fold ]","4 Verdict::Sampled Proposition::ErrorBound samples 100 [  ]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 40000
 
@@ -232,50 +215,15 @@ timeout_ms = 30000
 
 [[tests]]
 name = "rules.the_translation_boundary_is_a_declared_table"
-desc = "The translation layer's coverage is a value, not a paragraph: `check_coverage_table` answers the widths it translates (`int`, `i32`), the widths the design lists beside them and it does not translate yet (`float`, `f32`, `bf16`, `f16` -- asked of the floating family, so the two reduced-precision widths are not silently left out), the twelve integer operators it translates, what integer division and remainder mean (the fault at a zero divisor is part of the term, design 1.8: the language has no undefined behaviour), what is beyond translation coverage, and that a rule's condition is not a premise yet (S4). Rewrite design 8.1 asks for the coverage set to be declared; a declaration that lives only in a design document drifts from the code, so this one is read out of the code and pinned line by line."
+desc = "The translation layer's coverage is a value, not a paragraph: `check_coverage_table` answers the widths it translates (`int`, `i32`), the widths the design lists beside them and it does not translate yet (`float`, `f32`, `bf16`, `f16` -- asked of the floating family, so the two reduced-precision widths are not silently left out), the twelve integer operators it translates, what integer division and remainder mean (the fault at a zero divisor is part of the term, design 1.8: the language has no undefined behaviour), what is beyond translation coverage, and that a rule's condition is not a premise yet (S4). Rewrite design 8.1 asks for the coverage set to be declared; a declaration that lives only in a design document drifts from the code, so this one is read out of the code and pinned line by line. A rule of the integer scalar fragment is translated into the proposition a decision procedure would be handed, and every one of its rows says so in the `coverage` column: `x + x => x * 2` at `int` is `integer scalar int: (x + x) = (x * 2)`, and `x + 0 => x` at `i32` is `integer scalar i32: (x + 0) = x`. The column is part of the row's fixed rendering too, so the text a reader reads and the column a tool reads are one answer. With no solver in the build every one of these rows is still `sampled` -- comparing ten samples is not establishing the proposition -- and the report of this case never says `proved`. A rule the layer cannot translate is refused rather than guessed at, and the reason names the class that stopped it. `x ^ 2 => x * x` is one integer equality in spirit and is refused by the operator the fragment does not carry, `:op/pow_l`, and the rule is refused by its operator before its operands are read. A floating rule is refused by its element type: `float` is `f64` here, declared in the coverage table and not translated yet, and it is the *parameter's* class that decides, so the answer does not depend on which operator happens to stand at the top of the side. Neither rule becomes `proved`, and neither is silently treated as an integer equality. Two things the library's own rules make visible. A generic law whose declaration carries a condition (`int_add_zero::<T>(x: T) when is_integer::<T>()`) is translated into its two sides with `, no premise yet` written after them: the condition is what makes the proposition conditional, and turning it into a premise is S4's work, not something this slice may assume away. The law has one row per instance, so the column says it twice -- at `int` and at `i32`. A tensor law is refused as a whole-tensor property (design 8.1's first class): `array_mul_one` multiplies a tensor by a scalar, and the layer says the property is over a whole tensor rather than pretending a scalar term for it. The floating family follows the same rule for all four of its widths, including the two the check cannot make a value for: `float`, `f32`, `bf16` and `f16` are each refused by their element type, on the row that also says no value could be drawn."
 kind = "behavior"
 case = "../../../cases/modules/rules/verify_translate.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 0
-expect_stdout_contains = ["the coverage of the integer scalar translation", "widths translated: int i32", "widths declared and not translated yet: float f32 bf16 f16 (the floating theory is S3)", "operators translated: :op/add_l :op/add_i :op/sub_l :op/sub_i :op/mul_l :op/mul_i :op/div_l :op/div_i :op/mod_l :op/mod_i :op/neg_l :op/neg_i", "division and remainder: translated, and the fault at a zero divisor is part of the term (the decision carries it)", "beyond translation coverage: a whole tensor, a width or an operator or a node kind not listed above", "a rule's condition: the sides are translated, and the condition is not a premise yet (S4)"]
+expect_stdout_contains = ["the coverage of the integer scalar translation", "widths translated: int i32", "widths declared and not translated yet: float f32 bf16 f16 (the floating theory is S3)", "operators translated: :op/add_l :op/add_i :op/sub_l :op/sub_i :op/mul_l :op/mul_i :op/div_l :op/div_i :op/mod_l :op/mod_i :op/neg_l :op/neg_i", "division and remainder: translated, and the fault at a zero divisor is part of the term (the decision carries it)", "beyond translation coverage: a whole tensor, a width or an operator or a node kind not listed above", "a rule's condition: the sides are translated, and the condition is not a premise yet (S4)", "sampled twice: proposition equality, evidence samples 10, fired 8 of 8, coverage integer scalar int: (x + x) = (x * 2)", "sampled plus_zero: proposition equality, evidence samples 10, fired 8 of 8, coverage integer scalar i32: (x + 0) = x", "rows 4", "0 integer scalar int: (x + x) = (x * 2)", "1 integer scalar i32: (x + 0) = x", "sampled squared: proposition equality, evidence samples 10, fired 8 of 8, coverage beyond translation coverage: the operator ':op/pow_l' is not translated", "sampled scaled: proposition equality, evidence samples 10, fired 8 of 8, coverage beyond translation coverage: the element type 'float' is not translated yet (the floating theory is S3)", "2 beyond translation coverage: the operator ':op/pow_l' is not translated", "3 beyond translation coverage: the element type 'float' is not translated yet (the floating theory is S3)", "0 integer scalar i32: (x + 0) = x, no premise yet", "1 integer scalar int: (x + 0) = x, no premise yet", "2 beyond translation coverage: the property is over a whole tensor", ", coverage integer scalar i32: (x + 0) = x, no premise yet", "0 beyond translation coverage: the element type 'f32' is not translated yet (the floating theory is S3)", "1 beyond translation coverage: the element type 'float' is not translated yet (the floating theory is S3)", "2 beyond translation coverage: the element type 'bf16' is not translated yet (the floating theory is S3)", "3 beyond translation coverage: the element type 'f16' is not translated yet (the floating theory is S3)"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 40000
-
-[[tests]]
-name = "rules.an_integer_rule_is_translated_to_a_proposition"
-desc = "A rule of the integer scalar fragment is translated into the proposition a decision procedure would be handed, and every one of its rows says so in the `coverage` column: `x + x => x * 2` at `int` is `integer scalar int: (x + x) = (x * 2)`, and `x + 0 => x` at `i32` is `integer scalar i32: (x + 0) = x`. The column is part of the row's fixed rendering too, so the text a reader reads and the column a tool reads are one answer. With no solver in the build every one of these rows is still `sampled` -- comparing ten samples is not establishing the proposition -- and the report of this case never says `proved`."
-kind = "behavior"
-case = "../../../cases/modules/rules/verify_translate.cml"
-args = ["${case}", "std::nvm"]
-expect_exit = 0
-expect_stdout_contains = ["sampled twice: proposition equality, evidence samples 10, fired 8 of 8, coverage integer scalar int: (x + x) = (x * 2)", "sampled plus_zero: proposition equality, evidence samples 10, fired 8 of 8, coverage integer scalar i32: (x + 0) = x", "rows 4", "0 integer scalar int: (x + x) = (x * 2)", "1 integer scalar i32: (x + 0) = x"]
 expect_output_not_contains = ["proved "]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 40000
-
-[[tests]]
-name = "rules.a_rule_outside_the_fragment_is_refused_with_its_reason"
-desc = "A rule the layer cannot translate is refused rather than guessed at, and the reason names the class that stopped it. `x ^ 2 => x * x` is one integer equality in spirit and is refused by the operator the fragment does not carry, `:op/pow_l`, and the rule is refused by its operator before its operands are read. A floating rule is refused by its element type: `float` is `f64` here, declared in the coverage table and not translated yet, and it is the *parameter's* class that decides, so the answer does not depend on which operator happens to stand at the top of the side. Neither rule becomes `proved`, and neither is silently treated as an integer equality."
-kind = "behavior"
-case = "../../../cases/modules/rules/verify_translate.cml"
-args = ["${case}", "std::nvm"]
-expect_exit = 0
-expect_stdout_contains = ["sampled squared: proposition equality, evidence samples 10, fired 8 of 8, coverage beyond translation coverage: the operator ':op/pow_l' is not translated", "sampled scaled: proposition equality, evidence samples 10, fired 8 of 8, coverage beyond translation coverage: the element type 'float' is not translated yet (the floating theory is S3)", "2 beyond translation coverage: the operator ':op/pow_l' is not translated", "3 beyond translation coverage: the element type 'float' is not translated yet (the floating theory is S3)"]
-expect_output_not_contains = ["proved "]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 40000
-
-[[tests]]
-name = "rules.a_library_law_says_no_premise_yet_and_a_tensor_law_is_out_of_coverage"
-desc = "Two things the library's own rules make visible. A generic law whose declaration carries a condition (`int_add_zero::<T>(x: T) when is_integer::<T>()`) is translated into its two sides with `, no premise yet` written after them: the condition is what makes the proposition conditional, and turning it into a premise is S4's work, not something this slice may assume away. The law has one row per instance, so the column says it twice -- at `int` and at `i32`. A tensor law is refused as a whole-tensor property (design 8.1's first class): `array_mul_one` multiplies a tensor by a scalar, and the layer says the property is over a whole tensor rather than pretending a scalar term for it. The floating family follows the same rule for all four of its widths, including the two the check cannot make a value for: `float`, `f32`, `bf16` and `f16` are each refused by their element type, on the row that also says no value could be drawn."
-kind = "behavior"
-case = "../../../cases/modules/rules/verify_translate.cml"
-args = ["${case}", "std::nvm"]
-expect_exit = 0
-expect_stdout_contains = ["0 integer scalar i32: (x + 0) = x, no premise yet", "1 integer scalar int: (x + 0) = x, no premise yet", "2 beyond translation coverage: the property is over a whole tensor", ", coverage integer scalar i32: (x + 0) = x, no premise yet", "rows 4", "0 beyond translation coverage: the element type 'f32' is not translated yet (the floating theory is S3)", "1 beyond translation coverage: the element type 'float' is not translated yet (the floating theory is S3)", "2 beyond translation coverage: the element type 'bf16' is not translated yet (the floating theory is S3)", "3 beyond translation coverage: the element type 'f16' is not translated yet (the floating theory is S3)"]
-expect_output_not_contains = ["proved "]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 40000
 
 [[tests]]
 name = "rules.float_permissions_gate_the_laws"
@@ -302,6 +250,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "rules.library_simplify"
+tier = "slow"
 desc = "rules::simplify, the library pass, folds x*3 + x*5 and ((x+0)*3)*2 as std::cxx::algebra does, and the program prints what it printed."
 kind = "behavior"
 case = "../../../cases/modules/rules/target.cml"
@@ -312,6 +261,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "rules.library_saturate_all"
+tier = "slow"
 desc = "rules::saturate_all saturates with every rule of the library, the rearranging ones included, and extracts the smallest writing: the same operators."
 kind = "behavior"
 case = "../../../cases/modules/rules/target.cml"
@@ -332,6 +282,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "rules.multiset_folds_constants_written_apart"
+tier = "slow"
 desc = "The same read for a law over two constants: `(x + c1) + c2` folds the sum written with the constants apart from the variable and with the variable between them, since the order of a commutative sum is the matcher's business, not the law's. A three-term sum of one variable and two constants is reachable by exchanging operands alone (the variable is always next to a constant), so this guard pins the outcome of all three writings, and the guard that carries the rest of a sum is the one that needs the association read."
 kind = "behavior"
 case = "../../../cases/modules/rules/multiset_target.cml"
@@ -352,6 +303,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "rules.multiset_keeps_a_term_no_law_names"
+tier = "slow"
 desc = "The read is complete or it is not a match: the coefficient law without a parameter for the rest of the sum leaves `a*3 + z + a*5` alone, since `z` is a term of the chain that no pattern names and dropping it would change the value. A multiset match that cannot cover the whole chain is refused."
 kind = "behavior"
 case = "../../../cases/modules/rules/multiset_target.cml"
@@ -362,6 +314,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "rules.multiset_leaves_a_float_chain_alone"
+tier = "slow"
 desc = "The read follows the operator's declaration: a float sum is commutative and not exactly associative, so no law may read `a*3.0 + z + a*5.0` as one chain of three terms -- the same coefficient law with a rest parameter fires on the int shapes and leaves the float one at two products. The float neutral law still reads each written `x + -0.0` where the program wrote it."
 kind = "behavior"
 case = "../../../cases/modules/rules/multiset_target.cml"
@@ -372,6 +325,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "rules.multiset_keeps_the_effect_a_dropped_factor_runs"
+tier = "slow"
 desc = "A rewrite keeps every effect the program runs (design principles 9.7): `x * 0 => 0` fires on `a * 0` and not on `effectful(a) * 0`, whose other factor runs a call that prints. The counts show the product that stayed, and the program prints the call."
 kind = "behavior"
 case = "../../../cases/modules/rules/multiset_target.cml"
@@ -382,6 +336,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "rules.store_merges_the_writings_of_one_chain"
+tier = "slow"
 desc = "The canonical form is also the store's key: with no rule at all, saturation and extraction already leave one addition for `(a + b) + (b + a)` and one chain for `((a + b) + c) + (a + (b + c))`, because the same-operator terms of an exactly associative chain are one multiset. The same two writings over floats stay apart, where only the exchange of two terms is exact."
 kind = "behavior"
 case = "../../../cases/modules/rules/multiset_target.cml"
@@ -433,6 +388,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "rules.when_in_saturation"
+tier = "slow"
 desc = "saturate applies a rule with a condition to the writings whose match passes it, and the extraction brings the program back to one writing: the same values as the greedy rewrite."
 kind = "behavior"
 case = "../../../cases/modules/rules/when_target.cml"
@@ -740,6 +696,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "rules.typed_laws_keep_the_answer"
+tier = "slow"
 desc = "The typed laws change the writings, not the answers: the target prints the same nine lines before and after `rules::simplify`, on the interpreter, the byte-code VM and the parallel scheduler. The values include INT_MIN through the neutral and negation laws, the wrapping combines and folds, a NaN and an infinity as inputs to the guard-rejected laws, and a subnormal double that the exact-doubling guard rejects."
 kind = "behavior"
 case = "../../../cases/modules/rules/typed_target.cml"
@@ -752,6 +709,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "rules.typed_library_also_covers_int64"
+tier = "slow"
 desc = "`rules::simplify` is the whole library, so on the same four-type target it rewrites all four combines, including the `int` and `float` ones; the typed passes above then show that the new laws are the missing element types, not a replacement."
 kind = "behavior"
 case = "../../../cases/modules/rules/typed_cross.cml"
@@ -897,6 +855,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "rules.tensor_saturation_keeps_values"
+tier = "slow"
 desc = "The tensor saturation (both ways, including the i64 distribution over tensor add) rewrites the same program to writings that still compute the values of the program as written: the point of a two-way law is that either direction is the same value."
 kind = "behavior"
 case = "../../../cases/modules/rules/tensor_target.cml"
@@ -930,6 +889,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "rules.strict_saturation_runs"
+tier = "slow"
 desc = "The strict saturation, the two-way pass with the same policy parameter, runs and preserves the values of the program."
 kind = "behavior"
 case = "../../../cases/modules/rules/strict_target.cml"
@@ -995,6 +955,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "rules.seq_reverse_order"
+tier = "slow"
 desc = "The same two stages in the other order: bump_ten matches nothing (its own probe round), bump_one applies once, so the count is 1 and the result is 6. seq did not reorder the stages to find a match."
 kind = "behavior"
 case = "../../../cases/modules/rules/schedule_target.cml"
@@ -1006,6 +967,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "rules.first_takes_the_first_stage_that_rewrites"
+tier = "slow"
 desc = "first tries the stages in the written order and stops at the first that rewrites: with [int_add_zero, bump_one] the zero law wins (order(5) is 5), with the two stages swapped bump_one wins (6). Both are 1 rewrite; the difference is the choice, not the count."
 kind = "behavior"
 case = "../../../cases/modules/rules/schedule_target.cml"
@@ -1017,6 +979,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "rules.first_choice_order"
+tier = "slow"
 desc = "The choice with the stages swapped: the bump rule is stage 0, so it rewrites and the zero law is not tried; the result is 6."
 kind = "behavior"
 case = "../../../cases/modules/rules/schedule_target.cml"
@@ -1028,6 +991,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "rules.repeat_counts_rounds"
+tier = "slow"
 desc = "repeat applies one round at a time, so a rule that matches again every round fires exactly once per round: the step rule on x+0 for 5 rounds gives x+5 with rewrites=5 and rounds=5. An engine loop hidden inside repeat (or a round applied twice) would show a different count."
 kind = "behavior"
 case = "../../../cases/modules/rules/schedule_target.cml"
@@ -1039,6 +1003,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "rules.repeat_honours_the_budget"
+tier = "slow"
 desc = "repeat with a budget of 2 makes 2 rounds and 2 rewrites (x+2, prints 7): the budget is rounds, not calls of a pass that would run to a fixpoint."
 kind = "behavior"
 case = "../../../cases/modules/rules/schedule_target.cml"
@@ -1050,6 +1015,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "rules.alternate_alternates_rounds"
+tier = "slow"
 desc = "alternate runs one round of each stage per pair, a then b, so three pairs of step (+1) and step_ten (+10) give +33 with rewrites=6 and rounds=6: a pairwise schedule, not one stage to a fixpoint before the other."
 kind = "behavior"
 case = "../../../cases/modules/rules/schedule_target.cml"
@@ -1061,6 +1027,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "rules.until_reads_the_predicate_before_a_round"
+tier = "slow"
 desc = "until reads its predicate before each round: a predicate that is already true stops the schedule before the first round, so the program is unchanged (5), rewrites=0 and rounds=0. A scheduler that applied one round before checking would print 6 and rewrites=1."
 kind = "behavior"
 case = "../../../cases/modules/rules/schedule_target.cml"
@@ -1072,6 +1039,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "rules.until_honours_the_budget"
+tier = "slow"
 desc = "until with a predicate that never holds and a budget of 2 makes two rounds (rewrites=2, x+2, prints 7)."
 kind = "behavior"
 case = "../../../cases/modules/rules/schedule_target.cml"
@@ -1083,6 +1051,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "rules.a_rule_set_that_must_not_fire"
+tier = "slow"
 desc = "A rule set whose rules match nothing (the product-by-zero law on a program with no product) applies 0 rewrites, makes the one probe round that proves the fixpoint, and leaves the program as it was (5). The count is pinned so a scheduler cannot claim a rewrite it did not make."
 kind = "behavior"
 case = "../../../cases/modules/rules/schedule_target.cml"
@@ -1094,6 +1063,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "rules.untypeable_pattern_is_refused"
+tier = "slow"
 desc = "A rule whose left side calls a user function cannot be a pattern: the application refuses it with the error value RuleInvalid, naming the rule and the term, and the program does not run. This is the refusal, not a crash and not a silent skip."
 kind = "negative"
 case = "../../../cases/modules/rules/schedule_target.cml"
@@ -1198,6 +1168,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "rules.explain_says_nothing_matched"
+tier = "slow"
 desc = "A rule set that matches nothing: the record says in words that no rewrite matched and the program is unchanged, instead of printing an empty step table. The run still counts one round, the round that proved the fixpoint."
 kind = "behavior"
 case = "../../../cases/modules/rules/explain_target.cml"
@@ -1210,6 +1181,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "rules.explain_refuses_a_run_without_attribution"
+tier = "slow"
 desc = "The record is optional: a run made without `explain: true` pays nothing and keeps nothing, so `explain_all` refuses it with `NoAttribution` and the name of the parameter that would have recorded it, rather than answering with an empty log."
 kind = "negative"
 case = "../../../cases/modules/rules/explain_target.cml"
@@ -1223,6 +1195,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "rules.explain_chains_forward"
+tier = "slow"
 desc = "The record answers how supplied rules connected these two values: `explain(r, a, b)` prints the shortest chain between the addition the input had and the addition that replaced it, one step with its rule, round and graph, and nothing else of the record."
 kind = "behavior"
 case = "../../../cases/modules/rules/explain_target.cml"
@@ -1235,6 +1208,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "rules.explain_chain_through_a_rewritten_value"
+tier = "slow"
 desc = "`x + 0` became `x + 1` and then `x + 2`: the chain between the input addition and the final one has two steps and names the intermediate `%4`, a value the final program no longer has. A chain that skipped it would not be a chain, and a chain that stopped at the first step would not connect the two values."
 kind = "behavior"
 case = "../../../cases/modules/rules/explain_target.cml"
@@ -1257,6 +1231,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "rules.explain_chain_reads_backwards"
+tier = "slow"
 desc = "The same pair asked from the final value to the input one: each step is read against its direction and marked `(backwards)`, and the chain still names both rewrites, in reverse order of the schedule. Reading a chain backwards must not invent a rewrite that never happened in that direction."
 kind = "behavior"
 case = "../../../cases/modules/rules/explain_target.cml"
@@ -1277,6 +1252,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "rules.explain_refuses_unconnected_values"
+tier = "slow"
 desc = "A value no rewrite made (the parameter of `f`) and the addition a rewrite produced: no chain connects them, and `explain` refuses it with `NoChain` and says what it looked for, rather than printing an empty chain that would read as `equal`."
 kind = "behavior"
 case = "../../../cases/modules/rules/explain_target.cml"
@@ -1290,6 +1266,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "rules.why_not_names_the_operator_mismatch"
+tier = "slow"
 desc = "`why_not` answers the other question 8.7 names: why a rule did not fire at a value. `mul_zero` at an addition: the pattern writes `:op/mul_l` where the value is `:op/add_l`, and the answer names both."
 kind = "behavior"
 case = "../../../cases/modules/rules/explain_target.cml"
@@ -1301,6 +1278,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "rules.why_not_names_the_false_condition"
+tier = "slow"
 desc = "`add_zero_when` matches the addition `x + 0` and its condition is false: the answer says the left side matched, names the values it bound, and says the condition is false. It must not stop at `the pattern does not match`, which would be wrong."
 kind = "behavior"
 case = "../../../cases/modules/rules/explain_target.cml"
@@ -1312,6 +1290,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "rules.why_not_reports_the_rule_that_fired"
+tier = "slow"
 desc = "At a value the rule did make, `why_not` does not answer `no chain`: it says the rule fired, in which round, in which graph, and from which value, so a user asking the wrong rule at the right value gets a correction rather than a silence."
 kind = "behavior"
 case = "../../../cases/modules/rules/explain_target.cml"
@@ -1518,6 +1497,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "rules.generic_law_instance_is_read_out_for_another_law"
+tier = "slow"
 desc = "The same read-out from the other side: at the float value the float law rewrote, `why_not` for the integer law names the instance that did fire there, `add_minus_zero<float>`. The two laws are separate rules with separate instances, and the answer to a question about one of them names the other rather than staying silent."
 kind = "behavior"
 case = "../../../cases/modules/rules/generic_target.cml"
@@ -1529,6 +1509,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "rules.generic_law_no_instance_is_said_by_why_not"
+tier = "slow"
 desc = "A type the law cannot be written for costs nothing but a remembered attempt: the string value of `generic_target.cml`'s `greet` is not an operator the integer pattern has, the failed instantiation reports nothing where it happens (the run ends at exit 0 with its program intact), and `why_not` repeats the verdict the body gave -- not a phrase the maker guessed about it ."
 kind = "behavior"
 case = "../../../cases/modules/rules/generic_target.cml"
@@ -1540,6 +1521,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "rules.generic_literal_is_instantiated_for_the_type_that_holds_it"
+tier = "slow"
 desc = "A literal inside a generic rule's body takes its type where the body is instantiated, so `cancel_wide_addend` -- the wide addend cancels, asked of every integer type -- is a rule for the `int` sites of `generic_target.cml` and has no instance for the `i32` one. The proof of the run names the instance the `int` site was rewritten by (`cancel_wide_addend<int>`), and nothing of the attempt that the narrow type cannot have reaches the program: the run ends at exit 0 and the program still prints what it printed."
 kind = "behavior"
 case = "../../../cases/modules/rules/generic_target.cml"
@@ -1552,6 +1534,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "rules.generic_literal_refusal_is_what_why_not_repeats"
+tier = "slow"
 desc = "The reason a generic rule has no instance is the verdict the body gave, not a phrase the maker guessed: `i32` satisfies `is_integer` and has `+` and `-`, so the pattern is writable there -- what is not is the literal `3000000000`, which the body refuses where it is instantiated. The refusal reports nothing where it happens (the run ends at exit 0 with its program intact) and `why_not` repeats it ."
 kind = "behavior"
 case = "../../../cases/modules/rules/generic_target.cml"

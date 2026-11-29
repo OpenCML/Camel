@@ -83,6 +83,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "callee_arity.devirtualize_refused"
+tier = "slow"
 desc = "The retarget and then std::cxx::devirtualize: the pass rewrites the CALL into a direct call of the function the value is, and the commit refuses it -- 17_graph_rewrite_api_contracts 4 rule 7 (a FUNC's arguments equal the callee's ports) -- naming the callee and both counts. Refused, which is the reading this case pins; the reason is the commit's, not a diagnostic of the pass."
 kind = "behavior"
 case = "../../../cases/opt/devirtualize/recallee_arity.cml"

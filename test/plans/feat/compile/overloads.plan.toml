@@ -58,6 +58,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "overloads.jit"
+tier = "slow"
 desc = "Functions of one name with different parameter types are overloads, chosen by the argument types; the second used to be built into the graph of the first (jit)"
 kind = "behavior"
 case = "../../../cases/compile/overloads/overloads.cml"
@@ -84,6 +85,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "overloads.prl"
+tier = "slow"
 desc = "Functions of one name with different parameter types are overloads, chosen by the argument types; the second used to be built into the graph of the first (prl)"
 kind = "behavior"
 case = "../../../cases/compile/overloads/overloads.cml"

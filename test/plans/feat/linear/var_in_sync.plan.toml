@@ -37,6 +37,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_between_statements.fvm"
+tier = "slow"
 desc = "A var declared and read in a sync body is not a statement of the chain: the println statements around it all run, in written order (one before, after and between reads and writes, three in a row, a nested sync block, a read nothing uses). Pipeline: fvm."
 kind = "behavior"
 case = "../../../cases/linear/runtime/var_between_statements.cml"
@@ -53,6 +54,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_between_statements.jit"
+tier = "slow"
 desc = "A var declared and read in a sync body is not a statement of the chain: the println statements around it all run, in written order (one before, after and between reads and writes, three in a row, a nested sync block, a read nothing uses). Pipeline: jit."
 kind = "behavior"
 case = "../../../cases/linear/runtime/var_between_statements.cml"
@@ -69,6 +71,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_between_statements.opt"
+tier = "slow"
 desc = "A var declared and read in a sync body is not a statement of the chain: the println statements around it all run, in written order (one before, after and between reads and writes, three in a row, a nested sync block, a read nothing uses). Pipeline: opt."
 kind = "behavior"
 case = "../../../cases/linear/runtime/var_between_statements.cml"
@@ -85,6 +88,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "var_between_statements.opt_jit"
+tier = "slow"
 desc = "A var declared and read in a sync body is not a statement of the chain: the println statements around it all run, in written order (one before, after and between reads and writes, three in a row, a nested sync block, a read nothing uses). Pipeline: opt_jit."
 kind = "behavior"
 case = "../../../cases/linear/runtime/var_between_statements.cml"
@@ -124,6 +128,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "partial_application_written_var.fvm"
+tier = "slow"
 desc = "The partial application of a sync function that writes a module-level var, on the bytecode VM: the value, the version the caller reads and the fact that the body ran once. Pipeline: fvm."
 kind = "behavior"
 case = "../../../cases/linear/runtime/partial_application_written_var.cml"
@@ -136,6 +141,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "partial_application_written_var.jit"
+tier = "slow"
 desc = "The partial application of a sync function that writes a module-level var, with the JIT-enabled VM: the value, the version the caller reads and the fact that the body ran once. Pipeline: jit."
 kind = "behavior"
 case = "../../../cases/linear/runtime/partial_application_written_var.cml"
@@ -148,6 +154,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "partial_application_written_var.prl"
+tier = "slow"
 desc = "The partial application of a sync function that writes a module-level var, on the task scheduler: the value, the version the caller reads and the fact that the body ran once. Pipeline: prl."
 kind = "behavior"
 case = "../../../cases/linear/runtime/partial_application_written_var.cml"
@@ -160,6 +167,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "partial_application_written_var.opt"
+tier = "slow"
 desc = "The partial application of a sync function that writes a module-level var, after the optimizer: std::cxx::specialize binds the with parameter and rewrites the call, and it used to leave the callee's type stating that parameter -- the call's value lost the version, and the four schedulers segfaulted after the body printed its line. Pipeline: opt."
 kind = "behavior"
 case = "../../../cases/linear/runtime/partial_application_written_var.cml"
@@ -172,6 +180,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "partial_application_written_var.opt_specialize"
+tier = "slow"
 desc = "The same call after the one pass that broke it, alone: std::cxx::specialize binds the declared with parameter away, and the node VM then reads the version the call hands on -- the value, that version and the single run of the body. Pipeline: opt_specialize."
 kind = "behavior"
 case = "../../../cases/linear/runtime/partial_application_written_var.cml"

@@ -165,6 +165,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "divide_by_zero_hot.jit"
+tier = "slow"
 desc = "Division by zero in a function made of arithmetic and self-recursion, already run once (what the JIT compiles after std::cxx::inline): the located DivisionByZero of the interpreters, not SIGFPE (jit)."
 kind = "negative"
 case = "../../../cases/linear/faults/divide_by_zero_hot.cml"
@@ -181,6 +182,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "modulo_by_zero.jit"
+tier = "slow"
 desc = "Modulo by zero is DivisionByZero at the operator (it used to be the catch-all RuntimeError), the same position on every back end (jit)."
 kind = "negative"
 case = "../../../cases/linear/faults/modulo_by_zero.cml"
@@ -197,6 +199,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "array_index_out_of_range.jit"
+tier = "slow"
 desc = "An array index past the end is IndexOutOfRange at the bracket, with the index and the length; it used to be the catch-all RuntimeError at the start of the function (jit)."
 kind = "negative"
 case = "../../../cases/linear/faults/array_index_out_of_range.cml"
@@ -213,6 +216,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "array_index_negative.jit"
+tier = "slow"
 desc = "A negative array index is IndexOutOfRange with the index as written (jit)."
 kind = "negative"
 case = "../../../cases/linear/faults/array_index_negative.cml"
@@ -229,6 +233,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "divide_by_zero.inline_jit"
+tier = "slow"
 desc = "Division by zero is DivisionByZero at the division expression, the same position on every back end (inline_jit)."
 kind = "negative"
 case = "../../../cases/linear/runtime/divide_by_zero.cml"
@@ -245,6 +250,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "divide_by_zero_hot.inline_jit"
+tier = "slow"
 desc = "Division by zero in a function made of arithmetic and self-recursion, already run once (what the JIT compiles after std::cxx::inline): the located DivisionByZero of the interpreters, not SIGFPE (inline_jit)."
 kind = "negative"
 case = "../../../cases/linear/faults/divide_by_zero_hot.cml"
@@ -261,6 +267,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "modulo_by_zero.inline_jit"
+tier = "slow"
 desc = "Modulo by zero is DivisionByZero at the operator (it used to be the catch-all RuntimeError), the same position on every back end (inline_jit)."
 kind = "negative"
 case = "../../../cases/linear/faults/modulo_by_zero.cml"
@@ -277,6 +284,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "array_index_out_of_range.inline_jit"
+tier = "slow"
 desc = "An array index past the end is IndexOutOfRange at the bracket, with the index and the length; it used to be the catch-all RuntimeError at the start of the function (inline_jit)."
 kind = "negative"
 case = "../../../cases/linear/faults/array_index_out_of_range.cml"
@@ -293,6 +301,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "array_index_negative.inline_jit"
+tier = "slow"
 desc = "A negative array index is IndexOutOfRange with the index as written (inline_jit)."
 kind = "negative"
 case = "../../../cases/linear/faults/array_index_negative.cml"
@@ -309,6 +318,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "divide_by_zero.prl"
+tier = "slow"
 desc = "Division by zero is DivisionByZero at the division expression, the same position on every back end (prl)."
 kind = "negative"
 case = "../../../cases/linear/runtime/divide_by_zero.cml"
@@ -325,6 +335,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "divide_by_zero_hot.prl"
+tier = "slow"
 desc = "Division by zero in a function made of arithmetic and self-recursion, already run once (what the JIT compiles after std::cxx::inline): the located DivisionByZero of the interpreters, not SIGFPE (prl)."
 kind = "negative"
 case = "../../../cases/linear/faults/divide_by_zero_hot.cml"
@@ -341,6 +352,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "modulo_by_zero.prl"
+tier = "slow"
 desc = "Modulo by zero is DivisionByZero at the operator (it used to be the catch-all RuntimeError), the same position on every back end (prl)."
 kind = "negative"
 case = "../../../cases/linear/faults/modulo_by_zero.cml"
@@ -357,6 +369,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "array_index_out_of_range.prl"
+tier = "slow"
 desc = "An array index past the end is IndexOutOfRange at the bracket, with the index and the length; it used to be the catch-all RuntimeError at the start of the function (prl)."
 kind = "negative"
 case = "../../../cases/linear/faults/array_index_out_of_range.cml"
@@ -373,6 +386,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "array_index_negative.prl"
+tier = "slow"
 desc = "A negative array index is IndexOutOfRange with the index as written (prl)."
 kind = "negative"
 case = "../../../cases/linear/faults/array_index_negative.cml"
@@ -389,6 +403,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "divide_by_zero.tf"
+tier = "slow"
 desc = "Division by zero is DivisionByZero at the division expression, the same position on every back end (tf)."
 kind = "negative"
 case = "../../../cases/linear/runtime/divide_by_zero.cml"
@@ -405,6 +420,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "divide_by_zero_hot.tf"
+tier = "slow"
 desc = "Division by zero in a function made of arithmetic and self-recursion, already run once (what the JIT compiles after std::cxx::inline): the located DivisionByZero of the interpreters, not SIGFPE (tf)."
 kind = "negative"
 case = "../../../cases/linear/faults/divide_by_zero_hot.cml"
@@ -421,6 +437,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "modulo_by_zero.tf"
+tier = "slow"
 desc = "Modulo by zero is DivisionByZero at the operator (it used to be the catch-all RuntimeError), the same position on every back end (tf)."
 kind = "negative"
 case = "../../../cases/linear/faults/modulo_by_zero.cml"
@@ -437,6 +454,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "array_index_out_of_range.tf"
+tier = "slow"
 desc = "An array index past the end is IndexOutOfRange at the bracket, with the index and the length; it used to be the catch-all RuntimeError at the start of the function (tf)."
 kind = "negative"
 case = "../../../cases/linear/faults/array_index_out_of_range.cml"
@@ -453,6 +471,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "array_index_negative.tf"
+tier = "slow"
 desc = "A negative array index is IndexOutOfRange with the index as written (tf)."
 kind = "negative"
 case = "../../../cases/linear/faults/array_index_negative.cml"
@@ -501,6 +520,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "float_divide_by_zero_hot.prl"
+tier = "slow"
 desc = "Float division by zero in a function the JIT compiles after std::cxx::inline, already run once: the located DivisionByZero at the division on every back end, not inf (prl)."
 kind = "negative"
 case = "../../../cases/linear/faults/float_divide_by_zero_hot.cml"
@@ -517,6 +537,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "float_divide_by_zero_hot.inline_fvm"
+tier = "slow"
 desc = "Float division by zero in a function the JIT compiles after std::cxx::inline, already run once: the located DivisionByZero at the division on every back end, not inf (inline_fvm)."
 kind = "negative"
 case = "../../../cases/linear/faults/float_divide_by_zero_hot.cml"
@@ -533,6 +554,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "float_divide_by_zero_hot.inline_jit"
+tier = "slow"
 desc = "Float division by zero in a function the JIT compiles after std::cxx::inline, already run once: the located DivisionByZero at the division on every back end, not inf (inline_jit)."
 kind = "negative"
 case = "../../../cases/linear/faults/float_divide_by_zero_hot.cml"
@@ -573,6 +595,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "divide_min_by_minus_one.prl"
+tier = "slow"
 desc = "The smallest integer divided by -1 is itself (wraparound) and its remainder 0 on every back end; the machine division traps on it (prl)."
 kind = "behavior"
 case = "../../../cases/linear/faults/divide_min_by_minus_one.cml"
@@ -585,6 +608,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "divide_min_by_minus_one.inline_fvm"
+tier = "slow"
 desc = "The smallest integer divided by -1 is itself (wraparound) and its remainder 0 on every back end; the machine division traps on it (inline_fvm)."
 kind = "behavior"
 case = "../../../cases/linear/faults/divide_min_by_minus_one.cml"
@@ -597,6 +621,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "divide_min_by_minus_one.inline_jit"
+tier = "slow"
 desc = "The smallest integer divided by -1 is itself (wraparound) and its remainder 0 on every back end; the machine division traps on it (inline_jit)."
 kind = "behavior"
 case = "../../../cases/linear/faults/divide_min_by_minus_one.cml"
@@ -641,6 +666,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "recursion_depth_hot.inline_jit"
+tier = "slow"
 desc = "A recursion one call deeper than the default limit of 1000, in a function the JIT compiles after std::cxx::inline: MaxRecursionDepthExceeded at the call that goes too deep, at the same call as the bytecode VM, not a stack overflow; a tail recursion of a million calls passes (inline_jit)."
 kind = "negative"
 case = "../../../cases/linear/faults/recursion_depth_hot.cml"
@@ -659,6 +685,7 @@ timeout_ms = 8000
 # (x86-64; elsewhere std::jit runs the bytecode interpreter, see test/tools/have-native-jit.mjs).
 [[tests]]
 name = "divide_by_zero_hot.inline_jit.compiled"
+tier = "slow"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 desc = "The function with the variable divisor is compiled by the JIT after std::cxx::inline (the -vv log names it) for its run with a nonzero divisor."
 kind = "behavior"
@@ -673,6 +700,7 @@ timeout_ms = 8000
 # (x86-64; elsewhere std::jit runs the bytecode interpreter, see test/tools/have-native-jit.mjs).
 [[tests]]
 name = "recursion_depth_hot.inline_jit.compiled"
+tier = "slow"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 desc = "The three recursive functions are compiled by the JIT after std::cxx::inline (the -vv log names them)."
 kind = "behavior"

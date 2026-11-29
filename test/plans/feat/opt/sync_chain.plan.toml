@@ -35,10 +35,12 @@ args = ["${case}", "std::opt", "${backend}"]
 
 [[tests]]
 name = "static_tuple_indices.opt_twice"
+tier = "slow"
 desc = "The same graph through the pass twice: the second round finds no fork to resolve, because the first left none."
 args = ["${case}", "std::opt", "std::opt", "${backend}"]
 
 [[tests]]
 name = "static_tuple_indices.opt_inline"
+tier = "slow"
 desc = "`std::cxx::inline` alone splices the same bodies and reaches the same refusal."
 args = ["${case}", "std::cxx::inline", "${backend}"]

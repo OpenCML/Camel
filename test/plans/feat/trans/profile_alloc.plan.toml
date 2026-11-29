@@ -32,6 +32,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "profile.off_by_default"
+tier = "slow"
 desc = "without the pass, and with `std::profile report=false hints=false`, stdout is byte-identical: the allocation instrument is off by default and the program's own output is unchanged."
 kind = "behavior"
 tool = "python"

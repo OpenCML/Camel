@@ -104,6 +104,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "map_basic.inline_fvm"
+tier = "slow"
 desc = "The output of `map_basic.cml` is unchanged through `std::cxx::inline std::fvm`: the operators over collections are pure operators to the passes."
 kind = "snapshot"
 snapshot_stream = "stdout"
@@ -117,6 +118,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "map_basic.macro_opt_fvm"
+tier = "slow"
 desc = "The output of `map_basic.cml` is unchanged through `std::macro std::opt std::fvm`: the operators over collections are pure operators to the passes."
 kind = "snapshot"
 snapshot_stream = "stdout"
@@ -130,6 +132,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "map_basic.inline_opt_jit"
+tier = "slow"
 desc = "The output of `map_basic.cml` is unchanged through `std::cxx::inline std::opt std::jit`: the operators over collections are pure operators to the passes."
 kind = "snapshot"
 snapshot_stream = "stdout"
@@ -143,6 +146,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "map_basic.fold_cse_dce"
+tier = "slow"
 desc = "The output of `map_basic.cml` is unchanged through `std::cxx::fold std::cxx::cse std::cxx::dce std::nvm`: the operators over collections are pure operators to the passes."
 kind = "snapshot"
 snapshot_stream = "stdout"
@@ -156,6 +160,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "map_basic.simplify_prl"
+tier = "slow"
 desc = "The output of `map_basic.cml` is unchanged through `std::opt std::prl`: the operators over collections are pure operators to the passes."
 kind = "snapshot"
 snapshot_stream = "stdout"
@@ -182,6 +187,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "set_basic.inline_fvm"
+tier = "slow"
 desc = "The output of `set_basic.cml` is unchanged through `std::cxx::inline std::fvm`: the operators over collections are pure operators to the passes."
 kind = "snapshot"
 snapshot_stream = "stdout"
@@ -195,6 +201,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "set_basic.macro_opt_fvm"
+tier = "slow"
 desc = "The output of `set_basic.cml` is unchanged through `std::macro std::opt std::fvm`: the operators over collections are pure operators to the passes."
 kind = "snapshot"
 snapshot_stream = "stdout"
@@ -208,6 +215,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "set_basic.inline_opt_jit"
+tier = "slow"
 desc = "The output of `set_basic.cml` is unchanged through `std::cxx::inline std::opt std::jit`: the operators over collections are pure operators to the passes."
 kind = "snapshot"
 snapshot_stream = "stdout"
@@ -221,6 +229,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "set_basic.fold_cse_dce"
+tier = "slow"
 desc = "The output of `set_basic.cml` is unchanged through `std::cxx::fold std::cxx::cse std::cxx::dce std::nvm`: the operators over collections are pure operators to the passes."
 kind = "snapshot"
 snapshot_stream = "stdout"
@@ -234,6 +243,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "set_basic.simplify_prl"
+tier = "slow"
 desc = "The output of `set_basic.cml` is unchanged through `std::opt std::prl`: the operators over collections are pure operators to the passes."
 kind = "snapshot"
 snapshot_stream = "stdout"
@@ -260,6 +270,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "generics.inline_fvm"
+tier = "slow"
 desc = "The output of `generics.cml` is unchanged through `std::cxx::inline std::fvm`: the operators over collections are pure operators to the passes."
 kind = "snapshot"
 snapshot_stream = "stdout"
@@ -273,6 +284,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "generics.macro_opt_fvm"
+tier = "slow"
 desc = "The output of `generics.cml` is unchanged through `std::macro std::opt std::fvm`: the operators over collections are pure operators to the passes."
 kind = "snapshot"
 snapshot_stream = "stdout"
@@ -286,6 +298,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "generics.inline_opt_jit"
+tier = "slow"
 desc = "The output of `generics.cml` is unchanged through `std::cxx::inline std::opt std::jit`: the operators over collections are pure operators to the passes."
 kind = "snapshot"
 snapshot_stream = "stdout"
@@ -299,6 +312,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "generics.fold_cse_dce"
+tier = "slow"
 desc = "The output of `generics.cml` is unchanged through `std::cxx::fold std::cxx::cse std::cxx::dce std::nvm`: the operators over collections are pure operators to the passes."
 kind = "snapshot"
 snapshot_stream = "stdout"
@@ -312,6 +326,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "generics.simplify_prl"
+tier = "slow"
 desc = "The output of `generics.cml` is unchanged through `std::opt std::prl`: the operators over collections are pure operators to the passes."
 kind = "snapshot"
 snapshot_stream = "stdout"
@@ -338,6 +353,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "edges.inline_fvm"
+tier = "slow"
 desc = "The output of `edges.cml` is unchanged through `std::cxx::inline std::fvm`: the operators over collections are pure operators to the passes."
 kind = "snapshot"
 snapshot_stream = "stdout"
@@ -351,6 +367,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "edges.macro_opt_fvm"
+tier = "slow"
 desc = "The output of `edges.cml` is unchanged through `std::macro std::opt std::fvm`: the operators over collections are pure operators to the passes."
 kind = "snapshot"
 snapshot_stream = "stdout"
@@ -364,6 +381,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "edges.inline_opt_jit"
+tier = "slow"
 desc = "The output of `edges.cml` is unchanged through `std::cxx::inline std::opt std::jit`: the operators over collections are pure operators to the passes."
 kind = "snapshot"
 snapshot_stream = "stdout"
@@ -377,6 +395,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "edges.fold_cse_dce"
+tier = "slow"
 desc = "The output of `edges.cml` is unchanged through `std::cxx::fold std::cxx::cse std::cxx::dce std::nvm`: the operators over collections are pure operators to the passes."
 kind = "snapshot"
 snapshot_stream = "stdout"
@@ -390,6 +409,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "edges.simplify_prl"
+tier = "slow"
 desc = "The output of `edges.cml` is unchanged through `std::opt std::prl`: the operators over collections are pure operators to the passes."
 kind = "snapshot"
 snapshot_stream = "stdout"
@@ -431,6 +451,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "macro_constants.macro_fvm"
+tier = "slow"
 desc = "Collections as constants of the graph: maps and sets returned by macro functions (with string, array, map and function values) are stored in the static area by std::macro and read back unchanged. Through `std::macro std::fvm`."
 kind = "snapshot"
 snapshot_stream = "stdout"
@@ -444,6 +465,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "macro_constants.macro_jit"
+tier = "slow"
 desc = "Collections as constants of the graph: maps and sets returned by macro functions (with string, array, map and function values) are stored in the static area by std::macro and read back unchanged. Through `std::macro std::jit`."
 kind = "snapshot"
 snapshot_stream = "stdout"
@@ -457,6 +479,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "macro_constants.macro_prl"
+tier = "slow"
 desc = "Collections as constants of the graph: maps and sets returned by macro functions (with string, array, map and function values) are stored in the static area by std::macro and read back unchanged. Through `std::macro std::prl`."
 kind = "snapshot"
 snapshot_stream = "stdout"
@@ -470,6 +493,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "macro_constants.macro_opt_fvm"
+tier = "slow"
 desc = "Collections as constants of the graph: maps and sets returned by macro functions (with string, array, map and function values) are stored in the static area by std::macro and read back unchanged. Through `std::macro std::opt std::fvm`."
 kind = "snapshot"
 snapshot_stream = "stdout"
@@ -483,6 +507,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "macro_constants.macro_inline_opt_nvm"
+tier = "slow"
 desc = "Collections as constants of the graph: maps and sets returned by macro functions (with string, array, map and function values) are stored in the static area by std::macro and read back unchanged. Through `std::macro std::cxx::inline std::opt std::nvm`."
 kind = "snapshot"
 snapshot_stream = "stdout"
@@ -496,6 +521,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "macro_constants.graph"
+tier = "slow"
 desc = "After std::macro the collections are DATA nodes of the graph (constants), not calls."
 kind = "behavior"
 case = "../../../cases/compile/collections/macro_constants.cml"
@@ -801,6 +827,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "tree_paths.tiny2x4"
+tier = "slow"
 desc = "`tree_paths.cml` prints the same under trees of tiny tables (2 entries to a leaf, 4 children to a branch), on the four back ends."
 kind = "snapshot"
 snapshot_stream = "stdout"
@@ -817,6 +844,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "tree_paths.tiny5x4"
+tier = "slow"
 desc = "`tree_paths.cml` prints the same under trees of tiny tables (5 entries to a leaf, 4 children to a branch), on the four back ends."
 kind = "snapshot"
 snapshot_stream = "stdout"
@@ -833,6 +861,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "tree_paths.unpadded"
+tier = "slow"
 desc = "`tree_paths.cml` prints the same under trees of tiny tables allocated for their content only (`--coll pad=off`), on the four back ends."
 kind = "snapshot"
 snapshot_stream = "stdout"
@@ -849,6 +878,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "map_basic.tiny2x4"
+tier = "slow"
 desc = "The output of `map_basic.cml` is unchanged under trees of tiny tables (2 entries to a leaf, 4 children to a branch), on the four back ends: the representation does not show."
 kind = "snapshot"
 snapshot_stream = "stdout"
@@ -884,6 +914,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "set_basic.tiny2x4"
+tier = "slow"
 desc = "The output of `set_basic.cml` is unchanged under trees of tiny tables (2 entries to a leaf, 4 children to a branch), on the four back ends: the representation does not show."
 kind = "snapshot"
 snapshot_stream = "stdout"
@@ -900,6 +931,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "edges.tiny2x4"
+tier = "slow"
 desc = "The output of `edges.cml` is unchanged under trees of tiny tables (2 entries to a leaf, 4 children to a branch), on the four back ends: the representation does not show."
 kind = "snapshot"
 snapshot_stream = "stdout"
@@ -916,6 +948,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "generics.tiny2x4"
+tier = "slow"
 desc = "The output of `generics.cml` is unchanged under trees of tiny tables (2 entries to a leaf, 4 children to a branch), on the four back ends: the representation does not show."
 kind = "snapshot"
 snapshot_stream = "stdout"
@@ -962,6 +995,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "macro_constant_trees.macro_fvm"
+tier = "slow"
 desc = "Collection constants large enough to be trees (a map of 400 strings, a set of 600, a map of 300 function values), made by macro functions: std::macro stores each in the static area as a whole tree, and the operations at run time build on it. Through `std::macro std::fvm`."
 kind = "snapshot"
 snapshot_stream = "stdout"
@@ -976,6 +1010,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "macro_constant_trees.macro_jit"
+tier = "slow"
 desc = "Collection constants large enough to be trees (a map of 400 strings, a set of 600, a map of 300 function values), made by macro functions: std::macro stores each in the static area as a whole tree, and the operations at run time build on it. Through `std::macro std::jit`."
 kind = "snapshot"
 snapshot_stream = "stdout"
@@ -990,6 +1025,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "macro_constant_trees.macro_prl"
+tier = "slow"
 desc = "Collection constants large enough to be trees (a map of 400 strings, a set of 600, a map of 300 function values), made by macro functions: std::macro stores each in the static area as a whole tree, and the operations at run time build on it. Through `std::macro std::prl`."
 kind = "snapshot"
 snapshot_stream = "stdout"
@@ -1004,6 +1040,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "macro_constant_trees.macro_opt_fvm"
+tier = "slow"
 desc = "Collection constants large enough to be trees (a map of 400 strings, a set of 600, a map of 300 function values), made by macro functions: std::macro stores each in the static area as a whole tree, and the operations at run time build on it. Through `std::macro std::opt std::fvm`."
 kind = "snapshot"
 snapshot_stream = "stdout"
@@ -1018,6 +1055,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "macro_constant_trees.macro_inline_opt_nvm"
+tier = "slow"
 desc = "Collection constants large enough to be trees (a map of 400 strings, a set of 600, a map of 300 function values), made by macro functions: std::macro stores each in the static area as a whole tree, and the operations at run time build on it. Through `std::macro std::cxx::inline std::opt std::nvm`."
 kind = "snapshot"
 snapshot_stream = "stdout"
@@ -1032,6 +1070,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "macro_constant_trees.macro_flat"
+tier = "slow"
 desc = "Collection constants large enough to be trees (a map of 400 strings, a set of 600, a map of 300 function values), made by macro functions, through `std::macro std::fvm` under the flat table (one sorted array per collection, `--coll leaf=0`)."
 kind = "snapshot"
 snapshot_stream = "stdout"
@@ -1046,6 +1085,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "macro_constant_trees.macro_tiny2x4"
+tier = "slow"
 desc = "Collection constants large enough to be trees (a map of 400 strings, a set of 600, a map of 300 function values), made by macro functions, through `std::macro std::fvm` under trees of tiny tables (2 entries to a leaf, 4 children to a branch)."
 kind = "snapshot"
 snapshot_stream = "stdout"

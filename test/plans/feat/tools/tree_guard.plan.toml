@@ -1,5 +1,5 @@
 id = "feat.tools.tree_guard"
-tier = "fast"
+tier = "slow"
 desc = "The `[TREE]` line is a verdict over two readings rather than advice: the difference between the checkout's `git status` before the first test and after the last one is the failure, the paths in it are named with the tests that were running, and a reading that cannot be taken is a failure rather than a clean tree. This plan pins the verdict on artificial readings, so the guard can be shown to go red on demand instead of once, on the night it was written."
 
 [[tests]]

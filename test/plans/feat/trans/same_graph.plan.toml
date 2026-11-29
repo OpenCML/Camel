@@ -32,7 +32,7 @@
 
 id = "trans.same_graph"
 order = 339
-tier = "fast"
+tier = "slow"
 tags = ["feat", "trans", "dump", "json", "gir", "effects"]
 desc = "Two writings of one body compared as graphs: the same nodes and the same edges, ids/spans/origins erased and the two sides aligned by structure, with the symmetric difference printed when they are not one graph. Positive pair, and the two counterexamples that keep a `true` from being vacuous."
 

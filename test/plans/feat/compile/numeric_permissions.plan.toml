@@ -49,6 +49,7 @@ all(30, '')                          // blocky outside its block
 
 [[tests]]
 name = "graph.inline"
+tier = "slow"
 desc = "std::cxx::inline keeps each node's own permissions: the inlined body of plain has none in its annotated caller, the inlined lambda keeps reassociate."
 kind = "behavior"
 case = "../../../cases/compile/numeric/permissions.cml"
@@ -132,6 +133,7 @@ assert(count('tensor.fusion=') === 4, 'the groups are still recorded')
 
 [[tests]]
 name = "fuse.result"
+tier = "slow"
 desc = "Fused or not, the results are the canonical ones."
 kind = "behavior"
 case = "../../../cases/compile/numeric/fuse.cml"
@@ -189,6 +191,7 @@ assert(kernel('library') === 0, 'no library GEMM in safe mode')
 
 [[tests]]
 name = "library_gemm.results"
+tier = "slow"
 desc = "The same program after tensor::fuse prints three results that agree within the licence's bound: with a BLAS the library GEMM may reorder the accumulation (7.3), without one it is the canonical kernel; this tiny product agrees to the last printed digit either way."
 kind = "behavior"
 case = "../../../cases/compile/numeric/library_gemm.cml"
@@ -303,6 +306,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "library_gemm.tolerance.eight_threads"
+tier = "slow"
 desc = "The same licence check with `-t 8`: the library really runs on eight threads (gemm.cpp spends the run's budget), the accumulation order changes with it, and the difference still stays inside K^2*eps*max|a|*max|b|."
 kind = "behavior"
 case = "../../../cases/compile/numeric/gemm_library.cml"
@@ -327,6 +331,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "library_gemm.tolerance.safe.eight_threads"
+tier = "slow"
 desc = "Safe mode at `-t 8` still withholds the library: the same program prints a difference of zero, so no thread count reaches the canonical path's result."
 kind = "behavior"
 case = "../../../cases/compile/numeric/gemm_library.cml"
@@ -345,6 +350,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "grad_library.eight_threads"
+tier = "slow"
 desc = "The gradient's licence check at `-t 8`: the backward matmuls take the run's eight threads, and the largest difference from the #strict canonical gradient stays inside K^2*eps*max|x|*max|ones|."
 kind = "behavior"
 case = "../../../cases/compile/numeric/grad_library.cml"

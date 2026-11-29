@@ -1,6 +1,6 @@
 id = "tools.diagnostic_form_readers"
 order = 919
-tier = "fast"
+tier = "slow"
 tags = ["feat", "tools", "diagnostics"]
 desc = "Every tool that reads a diagnostic back out of `camel`'s output asks its own run for the form it parses. The default form is the rich one (`error[SemanticDiag::Name]: …` with a source excerpt); the one-line form (`path:line:col: [Error]: … (name=…, code=0x…)`) only appears when the run asks for it, and the plan runner sets `CAMEL_ERROR_FORMAT=short` for its children, so a *test case* sees the one-line form while a tool that spawns `camel` itself does not. A reader that matches nothing reads as \"the thing is not there\" -- a wrong answer, not an error -- which is how the autodiff ledger went blind twice."
 

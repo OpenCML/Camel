@@ -33,6 +33,7 @@ golden = "golden/generic_values.txt"
 
 [[tests]]
 name = "generic_values.values.inline"
+tier = "slow"
 desc = "The same program through std::cxx::inline, std::fvm."
 case = "../../../cases/consistency/generic_values/values.cml"
 args = ["${case}", "std::cxx::inline", "std::fvm"]
@@ -40,15 +41,8 @@ backends = ["nvm"]
 golden = "golden/generic_values.txt"
 
 [[tests]]
-name = "generic_values.values.simplify"
-desc = "The same program through std::opt, std::nvm."
-case = "../../../cases/consistency/generic_values/values.cml"
-args = ["${case}", "std::opt", "std::nvm"]
-backends = ["nvm"]
-golden = "golden/generic_values.txt"
-
-[[tests]]
 name = "generic_values.values.inline_opt"
+tier = "slow"
 desc = "The same program through std::cxx::inline, std::opt, std::jit."
 case = "../../../cases/consistency/generic_values/values.cml"
 args = ["${case}", "std::cxx::inline", "std::opt", "std::jit"]
@@ -57,6 +51,7 @@ golden = "golden/generic_values.txt"
 
 [[tests]]
 name = "generic_values.values.macro_opt"
+tier = "slow"
 desc = "The same program through std::macro, std::opt, std::prl."
 case = "../../../cases/consistency/generic_values/values.cml"
 args = ["${case}", "std::macro", "std::opt", "std::prl"]

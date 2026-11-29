@@ -100,6 +100,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "real_literals.jit"
+tier = "slow"
 desc = "A real literal is the double nearest to the number written, in every build; it used to be summed digit by digit and came out one or two units off (jit)"
 kind = "behavior"
 case = "../../../cases/compile/literals/real_literals.cml"
@@ -147,6 +148,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "real_literals.prl"
+tier = "slow"
 desc = "A real literal is the double nearest to the number written, in every build; it used to be summed digit by digit and came out one or two units off (prl)"
 kind = "behavior"
 case = "../../../cases/compile/literals/real_literals.cml"

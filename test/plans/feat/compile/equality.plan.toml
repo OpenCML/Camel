@@ -39,6 +39,7 @@ expect_output_not_contains = ["[Error]", "Segmentation fault", "dumped core"]
 
 [[tests]]
 name = "equality.simplify"
+tier = "slow"
 desc = "The same output under std::opt."
 args = ["${case}", "std::opt", "std::nvm"]
 kind = "snapshot"
@@ -51,6 +52,7 @@ expect_output_not_contains = ["[Error]", "Segmentation fault", "dumped core"]
 
 [[tests]]
 name = "equality.macro_opt"
+tier = "slow"
 desc = "The same output under std::macro std::opt and the JIT."
 args = ["${case}", "std::macro", "std::opt", "std::jit"]
 kind = "snapshot"

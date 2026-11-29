@@ -63,6 +63,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "format.option_wins"
+tier = "slow"
 desc = "The option outranks the environment variable."
 kind = "behavior"
 case = "../../../cases/compile/diag_render/sem_cascade.cml"
@@ -75,6 +76,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "format.unknown"
+tier = "slow"
 desc = "An unknown format is refused before anything is compiled."
 kind = "behavior"
 case = "../../../cases/compile/diag_render/sem_cascade.cml"
@@ -86,6 +88,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "color.none_when_piped"
+tier = "slow"
 desc = "Output that is not a terminal carries no colour codes, in either text form."
 kind = "behavior"
 case = "../../../cases/compile/diag_render/sem_cascade.cml"
@@ -99,6 +102,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "color.none_when_piped_short"
+tier = "slow"
 desc = "The one-line form too: it used to be coloured whatever it was written to."
 kind = "behavior"
 case = "../../../cases/compile/diag_render/sem_cascade.cml"
@@ -111,6 +115,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "color.always"
+tier = "slow"
 desc = "--color always colours piped output."
 kind = "behavior"
 case = "../../../cases/compile/diag_render/sem_cascade.cml"
@@ -151,6 +156,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "errors.limit_one"
+tier = "slow"
 desc = "--max-errors 1 is the former behaviour: the first error only."
 kind = "behavior"
 case = "../../../cases/compile/diag_options/many_errors.cml"
@@ -165,6 +171,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "errors.json_array"
+tier = "slow"
 desc = "With several errors --diag-format json is still one array."
 kind = "behavior"
 case = "../../../cases/compile/diag_options/many_errors.cml"
@@ -255,6 +262,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "warn.wnone"
+tier = "slow"
 desc = "-Wnone switches every warning off."
 kind = "behavior"
 case = "../../../cases/compile/diag_options/warning.cml"
@@ -267,6 +275,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "warn.werror"
+tier = "slow"
 desc = "-Werror reports the warning as an error: stdout, exit 1, the code unchanged, and the program does not run."
 kind = "behavior"
 case = "../../../cases/compile/diag_options/warning.cml"
@@ -278,6 +287,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "warn.werror_name"
+tier = "slow"
 desc = "-Werror=<name> does the same for one warning."
 kind = "behavior"
 case = "../../../cases/compile/diag_options/warning.cml"
@@ -289,6 +299,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "warn.werror_other_name"
+tier = "slow"
 desc = "-Werror=<name> leaves other warnings warnings."
 kind = "behavior"
 case = "../../../cases/compile/diag_options/warning.cml"
@@ -300,6 +311,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "warn.wno_error_name"
+tier = "slow"
 desc = "-Wno-error=<name> keeps one warning a warning under -Werror."
 kind = "behavior"
 case = "../../../cases/compile/diag_options/warning.cml"
@@ -311,6 +323,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "warn.werror_note"
+tier = "slow"
 desc = "In the text form a promoted warning says why it is an error."
 kind = "behavior"
 case = "../../../cases/compile/diag_options/warning.cml"
@@ -322,6 +335,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "warn.unknown_name"
+tier = "slow"
 desc = "A name that is no warning is refused, with the list of warnings; a misspelt switch does not silently do nothing."
 kind = "behavior"
 case = "../../../cases/compile/diag_options/warning.cml"
@@ -333,6 +347,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "warn.unknown_option"
+tier = "slow"
 desc = "An unknown -W option is refused."
 kind = "behavior"
 case = "../../../cases/compile/diag_options/warning.cml"
@@ -344,6 +359,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "warn.max_warning"
+tier = "slow"
 desc = "-N / --max-warnings limits the warnings shown and says how many were not (it was accepted and ignored before)."
 kind = "behavior"
 case = "../../../cases/compile/diag_options/warning.cml"
@@ -389,6 +405,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "explain.name"
+tier = "slow"
 desc = "--explain prints the catalog entry of a name (with or without the type, in any case)."
 kind = "behavior"
 case = "../../../cases/compile/diag_options/warning.cml"
@@ -400,6 +417,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "explain.code"
+tier = "slow"
 desc = "--explain takes a code."
 kind = "behavior"
 case = "../../../cases/compile/diag_options/warning.cml"
@@ -411,6 +429,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "explain.unknown"
+tier = "slow"
 desc = "--explain of something that is no diagnostic fails."
 kind = "behavior"
 case = "../../../cases/compile/diag_options/warning.cml"
@@ -441,6 +460,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "usage.invalid_timeit_spec"
+tier = "slow"
 desc = "A --timeit value that is not '<pass>/<iterations>' is reported and the exit code is 1 (it used to be 0)."
 kind = "behavior"
 case = "../../../cases/compile/check/clean.cml"
@@ -452,6 +472,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "usage.nonpositive_timeit_count"
+tier = "slow"
 desc = "A --timeit iteration count of 0 is reported and the exit code is 1 (it used to be 0)."
 kind = "behavior"
 case = "../../../cases/compile/check/clean.cml"
@@ -463,6 +484,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "usage.timeit_with_profile"
+tier = "slow"
 desc = "--timeit cannot be combined with --profile: the conflict is reported and the exit code is 1 (it used to be 0)."
 kind = "behavior"
 case = "../../../cases/compile/check/clean.cml"
@@ -474,6 +496,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "usage.missing_input"
+tier = "slow"
 desc = "A run with passes but no input file is reported as a usage error and the exit code is 1 (it used to be 0)."
 kind = "behavior"
 case = "../../../cases/compile/check/clean.cml"

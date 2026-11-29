@@ -1,6 +1,6 @@
 id = "docs.links"
 order = 920
-tier = "fast"
+tier = "slow"
 tags = ["feat", "docs"]
 desc = "The relative links of the reader-facing documents point at files and headings that exist, and the technical index lists every page under docs/technical"
 
@@ -51,6 +51,7 @@ desc = "The relative links of the reader-facing documents point at files and hea
 
 [[tests]]
 name = "docs.links.reader_facing"
+tier = "slow"
 desc = "No broken relative link or anchor in the reader-facing documents."
 kind = "behavior"
 tool = "node"
@@ -63,6 +64,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "docs.links.technical_index"
+tier = "slow"
 desc = "Every page under docs/technical (jit/ included, except the index itself) has a row in docs/technical/README.md; the page list is derived from the tree, so a page cannot be added, or its row lost, without the check naming it."
 kind = "behavior"
 tool = "node"
@@ -75,6 +77,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "docs.links.questions_index"
+tier = "slow"
 desc = "The pending table of internal/questions is what the generator writes: the same function builds the page from the directory -- one row per page, the title of the page as its sentence, the header counting the directory -- and the check compares the file with that text, so a hand edit is a red naming the line and printing both versions. No count is kept beside the directory to fall out of step with it, which is why the table is generated rather than written and then compared."
 kind = "behavior"
 tool = "node"
@@ -102,6 +105,7 @@ tier = "slow"
 
 [[tests]]
 name = "docs.links.citations_symbol"
+tier = "slow"
 desc = "A path#Symbol citation whose file exists and names the symbol passes, and the run reports the count."
 kind = "behavior"
 tool = "node"
@@ -114,6 +118,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "docs.links.citations_missing_symbol"
+tier = "slow"
 desc = "A cited file that does not name the symbol fails, naming the citing file and line, the citation and which half is missing."
 kind = "behavior"
 tool = "node"
@@ -126,6 +131,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "docs.links.citations_missing_file"
+tier = "slow"
 desc = "A cited file that does not exist fails, naming the citing file and line, the citation and which half is missing."
 kind = "behavior"
 tool = "node"
@@ -138,6 +144,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "docs.links.citations_line_number"
+tier = "slow"
 desc = "A citation that names a line fails and asks for a symbol, because a line number moves with every edit."
 kind = "behavior"
 tool = "node"
@@ -150,6 +157,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "docs.links.citations_empty"
+tier = "slow"
 desc = "A scan that finds no citation at all exits 2: a check of nothing is not a pass."
 kind = "behavior"
 tool = "node"
@@ -162,6 +170,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "docs.links.citations_skip_local_caches"
+tier = "slow"
 desc = "A virtual environment, a tool cache and a dependency tree beside the checkout are not scanned and the checkout still is: a tree with one page, one source file and one directory per name that must be skipped -- each cache file citing a file that does not exist -- is verified whole. The three readings it pins: green it prints `1 of 1 symbol citation(s) verified, 1 path citation(s) across 3 file(s)` and exits 0; with the set emptied it reports 30 unverified citations and exits 1; with `.venv` alone dropped it reports 2 and names `.venv/lib/ghost.ts`. So the case is red when a name leaves the skip set, and also when the walk stops reading real files (a count that is not the three the miniature checkout holds). It is the reading that failed before: 45,407 files and 1.87 GB of cache plus two backtracing vendored headers turned a four-second walk into a run that had not finished after three quarters of an hour."
 kind = "behavior"
 tool = "node"
@@ -233,10 +242,11 @@ normalizers = ["normalize_newlines"]
 # one-page cases carry. The case is in the fast layer for the same reason -- the whole-scope compile
 # that made it slow is now `docs.snippets_compile`, whose own budget is above.
 timeout_ms = 60000
-tier = "fast"
+tier = "slow"
 
 [[tests]]
 name = "docs.snippets_dump_is_compared"
+tier = "slow"
 desc = "A `graph-dump` fence's text block is checked against the dump the graph pass prints: a page whose dump is not its program's graph fails, naming the first line that differs."
 kind = "behavior"
 tool = "node"
@@ -249,6 +259,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "docs.snippets_dump_excerpt_matches_up_to_renumbering"
+tier = "slow"
 desc = "An excerpt does not compare node numbers: the block below names the dump's nodes and its cluster differently, and one one-to-one renaming makes it a run of the dump, so the page holds."
 kind = "behavior"
 tool = "node"
@@ -261,6 +272,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "docs.snippets_dump_excerpt_different_operator_fails"
+tier = "slow"
 desc = "The renaming is about numbers only: an excerpt that calls a node by the wrong operator occurs nowhere in the dump, however its numbers are renamed, and fails."
 kind = "behavior"
 tool = "node"
@@ -273,6 +285,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "docs.snippets_dump_excerpt_number_may_not_be_reused"
+tier = "slow"
 desc = "One page number may not become two dump numbers: an excerpt that writes one number on two different nodes has no one-to-one renaming and fails, so the rule is not a licence to drop a node."
 kind = "behavior"
 tool = "node"
@@ -285,6 +298,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "docs.snippets_entry_argument_reaches_both_steps"
+tier = "slow"
 desc = "A page whose command fence gives the program an entry argument: the argument reaches both steps, so the compile step -- which runs the pass the page names -- is given it too, and the run prints the block the page declares."
 kind = "behavior"
 tool = "node"
@@ -297,6 +311,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "docs.snippets_fault_shown_by_the_page"
+tier = "slow"
 desc = "A page whose text block quotes a run that faults: the compile step stops before the program runs, and the run step still compares the printed lines and the located diagnostic the block declares."
 kind = "behavior"
 tool = "node"
@@ -313,6 +328,7 @@ timeout_ms = 60000
 # streams) is not a licence to accept any text block.
 [[tests]]
 name = "docs.snippets_fault_text_differs_from_the_page"
+tier = "slow"
 desc = "A page whose text block declares a fault the run does not print -- another index, another column -- fails naming the line that differs, so the run comparison is a reading and not a formality."
 kind = "behavior"
 tool = "node"
@@ -330,6 +346,7 @@ timeout_ms = 60000
 # the fixtures vary is the library's shape and not whether the module exists.
 [[tests]]
 name = "docs.snippets_free_name_is_imported"
+tier = "slow"
 desc = "An `@example` that calls a function only another module exports compiles: `is_same` is `types`'s, the page that calls it imports nothing, and the checker imports the name from the one module that exports it."
 kind = "behavior"
 tool = "node"
@@ -342,6 +359,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "docs.snippets_two_modules_same_name_is_refused"
+tier = "slow"
 desc = "An `@example` that calls a name two modules export (`to_bytes`, as `array` and `tensor` both declare it) fails with a message naming both, because importing one of them would decide the example's meaning for the reader."
 kind = "behavior"
 tool = "node"
@@ -354,6 +372,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "docs.diagnostics_catalog"
+tier = "slow"
 desc = "No two diagnostics share a code: the catalogue is the one place a code is written down, and a second name on a value means one of the two is never emitted."
 kind = "behavior"
 tool = "node"
@@ -415,6 +434,7 @@ tier = "slow"
 
 [[tests]]
 name = "docs.every_laws_port_agrees_with_its_body"
+tier = "slow"
 desc = "Every law of `stdlib/rulesets` states ports that the body uses at the same kind: an element port handed to a scalar helper or to `spread_over`, an array port handed to `numel` or one of the `*_cotangent` helpers that read a length. There is no allowance: the rule (`internal/reviews/questions-2026-10-29.md`, \"秩 0：只有一个转换点\") has the ports say `T[...]` as the answer is and leaves the rank-zero conversion to the compiler, so a port of `T` over a body that reads an array is a finding however the two spellings might be reconciled at the run. The run prints how many laws and ports it read and how many it could not witness at all -- a port the body only returns, or only multiplies by a value of unknown shape, is counted as unwitnessed rather than passed."
 kind = "behavior"
 tool = "node"
@@ -427,6 +447,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "docs.a_port_and_its_body_disagreeing_are_caught_both_ways"
+tier = "slow"
 desc = "The reverse reading, so the rule cannot be a blanket: on probe modules this script writes under the system temp directory, an element port whose body hands it to a parameter of three elements is reported with the declaration that makes it a requirement (`element_port_fixed_extent.cml#three_lanes`, `ct: T[3]` -- a fixed extent reads more than one element), an array port handed to `spread_over` is reported as the other direction, an element port handed to that same element's open rank (`ct: T[...]`) is reported too -- the pair the withdrawn allowance used to let through -- and the two laws of the library as they are written now are not reported at all, which is what says the check is not merely refusing everything."
 kind = "behavior"
 tool = "node"
@@ -439,6 +460,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "docs.the_stated_lane_means_port_is_its_own_open_rank"
+tier = "slow"
 desc = "The ruling read on the library itself: `stdlib/rulesets/transpose.cml#mean_axis_stated_t` states its cotangent as `T[...]` -- the type its twin `sum_axis_stated_t` states, and the one the answer has whether it is a lane per number or the one number of a rank-zero answer -- and hands it to `mean_axis_cotangent(ct: T[...])`, so `--explain` reads the row as an agreement and not as a disagreement. The rank-zero answer is not this law's to state: design principles 5.4 makes it the element, and the compiler boxes a scalar entering a `T[...]` position (`camel/core/type/composite/array.h#isRankZeroEdge`, `Array::createRankZero` through `ArrayType::castSlotFrom`). The row is pinned so the day the port is narrowed again, or the body is taught to read the element, the table says so."
 kind = "behavior"
 tool = "node"

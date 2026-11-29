@@ -361,6 +361,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "never.tagged_position_graph"
+tier = "slow"
 desc = "`std::gir` of the two tagged positions: no CAST node anywhere in the graph -- `never` is the bottom type and enters any expected position, tag or no tag -- and neither call is built, so the argument's own node is what stands there."
 kind = "behavior"
 case = "../../../cases/consistency/fail_never/never_tagged_position.cml"
