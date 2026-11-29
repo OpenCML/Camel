@@ -14,6 +14,8 @@ prints one entry.
   the part after `::`, ignoring case, `-` and `_`: `-Wno-ignored-side-effect`, `-Werror=IgnoredSideEffect`.
 - **Message, help.** The templates; `{0}`, `{1}`, ... are filled in by the report.
 - **Example.** A program of the test suite that raises the diagnostic, where one is small enough to show.
+  A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
+  or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
 335 diagnostics: 313 errors, 22 warnings. 14 carry a machine-applicable edit, 321 say why they carry none.
 
@@ -377,15 +379,7 @@ An error has occurred: {0}.
 The compiler reached a state it has no code for. This is a defect of the compiler, not an error of the program.
 ```
 
-**Example** (`test/cases/compile/collections/err_key_float.cml`, run as `camel test/cases/compile/collections/err_key_float.cml`)
-
-```camel
-// A floating-point number is not a key type (NaN, and 0.0 == -0.0).
-func main() sync {
-    let m = [(1.5, 1)] as Map<float, int>
-    println('never printed')
-}
-```
+*No example: no test small enough to show raises it.*
 
 ## Lexical (`LexicalDiag`)
 
@@ -1208,14 +1202,21 @@ This '>' is read as a comparison with the next line, which starts with {0}: two 
 A '>' after a space, at the end of a line, is the comparison operator, and the expression goes on with the next line. The '>' that closes '<...>' arguments touches the last argument; a chain of comparisons (a < b > c) is never what a program means.
 ```
 
-**Example** (`test/cases/compile/surface/angle_then_name_line.cml`, run as `camel --diag-format short test/cases/compile/surface/angle_then_name_line.cml`)
+**Example** (`test/cases/parse/syntax/comparison_across_lines.cml`, run as `camel test/cases/parse/syntax/comparison_across_lines.cml`)
 
 ```camel
-func main() sync {
-    let total = [1, 2]->reduce<func (acc: int, x: int) => int {
-        acc + x
-    }, 0>
-    total->format<total>->println
+// A `>` ending its line inside a chain of comparisons is read as a comparison with the next line:
+// `a >` then `b < c` parses as `a > b < c`, which is never what a program means. A warning, not a
+// refusal -- the program compiles -- because the fix is the writer's (join the lines, or close the
+// argument list where it belongs).
+
+func main() => int {
+    let a = 3
+    let b = 2
+    let c = 1
+    if a >
+        b < c then { return 1 }
+    return 0
 }
 ```
 
@@ -1698,21 +1699,15 @@ Function of type '{0}' cannot be called with argument types: {1}.
 Check that the function type '{0}' matches the number and types of arguments provided ({1}).
 ```
 
-**Example** (`test/cases/compile/semantic/decorator_nonfunc_return.cml`, run as `camel test/cases/compile/semantic/decorator_nonfunc_return.cml`)
+**Example** (`test/cases/consistency/attempt/bad_call_argument.cml`, run as `camel test/cases/consistency/attempt/bad_call_argument.cml`)
 
 ```camel
-with <k: int>
-func bad_decorator(f: (x: int) => int) => int {
-    return k + 1
-}
-
-@bad_decorator<1>
-func base(x: int) => int {
-    return x
+func risky(d: int) => int {
+    return 100 / d
 }
 
 func main() sync {
-    base(1)
+    println(attempt(risky)('one') !! -1)
 }
 ```
 
@@ -10363,51 +10358,7 @@ Pass '{0}' changed the ambient resources the program touches: before {1}, after 
 This invocation selected a pass boundary check requiring equal standard ambient resource/access-mode support. The before and after programs differ under that check. Equal support does not establish equal event counts, payloads, or full observational behavior.
 ```
 
-**Example** (`test/cases/effects/declared.cml`, run as `camel test/cases/effects/declared.cml std::cxx::inline std::opt`)
-
-```camel
-// What a call touches, written on the declaration (design effects plan 3.1): a resource of the
-// module, a group of them, a handle type and `uses` on a handle parameter and on a group. How it
-// touches each one is written the way a parameter is (design principles 3.3): an entry without
-// `var` reads the resource and one with `var` writes it. A variable is never written in a clause --
-// a `var` parameter is declared by the `var` in the parameter list, and which calls touch the cell
-// is measured from the body -- so `bump` gets its footprint from the write in its body while the
-// other two bodies touch nothing and the clause is the whole truth a call site reads.
-
-resource db
-resource io = [db, console]
-
-#resource
-type Stream = { id: int }
-
-/// The body touches nothing; the clause says a call writes the handle it is given.
-func consume(s: Stream) => int uses var s {
-    return 0
-}
-
-/// The body is empty; every call touches what the group names.
-func tick() => void uses var io {}
-
-/// The body writes the cell it is handed: the parameter list declares the cell and the body is
-/// where writing it is written, so the clause names neither.
-func bump(var t: int) => int sync {
-    t += 1
-    return t
-}
-
-func main() sync {
-    let s: Stream = { id: 7 }
-    consume(s)
-    consume(s)
-    tick()
-    tick()
-    var cell = 0
-    bump(cell)
-    bump(cell)
-    println(s.id)
-    println(cell)
-}
-```
+*No example: no test small enough to show raises it.*
 
 ### MacroEvaluationFailed
 
@@ -11227,12 +11178,16 @@ Module '{0}' provides no pass '{1}'; it provides {2}.
 A pass of a module is one of the passes its `.cml` file declares — `export func {1}::<F>(f: F): F! when is_function::<F>()`; check the name. The module named here is the one the pass name resolved to: a file of the entry directory with that name shadows the library one.
 ```
 
-**Example** (`test/cases/modules/graph_pass/tiny.cml`, run as `camel test/cases/modules/graph_pass/tiny.cml identity::nosuch std::nvm`)
+**Example** (`test/cases/modules/pass_not_found/shadowed_rules/main.cml`, run as `camel test/cases/modules/pass_not_found/shadowed_rules/main.cml std::opt std::nvm`)
 
 ```camel
+// `std::opt` needs the pass `rules::simplify`, which the standard library's rules.cml provides.
+// This directory's rules.cml is found first, and it has no `simplify`: the pipeline must say
+// that this module provides no such pass, not that the pass is not found anywhere (
+// probe C).
+
 func main() sync {
-    println(21 * 2)
-    0
+    println(42)
 }
 ```
 

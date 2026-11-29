@@ -708,7 +708,13 @@ const declaredText = new WeakMap()
 function declaredFields(test) {
     let text = declaredText.get(test)
     if (text === undefined) {
-        text = JSON.stringify(test, (key, value) => (key.startsWith('__') ? undefined : value))
+        // `expect_output_not_contains` is left out: a test that asserts a code is *not* printed names
+        // it no less than one that expects it, and reading that mention as "this test names the code"
+        // made the case an example of a diagnostic it is written to prove is absent -- which is how
+        // `InternalDiag::UnknownInternalError` stayed pinned to a case that asserts the opposite.
+        text = JSON.stringify(test, (key, value) =>
+            key.startsWith('__') || key === 'expect_output_not_contains' ? undefined : value
+        )
         declaredText.set(test, text)
     }
     return text
@@ -855,6 +861,8 @@ function emitDoc(entries, tests, root, pins) {
     out.push('  the part after `::`, ignoring case, `-` and `_`: `-Wno-ignored-side-effect`, `-Werror=IgnoredSideEffect`.')
     out.push('- **Message, help.** The templates; `{0}`, `{1}`, ... are filled in by the report.')
     out.push('- **Example.** A program of the test suite that raises the diagnostic, where one is small enough to show.')
+    out.push('  A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,')
+    out.push('  or a check no pass in the tree breaks, is not shown by a program that would not raise it.')
     out.push('')
     out.push(
         `${entries.length} diagnostics: ${entries.filter((e) => e.severity === 'Error').length} errors, ` +
