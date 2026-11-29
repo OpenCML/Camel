@@ -5,7 +5,7 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：380 页（`<日期>-<主题>.cn.md`）
+## 索引：354 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
@@ -38,32 +38,7 @@
 | 2026-12-01 | [`2026-12-01-w4-prl-window-recipe.cn`](2026-12-01-w4-prl-window-recipe.cn.md) — W4：`prl` 的 `T_S` / `T_1` / `T_P` 测量配方 |
 | 2026-12-01 | [`2026-12-01-what-the-selection-actually-reads.cn`](2026-12-01-what-the-selection-actually-reads.cn.md) — 选择到底读了哪些计划：`--changed` 的覆盖底账 |
 | 2026-11-30 | [`2026-11-30-0400-report.cn`](2026-11-30-0400-report.cn.md) — 04:00 报点（11-30） |
-| 2026-11-30 | [`2026-11-30-0600-report.cn`](2026-11-30-0600-report.cn.md) — 06:00 报点：截至 `develop 887ea7f867` |
-| 2026-11-30 | [`2026-11-30-08h-report.cn`](2026-11-30-08h-report.cn.md) — 今夜合车台账（2026-11-30 08:00 报点用） |
-| 2026-11-30 | [`2026-11-30-10h-report.cn`](2026-11-30-10h-report.cn.md) — 10:00 报点（2026-11-30） |
-| 2026-11-30 | [`2026-11-30-an-added-parameter-changes-a-type-and-nothing-reselects-its-overload.cn`](2026-11-30-an-added-parameter-changes-a-type-and-nothing-reselects-its-overload.cn.md) — `add_param` 加的那个参数跑起来了，记录里却还是加之前那条重载 |
-| 2026-11-30 | [`2026-11-30-assert-then-dereference-candidates.cn`](2026-11-30-assert-then-dereference-candidates.cn.md) — `ASSERT` 之后解引用：筛到哪一步、留下哪些站 |
 | 2026-11-30 | [`2026-11-30-ast-record-gate-base.cn`](2026-11-30-ast-record-gate-base.cn.md) — 新用例咬得住真改动，闸上却没人给它基：`--changed` 两读 |
-| 2026-11-30 | [`2026-11-30-ast-record-two-roads.cn`](2026-11-30-ast-record-two-roads.cn.md) — 同一个缺口，两条车道各补了一次：`ast_hashes.txt` 的 11 行撞车 |
-| 2026-11-30 | [`2026-11-30-bench-timed.cn`](2026-11-30-bench-timed.cn.md) — 基准的跨度改由 `time::timed` 计：可比的是非数字部分 |
-| 2026-11-30 | [`2026-11-30-block-effect-not-in-the-block-type.cn`](2026-11-30-block-effect-not-in-the-block-type.cn.md) — 2026-11-30 块的值类型不带效果位：`sec2_log` 的真因（`D-1130-049` 的 ①） |
-| 2026-11-30 | [`2026-11-30-block-type-from-expected.cn`](2026-11-30-block-type-from-expected.cn.md) — `edit` 块的值类型为什么还是 `f` 的类型：编译器没有「期望类型向下传」这条机制 |
-| 2026-11-30 | [`2026-11-30-board-archive.cn`](2026-11-30-board-archive.cn.md) — 板上已完成卡归档（2026-11-30 04:2x） |
-| 2026-11-30 | [`2026-11-30-branch-clearance-and-gate-readings.cn`](2026-11-30-branch-clearance-and-gate-readings.cn.md) — 分支清账与闸门读数（2026-11-30 11:10） |
-| 2026-11-30 | [`2026-11-30-c7-and-run-readings.cn`](2026-11-30-c7-and-run-readings.cn.md) — C7 与 `std::run`：2026-11-30 的读数 |
-| 2026-11-30 | [`2026-11-30-c7-model-run-five-lines.cn`](2026-11-30-c7-model-run-five-lines.cn.md) — C7 格 5：两层 MLP 先 `model` 再 `run`，与形状不符的负例（读数） |
-| 2026-11-30 | [`2026-11-30-commit-of-change-list.cn`](2026-11-30-commit-of-change-list.cn.md) — 2026-11-30 `task-374` 改法单：`Draft<F>` 重落、`commit_of` 删除、降级按 URI 引用 |
-| 2026-11-30 | [`2026-11-30-compare-to-backends-audit.cn`](2026-11-30-compare-to-backends-audit.cn.md) — `compare_to` 与后端的审计（2026-11-30） |
-| 2026-11-30 | [`2026-11-30-daily-all-6ce0f65dc2.cn`](2026-11-30-daily-all-6ce0f65dc2.cn.md) — 全层读数，`tier=all`，尖 `6ce0f65dc2` |
-| 2026-11-30 | [`2026-11-30-daily-all-887ea7f867.cn`](2026-11-30-daily-all-887ea7f867.cn.md) — 全层读数（11-30 第二份，尖 `887ea7f867`） |
-| 2026-11-30 | [`2026-11-30-does-the-residual-growth-need-a-second-table.cn`](2026-11-30-does-the-residual-growth-need-a-second-table.cn.md) — 残余的每版编译成本：判断、代价，与已定的下一步 |
-| 2026-11-30 | [`2026-11-30-e3-the-opt-corpus-two-units.cn`](2026-11-30-e3-the-opt-corpus-two-units.cn.md) — E3 逐函数一致比例（`test/cases/opt` 全量）：两套单位、六个根因桶，和一个做不完的差（2026-11-30） |
-| 2026-11-30 | [`2026-11-30-e8-and-p1-remeasurement-skeleton.cn`](2026-11-30-e8-and-p1-remeasurement-skeleton.cn.md) — E8 与 P1 的复量表骨架：修前/修后各一列，等修完再填 |
-| 2026-11-30 | [`2026-11-30-editview-sec2-log-is-an-unimplemented-capability.cn`](2026-11-30-editview-sec2-log-is-an-unimplemented-capability.cn.md) — `probe.editview/editview.sec2_log` 是一条"页先写了、代码还没做"的红 |
-| 2026-11-30 | [`2026-11-30-exit-a-graph-that-yields-nothing.cn`](2026-11-30-exit-a-graph-that-yields-nothing.cn.md) — `exit` 收成 `Node`：void 图是有出口节点的，要按声明判 |
-| 2026-11-30 | [`2026-11-30-export-exit-code.cn`](2026-11-30-export-exit-code.cn.md) — 导出的退出码与产物：三类读数的分界 |
-| 2026-11-30 | [`2026-11-30-export-model-one-road-name-surface.cn`](2026-11-30-export-model-one-road-name-surface.cn.md) — `export_model` 的删除面：四类清点与逐类可行性 |
-| 2026-11-30 | [`2026-11-30-fannkuch-does-not-finish.cn`](2026-11-30-fannkuch-does-not-finish.cn.md) — fannkuch 不结束：默认路径给错行为（现象与机制名） |
 | 2026-11-30 | [`2026-11-30-feat-blind-spots-first-reading.cn`](2026-11-30-feat-blind-spots-first-reading.cn.md) — feat/ 的两个最大盲区：第一次读数 |
 | 2026-11-30 | [`2026-11-30-four-behaviour-reds-at-887ea7f867.cn`](2026-11-30-four-behaviour-reds-at-887ea7f867.cn.md) — 2026-11-30 四条行为红在 `887ea7f867` 上的重测：三条还在、一条已随 a7 消失 |
 | 2026-11-30 | [`2026-11-30-function-value-text.cn`](2026-11-30-function-value-text.cn.md) — 函数值在文本那一侧：`std::jgir` 的结构字段，和打印器的可读拒绝 |
