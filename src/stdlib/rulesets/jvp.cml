@@ -38,7 +38,6 @@ import { avg_pool2d, conv2d, embedding, max_pool2d, max_pool2d_grad } from nn
 import { abs, add_stated, concat, concat_stated, div_stated, erf, erfc, exp, full, gelu, layer_norm, layer_norm_grad, linear, log, log_softmax, matmul, matmul_stated, max, max_axis_stated, maximum, mean, mean_axis_stated, mean_stated, min, min_axis_stated, minimum, mul_stated, one_hot, ones_like, permute, pick_at, relu, reshape, reshape_stated, rsqrt, shape, sigmoid, softmax, sqrt, subtract_stated, sum, sum_axis_stated, sum_stated, sum_to, take, take_stated, tanh, transpose, where, zeros_like } from tensor
 import { is_array, is_float, is_integer, is_same, is_string, Tangent } from types
 import { shape as array_shape } from array
-import { concat as array_concat } from prelude
 
 /// A value of type `T` with its tangent: what a forward transform carries for one value.
 /// @example is_same::<Lift<float>, (float, float)>()    // true
@@ -2135,7 +2134,7 @@ export rule jvp_ones_like(t: float[...]) {
 //
 /// The shape `one_hot`'s zero has: the labels' extent, with the class count appended.
 func one_hot_zero_shape(labels: int[], classes: int) => int[] {
-    return array_concat(array_shape(labels), [classes])
+    return [...array_shape(labels), classes]
 }
 
 export rule jvp_one_hot(labels: int[], classes: int) {
