@@ -1,0 +1,18 @@
+// C4 pfib: the recursive Fibonacci number with a grain size. Above `cutoff` the two recursive
+// calls are independent tasks whose results are added; at or below it the same sum is computed by
+// the plain recursion of `serial_fib`. `cutoff` is the task size: a small value makes many tiny
+// tasks (the scheduling cost shows), a large one leaves few big ones.
+//
+// Run: camel c4_pfib.cml std::prl --arg n=34 --arg cutoff=20
+
+func serial_fib(n: int) => int {
+    return if n <= 1 then n else serial_fib(n - 1) + serial_fib(n - 2)
+}
+
+func pfib(n: int, cutoff: int) => int {
+    return if n <= cutoff then serial_fib(n) else pfib(n - 1, cutoff) + pfib(n - 2, cutoff)
+}
+
+func main(n: int, cutoff: int) sync {
+    println(pfib(n, cutoff))
+}
