@@ -103,11 +103,28 @@ Camel Invariant Violation:
 
 - 打印：`std::opt` 之后的 `std::gir` / `std::jgir` 直接 abort。任何“跑完优化再画图/导出”的流程都会撞上。
 - 运行期：`std::nvm`/`std::fvm` 正常（`pull 6`、`stderr` 空），`std::stats` 也正常。
-- **未验、但同一类风险**：`relocateStaticValues`（`src/kernel/runtime/draft.cpp`）按槽的声明类型做 trace；载荷类型若被用于 trace 变体字段，会按函数 trace 一个变体。今天没开 trace，所以没读数。
+
+### 6.1 第二处同形：引用追踪（`relocateStaticValues`）
+
+同一个“载荷不跟替换表”的读法，在 GC 的引用追踪上**也在**，两条 `file:line`：
+
+| 层 | 位置 | 它拿类型的方式 |
+| --- | --- | --- |
+| 顶 | `src/kernel/runtime/draft.cpp:2777` | `i < staticSlotTypes_.size() ? staticSlotTypes_[i] : nullptr`：静态槽的 trace 只认 `staticSlotTypes_`，**从不看值**；声明不是 GC 类型就整槽跳过（`:2779`） |
+| 载荷 | `src/kernel/core/rtdata/variant.cpp:185` | `const Type *fieldType = variant.fieldTypes[i];` 然后 `:193 relocate(ref, fieldType, …)`：**按声明的载荷类型搬**，与 `print.cpp` 枚举分支的 `pushSlot(…, variant.fieldTypes[i])` 是同一句读法 |
+
+- 谁调它：`src/kernel/runtime/writings_driver.cpp:60-66`，`EngineRootScope` 给每个走 `GraphTransaction` 的改写登记一个外部根追踪器，于是**每次改写期间的回收安全点**都会走到 `relocateStaticValues`。
+- 分派是按对象的类（`src/kernel/include/camel/core/rtdata/base.h:90` 是虚函数，`src/kernel/core/mm/gen.cpp:1464` 用 `entry.object->updateRefs(relocate, entry.type)`），所以我们的值会进到正确的 `Variant::updateRefs`；坏就坏在进去之后它信的是 `fieldTypes`。
+- **它比打印层好一点，也只一点**：`variant.cpp:165-176` 在 `asEnumType(type)` 为空时走 `[[noreturn]] reportUntraceableVariant`（`variant.cpp:44`），打出来的是
+  `[variant] the reference trace cannot use the type of a Variant: the type it was traced with has code 1610612746, which is not an enum's`
+  —— **1610612746 就是打印层那个 `0x6000000A`**。同一处两答，一个留了话，一个只剩断言。
+- 这是代码读数，不是运行读数：追踪只在真发生回收时跑，而这条程序在第一次打印时就死了，走不到回收。所以“第二处同形”是**结构上的同形**，不是又一条崩溃读数。
+
+修法的样板不是它按值搬（它不是）；真正的样板在替换本身：`src/kernel/runtime/retype.cpp:280-309` 把每个静态槽的声明类型过一遍替换再 `setStaticSlotTypes` 写回去（`leaveStaticObjects` 时跳过 GC 槽，`:285-292`，注释说“the rewrite that replaces that node is what reconciles the two”）——**声明跟着替换走、值不动**，这正是反函数化在造家族 enum 时漏掉的那一步。这一处修好，打印与追踪两个读者一起对上。
 
 ## 7. 请裁：三选一
 
-1. **反函数化在造家族 enum 时，载荷类型也走一次同一个替换**（`types.apply(fieldType)`）；并把“变体载荷不得是函数类型”记成一句可判的检查，让同类漏项在提交时（而不是打印时）变成诊断。
+1. **反函数化在造家族 enum 时，载荷类型也走一次同一个替换**（`types.apply(fieldType)`）；并把“变体载荷不得是函数类型”记成一句可判的检查，让同类漏项在提交时（而不是打印时）变成诊断。这一条同时修好两个读者（打印与追踪，见 6.1），也不给第二个读者留一条“它自己会按值读”的退路。
 2. **载荷类型是有意保持签名的**：那么打印/导出必须在“载荷是变体”时按值自己的类型读，而不是按载荷声明读 —— 这要改打印层，本车道不做。
 3. **只把这条崩溃记成已知限制**（运行期正确，打印才死）：不接受，因为“一个类型说法全树唯一”本身就是缺陷；如作者认为可接受，也请一句话。
 
