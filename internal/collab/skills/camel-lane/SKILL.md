@@ -337,6 +337,12 @@ pwsh -NoProfile -File <你的工作树>\internal\tools\camel-remote.ps1 `
   实测集成尖端仍是 `KindSpec<T>` ⇒ 整条效应链的开闸条件其实没满足。
 · **基线口径按尖端重读，不按记忆**：计划数会因上游修红而变（2026-11-27 `modules.autodiff` 由 `277/15` 变 `288/4`，
   11 条被上游修掉）。交回里引用的每一个基线，要么附尖端读数，要么注明“引自上轮晋级表 <日期/名>”；两者都没有就重跑。
+· **动了 `.cml`，AST 记录就是同一笔的事**：新增或修改任何 `.cml`（只改注释也算；`src/**`、`test/cases/**`、
+  `docs/tutorial/examples/**` 下的都算）⇒ **必须在同一笔交回里重录 AST 记录**：`-Check ast-hashes` 的读数
+  要从 `<N> stale` 变 `0 stale`，法子是三行「只读 → `-UpdateAstHashes` → 只读」，
+  原文形状与四个词（`mismatch`/`missing`/`gone`/`stale`）的处置见 `internal/collab/merge-seat.md`
+  的「每批带新 `.cml` 时：先合、再复录、复检、最后才编」一节。
+  **合并车不替车道重录** —— 它会因为这把整层退回，那一退就是一次白跑的整层读数。
 ```
 
 ## 7¾. 换底的四个时机
