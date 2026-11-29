@@ -78,3 +78,14 @@ expect_exit = 1
 expect_stderr_contains = ["declared with `#vjp(rule)`", "`scale` states its own derivative"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.function_value_recursion_does_not_crash"
+desc = "`grad` of a recursive function that passes a function value on, under the library. The lift read the callee value of a call through a value as a function type without checking its code (an unchecked cast in a release build), so a callee value of another type gave a garbage exit type and the compiler died of a signal. The run now ends with an exit code and a diagnostic; the diagnostic is the edge check refusing the lifted graph, which is a defect still open (the engine answers this program), so this entry pins that the process does not crash and nothing more."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_function_value_recursion.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 1
+expect_stderr_contains = ["breaks its edge invariants"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
