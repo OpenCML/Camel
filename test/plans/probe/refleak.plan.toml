@@ -16,10 +16,14 @@
 # Two entries came later, from a note left as a leak (author review 2026-11-17, item
 # 10). `call_box_loop_outer` is that note's own shape -- a box a CALL makes *before* a loop, read on
 # every round, by nothing after -- and it is green: the give-back waits at the LOOP node's position
-# (item 6), so the note measures nothing on this tree. `box_of_a_round` is the shape beside it that
-# has no answer yet -- a box a round makes and the cell keeps -- and it is the one entry here that is
-# red on purpose: its red is the measurement (`created=4 released=2 live=2`, and the read after the
-# loop is `state::get` on a released box), not a number this file grew used to.
+# (item 6), so the note measures nothing on this tree. `box_of_a_round` is the shape beside it -- a
+# box a round makes and the cell keeps -- and it was the one entry here that was red on purpose: its
+# red was the measurement (`created=4 released=2 live=2`, and the read after the loop was
+# `state::get` on a released box), not a number this file grew used to. That cell gives the box back
+# now and the entry reads green: the script asserts `created=4`, `released=4`, `live=0` and
+# `missing=0` on the line the program prints after the loop, and the read there finds the last
+# round's box. So this entry is a guard now, and the red that was the measurement is the reading it
+# replaced.
 
 id = "probe.refleak"
 order = 9990
