@@ -487,8 +487,16 @@ struct LiftState {
     std::unordered_map<uint32_t, FunctionType *> calleeTypes;
 };
 
+/// The build stopped and the graph is dropped, but what an inner refusal already **named** stays.
+///
+/// A refusal is dropped only where nothing was said: an empty `JvpGraph` prints the bare
+/// `jvp has no forward transform for this function`, which is true of every refusal and therefore
+/// says nothing about this one. When a callee's lift (or a primitive's missing rule) already wrote
+/// down the place and the sentence, those are what the reader needs, so they survive the outer
+/// `fail` that ends this graph. Which graphs fail does not change here -- only what the kernel can
+/// say about one that already failed.
 bool fail(JvpGraph &refusal) {
-    refusal = JvpGraph{};
+    refusal.graph = nullptr;
     return false;
 }
 
