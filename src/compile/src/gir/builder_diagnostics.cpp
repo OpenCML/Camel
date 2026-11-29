@@ -516,9 +516,10 @@ bool Builder::writesForRegionOf(DraftGraphBuilder *graph, node_handle_t node) co
         return answer(true);
     }
     default:
-        // A branch and a loop are writes of the region they are written in when the region *they
-        // own* writes. That is not a fact about this node's own operands, so it is settled over the
-        // region table once the whole body has been collected (`layRegionWriteEdges`), not here.
+        // A branch, a loop and an EACH are writes of the region they are written in when the region
+        // *they own* writes. That is not a fact about this node's own operands, so it is settled
+        // over the region table once the whole body has been collected (`layRegionWriteEdges`),
+        // not here.
         return answer(false);
     }
 }
@@ -816,7 +817,17 @@ void Builder::layRegionWriteEdges() {
                 runtime::gc_node_ref_t statement = runtime::kInvalidNodeRef;
                 if (header->kind == runtime::GCNodeKind::Brch) {
                     statement = runtime::branchJoinOf(draft, owner);
-                } else if (header->kind == runtime::GCNodeKind::Loop) {
+                } else if (runtime::ownsControlRegions(header->kind)) {
+                    // A LOOP and an EACH are the same statement in this reading: what they own --
+                    // a LOOP's condition and body, an EACH's condition and body -- are regions of
+                    // this graph, so when those write, the owner is one of the writes of the region
+                    // it stands in, and it is the owner an edge has to name (the regions it owns
+                    // move with it). Asking `ownsControlRegions`, the predicate
+                    // `GraphDraft::eraseNode` dissolves those regions by, rather than naming the
+                    // kinds, is what keeps the next region owner from being forgotten here: this
+                    // list said `Brch` and `Loop` and the `EACH` was missing from it, which is the
+                    // one kind of mistake a written list makes -- it compiles, it runs, and nothing
+                    // reports that a region owner was left out.
                     statement = owner;
                 }
                 if (statement == runtime::kInvalidNodeRef || !draft.alive(statement)) {
