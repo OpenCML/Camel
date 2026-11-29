@@ -1991,6 +1991,23 @@ bool addCapturePorts(Half &half, const rt::GCGraph *function) {
     return true;
 }
 
+/// The branch named by what a renumbering cannot move. A node ref is a creation-order number: a
+/// build that creates its Join and Brch in a different order numbers every node differently while
+/// the graph reads the same, and a reading that names the branch by that number goes red for no
+/// change in what was read. What is left to name it by is what it *is* -- the graph's `Brch`, and
+/// the regions it owns, one per arm. (The origin column is the other candidate, and it is 0 for the
+/// graphs a transform builds: every branch read `o0` when this was tried, so it names nothing.)
+std::string branchName(const rt::GCGraph &graph, gc_node_ref_t branch) {
+    uint32_t arms = 0;
+    for (uint32_t region = 1; region < graph.regionCount(); ++region) {
+        const rt::GCRegion *one = graph.region(region);
+        if (one != nullptr && one->kind == rt::GCRegionKind::Arm && one->owner == branch) {
+            ++arms;
+        }
+    }
+    return "brch/" + std::to_string(arms);
+}
+
 SplitGraph buildSplitGraph(
     const camel::core::context::context_ptr_t &context, const rt::Program *program,
     rt::GCGraph *function, std::ostream &os) {
@@ -2102,7 +2119,7 @@ SplitGraph buildSplitGraph(
                 }
                 const RegionWalk walked = walkRegion(function, region);
                 os << "WALK half=backward region=" << region << " arm=" << walked.arm
-                   << " branch=" << branch << " members=" << walked.members
+                   << " branch=" << branchName(*function, branch) << " members=" << walked.members
                    << " ports=" << walked.ports << " nested=" << walked.nestedBrchs
                    << " outside=" << walked.outside << '\n';
             }
