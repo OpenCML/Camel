@@ -1144,8 +1144,8 @@ assert(insides.includes(from), `the product ${from} that handed the cotangent ou
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
-# Marked known_fail against the rule (a case that cannot
-# pass today belongs in the plan with a mark, an owner and a reason, not outside it). The number this
+# Not marked: this row carries no `known_fail` -- the plan's only one is `with_grad`'s, and no other
+# row has ever carried one -- so the red it produces is a red on the ledger, not a mark. The number this
 # case asks for is 29 at x = 1, and 29 is `15 + 7 * 2x`: a function of `x`, not of the cotangent alone.
 # A transposition is handed the cotangent and no operand, so no member can read 29 off `back(1.0)`
 # without inventing `x = 1`; this case's own paper passes two arguments
@@ -1162,9 +1162,10 @@ timeout_ms = 20000
 #    that node takes the tangents as inputs.
 # What the case is about is already printed beside the refusal -- `TRANSPOSE function=read_outer
 # carried=2 node=12 origin=0 captures=2 answer=per-target` and both `ESCAPE` lines, `kindOfTarget` 1 and
-# 11 -- so the channel the case was written for is there and the last number is not. The mark goes away
-# in the commit that pays the ordering cost -- a member built while the operator is resolved, or `Transpose<F>` spelling a port
-# for every parameter -- and the four pins above stay as the answer's, not as the refusal's.
+# 11 -- so the channel the case was written for is there and the last number is not. The red goes away
+# in the commit that pays the ordering cost -- and the promise is recomputed in C++ from the function
+# type, so a `Transpose<F>` spelling alone cannot pay it: the page on why a promise is not an alias
+# records the four places that say so. The pins above stay as the answer's, not as the refusal's.
 [[tests]]
 name = "transpose_loop_escape.two_values_of_two_kinds"
 desc = "`read_outer(x) = let k = x*x; loop s = x for i in 0..3 do 2.0*s + k + x` reads two values from outside the body, of two different kinds: `x` is the function's parameter port and `k` is a product computed before the loop. Each gets an accumulator of its own -- `carried=2` beside the one carried cotangent, one loop with three states -- and the line says `answer=per-target`, because these are two values and not two reads of one: `x`'s slot is the state's cotangent plus its sum (8 + 7 = 15) while `k`'s sum (7) goes to `k` alone and its product carries it to `x` as 7 * 2x = 14. The answer is 29 at x = 1, and 22 or 15 would be a sum taken across values that are not the same value. Both `ESCAPE` lines still print, with `kindOfTarget` 1 (a port) and 11 (an operand) -- the two kinds this cut has to tell apart."
@@ -1176,7 +1177,19 @@ backends_agree = ["exit_code"]
 expect_exit = 0
 expect_output_contains = ["29.0"]
 # The three lines name nodes by position, so each position is `<>` and the rest of each line is
-# exact, as in the two readings above. What the lines say is `answer=per-target` -- two values
+# exact, as in the two readings above. The pin's shape was re-taken on the current tip because the
+# old one matched nothing, and it matched nothing for **two** reasons,
+# not one: the lists are `norm=[6,7,0,]` and `with=[33,13,36,]` (three places each -- the two carried
+# values beside the one carried cotangent), while the old pin wrote two; and the line goes on with
+# `inside=[15,16,17,18,19,22,23,25,27,28,29,32,33,34,]` (fourteen places, the body's arms), which the
+# old pin did not name at all -- `^...$` is an anchored match, so a pin that stops at `with` finds
+# nothing whatever its list lengths. Measured on the same run: a three-place pin that still stops at
+# `with` also finds nothing. So the tail is written here, and every length is part of the assertion:
+# a pin that asked for a non-empty list would accept a shape with a state or an arm missing. The
+# reading taken for the question about whether a transpose member is only for a homogeneous body has
+# four places in the two lists instead; the two readings are left apart on purpose -- which shape this
+# case's loop has is what that question holds, and this pin is re-taken when it is answered, not split
+# down the middle now. What the lines say is `answer=per-target` -- two values
 # escaped, not two reads of one -- and that is what the numbers are read as a relation for: the two
 # `target`s and the two `from`s are four distinct nodes, and exactly one of the two escaped values
 # is one of the loop's `norm` inputs (the value the state starts from, `x`) while the other is not
@@ -1194,8 +1207,8 @@ const field = (text, name) => Number(text.split(name + '=')[1].split(/[ ,\]]/)[0
 const list = (text, name) => text.split(name + '=[')[1].split(']')[0].split(',').filter(Boolean).map(Number)
 const stderr = input.normalized.stderr
 pin(stderr, 'TRANSPOSE function=read_outer carried=2 node=<> origin=0 captures=2 answer=per-target')
-const port = pin(stderr, 'ESCAPE target=<> from=<> kindOfFrom=11 kindOfTarget=1 typeOfTarget=float norm=[<>,<>,] with=[<>,<>,]')
-const oper = pin(stderr, 'ESCAPE target=<> from=<> kindOfFrom=11 kindOfTarget=11 typeOfTarget=float norm=[<>,<>,] with=[<>,<>,]')
+const port = pin(stderr, 'ESCAPE target=<> from=<> kindOfFrom=11 kindOfTarget=1 typeOfTarget=float norm=[<>,<>,<>,] with=[<>,<>,<>,] inside=[<>,<>,<>,<>,<>,<>,<>,<>,<>,<>,<>,<>,<>,<>,]')
+const oper = pin(stderr, 'ESCAPE target=<> from=<> kindOfFrom=11 kindOfTarget=11 typeOfTarget=float norm=[<>,<>,<>,] with=[<>,<>,<>,] inside=[<>,<>,<>,<>,<>,<>,<>,<>,<>,<>,<>,<>,<>,<>,]')
 const targets = [field(port, 'target'), field(oper, 'target')]
 const froms = [field(port, 'from'), field(oper, 'from')]
 assert(targets[0] !== targets[1], `two values escaped, not two reads of one: target ${targets[0]} twice`)
