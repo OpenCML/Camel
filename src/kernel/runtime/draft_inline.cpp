@@ -2440,7 +2440,22 @@ DraftInlineResult inlineCallableInDraft(
     size_t actualIndex = 0;
     for (const auto &[kind, portId] : clonedFormalNodes) {
         (void)kind;
-        bindPortValueUses(transaction, portId, boundActualInputs[actualIndex++]);
+        const gc_node_ref_t actual = boundActualInputs[actualIndex++];
+        bindPortValueUses(transaction, portId, actual);
+        // An atomic block of the body that locks the parameter locks the argument now: the lock set
+        // names the value to lock as one of the region's ports, so it follows the parameter as any
+        // other reader does.
+        for (uint32_t region = 1; region < draft.regionCount(); ++region) {
+            if (draft.region(region).kind != GCRegionKind::Atomic) {
+                continue;
+            }
+            std::vector<gc_node_ref_t> ports(
+                draft.regionPortsOf(region).begin(), draft.regionPortsOf(region).end());
+            if (std::ranges::find(ports, portId) != ports.end()) {
+                std::ranges::replace(ports, portId, actual);
+                draft.setRegionPorts(region, ports);
+            }
+        }
     }
     CAMEL_LOG_INFO_S(
         "DraftInline",
