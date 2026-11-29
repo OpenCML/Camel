@@ -31,8 +31,8 @@ timeout_ms = 8000
 # whose payload is an `int`): its generated entry discards the value, where the interpreter prints
 # it, so the two comparisons below are red on exactly those programs -- eight in `agree_with_fvm`,
 # the two `fault_call_*` ones in the fault comparison. That reading is not a gap this plan may patch
-# over: the expectation stays as it is until the author says which side is right, asked in
-# `internal/questions/2026-11-29-two-entries-and-one-discarded-value.cn.md`.
+# over: the expectation stays as it is until the author says which side is right, asked as the
+# question about two entries and one discarded value.
 
 [[tests]]
 name = "agree_with_fvm"
