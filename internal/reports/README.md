@@ -5,10 +5,11 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：258 页（`<日期>-<主题>.cn.md`）
+## 索引：259 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
+| 2026-11-29 | [`2026-11-29-absolute-counter-pins-audit.cn`](2026-11-29-absolute-counter-pins-audit.cn.md) — 绝对计数器 pin 审计：三根里 6 类，未豁免的还剩 4 处 |
 | 2026-11-29 | [`2026-11-29-greedy-canonical-pairing-real-red.cn`](2026-11-29-greedy-canonical-pairing-real-red.cn.md) — `trans.spelling.canonical_pairing`：一条按旧前提写的真红（`graphs` 没被改名） |
 | 2026-11-29 | [`2026-11-29-kind-asked-for-shape-seven-sites.cn`](2026-11-29-kind-asked-for-shape-seven-sites.cn.md) — 只读审计：七处"用种类回答形状的问题"，同族、无读数支持所以不改 |
 | 2026-11-29 | [`2026-11-29-prl-idle-wake.cn`](2026-11-29-prl-idle-wake.cn.md) — `std::prl` 的空闲停/醒：读数、被否掉的方向、误差棒（交接） |
