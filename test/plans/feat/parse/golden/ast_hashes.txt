@@ -450,7 +450,7 @@ d151f6c942667034 ok docs/tutorial/examples/17_rule.cml
 f023cd6395d01cd4 ok examples/hello.cml
 d7e70dcbe27f0bc5 ok examples/algorithms/binary_search.cml
 bf53486e8f4f22dc ok examples/algorithms/merge_sort.cml
-d3c9f72423eead46 ok examples/case-study/edits.cml
+83bb37c436b5094d ok examples/case-study/edits.cml
 6775db2242ff18db ok examples/case-study/train.cml
 43510c7a07eae7a6 ok examples/case-study/writings/moved.cml
 7c6c81462df96d19 ok examples/case-study/writings/renamed.cml
@@ -2550,7 +2550,7 @@ f7a9fc4493d23396 ok test/cases/consistency/narrowing/shadowed_not_narrowed.cml
 c769535d920d5c6c ok test/cases/consistency/narrowing/var_not_narrowed.cml
 15f518a55cb14d69 ok test/cases/consistency/new_values/append_new.cml
 701c02ab48f8a44c ok test/cases/consistency/new_values/container_held.cml
-e56593d7ce52926e ok test/cases/consistency/new_values/dropped_foreach_lambda.cml
+44730681cc693c8a ok test/cases/consistency/new_values/dropped_foreach_lambda.cml
 1037d39dfc50c5c7 ok test/cases/consistency/new_values/dropped_if_arm.cml
 f333696142d02f3e ok test/cases/consistency/new_values/dropped_nested_block.cml
 81e291c7cf11572e ok test/cases/consistency/new_values/dropped_void_body.cml
@@ -4692,7 +4692,7 @@ ed05b8326e702c2c ok test/cases/trans/macro/failed_unreached.cml
 f62aef52f18739e0 ok test/cases/trans/profile/alloc_count.cml
 9d863e6dc337d811 ok test/cases/trans/profile/alloc_step.cml
 ee93b4820f84274c ok test/cases/trans/spelling/declared.cml
-7ed88cab1208635b ok test/cases/trans/spelling/greedy.cml
+154cb669ef9cc956 ok test/cases/trans/spelling/greedy.cml
 935dbd44687abdf9 ok test/cases/trans/spelling/undeclared.cml
 374f44fb568e9bd9 ok test/cases/transforms/compositions/grad_vjp_g_zero.cml
 3077238bcfd6f28c ok test/cases/transforms/compositions/grad_vmap_f.cml
