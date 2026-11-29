@@ -8,13 +8,13 @@
  * reach `place` as `var` parameters, so the cell an access names is the caller's box, not a cell
  * `place`'s body made itself -- which is why W1's fix in `src/compile/src/gir/builder_resources.cpp`
  * (it keys a body's own `var` cell) does not reach this program, and it is still refused after that
- * fix (reading: `internal/reports/2026-11-29-a3-after-opt-on-five-backends.cn.md`).
+ * fix (read on five back ends).
  *
- * Provenance: `benchmarks/rq1/matrix/a3_queens.cml` of `4fc6bef7f7` (the matrix of the RQ1 paper),
+ * Provenance: `benchmarks/rq1/matrix/a3_queens.cml` (the matrix of the RQ1 paper),
  * copied verbatim except for this comment. The matrix runs it as `--arg n=20`/`--arg n=13`; the
  * readings here run it small, and the translation readings run it with no `--arg` at all, because
  * `--arg n=<k>` lets `std::opt` fold the whole search (2.66 s of readings became 881 s once, doing
- * exactly that; the reading is on branch `lane/cpp-after-opt`, section 6.2 of its page).
+ * exactly that; the reading was taken at that size).
  *
  * Run: camel test/cases/opt/queens_effect_order.cml std::opt std::fvm --arg n=6
  */

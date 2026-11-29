@@ -7,9 +7,8 @@
  * a read is not) -- and the inliner's clone is what makes a commit ask it, so `std::opt` refuses this
  * program at the pair. Nothing here is wrong with the inliner: it copies the body as it found it.
  *
- * The two internal reports this came from:
- *   internal/reports/2026-11-29-opt-inline-effect-order.cn.md (the readings)
- *   internal/reports/2026-11-29-effect-fact-two-layers-and-the-order-edge-gap.cn.md 5.3 (W1, the fix)
+ * The refusal comes from the builder ordering conflicting accesses: the loop reads the array the
+ * write below it names, so the copy the inliner made is ordered before the loop.
  *
  * When the builder orders conflicting accesses, this program stops being refused: the plan entry
  * `commit_refusal.inline_region_root_unordered` flips from "refused" to "runs", and under `std::nvm`

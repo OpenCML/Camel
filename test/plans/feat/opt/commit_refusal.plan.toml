@@ -432,9 +432,8 @@ assert(value === '42', `the value main returns, read from -o: ${value}`)
 """
 
 
-# The W1 defect sample, kept as a program that is refused today
-# (internal/reports/2026-11-29-opt-inline-effect-order.cn.md, and
-# 2026-11-29-effect-fact-two-layers-and-the-order-edge-gap.cn.md 5.3 for the fix).
+# The defect sample, kept as a program that is refused today: the write and the loop's read
+# are in one region, so the copy the inliner made has no order between them.
 # `work`'s body reads a `var` array inside an inner loop and writes it after the loop, both in the
 # same region of a graph the inliner copies into `main`. The front end publishes that graph with no
 # path between the two accesses -- the publish path never asks the order question -- and the
