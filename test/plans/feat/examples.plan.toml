@@ -265,8 +265,10 @@ timeout_ms = 60000
 # importing its own rewriter. The two entries below record what the two rewrites did 
 # measured on the tree at 96a27e435 and re-measured on the merge that brought this example in:
 #
-#   edits::drop_print  Erases every printing call. ACCEPTED: the commit takes the graph (exit 0) and
-#                      the program then prints nothing at all -- the effect is gone and no clause of
+#   edits::drop_print  Erases the printing calls that are only effects. ACCEPTED: the commit takes the
+#                      graph (exit 0); the call that is the graph's exit anchors its graph, so it is
+#                      not erased and the program still prints that one value -- the effect of the
+#                      erased calls is gone and no clause of
 #                      src/kernel/runtime/graph.cpp's validator says so. Section 4 of
 #                      docs/technical/17_graph_rewrite_api_contracts.md has no "the effects of the
 #                      program are contained" clause yet: that is R3 (docs/design/effects/
