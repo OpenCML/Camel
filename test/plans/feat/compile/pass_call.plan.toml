@@ -1,0 +1,31 @@
+id = "compile.pass_call"
+order = 999
+tier = "fast"
+tags = ["feat", "compile"]
+
+# A pass called from a program (`f->std::cxx::cse`) runs the entry the command line's pass word
+# runs: the call compiles to the operator whose URI is `std:cxx::cse`, the one whose kernel the
+# command line's word reaches, the ordinary argument is the function value it is applied to, and
+# the answer is a function value of the same type, `(f: F) => F!` (design principles 9.1). The
+# name is the module's and is imported like any other function's: a pass declaration is compiled
+# into its module and exported like any other, and the pass word on the command line is resolved
+# the way `import` resolves a name (module name plus exported name).
+#
+# The same case prints 42 three ways -- `import std` and `f->std::cxx::cse`, `import std::cxx` and
+# `f->cxx::cse`, `import { cse } from std::cxx` and `f->cse` -- so the call needs no special case
+# for being a pass; only the module it names has to be in scope, as for any other name.
+
+[defaults]
+kind = "behavior"
+args = ["${case}", "${backend}"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "cse_on_a_function"
+desc = "`f->std::cxx::cse` names the pass the command line's word names; the program applies it to a function value and calls the answer (42), on all three back ends, with one output."
+case = "../../../cases/compile/pass_call/cse_on_a_function.cml"
+expect_stdout_exact = "42\n"
+backends = ["nvm", "fvm", "jit"]
+backends_agree = ["exit_code", "stdout_normalized"]

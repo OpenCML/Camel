@@ -1525,6 +1525,7 @@ ced44dfeb76b2d48 ok test/cases/compile/param_defaults/stdlib_named_args.cml
 ce01b91e484f50ca ok test/cases/compile/param_defaults/stdlib_no_place_for_name.cml
 66fe37abe7ce09d2 ok test/cases/compile/param_defaults/stdlib_with_name_in_parens.cml
 a69f0bd26538855e ok test/cases/compile/param_defaults/unknown_name.cml
+ed2e4b1a2fdd4f86 ok test/cases/compile/pass_call/cse_on_a_function.cml
 b8ddc06c21c7a0e1 ok test/cases/compile/pass_guard/branch.cml
 bbc233b799159e67 ok test/cases/compile/pass_guard/plain.cml
 9a89b88bb06e621a ok test/cases/compile/pipe_propagation/call_forms.cml

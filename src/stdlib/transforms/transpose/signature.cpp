@@ -89,9 +89,9 @@ FunctionType *transposeSignature(
     // call site still fills, and so is a value the body reads from outside; which parameters those
     // are is a fact of the body, read below from the function rather than from its type.
     //
-    // The declaration in `lib/types/types.cml#Transpose` is the contract: a declaration is what the builder makes, and no declaration is
-    // approximate. That the two do not agree today is a missing capability of the type-bundle
-    // splice
+    // The declaration in `lib/types/types.cml#Transpose` is the contract: a declaration is what the
+    // builder makes, and no declaration is approximate. That the two do not agree today is a
+    // missing capability of the type-bundle splice
     // -- multiplicity is lost, and the exact shape needs an operation saying which parameters stand
     // before the cotangent -- so this build is the side that has to move once the splice can write
     // it, and the difference is a defect to be closed rather than a wording to be kept. A fixed
