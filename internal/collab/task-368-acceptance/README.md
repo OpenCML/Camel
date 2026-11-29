@@ -1,12 +1,16 @@
-# C7 的验收用例：写好、未跑、等 `lane/onnx-run` 进尖端
+# C7 的验收用例：写好、未跑，而 `lane/onnx-run` 的那三个名字今天已经在尖端
 
-这三份用例是 C7 的验收面（一正两负）。**它们现在是草稿**：`onnx::model` / `onnx::save` /
-`onnx::run` 由 `lane/onnx-run` 声明，而那条枝还没进 `origin/integration`（我这条枝的尖端
-`89cfe650f5` 上三个名字都还没有导出，探针原文见 `task-368-handover` 交回）。所以：
+这三份用例是 C7 的验收面（一正两负）。**它们现在是草稿，但它们等的东西已经到位**：`onnx::model` /
+`onnx::save` / `onnx::run` 今天由 `src/stdlib/onnx.cml:82`（`save`）、`:100`（`model`）、`:117`（`run`）
+导出，引入它们的那一笔是 `44daab0065`（2026-11-28，"C7 -- the migration to `Model<F>`, in one commit"）——
+不是当时那条 `lane/onnx-run`：那条枝的两批在 `504d8fbc46`（薄壳）与 `601873fa3d`（动态轴）合进来，
+前者被 `9c6f270c87`（2026-11-28）撤回；而 `lane/onnx-run` 这个 ref 今天**已不在本仓的 refs 里**
+（2026-11-29 核于 `ddb4fb24db`：`git log lane/onnx-run` = `unknown revision`，只剩
+`backup/onnx-run-pre-rebase-20261128` 与标签）。所以：
 
-- **判据挂在 `lane/onnx-run` 入尖端之后的读数上**，不挂在本枝；
-- 入尖端时把它们移到 `test/cases/modules/onnx/`，计划条目贴进
-  `test/plans/feat/modules/onnx.plan.toml`，再当场取读数。
+- 判据当年挂在"那条枝入尖端之后的读数上"；**条件已满足**，挂的对象改成上面三个导出行；
+- 剩下的一步是照着原计划把它们移到 `test/cases/modules/onnx/`、条目贴进
+  `test/plans/feat/modules/onnx.plan.toml`，再当场取读数——**这一步还没有人做**。
 
 ## 一正
 

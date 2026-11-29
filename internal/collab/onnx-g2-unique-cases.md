@@ -1,6 +1,10 @@
 # `lane/onnx-g2`：代码侧被盖住，测试侧有 4 个"没人有"的用例
 
-**结论一句话**：`lane/onnx-g2@9cea23c74e` 的**代码**变化已被 `lane/onnx-run` 整片盖住，但它的**测试**侧有 4 个用例（含其 plan 条目）**在 `lane/onnx-run` 与 `origin/integration` 上都不存在** —— **删枝前必须先摘这 4 条；现在不删，等 `lane/onnx-run` 那一格判断要不要。**
+**2026-11-29 复核（核于 `ddb4fb24db`，`origin/integration` 的尖）**：本文的判决参照枝 `lane/onnx-run` **已不在本仓的 refs 里**（`git log lane/onnx-run` = `unknown revision`；只剩 `backup/onnx-run-pre-rebase-20261128` 与标签）。它的两批在 `504d8fbc46`（薄壳）与 `601873fa3d`（动态轴）合入，薄壳那批被 `9c6f270c87`（2026-11-28）撤回；今天 `onnx` 的三个导出名由 `44daab0065`（2026-11-28）给（`src/stdlib/onnx.cml:82/100/117`）。
+四个用例**文件**今天都在尖端（`test/cases/modules/onnx/`），但**只有两个接上了 plan**：`export_ctrl_effect` 与 `export_ctrl_effect_in_callee` 的用例文件由 `test/plans/feat/modules/onnx.plan.toml:973`、`:1003` 与 `test/plans/feat/opt/screens.plan.toml:193`、`:198` 引用；`export_loop_pass` 与 `export_slice_loop_pass` 只在 `test/plans/feat/parse/golden/ast_hashes.txt` 里出现，**没有任何 plan 条目**。
+⇒ 下面"删枝前必须先摘这 4 条"这件事**只做了一半**：两个文件已接上，两个只有文件；而"在哪一笔上判断"应当读 integration 的尖（`ddb4fb24db`）与 `44daab0065`，不再读 `lane/onnx-run`。
+
+**结论一句话**（写于 `lane/onnx-run` 还在时；参照枝已不在，见上）：`lane/onnx-g2@9cea23c74e` 的**代码**变化已被 `lane/onnx-run` 整片盖住，但它的**测试**侧有 4 个用例（含其 plan 条目）**在 `lane/onnx-run` 与 `origin/integration` 上都不存在** —— **删枝前必须先摘这 4 条；现在不删，等 `lane/onnx-run` 那一格判断要不要。**
 
 - 枝：`lane/onnx-g2` = `9cea23c74e`（已打本地标签 `archive/onnx-g2-20261128`，**枝未删**）
 - 盘时尖端：`origin/integration` = `352c892f4c`
@@ -30,5 +34,5 @@
 ## 处置
 
 1. **现在**：只打标签 `archive/onnx-g2-20261128`，枝保留。
-2. **删枝前**必须先把这 4 个 `.cml` 与其 plan 条目摘出来（单独一笔提交，或转交 `lane/onnx-run` 那一格），**不能随枝一起消失**。
-3. 是否作废由 `lane/onnx-run` 那一格判断（它才知道 `export_ctrl_effect*` 是否已被 `pass_export_ctrl_effect_json` 那族取代、`export_loop_pass`/`export_slice_loop_pass` 是否已被新条目取代）。
+2. **删枝前**必须先把这 4 个 `.cml` 与其 plan 条目摘出来（单独一笔提交），**不能随枝一起消失**。**进度（2026-11-29）**：文件都已在尖端；`export_ctrl_effect` 与 `export_ctrl_effect_in_callee` 的 plan 条目也已接上，`export_loop_pass` 与 `export_slice_loop_pass` 仍缺 plan 条目。
+3. 是否作废由**今天持有 `onnx` 验收面的那条线**判断（`lane/onnx-run` 已不在 refs，见页首复核：取代它的是 integration 上的 `44daab0065`；它才知道 `export_ctrl_effect*` 是否已被 `pass_export_ctrl_effect_json` 那族取代、`export_loop_pass`/`export_slice_loop_pass` 是否已被新条目取代）。
