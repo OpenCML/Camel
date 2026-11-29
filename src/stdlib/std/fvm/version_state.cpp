@@ -8,86 +8,66 @@
 
 #include "version_state.h"
 
+#include "camel/runtime/frame_layout.h"
+#include "camel/runtime/graph.h"
+
 #include <mutex>
+#include <stdexcept>
 
 namespace camel::runtime {
 
 namespace {
 
-struct VersionSlot {
-    /// Weak on purpose: the store owns the plan, and a state entry must not keep a version alive
-    /// after its graph is gone.
-    std::weak_ptr<const ExecPlan> plan;
-    FastVmVersionState state;
-};
-
-std::mutex &versionStatesMutex() {
+/// One lock for every version's first compile, held only while the fill happens: a version is
+/// compiled for the first time once, so a program that compiles versions from several threads pays
+/// a contended lock on the fills and nothing on the loads every later read takes.
+std::mutex &engineStateFillMutex() {
     static std::mutex mutex;
     return mutex;
 }
 
-std::unordered_map<const ExecPlan *, VersionSlot> &versionStates() {
-    static std::unordered_map<const ExecPlan *, VersionSlot> states;
-    return states;
-}
-
-/// The table size at which the entries whose plan is gone were last dropped.
-///
-/// Dropping them on every miss walks the whole table. While the table is small that walk is cheap
-/// and it is also the moment a dead version's bytecode range goes back and its JIT entry is cleared
-/// (`CodeLease::onRelease`, in `fastvm.cpp#attachJitEntry`), so it must keep happening promptly:
-/// measured on `graph_space_grad.cml` with a one-megabyte graph space, a run whose versions die
-/// faster than they are made keeps a table of a few hundred entries and is unaffected either way.
-///
-/// What the walk cannot afford is a large table of live entries: a program that builds versions
-/// faster than the collector frees them has a table that cannot shrink, so the walk finds nothing
-/// and costs the table size anyway, on every miss. Measured on the same program with the default
-/// graph space: the same gradient graph compiled per version at 62 us while 500 versions had been
-/// compiled, and at 425 us at 4000 -- the walk paid O(versions so far) per compile, O(n^2) over the
-/// run. Above `kSweepWhileSmall` entries the walk therefore waits for the table to double, which is
-/// O(1) amortised per insertion and leaves the dead entries of at most twice the live set
-/// unreleased, a bound the graph space's own limit already keeps.
-size_t &sweptAtSize() {
-    static size_t size = 0;
-    return size;
-}
-
-/// Below this many entries the walk runs on every miss, as it always did.
-constexpr size_t kSweepWhileSmall = 1024;
-
-/// Whether this miss is a walk: always while the table is small, and above that when it has
-/// doubled since the last walk.
-bool sweepDue(size_t size) {
-    if (size < kSweepWhileSmall) {
-        return true;
-    }
-    return size >= sweptAtSize() * 2;
-}
-
 } // namespace
 
+/// The state of `graph`'s version: made on the first ask and kept in the version's own frame record
+/// (`FrameLayout::engineState` and the owner beside it), which `GCGraph` makes with the graph,
+/// frees in `~GCGraph`, and a collection never moves (camel/runtime/frame_layout.h).
+///
+/// This is the whole lifetime story, and it is why there is no table here any more. A version that
+/// dies takes its state with it, and the state is what owns the bytecode range and the JIT entry
+/// made for that version; the range goes back to the code space and the entry is cleared when the
+/// state dies, which is the moment the version dies. Nothing has to be swept, no key can survive
+/// its version to be met again under a reused address, and the answer for a version is reached from
+/// the version itself in two loads.
+///
+/// **The order inside `~FrameLayout` is the guarantee.** Members die in reverse order of
+/// declaration: `engineState` first, so nothing can reach the state through the record afterwards;
+/// then `engineStateOwner`, which deletes the state, which destroys `codeLease`, whose `onRelease`
+/// asks the JIT cache to forget the entry (`fastvm.cpp#attachJitEntry`). The graph object is in the
+/// middle of its own destructor at that point, and the hook touches only the JIT cache, held
+/// weakly, never the graph -- so the release runs before the version's memory is gone and after
+/// nothing can reach it, which is the whole of the use-after-free argument.
 FastVmVersionState &fastVmStateOf(const GCGraph &graph) {
-    const std::shared_ptr<const ExecPlan> plan = execPlanOf(graph);
-    std::lock_guard lock(versionStatesMutex());
-    auto &states = versionStates();
-    auto found   = states.find(plan.get());
-    if (found != states.end() && found->second.plan.lock() != plan) {
-        // The address of a plan the store freed, handed to this one. The entry belongs to an
-        // earlier plan at that address; answering it would report code this version never made.
-        states.erase(found);
-        found = states.end();
+    const FrameLayout *layout = graph.frameLayout();
+    if (layout == nullptr) {
+        // Every graph makes its record in its constructor (`frameLayout_ = new FrameLayout`), so a
+        // graph without one is a broken invariant, not a case to answer silently. The message names
+        // the graph: a record is also what its frames are made from, so a graph without one does
+        // not run, and whoever reads the message needs the name to find which graph that was.
+        throw std::logic_error(
+            "graph version '" + graph.name() + "' has no frame record to keep its engine state in");
     }
-    if (found == states.end()) {
-        // The versions whose plan is gone end here: their state, and the bytecode range it kept.
-        // Whether this miss is one that walks the table is `sweepDue`, above.
-        if (sweepDue(states.size())) {
-            // Recorded before the walk, so the next due point is twice the size this walk saw.
-            sweptAtSize() = states.size();
-            std::erase_if(states, [](const auto &item) { return item.second.plan.expired(); });
-        }
-        found = states.emplace(plan.get(), VersionSlot{plan, FastVmVersionState{}}).first;
+    if (const void *found = layout->engineState.load(std::memory_order_acquire)) {
+        return *static_cast<FastVmVersionState *>(const_cast<void *>(found));
     }
-    return found->second.state;
+    std::lock_guard lock(engineStateFillMutex());
+    if (const void *found = layout->engineState.load(std::memory_order_relaxed)) {
+        return *static_cast<FastVmVersionState *>(const_cast<void *>(found));
+    }
+    auto *state = new FastVmVersionState{};
+    layout->engineStateOwner =
+        std::shared_ptr<void>(state, [](void *p) { delete static_cast<FastVmVersionState *>(p); });
+    layout->engineState.store(state, std::memory_order_release);
+    return *state;
 }
 
 void noteCountedCreationAt(const void *graph, size_t pc, uint64_t boxes) noexcept {

@@ -10,6 +10,7 @@
 | 日期 | 主题 |
 | --- | --- |
 | 2026-11-30 | [`2026-11-30-library-autodiff-coverage.cn`](2026-11-30-library-autodiff-coverage.cn.md) — 库里的求导能不能顶替引擎的 `with_grad`/`grad`：覆盖读数（2026-11-29 实测） |
+| 2026-11-30 | [`2026-11-30-load-class-what-the-classifier-can-and-cannot-see.cn`](2026-11-30-load-class-what-the-classifier-can-and-cannot-see.cn.md) — `load_class` 的检查器看得见什么、看不见什么 |
 | 2026-11-30 | [`2026-11-30-opt-cse-loses-pure.cn`](2026-11-30-opt-cse-loses-pure.cn.md) — `opt::cse` 把 `pure` 丢了：机制闭合不是原因闭合 |
 | 2026-11-30 | [`2026-11-30-refactor-audit.cn`](2026-11-30-refactor-audit.cn.md) — 重构进度核查（只读）：五条路线与六个缺口的完成标志读数，及下一步排序 |
 | 2026-11-30 | [`2026-11-30-rq1-matrix.cn`](2026-11-30-rq1-matrix.cn.md) — RQ1 矩阵（第一版）：进程内执行时间 |
@@ -369,11 +370,12 @@
 - `pending-sum-axis-rank-1.cn.md` — 文件名里没有日期
 - `red-table-final-classification.cn.md` — 文件名里没有日期
 
-## 其余页：137 页（文件名不是 `<日期>-<主题>.cn.md`）
+## 其余页：138 页（文件名不是 `<日期>-<主题>.cn.md`）
 
 > 目录里的旧命名页。它们不在上面的两节里，但也不该只靠 `ls` 找，所以一并列出、不并入索引：
 > 索引的条数是 `.cn.md` 页数，这一节单独计数。
 
+- 2026-11-30 `2026-11-30-tonight-readings-index.md` — 今晚读数索引：未合 `lane/*` 一条一行
 - 2026-11-29 `2026-11-29-plan-citation-drift.md` — `file:line` in plan assertions: 324 citations, none statically wrong, nine stale when run
 - 2026-11-29 `2026-11-29-print-rerun-fidelity.md` — `std::cml` 打印→重跑：保真度实测账（2026-11-29）
 - 2026-11-29 `2026-11-29-printer-coverage-gaps.md` — `std::cml` 今天印不出来的构造：缺口清单（2026-11-29）

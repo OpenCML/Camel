@@ -38,47 +38,6 @@
 
 namespace camel::execute {
 
-/// Where one operator call stands in the plan it runs in: `node` is the operator node the plan laid
-/// the rows out for, and `frame` is the frame the call reads and writes.
-///
-/// `keepAlive` holds the plan for as long as the site exists, and a site exists across the call
-/// itself. A plan is a fact of a graph version and the store that answers it collects its entries
-/// while the program runs, so a reference taken before the call can outlive the entry it came from:
-/// the call runs arbitrary code -- nested calls, a fault, the graph space reclaiming a version --
-/// and the rows are applied after it returns. With the plan released in between, the rows read a
-/// freed table (`applyRefEntriesForNode` then asks a frame for an index the dead plan no longer
-/// describes). The shared reference is what keeps the answer to "which slot" alive for as long as
-/// the answer is used; a site built from a plan whose owner is not at hand leaves it empty, and the
-/// caller that knows the owner passes it.
-struct OperatorCallSite {
-    const camel::runtime::ExecPlan &plan;
-    camel::core::context::Frame &frame;
-    camel::runtime::gc_node_ref_t node;
-    std::shared_ptr<const camel::runtime::ExecPlan> keepAlive;
-};
-
-/// The site of a bytecode call: bytecode holds the instruction's destination slot where the node
-/// form holds the node, and the plan's own table is the translation (`refNodeOfSlot`) -- one a back
-/// end must not write for itself, or two of them would disagree about which position an instruction
-/// is. A slot no operator makes answers `kInvalidNodeRef`, which is a position with no rows.
-inline OperatorCallSite
-siteOfSlot(camel::core::context::Frame &frame, camel::runtime::gc_data_idx_t result) {
-    const auto *graph = frame.graph();
-    GUARD(graph != nullptr, "an operator ran in a frame that has no runtime graph");
-    std::shared_ptr<const camel::runtime::ExecPlan> owner = camel::runtime::execPlanOf(*graph);
-    return OperatorCallSite{*owner, frame, owner->refNodeOfSlot(result), owner};
-}
-
-/// The site of a call a back end runs as a node: the node itself, and the plan's owner held for the
-/// call (the same reason as `siteOfSlot`).
-inline OperatorCallSite siteOfSlot(
-    camel::core::context::Frame &frame, camel::runtime::gc_data_idx_t result,
-    const camel::runtime::ExecPlan &plan) {
-    // The version state of the graph this frame runs in keeps the plan alive for the whole run, so
-    // the site holds the reference and no owner of its own: the hot path has no atomic count.
-    return OperatorCallSite{plan, frame, plan.refNodeOfSlot(result), {}};
-}
-
 /// Counts of the two ways this file reaches a plan, so a reading can show the steady path stopped
 /// asking. What asks for them is a pass parameter (`std::fvm counts=true`), not an environment
 /// variable: a run's behaviour is decided by the program, the command line and the build options
@@ -112,33 +71,82 @@ inline void printExecPlanCountsIfWanted() {
         planOwnerSwitchCount());
 }
 
+/// Where one operator call stands in the plan it runs in: `node` is the operator node the plan laid
+/// the rows out for, and `frame` is the frame the call reads and writes.
+///
+/// The site holds no owner of the plan: the frame's own record holds it. A plan is a fact of a
+/// graph version and the store that answers it collects its entries while the program runs, so a
+/// plain reference taken before the call can outlive the entry it came from -- the call runs
+/// arbitrary code (nested calls, a fault, the graph space reclaiming a version) and the rows are
+/// applied after it returns. What keeps the answer to "which slot" alive is the share the version's
+/// record keeps
+/// (`FrameLayout::execPlanOwner`, filled once by `execPlanAtVersion`): the record is made with the
+/// graph, freed in `~GCGraph` and a collection never moves it, so a site that borrows from it needs
+/// no count of its own -- three words, a trivial destructor, no atomic on the hot path.
+struct OperatorCallSite {
+    const camel::runtime::ExecPlan &plan;
+    camel::core::context::Frame &frame;
+    camel::runtime::gc_node_ref_t node;
+};
+
+/// The plan of the frame's version, borrowed from the frame's own record: two loads on the steady
+/// path (the record's borrow pointer, once the first ask of the version filled it), and no
+/// thread-local slot to read, so an operator call costs no `__tls_get_addr` and no atomic count.
+/// The record is the version's, so a call into another version reaches that version's own plan
+/// rather than one cached under a graph address that may since have been reused.
 inline const camel::runtime::ExecPlan &planOf(camel::core::context::Frame &frame) {
-    const auto *graph = frame.graph();
-    GUARD(graph != nullptr, "an operator ran in a frame that has no runtime graph");
-    // The owner is kept here, and the site only borrows: one store lookup per graph version, then a
-    // dereference per instruction. Holding the owner (not just a pointer) is what lets the borrow
-    // be safe -- the plan cannot be freed while this slot still names it.
-    static thread_local const void *cachedGraph = nullptr;
-    static thread_local std::shared_ptr<const camel::runtime::ExecPlan> cachedOwner;
-    if (cachedGraph != static_cast<const void *>(graph)) {
-        if (cachedOwner) {
+    const camel::runtime::FrameLayout *layout = frame.frameLayout();
+    GUARD(layout != nullptr, "an operator ran in a frame that has no runtime graph");
+    // A record hands its share out on its first ask; a second fill of the same record would mean
+    // the record was reused for another version, and the count below is what makes such a run say
+    // so instead of leaving a number nobody reads. With the share on the version's record it stays
+    // 0.
+    const bool heldOwner = layout->execPlanOwner != nullptr;
+    bool asked           = false;
+    const auto &plan     = camel::runtime::execPlanAtVersion(*layout, &asked);
+    if (asked) {
+        ++execPlanAskCount();
+        if (heldOwner) {
             ++planOwnerSwitchCount();
         }
-        cachedOwner = camel::runtime::execPlanOf(*graph);
-        cachedGraph = static_cast<const void *>(graph);
-        ++execPlanAskCount();
     } else {
         ++execPlanCacheHitCount();
     }
-    return *cachedOwner;
+    return plan;
+}
+
+/// The site of a bytecode call: bytecode holds the instruction's destination slot where the node
+/// form holds the node, and the plan's own table is the translation (`refNodeOfSlot`) -- one a back
+/// end must not write for itself, or two of them would disagree about which position an instruction
+/// is. A slot no operator makes answers `kInvalidNodeRef`, which is a position with no rows.
+inline OperatorCallSite
+siteOfSlot(camel::core::context::Frame &frame, camel::runtime::gc_data_idx_t result) {
+    const camel::runtime::ExecPlan &plan = planOf(frame);
+    return OperatorCallSite{plan, frame, plan.refNodeOfSlot(result)};
+}
+
+/// The same site, for a caller that already holds the plan of the frame's version (`planOf`) and
+/// does not want to ask the record again for it.
+inline OperatorCallSite siteOfSlot(
+    camel::core::context::Frame &frame, camel::runtime::gc_data_idx_t result,
+    const camel::runtime::ExecPlan &plan) {
+    return OperatorCallSite{plan, frame, plan.refNodeOfSlot(result)};
 }
 
 inline OperatorCallSite siteOfNode(
     camel::runtime::GCGraph *graph, camel::core::context::Frame &frame,
     camel::runtime::gc_node_ref_t node) {
     GUARD(graph != nullptr, "an operator ran in a frame that has no runtime graph");
-    std::shared_ptr<const camel::runtime::ExecPlan> owner = camel::runtime::execPlanOf(*graph);
-    return OperatorCallSite{*owner, frame, node, owner};
+    const camel::runtime::FrameLayout *layout = frame.frameLayout();
+    GUARD(layout != nullptr, "an operator ran in a frame that has no runtime graph");
+    bool asked       = false;
+    const auto &plan = camel::runtime::execPlanAtVersion(*layout, &asked);
+    if (asked) {
+        ++execPlanAskCount();
+    } else {
+        ++execPlanCacheHitCount();
+    }
+    return OperatorCallSite{plan, frame, node};
 }
 
 /// Runs `call`, then the rows the plan has at the call's position, and answers what the operator
