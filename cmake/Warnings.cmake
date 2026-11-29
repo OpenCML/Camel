@@ -89,7 +89,7 @@ set(CAMEL_WARNINGS_FATAL
     # span's own size. Clang reports that as `-Wdangling-gsl` by default, so this build did print
     # it -- inside 546 other warnings that nothing fails on, which is why the defect stayed quiet.
     # This one diagnostic is what fails now. Not the `dangling` group: it also holds
-    # `-Wreturn-stack-address`, whose one instance (`src/execute/limits.cpp:74`) returns a stack
+    # `-Wreturn-stack-address`, whose one instance (`src/kernel/execute/limits.cpp#stackHere`) returns a stack
     # address as a `uintptr_t` on purpose, and turning that red would only buy a pragma.
     -Werror=dangling-gsl
 )
