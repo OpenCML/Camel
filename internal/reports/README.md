@@ -5,7 +5,7 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：370 页（`<日期>-<主题>.cn.md`）
+## 索引：373 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
@@ -24,6 +24,7 @@
 | 2026-11-30 | [`2026-11-30-fannkuch-does-not-finish.cn`](2026-11-30-fannkuch-does-not-finish.cn.md) — fannkuch 不结束：默认路径给错行为（现象与机制名） |
 | 2026-11-30 | [`2026-11-30-feat-blind-spots-first-reading.cn`](2026-11-30-feat-blind-spots-first-reading.cn.md) — feat/ 的两个最大盲区：第一次读数 |
 | 2026-11-30 | [`2026-11-30-four-behaviour-reds-at-887ea7f867.cn`](2026-11-30-four-behaviour-reds-at-887ea7f867.cn.md) — 2026-11-30 四条行为红在 `887ea7f867` 上的重测：三条还在、一条已随 a7 消失 |
+| 2026-11-30 | [`2026-11-30-function-value-text.cn`](2026-11-30-function-value-text.cn.md) — 函数值在文本那一侧：`std::jgir` 的结构字段，和打印器的可读拒绝 |
 | 2026-11-30 | [`2026-11-30-library-autodiff-coverage.cn`](2026-11-30-library-autodiff-coverage.cn.md) — 库里的求导能不能顶替引擎的 `with_grad`/`grad`：覆盖读数（2026-11-29 实测） |
 | 2026-11-30 | [`2026-11-30-load-class-what-the-classifier-can-and-cannot-see.cn`](2026-11-30-load-class-what-the-classifier-can-and-cannot-see.cn.md) — `load_class` 的检查器看得见什么、看不见什么 |
 | 2026-11-30 | [`2026-11-30-oper-edge-records-two-cuts.cn`](2026-11-30-oper-edge-records-two-cuts.cn.md) — 算子边记录：61 → 5，最后 5 条的两刀与判词 |
@@ -64,6 +65,7 @@
 | 2026-11-29 | [`2026-11-29-drop-print-anchors-and-the-empty-golden.cn`](2026-11-29-drop-print-anchors-and-the-empty-golden.cn.md) — 让 `drop_print` 跳过锚定节点之后，剩下的那条红不是 `erase`，是**空的 golden** |
 | 2026-11-29 | [`2026-11-29-dropped-foreach-lambda.cn`](2026-11-29-dropped-foreach-lambda.cn.md) — 缺陷：`foreach` 的元素函数体没进图，`UnusedPureResult` 也无处可挂（`new_values.dropped_foreach_lambda`） |
 | 2026-11-29 | [`2026-11-29-each-body-in-graph.cn`](2026-11-29-each-body-in-graph.cn.md) — 读数：`Each` 的 body **在**图里，问题在"它不执行"（推翻上一页的判类） |
+| 2026-11-29 | [`2026-11-29-each-loop-fallback-recipe.cn`](2026-11-29-each-loop-fallback-recipe.cn.md) — 收集式 LOOP 的配方：把一次「推导式冲突」的回落写成可交付的步骤 |
 | 2026-11-29 | [`2026-11-29-each-not-executed.cn`](2026-11-29-each-not-executed.cn.md) — 三点对照：流程没截断，`Each` 没执行（并订正上一页的一句话） |
 | 2026-11-29 | [`2026-11-29-effect-fact-two-layers-and-the-order-edge-gap.cn`](2026-11-29-effect-fact-two-layers-and-the-order-edge-gap.cn.md) — 效应事实：两层答的不是同一件事，以及缺的那条顺序边 |
 | 2026-11-29 | [`2026-11-29-every-generated-artifact-and-its-gate.cn`](2026-11-29-every-generated-artifact-and-its-gate.cn.md) — 凡生成物都要有门：11 类产物、四种层级、6 处缺口 |
@@ -86,6 +88,7 @@
 | 2026-11-29 | [`2026-11-29-negative-tests-without-a-diagnostic.cn`](2026-11-29-negative-tests-without-a-diagnostic.cn.md) — 负向用例只钉 `expect_exit` 的全仓清单：`scripts/negative-tests-without-a-diagnostic.mjs` |
 | 2026-11-29 | [`2026-11-29-one-ruling-five-gauges.cn`](2026-11-29-one-ruling-five-gauges.cn.md) — 一条裁定，五把量具：`main` 的返回值开始被写出来之后，读整份 stdout 的那一类全歪了 |
 | 2026-11-29 | [`2026-11-29-onnx-export-pass-refuses-a-call-to-main.cn`](2026-11-29-onnx-export-pass-refuses-a-call-to-main.cn.md) — `onnx::export_model` 当遍点名时拒自己：**入口图是 `__root__`，它调着 `main`** |
+| 2026-11-29 | [`2026-11-29-onnx-reverse-collect-plan.cn`](2026-11-29-onnx-reverse-collect-plan.cn.md) — 反向 replay 里的 append：序列还是长大的张量（一页方案） |
 | 2026-11-29 | [`2026-11-29-paper-a-claims-vs-readings.cn`](2026-11-29-paper-a-claims-vs-readings.cn.md) — 论文 A 的「主张 → 用例 → 读数」表（今天这一枝） |
 | 2026-11-29 | [`2026-11-29-position-drift-across-promotion-91.cn`](2026-11-29-position-drift-across-promotion-91.cn.md) — 2026-11-29 位置漂移：promotion 91 的 55 条红逐条读数 |
 | 2026-11-29 | [`2026-11-29-println-still-returns-its-argument.cn`](2026-11-29-println-still-returns-its-argument.cn.md) — `print_and_recompile` 那多出来的一行：`println` 还在交回它的实参 |
