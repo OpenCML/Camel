@@ -1,0 +1,14 @@
+import { Graph, Node, open, exit } from graph
+
+func subject() => int sync { return 1 }
+func gen::<T>(n: Node, t: T) => Node spelling { return n }
+
+func main() spelling sync {
+    let d = open(subject)
+    let out = exit(d)
+    let b = gen(out, 1)
+    println(`b ${b == b}`)
+}
+// The same call on a declaration with a type parameter: `n: Node` is written in a generic head, so
+// the argument is read by the unification road rather than by `assignableFrom`. It answers the same
+// `Node?` is not a `Node` -- the two roads are one judgement today, and this pair keeps them so.
