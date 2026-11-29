@@ -326,12 +326,15 @@ normalizers = ["strip_ansi", "normalize_newlines"]
 timeout_ms = 20000
 
 # The widening the pass writes as a wrapper: the parameter's own type builds values of its own, so
-# turning it into the value family's enum would call them with the wrong tag. The two stay two
+# turning it into the value family's enum would build them with the wrong tag. The two stay two
 # families, the parameter's family gains a variant that holds the value family's enum, and the
-# wrapper that variant names dispatches over that enum and drops what the value gives.
+# wrapper that variant names dispatches over that enum and hands back what the value gives. The
+# parameter's exit is `int` and not `void`, so the lambda written in place is legal: its last
+# statement is taken by the position (design principles 11.3). The `void` shape is the negative
+# entry `new_values.dropped_lambda_in_a_void_position`, refused where the value is written.
 [[tests]]
 name = "defun.widened_parameter.wrapped"
-desc = "A program that widens into a function type which builds values of its own is lowered: the parameter's family gains a variant that holds the value family's enum, the wrapper it names dispatches over that enum and drops the result, and the program prints what it prints without the pass."
+desc = "A program that widens into a function type which builds values of its own is lowered: the parameter's family gains a variant that holds the value family's enum, the wrapper it names dispatches over that enum and hands back the value, and the program prints what it prints without the pass. The parameter's exit is `int`, so the lambda's last statement is taken; the same lambda at a `void` exit is `SemanticDiag::UnusedPureResult` where it is written."
 kind = "behavior"
 case = "../../../cases/opt/defun/widened_own_values.cml"
 args = ["${case}", "std::defunctionalize", "std::stats", "std::opt", "std::stats", "std::nvm"]
@@ -339,11 +342,13 @@ expect_exit = 0
 verify_script = """
 const lines = input.normalized.stdout.trim().split('\n')
 const summary = lines.find((line) => line.startsWith('DEFUNCTIONALIZE types='))
-assert(/^DEFUNCTIONALIZE types=2 values=2 calls=1 refused=0$/.test(summary), 'two families, nothing refused: ' + summary)
+assert(/^DEFUNCTIONALIZE types=2 values=2 calls=1 refused=0$/.test(summary), 'two families, one call through a value, nothing refused: ' + summary)
 const families = lines.filter((line) => line.startsWith("DEFUNCTIONALIZE type='"))
-assert(families.length === 2, 'the parameter and the value are two families: ' + JSON.stringify(families))
-const widened = families.find((line) => line.includes('(x: int) => void'))
-assert(widened !== undefined && widened.includes('void_g,wrap$1'), 'the wrapper is a variant of the parameter: ' + widened)
+assert(families.length === 2, 'the parameter and the widened value are two families: ' + JSON.stringify(families))
+const widened = families.find((line) => line.includes('(x: int) => int'))
+assert(widened !== undefined && widened.includes("variant='ten_g'"), 'the widened value is its own family: ' + widened)
+const parameter = families.find((line) => line.includes('(x: int) => void'))
+assert(parameter !== undefined && parameter.includes('void_g,wrap$1'), 'the wrapper is a variant of the parameter: ' + parameter)
 const stats = lines.filter((line) => line.startsWith('GRAPH_STATS ')).map((line) => JSON.parse(line.replace('GRAPH_STATS ', '')))
 assert(stats.length === 2, 'two readings: ' + stats.length)
 // After the step, what is left of a function value is the entry function's own -- the shell builds
