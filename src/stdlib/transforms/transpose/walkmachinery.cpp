@@ -219,15 +219,7 @@ aggregateOfMembers(WalkContext &ctx, Type *aggregateType, const std::vector<gc_n
     const gc_node_ref_t source = ctx.draft->materializeStaticValue(
         camel::core::rtdata::toSlot<camel::core::rtdata::Object *>(empty),
         aggregateType);
-    std::vector<size_t> slots;
-    for (size_t i = 0; i < parts.size(); ++i) {
-        slots.push_back(i);
-    }
-    const gc_node_ref_t filled = ctx.draft->addFillNode(
-        aggregateType,
-        rt::makeFillPayload(structure ? rt::GCFillKind::Struct : rt::GCFillKind::Tuple, slots));
-    ctx.draft->setNormInputs(filled, std::span<const gc_node_ref_t>(&source, 1));
-    ctx.draft->setWithInputs(filled, std::span<const gc_node_ref_t>(parts));
+    const gc_node_ref_t filled = ctx.draft->addFillCall(aggregateType, source, parts);
     return filled;
 }
 
@@ -340,14 +332,7 @@ std::pair<gc_node_ref_t, Type *> tupleOfValues(
     const gc_node_ref_t source = ctx.draft->materializeStaticValue(
         camel::core::rtdata::toSlot<camel::core::rtdata::Object *>(emptyTuple),
         tupleType);
-    std::vector<size_t> slots;
-    for (size_t i = 0; i < parts.size(); ++i) {
-        slots.push_back(i);
-    }
-    const gc_node_ref_t tuple =
-        ctx.draft->addFillNode(tupleType, rt::makeFillPayload(rt::GCFillKind::Tuple, slots));
-    ctx.draft->setNormInputs(tuple, std::span<const gc_node_ref_t>(&source, 1));
-    ctx.draft->setWithInputs(tuple, std::span<const gc_node_ref_t>(parts));
+    const gc_node_ref_t tuple = ctx.draft->addFillCall(tupleType, source, parts);
     return std::pair<gc_node_ref_t, Type *>{tuple, tupleType};
 }
 
