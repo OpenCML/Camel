@@ -4191,6 +4191,9 @@ e43c2e1b09d2a25f ok test/cases/opt/camel_inline/capture_write.cml
 03ab29c5573820da ok test/cases/opt/camel_inline/order_edge.cml
 8117da9e59a3ce26 ok test/cases/opt/camel_inline/self_recursion.cml
 c04ae1905256101b ok test/cases/opt/camel_inline/two_level_call.cml
+9b3c7c68ffbc2f9e ok test/cases/opt/camel_optimize/optimize.cml
+80d47e036d7ea951 ok test/cases/opt/camel_optimize/stages.cml
+6754ed574bcf5d04 ok test/cases/opt/camel_optimize/word.cml
 dd336349713ffca6 ok test/cases/opt/camel_passes/cse_after_inline.cml
 4d6489169c385a4d ok test/cases/opt/camel_passes/cse_subject.cml
 2072daa683494b5b ok test/cases/opt/camel_passes/dce_subject.cml
