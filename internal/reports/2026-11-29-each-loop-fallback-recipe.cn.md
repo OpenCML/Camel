@@ -132,3 +132,29 @@ kind 读数（`Dead` / `LoopBody`）。
   再用 `-Plan … -NoBuild` 跑计划；读数才是这棵树自己的。
 - **同一工作树的第二次远程跑会撞锁**：`state=noslot … another run holds its lock`。加
   `-QueueOnTreeLock` 排队即可，不要以为构建/计划失败了。
+
+## 8 加固那一笔做到哪（未核部分，交回用）
+
+**已做**：`roundsConflict` 与 `eachBodyWrite` 现在都读被调图的足迹——节点自身访问为空且是 Func 时，
+用同文件的 `FootprintWalk::run(callee)`（`footprintWrites`：访问里任一写、或 `anyOf`、或 `external`）。
+`values.cml` 的读数仍 **11 EACH + 1 LOOP**（加固没有把不冲突的变成 LOOP）；`each_node` 3/3、
+`comprehension` 22/22、`para` 108/108、`trans` 107/107。
+
+**未核**：判据 ①（`test::each` 造“体里调一个写控制台的函数”的 EACH ⇒ 判成冲突）**没有跑出来**。
+在 `src/stdlib/test/each.cpp` 的 `apply` 里加第三阶段时，探针显示：
+
+```
+EACH_CALLEE_SCAN graphs=3 [__root__ acc=1 ext=1] [report acc=1 ext=1] [main acc=1 ext=1]
+```
+
+即三张图的足迹都写着“写到外部/有写访问”，候选是找得到的；但第三阶段的两行输出
+（`EACH_CALLEE call=…` 与 `EACH_CALLEE_REFUSED …`）都**没打印**，也没有打印
+`EACH_CALLEE skip=…` 或 `no-body-region-in-the-published-graph` ⇒ 第三阶段在找到候选之后、
+打印之前就返回了。
+
+**下一步（精确）**：在 `EachNodeTestPass::apply` 的第三阶段里，按顺序把每个提前返回都换成带标记的输出
+（`eachBodyRegionOf(draft) == kNoRegion` 那一步最可疑：这个 case 的 `main` 在第一阶段被改过，
+published 图里的 EACH 体区可能不在 `eachBodyRegionOf` 找的位置），确认是哪一步、再决定是换
+`test::each` 另一个入口还是直接用一个更小的 case。找到之后判据 ① 的两行就能贴出来：
+修前 `EACH_CALLEE_ACCEPTED`、修后 `EACH_CALLEE_REFUSED`（后者要靠把内核那 40 行临时拿掉再跑一次，
+`git checkout -- src/kernel/runtime/resources.cpp` 之外别动工作树）。
