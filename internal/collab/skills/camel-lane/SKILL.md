@@ -733,3 +733,21 @@ git checkout HEAD -- <那一个文件>          # 恢复，git status --porcelai
 · **一组红先问"几因"。** 今晚两族都是先分组再动手的总账：`consistency.attempt` 17 条 = 13 条位置钉过期 + 4 条 verify 读错流，
   **引擎一条都没丢诊断**；`tools.debugger` 与 `trans.cpp` 同理先分组。**17 条从一个"大族"变成"一次改数字"，靠的是分组表。**
 ```
+
+## 11⅞½. 生成物的"保鲜"：`coverage-table` 这一类不是验收项，是登记项（2026-11-29）
+
+`test/selection/coverage-table.json` 把**全树的文件清单**写进自己的 `inputs.files` 摘要、把每行 `files` 计数写进表身。
+⇒ **任何加/删文件的提交都会让它过期**。它红了一整夜不是因为谁写错，而是**该跑的那条命令没人跑**。规矩四条：
+
+```
+· **它是晋级前的最后一笔，不是"顺手跑一次"。** 位置写死为「**在 integration 尖、所有内容提交之后**」：
+  在批量合并之前落，合并带来的新文件会立刻让它再红；在合并之后落，它才是尖上的最后一笔、`--check` 才成立。
+· **tier 写出来。** `--check` 默认 `fast`；用 `--tier slow`/`all` 重生成，表合法但检查会红——**两种 tier 的行数不可比**。
+  checklist 那一行直接写 `node scripts/coverage-table.mjs --tier fast`，别只写脚本名。
+· **成本不是理由。** 实测 `--check` 5.86 s、`--tier fast` 6.78 s（纯 Node，不执行用例、不占构建槽）。
+· **它排除自己**（"minus the table itself"），所以它自己的提交不会自我作废 —— 这正是"最后一笔"可行的原因。
+```
+同类：`internal/questions/README.md`、`internal/reports/README.md`、`ast_hashes.txt`、`docs/diagnostics.md` —— 都由各自的生成器产出，
+**没有一个能靠手改维持**；看到它们红，先问"哪个生成器没跑"，不要问"哪一行数字错了"。
+
+**放节的位置很重要**：这一节在"生成物"，不在"判据"——**它是登记项的保鲜，不是又一条要跑通的测试**；放错节会有人把它当验收项去"修绿"。
