@@ -156,6 +156,13 @@ function git(repo, args, { allowFailure = false } = {}) {
     return run.stdout.replace(/\n+$/, '')
 }
 
+// The ssh command a push from `tree` would use (core.sshCommand, else plain ssh), told to refuse
+// rather than ask.
+function publishSshCommand(tree) {
+    const configured = git(tree, ['config', '--get', 'core.sshCommand'], { allowFailure: true }) || 'ssh'
+    return /BatchMode/i.test(configured) ? configured : `${configured} -o BatchMode=yes`
+}
+
 function localSettings(repo) {
     try {
         return JSON.parse(fs.readFileSync(path.join(repo, 'internal', 'tools', 'camel-gate.local.json'), 'utf8'))
@@ -833,7 +840,11 @@ async function publish({ config, repo, tip, dir, out, names, promotion, children
     // passphrase, a host key) cannot, and what it would have said goes to a console nobody has: the
     // push then fails with git's one line and no reason. BatchMode makes ssh refuse instead of ask,
     // on its own stderr, which the worker log keeps; a caller's own GIT_SSH_COMMAND is left alone.
-    const publishEnv = { ...process.env, GIT_SSH_COMMAND: process.env.GIT_SSH_COMMAND || 'ssh -o BatchMode=yes' }
+    // BatchMode is added to the ssh the tree would use anyway: GIT_SSH_COMMAND outranks
+    // core.sshCommand, so a bare 'ssh' here would replace the configured client, and with it the key
+    // or agent only that client reaches -- the push would then fail although a fetch from the same
+    // tree succeeds.
+    const publishEnv = { ...process.env, GIT_SSH_COMMAND: process.env.GIT_SSH_COMMAND || publishSshCommand(tree) }
     const logPath = path.join(dir, 'worker.log')
     const logStart = fs.existsSync(logPath) ? fs.statSync(logPath).size : 0
     const run = await children.run(fill(config.publishCommand, { ...values, worktree: tree, sha: tip }), { label: 'publish', cwd: tree, env: publishEnv, limitSeconds: config.shortTimeout })
