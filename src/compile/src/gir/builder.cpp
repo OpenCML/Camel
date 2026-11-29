@@ -2113,8 +2113,25 @@ node_handle_t Builder::visitExecNode(const GCT::node_ptr_t &gct, Type *tailExpec
             // A function declaration is a statement, not a value: it leaves the block's value
             // as it was (an empty-named FUNC is a lambda written in place, and is a value).
             const bool declaration = declarationAt(i);
-            const bool tailPosition =
-                tailExpected != nullptr && !gct->operands() && i + 1 == gct->size() && !declaration;
+            // A statement that binds a name is not the value of the block even when it stands
+            // last, when the position the block hands on takes no value: the initializer is in
+            // the position of the name it binds, and the block's position does not reach inside
+            // it -- the rule the branch below states for every statement, which the last
+            // statement of a `=> void` body did not keep. Handing that position in made a
+            // closure written as an argument of the initializer a body that drops its value
+            // (that is what a position taking no value means, design principles 3.9), and the
+            // unused-pure-value rule then refused the body's own expression:
+            //     func f() => void { let total = xs->reduce<func (acc: int, x: int) { acc + x }, 0> }
+            // was UnusedPureResult at `acc + x`, while the same statement with the value read
+            // afterwards, or with a typed sink, was not -- and the reduction's element function
+            // is a function of the reduction, not a statement of this body.
+            const bool bindsAName =
+                child->type() == GCT::NodeKind::NREF || child->type() == GCT::NodeKind::VARI;
+            const bool tailDropsValue =
+                tailExpected != nullptr && isVoidGraphExitType(tailExpected);
+            const bool tailPosition = tailExpected != nullptr && !gct->operands() &&
+                                      i + 1 == gct->size() && !declaration &&
+                                      !(bindsAName && tailDropsValue);
             if (tailPosition) {
                 result = visitInPosition(child, tailExpected);
             } else if (!gct->operands()) {
