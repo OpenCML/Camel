@@ -2228,6 +2228,7 @@ eaf4cee0dbc60e64 ok test/cases/compile/unused_values/fallible_body.cml
 43992a53352e2abb ok test/cases/compile/unused_values/loop_statements_used.cml
 68c9fce24dfe86a7 ok test/cases/compile/unused_values/pure_body.cml
 0ac176a5008c0d88 ok test/cases/compile/unused_values/pure_sync.cml
+6abf86b3406d541b ok test/cases/compile/unused_values/tail_let_initializer_takes_its_own_position.cml
 cd85db095b7066e2 ok test/cases/compile/var/arm_let.cml
 438d93585c631714 ok test/cases/compile/var/arm_shadow_var.cml
 2b64623ca3edf12e ok test/cases/compile/var/arm_var.cml
@@ -4609,7 +4610,7 @@ ca60f66f3ea34589 ok test/cases/trans/cpp/fault_narrow_text_range.cml
 790fb41247d53213 ok test/cases/trans/cpp/field_name_missing.cml
 f6d04491fef475d3 ok test/cases/trans/cpp/field_store.cml
 e48aa7e0ad4be787 ok test/cases/trans/cpp/float_reduce.cml
-5dcaa247c78ecc69 ok test/cases/trans/cpp/fn_result_dropped.cml
+a9664cda8e0d7a3a ok test/cases/trans/cpp/fn_result_dropped.cml
 2bca088e6799cb49 ok test/cases/trans/cpp/format_array.cml
 80d626fab922ec9d ok test/cases/trans/cpp/fstring.cml
 51ba695c5b43e842 ok test/cases/trans/cpp/index_rank.cml
