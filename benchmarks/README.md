@@ -541,6 +541,35 @@ imports `torch._dynamo` before TensorFlow (the reverse order segfaults inside
 triton with torch 2.14 / TF 2.21); `run.py` is unaffected because it isolates
 every config.
 
+## RQ2 ablation (local rewriting)
+
+`rq2/ablation.py` runs the cumulative configurations of `mlp` once each and writes the
+segments and the consistency check (`rq2/matrix.csv` records what ran, what agrees and
+which segments can be separated):
+
+    python3 benchmarks/rq2/ablation.py --camel <camel> --out <dir> [--reps 10] [--warmup 2] [--threads N] [--no-profile]
+
+`mlp` is the stand-in because it runs to completion in tens of milliseconds and its `model.cml` already holds the training
+loop, the inference function and the ONNX export. Configurations: C0 `std::macro std::fvm`;
+C1 `std::macro std::jit`; C2 `#gpu` written on `forward` plus `std::macro tiles::compile
+std::jit`; C3 the inference function exported with `CAMEL_BENCH_EXPORT` and run by ONNX
+Runtime from Python.
+
+Segments. Read data, scalar computation and tensor operators are the time inside
+the operators of each class in the `std::profile` operator rows (`tensor:load_npy*`,
+`:op/*`, the other `tensor:`/`nn:` operators), taken from one profiled training run;
+`step_ms` is the median training step as the driver reports it; evaluation is the forward
+pass timed alone in the inference workload, because the profile cannot tell the final
+evaluation's operators from the training step's; `passes_ms` is the time of the passes
+written before the scheduler. Hand-off is not measurable: the language has no ONNX run yet.
+
+Known blocks. `#jit` is not a declared tag (`SemanticDiag::TagUndeclared`), so C1 has no
+tagged function, and `mlp` has no leaf scalar function for it. The container has no CUDA
+(`--devices 0` gives `RuntimeDiag::DeviceUnavailable`), so C2 runs on the host fallback
+and is not measured; `#gpu` on `loss` is refused with `GpuScopeUnsupported`
+(`:op/ftod`, `:op/dtof`). Outputs of C0, C1 and C2 (final parameters and inference output)
+are value-identical; C3's inference output differs from C0's by at most 1.1e-6.
+
 ## Caveats
 
 - The PyPI `torch` wheel on Linux is the CUDA build; it runs on CPU here, but
