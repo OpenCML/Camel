@@ -2,7 +2,7 @@
     "version": 1,
     "tool": "scripts/coverage-table.mjs",
     "tier": "fast",
-    "inputs": {"selection":"sha256:8541f11c374f3386dda2942fca20099aa45fdff0a9247538085c02fcf9c315a0","files":"sha256:38a2aaf6b725a6b5d1ffbaa60b7781b27047c05cf99df76caed1f62043ab2c84","plans":"sha256:28be33df33ef3ff5e0ed8542400bc205717743301b15c1f7b085b0367d09617b"},
+    "inputs": {"selection":"sha256:8541f11c374f3386dda2942fca20099aa45fdff0a9247538085c02fcf9c315a0","files":"sha256:38a2aaf6b725a6b5d1ffbaa60b7781b27047c05cf99df76caed1f62043ab2c84","plans":"sha256:9e1b801e721364b604cd4d22a52f5c15b552f7a5f67f8e29fda49c2950ebbd09"},
     "totals": {"files":9776,"rows":2885,"dirRows":708,"fileRows":938,"noneRows":1239,"uncoveredRows":1193,"excludedRows":46,"uncoveredNotAllowlisted":802,"planFiles":487,"casesInLayer":10009},
     "groups": [
         {"group":"review-page","files":559,"excludedByRule":0,"allowlisted":false},
