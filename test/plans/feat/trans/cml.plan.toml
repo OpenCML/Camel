@@ -45,10 +45,7 @@ expect_stdout_contains = ["negative=seen", "stdout=differs at line", "planted: p
 timeout_ms = 120000
 [[tests]]
 name = "comprehension_prints_as_the_call_it_expands_to"
-desc = "A comprehension has no production of its own: `[twice(x) for x in xs]` is
-  `map<func (x: int) => int twice(x)>(xs)` (docs/language/06_expressions.md:27), and the graph holds
-  no comprehension node (:497), so `std::cml` writes that call. This is the observable statement of
-  'a comprehension is filter/map', not a gap in the printer."
+desc = "A comprehension has no production of its own: `[twice(x) for x in xs]` is `map<func (x: int) => int twice(x)>(xs)` (docs/language/06_expressions.md:27) and the graph holds no comprehension node (:497), so `std::cml` writes that call -- the observable statement of 'a comprehension is filter/map', not a gap in the printer."
 kind = "behavior"
 case = "../../../cases/trans/cml_comprehension.cml"
 args = ["${case}", "std::cml"]
