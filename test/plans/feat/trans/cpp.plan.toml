@@ -27,6 +27,13 @@ expect_output_not_contains = ["camel/core/", "libcamel", "TranslationRefused", "
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
+# A standalone program does not print an entry value that is status-like (`int`, a `bool`, an `int!`
+# whose payload is an `int`): its generated entry discards the value, where the interpreter prints
+# it, so the two comparisons below are red on exactly those programs -- eight in `agree_with_fvm`,
+# the two `fault_call_*` ones in the fault comparison. That reading is not a gap this plan may patch
+# over: the expectation stays as it is until the author says which side is right, asked in
+# `internal/questions/2026-11-29-two-entries-and-one-discarded-value.cn.md`.
+
 [[tests]]
 name = "agree_with_fvm"
 # The default layer. It is the only test of the tree that catches a generated C++ program that

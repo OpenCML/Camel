@@ -348,10 +348,13 @@ test/cases/trans/cpp/mean_rank.cml
 # callee's write is the caller's, so the generated call passes an `rt::Cell<T>` where the parameter
 # is one -- a plain value was what the compiler rejected.
 test/cases/trans/cpp/var_argument_cell.cml
-# A function value spells the function type of the position it fills: a closure that gives a value
-# where a `void` function type is wanted drops the result where the value is made, so the call is
-# handed the type the parameter has.
-test/cases/trans/cpp/fn_result_dropped.cml
+# `test/cases/trans/cpp/fn_result_dropped.cml` was listed here and is not: a closure that gives a
+# value where a `void` function type is wanted drops the result where the value is made (design
+# principles 3.9), and the front end now refuses the same program through `UnusedPureResult` at the
+# closure's last expression, so `std::cpp` writes no program for it and there is nothing to build
+# and compare. A refusal is a classification, not a failure and not a `known_fail`, the same way the
+# two `fault_*` programs `std::cpp` does not translate are kept out of the fault comparison. The
+# line returns when the refusal stops covering a function body's last expression.
 # `[]` on a struct is the field the name denotes; a name the struct does not have is the
 # interpreter's own FieldNotFound report, with the name in it -- a record is a C++ aggregate, so the
 # name is one the writer reads, not one the program computes.
