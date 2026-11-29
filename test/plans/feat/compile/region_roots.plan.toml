@@ -211,6 +211,6 @@ tool = "node"
 case = "../../../../test/tools/writing-freedom.mjs"
 args = ["${case}", "--group", "region_write"]
 expect_exit = 0
-expect_stdout_contains = ["expect=same-graph", "[graph] seed_first same_graph"]
+expect_stdout_contains = ["expect=same-graph", "[graph] seed_first identical"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 120000
