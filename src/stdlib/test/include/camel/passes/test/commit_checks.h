@@ -305,6 +305,20 @@ class CommitMadeGraphPortsTestPass : public RuntimeGraphRewritePass {
 };
 
 /**
+ * A graph a transform builds in a draft group, one node of which names an input that is no node of
+ * the draft -- the hole a pass can leave in an input list. The group's encoding must refuse it, and
+ * the refusal must name the graph and the node; the same group with the input in place is the
+ * positive half, so "refused" reads as that one rule and not as "a group graph is always refused".
+ */
+inline constexpr const char *kCommitDanglingInputTestPass = "test:commit_dangling_input";
+class CommitDanglingInputTestPass : public RuntimeGraphRewritePass {
+  public:
+    using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
+    const camel::runtime::Program *
+    apply(const camel::runtime::Program *program, std::ostream &os) override;
+};
+
+/**
  * The same reading for the order question: a graph this transaction makes, with two writes to the
  * console in its body and nothing ordering them, then the same two with an edge between them. No
  * program holds either graph, so no list of "nodes the draft changed" can name them -- every node in
