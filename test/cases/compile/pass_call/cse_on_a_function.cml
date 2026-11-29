@@ -1,0 +1,13 @@
+import std
+func twice(n: int) => int {
+    return n * 2
+}
+
+func main() sync {
+    let f = twice
+    let answer = match f->std::cxx::cse {
+        case error e => -1
+        case g => g(21)
+    }
+    println(answer)
+}
