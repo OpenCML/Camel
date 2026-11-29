@@ -46,6 +46,7 @@
 #include "camel/core/mm/root_handle.h"
 #include "camel/core/operator_table.h"
 #include "camel/core/rtdata/string.h"
+#include "camel/core/type/enum.h"
 #include "camel/execute/graph_runtime_support.h"
 #include "camel/runtime/draft_session.h"
 #include "camel/runtime/facts.h"
@@ -762,8 +763,13 @@ std::string withArgText(const ArgsView &norm, size_t index) {
     }
     default: {
         // What else is a value of the type: its text, so two values of one type are two facts.
+        // Only an enum has a text here: `Variant::print` reads a value as a tagged value, and a
+        // function value -- GC-traced like an enum, but with no tag to read -- makes it stop on
+        // its guard (src/kernel/core/rtdata/variant.cpp). Everything else keeps the type name and
+        // no text, which is one fact per type: whether two functions of one type are two facts is
+        // a question of meaning, and this text does not decide it.
         std::string text = "<" + argType->toString();
-        if (argType->isGCTraced()) {
+        if (asEnumType(argType) != nullptr) {
             if (auto *object = norm.get<rtdata::Object *>(index)) {
                 std::ostringstream printed;
                 object->print(printed, argType);

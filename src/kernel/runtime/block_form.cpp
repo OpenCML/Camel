@@ -4,6 +4,7 @@
 #include "camel/runtime/block_form.h"
 
 #include "camel/core/operator_table.h"
+#include "camel/core/type/enum.h"
 
 #include "fnv.h"
 
@@ -200,7 +201,14 @@ class Walker {
             if (node->dataIndex < 0 && graph.staticArea() != nullptr) {
                 const camel::core::type::Type *type = node->dataType();
                 const slot_t slot = graph.staticArea()->get<slot_t>(size_t(-node->dataIndex));
-                if (type != nullptr && type->isGCTraced()) {
+                // The text of a constant is its value where the value has one: an enum. A function
+                // constant is GC-traced as well and has no tag to read, so it would stop the
+                // Variant guard (src/kernel/core/rtdata/variant.cpp). It is hashed by the slot it
+                // holds instead -- identity, which is what keeps two different function constants
+                // two different contents; folding them into one text would make the content hash
+                // call two different blocks the same block, a wrong rewrite rather than an abort.
+                if (type != nullptr && type->isGCTraced() &&
+                    camel::core::type::asEnumType(type) != nullptr) {
                     if (auto *object =
                             camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(slot)) {
                         std::ostringstream text;
