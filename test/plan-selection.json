@@ -506,7 +506,7 @@
         },
         {
             "comment": "The command line itself: its parser and its diagnostic writer. Every case starts the program through this parser and reads what it wrote to standard output and standard error, so a change here reaches every plan, not a class of them -- the whole fast layer is the selection. A narrower union missed the cases that start with a subcommand (`check`, `inspect`) or pass an inspect option, which went red by the hundred. It comes before `src/tools/` (first match wins), which would otherwise name only feat/tools.",
-            "paths": ["src/tools/camel-cli/"],
+            "paths": ["src/tools/camel-cli/", "third_party/"],
             "plans": ["smoke", "feat"]
         },
         {
@@ -680,8 +680,8 @@
             "plans": ["feat/docs_links.plan.toml"]
         },
         {
-            "comment": "The build definitions: every backend may be affected, so the smoke set and the runtime plans.",
-            "paths": ["CMakeLists.txt", "cmake/"],
+            "comment": "The build definitions: every backend may be affected, so the smoke set and the runtime plans. conanfile.txt pins the packages the same build links.",
+            "paths": ["CMakeLists.txt", "conanfile.txt", "cmake/"],
             "plans": ["smoke", "feat/linear", "feat/para", "feat/modules"]
         },
         {
@@ -810,6 +810,15 @@
             "except": ["test/plans/perf/", "test/plans/feat/mm/gc.plan.toml", "test/plans/feat/mm/gc_collections.plan.toml", "test/plans/feat/mm/gc_elder_exhaustion.plan.toml", "test/plans/feat/mm/gc_root_window.plan.toml", "test/plans/feat/opt/progen.plan.toml", "test/plans/gpu/tiles_regions.plan.toml"]
         }
     ],
+    "backends": {
+        "comment": "The back ends a run reads when a merge reads only what a batch touched (`--backends` of the runner, `--changed --list-backends`). A case that runs over several back ends is one copy per back end; most of the copies agree with the first, so a run reads `fvm` (the `always` back ends) and adds one per source group the change touches; `--backends all` reads every back end, and the daily full run does. A case written for one back end that the list does not name runs as written. A back end whose name is made of words (`inline_jit`, `prl_fanout_all`, `jit_hot_threshold0`) is read whenever one of its words is listed. `sources` maps a back end to the source paths that implement it, as a prefix of the changed file the same way the rules above match; a back end with no entry is read only with `--backends all` or by a test written for it.",
+        "always": ["fvm"],
+        "sources": {
+            "jit": ["src/stdlib/std/fvm/jit/", "docs/technical/jit/"],
+            "prl": ["src/stdlib/std/prl/"],
+            "gir": ["src/stdlib/std/gir/", "src/stdlib/std/nop/"]
+        }
+    },
     "slowCaseOwners": {
         "comment": "Slow plans whose cases live in a directory a fast plan also uses. `ownCases` already keeps such a plan off the cases it does not run; this list records the cases it does run that a fast plan also runs, where the slow plan is therefore not the only owner of the changed path. The reason says why the slow plan must still run. The self-test derives the facts: it requires every entry to be a slow-cost plan (tier slow, a slow test, or a timeout of five minutes or more) that names at least one case a fast plan also names, so an entry that excuses nothing fails.",
         "entries": [

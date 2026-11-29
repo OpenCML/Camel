@@ -207,3 +207,71 @@ origin/integration   22aa42ad27   （陈旧快照：整机断网，读数建在�
 - **读数属于尖，不属于意图**：2026-11-30 夜 1 号的 `batch102`（基 `26f1136d5b`）**读完了、`0 新红`**（`total: 10034, pass: 9963, fail: 4, skip: 30, known 37`），但推送被拒——**不是钩子，是 non-fast-forward**：`integration` 在它读的 14 分钟里被 2 号从 `26f1136d5b` 推到 `7735afdf42`。⇒ 那份读数对 `6a231097db` 有效、对 `7735afdf42` 无效，**按规矩作废、不重试、不手推**；重起时把新尖上该带的两笔一起带上（`5a29fd0e7b` + 那笔一行注释修复），并证明 `git diff origin/integration --stat` **恰好是那两个文件**——**“恰好两文件”比“我合对了”硬**。⟵ 实测
 - **宽度争夺只能由协调者仲裁**：同一时刻 `free=0 held=24` 被三条车道（`each-fannkuch` 9、`export-exit-code` 13、`export-model-one-road` 2）占满，合并批要 8 宽才起得来 ⇒ 车道看不见彼此、只会各自“再跑一点”，**只有一次仲裁（按 owner 名字逐个 `-Cancel`）能把它解开**。裁决依据只有一条：**合并批是总闸**。⟵ 实测
 - **本地包装死了，远端 run 会活下来（今晚第二次）**：`export-exit-code`（13 个 token）与 `cap-probe` 的 `gc_soak`（3 个）在本地 `job_kill` + `-Cancel` 之后仍出现在面板 `running` 里 ⇒ 池子 `free=0` 却“不知道谁在占”。判据：**`-Cancel` 报 “no run in progress” 不等于远端已停**，要拿面板 `running[]` 的 `worktree/jobs/startedAt` 与宿主进程核；清理只按核出来的 PID 整棵结束，**不按名字通配**。收台前先确认 owner——**上一次收台能动手，是因为两条 run 同属一条车道**；owner 不明的 run 先问 owner，再清。⟵ 实测
+- **`checkout -B tmp` 之后，提交会落到 `tmp` 上，不在你的文档枝上**：我在 `Camel-wt\docs` 里 `checkout -B tmp origin/integration` 之后又提交了五笔（backlog 三批 + 页合并），它们全落在 `tmp`，下一次 `checkout -B tmp` 把它们从分支上抹掉（只在 reflog 里）。**判据**：每批提交后 `git rev-parse --abbrev-ref HEAD` 必须是 `docs/notes6`；要推的时候再 `checkout -B tmp`，**推完立刻切回**。⟵ 实测（本次靠 `git branch -f docs/notes6 <reflog 里的尖>` 复原）
+- **元层的一行级转义错误，合并位可以按 r18 代改，但必须留三样**：`Parser::ParseFile` 改前 1 错 / 改后 0 错、五道检查全绿、车说明里 `under r18 … no behaviour change … authorized by lead`。实例：`dm/merge-generated` 的 `camel-remote.ps1:3573` 把 `` `ulimit -c 0` `` 写在 `@"…"@` 可展开 here-string 里，pwsh 把 `` `u `` 当 Unicode 转义 ⇒ 整份脚本解析失败、`merge-batch` 判“build fails with it”。⟵ 实测
+- **“编不过”与“测试红”要分开记**：前者是工具/脚本坏了（尺子），后者是被测物坏了（东西）；`merge-batch` 的判词 `the build fails with it (found by building prefixes of the batch)` 属于前者。⟵ 实测
+- **补推 ≠ 过门禁：手工合成的合并推不进 `integration`**。`merge-batch` 的产物带 `camel-read/<sha>`，钩子放行；而“把本地 hand-merge 出来的合并提交直接 `git push`”会被 `pre-push` 拒——`81d727a927` 动了 `src/tools/camel-cli/CMakeLists.txt`（**构建读的路径**）却没有读数，钩子原文：`a lane's own reading does not stand for the merged tip. Run scripts/merge-batch.mjs, which runs the plans the batch touched on the built tip, compares their reds with the newest promotion and records camel-read/<sha> when none is new; then push.` ⟵ **实测（`batch106`）** 正路：把那一笔**当一条车道**交给 `merge-batch`（它是 `integration` 的后代 ⇒ 快进，不重做合成、不 rebase），让它构建、读、记 `camel-read`、再推。**伪造 `camel-read` = 伪造读数，不做。**
+- **`merge-batch` 的“推成功”只有一个判据**：`MERGE_BATCH_RESULT."pushed"` 与 `origin/integration` 的新尖；`exit 0`、本地有合并提交、`ls-remote` 能读，三样都不算。⟵ 实测（今晚两次）
+- **`--amend` 之后要立刻重报交回尖**：枝主 amend 了最后一笔（同一笔的新版本），但交回里报的是旧 sha ⇒ 核对者 `merge-base --is-ancestor` 得 rc=1、判“声明尖不在枝上”，白查一轮。**判据：任何 amend（哪怕只在本地、没 push）都改变“读数属于哪个尖”，交回前 `git log -1` 重读一遍。**⟵ 实测（`lane/arrangeable-one-answer`）
+- **`camel-read` 门禁的确切形状**：`<git common dir>/camel-read/<sha>`（末尾一行 `new=0` + `.summary.json`）。`pre-push` 在“该 range 动了构建读取的路径”时，**从远端尖往后逐笔找这条记录**，找到即放行；`new=` 非 0 直接拒。⇒ **“没有读数”与“读数有红”是两种拒因，原文不同**（`no commit … has a reading` vs `the reading of … has reds`）。⟵ 读钩子（`scripts/hooks/pre-push:233-290`）
+
+## 8. 凌晨三点的队列（2026-11-30 02:0x，`integration = 13a77a13a1`）
+
+按顺序，先解锁链、再语义、再收尾。**`dm/` 枝自带覆盖表的，都排在 `dm/merge-generated` 之后**（否则必撞 `textual conflict in test/selection/coverage-table.json`）。已核每条的尖端在其中：
+
+| 顺序 | 枝 | 尖 | 领先 | 为什么在这个位置 |
+|---|---|---|---|---|
+| 0 | `seat/batch106`（在飞） | `81d727a927` | 9 | **解锁链**：`dm/merge-generated` 让 `merge-batch` 按清单取 integration 一侧、批尾重生成 |
+| 1 | `dm/each-syntax` | `92cf4a0893` | 7 | W4 前端（`each`/`find`/`race` 语法、多迭代空间）；`lane-ssa-residue` 的 C/D 用例的前提 |
+| 2 | `dm/test-load-2` | `29788c94b5` | 6 | 运行名前缀契约的修复；它落地后 `test-load-2` 的读数才可信 |
+| 3 | `dm/startup` | `214ba3c11d` | 4 | CC 启动开销那格的前提 |
+| 4 | `dm/refactor-testpasses` | `b147d0a8c7` | 4 | 触及覆盖表；必须排在 0 之后 |
+| 5 | `dm/merge-added-files-2` | `56eff93953` | 5 | 合并工具的第二道保险（缺文件即停） |
+| 6 | `dm/gc-out-of-fast` | `6d40866235` | 1 | 压力测试出快层（7363→7091）；覆盖表走生成物通道 |
+| 7 | `lane/canonical-walk-termination` | `642f09d683` | 4 | 页与 trace 扫描的收尾 |
+| 8 | `refactor-guards` → `refactor-testpasses` → `c19fea9317` → `of-newest-first` → `scheduler-pass-diagnostic` → `merge-generated` 之外的其余 `dm/` | — | — | 按它们各自的交回顺序 |
+
+**判定规则（三条，都是今晚付过学费的）**：① 成功只认 `MERGE_BATCH_RESULT."pushed"` 与 `origin/integration` 的新尖；② 车被 `skipped` 要看因（覆盖表 = 通道问题，不是代码问题）；③ 没有 `camel-read/<sha>` 的合并推不进 integration——读数只能由一次真的整层读生成。
+
+## 10. 队列（`integration = 60a8942595`，pg91 记录已进来）
+
+```
+1  dm/test-load-2 @ ce79c8d7e9      serve 被覆盖时不拿令牌（读验证中）
+2  seat/batch106 重合成              在 test-load-2 之后，从新尖重合成
+3  lane/scheduler-pass-diagnostic @ 32cb4ab9db   19 笔；是 parked-rebase 的前置（ensureJitCodeFor/JitRefusal/invoke）
+4  dm/each-syntax @ 92cf4a0893       W4 前端；ssa-residue 已本地合过（31540227e1）
+5  lane/ast-hashes @ bd16aced5a      11 行 AST 记录（只增不删）
+6  dm/startup @ 214ba3c11d
+7  dm/refactor-testpasses @ b147d0a8c7
+8  merge-added-files-2
+9  gc-out-of-fast
+10 dm/atomic-block
+11 dm/access-atomic @ f9e374ae00     带两行 ast_hashes；冲突时以重录为准再补
+```
+
+**入队时两条硬规矩**：换底到当时的 `origin/integration`；`scheduler-pass-diagnostic` 与 `parked-rebase` 都动 `fastvm.*`，**先合前置、再让后者 `--onto`**，不许反过来。
+
+**新读数**：`feat/opt` 整层在 `b6009eec4b` 上 **1511/1511/0**；pg90 表里 `plan ∈ feat/opt` 的 6 行基线红**现在全是绿的**（`opt.edges/order_edge_on_a_pure_node_is_refused`、`opt.generic/fold_cast.failing_fails_at_run_time`、`opt.inline/loop_wait_after_inline.{non_contiguous_loop,two_loops_interleaved}.refused`、`opt.writings/opt.writings.{greedy_fusion_reads_no_writing,two_effects_wall_clock}`）⇒ **“基线红”也会变绿，比对要按当次读的尖，不是按表**。
+
+## 11. 队列（03:40 实况，尖以 `rev-parse` 为准，不以记忆为准）
+
+`origin/integration = d54eb39f7a`。预判来自 `lane-witness` 的 `merge-tree` 实测（只读）。
+
+| 序 | 枝 | 实际尖 | merge-tree | 冲突 | behind/ahead | 处置 |
+|---|---|---|---|---|---|---|
+| 1 | `dm/test-load-2` + 通道 | `ce79c8d7e9` | 1 | **只有 `test/selection/coverage-table.json`** | 66/7 | 与 `seat/batch106` 合成 `batch107`，覆盖表取 integration 侧由 `merge-batch` 重生成 |
+| 2 | `lane/scheduler-pass-diagnostic` | `47a461cde5` | 0 | — | 5/17 | 干净合；**其 `2230d42a2e` 已 revert**，别再把那 8 红当归宿 |
+| 3 | `dm/each-syntax` | `92cf4a0893` | 0 | — | 66/7 | 干净合 |
+| 4 | `lane/ast-hashes` | `bd16aced5a` | 0 | — | 7/1 | 干净合（11 行只增） |
+| 5 | `dm/startup` | `214ba3c11d` | 0 | — | **203**/4 | **先换底**再入队 |
+| 6 | `dm/refactor-testpasses` | `b147d0a8c7` | 1 | 只有覆盖表 | 54/4 | 同 1 的处置 |
+| 7 | `lane/d1130-main-reverse` | **`e1efd39192`** | 0 | — | **161**/6 | 先换底；`d8a46d9bdf` 的读数已过时 |
+| 8 | `lane/ssa-residue` | `8e76dad555` | 0 | — | 7/29 | 干净合（含 SSA 结案页） |
+| 9 | `dm/access-atomic` | **`6a69a1856a`** | 0 | — | 47/4 | 尖已前移，`f9e374ae00` 是旧读数尖 |
+| — | `dm/atomic-block` | **枝不存在** | — | — | — | 从队列下掉 |
+
+**两条硬规矩**：入队前按当时的 `origin/integration` 换底；`behind > 100` 的两条（`dm/startup` 203、`lane/d1130-main-reverse` 161）必须先换底——**跨尖数字不可比，`total` 会变**（`feat/linear` 例子：33 个 plan、795 条 `[[tests]]`，`-Tier fast` 目录形式只跑 447）。
+
+**更正（03:55，`D-1130-037`）**：`dm/access-atomic` 已前进到 **`6a69a1856a`**（排队位置不变，仍在 `atomic-block` 之后）。它的反向对照补上了，写法值得抄：
+原用例去锁后**五次都不红**（每行本来就是一次写，判据抓不到）；改成**400 路并行各把同一文件整体换成 40 万字节的单字母文本再读回，读到混合内容算撕裂** ⇒ **去锁后每次 200–285 次撕裂、带锁三次全绿**。
+⇒ 判词：**先证旧判据抓不到，再补一条能抓的**——这是「改完之后要证明守卫会响」的正面样本；`atomic-block` 那条枝**在本地与 origin 都不存在**，所以 `access-atomic` 实际就接这一位。

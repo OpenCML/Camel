@@ -44,7 +44,7 @@ import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { parseTomlFile } from '../test/tools/toml-lite.mjs'
-import { expandArgs, expandSweeps, expandTextTokens, loadPlanTests, testTier } from '../test/tools/run-tests.mjs'
+import { expandArgs, expandSweeps, expandTextTokens, limitBackends, loadPlanTests, testTier } from '../test/tools/run-tests.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const PLANS_ROOT = path.join(ROOT, 'test', 'plans')
@@ -64,16 +64,22 @@ const ASSERTION_PREFIXES = ['expect_', 'verify_']
 const argv = process.argv.slice(2)
 let onlyTier = null
 let quiet = false
+// The back ends counted: the ones a run reads by default (fvm), or `all` for every copy of an entry that
+// expands. A layer's size is what a run of it starts, so the report counts what the runner counts.
+let backends = ['fvm']
 for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]
     if (arg === '--tier' && i + 1 < argv.length) onlyTier = argv[++i]
     else if (arg.startsWith('--tier=')) onlyTier = arg.slice('--tier='.length)
     else if (arg === '--quiet') quiet = true
+    else if (arg === '--backends' && i + 1 < argv.length) backends = argv[++i] === 'all' ? null : argv[i].split(',').filter(Boolean)
+    else if (arg.startsWith('--backends=')) backends = arg.slice('--backends='.length) === 'all' ? null : arg.slice('--backends='.length).split(',').filter(Boolean)
     else {
         console.error(`tier-report: unknown argument '${arg}'`)
         process.exit(2)
     }
 }
+limitBackends(backends)
 if (onlyTier === 'all') {
     // `--tier all` is how a run asks for every layer the release binary runs; here it is the same
     // question as naming no layer, so it prints all four.

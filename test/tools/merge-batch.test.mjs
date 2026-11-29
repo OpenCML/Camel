@@ -340,8 +340,8 @@ fs.writeFileSync(
     readStub,
     `import fs from 'node:fs';\n` +
         `import path from 'node:path';\n` +
-        `const [seat, plans] = process.argv.slice(2);\n` +
-        `fs.appendFileSync(${JSON.stringify(readLog)}, plans + '\\n');\n` +
+        `const [seat, plans, backends] = process.argv.slice(2);\n` +
+        `fs.appendFileSync(${JSON.stringify(readLog)}, plans + '|' + backends + '\\n');\n` +
         `const rows = JSON.parse(fs.readFileSync(${JSON.stringify(scenario)}, 'utf8'));\n` +
         `const out = path.join(seat, 'test', 'results', 'fetched', '20261129_000000_1_test');\n` +
         `fs.mkdirSync(out, { recursive: true });\n` +
@@ -356,6 +356,7 @@ write(
     readMaker,
     'scripts/test.js',
     `import fs from 'node:fs';\n` +
+        `if (process.argv.includes('--list-backends')) { for (const name of (process.env.STUB_BACKENDS || 'fvm').split(',')) console.log(name); process.exit(0); }\n` +
         `fs.appendFileSync(${JSON.stringify(selectLog)}, process.argv.slice(2).join(' ') + ' base=' + process.env.CAMEL_TEST_BASE + '\\n');\n` +
         `console.log('[INFO] --changed: 1 changed file(s) select 2 plan(s)');\n` +
         `console.log(process.cwd() + '/test/plans/smoke');\n` +
@@ -393,7 +394,7 @@ function runRead(rows, extra = []) {
         [
             tool, '--seat', readSeat, '--lane', 'lane/code=adds a unit; plan smoke green',
             '--build', 'node -e "process.exit(0)"',
-            '--read', `node "${readStub}" "{seat}" {plans}`,
+            '--read', `node "${readStub}" "{seat}" {plans} "{backends}"`,
             '--base', 'origin/integration', ...extra,
         ],
         { encoding: 'utf8', timeout: 120000 },
@@ -414,14 +415,14 @@ const known = runRead(
 const knownTip = known.out.split('\n').find((one) => one.startsWith('  tip '))?.trim().split(/\s+/)[1];
 check('reds that are all in the newest promotion table do not stop the batch: exit 0 and pushed', known.status === 0 && knownTip && remoteTip() === knownTip, known.out);
 check(
-    'a batch that changes a path the build reads is read on the whole fast layer, and the selector is not asked',
-    fs.readFileSync(readLog, 'utf8').trim() === 'test/plans' && !fs.existsSync(selectLog),
+    'a batch that changes a path the build reads is read through the selector\'s plans and the always-read back end, not the whole layer',
+    fs.readFileSync(readLog, 'utf8').trim() === 'test/plans/smoke,test/plans/feat/compile|fvm' && fs.existsSync(selectLog),
     `${fs.existsSync(readLog) ? fs.readFileSync(readLog, 'utf8') : ''}${fs.existsSync(selectLog) ? fs.readFileSync(selectLog, 'utf8') : ''}`,
 );
 const record = knownTip && fs.existsSync(path.join(common, 'camel-read', knownTip)) ? fs.readFileSync(path.join(common, 'camel-read', knownTip), 'utf8') : '';
 check(
-    'the reading record is written for the tip: plans, red count, the newest table as baseline, new=0',
-    record.includes('plans=test/plans\n') &&
+    'the reading record is written for the tip: scope, plans, back ends, red count, the newest table as baseline, new=0',
+    record.includes('scope=selected\nplans=test/plans/smoke,test/plans/feat/compile\nbackends=fvm\n') &&
         record.includes('reds=2\n') &&
         record.includes('baseline=2026-01-02-promotion-3-reds.tsv\n') &&
         record.includes('tier=fast\nnew=0\n'),
@@ -534,22 +535,22 @@ fs.writeFileSync(
 // from its own checkout when the pushed one has none), so the merge's shape, its trailer and the
 // records it carries are judged by the same hook integration is pushed through.
 git(readSeat, ['config', 'core.hooksPath', path.join(here, '..', '..', 'scripts', 'hooks')]);
-function runArrival(lane, arrival) {
+function runArrival(lane, arrival, extra = []) {
     fs.writeFileSync(scenario, JSON.stringify([row('plan_a', 'known_red', 'fail')]));
     const result = spawnSync(
         process.execPath,
         [
             tool, '--seat', readSeat, '--lane', `${lane}=adds a unit; plan smoke green`,
             '--build', `node "${arrivalStub}" "${readMaker}" ${arrival}`,
-            '--read', `node "${readStub}" "{seat}" {plans}`,
-            '--base', 'origin/integration', '--push',
+            '--read', `node "${readStub}" "{seat}" {plans} "{backends}"`,
+            '--base', 'origin/integration', '--push', ...extra,
         ],
         { encoding: 'utf8', timeout: 120000 },
     );
     return { status: result.status ?? -1, out: `${result.stdout ?? ''}${result.stderr ?? ''}` };
 }
 laneFrom('lane/docs-arrives', 'src/second.cpp', 'int second() { return 2; }\n');
-const docsArrive = runArrival('lane/docs-arrives', 'internal/page.md');
+const docsArrive = runArrival('lane/docs-arrives', 'internal/page.md', ['--whole']);
 const docsTip = remoteTip();
 check(
     'a page that arrives while the batch is read: the batch is merged onto the new tip, the hook takes it, and it lands',
@@ -594,7 +595,7 @@ const casesOnly = spawnSync(
     [
         tool, '--seat', readSeat, '--lane', 'lane/cases-only=adds a case; its plan green',
         '--build', 'node -e "process.exit(0)"',
-        '--read', `node "${readStub}" "{seat}" {plans}`,
+        '--read', `node "${readStub}" "{seat}" {plans} "{backends}"`,
         '--base', 'origin/integration',
     ],
     { encoding: 'utf8', timeout: 120000 },
@@ -602,7 +603,7 @@ const casesOnly = spawnSync(
 check(
     'a batch that changes only cases is read through the selector\'s plans, relative to the seat, asked against its starting tip',
     (casesOnly.status ?? -1) === 0 &&
-        fs.existsSync(readLog) && fs.readFileSync(readLog, 'utf8').trim() === 'test/plans/smoke,test/plans/feat/compile' &&
+        fs.existsSync(readLog) && fs.readFileSync(readLog, 'utf8').trim() === 'test/plans/smoke,test/plans/feat/compile|fvm' &&
         fs.existsSync(selectLog) && fs.readFileSync(selectLog, 'utf8').trim() === `--changed --list base=${casesBase}`,
     `${casesOnly.stdout ?? ''}${casesOnly.stderr ?? ''}${fs.existsSync(selectLog) ? fs.readFileSync(selectLog, 'utf8') : ''}`,
 );
@@ -626,7 +627,7 @@ const runStack = (lane, extra) => {
         [
             tool, '--seat', readSeat, '--lane', `${lane}=adds a unit; plan smoke green`,
             '--build', `node "${builtStub}"`,
-            '--read', `node "${readStub}" "{seat}" {plans}`,
+            '--read', `node "${readStub}" "{seat}" {plans} "{backends}"`,
             '--base', 'origin/integration', ...extra,
         ],
         { encoding: 'utf8', timeout: 120000 },
@@ -677,7 +678,7 @@ const traced = spawnSync(
         '--lane', 'lane/traced=adds a unit with a comment naming a lane',
         '--lane', 'lane/untraced=adds a unit with no comment',
         '--build', `node "${builtStub}"`,
-        '--read', `node "${readStub}" "{seat}" {plans}`,
+        '--read', `node "${readStub}" "{seat}" {plans} "{backends}"`,
         '--base', 'origin/integration',
     ],
     { encoding: 'utf8', timeout: 120000 },
@@ -696,13 +697,239 @@ check(
 const tracedTip = tracedOut.split('\n').find((one) => one.startsWith('  tip '))?.trim().split(/\s+/)[1];
 const tracedSummary = tracedTip ? path.join(common, 'camel-read', `${tracedTip}.summary.json`) : '';
 check(
-    'a whole-layer reading with no new red leaves the summary it read next to the record, for a promotion to reuse',
-    tracedTip && fs.existsSync(path.join(common, 'camel-read', tracedTip)) && fs.existsSync(tracedSummary) &&
-        Array.isArray(JSON.parse(fs.readFileSync(tracedSummary, 'utf8')).test_timings),
+    'a reading of the selected plans leaves no summary beside its record: only a whole-layer reading can stand in for a promotion\'s',
+    tracedTip && fs.existsSync(path.join(common, 'camel-read', tracedTip)) && !fs.existsSync(tracedSummary),
     tracedOut,
 );
 
+// --whole reads the whole layer on every back end, records scope=whole, and keeps the summary.
+laneFrom('lane/whole', 'src/whole.cpp', 'int whole() { return 1; }\n');
+for (const file of [readLog, selectLog]) fs.rmSync(file, { force: true });
+fs.writeFileSync(scenario, JSON.stringify([row('plan_a', 'known_red', 'fail')]));
+const wholeRun = spawnSync(
+    process.execPath,
+    [
+        tool, '--seat', readSeat, '--lane', 'lane/whole=adds a unit',
+        '--build', `node "${builtStub}"`,
+        '--read', `node "${readStub}" "{seat}" {plans} "{backends}"`,
+        '--base', 'origin/integration', '--whole',
+    ],
+    { encoding: 'utf8', timeout: 120000 },
+);
+const wholeOut = `${wholeRun.stdout ?? ''}${wholeRun.stderr ?? ''}`;
+const wholeTip = wholeOut.split('\n').find((one) => one.startsWith('  tip '))?.trim().split(/\s+/)[1];
+const wholeRecord = wholeTip && fs.existsSync(path.join(common, 'camel-read', wholeTip)) ? fs.readFileSync(path.join(common, 'camel-read', wholeTip), 'utf8') : '';
+check(
+    '--whole reads test/plans on the batch\'s back ends, records scope=whole and keeps the summary for a promotion',
+    wholeRun.status === 0 && fs.readFileSync(readLog, 'utf8').trim() === 'test/plans|fvm' && !fs.existsSync(selectLog) &&
+        wholeRecord.startsWith('scope=whole\nplans=test/plans\nbackends=fvm\n') &&
+        fs.existsSync(path.join(common, 'camel-read', `${wholeTip}.summary.json`)),
+    `${wholeOut}${wholeRecord}`,
+);
+
+// A batch that touches the source of a back end reads that back end as well: the list is the selector's
+// own answer, handed to the plan run unchanged and written into the record.
+laneFrom('lane/jit-source', 'src/stdlib/std/fvm/jit/touched.cpp', 'int touched() { return 1; }\n');
+process.env.STUB_BACKENDS = 'fvm,jit';
+for (const file of [readLog, selectLog]) fs.rmSync(file, { force: true });
+const jitRun = spawnSync(
+    process.execPath,
+    [
+        tool, '--seat', readSeat, '--lane', 'lane/jit-source=changes the jit',
+        '--build', `node "${builtStub}"`,
+        '--read', `node "${readStub}" "{seat}" {plans} "{backends}"`,
+        '--base', 'origin/integration',
+    ],
+    { encoding: 'utf8', timeout: 120000 },
+);
+delete process.env.STUB_BACKENDS;
+const jitOut = `${jitRun.stdout ?? ''}${jitRun.stderr ?? ''}`;
+const jitTip = jitOut.split('\n').find((one) => one.startsWith('  tip '))?.trim().split(/\s+/)[1];
+const jitRecord = jitTip && fs.existsSync(path.join(common, 'camel-read', jitTip)) ? fs.readFileSync(path.join(common, 'camel-read', jitTip), 'utf8') : '';
+check(
+    'the back ends the selector names for the batch reach the plan run and the record',
+    jitRun.status === 0 && fs.readFileSync(readLog, 'utf8').trim().endsWith('|fvm,jit') && jitRecord.includes('backends=fvm,jit\n'),
+    `${jitOut}${jitRecord}`,
+);
+
+// The selection file's own answer: the always-read back ends, plus one for each source group touched.
+const { backendsForChanges } = await import('../runner.mjs');
+const always = backendsForChanges(['src/kernel/core/mm/gc.cpp']);
+const withJit = backendsForChanges(['src/stdlib/std/fvm/jit/emit.cpp']);
+const withPrl = backendsForChanges(['src/stdlib/std/prl/pool.cpp', 'test/cases/x.cml']);
+check(
+    'a change to no back end source reads fvm; one under the jit or the parallel scheduler adds that back end',
+    always?.join() === 'fvm' && withJit?.join() === 'fvm,jit' && withPrl?.join() === 'fvm,prl',
+    JSON.stringify([always, withJit, withPrl]),
+);
+
 fs.rmSync(readRoot, { recursive: true, force: true });
+
+// --- the files a lane adds must reach the merged result -----------------------------
+// Each scenario is its own remote. Reverting a lane's merge on integration and merging the lane's
+// newer tip leaves the files the first merge added deleted; the tool must stop and name them, and
+// must let a deletion by a later lane of the same batch through, naming that lane.
+function addedScenario(tag, prepare, baseFiles = { 'base.txt': 'base\n' }) {
+    const dir = path.join(root, `added-${tag}`);
+    const bare = path.join(dir, 'remote.git');
+    const work = path.join(dir, 'maker');
+    const seatDir = path.join(dir, 'seat');
+    execFileSync('git', ['init', '--quiet', '--bare', '--initial-branch=integration', bare]);
+    execFileSync('git', ['init', '--quiet', '--initial-branch=integration', work]);
+    identity(work);
+    git(work, ['remote', 'add', 'origin', bare]);
+    for (const [rel, text] of Object.entries(baseFiles)) write(work, rel, text);
+    commit(work, 'integration tip');
+    const branches = prepare(work);
+    git(work, ['push', '--quiet', 'origin', '--all']);
+    execFileSync('git', ['clone', '--quiet', '-c', 'core.autocrlf=false', bare, seatDir]);
+    identity(seatDir);
+    for (const name of branches) git(seatDir, ['fetch', '--quiet', 'origin', `${name}:${name}`]);
+    fs.rmSync(buildLog, { force: true });
+    const laneArgs = branches.flatMap((name) => ['--lane', `${name}=adds files`]);
+    const result = spawnSync(process.execPath, [tool, '--seat', seatDir, ...laneArgs, '--build', `node "${buildStub}"`], { encoding: 'utf8' });
+    return {
+        status: result.status ?? -1,
+        out: `${result.stdout ?? ''}${result.stderr ?? ''}`,
+        built: fs.existsSync(buildLog),
+    };
+}
+function laneOn(work, name, from, files, note) {
+    git(work, ['checkout', '--quiet', '-b', name, from]);
+    for (const [rel, text] of Object.entries(files)) write(work, rel, text);
+    return commit(work, note);
+}
+
+const addedPlain = addedScenario('plain', (work) => {
+    laneOn(work, 'lane/adds', 'integration', { 'new.txt': 'new\n' }, 'add new.txt');
+    git(work, ['checkout', '--quiet', 'integration']);
+    return ['lane/adds'];
+});
+check('a lane that adds a file merges and passes the added-files check', addedPlain.status === 0 && addedPlain.out.includes('merged    1'), addedPlain.out);
+
+const addedReverted = addedScenario('reverted', (work) => {
+    const v1 = laneOn(work, 'lane/adds', 'integration', { 'new.txt': 'new\n' }, 'add new.txt');
+    git(work, ['checkout', '--quiet', 'integration']);
+    git(work, ['merge', '--quiet', '--no-ff', '-m', 'merge the lane', v1]);
+    git(work, ['revert', '--quiet', '--no-edit', '-m', '1', 'HEAD']);
+    git(work, ['checkout', '--quiet', 'lane/adds']);
+    write(work, 'newer.txt', 'newer\n');
+    commit(work, 'the lane goes on');
+    git(work, ['checkout', '--quiet', 'integration']);
+    return ['lane/adds'];
+});
+check(
+    'a lane merged again after its merge was reverted stops the tool before the build, naming the lane and the vanished file',
+    addedReverted.status === 2 &&
+        !addedReverted.built &&
+        addedReverted.out.includes('lane/adds: new.txt') &&
+        addedReverted.out.includes('reverted') &&
+        addedReverted.out.includes('nothing was built or pushed'),
+    addedReverted.out,
+);
+
+const addedDeleted = addedScenario('deleted', (work) => {
+    const a = laneOn(work, 'lane/adds', 'integration', { 'gone.txt': 'gone\n' }, 'add gone.txt');
+    git(work, ['checkout', '--quiet', '-b', 'lane/removes', a]);
+    git(work, ['rm', '--quiet', 'gone.txt']);
+    git(work, ['commit', '--quiet', '-m', 'delete gone.txt']);
+    git(work, ['checkout', '--quiet', 'integration']);
+    return ['lane/adds', 'lane/removes'];
+});
+check(
+    'a file a later lane of the batch deletes on purpose passes, and the report names that lane',
+    addedDeleted.status === 0 && addedDeleted.out.includes('gone.txt, added by lane/adds, is deleted on purpose by lane/removes'),
+    addedDeleted.out,
+);
+
+// --- generated files: the integration side on conflict, regenerated once at the end ---
+// The fake generator writes generated.txt as "files: <names of inputs/*>"; every lane regenerates it from
+// its own tree, so two lanes that both add a source conflict on it. The generator logs each call
+// outside the tree, and fails when a file named FAIL is in the tree.
+const genLog = path.join(root, 'gen.log');
+const genScript =
+    `import fs from 'node:fs';\n` +
+    `const mode = process.argv[2];\n` +
+    `fs.appendFileSync(${JSON.stringify(genLog)}, mode + '\\n');\n` +
+    `if (fs.existsSync('FAIL')) process.exit(3);\n` +
+    `const names = fs.existsSync('inputs') ? fs.readdirSync('inputs').sort().map((n) => n.replace('.txt', '')) : [];\n` +
+    `const text = 'files: ' + names.join(' ') + '\\n';\n` +
+    `if (mode === 'write') fs.writeFileSync('generated.txt', text);\n` +
+    `else process.exit(fs.readFileSync('generated.txt', 'utf8') === text ? 0 : 1);\n`;
+const generatedBase = {
+    'gen.mjs': genScript,
+    'generated.txt': 'files: \n',
+    'other.txt': 'other\n',
+    'scripts/generated-files.json': JSON.stringify({
+        generated: [{ file: 'generated.txt', regenerate: 'node gen.mjs write', check: 'node gen.mjs check' }],
+    }),
+};
+function generatedLane(work, name, extra = {}) {
+    const short = name.replace('lane/', '');
+    return laneOn(work, name, 'integration', { [`inputs/${short}.txt`]: 'x\n', 'generated.txt': `files: ${short}\n`, ...extra }, `${name} adds a source`);
+}
+function generatedScenario(tag, prepare) {
+    fs.rmSync(genLog, { force: true });
+    const outcome = addedScenario(tag, prepare, generatedBase);
+    const calls = fs.existsSync(genLog) ? fs.readFileSync(genLog, 'utf8').split('\n').filter(Boolean) : [];
+    return { ...outcome, calls, seatDir: path.join(root, `added-${tag}`, 'seat') };
+}
+
+const genTwo = generatedScenario('gen-two', (work) => {
+    generatedLane(work, 'lane/a');
+    git(work, ['checkout', '--quiet', 'integration']);
+    generatedLane(work, 'lane/b');
+    git(work, ['checkout', '--quiet', 'integration']);
+    return ['lane/a', 'lane/b'];
+});
+check('two lanes that both changed a generated file are both merged', genTwo.status === 0 && genTwo.out.includes('merged    2') && genTwo.out.includes('skipped   0'), genTwo.out);
+check('the file is regenerated once for the batch and its check runs once', genTwo.calls.join(',') === 'write,check', genTwo.calls.join(','));
+const genTip = git(genTwo.seatDir, ['rev-parse', 'HEAD']);
+check(
+    'the tree holds the regenerated file, with both lanes sources',
+    fs.readFileSync(path.join(genTwo.seatDir, 'generated.txt'), 'utf8') === 'files: a b\n',
+    fs.readFileSync(path.join(genTwo.seatDir, 'generated.txt'), 'utf8'),
+);
+check(
+    'the regeneration is one merge commit with a Lane-Reading trailer',
+    git(genTwo.seatDir, ['rev-list', '--parents', '-n', '1', genTip]).split(' ').length === 3 &&
+        git(genTwo.seatDir, ['log', '-n', '1', '--format=%s', genTip]) === 'generated files regenerated on the merged tree' &&
+        git(genTwo.seatDir, ['log', '-n', '1', '--format=%(trailers:key=Lane-Reading,valueonly)', genTip]).trim() !== '',
+    git(genTwo.seatDir, ['log', '-n', '1', '--format=%B', genTip]),
+);
+
+const genMixed = generatedScenario('gen-mixed', (work) => {
+    generatedLane(work, 'lane/x', { 'other.txt': 'other, lane edit\n' });
+    git(work, ['checkout', '--quiet', 'integration']);
+    write(work, 'other.txt', 'other, integration edit\n');
+    write(work, 'generated.txt', 'files: integration\n');
+    commit(work, 'integration edits both files');
+    return ['lane/x'];
+});
+check(
+    'a lane that conflicts in a listed file and in an unlisted one is skipped, naming both files',
+    genMixed.status === 0 &&
+        genMixed.out.includes('merged    0') &&
+        genMixed.out.includes('textual conflict in generated.txt, other.txt') &&
+        genMixed.calls.length === 0,
+    genMixed.out,
+);
+
+const genFail = generatedScenario('gen-fail', (work) => {
+    generatedLane(work, 'lane/a', { FAIL: 'x\n' });
+    git(work, ['checkout', '--quiet', 'integration']);
+    generatedLane(work, 'lane/b');
+    git(work, ['checkout', '--quiet', 'integration']);
+    return ['lane/a', 'lane/b'];
+});
+check(
+    'a failing regeneration stops the tool, names the file and the command, and pushes nothing',
+    genFail.status === 2 &&
+        genFail.out.includes('regenerate of generated.txt failed') &&
+        genFail.out.includes('node gen.mjs write') &&
+        !genFail.out.includes('merge-batch summary'),
+    genFail.out,
+);
 
 if (!process.env.KEEP_TMP) fs.rmSync(root, { recursive: true, force: true });
 
