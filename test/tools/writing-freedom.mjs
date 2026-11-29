@@ -215,7 +215,7 @@ const GROUPS = {
     // matches the operator's name with or without the version the dump appends (`:io/println@1.0`).
     chainpure_edges: {
         expect: 'identical',
-        phases: [['graph', ['std::jgir', 'canonical=true']]],
+        phases: [['graph', ['std::jgir', 'canonical=true', 'std::nop']]],
         cases: [
             ['first', 'test/cases/compile/chain/pure_call_first.cml'],
             ['second', 'test/cases/compile/chain/pure_call_second.cml'],

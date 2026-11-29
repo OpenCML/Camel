@@ -5,8 +5,8 @@
  * chain must not carry it. `pure_call_second.cml` writes the same two statements the other way
  * round, and the two writings must have one canonical graph -- byte for byte under
  * `std::jgir canonical=true`, which is what "the order of these two statements is unobservable"
- * means. Read red today: `twice` is a call, so the builder puts it on the chain and the two
- * writings differ by that edge.
+ * means. The chain is what used to join the call and the print, and nothing joins them now: the
+ * two nodes share no edge of any kind, and the call's value is still read by the block's result.
  *
  * The callee is not recursive, reaches no resource and holds no operation that may fault, so
  * there is nothing in it for the chain to keep.
