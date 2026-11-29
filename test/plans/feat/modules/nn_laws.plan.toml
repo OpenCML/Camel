@@ -86,14 +86,14 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 [[tests]]
 name = "max_pool2d_window_transpose"
-desc = "A pooling's transposed law is refused, not answered: `max_pool2d_t`'s right side is `max_pool2d_grad<2, 2, 0>(x, ct)` and reads `x`, while `transpose(loss_pool)(1.0)` hands it the cotangent alone, so the walk stops with `skip=law-reads-a-value uri=nn:max_pool2d position=0 reason=the rule's right side reads a value the caller does not carry`. The window `3, 1, 0` is not what this refusal is about: the law is chosen on the operands' types (`transforms/transpose/rules.cpp#chooseTransposedRule`), not on the node's `with` arguments, so every window is refused here for the same reason. The program must not answer a cotangent computed for another window, which is what the marker pins."
+desc = "A pooling's transposed law is refused, not answered -- and the refusal is the operator's promise, not the law: `max_pool2d_t`'s right side is `max_pool2d_grad<2, 2, 0>(x, ct)` and reads `x`, `x` is a parameter whose value the body reads, so the member takes that value as a port (`ports=2 promised=1`, `(float[1, 1, 6, 6], float) => (float[1, 1, 6, 6],)`), and the type `transpose(f)` is written from -- `FunctionType`, no body -- has no parameter for it, so the operator refuses by name (`cause=parameter-value-not-promised`). The refusal used to be the law's (`skip=law-reads-a-value`): it moved up a layer when the value-ports rule (design principles 9.9) stopped the law from being refused for a value that is a parameter. The window `3, 1, 0` is still not what this refusal is about: the law is chosen on the operands' types (`transforms/transpose/rules.cpp#chooseTransposedRule`), not on the node's `with` arguments, so every window is refused here for the same reason. The program must not answer a cotangent computed for another window, which is what the marker pins."
 kind = "negative"
 case = "../../../cases/modules/nn/max_pool2d_window_transpose.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm"]
 expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::RuntimeError"
-expect_output_contains = ["the rule's right side reads a value the transposed function is not handed"]
+expect_output_contains = ["the body reads the value of the parameter at position 1, so its transpose takes that value as a port"]
 expect_output_not_contains = ["pooling transpose should have been refused, and it answered"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000

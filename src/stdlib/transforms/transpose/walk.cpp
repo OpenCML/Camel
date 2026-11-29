@@ -887,17 +887,28 @@ bool buildTransposeMember(
                             // cannot do better.
                             Type *const askType = function->funcType()->normTypeAt(at);
                             if (askType != nullptr &&
-                                askType->code() == camel::core::type::TypeCode::Array) {
-                                // The type does not state the shape, so nothing can be answered
-                                // from it: the walk asks for the value below, as it does for every
-                                // value a law reads, and the *build* decides whether that ask fits
-                                // the type the operator promised (`buildTransposeGraph`). Refusing
-                                // here would be wrong for a call site inside a body, where the
-                                // caller carries the value and the member's type is written with
-                                // it: the adjoint is then a function of `ct` and of a known value,
-                                // which the rule allows. What is recorded is the fact the repair is
-                                // about -- which parameter, and the declaration that should state
-                                // its shape.
+                                askType->code() == camel::core::type::TypeCode::Array &&
+                                // A declaration that states every extent has done its part and is
+                                // no shape repair: `float[1, 1, 6, 6]` states its shape, and saying
+                                // otherwise is a reading that contradicts itself (`param-type=`
+                                // prints the extents the sentence denies). What such a law still
+                                // wants is the **value**, and that is the ask below -- a port of the
+                                // member, refused by name when the operator cannot promise it
+                                // (`ParameterValueNotPromised`). The reading is
+                                // `unstatedParameterBehind`'s (`transpose/signature.cpp`), which asks
+                                // `statedExtentsOf` the same question and refuses only when the
+                                // declaration leaves an extent open, so the two paths name the same
+                                // repair.
+                                !camel::core::type::statedExtentsOf(askType).has_value()) {
+                                // The type states no extent, so nothing can be answered from it: the
+                                // walk asks for the value below, as it does for every value a law
+                                // reads, and the *build* decides whether that ask fits the type the
+                                // operator promised (`buildTransposeGraph`). Refusing here would be
+                                // wrong for a call site inside a body, where the caller carries the
+                                // value and the member's type is written with it: the adjoint is then
+                                // a function of `ct` and of a known value, which the rule allows.
+                                // What is recorded is the fact the repair is about -- which
+                                // parameter, and the declaration that should state its shape.
                                 if (!state.shapeWanted) {
                                     state.shapeWanted                       = true;
                                     state.shapeParam                        = at;

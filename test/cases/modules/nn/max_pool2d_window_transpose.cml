@@ -1,9 +1,14 @@
 /**
- * A pooling's transposed law is refused instead of answered, because the law reads a value the
- * transposed half is not handed: `max_pool2d_t`'s right side is `max_pool2d_grad<2, 2, 0>(x, ct)`,
- * and `transpose(loss_pool)(1.0)` carries the cotangent alone. The walk stops at the operator and
- * says which value is missing (`skip=law-reads-a-value uri=nn:max_pool2d position=0`,
- * `reason=the rule's right side reads a value the caller does not carry`).
+ * A pooling's transposed law is refused instead of answered, and what refuses it is the **promise**,
+ * not the law: `max_pool2d_t`'s right side is `max_pool2d_grad<2, 2, 0>(x, ct)` and reads `x`; `x`
+ * is a parameter, and a parameter whose value a law really reads is a port of the transposed member
+ * (design principles 9.9), so the member takes `x` beside the cotangent and answers `x`'s cotangent
+ * (`(float[1, 1, 6, 6], float) => (float[1, 1, 6, 6],)`, `ports=2 promised=1`). The type
+ * `transpose(f)` is written from is `FunctionType` and no body, so it promises the cotangent alone
+ * and has no parameter for the value: the operator stops where the two counts are known and names
+ * the cause (`cause=parameter-value-not-promised`). The walk used to stop one layer down, at the law
+ * (`skip=law-reads-a-value`); that sentence was the rule being wrong about a value that is a
+ * parameter, and the refusal moved up a layer when the rule was fixed.
  *
  * **The window is not what this refusal is about.** The window `3, 1, 0` is in the case because a
  * pooling written with a window is the program a reader meets; the law is *chosen* on the operands'
