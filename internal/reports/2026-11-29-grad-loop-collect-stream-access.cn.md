@@ -70,3 +70,74 @@ FILL（`stream'、done'、states…`，`:4306 machineStateOf`、`:4511-4513`）�
   `camel test/cases/loops/grad_loop_collect.cml std::macro`；打点在 `buildStreamLoop` 建完 body 之后，
   输出走 stderr，读数见 ②。**打点已删**，`git status --porcelain -uall` 为空。
 - 分配数读数（1000 / 10 / 2 轮）见两张前页；本页没有新增分配数读数。
+## ⑤ (a) 已实现并量过：`fcd7834c06`
+
+**改动**（只这一个提交、只两个文件 `builder_control.cpp` + `builder.h`）：`markLoopStateInPlaceOne` 多一个
+`portBase` 参数（`while` 头仍是 `loopHasIterable ? 1 : 0`，stream 机器传 `2`）；`buildStreamLoop` 里在 body
+建完之后、建 LOOP 节点之前，按 `2 + j` 取每个 arm 的 state 分量并逐个 state 调判据；判据成立时把
+`machineInitial[2 + j]` 换成它做的副本，并 `noteMachinePortOrigin` 重挂端口来源。收集槽、driver、autodiff
+的取值索引都没动，`$done` 的语义也没动（判据不读它，只有 `portBase` 跳过它）。
+
+**读数**（宿主 `out/latest`，`-Tier fast -Jobs 4 -NoGpuWatch`，命令见下）：
+
+| 判据 | 读数 |
+| --- | --- |
+| ① `grad_loop_collect` 1000 轮分配 | **1**（前：1000）；输出四行 `6.0 / 3.0 / 1998.0 / 1`，与 plan 的 `expect_stdout_exact` 逐字相同 |
+| ② 四条钉分配量的绿用例 | `loops.state_in_place`、`loops.state_in_place.multi`、`loops.hof_compact_element_view`、`path_assigned.allocs` 四后端（nvm/fvm/jit/prl）**逐字未变**（层跑全 PASS，且手跑四后端串逐字比对相同） |
+| ③ 三层逐名差 | `feat/compile` 2763/2744/13（known 6）→ 同名 13 红，新增 0、消失 0；`feat/trans` 105/101/4 → 同名 4 红，新增 0、消失 0；`feat/linear` 884/875/5 → 884/876/4，**新增 0**，消失的是 `loops.grad_loop_collect` 本身 |
+| ④ `stream.cml:183` `collect` | `stream::collect` 一千个元素：分配 **1000 → 1**，值四后端相同（`[3, 1, 4, 1, 5, 9, 2, 6]`、`[25, 16, 9, 4, 1]`）；`std::mem::blocks()` 前后差 `1000 → 1` |
+| ⑤ 其余 8 条 blocks 用例 | `mem_blocks`、`probe/gc_pacing_probe2` 读数逐字未变；`feat/mm` 层 370/367/2 与基线同名同数（新增 0）；6 条 `tier = "slow"` 的 gc 用例**已补 A/B 读数**，见 ⑥ |
+
+**上一页 ③④ 的推断被读数修正**：当时估"到 2 量级、到不了 1"；实测是 **1**（进入时一次副本，之后
+`_owned` 的 append 连增长都不计新块）。推断不是读数，这一条以本页读数为准。
+
+**命令**：
+
+```
+pwsh -NoProfile -File internal\tools\camel-remote.ps1 -Path D:\Projects\Camel-wt\jgir-accesses
+pwsh -NoProfile -File internal\tools\camel-remote.ps1 -Path D:\Projects\Camel-wt\jgir-accesses -Plan test/plans/feat/compile -Tier fast -Jobs 4 -NoGpuWatch -NoBuild
+（同上，-Plan 分别换成 test/plans/feat/linear、test/plans/feat/trans、test/plans/feat/mm）
+```
+
+**边界**：用例与 plan 未改；`expected = 1` 这条嘴没动；探针（`D:\Temp\rq2`、宿主 `/tmp`）不在树里。
+
+## ⑥ 6 条 slow gc 用例的 A/B（把 ⑤ 的洞补成读数）
+
+五条判据交回时，6 条 gc 用例（`tier = "slow"`）我只用"`for` 计数全为 0"的源读排除、没跑。这一步补成读数：
+同一棵树，**改后** = `ac373a8cba`；**改前** = 把 `builder_control.cpp`/`builder.h` 换回 `d23a9a8434`
+版本重编。两侧跑 `test/plans/feat/mm/gc_pacing.plan.toml` 的 15 条（即那 6 个用例的全部入口），
+并把每条按 plan 的 `args` 直接手跑一遍存原文。
+
+**两侧 `[SUMMARY]` 原文**：
+
+```
+改后： [SUMMARY] total: 15, pass: 15, fail: 0
+改前： [SUMMARY] total: 15, pass: 15, fail: 0
+```
+
+**逐条 stdout（两侧逐字相同；这里列改后那侧）**：
+
+| 用例 | 入口 | stdout |
+| --- | --- | --- |
+| `gc/gc_block_pacing.cml` | `live_fvm` / `live_nvm` | `gc_block_pacing base=40000000 peak=44800000 low=40800000 released=194 total=20000000` |
+| 同上 | `live_steps` | `... released=594 total=60000000` |
+| `gc/gc_block_churn.cml` | `churn_fvm` / `churn_nvm` / `churn_prl` / `churn_mark_sweep` | `gc_block_churn base=0 peak=7200000 low=2400000 dropped=298 released=597 total=180000000` |
+| 同上 | `churn_nursery8` | `... peak=12000000 ... dropped=149 released=595 ...` |
+| `gc/gc_promoted_blocks.cml` | `promoted_fvm` / `promoted_steps` | `gc_promoted_blocks base=0 peak=33554432 low=1048576 released=272 / 578 total=39321600 / 78643200` |
+| 同上 | `promoted_floor` | `... peak=41943040 ... released=275 total=39321600` |
+| `gc/gc_block_views.cml` | `views_once` | `gc_block_views peak=6200016 total=4000000 keep=750000 750000` |
+| `gc/gc_block_adopted.cml` | `adopted_block` | `gc_block_adopted len=450000 total=120000 bytes=8388608` |
+| `gc/gc_training_peak.cml` | `training_400` / `training_800` | `gc_training_peak base=2117768 peak=5886088 low=2175112 released=2685 / 5553 loss=0.003465735902799656 / 0.001732867951399828` |
+
+**判定**：15 条 stdout 逐字相同；15 条 `[camel] blocks: live=… bytes=… peak=… created=… freed=…`
+逐字相同；15 条 `EXIT: 0` 相同。stderr 里只有四个挂钟字段（`minor_pause_ms`、`minor_pause_max_ms`、
+`major_pause_ms`、`major_pause_max_ms`）在两跑之间不同（如 `0.19` vs `0.20`）；把这四个字段归一后，
+**188 行原文的整体差异为 0 行**。gc 计数器（`major`/`requested`/`minor`/`moved`/`promoted`/
+`elder_block_live_mb` 等）全部逐字相同。
+
+**结论**：(a) 对那 6 条 slow gc 用例的读数**没有可观测影响**——这次是读数，不再是源读排除。
+（此前"它们没有循环所以到不了"的判断与读数一致，但当时只有判断。）
+
+**命令**：`camel-remote.ps1 -Path <树> -Plan test/plans/feat/mm/gc_pacing.plan.toml -Tier slow -Jobs 4 -NoGpuWatch -NoBuild`，
+两侧各一次；手跑用 plan 里的 `args`，脚本与原文（`gc6-run.sh`、`gc6-after.txt`、`gc6-before.txt`）在
+宿主 `/tmp` 与 `D:\Temp\rq2`，不在树里。

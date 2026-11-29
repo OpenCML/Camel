@@ -96,22 +96,22 @@ timeout_ms = 30000
 
 [[tests]]
 name = "compositions.grad_vjp_g_zero"
-desc = "grad(vjp(g)) with g(v) = sum(v*v) at v = [1, 2, 3, 4] must be all zeros: the pullback is linear in v, so its derivative is a constant and the gradient of a constant is 0. This is the one check the three combinations cannot make."
-kind = "behavior"
+desc = "grad(vjp(g)) with g(v) = sum(v*v) at v = [1, 2, 3, 4]: the zeros the page states (design/program-transforms/m6-combination-numbers.cn.md 2.4) are a second derivative, because the pullback is linear in v and the derivative of a constant is 0. The program this case writes is first order -- `sum(vjp(g)(w).1(1.0).0)` is `2w` summed, whose gradient is 2 per entry -- and it is stopped before any number by the same refusal `second_order_refused_vjp_func` pins: reading the pullback out of the pair and calling it inside the differentiated function is a call of a function value whose callee is not evident. This entry records that refusal, not the numbers: it expects the second half of the wall the case's own header names (`the function is read from a tuple, a struct or an array`), and today's reading is the first half."
+kind = "negative"
 case = "../../../cases/transforms/compositions/grad_vjp_g_zero.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
-verify_script = """
-({ input, assert }) => {
-const got = input.normalized.stdout.trim().split('\n').map((s) => Number(s.trim()))
-const want = [0, 0, 0, 0]
-assert(got.length === want.length, `expected ${want.length} values, got ${JSON.stringify(got)}`)
-want.forEach((w, i) => assert(Math.abs(got[i] - w) <= 1e-9, `element ${i}: got ${got[i]}, want ${w}`))
-}
-"""
+expect_exit = 1
+expect_output_contains = ["cannot differentiate through this call of a function value", "the function is read from a tuple, a struct or an array"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 30000
+known_fail = ["nvm", "fvm"]
+known_fail_owner = "(hold/vjpgrad)"
+known_fail_msg = "is not a function that is named or built in it"
+known_fail_ends_when = { prints = "the function is read from a tuple, a struct or an array" }
+known_fail_reason = "`modules/autodiff/pullback.cpp#Backward::whyNotEvident` refuses with `cannot differentiate through this call of a function value: which function it calls is not evident where it is called: the function is the result of a call of 'vjp::vjp<(v: f32[4]) => f32 pure>', and what that returns is not a function that is named or built in it` -- the same sentence, on the same shape (a pullback read out of the pair and called inside the differentiated function), that `test/plans/feat/modules/autodiff.plan.toml:473` (`second_order_refused_vjp_func`) pins as the reading of today's tree, and that `docs/design/program-transforms/nested-transforms.cn.md:17` decides (the outer transform asks a function built at run time who it calls and can only refuse)"
+known_fail_note = "The mark records that this refusal is already pinned elsewhere -- two entries in `test/plans/feat/modules/autodiff.plan.toml` (`second_order_refused_vjp` at :456, `second_order_refused_vjp_func` at :473) -- it does not hide a red: this entry still fails its own assertion until the walk reaches the read-out-of-the-pair half, and the day it prints that sentence the mark has to come off. The numbers moved out of the expectation on the case's own evidence: `docs/design/program-transforms/m6-combination-numbers.cn.md:72` states the zeros for `grad(vjp(g))(M, v)`, a second derivative, while this program's body is `sum(vjp(g)(w).1(1.0).0)` = `2*sum(w)`, whose first-order gradient is 2 per entry (measured on both back ends: `grad(g)` there prints 2, 4, 6, 8 and the pullback at cotangent 1 prints 2, 4, 6, 8, while the equivalent first-order body prints 2, 2, 2, 2). Holding a program that does not write the second derivative to that number was a record of the wrong reading, not a wall."
 
 # --- added 2026-11-04 ---------------------------------------------------------------
 #
