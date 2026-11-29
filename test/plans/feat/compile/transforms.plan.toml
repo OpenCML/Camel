@@ -2248,6 +2248,7 @@ timeout_ms = 60000
 [[tests]]
 name = "transforms.with_grad_case_study"
 desc = "`examples/case-study/train.cml` with the step reading its gradient from the library's `with_grad` pair: at the zero weight and at `[[0.5], [-0.25]]` the engine's and the library's `(loss, gradient)` agree and the gradient matches a central finite difference of the loss in each of the weight's two entries (the gradients are `[[-4.5], [-1.5]]` and `[[-3.375], [-1.125]]`, different in every entry); the pair's value is the program's `loss before`, 3.75; and 200 steps trained through it end at the program's own weights."
+tier = "slow"
 kind = "behavior"
 case = "../../../cases/compile/transforms/with_grad_case_study.cml"
 args = ["${case}", "${backend}"]
