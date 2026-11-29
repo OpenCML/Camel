@@ -112,3 +112,35 @@ func int_escape(x: float) => float {
 两条用例的被求导函数都含 `for`，可迭代值都是常量范围。**哪一条代表意图，是语言层的判断**：
 流在求导里的地位（路过即零 / 不可求导的构造），决定的是"这棵树里哪条用例是对的"，
 不是"哪一层少了一个分支"。
+
+## 7. 这条红仍红（本枝只改了它能不能被读出来）
+
+本枝有两笔，都在问句之外、都在第 5 节说的"语义不动"之内：
+
+- `beb5eada8f`：`fail(JvpGraph &)` 不再丢已经写下的话（丢图不丢话）；
+- `3023325f80`：循环的放弃点**开始写话**（`loopGiveUp`），内核把这句话接到裸 fallback 后面。
+
+**改后的读数（原文，运行器在 200 字处截断）：**
+
+```
+[stderr] READING_REFUSAL {"transform":"jvp","function":"int_escape","cause":"loop"}
+[stderr] (transpose_loop_escape_int)…/transpose_loop_escape_int.cml:59:28: [Error]: An error has occurred: transforms: jvp has no forward transform for this function (a loop the forward lif...
+```
+
+接在后面的是 `a loop the forward lift could not rebuild: the next round's state has no lifted form`。
+它说的是**停在哪一层**：循环的重建。
+
+**停下那一层的定位**（一次性探针，读数进这里，探针已撤、`src/` 里不留）：两处都是
+`newState == rt::kInvalidNodeRef`（`jvp.cpp:3339`、`:3426`）——循环体的结果没有可抬的形式、
+凑不出下一轮的状态。所以这条红**不是"句子被清掉"，是"从来没有写过"**；第 4 节 ㈠ 的问句因此
+更具体：常量范围的循环**该不该被重建**，与它**该怎么重建**，是两件事。
+
+**语义、pin、用例都没有动**，因此：
+
+- 这条红仍红：`compile/transforms` 229/225 过/3 红（`two_values_of_two_kinds`、
+  `int_is_a_zero_tangent_space`、`cml_var_holding_a_lambda`），`feat/transforms` 72/45 过/2 红
+  （`compositions.grad_vmap_f` 那对）；
+- 位置仍是 `…cml:59:28`：循环内部没有这个变换自己的节点可指，位置本来就在 `jvp` 调用处，
+  而这一处有两条 plan 用例钉着；
+- 第 4 节的三个问句**一条都没被回答**。本枝交付的不是"它变绿了"，是"它现在说得出自己停在
+  循环的重建上"。作者裁下来之前，这条红与那条绿仍然是同一个拒绝的两种期望。
