@@ -5,7 +5,7 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：325 页（`<日期>-<主题>.cn.md`）
+## 索引：326 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
@@ -70,6 +70,7 @@
 | 2026-11-29 | [`2026-11-29-slow-layer-reds.cn`](2026-11-29-slow-layer-reds.cn.md) — slow 层红表：`ff9271069d` 上今天实测的 5 条（只读记录） |
 | 2026-11-29 | [`2026-11-29-ssa-residue.cn`](2026-11-29-ssa-residue.cn.md) — SSA 残留：哪些是"按旧表示假设"的东西，哪些是活机制（只读盘点） |
 | 2026-11-29 | [`2026-11-29-stated-mean-exit-type.cn`](2026-11-29-stated-mean-exit-type.cn.md) — 缺陷：生成的逆图声明 `float`、交出 `float\[\]`（`stated_mean_axis_answered_by_the_engine.nvm`） |
+| 2026-11-29 | [`2026-11-29-the-first-complete-slow-layer-red-table.cn`](2026-11-29-the-first-complete-slow-layer-red-table.cn.md) — 第一张完整的 slow 层红表：94 个计划文件整份跑完，4047 条，34 条红 |
 | 2026-11-29 | [`2026-11-29-the-loop-state-port.cn`](2026-11-29-the-loop-state-port.cn.md) — 循环的状态端口：`no-state-port` 是遍自己的账错，改一行；但 6 条红换了一堵更深的墙 |
 | 2026-11-29 | [`2026-11-29-the-spelling-lints-six-hits-a-stale-spelling-not-a-broken-registry.cn`](2026-11-29-the-spelling-lints-six-hits-a-stale-spelling-not-a-broken-registry.cn.md) — 那条 lint 红：不是目录过期，是四行 help 和两条示例里还留着一个已经删掉的写法 |
 | 2026-11-29 | [`2026-11-29-the-three-reds-worth-judging.cn`](2026-11-29-the-three-reds-worth-judging.cn.md) — 三条红各自的读数：drop_print 的那次 `erase`、grad_loop_collect 的块数、C 里最像真缺陷的五条 |
