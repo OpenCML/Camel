@@ -1,0 +1,60 @@
+id = "probe.onnx_model_run"
+# A reading, not a check: `ort_library_in_build` fails on a machine whose build could not find the
+# onnxruntime wheel, and that is a fact about the machine, not about the tree. On the fast tier every
+# such machine would turn it into a red the promotion baseline has to explain, so it sits on the
+# debug tier and is run on demand, the way `probe.resnet_block_space` does.
+tier = "debug"
+tags = ["probe"]
+desc = "C7's positive reading, taken on the build host rather than argued: the install carries the ONNX Runtime library (path and size), a two-layer MLP called directly and run through `model` and `run` prints three values and their two differences, and the same model handed the wrong shape answers an error value the program can match. A reading, not a check of the tree: the real entries are `model_run_mlp` and `model_run_wrong_shape` in `feat/modules/onnx.plan.toml`, and this plan exists so the numbers can be read off one run's logs (`stdout.txt`) instead of inferred from a green line."
+
+# C7, reading 1: the file question. `collect-out` writes the library out of the onnxruntime wheel's
+# `capi/` into `$CAMEL_HOME/lib`; a build without that wheel has nothing to copy, and this says so
+# with the path it looked in.
+[[tests]]
+name = "ort_library_in_build"
+desc = "After the build, the install the run uses carries `onnxruntime.dll` (Windows) or `libonnxruntime.so.1` (Linux) under `$CAMEL_HOME/lib` (Windows also `$CAMEL_HOME/bin`). The program prints the path and the size of every candidate it finds, and exits 1 naming the missing step when it finds none."
+kind = "behavior"
+tool = "python"
+case = "../../cases/probe/ort_library_listing.py"
+args = ["${case}"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000
+
+# C7, readings 2 and 3: the same two cases the gate runs, so the numbers in the logs are the gate's
+# numbers. The comparison itself lives in the real entry's `verify_script`; this plan prints the
+# program's own output (three values, two differences) for a reader.
+[[tests]]
+name = "model_run_mlp"
+desc = "The two-layer MLP of `test/cases/modules/onnx/model_run_mlp.cml`: its direct value, its value through `model` and `run`, a second run of the same model, and the two differences the program prints itself."
+kind = "behavior"
+case = "../../cases/modules/onnx/model_run_mlp.cml"
+args = ["${case}"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 300000
+
+# C7, the counter-check the positive case cannot give on its own: the same binary, the same program,
+# with the runtime library left out of a shadow install. `run` must answer an error value there; a
+# number coming back would mean something other than the ONNX Runtime computes it.
+[[tests]]
+name = "ort_absent_refuses"
+desc = "A shadow `CAMEL_HOME` (every real entry symlinked, `lib` without the onnxruntime file) runs the same MLP program: `run` answers `ExportUnsupported: onnx: cannot load ...` and the program prints `first run failed`. The case prints `counter-check: refused` when the runtime is what does the work, and `counter-check: RAN WITHOUT ORT` if a number comes back with no library."
+kind = "behavior"
+tool = "python"
+case = "../../cases/probe/ort_absent_refuses.py"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["counter-check: refused"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 300000
+
+[[tests]]
+name = "model_run_wrong_shape"
+desc = "The negative of the same door: a model exported from a `f32[1, 2]` example handed a `f32[2]` answers an error value, which the program matches and prints; it does not crash and does not answer a wrong number."
+kind = "behavior"
+case = "../../cases/modules/onnx/model_run_wrong_shape.cml"
+args = ["${case}"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 300000
