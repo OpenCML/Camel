@@ -107,3 +107,12 @@ not run. (name=RuntimeDiag::PassesNeverRun, code=0x0410000F)` —— 机制本�
 - **不改 `src/`、不改 plan**（按派工只查、只出页）；探针计划 `test/plans/probe/diag_json_notexec.plan.toml` 未提交并已删除。
 - 没有造"最小用例"之外的任何输入：该 plan 的条目本身就是最小复现，照它跑即可。
 - 未量其它 `--diag-format` 通道（`diag_render`）那一条红：那是同一根因的文本形态，另有一条账行，未在本轮范围内。
+
+## 八、后续（已落地）
+
+决策者按 §六 的**第一行**（读数过期，换真有消费遍的管线）做了最小修，提交 `cba6a827be`：
+`passes_never_run_json` 的 args 改为 `std::nop std::nvm`、`desc` 把"翻译遍之后不执行"改成"一个答空图的调度遍之后不执行"、
+该条 assert 改成"stdout 为空 + 消息是 registry 模板（`answered with an empty graph`）、stage `pass:std::nop`"。
+读数：`diag_json.plan.toml` **24/24/0**（run `20261129_104102_15232_gvm6`），文本变体仍 PASS，JSON 数组 744 字节，
+含 `"severity":"Warn"`、`"code":"0x0410000F"`、`"data":{"stage":"pass:std::nop","name":"RuntimeDiag::PassesNeverRun"…}`。
+`pass.cpp`、registry、其它 case 一个字未动。
