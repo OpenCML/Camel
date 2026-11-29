@@ -662,6 +662,13 @@ loaded module implements`。基线（同一个尖、不含本枝）**1503/1503 �
 `commit --amend`，再把其后 18 笔重放上去。现在 `git diff origin/integration..HEAD -- src/stdlib/state/module.cpp`
 是 **0 行**，`feat/opt` **1504/1504 全绿**。
 
+**完整链条（可复核）**：哪一笔 = 本枝那笔 `comments: what the code does and why, with the schedule and
+the line numbers taken out`；谁的解 = **本车道自己早前一次换基**里对该文件取的 `git checkout --theirs`；
+怎么发现 = 换基后同尖对比（同尖不含本枝 1503/1503 全绿，含本枝 35 红，红的原话是
+`The declaration 'fetch_add' names the operator 'state:fetch_add', which no loaded module implements`），
+再逐文件 `git diff <基> -- src/stdlib/state/module.cpp` 看出三个 kernel 整段消失；修后
+`git diff --stat origin/integration..HEAD` 由 **`+1291 / −128`** 变为 **`+1233 / −74`**，该文件 diff 为 0 行。
+
 **教训（给任何换基的人）**：`--theirs`/rerere 的旧解**不等于**对的解。只改注释的提交换基后，
 要拿 `git diff <新基> -- <文件>` 逐文件看**有没有非注释行**；混进一行真代码，就是一次静默回滚，
 而它只会在别人的测试里露头（这里是 `state:fetch_add` 没有实现）。
