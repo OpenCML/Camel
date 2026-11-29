@@ -245,7 +245,12 @@
 - `perf.gc/gc_live_gb.mark_sweep` [milestone] — used 13.20 s of CPU against a cpu_budget_ms of 13.00 s: the test's own work grew (its wall clock read 13.65 s, which is not the bound on this host)
   - **归类：COST**。`cpu_budget_ms = 13.00 s`，实测 13.20 s（wall 13.65 s）：**超 1.5%**。计划与用例在这 105 笔里都没改 ⇒ 这是**成本红**，不是断言红；1.5% 在 `[load]` 1m 27–38 的宿主上不能当"今天变慢了"
 - `tools.arrangeable/facts.arrangeable_every_operator_answers` [slow] — stdout does not contain 'every node the sweep read was answered by the fact'
-  - **归类：UNRESOLVED**。计划与用例在这 105 笔里都没改，`expect_stdout_contains` 要的收尾句 `every node the sweep read was answered by the fact` 在捕获到的 stdout 里**不存在**；可它 **exit 0**、`stderr` 空、`ARRANGEABLE_VERDICT` 一条也没有、最后一行停在 `ARRANGEABLE_SKIPPED …`。脚本里那句只在 `red === false` 时打印、随即 `exit(red ? 1 : 0)`（`scripts/check-arrangeable.mjs:458-465`）—— **"exit 0 + 没有那句 + 没有 VERDICT"三件事凑不齐**，所以这条**只报事实、不判因**；要定它得单独重跑这一条（37.6 s）
+- **归类：TOOL-TRUNCATED（不是用例红，但它今天仍是第 68 条红）**。单跑两次（18:17、18:18，宿主 `merge-seat-2`、尖 `9ac769731dc5`）：
+  **stdout 到文件 109 651 B / 走管道 109 639 B，都 `EXIT=0`、都打印收尾句、都 `skipped=1249`**；
+  而套件里那份只有 **80 199 B**、收尾句**不在**、`skipped=906` —— **少了 29 452 B，而最后一行停在 `ARRANGEABLE_SKIPPED …`**。
+  脚本 `scripts/check-arrangeable.mjs:458-465` 里那句只在 `red === false` 时打印，**紧接着就是 `process.exit(red ? 1 : 0)`**：
+  `console.log` 之后立刻 `process.exit()`，管道里还没被读走的字节被直接丢弃 —— 并行套件里 8 个子进程共用管道、缓冲最深，于是尾巴被吃掉，而**收尾判词恰好是最后打印的那一行**。
+  单跑之所以不丢：写文件是同步的，`| cat` 的读者也够快。
 
 **消失 14 条**。**这 14 条逐条查过归因**（判据：`git log` 看这 105 笔有没有动过它的计划文件或输入文件，`git blame` `-L` 读出"标记"与"比对文本"各是哪天落的）：
 
@@ -289,8 +294,47 @@
 **不能回答**：
 - **时长**：`[load] 1m` 27–38，比不了；任何"今天更快/更慢"的结论都不成立（只有"是不是预算形状"这一件事可读）；
 - **GPU 面**：119 条 skip，今天没有读数；
-- **"新红是不是回归"**：两条成本红是预算形状，一条 `tools.arrangeable` 只留下"exit 0 + 收尾句缺失 + 没有 VERDICT"三件凑不齐的事实，**病因未定**（要单跑一条 37.6 s 的用例才能定）；
+- **"新红是不是回归"**：两条成本红是预算形状（第 ④ 节）；第三条 `tools.arrangeable` 单跑两次都绿 ⇒ **不是用例红，是输出被截断**（第 ⑦ 节）；
 - **红是不是同一个人造成的**：这份读数只给名字与首句，归属要看第 ④ 节那几笔提交。
+
+
+## ⑦ 一条工具缺陷：以判词收尾的输出会被截断（这条比那 68 条红更值得记）
+
+这份读数的第 68 条红 `tools.arrangeable/facts.arrangeable_every_operator_answers` 最后查明**不是用例红**：
+它在单独环境下两次都绿、都 `EXIT=0`、都打印了那句收尾判词；只有**在 8 并发套件里**，
+它那份被保存下来的 stdout 少了 29 452 B，而少的正好是**尾巴**。
+
+```
+单独跑（stdout 到文件）  18:17:23 → 18:18:11   EXIT=0   109 651 B   收尾句在   skipped=1249
+单独跑（stdout 到管道）  18:18:55 → 18:19:34   EXIT=0   109 639 B   收尾句在   skipped=1249
+套件里（8 并发，共用管道）                        EXIT=0    80 199 B   收尾句不在 skipped=906
+```
+
+成因在脚本的收尾方式（`scripts/check-arrangeable.mjs:458-465`）：
+
+```js
+if (!red) {
+    console.log(`every node the sweep read was answered by the fact: …`)
+}
+process.exit(red ? 1 : 0)          // ← 不等管道排空
+```
+
+`console.log` 之后立刻 `process.exit()`：管道里尚未被父进程读走的字节随进程一起消失。
+单跑到文件不丢（同步写），`| cat` 也几乎不丢（读者够快），**只有"输出多 + 读者忙"的并行套件会丢**。
+这一条今天是 109 KB 的输出（语料长到 4706 个程序、1249 条 skip），**它越长，丢得越多**。
+
+**两条候选修法（只记录，不实现：`scripts/` 是工具层，归 owner 定）**：
+
+1. 把 `process.exit(red ? 1 : 0)` 换成 `process.exitCode = red ? 1 : 0`，让事件循环自然排空后再退出；
+2. 收尾判词在退出前**同步写 fd 1**（`fs.writeSync(1, line)`），不走 `console.log` 的异步队列。
+
+**这条的影响不止一条用例**：
+
+- **凡是"最后一行是判词"的工具，在 8 并发套件里都可能被读成 FAIL** —— 工具越安静越安全，越啰嗦越危险；
+- 它让**"套件读数是绿的"这件事本身不可全信**：真绿可以变红（今天这条），**真红也可能少一行证据**（尾巴被吃掉的那份 stdout 读不出病因）；
+- 这是今晚**第二条"量具说谎"**，比第一条（`172.7 in use`）更危险：第一条是把没跑的读成跑的，这一条是**把读到的吃掉**。
+
+★ 以后引用"套件里某条红的 stdout 末尾那行"之前，先问一句：**那行是不是被截断吃掉的**。
 
 ---
 
