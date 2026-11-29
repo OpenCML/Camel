@@ -760,9 +760,9 @@ git checkout HEAD -- <那一个文件>          # 恢复，git status --porcelai
   **在同一次调用里**发（见本节 `-FetchFile` 那条）。
 ```
 
-## 11⅞¾. 七处"看起来像绿、像红、或像跑过，其实都不是"的读数（2026-11-29）
+## 11⅞¾. 九处"看起来像绿、像红、或像跑过，其实都不是"的读数（2026-11-29）
 
-同一天里撞到七处（第 6 条是当天下午在同一张卡上补的，第 7 条是当晚读一条诊断时补的，同一个病）。共同点不是"读数坏了"，而是**判据借错了对象**：看的是 exit code、是目标行、是 `fail:`、是一个带 `dirty` 的数。一行一条，出处都能核。
+同一天里撞到九处（第 6 条是当天下午在同一张卡上补的，第 7 条是当晚读一条诊断时补的，第 8 条是另一条车道当晚撞出来的，第 9 条是当晚用这张表时自己踩的，同一个病）。共同点不是"读数坏了"，而是**判据借错了对象**：看的是 exit code、是目标行、是 `fail:`、是一个带 `dirty` 的数、是一个"看着像正常改写"的 `numstat`。一行一条，出处都能核。
 
 | 形状 | 它读起来像 | 规矩 | 出处 |
 | --- | --- | --- | --- |
@@ -773,6 +773,8 @@ git checkout HEAD -- <那一个文件>          # 恢复，git status --porcelai
 | **跳过的用例** | `fail: 0`，像全绿 | 跳过既不算过也不算红；**那个面这次没有读数**，要单独点名跑 | `docs/test-plans.md:1860`；`[SUMMARY] … skip: 20`（`-Plan feat/tools,feat/compile` 那次）、`check=gpu-plans … skip=124` |
 | **用 exit code 当判据**（`expect_exit = 1`、`if ($LASTEXITCODE -eq 2)`、`grep` 一条、`select-string`） | "这条用例过了"／"这个拒绝发生了" —— 而失败的前提与它要测的原因不是同一个（路径写错、文件不存在、命令没跑起来、跑的是别的东西） | 凡拿 exit code 当判据，**必须同时钉一条只有真执行才会出现的输出**（`expect_output_contains`、诊断类名、`[SUMMARY] total:`）；**exit code 单独不算读数** | 实例：2026-11-29 `test/cases/probe/reduce_doc_as_written.cml` 的 `case` 写成 `../cases/…`（一次 `..` 只到 `test/plans`），camel 打 `Cannot open file …` 也 exit 1，`expect_exit = 1` 当场"过"；补 `expect_output_contains = ["SemanticDiag::UnusedPureResult"]` 重跑才是真读数 |
 | **`No matching function found for argument types: <…>` 里的 `<>`** | "候选集为空"，于是去翻重载解析、修一个不存在的候选缺失 | **`<…>` 是显式类型实参列表**（空 = 调用处没写类型实参）；**候选在紧接着的下一行**（形如 `<graph:inline>: (at: Node, fn: G) => Node uses var at`）；**"候选都在、都不合"与"没有候选"是两件事**，判因之前先看候选行在不在 | 2026-11-29 `editview.sec2_log`：`No matching function found for argument types: <> (Node?, (y: float) => float uses var console, Node?)`，下一行就是唯一候选；真因是**实参 3 个 vs 形参 2 个**（`src/stdlib/graph.cml:476`）与 **`Node?` vs `Node`**（`exit` 见 `src/stdlib/graph.cml:132`），而 `uses var console` 反而是对的（来自体里的 `println`，`src/stdlib/prelude.cml:857`） |
+| **照红表逐条重读，而不先查 `internal/reports/`** | 一份"全新"的判词：完整诊断、完整落点，像刚发现 | **判之前先查页**：`git grep -l '<用例名>' internal/reports/`，或 `Get-ChildItem internal/reports -Filter '*<关键词>*'`；**有页就以那页为底，只交增量**（新的必现性、修正、排除项），**判词不重写**——改别人的页要原主人或协调者点头 | 2026-11-29 `stated_extents/stated_mean_axis_answered_by_the_engine.nvm`：`internal/reports/2026-11-29-exit-type-declared-vs-produced.cn.md` 早已判过"真缺陷"（落点 `src/stdlib/transforms/split.cpp:1314`、`:1668-1670`），另有一页判"诊断无位置属记录红"——**这条红不缺分析，缺的是没人看一眼它是不是已经被读过**；当晚的增量反而是**修正那页**：缝不止 `keepdims=false`，**秩 1（`float[1]` vs `float[...]`）也炸**，且**引擎腿是好的**（`grad(stated)` ⇒ `engine=[0.25,0.25,0.25,0.25]`、exit 0） |
+| **`edit` 的 `old_string` 选中表格"当前最后一行"** | `git diff --numstat` 给 `3 +/3 -` 之类，像一次正常改写；打开文件也"看着对" | **改表格不许拿"最后一行"当 `old_string`**——它把那一行当替换目标吃掉：要么选**相邻两行**做锚，要么**插在末行之后**（锚下一节标题）；**合入前用 `git diff --numstat` 的删除数核：它必须等于你真想删的行数** | 2026-11-29 本文件 §11⅞¾ 加第 7 行那次：第一版把"用 exit code 当判据"整行吃掉，`numstat` 是 `3 3`（看着像"标题 1 换 1 + 一行换一行"），实际表只剩 6 行；恢复该行、把新行追加其后才是 `3 2` 且表 7 行 |
 
 ## 11⅞½. 生成物的"保鲜"：`coverage-table` 这一类不是验收项，是登记项（2026-11-29）
 
