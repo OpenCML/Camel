@@ -768,7 +768,7 @@ gc_node_ref_t expandRuleRightSide(
     // The body's calls name graphs of the instance's own program, and a FUNC node reaches its
     // callee through this program's table: the graphs the rule was instantiated into belong to the
     // program this lift builds on, the way a callee the lifted function calls does.
-    group.adoptMade(*instance.program);
+    group.adopt(*instance.program);
     const auto *body = right.body;
     // Which node of the body is *this* answer. A rule's left side names N values, and its right
     // side answers N cotangents: a tuple, in the order the left side writes them. Position `i` is

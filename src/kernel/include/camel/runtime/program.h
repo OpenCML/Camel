@@ -252,21 +252,6 @@ class Program final : public camel::core::rtdata::Object {
             }
         }
     }
-    /// Binds the graphs `other` owns that this program does not hold, **declared made**: the
-    /// caller asked for them (a rule's right side instantiated for a transform's own use), so they
-    /// are the edit's own graphs and not graphs it was handed. `adoptMissing` takes the maker's word
-    /// for it; this is for the case where the maker is the caller.
-    void adoptMissingAsMade(const Program &other) {
-        if (&other == this) {
-            return;
-        }
-        for (size_t index = 0; index < other.byId_.size(); ++index) {
-            const GraphId id = static_cast<GraphId>(index);
-            if (other.byId_[index] != nullptr && other.owns(id) && graph(id) == nullptr) {
-                bindTaken(id, other.byId_[index], true);
-            }
-        }
-    }
     /// Construction; see the file comment.
     void bind(GraphId id, GCGraph *graph) {
         ++version_;

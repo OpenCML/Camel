@@ -431,10 +431,6 @@ class GraphDraftGroup {
     /// Makes the graphs of `program` that the group's program lacks visible to the members (the
     /// specializations and copies the transformation made on the way, which members call).
     void adopt(const Program &program);
-    /// `adopt` for graphs the transformation itself asked for -- the instance of a rule's right side
-    /// -- which the group's program then records as made, so a pass that hands the program back is
-    /// not read as having introduced graphs it was not given.
-    void adoptMade(const Program &program);
     /// Encodes all members.
     void encode();
     /// The members, in the order they were reserved.
