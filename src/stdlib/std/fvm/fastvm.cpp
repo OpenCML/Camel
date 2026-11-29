@@ -933,6 +933,103 @@ FastVMSchedPass::apply(const camel::runtime::Program *program, std::ostream &os)
     return nullptr;
 }
 
+slot_t FastVMSchedPass::invoke(
+    const camel::core::context::context_ptr_t &ctx, const camel::runtime::Program *program,
+    camel::runtime::GCGraph *graph, std::span<const slot_t> arguments,
+    std::span<const slot_t> withArguments, std::span<const slot_t> closure) {
+    GUARD(program != nullptr, "FastVM invoke needs the program the graph belongs to.");
+    GUARD(graph != nullptr, "FastVM invoke needs a graph.");
+    // The run the values live in. `apply` opens this same scope around a whole program; here it is
+    // opened around one graph of it, because the graph, the arguments and the answer have to be
+    // roots while the collector may move them, and the call may reach a safepoint.
+    camel::execute::RunScope runScope(programs_, ctx ? *ctx : *context_, program);
+
+    // What is prepared is the graph *version's*: the entry pc is stored on the version, so a
+    // version that has one was compiled by an earlier call and this call compiles nothing. A
+    // version the collector freed is gone with its entry, and the version made in its place is
+    // compiled on its own first call -- the state follows the graph, not this pass's table.
+    const bool prepared = fastVmEntryPcOf(graph).has_value();
+    if (prepared) {
+        ++invokeReuse_;
+        CAMEL_LOG_INFO_S("invoke", "graph '{}' reused its prepared version", graph->name());
+    }
+    // The bytecode of a graph the program did not run through `apply` is compiled here for the
+    // first time. It goes into the pass's own vector, which must never move while a frame is
+    // active, so its capacity is reserved before the first late compile -- the same reserve
+    // `apply` makes for a program, and the same reason.
+    if (&bytecodes_ == &ownBytecodes_ && bytecodes_.capacity() == 0) {
+        bytecodes_.reserve(kLateBytecodeReserve);
+    }
+    const size_t entryPc = graphEntryPc(graph);
+
+    Frame *frame     = framePool_.acquire(graph->frameLayout());
+    const auto ports = graph->normPorts();
+    GUARD(
+        ports.size() == arguments.size(),
+        std::format(
+            "FastVM invoke of graph '{}' needs {} argument(s), got {}.",
+            graph->name(),
+            ports.size(),
+            arguments.size()));
+    for (size_t i = 0; i < ports.size(); ++i) {
+        const auto *port = graph->node(ports[i]);
+        GUARD(port != nullptr, "FastVM invoke parameter port is null.");
+        frame->set(port->dataIndex, arguments[i]);
+    }
+    const auto withPorts = graph->withPorts();
+    GUARD(
+        withPorts.size() == withArguments.size(),
+        std::format(
+            "FastVM invoke of graph '{}' needs {} with-argument(s), got {}.",
+            graph->name(),
+            withPorts.size(),
+            withArguments.size()));
+    for (size_t i = 0; i < withPorts.size(); ++i) {
+        const auto *port = graph->node(withPorts[i]);
+        GUARD(port != nullptr, "FastVM invoke with-parameter port is null.");
+        frame->set(port->dataIndex, withArguments[i]);
+    }
+    // The body's captured values are read from the graph's closure nodes and written nowhere else,
+    // so a caller that holds the graph and not the function value leaves them as the graph has
+    // them -- the same rule the node VM's `callGraph` states.
+    const auto closureNodes = graph->closureNodes();
+    GUARD(
+        closure.empty() || closureNodes.size() == closure.size(),
+        std::format(
+            "FastVM invoke of graph '{}' needs {} closure value(s), got {}.",
+            graph->name(),
+            closureNodes.size(),
+            closure.size()));
+    for (size_t i = 0; i < closureNodes.size() && i < closure.size(); ++i) {
+        const auto *node = graph->node(closureNodes[i]);
+        GUARD(node != nullptr, "FastVM invoke closure node is null.");
+        frame->set(node->dataIndex, closure[i]);
+    }
+
+    // One call on top of the calls already open in the program that asked for it, counted the way
+    // a call through a function value is: it runs on the native stack and the recursion limit is
+    // on the sum.
+    requireNestedCallRoom(frame);
+    ++nestedCalls_;
+    try {
+#if ENABLE_FASTVM_JIT
+        // A JIT context is the one the running program's `apply` installed; a call from outside a
+        // run has none, and compiled code has nowhere to record a fault it takes, so it is the
+        // interpreter that runs the graph then.
+        slot_t result =
+            currentJitCtx_ ? invokeCallOrJit(entryPc, graph, frame, currentJitCtx_)
+                           : call(entryPc, frame);
+#else
+        slot_t result = call(entryPc, frame);
+#endif
+        --nestedCalls_;
+        return result;
+    } catch (...) {
+        --nestedCalls_;
+        throw;
+    }
+}
+
 void FastVMSchedPass::evalMarkedOperator(
     const MarkOpCode op, data_idx_t self, data_arr_t nargs, data_arr_t wargs, Frame &currFrame) {
     switch (op) {

@@ -442,6 +442,9 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     // element call of a higher-order operator run in a nested call(). They are open calls like
     // the ones on pcStack_, and the limit is on the sum.
     size_t nestedCalls_ = 0;
+    /// The calls of `invoke` that found their graph version's prepared state already built: the
+    /// version was compiled by an earlier call, so this one compiled nothing.
+    size_t invokeReuse_ = 0;
 
     // Raises MaxRecursionDepthExceeded, before the call, when one more nested call would
     // exceed the limit or would not fit the native stack. `caller` is the frame the call is
@@ -520,6 +523,28 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
 
     virtual const camel::runtime::Program *
     apply(const camel::runtime::Program *program, std::ostream &os) override;
+
+    /// Runs `graph` of `program` and hands back its value: the fast VM's entry for a caller that
+    /// holds a graph and arguments rather than a whole program to run. The node VM's `callGraph` is
+    /// the same entry on its machine, and both exist for the same caller: a program that calls a
+    /// scheduling pass (design principles 9.1), a kernel that executes the function it is given, the
+    /// bindings. The arguments fill the graph's parameters and `withArguments` its `with` ports;
+    /// `closure` fills the body's captured values, which only a caller holding the function value
+    /// knows -- a caller that does not leaves them as the graph has them.
+    ///
+    /// What is prepared is the graph version's, not this call's: the bytecode is compiled on the
+    /// first call of a version and the version's entry pc is read from the graph after that
+    /// (`compileLate`), so a second call of the same function compiles nothing
+    /// (`invokeReuseCount`). A version the collector freed is gone with its entry.
+    slot_t invoke(
+        const camel::core::context::context_ptr_t &ctx,
+        const camel::runtime::Program *program, camel::runtime::GCGraph *graph,
+        std::span<const slot_t> arguments, std::span<const slot_t> withArguments,
+        std::span<const slot_t> closure);
+
+    /// Calls that found their graph version's prepared state already built: the reading that says a
+    /// function invoked twice was compiled once.
+    size_t invokeReuseCount() const { return invokeReuse_; }
 
     CallResult callBorrowed(size_t pc, ctx::Frame *rootFrame);
     /// The same loop compiled a second time with the hooks of the execution observer

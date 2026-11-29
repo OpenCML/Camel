@@ -25,6 +25,7 @@
 
 #include "camel/execute/pass/registration.h"
 
+#include "src/stdlib/std/fvm/fastvm.h"
 #include "src/stdlib/std/nvm/nodevm.h"
 
 #include <format>
@@ -157,6 +158,54 @@ std::vector<PassParam> paramsTestList() {
     };
 }
 
+/// `test::invoke_twice`: runs the program's entry graph twice through the fast VM's `invoke` and
+/// prints what each call answered and how many of the two found the version already prepared. It is
+/// the reading `invoke` owes -- a function called twice is compiled once -- and it needs no
+/// declaration: the pass has no parameters, and the function it calls is the program's entry, which
+/// the pipeline already holds. What the entry answers is the program's own value, so a case reads
+/// two numbers and the count.
+class InvokeTwiceTestPass final : public GraphIRPass {
+  public:
+    explicit InvokeTwiceTestPass(const context_ptr_t &ctx) : GraphIRPass(ctx) {}
+
+    const camel::runtime::Program *
+    apply(const camel::runtime::Program *program, std::ostream &os) override {
+        // A rewrite pass is applied once per graph of the program, and what this pass has to say is
+        // about the entry graph alone: the first application is where it says it.
+        if (reported_) {
+            return program;
+        }
+        reported_    = true;
+        auto vm      = std::make_shared<FastVMSchedPass>(context_);
+        auto *graph  = program->root();
+        const slot_t first  = vm->invoke(context_, program, graph, {}, {}, {});
+        const slot_t second = vm->invoke(context_, program, graph, {}, {}, {});
+        const size_t reused = vm->invokeReuseCount();
+        const auto answer = [](slot_t value) {
+            return camel::core::rtdata::fromSlot<camel::core::rtdata::Int64>(value);
+        };
+        // What the reading is: one answer for both calls, and one of the two calls found the graph
+        // version's bytecode where the first call left it -- the second compiled nothing.
+        if (first != second || reused != 1) {
+            throw std::runtime_error(std::format(
+                "FastVM invoke of the entry graph '{}': the two calls answered {} and {}, and {} of "
+                "them found the version already prepared (the same answer twice and one reused "
+                "version is what a function called twice compiles once looks like).",
+                graph->name(),
+                answer(first),
+                answer(second),
+                reused));
+        }
+        (void)os;
+        return program;
+    }
+
+  private:
+    /// Whether the two calls have been made and reported: a graph the program also has is not the
+    /// reading this pass exists for.
+    bool reported_ = false;
+};
+
 using camel::execute::PassKernel;
 
 const PassKernel paramsTestKernel(
@@ -173,6 +222,14 @@ const PassKernel declaredParamsTestKernel(
     "test:declared",
     [](const context_ptr_t &ctx, const PassArgs &args) -> std::unique_ptr<GraphIRPass> {
         return std::make_unique<DeclaredParamsTestPass>(ctx, args);
+    });
+
+/// The pass that reads `invoke` back: two calls of one function, and the count of the calls that
+/// found the version prepared. It has no parameters, so a case names it alone.
+const PassKernel invokeTwiceKernel(
+    "test:invoke_twice",
+    [](const context_ptr_t &ctx, const PassArgs &) -> std::unique_ptr<GraphIRPass> {
+        return std::make_unique<InvokeTwiceTestPass>(ctx);
     });
 
 } // namespace
