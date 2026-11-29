@@ -5,7 +5,7 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：320 页（`<日期>-<主题>.cn.md`）
+## 索引：321 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
@@ -19,6 +19,7 @@
 | 2026-11-29 | [`2026-11-29-backlog-without-a-reading.cn`](2026-11-29-backlog-without-a-reading.cn.md) — 无读数的行：**300 是旧口径的错数，正解 156** |
 | 2026-11-29 | [`2026-11-29-chain-and-editview-readings.cn`](2026-11-29-chain-and-editview-readings.cn.md) — 读数批：`compile.chain` 一条、`probe.editview` 整 plan（**只有一条红**） |
 | 2026-11-29 | [`2026-11-29-cml-cannot-print-a-range.cn`](2026-11-29-cml-cannot-print-a-range.cn.md) — `std::cml` 打印不出任何用 `..` 的程序 |
+| 2026-11-29 | [`2026-11-29-cml-drops-a-statement-if-whose-value-nothing-reads.cn`](2026-11-29-cml-drops-a-statement-if-whose-value-nothing-reads.cn.md) — `std::cml` 把「值没人读的 `if` 语句」整条丢掉：`users == 0` 那张区域种类表少了 `Join` |
 | 2026-11-29 | [`2026-11-29-cml-printed-lambda-is-readable.cn`](2026-11-29-cml-printed-lambda-is-readable.cn.md) — `std::cml` 打印出来的 lambda：回读得了——这条缺陷的前提不成立 |
 | 2026-11-29 | [`2026-11-29-cml-printer-coverage-shapes-vs-operators.cn`](2026-11-29-cml-printer-coverage-shapes-vs-operators.cn.md) — 打印器的覆盖率缺口：按“形状规则”算，不按“算子清单”算 |
 | 2026-11-29 | [`2026-11-29-cml-prints-a-statement-as-the-functions-value.cn`](2026-11-29-cml-prints-a-statement-as-the-functions-value.cn.md) — `std::cml` 把语句位上的 `println` 打成函数的返回值 |
@@ -339,7 +340,7 @@
 - `pending-sum-axis-rank-1.cn.md` — 文件名里没有日期
 - `red-table-final-classification.cn.md` — 文件名里没有日期
 
-## 其余页：136 页（文件名不是 `<日期>-<主题>.cn.md`）
+## 其余页：137 页（文件名不是 `<日期>-<主题>.cn.md`）
 
 > 目录里的旧命名页。它们不在上面的两节里，但也不该只靠 `ls` 找，所以一并列出、不并入索引：
 > 索引的条数是 `.cn.md` 页数，这一节单独计数。
@@ -461,6 +462,7 @@
 - `tensor-buckets-2026-10-31.md` — 「等第 5 步（外部对象）」的程序按结果类型分桶（2026-10-31，`f80a4cd7e`，原 `lane-census2`，该分支已删；两笔补丁落在 `add32e1c8` 与 `6d535959c`）
 - `tensor-flip-integration.md` — The tensor flip after integrating develop: 292 red, nine SIGSEGVs fixed, rank 0 done, the `var` cell widened, the element type stated at two entries
 - `the-instrument-discipline.md` — 仪器纪律：先确认它存在，再确认它会走到，最后才构建
+- `the-promise-is-not-the-alias.md` — 承诺不是别名：改 `Transpose<F>` 那一处，`promised` 不会跟着变
 - `the-shape-a-comment-promises.md` — The shape a comment promises has to be reachable
 - `the-value-a-pass-ends-with.md` — The value a pass ends with: who carries it -- and a reading that was wrong
 - `tiles-transfer-case-ownership.md` — `gpu/tiles_transfer :: tree_expansion_autodiff_and_device_update`：红的来路、为什么没人认领、现在的读数

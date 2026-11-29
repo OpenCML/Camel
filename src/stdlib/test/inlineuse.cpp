@@ -122,7 +122,33 @@ InlineUseDropTestPass::apply(const camel::runtime::Program *program, std::ostrea
                 prints.push_back(id);
             }
         }
+        // `std::cxx::inline` splices an inlined body's tail as a GATE
+        // (src/kernel/runtime/draft.cpp, the text that describes the dissolve), so the print that
+        // body ends with is what that gate waits on. Erasing the print alone would leave the gate
+        // standing with no wait, which the runtime refuses (src/kernel/runtime/graph.cpp, the GATE
+        // check). The gate therefore goes with the print, and its place in the chain goes to the
+        // print it waited on, which is what the erase is taking away (draft.h, handChainPlaceTo).
         for (gc_node_ref_t print : prints) {
+            std::vector<gc_node_ref_t> emptied;
+            for (gc_node_ref_t user : draft.waitUsersOf(print)) {
+                const DraftNodeHeader *header = draft.header(user);
+                if (header == nullptr || header->kind != GCNodeKind::Gate) {
+                    continue;
+                }
+                bool onlyThisPrint = true;
+                for (gc_node_ref_t wait : draft.syncInputsOf(user)) {
+                    if (wait != print && draft.alive(wait)) {
+                        onlyThisPrint = false;
+                    }
+                }
+                if (onlyThisPrint) {
+                    emptied.push_back(user);
+                }
+            }
+            for (gc_node_ref_t gate : emptied) {
+                draft.handChainPlaceTo(gate, print);
+                draft.eraseNode(gate);
+            }
             draft.eraseNode(print);
             ++erased;
         }
