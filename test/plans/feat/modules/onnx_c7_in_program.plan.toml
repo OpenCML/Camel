@@ -67,3 +67,23 @@ assert(!text.includes('MODEL_BUILT'), 'the model must not be built')
 timeout_ms = 20000
 
 
+
+[[tests]]
+name = "cc_model_refuses_an_absent_runtime"
+desc = "`model<target: 'onnxruntime-absent'>` -- a runtime no capability table is known for -- is refused while the model is being built, with the exporter's own sentence listing the known targets. There is no model to run, so `run` is not involved: the runtime is judged when the model is made, not when it is loaded. The refusal is `ExportUnsupported` and nothing handles it, so the exit reports an unhandled error."
+kind = "negative"
+case = "../../../cases/modules/onnx/cc/model_absent_runtime.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::UnhandledError"
+expect_diagnostic_code = "0x04000051"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+verify_script = """
+async ({ input, assert }) => {
+const text = input.normalized.output
+assert(text.includes("unknown export target 'onnxruntime-absent' (known: onnxruntime-cpu, or 'none')"), 'missing the exporter own sentence about the target: ' + text)
+assert(text.includes('ExportUnsupported'), 'the refusal must be the error value of the model call')
+assert(!text.includes('MODEL_BUILT'), 'no model may be built for an unknown runtime')
+}
+"""
+timeout_ms = 20000
