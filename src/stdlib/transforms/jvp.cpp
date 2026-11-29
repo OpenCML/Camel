@@ -3585,8 +3585,23 @@ bool liftGraph(
                 std::string unmade;
                 const auto note = [&](std::span<const gc_node_ref_t> inputs) {
                     for (const gc_node_ref_t input : inputs) {
-                        if (input < function.nodeCount() && !copied[input]) {
-                            unmade += std::format("{}{}", unmade.empty() ? "" : ", ", describe(input));
+                        if (input >= function.nodeCount()) {
+                            continue;
+                        }
+                        const rt::GCNode *face = nodeOf(function, input);
+                        const bool noTangent =
+                            copied[input] && face != nullptr &&
+                            camel::core::tangentSpaceOf(face->dataType()).hasSpace() &&
+                            tangentOf[input] == rt::kInvalidNodeRef;
+                        if (!copied[input] || noTangent) {
+                            unmade += std::format(
+                                "{}{} of type {}{}",
+                                unmade.empty() ? "" : ", ",
+                                describe(input),
+                                face != nullptr && face->dataType() != nullptr
+                                    ? face->dataType()->toString()
+                                    : std::string("?"),
+                                noTangent ? " (made, with no tangent)" : " (not made)");
                         }
                     }
                 };
