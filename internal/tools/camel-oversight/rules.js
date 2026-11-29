@@ -219,22 +219,6 @@ export const RULES = [
         },
     },
     {
-        id: 'taken-not-recorded',
-        level: 'quiet',
-        hold: 15,
-        cooldown: 60,
-        check: ({ m, taken }) => {
-            if (!readable(m.backlog)) return null
-            const missing = taken.filter((id) => !m.backlog.has(id))
-            if (missing.length === 0) return null
-            const shown = missing.slice(0, 5).join('、') + (missing.length > 5 ? ` 等 ${missing.length} 条` : '')
-            return {
-                key: String(Math.ceil(missing.length / 5)),
-                text: `回执了 taken 超过一小时仍不在 backlog 里：${shown}。接了的活要落一行。`,
-            }
-        },
-    },
-    {
         id: 'backlog-stale',
         level: 'quiet',
         hold: 0,

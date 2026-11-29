@@ -531,11 +531,6 @@ export function apply(ctx, rawConfig) {
             // A dispatch another one replaced (`supersedes`) is answered by the answer to the replacement.
             .filter((entry) => !acks.has(entry.id) && !superseded.has(entry.id) && Date.now() - entry.at > minutes * 60_000)
             .map((entry) => entry.id)
-    // Only dispatch-shaped ids are items; an id a session made up for itself can never have a backlog row.
-    const takenIds = () =>
-        [...acks.values()]
-            .filter((entry) => entry.status === 'taken' && /^[DC]-\d+-\d+$/.test(entry.id) && Date.now() - entry.at > 60 * 60_000)
-            .map((entry) => entry.id)
     const backlogOpen = () =>
         reading && reading.backlog instanceof Map ? [...reading.backlog.values()].filter((row) => !row.done).length : 0
 
@@ -759,7 +754,6 @@ export function apply(ctx, rawConfig) {
                           .filter((entry) => entry.messageId && !superseded.has(entry.id) && stillQueued(agent, entry.messageId))
                           .map((entry) => ({ id: entry.id, minutes: Math.floor((now - entry.at) / 60_000) }))
                     : [],
-                taken: takenIds(),
                 backlogOpen: backlogOpen(),
                 target: agent ? { status: agent.status, since: since.get(String(agent.id)) ?? null } : null,
                 dmLastSeen,
@@ -1322,7 +1316,7 @@ export function apply(ctx, rawConfig) {
                 // newer one of the same kind replaces an unread older one) and on the band.
                 const head =
                     `Messages prefixed "[${config.sender} · <id>]" come from the decision-maker through the oversight channel. ` +
-                    'Each is a dispatch: acknowledge it with oversight_ack in the same turn (taken, and record it in internal/backlog.md under the same id; declined with a reason; or done with the commit). ' +
+                    'Each is a dispatch: acknowledge it with oversight_ack in the same turn (taken; declined with a reason; or done with the commit). The acknowledgement is the record of the dispatch: it is kept by the channel, so a dispatch takes no row and no commit of its own. internal/backlog.md holds the work items, and its changes go in together, at the report times and at the end of the day. ' +
                     'Messages prefixed "[oversight · …]" are the plugin\'s own reminders from its measurements; act on them, no acknowledgement needed. oversight_readings gives the measurements on demand.'
                 return (rulesText ? [rulesText, head] : [head]).join(' ')
             },
