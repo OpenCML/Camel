@@ -1371,9 +1371,8 @@ orphan_begin() {
     orphan_copy="$base.out"
     # The script itself, kept beside the output for the same reason and with the same stamp. A run
     # that fails on a line of this script leaves nothing readable behind: the scratch the caller
-    # generated it in is removed when the run ends, so "run.sh: line 975: o: command not found"
-    # (2026-11-30) could not be read back from anywhere afterwards and the line had to be guessed at
-    # from the log's order. Kept rather than the whole scratch: what a failure of this kind needs is
+    # generated it in is removed when the run ends, so a run that fails on one of its own lines leaves
+    # no readable copy behind and the failing line has to be guessed at from the log's order. Kept rather than the whole scratch: what a failure of this kind needs is
     # the text that was executed, and that is this file. BASH_SOURCE rather than $0 because a sourced
     # fragment keeps the caller's $0 but names itself here.
     orphan_script="$base.sh"
@@ -3066,7 +3065,7 @@ $orphanGuard
 # last line a person saw names the file that still holds the whole run (`[SUMMARY]`, stack, exit
 # code), rather than leaving a person to find out what happened by running it again. The script that
 # was executed is kept under the same stamp (`<stamp>.sh`): a failure on one of its own lines can be
-# read afterwards, which is what "run.sh: line 975: o: command not found" (2026-11-30) could not be.
+# read afterwards instead of being guessed at from the log's order.
 [ -n "`${orphan_copy:-}" ] && echo "[camel-remote] this run's output is kept on the host at `$orphan_copy (the .err and the script itself beside it), also after this connection is gone`${orphan_script:+ -- the script: `$orphan_script}"
 # The host's half of -TracePhases: one monotonic mark per segment of "get this checkout to the run's
 # commit". Nothing is printed unless the caller asked, and the mark is taken at the line *after* the

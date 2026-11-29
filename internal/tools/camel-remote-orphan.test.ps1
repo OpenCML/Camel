@@ -257,8 +257,8 @@ cp_err=$(ls "$W"/runs/*.err | grep -v old- | head -1)
 if cmp -s "$W/c.out" "$cp_out"; then res copy_out 1; else res copy_out 0; fi
 if cmp -s "$W/c.err" "$cp_err"; then res copy_err 1; else res copy_err 0; fi
 # The script that was executed is kept under the same stamp, so a failure on one of its own lines can
-# be read afterwards (the run that printed `run.sh: line 975: o: command not found` on 2026-11-30
-# could not be: the scratch it was generated in was gone by then). Here the guard is sourced rather
+# be read afterwards rather than guessed at from the log's order once the scratch it was generated in
+# is gone. Here the guard is sourced rather
 # than embedded, so the file it names is the guard fragment itself.
 cp_sh=$(ls "$W"/runs/*.sh 2>/dev/null | grep -v old- | head -1)
 if [ -n "$cp_sh" ] && cmp -s "$W/guard.sh" "$cp_sh"; then res copy_script 1; else res copy_script 0; fi
