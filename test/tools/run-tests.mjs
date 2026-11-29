@@ -3961,16 +3961,28 @@ function requireBackendArg(test, planPath) {
 }
 
 /**
+ * The entries of one plan file as written, `[defaults]` merged into each, before any back-end
+ * expansion or sweep. Exported for scripts that count or classify entries: with `testTier` and
+ * `planLayer` this is the one reading of what an entry's kind, pins and layer are, so a script
+ * does not parse a plan file a second way and miss the inheritance.
+ */
+export function loadPlanEntries(planPath) {
+    const doc = parseTomlFile(planPath)
+    validatePlanSchema(doc, planPath)
+    const planId = doc.id || path.basename(planPath, '.plan.toml')
+    const entries = (doc.tests || [])
+        .map((test) => ({ ...(doc.defaults || {}), ...test, __planPath: planPath, __planId: planId }))
+    return { doc, entries }
+}
+
+/**
  * The tests of one plan file, own and backend-expanded. Exported because the plan inventory
  * (`scripts/plan-inventory.mjs`) must see the same tests this runner selects: two readings of a
  * plan file drift, one of them silently.
  */
 export function loadPlanTests(planPath) {
-    const doc = parseTomlFile(planPath)
-    validatePlanSchema(doc, planPath)
-    const planId = doc.id || path.basename(planPath, '.plan.toml')
-    const tests = (doc.tests || [])
-        .map((test) => ({ ...(doc.defaults || {}), ...test, __planPath: planPath, __planId: planId }))
+    const { doc, entries } = loadPlanEntries(planPath)
+    const tests = entries
         .map((test) => requireBackendArg(test, planPath))
         .flatMap(expandBackends)
     return { doc, tests }
@@ -4421,7 +4433,7 @@ function selectTier(plans, tier, namedPlans = new Set(), compileOnly = false, ke
  * (an expanded `${case}`, say) is not, and then the caller falls back to the option's line.
  */
 const PLAN_TEXT = new Map()
-function planLineOf(planPath, needle) {
+export function planLineOf(planPath, needle) {
     if (!needle) return null
     let lines = PLAN_TEXT.get(planPath)
     if (!lines) {
