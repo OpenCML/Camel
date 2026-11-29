@@ -92,7 +92,7 @@ args = ["--diag-format", "short", "${case}"]
 backends = ["nvm"]
 expect_exit = 1
 expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error"]
-expect_output_contains = ["name=SemanticDiag::PartialApplicationRefused", "err_argument_type.cml:4:"]
+expect_output_contains = ["name=SemanticDiag::PartialApplicationRefused", "err_argument_type.cml:6:"]
 
 [[tests]]
 name = "partial_application.err_configured_twice"
@@ -103,7 +103,7 @@ args = ["--diag-format", "short", "${case}"]
 backends = ["nvm"]
 expect_exit = 1
 expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error"]
-expect_output_contains = ["name=SemanticDiag::PartialApplicationRefused", "err_configured_twice.cml:5:"]
+expect_output_contains = ["name=SemanticDiag::PartialApplicationRefused", "err_configured_twice.cml:7:"]
 
 # A `var` context parameter cannot be bound by a partial application (design principles 3.5, the
 # the rule: "部分应用得到的函数值没有可以写回的地方，所以不能部分应用 var
@@ -235,7 +235,7 @@ args = ["--diag-format", "short", "${case}"]
 backends = ["nvm"]
 expect_exit = 1
 expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error"]
-expect_output_contains = ["name=SemanticDiag::PartialApplicationRefused", "err_context_argument_name.cml:12:"]
+expect_output_contains = ["name=SemanticDiag::PartialApplicationRefused", "err_context_argument_name.cml:14:"]
 
 [[tests]]
 name = "partial_application.err_context_argument_out_of_range"
