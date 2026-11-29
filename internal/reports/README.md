@@ -5,7 +5,7 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：332 页（`<日期>-<主题>.cn.md`）
+## 索引：334 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
@@ -84,6 +84,7 @@
 | 2026-11-29 | [`2026-11-29-two-unblown-holes-driven.cn`](2026-11-29-two-unblown-holes-driven.cn.md) — 两个"未爆但有洞"的空跑证明：假红生成器，与放它过去的门 |
 | 2026-11-29 | [`2026-11-29-undecided-two.cn`](2026-11-29-undecided-two.cn.md) — 两条未定性的读数：`trans.pass_dump` 与 `trans.effect_trace` |
 | 2026-11-29 | [`2026-11-29-vmap-result-is-a-run-time-function-value.cn`](2026-11-29-vmap-result-is-a-run-time-function-value.cn.md) — `vmap` 的产物是一个运行期的函数值 |
+| 2026-11-29 | [`2026-11-29-what-a-prune-costs.cn`](2026-11-29-what-a-prune-costs.cn.md) — 一次 prune 到底在花什么：106 个目录、1036 ms 的解析，与一个 2 ms 的替代 |
 | 2026-11-29 | [`2026-11-29-what-changed-while-the-author-was-away.cn`](2026-11-29-what-changed-while-the-author-was-away.cn.md) — 今晚（2026-11-29）改变了什么：给明天没有上下文的读者 |
 | 2026-11-29 | [`2026-11-29-which-gate-owns-a-generated-page.cn`](2026-11-29-which-gate-owns-a-generated-page.cn.md) — 一张生成页的门在哪一层：三张页、三种口径 |
 | 2026-11-29 | [`2026-11-29-who-hands-the-waits-over.cn`](2026-11-29-who-hands-the-waits-over.cn.md) — 谁把等待交出去：四处删除者、四格读数、一条被实测改对的判据 |
