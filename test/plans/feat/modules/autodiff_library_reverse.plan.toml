@@ -55,3 +55,37 @@ expect_exit = 0
 expect_stdout_contains = ["sum_to engine=", "sum_to engine_is_ones=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
+[[tests]]
+name = "autodiff.axis_reduction_flag_omitted"
+desc = "`sum<0>`, `mean<1>`, `max<0>` and `min<1>` -- the axis written without `keepdims` -- through both legs. The call has one `<>` port, so the library's three-port laws cannot be filled from it; the one-axis laws answer it, and the numbers are the engine's. The lane result is squared so the cotangent each lane hands back is not uniform. `axis_flag_omitted all_same=true` is the reading, and the library's arrays are printed: `sum<0>` is `2 * lane` down the column (`[1.0, 1.75]` doubled), `mean<1>` is the lane divided by two at each of its two elements."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_axis_reduction_flag_omitted.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["sum<0> library=[[2.0, 3.5], [2.0, 3.5], [2.0, 3.5]]", "axis_flag_omitted all_same=true"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.vjp_rule_is_refused_by_the_library"
+desc = "A call of a function declared with `#vjp(rule)` under the library's `grad`. The declaration's derivative (`10 * dy`) differs from the body's (`2 * x * dy`) on purpose, and the library does not read the tag, so differentiating the body would answer 8.0 where the declaration says 20.0. The refusal names the callee and the tag, at the call."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_refuses_vjp_rule.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 1
+expect_stderr_contains = ["declared with `#vjp(rule)`", "`scale` states its own derivative"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.function_value_recursion_is_refused_by_name"
+desc = "`grad` of a recursive function that passes a function value on, under the library. Two defects stood in front of the refusal: the lift read the callee value of a call through a value as a function type without checking its code (an unchecked cast in a release build, so the compiler died of a signal), and the call site handed the empty tuple to an `int` parameter because the empty tangent a function argument had cached was reused for the `int` after it. The lift now builds, and the cut stops at the recursion by name (`split` has no rule for the linear half of `iterate`); the engine answers this program, so the refusal is the open item and this entry pins that it is a refusal."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_function_value_recursion.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 1
+expect_stderr_contains = ["split has no rule for this function", "\"function\":\"jvp_of_iterate\""]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000

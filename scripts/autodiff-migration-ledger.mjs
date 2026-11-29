@@ -82,6 +82,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import { camelBinary as camelBinaryOf, loadExpectations, passOf, rewriteImports } from './lib/autodiff-cases.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const CASE_DIR = path.join(ROOT, 'test', 'cases', 'modules', 'autodiff')
@@ -93,7 +94,6 @@ const PLAN_ROOT = path.join(ROOT, 'test', 'plans')
 // they had before this scan widened: the test to use is "the first one seen, unless a later one is
 // named `*.nvm`", and reordering the scan would silently repick tests.
 const HOME_PLAN_DIR = path.join(PLAN_ROOT, 'feat', 'modules')
-const LIBRARY_NAMES = new Set(['vjp', 'grad', 'with_grad'])
 const OFF_PATH_DIR = 'jax_names'
 // The record `--ledger-check` compares against, written only by `--record`. It lives under
 // `test/cases` so that recording a new baseline selects the plan that runs this check.
@@ -123,9 +123,7 @@ function relativeToRoot(file) {
 }
 
 function camelBinary() {
-    const home = process.env.CAMEL_HOME || path.join(ROOT, 'out', 'latest')
-    const exe = process.platform === 'win32' ? 'camel.exe' : 'camel'
-    return path.join(home, 'bin', exe)
+    return camelBinaryOf(ROOT)
 }
 
 function binaryStamp() {
@@ -138,100 +136,8 @@ function binaryStamp() {
 
 // --- reading the expectations out of the plans ---------------------------------------------------
 //
-// Each `[[tests]]` table is a flat run of `key = value` lines; `args` is the only list. A test's pass
-// is the first word of `args` that is not the case itself, with `${run_nvm}` and friends spelled out.
-const PASS_WORDS = {
-    '${run_nvm}': 'std::nvm',
-    '${run_fvm}': 'std::fvm',
-    '${run_jit}': 'std::jit',
-    '${run_prl}': 'std::prl',
-    '${run_macro}': 'std::macro',
-}
-
-function readTests(file) {
-    const text = fs.readFileSync(file, 'utf8')
-    const tests = []
-    for (const block of text.split(/^\[\[tests\]\]$/m).slice(1)) {
-        const test = { name: '', case: '', args: [], expectExit: 0, contains: [] }
-        const name = /^name = "([^"]*)"/m.exec(block)
-        if (name) test.name = name[1]
-        const kase = /^case = "([^"]*)"/m.exec(block)
-        if (!kase) continue
-        test.case = kase[1]
-        const run = /^args = \[(.*)\]/m.exec(block)
-        if (run) {
-            test.args = [...run[1].matchAll(/"([^"]*)"/g)].map((m) => m[1].replace('${case}', test.case))
-        }
-        const exit = /^expect_exit = (-?\d+)/m.exec(block)
-        if (exit) test.expectExit = Number(exit[1])
-        const contains = /^expect_output_contains = \[(.*)\]/m.exec(block)
-        test.contains = contains ? [...contains[1].matchAll(/"([^"]*)"/g)].map((m) => m[1]) : []
-        tests.push(test)
-    }
-    return tests
-}
-
-// Every case file the plan tree names, mapped to the test that describes it, together with the plan
-// file it came from (the provenance is printed for the cases whose expectation is not in the home
-// directory, so a reader can check that the reading is the case's own). A case with several tests
-// (one per backend) is represented by its `nvm` test when it has one -- that is the run this ledger
-// makes; when it has none, by its first test, so a case whose only reading is a `macro` run is still
-// measured the way its plan measures it.
-const planFiles = []
-function collectPlans(dir) {
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-        const full = path.join(dir, entry.name)
-        if (entry.isDirectory()) collectPlans(full)
-        else if (entry.name.endsWith('.plan.toml')) planFiles.push(full)
-    }
-}
-collectPlans(PLAN_ROOT)
-const homePlans = planFiles.filter((file) => path.dirname(file) === HOME_PLAN_DIR)
-const otherPlans = planFiles
-    .filter((file) => path.dirname(file) !== HOME_PLAN_DIR)
-    .sort()
-// Read the home directory first, in readdir order (this keeps every pick it already made), then the
-// rest by path. The scan is the whole tree, so a case declared by a plan anywhere is found; there is
-// no directory list left for a new case to fall out of.
-const orderedPlans = [...homePlans, ...otherPlans]
-
-const expectations = new Map()
-for (const file of orderedPlans) {
-    for (const test of readTests(file)) {
-        const target = path.resolve(path.dirname(file), test.case)
-        const seen = expectations.get(target)
-        if (!seen) expectations.set(target, { test, plan: file })
-        else if (test.name.endsWith('.nvm') && !seen.test.name.endsWith('.nvm'))
-            expectations.set(target, { test, plan: file })
-    }
-}
-
-function passOf(test) {
-    for (const word of test.args.slice(1)) {
-        if (PASS_WORDS[word]) return PASS_WORDS[word]
-        if (word.startsWith('std::')) return word
-    }
-    return 'std::nvm'
-}
-
-// --- the probe ------------------------------------------------------------------------------------
-//
-// The two-line import is the whole rewrite; a case that names none of the library's transforms (the
-// six that only use helpers, the JAX ones) is run untouched, because there is nothing to migrate.
-function rewriteImports(source) {
-    const line = /^import\s*\{([^}]*)\}\s*from\s*autodiff\s*$/m.exec(source)
-    if (!line) return { source, migrated: false }
-    const names = line[1]
-        .split(',')
-        .map((n) => n.trim())
-        .filter(Boolean)
-    const mine = names.filter((n) => LIBRARY_NAMES.has(n))
-    const theirs = names.filter((n) => !LIBRARY_NAMES.has(n))
-    const replacement = []
-    if (mine.length) replacement.push(`import { ${mine.join(', ')} } from vjp`)
-    if (theirs.length) replacement.push(`import { ${theirs.join(', ')} } from autodiff`)
-    return { source: source.replace(line[0], replacement.join('\n')), migrated: mine.length > 0 }
-}
+// `scripts/lib/autodiff-cases.mjs` reads them (the same reading `scripts/autodiff-parity.mjs` uses).
+const expectations = loadExpectations(PLAN_ROOT, HOME_PLAN_DIR)
 
 function runCase(file, test) {
     const source = fs.readFileSync(file, 'utf8')

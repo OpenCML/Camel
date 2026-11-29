@@ -224,6 +224,21 @@ export type Pullback<F> = (ct: Tangent<ResultOf<F>>) => (...Tangent<ParamsOf<F>>
 /// @example is_same::<Gradient<<w: f32[2], y: f32[1]> (x: float) => float>, <w: f32[2], y: f32[1]> (x: float) => f32[2]>()    // true
 export type Gradient<F> = <...WithOf<F>>(...ParamsOf<F>) => Tangent<FirstOf<WithOf<F>>>
 
+/// The value and the gradient together, in the order the engine's `with_grad` answers
+/// (`autodiff/signatures/autodiff.cml`) and JAX's `value_and_grad` does: `(value, gradient)`. The
+/// parameters are those of `Gradient<F>` -- `F`'s whole `with` list, then `F`'s own parameters --
+/// and the gradient is the tangent of the first `with` parameter. This is the one place the type is
+/// written: the engine's resolver computes the same shape, and the library's `with_grad` and
+/// `has_aux` name it here.
+/// @example is_same::<ValueAndGradient<<w: f32[2]> (x: float) => float>, <w: f32[2]> (x: float) => (float, f32[2])>()    // true
+export type ValueAndGradient<F> = <...WithOf<F>>(...ParamsOf<F>) => (ResultOf<F>, Tangent<FirstOf<WithOf<F>>>)
+
+/// The value, the auxiliary value and the gradient of a function whose result is `(value, aux)`:
+/// `((value, aux), gradient)`, JAX's `value_and_grad(f, has_aux=True)` -- the shape of
+/// `ValueAndGradient<F>` with the pair as the value.
+/// @example is_same::<ValueAndGradientAndAux<<w: float> (x: float) => (float, int)>, <w: float> (x: float) => ((float, int), float)>()    // true
+export type ValueAndGradientAndAux<F> = ValueAndGradient<F>
+
 /// The turn of a forward transform into a reverse one, as a function's own type: `vjp(f)` is a
 /// function of `f`'s parameters that answers the value and the pullback, and it takes `f`'s `with`
 /// parameters as `f` does: a transform differentiates the

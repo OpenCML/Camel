@@ -7,10 +7,13 @@
  * the entry point, and asks `readLoopCut` and `cutLoopGraph` from here.
  */
 
+#include "camel/core/operator_table.h"
 #include "node_operator.h"
 #include "refusal_readings.h"
 #include "split_internal.h"
 #include "transpose/signature.h"
+
+#include <functional>
 
 namespace camel::transforms {
 
@@ -334,6 +337,58 @@ bool readLoopCut(const rt::GCGraph *function, gc_node_ref_t loop, std::ostream &
             tape.push_back(ref);
         }
     }
+    // **A value a round computes from invariants alone is not taped.** `m.w`, the member of a
+    // weight the loop reads, is a node of the body but the same value in every round: putting it on
+    // the tape would store one copy per round, and a tensor weight turns that into rounds times its
+    // size. It crosses the cut once instead, as an invariant the forward half computes before the
+    // loop -- what the round reads from outside the loop already does. A node depends on the round
+    // when it is one of the region's ports or reads a node that is; only the plain value nodes
+    // (a member read, an operator, a construction) are hoisted, so nothing with a call or a
+    // control edge changes how often it runs.
+    std::unordered_map<gc_node_ref_t, bool> dependsOnTheRound;
+    const std::span<const gc_node_ref_t> bodyPorts          = view.regionParameters(cut.bodyRegion);
+    const std::function<bool(gc_node_ref_t)> roundDependent = [&](gc_node_ref_t ref) -> bool {
+        if (ref >= view.nodeSlotCount() || view.regionOf(ref) == camel::graph::kNoRegion) {
+            return false;
+        }
+        if (std::find(bodyPorts.begin(), bodyPorts.end(), ref) != bodyPorts.end()) {
+            return true;
+        }
+        if (view.regionOf(ref) != cut.bodyRegion) {
+            // Outside the loop (the graph's own region) is not the round; a region nested in the
+            // body is, conservatively.
+            return view.regionOf(ref) != 0;
+        }
+        if (const auto known = dependsOnTheRound.find(ref); known != dependsOnTheRound.end()) {
+            return known->second;
+        }
+        dependsOnTheRound[ref] = true; // a cycle answers "yes" rather than recursing
+        bool depends           = false;
+        for (gc_node_ref_t input : dataInputsOf(view, ref)) {
+            if (roundDependent(input)) {
+                depends = true;
+                break;
+            }
+        }
+        dependsOnTheRound[ref] = depends;
+        return depends;
+    };
+    std::vector<gc_node_ref_t> hoisted;
+    {
+        std::vector<gc_node_ref_t> kept;
+        for (gc_node_ref_t ref : tape) {
+            const rt::GCNode *node = function->node(ref);
+            const bool plainValue  = node != nullptr && (node->kind == rt::GCNodeKind::Accs ||
+                                                         node->kind == rt::GCNodeKind::Oper ||
+                                                         node->kind == rt::GCNodeKind::Fill);
+            if (plainValue && !roundDependent(ref)) {
+                hoisted.push_back(ref);
+            } else {
+                kept.push_back(ref);
+            }
+        }
+        tape = std::move(kept);
+    }
     std::sort(tape.begin(), tape.end());
     cut.tape = std::move(tape);
     // The parameter a graph port is the *value* of, or `kNotAParameter`. A port at a tangent
@@ -368,6 +423,9 @@ bool readLoopCut(const rt::GCGraph *function, gc_node_ref_t loop, std::ostream &
                 continue;
             }
         }
+        invariants.push_back(ref);
+    }
+    for (gc_node_ref_t ref : hoisted) {
         invariants.push_back(ref);
     }
     // **A parameter's own value is a residual when the second half reads it.** The branch cut
@@ -412,6 +470,21 @@ bool readLoopCut(const rt::GCGraph *function, gc_node_ref_t loop, std::ostream &
             }
             for (gc_node_ref_t input : dataInputsOf(function->view(), ref)) {
                 stack.push_back(input);
+            }
+        }
+    }
+    // **The value of every parameter whose type cannot state its shape crosses the cut**, read or
+    // not, as it does for a straight-line cut: the transposition builds the zero of an unread
+    // parameter's cotangent, and the sum a loop carries for a weight its rounds read, from that
+    // value, and finds it by its place among the parameters' values at the front of the closure.
+    {
+        const size_t half =
+            function->funcType() != nullptr ? function->funcType()->normTypesCount() / 2 : 0;
+        for (size_t k = 0; k < half && k < graphPorts.size(); ++k) {
+            if (typeNeedsAShapeWitness(function->funcType()->normTypeAt(k)) &&
+                std::find(invariants.begin(), invariants.end(), graphPorts[k]) ==
+                    invariants.end()) {
+                invariants.push_back(graphPorts[k]);
             }
         }
     }

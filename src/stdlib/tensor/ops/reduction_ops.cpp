@@ -347,8 +347,15 @@ std::optional<Type *> meanAxisStatedInfer(const InferContext &ctx) {
     const auto axis      = ctx.constInt(1);
     const auto keepDims  = ctx.constBool(2);
     const auto extents   = ctx.constInts(3);
-    if (!axis.has_value() || !keepDims.has_value() || !extents.has_value()) {
+    if (!axis.has_value() || !keepDims.has_value()) {
         return tensorOf(dtype, std::nullopt);
+    }
+    // The extents the call states are the operand's own, so when they are not constants but the
+    // operand's type fixes its rank, the axis and the flag are all the answer's rank needs: a law
+    // that passes `shape(xs)` states them as a value of the run, and the operand it reduces has
+    // the rank its type says.
+    if (!extents.has_value()) {
+        return tensorOf(dtype, in.shape ? reduceShape(in.shape, axis, *keepDims) : std::nullopt);
     }
     const StaticShape stated(extents->begin(), extents->end());
     // The extents a stated reduction names are the operand's own, and a list that names another

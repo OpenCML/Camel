@@ -1013,6 +1013,7 @@ struct Half {
             }
             if (!expanded) {
                 stack.back().second = true;
+                seen[ref]           = 2;
                 // A branch or a loop is refused at the node, not through what its inputs name. A
                 // loop's inputs are the body's yield -- a node of another region -- and the round
                 // counter the loop writes into a port that is nobody's parameter, so expanding them
@@ -1031,7 +1032,11 @@ struct Half {
                     // A value that crosses the cut is read out of the residual tuple: walking into
                     // what computes it would copy the forward half into this one, which is exactly
                     // the recomputation the cut exists to avoid.
-                    if (input >= source->nodeCount() || seen[input] != 0 || crossesCut(input) ||
+                    // A node already pushed but not yet expanded (`seen == 1`) is pushed again: it
+                    // may also be an input of a node pushed after it (`f(dx, g(dx))`), and that
+                    // node is copied first, so the copy has to be on top of the stack, not
+                    // beneath it. Only a node being expanded (`seen == 2`) is skipped.
+                    if (input >= source->nodeCount() || seen[input] == 2 || crossesCut(input) ||
                         copyOf[input] != rt::kInvalidNodeRef) {
                         continue;
                     }

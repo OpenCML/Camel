@@ -1,0 +1,149 @@
+// The cotangent of a product under a **non-uniform** seed, at every operand rank `matmul` takes.
+//
+// A cotangent of 1 hides the placement of the outer product that goes to the other operand: for
+// `x @ w` with `x` a row, every entry of `dL/dw` is `x[i] * ct[j]`, and a law that spreads `ct`
+// down the rows instead of along them answers the same numbers whenever `ct` is constant. So every
+// case here seeds the pullback with distinct numbers, uses shapes that are not square (a spread
+// along the wrong axis is then a shape error and not a quiet wrong number), and reads the library's
+// answer against two other things: the engine's `with_grad` of the same weighted sum, and a central
+// difference along an arbitrary direction. The products are bilinear, so the difference is exact up
+// to rounding and the check does not depend on a step size.
+//
+//     camel test/cases/compile/transforms/matmul_transpose_nonuniform_cotangent.cml
+import { with_grad } from autodiff
+import { abs } from math
+import { matmul, sum } from tensor
+import { vjp } from vjp
+
+/// The squared distance between two tensors of one shape: zero exactly when they agree.
+func gap(a: float[...], b: float[...]) => float {
+    return sum((a - b) * (a - b))
+}
+
+// ---- a row times a matrix: x (3), w (3, 2) ----
+
+func row_times(x: float[3], w: float[3, 2]) => float[...] {
+    return matmul(x, w)
+}
+
+func row_loss(x: float[3], w: float[3, 2]) => float {
+    return sum(matmul(x, w) * [0.5, -2.0])
+}
+
+with <w: float[3, 2]>
+func row_loss_w(x: float[3]) => float {
+    return sum(matmul(x, w) * [0.5, -2.0])
+}
+
+with <x: float[3]>
+func row_loss_x(w: float[3, 2]) => float {
+    return sum(matmul(x, w) * [0.5, -2.0])
+}
+
+// ---- a matrix times a column: x (2, 3), u (3) ----
+
+func column_times(x: float[2, 3], u: float[3]) => float[...] {
+    return matmul(x, u)
+}
+
+func column_loss(x: float[2, 3], u: float[3]) => float {
+    return sum(matmul(x, u) * [0.5, -2.0])
+}
+
+with <x: float[2, 3]>
+func column_loss_x(u: float[3]) => float {
+    return sum(matmul(x, u) * [0.5, -2.0])
+}
+
+with <u: float[3]>
+func column_loss_u(x: float[2, 3]) => float {
+    return sum(matmul(x, u) * [0.5, -2.0])
+}
+
+// ---- two matrices: x (2, 3), w (3, 2) ----
+
+func matrices_times(x: float[2, 3], w: float[3, 2]) => float[...] {
+    return matmul(x, w)
+}
+
+func matrices_loss(x: float[2, 3], w: float[3, 2]) => float {
+    return sum(matmul(x, w) * ([[0.5, -2.0], [3.0, 0.25]] as float[2, 2]))
+}
+
+with <w: float[3, 2]>
+func matrices_loss_w(x: float[2, 3]) => float {
+    return sum(matmul(x, w) * ([[0.5, -2.0], [3.0, 0.25]] as float[2, 2]))
+}
+
+with <x: float[2, 3]>
+func matrices_loss_x(w: float[3, 2]) => float {
+    return sum(matmul(x, w) * ([[0.5, -2.0], [3.0, 0.25]] as float[2, 2]))
+}
+
+// ---- a row times a square matrix: the shape in which a wrong spread still has the right shape ----
+
+func square_times(x: float[3], w: float[3, 3]) => float[...] {
+    return matmul(x, w)
+}
+
+func square_loss(x: float[3], w: float[3, 3]) => float {
+    return sum(matmul(x, w) * [0.5, -2.0, 4.0])
+}
+
+with <w: float[3, 3]>
+func square_loss_w(x: float[3]) => float {
+    return sum(matmul(x, w) * [0.5, -2.0, 4.0])
+}
+
+func main() sync {
+    // a row times a matrix
+    let rx = [1.7, 1.5, -1.3] as float[3]
+    let rw = [[0.3, -0.2], [0.1, 0.05], [0.4, -0.3]] as float[3, 2]
+    let (rv, rpb) = vjp(row_times)(rx, rw)
+    let (rdx, rdw) = rpb([0.5, -2.0] as float[2])
+    let (_, rgw) = with_grad(row_loss_w)<rw>(rx)
+    let (_, rgx) = with_grad(row_loss_x)<rx>(rw)
+    let rdirx = [0.3, -1.0, 0.7] as float[3]
+    let rdirw = [[1.0, -0.5], [0.25, 2.0], [-1.5, 0.75]] as float[3, 2]
+    let rfd = (row_loss(rx + rdirx * 0.5, rw + rdirw * 0.5) - row_loss(rx - rdirx * 0.5, rw - rdirw * 0.5)) / 1.0
+    `nonuniform vector_times_matrix dL/dw={} engine_gap={:.6e} dL/dx_gap={:.6e}`->format<rdw, gap(rdw, rgw), gap(rdx, rgx)>->println
+    `nonuniform vector_times_matrix directional_ok={}`->format<abs(rfd - (sum(rdx * rdirx) + sum(rdw * rdirw))) < 0.000000001>->println
+
+    // a matrix times a column
+    let cx = [[1.0, 2.0, -1.0], [0.5, -3.0, 2.0]] as float[2, 3]
+    let cu = [0.5, 0.25, -0.75] as float[3]
+    let (cv, cpb) = vjp(column_times)(cx, cu)
+    let (cdx, cdu) = cpb([0.5, -2.0] as float[2])
+    let (_, cgx) = with_grad(column_loss_x)<cx>(cu)
+    let (_, cgu) = with_grad(column_loss_u)<cu>(cx)
+    let cdirx = [[0.3, -1.0, 0.7], [1.0, 0.5, -0.25]] as float[2, 3]
+    let cdiru = [2.0, -1.0, 0.5] as float[3]
+    let cfd = (column_loss(cx + cdirx * 0.5, cu + cdiru * 0.5) - column_loss(cx - cdirx * 0.5, cu - cdiru * 0.5)) / 1.0
+    `nonuniform matrix_times_vector dL/dx={} engine_gap={:.6e} dL/du_gap={:.6e}`->format<cdx, gap(cdx, cgx), gap(cdu, cgu)>->println
+    `nonuniform matrix_times_vector directional_ok={}`->format<abs(cfd - (sum(cdx * cdirx) + sum(cdu * cdiru))) < 0.000000001>->println
+
+    // two matrices
+    let mx = [[1.0, 2.0, -1.0], [0.5, -3.0, 2.0]] as float[2, 3]
+    let mw = [[0.3, -0.2], [0.1, 0.05], [0.4, -0.3]] as float[3, 2]
+    let (mv, mpb) = vjp(matrices_times)(mx, mw)
+    let (mdx, mdw) = mpb([[0.5, -2.0], [3.0, 0.25]] as float[2, 2])
+    let (_, mgw) = with_grad(matrices_loss_w)<mw>(mx)
+    let (_, mgx) = with_grad(matrices_loss_x)<mx>(mw)
+    let mdirx = [[0.3, -1.0, 0.7], [1.0, 0.5, -0.25]] as float[2, 3]
+    let mdirw = [[1.0, -0.5], [0.25, 2.0], [-1.5, 0.75]] as float[3, 2]
+    let mfd = (matrices_loss(mx + mdirx * 0.5, mw + mdirw * 0.5) - matrices_loss(mx - mdirx * 0.5, mw - mdirw * 0.5)) / 1.0
+    `nonuniform matrix_times_matrix dL/dw={} engine_gap={:.6e} dL/dx_gap={:.6e}`->format<mdw, gap(mdw, mgw), gap(mdx, mgx)>->println
+    `nonuniform matrix_times_matrix directional_ok={}`->format<abs(mfd - (sum(mdx * mdirx) + sum(mdw * mdirw))) < 0.000000001>->println
+
+    // a row times a square matrix
+    let sx = [1.7, 1.5, -1.3] as float[3]
+    let sw = [[0.3, -0.2, 0.1], [0.05, 0.4, -0.3], [0.2, 0.1, 0.25]] as float[3, 3]
+    let (sv, spb) = vjp(square_times)(sx, sw)
+    let (sdx, sdw) = spb([0.5, -2.0, 4.0] as float[3])
+    let (_, sgw) = with_grad(square_loss_w)<sw>(sx)
+    let sdirx = [0.3, -1.0, 0.7] as float[3]
+    let sdirw = [[1.0, -0.5, 0.0], [0.25, 2.0, 1.0], [-1.5, 0.75, 0.5]] as float[3, 3]
+    let sfd = (square_loss(sx + sdirx * 0.5, sw + sdirw * 0.5) - square_loss(sx - sdirx * 0.5, sw - sdirw * 0.5)) / 1.0
+    `nonuniform square dL/dw={} engine_gap={:.6e}`->format<sdw, gap(sdw, sgw)>->println
+    `nonuniform square directional_ok={}`->format<abs(sfd - (sum(sdx * sdirx) + sum(sdw * sdirw))) < 0.000000001>->println
+}
