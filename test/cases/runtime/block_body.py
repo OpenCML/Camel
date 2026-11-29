@@ -68,13 +68,45 @@ trait_lines = [line for line in lines if line.startswith("BLOCK_TRAITS ")]
 arrange_lines = [line for line in lines if line.startswith("BLOCK_ARRANGE ")]
 cost_lines = [line for line in lines if line.startswith("BLOCK_COST ")]
 bits_lines = [line for line in lines if line.startswith("BLOCK_BITS ")]
-for line in body_lines + trait_lines + bits_lines + arrange_lines + cost_lines + call_lines:
+hash_lines = [line for line in lines if line.startswith("BLOCK_HASH ")]
+for line in body_lines + trait_lines + bits_lines + arrange_lines + cost_lines + call_lines + hash_lines:
     print(line)
 
-# Twenty bodies, each a program of its own: a root graph and the function's graph, in a program
+# Naming a body walks its graphs, and a body with function constants names the same callee again and
+# again: the walk caches a graph's canonical form, so the count is linear in the graphs a body names
+# and not quadratic in the constants it holds.
+#
+# The numbers below are thresholds, and here is what they are measured against. Each body names about
+# two graphs (its root and its function's), so the linear expectation for the bodies this case builds
+# is `2 * bodies` -- around 44 here -- and `computed` is that plus the callees a body reaches. A walk
+# with no cache over the same bodies would name a callee once per constant that holds it: hundreds of
+# calls for the bodies with function values, and thousands once a body holds several. 400 is an order
+# of magnitude above the linear figure and well under the quadratic one; it is not a magic number but
+# the boundary between the two shapes. `cached > 0` says the cache is actually reached: `fntwo` names
+# one callee from two constants, so at least one answer has to come out of the cache.
+#
+# The cache is only sound if the form it answers is the form that graph has on its own -- a cached
+# answer that borrowed a caller's cycle accounting would name a block after whoever asked first. So
+# every body is hashed a second time with the cache switched off, and `verified` counts those pairs
+# while `mismatched` counts the disagreements. Both are pinned: a mismatch is a defect in the cache,
+# and `verified` is checked against the body count below, so adding a body moves both together.
+assert len(hash_lines) == 1, hash_lines
+hash_work = re.fullmatch(
+    r"BLOCK_HASH computed=(\d+) cached=(\d+) verified=(\d+) mismatched=(\d+)", hash_lines[0]
+)
+assert hash_work, hash_lines[0]
+computed, cached = int(hash_work.group(1)), int(hash_work.group(2))
+verified, mismatched = int(hash_work.group(3)), int(hash_work.group(4))
+assert mismatched == 0, hash_lines[0]
+assert cached > 0, hash_lines[0]
+assert computed < 400, hash_lines[0]
+
+# Twenty-two bodies, each a program of its own: a root graph and the function's graph, in a program
 # that is not the one they were compiled for.
 built = [line for line in body_lines if line.startswith("BLOCK_BODY built ")]
-assert len(built) == 20, f"expected twenty bodies to compile, got: {body_lines}"
+assert len(built) == 22, f"expected twenty-two bodies to compile, got: {body_lines}"
+# One cached-or-not pair per body, read against the body count rather than a number written twice.
+assert verified == len(built), hash_lines[0]
 bodies = {}
 for line in built:
     what = line[len("BLOCK_BODY built ") :].split(" ")[0]
@@ -134,6 +166,8 @@ print(
             "fnone",
             "fntwo",
             "fnone_again",
+            "fncap",
+            "fncap_again",
         )
     )
 )
@@ -151,6 +185,13 @@ assert uris["twin"] == uris["body"], (uris["body"], uris["twin"])
 assert uris["fnone"] == uris["fnone_again"], (uris["fnone"], uris["fnone_again"])
 assert uris["fntwo"] != uris["fnone"], (uris["fnone"], uris["fntwo"])
 assert uris["fnone"] != uris["body"], (uris["body"], uris["fnone"])
+# The same body, the same place, a different captured value: a closure is what it captured as well as
+# what graph it names, so `fncap` is not `fnone` (the part the first version of the identity left out).
+# And the negative control, without which "different" would also be explained by the two bodies
+# standing in different places: the same text with the same capture under another function name is
+# one block, `fncap_again`.
+assert uris["fncap"] != uris["fnone"], (uris["fnone"], uris["fncap"])
+assert uris["fncap"] == uris["fncap_again"], (uris["fncap"], uris["fncap_again"])
 # The record, read from the body's graphs: arithmetic is pure and cannot fault, printing is not
 # pure, and a division can divide by zero.
 assert traits["body"]["pure"] and not traits["body"]["mayFault"], traits["body"]

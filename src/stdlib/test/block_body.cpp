@@ -171,6 +171,16 @@ export func fnone(n: int) => int {
     return acc + n
 }
 )cml";
+/// The same body as `kFnOneText` with a different captured value: same callee, same place,
+/// different content. Two closures over one graph are two blocks when what they captured differs
+/// (D-1129-073 ②, the part the first version left out), and this is the body that says so.
+constexpr const char *kFnCapturedText = R"cml(import stream
+export func fncap(n: int) => int {
+    let s = stream::from_array([7, 8, 9])
+    let acc = loop a = 0 for v in s do a + v
+    return acc + n
+}
+)cml";
 constexpr const char *kFnTwoText = R"cml(import stream
 export func fntwo(n: int) => int {
     let s = stream::from_array([1, 2, 3])
@@ -404,6 +414,12 @@ BlockBodyTestPass::apply(const camel::runtime::Program *program, std::ostream &o
         {.what = "fnone", .function = "fnone", .text = kFnOneText},
         {.what = "fntwo", .function = "fntwo", .text = kFnTwoText},
         {.what = "fnone_again", .function = "fnone", .text = kFnOneText},
+        {.what = "fncap", .function = "fncap", .text = kFnCapturedText},
+        // The negative control for `fncap`: the same body with the same captured value, handed over
+        // under another function name. `fncap` is not `fnone` because the capture differs; `fncap`
+        // is `fncap_again` because nothing but spelling does -- without this pair, "different"
+        // would also be explained by two bodies standing in different places.
+        {.what = "fncap_again", .function = "fncap", .text = kFnCapturedText},
     };
     for (Compiled &compiled : blocks) {
         compiled.program = compileBody(compiled.text, compiled.function, compiled.what, os);
@@ -433,14 +449,30 @@ BlockBodyTestPass::apply(const camel::runtime::Program *program, std::ostream &o
         }
     }
 
+    uint64_t cacheChecks     = 0;
+    uint64_t cacheMismatches = 0;
     for (Compiled &compiled : blocks) {
         // The block's operator is named by its body's canonical form: the structure alone, no
         // names, no creation order, ports read in order from the exit (camel/runtime/block_form.h).
         // Two bodies that compute the same thing under different spellings are one block, and two
         // that differ structurally never share a name.
-        compiled.uri = std::format(
-            "block:{:016x}",
-            camel::runtime::blockFormHash(*compiled.program, compiled.graph));
+        const uint64_t cached = camel::runtime::blockFormHash(*compiled.program, compiled.graph);
+        compiled.uri          = std::format("block:{:016x}", cached);
+        // And the same name again, computed without the form cache: a cached form is only sound if
+        // it is the form that graph has on its own, so the two answers are compared here rather
+        // than argued about. A disagreement would be a cache that carried one caller's cycle into
+        // another caller's name.
+        const uint64_t uncached =
+            camel::runtime::blockFormHashUncached(*compiled.program, compiled.graph);
+        ++cacheChecks;
+        if (cached != uncached) {
+            ++cacheMismatches;
+            os << std::format(
+                "BLOCK_HASH mismatch {} cached={:016x} uncached={:016x}\n",
+                compiled.what,
+                cached,
+                uncached);
+        }
         // And its record is what that body does, read from the body's own graphs: an effect outside
         // the program's variables, a write to one, a fault, a run that may not end.
         camel::runtime::fact::FactStore &facts = context_->facts();
@@ -526,6 +558,18 @@ BlockBodyTestPass::apply(const camel::runtime::Program *program, std::ostream &o
         printCost("silent", ":op/add_i");
     }
     os << std::format("BLOCK_BODY store blocks={}\n", context_->blockPrograms().size());
+    // How much of the naming work was done and how much came from the cache: a body with function
+    // constants reaches the same callee again and again, and this is the reading that says the walk
+    // is linear in the graphs a body names rather than quadratic in its constants.
+    {
+        const camel::runtime::BlockFormHashWork work = camel::runtime::blockFormHashWork();
+        os << std::format(
+            "BLOCK_HASH computed={} cached={} verified={} mismatched={}\n",
+            work.computed,
+            work.cached,
+            cacheChecks,
+            cacheMismatches);
+    }
     // The family layer's own answer for two blocks that differ only in whether running them ends:
     // `core.arrangeable` read through the fact layer (`operatorArrangeable`, rendered by its own
     // `toString`), not the record this pass wrote. A block whose body ends is freely arrangeable;
