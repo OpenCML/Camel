@@ -99,3 +99,22 @@ effectful function still reaches `inline` when its type does not state the row. 
 narrower than the first section put it: it is whether a function *type* may state `uses var`, and
 whether a value whose type does may be a `G`. The card's three candidates stand as written; none is
 withdrawn.
+## 更正：拒绝的原因不是效应行，是实参个数
+
+继续追这一行进了哪里时，先核了被拒调用的**形状**，结论把上面两节的题目改了：`sec2_log.cml:6` 的
+`inline(out, func (y: float) sync { … }, out)` 给了**三个**实参，而 `graph::inline` 只收**两个**：
+
+- `src/stdlib/graph.cml:466`：`export func inline::<G>(at: Node, fn: G) => Node when is_function::<G>()`，
+  且它的文档（`:456-465`）写明 “`fn` takes no arguments, and only a function value that captures no
+  variable can be expanded” —— 函数值**不带实参**，实参由 `at` 的调用点给。
+- 设计页自己的 API 表写的是另一个签名：`docs/design/graph-editing/README.cn.md:119`
+  写作 `inline(at, fn, args...)`（“把函数值 `fn` 的体以 `args` 为实参拼进 `at` 所在的区域”），
+  同一页 `:35` 的例 2 就是按这个三实参写法写的。
+- 拒绝信息里列出的候选只有一条：`<graph:inline>: (at: Node, fn: G) => Node uses var at` ——
+  两个形参，对着三个实参回答 `NoMatchingFunction`。`(y: float) => float uses var console`
+  只是**第二个实参的类型打印出来长的样子**，不是被拒的原因。
+
+所以：`uses var` 在折叠后确实保留（上一节），但这条用例的红与它无关；三种候选（“该不该接受带效应的
+函数”）问的不是这里出错的那件事。真正的差异是**设计页的 `inline(at, fn, args...)` 与库里的
+`inline(at, fn)`（fn 不带参）不一致**：一样叫 `inline`，两处对“实参怎么进体”的说法不同。
+这是文档与库的签名不一致，不是类型系统对效应行的判断。三候选因此不撤回但不再是本题的候选。
