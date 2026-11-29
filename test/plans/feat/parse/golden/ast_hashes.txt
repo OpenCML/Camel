@@ -3391,9 +3391,12 @@ ea755a540b576107 ok test/cases/modules/onnx/export_ctrl_effect.cml
 4c602aee57cab6ca ok test/cases/modules/onnx/export_ctrl_effect_callee.cml
 560a13ab5e82755b ok test/cases/modules/onnx/export_dynamic.cml
 c9656bb731ad5448 ok test/cases/modules/onnx/export_dynamic_recursion.cml
+9e14db3b00568d18 ok test/cases/modules/onnx/export_dynamic_recursion_save.cml
 22d6738f6a041215 ok test/cases/modules/onnx/export_entry_impure_recursion.cml
 6a9981a92c221c78 ok test/cases/modules/onnx/export_float_array.cml
+335892bea70f4f20 ok test/cases/modules/onnx/export_float_array_save.cml
 30db29a74aeebb4a ok test/cases/modules/onnx/export_fold.cml
+fe46b8a388144e9a ok test/cases/modules/onnx/export_fold_save.cml
 3145bbbdcc963933 ok test/cases/modules/onnx/export_fused_linear.cml
 26e447e190dc7092 ok test/cases/modules/onnx/export_gated_gru_forward.cml
 eb3b7232c2379f60 ok test/cases/modules/onnx/export_gated_gru_step.cml
@@ -3445,7 +3448,9 @@ d9551eb635ffdb9d ok test/cases/modules/onnx/export_tree_recursion.cml
 6f6015eebbdd68fb ok test/cases/modules/onnx/export_unsupported.cml
 a9c32d4387b89062 ok test/cases/modules/onnx/export_var_append.cml
 70b839fdd6f7f5f4 ok test/cases/modules/onnx/export_var_compound.cml
+f030fea347b850e7 ok test/cases/modules/onnx/export_var_compound_save.cml
 78018947996ddfb2 ok test/cases/modules/onnx/export_var_local.cml
+c771f085022c1117 ok test/cases/modules/onnx/export_var_local_save.cml
 eeb0a9020c4ded14 ok test/cases/modules/onnx/export_var_parameter.cml
 602d71050176c25c ok test/cases/modules/onnx/export_with_after_norm.cml
 deafd3f4805f88b5 ok test/cases/modules/onnx/model_run_mlp.cml
