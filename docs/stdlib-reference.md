@@ -7283,9 +7283,11 @@ How many constants the rule `r` adds to the function.
 Programs on a CUDA device. Where a computation runs is asked for in the source with the tag
 `#gpu`, written on a function, a block or a namespace block (design principles 13.4), and the
 card is chosen when the program runs, with `--devices`. The pass `tiles::compile` reads
-the tags, outlines the regions the device can run, compiles them and runs the program: an
-operator the device cannot run inside a `#gpu` scope is a compile error that names the operator
-and the scope, never a quiet fall back to the host. An array on the device is an ordinary array
+the tags, outlines the regions the device can run and replaces each with the operator that runs
+a device kernel, handing the rewritten graph back: it is a rewrite pass and runs nothing, and the
+scheduling pass written after it runs the program -- an operator the device cannot run inside a
+`#gpu` scope is a compile error that names the operator and the scope, never a quiet fall back
+to the host. An array on the device is an ordinary array
 value whose data block lives there; the host reading it (printing, writing a file, turning it
 into a host number) downloads it, and the reports of a run list every such transfer.
 
