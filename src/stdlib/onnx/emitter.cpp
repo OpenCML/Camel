@@ -537,7 +537,9 @@ std::string Emitter::addInitializer(TensorValue tensor, const std::string &key) 
     // bit, so it is not all zero. It is the data operand of every structural zero, and the fold
     // treats an `Expand` of it as `+0.0` (see foldZeroChain in emitter.h).
     if (tensor.dims.empty() &&
-        std::all_of(tensor.raw.begin(), tensor.raw.end(), [](unsigned char b) { return b == 0; })) {
+        std::all_of(tensor.raw.begin(), tensor.raw.end(), [](std::byte b) {
+            return b == std::byte{0};
+        })) {
         zeroScalars_.insert(name);
         noteState(name, KZero);
     }
