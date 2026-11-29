@@ -26,6 +26,7 @@
 #include "camel/core/rtdata/tagged.h"
 #include "camel/execute/executor.h"
 #include "camel/facts/facts.h"
+#include "camel/ops/operator_record.h"
 #include "camel/runtime/core_facts.h"
 #include "camel/runtime/definitions.h"
 #include "camel/runtime/facts.h"
@@ -399,6 +400,35 @@ std::string canonicalPathKey(const std::string &path) {
 /// `isModuleName` in camel/core/context/module_resolver.h, which is the one definition the lookup
 /// and the semantic analysis both use.
 
+namespace {
+
+/// The load's answer when a module's statement disagrees with a value the process already
+/// published: the registry refuses it with a `ShapeConflict` -- its own contract, which
+/// `test::oper_shape` catches -- and the load turns it into the catalog's diagnostic, which names
+/// the item, the two values and the operator.
+///
+/// The module whose load stated it is the position, and there is no line or column to give: a shape
+/// is stated from C++ (`Registry::stateShape`), so nothing in the tree records where the statement
+/// is. The report prints the position it cannot give as `?:?` and the note says whose load it was,
+/// so a reader knows which module disagreed rather than being shown a made-up line.
+camel::core::error::Diagnostic shapeConflictDiagnostic(
+    const camel::core::module::Module &module, const camel::ops::ShapeConflict &conflict) {
+    auto diagnostic =
+        camel::core::error::DiagnosticBuilder::of(
+            camel::core::error::SemanticDiag::OperatorShapeConflict)
+            .commit(conflict.oper, conflict.item, conflict.published, conflict.stated);
+    if (!module.path().empty()) {
+        diagnostic.moduleName = module.name();
+        diagnostic.modulePath = module.path();
+    }
+    diagnostic.notes.push_back(
+        module.path().empty() ? std::string("stated while the built-in module was loading")
+                              : std::format("stated while module '{}' was loading", module.name()));
+    return diagnostic;
+}
+
+} // namespace
+
 std::optional<module_ptr_t> Context::getBuiltinModule(const std::string &name) {
     EXEC_WHEN_DEBUG(CAMEL_LOG_DEBUG_S("Context", "Looking for built-in module: <{}>", name));
     auto it = builtinModules_.find(name);
@@ -413,7 +443,18 @@ std::optional<module_ptr_t> Context::getBuiltinModule(const std::string &name) {
         module_ptr_t module = factoryIt->second(shared_from_this());
         {
             LoadingModuleScope loading(*this, name);
-            module->load(); // instantly load the builtin module
+            // The load stated the operators and their shapes; the module's statements are all in,
+            // so the records it filled are published now and a later statement of one is refused
+            // (camel/ops/operator_record.h, "a record is completed while modules load"). A
+            // statement that disagrees with a value the process already published is this load's
+            // failure, not a state this code has no answer for: it leaves as the catalog's
+            // diagnostic rather than as an exception nothing on this path catches.
+            try {
+                module->load(); // instantly load the builtin module
+                camel::ops::Registry::instance().completeStatedShapes();
+            } catch (const camel::ops::ShapeConflict &conflict) {
+                throw shapeConflictDiagnostic(*module, conflict);
+            }
         }
         builtinModules_[name] = module;
         return module;
@@ -879,7 +920,18 @@ module_ptr_t Context::acceptModule(
         camel::utils::phase::Scope phaseScope("import", importName);
         {
             LoadingModuleScope loading(*this, module->name());
-            loadedOk = module->load();
+            // The same publishing as the built-in module's: a C++ module states the operators and
+            // shapes it owns while it loads, and its statements are all in when `load` returns.
+            // The same diagnostic too: a statement that disagrees with a published value is the
+            // load's failure and names this module's path, not a state of this code.
+            try {
+                loadedOk = module->load();
+                if (loadedOk) {
+                    camel::ops::Registry::instance().completeStatedShapes();
+                }
+            } catch (const camel::ops::ShapeConflict &conflict) {
+                throw shapeConflictDiagnostic(*module, conflict);
+            }
         }
         if (!loadedOk) {
             // A module that was found and is in error is not a module that was not

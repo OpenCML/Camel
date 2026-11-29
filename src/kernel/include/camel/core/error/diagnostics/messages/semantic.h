@@ -107,7 +107,12 @@ enum class SemanticDiag : uint32_t {
     MatchCaseTypeMismatch = 0x0000E4,
     // Rules (design principles log 2.12) on operators and on collections that
     // are not changed in place: 0xF0 and up.
-    UnusedPureResult         = 0x0000F0,
+    UnusedPureResult = 0x0000F0,
+    // A statement that disagrees with a value the process already published: the load fails rather
+    // than changing an answer a reader may already hold. The report names the operator, the item and
+    // both values, and it carries no line or column -- a shape is stated from C++, so the statement
+    // has no source line and the position it prints is the `?:?` of a report that has none.
+    OperatorShapeConflict    = 0x000220,
     OperatorNotOverloadable  = 0x0000F1,
     OperatorOverloadInvalid  = 0x0000F2,
     OperatorOverloadConflict = 0x0000F3,

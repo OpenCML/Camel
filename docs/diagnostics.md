@@ -15,7 +15,7 @@ prints one entry.
 - **Message, help.** The templates; `{0}`, `{1}`, ... are filled in by the report.
 - **Example.** A program of the test suite that raises the diagnostic, where one is small enough to show.
 
-332 diagnostics: 310 errors, 22 warnings. 14 carry a machine-applicable edit, 318 say why they carry none.
+334 diagnostics: 312 errors, 22 warnings. 14 carry a machine-applicable edit, 320 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -286,6 +286,8 @@ prints one entry.
 | `0x0300021C` | [SemanticDiag::ReadonlyWriteModifier](#readonlywritemodifier) | Error | no |
 | `0x0300021D` | [SemanticDiag::ObservedReadonlyResource](#observedreadonlyresource) | Error | no |
 | `0x0300021E` | [SemanticDiag::IndexAxisOutOfRange](#indexaxisoutofrange) | Error | no |
+| `0x0300021F` | [SemanticDiag::LoweringNotImplemented](#loweringnotimplemented) | Error | no |
+| `0x03000220` | [SemanticDiag::OperatorShapeConflict](#operatorshapeconflict) | Error | no |
 | `0x03100002` | [SemanticDiag::IgnoredSideEffect](#ignoredsideeffect) | Warn | no |
 | `0x03100090` | [SemanticDiag::ExitInUnusedBranch](#exitinunusedbranch) | Warn | no |
 | `0x031000C0` | [SemanticDiag::UnusedFallibleValue](#unusedfalliblevalue) | Warn | no |
@@ -9400,6 +9402,60 @@ func main() => int sync {
     return 0
 }
 ```
+
+### LoweringNotImplemented
+
+`0x0300021F` · Error · `SemanticDiag::LoweringNotImplemented`
+
+**Fix**
+
+None: choice: which lowering to run is the writer's decision
+
+**Message**
+
+```text
+--lowering ssa does not handle {0} yet: {1}.
+```
+
+**Help**
+
+```text
+A `var` at the top level of a module is the module's resource -- the value its own functions and the modules that import it read and write -- and a `var` written through one of its places keeps a cell for the same reason: the write needs somewhere to land, and a value is not such a place. The default lowering, `--lowering legacy`, builds both; this one has no answer for the shape yet, so it stops instead of building it another way behind the reader's back.
+```
+
+**Example** (`test/cases/linear/toplevel_var/exported.cml`, run as `camel --lowering ssa test/cases/linear/toplevel_var/exported.cml std::nvm`)
+
+```camel
+import { count, bump } from counter_lib
+
+func main() sync {
+    println(bump(), bump(), count)
+    count = 10
+    println(bump(), count)
+}
+```
+
+### OperatorShapeConflict
+
+`0x03000220` · Error · `SemanticDiag::OperatorShapeConflict`
+
+**Fix**
+
+None: choice: the statement that disagrees is the writer's
+
+**Message**
+
+```text
+{0}: "{1}" is completed as "{2}" and this statement says "{3}"
+```
+
+**Help**
+
+```text
+One of the two statements is wrong: a shape is stated where its operator is registered, and a later statement of it must repeat the first one.
+```
+
+*No example: no test small enough to show raises it.*
 
 ### IgnoredSideEffect
 

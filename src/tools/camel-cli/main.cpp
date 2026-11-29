@@ -307,77 +307,39 @@ int runCommand(int argc, char *argv[]) {
     // for the pass list needs the context, because a pass may be contributed by a module.
     const bool analyseOnly =
         selectedCommand == Command::Inspect || selectedCommand == Command::Check;
-    context_ptr_t ctx = Context::create(
-        EntryConfig{
-            .entryDir              = entryDir,
-            .entryFile             = targetFile,
-            .searchPaths           = std::move(searchPaths),
-            .maxThreads            = Run::maxThreads > 0 ? static_cast<size_t>(Run::maxThreads) : 0,
-            .maxRecursionDepth     = Run::maxRecursionDepth,
-            .maxMacroDepth         = Run::maxMacroDepth,
-            .requireEntry          = !analyseOnly,
-            .maxMacroRounds        = Run::maxMacroRounds,
-            .comprehensionLowering = Run::comprehension == "each" ? ComprehensionLowering::Each
-                                                                  : ComprehensionLowering::Calls,
-            .ssaLowering           = options.lowering == SsaLowering::Ssa,
-        },
-        compileDiagsConfig);
-    // However the run ends (main returns, a fault, exit(n)), it ends by returning from here:
-    // the external resources the program still holds are released first, before the context
-    // and the modules that own their release code go away (design principles 3.9).
-    struct ReleaseExternalResources {
-        ~ReleaseExternalResources() {
-            // The program has stopped, so the lifetimes the count already released are finished
-            // now: a wrapper no collection reached leaves its block released and not yet finalized,
-            // and counting that as "pending" would make the same program answer two numbers
-            // depending on which collection followed the last death (design principles 3.3).
-            camel::core::rtdata::finishReleasedLifetimesAtExit();
-            // `--gc-check foreign`: what the program had not released when it stopped, read before
-            // anything is disposed, and the counters of a lifetime that is a count (design
-            // principles 3.3: a `Ref<T>` box is freed by the last handle to go).
-            const bool reportForeign = camel::core::mm::allocatorChecks().printForeignResources;
-            const auto foreignBefore = camel::core::rtdata::foreignResourceStats();
-            const size_t disposed    = camel::core::rtdata::disposeAllForeignResources();
-            if (reportForeign) {
-                const auto anchor = camel::core::rtdata::countedCreationAnchor();
-                std::cout << "FOREIGN_RESOURCES"
-                          << " created=" << foreignBefore.createdControlBlocks
-                          << " counted=" << foreignBefore.createdCountedBlocks
-                          << " released=" << foreignBefore.releasedControlBlocks
-                          << " live=" << foreignBefore.liveControlBlocks << " disposed=" << disposed
-                          << " finalized=" << foreignBefore.finalizedWrappers
-                          << " creations=" << anchor.creations << " checks=" << anchor.checks
-                          << " found=" << anchor.found << " missing=" << anchor.missing
-                          << " rows=" << anchor.rows << " rows_seen=" << anchor.rowsSeen << '\n';
-                std::cout.flush();
-            }
+    // Everything from the context's creation to the end of the run is inside the handler block
+    // below: an exception out of `Context::create` -- a load's diagnostic, a memory limit, a state
+    // this version does not build -- is answered by the same handlers as the rest of the run.
+    // Created outside them, it had no handler at all between here and `main` and the process ended
+    // in `std::terminate`: the window around the create was the defect, so the block starts at it.
+    context_ptr_t ctx;
+    // Declared here and filled inside the block: `nullptr` is the reading the `Diagnostic` handler
+    // needs for a report raised before anything was parsed (a module whose load failed), where no
+    // token position can be converted.
+    parser_ptr_t parser;
+    // The one rendering of "a state this version does not build", shared by the two places that can
+    // meet one: an exception that is not a diagnostic, and a memory limit reached before there is a
+    // sink to report it with. No code is added for either -- `InternalDiag::UnknownInternalError`
+    // is the existing answer.
+    auto reportInternalError = [&](const std::string &what) {
+        if (useJsonFormat) {
+            os << "[\n"
+               << DiagnosticBuilder::of(InternalDiag::UnknownInternalError).commit(what).toJson()
+               << "\n]" << endl;
+        } else {
+            diagOut << "camel: internal error: " << what
+                    << "\nThis is a defect of the compiler, not an error of the program. No shape "
+                       "the program "
+                       "can write reaches it."
+                    << endl;
         }
-    } releaseExternalResources;
-    ctx->runtimeDiagSink()->setConfig(runtimeDiagsConfig);
-
-    parser_ptr_t parser = std::make_shared<CamelParser>(diagnostics);
-    // The entry module's name is its file's name (design principles 10.2). Nothing is loaded under
-    // the placeholder `main`: the name is what the entry module's own qualified references
-    // (`counts::twice` in `counts.cml`) and the tags it declares are written with.
-    auto mainModule = make_shared<UserDefinedModule>(entryModuleName, targetFile, ctx, parser);
-    ctx->setMainModule(mainModule);
-    // The pass list is resolved against a context that has the program's module. Doing it
-    // before the build leaves the entry requirement decided before anything is compiled.
-    if (selectedCommand == Command::Run && passListEndsWithoutExecuting(Run::resolvedPassList, ctx)) {
-        ctx->setRequireEntry(false);
-    }
-    contextPhase.reset();
-    startupPhase.reset();
-    // Declared after everything a run owns (the context, the parser, the entry module), so it
-    // is destroyed before them, on whichever path the function is left: the phase it opens
-    // then covers their destruction, and main() closes it.
-    struct TeardownPhase {
-        ~TeardownPhase() { phase::open("teardown"); }
-    } teardownPhase;
-
-    // Printed after the compile diagnostics in the text formats meant for a person: how many
-    // there were, and whether the compiler stopped at the limit.
+    };
     auto compileSummary = [&](bool limitReached) {
+        if (!ctx) {
+            // Raised before the context existed: there is no program whose modules could have
+            // failed, so there is nothing to count.
+            return;
+        }
         if (useJsonFormat || diagnosticFormat() != DiagFormat::Rich) {
             return;
         }
@@ -407,8 +369,84 @@ int runCommand(int argc, char *argv[]) {
         }
         diagOut << endl;
     };
-
     try {
+        ctx = Context::create(
+            EntryConfig{
+                .entryDir          = entryDir,
+                .entryFile         = targetFile,
+                .searchPaths       = std::move(searchPaths),
+                .maxThreads        = Run::maxThreads > 0 ? static_cast<size_t>(Run::maxThreads) : 0,
+                .maxRecursionDepth = Run::maxRecursionDepth,
+                .maxMacroDepth     = Run::maxMacroDepth,
+                .requireEntry      = !analyseOnly,
+                .maxMacroRounds    = Run::maxMacroRounds,
+                .comprehensionLowering = Run::comprehension == "each"
+                                             ? ComprehensionLowering::Each
+                                             : ComprehensionLowering::Calls,
+                .ssaLowering           = options.lowering == SsaLowering::Ssa,
+            },
+            compileDiagsConfig);
+        // However the run ends (main returns, a fault, exit(n)), it ends by returning from here:
+        // the external resources the program still holds are released first, before the context
+        // and the modules that own their release code go away (design principles 3.9).
+        struct ReleaseExternalResources {
+            ~ReleaseExternalResources() {
+                // The program has stopped, so the lifetimes the count already released are finished
+                // now: a wrapper no collection reached leaves its block released and not yet
+                // finalized, and counting that as "pending" would make the same program answer two
+                // numbers depending on which collection followed the last death (design
+                // principles 3.3).
+                camel::core::rtdata::finishReleasedLifetimesAtExit();
+                // `--gc-check foreign`: what the program had not released when it stopped, read
+                // before anything is disposed, and the counters of a lifetime that is a count
+                // (design principles 3.3: a `Ref<T>` box is freed by the last handle to go).
+                const bool reportForeign = camel::core::mm::allocatorChecks().printForeignResources;
+                const auto foreignBefore = camel::core::rtdata::foreignResourceStats();
+                const size_t disposed    = camel::core::rtdata::disposeAllForeignResources();
+                if (reportForeign) {
+                    const auto anchor = camel::core::rtdata::countedCreationAnchor();
+                    std::cout << "FOREIGN_RESOURCES"
+                              << " created=" << foreignBefore.createdControlBlocks
+                              << " counted=" << foreignBefore.createdCountedBlocks
+                              << " released=" << foreignBefore.releasedControlBlocks
+                              << " live=" << foreignBefore.liveControlBlocks
+                              << " disposed=" << disposed
+                              << " finalized=" << foreignBefore.finalizedWrappers
+                              << " creations=" << anchor.creations << " checks=" << anchor.checks
+                              << " found=" << anchor.found << " missing=" << anchor.missing
+                              << " rows=" << anchor.rows << " rows_seen=" << anchor.rowsSeen
+                              << '\n';
+                    std::cout.flush();
+                }
+            }
+        } releaseExternalResources;
+        ctx->runtimeDiagSink()->setConfig(runtimeDiagsConfig);
+
+        parser = std::make_shared<CamelParser>(diagnostics);
+        // The entry module's name is its file's name (design principles 10.2). Nothing is loaded
+        // under the placeholder `main`: the name is what the entry module's own qualified
+        // references
+        // (`counts::twice` in `counts.cml`) and the tags it declares are written with.
+        auto mainModule = make_shared<UserDefinedModule>(entryModuleName, targetFile, ctx, parser);
+        ctx->setMainModule(mainModule);
+        // The pass list is resolved against a context that has the program's module. Doing it
+        // before the build leaves the entry requirement decided before anything is compiled.
+        if (selectedCommand == Command::Run &&
+            passListEndsWithoutExecuting(Run::resolvedPassList, ctx)) {
+            ctx->setRequireEntry(false);
+        }
+        contextPhase.reset();
+        startupPhase.reset();
+        // Declared after everything a run owns (the context, the parser, the entry module), so it
+        // is destroyed before them, on whichever path the function is left: the phase it opens
+        // then covers their destruction, and main() closes it.
+        struct TeardownPhase {
+            ~TeardownPhase() { phase::open("teardown"); }
+        } teardownPhase;
+
+        // Printed after the compile diagnostics in the text formats meant for a person: how many
+        // there were, and whether the compiler stopped at the limit.
+
         // The phase split of the compilation is recorded from here on, always: it starts before
         // any pass runs, and `std::profile` is the reader of what is already being recorded (the
         // overhead of recording is a clock read at each phase boundary, and phases are whole
@@ -1035,6 +1073,12 @@ int runCommand(int argc, char *argv[]) {
             return ctx->processExitCodeOr(0);
         }
     } catch (DiagnosticsLimitExceededBaseException &e) {
+        // A limit reached before the context existed -- a module's load hit it -- has no program
+        // and no module report to add: the limit line is the whole answer.
+        if (!ctx) {
+            camel_cli::reportLimitLine(e, {}, std::cerr, useJsonFormat);
+            return 1;
+        }
         // The compile stopped at its error limit. Report the program's own modules, the ones
         // `module_failures.h` names; a pass library is not one of them.
         const camel_cli::ModuleFailures failures =
@@ -1052,12 +1096,28 @@ int runCommand(int argc, char *argv[]) {
         compileSummary(true);
         return 1;
     } catch (Diagnostic &d) {
+        if (!parser) {
+            // Raised before anything was parsed -- a module whose load failed, say: there is no
+            // token position to convert and no pass to name, so the diagnostic is the whole report.
+            if (useJsonFormat) {
+                os << "[\n" << d.toJson() << "\n]" << endl;
+            } else {
+                diagOut << d.toText(diagOut) << endl;
+            }
+            return 1;
+        }
         RangeConverter conv(parser->tokenPositions());
         d.fetchRange(conv);
         diagOut << "Uncaught diagnostic: " << (useJsonFormat ? d.toJson() : d.toText(diagOut))
                 << endl;
         return 1;
     } catch (const mm::MemoryExhausted &e) {
+        if (!ctx) {
+            // The space ran out while the context was being made: there is no sink to report it
+            // with, so it is told as any other state this version has no answer for.
+            reportInternalError(e.what());
+            return 1;
+        }
         // A memory space reached its limit outside any pass (while the program was compiled
         // into graphs). The pass driver and the graph builder report theirs; this is the rest.
         // It is a limit the program ran into, told as a diagnostic with the space, the usage,
@@ -1077,23 +1137,10 @@ int runCommand(int argc, char *argv[]) {
         return 1;
     } catch (exception &e) {
         // An exception that is not a diagnostic and was not raised inside a pass (the pass
-        // driver reports those itself). JSON output stays a diagnostics array.
-        if (useJsonFormat) {
-            os << "[\n"
-               << DiagnosticBuilder::of(InternalDiag::UnknownInternalError)
-                      .commit(std::string(e.what()))
-                      .toJson()
-               << "\n]" << endl;
-        } else {
-            // Not a diagnostic: a state this version does not build. The text of the exception is
-            // printed with it (never bare, as in a line reading `bad any_cast`), and the
-            // program is not blamed, and the text never asks the reader to send it.
-            diagOut << "camel: internal error: " << e.what()
-                    << "\nThis is a defect of the compiler, not an error of the program. No shape "
-                       "the program "
-                       "can write reaches it."
-                    << endl;
-        }
+        // driver reports those itself): a state this version does not build, its text printed with
+        // it (never bare, as in a line reading `bad any_cast`), the program not blamed, and the
+        // text never asking the reader to send it. JSON output stays a diagnostics array.
+        reportInternalError(e.what());
         ASSERT(false, e.what());
         return 1;
     } catch (...) {

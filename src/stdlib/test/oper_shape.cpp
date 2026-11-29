@@ -10,10 +10,11 @@
  * prints the same lines in the same order.
  *
  * Before those lines it prints the shape registry's own answers (`[SHAPE_REGISTRY]`), once: the
- * statement of a shape, the shape read back off the record, and the refusal a completed record
- * gives a second, different statement. That half is about the registry and not about the program,
- * so it reads the same for every case, and it is here because the registry's only reader in the
- * tree is this question ("which of the four does this node perform").
+ * statement of a shape, the shape read back off the record, the refusal a completed record gives a
+ * second, different statement, and whether the load published the shapes the kernel stated. That
+ * half is about the registry and not about the program, so it reads the same for every case, and it
+ * is here because the registry's only reader in the tree is this question ("which of the four does
+ * this node perform").
  */
 
 #include "camel/passes/test/oper_shape.h"
@@ -23,6 +24,7 @@
 #include "camel/runtime/graph.h"
 
 #include <format>
+#include <optional>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -85,8 +87,15 @@ std::string operFormOf(const GCGraph &graph, gc_node_ref_t ref, const GCNode *no
 /// The shape registry's own answers, printed once per run: `declareShape` states a shape at a URI,
 /// `shapeOfOperator` reads it back off the record, and a record that is completed refuses a second,
 /// different statement and keeps the one it published. The URI is this test's own, because a test
-/// may state a shape only where nothing a program can call is affected: a shape stated at one of the
-/// four would change what every later reader of a graph is told about it.
+/// may state a shape only where nothing a program can call is affected: a shape stated at one of
+/// the four would change what every later reader of a graph is told about it.
+///
+/// The last answer is the one the three above cannot give: they complete this test's own record by
+/// hand, so they hold whether or not any load ever publishes one. `:op/fill` is stated by the
+/// kernel where it registers the operator, and the module's load publishes it, so a reader can ask
+/// whether that record is published and get the answer the guard works off -- an unpublished one
+/// still takes a statement, and the shape of the four operators would then be whatever was
+/// registered last.
 void checkShapeRegistry(std::ostream &os) {
     using camel::core::OperId;
     using camel::core::OperatorTable;
@@ -127,8 +136,21 @@ void checkShapeRegistry(std::ostream &os) {
         repetition = false;
     }
     std::string refusal;
+    // The refusal carries the operator, the item and both values apart from its sentence: the load
+    // that catches it builds the catalog's `SemanticDiag::OperatorShapeConflict` out of the fields,
+    // so they have to be the values the sentence names and not a second reading of the text.
+    std::string conflictOper;
+    std::string conflictItem;
+    std::string conflictPublished;
+    std::string conflictStated;
     try {
         table.declareShape(uri, OperShape::Access);
+    } catch (const camel::ops::ShapeConflict &conflict) {
+        refusal           = conflict.what();
+        conflictOper      = conflict.oper;
+        conflictItem      = conflict.item;
+        conflictPublished = conflict.published;
+        conflictStated    = conflict.stated;
     } catch (const std::invalid_argument &error) {
         refusal = error.what();
     }
@@ -137,6 +159,21 @@ void checkShapeRegistry(std::ostream &os) {
         repetition && refusal.find("is completed as \"COPY\"") != std::string::npos &&
             refusal.find("says \"ACCS\"") != std::string::npos &&
             camel::runtime::shapeOfOperator(oper) == OperShape::Clone);
+    // The same refusal, read apart from its sentence. The item is `shape` and not the subscript
+    // form's refusal, which is written the same way for the other item of the record.
+    report(
+        "a_conflict_names_its_item_and_two_values",
+        conflictOper == uri && conflictItem == "shape" && conflictPublished == "COPY" &&
+            conflictStated == "ACCS");
+    // The four operations' shapes are stated where the kernel registers them, and the load that
+    // stated them publishes the records: the reader that would have been handed an answer still
+    // open to change is handed a fixed one. `:op/fill` is the one this asserted above as a
+    // construction, so the answer below is that shape read off a published record.
+    const std::optional<OperId> fill = Registry::instance().lookup(":op/fill");
+    report(
+        "a_stated_shape_is_published",
+        fill.has_value() && Registry::instance().isCompleted(*fill) &&
+            camel::runtime::shapeOfOperator(*fill) == OperShape::Construction);
 }
 
 } // namespace
