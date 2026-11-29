@@ -46,6 +46,14 @@ Names match the configure log (booleans are CMake `ON` / `OFF`).
 
 - If `lib/python/` cannot build `python.cmo`, it skips; when `CAMEL_PYTHON_DEV_AVAILABLE` is false, the root `CMakeLists.txt` does not add `lib/pyplot/`, avoiding a failing `find_package(Python3 REQUIRED)`.
 
+## ONNX Runtime for `onnx::run` (`npm run fetch-ort`)
+
+`onnx::run` hands a model to ONNX Runtime. The build neither compiles nor links it: `run` opens the shared library when it executes (`src/stdlib/onnx/ort_library.h`). So ONNX Runtime is not a CMake option, and a build without it succeeds everywhere; there `run` returns its error value ("onnx: cannot load libonnxruntime.so; tried ...") and the cases that need a runtime skip.
+
+- **Getting it**: `npm run fetch-ort` downloads the one pinned release (`scripts/ort-release.json`: version, URL and SHA-256 per platform; Linux x64/arm64, Windows x64/arm64) from PyPI, where Microsoft publishes it, refuses it unless the SHA-256 matches, and extracts the shared library into `.cache/onnxruntime/`. It is the only step that downloads, and it runs only when you ask for it. Conan Center's `onnxruntime` is not used: its recipe builds a static library from source with Boost and Protobuf and no prebuilt binary matches this profile, and `run` loads a shared library.
+- **Bundling**: `collect-out` (the end of `npm run build`) copies the fetched library into `out/<tag>/lib` (Windows: `onnxruntime.dll`; Linux: `libonnxruntime.so.1`), where `run` looks first. With nothing fetched, it falls back to the `onnxruntime` wheel of the Python interpreter on `VIRTUAL_ENV`, `CONDA_PREFIX` or `PATH`; with neither it prints a warning and the install carries no runtime.
+- **Switching it off**: do not run `fetch-ort`, and do not have `onnxruntime` installed in the interpreters above. `out/latest/bin/camel` then runs as before.
+
 ## Interaction with the CMake cache
 
 Booleans are cached. If `CAMEL_ENABLE_PYTHON` was turned off, re-enable it by:
