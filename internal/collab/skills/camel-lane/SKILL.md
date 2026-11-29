@@ -760,6 +760,18 @@ git checkout HEAD -- <那一个文件>          # 恢复，git status --porcelai
   **在同一次调用里**发（见本节 `-FetchFile` 那条）。
 ```
 
+## 11⅞¾. 五处"看起来像绿、像红、或像跑过，其实都不是"的读数（2026-11-29）
+
+同一天里撞到五处。共同点不是"读数坏了"，而是**判据借错了对象**：看的是 exit code、是目标行、是 `fail:`、是一个带 `dirty` 的数。一行一条，出处都能核。
+
+| 形状 | 它读起来像 | 规矩 | 出处 |
+| --- | --- | --- | --- |
+| **没给目标的整层**（`-Tier all` 单独给） | `RUN_EXIT=0` + `<lane> exit 0`，没有 `[PLAN]`、没有 `[SUMMARY]`，`TREE_STATE`/`[load]` 照旧 | 整层读数必须同时给"层"与"目标"；**看 `[SUMMARY] total:` 在不在，不看 exit code** | `camel-remote.ps1:2346`（`-Tier` 只拼进计划命令）、`:2415`（没有计划时 `$planMarker` 是 `:`）；实例见 §11⅞ `:753` |
+| **简写目标被目标行报成不存在**（`-Plan smoke`、`-Plan feat/tools`） | 开头一行 `plan target: … names nothing in this tree (no such file or directory), so the runner will refuse it` | **写全路径**（`test/plans/smoke`、`test/plans/feat/tools`）；**"names nothing" 不是"没跑"的证据** | 包装器按树根拼（`camel-remote-targets.ps1:45`），运行器另有简写表与 `feat/` 回退（`test/runner.mjs:33`、`:86-93`）；实测那行之后照样跑：`[SUMMARY] total: 10, pass: 10` 与 `total: 2916` |
+| **断言钉是 `^…$` 锚定** | `found 0`，像"读数变了" | 改断言先把**整行**抄全（含尾段 `inside=[…]`），每个列表的长度逐项 `<>`；**先看锚点** | `transforms.plan.toml:1197-1198`；实测：2 项找不到、3 项但不带 `inside` 仍 `found 0`，整行 3/3/14 才命中 |
+| **`dirty: N files` 的读数** | 数字齐全，像能进判词 | `dirty` 非 0 只算"半跑"，**不进判词**；换干净树复跑再报 | `[provenance] tip (dirty: 1 files)`（`transforms` 计划 2026-11-29 15:40 那次）；本文件 `:614` 那条 |
+| **跳过的用例** | `fail: 0`，像全绿 | 跳过既不算过也不算红；**那个面这次没有读数**，要单独点名跑 | `docs/test-plans.md:1860`；`[SUMMARY] … skip: 20`（`-Plan feat/tools,feat/compile` 那次）、`check=gpu-plans … skip=124` |
+
 ## 11⅞½. 生成物的"保鲜"：`coverage-table` 这一类不是验收项，是登记项（2026-11-29）
 
 `test/selection/coverage-table.json` 把**全树的文件清单**写进自己的 `inputs.files` 摘要、把每行 `files` 计数写进表身。
