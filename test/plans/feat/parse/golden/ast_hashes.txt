@@ -586,7 +586,7 @@ b9b23c3234979dee ok src/stdlib/rulesets/int8.cml
 f2c1344d004665aa ok src/stdlib/rulesets/jvp.cml
 8375a530eff268c4 ok src/stdlib/rulesets/probe_batch.cml
 7a11798394cc6e2c ok src/stdlib/rulesets/probe_missing.cml
-f8337bfce2eda6ff ok src/stdlib/rulesets/transpose.cml
+9b0044b70f2d5fc8 ok src/stdlib/rulesets/transpose.cml
 aa0941df5af401ba ok src/stdlib/rulesets/vmap.cml
 0c368faaef090af5 no src/stdlib/tensor/signatures/tensor.cml
 aa2ab77afb6218d5 ok src/stdlib/tiles/signatures/tiles.cml
