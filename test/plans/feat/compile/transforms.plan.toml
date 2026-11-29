@@ -2205,21 +2205,45 @@ timeout_ms = 8000
 
 [[tests]]
 name = "transforms.with_grad_from_the_library"
-desc = "The criterion with an object: `stdlib/vjp.cml#with_grad` against the engine's `with_grad`, on the four groups of `grad_first_with_parameter.cml` (`gx/vg`, `pg/pvg`, `wg/wvg`, `sk/sx`), one line per group. The library's name is gone by the rule : a placeholder whose body has not been written is not a name a library keeps, so `stdlib/vjp.cml` exports `vjp` and the one-parameter `grad` and no `with_grad`, until it is written as the composition design principles 9.9 asks for. The case therefore does not compile -- it stops at `import { with_grad } from vjp` -- and this entry is marked `known_fail` for that removal, not for a wall of the composition. The four groups and the engine's four answers stay written because they are the numbers the composition owes, and the pin below is the state the composition replaces: the day the body and its declaration (`FirstOf<WithOf<F>>`, `stdlib/types.cml`) are written, the four `library=` fields carry tuples, this entry goes red on the pin, and the case and the mark turn over together. The four groups are not re-spelled on the engine's transform: `grad_first_with_parameter.macro.nvm` and `grad_first_with_parameter.runtime.nvm` already pin those same four answers as numbers, so an engine-only copy here would measure a second time what those two entries hold, and would hide the library's absence rather than record it. `with_grad_composition_meets_the_split_wall` stays as it is: it pins the cut's own wall through `vjp`, which is a different object and still stands."
+desc = "The library's `with_grad` (`stdlib/vjp.cml`) against the engine's, on the four groups of `grad_first_with_parameter.cml` (`gx/vg`, `pg/pvg`, `wg/wvg`, `sk/sx`): a scalar `with` weight, a struct weight, a tensor weight, and two `with` values of which the second stays constant. Each line prints the engine's `(value, gradient)`, the library's, and the last line says the four pairs are the same, member by member. The answer is `(value, gradient)` in the engine's order and type (`ValueAndGradient<F>`, `stdlib/types.cml`, the one place it is written), so a program switches `import { with_grad } from autodiff` to `from vjp` and changes nothing else."
 kind = "behavior"
 case = "../../../cases/compile/transforms/with_grad_from_the_library.cml"
-args = ["${case}", "std::nvm"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
-expect_stdout = "gx/vg  engine=(9.0, 3.0) library=RuntimeError\npg/pvg engine=(11.0, { a: 4.0, b: 1.0 }) library=RuntimeError\nwg/wvg engine=(32.0, [4.0, 5.0, 6.0]) library=RuntimeError\nsk/sx  engine=6.0 4.0 library=RuntimeError\nwhy=This name refuses because the body behind it has not been written: it is a placeholder in this library file, not a limit of the composition. `with_grad` is `vjp` of a lambda that moves the weight onto an ordinary parameter, and that composition carries a weight direction today -- `weighted` at a weight of 3.0 answers the gradient 3.0 through it, which is the engine answer. What is missing is the pair body and the declaration it answers with (`FirstOf<WithOf<F>>`, `stdlib/types.cml`). Until they are written, read the gradient of a first `with` parameter with `grad(f)<w>(...)` from the autodiff module, and the derivatives of the ordinary parameters with `vjp(f)`.\n"
-expect_output_not_contains = ["Warning", "[Error]", "library=(0.0", "library=(9.0, 0.0"]
+expect_stdout_exact = "gx/vg  engine=(9.0, 3.0) library=(9.0, 3.0)\npg/pvg engine=(11.0, { a: 4.0, b: 1.0 }) library=(11.0, { a: 4.0, b: 1.0 })\nwg/wvg engine=(32.0, [4.0, 5.0, 6.0]) library=(32.0, [4.0, 5.0, 6.0])\nsk/sx  engine=(12.0, 6.0) library=(12.0, 6.0)\nsame   true true true true\n"
+expect_output_not_contains = ["Warning", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 8000
-known_fail = true
-known_fail_owner = "`with_grad` as the composition of `FirstOf`/`WithOf` in `stdlib/vjp.cml` (the library's leg of a differentiation)"
-known_fail_msg = "Reference 'with_grad' is declared as imported but is not exported by its module."
-known_fail_ends_when = { passes = "transforms.with_grad_from_the_library" }
-known_fail_reason = "库层 `with_grad` 按裁定 `080778522` 删除，等它作为组合写出来：`stdlib/vjp.cml` 不再导出这个名字，所以用例停在 `import { with_grad } from vjp`，不是停在组合的某道墙上。"
-known_fail_note = "The mark is the removal, not a wall: the placeholder was deleted with its `fail` sentence and its doc, so there is no name for the case to call and nothing to rewrite the library's leg onto. The four groups, the engine's four answers and the pin stay as the object the composition will answer; `grad_first_with_parameter.cml`'s two entries already pin the engine's numbers, which is why this entry is not duplicated as an engine-only case. Waits on `stdlib/vjp.cml` gaining `with_grad` as the composition (`vjp` of the signature reinterpretation `first_with_as_param`, which moves the weight onto an ordinary parameter, with the seed 1 read off the pullback) with the declaration `FirstOf<WithOf<F>>` beside it."
+timeout_ms = 60000
+
+[[tests]]
+name = "transforms.with_grad_library_matches_engine"
+desc = "The library's `with_grad` against the engine's and against a central finite difference, on each shape of program the library covers: straight-line scalars, a call, both arms of a branch on the weight, a fixed-count loop, a function after `opt::cse` (compared with the same function before it), and a tensor weight at a non-uniform point (`w = [1, 2, 3]`, `x = [4, 5, 6]`, gradient `2*w*x = [8, 20, 36]`, each component against its own finite difference). A finite difference is computed from values alone, so it fails when engine and library are wrong in the same way. A branch in a function that has a second port (an ordinary parameter, or a second `with` value read in an arm) is not built by the library's cut yet (`arm-tangents`) and is not in the case."
+kind = "behavior"
+case = "../../../cases/compile/transforms/with_grad_library_matches_engine.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "line   engine=(21.0, 6.0) library=(21.0, 6.0)\nline   same=true fd=true\ncall   engine=(18.0, 12.0) library=(18.0, 12.0)\ncall   same=true fd=true\nthen   engine=(8.0, 12.0) library=(8.0, 12.0)\nthen   same=true fd=true\nelse   engine=(-6.0, 3.0) library=(-6.0, 3.0)\nelse   same=true fd=true\nloop   engine=(90.0, 60.0) library=(90.0, 60.0)\nloop   same=true fd=true\ncse    engine=(21.0, 6.0) library=(21.0, 6.0)\ncse    same=true plain=true\ntensor engine=(78.0, [8.0, 20.0, 36.0]) library=(78.0, [8.0, 20.0, 36.0])\ntensor same=true fd=true\n"
+expect_output_not_contains = ["Warning", "[Error]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000
+
+[[tests]]
+name = "transforms.with_grad_case_study"
+desc = "`examples/case-study/train.cml` with the step reading its gradient from the library's `with_grad` pair: at the zero weight and at `[[0.5], [-0.25]]` the engine's and the library's `(loss, gradient)` agree and the gradient matches a central finite difference of the loss in each of the weight's two entries (the gradients are `[[-4.5], [-1.5]]` and `[[-3.375], [-1.125]]`, different in every entry); the pair's value is the program's `loss before`, 3.75; and 200 steps trained through it end at the program's own weights."
+kind = "behavior"
+case = "../../../cases/compile/transforms/with_grad_case_study.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "start  value engine=3.75 library=3.75\nstart  gradient [[-4.5], [-1.5]] [[-4.5], [-1.5]]\nmoved  value engine=2.109375 library=2.109375\nmoved  gradient [[-3.375], [-1.125]] [[-3.375], [-1.125]]\nstart  same=true fd=true\nmoved  same=true fd=true\nloss before: 3.7500\nloss after:  0.0000\n[[1.9999925], [-0.99998784]]\n"
+expect_output_not_contains = ["Warning", "[Error]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000
 
 [[tests]]
 name = "transforms.jvp_lifts_a_call_through_a_value"

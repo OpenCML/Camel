@@ -4,6 +4,8 @@ cef6e3034fbf7a40 ok test/cases/compile/ref/atomic_fetch_add.cml
 afa8828f7428b534 ok test/cases/compile/ref/atomic_update_is_two_accesses.cml
 9d7b3e8ee2b8b40e ok test/cases/compile/ref/err_compare_and_set_array.cml
 37a6828e7de9ec40 ok test/cases/compile/ref/err_compare_and_set_struct.cml
+b739119632ccc4db ok test/cases/compile/transforms/with_grad_case_study.cml
+139473aa7bad1e5b ok test/cases/compile/transforms/with_grad_library_matches_engine.cml
 3b2cb17f342fdabc ok test/cases/parse/repeated_type_marks.cml
 42891e176f9877f8 ok test/cases/parse/constructs/comprehensions.cml
 dbe4dadb3e89cf97 ok test/cases/parse/constructs/constas.cml
@@ -575,9 +577,9 @@ e5334eb76ce03465 ok src/stdlib/tiles.cml
 facd1562ced5e6f9 ok src/stdlib/time.cml
 55a69df7d58bcf54 ok src/stdlib/transforms.cml
 52dc2227a3c3668e ok src/stdlib/tree.cml
-1e7037d394c0e082 ok src/stdlib/types.cml
-2084aa444b22675b ok src/stdlib/vjp.cml
-a2ca595975c02dee ok src/stdlib/autodiff/signatures/autodiff.cml
+97cd75ab278a571b ok src/stdlib/types.cml
+347d68b35d3e9a68 ok src/stdlib/vjp.cml
+3116b9ef88ee0a7c ok src/stdlib/autodiff/signatures/autodiff.cml
 6ae5ad8be3ee4eec ok src/stdlib/ckpt/signatures/ckpt.cml
 c219592077b5b712 no src/stdlib/nn/signatures/nn.cml
 b9b23c3234979dee ok src/stdlib/rulesets/int8.cml
@@ -2198,7 +2200,7 @@ cc43a6a1b9463fe1 ok test/cases/compile/transforms/vmap_whole_argmax.cml
 c4d64025e5f917f1 ok test/cases/compile/transforms/vmap_whole_reduction.cml
 148455d106c8d4c7 ok test/cases/compile/transforms/where_gradient_both_legs.cml
 7ad921d1f58068de ok test/cases/compile/transforms/with_grad_composition_meets_the_split_wall.cml
-3765c0e709557d70 ok test/cases/compile/transforms/with_grad_from_the_library.cml
+029cdadf06aa1b85 ok test/cases/compile/transforms/with_grad_from_the_library.cml
 ccf309385ee64f25 ok test/cases/compile/transforms/with_value_call_is_not_lifted.cml
 9649bec449f1a803 ok test/cases/compile/transforms/law_answer_shape/transpose_refuses_a_law_that_answers_the_wrong_shape.cml
 fc3b7b65100876ba ok test/cases/compile/transforms/law_answer_shape/rulesets/transpose.cml
@@ -3139,7 +3141,7 @@ f863d92c2f1323ff ok test/cases/modules/autodiff/grad_unexpanded_specialize.cml
 768de4a398642679 ok test/cases/modules/autodiff/has_aux_engine.cml
 ba64df52a5739562 ok test/cases/modules/autodiff/has_aux_engine_plain.cml
 af6171261d3b4b94 ok test/cases/modules/autodiff/has_aux_library.cml
-94f98b09cad2929e ok test/cases/modules/autodiff/has_aux_library_composition.cml
+9fa1563747749abe ok test/cases/modules/autodiff/has_aux_library_composition.cml
 e717636a9895602d ok test/cases/modules/autodiff/has_aux_library_plain.cml
 7a702677918846cc ok test/cases/modules/autodiff/has_aux_refused_shapes.cml
 38122ecb7d3b3d79 ok test/cases/modules/autodiff/has_aux_vjp_named.cml
