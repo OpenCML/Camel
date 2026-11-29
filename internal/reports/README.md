@@ -5,12 +5,13 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：324 页（`<日期>-<主题>.cn.md`）
+## 索引：325 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
 | 2026-11-29 | [`2026-11-29-a-finished-work-overtaken-by-a-ruling.cn`](2026-11-29-a-finished-work-overtaken-by-a-ruling.cn.md) — 一件做完了却没交回的活：在落后 149 笔之后，它的前提被尖端的一条书面判词推翻了 |
 | 2026-11-29 | [`2026-11-29-a-number-where-the-content-is.cn`](2026-11-29-a-number-where-the-content-is.cn.md) — 一个数站在内容的位置上：`test/tools/` 下比较类量具的编号键普查 |
+| 2026-11-29 | [`2026-11-29-a-test-moved-out-of-the-fast-layer-takes-its-red.cn`](2026-11-29-a-test-moved-out-of-the-fast-layer-takes-its-red.cn.md) — 移出快层必须点名它带走的红：`tools.member_init.sweep` 在两层之间消失了 |
 | 2026-11-29 | [`2026-11-29-a-training-step-cannot-be-dumped.cn`](2026-11-29-a-training-step-cannot-be-dumped.cn.md) — 训练步导出的图今天无法被观察 |
 | 2026-11-29 | [`2026-11-29-a-value-read-once-then-frozen.cn`](2026-11-29-a-value-read-once-then-frozen.cn.md) — 一个值被读一次就固化：pass 构造函数里写全局，还剩 0 处 |
 | 2026-11-29 | [`2026-11-29-absolute-counter-pins-audit.cn`](2026-11-29-absolute-counter-pins-audit.cn.md) — 绝对计数器 pin 审计：三根里 6 类，未豁免的还剩 4 处 |
