@@ -89,12 +89,21 @@
   `floatgate.f32_loop_state_cotangent_port` **不在本页**：它们今天停在另一堵墙
   （`TRANSPOSE … state=N no-state-port`），修好那一行之后才轮到本问。
 
-## 6. 本页不动的旧钉
+## 6. 本页不动的旧钉：位置与形状
 
-派工单说该用例自己还有一条与本题无关的旧钉（`2+2` vs 实体 `4+3`），**按裁定不动**。
-我在树里 `git grep '2 + 2\|4 + 3' test/cases/compile/transforms` 只命中
-`transpose_call.cml:5-6`（`f(1.0) = 2 + 2 = 4`）与两份矩阵用例的 `1*2 + 2*3 + 3*4`，
-**没能把 `4+3` 定位到本用例**——若指的是别的文件，请指一下；无论在哪，本页不碰它。
+派工单说的那条旧钉在 **`test/plans/feat/compile/transforms.plan.toml:1152-1153`** —— 是本用例
+`verify_script` 里的两条 `ESCAPE` `pin(...)` 行，逐字写死：
+
+```
+const port = pin(stderr, 'ESCAPE target=<> from=<> kindOfFrom=11 kindOfTarget=1 typeOfTarget=float norm=[<>,<>,] with=[<>,<>,]')
+const oper = pin(stderr, 'ESCAPE target=<> from=<> kindOfFrom=11 kindOfTarget=11 typeOfTarget=float norm=[<>,<>,] with=[<>,<>,]')
+```
+
+即 `norm` 两个位置 + `with` 两个位置（**2+2**）；而实体机器环是 `norm=[7,8,0,0,]`（**4 项**）+ `with` **3 项**。
+这条钉**按裁定不动**：它不是缺陷，也不是本页要问的事，它是**下一笔 repin 的依据**。
+我先前没定位到它，是因为按「`2+2` vs `4+3`」搜数字，而钉里写的是 `<>` 占位符而不是数；
+`git grep -n 'norm=\[<>,<>,' test/plans/feat/compile/transforms.plan.toml` 命中 `:1152`、`:1153`
+（另有 `:1054`、`:1091` 两处同形，属别的条目）。
 
 ---
 
@@ -155,9 +164,13 @@ One case: `transpose_loop_escape.two_values_of_two_kinds` (nvm). The rest of the
 `floatgate.f32_loop_state_cotangent_port`) is **not** in scope: they stop earlier, at
 `TRANSPOSE … state=N no-state-port`, and this question only arises once that wall is gone.
 
-## 6. An older pin this page does not touch
+## 6. An older pin this page does not touch: where it is
 
-The dispatch records an unrelated older pin on this case (`2+2` against the entity's `4+3`) that stays as
-ruled. `git grep '2 + 2\|4 + 3' test/cases/compile/transforms` in this tree hits only
-`transpose_call.cml:5-6` and the two matrix cases (`1*2 + 2*3 + 3*4`), so I could not place `4+3` on
-this case; if it lives elsewhere, say where — the page does not touch it either way.
+The pin lives at **`test/plans/feat/compile/transforms.plan.toml:1152-1153`**: the two `ESCAPE` `pin(...)`
+lines of this case's `verify_script`, written with `norm=[<>,<>,]` and `with=[<>,<>,]` — two positions
+each (**2+2**) — while the machine loop the case runs has `norm=[7,8,0,0,]` (**4 entries**) and three
+`with` entries. By the ruling the pin **stays**: it is not a defect and not this page's question; it is
+the **evidence the next repin is made from**. I missed it earlier because I searched for the digits
+(`2+2` / `4+3`) while the pin writes `< >` placeholders;
+`git grep -n 'norm=\[<>,<>,' test/plans/feat/compile/transforms.plan.toml` hits `:1152` and `:1153`
+(with `:1054` and `:1091` the same shape, other entries).
