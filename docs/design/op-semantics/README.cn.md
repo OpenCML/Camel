@@ -121,7 +121,7 @@ IC 稿（2026-10-15，`wzj-dev`）是一份**拟议的目标架构**：计算图
 
 第 7 节的契约对核心自己的 CPU 实现同样成立。以下是写本稿时顺带查到的，列为核心一侧的审计项（6.9）：
 
-- **GEMM 打开了收缩。** 全项目以 `-ffp-contract=off` 编译，但张量的 GEMM 与一元运算单元"opt back in"：`gemm_generic.cpp`、`unary_generic.cpp` 用 `-ffp-contract=on`，AVX2/AVX-512 单元用 `-mfma -ffp-contract=on`；注释说没有 FMA 的 x86-64 上通用单元"rounds twice"【读码：`CMakeLists.txt:48-54`、`lib/tensor/CMakeLists.txt:37-52`】。也就是说**今天 CPU 的 `matmul` 在不同的处理器上已经可能不逐位相同**。GEMM 是 Goto 式分块（KC 深度的块）【读码：`lib/tensor/kernels/gemm_blocked.inl#matmul`】；每个输出元素沿 k 的累加次序是否严格递增、块与块之间是否从零开始再相加【未查】。
+- **GEMM 打开了收缩。** 全项目以 `-ffp-contract=off` 编译，但张量的 GEMM 与一元运算单元"opt back in"：`gemm_generic.cpp`、`unary_generic.cpp` 用 `-ffp-contract=on`，AVX2/AVX-512 单元用 `-mfma -ffp-contract=on`；注释说没有 FMA 的 x86-64 上通用单元"rounds twice"【读码：`CMakeLists.txt:48-54`、`lib/tensor/CMakeLists.txt`（`6bf31d1f` 时如此；今日该文件在 `src/stdlib/tensor/CMakeLists.txt`，其正文说收缩在全项目关闭，本条据此需复核）】。也就是说**今天 CPU 的 `matmul` 在不同的处理器上已经可能不逐位相同**。GEMM 是 Goto 式分块（KC 深度的块）【读码：`lib/tensor/kernels/gemm_blocked.inl#matmul`】；每个输出元素沿 k 的累加次序是否严格递增、块与块之间是否从零开始再相加【未查】。
 - **`exp` 是自写的多项式**："few ulp over the normal float range"，"NaN inputs are not propagated faithfully"【读码：`lib/tensor/kernels/vmath.h#exp`】；`tanh`、`sigmoid`、`gelu` 由它导出，误差是绝对误差约 1e-7，不是 ulp。
 - **`max`/`min` 的特殊值规则是位置相关的**【实测，附录 A.1】：逐元素 `maximum(a, b)` 有 NaN 时返回 `a`、±0 平局时返回 `a`，所以 `maximum(a, b)` 与 `maximum(b, a)` 不同；`max(x, 0)` 只在**第一个元素**是 NaN 时得 NaN（`[1, NaN, 3]` 得 3，`[NaN, 1, 3]` 得 NaN），`[0, −0]` 得 0、`[−0, 0]` 得 −0。实现是 `std::max(a, b)` 与 `v > best`【读码：`lib/tensor/kernels/elementwise.cpp#applyBinary`、`reduce.cpp#max`】。
 - **`relu(NaN) = 0`、`relu(−0) = +0`**【实测】；实现是 `x > 0.0f ? x : 0.0f`【读码：`lib/tensor/kernels/unary_loops.inl` 的 `Relu` 分支】。**Tiles 的 `relu` 走 `Maximum(a, 0)`，NaN 规范化为 qNaN，−0 取 +0**【读码：`lib/tiles/src/scalar_expr.cpp#ScalarExpr`】。两者在逐位相同的契约下不能并存（Q6）。
@@ -1450,4 +1450,4 @@ tensor(     -0., dtype=float32)                                    max([-0, 0])
 
 同一通道里 `let zero = 0.0; let nan = zero / zero` 报 `RuntimeDiag::DivisionByZero`（标量浮点除以零是故障）。Camel 源码里没有 `nan` 这个名字（`UnresolvedReference`）。
 
-**A.2 读码的位置**：本稿引用的文件与行号都以 `6bf31d1f` 为准；Tiles 的源码在 `lib/tiles/src/`，CPU 内核在 `lib/tensor/kernels/`，编译选项在 `CMakeLists.txt:48-54` 与 `lib/tensor/CMakeLists.txt:37-52`。GPU 上的行为本稿没有运行（核心的容器里没有 GPU），凡涉及 CUDA 的都是【读码】或【未查】。
+**A.2 读码的位置**：本稿引用的文件与行号都以 `6bf31d1f` 为准；Tiles 的源码在 `lib/tiles/src/`，CPU 内核在 `lib/tensor/kernels/`，编译选项在 `CMakeLists.txt:48-54` 与 `lib/tensor/CMakeLists.txt:37-52`（`6bf31d1f` 时的路径与行号；今日该文件在 `src/stdlib/tensor/CMakeLists.txt`）。GPU 上的行为本稿没有运行（核心的容器里没有 GPU），凡涉及 CUDA 的都是【读码】或【未查】。
