@@ -5580,12 +5580,13 @@ accessors below.
 #### `kind`
 
 ```camel
-kind: (j: Json) => string
+kind: (j: Json) => string panic
 ```
 
 The kind of a Json: 'null', 'bool', 'int', 'float', 'string', 'array' or 'object'.
 
 - Pure.
+- Failure: fault `InvalidArgument` when the Json holds no document (the slot of a `Json!` that failed).
 - Example: `decode('[1]') -> kind !! ''` gives `'array'`
 
 #### `is_null`
@@ -5733,8 +5734,8 @@ fields in the order of its type, so the same value gives the same text.
 #### `decode_as`
 
 ```camel
-decode_as: (source: string) => T! when has_json_form::<T>()
-decode_as: (source: Json) => T! when has_json_form::<T>()
+decode_as: (source: string) => T! panic when has_json_form::<T>()
+decode_as: (source: Json) => T! panic when has_json_form::<T>()
 ```
 
 The value a JSON text (or a Json decoded before) describes, decoded to the type T. A part of
@@ -5743,6 +5744,7 @@ where the result goes (`let cfg: Config! = text->decode_as`).
 
 - Pure.
 - Failure: error value `JsonTypeError` when the text is JSON of another type (the message gives the path of the mismatch); error value `JsonParseError` when the text is not JSON; error value `JsonTooDeep` when the document nests deeper than the limit.
+- Failure: fault `InvalidArgument` when the Json it is given holds no document (the slot of a `Json!` that failed).
 - Example: `decode_as::<Map<string, int>>('{"a": 1}')` gives `{a: 1}`
 
 <a id="hash"></a>

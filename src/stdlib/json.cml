@@ -53,8 +53,10 @@ export func decode(text: string) => Json!
 
 /// The kind of a Json: 'null', 'bool', 'int', 'float', 'string', 'array' or 'object'.
 /// @pure
+/// @fails fault `InvalidArgument` when the Json holds no document (the slot of a `Json!` that failed)
 /// @example decode('[1]') -> kind !! ''    // 'array'
-export func kind(j: Json) => string
+#op('json:kind')
+export func kind(j: Json) => string panic
 
 /// Whether a Json is the JSON null.
 /// @example decode('null') -> is_null !! false    // true
@@ -155,6 +157,8 @@ export func encode::<T>(value: T) => string panic when has_json_form::<T>()
 /// where the result goes (`let cfg: Config! = text->decode_as`).
 /// @pure
 /// @fails error value `JsonTypeError` when the text is JSON of another type (the message gives the path of the mismatch); error value `JsonParseError` when the text is not JSON; error value `JsonTooDeep` when the document nests deeper than the limit
+/// @fails fault `InvalidArgument` when the Json it is given holds no document (the slot of a `Json!` that failed)
 /// @example decode_as::<Map<string, int>>('{"a": 1}')    // {a: 1}
-export func decode_as::<T>(source: string) => T! when has_json_form::<T>()
-export func decode_as::<T>(source: Json) => T! when has_json_form::<T>()
+#op('json:decode_as')
+export func decode_as::<T>(source: string) => T! when has_json_form::<T>() panic
+export func decode_as::<T>(source: Json) => T! when has_json_form::<T>() panic
