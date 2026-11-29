@@ -1,0 +1,113 @@
+# 收集式 LOOP 的配方：把一次「推导式冲突」的回落写成可交付的步骤
+
+**类型**：实现配方（不改语义，只记录第二笔要动的 API、顺序与两个已知的坑）。枝
+`lane/process-trace-field-domain @ 209b19b480`（基 `2a0696d8ac`）。第一笔（kernel 判定）已落、构建
+`BUILD_EXIT=0`；本页是第二笔施工前的地图，**判据一条都还没验**。
+
+**结论（一句）**：**回落不是把 EACH 节点换一种画法，而是「扔掉一次草稿、按收集的形状另造一个
+LOOP」**——扔的部分（`eraseNode` + `retireRegion`）与造的部分（端口、初值、append、区结果、
+`attachLoopParts`）各有现成的 API，但**没有任何一条 API 允许把 `EachBody` 区改成 `LoopBody`
+区**（`setRegionKind` 全树 0 命中），所以旧区只能标 `Dead`、新区另起。
+
+## 0 判定与施工的分界
+
+- **判定**（第一笔，已落）：`roundsConflictWithItself(AccessMode)` 一行是判据；kernel 的
+  `roundsConflict(program, graph, owner)` 供提交期使用；编译侧在建图期拿 `footprintOf` +
+  `resourceKeysOf` 取同一批访问、调**同一个** `roundConflictsWithItself`。
+- **施工**（第二笔）：`visitEachNode` 建完两臂后（`builder_control.cpp:2987` 之后、`addRegionEachNode`
+  之前）取一次判定，冲突则走本页的步骤。
+
+## 1 判定落在哪一行（编译侧取访问的形状）
+
+`resources.cpp` 的 kernel 函数吃的是冻结图；编译侧手里只有 draft，**没有 `GCGraph`**。所以编译侧不调
+`roundsConflict`，而是自己 supply 访问：
+
+- 遍历 `[first, draft.nodeSlotCount())`，`first = min(体臂 firstNode, 条件臂 firstNode)`（**绝不能取 0**：
+  0 会把整张图扫进来，一切皆冲突）；
+- 每个节点 `footprintOf(currGraph_.get(), id, &valueKeys)`：`nullopt` ⇒ **算冲突**（不可放置）；
+  `ResourceKeys::unnamed` ⇒ **算冲突**（`anyOf`，保守，不报错）；
+- 每个 `ResourceKey`：`roundConflictsWithItself(key.mode)`。
+
+实测（`--comprehension each`，nvm，探针挂在 2988 处）：
+`[inc(x) for x in [1,2,3]]` ⇒ `writes=0`（保 EACH）；`[shout(x) for x in [7]]` ⇒
+`[25:kind10:aconsole:1]`（Func 节点上的非读访问，**判得出**）；`[bump(v) …]` ⇒ `writes=0`
+（写外层 `var` 是数据边，不是资源访问，**看不出来**——归 W6）。
+
+## 2 扔的部分（顺序不能换）
+
+```cpp
+auto &draft = currGraph_->transaction().edit();
+for (draft_node_ref_t id : made) {                 // made = 判定时收集的区间内节点
+    if (draft.containsNode(id)) draft.eraseNode(id);   // 先扔节点：它们还指着旧区
+}
+draft.retireRegion(condPart->region);              // 条件区先，体区后（内外关系）
+draft.retireRegion(bodyPart->region);              // 下标 kind 变 Dead、残留节点交给外区
+```
+
+- `retireRegion(id, keepRegion=false)`（`draft.h:1217`）：**结束这个区**并把仍在其中的节点交给外区。
+  两个旧区一个都不能省：条件区和体区是**两个**区（`visitEachNode` 分别 `setRegionOwner(…, 0)` 与
+  `(…, 1)`）。
+- 先 `eraseNode` 再 `retireRegion`：`eraseNode` 会重新挂接区（`draft.h:352,885,1033`），顺序反了会留下
+  指向已结束区的节点。
+- **断言只写能拿到的事实**：`旧区 kind == Dead`、`新区 kind == LoopBody`、旧区节点不再被引用。
+  **不要**断言 `nodeSlotCount` 回到标记值、**不要**断言区 id 连续（`rollbackTo` 不回收区 id、
+  `nextBodyId_` 也不回收，断言它会把正确实现判错）。
+
+## 3 造的部分（收集式 LOOP 的最小形状）
+
+1. **值类型**：`Type *valueType = ArrayType::create(resultType)`（`resultType` = `bodyPart->exitType()`，
+   与 EACH 的值同一类型）。
+2. **初值**（空数组的形状照 `loop_driver.h:183` 的 `::Array::create(space, arrayType, 0)`，
+   数组类型就是第 1 步的 `valueType`）：
+   ```cpp
+   const slot_t empty = camel::core::rtdata::toSlot(
+       ::Array::create(camel::core::mm::autoSpace(), tt::as_ptr<ArrayType>(valueType), 0));
+   node_handle_t initial = currGraph_->view().ref(
+       currGraph_->edit().materializeStaticValue(empty, valueType));
+   ```
+   （写静态值是 **edit**，读回节点是 **view**，两步分开是 `:2840` 的注释说的。）
+3. **节点**：`node_handle_t loopNode = currGraph_->addRegionLoopNode(camel::core::LoopKind::For, valueType);`
+   （`LoopKind::For` 有 iterable、无条件：`loopHasIterable(kind) == (kind != While)`、
+   `loopHasCondition(kind) == (kind != For)`，`loop_kind.h:26-35`。）
+4. **体臂**：`buildArm(gct->eachBody(), {}, GCRegionKind::LoopBody, declare)`，`declare` 里按**固定顺序**
+   声明两个端口 `[元素 (elementType, gct->eachElementName()), 状态 (valueType, "$out")]`
+   （`declarePorts(part, withElement=true, …)` 的约定：`[element, state…]`，`builder_control.cpp:3604-3628`），
+   用 `setRegionPorts` + `setRegionParams(FunctionTypeFactory: addNormArg×2, setExitType(Void))`。
+5. **轮的下一个状态**（append）：
+   ```cpp
+   node_handle_t appended = currGraph_->addOperNode(appendArrayOper(), valueType);
+   linkNodes(LinkType::Norm, statePort, appended);   // norm 输入 = 状态端口，且只有它
+   linkNodes(LinkType::With, loopBody->output, appended);  // with 输入 = 这一轮的值
+   draft.setNodeRegion(nodeIdOf(appended), loopBody->region);
+   draft.setRegionResult(loopBody->region, nodeIdOf(appended));   // 区的结果 = append
+   loopBody->output = appended;
+   ```
+   这个形状正是 `collectLoopAppends`（`:4920-5035`）认的形状：**norm 输入 1 个 = 状态端口，
+   with 输入 1 个 = 追加的元素**。`portBase = loopHasIterable(kind) ? 1 : 0`（`:4932`）对 `For` 是 1。
+6. **接线**：`linkNodes(Norm, sequence, loopNode)`（区间空间再补两个界），`linkNodes(Norm, initial, loopNode)`，
+   然后 `attachLoopParts(loopNode, loopBody, nullptr, gct)`（`:2801-2823`：With 输入 = 各区结果 + 计数端口，
+   设 owner/index/区结果，挂语句）。
+7. **交值**：`node_handle_t value = attachVisibleLoopState(loopNode, {valueType}, 0, gct);`
+   （单状态时它的值就是它自己；多状态才拼 FILL），`LEAVE("LOOP")`，`return value;`。
+
+## 4 两个坑
+
+**坑一：匿名 namespace 的链接错。** `resources.cpp` 的匿名 namespace 从 `:1834` 开到 `:2406`；第一笔
+第一版把两个函数写在它**里面** ⇒ 内部链接 ⇒ `libcamel.so: undefined reference to
+camel::runtime::roundConflictsWithItself`，`camel-cli` 与所有 tools 链接失败（编译期一切正常）。
+**新函数一律放 `:2406` 之后**。
+
+**坑二：`markLoopStateInPlace` 读 `loop->loopKind()`。** 它的第三个参数是 GCT 的 loop 节点
+（`GCT::node_ptr_t loop`），而回落的输入是 **EACH 的 GCT 节点**（`gct` 是 `Each`，没有 `loopKind()`）。
+`visitLoopNode:4146` 用它是为了把 `xs->append<v>` 改写成原地追加（design principles 10.5，节省一次拷贝）。
+**决定：第二笔先不做这一步**，理由是它只影响「是否省一次拷贝」，不影响值；**用两条用例判它是否必需**：
+`[shout(x) for x in [7]]`（值同）与 `values.cml`（不冲突者在字节级不变）。若值不同或运行期报出
+所有权问题，再回来补这一步（补法：给 body 臂的状态端口做 `markLoopStateInPlaceOne` 的等价处理，或
+把 append 直接建成 `oper::AppendOwned`）。
+
+## 5 交回时要贴的读数
+
+`git diff --stat`；`inc` 保 EACH 的 `std::gir` 与基尖 `cmp` 的 rc 与字节数；`shout` 那条的
+stdout/exit（与顺序写法逐值同）；`values.cml` 两处（`values` 与 `values.each`）的红绿；
+`opt.each_node`、`feat/linear`、`feat/trans`、`feat/para` 的**逐名红表**（不是总数）；旧区/新区的
+kind 读数（`Dead` / `LoopBody`）。
