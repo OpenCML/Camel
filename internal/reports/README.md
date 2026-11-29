@@ -5,10 +5,11 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：258 页（`<日期>-<主题>.cn.md`）
+## 索引：259 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
+| 2026-11-29 | [`2026-11-29-autodiff-compositions-two-gaps.cn`](2026-11-29-autodiff-compositions-two-gaps.cn.md) — `compositions` 那 4 条红：两个缺口，不是“有意边界” |
 | 2026-11-29 | [`2026-11-29-kind-asked-for-shape-seven-sites.cn`](2026-11-29-kind-asked-for-shape-seven-sites.cn.md) — 只读审计：七处"用种类回答形状的问题"，同族、无读数支持所以不改 |
 | 2026-11-29 | [`2026-11-29-loop-carried-state.cn`](2026-11-29-loop-carried-state.cn.md) — 循环的携带值：`Loop` 交出的不是体写下的那个值 |
 | 2026-11-29 | [`2026-11-29-prl-idle-wake.cn`](2026-11-29-prl-idle-wake.cn.md) — `std::prl` 的空闲停/醒：读数、被否掉的方向、误差棒（交接） |
