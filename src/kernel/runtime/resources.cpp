@@ -2342,7 +2342,7 @@ std::optional<CommitViolation> eachBodyWrite(
         }
         const bool inCondition = one->kind == GCRegionKind::EachCond;
         for (const NodeAccess &access : accesses.accesses) {
-            if (access.mode == AccessMode::Read) {
+            if (!roundConflictsWithItself(access.mode)) {
                 continue;
             }
             return CommitViolation{
@@ -2406,6 +2406,40 @@ uint64_t editOriginOf(
 }
 
 } // namespace
+
+bool roundConflictsWithItself(camel::core::sem::AccessMode mode) {
+    // A read is the same access in every round, and with nothing ordered between the rounds that is
+    // exactly what "may run at once" asks; a write needs an order, and no edge can write one.
+    return mode != camel::core::sem::AccessMode::Read;
+}
+
+bool roundsConflict(const Program &program, const GCGraph &graph, gc_node_ref_t owner) {
+    FootprintWalk walk(program, core::OperatorTable::instance().declarationEpoch());
+    Resolver resolver(program, [&walk](const GCGraph *callee) { return walk.run(callee); });
+    const NodeAccessTable table(graph, resolver);
+    for (gc_node_ref_t ref = 0; ref < graph.nodeCount(); ++ref) {
+        if (graph.node(ref) == nullptr) {
+            continue;
+        }
+        const uint32_t region = judgedRegionOf(graph, graph.nodeRegion(ref));
+        if (region == 0 || region >= graph.regionCount()) {
+            continue;
+        }
+        const GCRegion *one = graph.region(region);
+        if (one == nullptr || one->owner != owner) {
+            continue;
+        }
+        if (one->kind != GCRegionKind::EachBody && one->kind != GCRegionKind::EachCond) {
+            continue;
+        }
+        for (const NodeAccess &access : table.of(ref).accesses) {
+            if (roundConflictsWithItself(access.mode)) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
 
 /// What a graph's own type declares about what it may reach, as one line a reader can compare: the
 /// clause the analysis spells, "nothing" for a clause that covers nothing, and a phrase for a type
