@@ -575,7 +575,7 @@ facd1562ced5e6f9 ok src/stdlib/time.cml
 6ae5ad8be3ee4eec ok src/stdlib/ckpt/signatures/ckpt.cml
 c219592077b5b712 no src/stdlib/nn/signatures/nn.cml
 b9b23c3234979dee ok src/stdlib/rulesets/int8.cml
-efa71176cc5a459c ok src/stdlib/rulesets/jvp.cml
+f2c1344d004665aa ok src/stdlib/rulesets/jvp.cml
 8375a530eff268c4 ok src/stdlib/rulesets/probe_batch.cml
 7a11798394cc6e2c ok src/stdlib/rulesets/probe_missing.cml
 f8337bfce2eda6ff ok src/stdlib/rulesets/transpose.cml
