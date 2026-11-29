@@ -29,7 +29,7 @@
  */
 
 import { flatten, all, any, drop, flat_map, unique } from array
-import { Node, Graph, Draft, NodeKind, Region, RegionKind, graphs_of, graphs, nodes, inputs, with_inputs, value_users, kind, op, op_name, callee, callee_is_self, may_be_recomputed, may_fault, may_be_rearranged, is_anchor, is_written_slot, is_constant, constant_bytes, type_of, type_name, region_of, region_kind, region_parent, permissions, writes_captures, tags, constant, open, replace, erase, eval, commit, abort, inline_call } from graph
+import { Node, Graph, Draft, NodeKind, Region, RegionKind, graphs_of, graphs, nodes, inputs, with_inputs, value_users, users, kind, op, op_name, callee, callee_is_self, may_be_recomputed, may_fault, may_be_rearranged, is_anchor, is_written_slot, is_constant, constant_bytes, type_of, type_name, region_of, region_kind, region_parent, permissions, writes_captures, tags, constant, open, replace, erase, eval, commit, abort, inline_call } from graph
 import { saturate as saturate_rules } from rewrite
 import { algebra as algebra_laws, distribution, simplify } from rules
 import { is_function } from types
@@ -201,13 +201,18 @@ export func cse::<F>(f: F) => F! when is_function::<F>() {
 // ---- dead values ----
 
 // Whether the node computes a value: a constant, an access, a fill, or an operation a pass may
-// arrange anywhere (`may_be_rearranged`: pure *and* unable to fault). A conversion and a copy are
-// operations now (`:op/cast`, `:op/copy`), so they answer in the `NodeKind::Oper` arm. This is
-// `isValueOnly` of the C++, which asks the same entry. The kinds that compute no value (a port, a
-// call, a loop, a gate) answer no: a port is a frame's edge, not a value written in the graph.
+// arrange anywhere (`may_be_rearranged`: pure *and* unable to fault) **and** may compute ahead of
+// time (`may_be_recomputed`). The two are not one question: a call whose result may not be
+// recomputed must run where the program wrote it even when it is pure and cannot fault, and
+// dropping it drops that running -- `may_be_rearranged` answers "elsewhere would do as well", not
+// "it need not run". A conversion and a copy are operations now (`:op/cast`, `:op/copy`), so they
+// answer in the `NodeKind::Oper` arm; an access and a fill have no operator, so they ask only the
+// first. This is `isValueOnly` of the C++, which asks the same two entries. The kinds that compute
+// no value (a port, a call, a loop, a gate) answer no: a port is a frame's edge, not a value
+// written in the graph.
 func value_only(n: Node) => bool {
     let k = kind(n)
-    return ((k == NodeKind::Accs || k == NodeKind::Fill || k == NodeKind::Oper) && may_be_rearranged(n)) || (k == NodeKind::Data && is_constant(n))
+    return (k == NodeKind::Oper && may_be_rearranged(n) && may_be_recomputed(n)) || ((k == NodeKind::Accs || k == NodeKind::Fill) && may_be_rearranged(n)) || (k == NodeKind::Data && is_constant(n))
 }
 
 // Whether the node reads a computation that may fault, and is the only node that reads it. Removing
@@ -225,8 +230,15 @@ func last_read_of_a_fault(n: Node) => bool {
     }>
 }
 
-// Whether the node computes a value no node reads. A node that anchors its graph is not one: a
-// transaction refuses to erase it, and the graph would lose its exit.
+// Whether the node computes a value no node reads, and nothing waits on it either. A node that
+// anchors its graph is not one: a transaction refuses to erase it, and the graph would lose its
+// exit.
+//
+// `users(n)` and not `value_users(n)`: a node a chain waits on stands in the chain's place, and a
+// pass of this library can write no replacement for that place (`add_constant` is the only node a
+// transaction makes). The kernel already keeps the *order* when a statement goes
+// (`GraphDraft::eraseNode` closes the chain over it and splices the order edges); what it cannot
+// keep is the running of a statement that has no replacement, so the sweep does not take it.
 //
 // A node that is the last reader of a computation that may fault is not one either
 // (`last_read_of_a_fault`). Dropping it would leave that computation with no read of its value and,
@@ -234,7 +246,7 @@ func last_read_of_a_fault(n: Node) => bool {
 // (docs/technical/45_graph_module.md, the gap table) -- the same rule not kept, loudly instead of
 // silently. Keeping the reader keeps the fault in the program, which is what 3.3 asks.
 func dead_value(n: Node) => bool {
-    return value_only(n) && len(value_users(n)) == 0 && !is_anchor(n) && !last_read_of_a_fault(n)
+    return value_only(n) && len(users(n)) == 0 && !is_anchor(n) && !last_read_of_a_fault(n)
 }
 
 // An edit acts on the draft its node belongs to, so the hits are erased in the draft they were
