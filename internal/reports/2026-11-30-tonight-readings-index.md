@@ -1,7 +1,7 @@
 # 今晚读数索引：未合 `lane/*` 一条一行
 
 > **这一页同时存在于 `lane/canonical-walk-termination @ 642f09d683`（前 72 行）与本枝（前 72 行原文 + 第四节），
-> 落地顺序决定谁为准；两边内容一致。**
+> 落地顺序决定谁为准；若那条枝落在后面，**本枝为准**（本枝是全集：前 72 行原文 + 第四节）；两边前 72 行内容一致。**
 
 > **每行三样可追的东西：枝名、尖（sha）、读数。** 读数只从两个来源进这张表：① 枝与笔数由
 > `git rev-list --count origin/integration..<枝>` 现取；② 判据读数转抄协调位本夜回执，行里写明"读数尖"。
@@ -117,10 +117,12 @@ carried-from=178b8a3a1bdcfca70a603ffb90c5e9ba7299fa78
 
 即 `reds=3`、`new=0`、基线已是 pg91 —— 与回执的"3 red, 0 new"一致；`5080/5036/8/34` 那四个数是回执的，**本枝未复算**。
 
-**3. batch108（`fsh-dev`）。** 整层读：`7358 pass / 4 fail / 22 skip / 3 xfail = 7387`，四条红与 pg91 那四个**同名**
-⇒ `0 not in pg91`、`new=0`。这次推送被 `non-fast-forward` 拒（107 先落地）⇒ **这条要读成"读数有效、未落地"，不是绿**；
-`0c803c268a` 现在不属于任何 ref（`git branch -a --contains` 为空），正是"没落地"的样子。
-**108 已改由座 2 用 `fsh-dev @ 7fcc573cd5` 重做，最终尖待报**（`0c803c268a` 是座 1 那版被拒的候选，不再当 108 的尖）。
+**3. batch108（`fsh-dev`）。** **已落地 `aaec45a58b`**（11-30 02:43，`Merge seat2/batch108 into integration`）——
+座 2 用 `fsh-dev @ 7fcc573cd5` 重做后合的，`7fcc573cd5` 是它的祖先。
+**合并前**的读数：`7387 / 7358 / 4 / 22`，`4 red, 0 not in 2026-11-30-promotion-91-reds.tsv` ——
+**座 1 的回执数、本枝未复算**；座 2 的 pg92 整层读数还在跑，落地后的整层数由它报，**本页不编 `[SUMMARY]`**。
+座 1 那版候选 `0c803c268a` 的推送被 `non-fast-forward` 拒（107 先落地），那个尖至今不属于任何 ref
+（`git branch -a --contains` 为空）——**它只是被拒的候选，不是 108 的尖**。
 
 **4. fast/slow 层判据。** `scripts/merge-batch.mjs:126` 写死 `const BASELINE_TIER = 'fast'`；`:672` 的过滤是
 `rows.filter((row) => row.red !== false && (row.tier === undefined || row.tier === BASELINE_TIER))`。
@@ -155,3 +157,46 @@ internal/reports/2026-11-30-ssa-residue-what-was-counted-and-why-there-is-none.c
 **8. `dm/access-atomic @ 6a69a1856a` 的撕裂对照。** 原用例去锁后五次都不红（每行本来就是一次写，判据抓不到）；
 改成 400 路并行各把同一文件整体换成 40 万字节单字母文本再读回、读到混合内容算撕裂之后：
 **去锁每次 200–285 次撕裂、带锁三次全绿**。先说清旧判据抓不到，再补一条能抓的。
+
+## 五、读数属于尖：夜里的两个实例
+
+> **读数属于尖，不属于意图；报行号必须带命令与尖。**
+
+### 1. 行号：`:102` 与 `:126` 是同一个文件、同一段构造、两棵树
+
+`scripts/merge-batch.mjs` 里的 `BASELINE_TIER` 与"只比该层"的过滤。两条命令、两段原文：
+
+```text
+$ git grep -n 'BASELINE_TIER' 3316cae254 -- scripts/merge-batch.mjs
+scripts/merge-batch.mjs:102:const BASELINE_TIER = 'fast'
+scripts/merge-batch.mjs:472:    const reds = rows.filter((row) => row.red !== false && (row.tier === undefined || row.tier === BASELINE_TIER))
+scripts/merge-batch.mjs:498:            `tier=${BASELINE_TIER}`,
+
+$ git grep -n 'BASELINE_TIER' 6d5150dac1 -- scripts/merge-batch.mjs
+scripts/merge-batch.mjs:126:const BASELINE_TIER = 'fast'
+scripts/merge-batch.mjs:672:    const reds = rows.filter((row) => row.red !== false && (row.tier === undefined || row.tier === BASELINE_TIER))
+scripts/merge-batch.mjs:700:            `tier=${BASELINE_TIER}`,
+```
+
+两棵树差 24 行，这不是行号"走了"，是**两个尖**。第四节写着"读数取于 `6d5150dac1`"，行号却是我在自己
+工作树（`3316cae254` 的副本）里读的 —— **读数挂在 `6d5150dac1`，行号来自 `3316cae254`**，一句话里混了两个尖。
+
+同一个坑还有一层：`:669-671` 与 `:672` 说的是同一件事的两半 —— `:669-671` 是注释
+（"A plan file named as a target runs every case in it, whatever the tier asked for…"），`:672` 才是过滤那一行。
+转抄的人写注释行、读代码的人写代码行，各自都不算错，但**只有说清"引的是注释还是代码、在哪个尖上"**，这两组数字才是证词。
+
+### 2. 基线：pg90 的表不能替一个要按 pg91 比的读数说话
+
+`scripts/merge-batch.mjs:548-553` 的注释就是这条规矩的原文：一张红表只有和"写明了它推去的 develop sha"的
+同号 `record.json` 摆在一起时才算数，否则比较会把那张表自己的新红当成已知；`:554` 的 `newestRedTable()` 按这条找表，
+`:634` 取 `baseline`。
+
+今晚的实例：promotion 91 的记录枝没进 integration、`record.json` 里没有 `pushed_develop_sha`
+（两次 publish 失败）⇒ **工具退回 pg90 那张表**（`internal/backlog.md` 的 C-1130-124 段）。
+照 pg90 比出来的"0 新增"是**拿错基线换来的安静**，不是树的性质；`9cde503bab` 落地后基线换成 pg91，
+同一批数据的判词就换了义。
+`lane-editview-a` 的读数就是这么读的（协调位回执：用 pg90 表当基线，已换 pg91）；本枝在 `internal/backlog.md`
+与代码里都没找到这句话的第二个落点，所以这里只记"基线被换过"，**不替它编比对数字**。
+
+两件事同一个病：**读数挂在哪个尖上、跟哪张表比，和读数本身一样重要**——把前一棵树的行号、前一张表的名字
+安到这一次的读数上，数字还是那些数字，意思已经不是那个意思了。
