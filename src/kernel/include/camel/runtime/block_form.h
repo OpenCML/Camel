@@ -45,9 +45,10 @@
  * value -- is hashed by its content and by its place: the canonical form of the graph it names,
  * then each value it captured, by these same rules, and then the position the walk reached it at.
  * That position is the walk's, which the structure fixes; it is not the static area's, which the
- * allocator fixes, and that difference is the point (D-1129-073 ②: a block's identity is decided by
- * its content and by its position in the canonical form, and an allocation coordinate is not part
- * of the canonical form).
+ * allocator fixes, and the difference is the point: a block's identity is decided by its content
+ * and by the position it takes in the canonical form, so an allocation coordinate is not part of
+ * it -- the same program would otherwise become two blocks because an allocator placed the same
+ * constant in a different slot.
  *
  * **The rule for content that cannot be read** -- a capture that reaches itself (the closure of a
  * self-recursive function) has no finite content, and a capture whose value is an identity rather

@@ -161,9 +161,10 @@ constexpr const char *kLoopStateRightText = R"cml(export func loop_state_right(n
 /// walk meets and cannot read as text: `stream::from_array` puts a function into the body's static
 /// area, so the walk has to name the constant by what it holds and by where it stands in the walk.
 /// The first holds one such constant, the second two, at two places of one body -- enough to tell
-/// "a second constant is a second place" from "a constant is whatever the allocator put it in",
-/// which is the reading D-1129-073 ② asked for. The `_again` body in the list is this one under
-/// another function name: spelling is not an input of the name.
+/// "a second constant is a second place" from "a constant is whatever the allocator put it in":
+/// a block's identity is its content and its place in the canonical form, and the slot an
+/// allocator chose is neither. The `_again` body in the list is this one under another function
+/// name: spelling is not an input of the name.
 constexpr const char *kFnOneText = R"cml(import stream
 export func fnone(n: int) => int {
     let s = stream::from_array([1, 2, 3])
@@ -172,8 +173,8 @@ export func fnone(n: int) => int {
 }
 )cml";
 /// The same body as `kFnOneText` with a different captured value: same callee, same place,
-/// different content. Two closures over one graph are two blocks when what they captured differs
-/// (D-1129-073 ②, the part the first version left out), and this is the body that says so.
+/// different content. Two closures over one graph are two blocks when what they captured differs:
+/// the captures are part of a function value's content, and this is the body that says so.
 constexpr const char *kFnCapturedText = R"cml(import stream
 export func fncap(n: int) => int {
     let s = stream::from_array([7, 8, 9])
@@ -408,7 +409,7 @@ BlockBodyTestPass::apply(const camel::runtime::Program *program, std::ostream &o
         // cannot read as text. `fnone` holds one, `fntwo` two at two places of the same body, and
         // `fnone_again` is `fnone` handed over under another function name. The names say what the
         // identity is made of -- the callee's form and the constant's place in the walk, and no
-        // spelling: `fntwo` is not `fnone` (a second constant is a second place, D-1129-073 ②), and
+        // spelling: `fntwo` is not `fnone` (a second constant is a second place in the walk), and
         // `fnone_again` is `fnone` (the name of the function that carries the body is not an
         // input).
         {.what = "fnone", .function = "fnone", .text = kFnOneText},

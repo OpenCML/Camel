@@ -177,7 +177,7 @@ assert len({uris["body"], uris["second"], uris["effectful"], uris["fallible"]}) 
 # module, so the name of the module that handed it over is not an input of its identity.
 assert uris["twin"] == uris["body"], (uris["body"], uris["twin"])
 # A constant the walk cannot read as text -- a function value -- is named by what it holds and by
-# where the walk meets it, not by the slot an allocator put it in (D-1129-073 ②): the same body
+# where the walk meets it, not by the slot an allocator put it in: the same body
 # compiled twice is one block (`fnone` and `fnone_again`), and a second such constant in a second
 # place of one body is a second block (`fntwo`). The first half is the defect this pair was written
 # for: with the slot in the hash, `fnone` and `fnone_again` were two names, and neither survived a

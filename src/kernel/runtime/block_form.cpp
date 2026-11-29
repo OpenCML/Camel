@@ -67,8 +67,8 @@ class Walker {
         regions_.push_back(regionsOf(*graph));
         // The canonical position of each constant that has no text: a counter per graph, advanced
         // by the walk, so the position is the walk's order and not the order the static area
-        // allocated in (D-1129-073, "a constant's identity is its content and its place in the
-        // canonical form").
+        // allocated in: a constant's identity is its content and its place in the canonical form,
+        // and the slot an allocator chose is part of neither.
         dataOrdinals_.push_back(0);
         // Which node is which parameter: the graph's port lists, by position, and each region's
         // form ports, by position in that region. A parameter node's payload is not its identity --
@@ -316,9 +316,9 @@ class Walker {
                     type->code() == camel::core::type::TypeCode::Function) {
                     // A constant that is a function value has no text, so its content is read as
                     // what it holds: the canonical form of the callee, and then its captures, each
-                    // by the rules this walk reads a constant by (D-1129-073 ②, as ruled: a block's
-                    // identity is its content and its place in the canonical form -- the captures
-                    // are part of what a function value is).
+                    // by the rules this walk reads a constant by -- a block's identity is its
+                    // content and its place in the canonical form, and the captures are part of
+                    // what a function value is.
                     h.str("function");
                     const bool comparable = hashFunctionContent(h, bits);
                     // Where in the canonical walk this constant sits: a constant's identity is the
