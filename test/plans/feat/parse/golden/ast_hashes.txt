@@ -2750,6 +2750,7 @@ c96885f1d2898978 ok test/cases/effects/a_wait_statement_is_kept.cml
 ff35a571bfa09be5 ok test/cases/effects/atomic_block.cml
 869f78cf3cfbba25 ok test/cases/effects/atomic_block_list.cml
 54fd7f2c19f507c2 ok test/cases/effects/atomic_blocks_empty.cml
+6ea2708c434da931 ok test/cases/effects/atomic_console.cml
 28d4e5e6f27930b8 ok test/cases/effects/atomic_exclusive_listed.cml
 b98655831ff697d5 ok test/cases/effects/atomic_exclusive_unlisted.cml
 87bdf5473419caf4 ok test/cases/effects/atomic_list_untouched.cml

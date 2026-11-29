@@ -1,0 +1,11 @@
+/**
+ * An `atomic` block over the console: its footprint is the one ambient resource `println` writes,
+ * so the lock set is `console` and `std::cml` writes the block back with it.
+ */
+func main() sync {
+    atomic {
+        println(1)
+        println(2)
+    }
+    println(3)
+}

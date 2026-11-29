@@ -36,6 +36,7 @@
 #include "camel/execute/graph_runtime_support.h"
 #include "camel/execute/pass/registration.h"
 #include "camel/passes/trans/gir_metadata.h"
+#include "camel/runtime/atomic_region.h"
 #include "camel/runtime/control_regions.h"
 #include "camel/runtime/core_facts.h"
 #include "camel/runtime/effects.h"
@@ -785,6 +786,7 @@ class CmlPrinter {
             // than here where all this check knows is that the region is not a branch or loop one.
             case camel::runtime::GCRegionKind::EachBody:
             case camel::runtime::GCRegionKind::EachCond:
+            case camel::runtime::GCRegionKind::Atomic:
                 break;
             default:
                 fail(
@@ -2370,6 +2372,58 @@ class CmlPrinter {
         std::string tailIndent;
     };
 
+    /// The `atomic` block that the statements of control region `region` print inside: the Atomic
+    /// region `ref` is in, when the block is written in `region` itself. A node of an arm inside the
+    /// block is printed where the arm opens, in the block, and is not wrapped again there.
+    uint32_t atomicBlockOf(gc_node_ref_t ref, uint32_t region) const {
+        const uint32_t block =
+            camel::runtime::atomicRegionAround(*graph_, graph_->nodeRegion(ref));
+        if (block == 0) {
+            return 0;
+        }
+        uint32_t around = graph_->region(block)->parent;
+        while (around != 0 && graph_->region(around)->kind != camel::runtime::GCRegionKind::Arm &&
+               graph_->region(around)->kind != camel::runtime::GCRegionKind::LoopCond &&
+               graph_->region(around)->kind != camel::runtime::GCRegionKind::LoopBody &&
+               graph_->region(around)->kind != camel::runtime::GCRegionKind::EachBody &&
+               graph_->region(around)->kind != camel::runtime::GCRegionKind::EachCond) {
+            around = graph_->region(around)->parent;
+        }
+        return around == region ? block : 0;
+    }
+
+    /// Wraps the lines printed since `from` in `atomic (locks) { ... }`. A lock is written as the
+    /// name the program binds its value to, or as the resource it is; a handle that has no name in
+    /// the source cannot be written, and the graph is refused.
+    void wrapAtomic(uint32_t block, size_t from) {
+        std::string list;
+        for (const camel::runtime::AtomicLock &lock : camel::runtime::atomicLocksOf(*graph_, block)) {
+            std::string text = lock.name;
+            if (!lock.ambient) {
+                if (declared_.contains(lock.value)) {
+                    text = declared_[lock.value];
+                } else if (graph_->node(lock.value)->kind == camel::runtime::GCNodeKind::Port) {
+                    text = expression(lock.value).text;
+                } else {
+                    fail(lock.value, "an atomic block locks a value the source has no name for");
+                }
+            }
+            list += (list.empty() ? "" : ", ") + text;
+        }
+        for (size_t i = from; i < lines_.size(); ++i) {
+            std::string indented = "    " + lines_[i];
+            for (size_t at = indented.find('\n'); at != std::string::npos;
+                 at = indented.find('\n', at + 5)) {
+                indented.insert(at + 1, "    ");
+            }
+            lines_[i] = std::move(indented);
+        }
+        lines_.insert(
+            lines_.begin() + static_cast<std::ptrdiff_t>(from),
+            indent_ + (list.empty() ? std::string("atomic {") : "atomic (" + list + ") {"));
+        lines_.push_back(indent_ + "}");
+    }
+
     void printStatements() {
         gc_node_ref_t tail          = camel::execute::resolveRuntimeTailValueRef(graph_);
         bool tailPrintedAsStatement = false;
@@ -2387,6 +2441,8 @@ class CmlPrinter {
         // A local copy: printing a lambda or a region switches the printer to another graph and
         // back, and that replaces `topo_` while this loop walks it.
         const std::vector<gc_node_ref_t> order = topo_;
+        uint32_t openBlock = 0;
+        size_t openAt      = 0;
         for (const gc_node_ref_t ref : order) {
             const camel::runtime::GCNode *node = graph_->node(ref);
             if (node == nullptr) {
@@ -2396,7 +2452,18 @@ class CmlPrinter {
             if (control_->controlOf(ref) != 0) {
                 continue;
             }
+            const uint32_t block = atomicBlockOf(ref, 0);
+            if (block != openBlock) {
+                if (openBlock != 0) {
+                    wrapAtomic(openBlock, openAt);
+                }
+                openBlock = block;
+                openAt    = lines_.size();
+            }
             processNode(ref, tail, true, tailPrintedAsStatement);
+        }
+        if (openBlock != 0) {
+            wrapAtomic(openBlock, openAt);
         }
         if (valueWrite != camel::runtime::kInvalidNodeRef) {
             tailPrintedAsStatement = true;
@@ -2457,12 +2524,25 @@ class CmlPrinter {
         // Same reason as in `printStatements`: a nested lambda replaces `topo_` while this loop
         // walks it.
         const std::vector<gc_node_ref_t> order = topo_;
+        uint32_t openBlock = 0;
+        size_t openAt      = 0;
         for (const gc_node_ref_t ref : order) {
             const camel::runtime::GCNode *node = graph_->node(ref);
             if (node == nullptr || control_->controlOf(ref) != region) {
                 continue;
             }
+            const uint32_t block = atomicBlockOf(ref, region);
+            if (block != openBlock) {
+                if (openBlock != 0) {
+                    wrapAtomic(openBlock, openAt);
+                }
+                openBlock = block;
+                openAt    = lines_.size();
+            }
             processNode(ref, tail, functionBody, tailPrintedAsStatement);
+        }
+        if (openBlock != 0) {
+            wrapAtomic(openBlock, openAt);
         }
 
         Body body;

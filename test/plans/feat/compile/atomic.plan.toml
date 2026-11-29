@@ -161,3 +161,43 @@ case = "../../../cases/effects/atomic_blocks_empty.cml"
 args = ["${case}", "test::atomic"]
 expect_exit = 0
 expect_stdout_contains = ["ATOMIC_LOCKS order=console,handle,handle same_for_both_written_orders=yes exact=yes released_on_fault=yes nested=refused"]
+
+# ---- Inlining, the parallel scheduler, and the source printer ----
+
+[[tests]]
+name = "atomic.inline_keeps_the_lock"
+desc = "`withdraw` is inlined into `main`: the lock set named the parameter `account`, so it names the argument now, and `std::gir` still shows the three blocks locking `state::Ref` (a lock lost here would show `[]`). The inlined program prints the same on every back end that runs it."
+kind = "behavior"
+case = "../../../cases/effects/atomic_block.cml"
+args = ["${case}", "std::cxx::inline", "std::gir", "std::nop"]
+expect_exit = 0
+expect_stdout_contains = ["atomic parent=", "locks=\"[state::Ref]\""]
+expect_output_not_contains = ["locks=\"[]\""]
+
+[[tests]]
+name = "atomic.inlined_runs_on_prl"
+desc = "The inlined program runs on the parallel scheduler with the same output as the others."
+kind = "behavior"
+case = "../../../cases/effects/atomic_block.cml"
+args = ["${case}", "std::cxx::inline", "std::prl"]
+expect_exit = 0
+expect_stdout_contains = ["15\n5\n5\n5"]
+
+[[tests]]
+name = "atomic.prl_evaluates_the_block_where_it_takes_the_locks"
+desc = "A graph with an atomic block is evaluated node by node on the parallel scheduler, which takes the block's locks around its nodes; the diagnostic says so, and the output is the others'."
+kind = "behavior"
+case = "../../../cases/effects/atomic_block.cml"
+args = ["${case}", "std::prl diag=true"]
+expect_exit = 0
+expect_output_contains = ["it has an atomic block", "15\n5\n5\n5"]
+
+[[tests]]
+name = "atomic.cml_prints_the_block"
+desc = "`std::cml` writes an atomic block back with its locks, and the printed source runs to the same output."
+kind = "behavior"
+tool = "node"
+case = "../../../tools/atomic-cml-roundtrip.mjs"
+args = ["${case}", "${camel}", "test/cases/effects/atomic_console.cml"]
+expect_exit = 0
+expect_stdout_contains = ["atomic block printed: yes", "same output: yes"]
