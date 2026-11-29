@@ -1,0 +1,21 @@
+/**
+ * A `let` written last in the body of a function that declares `=> void` binds a name, and its
+ * initializer stands in the position of that name -- not in the position the body hands on. The
+ * body takes no value, so the position it stands at does not reach inside a statement that binds
+ * one (the rule the non-last statement of every block already kept). The element function of the
+ * reduction is the reduction's function: `acc + x` is the result it gives, not a dropped value,
+ * and it was refused (UnusedPureResult at `acc + x`) while the initializer was built in the
+ * body's position. The element function prints one line per element, so a passing run shows that
+ * the body it was told to give up ran.
+ */
+
+func sum_with_a_note() => void {
+    let total = [1, 2, 3]->reduce<func (acc: int, x: int) {
+        println(acc + x)
+        acc + x
+    }, 0>
+}
+
+func main() sync {
+    sum_with_a_note()
+}

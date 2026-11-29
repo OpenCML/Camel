@@ -1,5 +1,7 @@
 # 入口值该写出来，还是该丢掉
 
+**状态：已裁（2026-11-26 裁定；实现 `402be4b390`（CLI 侧）+ `276dfdc8fd`（emitter 侧））——尖上 `feat/trans/cpp` 已 `56/56/0`。正文不删，裁定的过程要留痕；"待裁"的前提被取代处见页末 ⑤。**
+
 - 时间：2026-11-29
 - 缘起：`test/plans/feat/trans/cpp.plan.toml#agree_with_fvm` 的一条红（`trans.cpp`），在尖 `24ef03a3d8` 上复现；同一条用例里还夹着一条"用例已不是程序"的另一件事（见 ④）
 - 对象：`src/stdlib/std/cpp/program_emitter.cpp#ProgramEmitter::entryText`、`src/tools/camel-cli/main.cpp`（`writeEntryResultTo` 的调用处）、`src/tools/camel-cli/config.cpp`（`-o/--output`）
@@ -83,3 +85,18 @@ test/cases/trans/cpp/fn_result_dropped.cml: not a program: (fn_result_dropped)�
 ```
 
 用例第 13-15 行是一个 lambda 体里以 `x * 10` 作语句（值被丢弃），今天这条写法被前端拒绝。**与 C++ 发射器无关**，另有页面在写：`internal/questions/2026-11-29-two-entries-and-one-discarded-value.cn.md`。这里只作指针，不重复。
+
+## ⑤ 裁决与取代（2026-11-29 追记）
+
+**已裁，不再是待裁。** 11-26 的 owner ruling 是：`main` 是普通函数、它的值就是函数的值，**声明过就由 driver 写出来**（`276dfdc8fd` 的提交正文原话：*design principles 9.8, owner ruling 2026-11-26*）。两侧都已实现：
+
+- **CLI 侧 `402be4b390`（2026-11-28）**「main: a declared return type is the ask to write the value, whatever the type」：按类型分档的抑制删掉了，`main` 返回 3 就印 3、退出 0；`docs/cli.md`、`docs/technical/06`、`docs/technical/27` 同步，四条用例重钉。
+- **emitter 侧 `276dfdc8fd`（2026-11-29 16:27）**「cpp: a number and a bool that `main` returns are printed as any other value」：`(void)(…)` 那一支换成 `rt::println(value)`，并写明 *No case, no expectation and no harness changed*（`expect.txt`/`run.py` 比的是 `std::fvm`，它一直是对的）。
+
+**本页"待裁"的前提已被尖上的读数取代。** `origin/integration @ 65e5af6fc4` 上整份 `test/plans/feat/trans/cpp.plan.toml`：`[SUMMARY] total: 56, pass: 56, fail: 0`（run `20261129_182947_27044_63d1`，`binary built 2026-11-29T18:29:56`）⇒ §① 的 8 例 `differs` 在该尖上不复现。
+
+**那句注释的出处**：`git log -S 'Status-like values stay off'` 只命中两笔——`5ffd11ffdf`（2026-11-27）**加上**它，`276dfdc8fd`（2026-11-29）**删掉**它。**那句注释有出处——出处是一笔正在推翻自己的提交（`5ffd11ffdf` 加、`276dfdc8fd` 删）。所以这里没有谁在违反记录，是记录比实现早两天，而实现今天 16:27 补上了。**
+
+**`std::nvm` 与"不声明"的对照（本页此前缺的两格）**：`func main() => int sync { println('body'); return 7 }` 在 `std::fvm`、`std::nvm` 与生成程序上分别是 `body`/`7`、`body`/`7`、`body`（第 2 行 `<end>`），三者 exit 0；不声明返回类型的 `func main() sync` 三边都只有 `body`、exit 0 ⇒ 分叉只在"声明过"这一格。
+
+**"故障句子逐字比"与入口值的关系**：`run.py --faults` 比的是**故障句子逐字相同**；入口值在尖上两侧一致（都不多写），所以 `test/tools/cppexec/fault_words.txt` **保持空表即对**（它登记的是"该不同而不同"，不是入口值）。
