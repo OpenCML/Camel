@@ -5,7 +5,7 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：259 页（`<日期>-<主题>.cn.md`）
+## 索引：260 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
@@ -13,6 +13,7 @@
 | 2026-11-29 | [`2026-11-29-draft-order-semantics-three-faces.cn`](2026-11-29-draft-order-semantics-three-faces.cn.md) — 草稿的顺序由谁决定：今晚撞了三次的同一个语义面 |
 | 2026-11-29 | [`2026-11-29-every-generated-artifact-and-its-gate.cn`](2026-11-29-every-generated-artifact-and-its-gate.cn.md) — 凡生成物都要有门：11 类产物、四种层级、6 处缺口 |
 | 2026-11-29 | [`2026-11-29-prl-idle-wake.cn`](2026-11-29-prl-idle-wake.cn.md) — `std::prl` 的空闲停/醒：读数、被否掉的方向、误差棒（交接） |
+| 2026-11-29 | [`2026-11-29-si-as-fails-one-line-pin-and-one-unnamed-fault.cn`](2026-11-29-si-as-fails-one-line-pin-and-one-unnamed-fault.cn.md) — `si_as_fails` 四条：一行错位的钉，与一条没有名字的故障 |
 | 2026-11-29 | [`2026-11-29-ssa-residue.cn`](2026-11-29-ssa-residue.cn.md) — SSA 残留：哪些是"按旧表示假设"的东西，哪些是活机制（只读盘点） |
 | 2026-11-29 | [`2026-11-29-two-unblown-holes-driven.cn`](2026-11-29-two-unblown-holes-driven.cn.md) — 两个"未爆但有洞"的空跑证明：假红生成器，与放它过去的门 |
 | 2026-11-29 | [`2026-11-29-which-gate-owns-a-generated-page.cn`](2026-11-29-which-gate-owns-a-generated-page.cn.md) — 一张生成页的门在哪一层：三张页、三种口径 |
