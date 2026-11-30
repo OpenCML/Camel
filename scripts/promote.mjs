@@ -76,9 +76,6 @@
  *   --heartbeat-interval <s>  how often the worker beats (default 20)
  *   --no-fetch              do not fetch develop before publishing
  *   --no-verify-publish     do not read the remote's develop back after the publish command
- *   --no-tools-check        start even when the files that decide the verdict (VERDICT_TOOLS below) in
- *                           this tree differ from the measured commit's; without it `start` exits 2
- *                           naming them, because the verdict must be made by the measured commit's tools
  *
  * `summary.json` is the plan runner's own file: `test_timings[]` rows with `plan`, `plan_path`,
  * `test`, `status` (the case's final verdict), `timed_out`, `rerun` (present on a case that timed out
@@ -150,7 +147,7 @@ function parseArgs(argv) {
         'develop', 'reports', 'reports-ref', 'jobs', 'heartbeat-limit', 'heartbeat-interval', 'lines', 'job',
         'layer-timeout', 'short-timeout', 'accept-missing', 'list-cases-command',
     ])
-    const bare = new Set(['publish', 'from-batch', 'no-fetch', 'no-verify-publish', 'json', 'no-tools-check'])
+    const bare = new Set(['publish', 'from-batch', 'no-fetch', 'no-verify-publish', 'json'])
     for (let i = 0; i < argv.length; i += 1) {
         const word = argv[i]
         if (!word.startsWith('--')) {
@@ -445,11 +442,9 @@ function doStart(flags) {
     }
 
     // The tool that judges must be the one the measured commit carries.
-    if (flags['no-tools-check'] !== true) {
-        const differ = toolsThatDiffer(SCRIPT_REPO, repo, tip)
-        if (differ.length > 0) {
-            fail(2, `the orchestrating tree (${SCRIPT_REPO}) is not at the measured commit ${tip.slice(0, 12)} for the files that decide the verdict; these differ: ${differ.join(', ')}. Move the orchestrating tree to the measured commit first, or start from a checkout of the measured commit.`)
-        }
+    const differ = toolsThatDiffer(SCRIPT_REPO, repo, tip)
+    if (differ.length > 0) {
+        fail(2, `the orchestrating tree (${SCRIPT_REPO}) is not at the measured commit ${tip.slice(0, 12)} for the files that decide the verdict; these differ: ${differ.join(', ')}. Move the orchestrating tree to the measured commit first, or start from a checkout of the measured commit.`)
     }
 
     const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\..*/, '').replace('T', '-')

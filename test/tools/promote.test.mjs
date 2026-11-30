@@ -64,6 +64,11 @@ fs.mkdirSync(repo, { recursive: true })
 git(repo, ['init', '--quiet', '-b', 'main'])
 git(repo, ['config', 'core.autocrlf', 'false'])
 write(path.join(repo, 'a.txt'), 'a\n')
+// The files that decide the verdict, copied from the orchestrating tree, so the measured commit carries the same tools.
+const realRoot = path.resolve(here, '..', '..')
+const listed = /const VERDICT_TOOLS = \[([^\]]*)\]/.exec(fs.readFileSync(tool, 'utf8'))
+const names = listed ? [...listed[1].matchAll(/'([^']+)'/g)].map((m) => m[1]) : []
+for (const file of names) write(path.join(repo, file), fs.readFileSync(path.join(realRoot, file), 'utf8').replace(/\r\n/g, '\n'))
 write(path.join(repo, '.gitignore'), 'internal/tools/camel-gate.local.json\n')
 const first = commitAll(repo, 'first')
 write(path.join(repo, 'internal/reports/2026-11-24-promotion-4-reds.tsv'), 'p\told_red\nq\tother_old_red\n')
@@ -171,7 +176,6 @@ function scenario(overrides) {
         '--publish-command', `node ${q(path.join(stubs, 'publish.mjs'))} {sha} "{worktree}" ${q(path.join(dir, 'published.json'))}`,
         '--list-cases-command', `node ${q(path.join(stubs, 'listcases.mjs'))} ${q(path.join(dir, 'scenario.json'))}`,
         '--no-fetch',
-        '--no-tools-check',
         '--no-verify-publish',
         '--heartbeat-interval', '1',
     ]
@@ -747,20 +751,16 @@ const reportsOf = (job) => Object.fromEntries((job.files || []).map((file) => [p
 
 // ---- 11. `start` refuses when the orchestrating tree's verdict tools differ from the measured commit's
 {
-    const realRoot = path.resolve(here, '..', '..')
-    const listed = /const VERDICT_TOOLS = \[([^\]]*)\]/.exec(fs.readFileSync(tool, 'utf8'))
-    const names = listed ? [...listed[1].matchAll(/'([^']+)'/g)].map((m) => m[1]) : []
     check('the promote script lists the files that decide its verdict', names.includes('scripts/promote.mjs') && names.length >= 4, names.join(','))
     const withTools = (name, edit) => {
         git(repo, ['checkout', '--quiet', '-b', name, tip])
-        for (const file of names) write(path.join(repo, file), fs.readFileSync(path.join(realRoot, file), 'utf8').replace(/\r\n/g, '\n'))
         if (edit) edit()
         const sha = commitAll(repo, name)
         git(repo, ['checkout', '--quiet', 'main'])
         return sha
     }
-    const checked = (s, sha) => s.args.filter((a) => a !== '--no-tools-check').map((a, i, all) => (all[i - 1] === '--tip' ? sha : a))
-    const same = withTools('tools-same')
+    const checked = (s, sha) => s.args.map((a, i, all) => (all[i - 1] === '--tip' ? sha : a))
+    const same = tip
     const a = scenario({})
     const ran = promote('start', checked(a, same))
     const done = await until(a, ended)
