@@ -21,6 +21,9 @@ RUN_EXIT=1
 Reference 'export_model' is declared as imported but is not exported by its module.
 ```
 
+> 这份读数取自换底前的旧尖（`5df79b2090`，即该枝原先的 10 笔原样重排）。该枝此后又换了底，支上的读数已由新的尖取代，
+> 本页只把这份旧尖读数留作对照：它要说明的是「库侧删了、调用侧没跟上」这一次的形状，不是这条枝的现状。
+
 —— 尖上删掉了函数形式的算子注册，用例仍 `import { export_model } from onnx`；这是**迁移没跟上**，不是新缺陷。
 逐计划红数：`modules.onnx` 67、`opt.screens` 25、`modules.onnx_loop_collect` 7、`compile.diag_json` 2、`opt.inline` 2、
 `transforms` 2、`feat.modules.onnx_c7_in_program` 1、`trans.macro` 1。
