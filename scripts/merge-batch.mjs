@@ -108,7 +108,7 @@
  * has it) is skipped before the build, with the lines it found; a check that cannot read a lane is
  * reported and the lane merges unchecked.
  *
- * A lane that carries a commit of its own (merge base to its tip, along the first parent, so what it
+ * A lane that touches the build, the cases or the tools (arrivalClass build or read) and carries a commit of its own (merge base to its tip, along the first parent, so what it
  * merged in from others is not read) whose every changed file is a generated file, or lies under
  * internal/reports/ or internal/work/, is skipped before the build with that commit's hash and title
  * (rule 31 of internal/collab/rules.md). A commit that mixes such files with code, cases or pages is
@@ -806,6 +806,10 @@ function main() {
     const noiseCommits = (sha) => {
         const base = git(['merge-base', baseSha, sha], { allowFailure: true })
         if (base.code !== 0 || !base.out) return null
+        // Only a lane that touches the build, the cases or the tools is judged; pages, reports, records
+        // and generated files are delivered as they are.
+        const laneFiles = git(['diff', '--name-only', `${base.out}..${sha}`], { allowFailure: true })
+        if (laneFiles.code !== 0 || !['build', 'read'].includes(arrivalClass(laneFiles.out.split('\n').filter(Boolean), generated.map((one) => one.file)))) return null
         const listed = git(['rev-list', '--first-parent', '--no-merges', `${base.out}..${sha}`], { allowFailure: true })
         if (listed.code !== 0 || !listed.out) return null
         const generatedFiles = new Set(generated.map((one) => one.file))

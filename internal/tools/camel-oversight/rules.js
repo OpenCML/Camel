@@ -100,8 +100,10 @@ export const RULES = [
         cooldown: 120,
         check: ({ m, limits }) => {
             const b = readable(m.branches) && m.branches
-            if (!b || !Array.isArray(b.rows)) return null
-            const noisy = b.rows.filter((row) => row.ahead >= limits.maxAhead)
+            if (!b || !Array.isArray(b.deliveries)) return null
+            // Only branches that touch code are judged: a branch of pages, reports and records is
+            // delivered as it is.
+            const noisy = b.deliveries.filter((row) => row.code && row.ahead >= limits.maxAhead)
             if (noisy.length === 0) return null
             const names = noisy.map((row) => `${row.branch}（${row.ahead} 笔）`).join('、')
             return {
