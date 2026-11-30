@@ -187,6 +187,7 @@ import { spawn, spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { takeCamel } from '../test/tools/camel-arg.mjs'
 import { resolveChangedBase, describeChangedBase } from './lib/changed-base.mjs'
+import { AST_HANDOVER, inAstScope } from './lib/reading-scope.mjs'
 
 const NAME = 'check-ast-hashes'
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -195,28 +196,11 @@ const PROBES = 'test/tools/parsecheck/probes.py'
 /** The probe lines of the record are written under this prefix (`check.py`, `run_hashes`). */
 const PROBE_PREFIX = 'probes/'
 
-/** `corpus.HANDOVER`: the language author's drafts, not the repository's language surface. */
-const HANDOVER = 'internal/'
-
-/**
- * `corpus.SKIP_DIRS` and `corpus.walk`'s `out_lr` prefix rule, kept with the same names: this scope
- * is only the snapshot's corpus if both walks agree on what that corpus is, and the `skipped` line
- * below is what makes a disagreement visible instead of silent.
- */
-const SKIP_DIRS = new Set([
-    '.git',
-    'node_modules',
-    'build',
-    'out',
-    'tmp',
-    'third_party',
-    'dist',
-    'vendor',
-    '.cache',
-    '__pycache__',
-    'tmp_q',
-    'results'
-])
+// The scope itself (`corpus.HANDOVER`, `corpus.SKIP_DIRS`, `corpus.walk`'s `out_lr` rule) is defined once,
+// in `scripts/lib/reading-scope.mjs`, because the merge decides from the same definition which changes
+// need this record read. This scope is only the snapshot's corpus if both walks agree on what that
+// corpus is, and the `skipped` line below is what makes a disagreement visible instead of silent.
+const HANDOVER = AST_HANDOVER
 
 /** A reading: `<16 hex> <ok|no> <path>` (`test/tools/parsecheck/snapshot.cpp`, `runHashes`). */
 const READING = /^([0-9a-f]{16}) (ok|no) (.+)$/
@@ -457,12 +441,7 @@ if (base !== null) base = resolveBase(base).ref
 const changed = base === null ? null : changedAgainst(base)
 
 /** Is this path part of the corpus the snapshot records (`corpus.py`'s walk)? */
-function inCorpus(rel) {
-    if (rel.startsWith(HANDOVER)) return false
-    return !rel
-        .split('/')
-        .some((part) => SKIP_DIRS.has(part) || part.startsWith('out_lr'))
-}
+const inCorpus = inAstScope
 
 const scope = []
 const skipped = []

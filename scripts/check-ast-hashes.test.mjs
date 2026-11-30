@@ -20,7 +20,7 @@ import { fileURLToPath } from 'node:url'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const REPO = path.resolve(HERE, '..')
-const COPIES = ['scripts/check-ast-hashes.mjs', 'scripts/lib/changed-base.mjs', 'test/tools/camel-arg.mjs']
+const COPIES = ['scripts/check-ast-hashes.mjs', 'scripts/lib/changed-base.mjs', 'test/tools/camel-arg.mjs', 'scripts/lib/reading-scope.mjs', 'scripts/common.js']
 
 let checks = 0
 let failed = 0
