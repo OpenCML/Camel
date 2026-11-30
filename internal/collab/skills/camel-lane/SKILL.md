@@ -1049,8 +1049,8 @@ git rev-parse --show-toplevel      # 必须等于你的树（D:\Projects\Camel-w
 本页其余各节对决策者派出的子代理同样成立；只有在哪写、在哪构建不同：
 
 - **工作树**：`git -C /c/Users/f1370/Desktop/code/OpenCML/Camel-fsh-dev worktree add -b dm/<名字> /c/Users/f1370/Desktop/code/OpenCML/dm-<名字> <起点>`，起点按派工（`fsh-dev` 或 `origin/integration`），只在这棵树里改；不碰别的树，不碰 `D:\`。
-- **构建与测试**：本机的 Linux 容器 `camel-lanes`。Git Bash 里先 `export MSYS_NO_PATHCONV=1` 再 `docker exec`；容器里用自己的构建树 `/work/dm/<短名>`（`git worktree add` 后 `JOBS=8 /work/dm/build.sh /work/dm/<短名>`），切提交前 `git reset --hard && git clean -fdq test/cases`；单次 `docker exec` 不超过 60 分钟。容器只出对错与计数，**不量时间**（量时间的活在工作站测量线）。
-- **枝面读数**：在容器里 `CAMEL_TEST_BASE=$(git merge-base origin/integration HEAD) node scripts/test.js --changed`，读数附在交回里。
+- **构建与测试**：本机的 Linux 容器 `camel-lanes`。Git Bash 里先 `export MSYS_NO_PATHCONV=1` 再 `docker exec`；容器里用自己的构建树 `/work/dm/<短名>`（`git worktree add` 后 `JOBS=8 /work/dm/build.sh /work/dm/<短名>`），切提交前 `git reset --hard && git clean -fdq test/cases`；单次 `docker exec` 不超过 60 分钟。构建与跑计划一律包一层 `/work/dm/heavy.sh <命令…>`：容器同时最多跑 3 个重活，抢不到就排队——18 个线程上四五个构建和测试一起跑，每个都慢到比排队还久。容器只出对错与计数，**不量时间**（量时间的活在工作站测量线）。
+- **少跑测试**：这台机器性能弱，只跑这次改动直接碰到的计划文件和新加的用例（`node scripts/test.js <计划文件>`），不跑 `--changed`、整层、整个目录，也不为确认重跑。`--changed` 那份整面读数由决策者的合并位在合并时跑一次，代替交回前的枝面读数。计时、比较快慢的实验不在这台机器上做，写成脚本与做法交回，由工作站测量线去量。
 - **不推送**：在 `dm/<名字>` 上本地提交，提交信息末尾带会话要求的两行署名；推送与交车由决策者做。
 - **交回**（中文）：枝与各笔提交、`diff --stat`、构建结果、跑过的计划与 `[SUMMARY]` 原文、没做完的与原因、你认为设计里不对的地方。
 
