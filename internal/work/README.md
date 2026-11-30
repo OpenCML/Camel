@@ -26,6 +26,16 @@
 
 - `history.md`：只追加。每条一个小标题 `## 时刻 谁：种类`，种类是 要求、安排、裁定、交接、读数、阶段 之一，正文写清楚、自成一体。中途追加的要求与安排写在这里，派工只给编号和"见 log 第几条"，不在消息里重述。
 
+`交接` 条目里，车道交回时正文第一行写该枝的交回读数，固定形状：
+
+    - 交回：<branch>@<sha7> 时刻 <YYYY-MM-DDTHH:MM±HH:MM> 读数 <merge|changed>:<base7> tree:<tree12> dirty:<0|n> 记录 <path>.lane
+
+`merge` 是 `-AsMerge`（基必须等于当尖），`changed` 是 `--changed`；`base7` / `tree12` / `dirty` 抄 `.lane` 文件里的字段；`记录` 给那个 `.lane` 的完整路径。只写枝名与 sha 不够：`-AsMerge` 的免读条件是"合并基 == 当尖"，尖一边这份读数就过期，`.lane` 里记着 `mode`/`base`/`tree`/`dirty`，是十天后再复核的唯一依据。
+
+这一行的用处是可量：`git log origin/integration --first-parent --merges` 配这一行，"交回 → 装车"的时长能直接算出来；在此之前这张表算不出来，因为交回时刻在仓库里没有字段。
+
+时刻取 **committer** 日期，不取 author 日期：重放的旧提交 author 日期会早一整班（`bedb834871` 的 author 是 11:46、committer 是 19:34），用错了装车时刻会早记八小时。
+
 读数原文长的放 `readings/`，`history.md` 里只写结论与路径。
 
 杂项也是事项：`misc` 收不值得单独立项的小事（清理、一行修正、查一个数），每件在它的 `history.md` 里追加一条、办完写一句结果。
