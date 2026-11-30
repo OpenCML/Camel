@@ -227,7 +227,7 @@ worktree: D:/Projects/Camel-wt/ssa-residue2  2d4ef5e38f [lane/ssa-path]   ← �
 **车道建议（协调者同意）**：**JOIN 原生多槽**，不是"一个槽拼元组"——多槽让"取 JOIN 第 i 个值"成为一等操作，`split`/`opt`/后端都不必知道元组存在；拼元组的代价正是**把拆包外推给 4 个下游**。
 **待定**：**表示由决策者定**；排期我报了两个默认——(i) 多槽现在就排（先做"结构 + 一条用例"的最小车，不带求导适配），前面插"保住 cell 两类 114 例"（不碰内核、只是把拒改成具名保留）；(ii) 冻结（12-03 20:00）前只做不碰内核的，多槽整辆挪到之后。
 
-## 2026-12-01T03:55+08:00 阶段 A 第一轮：`ssa_lowering` 21/22，那条红**不是新红**
+## 2026-12-01T02:28:46+08:00 阶段 A 第一轮：`ssa_lowering` 21/22，那条红**不是新红**
 提交 `bab9af059a`（4 文件 +110/−35，五处改法全落地：`ssa_env.cpp` 按**声明序**收名字、`builder_ssa.cpp` 拆掉 `statement` 门（`Arm` 注释改为"两种分支同一条携带规则，`Arm` 是旧名"）、`builder_control.cpp` 元组成员 = **`[分支值(若被使用)] + carried…`**、每臂交回同形元组（未写的名字填进入值）、读侧下标后移、分支值 = 访问 0 号）。
 **唯一红 `ssa_lowering.rebinding_loop.loop_carried`**：期望 `40:9` 的 loop-carried 拒绝；修后首条变成 **`63:9`「`var` 交给写回的调用」**，随后 `64:22 Unresolved reference: 'xs'` 是**级联**（先有 63:9 的拒绝，之后名字解析出空——与 fannkuch 同一种归因）。原因正当：该用例第 45 行在**值位置分支**里读 `acc`，阶段 A 让值位置分支携带 ⇒ 那条 loop-carried 拒绝**按设计消失**，浮上来的是**后面那辆车（`var` 形参写回）的入口形状**。
 **裁决 (ii)**（协调者）：**每条期望只钉一件事**——新增一条**只含 loop-carried、剥掉那处值位置分支**的用例钉住 `40:9` 那一族，原条目指向它；旧用例不得变成没人跑的文件（格式允许则留"仍被拒 + `LoweringNotImplemented` + `rc≠0`"的弱条目，否则摘掉并在交回说明理由）。**不把 `63:9` 钉进 `ssa_lowering`**（那是下一辆车的形状），也不回退设计页第 4 条。`63:9` + `64:22` 这一对记作 **`var` 形参写回那辆车的第一个钉住用例**。
@@ -311,7 +311,7 @@ worktree: D:/Projects/Camel-wt/ssa-residue2  2d4ef5e38f [lane/ssa-path]   ← �
 **`cdba7074c4`（tuple 携带，换基后 `b1956629cb`，未进主干）的损失，一句记清**：它让**分支臂里写元组 `var`**（`t = (t.0 + 1.0, t.1 * 2.0)`）不再被判成"跨区域无人携带的写"（扫描先问 `EXEC::operands()` 的 scope 是不是程序自己的块，合成字面量的 `EXEC` 于是不开区域、不拒名字）。弃枝的损失 = **元组形状的 `var` 在分支臂里仍按"跨区域写"拒绝，而 `float` 形状同样写法一直是好的**——"值形状不该决定答案"这一点没有落进 integration。
 
 **留给决策者的一个真问题**：`export_var_append` 钉的是"`var` 数组 append 在 ONNX 导出时该被 `ExportUnsupported` 拒"，而实现现在能跑；两者只能有一个对。要么改期望（=承认导出支持这个形状，需要有人证明输出对），要么让改动回到"被拒"。冻结前不裁就是"保持被拒、能力不进主干"。
-## 2026-12-01T03:55+08:00 `lane/ssa-residue`：换底撞 9 类冲突，判"存档保留、不重写"
+## 2026-12-01T02:28:46+08:00 `lane/ssa-residue`：换底撞 9 类冲突，判"存档保留、不重写"
 
 `git cherry origin/integration lane/ssa-residue` ⇒ **`- 0 / + 1`（`5364dbcb40`）**——它的活**没有**被 integration 吃进去，"已被覆盖"的判断不成立。换底到 `7ee2fcbae3` 撞：
 - **`UU` 6 个**：`builder_call.cpp`、`builder_control.cpp`、`builder_operator_writes.cpp`、`builder_ssa.cpp`、`ssa_env.cpp`、`ssa_lowering.plan.toml`；

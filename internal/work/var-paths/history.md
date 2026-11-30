@@ -274,7 +274,7 @@ func main() sync { var p = {a: 1, b: 2}; take(p.a) }
 - **`0x000215` 已被占用**：`CapturedVarHandedToVarParameter`，所以"新造 `0x000215`"这一步取消。
 **⇒ 不新增诊断、不新增代码**。真正的分歧只有一处：`--lowering ssa` **在语义检查之前**就用 `LoweringNotImplemented 0x0300021F`（"does not handle a captured `var` yet"）挡住，后面跟两条 `UnresolvedReference` 噪声。
 **那 26 行归 `ssa`**（`D-1201-030`）：**让 `ssa` 把按值捕获的 `var` 降下来，不改用例绕开**。本事项只剩顶层 `var`（`D-1201-023`）。
-## 2026-12-01T04:40+08:00 闭包读 `Ref` 盒的静默错：根因追到底，判"冻结后修 + 先记缺陷"
+## 2026-12-01T02:32:48+08:00 闭包读 `Ref` 盒的静默错：根因追到底，判"冻结后修 + 先记缺陷"
 
 **三次落点，前两次都被实验否掉（这也是证据链的一部分）**：
 1. "捕获表 `CaptureSummary` 加一维" ⇒ 撤回：`variables` 只装"持有 cell 的捕获口"，`Ref` 是**值**不是 cell（`builder.h:1596-1606`）；

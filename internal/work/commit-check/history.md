@@ -211,3 +211,13 @@ edit/view ①③ 交付，②起枝 sha 已定
 **真缺口（与路径无关）**：块的 G **只在 `determinedByPosition(expected)` 返回函数类型时才有**（`gct/builder_expr.cpp:303-307`）；`expected == nullptr`（或期望不是函数类型）时块**根本没有声明**，报的永远是"声明 = F"。**这就是 `declared_effect_exceeds_block_type` 那条 `known_fail` 卡的地方**——不是"路径不同"，是"有些位置不给类型"。**冻结前不改**；冻结后要决策者拍板"没有期望时块声明的效应是 `Generic` 还是拒绝"。
 
 **三次判词的轨迹（写清楚，免得下次又从头查）**：①"要新开通道、加 `covers`"——**错**（`covers` 与负例早在尖上）；②"缺 G 作为操作数到内核"——**错**（`asksEffects` 默认开、块尾提交确实查效应，`commit_effect.cml` 两路都拒）；③"路径不同"——**不对**（两路汇合）；**对的是**"位置不给类型时没有声明"。
+## 2026-12-01T02:33:00+08:00 `declared_effect_exceeds_block_type` 转绿：根因不在 `gct/builder_data.cpp`
+
+**上一轮那条 `known_fail_reason` 的猜测作废**（"块尾降级没带类型"）。四条探针按层读到：GCT 早把块外期望传进 `visitBlockHeaded`（`gct/builder_data.cpp:791-797`）→ G 进了 `explicitOperatorTypes_`（`gir/builder_expr.cpp:1026-1031`）→ `takeCallResolutionInputs` 补成 `{F, G}`（`builder_call.cpp:95-121`）→ 内核里 `payload=(x: float) => float uses var console`、`F=(x: float) => float uses var fs`、**`stated=1`**。**类型一路都到得了内核。**
+
+**真正丢在两处**：
+1. `src/stdlib/graph/txn.cpp:1284-1286`：`declarationStated` 用 `!typeEqualsIgnoringResources(payload, F)` 判"有没有声明" ⇒ 本例 G 与 F **只差资源** ⇒ 判成"没声明" ⇒ 效应问题不问。**用"忽略资源"的比较去回答"有没有写声明"，方向反了**；改成比整个类型（G 不等于开草稿的那个类型 ⇒ 就是写了声明）。
+2. `src/kernel/runtime/draft_session.cpp:2143-2172`：`asked` 只装 `fresh`（草稿编辑记录里有的图）⇒ 块体**只读不改**时 `edited_` 不含该图、`fresh` 空、`commitViolation` 一次都不被调用。而 `resources.cpp:2630-2634` 的注释明写"块即使什么都不编辑也发布一个函数、也要为它答"——**注释在，调用点不在**。改成：`declarationStated` 且该图没被问过时，把草稿打开的那个图（`runtimeRoot_`，以 commit 自己造整张图的形式）加进 `asked`。
+
+**读数**：`probe/editview` **33 / 32 过 / 0 失败 / 1 known**（剩下那条 `generic_block` 未动）；该用例 `[PASS] … 45.79 ms`；整棵 `test/plans` 快层 `5049 / 5025 / 1 失败 / 21 skip / 2 known`，唯一红是基线；`-AsMerge`（13 个碰到的计划）`937 / 934 / 0 / 2 skip / 1 known`。枝 `lane/editview-commit @ e24e4b1aa6`（2 笔、3 文件 `+23/−8`），trace 预检 `scanned 2 files, 9 comment lines, no trace`。
+**教训**：`known_fail_reason` 里写的"某文件没把某类型带下去"是**猜测**，不是结论；派工里引用它必须先证伪（这次车道的四条探针就是这么把猜测推翻的）。
