@@ -76,7 +76,7 @@ bool buildReverseRuleMember(
          (ruleTuple == nullptr || ruleTuple->size() != differentiable.size()))) {
         return refuse("the rule's answer is not one gradient per differentiable parameter");
     }
-    state.calleeNeeds[stub].clear();
+    state.calleeNeeds[{stub, participates}].clear();
     FunctionType *signature =
         transposeSignature(stub->funcType(), participates, nullptr, nullptr, false);
     if (signature == nullptr || signature->normTypesCount() != values + 1) {
