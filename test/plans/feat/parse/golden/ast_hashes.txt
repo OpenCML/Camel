@@ -4509,6 +4509,7 @@ d7a14b7fa1162705 ok test/cases/opt/generic/unread_gate.cml
 30c73a4352116c5d ok test/cases/opt/inline/arm_entry_after_inline_macro.cml
 ebf23ef1778772ce ok test/cases/opt/inline/body_chain_verbatim.cml
 efae2293f15543d8 ok test/cases/opt/inline/branch_arm_behavior.cml
+6ccbf623d15a02b6 ok test/cases/opt/inline/capture_refusal.cml
 57d3fa9b5dd6c8de ok test/cases/opt/inline/compute_node_size_at_limit.cml
 0bfe2bf2ea052070 ok test/cases/opt/inline/compute_node_size_over_limit.cml
 6c1ce0b28513f786 ok test/cases/opt/inline/consecutive_sync_calls.cml
