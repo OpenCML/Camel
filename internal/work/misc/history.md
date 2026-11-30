@@ -271,3 +271,11 @@ only these back ends run, and `all` runs every one)
 - **`dm/each-syntax @e76313c803`（7 笔）只差一个文档页**：唯一冲突 `docs/diagnostics.md`（另一条同题枝 `varpaths-m1` 也撞它）。
 **处置**：合并位不碰 `dm/` 内容；已退给决策者重基——`each-syntax` 那页**取上游 + 重生成**（`docs/diagnostics.md` 是生成物，手工挑两段代码块必红）；`access-atomic` 的 `ast_hashes.txt` 同样换底后重生成。
 **教训**：`docs/diagnostics.md` 一条生成物在同一天里撞了**两条枝**（`dm/each-syntax` 与 `lane/varpaths-m1`）⇒ 凡是枝上带这一页的，交回前都要按"落地前那一刻重生成"的口径走（口径已在 `docsgen/` 绿有保质期那条里，这次是它在普通枝上的同一形状）。
+## 2026-12-01T02:57:00+08:00 一次差点丢文档的操作（记下来当规矩）
+
+**发生了什么**：我把两个 `docsgen/` 页（论文数字审计、未合枝清点表）并进文档枝时，**HEAD 还停在 `tmp` 上**（上一轮推完忘了切回 `docs/notes6`），两笔合并与一次重生成全落在了 `tmp`；下一轮我又用 `git checkout -B tmp origin/integration` 把 `tmp` **重置**回当尖 ⇒ 那三笔（`64e6c5c11f` 合并、`38dc21a9be` 合并、`d804e3f3c6` 重出索引）**从所有引用上掉下来**，只在 reflog 里。
+**怎么救回来的**：`git reflog show tmp` 找到 `d804e3f3c6`，确认对象还在（`git cat-file -t` = commit）；然后在 `docs/notes6` 上**重新做**那两笔 `merge --no-ff docsgen/…` + `node scripts/reports-index.mjs --write`，再把被落在 `tmp` 上的那条事项记录 `cherry-pick` 回来；最后从 `origin/integration` 重建 `tmp`、合并 `docs/notes6`、推。**结果核过**：尖 `cfe907a613` 上两页都在（`git ls-tree --name-only origin/integration internal/reports/`），`pending=0`。
+**规矩（三条）**：
+1. **提交前先看 `git rev-parse --abbrev-ref HEAD`**：文档提交只允许落在 `docs/notes6`；`tmp` 只用于"推之前那一刻"的合并，**推完立刻切回**。
+2. **`git checkout -B <同名>` 会吞掉该引用上不在别处的提交**——`tmp` 这种短命枝上永远不要攒东西，攒了就要先 `merge` 进 `docs/notes6` 再重置。
+3. 掉下来的提交**先 `git reflog` + `git cat-file -t` 确认对象还在**，再决定"重做"还是"捡回来"；这次重做比捡回来干净（捡回来会把 integration 的合并带进文档枝）。

@@ -471,3 +471,44 @@ promotion 102（尖 `e24ae702b8`）整层 `5718 / 5690 / 6 红`：4 条 `benchma
 **两条口径教训（都记下）**：
 1. **取尖上的文件一律 `git cat-file -p origin/integration:<path>`，不读工作树里的同名文件**——工作树会滞后；这条是"`promotion-103` 红表明明在尖上、车道却读到 98/99"的直接原因。
 2. 铁律 24 的免读前提是**树与枝尖逐字节相同**；`mode=merge` 只是凭证，尖动过就得重读。
+## 2026-12-01T03:03:00+08:00 两条换底/生成物操作读数（车道实测，写下来省别人时间）
+
+**① 顶部的 import 行永远取并集，不取某一侧**：一次"取我这侧"的换底把 `opt.cml` 的 `fresh_result` 丢掉，闸当场报 `opt.cml:299:66 Unresolved reference: 'fresh_result'`、连带 50 条红；正确做法是**当尖那一行 + 枝上新增的名字**并集（`…, is_written_slot, declaration_tags, is_constant, …`）。**凡是 import/`use` 行冲突，一律并集**。
+
+**② `-UpdateAstHashes` 的两种口径**：
+- 不加 `-AstOnly` ⇒ **整表重写并按语料顺序重排**（实测 41 行噪声、`2 added and 1 removed`）；
+- 只改动过的行 ⇒ 用 `-AstOnly` 数组，且**必须在本进程里直接调用**（`pwsh -File` 传数组会被拼成一词、引号被拒：`-AstOnly ''src/…'' contains a quote`）；
+- 核法：改完 `.lane` 里那份 record 与当尖的差应正好是**动过的那几行**（例：`opt.cml` 哈希 `dbd7db46… → c26cd1ed…` + 新增行 `7b616f4b…`）。
+
+**③ 我自己的错（记一笔）**：上一轮我给某车道两处 `file:line` 与一个哈希 `210b42cc9` 让它去核"注释里有没有运行痕迹"，那棵树里**根本没有那两处路径与那个哈希**（实际是 `test/passes/test/…`，注释本来就是"说行为"的写法）⇒ **报行号/哈希前先 `git grep` 核一遍**，别把旧会话里的位置当现况。
+## 2026-12-01T03:05:00+08:00 诊断号碰撞的修法**第一次真的按工具走通**（`lane/native-decl-unloaded-badalloc`）
+
+两边都要加诊断、抢到同一个 `0x000222`（尖上 `VarArgumentSameRoot`、枝上 `PassDeclarationStatesResources`）。**修法不是手改号**：
+```
+node scripts/diagnostics-renumber.mjs --root <树> --base origin/integration --write
+  → diagnostics renumber: 1 declaration numbered
+    - semantic: PassDeclarationStatesResources 0x000222 -> 0x000223        exit 0
+node scripts/diagnostics-catalog.mjs --write --root <树>                    → 重出 4 个生成物  exit 0
+node scripts/diagnostics-renumber.mjs --root <树> --base origin/integration → no new declaration takes a published value  exit 0
+node scripts/diagnostics-catalog.mjs --check --root <树>                    → 340 codes, no value used twice, headers agree  exit 0
+```
+**口径**：只让**新增**的声明丢号、由 `--write` 按 registry 顺序取下一个空闲值；**已发布的号是历史，不动**；`docs/diagnostics.md` 之类的生成物一律重出，**不手挑代码块**（这正是 `dm/each-syntax` 与 `varpaths-m1` 都撞过的同一页）。
+**结果**：`git diff --stat` = 13 文件 `+164/−5`，其中号与生成物 4 个、枝原有 9 个，**无多余 src 改动**；判据 `[PASS] value.module_pass_that_states_resources_is_refused` ⇒ 拒绝面没被放宽；`ast_hashes.txt` 重算后 **0 增 0 删**（`-AstOnly` + `-Check ast-hashes`），**不需要第三笔**。
+**另一条过程事实**：`-AsMerge` 在基落后时会**直接拒**——`ERROR -AsMerge: rebase onto the current integration tip first (base 4631530821cb, tip cfe907a61398). A branch that is not on the tip reads a tree the merge would not have.` ⇒ 先换底再读，没有绕过。
+
+## 2026-12-01T03:05:00+08:00 既有缺口（不属任何一笔，记缺陷）：`runtime JitExecHasNoKernel` 缺 `examples.tsv` 的 pin
+
+尖上 `src/kernel/diagnostics/registry.tsv` 有 `runtime JitExecHasNoKernel 0x0001B6`，但 `examples.tsv` 里**没有它的 pin**；`diagnostics-catalog.mjs --write` 会顺手补一行 ⇒ 这是一笔独立的补丁，**不卷进任何车**。冻结后补（或下一次动 registry 时一起）。
+## 2026-12-01T03:07:00+08:00 未合枝清点第二件：26 条按"再装一次要花什么"分档
+
+页面 `internal/reports/2026-12-01-lane-readiness.cn.md`（`docsgen/lane-readiness` 一笔 `2f78a06cbf`）。判据是 `.git/camel-read/<sha>.lane` **记录**（读记录不算构建）。
+
+**基线红钉法**：取现尖上 `lag=0` 的那份记录（`native-decl-unloaded-badalloc`：`base=cfe907a613`、`4809/4789/1`），它的唯一红 = `transforms / transpose_loop_escape.two_values_of_two_kinds.nvm` ⇒ 这就是基线。
+
+| 档 | 条件 | 条数 | 名单 |
+|---|---|---|---|
+| **A 免读可装** | 有记录、`mode=merge`、`base`=现尖、`dirty=0`、红只有基线 | **1** | `native-decl-unloaded-badalloc` |
+| **B 换底重读** | 有记录但 `base` 落后（各 1 次构建 + 计划） | **13** | `block-identity`(299)、`cc-eval-readings-c1`(36)、`devices-warning`(310)、`exec-plan-counters`(221)、`find-race-lowering`(55)、`module-ref`(246)、`opt-inline-effect-chain`(207)、`opt-inline-vjp-tag`(13)、`pass-as-function-jit-with-arguments`(148)、`pass-as-function-tangent-arr`(275)、`ssa-branch-carry-tuple`(90)、`tools-bench-selection`(36)、`var-paths-field-root`(253) |
+| **C 先修** | 无记录 9 / 基线外红 3 | **12** | 无记录：`cc-capture-table`、`e8-heldgraph`、`export-model-one-road`、`misc-cmake-verify-deps`、`ssa-branch-carry-tuple-d`、`ssa-loop-carried`、`ssa-residue`、`varpaths-m1`、`w7-crosslang`；基线外红：`cc-coverage-table`、`edit-block-g`、`var-paths-top-level-var` |
+
+**两条口径**：① `.lane` **按被测 commit 归**，所以换基后的新 commit **不能借原枝的记录**（`ssa-branch-carry-tuple-d` 就是这样落进 C 档）；② 记录里的 `red=` 路径都指向 `/home/zjwei/camel-work/<树>/`，那是**同一仓库的别的工位树**（共享同一个 `.git/camel-read`），判据不受影响；③ **"无记录 ≠ 没读过"**——单点 `-Plan` 的跑法不写 `.lane`。
