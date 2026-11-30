@@ -143,3 +143,11 @@ gc_stress_major            [stderr] double free or corruption (out)
 读数：门 357/355/0（skip 2）、RUN_EXIT=0、新增红 0、para.plan_counts 与 para.handoff PASS。
 
 **待读数（TSan）**：三族（planOf / siteOfNode / xecPlanAtVersion）ThreadSanitizer: data race **修后** 0 条 × 3 次；astFrameSet*（gotovm.cpp:197/205）**两线程完整栈**（决定"帧复用无交接"还是"同帧多线程驱动"）。**本宿主不可得**：工程 CMakeLists.txt:185 硬性要求 Clang（GCC 路线规定上不通），系统只有 clang 14.0.0、sanitizer 配置下编不出本工程要的 C++20 头（158 error，首个 ssert.h:26 no type named 'source_location'）。决策者的容器（clang 19.1.1 / Ubuntu 24.04）构建位一空就量，与 dev-1 的帧池修复一起。
+
+## 2026-11-30 21:2x fork 的生命周期收束（`lane/prl-fork-lifetime@f4ed12ba77`，交回全文摘）
+
+`fault_deep.prl` 上那族 SIGSEGV 归零，`map` 的并列故障回到"最小下标获胜"。改动四笔：①帧的主人换成真正执行激活的线程——提交方不再预先 `acquire` 帧，把实参在调用方线程读进句柄（`FastVmForkCall.argValues`），执行方 `FastVMSchedPass::callPrepared(site, graph, entryPc, args, openCalls)` 从自己的池取帧、填参、跑完在同一线程还帧，`forkedFrames_`/`releaseForkedFrame` 随之删除，帧不再跨线程，"还到别人的池/还空帧"（`FramePool::_resetTop` 那条 `top_=0`）在结构上没有来源，`frame.h` 未动；②激活只跑一次（`state` 只认一次 `CAS 0→1`，赢了跑、输了直接返回不碰帧）；③排空只跳过"提交前已收尾"的兄弟（取调用与完成 join 共用一个计数器，同组内等齐后按 `seq` 取最小，不加锁、不串行化 join）；④map 报最小故障下标（`prl/taskflow.cpp` 的 `runElements` 接住 tf 从 task 里逃逸的失败，先 `executor_.wait_for_all()`，再让既有的 `ElementFaults` 上报）。
+
+读数（构建机，`-AsMerge` 用的同一二进制，`binary built 2026-11-30T20:36:21+08:00`，tier fast、jobs 4）：`fault_deep.prl -t 4` **20 次全部 `rc=1`、`0` 信号、stderr 首行全部 `Index 105 is out of range for an array of length 3`**（`OK105 x20 bad=0 total_ms=1061 slowest_ms=56`；改前同一用例 3/3 必崩：`Frame::Frame` 于 `frame.h:339` 写 `0x0` ← `FramePool::_placeSentinel` ← `_resetTop` ← `acquireFrameForCall` ← `callBorrowed` ← `callPrepared` ← `runForkBody`，且 5 跑里有 1 跑诊断文本为 `109`）；`-t 2`、`-t 1`、`bytecode=false`、`std::nvm` 各 5 次同样全是 `Index 105`；`attempt.depth`、`attempt.depth.limit`、`attempt.compiled` 在 `-t 4` 下各 **5/5 `rc=0`**（单次约 40–50 ms，与改前同量级）。TSan（12 份日志）：`handoff.cpp:144`/`:199` 前后都是 0；`SEGV` 与 `_resetTop`/`_placeSentinel` **前 3/3 → 这 12 份全 0**；剩余族是既有的调度元数据竞争（`operator_call.h` 158、`exec_plan.cpp:2463` 8），12 次退出码均为 66。合并闸 `-AsMerge`（base `ff45eecfda`）：`total 544, pass 542, fail 0, skip 2`，**新增红 0**，`.lane` 1019……（实为 `f4ed12ba77…lane`）。附带一笔：`prl_stats.plan.toml` 两条 entry 补 `kind = "behavior"`，`check-plan-fields.mjs` 回到 `findings=0 delta=+0 ratchet=ok`。
+
+**决策者裁过的口径**：`map` 的结果（包括报哪个故障）不许随完成顺序或后端变化，实现取"**最小下标获胜**"；另一条"把 `undefined` 写进用例"被否（"改语义让检查变绿"）。

@@ -79,3 +79,13 @@ odeContentHash, contentHash, sameContent\、\draft_session.h:352\ 的 \	he same 
 - 记录 D:\Projects\Camel\.git\camel-read\353298ea9abf….lane（1002 B）：\ase=6bc484a2e4\、\dirty=0\、17 个 target、\	otal 4676 / pass 4669 / fail 1\。
 - 唯一红 \	ransforms transpose_loop_escape.two_values_of_two_kinds.nvm\ **是基线族**：\aseline-reds.md\ 的 \	ranspose 族\ 条目；同一条在两条不相干的枝上（基 \60dc9cb399\、\52f47b6df0\）也是唯一 fail；该枝只碰 6 个文件，无一在 \	ransforms\/\utodiff\，它自己的 \opt.struct_keyed_access\ 计划不在红名单。
 - 基落后于当尖（\6bc484a2e4\ vs \edb834871\），这段动过 \scripts/**\、\	est/runner.mjs\ 等 ⇒ 合并位按流程换底重读，属常规路径。
+
+## 2026-11-30 21:2x `check-ast-hashes --update --base` 在宿主树上静默退化成 `HEAD~1`
+
+根因（`lane-witness` 核的一手读数）：camel-remote 是把 patch 推到宿主树的，那棵树**没有 `origin/integration` 这个 ref**（`git rev-parse origin/integration` → `fatal: Needed a single revision`，上游只有 `origin/lane/<枝名>`）；而 `scripts/check-ast-hashes.mjs` 的 `--base` **在 ref 解析失败时不报错**，静默落回 `HEAD~1`——于是"整枝对尖"悄悄变成"只比最后一笔"。
+
+同树同批文件、只差 `--base` 写法的对照：
+- `--base origin/integration`：`scope 1 of the 1 … against HEAD~1`、`(1 process(es))`、落盘 **3 行**（缺 `jit.cml` 那行）；
+- `--base 9509834e75…`（显式 sha）：`scope 4 of the 4 … against 9509834e75…`、`(4 process(es))`、落盘 **4 行**（4+/1−）。
+
+**验收口径（换底后的车道一律照此）**：传**显式 40 位 sha**，并以 `scope N of the N` 与自己 `git diff --name-only <sha>...HEAD` 里 `.cml` 的计数一致作为通过条件。工具自身的这个退化归决策者（元层），协调者只记不改。
