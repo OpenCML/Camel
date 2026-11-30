@@ -1,6 +1,6 @@
 /**
  * A `loop` whose state is a tuple read under an effect: the body returns the new tuple, and the write
- * to `writes` runs once per round. a8's branch-tangent propagation gives it a tangent, so the cut
+ * to `writes` runs inside the body, and the counter is local to the function so that no module-level a8's branch-tangent propagation gives it a tangent, so the cut
  * differentiates it as written instead of refusing it.
  *
  * Two readings, both on std::fvm. The library prints the value 0.8332879857347203 with the gradients
@@ -17,10 +17,9 @@
 import { with_grad } from vjp
 import { sum, tanh } from tensor
 
-var writes: int = 0
-
 with <w: f64[...]>
 func run(h0: f64[...], seq: float[]) => float sync {
+    var writes: int = 0
     writes = writes + 1
     let (h, n) = loop h = h0, i = 0 while seq[i] > -5.0 do {
         return (tanh(h * w + f64(seq[i])), i + 1)
