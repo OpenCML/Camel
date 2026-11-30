@@ -1,0 +1,18 @@
+id = "runtime.oper_selection"
+order = 387
+tier = "fast"
+tags = ["feat", "runtime", "graph", "edit", "operator", "witness"]
+desc = "The write that keeps a node's operator record and its arguments one statement: the operator a node runs is one selection out of the group its call name names, and the record must be one the group selects again for the arguments the node is given. `test::oper_selection` takes the add node of the graph that computes it (`:op/add_i` over two i32 values, the selection the compiler made for `a + b`), makes it record `:op/add_l` -- an operator of the same group that these operands do not select -- and reads the write twice: refused, naming the operator it records and the one the group selects instead, and published with nothing retargeted."
+# The two listings are one run so that neither can pass on a write that always refuses: the same
+# program is written twice, once with the node's operator made stale and once untouched.
+[[tests]]
+name = "runtime.oper_selection.the_group_selects_the_recorded_operator"
+desc = "One operator node over two i32 values: retargeted to `:op/add_l` the write refuses and the message names the operator the node records and the one the group selects for these operands; left alone, the same program is published. The refusal line is the reading of the seal -- a record the group would not select is not written -- and the published line is what says the seal does not refuse the group's own answer."
+kind = "behavior"
+case = "../../../cases/runtime/oper_selection/plain.cml"
+args = ["${case}", "test::oper_selection", "std::nvm"]
+expect_exit = 0
+expect_stdout_matches = ['^oper_selection: graph .+ node [0-9]+ adds two i32 values$', '^oper_selection: wrong: refused: node [0-9]+ \(11\): is given ordinary arguments of type \(i32, i32\), records .+:op/add_l., and selecting again in .+ gives .+:op/add_i. which takes \(i32, i32\)$', '^oper_selection: right: the commit published it$']
+expect_stdout_not_contains = ["the write published it (no refusal)"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000

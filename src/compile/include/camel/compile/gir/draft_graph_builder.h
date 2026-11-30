@@ -212,7 +212,13 @@ class DraftGraphBuilder {
     runtime::DraftNodeRef addRegionPortNode(camel::core::type::Type *type, std::string name);
     /// Makes the OPER node `node` call `op` instead, an overload with the same parameters and
     /// result type (the node's inputs, outputs and slot are kept).
-    void retargetOperNode(runtime::DraftNodeRef node, const oper_idx_ptr_t &op);
+    /// Makes the OPER node `node` call `op` instead, an overload with the same parameters and
+    /// result type (the node's inputs, outputs and slot are kept). `group` is the group `op` was
+    /// selected from: the write asks it for its own answer for the node's arguments and refuses
+    /// with the node and the two selections when it answers another operator or nothing at all
+    /// (`GraphDraft::setOperRecord`, the one place that check lives).
+    void retargetOperNode(
+        runtime::DraftNodeRef node, const oper_group_ptr_t &group, const oper_idx_ptr_t &op);
     runtime::DraftNodeRef addGateNode(camel::core::type::Type *type);
     runtime::DraftNodeRef addDrefNode(DrefTarget target);
     void link(
