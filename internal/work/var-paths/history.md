@@ -321,3 +321,15 @@ src/compile/src/gir/builder_resources.cpp:693-711   handleAccessKey → walk.val
 **据此定的修法**：`ResourceSignature` 的 capture 分支不再 `return false`；用 `access.binding.index` 取**外层那串捕获操作数**（造闭包那个节点的捕获操作数，按构造顺序）里对应的那个，**key 取它的 `handleKeyOf`**，记进 `walk.valueKeys`。**不许**用"闭包可能碰任何盒子"的保守答案。`valueKeys` 结构与 `measured.ambient` 不动。
 **判据**：四路 × 3 次 = **12 次全 `5\n5\n`**，每次写明 `-Backends nvm,fvm,jit,prl`。
 **落地方式**：`b233253722` 那笔窄版**不许单独进 integration，与真修法同车**。
+## 2026-12-01T04:38:00+08:00 `lane/var-paths-field-root` 判"已被取代"、存档退场
+
+**枝**：`lane/var-paths-field-root @ d5c8b3d1d2`（1 笔，`src/compile/src/gir/builder_call.cpp` `11+/3−`，**无任何用例/计划条目**），parent `6d50e38e47` 已在尖上，**落后 419 笔**。
+**它想做什么**：把 `visitLinkNode` 里"`var` 实参的格子"从 `arg.expr->type() == GCT::NodeKind::DREF`（只认裸名）换成 `placeRootOf(arg.expr)` 的**根**判据 ⇒ 让 `f(p.a)`、`xs[i]` 这类**路径**实参也造根的格子。
+**为什么判"已被取代"（依据只有一条：还有没有尖上没有的成立事实）**
+ 1. 那 12 行在尖上**原样未动**（`builder_call.cpp:3102` 仍 DREF-only；`git log -S'materializeCell(bound)'` 只有本枝的基底 `fef3d2b8a6`）——**文字上没人做过**；
+ 2. **但行为已被另一套做法覆盖**：`3695ad8cc2 compile: a path handed to a `var` parameter is written back`（**早于本枝的基底**）落了"路径按值进自己的格子 + 调用后 `writeBackPath` 写回"，并有用例钉成绿——`test/cases/linear/byref/path_arg_field.cml`（`var p = {a:1,b:2}; bump(p.a)` ⇒ `2 / 2 2`）加同族 11 例（`path_arg_field_of_element`、`path_arg_nested_index`、`path_arg_index_evaluated_once`、`path_arg_distinct_roots`、`path_arg_written_many_times` …），`promotion-104` 红表里**没有**任何一条它们；
+ 3. **尖上的设计口径说的是反面**：`src/compile/src/gir/builder_calls.cpp:1017-1019`「The whole name is handed to the callee as a resource: the cell is shared with it… **A path is handed in as its value, in a cell of its own, and the name's cell stays here.**」⇒ 本枝改的是**设计选择**，而尖上已把选择写成相反的一句。
+**处置**：本地 tag `archive/var-paths-field-root-superseded`（指向 `d5c8b3d1d2`）→ 删本地 ref（无工作树占用）。**未合任何内容。**
+**若将来要复用**：`merge-tree` 干净（tree `3864e860e7`，机械代价小）；但**真正的代价在设计口径**——必须同时改 `builder_calls.cpp:1017-1019` 那句，并补一条**能区分两种做法**的用例（现有 `path_arg_field` 两种做法都绿，区分不出来）。
+**通用判据（本日两次判"已被取代"共用）**：① 行为有没有被另一种做法覆盖；② 尖上的设计口径说的是哪一面；③ 有没有一条**在尖上会失败**的用例——没有就**先给用例，再谈补丁**。
+**边界**：`placeCalleeCapture` 在 `src/compile/src/gir/builder_resources.cpp:342`，与本枝**不同文件、不同事项**；`lane/varpaths-m1` 的闭包读盒与它不会互撞。
