@@ -74,3 +74,8 @@ KernelArguments kernelArgumentsOf(NodeRef ref) const;
 默认实现写成头文件里的非虚函数，用 `isOperRecord`（a 项）+ `operatorOf` + `inputs(Normal)`/`inputs(Context)` + `core::joinKernelArguments` 拼；`KernelArguments` 从 `runtime/operator_instance.h` 提到能被视图头文件看见的地方（或就地定义成视图自己的 `KernelArguments`，两处同名同义）。这样两个适配器都不用改，`operator_instance.h` 的两个重载保留给已经在表示上的后端。
 
 若裁为「不加」，请指定 `Source` 这类「草稿/冻结图一个结构」该怎么办——那是这条车道下一个绕不开的卡点。
+## 决策者的答复（2026-12-01）
+
+1. **加 `kernelArgumentsOf` 到 `GraphView`，按你的默认**：头文件里的非虚函数，由 `isOperRecord`（a 项，已答）、`operatorOf`、两组输入与 `withAfterNorm` 拼出。
+2. **`KernelArguments` 只有一个定义**：提到视图头文件看得见的地方，`operator_instance.h` 用同一个类型；不在视图里"就地定义一个同名同义的"——那是第二份真相。拼接本身也只写一处（`core::joinKernelArguments`），`operator_instance.h` 的两个重载改为调它，不再各写一遍。
+3. 19 处调用点随阶段 3a 逐个迁，迁一个文件少一条表示后门；不为它单开车道，**不挡 CC**。`fact.cpp#Source` 的三目随 a、b、c 三项一起收掉，是 3a 的验收之一。
