@@ -1125,15 +1125,21 @@ check(
     intRun.status === 0 && !intRun.read && intRun.out.includes('not needed'),
     intRun.out,
 );
-// The ratchet on plan files runs on a batch that changes a plan, and stops what it rejects.
+// The ratchet on plan files is read as a delta: what the merged tree has that the batch's starting tip does
+// not. The stand-in check prints a finding for every plan file holding MISSING_KIND, in the real check's
+// --report-only format, and works on the checkout --root names.
 movedAfter(
     'test/tools/check-plan-fields.mjs',
     [
         "import fs from 'node:fs';",
         "import path from 'node:path';",
+        "const at = process.argv.indexOf('--root');",
+        "const root = at > 0 ? process.argv[at + 1] : process.cwd();",
         'const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));',
-        "const bad = fs.existsSync('test/plans') ? walk('test/plans').filter((f) => fs.readFileSync(f, 'utf8').includes('MISSING_KIND')) : [];",
-        "if (bad.length > 0) { console.error('plan fields: ' + bad.join(', ')); process.exit(1); }",
+        "const dir = path.join(root, 'test', 'plans');",
+        "const bad = fs.existsSync(dir) ? walk(dir).filter((f) => fs.readFileSync(f, 'utf8').includes('MISSING_KIND')) : [];",
+        "for (const file of bad.sort()) console.log('plan-field ' + path.relative(root, file).split(path.sep).join('/') + ':2 entry [<none>] kind-unread kind (no kind)');",
+        "console.log('plan-fields fields=31 findings=' + bad.length + ' mode=report');",
         '',
     ].join('\n'),
 );
@@ -1141,13 +1147,36 @@ const badPlan = fileLane('lane/plan-bad', 'test/plans/probe/bad.plan.toml', 'nam
 const badBefore = remoteTip();
 const badRun = runSame('lane/plan-bad', badPlan);
 check(
-    'a batch that changes a plan which the plan-field check rejects is stopped before the push',
-    badRun.status === 2 && remoteTip() === badBefore && badRun.out.includes('the plan-field check failed') && badRun.out.includes('plan fields: test'),
+    'a batch that adds a finding the starting tip does not have (0 -> 1) is stopped before the push',
+    badRun.status === 2 && remoteTip() === badBefore && badRun.out.includes('the plan-field check found 1 entry the batch adds') && badRun.out.includes('test/plans/probe/bad.plan.toml'),
     badRun.out,
 );
 const goodPlan = fileLane('lane/plan-good', 'test/plans/probe/good.plan.toml', 'name = "x"\n');
 const goodRun = runSame('lane/plan-good', goodPlan);
-check('a batch that changes a plan the check accepts goes through, with the check run', goodRun.status === 0 && goodRun.out.includes('check-plan-fields.mjs'), goodRun.out);
+check('a batch that changes a plan and adds no finding goes through, with the delta read', goodRun.status === 0 && goodRun.out.includes('0 finding(s) the batch adds'), goodRun.out);
+
+// The tip carries two findings of its own (nobody's batch): a batch that changes another plan adds none.
+git(readMaker, ['fetch', '--quiet', 'origin', 'integration']);
+git(readMaker, ['checkout', '--quiet', '-B', 'integration', 'origin/integration']);
+write(readMaker, 'test/plans/probe/old-one.plan.toml', 'name = "x"\nMISSING_KIND\n');
+write(readMaker, 'test/plans/probe/old-two.plan.toml', 'name = "x"\nMISSING_KIND\n');
+commit(readMaker, 'the tip carries two findings');
+git(readMaker, ['push', '--quiet', 'origin', 'integration']);
+const stillTwo = fileLane('lane/plan-two', 'test/plans/probe/other.plan.toml', 'name = "x"\n');
+const stillTwoRun = runSame('lane/plan-two', stillTwo);
+check('2 findings on the tip and 2 after the batch: not the batch\'s, it goes through', stillTwoRun.status === 0 && stillTwoRun.out.includes('0 finding(s) the batch adds'), stillTwoRun.out);
+git(readMaker, ['fetch', '--quiet', 'origin', 'integration']);
+git(readMaker, ['checkout', '--quiet', '-B', 'lane/plan-fix', 'origin/integration']);
+fs.rmSync(path.join(readMaker, 'test/plans/probe/old-one.plan.toml'));
+commit(readMaker, 'fix one of the findings');
+git(readMaker, ['push', '--quiet', '--force', 'origin', 'lane/plan-fix']);
+git(readSeat, ['fetch', '--quiet', 'origin', '+lane/plan-fix:lane/plan-fix']);
+const fixRun = runSame('lane/plan-fix', git(readSeat, ['rev-parse', 'lane/plan-fix']));
+check('2 findings on the tip and 1 after the batch fixes one: goes through', fixRun.status === 0 && fixRun.out.includes('0 finding(s) the batch adds'), fixRun.out);
+const worseLane = fileLane('lane/plan-worse', 'test/plans/probe/bad3.plan.toml', 'name = "x"\nMISSING_KIND\n');
+const worseBefore = remoteTip();
+const worseRun = runSame('lane/plan-worse', worseLane);
+check('1 finding on the tip and 2 after the batch: the one it adds stops it', worseRun.status === 2 && remoteTip() === worseBefore && worseRun.out.includes('found 1 entry the batch adds'), worseRun.out);
 
 // A red in the lane's own reading that the newest promotion does not list stops the merge as a read of its own would.
 const sameH = sameLane('lane/same-h');
