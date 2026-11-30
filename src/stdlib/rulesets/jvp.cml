@@ -468,14 +468,14 @@ export rule jvp_reshape_stated::<T>(t: T[...], shape: int[], extents: int[]) whe
 /// function and not in place because a rule's right side cannot carry the `<>` position the operator
 /// takes its value in; the call is transposed through its body, whose `append` has a law of its own.
 /// @example append_tangent([0.5, 0.25] as float[], 1.0)    // [0.5, 0.25, 1.0]
-export func append_tangent::<T>(dxs: T[], dv: T) => T[] when is_float::<T>() {
+export func append_tangent::<T>(dxs: T[], dv: T) => T[] {
     return append<dv>(dxs)
 }
 
 /// `d(xs->append<value>) = dxs->append<dvalue>`: an append is linear in the array and in the value it
 /// adds. The in-place spelling the loop builder writes (`:struct/append_arr_owned`) is the same call
 /// under the same written name, so one law serves both.
-export rule jvp_append::<T>(xs: T[], value: T) when is_float::<T>() { append<value>(xs) => func (dxs: T[], dv: T) {
+export rule jvp_append::<T>(xs: T[], value: T) { append<value>(xs) => func (dxs: T[], dv: T) {
     append_tangent(dxs, dv)
 } }
 
@@ -486,7 +486,7 @@ export rule jvp_append::<T>(xs: T[], value: T) when is_float::<T>() { append<val
 func copy_arr::<T>(xs: T[...]) => T[...] panic
 
 /// `d(copy(xs)) = copy(dxs)`: a copy moves no element, so the tangent of the copy is the copy of the tangent.
-export rule jvp_copy_arr::<T>(xs: T[...]) when is_float::<T>() { copy_arr(xs) => func (dxs: T[...]) {
+export rule jvp_copy_arr::<T>(xs: T[...]) { copy_arr(xs) => func (dxs: T[...]) {
     copy_arr(dxs)
 } }
 

@@ -908,6 +908,12 @@ bool liftGraph(
                 std::vector<int64_t> extents;
                 bool exact = arrayType->elemType() != nullptr &&
                              camel::core::type::isFloatingScalar(arrayType->elemType()->code());
+                // An array of records has no element-wise zero to write here, but an array with no
+                // element at all is its own zero: the empty array of the same type.
+                if (!exact && arrayType->elemType() != nullptr && shapeOf != nullptr &&
+                    shapeOf->numel() == 0) {
+                    exact = true;
+                }
                 if (exact && stated.empty()) {
                     // No dimension is stated (`T[..]`): the rank is the value's, or there is none.
                     if (shapeOf == nullptr) {

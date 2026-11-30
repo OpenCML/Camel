@@ -7,9 +7,15 @@
  * `collect(w)` collects `x * w` over x = [1, 2, 3] and answers `l0 + 2 * l1 + l2 * l2`. At w = 2 the
  * collected array is [2, 4, 6], so the value is 2 + 8 + 36 = 46, and along dw = 1 the collected
  * tangents are [1, 2, 3], so the tangent is 1 + 2 * 2 + 2 * 6 * 3 = 41.
+ *
+ * The same loop over records: `collect_records(w)` collects `{ x: i * w, y: 0 }` for i = 1, 2 and answers
+ * `ps[0].x + ps[1].x`, which is 3 * w = 6 at w = 2 with tangent 3. `append` is written on the element
+ * type, so a record is appended to the array and its tangent to the array of tangents as a number is.
  */
 import { jvp } from transforms
 import rulesets.jvp
+
+type P = { x: float, y: float }
 
 func collect(w: float) => float {
     let empty: float[] = []
@@ -17,7 +23,15 @@ func collect(w: float) => float {
     return losses[0] + 2.0 * losses[1] + losses[2] * losses[2]
 }
 
+func collect_records(w: float) => float {
+    let empty: P[] = []
+    let ps = loop acc = empty for i in [1, 2] do acc->append<{ x: float(i) * w, y: 0.0 }>
+    return ps[0].x + ps[1].x
+}
+
 func main() sync {
     let r = jvp(collect)(2.0, 1.0)
     println(`collect value={} tangent={}`->format<r.0, r.1>)
+    let q = jvp(collect_records)(2.0, 1.0)
+    println(`collect_records value={} tangent={}`->format<q.0, q.1>)
 }

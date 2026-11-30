@@ -492,6 +492,6 @@ args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
-expect_stdout_contains = ["collect value=46.0 tangent=41.0"]
+expect_stdout_contains = ["collect value=46.0 tangent=41.0", "collect_records value=6.0 tangent=3.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000

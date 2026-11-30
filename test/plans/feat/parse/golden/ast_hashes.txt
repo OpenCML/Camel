@@ -3198,7 +3198,7 @@ a74f11b3f57ab518 ok test/cases/modules/autodiff/library_effect_runs_once.cml
 c671c6c19db095fe ok test/cases/modules/autodiff/library_function_value_recursion.cml
 7afe45850e519319 ok test/cases/modules/autodiff/library_grad_after_inline.cml
 6e0b73912752ed4b ok test/cases/modules/autodiff/library_grad_after_inline_bytecode.cml
-ad235c0eacb58ad8 ok test/cases/modules/autodiff/library_loop_collect_tangent.cml
+2d18a8b4a52ea3c7 ok test/cases/modules/autodiff/library_loop_collect_tangent.cml
 8b926909dd61f3e4 ok test/cases/modules/autodiff/library_loop_element_tangent.cml
 56364bf3de736867 ok test/cases/modules/autodiff/library_loop_in_place.cml
 96c5ef0202235911 ok test/cases/modules/autodiff/library_member_read_under_macro.cml

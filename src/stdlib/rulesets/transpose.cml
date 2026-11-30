@@ -1178,7 +1178,7 @@ export rule idx_arr_axis_t::<T, I, A, E>(xs: T[...], i: I, axis: A, extents: E)
 func copy_arr::<T>(xs: T[...]) => T[...] panic
 
 /// The cotangent of a copy is the cotangent: nothing moved.
-export rule copy_arr_t::<T, X>(xs: X) when is_float::<T>() { copy_arr(xs) => func (ct: T[...]) {
+export rule copy_arr_t::<T, X>(xs: X) { copy_arr(xs) => func (ct: T[...]) {
     ct
 } }
 
@@ -1197,7 +1197,7 @@ func init_of::<T>(dy: T[]) => T[] panic
 func last_of::<T>(dy: T[]) => T panic
 
 /// The cotangents of `xs->append<value>`: the array's, and the value's.
-export rule append_t::<T, X, V>(xs: X, value: V) when is_float::<T>() { append<value>(xs) => func (ct: T[]) {
+export rule append_t::<T, X, V>(xs: X, value: V) { append<value>(xs) => func (ct: T[]) {
     (init_of(ct), last_of(ct))
 } }
 
