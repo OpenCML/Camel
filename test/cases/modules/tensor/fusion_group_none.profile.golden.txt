@@ -57,9 +57,7 @@ compilation - self time by phase
  resolve types <time>
  parse types <time>
  gct types <time>
- (counting) <time>
  declare types <time>
- (counting) <time>
  declare prelude <time>
  gct fusion_group_none <time>
  resolve autodiff <time>
@@ -68,14 +66,11 @@ compilation - self time by phase
  cmo_load tensor <time>
  parse autodiff <time>
  gct autodiff <time>
- (counting) <time>
  declare autodiff <time>
  parse tensor <time>
  gct tensor <time>
  resolve types <time>
- (counting) <time>
  declare tensor <time>
- (counting) <time>
  declare fusion_group_none <time>
  gir fusion_group_none <time>
  encode <time>

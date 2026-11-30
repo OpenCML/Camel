@@ -1281,9 +1281,11 @@ slot_t commitKernel(ArgsView &, ArgsView &norm, Context &ctx) {
                                       : static_cast<const FunctionType *>(state->functionType);
         // A declaration is stated when the call asked for a type other than the one the draft was
         // opened on -- asking for the same type adds no question the commit does not already ask.
-        const bool declarationStated =
-            payload != nullptr && state->functionType != nullptr &&
-            !camel::core::type::typeEqualsIgnoringResources(payload, state->functionType);
+        // The whole type is compared, the resources it names included: a block whose position
+        // writes the same parameters and another clause is stating the effect question, and that is
+        // the question its clause decides.
+        const bool declarationStated = payload != nullptr && state->functionType != nullptr &&
+                                       !payload->equals(state->functionType);
         slot_t result;
         try {
             const Program *committed = state->session.commit(true, declaration, declarationStated);

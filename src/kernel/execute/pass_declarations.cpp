@@ -46,12 +46,35 @@ std::vector<std::filesystem::path> declarationCandidatesFor(
     return candidates;
 }
 
+/// The file the declarations of \`module\` are in, or empty when no search root has one. A pass
+/// resolves through this for every word of the pass list, and each search builds the candidate
+/// paths and asks the file system about them, so a search that found its file is kept, under the
+/// module and the roots it searched. A search that found nothing is made again: a file may be
+/// written after the question was first asked.
 std::string declarationPathFor(
     const std::string &module, const camel::core::context::context_ptr_t &ctx) {
+    static std::mutex mutex;
+    static std::map<std::string, std::string> found;
+    std::string key = module;
+    if (ctx) {
+        for (const auto &root : ctx->searchPaths()) {
+            key += '\n';
+            key += root;
+        }
+    }
+    {
+        const std::lock_guard lock(mutex);
+        if (const auto it = found.find(key); it != found.end()) {
+            return it->second;
+        }
+    }
     for (const auto &candidate : declarationCandidatesFor(module, ctx)) {
         std::error_code ec;
         if (std::filesystem::is_regular_file(candidate, ec)) {
-            return camel::utils::pathToUtf8(candidate);
+            std::string path = camel::utils::pathToUtf8(candidate);
+            const std::lock_guard lock(mutex);
+            found.emplace(key, path);
+            return path;
         }
     }
     return {};

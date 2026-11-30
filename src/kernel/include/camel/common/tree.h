@@ -30,7 +30,7 @@ class AbstractTreeNode : public std::enable_shared_from_this<AbstractTreeNode<lo
     using iterator       = typename children_container_t::iterator;
     using const_iterator = typename children_container_t::const_iterator;
 
-    AbstractTreeNode(load_t load) : parent_(nullptr), load_(load) {}
+    AbstractTreeNode(load_t load) : parent_(nullptr), load_(std::move(load)) {}
     virtual ~AbstractTreeNode() = default;
 
     // ------------------ Iterator Support ------------------
@@ -58,6 +58,9 @@ class AbstractTreeNode : public std::enable_shared_from_this<AbstractTreeNode<lo
     }
 
     // ------------------ Add Child ------------------
+    /// Room for `count` children, so that adding them does not grow the container step by step.
+    void reserveChildren(size_t count) { children_.reserve(count); }
+
     node_t &operator<<(const node_ptr_t &node) {
         if (node != nullptr) {
             ASSERT(node->parent_ == nullptr, "Node already has a parent");

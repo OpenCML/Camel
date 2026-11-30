@@ -409,40 +409,6 @@ namespace {
 
 /// The resource declaration against the `var` parameters of the signature (design principles
 /// 3.3); an empty string when they agree or the signature does not say.
-/// True when the rule registered for the operator says which of its parameters are `var`, and what
-/// its signature is: the two facts the agreement with the declared resources is read from.
-struct RuleRoles {
-    bool known = false;
-    std::vector<bool> with, norm;
-    std::string text;
-};
-
-/// The roles of the rule, as the operator's entry keeps them.
-RuleRoles
-ruleRoles(const std::vector<bool> &varWith, const std::vector<bool> &varNorm, std::string text) {
-    RuleRoles roles;
-    roles.known = !text.empty();
-    roles.with  = varWith;
-    roles.norm  = varNorm;
-    roles.text  = std::move(text);
-    return roles;
-}
-
-std::string checkVarAgainstResources(
-    std::string_view uri, const sem::ResourceSpec &resources, const RuleRoles &roles) {
-    if (!roles.known) {
-        return {};
-    }
-    if (auto problem = sem::checkVarParameters(resources, roles.with, roles.norm)) {
-        return std::format(
-            "The resources declared for the operator '{}' disagree with its signature {}: {}.",
-            uri,
-            roles.text,
-            *problem);
-    }
-    return {};
-}
-
 std::string checkVarAgainstResources(
     std::string_view uri, const sem::ResourceSpec &resources,
     const type::FuncTypeResolver *resolver) {
@@ -506,19 +472,11 @@ OperId OperatorTable::checkResolver(std::string_view uri, const type::resolver_p
             throw std::invalid_argument(problem);
         }
     }
-    // The roles of the rule are kept, so that the same agreement is checked when the resources
-    // are declared after it: a semantics declared for an operator whose rule came first is still
-    // held to the signature that answers for it. The rule itself is not kept.
-    std::vector<bool> with, norm;
-    if (resolver != nullptr && resolver->varParameters(with, norm)) {
-        entry.varWith  = with;
-        entry.varNorm  = norm;
-        entry.ruleText = resolver->signature();
-    } else {
-        entry.varWith.clear();
-        entry.varNorm.clear();
-        entry.ruleText.clear();
-    }
+    // The rule is remembered without being kept alive, so that the same agreement is checked when
+    // the resources are declared after it: a semantics declared for an operator whose rule came
+    // first is still held to the signature that answers for it, for as long as the context that
+    // owns the rule does. Nothing of the rule is read until then.
+    entry.rule = resolver;
     return id;
 }
 
@@ -1086,10 +1044,8 @@ void OperatorTable::declareSemantics(std::string_view uri, sem::OperatorSemantic
     // rule itself is the context's; the entry keeps only which of its parameters are `var` and its
     // signature as text, which is what the check reads (checkResolver records them).
     if (problem.empty() && semantics.resources) {
-        const std::string disagreement = checkVarAgainstResources(
-            uri,
-            *semantics.resources,
-            ruleRoles(entry.varWith, entry.varNorm, entry.ruleText));
+        const std::string disagreement =
+            checkVarAgainstResources(uri, *semantics.resources, entry.rule.lock().get());
         if (!disagreement.empty()) {
             throw std::invalid_argument(disagreement);
         }

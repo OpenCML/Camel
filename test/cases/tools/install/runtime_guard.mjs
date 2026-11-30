@@ -4,19 +4,20 @@
 // What an install says when the C++ runtime it finds is too old to load it.
 //
 // The versions a binary requires from libstdc++.so.6 are ELF version requirements and the loader
-// resolves them before `main`, so the sentence cannot come from inside the program: it comes from
-// `bin/camel`, the launcher (`scripts/cxx-runtime-guard.mjs`), which runs before that process
-// exists. This case holds both ends of it:
+// resolves them before `main`, so the sentence cannot come from inside the program. `bin/camel` is
+// the binary itself, so it cannot come from in front of it either: it is written when the install is
+// (`scripts/cxx-runtime-guard.mjs`, called by `scripts/collect-out.js`). This case holds both ends:
 //
-//   * the ordinary install starts -- `--version` prints the stamp, exit 0 -- through the launcher,
-//     which is what every caller of `bin/camel` now goes through;
-//   * an install whose `libs/libstdc++.so.6` is the distribution's older copy ends with exit 1 and
-//     two lines that name the version required, the copy that provides too little, and where to put
-//     a newer one -- and *not* with the loader's own pile of `version `GLIBCXX_x.y.z' not found`.
+//   * the ordinary install starts -- `--version` prints the stamp, exit 0 -- and `bin/camel` is the
+//     ELF binary, with nothing in front of it;
+//   * an install whose `libs/libstdc++.so.6` is the distribution's older copy gets from the
+//     install-time check two lines that name the version required, the copy that provides too
+//     little, and where to put a newer one -- and *not* the loader's own pile of
+//     `version `GLIBCXX_x.y.z' not found`.
 //
 // The second half needs a too-old runtime, and invents none: it uses the distribution's own
 // libstdc++.so.6, and skips (printing why) on a host whose copy is new enough, or when the install
-// has no launcher (Windows, macOS, an install built before the launcher existed).
+// is not a Linux ELF one.
 //
 //   node test/cases/tools/install/runtime_guard.mjs [--camel <install>/bin/camel]
 
@@ -27,6 +28,7 @@ import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
 import { takeCamel } from '../../../tools/camel-arg.mjs'
+import { cxxRuntimeVerdict } from '../../../../scripts/cxx-runtime-guard.mjs'
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..')
 
@@ -99,7 +101,7 @@ function distributionRuntime() {
     return null
 }
 
-// 1. The ordinary install, through the launcher.
+// 1. The ordinary install.
 const version = run(camel, ['--version'])
 check(version.status === 0, `${camel} --version exits 0 (it exited ${version.status})`)
 check(
@@ -113,13 +115,14 @@ if (process.platform !== 'linux') {
 }
 
 const installRoot = path.dirname(path.dirname(camel))
-const realBinary = path.join(installRoot, 'bin', `${path.basename(camel)}.real`)
-if (!fs.existsSync(realBinary)) {
-    process.stdout.write(
-        `PASS ${camel} is not a launcher (no ${path.basename(realBinary)} beside it), so there is no sentence to measure\n`
-    )
-    process.exit(failures === 0 ? 0 : 1)
+const magic = Buffer.alloc(4)
+{
+    const handle = fs.openSync(camel, 'r')
+    fs.readSync(handle, magic, 0, 4, 0)
+    fs.closeSync(handle)
 }
+check(magic.toString('latin1') === '\x7fELF', `${camel} is the binary itself, with no launcher in front of it`)
+if (magic.toString('latin1') !== '\x7fELF') process.exit(1)
 
 const bundledRuntime = path.join(installRoot, 'libs', 'libstdc++.so.6')
 const needed = highestGlibcxx(bundledRuntime)
@@ -145,7 +148,6 @@ const work = fs.mkdtempSync(path.join(os.tmpdir(), 'camel-install-guard-'))
 try {
     for (const dir of ['bin', 'libs']) fs.mkdirSync(path.join(work, dir), { recursive: true })
     fs.copyFileSync(camel, path.join(work, 'bin', 'camel'))
-    fs.copyFileSync(realBinary, path.join(work, 'bin', path.basename(realBinary)))
     for (const name of fs.readdirSync(path.join(installRoot, 'libs'))) {
         if (!name.endsWith('.so')) continue
         fs.copyFileSync(path.join(installRoot, 'libs', name), path.join(work, 'libs', name))
@@ -153,14 +155,9 @@ try {
     fs.copyFileSync(distribution, path.join(work, 'libs', 'libstdc++.so.6'))
     fs.chmodSync(path.join(work, 'bin', 'camel'), 0o755)
 
-    const refused = run(path.join(work, 'bin', 'camel'), ['--version'], {
-        env: { ...process.env, LD_LIBRARY_PATH: '' }
-    })
-    check(refused.status === 1, `a too-old runtime exits 1 (it exited ${refused.status})`)
-    check(
-        refused.stdout === '',
-        `nothing runs (standard output was ${JSON.stringify(refused.stdout)})`
-    )
+    const verdict = cxxRuntimeVerdict(path.join(work, 'bin'))
+    check(verdict !== null, 'a too-old runtime gets a verdict at install time')
+    const refused = { stderr: verdict ?? '' }
     check(
         new RegExp(`needs the C\\+\\+ runtime ${needed}, and \\S+ has at most ${provided}`).test(refused.stderr),
         `the sentence names the version required and the copy that is too old: ${JSON.stringify(refused.stderr.split('\n')[0] ?? '')}`

@@ -885,7 +885,7 @@ int runCommand(int argc, char *argv[]) {
                         return 1;
                     }
                     const auto *program = ctx->runtimeProgram();
-                    if (phase::enabled()) {
+                    if (phase::counting()) {
                         // The size of the program as the passes receive it.
                         const GraphStats stats = collectGraphStats(*program, program->root());
                         phase::count("graph.graphs", stats.graphs);

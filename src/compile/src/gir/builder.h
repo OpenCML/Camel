@@ -198,6 +198,9 @@ class Builder {
             std::vector<std::pair<std::string, camel::core::type::resolver_ptr_t>> rules;
         };
         std::vector<NativeOperators> nativeOperators;
+        // The position of each name's group in `nativeOperators`, so a declaration finds the
+        // group of its name without reading every group.
+        std::unordered_map<std::string, size_t> nativeOperatorIndex;
         // The groups those declarations make, by name: the ones the module exports and the
         // private ones, which only its own bodies call. A module's
         // private operator is not an entity of the module.
@@ -293,6 +296,22 @@ class Builder {
     };
     std::unordered_map<const camel::core::type::FuncTypeResolver *, NativeRuleCondition>
         nativeRuleConditions_;
+    // The rules of the built-in operator groups the prelude's declarations claim, by group name and
+    // then by URI: a group is read from the built-in module once, however many of its rules the
+    // prelude declares.
+    std::unordered_map<
+        std::string,
+        std::unordered_map<std::string, std::vector<camel::core::type::resolver_ptr_t>>>
+        builtinRulesByName_;
+    // What a declaration's condition answered for one set of type arguments, while declarations
+    // are compared with the others of their name (declareNativeOperator): a condition is asked
+    // once per type, however many declarations of its name it is held against. Keyed by the
+    // condition node, the module it is read in and the bindings; only answers are kept, so a
+    // condition that throws is asked again.
+    std::map<
+        std::tuple<const void *, const ModuleUnit *, camel::core::type::type_bindings_t>,
+        WhenResult>
+        declaredWhenAnswers_;
     // generic instance of one, a lambda at the top level): the root graph lists as its own
     // functions only the entry module's, so that what the program does not use of the
     // modules it imports is not part of it.

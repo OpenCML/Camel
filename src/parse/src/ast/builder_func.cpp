@@ -36,6 +36,45 @@ inline void appendParameterParts(
     add(funcTypeNode->at(1), funcTypeNode->at(0)->size());
 }
 
+/// How many parameters the function type load lists, `with` parameters and ordinary ones together.
+inline size_t parameterCount(const node_ptr_t &funcTypeNode) {
+    if (!funcTypeNode || funcTypeNode->size() < 2) {
+        return 0;
+    }
+    return funcTypeNode->at(0)->size() + funcTypeNode->at(1)->size();
+}
+
+/// Appends the parts a function's signature is read by: its `with` list, its parameter list, its
+/// result type and its body (`blockNode` is null for a declaration without one), then each
+/// parameter as written. `funcTypeNode` and `typeOptNode` are the function type load and its
+/// result-type slot.
+inline void appendSignatureParts(
+    std::vector<camel::source::SemanticPart> &parts, const node_ptr_t &funcTypeNode,
+    const node_ptr_t &typeOptNode, const node_ptr_t &blockNode) {
+    parts.reserve(parts.size() + 4 + parameterCount(funcTypeNode));
+    parts.push_back(semanticPart(
+        camel::source::SemanticRole::GenericParameter,
+        nodeOrigin(funcTypeNode->at(0)),
+        -1,
+        "withParams"));
+    parts.push_back(semanticPart(
+        camel::source::SemanticRole::Parameter,
+        nodeOrigin(funcTypeNode->at(1)),
+        -1,
+        "params"));
+    parts.push_back(semanticPart(
+        camel::source::SemanticRole::ReturnType,
+        typeOptNode->empty() ? camel::source::kInvalidOriginId : nodeOrigin(typeOptNode->front()),
+        -1,
+        "returnType"));
+    parts.push_back(semanticPart(
+        camel::source::SemanticRole::ValueProducer,
+        blockNode ? nodeOrigin(blockNode) : camel::source::kInvalidOriginId,
+        -1,
+        "body"));
+    appendParameterParts(parts, funcTypeNode);
+}
+
 } // namespace
 
 /*
@@ -44,6 +83,7 @@ funcData   : modifiers? angledParams? parentParams ('=>' typeExpr)? '=>' blockEx
 Value Builder::visitFuncData(cst::FuncData context) {
     ENTER("FuncData");
     node_ptr_t funcTypeNode = createNodeAs<FuncTypeLoad>();
+    funcTypeNode->reserveChildren(4);
     setNodeTokenRangeByContext(funcTypeNode, context);
     auto funcType = unwrapNodeAs<FuncTypeLoad>(funcTypeNode);
 
@@ -92,32 +132,15 @@ Value Builder::visitFuncData(cst::FuncData context) {
     node_ptr_t blockNode = any2node(visitBlockExpr(context->lastChild().node()));
 
     node_ptr_t funcNode = createNodeAs<FuncDataLoad>();
+    funcNode->reserveChildren(2);
     setNodeTokenRangeByContext(funcNode, context);
     *funcNode << funcTypeNode;
     *funcNode << blockNode;
-    std::vector<camel::source::SemanticPart> semanticParts{
-        semanticPart(
-            camel::source::SemanticRole::GenericParameter,
-            nodeOrigin(funcTypeNode->at(0)),
-            -1,
-            "withParams"),
-        semanticPart(
-            camel::source::SemanticRole::Parameter,
-            nodeOrigin(funcTypeNode->at(1)),
-            -1,
-            "params"),
-        semanticPart(
-            camel::source::SemanticRole::ReturnType,
-            typeOptNode->empty() ? camel::source::kInvalidOriginId
-                                 : nodeOrigin(typeOptNode->front()),
-            -1,
-            "returnType"),
-        semanticPart(camel::source::SemanticRole::ValueProducer, nodeOrigin(blockNode), -1, "body"),
-    };
     // Each parameter as written, with its own position and its slot in the signature: a port of
     // the function's graph stands for one parameter, and what is said about a parameter points at
     // where it is written.
-    appendParameterParts(semanticParts, funcTypeNode);
+    std::vector<camel::source::SemanticPart> semanticParts;
+    appendSignatureParts(semanticParts, funcTypeNode, typeOptNode, blockNode);
     registerAstSemanticBundle(funcNode, std::move(semanticParts));
 
     LEAVE("FuncData");
@@ -216,6 +239,7 @@ Value Builder::visitFuncDecl(cst::FuncDecl context) {
     // signature, not with a block that is not there.
     const auto blockContext = context->get<cst::StmtBlock>();
     node_ptr_t funcTypeNode = createNodeAs<FuncTypeLoad>();
+    funcTypeNode->reserveChildren(4);
     TokenRange typeRange    = {
         context->firstToken()->index(),
         blockContext ? blockContext->firstToken()->index() + 1 : context->lastToken()->index() + 1};
@@ -316,6 +340,7 @@ Value Builder::visitFuncDecl(cst::FuncDecl context) {
     }
 
     node_ptr_t funcNode = createNodeAs<FuncDataLoad>(ref);
+    funcNode->reserveChildren(2);
     setNodeTokenRangeByContext(funcNode, context);
     unwrapNodeAs<FuncDataLoad>(funcNode)->setWhen(whenNode);
     unwrapNodeAs<FuncDataLoad>(funcNode)->setWhenText(std::move(whenText));
@@ -325,34 +350,13 @@ Value Builder::visitFuncDecl(cst::FuncDecl context) {
     // lambda registers (`visitFuncData`), so that the graph of a declared function reads its
     // parameters from where its body is built, whichever of the two nodes it is entered from.
     {
-        std::vector<camel::source::SemanticPart> funcParts{
-            semanticPart(
-                camel::source::SemanticRole::GenericParameter,
-                nodeOrigin(funcTypeNode->at(0)),
-                -1,
-                "withParams"),
-            semanticPart(
-                camel::source::SemanticRole::Parameter,
-                nodeOrigin(funcTypeNode->at(1)),
-                -1,
-                "params"),
-            semanticPart(
-                camel::source::SemanticRole::ReturnType,
-                typeOptNode->empty() ? camel::source::kInvalidOriginId
-                                     : nodeOrigin(typeOptNode->front()),
-                -1,
-                "returnType"),
-            semanticPart(
-                camel::source::SemanticRole::ValueProducer,
-                blockNode ? nodeOrigin(blockNode) : camel::source::kInvalidOriginId,
-                -1,
-                "body"),
-        };
-        appendParameterParts(funcParts, funcTypeNode);
+        std::vector<camel::source::SemanticPart> funcParts;
+        appendSignatureParts(funcParts, funcTypeNode, typeOptNode, blockNode);
         registerAstSemanticBundle(funcNode, std::move(funcParts));
     }
 
     node_ptr_t funcDeclNode = createNodeAs<FuncDeclLoad>(ref);
+    funcDeclNode->reserveChildren(3);
     unwrapNodeAs<FuncDeclLoad>(funcDeclNode)->setDoc(docOf(context));
     unwrapNodeAs<FuncDeclLoad>(funcDeclNode)->setOperatorSymbol(operatorSymbol);
     if (!operatorSymbol.empty()) {
@@ -367,38 +371,17 @@ Value Builder::visitFuncDecl(cst::FuncDecl context) {
     addTagUses(funcDeclNode, context);
     *funcDeclNode << funcNode;
     setNodeTokenRangeByContext(funcDeclNode, context);
-    std::vector<camel::source::SemanticPart> declSemanticParts{
-        semanticPart(
-            camel::source::SemanticRole::FuncName,
-            deriveAstAnchorOrigin(funcDeclNode, nameNode, "ast.func.name"),
-            -1,
-            ref.toString()),
-        semanticPart(
-            camel::source::SemanticRole::GenericParameter,
-            nodeOrigin(funcTypeNode->at(0)),
-            -1,
-            "withParams"),
-        semanticPart(
-            camel::source::SemanticRole::Parameter,
-            nodeOrigin(funcTypeNode->at(1)),
-            -1,
-            "params"),
-        semanticPart(
-            camel::source::SemanticRole::ReturnType,
-            typeOptNode->empty() ? camel::source::kInvalidOriginId
-                                 : nodeOrigin(typeOptNode->front()),
-            -1,
-            "returnType"),
-        semanticPart(
-            camel::source::SemanticRole::ValueProducer,
-            blockNode ? nodeOrigin(blockNode) : camel::source::kInvalidOriginId,
-            -1,
-            "body"),
-    };
     // Each parameter as written, with its own position and its slot in the signature: the
     // declaration's own node is where the parameter list is read as one place, and where the
     // parameters of a declaration without a body are the whole of it.
-    appendParameterParts(declSemanticParts, funcTypeNode);
+    std::vector<camel::source::SemanticPart> declSemanticParts;
+    declSemanticParts.reserve(5 + parameterCount(funcTypeNode));
+    declSemanticParts.push_back(semanticPart(
+        camel::source::SemanticRole::FuncName,
+        deriveAstAnchorOrigin(funcDeclNode, nameNode, "ast.func.name"),
+        -1,
+        ref.toString()));
+    appendSignatureParts(declSemanticParts, funcTypeNode, typeOptNode, blockNode);
     registerAstSemanticBundle(funcDeclNode, std::move(declSemanticParts));
 
     LEAVE("FuncDecl");
@@ -478,6 +461,7 @@ Value Builder::visitKeyParamPair(cst::KeyParamPair context) {
         context->get<cst::IdentDef>() ? std::string(context->get<cst::IdentDef>()->text())
                                       : std::string("__pack"));
     node_ptr_t namedPairNode = createNodeAs<NamedPairLoad>(ref, isVar, isConst, isRest, isConstas);
+    namedPairNode->reserveChildren(2);
     setNodeTokenRangeByContext(namedPairNode, context);
     if (isRest || isConstas) {
         // `...ts` is untyped: the tuple of the arguments left over is made at the call. A type
@@ -545,6 +529,7 @@ dataList     : dataExpr (',' dataExpr)* ;
 Value Builder::visitDataList(cst::DataList context) {
     ENTER("DataList");
     node_ptr_t rep = createNodeAs<RepeatedLoad>("Data");
+    rep->reserveChildren(context->exprs().size());
     setNodeTokenRangeByContext(rep, context);
     for (const auto &dataExpr : context->exprs()) {
         *rep << any2node(visitExpr(dataExpr));
@@ -572,6 +557,7 @@ indexValues  : indexValue (',' indexValue)* ;
 Value Builder::visitIndexValues(cst::IndexValues context) {
     ENTER("IndexValues");
     node_ptr_t rep = createNodeAs<RepeatedLoad>("Data");
+    rep->reserveChildren(context->exprs().size());
     setNodeTokenRangeByContext(rep, context);
     for (const auto &indexValue : context->exprs()) {
         *rep << any2node(visitExpr(indexValue));
@@ -616,6 +602,7 @@ pairedParams : keyParamPair (',' keyParamPair)* ;
 Value Builder::visitPairedParams(cst::PairedParams context) {
     ENTER("PairedParams");
     node_ptr_t rep = createNodeAs<RepeatedLoad>("NamedPair");
+    rep->reserveChildren(context->nodes().size());
     setNodeTokenRangeByContext(rep, context);
     for (const syn::Node child : context->nodes()) {
         if (child.is(NK::KeyParamPair)) {
