@@ -3573,6 +3573,9 @@ egionToGraph 全无），而 EACH 条件/体是当前图的 inline 区域。四�
 | X-1130-02 | 车道报（`lane-arrangeable`） | 两笔交互的新缺陷：`multi-exit-join` 的承载改动（`builder_control.cpp`/`builder_ssa.cpp`/`ssa_env.*`）× 已落尖的 `4a47a2859b`（索引里的名字不是写放置值的格）与 `95e2fdb8ba`（新降级不处理的形状是诊断）叠加后，`ssa_lowering.fannkuch.not_lowered` 从"四条具名拒绝"变成 `--lowering ssa does not handle …` + `Unresolved reference` 连锁（`:47:9`、`:58:13`、`:62:29`、`:39:1`×3、`:86:12`）；干净尖 `5ee393ae34` 上该页 `22/22` 绿 | 等 `ssa-default-path` 落尖后重测 | open | 2026-11-30 19:25 | 车道正在拆半定位（c1 只带 builder_*、c2 只带 ssa_env、c3 源码改动+尖上原计划页）以区分"语义交互缺陷"与"计划页配对"；计划页配对则不派卡 |
 
 | NOTE-w6-cells | 21:10 | done | **W6 的格数是 3300，不是 2800**（`lane-stdlib-reds` 只读复算，`task-600`）：`test/tools/progen/runner.py` 的 `BACKENDS` 4 个（`:53`）、`QUICK` **8** 个前缀（`:82`）、矩阵先放 1 个 `default` 格（`:96`）⇒ 每程序 `1 + 8×4 = 33`，100 × 33 = **3300**。CSV 对账：`w6-2-prefix-matrix.csv` 101 行 = 1 表头 + 100 数据行、`cells` 列全为 33、求和 3300；`w6-2-prefix-summary.csv` 给 `cells=3300`，outcome 3182+12+40+66 也正好 3300。原句 100 × 7 前缀 × 4 = 2800 错两步：前缀写成 7（实际 8，每程序少 4 格）+ 漏掉 default（每程序少 1 格）= 每程序少 5 格 ⇒ 少 500。**漏掉的 default 恰是最要紧那格**（`SUMMARY.cn.md:43`：6 个坏程序在 default/none 档就坏，据此判是不是某优化阶段的错）。已改 `internal/plans/2026-11-29-next-12h.cn.md` 的格数与 `D-1128-170` 那条；W6 页本身口径正确、不改。 |
+| `check-generated.mjs` 把 4 条 host 类生成物也在本地重生成比较（无构建座位会误红） | 2026-12-01 07:30 | open | 读数：`lane-kinds-oper` 在 `D:\Temp\mbgen-seat` 真批里读到四条 host 项在座位本地跑 0.1–0.3 s；因为 `check-generated` 仍本地重生成。后果：会让人误判"生成物过期"，真因是"座位没有本会话构建"。冻结后改法：host 类走宿主生成、本地只 compare。 |
+| 读数的"数 + 树 sha"规则（`build-info.json` 陈旧、语料数 `4433/4603/4579`、`4572` 之错） | 2026-12-01 07:30 | open | 同一天三次踩同一个坑：`4572` 是 `find \| while read` 继承 stdin 少算 31；`4603` 属于工具枝底 `3f0e2bd2f4`、当尖是 `4579`；页里 `4433` 属于页内 tip `248bcdc728`。另 `out/latest/build-info.json` 是 11-28 旧产物 ⇒ "座位有 `out/latest`" ≠ 有本会话构建。规则：**数 + 树 sha 是一个整体**，页里没写树的数算"未定"；`build-info.json` 不是当天就停。执行：页与论文按冻结树重测后统一改。 |
+| 十处读数的树与定义要逐条补（冻结夜清单） | 2026-12-01 07:30 | doing | `lane-witness` 在清"冻结夜要重跑的每一个论文数"：8 列（数/树/页节/定义/程序/命令/能不能跑/夜里谁跑），页里没写树的标"需补"；交回不入库。 |
 
 ## 冻结后的待办（决策者 `D-1201-063`、`D-1201-062`、`D-1201-061` 定的，按序）
 
@@ -3629,4 +3632,5 @@ egionToGraph 全无），而 EACH 条件/体是当前图的 inline 区域。四�
 - **`host-tokens.sh` 的自检只在 88 主机上读**：本机没有 Git Bash（`bash` 只解析到 WSL），而 **WSL/DrvFs 的 `/proc/locks` 与 `exec` 与真 Linux 不同** —— WSL 上那 7 条 FAIL 是环境，不是源码。换机重跑，不在 WSL 上做第二遍。
 - **既有红与本笔引入要分开记**：`serve queue`、`killed lease` 在 `04bda75fea` 上就红（这组 lease 用例从未全绿），`b35ad61d07` 只新增两条自检且当前红 ⇒ 后者不是"改坏"，是"规格写了一半"。修的顺序：**先在父上把两条既有弄绿**，再补新实现。
 - **池子（工作树槽）不互斥会污染读数**：`console-res` 06:36 判 `free clean detached`、06:44 被另一条车道领走，而先领者的计划还在跑 206 秒 ⇒ 两条车道同用一棵树；先领者的 `-AsMerge` 读数因此作废。**口径**：读数一旦发现槽被别人切走，**当轮丢弃并报**，不重试；读数里要有**槽名 + 领槽时的 sha**（不只是路径）。
+- **`stdlib-reference` 的 `--verify-docs` 里 "the examples that do not compile: …" 是统计行**：带 `@example-fragment` 的片段编不过不算问题；`EXAMPLE_STOPS` 是**记录表**（片段停在哪一步），补记录要写出缺的名字，判据一行不改。
 - **`stdlib-reference` 的 `--verify-docs` 里 "the examples that do not compile: …" 是统计行**：带 `@example-fragment` 的片段编不过不算问题；`EXAMPLE_STOPS` 是**记录表**（片段停在哪一步），补记录要写出缺的名字，判据一行不改。
