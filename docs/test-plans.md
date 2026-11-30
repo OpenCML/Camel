@@ -1726,7 +1726,7 @@ exclude = ["modules/onnx"]            # substrings of plan paths that are left o
 args = ["--gc-check", "poison"]     # words put before the case of every copy
 skip_args_prefix = "--gc-"           # leave out tests that already name such an option
 timeout_scale = 20                    # their timeouts are multiplied by this
-fast_sample = 1                       # keep one test per source plan in the fast layer
+sample = 1                       # keep one test per source plan in the `sample_tier` layer (default fast)
 risk_tags = ["collections", "closures", "iterators"]  # plans whose sample is larger
 risk_sample = 2                       # keep two or three of those instead
 ```
@@ -1742,8 +1742,8 @@ entry file of a run, and those tests have no entry file to put them in front of.
 The fast sample is risk-based. A source plan whose `tags` include one of `risk_tags` keeps
 `risk_sample` tests (two or three: a collection, a closure or an iterator moves objects across
 safepoints in more ways, so one sample is thin there); every other source plan keeps
-`fast_sample`. The first tests of each source plan are taken, preferring one whose program runs
-to completion; without either field every copy follows the plan's layer, and with `fast_sample`
+`sample`. The first tests of each source plan are taken, preferring one whose program runs
+to completion; without either field every copy follows the plan's layer, and with `sample`
 the copies the sample did not take are the `milestone` layer -- the full sweep is a milestone run,
 and `--tier milestone` is what selects those copies. `sample_tier = "slow"` puts the sampled copies in the slow layer instead of the fast one (`fast` is the default; the poison sweep uses `slow`). `feat/mm/gc_poison_sweep.plan.toml` is the
 sweep: it checks the handle rules of the collector (`docs/technical/36_gc_handle_rules.md`)
@@ -1811,7 +1811,7 @@ exclude = ["modules/autodiff", "modules/onnx"]
 args = ["--gc-check", "poison"]
 skip_args_prefix = "--gc-"
 timeout_scale = 20
-fast_sample = 1
+sample = 1
 risk_tags = ["collections", "closures", "iterators", "comprehension", "loops", "collect",
              "higher_order", "rules"]
 risk_sample = 3
@@ -1827,7 +1827,7 @@ Its dimensions, measured through `test/tools/run-tests.mjs#expandSweeps`:
 | source plans with at least one eligible test | 186 (29 contribute none) |
 | eligible source tests -- one copy each | 3507 |
 | tests those 215 plans declare, left out as ineligible | 1902 of 5409 (not `behavior`/`snapshot`, `sweep = false`, `known_fail`, own `--gc-` option, or not a run) |
-| copies sampled into the fast layer (`fast_sample = 1`; 14 of the 16 plans that carry a `risk_tags` tag keep 3, the other 172 keep 1) | 214 |
+| copies sampled into the fast layer (`sample = 1`; 14 of the 16 plans that carry a `risk_tags` tag keep 3, the other 172 keep 1) | 214 |
 | copies the sample did not take -- **the milestone layer** | 3293 |
 
 So the 93% is not a layer that grew by thousands of decisions: it is one decision -- "every

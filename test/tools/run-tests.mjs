@@ -200,7 +200,7 @@ const TEST_FIELDS = new Set([
 ])
 const SWEEP_FIELDS = new Set([
     'name', 'plans', 'exclude', 'envs', 'args', 'skip_env_prefix', 'skip_args_prefix', 'timeout_scale',
-    'fast_sample', 'risk_tags', 'risk_sample', 'sample_tier',
+    'sample', 'risk_tags', 'risk_sample', 'sample_tier',
 ])
 
 /** A plan file that contradicts the schema; it fails the plan, not the run. */
@@ -4101,7 +4101,7 @@ export function expandSweeps(doc, planPath) {
             throw new Error(`a [[sweeps]] entry of ${planPath} needs a name and plans`)
         }
         const scale = Number.isFinite(sweep.timeout_scale) ? sweep.timeout_scale : 1
-        // `fast_sample = N` keeps N tests per source plan in the fast layer and puts the rest in
+        // `sample = N` keeps N tests per source plan in the `sample_tier` layer (default fast) and puts the rest in
         // the milestone layer: the default developer run still checks the property against every
         // plan, and the full sweep (every eligible test) is `--tier milestone` away. The
         // sample prefers a test that runs the program to completion, since that is the one that
@@ -4109,8 +4109,8 @@ export function expandSweeps(doc, planPath) {
         //
         // The sample is risk-based: a source plan whose `tags` contain one of `risk_tags` keeps
         // `risk_sample` tests (collections, closures and iterators move objects across
-        // safepoints in more ways, so one sample is thin there), the rest keep `fast_sample`.
-        const fastSample = Number.isInteger(sweep.fast_sample) && sweep.fast_sample > 0 ? sweep.fast_sample : 0
+        // safepoints in more ways, so one sample is thin there), the rest keep `sample`.
+        const fastSample = Number.isInteger(sweep.sample) && sweep.sample > 0 ? sweep.sample : 0
         const riskTags = new Set((sweep.risk_tags || []).map((tag) => String(tag)))
         // The layer the sampled copies land in (default `fast`); the copies the sample did not take are
         // `milestone` either way.

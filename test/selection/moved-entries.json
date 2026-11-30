@@ -1,5 +1,5 @@
 {
-  "comment": "Entries moved between plans, as `old full test name` -> `new full test name` and the plan that now holds it. A full name is `<plan id>/<entry name>`. `split: false` is a plain move: the old name is gone. `split: true` means the entry also stays where it was, without its time bound: the old name is the functional entry and the new one is the performance entry that carries the bound. `node scripts/check-moved-entries.mjs --before <ref> --after <ref>` proves a batch. `derived: true` runs the other way: the old name is the entry that carries the time bound and stays where it is, and the new name is a functional copy made from it without the bound, so the two are not byte-identical and only their presence is checked.",
+  "comment": "Entries moved between plans, as `old full test name` -> `new full test name` and the plan that now holds it. A full name is `<plan id>/<entry name>`. `split: false` is a plain move: the old name is gone. `split: true` means the entry also stays where it was, without its time bound: the old name is the functional entry and the new one is the performance entry that carries the bound. `node scripts/check-moved-entries.mjs --before <ref> --after <ref>` proves a batch. `derived: true` runs the other way: the old name is the entry that carries the time bound and stays where it is, and the new name is a functional copy made from it without the bound, so the two are not byte-identical and only their presence is checked. `merged: true` is two entries that ran the same program with the same arguments made one: the old name is gone, the new one holds both entries' assertions, and only its presence is checked.",
   "entries": [
     {
       "old": "compile.stream/stream.interval_loop_not_materialised",
@@ -1363,6 +1363,13 @@
       "new": "stress.gpu.tiles_regions/public_region_pass",
       "plan": "test/plans/stress/gpu/tiles_regions.plan.toml",
       "split": false
+    },
+    {
+      "old": "opt.each_node/body_write_is_refused_with_position",
+      "new": "opt.each_node/node_body_and_documents",
+      "plan": "test/plans/feat/opt/each_node.plan.toml",
+      "split": false,
+      "merged": true
     }
   ]
 }

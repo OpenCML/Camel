@@ -23,6 +23,7 @@ tags = ["feat", "modules", "python", "pyplot", "import", "interpreter"]
 
 [[tests]]
 name = "interpreter.first_use"
+tier = "slow"
 desc = "Importing `pyplot` or `python` creates no CPython (exit 0 under a PYTHONHOME that no interpreter can start with), `inspect --ops` lists `pyplot:plot` without one, the first `plot`/`exec` fails there with a RuntimeError at the call, and with a healthy environment both orders work on one interpreter, including `_ssl` after a `pyplot`-first program."
 kind = "behavior"
 tool = "node"

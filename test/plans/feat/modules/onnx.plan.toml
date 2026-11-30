@@ -360,6 +360,7 @@ timeout_ms = 6000
 
 [[tests]]
 name = "export_train_step_bn"
+tier = "slow"
 desc = "T4: a conv+batch_norm (training mode) training step exports with the running statistics as extra graph inputs/outputs (the T3 single-step pattern); the BN forward and its gradient decompose to ReduceMean/Mul/Sqrt/Reciprocal/Sub — no BatchNormalization or training-domain operator survives."
 kind = "behavior"
 case = "../../../cases/modules/onnx/export_train_step_bn.cml"
@@ -512,6 +513,7 @@ timeout_ms = 6000
 
 [[tests]]
 name = "export_gated_gru_step"
+tier = "slow"
 desc = "E13/T5: the training step of a recurrent network whose cell update branches on the step's input (gated GRU, T = 3) exports: weights and input in, the loss and the 14 updated weights out, a decision tree of If operators and no Loop. A branch arm's pullback and the call of it are in the branch's own graph, so the exporter keeps the branch and calls the pullbacks inside its If arms. The numbers are checked by ort_gated_gru_step."
 kind = "behavior"
 case = "../../../cases/modules/onnx/export_gated_gru_step.cml"
@@ -548,6 +550,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "ort_gated_gru_step"
+tier = "slow"
 desc = "The exported training step of the gated GRU on every path of its decision tree: the model of export_gated_gru_step.cml passes onnx.checker's full check and is run on ONNX Runtime for all 2^3 gate patterns, with the program's weights and with random ones. Two comparisons, reported apart, each within 1e-5: the model on ONNX Runtime against Camel's native run of the same step (ort_gated_gru_step.cml; loss and the 14 updated weights), and the native run against PyTorch autograd on the same equations. The GRU weights must move exactly when some gate fires."
 kind = "behavior"
 tool = "python"
@@ -620,6 +623,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "export_gated_gru_forward"
+tier = "slow"
 desc = "E13/T5: a data-dependent branch inside a statically unrolled recurrence (GRU cell update gated on mean(|x_t|), T = 3) exports as standard If operators. The gate at step t+1 depends only on the model input, so the export has always had a choice between copying the continuation into both arms of every branch (2^3 - 1 = 7 Ifs) and deciding each gate after the previous branch joined (one If per gate, 4 with the last cell nested in an arm). The cache that does not own its graphs made the second shape the one the exporter emits: with the optimizer's specialization no longer pinned in the program, the export specializes the continuation once more and hoists the next gate out of the arms. The two shapes compute the same function; the loss the model returns was checked with onnxruntime against the interpreter for the case's input (0.0632271543) and for an all-ones input (0.0852279197), and the count of Ifs and the top-level op list are asserted so a change of shape is noticed. The reading after the specialization fixed point  shapes the next gate in the second arm with a `Slice` and a `Reshape` and no `Concat` between them -- an all-constant length folds to one `int64s` initializer -- with the count of Ifs unchanged at 4. (The earlier reading of this same case had a `Concat` there; it came from the parts of a constant literal being concatenated, which the exporter no longer does.)"
 kind = "behavior"
 case = "../../../cases/modules/onnx/export_gated_gru_forward.cml"
@@ -707,6 +711,7 @@ timeout_ms = 6000
 
 [[tests]]
 name = "capability_vs_torch"
+tier = "slow"
 desc = "Exemplar ORT_007: the same model is rejected by Camel at export time, while PyTorch exports it and ONNX Runtime fails only when loading it (benchmarks/capability_demo.py)."
 kind = "behavior"
 tool = "python"
@@ -872,6 +877,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "pass_export_bytes_same"
+tier = "slow"
 desc = "Two doors into one translation, seven times -- `export_minimal`, `export_fold`, `export_dynamic_recursion`, `export_var_compound`, `export_var_local` and `export_float_array` (each with the companion case that saves its function through the operator) and `export_train_step` (whose operator door is the program's own `export_model` request): the same function exported by the pipeline `std::macro std::opt onnx::export_model` and through that door. Both write a model file and the two files must be byte for byte the same -- the entries share one mapping table and one set of refusals, so which door a caller comes through cannot decide what the model is. A second table, or a rule applied on one path only, turns this red first."
 kind = "behavior"
 tool = "python"
@@ -1747,6 +1753,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "ort_core_slice_grad"
+tier = "slow"
 desc = "The gradient the reverse of the core's slice writes, run on ONNX Runtime: the model of ort_core_slice_grad.cml is run for three (w, x) pairs and both of its outputs (the loss and `d loss / d x`) are compared with the analytic values -- `w` at the two positions the slice took, zero elsewhere -- within 1e-6, so the comparison does not go through Camel's own backward pass."
 kind = "behavior"
 tool = "python"
@@ -1976,6 +1983,7 @@ tier = "slow"
 
 [[tests]]
 name = "ort_loop_values_dynamic"
+tier = "slow"
 known_fail = true
 known_fail_owner = "the shape a loop's dynamic trip count carries through the ONNX export (`modules/onnx`)"
 known_fail_msg = "kind: ExportUnsupported, message: in 'arm4.1.pb': the dtype or shape of a value changes from one call of a recursion to the next"

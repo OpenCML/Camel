@@ -203,6 +203,7 @@ export const SLOW_PLANS = [
     'test/plans/feat/modules/graph_values.plan.toml',
     'test/plans/feat/modules/import_cost.plan.toml',
     'test/plans/feat/modules/index_semantics.plan.toml',
+    'test/plans/feat/modules/interpreter_first_use.plan.toml',
     'test/plans/feat/modules/json_value.plan.toml',
     'test/plans/feat/modules/nn.plan.toml',
     'test/plans/feat/modules/onnx.plan.toml',
@@ -331,11 +332,6 @@ export const SLOW_PLANS = [
     'test/plans/probe/dpack5.plan.toml',
     'test/plans/smoke/core.plan.toml',
 ]
-
-// Plans whose slow entries are read by `--tier slow` and never by naming the file, because the file
-// also holds a far larger milestone layer that naming it would run: the poison sweep's sampled copies
-// are slow, and every other copy of it is milestone.
-export const SLOW_BY_TIER_ONLY = ['test/plans/feat/mm/gc_poison_sweep.plan.toml']
 
 // The milestone layer is not a list here either: it is every test whose own tier line (or its
 // plan's) says `milestone`, which `--tier milestone` selects -- `agents/test.md`, General Policy:
@@ -503,9 +499,6 @@ export function planInventoryProblems() {
         // layer's by their own `tier` lines, and the gate runs the whole file; there is nothing
         // left for this loop to decide about it.
         if (slowSet.has(key)) continue
-        // A sweep whose sampled copies are `slow` and whose other copies are `milestone`: naming the
-        // file would run every copy, so `--tier slow` reads the sample and this list does not name it.
-        if (SLOW_BY_TIER_ONLY.includes(key)) continue
         slowOutside += slowTests
         if (!fastReaches(key)) {
             problems.push(
