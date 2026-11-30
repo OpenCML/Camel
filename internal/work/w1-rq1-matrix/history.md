@@ -10,3 +10,12 @@
 - **缺口**：无 `std::prl` 列、无 `std::opt`（opt=1）列；外部参照属 W7。定版要等 12-03 20:00 冻结后按 W1–W11 口径重跑。
 
 **下一步**：`std::prl` 列我批了（5–8 分钟一列，等格 1 的 `ssa-path` 两红转绿之后补）；`opt=1` 列暂不做（它改的是优化流水线，不是"哪个后端跑"，与本文表格的问题不同）。
+
+## 2026-11-30T17:45+08:00 协调者：两条 traces 枝清账（不换底，已归档删除）
+
+`lane/traces-tools@9d10621c3a`、`lane/traces-prose@74f4cc37fc` 与已交付并进队的 `trp-tools3@05502d1f3d`、`trp-prose3@a47fb497d1` 是**同一件事的两套切法**，两套都落就是重复落地。
+
+- 归档 tag（本地）：`archive/traces-tools-20261130` = `9d10621c3a`、`archive/traces-prose-20261130` = `74f4cc37fc`；两条枝已删（`lane/traces*` 计数 3 → 1，余 `lane/traces-tools2` 不属此事）。
+- 内容不丢：两个 tag 从尖各走得出 7 笔（60 文件 / 193 文件）。
+- **覆盖对照（提前做掉，trp-* 进车时用）**：被删两条枝文件并集 **253**，`trp-*` 并集 **252**；旧枝有而交付没有的**正好 2 个**，就是那两页记录（`sampling-by-name.cn.md`、`comment-trace-cleanup.cn.md`，按规则 31② 本不该进读数枝）——**其余全部覆盖，没漏**。`trp-*` 多出的唯一文件是 `test/plans/feat/parse/golden/ast_hashes.txt`（把 90 个 `.cml` 注释改动带起的 AST 重录，按"生成物随因"藏在自己的因提交里）。
+- 两页记录的落点：`comment-trace-cleanup.cn.md` 已在尖；`sampling-by-name.cn.md` 由协调者救进文档批并已推上尖（`396aa1d3e4`，`git cat-file -e origin/integration:internal/reports/sampling-by-name.cn.md` exit 0）。

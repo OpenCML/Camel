@@ -7,3 +7,7 @@
 ## 2026-11-30T14:18+08:00 协调者：第 4 步的接线还没做，⑤ 那句痕迹按判据停手
 
 `ReferenceCamelPass`（新）与 `CamelPass`（流水线那份）两份施加器都在、`applyCamelPassLexically` **零调用**、`pass.cpp:1019` 仍注册旧那份 ⇒ 文件头那句「流水线那份会在删掉注册的那一步一并删」**没删、没提交**。默认：`kinds-oper` 做完 238 后同一车道把接线做完（接上新施加器 + 删旧注册），再回来删这一句并附 grep 证明只剩一份。
+
+## 2026-11-30T17:46+08:00 协调者：R2（builder_call 的两种口径）
+
+决策者每日审查 R2：uilder_call 里"**会不会调传入函数**"有**两种口径**，要合成一种（出处 `internal/plans/2026-11-30-daily-review.cn.md`，`fsh-dev b5343dac3c`；位置与改法在那一页）。本事项（pass-as-function）的枝进车时一并处理。
