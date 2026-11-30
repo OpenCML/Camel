@@ -897,6 +897,17 @@ bool planBranch(
                     }
                     continue;
                 }
+                if (node->kind == rt::GCNodeKind::Join && function->nodeRegion(ref) != arm.region) {
+                    // The tangent of a branch computed before this one (in the region this one
+                    // stands in, or one it stands inside): the backward half builds that branch
+                    // first and the arm reads its answer, so the branch is an input of this one,
+                    // and the cut carries its enum as it carries any branch the tangent side reads.
+                    if (std::find(plan.outside.begin(), plan.outside.end(), ref) ==
+                        plan.outside.end()) {
+                        plan.outside.push_back(ref);
+                    }
+                    continue;
+                }
                 if (node->kind == rt::GCNodeKind::Brch || node->kind == rt::GCNodeKind::Join ||
                     node->kind == rt::GCNodeKind::Loop) {
                     why = "an arm holds a branch or a loop of its own";

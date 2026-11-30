@@ -1,0 +1,38 @@
+/**
+ * `||` in the stop condition of a recursion, differentiated in reverse under the library against the engine
+ * and a central difference. The condition is a branch of its own that yields a `bool`; the loop the recursion
+ * is lifted as keeps it in its condition region, and the cut builds it as it builds any branch the forward half
+ * meets.
+ *
+ *   run(i, x) = if x > 100 || i >= 3 then x else run(i + 1, x * w + 1),  x0 = 1, w = 0.9
+ *   x1 = 1.9, x2 = 2.71, x3 = 3.439;  d x3 / d w = 5.23
+ */
+import { with_grad as engine_with_grad } from autodiff
+import { with_grad } from vjp
+
+with <w: float>
+func run(i: int, x: float) => float {
+    return if x > 100.0 || i >= 3 then x else run<w>(i + 1, x * w + 1.0)
+}
+
+with <w: float>
+func big(i: int, x: float) => float {
+    return if x > 100.0 || i >= 10 then x else big<w>(i + 1, x * w + 1.0)
+}
+
+func close(a: float, b: float) => bool {
+    let d = if a > b then a - b else b - a
+    return d <= 0.00001
+}
+
+func main() sync {
+    let h = 0.000001
+    let library = with_grad(run)<0.9>(0, 1.0)
+    let engine = engine_with_grad(run)<0.9>(0, 1.0)
+    let fd = (run<0.9 + h>(0, 1.0) - run<0.9 - h>(0, 1.0)) / (2.0 * h)
+    println(`or_stop three_rounds library={} engine={} fd_agrees={}`->format<library, engine, close(fd, library.1) && close(library.1, engine.1)>)
+    let library_big = with_grad(big)<2.0>(0, 1.0)
+    let engine_big = engine_with_grad(big)<2.0>(0, 1.0)
+    let fd_big = (big<2.0 + h>(0, 1.0) - big<2.0 - h>(0, 1.0)) / (2.0 * h)
+    println(`or_stop value_stops library={} engine={} fd_agrees={}`->format<library_big, engine_big, close(fd_big / library_big.1, 1.0) && close(library_big.1 / engine_big.1, 1.0)>)
+}
