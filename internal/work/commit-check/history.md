@@ -155,3 +155,22 @@ edit/view ①③ 交付，②起枝 sha 已定
 **真缺陷（与 `D-1201-032`/`D-1201-034` 同条）**：**块写在块外的类型 `G` 没有到达内核**——带块外类型标注的程序里，内核拿到的 `declaration` 仍是被打开函数的类型 `F`（只在 `declaration` 含 `console` 时 `throw` 的探针，整轮 32 项零命中）。⇒ **gct "写 `G`" 这条路在"块外类型标注"位置没生效**；`builder_call.cpp` 的 `{F, G}` 前插只对"gct 真的写出 `G`"的调用有意义。
 **后果**：`DeclaredEffectExceeded` 负例**今天不可达**，原因是**声明没到内核**，不是判据不响——`desc` 按此写；修它要的是"块尾提交在有类型的那一层降级"（`D-1201-034`），截稿后修。
 **读数**：`commit-check` 车已提交 `08157c4d0f`（P0 五项全绿、`probe/editview` 31/32，唯一的红即本条）；`PassEffectBeyondType` 的成对读数取在 `sec2_log_effect_exceeds_declared`（修前 `expected exit 1, got exit 0`；修后 `'graph::commit' committed a graph that reaches past the effect its own type declares`）。
+## 2026-12-01T01:35+08:00 缺口记录：块尾声明的两个类型没有到达内核（`D-1201-043` 的调查结论）
+
+**一句话**：`commit::<F>(d: Draft<F>) => F!` 里的 `F` 与 `!` **只在类型检查层活着**；从 GCT 到内核之间**没有任何一处把声明带着走**，内核按每个节点的算子子句**自己重算**一遍效应。所以"内核看到 `declaration` 就是 `G`"这件事，当前结构里**没有通道**。
+
+**逐站（`file#symbol`，不写行号）**
+1. 语法：`src/parse/src/ast/builder_expr.cpp#visitBlockHeaded`（`AST::BlockHeadLoad` / `DataType::EditExpr`）。
+2. GCT：`src/compile/src/gct/builder_expr.cpp#Builder::visitBlockHeaded` —— 块头函数求值一次绑成内部名 `<head>$over`，按算子 id 发 `graph:open` 与 `graph:commit`；**块在这里只剩 head 函数的 `F`，没有"两个类型"的字段**。
+3. 声明的唯一书写处：`src/stdlib/graph.cml#commit`；块式包装在 `src/stdlib/opt.cml`。
+4. GIR 调用装配：`src/compile/src/gir/builder_call.cpp#Builder::takeCallResolutionInputs`（`explicitTypesOf` / `takeExplicitTypesOf`）。
+5. 块尾值/类型写出：`src/compile/src/gir/builder_control.cpp` 的 `armList[a]->output/value/type` 与 `setRegionResult`。
+6. 内核收：`src/kernel/runtime/draft_session.cpp#verifyDraftDelivery` 与提交期三道校验（`validateRuntimeGraphPayload` / `Calls` / `PortTypes`）。
+
+**丢的站：2/3 与 6 之间。** 证据：`src/compile/src/gct/node.h` 里 grep `effect` 零命中；`src/compile` 全目录无向内核送 effect 的出口。
+
+**内核"再推一遍"是真的**：`src/kernel/runtime/effect_walk.h#ofGraph/ofRegion/ofNode` 自述 *"The one computation of an effect summary"*，从每个节点的算子子句走图；`src/kernel/runtime/core_facts.cpp` 里写着 **"nothing may compute a second one here"**。⇒ 内核给出的 `G` 是它自己推的那个，不是块头声明的那个。
+
+**"放错时会拒"的负例：没有。** `test/cases/**` 与 `src/compile/src` 里 `-i exceeds` 只命中 4 条，全非效应越界（槽位容量、递归深度、复制预算、折叠深度）；名字里带 `effect` 的用例是链式与丢弃诊断，不是"块声明的效应超出块类型"。
+
+**处置（协调者裁定，`D-1201-043` 涉及方向，已报决策者）**：**冻结前不动代码**——它要在 GCT 与内核之间**新开一条通道**，且**没有负例用例**做回归网；现在动，红的会是别人的面。冻结前只把本条当**已知缺口**记着：**论文里若引 `edit/view` 的效应声明，必须写"声明的效应目前只到类型检查层，内核按算子子句重算"**，不能写成"内核读到声明"。方向（通道放哪一层、算子子句是否承载声明）等决策者给。
