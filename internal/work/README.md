@@ -17,7 +17,6 @@
   owner = "coordinator"            # 对结果负责的一方：coordinator 或 decision-maker，只一个
   stage = "开发"                    # 讨论 设计 开发 合并 验收 完成 搁置 作废
   since = "2026-11-30T15:00+08:00" # 进入当前阶段的时刻
-  hands = ["lane-editview-a"]      # 现在经手的车道或子代理；交接写进 history.md
   branches = ["lane/editview-a"]   # 立项前就有的分支照原名列；新开的一律以 lane/<编号> 或 dm/<编号> 开头
   criteria = ["-t 4 连跑 20 次全过", "gc_stress 的 gave_up 为 0"]  # 判据原文，验收照它读
   links = ["docs/design/parallel-scheduling/README.cn.md"]
@@ -40,11 +39,11 @@
 | 验收 | 晋级进 develop，并按判据原文拿到读数 | 下一次晋级 |
 | 完成 / 搁置 / 作废 | 写一句理由 | — |
 
-能从 git 和读数推出来的状态不手填：分支在不在、落后多少、最近一次提交、合没合进 integration、进没进 develop，都由 `node scripts/work.mjs` 现算。人只改阶段、判据、经手人。
+能从 git 和读数推出来的状态不手填：分支在不在、落后多少、最近一次提交、合没合进 integration、进没进 develop，都由 `node scripts/work.mjs` 现算。经手人不写在事项里：谁在做是即时状态，以通道为准，在插件的绑定表里（`oversight_bind` 的 `item` 字段登记）。人只改阶段与判据。
 
 ## 怎么查
 
-- `node scripts/work.mjs`：一屏列出在办事项，每件一行：编号、阶段、负责方、经手人、分支（合没合、落后多少）、在本阶段停了多久、下一道关；超了上限的标出来。
+- `node scripts/work.mjs`：一屏列出在办事项，每件一行：编号、阶段、负责方、经手人（经手人看通道的绑定表，用 `--state <文件>` 读入 `coord.sh state` 的输出，否则只写“经手人：看通道”）、分支（合没合、落后多少）、在本阶段停了多久、下一道关；超了上限的标出来。
 - `node scripts/work.mjs show <编号>`：`item.toml`、算出来的分支状态、`history.md` 全文。
 - `node scripts/work.mjs new <编号> "<标题>" --owner <一方>`：建目录与两个文件。
 

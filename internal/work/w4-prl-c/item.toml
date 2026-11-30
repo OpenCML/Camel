@@ -2,7 +2,6 @@ title = "W4 prl C 类的 T_S、T_1、T_P"
 owner = "coordinator"
 stage = "验收"
 since = "2026-11-30T14:07+08:00"
-hands = []
 branches = []
 criteria = ["T_1/T_S ≤ 1.1", "4 线程快于单线程"]
 links = []

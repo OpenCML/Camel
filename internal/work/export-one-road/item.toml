@@ -2,7 +2,6 @@ title = "导出一条路：遍只作用于拿到的函数；主案例反向导�
 owner = "coordinator"
 stage = "开发"
 since = "2026-11-30T14:07+08:00"
-hands = []
 branches = ["lane/export-model-one-road", "lane/mrf-width-reduction", "lane/main-reverse-fields", "lane/d1130-main-reverse"]
 criteria = ["export-model-one-road 进 integration", "主案例反向导出在 mrf-width-reduction 落地后跑通"]
 links = []
