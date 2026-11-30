@@ -791,34 +791,6 @@ void OperatorTable::declareReadsTags(std::string_view uri, bool reads) {
     entries_[internLocked(uri)].readsTags = reads;
 }
 
-void OperatorTable::recordPassKernel(
-    std::string_view operatorUri, std::shared_ptr<const ::PassDescriptor> kernel) {
-    std::unique_lock lock(mutex_);
-    entries_[internLocked(operatorUri)].passKernel = std::move(kernel);
-}
-
-std::shared_ptr<const ::PassDescriptor> OperatorTable::passKernelOf(OperId id) const {
-    if (id == kNoOper) {
-        return nullptr;
-    }
-    std::shared_lock lock(mutex_);
-    if (static_cast<size_t>(id) >= entries_.size()) {
-        return nullptr;
-    }
-    return entries_[id].passKernel;
-}
-
-std::vector<OperId> OperatorTable::passKernelOperators() const {
-    std::shared_lock lock(mutex_);
-    std::vector<OperId> passes;
-    for (uint32_t id = 1; id < entries_.size(); ++id) {
-        if (entries_[id].passKernel != nullptr) {
-            passes.push_back(static_cast<OperId>(id));
-        }
-    }
-    return passes;
-}
-
 bool OperatorTable::readsTags(std::string_view uri) const {
     const auto id = lookup(uri);
     if (!id) {

@@ -13,29 +13,89 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <map>
 #include <mutex>
+#include <vector>
 
 using namespace camel::core::error;
 using namespace camel::core::context;
 
 namespace {
 
-/// Installs the pass kernels the modules registered for `protocol`: a pass written in C++ is a
-/// native operator of that protocol, so its one implementation is filed in the executor of the
-/// module that owns it. A pass written in Camel has no protocol executor -- it is an ordinary
-/// function the pipeline calls through the reference executor, and `camel_pass.cpp`'s registration
-/// of it is the bridge the fourth step removes.
+/// The kernels of the passes written in C++, filed by the operator URI they were registered under.
+/// This is their home: a pass written in C++ is a native operator of its protocol, so the store is
+/// the executor layer's and the kernel module only asks through it (`PassKernelRegistry`). The
+/// order registrations arrived is kept, because the help listing says so in that order.
+struct PassKernelStore {
+    std::mutex mutex;
+    std::vector<std::string> order;
+    std::map<std::string, std::shared_ptr<const ::PassDescriptor>> byUri;
+};
+
+PassKernelStore &passKernelStore() {
+    static PassKernelStore store;
+    return store;
+}
+
+std::shared_ptr<const ::PassDescriptor> lookupStoredPassKernel(const std::string &uri) {
+    PassKernelStore &store = passKernelStore();
+    std::lock_guard lock(store.mutex);
+    const auto it = store.byUri.find(uri);
+    return it == store.byUri.end() ? nullptr : it->second;
+}
+
+bool recordStoredPassKernel(
+    const std::string &uri, std::shared_ptr<const ::PassDescriptor> kernel) {
+    PassKernelStore &store = passKernelStore();
+    std::lock_guard lock(store.mutex);
+    if (store.byUri.find(uri) != store.byUri.end()) {
+        return false;
+    }
+    store.order.push_back(uri);
+    store.byUri.emplace(uri, std::move(kernel));
+    return true;
+}
+
+void enumerateStoredPassKernels(std::vector<PassKernelEntry> &out) {
+    PassKernelStore &store = passKernelStore();
+    std::lock_guard lock(store.mutex);
+    for (const std::string &uri : store.order) {
+        const auto it = store.byUri.find(uri);
+        if (it != store.byUri.end()) {
+            out.push_back({uri, it->second});
+        }
+    }
+}
+
+const PassKernelRegistry kPassKernelRegistry = {
+    &lookupStoredPassKernel,
+    &recordStoredPassKernel,
+    &enumerateStoredPassKernels,
+};
+
+/// Hands the kernel module the store above: the kernel declares the question and never answers it,
+/// so the dependency runs exec -> kernel and not back. The registrations that arrived before this
+/// ran are handed over by `setPassKernelRegistry`.
+struct PassKernelRegistryInstaller {
+    PassKernelRegistryInstaller() { setPassKernelRegistry(&kPassKernelRegistry); }
+};
+
+const PassKernelRegistryInstaller installPassKernelRegistry;
+
+/// Files the kernels of `protocol` in its executor: a pass written in C++ is a native operator of
+/// that protocol, so its one implementation is filed in the executor of the module that owns it. A
+/// pass written in Camel has no protocol executor -- it is an ordinary function the pipeline calls
+/// through the reference executor, and `camel_pass.cpp`'s registration of it is the bridge the
+/// fourth step removes.
 void installPassKernels(Executor &executor, const std::string &protocol) {
-    auto &table = camel::core::OperatorTable::instance();
-    for (const camel::core::OperId id : table.passKernelOperators()) {
-        const std::string uri(table.uri(id));
-        const size_t pos = uri.find(':');
-        if (pos == std::string::npos || uri.substr(0, pos) != protocol) {
+    std::vector<PassKernelEntry> kernels;
+    enumerateStoredPassKernels(kernels);
+    for (const PassKernelEntry &entry : kernels) {
+        const size_t pos = entry.uri.find(':');
+        if (pos == std::string::npos || entry.uri.substr(0, pos) != protocol) {
             continue;
         }
-        if (std::shared_ptr<const ::PassDescriptor> kernel = table.passKernelOf(id)) {
-            executor.recordPassKernel(uri.substr(pos + 1), std::move(kernel));
-        }
+        executor.recordPassKernel(entry.uri.substr(pos + 1), entry.kernel);
     }
 }
 
@@ -194,7 +254,16 @@ ExecutorManager::passKernelOf(const std::string &uri) const {
         std::shared_lock lock(loadedExecutorsMutex);
         const auto itExec = loadedExecutors.find(protocol);
         if (itExec != loadedExecutors.end()) {
-            return itExec->second->passKernel(name);
+            if (std::shared_ptr<const ::PassDescriptor> kernel = itExec->second->passKernel(name)) {
+                return kernel;
+            }
+            // An executor that was built before the kernel was filed still answers for it: the
+            // store is the home, and the executor's table is filled from it on the way through.
+            if (std::shared_ptr<const ::PassDescriptor> kernel = lookupStoredPassKernel(uri)) {
+                itExec->second->recordPassKernel(name, kernel);
+                return kernel;
+            }
+            return nullptr;
         }
     }
     if (!factoryRegistered(protocol)) {
@@ -213,7 +282,14 @@ ExecutorManager::passKernelOf(const std::string &uri) const {
         itExec->second->setProtocol(protocol);
         installPassKernels(*itExec->second, protocol);
     }
-    return itExec->second->passKernel(name);
+    if (std::shared_ptr<const ::PassDescriptor> kernel = itExec->second->passKernel(name)) {
+        return kernel;
+    }
+    if (std::shared_ptr<const ::PassDescriptor> kernel = lookupStoredPassKernel(uri)) {
+        itExec->second->recordPassKernel(name, kernel);
+        return kernel;
+    }
+    return nullptr;
 }
 
 namespace {

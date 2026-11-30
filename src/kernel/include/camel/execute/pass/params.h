@@ -170,19 +170,42 @@ PassDescriptor passWithoutParameters(PassFactory factory);
 /// (`#op('module:name')`). A pass no declaration covers -- a test-only pass, a pass written in
 /// Camel -- names its operator by its own `module:name`.
 ///
-/// The kernel is recorded on the operator's entry (`OperatorTable::recordPassKernel`), so there is
-/// one table of what an operator is and no registry of implementations beside it.
+/// The kernel is filed with the executor layer (`installPassKernelRegistry` in `executor.cpp`),
+/// which is where the executors live and where a pass written in C++ has its one implementation.
+/// The store that keeps it belongs to exec, so the dependency runs exec -> kernel and not back; a
+/// registration that arrives before the executor layer is initialised is held here and handed over
+/// when the registry is installed.
 void registerModulePass(const std::string &operatorUri, PassDescriptor descriptor);
 
-/// The kernel recorded for the operator `pass`, or null when nothing registered one: the pass the
+/// The kernel filed for the operator `pass`, or null when nothing registered one: the pass the
 /// operator names is a declaration the core has no implementation for.
 ///
-/// The kernel is a field of the operator's entry (`OperatorTable::passKernelOf`), keyed by the
-/// operator (`OperId`) -- the identity a call of the function carries, so a reader that already
-/// holds an id (the pipeline resolving a written name once, a program calling a pass as a function)
-/// asks by id and does not spell the name again. There is no registry of implementations beside the
-/// operator table.
+/// The URI is asked of the operator table and the kernel of the registry the executor layer
+/// installed: the operator is the identity a call carries (`OperId`), so a reader that already
+/// holds an id asks by id and does not spell the name again.
 std::shared_ptr<const PassDescriptor> passKernelOf(camel::core::OperId pass);
+
+/// One filed kernel: the operator URI it was registered under, and what implements it.
+struct PassKernelEntry {
+    std::string uri;
+    std::shared_ptr<const PassDescriptor> kernel;
+};
+
+/// The three questions the kernel module asks about a native pass's kernel, answered by the exec
+/// layer where the executors live (`installPassKernelRegistry` in `executor.cpp`): the kernel keeps
+/// no store of its own.
+struct PassKernelRegistry {
+    /// The kernel filed under `uri`, or null.
+    std::shared_ptr<const PassDescriptor> (*lookup)(const std::string &uri);
+    /// Files `kernel` under `uri`; false when one is already filed there (the first registration is
+    /// the pass's fact, a second one is not a second fact).
+    bool (*record)(const std::string &uri, std::shared_ptr<const PassDescriptor> kernel);
+    /// Every filed kernel, in the order the registrations arrived.
+    void (*enumerate)(std::vector<PassKernelEntry> &out);
+};
+
+/// Installs the registry, and hands it the registrations that arrived before it existed.
+void setPassKernelRegistry(const PassKernelRegistry *registry);
 
 /// The lookup a pass's kernel is resolved through, installed by the executor layer where the
 /// executors live: a pass written in C++ is a native operator, and its one implementation is the
