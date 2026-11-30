@@ -2692,29 +2692,33 @@ bool passListEndsWithoutExecuting(const std::vector<std::string> &passes, const 
 /// before the first module is parsed. Set in `ProfilePass`'s constructor, as it once was, the flag
 /// arrived after the map it decides had already been built: the table was asked for and never
 /// written (`test/plans/feat/modules/tensor.plan.toml`, `op_stats.table`).
-bool pipelineAsksKernelTiming(const std::vector<std::string> &passes) {
+///
+/// The value is read the way the dispatch reads it -- the words are split by the specification
+/// reader and each one is bound to the parameter the declaration foresees, with its declared type
+/// deciding how the text becomes a value (design principles 9.3) -- so this asks the same question
+/// the pass is built from and answers no question of its own about the text. A specification that
+/// does not bind is left to the dispatch, which reports it with a position.
+bool pipelineAsksKernelTiming(
+    const std::vector<std::string> &passes, const camel::core::context::context_ptr_t &ctx) {
     bool asked = false;
     for (const auto &spec : passes) {
         if (specName(spec) != "std::profile") {
             continue;
         }
-        // The words after the pass name are its parameters, `key=value`; the declared type decides
-        // how a value is read (design principles 9.3), but this one word has to be known before the
-        // program compiles, so it is read here as written and `ProfilePass` reads it again.
-        const size_t after = spec.find_first_of(" \t\r\n");
-        std::istringstream words(after == std::string::npos ? std::string() : spec.substr(after));
-        std::string word;
-        while (words >> word) {
-            const size_t equals = word.find('=');
-            if (equals == std::string::npos || trimText(word.substr(0, equals)) != "opstats") {
-                continue;
-            }
-            // A `bool` has two values: `false` (the declaration's default) and a missing word are
-            // off, and any other written word is on -- leaving a caller who asked for the table
-            // watching silence is exactly the failure this answers.
-            if (trimText(word.substr(equals + 1)) != "false") {
-                asked = true;
-            }
+        camel::execute::detail::ParsedSpec parsed;
+        if (camel::execute::detail::parsePassSpec(spec, parsed)) {
+            continue;
+        }
+        const auto *declaration = camel::execute::detail::findPassDeclaration("std", "profile", ctx);
+        if (declaration == nullptr) {
+            continue;
+        }
+        PassArgs args;
+        if (camel::execute::detail::bindArgs(parsed.name, declaration->params, parsed, args)) {
+            continue;
+        }
+        if (args.getBool("opstats")) {
+            asked = true;
         }
     }
     return asked;

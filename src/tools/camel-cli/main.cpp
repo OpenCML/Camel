@@ -433,7 +433,8 @@ int runCommand(int argc, char *argv[]) {
         // in the pass's constructor, as it once was, the flag arrived after the map it decides had
         // already been built: the table was asked for and never written
         // (`test/plans/feat/modules/tensor.plan.toml#op_stats.table`).
-        if (selectedCommand == Command::Run && pipelineAsksKernelTiming(Run::resolvedPassList)) {
+        if (selectedCommand == Command::Run &&
+            pipelineAsksKernelTiming(Run::resolvedPassList, ctx)) {
             camel::profile::setKernelTiming(true);
         }
         std::optional<phase::Scope> parsePhase(std::in_place, "parse", entryModuleName);
