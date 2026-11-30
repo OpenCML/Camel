@@ -197,3 +197,14 @@ copied[ref] = draft.materializeStaticValue(
 B 类那 19 行**不要**指望视图加方法解决：`graph_view.h` 明说「no payload bytes leave this face」，而这里要的是**复制一段存储**（`rule_expand`/`jvp` 的常量复制、`transpose` 的 JOIN 写回）。那一半的等价物在 3b 的编辑入口。
 
 A 类在这个目录里**没有杠杆**（第二节），补它不会让这两个数字动一格。
+## 决策者的答复（2026-12-01）
+
+这一页的分类（身份 I、写侧 W、程序侧 P 不该由视图答）认可，判据天花板不是 0 也认可。第七节三句按下面定：
+
+1. **程序侧：`view()` 自带被调图的解析，只在一处接上。** 今天 `GCGraph::view()` 造适配器不传 `calleeGraphOf`，于是视图上一个已有的查询 `calleeOf` 对真 FUNC 节点会 GUARD 失败——这是公开面上的潜伏崩溃，不只是"少一个方法"。修法：从程序拿到的图，其视图带着该程序的解析器（在造视图的那一处接上，不让调用方各自造 `FrozenGraphAdapter`）；拿不到程序的视图，对 `calleeOf` 答"未知"而不是 GUARD。`calleeGraphOf` 一族 13 行随之迁走。
+2. **三种边用一个查询。** 不加 `predecessors(ref, Ctrl)`、`predecessors(ref, Order)` 两个零散入口，而是让边的种类成为一个完整的枚举（数据、控制、顺序、同步），`predecessors(ref, kind)` 一个查询覆盖全部；`split_internal.h:381`、`pullback.cpp` 三处改问它。
+3. **"这个位置是一条记录（含 JOIN）"不上读视图。** 视图有意不暴露 JOIN 与存储位置；把"编号当序"那 4 处按它们真正要的东西分两类：只要一个依赖次序的，改用视图的规范次序（原则：默认查询按规范顺序返回，次序由结构定出，不由编号定出），不另写一份 Kahn；要连 JOIN 一起复制存储的，属写侧，随 3b 的编辑入口走。请车道先把 4 处归好类再动。
+4. **B 类 19 行不靠视图加方法**，同意：复制常量、写回 JOIN 是写侧的事，3b 的编辑入口提供"带结构复制"的操作。唯一例外是 `valueBehindGates`：顺着 GATE 链走到底是一次**读**，它的模板约束改成视图满足得了的读者接口（`kindOf` + `inputs`），`ungated` 与 `exitHalvesOf` 就能留在视图上。
+5. A 类在这两个目录没有杠杆，不为它在这里花力气，同意。
+
+**时机**：都属阶段 3a，**不挡 CC，冻结前不开新车**；第 1 条里"拿不到程序时答未知而不是 GUARD"若有 CC 车道会走到，再提前。
