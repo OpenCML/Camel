@@ -34,7 +34,7 @@ import { erfc as math_erfc, erf as math_erf, exp as math_exp, log as math_log, m
 // modules on the same side of it. What a ruleset needs of the library is the operator's own name:
 // a law's left side spells the operator (`nn/signatures/nn.cml`), and a family cannot read
 // another module's private function.
-import { avg_pool2d, conv2d, embedding, max_pool2d, max_pool2d_grad, softmax_cross_entropy, softmax_cross_entropy_grad } from nn
+import { avg_pool2d, batch_norm_train, conv2d, embedding, max_pool2d, max_pool2d_grad, softmax_cross_entropy, softmax_cross_entropy_grad } from nn
 import { abs, add_stated, concat, concat_stated, div_stated, erf, erfc, exp, full, gelu, layer_norm, layer_norm_grad, linear, log, log_softmax, matmul, matmul_stated, max, max_axis_stated, maximum, mean, mean_axis_stated, mean_stated, min, min_axis_stated, minimum, mul_stated, numel, one_hot, ones_like, permute, pick_at, relu, reshape, reshape_stated, rsqrt, shape, sigmoid, softmax, sqrt, subtract_stated, sum, sum_axis_stated, sum_stated, sum_to, take, take_stated, tanh, transpose, where, zeros_like } from tensor
 import { is_array, is_float, is_integer, is_same, is_string, Tangent } from types
 import { shape as array_shape } from array
@@ -2441,5 +2441,158 @@ export rule jvp_softmax_cross_entropy::<T>(logits: T[...], target: T[...]) when 
         float(sum_stated(
             mul_stated(softmax_cross_entropy_grad(logits, target, 1.0), dlogits, shape(logits), shape(logits)),
             shape(logits)))
+    }
+}
+
+// ---- the forward rule of `batch_norm_train` ----
+//
+// `batch_norm_train(x, gamma, beta, running_mean, running_var, momentum, eps)` answers
+// `(y, new_running_mean, new_running_var)`, where `y = gamma * xhat + beta` and `xhat` is `x`
+// normalized with the batch's own per-channel statistics over the batch and every trailing dimension
+// of an input laid out `[N, C, ...]`. Only `y` carries a tangent: the running statistics are the
+// previous statistics blended with the batch's, and the engine does not differentiate the blend
+// (`nn/tensor_ops.cpp#batchNormTrainVjp` reads the gradient of the first result alone), so the tangents
+// of the two other results are zeros of their shapes.
+//
+// The tangent of `y` is the batch-normalization Jacobian applied to the three tangents:
+//
+//     dy = dgamma * xhat + dbeta + gamma * invstd * (dx - mean(dx) - xhat * mean(dx * xhat))
+//
+// with the means taken over the batch and the trailing dimensions per channel -- the very expression the
+// engine's gradient operator transposes (`batch_norm_train_grad`), here in the direction of the tangent.
+//
+// It is written with the stated operators over the input laid flat as `[N, C, M]`, so the reverse half
+// reads every extent as a value of the primal and never a tangent's type. The per-channel mean is two
+// means with the axis kept (over `M`, then over `N`), which equals the mean over `N * M` because every
+// row holds the same `M` elements. What depends on the primal alone -- `xhat`, `gamma * invstd`, the
+// three extents -- is computed by the helpers below and reaches the right side as values of the primal.
+
+/// The extents of the input laid flat as `[N, C, M]`, with `M` the product of the trailing dimensions.
+/// @example bn_flat_extents(zeros::<f32>([2, 3, 4, 5]))    // [2, 3, 20]
+export func bn_flat_extents::<T>(x: T[...]) => int[] when is_float::<T>() {
+    return [shape(x)[0], shape(x)[1], numel(x) / (shape(x)[0] * shape(x)[1])]
+}
+
+/// The extents of a per-sample, per-channel statistic: `[N, C, 1]`.
+export func bn_sample_extents::<T>(x: T[...]) => int[] when is_float::<T>() {
+    return [shape(x)[0], shape(x)[1], 1]
+}
+
+/// The extents of a per-channel statistic broadcast against the flat input: `[1, C, 1]`.
+export func bn_channel_extents::<T>(x: T[...]) => int[] when is_float::<T>() {
+    return [1, shape(x)[1], 1]
+}
+
+/// `x` normalized with its batch statistics, laid flat as `[N, C, M]`: `(x - mean) * invstd`, the
+/// variance being the biased one the operator normalizes with.
+export func bn_xhat::<T>(x: T[...], eps: float) => T[...] when is_float::<T>() {
+    let flat = reshape<bn_flat_extents(x)>(x)
+    let mu   = mean<0, true>(mean<2, true>(flat))
+    let c    = flat - mu
+    let va   = mean<0, true>(mean<2, true>(c * c))
+    return c * rsqrt(va + T(eps))
+}
+
+/// `gamma * invstd` as `[1, C, 1]`: the factor the tangent of the input is scaled by.
+export func bn_scale::<T>(x: T[...], gamma: T[...], eps: float) => T[...] when is_float::<T>() {
+    let flat = reshape<bn_flat_extents(x)>(x)
+    let mu   = mean<0, true>(mean<2, true>(flat))
+    let c    = flat - mu
+    let va   = mean<0, true>(mean<2, true>(c * c))
+    return reshape<bn_channel_extents(x)>(gamma) * rsqrt(va + T(eps))
+}
+
+/// The three results' tangents as the tuple the operator answers: a rule's right side is a straight line
+/// of operators and calls, and a tuple is neither, so the three are handed to a function that builds it.
+export func bn_tangents::<T>(dy: T[...], dmean: T[...], dvar: T[...]) => (T[...], T[...], T[...]) when is_float::<T>() {
+    return (dy, dmean, dvar)
+}
+
+/// `d(batch_norm_train(x, gamma, beta, rm, rv, momentum, eps))`: the tangent of `y` is the Jacobian above
+/// applied to `(dx, dgamma, dbeta)`, and the two running statistics have a zero tangent. `momentum` and
+/// `eps` are numbers with a tangent space of their own and no effect on the tangent the engine answers,
+/// so their tangents do not enter.
+export rule jvp_batch_norm_train::<T>(
+    x: T[...],
+    gamma: T[...],
+    beta: T[...],
+    running_mean: T[...],
+    running_var: T[...],
+    momentum: float,
+    eps: float
+) when is_float::<T>() {
+    batch_norm_train(x, gamma, beta, running_mean, running_var, momentum, eps) => func (
+        dx: T[...],
+        dgamma: T[...],
+        dbeta: T[...],
+        drm: T[...],
+        drv: T[...],
+        dmomentum: float,
+        deps: float
+    ) {
+        bn_tangents(
+            reshape_stated(
+                add_stated(
+                    add_stated(
+                        mul_stated(
+                            bn_scale(x, gamma, eps),
+                            subtract_stated(
+                                subtract_stated(
+                                    reshape_stated(dx, bn_flat_extents(x), shape(x)),
+                                    mean_axis_stated(
+                                        mean_axis_stated(reshape_stated(dx, bn_flat_extents(x), shape(x)), 2, true, bn_flat_extents(x)),
+                                        0,
+                                        true,
+                                        bn_sample_extents(x)
+                                    ),
+                                    bn_flat_extents(x),
+                                    bn_channel_extents(x)
+                                ),
+                                mul_stated(
+                                    bn_xhat(x, eps),
+                                    mean_axis_stated(
+                                        mean_axis_stated(
+                                            mul_stated(
+                                                reshape_stated(dx, bn_flat_extents(x), shape(x)),
+                                                bn_xhat(x, eps),
+                                                bn_flat_extents(x),
+                                                bn_flat_extents(x)
+                                            ),
+                                            2,
+                                            true,
+                                            bn_flat_extents(x)
+                                        ),
+                                        0,
+                                        true,
+                                        bn_sample_extents(x)
+                                    ),
+                                    bn_flat_extents(x),
+                                    bn_channel_extents(x)
+                                ),
+                                bn_flat_extents(x),
+                                bn_flat_extents(x)
+                            ),
+                            bn_channel_extents(x),
+                            bn_flat_extents(x)
+                        ),
+                        mul_stated(
+                            reshape_stated(dgamma, bn_channel_extents(x), shape(gamma)),
+                            bn_xhat(x, eps),
+                            bn_channel_extents(x),
+                            bn_flat_extents(x)
+                        ),
+                        bn_flat_extents(x),
+                        bn_flat_extents(x)
+                    ),
+                    reshape_stated(dbeta, bn_channel_extents(x), shape(beta)),
+                    bn_flat_extents(x),
+                    bn_channel_extents(x)
+                ),
+                shape(x),
+                bn_flat_extents(x)
+            ),
+            zeros_like(running_mean),
+            zeros_like(running_var)
+        )
     }
 }
