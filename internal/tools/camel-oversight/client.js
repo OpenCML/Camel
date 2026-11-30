@@ -179,7 +179,10 @@ window.__ModuleLoader__.load({
             const items = s.items || null
             const devSlots = lanes.devSlots || 8
             const lanesTone = slots ? (slots.dev.running < devSlots ? 'wake' : 'ok') : undefined
-            const others = slots ? `合并 ${slots.merge.total} · 杂项 ${slots.misc.total} · 缓冲 ${slots.buffer.total}${lanes.stale && lanes.stale.length ? ` · 失效绑定 ${lanes.stale.length}` : ''}` : ''
+            // Children that run with no binding row: the slots above do not count them as development, so a
+            // table gone stale reads as an idle coordinator unless this is said beside it.
+            const unboundRunning = (lanes.lanes || []).filter((member) => member.bound === false && member.activity === 'running').length
+            const others = slots ? `合并 ${slots.merge.total} · 杂项 ${slots.misc.total} · 缓冲 ${slots.buffer.total}${lanes.stale && lanes.stale.length ? ` · 失效绑定 ${lanes.stale.length}` : ''}${unboundRunning > 0 ? ` · 另有 ${unboundRunning} 个在跑未绑` : ''}` : ''
             const unacked = (s.unacknowledged || []).length
             // How long since the dispatching client (`client=dm`) last reached the channel. It polls
             // every few seconds and checks in every twenty minutes, so an hour of silence means it is

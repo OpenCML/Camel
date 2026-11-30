@@ -144,6 +144,25 @@ export const RULES = [
         },
     },
     {
+        // A child that runs but fills no slot, because no binding row names it (the row's holder is gone,
+        // or it was never written): the development count then reads lower than what is running, and
+        // the panel looks idle. Only a lasting state is said, once in a while.
+        id: 'lanes-unbound',
+        level: 'quiet',
+        hold: 10,
+        cooldown: 60,
+        check: ({ lanes }) => {
+            if (!readable(lanes) || !Array.isArray(lanes.lanes)) return null
+            const loose = lanes.lanes.filter((member) => member.bound === false && member.activity === 'running')
+            if (loose.length === 0) return null
+            const names = loose.map((member) => member.name || member.id)
+            return {
+                key: names.slice().sort().join(','),
+                text: `在跑未绑 ${loose.length} 个：${names.slice(0, 8).join('、')}${names.length > 8 ? ' 等' : ''}。它们不计入任何槽，开发槽的数会偏低；用 oversight_bind 补上 slot、lane 与 item。`,
+            }
+        },
+    },
+    {
         // An item in the merge stage past its limit whose branches are all in the integration line (or
         // gone, because the branch was deleted after landing) is not stuck on the merge: the stage was
         // never moved on. That is read from git, so it is not asked of anyone to record twice.
