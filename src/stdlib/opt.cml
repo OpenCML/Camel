@@ -590,7 +590,7 @@ export func inline::<F>(f: F) => F! when is_function::<F>() {
 /// equivalent floating-point rewrites, which is `safe_fp=false` there. Handing these three values
 /// to the stages from a caller is the `->pass<parameter: value>` form design principles 9.3 writes,
 /// which a program cannot spell yet.
-/// @example (func (x: int) { x * 3 + x * 4 })->opt::optimize
+/// @example (func (x: int) { x * 3 + x * 4 })->optimize    // the same graph, after one pass
 export func optimize::<F>(f: F) => F! when is_function::<F>() {
     return f->inline -> fold -> cse -> algebra -> dce
 }
