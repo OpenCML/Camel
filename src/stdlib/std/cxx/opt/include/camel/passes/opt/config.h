@@ -60,11 +60,18 @@ struct InlineRewriteConfig {
 // program declared while every test stayed green. `growthBudgetOf` (budget.cpp) is the one reader,
 // and it reads the argument, never a number written here.
 
-/// Bytes of constants folding may put into a graph. Folding replaces a computation by the value it
-/// produces, which is compile-time memory bought for run time; past this size the value is not
-/// worth holding and the computation stays (generic.cpp, constantBytesOf). It is the default of
-/// the `constant_budget` parameter of the passes that fold, `std::opt` and `std::cxx::fold`.
-inline constexpr size_t kDefaultConstantBudgetBytes = 8u * 1024u * 1024u;
+// How many bytes of constants folding may put into a graph is the declaration's number, and only a
+// declaration writes it down: `constant_budget`'s `with` list says `= 8388608` for the passes that
+// fold (`stdlib/std.cml`, `stdlib/opt.cml` for the pass written in Camel, `stdlib/tiles.cml` for
+// `tiles::compile`, which runs the same fold as a step of its own). `constantBudgetOf`
+// (kernel/execute/registration.cpp) reads it off the arguments, and the arguments carry the
+// declaration's default for a parameter the pipeline wrote no word for (params.h, `names`) -- so
+// the `constant_budget=` word and the declaration are one thing. A constant here would be a second
+// source of that one fact, and the two drift with no reading to show it: a declaration raised to a
+// larger budget would leave this side folding up to the old size, and a declaration lowered would
+// leave it materializing constants the program said not to hold. Folding replaces a computation by
+// the value it produces, which is compile-time memory bought for run time; past the declared size
+// the value is not worth holding and the computation stays (generic.cpp, constantBytesOf).
 
 /// The growth budget of one pass built on the rewrite engine. `nodes` is what the pass may copy;
 /// `written` says the pipeline wrote the `growth_budget` parameter (as against the default), and
@@ -184,9 +191,12 @@ struct OptimizeRewriteConfig {
     GrowthBudget growthBudget{};
     /// Bytes of constants the fold stage may materialize. A folded value above it is left as the
     /// computation that builds it: the program means the same, it is only not reduced to a
-    /// constant (see kDefaultConstantBudgetBytes and generic.cpp, constantBytesOf). The passes
-    /// declare it as the `constant_budget` parameter.
-    size_t constantBudgetBytes = kDefaultConstantBudgetBytes;
+    /// constant (generic.cpp, constantBytesOf). The passes declare it as the `constant_budget`
+    /// parameter, and `constantBudgetOf` reads that declaration's value; zero here is "no budget
+    /// was read" -- a config built with no pass arguments has no declaration behind it, and
+    /// materializing nothing is the answer that says so rather than a number stated a second time
+    /// in C++ (see the comment above).
+    size_t constantBudgetBytes = 0;
     /// The nodes already copied, for a driver that runs the engine several times against one
     /// budget (std::opt, whose rounds share one count). **Required** by
     /// `applyOptimizeRewritePass`: every pass that runs the rewrite keeps one — `std::opt` through
