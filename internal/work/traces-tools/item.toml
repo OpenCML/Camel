@@ -1,0 +1,8 @@
+title = "注释去过程痕迹时连带改到的工具与跑测器（元层，逐笔要目的与读数）"
+owner = "decision-maker"
+stage = "讨论"
+since = "2026-11-30T16:05+08:00"
+hands = []
+branches = ["lane/traces-tools"]
+criteria = ["每笔都有目的与读数，归不上的作废", "装车前逐笔标题与 diff --stat 经决策者过目", "不改工具行为的部分不入本事项"]
+links = ["internal/collab/coordinator.md"]
