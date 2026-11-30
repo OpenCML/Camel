@@ -2307,18 +2307,26 @@ export rule jvp_one_hot(labels: int[], classes: int) {
 // that the library answers the default spelling and refuses the stated one by port count, which is
 // a refusal and not a wrong number.
 
-/// `conv2d<1, 0>(input, kernel, bias)` is linear in each of its three tensors, so its tangent is the
-/// same convolution with one tangent in the place of one operand and a zero in the others:
+/// `conv2d<stride, padding>(x, w, b)` with the window handed over as ordinary values: what the
+/// convolution of the law below is written with. A rule's right side cannot write a `<>` position
+/// itself -- the matched node's own context argument is not a constant of the rule's graph
+/// (`transforms/rule_expand.cpp`) -- so the window is passed to a function that writes the call, the
+/// arrangement `softmax_of` and `reshape_jvp` use for their axis and shape.
+/// @example conv2d_over([[[[1.0, 2.0], [3.0, 4.0]]]] as f32[1, 1, 2, 2], [[[[1.0]]]] as f32[1, 1, 1, 1], [0.0] as f32[1], 1, 0)    // the input scaled by 1
+export func conv2d_over::<T>(x: T[...], w: T[...], b: T[...], stride: int, padding: int) => T[...]
+    when is_float::<T>() {
+    return conv2d<stride, padding>(x, w, b)
+}
+
+/// `conv2d<stride, padding>(input, kernel, bias)` is linear in each of its three tensors, so its tangent is
+/// the same convolution with one tangent in the place of one operand and a zero in the others:
 ///
-///     dy = conv2d<1, 0>(dx, w, 0) + conv2d<1, 0>(x, dw, 0) + conv2d<1, 0>(0, 0, db)
+///     dy = conv2d(dx, w, 0) + conv2d(x, dw, 0) + conv2d(0, 0, db)      (each at the call's window)
 ///
-/// The window is the call's compile-time parameter, and this law is written for the plain window
-/// alone -- a rule's right side **cannot** hand on a window it bound: what it passes in angle
-/// brackets has to be a constant of the rule's own graph, and the matched node's own context argument
-/// is not one (`transforms/rule_expand.cpp`: "the rule's right side passes a context argument it does
-/// not carry"). A convolution called with another window therefore has no forward law, and `jvp`
-/// refuses it by name -- a refusal, not a tangent computed with the wrong geometry. When the transform
-/// can carry a matched node's context argument, these angle brackets become the law's own parameters.
+/// The window is the node's own `<>` pair, named as the rule's two last parameters so that one law
+/// answers every stride and padding (a law written for `<1, 0>` fitted that window alone and the node of
+/// any other was refused by name), and it reaches the right side as two ordinary values for
+/// `conv2d_over`.
 ///
 /// The bias's tangent arrives as the third operand of a neutral convolution and not as a
 /// broadcast, which is how the kernel reads a bias at all (`tensor/kernels/conv.cpp`: one value
@@ -2331,17 +2339,17 @@ export rule jvp_one_hot(labels: int[], classes: int) {
 /// them costs a second call of the convolution over the **primals**, which is a residual of this
 /// law and reads no tangent: the law is correct and computes the forward value twice, and a
 /// `conv2d_stated` is the one change that would remove the four calls below.
-export rule jvp_conv2d::<T>(x: T[...], w: T[...], b: T[...]) when is_float::<T>() {
-    conv2d<1, 0>(x, w, b) => func (dx: T[...], dw: T[...], db: T[...]) {
+export rule jvp_conv2d::<T>(x: T[...], w: T[...], b: T[...], stride: int, padding: int) when is_float::<T>() {
+    conv2d<stride, padding>(x, w, b) => func (dx: T[...], dw: T[...], db: T[...]) {
         add_stated(
             add_stated(
-                conv2d<1, 0>(dx, w, zeros_like(b)),
-                conv2d<1, 0>(x, dw, zeros_like(b)),
-                shape(conv2d<1, 0>(x, w, b)),
-                shape(conv2d<1, 0>(x, w, b))),
-            conv2d<1, 0>(zeros_like(x), zeros_like(w), db),
-            shape(conv2d<1, 0>(x, w, b)),
-            shape(conv2d<1, 0>(x, w, b)))
+                conv2d_over(dx, w, zeros_like(b), stride, padding),
+                conv2d_over(x, dw, zeros_like(b), stride, padding),
+                shape(conv2d_over(x, w, b, stride, padding)),
+                shape(conv2d_over(x, w, b, stride, padding))),
+            conv2d_over(zeros_like(x), zeros_like(w), db, stride, padding),
+            shape(conv2d_over(x, w, b, stride, padding)),
+            shape(conv2d_over(x, w, b, stride, padding)))
     }
 }
 
