@@ -30,3 +30,20 @@ lane/prl-stats-param    84b57bf49e  1 笔  std.cml|prl/taskflow.cpp|h|prl_stats.
 ```
 三枝 `status` 0、`diff --stat` 只含自己那组文件、`git log 9fe43f9d5325..HEAD` 每枝恰一行、未推、无 `--no-verify`。
 **装车**：A `d6dee2baa3` 已排（紧跟 case-threads 那车之后）；C 等 `--changed` 报绿；B 与 A 同文件（`handoff.cpp`），A 合入后 B 要 rebase（冲突点在 `runFork` 的 region/异常路径），且与 `gc_stress` 红线相关，单独走。
+
+## 2026-11-30T19:10+08:00 读数：`gc:` / `[prl]` 两行为什么取不到（红线证据）
+
+`lane/exit-fork-handoff` 上按 `D-1130-238②` 搭探针（`test/plans/probe/prl_gc_stats.plan.toml`，临时、已删；`envs = ["CAMEL_TF_GC_STATS=1"]` —— **`envs` 计划字段可用**，不需要改 runner，也不需要 `camel-remote` 传 env）：
+```
+shapes.cml  -t 4  → run 1 / run 2 都 fail 1，既无 [taskflow] gc: 行也无 [prl] offered= 行
+shapes.cml  -t 2  → 两次都 fail 1，同样两行皆无
+```
+**因（原文证据，四条同一条红线）**：
+```
+shapes.cml -t 4            [stderr] double free or corruption (out)
+shapes.prl_counts                   Error: no bytecode statistics line: double free or corruption (!prev)
+gc_stress_generational     [stderr] double free or corruption (!prev)
+gc_stress_major            [stderr] double free or corruption (out)
+```
+⇒ `double free` 与 `gc_stress_*` 属**同一条红线**，**发生在运行收尾之前**，所以 `[taskflow] …` 与 `[prl] …` 两行**没有机会输出**；这不是"字段不输出"，是"程序没走到收尾"。
+**下一步**（交回后用）：走 `-FetchFile 'fail/<plan-id>/<case-id>/output.txt'` 直取（先 `ls -t .remote-runs | head -3` 定 stamp），再换 `mm.gc_poison_sweep`（显式 `std::prl`），再只开 `gc_stats=1` 分两次取；仍取不到就写"取不到 + 为什么"。
