@@ -234,3 +234,7 @@ edit/view ①③ 交付，②起枝 sha 已定
 **③ 缺口：没有用例钉住这条拒绝**。最接近的两条钉的是别的拒绝——`graph_inline.plan.toml:76`（"call has no place for a body to take over"）、`camel_inline.plan.toml:256/:281`（`graph.inline_call` 的**写**捕获）。触发这条拒绝的程序在树里（`benchmarks/cc/q_a1_inline_capture.cml:29`），但**只被 `ast_hashes.txt:327` 当 AST 哈希钉住**，没有 plan 跑它、更没断言拒绝。旁证：`test/cases/**` 里 20 处 `inline(...)`，第二实参**全是非捕获函数值**。
 
 **处置**：开 `lane/inline-capture-refusal`（只加用例 + 一条 `kind = "negative"` 的计划条目，断 `'graph.inline'` / `the function value captures variables` / `std::defunctionalize` 三段）。**W11 那句"前提不成立"由此可被一条用例重复出来**，而不是只引一段设计文字。
+## 2026-12-01T05:45:00+08:00 docs.snippets_compile 修绿（四条都是"例子写错"）
+lane/docs-snippets-compile @ 8364ac0bb3（6 文件 +8/−18）：graph.cml:580 函数**类型**位写了 unc（类型写作 (x: int) => int）；
+n/signatures/nn.cml:116 把形状符号 [N,C,H,W] 当成值（xtents 是 int[]）；ulesets/jvp.cml:2533 用了 zeros，但**ulesets/ 的 @example 不享受自由名自动导入**（check-doc-snippets.mjs:1521 的 if (!context.ruleset …)）； 6_expressions.md:639 cn+en 两条 PENDING 已过期（6→4 行，PENDING_MAX 未动）。
+**读数**：改前 [FAIL]、	otal 27 / pass 26 / fail 1（3 of 783 不编译、2 stale）；改后三次不同基座 [PASS]、27/27；闸门 -AsMerge -Tier fast 4597/3325/1（唯一红=基线）。生成物 docs/stdlib-reference.md 与 st_hashes.txt（2 行）都是重出。

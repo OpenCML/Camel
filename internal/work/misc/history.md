@@ -298,3 +298,6 @@ only these back ends run, and `all` runs every one)
 
 1. **`lane/opt-fixpoint`**（W10 修法）：`fold_rounds`/`cse` 改"一轮内不动点 + 工作列"，提交点不动，两份实现同步改，`budget` 按轮累计；判据含**新增 4k 档必须返回**。硬边界：**"效应保持说不清就停、报我"**——这一条比绿更重要。
 2. **`lane/cc-readings-repro`**（"读数在、程序没了"）：只碰 `benchmarks/`；`benchmarks/w10/` 三个文件**逐字**从 `70fbbaa9d9` 取回并重跑、与尖上 `w10-counts.csv` **逐列比**（不一致即停）；W1 只核 `run_cell.sh` 缺什么、试跑一格，**不发明新驱动**。
+## 2026-12-01T05:45:00+08:00 主检出 16 项未跟踪残留：派了判定（未删）
+主检出 git status --porcelain -uall 长期显示 16 项未跟踪（ffine.onnx、walk.onnx、子 目录/、数据 文件 🐪.txt 等），车道们"未动它们"但没人判过来源。已派一条车道做只读判定（列清单 + git log -S/grep 判来源 + 三分类建议：删 / 入库 / 加 .gitignore），**不删任何东西**；.gitignore 的改动要先经协调者批。
+**风险（判据）**：若测试把产物掉在仓库根 ⇒ 某个测试没在临时目录里跑（缺陷）；若用例输入没入库 ⇒ 别人跑不出来。"未动"不等于"没问题"。

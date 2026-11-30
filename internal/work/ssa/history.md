@@ -354,3 +354,7 @@ worktree: D:/Projects/Camel-wt/ssa-residue2  2d4ef5e38f [lane/ssa-path]   ← �
 
 **裁**：(甲) 认可，期望与 integration **逐字相同**（已落，见本页上文）。它在 SSA 上**该跑**，但**目标不在 block-identity**——它就是 SSA 普查里"**`var` 交给经 `var` 形参写它的调用**"那一类（**78 例**），属于**SSA 收敛的既定目标**。**记在本事项，冻结后做。**
 **含义**：不要再把它当"block-identity 的活"去设计；它是收敛面的一个类。冻结后开它时，先把 78 例的普查命令与清单写进计划条目。
+## 2026-12-01T05:45:00+08:00 ssa-loop-carried 换底重读；-d 按"被取代"退场
+**-d 的判据（留下）**：ssa-branch-carry-tuple-d @ 5222ae945f 让 modules.onnx/export_var_append 由绿转红（ExportUnsupported: ':op/gt_d' at node ''，xport_var_append.cml:13:26），而同一份 onnx.plan.toml 在收窄的枝上 123/123 绿 ⇒ **"退回不收窄"被这条用例否掉**；缺陷页 2026-12-01-unnarrowed-branches-break-export.cn.md 已进尖。机制：臂的 output/value/type 无条件写 ⇒ 导出器在 append 处产出的错误值被当普通值带出 ⇒ 成为"未处理错误"。
+**ssa-loop-carried**：换底到当尖、1 笔 dfdc34b8af、零冲突；-Plan 四后端：ssa_lowering 23/23、	ransforms 233/232/1（唯一红=基线）、parse/frontend 7/7、**onnx 123/123**。
+**.lane 的口径**：该 .lane 来自那次被吞 -Backends 的 -AsMerge（ackends=fvm），**多后端证据按四份 -Plan**；8aa5250adc 进尖后 ssa_lowering.plan.toml:201-251 的加性并集冲突才会出现。
