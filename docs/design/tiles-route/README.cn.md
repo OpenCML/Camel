@@ -53,6 +53,19 @@ camel train.cml std::macro tiles::compile std::fvm
 
 `std::macro` 先把能提前算的都算掉（包括 `grad` 的展开）；`tiles::compile` 切出设备区域；`std::fvm`（或 `std::jit`、`std::prl`）执行其余部分并在需要时调用设备区域。
 
+设备由**序号**点名，不写名字：`--devices 0` 点 0 号 CUDA 设备，`--devices cuda` 在任何东西运行之前就被拒绝（`'cuda' is not a device; write cpu or a CUDA device ordinal (0 to 65535)`）。另外三条要记清：
+
+- **不写 `--devices`**：`configuredCudaOrdinal()`（`src/stdlib/tiles/src/capability.cpp`）**首选 0 号设备**，所以有设备的机器上，不写这个选项也一样跑在设备上，不会悄悄回落主机；
+- **`--devices cpu`**：明确的主机选择，这时 `tiles:available()` 为假，需要设备的操作报错；
+- **点了本机没有的序号**：硬报错，不是回落——只有一块卡的机器上 `--devices 1` 报 `DeviceUnavailable`，并点出这个序号和机器上有几块 CUDA 设备。
+
+```
+camel --devices 0 test/cases/modules/tiles/devices_ordinal.cml tiles::compile std::fvm
+```
+
+（`test/cases/modules/tiles/devices_ordinal.cml` 是最小的设备程序：一个 `#gpu` 函数加一个不带标签的对照，两边打印同一个数。`TILES_RESIDENCY` 是图的答案——每个值住在哪个块——三种 `--devices` 写法下都相同：它说这个作用域被切给了设备，不说哪块设备跑了它。`feat/modules` 的 tiles 计划钉住主机选择与名字被拒，`gpu` 的 tiles 计划钉住 0 号设备与默认首选。）
+
+
 ### 3.2 区域划分
 
 一个节点可以进入设备区域，当且仅当：
