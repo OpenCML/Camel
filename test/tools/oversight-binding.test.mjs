@@ -70,7 +70,8 @@ const bind = (table, agent, slot, lane) => applyEntry(table, { kind: 'bind', at:
 
 // ---- the lanes-below rule -------------------------------------------------------------------
 const rule = RULES.find((r) => r.id === 'lanes-below')
-const verdict = (devRunning, bufferRunning) => {
+const unattended = { rows: [{ id: 'x', stage: '开发', hands: [], overrun: [] }], orphans: [] }
+const verdict = (devRunning, bufferRunning, items = unattended) => {
     const table = new Map()
     const members = []
     for (let i = 0; i < devRunning; i += 1) {
@@ -80,7 +81,7 @@ const verdict = (devRunning, bufferRunning) => {
     for (let i = 0; i < bufferRunning; i += 1) members.push(child(`b${i}`))
     const placed = classify(members, table)
     const lanes = { running: members.length, total: members.length, slots: placed.slots, lanes: placed.members }
-    return rule.check({ m: {}, lanes, limits: DEFAULT_LIMITS })
+    return rule.check({ m: {}, lanes, items, limits: DEFAULT_LIMITS })
 }
 check('the limit is eight development slots and the old names are gone', DEFAULT_LIMITS.devSlots === 8 && !('minLanes' in DEFAULT_LIMITS) && !('maxLanes' in DEFAULT_LIMITS))
 check('7 dev slots running with buffer children: fires', verdict(7, 4) !== null)
@@ -97,9 +98,14 @@ check('buffer children do not make up for empty dev slots', verdict(3, 9) !== nu
     bind(table, 'd0', 'dev', 'lane/a')
     bind(table, 'd1', 'dev', 'lane/b')
     const placed = classify([child('d0'), child('d1', 'idle')], table)
-    const v = rule.check({ m: {}, lanes: { running: 1, total: 2, slots: placed.slots, lanes: placed.members }, limits: DEFAULT_LIMITS })
+    const v = rule.check({ m: {}, lanes: { running: 1, total: 2, slots: placed.slots, lanes: placed.members }, items: unattended, limits: DEFAULT_LIMITS })
     check('the text names idle dev lanes and the empty count', v && v.text.includes('lane/b') && v.text.includes('空槽 6 个'), v && v.text)
 }
+
+check('empty slots with every open item attended: does not fire', verdict(3, 0, { rows: [{ id: 'x', stage: '开发', hands: ['a'], overrun: [] }], orphans: [] }) === null)
+check('items not yet in design or development do not count as unattended', verdict(3, 0, { rows: [{ id: 'x', stage: '合并', hands: [], overrun: [] }, { id: 'y', stage: '讨论', hands: [], overrun: [] }], orphans: [] }) === null)
+check('the reminder names the unattended items', (verdict(3, 0) || {}).text?.includes('没人经手的设计、开发事项 1 件：x'))
+check('an unreadable item table says nothing', verdict(3, 0, { unreadable: 'x' }) === null)
 
 console.log(`oversight-binding: ${checks} checks, ${failed} failed`)
 process.exit(failed === 0 && checks > 0 ? 0 : 1)

@@ -1,0 +1,162 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+// Work items in the oversight plugin: the reader in internal/tools/camel-oversight/items.js (reading a
+// ref with `git show`, the stage limits, the branches no item claims), the other side's helper
+// rows in slots.js, and the rules `item-overrun`, `branch-orphan` and `lanes-below`'s item judgement.
+// Run without the host, against a throw-away repository.
+
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { spawnSync } from 'node:child_process'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+
+const here = path.dirname(fileURLToPath(import.meta.url))
+const plugin = path.resolve(here, '../../internal/tools/camel-oversight')
+const load = (file) => import(pathToFileURL(path.join(plugin, file)).href)
+const items = await load('items.js')
+const { applyEntry, classify, ITEM_SLOTS, EXTERNAL_SLOT } = await load('slots.js')
+const { RULES, DEFAULT_LIMITS } = await load('rules.js')
+
+let checks = 0
+let failed = 0
+const check = (name, ok, detail = '') => {
+    checks += 1
+    if (!ok) failed += 1
+    console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${ok || !detail ? '' : `: ${detail}`}`)
+}
+
+// ---- the item.toml subset -------------------------------------------------------------------
+{
+    const data = items.parseItemToml('# a comment\ntitle = "a \\"b\\" c"\nstage = "开发"   # trailing\nbranches = ["lane/x", "dm/y"]\ncriteria = []\n')
+    check('strings, escapes, comments and arrays are read', data.title === 'a "b" c' && data.stage === '开发' && data.branches.join() === 'lane/x,dm/y' && data.criteria.length === 0, JSON.stringify(data))
+    let threw = false
+    try {
+        items.parseItemToml('n = 3\n')
+    } catch {
+        threw = true
+    }
+    check('a value outside the subset is refused, not guessed', threw)
+    const entries = items.historyEntries('## 2026-11-30T14:07+08:00 协调者：交接\n\n正文\n## 2026-11-30T15:00+08:00 决策者：阶段\n')
+    check('history entries give their time and kind', entries.length === 2 && entries[0].kind === '交接' && entries[1].kind === '阶段')
+}
+
+// ---- a repository with items on a ref -------------------------------------------------------
+const NOW = Date.parse('2026-11-30T20:00+08:00')
+const hoursBefore = (h) => new Date(NOW - h * 3600_000).toISOString()
+const stamp = (h) => `${new Date(NOW - h * 3600_000 + 8 * 3600_000).toISOString().slice(0, 16)}+08:00`
+const root = fs.mkdtempSync(path.join(os.tmpdir(), 'oversight-items-'))
+const sh = (args, when) => {
+    const env = { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' }
+    if (when) env.GIT_AUTHOR_DATE = env.GIT_COMMITTER_DATE = when
+    const run = spawnSync('git', ['-C', root, ...args], { encoding: 'utf8', env })
+    if (run.status !== 0) throw new Error(`git ${args.join(' ')}: ${run.stderr}`)
+    return run.stdout.trim()
+}
+const git = async (args) => sh(args)
+const item = (id, fields) => {
+    const dir = path.join(root, 'internal', 'work', id)
+    fs.mkdirSync(dir, { recursive: true })
+    fs.writeFileSync(
+        path.join(dir, 'item.toml'),
+        `title = "${id}"\nowner = "${fields.owner ?? 'coordinator'}"\nstage = "${fields.stage}"\nsince = "${stamp(fields.age)}"\nbranches = ${JSON.stringify(fields.branches ?? [])}\ncriteria = []\nlinks = []\n`,
+    )
+    fs.writeFileSync(path.join(dir, 'history.md'), fields.history ?? `# ${id}\n`)
+}
+sh(['init', '-q', '-b', 'main'])
+fs.writeFileSync(path.join(root, 'base.txt'), 'base\n')
+sh(['add', '.'])
+sh(['commit', '-q', '-m', 'base'], hoursBefore(100))
+const base = sh(['rev-parse', 'HEAD'])
+sh(['update-ref', 'refs/remotes/origin/integration', base])
+sh(['update-ref', 'refs/remotes/origin/develop', base])
+const lane = (name, hours) => {
+    sh(['checkout', '-q', '-b', name, base])
+    fs.writeFileSync(path.join(root, `${name.replace(/\W/g, '_')}.txt`), 'x\n')
+    sh(['add', '.'])
+    sh(['commit', '-q', '-m', name], hoursBefore(hours))
+}
+lane('lane/work', 30) // silent for 30 hours: development overrun
+lane('lane/stray', 3) // no item owns it
+lane('dm/stray-two', 3)
+sh(['checkout', '-q', 'main'])
+item('work', { stage: '开发', age: 40 })
+item('design', { stage: '设计', age: 2 })
+item('slow', { stage: '合并', age: 20, history: `# slow\n\n## ${stamp(20)} 协调者：阶段\n\nx\n\n## ${stamp(1)} 车道：交接\n\ny\n` })
+item('late', { stage: '合并', age: 20, history: `# late\n\n## ${stamp(5)} 车道：读数\n\ny\n` })
+item('over', { stage: '讨论', age: 30 })
+item('closed', { stage: '完成', age: 100 })
+fs.writeFileSync(path.join(root, 'internal', 'work', 'README.md'), 'not an item\n')
+sh(['add', '.'])
+sh(['commit', '-q', '-m', 'items'], hoursBefore(1))
+sh(['update-ref', 'refs/remotes/origin/integration', 'HEAD'])
+fs.rmSync(path.join(root, 'internal', 'work', 'work'), { recursive: true }) // the working tree no longer has it
+
+const lines = { integration: 'origin/integration', develop: 'origin/develop' }
+const source = items.gitSource(git, 'origin/integration')
+const all = await items.readAll(git, source, lines, NOW)
+const byId = new Map(all.rows.map((row) => [row.id, row]))
+check('items are read from the ref, not the working tree', byId.has('work') && all.ids.includes('work'))
+check('a file beside the item directories is not an item', !all.ids.includes('README.md'))
+check('finished items are left out', !byId.has('closed'))
+check('development with no commit for a day overruns', byId.get('work').overrun.length === 1 && /开发一天无新提交/.test(byId.get('work').overrun[0]))
+check('a design item inside its day is on time', byId.get('design').overrun.length === 0)
+check('merge counts from the last hand-over', byId.get('slow').overrun.length === 0 && byId.get('late').overrun.length === 1)
+check('discussion over a day overruns', /讨论超一天/.test(byId.get('over').overrun[0] ?? ''))
+check('the lane named for the item is found without being listed', byId.get('work').branches.some((b) => b.name === 'lane/work' && b.found))
+check('rows are ordered by stage', all.rows.map((r) => r.stage).join() === ['讨论', '设计', '开发', '合并', '合并'].join())
+
+const orphans = await items.orphanBranches(git, all, lines)
+check('branches no item claims are the orphans', orphans.join() === 'dm/stray-two,lane/stray', orphans.join())
+
+const withHands = items.attachHands(all.rows, [{ item: 'work', who: 'lane-a' }, { item: 'work', who: 'dm-b' }])
+check('hands are joined by item number', withHands.find((r) => r.id === 'work').hands.join() === 'lane-a,dm-b' && withHands.find((r) => r.id === 'design').hands.length === 0)
+
+// ---- the other side's helper rows --------------------------------------------------------
+{
+    const table = new Map()
+    applyEntry(table, { kind: 'bind', agent: 'dm-b', slot: 'dm', item: 'work', at: 1 })
+    applyEntry(table, { kind: 'bind', agent: 'a1', slot: 'dev', lane: 'lane/x', item: 'design', at: 2 })
+    const out = classify([{ id: 'a1', name: 'n', activity: 'running' }], table)
+    check('a dm row is not stale and not a child', out.stale.length === 0 && out.external.length === 1 && out.external[0].item === 'work')
+    check('a dm row fills no development slot', out.slots.dev.total === 1)
+    check('the item is carried onto the child', out.members[0].item === 'design')
+    check('dev, misc and dm rows need an item', ['dev', 'misc', EXTERNAL_SLOT].every((slot) => ITEM_SLOTS.includes(slot)) && !ITEM_SLOTS.includes('merge'))
+}
+
+// ---- the rules ------------------------------------------------------------------------------
+const table = { rows: withHands, orphans }
+const rule = (id) => RULES.find((r) => r.id === id)
+{
+    const found = rule('item-overrun').check({ items: table })
+    check('item-overrun names each overdue item and its stage', found && ['work', 'late', 'over'].every((id) => found.text.includes(id)) && !found.text.includes('design（'), found && found.text)
+    const quiet = rule('item-overrun').check({ items: { rows: withHands.filter((r) => r.overrun.length === 0), orphans: [] } })
+    check('item-overrun is silent when nothing is overdue', quiet === null)
+    check('item-overrun is silent when the table cannot be read', rule('item-overrun').check({ items: { unreadable: 'x' } }) === null)
+}
+{
+    const found = rule('branch-orphan').check({ items: table })
+    check('branch-orphan lists the unclaimed branches', found && found.text.includes('lane/stray') && found.text.includes('dm/stray-two'), found && found.text)
+    check('branch-orphan is silent with none', rule('branch-orphan').check({ items: { rows: [], orphans: [] } }) === null)
+}
+{
+    // `design` has nobody on it and is in design; `work` has two people.
+    const slots = { dev: { running: 2, total: 2 } }
+    const lanes = { slots, lanes: [] }
+    const found = rule('lanes-below').check({ m: {}, lanes, items: table, limits: DEFAULT_LIMITS })
+    check('lanes-below lists the design and development items nobody is on', found && found.text.includes('design') && !found.text.includes('、work') && found.text.includes('没人经手的设计、开发事项 1 件'), found && found.text)
+    const full = rule('lanes-below').check({ m: {}, lanes: { slots: { dev: { running: 8, total: 8 } }, lanes: [] }, items: table, limits: DEFAULT_LIMITS })
+    check('lanes-below is silent when the development slots are full', full === null)
+}
+
+{
+    const refs = new Map(['lane/prl', 'lane/prl-2', 'lane/prl-handoff', 'dm/prl-step3', 'lane/sprl'].map((n) => [n, n]))
+    const owned = items.branchNames({ id: 'prl', branches: [] }, refs)
+    check('an item owns its own name and its numbered branches, not another item whose name starts with it',
+        JSON.stringify(owned) === JSON.stringify(['lane/prl', 'lane/prl-2']), JSON.stringify(owned))
+}
+
+fs.rmSync(root, { recursive: true, force: true })
+console.log(`oversight-items: ${checks} checks, ${failed} failed`)
+process.exit(failed === 0 && checks > 0 ? 0 : 1)

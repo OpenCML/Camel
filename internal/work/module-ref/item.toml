@@ -2,7 +2,6 @@ title = "模块一级导出按 module::name 与命名导入取值（std::opt 取
 owner = "coordinator"
 stage = "开发"
 since = "2026-11-30T14:18+08:00"
-hands = ["lane-kinds-oper"]
 branches = ["lane/kinds-oper"]
 criteria = ["let p = std::opt 与 import { opt } from std; let p = opt 都通过，各一条用例", "resolvePassWithModule 的定义在 camel::execute 命名空间里"]
 links = ["docs/design-principles.cn.md"]

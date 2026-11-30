@@ -2,7 +2,6 @@ title = "W8 等价饱和对贪心重写"
 owner = "coordinator"
 stage = "完成"
 since = "2026-11-30T14:18+08:00"
-hands = []
 branches = ["docsgen/w8-saturation"]
 criteria = ["每程序贪心/饱和两行：节点数、算子数、端到端中位"]
 links = []

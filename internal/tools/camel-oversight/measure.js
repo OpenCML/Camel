@@ -167,6 +167,17 @@ async function backlogOf(git) {
     return rows
 }
 
+/// The work items as the pushed line records them (internal/work), with each one's branch states and
+/// stage limits, and the lane and dm branches no item claims. The computation is items.js's, handed in
+/// by the caller: this file is loaded as a single copy and cannot import its neighbour.
+async function itemsOf(git, items, now) {
+    const lines = { integration: 'origin/integration', develop: 'origin/develop' }
+    const hasIntegration = await git(['rev-parse', '--verify', '--quiet', lines.integration]).then(() => true, () => false)
+    const source = items.gitSource(git, hasIntegration ? lines.integration : lines.develop)
+    const all = await items.readAll(git, source, lines, now)
+    return { ref: source.label, rows: all.rows, orphans: await items.orphanBranches(git, all, lines), ids: all.ids }
+}
+
 /// What the build panel's state files say, with each file's age: a queue that stopped being written
 /// and a machine with nothing to do produce the same numbers otherwise.
 async function buildPanelOf(repo, stateDir) {
@@ -258,7 +269,7 @@ async function buildHostOf(host, probe) {
 
 /// One full reading. `fetch` refreshes origin first; its outcome is part of the reading, because
 /// every other number is read from the references it refreshes.
-export async function measure({ repo, fetch = true, stateDir = '', buildHost = '', buildProbe = '' }) {
+export async function measure({ repo, fetch = true, stateDir = '', buildHost = '', buildProbe = '', itemsModule = null }) {
     const git = (args) => run('git', args, { cwd: repo })
     const fetched = fetch ? await attempt(async () => (await git(['fetch', 'origin', '--prune']), 'ok')) : 'skipped'
     // A failed fetch leaves the remote references as they were: a branch's age read from them would
@@ -324,6 +335,7 @@ export async function measure({ repo, fetch = true, stateDir = '', buildHost = '
         branches: await attempt(() => branchesOf(git)),
         merged: await attempt(() => mergedOf(git)),
         backlog: await attempt(() => backlogOf(git)),
+        items: itemsModule ? await remote(() => itemsOf(git, itemsModule, Date.now())) : { unconfigured: true },
         panel: await attempt(() => buildPanelOf(repo, stateDir)),
         host: buildHost ? await attempt(() => buildHostOf(buildHost, buildProbe)) : { unconfigured: true },
     }

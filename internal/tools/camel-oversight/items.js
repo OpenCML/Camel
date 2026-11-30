@@ -1,0 +1,371 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+// Work items as the repository records them (`internal/work/<id>/item.toml` and `history.md`), and
+// everything computed from them: each item's branches against the integration and develop lines, how
+// long it has stayed in its stage, and whether that overruns the stage's limit.
+//
+// This is the one implementation. `scripts/work.mjs` is a command-line shell around it and the
+// oversight plugin calls it on every beat, so the two cannot disagree about what is overdue. It is
+// loaded by the plugin from a copy of this single file, so it imports nothing but Node built-ins; for
+// the same reason it carries its own reader for the part of TOML an `item.toml` uses (strings and
+// arrays of strings) rather than importing the repository's parser from `test/tools`, which is not
+// beside it when the plugin runs.
+//
+// Everything is asynchronous and takes its git runner as an argument: `git(args)` resolves with the
+// trimmed standard output and rejects when git exits non-zero. A runner may also be synchronous.
+//
+// Who is working on an item is not stored in the item: it changes by the minute and lives in the
+// plugin's binding table. `attachHands` joins the two.
+
+import fs from 'node:fs'
+import path from 'node:path'
+
+export const STAGES = ['讨论', '设计', '开发', '合并', '验收', '完成', '搁置', '作废']
+export const CLOSED = new Set(['完成', '作废'])
+export const MINUTE = 60 * 1000
+export const HOUR = 60 * MINUTE
+export const DAY = 24 * HOUR
+const WORK_DIR = 'internal/work'
+
+// ---- reading item.toml ------------------------------------------------------------------------
+
+function readQuoted(text, start) {
+    let out = ''
+    let i = start + 1
+    for (; i < text.length; i++) {
+        const ch = text[i]
+        if (ch === '\\') {
+            const next = text[++i]
+            out += next === 'n' ? '\n' : next === 't' ? '\t' : next
+        } else if (ch === '"') {
+            return { value: out, end: i + 1 }
+        } else {
+            out += ch
+        }
+    }
+    throw new Error('unterminated string')
+}
+
+function readValue(text) {
+    let i = 0
+    const skip = () => {
+        while (i < text.length && /\s/.test(text[i])) i++
+    }
+    skip()
+    if (text[i] === '"') {
+        const { value, end } = readQuoted(text, i)
+        i = end
+        skip()
+        if (i < text.length && text[i] !== '#') throw new Error(`unexpected text after a string: ${text.slice(i)}`)
+        return value
+    }
+    if (text[i] === '[') {
+        i++
+        const list = []
+        for (;;) {
+            skip()
+            if (text[i] === ']') break
+            if (text[i] !== '"') throw new Error(`an array here holds strings only: ${text.slice(i)}`)
+            const { value, end } = readQuoted(text, i)
+            list.push(value)
+            i = end
+            skip()
+            if (text[i] === ',') i++
+        }
+        return list
+    }
+    throw new Error(`unsupported value: ${text}`)
+}
+
+/// The keys of an item.toml: `key = "string"` or `key = ["a", "b"]`, each on one line.
+export function parseItemToml(text) {
+    const data = {}
+    for (const raw of text.split(/\r?\n/)) {
+        const line = raw.trim()
+        if (!line || line.startsWith('#')) continue
+        const match = line.match(/^([A-Za-z0-9_-]+)\s*=\s*(.*)$/)
+        if (!match) throw new Error(`unsupported line: ${raw}`)
+        data[match[1]] = readValue(match[2])
+    }
+    return data
+}
+
+/// The entries of a history.md: `## <time> <who>：<kind>`; the kind follows the last colon.
+export function historyEntries(history) {
+    const entries = []
+    for (const line of history.split(/\r?\n/)) {
+        const match = line.match(/^##\s+(\S+)\s+(.*?)[：:]\s*(\S+)\s*$/)
+        if (!match) continue
+        const at = Date.parse(match[1])
+        if (!Number.isNaN(at)) entries.push({ at, who: match[2], kind: match[3] })
+    }
+    return entries
+}
+
+// ---- where the files are read from ------------------------------------------------------------
+
+/// Items as a git ref holds them: every file is read with `git show <ref>:internal/work/...`.
+export function gitSource(git, ref) {
+    return {
+        label: ref,
+        async ids() {
+            const out = await git(['ls-tree', '-d', '--name-only', `${ref}:${WORK_DIR}/`]).catch(() => '')
+            return out.split('\n').filter(Boolean).sort()
+        },
+        async read(id, file) {
+            return git(['show', `${ref}:${WORK_DIR}/${id}/${file}`]).catch(() => null)
+        },
+    }
+}
+
+/// Items as a checkout's working tree has them.
+export function fsSource(root) {
+    const base = path.join(root, WORK_DIR)
+    return {
+        label: 'working tree',
+        async ids() {
+            if (!fs.existsSync(base)) return []
+            return fs
+                .readdirSync(base, { withFileTypes: true })
+                .filter((entry) => entry.isDirectory() && fs.existsSync(path.join(base, entry.name, 'item.toml')))
+                .map((entry) => entry.name)
+                .sort()
+        },
+        async read(id, file) {
+            const target = path.join(base, id, file)
+            return fs.existsSync(target) ? fs.readFileSync(target, 'utf8') : null
+        },
+    }
+}
+
+/// One item from its source, or null when it has no item.toml.
+export async function readItem(source, id) {
+    const raw = await source.read(id, 'item.toml')
+    if (raw === null) return null
+    const data = parseItemToml(raw)
+    const history = (await source.read(id, 'history.md')) ?? ''
+    const since = Date.parse(data.since ?? '')
+    return {
+        id,
+        raw,
+        history,
+        title: data.title ?? '',
+        owner: data.owner ?? '',
+        stage: data.stage ?? '',
+        sinceText: data.since ?? '',
+        since: Number.isNaN(since) ? null : since,
+        branches: data.branches ?? [],
+        criteria: data.criteria ?? [],
+        links: data.links ?? [],
+    }
+}
+
+// ---- branches ---------------------------------------------------------------------------------
+
+/// Every local and remote branch by short name -> ref; a local one wins over `origin`'s, which wins
+/// over any other remote's.
+export async function loadRefs(git) {
+    const names = new Map()
+    const rank = new Map()
+    const out = await git(['for-each-ref', '--format=%(refname)', 'refs/heads', 'refs/remotes'])
+    for (const ref of out.split('\n').filter(Boolean)) {
+        let short
+        let score
+        if (ref.startsWith('refs/heads/')) {
+            short = ref.slice('refs/heads/'.length)
+            score = 0
+        } else {
+            const rest = ref.slice('refs/remotes/'.length)
+            const slash = rest.indexOf('/')
+            short = rest.slice(slash + 1)
+            score = rest.slice(0, slash) === 'origin' ? 1 : 2
+            if (short === 'HEAD') continue
+        }
+        if (!names.has(short) || score < rank.get(short)) {
+            names.set(short, ref)
+            rank.set(short, score)
+        }
+    }
+    return names
+}
+
+async function targetInfo(git, ref) {
+    try {
+        const tip = await git(['rev-parse', '--verify', '-q', `${ref}^{commit}`])
+        const tree = await git(['rev-parse', `${ref}^{tree}`])
+        return { ref, tip, tree }
+    } catch {
+        return null
+    }
+}
+
+/// The two lines work is merged into, by ref name, with their tip and tree (null when absent).
+export async function loadTargets(git, lines) {
+    return {
+        integration: await targetInfo(git, lines.integration),
+        develop: await targetInfo(git, lines.develop),
+    }
+}
+
+// A branch is already in a line when it is an ancestor of it, or when merging it into the line gives
+// back exactly the line's tree (the same change under other commits: a rebase, a cherry-pick).
+async function contained(git, tip, target) {
+    if (!target) return null
+    if (await git(['merge-base', '--is-ancestor', tip, target.tip]).then(() => true, () => false)) return true
+    const merged = await git(['merge-tree', '--write-tree', target.ref, tip]).catch(() => null)
+    return merged !== null && merged.split('\n')[0] === target.tree
+}
+
+async function branchState(git, name, refs, targets, now) {
+    const ref = refs.get(name)
+    if (!ref) return { name, found: false }
+    const tip = await git(['rev-parse', `${ref}^{commit}`])
+    const committed = Number(await git(['log', '-1', '--format=%ct', tip])) * 1000
+    const behind = targets.integration ? Number(await git(['rev-list', '--count', `${tip}..${targets.integration.tip}`])) : null
+    return {
+        name,
+        found: true,
+        ref,
+        lastCommit: new Date(committed).toISOString(),
+        lastCommitMs: committed,
+        idleMs: now - committed,
+        behind,
+        inIntegration: await contained(git, tip, targets.integration),
+        inDevelop: await contained(git, tip, targets.develop),
+    }
+}
+
+/// A branch belongs to an item by name when its name after `lane/` or `dm/` is the item id, or the id
+/// and a number (`lane/<id>-2` for the item's second branch): the item `prl` owns `lane/prl` and
+/// `lane/prl-2`, never `lane/prl-handoff`, which is another item's name.
+function ownsBranch(id, rest) {
+    if (rest === id) return true
+    if (!rest.startsWith(`${id}-`)) return false
+    return /^[0-9]+$/.test(rest.slice(id.length + 1))
+}
+
+/// The branches an item owns: the ones it lists plus every branch named `lane/<id>`, `dm/<id>` or
+/// those with a number after the id.
+export function branchNames(item, refs) {
+    const names = [...item.branches]
+    for (const short of refs.keys()) {
+        if (names.includes(short)) continue
+        const m = /^(?:lane|dm)\/(.+)$/.exec(short)
+        if (m && ownsBranch(item.id, m[1])) names.push(short)
+    }
+    return names
+}
+
+export function describeBranch(state) {
+    if (!state.found) return `${state.name} 不见`
+    const parts = [state.name]
+    parts.push(state.inIntegration ? '已在integration' : state.behind === null ? '' : `落后${state.behind}`)
+    if (state.inDevelop) parts.push('已在develop')
+    parts.push(`提交${span(state.idleMs)}前`)
+    return parts.filter(Boolean).join(' ')
+}
+
+export function span(ms) {
+    const minutes = Math.max(0, Math.floor(ms / MINUTE))
+    if (minutes >= 24 * 60) return `${Math.floor(minutes / 1440)}d${Math.floor((minutes % 1440) / 60)}h`
+    if (minutes >= 60) return `${Math.floor(minutes / 60)}h${String(minutes % 60).padStart(2, '0')}m`
+    return `${minutes}m`
+}
+
+// ---- stage limits -----------------------------------------------------------------------------
+
+/// The limits an item has overrun, as texts. Discussion and design: one day in the stage.
+/// Development: one day with no new commit (the stage's start counts when no branch moved since).
+/// Merge: two hours after the last hand-over (a history entry of kind 交接 or 读数, else the start of
+/// the stage). Acceptance and the parked stages have no mechanical limit.
+export function overruns(item, branches, now) {
+    if (item.since === null) return []
+    const found = []
+    const stay = now - item.since
+    if ((item.stage === '讨论' || item.stage === '设计') && stay > DAY) {
+        found.push(`${item.stage}超一天（停${span(stay)}）`)
+    } else if (item.stage === '开发') {
+        const commits = branches.filter((b) => b.found).map((b) => b.lastCommitMs)
+        const lastActive = Math.max(item.since, ...commits)
+        if (now - lastActive > DAY) found.push(`开发一天无新提交（已${span(now - lastActive)}）`)
+    } else if (item.stage === '合并') {
+        const handed = historyEntries(item.history)
+            .filter((entry) => entry.kind === '交接' || entry.kind === '读数')
+            .map((entry) => entry.at)
+        const from = handed.length ? Math.max(...handed) : item.since
+        if (now - from > 2 * HOUR) found.push(`合并交回后超两小时（已${span(now - from)}）`)
+    }
+    return found
+}
+
+// ---- the whole table --------------------------------------------------------------------------
+
+export async function evaluate(git, item, refs, targets, now) {
+    const states = []
+    for (const name of branchNames(item, refs)) states.push(await branchState(git, name, refs, targets, now))
+    return {
+        id: item.id,
+        title: item.title,
+        stage: item.stage,
+        owner: item.owner,
+        since: item.sinceText,
+        stayMs: item.since === null ? null : now - item.since,
+        overrun: overruns(item, states, now),
+        branches: states.map((state) => {
+            if (!state.found) return { name: state.name, found: false }
+            const { lastCommitMs, idleMs, ...rest } = state
+            return rest
+        }),
+        branchTexts: states.map(describeBranch),
+    }
+}
+
+/// Every open item (stage not 完成 or 作废) from the source, with its branch states and overruns.
+/// `lines` names the refs of the two merge lines: `{ integration, develop }`.
+export async function readAll(git, source, lines, now) {
+    const refs = await loadRefs(git)
+    const targets = await loadTargets(git, lines)
+    const rows = []
+    const listed = new Set()
+    const ids = await source.ids()
+    for (const id of ids) {
+        const item = await readItem(source, id)
+        if (!item) continue
+        for (const name of item.branches) listed.add(name)
+        if (CLOSED.has(item.stage)) continue
+        rows.push(await evaluate(git, item, refs, targets, now))
+    }
+    const order = new Map(STAGES.map((stage, index) => [stage, index]))
+    rows.sort(
+        (a, b) =>
+            (order.get(a.stage) ?? 99) - (order.get(b.stage) ?? 99) ||
+            b.overrun.length - a.overrun.length ||
+            (b.stayMs ?? 0) - (a.stayMs ?? 0) ||
+            a.id.localeCompare(b.id),
+    )
+    return { rows, ids, listed, refs, targets }
+}
+
+/// The `lane/*` and `dm/*` branches that belong to no item and are not yet in the integration line:
+/// the name starts with no item id and no item lists it.
+export async function orphanBranches(git, { ids, listed, refs }, lines) {
+    const merged = new Set(
+        (await git(['for-each-ref', '--merged', lines.integration, '--format=%(refname)', 'refs/heads', 'refs/remotes']).catch(() => ''))
+            .split('\n')
+            .filter(Boolean),
+    )
+    const found = []
+    for (const [short, ref] of refs) {
+        if (!/^(lane|dm)\//.test(short) || merged.has(ref) || listed.has(short)) continue
+        const rest = short.replace(/^(lane|dm)\//, '')
+        if (ids.some((id) => ownsBranch(id, rest))) continue
+        found.push(short)
+    }
+    return found.sort()
+}
+
+/// Add who is working on each item. `holders` are `{ item, who }`: the binding table's rows.
+export function attachHands(rows, holders) {
+    return rows.map((row) => ({ ...row, hands: holders.filter((h) => h.item === row.id).map((h) => h.who) }))
+}

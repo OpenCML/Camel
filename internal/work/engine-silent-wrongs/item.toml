@@ -2,7 +2,6 @@ title = "引擎反向的两处静默错数"
 owner = "decision-maker"
 stage = "合并"
 since = "2026-11-30T14:07+08:00"
-hands = []
 branches = ["dm/engine-silent-wrongs"]
 criteria = ["分支把参数原样交出时梯度不为 0、顶层 #vjp 按体求导，各有钉住的用例"]
 links = []

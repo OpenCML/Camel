@@ -2,7 +2,6 @@ title = "W2 E8：heldGraph 修复前后的提交段计时"
 owner = "coordinator"
 stage = "开发"
 since = "2026-11-30T14:07+08:00"
-hands = []
 branches = ["lane/e8-heldgraph"]
 criteria = ["两档规模的前后对照，同一台、同一窗口"]
 links = []
