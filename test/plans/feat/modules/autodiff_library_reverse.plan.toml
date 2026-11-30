@@ -141,13 +141,25 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
-name = "autodiff.vjp_rule_function_is_not_differentiated_by_its_body"
-desc = "A function that declares a `#vjp` rule that is not its body's derivative (`3 * dy` against `2 * x * dy`), asked for as the function to differentiate under the library's `vjp`: refused by name, never differentiated by its body."
+name = "autodiff.vjp_rule_of_the_function_asked_for"
+desc = "A function that declares a `#vjp` rule that is not its body's derivative (`3 * dy` against `2 * x * dy`), asked for as the function to differentiate under the library's `vjp`: the pullback at 1.0 is the rule's 3.0, never the body's 4.0, and the value is the body's 4.0."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/library_vjp_rule_top_level.cml"
 args = ["${case}", "std::nvm"]
-expect_exit = 1
-expect_stderr_contains = ["declared with `#vjp(rule)`", "differentiated where it is called"]
+expect_exit = 0
+expect_stdout_contains = ["value=4.0 pullback=3.0"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.vjp_rule_of_the_function_asked_for_with_form"
+desc = "The same function in the `with` form `grad` differentiates: the library answers the rule's 3.0, not the body's 4.0. The engine differentiates the body at the top level, and `scripts/autodiff-parity.mjs` lists that difference as known (`vjp_rule_top_level_with.cml`)."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_vjp_rule_top_level_with.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["3.0"]
+expect_stdout_not_contains = ["4.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 

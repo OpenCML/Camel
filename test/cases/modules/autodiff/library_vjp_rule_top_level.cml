@@ -1,8 +1,8 @@
 /**
- * A function that declares `#vjp(rule)`, asked for as the function to differentiate. The rule is
- * deliberately not the derivative of the body (`3 * dy` against `2 * x * dy`), and the library does
- * not differentiate the body in its place: it refuses by name, and says the function is
- * differentiated where it is called (`library_vjp_rule_not_body.cml`).
+ * A function that declares `#vjp(rule)`, asked for as the function to differentiate: its derivative
+ * is the rule's here as at a call. The rule is deliberately not the derivative of the body (`3 * dy`
+ * against `2 * x * dy` for `x * x`), so the number says which one was read: the pullback at 1.0 is
+ * 3.0, and the body's would be 4.0. The value is the body's own, 4.0.
  */
 
 import { vjp as library_vjp } from vjp

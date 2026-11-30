@@ -3217,7 +3217,8 @@ a75f0f97cdf3e246 ok test/cases/modules/autodiff/library_vjp_rule_forward_only.cm
 f34f2b361d75a885 ok test/cases/modules/autodiff/library_vjp_rule_not_body.cml
 ff171bf6b399cd95 ok test/cases/modules/autodiff/library_vjp_rule_not_body_call.cml
 cda2bc0f4c471ae4 ok test/cases/modules/autodiff/library_vjp_rule_reads_scope.cml
-8f9fa0aa421b76c0 ok test/cases/modules/autodiff/library_vjp_rule_top_level.cml
+50cbd10a07d2d239 ok test/cases/modules/autodiff/library_vjp_rule_top_level.cml
+0615e033ac090096 ok test/cases/modules/autodiff/library_vjp_rule_top_level_with.cml
 66320db23f443636 ok test/cases/modules/autodiff/library_vjp_rule_wrong_gradient_type.cml
 2ec7cf323294a524 ok test/cases/modules/autodiff/literal_pullback.cml
 5c0d5ff7ef942615 ok test/cases/modules/autodiff/loop_grad_affine.cml
@@ -3287,6 +3288,7 @@ d836c5e297b25d76 ok test/cases/modules/autodiff/var_tensor_read_after_write.cml
 ef95db5c3e0394a1 ok test/cases/modules/autodiff/var_through_with_grad.cml
 fc3ecbb05701a234 ok test/cases/modules/autodiff/vjp_cross_module.cml
 7ff08bcdcec31353 ok test/cases/modules/autodiff/vjp_lib.cml
+6cc40ee0fde41237 ok test/cases/modules/autodiff/vjp_rule_top_level_with.cml
 821ab174c8b9ff12 ok test/cases/modules/autodiff/vjp_user_a.cml
 7a066e1219d66a9f ok test/cases/modules/autodiff/vjp_user_b.cml
 5c6f8fe0ebfe21a9 ok test/cases/modules/autodiff/whole_extrema_grad.cml

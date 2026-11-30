@@ -77,7 +77,9 @@ A1、A2 在 `dm/vjp-correct` 上做；A3 与 A4 可以并行；A5 先出设计�
 
 库在 `jvp` 一步就具名拒绝这几种：带 `with` 或读外层作用域的函数或规则（引擎在同一程序上死在编码器里，`closure-arity mismatch`）、规则答的梯度类型与参数的不是同一个（引擎的 `GradientElementTypeMismatch`，库不拒绝就会把 f32 零当 float 梯度读成 0.0）、把这样的函数当值传。循环体里调用走的是规则核调用同一条路（调用带切线实参，不是配对被调函数），所以不撞"循环体里按个构成员"那堵墙；转置的臂路径对单个参与者原来把一元组当裸值交出，一并改正。
 
-读数：351 个用例；`custom_rule`、`macro_round_lifetime_gc`、`vjp_cross_module` 由库拒绝变为相同；"值不同"仍只有 `grad_wrapper_graph`；库拒绝 116 到 113。
+被标注的函数自身作为被求导对象时，同样是规则：`jvp` 产出与调用处同一个桩（`liftDeclaredReverse`），`first_with_as_param` 的副本带着原函数的声明，所以 `grad(f)` 的 `with` 形态也读规则（`rule(x, dy)`，`with` 值在前）。引擎对顶层的 `#vjp` 函数按体求导（规则被丢）；这是引擎的缺陷，库不跟，`scripts/autodiff-parity.mjs` 把 `vjp_rule_top_level_with.cml` 登记为已知差异。
+
+读数：352 个用例；`custom_rule`、`macro_round_lifetime_gc`、`vjp_cross_module` 由库拒绝变为相同；"值不同"两条，都已登记（`grad_wrapper_graph`、`vjp_rule_top_level_with`）；库拒绝 116 到 113。
 
 ### 做了的机制修复（读它们能知道这条线上的坑在哪）
 

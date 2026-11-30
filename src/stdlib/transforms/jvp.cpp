@@ -579,6 +579,10 @@ bool liftGraph(
     camel::runtime::GraphId source, camel::runtime::GraphId member, std::ostream &os,
     JvpGraph &refusal, uint32_t movingWith = 0);
 
+bool liftDeclaredReverse(
+    LiftState &state, const camel::runtime::GCGraph &function, camel::runtime::GraphId self,
+    camel::runtime::GraphId member, std::ostream &os, JvpGraph &refusal);
+
 } // namespace
 
 /// The build itself, for a caller that has already decided which program the lift's graphs go into:
@@ -593,7 +597,12 @@ JvpGraph buildJvpGraphInGroup(
         group.reserve("jvp_of_" + std::string(name), "jvp_of_" + std::string(name));
     LiftState state{context, program, group};
     JvpGraph refusal;
-    if (!liftGraph(state, function, name, self, member, os, refusal)) {
+    // A function that declares `#vjp(rule)` has the derivative its rule gives, wherever it is
+    // differentiated: as a callee (`reverseStubOf`) and as the function asked for, which is lifted
+    // to the same pair of calls. Its body is never differentiated in its place.
+    const bool declaresReverse = function.declaredRule("vjp").has_value();
+    if (!(declaresReverse ? liftDeclaredReverse(state, function, self, member, os, refusal)
+                          : liftGraph(state, function, name, self, member, os, refusal))) {
         return refusal;
     }
     // The count the "one graph per callee" rule is read from: the callee graphs this lift made, in
@@ -614,25 +623,6 @@ JvpGraph buildJvpGraph(
         return JvpGraph{};
     }
     const std::string_view name = function->name();
-    // A function that declares `#vjp(rule)` has the derivative its rule gives, which the rule may
-    // state on purpose as something other than the body's (a straight-through estimate, a clipped
-    // or stabilised form). Asked for as the function to differentiate, it is refused by name: the
-    // body is never differentiated in its place. Its calls are read through the rule
-    // (`reverseStubOf`).
-    if (function->declaredRule("vjp").has_value() && function->funcType() != nullptr &&
-        function->funcType()->normTypesCount() > 0) {
-        JvpGraph refused;
-        refused.refusedConstruct = "a function declared with `#vjp(rule)`";
-        refused.refusedWhy       = std::format(
-            "`{}` states its derivative with `#vjp`, which is given in reverse only: the "
-            "derivative of its body is a different function, so it is differentiated where it is "
-            "called and not as the function itself",
-            name);
-        os << "REINTERP jvp function=" << name
-           << " skip=" << refusalCauseName(RefusalCause::Callee) << '\n';
-        noteRefusal(RefusalReading("jvp", name, RefusalCause::Callee));
-        return refused;
-    }
     FunctionType *signature     = jvpSignature(function->funcType());
     if (signature == nullptr) {
         os << "REINTERP jvp function=" << name
@@ -799,6 +789,72 @@ std::optional<GraphId> reverseStubOf(
     draft.addRuleGraphRef(*rule);
     state.reverseStubs.emplace(rt::toValue(calleeId), stub);
     return stub;
+}
+
+
+/// The lift of a function that declares `#vjp(rule)`, asked for as the function to differentiate:
+/// the pair of calls a call of it is lifted to, as a graph of its own.
+///
+///     jvp_of_f(x.., dx..) => (f(x..), stub(x.., dx..))
+///
+/// The stub is the one `reverseStubOf` makes for a call, so the function has one derivative
+/// wherever it is differentiated.
+bool liftDeclaredReverse(
+    LiftState &state, const camel::runtime::GCGraph &function, GraphId self, GraphId member,
+    std::ostream &os, JvpGraph &refusal) {
+    if (!rt::isValid(self)) {
+        JvpGraph refused;
+        refused.refusedConstruct = "a function declared with `#vjp(rule)`";
+        refused.refusedWhy       = std::format(
+            "`{}` is differentiated by its rule, and the graph it is called through is not known "
+            "here",
+            function.name());
+        return fail(refusal, std::move(refused));
+    }
+    const std::optional<GraphId> stub =
+        reverseStubOf(state, function, self, camel::source::kInvalidOriginId, os, refusal);
+    if (!stub.has_value()) {
+        return false;
+    }
+    FunctionType *signature  = liftSignature(function.funcType());
+    const LiftedShape answer = liftedShapeOf(function.funcType()->exitType());
+    auto &draft              = state.group.transaction(member).edit();
+    draft.setFuncType(signature);
+    std::vector<gc_node_ref_t> ports;
+    for (size_t i = 0; i < signature->normTypesCount(); ++i) {
+        Type *const type         = signature->normTypeAt(i);
+        const gc_node_ref_t port = draft.addPortNode(type, draft.allocateRuntimeSlot(type));
+        draft.appendNormPort(port);
+        ports.push_back(port);
+    }
+    const size_t values   = function.funcType()->normTypesCount();
+    Type *const valueType = function.funcType()->exitType();
+    const gc_node_ref_t value =
+        draft.addFuncNode(self, valueType, 0, draft.allocateRuntimeSlot(valueType));
+    draft.setNormInputs(value, std::span<const gc_node_ref_t>(ports.data(), values));
+    draft.addDependency(self);
+    uint16_t directions = 0;
+    for (size_t i = values; i < ports.size() && i < rt::kTangentArgumentBits; ++i) {
+        directions = static_cast<uint16_t>(directions | static_cast<uint16_t>(1u << i));
+    }
+    Type *const tangentType = static_cast<TupleType *>(answer.type)->typeAt(1);
+    const gc_node_ref_t direction = draft.addFuncNode(
+        *stub,
+        tangentType,
+        0,
+        draft.allocateRuntimeSlot(tangentType),
+        0,
+        directions);
+    draft.setNormInputs(direction, ports);
+    draft.addDependency(*stub);
+    const std::array<gc_node_ref_t, 2> halves{value, direction};
+    const gc_node_ref_t pair = fillTuple(draft, answer.type, halves);
+    draft.setExitNode(pair);
+    draft.setOutputNode(pair);
+    draft.setReturnNode(pair, rt::GCReturnKind::Self);
+    os << "REINTERP jvp function=" << function.name() << " graph=" << rt::toValue(member)
+       << " source=reverse-rule stub=" << rt::toValue(*stub) << '\n';
+    return true;
 }
 
 } // namespace
