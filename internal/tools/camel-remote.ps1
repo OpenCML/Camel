@@ -394,6 +394,14 @@ param(
     # naming the base and the layer it declines to run; it is never a run of the whole layer.
     [switch]$Changed,
     [string]$ChangedBase = 'origin/develop',
+    # Read the branch as the merge seat would: the host runs `node scripts/test.js --as-merge`, which
+    # selects the plans `--changed --list` names (read whole) and the back ends `--list-backends`
+    # names, fast layer, against the integration tip the branch was rebased on (-ChangedBase, default
+    # the upstream's `integration`). The summary is fetched back as with `-FetchFile summary.json
+    # -FromThisRun`, and the record of the tree it read is written beside this checkout's git
+    # directory (`scripts/own-reading.mjs`), which is what lets the merge skip reading it again. It is
+    # one way to name a run, so it excludes -Plan and -Changed.
+    [switch]$AsMerge,
     # Rewrite the goldens of the named plans instead of checking them: runs the golden tool,
     # not the runner, because a golden mismatch cannot be fixed through the checking path.
     [switch]$UpdateGolden,
@@ -553,6 +561,16 @@ $ErrorActionPreference = 'Stop'
 # The command-line lists and what a badly-given one means. Also its own file, for the same reason:
 # `camel-remote-args.test.ps1` measures the binding rule without a host.
 . (Join-Path $PSScriptRoot 'camel-remote-args.ps1')
+# `-AsMerge` is a run of its own kind: it excludes the other two ways to name what to read, and it
+# fetches the run's summary.json, which is where the record of the tree it read travels.
+if ($AsMerge) {
+    if ($Plan.Count -gt 0 -or $Changed) {
+        Write-Host '[camel-remote] -AsMerge reads what a merge reads; it excludes -Plan and -Changed, which name another selection.'
+        exit 2
+    }
+    $FetchFile = 'summary.json'
+    $FromThisRun = [System.Management.Automation.SwitchParameter]::new($true)
+}
 # `-FetchFile -FromThisRun`: what a run is called, what a suffix may name, and where the file lands.
 # Also its own file: `camel-remote-fetch.test.ps1` decides all three without a host.
 . (Join-Path $PSScriptRoot 'camel-remote-fetch.ps1')
@@ -599,6 +617,20 @@ if (-not $PSBoundParameters.ContainsKey('ChangedBase')) {
         ForEach-Object { ($_ -split '\s+')[0] } |
         Select-Object -First 1
     if ($upstreamRemote) { $changedBaseRef = "$upstreamRemote/develop" }
+}
+$asMergeBase = ''
+if ($AsMerge) {
+    # The branch was rebased on the integration tip, so the host holds that commit although it holds
+    # no branch of that name: the base travels as the commit.
+    if (-not $PSBoundParameters.ContainsKey('ChangedBase')) {
+        $changedBaseRef = if ($upstreamRemote) { "$upstreamRemote/integration" } else { 'origin/integration' }
+    }
+    $asMergeBase = (@(git -C $Path rev-parse --verify --quiet "$changedBaseRef^{commit}" 2>$null) | Select-Object -First 1)
+    if (-not $asMergeBase) {
+        Write-Host "[camel-remote] ERROR -AsMerge: cannot read $changedBaseRef here, so what a merge would read is unknown and nothing is selected."
+        exit 2
+    }
+    $Changed = [System.Management.Automation.SwitchParameter]::new($true)
 }
 $cfg = Get-CamelGateConfig -LocalConfig $LocalConfig -ScriptRoot $PSScriptRoot -Override @{
     stateDir         = $StateDir
@@ -2403,7 +2435,9 @@ $buildCmd = if ($Config -eq 'Debug') { "npm run debug$stackTraceArg" } else { "n
         # branch, so a selection made there answered "cannot read origin/develop" and the run fell
         # back to the whole fast layer. `CAMEL_TEST_BASE` stays for the sentences the runner prints
         # -- the list is the one taken against that base -- but the list is what it reads.
-        "ulimit -c 0 2>/dev/null; cd `$R/ && CAMEL_TEST_BASE='$changedBaseRef' node scripts/test.js --changed --changed-files '$remoteScratch/changed.txt' --jobs " + "`$CAMEL_JOBS$tierArg$listKnownArg"
+        $selectFlag = if ($AsMerge) { '--as-merge' } else { '--changed' }
+        $selectBase = if ($AsMerge) { $asMergeBase } else { $changedBaseRef }
+        "ulimit -c 0 2>/dev/null; cd `$R/ && CAMEL_TEST_BASE='$selectBase' node scripts/test.js $selectFlag --changed-files '$remoteScratch/changed.txt' --jobs " + "`$CAMEL_JOBS$tierArg$listKnownArg"
     } elseif ($planArgs) {
         # No CAMEL_TEST_EXTRA_LIB_DIRS here any more: the install a 26888783c-or-later build writes
         # carries the toolchain's libstdc++.so.6 in its `libs/` and finds it through its own

@@ -878,10 +878,10 @@ function selectChangedTargets(options = {}) {
 
 export function main(argv = process.argv.slice(2)) {
     const options = parseArgs(argv)
-    if (options.changedFilesList && !options.changed) {
+    if (options.changedFilesList && !options.changed && !options.asMerge) {
         // The list only ever answers `--changed`; accepting it silently would be a run that reads a
         // flag and does nothing with it.
-        console.error('[ERROR] --changed-files is only read together with --changed')
+        console.error('[ERROR] --changed-files is only read together with --changed or --as-merge')
         process.exit(2)
     }
     if (options.tierReport) {

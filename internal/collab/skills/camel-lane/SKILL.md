@@ -1089,7 +1089,7 @@ git rev-parse --show-toplevel      # 必须等于你的树（D:\Projects\Camel-w
 - **不提交读数页、记录页。** 读数与结论写在交回里，负责方把它摘进事项的 `history.md`；代码分支里只放这件事的代码、用例与它要改的文档。
 - **一条分支只做一个事项。** 冒出另一件事，在交回里单列"不属于本事项"，由负责方立项、开 `lane/<那个事项>`；不顺手做进来，也不把别人的分支并进自己的分支。
 - **换底到尖、在那棵树上读过，交回就能秒合。** 整车只有你一条车道、合出来的树与你的尖逐字节相同时，合并位直接采用你的读数，不再构建、不再读；
-  条件是你交回的提交已经换底到当时的 integration 尖，并在那棵干净的树上跑了 `node scripts/test.js --as-merge`（它用与合并位同一个函数选出计划与后端，整份读、fast 层，记录里 `mode=merge`；
+  条件是你交回的提交已经换底到当时的 integration 尖，并在那棵干净的树上跑了 `pwsh -NoProfile -File <树>internal	oolscamel-remote.ps1 -Path <树> -AsMerge -Jobs 8`（宿主上执行 `node scripts/test.js --as-merge`，取回 summary 并在本机写读数记录；不与 `-Plan`、`-Changed` 同用。它用与合并位同一个函数选出计划与后端，整份读、fast 层，记录里 `mode=merge`；
   `--changed` 只读点名改动文件的案例，范围比合并窄，快路径不采用）。检出开跑时不干净的读数标 `dirty`，同样不采用。
   换底之后 integration 又动了，树就不同，合并位会照旧构建与读数；所以换底、读数、交回尽量连着做。
 - **交回前整理历史。** 在固定的起枝点上 `git rebase -i` 不可用（没有交互），用 `git rebase --onto` 加 `git commit --fixup` 与 `git rebase --autosquash` 的非交互写法，或在起枝点上重新按件提交：同一件事的中间态合成一两笔，每笔的信息写清做了什么、为什么。不 `reset --soft` 到会移动的引用。比 integration 多出 8 笔以上时，插件会提醒负责方退回整理。
