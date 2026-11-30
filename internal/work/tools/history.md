@@ -406,3 +406,11 @@ nothing was read or pushed      ⇒ exit=2
 3. **判据精度**：`git diff --no-index --check` 只点名行首那条，行内 `// <<<<<<< note` 不点名。
 **实现取舍（已核）**：老用例里合成 sha（本仓库不持有）**跳过**——这种提交 git 自己会拒推，不跳过会把"允许的 staging 推送"判红；但**"区间读不出来"仍拒推**（`git diff` 退出码非 0/2 ⇒ `an unreadable range is not a clean one`），这是这条豁免的边界。`sh` 先找 git 自带那只、再退 PATH（避免别的机器上假红）。既有四组钩子用例全绿（`push-working-branches` 6、`push-trace-range` 16、`hook-checker-contract` 7、`integration-readings` 12）。
 **另**：`internal/work/**/*.toml` 重复键扫描 **0 处**（`tools/item.toml` 现在只剩一行 `branches=`）。
+
+## 2026-12-01T04:40+08:00 新钩子第一次真的拦住东西 + 六条 dm/ 枝归位
+**`check-process-traces` 上线后头两次真拦截**（合并位跑的判据：`node scripts/check-process-traces.mjs --root . --range <merge-base..枝尖>`，不跑构建）：
+ · `commit-check-census@3cd483c0` ⇒ `exit 1`：`test/plans/feat/modules/definitions.plan.toml:223` 的注释里留着运行痕迹 id（`# processes (33399e2129119719 in the run that wrote …)`）⇒ `merged 0, skipped 1`；
+ · `misc-cwd-writers@ecfbf187d7` ⇒ `exit 1`：`test/tools/case-writes-stay-out-of-the-checkout.test.mjs:16` 的注释里写着**日期 + 裁决出处**（`The defect of 2026-11-30 is …`）；判词要求删掉"日期、交回路径、角色、主机、重构步、枝名、事项号、提交哈希"——**"The history is the commit message."**
+ · ⇒ **两条都不是钩子误伤**：判据是"新增行里的 trace"，一行一句都点得出来。**这类东西进仓库的害处**：一次读数的偶然 id、一次裁决的日期，会变成永久文本，而它们**不描述这件事本身**。**判据一句话：注释写含义，不写运行痕迹/日期/枝名/事项号/提交哈希**（与"读数页不进枝"同一条道理）。
+ · 座位因此把"装车前先跑钩子判据"变成常态（省三趟白跑），并要求报"某车被挡"时附 `--range base..tip` 的命令原文。
+**六条 `dm/` 枝归位（`D-1201-038`）**：远端只剩 6 条（决策者已把 13 条已落地与 `dm/autodiff-a7` 从远端删掉、本地留）：`dm/autodiff-a8` → `autodiff`、**`dm/cc-supplements` → `cc-eval-readings`（1 笔，CC 读数要用 ⇒ 插到所有 CC 车之前）**、`dm/test-throughput-2` → `tools`、`dm/startup-2` → `perf`、`dm/access-atomic` → `concurrency`（8 笔/91 文件）、`dm/each-syntax` → `concurrency`。**六条都落后 80–90 笔 ⇒ 先换底再装**；`dm/` 是决策者的枝：**换底可以，撞了报协调者、不许自己解冲突改枝内容**。
