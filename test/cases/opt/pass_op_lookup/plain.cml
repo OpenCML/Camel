@@ -1,0 +1,9 @@
+/**
+ * A program for the case that a pass name resolves through its declaration's `#op`
+ * (test/plans/feat/opt/pass_op_lookup.plan.toml): it prints one line, so the case reads the pass
+ * that ran from the line above the marker.
+ */
+
+func main() sync {
+    println('camel-ran-marker')
+}
