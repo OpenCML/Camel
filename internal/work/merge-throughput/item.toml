@@ -3,5 +3,5 @@ owner = "coordinator"
 stage = "开发"
 since = "2026-11-30T14:07+08:00"
 branches = []
-criteria = ["已换底且预检干净的车当轮进车", "构建机 fetch 不再因 refs/remotes/origin/tmp 冲突失败"]
+criteria = ["已换底且预检干净的车当轮进车「, 「构建机 fetch 不再因 refs/remotes/origin/tmp 冲突失败"]
 links = []

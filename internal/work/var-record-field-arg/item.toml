@@ -2,9 +2,5 @@ title = "var 记录的字段作实参被判 immutable：判定没穿过路径"
 owner = "decision-maker"
 stage = "并入 path-argument-writeback"
 since = "2026-11-30T16:37+08:00"
-criteria = [
-  "`var p = {a: 1, b: 2}` 之后 `f(p.a)`（形参 `var`）**应当被接受**：原则 `docs/design-principles.cn.md:198` 明写实参可以是 `var` 名字或以它开头的路径（`f(a[i])` 写回 `a[i]`）",
-  "今天报 `ImmutablePassedToVarParam: 'p' is immutable`，而同一变量的 `p.x = 9` 赋值能过 ⇒ 两处对'可变'的判定不一致（第二份真相），定位到具体判定点",
-  "修好后：`f(p.a, p.b)` 报 `VarArgumentSameRoot`、`f(p.a, q.a)` 不报（`D-1130-266` 要求的字段路径实测由 `var-arg-same-root` 接手）",
-]
+criteria = ["`var p = {a: 1, b: 2}` 之后 `f(p.a)`（形参 `var`）**应当被接受**：原则 `docs/design-principles.cn.md:198` 明写实参可以是 `var` 名字或以它开头的路径（`f(a[i])` 写回 `a[i]`）「, 「今天报 `ImmutablePassedToVarParam: 'p' is immutable`，而同一变量的 `p.x = 9` 赋值能过 ⇒ 两处对'可变'的判定不一致（第二份真相），定位到具体判定点「, 「修好后：`f(p.a, p.b)` 报 `VarArgumentSameRoot`、`f(p.a, q.a)` 不报（`D-1130-266` 要求的字段路径实测由 `var-arg-same-root` 接手）"]
 
