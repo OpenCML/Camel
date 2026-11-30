@@ -305,8 +305,8 @@ export rule jvp_matmul::<T>(a: T[...], b: T[...]) when is_float::<T>() { matmul(
 // `withAfterNorm`, and `lib/transforms/vmap.cpp` states the same protocol where it builds a
 // call). That is why `jvp_mean_axis` declares all three of the axis mean's parameters even though only
 // the first is an operand: `axis` and `keepdims` arrive as the node's context ports, and the walk
-// hands them over after the tensor. They carry no tangent of their own (`Tangent<int>` and
-// `Tangent<int[]>` are `()`), so none of them enters a right side as a lifted value: the right side
+// hands them over after the tensor. They have no tangent space of their own (their gradient is
+// the zero of their own type: `Tangent<int>` is `int`), so none of them enters a right side as a lifted value: the right side
 // takes the cotangents of the parameters that have a tangent space, in that same order.
 //
 // `sum`, the axis mean and `take` are the three whose adjoint needs the **extents** the operation
@@ -1123,7 +1123,7 @@ func index_into::<T>(x: T[...], i: int) => T {
 }
 
 /// `d(xs[i]) = dxs[i]`: the tangent of an element is that element of the array's tangent. The index
-/// carries no tangent of its own -- `Tangent<int>` is `()` -- so it does not enter the right side.
+/// has no tangent space -- its gradient is a zero of its own type -- so it does not enter the right side.
 ///
 /// The linear body also states how many elements the array has: `numel(xs)` is a value of the primal,
 /// and it travels to the read as its `length` (`tensor.pick_at` is `xs[i]` of a rank-1 array with the
@@ -1232,7 +1232,7 @@ export rule jvp_idx_take::<T>(xs: T[...], positions: int[]) { index_take(xs, pos
 //
 // A slice is linear: it takes a range of positions of the value along one axis and nothing else, so
 // its tangent is the same slice of the tangent, with the same axis, bounds, step and mask. The axis
-// and the bounds carry no tangent of their own (`Tangent<int>` is `()`), so they do not enter the
+// and the bounds have no tangent space (their gradient is a zero of their own type), so they do not enter the
 // right side.
 
 /// `slice(t, axis, start, end, step, written)`: what `:op/slice_sub` means, and the left side this
@@ -1326,8 +1326,8 @@ export rule jvp_slice_four::<T>(t: T[...], axis: int, start: int, end: int) {
 //
 // The operands are the registration's, in its order (`lib/tensor/ops/layout_ops.cpp`, the OpDef
 // named `pick_at`: a `Tensor` then two `int`s), and the closure takes **one** tangent and not
-// three: both integers are known values of the call, not differentiated ones -- `Tangent<int>` is
-// `()` -- so there is no second position to answer. The reverse law's closure looks different because it is
+// three: both integers are known values of the call, not differentiated ones -- an `int` has no tangent
+// space, its gradient is a zero of its own type -- so there is no second position to answer. The reverse law's closure looks different because it is
 // handed the other half: `pick_at_t` answers `(ct: T)`, one cotangent of the **result**, where this
 // one answers `(dxs: T[])`, one tangent of the **operand**.
 
@@ -1692,8 +1692,8 @@ export rule jvp_erfc_f(x: f32) { erfc_f(x) => func (dx: f32) {
 //
 //   * a source with a tangent space (the four float types) -- the conversion is linear, so its
 //     derivative is the same conversion applied to the tangent: `d(float(x)) = float(dx)`;
-//   * a source with none (an integer is a step, a string is not a number) -- `Tangent<int>` and
-//     `Tangent<string>` are `()`, so there is no cotangent to carry and the answer is the zero of the
+//   * a source with none (an integer is a step, a string is not a number) -- an `int` has no
+//     tangent space (its gradient is the zero of its type) and `Tangent<string>` is `()`, so there is no cotangent to carry and the answer is the zero of the
 //     **result's** space: `d(float(n)) = 0.0`.
 //
 // **The two are told apart by their parameter types, not by their guards** (a duplicate is two laws of one

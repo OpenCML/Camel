@@ -356,3 +356,64 @@ expect_exit = 1
 expect_stderr_contains = ["split does not build this function", "a loop body builds its members one at a time"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.struct_loop_state"
+desc = "A struct that is the state of a loop, under the library against the engine: its tangent is the struct of the fields' tangents, built by a fill that lists the fields the body writes and leaves the other to its template, and the template of a struct has the struct's field count (it was a tuple, then a struct of as many fields as were listed, and the first read of the field left to it stopped the process with an invariant violation). The gradient is the engine's (6.0) on both backends."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_struct_loop_state.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["all_same=true"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.refuses_loop_collect"
+desc = "A loop that only appends to a state that starts as `[]`, under the library: refused by the cut with its reason. The lift of the loop's value typed the round counter of the range as a pair of integers (`(int, int)` where the value holds an `int`), and the graph stopped at its own edge check."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_refuses_loop_collect.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 1
+expect_stderr_contains = ["split does not build this function", "this loop is on the chain the exit reads"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.refuses_nested_grad"
+desc = "`grad(grad(f))` under the library: refused by name: the value the outer lift is asked to lift is what the inner gradient answered, a function computed at run time, and the lift has no forward transform for it. The lift read a member of the inner call's answer at the lifted type, where the call is copied as it stands, and the graph stopped at its own edge check."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_refuses_nested_grad.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 1
+expect_stderr_contains = ["jvp has no forward transform for this function"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.data_parameter"
+desc = "A function with an integer array and an integer beside the weight, under the library against the engine, and the pullback of a function with an integer array parameter. The gradient of a discrete parameter is the zero of its own type (`Tangent<int>` is `int`), so the pullback keeps a member for it and the transposition answers the zero without a port: a scalar's is a constant and an array's is `tensor:zeros_like` of the value the cut carried for it. The array was taken for a value the transposed function must be handed, so `grad` could not be called (`cannot be called with argument types: <> (float)`). The weight's gradient is [[4.0, 12.0, 24.0]], and the pullback of `xs[idx[0]] * xs[0]` at ([3.0, 2.0], [1, 0]) is ([2.0, 3.0], [0, 0])."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_data_parameter.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["data_parameter engine=[[4.0, 12.0, 24.0]] library=[[4.0, 12.0, 24.0]] all_same=true", "pullback value=6.0 cotangents=([2.0, 3.0], [0, 0])"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.discrete_result"
+desc = "A function whose result is a boolean or an integer, under the library against the engine: its derivative is zero wherever it is defined, so the gradient is the zero of the weight's type. The cotangent the transposed function takes has the result's own type, and the gradient read at the seed 1.0 called a function that takes a `bool` with a `float`; the seed is the result's zero for a discrete result and 1 for any other. `with_grad` answers `(true, 0.0)`."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_discrete_result.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["discrete_result bool engine=0.0 library=0.0 int engine=0.0 library=0.0 with_grad=(true, 0.0)", "discrete_result all_same=true"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
