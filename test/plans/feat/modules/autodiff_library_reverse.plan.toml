@@ -356,3 +356,16 @@ expect_exit = 1
 expect_stderr_contains = ["split does not build this function", "a loop body builds its members one at a time"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.gelu_both_legs"
+desc = "`gelu` through the library, the engine and a central difference, on a 2 x 3 array with a squared (non-uniform) seed. The linear half is the tangent times the slope, written `mul_stated` with the operand's extents beside it, so the transposed half reduces the product's cotangent to a shape it was told and not to the tangent's, which states none; it used to be refused with `needs the shape of the parameter`. `gelu all_same=true` is the reading: the library's array equals the engine's, and its dot product with a direction that weighs every position differently equals the central difference."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_gelu_both_legs.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["gelu library=[[0.599723854705219, 0.03240807097496484, 4.245774205093942]", "gelu all_same=true"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000

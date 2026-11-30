@@ -1800,10 +1800,11 @@ export rule jvp_erfc::<T>(x: T[...]) when is_float::<T>() { erfc(x) => func (dx:
 /// `kScale = 0.7978845608028654` and `kCubic = 0.044715` are the kernel's literals, the tokens are
 /// in the kernel's order (`geluGradArm`'s f64 arm), and the slope is multiplied into the tangent
 /// once, last -- which is what makes the transposed chain `ct * slope` identical to the engine's
-/// `pg * slope` instead of merely equal. `t` is recomputed where it appears because a rule's right
+/// `pg * slope` instead of merely equal. The product is `mul_stated` with `shape(x)` twice, for the
+/// reason `jvp_relu` above states: the tangent states no extents, so the law that transposes it reads them. `t` is recomputed where it appears because a rule's right
 /// side binds no local; three `tanh` nodes answer one value.
 export rule jvp_gelu::<T>(x: T[...]) when is_float::<T>() { gelu(x) => func (dx: T[...]) {
-    dx * (0.5 * (1.0 + tanh(0.7978845608028654 * (x + 0.044715 * x * x * x))) + 0.5 * x * (1.0 - tanh(0.7978845608028654 * (x + 0.044715 * x * x * x)) * tanh(0.7978845608028654 * (x + 0.044715 * x * x * x))) * 0.7978845608028654 * (1.0 + 3.0 * 0.044715 * x * x))
+    mul_stated(dx, (0.5 * (1.0 + tanh(0.7978845608028654 * (x + 0.044715 * x * x * x))) + 0.5 * x * (1.0 - tanh(0.7978845608028654 * (x + 0.044715 * x * x * x)) * tanh(0.7978845608028654 * (x + 0.044715 * x * x * x))) * 0.7978845608028654 * (1.0 + 3.0 * 0.044715 * x * x)), shape(x), shape(x))
 } }
 
 /// `d(transpose(x)) = transpose(dx)`: the last two axes swapped is its own inverse, so the linear
