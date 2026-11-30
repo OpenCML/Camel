@@ -21,7 +21,10 @@
  *   cases=whole|narrowed  `narrowed` when only some cases of the plans ran (`--changed`'s case list or
  *                     `--entry`): such a reading says nothing about the plans as a whole
  *   plans=<a,b>       the plan targets, relative to the repository root
- *   backends=<a,b>    the back ends read; absent when every back end was
+ *   backends=<a,b>    the back ends the run was limited to; absent when every back end was read
+ *   backends_read=<a,b>  the back ends that actually ran, by name (from the cases that expanded
+ *                     over back ends): ll is not a name a reader can count, so the record says
+ *                     the names, and ackends_covered=<n> says how many there were
  *   tier=<layer>      the layer the run read
  *   total=, pass=, fail=   the run's own summary numbers
  *   red=<plan>\t<case>\t<plan file>\t<flaky text>   one line per red of the fast layer
@@ -45,6 +48,12 @@ export function formatLaneRecord(record) {
         `cases=${record.cases}`,
         `plans=${record.plans.map(toSlashes).join(',')}`,
         ...(record.backends ? [`backends=${record.backends.join(',')}`] : []),
+        // The names that actually ran, and how many. `backends=` keeps its old meaning (absent = every
+        // back end), which an older record's reader reads without change; these two say the same thing
+        // in a form that can be counted, so "every back end ran" and "the limit chose two of four" do
+        // not read alike. Absent when the run expanded no case over back ends.
+        ...(record.backendsRead ? [`backends_read=${record.backendsRead.join(',')}`] : []),
+        ...(Number.isFinite(record.backendsCovered) ? [`backends_covered=${record.backendsCovered}`] : []),
         // The declared copies the run did not read because the back-end limit did not choose them.
         // Beside `backends=` because the two answer different questions: `backends=` says which back
         // ends ran, this says how many cases the reading is short of, and of which back ends -- a
@@ -69,7 +78,7 @@ export function formatLaneRecord(record) {
 
 /** The record a text holds, or null when it lacks the lines a reader cannot do without. */
 export function parseLaneRecord(text) {
-    const out = { reds: [], backends: null }
+    const out = { reds: [], backends: null, backendsRead: null, backendsCovered: null }
     for (const raw of String(text).split(/\r?\n/)) {
         const at = raw.indexOf('=')
         if (at <= 0) continue
@@ -80,6 +89,8 @@ export function parseLaneRecord(text) {
             out.reds.push({ plan, test, plan_path: planPath, flaky })
         } else if (key === 'plans') out.plans = value.split(',').filter(Boolean)
         else if (key === 'backends') out.backends = value.split(',').filter(Boolean)
+        else if (key === 'backends_read') out.backendsRead = value.split(',').filter(Boolean)
+        else if (key === 'backends_covered') out.backendsCovered = Number(value)
         else out[key] = value
     }
     if (!out.commit || !out.tree || !out.plans || !out.tier || !out.cases) return null

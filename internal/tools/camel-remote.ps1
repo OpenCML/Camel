@@ -2445,6 +2445,21 @@ try {
     }
     $tierArg = if ($Tier) { " --tier '$Tier'" } else { '' }
     if ($Backends) { $tierArg += " --backends '$Backends'" }
+    # The back ends this run asks the runner to keep, said on this side, because two of the three ways
+    # to select a plan read that argument differently and neither may drop it in silence: `-Plan` and
+    # `-Changed` hand it to the runner as given, and `-AsMerge` hands it over too but the entry point
+    # replaces the list with the one the merge's own selection names (`test/runner.mjs`, the `--as-merge`
+    # branch), so an ask that is not what ran has to be visible here and countable in the record. What
+    # actually ran is in the fetched `summary.json`'s `reading_record` and in the `.lane` record's
+    # `backends_read=` / `backends_covered=`; this line is the ask, not the answer.
+    if ($Backends) {
+        $askedBackEnds = @($Backends -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+        if ($askedBackEnds.Count -eq 1 -and $askedBackEnds[0] -eq 'all') {
+            Write-Host '[camel-remote] back ends this reading asks for: all (the record names the ones that ran)'
+        } else {
+            Write-Host ("[camel-remote] back ends this reading asks for: {0} ({1} name(s))" -f ($askedBackEnds -join ','), $askedBackEnds.Count)
+        }
+    }
     # The row channel, in all three ways a plan can be selected: `--list-known` is the runner's own
     # word for "one line per case", and it travels in the same argument list as the targets so the
     # three branches cannot drift into recording in one and not in another. Empty when the channel

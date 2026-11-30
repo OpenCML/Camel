@@ -2029,6 +2029,11 @@ function laneReadingRecord(options, outcome, start) {
         cases: changed || options.entries.length > 0 ? 'narrowed' : 'whole',
         plans: targets,
         backends: options.backends,
+          // The names that actually ran, and how many: `backends=` above keeps its old meaning (absent =
+          // every back end) and these two say the same thing in a form a reader can count, so a reading
+          // that covered every declared copy and one the limit shortened do not read alike.
+          backendsRead: summary.backendsRead ?? null,
+          backendsCovered: summary.backendsCovered ?? null,
           // Which declared copies this reading did not read, and how many: `backends=` above names the
           // back ends that ran, and without these two a reader cannot tell a reading that covered every
           // declared copy from one that covered the ones the limit chose.
@@ -3823,7 +3828,11 @@ function writeLogFiles(plan, test, result, status, logDir, attempt = '') {
  */
 function expandBackends(test) {
     const expanded = expandAllBackends(test)
-    if (backendFilter === null) return expanded
+    if (backendFilter === null) {
+        // No limit: every copy this case declared runs, so every name it carries is a back end read.
+        for (const one of expanded) if (one.__backend) backEndsRead.add(one.__backend)
+        return expanded
+    }
     // Keep the listed back ends, in the entry's own order. The first one kept is the reference the
     // others agree with, so a list that leaves out the entry's first back end moves the reference
     // to the first one that stays. An entry that was not expanded carries no `__backend` and stays.
@@ -3845,6 +3854,8 @@ function expandBackends(test) {
     for (const one of kept.slice(1)) {
         if (one.__backend && first.__backend) one.__backendReference = first.name
     }
+    // The copies that stay are the back ends this run reads: named here, at the one place that decides.
+    for (const one of kept) if (one.__backend) backEndsRead.add(one.__backend)
     return kept
 }
 
@@ -3857,6 +3868,14 @@ let backendFilter = null
  * reading from a complete one. Filled by `expandBackends`, which is the one place that decides.
  */
 const backEndsNotSelected = new Map()
+
+/**
+ * The back ends this run actually read, by name, in the form the cases carried them (`fvm`, `inline_jit`
+ * and so on). Filled by `expandBackends`, which is the one place that decides what runs, and recorded in
+ * the summary as `backendsRead` / `backendsCovered`: `--backends all` is not a name a reader can count,
+ * so the record says the names instead, and a limit that chose two of four says two.
+ */
+const backEndsRead = new Set()
 
 /** A back end is listed by its own name or by one of the `_`-separated words of it (`inline_jit` by `jit`). */
 function backendListed(name) {
@@ -6393,6 +6412,14 @@ async function main() {
           outcome.summary.notSelected = notSelected.length
           outcome.summary.notSelectedNames = [...new Set(notSelected.map((one) => one.__backend))].sort()
           outcome.summary.notSelectedRows = notSelected.map((one) => ({ plan: one.__planId, test: one.name, backend: one.__backend }))
+      }
+      // The back ends this run actually read, by name, and how many. `.lane` writes them as
+      // `backends_read=` / `backends_covered=`: `--backends all` says nothing a reader can count, and a
+      // run that expanded no case over back ends says nothing at all rather than an empty list.
+      const readNames = [...backEndsRead].sort()
+      if (readNames.length > 0) {
+          outcome.summary.backendsRead = readNames
+          outcome.summary.backendsCovered = readNames.length
       }
 
       const readingRecord = laneReadingRecord(options, outcome, laneStart)
