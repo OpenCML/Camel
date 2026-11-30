@@ -3601,3 +3601,32 @@ egionToGraph 全无），而 EACH 条件/体是当前图的 inline 区域。四�
 
 - **`camel-remote.ps1` 每次跑都会把本地树同步到宿主** ⇒ **在宿主上 `--write` 生成的产物，会被随后一次任何 `camel-remote` 跑用本地旧版覆盖回去**。正确顺序：**宿主上 `--write` → 立刻 `scp`/`-FetchFile` 取回 → 本地提交 → 之后不要再跑 `camel-remote`**（否则生成物又被盖掉，而两个文档闸会对旧页跑出"rc=0"，那是**不算数**的绿）。这条是 `stdlib-reference` 那一笔踩出来的。
 - **`scripts/check-process-traces.mjs` 必须给 `--root <树绝对路径>`**（它不继承当前目录），否则 `rc=2`；而 pre-push 钩子是**按每个提交的 `parent..commit` 逐笔扫**的 ⇒ **过程痕迹只能在"引入它的那一笔"里改掉**，在后面补一笔删掉不算。
+
+## 用法说明（续 2）
+
+- **`stdlib-reference.mjs` 有两个子命令，别混**：`--verify-ops` 管"**注册的算子与声明是否配对**"，`--verify-docs` 管"**每个声明有没有 `@example` / 例子能不能编**"。`docs_complete` 那条红看的是后者的 `problems`。
+- **`--verify-docs` 里 "the examples that do not compile: …" 是**统计行不是问题行**：`scripts/stdlib-reference.mjs:2064` 的判据是 `!result.ok && !result.fragment && !EXAMPLE_STOPS[member]`——**带 `@example-fragment` 标记的片段编不过不算问题**，这就是标记的用处。别为了"让那个数字变小"去把片段改成完整程序。
+- **`EXAMPLE_STOPS` 是记录表，不是判据**：某个片段停在哪一步（例如停在 `UnresolvedReference: 'empty'`）写进它。补记录要写出**缺的名字**，并说明判据一行未改——这是"记录随事实更新"，与 `migrations_stay_migrated` 同口径。
+- **`--write` 出来的生成页要在宿主上生成后立刻取回**，之后别再跑 `camel-remote`（它会用本地旧版把宿主那份盖掉，而两个文档闸对旧页照样 rc=0——那种绿不算数）。
+
+## 待决策者裁（工具行为，今晚不动）
+
+- **`camel-remote.ps1` 点名一个不存在的计划文件时不发车前拒绝**：`Resolve-CamelPlanTarget` 对目录有 `missing` 校验，对**计划文件**没有 ⇒ 一路发到宿主、runner 静默 `exit 1`、计划阶段 0 行、不建结果目录。今晚一辆车为此疑了半晚（`test/plans/feat/opt/inline_rule_tag.plan.toml` 根本不存在），最后靠 `git ls-files` 定案。**建议**：`Kind -eq 'file'` 加存在性判，不存在就本地拒、给出一条点名路径的消息；判据"宿主上不产生 run 目录"。归决策者。
+
+## 决策者 `D-1201-064` 的落点（12-01 06:5x 收）
+
+- **① 生成物与合并（归他）**：车自己重生成同笔带上；合并位在合并树上**必须**再重生成、**`--check` rc=0 作退出条件**；不依赖 camel 的生成器本地跑，依赖 camel 的（`stdlib-reference`）**走宿主那次构建的产物并自动取回提交**；合并位**不本地构建**；修 `camel-remote` "同步把宿主新生成的文件盖回去"的坑。**做成 `merge-batch` 固定步骤**——派 `lane-kinds-oper`（tools）。**`stdlib-reference-pairing` 等它落了再装。**
+- **② 文件头**：自己写的（`formal_slot.h`、`check-nojit-compile.mjs`、`benchmarks/**` 里我们自己的脚本与程序）补头；**移植来的不加我们的版权行**，进 `headers.mjs` 豁免表并注明**来源与许可**；**`test/passes/test/**` 的 `.cpp/.h` 是我们的代码**，规则表补"要头"并补头——派 `cap-probe`（misc）。
+- **③ `graph_edit` 收事务**：`files` 64→62、两户离开、不用 `--force`；**现在就做**（既定方向、两个调用点各一行，不是新契约）；判据两棵树编译 + `feat/runtime` 两层——派 `lane-arrangeable`（commit-check）。
+- **④ "一份声明既是遍又是算子"不是语言问题，是检查器的身份模型错了**：**遍即函数**，流水线的调用只是它的一种用法（`F → F!` 或声明上的标记），不是第二种身份。**冻结后**把检查器按这个模型改，参考页五个名字各出一个词条并注明"可作遍用"。
+- **⑤ SSA 臂交出的值与 JOIN 不符**：**第一层具名拒绝冻结前一小时内做**（不建坏图），并把"没有程序能到达"删掉或改成真话；**原地追加**，其余冻结后——派 `lane-ssa-residue`。
+- **⑥ perf 四条与 `inline_keeps_stdout` 的修法认可**；"这类谎还有没有别的形状"已扫完：**只有 `void` 家族**（六份探针 48 条；容器边/两臂合一/递归特化全绿），探针枝 `lane/fvm-signature-probe` 在交。
+- **⑦ `W6` 的 `4572` 不引用**，等重跑。
+- **⑧ xfail 审计照做**：**xfail 也是期望**。
+
+## 用法说明（续 3）
+
+- **`host-tokens.sh` 的自检只在 88 主机上读**：本机没有 Git Bash（`bash` 只解析到 WSL），而 **WSL/DrvFs 的 `/proc/locks` 与 `exec` 与真 Linux 不同** —— WSL 上那 7 条 FAIL 是环境，不是源码。换机重跑，不在 WSL 上做第二遍。
+- **既有红与本笔引入要分开记**：`serve queue`、`killed lease` 在 `04bda75fea` 上就红（这组 lease 用例从未全绿），`b35ad61d07` 只新增两条自检且当前红 ⇒ 后者不是"改坏"，是"规格写了一半"。修的顺序：**先在父上把两条既有弄绿**，再补新实现。
+- **池子（工作树槽）不互斥会污染读数**：`console-res` 06:36 判 `free clean detached`、06:44 被另一条车道领走，而先领者的计划还在跑 206 秒 ⇒ 两条车道同用一棵树；先领者的 `-AsMerge` 读数因此作废。**口径**：读数一旦发现槽被别人切走，**当轮丢弃并报**，不重试；读数里要有**槽名 + 领槽时的 sha**（不只是路径）。
+- **`stdlib-reference` 的 `--verify-docs` 里 "the examples that do not compile: …" 是统计行**：带 `@example-fragment` 的片段编不过不算问题；`EXAMPLE_STOPS` 是**记录表**（片段停在哪一步），补记录要写出缺的名字，判据一行不改。

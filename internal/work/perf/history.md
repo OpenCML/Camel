@@ -234,3 +234,6 @@ develop             1eac75ba2188（promote.mjs --ff-only，未手推）
 - `varpaths-m1` 那辆（93 文件）在合并位上**重做了 11 次**，两个拦路都不是"重跑"能过的：① **`test/selection/coverage-table.json` 在尖上本身就是过期的**（`coverage-table --check` 在 `53490d21e9` 与合并后的树都红，差异只在 `inputs.files` 的 sha）⇒ `merge-batch` 的 cheap check 在基准与合并后两侧都过不了；② **pre-push 的过程痕迹检查**拒了 4 处注释（`builder.cpp:325`、`callback_write_through_parameter.cml:8`、`masking_transition.plan.toml:47`、`effects_kept.plan.toml:394`，都来自那辆车的提交）。
 - 处置：已让合并位**在合并树上 `coverage-table --tier fast` 重生成并随批提交**、把那 4 处**只删过程痕迹**（保留技术原因）另起一笔，然后正常推。**根因报决策者**（生成表过期是系统性问题，归元层）。
 - `perf` 的车（`opt-inline-vjp-tag`）与读数都齐，**在队里等位**，不重做、不重读。
+
+## 2026-12-01T06:55+08:00 停留超限说明（`perf` 事项，`stage = 合并` 已 7 小时余）
+这一格卡在**合并队列**，不是没人做、也不是方案变了：修法在 `lane/fvm-value-return`（两笔）上，**读数已齐**（`perf_fib_smoke.opt.{fvm,jit}` 与 `.opt_twice.{fvm,jit}` 四条 `47/7 → 54/0`；`budget.spent_is_not_a_fixpoint` 复核 `6/6`），**已排进合并位下一批**。之前的等待全部在合并吞吐上（今晚合并位在 `varpaths-m1` 上重试了十余次、又被生成物缺口挡了一次）。`stage` 保持 `合并`，落尖后由晋级整层核这四条。
