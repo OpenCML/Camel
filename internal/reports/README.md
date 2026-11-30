@@ -5,7 +5,7 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：435 页（`<日期>-<主题>.cn.md`）
+## 索引：436 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
@@ -21,6 +21,7 @@
 | 2026-12-01 | [`2026-12-01-perf-protocol-gap.cn`](2026-12-01-perf-protocol-gap.cn.md) — `perf-run.mjs` 的量测协议缺口：四个参数该插在哪，以及不补为什么读数不能横向比 |
 | 2026-12-01 | [`2026-12-01-prl-fixed-overhead.cn`](2026-12-01-prl-fixed-overhead.cn.md) — `prl` 在 `binary_trees` 上慢 42% 的机制读数：固定开销，不是工作重复 |
 | 2026-12-01 | [`2026-12-01-prl-fork-accounting.cn`](2026-12-01-prl-fork-accounting.cn.md) — `prl` 的分叉账：提交的、被池取走的、由等待者自己跑的 |
+| 2026-12-01 | [`2026-12-01-reference-links-inventory.cn`](2026-12-01-reference-links-inventory.cn.md) — 引用式链接：定义、去向、引用（清点，不含改动） |
 | 2026-12-01 | [`2026-12-01-ssa-corpus-shapes.cn`](2026-12-01-ssa-corpus-shapes.cn.md) — 全语料 `--lowering ssa` 形状计数表 |
 | 2026-12-01 | [`2026-12-01-stale-branch-still-valid.cn`](2026-12-01-stale-branch-still-valid.cn.md) — 一条落后枝什么时候还算有效：三个问题 |
 | 2026-12-01 | [`2026-12-01-unmerged-lane-map.cn`](2026-12-01-unmerged-lane-map.cn.md) — `lane/` 下未合枝：能不能进批二 |
