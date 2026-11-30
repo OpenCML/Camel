@@ -182,9 +182,75 @@ void GraphDraft::retargetOperNode(gc_node_ref_t id, std::string_view uri) {
     ASSERT(payload.size() >= sizeof(GCOperBody), "OPER payload is too small.");
     auto *body = reinterpret_cast<GCOperBody *>(payload.data());
     // The operator is now named by its URI: whatever `op` the node resolved to belongs to the
-    // operator it ran before.
+    // operator it ran before. This write does not ask any group whether it would select the
+    // operator again, and it cannot: the group the name was chosen from is not in hand here, only
+    // the name. The write that does ask is `setOperRecord`, whose callers hand it the group they
+    // selected from
+    // (`DraftGraphBuilder::retargetOperNode`); a caller that already decided the record by name
+    // comes here and states that decision instead of re-reading it.
     body->op   = nullptr;
     body->oper = camel::core::OperatorTable::instance().intern(uri);
+}
+/// The types a run of nodes is of, as a refusal spells them.
+static std::string draftTypesText(const std::vector<camel::core::type::Type *> &types) {
+    std::string text;
+    for (size_t i = 0; i < types.size(); ++i) {
+        if (i != 0) {
+            text += ", ";
+        }
+        text += types[i] != nullptr ? types[i]->toString() : std::string("<none>");
+    }
+    return text;
+}
+
+void GraphDraft::setOperRecord(
+    gc_node_ref_t id, const oper_group_ptr_t &group, camel::core::OperId oper) {
+    ASSERT(group != nullptr, "An operator record is written with the group that selected it.");
+    DraftNode *draftNode = node(id);
+    ASSERT(
+        draftNode != nullptr && draftNode->header.kind == GCNodeKind::Oper,
+        "Can only retarget an OPER node.");
+    // The arguments the node is given now, in the order it hands them to the operator.
+    std::vector<camel::core::type::Type *> withTypes;
+    std::vector<camel::core::type::Type *> normTypes;
+    for (gc_node_ref_t arg : withInputsOf(id)) {
+        withTypes.push_back(header(arg)->dataType);
+    }
+    for (gc_node_ref_t arg : normInputsOf(id)) {
+        normTypes.push_back(header(arg)->dataType);
+    }
+    const auto chosen = group->resolve(withTypes, normTypes);
+    if (!chosen.has_value() || chosen.value()->oper() != oper) {
+        const std::string uri(camel::core::OperatorTable::instance().uri(oper));
+        throw std::runtime_error(
+            std::format(
+                "node {} ({}): is given ordinary arguments of type ({}), records '{}', and {}",
+                id,
+                static_cast<int>(GCNodeKind::Oper),
+                draftTypesText(normTypes),
+                uri,
+                chosen.has_value() ? std::format(
+                                         "selecting again in '{}' gives '{}' which takes ({})",
+                                         group->name(),
+                                         chosen.value()->uri(),
+                                         draftTypesText([&] {
+                                             std::vector<camel::core::type::Type *> taken;
+                                             const auto *fn = chosen.value()->funcType();
+                                             for (size_t i = 0; i < fn->normTypesCount(); ++i) {
+                                                 taken.push_back(fn->normTypeAt(i));
+                                             }
+                                             return taken;
+                                         }()))
+                                   : std::format(
+                                         "no rule of '{}' takes them (selecting again: no match)",
+                                         group->name())));
+    }
+    retargetOperNode(id, camel::core::OperatorTable::instance().uri(oper));
+}
+
+void GraphDraft::retargetOperNodeForTest(
+    gc_node_ref_t id, const oper_group_ptr_t &group, camel::core::OperId oper) {
+    setOperRecord(id, group, oper);
 }
 
 gc_node_ref_t GraphDraft::addDataNode(

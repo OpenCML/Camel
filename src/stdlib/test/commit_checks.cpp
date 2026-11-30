@@ -17,7 +17,10 @@
 #include "camel/passes/test/commit_checks.h"
 
 #include "../std/cxx/opt/generic/rewrite.h"
+#include "camel/common/ref.h"
 #include "camel/core/context/context.h"
+#include "camel/core/module/module.h"
+#include "camel/core/operator.h"
 #include "camel/core/operator_table.h"
 #include "camel/core/rtdata/base.h"
 #include "camel/core/type/composite/func.h"
@@ -2001,6 +2004,93 @@ AddParamTestPass::apply(const camel::runtime::Program *program, std::ostream &ou
     return program;
 }
 
+const camel::runtime::Program *
+OperSelectionTestPass::apply(const camel::runtime::Program *program, std::ostream &out) {
+    using camel::core::type::TypeCode;
+    if (program == nullptr) {
+        out << "oper_selection: there is no program\n" << std::flush;
+        return program;
+    }
+    // The group the record has to be re-read against: the one the call name names. A test may look
+    // it up by name; that is exactly what the compiler's own selection does not do (the production
+    // path hands `setOperRecord` the group it selected from), so nothing here is evidence about the
+    // production lookup.
+    const auto builtins = context_->importModule("");
+    const auto found    = builtins != nullptr ? builtins->getNativeEntity(::Reference("__add__"))
+                                              : std::optional<camel::core::module::Entity>{};
+    if (!found.has_value() || !found->isOperGroup() || found->operGroup() == nullptr) {
+        out << "oper_selection: there is no group named '__add__'\n" << std::flush;
+        return program;
+    }
+    const auto group = found->operGroup();
+    // The node: an operator node over two i32 values in some graph of the program. The case
+    // computes `a + b` in a function of its own, so the node is the `:op/add_i` the compiler
+    // selected there.
+    {
+        RuntimeGraphDraftSession session(context_, program);
+        GCGraph *owner       = nullptr;
+        gc_node_ref_t chosen = kInvalidNodeRef;
+        for (GCGraph *candidate : program->graphs()) {
+            if (candidate == nullptr) {
+                continue;
+            }
+            auto &draft = session.edit(candidate).edit();
+            for (gc_node_ref_t id = 0; id < draft.nodeSlotCount(); ++id) {
+                if (!draft.alive(id) || draft.header(id)->kind != GCNodeKind::Oper) {
+                    continue;
+                }
+                const auto norm = draft.normInputsOf(id);
+                if (norm.size() != 2) {
+                    continue;
+                }
+                const auto *node = draft.header(id);
+                const auto *lhs  = draft.header(norm[0]);
+                const auto *rhs  = draft.header(norm[1]);
+                if (node->dataType == nullptr || lhs->dataType == nullptr ||
+                    rhs->dataType == nullptr) {
+                    continue;
+                }
+                if (node->dataType->code() != TypeCode::Int32 ||
+                    lhs->dataType->code() != TypeCode::Int32 ||
+                    rhs->dataType->code() != TypeCode::Int32) {
+                    continue;
+                }
+                owner  = candidate;
+                chosen = id;
+                break;
+            }
+            if (owner != nullptr) {
+                break;
+            }
+        }
+        if (owner == nullptr) {
+            out << "oper_selection: no operator node over two i32 values in any graph\n"
+                << std::flush;
+            return program;
+        }
+        out << "oper_selection: graph '" << owner->name() << "' node " << chosen
+            << " adds two i32 values\n"
+            << std::flush;
+        // The negative half: the record is made stale, and the write that keeps a record and its
+        // arguments one statement must refuse it.
+        try {
+            session.edit(owner).edit().retargetOperNodeForTest(
+                chosen,
+                group,
+                camel::core::OperatorTable::instance().intern(":op/add_l"));
+            out << "oper_selection: wrong: the write published it (no refusal)\n" << std::flush;
+        } catch (const std::runtime_error &refused) {
+            out << "oper_selection: wrong: refused: " << refused.what() << '\n' << std::flush;
+        }
+    }
+    // The positive half: the same program, nothing rewritten -- the commit publishes it.
+    {
+        RuntimeGraphDraftSession session(context_, program);
+        session.commit();
+        out << "oper_selection: right: the commit published it\n" << std::flush;
+    }
+    return program;
+}
 namespace {
 
 using camel::execute::makePass;
@@ -2028,5 +2118,6 @@ const PassKernel commitMadeGraphOrderKernel(kCommitMadeGraphOrderTestPass, makeP
 const PassKernel commitDanglingInputKernel(
     kCommitDanglingInputTestPass, makePass<CommitDanglingInputTestPass>());
 const PassKernel addParamKernel(kAddParamTestPass, makePass<AddParamTestPass>());
+const PassKernel operSelectionKernel(kOperSelectionTestPass, makePass<OperSelectionTestPass>());
 
 } // namespace

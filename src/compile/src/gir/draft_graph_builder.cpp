@@ -314,14 +314,15 @@ DraftGraphBuilder::addOperNode(const oper_idx_ptr_t &op, runtime::gc_slot_idx_t 
     return node;
 }
 
-void DraftGraphBuilder::retargetOperNode(runtime::DraftNodeRef node, const oper_idx_ptr_t &op) {
+void DraftGraphBuilder::retargetOperNode(
+    runtime::DraftNodeRef node, const oper_group_ptr_t &group, const oper_idx_ptr_t &op) {
     GUARD(node && draft().header(node.id)->kind == runtime::GCNodeKind::Oper, "Not an OPER node.");
     GUARD(op != nullptr, "DraftGraphBuilder operator target cannot be null.");
-    auto payload = draft().mutablePayloadOf(node.id);
-    GUARD(payload.size() >= sizeof(runtime::GCOperBody), "OPER payload is too small.");
-    auto *body = reinterpret_cast<runtime::GCOperBody *>(payload.data());
-    body->op   = nullptr;
-    body->oper = op->oper();
+    // The write and its check are one call: `group` is the group this overload was selected from,
+    // and the node's operands may have been retyped since (a loop state widened to an array, a
+    // variant's arm given a copy) -- a record the group would not select again is a record that
+    // runs an implementation written for other arguments.
+    draft().setOperRecord(node.id, group, op->oper());
     registerOperTarget(node, op);
 }
 
