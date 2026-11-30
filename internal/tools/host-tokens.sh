@@ -27,6 +27,8 @@
 #                       drop N       give N tokens back
 #                       state        count the pool
 #                       quit         give everything back and leave
+#                     No line for CAMEL_LEASE_SILENCE_S seconds (60) is the same as quit: a caller that
+#                     is stopped or wedged but not dead does not keep the tokens.
 #                     Lines out, one per request:
 #                       ready                  the process is up and the pool is prepared
 #                       held H NICE WAIT_MS    after `hold`: the token is held (H is how many are held), NICE the
@@ -857,6 +859,7 @@ serve_drop() {
 
 # The lease behind the `serve` verb (see the header): one token it waits for, more it takes without
 # waiting, and the ones it is told to give back. What to hold, and when to change it, is the caller's.
+LEASE_SILENCE_S="${CAMEL_LEASE_SILENCE_S:-60}"
 serve() {
     local line verb rest rc
     prepare
@@ -864,7 +867,9 @@ serve() {
     SERVING=1
     CAMEL_TOKEN_QUIET=1
     echo ready
-    while IFS= read -r line; do
+    # The caller asks every second (its lease reads the pool on a timer), so silence is a caller that is
+    # stopped or wedged: its tokens come back after $LEASE_SILENCE_S without a line, as they do when it dies.
+    while IFS= read -r -t "$LEASE_SILENCE_S" line; do
         verb="${line%% *}"
         rest="${line#* }"
         case "$verb" in
@@ -1580,6 +1585,64 @@ self_test() {
         echo 'ok    a killed lease returns every token without a cleanup pass'
     else
         echo "FAIL  killed lease: grow='$lg' free_before=$held_before free_after=$free_after"; bad=$((bad + 1))
+    fi
+    checks=$((checks + 1))
+
+    # 21d. a caller that goes silent (stopped or wedged, not dead) does not keep the tokens: with no line
+    # for CAMEL_LEASE_SILENCE_S seconds the lease gives everything back and ends, and a caller that keeps
+    # asking inside that time keeps them.
+    st_pool 3
+    coproc SRV { CAMEL_LEASE_SILENCE_S=3 exec bash "$0" serve; }
+    srv_in=${SRV[1]}
+    srv_out=${SRV[0]}
+    srv_pid=$SRV_PID
+    read -r -t 20 l0 <&"$srv_out"
+    echo hold >&"$srv_in"; read -r -t 20 lh <&"$srv_out"
+    echo 'grow 5' >&"$srv_in"; read -r -t 20 lg <&"$srv_out"
+    sleep 2
+    echo state >&"$srv_in"; read -r -t 20 ls1 <&"$srv_out"
+    free_alive=$(st_free_count)
+    sleep 5
+    free_silent=$(st_free_count)
+    if kill -0 "$srv_pid" 2>/dev/null; then srv_alive=yes; else srv_alive=no; fi
+    wait "$srv_pid" 2>/dev/null || true
+    if [ "$lg" = 'held 3' ] && [ "$ls1" = 'state 3 0 0 1 3' ] && [ "$free_alive" = 0 ] && [ "$free_silent" = 3 ] && [ "$srv_alive" = no ]; then
+        echo 'ok    a lease whose caller goes silent gives every token back and ends'
+    else
+        echo "FAIL  silent lease: grow='$lg' state='$ls1' free_while_asking=$free_alive free_after_silence=$free_silent alive=$srv_alive"; bad=$((bad + 1))
+    fi
+    checks=$((checks + 1))
+
+    # 21e. a lease and a taker of the per-case kind share one pool: a lease asks for more only from what is
+    # free, and a plain `take` that waits behind it is served as soon as the lease gives one back. A pool of
+    # two with a plain taker holding one: the lease gets the other and grows by nothing; the taker that
+    # waits sees the lease's state as queued, and is served after a drop once the first taker is gone.
+    st_pool 2
+    ( take 1; sleep 30 ) >/dev/null 2>&1 &
+    first=$!
+    sleep 1
+    coproc SRV { exec bash "$0" serve; }
+    srv_in=${SRV[1]}
+    srv_out=${SRV[0]}
+    read -r -t 20 l0 <&"$srv_out"
+    echo hold >&"$srv_in"; read -r -t 20 lh <&"$srv_out"
+    echo 'grow 5' >&"$srv_in"; read -r -t 20 lg <&"$srv_out"
+    rm -f "$root/served"
+    ( take 1 >/dev/null 2>&1; echo yes > "$root/served"; sleep 20 ) &
+    second=$!
+    sleep 1.5
+    echo state >&"$srv_in"; read -r -t 20 ls1 <&"$srv_out"
+    kill "$first" 2>/dev/null; wait "$first" 2>/dev/null || true
+    sleep 1
+    served_early=$(cat "$root/served" 2>/dev/null || echo no)
+    echo state >&"$srv_in"; read -r -t 20 ls2 <&"$srv_out"
+    echo quit >&"$srv_in"
+    wait "$SRV_PID" 2>/dev/null || true
+    kill "$second" 2>/dev/null; wait "$second" 2>/dev/null || true
+    if [ "$lg" = 'held 1' ] && [ "$ls1" = 'state 1 0 1 2 2' ] && [ "$served_early" = yes ]; then
+        echo 'ok    a lease and a per-case taker share the pool: the lease takes only what is free, the waiting taker is served when a token comes back'
+    else
+        echo "FAIL  lease beside a per-case taker: grow='$lg' state='$ls1' served_after_release='$served_early' state2='$ls2'"; bad=$((bad + 1))
     fi
     checks=$((checks + 1))
 

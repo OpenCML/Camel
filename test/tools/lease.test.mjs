@@ -235,4 +235,26 @@ await check('without a pool the slots are the run\'s width and nothing changes',
     assert.equal(slots.free, 0)
 })
 
+await check('growth stops at the cases left and at the width, and waits while somebody is queued', async () => {
+    const f = fixture({ others: 23, otherHolders: 2, demand: 3 })
+    await begin(f)
+    assert.equal(f.pool.mine, 1)
+    f.pool.queued = 1
+    f.pool.others = 0
+    f.clock.at += 1000
+    await f.lease.step()
+    assert.equal(f.pool.mine, 1, 'a free token is not taken from under a queued taker')
+    f.pool.queued = 0
+    f.clock.at += 1000
+    await f.lease.step()
+    assert.equal(f.pool.mine, 3, 'the run asks for the three permits its cases still need, not the width of eight')
+    f.want.demand = 100
+    f.clock.at += 1000
+    await f.lease.step()
+    assert.equal(f.pool.mine, 8)
+    f.clock.at += 1000
+    await f.lease.step()
+    assert.equal(f.pool.mine, 8, 'the width is a ceiling')
+})
+
 console.log(`lease: ${checks} checks, 0 failed`)
