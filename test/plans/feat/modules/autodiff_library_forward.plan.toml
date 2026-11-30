@@ -29,3 +29,16 @@ expect_exit = 0
 expect_stdout_contains = ["flat_read_through_call engine=[[1.0, 0.0], [0.0, 2.0]] library=[[1.0, 0.0], [0.0, 2.0]]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
+
+[[tests]]
+name = "autodiff.forward_through_a_branch_join"
+desc = "A value chosen by a branch and then read by an operator, lifted forward. The join carries the pair of the arms' value and tangent and only a function's exit read it as that pair; an operator that read it stopped the lift (`a join ... made, with no tangent`). The join's tangent is now the join of the arms' tangents, an arm independent of the input having the zero of its type: constant arms (`if x > 0.0 then 2.0 else 1.0`, tangents 2 and 1 at 3 and -3), tensor arms (`sum` of `[1, 2]` against `[3, 4]`, tangents 3 and 7) and an array arm that is the input itself or a constant (`sum(t * t)`, tangents `2 * w . v` and 0). Each is read against a central difference and the engine; the engine's gradient is zero where the branch hands the parameter itself on (`array_arm_is_the_input` prints it and does not require it), which the forward tangent, the difference and the hand number all contradict."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_forward_branch_join.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["constant_arms x=3.0 fwd=2.0", "tensor_arms x=-3.0 fwd=7.0", "array_arm_is_the_input fwd=-5.0", "library_forward_branch_join all_ok=true"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000

@@ -1,0 +1,86 @@
+/**
+ * The tangent of a value chosen by a branch and then used by an operator.
+ *
+ * A branch's join carries the pair of the value its arms yield and that value's tangent, and only the
+ * exit of a function read it as that pair; an operator that read the join found a value with no
+ * tangent and the lift stopped ("a join ... (made, with no tangent)"). The join's tangent is the join
+ * of the arms' tangents, and an arm whose value does not depend on the input has the zero of its type
+ * as its tangent, so one rule covers an arm that is a constant, an arm that is an array and an arm that
+ * is the input itself.
+ *
+ * Each reading is the forward tangent `fwd`, a central difference `num` and the engine's gradient
+ * `engine`, on both sides of the condition. The three agree except in `array_arm_is_the_input`, where
+ * the engine's gradient is zero for a branch that hands the parameter itself on and `fwd` equals `num`
+ * and the hand number (`2 * w . v`); that reading prints `engine` and is not required to match it.
+ */
+import rulesets.jvp
+import { grad } from autodiff
+import { abs } from math
+import { reshape, sum } from tensor
+import { jvp } from transforms
+
+func scaled(x: float) => float {
+    let k = if x > 0.0 then 2.0 else 1.0
+    return k * x
+}
+with <x: float>
+func scaled_with() => float {
+    let k = if x > 0.0 then 2.0 else 1.0
+    return k * x
+}
+
+func summed(x: float) => float {
+    let t = if x > 0.0 then reshape<[2]>([1.0, 2.0]) else reshape<[2]>([3.0, 4.0])
+    return float(sum(t)) * x
+}
+with <x: float>
+func summed_with() => float {
+    let t = if x > 0.0 then reshape<[2]>([1.0, 2.0]) else reshape<[2]>([3.0, 4.0])
+    return float(sum(t)) * x
+}
+
+func squared(w: float[...]) => float {
+    let t = if w[0] > 0.0 then w else reshape<[2]>([3.0, 4.0])
+    return float(sum(t * t))
+}
+with <w: float[...]>
+func squared_with() => float {
+    let t = if w[0] > 0.0 then w else reshape<[2]>([3.0, 4.0])
+    return float(sum(t * t))
+}
+
+func close(a: float, b: float) => bool {
+    return abs(a - b) <= 0.000001
+}
+
+func scalar_reading(name: string, fwd: float, x: float, num: float, engine: float) => bool sync {
+    let ok = close(fwd, num) && close(fwd, engine)
+    '{} x={} fwd={} num={} engine={} ok={}'->format<name, x, fwd, num, engine, ok>->println
+    return ok
+}
+
+func main() sync {
+    let h = 0.0001
+    let (_, a1) = jvp(scaled)(3.0, 1.0)
+    let (_, a2) = jvp(scaled)(-3.0, 1.0)
+    let (_, b1) = jvp(summed)(3.0, 1.0)
+    let (_, b2) = jvp(summed)(-3.0, 1.0)
+    let ok1 = scalar_reading('constant_arms', a1, 3.0, (scaled_with<3.0 + h>() - scaled_with<3.0 - h>()) / (2.0 * h), grad(scaled_with)<3.0>())
+    let ok2 = scalar_reading('constant_arms', a2, -3.0, (scaled_with<-3.0 + h>() - scaled_with<-3.0 - h>()) / (2.0 * h), grad(scaled_with)<-3.0>())
+    let ok3 = scalar_reading('tensor_arms', b1, 3.0, (summed_with<3.0 + h>() - summed_with<3.0 - h>()) / (2.0 * h), grad(summed_with)<3.0>())
+    let ok4 = scalar_reading('tensor_arms', b2, -3.0, (summed_with<-3.0 + h>() - summed_with<-3.0 - h>()) / (2.0 * h), grad(summed_with)<-3.0>())
+
+    let v = reshape<[2]>([0.5, -1.5])
+    let positive = reshape<[2]>([1.0, 2.0])
+    let negative = reshape<[2]>([-1.0, 2.0])
+    let (_, c1) = jvp(squared)(positive, v)
+    let (_, c2) = jvp(squared)(negative, v)
+    let n1 = (squared_with<positive + v * h>() - squared_with<positive - v * h>()) / (2.0 * h)
+    let n2 = (squared_with<negative + v * h>() - squared_with<negative - v * h>()) / (2.0 * h)
+    let hand1 = 2.0 * float(sum(positive * v))
+    let ok5 = close(c1, n1) && close(c1, hand1)
+    let ok6 = close(c2, n2) && close(c2, 0.0)
+    'array_arm_is_the_input fwd={} num={} hand={} engine={} ok={}'->format<c1, n1, hand1, float(sum(grad(squared_with)<positive>() * v)), ok5>->println
+    'array_arm_is_a_constant fwd={} num={} ok={}'->format<c2, n2, ok6>->println
+    'library_forward_branch_join all_ok={}'->format<ok1 && ok2 && ok3 && ok4 && ok5 && ok6>->println
+}
