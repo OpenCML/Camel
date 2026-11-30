@@ -86,3 +86,20 @@ src/compile/src/gir/builder_call.cpp:3149             isWritableNameRoot(moduleL
 
 **② "同一个根"有两份定义：`rootOf` 与 `placeRootOf`。**
 同一处逻辑里，同名根判定用局部闭包 `rootOf(arg.expr)`（`builder_call.cpp` 约 3019），路径写回的根用 `placeRootOf(arg.expr)`（约 3149）。两者对"根"的定义可能不同（如 `a[0].f`、元组下标这类形状）。**这是既有语义、不是换底引入的**，`lane/editview-commit` 没有改动它、只报出来——**这是"同一概念两份真相"的形状**，交决策者判：要么证明两者对允许的形状等价（那就该合一），要么说明它们问的不是同一个问题（那就该把名字改到不撞）。本轮不派工。
+
+### 更正（18:28）：`isWritableNameRoot` 存在 ≠ 这条路径已修好
+
+上面 ① 说"本事项的实现降成验证"，**读数推翻了它**：`isWritableNameRoot` 在、`immutableNameOf` 里也调了它，但**"字段实参传给 `var` 形参"这一路没有走到那处判定**，正例仍红：
+
+```
+func take(var n: int) sync { n = n + 1; println(n) }
+func main() sync { var p = {a: 1, b: 2}; take(p.a) }
+→ error[SemanticDiag::ImmutablePassedToVarParam]: 'p' is immutable and cannot be passed to a
+  var parameter of 'take'.   --> 8:10        （点名根名 'p'，不是 p.a）
+```
+
+同一二进制的对照 `var p = {a: 1, b: 2}; p.a = 9; println(p.a)` → 打印 `9`、无诊断 ⇒ **记录字面量 + `var` 根 + 直接字段写能过，只有"字段路径作 `var` 实参"这一路被拒**。负例（`let` 上的 `p.a = 9`）仍报 `ImmutablePassedToVarParam` ⇒ **没被放宽**，是"漏了这一路"，不是"松了"。
+
+**诊断位置**：在**调用处**发，点名根名 `'p'`。这与 `lane-editview-commit` 报的另一条（`rootOf` 与 `placeRootOf` 是两份根定义）很可能是同一根因族。
+
+**处置**：等决策者工具车落地后开 `lane/var-arg-field-path`（本事项下，一件一笔）：把调用处的 `ImmutablePassedToVarParam` 判定改成**按路径根判可写**（走 `isWritableNameRoot(rootOf(...))`，与 `pathAssignmentOf` 用同一份根的定义）。判据：上述正例通过、`let` 侧负例仍报、`var-arg-same-root` 那组三条（`distinct_roots_accepted` / `duplicate_root_refused` / `subscripted_root_refused`）逐条 PASS、`--changed` 新增红 0。
