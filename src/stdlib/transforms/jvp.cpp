@@ -16,6 +16,7 @@
 #include "rule_expand.h"
 #include "rule_types.h"
 #include "split_internal.h"
+#include "reduce_loop.h"
 #include "tail_loop.h"
 
 #include "camel/compile/gir/rule_templates.h"
@@ -41,6 +42,7 @@
 #include <algorithm>
 #include <array>
 #include <format>
+#include <functional>
 #include <optional>
 #include <span>
 #include <string>
@@ -931,6 +933,80 @@ bool liftGraph(
         return liftGraph(state, loop, name, source, member, os, refusal, movingWith);
     } else if (!loopForm.why.empty() && function.regionCount() > 1) {
         os << "REINTERP jvp function=" << name << " tail=no why=" << loopForm.why << '\n';
+    }
+    // A left fold is lifted as the loop it is (`reduce_loop.h`): the loop form computes the same
+    // value, and an array of elements that carry a tangent is what the loop lift walks. A fold whose
+    // function is not written where the fold is keeps the refusal of an operator with no rule.
+    if (ReduceLoop foldForm = reduceLoopOf(state.context, state.program, function);
+        foldForm.graph != nullptr) {
+        os << "REINTERP jvp function=" << name << " fold=loop\n";
+        const camel::runtime::GCGraph &loop = *foldForm.graph;
+        state.loopForms.push_back(std::move(foldForm.program));
+        return liftGraph(state, loop, name, source, member, os, refusal, movingWith);
+    } else if (!foldForm.why.empty()) {
+        os << "REINTERP jvp function=" << name << " fold=no why=" << foldForm.why << '\n';
+    }
+    // A function that calls itself more than once in one call is a tree recursion (design
+    // principles, "tree recursion"): its tangent is a tree of the same size as its calls, and a
+    // tail loop cannot be made of it. It is refused by that name, so the reason is not read off
+    // whatever the walk happened to stop at.
+    {
+        // The calls one run of the body makes, counted by region: the calls in a region, and for
+        // each branch in it the arm that makes the most (only one arm runs). A loop body counts as it
+        // stands.
+        std::vector<size_t> direct(function.regionCount(), 0);
+        camel::runtime::gc_node_ref_t lastCall = camel::runtime::kInvalidNodeRef;
+        for (camel::runtime::gc_node_ref_t ref = 0; ref < function.nodeCount(); ++ref) {
+            const camel::runtime::GCNode *at = function.node(ref);
+            if (at == nullptr || (at->kind != camel::runtime::GCNodeKind::Func &&
+                                  at->kind != camel::runtime::GCNodeKind::Call)) {
+                continue;
+            }
+            if (function.calleeIdOf(ref) == source) {
+                const size_t region = function.nodeRegion(ref);
+                if (region < direct.size()) {
+                    ++direct[region];
+                }
+                lastCall = ref;
+            }
+        }
+        const std::function<size_t(uint32_t)> executed = [&](uint32_t region) -> size_t {
+            size_t total = direct[region];
+            std::unordered_map<uint32_t, size_t> bestArmOf;
+            for (uint32_t r = 1; r < function.regionCount(); ++r) {
+                const camel::runtime::GCRegion *child = function.region(r);
+                if (child == nullptr || child->parent != region) {
+                    continue;
+                }
+                const size_t inside = executed(r);
+                if (child->kind == camel::runtime::GCRegionKind::Arm) {
+                    size_t &best = bestArmOf[child->owner];
+                    best         = std::max(best, inside);
+                } else {
+                    total += inside;
+                }
+            }
+            for (const auto &[owner, best] : bestArmOf) {
+                (void)owner;
+                total += best;
+            }
+            return total;
+        };
+        const size_t selfCalls = lastCall == camel::runtime::kInvalidNodeRef ? 0 : executed(0);
+        if (selfCalls >= 2) {
+            refusal.refusedOrigin =
+                static_cast<camel::source::origin_id_t>(function.nodeOrigin(lastCall));
+            refusal.refusedConstruct = "a tree recursion";
+            refusal.refusedWhy       = std::format(
+                "`{}` calls itself {} times in one call, so its derivative is a tree of as many "
+                "calls and has no loop form to walk: a tree recursion is not differentiated",
+                function.name(),
+                selfCalls);
+            os << "REINTERP jvp function=" << name
+               << " skip=" << refusalCauseName(RefusalCause::Callee) << '\n';
+            noteRefusal(RefusalReading("jvp", name, RefusalCause::Callee));
+            return false;
+        }
     }
     const camel::core::context::context_ptr_t &context = state.context;
     const camel::runtime::Program *program             = state.program;
@@ -4318,8 +4394,36 @@ bool liftGraph(
                 // read the same way).
                 const camel::core::sem::Effect effect =
                     camel::core::OperatorTable::instance().effectOf(uri);
-                if (effect == camel::core::sem::Effect::Effectful ||
-                    effect == camel::core::sem::Effect::Undeclared) {
+                // An effect is a zero derivative only while nothing the operator reads moves: an
+                // operator whose effect is not stated, or that calls a function it is handed, and
+                // that takes a value with a direction and answers a value that has a space is
+                // differentiated by its rule or refused by name, and a zero there would be a
+                // derivative nobody computed (`:mark/reduce_arr` answered zeros that way). A print
+                // that hands its argument on stays an effect: it is copied as written.
+                bool readsAMovingValue = false;
+                bool callsAHandedFunction = false;
+                for (const gc_node_ref_t original : originals) {
+                    const rt::GCNode *operand = nodeOf(function, original);
+                    callsAHandedFunction =
+                        callsAHandedFunction ||
+                        (operand != nullptr && operand->dataType() != nullptr &&
+                         operand->dataType()->code() == camel::core::type::TypeCode::Function);
+                }
+                if (effect == camel::core::sem::Effect::Undeclared || callsAHandedFunction) {
+                    for (const gc_node_ref_t original : originals) {
+                        const gc_node_ref_t direction =
+                            original < tangentOf.size() ? tangentOf[original] : rt::kInvalidNodeRef;
+                        readsAMovingValue =
+                            readsAMovingValue ||
+                            (direction != rt::kInvalidNodeRef &&
+                             !isStructuralZeroTangent(draft.view(), zeroMade, direction));
+                    }
+                    readsAMovingValue =
+                        readsAMovingValue && camel::core::tangentSpaceOf(node->dataType()).hasSpace();
+                }
+                if ((effect == camel::core::sem::Effect::Effectful ||
+                     effect == camel::core::sem::Effect::Undeclared) &&
+                    !readsAMovingValue) {
                     if (pairOf(node->dataType()) != nullptr) {
                         tangentOf[ref] = zeroConstantFor(node->dataType());
                     }

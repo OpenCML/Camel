@@ -1,0 +1,65 @@
+/**
+ * `reduce` over an array of weights, differentiated through the library: the fold is lifted as the
+ * loop it is, `loop acc = initial for x in xs do f(acc, x)`, when its function is written where the
+ * fold is.
+ *
+ * The engine refuses `reduce` ("no derivative rule for operator ':mark/reduce_arr'"), so the three
+ * readings are the library's gradient, a central difference of the fold and the number done by hand:
+ *
+ *   `+`:           the gradient is the one of `sum`, a one for every element.
+ *   `acc * x + x`: from 1.0 over [1.5, 2.0, -0.5] the states are 3.0, 8.0, -4.5 and the gradient is
+ *                  [-2.0, -2.0, 9.0], worked out in `hand` below.
+ *   `acc * acc + x`: nonlinear in the state, so a derivative that treated the state as a constant
+ *                  would be wrong by the state's own term.
+ */
+import { grad } from vjp
+import { abs } from math
+
+with <w: float[]>
+func total() => float {
+    return w->reduce<func (acc: float, x: float) => float { acc + x }, 0.0>
+}
+
+with <w: float[]>
+func affine() => float {
+    return w->reduce<func (acc: float, x: float) => float { acc * x + x }, 1.0>
+}
+
+with <w: float[]>
+func squares() => float {
+    return w->reduce<func (acc: float, x: float) => float { acc * acc + x }, 0.5>
+}
+
+func close(a: float, b: float) => bool {
+    return abs(a - b) <= 0.000001
+}
+
+func main() sync {
+    let h = 0.0001
+    let w = [1.5, 2.0, -0.5]
+    let g1 = grad(total)<w>()
+    let g2 = grad(affine)<w>()
+    let g3 = grad(squares)<w>()
+    // central differences, one element at a time
+    let n2 = [
+        (affine<[w[0] + h, w[1], w[2]]>() - affine<[w[0] - h, w[1], w[2]]>()) / (2.0 * h),
+        (affine<[w[0], w[1] + h, w[2]]>() - affine<[w[0], w[1] - h, w[2]]>()) / (2.0 * h),
+        (affine<[w[0], w[1], w[2] + h]>() - affine<[w[0], w[1], w[2] - h]>()) / (2.0 * h)
+    ]
+    let n3 = [
+        (squares<[w[0] + h, w[1], w[2]]>() - squares<[w[0] - h, w[1], w[2]]>()) / (2.0 * h),
+        (squares<[w[0], w[1] + h, w[2]]>() - squares<[w[0], w[1] - h, w[2]]>()) / (2.0 * h),
+        (squares<[w[0], w[1], w[2] + h]>() - squares<[w[0], w[1], w[2] - h]>()) / (2.0 * h)
+    ]
+    // by hand, for `acc * x + x` from 1.0: the states are 3.0, 8.0, -4.5. The last element's derivative is
+    // acc2 + 1 = 9.0; the middle one's is (acc1 + 1) * x3 = 4.0 * -0.5 = -2.0; the first one's is
+    // 2.0 (from `acc1 = 2 * x1`) * x2 * x3 = 2.0 * 2.0 * -0.5 = -2.0.
+    let hand = [-2.0, -2.0, 9.0]
+    let ok1 = close(g1[0], 1.0) && close(g1[1], 1.0) && close(g1[2], 1.0)
+    let ok2 = close(g2[0], n2[0]) && close(g2[1], n2[1]) && close(g2[2], n2[2]) && close(g2[0], hand[0]) && close(g2[1], hand[1]) && close(g2[2], hand[2])
+    let ok3 = close(g3[0], n3[0]) && close(g3[1], n3[1]) && close(g3[2], n3[2])
+    'reduce_sum grad={} ok={}'->format<g1, ok1>->println
+    'reduce_affine grad={} num={} ok={}'->format<g2, n2, ok2>->println
+    'reduce_squares grad={} num={} ok={}'->format<g3, n3, ok3>->println
+    'library_reduce_loop all_ok={}'->format<ok1 && ok2 && ok3>->println
+}

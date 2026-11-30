@@ -42,3 +42,40 @@ expect_exit = 0
 expect_stdout_contains = ["constant_arms x=3.0 fwd=2.0", "tensor_arms x=-3.0 fwd=7.0", "array_arm_is_the_input fwd=-5.0", "library_forward_branch_join all_ok=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
+
+[[tests]]
+name = "autodiff.tree_recursion_is_refused_by_name"
+desc = "A function that calls itself twice in one run of its body is a tree recursion (design principles): its derivative is a tree of as many calls and has no loop form, so the forward transform refuses it with that name -- `jvp cannot differentiate through a tree recursion` and the function that makes the two calls -- instead of whatever the walk stopped at inside the recursion. A recursion with one call per arm of a branch is not this refusal (only one arm runs)."
+kind = "negative"
+case = "../../../cases/modules/autodiff/library_refuses_tree_recursion.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm"]
+expect_exit = 1
+expect_output_contains = ["jvp cannot differentiate through a tree recursion", "`tree` calls itself 2 times in one call"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
+
+[[tests]]
+name = "autodiff.reduce_is_lifted_as_the_loop_it_is"
+desc = "`w->reduce<f, initial>` over an array of weights, differentiated through the library. A fold whose function is written where the fold is is the loop `loop acc = initial for x in xs do f(acc, x)`, and the forward transform lifts that loop (the one place a fold is read as a loop; the elements of the array carry their tangent through it). Three folds: `+` (the gradient of `sum`, a one per element), `acc * x + x` from 1.0 over [1.5, 2.0, -0.5] (states 3.0, 8.0, -4.5, gradient [-2.0, -2.0, 9.0] by hand) and `acc * acc + x` (nonlinear in the state). The engine refuses `reduce`, so each is read against a central difference and the hand number; `library_reduce_loop all_ok=true` is the reading."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_reduce_loop.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm"]
+expect_exit = 0
+expect_stdout_contains = ["reduce_sum grad=[1.0, 1.0, 1.0] ok=true", "reduce_affine grad=[-2.0, -2.0, 9.0]", "library_reduce_loop all_ok=true"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
+
+[[tests]]
+name = "autodiff.reduce_with_a_function_parameter_is_refused_not_zeroed"
+desc = "A fold whose function is not written where the fold is -- it arrives as a parameter, so there is no body to lift the rounds from -- keeps the refusal of an operator with no forward rule: `jvp has no forward rule for `:mark/reduce_arr``. The lift used to copy the fold as an effect and give the weights a zero tangent, so the gradient printed `[0.0, 0.0, 0.0]`, a derivative nobody computed."
+kind = "negative"
+case = "../../../cases/modules/autodiff/library_refuses_reduce.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm"]
+expect_exit = 1
+expect_output_contains = ["jvp has no forward rule for `:mark/reduce_arr`"]
+expect_output_not_contains = ["[0.0, 0.0, 0.0]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000

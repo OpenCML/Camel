@@ -1,0 +1,18 @@
+/**
+ * A tree recursion is not differentiated, and the library says so by that name.
+ *
+ * `tree(n)` calls itself twice in one run of its body, so its derivative is a tree of as many calls
+ * (design principles, "tree recursion"). The forward transform refuses it with the reason spelled out
+ * and not with whatever the walk happened to stop at inside the recursion. A recursion that makes one
+ * call per run of its body -- including one call per arm of a branch -- is not this refusal.
+ */
+import { grad } from vjp
+
+with <x: float>
+func tree(n: int) => float {
+    return if n < 2 then x else tree<x>(n - 1) + tree<x>(n - 2)
+}
+
+func main() sync {
+    println(grad(tree)<2.0>(5))
+}
