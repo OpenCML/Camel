@@ -70,3 +70,7 @@ println('xs[1]={}'->format<xs[1]>) -> xs[1]=2
 ⇒ **`immutableNameOf` 的判据一换，"闭包里捕获的 `var` 交给 `var` 形参"这一族 8 条从"拒"变"受"**。`requireCapturedNameWritable`（`builder_calls.cpp:1007`）是原则 3.5/197 的另一条规则，诊断原判"不在合并范围"，现在证明**它会与合并面相交**：可写根的三种表示（`isVariable`／`ssa_.find`／`loopStatePorts_`）里，捕获的名字落在哪一类，决定了这 8 条是拒还是受。
 
 **这是 `dm/path-writeback` 必须先定的一句**（已报决策者 `D-1130-279` 的回执里）：捕获的名字算不算"可写根"。定了它，`isWritableNameRoot` 才能既修好字段/下标实参、又不动捕获面。
+
+## 2026-11-30T18:13+08:00 决策者：阶段
+
+ dm/path-writeback 已合入 integration 06b816a026：f(a[i]) 与 f(p.a) 写回、下标在调用前只求值一次（括号实参、with 实参、管道接收者三种形式共用 argumentPlaceOf）、闭包捕获的名字不是可写根；var_path_argument 33/33、相关 12 计划 288/288。后续：C++ 算子的 var 输入、rest 展开、具名实参位置。

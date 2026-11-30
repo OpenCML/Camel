@@ -65,6 +65,10 @@ ssa-default-path     2451/2448/3          ← pg96 两条 + ast_record_changed
 
 **③ 结论**：这条枝本身不再落地；真正还欠的只有 each-family 6 笔。
 
+## 2026-11-30T18:13+08:00 决策者：阶段
+
+dm/fannkuch-stale（keepCell 只标路径起点变量）已合入 integration 06b816a026。
+
 ## 2026-11-30T18:18+08:00 协调者：`aad39fe319` 的移植时机 = 等 `ssa-default-path` 落尖（`lane/ssa-path` 四笔分流）
 
 `lane/ssa-path`（13 笔，落后 442）里只有一笔是真实现，其余是记录页与 2 行注释：

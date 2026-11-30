@@ -2,6 +2,6 @@ title = "分支臂里的循环：携带状态可读 + 写同一个 var 的具名
 owner = "coordinator"
 stage = "讨论"
 since = "2026-11-30T17:05+08:00"
-criteria = ["`LoweringClass::LoopInArm` 具名拒绝（`ssa_lowering.h/.cpp`）：一个写在分支臂里的循环若写同一个 `var`，报具名拒绝而不是内部错误「, 「来源：被取代的旧枝 `lane/ssa-path` 的 `aad39fe319`（`git cherry lane/ssa-default-path lane/ssa-path origin/integration` 里 8 笔无等价补丁之一、唯一代码类）「, 「**整笔取**（`aad39fe319` 是**一刀两半**：半 A = `carried[j].readOnly` 让体内只读的携带值也成为可读状态、`ssa_lowering.rebinding_loop` 从钉住拒绝改成钉住读数；半 B = `LoweringClass::LoopInArm` 具名拒绝 + 2 探针用例 + 2 探针计划）。判定：**不分半摘**——按 hunk 摘出来的混合体没有人测过，它的读数是对整笔取的「, 「验收（**在新尖上重测**，旧读数 `ssa_lowering` 28/28 与探针 24 例 22 pass 只作参照）：`ssa_lowering` 页逐名与基线相同或更好；两个探针计划逐名比，**`fannkuch_n7` 两条若仍红必须证它在基上也红**（原提交自己写「既没造成也没治好「）；`--changed` 新增红 0；在新尖上重录 AST（`-UpdateAstHashes -Check ast-hashes`），`[PASS] frontend.ast_record_changed`"]
+criteria = ["`LoweringClass::LoopInArm` 具名拒绝（`ssa_lowering.h/.cpp`）：一个写在分支臂里的循环若写同一个 `var`，报具名拒绝而不是内部错误", "来源：被取代的旧枝 `lane/ssa-path` 的 `aad39fe319`（`git cherry lane/ssa-default-path lane/ssa-path origin/integration` 里 8 笔无等价补丁之一、唯一代码类）", "**整笔取**（`aad39fe319` 是**一刀两半**：半 A = `carried[j].readOnly` 让体内只读的携带值也成为可读状态、`ssa_lowering.rebinding_loop` 从钉住拒绝改成钉住读数；半 B = `LoweringClass::LoopInArm` 具名拒绝 + 2 探针用例 + 2 探针计划）。判定：**不分半摘**——按 hunk 摘出来的混合体没有人测过，它的读数是对整笔取的", "验收（**在新尖上重测**，旧读数 `ssa_lowering` 28/28 与探针 24 例 22 pass 只作参照）：`ssa_lowering` 页逐名与基线相同或更好；两个探针计划逐名比，**`fannkuch_n7` 两条若仍红必须证它在基上也红**（原提交自己写「既没造成也没治好」）；`--changed` 新增红 0；在新尖上重录 AST（`-UpdateAstHashes -Check ast-hashes`），`[PASS] frontend.ast_record_changed`"]
 
 

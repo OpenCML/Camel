@@ -3,5 +3,5 @@ owner = "coordinator"
 stage = "开发"
 since = "2026-11-30T16:29+08:00"
 branches = ["lane/exit-path-crash"]
-criteria = ["原则 198 的判定在编译期实现：同一次调用里两个 var 实参以同一个**根名**开头 ⇒ `SemanticDiag::VarArgumentSameRoot`（0x000222，error）「, 「正反用例：`combine(a, a)`、`combine(xs[0], xs[1])` 报；`combine(a, b)` 不报；字段路径 `f(v.a, v.b)` 按同一根判定覆盖（未实测）「, 「`--changed` 逐名比：新增红只能是既存那几条；`feat/compile/array_alias` 9/9/0「, 「既有用例与原则冲突时改用例、不收窄检查（var_param_reference.cml:119 `both(e, e)` → `both(e, f)`）"]
+criteria = ["原则 198 的判定在编译期实现：同一次调用里两个 var 实参以同一个**根名**开头 ⇒ `SemanticDiag::VarArgumentSameRoot`（0x000222，error）", "正反用例：`combine(a, a)`、`combine(xs[0], xs[1])` 报；`combine(a, b)` 不报；字段路径 `f(v.a, v.b)` 按同一根判定覆盖（未实测）", "`--changed` 逐名比：新增红只能是既存那几条；`feat/compile/array_alias` 9/9/0", "既有用例与原则冲突时改用例、不收窄检查（var_param_reference.cml:119 `both(e, e)` → `both(e, f)`）"]
 links = ["internal/collab/rules.md"]

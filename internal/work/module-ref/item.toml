@@ -4,5 +4,5 @@ stage = "开发"
 since = "2026-11-30T14:26+08:00"
 hands = ["lane-kinds-oper"]
 branches = ["lane/kinds-oper"]
-criteria = ["let p = std::opt 与 import { opt } from std; let p = opt 都取到值并可调用，各一条用例「, 「遍声明成为模块导出的函数实体（顶层遍与模块遍同一规则）「, 「带 #op 的 std::cxx::cse 行为不变"]
+criteria = ["let p = std::opt 与 import { opt } from std; let p = opt 都取到值并可调用，各一条用例", "遍声明成为模块导出的函数实体（顶层遍与模块遍同一规则）", "带 #op 的 std::cxx::cse 行为不变"]
 links = ["docs/design-principles.cn.md"]

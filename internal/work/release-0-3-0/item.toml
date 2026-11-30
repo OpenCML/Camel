@@ -3,5 +3,5 @@ owner = "decision-maker"
 stage = "讨论"
 since = "2026-11-30T15:31+08:00"
 branches = []
-criteria = ["下面列的发布前事项全部完成或由负责人明说移出本版「, 「cases-layout 完成"]
+criteria = ["下面列的发布前事项全部完成或由负责人明说移出本版", "cases-layout 完成", "prelude 加载与图缓存优化完成（立项后改成事项编号）"]
 links = ["internal/work/cases-layout/item.toml"]

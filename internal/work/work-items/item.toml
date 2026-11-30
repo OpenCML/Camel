@@ -3,5 +3,5 @@ owner = "decision-maker"
 stage = "验收"
 since = "2026-11-30T14:39+08:00"
 branches = []
-criteria = ["node scripts/work.mjs 列出在办事项与算出的分支状态「, 「现有在办的事都立成事项、挂上分支"]
+criteria = ["node scripts/work.mjs 列出在办事项与算出的分支状态", "现有在办的事都立成事项、挂上分支"]
 links = ["internal/work/README.md"]
