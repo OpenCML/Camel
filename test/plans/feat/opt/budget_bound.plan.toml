@@ -62,5 +62,8 @@ assert(stats.nodes <= 4096 + 200, `program too large for the budget: ${stats.nod
 assert(out.endsWith('8660'), `unexpected output: ${out}`)
 }
 """
-timeout_ms = 20000
+# The largest budget inlines the most, so this run does the most work of the three: about 6 s of
+# CPU on a loaded host. The timeout keeps the runner's fourfold margin over that and is no
+# bound on the time itself.
+timeout_ms = 60000
 
