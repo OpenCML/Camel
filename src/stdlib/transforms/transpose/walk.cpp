@@ -232,7 +232,7 @@ bool buildTransposeMember(
             const size_t known = found.size();
             camel::runtime::GraphDraftGroup scratch(state.context, state.program);
             TransposeState probe{scratch, state.program, {}, state.context, true};
-            probe.calleeNeeds[function] = found;
+            probe.calleeNeeds[{function, participates}] = found;
             std::ostringstream probeLog;
             const GraphId probeMember = scratch.reserve("transpose_probe", "transpose_probe");
             std::vector<size_t> asked;
@@ -259,7 +259,7 @@ bool buildTransposeMember(
         }
         // `found` is what this half needs and is recorded on the state; nothing prints it. A
         // probe line here would make every reading carry a line no cause asked for.
-        state.calleeNeeds[function] = found;
+        state.calleeNeeds[{function, participates}] = found;
     }
     // The graph being built takes the ports the walk fills, so it asks for the shape its ports can
     // honour: the plain one. A closed half answers `(ct) => (cotangents)` at the call site (the
@@ -269,7 +269,7 @@ bool buildTransposeMember(
     // the type the member is called with -- so the set has to be in hand before the signature is
     // written, not after the build that reads it. The probe above is the one that found it, and its
     // answer is read here rather than decided a second time.
-    const std::vector<size_t> &capturesOf = state.calleeNeeds[function];
+    const std::vector<size_t> &capturesOf = state.calleeNeeds[{function, participates}];
     // Which of the law's two readings this signature takes: a fact about the graph, not about the
     // type (`lift.h#liftedParametersOf` says why the two shapes cannot be told apart from a type).
     // `liftedFrom` is the record a forward transform writes on every graph it lifts, so it is the
@@ -1648,12 +1648,12 @@ bool buildTransposeMember(
                         return {};
                     }
                     GraphId transposed   = rt::kInvalidGraphId;
-                    const auto knownCall = state.callees.find(rt::toValue(calleeToTranspose->id()));
+                    const auto knownCall = state.callees.find({calleeToTranspose, participates});
                     if (knownCall == state.callees.end()) {
                         transposed = group.reserve(
                             "transpose_of_" + std::string(calleeToTranspose->name()),
                             "transpose_of_" + std::string(calleeToTranspose->name()));
-                        state.callees.emplace(rt::toValue(calleeToTranspose->id()), transposed);
+                        state.callees.emplace(TransposeState::MemberKey{calleeToTranspose, participates}, transposed);
                         if (!buildTransposeMember(
                                 state,
                                 calleeToTranspose,
@@ -1675,7 +1675,7 @@ bool buildTransposeMember(
                     // arguments of the member, not identities of the callee, so they join
                     // `arguments` and not `callArgs`. A value the arm cannot forward stops the arm
                     // exactly as one of the callee's values would: no partial capture.
-                    for (const size_t idx : state.calleeNeeds[calleeToTranspose]) {
+                    for (const size_t idx : state.calleeNeeds[{calleeToTranspose, participates}]) {
                         if (idx >= callInputs.size()) {
                             os << "TRANSPOSE function=" << function->name()
                                << " arm-stop region=" << oldRegion << " node=" << ref
@@ -1718,7 +1718,7 @@ bool buildTransposeMember(
                         calleeToTranspose->funcType(),
                         participates,
                         nullptr,
-                        &state.calleeNeeds[calleeToTranspose],
+                        &state.calleeNeeds[{calleeToTranspose, participates}],
                         calleeToTranspose->liftedFrom() != rt::kInvalidGraphId);
                     Type *const calleeExit =
                         calleeSignature != nullptr ? calleeSignature->exitType() : nullptr;
@@ -4742,12 +4742,12 @@ bool buildTransposeMember(
                 // values are capture ports of the signature: a type written before the discovery
                 // would name a member that is one argument short.
                 {
-                    const auto known = state.callees.find(rt::toValue(calleeId));
+                    const auto known = state.callees.find({callee, participates});
                     if (known == state.callees.end()) {
                         transposed = group.reserve(
                             "transpose_of_" + std::string(callee->name()),
                             "transpose_of_" + std::string(callee->name()));
-                        state.callees.emplace(rt::toValue(calleeId), transposed);
+                        state.callees.emplace(TransposeState::MemberKey{callee, participates}, transposed);
                         if (!buildTransposeMember(state, callee, transposed, os, participates)) {
                             refuse(TransposeRefusalCause::CallNoTranspose);
                             os << " node=" << ref << " callee=" << callee->name() << '\n';
@@ -4761,7 +4761,7 @@ bool buildTransposeMember(
                     callee->funcType(),
                     participates,
                     &answersOf,
-                    &state.calleeNeeds[callee],
+                    &state.calleeNeeds[{callee, participates}],
                     callee->liftedFrom() != rt::kInvalidGraphId);
                 if (calleeType == nullptr || calleeType->normTypesCount() == 0) {
                     refuse(TransposeRefusalCause::CallNoTranspose);
@@ -4835,7 +4835,7 @@ bool buildTransposeMember(
                 // set's order -- which is the order the member's capture ports stand in. A value
                 // that cannot be forwarded refuses the whole call: a capture port left unfilled is
                 // a member called with a hole in its list, which is worse than a refusal.
-                for (const size_t idx : state.calleeNeeds[callee]) {
+                for (const size_t idx : state.calleeNeeds[{callee, participates}]) {
                     if (argumentAt + idx >= inputs.size()) {
                         refuse(TransposeRefusalCause::CallValueMissing, idx);
                         os << " param=" << idx << " node=" << ref << " arg=" << idx
@@ -5285,14 +5285,14 @@ bool transposePairCall(
     // The member: the transposition of the **second half**, built once per graph (the map the main
     // walk fills too), so two calls of one callee call one member.
     GraphId member = rt::kInvalidGraphId;
-    if (const auto known = state.callees.find(rt::toValue(cut.backward->id()));
+    if (const auto known = state.callees.find({cut.backward, {}});
         known != state.callees.end()) {
         member = known->second;
     } else {
         member = state.group.reserve(
             "transpose_of_" + std::string(cut.backward->name()),
             "transpose_of_" + std::string(cut.backward->name()));
-        state.callees.emplace(rt::toValue(cut.backward->id()), member);
+        state.callees.emplace(TransposeState::MemberKey{cut.backward, {}}, member);
         if (!buildTransposeMember(state, cut.backward, member, os, {})) {
             return fail("the second half of the callee cannot be transposed");
         }
@@ -5308,7 +5308,7 @@ bool transposePairCall(
         cut.backward->funcType(),
         {},
         &answersOf,
-        &state.calleeNeeds[cut.backward],
+        &state.calleeNeeds[{cut.backward, {}}],
         memberLifted);
     if (memberType == nullptr || memberType->exitType() == nullptr) {
         return fail("the second half of the callee has no transposition signature");
@@ -5341,7 +5341,7 @@ bool transposePairCall(
         }
         arguments.push_back(placed);
     }
-    for (const size_t at : state.calleeNeeds[cut.backward]) {
+    for (const size_t at : state.calleeNeeds[{cut.backward, {}}]) {
         if (half + at >= call.arguments.size()) {
             return fail("the call does not carry a value the member needs");
         }
