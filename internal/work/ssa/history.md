@@ -329,3 +329,11 @@ worktree: D:/Projects/Camel-wt/ssa-residue2  2d4ef5e38f [lane/ssa-path]   ← �
 **定序**：先 `ssa-loop-carried`、后 `-d`——`-d` 本就排在 `pass-as-function-tangent-arr` 之后（`D-1201-052` ④），而 `ssa-loop-carried` 的冲突只有：代码 1 处**两段并存**（HEAD＝"多声明分支作 tuple 携带"、该笔＝"臂内套循环的 `var`"）、计划 6 处**并集**。
 **解冲突的边界（我给的）**：读全 `eligible`/`writesInAnArm` 的构造顺序再动；**两段语义互相矛盾就停报决策者**，不自己裁。
 **已知缺口（不改期望、冻结后再说）**：`--lowering ssa` 仍报 `does not handle a var handed to a call that writes it through its var parameter yet`（当尖 `8b092e1aa0` 复现；legacy 路照旧通过）。
+## 2026-12-01T05:25:00+08:00 `lane/ssa-loop-carried` 交回：接受面收窄 + `fannkuch` 实测 `:40`
+
+**枝尖 `07c415d24a`**（基 `22a525fece`，1 笔）。**读数**：`-AsMerge` `total 2442 / pass 2441 / fail 1`，唯一红＝基线 `transpose_loop_escape.two_values_of_two_kinds.nvm`；`.lane` 560 B `mode=merge`/`dirty=0`；trace `scanned 7 files, 81 comment lines, no trace`；`--numstat` 只 7 个文件、无生成物。
+**两处期望的落法（按实测，不是选侧）**：
+- `rebinding_loop`：合并后**被拒**（`rebinding_loop.cml:63:9` 的 `var`-argument 类）⇒ 期望改成"仍被拒"。**由此一句必须记牢**：合并后 `--lowering ssa` 对这条程序**从"跑得起来"变成"被拒"**，这是 `--lowering ssa` 的**接受面收窄**（legacy 路照旧），**不是"修好了"**。
+- `fannkuch`：实测**先报 `:40:9`** 的 LoopInArm（`perm1`），`:41:9` 的 var-argument 在其后 ⇒ 该条目 `desc`/`expect_diagnostic_line`/`expect_output_contains` 三样一起对齐到 **line 40 / LoopInArm 句**。
+**`builder_ssa.cpp` 接缝的口径（定案）**：`base` 段（`names.size() >= 2` 的拒绝）＝**公共祖先、已废弃**（integration 已删，多声明分支改按 tuple 携带）⇒ **不保留**；保留的是"integration 的 tuple 携带"与"该笔的 `writesInAnArm`"两段并存。
+**`-d` 后装的边界**：`-d` 装前须在新尖上重换底，且 `builder_control.cpp`/`builder_ssa.cpp` 的接缝**要重新读两侧**，不复用今天的解法（今天这棵树已变）。
