@@ -32,7 +32,7 @@
 | `std::cpp` 代码行合计 | 233,807 | 222,644 |
 
 **27 个不同者逐名归因**（`w6-1-divergent.csv`）：`test/cases/linear/nvm/{acc,fib1,fib2}.cml`、`test/cases/perf/fib_recursive.cml`、`test/cases/smoke/core/fib10_pipeline.cml`、`test/cases/para/core/*`（4 个）、`test/cases/modules/**`（8 个）、`test/cases/loops/grad_*.cml`（2 个）、`test/cases/compile/var/unused_assigned_value_both_bodies.cml`、`test/cases/opt/e9/{rc07_seed140,rc29_seed311}.cml`、`test/cases/linear/runtime/var_read_before_{region,write}.cml`。
-**归因状态：一条都没有归到因**——CSV 里 `attribution` 列全部写 `not attributed`。**推断（不是读数）**：多数看起来是输出里带时序/计数的程序（`para/core/*_timing`、`perf/*`、`linear/nvm/*`），但这些程序在两条流水线下应产出相同结果，差的到底是什么没有查；只有查过才写"两条流水线取舍不同"或"Lang 遍错"。**这一列现在空着是缺口，不是结论。**
+**归因状态：27 条分歧已逐条给出第一处分歧的原文（CSV 的 `evidence` 列）**，其中 16 条仍记 `not attributed`——理由逐条写在 `w6-1-divergent.csv` 的 `evidence` 里：3 处非语义（打印的图 id、两处空行）、1 条浮点末位级差、1 条成比例差、其余 11 条"两侧都 exit 0、只差打印内容"缺一条"应有读数"的裁定。**这一列现在有内容，但仍不足以判谁错。**
 
 ## W6-2 · 写错的阶段能否被发现
 
