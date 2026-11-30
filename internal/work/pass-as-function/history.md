@@ -238,3 +238,10 @@ diff --stat origin/integration...HEAD: 7 files, +171
 **收窄补丁**：lane/pass-as-function-region-count @ 29224653ce（基 29341ecca，1 笔，21 +/6 −，只动 draft_regions.cpp）——循环里先读 kind（draft 里没有该节点时读 aseGraph()->node(port)->kind），**kind != GCNodeKind::Port 就 continue**。读数：egions 6/6、onnx 123/123（两条点名均 PASS）、eat/opt 920/920、smoke 3/3、eat/runtime 37/37、[FAIL] 全空；提交后干净尖再跑 egions 6/6（sha256 200faf520815）。
 **没有走 evert** 的理由：车的能力（ONNX 123/123）也要保住，收窄能同时保住两边；**若收窄让 ONNX 那条红回来，那时才 revert 把 382cf02afa 带进尖的那次合并**。
 **选单缺口（元层，已报决策者）**：	est/plan-selection.json:408-409（src/kernel/core/ + src/kernel/runtime/）与 :418-419（src/kernel/ + src/stdlib/std/builtin/）的计划清单**都不含 eat/opt** ⇒ 改运行时永远选不到断言区域归属的 opt/regions。
+
+## 2026-12-01T07:0x+08:00 更正：块体足迹那一枝**已作为 `68cabb58f4` 落尖**，不是"仍在队列外"
+查证（`lane-enter-shape` 在当尖 `36f95c63bf` 上做）：
+- `lane/pass-as-function-block-footprint` 枝已不存在，`5aa7983200` 是 dangling；**但内容已在尖上**：`git merge-base --is-ancestor 68cabb58f4 origin/integration` ⇒ **rc=0**，而 `68cabb58f4 gira: a call of a closure the program writes reaches what its body reaches` 的 stat 就是那 6 文件 `+169`（`builder.h +19`、`builder_operators.cpp +11`、`builder_resources.cpp +69`、两个 `block_footprint_*.cml`、`block_footprint.plan.toml +30`），两行 `ast_hashes` 也在（`:4654/:4655`）；
+- 两个用例与计划在尖上与旧笔**逐字相同**（`git diff` 空）；尖上 `builder.h` 之后又被 ≥6 笔改过 ⇒ **换底那笔是回退**。
+- 读数：`test/plans/probe/block_footprint.plan.toml -Tier all -Backends nvm,fvm,jit,prl` ⇒ **2/2**（`keeps_its_promise` 与 `names_the_one_resource`），`tip 36f95c63bf`。
+⇒ **这一件没有待做项**，之前记的"仍在队列外"作废。
