@@ -5,10 +5,11 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：445 页（`<日期>-<主题>.cn.md`）
+## 索引：446 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
+| 2026-12-01 | [`2026-12-01-arm-into-a-join-of-another-type.cn`](2026-12-01-arm-into-a-join-of-another-type.cn.md) — 分支臂交出的值不是 JOIN 的类型：SSA 路径上建出坏图，然后自己说"没有程序能到达这里" |
 | 2026-12-01 | [`2026-12-01-c-branch-triage.cn`](2026-12-01-c-branch-triage.cn.md) — C 档里 9 条"无记录"的枝：排进队列还是判存档 |
 | 2026-12-01 | [`2026-12-01-doc-links-code-boundaries.cn`](2026-12-01-doc-links-code-boundaries.cn.md) — 文档链接检查的代码边界：25 个探针，逐类给"现在会不会误判"和一行判定命令 |
 | 2026-12-01 | [`2026-12-01-editview-undeclared-signature-hole.cn`](2026-12-01-editview-undeclared-signature-hole.cn.md) — `edit` 块的声明不是函数类型时：提交照常发生，块的值读出来是外来内存的一串整数 |

@@ -3573,3 +3573,31 @@ egionToGraph 全无），而 EACH 条件/体是当前图的 inline 区域。四�
 | X-1130-02 | 车道报（`lane-arrangeable`） | 两笔交互的新缺陷：`multi-exit-join` 的承载改动（`builder_control.cpp`/`builder_ssa.cpp`/`ssa_env.*`）× 已落尖的 `4a47a2859b`（索引里的名字不是写放置值的格）与 `95e2fdb8ba`（新降级不处理的形状是诊断）叠加后，`ssa_lowering.fannkuch.not_lowered` 从"四条具名拒绝"变成 `--lowering ssa does not handle …` + `Unresolved reference` 连锁（`:47:9`、`:58:13`、`:62:29`、`:39:1`×3、`:86:12`）；干净尖 `5ee393ae34` 上该页 `22/22` 绿 | 等 `ssa-default-path` 落尖后重测 | open | 2026-11-30 19:25 | 车道正在拆半定位（c1 只带 builder_*、c2 只带 ssa_env、c3 源码改动+尖上原计划页）以区分"语义交互缺陷"与"计划页配对"；计划页配对则不派卡 |
 
 | NOTE-w6-cells | 21:10 | done | **W6 的格数是 3300，不是 2800**（`lane-stdlib-reds` 只读复算，`task-600`）：`test/tools/progen/runner.py` 的 `BACKENDS` 4 个（`:53`）、`QUICK` **8** 个前缀（`:82`）、矩阵先放 1 个 `default` 格（`:96`）⇒ 每程序 `1 + 8×4 = 33`，100 × 33 = **3300**。CSV 对账：`w6-2-prefix-matrix.csv` 101 行 = 1 表头 + 100 数据行、`cells` 列全为 33、求和 3300；`w6-2-prefix-summary.csv` 给 `cells=3300`，outcome 3182+12+40+66 也正好 3300。原句 100 × 7 前缀 × 4 = 2800 错两步：前缀写成 7（实际 8，每程序少 4 格）+ 漏掉 default（每程序少 1 格）= 每程序少 5 格 ⇒ 少 500。**漏掉的 default 恰是最要紧那格**（`SUMMARY.cn.md:43`：6 个坏程序在 default/none 档就坏，据此判是不是某优化阶段的错）。已改 `internal/plans/2026-11-29-next-12h.cn.md` 的格数与 `D-1128-170` 那条；W6 页本身口径正确、不改。 |
+
+## 冻结后的待办（决策者 `D-1201-063`、`D-1201-062`、`D-1201-061` 定的，按序）
+
+- **[冻结后] `commit` 退出公开面。** 按 `D-1201-033` 与 graph-editing §7：`open`/`commit`/`abort` 不再作为用户写的入口，编辑只经 `edit` 块；辅助结果用捕获的 `Ref`。落地顺序：先把 `src/stdlib/opt.cml` 四处与 `examples/` 的 `commit::<F, F>(d)` 改成 `edit` 块，再从公开面拿掉 `commit`。**冻结前的 `commit::<F, F>(d)` 是过渡写法，不是目标**（`D-1201-063` ⑧）。
+- **[冻结后] `graph_draft_ledger` 两处直接持有改为走事务编辑入口。** 三个文件里 `src/kernel/include/camel/runtime/graph_edit.h`、`src/kernel/runtime/graph_edit.cpp` 的自由函数形参 `GraphDraft &draft`，与 `src/stdlib/jit/src/compile_pass.cpp` 的 `auto &draft = session.edit(graph).edit()`——**每个文件一条待办，写明改走哪个入口**（`D-1201-063` ⑨；理由由 `lane/graph-draft-ledger-jit` 逐文件写进提交正文）。
+- **[冻结后] `capacity.fold_clone_limit` 的退出清理崩溃。** OOM 展开时栈上图未被 `forgetGraph` 通告就析构，`Store::~Store` 的 `aliveLocked` 因此答"活着"，对死对象 `dynamic_cast<GCGraph>` ⇒ SIGSEGV。两条改法都碰契约（`Graph` 的"结束必通告" / `alive_` 的 identity 反查），页：`internal/reports/2026-12-01-the-guard-that-answers-alive.cn.md`。**期望不改**（`D-1201-063` ⑫）。
+- **[冻结后] `stdlib-declarations.mjs` 的重复计数。** 它把 `--verify-ops` 的逐行明细也当"问题"，于是同一份红被数两遍（`50 = 49 行明细 + 1 条静态`，`30` 是模块总数不是受影响模块数）。修它会改 `migrations_stay_migrated` 的口径（`D-1201-061` 期后定）。
+- **[冻结后] `camel-remote` / 选择层的三条口径已由决策者定死并落进代码与 `docs/test-plans.md`（`D-1201-062` ②③④）：没跑不当通过、后端取交集、层不高于、被排除的计 skip。** 冻结后只需按新规则复核各车读数口径。
+- **[12-03 夜] 论文数字定版重跑。** 在定版提交上，**把论文用到的每个数按出处重跑一遍**（`D-1201-063` ⑬）；这是 12-03 夜的固定动作，不是可选。
+
+## 用法说明（踩过就记，不靠记忆）
+
+- **`camel-remote.ps1` 的 `-Entry` 只窄化 `-UpdateGolden` 的记录跑**，检查跑按 `-Plan` 选（回执原文：`-Entry narrows a -UpdateGolden recording; a checking run selects by -Plan`）⇒ `docs_complete` 这类检查的验证**只能整份 `test/plans/feat/modules/stdlib_registry.plan.toml -Tier slow`** 跑，没有单条验证的跑法。
+- **`-Tier all` 的三个坑**：①`-Path` 必填；②**只给 `-Tier all` 不给 `-Plan` 时计划阶段退化成 `:`** ⇒ 只有 build、**没有 `[SUMMARY]`**、`RUN_EXIT=0`，会被误读成"全绿"；③`-Plan` 只吃正斜杠，且整棵树要配 `-Tier all` 才不被 target 拒绝。可用形状：`-Path <树> -Plan test/plans -Tier all -Backends all`。
+- **"四后端都跑了"不能用 `back end not selected` 那句证**：该串在当前版本里不出现。用 **PASS 的后缀计数**（`.nvm`/`.fvm`/`.jit`/`.prl`）或**点名 `-Backends nvm,fvm,jit,prl`**。
+- **`-Tier fast` 不启动 `tier=slow` 的计划/条目**（`registry.*` 在 `stdlib_registry.plan.toml` 里是 slow；`graph_draft_ledger.never_rises`、`examples.plan.toml` 也是 slow）⇒ 判这些格必须点名那份计划并给它自己的层。
+- **同一辆车重做三次以上，合并位必须停下来报协调者**，不许默默重试（重试不产生进度，只烧构建机）。
+
+## 等格子（开发位 8/8 时的排队单，按优先序；格子空出来照这个顺序派）
+
+1. **`prl-parallel` 功能类五条**（不需要工作站）：`-t 4` 连跑 20 次全过、handoff 16/16 无 double free、`-t 4` 下 `taken > 0`、嵌套深度 ≥3 不死锁、`gc_stress_generational/major` 通过且 `gave_up` 为 0。**计时类**（`T_1/T_S ≤ 1.1`、`-t 4` 快于 `-t 1`、`W4` 的 `T_P`）**只能在工作站量**，排 12-03 夜定版窗口。
+2. **`docs.headers.canonical` 的 19 条真缺头里那两个非 `benchmarks/` 的**：`src/kernel/include/camel/runtime/formal_slot.h`、`scripts/check-nojit-compile.mjs`，各补两行版权头（`--fix` 不会补"没有版权行"的文件）。**`benchmarks/**` 那 17 个等决策者裁"补头 or 进拒收表"**；`test/passes/test/**` 的 115 条 `undecided` 是**检查器规则覆盖缺口**，归决策者。
+3. **`stdlib-registry` 的 `docs_complete` A 段**（7 个 `@example` + 7 个编不过的例子 + 8 处 `@example-fragment` 标记；`zero_tangent` 那 1 行在 `D:\Temp\stdlib\zero-tangent-example.patch`），等 `lane/stdlib-reference-pairing` 落地后回这支做。
+
+## 用法说明（续）
+
+- **`camel-remote.ps1` 每次跑都会把本地树同步到宿主** ⇒ **在宿主上 `--write` 生成的产物，会被随后一次任何 `camel-remote` 跑用本地旧版覆盖回去**。正确顺序：**宿主上 `--write` → 立刻 `scp`/`-FetchFile` 取回 → 本地提交 → 之后不要再跑 `camel-remote`**（否则生成物又被盖掉，而两个文档闸会对旧页跑出"rc=0"，那是**不算数**的绿）。这条是 `stdlib-reference` 那一笔踩出来的。
+- **`scripts/check-process-traces.mjs` 必须给 `--root <树绝对路径>`**（它不继承当前目录），否则 `rc=2`；而 pre-push 钩子是**按每个提交的 `parent..commit` 逐笔扫**的 ⇒ **过程痕迹只能在"引入它的那一笔"里改掉**，在后面补一笔删掉不算。

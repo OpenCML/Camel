@@ -228,3 +228,9 @@ develop             1eac75ba2188（promote.mjs --ff-only，未手推）
 **`lane/opt-inline-vjp-tag @ f3048d7340`**（1 笔、`+197/−3`、基 `f5979008de`）：`graph.h` 加 `declaresRule()`，让 `opt::inline`（`opt.cml` 的 `expandable`）与 `std::cxx::inline`（`engine.cpp`）**都不内联"声明了规则"的函数**；新用例 `opt/inline/rule_tag_kept.cml` + 计划。`-AsMerge` `7842/4724/1`（**唯一红是基线**）、`-Plan feat/opt` 四后端 **922/922/0**（尖 920 + 本枝 2）；`ast_hashes` 用 `-UpdateAstHashes` 重录（`5049 行, 0 added 0 removed`），非手挑。
 **口径**：新计划两条把 `std::nvm` 写死在 args ⇒ `-Backends` 对它不展开（`total: 2`）——**这是计划本义**（比的是两条内联实现的 GIR，必须同后端下比），**不是漏读**。
 **`perf` 事项的三个枝名是死的**：`lane/opt-array-share`、`lane/startup2-m1`、`lane/opt-constant-budget` 在本地与远端都不存在（`for-each-ref` 全命名空间 0）⇒ "合并交回后超 6h"那条提醒点的是**已不存在的枝**；已从 `branches` 清掉。真需判的两条：`opt-inline-vjp-tag`（已做）、`dm/startup-2`（7 笔、落后 498、28/28 文件全改过；**交回但需重做**：第⑦笔"安装只检查一次 C++ runtime"已在尖上，其余六笔要按单笔 cherry-pick 评估并重测启动数字）。
+
+## 2026-12-01T06:25:00+08:00 合并卡点：不是 `perf` 的活没做完，是队列过不去
+事项在停留上限上（合并交回后超两小时），**原因是合并位过不去，不是 perf 的车道或者车**：
+- `varpaths-m1` 那辆（93 文件）在合并位上**重做了 11 次**，两个拦路都不是"重跑"能过的：① **`test/selection/coverage-table.json` 在尖上本身就是过期的**（`coverage-table --check` 在 `53490d21e9` 与合并后的树都红，差异只在 `inputs.files` 的 sha）⇒ `merge-batch` 的 cheap check 在基准与合并后两侧都过不了；② **pre-push 的过程痕迹检查**拒了 4 处注释（`builder.cpp:325`、`callback_write_through_parameter.cml:8`、`masking_transition.plan.toml:47`、`effects_kept.plan.toml:394`，都来自那辆车的提交）。
+- 处置：已让合并位**在合并树上 `coverage-table --tier fast` 重生成并随批提交**、把那 4 处**只删过程痕迹**（保留技术原因）另起一笔，然后正常推。**根因报决策者**（生成表过期是系统性问题，归元层）。
+- `perf` 的车（`opt-inline-vjp-tag`）与读数都齐，**在队里等位**，不重做、不重读。
