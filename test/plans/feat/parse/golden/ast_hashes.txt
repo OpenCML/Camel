@@ -4638,6 +4638,8 @@ a9e417108597fb81 ok test/cases/probe/blockscope/imported_type_at_top_level.cml
 1e07d9d4b8944a15 ok test/cases/probe/blockscope/imported_type_in_body.cml
 697ba2447df5d3a3 ok test/cases/probe/blockscope/no_header_plain_block_still_red.cml
 8a7a22829cb2cc7b ok test/cases/probe/editview/block_bound_only.cml
+a27b4ab99ff185be ok test/cases/probe/editview/block_footprint_exceeds.cml
+18e9628aa445f181 ok test/cases/probe/editview/block_footprint_ok.cml
 f8bdd4a79a6c4e87 ok test/cases/probe/editview/block_tail_println.cml
 8e45c7d3550ce3e1 ok test/cases/probe/editview/block_tail_read.cml
 c80d5031aaedde3c ok test/cases/probe/editview/block_tail_read_only.cml
