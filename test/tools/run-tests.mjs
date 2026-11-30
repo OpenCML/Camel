@@ -3490,6 +3490,7 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
     let niceValue = 0
     const spawned = launch
     if (TOKEN_POOL) {
+        if (marks) marks.takeAt = performance.now()
         tokenAnswer = await tokenHelperOfRun().take()
         if (tokenAnswer.got) {
             token = tokenAnswer.token
@@ -3497,7 +3498,10 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
             env.CAMEL_TOKENS_COVERED = '1'
             env.CAMEL_TOKENS_HELD = '1'
             niceValue = tokenAnswer.nice
-            if (marks) marks.readyAt = performance.now()
+            if (marks) {
+                marks.readyAt = performance.now()
+                marks.tokenServeMs = tokenWaitMs
+            }
         }
     }
     const noToken = TOKEN_POOL && !tokenAnswer.got
@@ -4983,7 +4987,15 @@ function slotTiming(entry, clock, marks, windows) {
     const scratchMs = hasSlot ? beforeSlot(clock.scratchAt) : 0
     const probeInSlotMs = hasSlot ? beforeSlot(clock.preconditionAt) : 0
     const spawnMs = marks.spawnMs ?? 0
-    const prepMs = hasSlot ? clamp(preSpawnMs - scratchMs - probeInSlotMs - spawnMs) : 0
+    // The token's take, from the request to the answer: the helper's own wait (`tokenServeMs`, the
+    // time it spent on the pool) and the rest, which is the helper being busy with another request or
+    // the pipe, so a slow pool and a slow helper read apart.
+    const takeMs =
+        hasSlot && marks.takeAt !== undefined && marks.readyAt !== undefined
+            ? clamp(Math.min(marks.readyAt, spawnedAt ?? releasedAt) - Math.max(marks.takeAt, acquiredAt))
+            : 0
+    const takeServeMs = Math.min(takeMs, marks.tokenServeMs ?? 0)
+    const prepMs = hasSlot ? clamp(preSpawnMs - scratchMs - probeInSlotMs - spawnMs - takeMs) : 0
     const afterExit = walk(exitedAt ?? releasedAt)
     const settleInSlotMs = hasSlot ? afterExit(clock.normalizedAt) : 0
     const validateInSlotMs = hasSlot ? afterExit(clock.validationAt) : 0
@@ -5051,6 +5063,8 @@ function slotTiming(entry, clock, marks, windows) {
             ? roundMs(acquiredAt - (clock.dependenciesDoneAt ?? clock.enqueuedAt ?? acquiredAt))
             : 0,
         // `_ms` is the step whole wherever it ran; `_in_slot_ms` is the part of it that held a slot.
+        take_ms: roundMs(takeMs),
+        take_serve_ms: roundMs(takeServeMs),
         probe_ms: roundMs(probeMs),
         probe_in_slot_ms: roundMs(probeInSlotMs),
         settle_ms: roundMs(settleMs),
@@ -5066,6 +5080,7 @@ function slotTiming(entry, clock, marks, windows) {
             scratch: roundMs(scratchMs),
             probe: roundMs(probeInSlotMs),
             prep: roundMs(prepMs),
+            take: roundMs(takeMs),
             spawn: roundMs(spawnMs),
             settle: roundMs(settleInSlotMs),
             validate: roundMs(validateInSlotMs),
@@ -5240,7 +5255,7 @@ function summarizeCpuReadings(records) {
 function summarizeSlotTimings(records, planWallMs, jobs, stalls, logWindows, runStartMs) {
     const sum = (field) => records.reduce((total, record) => total + (record[field] || 0), 0)
     const childTotal = sum('child_ms')
-    const componentNames = ['scratch', 'probe', 'prep', 'spawn', 'settle', 'validate', 'verify', 'cleanup', 'tail']
+    const componentNames = ['scratch', 'probe', 'prep', 'take', 'spawn', 'settle', 'validate', 'verify', 'cleanup', 'tail']
     const componentTotals = {}
     for (const name of componentNames) {
         componentTotals[name] = Math.round(
@@ -5293,6 +5308,15 @@ function summarizeSlotTimings(records, planWallMs, jobs, stalls, logWindows, run
         // work is the sum of these; moving one out of the slot changes `_in_slot_ms`, not `_ms`.
         scratch_ms_total: Math.round(componentTotals.scratch),
         prep_ms_total: Math.round(componentTotals.prep),
+        take_ms_total: Math.round(componentTotals.take),
+        take_serve_ms_total: Math.round(sum('take_serve_ms')),
+        take_ms: distribution(records.map((record) => record.take_ms)),
+        takes: records.filter((record) => record.take_ms > 0).length,
+        // How many cases each phase of the line `[PHASES]` counts: the ones that took a slot, that
+        // validated, that ran a probe.
+        slot_cases: records.filter((record) => record.slot_ms > 0).length,
+        validated_cases: records.filter((record) => record.validate_ms > 0).length,
+        probed_cases: records.filter((record) => record.probe_ms > 0).length,
         spawn_ms_total: Math.round(componentTotals.spawn),
         settle_ms_total: Math.round(sum('settle_ms')),
         settle_in_slot_ms_total: Math.round(componentTotals.settle),
@@ -6471,6 +6495,18 @@ async function main() {
         + `, after the last release ${((slotTiming.plan_wall_ms - slotTiming.last_release_ms) / 1000).toFixed(1)} s`
         + ` (${(slotTiming.post_release_per_slot_ms / 1000).toFixed(1)} s of it per slot)`
         + `, loop stalls ${(slotTiming.loop_lag.stall_ms_total / 1000).toFixed(1)} s`
+    )
+    // The same slot time, one phase to a figure and the cases it counts, for whoever asks where the time
+    // before a child went: the part of the pre-spawn window before the token (scratch, probe), the
+    // token's take (and the part of it the helper spent on the pool), the runner's own preparation
+    // and the spawn; then the validation and the serial cases.
+    console.log(
+        `${COLORS.cyan}[PHASES]${COLORS.reset} pre-spawn ${(slotTiming.pre_spawn_ms.total / 1000).toFixed(1)} s over ${slotTiming.slot_cases}`
+        + ` (scratch ${(slotTiming.scratch_ms_total / 1000).toFixed(1)} s, token take ${(slotTiming.take_ms_total / 1000).toFixed(1)} s over ${slotTiming.takes}`
+        + `, of it on the pool ${(slotTiming.take_serve_ms_total / 1000).toFixed(1)} s, prep ${(slotTiming.prep_ms_total / 1000).toFixed(1)} s, spawn ${(slotTiming.spawn_ms_total / 1000).toFixed(1)} s)`
+        + `, validation ${(slotTiming.validate_ms_total / 1000).toFixed(1)} s over ${slotTiming.validated_cases}`
+        + `, probes ${(slotTiming.probe_ms_total / 1000).toFixed(1)} s over ${slotTiming.probed_cases}`
+        + `, serial ${slotTiming.serial_tests} tests locking ${(slotTiming.serial_exclusive_ms_total / 1000).toFixed(1)} s`
     )
     // The per-case CPU record, in one line: how many cases carry a figure of their own and what
     // the rest say. A run where the second number is everything is not a run whose costs are
