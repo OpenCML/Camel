@@ -454,6 +454,66 @@ check(
     record,
 );
 
+// A promotion that published and whose records are not landed yet: its red table is on its records
+// branch (`record/promotion-<n>-<sha>`) and nowhere else. The tables in the seat's own tree stop one
+// promotion short, so a batch that read only its tree would compare against the table before last: a
+// red the newest promotion already knows -- and listed -- would come back as new. The batch reads the
+// newest table where it is, and its answer says which table and where it came from.
+fs.rmSync(path.join(common, 'camel-read'), { recursive: true, force: true });
+git(readMaker, ['checkout', '--quiet', '-B', 'record/promotion-5-abc123', readBase]);
+write(
+    readMaker,
+    'internal/reports/2026-01-04-promotion-5-reds.tsv',
+    '# newest: on the records branch, not on integration yet\nplan_a\tknown_red\nplan_a\tfrom_records_branch\n',
+);
+write(readMaker, 'internal/reports/2026-01-04-promotion-5.record.json', '{"promotion": 5, "pushed_develop_sha": "5555555555555555555555555555555555555555"}\n');
+commit(readMaker, 'promotion 5: the records, on their own branch');
+git(readMaker, ['push', '--quiet', 'origin', 'record/promotion-5-abc123']);
+git(readMaker, ['checkout', '--quiet', 'lane/code']);
+git(readSeat, ['fetch', '--quiet', 'origin', 'record/promotion-5-abc123:refs/remotes/origin/record/promotion-5-abc123']);
+const fromBranch = runRead(
+    [row('plan_a', 'known_red', 'fail'), row('plan_a', 'from_records_branch', 'fail'), row('plan_a', 'fine', 'pass')],
+    ['--base', readBase, '--no-fetch'],
+);
+const fromBranchTip = fromBranch.out.split('\n').find((one) => one.startsWith('  tip '))?.trim().split(/\s+/)[1];
+const fromBranchRecord =
+    fromBranchTip && fs.existsSync(path.join(common, 'camel-read', fromBranchTip)) ? fs.readFileSync(path.join(common, 'camel-read', fromBranchTip), 'utf8') : '';
+check(
+    'a red the newest promotion already listed is not new when that promotion\'s records are still on their own branch: the newest table is compared against, and the answer names it and where it came from',
+    fromBranch.status === 0 &&
+        fromBranch.out.includes('not in 2026-01-04-promotion-5-reds.tsv (from record/promotion-5-abc123)') &&
+        fromBranchRecord.includes('baseline=2026-01-04-promotion-5-reds.tsv\n') &&
+        !fromBranch.out.includes('new red'),
+    `${fromBranch.out}${fromBranchRecord}`,
+);
+
+// The promotion the batch has just compared against is the newest one, not the one landed in its tree:
+// the branch is not merged, so the next run must not keep using it as the newest (the rest of this file
+// reads the tables its tree holds).
+git(readSeat, ['update-ref', '-d', 'refs/remotes/origin/record/promotion-5-abc123']);
+git(readMaker, ['push', '--quiet', 'origin', '--delete', 'record/promotion-5-abc123']);
+git(readMaker, ['branch', '--quiet', '-D', 'record/promotion-5-abc123']);
+
+// A records branch that names a newer promotion whose table cannot be read is not a table that is not
+// there: the newest comparison is unavailable, which is not "no new red" (a red the tool cannot place
+// must not pass). The tool stops and names the branch it could not read.
+fs.rmSync(path.join(common, 'camel-read'), { recursive: true, force: true });
+git(readMaker, ['checkout', '--quiet', '-B', 'record/promotion-6-empty', readBase]);
+write(readMaker, 'internal/reports/2026-01-04-promotion-6-reds-extra.tsv', '# not a table name: the promotion names 6 and holds no table for it\nplan_a\tknown_red\n');
+commit(readMaker, 'promotion 6: a records branch with no table in it');
+git(readMaker, ['push', '--quiet', 'origin', 'record/promotion-6-empty']);
+git(readMaker, ['checkout', '--quiet', 'lane/code']);
+git(readSeat, ['fetch', '--quiet', 'origin', 'record/promotion-6-empty:refs/remotes/origin/record/promotion-6-empty']);
+const unreadable = runRead([row('plan_a', 'known_red', 'fail')], ['--base', readBase, '--no-fetch']);
+check(
+    'the newest promotion\'s table being unreadable stops the tool rather than being read as "no new red"',
+    unreadable.status === 2 && /the newest promotion's red table cannot be read/.test(unreadable.out) && /record\/promotion-6-empty/.test(unreadable.out),
+    unreadable.out,
+);
+git(readSeat, ['update-ref', '-d', 'refs/remotes/origin/record/promotion-6-empty']);
+git(readMaker, ['push', '--quiet', 'origin', '--delete', 'record/promotion-6-empty']);
+git(readMaker, ['branch', '--quiet', '-D', 'record/promotion-6-empty']);
+
 // One red the newest table does not list, and one that only the older table lists: both are new.
 // The tool pushes nothing, writes no record, prints each with its plan, and exits 5.
 const heldBefore = remoteTip();
