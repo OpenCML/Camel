@@ -35,7 +35,7 @@ import { erfc as math_erfc, erf as math_erf, exp as math_exp, log as math_log, m
 // a law's left side spells the operator (`nn/signatures/nn.cml`), and a family cannot read
 // another module's private function.
 import { avg_pool2d, avg_pool2d_stated, conv2d, embedding, max_pool2d, max_pool2d_grad } from nn
-import { abs, add_stated, concat, concat_stated, div_stated, erf, erfc, exp, full, gelu, layer_norm, layer_norm_grad, linear, log, log_softmax, matmul, matmul_stated, max, max_axis_stated, maximum, mean, mean_axis_stated, mean_stated, min, min_axis_stated, minimum, mul_stated, one_hot, ones_like, permute, pick_at, relu, reshape, reshape_stated, rsqrt, shape, sigmoid, softmax, sqrt, subtract_stated, sum, sum_axis_stated, sum_stated, sum_to, sum_to_stated, take, take_stated, tanh, transpose, where, zeros_like } from tensor
+import { abs, add_stated, concat, concat_stated, div_stated, erf, erfc, exp, full, gelu, layer_norm, linear, log, log_softmax, matmul, matmul_stated, max, max_axis_stated, maximum, mean, mean_axis_stated, mean_stated, min, min_axis_stated, minimum, mul_stated, numel, one_hot, ones_like, permute, pick_at, relu, reshape, reshape_stated, rsqrt, shape, sigmoid, softmax, sqrt, subtract_stated, sum, sum_axis_stated, sum_stated, sum_to, sum_to_stated, take, take_stated, tanh, transpose, where, zeros_like } from tensor
 import { is_array, is_float, is_integer, is_same, is_string, Tangent } from types
 import { shape as array_shape } from array
 
@@ -728,22 +728,19 @@ export func softmax_probabilities::<T>(x: T[...], axis: int) => T[...]
 // law written over `mean<axis>` would answer one rank and call that the operator, which is the
 // defect `jvp_reshape` records one section up.
 //
-// So the tangent is written as the normalization's own derivative, which the library already holds
-// once: `layer_norm_grad`, the operator the reverse half's rule emits. Two facts make that legal
-// and they are the whole of this law:
+// So the tangent is written as the normalization's own derivative, over the lane read as a row of a
+// matrix (`layer_norm_tangent` below): the input is reshaped to `rows` lanes of `numel(gamma)`
+// elements, where the reductions take one axis, and
 //
 //   * `y = gamma * xhat + beta` with `xhat = (x - mean) * inv`, so, per element,
-//     `d(y) = gamma * (J dx) + dgamma * xhat + dbeta`, and the last two terms are the element-wise
-//     products written in `layer_norm_tangent` below;
-//   * `J = inv * (I - e eT / n - xhat xhatT / n)` is **symmetric** -- every term of it is -- and
-//     `layer_norm_grad(x, g, dy, 0)` answers `J (g * dy)`. With `g` replaced by ones it therefore
-//     answers `J dx` exactly, which is the forward half, from the same kernel the reverse half
-//     reads. `dgamma` and `dbeta` need nothing of that kind: they multiply `xhat` and `1`.
+//     `d(y) = gamma * (J dx) + dgamma * xhat + dbeta`;
+//   * `J dx = inv * (dx - mean(dx) - xhat * mean(dx * xhat))` per lane, the product of the symmetric
+//     jacobian `J = inv * (I - e eT / n - xhat xhatT / n)` with `dx`.
 //
-// `xhat` is the forward call with a neutral gain rather than the call's own `gamma` and `beta`,
-// because the call's output is not bound on a rule's right side (`softmax_of` recomputes its
-// `y` for the same reason) and `gamma` and `beta` are what it must *not* carry: this factor is
-// the normalized value alone.
+// Every operator on the tangent is a stated operator with a transposed law, so the linear half
+// transposes without a law for `layer_norm_grad`: that operator is a call with the tangent among its
+// float operands, and a law for it would owe the cotangents of the other two, the second derivative
+// of the normalization. The engine's reverse rule calls it (`layerNormVjp`) because it is first order.
 //
 // `eps` is the operator's fourth parameter and this law does not write it. The law names the three
 // ports `layer_norm(x, gamma, beta)` carries, both of its calls inherit the declaration's own
@@ -761,50 +758,68 @@ export func softmax_probabilities::<T>(x: T[...], axis: int) => T[...]
 // `scripts/vjp-parity.mjs` requires when it reads the two derivative tables against each other
 // ("`the rulesets file 'layer_norm' at 3 and 4 operand(s)`"), so a second law for the eps
 // spelling would be a second writing of this key and not a second reading of it.
-//
-// What this does not make work is `grad` of a function that holds a `layer_norm`: the linear half
-// of this law holds `layer_norm_grad` with five operands and no transpose of its own, so the
-// reverse walk stops there and names it. That is the `split` wall, and it is not this law's.
 
-/// The three terms of `d(layer_norm)`, from the normalized value `xhat` and the input's tangent
-/// already through the normalization's jacobian (`jx = J dx`).
-/// @example layer_norm_tangent([1.0, 2.0] as float[], [0.0, 0.0] as float[], [0.0, 0.0] as float[], [0.0, 0.0] as float[], [1.0, 1.0] as float[])    // [1.0, 2.0]
+/// The three terms of `d(layer_norm)`: `gamma * (J dx) + dgamma * xhat + dbeta`.
+///
+///
+/// `jx` is computed here from `dx` and not handed in: a tangent a call is handed is one of the rule's own
+/// parameters, and the call is transposed at the arguments the rule marked as tangents, so an
+/// intermediate tangent passed as an argument would be a value the transposed call does not carry.
+///
+/// The jacobian is written out over the lane, with every product and difference the stated operator:
+/// the input is read as `rows` lanes of `numel(gamma)` elements, `xhat` is each lane normalized,
+/// and `J dx = inv * (dx - mean(dx) - xhat * mean(dx * xhat))` per lane -- the arithmetic
+/// `layer_norm_grad` runs with `gamma` replaced by ones. It is not that operator because the operator
+/// is a call with the tangent among its float operands, and a law for it would owe the cotangents of
+/// the other two (the second derivative of the normalization). `sg` is the extents of `gamma` (and of
+/// `dgamma` and `dbeta`), `sx` those of the input; the tangent arguments state no extents, and the
+/// law that transposes each operator reduces its cotangent to the shape its operand had.
+/// @example layer_norm_tangent([1.0, 2.0] as float[2], [1.0, 1.0] as float[2], [1.0, 0.0] as float[2], [0.0, 0.0] as float[2], [0.0, 0.0] as float[2], [2], [2])    // [0.0, 0.0]
 export func layer_norm_tangent::<T>(
+    x: T[...],
     gamma: T[...],
+    dx: T[...],
     dgamma: T[...],
     dbeta: T[...],
-    xhat: T[...],
-    jx: T[...]
+    sg: int[],
+    sx: int[]
 ) => T[...]
     when is_float::<T>() {
-    return gamma * jx + dgamma * xhat + dbeta
-}
-
-/// A tensor of `t`'s shape and element type filled with `v`: the neutral gain is this at `1.0` and
-/// the zero bias this at `0.0`. `zeros_like` carries the shape *and* the element type, so both
-/// operands of the neutral `layer_norm` below are built the same way and cannot answer different
-/// shapes; `full(shape(t), v)` would answer `float` and refuse a 32-bit lane.
-///
-/// The inline spelling this replaces, `layer_norm(x, ones_like(gamma), zeros_like(beta))`, answered
-/// `Array shape mismatch in 'layer_norm': layer_norm: gamma and beta must share the normalized
-/// trailing shape` at run time, on nvm and fvm, for a function whose three parameters are all
-/// `float[...]` -- the shape the showcase's own `block` has. The same `ones_like`/`zeros_like` pair
-/// on the same two arrays is right outside a lift, and the same law is exact for parameters whose
-/// extents are declared, so the reading to keep is: which of the two spellings the lift answers
-/// correctly is what the case in `test/cases/compile/transforms/layer_norm_jvp.cml` holds, and the
-/// isolation of that difference is written up in the lane's report rather than guessed at here.
-/// @example layer_norm_neutral([1.0, 2.0] as float[], 1.0)    // [1.0, 1.0]
-export func layer_norm_neutral::<T>(t: T[...], v: float) => T[...] when is_float::<T>() {
-    return zeros_like(t) + v
+    let lane = numel(gamma)
+    let rows = numel(x) / lane
+    let ext = [rows, lane]
+    let col = [rows, 1]
+    let xs = reshape<ext>(x)
+    let centred = xs - mean<1, true>(xs)
+    let inv = rsqrt(mean<1, true>(centred * centred) + T(0.00001))
+    let xh = centred * inv
+    let d = reshape_stated(dx, ext, sx)
+    let spread = subtract_stated(
+        subtract_stated(d, mean_axis_stated(d, 1, true, ext), ext, col),
+        mul_stated(xh, mean_axis_stated(mul_stated(d, xh, ext, ext), 1, true, ext), ext, col),
+        ext,
+        ext)
+    let jx = reshape_stated(mul_stated(inv, spread, col, ext), sx, ext)
+    return add_stated(
+        add_stated(
+            mul_stated(gamma, jx, sg, sx),
+            mul_stated(dgamma, reshape<sx>(xh), sg, sx),
+            sx,
+            sx),
+        dbeta,
+        sx,
+        sg)
 }
 
 export rule jvp_layer_norm::<T>(x: T[...], gamma: T[...], beta: T[...]) when is_float::<T>() { layer_norm(x, gamma, beta) => func (dx: T[...], dgamma: T[...], dbeta: T[...]) {
     layer_norm_tangent(
+        x,
         gamma,
+        dx,
         dgamma,
         dbeta,
-        layer_norm(x, layer_norm_neutral(gamma, 1.0), layer_norm_neutral(beta, 0.0)),
-        layer_norm_grad(x, layer_norm_neutral(gamma, 1.0), dx, 0)
+        shape(gamma),
+        shape(x)
     )
 } }
 

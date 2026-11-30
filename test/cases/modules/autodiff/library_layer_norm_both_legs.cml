@@ -1,0 +1,61 @@
+/**
+ * `layer_norm` through the engine, the library and a central difference, for each of its three
+ * operands, on a 2 x 3 input (two lanes of three) with a loss that weighs every output position
+ * differently (`sum(layer_norm(x, gamma, beta) * weights)`), so a cotangent that lands on the wrong
+ * position of a lane, or a lane whose mean term is missing, is a different number.
+ *
+ * The forward rule writes the normalization's jacobian out over the lane with the stated operators
+ * (`rulesets.jvp`'s `layer_norm_tangent`): the input is read as lanes, each product and difference
+ * states the extents of its operands, and every one of those operators has a transposed law. The
+ * three gradients of the library are compared with the engine\x27s and with the central difference along
+ * a direction that weighs every position differently.
+ */
+import { grad as engine_grad } from autodiff
+import { layer_norm } from tensor
+import { abs, sum } from tensor
+import { grad } from vjp
+
+func weights() => float[2, 3] {
+    return [[2.0, -1.0, 0.5], [1.5, 3.0, -2.0]] as float[2, 3]
+}
+
+with <x: float[2, 3]>
+func by_x(gamma: float[3], beta: float[3]) => float {
+    return sum(layer_norm(x, gamma, beta) * weights())
+}
+with <g: float[3]>
+func by_gamma(x: float[2, 3], beta: float[3]) => float {
+    return sum(layer_norm(x, g, beta) * weights())
+}
+with <b: float[3]>
+func by_beta(x: float[2, 3], gamma: float[3]) => float {
+    return sum(layer_norm(x, gamma, b) * weights())
+}
+func plain(x: float[2, 3], gamma: float[3], beta: float[3]) => float {
+    return sum(layer_norm(x, gamma, beta) * weights())
+}
+
+func near(a: float, b: float, tol: float) => bool {
+    let d = a - b
+    return d * d < tol * tol
+}
+
+func main() sync {
+    let x = [[1.0, 2.5, 0.5], [4.0, -1.0, 2.0]] as float[2, 3]
+    let gamma = [1.0, 2.0, 0.5] as float[3]
+    let beta = [0.0, 0.5, -1.0] as float[3]
+    let dx = [[1.0, -2.0, 0.5], [3.0, 0.25, -1.5]] as float[2, 3]
+    let dg = [0.5, -1.0, 2.0] as float[3]
+    let db = [1.5, 0.25, -0.5] as float[3]
+    let h = 0.000001
+    let lx = grad(by_x)<x>(gamma, beta)
+    let lg = grad(by_gamma)<gamma>(x, beta)
+    let lb = grad(by_beta)<beta>(x, gamma)
+    let same = sum(abs(lx - engine_grad(by_x)<x>(gamma, beta))) < 0.000001 && sum(abs(lg - engine_grad(by_gamma)<gamma>(x, beta))) < 0.000001 && sum(abs(lb - engine_grad(by_beta)<beta>(x, gamma))) < 0.000001
+    let fd_x = (plain(x + dx * h, gamma, beta) - plain(x - dx * h, gamma, beta)) / (2.0 * h)
+    let fd_g = (plain(x, gamma + dg * h, beta) - plain(x, gamma - dg * h, beta)) / (2.0 * h)
+    let fd_b = (plain(x, gamma, beta + db * h) - plain(x, gamma, beta - db * h)) / (2.0 * h)
+    println(`layer_norm library beta={}`->format<lb>)
+    let along = near(sum(lx * dx), fd_x, 0.00001) && near(sum(lg * dg), fd_g, 0.00001) && near(sum(lb * db), fd_b, 0.00001)
+    println(`layer_norm_both_legs all_same={}`->format<same && along>)
+}

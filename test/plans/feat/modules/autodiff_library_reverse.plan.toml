@@ -19,7 +19,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "autodiff.softmax_layer_norm_pow_reverse_laws"
-desc = "`softmax`, `layer_norm` and `^` through both legs, with `layer_norm` printed by one leg only. `softmax` and `^` are differentiated by both tables on one program and compared; `layer_norm`'s library leg is not printed because it is refused before this law is asked -- `jvp_layer_norm` writes a *call* (`layer_norm_grad(x, neutral, dx, 0)`) into its linear half and a call with no transpose stops the walk, and the bare `transpose` of a one-operator function is refused with `skip=law-reads-a-value`, the law answering from `x` and `gamma` which a transposed map is not handed. The engine's number is printed so the law's target is on the record. `softmax_layer_norm_pow all_same=true` is the reading over the two legs both tables answer."
+desc = "`softmax`, `layer_norm` and `^` through both legs, with `layer_norm` printed by the engine's leg only here (the library's three gradients are compared in `autodiff.layer_norm_both_legs`). `softmax` and `^` are differentiated by both tables on one program and compared. The engine's `layer_norm` number is printed so the law's target is on the record. `softmax_layer_norm_pow all_same=true` is the reading over the two legs both tables answer."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/library_reverse_softmax_layer_norm_pow.cml"
 args = ["${case}", "${backend}"]
@@ -408,3 +408,16 @@ expect_exit = 0
 expect_stdout_contains = ["pool library avg_total=-1.28125", "pool_both_legs all_same=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
+
+[[tests]]
+name = "autodiff.layer_norm_both_legs"
+desc = "`layer_norm` through the engine, the library and a central difference, for each of its three operands, on a 2 x 3 input (two lanes of three) with a loss that weighs every output position differently. The forward rule writes the normalization's jacobian out over the lane with the stated operators (the input read as lanes, each product and difference stating its operands' extents), every one of which has a transposed law; it used to hold a call to `layer_norm_grad` with the tangent among its operands, which has no transpose, and the reverse walk stopped on it. `layer_norm_both_legs all_same=true` is the reading, and the library's bias gradient is printed (the weights summed over the two lanes)."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_layer_norm_both_legs.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["layer_norm library beta=[3.5, 2.0, -1.5]", "layer_norm_both_legs all_same=true"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
