@@ -230,9 +230,23 @@ KindId instanceKind() {
         // at that node. Two nodes' instances are two answers, and an index instance has no union --
         // a place computed by two different indices is not a place with one index.
         .merge = {},
-        // The text the runtime kind prints: the instance's canonical text (`sem::toString`), which
-        // is what two instances are compared by.
-        .print     = [](const NodeInstance &value) { return value.text; },
+        // One line: the instance's canonical text (`sem::toString`, which is what two instances are
+        // compared by) with its lines joined by ';', and `none` for a node whose operator declares
+        // index semantics but whose instance cannot be worked out.
+        .print =
+            [](const NodeInstance &value) {
+                if (!value.instance) {
+                    return std::string("none");
+                }
+                std::string out = value.text;
+                for (char &c : out) {
+                    c = c == '\n' ? ';' : c;
+                }
+                while (!out.empty() && out.back() == ';') {
+                    out.pop_back();
+                }
+                return out;
+            },
         .anchorsIn = {},
         // No portable form, and not because the move is unfinished: the runtime kind stated none
         // either (`core_facts.cpp`: `core.instance` has no encode and decode), so its facts were

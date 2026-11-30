@@ -58,6 +58,17 @@ namespace camel::facts {
 
 namespace {
 
+/// The number a fact that read declarations is stamped with: it moves when a record of the operator
+/// registry is completed and when a declaration is made in the operator table (an instance reads the
+/// declared index semantics, which the table holds), because either may change what was read.
+std::uint64_t declarationEpochNow() {
+    return ops::Registry::instance().epoch() + core::OperatorTable::instance().declarationEpoch();
+}
+
+} // namespace
+
+namespace {
+
 /// The kinds, in registration order, and the key each answers to.
 struct Registry {
     std::shared_mutex mutex;
@@ -875,7 +886,7 @@ Store::find(KindId kind, std::span<const Anchor> anchors, std::uint64_t target, 
     }
     // A fact computed from operator records is stale when a record was completed since: what it
     // asked may have changed while the graph stood still.
-    const bool epoch = !it->reads.declarations() || it->epoch == ops::Registry::instance().epoch();
+    const bool epoch = !it->reads.declarations() || it->epoch == declarationEpochNow();
     const bool onTarget = it->target == target;
     if (current && epoch && onTarget) {
         status = Status::Valid;
@@ -1008,7 +1019,7 @@ Store::obtainValue(KindId kind, std::span<const Anchor> anchors, std::uint64_t t
     Reads reads = log.take();
     // Stored with what it reported reading: the entry's stamp holds it, and the epoch it was
     // computed at is the registry's while those reads name records.
-    const std::uint64_t epoch = reads.declarations() ? ops::Registry::instance().epoch() : 0;
+    const std::uint64_t epoch = reads.declarations() ? declarationEpochNow() : 0;
     const std::uint64_t identity = identityOf(graphs_, *anchors[0].graph);
     if (identity == 0) {
         // An access without an owner has no identity either (facts.h, GraphAccess): this read still

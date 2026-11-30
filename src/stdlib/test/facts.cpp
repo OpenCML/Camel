@@ -19,6 +19,7 @@
 #include "camel/runtime/fact_persist.h"
 #include "camel/runtime/facts.h"
 #include "camel/runtime/reachable.h"
+#include "graph/graph_view.h"
 #include "execute/camel_pass.h"
 
 using camel::passes::test::anchorNode;
@@ -30,6 +31,7 @@ using camel::passes::test::blankNode;
 #include <iostream>
 #include <map>
 #include <ostream>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <unordered_map>
@@ -466,6 +468,72 @@ size_t tally(
         default:
             bump(&Tally::stale);
             break;
+        }
+    }
+    // The four kinds the framework's store answers are read against the same program: the
+    // facts it stored about the objects of the program a seed ran over, asked again at the graph
+    // of that identity the program of `root` holds now. A fact the store keeps for the object it
+    // was computed for is not carried to a re-encoded graph, so a commit that changed or copied a
+    // graph reads as stale here and an unchanged graph object reads as valid.
+    {
+        const std::vector<camel::facts::KindId> moved{
+            camel::facts::shapeKind(),
+            camel::facts::instanceKind(),
+            camel::facts::reorderKind(),
+            camel::facts::permissionsKind()};
+        std::set<camel::facts::Store *> stores;
+        for (auto *graph : collectReachableGraphs(program, root)) {
+            if (camel::facts::Store *s = camel::facts::storeHolding(*graph)) {
+                stores.insert(s);
+            }
+        }
+        for (camel::facts::Store *movedStore : stores) {
+            std::vector<camel::facts::StoredFact> kept;
+            movedStore->forEach([&](const camel::facts::StoredFact &fact) {
+                if (std::ranges::find(moved, fact.kind) != moved.end() && !fact.anchors.empty()) {
+                    kept.push_back(fact);
+                }
+            });
+            for (const camel::facts::StoredFact &fact : kept) {
+                const auto *seen = dynamic_cast<const GCGraph *>(fact.anchors[0].graph);
+                if (seen == nullptr) {
+                    continue;
+                }
+                const auto now = byId.find(seen->id());
+                if (now == byId.end()) {
+                    ++gone;
+                    continue;
+                }
+                GCGraph *graph              = now->second;
+                const std::string graphName = graph->name();
+                const std::string kindName  = camel::facts::kindInfo(fact.kind).key;
+                Tally &t                    = perGraph[graphName];
+                Tally &k                    = perKind[{graphName, kindName}];
+                const camel::facts::Anchor anchor{graph, fact.anchors[0].node};
+                // A node the graph no longer has (a rewrite took it out) is a fact about nothing.
+                const bool present =
+                    fact.anchors[0].node == camel::facts::kWholeGraph ||
+                    graph->view().contains(static_cast<camel::graph::NodeRef>(fact.anchors[0].node));
+                if (!present) {
+                    ++t.stale;
+                    ++k.stale;
+                    continue;
+                }
+                switch (movedStore->probe(fact.kind, anchor)) {
+                case camel::facts::Status::Valid:
+                    ++t.valid;
+                    ++k.valid;
+                    break;
+                case camel::facts::Status::Revalidated:
+                    ++t.revalidated;
+                    ++k.revalidated;
+                    break;
+                default:
+                    ++t.stale;
+                    ++k.stale;
+                    break;
+                }
+            }
         }
     }
     for (const auto &[name, t] : perGraph) {
