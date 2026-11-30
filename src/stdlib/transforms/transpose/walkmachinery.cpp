@@ -980,14 +980,31 @@ bool joinMemberReadOf(
 }
 
 gc_node_ref_t armCotangentOf(
-    WalkContext &,
+    WalkContext &ctx,
     const std::function<std::vector<gc_node_ref_t>(
         uint32_t, const std::vector<ArmSeed> &, const std::vector<gc_node_ref_t> &)> &runSeeded,
     uint32_t oldRegion, gc_node_ref_t armResult, gc_node_ref_t armCotangent,
     const std::vector<gc_node_ref_t> &stops) {
     const std::vector<gc_node_ref_t> back =
         runSeeded(oldRegion, {ArmSeed{armResult, armCotangent}}, stops);
-    return back.empty() ? rt::kInvalidNodeRef : back.front();
+    gc_node_ref_t answered = back.empty() ? rt::kInvalidNodeRef : back.front();
+    // An arm that does not move (it yields a constant) hands nothing back to its stop, and what it
+    // hands back is the zero of the stop's own space: only one arm of a branch runs, and the join
+    // takes whichever arm's answer there is.
+    if (answered == rt::kInvalidNodeRef && !stops.empty() && ctx.function->node(stops.front()) != nullptr) {
+        const camel::core::TangentSpaceAnswer space =
+            camel::core::tangentSpaceOf(ctx.function->node(stops.front())->dataType());
+        if (space.hasSpace()) {
+            // The shape of the zero is the shape of the value the stop is the tangent of, which the
+            // cut carried when the type states none.
+            const gc_node_ref_t shapeFrom =
+                ctx.forwardOf != nullptr && stops.front() < ctx.forwardOf->size()
+                    ? (*ctx.forwardOf)[stops.front()]
+                    : rt::kInvalidNodeRef;
+            answered = zeroOfSpaceOf(*ctx.draft, space.space, shapeFrom);
+        }
+    }
+    return answered;
 }
 
 // What one arm does with the cotangents it meets (see `transpose/walk.h` for the four places a

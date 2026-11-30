@@ -620,7 +620,8 @@ bool buildTransposeMember(
                 const Type *const portType = function->funcType()->normTypeAt(at);
                 if ((camel::core::hasPartialTangent(portType) ||
                      portType->code() == camel::core::type::TypeCode::Struct ||
-                     portType->code() == camel::core::type::TypeCode::Tuple) &&
+                     portType->code() == camel::core::type::TypeCode::Tuple ||
+                     portType->code() == camel::core::type::TypeCode::Array) &&
                     sourcePorts[at] < nodeCount) {
                     forwardOf[sourcePorts[at]] = shapeWitnessOfParameter(at);
                 }
@@ -1899,7 +1900,8 @@ bool buildTransposeMember(
                         noteZero(ref, ref);
                         continue;
                     }
-                    if (!castInputs.empty()) {
+                    // A constant takes no cotangent (an arm that yields a constant yields a copy of it).
+                    if (!castInputs.empty() && !isConstant(castInputs.front())) {
                         deliver(castInputs.front(), local[ref], ref);
                     }
                     continue;
@@ -2828,6 +2830,23 @@ bool buildTransposeMember(
                     stops.push_back(stopPorts.front());
                 } else {
                     stops.push_back(stopPorts.front());
+                }
+                // A branch in the middle of the body is not the answer: the cotangent it hands to the
+                // tangent the arms read is one more contribution to that tangent's own, added to what
+                // the rest of the body hands it. (A branch that is the answer is the whole of it.)
+                if (ref != valueBehindGates(*function, function->exitNodeRef())) {
+                    if (stopPorts.size() != 1) {
+                        refuse(TransposeRefusalCause::ArmTangents);
+                        os << " ports=" << stopPorts.size() << " why=a-branch-inside-the-body-of-a-"
+                              "function-of-several-tangents\n";
+                        return false;
+                    }
+                    const gc_node_ref_t placed = transposeBranchInRegion(ref, ctJoin, stops);
+                    if (placed == rt::kInvalidNodeRef) {
+                        return false;
+                    }
+                    addCotangent(stopPorts.front(), placed);
+                    break;
                 }
                 const gc_node_ref_t join = transposeBranchInRegion(ref, ctJoin, stops);
                 if (join == rt::kInvalidNodeRef) {

@@ -267,6 +267,10 @@ const KNOWN_DIFFERENCES = new Map([
         'test/cases/modules/autodiff/vjp_rule_top_level_with.cml',
         'the engine differentiates the body of a top-level #vjp function; the rule is the reverse of that function (design principles 9.9)',
     ],
+    [
+        'test/cases/modules/autodiff/library_forward_branch_join.cml',
+        "the engine's gradient is zero for a branch that hands the parameter itself on; the library's equals the forward tangent, the central difference and the number worked out by hand (the case's own header says so)",
+    ],
 ])
 
 const rows = new Array(targets.length)

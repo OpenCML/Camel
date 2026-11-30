@@ -3199,6 +3199,7 @@ a45948295113b9b8 ok test/cases/modules/autodiff/jax_names/remat.cml
 4077c83a0e58b19d ok test/cases/modules/autodiff/jax_vmap_tensor.cml
 f947d2ae98d2b901 ok test/cases/modules/autodiff/library_append_both_legs.cml
 b29c2756730c406d ok test/cases/modules/autodiff/library_axis_reduction_flag_omitted.cml
+57062e79467ed240 ok test/cases/modules/autodiff/library_branch_residual.cml
 8981b1289d9cdecf ok test/cases/modules/autodiff/library_captured_var_written.cml
 2ce99c389438c5aa ok test/cases/modules/autodiff/library_captured_vars_three.cml
 4496587ca1f2aa37 ok test/cases/modules/autodiff/library_concat_both_legs.cml

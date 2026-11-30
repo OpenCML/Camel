@@ -14,6 +14,7 @@
 
 #include "camel/runtime/graph.h"
 #include "graph/graph_view.h"
+#include <functional>
 #include "split.h"
 
 #include "jvp.h"
@@ -215,6 +216,38 @@ struct CutMember {
     Type *answer      = nullptr;
 };
 
+/// One arm of a branch, as the cut needs it: the region it lives in, its number in the branch, and
+/// the two nodes that hold its halves of the pair. `value` is what the forward half answers with,
+/// `tangent` what the backward half answers with -- both read off the arm's yield, never guessed.
+struct ArmCut {
+    uint32_t region       = 0;
+    uint32_t index        = 0;
+    gc_node_ref_t value   = rt::kInvalidNodeRef;
+    gc_node_ref_t tangent = rt::kInvalidNodeRef;
+};
+
+/// A branch the cut crosses, read off the lifted graph: its Join and Brch, the condition, its arms,
+/// and for each arm the values the arm's tangent side reads that the arm itself computes (the
+/// fields of that arm's variant of the residual enum), and the values it reads from outside the
+/// arm (ordinary residuals of the function).
+struct BranchPlan {
+    gc_node_ref_t join      = rt::kInvalidNodeRef;
+    gc_node_ref_t brch      = rt::kInvalidNodeRef;
+    gc_node_ref_t condition = rt::kInvalidNodeRef;
+    std::vector<ArmCut> arms;
+    std::vector<std::vector<gc_node_ref_t>> fields;
+    std::vector<gc_node_ref_t> outside;
+    Type *valueType    = nullptr;
+    Type *tangentType  = nullptr;
+    Type *residualType = nullptr;
+};
+
+/// Reads the branch `join` closes: false, with `why`, when it is not a branch of two arms whose
+/// yields are the pair, or when an arm is not a shape the cut reads (a branch inside an arm).
+bool planBranch(
+    const rt::GCGraph *function, const rt::Program *program, gc_node_ref_t join, BranchPlan &plan,
+    std::string &why);
+
 /// One half of the split while it is being built: the member's draft, the source graph it copies
 /// from, and the port this member gives each parameter of the source (`kInvalidNodeRef` where the
 /// half does not take that component -- the forward half does not take tangents, and the backward
@@ -263,6 +296,11 @@ struct Half {
     /// does not exist. The value half answers such a call with the callee's **forward half**, so it
     /// needs that graph's id and its answer type before either is built.
     const std::unordered_map<const rt::GCGraph *, CutMember> *calleeCuts = nullptr;
+    /// How this half builds the branch whose Join it meets: set by the cut that knows the branch's
+    /// plan and the residual enum. Unset, a branch is refused at the node as it always was.
+    std::function<bool(gc_node_ref_t, SplitGraph &)> branchHook;
+    /// The forward half: a branch's Join -> the node that holds the enum the arm that ran made.
+    std::unordered_map<gc_node_ref_t, gc_node_ref_t> branchEnum;
 
     Half(
         rt::GraphDraft &memberDraft, const rt::GCGraph *sourceGraph,
@@ -461,6 +499,19 @@ struct Half {
                 "a node",
                 "the node is not a node of the graph");
         }
+        // The tangent half of a branch's pair: the branch is built by the hook, and the half of the
+        // pair this half keeps is the branch itself (its Join answers the tangent alone).
+        if (tangent && branchHook && node->kind == rt::GCNodeKind::Accs) {
+            const std::optional<MemberRead> read = memberReadOf(*source, ref);
+            const std::span<const gc_node_ref_t> in = source->normInputsOf(ref);
+            if (read.has_value() && read->kind == rt::GCAccsKind::TupleIndex && read->place == 1 &&
+                in.size() == 1 && source->node(in.front()) != nullptr &&
+                source->node(in.front())->kind == rt::GCNodeKind::Join &&
+                copyOf[in.front()] != rt::kInvalidNodeRef) {
+                copyOf[ref] = copyOf[in.front()];
+                return true;
+            }
+        }
         // The effect runs (control, order, sync) are not data: a node that has one stands in a
         // block or on a chain, and copying its values without its place would move a statement.
         // Refused by name, never dropped. The value half is the side that runs the body, so it
@@ -484,6 +535,9 @@ struct Half {
         switch (node->kind) {
         case rt::GCNodeKind::Brch:
         case rt::GCNodeKind::Join:
+            if (branchHook && node->kind == rt::GCNodeKind::Join) {
+                return branchHook(ref, refusal);
+            }
             return refuseAt(
                 refusal,
                 source->view(),
@@ -1134,6 +1188,8 @@ struct Half {
                                                                here->kind == rt::GCNodeKind::Brch ||
                                                                here->kind == rt::GCNodeKind::Join);
                 if (refusedAtNode) {
+                    // A branch with a hook is built whole when the walk comes back to it; its arms
+                    // are not data inputs of anything the walk follows.
                     continue;
                 }
                 std::vector<gc_node_ref_t> reads = halfInputsOf(ref);
