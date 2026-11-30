@@ -1,0 +1,46 @@
+/**
+ * Verifies that a function carrying `#vjp(rule)` is differentiated by its rule **wherever** it is
+ * differentiated: at the top level (`grad(f)`, the position with no call above it) exactly as at a
+ * call site (`grad(use)`, where a call of the function is differentiated).
+ *
+ * `#vjp(rule)` is the function's own local rule -- "hand the reverse pass to this function"
+ * (design principles 9.9) -- and a function has one derivative, so the two positions must answer
+ * the same number. The body is `x * x` (2x = 4.0 at x = 2) and the rule is `3 * dy` (3.0), which
+ * makes the two derivatives tellable apart.
+ *
+ * The top level used to answer 4.0: it differentiated the body and never looked at the rule, so
+ * the same function answered 3.0 where it was called and 4.0 where it was the object of the
+ * transform -- a wrong derivative in the one position that has no caller to notice it.
+ *
+ * The third line is `with_grad` at the top level, which also hands back the value: it is `(4.0,
+ * 3.0)` -- the value the body computes and the gradient the rule gives, on one run of the function.
+ */
+
+import { grad, with_grad } from autodiff
+import { vjp } from prelude
+
+// A deliberately different rule, so the test can tell which derivative was used: 3 * dy.
+func triple_rule(x: float, dy: float) => float {
+    return 3.0 * dy
+}
+
+#vjp(triple_rule)
+with <x: float>
+func square() => float {
+    return x * x
+}
+
+// The same function differentiated through a call: the rule is used here already.
+with <x: float>
+func use_square() => float {
+    return square<x>()
+}
+
+func main() sync {
+    let top  = grad(square)<2.0>()
+    let call = grad(use_square)<2.0>()
+    let (value, both) = with_grad(square)<2.0>()
+    'top_level_rule top={}'->format<top>->println
+    'top_level_rule call={}'->format<call>->println
+    'top_level_rule with_grad value={} grad={}'->format<value, both>->println
+}

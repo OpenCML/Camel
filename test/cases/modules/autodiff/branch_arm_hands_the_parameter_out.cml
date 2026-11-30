@@ -1,0 +1,56 @@
+/**
+ * Verifies that a branch arm which hands a value from outside the arm out whole -- a parameter, in
+ * every shape below -- carries that value's gradient back to it.
+ *
+ * `if c then w else ...` answers `w` itself: the arm reads no operator of its own, so the derivative
+ * of the arm's result with respect to `w` is one. `#vjp` is a value's local rule wherever the value
+ * is read (design principles 9.9), and handing a value out is the identity, so the cotangent of the
+ * arm's result is `w`'s cotangent. The arm used to answer zero: its pullback was built out of the
+ * values the arm's own nodes read, and `w` is read by none of them, so nothing accumulated into it
+ * -- a zero the caller never asked for, which is the wrong-derivative class and not a refusal.
+ *
+ * The four lines are the main case and three same-shape variants: a scalar parameter, both arms
+ * handing out a parameter, and the else arm handing it out. The expected numbers are the same
+ * derivative `d/dw sum(w*w)` the straight-line form answers (`2w`), computed from the value each
+ * line prints beside it.
+ */
+
+import { grad } from autodiff
+import { sum, reshape } from tensor
+
+// The main case: the then arm hands out the parameter `w`, the else arm a computed constant.
+with <w: float[...]>
+func over_then() => float {
+    let t = if w[0] > 0.0 then w else reshape<[2]>([3.0, 4.0])
+    return float(sum(t * t))
+}
+
+// A scalar parameter, handed out by the then arm: `t = k`, so the derivative is `2k`.
+with <k: float>
+func scalar_arm() => float {
+    let t = if k > 0.0 then k else 3.0
+    return t * t
+}
+
+// Both arms hand out a parameter; `a` is the differentiated one (9.9: the first `with` value).
+with <a: float[...], b: float[...]>
+func both_arms() => float {
+    let t = if a[0] > 0.0 then a else b
+    return float(sum(t * t))
+}
+
+// The else arm hands the parameter out, the then arm a computed constant.
+with <w: float[...]>
+func over_else() => float {
+    let t = if w[0] > 0.0 then reshape<[2]>([3.0, 4.0]) else w
+    return float(sum(t * t))
+}
+
+func main() sync {
+    // `2 * [1, 2]`, `2 * 2.0`, `2 * [1, 2]`, `2 * [-1, 2]`.
+    let main   = grad(over_then)<[1.0, 2.0] as float[2]>()
+    let scalar = grad(scalar_arm)<2.0>()
+    let both   = grad(both_arms)<[1.0, 2.0] as float[2], [-5.0, -6.0] as float[2]>()
+    let els    = grad(over_else)<[-1.0, 2.0] as float[2]>()
+    'branch_arm main={} scalar={} both={} else_arm={}'->format<main, scalar, both, els>->println
+}
