@@ -430,3 +430,16 @@ expect_exit = 0
 expect_stdout_contains = ["mixed_parameter engine=95.0 [12.0, 24.0, 36.0] 0 [[0, 0]] library=95.0 [12.0, 24.0, 36.0] 0 [[0, 0]]", "mixed_parameter tuple engine=([8.0, 16.0], 0) library=([8.0, 16.0], 0)"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.nested_model"
+desc = "A model that holds another model, with an integer member, as the weight a gradient is asked of, under the library against the engine: a member read of a member read, the inner model passed on whole, and the whole model passed on to a function that reads it. Each answer is the model's own type with every member's cotangent in its place and the integer member's zero. Value 95.0."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_nested_model.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["nested_model chained engine={ l: { w: [3.0, 4.0] }, depth: 0 } library={ l: { w: [3.0, 4.0] }, depth: 0 }", "nested_model whole engine={ l: { w: [0.9950548, 0.9993293] }, depth: 0 } library={ l: { w: [0.9950548, 0.9993293] }, depth: 0 }"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000

@@ -3282,6 +3282,27 @@ bool liftGraph(
                     discardBranches();
                     return fail(refusal);
                 }
+                // A closure made **in this body** from a value that moves is lifted as `jvp(v)` with
+                // what it captured kept as known values (a member's direction is not one the lift
+                // hands in), so the derivative through the capture would be lost without a word: a
+                // closure whose capture is derived from the differentiated parameter, or is the
+                // parameter, is refused here, at the call, by name. A function the body *received*
+                // (a port), or read out of something, is not this case: nothing here made it.
+                if (mayMove[calleeValue] && (nodeOf(function, calleeValue)->kind == rt::GCNodeKind::Func ||
+                                             nodeOperatorOf(function, calleeValue) == NodeOperator::Fill)) {
+                    refusal.refusedOrigin =
+                        static_cast<camel::source::origin_id_t>(function.nodeOrigin(ref));
+                    refusal.refusedConstruct = "a call of a function made in the body from a value that moves";
+                    refusal.refusedWhy       = std::string(
+                        "the function captures a value derived from the differentiated parameter, and a "
+                        "captured value takes no direction, so the derivative through it would be lost; "
+                        "pass the value to the function as an argument");
+                    os << "REINTERP jvp function=" << name
+                       << " skip=" << refusalCauseName(RefusalCause::Callee) << '\n';
+                    noteRefusal(RefusalReading("jvp", name, RefusalCause::Callee));
+                    discardBranches();
+                    return fail(refusal);
+                }
                 const rt::GCNode *calleeFace = nodeOf(function, calleeValue);
                 auto *calleeType =
                     calleeFace != nullptr

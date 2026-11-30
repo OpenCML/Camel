@@ -2364,7 +2364,16 @@ bool buildTransposeMember(
                 // handed over to the component the slot names -- `t.0.1` gives the second slot of
                 // `t.0`'s cotangent to `t.0`'s own value, which is a tuple written out in the body.
                 const auto nested = memberCotangents.find(ref);
-                if (nested != memberCotangents.end()) {
+                if (nested != memberCotangents.end() && !fillPayloadOf(*function, holder)) {
+                    // The holder is a value the body *received* and read a member of (`m.l` of a
+                    // struct parameter), not one it built: there is no member value to hand the
+                    // sub-slots to, so this member's cotangent is joined from them, here, and
+                    // placed in the holder's slot like any member read whole -- the join the
+                    // parameter's own port makes, one level down.
+                    if (!joinMemberRead(ref, nested->second)) {
+                        return false;
+                    }
+                } else if (nested != memberCotangents.end()) {
                     const auto *held      = function->node(holder);
                     const auto holderFill = fillPayloadOf(*function, holder);
                     if (held == nullptr || !holderFill || member >= holderFill->values.size()) {

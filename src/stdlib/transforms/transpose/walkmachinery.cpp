@@ -421,7 +421,11 @@ bool holdsACotangent(const WalkContext &ctx, gc_node_ref_t ref) {
         return true;
     }
     const Type *type = node->dataType();
-    return type == nullptr || camel::core::tangentSpaceOf(type).hasSpace();
+    // A model with an integer member holds one too: its cotangent is the model with each member's
+    // cotangent in its place (`hasPartialTangent`), so a value of that type is a place a cotangent
+    // can land, not a value with none.
+    return type == nullptr || camel::core::tangentSpaceOf(type).hasSpace() ||
+           camel::core::hasPartialTangent(type);
 }
 
 void noteZeroContribution(WalkContext &ctx, gc_node_ref_t target, gc_node_ref_t from) {

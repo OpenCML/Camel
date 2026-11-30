@@ -599,6 +599,69 @@ residualsOf(const rt::GCGraph &lifted, const rt::Program *program, std::string *
         return residuals;
     }
 
+    // The inputs of a node whose value the half **before** the cut would read: for a call of a
+    // callee that answers the pair, the ordinary arguments that are values (the callee's own type
+    // names them, `valuePortsOf`) and the `with` arguments; for any other call, everything but the
+    // tangent arguments. A tangent argument is made after the cut, from the tangents the second
+    // half is handed, so the walks that say "before the cut" and "after the cut" read the same
+    // list -- a value that only a tangent argument reads is not before the cut, and the forward
+    // half, which copies by value arguments alone, never computes it.
+    const auto valueInputsOf = [&](gc_node_ref_t ref, std::vector<gc_node_ref_t> &onward) -> bool {
+        const GraphId lateCalleeId = lifted.calleeIdOf(ref);
+        const auto *lateCallee     = program != nullptr && rt::isValid(lateCalleeId)
+                                         ? program->graph(lateCalleeId)
+                                         : nullptr;
+        const std::vector<gc_node_ref_t> arguments = dataInputsOf(lifted.view(), ref);
+        const size_t withArguments                 = lifted.withInputsOf(ref).size();
+        const size_t ordinary =
+            arguments.size() > withArguments ? arguments.size() - withArguments : 0;
+        if (answersAPair(lateCallee) || answersAPairByValueAt(lifted.view(), ref)) {
+            // Which of the call's ordinary arguments are values is the callee's
+            // signature's answer, read from its type by the one reader of that law
+            // (`valuePortsOf`): the arguments the second half walks into are those ports,
+            // and the call's `with` arguments come after them. This is the same reading
+            // `Half::halfInputsOf` makes at the call it places, so one callee's value
+            // ports are numbered one way in the cut and in the walk over it. A count is
+            // not a reading here: a signature whose second half is not the first half's
+            // tangent spaces is not a lift, and the walk then stops with a name rather
+            // than halving the list.
+            const camel::core::type::FunctionType *lateType =
+                callValueSignatureOf(lifted.view(), ref);
+            if (lateType == nullptr && lateCallee != nullptr) {
+                lateType = lateCallee->funcType();
+            }
+            const std::vector<size_t> valuePorts = valuePortsOf(lateType);
+            if (valuePorts.empty() && ordinary > 0) {
+                if (why != nullptr) {
+                    *why = "a call the backward half computes after the cut passes " +
+                           std::to_string(ordinary) +
+                           " ordinary arguments, and its callee's type does not state the "
+                           "seam the tangents stand behind: " +
+                           (lateCallee != nullptr ? lateCallee->name()
+                                                  : std::string("a function value"));
+                }
+                return false;
+            }
+            for (size_t port : valuePorts) {
+                if (port < ordinary) {
+                    onward.push_back(arguments[port]);
+                }
+            }
+            for (size_t i = ordinary; i < arguments.size(); ++i) {
+                onward.push_back(arguments[i]);
+            }
+        } else {
+            const uint16_t tangents = lifted.callTangentArgsOf(ref);
+            for (size_t i = 0; i < arguments.size(); ++i) {
+                if (i < ordinary && i < rt::kTangentArgumentBits &&
+                    (tangents & (uint16_t(1) << i)) != 0) {
+                    continue;
+                }
+                onward.push_back(arguments[i]);
+            }
+        }
+        return true;
+    };
     // Which side of the cut every node is on, as the exit says it: what the forward half computes
     // is computed before the cut, what the backward half computes is computed after it.
     const size_t nodeCount = static_cast<size_t>(lifted.nodeCount());
@@ -614,7 +677,17 @@ residualsOf(const rt::GCGraph &lifted, const rt::Program *program, std::string *
         while (!stack.empty()) {
             const gc_node_ref_t ref = stack.back();
             stack.pop_back();
-            for (gc_node_ref_t input : dataInputsOf(lifted.view(), ref)) {
+            // A call the second half cannot be read from is refused where the walk below meets it,
+            // by name; here it only means "everything", which is the wider and safe reading.
+            std::vector<gc_node_ref_t> inputs;
+            const std::string reasonBefore = why != nullptr ? *why : std::string();
+            if (!valueInputsOf(ref, inputs)) {
+                inputs = dataInputsOf(lifted.view(), ref);
+                if (why != nullptr) {
+                    *why = reasonBefore;
+                }
+            }
+            for (gc_node_ref_t input : inputs) {
                 if (input < nodeCount && beforeCut[input] == 0) {
                     beforeCut[input] = 1;
                     stack.push_back(input);
@@ -751,58 +824,8 @@ residualsOf(const rt::GCGraph &lifted, const rt::Program *program, std::string *
                 // then read its own argument out of the closure, and `twice(c + y)` was transposed
                 // as `3*(c+y)` instead of `3*(dc+dy)`.
                 std::vector<gc_node_ref_t> onward;
-                const GraphId lateCalleeId = lifted.calleeIdOf(ref);
-                const auto *lateCallee     = program != nullptr && rt::isValid(lateCalleeId)
-                                                 ? program->graph(lateCalleeId)
-                                                 : nullptr;
-                const std::vector<gc_node_ref_t> arguments = dataInputsOf(lifted.view(), ref);
-                const size_t withArguments                 = lifted.withInputsOf(ref).size();
-                const size_t ordinary =
-                    arguments.size() > withArguments ? arguments.size() - withArguments : 0;
-                if (answersAPair(lateCallee) || answersAPairByValueAt(lifted.view(), ref)) {
-                    // Which of the call's ordinary arguments are values is the callee's
-                    // signature's answer, read from its type by the one reader of that law
-                    // (`valuePortsOf`): the arguments the second half walks into are those ports,
-                    // and the call's `with` arguments come after them. This is the same reading
-                    // `Half::halfInputsOf` makes at the call it places, so one callee's value
-                    // ports are numbered one way in the cut and in the walk over it. A count is
-                    // not a reading here: a signature whose second half is not the first half's
-                    // tangent spaces is not a lift, and the walk then stops with a name rather
-                    // than halving the list.
-                    const camel::core::type::FunctionType *lateType =
-                        callValueSignatureOf(lifted.view(), ref);
-                    if (lateType == nullptr && lateCallee != nullptr) {
-                        lateType = lateCallee->funcType();
-                    }
-                    const std::vector<size_t> valuePorts = valuePortsOf(lateType);
-                    if (valuePorts.empty() && ordinary > 0) {
-                        if (why != nullptr) {
-                            *why = "a call the backward half computes after the cut passes " +
-                                   std::to_string(ordinary) +
-                                   " ordinary arguments, and its callee's type does not state the "
-                                   "seam the tangents stand behind: " +
-                                   (lateCallee != nullptr ? lateCallee->name()
-                                                          : std::string("a function value"));
-                        }
-                        return {};
-                    }
-                    for (size_t port : valuePorts) {
-                        if (port < ordinary) {
-                            onward.push_back(arguments[port]);
-                        }
-                    }
-                    for (size_t i = ordinary; i < arguments.size(); ++i) {
-                        onward.push_back(arguments[i]);
-                    }
-                } else {
-                    const uint16_t tangents = lifted.callTangentArgsOf(ref);
-                    for (size_t i = 0; i < arguments.size(); ++i) {
-                        if (i < ordinary && i < rt::kTangentArgumentBits &&
-                            (tangents & (uint16_t(1) << i)) != 0) {
-                            continue;
-                        }
-                        onward.push_back(arguments[i]);
-                    }
+                if (!valueInputsOf(ref, onward)) {
+                    return {};
                 }
                 for (gc_node_ref_t input : onward) {
                     if (input < nodeCount && visited[input] == 0) {
