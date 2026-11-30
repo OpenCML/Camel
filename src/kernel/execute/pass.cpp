@@ -50,6 +50,10 @@
 
 using namespace camel::core::error;
 using namespace camel::core::context;
+#include "camel/execute/pass/detail/resolve.h"
+
+using ::camel::execute::ResolvedPass;
+
 using camel::runtime::GCGraph;
 
 namespace {
@@ -458,26 +462,6 @@ std::optional<FoundPass> findDescriptor(const context_ptr_t &ctx, const std::str
     return std::nullopt;
 }
 
-struct ResolvedPass {
-    PassFactory factory; // the pass with its parameters bound; null if not usable
-    bool known = false;  // the name is a pass
-    /// A parameter the call wrote wrongly: unknown, written twice, of the wrong type, or a
-    /// required one left out.
-    std::optional<camel::execute::detail::ParamProblem> paramProblem;
-    /// A pass module that does not compile: its first error, as a secondary location.
-    std::optional<std::string> problem;
-    std::optional<DiagLabel> errorLocation;
-    /// A `<module>::<pass>` whose module is there and compiles but provides no such pass: the
-    /// module, the name, what the module does provide, and whether it declares the name without
-    /// exporting it.
-    struct MissingPass {
-        std::string module;
-        std::string function;
-        std::vector<std::string> provided;
-        bool declaresUnexported = false;
-    };
-    std::optional<MissingPass> missingPass;
-};
 
 /// Resolves one specification: the pass name and its `key=value` words. Prints nothing.
 std::optional<camel::execute::detail::ParamProblem>
