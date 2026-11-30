@@ -386,6 +386,40 @@ export function loadSelectionRules() {
     return selectionRulesCache
 }
 
+let everywhereRulesCache = null
+
+/**
+ * The rules that apply to every file of a kind, beside whatever the first matching file rule selects
+ * (`alsoEverywhere` in the selection file): a suffix, the path prefixes and directory names it leaves
+ * out, and the plans it adds. The front-end AST record hashes every `.cml` of the repository, so a `.cml`
+ * changed anywhere reads it, whichever rule or directory the file falls under.
+ */
+export function loadEverywhereRules() {
+    if (everywhereRulesCache) return everywhereRulesCache
+    const doc = JSON.parse(fs.readFileSync(SELECTION_PATH, 'utf8'))
+    everywhereRulesCache = (doc.alsoEverywhere || []).map((rule) => ({
+        suffix: String(rule.suffix || ''),
+        except: (rule.except || []).map((entry) => String(entry).replace(/\\/g, '/')),
+        exceptSegments: (rule.exceptSegments || []).map(String),
+        exceptSegmentPrefix: rule.exceptSegmentPrefix ? String(rule.exceptSegmentPrefix) : null,
+        plans: (rule.plans || []).map((entry) => selectionPlan(entry)).filter((plan) => plan.name),
+    }))
+    return everywhereRulesCache
+}
+
+/** The plans an `alsoEverywhere` rule adds for one changed file (empty when none applies). */
+export function everywherePlans(file) {
+    const names = []
+    for (const rule of loadEverywhereRules()) {
+        if (!rule.suffix || !file.endsWith(rule.suffix)) continue
+        if (rule.except.some((entry) => file === entry || file.startsWith(entry))) continue
+        const segments = file.split('/')
+        if (segments.some((part) => rule.exceptSegments.includes(part) || (rule.exceptSegmentPrefix !== null && part.startsWith(rule.exceptSegmentPrefix)))) continue
+        for (const plan of rule.plans) names.push(plan.name)
+    }
+    return names
+}
+
 /**
  * The plans a set of changed files selects. For each file the directory rule supplies the plan
  * that mirrors its path, and the first matching file rule adds the plans outside that tree that
@@ -683,6 +717,16 @@ export function plansForChanges(files) {
                 // the changed file's own case: the cause keeps the target whole.
                 causes.push({ target: absoluteSelectionTarget(plan.name), kind: 'plan', file })
                 hits.push(`directory rule ${byDirectory.prefix} -> also ${plan.name}`)
+            }
+        }
+        // The rules for every file of a kind (`alsoEverywhere`): a path a file rule excludes keeps its
+        // exclusion here too, as it does for `also`.
+        if (!excluded) {
+            for (const name of everywherePlans(file)) {
+                names.add(name)
+                added = true
+                causes.push({ target: absoluteSelectionTarget(name), kind: 'plan', file })
+                hits.push(`every-file rule -> ${name}`)
             }
         }
         // A file the self rule deliberately excludes (a perf/GC/progen plan) is not a hole: the
