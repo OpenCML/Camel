@@ -63,3 +63,12 @@ Lang 库接过 with_grad 并做好：剩余的库拒绝逐条转正或点名拒�
 **退路 A（待验）**：`fals = :op/not(:op/eq_l(sel_0, sel_0))`——两个都是已在用的算子，只多两个算子节点、**不带调用点、不搬动内层读**；注释须写明"假由 `sel_0` 与自身相等后取反得出，不新增常量节点"。**先验 `:op/eq_l` 的参数类型接不接受 `bool`**（用一个最小程序验，不在图里试）。
 **判据（不变）**：条件区**只决定 `keep` 这个布尔**、不引额外调用点、不把内层读搬到外层之前；`nested_if_recursion.cml` 转正且输出与手算一致；**另加**"真非尾位仍被拒"（`x + run(...)`，贴 `READING_REFUSAL` 原文）与"内层条件若被提前求值会出事"（越界读，或做不到就用可观察的 `var` 计数并写明做不到）两条用例；改过 `.cml` 同笔重录 `ast_hashes`。
 **状态**：树 `lane/autodiff-else-if-chain` 仍在 `e34d40b718`、`status` 0 行、**无半成品**。顺序改为：**先做 (b) `matmul` VJP**（枝 `lane/autodiff-matmul-vjp`），再回来照上面落笔 (a)——离截稿还有 2.5 天，**不搁置**。
+
+## 2026-12-01T08:45+08:00 尖上 4 条新红：二分到 `dm/autodiff-a8`（forward 拒绝面被放宽）
+**读数（同计划 `test/plans/feat/benchmarks/smoke.plan.toml`、`-Tier fast -Jobs 8`、干净树 0 行）**
+ · `a289e38f8e2e`（a8 之前）⇒ **23/23 绿**；`8028efd92856`（`Merge tmp-a8 into integration`）⇒ **19/4**；当前尖 `762df1355d`（含 census2）⇒ **同为 19/4** ⇒ 与 census2 无关；
+ · 4 条逐名：`benchmarks.rq3.refusal_helper_call_in_recursion`、`refusal_loop_output_times_weight`、`refusal_or_in_stop_condition`、`refusal_tuple_state_while_loop`；判词 `expected exit 1, got exit 0` + `output does not contain '"cause":"forward","construct":"a call to a function that answers the pair"'`；
+ · 基线报告里 `rq3` **零命中** ⇒ **确系新红**。
+**原因面**：这 4 条是"forward 求导应当拒绝"的四类构造（递归里的辅助函数调用、循环输出乘权重、`or` 停止条件、while 里的元组状态）。a8（"一个分支的臂读更早分支的切线"）**放宽了拒绝面**：它们现在算出结果（`exit 0`）而不是被拒。
+**处置（默认，已按此执行）**：**不 revert**（那是决策者的枝与今晚主线）；先请他在 a8 上补一笔让这 4 类构造仍被拒绝；**两小时线到 02:40**，到点未补上则回来请授权 `revert -m 1 8028efd928`。**装车继续**，这 4 个名字按"known a8 red"逐名记账放行，其余新红照旧挡下；判定在处置后撤销。
+**判据（写下来）**：**"应当拒绝的构造，被算出结果就是语义放宽过头"**——它不是"测试过期"，不能靠改期望变绿。
