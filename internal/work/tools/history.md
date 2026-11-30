@@ -471,3 +471,13 @@ promotion 102（尖 `e24ae702b8`）整层 `5718 / 5690 / 6 红`：4 条 `benchma
 **两条口径教训（都记下）**：
 1. **取尖上的文件一律 `git cat-file -p origin/integration:<path>`，不读工作树里的同名文件**——工作树会滞后；这条是"`promotion-103` 红表明明在尖上、车道却读到 98/99"的直接原因。
 2. 铁律 24 的免读前提是**树与枝尖逐字节相同**；`mode=merge` 只是凭证，尖动过就得重读。
+## 2026-12-01T03:03:00+08:00 两条换底/生成物操作读数（车道实测，写下来省别人时间）
+
+**① 顶部的 import 行永远取并集，不取某一侧**：一次"取我这侧"的换底把 `opt.cml` 的 `fresh_result` 丢掉，闸当场报 `opt.cml:299:66 Unresolved reference: 'fresh_result'`、连带 50 条红；正确做法是**当尖那一行 + 枝上新增的名字**并集（`…, is_written_slot, declaration_tags, is_constant, …`）。**凡是 import/`use` 行冲突，一律并集**。
+
+**② `-UpdateAstHashes` 的两种口径**：
+- 不加 `-AstOnly` ⇒ **整表重写并按语料顺序重排**（实测 41 行噪声、`2 added and 1 removed`）；
+- 只改动过的行 ⇒ 用 `-AstOnly` 数组，且**必须在本进程里直接调用**（`pwsh -File` 传数组会被拼成一词、引号被拒：`-AstOnly ''src/…'' contains a quote`）；
+- 核法：改完 `.lane` 里那份 record 与当尖的差应正好是**动过的那几行**（例：`opt.cml` 哈希 `dbd7db46… → c26cd1ed…` + 新增行 `7b616f4b…`）。
+
+**③ 我自己的错（记一笔）**：上一轮我给某车道两处 `file:line` 与一个哈希 `210b42cc9` 让它去核"注释里有没有运行痕迹"，那棵树里**根本没有那两处路径与那个哈希**（实际是 `test/passes/test/…`，注释本来就是"说行为"的写法）⇒ **报行号/哈希前先 `git grep` 核一遍**，别把旧会话里的位置当现况。
