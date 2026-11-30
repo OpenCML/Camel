@@ -1,0 +1,9 @@
+// The profile the bytecode machine wrote for `benchmarks/rq1/matrix/hot_only.cml`: what
+// `read_profile` reads out of a real file. `score` ran 10000 bytecodes and `scale` 2, so the
+// threshold of the example (1000) separates them.
+import { executed, read_profile, empty } from hot
+
+func main(path: string) sync {
+    let profile = read_profile(path) !! empty
+    println(executed(profile, 'score'), executed(profile, 'scale'))
+}

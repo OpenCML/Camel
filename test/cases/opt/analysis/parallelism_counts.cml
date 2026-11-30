@@ -1,0 +1,61 @@
+// `analysis::parallelism` over functions whose answer can be counted by hand: the work is the nodes
+// that compute (a constant and a parameter are values), the path is the longest chain of them, and a
+// loop body counts per round only when the graph states the rounds.
+import { parallelism } from analysis
+
+// Two products, one sum: three nodes, two on the longest chain.
+func chain(x: int) => int {
+    let a = x * 3
+    let b = x * 4
+    return a + b
+}
+
+// Three independent products, then two sums one after the other: five nodes, three on the chain.
+func fan_in(x: int, y: int, z: int) => int {
+    return x * 2 + y * 3 + z * 4
+}
+
+// One operator: the work is the path.
+func single(x: int) => int {
+    return x * 2 + 1
+}
+
+// A branch counts both arms as work; the path is the longer arm.
+func branch(x: int) => int {
+    return if x > 0 then x * 2 + 1 else x - 1
+}
+
+// Rounds the graph states: i = 0, 3, 6, 9, so four rounds of the body and four of the condition.
+func counted(x: int) => int {
+    let n = loop i = 0 while i < 10 do i + 3
+    return n * x
+}
+
+// The same count written with <=: i = 1, 4, 7, 10.
+func counted_le(x: int) => int {
+    let n = loop i = 1 while i <= 10 do i + 3
+    return n * x
+}
+
+// A bound the graph does not state: one pass over the body, reported.
+func bounded_by_parameter(n: int) => int {
+    return loop i = 0 while i < n do i + 3
+}
+
+// Two variables: the graph does not say which port of the condition is which variable, so no round
+// count is read, even though the bound is a constant.
+func two_variables(x: int) => int {
+    let r = loop i = 0, s = 0 while i < 10 do (i + 1, s + i * x)
+    return r.1
+}
+
+func main() sync {
+    println(parallelism(chain))
+    println(parallelism(fan_in))
+    println(parallelism(single))
+    println(parallelism(branch))
+    println(parallelism(counted))
+    println(parallelism(counted_le))
+    println(parallelism(bounded_by_parameter))
+    println(parallelism(two_variables))
+}

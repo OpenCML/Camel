@@ -1,0 +1,63 @@
+id = "opt.analysis"
+order = 25
+tier = "fast"
+tags = ["opt", "analysis"]
+desc = "The two library tools of the compiler paper's performance question, both ordinary Camel code over the graph: `analysis::parallelism` counts a function's work and critical path in nodes, and `hot::optimize_hot` runs the optimiser only on the functions a profile calls hot."
+
+# Nothing here reads a clock. The counts are nodes of a graph, the choice of functions is a number in
+# a profile, and the output of the optimised program is the output of the program as written; the
+# timing of the optimised program is a performance reading and is taken elsewhere.
+
+[defaults]
+kind = "behavior"
+args = ["${case}", "${backend}"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000
+
+[[tests]]
+name = "analysis.parallelism"
+desc = "Work and critical path in nodes, by hand: three nodes on a chain of two, five on three (independent products then two sums), a branch counted by both arms with the longer arm on the path, a loop whose stated rounds (four of `i < 10` step 3, four of `i <= 10` from 1) multiply body and condition, and the two loops that state none (a bound that is a parameter, two loop variables), each counted once and reported in `unbounded`."
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+case = "../../../cases/opt/analysis/parallelism_counts.cml"
+expect_exit = 0
+expect_stdout_exact = "{ nodes: 3, path: 2, ratio: 1.5, unbounded: 0 }\n{ nodes: 5, path: 3, ratio: 1.6666666666666667, unbounded: 0 }\n{ nodes: 2, path: 2, ratio: 1.0, unbounded: 0 }\n{ nodes: 6, path: 3, ratio: 2.0, unbounded: 0 }\n{ nodes: 10, path: 10, ratio: 1.0, unbounded: 0 }\n{ nodes: 10, path: 10, ratio: 1.0, unbounded: 0 }\n{ nodes: 3, path: 2, ratio: 1.5, unbounded: 1 }\n{ nodes: 7, path: 5, ratio: 1.4, unbounded: 1 }\n"
+
+[[tests]]
+name = "analysis.hot_functions"
+desc = "Four functions with one body, two profile entries above the threshold (one exactly at it), one below and one not listed: the hot ones go from six nodes to three, the cold ones stay at six, and every function gives the same value as written."
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+case = "../../../cases/opt/analysis/hot_functions.cml"
+expect_exit = 0
+expect_stdout_exact = "busy 6 3 true\nedge 6 3 true\nidle 6 6 true\nunlisted 6 6 true\ntrue false\n5000 0\n0\n"
+
+[[tests]]
+name = "analysis.hot_profile_file"
+desc = "`read_profile` over the file the bytecode machine wrote for the example program: 10000 bytecodes executed in `score`, 2 in `scale`."
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+case = "../../../cases/opt/analysis/hot_profile_file.cml"
+args = ["${case}", "${backend}", "--arg", "path=benchmarks/rq1/matrix/hot_only.profile.json"]
+expect_exit = 0
+expect_stdout_exact = "10000 2\n"
+
+[[tests]]
+name = "analysis.hot_only_example"
+desc = "The example program `benchmarks/rq1/matrix/hot_only.cml` with the recorded profile: its answer is the answer of the same program with an empty profile, where nothing is optimised."
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+case = "../../../../benchmarks/rq1/matrix/hot_only.cml"
+args = ["${case}", "${backend}", "--arg", "profile=benchmarks/rq1/matrix/hot_only.profile.json", "--arg", "n=2000"]
+expect_exit = 0
+expect_stdout_exact = "9990000\n"
+
+[[tests]]
+name = "analysis.hot_only_example_unoptimised"
+desc = "The same program with a profile that does not exist: `read_profile` fails, the profile is empty, no function is hot and the output is the same."
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+case = "../../../../benchmarks/rq1/matrix/hot_only.cml"
+args = ["${case}", "${backend}", "--arg", "profile=none", "--arg", "n=2000"]
+expect_exit = 0
+expect_stdout_exact = "9990000\n"
