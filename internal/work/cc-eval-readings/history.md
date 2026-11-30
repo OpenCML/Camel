@@ -381,3 +381,15 @@ W6 的 16 条 "not attributed" 全部有了结论：前端 0、后端 0、优化
 **W11**：**前提不成立**，本项不做——`graph:inline` **拒绝带捕获闭包**，`inline_call(at)` 变体写不出来；**论文不得引用 W11 数字**。
 **W7（外部参照）**：枝上只加了 `benchmarks/rq1/crosslang/{README.md,manifest.toml}`（+202 行），**manifest 引用的六条 Camel 程序在树里 0 命中**；六个按点名来（Queens/Permute/Sieve/Mandelbrot/NBody/spectral-norm），Storage/Fannkuch 写"未入列+原因"，**manifest 不许引用不存在的文件**，**expected 不自造**。
 **RQ2 覆盖面表**：邻枝 `benchmarks/rq3/capture/` 有 9 文件、4 个样本（reinforce / mingpt generate / odeint / fairseq，各带仓库 URL + 提交号 + 许可证 + 函数名），但**一个 `.cml` 都没有**、`capture_table.py` 自述"does not compare the three systems" ⇒ **走 (甲)**：先移植 2 个样本（`reinforce` 的 episode 循环、`odeint` 的自适应步长——运行时决定长度的循环），比较脚本比 stdout、不比时间，构建机取"至少 2/4"读数。
+## 2026-12-01T04:20+08:00 W7 就位；W11 判词；四项"缺窗口"的读数面
+
+**W7（`find`/`race` 降级）**：落点 `lane/find-race-lowering @ 9913d54682`（1 提交、48 文件 `+850/−47`）；三轮换底零冲突；trace 预检 0 痕迹；`-AsMerge` `total 4857 / pass 4837 / fail 1 / skip 19`；唯一红 `transpose_loop_escape.two_values_of_two_kinds.nvm`，**有控制实验**（尖 `a160d8b60e` 上单跑同一 plan 也红）⇒ `newReds=0`。已进合并队列（第 9 位）。**免读不成立**（`.lane base=9c5839bf52`，现尖 `7ee2fcbae3`）⇒ 合并位换底重读一次。
+
+**W11 判词（原话，同时是论文禁令）**：**"W11 前提不成立（`graph:inline` 拒绝带捕获闭包），本项不做；论文不得引用 W11 数字。"** —— 截稿前核论文数字清单时要查这一条。
+
+**W10 "取不到"的口径**：字面量 10 000 元素只 5 节点；链式 10 004 节点上 `opt::fold` / `opt::cse` 120 s 不返回；`std::cxx::inline` 返回但 Δ0。⇒ **不为它换更小的输入去凑一个数**（那是改判据）。
+
+**"缺窗口"的四项（要的是窗口，不是活）**：**W1**（RQ1 的 Camel 列）、**W2**（E8 `heldGraph` 前后对照）、**W3**（运行时代价 P1 / `fvm:bytecode` / 调用阶段）、**W4**（`prl` 的 `T_S/T_1/T_P`）。
+
+**已出读数**：W8（两路重写逐字段比：3 个程序 IDENTICAL，`svm`/`spectral_norm` 的 `rewrite::extract` 内部错在尖上照旧）、W9（27 模块运行时 vs 声明面，合计 454）。
+**W5/W6 的"收尾合入"没有单一读数**（计划面在 `lane/find-race-lowering`，逐项读数在 `lane/ssa-residue` 的页里）；**W7 进主干后，它才从"在枝上"变"已合入"**。
