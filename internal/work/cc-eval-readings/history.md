@@ -460,3 +460,20 @@ W6 的 16 条 "not attributed" 全部有了结论：前端 0、后端 0、优化
 **新事实更要紧**：同一份草稿里替换之后，`replaced`/`foldable`/`evaluated`/`constant_bytes` **读到旧值**——原则 9.12 写的是"**会话里的事实读的是改过的样子**"，**这是对原则的违背**（不只是 W10 的性能问题）。
 **派一格只读审计**：哪些**现役阶段**在同一草稿里"先改、再按改后样子读、再改"（`inline_rounds`、`dead_values`、规则饱和、`cse`、`fold_rounds`；C++ 侧 `generic.cpp` 同查）。两级：**A 级**＝只是少折一层、语义不变 ⇒ 记缺陷、冻结后修；**B 级**＝据旧值做出错误改写（静默错）⇒ 立刻单独报决策者。
 **其余裁定（同批）**：⑥ W7 外部集合改在**工作站**取（先核出站网络；构建机只做 stdout 一致干跑）；`manifest` 的 `in_collection` **现在加**（只写来源语义、不改口径）；`mandelbrot` cpp 格按工作站编译器版本定，不符就写"工具链版本差"。⑦ W4 三条默认认可（整进程墙钟一口径、opstats 另表；5 次中位/3 次注明/离散 >10% 标注；不报超订），**窗口 04:40–05:10 工作站**。⑧ `cc-readings-repro` 认可（最终 `41cd70503c`）；`job.json` 的 `pushedDevelop` 空要补（与晋级 `--backends all` 同笔：**晋级读数要能自证"后端与发布点"**）。⑨ 开发位补到 6：闭包窄修 / 晋级后端 / `dm/each-syntax` 换底 / refactor 两个纯新增头文件（`isOperRecord`、`shapeOf(ref)`，判据＝前后 `[SUMMARY]` 完全同）/ 草稿可见性审计；`dm/access-atomic` 冻结后换底。
+## 2026-12-01T04:22:00+08:00 草稿可见性审计：**B 级 0 处**，A 级 2 处；W10 那个形状只有 W10 一处
+
+**问题**（`D-1201-053` ⑤）：原则 9.12 写"会话里的事实读的是改过的样子"，而 W10 探针发现同一草稿里替换后 `replaced`/`foldable`/`evaluated`/`constant_bytes` 读到旧值。查现役阶段有没有同样的形状。
+**结论**：
+- **同一草稿"先改再读再改"存在 2 处**：`opt::fold`（`opt.cml:369-373`、`:344-350`）、`opt::inline`（`:567-571`、`:553-555`），都判 **A 级**（少做一步、语义不变）；
+- **W10 那个形状（问一个自己刚替换掉的节点）在现役阶段 0 处** ⇒ "只有 W10 一处"，且是探针自己造的；
+- **C++ 侧读的都是 `transaction.graph()`（同一份活草稿）**：fold `generic.cpp:1468`、cse `:1643`、dce `:1801`、inline `inline/engine.cpp:1150-1255`、规则重写驱动 `writings_driver.cpp:90-200`；**注意 `generic.cpp` 里没有 `deadDraft`/`inlineDraft`**（别按名字找）。
+- **为什么没有 B**：fold 判旧值也判不成"可删/可换"（`n` 自身本轮没被动过）；dce 的 hits 开轮算完且 `last_read_of_a_fault`（`:225-230`）挡住"删掉最后一个读"；inline 旧值只更保守；cse 的 `keep_of` 不变量成立（`same[0]` 先命中自己 ⇒ keep 永不是 hit）。
+**两处附带发现（记缺陷，冻结后修）**：
+1. `opt.cml:529` 的 `len(nodes(g)) + copy_cost(c) <= 4096` 与 `engine.cpp:1170` 的 `overOwner` 同形：**一轮内不重算 ⇒ 可越过 `maxOwnerNodes`**（原则 2.4：单图无容量上限 ⇒ 只是启发式，语义不变）；
+2. `opt.cml:570` 用 `left < remaining` 判"这一轮改没改"，而 `do_expand` 按 `remaining - cost` 记账 ⇒ **`copy_cost == 0` 的合法展开**让 `left == remaining` ⇒ **整轮 `abandoned`、白丢**；改法只有一种（"改过"另记一个布尔）。
+
+## 2026-12-01T04:22:00+08:00 `tangent-arr` 的冲突定法：能力取并、同名者取尖上那版
+
+**冲突**：`src/stdlib/onnx/lowering.cpp` 的 `:tangent/init_arr`/`:tangent/last_arr`，尖上 `Slice`+`squeeze`（`opset 13`）vs 枝上 `Slice`+`Gather -1`（`opset 10`）。
+**证据**：尖上 `:tangent` 四个注册（`init_arr`13/`last_arr`13/`scatter_slice_arr`13/`zeros_arr`9），枝上五个（+**`scatter_add_arr` 16**）；枝上那笔 `8551455e77` 是 **11-30 20:24:57**，尖上 `3fa1af8d88`「lower the two halves an append's reverse reads off the cotangent」是 **21:16:14**、`+97` 行**纯新增** ⇒ 同一对算子的**后来版本**。
+**定法**：`init_arr`/`last_arr` **取尖上那版**（删枝上那版），**保留枝上的 `scatter_add_arr`**（尖上没有，是这枝的真正贡献）；两侧 opset 都不降级；接缝处若 `scatter_add_arr` 复用了旧写法，按尖上写法改写输入来源。**先落前 4 笔，第 5 笔（计划）等落完再加**（`D-1201-052` ④）。
