@@ -67,10 +67,16 @@ namespace camel::parse::ast {
 
 // The build in progress. One definition for the whole builder (builder.cpp), one value per thread:
 // the units that write through them and the unit that opens them must be looking at the same one.
-extern thread_local camel::source::source_context_ptr_t g_sourceContext;
+// They are plain pointers and numbers, set by the BuildScope of visitProgram and put back by it:
+// every node and every origin of a build reads them, so they are plain values and not objects with
+// a constructor or a guard. They keep the default thread-local model: libcamel is also loaded with
+// dlopen (the Python module), and a variable in the initial-exec model needs room in the static
+// thread-local block, which a library loaded that way cannot be given.
+// Where the origins and spans of the tree being built are made; null outside a build.
+extern thread_local camel::source::SourceContext *g_sourceContext;
 extern thread_local camel::source::source_file_id_t g_sourceFileId;
-// Where the nodes of the tree being built are allocated (value.h); empty outside a build.
-extern thread_local std::shared_ptr<NodeArena> g_arena;
+// Where the nodes of the tree being built are allocated (value.h); null outside a build.
+extern thread_local const std::shared_ptr<NodeArena> *g_arena;
 
 inline camel::source::origin_id_t nodeOrigin(const node_ptr_t &node) {
     return node ? node->load()->origin() : camel::source::kInvalidOriginId;
@@ -170,12 +176,12 @@ deriveAstAnchorOrigin(const node_ptr_t &owner, syn::Node context, const std::str
 
 inline camel::source::SemanticPart semanticPart(
     camel::source::SemanticRole role, camel::source::origin_id_t origin, int32_t slot = -1,
-    const std::string &label = "") {
+    std::string label = {}) {
     return camel::source::SemanticPart{
         .role   = role,
         .origin = origin,
         .slot   = slot,
-        .label  = label};
+        .label  = std::move(label)};
 }
 
 inline void registerAstSemanticBundle(
@@ -200,11 +206,11 @@ inline void registerAstSemanticBundle(
 }
 
 template <typename LoadType, typename... Args> node_ptr_t createNodeAs(Args &&...args) {
-    if (g_arena) {
+    if (g_arena != nullptr) {
         std::shared_ptr<Load> load = std::allocate_shared<LoadType>(
-            NodeArenaAllocator<LoadType>(g_arena),
+            NodeArenaAllocator<LoadType>(*g_arena),
             std::forward<Args>(args)...);
-        return std::allocate_shared<Node>(NodeArenaAllocator<Node>(g_arena), std::move(load));
+        return std::allocate_shared<Node>(NodeArenaAllocator<Node>(*g_arena), std::move(load));
     }
     return std::make_shared<Node>(
         std::dynamic_pointer_cast<Load>(std::make_shared<LoadType>(std::forward<Args>(args)...)));

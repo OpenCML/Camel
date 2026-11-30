@@ -592,9 +592,11 @@ ResourcesTestPass::apply(const camel::runtime::Program *program, std::ostream &o
         using camel::core::type::StaticFuncTypeResolver;
         using camel::core::type::Type;
         table.set("semtest:var_op", {.stateOnly = true});
-        table.checkResolver(
-            "semtest:var_op",
-            StaticFuncTypeResolver::create({}, {{Type::Int64(), true}}, Type::Int64()));
+        // The table holds a rule weakly (the context owns it), so each one lives as long as the
+        // checks that read it.
+        const auto varRule =
+            StaticFuncTypeResolver::create({}, {{Type::Int64(), true}}, Type::Int64());
+        table.checkResolver("semtest:var_op", varRule);
         attempt(os, "var_param_written", "semtest:var_op", ResourceSpec{.accesses = {cellWrite}});
         attempt(
             os,
@@ -603,9 +605,9 @@ ResourcesTestPass::apply(const camel::runtime::Program *program, std::ostream &o
             ResourceSpec{
                 .accesses = {operandAccess(ResourceClass::Variable, 0, AccessMode::Read)}});
         table.set("semtest:plain_op", {.stateOnly = true});
-        table.checkResolver(
-            "semtest:plain_op",
-            StaticFuncTypeResolver::create({}, {{Type::Int64(), false}}, Type::Int64()));
+        const auto plainRule =
+            StaticFuncTypeResolver::create({}, {{Type::Int64(), false}}, Type::Int64());
+        table.checkResolver("semtest:plain_op", plainRule);
         attempt(
             os,
             "written_without_var",
@@ -619,9 +621,9 @@ ResourcesTestPass::apply(const camel::runtime::Program *program, std::ostream &o
             ResourceSpec{
                 .accesses = {operandAccess(ResourceClass::Variable, 0, AccessMode::Read)}});
         try {
-            table.checkResolver(
-                "semtest:late_op",
-                StaticFuncTypeResolver::create({}, {{Type::Int64(), true}}, Type::Int64()));
+            const auto lateRule =
+                StaticFuncTypeResolver::create({}, {{Type::Int64(), true}}, Type::Int64());
+            table.checkResolver("semtest:late_op", lateRule);
             os << "RESOURCES late_resolver accepted\n";
         } catch (const std::invalid_argument &e) {
             os << "RESOURCES late_resolver rejected: " << e.what() << "\n";

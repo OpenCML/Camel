@@ -870,15 +870,17 @@ Builder::TagFacts Builder::moduleTagFactsOf(const GCT::node_ptr_t &gct) {
     if (root == nullptr) {
         return {};
     }
+    // A module that carries no tags gives its functions nothing: asked first, because finding
+    // whether the function is a top-level one reads every child of the module.
+    const auto *uses = tree->tagUsesOf(root);
+    if (uses == nullptr) {
+        return {};
+    }
     bool topLevel = false;
     for (size_t i = 0; i < root->size() && !topLevel; ++i) {
         topLevel = root->at(i) == gct;
     }
     if (!topLevel) {
-        return {};
-    }
-    const auto *uses = tree->tagUsesOf(root);
-    if (uses == nullptr) {
         return {};
     }
     return tagFactsOfList(*uses, camel::core::tag::Module);
