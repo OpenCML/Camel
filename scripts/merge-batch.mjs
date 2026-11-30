@@ -605,35 +605,119 @@ function touchedBackends(baseSha) {
 }
 
 /**
- * The red table of the newest promotion that published develop, in the seat's tree, or null when there
- * is none. A promotion that found new reds still writes its table, and that table lists those reds:
- * comparing with it would accept them as known. So a table counts only beside a record of the same
- * promotion number that names the develop sha it pushed.
+ * The red table of the newest promotion that published develop, or null when there is none: the seat's
+ * tree first, then the promotions' records branches -- `record/promotion-<n>-<sha>`, which the merge
+ * seat lands on integration afterwards.
+ *
+ * A promotion commits its records to that branch and pushes it; the tables only reach a reader's tree
+ * once a merge lands them. So between the publish and that landing the newest table is on the branch
+ * and nowhere else, and a reader that looked only at its own tree compared against the table before
+ * last: a red the newest promotion already knew came back as new, and one it had fixed as known. Both
+ * readers of this function (the batch, and a lane's reading standing for a merge) would then hold or
+ * pass a batch on a table that was not the newest one. So both places are read, the newest number wins,
+ * and the answer names where it came from.
+ *
+ * A table counts only beside a record of the same promotion number that names the develop sha it
+ * pushed: a promotion that found new reds still writes its table, and that table lists those reds, so
+ * comparing with it would accept them as known. A number that a records branch names but whose table
+ * cannot be read stops the tool: a table that is there and unreadable is not a table that is not there.
  */
 function newestRedTable() {
-    const dir = path.join(seat, 'internal', 'reports')
-    let names = []
-    try {
-        names = fs.readdirSync(dir)
-    } catch {
-        return null
-    }
-    const published = new Set()
-    for (const name of names) {
-        const record = /^\d{4}-\d{2}-\d{2}-promotion-(\d+)\.record\.json$/.exec(name)
-        if (!record) continue
-        try {
-            const parsed = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8'))
-            if (parsed && typeof parsed.pushed_develop_sha === 'string' && parsed.pushed_develop_sha) published.add(Number(record[1]))
-        } catch {
-            // A record that does not parse publishes nothing.
+    const candidates = []
+    const collect = (names, readText, from) => {
+        const published = new Set()
+        for (const name of names) {
+            const record = /^\d{4}-\d{2}-\d{2}-promotion-(\d+)\.record\.json$/.exec(name)
+            if (!record) continue
+            try {
+                const parsed = JSON.parse(readText(name))
+                if (parsed && typeof parsed.pushed_develop_sha === 'string' && parsed.pushed_develop_sha) published.add(Number(record[1]))
+            } catch {
+                // A record that does not parse publishes nothing.
+            }
+        }
+        for (const name of names) {
+            const found = /^\d{4}-\d{2}-\d{2}-promotion-(\d+)-reds\.tsv$/.exec(name)
+            if (!found || !published.has(Number(found[1]))) continue
+            candidates.push({ n: Number(found[1]), name, from, text: readText(name) })
         }
     }
+
+    const dir = path.join(seat, 'internal', 'reports')
+    try {
+        const names = fs.readdirSync(dir)
+        collect(names, (name) => fs.readFileSync(path.join(dir, name), 'utf8'), 'the seat tree')
+    } catch {
+        // No reports directory: nothing landed here. The records branches may still have one.
+    }
+
+    // The records branches. Only one newer than the newest table in the tree can change the answer, so
+    // their names are read first (cheap) and their trees only when they could win.
+    const prefixes = ['refs/heads/record/', 'refs/remotes/origin/record/']
+    const byNumber = new Map()
+    try {
+        for (const ref of git(['for-each-ref', '--format=%(refname)', ...prefixes]).out.split('\n').filter(Boolean)) {
+            const found = /^refs\/(?:(?:heads\/record)|(?:remotes\/origin\/record))\/(promotion-(\d+)-[^/]+)$/.exec(ref)
+            if (!found) continue
+            const number = Number(found[2])
+            if (!byNumber.has(number)) byNumber.set(number, ref)
+        }
+    } catch {
+        // No records branch is readable: the tree's tables are all there is.
+    }
+    const landed = candidates.reduce((max, one) => Math.max(max, one.n), 0)
+    const unreadable = new Map()
+    const newer = [...byNumber.entries()].filter(([number]) => number > landed).sort((a, b) => a[0] - b[0])
+    for (const [number, ref] of newer) {
+        const shown = `record/${path.posix.basename(ref)}`
+        const listed = git(['ls-tree', '--name-only', '-r', ref, 'internal/reports'], { allowFailure: true })
+        if (listed.code !== 0) {
+            unreadable.set(number, { n: number, shown, why: `reading its tree exited ${listed.code}` })
+            continue
+        }
+        const names = listed.out
+            .split('\n')
+            .map((line) => line.trim().split('\t').pop())
+            .filter(Boolean)
+            .map((file) => path.posix.basename(file))
+        const before = candidates.filter((one) => one.n === number).length
+        try {
+            collect(
+                names,
+                (name) => {
+                    const run = git(['show', `${ref}:internal/reports/${name}`], { allowFailure: true })
+                    if (run.code !== 0) throw new Error(`git show ${ref}:internal/reports/${name} exited ${run.code}`)
+                    return run.out
+                },
+                shown,
+            )
+        } catch (error) {
+            unreadable.set(number, { n: number, shown, why: error.message })
+            continue
+        }
+        // The branch names a promotion and holds no table for it beside a record that names the develop
+        // sha it pushed: the newest comparison is the one it cannot make.
+        if (candidates.filter((one) => one.n === number).length === before) {
+            unreadable.set(number, {
+                n: number,
+                shown,
+                why: `it holds no *-promotion-${number}-reds.tsv beside a *-promotion-${number}.record.json that names the develop sha it pushed`,
+            })
+        }
+    }
+
     let best = null
-    for (const name of names) {
-        const found = /^\d{4}-\d{2}-\d{2}-promotion-(\d+)-reds\.tsv$/.exec(name)
-        if (!found || !published.has(Number(found[1]))) continue
-        if (best === null || Number(found[1]) > best.n) best = { n: Number(found[1]), name, file: path.join(dir, name) }
+    for (const one of candidates) if (best === null || one.n > best.n) best = one
+    // A newer records branch whose table cannot be read: the newest table is that one, and it is not
+    // here. Answering with an older table would be comparing against the wrong one and saying nothing.
+    const missing = [...unreadable.values()].filter((one) => one.n > (best === null ? 0 : best.n)).sort((a, b) => a.n - b.n)
+    if (missing.length > 0) {
+        const which = missing[0]
+        fail(
+            2,
+            `the newest promotion's red table cannot be read: ${which.shown} names promotion ${which.n} and ${which.why}. ` +
+                'Comparing against an older table would call its known reds new (or take them as known); nothing was pushed',
+        )
     }
     return best
 }
@@ -723,7 +807,7 @@ function readTip(args, baseSha, tip) {
 
     const baseline = newestRedTable()
     if (!baseline) fail(2, 'no promotion red table (internal/reports/*-promotion-<n>-reds.tsv) was found to compare with; nothing was pushed')
-    const known = parseRedTable(fs.readFileSync(baseline.file, 'utf8'))
+    const known = parseRedTable(baseline.text)
 
     const plans = whole ? ['test/plans'] : touchedPlans(baseSha)
     const backends = touchedBackends(baseSha)
@@ -762,7 +846,7 @@ function readTip(args, baseSha, tip) {
     const reds = rows.filter((row) => row.red !== false && (row.tier === undefined || row.tier === BASELINE_TIER))
     const { intermittent, newReds } = judgeReds(reds, known)
     process.stdout.write(
-        `merge-batch: ${rows.length} case(s) read, ${reds.length} red, ${newReds.length} not in ${baseline.name}` +
+        `merge-batch: ${rows.length} case(s) read, ${reds.length} red, ${newReds.length} not in ${baseline.name} (from ${baseline.from})` +
             `${intermittent.length > 0 ? `, ${intermittent.length} more declared flaky` : ''}\n`,
     )
     for (const row of intermittent) process.stdout.write(`flaky red  ${row.plan}  ${row.test}  (${row.flaky})\n`)
@@ -825,10 +909,10 @@ function sameTreeReading(args, baseSha, mergedSha, laneSha) {
     }
     const baseline = newestRedTable()
     if (!baseline) fail(2, 'no promotion red table (internal/reports/*-promotion-<n>-reds.tsv) was found to compare with; nothing was pushed')
-    const known = parseRedTable(fs.readFileSync(baseline.file, 'utf8'))
+    const known = parseRedTable(baseline.text)
     const { intermittent, newReds } = judgeReds(record.reds, known)
     process.stdout.write(
-        `merge-batch: the lane's own reading of tree ${laneTree} stands for the merge${addsOnly ? ' (the merge adds only pages and records)' : ''}: ${record.total} case(s), ${record.reds.length} red, ${newReds.length} not in ${baseline.name}; no build and no plan run\n`,
+        `merge-batch: the lane's own reading of tree ${laneTree} stands for the merge${addsOnly ? ' (the merge adds only pages and records)' : ''}: ${record.total} case(s), ${record.reds.length} red, ${newReds.length} not in ${baseline.name} (from ${baseline.from}); no build and no plan run\n`,
     )
     for (const row of intermittent) process.stdout.write(`flaky red  ${row.plan}  ${row.test}  (${row.flaky})\n`)
     for (const one of newReds) process.stdout.write(`new red  ${one.plan}  ${one.case}\n`)
