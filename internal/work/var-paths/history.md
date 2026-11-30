@@ -274,3 +274,23 @@ func main() sync { var p = {a: 1, b: 2}; take(p.a) }
 - **`0x000215` 已被占用**：`CapturedVarHandedToVarParameter`，所以"新造 `0x000215`"这一步取消。
 **⇒ 不新增诊断、不新增代码**。真正的分歧只有一处：`--lowering ssa` **在语义检查之前**就用 `LoweringNotImplemented 0x0300021F`（"does not handle a captured `var` yet"）挡住，后面跟两条 `UnresolvedReference` 噪声。
 **那 26 行归 `ssa`**（`D-1201-030`）：**让 `ssa` 把按值捕获的 `var` 降下来，不改用例绕开**。本事项只剩顶层 `var`（`D-1201-023`）。
+## 2026-12-01T04:40+08:00 闭包读 `Ref` 盒的静默错：根因追到底，判"冻结后修 + 先记缺陷"
+
+**三次落点，前两次都被实验否掉（这也是证据链的一部分）**：
+1. "捕获表 `CaptureSummary` 加一维" ⇒ 撤回：`variables` 只装"持有 cell 的捕获口"，`Ref` 是**值**不是 cell（`builder.h:1596-1606`）；
+2. "`handleKeyOf` 捕获口分支回 origin" ⇒ 实验否掉：加临时日志实测，读（`where=capture`）与写（`where=param`）**拿到同一个 key `Hstate.Ref_i`、`isHandle=1`** ⇒ 这个改法**落地也不会有任何行为变化**。
+3. **真正的根因（成立）**：**顺序边只在同一张图内连**，而闭包体是**另一个图**。
+```
+src/compile/src/gir/builder_resources.cpp:899-900   valueKeys 的设计口径："They are not part of the signature …
+                                                     and only the ordering of the effects on one resource reads them"
+src/compile/src/gir/builder_resources.cpp:1605-1619 footprintOf(graph,id,&valueKeys) → ResourceKeys.keys → sem::commute
+                                                     ⇒ 边只在本图内、用本图的 key 连
+src/compile/src/gir/builder_resources.cpp:693-711   handleAccessKey → walk.valueKeys.push_back(key)（本图内）
+```
+⇒ 闭包体图内的 `value-key` **传不到外层图里那个闭包节点**（`valueKeys` 明确不进签名，外层节点的 footprint 只带 `ambient/captures`）。两张 key 表同名同值、**没有通道** ⇒ "闭包体的读"与"调用方的写"之间没有边 ⇒ 读被排到写之前 ⇒ `nvm/fvm/jit` 印 `1`、`prl` 印 `5`。**这是"两条签名各自对、却没有一条边把两者串起来"的形状。**
+
+**为什么冻结前不修**：修法是"让闭包节点的 footprint 带上体内 handle key"，即**破掉"valueKeys 只在图内"这条设计口径**；一旦跨体，所有闭包/回调节点的排序面都**更保守**（更多边、更多不得重排），正撞"冻结前不许升通用版"的红线，且可能改变调度面。窄版（只渡 handle 类 key）约 10–20 行、动 1–2 个函数，但仍是开这个口子。**判：冻结后修（12-03 20:00 后）+ 先记缺陷**；论文不得把它当已修。
+
+**另两条口径**：
+- `state.cml` 那句"A reference is a handle type（3.3）"**与实现一致**（实测 `sem::isHandleType(Ref<int>) = true`、mangle `state.Ref_i`），**没有设计级缺陷**；标记来源未追到（已否定 `@resource` 标签与 `gct/builder.cpp:1748-1774` 那条路，可信来自 C++ 侧 `OtherType::isResourceHandle`，未证）。
+- 架构页 `docs/design/architecture/*` 里**没有** `valueKeys`/`ResourceKeys`/`footprint` 的记载 ⇒ 没有"这机制将被替换"的证据，但也没被写成"保留"；**冻结后动它之前先补这一句定性**。
