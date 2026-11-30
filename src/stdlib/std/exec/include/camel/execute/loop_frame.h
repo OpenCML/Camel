@@ -181,6 +181,15 @@ CAMEL_ALWAYS_INLINE void bindLoopState(
 /// starts it empty and appends the elements the rounds keep.
 inline void
 startEachValue(camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop) {
+    // The joins whose value is one round's result have no array to start: their value is a `T?`,
+    // whose layout is one slot -- the null slot when nothing has been kept yet, an ordinary
+    // one-slot tuple when something has (`docs/technical/29_nullable_and_fallible_values.md:65-81`).
+    // Nothing is allocated here, and "was anything found?" is a null test, not a length.
+    if (loop.join == camel::runtime::ExecLoop::Join::First ||
+        loop.join == camel::runtime::ExecLoop::Join::Fastest) {
+        frame.set(loop.stateSlot, NullSlot);
+        return;
+    }
     const auto *arrayType = frame.typeAt<camel::core::type::ArrayType>(loop.stateSlot);
     // The number of rounds is the number of elements of the space: the array's length, or -- for a
     // range -- the difference of its two bounds, taken the way the round loop takes it, so no
@@ -221,6 +230,22 @@ startEachValue(camel::core::context::Frame &frame, const camel::runtime::ExecLoo
 /// "按位置保留：留下条件为真的那几轮的结果，保持原来的顺序，对应带 `if` 的推导式").
 inline void joinEachRound(
     camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop, int64_t round) {
+    if (loop.join == camel::runtime::ExecLoop::Join::First ||
+        loop.join == camel::runtime::ExecLoop::Join::Fastest) {
+        // The value is one round's result: the body's value is `T?` already, so a null body value
+        // is a round that kept nothing and the slot is left alone. A non-null one is the value --
+        // it is boxed as the one-slot tuple a `T?` is, in the slot that stands for the value. The
+        // rounds stop after it (`loopEnd` writes the stop, the same one an exhausted space writes).
+        const slot_t result = frame.get<slot_t>(loop.bodyResultSlot);
+        if (result == NullSlot) {
+            return;
+        }
+        const auto *boxType = frame.typeAt<camel::core::type::TupleType>(loop.stateSlot);
+        ::Tuple *boxed      = ::Tuple::create(1, camel::core::mm::autoSpace());
+        boxed->set(0, result, boxType);
+        frame.set(loop.stateSlot, camel::core::rtdata::toSlot(boxed));
+        return;
+    }
     const auto *arrayType = frame.typeAt<camel::core::type::ArrayType>(loop.stateSlot);
     ::Array *value        = frame.get<::Array *>(loop.stateSlot);
 
@@ -430,6 +455,15 @@ inline bool loopEnd(
         // is what says which of the two this round was.
         if (!loop.hasCond || fromSlot<bool>(frame.get<slot_t>(loop.condResultSlot))) {
             detail::joinEachRound(frame, loop, round);
+            // A round that kept a value ends the EACH: the stop is the same one `loopTest` writes
+            // when the space runs out (`roundSlot` = -1), which the exit below reads -- the value is
+            // final there, and so is the count the plan applies at the loop's exit.
+            if ((loop.join == camel::runtime::ExecLoop::Join::First ||
+                 loop.join == camel::runtime::ExecLoop::Join::Fastest) &&
+                frame.get<slot_t>(loop.stateSlot) != NullSlot) {
+                frame.set(loop.roundSlot, toSlot(int64_t{-1}));
+                return loopEnd(frame, loop, roundDone);
+            }
         }
         frame.set(loop.roundSlot, toSlot(round + 1));
         roundDone(loop, static_cast<size_t>(round + 1));

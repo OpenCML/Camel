@@ -1,0 +1,15 @@
+// A fault of the round earlier in program order is the one `race` reports, even when a later round
+// raises first: round 0 burns and then fails, rounds 1 and 2 fail at once.
+func burn(n: int) => int {
+    return loop i = 0 while i < n do i + 1
+}
+
+func slow(kind: string) => int {
+    let b = burn(4000000)
+    return fail(kind, 'the earlier round in program order')
+}
+
+func main() sync {
+    println(race for x in [0, 1, 2] do
+        if x == 0 then slow('First') else fail('Late', 'a later round'))
+}

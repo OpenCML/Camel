@@ -60,6 +60,27 @@ export const CONTEXT_KEYWORDS = [
         evidence: ['if (atWord(0, "view") && peek(1) == TK::Identifier && peek(2) == TK::Assign) {'],
     },
     {
+        word: 'each',
+        group: 'expr',
+        zh: '不定先后的重复的头：`each` 后面紧跟 `for`（`each for x in xs if c do e`，值是各轮的值按下标排成的数组）',
+        en: 'the head of a repetition whose rounds have no order against each other: `each` directly followed by `for` (`each for x in xs if c do e`, whose value is the values of the rounds by position)',
+        evidence: ['if ((atWord(0, "each") || atWord(0, "find") || atWord(0, "race")) && peek(1) == TK::KwFor) {'],
+    },
+    {
+        word: 'find',
+        group: 'expr',
+        zh: '早停的重复的头：`find` 后面紧跟 `for`（`find for x in xs if c do e`，值是下标最小的命中，类型是 `T?`）',
+        en: 'the head of a repetition that stops at the first hit: `find` directly followed by `for` (`find for x in xs if c do e`, whose value is the first hit by index, of type `T?`)',
+        evidence: ['if ((atWord(0, "each") || atWord(0, "find") || atWord(0, "race")) && peek(1) == TK::KwFor) {'],
+    },
+    {
+        word: 'race',
+        group: 'expr',
+        zh: '按完成取首的重复的头：`race` 后面紧跟 `for`（`race for x in xs do e`，值是最先成功完成的一轮，类型是 `T?`）',
+        en: 'the head of a repetition that takes the first round to finish: `race` directly followed by `for` (`race for x in xs do e`, whose value is the first round to finish without a fault, of type `T?`)',
+        evidence: ['if ((atWord(0, "each") || atWord(0, "find") || atWord(0, "race")) && peek(1) == TK::KwFor) {'],
+    },
+    {
         word: 'tag',
         group: 'declaration',
         zh: '标签声明：`tag` 后面跟名字，再跟 `::`、`(`、`=` 或 `on`（`tag leaf on type`、`tag finite = [...]`）',

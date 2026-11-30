@@ -1,0 +1,4 @@
+// Spaces of different lengths are a fault, as for `zip`.
+func main() sync {
+    println(each for x in [1, 2], y in [10] do x + y)
+}

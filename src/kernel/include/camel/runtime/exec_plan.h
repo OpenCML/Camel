@@ -101,6 +101,14 @@ struct ExecLoop {
         /// holds -- the `if` of a comprehension (`[e for x in xs if c]` keeps `e`; `filter` is the
         /// case `e = x`). A round whose condition does not hold runs no body and joins nothing.
         Keep = 2,
+        /// The value is one round's result: the rounds stop at the first round that keeps one. The
+        /// slot is a `T?` -- one slot: the null slot when nothing was kept, an ordinary one-slot
+        /// tuple otherwise (`docs/technical/29_nullable_and_fallible_values.md:65-81`), so reading
+        /// whether a value was found is a null test and no tag or second slot exists.
+        First = 3,
+        /// The same one-round rule for `race`: the first round to finish wins. Which round that is
+        /// belongs to the scheduler; a sequential run's answer is the order its rounds run in.
+        Fastest = 4,
     };
     Join join = Join::Loop;
     /// Where the elements come from (camel::core::LoopIterableForm). `false` (Array): the slot of

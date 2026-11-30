@@ -92,6 +92,11 @@ void ParserImpl::parseExpr() {
     if (atWord(0, "view") && peek(1) == TK::Identifier && peek(2) == TK::Assign) {
         return parseViewExpr();
     }
+    // `each`, `find` and `race` are contextual keywords too: the word opens a repetition only when
+    // `for` follows it, so `find(xs)`, `xs->find<p>` and `each = 5` keep their ordinary readings.
+    if ((atWord(0, "each") || atWord(0, "find") || atWord(0, "race")) && peek(1) == TK::KwFor) {
+        return parseEachExpr();
+    }
     switch (cur_) {
     case TK::KwIf:
         return parseIf();
@@ -1637,6 +1642,64 @@ void ParserImpl::parseLoop() {
         parseBlockExpr();
     }
     close(m, NK::LoopExpr);
+}
+
+/// eachExpr : ('each' | 'find' | 'race') eachFor (',' eachFor)* eachIf? ('do' blockExpr)?
+/// eachFor : 'for'? identDef 'in' logicalOrExpr
+/// eachIf : 'if' logicalOrExpr
+/// A repetition whose rounds have no order against each other (design repetition, `each`, `find`
+/// and `race`). The head reads as `loop`'s does: `for x in xs`, then `if c`, then `do e`. Several
+/// iteration spaces are written `for x in xs, y in ys`: the `for` stands once, and a comma
+/// continues the list only when a name and `in` follow, so the comma of an argument list that
+/// holds the expression is not taken. The body after `do` is read as what follows `then` is; it may
+/// be left out when there is exactly one loop variable, and then the body is that variable (the
+/// check that there is one is this function's: with several the missing `do` is a syntax error).
+/// The word is a contextual keyword (scripts/context-keywords.mjs): it opens the head only when
+/// `for` follows it.
+void ParserImpl::parseEachExpr() {
+    const size_t m = mark();
+    bump(); // 'each' / 'find' / 'race'
+    bool first    = true;
+    size_t spaces = 0;
+    for (;;) {
+        const size_t fm = mark();
+        if (first) {
+            if (!expect(TK::KwFor)) {
+                close(fm, NK::EachFor);
+                return close(m, NK::EachExpr);
+            }
+        }
+        parseIdentDef();
+        if (!panic_ && expect(TK::KwIn)) {
+            parseLogicalOr();
+        }
+        close(fm, NK::EachFor);
+        ++spaces;
+        if (panic_) {
+            return close(m, NK::EachExpr);
+        }
+        first = false;
+        if (cur_ == TK::Comma && peek(1) == TK::Identifier && peek(2) == TK::KwIn) {
+            bump();
+            continue;
+        }
+        break;
+    }
+    if (cur_ == TK::KwIf) {
+        const size_t im = mark();
+        bump();
+        parseLogicalOr();
+        close(im, NK::EachIf);
+    }
+    if (cur_ == TK::KwDo && !panic_) {
+        bump();
+        parseBlockExpr();
+    } else if (spaces > 1 && !panic_) {
+        // Without `do` the value is the loop variable, which names one thing only when there is
+        // one variable.
+        unexpected({e(TK::KwDo)});
+    }
+    close(m, NK::EachExpr);
 }
 
 /// editExpr : 'edit' identDef '=' logicalOrExpr stmtBlock

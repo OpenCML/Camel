@@ -1591,6 +1591,57 @@ Value Builder::visitLoopExpr(cst::LoopExpr context) {
 }
 
 /*
+eachExpr : ('each' | 'find' | 'race') eachFor (',' eachFor)* eachIf? ('do' blockExpr)? ;
+The children of the node are described at EachExprLoad. A body that is not written is the one
+loop variable read as a value, in a block of its own, as the body of `do x` would be.
+*/
+Value Builder::visitEachExpr(cst::EachExpr context) {
+    ENTER("EachExpr");
+    using camel::core::RepetitionForm;
+    const std::string word = context->firstToken().text();
+    const RepetitionForm form =
+        word == "find" ? RepetitionForm::Find
+                       : (word == "race" ? RepetitionForm::Race : RepetitionForm::Each);
+    std::vector<Reference> names;
+    node_ptr_t spaces = createNodeAs<RepeatedLoad>("Data");
+    setNodeTokenRangeByContext(spaces, context);
+    syn::Node lastName;
+    for (const auto clause : context->all<cst::EachFor>()) {
+        lastName = clause->get<cst::IdentDef>();
+        names.emplace_back(lastName->text());
+        *spaces << any2node(visitExpr(clause->expr()));
+    }
+    node_ptr_t eachNode = createNodeAs<EachExprLoad>(form, names);
+    setNodeTokenRangeByContext(eachNode, context);
+    *eachNode << spaces;
+    node_ptr_t condition = createNodeAs<OptionalLoad>("Data");
+    if (const auto clause = context->get<cst::EachIf>()) {
+        setNodeTokenRangeByContext(condition, clause);
+        *condition << any2node(visitExpr(clause->expr()));
+    }
+    *eachNode << condition;
+    if (context->tok(TK::KwDo)) {
+        *eachNode << any2node(visitBlockExpr(context->lastChild().node()));
+    } else {
+        // `do` left out: the value is the loop variable.
+        node_ptr_t value = createNodeAs<RefDataLoad>(names.front());
+        setNodeTokenRangeByContext(value, lastName);
+        node_ptr_t stmt = createNodeAs<ExprStmtLoad>();
+        setNodeTokenRangeByContext(stmt, lastName);
+        node_ptr_t block = createNodeAs<StmtBlockLoad>();
+        setNodeTokenRangeByContext(block, lastName);
+        node_ptr_t stmts = createNodeAs<RepeatedLoad>("Stmt");
+        setNodeTokenRangeByContext(stmts, lastName);
+        *stmt << value;
+        *stmts << stmt;
+        *block << stmts;
+        *eachNode << block;
+    }
+    LEAVE("EachExpr");
+    return eachNode;
+}
+
+/*
 editExpr : 'edit' identDef '=' logicalOrExpr stmtBlock ;
 viewExpr : 'view' identDef '=' logicalOrExpr stmtBlock ;
 The children of the node are described at BlockHeadLoad. The third child is the block the head

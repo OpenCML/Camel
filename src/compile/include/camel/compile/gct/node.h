@@ -67,6 +67,7 @@
 #include "camel/core/data.h"
 #include "camel/core/func.h"
 #include "camel/core/loop_kind.h"
+#include "camel/core/repetition_form.h"
 #include "camel/core/operator_semantics.h"
 #include "camel/core/source/ids.h"
 #include "camel/utils/assert.h"
@@ -300,14 +301,30 @@ class Node {
     /// A COMPREHENSION has the same children in the same order and answers the same five
     /// questions: it is the comprehension as the front end has it (`--comprehension each`), and
     /// the questions it answers are the ones the shape the graph builder picks from it will ask.
+    ///
+    /// The tag holds two things: bit 0 is `keep`, bits 1 and 2 are the written form
+    /// (`core::RepetitionForm`: `each`, `find`, `race` or the bracket comprehension). Only the
+    /// graph builder reads the form, and it is the one place that decides what a form lowers to.
     bool eachKeeps() const {
         checkRepetition();
-        return tag_ != 0;
+        return (tag_ & kEachKeepBit) != 0;
     }
-    /// EACH/COMPREHENSION: the name of the element the rounds are given.
-    const std::string &eachElementName() const {
+    /// EACH/COMPREHENSION: which form the program wrote.
+    camel::core::RepetitionForm eachForm() const {
         checkRepetition();
-        return *payload_.names->items[0];
+        return static_cast<camel::core::RepetitionForm>((tag_ >> kEachFormShift) & 3);
+    }
+    /// EACH/COMPREHENSION: how many loop variables the rounds are given. More than one means the
+    /// space is the tuples of the written spaces, taken by position, and each name is a field of
+    /// the tuple.
+    size_t eachNameCount() const {
+        checkRepetition();
+        return payload_.names->count;
+    }
+    /// EACH/COMPREHENSION: the name of the `i`th element the rounds are given.
+    const std::string &eachElementName(size_t i = 0) const {
+        checkRepetition();
+        return *payload_.names->items[i];
     }
     /// EACH/COMPREHENSION: the children, by role.
     node_ptr_t eachSpace() const {
@@ -599,6 +616,10 @@ class Node {
     };
 
     // The meaning of the kind-specific flags is given with each accessor above.
+    /// The tag of an EACH/COMPREHENSION: bit 0 is `keep`, bits 1 and 2 the written form.
+    static constexpr uint16_t kEachKeepBit   = 1;
+    static constexpr uint16_t kEachFormShift = 1;
+
     static constexpr uint8_t kFlagA    = 1 << 0;
     static constexpr uint8_t kFlagB    = 1 << 1;
     static constexpr uint8_t kFlagC    = 1 << 2;
