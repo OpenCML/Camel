@@ -740,3 +740,17 @@ rebase 可以**没有冲突、没有未合并路径，产物树却是错的**：
 - **时机**：交回前那一步，不提前——压合改 sha，队列里记的 sha 就作废（今天因 sha 漂移已经误判过一次"某 sha 不在枝上"）。
 
 **一句话**：判据是"读者能不能一笔看出这处改动是什么"，不是"笔数是否最小"。
+
+### 18:12 一条方法错误（协调者自查，已报决策者）
+
+推文档批之前，我用 `git diff --name-only origin/integration..docs/notes6` 核"只碰 `internal/`"。**这条命令是两侧比**：它把"尖上新增、文档枝没有"的文件也算进来（`src/compile/...`、`test/cases/...` 全被列了出来），看着像我要推代码——其实那些是尖上已有、这条文档枝缺的。
+
+**正确核法**：先造出待推的那个合并，再比——
+
+```
+git checkout -B tmpdocs origin/integration
+git merge --no-ff docs/notes6
+git diff --name-only origin/integration..tmpdocs      # 这一份才是"将要推上去的东西"
+```
+
+同批的实际结果（`af910d3912..a8550c4465`）：`3 files, 31 insertions, 0 deletions`，全部在 `internal/` 下，`git log af910d3912..a8550c4465 -- src test` 为空。**以后一律用 `tmpdocs` 比，不再用两枝互比。**
