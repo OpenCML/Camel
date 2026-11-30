@@ -101,7 +101,7 @@ class JitCompilePass final : public GraphIRPass {
     static void replaceCalls(
         RuntimeGraphDraftSession &session, GCGraph *graph, const Site *sites, size_t count) {
         const GCGraph &before = *graph;
-        GraphDraft &draft     = session.edit(graph).edit();
+        auto &draft           = session.edit(graph).edit();
         for (size_t i = 0; i < count; ++i) {
             const gc_node_ref_t call = sites[i].call;
             const GCNode *node       = before.node(call);
