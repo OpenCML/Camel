@@ -1,7 +1,7 @@
 # What a `-Plan` target names, printed before anything is sent to the host.
 #
 # `-Plan` takes a plan file or a plan directory, and the two are not the same question: a plan file
-# named as a target runs in full whatever `--tier` says, while a directory is read *at* the layer
+# named as a target is read *at* the layer too, exactly as a directory is
 # (`test/tools/run-tests.mjs#selectTier`). Neither fact was in the run's opening lines, so the first
 # thing a reader saw was the build; the only line that said what was selected came from the runner,
 # after the build, as `[tier] fast: 19 plan file(s), 217 declared test entries, 217 started` -- a
@@ -91,7 +91,7 @@ function Format-CamelPlanTargetLine {
     if ($files.Count -gt 0) {
         $names = ($files | ForEach-Object { $_.Name }) -join ', '
         $count = if ($files.Count -eq 1) { '1 plan file' } else { "$($files.Count) plan files" }
-        $parts += "$count ($names): a plan file named as a target runs in full, whatever -Tier says"
+        $parts += "$count ($names): a plan file named as a target is read at the layer too, as a directory is"
     }
     if ($dirs.Count -gt 0) {
         $names = ($dirs | ForEach-Object { $_.Name }) -join ', '

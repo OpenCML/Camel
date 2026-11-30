@@ -2468,3 +2468,8 @@ a command a plan writes against the checkout, not a test's own program.
 
 `expect_stdout` is the older name of `expect_stdout_exact`; both are supported and compare the
 whole normalized standard output. New tests use `expect_stdout_exact`.
+## 层、后端与自带列表
+
+一个文件的层不高于命令行的层才跑（`fast ⊂ slow ⊂ all`），点名的计划文件也按层读。
+实际跑的后端是条目声明的后端与命令行所选后端的交集；条目没写就取命令行，命令行没写就是 `fvm`。
+被排除的每一条按原因计入 `skip`（`后端未选`、`层未选`），绝不并进 `pass`。

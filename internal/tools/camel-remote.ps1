@@ -214,8 +214,8 @@
 # `gpu/**` is under neither, so the red cases of test/plans/gpu/tiles.plan.toml -- bit-exactness
 # assertions that move with the driver and with whoever else is on the card, plus cases that have
 # been red long enough that nobody remembers them being green -- were read by no gate at all. They
-# ran only when a -Changed directory rule named that plan file and "a plan file named as a target
-# runs in full" skipped the layer, which is why they stayed red. A red nobody reads is not one that
+# ran only when a -Changed directory rule named that plan file, and a plan file named as a target
+# was read at the layer too, so nothing skipped the layer for them. A red nobody reads is not one that
 # was decided; it is one that was never looked at.
 #
 # So the gate reads them, and decides only what is news. `gpu-plans` reuses the `reportOnly` shape of
