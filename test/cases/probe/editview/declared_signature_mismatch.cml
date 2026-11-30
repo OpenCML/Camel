@@ -1,0 +1,35 @@
+// Design `docs/design/graph-editing/README.cn.md` section 8, the signature half: the declaration
+// the commit answers for is not the function the draft holds.
+//
+// The block's type is the one written outside it -- `let g: ((x: int, y: int) => int)!` -- and that
+// type is the declaration the commit answers for. The function the block opens takes one parameter,
+// so the graph the commit publishes is not the declared one, and the commit refuses with the
+// declared-signature diagnostic rather than publishing a function the caller was not told about.
+//
+// Why the block and not a call with no expectation: an `edit` block's declaration with no
+// expectation is the function it opened, so the two agree by construction, and the edit that would
+// make them disagree from inside a block -- a signature write -- has no block head today (design
+// `graph-editing` 8.4; `test/cases/runtime/add_param/one_parameter.cml` pins the refusal that stands
+// in its place). A declaration that differs from what is published therefore needs a position that
+// states one, which is what the annotation here is.
+import { exit } from graph
+
+func subject(x: int) => int {
+    return x + 1
+}
+
+func edited(f: (x: int) => int) => ((x: int, y: int) => int)! {
+    let g: ((x: int, y: int) => int)! = edit d = f {
+        let out = exit(d)
+        out
+    }
+    return g
+}
+
+func main() sync {
+    let g = edited(subject)
+    println(match g {
+        case error e => `[declared-signature] refused: ${e}`
+        case h => `[declared-signature] committed: ${h(1, 2)}`
+    })
+}
