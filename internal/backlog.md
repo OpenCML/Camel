@@ -3576,6 +3576,7 @@ egionToGraph 全无），而 EACH 条件/体是当前图的 inline 区域。四�
 | `check-generated.mjs` 把 4 条 host 类生成物也在本地重生成比较（无构建座位会误红） | 2026-12-01 07:30 | open | 读数：`lane-kinds-oper` 在 `D:\Temp\mbgen-seat` 真批里读到四条 host 项在座位本地跑 0.1–0.3 s；因为 `check-generated` 仍本地重生成。后果：会让人误判"生成物过期"，真因是"座位没有本会话构建"。冻结后改法：host 类走宿主生成、本地只 compare。 |
 | 读数的"数 + 树 sha"规则（`build-info.json` 陈旧、语料数 `4433/4603/4579`、`4572` 之错） | 2026-12-01 07:30 | open | 同一天三次踩同一个坑：`4572` 是 `find \| while read` 继承 stdin 少算 31；`4603` 属于工具枝底 `3f0e2bd2f4`、当尖是 `4579`；页里 `4433` 属于页内 tip `248bcdc728`。另 `out/latest/build-info.json` 是 11-28 旧产物 ⇒ "座位有 `out/latest`" ≠ 有本会话构建。规则：**数 + 树 sha 是一个整体**，页里没写树的数算"未定"；`build-info.json` 不是当天就停。执行：页与论文按冻结树重测后统一改。 |
 | 十处读数的树与定义要逐条补（冻结夜清单） | 2026-12-01 07:30 | doing | `lane-witness` 在清"冻结夜要重跑的每一个论文数"：8 列（数/树/页节/定义/程序/命令/能不能跑/夜里谁跑），页里没写树的标"需补"；交回不入库。 |
+| SSA 第二层：值链跨臂（臂 0 写出的节点被臂 1 读到）⇒ 具名拒绝 | 2026-12-01 07:40 | open | 冻结后第一件。读数（`lane-ssa-residue` 只读摸底，枝 `probe/inplace-append-in-arm @ 5bc1a89d69`）：5 行程序 `var a: int[] = []; if … { a = a->append<1> } else { a = a->append<2> }` 在默认 lowering exit 0/`[1]`、`--lowering ssa` exit 1 并报 `internal error … OPER 6 (:struct/append_arr) runs between BRCH 4 and its JOIN 3 and belongs to two arms, 0 and 1`（`branch_arms.cpp:378-390`）；同族算子还有 `FUNC (calls …)`、`:op/copy`、`:op/access`、`:op/set_index`、`FILL`。收口方案：按"某臂进入值来自另一个臂的写"判，沿用 `LoweringNotImplemented` + 类名 `ArmCrossingValue`（不新开码）；不加条目时 `ssa_lowering` 仍 23/23。 |
 
 ## 冻结后的待办（决策者 `D-1201-063`、`D-1201-062`、`D-1201-061` 定的，按序）
 
