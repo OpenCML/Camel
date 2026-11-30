@@ -56,9 +56,12 @@ namespace camel::transforms {
 /// the cut has to know what the region reads to say which values ride in the tape and which stay
 /// invariants. Staying inside the region is the whole point: a node outside it is computed once,
 /// before the loop, and a node inside it is computed once per round.
+using JoinReader = std::function<bool(gc_node_ref_t, std::vector<gc_node_ref_t> &)>;
+
 void regionClosure(
     const camel::graph::GraphView &graph, uint32_t region, gc_node_ref_t root,
-    std::unordered_set<gc_node_ref_t> &inside, std::vector<gc_node_ref_t> &outside) {
+    std::unordered_set<gc_node_ref_t> &inside, std::vector<gc_node_ref_t> &outside,
+    const JoinReader &joinReader = nullptr) {
     if (root >= graph.nodeSlotCount()) {
         return;
     }
@@ -77,7 +80,11 @@ void regionClosure(
         if (!inside.insert(ref).second) {
             continue;
         }
-        for (gc_node_ref_t input : dataInputsOf(graph, ref)) {
+        // A branch of the round is a leaf: its arms are regions of their own, and what crosses is read
+        // from what the arms read outside themselves, not from the arms.
+        std::vector<gc_node_ref_t> joinInputs;
+        const bool isJoinLeaf = joinReader && graph.regionOf(ref) == region && joinReader(ref, joinInputs);
+        for (gc_node_ref_t input : isJoinLeaf ? joinInputs : dataInputsOf(graph, ref)) {
             // "the graph holds a place here" is `regionOf` answering a region: the face has no
             // separate record-or-not query, and its `regionOf` is the frozen graph's own
             // `nodeRegion` for every place the graph holds (a JOIN and a placeholder included), so
@@ -355,7 +362,9 @@ bool readLoopStates(
 /// Every refusal here names what is missing rather than saying "not supported": a loop that is
 /// lifted but not cut is a reading of its own (`skip=loop ... why=`), and the next cell of the cut
 /// is one of these lines, not a second entry.
-bool readLoopCut(const rt::GCGraph *function, gc_node_ref_t loop, std::ostream &os, LoopCut &cut) {
+bool readLoopCut(
+    const rt::GCGraph *function, const rt::Program *program, gc_node_ref_t loop, std::ostream &os,
+    LoopCut &cut) {
     const camel::graph::GraphView &view = function->view();
     const std::string name              = std::string(view.name());
     const auto refuse                   = [&](std::string_view what) {
@@ -372,6 +381,35 @@ bool readLoopCut(const rt::GCGraph *function, gc_node_ref_t loop, std::ostream &
     if (cut.paired.empty()) {
         return refuse("no state of the loop carries a tangent, so the loop is not lifted");
     }
+    // The ports of the round that carry a tangent: the tangent side of an arm of a branch in the round
+    // reads them, and the closure of the round reads a branch through what its arms read outside
+    // themselves.
+    cut.tangentPorts.clear();
+    cut.branchEnum.clear();
+    for (size_t j : cut.paired) {
+        cut.tangentPorts.insert(cut.states[j].bodyTangent);
+    }
+    if (cut.elementPaired) {
+        cut.tangentPorts.insert(cut.elementTangent);
+    }
+    const auto joinReaderFor = [&](bool tangentSide) -> JoinReader {
+        return [&cut, function, program, tangentSide](
+                   gc_node_ref_t ref, std::vector<gc_node_ref_t> &inputs) -> bool {
+            const rt::GCNode *node = function->node(ref);
+            if (node == nullptr || node->kind != rt::GCNodeKind::Join) {
+                return false;
+            }
+            BranchPlan plan;
+            std::string planWhy;
+            if (!planBranch(function, program, ref, plan, planWhy, &cut.tangentPorts)) {
+                return false;
+            }
+            inputs = branchInputsOf(function, plan, tangentSide && plan.shape != BranchShape::Pure);
+            return true;
+        };
+    };
+    const JoinReader valueReader   = joinReaderFor(false);
+    const JoinReader tangentReader = joinReaderFor(true);
     // The loop is the exit itself only when it carries one state: its value is then the pair the
     // function answers. A loop of several states answers a tuple, and the function reads a member
     // of it through a chain above the loop (`exitValueRoot`).
@@ -402,11 +440,17 @@ bool readLoopCut(const rt::GCGraph *function, gc_node_ref_t loop, std::ostream &
             std::unordered_set<gc_node_ref_t> reached;
             std::vector<gc_node_ref_t> scratch;
             for (gc_node_ref_t collected : cut.collectedTangent) {
-                regionClosure(view, cut.bodyRegion, collected, reached, scratch);
+                regionClosure(view, cut.bodyRegion, collected, reached, scratch, tangentReader);
             }
             for (size_t j : cut.paired) {
                 if (live[j] != 0) {
-                    regionClosure(view, cut.bodyRegion, cut.states[j].nextTangent, reached, scratch);
+                    regionClosure(
+                        view,
+                        cut.bodyRegion,
+                        cut.states[j].nextTangent,
+                        reached,
+                        scratch,
+                        tangentReader);
                 }
             }
             for (size_t j : cut.paired) {
@@ -430,10 +474,10 @@ bool readLoopCut(const rt::GCGraph *function, gc_node_ref_t loop, std::ostream &
     std::unordered_set<gc_node_ref_t> valueInside;
     std::vector<gc_node_ref_t> valueOutside;
     for (const LoopState &state : cut.states) {
-        regionClosure(view, cut.bodyRegion, state.nextValue, valueInside, valueOutside);
+        regionClosure(view, cut.bodyRegion, state.nextValue, valueInside, valueOutside, valueReader);
     }
     for (gc_node_ref_t collected : cut.collectedValue) {
-        regionClosure(view, cut.bodyRegion, collected, valueInside, valueOutside);
+        regionClosure(view, cut.bodyRegion, collected, valueInside, valueOutside, valueReader);
     }
     std::unordered_set<gc_node_ref_t> tangentInside;
     std::vector<gc_node_ref_t> tangentOutside;
@@ -445,11 +489,18 @@ bool readLoopCut(const rt::GCGraph *function, gc_node_ref_t loop, std::ostream &
             cut.bodyRegion,
             cut.states[j].nextTangent,
             tangentInside,
-            tangentOutside);
+            tangentOutside,
+            tangentReader);
     }
     for (gc_node_ref_t collected : cut.collectedTangent) {
         tangentRoots.push_back(collected);
-        regionClosure(view, cut.bodyRegion, collected, tangentInside, tangentOutside);
+        regionClosure(
+            view,
+            cut.bodyRegion,
+            collected,
+            tangentInside,
+            tangentOutside,
+            tangentReader);
     }
     std::unordered_set<gc_node_ref_t> roundValues; // the element and the state values
     if (cut.elementPaired) {
@@ -471,6 +522,11 @@ bool readLoopCut(const rt::GCGraph *function, gc_node_ref_t loop, std::ostream &
     }
     std::vector<gc_node_ref_t> tape;
     for (gc_node_ref_t ref : tangentInside) {
+        if (isPairMemberRead(function, ref)) {
+            // A pair member of a branch is read half by half; the branch it is a member of is what
+            // crosses.
+            continue;
+        }
         if (skipped.contains(ref)) {
             // The state's tangent is not a residual: it is what the backward half's loop carries,
             // and the pair port itself is not a value a round reads -- the round reads its halves.
@@ -533,6 +589,21 @@ bool readLoopCut(const rt::GCGraph *function, gc_node_ref_t loop, std::ostream &
         tape = std::move(kept);
     }
     std::sort(tape.begin(), tape.end());
+    // A branch of the round rides in the tape as the enum the arm that ran made.
+    for (gc_node_ref_t ref : tape) {
+        const rt::GCNode *node = function->node(ref);
+        if (node == nullptr || node->kind != rt::GCNodeKind::Join) {
+            continue;
+        }
+        BranchPlan plan;
+        std::string planWhy;
+        if (!planBranch(function, program, ref, plan, planWhy, &cut.tangentPorts)) {
+            return refuse("a branch of the round is not one the cut can carry: " + planWhy);
+        }
+        if (plan.shape != BranchShape::Pure) {
+            cut.branchEnum[ref] = plan.residualType;
+        }
+    }
     cut.tape = std::move(tape);
     // The parameter a graph port is the *value* of, or `kNotAParameter`. A port at a tangent
     // position is the half's own parameter, not a value anything carries, and a port that is no
@@ -784,18 +855,24 @@ struct LoopTape {
 
 /// The tape of one loop's cut, or nothing after saying why not.
 std::optional<LoopTape> loopTapeOf(const rt::GCGraph *function, const LoopCut &cut, std::ostream &os) {
+    const auto memberTypeOf = [&](gc_node_ref_t ref) -> Type * {
+        if (const auto enumAt = cut.branchEnum.find(ref); enumAt != cut.branchEnum.end()) {
+            return enumAt->second;
+        }
+        const rt::GCNode *node = function->node(ref);
+        return node != nullptr ? const_cast<Type *>(node->dataType()) : nullptr;
+    };
     std::vector<Type *> members;
     members.reserve(cut.tape.size() + 1);
     for (gc_node_ref_t ref : cut.tape) {
-        const rt::GCNode *node = function->node(ref);
-        if (node == nullptr || node->dataType() == nullptr) {
+        if (memberTypeOf(ref) == nullptr) {
             os << "REINTERP split function=" << function->name()
                << " skip=" << refusalCauseName(RefusalCause::Tape)
                << " (a value the backward half reads from a round has no type)\n";
             noteRefusal(RefusalReading("split", function->name(), RefusalCause::Tape));
             return std::nullopt;
         }
-        members.push_back(node->dataType());
+        members.push_back(memberTypeOf(ref));
     }
     LoopTape tape;
     tape.countingOnly = members.empty();
@@ -815,8 +892,8 @@ std::optional<LoopTape> loopTapeOf(const rt::GCGraph *function, const LoopCut &c
 /// of the backward half when the second loop is built. False, after saying why, when one of them is
 /// not a loop the cut can read.
 bool priorLoopsOf(
-    const rt::GCGraph *function, const LoopCut &cut, std::ostream &os, std::vector<LoopCut> &priors,
-    std::string &why) {
+    const rt::GCGraph *function, const rt::Program *program, const LoopCut &cut, std::ostream &os,
+    std::vector<LoopCut> &priors, std::string &why) {
     const camel::graph::GraphView &view = function->view();
     std::unordered_set<gc_node_ref_t> seenNodes;
     std::unordered_set<gc_node_ref_t> seenLoops;
@@ -894,7 +971,7 @@ bool priorLoopsOf(
                 prior.valueProjections.clear();
                 // Read as a loop with the readers of its value known: which states' tangents are read
                 // decides which the backward half carries.
-                if (!readLoopCut(function, ref, os, prior)) {
+                if (!readLoopCut(function, program, ref, os, prior)) {
                     why = prior.refusedWhy;
                     ok = false;
                     return;
@@ -950,7 +1027,7 @@ SplitGraph cutLoopGraph(
     const camel::core::context::context_ptr_t &context, const rt::Program *program,
     rt::GCGraph *function, std::ostream &os, LoopCut &cut) {
     SplitGraph built;
-    if (!readLoopCut(function, cut.loop, os, cut)) {
+    if (!readLoopCut(function, program, cut.loop, os, cut)) {
         built.refusedWhy = cut.refusedWhy;
         return built;
     }
@@ -959,7 +1036,7 @@ SplitGraph cutLoopGraph(
     const size_t tangentCount                        = cut.paired.size();
     // The loops this one reads values from, each cut on its own beside it.
     std::vector<LoopCut> priors;
-    if (!priorLoopsOf(function, cut, os, priors, built.refusedWhy)) {
+    if (!priorLoopsOf(function, program, cut, os, priors, built.refusedWhy)) {
         return built;
     }
     // One invariant is one closure member, whichever loop reads it: the invariants of every loop, in
@@ -1110,6 +1187,11 @@ SplitGraph cutLoopGraph(
         auto &draft = group.transaction(forwardId).edit();
         draft.setFuncType(halves.forward);
         Half forward(draft, function, program, false);
+        std::unordered_set<gc_node_ref_t> roundTangentPorts = cut.tangentPorts;
+        for (const LoopCut &prior : priors) {
+            roundTangentPorts.insert(prior.tangentPorts.begin(), prior.tangentPorts.end());
+        }
+        forward.branchHook = forwardBranchHook(draft, forward, function, program, &roundTangentPorts);
         if (!addWithPorts(forward, function->view())) {
             os << "REINTERP split function=" << function->name()
                << " skip=" << refusalCauseName(RefusalCause::Forward)
@@ -1233,6 +1315,19 @@ SplitGraph cutLoopGraph(
             forward.seed(state.bodyValue, port);
             regionPorts.push_back(port);
         }
+        // A value of the round that is a branch's Join whole (the lift writes the pair a branch
+        // yields as the Join itself) is read from the forward half's Join as its first member: the
+        // forward Join answers (value, enum).
+        const auto roundValueOf = [&](gc_node_ref_t ref, Type *type) -> gc_node_ref_t {
+            const rt::GCNode *face = function->node(ref);
+            if (face != nullptr && face->kind == rt::GCNodeKind::Join &&
+                forward.branchEnum.contains(ref) && !forward.branchPairs.contains(ref)) {
+                const gc_node_ref_t read = draft.addAccsNode(type, 0);
+                draft.setNormInputs(read, std::span<const gc_node_ref_t>(&forward.copyOf[ref], 1));
+                return read;
+            }
+            return forward.copyOf[ref];
+        };
         std::vector<gc_node_ref_t> nextMembers;
         for (const LoopState &state : cut.states) {
             if (!forward.copyHalf(state.nextValue, built)) {
@@ -1240,7 +1335,7 @@ SplitGraph cutLoopGraph(
                 stopForward();
                 return false;
             }
-            nextMembers.push_back(forward.copyOf[state.nextValue]);
+            nextMembers.push_back(roundValueOf(state.nextValue, state.valueType));
         }
         // What each round collects: the value of each collected slot, before the tape's slot.
         for (gc_node_ref_t collected : cut.collectedValue) {
@@ -1257,7 +1352,11 @@ SplitGraph cutLoopGraph(
             tapeMembers.push_back(draft.materializeStaticValue(toSlot<int64_t>(1), Type::Int64()));
         } else {
             for (gc_node_ref_t ref : cut.tape) {
-                tapeMembers.push_back(forward.copyOf[ref]);
+                const auto enumAt = forward.branchEnum.find(ref);
+                tapeMembers.push_back(
+                    cut.branchEnum.contains(ref) && enumAt != forward.branchEnum.end()
+                        ? enumAt->second
+                        : forward.copyOf[ref]);
             }
         }
         const gc_node_ref_t tapeTuple = fillTuple(draft, tapeElementType, tapeMembers);
@@ -1426,6 +1525,20 @@ SplitGraph cutLoopGraph(
         auto &draft = group.transaction(backwardId).edit();
         draft.setFuncType(halves.backward);
         Half backward(draft, function, program, true, &cut.outside, &residualIndexOf);
+        std::unordered_set<gc_node_ref_t> roundTangentPorts = cut.tangentPorts;
+        for (const LoopCut &prior : priors) {
+            roundTangentPorts.insert(prior.tangentPorts.begin(), prior.tangentPorts.end());
+        }
+        backward.branchHook = backwardBranchHook(
+            draft,
+            backward,
+            function,
+            program,
+            &roundTangentPorts,
+            [&backward](gc_node_ref_t join, SplitGraph &) -> gc_node_ref_t {
+                const auto at = backward.branchEnum.find(join);
+                return at != backward.branchEnum.end() ? at->second : rt::kInvalidNodeRef;
+            });
         addResidualCaptures(draft, cuts, backward);
         // Which parameters take a port is read from the half's own type, as in every other cut
         // (`portParametersOf`): a `()` slot is an answer this half gives, a discrete slot is an
@@ -1512,10 +1625,16 @@ SplitGraph cutLoopGraph(
         // The round's residuals, read out of the tape's element by position, and the tangent
         // states.
         for (size_t i = 0; i < cut.tape.size(); ++i) {
-            Type *type               = function->node(cut.tape[i])->dataType();
+            const auto enumAt = cut.branchEnum.find(cut.tape[i]);
+            Type *type = enumAt != cut.branchEnum.end() ? enumAt->second
+                                                         : function->node(cut.tape[i])->dataType();
             const gc_node_ref_t part = draft.addAccsNode(type, static_cast<uint32_t>(i));
             draft.setNormInputs(part, std::span<const gc_node_ref_t>(&tapeElement, 1));
-            backward.seed(cut.tape[i], part);
+            if (enumAt != cut.branchEnum.end()) {
+                backward.branchEnum[cut.tape[i]] = part;
+            } else {
+                backward.seed(cut.tape[i], part);
+            }
         }
         // A paired element: the element's tangent is the tangent array read at the round's own
         // number (`xs[round]`, which is how the transposed loop reads a sequence too), so the

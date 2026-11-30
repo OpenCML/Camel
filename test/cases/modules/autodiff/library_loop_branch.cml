@@ -1,0 +1,26 @@
+/**
+ * A branch in a round of a loop whose rounds the data decides (`while`), differentiated in reverse under the
+ * library against the engine and a central difference. Each round's tape element holds the enum of the arm
+ * that ran, so the backward half's round matches it and takes that arm's tangent; the weight is read in
+ * both arms, so its cotangent leaves the loop through the branch's answer and is summed over the rounds.
+ * The arms taken depend on the round: `s` starts at 1.1 and runs through both arms before it passes 40.
+ *
+ *   f(w, x) = x * (loop s = x while s < 40 do (if s > 2.5 then 1.5 * s * w else s * w + 1))
+ */
+import { grad as engine_grad } from autodiff
+import { grad } from vjp
+
+with <w: float>
+func f(x: float) => float {
+    let r = loop s = x while s < 40.0 do (if s > 2.5 then s * 1.5 * w else s * w + 1.0)
+    return r * x
+}
+
+func main() sync {
+    let h = 0.000001
+    let engine = engine_grad(f)<1.2>(1.1)
+    let library = grad(f)<1.2>(1.1)
+    let fd = (f<1.2 + h>(1.1) - f<1.2 - h>(1.1)) / (2.0 * h)
+    let gap = if fd > library then fd - library else library - fd
+    println(`while_branch engine={} library={} fd_agrees={}`->format<engine, library, gap <= 0.00001 * library>)
+}

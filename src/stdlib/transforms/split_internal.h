@@ -254,6 +254,10 @@ struct BranchPlan {
     Type *tangentType  = nullptr;
     Type *residualType = nullptr;
     BranchShape shape  = BranchShape::Pair;
+    /// The region the branch stands in (the function's body, or a loop's round).
+    uint32_t home = 0;
+    /// The tangent ports of the enclosing loop the arms' tangent side reads.
+    std::vector<gc_node_ref_t> portsRead;
     /// `Mixed`: for each member whether it is a pair, the type of each member in the forward half
     /// (the value's type for a pair), and the tangent types of the pair members in order.
     std::vector<char> pairMember;
@@ -263,9 +267,27 @@ struct BranchPlan {
 
 /// Reads the branch `join` closes: false, with `why`, when it is not a branch of two arms whose
 /// yields are the pair, or when an arm is not a shape the cut reads (a branch inside an arm).
+/// `tangentPorts`: ports that are tangent-side though they are no parameter of the function -- the
+/// tangent ports of a loop's states and element when the branch stands in a loop's round.
 bool planBranch(
     const rt::GCGraph *function, const rt::Program *program, gc_node_ref_t join, BranchPlan &plan,
-    std::string &why);
+    std::string &why, const std::unordered_set<gc_node_ref_t> *tangentPorts = nullptr,
+    bool plain = false);
+
+/// The hooks a half installs to build the branches it meets, so a function's body and a loop's round
+/// build a branch one way. The forward hook builds the branch with the enum of the arm that ran; the
+/// backward hook matches the enum `enumPortOf` answers for the Join.
+struct Half;
+std::function<bool(gc_node_ref_t, SplitGraph &)> forwardBranchHook(
+    rt::GraphDraft &draft, Half &forward, const rt::GCGraph *function, const rt::Program *program,
+    const std::unordered_set<gc_node_ref_t> *tangentPorts = nullptr);
+/// A branch of a graph that is not lifted: its arms yield plain values, and the half copies it whole.
+std::function<bool(gc_node_ref_t, SplitGraph &)> plainBranchHook(
+    rt::GraphDraft &draft, Half &half, const rt::GCGraph *function, const rt::Program *program);
+std::function<bool(gc_node_ref_t, SplitGraph &)> backwardBranchHook(
+    rt::GraphDraft &draft, Half &backward, const rt::GCGraph *function, const rt::Program *program,
+    const std::unordered_set<gc_node_ref_t> *tangentPorts,
+    std::function<gc_node_ref_t(gc_node_ref_t, SplitGraph &)> enumPortOf);
 
 /// One half of the split while it is being built: the member's draft, the source graph it copies
 /// from, and the port this member gives each parameter of the source (`kInvalidNodeRef` where the
@@ -1395,6 +1417,11 @@ struct LoopCut {
     gc_node_ref_t loop = rt::kInvalidNodeRef;
     rt::GCLoopBody body{};
     uint32_t bodyRegion = 0;
+    /// A branch of the round whose enum rides in the tape: its Join -> the enum's type.
+    std::unordered_map<gc_node_ref_t, Type *> branchEnum;
+    /// The ports of this loop that carry a tangent (the states' and the element's): the tangent side
+    /// of an arm of a branch in a round reads them.
+    std::unordered_set<gc_node_ref_t> tangentPorts;
     /// The condition region of a `while` and the node it ends in; 0 and invalid for a `for`.
     uint32_t condRegion      = 0;
     gc_node_ref_t condResult = rt::kInvalidNodeRef;
@@ -1487,7 +1514,20 @@ bool readLoopStates(
 /// Every refusal here names what is missing rather than saying "not supported": a loop that is
 /// lifted but not cut is a reading of its own (`skip=loop ... why=`), and the next cell of the cut
 /// is one of these lines, not a second entry.
-bool readLoopCut(const rt::GCGraph *function, gc_node_ref_t loop, std::ostream &os, LoopCut &cut);
+bool readLoopCut(
+    const rt::GCGraph *function, const rt::Program *program, gc_node_ref_t loop, std::ostream &os,
+    LoopCut &cut);
+
+/// The nodes a branch reads that stand outside its arms, on one side of the cut: for the value side
+/// the condition and what the arms' values and fields read; for the tangent side what the arms'
+/// tangents read (`plan.outside`) and the tangent ports of the loop they read. The closure of a
+/// round stops at a branch and goes on from these, because an arm is a region of its own.
+std::vector<gc_node_ref_t> branchInputsOf(
+    const rt::GCGraph *function, const BranchPlan &plan, bool tangentSide);
+
+/// True for a read of a member of a branch's tuple that is a pair: such a member is read half by half
+/// and never carried itself.
+bool isPairMemberRead(const rt::GCGraph *function, gc_node_ref_t ref);
 
 /// The whole cut of a loop: the forward half runs the primal loop and tapes each round, the
 /// backward half loops over that tape and hands the tangent on.

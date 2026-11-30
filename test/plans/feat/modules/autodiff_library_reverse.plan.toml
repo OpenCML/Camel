@@ -478,13 +478,28 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
-name = "autodiff.refuses_loop_collect"
-desc = "A loop that only appends to a state that starts as `[]` over a range whose bound is computed at run time (`for i in 0 .. n`), under the library: refused by the cut with its reason. Such a loop is built as a machine with a branch in its rounds, and the cut carries no value out of an arm of it."
+name = "autodiff.loop_collect_range"
+desc = "A loop that only appends to a state that starts as `[]` over a range whose bound is computed at run time (`for i in 0 .. n`), differentiated in reverse under the library against the engine and the derivative worked out by hand: `losses[0] + losses[n-1]` of `i * w` has gradient n - 1 (3.0 at n = 4, 5.0 at n = 6), and of `i * w * w` at w = 2 and n = 4 it is 2 (n - 1) w = 12.0. Such a loop is a machine with a branch in each round, so each round's tape element holds the enum of the arm that ran, and the backward half's round matches it."
 kind = "behavior"
-case = "../../../cases/modules/autodiff/library_refuses_loop_collect.cml"
-args = ["${case}", "std::nvm"]
-expect_exit = 1
-expect_stderr_contains = ["split does not build this function", "the rounds of this loop contain a branch"]
+case = "../../../cases/modules/autodiff/library_loop_collect_range.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["range linear engine=3.0 library=3.0", "range linear_n6 engine=5.0 library=5.0", "range quadratic engine=12.0 library=12.0"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.loop_branch"
+desc = "A branch in a round of a `while` loop whose arms both read a weight, differentiated in reverse under the library against the engine and a central difference. The round's tape element holds the enum of the arm that ran, the backward half's round takes that arm's tangent, and the weight's cotangent leaves the loop through the branch's answer (each arm answers it, zero where it did not reach the weight) and is summed over the rounds."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_loop_branch.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["while_branch engine=403.37237952000004 library=403.37237952000004 fd_agrees=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 

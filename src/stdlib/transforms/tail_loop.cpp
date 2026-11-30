@@ -182,6 +182,7 @@ TailLoop tailLoopOf(
     draft.setInsertRegion(condRegion);
     Half condHalf(draft, &function, program, false);
     copyInto(condHalf);
+    condHalf.branchHook = plainBranchHook(draft, condHalf, &function, program);
     std::vector<gc_node_ref_t> condPorts;
     for (size_t k : states) {
         Type *type               = function.funcType()->normTypeAt(k);
@@ -211,6 +212,7 @@ TailLoop tailLoopOf(
     draft.setInsertRegion(bodyRegion);
     Half bodyHalf(draft, &function, program, false);
     copyInto(bodyHalf);
+    bodyHalf.branchHook = plainBranchHook(draft, bodyHalf, &function, program);
     std::vector<gc_node_ref_t> bodyPorts;
     for (size_t k : states) {
         Type *type               = function.funcType()->normTypeAt(k);
@@ -251,6 +253,7 @@ TailLoop tailLoopOf(
     // in.
     Half afterHalf(draft, &function, program, false);
     copyInto(afterHalf);
+    afterHalf.branchHook = plainBranchHook(draft, afterHalf, &function, program);
     for (size_t at = 0; at < states.size(); ++at) {
         gc_node_ref_t ended = loop;
         if (states.size() > 1) {

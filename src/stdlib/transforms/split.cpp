@@ -632,9 +632,10 @@ camel::core::type::EnumType *residualEnumOf(
 
 bool planBranch(
     const rt::GCGraph *function, const rt::Program *program, gc_node_ref_t join, BranchPlan &plan,
-    std::string &why) {
+    std::string &why, const std::unordered_set<gc_node_ref_t> *tangentPorts, bool plain) {
     plan = BranchPlan{};
     plan.join = join;
+    plan.home = function->nodeRegion(join);
     plan.brch = branchNodeOf(function, join);
     if (plan.brch == rt::kInvalidNodeRef) {
         why = "the join names no branch";
@@ -649,7 +650,9 @@ bool planBranch(
         why = "the join has no type";
         return false;
     }
-    if (liftedMemberOf(joinType).value) {
+    if (plain) {
+        plan.shape = BranchShape::Pure;
+    } else if (liftedMemberOf(joinType).value) {
         plan.shape = BranchShape::Pair;
     } else {
         plan.shape = BranchShape::Pure;
@@ -788,11 +791,25 @@ bool planBranch(
         bool side              = false;
         if (node == nullptr || node->kind == rt::GCNodeKind::Data) {
             side = false;
+        } else if (tangentPorts != nullptr && tangentPorts->contains(ref)) {
+            // The tangent a loop's round carries (the half of the state's pair port the lift reads).
+            side = true;
+            if (std::find(plan.portsRead.begin(), plan.portsRead.end(), ref) ==
+                plan.portsRead.end()) {
+                plan.portsRead.push_back(ref);
+            }
         } else if (node->kind == rt::GCNodeKind::Port) {
             const auto at = std::find(ports.begin(), ports.end(), ref);
             side = at != ports.end() &&
                    parameterOfPort(function->funcType(), static_cast<size_t>(at - ports.begin()))
                        .second;
+            if (!side && tangentPorts != nullptr && tangentPorts->contains(ref)) {
+                side = true;
+                if (std::find(plan.portsRead.begin(), plan.portsRead.end(), ref) ==
+                    plan.portsRead.end()) {
+                    plan.portsRead.push_back(ref);
+                }
+            }
         } else if (pairTangentReadOf(*function, program, ref) != rt::kInvalidNodeRef) {
             side = true;
         } else {
@@ -850,7 +867,7 @@ bool planBranch(
             const uint32_t at = function->nodeRegion(ref);
             if (at == arm.region) {
                 fields.push_back(ref);
-            } else if (at == 0) {
+            } else if (at == 0 || at == plan.home) {
                 if (std::find(plan.outside.begin(), plan.outside.end(), ref) ==
                     plan.outside.end()) {
                     plan.outside.push_back(ref);
@@ -1882,6 +1899,8 @@ template <typename Draft>
 bool buildForwardBranch(
     Draft &draft, Half &half, const BranchPlan &plan, SplitGraph &refusal, gc_node_ref_t &joinOut,
     gc_node_ref_t &enumOut) {
+    // The branch stands where the draft is writing: a function's body, or a round of a loop.
+    const uint32_t home = draft.insertRegion();
     if (!half.copyHalf(plan.condition, refusal)) {
         return false;
     }
@@ -1926,7 +1945,7 @@ bool buildForwardBranch(
     rt::BranchScope<Draft> branch(draft);
     for (size_t i = 0; i < plan.arms.size(); ++i) {
         const ArmCut &arm     = plan.arms[i];
-        const uint32_t region = branch.addArm(0);
+        const uint32_t region = branch.addArm(home);
         draft.setInsertRegion(region);
         bool ok = true;
         if (plan.shape == BranchShape::Mixed) {
@@ -1940,12 +1959,12 @@ bool buildForwardBranch(
         }
         if (plan.shape == BranchShape::Pure) {
             if (!ok) {
-                draft.setInsertRegion(0);
+                draft.setInsertRegion(home);
                 branch.discard();
                 return false;
             }
             const gc_node_ref_t yielded = ownedByArm(arm.value, half.copyOf[arm.value]);
-            draft.setInsertRegion(0);
+            draft.setInsertRegion(home);
             draft.setRegionResult(region, yielded);
             branch.setArmResult(region, yielded);
             continue;
@@ -1959,7 +1978,7 @@ bool buildForwardBranch(
             made.push_back(half.copyOf[field]);
         }
         if (!ok) {
-            draft.setInsertRegion(0);
+            draft.setInsertRegion(home);
             branch.discard();
             return false;
         }
@@ -1990,11 +2009,12 @@ bool buildForwardBranch(
         yields.push_back(variant);
         const gc_node_ref_t pair =
             fillTuple(draft, pairType, std::span<const gc_node_ref_t>(yields.data(), yields.size()));
-        draft.setInsertRegion(0);
+        draft.setInsertRegion(home);
         draft.setRegionResult(region, pair);
         branch.setArmResult(region, pair);
     }
     joinOut = branch.finishBranch(pairType, conditionCopy);
+    draft.setInsertRegion(home);
     if (plan.shape == BranchShape::Pure) {
         return true;
     }
@@ -2011,6 +2031,7 @@ template <typename Draft>
 bool buildBackwardBranch(
     Draft &draft, Half &half, const BranchPlan &plan, gc_node_ref_t enumPort, SplitGraph &refusal,
     gc_node_ref_t &joinOut) {
+    const uint32_t home = draft.insertRegion();
     const auto constant = [&draft](int64_t value) {
         return draft.materializeStaticValue(
             camel::core::rtdata::toSlot<int64_t>(value),
@@ -2045,7 +2066,7 @@ bool buildBackwardBranch(
     rt::BranchScope<Draft> branch(draft);
     for (size_t i = 0; i < plan.arms.size(); ++i) {
         const ArmCut &arm     = plan.arms[i];
-        const uint32_t region = branch.addArm(0);
+        const uint32_t region = branch.addArm(home);
         draft.setInsertRegion(region);
         for (size_t k = 0; k < plan.fields[i].size(); ++k) {
             const gc_node_ref_t field = plan.fields[i][k];
@@ -2063,7 +2084,7 @@ bool buildBackwardBranch(
             ok = ok && half.copyHalf(root, refusal);
         }
         if (!ok) {
-            draft.setInsertRegion(0);
+            draft.setInsertRegion(home);
             branch.discard();
             return false;
         }
@@ -2097,12 +2118,180 @@ bool buildBackwardBranch(
                                 plan.tangentType,
                                 std::span<const gc_node_ref_t>(tangents.data(), tangents.size()));
         }
-        draft.setInsertRegion(0);
+        draft.setInsertRegion(home);
         draft.setRegionResult(region, yielded);
         branch.setArmResult(region, yielded);
     }
     joinOut = branch.finishBranch(plan.tangentType, isFirst);
+    draft.setInsertRegion(home);
     return true;
+}
+
+std::vector<gc_node_ref_t> branchInputsOf(
+    const rt::GCGraph *function, const BranchPlan &plan, bool tangentSide) {
+    std::vector<gc_node_ref_t> inputs;
+    const auto add = [&inputs](gc_node_ref_t ref) {
+        if (std::find(inputs.begin(), inputs.end(), ref) == inputs.end()) {
+            inputs.push_back(ref);
+        }
+    };
+    if (tangentSide) {
+        for (gc_node_ref_t ref : plan.outside) {
+            add(ref);
+        }
+        for (gc_node_ref_t ref : plan.portsRead) {
+            add(ref);
+        }
+        return inputs;
+    }
+    add(plan.condition);
+    for (size_t i = 0; i < plan.arms.size(); ++i) {
+        const ArmCut &arm = plan.arms[i];
+        std::vector<gc_node_ref_t> stack;
+        if (plan.shape == BranchShape::Mixed) {
+            for (gc_node_ref_t member : arm.memberValue) {
+                if (member != rt::kInvalidNodeRef) {
+                    stack.push_back(member);
+                }
+            }
+        } else {
+            stack.push_back(arm.value);
+        }
+        if (i < plan.fields.size()) {
+            stack.insert(stack.end(), plan.fields[i].begin(), plan.fields[i].end());
+        }
+        std::unordered_set<gc_node_ref_t> visited;
+        while (!stack.empty()) {
+            const gc_node_ref_t ref = stack.back();
+            stack.pop_back();
+            if (ref >= function->nodeCount() || !visited.insert(ref).second) {
+                continue;
+            }
+            const rt::GCNode *node = function->node(ref);
+            if (node == nullptr || node->kind == rt::GCNodeKind::Data) {
+                continue;
+            }
+            if (function->nodeRegion(ref) != arm.region) {
+                add(ref);
+                continue;
+            }
+            for (gc_node_ref_t input : dataInputsOf(function->view(), ref)) {
+                stack.push_back(input);
+            }
+        }
+    }
+    return inputs;
+}
+
+bool isPairMemberRead(const rt::GCGraph *function, gc_node_ref_t ref) {
+    const std::optional<MemberRead> read = memberReadOf(*function, ref);
+    const std::span<const gc_node_ref_t> in = function->normInputsOf(ref);
+    if (!read.has_value() || read->kind != rt::GCAccsKind::TupleIndex || in.size() != 1) {
+        return false;
+    }
+    const rt::GCNode *join = function->node(in.front());
+    if (join == nullptr || join->kind != rt::GCNodeKind::Join || join->dataType() == nullptr ||
+        join->dataType()->code() != camel::core::type::TypeCode::Tuple ||
+        liftedMemberOf(const_cast<Type *>(join->dataType())).value) {
+        return false;
+    }
+    const auto *tuple = static_cast<const camel::core::type::TupleType *>(join->dataType());
+    return read->place < tuple->size() &&
+           liftedMemberOf(const_cast<Type *>(tuple->typeAt(read->place))).value;
+}
+
+std::function<bool(gc_node_ref_t, SplitGraph &)> forwardBranchHook(
+    rt::GraphDraft &draft, Half &forward, const rt::GCGraph *function, const rt::Program *program,
+    const std::unordered_set<gc_node_ref_t> *tangentPorts) {
+    return [&draft, &forward, function, program, tangentPorts](
+               gc_node_ref_t join, SplitGraph &refusal) -> bool {
+        BranchPlan plan;
+        std::string planWhy;
+        if (!planBranch(function, program, join, plan, planWhy, tangentPorts)) {
+            return refuseAt(refusal, function->view(), join, "a branch", planWhy);
+        }
+        gc_node_ref_t joinOut = rt::kInvalidNodeRef;
+        gc_node_ref_t enumOut = rt::kInvalidNodeRef;
+        if (!buildForwardBranch(draft, forward, plan, refusal, joinOut, enumOut)) {
+            return false;
+        }
+        forward.copyOf[join] = joinOut;
+        if (plan.shape != BranchShape::Pure) {
+            forward.branchEnum[join] = enumOut;
+        }
+        if (plan.shape == BranchShape::Mixed) {
+            std::vector<int> places;
+            std::vector<Type *> values;
+            int next = 0;
+            for (size_t j = 0; j < plan.pairMember.size(); ++j) {
+                places.push_back(plan.pairMember[j] != 0 ? next++ : -1);
+                if (plan.pairMember[j] != 0) {
+                    values.push_back(plan.memberTypes[j]);
+                }
+            }
+            forward.branchPairs[join] = std::move(places);
+            forward.branchKept[join]  = std::move(values);
+        }
+        return true;
+    };
+}
+
+std::function<bool(gc_node_ref_t, SplitGraph &)> plainBranchHook(
+    rt::GraphDraft &draft, Half &half, const rt::GCGraph *function, const rt::Program *program) {
+    return [&draft, &half, function, program](gc_node_ref_t join, SplitGraph &refusal) -> bool {
+        BranchPlan plan;
+        std::string planWhy;
+        if (!planBranch(function, program, join, plan, planWhy, nullptr, true)) {
+            return refuseAt(refusal, function->view(), join, "a branch", planWhy);
+        }
+        gc_node_ref_t joinOut = rt::kInvalidNodeRef;
+        gc_node_ref_t enumOut = rt::kInvalidNodeRef;
+        if (!buildForwardBranch(draft, half, plan, refusal, joinOut, enumOut)) {
+            return false;
+        }
+        half.copyOf[join] = joinOut;
+        return true;
+    };
+}
+
+std::function<bool(gc_node_ref_t, SplitGraph &)> backwardBranchHook(
+    rt::GraphDraft &draft, Half &backward, const rt::GCGraph *function, const rt::Program *program,
+    const std::unordered_set<gc_node_ref_t> *tangentPorts,
+    std::function<gc_node_ref_t(gc_node_ref_t, SplitGraph &)> enumPortOf) {
+    return [&draft, &backward, function, program, tangentPorts, enumPortOf](
+               gc_node_ref_t join, SplitGraph &refusal) -> bool {
+        BranchPlan plan;
+        std::string planWhy;
+        if (!planBranch(function, program, join, plan, planWhy, tangentPorts)) {
+            return refuseAt(refusal, function->view(), join, "a branch", planWhy);
+        }
+        const gc_node_ref_t enumPort = enumPortOf(join, refusal);
+        if (enumPort == rt::kInvalidNodeRef) {
+            return refusal.refusedWhy.empty()
+                       ? refuseAt(
+                             refusal,
+                             function->view(),
+                             join,
+                             "a branch",
+                             "the cut carries no enum for this branch")
+                       : false;
+        }
+        gc_node_ref_t joinOut = rt::kInvalidNodeRef;
+        if (!buildBackwardBranch(draft, backward, plan, enumPort, refusal, joinOut)) {
+            return false;
+        }
+        backward.copyOf[join] = joinOut;
+        if (plan.shape == BranchShape::Mixed) {
+            std::vector<int> places;
+            int next = 0;
+            for (char pair : plan.pairMember) {
+                places.push_back(pair != 0 ? next++ : -1);
+            }
+            backward.branchPairs[join] = std::move(places);
+            backward.branchKept[join]  = plan.pairTangentTypes;
+        }
+        return true;
+    };
 }
 
 /// The whole cut of a branch: both halves, each with its own branch, the condition crossing as a
@@ -3190,36 +3379,7 @@ SplitGraph buildSplitGraph(
         auto &draft = group.transaction(forwardId).edit();
         draft.setFuncType(halves.forward);
         Half forward(draft, function, program, false, nullptr, nullptr, &calleeCuts);
-        forward.branchHook = [&](gc_node_ref_t join, SplitGraph &refusal) -> bool {
-            BranchPlan plan;
-            std::string planWhy;
-            if (!planBranch(function, program, join, plan, planWhy)) {
-                return refuseAt(refusal, function->view(), join, "a branch", planWhy);
-            }
-            gc_node_ref_t joinOut = rt::kInvalidNodeRef;
-            gc_node_ref_t enumOut = rt::kInvalidNodeRef;
-            if (!buildForwardBranch(draft, forward, plan, refusal, joinOut, enumOut)) {
-                return false;
-            }
-            forward.copyOf[join] = joinOut;
-            if (plan.shape != BranchShape::Pure) {
-                forward.branchEnum[join] = enumOut;
-            }
-            if (plan.shape == BranchShape::Mixed) {
-                std::vector<int> places;
-                std::vector<Type *> values;
-                int next = 0;
-                for (size_t j = 0; j < plan.pairMember.size(); ++j) {
-                    places.push_back(plan.pairMember[j] != 0 ? next++ : -1);
-                    if (plan.pairMember[j] != 0) {
-                        values.push_back(plan.memberTypes[j]);
-                    }
-                }
-                forward.branchPairs[join] = std::move(places);
-                forward.branchKept[join]  = std::move(values);
-            }
-            return true;
-        };
+        forward.branchHook = forwardBranchHook(draft, forward, function, program);
         if (function != nullptr && !addWithPorts(forward, function->view())) {
             os << "REINTERP split function=" << function->name()
                << " skip=" << refusalCauseName(RefusalCause::Forward)
@@ -3558,39 +3718,19 @@ SplitGraph buildSplitGraph(
         Half backward(draft, function, program, true, &graphResiduals, &residualIndexOf);
         addResidualCaptures(draft, graphResiduals, backward);
         if (!branchResidualAt.empty()) {
-            backward.branchHook = [&](gc_node_ref_t join, SplitGraph &refusal) -> bool {
-                BranchPlan plan;
-                std::string planWhy;
-                const auto at = branchResidualAt.find(join);
-                if (!planBranch(function, program, join, plan, planWhy) ||
-                    at == branchResidualAt.end()) {
-                    return refuseAt(
-                        refusal,
-                        function->view(),
-                        join,
-                        "a branch",
-                        planWhy.empty() ? "the cut carries no enum for this branch" : planWhy);
-                }
-                const gc_node_ref_t enumPort = backward.projectResidual(at->second, refusal);
-                if (enumPort == rt::kInvalidNodeRef) {
-                    return false;
-                }
-                gc_node_ref_t joinOut = rt::kInvalidNodeRef;
-                if (!buildBackwardBranch(draft, backward, plan, enumPort, refusal, joinOut)) {
-                    return false;
-                }
-                backward.copyOf[join] = joinOut;
-                if (plan.shape == BranchShape::Mixed) {
-                    std::vector<int> places;
-                    int next = 0;
-                    for (char pair : plan.pairMember) {
-                        places.push_back(pair != 0 ? next++ : -1);
+            backward.branchHook = backwardBranchHook(
+                draft,
+                backward,
+                function,
+                program,
+                nullptr,
+                [&](gc_node_ref_t join, SplitGraph &refusal) -> gc_node_ref_t {
+                    const auto at = branchResidualAt.find(join);
+                    if (at == branchResidualAt.end()) {
+                        return rt::kInvalidNodeRef;
                     }
-                    backward.branchPairs[join] = std::move(places);
-                    backward.branchKept[join]  = plan.pairTangentTypes;
-                }
-                return true;
-            };
+                    return backward.projectResidual(at->second, refusal);
+                });
         }
         // The tangent ports: every ordinary port that is not a value port (`valuePortsOf`) and
         // whose type is a tangent space. A `()` slot is an answer this half gives, never an
