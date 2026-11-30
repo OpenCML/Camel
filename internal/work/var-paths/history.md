@@ -313,3 +313,4 @@ src/compile/src/gir/builder_resources.cpp:693-711   handleAccessKey → walk.val
 **裁定**：03:21 那次"nvm/jit/prl 三绿"**正式作废**，不得作为"效应面已修对"的证据；论文这一格**不写已修**。
 **窄版下一步（我批的）**：`capture` 分支把 **capture port 换成它的 cell 的 key**（`captures_`/`summary.variables` 拿到 cell 节点、`handleKeyOf` 一 key 一盒子），让 access 记进 `walk.valueKeys` 而不是 `return false`；**不碰调度器、不碰 `valueKeys` 结构**；**映射拿不到必须 fail-closed**（往"可能有读、必须排序"方向），不许退回"什么都不声明"。
 **判据**：该用例 **4 路 × 每路 3 次 = 12 次全部 `5\n5\n`**；同一二进制上修复前 3 次 `5\n1`、修复后 3 次 `5\n5`；`effects_syntax` 全绿；整层 `-AsMerge`；**任一路 3 次不一致即停报**。
+> **时间戳更正（2026-12-01 03:38 记）**：本页 2026-12-01 有若干条记录的时间戳写成了  4:22– 5:35，**实际发生在 03:2x–03:3x**（我读错了时钟，多写了一到两个小时）。条目内容与读数不受影响；以 git log 的时间为准。

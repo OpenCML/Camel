@@ -533,3 +533,4 @@ node scripts/diagnostics-catalog.mjs --check --root <树>                    →
 **成因**：上游 `689d7e6fec` 注册两条 `RuntimeDiag`（`DeclaredSignatureMismatch`、`DeclaredEffectExceeded`，45→47）、改了 `docs/diagnostics.md`，**但没重生成 `docs/reference/camel-for-ai-diagnostics.md`**。
 **关键判断**：第三页**必须与另两页一起修**——只修两页时，再跑一次 `--write` 必然又写第三页 ⇒ **幂等判据不可能成立**，交付的是一个"跑两次还脏"的状态。
 **另一处口径更正**：`dm/each-syntax` 上的 `dee488e0b6` 是"本枝新增 1 条 + 上游 2 条"，不是"本枝新增的那条"。
+> **时间戳更正（2026-12-01 03:38 记）**：本页 2026-12-01 有若干条记录的时间戳写成了  4:22– 5:35，**实际发生在 03:2x–03:3x**（我读错了时钟，多写了一到两个小时）。条目内容与读数不受影响；以 git log 的时间为准。
