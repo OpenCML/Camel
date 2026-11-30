@@ -3365,13 +3365,20 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
     // The scratch directory is created (and removed) by executePlans, before the precondition
     // runs: the precondition writes into it too. `${test_tmp}` in args, env values and
     // expectations is its repository-relative path; CAMEL_TEST_TMPDIR is the absolute one.
+    // The threads this case may use: the tokens it holds. A case that wrote `cores` holds that many
+    // slots and no more than the run has; one that wrote nothing holds one, and one core is then the
+    // whole of what it may keep busy. Everything that sizes a pool to the machine reads this below:
+    // the case's environment (`OMP_NUM_THREADS`, `MKL_NUM_THREADS`, `OPENBLAS_NUM_THREADS`) and the
+    // compiler's own `-t` argument. A pool sized to the machine instead is a case holding one token
+    // and working five cores.
+    const caseThreads = String(logContext.clock?.tokens ?? Math.min(logContext.options.jobs, test.cores ?? 1))
     const scope = {
         ...sharedVars,
         case: casePath,
         test_tmp: scratchRelative,
         // The slots this case holds (`cores`, or every slot for a case that runs alone), for a case
         // that gives its program a pool of that size: `--threads ${cores}`.
-        cores: String(logContext.clock?.tokens ?? Math.min(logContext.options.jobs, test.cores ?? 1)),
+        cores: caseThreads,
     }
     if (test.__backend) {
         const passes = sharedVars[`run_${test.__backend}`]
@@ -3433,6 +3440,18 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
     // The card this test was chosen to run on, when it did not name one: before its own `envs`, so
     // a test that writes `CUDA_VISIBLE_DEVICES` itself still wins.
     applyCudaDevice(env, test)
+    // A pool that sizes itself to the machine is told the size the case holds a token for: a Python
+    // case holding one token otherwise starts numpy's OpenMP pool on every core, and the load it
+    // makes belongs to no token. Not for a `camel` case: its width
+    // is `-t` and nothing else -- `pools.*` in modules/threads pins that a library pool reading one
+    // of these keys would put the thread count above the budget, and setting it for every tool
+    // turns some of those cases red. Before the test's own `envs`, so a plan that
+    // writes one of these keys itself still wins.
+    if (toolName !== 'camel') {
+        env.OMP_NUM_THREADS = caseThreads
+        env.MKL_NUM_THREADS = caseThreads
+        env.OPENBLAS_NUM_THREADS = caseThreads
+    }
     for (const entry of test.envs || []) {
         const text = expandTextTokens(entry, scope)
         const eq = text.indexOf('=')
@@ -3478,6 +3497,11 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
     const reportsItself = CAN_READ_CHILD_CPU && cpuBudgetMs === null && toolName === 'camel'
     const wrapForCpu = (CAN_READ_CHILD_CPU && !reportsItself) || cpuBudgetMs !== null
     if (reportsItself) env.CAMEL_CPU_REPORT_FD = '3'
+    // The compiler's thread count is a command-line option, not an environment variable
+    // (`src/tools/camel-cli/config.cpp`: `-t/--threads`, `Run::maxThreads`), so a plan that wants
+    // more than one core writes it there, at `${cores}`. The runner does not insert it: `camel
+    // check`/`inspect` refuse a setting written before their name, and `count.*` reads the pool's
+    // own size from it, and inserting it turns cases of check_command/threads red.
     const launch = wrapForCpu
         ? { command: process.execPath, args: [CHILD_CPU_TOOL, '--', toolExe, ...args] }
         : { command: toolExe, args }
