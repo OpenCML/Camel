@@ -23,3 +23,7 @@ camel test/cases/opt/defun/captured.cml std::defunctionalize std::stats std::nvm
 **所以 R3 剩下的是编码问题，不是收窄问题**：形参槽里"整字当句柄"与"数值按声明类型收窄"是**两种编码**；先要说清哪些端口是句柄、哪些是数值、谁登记这件事（fvm 是怎么知道的），才谈得上"两边同一条规则"。属语义/ABI 层 ⇒ **归决策者**，默认截稿（2026-12-03）后动。
 
 起点材料：`D:\Temp\slot-encoding-wip.diff`（第 1 轮 93 行实验）、上面的 gdb 栈。
+
+## 2026-11-30T19:40+08:00 决策者：截稿后再做
+
+"哪些端口放句柄、哪些放数值"属 ABI 层，截稿后再动。起点是协调者留的 93 行实验与 nvm 直调的 gdb 栈（见 `slot-encoding-one-rule`）。

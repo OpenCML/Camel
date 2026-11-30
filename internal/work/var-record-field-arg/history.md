@@ -20,3 +20,7 @@ error[SemanticDiag::ImmutablePassedToVarParam]: 'p' is immutable and cannot be p
 ## 2026-11-30T17:07+08:00 并入 `path-argument-writeback`（决策者 `D-1130-278`）
 
 本项与 `path-argument-writeback` 是**同一机制**：实参侧另写了一份"根是不是 var"的判定（`immutableNameOf`，`builder_with.cpp:49` L57-63）且写错，同时"写回"没有接到路径赋值上。决策者裁定合成一件，由他那边子代理在 `dm/path-writeback` 上做（不占分支闸），负责方记为 decision-maker。本项不再单独派工；字段用例（`combine(p.a,p.b)` 应报同根、`combine(p.a,q.a)` 应干净并写回 `p.a=2 / q.a=12`、`combine(p.a,p.a)` 应报）随它一起录。
+
+## 2026-11-30T19:40+08:00 决策者：已修好
+
+并入 `path-argument-writeback`：实参侧判定改成与路径赋值同一份根判定，随 06b816a026 合入。协调者在宿主上重测 `take(p.a)` 通过，`let` 侧仍拒。

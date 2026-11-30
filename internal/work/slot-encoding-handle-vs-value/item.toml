@@ -1,7 +1,7 @@
 title = "形参槽的两种编码：哪些端口是句柄、哪些是数值（R3 的另半条，截稿后动）"
 owner = "decision-maker"
-stage = "设计"
-since = "2026-11-30T18:19+08:00"
+stage = "搁置"
+since = "2026-11-30T19:40+08:00"
 branches = []
 criteria = ["说清形参槽里哪些端口是句柄、哪些是数值，以及谁登记这件事（fvm 是怎么知道的）", "两边各按自己的规则写、且规则只有一份；nvm 直调/尾调不再 SIGSEGV", "§fannkuch/defun 五条用例转绿，--changed 新增红 0"]
 links = []
