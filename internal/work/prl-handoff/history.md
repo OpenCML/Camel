@@ -47,3 +47,30 @@ gc_stress_major            [stderr] double free or corruption (out)
 ```
 ⇒ `double free` 与 `gc_stress_*` 属**同一条红线**，**发生在运行收尾之前**，所以 `[taskflow] …` 与 `[prl] …` 两行**没有机会输出**；这不是"字段不输出"，是"程序没走到收尾"。
 **下一步**（交回后用）：走 `-FetchFile 'fail/<plan-id>/<case-id>/output.txt'` 直取（先 `ls -t .remote-runs | head -3` 定 stamp），再换 `mm.gc_poison_sweep`（显式 `std::prl`），再只开 `gc_stats=1` 分两次取；仍取不到就写"取不到 + 为什么"。
+
+## 2026-11-30T18:55+08:00 协调者：`lane/prl-limit-count@16bf483346` 交回——4 条真红修好，20:00 的 revert 取消
+
+**读物**：坏尖 `d22744ed8f`（`-Backends all -Tier fast -Jobs 4`）= `total 153, pass 151, fail 2, timed out 1, killed 1`（`limit.map.exceeds.prl` + `attempt.depth.limit.prl` 超时）；修后 `-Jobs 4` 与 `-Jobs 1` 各 **153/153/0**，`attempt` 单计划 `-Tier all` **148/148/0**（`attempt.depth.limit.prl` PASS 55.66 ms），`--changed -ChangedBase origin/integration` 492/490/0/2。`limit.map.exceeds.prl` 按 flaky 单列、未改成绿。
+
+**病因（三处，都在 fork 的账上，不在"上限计数"）**
+1. `handles_`/`retired_`/提交序号**无锁**：两个线程同时取调用把 vector 写坏 —— 本地 `-t 16` 上 N=98 直接 `0xC0000005`，`-t 1` 绿。修法：序号与列表同一把锁写、join 排水读前缀的副本。
+2. **一次被取走的激活仍会再开 fork**：`runFork` 注释写着"从这里不再分叉"，但只有 worker 线程恰好没有 hook；调用者 work-first 自己跑它时 hook 还在 ⇒"等待里再等"层层套住。修法：`runFork` 里装 `took==nullptr` 的 `FastVmForkScope`（两种线程都成立）。
+3. **故障排水只等不跑**：全部 worker 都在这条等待里时没人跑大家等的东西（追查桩原文 `sib-state=1` 的兄弟）。修 2 之后这条不再需要"替跑"，排水还原成等。
+
+**过程（车道自己报的）**：第一版把排水也改成"没被认领就跑"，`-Tier all` 里 `attempt.depth.prl` 被信号杀掉一次；去掉"替跑"、只留 1+2 后全绿。交回的是小改（`handoff.{cpp,h}` +50/−12）。
+
+**决策者的假设对一半**：`D-1130-291` 猜"上限的计数按线程分家"——实测 `-t 1`/`-t 4`/默认三档触发点完全一致（`--max-recursion-depth 100` 下 N=98 过、N=99 在 `9:38` 报，与 nvm/fvm 同），所以计数本来就是对的；红来自上面三处。已当轮报他。
+
+**处置**：插到合并队列**首位**（工具车走后第一个推）；**`d22744ed8f` 不 revert**（原提交留着，由这辆车修掉它造成的红）；2 号位改为"先量基线、等这辆落尖后再跑一次，两次的差应当正好是那 4 条红消失"，然后才 `promote.mjs start --publish`。
+
+## 2026-11-30T18:40+08:00 协调者：两辆 prl 车同车合成，4 条真红消失
+
+`lane/prl-limit-count@16bf483346` 与 `lane/prl-stats-param@f89cde49a6` **在同一车里一次合、一次推**（`merged 2`、`skipped 0`，`merge-tree` 对新尖 `e5d2ab622b91` 都现核 clean、没撞 `dm/ast-base`）。
+
+**读数**（`-Plan test/plans -Tier fast -Backends all`）：**`7339 case(s) read, 2 red, 0 not in 2026-11-30-promotion-98-reds.tsv`** ⇒ **新增红 0**；2 红是 pg98 表内既有那对 `transpose_loop_escape.*`。
+
+**关键**：4 条真 prl 红**一条都没出现**——`limit.map.fits.prl`、`limit.default.map.prl`、`limit.default.map_exceeded.prl`、`consistency.attempt/attempt.depth.limit.prl` 全不在 fail 里；**`limit.map.exceeds.prl` 这次也绿**（连 flaky 都不用标）。
+
+**副产物**：两辆一次成型 ⇒ **没有"只带一辆"的中间尖**，`ast_hashes` 不会被前一辆弄脏（`prl-stats-param` 的 `std.cml` 重录与前一车在同一合并树上一次成型）。
+
+**一次追尾**：第一次推被拒——尖被决策者的 `Merge fsh-dev: …`（8 笔、49 文件、全 `internal/`）推到 `e5d2ab622b91`；按规矩 fetch 后**重读整层**重跑，不沿用旧读数。

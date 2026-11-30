@@ -74,3 +74,70 @@ println('xs[1]={}'->format<xs[1]>) -> xs[1]=2
 ## 2026-11-30T18:13+08:00 决策者：阶段
 
  dm/path-writeback 已合入 integration 06b816a026：f(a[i]) 与 f(p.a) 写回、下标在调用前只求值一次（括号实参、with 实参、管道接收者三种形式共用 argumentPlaceOf）、闭包捕获的名字不是可写根；var_path_argument 33/33、相关 12 计划 288/288。后续：C++ 算子的 var 输入、rest 展开、具名实参位置。
+
+## 2026-11-30T18:25+08:00 协调者：两条交接发现（都不改代码，记事实）
+
+**① `isWritableNameRoot` 已经在尖上，本事项的"实现"降成"验证"。**
+`lane-editview-commit` 在解 `lane/exit-path-crash` 的换底冲突时现查（尖 `ef38147064`）：
+```
+src/compile/src/gir/builder.h:3365                    bool isWritableNameRoot(const std::string &name);
+src/compile/src/gir/builder_operator_writes.cpp:321   bool Builder::isWritableNameRoot(...)     ← 定义
+src/compile/src/gir/builder_operator_writes.cpp:387   if (!isWritableNameRoot(name)) { … }      ← pathAssignmentOf 已调
+src/compile/src/gir/builder_with.cpp:60               … || isWritableNameRoot(name) …           ← immutableNameOf 已调
+src/compile/src/gir/builder_call.cpp:3149             isWritableNameRoot(moduleLevelName(root->name()))   ← 路径写回也用
+```
+落的正是当初诊断建议的形状与位置（很可能是 `autodiff-a7`/`opt-budget` 那批带进来的）。⇒ 这格剩下的只是两条读数：正例 `var p = {a: 1, b: 2}` 之后 `f(p.a)` 能否过；负例同一棵变量上 `p.x = 9` 是否仍报。已派 `lane-witness` 只读跑这两个最小程序。
+
+**② "同一个根"有两份定义：`rootOf` 与 `placeRootOf`。**
+同一处逻辑里，同名根判定用局部闭包 `rootOf(arg.expr)`（`builder_call.cpp` 约 3019），路径写回的根用 `placeRootOf(arg.expr)`（约 3149）。两者对"根"的定义可能不同（如 `a[0].f`、元组下标这类形状）。**这是既有语义、不是换底引入的**，`lane/editview-commit` 没有改动它、只报出来——**这是"同一概念两份真相"的形状**，交决策者判：要么证明两者对允许的形状等价（那就该合一），要么说明它们问的不是同一个问题（那就该把名字改到不撞）。本轮不派工。
+
+### 更正（18:28）：`isWritableNameRoot` 存在 ≠ 这条路径已修好
+
+上面 ① 说"本事项的实现降成验证"，**读数推翻了它**：`isWritableNameRoot` 在、`immutableNameOf` 里也调了它，但**"字段实参传给 `var` 形参"这一路没有走到那处判定**，正例仍红：
+
+```
+func take(var n: int) sync { n = n + 1; println(n) }
+func main() sync { var p = {a: 1, b: 2}; take(p.a) }
+→ error[SemanticDiag::ImmutablePassedToVarParam]: 'p' is immutable and cannot be passed to a
+  var parameter of 'take'.   --> 8:10        （点名根名 'p'，不是 p.a）
+```
+
+同一二进制的对照 `var p = {a: 1, b: 2}; p.a = 9; println(p.a)` → 打印 `9`、无诊断 ⇒ **记录字面量 + `var` 根 + 直接字段写能过，只有"字段路径作 `var` 实参"这一路被拒**。负例（`let` 上的 `p.a = 9`）仍报 `ImmutablePassedToVarParam` ⇒ **没被放宽**，是"漏了这一路"，不是"松了"。
+
+**诊断位置**：在**调用处**发，点名根名 `'p'`。这与 `lane-editview-commit` 报的另一条（`rootOf` 与 `placeRootOf` 是两份根定义）很可能是同一根因族。
+
+**处置**：等决策者工具车落地后开 `lane/var-arg-field-path`（本事项下，一件一笔）：把调用处的 `ImmutablePassedToVarParam` 判定改成**按路径根判可写**（走 `isWritableNameRoot(rootOf(...))`，与 `pathAssignmentOf` 用同一份根的定义）。判据：上述正例通过、`let` 侧负例仍报、`var-arg-same-root` 那组三条（`distinct_roots_accepted` / `duplicate_root_refused` / `subscripted_root_refused`）逐条 PASS、`--changed` 新增红 0。
+
+### 窄化（18:30）：被拒的只有"模块层 `var` 局部变量作根名"这一侧
+
+四条形状并排（宿主、尖 `44926dfcda`、`std::nvm`）：
+
+| 形状 | 读数 |
+|---|---|
+| A `outer(var q: {a:int,b:int}) { take(q.a) }`，`main` 里 `var p = {a:1,b:2}; outer(p)` | 打印 `2`、`exit=0`、**无诊断 → 通过** |
+| B `main` 里 `var p = {a:1,b:2}; take(p.a)` | `ImmutablePassedToVarParam: 'p' is immutable …`（`8:10`）→ **红** |
+| C `var p = {a:1,b:2}; p.a = 9; println(p.a)` | 打印 `9`、无诊断 → 通过 |
+| D `let p = {a:1,b:2}; p.a = 9` | `ImmutablePassedToVarParam`（`3:5`）→ 红（应红） |
+
+**同一个 `take`、同一个 `take(p.a)` 形状**：走 `var` 形参（A）通过、走**顶层/模块层 `var` 局部变量**（B）被拒；直接写字段（C）两种都能过。
+
+⇒ **拒绝点只落在"模块层 `var` 局部变量作为根名"这一侧**：`isWritableNameRoot` 的判定在**形参根**上生效，在**模块层局部根**上没被走到（或走到了但另有判据先发诊断）。这把"`rootOf` / `placeRootOf` 两份定义"的可能范围也缩到了"模块层名字根与实参根的匹配"。
+
+**`lane/var-arg-field-path` 的判据据此收窄**：除原先四条（正例过、`let` 负例仍报、`var-arg-same-root` 三条 PASS、新增红 0），**再加一条 A 形状的对照**——修完 A 仍要通过（不许为了修 B 把 A 弄坏）。
+
+## 2026-11-30T19:10+08:00 协调者：收口——B 在当尖上已绿，本事项没有待修的东西
+
+上面 18:28 那条"正例仍红"与 18:30 那条"窄化"**都是过期读数**：它们量的是 `44926dfcda`，在决策者 `dm/path-writeback` 落尖（`06b816a026`）**之前**。在当尖上重测（宿主 `promo2`、二进制 `2026-11-30 18:26`、`std::nvm`）：
+
+| 探针 | exit | stdout | stderr |
+|---|---|---|---|
+| A `outer(p)` → `take(q.a)` | 0 | `2` | 空 |
+| **B `take(p.a)`** | **0** | **`2`** | **空** |
+| C `var p; p.a = 9` | 0 | `9` | 空 |
+| D `let p; p.a = 9` | 1 | — | `ImmutablePassedToVarParam … '<__assn__>'`（`1:42`，`^^^` 指 `p.a`）|
+
+⇒ **B 打印 `2`**：`var` 形参拿到 `n = n + 1` 的写回值并写回 `p.a`；A 同绿（两层都写得回）；D 仍报且**应当报**（`let` 绑定写字段是真错，不是缺陷）。
+
+**处置**：`task-586`（新建 `lane/var-arg-field-path` 修这条）**撤销**，没有派任何人写 `src/compile`。
+
+**教训（已进协调者口径）**：判"某缺陷还在不在"之前，**必须先核读数树的尖是否早于修复那一车**——同一件事我今天在这个事项上错了两次（18:25 说"已修好"、18:28 又说"仍红"），两次都是拿旧尖当现状。
