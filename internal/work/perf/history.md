@@ -159,3 +159,12 @@ B2（区域状态从"一个元组槽"改成"成员即槽"）的验收，除既�
  · **三处一起收**（同一判据），不按数字收——只收 `4096` 会留两条腿。
 **同族待收**：`settle_runs = 32`（`std.cml:208` ↔ `config.h:218`，四个 `config{}` 构造点读 C++ 的 32，声明改不到它们，**且该格没有对拍哨兵**）；`generic.h:158 maxRounds = 16`（默认实参、当前无读者 ⇒ 已派"删默认、改必填"）。
 **记录一句话**：**"旋钮的默认值写在 Lang 里一次，C++ 参照靠逐例比对守住相等"**——这是本族收口时的验收口径。
+## 2026-12-01T11:05+08:00 `perf-w` 读数重跑：W8 不变、W9 变了；`settle_runs` 收口待办
+**读数（`lane/perf-w-readings` 换基 `95268bad7b`，整层 `-Plan all -Tier fast -Jobs 4`）**：`total 5037 / pass 5009 / fail 6 / skip 21`；6 红逐名 = 4 × `benchmarks.rq3.refusal_*`（a8 转正面）+ `transpose_loop_escape.two_values_of_two_kinds.nvm`（基线声明缺口）+ `editview.sec2_log`（**在 promotion 101 表里，不是新红**）。
+**W8（两道路 × 五程序、比整行 `GRAPH_STATS`）一字未改、CSV 逐字节相同**：`p1/p2/p3` = `45/55/36` 两道路 IDENTICAL；`svm`/`spectral_norm` 仍报 `rewrite::extract cost=rules::nodes` 的 `PassInternalError`（`graph 'svm_train': sync chain forks at node 5 (kind 11): statements 7; 10`、`graph 'main': … node 6 … statements 8; 16; 24`）⇒ "重跑同结论"成立，**要改的只是基**（`ab089c1fff` → `9033673061`/`95268bad7b`）。
+**W9 变了（真读数变化，不是枝的问题）**：运行时算子 **455**（记录 454）、`graph` 声明面 **69→70**、总 **407→408**、`rewrite` **425→426** ⇒ 枝上 `w9-module-operators.csv` 与提交正文"graph 69 against 10"已过时，要按新尖重录。
+**W10 三格仍空**（写清为什么空，比填一个看起来对的数好）：10k 字面量在建图时折成 5 节点；10 004 节点加法链上 `opt::fold`/`opt::cse` 在 120 s/遍预算内不收敛；`std::cxx::inline` 唯一回话且不改任何东西。
+**`.lane` 拿不到（闸门缺口）**：纯 `benchmarks/**` 改动的 `--changed` 选片为空 ⇒ `-AsMerge` 拒（`no rule in test/plan-selection.json matches the 7 changed file(s)`）。**凭证改用整层 `[SUMMARY]` + `[provenance]` + 树 `status` 0**；是否给 `benchmarks/**` 加选择规则归决策者。
+
+### 待办（`settle_runs`，截稿后收）
+`src/stdlib/std.cml:208 settle_runs: int = 32` 与 `src/stdlib/std/cxx/opt/include/camel/passes/opt/config.h:218 OptimizeRewriteConfig::settleRuns = 32` 是**同一事实的两份**，且**没有对拍哨兵**（`cxx_isolation` 那类逐字段比对只覆盖 inline 上限，不覆盖它）。只有 `std::opt` 从声明读（`opt.cpp:72` → `settleRunsOf`，`registration.cpp:55`）；四个 `config{}` 构造点 `devirtualize.cpp:13`、`specialize.cpp:13`、`inline.cpp:15`、`exporter.cpp:5410` 读的是 **C++ 默认** ⇒ **收时必须四个构造点都改成读 args（并给这些遍补声明），否则改声明到不了它们**。动 `devirtualize/specialize/inline` 语义面，**排在 `editview` 之后**。
