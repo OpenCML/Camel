@@ -1101,7 +1101,14 @@ Value lowerTangentLastArr(const LowerContext &ctx) {
     }
     const std::string kept =
         e.node("Slice", {ctx.input(0), e.int64s(last), end, e.int64s(axis), e.int64s(steps)});
-    return ctx.result(e.node("Squeeze", {kept, e.int64s(axis)}));
+    // The answer is the one element the Squeeze takes the axis from, so it is a rank-0 tensor of
+    // the cotangent's own element type. Both are written here rather than read from the call: the
+    // `:tangent/*` operators state no inference in the tensor registry, so `ctx.result()` would
+    // build a value with neither an element type nor a rank, and the operator that reads that value
+    // next asks `tensorOf` for its type with both facts empty -- whose `ASSERT` is compiled out of
+    // this build and then dereferences the empty one.
+    return Value::symbolic(
+        e.node("Squeeze", {kept, e.int64s(axis)}), facts.dtype, tensor::StaticShape{});
 }
 
 /// `:tangent/scatter_add_arr(base, i, delta[, axis])`: `base` with `delta` added at the position
