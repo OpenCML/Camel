@@ -266,7 +266,7 @@ timeout_ms = 120000
 [[tests]]
 name = "selfchecks.camel_remote_targets"
 tier = "slow"
-desc = "`internal/tools/camel-remote-targets.test.ps1`: the sentence a `-Plan` target is announced with before the push -- a directory, a plan file, the whole tree -- and the refusal of the whole tree, which used to be reported as a `--changed` failure the caller never asked for."
+desc = "`internal/tools/camel-remote-targets.test.ps1`: the sentence a `-Plan` target is announced with before the push -- a directory, a plan file, the whole tree -- the refusal of the whole tree, which used to be reported as a `--changed` failure the caller never asked for, and the refusal of a path that names nothing in this tree, which used to travel to the host and leave a run directory there before the runner refused it."
 kind = "behavior"
 tool = "node"
 case = "../../../../internal/tools/camel-remote-targets.test.ps1"
