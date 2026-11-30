@@ -477,8 +477,49 @@ uint64_t draftGraphOrigin(
 // `rewritten`, which must cover all graphs the draft refers to.
 GCGraph *encodeDraftGraph(
     const camel::core::context::context_ptr_t &context, const RuntimeDraftIdentity &identity,
-    const GraphTransaction &transaction, const Program *program, GCGraph *target, size_t bytes) {
-    const auto &draft         = transaction.graph();
+    GraphTransaction &transaction, const Program *program, GCGraph *target, size_t bytes) {
+    const auto &draft = transaction.graph();
+    // A graph built from nothing is the compiler's or a pass's own product (a macro expansion
+    // builds its graphs this way), so the record of each operator's call is written here from the
+    // inputs the graph has now: the rewrites that built it are not edits, and a record that fell
+    // behind them would be refused by the commit's own Oper check.
+    // A draft opened over a published graph keeps the records that graph carries -- those are the
+    // ones a program's edit is judged against (`graph_edges`, the Oper case), which is the whole
+    // reason the record exists -- except for the nodes the draft rewrote in place. A record is the
+    // types of the call's arguments, so a node whose inputs were rewritten (`setNormInputs`,
+    // `setWithInputs`; `GraphDraft::lowLevelEdits`) carries a record that has fallen behind by
+    // exactly the rewrite, and the draft itself says which nodes those are: the record is refreshed
+    // there, where the call was changed, and nowhere else -- refreshing a graph whole would lose
+    // the overload the compiler chose for the calls this draft did not touch.
+    if (draft.baseGraph() == nullptr) {
+        transaction.edit().refreshOperRecords();
+    } else {
+        // The draft names the nodes it rewrote in place (`lowLevelEdits`), and a record falls
+        // behind when either of two things happens: the node itself is rewritten, or a value it
+        // reads is rewritten and its record's argument type is now the old one. So the refresh
+        // covers the noted nodes and the readers of them that are operator nodes -- and nothing
+        // else. The set is gathered per noted node from its own edges (`usersOf`, one lookup per
+        // slot), never by walking the graph for everyone who reads it: that would make the freeze
+        // quadratic, and refreshing a graph whole would lose the overload the compiler chose for
+        // the calls no rewrite of this draft touched.
+        const std::span<const gc_node_ref_t> noted = draft.lowLevelEdits();
+        std::vector<gc_node_ref_t> stale(noted.begin(), noted.end());
+        for (const gc_node_ref_t id : noted) {
+            for (const std::span<const gc_node_ref_t> readers :
+                 {draft.normUsersOf(id),
+                  draft.withUsersOf(id),
+                  draft.ctrlUsersOf(id),
+                  draft.orderUsersOf(id),
+                  draft.syncUsersOf(id)}) {
+                stale.insert(stale.end(), readers.begin(), readers.end());
+            }
+        }
+        for (const gc_node_ref_t id : stale) {
+            // `refreshOperRecord` writes the record of an operator node and skips every other kind:
+            // a rewritten value that no operator reads is not stale in any record.
+            transaction.edit().refreshOperRecord(id);
+        }
+    }
     TupleType *staticDataType = draftStaticDataType(transaction, identity.sourceGraph);
     // The branches this primitive began must be one of the two endings: the pair's join is recorded
     // by the close (`finishBranch`) and a give-up by `discard` (`camel/runtime/branch_draft.h`),
@@ -1770,8 +1811,7 @@ const Program *RuntimeGraphDraftSession::runCommit(bool staged, bool detached) {
         // program already holds carries nothing of this commit: the three walks below close what a
         // rewrite of *this* session left behind, and a graph an earlier commit delivered had that
         // done to it then. Decoding it here walked the whole program on every commit for graphs
-        // this commit cannot change; forcing the walks on the graphs this skips found nothing in
-        // any of them across the fast layer (13,367 graphs probed, none changed).
+        // this commit cannot change.
         if (!drafted && !edited_.contains(graph) && program_->graph(graph->id()) == graph) {
             continue;
         }

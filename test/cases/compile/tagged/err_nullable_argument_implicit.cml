@@ -1,0 +1,17 @@
+import { Graph, Node, open, exit } from graph
+
+func subject() => int sync { return 1 }
+func maybe(n: Node) => Node? { return n }
+func shaped(n: Node) => Node spelling { return n }
+
+func main() spelling sync {
+    let d = open(subject)
+    let out = exit(d)
+    let a = shaped(maybe(out))
+    println(`a ${a == a}`)
+}
+// The nullable argument arrives with no annotation anywhere in this program: `maybe` is declared
+// `=> Node?`, so the call's result is a `Node?` and the argument of `shaped` is one too. A `T?` is
+// opened with `??`, `!!`, `match` or `?->` and never by being handed on as its payload (design
+// principles 3.8), so the call is refused here as it is in the two cases beside this one. This case
+// exists so the guard is read on a value the program did not write a type for.

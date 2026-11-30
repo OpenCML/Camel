@@ -88,14 +88,8 @@ func exitText(n: Node) => string {
 /// another addition, which is the node an independent search for that shape finds.
 export func exit_shape::<F>(p: F) => F! spelling sync {
     let g = mainGraph(graph_of(p))
-    println(match exit(g) {
-        case null => 'no exit'
-        case n => exitText(n)
-    })
-    println(match exit(g) {
-        case null => false
-        case n => n == outerAddOf(g)
-    })
+    println(exitText(exit(g)))
+    println(exit(g) == outerAddOf(g))
     return p
 }
 

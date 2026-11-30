@@ -2,10 +2,10 @@
  "allocations": {
   "blocks": 0,
   "bytes": 0,
-  "calls": 68,
+  "calls": 75,
   "inside_blocks": 0,
   "inside_bytes": 0,
-  "inside_calls": 54,
+  "inside_calls": 61,
   "inside_ns": 0,
   "ns": 0
  },
@@ -133,7 +133,7 @@
   {
    "alloc_blocks": 0,
    "alloc_bytes": 0,
-   "alloc_calls": 9,
+   "alloc_calls": 16,
    "alloc_ns": 0,
    "calls": 1,
    "device": "cpu",

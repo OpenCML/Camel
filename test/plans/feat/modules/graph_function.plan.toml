@@ -33,3 +33,46 @@ case = "../../../cases/modules/graph_function/open_not_function.cml"
 args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::WhenConditionUnmet"
+
+[[tests]]
+name = "graph_function.inline_args"
+desc = "`inline(at, fn, args…)`: the argument list is the call the body is made as, so the edited function prints the body's own line with the argument bound to its parameter."
+kind = "behavior"
+case = "../../../cases/modules/graph_function/inline_args.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_exact = "edited runs:\nresult = 1.5\n"
+
+[[tests]]
+name = "graph_function.inline_args_arities"
+desc = "The declaration `inline::<G>(at: Node, fn: G, ...args)` takes no argument (the library's own case), one, and two."
+kind = "behavior"
+case = "../../../cases/modules/graph_function/inline_args_arities.cml"
+args = ["check", "${case}"]
+expect_exit = 0
+
+[[tests]]
+name = "graph_function.inline_args_type_refused"
+desc = "An argument that does not fit the callee's parameter is refused at `inline`, the step that writes it."
+kind = "negative"
+case = "../../../cases/modules/graph_function/inline_args_type_refused.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_stderr_contains = ["argument 1 of the argument list has type string, the function value's parameter is float"]
+[[tests]]
+name = "graph_function.inline_edge_type_refused"
+desc = "An operator's input re-pointed to a wrong type is refused at the commit, against the signature the compiler wrote for that call."
+kind = "behavior"
+case = "../../../cases/modules/graph_function/inline_edge_type_refused.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["commit refused", "':op/mul_l' takes no such arguments"]
+
+[[tests]]
+name = "graph_function.inline_edge_type_kept"
+desc = "The same edit with an argument of the same type commits: the check refuses no graph a call could have written."
+kind = "behavior"
+case = "../../../cases/modules/graph_function/inline_edge_type_kept.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["commit ok"]

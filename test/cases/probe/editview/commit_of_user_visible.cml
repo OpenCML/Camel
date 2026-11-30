@@ -1,0 +1,8 @@
+// `commit_of` was the commit an edit block's lowering called: the same commit with the head's
+// function as a witness. A block lowers to `commit(d)` now, so the name is gone -- it was never a
+// name a program could write, and after this cut it is not a name at all.
+import { commit_of } from graph
+
+func use_it() => void {
+    let f = commit_of
+}

@@ -199,6 +199,24 @@ class DraftGraphBuilder {
         const FuncTarget &target, camel::core::type::Type *type, uint32_t writtenCaptures,
         runtime::gc_slot_idx_t dataIndex = 0);
     runtime::DraftNodeRef addOperNode(const oper_idx_ptr_t &op, runtime::gc_slot_idx_t dataIndex);
+    /// The same node, with the record of the call it is (`GCOperBody::signature`): the types its
+    /// inputs have. The compiler writes it, and rewrites it (`link`, `unlink`,
+    /// `retargetOperNode`), because a rewrite that re-points an operator's input legitimately
+    /// changes what the call takes -- a `var` read replaced by the value, an extent refined. The
+    /// editing side never writes it: an edit a program makes is exactly what the record is
+    /// compared against (`graph_edges`' Oper check), and a record the editor refreshed would
+    /// make that check vacuous.
+    ///
+    /// Every place that builds or copies an OPER node keeps this true, and they are: the call
+    /// builders (`builder_call.cpp`), `retargetOperNode`, and the graph copier
+    /// (`runtime/draft_outline.cpp`, which carries the record over unchanged).
+    runtime::DraftNodeRef addOperNode(
+        const oper_idx_ptr_t &op, runtime::gc_slot_idx_t dataIndex,
+        camel::core::type::TypeId signature);
+    /// Writes the record of `node` (an OPER node) from the inputs it has now: the types of its
+    /// ordinary and `with` inputs, and the type it hands on. `link`, `unlink` and `retarget`
+    /// call it, so the record cannot fall behind a rewrite of the compiler.
+    void refreshOperRecord(runtime::DraftNodeRef node);
     /// A LOOP node of form `kind` (camel/runtime/loop.h) whose condition and body are regions of
     /// this graph; its value has type `type`.
     runtime::DraftNodeRef addRegionLoopNode(camel::core::LoopKind kind, camel::core::type::Type *type);

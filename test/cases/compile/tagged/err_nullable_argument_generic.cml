@@ -5,7 +5,7 @@ func gen::<T>(n: Node, t: T) => Node spelling { return n }
 
 func main() spelling sync {
     let d = open(subject)
-    let out = exit(d)
+    let out: Node? = exit(d)
     let b = gen(out, 1)
     println(`b ${b == b}`)
 }

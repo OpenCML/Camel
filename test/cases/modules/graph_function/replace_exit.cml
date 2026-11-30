@@ -14,10 +14,7 @@ func subject() => int sync {
 
 // The node the graph hands its value out of (design 15.2), and what it hands out.
 func exitOf(g: Graph) => Node spelling {
-    return match exit(g) {
-        case null => nodes(g)[0]
-        case n => n
-    }
+    return exit(g)   // 出口读出来就是那个节点
 }
 
 func handedOut(g: Graph) => Node[] spelling {

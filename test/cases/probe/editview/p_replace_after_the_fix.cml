@@ -1,0 +1,6 @@
+// 修后正例：设计页里 `replace` 的旧值、`inline` 的被调方都直接取 `exit(d)` 的拼法。
+export func after_replace() => (() => float)! {
+    return edit d = func () => float { 2.0 } {
+        replace(exit(d), inline(exit(d), func () => float { 4.0 }))
+    }
+}

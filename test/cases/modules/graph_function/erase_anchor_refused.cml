@@ -9,10 +9,7 @@ func subject() => int sync {
 }
 
 func exitOf(g: Graph) => Node spelling {
-    return match exit(g) {
-        case null => nodes(g)[0]
-        case n => n
-    }
+    return exit(g)   // 出口读出来就是那个节点
 }
 
 func main() spelling sync {
