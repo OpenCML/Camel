@@ -50,9 +50,15 @@ struct InlineRewriteConfig {
     bool blockCallsToSccEntryCallees = true;
 };
 
-/// Nodes that specialization and inlining may add to a program (see GrowthBudget). It is the
-/// default of the `growth_budget` parameter every pass built on the rewrite engine declares.
-inline constexpr size_t kDefaultGrowthBudgetNodes = 4096;
+// The number a growth budget starts from is the declaration's, and only the declaration writes it
+// down: `growth_budget`'s `with` list says `= 4096` (`stdlib/std.cml` for the C++ passes,
+// `stdlib/opt.cml` for the pass written in Camel), and `PassArgs` answers a parameter the pipeline
+// did not write with the declaration's default -- the args carry every parameter of the
+// declaration, written or defaulted (params.h, `names`). A constant here would be a second source
+// of one fact, and the two drift with no reading to show it: a declaration that raised its default
+// would leave the C++ side spending the old number, and the pass would stop short of the budget the
+// program declared while every test stayed green. `growthBudgetOf` (budget.cpp) is the one reader,
+// and it reads the argument, never a number written here.
 
 /// Bytes of constants folding may put into a graph. Folding replaces a computation by the value it
 /// produces, which is compile-time memory bought for run time; past this size the value is not
@@ -65,7 +71,11 @@ inline constexpr size_t kDefaultConstantBudgetBytes = 8u * 1024u * 1024u;
 /// `passName` is the pass that owns it. A later pass that has to explain a call the engine left
 /// (onnx::export_model) reads all three from InlineReport.
 struct GrowthBudget {
-    size_t nodes = kDefaultGrowthBudgetNodes;
+    /// Nodes this run may spend: `growth_budget` as `growthBudgetOf` read it off the declaration
+    /// (the default the declaration gives when the pipeline wrote no word). Zero is "no budget was
+    /// read" -- a pass built with no pass arguments has no declaration behind it, and spending
+    /// nothing is the answer that says so rather than a number stated a second time in C++.
+    size_t nodes = 0;
     bool written = false;
     std::string passName;
 };
