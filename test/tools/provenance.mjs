@@ -45,14 +45,20 @@ export function formatIsoTime(date) {
  * characters), or null when there is no repository or no commit; `dirty` counts the files
  * `git status --porcelain` lists. A dirty tree prints no sha at all -- see above.
  */
-export function provenanceLine({ sha, dirty, binaryBuilt, tree, tier, jobs }) {
+export function provenanceLine({ sha, dirty, binaryBuilt, binaryArtefact, tree, tier, jobs }) {
     const count = Number.isFinite(dirty) && dirty > 0 ? dirty : 0
     const tip = count > 0 ? `(dirty: ${count} files)` : sha || 'unknown'
     const built = binaryBuilt || 'unknown'
     const place = tree || 'unknown'
     const layer = tier || 'fast'
     const width = Number.isFinite(jobs) ? jobs : 'unknown'
-    return `tip ${tip} | binary built ${built} | tree ${place} | tier ${layer} | jobs ${width}`
+    // What the binary IS, beside when it was made: a build stamp and a file's mtime can both agree
+    // with a tree while the file below them is another build's (two runs share one checkout). The
+    // hash is the field a reader can compare between two lines and settle that themselves.
+    const artefact = binaryArtefact
+        ? ` | artefact ${binaryArtefact.name} mtime ${binaryArtefact.mtime || 'unknown'} sha256 ${binaryArtefact.hash || 'unknown'}`
+        : ''
+    return `tip ${tip} | binary built ${built}${artefact} | tree ${place} | tier ${layer} | jobs ${width}`
 }
 
 /**
