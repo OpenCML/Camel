@@ -4,5 +4,5 @@ stage = "讨论"
 since = "2026-11-30T14:42+08:00"
 hands = []
 branches = []
-criteria = ["模块遍声明成为可调用函数值并作为模块导出「, 「tiles / graph 各自模块有协议表入口「, 「DESIGN 13.2 的 f->...->tiles::compile 这一环成立"]
-links = ["docs/design-principles.cn.md「, 「docs/design/program-transforms/README.cn.md"]
+criteria = ["模块遍声明成为可调用函数值并作为模块导出", "tiles / graph 各自模块有协议表入口", "DESIGN 13.2 的 f->...->tiles::compile 这一环成立"]
+links = ["docs/design-principles.cn.md", "docs/design/program-transforms/README.cn.md"]

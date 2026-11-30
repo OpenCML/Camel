@@ -3,5 +3,5 @@ owner = "coordinator"
 stage = "开发"
 since = "2026-11-30T16:05+08:00"
 branches = ["lane/vacuous-copies-verdict"]
-criteria = ["var.loop_carry_append_copies_verdict 的正则钉到 `main` 图整行（照新增两条的写法）「, 「反面读数：故意改坏一处后该条必须红（正反两面都要，r17）「, 「不动别的用例"]
+criteria = ["var.loop_carry_append_copies_verdict 的正则钉到 `main` 图整行（照新增两条的写法）", "反面读数：故意改坏一处后该条必须红（正反两面都要，r17）", "不动别的用例"]
 links = []

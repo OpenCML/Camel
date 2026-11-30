@@ -3,5 +3,5 @@ owner = "coordinator"
 stage = "合并"
 since = "2026-11-30T16:55+08:00"
 branches = ["lane/devices-warning"]
-criteria = ["无卡机器上的警告原文一条用例「, 「--devices cpu 下不报「, 「docs/cli.md、cli.cn.md、tiles README 同步"]
+criteria = ["无卡机器上的警告原文一条用例", "--devices cpu 下不报", "docs/cli.md、cli.cn.md、tiles README 同步"]
 links = ["docs/design-principles.cn.md"]
