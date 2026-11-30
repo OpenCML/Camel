@@ -101,9 +101,11 @@ A3 的三个数组是 `place` 的 **`var` 参数**（`func place(c: int, n: int,
 [SUMMARY] total: 1502, pass: 1502, fail: 0
 ```
 
+**这 1502 与今天一次 `-Tier fast` 目录跑的 514 不是同一把尺**：`19c65dd11e` 把重的与变体的用例从快层挪去了慢层（`docs/test-plans.md` 的 slow 规则），所以同一个 `test/plans/feat/opt` 目录在快层今天只剩 514 条；1502 是挪层之前、且含慢例那一次的读数。两边的 `fail` 都是 0，条目数不同不是用例丢了。
+
 本枝**没有**往 `feat/opt` 加 A3 的条目（A3 仍然被拒，不能把"不拒"写成断言），只带了 W1 自己那条翻绿的计划。A3 用的程序与读数脚本**不进树**：探针一律不留，而被拒的程序没有任何计划条目能点名它（写"期望被拒"要么挂 `known_fail`，要么永远红）。它们在这份读数里的位置是：
 
-- `test/cases/opt/queens_effect_order.cml` —— A3 原文，出处 `4fc6bef7f7` 的 `benchmarks/rq1/matrix/a3_queens.cml`；照 §1 的命令按出处还原即可重跑；
+- `test/cases/opt/queens_effect_order.cml` —— 不进树。要复原：它的正文就是树里今天的 `benchmarks/rq1/matrix/a3_queens.cml`（`4fc6bef7f7` 引入的那一份，`git show 4fc6bef7f7:benchmarks/rq1/matrix/a3_queens.cml`），25 行逐行相同（`Compare-Object` 0 差异），删掉的那份只多了文件头注释；抄过来按 §1 的命令跑即可；
 - 读数脚本与其计划（`refuse` / `values` / `control` / `plain` 四条，`tier = "debug"`）同理，只用于取这里的读数；
 - 等这条缺陷修好，"五后端不再拒"应当成为 `feat/opt` 里的一条闸门（`e9` 或 `commit_refusal` 均可），断言"exit 0 + 无该诊断"。
 
