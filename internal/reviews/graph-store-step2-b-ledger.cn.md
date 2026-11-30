@@ -1707,3 +1707,54 @@ node test/cases/runtime/graph_draft_ledger/check.mjs --record --force
 而它所在的计划文件与另一条条目都是 fast；`-Tier fast` 读 `test/plans/feat/runtime` 时这条根本
 不启动（`[tier] fast: 19 plan file(s), 37 declared test entries`，全绿也说明不了这一格）。
 要读这一格必须 `-Tier slow`，或直接点名这个计划文件。
+
+## 67. 两个住户为什么现在只能这样，冻结后各走哪个入口（D-1201-063 ⑨ 的条件）
+
+`1637e53be0` 记了两条住户，裁定批了 `--record --force`，条件是把理由**逐文件**写清、并且每个文件
+各立一条冻结后的待办。这一节就是那个条件；本笔**不动源码**，两份名单仍是记下的那两份。
+
+### `src/kernel/include/camel/runtime/graph_edit.h`
+
+这个头文件只声明。声明没法不给形参名字，而实参永远是**一次已经开着的编辑递出来的那张草稿**：
+两个调用方都先开事务——`src/stdlib/jit/src/compile_pass.cpp` 在 `:104` 绑
+`session.edit(graph).edit()`，`src/stdlib/tiles/src/region_outline.cpp` 是同一行——而这两个函数写的
+就是**同一次**编辑（调用方刚在上面写过它：`compile_pass.cpp:140-143` 的 `setNodeRegion` / `setInsertRegion`
+/ `setNormInputs`，`:146` 才调进来）。递出草稿的入口是 `RuntimeGraphDraftSession::edit(GCGraph*)`
+→ `GraphTransaction::edit()`（`camel/runtime/graph_txn.h:42`）；让这两个函数自己去开，就是在一次开着的
+编辑里再开一次——那是事务自己的冲突路径，不是这条边规则的活。所以今天这个声明**必须**写出
+`GraphDraft`：它就是"开着的编辑递出来的那一个"的类型，没有第二个名字。
+
+### `src/kernel/runtime/graph_edit.cpp`
+
+这个文件是上面两个声明的身子，而身子正是**调草稿自己的编辑面**的地方：`takeStatementPlace`、
+`ctrlInputsOf` / `setCtrlInputs`、`replaceAllValueUses`、`outputNode` / `setOutputNode`、
+`exitNode` / `setExitNode`、`returnNode` / `setReturnNode` / `returnKind`。这些今天是 `GraphDraft` 的方法，
+定义不写出声明它们的那个类型就调不了；`auto` 在这里帮不上忙——这里做的是方法调用，不是持有。
+而且这些写必须落在调用方打开的那一次编辑里（`compile_pass.cpp` 在 `:140-143` 就已经在同一张草稿上
+写了节点区域与输入），换它自己去开会把"谁开这次编辑"搬走。
+
+### 冻结后：各走哪个入口
+
+- **`graph_edit.h`**：两个声明改成**接收事务**，不接收它的产物——
+  `moveStatementPlaceOnto(GraphTransaction &transaction, const GCGraph &graph, …)`，体内第一行
+  `auto &draft = transaction.edit();`。入口是 `camel/runtime/graph_txn.h` 的 `GraphTransaction::edit()`，
+  而那份文件是事务的墙（§0 第 1 条：`graph_txn.h` / `graph_txn.cpp` 不计）。两个调用点
+  （`compile_pass.cpp:146`，`region_outline.cpp` 里 `tiles::compile` 的那处）把今天的 `draft` 换成
+  `session.edit(graph)`。那时这个头文件写的是事务的类型、不是被删的类型，**从名单里离开**。
+- **`graph_edit.cpp`**：同一个签名改动；体内那些 `draft.` 调用改成对
+  `auto &draft = transaction.edit()` 的调用——那些操作随类型搬到事务的图上，文件不再写那个名字，
+  **同样离开名单**。
+
+这两条是**改动**不是记账：落地那天 `files` 实测 64 → 62、名单也由 `--record` 记成 62（成员离开是
+"记成离开"，不需要 `--force`）。
+
+**一句要摆明的话**：这两条待办其实**不依赖冻结**——`GraphTransaction::edit()` 今天返回的就是
+`GraphDraft &`，入口已经在，今天换签名就能落地。本笔没有动它，是因为裁定 ⑨ 批的是"理由 + 待办"，
+换成"改入口"就换了这笔的性质（并且会让刚记下的两条住户离开）；要不要提前做，留给裁定。
+本笔也没有试过那两处改动的编译，所以这里只记成待办，不写成读数。
+
+### 为什么这些理由不在 `baseline.json` 里
+
+JSON 没有注释；而 `check.mjs` 的 `--record` 写的是**恰好** `{comment, lists}` 两个键
+（`check.mjs:481-495`），任何别的键下一次 `--record` 就会把它抹掉——**被下一次记录抹掉的注记比没有更坏**。
+所以逐文件理由与待办写在这里和提交正文里，`baseline.json` 不动（本笔的提交正文点名了这一句）。
