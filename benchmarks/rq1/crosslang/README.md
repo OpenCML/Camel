@@ -57,6 +57,41 @@ crosslang/
   <lang>/        the Camel programs, one file per benchmark
 ```
 
+## The set, the script that runs it, and the versions it ran with
+
+`manifest.toml` lists six benchmarks: `awfy-queens`, `awfy-permute`, `awfy-sieve`, `awfy-mandelbrot`,
+`clbg-nbody` and `clbg-spectralnorm`. Every `file` it names exists in this tree; the Camel programs
+are the ones this repository already carried under `benchmarks/rq1/matrix` and `benchmarks/rq1/`.
+
+```
+node versions.mjs                    the toolchains a reading was taken with, and the compile flags
+node compare.mjs --camel <path>      run each implementation and check its output
+node compare.mjs --camel <path> --refs <checkout of the pinned revision>
+                                     the same, with the collections' own implementations included
+```
+
+`compare.mjs` reads the manifest instead of carrying its own list: an entry whose `expected` is a
+number is compared against that number (floats to nine decimals), and an entry whose `expected` is
+`none` has no page-stated check value, so only the shape of its output and its exit status are
+compared. Nothing in it invents an expected value.
+
+## What is not in the set, and why
+
+- **`storage`** was in an earlier draft of the manifest and is not in the set: the Camel program it
+  named does not exist in this tree, and a row whose file is missing is a gap written as if it were
+  filled.
+- **`fannkuch-redux`** is not in the set either. Its published Python and C pages carry the source
+  and the build notes but not the check value, so a row for it would have to read a number from a
+  run of the published program rather than from the page.
+- **`binary-trees`**: not carried. Its cost is allocation and collection, and the comparison here
+  measures the program's own arithmetic, so a cross-language row for it would compare two different
+  things.
+- **`List`** (AWFY): not ported. The benchmark mutates a linked list in place, and `DESIGN 13.3`
+  decides that in-place mutation of a dependent chain is not carried into this language; a rewrite
+  that avoided the mutation would be a different benchmark, so there is no row for it.
+- **The CLBG `node` column** is absent for the reason given above: the site publishes no javascript
+  page for these programs.
+
 ## Timing
 
 Nothing here is timed. These programs exist so the outputs can be checked against each other; the
