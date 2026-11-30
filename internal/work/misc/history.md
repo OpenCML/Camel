@@ -36,3 +36,8 @@
   `lane/struct-keyed-access`（`Refuse a by-place read of a struct at the commit`，5 个文件、含一条 opt 计划，ahead 1 / 落后 96）
   立项为 `struct-keyed-access`，"结构体的按位读取在提交处被拒绝"。两条都不在 integration 里，也没有被别的落地取代
   （`git grep struct_keyed_access origin/integration` 空），所以是两件待做的活，不是两条可删的旧枝。
+
+## 2026-11-30T18:40+08:00 卡片两张（`lane-oper-shape-guard` 报，不修）
+
+1. **`npm run fetch-ort` 的 `fetch()` 没有超时/重试**：今天在构建机上挂住 >10 分钟没下来（轮子落在 `/tmp/ort.whl`、SHA 对得上），最后靠另一棵树里那次 fetch 的产物把 `.cache/onnxruntime/1.30.0/linux-x64/` 播好，build 才拿到钉住那份（成员 `sha256 c902c70b…` = 钉子成员）。**属工具面**，已报决策者。
+2. **`benchmarks/tools/probe_ort_capabilities.py` 在 `test/plan-selection.json` 里没有规则**：这次因为别的文件同批才被选中 11 个 plan。记一行卡片，等有空车道补一条选型规则（`plan-selection.json` 属测试计划选型，归决策者那边定规则；车道只报现象）。
