@@ -16,3 +16,16 @@ expect_exit = 0
 expect_stdout_contains = ["cast_array fwd=", "softmax_default_axis fwd=", "linear_bias_input fwd=", "linear_bias_bias fwd=", "stop_gradient_array fwd=", "flat_position fwd=", "slice_four_words fwd=", "array_join fwd=", "conv2d_stride_2_padding_1_input fwd=", "avg_pool2d_kernel_2_stride_1 fwd=", "softmax_cross_entropy fwd=", "batch_norm_train_input fwd=", "library_forward_rules_a all_ok=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
+
+[[tests]]
+name = "autodiff.flat_read_through_a_call"
+desc = "`xs[i]` at a flat position of a rank-2 tensor, read inside a callee and differentiated through the library and through the engine. The caller's literal positions are constants of the lifted graph that only the backward half reads, and the cut refused the function (\"split has no rule for this function\") for want of a forward value to carry; it writes the constant where the closure is built now. By hand the gradient of `2 * xs[3] + xs[0]` is `[[1.0, 0.0], [0.0, 2.0]]`, and both legs print it."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_flat_read_through_call.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["flat_read_through_call engine=[[1.0, 0.0], [0.0, 2.0]] library=[[1.0, 0.0], [0.0, 2.0]]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000

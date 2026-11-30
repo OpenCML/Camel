@@ -1593,7 +1593,8 @@ SplitGraph cutBranchGraph(
             if (value == rt::kInvalidNodeRef) {
                 os << "REINTERP split function=" << function->name()
                    << " skip=" << refusalCauseName(RefusalCause::Residual)
-                   << " (the forward half does not compute a value the cut carries)\n";
+                   << " (the forward half does not compute a value the cut carries: node "
+                   << one.node << ")\n";
                 noteRefusal(RefusalReading("split", function->name(), RefusalCause::Residual));
                 return built;
             }
@@ -2758,10 +2759,32 @@ SplitGraph buildSplitGraph(
                     value = captured->second;
                 }
             }
+            if (value == rt::kInvalidNodeRef && residual.node < function->nodeCount() &&
+                function->node(residual.node)->kind == rt::GCNodeKind::Data) {
+                // A constant of the lifted graph that only the backward half reads (the position a
+                // read was written with, say): nothing in the forward half computes it, and it
+                // crosses as the value it is, written here where the closure is built.
+                if (const auto constant = function->view().constantOf(residual.node)) {
+                    value = draft.materializeStaticValue(
+                        *constant,
+                        const_cast<camel::core::type::Type *>(function->view().typeOf(residual.node)),
+                        rt::kGCNodeFlagConstant);
+                }
+            }
             if (value == rt::kInvalidNodeRef) {
                 os << "REINTERP split function=" << function->name()
                    << " skip=" << refusalCauseName(RefusalCause::Residual)
-                   << " (the forward half does not compute a value the cut carries)\n";
+                   << " (the forward half does not compute a value the cut carries: node "
+                   << residual.node << ", parameter " << residual.parameter << ", kind "
+                   << (residual.node < function->nodeCount()
+                           ? static_cast<int>(function->node(residual.node)->kind)
+                           : -1)
+                   << ", operator "
+                   << (residual.node < function->nodeCount() &&
+                               function->nodeBodyAs<rt::GCOperBody>(residual.node) != nullptr
+                           ? std::string(function->nodeBodyAs<rt::GCOperBody>(residual.node)->uri())
+                           : std::string("-"))
+                   << ")\n";
                 noteRefusal(RefusalReading("split", function->name(), RefusalCause::Residual));
                 return built;
             }
