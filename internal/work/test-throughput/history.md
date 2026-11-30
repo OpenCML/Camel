@@ -40,3 +40,7 @@
 - 装后 `77.4 s` **不能记成退步**：1m load 63、池上另有 12 个 run（`queued 52`、`tokenWaitSeconds=76.9`，池上耗时 76.9 s 与 wall 同量级）。
 - 能确定的是：`CAMEL_RUN` 从 `cbfd59097` 换成 `13625a1cf`；taker 换成这次合并的字节（两笔之间只有 `host-tokens.sh` 变、`camel-run.sh` 同字节 `cbbde8d8…` ⇒ `1 file(s) replaced` 只能是 taker；`version_check` 通过 ⇒ 盘上摘要 `b3674e3d…` 与记录一致，`seat-merge-2` 直读 `sha256sum` 逐字节确认）。
 **还缺的那一条**：安静宿主（`1m ≤ 8`）下同树同计划的 `jobs 16` 读数。拿不到就按"不可比"记，不拿高负载读数冒充收益或退步。
+
+## 2026-11-30T19:25+08:00 决策者：第一步已合入，第二步换底中
+
+`dm/test-throughput` 已合入（13625a1cf9）。`dm/test-throughput-2`（令牌租约与自动扩缩）在换底、去掉只改生成物的提交，交回后进我的合并位。
