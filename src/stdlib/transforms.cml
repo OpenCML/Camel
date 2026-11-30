@@ -15,6 +15,11 @@
  * `lib/transforms/signatures/transforms.cml`.
  */
 
+// The predicate of the declaration below is resolved where the declaration is written, the way a
+// call in a body resolves its names (every other declaration module that writes this clause says
+// the same: `std.cml`, `graph.cml`). Imported selectively, because it is one name of `types`.
+import { is_function } from types
+
 /// Builds the transform's own graph for every function of the program that is made of operators and
 /// prints what it built, one line per function:
 /// `REINTERP target=<graph name> primitives=<n> other=<n> graph=<id> nodes=<n>`. The primitives are
