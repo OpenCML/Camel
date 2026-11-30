@@ -636,3 +636,12 @@ o rule in test/plan-selection.json matches the 3 changed file(s) … so the sele
 **② 晋级读整层的计划数：414 vs 413，差的那一条是 `perf`**（`lane/tools-meta-promote @ dfd251ebdb0c`）：第一版 `layerPlans()` 用**工作进程自己那棵树**的 runner 数测量树的计划，"目标就是 plans 根"时排除 `perf`/`stress` 的规则因此没生效（`plansOfTarget` 是拿目标跟**本模块的** plans 根比），数出 **414**、跑出 **413**，差值正是 `test/plans/perf/compile/stream.plan.toml`；改成 import **测量树自己**的 runner 后 414→413。**结论：同一条规则必须由同一棵树里的同一个模块来读，否则"读整层"与"读计划清单"会各说各话。** 这条是新加的判据（`promote.test.mjs` 断言 `job.json.plans` 形状与两步各一份记录）自己抓出来的。
 
 **③ 补丁 hash 的读数为什么会缺**：`-AsMerge` 对**不干净的检出直接拒**（`1 dirty file(s) that -AllowDirty does not name` ⇒ exit 2），而 `-Plan` 那趟的 `.lane` 只落在宿主、只有 `-AsMerge` 会取回 ⇒ "打了补丁的那次有 `dirty=` 与 `patch=`"造不出读数。**裁定：选 (a)**——给 `-Plan` 也加 `-FetchFile <.lane>`，**不动 `-AsMerge` 拒脏检出的口径**（"这个提交被量过"必须成立）。
+
+## 2026-12-01T08:2x 悬空用例引用检查（新量具，手动跑）与它的边界
+
+`test/tools/dangling-test-cases.mjs`（136 行，只读，**没有接进合并/晋级/钩子**——铁律 17）：
+· 扫 `test/plans/**` 与 `test/cases/**` 的非 `.cml` 文件里以字符串形式出现的 `test/cases/**.cml` 路径；
+· `--self-test` 4 项 PASS；当尖 `4efe2bd1b6` 上 `4627 reference(s) read, 3 dangling`：两条正例（`test/cases/trans/print_determinism.py:9` 注释、`:27` 实际支路，都指向被 `b59dcd8fea` 删掉的 `captured_write_graph.cml`）、一条误报（`test/cases/tools/tree_guard.mjs:55` 的 `test/cases/x.cml` 是测试自造的失败记录字段，可 `--allow` 抑制）；
+· `test/plans/**` 零悬空；`test/cases/**` 之间没有按路径的 `import`（这一类在当尖无实例，用计数说话）。
+
+**边界（写在文件头注释里，也记在这里）**：它只回答"这个字符串是否指向一个存在的文件"，**不回答"这个字符串是代码还是说明"**；注释里的路径也会被列出，由读者与 `--allow` 判定。要区分就得按文件类型做词法剥离，那会让"只读量具"变重——保持现在这样并写明边界。
