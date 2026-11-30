@@ -13,7 +13,21 @@
 #
 # A source written with `#pending` is not pinned yet: the CLBG programs are published as one page
 # per language implementation under `public/program/`, and the number in that name has to be read
-# off the collection before it is written here. Those three cells are the only ones not pinned.
+# off the collection before it is written here. Nine cells were pending; six are now pinned, each
+# with the page's own `<title>` and, where the page states one, the check value it states
+# (`page_check`). Three remain pending, and they are the three `node` cells: the CLBG site has no
+# javascript page for `nbody`, `fannkuchredux` or `spectralnorm` -- `-javascript-*`, `-node-*` and
+# `-javascriptcore-*` all answer 404 (read 2026-11-30) -- so no page name is invented for them.
+# CLBG therefore contributes no Node implementation to this table, and the `std::jit` <-> Node
+# column is carried by the AWFY three alone. That is what the table lacks and why, not a defect.
+#
+# The numbering is not contiguous, and that is upstream: `spectralnorm-python3-1/-2/-3` and
+# `fannkuchredux-python3-1/-2/-3` answer 404; python3 has only `#4` for both benchmarks.
+#
+# Where a page does not print the program's output (`fannkuchredux-python3-4`, `fannkuchredux-clang-1`
+# carry the source and the build notes only), `page_check` says so, and the value is not written as
+# if the page had stated it: `731` -- `Pfannkuchen(12) = 65` plus the checksum -- is confirmed by
+# running the published program, which is what the `compare` rule below read for this entry does.
 
 [collections.awfy]
 title = "Are We Fast Yet"
@@ -90,9 +104,9 @@ expected = -0.169075164
 compare = "the float rounded to 9 decimals; the programs print it under a label of their own, which is not compared"
 sources = [
   { lang = "camel",  file = "clbg_nbody/clbg_nbody.cml" },
-  { lang = "python", file = "public/program/nbody-python-*.html#pending", revision = "40296663ed350d5fe4a6ab5e367bab61cb77c219" },
+  { lang = "python", file = "public/program/nbody-python3-2.html", title = "n-body Python 3 #2", page_check = "-0.169075164", revision = "40296663ed350d5fe4a6ab5e367bab61cb77c219" },
   { lang = "node",   file = "public/program/nbody-javascript-*.html#pending", revision = "40296663ed350d5fe4a6ab5e367bab61cb77c219" },
-  { lang = "cpp",    file = "public/program/nbody-clang-*.html#pending", revision = "40296663ed350d5fe4a6ab5e367bab61cb77c219" },
+  { lang = "cpp",    file = "public/program/nbody-clang-2.html", title = "n-body C clang #2", page_check = "-0.169075164", revision = "40296663ed350d5fe4a6ab5e367bab61cb77c219" },
 ]
 
 [[benchmarks]]
@@ -101,12 +115,12 @@ collection = "clbg"
 algorithm = "fannkuch-redux over 10 elements: the largest flip count found and the checksum"
 check = "integer"
 expected = 731
-compare = "the checksum the program prints; the flip count that precedes it is part of the same line and is compared too"
+compare = "the checksum the program prints; the flip count that precedes it is part of the same line and is compared too; the page states neither, so both are read from a run of the published program"
 sources = [
   { lang = "camel",  file = "clbg_fannkuch/clbg_fannkuch.cml" },
-  { lang = "python", file = "public/program/fannkuchredux-python-*.html#pending", revision = "40296663ed350d5fe4a6ab5e367bab61cb77c219" },
+  { lang = "python", file = "public/program/fannkuchredux-python3-4.html", title = "fannkuch-redux Python 3 #4", page_check = "not printed by the page", revision = "40296663ed350d5fe4a6ab5e367bab61cb77c219" },
   { lang = "node",   file = "public/program/fannkuchredux-javascript-*.html#pending", revision = "40296663ed350d5fe4a6ab5e367bab61cb77c219" },
-  { lang = "cpp",    file = "public/program/fannkuchredux-clang-*.html#pending", revision = "40296663ed350d5fe4a6ab5e367bab61cb77c219" },
+  { lang = "cpp",    file = "public/program/fannkuchredux-clang-1.html", title = "fannkuch-redux C clang", page_check = "not printed by the page", revision = "40296663ed350d5fe4a6ab5e367bab61cb77c219" },
 ]
 
 [[benchmarks]]
@@ -118,7 +132,7 @@ expected = 1.274224153
 compare = "the float rounded to 9 decimals; the programs print it under a label of their own, which is not compared"
 sources = [
   { lang = "camel",  file = "clbg_spectralnorm/clbg_spectralnorm.cml" },
-  { lang = "python", file = "public/program/spectralnorm-python-*.html#pending", revision = "40296663ed350d5fe4a6ab5e367bab61cb77c219" },
+  { lang = "python", file = "public/program/spectralnorm-python3-4.html", title = "spectral-norm Python 3 #4", page_check = "1.274224153", revision = "40296663ed350d5fe4a6ab5e367bab61cb77c219" },
   { lang = "node",   file = "public/program/spectralnorm-javascript-*.html#pending", revision = "40296663ed350d5fe4a6ab5e367bab61cb77c219" },
-  { lang = "cpp",    file = "public/program/spectralnorm-clang-*.html#pending", revision = "40296663ed350d5fe4a6ab5e367bab61cb77c219" },
+  { lang = "cpp",    file = "public/program/spectralnorm-clang-1.html", title = "spectral-norm C clang", page_check = "1.274224153", revision = "40296663ed350d5fe4a6ab5e367bab61cb77c219" },
 ]

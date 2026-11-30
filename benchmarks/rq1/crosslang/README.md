@@ -26,6 +26,28 @@ Rules that keep the comparison a comparison:
   brought to a single number, is not in this set. That is why the set is small: it is the part of
   both collections where "the same program" is checkable by output alone.
 
+## What the table holds, and what it does not
+
+Six benchmarks are in the set, and not every benchmark is carried by every language. The gaps are
+recorded here rather than filled in:
+
+- **CLBG contributes no Node implementation.** The CLBG site publishes its programs one page per
+  language implementation, and it has no javascript page for `nbody`, `fannkuchredux` or
+  `spectralnorm`: `-javascript-*`, `-node-*` and `-javascriptcore-*` all answer 404 (read
+  2026-11-30). No page name is invented for them; those three cells stay `#pending` in the manifest
+  with that reason written beside them. So the `std::jit` (Node) column of this table is carried by
+  the AWFY three alone. This is what the table lacks and why — not a defect.
+- **The three CLBG benchmarks therefore span three implementations** (Camel, CPython, clang), and
+  the AWFY three span four (Camel, CPython, Node, C++).
+- **The CLBG page numbering is not contiguous, upstream.** `spectralnorm-python3-1/-2/-3` and
+  `fannkuchredux-python3-1/-2/-3` answer 404; python3 has only `#4` for both benchmarks.
+- **A page does not always state the check value.** `nbody-python3-2`, `nbody-clang-2`,
+  `spectralnorm-python3-4` and `spectralnorm-clang-1` state it (`-0.169075164` and `1.274224153`);
+  `fannkuchredux-python3-4` and `fannkuchredux-clang-1` carry the source and the build notes only.
+  For those two the manifest says the check value is not printed by the page, and `731` —
+  `Pfannkuchen(12) = 65` plus the checksum — is confirmed by running the published program, which is
+  part of the same "the outputs agree" check this directory exists for.
+
 ## Layout
 
 ```
