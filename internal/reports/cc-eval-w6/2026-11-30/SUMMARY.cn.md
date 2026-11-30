@@ -84,6 +84,8 @@
 
 **方法**：每个程序每侧各跑**两遍**（Lang 侧 `opt::fold opt::cse opt::dce opt::inline std::nvm`，C++ 侧 `std::cxx::fold std::cxx::cse std::cxx::dce std::cxx::inline std::nvm`，工作目录为仓库根），**同一侧的两遍逐字节相比**。某一侧两遍不同 ⇒ 输出里混进了时序/计数，归为 `temporal-output`（不同不构成"两遍实现不同"的证据）。
 
+> **方法更正（2026-11-30，归因时发现）**：上面这条对比口径在**含 `grad` / `#vjp` 的程序上漏了一步**——这类程序的导数图要靠 `std::macro`（宏展开）才生成，两侧都必须带它。`lane-stdlib-reds` 对 `w6-1-divergent.csv` 里 16 条 "not attributed" 逐条归因时，`modules/autodiff/vjp_cross_module.cml` 在不加 `std::macro` 时 Lang ↔ C++ 差 `da=8.0 db=4.0` vs `20.0/10.0`，**加上 `std::macro` 后两侧都是 `20.0/10.0`（一致）** ⇒ 那一条是口径造成的**假分歧**，不是实现差异。凡是带宏变换的程序（`grad`、`#vjp`），两侧前缀应为 `std::macro opt::fold opt::cse opt::dce opt::inline std::nvm`（C++ 侧把 `opt::*` 换成 `std::cxx::*`）；这批程序需要按更正后的口径重跑。
+
 | 归因 | 个数 |
 |---|---|
 | `temporal-output`（输出自带时序/计数，自比即变） | **11** |
