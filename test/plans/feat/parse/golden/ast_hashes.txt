@@ -550,7 +550,7 @@ cb32c9dd5cb81d91 ok src/stdlib/io.cml
 781c6adf9b64b7fe ok src/stdlib/laws.cml
 ff9eee9cbc6a4008 ok src/stdlib/math.cml
 4bd3189fe34a101a ok src/stdlib/nn.cml
-47dead3be44c9fe6 ok src/stdlib/onnx.cml
+bf09387114019ac1 ok src/stdlib/onnx.cml
 aa719c221bb1ea80 ok src/stdlib/opt.cml
 49015cbc4407a506 ok src/stdlib/optim.cml
 cfd1905583789732 ok src/stdlib/para.cml
@@ -3447,7 +3447,7 @@ cec1701c8db91506 ok test/cases/modules/nn/tiny_rnn.cml
 6be91f21d258728e ok test/cases/modules/nn/with_context_step_demo.cml
 5b60a2e28c8b40db ok test/cases/modules/onnx/dynamic_axes.cml
 6cbef22e105e9a28 ok test/cases/modules/onnx/dynamic_axes_absent.cml
-66a0943e9bad5560 ok test/cases/modules/onnx/export_branch.cml
+d6a4662b2168beae ok test/cases/modules/onnx/export_branch.cml
 244bcaeda395c486 ok test/cases/modules/onnx/export_canonical_kernel.cml
 8604e275ad4d7e59 ok test/cases/modules/onnx/export_capability.cml
 52e71076a88782a8 ok test/cases/modules/onnx/export_collect_reverse.cml
