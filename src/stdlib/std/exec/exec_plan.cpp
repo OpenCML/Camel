@@ -301,9 +301,19 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
         if (each) {
             // An EACH: the record a LOOP uses, with no state and -- when its comprehension wrote an
             // `if` -- a condition region of its own, and the join its payload names. The rounds'
-            // results fill the node's value instead of carrying it.
-            loop.join     = graph.eachBodyOf(ref).join == EachJoin::Keep ? ExecLoop::Join::Keep
-                                                                         : ExecLoop::Join::Position;
+            // results fill the node's value instead of carrying it. The two joins whose value is
+            // one round's result read the one rule that answers whether a join stops
+            // (`eachJoinStopsWhenFound`), so the plan keeps no second opinion about it.
+            const EachJoin join = graph.eachBodyOf(ref).join;
+            loop.join           = join == EachJoin::Keep         ? ExecLoop::Join::Keep
+                                  : eachJoinStopsWhenFound(join) ? ExecLoop::Join::First
+                                                                 : ExecLoop::Join::Position;
+            // `Race` is the same one-round rule; the plan says which name the payload used so a
+            // reader of the plan can tell the two apart (`first` is the lowest index, `fastest` is
+            // whichever finishes first, and a sequential run's answer is the same order).
+            if (join == EachJoin::Fastest) {
+                loop.join = ExecLoop::Join::Fastest;
+            }
             loop.iterates = true;
             loop.hasCond  = condRegion != 0;
         } else {

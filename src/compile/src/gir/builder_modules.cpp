@@ -1405,6 +1405,17 @@ void Builder::exportDeclarations(const GCT::node_ptr_t &gct, bool decorated) {
             const bool statesItsResources =
                 declaredType != nullptr && declaredType->resources().mode ==
                                                camel::core::sem::ResourceSignature::Mode::Concrete;
+            if (callable && nameIsThePass && statesItsResources) {
+                // The declaration is the pass author's own words about what the pass touches, and
+                // a pass is a value through its operator: that entry is the general pass call,
+                // whose record says nothing about resources. The two would have to agree, and they
+                // cannot, so the name is not a value -- recorded, not reported: importing the
+                // module is right, and only taking the name as a value is refused
+                // (`PassDeclarationStatesResources`, builder_expr.cpp).
+                camel::core::OperatorTable::instance().notePassResourceStatement(
+                    passUri,
+                    describeResources(declaredType->resources(), declaredType));
+            }
             if (callable && nameIsThePass && !statesItsResources &&
                 declaration != unit_->passDeclarationNodes.end() &&
                 !unit_->passOperatorDeclarations.contains(name) &&

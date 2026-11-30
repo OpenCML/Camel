@@ -615,6 +615,9 @@ node_ptr_t Builder::visitData(const AST::node_ptr_t &ast) {
     case AST::DataType::LoopExpr:
         dataNode = visitLoopExpr(ast);
         break;
+    case AST::DataType::EachExpr:
+        dataNode = visitEachExpr(ast);
+        break;
     case AST::DataType::EditExpr:
     case AST::DataType::ViewExpr:
         dataNode = visitBlockHeaded(ast);
@@ -1730,6 +1733,69 @@ node_ptr_t Builder::visitLoopExpr(const AST::node_ptr_t &ast) {
     registerGctSemantic(context_, loopNode, ast);
     LEAVE("LoopExpr");
     return loopNode;
+}
+
+/*
+EachExpr(form, names) : Repeated Data spaces, Optional Data condition, StmtBlock body ;
+`each`, `find` and `race` (design repetition). They build the node a bracket comprehension builds,
+the COMPREHENSION, with the form the program wrote: the iteration space, the condition's EXEC when
+it has one, and the body's. Several spaces are one: `for x in xs, y in ys` pairs the spaces by
+position, which is what `zip(xs, ys)` is, so the space is that call (the one built-in `zip`, not
+what the name means where the repetition is written) and a round's element is the tuple, whose
+fields the names take. One space is the space itself.
+*/
+node_ptr_t Builder::visitEachExpr(const AST::node_ptr_t &ast) {
+    ENTER("EachExpr");
+    const auto &load = ast->loadAs<AST::EachExprLoad>();
+    std::vector<std::string> names;
+    for (const Reference &name : load->names()) {
+        if (!validateIdent(name.ident())) {
+            diags_->of(SemanticDiag::ReservedIdentifier).at(ast->load()->tokenRange()).commit();
+            throw BuildAbortException();
+        }
+        names.push_back(name.ident());
+    }
+    const auto &spaces  = ast->atAs<AST::RepeatedLoad>(0);
+    const auto &condAst = ast->optAtAs<AST::DataLoad>(1);
+    const auto place    = [&](const node_ptr_t &node, const char *what) {
+        setOriginFromAst(context_, node, ast, camel::source::OriginKind::GctNode, what);
+        return node;
+    };
+    const bool keep     = load->form() == camel::core::RepetitionForm::Each && condAst != nullptr;
+    node_ptr_t eachNode = place(tree_->makeComprehension(names, keep, load->form()), "gct.each");
+    const ValueUseScope valueUseScope(*this);
+    valueUse_ = {};
+    if (spaces->size() == 1) {
+        *eachNode << visitData(spaces->at(0));
+    } else {
+        node_ptr_t zipCall = place(tree_->makeLink(spaces->size()), "gct.each.zip");
+        *zipCall << place(
+            tree_->makeDRef(camel::core::compilerNamedOperator("zip")),
+            "gct.each.zip");
+        for (const auto &space : *spaces) {
+            *zipCall << visitData(space);
+        }
+        *eachNode << zipCall;
+    }
+    if (condAst) {
+        *eachNode << visitRepetitionRegion(condAst, "gct.each.cond");
+    }
+    // The body is a block of its own, as the body of a loop is: its statements may write, and its
+    // value is the round's.
+    enterArmOf(ast, false);
+    *eachNode << visitStmtBlock(ast->atAs<AST::StmtBlockLoad>(2));
+    registerGctSemantic(context_, eachNode, ast);
+    LEAVE("EachExpr");
+    return eachNode;
+}
+
+node_ptr_t Builder::visitRepetitionRegion(const AST::node_ptr_t &expr, const char *what) {
+    const ValueUseScope valueUseScope(*this);
+    valueUse_           = {};
+    node_ptr_t bodyNode = makeExec(false);
+    setOriginFromAst(context_, bodyNode, expr, camel::source::OriginKind::GctNode, what);
+    *bodyNode << visitData(expr);
+    return bodyNode;
 }
 
 /*

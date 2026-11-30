@@ -358,6 +358,12 @@ class Builder {
     node_ptr_t visitReservedExpr(const AST::node_ptr_t &ast);
     node_ptr_t visitIfExpr(const AST::node_ptr_t &ast);
     node_ptr_t visitLoopExpr(const AST::node_ptr_t &ast);
+    /// `each`, `find` and `race`: the same COMPREHENSION node a bracket comprehension is, with the
+    /// form the program wrote. The lowering of each form is the graph builder's.
+    node_ptr_t visitEachExpr(const AST::node_ptr_t &ast);
+    /// The condition or the body of a repetition: an EXEC of its own holding `expr`, so that it is
+    /// a region of the graph and the round's element is its port.
+    node_ptr_t visitRepetitionRegion(const AST::node_ptr_t &expr, const char *what);
     node_ptr_t visitMatchExpr(const AST::node_ptr_t &ast);
     node_ptr_t visitMatchType(const AST::node_ptr_t &ast);
     node_ptr_t visitStaticFor(const AST::node_ptr_t &ast);

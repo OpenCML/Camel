@@ -203,3 +203,114 @@ expect_exit = 0
 expect_stdout_contains = ["REGION-FX kg=LOOP", "fallback.reason=\"unnamed\"", "REGION-FX done"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
+
+[[tests]]
+name = "each.forms"
+desc = "`each for x in xs if c do e` with a condition, with `do` left out (the loop variable is the value), without a condition, over two spaces paired by position, and with a block body. It lowers to one EACH whatever --comprehension says, so no switch is given here."
+case = "../../../cases/consistency/comprehension/each_forms.cml"
+args = ["${case}", "std::nvm"]
+backends = ["nvm"]
+golden = "golden/each_forms.txt"
+
+[[tests]]
+name = "each.forms.fvm"
+desc = "The same program with the bytecode back end running it: the output is the one of nvm."
+case = "../../../cases/consistency/comprehension/each_forms.cml"
+args = ["${case}", "std::fvm"]
+backends = ["nvm"]
+golden = "golden/each_forms.txt"
+
+[[tests]]
+name = "each.names_stay_names"
+desc = "`each` and `race` as names and `find` as the library function: the words open a repetition only before `for`."
+case = "../../../cases/consistency/comprehension/each_names_stay_names.cml"
+args = ["${case}", "std::nvm"]
+backends = ["nvm"]
+golden = "golden/each_names_stay_names.txt"
+
+[[tests]]
+name = "each.zip_unequal"
+desc = "Spaces of different lengths are a fault, as for `zip`: the report is the one `zip([1, 2], [10])` gives."
+kind = "negative"
+case = "../../../cases/consistency/comprehension/each_zip_unequal.cml"
+args = ["${case}", "std::nvm"]
+backends = ["nvm"]
+expect_exit = 1
+expect_output_not_contains = ["Segmentation fault", "dumped core"]
+expect_output_contains = ["InvalidArgument"]
+
+[[tests]]
+name = "each.find_gives_one_or_none"
+desc = "`find for` is one EACH whose join stops at the first round whose condition holds: the value is that round's element, and null when no round's condition holds."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/find_for_one_or_none.cml"
+args = ["${case}", "std::nvm"]
+backends = ["nvm"]
+expect_output_contains = ["9", "null"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+
+[[tests]]
+name = "each.find_gives_one_or_none.fvm"
+desc = "The same `find for` with the bytecode back end running it: the round it stops at and the null of the one it does not are the ones nvm answers."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/find_for_one_or_none.cml"
+args = ["${case}", "std::fvm"]
+backends = ["nvm"]
+expect_output_contains = ["9", "null"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+
+[[tests]]
+name = "each.race_is_one_each_with_the_fastest_join"
+desc = "`race for` is one EACH whose join is the fastest round, and its value is one round's result or null. Which round wins is the run's, so the case reads the node: its join and its value type."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/race_for_fastest_node.cml"
+args = ["${case}", "std::gir", "std::nop"]
+backends = ["nvm"]
+expect_output_contains = ['EACH[fastest]!', 'value_type="int?"']
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+
+[[tests]]
+name = "each.race_reports_the_earlier_round"
+desc = "`race for` reports the fault of the round earlier in program order, not the one that raised first: round 0 burns and then fails, rounds 1 and 2 fail at once, and the report is round 0's kind and message."
+kind = "negative"
+case = "../../../cases/consistency/comprehension/race_reports_the_earlier_round.cml"
+args = ["${case}", "std::nvm"]
+backends = ["nvm"]
+expect_exit = 1
+expect_output_contains = ["name=RuntimeDiag::First", "the earlier round in program order"]
+expect_output_not_contains = ["name=RuntimeDiag::Late", "a later round", "Segmentation fault", "dumped core"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+
+[[tests]]
+name = "each.race_reports_the_earlier_round.fvm"
+desc = "The same `race for` with the bytecode back end running it: the report is the earlier round's kind and message, as it is on nvm."
+kind = "negative"
+case = "../../../cases/consistency/comprehension/race_reports_the_earlier_round.cml"
+args = ["${case}", "std::fvm"]
+backends = ["nvm"]
+expect_exit = 1
+expect_output_contains = ["name=RuntimeDiag::First", "the earlier round in program order"]
+expect_output_not_contains = ["name=RuntimeDiag::Late", "a later round", "Segmentation fault", "dumped core"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+
+[[tests]]
+name = "each.err_without_for"
+desc = "`each` not followed by `for` is an ordinary name, so `each x in xs` is a syntax error and not a repetition."
+kind = "negative"
+case = "../../../cases/consistency/comprehension/err_each_without_for.cml"
+args = ["--diag-format", "short", "${case}"]
+backends = ["nvm"]
+expect_exit = 1
+expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error"]
+expect_output_contains = ["err_each_without_for.cml:4"]
+
+[[tests]]
+name = "each.err_do_omitted_two_names"
+desc = "`do` left out with two loop variables: the value would be one of two names, so the head is refused where `do` is expected."
+kind = "negative"
+case = "../../../cases/consistency/comprehension/err_each_do_omitted_two.cml"
+args = ["--diag-format", "short", "${case}"]
+backends = ["nvm"]
+expect_exit = 1
+expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error"]
+expect_output_contains = ["err_each_do_omitted_two.cml:3", "'do'"]

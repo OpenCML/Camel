@@ -1,0 +1,5 @@
+// `race for` is one EACH whose join is the fastest round. The node, its join and its value type
+// are what the graph states; which round wins is the run's, so the graph is what this case reads.
+func main() sync {
+    println(race for x in [1, 2, 3] do x)
+}

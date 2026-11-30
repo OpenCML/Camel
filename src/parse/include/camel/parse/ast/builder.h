@@ -192,6 +192,7 @@ class Builder {
     /// IfExpr, MatchExpr, MatchTypeExpr, StaticForExpr.
     Value visitCtrlExpr(syntax::Node context);
     Value visitLoopExpr(syntax::cst::LoopExpr context);
+    Value visitEachExpr(syntax::cst::EachExpr context);
     Value visitEditExpr(syntax::cst::EditExpr context);
     Value visitViewExpr(syntax::cst::ViewExpr context);
     /// The two above, which differ only in the node kind the block is built as.

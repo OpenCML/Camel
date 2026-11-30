@@ -1,0 +1,5 @@
+// `each` opens a repetition only before `for`.
+func main() sync {
+    let xs = [1, 2]
+    println(each x in xs do x)
+}

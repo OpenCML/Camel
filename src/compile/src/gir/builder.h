@@ -3622,6 +3622,15 @@ class Builder {
         const GCT::node_ptr_t &gct, node_handle_t sequence, Type *elementType, Type *resultType,
         const arm_ptr_t &bodyPart, const arm_ptr_t &condPart, std::vector<draft_node_ref_t> &made,
         const std::string &reason);
+    /// The one place the written form of a repetition is mapped to the way its rounds join: `each`
+    /// and the bracket comprehension collect by position (or keep, when a condition tells the
+    /// rounds apart); `find` stops at the first round whose condition holds and `race` at the
+    /// fastest round, and both take one round's result, so their value is a `T?` (W8).
+    struct EachCombiner {
+        runtime::EachJoin join;
+        bool unordered; ///< the program declared that the rounds have no order
+    };
+    EachCombiner eachJoinOf(const GCT::node_ptr_t &gct);
     /// `for x in s` where `s` is a stream (design principles 5.4; the shape the rule gives): the
     /// rounds are the pulls of the stream's step function, so the loop is the `while` the graph
     /// already has, whose state is the pull together with the state the program wrote. `sequence`
@@ -4041,6 +4050,11 @@ class Builder {
     /// tag (a tag does not enter the value namespace, 6.2), and inside the prelude itself,
     /// whose own names are layer 2.
     std::optional<camel::core::module::entity> preludeEntity(const std::string &name);
+    /// The clause of a pass whose declaration states what it touches (`uses var driver`), when a
+    /// written name is that pass: such a name is a word of the pipeline and not a value, and this
+    /// is the clause the refusal quotes (`PassDeclarationStatesResources`). Asked of the name as
+    /// written, then of each module the name was imported from by name.
+    const std::string *passResourceClauseOf(const std::string &written, const std::string &name);
     /// What a row of the name order says a written value name stands for: the entity an import
     /// brings, or a name of this module that a `using namespace` opened (which is a name of the
     /// module again, resolved from its head).

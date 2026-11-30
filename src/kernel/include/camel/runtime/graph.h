@@ -437,6 +437,18 @@ inline const char *eachJoinName(EachJoin join) {
     return "collect";
 }
 
+/// Whether an EACH's rounds stop as soon as one of them has kept a result. `First` and `Fastest`
+/// both make the node's value one round's result rather than all of them, so the rounds after the
+/// first kept one have nothing to add: "the first round that keeps a result ends the EACH".
+///
+/// Which of several rounds that finish together is that first one is the scheduler's question and
+/// is not answered here: a sequential run has one order of rounds, and that is the order this rule
+/// reads. The question "does this join stop?" is answered here, once, so a plan, an executor and a
+/// reader of the payload all get the same answer.
+inline bool eachJoinStopsWhenFound(EachJoin join) {
+    return join == EachJoin::First || join == EachJoin::Fastest;
+}
+
 /// Payload of an EACH node in a frozen graph: how its rounds join. The iteration space is the
 /// node's normal inputs and the body is its body *region* (GCRegionKind::EachBody), so the node
 /// names no graph and the payload is one byte of meaning in a fixed-size record. The condition,

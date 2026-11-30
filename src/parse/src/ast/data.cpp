@@ -32,6 +32,8 @@ std::string to_string(DataType type) {
         return "StaticAccess";
     case DataType::LoopExpr:
         return "LoopExpr";
+    case DataType::EachExpr:
+        return "EachExpr";
     case DataType::EditExpr:
         return "EditExpr";
     case DataType::ViewExpr:
@@ -293,6 +295,15 @@ const std::string LoopExprLoad::toString() const {
     }
     if (hasFor()) {
         result += " for " + binder_.toString();
+    }
+    return result;
+}
+
+const std::string EachExprLoad::toString() const {
+    std::string result =
+        std::string("EachExpr: ") + camel::core::repetitionFormName(form_) + " for ";
+    for (size_t i = 0; i < names_.size(); ++i) {
+        result += (i ? ", " : "") + names_[i].toString();
     }
     return result;
 }

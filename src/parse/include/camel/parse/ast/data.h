@@ -5,6 +5,7 @@
 
 #include "base.h"
 #include "camel/core/error/diagnostics.h"
+#include "camel/core/repetition_form.h"
 
 namespace camel::parse::ast {
 
@@ -21,6 +22,7 @@ enum class DataType {
     StaticLoop,
     StaticAccess,
     LoopExpr,
+    EachExpr,
     Literal,
     Array,
     Tuple,
@@ -394,6 +396,35 @@ class LoopExprLoad : public DataLoad {
   private:
     std::vector<Reference> state_;
     Reference binder_;
+};
+
+/// each for X1 in SPACE1, ..., Xn in SPACEn (if CONDITION)? (do BODY)?
+/// (and `find`, `race` in the same shape)
+///
+/// A repetition whose rounds have no order against each other (design repetition). The load holds
+/// what the program wrote that is not an expression:
+///   form()     which of `each`, `find`, `race` opened it;
+///   names()    the loop variables, in the order written (n >= 1).
+/// The node has three children, always in this order:
+///   [0] Repeated Data SPACE1 ... SPACEn: the iteration spaces, evaluated once, outside the scope
+///                     of the names; the rounds pair their elements by position;
+///   [1] Optional Data CONDITION of `if`: evaluated each round with the names in scope, before the
+///                     body; empty without `if`;
+///   [2] StmtBlock     BODY: evaluated each round with the names in scope. Without `do` it is the
+///                     one name itself (the parser refuses that for n > 1).
+class EachExprLoad : public DataLoad {
+  public:
+    EachExprLoad(camel::core::RepetitionForm form, std::vector<Reference> names)
+        : DataLoad(DataType::EachExpr), form_(form), names_(std::move(names)) {}
+
+    camel::core::RepetitionForm form() const { return form_; }
+    const std::vector<Reference> &names() const { return names_; }
+
+    const std::string toString() const override;
+
+  private:
+    camel::core::RepetitionForm form_;
+    std::vector<Reference> names_;
 };
 
 /// `edit d = f { 语句 }` and `view d = f { 表达式 }` (graph-editing design 15.1): a block over a
