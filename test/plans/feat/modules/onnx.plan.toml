@@ -179,7 +179,7 @@ const url = await import('url')
 const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
 const { readOnnxModel } = await import(url.pathToFileURL(helper).href)
 const model = readOnnxModel(path.join(input.test_tmp, 'export_branch.onnx'))
-assert(model.ops.join() === 'Cast,Gather,Greater,If,Identity', `unexpected top-level ops ${model.ops}`)
+assert(model.ops.join() === 'Gather,Greater,If,Identity', `unexpected top-level ops ${model.ops}`)
 }
 """
 timeout_ms = 10000
@@ -2931,6 +2931,49 @@ const model = readOnnxModel(path.join(input.test_tmp, 'export_take.onnx'))
 assert(model.ops.includes('Gather'), `expected a Gather, got ${model.ops}`)
 assert(model.initializers.includes('ints'), `expected i64 index initializer, got ${model.initializers}`)
 assert(model.inputs.join() === 'input' && model.outputs.join() === 'output', `unexpected graph io ${model.inputs} -> ${model.outputs}`)
+}
+"""
+timeout_ms = 10000
+
+[[tests]]
+name = "export_input_element_read"
+desc = "t[i] where the position is computed from the model input exports as Gather (the read of the position), Cast (the position to int64) and Gather (the element): the read answers in the type the array declares, so no cast of the array is in the graph."
+kind = "behavior"
+case = "../../../cases/modules/onnx/export_input_element_read.cml"
+args = ["${case}"]
+envs = ["ONNX_OUT=${test_tmp}/export_input_element_read.onnx"]
+expect_exit = 0
+expect_stdout_contains = ["camel pick=2.5", "exported"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+async ({ input, assert }) => {
+const path = await import('path')
+const url = await import('url')
+const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
+const { readOnnxModel } = await import(url.pathToFileURL(helper).href)
+const model = readOnnxModel(path.join(input.test_tmp, 'export_input_element_read.onnx'))
+assert(model.ops.join() === 'Gather,Cast,Gather,Identity', `unexpected top-level ops ${model.ops}`)
+assert(model.inputs.length === 2, `the model takes the tensor and the position, not ${model.inputs}`)
+assert(model.outputs.length === 1, `unexpected outputs ${model.outputs}`)
+}
+"""
+timeout_ms = 10000
+
+[[tests]]
+name = "export_struct_element_read_refused"
+desc = "A read of one element out of an array whose elements are structs is refused by name: the read answers with the element type, and a struct element has no tensor type a Gather output could state."
+kind = "behavior"
+case = "../../../cases/modules/onnx/export_struct_element_read_refused.cml"
+args = ["${case}"]
+envs = ["ONNX_OUT=${test_tmp}/export_struct_element_read_refused.onnx"]
+expect_exit = 1
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+async ({ input, assert }) => {
+const text = input.normalized.output
+assert(text.includes('ExportUnsupported'), 'the refusal must be the error value of the export_model call: ' + text)
+assert(text.includes("reading an element of 'P[]' cannot be a tensor node"), 'the refusal must name the read and the array type: ' + text)
+assert(text.includes('this array has no element type the model states'), 'the refusal must say what the read is missing: ' + text)
 }
 """
 timeout_ms = 10000

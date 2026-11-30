@@ -943,27 +943,42 @@ Value lowerArrayIndex(const LowerContext &ctx) {
         }
     }
     if (!array.isSymbolic() || array.form != Value::Form::IntArray) {
-        // A constant index reads one element of any element type: `Gather` takes them all, so
-        // `t[0]` on a tensor of the model is the same node the tensor index emitted before the
-        // flip (this operator is what the read became). An index the model input decides is
-        // lowered only for the shape numbers themselves — the read below, which casts them to
-        // int64 — because the element a symbolic index picks out of a numeric array has no type
-        // the export can state, and a Loop or a branch that reads it would be built on a guess.
-        if (!ctx.arg(1).isConstant()) {
+        // A read of one element is one node whatever its position is: `Gather` along axis 0 drops
+        // the position and keeps the element type, so `t[i]` on a tensor of the model is the same
+        // node whether `i` is a number of the export or a value the model computes (this operator
+        // is what the tensor index became). The operand is read in the element type the array
+        // declares -- the type `operator []::<T>(xs: T[], i: int) => T` answers with -- so the two
+        // paths state one width, and only the position is cast to int64, the index type ONNX takes.
+        //
+        // What is refused is what the read cannot state: an array whose element type is not a
+        // tensor dtype (`facts.dtype` is empty -- a struct's field, an aggregate element) has no
+        // width for a `Gather` output, and a position that is not an integer scalar cannot index
+        // a tensor axis. Both are refusals of the shape, not of the position being computed.
+        const auto facts      = ctx.facts(0);
+        const auto indexFacts = ctx.facts(1);
+        const bool indexIsInt =
+            indexFacts.dtype == TypeCode::Int64 || indexFacts.dtype == TypeCode::Int32;
+        const bool indexIsScalar =
+            indexFacts.shape.has_value() && indexFacts.shape->empty();
+        if (!facts.dtype || !indexIsInt || !indexIsScalar) {
             throw ExportError(
-                std::format("'{}': reading an element of '{}' needs a constant index; an index "
-                            "the model input decides is only supported for an array of shapes "
-                            "(an int array)",
+                std::format("'{}': reading an element of '{}' cannot be a tensor node: the read "
+                            "answers with the array's element type and takes an integer position, "
+                            "and {}",
                             ctx.uri(),
                             ctx.arg(0).ty == nullptr ? std::string("a numeric array")
-                                                     : ctx.arg(0).ty->toString()));
+                                                     : ctx.arg(0).ty->toString(),
+                            !facts.dtype
+                                ? std::string("this array has no element type the model states")
+                                : std::string("the position is not an integer scalar")));
         }
-        std::string v = ctx.input(0, TypeCode::Float64);
-        for (size_t i = 1; i < ctx.size(); ++i) {
+        std::string v = ctx.input(0, *facts.dtype);
+        for (size_t i = 1; i + 1 < ctx.size(); ++i) {
             v = ctx.emitter().node(
                 "Gather", {v, ctx.input(i, TypeCode::Int64)}, {intAttr("axis", 0)});
         }
-        return Value::symbolicScalar(v, type::Type::Float64());
+        return ctx.emitScalar(
+            "Gather", {v, ctx.input(ctx.size() - 1, TypeCode::Int64)}, {intAttr("axis", 0)});
     }
     return ctx.emitScalar(
         "Gather",
