@@ -5,7 +5,7 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：438 页（`<日期>-<主题>.cn.md`）
+## 索引：439 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
@@ -14,6 +14,7 @@
 | 2026-12-01 | [`2026-12-01-editview-undeclared-signature-hole.cn`](2026-12-01-editview-undeclared-signature-hole.cn.md) — `edit` 块的声明不是函数类型时：提交照常发生，块的值读出来是外来内存的一串整数 |
 | 2026-12-01 | [`2026-12-01-h2-row-reading.cn`](2026-12-01-h2-row-reading.cn.md) — RQ2 的 H2 行：四段墙与 `#jit` 的第一次调用（20261201 窗口） |
 | 2026-12-01 | [`2026-12-01-lane-readiness.cn`](2026-12-01-lane-readiness.cn.md) — 未合 `lane/` 枝再装一次要花多少钱：26 条的三档 |
+| 2026-12-01 | [`2026-12-01-multi-backend-entries.cn`](2026-12-01-multi-backend-entries.cn.md) — 哪些计划声明了多后端条目：`-Backends` 生效范围的底账 |
 | 2026-12-01 | [`2026-12-01-opt-quadratic-and-draft-visibility.cn`](2026-12-01-opt-quadratic-and-draft-visibility.cn.md) — Lang 优化器的规模缺陷：平方级的骨架，与"同一 draft 里读不到自己刚写的值" |
 | 2026-12-01 | [`2026-12-01-paper-numbers-audit.cn`](2026-12-01-paper-numbers-audit.cn.md) — 论文要引的数字：四列核对（只读审计） |
 | 2026-12-01 | [`2026-12-01-paper-numbers-copyable.cn`](2026-12-01-paper-numbers-copyable.cn.md) — 论文要引的数字：一张可照抄的表 |
