@@ -151,24 +151,25 @@ timeout_ms = 30000
 
 [[tests]]
 name = "nested.rule_writes_a_constant"
-desc = "A reshape whose configuration is not one any law spells (`reshape<[2, 1, 2]>`) must still reach a law: `jvp_reshape` names `dims` as its second port now, so nothing states a configuration of its own. The reading is WHICH refusal fires -- the transposition half has no rule for `reshape` (`stdlib/rulesets/transpose.cml:613`), so it stops there, where a matcher refusal would mean the configuration was refused before any law ran. That is the regression a by-content comparison in `chooseRuleAmong` reintroduced on 2026-11-20 (27 red lines in `feat/compile`, with `jvp_reshape` and `jvp_permute` both refused over their own parameters). A law that spells a `<>` value of its own is still refused for every other configuration, which is why none is left: `jvp_softmax` wrote `<1>` until 2026-11-20 and answered only that axis (`feat/compile`'s `rules_angle_args.softmax_axes` is the three-axis reading)."
-kind = "negative"
+desc = "A reshape whose configuration is not one any law spells (`reshape<[2, 1, 2]>`) still reaches a law: `jvp_reshape` names `dims` as its second port, so nothing states a configuration of its own, and the gradient comes out. The gradient of `sum(reshape<dims>(x))` is all ones by hand, and the engine's `grad` gives the same four numbers. The library answers it through `jvp_reshape`, whose linear half is `reshape_stated`, and `reshape_stated_t` (`stdlib/rulesets/transpose.cml`), which reads the extents as values; the entry used to pin the refusal of the transposition half, which had no rule for `reshape`."
+kind = "behavior"
 case = "../../../cases/transforms/nested/rule_writes_a_constant.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm"]
-expect_exit = 1
-expect_output_contains = ["transpose has no transpose for this function"]
+expect_exit = 0
+expect_stdout_contains = ["[1.0, 1.0, 1.0, 1.0]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 
 [[tests]]
 name = "nested.rule_constant_agrees"
-desc = "The control for `nested.rule_writes_a_constant`: the same program at `reshape<[2, 2]>`, the configuration a law used to be written for. The two cases now differ only in the node's configuration and read the same sentence, which is what a general law should do -- and it is also what a matcher that cannot read the configuration at all does, so the pair is read together with the `feat/compile` cases that tell a spelled `<1>` (`jvp_softmax`) from a named one (`jvp_reshape`'s `dims`). The answer would be all ones (`sum` of every element); it is not pinned because the transposition half stops first."
-kind = "negative"
+desc = "The control for `nested.rule_writes_a_constant`: the same program at `reshape<[2, 2]>`, the configuration a law used to be written for; the two read the same answer. The gradient of `sum(reshape<dims>(x))` is all ones by hand, and the engine's `grad` gives the same four numbers. The library answers it through `jvp_reshape`, whose linear half is `reshape_stated`, and `reshape_stated_t` (`stdlib/rulesets/transpose.cml`), which reads the extents as values; the entry used to pin the refusal of the transposition half, which had no rule for `reshape`."
+kind = "behavior"
 case = "../../../cases/transforms/nested/rule_constant_agrees.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm"]
-expect_exit = 1
-expect_output_contains = ["transpose has no transpose for this function"]
+expect_exit = 0
+expect_stdout_contains = ["agrees g0= 1.0  g3= 1.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
+
