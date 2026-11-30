@@ -1031,7 +1031,12 @@ bool liftGraph(
             const gc_node_ref_t slot =
                 draft.addPortNode(tangentType, draft.allocateRuntimeSlot(tangentType));
             draft.appendNormPort(slot);
-            tangentPorts.push_back(tangentSpace.hasSpace() ? slot : rt::kInvalidNodeRef);
+            // A model with an integer field has no tangent space as a whole, and a tangent of its
+            // own type all the same (`hasPartialTangent`): the weights' part is read from it.
+            tangentPorts.push_back(
+                tangentSpace.hasSpace() || camel::core::hasPartialTangent(valueType)
+                    ? slot
+                    : rt::kInvalidNodeRef);
         }
         // Which value of the lifted list a port of the original body is, by its place in that list.
         std::unordered_map<gc_node_ref_t, size_t> parameterOf;
@@ -1725,7 +1730,8 @@ bool liftGraph(
                 const gc_node_ref_t input = withArgs[i];
                 if (input >= function.nodeCount() || !mayMove[input] ||
                     calledType->withIsVarAt(i) || calledType->withTypeAt(i) == nullptr ||
-                    !camel::core::tangentSpaceOf(calledType->withTypeAt(i)).hasSpace()) {
+                    !(camel::core::tangentSpaceOf(calledType->withTypeAt(i)).hasSpace() ||
+                      camel::core::hasPartialTangent(calledType->withTypeAt(i)))) {
                     continue;
                 }
                 mask |= 1U << i;
@@ -2042,7 +2048,8 @@ bool liftGraph(
         // only thing that fits. One node, shared: it is a constant.
         gc_node_ref_t emptyTangent = rt::kInvalidNodeRef;
         const auto tangentSlotOf   = [&](gc_node_ref_t input, const rt::GCNode *in) {
-            if (in != nullptr && pairOf(in->dataType()) != nullptr) {
+            if (in != nullptr && (pairOf(in->dataType()) != nullptr ||
+                                  camel::core::hasPartialTangent(in->dataType()))) {
                 if (tangentOf[input] == rt::kInvalidNodeRef) {
                     return rt::kInvalidNodeRef;
                 }

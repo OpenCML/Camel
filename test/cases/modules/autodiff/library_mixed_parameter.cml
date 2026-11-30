@@ -1,0 +1,34 @@
+/**
+ * A model with an integer field as the weight a gradient is asked of, under the library against the engine.
+ * Its gradient is its own type (`Tangent<Model>` is `Model`, design principles 9.9): the float member
+ * carries a real gradient, the integer member the zero of its own type, and an integer array member the
+ * zeros of its own shape. The model has no tangent space as a whole, so it carried no tangent at all: the
+ * float field's gradient was never computed and the transposition found no parameter to answer for ("`transpose`
+ * takes a function whose parameters are all linear"). It carries a tangent of its own type now, each member
+ * reads its own part of it, and the answer is assembled member by member, the discrete ones zero.
+ */
+import { grad as engine_grad, with_grad as engine_with_grad } from autodiff
+import { grad, with_grad } from vjp
+import { sum } from tensor
+
+type Model = { w: f64[...], k: int, ids: i64[...] }
+
+with <m: Model>
+func loss(scale: float) => float {
+    return float(sum(m.w * m.w)) * float(m.k) * scale + float(sum(float(m.ids)))
+}
+
+with <p: (f64[...], int)>
+func pair_loss() => float {
+    return float(sum(p.0 * p.0)) * float(p.1)
+}
+
+func main() sync {
+    let m = { w: [1.0, 2.0, 3.0] as f64[], k: 3, ids: [[5, 6]] as int[1, 2] }
+    let e = engine_with_grad(loss)<m>(2.0)
+    let l = with_grad(loss)<m>(2.0)
+    println(`mixed_parameter engine={} {} {} {} library={} {} {} {}`->format<e.0, e.1.w, e.1.k, e.1.ids, l.0, l.1.w, l.1.k, l.1.ids>)
+    let ep = engine_grad(pair_loss)<([1.0, 2.0] as f64[], 4)>()
+    let lp = grad(pair_loss)<([1.0, 2.0] as f64[], 4)>()
+    println(`mixed_parameter tuple engine={} library={}`->format<ep, lp>)
+}

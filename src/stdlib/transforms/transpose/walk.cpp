@@ -602,6 +602,20 @@ bool buildTransposeMember(
         // cotangent space reads a value's shape from it (`zeroOf`).
         std::vector<gc_node_ref_t> forwardOf(nodeCount, rt::kInvalidNodeRef);
         walkCtx.forwardOf = &forwardOf;
+        // A model with a discrete member that is read member by member: the zero of a member nobody
+        // read needs the shape of that member of the model's own forward value, which the cut carried
+        // for it (`typeNeedsAShapeWitness` asks it of an aggregate holding an array of unstated
+        // extent). The port is the place `memberJoinOf` looks that value up.
+        {
+            const std::span<const gc_node_ref_t> sourcePorts = function->normPorts();
+            for (size_t at = 0; at < sourcePorts.size() && at < function->funcType()->normTypesCount();
+                 ++at) {
+                const Type *const portType = function->funcType()->normTypeAt(at);
+                if (camel::core::hasPartialTangent(portType) && sourcePorts[at] < nodeCount) {
+                    forwardOf[sourcePorts[at]] = shapeWitnessOfParameter(at);
+                }
+            }
+        }
         // An aggregate of these values, as a node of the new graph. The rule -- the Fill the
         // builder writes for a tuple literal and for a struct literal, the type's own member order,
         // the identity slots -- is on `aggregateOfMembers` in `transpose/walk.h` and is applied in
@@ -5023,6 +5037,32 @@ bool buildTransposeMember(
                             return false;
                         }
                         parts.push_back(zero);
+                        partTypes.push_back(answerType);
+                        continue;
+                    }
+                    if (camel::core::isDiscreteScalarAggregate(parameterType)) {
+                        // A record of integers and booleans: every member at its own zero, in the
+                        // record's own type.
+                        Type *const answerType = answerTypeOf(parameterType, nullptr);
+                        const std::function<gc_node_ref_t(Type *)> zeroRecord =
+                            [&](Type *recordType) -> gc_node_ref_t {
+                            std::vector<gc_node_ref_t> members;
+                            const size_t count = camel::core::aggregateSize(recordType);
+                            for (size_t m = 0; m < count; ++m) {
+                                Type *const member = camel::core::aggregateElement(recordType, m);
+                                if (const std::optional<slot_t> zero =
+                                        camel::core::discreteZeroSlot(member)) {
+                                    members.push_back(draft.materializeStaticValue(
+                                        *zero,
+                                        member,
+                                        rt::kGCNodeFlagConstant));
+                                } else {
+                                    members.push_back(zeroRecord(member));
+                                }
+                            }
+                            return aggregateOfMembers(walkCtx, recordType, members);
+                        };
+                        parts.push_back(zeroRecord(answerType));
                         partTypes.push_back(answerType);
                         continue;
                     }
