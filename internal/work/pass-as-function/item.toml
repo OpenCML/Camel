@@ -2,6 +2,6 @@ title = "遍即函数：3b 与第 4 步（驱动按词分派、删 Camel 遍的�
 owner = "coordinator"
 stage = "开发"
 since = "2026-11-30T14:18+08:00"
-branches = ["lane/c2-pass-call", "lane/kinds-oper"]
+branches = ["lane/c2-pass-call", "lane/kinds-oper", "lane/function-value-signature"]
 criteria = ["3b 进 integration", "第 4 步交回，或在 12-02 20:00 前退到执行入口替换", "Camel 遍的施加器只剩一份（grep 为证）"]
 links = ["docs/design/program-transforms/README.cn.md"]

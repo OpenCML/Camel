@@ -2,6 +2,6 @@ title = "杂项"
 owner = "coordinator"
 stage = "开发"
 since = "2026-11-30T14:07+08:00"
-branches = ["lane/docs-examples-self-contained", "lane/witness-base", "lane/plan-fields-kind", "lane/ort-capabilities-truth"]
+branches = ["lane/docs-examples-self-contained", "lane/witness-base", "lane/plan-fields-kind", "lane/ort-capabilities-truth", "lane/misc-1130-242", "lane/misc-1130-267"]
 criteria = []
 links = []
