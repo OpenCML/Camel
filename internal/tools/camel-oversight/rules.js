@@ -17,10 +17,15 @@
 
 const readable = (value) => value && !value.unreadable && !value.unconfigured
 
-// A merge-stage row past its limit whose branches have all landed in the integration line, or that has
-// none left to find (a branch deleted after it landed): the work is in, the stage was not moved on.
-const landedInMergeStage = (row) =>
-    row.stage === '合并' && row.overrun.length > 0 && (row.branches || []).every((branch) => !branch.found || branch.inIntegration === true)
+// A merge-stage row past its limit whose branches have landed in the integration line: every branch
+// found is in it, and at least one was found or has its merge message in the line (a branch deleted
+// after it landed). A branch nobody here can find says nothing: a decision maker's `dm/` branches stay
+// on its own machine, so "not found" is not "landed".
+const landedInMergeStage = (row) => {
+    if (row.stage !== '合并' || row.overrun.length === 0) return false
+    const branches = row.branches || []
+    return branches.every((branch) => !branch.found || branch.inIntegration === true) && branches.some((branch) => branch.found || branch.mergedByMessage)
+}
 
 // Which development slots are not at work: the ones with no child bound at all, and the bound ones
 // whose child is idle.
