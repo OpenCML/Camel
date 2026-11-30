@@ -52,6 +52,45 @@ export function readZipMember(zip, memberName) {
     throw new Error(`${memberName} is not in the archive`)
 }
 
+/** How long one download may take, and how many tries a run makes before it gives up. A download
+ * with no limit hung a build for more than ten minutes on a stalled connection; the archive is tens
+ * of megabytes, so five minutes is slow but alive, and anything longer is a stall. */
+const ATTEMPT_SECONDS = 300
+const ATTEMPTS = 3
+
+/** The archive: the file `--archive <path>` names (an archive already downloaded elsewhere, still
+ * checked against the pin by the caller), or a download with a time limit per try and a pause that
+ * grows between tries. Every failure names the URL and the way around it; nothing falls back to a
+ * file whose hash has not been checked. */
+async function obtainArchive(args) {
+    const at = args.indexOf('--archive')
+    if (at >= 0) {
+        const file = args[at + 1]
+        if (!file) {
+            console.error('fetch-ort: --archive needs the path of the downloaded archive')
+            process.exit(1)
+        }
+        console.log(`fetch-ort: reading ONNX Runtime ${ORT_PIN.version} for ${PLATFORM_KEY} from ${file}`)
+        return fs.readFileSync(file)
+    }
+    let last = ''
+    for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
+        console.log(`fetch-ort: downloading ONNX Runtime ${ORT_PIN.version} for ${PLATFORM_KEY} (try ${attempt} of ${ATTEMPTS})`)
+        try {
+            const response = await fetch(PLATFORM_ENTRY.url, { signal: AbortSignal.timeout(ATTEMPT_SECONDS * 1000) })
+            if (!response.ok) throw new Error(`answered ${response.status}`)
+            return Buffer.from(await response.arrayBuffer())
+        } catch (error) {
+            last = error.name === 'TimeoutError' ? `no complete answer within ${ATTEMPT_SECONDS} s` : error.message
+            console.error(`fetch-ort: try ${attempt}: ${last}`)
+            if (attempt < ATTEMPTS) await new Promise((done) => setTimeout(done, 5000 * attempt))
+        }
+    }
+    console.error(`fetch-ort: ${PLATFORM_ENTRY.url} could not be downloaded in ${ATTEMPTS} tries (${last}). ` +
+        'Download it another way and run `npm run fetch-ort -- --archive <file>`; the file is checked against the pinned SHA-256 the same way.')
+    process.exit(1)
+}
+
 async function main() {
     if (PLATFORM_ENTRY === undefined) {
         console.error(`fetch-ort: no ONNX Runtime is pinned for ${PLATFORM_KEY}; \`run\` answers its error value there.`)
@@ -62,13 +101,7 @@ async function main() {
         console.log(`fetch-ort: ONNX Runtime ${ORT_PIN.version} is already at ${destination}`)
         return
     }
-    console.log(`fetch-ort: downloading ONNX Runtime ${ORT_PIN.version} for ${PLATFORM_KEY}`)
-    const response = await fetch(PLATFORM_ENTRY.url)
-    if (!response.ok) {
-        console.error(`fetch-ort: ${PLATFORM_ENTRY.url} answered ${response.status}`)
-        process.exit(1)
-    }
-    const archive = Buffer.from(await response.arrayBuffer())
+    const archive = await obtainArchive(process.argv.slice(2))
     const actual = crypto.createHash('sha256').update(archive).digest('hex')
     if (actual !== PLATFORM_ENTRY.sha256) {
         console.error(`fetch-ort: SHA-256 mismatch: expected ${PLATFORM_ENTRY.sha256}, got ${actual}; nothing was installed`)

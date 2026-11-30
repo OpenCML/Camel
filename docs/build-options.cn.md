@@ -50,7 +50,7 @@ Camel 将可配置的 CMake 选项集中在 `cmake/Options.cmake`，并在配置
 
 `onnx::run` 把模型交给 ONNX Runtime 执行。构建既不编译也不链接它：`run` 在执行时才打开共享库（`src/stdlib/onnx/ort_library.h`）。所以它不是 CMake 选项；没有它的构建在任何平台都能成功，只是 `run` 返回它的错误值（"onnx: cannot load libonnxruntime.so; tried ..."），需要运行库的用例跳过。
 
-- **取得**：`npm run fetch-ort` 从 PyPI（Microsoft 在那里发布）下载 `scripts/ort-release.json` 钉住的那一个版本（每个平台一条：版本、URL、SHA-256；支持 Linux x64/arm64、Windows x64/arm64），SHA-256 不符就拒收，然后把共享库解到 `.cache/onnxruntime/`。这是唯一会下载的一步，且只在你要求时运行。不使用 Conan Center 的 `onnxruntime`：它的配方从源码构建静态库并带上 Boost、Protobuf，没有与本配置匹配的预编译包，而 `run` 加载的是共享库。
+- **取得**：`npm run fetch-ort` 从 PyPI（Microsoft 在那里发布）下载 `scripts/ort-release.json` 钉住的那一个版本（每个平台一条：版本、URL、SHA-256；支持 Linux x64/arm64、Windows x64/arm64），SHA-256 不符就拒收，然后把共享库解到 `.cache/onnxruntime/`。每次下载限时 5 分钟、最多试 3 次；都失败时报出 URL 并停下，可以换别的途径下载后用 `npm run fetch-ort -- --archive <文件>` 交给它，照样按钉住的 SHA-256 核对。这是唯一会下载的一步，且只在你要求时运行。不使用 Conan Center 的 `onnxruntime`：它的配方从源码构建静态库并带上 Boost、Protobuf，没有与本配置匹配的预编译包，而 `run` 加载的是共享库。
 - **打进安装**：`collect-out`（`npm run build` 的最后一步）把取来的库拷到 `out/<tag>/lib`（Windows 为 `onnxruntime.dll`，Linux 为 `libonnxruntime.so.1`），`run` 最先找这里。没取过时，退到 `VIRTUAL_ENV`、`CONDA_PREFIX` 或 `PATH` 上 Python 解释器已装的 `onnxruntime` wheel；两者都没有就打印警告，安装里不带运行库。
 - **关掉**：不运行 `fetch-ort`，也不在上述解释器里装 `onnxruntime`。`out/latest/bin/camel` 照旧运行。
 
