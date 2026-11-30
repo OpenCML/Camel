@@ -663,7 +663,7 @@ arity_probe: <tag: int, extra: int[] = []> (f: F, example: E) => int when is_fun
 zen: () => string
 ```
 
-**`graph`** — import { ... } from graph — 61 name(s)
+**`graph`** — import { ... } from graph — 60 name(s)
 
 ```text
 graph_of: (f: F) => Graph when is_function::<F>()
@@ -672,7 +672,7 @@ nodes: (d: Graph) => Node[]
 nodes_before_edits: (d: Graph) => Node[]
 graphs: (d: Graph) => Graph[]
 params: (d: Graph) => Node[]
-exit: (d: Graph) => Node?
+exit: (d: Graph) => Node
 inputs: (n: Node) => Node[]
 with_inputs: (n: Node) => Node[]
 sync_inputs: (n: Node) => Node[]
@@ -719,14 +719,13 @@ replace: (old: Node, new: Node) => void
 erase: (n: Node) => void
 eval: (n: Node) => Node?
 order: (before: Node, after: Node) => void
-inline: (at: Node, fn: G) => Node when is_function::<G>()
+inline: (at: Node, fn: G, ...args) => Node when is_function::<G>()
 inline_call: (at: Node) => Node
 callee_is_self: (at: Node) => bool
 outline: (ns: Node[]) => Node
 add_param: (like: Node) => Node
 add_constant: (g: Graph, value: T) => Node when is_ordered::<T>()
 commit: (d: Draft<F>) => F! when is_function::<F>()
-commit_of: (d: Draft<F>, f: F) => F! when is_function::<F>()
 abort: (d: Graph) => void
 check_pass_boundary: (before: F, after: F) => F! when is_function::<F>()
 ```
