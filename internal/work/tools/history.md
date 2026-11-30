@@ -335,3 +335,15 @@ L370: #if ENABLE_FASTVM_JIT          ← 类型在 #if 之外，两种构建里�
 旧事项已按 `D-1130-312/313` 并入十四条目标流，下列九件**分支早已合入 integration、只差验收读数**（暂记在本页，验收时改成完成）：
 `atomic-block`、`block-identity`、`cc-supplements`、`refactor-r1-guards`、`refactor-r2-layers`、`refactor-r3-testpasses`、`refactor-r9b-roots`、`startup-speed`、`test-throughput`。
 验收口径：每条给"在哪个尖上读的、哪份整层/晋级读数证明它已生效"；没有读数的不算完成。
+
+## 2026-11-30T19:51+08:00 协调者：test-throughput 的读数（③ 取得，①② 未取得）
+
+\	est-throughput\ 的判据是"单例开跑前等待显著下降，读数前后对照"。三行口径的现状：
+
+| 读数 | 结果 |
+|---|---|
+| ① 宿主 \installed <sha>\ | **未取得**：\camel-remote.ps1\ 没有跑任意宿主命令的口子（\-Check\ 只认 release-gate 登记过的检查）。旁证：宿主每次打 \[camel-run] CAMEL_RUN 13625a1cf\，不等于本轮尖 \edb834871\；而 \internal/tools/host/**\ 与 \host-case.sh\ 在 \13625a1cf..bedb834871\ 之间 **0 个文件** ⇒ 现在 install 只会打印 \(from <尖的检出>; unchanged)\、不改任何字节。 |
+| ② \self-test\ | **未取得**（同上无口子）。代码口径已核：每项 \ok\/\FAIL\；无 \lock\ 或读不到 \/proc/locks\ 时打 \skip  camel-run self-test: …\ 且 \eturn 0\ ⇒ 该行记"跳过"，不判绿。 |
+| ③ 同树同计划 \-Jobs 16\ 前后两行 | **不可比**。同树（\c7edb50518\ 两次一致、status 空）、同计划 \eat.modules.tiles\（68 条）：两次都是 \68/65/0/3\；\wall 2.1 → 2.3 s\、\SPLIT total 17.1 → 17.3 s\、\pre-spawn 20.0 → 21.9 s\、\	okenWaitSeconds 0.9 → 1.0\、\queued 0\。两次 \[load]\ 为 \14.71→16.87\ 与 \16.88→22.68\，都带 \1m load > 8\ 警告（\loadAtStart\ 15.73 vs 23.09、间隔 5 s）⇒ 0.2 s 是宿主负载噪声。 |
+
+**判据的实质进展不在 install 上**：\	okenWaitSeconds\ 由旧 runner 的 \209.4\ 降到 \ .9–1.0\、\queued\ 由 \79\ 降到 \ \，来自已合入的新 runner 与已换的 taker。install 那一步因零字节差**无可测收益**；要写"install 的收益"，需先有 \camel-run.sh\/\host-tokens.sh\ 的实质改动，届时在宿主 \install\ 后立即跑同一对照。

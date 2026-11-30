@@ -134,3 +134,27 @@ tiles 计划（-Tier fast, jobs 16）: total 90, pass 84, fail 0, skip 6, wall 4
 `devices-warning` 交回：枝 `lane/devices-warning@f9227995dd`（一笔、11 文件 363+/10−，旧 4 笔形态留 tag `archive/devices-warning-4commits-20261130`）。判据一/二：`[PASS] devices.ordinal_this_machine_lacks_is_an_error 445.19 ms`、`[PASS] devices.fallback_warns_once 641.31 ms`（断言前缀 `warning: tiles: no device for a #gpu scope, so the host runs it`，`warn-once`/`cpu-silent` 两形状同文件）；判据三：`docs/cli.md`/`cli.cn.md`/`src/stdlib/tiles/README.md` 同步在 diff 里。`-AsMerge` = `total 199 / pass 192 / fail 0 / skip 7`、`TREE_STATE=clean`、`merge_exit=0`、`--changed` 新增红 0。
 **但缺两行不能当免读单车**：没有 `[INFO] --as-merge: N plan(s) read whole against <sha>`、没有 `.lane` 记录路径+字节（给的 `CAMEL_RUN 13625a1cf` 是运行编号）⇒ 已让它补；补不齐按普通车排（合并位重读）。
 不属于本事项、已单列未并：`5aba2d6cad`（CAMEL_TIME 进 environment-switch ledger）、`814f002c45`（`@example` 机制读标签下的行）——两笔在 tag 里可取。
+
+## 2026-11-30T19:53+08:00 协调者：devices-warning 的第二读（只读）
+
+排队中的 \lane/devices-warning@f9227995dd\ 做了独立第二读，判词**可以上**：
+- 记录 \D:\Projects\Camel\.git\camel-read\f9227995dd12….lane\（650 B）：\ase=6bc484a2e4\、\dirty=0\、12 个 target、\	otal 199 / pass 192 / fail 0\（7 跳过，5 份 \gpu/*\ 计划是最可能来源），与 19:34 的交回逐数一致。
+- 交付 1 笔 11 文件 \363+/10−\，无 \internal/reports/**\、无 \ecord:\/\gen:\ 独立笔（\st_hashes.txt\ 随因）。
+- 基落后于当尖 ⇒ 合并位换底重读，常规路径。
+
+## 2026-11-30T20:04+08:00 协调者：RQ3 求导比读数（工作站单组，不与 88 主机相比）
+
+lane-witness 在**工作站**跑完 RQ3 三个程序的 grad/fwd（	iming.json：ounds 300、warmup 20、processes 7、	hreads 1、核 2–5、掩码  x3C、High、高性能计划；[load] 37→50 ⇒ **非独占单组**）。页首钉的提交是 **52f47b6df0**（取脚本与构建时的尖，enchmarks/rq3/autodiff 16 文件、	iming.py 7929 B；edb834871 是之后才到的尖），config Release、dirty false。
+
+`
+grad/fwd（每进程 300 轮中位数之中位数；方括号为七进程极差）
+rnn_varlen        camel 13.33 [13.29, 13.37]   jax_eager 18.06 [17.81, 18.18]   jax_scan 3.11 [3.01, 4.06]
+adaptive_ode      camel 34.52 [33.76, 34.91]   jax_eager 20.32 [20.12, 20.37]   jax_scan 2.86 [2.75, 2.91]
+early_stop_train  camel  8.01 [ 7.95,  8.12]   jax_eager 14.30 [14.18, 14.32]   jax_scan 1.39 [1.39, 1.40]
+`
+环境：jax 0.12.1 / jaxlib 0.12.1 / 
+umpy 2.4.3 / Python 3.12.1（ffinity: null 是 Windows 无 os.sched_getaffinity；绑核由 PowerShell 做，核号记在页里）。
+
+归档：D:\Temp\e3-archive\CC2027\eval\results\rq3-autodiff\rq3-autodiff-timing.cn.md（2244 B）、	iming.json（125445 B）。同目录"对错与残差"部分**引用未重跑**。
+
+结论（页上一句）：**"梯度比前向慢 N 倍"在三个程序上都成立，但 N 差一个量级**（Camel 13.3×／34.5×／8.0×；同机 JAX eager 18.1／20.3／14.3，jit+scan 3.1／2.9／1.4）⇒ 只能支撑"每个程序与每个系统各自的 N"，**不能给一个笼统倍数**，也**不与 88 主机读数相比**。

@@ -133,3 +133,13 @@ gc_stress_major            [stderr] double free or corruption (out)
 **临时口径（决策者 `D-1130-309`，有到期）**：`attempt.depth*.prl`/`attempt.compiled.prl` 的 SIGSEGV 记 **"SIGSEGV 间歇，归 prl-handoff"**，不进 accepted，**prl-handoff 落地那车起撤销**。证据：基线 `1ad9196154` 单独 4 次崩 1 次、合 `iv-block` 2/4，统计分不开（`iv-block` 洗清）；崩点 128–135 ms、`stdout` 只 1 行；诊断构建 4/4 全绿 ⇒ 线程间数据竞争。
 **正在查**：`-fsanitize=thread` 独立构建（不改仓库构建配置、独立 build 目录，只编主程序与 prl/fvm），跑 `attempt.plan` 的 prl 几条与 `shapes.cml -t 4` 各 3 次，要两段 `data race` 栈原文；并行做 `ef38147064` 前后的二分。
 读者口径提示（决策者四条疑问的现状）：①"别的线程一真取走就 double free"方向可能对但**未证**；② `-t 1` 的 1.151 单线程开销**未修**；③ 粒度控制**未做**；④ 工作站 `T_4/T_1≈1.0` 与"有效并行没发生"一致。
+
+## 2026-11-30T20:04+08:00 协调者：xec-plan-counters 按结构理由进车，TSan 缺口入档（D-1130-328）
+
+决策者定：lane/exec-plan-counters@0f1e8c49ec **按结构理由进车**（不因缺 TSan 读数被扣下），**这一族不转完成**，TSan 缺口记成一条**待读数**。
+
+结构理由（车道独立复核过的两条）：planOf 的 heldOwner 不再读 layout->execPlanOwner（shared_ptr，写侧在 static std::mutex filling 内、读侧锁外——连控制块引用计数都不是原子），改读同一记录上的 std::atomic<const void*> execPlan：锁内 store(release) 发布一次、此后只读，读侧 load(acquire)，语义与"之前有没有拿过 share"等价；三个 static unsigned long long 计数改 std::atomic + etch_add(1, relaxed)，COUNTS 打印行不变。
+
+读数：门 357/355/0（skip 2）、RUN_EXIT=0、新增红 0、para.plan_counts 与 para.handoff PASS。
+
+**待读数（TSan）**：三族（planOf / siteOfNode / xecPlanAtVersion）ThreadSanitizer: data race **修后** 0 条 × 3 次；astFrameSet*（gotovm.cpp:197/205）**两线程完整栈**（决定"帧复用无交接"还是"同帧多线程驱动"）。**本宿主不可得**：工程 CMakeLists.txt:185 硬性要求 Clang（GCC 路线规定上不通），系统只有 clang 14.0.0、sanitizer 配置下编不出本工程要的 C++20 头（158 error，首个 ssert.h:26 no type named 'source_location'）。决策者的容器（clang 19.1.1 / Ubuntu 24.04）构建位一空就量，与 dev-1 的帧池修复一起。

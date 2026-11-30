@@ -66,3 +66,16 @@
 ## 2026-11-30T19:34+08:00 协调者：读数
 
 `commit-walk` 交回：枝重放到 `f4f1c32855af4ed4f6aac287b9ca87b10839f3fa`（基 `b15c15c5b5`，1 笔、`src/kernel/runtime/draft_session.cpp` +9 行）；`-AsMerge`：`9 plan(s) read whole against b15c15c5b5d2`、`total 752 / pass 750 / fail 0 / skip 2`、`RUN_EXIT=0`、`check-doc-links exit 0`；`reading_record`：`commit=f4f1c32855 / tree=ca1d0d2ec493 / mode=merge / base=b15c15c5b5 / dirty=0 / reds=[]`；记录 `D:\Projects\Camel\.git\camel-read\f4f1c32855….lane`（561 B）。判据只有一条"这条枝进 integration"，只差合入动作。
+
+## 2026-11-30T19:45+08:00 协调者：阶段
+
+\lock-identity\（协调者名下）：机制在位——\src/kernel/include/camel/core/type/intern.h:64\ 的 \
+odeContentHash, contentHash, sameContent\、\draft_session.h:352\ 的 \	he same content (sameContent)\；但**钉住的用例没有**：\git grep -ln 'sameContent|nodeContentHash' origin/integration -- test/cases\ **零命中**，而 \lane/block-identity-by-content\ 这条枝**本地与远端都已不存在**。
+⇒ 判据"块身份按内容，有钉住的用例"**后半条未落地**，不转完成；记在这里，等 \commit-check\ 流里有车道做 \struct-keyed-access\/\iv-region-port\ 时顺带补一个用例（改内容即换身份、同内容不同位置同身份，各一条 \[PASS]\ 原文），或直接并进那条流的下一次交付——**不新开枝**（\lane/\ 未合已超 20 条）。
+
+## 2026-11-30T19:53+08:00 协调者：struct-keyed-access 的第二读（只读）
+
+排队中的 lane/struct-keyed-access@353298ea9a 做了独立第二读，判词**可以上**：
+- 记录 D:\Projects\Camel\.git\camel-read\353298ea9abf….lane（1002 B）：\ase=6bc484a2e4\、\dirty=0\、17 个 target、\	otal 4676 / pass 4669 / fail 1\。
+- 唯一红 \	ransforms transpose_loop_escape.two_values_of_two_kinds.nvm\ **是基线族**：\aseline-reds.md\ 的 \	ranspose 族\ 条目；同一条在两条不相干的枝上（基 \60dc9cb399\、\52f47b6df0\）也是唯一 fail；该枝只碰 6 个文件，无一在 \	ransforms\/\utodiff\，它自己的 \opt.struct_keyed_access\ 计划不在红名单。
+- 基落后于当尖（\6bc484a2e4\ vs \edb834871\），这段动过 \scripts/**\、\	est/runner.mjs\ 等 ⇒ 合并位按流程换底重读，属常规路径。
