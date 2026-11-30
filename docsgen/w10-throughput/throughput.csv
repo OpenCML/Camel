@@ -1,0 +1,13 @@
+rule_set,size_band,case,nodes,matches,rewrites,elapsed_ms,matches_per_s,rewrites_per_s
+opt::fold,lt100,,
+opt::fold,100_1k,,
+opt::fold,1k_10k,,
+opt::fold,gt10k,,
+opt::cse,lt100,,
+opt::cse,100_1k,,
+opt::cse,1k_10k,,
+opt::cse,gt10k,,
+std::cxx::inline,lt100,,
+std::cxx::inline,100_1k,,
+std::cxx::inline,1k_10k,,
+std::cxx::inline,gt10k,,
