@@ -395,10 +395,10 @@ For the implementation and trade-offs see [technical document 31](../../technica
 
 ## 3.7 `let`, `var` and references
 
-- `let` introduces an immutable name, `var` a mutable variable. The same name cannot be declared twice in the same scope (`SemanticDiag::Redeclaration`).
+- `let` introduces a name that cannot be bound again, `var` a name that can. The same name cannot be declared twice in the same scope (`SemanticDiag::Redeclaration`).
 - **A variable can be assigned to, and so can a path from one.** A path is the variable itself followed by any number of fields and indices: `p.x = 5`, `xs[0] = 5`, `m[i].f = 5`, `xs[0].values[1].n = 5` are all legal, and so are their compound forms (`xs[0] += 1`). They rebind the whole variable: `xs[i].f = e` is `xs = set(xs, i, set(xs[i], f, e))` ([6.11](06_expressions.md#611-assignment)). Only a root that is not a variable (`f().x = 5`, `{ x: 1 }.x = 5`) is the compile-time error `SemanticDiag::AssignmentTargetNotVariable`; an index out of range is the fault `IndexOutOfRange`. In a `sync` body, writing one element of a `var` array does not copy it — unless the array has been read elsewhere (`let a = xs`), in which case it is copied first and `a` is unchanged.
 - Assigning to a `let`, or passing a `let` to a `var` parameter, is the compile-time error `SemanticDiag::ImmutablePassedToVarParam`. This is a compile-time check, not a lock on memory.
-- **All values are passed by reference.** A `var` parameter is a reference: a write to it by the function is a write to the caller's variable. Captures of variables by lambdas and branches are references too.
+- **`var` is a way of writing names, not a mutable thing** (design principles 3.5): `x = e` makes `x` name a new value, the value itself does not change, and the language has no mutable cell, so after `let a = xs` a change of `xs` leaves `a` as it was. A `var` parameter is "a value in, a new value back", written back where the call is; a closure captures values and cannot assign a name outside it. The rules are in [4.4](04_execution_model.md#44-var-and-the-order-of-writes). The only state that is really mutable and shared is a `Ref<T>` and the outside resources.
 
 ```cml
 func main() sync {

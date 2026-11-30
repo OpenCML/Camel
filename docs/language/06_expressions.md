@@ -104,7 +104,7 @@ func main() sync {
   - 只配了前几个上下文参数时，剩下的仍是结果的上下文参数：`let above = clamp<0>` 之后写 `above<5>(9)`。已经配齐的函数不能再配（`g<2>` 是错误）。
   - `f` 必须是能由这些实参确定的一个函数。同名函数有多个时，取唯一一个接受这些上下文实参的；仍有多个时由所在位置的函数类型（形参）决定，都定不下来是 `SemanticDiag::PartialApplicationRefused`。
   - 图上它是一个携带了捕获值的函数值，与闭包同构：自己的一张子图，配好的实参通过端口进入，没有新增节点种类。
-  - 把 `with` 形参声明成 `var` 的函数照样能部分应用：`f<w>` 捕获的是那个变量本身，不是它的值，所以调用它时函数对这个变量做的写落在原来的变量上（[3.5](03_data_model.md)）；这样的调用是一次有副作用的调用，写在 `sync` 块里才运行。
+  - `var` 上下文参数不能部分应用：`var` 形参是"传入值、传回新值"，由调用处写回（[4.4](04_execution_model.md#44-var-与写入的顺序)），而部分应用得到的函数值没有可以写回的地方，所以把实参配给 `var` 上下文参数是编译错误 `SemanticDiag::VarContextParameterCannotBeBound`。
   - 名字下不止一个函数时没有函数值：重载的内建算子（如 `len` 有三个签名）就是这样，报 `SemanticDiag::FunctionNameAsValue`。把调用写在 lambda 里。
 - 实参可以按名字给（`f(x: 1)`）：位置实参写在前面，按名字给的写在后面；名字不是被调函数声明的形参时是 `SemanticDiag::ParamArgumentUnknown`。
 - 同一个实参表里写两个带尖括号的调用（`f<a>(x), g<b>(y)`）会被读成比较；带尖括号的调用后面再接带尖括号的管道（`f<a>(x)->g<b>`）也可能如此。把它们分成两条语句。
@@ -686,7 +686,7 @@ func (x: int) { x + 1 }
 func (x: int) => int { let y = x * 2; y + 1 }
 func (x) { x + 1 }                                    // 形参类型从所在位置推出（见下）
 func (s: string) sync { println(s) }            // 同步块作函数体
-func (x: int) sync { total = total + x }        // 写入被捕获的变量：函数体写成同步块
+func (x: int) { x + total }                     // 读外面的名字：拿到的是 lambda 创建时 total 的值
 ```
 
 函数类型写作 `(x: T) => R`，形参要写名字：`(x: int) => int`、`(acc: int, x: int) => int`。
@@ -761,7 +761,9 @@ func main() sync {
 [11, 20]
 ```
 
-- lambda 捕获外层的变量，捕获是引用：外层的 `var` 被修改后 lambda 看到新值，lambda 对它的写入外层也看到。
+- **闭包捕获的是值**：lambda 提到外面的名字，拿到的是 lambda 创建时这个名字的值。lambda 不能给外面的名字赋值（`SemanticDiag::ClosureAssignsCapturedName`），诊断给出三种改法：把新值作为结果返回、写成循环的状态、用 `Ref`。
+  - lambda 提到的 `var`，从 lambda 创建起到它最后一次被用到为止不得再被赋值，否则是编译错误（`SemanticDiag::CapturedVarWrittenAfterTheClosure`），提示先写 `let x0 = x`。这样"闭包看到旧值"不会成为意外，也没有任何隐式的改写。
+  - "最后一次被用到"按函数里的使用算：lambda 直接写在调用的实参位置、而被调函数的结果类型装不下函数也不写 `Ref` 时，就是这次调用，调用对 `var` 实参的写回算在调用之后，所以 `update(x, func () { x + 1 })` 合法；lambda 绑定到名字时，是这个名字最后一次被用到；lambda 的值被放进别的值（结构体、数组、`Ref`、返回值），或交给结果装得下函数、或会写 `Ref` 的函数时，按作用域的剩余部分算（与 Java 的 effectively final 相同）。循环体里创建的 lambda 每轮是新的绑定，只看本轮。
 - **函数值没有身份**：函数的值只由它算什么决定，没有"是哪一个对象"之分，所以两个函数值不能比较是否相等（[6.7.3](#673-比较)），也不能取地址；只差参数名的两个函数体可以被编译器共用一份，程序观察不到。**一个函数值的文本就是它的签名**：`println` 一个函数值，打出的是它的函数类型（`with` 参数与形参照类型的写法），与打印这个类型是同一段文本，不打图名、槽位这类实现细节。所以签名相同的两个函数打出来相同：上例的 `inc` 与 `dbl` 签名相同，`println(inc)` 与 `println(dbl)` 打出同一行。
 - 只有一个签名、且签名不随实参变化的库算子与用户函数一样是函数值：`xs->map<trim>`、`let t = trim`。
 - 代表一组重载（几个同名的用户函数，或有几个签名的算子，如 `abs`）的名字，在被调用者只有一个签名、且那个形参是函数类型的位置上，取签名与之完全相同的那一个：`func on_int(f: (x: int) => int, v: int)` 的调用 `on_int(abs, -3)`。其他位置上它没有单一的函数值，把它当值用是 `SemanticDiag::FunctionNameAsValue`，诊断列出各个签名；写一个写明形参类型的 lambda。签名随实参变化的算子（`println`、`len`、`map`、`append`）同样没有函数值。泛型函数的名字同理（`SemanticDiag::GenericFunctionAsValue`）。

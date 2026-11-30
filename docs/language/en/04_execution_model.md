@@ -11,7 +11,8 @@ A Camel program is a graph. This chapter explains how this graph is evaluated: e
 | Expression, operator call | A node with data edges; only nodes reachable along edges from the function's exit are executed |
 | Function | A subgraph of its own; a call site is a node in the enclosing graph that points to that subgraph |
 | `sync { ... }` block | Control edges between the adjacent statements it writes directly |
-| `var` parameter | The callee subgraph and the caller point to the same object |
+| `var x = v`, a read, an assignment | No node: the name is bound to a value, an assignment makes the name name a new value, and a read takes the latest binding (turned into SSA) |
+| `var` parameter | The callee hands back one more value (the parameter's final value), which the call site writes back |
 | `if`, `match`, `??`, `!!`, `->` over a `T?` / `T!` | A branch node; each arm is a subgraph |
 | `#macro` function | An ordinary subgraph; the `std::macro` pass can evaluate it ahead of time and materialise the result as a constant in the graph |
 
@@ -219,19 +220,19 @@ each for order in orders do {
 
 ## 4.4 `var` and the order of writes
 
-- All values are passed by reference. A `var` parameter is a reference, and a write to it by the function is a write to the caller's variable; when the same variable is passed to two `var` parameters, the two parameters are aliases of the same object.
-- Assignment is an operation with a side effect. **The declaration of side effects is a closed loop**: to modify a parameter, it must be declared `var`; mutability is declared from the lowest-level operator all the way up, explicitly at every level. A function that has not declared a parameter as `var` cannot possibly modify it.
-- Passing a `let` to a `var` parameter, and assigning to a non-`var` parameter inside a function body, are both compile-time errors (`SemanticDiag::ImmutablePassedToVarParam`).
+`var` is not a mutable thing but a way of writing values ([design principles 3.5](../../design-principles.en.md#35-references-var-and-let)): `var x = v` binds a name, `x = e` makes `x` name a new value, and a read takes the latest binding. The compiler turns these into wires between values (SSA), and the graph has no node for them; values themselves never change, and the language has no mutable cell. The only state that is really mutable and shared is a `Ref<T>` and the outside resources ([3.3](../../design-principles.en.md#33-resources-uses-and-pure)). Camel favours data flow: `var` is convenient to write, and means the same as the data flow written with `let`.
 
-**The order comes from the sync block that writes.** Several writes to one variable in the same sync block are ordered by the order they are written in. When the function body is not a sync block, a write is ordered against the operations that read it only by dependency:
+- **Assigning a `var` is not an effect.** An assignment gives a new value, and the reads after it take it; an assignment nobody reads is a value nobody uses, and is not computed: in `x = 1; x = 2; return x` nothing uses the value of the first assignment. A `var` is not a resource, so its writes carry no order edges between them, and the order a reader sees is the data dependency.
+- **Mutability is written at the declaration.** A function that changes a name of its caller writes the parameter `var`; a C++ operator that changes an input in place marks that input `var` in its declaration in the same way. A function without a `var` parameter cannot change any name of its caller. Passing a `let` to a `var` parameter, and assigning to a non-`var` parameter inside a function body, are both compile-time errors (`SemanticDiag::ImmutablePassedToVarParam`); this is a check at compile time, not a lock on memory.
+- **A `var` parameter is "a value in, a new value back"**: with a parameter `var y`, `f(x)` is `x = f'(x)`, where `f'` also returns the final value of `y`, which the call site writes back; inside the body `y` is the function's own name. This is Swift's `inout`. The argument must be a `var` name or a path that starts with one (`f(a[i])` writes back to `a[i]`); two `var` arguments of one call that start with the same name are a compile-time error (the write-back target repeats; an index is known only at run time, so the root decides), and so there are no aliases. The parameter's final value is only a returned value, so a function with a `var` parameter can still be pure, and need not be sync:
 
 ```cml
-func bump(var counter: int) => int sync {
+func bump(var counter: int) => int {
     counter += 1
     return counter
 }
 
-func twice() => int sync {
+func twice() => int {
     var c = 0
     bump(c)
     bump(c)
@@ -247,11 +248,11 @@ func main() sync {
 2
 ```
 
-- When a write is not in a sync block and nothing reads the variable afterwards, the modification does not execute (evaluation by dependency).
-- A write that is not in a sync block is not guaranteed to run: with nothing reading the variable afterwards it does not run, and the compiler gives the warning `SemanticDiag::IgnoredSideEffect`. A `var` is not a resource, so the writes of one carry no ordering edges between them ([design principles](../../design-principles.en.md) 3.1, 3.5): the order a reader sees is a data dependency -- a read sees the value of the write written before it.
-- Tracking of modifications covers what a function writes through a call: when a function writes a `var`, the call site is recorded as a write to that variable. A call through a function value is no exception as long as the call site can see the body of the value it calls: a lambda bound to a name in the same function is such a value, and its call `f()` is recorded as a write of `c`, exactly as the call of a named function is. Only a function value whose body the call site cannot see can be recognised by its type alone (`var` parameters): a value passed as an argument, a value obtained as a return value, and a value stored in a container or in a structure and taken out again. What such a body may write is the module's `var` or the content of a `Ref`: a closure captures a value, not a place, so an assignment to a name of the call that made it is refused where it is written (`SemanticDiag::ClosureAssignsCapturedName`, [design principles](../../design-principles.en.md) 3.5), and the state that really has to be shared is a `Ref`.
-
-The management and tracking of side effects is still under research (design principles 3.5). The behaviour when the same mutable object is written in several places outside a sync block is not yet decided.
+- A `var` context parameter (`with <var t: T>`) is likewise a value in and a value back, written back where the call is; so it cannot be partially applied ([6.4](06_expressions.md#64-calls)).
+- **Assignments in branches and loops**: assigning an outer `var` in a branch is one of the branch's results (`if c then { x = 1 }` is `x = if c then 1 else x`); assigning an outer `var` in a loop body makes it state the loop carries.
+- **A closure captures values**: a closure holds the value the name had when the closure was made, and cannot assign a name outside it (`SemanticDiag::ClosureAssignsCapturedName`, [6.9](06_expressions.md#69-lambdas-and-function-types)).
+- **To share, use a `Ref`**: state that accumulates across calls flows as values first -- carried by a loop, taken as the old state by a function that returns the new one, injected at the call by a `with` context parameter. State that really has to be shared and mutable (state between callbacks when an outside framework runs the event loop, a buffer two consumers share, and the like) is the explicit mutable reference `Ref<T>`: `ref(v)` makes one, `get` reads it, `set` and `update` write it; the handle itself never changes, what it points to does, and a closure may capture it.
+- **No `var` at the top of a module**: the top level holds declarations only and is evaluated once, with nowhere to bind a name again, so a top-level `var` is a compile-time error that suggests `let`; a `var` cannot be exported either -- export the functions that read and write it.
 
 ## 4.5 `#macro` functions
 
