@@ -748,7 +748,7 @@ func pick(x: int): string { return 'wide' }
 | 有什么 | 在哪 |
 |---|---|
 | 打印机 | `lib/std/cml/cml.cpp`（2433 行）、`lib/std/cml/include/camel/passes/trans/cml/cml.h`；`CmlDumpPass` 是 `RuntimeGraphTranslatePass`，`acceptsWritings()` 为假（`cml.h#CmlDumpPass`） |
-| 注册与声明 | 每个遍在自己的源文件里登记 `PassKernel`，驱动把名字解析成算子后从该算子的条目里取实现（`pass.cpp#registerModulePass`、`operator_table.h#passKernelOf`）；遍的声明（名字、说明、参数）在 `lib/std/std.cml#cml` |
+| 注册与声明 | 每个遍在自己的源文件里登记 `PassKernel`，驱动把名字解析成算子后从该算子的条目里取实现（`pass.cpp#registerModulePass`、`pass.cpp#passKernelOf`）；遍的声明（名字、说明、参数）在 `lib/std/std.cml#cml` |
 | 诊断码 | `CmlUnsupportedConstruct = 0x1A5`、`CmlBigConstant = 0x1A6`（`semantic.h#CmlUnsupportedConstruct`） |
 | 参数 | `maxLiteralBytes` 默认 64 KiB（`cml.h#CmlOptions`），写出为 `std::cml max_literal_bytes=...` |
 | 抽取写法 | 有写法状态时，驱动器挑一个写法再交给消费者（`pass.cpp#applyPassesDetailed`）；不知道状态的遍拒绝（同一函数里的 `RuntimeDiag::PassNeedsExtraction`） |
@@ -942,3 +942,4 @@ ROUNDTRIP checked=700 equivalent=649 not_equivalent=51 over_budget=0 unfaithful=
 ## 9. 本计划明确不做
 
 不把源码或文本存进图；不为打印在图里加"源形状"字段；不因为打印不出就改语言语义；不把 `std::cml` 做成部署格式；不合并 `graph_equal.mjs` 与 `cml_roundtrip.py`；不在本计划里动 `kernel/runtime/**`（边的实现）、类型系统、`lib/tensor/` 与 runner——那些是别的任务；GPU 与 `std::cml` 的交互（`#gpu` 块）留给 GPU 那两项落地后另立计划。
+
