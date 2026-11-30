@@ -989,6 +989,19 @@ check(
         `${asMerge.stdout}${asMerge.stderr}|${plans.stdout}|${backends.stdout}`,
     );
 }
+{
+    const repo = path.resolve(here, '..', '..');
+    const unknown = spawnSync(process.execPath, [path.join(repo, 'scripts', 'test.js'), '--as-merge', '--list'], {
+        cwd: repo,
+        env: { ...process.env, CAMEL_TEST_BASE: 'no-such-integration-tip' },
+        encoding: 'utf8',
+    });
+    check(
+        '--as-merge with a base it cannot read says to fetch and rebase, and selects nothing',
+        unknown.status === 2 && unknown.stderr.includes('fetch it and rebase onto it first') && unknown.stdout.trim() === '',
+        `${unknown.stdout}${unknown.stderr}`,
+    );
+}
 // A record written by an --as-merge run (mode=merge, its base the tip it was rebased on) is read like any other.
 const sameMerge = sameLane('lane/same-merge');
 sameRecord(sameMerge, { mode: 'merge', base: git(readSeat, ['rev-parse', 'origin/integration']) });

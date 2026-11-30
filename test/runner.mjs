@@ -931,7 +931,7 @@ export function main(argv = process.argv.slice(2)) {
         const baseName = process.env.CAMEL_TEST_BASE || 'origin/integration'
         const resolved = spawnSync('git', ['rev-parse', '--verify', `${baseName}^{commit}`], { cwd: REPO_ROOT, encoding: 'utf8' })
         if (resolved.status !== 0) {
-            console.error(`[ERROR] --as-merge: cannot read ${baseName}; the selection is unknown, so nothing is selected`)
+            console.error(`[ERROR] --as-merge: cannot read ${baseName}; fetch it and rebase onto it first, the selection is unknown so nothing is selected`)
             process.exit(2)
         }
         const base = resolved.stdout.trim()
