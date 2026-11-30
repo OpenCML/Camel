@@ -414,3 +414,29 @@ nothing was read or pushed      ⇒ exit=2
  · ⇒ **两条都不是钩子误伤**：判据是"新增行里的 trace"，一行一句都点得出来。**这类东西进仓库的害处**：一次读数的偶然 id、一次裁决的日期，会变成永久文本，而它们**不描述这件事本身**。**判据一句话：注释写含义，不写运行痕迹/日期/枝名/事项号/提交哈希**（与"读数页不进枝"同一条道理）。
  · 座位因此把"装车前先跑钩子判据"变成常态（省三趟白跑），并要求报"某车被挡"时附 `--range base..tip` 的命令原文。
 **六条 `dm/` 枝归位（`D-1201-038`）**：远端只剩 6 条（决策者已把 13 条已落地与 `dm/autodiff-a7` 从远端删掉、本地留）：`dm/autodiff-a8` → `autodiff`、**`dm/cc-supplements` → `cc-eval-readings`（1 笔，CC 读数要用 ⇒ 插到所有 CC 车之前）**、`dm/test-throughput-2` → `tools`、`dm/startup-2` → `perf`、`dm/access-atomic` → `concurrency`（8 笔/91 文件）、`dm/each-syntax` → `concurrency`。**六条都落后 80–90 笔 ⇒ 先换底再装**；`dm/` 是决策者的枝：**换底可以，撞了报协调者、不许自己解冲突改枝内容**。
+## 2026-12-01T10:20+08:00 三棵崩溃遗留的远端 run 已按记录的 PID 结束（解开树锁）
+**判据**：这三个进程链的**父进程都已死**（铁律 20 ① 的"崩溃遗留"），且命令行点名了具体工作树；此前只读查证一直没有回声，故由协调者按**已记录的 PID** 整棵结束（铁律 11：只结束自己记录过 PID 的进程）。
+```
+PID 1224  (parent 95636 dead, 起于 2026-11-30T23:56:32)  ssh 88zjwei bash /tmp/camel-remote-pools-red-95636-20261130235629/run.sh
+PID 40284 (parent 50736 dead, 起于 2026-12-01T00:01:49)  pwsh → camel-remote（var-paths 树）
+  children: conhost 81068 / ssh 55280  (/tmp/camel-remote-var-paths-40284-20261201000150/run.sh)
+PID 77168 (parent 88636 dead, 起于 2026-12-01T00:13:51)  pwsh → camel-remote（var-paths 树，排队中那趟）
+  children: conhost 98140 / ssh 89676  (/tmp/camel-remote-var-paths-77168-20261201001353/run.sh)
+```
+**处理**：`taskkill /T /F` 逐棵结束（输出原文：`SUCCESS: The process with PID … has been terminated.`）；**没有碰任何 git 进程**，没有删任何锁文件——锁随进程结束失效。
+**为什么它们卡住**：面板上两趟都在 `phase: plan` 停留 55+ 分钟（`var-paths` 起于 00:01:50、`pools-red` 起于 23:56:29），而发起它们的会话已经不在 ⇒ 典型"会话死了、远端 run 还占着树"。
+**后果与恢复**：`var-paths` 树的锁解开后，`stdlib-reds` 立即重发 `--changed` 与 11 行 `--drop`；`perf` 那辆（`lane/perf-w-readings`）重跑它的读数。**教训**：会话被打断前若正在跑 `-QueueOnTreeLock`，下一个用同一棵树的车道会被无声挡住 **一个多小时**；以后车道交回/暂停前先看面板有没有自己那棵树的 `phase: plan` 残留。
+## 2026-12-01T10:35+08:00 推闸只认 promotion 红表：表外的红一律 new red，没有开关
+**读数（合并位原文）**：`merge-batch: 7439 case(s) read, 6 red, 4 not in 2026-11-30-promotion-101-reds.tsv` ⇒ `merged 1`、`pushed no (new reds)`、`MB_EXIT=5`。
+**源码判据**：`scripts/merge-batch.mjs` 里 `const held = reading.newReds.length > 0;`，只有 `!held` 才推；`--red-exit` 只影响 runner 的退出码判定，**不能放行**。
+**后果**：表外的红（那 4 条 a8 转正红）**挡住队里每一辆车**——换底、读数都对也没用。
+**三条出路**：① 起一次 promotion 把红记进表（要读整层 + 记录枝并回尖）；② 决策者给 `known_fail` 口径（改判据，只有他能给）；③ **让"把这几条改绿"的车先装**——它自己树上绿 ⇒ `newReds` 为 0 ⇒ 能推；落尖后全队解锁。
+**本次选 ③**：`D-1201-046` 的转正车优先；一小时交不回来则回头问决策者 ①/②。
+**给车道的一句话**：**"已知"的唯一来源是 promotion 表；表外的红不会因为"我们知道原因"而被放行**——所以"知道它为什么红"与"允许它红"是两件事，后者只有决策者能给（`known_fail`）。
+## 2026-12-01T10:50+08:00 判据：「把空洞通过收紧」与「把断言放松到能过」是相反方向
+**判法（用在"车道改了 `test/plans/**` 的 `verify_*`"这类车上）**：
+ · **放松（不许）**：新断言能通过而旧断言会拒 ⇒ 这是"改判据为绿"，等于用测试掩盖缺陷；
+ · **收紧（允许）**：旧断言通过 ⇒ 新断言也通过，但**新断言拒绝的情形更多** ⇒ 这是"补判据"，把"空洞的通过"（图里根本没有它要检查的那件事时也算过）变成真检验；
+ · **收紧的车交回时必须带一句"更强的证明"**：举一个具体输入——**旧断言在它上面假通过、新断言不会**。没有这句就不算交回（铁律 15）。
+**实例**：`lane/tools-vacuous-verdict`（`a0c1b00aac`，18 个计划页 +53/−44，无 `src/`、无 `scripts/`）：标题即"the loop-carry append verdict is pinned on the graph that has the update"——旧断言在**图里没有那次 update** 时也会通过。
+**另一条顺带**：这类"改计划页"的枝**落后 150+ 笔时换底大概率多处冲突**（计划页被反复改），所以给它**两个冲突的止损线**：撞到第二个就 `--abort`、报冲突文件与首块原文，**不硬解**——计划页冲突必须逐条判断，"先合上一版再说"会把别人的断言悄悄改掉。
