@@ -157,7 +157,13 @@ void *TaskflowBytecodeHandoff::takeCallForFork(const FastVmForkCall &call) noexc
     if (workers <= 1) {
         return nullptr;
     }
-    if (forksInFlight_.load(std::memory_order_relaxed) >= static_cast<int>(workers) - 1) {
+    // Reserve the thread this call will keep busy: the pool keeps the caller a worker to run what
+    // it kept, so a call is taken only while fewer than one-per-other-worker are in flight. The
+    // reservation is the fetch_add itself -- two callers that read the count before either wrote
+    // it both took a call and left the run one worker short of what the rule promises.
+    const int inFlight = forksInFlight_.fetch_add(1, std::memory_order_relaxed) + 1;
+    if (inFlight > static_cast<int>(workers) - 1) {
+        forksInFlight_.fetch_sub(1, std::memory_order_relaxed);
         forkCounters_.busy.fetch_add(1, std::memory_order_relaxed);
         return nullptr;
     }
@@ -165,6 +171,7 @@ void *TaskflowBytecodeHandoff::takeCallForFork(const FastVmForkCall &call) noexc
     // tree is still coarse (about two leaves per worker) and not below it. What stays here is run
     // by the caller as bytecode, which is the lazy half of the split.
     if (call.openCalls > 2 * static_cast<uint64_t>(workers)) {
+        forksInFlight_.fetch_sub(1, std::memory_order_relaxed);
         return nullptr;
     }
     auto *handle = new ForkHandle{
@@ -174,9 +181,13 @@ void *TaskflowBytecodeHandoff::takeCallForFork(const FastVmForkCall &call) noexc
         NullSlot,
         std::exception_ptr{},
         {0}};
-    handle->seq = ++seqCounter_;
-    handles_.push_back(handle);
-    forksInFlight_.fetch_add(1, std::memory_order_relaxed);
+    {
+        // Submission order is program order, and the list is read by any thread's join: the two
+        // are written together, under one lock, or a join drains a half-written order.
+        std::lock_guard lock(handlesMutex_);
+        handle->seq = ++seqCounter_;
+        handles_.push_back(handle);
+    }
     forkCounters_.taken.fetch_add(1, std::memory_order_relaxed);
     forkSubmit_([this, handle] { runFork(handle); });
     return handle;
@@ -205,6 +216,12 @@ void TaskflowBytecodeHandoff::runFork(void *raw) {
         // A fault of this activation is not recorded here: it is kept and raised where the caller
         // waits for the value, and that is the thread and the scope the run records it in.
         const camel::core::error::DescribedFaultScope describedFaults;
+        // No fork is offered from a taken call, whichever thread runs it: a worker that waited for
+        // a child of its own would hold the thread the pool needs for that very child, and the
+        // caller that ran it here would wait inside the wait it is already in. The scope says so
+        // to the interpreter -- the invariant above, made a fact of the hook rather than of the
+        // thread the activation happens to run on.
+        const FastVmForkScope noNestedForks({});
         handle->value =
             interpreter.vm.callPrepared(handle->entryPc, handle->frame, handle->openCalls);
         region.leave();
@@ -237,13 +254,25 @@ slot_t TaskflowBytecodeHandoff::joinFork(void *raw) {
     if (fault) {
         // A fault is reported where the run would have reached it in program order: the children
         // submitted before this one are drained first, and the earliest of the faults is raised.
+        // What is read here is the list as it stands now, copied under its lock: a call taken on
+        // another thread while this join reads it may append to it.
+        std::vector<void *> before;
+        {
+            std::lock_guard lock(handlesMutex_);
+            before.reserve(handles_.size());
+            for (void *rawSibling : handles_) {
+                if (static_cast<ForkHandle *>(rawSibling)->seq < handle->seq) {
+                    before.push_back(rawSibling);
+                }
+            }
+        }
         std::exception_ptr earliest = fault;
         uint64_t earliestSeq        = handle->seq;
-        for (void *rawSibling : handles_) {
+        for (void *rawSibling : before) {
             auto *sibling = static_cast<ForkHandle *>(rawSibling);
-            if (sibling->seq >= handle->seq) {
-                continue;
-            }
+            // Waited for, not run here: an activation of one of those calls runs whole on the
+            // thread that took it (runFork gives it no fork of its own), so it always ends -- and
+            // running it here would put another activation's stack on this thread's.
             while (sibling->state.load(std::memory_order_acquire) != 2) {
                 std::this_thread::yield();
             }
@@ -252,10 +281,16 @@ slot_t TaskflowBytecodeHandoff::joinFork(void *raw) {
                 earliestSeq = sibling->seq;
             }
         }
-        retired_.push_back(handle);
+        {
+            std::lock_guard lock(handlesMutex_);
+            retired_.push_back(handle);
+        }
         std::rethrow_exception(earliest);
     }
-    retired_.push_back(handle);
+    {
+        std::lock_guard lock(handlesMutex_);
+        retired_.push_back(handle);
+    }
     return value;
 }
 

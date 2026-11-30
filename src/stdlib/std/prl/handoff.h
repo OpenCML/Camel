@@ -149,8 +149,11 @@ class TaskflowBytecodeHandoff {
     /// what it kept, so it never hands out more than one fewer than it has.
     std::atomic<int> forksInFlight_{0};
     /// Every activation this run handed on, in submission order: the join reads it to find the
-    /// children that come before a faulted one. Pushed on the submit path that already runs. The
-    /// handle type is the one handoff.cpp keeps opaque behind the hook, so it is held as void *.
+    /// children that come before a faulted one. The handle type is the one handoff.cpp keeps
+    /// opaque behind the hook, so it is held as void *. A call is taken on whichever thread made
+    /// it and a join is made on whichever thread wanted the value, so both lists and the order
+    /// below are guarded: the activations of one run do not share a thread.
+    std::mutex handlesMutex_;
     std::vector<void *> handles_;
     /// Handles whose join has finished: held until the handoff dies, so a join that drains the
     /// siblings submitted before it never reads a freed one.
