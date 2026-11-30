@@ -3469,6 +3469,7 @@ eb3b7232c2379f60 ok test/cases/modules/onnx/export_gated_gru_step.cml
 6a741d07ae629e5a ok test/cases/modules/onnx/export_import_order.cml
 6247316d834eca50 ok test/cases/modules/onnx/export_impure.cml
 383081ab67a51a97 ok test/cases/modules/onnx/export_index_axis.cml
+33b021d1711897d2 ok test/cases/modules/onnx/export_input_element_read.cml
 eb3e6a1c4aa4ade4 ok test/cases/modules/onnx/export_linear_recursion.cml
 42e76ea695408072 ok test/cases/modules/onnx/export_loop.cml
 3d8cd01b7e074f58 ok test/cases/modules/onnx/export_loop_carried_array.cml
@@ -3488,6 +3489,7 @@ b09013165b4912b4 ok test/cases/modules/onnx/export_refusal_is_visible.cml
 808e93f4d27e5b20 ok test/cases/modules/onnx/export_slice_loop.cml
 f65b707f3be720d9 ok test/cases/modules/onnx/export_slice_loop_pass.cml
 44367a0913728205 ok test/cases/modules/onnx/export_strict.cml
+caa677ce62fe8812 ok test/cases/modules/onnx/export_struct_element_read_refused.cml
 b785b98d808bee0d ok test/cases/modules/onnx/export_take.cml
 408d3289af7da21e ok test/cases/modules/onnx/export_train_step.cml
 de71c2311f4855d3 ok test/cases/modules/onnx/export_train_step_adam.cml
