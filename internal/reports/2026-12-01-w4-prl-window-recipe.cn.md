@@ -112,7 +112,7 @@ Measure-Command { & $camel $case std::prl -t 8 } | Select-Object TotalSeconds
 | 点名 | 文件 | 备注 |
 |---|---|---|
 | 纯 Camel 的归并排序 | `benchmarks/parallel/cases/merge_sort_pure.cml` | |
-| binary-trees | `benchmarks/classic/binary_trees/main.cml` | 同一套的 C++ 对照是 `benchmarks/classic/binary_trees/main.cpp`（见 `benchmarks/classic/README.md`）；深度 16 写死在程序里，打印节点数与遍历计数两行 |
+| binary-trees | `benchmarks/classic/binary_trees/main.cml` | 同一套的 C++ 对照是 `benchmarks/classic/binary_trees/main.cpp`（见 `benchmarks/classic/README.md`）；深度 16 写死在程序里，打印节点数与遍历计数两行：`393213` 与 `786423`（`benchmarks/classic/README.md`） |
 | fib | `benchmarks/parallel/cases/fib.cml` | |
 
 `benchmarks/parallel/cases/` 下另有 15 个程序（`asian_mc`、`collatz_reduce`、`driver_inner`、`kfold`、
@@ -129,6 +129,7 @@ Measure-Command { & $camel $case std::prl -t 8 } | Select-Object TotalSeconds
    if ($a -ceq $b) { 'IDENTICAL' } else { 'DIFFERS' }
    ```
    不等价的一档**不进入时间表**（先修等价，别计时）。
+   `binary_trees` 的对照串固定是 `393213` 与 `786423` 两行（深 16、三棵树，见 `benchmarks/classic/README.md` 的 result/work 两列）；`fib`、`merge_sort_pure` 的对照串取第一次 `std::nvm` 的 stdout 原样抄进读数行。
 2. **退出码 0**；stderr 无诊断（`2>&1` 里没有 `error[`）。
 3. 同一档 5 次墙钟的**离散**要记：`(max-min)/median`，超过 10% 在读数行写"离散大"。
 4. `T_1 / T_S`、`T_S / T_P`、`T_1 / T_P` 三个比值同轮算出，缺一个不许只报另一个。
