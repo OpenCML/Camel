@@ -1,0 +1,23 @@
+/** W8 instrument: matmuls interleaved with elementwise work, a small MLP-shaped forward pass. */
+import { matmul, ones, relu, sum, transpose } from tensor
+
+func layer(x: f32[...], w: f32[...], b: f32[...]) => f32[...] {
+    return relu(matmul(x, w) + b)
+}
+
+func main(n: int, rounds: int) sync {
+    let x = ones::<f32>([n, n])
+    let w1 = ones::<f32>([n, n])
+    let w2 = ones::<f32>([n, n])
+    let w3 = transpose(w2)
+    let b = ones::<f32>([n, n])
+    var acc: float = 0.0
+    loop k = 0 while k < rounds do {
+        let h1 = layer(x, w1, b)
+        let h2 = layer(h1, w2, b)
+        let h3 = layer(h2, w3, b)
+        acc = acc + float(sum(h3))
+        k + 1
+    }
+    '{:.6f}'->format<acc>->println
+}

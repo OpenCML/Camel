@@ -1,0 +1,12 @@
+#TYPE System.Management.Automation.PSCustomObject
+"program","road","graph_status","nodes","opers","edges","loops","indirect_calls","graph_identical_to_other_road","e2e_median_ms","e2e_q1_ms","e2e_q3_ms","e2e_reps","exit_codes","paired_ratio_median","paired_ratio_q1","paired_ratio_q3","passes_median_ms","base_median_ms","output","stderr_first"
+"spectral_norm","greedy","ok","415","208","601","15","1","","3625","3616.1","3636.1","9","0","","","","235.9","85.2","1.274224139",""
+"spectral_norm","sat","fail","","","","","","","273.1","269.7","281.4","9","1","","","","284","85.2","","error[RuntimeDiag::PassInternalError]: Pass 'rewrite::extract cost=rules::nodes' failed with an internal error: Runtime graph 'main' breaks its edge invariants (2 violation(s)):"
+"p1_matmul_chain","greedy","ok","45","17","57","1","1","yes","707.7","705.5","729","9","0","1","1","1","209.3","56.3","671088640000000.000000",""
+"p1_matmul_chain","sat","ok","45","17","57","1","1","yes","891.2","814.5","939.2","9","0","1.2","1.1","1.3","280","56.3","671088640000000.000000",""
+"p2_mlp_forward","greedy","ok","55","25","80","1","1","yes","286.5","281.6","293","9","0","1","1","1","205.9","55.2","6926057472000.000000",""
+"p2_mlp_forward","sat","ok","55","25","80","1","1","yes","357.2","353","358.9","9","0","1.2","1.2","1.2","287.7","55.2","6926057472000.000000",""
+"p3_elementwise_chain","greedy","ok","36","13","39","1","1","yes","5268.7","5260.9","5304.5","9","0","1","1","1","226.6","59.8","22400000000.000000",""
+"p3_elementwise_chain","sat","ok","36","13","39","1","1","yes","5420.4","5386.1","5429.1","9","0","1","1","1","303.1","59.8","22400000000.000000",""
+"svm","greedy","ok","115","51","183","0","1","","231.4","229.4","235.1","9","0","","","","223.2","60.7","[[-1.0], [-1.0], [-1.0], [1.0], [1.0], [1.0]]",""
+"svm","sat","fail","","","","","","","283.6","281.6","348.7","9","1","","","","287.4","60.7","","error[RuntimeDiag::PassInternalError]: Pass 'rewrite::extract cost=rules::nodes' failed with an internal error: Runtime graph 'svm_train' breaks its edge invariants (2 violation(s)):"
