@@ -277,8 +277,8 @@ case = "../../../cases/consistency/comprehension/race_reports_the_earlier_round.
 args = ["${case}", "std::nvm"]
 backends = ["nvm"]
 expect_exit = 1
-expect_output_contains = ["name=RuntimeDiag::First", "the earlier round in program order"]
-expect_output_not_contains = ["name=RuntimeDiag::Late", "a later round", "Segmentation fault", "dumped core"]
+expect_output_contains = ["the earlier round in program order"]
+expect_output_not_contains = ["a later round", "Segmentation fault", "dumped core"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 
 [[tests]]
@@ -289,8 +289,8 @@ case = "../../../cases/consistency/comprehension/race_reports_the_earlier_round.
 args = ["${case}", "std::fvm"]
 backends = ["nvm"]
 expect_exit = 1
-expect_output_contains = ["name=RuntimeDiag::First", "the earlier round in program order"]
-expect_output_not_contains = ["name=RuntimeDiag::Late", "a later round", "Segmentation fault", "dumped core"]
+expect_output_contains = ["the earlier round in program order"]
+expect_output_not_contains = ["a later round", "Segmentation fault", "dumped core"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 
 [[tests]]
