@@ -1951,6 +1951,28 @@ export rule jvp_linear::<T>(x: T[...], w: T[...]) when is_float::<T>() { linear(
     )
 } }
 
+/// `d(linear(x, w, b)) = x @ dw + dx @ w + db`: the product rule of the two-operand law above plus the
+/// bias, which is added to every row of the product, so its tangent is the bias's tangent broadcast the
+/// way the bias is. A call with the bias has a third port, and a law's parameters are the node's ports
+/// one for one, so it is a law of its own and not the two-operand one with a default.
+///
+/// The bias term is `add_stated` with the product's extents and the bias's own, for the reason the
+/// product's terms are written with the stated operators: a tangent states no extents in its type, and
+/// the sum of a product-shaped array and a rank-1 one has to say which is which.
+export rule jvp_linear_bias::<T>(x: T[...], w: T[...], b: T[...]) when is_float::<T>() { linear(x, w, b) => func (dx: T[...], dw: T[...], db: T[...]) {
+    add_stated(
+        add_stated(
+            matmul_stated(dx, w, shape(x), shape(w)),
+            matmul_stated(x, dw, shape(x), shape(w)),
+            shape(linear(x, w)),
+            shape(linear(x, w))
+        ),
+        db,
+        shape(linear(x, w)),
+        shape(b)
+    )
+} }
+
 // ---- the forward rules of the operators the transpose half spells ----
 //
 // The library is `transpose(split(reinterp<jvp>(f)))`: one half writes the operators the other half

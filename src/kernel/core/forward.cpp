@@ -247,6 +247,13 @@ ruleKeyOf(const std::string &family, const std::string &uri, std::optional<size_
     // family's index holds for that name.
     std::string name = nameOf(uri);
     auto arity       = arityOfHead(family, name);
+    if (!arity.has_value() && operandCount.has_value() &&
+        !lookupRules(family, name, static_cast<uint32_t>(*operandCount)).empty()) {
+        // One spelling filed at two operand counts (`linear(x, w)` and `linear(x, w, b)`) has no
+        // single arity to answer with, and the question states the node's own count: the key is the
+        // spelling at that count, when the family holds a rule there.
+        return RuleKey{name, static_cast<uint32_t>(*operandCount)};
+    }
     if (!arity.has_value()) {
         // The operator's URI says where it lives and not what a program calls it (`:struct/append_arr`
         // is the call `append`): the name a rule's left side is written with is the one the operator's
