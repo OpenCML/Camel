@@ -1840,30 +1840,16 @@ export rule linear_t::<T, A, B>(x: A, w: B) when is_float::<T>() { linear(x, w) 
 // the two agree at stride one and no padding, and the engine's rule is the one the two legs are
 // compared against.
 //
-// The operand lists are the ones the forward halves write. `stride` and `padding` are not named: a
-// call that passes either reaches no law and is refused by shape, which is the same limit the
-// forward half has (`jvp_conv2d` records it: the tangent's extents have to be reduced, and the
-// operator that would state them does not exist yet).
+// The operand lists are the ones the forward halves write. The convolution's window is named as the
+// law's own parameters (`conv2d_t` below); the two pooling laws are written for one window each.
 
 /// The cotangents of `conv2d<stride, padding>(x, w, b)`: one per operand, from the kernel's own
 /// three gradients -- the **shaped** twins of them, which derive the answered operand's extents from
 /// the operands the gradient does read where the plain ones read the tensor.
 ///
-/// The window is the call's compile-time parameter, and this law is written for the plain window
-/// alone: its pattern says `conv2d<1, 0>`, because the shaped twins invert the output shape with
-/// stride 1 and padding 0 (`conv2d_input_grad_shaped(kernel, dy)`, `conv2d_kernel_grad_shaped
-/// (input, dy)`) and take no window of their own. A convolution called with another window
-/// therefore **has no transposed law**: the walk reports the operator it could not answer and this
-/// law answers nothing for it -- a refusal, not a cotangent computed with the wrong geometry.
-///
-/// Two changes are owed before this law can speak for another window, and neither is a change this
-/// law can make alone: the shaped twins must take the window
-/// (`conv2d_input_grad_shaped<stride, padding>(kernel, dy)`),
-/// and the transform must be able to carry a matched node's `with` argument into a rule's right
-/// side. `transforms/rule_expand.cpp` refuses that today -- what a right side passes in angle
-/// brackets has to be a constant of the rule's own graph, and the matched node's own context
-/// argument is not one -- which is why `jvp_conv2d` and the pooling laws are written for one window
-/// each as well.
+/// The window is the node's own `<>` pair, named as the law's two last parameters: the twins take it
+/// as ordinary values (`stride?`, `padding?`), so one law answers every window and no right side writes
+/// a `<>` position. The window is `int` and takes no cotangent, so the law answers three values.
 ///
 /// The plain spelling reads a value at the position it answers: `conv2d_input_grad(x, w, ct)` reads
 /// `w` and `conv2d_kernel_grad(x, w, ct)` reads `x`, and at the position the law answers that operand
@@ -1883,10 +1869,10 @@ export rule linear_t::<T, A, B>(x: A, w: B) when is_float::<T>() { linear(x, w) 
 /// plain operator calls.
 ///
 /// The bias needs no inversion: `conv2dBiasGrad` reads `dy` alone and answers `[O]`.
-export rule conv2d_t::<T, X, Y, Z>(x: X, w: Y, b: Z) when is_float::<T>() { conv2d<1, 0>(x, w, b) => func (ct: T[...]) {
+export rule conv2d_t::<T, X, Y, Z, S, P>(x: X, w: Y, b: Z, stride: S, padding: P) when is_float::<T>() { conv2d<stride, padding>(x, w, b) => func (ct: T[...]) {
     (
-        conv2d_input_grad_shaped(w, ct),
-        conv2d_kernel_grad_shaped(x, ct),
+        conv2d_input_grad_shaped(w, ct, stride, padding),
+        conv2d_kernel_grad_shaped(x, ct, stride, padding),
         conv2d_bias_grad_shaped(ct)
     )
 } }
