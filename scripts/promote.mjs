@@ -76,6 +76,9 @@
  *   --heartbeat-interval <s>  how often the worker beats (default 20)
  *   --no-fetch              do not fetch develop before publishing
  *   --no-verify-publish     do not read the remote's develop back after the publish command
+ *   --no-tools-check        start even when the files that decide the verdict (VERDICT_TOOLS below) in
+ *                           this tree differ from the measured commit's; without it `start` exits 2
+ *                           naming them, because the verdict must be made by the measured commit's tools
  *
  * `summary.json` is the plan runner's own file: `test_timings[]` rows with `plan`, `plan_path`,
  * `test`, `status` (the case's final verdict), `timed_out`, `rerun` (present on a case that timed out
@@ -147,7 +150,7 @@ function parseArgs(argv) {
         'develop', 'reports', 'reports-ref', 'jobs', 'heartbeat-limit', 'heartbeat-interval', 'lines', 'job',
         'layer-timeout', 'short-timeout', 'accept-missing', 'list-cases-command',
     ])
-    const bare = new Set(['publish', 'from-batch', 'no-fetch', 'no-verify-publish', 'json'])
+    const bare = new Set(['publish', 'from-batch', 'no-fetch', 'no-verify-publish', 'json', 'no-tools-check'])
     for (let i = 0; i < argv.length; i += 1) {
         const word = argv[i]
         if (!word.startsWith('--')) {
@@ -350,6 +353,44 @@ function findBatchReading(repo, tip) {
     return null
 }
 
+/**
+ * The files whose content decides a promotion's verdict, and why each is on the list. The orchestrating
+ * tree (the one this script runs from) judges the reading of the measured commit; when its copy of any of
+ * them differs from the measured commit's, the verdict is made by a different tool than the code under
+ * measurement: a copy without the absence classification fails a reading the measured commit's own
+ * copy would pass.
+ *   - scripts/promote.mjs                this script: the comparison, the absence classes, the verdict
+ *   - scripts/lib/{job,fetched,reading-scope}.mjs, scripts/common.js, test/tools/kill-tree.mjs
+ *                                        what promote.mjs imports at run time
+ *   - test/tools/run-tests.mjs           lists the cases of a plan tree (--list-cases) and names red statuses
+ *   - scripts/test.js                    names the back ends a range needs (--list-backends)
+ * Keep this the only place the list is written.
+ */
+const VERDICT_TOOLS = [
+    'scripts/promote.mjs',
+    'scripts/lib/job.mjs',
+    'scripts/lib/fetched.mjs',
+    'scripts/lib/reading-scope.mjs',
+    'scripts/common.js',
+    'test/tools/kill-tree.mjs',
+    'test/tools/run-tests.mjs',
+    'scripts/test.js',
+]
+
+/** The VERDICT_TOOLS whose content in `orchestrator` differs from the one at `sha` in `repo` (line ends ignored). */
+function toolsThatDiffer(orchestrator, repo, sha) {
+    const norm = (buffer) => buffer.toString('utf8').replaceAll('\r\n', '\n')
+    const differ = []
+    for (const file of VERDICT_TOOLS) {
+        const here = path.join(orchestrator, file)
+        const mine = fs.existsSync(here) ? norm(fs.readFileSync(here)) : null
+        const run = spawnSync('git', ['-C', repo, 'show', `${sha}:${file}`], { maxBuffer: 64 * 1024 * 1024 })
+        const theirs = run.status === 0 ? norm(run.stdout) : null
+        if (mine !== theirs) differ.push(file)
+    }
+    return differ
+}
+
 function doStart(flags) {
     const repo = path.resolve(flags.repo || SCRIPT_REPO)
     const root = stateRootOf(flags, repo)
@@ -401,6 +442,14 @@ function doStart(flags) {
     // promotion that was never published, which the next comparison would take as its baseline.
     if (flags.publish === true && developAt && git(repo, ['merge-base', '--is-ancestor', developAt, tip], { allowFailure: true }) === null) {
         fail(2, `${remote}/${develop} (${developAt.slice(0, 12)}) is not an ancestor of ${tip.slice(0, 12)}, so a publish would not be a fast-forward; merge ${develop} into the integration branch first`)
+    }
+
+    // The tool that judges must be the one the measured commit carries.
+    if (flags['no-tools-check'] !== true) {
+        const differ = toolsThatDiffer(SCRIPT_REPO, repo, tip)
+        if (differ.length > 0) {
+            fail(2, `the orchestrating tree (${SCRIPT_REPO}) is not at the measured commit ${tip.slice(0, 12)} for the files that decide the verdict; these differ: ${differ.join(', ')}. Move the orchestrating tree to the measured commit first, or start from a checkout of the measured commit.`)
+        }
     }
 
     const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\..*/, '').replace('T', '-')
