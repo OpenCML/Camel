@@ -1,7 +1,7 @@
 title = "固定版本的 ONNX Runtime 下载与打包"
 owner = "decision-maker"
-stage = "合并"
-since = "2026-11-30T14:07+08:00"
+stage = "完成"
+since = "2026-11-30T19:25+08:00"
 branches = ["dm/ort-bundle", "lane/ort-capabilities-truth"]
 criteria = ["npm run fetch-ort 取到固定版本，collect-out 打进产物"]
 links = []
