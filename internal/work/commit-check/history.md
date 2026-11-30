@@ -94,3 +94,14 @@ edit/view ①③ 交付，②起枝 sha 已定
 - ③ `lane/edit-block-g@3d2cd2625a`（基 `6c973be4d8`，三笔各自可编译）：GCT 新增 `Tree::setBlockValue/isBlockValue`（照 `setBlockHeadModule` 的存法）、`visitBlockHeaded` 给块值节点打标；GIR **只对带标记的实参**把类型换成该候选的形参类型（声明而非转换），`sem::covers`/`assignableFrom` 本体未动。
 - 读数：探针 30 条 28 过（余 `sec2_log` 基线、`sec2_log_effect_exceeds_declared` 为 ② 的负例）；全 fast `4979/4954/3`、`-AsMerge` `2577/2574/3`，**新增红 0**；`.lane` 909 B；反控原文 `No matching function found for argument types: <> (int, string)` / `0x0300000F` ⇒ **未标记实参照旧被拒**。
 - ② 由 `lane-editview-a` 从 `3d2cd2625a` 起：`commit_declared::<F>(d: Draft<F>) => F!`、`footprintOf(提交图) ⊆ uses` 与两个既有检查**不短路**、`DeclaredSignatureMismatch/DeclaredEffectExceeded` 注册 + `CommitCheck` 两臂、第四条 `var file` 用例；`commit::<F>` 与 `sem::covers` 一行不动。
+
+## 2026-11-30T21:55+08:00 协调者：`DeclaredEffectExceeded` 在 `(i)` 接口下不可达（接口事实，已报决策者）
+`lane-editview-a` 按"声明的资源集"写了判据 2 的两条用例，**两条都先被 `PassEffectBeyondType` 拦住**。机制（三段，读源码所得，非猜测）：
+1. 块 lowering（`src/compile/src/gct/builder_expr.cpp`）发 `open(f)` + `commit_declared(d)`，`d: Draft<F>`，**`F` 由 `open(f)` 的实参（= head 的类型）推出**；
+2. 位置注解（`let g: ((x: float) => float uses var console)! = edit d = f { … }`）只参与外层赋值检查，**没有进 `Draft<F>` 的类型参数**；
+3. 内核取声明的方式是 `asFallible(norm.resultType())` 的载荷 = 这个 `F`。
+⇒ **"声明 = 块头类型"时，既有检查（块体 ⊆ 图自身类型）与声明检查（块体 ⊆ 声明类型）问的是同一个 clause，后者永远轮不到。** 要让后者有独立价值，必须 **lowering 在 `let` / `return` / 实参三处把位置期望类型 `G` 喂进 `Draft<F>`**（`open::<F, G>` 或 `commit_declared::<F, G>`），这是 `src/stdlib/graph.cml` 的签名面改动。
+**决策者 `D-1130-361` ② 的判读与此一致**：块头类型与图自身类型重合时两检查问同一件事 ⇒ `DeclaredEffectExceeded` 的用例**要用位置声明（`let`/`return`/实参）来演示**，这与"检查定在提交处"一致、不是第二份真相。
+**今晚的落法**：诊断保留；判据 1（既有检查先报）保持绿；判据 2 写成"记录该限制"（用例头一句 + 交回一段），**不动签名面**（宿主在晋级、且这动公共面）；"位置期望类型接进 `Draft<F>`"记为 `edit/view` 的下一条判据，截稿后第一顺位。
+
+**决策者 `D-1130-362` 的定性（补上，免得以后误会）**：把位置期望类型 `G` 传进提交**不是新决定**，是 `D-1130-337` ② 的后半（`commit_declared` 收 `G`，lowering 在 `let`/`return`/实参三处把期望类型传进去），**那时已点头**；现在不做**只是排期**——编辑块 `G!` 是十二小时表里优先级最低的一格。用例头那句按他的字面写成"**在 commit 收到位置声明之前，本诊断不可达**"（不写成"设计如此"）。

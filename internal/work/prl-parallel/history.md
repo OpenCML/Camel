@@ -162,3 +162,51 @@ gc_stress_major            [stderr] double free or corruption (out)
 - 量具原来落后 10 笔（`455cab34e0`）；在 `pools-red` 上换底到 `6c973be4d8` 后重建，`build-info.json` 的 `revision = 6c973be4d83ac6147d924120dc8a2dec59c00759`、`dirty=false`、`dirtyCount=0` ⇒ **差 0 笔**。
 - 同一 8 个程序、同一条命令重跑：6 条三边逐字节一致；`fib10_pipeline` 只差挂钟文字（`0.0002 → 0.0008`，值同）；`concurrent_calls` 仍 `0`(nvm/fvm) vs `2`(prl)、prl 连跑 3 次恒 `2`，属设计。与旧表逐行对照 8 条 `nvm` 全 `same_as_old=yes`。
 - 结论不变：**当尖上 prl 没有"结果不同"类不一致**。附带一句：换底后 `HEAD == origin/integration`，因为本车原枝的提交已被合进 integration、rebase 视作已应用而丢弃——"钉到尖"与"枝上还有自己的提交"是两件事。
+
+## 2026-11-30T22:40+08:00 协调者：map 故障按下标取最小——修好并交回；另一条泄漏路径与 segment 的"另一半"记缺陷
+- 车：`lane/prl-map-fault-order@7969be4a17`（基 `a067b27f1c`，两笔：`handoff.cpp/h +42/−6` 与"用例+plan+golden" +70，5 文件；`.lane` 580 B、`mode=merge`、`base=a067b27f1c`、`total 659 / pass 657 / fail 0 / skip 2`）。换底后 sha 由 `129064cfb4`/`b1efe8b3d7` 变为 `2f426f14db`/`4312306822`（内容逐字节同，只因提交信息重写），车辆按 `7969be4a17` 记。
+- **机制**：`ElementFaults`（`taskflow.cpp:2796-2820`）本来就按**最小下标**选；打败它的是 `joinFork`（`handoff.cpp:239-289`）按**整个 run** 的 `seq` rethrow 最早 handle——于是一个被 `attempt` 抓住的 `DivisionByZero` 带着更小的 `seq` 参赛。`-t 1` 不 fork（`handoff.cpp:157`）所以永远对。
+- **修法**：每次 hosted call 领一个 run 内不复用的 group（`beginHostedCall()`），fork 带上它，`joinFork` 只与**同 group 且 `seq` 更小**的 handle 比；`ElementFaults`、调度语义、`workers <= 1` 早退、`retired_` 清理都没动。
+- **读数**：`-t 4` **39/39 有诊断的运行全是 `Index 105`**、`-t 8` **15/15**、`DivisionByZero` 归零（改前 40 次里 38 次是 Div0、0 次 105）；`-t 1` 输出**逐字节不变**（`sha256[0:12]=f9377d95a82c`）；**现有计划期望一字未改**（`fault_deep` 本来就断言 `line 31 / col 36 / Index 105`，缺陷是 `-t 4` 不给它，且那条是 `tier=slow` 所以合并闸门从没读到）；新用例 `fault_after_caught.cml` + fast 层 plan 条目（`-t 4`、三后端 agree）自身 20/20、10/10 稳定。
+- **缺陷一（未修，记下）**：`lane/opt-inline-vjp-tag` 里 `a17724cf49` 覆盖的**第二条泄漏路径**（fault 从 `runOnExecutor(flow)` 逃出、不经 `faults` keeper；修法是先 `wait_for_all()` 再让 `faults.rethrow()` 优先）**不在本车上**；`fault_deep` 上没量出它，但它是一个独立机制，**不并进"map 故障按下标取最小"**。
+- **缺陷二（未修，记下）**：同一旧枝里 `0e32d4043a` 的 `fastvm.cpp/h`+`gotovm.cpp`（+171/−97，"a taken call runs on a frame its own thread makes and gives back, and an activation runs once"）**在当尖上不存在**，也不被任何一笔取代——很可能是 `planOf(Frame&)` 段错误的**另一半原因**（`Frame` 生命周期 vs 发布顺序，两者可同时成立）。
+- **`planOf` 段错误的修法（决策者 `D-1130-359` 指明走队列里已有的枝）**：`lane/exec-plan-counters@0f1e8c49ec`，1 笔、只有一处读取面（`exec_plan.cpp +5` + `operator_call.h +32/−18`）：三个 `execPlan*` 计数器由裸 `unsigned long long` 改 `std::atomic`（`fetch_add(relaxed)`、打印处 `.load`），`planOf` 的 `heldOwner` 从**读锁内写的** `layout.execPlanOwner` 改成 `layout->execPlan.load(acquire)`。判据：`fault_deep.cml` 在 `-t 4` / `-t 8` **各 40 次、0 崩溃**才算结。
+- **实测证据（把"理论竞争"变成"会崩"）**：同一 `fault_deep.cml` 在 `-t 4/-t 8` **偶发 SIGSEGV**，改前 2/40、9/40，改后（本车）1/40、4/38——**同率，非本车引入**；gdb 栈 `planOf(Frame&)` ← `FastVMSchedPass::callBorrowed` ← `callHosted` ← `TaskflowExecSchedPass::runElements<…>` 的 map 元素 lambda（worker 线程）。
+
+## 2026-11-30T22:05+08:00 崩溃的判据**没成立**：`exec-plan-counters` 修掉了 UB 读，但 `-t 8` 仍崩（gdb 在另一条路径）
+- **叠枝表（判据，`exec-plan-counters` 叠在 `7969be4a17` 上，临时枝已删）**
+```
+-t 4 ×40: Index105=40  DivisionByZero=0  crash=0                 ← 过
+-t 8 ×40: Index105=32  DivisionByZero=0  crash=8 (segv=7 abort=1) ← 没过
+```
+- **单枝表（归因，`lane/exec-plan-counters@2cb1e05888`，已换底当尖）**：`-t 4` `105=5 Div0=34 crash=1`；`-t 8` `105=1 Div0=21 crash=18 (segv=14 abort=4)`。`mapfault` 单枝 `-t 8` `10/40`；**当尖（两笔都无）`-t 8` `9/40`** ⇒ 四种组合在 `-t 8` 都崩，率差（20–45%）落在负载波动（`load` 16–25）里，**不可归因于任何一笔**。
+- **两次 gdb（原文）**
+ · 叠枝、`-t 8`、第 3 次 SIGABRT：`cml::fail_invariant("an operator ran in a frame that has no runtime graph")` ← `planOf(Frame&)` ← `callBorrowed` ← `callPrepared` ← `runFork` ← `joinFork` ← `takePendingFork`。
+ · 单枝、`-t 8`、第 1 次 SIGSEGV：`#0 0x0 in ?? ()`（空函数指针调用）← `takePendingFork` ← `fastVmDrainPendingFork` ← `callBorrowed` ← `callPrepared` ← `runFork` ← `joinFork` ← `takePendingFork` ← `fastVmDrainPendingFork` ← `callBorrowed` ← `callHosted` ← `runElements<mark_map_arr…>` ← `executor::_invoke`。
+ ⇒ 共同形状：`takePendingFork → joinFork → runFork → callPrepared → callBorrowed → fastVmDrainPendingFork → takePendingFork`，**递归两层以上**；一次 `frameLayout()==nullptr` 被 GUARD 抓住，一次直接跳到 0。**是 Frame/激活状态，不是计数器、也不是 `execPlan` 的发布顺序**（`-t 4` 进不到这个嵌套深度）。
+- **决策者处置**：`prl-map-fault-order` 与 `exec-plan-counters` 各作各的正确性修复落地，**不宣称崩溃已修**；`lane/prl-fork-lifetime` **先合**（它就是 `0e32d4043a` 那一半："被取走的调用在取它的线程上整段跑完、不再分叉"），合后 `-t 8 ×40` 复测；还崩由他在容器里起 TSan。**W4 的 `T_P` 先用 `-t 4`（叠枝 40/40 无崩）量，`-t 8` 等修好再量。**
+- **闸门口径**：`-AsMerge -Tier fast` 对 `exec/**` 只选 3 个 plan、`backends=fvm`（357 例），**根本不跑 `prl`** ⇒ 对崩溃**零证据力**；崩溃证据只有 `-t 4`/`-t 8` 各 40 次。
+- `-t 1` 逐字节：`sha256[0:12]=f9377d95a82c`，两笔各自不变。
+
+## 2026-11-30T23:00+08:00 同题两车的去重：`prl-fork-lifetime` 取代 `prl-map-fault-order`（并列实现，不是超集）
+`lane/prl-fork-lifetime` 换底到当尖后 = `8fcea844b7`，4 笔（`git patch-id --stable` 与 `lane/opt-inline-vjp-tag` 的 4 笔 prl 全部 IDENTICAL ⇒ 是同一批原样搬来）：
+```
+8fcea844b7 prl: a map reports the smallest index that faulted, whichever task its fault left first
+14f932617b plan: the two prl stats entries say what kind they are
+5dcba5fb68 prl: a join skips only the siblings answered before its call was submitted, …
+10ea63899c prl: a taken call runs on a frame its own thread makes and gives back, and an activation runs once
+```
+`git diff --stat origin/integration...` = 7 文件 +219/−110。
+
+**覆盖关系（逐笔判）**
+- **`0e32d4043a` 那半：含。** `10ea63899c` 与它逐字节相同（"taken call 用自己线程的 frame 并归还、激活只跑一次"）⇒ **崩溃真答案那一半确实在这枝上**。
+- **`7969be4a17`（map 按下标取最小）：不含本车的实现，含同一可观察的另一种实现**——`5dcba5fb68`（`joinOrder`，与 group id 不同机制）+ `8fcea844b7`（`taskflow.cpp` 的"fault 从 `runOnExecutor` 逃出"路径，+21/−1）。本车的 `handoff.cpp/h +42/−6`（group id）与用例不在它里面。
+- **`2cb1e05888`（计数器 + `planOf` 原子读）：不含**（7 个文件里没有 `src/stdlib/std/exec/**`）⇒ 两者完全不相交。
+- 附带：`14f932617b` 与闸门前置车 `867064c280` 是同一个 patch ⇒ 合并时当"已在树上"处理。
+
+**结论：不是超集，是"subject 超集 / 实现并列"。**
+- `exec-plan-counters`：**不撤**；
+- **`prl-fork-lifetime` 取代 `prl-map-fault-order`**，理由是 frame 半的唯一合法载体就是这 4 笔（`5dcba5fb68` 改的正是 `10ea63899c` 引入的 `joined/kJoinedHere` 那套状态，只摘 frame 半会留下一套没人验证过的语义）；
+- **前置条件（判据先于合并）**：`prl-fork-lifetime` 在 `fault_deep.cml` 上 `-t 4` ×40 必须 **40/40 `Index 105`、`Div0` 0**，过不了就退回"保 `7969be4a17` + 只摘 frame 半"并报决策者。
+
+**它的 `.lane`**：`8fcea844b7…lane` 519 B，`base=a067b27f1c`、`backends=fvm,prl`、9 plan 整份读、`total 544 / pass 542 / fail 0 / skip 2`，红表 0 条。

@@ -96,3 +96,16 @@ ssa-default-path     2451/2448/3          ← pg96 两条 + ast_record_changed
 E8 提交段三次窗口全部不可比，形状仍一致；执行计划计数器那处诊断
 - E8 三次窗口（21:01–21:04，cores `0xF000000`、`PriorityClass=High`、高性能电源，读后已还原平衡）：`[load]` 6/10 个样本里第一窗 12 行全 100，`\Processor(_Total)` 在 1%–100% 之间跳，且不是本条车道的进程（它只占 4 核）⇒ 按纪律记**不可比**；两档规模的前后比三窗分别 1.01/0.98、1.18/1.03、1.01/1.01，与 18:04、11:xx 那几次形状一致（1.01/1.06、1.11/0.98、0.91/0.99）⇒ **"提交段在噪声以下、修复无可测正负效应"这个结论更硬**。两枚二进制 revision/fp 都记了。
 - 执行计划计数器（只读诊断）：`exec_plan.cpp:2463` 在 `filling` 锁内填 `FrameLayout::execPlanOwner`（非原子 `shared_ptr`），`operator_call.h:104` 在 acquire **之前**无锁读 ⇒ 判定是"**发布顺序没覆盖这次读**"，不是数据坏（`heldOwner` 只影响计数器）。最小修法候选：`planOf` 改用已有的原子借用 `execPlan.load(acquire)`；**未动手**，属内核并发语义，报决策者另派。`tsan-w4` 日志读不到（需 `prl` 车道给两侧栈），不猜。
+
+## 2026-11-30T22:35+08:00 协调者：`lane/docs-examples-self-contained` 换底并交回（`perf` 超停留解除）
+- 车：`lane/docs-examples-self-contained@329b11a81f`（基 `a067b27f1c`，**落后 80 笔换底**，3 笔：原 2 笔 + "record the AST hash graph.cml has after the example lines moved"；14 文件 +543/−201）。
+- `ast_hashes.txt` 换底冲突一处：`src/stdlib/graph.cml` 三行并存（`1acdc81f8c7f2a6b` / `935855dfa5fcbf3c` / `73514b66b048970a`）。处置：取 HEAD 侧、再 `node scripts/check-ast-hashes.mjs --update --only 'src/stdlib/graph.cml'` 重录（`1acdc81f8c7f2a6b → 51e63c621faee87e`，`git diff --unified=0` 恰好一行），重录后只读检查 `0 stale`。**没有手改、没有改任何 `.cml` 的语义或文档内容。**
+- `.lane`：`329b11a81f…lane`，**726 B**，`base=a067b27f1c`、`cases=whole`、`plans=` 10 个（`smoke`、`feat/docs_links`、`feat/tools/portability`、`feat/modules/stdlib_registry`、`feat/docs_ai_reference`、`feat/modules/autodiff`、`autodiff_inspection`、`feat/modules`、`feat/compile`、`feat/parse`）、`backends=fvm`、`tier=fast`、`total 3318 / pass 3313 / fail 1 / skip 4`。
+- 唯一红 `transforms transpose_loop_escape.two_values_of_two_kinds.nvm` **是既存自报红**：`internal/collab/references/baseline-reds.md:24` 列在 `transpose` 族；`test/plans/feat/compile/transforms.plan.toml:147-149` 自己写着"**the case was already red**"。**没有给它加标记**（补标记属元层/原车道）。
+- 事项状态：`perf` 在 `19:55` 起停留、插件报"合并交回后超两小时"，本车交回后解除；`dm/opt-budget` 已在 integration 与 develop。
+
+## 2026-11-30T22:40+08:00 协调者：停留超两小时的原因（不是没人做，是队列被闸门冻住）
+本事项的车**已交回**、读数齐全，但今晚 21:5x–22:0x 合并队列被一道**尖自身**的闸门红整段冻住：`merge-batch` 跑 `check-plan-fields`，尖上 `prl_stats.plan.toml` 两条缺 `kind` ⇒ `baseline=0 delta=+2 ratchet=grown` ⇒ **任何车都 `exit=2`、`nothing was read or pushed`**（决策者 `D-1130-365` ① 已认这是他接闸门时的判法缺陷：应按"这一批相对它的基新增几条"判，不是对基线文件的绝对增量）。
+- 闸门前置车 `lane/prl-stats-kind@867064c280` 已落尖 **`bc280453fe04`**（`delta=+0 ratchet=ok`）；
+- 之后的顺序：`onnx` → `docs` → `rq2` → 重构四条 → `prl` 两车 → `opt-inline-rule-tag` → `test-throughput-2`；本事项的车在队列里、有明确位次，**不属于"没人做"**。
+- 处置：**不换经手人、不重做、不撤车**；合并位按顺序推，落车即在本事项 `history.md` 记一笔。
