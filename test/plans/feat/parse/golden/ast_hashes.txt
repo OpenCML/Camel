@@ -550,7 +550,7 @@ cb32c9dd5cb81d91 ok src/stdlib/io.cml
 781c6adf9b64b7fe ok src/stdlib/laws.cml
 ff9eee9cbc6a4008 ok src/stdlib/math.cml
 4bd3189fe34a101a ok src/stdlib/nn.cml
-47dead3be44c9fe6 ok src/stdlib/onnx.cml
+bf09387114019ac1 ok src/stdlib/onnx.cml
 aa719c221bb1ea80 ok src/stdlib/opt.cml
 49015cbc4407a506 ok src/stdlib/optim.cml
 cfd1905583789732 ok src/stdlib/para.cml
@@ -593,6 +593,7 @@ aa2ab77afb6218d5 ok src/stdlib/tiles/signatures/tiles.cml
 e4210adf416a6f2c no src/stdlib/transforms/signatures/transforms.cml
 b22b814cdc623b15 ok test/cases/compile/broadcast_like_spreads_rank_zero.cml
 add7e5ac6dc4caaa ok test/cases/compile/closed_rank_rejects_rank_zero.cml
+2bd91a37d6cc93f0 ok test/cases/compile/each_callee_write.cml
 ebbf4940e8c7f3e9 ok test/cases/compile/err_lambda_tuple_arity.cml
 26ce2866fe35a984 ok test/cases/compile/err_let_unpack_arity.cml
 6b9807b936f8cc72 ok test/cases/compile/format_string_bad_spec.cml
@@ -2425,9 +2426,11 @@ cb485bf3c4c42961 ok test/cases/consistency/cleanup/python_output_before_fault.cm
 7e58edf34db2f52b ok test/cases/consistency/cleanup/python_output_normal.cml
 2f6b5cbae4cfc8d9 ok test/cases/consistency/cleanup/unflushed_print_exit.cml
 de4ef5a05d9a2c99 ok test/cases/consistency/cleanup/unflushed_print_fault.cml
+5889ec394ef59ab9 ok test/cases/consistency/comprehension/conflicting_rounds.cml
 f2bb9f4c4a749edd ok test/cases/consistency/comprehension/err_condition_type.cml
 59f77d6f846323e4 ok test/cases/consistency/comprehension/err_element_type.cml
 31df614adbdf4810 ok test/cases/consistency/comprehension/err_not_an_array.cml
+7d8e169505149d0c ok test/cases/consistency/comprehension/fallback_reason_unnamed.cml
 82863dd37459b972 ok test/cases/consistency/comprehension/graph_comprehension.cml
 f6fcf21f7aecb45e ok test/cases/consistency/comprehension/graph_written_out.cml
 b1aa8b3516151f19 ok test/cases/consistency/comprehension/shadowed.cml
@@ -3444,7 +3447,7 @@ cec1701c8db91506 ok test/cases/modules/nn/tiny_rnn.cml
 6be91f21d258728e ok test/cases/modules/nn/with_context_step_demo.cml
 5b60a2e28c8b40db ok test/cases/modules/onnx/dynamic_axes.cml
 6cbef22e105e9a28 ok test/cases/modules/onnx/dynamic_axes_absent.cml
-66a0943e9bad5560 ok test/cases/modules/onnx/export_branch.cml
+d6a4662b2168beae ok test/cases/modules/onnx/export_branch.cml
 244bcaeda395c486 ok test/cases/modules/onnx/export_canonical_kernel.cml
 8604e275ad4d7e59 ok test/cases/modules/onnx/export_capability.cml
 52e71076a88782a8 ok test/cases/modules/onnx/export_collect_reverse.cml
@@ -3541,6 +3544,12 @@ e11c76f0ec834ecd ok test/cases/modules/onnx/ort_struct_casts.cml
 1789a3bceeff0ef9 ok test/cases/modules/onnx/ort_time_axis.cml
 f9cd35def9e2d4f0 ok test/cases/modules/onnx/ort_train_dynamic.cml
 18fc33a46b7dcd0b ok test/cases/modules/onnx/pass_diagnostics.cml
+35b5399bbaa65ae7 ok test/cases/modules/onnx/cc/backward_collect.cml
+c2cb88d456da9840 ok test/cases/modules/onnx/cc/model_absent_runtime.cml
+f5bde4dcfbdcb00f ok test/cases/modules/onnx/cc/model_and_run.cml
+cec52632dcb20ad5 ok test/cases/modules/onnx/cc/model_unsupported.cml
+459a8bb599602424 ok test/cases/modules/onnx/cc/save_matches_export.cml
+564944fa74c8813d ok test/cases/modules/onnx/cc/trained_mlp.cml
 404bc70f1d1f68c8 ok test/cases/modules/onnx/entry/constant.cml
 d04f88e11598b36c ok test/cases/modules/onnx/entry/effect.cml
 94d4d185157c9321 ok test/cases/modules/onnx/entry/forward.cml
@@ -4385,6 +4394,7 @@ e9975d3894227f82 ok test/cases/opt/inline/specialized_arg_keeps_order.cml
 296a569107707aa8 ok test/cases/opt/inline/strategy_hybrid_mix.cml
 eacbd96b93033049 ok test/cases/opt/inline/strategy_small_non_arm.cml
 f59f79bfee45de08 ok test/cases/opt/inline/value_ctrl_gate_anchor.cml
+70f8b0aa09edffdf ok test/cases/opt/inline/var_array_loop_then_write.cml
 b98855f00dd1b929 ok test/cases/opt/inline_cycle/seed23_fold_inline.cml
 c1080e8a199a2937 ok test/cases/opt/inline_cycle/seed23_fold_inline_within_call.cml
 b6898683ddb1b04f ok test/cases/opt/never_exit/exit_last.cml

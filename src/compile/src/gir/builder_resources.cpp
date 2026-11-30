@@ -848,6 +848,29 @@ bool Builder::reachOfOper(
         if (access.resource.cls == sem::ResourceClass::Handle) {
             handleAccessKey(walk, graph, transaction, inputs[at], access.resource.name);
         }
+        // A cell this body made itself (`var v = ...` written here) is a resource of the body's
+        // own, and one that is neither a port of its caller nor one of its captures: the two tests
+        // below place an access on a parameter or on a capture, so this one fell through them and
+        // reached nothing at all. It is the box the body holds, and the ordering is the only reader
+        // of `valueKeys` (`footprintOf`: "They are not part of the signature ... and only the
+        // ordering of the effects on one resource reads them"), so the access is written there,
+        // keyed the one way a handle is keyed (`handleKeyOf`: one key per box) and not into
+        // `walk.reach`: a cell of its own is no effect of the body and no clause of its type is
+        // widened by reading it. Two accesses on one cell then carry one key and the statements
+        // between them can be ordered; two cells stay two keys and keep no order, as they keep none
+        // today.
+        if (access.resource.cls == sem::ResourceClass::Variable) {
+            const node_handle_t cell = draft.ref(inputs[at]);
+            const bool localCell     = nodeGraphOf(cell) == graph && isVariable(cell) &&
+                                       walk.ports.find(inputs[at]) == walk.ports.end() &&
+                                       !walk.captured.contains(inputs[at]);
+            if (localCell) {
+                std::string key;
+                const bool keyed = handleKeyOf(walk, graph, transaction, inputs[at], key);
+                walk.valueKeys.push_back(keyed ? std::move(key) : std::string());
+                continue;
+            }
+        }
         if (walk.captured.contains(inputs[at])) {
             if (!placeCapturedUse(walk, graph, transaction, inputs[at], access.mode)) {
                 return false;
