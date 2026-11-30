@@ -317,3 +317,23 @@ only these back ends run, and `all` runs every one)
 ## 2026-12-01T08:0x 两条整层红暂时没有车道（按 owner 记在基线页，冻结后第一条）
 
 `internal/reports/red-baseline.tsv` 里 `modules.checkpoints/native_state_checkpoints` 与 `mm.capacity/capacity.fold_clone_limit` 两行写的是"unassigned (first item after the freeze)"：盘上**没有**这两片的在办车道，而按铁律 6（`lane/` 未合 22 > 20）现在**不开新车道**，所以它们**只记归属、不派人**。冻结后第一条活按这两片开。
+
+## 2026-12-01T08:1x 三条真缺陷记在案（两条慢层、一条 SIGABRT），冻结前不修的两条写清理由
+
+**一、`grad_captured_var_written.macro.opt` SIGABRT（`module.cpp:106` `!handle->disposed()`）**
+· 二分（`--first-parent`，7 步）：第一个坏的合并是 `65ca2583a8`，它只带进一笔 `b59dcd8fea`（var-paths：顶层 `var` 被拒 + 把 handle 访问键并进资源记账）。
+· 一次修复尝试（只改 `placeCalleeCapture` 的判类：`nodeGraphOf(at) == graph`）**无害但不治病**：`.macro.opt` 照崩，而 `handle.read_after_a_call_through_a_closure` 四后端 × 3 次仍全绿（12/12）⇒ 该收窄与崩点无关，已撤销。
+· 根因（交回原话）：give-back 的行被摆在**调用点**，而"这个盒子要活到闭包的**最后一次调用**"计划看不见；`loopRepeatingAlong`… 准确说 `loopRepeatingOver`（`exec_plan.cpp:1559`）只回答"位置在循环里重复、值在循环外卖"，回答不了"最后一次读包在一个**被反复调用的闭包**里"。释放点本体在 `applyRefEntriesForLoopExit`（`exec_plan.cpp:2089-2103`），触发在 `applyRefEntriesOfOpenLoops`（`:2126`）。
+· 判定：**冻结前不修**（无证据的改动在资源记账上风险大于收益），**留红、不挂 `known_fail`**；论文"求导正确性"一段必须如实写这一条；**冻结后第一条**修。
+
+**二、`trans.cpp/agree_with_fvm` 两侧印两种文本（真缺陷）**
+· 178 个程序里 4 个不一致：解释器印签名 `(x: int) => int pure`，生成的 C++ 印 identity `Function(graph=inc, tupleSlots=0)`。
+· 候选笔 `4741f73119`（11-30 13:44）把解释器侧 `print.cpp` 改成签名口径，并同笔加了三个 `function_value_text_*.cml` 用例，但**没碰生成侧**：`function_emitter.cpp:1663` 仍硬写 identity，`standalone/format.h:201` 照抄 `f.text()`。
+· 只在 `tier = "slow"` 检查（`cpp.plan.toml:53`）⇒ **快层从未看见**。已派生成侧的修复。
+
+**三、`trans.print_determinism/gir_prints_one_hash` 指向已删程序（真缺陷，改用例即可）**
+· 74 ms 就红：`Cannot open file test/cases/linear/byref/captured_write_graph.cml`，一个进程都没起来。
+· 根因：`b59dcd8fea`（今天 06:30）删了该程序（连 `captured_write_order`/`captured_write_value` 三个、308 行，无改名），而用例脚本第 27 行仍指向它（那一行最近一次改动是 11-19 的 `41977e25de`）。
+· 修法在**测试用例**（换一个仍在的 byref 程序，或整条删），属元层，已报决策者等一句。
+
+**三条的共同教训**：两条慢层红的"唯一检查在慢层"，而合并门只读快层 ⇒ **快层全绿不等于这些事是对的**（`D-1201-065` ③ 的又一次例证）。
