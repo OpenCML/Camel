@@ -1,0 +1,49 @@
+id = "regress.nested_loop_stale_read"
+order = 401
+tier = "fast"
+tags = ["regress", "compile", "loops"]
+desc = "A variable that only a nested loop writes was kept as a cell when an array element was written at an index made of it, so the loop around the nested one started every round from the value the variable was declared with and the program never finished (fannkuch). The smallest shape, and fannkuch itself at n = 5, 6 and 7 against the reference's checksum and flip count."
+
+[[tests]]
+name = "nested_loop_counter_in_index"
+desc = "The counter `r` is written by the inner loop, which also writes `count[r - 1]`. The outer loop reads `r` at the start of each round: 2 once, then 1 (the inner loop does not run again), and `count[1]` is decremented once a round (1, 0, -1). The defect printed `before r=2` every round and `count=[0, 1]` every round, and the loop around it never ended on the real program."
+kind = "behavior"
+case = "../../cases/regress/nested_loop_counter_in_index.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "before r=2\nafter r=1 count=[0, 1]\nbefore r=1\nafter r=1 count=[0, 0]\nbefore r=1\nafter r=1 count=[0, -1]\n1\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "fannkuch_n5"
+desc = "fannkuch-redux at n = 5 on the default lowering finishes with the reference's answer: checksum 11 and 7 flips at most."
+kind = "behavior"
+case = "../../cases/consistency/new_values/fannkuch_v1_original.cml"
+args = ["${case}", "--arg", "n=5", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "11\nPfannkuchen(5) = 7\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000
+
+[[tests]]
+name = "fannkuch_n6"
+desc = "fannkuch-redux at n = 6: checksum 49 and 10 flips at most."
+kind = "behavior"
+case = "../../cases/consistency/new_values/fannkuch_v1_original.cml"
+args = ["${case}", "--arg", "n=6", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "49\nPfannkuchen(6) = 10\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000
+
+[[tests]]
+name = "fannkuch_n7"
+desc = "fannkuch-redux at n = 7, the size the defect was reported at: checksum 228 and 16 flips at most."
+kind = "behavior"
+case = "../../cases/consistency/new_values/fannkuch_v1_original.cml"
+args = ["${case}", "--arg", "n=7", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "228\nPfannkuchen(7) = 16\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 120000

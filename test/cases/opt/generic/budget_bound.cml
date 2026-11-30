@@ -1,0 +1,30 @@
+// The permutation generator of Are We Fast Yet. Each call of `permute` has a loop whose body calls
+// `permute` again, so with a constant argument specializing and inlining unroll the recursion
+// level by level, and each level holds two copies of the level below it. The growth budget is what
+// stops that: the program must stay about as large as the budget, not as large as the whole
+// unrolled call tree (thousands of nodes) once the budget passes the size of one level.
+func swap(var v: int[], i: int, j: int) => int sync {
+    let t = v[i]
+    v[i] = v[j]
+    v[j] = t
+    return 0
+}
+
+func permute(var v: int[], k: int) => int sync {
+    return if k == 0 then 1 else {
+        let k1 = k - 1
+        let first = permute(v, k1)
+        let r = loop i = k1, total = first while i >= 0 do {
+            swap(v, k1, i)
+            let sub = permute(v, k1)
+            swap(v, k1, i)
+            (i - 1, total + sub)
+        }
+        1 + r.1
+    }
+}
+
+func main() sync {
+    var v: int[] = (0 .. 6)->map<func (i: int) => int { 0 }>
+    println(permute(v, 6))
+}

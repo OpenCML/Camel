@@ -14,6 +14,7 @@
 
 #include "camel/runtime/graph.h"
 #include "graph/graph_view.h"
+#include <functional>
 #include "split.h"
 
 #include "jvp.h"
@@ -215,6 +216,83 @@ struct CutMember {
     Type *answer      = nullptr;
 };
 
+/// One arm of a branch, as the cut needs it: the region it lives in, its number in the branch, and
+/// the two nodes that hold its halves of the pair. `value` is what the forward half answers with,
+/// `tangent` what the backward half answers with -- both read off the arm's yield, never guessed.
+struct ArmCut {
+    uint32_t region       = 0;
+    uint32_t index        = 0;
+    gc_node_ref_t value   = rt::kInvalidNodeRef;
+    gc_node_ref_t tangent = rt::kInvalidNodeRef;
+    /// A branch that yields a tuple of members (`BranchShape::Mixed`): each member's value, and its
+    /// tangent where the member is a pair (`kInvalidNodeRef` where it is not).
+    std::vector<gc_node_ref_t> memberValue;
+    std::vector<gc_node_ref_t> memberTangent;
+    /// A member the literal leaves to its template (a constant of a discrete type): there is no node
+    /// for it, and this is its word.
+    std::vector<slot_t> memberSlot;
+};
+
+/// What a branch's Join carries, read from its type. `Pair`: the pair (value, tangent) of one value.
+/// `Mixed`: a tuple whose members are some pairs and some values with no tangent space (an integer, a
+/// bool, a constant). `Pure`: a value with no tangent space at all -- the cut copies it as it is in
+/// the forward half and the backward half never reads it as a branch.
+enum class BranchShape { Pair, Mixed, Pure };
+
+/// A branch the cut crosses, read off the lifted graph: its Join and Brch, the condition, its arms,
+/// and for each arm the values the arm's tangent side reads that the arm itself computes (the
+/// fields of that arm's variant of the residual enum), and the values it reads from outside the
+/// arm (ordinary residuals of the function).
+struct BranchPlan {
+    gc_node_ref_t join      = rt::kInvalidNodeRef;
+    gc_node_ref_t brch      = rt::kInvalidNodeRef;
+    gc_node_ref_t condition = rt::kInvalidNodeRef;
+    std::vector<ArmCut> arms;
+    std::vector<std::vector<gc_node_ref_t>> fields;
+    std::vector<gc_node_ref_t> outside;
+    Type *valueType    = nullptr;
+    Type *tangentType  = nullptr;
+    Type *residualType = nullptr;
+    BranchShape shape  = BranchShape::Pair;
+    /// The region the branch stands in (the function's body, or a loop's round).
+    uint32_t home = 0;
+    /// The tangent ports of the enclosing loop the arms' tangent side reads.
+    std::vector<gc_node_ref_t> portsRead;
+    /// The type of each field of each arm's variant (the field's own type, or the enum of a branch
+    /// nested in the arm), and the fields that are such a nested branch: its enum is the field.
+    std::vector<std::vector<Type *>> fieldTypes;
+    std::unordered_set<gc_node_ref_t> branchFields;
+    /// `Mixed`: for each member whether it is a pair, the type of each member in the forward half
+    /// (the value's type for a pair), and the tangent types of the pair members in order.
+    std::vector<char> pairMember;
+    std::vector<Type *> memberTypes;
+    std::vector<Type *> pairTangentTypes;
+};
+
+/// Reads the branch `join` closes: false, with `why`, when it is not a branch of two arms whose
+/// yields are the pair, or when an arm is not a shape the cut reads (a branch inside an arm).
+/// `tangentPorts`: ports that are tangent-side though they are no parameter of the function -- the
+/// tangent ports of a loop's states and element when the branch stands in a loop's round.
+bool planBranch(
+    const rt::GCGraph *function, const rt::Program *program, gc_node_ref_t join, BranchPlan &plan,
+    std::string &why, const std::unordered_set<gc_node_ref_t> *tangentPorts = nullptr,
+    bool plain = false);
+
+/// The hooks a half installs to build the branches it meets, so a function's body and a loop's round
+/// build a branch one way. The forward hook builds the branch with the enum of the arm that ran; the
+/// backward hook matches the enum `enumPortOf` answers for the Join.
+struct Half;
+std::function<bool(gc_node_ref_t, SplitGraph &)> forwardBranchHook(
+    rt::GraphDraft &draft, Half &forward, const rt::GCGraph *function, const rt::Program *program,
+    const std::unordered_set<gc_node_ref_t> *tangentPorts = nullptr);
+/// A branch of a graph that is not lifted: its arms yield plain values, and the half copies it whole.
+std::function<bool(gc_node_ref_t, SplitGraph &)> plainBranchHook(
+    rt::GraphDraft &draft, Half &half, const rt::GCGraph *function, const rt::Program *program);
+std::function<bool(gc_node_ref_t, SplitGraph &)> backwardBranchHook(
+    rt::GraphDraft &draft, Half &backward, const rt::GCGraph *function, const rt::Program *program,
+    const std::unordered_set<gc_node_ref_t> *tangentPorts,
+    std::function<gc_node_ref_t(gc_node_ref_t, SplitGraph &)> enumPortOf);
+
 /// One half of the split while it is being built: the member's draft, the source graph it copies
 /// from, and the port this member gives each parameter of the source (`kInvalidNodeRef` where the
 /// half does not take that component -- the forward half does not take tangents, and the backward
@@ -263,6 +341,86 @@ struct Half {
     /// does not exist. The value half answers such a call with the callee's **forward half**, so it
     /// needs that graph's id and its answer type before either is built.
     const std::unordered_map<const rt::GCGraph *, CutMember> *calleeCuts = nullptr;
+    /// How this half builds the branch whose Join it meets: set by the cut that knows the branch's
+    /// plan and the residual enum. Unset, a branch is refused at the node as it always was.
+    std::function<bool(gc_node_ref_t, SplitGraph &)> branchHook;
+    /// The forward half: a branch's Join -> the node that holds the enum the arm that ran made.
+    std::unordered_map<gc_node_ref_t, gc_node_ref_t> branchEnum;
+    /// A branch whose Join is a tuple with pair members (`BranchShape::Mixed`): the Join -> for each
+    /// member, its place among the pair members, or -1 for a member that is not a pair. The forward
+    /// half keeps a pair member as its value alone and the backward half as its tangent alone, so a
+    /// read of the member and of either half of it is answered from this.
+    std::unordered_map<gc_node_ref_t, std::vector<int>> branchPairs;
+    /// The Type of the member the half keeps, for a pair member of a Mixed Join: the value's type
+    /// (forward) or the tangent's (backward), by pair place.
+    std::unordered_map<gc_node_ref_t, std::vector<Type *>> branchKept;
+    /// The tangent ports of the round the half builds, when it builds one (a nested branch reads them).
+    const std::unordered_set<gc_node_ref_t> *roundTangentPorts = nullptr;
+
+    /// The copy of a read of a Mixed branch's member, or of a half of a pair member, or false when
+    /// `ref` is none of these. `copyOf[join]` is the half's own tuple.
+    bool copyMixedRead(gc_node_ref_t ref, bool &answered) {
+        answered = false;
+        const std::optional<MemberRead> read = memberReadOf(*source, ref);
+        const std::span<const gc_node_ref_t> in = source->normInputsOf(ref);
+        if (!read.has_value() || read->kind != rt::GCAccsKind::TupleIndex || in.size() != 1) {
+            return true;
+        }
+        const gc_node_ref_t from = in.front();
+        const rt::GCNode *fromNode = source->node(from);
+        if (fromNode == nullptr) {
+            return true;
+        }
+        // The member itself: a read of the Join at j.
+        if (fromNode->kind == rt::GCNodeKind::Join) {
+            const auto at = branchPairs.find(from);
+            if (at == branchPairs.end() || copyOf[from] == rt::kInvalidNodeRef ||
+                read->place >= at->second.size()) {
+                return true;
+            }
+            const int pairPlace = at->second[read->place];
+            if (pairPlace < 0) {
+                return true;
+            }
+            // A pair member is only ever read half by half; the forward half keeps the value at the
+            // member's own place, the backward half the tangent at its place among the pair members.
+            const size_t place = tangent ? static_cast<size_t>(pairPlace) : read->place;
+            Type *kept         = branchKept.at(from)[static_cast<size_t>(pairPlace)];
+            if (tangent && branchKept.at(from).size() == 1) {
+                // The one pair member's tangent is what the backward branch answers, whole.
+                copyOf[ref] = copyOf[from];
+                answered    = true;
+                return true;
+            }
+            const gc_node_ref_t made = draft.addAccsNode(kept, place);
+            draft.setNormInputs(made, std::span<const gc_node_ref_t>(&copyOf[from], 1));
+            copyOf[ref] = made;
+            answered    = true;
+            return true;
+        }
+        // A half of such a member: the half this side keeps is the member's copy; the other half is
+        // never read by this side.
+        if (fromNode->kind == rt::GCNodeKind::Accs) {
+            const std::optional<MemberRead> inner = memberReadOf(*source, from);
+            const std::span<const gc_node_ref_t> innerIn = source->normInputsOf(from);
+            if (!inner.has_value() || inner->kind != rt::GCAccsKind::TupleIndex ||
+                innerIn.size() != 1 || source->node(innerIn.front()) == nullptr ||
+                source->node(innerIn.front())->kind != rt::GCNodeKind::Join) {
+                return true;
+            }
+            const auto at = branchPairs.find(innerIn.front());
+            if (at == branchPairs.end() || inner->place >= at->second.size() ||
+                at->second[inner->place] < 0 || copyOf[from] == rt::kInvalidNodeRef) {
+                return true;
+            }
+            if ((tangent ? 1u : 0u) != read->place) {
+                return true;
+            }
+            copyOf[ref] = copyOf[from];
+            answered    = true;
+        }
+        return true;
+    }
 
     Half(
         rt::GraphDraft &memberDraft, const rt::GCGraph *sourceGraph,
@@ -461,6 +619,26 @@ struct Half {
                 "a node",
                 "the node is not a node of the graph");
         }
+        if (branchHook && node->kind == rt::GCNodeKind::Accs && !branchPairs.empty()) {
+            bool answered = false;
+            copyMixedRead(ref, answered);
+            if (answered) {
+                return true;
+            }
+        }
+        // The tangent half of a branch's pair: the branch is built by the hook, and the half of the
+        // pair this half keeps is the branch itself (its Join answers the tangent alone).
+        if (tangent && branchHook && node->kind == rt::GCNodeKind::Accs) {
+            const std::optional<MemberRead> read = memberReadOf(*source, ref);
+            const std::span<const gc_node_ref_t> in = source->normInputsOf(ref);
+            if (read.has_value() && read->kind == rt::GCAccsKind::TupleIndex && read->place == 1 &&
+                in.size() == 1 && source->node(in.front()) != nullptr &&
+                source->node(in.front())->kind == rt::GCNodeKind::Join &&
+                copyOf[in.front()] != rt::kInvalidNodeRef) {
+                copyOf[ref] = copyOf[in.front()];
+                return true;
+            }
+        }
         // The effect runs (control, order, sync) are not data: a node that has one stands in a
         // block or on a chain, and copying its values without its place would move a statement.
         // Refused by name, never dropped. The value half is the side that runs the body, so it
@@ -484,6 +662,9 @@ struct Half {
         switch (node->kind) {
         case rt::GCNodeKind::Brch:
         case rt::GCNodeKind::Join:
+            if (branchHook && node->kind == rt::GCNodeKind::Join) {
+                return branchHook(ref, refusal);
+            }
             return refuseAt(
                 refusal,
                 source->view(),
@@ -1134,6 +1315,8 @@ struct Half {
                                                                here->kind == rt::GCNodeKind::Brch ||
                                                                here->kind == rt::GCNodeKind::Join);
                 if (refusedAtNode) {
+                    // A branch with a hook is built whole when the walk comes back to it; its arms
+                    // are not data inputs of anything the walk follows.
                     continue;
                 }
                 std::vector<gc_node_ref_t> reads = halfInputsOf(ref);
@@ -1240,6 +1423,11 @@ struct LoopCut {
     gc_node_ref_t loop = rt::kInvalidNodeRef;
     rt::GCLoopBody body{};
     uint32_t bodyRegion = 0;
+    /// A branch of the round whose enum rides in the tape: its Join -> the enum's type.
+    std::unordered_map<gc_node_ref_t, Type *> branchEnum;
+    /// The ports of this loop that carry a tangent (the states' and the element's): the tangent side
+    /// of an arm of a branch in a round reads them.
+    std::unordered_set<gc_node_ref_t> tangentPorts;
     /// The condition region of a `while` and the node it ends in; 0 and invalid for a `for`.
     uint32_t condRegion      = 0;
     gc_node_ref_t condResult = rt::kInvalidNodeRef;
@@ -1333,7 +1521,30 @@ bool readLoopStates(
 /// Every refusal here names what is missing rather than saying "not supported": a loop that is
 /// lifted but not cut is a reading of its own (`skip=loop ... why=`), and the next cell of the cut
 /// is one of these lines, not a second entry.
-bool readLoopCut(const rt::GCGraph *function, gc_node_ref_t loop, std::ostream &os, LoopCut &cut);
+bool readLoopCut(
+    const rt::GCGraph *function, const rt::Program *program, gc_node_ref_t loop, std::ostream &os,
+    LoopCut &cut);
+
+/// The nodes a branch reads that stand outside its arms, on one side of the cut: for the value side
+/// the condition and what the arms' values and fields read; for the tangent side what the arms'
+/// tangents read (`plan.outside`) and the tangent ports of the loop they read. The closure of a
+/// round stops at a branch and goes on from these, because an arm is a region of its own.
+std::vector<gc_node_ref_t> branchInputsOf(
+    const rt::GCGraph *function, const rt::Program *program,
+    const std::unordered_set<gc_node_ref_t> *tangentPorts, const BranchPlan &plan,
+    bool tangentSide);
+
+/// The nodes outside `region` that `roots` read through nodes of the region, a branch nested in the
+/// region standing for what its arms read outside themselves; `stops` are not entered.
+std::vector<gc_node_ref_t> armOutsideOf(
+    const rt::GCGraph *function, const rt::Program *program,
+    const std::unordered_set<gc_node_ref_t> *tangentPorts, uint32_t region,
+    const std::vector<gc_node_ref_t> &roots, const std::vector<gc_node_ref_t> &stops,
+    bool tangentSide);
+
+/// True for a read of a member of a branch's tuple that is a pair: such a member is read half by half
+/// and never carried itself.
+bool isPairMemberRead(const rt::GCGraph *function, gc_node_ref_t ref);
 
 /// The whole cut of a loop: the forward half runs the primal loop and tapes each round, the
 /// backward half loops over that tape and hands the tangent on.

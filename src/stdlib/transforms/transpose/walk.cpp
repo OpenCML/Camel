@@ -620,7 +620,8 @@ bool buildTransposeMember(
                 const Type *const portType = function->funcType()->normTypeAt(at);
                 if ((camel::core::hasPartialTangent(portType) ||
                      portType->code() == camel::core::type::TypeCode::Struct ||
-                     portType->code() == camel::core::type::TypeCode::Tuple) &&
+                     portType->code() == camel::core::type::TypeCode::Tuple ||
+                     portType->code() == camel::core::type::TypeCode::Array) &&
                     sourcePorts[at] < nodeCount) {
                     forwardOf[sourcePorts[at]] = shapeWitnessOfParameter(at);
                 }
@@ -866,7 +867,30 @@ bool buildTransposeMember(
         // site can fail on, so it is recorded where the walk stops rather than guessed at the call.
         bool stoppedAtARegion = false;
         std::function<gc_node_ref_t(gc_node_ref_t)> forward;
+        std::function<gc_node_ref_t(gc_node_ref_t)> forwardCore;
+        // A value of the source is copied into the region of the new graph that stands for the region
+        // it was computed in: a branch's arm that reads a value of its round must not be the place the
+        // value is written, because the other arm reads it too. The map is filled while a branch is
+        // reversed (source region -> new region).
+        std::unordered_map<uint32_t, uint32_t> forwardRegionOf;
         forward = [&](gc_node_ref_t ref) -> gc_node_ref_t {
+            if (ref >= nodeCount) {
+                return rt::kInvalidNodeRef;
+            }
+            if (forwardOf[ref] != rt::kInvalidNodeRef) {
+                return forwardOf[ref];
+            }
+            const auto where = forwardRegionOf.find(executingRegionOf(*function, ref));
+            if (where == forwardRegionOf.end()) {
+                return forwardCore(ref);
+            }
+            const uint32_t saved = draft.insertRegion();
+            draft.setInsertRegion(where->second);
+            const gc_node_ref_t made = forwardCore(ref);
+            draft.setInsertRegion(saved);
+            return made;
+        };
+        forwardCore = [&](gc_node_ref_t ref) -> gc_node_ref_t {
             if (ref >= nodeCount) {
                 return rt::kInvalidNodeRef;
             }
@@ -1278,10 +1302,18 @@ bool buildTransposeMember(
                     if (node->kind == rt::GCNodeKind::Port) {
                         if (std::find(stops.begin(), stops.end(), target) != stops.end()) {
                             reach = true;
-                        } else if (
-                            const auto own = oldRegion != 0 ? function->regionPorts(oldRegion)
-                                                            : decltype(function->regionPorts(1)){};
-                            std::find(own.begin(), own.end(), target) != own.end()) {
+                        } else if ([&]() {
+                            // A port of the arm's own region, or of a region the arm stands in (the
+                            // round of the loop it is an arm of), is a value of the round.
+                            for (uint32_t at = oldRegion; at != 0;
+                                 at = function->region(at)->parent) {
+                                const auto own = function->regionPorts(at);
+                                if (std::find(own.begin(), own.end(), target) != own.end()) {
+                                    return true;
+                                }
+                            }
+                            return false;
+                        }()) {
                             reach = false;
                         } else {
                             reach = wantsCotangent(target);
@@ -1902,7 +1934,8 @@ bool buildTransposeMember(
                         noteZero(ref, ref);
                         continue;
                     }
-                    if (!castInputs.empty()) {
+                    // A constant takes no cotangent (an arm that yields a constant yields a copy of it).
+                    if (!castInputs.empty() && !isConstant(castInputs.front())) {
                         deliver(castInputs.front(), local[ref], ref);
                     }
                     continue;
@@ -1930,7 +1963,7 @@ bool buildTransposeMember(
                     // and the arms' answers meet at the stops, which is how `sumOfCotangents` adds
                     // them there.
                     if (local[ref] != rt::kInvalidNodeRef &&
-                        cotangentTypeOf(local[ref]) == nullptr) {
+                        cotangentTypeOf(ref) == nullptr) {
                         Type *const wholeType = const_cast<Type *>(node->dataType());
                         const std::optional<size_t> wholeArity =
                             wholeType != nullptr ? camel::core::type::tree::arity(wholeType)
@@ -2002,11 +2035,15 @@ bool buildTransposeMember(
                         }
                     }
                     for (size_t i = 0; i < stops.size(); ++i) {
-                        const gc_node_ref_t part = componentReadOf(
-                            walkCtx,
-                            stopTypes,
-                            branchCotangent,
-                            static_cast<uint32_t>(i));
+                        // One stop is answered by the arms whole; several are answered as a tuple.
+                        const gc_node_ref_t part =
+                            stops.size() == 1
+                                ? branchCotangent
+                                : componentReadOf(
+                                      walkCtx,
+                                      stopTypes,
+                                      branchCotangent,
+                                      static_cast<uint32_t>(i));
                         if (part == rt::kInvalidNodeRef) {
                             os << "TRANSPOSE function=" << function->name()
                                << " arm-stop region=" << oldRegion << " node=" << ref
@@ -2299,10 +2336,14 @@ bool buildTransposeMember(
         // Where an arm's chain stops is a parameter and not a fact read here, because it is a
         // fact about the caller's graph: the top level stops at the tangents the answer is asked
         // for, and a region stops at its own ports.
+        // What the arms of the branch being reversed answer: the cotangent of the stop they end
+        // at. It is the join's own cotangent type when the join yields one value, and the stop's
+        // when the join yields a tuple of tangents of which each arm answers one stop.
+        Type *branchAnswerType = nullptr;
         transposeBranchInRegion = [&](gc_node_ref_t joinRef,
                                       gc_node_ref_t ctIn,
                                       const std::vector<gc_node_ref_t> &stops) -> gc_node_ref_t {
-            Type *joinType = cotangentTypeOf(joinRef);
+            Type *joinType = branchAnswerType != nullptr ? branchAnswerType : cotangentTypeOf(joinRef);
             if (joinType == nullptr) {
                 Type *const arrived = cotangentTypeOf(ctIn);
                 if (arrived != nullptr) {
@@ -2332,6 +2373,26 @@ bool buildTransposeMember(
             // The branch's own norm input is the condition this arm was chosen by, and it is
             // wired at the close with the arm count and the join's type: the pair is one branch,
             // written in three steps (`camel/runtime/branch_draft.h`).
+            // The branch stands where the draft is writing: the function's body, or a round of a loop.
+            const uint32_t home = draft.insertRegion();
+            const uint32_t joinRegion = executingRegionOf(*function, joinRef);
+            const auto savedHome = forwardRegionOf.find(joinRegion);
+            const bool hadHome   = savedHome != forwardRegionOf.end();
+            const uint32_t previousHome = hadHome ? savedHome->second : 0;
+            forwardRegionOf[joinRegion] = home;
+            struct RestoreHome {
+                std::unordered_map<uint32_t, uint32_t> &map;
+                uint32_t key;
+                bool had;
+                uint32_t previous;
+                ~RestoreHome() {
+                    if (had) {
+                        map[key] = previous;
+                    } else {
+                        map.erase(key);
+                    }
+                }
+            } restoreHome{forwardRegionOf, joinRegion, hadHome, previousHome};
             rt::BranchScope<decltype(draft)> branch(draft);
             const auto conditionInputs = function->normInputsOf(normBranch.front());
             if (conditionInputs.empty()) {
@@ -2355,22 +2416,117 @@ bool buildTransposeMember(
             if (!hasTangentSpace(conditionInputs.front())) {
                 noteZero(conditionInputs.front(), normBranch.front());
             }
+            // In a round of a loop, an arm may land a cotangent on a value the round only read; that
+            // cotangent leaves the loop through the escapes, and a node of an arm is not a node the
+            // rest of the round can read. So each arm keeps its own escapes, and the branch answers
+            // them beside the stops' cotangents: an arm that did not reach a value answers its zero.
+            const bool carryEscapes = allowEscapes;
+            std::vector<std::vector<std::pair<gc_node_ref_t, Escape>>> armEscapes(arms.size());
+            std::vector<uint32_t> builtRegions;
+            std::vector<gc_node_ref_t> answers;
             for (size_t k = 0; k < arms.size(); ++k) {
                 const uint32_t oldRegion = executingRegionOf(*function, arms[k]);
-                const uint32_t newRegion = branch.addArm(0);
+                const uint32_t newRegion = branch.addArm(home);
                 draft.setInsertRegion(newRegion);
+                std::unordered_map<gc_node_ref_t, Escape> outerEscapes;
+                if (carryEscapes) {
+                    outerEscapes = std::move(escapes);
+                    escapes.clear();
+                }
                 const gc_node_ref_t armCotangent = runArm(oldRegion, arms[k], ctIn, stops);
+                if (carryEscapes) {
+                    armEscapes[k].assign(escapes.begin(), escapes.end());
+                    escapes = std::move(outerEscapes);
+                }
                 if (!armsOk || armCotangent == rt::kInvalidNodeRef) {
                     refuse(TransposeRefusalCause::Arm);
                     os << " arm=" << k << '\n';
                     branch.discard();
                     return rt::kInvalidNodeRef;
                 }
-                branch.setArmResult(newRegion, armCotangent);
-                draft.setInsertRegion(0);
+                builtRegions.push_back(newRegion);
+                answers.push_back(armCotangent);
+                draft.setInsertRegion(home);
                 armRegionsBuilt.push_back(newRegion);
             }
-            return branch.finishBranch(joinType, condition);
+            // The values the arms landed a cotangent on, in node order.
+            std::vector<gc_node_ref_t> escaped;
+            for (const auto &one : armEscapes) {
+                for (const auto &entry : one) {
+                    if (std::find(escaped.begin(), escaped.end(), entry.first) == escaped.end()) {
+                        escaped.push_back(entry.first);
+                    }
+                }
+            }
+            std::sort(escaped.begin(), escaped.end());
+            std::vector<Type *> escapedTypes;
+            for (gc_node_ref_t target : escaped) {
+                Type *const space = cotangentTypeOf(target);
+                if (space == nullptr) {
+                    os << "TRANSPOSE function=" << function->name() << " arm-escape target=" << target
+                       << " no-cotangent-space\n";
+                    refuse(TransposeRefusalCause::Arm);
+                    os << '\n';
+                    branch.discard();
+                    return rt::kInvalidNodeRef;
+                }
+                escapedTypes.push_back(space);
+            }
+            Type *answerType = joinType;
+            if (!escaped.empty()) {
+                std::vector<Type *> memberTypes{joinType};
+                memberTypes.insert(memberTypes.end(), escapedTypes.begin(), escapedTypes.end());
+                answerType = camel::core::type::TupleType::create(memberTypes);
+            }
+            for (size_t k = 0; k < builtRegions.size(); ++k) {
+                gc_node_ref_t yielded = answers[k];
+                if (!escaped.empty()) {
+                    draft.setInsertRegion(builtRegions[k]);
+                    std::vector<gc_node_ref_t> parts{answers[k]};
+                    for (gc_node_ref_t target : escaped) {
+                        const auto at = std::find_if(
+                            armEscapes[k].begin(),
+                            armEscapes[k].end(),
+                            [target](const auto &entry) { return entry.first == target; });
+                        parts.push_back(
+                            at != armEscapes[k].end() ? at->second.cotangent : zeroOf(target));
+                    }
+                    std::vector<Type *> partTypes{joinType};
+                    partTypes.insert(partTypes.end(), escapedTypes.begin(), escapedTypes.end());
+                    yielded = tupleOf(parts, partTypes).first;
+                    draft.setInsertRegion(home);
+                }
+                branch.setArmResult(builtRegions[k], yielded);
+            }
+            const gc_node_ref_t closed = branch.finishBranch(answerType, condition);
+            draft.setInsertRegion(home);
+            if (escaped.empty() || closed == rt::kInvalidNodeRef) {
+                return closed;
+            }
+            // What the arms landed on a value the round read joins the round's own escapes, which
+            // sum it over the rounds; the branch answers the stops' cotangents as before.
+            std::vector<Type *> readTypes{joinType};
+            readTypes.insert(readTypes.end(), escapedTypes.begin(), escapedTypes.end());
+            for (size_t u = 0; u < escaped.size(); ++u) {
+                const gc_node_ref_t member = componentReadOf(
+                    walkCtx, readTypes, closed, static_cast<uint32_t>(1 + u));
+                auto &slot = escapes[escaped[u]];
+                if (slot.cotangent == rt::kInvalidNodeRef) {
+                    gc_node_ref_t from = rt::kInvalidNodeRef;
+                    for (const auto &one : armEscapes) {
+                        for (const auto &entry : one) {
+                            if (entry.first == escaped[u]) {
+                                from = entry.second.from;
+                            }
+                        }
+                    }
+                    slot = Escape{member, from};
+                } else {
+                    slot.cotangent =
+                        sumOfCotangents(walkCtx, escapedTypes[u], slot.cotangent, member);
+                }
+            }
+            return componentReadOf(walkCtx, readTypes, closed, 0);
         };
         for (const gc_node_ref_t ref : walkOrder) {
             const camel::runtime::GCNode *node = function->node(ref);
@@ -2774,6 +2930,15 @@ bool buildTransposeMember(
                 // produced the value decides which arm's chain receives it. Both arms are built,
                 // each in its own region, and the join picks one -- so the two arms' cotangents are
                 // joined, not added: only one of them ran.
+                // A join whose tuple was read member by member (a branch that yields the tangents of
+                // several members) is answered by the members' cotangents, joined as the other
+                // aggregates are.
+                if (const auto memberSlots = memberCotangents.find(ref);
+                    memberSlots != memberCotangents.end() && cotangent[ref] == rt::kInvalidNodeRef) {
+                    if (!joinMemberRead(ref, memberSlots->second)) {
+                        return false;
+                    }
+                }
                 const gc_node_ref_t ctJoin = cotangent[ref];
                 const auto arms            = function->withInputsOf(ref);
                 const auto normBranch      = function->normInputsOf(ref);
@@ -2833,6 +2998,26 @@ bool buildTransposeMember(
                     stops.push_back(stopPorts.front());
                 } else {
                     stops.push_back(stopPorts.front());
+                }
+                // A branch in the middle of the body is not the answer: the cotangent it hands to the
+                // tangent the arms read is one more contribution to that tangent's own, added to what
+                // the rest of the body hands it. (A branch that is the answer is the whole of it.)
+                if (ref != valueBehindGates(*function, function->exitNodeRef())) {
+                    branchAnswerType =
+                        stopPorts.size() == 1 ? cotangentTypeOf(stopPorts.front()) : nullptr;
+                    if (stopPorts.size() != 1) {
+                        refuse(TransposeRefusalCause::ArmTangents);
+                        os << " ports=" << stopPorts.size() << " why=a-branch-inside-the-body-of-a-"
+                              "function-of-several-tangents\n";
+                        return false;
+                    }
+                    const gc_node_ref_t placed = transposeBranchInRegion(ref, ctJoin, stops);
+                    branchAnswerType           = nullptr;
+                    if (placed == rt::kInvalidNodeRef) {
+                        return false;
+                    }
+                    addCotangent(stopPorts.front(), placed);
+                    break;
                 }
                 const gc_node_ref_t join = transposeBranchInRegion(ref, ctJoin, stops);
                 if (join == rt::kInvalidNodeRef) {

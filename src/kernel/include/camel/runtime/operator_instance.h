@@ -20,6 +20,7 @@
 #include "camel/runtime/graph.h"
 #include "graph/graph_view.h"
 
+#include <functional>
 #include <iosfwd>
 #include <optional>
 #include <vector>
@@ -50,8 +51,16 @@ instanceOf(const GCGraph &graph, gc_node_ref_t node);
 /// hands its computations a view and not a representation (`camel/facts/facts.h`, `GraphAccess`).
 /// One body answers both -- this overload reads the node through the view, and the one above
 /// converts.
-std::optional<camel::core::sem::IndexedInstance>
-instanceOf(const camel::graph::GraphView &view, camel::graph::NodeRef node);
+/// `reads`, when given, is told every node whose type, kind or constant the answer was read from
+/// (the node's inputs, and the nodes a gate chain passes through to a constant), and `readsUsers`
+/// when the answer also depended on who uses a constant -- a read no node's own version covers.
+struct InstanceReads {
+    std::function<void(camel::graph::NodeRef)> node;
+    std::function<void()> users;
+};
+std::optional<camel::core::sem::IndexedInstance> instanceOf(
+    const camel::graph::GraphView &view, camel::graph::NodeRef node,
+    const InstanceReads &reads = {});
 
 /**
  * What a back end may do with the reduction of the OPER node `node` (design 7.3): the law its

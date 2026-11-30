@@ -29,6 +29,7 @@
 #include "camel/core/rtdata/tuple.h"
 #include "camel/core/tangent_space.h"
 #include "camel/core/type/composite/array.h"
+#include "camel/core/type/enum.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/resolver.h"
 
@@ -395,6 +396,48 @@ FunctionType *jvpSignature(FunctionType *function) { return liftSignature(functi
 /// a callee is built by: `Lift<F>` for a function `F` is exactly the signature `jvp(F)` has. Mutual
 /// with `liftSignature` (which asks this of a function's exit type), which is why both are declared
 /// before either is defined.
+/// Whether a value of `type` holds something a direction can flow through: a type with a tangent
+/// space, or a tuple, struct, array or enum (a nullable, a fallible) that holds one. A value of such a
+/// type whose type has no tangent space *as a whole* is not a discrete value: copying it with no tangent
+/// would drop the direction without a word.
+bool holdsADifferentiable(Type *type, int depth = 0) {
+    if (type == nullptr || depth > 4) {
+        return false;
+    }
+    if (camel::core::tangentSpaceOf(type).hasSpace()) {
+        return true;
+    }
+    switch (type->code()) {
+    case camel::core::type::TypeCode::Tuple:
+    case camel::core::type::TypeCode::Struct: {
+        const size_t count = camel::core::aggregateSize(type);
+        for (size_t i = 0; i < count; ++i) {
+            if (holdsADifferentiable(camel::core::aggregateElement(type, i), depth + 1)) {
+                return true;
+            }
+        }
+        return false;
+    }
+    case camel::core::type::TypeCode::Array:
+        return holdsADifferentiable(
+            static_cast<ArrayType *>(type)->elemType(),
+            depth + 1);
+    default:
+        break;
+    }
+    if (const auto *enumType = camel::core::type::asEnumType(type);
+        enumType != nullptr && enumType->complete() && !enumType->pending()) {
+        for (const camel::core::type::EnumVariant &variant : enumType->variants()) {
+            for (Type *field : variant.fieldTypes) {
+                if (holdsADifferentiable(field, depth + 1)) {
+                    return true;
+                }
+            }
+        }
+    }
+    return false;
+}
+
 LiftedShape liftedShapeOf(Type *type) {
     LiftedShape shape;
     if (type == nullptr) {
@@ -2852,7 +2895,15 @@ bool liftGraph(
                     // place, which is what a lift with no derivative for a shape owes its caller.
                     break;
                 }
-                if (structToTuple) {
+                // A tuple literal that mixes a member with a tangent space and one without lists only
+                // the members that are not constants; a constant float member is left to the
+                // template, where it is a plain float and not the pair the lifted tuple's type
+                // says. It is listed here as the pair of the constant and its zero, like a field
+                // of a struct.
+                const bool tupleWithConstantPairs =
+                    !structToTuple && mixedFillType != nullptr && node->dataType() != nullptr &&
+                    node->dataType()->code() == camel::core::type::TypeCode::Tuple;
+                if (structToTuple || tupleWithConstantPairs) {
                     const size_t fields = camel::core::aggregateSize(node->dataType());
                     std::vector<bool> listed(fields, false);
                     for (const size_t slot : fillSlots) {
@@ -2868,14 +2919,22 @@ bool liftGraph(
                         if (listed[field]) {
                             continue;
                         }
+                        if (tupleWithConstantPairs &&
+                            pairOf(camel::core::aggregateElement(node->dataType(), field)) ==
+                                nullptr) {
+                            continue;
+                        }
                         if (!templateSlot.has_value()) {
                             allCopied = false;
                             break;
                         }
                         Type *fieldType = camel::core::aggregateElement(node->dataType(), field);
                         const gc_node_ref_t constant = draft.materializeStaticValue(
-                            camel::core::rtdata::fromSlot<const ::Struct *>(*templateSlot)
-                                ->slotAt(field),
+                            structToTuple
+                                ? camel::core::rtdata::fromSlot<const ::Struct *>(*templateSlot)
+                                      ->slotAt(field)
+                                : camel::core::rtdata::fromSlot<const ::Tuple *>(*templateSlot)
+                                      ->slotAt(field),
                             fieldType,
                             rt::kGCNodeFlagConstant);
                         const bool paired = pairOf(fieldType) != nullptr;
@@ -3073,7 +3132,8 @@ bool liftGraph(
                 std::optional<size_t> liftedField;
                 if (tupleFace != nullptr && tupleFace->dataType() != nullptr &&
                     (keyed ? tupleFace->dataType()->code() == camel::core::type::TypeCode::Struct
-                           : tupleFace->kind == rt::GCNodeKind::Func &&
+                           : (tupleFace->kind == rt::GCNodeKind::Func ||
+                                  tupleFace->kind == rt::GCNodeKind::Join) &&
                                  tupleFace->dataType()->code() ==
                                      camel::core::type::TypeCode::Tuple)) {
                     Type *liftedStruct =
@@ -3845,6 +3905,31 @@ bool liftGraph(
                 // call is written as it was: the callee value first among its `with` inputs, its
                 // arguments as ordinary inputs, each as the value it is; a pair never reaches
                 // them, because nothing here moves.
+                if (!camel::core::tangentSpaceOf(calleeType->exitType()).hasSpace() &&
+                    holdsADifferentiable(calleeType->exitType())) {
+                    bool anyMoves = false;
+                    for (gc_node_ref_t input : function.normInputsOf(ref)) {
+                        anyMoves = anyMoves || (input < function.nodeCount() && mayMove[input]);
+                    }
+                    for (gc_node_ref_t input : function.withInputsOf(ref)) {
+                        anyMoves = anyMoves || (input < function.nodeCount() && mayMove[input]);
+                    }
+                    if (anyMoves) {
+                        refusal.refusedOrigin =
+                            static_cast<camel::source::origin_id_t>(function.nodeOrigin(ref));
+                        refusal.refusedConstruct = "a call whose answer holds a value that moves";
+                        refusal.refusedWhy       = std::format(
+                            "the call answers a value of type {} that holds a differentiable value "
+                            "inside a type with no tangent space of its own, so the direction would "
+                            "be dropped without a word",
+                            calleeType->exitType()->toString());
+                        os << "REINTERP jvp function=" << name
+                           << " skip=" << refusalCauseName(RefusalCause::Callee) << '\n';
+                        noteRefusal(RefusalReading("jvp", name, RefusalCause::Callee));
+                        discardBranches();
+                        return fail(refusal);
+                    }
+                }
                 if (!camel::core::tangentSpaceOf(calleeType->exitType()).hasSpace()) {
                     const auto valueHalfOf = [&](gc_node_ref_t input) {
                         return valueOf[input] != rt::kInvalidNodeRef ? valueOf[input]
@@ -4187,6 +4272,29 @@ bool liftGraph(
                     }
                     if (!waits.empty()) {
                         draft.setSyncInputs(made, waits);
+                    }
+                }
+                if (!camel::core::tangentSpaceOf(node->dataType()).hasSpace() &&
+                    holdsADifferentiable(node->dataType())) {
+                    bool anyMoves = false;
+                    for (gc_node_ref_t original : originals) {
+                        anyMoves = anyMoves || (original < function.nodeCount() && mayMove[original]);
+                    }
+                    if (anyMoves) {
+                        refusal.refusedOrigin =
+                            static_cast<camel::source::origin_id_t>(function.nodeOrigin(ref));
+                        refusal.refusedConstruct = "an operator whose answer holds a value that moves";
+                        refusal.refusedWhy       = std::format(
+                            "`{}` answers a value of type {} that holds a differentiable value inside "
+                            "a type with no tangent space of its own, so the direction would be "
+                            "dropped without a word",
+                            std::string(body->uri()),
+                            node->dataType()->toString());
+                        os << "REINTERP jvp function=" << name
+                           << " skip=" << refusalCauseName(RefusalCause::Callee) << '\n';
+                        noteRefusal(RefusalReading("jvp", name, RefusalCause::Callee));
+                        discardBranches();
+                        return fail(refusal);
                     }
                 }
                 if (!camel::core::tangentSpaceOf(node->dataType()).hasSpace()) {
