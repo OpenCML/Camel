@@ -491,4 +491,11 @@ bool buildTransposeMember(
     std::ostream &os, const std::vector<bool> &participates = {},
     std::vector<size_t> *needs = nullptr);
 
+/// Builds the transposed member of a function that declares `#vjp(rule)` and is called with
+/// tangents: the member is the rule, called with the call's values and the cotangent, and it
+/// answers the rule's gradient for each direction. The function's body is not read.
+bool buildReverseRuleMember(
+    TransposeState &state, camel::runtime::GCGraph *stub, const GraphId member, std::ostream &os,
+    const std::vector<bool> &participates);
+
 } // namespace camel::transforms

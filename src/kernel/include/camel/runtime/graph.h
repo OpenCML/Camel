@@ -874,6 +874,11 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     /// a pass reads it through — the function it was given, without the module that declares it.
     /// Cold metadata: it says nothing about the graph's content.
     uint32_t declarationFacts() const;
+    /// The graph the declaration's tag named `tagName` (`jvp`, `vjp`, `transpose`; or the tag's
+    /// qualified name) names as its rule. Empty when the declaration writes no such tag, writes it
+    /// more than once, or the tag's argument names no function of the program. The one reader of
+    /// "which rule does this declaration give": `graph::rule_of` and the transforms ask it.
+    std::optional<GraphId> declaredRule(std::string_view tagName) const;
     /// The graph this one is written in, invalid for a root graph.
     GraphId outerGraphId() const { return outerGraphId_; }
     /// The graph's revision (graph facts, camel/runtime/facts.h): a process-wide number. A

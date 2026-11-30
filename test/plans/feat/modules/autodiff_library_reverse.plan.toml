@@ -70,13 +70,119 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
-name = "autodiff.vjp_rule_is_refused_by_the_library"
-desc = "A call of a function declared with `#vjp(rule)` under the library's `grad`. The declaration's derivative (`10 * dy`) differs from the body's (`2 * x * dy`) on purpose, and the library does not read the tag, so differentiating the body would answer 8.0 where the declaration says 20.0. The refusal names the callee and the tag, at the call."
+name = "autodiff.vjp_rule_is_read_by_the_library"
+desc = "A call of a function declared with `#vjp(rule)` under the library's `grad`. The declaration's derivative (`10 * dy`) differs from the body's (`2 * x * dy`) on purpose, so the number says which one was used: the engine and the library both answer 20.0, and differentiating the body would answer 8.0."
 kind = "behavior"
-case = "../../../cases/modules/autodiff/library_refuses_vjp_rule.cml"
+case = "../../../cases/modules/autodiff/library_vjp_rule_not_body.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["20.0\n20.0"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.vjp_rule_library_engine_central"
+desc = "Functions declared with `#vjp(rule)` whose rules state the true derivative, read three ways: the engine, the library's reverse transform, and the central difference of the function itself. A scalar `cube`, and `hadamard` on two `float[2, 3]` arrays whose rule answers a tuple of two gradients, read at a cotangent and along a direction that are different in every lane."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_vjp_rule.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["vjp_rule all_same=true"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.vjp_rule_called_in_a_loop_body"
+desc = "A function declared with `#vjp(rule)` called in the body of a loop, on a value that depends on the round before: the pullback calls the rule once per round, in reverse. Engine, library and the central difference of the loop agree."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_vjp_rule_in_loop.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["vjp_rule_in_loop all_same=true"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.vjp_rule_closes_over_a_constant"
+desc = "A function declared with `#vjp(rule)` whose rule reads module constants (a `float[2, 3]` array): the transposed member calls the rule and the rule reads the constant where it runs. The gradient agrees with the central difference along a direction different in every lane."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_vjp_rule_constant.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["vjp_rule_constant all_same=true"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.vjp_rule_reading_the_scope_is_refused"
+desc = "A rule that reads a module value is not a function of the program alone, and the reverse transform calls a rule with the parameters and a cotangent only: the library refuses the call by name, at the call. (The engine stops on the same program inside the encoder, `closure-arity mismatch`.)"
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_vjp_rule_reads_scope.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 1
-expect_stderr_contains = ["declared with `#vjp(rule)`", "`scale` states its own derivative"]
+expect_stderr_contains = ["declared with `#vjp(rule)`", "reads values of the scope it is written in"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.vjp_rule_of_the_wrong_gradient_type_is_refused"
+desc = "A gather whose `#vjp` rule answers an `f32` gradient for a `float[]` parameter, under the library's `grad`. An `f32` zero read as the `float` gradient is exactly 0.0, so a library that called the rule would print `grad=0.0` where the derivative is [0, 1, 0]; the engine refuses the same program (`autodiff.refuse_gradient_element_type_rule`) and the library refuses it by name, at the call, with both types."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_vjp_rule_wrong_gradient_type.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 1
+expect_stderr_contains = ["declared with `#vjp(rule)`", "answers a gradient of type `f32`", "a gradient has the type of the value it belongs to"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.vjp_rule_of_the_function_asked_for"
+desc = "A function that declares a `#vjp` rule that is not its body's derivative (`3 * dy` against `2 * x * dy`), asked for as the function to differentiate under the library's `vjp`: the pullback at 1.0 is the rule's 3.0, never the body's 4.0, and the value is the body's 4.0."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_vjp_rule_top_level.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["value=4.0 pullback=3.0"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.vjp_rule_of_the_function_asked_for_with_form"
+desc = "A top-level function with a `with` parameter that declares `#vjp` is differentiated by its rule (design principles 9.9): the library answers the rule's 3.0 and not the body's 4.0. The engine's leg of this program is `vjp_rule_top_level_with.cml`, which `scripts/autodiff-parity.mjs` lists as a known difference and no plan pins."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_vjp_rule_top_level_with.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["3.0"]
+expect_stdout_not_contains = ["4.0"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.vjp_rule_not_body_at_the_call"
+desc = "The call of a function whose `#vjp` rule (`3 * dy`) is not the derivative of its body (`x * x`): engine and library both answer 6.0, the body's would be 8.0."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_vjp_rule_not_body_call.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["6.0\n6.0"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.vjp_rule_has_no_forward"
+desc = "`jvp` of a function that calls one declared with `#vjp(rule)`: the lifted call reaches a stub whose body fails with the named fault `VjpHasNoForward`, so a forward-only use stops there and prints no derivative."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_vjp_rule_forward_only.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 1
+expect_stderr_contains = ["VjpHasNoForward", "declares only a reverse rule"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 

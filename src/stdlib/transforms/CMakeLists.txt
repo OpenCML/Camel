@@ -20,6 +20,7 @@ add_camel_module(
     transpose/walk.cpp
     transpose/cotangent.cpp
     transpose/entry.cpp
+    transpose/reverse_rule.cpp
     transpose/rules.cpp
     transpose/signature.cpp
     transpose/walkmachinery.cpp

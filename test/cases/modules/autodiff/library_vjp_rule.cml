@@ -1,0 +1,87 @@
+/**
+ * A function declared with `#vjp(rule)` under the library's reverse transform: the declaration is
+ * the function's derivative, so the library calls the rule where the engine does and the body of the
+ * function is not what is differentiated.
+ *
+ * The rules here state the true derivative of their bodies, so three readings agree and are
+ * compared: the engine, the library, and the central difference of the function itself.
+ *
+ *   * `cube` on a scalar.
+ *   * `hadamard` on two non-square arrays (`float[2, 3]`), whose rule answers a tuple of two
+ *     gradients. It is read through a loss that weighs every lane differently, so the rule is called
+ *     with a cotangent that is different in every lane, and a rule that returned the wrong gradient
+ *     for a parameter, or swapped the two, changes the number. The central difference is taken along
+ *     a direction that is different in every lane, which reads the whole gradient and not one
+ *     component of it.
+ */
+
+import { grad } from autodiff
+import { grad as library_grad, vjp as library_vjp } from vjp
+import { vjp } from prelude
+import { sum } from tensor
+
+func cube_rule(x: float, dy: float) => float {
+    return 3.0 * x * x * dy
+}
+
+#vjp(cube_rule)
+func cube(x: float) => float {
+    return x * x * x
+}
+
+func hadamard_rule(x: float[2, 3], y: float[2, 3], dy: float[2, 3]) => (float[2, 3], float[2, 3]) {
+    return (dy * y, dy * x)
+}
+
+#vjp(hadamard_rule)
+func hadamard(x: float[2, 3], y: float[2, 3]) => float[2, 3] {
+    return x * y
+}
+
+with <x: float>
+func cube_loss() => float {
+    return cube(x) * 2.0
+}
+
+func cube_loss_plain(x: float) => float {
+    return cube(x) * 2.0
+}
+
+func weighted(x: float[2, 3], y: float[2, 3]) => float {
+    let weights = [[1.0, -2.0, 3.0], [0.5, 4.0, -1.5]] as float[2, 3]
+    return sum(hadamard(x, y) * weights)
+}
+
+with <x: float[2, 3]>
+func weighted_in_x(y: float[2, 3]) => float {
+    return weighted(x, y)
+}
+
+func close(a: float, b: float) => bool {
+    return (if a > b then a - b else b - a) < 0.000001
+}
+
+func main() sync {
+    let engine = grad(cube_loss)<1.5>()
+    let library = library_grad(cube_loss)<1.5>()
+    let step = 0.0001
+    let central = (cube_loss_plain(1.5 + step) - cube_loss_plain(1.5 - step)) / (2.0 * step)
+    `cube engine={} library={} central={}`->format<engine, library, central>->println
+
+    let x = [[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]] as float[2, 3]
+    let y = [[0.5, -1.0, 2.0], [1.5, 0.25, -3.0]] as float[2, 3]
+    let direction = [[1.0, 0.5, -1.0], [2.0, -0.5, 0.25]] as float[2, 3]
+    let (_, pullback) = library_vjp(weighted)(x, y)
+    let (gx, gy) = pullback(1.0)
+    let engine_x = grad(weighted_in_x)<x>(y)
+    let along_x = (weighted(x + direction * step, y) - weighted(x - direction * step, y)) /
+        (2.0 * step)
+    let along_y = (weighted(x, y + direction * step) - weighted(x, y - direction * step)) /
+        (2.0 * step)
+    `hadamard x engine={} library={} central={}`->format<sum(engine_x * direction), sum(gx * direction), along_x>->println
+    `hadamard y library={} central={}`->format<sum(gy * direction), along_y>->println
+    let same = close(engine, library) && close(library, central) &&
+        close(sum(engine_x * direction), sum(gx * direction)) &&
+        close(sum(gx * direction), along_x) && close(sum(gy * direction), along_y)
+    `vjp_rule all_same={}`->format<same>->println
+}
