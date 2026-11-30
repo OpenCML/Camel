@@ -313,6 +313,20 @@ struct PathStep {
 
 } // namespace
 
+/// Whether a name can be stored back into through a path that starts at it: an ordinary variable, a
+/// `var` the graph built as a value (`ssaAssignmentOf`), or a `var` a loop head carries as state
+/// (`loopStateAssignmentOf`). The path assignment and the `var` argument side ask this one
+/// question, so a writable path and a writable argument cannot drift apart (design principles 3.5,
+/// 198).
+bool Builder::isWritableNameRoot(const std::string &name) {
+    // A name without a node is a function or an operator.
+    if (!nodeAt(name).has_value()) {
+        return false;
+    }
+    const node_handle_t variable = resolveNodeByRef(name);
+    return isVariable(variable) || ssa_.find(nodeScope_, name) != nullptr ||
+           loopStatePorts_.contains(variable);
+}
 node_handle_t Builder::pathAssignmentOf(const GCT::node_ptr_t &gct) {
     // `v.f = e`, `v[i] = e`, `v[i].f += e` (design principles 3.5): the whole value of the
     // variable is rebound to a `set` chain, so everything downstream sees an ordinary
@@ -363,26 +377,18 @@ node_handle_t Builder::pathAssignmentOf(const GCT::node_ptr_t &gct) {
     std::reverse(chain.begin(), chain.end());
     // The path starts at a variable: its whole value can be stored back into it.
     const std::string name = moduleLevelName(root->name());
-    if (!nodeAt(name).has_value()) {
+    if (!isWritableNameRoot(name)) {
         return nullptr;
     }
     const node_handle_t variable = resolveNodeByRef(name);
-    // The path starts at a `var` built as a value as well: `x.f = e` rebuilds the whole value
-    // and rebinds the name (`ssaAssignmentOf`), and the array is copied rather than taken, since
-    // there is no cell whose ownership could be kept.
+    // A `var` built as a value has no cell to store into: `x.f = e` rebuilds the whole value and
+    // rebinds the name (`ssaAssignmentOf`), and the array is copied rather than taken.
     const SsaEnv::Entry *ssaTarget = isVariable(variable) ? nullptr : ssa_.find(nodeScope_, name);
-    // ...and at a `var` a loop head carries as state (loopStateAssignmentOf). The name stands for
-    // the round's value and not for a cell of this graph -- the cell is the loop's, and this body
-    // cannot reach it -- so the path is rebuilt over the value the round has so far, and the write
-    // is the round's next state: the head takes it in `AssignmentForm::Rebuilt`
-    // (loopStateAssignmentOf), the same way `ssaAssignmentOf` takes the rebuilt write of a name
-    // built as a value. Without this the write had no variable to store into and the program was
-    // refused (`ImmutablePassedToVarParam`, `AssignmentTargetNotVariable`).
+    // A `var` a loop head carries as state is no cell of this body: the name stands for the round's
+    // value, so there is nothing to take an array out of (`inPlace` below), and the write is the
+    // round's next state (loopStateAssignmentOf).
     const bool carriedState =
         ssaTarget == nullptr && !isVariable(variable) && loopStatePorts_.contains(variable);
-    if (!isVariable(variable) && ssaTarget == nullptr && !carriedState) {
-        return nullptr;
-    }
     Type *rootType = ssaTarget != nullptr ? ssaTarget->type : valueTypeOf(nodeTypeOf(variable));
     if (rootType == nullptr) {
         return nullptr;

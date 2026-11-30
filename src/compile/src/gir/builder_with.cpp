@@ -55,9 +55,10 @@ std::optional<std::string> Builder::immutableNameOf(const GCT::node_ptr_t &expr)
         return std::nullopt;
     }
     const std::string name = moduleLevelName(root->name());
-    // A name without a node is a function or an operator.
-    const auto node = nodeAt(name);
-    if (!node.has_value() || isVariable(*node)) {
+    // A name without a node is a function or an operator; a name the path assignment can store back
+    // into is writable, and this side asks the same question rather than keeping a second copy of
+    // the rule (design principles 3.5, 198).
+    if (!nodeAt(name).has_value() || isWritableNameRoot(name)) {
         return std::nullopt;
     }
     return name;

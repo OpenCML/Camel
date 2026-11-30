@@ -3350,6 +3350,11 @@ class Builder {
     /// The DREF of such an operator: the construction node carries the id, so the group is not
     /// looked up by a name the program could shadow (visitDRefNode).
     GCT::node_ptr_t internalOperatorDref(camel::core::OperId oper);
+    // Whether a name can be stored back into through a path that starts at it: a variable, a `var`
+    // the graph built as a value (`ssaAssignmentOf`), or a `var` a loop head carries as state
+    // (`loopStateAssignmentOf`). The path assignment and the `var` argument side ask this one
+    // question (design principles 3.5, 198).
+    bool isWritableNameRoot(const std::string &name);
     // The immutable name an argument expression denotes: the name itself or a field of it
     // (`s`, `s.x`). Empty for a variable and for an expression that is not a name.
     std::optional<std::string> immutableNameOf(const GCT::node_ptr_t &expr);
