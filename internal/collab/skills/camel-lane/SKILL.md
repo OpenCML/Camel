@@ -345,6 +345,19 @@ pwsh -NoProfile -File <你的工作树>\internal\tools\camel-remote.ps1 `
   并把那条**判词行原样**贴出。判词行是相位读数的唯一来源：调 `camel-remote` 时**不许用管道把它滤掉**，
   要少噪音就 `Tee-Object` 存一份再看。
 · 判据是「绿 = 没有新红」，不是「全绿」；车道自己的目标用例要真绿（§10）。
+· **交回必须带「枝面读数」：在这条枝上跑 `node scripts/test.js --changed`**（决策者口径，2026-11-30 定）。
+  基取 `origin/integration` 与本枝的 `merge-base`，**不要**用默认的 `origin/develop`：
+  ```powershell
+  $base = git merge-base origin/integration HEAD
+  $env:CAMEL_TEST_BASE = $base
+  node scripts/test.js --changed
+  ```
+  为什么要这一步：交回里那句「新增红 0」只覆盖 smoke 三只（`inspect.tok_snapshot` / `inspect.cst_snapshot` /
+  `prl.runtime`）。**枝自己碰到的计划若不在枝上跑，合并车就是第一个跑它们的地方** —— 红在车里才冒出来，
+  然后整车二分、剔枝、重排，座位一车一车地白跑；而「车里读到了、但是红的」本来在车道这一步就能看见。
+  交回里贴：**命中的计划清单**（选择器输出了哪些计划）+ `[SUMMARY]` 原文 + 红名逐条 + 「新增红 0 / 新增几条」。
+  **没有这份读数的交回不收、不排车**；红了**先修再排**，修不动就照实报红并说明判据（§9 五类）。
+  合并车照旧读本车碰到的计划，但那是**确认**，不是第一次发现。
 · 交回后**两小时内**要进合并队列（协调者的责任）；没进按卡住处理 —— 卡住要报，不要等。
 · **“前置已就绪”必须附尖端原文**（2026-11-27 一天内栽了两次）：凡交回里写“XX 已合入/已绿/基线没漂移”，
   必须附一句在**当前 `origin/integration` 上读到的原文**（`git log -1 --oneline`、`git grep -n <符号> origin/integration -- <路径>`、
