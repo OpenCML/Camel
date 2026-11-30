@@ -363,3 +363,31 @@ help: Name a device this machine has (--devices <ordinal>), or run on the host w
 
 **判据一行**：`camel --devices 0 <case> tiles::compile std::fvm` 后，`TILES_RESIDENCY` 里目标 graph 的
 `blocks.device > 0`（本机 `forward` = **20**）且 `host` 块为 0 ⇒ 真在设备上。
+## 十二、再更正：**不带 `--devices` 也照样跑在设备上**（§十一 里"缺开关就回落主机"作废）
+
+**决策者的依据是对的**：`capability.cpp:28-36` 写着——没有 `--devices` 时 `configuredCudaOrdinal()` **返回 0**
+（首选 0 号设备），只有本机没有设备时才由主机跑；`--devices cpu` 才走主机（`selectedHostOnly()`，`:38-41`）。
+所以"设备程序数为 0"**不能**用"少写 `--devices 0`"解释。实测与那段代码**一致**：
+
+| 命令（原文） | EXIT | `forward` 的 `TILES_RESIDENCY`（全文见 `D:\Temp\rq2-w5\window\cmp_*.txt`） | vs C0 |
+|---|---|---|---|
+| `camel c2_gpu.cml tiles::compile std::fvm`（**不带**） | 0 | `{"blocks":{"device":20,"host":0},"body":"device","calls":[],"crossings":[],"downloads":0,"graph":"forward","per_round":0,"uploads":0}` | `array_equal = True`、`max_abs = 0.0` |
+| `camel --devices 0 c2_gpu.cml tiles::compile std::fvm`（**带**） | 0 | 同上，逐字相同（`device:20 / host:0`） | `array_equal = True`、`max_abs = 0.0` |
+
+两次各存 `TILES_RESIDENCY` **全文 31 行**（`cmp_nodev.txt`、`cmp_dev0.txt`），两次都只有 `forward` 那一行是 `20/0`。
+
+**因此 §十一 里这几句作废**（原文不改，标作废）：~~"缺这个开关不会报错，只会悄悄走主机：这就是我上一轮误判'量不到'的全部原因"~~、
+~~"**不写 `--devices` 时回落主机路径**"（作为对 C2 的解释）~~。**实测：不带开关也走设备**；
+"回落主机"只在**本机没有设备**或 `--devices cpu` 时发生。
+
+**那第一轮的 `gpu:0` 到底从哪来——三条，全是我的读法错，不是代码缺陷**：
+1. **截断**：第一次 C2 的输出我只看了前 8 行（`Select-Object -First 8`），`forward` 的 PLACEMENT/RESIDENCY 行在**第 8 行之后**，所以根本没看到；
+2. **读错字段**：我把放置表的 `gpu`（阶段计数）当成了"设备程序数"，它始终是 0；
+3. **读错分支**：我把 `cuda.cpp:887-897` 的 `#else`（无 CUDA 构建）当成 Windows 实际路径——本构建走的是 `#ifdef` 里的分支。
+
+**结论**：与 `capability.cpp:28-36` **一致，不是缺陷**；`--devices 0` 在本机**不改变**设备使用（设备本来就是首选），
+它只是**显式指定**。§十一之二/之三 里"越界硬报错""`--devices cpu` 存在""不带则回落主机"仍成立（其中"回落主机"按上文条件读）。
+
+**探针不可观测（如实记）**：`ProbeOutcome` 的 `kind`/`reason` 与 `tiles::available()` **在 CLI 里没有任何输出**
+（`-vv` 也只有 `[INFO] <Pass> run | passes | plan (2): tiles::compile -> std::fvm`），没有可引用的原文。
+机械判据只能取 `TILES_RESIDENCY.blocks.device`——**用例断言就该断这个**。
