@@ -967,8 +967,10 @@ git checkout HEAD -- <那一个文件>          # 恢复，git status --porcelai
 >    `got signal SIGABRT (rc=134, …)`，`:1711-1734`）。写 `expect_exit <数>` 去等一个信号死掉的进程，得到的就是
 >    `got exit …` 这种对不上的话。
 > ⇒ 负例这么写：`expect_signal = "SIGABRT"`（**不写** `expect_exit`）+ 若原文确实送达，再 `expect_stderr_contains` 钉一句。
-> **"取不到"要先分清是"没送出"还是"没人收"**：能不能出现，先用直跑看 stderr 原文，再去 runner 那边找它把 stderr 记到哪儿
-> （fetched artifacts）。把"我这条命令没看见"直接写成"它不存在"，就是量具的边界被当成了世界的边界。
+> **"取不到"要先分清三种：没送出 / 没人收 / 没人产生。** 第一种用直跑看 stderr；第二种去 runner 那边找它把 stderr 记到哪儿
+> （fetched artifacts）。**第三种最容易漏**：2026-11-30 一条负例的"abort 原文取不到"，真因是计划里 `case` 的路径多了一级
+> `../`（相对 `test/plans/debug/` 只需**两级** `../../`），文件根本没打开——`stderr` 里就一行 `Error: Cannot open file …`，
+> 而 `exit 1` + **两路输出皆空**正是它的指纹。把"我这条命令没看见"直接写成"它不存在"，就是量具的边界被当成了世界的边界。
 
 > **跳过不等于修好：写时复制下"不在草稿里"多半只是"还没拷进来"。** 修区域归属时先写成
 > `if (node(port) != nullptr) setNodeRegion(port, region);`——看着安全，实际上那个口日后被拷进草稿时
