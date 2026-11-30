@@ -151,3 +151,9 @@ gc_stress_major            [stderr] double free or corruption (out)
 读数（构建机，`-AsMerge` 用的同一二进制，`binary built 2026-11-30T20:36:21+08:00`，tier fast、jobs 4）：`fault_deep.prl -t 4` **20 次全部 `rc=1`、`0` 信号、stderr 首行全部 `Index 105 is out of range for an array of length 3`**（`OK105 x20 bad=0 total_ms=1061 slowest_ms=56`；改前同一用例 3/3 必崩：`Frame::Frame` 于 `frame.h:339` 写 `0x0` ← `FramePool::_placeSentinel` ← `_resetTop` ← `acquireFrameForCall` ← `callBorrowed` ← `callPrepared` ← `runForkBody`，且 5 跑里有 1 跑诊断文本为 `109`）；`-t 2`、`-t 1`、`bytecode=false`、`std::nvm` 各 5 次同样全是 `Index 105`；`attempt.depth`、`attempt.depth.limit`、`attempt.compiled` 在 `-t 4` 下各 **5/5 `rc=0`**（单次约 40–50 ms，与改前同量级）。TSan（12 份日志）：`handoff.cpp:144`/`:199` 前后都是 0；`SEGV` 与 `_resetTop`/`_placeSentinel` **前 3/3 → 这 12 份全 0**；剩余族是既有的调度元数据竞争（`operator_call.h` 158、`exec_plan.cpp:2463` 8），12 次退出码均为 66。合并闸 `-AsMerge`（base `ff45eecfda`）：`total 544, pass 542, fail 0, skip 2`，**新增红 0**，`.lane` 1019……（实为 `f4ed12ba77…lane`）。附带一笔：`prl_stats.plan.toml` 两条 entry 补 `kind = "behavior"`，`check-plan-fields.mjs` 回到 `findings=0 delta=+0 ratchet=ok`。
 
 **决策者裁过的口径**：`map` 的结果（包括报哪个故障）不许随完成顺序或后端变化，实现取"**最小下标获胜**"；另一条"把 `undefined` 写进用例"被否（"改语义让检查变绿"）。
+## 2026-11-30T21:20+08:00 协调者：读数
+vm 与 prl 在同一程序上的输出一致性（8 个程序，只读，二进制 455cab34e0／Release／dirty=false，比当时尖落后 10 笔，三 scheduler 同一份二进制故列间对比有效）：
+
+6 条逐字节三边一致；smoke/core/fib10_pipeline.cml 只差**程序自己打印的耗时**（ib10_pipeline.cml:17 的 {:.4f}，0.0001／0.0000／0.0002 秒），剥掉后三边完全相同；para/core/concurrent_calls.cml 的 calls that met a peer: 0(nvm/fvm) vs 2(prl) 是**设计**——用例头注释写明期望按后端分别写、不进差分测试，plan 两条期望即  ／2，endezvous 本身非确定性（设计原则 3.3）。
+
+结论：prl 没有"结果不同"类的不一致。由此得一条量具口径——**凡在 sync 里读挂钟的打印都不能当字节量具**。

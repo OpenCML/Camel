@@ -229,3 +229,9 @@ func main() sync { var p = {a: 1, b: 2}; take(p.a) }
 `exit-path-crash` 换底：`ea04b2168d` → **`fd1dab7567`**（基 `240bbda13b` 换底到当尖，零冲突，两笔：`compile: a call whose two var arguments name the same place is refused` + `tests: the byref page no longer passes one variable twice`）。
 `-AsMerge` 首次被工具**拒跑**（`exit 2`）：`-AsMerge reads what a merge reads; it excludes -Plan and -Changed` ⇒ 正确形状是 `-AsMerge` **单独**给选择器，不带 `-Changed`/`-ChangedBase`/`-Plan`。已按正确形状重跑。
 判据里 `array_alias` 三条（`distinct_roots_accepted`/`duplicate_root_refused`/`subscripted_root_refused`）要逐条 PASS 原文，`ast hashes: … 0 stale` 要贴原句。
+## 2026-11-30T21:20+08:00 协调者：交接
+ar 实参的格由"位置的根"造（gir: the cell a `var` argument stands in is made from the root of the place），枝 lane/var-paths-field-root@d5c8b3d1d2，1 笔、只 uilder_call.cpp（+11/−3）。
+
+读数：计划 eat.linear.var_path_argument 11/11（ield.fvm 的断言原文 xpect_stdout_exact = "2\n2 2\n"，即 ump(p.a) 后 p.a 1→2、p.b 不动 ⇒ 写回可见由断言证明，不是只 exit 0）；eat.linear 321/319/0（2 skip），let_to_var_param（SemanticDiag::ImmutablePassedToVarParam）、let_captured_to_var_param、ar_alias_captured、captured_write_* 全 PASS；-AsMerge 5 份计划整读、2438/2437/1，唯一红是基线族 	ranspose_loop_escape.two_values_of_two_kinds.nvm ⇒ 新增红 0；.lane 520 B。
+
+过程中的一次误删已按纪律单列并恢复：	est/plans/probe/ 在 HEAD 与 origin/integration 各 23 份计划，diff --stat 只有 uilder_call.cpp，status 0 行。

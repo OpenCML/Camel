@@ -178,3 +178,7 @@ umpy 2.4.3 / Python 3.12.1（ffinity: null 是 Windows 无 os.sched_getaffinity
 **顺带记一条缺陷（CMake 元层，报决策者）**：CMakeLists.txt:304-313 的 -DCAMEL_MODULES=<子集> 只 dd_subdirectory 被点名的模块 ⇒ -DCAMEL_MODULES=rewrite 时 erify 不进去、CAMEL_VERIFY_SOURCES 未设、ewrite 缺 	ranslate.cpp、链接失败；完整构建不受影响。
 
 **另一条记录**：lane/graph-inline-args（7545c099dc，3 笔）**作废**——尖上已有 inline(t, at, fn, args)（rgs 为单节点或节点数组，src/stdlib/graph/txn.cpp:947 起 givenArgs），枝上是另一种"变长实参"形状；同一特性两种对外形状属语义选择，不排车。标签 rchive/graph-inline-args-1130，枝暂留（等离开工作树后删）；枝上剩两笔用例/文档另行判价值。
+## 2026-11-30T21:20+08:00 协调者：交接
+两辆小车交回：①lane/misc-tensor-when-import@455cab34e0（	ensor.cml:25 加 is_function）已落尖 6d9f3f8ecc；②lane/module-ref@3827a1325d——模块把自己的 pass 当值，按模块名 + pass 名解析，只 3 个文件（	ake_module_pass.cml 23+、pass_as_value.plan.toml 15+1−、st_hashes.txt 1+），计划 eat.modules.pass_as_value 13/13、-AsMerge 119/119、.lane 337 B、新增红 0。交回自报了一处**期望错**：xpect_stdout_exact = "taken: f" 漏尾部换行（程序输出是 	aken: f\n），改成 "taken: f\n" 并入同一笔未推的提交，程序输出逐字节未变、不是放宽判据。
+
+同一天同一形状的另一例：CustomRule 的 ExitTypeMismatch 与 opt::inline 的 PassInternalError 都要按"正常工作"修，不用具名拒绝收场。
