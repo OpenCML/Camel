@@ -200,6 +200,24 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 
 [[tests]]
+# The run the differential below compares a second process against, written without a `backends`
+# list on purpose: a reading starts `fvm` (`docs/test-plans.md`, "Which Back Ends A Run Reads"), so
+# the `.nvm` copy of `saturate.deterministic` -- an entry that expands -- does not start there, and
+# a `compare_to` naming it finds nothing to compare with. An entry that names no back end is not
+# expanded and is not affected by which back ends a reading reads, so this one is the nvm run every
+# reading starts; the expanded entry above still holds its two copies to each other on `-Backends all`.
+name = "saturate.deterministic.first_run"
+tier = "slow"
+desc = "The saturation of the reference process: the nvm run the differential below compares a second process against. Its assertions are the ones `saturate.deterministic` states, because it is the same run; what it drops is the `backends` list, so that a reading which starts fvm still starts it."
+kind = "behavior"
+case = "../../../cases/opt/generic/algebra.cml"
+args = ["${case}", "--arg", "x=2", "std::cxx::fold", "test::saturate_props", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["SATURATE-PROPS targets=10 saturated=10 fixpoint=10 stable=10", "SATURATE-AGAIN integer_chain writings=0 unions=0 saturated=1", "SATURATE-STABLE integer_chain same=1", "SATURATE strict add=0 mul=1", "SATURATE underflow_sensitive add=0 mul=1", "SATURATE strict_coefficients add=0 mul=1", "SATURATE relaxed_coefficients add=0 mul=1", "SATURATE mixed_permissions add=1 mul=2", "SATURATE integer_coefficients add=0 mul=1", "SATURATE integer_chain add=0 mul=1", "SATURATE shared_product add=0 mul=2 waits=0", "SATURATE strict32 add=0 mul=1", "SATURATE integer32 add=0 mul=1", "12.0 0.4 16.0\n16.0 16.0\n56 42 56\n12.0\n6.0\n12.0\n12.0 18.0"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
+
+[[tests]]
 name = "saturate.deterministic.again"
 tier = "slow"
 desc = "The same saturation in a second process: the counters, the fixed point and the operators left are identical, so nothing in the engine depends on an address or a hash order that only survives one run."
@@ -207,7 +225,7 @@ kind = "differential"
 case = "../../../cases/opt/generic/algebra.cml"
 args = ["${case}", "--arg", "x=2", "std::cxx::fold", "test::saturate_props", "std::nvm"]
 expect_exit = 0
-compare_to = "saturate.deterministic.nvm"
+compare_to = "saturate.deterministic.first_run"
 compare_fields = ["exit_code", "stdout_normalized"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
