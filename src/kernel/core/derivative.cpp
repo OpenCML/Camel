@@ -339,6 +339,19 @@ std::optional<slot_t> discreteZeroSlot(const type::Type *type) {
     }
 }
 
+std::string discreteZeroOperatorOf(const type::Type *type) {
+    if (type == nullptr || type->code() != type::TypeCode::Array ||
+        !DerivativeRegistry::instance().isDiscrete(type)) {
+        return {};
+    }
+    const TangentSpace *space = DerivativeRegistry::instance().findTangentSpace(type);
+    return space != nullptr ? space->zerosLikeUri : std::string();
+}
+
+bool isTypedZeroSlot(const type::Type *type) {
+    return discreteZeroSlot(type).has_value() || !discreteZeroOperatorOf(type).empty();
+}
+
 Type *gradientTypeOf(Type *parameter) {
     return cachedTangent(parameter, Audience::User);
 }

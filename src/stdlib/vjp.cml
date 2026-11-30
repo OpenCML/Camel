@@ -134,6 +134,25 @@ export func vjp::<F>(f: F) => Vjp<F> when is_function::<F>() {
         (y, transpose(lin))
     }
 }
+/// The cotangent a gradient is read at, for a result `value`: 1 for a result that has a tangent space, and
+/// the zero of its own type for a discrete one (an integer, a boolean) -- a step function, whose
+/// gradient is the zero whatever the seed (design principles 9.9). The seed has the type of the
+/// cotangent the transposed function takes, which is the result's.
+func seed_of(value: bool) => bool {
+    return false
+}
+func seed_of(value: int) => int {
+    return 0
+}
+func seed_of(value: float) => float {
+    return 1.0
+}
+func seed_of(value: f32) => f32 {
+    return f32(1.0)
+}
+func seed_of(value: i32) => i32 {
+    return i32(0)
+}
 /// The gradient of a function with respect to its first `with` parameter (design principles 9.9):
 /// `grad(f)` answers the weight's cotangent, and it is called the way `f` is -- the weight in the
 /// angle brackets, `f`'s own parameters after it -- `grad(weighted)<3.0>(2.0)` for
@@ -185,8 +204,7 @@ export func grad::<F>(f: F) => Gradient<F> when is_function::<F>() {
     let forward = split(jvp(first_with_as_param(f)))
     return func <w, ...ws>(...xs) {
         let (value, lin) = forward<...ws>(w, ...xs)
-        let _ = value
-        let cotangents = transpose(lin)(1.0)
+        let cotangents = transpose(lin)(seed_of(value))
         cotangents.0
     }
 }
@@ -206,7 +224,7 @@ export func with_grad::<F>(f: F) => ValueAndGradient<F> when is_function::<F>() 
     let forward = split(jvp(first_with_as_param(f)))
     return func <w, ...ws>(...xs) {
         let (value, lin) = forward<...ws>(w, ...xs)
-        let cotangents = transpose(lin)(1.0)
+        let cotangents = transpose(lin)(seed_of(value))
         (value, cotangents.0)
     }
 }

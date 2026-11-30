@@ -1310,8 +1310,11 @@ bool liftGraph(
                               mm::autoSpace(),
                               static_cast<ArrayType *>(type),
                               members.size()))
-                    : camel::core::rtdata::toSlot<camel::core::rtdata::Object *>(
-                          ::Tuple::create(members.size(), mm::autoSpace()));
+                    : type != nullptr && type->code() == camel::core::type::TypeCode::Struct
+                          ? camel::core::rtdata::toSlot<camel::core::rtdata::Object *>(
+                                ::Struct::create(camel::core::aggregateSize(type), mm::autoSpace()))
+                          : camel::core::rtdata::toSlot<camel::core::rtdata::Object *>(
+                                ::Tuple::create(members.size(), mm::autoSpace()));
             const gc_node_ref_t source = draft.materializeStaticValue(templateSlot, type);
             const gc_node_ref_t fill   = draft.addFillNode(type, payload);
             draft.setNormInputs(fill, std::span<const gc_node_ref_t>(&source, 1));
@@ -2546,6 +2549,12 @@ bool liftGraph(
                                 node->dataType()->code() == camel::core::type::TypeCode::Array
                             ? static_cast<ArrayType *>(node->dataType())
                             : nullptr;
+                    // A struct is built field by field the way a tuple is, and its tangent is the
+                    // struct of the fields' tangents -- the same type when every field is its own
+                    // tangent space, which is the only case this block is entered for.
+                    const bool isStruct =
+                        node->dataType() != nullptr &&
+                        node->dataType()->code() == camel::core::type::TypeCode::Struct;
                     const std::vector<rt::gc_slot_idx_t> &listed = fill->slots;
                     std::vector<gc_node_ref_t> components(arity, rt::kInvalidNodeRef);
                     bool complete = true;
@@ -2560,7 +2569,9 @@ bool liftGraph(
                     for (size_t s = 0; complete && s < arity; ++s) {
                         if (components[s] == rt::kInvalidNodeRef) {
                             components[s] = zeroConstantFor(
-                                tuple != nullptr ? tuple->typeAt(s) : array->elemType());
+                                isStruct ? camel::core::aggregateElement(node->dataType(), s)
+                                : tuple != nullptr ? tuple->typeAt(s)
+                                                   : array->elemType());
                             complete = components[s] != rt::kInvalidNodeRef;
                         }
                     }
@@ -2570,7 +2581,9 @@ bool liftGraph(
                             slots[s] = s;
                         }
                         const std::vector<std::byte> tangentPayload = rt::makeFillPayload(
-                            tuple != nullptr ? rt::GCFillKind::Tuple : rt::GCFillKind::Array,
+                            isStruct ? rt::GCFillKind::Struct
+                            : tuple != nullptr ? rt::GCFillKind::Tuple
+                                               : rt::GCFillKind::Array,
                             slots);
                         tangentOf[ref] =
                             fillWithPayload(node->dataType(), tangentPayload, components);
@@ -2728,12 +2741,17 @@ bool liftGraph(
                     // an aggregate is a projection **of its lifted value**, at the member's own
                     // lifted shape -- and a member that does not lift is the projection it is.
                     // Refusing was refusing the loop's own escape.
-                    // A member of a struct lifted by member is a pair exactly when `mixedMemberTypeOf`
-                    // made it one -- `pairOf`, the same question -- and not when the user-facing
-                    // gradient type has a slot for it (an `int` has one, and the lifted tuple
-                    // keeps the `int` as it is).
-                    LiftedShape memberShape = liftedShapeOf(node->dataType());
-                    if (liftedField.has_value()) {
+                    // A member of an aggregate lifted by member is a pair exactly when
+                    // `mixedMemberTypeOf` made it one -- `pairOf`, the same question -- and not
+                    // when the user-facing gradient type has a slot for it (an `int` has one, and
+                    // the lifted aggregate keeps the `int` as it is: a loop's value that carries a
+                    // range holds its round counter that way). A function member is the one other
+                    // shape the law answers, its lifted signature.
+                    LiftedShape memberShape;
+                    if (node->dataType() != nullptr &&
+                        node->dataType()->code() == camel::core::type::TypeCode::Function) {
+                        memberShape = liftedShapeOf(node->dataType());
+                    } else {
                         TupleType *memberPair = pairOf(node->dataType());
                         memberShape           = LiftedShape{memberPair, memberPair != nullptr};
                     }
@@ -2801,6 +2819,25 @@ bool liftGraph(
                             ++copiedKinds;
                         } else {
                         }
+                        break;
+                    }
+                    // A call answered as it stands (a call of no ordinary parameters is copied, not
+                    // lifted) hands the aggregate in its own type: the member is read at its own
+                    // type, a function member as the function it is, a number as the number -- the
+                    // lifted shape of the member would name a type the value does not have.
+                    // Only the answer of a call or of an operator: a tuple the body builds that holds a function reaches
+                    // here too, and a function read out of it carries what it captured, whose
+                    // derivative this read would drop.
+                    if ((tupleFace->kind == rt::GCNodeKind::Func || tupleFace->kind == rt::GCNodeKind::Call ||
+                         tupleFace->kind == rt::GCNodeKind::Oper) &&
+                        copyOf[tuple] != rt::kInvalidNodeRef &&
+                        draft.node(copyOf[tuple])->header.dataType == tupleFace->dataType() &&
+                        node->dataType() != nullptr) {
+                        copyOf[ref] = keyed ? draft.addAccsNode(node->dataType(), read->key)
+                                            : draft.addAccsNode(node->dataType(), read->place);
+                        draft.setNormInputs(copyOf[ref], std::span<const gc_node_ref_t>(&source, 1));
+                        copied[ref] = true;
+                        ++copiedKinds;
                         break;
                     }
                     const gc_node_ref_t valueMember = memberHalf(copyOf[tuple]);

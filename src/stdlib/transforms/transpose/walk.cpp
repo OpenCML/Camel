@@ -442,7 +442,7 @@ bool buildTransposeMember(
                 // value rides in the residual, so the member does not capture it. Handing it a port
                 // here made the transposed member one parameter longer than the operator promised
                 // (`ports=2 promised=1`), and the call site had nothing to fill that port with.
-                if (camel::core::discreteZeroSlot(portType).has_value()) {
+                if (camel::core::isTypedZeroSlot(portType)) {
                     continue;
                 }
                 const gc_node_ref_t port =
@@ -5018,6 +5018,32 @@ bool buildTransposeMember(
                     // all. The two are told apart by the type (`isUnitType`), the same query the
                     // signature answered with.
                     Type *const parameterType = function->funcType()->normTypeAt(at);
+                    if (const std::string zeroOperator =
+                            camel::core::discreteZeroOperatorOf(parameterType);
+                        !zeroOperator.empty()) {
+                        // A discrete array: the zero is the operator's, of the value's shape. The
+                        // shape is the parameter's forward value, which the cut carried for it
+                        // (`typeNeedsAShapeWitness`), or the shape the type states.
+                        Type *const answerType = answerTypeOf(parameterType, nullptr);
+                        gc_node_ref_t zero     = rt::kInvalidNodeRef;
+                        if (const gc_node_ref_t witness = shapeWitnessOfParameter(at);
+                            witness != rt::kInvalidNodeRef) {
+                            zero = draft.addOperNode(answerType, nullptr, zeroOperator.c_str());
+                            draft.setNormInputs(zero, std::span<const gc_node_ref_t>(&witness, 1));
+                        } else {
+                            zero = zeroOfType(parameterType, answerType);
+                        }
+                        if (zero == rt::kInvalidNodeRef) {
+                            refuse(TransposeRefusalCause::UnreadParameter);
+                            os << " at=" << at
+                               << " type=" << camel::core::type::typeToString(parameterType)
+                               << " no-shape-for-the-zero\n";
+                            return false;
+                        }
+                        parts.push_back(zero);
+                        partTypes.push_back(answerType);
+                        continue;
+                    }
                     if (const std::optional<slot_t> discrete =
                             camel::core::discreteZeroSlot(parameterType)) {
                         // The tangent space exists and the answer says so: the member is the

@@ -1,0 +1,17 @@
+/**
+ * A loop whose state starts as `[]` and is only appended to, differentiated under the library: refused by the
+ * cut with its reason (the loop is on the chain the exit reads and neither half has a value for it). The
+ * lift of the loop's value used to type the round counter as a pair of integers and the graph stopped at its
+ * own edge check.
+ */
+import { grad } from vjp
+
+with <w: float>
+func sum_losses(n: int) => float {
+    let losses: float[] = loop acc = [] for i in 0 .. n do acc->append<float(i) * w>
+    return losses[0] + losses[n - 1]
+}
+
+func main() sync {
+    println(grad(sum_losses)<2.0>(4))
+}
