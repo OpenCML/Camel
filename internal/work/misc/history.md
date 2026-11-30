@@ -279,3 +279,22 @@ only these back ends run, and `all` runs every one)
 1. **提交前先看 `git rev-parse --abbrev-ref HEAD`**：文档提交只允许落在 `docs/notes6`；`tmp` 只用于"推之前那一刻"的合并，**推完立刻切回**。
 2. **`git checkout -B <同名>` 会吞掉该引用上不在别处的提交**——`tmp` 这种短命枝上永远不要攒东西，攒了就要先 `merge` 进 `docs/notes6` 再重置。
 3. 掉下来的提交**先 `git reflog` + `git cat-file -t` 确认对象还在**，再决定"重做"还是"捡回来"；这次重做比捡回来干净（捡回来会把 integration 的合并带进文档枝）。
+## 2026-12-01T03:12:00+08:00 闸开了：未合 26 → 19，删枝 6 条（含一次"活已落地"的判重）
+
+**降下来的路**：批二 4 辆 + `module-ref` 落尖（未合 26 → 22），再按清点判据**存档删枝**到 19。
+
+**删枝 6 条（都先打 `archive/<名字>` 标签再删）**：
+| 枝 | 判据 |
+|---|---|
+| `lane/editview-commit`、`lane/pass-as-function-step4`、`lane/prl-map-fault-order` | `git cherry` **+0**（内容全在尖上，标题逐字对上游的 `*-m1` 合并） |
+| `lane/e8-heldgraph` | `ahead=0`，已被批二吃掉 |
+| `lane/cc-capture-table` | 9 个文件**逐字**都在 `lane/cc-coverage-table` 的 14 个里，超集已落尖 |
+| `lane/edit-block-g` | **活 12-01 02:00 已整体落地**：src 在 `689d7e6fec`、四个 probe 名在 `68b4a5601e`；枝上 3 笔是旧版；红的归属——`editview.sec2_log` 早于枝基（晋级红表 99/102/103 连续有），`sec2_log_effect_exceeds_declared` 是枝自带的新名字没绿 |
+
+**一条判重的方法（这次真正管用的）**：**先问"它的活是不是已经以更完整的形式落地"**——`git log -S'<新符号>' --oneline origin/integration -- <目录>` 指到的提交若改的是同一批文件且更全，就判重/判弃；`git cherry` 只能判"同一 patch 已合"，**判不出"旧版被新版取代"**。
+**一条合并位的教训**：`merge-tree` 测到 clean **不等于能并**——测完之后尖又动了（`module-ref` 刚落），3-way 就撞 ⇒ **测完立刻装，装前重新 fetch**；否则让 `merge-batch` 自己重做 3-way。
+
+## 2026-12-01T03:12:00+08:00 闸开后开的两条枝（按 `D-1201-051` ② 的授权）
+
+1. **`lane/opt-fixpoint`**（W10 修法）：`fold_rounds`/`cse` 改"一轮内不动点 + 工作列"，提交点不动，两份实现同步改，`budget` 按轮累计；判据含**新增 4k 档必须返回**。硬边界：**"效应保持说不清就停、报我"**——这一条比绿更重要。
+2. **`lane/cc-readings-repro`**（"读数在、程序没了"）：只碰 `benchmarks/`；`benchmarks/w10/` 三个文件**逐字**从 `70fbbaa9d9` 取回并重跑、与尖上 `w10-counts.csv` **逐列比**（不一致即停）；W1 只核 `run_cell.sh` 缺什么、试跑一格，**不发明新驱动**。
