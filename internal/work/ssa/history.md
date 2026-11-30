@@ -410,3 +410,13 @@ reached a build with no answer for it.
 **与已记的关系**：① `internal/reports/2026-11-28-progen-findings/`（最贴近，且已写"报哪个算子偶然"）；② `internal/backlog.md` 那条 `opt::inline` 造同形状；③ `history.md` 元组携带同一不变式、已处理。**本轮新增的只有一点**：`--lowering ssa` **不经任何遍**、5 行程序就能造出它，而默认 lowering 合法 ⇒ 归到 **SSA 建图这一侧**。
 
 **修好后 `ssa_lowering` 的计数会不会变**：**不变，仍是 23/23**——现在是内部错误、没有任何计划断言它；改成具名拒绝后现有条目不动。若同轮补"拒绝"正向用例与一条合法反例，那是**新增条目**，不是把现有格子改红改绿。
+
+## 2026-12-01T07:3x 重新交回：`probe/inplace-append-in-arm @ 247605e849`（旧 `5bc1a89d69` 作废）
+
+第一次交回被 `merge-batch` 判 `textual conflict in test/plans/feat/parse/golden/ast_hashes.txt`，合并位本地没有 `out/latest`（`check.py` 要调本树的 `camel`）⇒ 按裁"压后、由车道自己换底重录"，不为它花一次构建（**合并位没有手改一行 golden**）。
+
+**重做读数**：换底 `c029c84922 → ec6893f897`（第二次 fetch 已到 `ec6893f897`，零冲突）；golden **由工具写**——整表重录被工具自己拒（`a bulk re-record rewrites the whole table`，会丢 28 行"文件已不存在"的记录，`AST_UPDATE_EXIT=1`）⇒ 改走窄路 `-UpdateAstHashes -AstOnly '<arm_last_use.cml,flat_append.cml>'`，`AST snapshot: 5026 lines recorded, 2 added and 0 removed`（当尖 5024 + 2），`numstat 2/0`。
+
+`-AsMerge`（干净树、当尖、**整层 fast**）：`BUILD_EXIT=0`、`[tier] fast: 392 plan file(s), 4942 declared, 4942 started`、`[SUMMARY] total: 8352, pass: 4921, fail: 1, skip: 3429, back end not selected: 3410, known failures: 1`、`RUN_EXIT=1` **只由基线那条** `transpose_loop_escape.two_values_of_two_kinds.nvm` 决定（新增红 0）、`checks: 1 run, 0 failed`；四条探针全 PASS（`inplace_append_arm.runs/.dump`、`ip.ssa_arm_value_refused`、`ip.legal_shape_ssa`）⇒ `arm.plan.toml` 2/2、`ssa.plan.toml` 2/2。
+
+**规矩补一条**：golden 只用 `-AstOnly '<两条>'` 这种窄路，**禁止 `-Plan <目录> -UpdateAstHashes`**（整表重录会丢记录）。

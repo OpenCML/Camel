@@ -339,3 +339,11 @@ src/compile/src/gir/builder_resources.cpp:693-711   handleAccessKey → walk.val
 **诊断改号**：新尖 PassDeclarationStatesResources 占了  x000223，--write 把 TopLevelVarMutable 分到 ** x000224**，--check 341 codes 无问题。
 **不建备用枝的判据（留下）**：当尖 uilder_resources.cpp 与 233253722^ **逐字相同** ⇒ 当尖不含窄修法 ⇒ 单放本修法"编得过、用例仍红"，**是假交付**。
 **两条教训**：构建失败会被吞（元层已修）；**探针写错也会吞掉整轮读数**（static_cast<const void*>(shared_ptr) 编不过却报 build 成功）。
+
+## 2026-12-01T07:3x 结项：这条也已交付，内容在尖上
+
+`lane/varpaths-m1 @ 561aefdeda`（behind 128 / ahead 2）换底到 `ec6893f897`：7 处冲突**全部取当尖**——当尖已经写着同一件事（`src/compile/src/gct/builder.cpp` 两处：顶层 `var` 不再声明为 resource、改由 `visitTopLevel` 拒绝，表达式与 `.external = true` 与分支侧逐字等价），两个 `.cml` 当尖是**已修好的回归用例**（`5\n5\n`、四后端），三份 plan 与 `docs/diagnostics.md` 也已是新说法；第二笔 `561aefdeda` 换底后**变空被丢弃**。
+
+换底后 `git diff --stat origin/integration..HEAD` = 2 files / 2+/2−，但 `git diff -w` 的增删行数 = **0**（两侧 `}` 与 `expect_stdout = "5\n5\n"` 逐字相同，只差行尾空白；CR 计数两侧同为 34/906）⇒ **没有内容可交**。
+
+**处置**：`archive/lane-varpaths-m1 @ 561aefdeda` 归档，枝删、工作树移除；不跑 `-AsMerge`（无实质改动，跑了只会得到当尖的读数）。
