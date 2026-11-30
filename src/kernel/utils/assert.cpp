@@ -38,7 +38,7 @@ void disableWindowsAbortDialogs() {
 /// The message of an `AssertionFailure`, which only a debugger's assert handler throws: defined
 /// here so the header every translation unit includes carries no body that no instruction reaches.
 /// Measured (task-23): an edit inside this body cost 659 rebuilt C++ units in the header and
-/// <floor> here.
+/// 3 here (this unit plus the two build stamps).
 std::string AssertionFailure::buildMessage(
     const std::string &expression, const std::string &suggestion,
     const std::source_location &location) {
