@@ -53,8 +53,14 @@ bool isPlainScalar(const type::Type *t) {
 /// `kindOf` + `inputs` pair rather than a second walk; and `constantOf` is nullopt for every node
 /// that is not a DATA node holding a constant in the static area -- not a node, not DATA, a DATA
 /// node on a runtime slot -- which is the three-part condition this function wrote out by hand.
-std::optional<slot_t>
-staticValueOf(const camel::graph::GraphView &view, camel::graph::NodeRef ref) {
+std::optional<slot_t> staticValueOf(
+    const camel::graph::GraphView &view, camel::graph::NodeRef ref, const InstanceReads &reads) {
+    const auto read = [&](camel::graph::NodeRef at) {
+        if (reads.node) {
+            reads.node(at);
+        }
+    };
+    read(ref);
     while (view.kindOf(ref) == camel::graph::NodeKind::Gate) {
         const std::span<const camel::graph::NodeRef> in =
             view.inputs(ref, camel::graph::PortGroup::Normal);
@@ -62,6 +68,7 @@ staticValueOf(const camel::graph::GraphView &view, camel::graph::NodeRef ref) {
             return std::nullopt;
         }
         ref = in.front();
+        read(ref);
     }
     std::optional<slot_t> constant = view.constantOf(ref);
     if (!constant) {
@@ -73,6 +80,9 @@ staticValueOf(const camel::graph::GraphView &view, camel::graph::NodeRef ref) {
     }
     if (!isPlainScalar(t)) {
         const auto &table = core::OperatorTable::instance();
+        if (reads.users) {
+            reads.users();
+        }
         // Every reader recomputes the value from the constant, so the constant is not shared with a
         // reader that must see it as it is. A with-argument of an operator that takes it after
         // the ordinary ones is such a reader's operand like any other.
@@ -116,7 +126,8 @@ KernelArguments kernelArgumentsOf(const GraphDraft &draft, gc_node_ref_t node) {
 }
 
 std::optional<core::sem::IndexedInstance>
-instanceOf(const camel::graph::GraphView &view, camel::graph::NodeRef node) {
+instanceOf(
+    const camel::graph::GraphView &view, camel::graph::NodeRef node, const InstanceReads &reads) {
     if (!view.contains(node) || view.kindOf(node) != camel::graph::NodeKind::Oper) {
         return std::nullopt;
     }
@@ -131,7 +142,10 @@ instanceOf(const camel::graph::GraphView &view, camel::graph::NodeRef node) {
                 return std::nullopt;
             }
             (group == camel::graph::PortGroup::Normal ? norm : with).push_back(t);
-            statics.emplace_back(staticValueOf(view, in));
+            if (reads.node) {
+                reads.node(in);
+            }
+            statics.emplace_back(staticValueOf(view, in, reads));
         }
     }
     const camel::core::OperatorTable &table = core::OperatorTable::instance();

@@ -1040,6 +1040,7 @@ Store::obtainValue(KindId kind, std::span<const Anchor> anchors, std::uint64_t t
     // operator records are covered by the epoch. One uncovered read keeps the whole fact on the
     // conservative rule.
     if (info.dependence == Dependence::Reported && entry.reads.names.empty() &&
+        !entry.reads.uncovered &&
         (entry.reads.nodes.empty() || graphs_.nodeVersion) &&
         (entry.reads.regions.empty() || graphs_.regionVersion)) {
         entry.readsCovered = true;

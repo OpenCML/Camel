@@ -119,14 +119,19 @@ for (const l of [
   'FACTS seeded core.nodeEffects 11',
   'FACTS graph layer valid=7 revalidated=0 stale=0', 'FACTS graph total valid=6 revalidated=0 stale=0',
   'FACTS graph count valid=4 revalidated=0 stale=0', 'FACTS graph twice valid=9 revalidated=0 stale=0',
-  'FACTS graph main valid=17 revalidated=0 stale=9', 'FACTS graph __root__ valid=0 revalidated=0 stale=2',
+  'FACTS graph main valid=11 revalidated=6 stale=9', 'FACTS graph __root__ valid=0 revalidated=0 stale=2',
   // The kinds of main, fact by fact: the conservative rule reads declarations and the graph, so
-  // every such fact on main is stale; a shape is about its node's own version, so the six nodes
-  // inlining left in place keep theirs and the three it touched do not.
+  // every such fact on main is stale. The check pass collects the versions the inlining replaced
+  // first, which is when the framework's store moves a fact to the version still there and checks
+  // it against the nodes it read (two live versions are two graphs, design principles 9.1). A shape
+  // reads its own node: the six nodes inlining left as they were (their record, their inputs and
+  // their constant's value unchanged) are revalidated, and the three it rewired are asked again.
+  // An instance of main reads an array constant, whose users no node version covers, so it stays on
+  // the conservative rule and both are stale.
   'FACTS graph kind main core.effects valid=0 revalidated=0 stale=1',
   'FACTS graph kind main core.instance valid=0 revalidated=0 stale=2',
   'FACTS graph kind main core.resources valid=0 revalidated=0 stale=3',
-  'FACTS graph kind main core.shape valid=6 revalidated=0 stale=3',
+  'FACTS graph kind main core.shape valid=0 revalidated=6 stale=3',
   'FACTS gone 0',
   '60.0',
 ]) line(l)
@@ -302,6 +307,7 @@ for (const l of [
   'FACTS node_version kept',
   'FACTS node_other node=valid graph=stale',
   'FACTS node_self node=stale',
+  'FACTS node_static_value new',
   '41',
 ]) line(l)
 }
@@ -407,3 +413,15 @@ args = ["${case}", "test::facts"]
 expect_exit = 0
 expect_stdout_contains = ["FACTS two_commits_f_id kept", "FACTS two_commits_f_revision kept", "FACTS two_commits_main_revision new", "FACTS two_commits_f valid", "FACTS two_commits_same_program_f valid"]
 timeout_ms = 30000
+
+[[tests]]
+name = "upstream_constant_recomputes"
+tier = "slow"
+desc = "test::facts_upstream_seed then test::facts_upstream_check: the index instance of a node reads an integer array constant (the shape a reshape is written with). The constant is changed to the same integers in the other order, the version it replaced is collected, and the instance of the node is not carried to the new version and is computed again to another answer. A fact must not outlive the value of a constant it read."
+kind = "behavior"
+case = "../../../cases/facts/tensors_and_loops.cml"
+args = ["${case}", "test::facts_upstream_seed", "test::facts_upstream_check", "std::nop"]
+
+expect_exit = 0
+expect_stdout_contains = ["FACTS upstream checked carried=0 recomputed_differs=1"]
+expect_output_not_contains = ["FACTS upstream seeded none", "FACTS upstream checked none"]

@@ -219,7 +219,12 @@ KindId instanceKind() {
             log.record(oper);
             NodeInstance value;
             const std::optional<camel::core::sem::IndexedInstance> instance =
-                camel::runtime::instanceOf(*view, ref);
+                camel::runtime::instanceOf(
+                    *view,
+                    ref,
+                    camel::runtime::InstanceReads{
+                        .node  = [&log](camel::graph::NodeRef at) { log.node(at); },
+                        .users = [&log]() { log.uncovered(); }});
             if (instance) {
                 value.instance = instance;
                 value.text     = camel::core::sem::toString(*instance, semantics);
@@ -285,6 +290,9 @@ KindId reorderKind() {
                 return std::nullopt;
             }
             log.node(anchors[0].node);
+            // The permissions a node has are granted by the tags of the place it is in as well as
+            // its own, and no node's version states those: the fact is stale with its graph.
+            log.uncovered();
             if (view->kindOf(ref) == camel::graph::NodeKind::Oper) {
                 log.record(view->operatorOf(ref));
             }

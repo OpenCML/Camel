@@ -147,6 +147,10 @@ struct Reads {
     /// The operator records it asked, in the order it asked them.
     std::vector<ops::OperId> records;
 
+    /// It read something no node's own version covers (who uses a node, a permission granted by an
+    /// enclosing scope): the fact stays on the conservative rule and goes stale with its graph.
+    bool uncovered = false;
+
     /// It read a record: the stamp holds the operator registry's epoch as well, since a record
     /// completed after the fact was computed may change the answer.
     bool declarations() const { return !records.empty(); }
@@ -231,6 +235,8 @@ class ReadLog {
         reads_.names.push_back(NameRead{&in, std::string(name), holds});
     }
     void record(ops::OperId id) { reads_.records.push_back(id); }
+    /// A read the owner versions no node for (see `Reads::uncovered`).
+    void uncovered() { reads_.uncovered = true; }
 
     /// The record so far, sorted and de-duplicated: two computations that read the same things
     /// produce the same stamp whatever order they read them in.

@@ -9,12 +9,15 @@
 
 #include "camel/core/context/context.h"
 #include "camel/core/operator_table.h"
+#include "camel/core/rtdata/array.h"
 #include "camel/core/rtdata/base.h"
+#include "camel/core/type/composite/array.h"
 #include "camel/core/type/base.h"
 #include "camel/execute/pass/registration.h"
 #include "camel/facts/core_kinds.h"
 #include "camel/facts/facts.h"
 #include "camel/passes/test/anchor.h"
+#include "camel/runtime/core_facts.h"
 #include "camel/runtime/draft_session.h"
 #include "camel/runtime/fact_persist.h"
 #include "camel/runtime/facts.h"
@@ -30,6 +33,7 @@ using camel::passes::test::blankNode;
 #include <format>
 #include <iostream>
 #include <map>
+#include <optional>
 #include <ostream>
 #include <set>
 #include <stdexcept>
@@ -637,6 +641,11 @@ FactCheckTestPass::apply(const camel::runtime::Program *program, std::ostream &o
     FactStore &store = context_->facts();
     os << std::format(
         "FACTS epoch check={}\n", camel::core::OperatorTable::instance().declarationEpoch());
+    // The versions the pass before this one replaced are collected first: a fact the framework's
+    // store kept for a version that has ended is carried to the version still there and checked
+    // against the nodes it read, while a version that is alive beside another is another graph
+    // (design principles 9.1). What is counted below is therefore the carried fact's answer.
+    context_->collectRuntimeGraphs();
     const size_t gone = tally(os, store, *program, graph, "graph");
     os << "FACTS gone " << gone << "\n";
     printRevisions(os, *program, graph, "check");
@@ -906,7 +915,181 @@ FactNodeTestPass::apply(const camel::runtime::Program *program, std::ostream &os
        << "\n";
     RuntimeGraphDraftSession restore(context_, changed);
     restore.edit(changed->root()).edit().setNodeDataIndex(kept, index);
-    return restore.commit();
+    const camel::runtime::Program *restored = restore.commit();
+
+    // A constant's value is part of the constant's version: the same node reading another value in
+    // its static slot is another version of the node, so a fact that read it as an input is read
+    // again. The edit puts the value back, so the program this pass returns runs as it did.
+    GCGraph *holder = nullptr;
+    gc_node_ref_t constant = kInvalidNodeRef;
+    for (auto *graph : collectReachableGraphs(*restored)) {
+        for (gc_node_ref_t ref = 0; holder == nullptr && ref < graph->nodeCount(); ++ref) {
+            const GCNode *node = graph->node(ref);
+            if (node != nullptr && node->kind == GCNodeKind::Data && node->dataIndex < 0 &&
+                node->dataType() != nullptr &&
+                node->dataType()->code() == camel::core::type::TypeCode::Int64) {
+                holder   = graph;
+                constant = ref;
+            }
+        }
+    }
+    if (holder == nullptr) {
+        os << "FACTS node_static_value none\n";
+        return restored;
+    }
+    const size_t staticIndex = static_cast<size_t>(-holder->node(constant)->dataIndex);
+    const slot_t value = holder->staticSlots()[staticIndex];
+    const uint64_t before           = holder->nodeContentHash(constant);
+    RuntimeGraphDraftSession other(context_, restored);
+    other.edit(holder).edit().setStaticSlot(
+        staticIndex,
+        camel::core::rtdata::toSlot<int64_t>(camel::core::rtdata::fromSlot<int64_t>(value) + 1));
+    const camel::runtime::Program *valued = other.commit();
+    GCGraph *after                        = nullptr;
+    for (auto *graph : collectReachableGraphs(*valued)) {
+        if (graph->id() == holder->id()) {
+            after = graph;
+        }
+    }
+    os << "FACTS node_static_value "
+       << (after != nullptr && after->nodeContentHash(constant) != before ? "new" : "kept") << "\n";
+    RuntimeGraphDraftSession back(context_, valued);
+    back.edit(after).edit().setStaticSlot(staticIndex, value);
+    return back.commit();
+}
+
+// ---- An upstream constant that changed ------------------------------------------------------
+
+namespace {
+
+/// What the seed half of the pair found: the node whose instance read an integer array constant,
+/// and the instance's text before the constant changed.
+struct UpstreamSeed {
+    GraphId graph = kInvalidGraphId;
+    gc_node_ref_t node = kInvalidNodeRef;
+    gc_node_ref_t input = kInvalidNodeRef;
+    std::string before;
+};
+
+std::optional<UpstreamSeed> &upstreamSeed() {
+    static std::optional<UpstreamSeed> seed;
+    return seed;
+}
+
+std::string instanceTextAt(camel::facts::Store &store, GCGraph &graph, gc_node_ref_t node) {
+    const camel::facts::Anchor anchor{&graph, static_cast<camel::facts::NodeId>(node)};
+    const auto value = store.obtain<camel::runtime::fact::NodeInstance>(
+        camel::facts::instanceKind(),
+        anchor);
+    return value ? value->text : std::string("(no fact)");
+}
+
+} // namespace
+
+const camel::runtime::Program *
+FactUpstreamSeedTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+    upstreamSeed().reset();
+    for (auto *graph : collectReachableGraphs(*program)) {
+        camel::facts::Store *store = camel::facts::storeHolding(*graph);
+        if (store == nullptr) {
+            continue;
+        }
+        for (gc_node_ref_t ref = 0; ref < graph->nodeCount(); ++ref) {
+            const GCNode *node = graph->node(ref);
+            if (node == nullptr || node->kind != GCNodeKind::Oper) {
+                continue;
+            }
+            const std::string before = instanceTextAt(*store, *graph, ref);
+            if (before == "(no fact)" || before.empty()) {
+                continue;
+            }
+            std::vector<gc_node_ref_t> inputs;
+            for (const auto in : graph->normInputsOf(ref)) {
+                inputs.push_back(in);
+            }
+            for (const auto in : graph->withInputsOf(ref)) {
+                inputs.push_back(in);
+            }
+            for (const gc_node_ref_t in : inputs) {
+                const GCNode *constant = graph->node(in);
+                if (constant == nullptr || constant->kind != GCNodeKind::Data ||
+                    constant->dataIndex >= 0 || constant->dataType() == nullptr ||
+                    constant->dataType()->code() != camel::core::type::TypeCode::Array) {
+                    continue;
+                }
+                auto *arrayType = static_cast<camel::core::type::ArrayType *>(
+                    const_cast<camel::core::type::Type *>(constant->dataType()));
+                const auto code = arrayType->elemTypeCode();
+                if (code != camel::core::type::TypeCode::Int32 &&
+                    code != camel::core::type::TypeCode::Int64) {
+                    continue;
+                }
+                const auto index = static_cast<size_t>(-constant->dataIndex);
+                auto *old        = camel::core::rtdata::fromSlot<::Array *>(graph->staticSlots()[index]);
+                if (old == nullptr || old->numel() < 2) {
+                    continue;
+                }
+                // The same integers in the other order: a constant that is another value, in the
+                // slot the node already names.
+                const size_t n = static_cast<size_t>(old->numel());
+                ::Array *other = ::Array::create(camel::core::mm::autoSpace(), arrayType, n);
+                for (size_t i = 0; i < n; ++i) {
+                    if (code == camel::core::type::TypeCode::Int64) {
+                        other->set<int64_t>(i, old->get<int64_t>(n - 1 - i), arrayType);
+                    } else {
+                        other->set<int32_t>(i, old->get<int32_t>(n - 1 - i), arrayType);
+                    }
+                }
+                RuntimeGraphDraftSession session(context_, program);
+                session.edit(graph).edit().setStaticSlot(index, camel::core::rtdata::toSlot(other));
+                const camel::runtime::Program *changed = session.commit();
+                upstreamSeed() = UpstreamSeed{graph->id(), ref, in, before};
+                os << std::format(
+                    "FACTS upstream seeded graph={} node={} input={}\n",
+                    graph->name(),
+                    ref,
+                    in);
+                return changed;
+            }
+        }
+    }
+    os << "FACTS upstream seeded none\n";
+    return program;
+}
+
+const camel::runtime::Program *
+FactUpstreamCheckTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+    if (!upstreamSeed()) {
+        os << "FACTS upstream checked none\n";
+        return program;
+    }
+    // The version the constant was changed in is the one that stays: the one it replaced is
+    // collected, which is when the framework's store moves a fact to the version still there and
+    // checks it against what it read (design principles 9.1).
+    context_->collectRuntimeGraphs();
+    for (auto *graph : collectReachableGraphs(*program)) {
+        if (graph->id() != upstreamSeed()->graph) {
+            continue;
+        }
+        camel::facts::Store *store = camel::facts::storeHolding(*graph);
+        if (store == nullptr) {
+            continue;
+        }
+        const camel::facts::Anchor anchor{
+            graph,
+            static_cast<camel::facts::NodeId>(upstreamSeed()->node)};
+        const auto status = store->probe(camel::facts::instanceKind(), anchor);
+        const std::string after = instanceTextAt(*store, *graph, upstreamSeed()->node);
+        os << std::format(
+            "FACTS upstream checked carried={} recomputed_differs={}\n",
+            (status == camel::facts::Status::Valid || status == camel::facts::Status::Revalidated)
+                ? 1
+                : 0,
+            after != upstreamSeed()->before ? 1 : 0);
+        return program;
+    }
+    os << "FACTS upstream checked none\n";
+    return program;
 }
 
 namespace {
@@ -917,6 +1100,10 @@ using camel::execute::PassKernel;
 /// The test-only passes this file implements. Each name is the constant its own header
 /// declares, so the name a pipeline writes and the class that answers it are one fact.
 const PassKernel factNodeKernel(kFactNodeTestPass, makePass<FactNodeTestPass>());
+const PassKernel
+    factUpstreamSeedKernel(kFactUpstreamSeedTestPass, makePass<FactUpstreamSeedTestPass>());
+const PassKernel
+    factUpstreamCheckKernel(kFactUpstreamCheckTestPass, makePass<FactUpstreamCheckTestPass>());
 const PassKernel factStoreKernel(kFactStoreTestPass, makePass<FactStoreTestPass>());
 const PassKernel factLoadRulesKernel(kFactLoadRulesTestPass, makePass<FactLoadRulesTestPass>());
 const PassKernel factSeedKernel(kFactSeedTestPass, makePass<FactSeedTestPass>());
