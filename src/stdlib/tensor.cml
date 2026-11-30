@@ -22,7 +22,7 @@
 // fold from a type that fixes every extent). A declaration names `tensor:<function>` by
 // convention, so no `#op` tag is needed.
 
-import { is_float, is_numeric, is_plain, is_same, ShapeOf } from types
+import { is_float, is_function, is_numeric, is_plain, is_same, ShapeOf } from types
 
 // Every signature here writes the element type of its operand as an explicit type variable of
 // the head -- `func f::<T>(x: T[...]) when is_numeric::<T>()` -- and the call site's argument type
