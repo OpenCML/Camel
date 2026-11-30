@@ -323,6 +323,7 @@ case = "../../cases/probe/editview/declared_effect_exceeds_block_type.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 1
 expect_stderr_contains = ["committed a graph that touches resource 'fs'", "declaration does not name"]
+    expect_diagnostic_name = "RuntimeDiag::DeclaredEffectExceeded"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
@@ -334,6 +335,7 @@ case = "../../cases/probe/editview/declared_signature_mismatch.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 1
 expect_stderr_contains = ["signature is not the one the edit block declares"]
+    expect_diagnostic_name = "RuntimeDiag::DeclaredSignatureMismatch"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 

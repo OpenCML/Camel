@@ -74,6 +74,7 @@ args = ["${case}", "jit::compile", "std::fvm"]
 expect_exit = 1
 expect_stdout_not_contains = ["49"]
 expect_output_contains = ["JitExecHasNoKernel", "no machine code for the function 'square'"]
+expect_diagnostic_name = "RuntimeDiag::JitExecHasNoKernel"
 
 [[tests]]
 name = "run.no.fastvm"
