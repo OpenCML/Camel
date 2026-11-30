@@ -186,3 +186,16 @@ edit/view ①③ 交付，②起枝 sha 已定
 
 **③ 旧枝 `lane/multi-exit-join` 的覆盖缺口**：那枝的机制已被尖上 `878049eafc`（"a branch brings its own value out first, and the names its arms wrote after it"）取代，**但它是两条用例的覆盖没跟上**：尖上 `test/cases/compile/var/` 的 33 个用例里**没有"两臂各写一个不同的 `var`"**，也没有"分支外 `if` 里未写的那一个保留进入值"同形用例。⇒ 判：**补这两条**（补在 `lane/ssa-branch-carry-tuple` 上、单列"不属于本事项"、重落 `.lane`），旧枝按取代存档删。
 **记一句给以后**：**"机制被更大的枝取代"与"用例逐字节相同"是两种不同结局**——前者代码没了、覆盖也可能跟着没了，只看 diff 会以为"已被覆盖"。
+## 2026-12-01T01:55+08:00 `D-1201-043` 结案：**块尾提交本来就查效应**，缺口不存在
+
+**决策者原话（`D-1201-048②`）**："`effect_walk` 照旧只算一次块体的效应；提交要做的是拿这一次的结果去比声明 `G`（覆盖关系）；缺的只是 `G` 作为 `commit` 的操作数到达内核。" 我照此派了一条只读核查，结论是**这句话与实测不符**——链路早就是通的：
+
+1. **`asksEffects` 默认就是真**：`src/kernel/include/camel/runtime/resources.h:554` `bool asksEffects = true`；另有 `src/kernel/runtime/resources.cpp:2617` 在 `signatureChanged` 时把它重新置真（"两个都关、但签名变了"的升级点）。
+2. **没有任何人把它关掉**：`src/stdlib/graph/txn.cpp:1273` `const Program *committed = state->session.commit(true);`，而 `txn.cpp` 全文 `grep asksEffects` **零命中**；它一路走到 `src/kernel/runtime/draft_session.cpp:1724 runCommit` → `:2158` 起对每个被改的图问 `commitViolation`，用默认的 `true`。
+3. **读它的那一处**：`src/kernel/runtime/resources.cpp:2705-2710` `else if (asksEffects) { if (auto effect = effectBeyondDeclaration(program, graph, walk, table, EffectReader::Publishing)) … }`，拒绝经 `:2742-2756` → `CommitCheck::Effect` → `RuntimeDiag::PassEffectBeyondType`（`0x0001B0`）。
+
+⇒ `graph.cml#commit` → `commitKernel` → `session.commit(true)` → `runCommit` → `commitViolation(asksEffects=true)` → `effectBeyondDeclaration` **全链通**；`commit_effect.cml` 在**默认路与 `--lowering ssa` 两路都拒**（各 `[PASS]`，断言 `RuntimeDiag::PassEffectBeyondType` + *"reaches past the effect its own type declares"*）。
+
+**为什么我之前判它"要做"**：车道第一版结论说 `ResourceSignature` 没有覆盖判定、要新开操作数通道——那是 `git grep` 把不存在的路径 `src/kernel/core/sem/resource.cpp` 写进同一条命令、整条 `exit 1` 而没回看退出码得出的。实际 `src/kernel/core/resource_semantics.cpp:617 bool covers(target, source)` 存在（文档 `resource_semantics.h:420-425`），负例也在跑。**这是本轮第二处"不看 `exit code` 就下结论"的错。**
+
+**结论与后手**：`D-1201-043` 在"块尾提交不做效应检查"这个方向上**没有东西可做**；若决策者的原意是"块尾提交缺一条**负例用例**"（`commit_effect.cml` 只钉了 pass/内核提交那条路），那才是能做的实事——需他一句话确认，我再立案。
