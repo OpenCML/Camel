@@ -59,7 +59,9 @@ pwsh -NoProfile -File internal/tools/w6-bucket-count.ps1 -Remote <user@host> `
 
 **"都拒"这一桶是松的**：它按"两边退出码都非零且 stderr 字节相同"归类，所以**含 abort（134）与程序自己 `exit(3|4|5|7|9)` 的用例**，不等于"同一条前端诊断"的严格定义。本页 W6-1 表里的 1694 也是这个口径，引用时要写清。
 
-**语料漂移（只报，不改本页的数）**：本页写 `4433`；同一条 `find test/cases benchmarks examples -name '*.cml' -type f` 在当尖数到 **4603**（`test/cases` 4468 + `benchmarks` 100 + `examples` 35；`exemplars` 目录已不在树上），**+170**。本页的数保持原样，等重数后再改。
+**语料漂移（只报，不改本页的数）**：本页的 `4433` = 页内 tip 上 `test/cases` 4330 + `benchmarks` 68 + `examples` 35，与 `w6-lang-vs-cxx.csv` 的 4433 行逐条相同；`exemplars` 在任何 tip 上都不存在（贡献 0 行），本页口径里那个名字应去掉。
+上面那张桶表跑的那棵树是 `test/cases` 4468 + `benchmarks` 100 + `examples` 35 = **4603**（较本页 **+170 = 新增 171 个 `.cml` − 删去 1 个**）；今日 `origin/integration` 尖是 4444 + 100 + 35 = **4579**（**+146 = 新增 175 − 删去 29**，29 个是别的车道删掉的用例）。多出来的是新增用例（`test/cases/modules` +67、`benchmarks/cc` +15、`benchmarks/rq3` +15 最多），不是本页漏了目录。
+**上面桶表的 `2458/19/1953/14/159` 与"合计 4603"只属于那一棵树**（工具枝 `acc3d386fb`、底 `3f0e2bd2f4`）；**当尖不是 4603**，引用这些数必须同时写树。本页原有的数保持原样，等按某一棵树重数后再改。
 
 **一次全量的桶**（树 = `lane/paper-numbers-scripts-b1-tool` @ `acc3d386fb`，底 `3f0e2bd2f4`；构建机 1m load 14–17）：
 
