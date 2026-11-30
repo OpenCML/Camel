@@ -5,7 +5,7 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：380 页（`<日期>-<主题>.cn.md`）
+## 索引：381 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
@@ -33,6 +33,7 @@
 | 2026-11-30 | [`2026-11-30-library-autodiff-coverage.cn`](2026-11-30-library-autodiff-coverage.cn.md) — 库里的求导能不能顶替引擎的 `with_grad`/`grad`：覆盖读数（2026-11-29 实测） |
 | 2026-11-30 | [`2026-11-30-load-class-what-the-classifier-can-and-cannot-see.cn`](2026-11-30-load-class-what-the-classifier-can-and-cannot-see.cn.md) — `load_class` 的检查器看得见什么、看不见什么 |
 | 2026-11-30 | [`2026-11-30-night-readings.cn`](2026-11-30-night-readings.cn.md) — 夜间读数六节（2026-11-30 02:00–07:40） |
+| 2026-11-30 | [`2026-11-30-onnx-capability-table.cn`](2026-11-30-onnx-capability-table.cn.md) — ONNX 导出的能力现状（读数表） |
 | 2026-11-30 | [`2026-11-30-oper-edge-records-two-cuts.cn`](2026-11-30-oper-edge-records-two-cuts.cn.md) — 算子边记录：61 → 5，最后 5 条的两刀与判词 |
 | 2026-11-30 | [`2026-11-30-opt-cse-loses-pure.cn`](2026-11-30-opt-cse-loses-pure.cn.md) — `opt::cse` 把 `pure` 丢了：机制闭合不是原因闭合 |
 | 2026-11-30 | [`2026-11-30-profile-two-gauges.cn`](2026-11-30-profile-two-gauges.cn.md) — 两个量具：`phases` 三列与算子表六列，什么时候给同一个答案 |
