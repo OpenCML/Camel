@@ -202,3 +202,16 @@ B2（区域状态从"一个元组槽"改成"成员即槽"）的验收，除既�
 **量具口径（写在这里，免得下次拿它与 Linux 横比）**：`unit=busy*logical(1.5s)`（Windows 无 `/proc/loadavg` 等价量：1.5 s 忙碌比例 × 逻辑处理器数）；`verdict` 阈值 `delta≤4.0`、`peak≤25` **未改**；本窗口 `delta=0.83`、`peak=10.19`。**不与 Linux 窗口横比。**
 **一处必须照实读的格子**：轮 1 的 C1 `read` **130.4 ms 是冷启动**（其余三轮中位数 66.6 ms），不与后几轮当同一测量读。
 **读数页**：`2026-12-01-h2-row-reading.cn.md`，由车道放在 `docsgen/h2-row-reading` 枝上交回，协调者并进文档枝。柱值**不进任何源码注释或计划**。
+## 2026-12-01T03:16:00+08:00 promotion-104：整层干净，`editview.sec2_log` 那条红自己消失了
+
+```
+被测尖（起跑钉住） 1eac75ba2188
+[SUMMARY]          total 5053, pass 5029, fail 1, skip 21, known 2
+新红表（1 条）      transforms / transpose_loop_escape.two_values_of_two_kinds.nvm / assertion / verify_ms=41.1
+判词行              [camel-remote] tree exit 1 (transfer 3.3 s, wait 0.0 s, build 30.3 s, plan 47.9 s, load (min 1m) 12.57; total 83 s)
+[records]          2026-12-01-promotion-104: 5053 cases, 1 red, 0 new
+develop             1eac75ba2188（promote.mjs --ff-only，未手推）
+```
+**要点**：翻红的是 **`editview.sec2_log`**——`-103` 表里有、`-104` 表里没有 ⇒ **这一族车（`editview-c-m1`）落尖后它自己好了**。这是"读数消失"，不是"被当已知放过"：本趟 acknowledged 的两条 known 是 `compositions.grad_vmap_f.fvm` 与 `probe.editview/editview.generic_block`，与它无关。
+
+**一条机制细节（下一轮会撞到）**：`promote.mjs` 只在**发布成功**时把红表落在**记录枝**上，**不并回尖** ⇒ 尖上没 `-104` 表时，`merge-batch` 的 `newestRedTable()` 仍选 `-103`（多带一条已消失的 `editview.sec2_log`）——**偏保守、不会漏新红**。处置：让晋级位把 `record/promotion-104-*` 以 **records-only 合并**并回尖，下一轮就用 `-104` 当基线。
