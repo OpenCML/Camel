@@ -549,3 +549,7 @@ capacity 同二进制连跑 3 次：18/18 → 17/18(tf) → 16/18(fvm+tf)
 ## Reading a car that is already on the tip
 
 `-AsMerge` selects plans from the difference between the branch and the tip, so a car that has already landed -- branch and tip identical -- selects nothing and exits 2 with `this branch selects no plan; nothing is started`. To record a reading for such a car, name the plan or run the build alone; do not expect `-AsMerge` to produce one.
+
+## `camel-remote.ps1` has no copy on the build host
+
+Each run sends the patch, the tar and the shell script that drives the host in one transfer, and the host takes `host-tokens.sh` from that transferred tree. So the host keeps no separate copy of the tooling: a seat whose checkout carries the new `camel-remote.ps1` runs the new rules from its next run on, and no install step is needed. This differs from `camel-run.sh` and `host-tokens.sh`, which do exist on the host and must be installed after a car that changes them lands.
