@@ -127,3 +127,16 @@ R6a 已合入（06b816a026）。R6b–R6f 按重构施工表排在截稿后。
 **b 类 2（视图答不出的 28 处）**：下一轮答，不在本批。
 
 **一处更正（决策者）**：`dm/refactor-testpasses` 的本地枝**被一棵工作树占着、他没删成**；补丁已全在 integration ⇒ 我这边按"**已被 `dm/refactor-testpasses-2` 取代**"记，不排合并、不删枝。
+## 2026-12-01T04:05+08:00 `Slimming 4: loading has its own shape` 判"已做"，不重开枝
+
+**判定依据（只读核对，无新提交）**：
+- 形状本体：`9145fff8f6`（11-25，entering/refining 成为独立形状，`var` 实参按其 cell 进入）与 `bbbb713a91`（11-26，builtin 的 entering 组共用 conversion 的调用形式、不共用形状）——**两笔今天仍是 `7ee2fcbae3` 的祖先**；
+- "每个读者都说自己是哪一种"这半刀也闭环：尖端 `src/kernel/runtime/graph_edges.cpp:834-838` 的注释显式点名 entering / refinement 两种形状、`:838` 才判 `OperShape::Conversion`；`oper_shape.h:48-49` 里 `Entering` / `Refining` 是独立枚举项；
+- 11-28 盘点页 §2.4 在 `6d884bf197` 审计"残余 0，只剩 `graph_edges.cpp:837` 一处待复核"，**今天那处已补**。
+⇒ **这条事项到此为止**；`archive/enter-shape-wip@871a4f2615` 是 4386 笔前的旧树快照（只 3 笔领先、不含这条线），**留作存档、不复活、不删**。
+
+**另一件（不是本件，记下别丢）**：`draft_inline.cpp` 沿首输入找 GATE 时遇 OPER 会 `break`，实参先过 `:op/enter` 时**可能少一条控制依赖** —— 待验证嫌疑，冻结后专派。
+
+## 2026-12-01T04:05+08:00 一条清理口径的实例：`.lane` 记录只删自己创建的那份
+
+车道上 `.git/camel-read/1ea2c25c….lane`（1487 B）被误认为它的记录，它核过内容后拒绝删：`total=4857`、`base=a160d8b6`、红里带 `/camel-work/w5/` ⇒ **是 w5 那条 run 的记录**。⇒ "清理只删自己这一次创建、并有创建记录的东西"这条，靠的是**读内容核对**，不是靠时间排序猜。
