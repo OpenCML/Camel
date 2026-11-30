@@ -1593,8 +1593,7 @@ SplitGraph cutBranchGraph(
             if (value == rt::kInvalidNodeRef) {
                 os << "REINTERP split function=" << function->name()
                    << " skip=" << refusalCauseName(RefusalCause::Residual)
-                   << " (the forward half does not compute a value the cut carries: node "
-                   << one.node << ")\n";
+                   << " (the forward half does not compute a value the cut carries)\n";
                 noteRefusal(RefusalReading("split", function->name(), RefusalCause::Residual));
                 return built;
             }
@@ -2774,17 +2773,7 @@ SplitGraph buildSplitGraph(
             if (value == rt::kInvalidNodeRef) {
                 os << "REINTERP split function=" << function->name()
                    << " skip=" << refusalCauseName(RefusalCause::Residual)
-                   << " (the forward half does not compute a value the cut carries: node "
-                   << residual.node << ", parameter " << residual.parameter << ", kind "
-                   << (residual.node < function->nodeCount()
-                           ? static_cast<int>(function->node(residual.node)->kind)
-                           : -1)
-                   << ", operator "
-                   << (residual.node < function->nodeCount() &&
-                               function->nodeBodyAs<rt::GCOperBody>(residual.node) != nullptr
-                           ? std::string(function->nodeBodyAs<rt::GCOperBody>(residual.node)->uri())
-                           : std::string("-"))
-                   << ")\n";
+                   << " (the forward half does not compute a value the cut carries)\n";
                 noteRefusal(RefusalReading("split", function->name(), RefusalCause::Residual));
                 return built;
             }
