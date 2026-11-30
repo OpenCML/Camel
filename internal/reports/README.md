@@ -5,7 +5,7 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：380 页（`<日期>-<主题>.cn.md`）
+## 索引：381 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
@@ -45,6 +45,7 @@
 | 2026-11-30 | [`2026-11-30-std-run-in-the-paper.cn`](2026-11-30-std-run-in-the-paper.cn.md) — CC 稿这一格：`std::run` |
 | 2026-11-30 | [`2026-11-30-test-audit.cn`](2026-11-30-test-audit.cn.md) — 测试审计：快层 9,920 条怎么瘦 |
 | 2026-11-30 | [`2026-11-30-test-load.cn`](2026-11-30-test-load.cn.md) — 合并读数减负：慢例清单与合并批前后对比 |
+| 2026-11-30 | [`2026-11-30-the-bodies-that-leave-a-class.cn`](2026-11-30-the-bodies-that-leave-a-class.cn.md) — 2026-11-30 一类「体挪出类定义」的判据、量具与两次挪动（task-23） |
 | 2026-11-29 | [`2026-11-29-a-finished-work-overtaken-by-a-ruling.cn`](2026-11-29-a-finished-work-overtaken-by-a-ruling.cn.md) — 一件做完了却没交回的活：在落后 149 笔之后，它的前提被尖端的一条书面判词推翻了 |
 | 2026-11-29 | [`2026-11-29-a-number-where-the-content-is.cn`](2026-11-29-a-number-where-the-content-is.cn.md) — 一个数站在内容的位置上：`test/tools/` 下比较类量具的编号键普查 |
 | 2026-11-29 | [`2026-11-29-a-printer-that-wrote-one-word-too-many.cn`](2026-11-29-a-printer-that-wrote-one-word-too-many.cn.md) — 一台多写了一个词的打印机 |
@@ -399,7 +400,7 @@
 - `pending-sum-axis-rank-1.cn.md` — 文件名里没有日期
 - `red-table-final-classification.cn.md` — 文件名里没有日期
 
-## 其余页：138 页（文件名不是 `<日期>-<主题>.cn.md`）
+## 其余页：139 页（文件名不是 `<日期>-<主题>.cn.md`）
 
 > 目录里的旧命名页。它们不在上面的两节里，但也不该只靠 `ls` 找，所以一并列出、不并入索引：
 > 索引的条数是 `.cn.md` 页数，这一节单独计数。
@@ -408,6 +409,7 @@
 - 2026-11-29 `2026-11-29-plan-citation-drift.md` — `file:line` in plan assertions: 324 citations, none statically wrong, nine stale when run
 - 2026-11-29 `2026-11-29-print-rerun-fidelity.md` — `std::cml` 打印→重跑：保真度实测账（2026-11-29）
 - 2026-11-29 `2026-11-29-printer-coverage-gaps.md` — `std::cml` 今天印不出来的构造：缺口清单（2026-11-29）
+- 2026-11-29 `2026-11-29-why-the-coverage-table-is-red.md` — 覆盖表为什么红：`files` 输入差在两个报告页
 - 2026-11-28 `2026-11-28-a-runtime-key-two-paths.md` — 同一个读，两条路：`t.\[k\]` 拒绝运行期键，`:op/access` / `:op/access_key` 接受
 - 2026-11-28 `2026-11-28-array-law-without-a-scalar-int.md` — 疑点查实：没有标量 `int`，就没有 `T=int` 的数组律
 - 2026-11-28 `2026-11-28-bisect-evidence.md` — 二分证据：promo64 那 6 条新红，各自落在哪一笔
