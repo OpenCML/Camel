@@ -153,6 +153,7 @@ const WRITTEN_OPERATIONS = [
 // are filed under `sum` at the one operand the parentheses carry.
 const RULE_KEY_EXCEPTIONS = [
     { uri: ':op/idx_arr', head: 'index_into', arity: 2 },
+    { uri: ':struct/concat_arr', head: 'concat_arr', arity: 2 },
     { uri: 'tensor:argmax_axis', head: 'argmax', arity: 1 },
     { uri: 'tensor:argmin_axis', head: 'argmin', arity: 1 },
     { uri: 'tensor:max_axis', head: 'max', arity: 1 },
@@ -805,11 +806,10 @@ function keyOfUri(uri, library, conversions) {
         // library was never asked about. Kept as a key-less row rather than dropped.
         return { head: name, arity: null }
     }
+    // A spelling filed at two operand counts (`linear(x, w)` and `linear(x, w, b)`) is two keys, and the
+    // engine's one registration answers both: the compiler picks the key by the node's own count.
     if (arities.size !== 1) {
-        fail(
-            `the rulesets file '${name}' at ${[...arities].join(' and ')} operand(s): the engine's ` +
-                `operand count for it is what the index says, and it says two things`
-        )
+        return [...arities].sort((a, b) => a - b).map((arity) => ({ head: name, arity }))
     }
     return { head: name, arity: [...arities][0] }
 }
@@ -1295,13 +1295,14 @@ for (const rule of library.rules) {
 const engineKeys = new Map()
 const engineUnkeyed = new Map() // head -> registrations whose operand count no ruleset states
 for (const registration of engine) {
-    const key = keyOfUri(registration.uri, library, conversions)
-    const bucket = key.arity === null ? engineUnkeyed : engineKeys
-    const id = key.arity === null ? key.head : `${key.head}@${key.arity}`
-    if (!bucket.has(id)) {
-        bucket.set(id, { head: key.head, arity: key.arity, registrations: [] })
+    for (const key of [].concat(keyOfUri(registration.uri, library, conversions))) {
+        const bucket = key.arity === null ? engineUnkeyed : engineKeys
+        const id = key.arity === null ? key.head : `${key.head}@${key.arity}`
+        if (!bucket.has(id)) {
+            bucket.set(id, { head: key.head, arity: key.arity, registrations: [] })
+        }
+        bucket.get(id).registrations.push(registration)
     }
-    bucket.get(id).registrations.push(registration)
 }
 
 const rows = {

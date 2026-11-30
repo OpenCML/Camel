@@ -1,0 +1,33 @@
+/**
+ * A function with data parameters -- an integer array and an integer -- beside the weight it is
+ * differentiated for, under the library against the engine. The gradient of a discrete parameter is
+ * the zero of its own type (`Tangent<int>` is `int`, design principles 9.9), so the pullback keeps a
+ * member in its place; the half of the cut that takes tangents takes no argument for it, and the
+ * transposition answers the zero without a port: an integer array's zero is `tensor:zeros_like` of the
+ * value the cut carried for it. The array was taken for a value the transposed function was handed, so
+ * the library's gradient could not be called at all (`cannot be called with argument types: <> (float)`).
+ */
+import { grad as engine_grad } from autodiff
+import { grad, vjp } from vjp
+import { sum } from tensor
+
+with <w: f64[...]>
+func weighted(labels: i64[...], shift: int) => float {
+    let ids = int(labels)
+    let data = float(ids) + float(shift)
+    return float(sum(data * w * w))
+}
+
+func pick(xs: float[], idx: int[]) => float {
+    return xs[idx[0]] * xs[0]
+}
+
+func main() sync {
+    let labels = [[0, 1, 2]] as int[1, 3]
+    let w = [[1.0, 2.0, 3.0]] as float[1, 3]
+    let e = engine_grad(weighted)<w>(labels, 2)
+    let l = grad(weighted)<w>(labels, 2)
+    println(`data_parameter engine={} library={} all_same={}`->format<e, l, e == l>)
+    let (value, pullback) = vjp(pick)([3.0, 2.0], [1, 0])
+    println(`pullback value={} cotangents={}`->format<value, pullback(1.0)>)
+}

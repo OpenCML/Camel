@@ -8,10 +8,8 @@
  *
  * `^` at a constant exponent is differentiated twice -- the engine`s `grad(f)` and the library`s
  * `vjp(f)` of the same function -- and the two numbers are compared. `softmax` is compared the
- * same way in `softmax_gradient_open_shape.cml`. `layer_norm` is printed by the engine's leg only:
- * `jvp_layer_norm` writes a *call* (`layer_norm_grad(x, layer_norm_neutral(gamma, 1.0), dx, 0)`) into
- * its linear half, and a call with no transpose of its own stops the walk. The engine`s number is
- * printed so the law`s target is on the record.
+ * same way in `softmax_gradient_open_shape.cml`. `layer_norm` is printed by the engine's leg
+ * only here, and read against the library and a central difference in `library_layer_norm_both_legs.cml`.
  *
  * The numbers, derived by hand:
  *

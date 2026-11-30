@@ -476,10 +476,22 @@ export func fuse::<F>(f: F) => F! when is_function::<F>()
 /// `sum_to(ct * other, ax)` is one operand's cotangent at the extents that operand states), and the
 /// engine accumulates a tensor operand with it (`lib/tensor/ops/vjp.cpp#accumulateOperand`).
 /// @pure
-/// @example sum_to([[1.0, 2.0], [3.0, 4.0]] as float[2, 2], [2])    // [3.0, 7.0]
+/// @example sum_to([[1.0, 2.0], [3.0, 4.0]] as float[2, 2], [2])    // [4.0, 6.0]
 /// @example sum_to([[1.0, 2.0], [3.0, 4.0]] as float[2, 2], [])    // 10.0
 /// @example sum_to([1.0, 2.0, 3.0] as float[], [3])    // [1.0, 2.0, 3.0]
 export func sum_to::<T>(t: T[...], at: int[]) => T[...] when is_float::<T>()
+
+/// `sum_to`, with the extents of the operand stated beside the target:
+/// `sum_to_stated(t, at, extents)` is `sum_to(t, at)`, and `extents` is the shape of `t`.
+///
+/// The value is that reduction. A reduction forgets the lengths of the axes it added up, so its adjoint
+/// -- the spread back -- needs them from a known operand; `rulesets.transpose`'s `sum_to_stated_t` reads
+/// `extents` for that and nothing of `t`.
+/// @pure
+/// @fails fault `RuntimeError` when `extents` disagrees with the tensor's shape, or `at` is not a
+/// suffix of it
+/// @example sum_to_stated([[1.0, 2.0], [3.0, 4.0]] as float[2, 2], [2], [2, 2])    // [4.0, 6.0]
+export func sum_to_stated::<T>(t: T[...], at: int[], extents: int[]) => T[...] when is_float::<T>()
 
 /// `t` spread out to the shape `like` states: the **other** direction of the same adjoint, and the
 /// operator that owns it.

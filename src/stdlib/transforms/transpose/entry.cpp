@@ -85,7 +85,7 @@ TransposeGraph buildTransposeGraph(
             // so), or a capture of the body's own (a value nobody can pass).
             TransposeRefusal refusal;
             refusal.graph = function->name();
-            const std::vector<size_t> &values = state.calleeNeeds[function];
+            const std::vector<size_t> &values = state.calleeNeeds[{function, {}}];
             // The parameters past the first one whose value the body reads: each is a port of the
             // member too, and naming only the first would leave a reader with a count that does not
             // add up. Printed after the parameter the sentence names.

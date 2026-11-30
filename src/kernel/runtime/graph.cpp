@@ -29,6 +29,7 @@
 
 #include "camel/core/context/frame.h"
 #include "camel/core/mm.h"
+#include "camel/core/node_attrs.h"
 #include "camel/core/operator_table.h"
 #include "camel/core/rtdata/array.h"
 #include "camel/core/rtdata/collection.h"
@@ -3155,6 +3156,56 @@ const std::string &GCGraph::implKernelUri() const {
 }
 
 uint32_t GCGraph::declarationFacts() const { return debug_ ? debug_->declarationFacts : 0; }
+
+namespace {
+
+/// The graphs a declaration fact's value names, in the order its arguments were written: a graph
+/// reference is the graph's id as text (`attr::graphRef`), a tuple holds several. Whether the value
+/// names a function at all is what `named` answers.
+void graphsNamedBy(camel::core::attr::AttrValueId id, std::vector<GraphId> &graphs, bool &named) {
+    const camel::core::attr::Value value = camel::core::attr::value(id);
+    if (value.kind == camel::core::attr::ValueKind::Graph) {
+        named = true;
+        try {
+            graphs.push_back(static_cast<GraphId>(std::stoul(value.text)));
+        } catch (const std::exception &) {
+        }
+    } else if (value.kind == camel::core::attr::ValueKind::Tuple) {
+        for (const camel::core::attr::AttrValueId item : value.items) {
+            graphsNamedBy(item, graphs, named);
+        }
+    }
+}
+
+} // namespace
+
+std::optional<GraphId> GCGraph::declaredRule(std::string_view tagName) const {
+    std::optional<GraphId> found;
+    for (const camel::core::attr::Attr &fact : camel::core::attr::entries(declarationFacts())) {
+        std::vector<GraphId> graphs;
+        bool named = false;
+        graphsNamedBy(fact.value, graphs, named);
+        if (!named) {
+            continue;
+        }
+        const std::string_view key = camel::core::attr::keyName(fact.key);
+        bool matches               = key == tagName;
+        if (!matches) {
+            if (const auto id = camel::core::tag::find(std::string(key))) {
+                const camel::core::tag::Decl *decl = camel::core::tag::get(*id);
+                matches                            = decl != nullptr && decl->ident == tagName;
+            }
+        }
+        if (!matches) {
+            continue;
+        }
+        if (found.has_value() || graphs.empty()) {
+            return std::nullopt;
+        }
+        found = graphs.front();
+    }
+    return found;
+}
 
 std::span<const camel::core::SymId> GCGraph::captureNames() const {
     return debug_ ? std::span<const camel::core::SymId>(debug_->captureNames)

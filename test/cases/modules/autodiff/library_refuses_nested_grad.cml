@@ -1,0 +1,15 @@
+/**
+ * The second derivative written as a nest of the transform, under the library: refused by name (the value the
+ * outer lift is asked to lift is a function the inner gradient computed at run time). The lift read a member of
+ * the inner call's answer at the lifted type and the graph stopped at its own edge check.
+ */
+import { grad } from vjp
+
+with <x: float>
+func cube() => float {
+    return x * x * x
+}
+
+func main() sync {
+    println(grad(grad(cube))<2.0>())
+}

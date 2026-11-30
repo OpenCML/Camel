@@ -1,0 +1,55 @@
+/**
+ * A struct parameter read both as a whole and member by member, through the engine, the library and
+ * a central difference. `inner` reads the members `a` and `b` of the struct it is handed; `outer`
+ * hands the whole struct to `inner` and also reads `b` itself, so the cotangent of the struct is the
+ * sum of what the call sent back (both members) and what the member read sent back (`b` only). The
+ * members are arrays of open rank, whose zero has no shape to be written at: the member the read did
+ * not reach is taken from the whole the call sent back, and only `b` is summed.
+ *
+ * The loss weighs the members unevenly (`b` three times, `a` squared), and the members have
+ * different lengths (2 and 3), so a cotangent that lands on the wrong member, or a member counted
+ * twice, is a different number.
+ */
+import { grad as engine_grad } from autodiff
+import { sum } from tensor
+import { grad } from vjp
+
+type Pair = {
+    a: float[...],
+    b: float[...]
+}
+
+with <m: Pair>
+func inner() => float {
+    return sum(m.a * m.a) + sum(m.b)
+}
+
+with <m: Pair>
+func outer() => float {
+    return sum(m.b * m.b * 3.0) + inner<m>()
+}
+
+func plain(m: Pair) => float {
+    return sum(m.b * m.b * 3.0) + sum(m.a * m.a) + sum(m.b)
+}
+
+func near(a: float, b: float, tol: float) => bool {
+    let d = a - b
+    return d * d < tol * tol
+}
+
+func main() sync {
+    let p = { a: [1.0, 2.0] as float[2], b: [0.5, -1.0, 2.0] as float[3] }
+    let library = grad(outer)<p>()
+    let engine = engine_grad(outer)<p>()
+    println(`struct library={}`->format<library>)
+    let h = 0.000001
+    let da = [1.0, -0.5] as float[2]
+    let db = [0.25, 2.0, -1.5] as float[3]
+    let up = { a: p.a + da * h, b: p.b + db * h }
+    let down = { a: p.a - da * h, b: p.b - db * h }
+    let fd = (plain(up) - plain(down)) / (2.0 * h)
+    let along = sum(library.a * da) + sum(library.b * db)
+    let same = sum(library.a * library.a) == sum(engine.a * engine.a) && sum(library.b * library.b) == sum(engine.b * engine.b)
+    println(`struct_both_legs all_same={}`->format<same && near(along, fd, 0.00001)>)
+}
