@@ -35,7 +35,7 @@ import { erfc as math_erfc, erf as math_erf, exp as math_exp, log as math_log, m
 // a law's left side spells the operator (`nn/signatures/nn.cml`), and a family cannot read
 // another module's private function.
 import { avg_pool2d, conv2d, embedding, max_pool2d, max_pool2d_grad } from nn
-import { abs, add_stated, concat, concat_stated, div_stated, erf, erfc, exp, full, gelu, layer_norm, layer_norm_grad, linear, log, log_softmax, matmul, matmul_stated, max, max_axis_stated, maximum, mean, mean_axis_stated, mean_stated, min, min_axis_stated, minimum, mul_stated, one_hot, ones_like, permute, pick_at, relu, reshape, reshape_stated, rsqrt, shape, sigmoid, softmax, sqrt, subtract_stated, sum, sum_axis_stated, sum_stated, sum_to, take, take_stated, tanh, transpose, where, zeros_like } from tensor
+import { abs, add_stated, concat, concat_stated, div_stated, erf, erfc, exp, full, gelu, layer_norm, layer_norm_grad, linear, log, log_softmax, matmul, matmul_stated, max, max_axis_stated, maximum, mean, mean_axis_stated, mean_stated, min, min_axis_stated, minimum, mul_stated, one_hot, ones_like, permute, pick_at, relu, reshape, reshape_stated, rsqrt, shape, sigmoid, softmax, sqrt, subtract_stated, sum, sum_axis_stated, sum_stated, sum_to, sum_to_stated, take, take_stated, tanh, transpose, where, zeros_like } from tensor
 import { is_array, is_float, is_integer, is_same, is_string, Tangent } from types
 import { shape as array_shape } from array
 
@@ -528,10 +528,22 @@ export rule jvp_take::<T>(t: T[...], indices: int[]) { take(t, indices) => func 
 // tangent, with the extents handed over unchanged.
 //
 // The engine's table answers it too (`lib/tensor/ops/gradient_ops.cpp#sumToVjp`), so the key is one
-// both halves must have; the reverse half is `rulesets/transpose.cml#sum_to_t`, and its answer is
-// the operator this one's forward rule runs backwards.
+// both halves must have; the reverse half is `rulesets/transpose.cml#sum_to_stated_t`, and its
+// answer is the spread this one's forward rule runs backwards.
+//
+// The tangent's reduction is `sum_to_stated`: it states the extents of `t` beside the target, because
+// the spread back has to know how long the axes it added up were and a tangent states no extents.
+
+/// `d(sum_to(t, at)) = sum_to_stated(dt, at, shape(t))`: the reduction of the tangent, with the extents
+/// of `t` stated for the law that transposes it.
 export rule jvp_sum_to::<T>(t: T[...], at: int[]) when is_float::<T>() { sum_to(t, at) => func (dt: T[...]) {
-    sum_to(dt, at)
+    sum_to_stated(dt, at, shape(t))
+} }
+
+/// `d(sum_to_stated(t, at, extents)) = sum_to_stated(dt, at, extents)`: the stated reduction is linear in
+/// `t`, and the words it states are the call's.
+export rule jvp_sum_to_stated::<T>(t: T[...], at: int[], extents: int[]) when is_float::<T>() { sum_to_stated(t, at, extents) => func (dt: T[...]) {
+    sum_to_stated(dt, at, extents)
 } }
 
 // ---- the forward rule of the array subtraction ----

@@ -45,14 +45,14 @@ timeout_ms = 30000
 
 [[tests]]
 name = "autodiff.sum_to_reverse_laws"
-desc = "`sum_to` -- the tensor module's own reduction, exported, and the operator every broadcast product's cotangent is written with -- through both legs. It was the one row of the parity check's `engine-only` column whose exemption said \"tensor module internal\" and did not hold: a program can write it. The forward rule is the reduction applied to the tangent and the reverse is `broadcast_like(ct, t)`, the spread that undoes it, which is the engine's `sumToVjp` read backwards; both are walked, because the forward law puts `sum_to` on the tangent. `sum_to engine_is_ones=true` is the reading: the engine's gradient of the reduced loss is `[[1, 1], [1, 1]]`, every position feeding the loss once. The library's leg is marked `filed-not-walked` for the reason the block at the top of this plan records: `sum_to_t` reads its operand, and a transposed map is handed the cotangent alone."
+desc = "`sum_to` -- the tensor module's own reduction, exported, and the operator every broadcast product's cotangent is written with -- through the engine, the library and a central difference, on a 2 x 2 input with a squared (non-uniform) seed. The forward rule writes the tangent's reduction as `sum_to_stated`, which states the extents of the operand beside the target, and `sum_to_stated_t` spreads the cotangent over them and reads nothing of the operand a transposed half is not handed; the reverse used to be refused with `the body reads the value of the parameter`. `sum_to engine_is_expected=true fd_agrees=true` is the reading: both gradients are `[[8, 12], [8, 12]]` and the library's dot product with a direction that weighs every position differently equals the central difference."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/library_reverse_sum_to.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
-expect_stdout_contains = ["sum_to engine=", "sum_to engine_is_ones=true"]
+expect_stdout_contains = ["sum_to engine=[[8.0, 12.0], [8.0, 12.0]] library=[[8.0, 12.0], [8.0, 12.0]]", "sum_to engine_is_expected=true fd_agrees=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 [[tests]]

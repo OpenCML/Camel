@@ -67,6 +67,16 @@ slot_t sumToKernel(ArgsView &, ArgsView &norm, context::Context &) {
     });
 }
 
+/// `sum_to_stated(t, at, extents)`: `sum_to(t, at)` with the extents of `t` stated beside the target.
+/// A reduction forgets how long the axes it added up were, and its adjoint spreads the cotangent back
+/// over them, so the reverse law reads `extents` instead of `t` (`rulesets.transpose`'s
+/// `sum_to_stated_t`). The list is checked against the tensor, so a spread over extents nobody
+/// verified is a fault and not a gradient of the wrong shape.
+slot_t sumToStatedKernel(ArgsView &with, ArgsView &norm, context::Context &ctx) {
+    checkStatedExtents(tensorArg(norm, 0), intListArg(norm, 2, "sum_to_stated"), 0, "sum_to_stated");
+    return sumToKernel(with, norm, ctx);
+}
+
 slot_t broadcastLikeKernel(ArgsView &, ArgsView &norm, context::Context &) {
     return runKernel("broadcast_like", [&] {
         const Array *like = likeArg(norm, 1);
@@ -314,6 +324,16 @@ void sumToVjp(VjpBuilder &b, const VjpCall &call) {
     }
 }
 
+/// sum_to_stated(t, at, extents) is sum_to and its gradient is the same spread to `t`'s shape.
+void sumToStatedVjp(VjpBuilder &b, const VjpCall &call) {
+    requireVjpInputs(call, 3, 3);
+    if (auto dy = b.gradientOf(call.output)) {
+        b.accumulateGradient(
+            call.inputs[0],
+            addTensorOperFor(b, call.inputs[0], "tensor:broadcast_like", {*dy, call.inputs[0]}));
+    }
+}
+
 /// broadcast_like(g, like) spreads g; its gradient sums back to g's shape (a number for a number).
 void broadcastLikeVjp(VjpBuilder &b, const VjpCall &call) {
     requireVjpInputs(call, 2, 2);
@@ -450,6 +470,11 @@ std::vector<OpDef> gradientOps() {
         sumToInfer,
         &sumToKernel));
     defs.push_back(internal(
+        "sum_to_stated",
+        {{"t", ParamKind::Tensor}, {"at", ParamKind::IntArray}, {"extents", ParamKind::IntArray}},
+        sumToInfer,
+        &sumToStatedKernel));
+    defs.push_back(internal(
         "broadcast_like",
         {{"g", ParamKind::TensorOrScalar}, {"like", ParamKind::Tensor}},
         gradientLikeTyped(1),
@@ -515,6 +540,7 @@ std::vector<OpDef> gradientOps() {
         permuteInverseInfer,
         &permuteInverseKernel));
     setVjp(defs, "sum_to", &sumToVjp);
+    setVjp(defs, "sum_to_stated", &sumToStatedVjp);
     setVjp(defs, "broadcast_like", &broadcastLikeVjp);
     setVjp(defs, "expand_axis", &expandAxisVjp);
     setVjp(defs, "cast_like", &castLikeVjp);

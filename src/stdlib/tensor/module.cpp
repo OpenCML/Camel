@@ -99,6 +99,7 @@ constexpr std::string_view kDeclaredOperators[] = {
     "save_npy",       "set_num_threads",
     "shape",          "sum_axis_stated",
     "sum_stated",     "sum_to",
+    "sum_to_stated",
     "take_stated",    "show",
     "reshape_stated", "concat_stated",
     "add_stated",     "subtract_stated",
