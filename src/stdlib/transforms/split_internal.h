@@ -254,6 +254,9 @@ struct BranchPlan {
     Type *tangentType  = nullptr;
     Type *residualType = nullptr;
     BranchShape shape  = BranchShape::Pair;
+    /// The branch of a graph that is not lifted (copied whole, arms and all): an arm that yields a
+    /// constant yields it as the source wrote it.
+    bool plain = false;
     /// The region the branch stands in (the function's body, or a loop's round).
     uint32_t home = 0;
     /// The tangent ports of the enclosing loop the arms' tangent side reads.
@@ -1095,7 +1098,7 @@ struct Half {
                 node->dataType(),
                 0,
                 draft.allocateRuntimeSlot(node->dataType()),
-                0,
+                rt::funcWriteMaskOf(*source, ref),
                 source->callTangentArgsOf(ref));
             placeCallArguments(made, ref, inputs);
             draft.addDependency(callee);

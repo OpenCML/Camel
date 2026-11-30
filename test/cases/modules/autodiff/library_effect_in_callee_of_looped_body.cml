@@ -1,0 +1,24 @@
+/**
+ * A call to a function that writes a module variable, in the body of a function that also holds a loop,
+ * differentiated under the library. The call answers a pair (value, the variable's new state) and the
+ * graph the lift builds reads it as a plain `int`: the pass stops with an internal error naming the
+ * graph, not with a diagnostic about the program.
+ */
+import { with_grad } from vjp
+
+var writes: int = 0
+
+func note(tag: int) => int sync {
+    writes = writes + 1
+    return tag
+}
+
+with <w: float>
+func looped(x: float) => float sync {
+    let t = note(1)
+    return loop s = x for i in [1.0, 2.0] do s * w + i
+}
+
+func main() sync {
+    println(with_grad(looped)<0.9>(1.0))
+}

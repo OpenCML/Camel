@@ -1,0 +1,56 @@
+/**
+ * A statement of a differentiated function runs once in the forward pass under the library
+ * (`modules/autodiff/library_effect_runs_once.cml`), and the engine does the same. When the function
+ * also holds a loop, or calls a function that is lifted as a loop, the statements are carried with the
+ * loop and the call they were written before: the module variable is written and the print is made.
+ * Three bodies, each with one write and one print: no loop, a `loop ... for`, a recursion lifted as a
+ * loop. One write for every one, under the library and under the engine.
+ */
+import { with_grad } from vjp
+import { with_grad as engine_with_grad } from autodiff
+
+var writes: int = 0
+
+with <w: float>
+func no_loop(x: float) => float sync {
+    writes = writes + 1
+    println('no_loop body')
+    return w * x
+}
+
+with <w: float>
+func counted(x: float) => float sync {
+    writes = writes + 1
+    println('loop body')
+    return loop s = x for i in [1.0, 2.0] do s * w + i
+}
+
+with <w: float>
+func rounds(i: int, x: float) => float {
+    return if i >= 3 then x else rounds<w>(i + 1, x * w + 0.5)
+}
+
+with <w: float>
+func recursed(x: float) => float sync {
+    writes = writes + 1
+    println('recursion body')
+    return rounds<w>(0, x)
+}
+
+func main() sync {
+    let a = with_grad(no_loop)<0.9>(1.0)
+    let w1 = writes
+    let b = with_grad(counted)<0.9>(1.0)
+    let w2 = writes
+    let c = with_grad(recursed)<0.9>(1.0)
+    let w3 = writes
+    println(`effect_dropped no_loop={} loop={} recursion={}`->format<w1, w2 - w1, w3 - w2>)
+    let d = engine_with_grad(no_loop)<0.9>(1.0)
+    let e1 = writes
+    let e = engine_with_grad(counted)<0.9>(1.0)
+    let e2 = writes
+    let f = engine_with_grad(recursed)<0.9>(1.0)
+    let e3 = writes
+    println(`effect_engine no_loop={} loop={} recursion={}`->format<e1 - w3, e2 - e1, e3 - e2>)
+    println(`effect_values agree={}`->format<a == d && b == e && c == f>)
+}

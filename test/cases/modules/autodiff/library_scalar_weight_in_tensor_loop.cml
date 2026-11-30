@@ -1,0 +1,35 @@
+/**
+ * A scalar weight that scales a tensor state in a loop: `w - w * lr` for three rounds, `sum` of the
+ * result, so `d/d lr = -3 (1 - lr)^2 (1 + 2) = -7.29` at lr = 0.1 and w = [1, 2]. The gradient is read
+ * under the library, under the engine and by a central difference. The weight's cotangent is the sum of
+ * per-element contributions, and the reverse loop's accumulator for a scalar weight of a tensor body is
+ * reduced to the weight's own shape: it was once the tensor itself, read as a number (a denormal that
+ * changed from run to run). A rank-1 weight of one element (`lr: f64[...]`) and the same expression
+ * without a loop are the references that always agreed.
+ */
+import { with_grad } from vjp
+import { with_grad as engine_with_grad } from autodiff
+import { sum } from tensor
+
+with <lr: float>
+func scalar_in_loop(w0: f64[...], n: int) => float {
+    let w = loop w = w0 for i in range(0, n, 1) do w - w * f64(lr)
+    return float(sum(w))
+}
+
+with <lr: f64[...]>
+func tensor_in_loop(w0: f64[...], n: int) => float {
+    let w = loop w = w0 for i in range(0, n, 1) do w - w * lr
+    return float(sum(w))
+}
+
+func main() sync {
+    let w0 = [1.0, 2.0] as f64[]
+    let h = 0.000001
+    let library = with_grad(scalar_in_loop)<0.1>(w0, 3)
+    let engine = engine_with_grad(scalar_in_loop)<0.1>(w0, 3)
+    let fd = (scalar_in_loop<0.1 + h>(w0, 3) - scalar_in_loop<0.1 - h>(w0, 3)) / (2.0 * h)
+    let gap = if fd > library.1 then fd - library.1 else library.1 - fd
+    println('scalar weight  library', library, 'engine', engine, 'fd_agrees', gap <= 0.00001)
+    println('rank-1 weight  library', with_grad(tensor_in_loop)<[0.1] as f64[]>(w0, 3), 'engine', engine_with_grad(tensor_in_loop)<[0.1] as f64[]>(w0, 3))
+}
