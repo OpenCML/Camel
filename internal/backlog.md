@@ -3475,3 +3475,8 @@ egionToGraph 全无），而 EACH 条件/体是当前图的 inline 区域。四�
 - **D-1129-057（`graph_space_grad` 3 ms/版本花在哪）⇒ 转测量线**：与 E8 `heldGraph`、`gc_soak` 档位一次窗口排完，出 `P1`（`phases` 的 `mean after the first`）与分档表；不在车道里等。
 - **D-1129-062（RQ1 计时口径）⇒ done**：口径已定稿（in-process `--time-phases` 的 `wall_ns`，前端/各遍/启动分列，不用进程墙钟）；产出面是 W1 的 RQ1 Camel 列，等测量线出初步版。
 - **D-1129-063（C2 的 `time::timed` + `bench` 改名）⇒ doing，缩到两条**：`time::timed` **已合入尖**（`7c756dc530`，`src/stdlib/perf.cml`）；剩 "经同一 `invoke` 入口" 与 **`bench::timeit`**（尖上无此名）⇒ 前者等 `lane/c2-pass-call` 落地、后者未开工。
+
+## 2026-11-30 13:20 痕迹清理读数与一条隐性契约
+
+- **`check-process-traces` 261 → 26**（`lane-misc` 的 `lane/traces-prose@e0e3d292fd`）：231 行分三类清掉——**197 行计划散文**（`test/plans/**` 79 个文件）、**23 行交接引用**（删路径、句子改讲事实）、1 行 `graph.h` 的 `the each-node cut`；剩 **26 行 = 18 行工具自身读写路径**（`red-table*.mjs`、`check-doc-links.mjs`、`camel-for-ai.mjs`、`gates.mjs`、`migrate-pack-dots.mjs`、`selection-*.mjs` 等）+ **8 行"规则该放行"**（哈希是路径/粘贴输出/日期是文件名/`--stage 4`/`baseline=…` 采样行）。检查器两处正则按 `D-1130-184` 收窄（`stage` 前 `(?<!-)`；`lane-` 要求 ≥2 段），四对新自测 8/8 过；`--stage 4` 与 `lane-load` 放行、`stage 2` 与 `lane-shape-ext` 仍拒。
+- **隐性契约（新，已发决策者）**：`test/cases/**/*.cml` 的**注释行数是断言面的一部分**——计划里有 `line/column` 断言（如 `SemanticDiag::TagShadowsPermission, line 7, column 1`）。合并两行注释会让每个诊断**上移一行**，本次在 20 个 `.cml` 上触发 4 条 FAIL（`shadows_permission`、`argument_tag`、`err.closure_capture_pure`、`fail.statement_after`），已按"词边界拆回两行、一字未改"修好并逐文件核"删/增行数相等"。**规矩**：删/并 `.cml` 注释必须同批核 `line=` 断言，或整批重录那几条期望。
