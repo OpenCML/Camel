@@ -1,0 +1,132 @@
+# The cross-language set for the RQ1 comparison.
+#
+# One entry per benchmark. Each entry names the algorithm, its size or round count, and the
+# implementations this repository carries, each with the file it is taken from, the revision of the
+# collection it was read at, and the licence that applies to it.
+#
+# `expected` is a value an official page states. It is never a number this repository computed and
+# then wrote down as if a page had stated it. The two collections differ in whether they state one:
+#
+#   * AWFY publishes a harness that prints timings; its benchmark objects verify their own results,
+#     but no page prints a check value. Every AWFY entry therefore says `expected = "none"` and
+#     compares the shape of the output and the exit status, not a number.
+#   * CLBG publishes one page per language implementation, and some pages print the program's own
+#     check value. Where a page states one it is written here with the page it came from.
+#
+# Every `file` below exists in this tree. A program that is not ported is not listed as if it were:
+# `storage` and `fannkuch-redux` are named in README.md with the reason they are not in the set.
+
+[collections.awfy]
+title = "Are We Fast Yet"
+repo = "https://github.com/smarr/are-we-fast-yet"
+revision = "23a67e76d396e0e28e877dbe3cff766f61b1b523"
+revision_note = "Preparations for version 1.2"
+licence = "per file: see benchmarks/LICENSE.md in the collection, which lists each benchmark's origin and licence"
+check_value_stated = false
+
+[collections.clbg]
+title = "The Computer Language Benchmarks Game"
+repo = "https://salsa.debian.org/benchmarksgame-team/benchmarksgame"
+site = "https://benchmarksgame-team.pages.debian.net/benchmarksgame/"
+revision = "40296663ed350d5fe4a6ab5e367bab61cb77c219"
+licence = "BSD-3-Clause (LICENSE.md in the collection); per-program sources keep their own copyright lines"
+check_value_stated = "per page: some pages state it, some carry the source only"
+
+# ---------------------------------------------------------------------------------------------------
+# AWFY: the worked examples the repository already carries under benchmarks/rq1/matrix and
+# benchmarks/rq1/<name>. The algorithm is the published one and the Camel file's header names the
+# published file it came from. No page states a check value, so `expected` is "none" for all four.
+
+[[benchmarks]]
+id = "awfy-queens"
+collection = "awfy"
+algorithm = "queens: place n queens on an n x n board so that none attacks another"
+size = "n = 9"
+check = "count"
+expected = "none"
+compare = "no page states a check value: the program's single line is read for shape and the exit status is compared"
+sources = [
+  { lang = "camel",  file = "benchmarks/rq1/matrix/a3_queens.cml", ported_from = "benchmarks/Python/queens.py", revision = "23a67e76d396e0e28e877dbe3cff766f61b1b523" },
+  { lang = "python", file = "benchmarks/Python/queens.py", revision = "23a67e76d396e0e28e877dbe3cff766f61b1b523" },
+  { lang = "node",   file = "benchmarks/JavaScript/queens.js", revision = "23a67e76d396e0e28e877dbe3cff766f61b1b523" },
+  { lang = "cpp",    file = "benchmarks/C++/src/queens.h", revision = "23a67e76d396e0e28e877dbe3cff766f61b1b523" },
+]
+
+[[benchmarks]]
+id = "awfy-permute"
+collection = "awfy"
+algorithm = "permute: the permutation generator, counting its own calls"
+size = "n = 9"
+check = "count"
+expected = "none"
+compare = "no page states a check value: the program's single line is read for shape and the exit status is compared"
+sources = [
+  { lang = "camel",  file = "benchmarks/rq1/matrix/a4_permute.cml", ported_from = "benchmarks/Python/permute.py", revision = "23a67e76d396e0e28e877dbe3cff766f61b1b523" },
+  { lang = "python", file = "benchmarks/Python/permute.py", revision = "23a67e76d396e0e28e877dbe3cff766f61b1b523" },
+  { lang = "node",   file = "benchmarks/JavaScript/permute.js", revision = "23a67e76d396e0e28e877dbe3cff766f61b1b523" },
+  { lang = "cpp",    file = "benchmarks/C++/src/permute.h", revision = "23a67e76d396e0e28e877dbe3cff766f61b1b523" },
+]
+
+[[benchmarks]]
+id = "awfy-sieve"
+collection = "awfy"
+algorithm = "sieve of Eratosthenes: how many of 2 .. 5000 stay flagged"
+size = "size = 5000, rounds = 1"
+check = "count"
+expected = "none"
+compare = "no page states a check value: the program's single line is read for shape and the exit status is compared"
+sources = [
+  { lang = "camel",  file = "benchmarks/rq1/matrix/b4_sieve.cml", ported_from = "benchmarks/Python/sieve.py", revision = "23a67e76d396e0e28e877dbe3cff766f61b1b523" },
+  { lang = "python", file = "benchmarks/Python/sieve.py", revision = "23a67e76d396e0e28e877dbe3cff766f61b1b523" },
+  { lang = "node",   file = "benchmarks/JavaScript/sieve.js", revision = "23a67e76d396e0e28e877dbe3cff766f61b1b523" },
+  { lang = "cpp",    file = "benchmarks/C++/src/sieve.h", revision = "23a67e76d396e0e28e877dbe3cff766f61b1b523" },
+]
+
+[[benchmarks]]
+id = "awfy-mandelbrot"
+collection = "awfy"
+algorithm = "mandelbrot: 50-step escape iteration over a 500 x 500 grid, xor of the packed rows"
+size = "size = 500"
+check = "count"
+expected = "none"
+compare = "no page states a check value: the program's single line is read for shape and the exit status is compared. The image the benchmark draws is checked separately, against benchmarks/rq1/mandelbrot/reference/*.pbm"
+sources = [
+  { lang = "camel",  file = "benchmarks/rq1/matrix/b1_mandelbrot.cml", ported_from = "benchmarks/Python/mandelbrot.py", revision = "23a67e76d396e0e28e877dbe3cff766f61b1b523" },
+  { lang = "python", file = "benchmarks/Python/mandelbrot.py", revision = "23a67e76d396e0e28e877dbe3cff766f61b1b523" },
+  { lang = "node",   file = "benchmarks/JavaScript/mandelbrot.js", revision = "23a67e76d396e0e28e877dbe3cff766f61b1b523" },
+  { lang = "cpp",    file = "benchmarks/C++/src/mandelbrot.h", revision = "23a67e76d396e0e28e877dbe3cff766f61b1b523" },
+]
+
+# ---------------------------------------------------------------------------------------------------
+# CLBG: the published programs print their own check value. The Camel files below are ports of the
+# pages named beside them, and the two pages that state the value have it written here.
+
+[[benchmarks]]
+id = "clbg-nbody"
+collection = "clbg"
+algorithm = "nbody: the Jovian planets, the total energy before the first step and after the last"
+size = "steps = 1000"
+check = "float"
+expected = -0.169075164
+expected_from = "public/program/nbody-python3-2.html, which states it"
+compare = "the number rounded to 9 decimals; the two energies are compared in order"
+sources = [
+  { lang = "camel",  file = "benchmarks/rq1/nbody/model.cml", ported_from = "public/program/nbody-python3-2.html", revision = "40296663ed350d5fe4a6ab5e367bab61cb77c219" },
+  { lang = "python", file = "public/program/nbody-python3-2.html", title = "n-body Python 3 #2", page_check = "-0.169075164", revision = "40296663ed350d5fe4a6ab5e367bab61cb77c219" },
+  { lang = "cpp",    file = "public/program/nbody-clang-2.html", title = "n-body C clang #2", page_check = "-0.169075164", revision = "40296663ed350d5fe4a6ab5e367bab61cb77c219" },
+]
+
+[[benchmarks]]
+id = "clbg-spectralnorm"
+collection = "clbg"
+algorithm = "spectral-norm: 10-step power iteration over a 5500 element vector"
+size = "n = 5500"
+check = "float"
+expected = 1.274224153
+expected_from = "public/program/spectralnorm-python3-4.html, which states it"
+compare = "the number rounded to 9 decimals; the label printed before it is not compared"
+sources = [
+  { lang = "camel",  file = "benchmarks/rq1/spectral-norm/model.cml", ported_from = "public/program/spectralnorm-python3-4.html", revision = "40296663ed350d5fe4a6ab5e367bab61cb77c219" },
+  { lang = "python", file = "public/program/spectralnorm-python3-4.html", title = "spectral-norm Python 3 #4", page_check = "1.274224153", revision = "40296663ed350d5fe4a6ab5e367bab61cb77c219" },
+  { lang = "cpp",    file = "public/program/spectralnorm-clang-1.html", title = "spectral-norm C clang", page_check = "1.274224153", revision = "40296663ed350d5fe4a6ab5e367bab61cb77c219" },
+]
