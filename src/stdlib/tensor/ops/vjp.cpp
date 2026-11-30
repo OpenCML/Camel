@@ -256,12 +256,44 @@ vjp_node_t floatGradientAtWidth(VjpBuilder &builder, vjp_node_t value, vjp_node_
     return gradient;
 }
 
+/// The element type a tensor type states, when it states one: the code `tensor:cast_like` would be
+/// copying a gradient to. Absence means the type does not say, and the cast is then written.
+std::optional<type::TypeCode> tensorElementCode(const type::Type *type) {
+    const auto facts = camel::tensor::tensorFactsOf(type);
+    return facts.dtype;
+}
+
+/// The sum of every element of `gradient`, declared at the element type that tensor states. It is
+/// the reduction a scalar operand's cotangent needs: `sum`'s arms are one element type each
+/// (`sum_f32` reads f32 with an f64 accumulator and answers f32, indexing.cpp), and the language's
+/// signature is `sum::<T>(t: T[...]) => T`, so the answer belongs to the operand's width. Declaring
+/// it float64 for an f32 cotangent asked for the f64 arm: the tensor widened, was summed at f64 and
+/// narrowed back, which is a round trip through a type the program never used.
+vjp_node_t sumAcrossWidth(VjpBuilder &builder, vjp_node_t gradient) {
+    const std::optional<type::TypeCode> code = tensorElementCode(builder.nodeType(gradient));
+    type::Type *answer =
+        code == type::TypeCode::Float32 ? type::Type::Float32() : type::Type::Float64();
+    const std::array<vjp_node_t, 1> inputs{gradient};
+    return builder.addOper(answer, "tensor:sum", inputs);
+}
+
 vjp_node_t tensorCastTo(VjpBuilder &builder, vjp_node_t value, vjp_node_t gradient) {
     type::Type *valueType = builder.nodeType(value);
     if (!statesTensorElementType(valueType)) {
         return gradient;
     }
     if (valueType->code() == type::TypeCode::Array) {
+        // A cast to the width the gradient already has is not written: `cast_like` copies the
+        // gradient at the element type of `value`, and when the two state one element type the
+        // node copies a tensor to the type it has. The gradient of a tensor operand comes back
+        // through `sum_to`, whose arms are one element type each (indexing.cpp), so the two widths
+        // agree in the ordinary case and the empty cast is what an f32 backward used to carry.
+        const std::optional<type::TypeCode> valueCode = tensorElementCode(valueType);
+        const std::optional<type::TypeCode> gradientCode =
+            tensorElementCode(builder.nodeType(gradient));
+        if (valueCode && gradientCode && *valueCode == *gradientCode) {
+            return gradient;
+        }
         const std::array<vjp_node_t, 2> inputs{gradient, value};
         return builder.addOper(valueType, "tensor:cast_like", inputs);
     }
@@ -280,13 +312,21 @@ void accumulateOperand(VjpBuilder &builder, vjp_node_t operand, vjp_node_t gradi
             shapeListType(builder, operand),
             "tensor:shape",
             std::span<const vjp_node_t>(&operand, 1));
+        // An operator may answer wider than the value its gradient is for: `tensor:sum` answers
+        // float64, and a value of type f32 keeps its gradient at its own width (the reduce
+        // gradient, gradient_ops.cpp). What is recorded on the value is at the value's width, so
+        // the narrowing happens here, on the way in, and not in `sum_to`: `sum_to` is an ordinary
+        // tensor operator and does not know whose gradient it is computing, so a cast inside it
+        // would be a second copy of the rule.
         builder.accumulateGradient(
             operand,
-            addTensorOperFor(builder, operand, "tensor:sum_to", {gradient, shape}));
+            tensorCastTo(
+                builder,
+                operand,
+                addTensorOperFor(builder, operand, "tensor:sum_to", {gradient, shape})));
     } else if (isFloatNode(builder, operand)) {
-        const vjp_node_t total = isTensorNode(builder, gradient)
-                                     ? addFloatOper(builder, "tensor:sum", {gradient})
-                                     : gradient;
+        const vjp_node_t total =
+            isTensorNode(builder, gradient) ? sumAcrossWidth(builder, gradient) : gradient;
         builder.accumulateGradient(operand, floatGradientAtWidth(builder, operand, total));
     }
 }

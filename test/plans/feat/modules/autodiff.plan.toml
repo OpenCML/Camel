@@ -170,6 +170,79 @@ assert(out.includes('control_flow_grad a=6.0 b=0.5 c=80.0 d=12.0 e=0.0 w=-10.0')
 timeout_ms = 10000
 
 [[tests]]
+name = "branch_arm.hands_the_parameter.runtime.nvm"
+desc = "A branch arm that hands a value from outside the arm out whole -- a parameter, in the main case and in three same-shape variants (scalar parameter, both arms a parameter, the else arm) -- carries that value's gradient: the derivative of handing a value out is the identity (9.9), not the zero the arm's pullback used to answer when none of the arm's own nodes read the value. (grad built at run time)"
+kind = "behavior"
+case = "../../../cases/modules/autodiff/branch_arm_hands_the_parameter_out.cml"
+args = ["${case}", "${run_nvm}"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+({ input, assert }) => {
+const out = input.normalized.stdout
+// 2w in each shape: [2.0, 4.0] for w = [1, 2], 4.0 for k = 2.0, [2.0, 4.0] for a = [1, 2],
+// [-2.0, 4.0] for w = [-1, 2].
+assert(out.includes('branch_arm main=[2.0, 4.0] scalar=4.0 both=[2.0, 4.0] else_arm=[-2.0, 4.0]'), `unexpected output: ${out}`)
+}
+"""
+timeout_ms = 10000
+
+[[tests]]
+name = "branch_arm.hands_the_parameter.macro.nvm"
+desc = "A branch arm that hands a value from outside the arm out whole -- a parameter, in the main case and in three same-shape variants (scalar parameter, both arms a parameter, the else arm) -- carries that value's gradient: the derivative of handing a value out is the identity (9.9), not the zero the arm's pullback used to answer when none of the arm's own nodes read the value. (grad built by std::macro)"
+kind = "behavior"
+case = "../../../cases/modules/autodiff/branch_arm_hands_the_parameter_out.cml"
+args = ["${case}", "std::macro", "${run_nvm}"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+({ input, assert }) => {
+const out = input.normalized.stdout
+assert(out.includes('branch_arm main=[2.0, 4.0] scalar=4.0 both=[2.0, 4.0] else_arm=[-2.0, 4.0]'), `unexpected output: ${out}`)
+}
+"""
+timeout_ms = 10000
+
+[[tests]]
+name = "top_level_uses_the_rule.runtime.nvm"
+desc = "A function carrying `#vjp(rule)` is differentiated by its rule wherever it is differentiated: the top-level `grad(f)` answers the same number as the call site `grad(use)` (9.9: the rule is the function's own derivative, and the top-level transform reads the function itself). The body would answer 2x = 4.0 at x = 2 and the rule 3 * dy = 3.0. (grad built at run time)"
+kind = "behavior"
+case = "../../../cases/modules/autodiff/top_level_uses_the_rule.cml"
+args = ["${case}", "${run_nvm}"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+({ input, assert }) => {
+const out = input.normalized.stdout
+// The rule `3 * dy`, at the position with no call above it: the same 3.0 the call site answers.
+assert(out.includes('top_level_rule top=3.0'), `the top-level grad must use the rule (3.0), not the body (4.0): ${out}`)
+assert(out.includes('top_level_rule call=3.0'), `the call site must keep answering the rule (3.0): ${out}`)
+// with_grad joins the value: the body's 4.0, the rule's 3.0, in one run.
+assert(out.includes('top_level_rule with_grad value=4.0 grad=3.0'), `the top-level with_grad must answer the value (4.0) and the rule (3.0): ${out}`)
+}
+"""
+timeout_ms = 10000
+
+[[tests]]
+name = "top_level_uses_the_rule.macro.nvm"
+desc = "A function carrying `#vjp(rule)` is differentiated by its rule wherever it is differentiated: the top-level `grad(f)` answers the same number as the call site `grad(use)` (9.9: the rule is the function's own derivative, and the top-level transform reads the function itself). The body would answer 2x = 4.0 at x = 2 and the rule 3 * dy = 3.0. (grad built by std::macro)"
+kind = "behavior"
+case = "../../../cases/modules/autodiff/top_level_uses_the_rule.cml"
+args = ["${case}", "std::macro", "${run_nvm}"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+({ input, assert }) => {
+const out = input.normalized.stdout
+assert(out.includes('top_level_rule top=3.0'), `the top-level grad must use the rule (3.0), not the body (4.0): ${out}`)
+assert(out.includes('top_level_rule call=3.0'), `the call site must keep answering the rule (3.0): ${out}`)
+// with_grad joins the value: the body's 4.0, the rule's 3.0, in one run.
+assert(out.includes('top_level_rule with_grad value=4.0 grad=3.0'), `the top-level with_grad must answer the value (4.0) and the rule (3.0): ${out}`)
+}
+"""
+timeout_ms = 10000
+
+[[tests]]
 name = "tensor_grad_check.macro.nvm"
 desc = "Checks every tensor derivative rule against finite differences."
 kind = "behavior"
