@@ -1000,13 +1000,22 @@ bool liftGraph(
             refusal.refusedWhy       = std::format(
                 "`{}` calls itself {} times in one call, so its derivative is a tree of as many "
                 "calls and has no loop form to walk: a tree recursion is not differentiated",
-                function.name(),
+                std::string(function.name()).substr(0, std::string(function.name()).find("__first_with_as_param")),
                 selfCalls);
             os << "REINTERP jvp function=" << name
                << " skip=" << refusalCauseName(RefusalCause::Callee) << '\n';
             noteRefusal(RefusalReading("jvp", name, RefusalCause::Callee));
             return false;
         }
+    }
+    // A branch holds no call to a helper function: the arithmetic of the helper stands in the arm, as
+    // the same arithmetic written there would (`inlinedHelpersOf`).
+    if (TailLoop inlined = inlinedHelpersOf(state.context, state.program, function);
+        inlined.graph != nullptr) {
+        os << "REINTERP jvp function=" << name << " helpers=inlined\n";
+        const camel::runtime::GCGraph &body = *inlined.graph;
+        state.loopForms.push_back(std::move(inlined.program));
+        return liftGraph(state, body, name, source, member, os, refusal, movingWith);
     }
     const camel::core::context::context_ptr_t &context = state.context;
     const camel::runtime::Program *program             = state.program;

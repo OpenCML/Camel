@@ -261,6 +261,31 @@ slot_t firstWithAsParamKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
                 "transforms: first_with_as_param found a signature with a `with` parameter but a "
                 "graph with no `with` port to move");
         }
+        // A call of the function by itself hands its `with` values on, and in the copy the first of them
+        // is the first ordinary argument: the call names the copy, so a recursion stays a recursion
+        // of the function the transform answers (and a tail recursion is still one).
+        for (const rt::gc_node_ref_t node : cloned.clonedNodes) {
+            const rt::DraftNodeHeader *header = draft.header(node);
+            if (header == nullptr || header->kind != rt::GCNodeKind::Func ||
+                draft.calleeIdOf(node) != source->id()) {
+                continue;
+            }
+            const std::vector<rt::gc_node_ref_t> withArgs(
+                draft.withInputsOf(node).begin(),
+                draft.withInputsOf(node).end());
+            const std::vector<rt::gc_node_ref_t> normArgs(
+                draft.normInputsOf(node).begin(),
+                draft.normInputsOf(node).end());
+            if (withArgs.size() != cloned.withPorts.size() || withArgs.empty()) {
+                continue;
+            }
+            std::vector<rt::gc_node_ref_t> norm{withArgs.front()};
+            norm.insert(norm.end(), normArgs.begin(), normArgs.end());
+            const std::vector<rt::gc_node_ref_t> with(withArgs.begin() + 1, withArgs.end());
+            draft.setNormInputs(node, norm);
+            draft.setWithInputs(node, with);
+            draft.setCalleeGraph(node, made);
+        }
         draft.appendNormPort(cloned.withPorts.front());
         for (size_t i = 1; i < cloned.withPorts.size(); ++i) {
             draft.appendWithPort(cloned.withPorts[i]);

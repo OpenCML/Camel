@@ -544,6 +544,91 @@ struct Half {
         seen[ref]   = 1;
     }
 
+    /// Whether a call of a plain function of the program is copied as the body of that function
+    /// (a loop built from a recursion carries its step, and a step that calls a helper has the
+    /// helper's arithmetic inline, as the same arithmetic written there would).
+    bool inlineCallees = false;
+    int inlineDepth    = 0;
+    /// How many calls this half copied as the body of their callee, counting the ones inside.
+    size_t inlined = 0;
+
+    /// The call at `ref` copied as the body of its callee: the callee's ports are the call's copied
+    /// arguments, and the answer is the copy of the callee's value. False, with nothing recorded, when the
+    /// callee is not a plain function of ordinary parameters that runs no statement (the call is then
+    /// copied as the call it is).
+    bool inlineCall(gc_node_ref_t ref, const std::vector<gc_node_ref_t> &inputs) {
+        const rt::GCGraph *callee = calleeOf(ref);
+        if (!inlineCallees || callee == nullptr || callee == source || inlineDepth >= 8 ||
+            program == nullptr || callee->funcType() == nullptr) {
+            return false;
+        }
+        const std::span<const gc_node_ref_t> ports = callee->normPorts();
+        if (ports.size() != source->normInputsOf(ref).size() || !callee->withPorts().empty() ||
+            !callee->closureNodes().empty() || inputs.size() != ports.size()) {
+            return false;
+        }
+        for (gc_node_ref_t node = 0; node < callee->nodeCount(); ++node) {
+            if (callee->node(node) != nullptr && waitsOnAStatement(*callee, node)) {
+                return false;
+            }
+        }
+        // A recursive helper is a call to keep: copying its body would only move the call inside.
+        // A helper that reaches the function being copied, or itself, through any chain of calls is
+        // one.
+        const GraphId calleeId = source->calleeIdOf(ref);
+        {
+            std::vector<const rt::GCGraph *> pending{callee};
+            std::unordered_set<const rt::GCGraph *> reached;
+            while (!pending.empty()) {
+                const rt::GCGraph *graph = pending.back();
+                pending.pop_back();
+                if (!reached.insert(graph).second) {
+                    continue;
+                }
+                for (gc_node_ref_t node = 0; node < graph->nodeCount(); ++node) {
+                    const rt::GCNode *face = graph->node(node);
+                    if (face == nullptr) {
+                        continue;
+                    }
+                    if (graph == callee && face->kind == rt::GCNodeKind::Loop) {
+                        return false;
+                    }
+                    if (face->kind != rt::GCNodeKind::Func) {
+                        continue;
+                    }
+                    const GraphId next = graph->calleeIdOf(node);
+                    if (!rt::isValid(next)) {
+                        continue;
+                    }
+                    if (next == calleeId || next == source->id()) {
+                        return false;
+                    }
+                    if (const rt::GCGraph *nextGraph = program->graph(next); nextGraph != nullptr) {
+                        pending.push_back(nextGraph);
+                    }
+                }
+            }
+        }
+        const gc_node_ref_t exit = valueBehindGates(*callee, callee->exitNodeRef());
+        if (exit >= callee->nodeCount()) {
+            return false;
+        }
+        Half child(draft, callee, program, false);
+        child.inlineCallees = true;
+        child.inlineDepth   = inlineDepth + 1;
+        child.branchHook    = plainBranchHook(draft, child, callee, program);
+        for (size_t i = 0; i < ports.size(); ++i) {
+            child.seed(ports[i], inputs[i]);
+        }
+        SplitGraph attempt;
+        if (!child.copyHalf(exit, attempt) || child.copyOf[exit] == rt::kInvalidNodeRef) {
+            return false;
+        }
+        copyOf[ref] = child.copyOf[exit];
+        inlined += child.inlined + 1;
+        return true;
+    }
+
     /// The copy of a source constant, or `kInvalidNodeRef` when `ref` is not a constant or the slot
     /// of one is not readable. A constant has no producer on either side of the cut, so a half that
     /// reads one writes the value the source holds rather than taking it from the tuple (vmap's
@@ -1028,6 +1113,9 @@ struct Half {
                     ref,
                     "a call to a named function",
                     "the node names no callee graph, so there is no function to call");
+            }
+            if (inlineCallees && source->withInputsOf(ref).empty() && inlineCall(ref, inputs)) {
+                return true;
             }
             if (answersAPairAt(*source, program, ref) && !tangent) {
                 // The callee answers the pair (value, tangent) by its content (`answersAPair`), so
