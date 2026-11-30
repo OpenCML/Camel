@@ -129,7 +129,8 @@ std::string entryNumberText(camel::core::type::TypeCode code) {
     }
 }
 
-/// The graph of a function constant (`Function(graph=main, ...)`) in a DATA node of `graph`.
+/// The graph of a function constant in a DATA node of `graph`: a function value's text is its
+/// signature (it names no node), so the graph is read from the value, never from the text.
 GCGraph *functionConstant(const GCGraph *graph, gc_node_ref_t ref) {
     const auto *node = graph->node(ref);
     if (node == nullptr || node->kind != GCNodeKind::Data || node->dataType() == nullptr ||

@@ -198,7 +198,10 @@ inline void appendText(std::string &out, const Error &e) {
     out += " }";
 }
 
-/// A function value as the runtime writes it: `Function(graph=f, tupleSlots=0)`.
+/// A function value as the runtime writes it: its signature, which the emitter bakes into
+/// `Fn::text` -- the same text the interpreter writes for the value (`printScalar`,
+/// `rtdata/print.cpp`). The identity text `Function(graph=..., tupleSlots=...)` names the node in
+/// the graph view, and what a generated program prints is the value, not the node.
 template <typename S> void appendText(std::string &out, const Fn<S> &f) { out += f.text(); }
 
 /// `string(x)` (:op/itos, :op/ltos, :op/ftos, :op/dtos, :op/atos): the text of `x`.
