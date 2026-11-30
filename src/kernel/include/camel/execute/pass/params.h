@@ -184,6 +184,26 @@ void registerModulePass(const std::string &operatorUri, PassDescriptor descripto
 /// operator table.
 std::shared_ptr<const PassDescriptor> passKernelOf(camel::core::OperId pass);
 
+/// The lookup a pass's kernel is resolved through, installed by the executor layer where the
+/// executors live: a pass written in C++ is a native operator, and its one implementation is the
+/// table of the protocol's executor. The kernel declares the question and never answers it, so the
+/// dependency runs exec -> kernel and not back.
+using PassKernelLookup = std::shared_ptr<const PassDescriptor> (*)(
+    const camel::core::context::context_ptr_t &ctx, const std::string &operatorUri);
+
+/// Installs the lookup (`ExecutorManager` does this when the executor layer is initialised).
+void setPassKernelLookup(PassKernelLookup lookup);
+
+/// Whether the executor layer has installed the lookup: a resolution that asks before it is
+/// installed is a wiring mistake, and the answer is reported rather than defaulted.
+bool passKernelLookupInstalled();
+
+/// The kernel of `operatorUri`, answered by the executor layer. There is no fallback: a tree that
+/// asked before the lookup was installed gets a `PassInternalError` (a run that resolved a pass
+/// without its executor is a wiring mistake, not a pass nobody implemented).
+std::shared_ptr<const PassDescriptor>
+lookupPassKernel(const camel::core::context::context_ptr_t &ctx, const std::string &operatorUri);
+
 /// Splits a comma-separated pass list (`--passes std::opt safe_fp=true,std::fvm`) at the commas
 /// outside string literals. Entries are trimmed; empty ones are dropped.
 std::vector<std::string> splitPassList(std::string_view text);
