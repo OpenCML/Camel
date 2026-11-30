@@ -139,7 +139,7 @@ It runs, in order:
    target, then `--jobs N` (`8` unless a flag says otherwise,
    `scripts/release-gate.mjs#DEFAULT_JOBS`). Naming a file is what makes its slow tests run, and a
    named file runs in full, its fast entries included; it never takes a directory or `--tier all`.
-   The count guards of the training step (`tools.step_counts`, `reduce_layout_counts`) are
+   The count guards of the training step (`step_counts`, `reduce_layout_counts`) are
    functional plans; the measured halves (`perf.step_budget`, `perf.reduce_layout`) are perf plans,
    which a build host does not read;
 3. the static checks -- thirteen of them, in the order `scripts/release-gate.mjs#STATIC_CHECKS`

@@ -5,7 +5,7 @@ tags = ["perf", "training", "budget"]
 
 # The measured half of the plan. The rule on the eight perf plans that no layer
 # reached split the plan in two: the guards (`step.count` and `step.elementwise`, which assert
-# counts and properties and no duration) are `tools.step_counts`, a functional plan, and this file
+# counts and properties and no duration) are `step_counts`, a functional plan, and this file
 # keeps the budget, which only the workstation measurement line runs.
 #
 # Where one d=256 Camel training step's time goes: `examples/models/naive-in-expert-out/train_step.cml`

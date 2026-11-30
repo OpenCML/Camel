@@ -291,14 +291,14 @@
     },
     {
       "old": "perf.step_counts/step.count",
-      "new": "tools.step_counts/step.count",
-      "plan": "test/plans/feat/tools/step_counts.plan.toml",
+      "new": "step_counts/step.count",
+      "plan": "test/plans/feat/step_counts.plan.toml",
       "split": false
     },
     {
       "old": "perf.step_counts/step.elementwise",
-      "new": "tools.step_counts/step.elementwise",
-      "plan": "test/plans/feat/tools/step_counts.plan.toml",
+      "new": "step_counts/step.elementwise",
+      "plan": "test/plans/feat/step_counts.plan.toml",
       "split": false
     },
     {

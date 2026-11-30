@@ -2235,7 +2235,7 @@ measurement has one manual entry point:
 
 The count guards that used to sit here, `step_counts` and `reduce_layout_counts`, assert the
 operator calls one round of the step issues and the blocks `sum_to` allocates. A count is the same on
-every machine, so they are functional plans (`feat/tools/step_counts`, `feat/reduce_layout_counts`)
+every machine, so they are functional plans (`feat/step_counts`, `feat/reduce_layout_counts`)
 and a build host judges them; the measured halves stay here.
 
 ```bash

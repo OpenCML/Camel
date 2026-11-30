@@ -1,4 +1,4 @@
-id = "tools.step_counts"
+id = "step_counts"
 order = 427
 tier = "slow"
 tags = ["training", "budget", "counts"]
@@ -40,7 +40,7 @@ name = "step.count"
 desc = "One profiled round of the d=256 step issues the pinned number of operator calls (17 matmuls, 34 matmul gradients, 53 multiplies, 31 divides, 60 sum_to, ...) and the forward-only build issues no gradient operator: the graph's work is pinned by count, not by duration."
 kind = "behavior"
 tool = "python"
-case = "../../../cases/perf/step_budget.py"
+case = "../../cases/perf/step_budget.py"
 # `${camel}` is the compiler of the build under test, named as an argument.
 args = ["${case}", "count", "--camel", "${camel}"]
 expect_exit = 0
@@ -57,7 +57,7 @@ name = "step.elementwise"
 desc = "Every element-wise operator of the d=256 step allocates exactly one allocator block per call (its output): a gradient kernel that materializes an intermediate scores more, which is a count of blocks and not a duration."
 kind = "behavior"
 tool = "python"
-case = "../../../cases/perf/step_budget.py"
+case = "../../cases/perf/step_budget.py"
 args = ["${case}", "elementwise", "--camel", "${camel}"]
 expect_exit = 0
 expect_stdout_contains = ["step elementwise: PASS"]
