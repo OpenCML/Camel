@@ -195,6 +195,18 @@ export func is_pure(n: Node) => bool
 /// @example may_be_recomputed(n)
 export func may_be_recomputed(n: Node) => bool
 
+/// Whether the node's operator hands its result to its holder alone, as storage the program may
+/// write (`OperatorTraits::freshResult`; `:struct/copy_arr` is the private copy a loop state starts
+/// from, and the rounds append to it in place). A pass may not put a constant in the place of such a
+/// call: a constant is one value every run of the graph shares, so the write that follows would
+/// carry one run's state into the next (design principles 11.3). This is not "the result
+/// allocates" -- an allocated value nothing writes in place may be folded like any other -- and the
+/// two folds of the library ask it by this name (`opt.cml` and `std/cxx/opt`), so neither knows an
+/// operator by name.
+/// @example-fragment n is a node of the surrounding pass
+/// @example fresh_result(n)
+export func fresh_result(n: Node) => bool
+
 /// Whether running the node can raise a fault where the program writes it (a division by zero, an
 /// index out of range, a conversion whose value does not fit). It is the operator table's own fact
 /// (`OperatorTraits::mayFault`, the one the C++ sweep reads) and the conversion's (`castMayFault`);

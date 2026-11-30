@@ -847,6 +847,27 @@ void Builder::coerceArmExit(const arm_ptr_t &arm, Type *target, const GCT::node_
     arm->type   = target;
 }
 
+node_handle_t Builder::branchArmTuple(
+    const arm_ptr_t &arm, Type *tupleType, const std::vector<node_handle_t> &components,
+    const GCT::node_ptr_t &origin) {
+    // The arm hands the join one value: the tuple of the declarations the branch carries, in the
+    // join's order. It is made in the arm's own region, because it is the arm's result; the values
+    // it fills come from the arm itself or from before the branch, and neither is outside it.
+    auto &draft                = currGraph_->transaction().edit();
+    const uint32_t outerRegion = draft.insertRegion();
+    draft.setInsertRegion(arm->region);
+    const size_t count = components.size();
+    std::vector<size_t> slots(count);
+    std::iota(slots.begin(), slots.end(), size_t{0});
+    const slot_t empty =
+        camel::core::rtdata::toSlot(::Tuple::create(count, camel::core::mm::autoSpace()));
+    node_handle_t source = draft.ref(draft.materializeStaticValue(empty, tupleType));
+    node_handle_t filled = fillNodeOf(source, tupleType, components);
+    draft.setInsertRegion(outerRegion);
+    registerNodeOrigin(context_, filled, origin, "gir.brch.case");
+    return filled;
+}
+
 bool Builder::branchTakesNoValue(const GCT::node_ptr_t &gct) const {
     // A `return` in a function declared `: void`, and the tail of such a body, stand in a
     // position whose type is `void`: nothing takes what the branch gives there (design
@@ -2354,12 +2375,17 @@ node_handle_t Builder::buildBranch(
     // records are the ones the joins above read, and the depth is what says whether a branch is
     // open at all.
     ssa_.endBranch();
-    // A `var` an arm writes as a value is carried by the branch's JOIN. The join has one
-    // value slot, so the scan lets a branch write one declaration and no more; an arm that writes
-    // nothing hands out the value the declaration had before the branch, which is why the
-    // pre-branch value is taken while the arms are built (SsaEnv::rebind). What the arms wrote is
-    // theirs; the question the join asks of it is the environment's.
-    std::string ssaCarried;
+    // A `var` an arm writes as a value is carried by the branch's JOIN. The join carries one value
+    // slot: what the branch brings out is one thing -- its own value when one is used, followed by
+    // every declaration its arms wrote, in declaration order (the design page's rule 1) -- several
+    // things are a tuple of them, the way a loop with several states hands its round on. An arm
+    // that writes nothing hands out the value the declaration had before the branch, which is why
+    // the pre-branch value is taken while the arms are built (SsaEnv::rebind). What the arms wrote
+    // is theirs; the question the join asks of it is the environment's.
+    std::vector<std::string> ssaCarried;
+    std::vector<Type *> ssaCarriedTypes;
+    bool ssaBranchValue = false;
+    Type *ssaBranchType = nullptr;
     {
         std::vector<const SsaEnv::ArmWrites *> writes;
         writes.reserve(armList.size());
@@ -2370,15 +2396,48 @@ node_handle_t Builder::buildBranch(
             return value != nullptr ? valueTypeOf(nodeTypeOf(value)) : nullptr;
         };
         if (const auto carry = ssa_.branchCarry(writes, nodeScope_, typeOf)) {
-            // The arm that wrote hands the join its value, and the arm that wrote nothing hands the
-            // value the declaration had before the branch: that is the arm's result, so a read
-            // after the branch that takes the join reads what the branch gave the name.
-            auto &carryDraft = currGraph_->transaction().edit();
-            for (size_t a = 0; a < armList.size(); ++a) {
-                carryDraft.setRegionResult(armList[a]->region, nodeIdOf(carry->values[a]));
+            // The branch's value is the tuple's first member when the branch has one: the arms of a
+            // branch whose value is used carry under the same rule as a statement branch's, and the
+            // value they produce travels with the names instead of taking the join's slot for
+            // itself.
+            const std::vector<Type *> &carried = carry->types;
+            const bool branchValue = joinType != nullptr && !absentElse && !joinsNoValue;
+            std::vector<Type *> members;
+            members.reserve(carried.size() + (branchValue ? 1 : 0));
+            if (branchValue) {
+                members.push_back(joinType);
             }
-            joinType   = carry->type;
-            ssaCarried = carry->name;
+            members.insert(members.end(), carried.begin(), carried.end());
+            Type *carriedType = members.size() == 1
+                                    ? members.front()
+                                    : static_cast<Type *>(TupleType::create(members));
+            ssaBranchValue    = branchValue;
+            ssaBranchType     = branchValue ? joinType : nullptr;
+            auto &carryDraft  = currGraph_->transaction().edit();
+            for (size_t a = 0; a < armList.size(); ++a) {
+                // Every arm hands the join the same shape (rule 2): what it produced, then one
+                // value per carried declaration -- the one it wrote, or the one the name entered
+                // with.
+                std::vector<node_handle_t> components;
+                if (branchValue) {
+                    components.push_back(armList[a]->output);
+                }
+                components.insert(
+                    components.end(),
+                    carry->values[a].begin(),
+                    carry->values[a].end());
+                node_handle_t result = components.front();
+                if (members.size() > 1) {
+                    result             = branchArmTuple(armList[a], carriedType, components, gct);
+                    armList[a]->output = result;
+                    armList[a]->value  = result;
+                    armList[a]->type   = carriedType;
+                }
+                carryDraft.setRegionResult(armList[a]->region, nodeIdOf(result));
+            }
+            joinType        = carriedType;
+            ssaCarried      = carry->names;
+            ssaCarriedTypes = carried;
         }
     }
     if (joinType != nullptr && !absentElse && !joinsNoValue) {
@@ -2643,12 +2702,30 @@ node_handle_t Builder::buildBranch(
 
     linkNodes(LinkType::Norm, brchNode, joinNode);
     if (!ssaCarried.empty()) {
-        // The join is the name's value from here on: an arm that wrote it hands that value out, and
-        // the arm that wrote nothing hands out the value the name had before the branch. A loop
-        // head around this branch carries the name as a value too, and the value it
+        // The join is what the branch brings out from here on: an arm that wrote a name hands that
+        // value out, and the arm that wrote nothing hands out the value the name had before the
+        // branch. A loop head around this branch carries the name as a value too, and the value it
         // carries is the join -- not the value of the arm that happened to be built last.
-        ssa_.rebind(nodeScope_, ssaCarried, joinNode, armWritesHere());
-        noteLoopStateWrite(ssaCarried, joinNode);
+        //
+        // One thing is the join itself, or the member it was placed in when the branch also brings
+        // out its own value. Several arrive as a tuple in the join's one slot, so each name reads
+        // its own member of it; the member reads stand where the join's readers do and are the
+        // value the name is bound to from here on -- an access, which is a node like any other, so
+        // the rules that fold `(a, b).0` to `a` fold these too.
+        const size_t first = ssaBranchValue ? 1 : 0;
+        for (size_t i = 0; i < ssaCarried.size(); ++i) {
+            node_handle_t value = joinNode;
+            if (first + ssaCarried.size() > 1) {
+                value = memberReadNodeOf(
+                    joinNode,
+                    ssaCarriedTypes[i],
+                    static_cast<uint32_t>(first + i),
+                    gct);
+                registerNodeOrigin(context_, value, gct, "gir.brch.join");
+            }
+            ssa_.rebind(nodeScope_, ssaCarried[i], value, armWritesHere());
+            noteLoopStateWrite(ssaCarried[i], value);
+        }
     }
     linkArmEntries(armList, brchNode);
     // The arms of this branch exclude each other (design principles 5.4): the check on the built
@@ -2668,6 +2745,14 @@ node_handle_t Builder::buildBranch(
         "an arm writes",
         mergeVariable);
 
+    if (ssaBranchValue) {
+        // The branch's own value travelled as the tuple's first member: what the branch is worth to
+        // whoever asked for it is that member, read through the ordinary access node -- so a branch
+        // and a loop bring several values out the same way.
+        node_handle_t branchValue = memberReadNodeOf(joinNode, ssaBranchType, 0, gct);
+        registerNodeOrigin(context_, branchValue, gct, "gir.brch.join");
+        return branchValue;
+    }
     return joinNode;
 }
 

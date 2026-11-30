@@ -58,7 +58,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 
 | `ComparisonAcrossLines` | This '>' is read as a comparison with the next line, which starts with {0}: two statements may have been joined into one. |
 
-**Semantic — errors** (`SemanticDiag`) — 243
+**Semantic — errors** (`SemanticDiag`) — 244
 
 | `Redeclaration` | Redeclaration of reference: '{0}'. |
 | `ModuleNotFound` | Module '{0}' not found. {1} |
@@ -303,6 +303,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `IndexAxisOutOfRange` | The axis {0} is out of range for a value of rank {1}. |
 | `LoweringNotImplemented` | --lowering ssa does not handle {0} yet: {1}. |
 | `BlockBodyExitSkipsTheCommit` | 块走到尾才结束；不想改就不写编辑 |
+| `VarArgumentSameRoot` | This call writes back into '{0}' twice. |
 
 **Semantic — warnings** (`SemanticDiag`) — 15
 
@@ -322,7 +323,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `StatementAfterFail` | This statement cannot run: the 'fail' written before it never returns. |
 | `UnusedAssignedValue` | The value this assignment stores is never read. |
 
-**Run time and passes — errors** (`RuntimeDiag`) — 44
+**Run time and passes — errors** (`RuntimeDiag`) — 45
 
 | `RuntimeError` | An error has occurred: {0}. |
 | `DivisionByZero` | Attempted division by zero. |
@@ -368,6 +369,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `DeviceNotSelected` | No device to run '{0}' on: {1}. |
 | `GpuScopeMacroNotExpanded` | `#gpu` scope '{0}': {1} is a macro operator no pass has expanded, so the derived graph does not exist when the scope is compiled; put the pass '{2}' before this one. |
 | `NullSlotUnwrapped` | The slot unwrapped here is null, and its type is '{0}': an internal error of the compiler, not a state a program can make. |
+| `JitExecHasNoKernel` | `jit:exec` has no machine code for the function '{0}': the operator it would run is '{1}', and the pass and its graph are here. |
 
 **Run time and passes — warnings** (`RuntimeDiag`) — 6
 

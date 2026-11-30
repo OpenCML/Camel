@@ -99,9 +99,9 @@ bool valueIsRead(const GCGraph &graph, gc_node_ref_t ref);
 /// not that the set of final writes is the same before and after (design principles 9.7).
 ///
 /// Asked where a pass decides whether running a node is part of the program
-/// (`kernel/execute/pass.cpp#nodeRunsForItsEffect`, the pass boundary's effect credential check), and
-/// printed on its own for the tests by `test::deadwrite` (`src/passes/test/deadwrite.cpp`), so that
-/// the judgement is one function and can be asked without a pipeline around it.
+/// (`kernel/execute/pass.cpp#nodeRunsForItsEffect`, the pass boundary's effect credential check),
+/// and printed on its own for the tests by `test::deadwrite` (`test/passes/test/deadwrite.cpp`), so
+/// that the judgement is one function and can be asked without a pipeline around it.
 ///
 /// Conservative where the graph does not answer: a node that is not an operator, or whose
 /// declaration the graph does not carry, is not a dead write, and nothing here says a write that is

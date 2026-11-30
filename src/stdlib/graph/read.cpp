@@ -663,6 +663,23 @@ slot_t mayRecomputeKernel(ArgsView &, ArgsView &norm, Context &) {
         oper != camel::core::kNoOper && OperatorTable::instance().mayBeRecomputed(oper));
 }
 
+/// Whether the node's operator hands its result to its holder alone, as storage the program may
+/// write (`OperatorTable::freshResult`): `:struct/copy_arr`, the private copy a loop state starts
+/// from, is the operator that states it. A pass that put a constant in the place of such a call
+/// would give every run of the graph the one value, and the write that follows would carry one
+/// run's state into the next (design principles 11.3). The Camel fold asks this of every node it
+/// would evaluate, and the C++ fold asks the same fact, so neither knows the operator by name.
+slot_t freshResultKernel(ArgsView &, ArgsView &norm, Context &) {
+    const auto *handle  = norm.get<Handle *>(0);
+    const NodeView node = viewOf(handle, "graph.fresh_result");
+    if (node.kind() != GCNodeKind::Oper || !node.hasPayload()) {
+        return toSlot<Bool>(false);
+    }
+    const camel::core::OperId oper = operOf(node, handle, "graph.fresh_result");
+    return toSlot<Bool>(
+        oper != camel::core::kNoOper && OperatorTable::instance().freshResult(oper));
+}
+
 /// Whether running the node can raise a fault where it is written (`nodeMayFault`,
 /// camel/runtime/graph_placement.h): the fact that decides whether a statement nobody reads may
 /// still be dropped. It is asked with the shapes the types state, the way the C++ sweep asks it, so
@@ -1202,6 +1219,7 @@ const std::vector<ReadOp> &readOps() {
         {"is_pure", isPureKernel},
         {"relative_cost", relativeCostKernel},
         {"may_be_recomputed", mayRecomputeKernel},
+        {"fresh_result", freshResultKernel},
         {"may_fault", mayFaultKernel},
         {"may_be_rearranged", mayBeRearrangedKernel},
         {"type_of", typeOfKernel},

@@ -111,6 +111,7 @@ OperatorTraits OperatorTable::traitsOf(const sem::OperatorSemantics &facts) {
         .foldable        = facts.foldable,
         .mayNotTerminate = facts.mayNotTerminate,
         .withAfterNorm   = facts.withAfterNorm,
+        .freshResult     = facts.freshResult,
     };
 }
 
@@ -274,6 +275,7 @@ void OperatorTable::set(std::string_view uri, OperatorTraits traits) {
     facts.foldable        = traits.foldable;
     facts.mayNotTerminate = traits.mayNotTerminate;
     facts.withAfterNorm   = traits.withAfterNorm;
+    facts.freshResult     = traits.freshResult;
     // "Never faults" is the empty fault table. Saying it may fault (the default) does not take
     // back a declared empty table; a declaration that does contradict it is refused when the
     // semantics are declared (checkSemantics).
@@ -384,6 +386,11 @@ bool OperatorTable::mayBeRecomputed(OperId id) const {
 bool OperatorTable::mayBeRecomputed(std::string_view uri) const {
     const auto id = lookup(uri);
     return id && mayBeRecomputed(*id);
+}
+
+bool OperatorTable::freshResult(std::string_view uri) const {
+    const auto id = lookup(uri);
+    return id && freshResult(*id);
 }
 
 bool OperatorTable::writesForTheRegion(OperId id) const {

@@ -1,0 +1,28 @@
+/// Two loops in one body, each collecting into `[] as float[]`: two private copies, not one.
+///
+/// Each loop state starts from the same literal, so the two `:struct/copy_arr` calls the loop
+/// builder writes have the same operator, the same type and the same argument -- the shape a sweep
+/// for repeated expressions merges into one node. Merging them would give both loops one array, and
+/// the six rounds of the two loops would collect into it: the program would print six elements
+/// twice, not three and three.
+///
+/// The copy is the holder's own storage (that is what `:struct/copy_arr` is declared for), so two
+/// calls of it are two values whatever they read, and the sweep leaves them apart.
+func pair(xs: float[3]) => (float[], float[]) {
+    let (a, ka) = loop acc = [] as float[], k = 0 as int while k < 3 do {
+        (acc->append<xs[k]>, k + 1)
+    }
+    let (b, kb) = loop acc = [] as float[], k = 0 as int while k < 3 do {
+        (acc->append<xs[k] * 2.0>, k + 1)
+    }
+    let _ = ka
+    let _ = kb
+    return (a, b)
+}
+
+func main() sync {
+    let xs = [1.0, 2.0, 3.0] as float[3]
+    let (a, b) = pair(xs)
+    println('a {}'->format<a>)
+    println('b {}'->format<b>)
+}

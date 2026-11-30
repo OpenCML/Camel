@@ -30,7 +30,7 @@ kind = "behavior"
 case = "../../../cases/parse/constructs/tags.cml"
 args = ["${case}"]
 expect_exit = 0
-expect_stdout_contains = ["3"]
+expect_stdout_matches = ["^3$"]
 
 [[tests]]
 name = "constructs.static_loop"

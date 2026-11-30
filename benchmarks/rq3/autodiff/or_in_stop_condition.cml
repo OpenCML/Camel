@@ -1,0 +1,24 @@
+/**
+ * A disjunction in the stop condition of a recursion. a8's branch-tangent propagation gives the
+ * construct a tangent, so the cut differentiates it as written instead of refusing it.
+ *
+ * Two readings, both on std::fvm. The library prints `(3.439, 5.23)` -- the value and its gradient. A
+ * central difference over the same recursion, taken outside the language with w stepped by 1e-6,
+ * gives the value 3.4390000000000001 and the gradient 5.2299999999672053. They agree to 3.3e-11 at
+ * worst, and the plan asserts the library's numbers with a tolerance of 1e-9.
+ * The step is 1e-6 because a scan of steps from 1e-4 to 1e-8 keeps every number within 1.1e-8 of the
+ * library's, with the smallest difference near 1e-5 and 1e-6: that is where the central difference's
+ * truncation (falling with the square of the step) and the printing's rounding (rising as the step
+ * falls) are both small. The tolerated difference is wider than the difference at that step and
+ * narrower than the difference at the ends of the scan, so it does not hang on one step.
+ */
+import { with_grad } from vjp
+
+with <w: float>
+func run(i: int, x: float) => float {
+    return if x > 100.0 || i >= 3 then x else run<w>(i + 1, x * w + 1.0)
+}
+
+func main() sync {
+    println(with_grad(run)<0.9>(0, 1.0))
+}

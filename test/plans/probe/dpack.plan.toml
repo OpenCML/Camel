@@ -10,7 +10,7 @@ kind = "behavior"
 case = "../../cases/probe/dpack_old_pack.cml"
 args = ["${case}"]
 expect_exit = 1
-expect_output_contains = ["..."]
+expect_output_contains = ["Unexpected '..'; expected '...'"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
@@ -21,7 +21,7 @@ kind = "behavior"
 case = "../../cases/probe/dpack_old_rank.cml"
 args = ["${case}"]
 expect_exit = 1
-expect_output_contains = ["..."]
+expect_output_contains = ["Unexpected '..'; expected '...'"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 

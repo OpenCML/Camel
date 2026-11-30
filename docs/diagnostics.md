@@ -351,6 +351,7 @@ prints one entry.
 | `0x040001B0` | [RuntimeDiag::PassEffectBeyondType](#passeffectbeyondtype) | Error | no |
 | `0x040001B1` | [RuntimeDiag::PassEffectOrder](#passeffectorder) | Error | no |
 | `0x040001B2` | [RuntimeDiag::NullSlotUnwrapped](#nullslotunwrapped) | Error | no |
+| `0x040001B6` | [RuntimeDiag::JitExecHasNoKernel](#jitexechasnokernel) | Error | no |
 | `0x0410000F` | [RuntimeDiag::PassesNeverRun](#passesneverrun) | Warn | no |
 | `0x04100015` | [RuntimeDiag::ConstantExpressionFaults](#constantexpressionfaults) | Warn | no |
 | `0x04100016` | [RuntimeDiag::TranslationLinksRuntime](#translationlinksruntime) | Warn | no |
@@ -11760,6 +11761,43 @@ The unwrap is placed where the compiler has already read the tag, so a null here
 func main() {
     let slot: int? = null
     __unwrap__(slot)
+}
+```
+
+### JitExecHasNoKernel
+
+`0x040001B6` · Error · `RuntimeDiag::JitExecHasNoKernel`
+
+**Fix**
+
+None: runtime: the build has no code generator for an operator, and no program edit adds one
+
+**Message**
+
+```text
+`jit:exec` has no machine code for the function '{0}': the operator it would run is '{1}', and the pass and its graph are here.
+```
+
+**Help**
+
+```text
+The run asked a `#jit` function to run as machine code and this machine or this build cannot do it. Build with a JIT that emits code for the operator, or run the program on a back end that executes it without `jit::compile`. A `#jit` function is never replayed on the interpreter, so this is a refusal of the promise and not a fallback: the value the call would have produced is not produced.
+```
+
+**Example** (`test/cases/opt/jit_compile/scalar_jit.cml`, run as `camel test/cases/opt/jit_compile/scalar_jit.cml jit::compile std::fvm`)
+
+```camel
+// `#jit` marks a function whose calls the `jit::compile` pass replaces with `jit:exec` nodes that
+// run the function's machine code. A pipeline that does not name that pass must say so -- the label
+// has no reader -- rather than run as if the code had been compiled, so this program is the reading
+// of the tag alone: it runs, prints the value, and carries the warning that names the pass.
+#jit
+func square(x: int) => int {
+    x * x
+}
+
+func main() sync {
+    println(square(7))
 }
 ```
 

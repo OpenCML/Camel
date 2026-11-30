@@ -91,6 +91,22 @@ expect_stdout_contains = ["built-sources: ", "0 failed"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 120000
 
+# It carries its own tier: it is a second long at `-Jobs 4`, and the defect it guards against -- a
+# case program started from the checkout root leaving its files there -- was invisible to every
+# judgement the case makes, so the layer that reads it has to be the merge gate and not the slow one.
+[[tests]]
+name = "selfchecks.case_writes_stay_out_of_the_checkout"
+tier = "fast"
+desc = "A case program that names its output file (`onnx::export_model` refuses a path that is a value, so `ort_const_under_as.cml` writes `affine.onnx` beside the process's directory) leaves the checkout's `git status --porcelain -uall` unchanged when the host gives it a directory of its own, and the run names the three models it wrote there."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/case-writes-stay-out-of-the-checkout.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["case-writes-stay-out-of-the-checkout: 8 checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 180000
+
 # The one slow entry: it copies `test/tools` and starts the engine and the runner several times,
 # which is 5.6 s of the host's wall clock at `-Jobs 8` (18 s on the workstation). It carries its own
 # tier line rather than the plan's, because the nine above it are seconds long and this one is not.
@@ -575,6 +591,39 @@ expect_stdout_contains = ["oversight-binding: ", " checks, 0 failed"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 60000
 
+# Slow: about ten seconds. The AST record's scope is held as code (inAstScope) and as a rule in
+# test/plan-selection.json (alsoEverywhere); this keeps them one set, and reads the three routes to a
+# selection for a .cml added under benchmarks/ and one under internal/.
+[[tests]]
+name = "selfchecks.selection_ast_scope"
+tier = "slow"
+desc = "`test/tools/selection-ast-scope.test.mjs`: every tracked `.cml` and a list of edge paths are taken or left by the `alsoEverywhere` rule of the selection file exactly as `inAstScope` takes or leaves them, and a `.cml` added under benchmarks/rq2 selects the smoke plan and the AST record's plan through `--changed`, `--as-merge` and the merge seat's selection, while one under internal/ selects neither."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/selection-ast-scope.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["selection-ast-scope: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 120000
+
+# It carries its own tier, and the fast one: it is a second long, and it reads the shape every
+# selection reason has to have for `scripts/coverage-table.mjs` to draw a row from it -- a reason
+# that names only the kind of rule that fired leaves the coverage table without a pattern, and the
+# table cannot be regenerated at all.
+[[tests]]
+name = "selfchecks.selection_rule_reason"
+tier = "fast"
+desc = "`test/tools/selection-rule-reason.test.mjs`: every reason a selection writes names the rule that reached the file -- a `.cml` under benchmarks/rq2 is taken by the every-file rule and its reason carries that rule's pattern, and a selection of mixed files leaves no hit without a rule, which is what `scripts/coverage-table.mjs` reads a row's pattern out of."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/selection-rule-reason.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["selection-rule-reason: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 120000
+
 # Slow: a few seconds. Work items in the oversight plugin and on the command line: the item.toml reader,
 # the stage limits, the branches no item claims, the other side's helper rows, and the rules that
 # read the item table.
@@ -663,6 +712,19 @@ expect_exit = 0
 expect_stdout_contains = ["selftest: ", " checks, 0 failed"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 180000
+
+[[tests]]
+name = "selfchecks.lease"
+tier = "slow"
+desc = "`test/tools/lease.test.mjs`: the run's lease on the host's token pool against a pool made up in the test -- the first token is waited for and the rest taken at once up to the target (the run's width, the cases left, the fair share), growth when tokens come free, shrinking to the share only after somebody has been queued for two seconds and not at every reading, the idle tokens given back first, the tail of the run given back at once, a case that asks for four cores waiting for four permits, a request above the share satisfied with the share, a serial case holding every permit with no growth under it, a run without a first token, and a run without a pool unchanged."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/lease.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = [" checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 60000
 
 [[tests]]
 name = "selfchecks.backend_arg"

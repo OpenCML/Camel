@@ -512,6 +512,14 @@ struct OperatorSemantics {
     /// separate fact from the effect, because the two questions are different: whether running
     /// the call changes anything outside the program, and whether a pass may answer it instead.
     bool foldable = true;
+    /// Its result is a value it creates and hands to its holder alone, which the program may write
+    /// (operator_table.h, OperatorTraits::freshResult): a loop state's private copy is the value
+    /// `:struct/copy_arr` exists to make, and the rounds append to it in place. A pass therefore
+    /// may not put a constant in the place of a call of it -- a constant is one value every run of
+    /// the graph shares, so the write would carry one run's state into the next (design principles
+    /// 11.3). Not the same fact as `foldable`, and not "the result allocates": an allocated value
+    /// nothing writes in place may be folded like any other.
+    bool freshResult = false;
     /// Running a call of it may not end (operator_table.h, OperatorTraits::mayNotTerminate):
     /// a plain operator says nothing and ends; a block over a body with a loop or a recursive call
     /// states it, and the fact layer's termination term reads it instead of a constant.

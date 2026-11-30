@@ -402,14 +402,57 @@ function regenerateGenerated(baseSha, tip, alsoChanged = []) {
 }
 
 // The ratchet on plan files: a field a kind does not read is no test. It runs in seconds, and a plan that
-// breaks it was found only by the round gate, after the merge had gone out.
+// breaks it was found only by the round gate, after the merge had gone out. The check's own pass/fail compares
+// the whole tree with a baseline file, and a tip that already carries findings fails it for every batch; what
+// a batch answers for is what it adds, so the check is read on the batch's start and on the merged tree and
+// only the findings the merged tree has more of are the batch's.
 const PLAN_FIELDS_CHECK = 'test/tools/check-plan-fields.mjs'
 
-/** The command of the plan-field check when the files changed include a plan and the seat has the check; otherwise null. */
-function planFieldsGate(files) {
+/**
+ * The findings of the plan-field check on one checkout, as a map from an entry's identity (its plan file,
+ * entry name, kind, category and field -- not the line, which moves when an earlier entry is edited) to
+ * how many there are. Null when the check could not be read there: it is missing, or it printed no reading.
+ */
+function planFieldFindings(root) {
+    if (!fs.existsSync(path.join(root, PLAN_FIELDS_CHECK))) return null
+    const run = spawnSync(process.execPath, [path.join(root, PLAN_FIELDS_CHECK), '--report-only', '--root', root], { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 })
+    const text = `${run.stdout || ''}`
+    if (run.error || !/^plan-fields fields=/m.test(text)) return null
+    const found = new Map()
+    for (const line of text.split('\n')) {
+        const m = /^plan-field (\S+?)(?::\d+)? (.*)$/.exec(line)
+        if (!m) continue
+        const key = `${m[1]} ${m[2]}`
+        found.set(key, (found.get(key) ?? 0) + 1)
+    }
+    return found
+}
+
+/**
+ * The plan-field findings a batch adds: when the files changed include a plan, the entries the merged tree
+ * (the seat's checkout) has that the batch's starting tip does not. Null when no plan changed or the check
+ * cannot be read on both trees; otherwise the list (empty when the batch adds none).
+ */
+function planFieldsAdded(baseSha, files) {
     if (!files.some((file) => file.startsWith('test/plans/'))) return null
-    if (!fs.existsSync(path.join(seat, PLAN_FIELDS_CHECK))) return null
-    return `"${process.execPath}" ${PLAN_FIELDS_CHECK}`
+    const merged = planFieldFindings(seat)
+    if (merged === null) return null
+    const side = path.join(os.tmpdir(), `merge-batch-base-${process.pid}`)
+    let base = null
+    try {
+        git(['worktree', 'add', '--quiet', '--detach', side, baseSha])
+        base = planFieldFindings(side)
+    } finally {
+        git(['worktree', 'remove', '--force', side], { allowFailure: true })
+        fs.rmSync(side, { recursive: true, force: true })
+        git(['worktree', 'prune'], { allowFailure: true })
+    }
+    if (base === null) return null
+    const added = []
+    for (const [key, count] of merged) {
+        for (let i = base.get(key) ?? 0; i < count; i += 1) added.push(key)
+    }
+    return added
 }
 
 /**
@@ -806,13 +849,44 @@ function sameTreeReading(args, baseSha, mergedSha, laneSha) {
     return { reading, laneSha, builtFrom: fs.existsSync(built) ? built : null, readText }
 }
 
+/**
+ * The seat has to be the tree this batch reads, and the tree it reads is a commit.
+ *
+ * A batch fetches, checks out the base, merges the lanes into it, and then builds and reads what came
+ * out. A path that no commit holds is read by that build and that plan run while the push carries
+ * only commits, so the reading would describe a tree nobody can fetch -- and one stray file in the
+ * tree under test is enough to change what a case reads. So the batch stops here, before the fetch,
+ * the checkout, the build and the read, and prints every path it found: whoever clears them has to
+ * see which they are.
+ *
+ * Ignored paths are not a dirty seat. The build's `out/`, the runner's `test/results/` and whatever
+ * else `.gitignore` covers are output, not work, and `git status` does not list them. The reading is
+ * `--untracked-files=all` so an untracked directory is named by its files and not by the directory.
+ * No switch skips this check: a batch reads the tree it names or it does not start.
+ */
+function refuseUncommittedSeat() {
+    // `core.quotepath=false` so a name outside ASCII reaches the reader as it is: the list is there to
+    // be acted on, and `"\346\234\252..."` is not a name anyone can hand back to a shell.
+    const state = git(['-c', 'core.quotepath=false', 'status', '--porcelain', '--untracked-files=all'])
+    const paths = state.out.split('\n').filter((line) => line !== '')
+    if (paths.length === 0) return
+    const listed = paths.map((line) => `  ${line}`).join('\n')
+    fail(
+        2,
+        `the seat ${seat} is not the committed tree this batch reads: ${paths.length} path(s) are edited or untracked\n` +
+            `${listed}\n` +
+            'The merge seat reads only committed trees: commit what belongs in this batch, or remove it, and run the batch again. ' +
+            'Ignored build output (out/, test/results/) is not listed and does not stop a batch.',
+    )
+}
+
 function main() {
     const args = parseArgs(process.argv.slice(2))
     seat = path.resolve(args.seat)
     buildTimeout = args.buildTimeout
     readTimeout = args.readTimeout
     const startedAt = Date.now()
-    if (git(['status', '--porcelain']).out) fail(2, `the seat ${seat} has uncommitted changes; a batch starts on a clean tree`)
+    refuseUncommittedSeat()
     if (args.fetch) {
         git(['fetch', '--quiet', args.remote])
     }
@@ -1001,13 +1075,11 @@ function main() {
     }
 
     if (merged.length > 0) {
-        const gate = planFieldsGate(git(['diff', '--name-only', baseSha, tip]).out.split('\n').filter(Boolean))
-        if (gate) {
-            process.stdout.write(`merge-batch: check ${gate}\n`)
-            const done = spawnSync(gate, { cwd: seat, shell: true, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 })
-            if (done.status !== 0) {
-                const tail = `${done.stdout || ''}${done.stderr || ''}`.trim().split('\n').slice(-8).join('\n')
-                fail(2, `the plan-field check failed on the merged tree (exit ${done.status ?? -1}): ${gate}\n${tail}\nnothing was read or pushed`)
+        const added = planFieldsAdded(baseSha, git(['diff', '--name-only', baseSha, tip]).out.split('\n').filter(Boolean))
+        if (added !== null) {
+            process.stdout.write(`merge-batch: check ${PLAN_FIELDS_CHECK}: ${added.length} finding(s) the batch adds\n`)
+            if (added.length > 0) {
+                fail(2, `the plan-field check found ${added.length} entr${added.length === 1 ? 'y' : 'ies'} the batch adds (the tip's own are not counted):\n  ${added.slice(0, 8).join('\n  ')}\nnothing was read or pushed`)
             }
         }
     }
@@ -1105,15 +1177,14 @@ function main() {
             // that lands, exactly as at the end of a batch; then every generated file's check, the
             // links and the reports index run on the result.
             landed = regenerateGenerated(landed, landed, files.filter((file) => generatedFiles.includes(file)))
-            const planGate = planFieldsGate(git(['diff', '--name-only', baseSha, landed]).out.split('\n').filter(Boolean))
+            const planAdded = planFieldsAdded(baseSha, git(['diff', '--name-only', baseSha, landed]).out.split('\n').filter(Boolean))
             const gates = [
                 ...generated.map((one) => one.check),
-                ...(planGate ? [planGate] : []),
                 ...['check-doc-links.mjs', 'reports-index.mjs --check']
                     .filter((script) => fs.existsSync(path.join(seat, 'scripts', script.split(' ')[0])))
                     .map((script) => `"${process.execPath}" scripts/${script}`),
             ]
-            const red = gates.find((command) => spawnSync(command, { cwd: seat, shell: true, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 }).status !== 0)
+            const red = gates.find((command) => spawnSync(command, { cwd: seat, shell: true, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 }).status !== 0) ?? (planAdded && planAdded.length > 0 ? `${PLAN_FIELDS_CHECK}: ${planAdded.length} finding(s) the batch adds` : undefined)
             if (red) {
                 git(['checkout', '--quiet', '--force', '--detach', tip])
                 process.stdout.write(`merge-batch: the merge onto ${arrived.slice(0, 12)} fails a cheap check (${red}); run the batch again from the new tip\n`)

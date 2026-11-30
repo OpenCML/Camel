@@ -211,3 +211,18 @@ expect_exit = 0
 expect_stdout_exact = "2.5\n1.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
+
+[[tests]]
+name = "content_identity.two_bodies_written_alike_answer_two_hashes"
+desc = "What a content hash identifies, read rather than assumed. Three functions of the library `identity_definitions` (`test/cases/definitions/identity_definitions.cml`) are the same shape and take the operator's one operand: the first two are written alike, the third differs by one constant. `test::content_identity` asks the store for each function and prints `portableGraphHash` of the program it builds (`DefinitionGraph::contentHash` is the same hash): the two written alike answer two hashes, so the hash names the definition and not only the bytes it computes -- which is what makes it the cache key of a definition and not an identity of a body. The body-level identity that IS content-only is the block's: two bodies written at two places answer one `block:` name and one operator (`runtime.block_body.a_body_read_from_the_source_file_is_named_by_its_form`), and one constant changed answers another. The commit's `sameContent` side is pinned where it is observable, by `feat/opt/edges.plan.toml`'s `EDITONLY reused=0` over an edge-only edit."
+kind = "behavior"
+case = "../../../cases/definitions/identity.cml"
+args = ["${case}", "test::content_identity"]
+expect_exit = 0
+# The hashes themselves are not pinned: on this path two processes of the same commit do not answer
+# the same number, so a number read here would pin one run's accident rather than what the case is
+# about. What is pinned is the answer the hashes give: two bodies written alike answer two hashes,
+# one constant changed answers a third. That two alike ones can be compared at all is what the
+# pinned `graph=__root__` lines say.
+expect_stdout_contains = ["CONTENT_IDENTITY same_written_once graph=__root__", "CONTENT_IDENTITY same_written_twice graph=__root__", "CONTENT_IDENTITY one_constant_different graph=__root__", "CONTENT_IDENTITY same_content 0", "CONTENT_IDENTITY one_constant_differs 1"]
+timeout_ms = 60000

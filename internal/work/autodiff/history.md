@@ -47,3 +47,34 @@ dm/autodiff-a7（分支残差和类型、循环磁带、机器循环臂里的 if
 Lang 库接过 with_grad 并做好：剩余的库拒绝逐条转正或点名拒绝，引擎反向不许静默错数。
 
 由 `autodiff-a7`、`engine-silent-wrongs` 合成，下面是它们原来的记录，按时间排。
+
+## 2026-12-01T02:25+08:00 求导流移交：决策者那边的子代理收尾后不再接新活，后续开发归协调者（`D-1201-012`）
+**负责人定的分工**：决策者侧正在收尾两件——`autodiff-a8`（换底成单笔后交回，他推给合并位）、`refactor-testpasses`（换底后交回，他推）；**其余求导流的活转过来**。
+**接手的三件（按序）**：
+1. **`else if` 链转正**（`A8` 子代理交回时附做法设想）——等它交回，附的做法设想先读再动；
+2. **库的 `matmul` VJP 把 `tensor.kernel` 键带到 `matmul_grad`**（原则 **9.6**；判据在 `grad_library.cml`：**库与引擎答同一个数**）；
+3. **A8 落地后，smoke 计划里拒绝条目的钉法跟着更新**（现在那几条拒绝的钉法是按"未落地"写的，落地后必须改，否则读数是假的）。
+**协调者记账**：`refactor-testpasses` 的冲突已在 `D-1201-011` 之前的车报里报过（`struct_keyed_access.h/.cpp`，责任面在 `dm/` 侧），他换底后推给合并位，**我不重复处理**。`A8` 落地要新的先建读数，与 `smoke` 的钉法更新**同一笔或紧邻两笔**，不能只落代码不改钉法。
+
+## 2026-12-01T04:45+08:00 (a) else-if 链：盒子内查清的落点与式子（尚未落笔）
+**否决了两条捷径**：`:op/and` 串联会**提前求值内层 selector**（`else if` 的内层条件只应在外层为假时读）⇒ 语义变化；(C) 把条件搬进体区守卫 ⇒ 改控制流形状。两条都不做。
+**机制可用（已核 `file:line`）**：`draft.setInsertRegion(condRegion)` 设在 **draft** 上（`tail_loop.cpp:182`），`Half` 只决定"从哪个函数抄到哪份 draft" ⇒ **把源程序现成的内层 `Join` 连同两臂抄进 `LoopCond` 区，不需要新 API**（`plainBranchHook` → `planBranch` + `buildForwardBranch` 写的就是当轮 insert 区，`split.cpp:2320-2337`）。抄完两臂的**值**要改成布尔：`draft.setRegionResult(armRegion, node)`（`draft.h:1238`）。
+**(i) 死路（有据）**：`draft.h:840` 的 `addPortNode(Type*, gc_slot_idx_t dataIndex, …)` **只给运行时槽位号、端口不带初值**；`setPortValue|attachConstant|Literal|literal` 在 `draft.h` **0 命中** ⇒ draft 没有"写常量"的入口，转写层从没塞过常量。`transforms/` 里的布尔全是**算子**（`:op/not` `tail_loop.cpp:201`、`:op/eq_l` `split.cpp:2084`）。
+**退路 A（待验）**：`fals = :op/not(:op/eq_l(sel_0, sel_0))`——两个都是已在用的算子，只多两个算子节点、**不带调用点、不搬动内层读**；注释须写明"假由 `sel_0` 与自身相等后取反得出，不新增常量节点"。**先验 `:op/eq_l` 的参数类型接不接受 `bool`**（用一个最小程序验，不在图里试）。
+**判据（不变）**：条件区**只决定 `keep` 这个布尔**、不引额外调用点、不把内层读搬到外层之前；`nested_if_recursion.cml` 转正且输出与手算一致；**另加**"真非尾位仍被拒"（`x + run(...)`，贴 `READING_REFUSAL` 原文）与"内层条件若被提前求值会出事"（越界读，或做不到就用可观察的 `var` 计数并写明做不到）两条用例；改过 `.cml` 同笔重录 `ast_hashes`。
+**状态**：树 `lane/autodiff-else-if-chain` 仍在 `e34d40b718`、`status` 0 行、**无半成品**。顺序改为：**先做 (b) `matmul` VJP**（枝 `lane/autodiff-matmul-vjp`），再回来照上面落笔 (a)——离截稿还有 2.5 天，**不搁置**。
+
+## 2026-12-01T08:45+08:00 尖上 4 条新红：二分到 `dm/autodiff-a8`（forward 拒绝面被放宽）
+**读数（同计划 `test/plans/feat/benchmarks/smoke.plan.toml`、`-Tier fast -Jobs 8`、干净树 0 行）**
+ · `a289e38f8e2e`（a8 之前）⇒ **23/23 绿**；`8028efd92856`（`Merge tmp-a8 into integration`）⇒ **19/4**；当前尖 `762df1355d`（含 census2）⇒ **同为 19/4** ⇒ 与 census2 无关；
+ · 4 条逐名：`benchmarks.rq3.refusal_helper_call_in_recursion`、`refusal_loop_output_times_weight`、`refusal_or_in_stop_condition`、`refusal_tuple_state_while_loop`；判词 `expected exit 1, got exit 0` + `output does not contain '"cause":"forward","construct":"a call to a function that answers the pair"'`；
+ · 基线报告里 `rq3` **零命中** ⇒ **确系新红**。
+**原因面**：这 4 条是"forward 求导应当拒绝"的四类构造（递归里的辅助函数调用、循环输出乘权重、`or` 停止条件、while 里的元组状态）。a8（"一个分支的臂读更早分支的切线"）**放宽了拒绝面**：它们现在算出结果（`exit 0`）而不是被拒。
+**处置（默认，已按此执行）**：**不 revert**（那是决策者的枝与今晚主线）；先请他在 a8 上补一笔让这 4 类构造仍被拒绝；**两小时线到 02:40**，到点未补上则回来请授权 `revert -m 1 8028efd928`。**装车继续**，这 4 个名字按"known a8 red"逐名记账放行，其余新红照旧挡下；判定在处置后撤销。
+**判据（写下来）**：**"应当拒绝的构造，被算出结果就是语义放宽过头"**——它不是"测试过期"，不能靠改期望变绿。
+## 2026-12-01T09:10+08:00 更正：那 4 条不是回归，是 a8 的本意（`D-1201-046`）
+**我此前的判断错了**：我把 `benchmarks.rq3.refusal_*` 四条读成"a8 放宽了 forward 拒绝面、应当拒绝的构造被算出结果 ⇒ 语义放宽过头"。**决策者裁定：不对——是 a8 的本意**：这几个构造 `a8` 让库**能求导**了，而 smoke 里钉的还是"应拒绝"。
+**这条本应与 a8 同车**：它是 `D-1201-020` 第③件（`benchmarks/rq3/autodiff/refusals` 与 `known_defects` 的注释与钉法跟着转正改）。
+**处置（已派急件）**：不回退 a8；当轮把这 4 条 smoke 改成"**能求导且梯度与引擎、中心差分一致**"的按值断言，文件从 `refusals/` 挪到正常程序目录、注释去掉"拒绝"说法，作急件合入，尖恢复全绿。
+**流程判据（写下来）**：**"转正"类的车，钉法更新必须与实现同车**——实现放宽了拒绝面而钉法没跟着转，会以"新红"的形状出现在别人车上，且会被误读成回归。
+**教训（我的）**：**"该拒绝的没拒绝"这个形状有两种原因**——(a) 实现放宽了语义（缺陷）；(b) 语义本就该放宽、而钉法过期（流程缺陷）。**只凭判词分不出这两种**，要先看这条构造的语义归属（谁改的、为什么改、有没有同车的钉法更新），再决定"该拒绝"还是"该转正"。

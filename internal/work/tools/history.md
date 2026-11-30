@@ -376,3 +376,88 @@ nothing was read or pushed      ⇒ exit=2
 - **判法缺陷（决策者定性）**：这道检查在合并门里按"**对基线文件的绝对增量**"判，尖上**原有的红**会挡住所有车；正确判法是"**这一批相对它的基新增了几条**"——尖上原有的不算这批的。他已让子代理改 `merge-batch` 那一处（改在基树与合并树上各跑一次、只看差）。
 - **处置（按铁律 18 的"一行级明显错误"例外，当轮做、当轮报）**：`lane/prl-stats-kind@867064c280`，`test/plans/feat/para/prl_stats.plan.toml | 2 ++`，两条 `kind = "behavior"`（诊断自己说"the entry runs as behavior"⇒值只有这一个）；**没动 `plan-fields-baseline.json`、没加 `known_fail`、没从 `merge-batch` 摘检查**。读数：`baseline=0 delta=+2 ratchet=grown` → **`baseline=0 delta=+0 ratchet=ok counted()`**（`read 516 plan file(s) and 7613 entries`）。
 - **通用做法（在判法修好之前）**：合并位再遇"尖上自带的字段红"，**先修那一行**再进批，不要停下等。
+
+## 2026-12-01T00:40+08:00 新规矩（决策者 `D-1201-001` 同意）：**同一时刻只许一条整层读**
+今晚三条车道的 `-AsMerge` 叠在一起，宿主 `1m load` 到过 54，`-t 8` 的崩溃率随之从 20% 漂到 45%——**读数不可判**。所以除了"晋级期间宿主独占"（`D-1130-361` ①）之外：
+- **任何时刻，整层读（`-AsMerge` / 全量 `-Tier fast` / 晋级）只允许一条在跑**；要跑的车道先 `pgrep -af 'run-tests.mjs --jobs'`，有别人的就等（60 s 看一次，最多 8 分钟，还占着就报协调者）；
+- **批量崩溃/竞态判据（`-t 4`/`-t 8` × N）必须等宿主静机**：`others=0` 且 `load` 记进读数；负载不在区间内的读数按"不可判"处理，不写成结论。
+- 判据类读数（对错）受负载影响小，可不静机；**计时类一律只在工作站量**（铁律 22）。
+
+## 2026-12-01T02:55+08:00 `dm/bench-smoke` 落尖（`6b04065c3fcc`）：统一选择规则上线；selftest 两条红分离定性
+**车**：`dm/bench-smoke@3992a417ef` → `base 2cca4fdd06` → `tip 6b04065c3fcc`，10 文件 `+384/−21`（`test/plan-selection.json +15`、`test/plans/feat/benchmarks/smoke.plan.toml +198`、`test/plans/feat/tools/selfchecks.plan.toml +16`、`test/runner.mjs +44`、`test/tools/merge-batch.test.mjs ±6`、`test/tools/selection-ast-scope.test.mjs +98`、`test/tools/selftest/run.mjs ±2`…），`reading 10 plan(s), 0 red, 0 new against 2026-11-30-promotion-101-reds.tsv`。
+**收益（决策者点名的）**：`benchmarks/**` 与 `internal/` 外 `.cml` 从此有正式选择 ⇒ `e8-commit`、`rq2-four-stage` 这类**只改 `benchmarks`** 的车有读数；**此前各车的 `.lane` 都是旧选择规则下取的**，合并位按"内容判、对不上就重读"处理并在车报里点明。
+**宿主 selftest**（`-Plan test/plans/feat/tools/selfchecks.plan.toml -Tier all -Jobs 8`）：`total 45 / pass 29 / fail 2 / skip 14`（14 条 skip 全是"宿主缺跑不了"那类）。两条红**都已被证伪为"不是它的"**：
+- **(甲) `selfchecks.merge_batch` = 负载红**：`exit 0`、`merge-batch: 90 checks, 0 failed`；失败仅是 `used 31830 ms of CPU against a 120000 ms timeout`（`cpu_limit_ms 30000`、`cpu_margin_x 0.943`、`wall 41.9 s`、当时 `[load] 1m 36.8`）⇒ **不改期望、不改预算**，安静窗口重跑一次。
+- **(乙) `selfchecks.work_items` = 真回归，责任面 `dm/branch-owner-prefix@c4e8254ae8`**：`scripts/work.test.mjs` `13 / 10 pass / 3 fail`——`not ok 2`（"内容已在 integration"的分支被报成"落后 2 提交"，实际输出 `' merged 合并 C 1h00m lane/merged 落后2 提交4h00m前'`）、`not ok 11`、`not ok 12`。`scripts/work.mjs:27` 动态导入 **`internal/tools/camel-oversight/items.js`**，而那正是 `branch-owner-prefix` 改过的文件；**它自己的自测只覆盖 `test/tools/oversight-items.test.mjs`，没覆盖 `scripts/work.test.mjs` 这个消费者**。修法两方向（改 `items.js` 的归属判定，或按新语义改 `work.test.mjs` 的期望——**改期望要决策者授权**）。
+**结论**：**不 `revert -m 1`**（退了既救不了 (乙)、又丢掉刚统一的选择规则）；而这个红**是被 `bench-smoke` 新加的 `selfchecks` 计划第一次照出来的**——车没坏，它是镜子。已报决策者：(乙) 记已知红、下轮晋级表带着走、两小时修不好就 revert 那一笔（`ca8d42f4cf` 的合并）。
+
+## 2026-12-01T04:05+08:00 `selfchecks` 两条红都消了，以及一条"注释也是 AST 输入"的规矩
+**`lane/tools-work-items-merged-state@03b0ca7184` 装上后**（尖 `e34d40b718`，`load 26.83`）：`selfchecks` **`total 45 / pass 31 / fail 0 / skip 14`、`exit 0`**（装前尖 `6b04065c3f`、`load 36.8` 时是 `29/2/14`）。
+ · **`selfchecks.work_items`（真红）** 由 `items.js` 的 `contained()` 修复一次治好：病根不是 `ids`/`targets` 串位，而是 **`git merge-tree --write-tree` 要 git 2.38、宿主 git 2.34.1** ⇒ 选项被拒 ⇒ `catch(() => null)` 之后的 `false` 看起来像答案（"读不到 ≠ 没变化"的活标本）；改用 `git cherry`，**问不出返回 `null`（未知）而不是 `false`**；宿主 `scripts/work.test.mjs` **13/13**、`oversight-items` 51 checks。**"已知红 `selfchecks.work_items`" 从今天划掉。**
+ · **`selfchecks.merge_batch`（负载红）** 在 `load 26.8` 下同一条目**通过** ⇒ 前一次 `31830 ms vs 30000 ms` 确系**负载红**（`90 checks, 0 failed` 从未动摇）；**没有改预算、没有改期望**。
+**新规矩（所有车）**：**改了 `.cml` 的注释或内容，必须在同一笔里重录该文件的 `ast_hashes` 行**（`-UpdateAstHashes -AstOnly <那一例>`，只动自己那一行）。来由：`dm/refactor-testpasses-2@3055cfad1b` 把 `src/stdlib/test/*` 搬到 `test/passes/test/*`，**用例注释里的路径**随之改了，但没重录 ⇒ `parse.frontend frontend.ast_record_changed` 新红（`field_read.cml` 记录 `a2d33cdc8a`、实际 `8d456a012b`）。合并位按标准路径补了一笔（`numstat 1/1`、整树 `4995 file(s) 0 stale`）随车落尖——**重录单独一笔、不拆车、不改车的内容**，形状正确；该车的"漏录"记在它自己名下。
+
+## 2026-12-01T05:00+08:00 `pre-push` 冲突标记门：落笔 + 全量精度读数
+**枝**：`lane/tools-pre-push-conflict-markers` @ `cdd589a3ff`（从 `8e306e8782af` 起，`2 files changed, 188 insertions(+)`：`scripts/hooks/pre-push` +66、`test/tools/pre-push-conflict-markers.test.mjs` +122）；`-AsMerge` 读数 `total 3 / pass 3 / fail 0`、`.lane` 284 B、`dirty=0`、`fail` 逐名 0 条。
+**判据**：**只走 `git diff --check "$base" "$local_sha"` 的默认行为**（`core.whitespace`/`--ignore-*` 一个没加、也没写正则），只保留含 `leftover conflict marker` 的行；滤掉的空白问题**留痕**（真拒推时多打两行，给出 N 与"一个干净的检查不等于这个钩子"的原命令）；区间用钩子参数给的 `remote_sha..local_sha`，新建枝对空树 `4b825dc6…` 比。
+**三条读数**
+1. **空白不误拦**：只含 `trailing space` 的推送 `rc 0`；含行首 `<<<<<<<` 的推送非 0 并点名"文件名 + 行号"；页内引用标记（句内、缩进、六个 `=`）不拦；`pre-push-markers: 7 checks, 0 failed`。
+2. **最近一天的 merge 全量普查**：451 个 merge 里 **冲突标记命中 2 个（共 8 行）**——`7d6f75659` 与 `3ebd2f0aa`，都是 `internal/work/tools/item.toml`（同一处标记先经 `fsh-dev`、再经 `docs/notes6` 各进一次，正是今晚那次事故）；**空白问题命中 45 个 merge（39 720 行）**。⇒ 不过滤会误拒 **9.98%**，过滤后只剩 **0.44%**，正好是事故那两笔。
+3. **判据精度**：`git diff --no-index --check` 只点名行首那条，行内 `// <<<<<<< note` 不点名。
+**实现取舍（已核）**：老用例里合成 sha（本仓库不持有）**跳过**——这种提交 git 自己会拒推，不跳过会把"允许的 staging 推送"判红；但**"区间读不出来"仍拒推**（`git diff` 退出码非 0/2 ⇒ `an unreadable range is not a clean one`），这是这条豁免的边界。`sh` 先找 git 自带那只、再退 PATH（避免别的机器上假红）。既有四组钩子用例全绿（`push-working-branches` 6、`push-trace-range` 16、`hook-checker-contract` 7、`integration-readings` 12）。
+**另**：`internal/work/**/*.toml` 重复键扫描 **0 处**（`tools/item.toml` 现在只剩一行 `branches=`）。
+
+## 2026-12-01T04:40+08:00 新钩子第一次真的拦住东西 + 六条 dm/ 枝归位
+**`check-process-traces` 上线后头两次真拦截**（合并位跑的判据：`node scripts/check-process-traces.mjs --root . --range <merge-base..枝尖>`，不跑构建）：
+ · `commit-check-census@3cd483c0` ⇒ `exit 1`：`test/plans/feat/modules/definitions.plan.toml:223` 的注释里留着运行痕迹 id（`# processes (33399e2129119719 in the run that wrote …)`）⇒ `merged 0, skipped 1`；
+ · `misc-cwd-writers@ecfbf187d7` ⇒ `exit 1`：`test/tools/case-writes-stay-out-of-the-checkout.test.mjs:16` 的注释里写着**日期 + 裁决出处**（`The defect of 2026-11-30 is …`）；判词要求删掉"日期、交回路径、角色、主机、重构步、枝名、事项号、提交哈希"——**"The history is the commit message."**
+ · ⇒ **两条都不是钩子误伤**：判据是"新增行里的 trace"，一行一句都点得出来。**这类东西进仓库的害处**：一次读数的偶然 id、一次裁决的日期，会变成永久文本，而它们**不描述这件事本身**。**判据一句话：注释写含义，不写运行痕迹/日期/枝名/事项号/提交哈希**（与"读数页不进枝"同一条道理）。
+ · 座位因此把"装车前先跑钩子判据"变成常态（省三趟白跑），并要求报"某车被挡"时附 `--range base..tip` 的命令原文。
+**六条 `dm/` 枝归位（`D-1201-038`）**：远端只剩 6 条（决策者已把 13 条已落地与 `dm/autodiff-a7` 从远端删掉、本地留）：`dm/autodiff-a8` → `autodiff`、**`dm/cc-supplements` → `cc-eval-readings`（1 笔，CC 读数要用 ⇒ 插到所有 CC 车之前）**、`dm/test-throughput-2` → `tools`、`dm/startup-2` → `perf`、`dm/access-atomic` → `concurrency`（8 笔/91 文件）、`dm/each-syntax` → `concurrency`。**六条都落后 80–90 笔 ⇒ 先换底再装**；`dm/` 是决策者的枝：**换底可以，撞了报协调者、不许自己解冲突改枝内容**。
+## 2026-12-01T10:20+08:00 三棵崩溃遗留的远端 run 已按记录的 PID 结束（解开树锁）
+**判据**：这三个进程链的**父进程都已死**（铁律 20 ① 的"崩溃遗留"），且命令行点名了具体工作树；此前只读查证一直没有回声，故由协调者按**已记录的 PID** 整棵结束（铁律 11：只结束自己记录过 PID 的进程）。
+```
+PID 1224  (parent 95636 dead, 起于 2026-11-30T23:56:32)  ssh 88zjwei bash /tmp/camel-remote-pools-red-95636-20261130235629/run.sh
+PID 40284 (parent 50736 dead, 起于 2026-12-01T00:01:49)  pwsh → camel-remote（var-paths 树）
+  children: conhost 81068 / ssh 55280  (/tmp/camel-remote-var-paths-40284-20261201000150/run.sh)
+PID 77168 (parent 88636 dead, 起于 2026-12-01T00:13:51)  pwsh → camel-remote（var-paths 树，排队中那趟）
+  children: conhost 98140 / ssh 89676  (/tmp/camel-remote-var-paths-77168-20261201001353/run.sh)
+```
+**处理**：`taskkill /T /F` 逐棵结束（输出原文：`SUCCESS: The process with PID … has been terminated.`）；**没有碰任何 git 进程**，没有删任何锁文件——锁随进程结束失效。
+**为什么它们卡住**：面板上两趟都在 `phase: plan` 停留 55+ 分钟（`var-paths` 起于 00:01:50、`pools-red` 起于 23:56:29），而发起它们的会话已经不在 ⇒ 典型"会话死了、远端 run 还占着树"。
+**后果与恢复**：`var-paths` 树的锁解开后，`stdlib-reds` 立即重发 `--changed` 与 11 行 `--drop`；`perf` 那辆（`lane/perf-w-readings`）重跑它的读数。**教训**：会话被打断前若正在跑 `-QueueOnTreeLock`，下一个用同一棵树的车道会被无声挡住 **一个多小时**；以后车道交回/暂停前先看面板有没有自己那棵树的 `phase: plan` 残留。
+## 2026-12-01T10:35+08:00 推闸只认 promotion 红表：表外的红一律 new red，没有开关
+**读数（合并位原文）**：`merge-batch: 7439 case(s) read, 6 red, 4 not in 2026-11-30-promotion-101-reds.tsv` ⇒ `merged 1`、`pushed no (new reds)`、`MB_EXIT=5`。
+**源码判据**：`scripts/merge-batch.mjs` 里 `const held = reading.newReds.length > 0;`，只有 `!held` 才推；`--red-exit` 只影响 runner 的退出码判定，**不能放行**。
+**后果**：表外的红（那 4 条 a8 转正红）**挡住队里每一辆车**——换底、读数都对也没用。
+**三条出路**：① 起一次 promotion 把红记进表（要读整层 + 记录枝并回尖）；② 决策者给 `known_fail` 口径（改判据，只有他能给）；③ **让"把这几条改绿"的车先装**——它自己树上绿 ⇒ `newReds` 为 0 ⇒ 能推；落尖后全队解锁。
+**本次选 ③**：`D-1201-046` 的转正车优先；一小时交不回来则回头问决策者 ①/②。
+**给车道的一句话**：**"已知"的唯一来源是 promotion 表；表外的红不会因为"我们知道原因"而被放行**——所以"知道它为什么红"与"允许它红"是两件事，后者只有决策者能给（`known_fail`）。
+## 2026-12-01T10:50+08:00 判据：「把空洞通过收紧」与「把断言放松到能过」是相反方向
+**判法（用在"车道改了 `test/plans/**` 的 `verify_*`"这类车上）**：
+ · **放松（不许）**：新断言能通过而旧断言会拒 ⇒ 这是"改判据为绿"，等于用测试掩盖缺陷；
+ · **收紧（允许）**：旧断言通过 ⇒ 新断言也通过，但**新断言拒绝的情形更多** ⇒ 这是"补判据"，把"空洞的通过"（图里根本没有它要检查的那件事时也算过）变成真检验；
+ · **收紧的车交回时必须带一句"更强的证明"**：举一个具体输入——**旧断言在它上面假通过、新断言不会**。没有这句就不算交回（铁律 15）。
+**实例**：`lane/tools-vacuous-verdict`（`a0c1b00aac`，18 个计划页 +53/−44，无 `src/`、无 `scripts/`）：标题即"the loop-carry append verdict is pinned on the graph that has the update"——旧断言在**图里没有那次 update** 时也会通过。
+**另一条顺带**：这类"改计划页"的枝**落后 150+ 笔时换底大概率多处冲突**（计划页被反复改），所以给它**两个冲突的止损线**：撞到第二个就 `--abort`、报冲突文件与首块原文，**不硬解**——计划页冲突必须逐条判断，"先合上一版再说"会把别人的断言悄悄改掉。
+## 2026-12-01T01:50+08:00 晋级闸的口径实例：表外已知红会挡发布（promotion 102）
+promotion 102（尖 `e24ae702b8`）整层 `5718 / 5690 / 6 红`：4 条 `benchmarks.rq3.refusal_*` 属 `D-1201-046` 的转正面（表外）+ 2 条基线 ⇒ 工具判 `newReds=4`、`[done] new red`、**develop 不动**（`pushed_develop_sha` 空）。`--accept-missing` 只解"用例不在了"，不解"用例还在但红了"。
+处置：等 `lane/rq3-refusal-rehab` 落尖后重跑（`newReds=0` 即自然发布）；**不给工具加"已知新红"口子**。要我判的是工具要不要长期加，归决策者。
+## 2026-12-01T01:55+08:00 `lane/test-throughput-2` 落尖（合并位 1）
+
+换底 `9033673061` → 尖 `e24ae702b8`，4 笔 → `b35ad61d07`；`-AsMerge` fast/4/`-QueueOnTreeLock` exit 0、57 s、`6 plan(s) 0 red 0 new`；`.lane` `mode=merge` / `base=e24ae702b8` / `dirty=0` / `tier=fast` / `backends=fvm` / **`6 pass`**。
+装车 `merge-batch --stack-on e24ae702b8 --push`：`merged 1`、`pushed yes`、**`builds 0`**（树与枝尖逐字节相同 ⇒ 铁律 24 免读采用），尖到 `92338bfdd3`。装完立刻 install（铁律 26）：`installed 92338bfdd … host-tokens.sh a8bbff3d… 1 file(s) replaced`、`CAMEL_RUN 92338bfdd`、`selftest: 8 checks, 0 failed`。
+
+**未验**：`test-throughput` 单例开跑前等待、`case-threads` python3 CPU ≤ 令牌数 这两条判据要 `scripts/lease-timing.sh` 配对比值，脚本自述 "belongs on a quiet host"，当时宿主 `load 12–18` ⇒ 记**未验**，等 `load < 8` 的窗口补读数。
+
+**教训（写进规矩）**：装车脚本里 `$tip` 未赋值导致 `merge-batch` 根本没跑、`MB_EXIT=0` 是**假零**（同一错法第二次）。⇒ **退出码 0 不是成功证据；成功证据是 `merged N` + `pushed yes` + 新尖 sha 三行**。
+## 2026-12-01T02:40+08:00 `check-moved-entries.mjs` 的一个判据洞（不是闸，不改工具）
+
+**现象**：转正车把 4 条 `benchmarks.rq3.refusal_*` **改名（去掉 `refusal_`）并把断言从"应拒绝"改成按值断言**，同一笔记进 `moved-entries.json`（4 行改名 + 1 行补 a8）。`node scripts/check-moved-entries.mjs --before origin/integration --after HEAD` 报
+`benchmarks.smoke/benchmarks.rq3.helper_call_in_recursion: differs from … as it was in test/plans/feat/benchmarks/smoke.plan.toml (a moved entry is byte-identical apart from its location and name)` ×4、`4 problem(s)`、`exit 1`；试加 `"derived": true` **同样报四句**（已撤回，不留假记录）。
+
+**根因**：这个检查只认"**纯移动**"（逐字节相同，只换位置与名字）与它自带的 `split`/`merged`/`derived` 三形态；**"改名同时改写断言"没有形态**，必然不逐字节相同。**这是工具的判据缺口，不是记录的错。**
+
+**关键事实（决定了处置）**：**它没接在任何闸上**——全仓只有它自己那几行引用，`test/plans/**` 无计划调用它，钩子也没有 ⇒ 它的 `exit 1` 是**一次性诊断**。真正的门是晋级时"上一份读数里有、这一份没有"那一问，而**改名由这张表解释**（表的作用就是告诉晋级"这是改名不是丢失"）；语义正确性由**四条跑绿**给（`[PASS]` + 两处梯度读数，库 vs 语言外 1e-6 中央差分最大差 `1.2e-10`）。
+
+**处置**：**表里照记、`derived` 不加、工具不改**（工具是元层，归决策者）；把"要不要给这种形态立一条规矩"报给决策者，**本轮不做**。记在这里，免得下一个人看到 `exit 1` 以为要做点什么。

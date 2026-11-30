@@ -1,0 +1,29 @@
+/**
+ * A call to a function of the program inside the body of a recursion that is cut as a loop. a8's
+ * branch-tangent propagation gives this construct a tangent, so the cut differentiates it as written
+ * instead of refusing it by name.
+ *
+ * Two readings, both on std::fvm. The library prints `(1.743625, 1.25375)` -- the value and its
+ * gradient. A central difference over the same recurrence, taken outside the language with w stepped
+ * by 1e-6, gives the value 1.743625 and the gradient 1.2537500000409096. They agree to 1.2e-10 at
+ * worst, and the plan asserts the library's numbers with a tolerance of 1e-9.
+ * The step is 1e-6 because a scan of steps from 1e-4 to 1e-8 keeps every number within 1.1e-8 of the
+ * library's, with the smallest difference near 1e-5 and 1e-6: that is where the central difference's
+ * truncation (falling with the square of the step) and the printing's rounding (rising as the step
+ * falls) are both small. The tolerated difference is wider than the difference at that step and
+ * narrower than the difference at the ends of the scan, so it does not hang on one step.
+ */
+import { with_grad } from vjp
+
+func halve(x: float) => float {
+    return x * 0.5
+}
+
+with <w: float>
+func run(i: int, x: float) => float {
+    return if i >= 3 then x else run<w>(i + 1, halve(x) * w + 1.0)
+}
+
+func main() sync {
+    println(with_grad(run)<0.9>(0, 1.0))
+}

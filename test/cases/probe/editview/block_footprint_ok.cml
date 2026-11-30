@@ -1,0 +1,20 @@
+// The block's footprint is the body's own: the head's clause names `console`, the body prints, and
+// the enclosing function promises `uses var console`. A block is a static construction -- the call
+// of a closure the program writes here -- so what it reaches is what that closure's body reaches,
+// and a function that holds one can promise exactly that.
+import graph
+func inc(x: int) => int { return x + 1 }
+
+func ok(f: (x: int) => int uses var console) => int uses var console sync {
+    let g = edit d = f {
+        println('body ran')
+    }
+    return match g {
+        case error e => -1
+        case h => h(2)
+    }
+}
+
+func main() sync {
+    println('answer =', ok(inc))
+}

@@ -210,3 +210,57 @@ gc_stress_major            [stderr] double free or corruption (out)
 - **前置条件（判据先于合并）**：`prl-fork-lifetime` 在 `fault_deep.cml` 上 `-t 4` ×40 必须 **40/40 `Index 105`、`Div0` 0**，过不了就退回"保 `7969be4a17` + 只摘 frame 半"并报决策者。
 
 **它的 `.lane`**：`8fcea844b7…lane` 519 B，`base=a067b27f1c`、`backends=fvm,prl`、9 plan 整份读、`total 544 / pass 542 / fail 0 / skip 2`，红表 0 条。
+
+## 2026-12-01T00:40+08:00 `prl-fork-lifetime` 过 `-t 4` 但**在 `-t 8` 上丢了"按下标取最小"** ⇒ 合并成一条新枝
+宿主机静机（`others=0`，`load` 43–49，三批 `[load]` 都在区间内）：
+```
+lane/prl-fork-lifetime@8fcea844b7
+  -t 4 x40 : Index105=40  DivisionByZero=0  crash=0
+  -t 8 x40 (1): 105=39  crash=0  other=1   (Index 109)
+  -t 8 x40 (2): 105=36  crash=0  other=4   (Index 109)
+  -t 8 x40 (3): 105=34  109=6    crash=0
+  合计 -t 8 x120: 105=109, Index 109=10~11, 崩溃 0
+对照 lane/prl-map-fault-order@7969be4a17  -t 8 x40: 105=30  Div0=0  crash=10
+```
+`Index 109` 原文：`error[RuntimeDiag::IndexOutOfRange]: Index 109 is out of range for an array of length 3.  --> test/cases/para/handoff/fault_deep.cml:31:36`。**109 是元素 9 的下标，105 才是元素 5** ⇒ 它报的不是最小下标。
+
+**机制**：`joinOrder` 让"取走一个 call"与"完成一个 join"**共用一个 `seqCounter_`**，靠"兄弟的 join 号小于我这次 call 的提交号"**推断**它属于更早的一次 attempt。8 worker 下兄弟的 join 可以**在我提交之后**才完成、却仍属上一轮 ⇒ 被当成同组，元素 9 的故障参与竞争、把元素 5 的 105 顶掉。`7969be4a17` 按 **group 身份精确分区**（每次 hosted call 一个 group），不依赖序假设 ⇒ 不崩的那 30 次全是 105、零 109。这印证了"frame 半"与"按下标取最小"是**两件事**，`joinOrder` 用一个序数把两件事混在了一起。
+
+**协调者裁决（已报决策者，若他认"`-t 8` 上偶尔 109 可接受"则回退此层）**：不二选一，**相加**——新枝 **`lane/prl-parallel-fault-order`**：基 `8fcea844b7`（4 笔原样：frame 半 `10ea63899c` + `5dcba5fb68` + `8fcea844b7` + `kind` 两行），**在其上加一笔**把 `joinFork` 的兄弟过滤从 `joinOrder` 推断换成 **`group == handle->group`（同组内仍按 `seq < handle->seq`）**。判据：`-t 4` ×40 **40/40 `Index 105`**；`-t 8` ×40 **崩溃 0 且 40/40 `Index 105`**。`prl-fork-lifetime` 与 `prl-map-fault-order` 都被这条新枝取代（收工后存档删）；`exec-plan-counters` 不撤。
+
+## 2026-12-01T02:25+08:00 `prl` 的 TSan：决策者本机容器这条路走不通，转回协调者（`D-1201-012` ②）
+- 决策者原打算在**他的本机容器**里补 TSan 读数；**转回协调者**。
+- **宿主 clang 编不了 TSan**（没有可用的 sanitizer 工具链）⇒ **记成"待读数"，不算失败、也不算通过**。
+- **判据不变**：`lane/prl-parallel-fault-order` 落地后 **`-t 8` ×40 **0 崩溃且全是 `Index 105`** 为准（`-t 4` ×40 同）；TSan 只是**加分旁证**，不是判据。
+- 宿主是共用机器（外来重活把 1m load 顶在 35 上下），**崩溃与报哪个下标是语义、不是计时** ⇒ 读数口径：**我们自己的进程 = 0**、记 load 与外来底、只判崩溃数与 `Index 105/109` 分布。
+
+## 2026-12-01T02:50+08:00 交回：`lane/prl-parallel-fault-order@b1d2e0eb90`（5 笔，全绿）；两条旧枝存档后删
+**判据（读在交付 sha 自己的二进制上）**：
+```
+DELIVERED -t 4 x40: Index105=40 Index109=0 DivisionByZero=0 crash=0 other=0
+DELIVERED -t 8 x40: Index105=40 Index109=0 DivisionByZero=0 crash=0 other=0
+口径：我们自己的进程=0；load 35.68/37.28/36.79（量前）→ 35.23/37.16/36.75（量后），外来底 ~35；只判崩溃数与 105/109 分布
+```
+**三次换底各量一遍**（`74b31a24`、`e9e8dec7`、`b1d2e0eb9`）**每次都 40+40 全 `Index 105`、0 崩**，且 `src/` 在 `e9e8dec7 → b1d2e0eb9` 之间**逐字节相同**（`git diff --stat` 空）⇒ 不是同一次运气。**TSan 记"待读数"**（宿主编不出，只作旁证）。
+**枝的形状（保 4 笔原样 + 第 5 笔，无 squash、无改史）**：
+```
+b1d2e0eb90 prl: a join weighs the forks of its own hosted call, by the group they carry   ← 新增
+5390a26fae prl: a map reports the smallest index that faulted…            (= f4ed12ba77 / a17724cf49)
+b986cc3371 prl: a join skips only the siblings answered before its call…   (= ea7a96a347 / 1b3615d42c)
+6ae2536632 prl: a taken call runs on a frame its own thread makes…         (= de3c508426 / 0e32d4043a)
+```
+**第 5 笔只动 3 处谓词 + 删掉推断那套**：`joinFork` 里 `if (sibling->group != handle->group) continue;` 取代 `joinOrder` 比较，同组内仍按 `seq < handle->seq`；`joinOrder` 字段、两处写入、`seqCounter_` 注释里"join 也编号"那句全清，`grep joinOrder|kJoinedHere src/` = **0 命中**，`seqCounter_` 只剩 `handle->seq = ++seqCounter_` 一处读（`handoff.cpp:236`）。新增 `beginHostedCall()`（`thread_local tHostedCallGroup` + `std::atomic gNextHostedCallGroup{1}`），handle 在 `takeCallForFork` 的同一把锁里写 `group`——**"身份是身份，不是从序号猜出来的"（`D-1201-003`）落到代码上。**
+**带用例**：`test/cases/para/handoff/fault_after_caught.cml`（50 行）+ `handoff.plan.toml` 一条（fast、`-t 4`、nvm/fvm/prl、`Index 105`/line 29/col 36）+ `ast_hashes.txt` 1 行（`4c81d6d5c370e29d`，`parsecheck --only` 单条重记，闸门 `0 stale`）——锁的正是语义：**早一轮 map 被抓的故障不能顶替这一轮最小下标的故障**。
+**`.lane`**：580 B、`mode=merge base=6b04065c3fcc dirty=0 cases=whole backends=fvm,prl tier=fast total=659 pass=657 fail=0 skip=2`，红表 0 条。
+**`14f932617b`（`kind` 两行）换底时被 git 重复应用成 4 处**（不是自动消失），用 `git rebase --onto` 摘回 2 处；教训：两行补丁换底后先 `grep -c` 验后置条件再提交。
+**存档后删（已执行，本地标签保留）**：`archive/prl-fork-lifetime → 8fcea844b7`、`archive/prl-map-fault-order → 7969be4a17`、`archive/prl-stats-kind → 867064c280`（三条枝均已删）；`lane/exec-plan-counters@2cb1e05888` **保留**（不相交、仍在队列，`.lane` 287 B、`backends=fvm`、`357/355/0`）。
+
+## 2026-12-01T11:15+08:00 `prl` 那辆车已经在尖上了：机制由 `tmp-prl` 并入，旧枝只留测试
+**事实（车道的只读核对原文）**：当尖 `77432ce57d Merge tmp-prl into integration`，其内 `b1d2e0eb90 prl: a join weighs the forks of its own hosted call, by the group they carry`、`b986cc3371 prl: a join skips only the siblings answered before its call was submitted, so a group reports its earliest fault` —— 对侧 `src/stdlib/std/prl/handoff.cpp` 改了 **170 行**；而 `lane/prl-map-fault-order@7969be4a17` 的版本是 `handoff.cpp` 33 行 / `handoff.h` 15 行，且它唯一的新用例 `test/cases/para/handoff/fault_after_caught.cml` 与当尖**逐字节相同**。
+**判**：**不是冲突，是这辆车已经到尖上了**。换底撞 `UU` 只说明"同一机制有两个版本"，不是"两件事要合"。
+**处置**：旧两笔**丢弃**（内容已在尖里），枝重建到新尖，只补三样：② `jobs=1/2/4/8` 扫描、③ 反时序对抗用例（前面长循环、后面立刻失败 ⇒ 仍报最早）、④ 判据来源的 `file#symbol` 级说明（不写行号——行号会漂）。
+**一并记下的口径**：**"枝上的改动撞了 `UU`"有两种情况**——(a) 真的两件事撞在同一行；(b) 对面的线已经把这件事做完了，只是做得更大。**先看对侧那几笔的 message 与 diff 规模**，再决定"解冲突"还是"丢枝重做"；后者往往才是对的。
+## 2026-12-01T11:35+08:00 两棵废弃的 `D:\Temp` 树清掉；其中一棵留着一句"翻开关"的实验
+**清的树**：`D:\Temp\prl3-rebase`（`status` 0 行、sha 与 `lane/tools-vacuous-verdict@a0c1b00aac` 相同 ⇒ 就是那条旧枝的检出，清掉后旧枝不再被任何树 checkout）与 `D:\Temp\prl3-old`（detached @ `d0a44671b3` "prl: step 3 laid on the integration tip for the readings"）。都用 `git worktree remove` + `prune`，**两棵都在 `D:\Temp`，不在工作树池里**。
+**要记的一句**：`prl3-old` 里有一行**未提交**改动——`src/stdlib/std/prl/handoff.cpp` 的 `constexpr bool kForkTakeEnabled = false;` 被翻成 `true`。**没有提交，整棵删掉**。
+**判据（写下来）**：**"开关翻一个 `true`"是语义改动，不是读数的一部分**——它必须单独立项、单开一笔、带语义判据与回归面；跟着读数一起提交，等于让"读数需要它"变成"程序行为改了"。这类开关（`kForkTakeEnabled` 这种"测量时打开、平时关着"的）尤其危险：**读数在 true 上取的，合进去的是 false 的树**，报告里的数字就不属于那份代码。

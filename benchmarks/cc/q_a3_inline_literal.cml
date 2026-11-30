@@ -1,0 +1,34 @@
+// (a3) positive control: inline(at, () => literal), a function value that captures nothing.
+// Trained weight: three gradient steps of a toy loss, a value that exists only at run time.
+import { run } from rewrite
+import { matmul } from tensor
+import { matmul_int8 } from rulesets.int8
+import { Node, NodeKind, graph_of, open, nodes, kind, inline, replace, add_constant, commit, is_constant } from graph
+
+func train(w: float[2, 2], n: int) => float[2, 2] {
+    return if n == 0 then w else train(w - 0.1 * (w - [[1.0, 2.0], [3.0, 4.0]] as float[2, 2]), n - 1)
+}
+
+func isOper(n: Node) => bool { return kind(n) == NodeKind::Oper }
+func isPort(n: Node) => bool { return kind(n) == NodeKind::Port }
+
+func report(f: (x: float[2, 2]) => float[2, 2]) => void sync {
+    match f->run<[matmul_int8]> {
+        case error e => println(`rule: error ${e.kind}: ${e.message}`)
+        case r => println(`rewrites=${r.rewrites} fired=${if r.rewrites > 0 then "yes" else "no"}`)
+    }
+}
+
+func main() sync {
+    let w = train([[1.3, 2.7], [3.1, 4.9]] as float[2, 2], 3)
+    #[change_precision]
+    func model(x: float[2, 2]) => float[2, 2] { return matmul(x, w) }
+    let d = open(model)
+    let at = nodes(d)->filter<isOper>
+    let ports = nodes(d)->filter<isPort>
+    let made = inline(at[0], func () => float[2, 2] { return [[1.2, 2.5], [3.3, 4.8]] as float[2, 2] })
+    println(`made is_constant=${is_constant(made)}`)
+    replace(ports[1], made)    // the captured weight (the second port) is read from the constant now
+    let edited = commit(d) !! model
+    report(edited)
+}

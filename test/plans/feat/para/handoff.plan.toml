@@ -105,6 +105,26 @@ expect_diagnostic_column = 36
 expect_stdout_starts_with = "Attempted division by zero. / 305\nAttempted division by zero. / 305\nAttempted division by zero. / 305\nbefore\n"
 expect_output_contains = ["Index 105 is out of range"]
 
+# A fault that an earlier map's elements raised and the program caught must not stand in for the
+# fault of this map's smallest index: the caught one waits in the handle of a fork that an earlier
+# hosted call offered, so a join that weighs every fork of the run reports that one instead (and
+# which one is reported then depends on timing). Four workers, and the same program on the other
+# back ends.
+[[tests]]
+name = "fault_after_caught"
+desc = "A caught fault of an earlier map's elements does not stand in for the fault of this map's smallest index, with four workers."
+kind = "negative"
+case = "../../../cases/para/handoff/fault_after_caught.cml"
+args = ["-t", "4", "${case}", "${backend}"]
+backends = ["nvm", "fvm", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::IndexOutOfRange"
+expect_diagnostic_line = 29
+expect_diagnostic_column = 36
+expect_stdout_starts_with = "Attempted division by zero.\nbefore\n"
+expect_output_contains = ["Index 105 is out of range"]
+
 # --- the recursion limit across the boundary ------------------------------------------------
 #
 # depth_across: A levels of a recursion the scheduler evaluates (a map below it), then a map

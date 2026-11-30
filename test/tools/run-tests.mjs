@@ -9,6 +9,7 @@ import { spawn, spawnSync } from 'child_process'
 import { fileURLToPath } from 'url'
 import { killProcessTree } from './kill-tree.mjs'
 import { excludedFromWholeTree } from './plan-kinds.mjs'
+import { Helper, Lease, Slots } from './lease.mjs'
 import { parseTomlFile } from './toml-lite.mjs'
 import { compareGirDotIsomorphic } from './gir-dot.mjs'
 import { applyNormalizers } from './normalizers.mjs'
@@ -63,102 +64,23 @@ const LOG_ROOT = path.join(RESULTS_ROOT, 'log')
 const REPO_ROOT = path.dirname(TEST_ROOT)
 const IS_WINDOWS = process.platform === 'win32'
 
-// The host's token pool. One worker process, one token: a case takes one from `internal/tools/host-tokens.sh
-// serve`, the single helper process this run starts, and gives it back when the case's process has
-// ended. The helper holds the locks, so the kernel returns every token when it or this runner dies --
-// a case that hangs and is killed cannot carry a token away. A case that arrives when the pool is
-// empty *queues*; it does not fail, and the time it queues is not part of its timeout: the case's
-// clock starts when the helper has answered. A case that waited out `CAMEL_TOKEN_WAIT_S` without a
-// token ran nothing and is `notoken`, not a red reading. The case itself starts directly, under
-// `CAMEL_TOKENS_COVERED=1`, so whatever it starts takes nothing more. When no pool is configured
-// (`CAMEL_TOKEN_DIR` unset) nothing here changes: the clock starts at spawn and a lane runs as it
-// always did.
+// The host's token pool. A run holds one lease on it for its whole length (`test/tools/lease.mjs`): it
+// takes one token, waiting its turn, then as many more as it can without waiting up to the parallelism it
+// can use and the share of the pool it is owed, and grows and shrinks that holding as the pool changes.
+// The runner's parallel slots are the tokens in hand; a case takes no token of its own. The helper
+// `internal/tools/host-tokens.sh serve` holds the locks, so the kernel returns every token when it or
+// this runner dies -- a case that hangs and is killed cannot carry a token away. A run that waited out
+// `CAMEL_TOKEN_WAIT_S` for its first token ran nothing: each of its cases is `notoken`, not a red
+// reading. The cases start directly, under `CAMEL_TOKENS_COVERED=1`, so whatever they start takes
+// nothing more. When no pool is configured (`CAMEL_TOKEN_DIR` unset) nothing here changes: the slots are
+// `--jobs` and a lane runs as it always did.
 const HOST_TOKENS = path.join(REPO_ROOT, 'internal', 'tools', 'host-tokens.sh')
 const TOKEN_POOL = !IS_WINDOWS && !!process.env.CAMEL_TOKEN_DIR && fs.existsSync(HOST_TOKENS)
 
-/**
- * The runner's end of `host-tokens.sh serve`: one process for the whole run, asked for a token per case
- * over its standard input and answering on its standard output (the protocol is in that script's
- * header). Nothing here takes a lock; the script owns that, and a runner that dies ends the pipe, which
- * ends the script and returns the tokens.
- */
-class TokenHelper {
-    constructor() {
-        this.waiting = new Map()
-        this.serial = 0
-        this.buffer = ''
-        this.ready = null
-        this.gone = false
-        this.child = spawn('bash', [HOST_TOKENS, 'serve'], { stdio: ['pipe', 'pipe', 'inherit'], env: { ...process.env, CAMEL_TOKEN_QUIET: '1' } })
-        this.child.stdin.on('error', () => {})
-        this.child.stdout.setEncoding('utf8')
-        this.child.stdout.on('data', (chunk) => this.onData(chunk))
-        this.child.on('close', () => this.onGone())
-        this.started = new Promise((resolve) => {
-            this.ready = resolve
-        })
-    }
-
-    onData(chunk) {
-        this.buffer += chunk
-        let at
-        while ((at = this.buffer.indexOf('\n')) >= 0) {
-            const line = this.buffer.slice(0, at).trim()
-            this.buffer = this.buffer.slice(at + 1)
-            const words = line.split(' ')
-            if (words[0] === 'ready') {
-                this.ready()
-            } else if (words[0] === 'ok' || words[0] === 'none') {
-                const settle = this.waiting.get(words[1])
-                this.waiting.delete(words[1])
-                if (settle) settle({ got: words[0] === 'ok', waitMs: Number(words[2]) || 0, token: words[3] ?? null, nice: Number(words[4]) || 0 })
-            }
-        }
-    }
-
-    onGone() {
-        this.gone = true
-        this.ready()
-        for (const settle of this.waiting.values()) settle({ got: false, waitMs: 0, token: null, nice: 0, helperGone: true })
-        this.waiting.clear()
-    }
-
-    /** One token: resolves when the helper holds it for this case, or says the wait ran out. */
-    async take() {
-        await this.started
-        if (this.gone) return { got: false, waitMs: 0, token: null, nice: 0, helperGone: true }
-        this.serial += 1
-        const id = String(this.serial)
-        return new Promise((resolve) => {
-            this.waiting.set(id, resolve)
-            this.child.stdin.write(`take ${id}\n`)
-        })
-    }
-
-    give(token) {
-        if (!this.gone && token) this.child.stdin.write(`give ${token}\n`)
-    }
-
-    /** Ends the helper; the tokens it still holds go back with it. */
-    close() {
-        if (this.gone) return
-        this.child.stdin.end('quit\n')
-    }
-}
-
-let tokenHelper = null
-function tokenHelperOfRun() {
-    if (!tokenHelper) {
-        tokenHelper = new TokenHelper()
-        tokenHelper.child.unref()
-        process.once('exit', () => tokenHelper?.child.kill())
-    }
-    return tokenHelper
-}
-// What the run will report as `tokenWaitSeconds`: how many cases took a token, how long they queued in
-// all, how many of them queued at all, and how many gave up waiting (`noToken`). A pool that is never contended reports a wait of 0.0 s,
-// which is a reading; a report that is absent would be a pool nobody can tell from an unused one.
-const tokenTaking = { cases: 0, waitMs: 0, queued: 0, noToken: 0 }
+// The run's lease on the pool (`test/tools/lease.mjs`): set by `executePlans` when a pool is configured,
+// read by the case that starts a child (the priority it runs at, whether it got a token at all) and by
+// the summary.
+let leaseOfRun = null
 
 // The build a run addresses. A Release build lands in out/latest; a Debug build has its own tree
 // at out/debug (scripts/collect-out.js), so `--build debug` cannot silently read a Release binary
@@ -1071,48 +993,6 @@ function costRecord({ cpuMs, timeoutMs, cpuBudgetMs }) {
         ? Math.round((lineMs / cpuMs) * 1000) / 1000
         : null
     return { cpuLimitMs: Math.round(lineMs * 1000) / 1000, cpuMarginX: marginX, cpuMarginBasis: basis }
-}
-
-/**
- * A counting semaphore with FIFO order. A normal test holds one slot; a test marked
- * `parallel = false` asks for every slot, so it starts only when no other test is running and
- * no other test starts while it runs. FIFO keeps a queued serial test ahead of tests queued
- * after it, and no holder ever waits for a slot another holder needs, so the queue cannot
- * deadlock. A test waiting for another test's result (`priority`) goes to the front: it must
- * follow its reference, not the whole run.
- */
-class Slots {
-    constructor(count) {
-        this.free = count
-        this.queue = []
-    }
-
-    /**
-     * `priority` puts a test in front of the queue. A test that waits for another test's result
-     * (a comparison against a reference test, a back-end agreement check) must not queue behind
-     * every other test of the run: it would run last, and the in-order printer would hold back
-     * the whole run's output until then. It queues as soon as its reference is done, which is
-     * after the plan's earlier tests have already taken their slots.
-     */
-    acquire(count, priority = false) {
-        if (count <= this.free && this.queue.length === 0) {
-            this.free -= count
-            return Promise.resolve()
-        }
-        return new Promise((resolve) => {
-            if (priority) this.queue.unshift({ count, resolve })
-            else this.queue.push({ count, resolve })
-        })
-    }
-
-    release(count) {
-        this.free += count
-        while (this.queue.length > 0 && this.queue[0].count <= this.free) {
-            const next = this.queue.shift()
-            this.free -= next.count
-            next.resolve()
-        }
-    }
 }
 
 /**
@@ -3566,37 +3446,18 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
     // The case's token is taken before the case starts and given back when its process has ended; it
     // covers whatever the case starts, which is what `CAMEL_TOKENS_COVERED` tells it. The clock of the
     // case starts after the helper's answer, so a case that queued is not charged for the queue.
-    let tokenWaitMs = null
-    let token = null
-    let tokenAnswer = null
     let niceValue = 0
     const spawned = launch
-    if (TOKEN_POOL) {
-        if (marks) marks.takeAt = performance.now()
-        tokenAnswer = await tokenHelperOfRun().take()
-        if (tokenAnswer.got) {
-            token = tokenAnswer.token
-            tokenWaitMs = tokenAnswer.waitMs
-            env.CAMEL_TOKENS_COVERED = '1'
-            env.CAMEL_TOKENS_HELD = '1'
-            niceValue = tokenAnswer.nice
-            if (marks) {
-                marks.readyAt = performance.now()
-                marks.tokenServeMs = tokenWaitMs
-            }
-        }
-    }
-    const noToken = TOKEN_POOL && !tokenAnswer.got
-    if (noToken) tokenTaking.noToken += 1
-    else if (TOKEN_POOL) {
-        tokenTaking.cases += 1
-        tokenTaking.waitMs += tokenWaitMs
-        // A take that costs a few milliseconds is the pool's own overhead, not a queue: a case counts as
-        // queued only when it waited long enough to be a wait (100 ms).
-        if (tokenWaitMs >= 100) tokenTaking.queued += 1
+    // The run holds the token (`leaseOfRun`); this case only has to say so to whatever it starts. A run
+    // that never got its first token has no case that ran.
+    const noToken = leaseOfRun !== null && leaseOfRun.failed
+    if (leaseOfRun !== null && !noToken && !leaseOfRun.covered) {
+        env.CAMEL_TOKENS_COVERED = '1'
+        env.CAMEL_TOKENS_HELD = '1'
+        niceValue = leaseOfRun.nice
     }
     const proc = noToken
-        ? { status: 6, signal: null, error: null, timedOut: false, wallMs: tokenAnswer.waitMs, stdout: '', stderr: '', cpuReport: '' }
+        ? { status: 6, signal: null, error: null, timedOut: false, wallMs: leaseOfRun.firstWaitMs, stdout: '', stderr: '', cpuReport: '' }
         : await runProcess(spawned.command, spawned.args, {
         // The checkout root, and not the test's scratch directory, because `${test_tmp}` is a
         // *repository-relative* path (docs/test-plans.md, "Test Scratch"): a plan writes
@@ -3618,7 +3479,6 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
         cpuReport: wrapForCpu || reportsItself,
         nice: niceValue,
     })
-    if (token) tokenHelper.give(token)
     // The test program is gone, so the slot has done its job. Everything left -- resuming from the
     // child's `close` event, normalizing and asserting on what it printed, the verification script,
     // removing the scratch directory -- is the runner's own work. Measured over eight runs of the
@@ -3636,7 +3496,7 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
         : { cpuMs: null, reason: `no reading was taken: ${NO_CPU_TIME_SKIP}` }
     const raw = {
         command: `${toolExe} ${args.join(' ')}`.trim(),
-        tokenWaitMs: noToken ? Math.round(proc.wallMs) : tokenWaitMs,
+        tokenWaitMs: noToken ? Math.round(proc.wallMs) : null,
         noToken,
         exitCode: proc.status,
         signal: proc.signal,
@@ -5076,15 +4936,7 @@ function slotTiming(entry, clock, marks, windows) {
     const scratchMs = hasSlot ? beforeSlot(clock.scratchAt) : 0
     const probeInSlotMs = hasSlot ? beforeSlot(clock.preconditionAt) : 0
     const spawnMs = marks.spawnMs ?? 0
-    // The token's take, from the request to the answer: the helper's own wait (`tokenServeMs`, the
-    // time it spent on the pool) and the rest, which is the helper being busy with another request or
-    // the pipe, so a slow pool and a slow helper read apart.
-    const takeMs =
-        hasSlot && marks.takeAt !== undefined && marks.readyAt !== undefined
-            ? clamp(Math.min(marks.readyAt, spawnedAt ?? releasedAt) - Math.max(marks.takeAt, acquiredAt))
-            : 0
-    const takeServeMs = Math.min(takeMs, marks.tokenServeMs ?? 0)
-    const prepMs = hasSlot ? clamp(preSpawnMs - scratchMs - probeInSlotMs - spawnMs - takeMs) : 0
+    const prepMs = hasSlot ? clamp(preSpawnMs - scratchMs - probeInSlotMs - spawnMs) : 0
     const afterExit = walk(exitedAt ?? releasedAt)
     const settleInSlotMs = hasSlot ? afterExit(clock.normalizedAt) : 0
     const validateInSlotMs = hasSlot ? afterExit(clock.validationAt) : 0
@@ -5152,8 +5004,6 @@ function slotTiming(entry, clock, marks, windows) {
             ? roundMs(acquiredAt - (clock.dependenciesDoneAt ?? clock.enqueuedAt ?? acquiredAt))
             : 0,
         // `_ms` is the step whole wherever it ran; `_in_slot_ms` is the part of it that held a slot.
-        take_ms: roundMs(takeMs),
-        take_serve_ms: roundMs(takeServeMs),
         probe_ms: roundMs(probeMs),
         probe_in_slot_ms: roundMs(probeInSlotMs),
         settle_ms: roundMs(settleMs),
@@ -5169,7 +5019,6 @@ function slotTiming(entry, clock, marks, windows) {
             scratch: roundMs(scratchMs),
             probe: roundMs(probeInSlotMs),
             prep: roundMs(prepMs),
-            take: roundMs(takeMs),
             spawn: roundMs(spawnMs),
             settle: roundMs(settleInSlotMs),
             validate: roundMs(validateInSlotMs),
@@ -5344,7 +5193,7 @@ function summarizeCpuReadings(records) {
 function summarizeSlotTimings(records, planWallMs, jobs, stalls, logWindows, runStartMs) {
     const sum = (field) => records.reduce((total, record) => total + (record[field] || 0), 0)
     const childTotal = sum('child_ms')
-    const componentNames = ['scratch', 'probe', 'prep', 'take', 'spawn', 'settle', 'validate', 'verify', 'cleanup', 'tail']
+    const componentNames = ['scratch', 'probe', 'prep', 'spawn', 'settle', 'validate', 'verify', 'cleanup', 'tail']
     const componentTotals = {}
     for (const name of componentNames) {
         componentTotals[name] = Math.round(
@@ -5397,10 +5246,6 @@ function summarizeSlotTimings(records, planWallMs, jobs, stalls, logWindows, run
         // work is the sum of these; moving one out of the slot changes `_in_slot_ms`, not `_ms`.
         scratch_ms_total: Math.round(componentTotals.scratch),
         prep_ms_total: Math.round(componentTotals.prep),
-        take_ms_total: Math.round(componentTotals.take),
-        take_serve_ms_total: Math.round(sum('take_serve_ms')),
-        take_ms: distribution(records.map((record) => record.take_ms)),
-        takes: records.filter((record) => record.take_ms > 0).length,
         // How many cases each phase of the line `[PHASES]` counts: the ones that took a slot, that
         // validated, that ran a probe.
         slot_cases: records.filter((record) => record.slot_ms > 0).length,
@@ -5548,7 +5393,9 @@ async function executePlans(plans, options, sharedVars, logDir) {
             .filter((dependency) => dependency && dependency !== entry)
     }
 
-    const slots = new Slots(options.jobs)
+    // With a pool the slots are the tokens the run holds, and start empty: the lease fills them. Without
+    // one they are `--jobs`.
+    const slots = new Slots(TOKEN_POOL ? 0 : options.jobs)
     // Two things around a test are processes of their own but are not the test program, and neither
     // needs the test slot: a `skip_unless` precondition is the runner asking the host a question,
     // and a verification script reads the result after the child is gone. Each gets its own width,
@@ -5717,6 +5564,24 @@ async function executePlans(plans, options, sharedVars, logDir) {
         }
     }
 
+    // The permits the cases that have not finished still need: the lease sizes itself to this, so a run
+    // whose tail has fewer cases than tokens gives the rest back.
+    const permitsOf = (entry) => (isSerial(entry.plan, entry.test) ? options.jobs : Math.min(options.jobs, entry.test.cores ?? 1))
+    let remainingPermits = 0
+    for (const entry of entries) remainingPermits += permitsOf(entry)
+    if (TOKEN_POOL) {
+        leaseOfRun = new Lease({
+            helper: new Helper(HOST_TOKENS),
+            slots,
+            jobs: options.jobs,
+            demand: () => remainingPermits,
+        })
+        slots.onRelease = () => leaseOfRun.kick()
+        process.once('exit', () => leaseOfRun?.helper.child.kill())
+        // Not awaited: the cases queue for permits until the first token arrives.
+        leaseOfRun.start().catch(() => {})
+    }
+
     for (const entry of entries) {
         // When the slot was taken, when the child existed and when the slot went back: the
         // scheduler's own accounting, recorded for every test whether it passes, fails or skips.
@@ -5735,6 +5600,7 @@ async function executePlans(plans, options, sharedVars, logDir) {
             const tokens = serial ? options.jobs : Math.min(options.jobs, entry.test.cores ?? 1)
             clock.serial = serial
             clock.tokens = tokens
+            let taken = 0
             const wantsProbe = Array.isArray(entry.test.skip_unless) && entry.test.skip_unless.length > 0
             // A test that needs another test's result queues at the front: it starts right after
             // its reference instead of behind every test of the run, which would also delay the
@@ -5756,7 +5622,8 @@ async function executePlans(plans, options, sharedVars, logDir) {
             const releaseSlot = () => {
                 if (slotReleased) return
                 slotReleased = true
-                if (slotAcquired) slots.release(tokens)
+                remainingPermits -= permitsOf(entry)
+                if (slotAcquired) slots.release(taken, serial)
                 clock.releasedAt = performance.now()
             }
             try {
@@ -5798,7 +5665,10 @@ async function executePlans(plans, options, sharedVars, logDir) {
                         return
                     }
                 }
-                await slots.acquire(tokens, priority)
+                // The permits taken are the tokens the case holds: what it asked for, or what the run is
+                // allowed when that is less (a serial case holds every permit the run has).
+                taken = await slots.acquire(tokens, priority, serial)
+                clock.tokens = taken
                 slotAcquired = true
                 clock.acquiredAt = performance.now()
                 // Here, and not at the top: from this line to the `finally` below, anything that
@@ -6589,17 +6459,24 @@ async function main() {
         + `, loop stalls ${(slotTiming.loop_lag.stall_ms_total / 1000).toFixed(1)} s`
     )
     // The same slot time, one phase to a figure and the cases it counts, for whoever asks where the time
-    // before a child went: the part of the pre-spawn window before the token (scratch, probe), the
-    // token's take (and the part of it the helper spent on the pool), the runner's own preparation
-    // and the spawn; then the validation and the serial cases.
-    console.log(
-        `${COLORS.cyan}[PHASES]${COLORS.reset} pre-spawn ${(slotTiming.pre_spawn_ms.total / 1000).toFixed(1)} s over ${slotTiming.slot_cases}`
-        + ` (scratch ${(slotTiming.scratch_ms_total / 1000).toFixed(1)} s, token take ${(slotTiming.take_ms_total / 1000).toFixed(1)} s over ${slotTiming.takes}`
-        + `, of it on the pool ${(slotTiming.take_serve_ms_total / 1000).toFixed(1)} s, prep ${(slotTiming.prep_ms_total / 1000).toFixed(1)} s, spawn ${(slotTiming.spawn_ms_total / 1000).toFixed(1)} s)`
-        + `, validation ${(slotTiming.validate_ms_total / 1000).toFixed(1)} s over ${slotTiming.validated_cases}`
-        + `, probes ${(slotTiming.probe_ms_total / 1000).toFixed(1)} s over ${slotTiming.probed_cases}`
-        + `, serial ${slotTiming.serial_tests} tests locking ${(slotTiming.serial_exclusive_ms_total / 1000).toFixed(1)} s`
-    )
+    // before a child went: the part of the pre-spawn window spent on the scratch directory, the runner's own
+    // preparation and the spawn; then the validation, the probes and the serial cases. A case takes no token
+    // of its own any more (the run holds a lease), so the token has no phase of a case's: what the lease
+    // cost is in the next segment, as the time the run spent talking to the helper.
+    {
+        const lease = leaseOfRun !== null ? leaseOfRun.summary() : null
+        console.log(
+            `${COLORS.cyan}[PHASES]${COLORS.reset} pre-spawn ${(slotTiming.pre_spawn_ms.total / 1000).toFixed(1)} s over ${slotTiming.slot_cases}`
+            + ` (scratch ${(slotTiming.scratch_ms_total / 1000).toFixed(1)} s, prep ${(slotTiming.prep_ms_total / 1000).toFixed(1)} s, spawn ${(slotTiming.spawn_ms_total / 1000).toFixed(1)} s)`
+            + `, token take 0 per case`
+            + (lease !== null
+                ? ` (lease: ${(lease.firstWaitMs / 1000).toFixed(1)} s for the first token, ${(lease.helperMs / 1000).toFixed(1)} s in ${lease.calls} helper calls)`
+                : '')
+            + `, validation ${(slotTiming.validate_ms_total / 1000).toFixed(1)} s over ${slotTiming.validated_cases}`
+            + `, probes ${(slotTiming.probe_ms_total / 1000).toFixed(1)} s over ${slotTiming.probed_cases}`
+            + `, serial ${slotTiming.serial_tests} tests locking ${(slotTiming.serial_exclusive_ms_total / 1000).toFixed(1)} s`
+        )
+    }
     // The per-case CPU record, in one line: how many cases carry a figure of their own and what
     // the rest say. A run where the second number is everything is not a run whose costs are
     // unknown by accident -- it is a run on a host that cannot report them, and the line quotes
@@ -6617,7 +6494,7 @@ async function main() {
     // The pool's own reading, beside the wall clock it is paid out of: how many cases took a token, the
     // high-water mark the pool recorded for itself, and the time the run spent queuing rather than
     // running. `peak` is the number a person checks against "two runs and a build must stay under 24".
-    tokenHelper?.close()
+    leaseOfRun?.close()
     if (TOKEN_POOL) {
         let peak = 0
         try {
@@ -6631,10 +6508,15 @@ async function main() {
         }
         console.log(
             `${COLORS.cyan}[TOKEN]${COLORS.reset} pool ${process.env.CAMEL_TOKEN_DIR} peak=${peak}`
-            + `, cases with a token ${tokenTaking.cases}`
-            + `, queued ${tokenTaking.queued}`
-            + (tokenTaking.noToken > 0 ? `, no token within the wait ${tokenTaking.noToken}` : '')
-            + `, tokenWaitSeconds=${(tokenTaking.waitMs / 1000).toFixed(1)}`
+            + (leaseOfRun !== null && !leaseOfRun.covered
+                ? `, lease held ${leaseOfRun.summary().avgHeld.toFixed(1)} of ${options.jobs} on average (most ${leaseOfRun.stats.heldMax})`
+                  + `, grew ${leaseOfRun.stats.grows}x (+${leaseOfRun.stats.grown})`
+                  + `, shrank for the share ${leaseOfRun.stats.shrinks}x (-${leaseOfRun.stats.shrunk})`
+                  + `, gave back at the tail ${leaseOfRun.stats.tail}x (-${leaseOfRun.stats.tailTokens})`
+                  + `, queued ticks ${leaseOfRun.stats.queuedTicks}/${leaseOfRun.stats.ticks}`
+                  + (leaseOfRun.failed ? ', no token within the wait' : '')
+                  + `, tokenWaitSeconds=${(leaseOfRun.firstWaitMs / 1000).toFixed(1)}`
+                : '')
         )
     }
     console.log(formatGateSplit(split))

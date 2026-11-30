@@ -678,7 +678,7 @@ const casesOnly = spawnSync(
 check(
     'a batch that changes only cases is read through the selector\'s plans, relative to the seat, asked against its starting tip',
     (casesOnly.status ?? -1) === 0 &&
-        fs.existsSync(readLog) && fs.readFileSync(readLog, 'utf8').trim() === 'test/plans/smoke,test/plans/feat/compile,test/plans/feat/parse/frontend.plan.toml|fvm' &&
+        fs.existsSync(readLog) && fs.readFileSync(readLog, 'utf8').trim() === 'test/plans/smoke,test/plans/feat/compile|fvm' &&
         fs.existsSync(selectLog) && fs.readFileSync(selectLog, 'utf8').trim() === `--changed --list base=${casesBase}`,
     `${casesOnly.stdout ?? ''}${casesOnly.stderr ?? ''}${fs.existsSync(selectLog) ? fs.readFileSync(selectLog, 'utf8') : ''}`,
 );
@@ -1107,8 +1107,8 @@ function fileLane(name, rel, text = 'let x = 1\n') {
 const astLane = fileLane('lane/ast-cml', 'benchmarks/rq3/x.cml');
 const astRun = runSame('lane/ast-cml', astLane);
 check(
-    'a lane that only adds benchmarks/x.cml is read, through the plan that holds the AST record check',
-    astRun.status === 0 && astRun.read && !astRun.out.includes('not needed') && fs.readFileSync(readLog, 'utf8').includes('test/plans/feat/parse/frontend.plan.toml'),
+    'a lane that only adds benchmarks/x.cml is read (which plans is the selector\'s answer, held by selection-ast-scope.test.mjs)',
+    astRun.status === 0 && astRun.read && !astRun.out.includes('not needed'),
     `${astRun.out}${fs.existsSync(readLog) ? fs.readFileSync(readLog, 'utf8') : ''}`,
 );
 const txtLane = fileLane('lane/ast-txt', 'benchmarks/rq3/x.txt');
@@ -1125,15 +1125,21 @@ check(
     intRun.status === 0 && !intRun.read && intRun.out.includes('not needed'),
     intRun.out,
 );
-// The ratchet on plan files runs on a batch that changes a plan, and stops what it rejects.
+// The ratchet on plan files is read as a delta: what the merged tree has that the batch's starting tip does
+// not. The stand-in check prints a finding for every plan file holding MISSING_KIND, in the real check's
+// --report-only format, and works on the checkout --root names.
 movedAfter(
     'test/tools/check-plan-fields.mjs',
     [
         "import fs from 'node:fs';",
         "import path from 'node:path';",
+        "const at = process.argv.indexOf('--root');",
+        "const root = at > 0 ? process.argv[at + 1] : process.cwd();",
         'const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));',
-        "const bad = fs.existsSync('test/plans') ? walk('test/plans').filter((f) => fs.readFileSync(f, 'utf8').includes('MISSING_KIND')) : [];",
-        "if (bad.length > 0) { console.error('plan fields: ' + bad.join(', ')); process.exit(1); }",
+        "const dir = path.join(root, 'test', 'plans');",
+        "const bad = fs.existsSync(dir) ? walk(dir).filter((f) => fs.readFileSync(f, 'utf8').includes('MISSING_KIND')) : [];",
+        "for (const file of bad.sort()) console.log('plan-field ' + path.relative(root, file).split(path.sep).join('/') + ':2 entry [<none>] kind-unread kind (no kind)');",
+        "console.log('plan-fields fields=31 findings=' + bad.length + ' mode=report');",
         '',
     ].join('\n'),
 );
@@ -1141,13 +1147,36 @@ const badPlan = fileLane('lane/plan-bad', 'test/plans/probe/bad.plan.toml', 'nam
 const badBefore = remoteTip();
 const badRun = runSame('lane/plan-bad', badPlan);
 check(
-    'a batch that changes a plan which the plan-field check rejects is stopped before the push',
-    badRun.status === 2 && remoteTip() === badBefore && badRun.out.includes('the plan-field check failed') && badRun.out.includes('plan fields: test'),
+    'a batch that adds a finding the starting tip does not have (0 -> 1) is stopped before the push',
+    badRun.status === 2 && remoteTip() === badBefore && badRun.out.includes('the plan-field check found 1 entry the batch adds') && badRun.out.includes('test/plans/probe/bad.plan.toml'),
     badRun.out,
 );
 const goodPlan = fileLane('lane/plan-good', 'test/plans/probe/good.plan.toml', 'name = "x"\n');
 const goodRun = runSame('lane/plan-good', goodPlan);
-check('a batch that changes a plan the check accepts goes through, with the check run', goodRun.status === 0 && goodRun.out.includes('check-plan-fields.mjs'), goodRun.out);
+check('a batch that changes a plan and adds no finding goes through, with the delta read', goodRun.status === 0 && goodRun.out.includes('0 finding(s) the batch adds'), goodRun.out);
+
+// The tip carries two findings of its own (nobody's batch): a batch that changes another plan adds none.
+git(readMaker, ['fetch', '--quiet', 'origin', 'integration']);
+git(readMaker, ['checkout', '--quiet', '-B', 'integration', 'origin/integration']);
+write(readMaker, 'test/plans/probe/old-one.plan.toml', 'name = "x"\nMISSING_KIND\n');
+write(readMaker, 'test/plans/probe/old-two.plan.toml', 'name = "x"\nMISSING_KIND\n');
+commit(readMaker, 'the tip carries two findings');
+git(readMaker, ['push', '--quiet', 'origin', 'integration']);
+const stillTwo = fileLane('lane/plan-two', 'test/plans/probe/other.plan.toml', 'name = "x"\n');
+const stillTwoRun = runSame('lane/plan-two', stillTwo);
+check('2 findings on the tip and 2 after the batch: not the batch\'s, it goes through', stillTwoRun.status === 0 && stillTwoRun.out.includes('0 finding(s) the batch adds'), stillTwoRun.out);
+git(readMaker, ['fetch', '--quiet', 'origin', 'integration']);
+git(readMaker, ['checkout', '--quiet', '-B', 'lane/plan-fix', 'origin/integration']);
+fs.rmSync(path.join(readMaker, 'test/plans/probe/old-one.plan.toml'));
+commit(readMaker, 'fix one of the findings');
+git(readMaker, ['push', '--quiet', '--force', 'origin', 'lane/plan-fix']);
+git(readSeat, ['fetch', '--quiet', 'origin', '+lane/plan-fix:lane/plan-fix']);
+const fixRun = runSame('lane/plan-fix', git(readSeat, ['rev-parse', 'lane/plan-fix']));
+check('2 findings on the tip and 1 after the batch fixes one: goes through', fixRun.status === 0 && fixRun.out.includes('0 finding(s) the batch adds'), fixRun.out);
+const worseLane = fileLane('lane/plan-worse', 'test/plans/probe/bad3.plan.toml', 'name = "x"\nMISSING_KIND\n');
+const worseBefore = remoteTip();
+const worseRun = runSame('lane/plan-worse', worseLane);
+check('1 finding on the tip and 2 after the batch: the one it adds stops it', worseRun.status === 2 && remoteTip() === worseBefore && worseRun.out.includes('found 1 entry the batch adds'), worseRun.out);
 
 // A red in the lane's own reading that the newest promotion does not list stops the merge as a read of its own would.
 const sameH = sameLane('lane/same-h');
@@ -1452,6 +1481,109 @@ check(
     'a lane of only reports and records, with record-only commits, is merged as it is',
     noiseDocs.status === 0 && noiseDocs.out.includes('merged    1') && !noiseDocs.out.includes('change only generated files'),
     noiseDocs.out,
+);
+
+// --- the seat is read as a committed tree, or the batch does not start ------
+// A batch names a commit and reads that commit: a path no commit holds is read by the build and the
+// plan run while the push carries only the commits. The readings below are the guard's contract -- a
+// dirty seat stops it before the build and the list names every path, whatever kind of path it is; a
+// clean seat starts as before; and ignored build output is not a dirty seat.
+function guardScenario(tag, prepare) {
+    const dir = path.join(root, `guard-${tag}`);
+    const bare = path.join(dir, 'remote.git');
+    const work = path.join(dir, 'maker');
+    const seatDir = path.join(dir, 'seat');
+    execFileSync('git', ['init', '--quiet', '--bare', '--initial-branch=integration', bare]);
+    execFileSync('git', ['init', '--quiet', '--initial-branch=integration', work]);
+    identity(work);
+    git(work, ['remote', 'add', 'origin', bare]);
+    write(work, 'base.txt', 'base\n');
+    // The repository's own arrangement: the build and the test output are ignored, and they exist in
+    // the seat after a build whether or not anyone committed anything.
+    write(work, '.gitignore', 'out/\ntest/results/\n');
+    commit(work, 'integration tip');
+    const branches = prepare(work);
+    git(work, ['push', '--quiet', 'origin', '--all']);
+    execFileSync('git', ['clone', '--quiet', '-c', 'core.autocrlf=false', bare, seatDir]);
+    identity(seatDir);
+    for (const name of branches) git(seatDir, ['fetch', '--quiet', 'origin', `${name}:${name}`]);
+    const laneArgs = branches.flatMap((name) => ['--lane', `${name}=adds files`]);
+    return {
+        seat: seatDir,
+        run: () => {
+            fs.rmSync(buildLog, { force: true });
+            const result = spawnSync(process.execPath, [tool, '--seat', seatDir, ...laneArgs, '--build', `node "${buildStub}"`], {
+                encoding: 'utf8',
+            });
+            return {
+                status: result.status ?? -1,
+                out: `${result.stdout ?? ''}${result.stderr ?? ''}`,
+                builds: fs.existsSync(buildLog) ? fs.readFileSync(buildLog, 'utf8').split('\n').filter(Boolean).length : 0,
+            };
+        },
+    };
+}
+
+const guarded = guardScenario('seat', (work) => {
+    laneOn(work, 'lane/adds', 'integration', { 'new.txt': 'new\n' }, 'add new.txt');
+    git(work, ['checkout', '--quiet', 'integration']);
+    return ['lane/adds'];
+});
+
+write(guarded.seat, 'uncommitted-note.txt', 'a note nobody committed\n');
+const dirtyUntracked = guarded.run();
+check(
+    'an untracked file stops the batch before the build, and the diagnosis names the file',
+    dirtyUntracked.status === 2 &&
+        dirtyUntracked.builds === 0 &&
+        dirtyUntracked.out.includes('reads only committed trees') &&
+        dirtyUntracked.out.includes('uncommitted-note.txt') &&
+        !dirtyUntracked.out.includes('merged    1'),
+    dirtyUntracked.out,
+);
+
+fs.rmSync(path.join(guarded.seat, 'uncommitted-note.txt'));
+fs.appendFileSync(path.join(guarded.seat, 'base.txt'), 'edited in the seat\n');
+const dirtyTracked = guarded.run();
+check(
+    'an edit to a tracked file stops it as well, with the file in the list and the reason stated',
+    dirtyTracked.status === 2 &&
+        dirtyTracked.builds === 0 &&
+        dirtyTracked.out.includes('reads only committed trees') &&
+        dirtyTracked.out.includes('base.txt'),
+    dirtyTracked.out,
+);
+git(guarded.seat, ['checkout', '--', 'base.txt']);
+
+// A record a seat holds but has not committed is the same kind of path: the batch reads the commit,
+// so the records a seat writes before a batch are committed first.
+write(guarded.seat, 'internal/work/item/history.md', 'a record written in the seat\n');
+const dirtyRecord = guarded.run();
+check(
+    'a record the seat has not committed stops it too, so the seat commits its records before a batch',
+    dirtyRecord.status === 2 &&
+        dirtyRecord.builds === 0 &&
+        dirtyRecord.out.includes('reads only committed trees') &&
+        dirtyRecord.out.includes('internal/work/item/history.md'),
+    dirtyRecord.out,
+);
+fs.rmSync(path.join(guarded.seat, 'internal'), { recursive: true, force: true });
+
+// The build's own output is not work: it exists after every build and the seat is still clean.
+write(guarded.seat, 'out/latest/build-info.json', '{}\n');
+write(guarded.seat, 'test/results/run/summary.json', '{}\n');
+const ignoredOnly = guarded.run();
+check(
+    'ignored build output is not a dirty seat: the batch starts and merges the lane',
+    ignoredOnly.status === 0 && ignoredOnly.out.includes('merged    1') && !ignoredOnly.out.includes('reads only committed trees'),
+    ignoredOnly.out,
+);
+
+const afterClean = guarded.run();
+check(
+    'with every path committed or gone, the seat reads as before',
+    afterClean.status === 0 && !afterClean.out.includes('reads only committed trees'),
+    afterClean.out,
 );
 
 if (!process.env.KEEP_TMP) fs.rmSync(root, { recursive: true, force: true });

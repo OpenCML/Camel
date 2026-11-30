@@ -5,6 +5,8 @@
 
 #include "camel/core/tags.h"
 #include "camel/execute/pass/opt.h"
+#include "camel/execute/pass/params.h"
+#include "camel/execute/pass/registration.h"
 #include "camel/passes/opt/generic.h"
 #include "tiles/internal/placement.h"
 #include "tiles/internal/regions.h"
@@ -16,10 +18,18 @@ namespace camel::tiles {
 namespace {
 class RegionPass final : public RuntimeGraphRewritePass {
     SegmentDeviceOps preferred_;
+    /// Bytes of constants the fold this pass runs may materialize: the `constant_budget` its
+    /// declaration gives (`stdlib/tiles.cml`), read from the pass arguments and handed here. The
+    /// fold is the one `std::cxx::fold` runs (`foldTypedOperators`), and the number is the
+    /// declaration's, so no default is stated here (see config.h, RewriteConfig).
+    size_t constantBudgetBytes_;
 
   public:
-    RegionPass(const core::context::context_ptr_t &context, SegmentDeviceOps preferred)
-        : RuntimeGraphRewritePass(context), preferred_(std::move(preferred)) {}
+    RegionPass(
+        const core::context::context_ptr_t &context, SegmentDeviceOps preferred,
+        size_t constantBudgetBytes)
+        : RuntimeGraphRewritePass(context), preferred_(std::move(preferred)),
+          constantBudgetBytes_(constantBudgetBytes) {}
     const runtime::Program *apply(const runtime::Program *program, std::ostream &out) override {
         // A `#gpu` scope's gradient is not expanded here: `grad` and `with_grad` are macro
         // operators, and the pass that builds their derived graph ahead of time is `std::macro`
@@ -53,7 +63,7 @@ class RegionPass final : public RuntimeGraphRewritePass {
         // would fold the same node once per segment, and every repetition is an operator call and
         // an allocation the report of the run would show. The reports above are printed first
         // because they are the reading of the program this pass was handed.
-        program = foldTypedOperators(context_, program);
+        program            = foldTypedOperators(context_, program, constantBudgetBytes_);
         size_t count    = 0;
         slot_t refusal  = NullSlot;
         const auto *result = outlineRegions(
@@ -84,9 +94,20 @@ class RegionPass final : public RuntimeGraphRewritePass {
 };
 } // namespace
 void registerRegionPass(SegmentDeviceOps preferred) {
-    registerModulePass("tiles:compile", [preferred](const core::context::context_ptr_t &context) {
-        return std::make_unique<RegionPass>(context, preferred);
-    });
+    // The pass is `tiles::compile` of the declaration (`stdlib/tiles.cml`): its one parameter,
+    // `constant_budget`, says how many bytes of constants the fold it runs may materialize. The
+    // declaration's default is the only place that number is written down -- no constant stands
+    // behind it in C++ (config.h, RewriteConfig), because a second copy drifts with no reading to
+    // show it, and the pipeline's `constant_budget=` word and the declaration are one thing.
+    PassDescriptor descriptor;
+    descriptor.make =
+        [preferred](const core::context::context_ptr_t &context, const PassArgs &args) {
+            return std::make_unique<RegionPass>(
+                context,
+                preferred,
+                camel::execute::constantBudgetOf(args));
+        };
+    registerModulePass("tiles:compile", std::move(descriptor));
     // The pass reads the kernel, tile and permission facts of the nodes it compiles.
     core::tag::declareReader("tiles::compile");
 }

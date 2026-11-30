@@ -113,3 +113,62 @@ E8 提交段三次窗口全部不可比，形状仍一致；执行计划计数�
 - 闸门前置车 `lane/prl-stats-kind@867064c280` 已落尖 **`bc280453fe04`**（`delta=+0 ratchet=ok`）；
 - 之后的顺序：`onnx` → `docs` → `rq2` → 重构四条 → `prl` 两车 → `opt-inline-rule-tag` → `test-throughput-2`；本事项的车在队列里、有明确位次，**不属于"没人做"**。
 - 处置：**不换经手人、不重做、不撤车**；合并位按顺序推，落车即在本事项 `history.md` 记一笔。
+
+## 2026-12-01T00:40+08:00 报告更正（决策者 `D-1201-001` ②）：`std::opt` 预算悬崖**已合**，判已达
+`06b816a026`（`dm/opt-budget` 那车）已把 `std::opt` 预算悬崖（`spent + calleeNodes > budget`）修进 `integration`；我 24:00 报告里把格 8 判成"未见落地"是错的。
+⇒ 格 8 判**已达**；未落地的只剩**块身份的用例**（机制"按内容同身份"在位，缺一条把"两块内容相同 ⇒ 同一身份"钉住的用例，已交 `lane-stdlib-reds` 只读给出"机制在哪/用什么程序证明/用例该长什么样"）。
+
+## 2026-12-01T01:10+08:00 优化器三笔的第三笔定了靶子：`growth_budget` 默认值的两个来源
+**枝/树**：`lane/opt-array-share @ 56cbadec60`（父 = `c06817d296`，ahead 1 / behind 0，`status` 0），冲突只有 `ast_hashes.txt`（先取上游、待宿主 `-UpdateGolden` 重录后 `amend`）。枝上那笔 = `fold` 的"新造且独有"属性（`OperatorTraits::freshResult` / `sem::OperatorSemantics::freshResult`，`OperatorTable::freshResult` 回答；Camel 侧 `opt.cml:is_operation` 用 `fresh_result(n)`、C++ 侧 `foldDraft` 用 `freshResult`，两边都不认算子名）+ 用例 `opt/loop_collect/loop_collect_twice.cml`。
+**第三笔（A 组）**：`src/stdlib/opt.cml:579-582` 的 `with <growth_budget: int = 4096>` 与 `src/stdlib/std/cxx/opt/include/camel/passes/opt/config.h:55` 的 `kDefaultGrowthBudgetNodes = 4096` 是**同一个事实的两份**——默认值会漂而**没有任何读数会发现**；CLI 的 `growth_budget=` 与声明默认本来就是同一件事。做法：**C++ 侧删掉这个第二来源、改成从声明读**（经 `growthBudgetOf(args, passName)` 同一条路），注释写明"两份默认值必然漂移"；反例 = 把 C++ 侧默认改离声明默认**就该红**。
+**不选的两组**：B（`std.cml:361 #op('std:cxx::inline')` ↔ `std_pass_call.cpp:60 kPassCallUris`）——该文件注释自称"这是对 store 的断言，不是第二份内容，启动时校验"，**有校验的断言不是重复来源**；C（`opt.cml:529` 的 `4096` ↔ `config.h:27 kMaxInlineOwnerNodes`）——要先判"是传参回退还是声明默认"，**等 A 落完再判**。
+**同文件冲突**：`src/stdlib/opt.cml` 还有 `lane/editview-commit` 在改 188-192 / 258-262 / 349-362 / 560（`open`/`commit` 改 `edit` 块，`D-1201-033`），**区域不重叠**，但 `ast_hashes.txt` 两边都会改，**谁后合谁重录**。
+## 2026-12-01T03:30+08:00 第三笔落定 + D-1201-024 归因收口 + "第二句陈述"这条判据
+**优化器第三笔（`lane/opt-array-share @ add0fc478f`，父 = 尖 `ab089c1fff`）**：删掉 `src/stdlib/std/cxx/opt/include/camel/passes/opt/config.h:55` 的 `kDefaultGrowthBudgetNodes = 4096`（第二份陈述），`GrowthBudget::nodes` 归 0（= "没读到预算"，不是第二份默认），`growthBudgetOf` 只读声明默认；声明侧 `opt.cml:579-582`、`std.cml:362-364` **一字未动**。反例有生产者：声明默认 4096→0 ⇒ `inline.plan.toml` 两条红（`consecutive_sync_calls.inline.gates`、`compute_node_size.at_limit.inlined`），撤回后 25/25。读数：`feat/opt` 544/544、`--changed` 344 计划新增红 0、`-AsMerge` 4706/4699/1/6（唯一红是基线 `two_values_of_two_kinds`）。
+**这条判据要记住**：那个 C++ 常量**没有读者**（只有定义与结构体初值，`growthBudgetOf` 立刻用 args 覆盖）⇒ 它不是"第二个读数源"，而是**同一事实的第二句陈述**；**正因不被读，漂了也没有任何读数会发现**——这才是删它的理由，而不是给它加自检。
+**同类第二处**：`config.h:61 kDefaultConstantBudgetBytes = 8MiB` ↔ 声明 `constant_budget: int = 8388608`，**这一处有读者**（`generic.h:48/141` 的默认实参）⇒ 更该收，已排下一件；`opt.cml:529` 的 `4096` ↔ `config.h:27 kMaxInlineOwnerNodes` 先不动（要先判"传参回退"还是"声明默认"）。
+**`D-1201-024` 收口（+7 次分配）**：前提两棵二进制复现（68→75、`with_grad` 9→16、`inside` 54→61）；**归因到函数级即够**——**+705 次分配、50 个调用点**，集中在 `GraphDraft::refreshOperRecord`（每次刷新重建函数类型：`intern` +108、`frozenParts`/`partsOf` 各 +52、`addNormArg` +48、`vector<string>` +48）与 `facts::Store::obtainValue`（`takesNoOrder` 每节点走一次 arrange：+56/+49/+28/+28），另有 `EdgeChecker::run` +30（校验一开跑就先造，多余型）。**"那 7 条一一对应到哪个 site"判为做不到**：整进程样本同树两次差 2153（编译期哈希序/临时名不确定）、`with_grad` 的算子入口符号不在栈上 ⇒ 不要求 gdb、不给 shim 加窗口、不建第三棵树。**结论句**："行为变化已归因到机制（draft 每次刷新重建函数类型 + arrange 分析每节点走一遍），+7 是其中一片；未做到逐 site 对应。"
+## 2026-12-01T04:10+08:00 后端布局读数底（B2/B3，截稿后动，这里只记读数与判据）
+**B2 帧布局**：帧 = `Frame` 头 + 连续槽区；唯一分配点 `GraphDraft::allocateRuntimeSlot`（`draft.cpp:2750-2769`：槽 0 保留 `void`、槽号=表长、`never` 也占 void 位），槽类型表编成 `TupleType` 挂 `FrameLayout::runtimeDataType`（`frame_layout.h:49`），`frameSize() = sizeof(Frame) + sizeof(slot_t)*size()`（`graph.cpp:3318-3321`）。**今天一个区域带 k 个值只占一个槽**：LOOP 的元组状态在 `stateComponents` 下已经"每成员一个槽"（`ExecLoop::stateCount/stateSlots`，`exec_plan.h:149-154`；判据 `planStateComponents`，`exec_plan.cpp:158-249`），**真正缺这一手的是 BRCH/JOIN**（JOIN 值只有一个槽，`builder_control.cpp:2631`、`branch_draft.h:252`）。读数：`reads_one` / `reads_outer` 的 `frameSlots` **都是 13**（1 保留 + 8 PORT + 2 BRCH + 2 JOIN）⇒ 两值两类今天不多占槽（正是 B1 那只用例的要害）。**两处未定位、不凑数**：`sizeof(Frame)` 无出处；`ExecLoop::stateSlot` 的分配点不在那 5 个调用点里。裁定：**截稿前不加仪器**（`--trace frame` 记 backlog：`trace.cpp:15-20` 加一行即可）、对齐按"无额外要求"（`taskflow_frame_pool.cpp:176-200` 只按 `frameSize` 算 `chunkFrames`）、**BRCH 用新开 k 个连续槽**（与 LOOP 同一条规则，不借臂内槽）。后果写死：批式 `allocateRuntimeSlot`、`frameSize` 变大、`retype.cpp:257-270` + `draft_clone.cpp:179/370/542` + `draft_undo.cpp:168/222` 四处"槽表 = 类型表"一并对齐。
+**B3 多输出 `If`**：**导出层不缺**——`evalSymbolicAggregateBranch`（`exporter.cpp:278-290`/`:4613-4692`）逐叶摊平 → `emitter_.nodeN("If", …, selected.size())`（`:4683-4688`）→ 重建聚合；拒绝只有四类（臂产出函数、两臂叶子类型/形式不同、臂产出 int 数组、递归/Where 形状不一致），逐条有原文。**缺口在"值的位置"**：原地更新只认"直接或经 `GATE` 绑 `var` 形参"（`draft_writes.cpp:144-181`，`isVarArgument:100-111`）⇒ 装进元组/经 `ACCS`/两臂 `JOIN`/跨区域一律退回造新值（降级实例 `draft_inline.h:72`）——**B2 的"成员即槽"正好把这三行从"不可写"变成"仍是同一个位置的 k 个槽"**，这是 B2 与 B3 的接点。
+**优化器对多输出 `If` 的覆盖**：`rules::simplify` 的本体是 **`src/stdlib/rules.cml`**（516 行；规则关键字是 `export rule`，语法 `:69`），C++ 入口叫 **`simplifyGraph`**（`generic.cpp:1994`，`:2095` 点名；`strict` = safe_fp），Camel 侧 `opt.cml:381-388`；**37 条规则对"臂产出多值"零覆盖**（查 `tuple|accs|fill|join|branch|If` ⇒ 0 行）⇒ 准确说法是**"无规则可用、一个节点都不改"，不是规则改错**；缺三类：`ACCS(FILL(…),i)`、`ACCS(JOIN(a_i,b_i),i)`、条件已知时分支常量化。`mergeOutcomes` 的 `unsupported` **只约束递归路径**（`:2162` 在 `evalLoopBody` 内），普通分支另有 `:4662-4672` 两条拒绝。
+**两条通用判据**：①**"查不到实现先换名字再下结论"**（按 C++ 符号搜 `rules::simplify` 只命中注释，换 `rules.cml`/`export rule` 才落到本体）；②**"无规则可用"与"规则改错"要分开写**。
+## 2026-12-01T05:00+08:00 B2 验收清单（`D-1201-039` ③ 追加一条）
+B2（区域状态从"一个元组槽"改成"成员即槽"）的验收，除既有四条（LOOP/BRCH 同一条规则、`frameSize` 与四处"槽表 = 类型表"站点一并对齐、无额外对齐要求、`reads_one`/`reads_outer` 的槽数读数）之外，**再加一条**：
+ · **删掉 B1 为"元组值被分支携带"加的臂内物化，并给一条读数证明删了**（同一个程序、删前删后同一输出）；`desc` 里留"此处物化在 B2 之后删除（`D-1201-039` ③）"。
+**理由**：那次物化是"成员即槽"落地前的临时代价，展开不因能跑而搁置。
+## 2026-12-01T07:00+08:00 优化器"两份实现各写一个数"全表（只读扫描，未改代码）
+**第三种形状被扫成一张表**（`opt.cml` 全部数字字面量 × C++ `opt/**` 常数与读者；45 个顶层 + 12 个子目录 `.cml`）。
+**A. 同一判据两份实现、两边都没有声明可读（是）**——三行是同一判据（内联决策的两份实现）：
+ · `opt.cml:529` `compute_size(c) <= 8` ↔ `config.h:43 smallSubgraphMaxComputeNodes = 8`（读者 `engine.cpp:185`）；
+ · `opt.cml:515` `(calls - 1) * copy_cost(c) <= 256` ↔ `config.h:46 duplicationBudgetNodes = 256`（`engine.cpp:1184`）；
+ · `opt.cml:529` `len(nodes(g)) + copy_cost(c) <= 4096` ↔ `config.h:27 kMaxInlineOwnerNodes = 4096` → `:49 maxOwnerNodes`（`engine.cpp:1170`，超限 `InlineDecline::OwnerSize`）。
+ · **用法一句：收的时候按判据成组收，不按数字收**——只收 `4096` 会留两条腿。
+ · **哨兵**：这三行有对拍（`cxx_isolation.inline_figure1.by_cpp` ↔ `.by_camel` 逐字段比 `stdout_normalized`，`test/plans/feat/opt/cxx_isolation.plan.toml:500-532`）。
+**B. 声明默认 ↔ C++ 配置默认（growth/constant 那一族）**：
+ · `opt::saturate` 的 `rounds = 6` 两处**都是声明**（两个遍各自的）⇒ 不是第二份；
+ · **`settle_runs = 32` 是真第二份且"声明改不到"**：`std.cml:208` ↔ `config.h:218 OptimizeRewriteConfig::settleRuns`（读者 `engine.cpp:1600/1612/1622`）；只有 `std::opt` 经 `settleRunsOf` 从声明读（`opt.cpp:72`、`registration.cpp:55`），而 `devirtualize.cpp:13` / `specialize.cpp:13` / `inline.cpp:15` / `exporter.cpp:5410` **自己构造 config、读 C++ 的 32** ⇒ 改声明到不了它们。**该格没有对拍哨兵**（只验"不收敛会不会报告"，且只看 `std::opt` 那一路）⇒ **截稿后按"四个构造点改成读 args + 补声明"一起收**；
+ · `generic.h:158 simplifyGraph(..., size_t maxRounds = 16, ...)`：**当前无读者**（两个调用点都显式传值：`opt.cpp:18` 传 `16`，`exporter.cpp:5446/5727` 传 `kMaxRounds`/`kMaxExportRounds`）⇒ 与旧 `kDefaultGrowthBudgetNodes` **同形的"不被读的第二句"**，但是默认实参，**将来一个不传的调用点就把它复活** ⇒ **删默认、改必填**（一笔小活，已派）；
+ · `constant_budget`/`growth_budget` 已收成一处；`optimize` 的"每个 stage 一遍" vs `maxRounds` 16/4096 是**注释写明的已知差异**，不是静默漂移。
+**C. 扫过、无孪生**：`random.cml:157` 的 2^62 校验、`rules.cml:58-61` 的精度 epsilon、`analysis/statistics/opt` 的 `< 2`/`<= 1` 元数判据、子目录 `rulesets/*` 21 处核参数 `2`。
+**结论**：**今天没有可复现的红**；A 三行由对拍看着，`settle_runs` 没有哨兵（记缺陷）；未扫：`opt` 之外的 C++ 目录与 `src/kernel/` 的常数（要扩表约再半小时）。
+## 2026-12-01T08:10+08:00 决策者裁定（`D-1201-044` 二）：三处内联旋钮归"常量预算单一来源"族
+**裁定**：`opt.cml` 的 `8`/`256`/`4096` **截稿前不动代码**；但它们**不记成"已知缺陷"了事**——它们是**内联这个阶段的旋钮**，归属与 `growth_budget` 一样：
+ · **截稿后改成 `opt::inline` 的 `with` 参数**，**默认值在 Lang 里写一次**（`int` 标量，与 `growth_budget`/`constant_budget` 同形）；
+ · **C++ 参照实现的默认值保持与 Lang 相等**，由 `feat/opt` 的逐例比对守住（`cxx_isolation.inline_figure1.by_cpp` ↔ `.by_camel` 已是这道哨兵）；
+ · **三处一起收**（同一判据），不按数字收——只收 `4096` 会留两条腿。
+**同族待收**：`settle_runs = 32`（`std.cml:208` ↔ `config.h:218`，四个 `config{}` 构造点读 C++ 的 32，声明改不到它们，**且该格没有对拍哨兵**）；`generic.h:158 maxRounds = 16`（默认实参、当前无读者 ⇒ 已派"删默认、改必填"）。
+**记录一句话**：**"旋钮的默认值写在 Lang 里一次，C++ 参照靠逐例比对守住相等"**——这是本族收口时的验收口径。
+## 2026-12-01T11:05+08:00 `perf-w` 读数重跑：W8 不变、W9 变了；`settle_runs` 收口待办
+**读数（`lane/perf-w-readings` 换基 `95268bad7b`，整层 `-Plan all -Tier fast -Jobs 4`）**：`total 5037 / pass 5009 / fail 6 / skip 21`；6 红逐名 = 4 × `benchmarks.rq3.refusal_*`（a8 转正面）+ `transpose_loop_escape.two_values_of_two_kinds.nvm`（基线声明缺口）+ `editview.sec2_log`（**在 promotion 101 表里，不是新红**）。
+**W8（两道路 × 五程序、比整行 `GRAPH_STATS`）一字未改、CSV 逐字节相同**：`p1/p2/p3` = `45/55/36` 两道路 IDENTICAL；`svm`/`spectral_norm` 仍报 `rewrite::extract cost=rules::nodes` 的 `PassInternalError`（`graph 'svm_train': sync chain forks at node 5 (kind 11): statements 7; 10`、`graph 'main': … node 6 … statements 8; 16; 24`）⇒ "重跑同结论"成立，**要改的只是基**（`ab089c1fff` → `9033673061`/`95268bad7b`）。
+**W9 变了（真读数变化，不是枝的问题）**：运行时算子 **455**（记录 454）、`graph` 声明面 **69→70**、总 **407→408**、`rewrite` **425→426** ⇒ 枝上 `w9-module-operators.csv` 与提交正文"graph 69 against 10"已过时，要按新尖重录。
+**W10 三格仍空**（写清为什么空，比填一个看起来对的数好）：10k 字面量在建图时折成 5 节点；10 004 节点加法链上 `opt::fold`/`opt::cse` 在 120 s/遍预算内不收敛；`std::cxx::inline` 唯一回话且不改任何东西。
+**`.lane` 拿不到（闸门缺口）**：纯 `benchmarks/**` 改动的 `--changed` 选片为空 ⇒ `-AsMerge` 拒（`no rule in test/plan-selection.json matches the 7 changed file(s)`）。**凭证改用整层 `[SUMMARY]` + `[provenance]` + 树 `status` 0**；是否给 `benchmarks/**` 加选择规则归决策者。
+
+### 待办（`settle_runs`，截稿后收）
+`src/stdlib/std.cml:208 settle_runs: int = 32` 与 `src/stdlib/std/cxx/opt/include/camel/passes/opt/config.h:218 OptimizeRewriteConfig::settleRuns = 32` 是**同一事实的两份**，且**没有对拍哨兵**（`cxx_isolation` 那类逐字段比对只覆盖 inline 上限，不覆盖它）。只有 `std::opt` 从声明读（`opt.cpp:72` → `settleRunsOf`，`registration.cpp:55`）；四个 `config{}` 构造点 `devirtualize.cpp:13`、`specialize.cpp:13`、`inline.cpp:15`、`exporter.cpp:5410` 读的是 **C++ 默认** ⇒ **收时必须四个构造点都改成读 args（并给这些遍补声明），否则改声明到不了它们**。动 `devirtualize/specialize/inline` 语义面，**排在 `editview` 之后**。
+## 2026-12-01T02:15+08:00 判：`perf-w-readings` 车"排队超两小时"是**等闸**，不是没人做
+**现状**：`lane/perf-w-readings@61669c5f82` 已交回、排在合并位 2 的队里（第三位），**没有 `.lane`**（只动 `benchmarks/cc/perf-w/` 的脚本与 CSV，`test/plan-selection.json` 里没有对应规则 ⇒ `--changed` 选空 ⇒ `-AsMerge` 直接拒，拿不到 `.lane`）。
+**为什么排不动**：① 推闸 `merge-batch.mjs` 的 `held = reading.newReds.length > 0` —— 全队读数里那 4 条 `benchmarks.rq3.refusal_*`（`D-1201-046` 的转正面）落在表外，**任何车都被它挡**；② 这辆车连 `.lane` 都没有，只能按"整层读数 + 一句判词"装。
+**判**：**不改判、不催办**——它是"闸的口径"在挡，不是车道的错；转正车落尖、`newReds=0` 之后按队列装，判词照旧（"只动 `benchmarks/cc/perf-w/` 的脚本与 CSV、数值与上次读数逐项对照、`src/` 一行未动"）。这条写在这里，免得下次又当"超时未办"报一遍。

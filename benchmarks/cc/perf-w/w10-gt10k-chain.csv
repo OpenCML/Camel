@@ -1,0 +1,4 @@
+size_band,case,nodes_at_entry,rule_set,nodes_before,nodes_after,nodes_delta,opers_before,opers_after,opers_delta,matches,rewrites,elapsed_ms,note
+gt10k,benchmarks/cc/perf-w/gt10k-chain.cml,10004,opt::fold,10004,,,5001,,,,,120240,left empty: opt::fold had not finished at the 120 s per-pass budget on the 10004-node chain, so no count is recorded; shape chain
+gt10k,benchmarks/cc/perf-w/gt10k-chain.cml,10004,std::cxx::inline,10004,10004,0,5001,5001,0,,,273,left empty for a criterion: the pass answers (273 ms) and changes nothing -- nodes 10004 -> 10004, opers 5001 -> 5001; elapsed_ms is the pass's wall clock, not a criterion; shape chain
+gt10k,benchmarks/cc/perf-w/gt10k-chain.cml,10004,opt::cse,10004,,,5001,,,,,120123,left empty: opt::cse had not finished at the 120 s per-pass budget on the 10004-node chain, so no count is recorded; shape chain
