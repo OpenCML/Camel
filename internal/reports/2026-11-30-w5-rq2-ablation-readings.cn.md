@@ -336,3 +336,30 @@ C3 的 `latency_ms` 含会话/模型加载，**不是"单次推理的代价"**�
 C0 与 C2 **逐位相同**，C3 与 C0 **在判据内相同**；C1 仍是"缺项：等格 4"。C2 的 `latency_ms`
 （0.29–0.32 ms）与 C0（0.298 ms 中位）**同口径可比**，因为 C2 走的是 `tiles::compile` 之后的主机/设备混合执行，
 `compile_ms`/`warmup_ms` 与 C0 同量级（0.38–0.42 / 0.71–0.80 ms）。
+### 十一之二、`--devices` 的三条补充读数（C2 真在设备上的机械证据）
+
+**① `blocks.device = 20` 是恒值，不是"最多 20"。** `--devices 0` 独立跑两次，各存一份 `TILES_RESIDENCY` **全文**
+（`D:\Temp\rq2-w5\window\resid_dev0-6962.txt`、`resid_dev0-7f3e.txt`，各 **31 行**），两次都只有 `forward` 那一行是
+`{"blocks":{"device":20,"host":0},"body":"device"}`，其余 30 行全 `device:0`。⇒ 20 是 `forward` 的 22 个节点
+排成 20 个块的**稳定结果**；重复跑不变。**判据用这个数（机械），不用时间读数。**
+
+**② `--devices 1`（越界）是硬报错，不回落**（`EXIT=1`，全文在 `resid_dev1.txt`）：
+
+```
+error[RuntimeDiag::DeviceUnavailable]: CUDA device 1 was named by --devices but is not available: this machine has 1 CUDA device (ordinal 0).
+help: Name a device this machine has (--devices <ordinal>), or run on the host with --devices cpu. Without --devices a missing device is not an error: the program runs on the host.
+```
+
+**③ `--devices cpu` 存在**：它是"**明确选择主机路径**"的写法；与"**不写 `--devices` 时静默回落主机**"是**两条不同的行为**
+——不写时不报错（所以我第一轮把 C2 当成"量不到"），写错序号时**硬报错**，写 `cpu` 时明说走主机。
+
+### 十一之三、文档要抄的三句（`lane-misc` 可直接引用）
+
+1. `--devices <ordinal>`：**写序号**（`--devices 0`）；`--devices cuda` **不行**，报
+   `'cuda' is not a device; write cpu or a CUDA device ordinal (0 to 65535)`。
+2. `--devices cpu`：明确选择主机路径。
+3. **不写 `--devices` 时回落主机**（不报错）；**序号越界是硬报错**
+   （`RuntimeDiag::DeviceUnavailable`，原文见上），不回落。
+
+**判据一行**：`camel --devices 0 <case> tiles::compile std::fvm` 后，`TILES_RESIDENCY` 里目标 graph 的
+`blocks.device > 0`（本机 `forward` = **20**）且 `host` 块为 0 ⇒ 真在设备上。
