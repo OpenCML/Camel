@@ -1004,3 +1004,16 @@ git checkout HEAD -- <那一个文件>          # 恢复，git status --porcelai
 ## 建枝一律 `--no-track`（2026-11-30，`lane/parked-rebase` 报的坑）
 
 `git checkout -b X origin/integration` 会把**上游**设成 `origin/integration`：之后一次裸 `git push` 就是直推集成。一律写 `git checkout -b X --no-track origin/integration`，或用完 `git branch --unset-upstream`。
+## 起手第一条：确认自己在自己的树里（2026-11-30 定，硬规矩）
+
+**车道只在分配给它的工作树里写。** 每次开工、每次换底之后、每次 `cd` 之后，先跑一句：
+
+```
+git rev-parse --show-toplevel      # 必须等于你的树（D:\Projects\Camel-wt\<你的名字> 或 D:\Temp\<你的树>）
+```
+
+不是你那棵树就**停**：报一行"cwd 落在 `<实际路径>`"，不要提交、不要改文件、不要 `checkout`/`reset`/`stash`。
+`D:\Projects\Camel`（负责人的主检出）与 `D:\Projects\Camel-wt\docs`（协调者的文档树）**对车道一律只读**。
+
+来由（实测，2026-11-30 08:14 与 08:35 两次）：那晚一辆车在**主检出**里改了 `camel-lane/SKILL.md`（+11 行未提交），另一辆车在**主检出 detached HEAD 上落了一笔提交** `b069ba60fa`（靠 cherry-pick 到自己的树才救回，游离提交只能留着不清——那棵树还有别人的未提交改动，清它会冲掉别人的东西）。
+代价不是"多一个提交"，是**两条别人的活停在了一个不归任何人的工作区里**，而恢复它要动负责人的树。
