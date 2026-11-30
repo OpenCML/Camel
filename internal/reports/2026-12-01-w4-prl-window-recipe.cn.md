@@ -76,7 +76,7 @@ Measure-Command { & $camel $case std::prl -t 8 } | Select-Object TotalSeconds
 1. **进程钉核**：把核号写进读数行。钉核用 `Start-Process` + `ProcessorAffinity`：
    ```powershell
    $p = Start-Process $camel -ArgumentList @($case,'std::prl','-t','8') -PassThru -NoNewWindow
-   $p.ProcessorAffinity = [IntPtr]0xFF     # 低 8 个逻辑核；核号按机器实际写
+   $p.ProcessorAffinity = [IntPtr](0xFF)     # 低 8 个逻辑核；核号按机器实际写
    $p.PriorityClass = 'High'               # HIGH_PRIORITY_CLASS
    $p.WaitForExit()
    ```
