@@ -5059,7 +5059,7 @@ bool Builder::inferLoopStateFromAppend(
         const std::vector<StaticArg> statics(1);
         const auto resolved = group->resolve({element}, {newType}, statics);
         if (resolved.has_value()) {
-            graph->retargetOperNode(next, *resolved);
+            graph->retargetOperNode(next, group, *resolved);
         }
     }
     stateTypes[index] = newType;
@@ -5425,8 +5425,16 @@ void Builder::markLoopStateInPlaceOne(
     registerNodeOrigin(context_, copy, loop->loopInitial(initialAt), "gir.loop.copy");
     linkNodes(LinkType::Norm, initial[index], copy);
     initial[index] = copy;
+    // The records in `appends` were selected out of the array-append group (the one that answers
+    // `:struct/append_arr_owned`, fetched where the list is built); a write of one of them hands
+    // that group back to the check, so the record and the arguments are read as one statement.
+    const oper_group_ptr_t appendGroup =
+        context_->importModule("")->nativeOperatorGroup(camel::core::oper::AppendOwned);
+    if (appendGroup == nullptr) {
+        return;
+    }
     for (const auto &[next, owned] : appends) {
-        nodeGraphOf(next)->retargetOperNode(next, owned);
+        nodeGraphOf(next)->retargetOperNode(next, appendGroup, owned);
     }
 }
 
