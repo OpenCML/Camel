@@ -1,0 +1,17 @@
+/**
+ * A field of an element handed to a `var` parameter: `bump(rs[i].f)` writes back into `rs[i].f`,
+ * which rebinds `rs` as `rs = set(rs, i, set(rs[i], f, v))` (docs/design-principles.cn.md 3.5,
+ * 198 and 210). The other element keeps its field.
+ */
+
+func bump(var x: int) => int {
+    x = x + 1
+    return x
+}
+
+func main() sync {
+    var rs = [{ f: 1 }, { f: 10 }]
+    let i = 1
+    println(bump(rs[i].f))
+    println(rs[i].f, rs[0].f)
+}

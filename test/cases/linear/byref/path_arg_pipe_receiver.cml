@@ -1,0 +1,28 @@
+/**
+ * A pipe's receiver handed to a `var` parameter: `xs[next(counter)]->bump()` writes back into the
+ * element the receiver named, and its index is evaluated once, where the call is written, as for
+ * an argument in the parentheses (docs/design-principles.cn.md 3.5, 198). `next` prints the index
+ * it hands out and moves a counter, so a second evaluation would print a second line and write the
+ * value back into `xs[1]`.
+ */
+
+import state
+
+func bump(var x: int) => int {
+    x = x + 10
+    return x
+}
+
+func next(counter: state::Ref<int>) => int sync {
+    let k = state::get(counter)
+    state::set(counter, k + 1)
+    println('index {}'->format<k>)
+    return k
+}
+
+func main() sync {
+    let counter = state::ref(0)
+    var xs = [1, 2, 3]
+    println(xs[next(counter)]->bump())
+    println(xs, state::get(counter))
+}

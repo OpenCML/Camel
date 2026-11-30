@@ -252,6 +252,17 @@ std::unordered_map<const GCT::Node *, Builder::SsaAnswer> Builder::scanBodyForSs
                 }
                 return;
             }
+            // A path handed to a call (`f(xs[i])`, `f(p.a)`) is written back into the name it
+            // starts at when the parameter is a `var` (design principles 3.5, 198): the name is
+            // answered as if it were handed there itself, and keeps its cell for the write-back.
+            // The name is walked below as the read the path makes of it as well.
+            if (call != nullptr) {
+                if (const GCT::Node *root = placeRootOf(node); root != nullptr) {
+                    if (const GCT::Node *decl = lookup(root->name())) {
+                        use(decl, depth, call, index, false);
+                    }
+                }
+            }
             const bool declares =
                 node->type() == GCT::NodeKind::VARI || node->type() == GCT::NodeKind::NREF;
             // The declaration's own region is the one it is written in, so a `var` in an arm is at

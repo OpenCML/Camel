@@ -1,0 +1,29 @@
+/**
+ * A path handed to a `var` context parameter: `tick<xs[next(counter)]>()` writes back into the
+ * element it named, and its index is evaluated once, where the call is written, as for an
+ * argument in the parentheses (docs/design-principles.cn.md 3.5, 198 and the `var` context
+ * parameter after it). `next` prints the index it hands out and moves a counter, so a second
+ * evaluation would print a second line and write the value back into `xs[1]`.
+ */
+
+import state
+
+with <var n: int>
+func tick() => int {
+    n = n + 10
+    return n
+}
+
+func next(counter: state::Ref<int>) => int sync {
+    let k = state::get(counter)
+    state::set(counter, k + 1)
+    println('index {}'->format<k>)
+    return k
+}
+
+func main() sync {
+    let counter = state::ref(0)
+    var xs = [1, 2, 3]
+    println(tick<xs[next(counter)]>())
+    println(xs, state::get(counter))
+}

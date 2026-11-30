@@ -1,0 +1,16 @@
+/**
+ * A field handed to a `var` parameter: `p` is a `var`, so `p.a` is a path that starts at a name the
+ * program may write, exactly as `p.a = 9` is (docs/design-principles.cn.md 3.5, 198 and 210). The
+ * call writes the parameter's final value back into `p.a`; `p.b` is untouched.
+ */
+
+func bump(var x: int) => int {
+    x = x + 1
+    return x
+}
+
+func main() sync {
+    var p = { a: 1, b: 2 }
+    println(bump(p.a))
+    println(p.a, p.b)
+}

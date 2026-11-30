@@ -1,0 +1,19 @@
+/**
+ * An element of an element handed to a `var` parameter: `bump(m[i][j])` writes back into
+ * `m[i][j]`, which rebinds the whole of `m` (docs/design-principles.cn.md 3.5, 198 and 210). The
+ * other elements, and the other row, keep their values.
+ */
+
+func bump(var x: int) => int {
+    x = x + 1
+    return x
+}
+
+func main() sync {
+    var m = [[1, 2], [3, 4]]
+    let i = 1
+    let j = 0
+    println(bump(m[i][j]))
+    println(m[i][j])
+    println(m)
+}

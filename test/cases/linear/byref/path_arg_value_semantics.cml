@@ -1,0 +1,17 @@
+/**
+ * The write-back into a path is a rebinding of the whole variable, so a name bound to the old value
+ * keeps it: after `let a = xs`, `bump(xs[0])` changes `xs` and leaves `a` as it was
+ * (docs/design-principles.cn.md 3.5, 210).
+ */
+
+func bump(var x: int) => int {
+    x = x + 1
+    return x
+}
+
+func main() sync {
+    var xs = [1, 2]
+    let a = xs
+    println(bump(xs[0]))
+    println(xs, a)
+}
