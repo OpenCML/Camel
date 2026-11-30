@@ -41,19 +41,34 @@ runtimeDataIndexOf(const camel::runtime::GCGraph *graph, camel::runtime::gc_node
     return node->dataIndex;
 }
 
-static std::vector<data_idx_t> directCallDstSlotsOf(camel::runtime::GCGraph *targetRuntimeGraph) {
+/// Where a direct call's arguments go, and what the callee declares them to be. The two arrays are
+/// written side by side into the call's bytecode (BytecodeHeader::directCallDstSlots and
+/// directCallArgTypes), so the write that fills the callee's frame reads the declaration from the
+/// layout instead of looking it up per call.
+struct DirectCallLayout {
+    std::vector<data_idx_t> slots;
+    std::vector<camel::core::type::TypeCode> types;
+};
+
+static DirectCallLayout directCallLayoutOf(camel::runtime::GCGraph *targetRuntimeGraph) {
     GUARD(targetRuntimeGraph != nullptr, "FastVM direct-call target graph is null.");
-    std::vector<data_idx_t> dstSlots;
+    DirectCallLayout layout;
     const auto normPorts = targetRuntimeGraph->view().ports(camel::graph::PortGroup::Normal);
     const auto withPorts = targetRuntimeGraph->view().ports(camel::graph::PortGroup::Context);
-    dstSlots.reserve(normPorts.size() + withPorts.size());
-    for (auto portRef : normPorts) {
-        dstSlots.push_back(runtimeDataIndexOf(targetRuntimeGraph, portRef));
-    }
-    for (auto portRef : withPorts) {
-        dstSlots.push_back(runtimeDataIndexOf(targetRuntimeGraph, portRef));
-    }
-    return dstSlots;
+    layout.slots.reserve(normPorts.size() + withPorts.size());
+    layout.types.reserve(normPorts.size() + withPorts.size());
+    auto record = [&](const auto &ports) {
+        for (auto portRef : ports) {
+            const auto *port = targetRuntimeGraph->node(portRef);
+            GUARD(port != nullptr, "FastVM direct-call port lookup resolved to null.");
+            layout.slots.push_back(port->dataIndex);
+            layout.types.push_back(port->dataType()->code());
+        }
+    };
+    // The order the caller passes arguments in: norm ports, then with ports.
+    record(normPorts);
+    record(withPorts);
+    return layout;
 }
 
 /// The instruction that runs a marked operator (camel/core/operator_table.h), by the way its
@@ -515,26 +530,27 @@ static bytecode_vec_t compileRuntimeGraph(
                     runtimeNodeIndex,
                     graph->name()));
             normOps.insert(normOps.end(), withOps.begin(), withOps.end());
-            auto dstSlots = directCallDstSlotsOf(targetRuntimeGraph);
+            auto directCall = directCallLayoutOf(targetRuntimeGraph);
             GUARD(
-                normOps.size() == dstSlots.size(),
+                normOps.size() == directCall.slots.size(),
                 std::format(
                     "FastVM direct-call arity mismatch for node ref {} in graph '{}': "
                     "callerArgs={}, calleePorts={}.",
                     runtimeNodeIndex,
                     graph->name(),
                     normOps.size(),
-                    dstSlots.size()));
+                    directCall.slots.size()));
             Bytecode *callBc = appendBytecode(
                 bytecodes,
                 (opt.enableTailCallDetection && isTail) ? OpCode::TAIL : OpCode::FUNC,
                 record->dataIndex,
                 {},
                 normOps,
-                dstSlots,
+                directCall.slots,
                 true,
                 {.runtimeGraph = targetRuntimeGraph},
-                BytecodeHeader::directCallExtraWordCount());
+                BytecodeHeader::directCallExtraWordCount(),
+                directCall.types);
             // Which captured variables the callee writes, which is what the call hands on the new
             // version of beside the return value (GCFuncRef::reserved); 0 when none, and then the
             // call's value is the result alone.

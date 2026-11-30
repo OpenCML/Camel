@@ -1,0 +1,15 @@
+import { Graph, Node, open, exit } from graph
+
+func subject() => int sync { return 1 }
+func shaped(n: Node) => Node spelling { return n }
+
+func main() spelling sync {
+    let d = open(subject)
+    let out = exit(d)
+    let a = shaped(out)
+    println(`a ${a == a}`)
+}
+// A `T?` is not a `T` in an argument position (design principles 3.8; docs/technical/29:
+// "`T?` is assignable from `T?` only"): `out` is `exit(d)`'s `Node?`, the parameter is written
+// `Node`, and the call is refused. This pair with the generic case beside it is the reading that
+// the two roads judging a declared signature answer the same thing.

@@ -274,6 +274,15 @@ struct BytecodeHeader {                  // 16 bytes
         return wargs();
     }
 
+    /// The declared type of each destination slot, one word per slot, right after the slot words:
+    /// the callee's parameter types, which the compiler knows and a caller of the callee needs to
+    /// write an argument the way the slot's declaration says (rtdata/base.h, narrowSlotByType).
+    /// One word each because a TypeCode is 32 bits, the width of an operand word.
+    const data_arr_t directCallArgTypes() const {
+        GUARD(isDirectCallOpcode(opcode), "Direct-call argument types require FUNC/TAIL bytecode.");
+        return data_arr_t{operands() + argsCnt(), withCnt()};
+    }
+
     inline data_idx_t *operands() { return reinterpret_cast<data_idx_t *>(this + 1); }
 
     inline const data_idx_t *operands() const {
@@ -558,4 +567,5 @@ Bytecode *appendBytecode(
     bytecode_vec_t &vec, OpCode opcode, data_idx_t result,
     const std::vector<data_idx_t> &fastops = {}, const std::vector<data_idx_t> &normOperands = {},
     const std::vector<data_idx_t> &withOperands = {}, bool hasExtra = false,
-    const BytecodeExtra &extra = {}, size_t extraWords = 1);
+    const BytecodeExtra &extra = {}, size_t extraWords = 1,
+    const std::vector<camel::core::type::TypeCode> &argTypes = {});
