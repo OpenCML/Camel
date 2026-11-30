@@ -134,3 +134,10 @@ tiles 计划（-Tier fast, jobs 16）: total 90, pass 84, fail 0, skip 6, wall 4
 `devices-warning` 交回：枝 `lane/devices-warning@f9227995dd`（一笔、11 文件 363+/10−，旧 4 笔形态留 tag `archive/devices-warning-4commits-20261130`）。判据一/二：`[PASS] devices.ordinal_this_machine_lacks_is_an_error 445.19 ms`、`[PASS] devices.fallback_warns_once 641.31 ms`（断言前缀 `warning: tiles: no device for a #gpu scope, so the host runs it`，`warn-once`/`cpu-silent` 两形状同文件）；判据三：`docs/cli.md`/`cli.cn.md`/`src/stdlib/tiles/README.md` 同步在 diff 里。`-AsMerge` = `total 199 / pass 192 / fail 0 / skip 7`、`TREE_STATE=clean`、`merge_exit=0`、`--changed` 新增红 0。
 **但缺两行不能当免读单车**：没有 `[INFO] --as-merge: N plan(s) read whole against <sha>`、没有 `.lane` 记录路径+字节（给的 `CAMEL_RUN 13625a1cf` 是运行编号）⇒ 已让它补；补不齐按普通车排（合并位重读）。
 不属于本事项、已单列未并：`5aba2d6cad`（CAMEL_TIME 进 environment-switch ledger）、`814f002c45`（`@example` 机制读标签下的行）——两笔在 tag 里可取。
+
+## 2026-11-30T19:53+08:00 协调者：devices-warning 的第二读（只读）
+
+排队中的 \lane/devices-warning@f9227995dd\ 做了独立第二读，判词**可以上**：
+- 记录 \D:\Projects\Camel\.git\camel-read\f9227995dd12….lane\（650 B）：\ase=6bc484a2e4\、\dirty=0\、12 个 target、\	otal 199 / pass 192 / fail 0\（7 跳过，5 份 \gpu/*\ 计划是最可能来源），与 19:34 的交回逐数一致。
+- 交付 1 笔 11 文件 \363+/10−\，无 \internal/reports/**\、无 \ecord:\/\gen:\ 独立笔（\st_hashes.txt\ 随因）。
+- 基落后于当尖 ⇒ 合并位换底重读，常规路径。
