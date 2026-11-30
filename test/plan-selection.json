@@ -785,6 +785,11 @@
             "plans": ["feat/tools/compile_bench.plan.toml"]
         },
         {
+            "comment": "A change to a readings script or its data (benchmarks/ and its subdirectories) selects the smoke plan: the scripts time programs the smoke plan pins, and a branch that only edits them must be read at some plan, or `-AsMerge` has no selection and no .lane. Timing stays the manual perf layer. The compiler benchmark and the paper's programs keep their own rules above.",
+            "paths": ["benchmarks/"],
+            "plans": ["feat/benchmarks/smoke.plan.toml"]
+        },
+        {
             "comment": "The progen finding cases are the seed corpus of progen_simplify (fast) and capacity (fast), not of the progen plan itself: the directory-rule exception above keeps them from naming progen, and these are the plans that read them. capacity runs only `const_graph_capacity.cml` in that corpus, so it is named by ownership (`ownCases`) rather than by the whole directory.",
             "paths": ["test/cases/opt/progen/findings/"],
             "plans": ["feat/opt/progen_simplify.plan.toml", { "plan": "feat/mm/capacity.plan.toml", "ownCases": true }]
