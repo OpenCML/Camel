@@ -251,6 +251,7 @@ export const SLOW_PLANS = [
     'test/plans/feat/opt/pass_function.plan.toml',
     'test/plans/feat/opt/pass_params.plan.toml',
     'test/plans/feat/opt/progen8_arm.plan.toml',
+    'test/plans/feat/opt/progen.plan.toml',
     'test/plans/feat/opt/progen_simplify.plan.toml',
     'test/plans/feat/opt/regions.plan.toml',
     'test/plans/feat/opt/rounds_warning.plan.toml',

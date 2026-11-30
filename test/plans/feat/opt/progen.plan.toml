@@ -1,6 +1,6 @@
 id = "opt.progen"
 order = 322
-tier = "milestone"
+tier = "slow"
 tags = ["feat", "opt", "progen", "differential"]
 
 [[tests]]
@@ -26,8 +26,7 @@ timeout_ms = 1000000
 # of the statement a call was written after onto the nodes of the spliced body that own a region, and
 # `computeExecutionOrder` laid that predecessor between the body's range and the `LOOP`, which
 # `buildLoopTables` requires to be one range. The seed runs in `progen_check` as well; this entry
-# stays because the batch is the milestone layer and the seed the optimizer broke last is worth four
-# seconds on every merge.
+# stays because it is the seed the optimizer broke last, four seconds on its own.
 #
 # The seed number alone does not name a program: `generate.VERSION` 7 -> 8 ("existing
 # seeds are other programs") re-pointed every seed at another program, and 8 -> 9 did it again

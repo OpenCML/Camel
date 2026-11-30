@@ -241,13 +241,12 @@ tests) or on one `[[tests]]` entry (an override), with the values `fast`, `slow`
   the gate run its slow tests, so a plan that is fast in part appears in both phases and its fast
   tests run twice -- the price of not running the slow ones nowhere.
 - `milestone` is the layer that only runs at a milestone, on a quiet machine: the plans
-  `agents/test.md` holds back (the full suite, the GC poison sweep and stress plans, progen, the
+  `agents/test.md` holds back (the full suite, the GC poison sweep and stress plans, the
   PyTorch comparisons and the perf/timeit plans -- the ones `scripts/plan-inventory.mjs` lists in
   `FORBIDDEN`, whose own files say `tier = "milestone"`), the copies a sweep did not sample, and
   any other test whose cost or whose measurement is a property of the machine. No ordinary run and
-  no gate selects them by tier; `--tier milestone` does. One of those plan files can still be *named*
-  by a rule -- `feat/opt/progen.plan.toml` is named by the rule for `test/tools/progen/`, and that
-  is read at the layer asked for like any other plan.
+  no gate selects them by tier; `--tier milestone` does. A plan file that a rule names is read at
+  the layer asked for like any other plan.
   **From 2026-11-05 this layer also runs on a schedule: the merge lane runs it once a day at 09:00
   Asia/Shanghai and once before every release, as
   `node scripts/test.js test/plans --tier milestone --jobs 8`.** A red in it is an ordinary red:
@@ -761,8 +760,8 @@ The random-program plan `feat/opt/progen.plan.toml` is the one plan with a **doo
 case is the generator itself, so a change under `test/tools/progen/` -- the generator, the model,
 the runner -- selects it, and nothing else does: a progen case or the plan file itself still
 selects nothing, and the self-test holds both ends of that (the plan is read at the
-layer asked for like every plan: its batch is a milestone entry, so a fast reading starts the plan's
-fast entries only). The reason for the door is that a check no change selects does not exist: the
+layer asked for like every plan: its entries are slow, so a merge reads none of them and the
+release gate's slow layer reads them). The reason for the door is that a check no change selects does not exist: the
 classes of red that `--tier fast` hid went unseen for exactly that reason. The reason for the lock
 is cost: the plan is 1,025 compiler runs (27 s of wall at `-Jobs 8`), which must not ride on an
 ordinary change of that corpus.
