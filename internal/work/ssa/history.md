@@ -285,3 +285,29 @@ worktree: D:/Projects/Camel-wt/ssa-residue2  2d4ef5e38f [lane/ssa-path]   ← �
 
 **`lane/ssa-residue@5364dbcb40` 判"保留"（不删、不动、不打 tag）**：行为判据（5 个 probe 形状 × 两路）`field_write`/`loop_carried_plain`/`path_write_in_arm`/`two_writes_in_arm` 全过，**`var_argument.ssa` 仍拒**：`--lowering ssa does not handle a var handed to a call that writes it through its var parameter yet`（legacy 通过）。⇒ **`D-1201-030` 那一类没被 `878049eafc` 覆盖**，而它枝上独有 **10 个 `src` 文件（505+/98−）** + 5 个 probe 用例 → 冻结后以它为基础换底重开，**比现在删掉省事**。三篇报告页在尖上已有同名三份，重开时不要带那三份。
 **`lane/multi-exit-join`**：判"被 `878049eafc` 取代"，已 `tag archive/multi-exit-join` + 删枝（`git branch --list '*multi-exit-join*'` 空）。
+## 2026-12-01T02:20+08:00 两件事：`D-1201-043` 的前提被推翻；`ssa-branch-carry-tuple` 撞出新红并判"做得比批准的多"
+
+**① `D-1201-043`：链路已在尖上，"缺 G 到内核"不成立。** 车道原先的结论（"要新加 `ResourceSignature::covers`、要新开通道"）是 grep 出错得出的——一条 `git grep` 里写了不存在的路径 `src/kernel/core/sem/resource.cpp`，整条命令 `exit 1`，它没回头看 exit code。实际：
+- `src/kernel/core/resource_semantics.cpp:617 bool covers(target, source)`（文档 `resource_semantics.h:420-425` "covers another when it allows no less"）；
+- "放错时拒"的负例**今天在跑**：`RuntimeDiag::PassEffectBeyondType`（`0x0001B0`，*"committed a graph that reaches past the effect its own type declares"*），发出处 `src/kernel/runtime/resources.cpp:2705-2710`（`effectBeyondDeclaration(..., EffectReader::Publishing)`）+ `:2742-2756`（`reportCommitViolation → CommitCheck::Effect`），用例 `test/cases/modules/graph_function/commit_effect.cml`、`test/cases/opt/commit_checks/fold_function_type.cml`，断言 `feat/opt/commit_refusal.plan.toml:106-109`；尖上跑该计划 **11/11 全过**。
+⇒ 题目收敛成三选一（块尾提交 `txn.cpp#commitKernel` 那条路 / `--lowering ssa` 下是否仍生效 / 声明侧 `builder.cpp:1916` 写实测集合是否被 `EffectReader::Publishing` 读到）。**默认先做第二个**：`commit_effect.cml` 默认与 `--lowering ssa` 两路各跑一次；两路都拒 ⇒ 缺口不在声明侧。**教训**：`git grep` 之后要看 `exit code`——这条错误本轮两处都出现过。
+
+**② `lane/ssa-branch-carry-tuple` 撞出真新红，判"不能装"。** 读数（同构建机）：尖 `0add63b990` 单独跑 `onnx.plan.toml` **123/123 全绿**；尖 + 只并该枝 **122/123**，红 `modules.onnx.export_var_append`，stderr `ExportUnsupported: this exporter does not yet lower a collecting loop's reverse into ONNX sequences … (RuntimeDiag::UnhandledError, 0x04000051)`。
+**归因（车道自纠）**：`D-1201-042` (甲) 批的是"**结果落在 arm 之外时**才写进 arm 的结果槽"，实现成了**无条件写**（`src/compile/src/gir/builder_control.cpp:2432-2444`）+ `:1066-1073` 的 `beginArm`。于是"结果在臂内、单名"的 arm 也被着色，导出器那条路撞上既有 `ExportUnsupported`，错误直达 `main` 出口。⇒ **不是导出器该支持而没被走到，是改动做得比批准的多**。判 (乙) 收窄：`if (members.size() > 1 || nodeRegion(nodeIdOf(result)) != armList[a]->region)` 才写，`beginArm` 先不动；收窄后 ONNX 仍红则 (丙) 弃枝，但**两条新用例要摘成单独 diff 留在 `ssa` 待办**（覆盖不能白丢）。
+**这条要记住的形状**：**"批准的语义"与"实现的范围"差一格，就会把一条被干净拒绝的程序变成"错误到出口"**——读数是从"能装"变成"不能装"，而代码看起来只是"多写了一个字段"。
+## 2026-12-01T02:05+08:00 弃枝：`ssa-branch-carry-tuple` 两条收窄都救不回 onnx，补丁归档
+
+**(乙-c) 收窄实测（一次构建，三计划）**：`buildArm` 加 `bool fromBranch = false`，`ssa_.beginArm` 只在 `kind == Arm && fromBranch` 时调；`armStack_`、SACC 体、别的调用点未动（2 文件 +19/−5）。读数 `[SUMMARY] total 149, pass 148, fail 1`。
+
+**判据 1 不成立，而且方向与我先前以为的**相反**：`export_var_append` 现在**跑通并打印 `[6.0, 1.5]`**（`[stdout] [6.0, 1.5]`），而计划钉的是"第 `15:19` 该被 `ExportUnsupported` 拒"（`[INFO] expected diagnostic RuntimeDiag::UnhandledError, 0x04000051, line 15, column 19`）。⇒ **这条红不是"程序坏了"，是"能力超出了计划钉住的拒绝"**——两次收窄（先 `members.size() > 1 || outsideArm`，再 `fromBranch`）都没能让它回到"被拒"，说明那笔改动让导出器**具备了**这个形状的能力（或让它悄悄放行）。
+**判据 2、3 成立**：`ssa_lowering.branch_two_names.{legacy,ssa}.fvm`、`branch_one_arm.{legacy,ssa}.fvm` 四条 `[PASS]`；`commit_refusal.effect` `[PASS]`（`PassEffectBeyondType`）。
+
+**判**：**不装**。理由不是"红是坏的"，而是**"计划钉住的行为与实现现在不一致，且没有人能证明新行为是对的"**——冻结前不把一条"行为反向变化"的车塞进主干。枝已删（`lane/ssa-branch-carry-tuple-c`），原枝 `lane/ssa-branch-carry-tuple@558fc4a6e8` 未动。
+
+**覆盖不白丢（补丁已归档到本目录 `patches/`）**：
+- `2026-12-01-ssa-branch-carry-tuple-cover.patch`（6177 B）：两条新用例 `test/cases/compile/var/branch_join_{one_arm,two_names}.cml` + `ssa_lowering.plan.toml` 四条（`branch_two_names.legacy/.ssa`、`branch_one_arm.legacy/.ssa`）+ `ast_hashes.txt` 两行（**落到别的尖上要按实跑重录**；用例与四条条目本身自洽）。
+- `2026-12-01-ssa-branch-carry-tuple-narrow-fromBranch.patch`（3951 B）：这次收窄的 diff，留档说明"这条收窄救不回 `export_var_append`，别再重复试"。
+
+**`cdba7074c4`（tuple 携带，换基后 `b1956629cb`，未进主干）的损失，一句记清**：它让**分支臂里写元组 `var`**（`t = (t.0 + 1.0, t.1 * 2.0)`）不再被判成"跨区域无人携带的写"（扫描先问 `EXEC::operands()` 的 scope 是不是程序自己的块，合成字面量的 `EXEC` 于是不开区域、不拒名字）。弃枝的损失 = **元组形状的 `var` 在分支臂里仍按"跨区域写"拒绝，而 `float` 形状同样写法一直是好的**——"值形状不该决定答案"这一点没有落进 integration。
+
+**留给决策者的一个真问题**：`export_var_append` 钉的是"`var` 数组 append 在 ONNX 导出时该被 `ExportUnsupported` 拒"，而实现现在能跑；两者只能有一个对。要么改期望（=承认导出支持这个形状，需要有人证明输出对），要么让改动回到"被拒"。冻结前不裁就是"保持被拒、能力不进主干"。

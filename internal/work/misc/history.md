@@ -200,3 +200,60 @@ module-ref 车换底重读，E8 车换底只留基准笔
 **防再犯（`D-1201-035` ②）**：`test/tools/case-writes-stay-out-of-the-checkout.test.mjs`——**自测进程的 CWD 就是检出**，把 ONNX 用例起在**自己的 `mkdtemp` 目录**里，断言 8 条：camel 在/用例在/**用例 exit 0**/**三个模型确实写进那个目录**（否则"检出里没有"对"没跑的用例"也成立）/检出里没这三个名字/检出 `git status --porcelain -uall` **跑前跑后一字不差**；**反向验证**（把宿主目录那层去掉）⇒ 8 checks / 3 failed（`+ ?? affine.onnx` 等原文）⇒ 它不是空断言。注册进 `test/plans/feat/tools/selfchecks.plan.toml` 一条、`tier = "fast"`（`plan-inventory` 的账本要求：每个 `*.test.mjs` 都要由 `feat/tools/selfchecks` 起；**不跑的自测不算测试**，且这个缺陷对用例自己的判据隐形，只有合并门读得到）。
 **两处红都是按门给的路径修的、判据一次没动**：`frontend.ast_record_changed`（改 `env_paths.cml` ⇒ AST 快照变，只重录 `83679309b7a972ef → 3379bdaac64cc643` 一行）；`check-doc-links`（引用要 `文件#符号`，不能写行号 ⇒ 改成 `check-plan-refs.mjs#worker`、`ort_const_under_as.py#main`）。
 **`plan_refs_sweep` 的 CPU 预算（`D-1201-035` ①）**：`cpu_ms 359520` vs `cpu_limit_ms 350000`（= `timeout/4`）、`meta.json exit_code: 0`、判据三项全绿 ⇒ **跑完但超预算 2.7%**；**不改计划、不改 runner**，记读数；真要动归决策者。
+## 2026-12-01T02:45+08:00 闭包读盒那条用例：四路显式复读全绿；并查出一条**量具口径**——门的默认只读 `fvm` 一路
+
+**① 用例本身（结论：不改任何东西）**：`test/cases/effects/value_made_after_a_call_captures_its_version.cml` 显式点名四路（`-Backends 'nvm,fvm,jit,prl'`）跑 `feat/compile/effects_syntax`：
+```
+[PASS] callback.value_made_after_a_call_captures_its_version.nvm 44.17 ms
+[PASS] callback.value_made_after_a_call_captures_its_version.fvm 38.21 ms
+[PASS] callback.value_made_after_a_call_captures_its_version.jit 50.28 ms
+[PASS] callback.value_made_after_a_call_captures_its_version.prl 44.77 ms
+[SUMMARY] total: 103, pass: 103, fail: 0   RUN_EXIT=0
+[provenance] tip a106fa02d6d2… | binary built 2026-12-01T01:07:50+08:00
+```
+它的断言是**字符串精确**的（`assert(out === '5')`）+ `backends_agree = ["exit_code","stdout_normalized"]` ⇒ 四路每一路打出的都是 `5`。**程序、期望、`backends_agree` 一律没动**；树 0 行、未提交。
+
+**② 这条查出来的量具口径（重要，报决策者）**：`test/tools/run-tests.mjs:1315` 的 `--backends` **默认是 `fvm`**——
+```
+--backends <list>|all  (comma-separated; default fvm: of the cases that expand over back ends,
+only these back ends run, and `all` runs every one)
+```
+⇒ **多后端条目在默认门里只跑 `fvm` 一路**（`nvm/jit/prl` 根本没启动）。所以：
+- `.lane` 里 `callback.value_made_after_a_call_captures_its_version` 只有一行 `.fvm`，这**不是"另外三路也绿"，是"另外三路没跑"**；
+- 任何"四路一致"的说法，**只有在显式 `-Backends nvm,fvm,jit,prl` 或 `--backends all` 的读数下才成立**；
+- 这与"读不到 ≠ 没变化"（铁律 13）同族：**默认过滤导致"没跑"看起来像"通过"**。
+**处置**：不改门的默认（改判据归决策者，铁律 18）；凡是需要在多后端上成立的结论，读数里必须写明 `-Backends` 用了什么。
+## 2026-12-01T03:00+08:00 b 类两件的核对结果：b-6 的对象**已被删掉**；树上还有 **77 处顶层 `var`**
+
+**b 类 6（`0,2,2,2,2` 那条断言）**：**没有可改的对象**——那条断言读的是图文档的 `flags` 备忘字，而**备忘位与读它的机制**由 `72da642438`（2026-11-28 18:17，已在 `origin/integration`）一起删掉：`graph.h` 4 行（`kGraphFlagGatesDissolved`）、`draft_session.cpp` 8 行、`gir_canonical.cpp` 1 行、两个测试脚本各 1 行，并从 `cxx_isolation.plan.toml` 删 70 行、`camel_passes.plan.toml` 删 4 行（`git show --stat` = 7 files, 13+/77−）。现在全仓 grep `0,2,2,2,2` / `0,0,2,2,2` / `2,2,2,2,2` **无输出**；`cse.by_cpp` / `.by_camel`（`fold` 同）**断言文字已逐字一致**，唯一差别是报错前缀 `std::cxx::cse: ` / `opt::cse: `——那是**指名哪份实现**，不是两种期望。现状读数：`cxx_isolation + camel_inline`、`-Tier all` ⇒ `37/37/0`、`RUN_EXIT=0`。
+**判**：**什么都不加、不提交**（车道建议 (b)，我采纳）——注释里指一个已删的机制会变成幽灵引用；"11-28 删了什么"属于历史，历史在提交信息里。
+
+**b 类 1（顶层 `var`）**：全量扫描 `test/cases/**` + `benchmarks/**` 的全部 `.cml`（行首 `^(export\s+)?var\s+[A-Za-z_]`）⇒ **77 处、65 个文件**：`test/cases` 70（`linear` 23、`modules` 16、`effects` 15、`compile` 10、`opt` 4、`consistency` 1、`tools` 1）+ `benchmarks` 7（`rq3/autodiff` 6、`parallel/cases` 1）。
+⇒ `D-1201-023` 的转换**在树上还没落地**（这是事实记录，不是缺陷）；**谁都不许顺手改**，含 `var-paths` 正在改的那 16 条。
+
+**连着决策者 `D-1201-049①` 的判词**：`effects/value_made_after_a_call_captures_its_version.cml` 的盒是**模块顶层 `var counter = 1`** ⇒ 按他的口径，这是"正在删的'顶层 var = 模块资源'残留，`var-paths` 落地后程序本身就被拒" ⇒ **这条不改形状、不标 `known_fail`、不动期望**（四路显式读已全绿）；真正要修的是另一条 `effects/handle_read_after_a_call_in_a_closure.cml`（盒是 `state::Ref`，已在修）。
+## 2026-12-01T03:20+08:00 闭包读盒（`state::Ref`）静默错：根因落在一处**只对 `var` 有的规则、对 `Ref` 盒缺一维**
+
+**同源读数（当尖 `a160d8b60eb7` 重建后，与决策者的读数逐字一致）**：
+```
+原程序 handle_read_after_a_call_in_a_closure.cml
+  std::nvm [5 | 1]   std::fvm [5 | 1]   std::jit [5 | 1]   std::prl [5 | 5]
+判别实验（闭包造在 call 之前）probe_order.cml
+  std::nvm [1]       std::fvm [1]       std::jit [1]       std::prl [5]
+```
+⇒ 上一版"prl 也是 1"是**旧二进制**，记账消掉；**判别实验把"创建时快照盒内容"这个假设排除**：造在写之前也读 `1`（这次是对的）⇒ 真正的问题是**读被排到写之前**（无冲突边）。
+
+**根因（`src/compile/src/gir/builder_call.cpp`）**：
+```
+:3258-3263  "A function called directly brings its captured variables with it: the call uses each of
+             them, and writes those the function writes, exactly as if they were `var` arguments."
+            captured = capturedUsesOf(targetGraph)
+:3264-3269  "…a read written before the call was not ordered before it, and a read written after it
+             did not take the version the call made."      ← 这段注释已经描述过同一类缺陷
+:3271-3300  addArgumentCaptures(...)   把"实参函数值所捕获的名字"并进本次调用的 captured 集
+:3288-3290  captures_.find(value.get()); if (end) return;     ← 只并登记过的
+:3292       for (origin : summary->second.variables)          ← 只遍历 variables
+```
+⇒ **`Ref` 盒的捕获既不在 `variables` 里、也没有"读了/写了哪个盒"这一维**：`through_a_closure` 里 `read()` 这次调用**不被记为读 `second`** ⇒ 与 `f()` 那次写之间没有冲突边 ⇒ 读排在写之前 ⇒ 印 `1`；而 `straight` 里的 `state::get` 直接写在函数体里，走普通节点依赖 ⇒ 印 `5`。**同一个程序两种写法、两个答案，正是"值/形状不该决定答案"的又一例。**
+
+**窄版改法（已派）**：`captures.cpp` 的 `capSummary` 为**盒捕获**加一维（这个闭包读/写了哪些 `Ref` 根），在 `:3292` 与 `variables` **并列**并入；**只在 `state::get`/`state::set` 这类盒操作上生效**。验收四条：原程序四路全 `5`、判别实验四路全 `5`、`effects_syntax` 全绿、`-AsMerge` 对最新红表逐名 `newReds=0`；**期望与实现同车**改成 `5\n5`、`backends` 补 `prl`、去掉 "A defect record" 措辞。通用版（所有捕获名都进足迹）影响调度面广，**冻结前不许升**，要决策者裁。
