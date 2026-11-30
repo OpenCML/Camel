@@ -476,7 +476,7 @@ export func fuse::<F>(f: F) => F! when is_function::<F>()
 /// `sum_to(ct * other, ax)` is one operand's cotangent at the extents that operand states), and the
 /// engine accumulates a tensor operand with it (`lib/tensor/ops/vjp.cpp#accumulateOperand`).
 /// @pure
-/// @example sum_to([[1.0, 2.0], [3.0, 4.0]] as float[2, 2], [2])    // [3.0, 7.0]
+/// @example sum_to([[1.0, 2.0], [3.0, 4.0]] as float[2, 2], [2])    // [4.0, 6.0]
 /// @example sum_to([[1.0, 2.0], [3.0, 4.0]] as float[2, 2], [])    // 10.0
 /// @example sum_to([1.0, 2.0, 3.0] as float[], [3])    // [1.0, 2.0, 3.0]
 export func sum_to::<T>(t: T[...], at: int[]) => T[...] when is_float::<T>()

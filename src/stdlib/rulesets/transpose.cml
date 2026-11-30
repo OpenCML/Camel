@@ -157,6 +157,62 @@ export rule bf16_t::<T, S>(x: S) when is_float::<S>() && is_float::<T>() { bf16(
     }
 } }
 
+/// The transpose of `float(xs)`, `f32(xs)`, `f16(xs)` and `bf16(xs)` where `xs` is an array of floats:
+/// the conversion of every element is linear, so its transpose carries the cotangent of the result
+/// back into the element width of `xs`. The cotangent has the result's extents, which are `xs`'s own,
+/// so the law needs no shape beyond the cotangent's. `X` is the operand's whole array type, the way
+/// the expansion names a law's operands, and the `match type` reads its element width (the scalar laws
+/// above do the same on the width of a scalar). One law per destination, for the reason the scalar laws
+/// give (`jvp_float_from_tensor` and its siblings are the forward half).
+export rule dtod_tensor_t::<T, X>(xs: X) when is_float::<T>() { float(xs) => func (ct: T[...]) {
+    return match type X {
+        case float[...] => ct
+        case float[?] => ct
+        case f32[...] => f32(ct)
+        case f32[?] => f32(ct)
+        case f16[...] => f16(ct)
+        case f16[?] => f16(ct)
+        case bf16[...] => bf16(ct)
+        case bf16[?] => bf16(ct)
+    }
+} }
+export rule f32_tensor_t::<T, X>(xs: X) when is_float::<T>() { f32(xs) => func (ct: T[...]) {
+    return match type X {
+        case float[...] => float(ct)
+        case float[?] => float(ct)
+        case f32[...] => ct
+        case f32[?] => ct
+        case f16[...] => f16(ct)
+        case f16[?] => f16(ct)
+        case bf16[...] => bf16(ct)
+        case bf16[?] => bf16(ct)
+    }
+} }
+export rule f16_tensor_t::<T, X>(xs: X) when is_float::<T>() { f16(xs) => func (ct: T[...]) {
+    return match type X {
+        case float[...] => float(ct)
+        case float[?] => float(ct)
+        case f32[...] => f32(ct)
+        case f32[?] => f32(ct)
+        case f16[...] => ct
+        case f16[?] => ct
+        case bf16[...] => bf16(ct)
+        case bf16[?] => bf16(ct)
+    }
+} }
+export rule bf16_tensor_t::<T, X>(xs: X) when is_float::<T>() { bf16(xs) => func (ct: T[...]) {
+    return match type X {
+        case float[...] => float(ct)
+        case float[?] => float(ct)
+        case f32[...] => f32(ct)
+        case f32[?] => f32(ct)
+        case f16[...] => f16(ct)
+        case f16[?] => f16(ct)
+        case bf16[...] => ct
+        case bf16[?] => ct
+    }
+} }
+
 // ---- the transpose rule of `stop_gradient` ----
 //
 // The engine answers `stop_gradient` with `camel::core::noGradient` (`lib/autodiff/operators.cpp`
@@ -1782,30 +1838,16 @@ export rule linear_t::<T, A, B>(x: A, w: B) when is_float::<T>() { linear(x, w) 
 // `jvp_max_pool2d`) and `avg_pool2d_stated_t` below reads the extents it states. `avg_pool2d_t` and
 // `max_pool2d_t` answer a pooling whose input is a value the half is handed.
 //
-// The operand lists are the ones the forward halves write. `stride` and `padding` are not named: a
-// call that passes either reaches no law and is refused by shape, which is the same limit the
-// forward half has (`jvp_conv2d` records it: the tangent's extents have to be reduced, and the
-// operator that would state them does not exist yet).
+// The operand lists are the ones the forward halves write. The convolution's window is named as the
+// law's own parameters (`conv2d_t` below); the two pooling laws are written for one window each.
 
 /// The cotangents of `conv2d<stride, padding>(x, w, b)`: one per operand, from the kernel's own
 /// three gradients -- the **shaped** twins of them, which derive the answered operand's extents from
 /// the operands the gradient does read where the plain ones read the tensor.
 ///
-/// The window is the call's compile-time parameter, and this law is written for the plain window
-/// alone: its pattern says `conv2d<1, 0>`, because the shaped twins invert the output shape with
-/// stride 1 and padding 0 (`conv2d_input_grad_shaped(kernel, dy)`, `conv2d_kernel_grad_shaped
-/// (input, dy)`) and take no window of their own. A convolution called with another window
-/// therefore **has no transposed law**: the walk reports the operator it could not answer and this
-/// law answers nothing for it -- a refusal, not a cotangent computed with the wrong geometry.
-///
-/// Two changes are owed before this law can speak for another window, and neither is a change this
-/// law can make alone: the shaped twins must take the window
-/// (`conv2d_input_grad_shaped<stride, padding>(kernel, dy)`),
-/// and the transform must be able to carry a matched node's `with` argument into a rule's right
-/// side. `transforms/rule_expand.cpp` refuses that today -- what a right side passes in angle
-/// brackets has to be a constant of the rule's own graph, and the matched node's own context
-/// argument is not one -- which is why `jvp_conv2d` and the pooling laws are written for one window
-/// each as well.
+/// The window is the node's own `<>` pair, named as the law's two last parameters: the twins take it
+/// as ordinary values (`stride?`, `padding?`), so one law answers every window and no right side writes
+/// a `<>` position. The window is `int` and takes no cotangent, so the law answers three values.
 ///
 /// The plain spelling reads a value at the position it answers: `conv2d_input_grad(x, w, ct)` reads
 /// `w` and `conv2d_kernel_grad(x, w, ct)` reads `x`, and at the position the law answers that operand
@@ -1825,10 +1867,10 @@ export rule linear_t::<T, A, B>(x: A, w: B) when is_float::<T>() { linear(x, w) 
 /// plain operator calls.
 ///
 /// The bias needs no inversion: `conv2dBiasGrad` reads `dy` alone and answers `[O]`.
-export rule conv2d_t::<T>(x: T[...], w: T[...], b: T[...]) when is_float::<T>() { conv2d<1, 0>(x, w, b) => func (ct: T[...]) {
+export rule conv2d_t::<T, X, Y, Z, S, P>(x: X, w: Y, b: Z, stride: S, padding: P) when is_float::<T>() { conv2d<stride, padding>(x, w, b) => func (ct: T[...]) {
     (
-        conv2d_input_grad_shaped(w, ct),
-        conv2d_kernel_grad_shaped(x, ct),
+        conv2d_input_grad_shaped(w, ct, stride, padding),
+        conv2d_kernel_grad_shaped(x, ct, stride, padding),
         conv2d_bias_grad_shaped(ct)
     )
 } }
@@ -1854,12 +1896,19 @@ export rule avg_pool2d_t::<T>(x: T[...]) when is_float::<T>() { avg_pool2d<2, 2,
     avg_pool2d_grad<2, 2, 0>(x, ct)
 } }
 
-/// The cotangent of `avg_pool2d_stated<2, 2, 0>(x, extents)`: the kernel's gradient at an input of the
-/// stated extents. The gradient of an average reads the input's shape and none of its values (every
-/// element of a window is given the same share), so the input it is handed is a zero array of
-/// `extents` -- the only part of `x` a transposed half can know, because `x` is a tangent there.
-export rule avg_pool2d_stated_t::<T>(x: T[...], extents: int[]) when is_float::<T>() { avg_pool2d_stated<2, 2, 0>(x, extents) => func (ct: T[...]) {
-    avg_pool2d_grad<2, 2, 0>(zeros::<T>(extents), ct)
+/// `avg_pool2d_grad<kernel, stride, padding>(x, ct)` with the window handed over as ordinary values, for the
+/// reason `avg_pool2d_over` gives (`rulesets.jvp`): a rule's right side cannot write the `<>` positions itself.
+func avg_pool2d_grad_over::<T>(x: T[...], ct: T[...], kernel: int, stride: int, padding: int) => T[...]
+    when is_float::<T>() {
+    return avg_pool2d_grad<kernel, stride, padding>(x, ct)
+}
+
+/// The cotangent of `avg_pool2d_stated<kernel, stride, padding>(x, extents)`: the kernel's gradient at an
+/// input of the stated extents, for every window. The gradient of an average reads the input's shape and
+/// none of its values (every element of a window is given the same share), so the input it is handed is a
+/// zero array of `extents` -- the only part of `x` a transposed half can know, because `x` is a tangent there.
+export rule avg_pool2d_stated_t::<T, X, E, K, S, P>(x: X, extents: E, kernel: K, stride: S, padding: P) when is_float::<T>() { avg_pool2d_stated<kernel, stride, padding>(x, extents) => func (ct: T[...]) {
+    avg_pool2d_grad_over(zeros::<T>(extents), ct, kernel, stride, padding)
 } }
 
 /// The cotangent of `embedding(table, indices)`: the table's rows added back where the indices
