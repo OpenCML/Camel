@@ -84,8 +84,23 @@ class CamelPassApplier final : public GraphIRPass {
             context_->definitions()
                 .libraryFunction(module_, function_, problem, &where, nullptr, expected);
         if (!tool.has_value()) {
+            // The reason a person has to act on: the library's own sentence, and the position it
+            // carries. A refusal that names the package and the pass but not the line is a fine
+            // with no address. The range is the library's first error, so the position is the line
+            // that has to be fixed, not the line that called into it.
+            std::string reason = problem.empty()
+                                     ? std::string("the pass cannot be built for this program")
+                                     : problem;
             if (where.has_value()) {
-                problem += ": " + where->message;
+                reason += ": " + where->message;
+                if (const auto *range = std::get_if<camel::core::error::CharRange>(&where->range);
+                    range != nullptr && !where->path.empty()) {
+                    reason += std::format(
+                        " (at {}:{}:{})",
+                        where->path,
+                        range->start.line + 1,
+                        range->start.character + 1);
+                }
             }
             // The instance for this program's function cannot be built (its `when` refuses the
             // type, or its body is in error): the pass is not applicable, and the reason is the
@@ -93,8 +108,7 @@ class CamelPassApplier final : public GraphIRPass {
             failWithErrorValue(
                 camel::core::rtdata::makeError(
                     "PassNotApplicable",
-                    problem.empty() ? std::string("the pass cannot be built for this program")
-                                    : problem,
+                    reason,
                     "<" + module_ + "::" + function_ + ">"));
             return nullptr;
         }

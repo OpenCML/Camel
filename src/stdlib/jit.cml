@@ -1,0 +1,56 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+/**
+ * Functions that run as machine code, and the pass that makes them.
+ *
+ * The tag `#jit` is written on a function. The pass `jit::compile` reads it: every call of a
+ * function whose graph carries the tag is replaced with `jit:exec` on that function's value, and
+ * the rewritten graph is handed back -- a rewrite pass, it runs nothing, and the scheduling pass
+ * written after it runs the program. The operator `jit:exec` is what that call became: it runs the
+ * machine code the JIT entry of the function emits, with the call's arguments, and hands on what
+ * the function gives.
+ *
+ * The tag promises two things and the build has to keep both. A function a `#jit` call names is
+ * never replayed on the interpreter: when the code generator for an operator is not in the build,
+ * `jit:exec` refuses with an error value that says so, rather than computing the same result slowly
+ * behind the tag. And the rewrite keeps the graph's meaning: the call's arguments are the
+ * operator's ordinary ones, the function value is its `with` 0, and the node written in the call's
+ * place keeps the call's place in the ordering (docs/design/effects/edges.cn.md 4), so what runs
+ * before and after the call still does.
+ *
+ * The surface is declared, not exported by the module's C++: the kernel, the executor and the
+ * purity live in `src/stdlib/jit/`, and the declaration is the one source of the signature
+ * (design principles 6.4).
+ */
+
+// The two names the declarations below are written with: the result type of a call through a
+// function value, and the guard that says the position holds a function (`types`, the module
+// `onnx.cml` imports for the same two).
+import { ResultOf, is_function } from types
+
+/// Runs the machine code of the function value it is given, on the arguments the call was written
+/// with. `F` is the function's type and `A` stands for its argument list: a declaration cannot
+/// write a rest parameter with a type, so the declaration names one parameter and the kernel reads
+/// the arguments as the function's parameter list (the rule `onnx::run` follows).
+///
+/// The result type is the function's own (`ResultOf<F>!`). What the call reads and writes is what
+/// the function reads and writes: the effect is the callee's, not this operator's.
+/// @effect the effect of the function it is given
+/// @fails error value `JitExecHasNoKernel` when this build has no code generator for an operator: the pass and the graph are there, the machine code is not, and the function is not replayed on the interpreter
+/// @example let v = exec<f: func (x: int) => int { x * x }>(7)
+#op('jit:exec')
+with <f: F>
+export func exec::<F, A>(args: A) => ResultOf<F>! when is_function::<F>()
+
+// -----------------------------------------------------------------------------
+// Passes: functions the pipeline applies to the program
+// -----------------------------------------------------------------------------
+
+/// Replaces every call of a function whose graph carries `#jit` with `jit:exec` on that function's
+/// value, and hands the rewritten graph back: a rewrite pass, it does not execute the program (the
+/// scheduling pass written after it does). The write is `camel/runtime/graph_edit.h`'s
+/// `moveStatementPlaceOnto` and `replaceValueUsesOnto`, the same two steps `tiles::compile` makes for
+/// an outlined region, so the edges of a replacement have one implementation.
+/// @fails error value `JitExecHasNoKernel` when the program the pass hands back is run by a build whose `jit:exec` has no kernel
+export func compile::<F>(f: F) => F! when is_function::<F>()

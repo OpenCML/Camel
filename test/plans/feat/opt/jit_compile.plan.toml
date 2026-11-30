@@ -1,0 +1,86 @@
+id = "opt.jit_compile"
+order = 1016
+tier = "fast"
+tags = ["feat", "opt", "jit", "tags"]
+desc = "The tag `#jit` is a standard tag of `on func` and its `read_by` names `jit::compile`; a pipeline that does not hold that pass warns that the label has no reader (design principles 9.4) at the place the tag is written, and the program runs anyway -- the warning is the finding, not a failure. The plan also holds the reading `jit::compile` leaves in the graph: the call of a `#jit` function is replaced by the operator, with the function as its `with` value and the call's arguments as its ordinary ones. Running the machine code is not asserted here."
+
+[defaults]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000
+
+[[tests]]
+name = "tag_without_reader"
+desc = "A program writes `#jit` on a function and the pipeline holds no `jit::compile`: the run succeeds and warns once at the tag, so a tag that changed nothing is never silent. The value the program prints is unchanged (the tag is a declaration fact; nothing here claims the code was compiled). The message names the pass the declaration writes in `read_by` -- `pass.cpp` prints the declared names unfiltered, because they answer \"which pass should I add\", and only the passes a module registers as readers decide whether the tag was read -- and while no module in the build registers itself the reader it adds a note saying so."
+kind = "behavior"
+case = "../../../cases/opt/jit_compile/scalar_jit.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["49"]
+expect_diagnostic_name = "SemanticDiag::TagHasNoReader"
+expect_output_contains = ["SemanticDiag::TagHasNoReader", "The tag 'jit' is written, but none of the passes it names (jit::compile) is in the pipeline."]
+
+[[tests]]
+name = "rewrite.jgir"
+desc = "`jit::compile` replaces the call of the `#jit` function with `jit:exec`: the graph the pass hands on holds the operator where the call stood, the function value as its `with` input and the call's argument as its ordinary one, and no call of the function is left. The pipeline is a reading only -- `std::jgir` prints the rewritten graph and `std::nop` drops it, so nothing runs and the machine code the operator would run is not what this test is about."
+kind = "behavior"
+case = "../../../cases/opt/jit_compile/scalar_jit.cml"
+args = ["${case}", "jit::compile", "std::jgir", "std::nop"]
+expect_exit = 0
+# The node the call became, the function as its `with` value (`kind: context`, the graph text the
+# constant names), the argument still feeding it, and nothing of the call left: the graph holds no
+# FUNC node for `square`, so the reading is the rewritten graph and not a call plus a note.
+expect_stdout_contains = ["\"label\": \"jit:exec\"", "\"kind\": \"context\"", "\"function\": {", "\"tupleSlots\": 0", "\"source\": \"g1n0\""]
+expect_stdout_not_contains = ["\"kind\": \"FUNC\""]
+timeout_ms = 60000
+
+[[tests]]
+name = "run.exec"
+desc = "The operator hands back the callee's value on the pass that has machine code: `jit::compile std::jit hot_threshold=0` prints what the program printed before the rewrite (49), so the value the operator hands back is the callee's. The number is a value reading -- it says the call reached the callee's graph -- and the reading that says machine code ran is the `<JIT>` dump in `run.exec.jit`."
+kind = "behavior"
+case = "../../../cases/opt/jit_compile/scalar_jit.cml"
+args = ["${case}", "jit::compile", "std::jit hot_threshold=0"]
+expect_exit = 0
+expect_stdout_contains = ["49"]
+expect_stdout_not_contains = ["JitExecHasNoKernel"]
+
+[[tests]]
+name = "run.exec.reuses"
+desc = "The second call of a `#jit` function finds the graph version's prepared state instead of compiling it again: the fast VM's own count for the entry the operator calls (`invoke`, `invokeReuseCount`) says the graph version's prepared state was read rather than made again -- one compilation, two calls, and no second execution path opened by this module."
+kind = "behavior"
+case = "../../../cases/opt/jit_compile/twice_jit.cml"
+args = ["-vv", "${case}", "jit::compile", "std::jit hot_threshold=0"]
+expect_exit = 0
+expect_stdout_contains = ["49", "81"]
+expect_output_contains = ["reused its prepared version"]
+timeout_ms = 60000
+
+[[tests]]
+name = "run.exec.jit"
+desc = "The same program on the pass whose VM has the code generator switched on (`std::jit`, `hot_threshold=0` so the first call is the hot one): the value is the same 49, and the run carries the code generator's own dump under its `<JIT>` scope -- the instructions it emitted, not a sentence about them -- so the callee was compiled to machine code rather than handed to the interpreter. That the graph version is the one `invoke` prepared is the previous test's line; together they are the count this half is read by."
+kind = "behavior"
+case = "../../../cases/opt/jit_compile/scalar_jit.cml"
+args = ["-vv", "${case}", "jit::compile", "std::jit hot_threshold=0"]
+expect_exit = 0
+expect_stdout_contains = ["49"]
+expect_output_contains = ["<JIT>"]
+timeout_ms = 60000
+
+[[tests]]
+name = "run.interpreter.refused"
+desc = "The bytecode interpreter is not a backend `#jit` may use: `jit::compile std::fvm` is refused with `JitExecHasNoKernel` and the function's value is never printed, because `std::fvm` has no code generator and a `#jit` function is never replayed on the interpreter. A quiet 49 here would be the interpreter doing the work while the tag promised machine code. The refusal names the function, and the operator when the backend named one."
+kind = "behavior"
+case = "../../../cases/opt/jit_compile/scalar_jit.cml"
+args = ["${case}", "jit::compile", "std::fvm"]
+expect_exit = 1
+expect_stdout_not_contains = ["49"]
+expect_output_contains = ["JitExecHasNoKernel", "no machine code for the function 'square'"]
+
+[[tests]]
+name = "run.no.fastvm"
+desc = "A backend that is not the fast VM has no machine code for this call: `jit::compile std::nvm` is refused with `JitExecHasNoKernel` and prints nothing the function would have printed. The refusal names what could not be compiled -- the function `square`, and the operator when the backend named one, which this one does not -- so a refusal is a finding about a function and not a bare 'this failed'. A `#jit` function is never replayed on the interpreter: a refusal is the promise, and silence would be a lie about which machine ran."
+kind = "behavior"
+case = "../../../cases/opt/jit_compile/scalar_jit.cml"
+args = ["${case}", "jit::compile", "std::nvm"]
+expect_exit = 1
+expect_stdout_not_contains = ["49"]
+expect_output_contains = ["JitExecHasNoKernel", "no machine code for the function 'square'"]

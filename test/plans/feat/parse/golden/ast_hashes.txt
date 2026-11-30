@@ -563,6 +563,7 @@ bc15f3e20ce8c502 ok src/stdlib/fs.cml
 f97a7707c3fefb13 ok src/stdlib/hash.cml
 723e2a71cf0b30cc ok src/stdlib/hot.cml
 cb32c9dd5cb81d91 ok src/stdlib/io.cml
+79c0d1e259572142 ok src/stdlib/jit.cml
 9903e9f3375dd34d ok src/stdlib/json.cml
 781c6adf9b64b7fe ok src/stdlib/laws.cml
 ff9eee9cbc6a4008 ok src/stdlib/math.cml
@@ -590,7 +591,7 @@ e065061c9e91b782 ok src/stdlib/statistics.cml
 8f1757aa8f0cbb76 ok src/stdlib/tensor_definitions.cml
 0163a9746312978e ok src/stdlib/test_support.cml
 a3ac49ac09dcaed1 ok src/stdlib/this.cml
-e5334eb76ce03465 ok src/stdlib/tiles.cml
+f2211c168b2f74cc ok src/stdlib/tiles.cml
 8d39c9b59fcb803b ok src/stdlib/time.cml
 cbcab4e8c83fa8f4 ok src/stdlib/transforms.cml
 52dc2227a3c3668e ok src/stdlib/tree.cml
@@ -4501,6 +4502,8 @@ f59f79bfee45de08 ok test/cases/opt/inline/value_ctrl_gate_anchor.cml
 70f8b0aa09edffdf ok test/cases/opt/inline/var_array_loop_then_write.cml
 b98855f00dd1b929 ok test/cases/opt/inline_cycle/seed23_fold_inline.cml
 c1080e8a199a2937 ok test/cases/opt/inline_cycle/seed23_fold_inline_within_call.cml
+c5f5c53a64ca6bc7 ok test/cases/opt/jit_compile/scalar_jit.cml
+a6baec075cc63895 ok test/cases/opt/jit_compile/twice_jit.cml
 b6898683ddb1b04f ok test/cases/opt/never_exit/exit_last.cml
 c646765f915a281e ok test/cases/opt/never_exit/fail_last.cml
 dcbe48847fec16db ok test/cases/opt/pass_function/cmlpass.cml

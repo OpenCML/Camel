@@ -1,0 +1,164 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+// `jit::compile`: a call of a function whose graph carries `#jit` becomes `jit:exec` on that
+// function's value. The edit is the same one `tiles::compile` makes for an outlined region -- a
+// node written where a statement stood, its data inputs rewired, its place in the ordering kept --
+// so it is made with `camel/runtime/graph_edit.h` and not with a second copy of that rule here.
+
+#include "src/stdlib/jit/src/compile_pass.h"
+#include "src/stdlib/jit/src/jit_exec.h"
+
+#include "camel/core/rtdata/func.h"
+#include "camel/core/tags.h"
+#include "camel/core/type/composite/tuple.h"
+#include "camel/runtime/draft_session.h"
+#include "camel/runtime/graph_edit.h"
+#include "camel/runtime/program.h"
+
+#include <cstring>
+#include <string>
+#include <unordered_set>
+#include <vector>
+
+namespace camel::jit {
+namespace {
+
+using namespace camel::runtime;
+
+/// One call to replace, found before anything is rewritten: the graph it is in and the node.
+struct Site {
+    GraphId graph      = kInvalidGraphId;
+    gc_node_ref_t call = kInvalidNodeRef;
+};
+
+class JitCompilePass final : public GraphIRPass {
+  public:
+    explicit JitCompilePass(const camel::core::context::context_ptr_t &context)
+        : GraphIRPass(context) {}
+
+    const Program *apply(const Program *program, std::ostream &) override {
+        const std::vector<Site> sites = findCalls(program);
+        if (sites.empty()) {
+            return program;
+        }
+        RuntimeGraphDraftSession session(context_, program);
+        // One draft per graph, opened where the graph's first call is reached: a graph with no
+        // `#jit` call is left exactly as it was, so a program whose `#jit` functions are never
+        // called is the program the pass was given.
+        for (size_t begin = 0; begin < sites.size();) {
+            const GraphId id = sites[begin].graph;
+            size_t end       = begin;
+            while (end < sites.size() && sites[end].graph == id) {
+                ++end;
+            }
+            GCGraph *graph = session.program()->graph(id);
+            if (graph != nullptr) {
+                replaceCalls(session, graph, &sites[begin], end - begin);
+            }
+            begin = end;
+        }
+        return session.commit();
+    }
+
+  private:
+    /// Every call, in every graph the program reaches from its root, whose callee carries `#jit`.
+    static std::vector<Site> findCalls(const Program *program) {
+        std::vector<Site> sites;
+        std::vector<GraphId> open;
+        std::unordered_set<uint32_t> seen;
+        if (program->root() != nullptr) {
+            open.push_back(program->root()->id());
+        }
+        while (!open.empty()) {
+            const GraphId id = open.back();
+            open.pop_back();
+            if (!seen.insert(toValue(id)).second) {
+                continue;
+            }
+            const GCGraph *graph = program->graph(id);
+            if (graph == nullptr) {
+                continue;
+            }
+            for (gc_node_ref_t ref = 0; ref < graph->nodeCount(); ++ref) {
+                const GCNode *node = graph->node(ref);
+                if (node == nullptr || node->kind != GCNodeKind::Func) {
+                    continue;
+                }
+                const GCGraph *callee = program->graph(graph->calleeIdOf(ref));
+                if (callee != nullptr && camel::core::tag::declaresJit(*callee)) {
+                    sites.push_back(Site{id, ref});
+                }
+            }
+            for (const GraphId dependency : graph->dependencies()) {
+                open.push_back(dependency);
+            }
+        }
+        return sites;
+    }
+
+    /// Writes `jit:exec` where each call of `sites` stood.
+    static void replaceCalls(
+        RuntimeGraphDraftSession &session, GCGraph *graph, const Site *sites, size_t count) {
+        const GCGraph &before = *graph;
+        GraphDraft &draft     = session.edit(graph).edit();
+        for (size_t i = 0; i < count; ++i) {
+            const gc_node_ref_t call = sites[i].call;
+            const GCNode *node       = before.node(call);
+            if (node == nullptr || node->dataType() == nullptr || !draft.alive(call)) {
+                continue;
+            }
+            // A call written by name has no `with` inputs: the function it runs is the node's
+            // payload (`GCGraph::calleeIdOf`), not a value the graph already holds. The operator
+            // takes the function as its `with` 0, so the pass writes that value here -- the way
+            // `tiles::compile` writes the constant of the region it outlined -- and records the
+            // callee in the reference table (design 2.5), because the commit's closure is read from
+            // it and would not reach the graph otherwise.
+            GCGraph *callee = session.program()->graph(before.calleeIdOf(call));
+            if (callee == nullptr || !draft.withInputsOf(call).empty()) {
+                continue;
+            }
+            const std::vector<gc_node_ref_t> arguments(
+                draft.normInputsOf(call).begin(),
+                draft.normInputsOf(call).end());
+            static const camel::core::type::TupleType *noClosure =
+                camel::core::type::TupleType::create();
+            ::Function *fn = ::Function::create(
+                session.program(),
+                callee->id(),
+                noClosure,
+                camel::core::mm::autoSpace());
+            const gc_node_ref_t function =
+                draft.materializeStaticValue(camel::core::rtdata::toSlot(fn), callee->funcType());
+            draft.addStaticGraphRef(callee->id());
+            const uint32_t region    = draft.nodeRegion(call);
+            const gc_node_ref_t exec = draft.addOperNode(
+                node->dataType(),
+                &jitExecKernel,
+                "jit:exec",
+                draft.allocateRuntimeSlot(node->dataType()));
+            draft.setNodeRegion(exec, region);
+            draft.setInsertRegion(region);
+            draft.setNormInputs(exec, arguments);
+            draft.setWithInputs(exec, std::span<const gc_node_ref_t>(&function, 1));
+            // The edges of the replacement: one rule, shared with `tiles::compile`
+            // (docs/design/effects/edges.cn.md 4).
+            runtime::moveStatementPlaceOnto(
+                draft,
+                before,
+                std::span<const gc_node_ref_t>(&call, 1),
+                exec);
+            runtime::replaceValueUsesOnto(draft, call, exec);
+            draft.eraseNode(call);
+        }
+    }
+};
+
+} // namespace
+
+std::unique_ptr<GraphIRPass>
+createJitCompilePass(const camel::core::context::context_ptr_t &context) {
+    return std::make_unique<JitCompilePass>(context);
+}
+
+} // namespace camel::jit
