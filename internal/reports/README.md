@@ -5,7 +5,7 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：382 页（`<日期>-<主题>.cn.md`）
+## 索引：384 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
@@ -53,6 +53,7 @@
 | 2026-11-29 | [`2026-11-29-a-test-moved-out-of-the-fast-layer-takes-its-red.cn`](2026-11-29-a-test-moved-out-of-the-fast-layer-takes-its-red.cn.md) — 移出快层必须点名它带走的红：`tools.member_init.sweep` 在两层之间消失了 |
 | 2026-11-29 | [`2026-11-29-a-training-step-cannot-be-dumped.cn`](2026-11-29-a-training-step-cannot-be-dumped.cn.md) — 训练步导出的图今天无法被观察 |
 | 2026-11-29 | [`2026-11-29-a-value-read-once-then-frozen.cn`](2026-11-29-a-value-read-once-then-frozen.cn.md) — 一个值被读一次就固化：pass 构造函数里写全局，还剩 0 处 |
+| 2026-11-29 | [`2026-11-29-a3-after-opt-on-five-backends.cn`](2026-11-29-a3-after-opt-on-five-backends.cn.md) — A3（n queens）带 `std::opt`：五个后端，W1 修后**仍然被拒**，原文一字未变 |
 | 2026-11-29 | [`2026-11-29-absolute-counter-pins-audit.cn`](2026-11-29-absolute-counter-pins-audit.cn.md) — 绝对计数器 pin 审计：三根里 6 类，未豁免的还剩 4 处 |
 | 2026-11-29 | [`2026-11-29-autodiff-compositions-two-gaps.cn`](2026-11-29-autodiff-compositions-two-gaps.cn.md) — `compositions` 那 4 条红：两个缺口，不是“有意边界” |
 | 2026-11-29 | [`2026-11-29-backlog-open-rows.cn`](2026-11-29-backlog-open-rows.cn.md) — `internal/backlog.md` 还开着的行：一个能读的入口 |
@@ -98,6 +99,7 @@
 | 2026-11-29 | [`2026-11-29-one-ruling-five-gauges.cn`](2026-11-29-one-ruling-five-gauges.cn.md) — 一条裁定，五把量具：`main` 的返回值开始被写出来之后，读整份 stdout 的那一类全歪了 |
 | 2026-11-29 | [`2026-11-29-onnx-export-pass-refuses-a-call-to-main.cn`](2026-11-29-onnx-export-pass-refuses-a-call-to-main.cn.md) — `onnx::export_model` 当遍点名时拒自己：**入口图是 `__root__`，它调着 `main`** |
 | 2026-11-29 | [`2026-11-29-onnx-reverse-collect-plan.cn`](2026-11-29-onnx-reverse-collect-plan.cn.md) — 反向 replay 里的 append：序列还是长大的张量（一页方案） |
+| 2026-11-29 | [`2026-11-29-opt-inline-effect-order.cn`](2026-11-29-opt-inline-effect-order.cn.md) — `std::cxx::inline` 提交被拒（`RuntimeDiag::PassEffectOrder`）：定位到拼接，未修 |
 | 2026-11-29 | [`2026-11-29-paper-a-claims-vs-readings.cn`](2026-11-29-paper-a-claims-vs-readings.cn.md) — 论文 A 的「主张 → 用例 → 读数」表（今天这一枝） |
 | 2026-11-29 | [`2026-11-29-position-drift-across-promotion-91.cn`](2026-11-29-position-drift-across-promotion-91.cn.md) — 2026-11-29 位置漂移：promotion 91 的 55 条红逐条读数 |
 | 2026-11-29 | [`2026-11-29-println-still-returns-its-argument.cn`](2026-11-29-println-still-returns-its-argument.cn.md) — `print_and_recompile` 那多出来的一行：`println` 还在交回它的实参 |
