@@ -237,3 +237,12 @@ develop             1eac75ba2188（promote.mjs --ff-only，未手推）
 
 ## 2026-12-01T06:55+08:00 停留超限说明（`perf` 事项，`stage = 合并` 已 7 小时余）
 这一格卡在**合并队列**，不是没人做、也不是方案变了：修法在 `lane/fvm-value-return`（两笔）上，**读数已齐**（`perf_fib_smoke.opt.{fvm,jit}` 与 `.opt_twice.{fvm,jit}` 四条 `47/7 → 54/0`；`budget.spent_is_not_a_fixpoint` 复核 `6/6`），**已排进合并位下一批**。之前的等待全部在合并吞吐上（今晚合并位在 `varpaths-m1` 上重试了十余次、又被生成物缺口挡了一次）。`stage` 保持 `合并`，落尖后由晋级整层核这四条。
+
+## 2026-12-01T07:5x 停留超限的处理：车都交回了，位置在合并队列里
+
+插件报 `perf` 事项超停留上限（合并交回后超两小时）。核对：**没有一条是"没人做"**，都卡在合并队列的深度上：
+ · `lane/multi-backend-records @ f114d8065f`（perf 最后一条车）——已交回、已换底、`-AsMerge 9/9/0`、自检 16 checks，**在合并队列第 5 位**；
+ · `lane/fvm-value-return` 的内容**已在尖上**（`seat-merge-1` 的整层读数里 `feat/runtime` 38/38 绿、`feat/opt` 只剩那 8 条属别人的红）；
+ · `lane/tools-meta-promote @ dfd251ebdb0c`（晋级读整层的 `plans` 计数）在队列第 6 位。
+
+⇒ 本事项**不派人**（再派只会多一条车道去等同一个合并位）；合并位是瓶颈，已把队列总表发给它按序装。
