@@ -1968,11 +1968,17 @@ AddParamTestPass::apply(const camel::runtime::Program *program, std::ostream &ou
             << std::flush;
         auto &calleeDraft  = session.edit(callee).edit();
         gc_node_ref_t port = kInvalidNodeRef;
+        // The type the graph's own parameters have: the parameter is added to this graph, so it is
+        // given what the graph's signature is already made of. A type of its own would give the
+        // body's operator an argument group the signature never declares -- `(int, i32)` where
+        // `:op/add_l` takes `(int, int)` -- which is not a graph a program can build, and a reading
+        // that builds one would witness its own arithmetic instead of the commit.
+        Type *parameterType = calleeDraft.header(calleeDraft.normPorts()[1])->dataType;
         {
             const GraphDraft::NamedEdit named(calleeDraft, EditKind::ParamPort);
-            port = camel::runtime::addParameterPort(calleeDraft, Type::Int32());
+            port = camel::runtime::addParameterPort(calleeDraft, parameterType);
         }
-        calleeDraft.setFuncType(withOneParameter(callee->funcType(), Type::Int32()));
+        calleeDraft.setFuncType(withOneParameter(callee->funcType(), parameterType));
         // The second parameter's readers become readers of the new port. `replaceAllValueUses` and not
         // `replaceNode`: the latter *erases* the node it replaces, and a parameter erased takes its
         // place in the port list with it -- the graph would declare three parameters and hold two, and
@@ -1985,7 +1991,8 @@ AddParamTestPass::apply(const camel::runtime::Program *program, std::ostream &ou
         std::vector<gc_node_ref_t> arguments(
             callerDraft.normInputsOf(call).begin(), callerDraft.normInputsOf(call).end());
         arguments.push_back(callerDraft.materializeStaticValue(
-            camel::core::rtdata::toSlot<int32_t>(7), Type::Int32()));
+            camel::core::rtdata::toSlot<int64_t>(7),
+            parameterType));
         callerDraft.setNormInputs(call, arguments);
         out << "add_param: run: port node " << port << " added, the signature declares "
             << calleeDraft.funcType()->normTypesCount() << " parameter(s), the call passes "
