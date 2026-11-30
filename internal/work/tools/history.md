@@ -440,3 +440,6 @@ PID 77168 (parent 88636 dead, 起于 2026-12-01T00:13:51)  pwsh → camel-remote
  · **收紧的车交回时必须带一句"更强的证明"**：举一个具体输入——**旧断言在它上面假通过、新断言不会**。没有这句就不算交回（铁律 15）。
 **实例**：`lane/tools-vacuous-verdict`（`a0c1b00aac`，18 个计划页 +53/−44，无 `src/`、无 `scripts/`）：标题即"the loop-carry append verdict is pinned on the graph that has the update"——旧断言在**图里没有那次 update** 时也会通过。
 **另一条顺带**：这类"改计划页"的枝**落后 150+ 笔时换底大概率多处冲突**（计划页被反复改），所以给它**两个冲突的止损线**：撞到第二个就 `--abort`、报冲突文件与首块原文，**不硬解**——计划页冲突必须逐条判断，"先合上一版再说"会把别人的断言悄悄改掉。
+## 2026-12-01T01:50+08:00 晋级闸的口径实例：表外已知红会挡发布（promotion 102）
+promotion 102（尖 `e24ae702b8`）整层 `5718 / 5690 / 6 红`：4 条 `benchmarks.rq3.refusal_*` 属 `D-1201-046` 的转正面（表外）+ 2 条基线 ⇒ 工具判 `newReds=4`、`[done] new red`、**develop 不动**（`pushed_develop_sha` 空）。`--accept-missing` 只解"用例不在了"，不解"用例还在但红了"。
+处置：等 `lane/rq3-refusal-rehab` 落尖后重跑（`newReds=0` 即自然发布）；**不给工具加"已知新红"口子**。要我判的是工具要不要长期加，归决策者。
