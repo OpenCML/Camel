@@ -402,14 +402,57 @@ function regenerateGenerated(baseSha, tip, alsoChanged = []) {
 }
 
 // The ratchet on plan files: a field a kind does not read is no test. It runs in seconds, and a plan that
-// breaks it was found only by the round gate, after the merge had gone out.
+// breaks it was found only by the round gate, after the merge had gone out. The check's own pass/fail compares
+// the whole tree with a baseline file, and a tip that already carries findings fails it for every batch; what
+// a batch answers for is what it adds, so the check is read on the batch's start and on the merged tree and
+// only the findings the merged tree has more of are the batch's.
 const PLAN_FIELDS_CHECK = 'test/tools/check-plan-fields.mjs'
 
-/** The command of the plan-field check when the files changed include a plan and the seat has the check; otherwise null. */
-function planFieldsGate(files) {
+/**
+ * The findings of the plan-field check on one checkout, as a map from an entry's identity (its plan file,
+ * entry name, kind, category and field -- not the line, which moves when an earlier entry is edited) to
+ * how many there are. Null when the check could not be read there: it is missing, or it printed no reading.
+ */
+function planFieldFindings(root) {
+    if (!fs.existsSync(path.join(root, PLAN_FIELDS_CHECK))) return null
+    const run = spawnSync(process.execPath, [path.join(root, PLAN_FIELDS_CHECK), '--report-only', '--root', root], { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 })
+    const text = `${run.stdout || ''}`
+    if (run.error || !/^plan-fields fields=/m.test(text)) return null
+    const found = new Map()
+    for (const line of text.split('\n')) {
+        const m = /^plan-field (\S+?)(?::\d+)? (.*)$/.exec(line)
+        if (!m) continue
+        const key = `${m[1]} ${m[2]}`
+        found.set(key, (found.get(key) ?? 0) + 1)
+    }
+    return found
+}
+
+/**
+ * The plan-field findings a batch adds: when the files changed include a plan, the entries the merged tree
+ * (the seat's checkout) has that the batch's starting tip does not. Null when no plan changed or the check
+ * cannot be read on both trees; otherwise the list (empty when the batch adds none).
+ */
+function planFieldsAdded(baseSha, files) {
     if (!files.some((file) => file.startsWith('test/plans/'))) return null
-    if (!fs.existsSync(path.join(seat, PLAN_FIELDS_CHECK))) return null
-    return `"${process.execPath}" ${PLAN_FIELDS_CHECK}`
+    const merged = planFieldFindings(seat)
+    if (merged === null) return null
+    const side = path.join(os.tmpdir(), `merge-batch-base-${process.pid}`)
+    let base = null
+    try {
+        git(['worktree', 'add', '--quiet', '--detach', side, baseSha])
+        base = planFieldFindings(side)
+    } finally {
+        git(['worktree', 'remove', '--force', side], { allowFailure: true })
+        fs.rmSync(side, { recursive: true, force: true })
+        git(['worktree', 'prune'], { allowFailure: true })
+    }
+    if (base === null) return null
+    const added = []
+    for (const [key, count] of merged) {
+        for (let i = base.get(key) ?? 0; i < count; i += 1) added.push(key)
+    }
+    return added
 }
 
 /**
@@ -1001,13 +1044,11 @@ function main() {
     }
 
     if (merged.length > 0) {
-        const gate = planFieldsGate(git(['diff', '--name-only', baseSha, tip]).out.split('\n').filter(Boolean))
-        if (gate) {
-            process.stdout.write(`merge-batch: check ${gate}\n`)
-            const done = spawnSync(gate, { cwd: seat, shell: true, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 })
-            if (done.status !== 0) {
-                const tail = `${done.stdout || ''}${done.stderr || ''}`.trim().split('\n').slice(-8).join('\n')
-                fail(2, `the plan-field check failed on the merged tree (exit ${done.status ?? -1}): ${gate}\n${tail}\nnothing was read or pushed`)
+        const added = planFieldsAdded(baseSha, git(['diff', '--name-only', baseSha, tip]).out.split('\n').filter(Boolean))
+        if (added !== null) {
+            process.stdout.write(`merge-batch: check ${PLAN_FIELDS_CHECK}: ${added.length} finding(s) the batch adds\n`)
+            if (added.length > 0) {
+                fail(2, `the plan-field check found ${added.length} entr${added.length === 1 ? 'y' : 'ies'} the batch adds (the tip's own are not counted):\n  ${added.slice(0, 8).join('\n  ')}\nnothing was read or pushed`)
             }
         }
     }
@@ -1105,15 +1146,14 @@ function main() {
             // that lands, exactly as at the end of a batch; then every generated file's check, the
             // links and the reports index run on the result.
             landed = regenerateGenerated(landed, landed, files.filter((file) => generatedFiles.includes(file)))
-            const planGate = planFieldsGate(git(['diff', '--name-only', baseSha, landed]).out.split('\n').filter(Boolean))
+            const planAdded = planFieldsAdded(baseSha, git(['diff', '--name-only', baseSha, landed]).out.split('\n').filter(Boolean))
             const gates = [
                 ...generated.map((one) => one.check),
-                ...(planGate ? [planGate] : []),
                 ...['check-doc-links.mjs', 'reports-index.mjs --check']
                     .filter((script) => fs.existsSync(path.join(seat, 'scripts', script.split(' ')[0])))
                     .map((script) => `"${process.execPath}" scripts/${script}`),
             ]
-            const red = gates.find((command) => spawnSync(command, { cwd: seat, shell: true, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 }).status !== 0)
+            const red = gates.find((command) => spawnSync(command, { cwd: seat, shell: true, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 }).status !== 0) ?? (planAdded && planAdded.length > 0 ? `${PLAN_FIELDS_CHECK}: ${planAdded.length} finding(s) the batch adds` : undefined)
             if (red) {
                 git(['checkout', '--quiet', '--force', '--detach', tip])
                 process.stdout.write(`merge-batch: the merge onto ${arrived.slice(0, 12)} fails a cheap check (${red}); run the batch again from the new tip\n`)
