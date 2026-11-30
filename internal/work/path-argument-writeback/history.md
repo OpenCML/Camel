@@ -103,3 +103,20 @@ func main() sync { var p = {a: 1, b: 2}; take(p.a) }
 **诊断位置**：在**调用处**发，点名根名 `'p'`。这与 `lane-editview-commit` 报的另一条（`rootOf` 与 `placeRootOf` 是两份根定义）很可能是同一根因族。
 
 **处置**：等决策者工具车落地后开 `lane/var-arg-field-path`（本事项下，一件一笔）：把调用处的 `ImmutablePassedToVarParam` 判定改成**按路径根判可写**（走 `isWritableNameRoot(rootOf(...))`，与 `pathAssignmentOf` 用同一份根的定义）。判据：上述正例通过、`let` 侧负例仍报、`var-arg-same-root` 那组三条（`distinct_roots_accepted` / `duplicate_root_refused` / `subscripted_root_refused`）逐条 PASS、`--changed` 新增红 0。
+
+### 窄化（18:30）：被拒的只有"模块层 `var` 局部变量作根名"这一侧
+
+四条形状并排（宿主、尖 `44926dfcda`、`std::nvm`）：
+
+| 形状 | 读数 |
+|---|---|
+| A `outer(var q: {a:int,b:int}) { take(q.a) }`，`main` 里 `var p = {a:1,b:2}; outer(p)` | 打印 `2`、`exit=0`、**无诊断 → 通过** |
+| B `main` 里 `var p = {a:1,b:2}; take(p.a)` | `ImmutablePassedToVarParam: 'p' is immutable …`（`8:10`）→ **红** |
+| C `var p = {a:1,b:2}; p.a = 9; println(p.a)` | 打印 `9`、无诊断 → 通过 |
+| D `let p = {a:1,b:2}; p.a = 9` | `ImmutablePassedToVarParam`（`3:5`）→ 红（应红） |
+
+**同一个 `take`、同一个 `take(p.a)` 形状**：走 `var` 形参（A）通过、走**顶层/模块层 `var` 局部变量**（B）被拒；直接写字段（C）两种都能过。
+
+⇒ **拒绝点只落在"模块层 `var` 局部变量作为根名"这一侧**：`isWritableNameRoot` 的判定在**形参根**上生效，在**模块层局部根**上没被走到（或走到了但另有判据先发诊断）。这把"`rootOf` / `placeRootOf` 两份定义"的可能范围也缩到了"模块层名字根与实参根的匹配"。
+
+**`lane/var-arg-field-path` 的判据据此收窄**：除原先四条（正例过、`let` 负例仍报、`var-arg-same-root` 三条 PASS、新增红 0），**再加一条 A 形状的对照**——修完 A 仍要通过（不许为了修 B 把 A 弄坏）。
