@@ -61,7 +61,7 @@ args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::UnresolvedTypeReference"
 expect_diagnostic_code = "0x0300000A"
-expect_output_contains = ["T"]
+expect_output_contains = ["Unresolved type reference: 'T'"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
 
