@@ -1236,6 +1236,30 @@ const genTwo = generatedScenario('gen-two', (work) => {
 });
 check('two lanes that both changed a generated file are both merged', genTwo.status === 0 && genTwo.out.includes('merged    2') && genTwo.out.includes('skipped   0'), genTwo.out);
 check('the file is regenerated once for the batch and its check runs once', genTwo.calls.join(',') === 'write,check', genTwo.calls.join(','));
+
+// Two listed files that one command writes and checks: the command runs once, not once per file.
+const genSharedBase = {
+    ...generatedBase,
+    'generated2.txt': 'second\n',
+    'scripts/generated-files.json': JSON.stringify({
+        generated: [
+            { file: 'generated.txt', regenerate: 'node gen.mjs write', check: 'node gen.mjs check' },
+            { file: 'generated2.txt', regenerate: 'node gen.mjs write', check: 'node gen.mjs check' },
+        ],
+    }),
+};
+fs.rmSync(genLog, { force: true });
+const genShared = addedScenario(
+    'gen-shared',
+    (work) => {
+        laneOn(work, 'lane/a', 'integration', { 'inputs/a.txt': 'x\n', 'generated.txt': 'files: a\n', 'generated2.txt': 'second, a\n' }, 'lane/a adds a source');
+        git(work, ['checkout', '--quiet', 'integration']);
+        return ['lane/a'];
+    },
+    genSharedBase,
+);
+const sharedCalls = fs.existsSync(genLog) ? fs.readFileSync(genLog, 'utf8').split('\n').filter(Boolean) : [];
+check('files that share one command are regenerated and checked by it once', genShared.status === 0 && sharedCalls.join(',') === 'write,check', `${genShared.out}\n${sharedCalls.join(',')}`);
 const genTip = git(genTwo.seatDir, ['rev-parse', 'HEAD']);
 check(
     'the tree holds the regenerated file, with both lanes sources',
