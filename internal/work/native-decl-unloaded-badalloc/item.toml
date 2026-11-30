@@ -1,7 +1,0 @@
-title = "导出被拒时应报 NativeDeclarationNotLoaded，实测 internal error: std::bad_alloc（operator new sz≈9.4e13）"
-owner = "coordinator"
-stage = "开发"
-since = "2026-11-30T18:02+08:00"
-branches = []
-criteria = ["导出阶段被拒时打印 NativeDeclarationNotLoaded 并定位到模块名，不是 internal error: std::bad_alloc", "一条负例：模块遍没有调用入口时导出被拒，诊断正确且进程正常退出（不反复重试把内存吃光）"]
-links = []

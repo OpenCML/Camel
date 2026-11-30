@@ -1,7 +1,0 @@
-title = "晋级工具：缺席三分类、--changed 默认基、红表加类别列"
-owner = "decision-maker"
-stage = "完成"
-since = "2026-11-30T19:25+08:00"
-branches = ["dm/promote-absent"]
-criteria = ["promote.test.mjs 全过"]
-links = []

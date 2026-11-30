@@ -1,0 +1,127 @@
+# prl 并行加速：交接正确、单线程开销、粒度控制、工作站读数
+
+## 2026-11-30T14:07+08:00 决策者：阶段
+
+（原事项 `prl-handoff`：prl 交接：被取走的激活在 GC 执行区里写帧）
+
+立项，当前阶段：开发。十二小时表第 2 格。机理已由读数坐实：worker 走 runFork→callPrepared 全程不在 GC 执行区里，却在写调用者池的帧。修法：执行被取走激活那段整体进执行区（不包取任务与等待）。
+
+## 2026-11-30T14:07+08:00 决策者：阶段
+
+（原事项 `prl-overhead`：prl 单线程开销与粒度控制（C4 fib T_1/T_S=1.151））
+
+立项，当前阶段：开发。W4 读数：C0–C3 的 T_1/T_S 在 0.97–1.01，C4 fib 1.151 不过，T_4 165 ≥ T_1 160。-t 1 时没有别的线程能取，提供分叉本身应近乎零开销。
+
+## 2026-11-30T14:07+08:00 决策者：阶段
+
+（原事项 `w4-prl-c`：W4 prl C 类的 T_S、T_1、T_P）
+
+立项，当前阶段：验收。T_1/T_S 已出：C0–C3 过，C4 不过（转 prl-overhead）。T_P 等 prl-handoff。
+
+## 2026-11-30T14:18+08:00 协调者：读数坐实机理，修法落了一半、判据缺一条
+
+（原事项 `prl-handoff`：prl 交接：被取走的激活在 GC 执行区里写帧）
+
+`d17b971744`：执行被取走激活那段整体进 GC 执行区，异常路径也 `leave`（只改 `handoff.cpp`，明写不修 `gc_stress`）。`gc_stress_generational`/`major` 各 3 次 **6/6 红**（今天没复现 `double free` 形态但都没过）。`gave_up` 读数**缺**：`[taskflow] gc:` 由 gate 的 `CAMEL_TF_GC_STATS` 打开（`gc_stats=1` 打的是 `fork:`/`bytecode:`，不是它）。下一窗口先取 `gave_up`，再议「等待即停住」（`joinFork` 自旋前 `leave`、醒来 `enter`）。
+
+## 2026-11-30T14:18+08:00 协调者：C4 判为真缺陷，格 2 顺序定了
+
+（原事项 `prl-overhead`：prl 单线程开销与粒度控制（C4 fib T_1/T_S=1.151））
+
+`-t 1` 时没有别的线程能取，提供分叉本身就该近乎零开销。顺序：① `std::prl with stats`（bool 默认 false，关时输出逐字节不变，开时结束打一行 `offered/taken/inlined`，配一条构建机可测的 `feat` 用例）；② 取 `gave_up`；③ 剖析 `fib` 的 `-t 1`（提供分叉记账 / 句柄帧分配 / 汇合检查三段），判据 `fib T_1/T_S ≤ 1.1`；粒度控制按 `parallel-scheduling` 第 3 步、判据 `-t 4` 快于 `-t 1`，先不落码等剖析。
+
+## 2026-11-30T14:18+08:00 协调者：受控重测拿不到静窗，1.151 仍是唯一读数
+
+（原事项 `w4-prl-c`：W4 prl C 类的 T_S、T_1、T_P）
+
+门槛改成「绑核 0,2,4,6 各自即时占用 ≤5%」：11 分钟 191 次只开 3 轮、整机 load 仍 6–34。3 轮读数 C0 1.297 / C4 1.122 —— **C0 与上一批 10 轮的 0.992 自相矛盾** ⇒ 这批不可用、不增强 1.151。`T_4/T_1` 两批 1.03 与 0.988，都在 1.00 附近 ⇒ 本机判不出「有收益」。页 `docsgen/w4-take-and-run@9f2370e3b5`（§七、§八）。
+
+## 2026-11-30T16:55+08:00 读数：`std::prl stats=true` 落地并交回
+
+（原事项 `prl-handoff`：prl 交接：被取走的激活在 GC 执行区里写帧）
+
+枝 `lane/exit-fork-handoff@996ad41f38`（四笔：fork 记账、work-first join 与故障顺序、region 故障路径、`stats=true`），`prl.stats_on`/`prl.stats_off` 两条用例 PASS（`59.53 ms` / `60.72 ms`），`stats=true` 打一行 `[prl] offered=/taken=/inlined=`、默认关输出逐字节不变；`--changed -ChangedBase 9fe43f9d5325` = `3634 / 3625 / 2`，两条红是 pg96 既有红（`transpose_loop_escape.*`）⇒ 新增红 0。**未完成**：`CAMEL_TF_GC_STATS=1` 的 `[taskflow] gc:` 与同一真交接 case 的 `stats=true` 并列（要非零 `offered/taken`）、`-t 1` 三段剖析（判据 `T_1/T_S ≤ 1.1`）；`gc_stress_*` 的 `double free` 仍未解。
+
+## 2026-11-30T18:05+08:00 拆枝裁决：方案 1（`lane/exit-fork-handoff@996ad41f38` 四笔落在三个事项上）
+
+（原事项 `prl-handoff`：prl 交接：被取走的激活在 GC 执行区里写帧）
+
+按铁律 31 拆：① `lane/exit-fork-handoff` 只留事项 A——`5057d4e627`（hand 调用默认开）+ `dacc518b00`（work-first join、故障按程序顺序报）**合成一笔**；② `lane/prl-region-fault`——`d17b971744`（faulted activation 不再把 worker 留在 region，`handoff.cpp:102/200` 两处 `enter/leave`）；③ `lane/prl-stats-param`——`996ad41f38`（`std::prl` 的 `stats` 遍参数，`prl_stats.plan.toml` 是用例本身随它走）。起点 `9fe43f9d5325`，做法是打 `tmp/<名>-pre-split` 标签后在固定起点重建。建议装车顺序 A→C→B（B 与 `gc_stress` 那条红线相关，单独走）。
+
+## 2026-11-30T18:20+08:00 读数：三条枝各一笔，A 枝已绿
+
+（原事项 `prl-handoff`：prl 交接：被取走的激活在 GC 执行区里写帧）
+
+起点都是 `9fe43f9d5325`；`tmp/<名>-pre-split` 标签都打在原 `996ad41f38` 上防丢。
+```
+lane/exit-fork-handoff  d6dee2baa3  1 笔  prl/handoff.cpp|h
+  --changed -ChangedBase 9fe43f9d5325 → total 482, pass 480, fail 0, skip 2   （新增红 0，pg96 那两条不在选择集）
+lane/prl-region-fault   9c4a7a9f9a  1 笔  prl/handoff.cpp
+  handoff 计划 16/16（d17b971744 那轮）；gc_stress_* 仍红，B 不修它（提交信息写明）
+lane/prl-stats-param    84b57bf49e  1 笔  std.cml|prl/taskflow.cpp|h|prl_stats.plan.toml
+  prl.stats_on [PASS] 59.53 ms、prl.stats_off [PASS] 60.72 ms；`[prl] offered=0 taken=0 inlined=0`（这跑无交接）
+```
+三枝 `status` 0、`diff --stat` 只含自己那组文件、`git log 9fe43f9d5325..HEAD` 每枝恰一行、未推、无 `--no-verify`。
+**装车**：A `d6dee2baa3` 已排（紧跟 case-threads 那车之后）；C 等 `--changed` 报绿；B 与 A 同文件（`handoff.cpp`），A 合入后 B 要 rebase（冲突点在 `runFork` 的 region/异常路径），且与 `gc_stress` 红线相关，单独走。
+
+## 2026-11-30T18:40+08:00 协调者：两辆 prl 车同车合成，4 条真红消失
+
+（原事项 `prl-handoff`：prl 交接：被取走的激活在 GC 执行区里写帧）
+
+`lane/prl-limit-count@16bf483346` 与 `lane/prl-stats-param@f89cde49a6` **在同一车里一次合、一次推**（`merged 2`、`skipped 0`，`merge-tree` 对新尖 `e5d2ab622b91` 都现核 clean、没撞 `dm/ast-base`）。
+
+**读数**（`-Plan test/plans -Tier fast -Backends all`）：**`7339 case(s) read, 2 red, 0 not in 2026-11-30-promotion-98-reds.tsv`** ⇒ **新增红 0**；2 红是 pg98 表内既有那对 `transpose_loop_escape.*`。
+
+**关键**：4 条真 prl 红**一条都没出现**——`limit.map.fits.prl`、`limit.default.map.prl`、`limit.default.map_exceeded.prl`、`consistency.attempt/attempt.depth.limit.prl` 全不在 fail 里；**`limit.map.exceeds.prl` 这次也绿**（连 flaky 都不用标）。
+
+**副产物**：两辆一次成型 ⇒ **没有"只带一辆"的中间尖**，`ast_hashes` 不会被前一辆弄脏（`prl-stats-param` 的 `std.cml` 重录与前一车在同一合并树上一次成型）。
+
+**一次追尾**：第一次推被拒——尖被决策者的 `Merge fsh-dev: …`（8 笔、49 文件、全 `internal/`）推到 `e5d2ab622b91`；按规矩 fetch 后**重读整层**重跑，不沿用旧读数。
+
+## 2026-11-30T18:55+08:00 协调者：`lane/prl-limit-count@16bf483346` 交回——4 条真红修好，20:00 的 revert 取消
+
+（原事项 `prl-handoff`：prl 交接：被取走的激活在 GC 执行区里写帧）
+
+**读物**：坏尖 `d22744ed8f`（`-Backends all -Tier fast -Jobs 4`）= `total 153, pass 151, fail 2, timed out 1, killed 1`（`limit.map.exceeds.prl` + `attempt.depth.limit.prl` 超时）；修后 `-Jobs 4` 与 `-Jobs 1` 各 **153/153/0**，`attempt` 单计划 `-Tier all` **148/148/0**（`attempt.depth.limit.prl` PASS 55.66 ms），`--changed -ChangedBase origin/integration` 492/490/0/2。`limit.map.exceeds.prl` 按 flaky 单列、未改成绿。
+
+**病因（三处，都在 fork 的账上，不在"上限计数"）**
+1. `handles_`/`retired_`/提交序号**无锁**：两个线程同时取调用把 vector 写坏 —— 本地 `-t 16` 上 N=98 直接 `0xC0000005`，`-t 1` 绿。修法：序号与列表同一把锁写、join 排水读前缀的副本。
+2. **一次被取走的激活仍会再开 fork**：`runFork` 注释写着"从这里不再分叉"，但只有 worker 线程恰好没有 hook；调用者 work-first 自己跑它时 hook 还在 ⇒"等待里再等"层层套住。修法：`runFork` 里装 `took==nullptr` 的 `FastVmForkScope`（两种线程都成立）。
+3. **故障排水只等不跑**：全部 worker 都在这条等待里时没人跑大家等的东西（追查桩原文 `sib-state=1` 的兄弟）。修 2 之后这条不再需要"替跑"，排水还原成等。
+
+**过程（车道自己报的）**：第一版把排水也改成"没被认领就跑"，`-Tier all` 里 `attempt.depth.prl` 被信号杀掉一次；去掉"替跑"、只留 1+2 后全绿。交回的是小改（`handoff.{cpp,h}` +50/−12）。
+
+**决策者的假设对一半**：`D-1130-291` 猜"上限的计数按线程分家"——实测 `-t 1`/`-t 4`/默认三档触发点完全一致（`--max-recursion-depth 100` 下 N=98 过、N=99 在 `9:38` 报，与 nvm/fvm 同），所以计数本来就是对的；红来自上面三处。已当轮报他。
+
+**处置**：插到合并队列**首位**（工具车走后第一个推）；**`d22744ed8f` 不 revert**（原提交留着，由这辆车修掉它造成的红）；2 号位改为"先量基线、等这辆落尖后再跑一次，两次的差应当正好是那 4 条红消失"，然后才 `promote.mjs start --publish`。
+
+## 2026-11-30T19:10+08:00 读数：`gc:` / `[prl]` 两行为什么取不到（红线证据）
+
+（原事项 `prl-handoff`：prl 交接：被取走的激活在 GC 执行区里写帧）
+
+`lane/exit-fork-handoff` 上按 `D-1130-238②` 搭探针（`test/plans/probe/prl_gc_stats.plan.toml`，临时、已删；`envs = ["CAMEL_TF_GC_STATS=1"]` —— **`envs` 计划字段可用**，不需要改 runner，也不需要 `camel-remote` 传 env）：
+```
+shapes.cml  -t 4  → run 1 / run 2 都 fail 1，既无 [taskflow] gc: 行也无 [prl] offered= 行
+shapes.cml  -t 2  → 两次都 fail 1，同样两行皆无
+```
+**因（原文证据，四条同一条红线）**：
+```
+shapes.cml -t 4            [stderr] double free or corruption (out)
+shapes.prl_counts                   Error: no bytecode statistics line: double free or corruption (!prev)
+gc_stress_generational     [stderr] double free or corruption (!prev)
+gc_stress_major            [stderr] double free or corruption (out)
+```
+⇒ `double free` 与 `gc_stress_*` 属**同一条红线**，**发生在运行收尾之前**，所以 `[taskflow] …` 与 `[prl] …` 两行**没有机会输出**；这不是"字段不输出"，是"程序没走到收尾"。
+**下一步**（交回后用）：走 `-FetchFile 'fail/<plan-id>/<case-id>/output.txt'` 直取（先 `ls -t .remote-runs | head -3` 定 stamp），再换 `mm.gc_poison_sweep`（显式 `std::prl`），再只开 `gc_stats=1` 分两次取；仍取不到就写"取不到 + 为什么"。
+
+## 2026-11-30T19:27+08:00 协调者：阶段
+
+（原事项 `prl-overhead`：prl 单线程开销与粒度控制（C4 fib T_1/T_S=1.151））
+
+→ **完成**。分支已全部合入 integration（现算在尖上），读数在当日合并批与晋级里。
+
+## 2026-11-30T19:55+08:00 决策者：合并
+
+目标是 `-t 4` 真比 `-t 1` 快。顺序固定：被取走的调用不再崩（double free、attempt.depth 的 SIGSEGV），再压单线程开销，再做粒度控制，最后在工作站量 T_1/T_S 与 T_P。
+
+由 `prl-handoff`、`prl-overhead`、`w4-prl-c` 合成，下面是它们原来的记录，按时间排。

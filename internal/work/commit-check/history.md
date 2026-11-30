@@ -1,0 +1,64 @@
+# 编辑块与提交检查：块身份、区域端口、只走改到的图
+
+## 2026-11-30T14:07+08:00 决策者：阶段
+
+（原事项 `block-identity`：块身份按内容）
+
+立项，当前阶段：合并。十二小时表第 8 格 的一部分。
+
+## 2026-11-30T15:03+08:00 协调者：阶段
+
+（原事项 `commit-walk`：一次提交只走它能改到的图，而不是整个闭包）
+
+立项，当前阶段：开发。
+
+## 2026-11-30T15:03+08:00 协调者：阶段
+
+（原事项 `struct-keyed-access`：结构体的按位读取在提交处被拒绝）
+
+立项，当前阶段：开发。
+
+## 2026-11-30T15:20+08:00 协调者：从 `exit-path-crash` 的归因里挖出来的「未做完的枝」
+
+（原事项 `iv-block-commit`：iv 那 14 笔：编辑块的提交层（draft 记录刷新、exit 交出节点、inline 按位绑参））
+
+`lane/exit-path-crash` 在 `compile/tagged` + `modules/fusion_group` + `parse/frontend` 上 `92/86/6`，六条红（`ast_record_changed`、`ast_record`、`ast_snapshot`、`nullable_argument_not_plain`、`nullable_argument_not_generic`、`fusion_group.profile.none`）。它在 `HEAD~4 = 60790cb590`（即本枝 14 笔之上）用同选择集同 tier 跑，**同样 `92/86/6`、同样六条** ⇒ **六条属本枝，不是修复枝引入**；`fusion_group.profile.none` 相对晋级 96 是**真回归**。
+
+判定：本枝（`lane/iv-draft-identity@fa5ee61c20`，14 笔，与 `exit-path-crash` 比有 14 笔独有内容）是**未做完的车道**，**不删、不推、不硬塞进现有车道**（分支闸 29 条未合，不开新车道）。`exit-path-crash` 的四笔用 `rebase --onto origin/integration 60790cb590` 摘出来单独进车，本枝的 14 笔不进车。
+复活条件：有空格时按事项重开，先修 AST 的三条（用工具 wide 重录，`-UpdateAstHashes` 上次 `exit 4` 是同轮计划占锁，不是工具错），再判 `nullable_argument_*`（`D-1130-234` 的守卫，一条不许改）与 `fusion_group`（真回归，期望不许动）是谁的语义面。
+
+## 2026-11-30T15:30+08:00 协调者：走 (A) 整枝一起进——先压平六条红
+
+（原事项 `iv-block-commit`：iv 那 14 笔：编辑块的提交层（draft 记录刷新、exit 交出节点、inline 按位绑参））
+
+`rebase --onto` 失败已按纪律 abort（`lane/exit-path-crash` 回到 `efcfe319b8`、status 0、未推）。失败原因不是文本冲突而是**真依赖**：`GraphDraft::refreshOperRecord`／`refreshOperRecords` 整段是 iv 那 14 笔带进来的（`git grep refreshOperRecord origin/integration -- src` 无命中），`exit-path-crash` 的 runtime 修**长在这套机制上**，离开 iv 无处落；它的 test 用例依赖 iv 新增的 `.cml`，`ast_hashes` 重录在尖上也无所指。
+
+⇒ **裁定 (A)：`iv` 的 14 笔 + `exit-path-crash` 的 4 笔当一个整体进车**，进车前必须把六条红压平：
+- `frontend.ast_record` 一族三条：**只许用工具 wide 重录**（`-UpdateAstHashes`；上次 `exit 4` 是同轮占锁、不是工具错），不许手改记录；
+- `nullable_argument_not_plain`／`nullable_argument_not_generic`：查 iv 哪一笔动了 nullable 判定（`D-1130-234` 定了这两条是**隐式收窄**的守卫，**一条不许改**）；
+- `fusion_group.profile.none`：相对晋级 96 是**真回归**，查 iv 哪一笔改了分配/耗时记录，**期望不许动**。
+经手人：`lane-backend-speed`（原经手人 `lane-stdlib-reds` 上下文耗尽交回，枝上无未提交改动）。
+
+## 2026-11-30T15:38+08:00 立项（`lane-backend-speed` 的理由，我采纳）
+
+（原事项 `iv-region-port`：区域参数端口与 regions_ensure_refused 的 debug 判据）
+
+`lane/mrf-width-reduction` 第二笔里混进来的「`draft:` 区域参数端口 + `test/plans/debug/regions_ensure_refused.plan.toml`（判据 4，SIGABRT）」**单开一枝**，不并入 `iv-block-commit`：
+1. 铁律 31：一条枝一个事项的一份干净交付；`iv-block-commit` 的判据已定死（六条红 + 三计划绿），塞进来会让判据再长一条、换底更贵；
+2. 它自带独立判据（`regions_ensure_refused` 的 `--tier debug`），本来就是能单独验收的一格；
+3. 它要 Debug 产物（`-Config Debug`），与 Release 快层跑法不同，混一枝两份读数互相污染。
+
+出活的那条枝是 `lane/mrf-width-reduction`（交回后归档），新枝 `lane/iv-region-port` 从 integration 换底开；**那条枝第二笔不拆**（按 31 在交回里列"不属于本事项"）。
+时点：`iv-block-commit` 的 golden 与七次分配两笔落定、三计划转绿之后再接。
+
+## 2026-11-30T16:55+08:00 读数：合体枝 `lane/iv-block-commit` 已建，六条红压到三条
+
+（原事项 `iv-block-commit`：iv 那 14 笔：编辑块的提交层（draft 记录刷新、exit 交出节点、inline 按位绑参））
+
+`lane/iv-block-commit@bbd4ace0e4`（从 `fa5ee61c20` cherry-pick 四笔、`rebase origin/integration` 18 笔干净重放），宿主三计划 `92 total / 89 pass / 3 fail`：**AST 三条已绿**（`-UpdateAstHashes` wide 重录那一笔修掉），剩 `nullable_argument_not_plain`、`nullable_argument_not_generic`、`fusion_group.profile.none`。`nullable` 两条的因是 iv 把 `exit` 从 `=> Node?` 改成 `=> Node`（没有可拒的值），守卫完好（探针实测仍报 `NoMatchingFunction`）；已在用例加类型标注并需补一条隐式来源用例。`fusion_group` 只差一行：`allocations 68→75`、`inside 54→61`、`autodiff:with_grad` 的 `alloc_calls 9→16`，与"freeze 时写记录"同源，等决策者点头后单独一笔重录。
+
+## 2026-11-30T19:55+08:00 决策者：合并
+
+提交按 ECOOP 的条件查结构、类型与冲突访问；块按内容认身份，提交只走它能改到的图。
+
+由 `iv-block-commit`、`iv-region-port`、`block-identity`、`commit-walk`、`struct-keyed-access` 合成，下面是它们原来的记录，按时间排。

@@ -1,7 +1,0 @@
-title = "append 转置对的 ONNX lowering（导出路径只有通用拒绝）"
-owner = "coordinator"
-stage = "设计"
-since = "2026-11-30T15:44+08:00"
-branches = []
-criteria = [":tangent/init_arr 与 :tangent/last_arr 各有一条 ONNX lowering，export_collect_reverse_refused_by_name 恢复具名拒绝或按新设计转为绿", "不改断言、不加 known_fail", "设计问题（是否重写回'模型决定的位置不可读'的拒绝）由决策者裁，车道不自行改语义"]
-links = []

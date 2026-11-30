@@ -1,10 +1,127 @@
-# CC 评测读数：W1-W3、W5-W7、W9-W11 一条测量线
+# CC 评估读数（W1–W11）与补充材料探针
+
+## 2026-11-30T14:07+08:00 决策者：阶段
+
+（原事项 `w8-saturation`：W8 等价饱和对贪心重写）
+
+立项，当前阶段：开发。
+
+## 2026-11-30T14:07+08:00 决策者：阶段
+
+（原事项 `w2-e8-commit`：W2 E8：heldGraph 修复前后的提交段计时）
+
+立项，当前阶段：开发。
+
+## 2026-11-30T14:07+08:00 决策者：阶段
+
+（原事项 `w3-runtime-cost`：W3 运行时代价：P1、fvm:bytecode、调用阶段开销）
+
+立项，当前阶段：开发。
+
+## 2026-11-30T14:07+08:00 决策者：阶段
+
+（原事项 `w5-rq2-ablation`：W5 RQ2 局部重写的累加消融（C0 fvm、C1 #jit、C2 #gpu、C3 ORT））
+
+立项，当前阶段：开发。
+
+## 2026-11-30T14:07+08:00 决策者：阶段
+
+（原事项 `w6-rq3`：W6 RQ3：Lang 写的优化遍对 C++ 版、阶段错误的发现、库规模表）
+
+立项，当前阶段：开发。
+
+## 2026-11-30T14:07+08:00 决策者：阶段
+
+（原事项 `w7-external-refs`：W7 外部参照：fvm 对 CPython、jit 对 Node、cpp 对 g++）
+
+立项，当前阶段：开发。DESIGN 1.3 已定，不再问。
+
+## 2026-11-30T14:07+08:00 决策者：阶段
+
+（原事项 `w9-library-table`：W9 库的规模表补全）
+
+立项，当前阶段：开发。
+
+## 2026-11-30T14:07+08:00 决策者：阶段
+
+（原事项 `w10-match-throughput`：W10 view/edit 与规则匹配的吞吐）
+
+立项，当前阶段：开发。
+
+## 2026-11-30T14:07+08:00 决策者：阶段
+
+（原事项 `w11-ptq`：W11 训练后量化：由程序选时机的例子）
+
+立项，当前阶段：开发。
+
+## 2026-11-30T14:07+08:00 决策者：阶段
+
+（原事项 `cc-supplements`：CC 补充材料的探针）
+
+立项，当前阶段：合并。
+
+## 2026-11-30T14:18+08:00 协调者：重做完毕并进尖，对齐后饱和没有图质量收益
+
+（原事项 `w8-saturation`：W8 等价饱和对贪心重写）
+
+两路除改写那一步外逐遍相同（贪心 `std::cxx::algebra`，饱和 `saturate + extract cost=rules::nodes`）⇒ `p1/p2/p3` 的 `GRAPH_STATS` **逐字段相同**；旧页「−27…−32% 节点」是流水线差、作废。代价只在编译期 **+70–80 ms**，运行期 p3 配对比值 **1.00**。页、250 行原始读数、量具与两条缩小件随合并进尖（`67f3ed3d58`，`coverage-table` 重生成后 `9d095e881f`）。窗口非独占 ⇒ 绝对值标「不可比」。
+
+## 2026-11-30T15:58+08:00 W11 前提实验：**前提不成立**（`lane-editview-a` 交，`lane-editview-commit` 先查）
+
+（原事项 `w11-ptq`：W11 训练后量化：由程序选时机的例子）
+
+判据是"跑通并给读数（前提实验的结论）"，结论就是**不成立**，这是一份合格读数。
+
+**原文（`src/stdlib/graph.cml:465-477`，`graph:inline` 的文档注释）**
+> Splices the body of the function value `fn` into the region `at` is in and gives the node that holds the body's value. … **`fn` takes no arguments, and only a function value that captures no variable can be expanded.**
+> `@fails` fault `InvalidArgument` when **the function value captures variables**, when the node anchors its graph (`at` standing in a chain), when the body cannot be spliced, when `at` is of a published graph, or when the draft is over
+> `@example inline(n, func () { 0 })`
+
+⇒ 想用 `inline(at, func () => w)` 把权重传进去、让**程序选量化时机**，与"拒绝捕获变量的函数值"直接冲突 ⇒ **前提不成立**。能与 `inline` 共存的只有两类：**无捕获的零参函数值**，或 **`inline_call(at)`**（"The captures of the callee come with that function value, the same way the parameters do"）。
+
+**宿主位置（查实，非猜测）**：`src/stdlib/graph/txn.cpp:1290 {"inline", inlineKernel}`（内核实现）、`src/stdlib/graph/module.cpp:257 {"inline", false}`（能力条目）、`:302 {"inline", drafts({0})}`（草案参数/效果标注）、`src/kernel/runtime/draft_edit.cpp:42 return "inline";`（名字映射）。**`graph:inline` 没有字面串注册** —— `git grep -rn 'graph:inline' -- src` 零命中是正常的，注册表在 `module.cpp` + `inlineKernel`。
+
+**接着做**：① `lane/w11-ptq`（从尖 `ae852e3c0b` 起、空枝已建）单笔 regress 用例**钉住这个拒绝**（`expect_exit != 0` + stderr 含 `InvalidArgument`，挂 `test/plans/feat/modules/graph_inline.plan.toml`，**不新开页、不放宽禁令**）；② `inline_call(at)` 变体读数：权重作**被调图参数**穿进去，`std::stats` 前后节点/算子数对照，回答"权重能否在调用点定住"。底本：`test/cases/modules/graph_function/inline.cml`，变体照 `inline_call_place.cml`。
+
+## 2026-11-30T16:26+08:00 初步版（`lane-ssa-residue` 交）
+
+（原事项 `w1-rq1-matrix`：W1 RQ1 矩阵的 Camel 列）
+
+页：`internal/reports/2026-11-30-rq1-camel-column.cn.md`（原稿在 `D:\Temp\w1-rq1\`，已原样搬入）。
+
+- 提交 `ae852e3c0b`（工作站 Release，`build-info.json` 1505 源文件、clean）；窗口 **16:03:31–16:25:28** 一次跑完三列；**绑核 `2,3`**、High、高性能电源计划（`8c5e7fda…`）、28 逻辑核；`[load]` 72 样本，queue 0–2、cpu 3.6–35.4%（均值 13.3%）。
+- 12 程序 × (`std::fvm` / `std::jit` / `std::cpp`) × 3 次，**全部 `same`**；尺寸取 `benchmarks/rq1/matrix/programs.tsv` 的 bench 列；`std::cpp` = `std::cpp std::nop` 后 `clang++ -std=c++20 -O2 -ffp-contract=off`。
+- **四条形状（初步，不下结论）**：① cpp 在 11/12 个程序上最快；② `b4 sieve` 是唯一 cpp 更慢的（968.6 → 1,882.1 ms，≈1.9×），jit 与 fvm 几乎同速；③ `c4 pfib 43/25`：fvm **52.9 s** vs jit **1.58 s**（≈33×），本轮最刺眼；④ queens/nbody 三列差距最小（jit 仅快 7–13%）。
+- **缺口**：无 `std::prl` 列、无 `std::opt`（opt=1）列；外部参照属 W7。定版要等 12-03 20:00 冻结后按 W1–W11 口径重跑。
+
+**下一步**：`std::prl` 列我批了（5–8 分钟一列，等格 1 的 `ssa-path` 两红转绿之后补）；`opt=1` 列暂不做（它改的是优化流水线，不是"哪个后端跑"，与本文表格的问题不同）。
+
+## 2026-11-30T17:45+08:00 协调者：两条 traces 枝清账（不换底，已归档删除）
+
+（原事项 `w1-rq1-matrix`：W1 RQ1 矩阵的 Camel 列）
+
+`lane/traces-tools@9d10621c3a`、`lane/traces-prose@74f4cc37fc` 与已交付并进队的 `trp-tools3@05502d1f3d`、`trp-prose3@a47fb497d1` 是**同一件事的两套切法**，两套都落就是重复落地。
+
+- 归档 tag（本地）：`archive/traces-tools-20261130` = `9d10621c3a`、`archive/traces-prose-20261130` = `74f4cc37fc`；两条枝已删（`lane/traces*` 计数 3 → 1，余 `lane/traces-tools2` 不属此事）。
+- 内容不丢：两个 tag 从尖各走得出 7 笔（60 文件 / 193 文件）。
+- **覆盖对照（提前做掉，trp-* 进车时用）**：被删两条枝文件并集 **253**，`trp-*` 并集 **252**；旧枝有而交付没有的**正好 2 个**，就是那两页记录（`sampling-by-name.cn.md`、`comment-trace-cleanup.cn.md`，按规则 31② 本不该进读数枝）——**其余全部覆盖，没漏**。`trp-*` 多出的唯一文件是 `test/plans/feat/parse/golden/ast_hashes.txt`（把 90 个 `.cml` 注释改动带起的 AST 重录，按"生成物随因"藏在自己的因提交里）。
+- 两页记录的落点：`comment-trace-cleanup.cn.md` 已在尖；`sampling-by-name.cn.md` 由协调者救进文档批并已推上尖（`396aa1d3e4`，`git cat-file -e origin/integration:internal/reports/sampling-by-name.cn.md` exit 0）。
+
+## 2026-11-30T19:25+08:00 决策者：换底中
+
+（原事项 `cc-supplements`：CC 补充材料的探针）
+
+分支 11-29 做完未合，落后 integration 一千多笔；子代理正在换底到最新尖并只跑碰到的计划，交回后进我的合并位。
 
 ## 2026-11-30T19:26+08:00 协调者：阶段
+
+（原事项 `cc-eval-readings`：CC 评测读数：W1-W3、W5-W7、W9-W11 一条测量线）
 
 立项，当前阶段：讨论。
 
 ## 2026-11-30T19:27+08:00 协调者：安排
+
+（原事项 `cc-eval-readings`：CC 评测读数：W1-W3、W5-W7、W9-W11 一条测量线）
 
 决策者 D-1130-311 ②：W1–W3、W5–W7、W9–W11 九个读数事项并入本事项（同一条测量线，分九个只会让"没人经手"虚高）。九个旧事项转**作废**并写明"并入 cc-eval-readings"，它们的 history.md 页面保留不删，读数原文在那里。
 
@@ -20,3 +137,85 @@
 - W11 w11-ptq：lane/w11-ptq 已合入尖。
 
 口径：**一条测量线一份事项**；截稿（2026-12-03）后这部分只保 W1/W10 的定版，其余按"不做"收。
+
+## 2026-11-30T19:27+08:00 协调者：阶段
+
+（原事项 `w1-rq1-matrix`：W1 RQ1 矩阵的 Camel 列）
+
+→ **作废**。并入 cc-eval-readings（决策者 D-1130-311 第 2 条：同一条测量线分九个只会让"没人经手"虚高）；读数原文留本页，事项状态随新事项走。
+
+## 2026-11-30T19:27+08:00 协调者：阶段
+
+（原事项 `w2-e8-commit`：W2 E8：heldGraph 修复前后的提交段计时）
+
+→ **作废**。并入 cc-eval-readings（决策者 D-1130-311 第 2 条：同一条测量线分九个只会让"没人经手"虚高）；读数原文留本页，事项状态随新事项走。
+
+## 2026-11-30T19:27+08:00 协调者：阶段
+
+（原事项 `w3-runtime-cost`：W3 运行时代价：P1、fvm:bytecode、调用阶段开销）
+
+→ **作废**。并入 cc-eval-readings（决策者 D-1130-311 第 2 条：同一条测量线分九个只会让"没人经手"虚高）；读数原文留本页，事项状态随新事项走。
+
+## 2026-11-30T19:27+08:00 协调者：阶段
+
+（原事项 `w5-rq2-ablation`：W5 RQ2 局部重写的累加消融（C0 fvm、C1 #jit、C2 #gpu、C3 ORT））
+
+→ **作废**。并入 cc-eval-readings（决策者 D-1130-311 第 2 条：同一条测量线分九个只会让"没人经手"虚高）；读数原文留本页，事项状态随新事项走。
+
+## 2026-11-30T19:27+08:00 协调者：阶段
+
+（原事项 `w6-rq3`：W6 RQ3：Lang 写的优化遍对 C++ 版、阶段错误的发现、库规模表）
+
+→ **作废**。并入 cc-eval-readings（决策者 D-1130-311 第 2 条：同一条测量线分九个只会让"没人经手"虚高）；读数原文留本页，事项状态随新事项走。
+
+## 2026-11-30T19:27+08:00 协调者：阶段
+
+（原事项 `w7-external-refs`：W7 外部参照：fvm 对 CPython、jit 对 Node、cpp 对 g++）
+
+→ **作废**。并入 cc-eval-readings（决策者 D-1130-311 第 2 条：同一条测量线分九个只会让"没人经手"虚高）；读数原文留本页，事项状态随新事项走。
+
+## 2026-11-30T19:27+08:00 协调者：阶段
+
+（原事项 `w9-library-table`：W9 库的规模表补全）
+
+→ **作废**。并入 cc-eval-readings（决策者 D-1130-311 第 2 条：同一条测量线分九个只会让"没人经手"虚高）；读数原文留本页，事项状态随新事项走。
+
+## 2026-11-30T19:27+08:00 协调者：阶段
+
+（原事项 `w10-match-throughput`：W10 view/edit 与规则匹配的吞吐）
+
+→ **作废**。并入 cc-eval-readings（决策者 D-1130-311 第 2 条：同一条测量线分九个只会让"没人经手"虚高）；读数原文留本页，事项状态随新事项走。
+
+## 2026-11-30T19:27+08:00 协调者：阶段
+
+（原事项 `w11-ptq`：W11 训练后量化：由程序选时机的例子）
+
+→ **作废**。并入 cc-eval-readings（决策者 D-1130-311 第 2 条：同一条测量线分九个只会让"没人经手"虚高）；读数原文留本页，事项状态随新事项走。
+
+## 2026-11-30T19:55+08:00 拆枝读数（铁律 31：一事项一枝、同一固定起枝点）
+
+（原事项 `w8-saturation`：W8 等价饱和对贪心重写）
+
+四条枝全部起自 **`06efcd24d7`**（同一固定点，只用 cherry-pick、不改历史），`status` 各 0 行、未推、无 `--no-verify`、**无 `record:` 提交**、**无生成面文件**（`internal/reports/**`、`coverage-table.json`、`ast_hashes.txt` 一条没进）、**`dm/each-syntax` 七笔 0 笔**（按 subject + author 双查）。旧枝 `lane/ssa-residue@637a5eb30c` 原样保留作读数基准。
+```
+lane/w8-saturation        143436910a   3 笔  4 文件 145+/2-
+lane/opt-budget           36a6e92322   2 笔  2 文件
+lane/find-race-lowering-1 44c0cff935   4 笔  7 文件 106+/12-
+lane/ssa-default-path     04ca874834  11 笔 24 文件
+```
+`--changed -ChangedBase 06efcd24d7`（每枝各一次，`BUILD_EXIT=0`）：
+```
+w8-saturation        1020/1016/1(skip 3)  ← 唯一红 frontend.ast_record_changed
+opt-budget            152/151/0 (known 1) ← 零红
+find-race-lowering-1 4841/4831/2 (skip 7) ← 只有 pg96 两条 transpose
+ssa-default-path     2451/2448/3          ← pg96 两条 + ast_record_changed
+```
+**裁定 ①（我）：`frontend.ast_record_changed` 按"合并时统一重生成"记账，不算新红、不进红表、不加 `known_fail`、不许每枝单独带快照重录。** 理由：铁律 31 明写生成物在合并时统一重生成，合并位车尾有一条 AST 记录枝（`-UpdateAstHashes -Check ast-hashes`），枝条上带快照正是 31 要禁的那一类。装车时若记录枝也拒绝（曾出现过），停下报。
+**裁定 ②（我）：保留 `lane/find-race-lowering-1` 不改名。** 旧 `lane/find-race-lowering@bcf0906fb8`（witness 的拒绝见证两笔，只改两个 plan 文件）不是同一条交付，它测今天的拒绝，单独装车、落地后打 `archive/` 标签归档。
+**放不下的提交**：`fd38296f7d`、`5fc5e9fa48`、`cd9904f8f4`、`faf3a4ca1a`、`8a06445d97`、`3ba114afa8`、`273e21e5ef`、`858f6df7eb`、`3a89cf585e`、`637a5eb30c` 均**只有记录页**，按 31 丢弃；**`a6836edee1`** 经核**没有代码/用例半**（只有 `internal/reports/2026-11-30-ssa-residue-what-was-counted-and-why-there-is-none.cn.md` 一页）⇒ 无处可放，不硬塞。
+
+## 2026-11-30T19:55+08:00 决策者：合并
+
+口径以归档 CC2027/eval/DESIGN.md 为准；W 各条走同一条工作站测量线，判据逐条列编号，读数逐条记在下面。
+
+由 `cc-eval-readings`、`w8-saturation`、`w1-rq1-matrix`、`w2-e8-commit`、`w3-runtime-cost`、`w5-rq2-ablation`、`w6-rq3`、`w7-external-refs`、`w9-library-table`、`w10-match-throughput`、`w11-ptq`、`cc-supplements` 合成，下面是它们原来的记录，按时间排。

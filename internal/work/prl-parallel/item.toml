@@ -1,0 +1,7 @@
+title = "prl 并行加速：交接正确、单线程开销、粒度控制、工作站读数"
+owner = "coordinator"
+stage = "开发"
+since = "2026-11-30T19:55+08:00"
+branches = ["lane/exit-fork-handoff", "lane/prl-region-fault", "lane/prl-stats-param", "docsgen/w4-take-and-run"]
+criteria = ["prl-handoff：-t 4 连跑 20 次全过", "prl-handoff：handoff 16/16 无 double free", "prl-handoff：-t 4 下 taken > 0", "prl-handoff：嵌套深度 ≥3 不死锁", "prl-handoff：gc_stress_generational/major 通过且 gave_up 为 0", "prl-overhead：fib 的 T_1/T_S ≤ 1.1（工作站、配对比值）", "prl-overhead：粒度控制后 -t 4 快于 -t 1", "prl-overhead：std::prl stats=true 打出 offered/taken/inlined，计数按功能测试判", "w4-prl-c：T_1/T_S ≤ 1.1", "w4-prl-c：4 线程快于单线程"]
+links = ["docs/design/parallel-scheduling/README.cn.md"]

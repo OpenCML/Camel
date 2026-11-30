@@ -1,8 +1,0 @@
-title = "注释去过程痕迹（散文/计划/文档那半）"
-owner = "coordinator"
-stage = "开发"
-since = "2026-11-30T16:22+08:00"
-hands = ["lane-parked-rebase"]
-branches = ["lane/traces-prose"]
-criteria = ["散文枝不含元层文件（元层 0 文件）", "check-process-traces --root . --range 与 check-doc-links --citations 均 rc 0", "纯注释笔有'去注释后逐字符相同'的机械证明", "--changed 新增红 0", "diff --stat 只含注释/计划/文档三类"]
-links = ["internal/work/traces-tools/history.md"]

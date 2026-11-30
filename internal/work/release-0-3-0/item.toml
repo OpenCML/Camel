@@ -1,7 +1,7 @@
 title = "发布 0.3.0 正式版"
 owner = "decision-maker"
 stage = "讨论"
-since = "2026-11-30T15:31+08:00"
+since = "2026-11-30T19:55+08:00"
 branches = []
-criteria = ["下面列的发布前事项全部完成或由负责人明说移出本版", "cases-layout 完成", "prelude 加载与图缓存优化完成（立项后改成事项编号）"]
-links = ["internal/work/cases-layout/item.toml"]
+criteria = ["release-0-3-0：下面列的发布前事项全部完成或由负责人明说移出本版", "release-0-3-0：cases-layout 完成", "release-0-3-0：prelude 加载与图缓存优化完成（立项后改成事项编号）", "cases-layout：test/cases 只按一个轴组织：用例测的是语言或库的哪个特性，与 test/plans/feat/ 同一棵特性树", "cases-layout：用例树里没有按类别分的目录（feat、perf、probe、smoke），类别只由计划决定", "cases-layout：trans 与 transforms 合一，只有一两个文件的目录并入所属特性", "cases-layout：迁移前后每份计划读到的用例逐名相同，旧路径到新路径记进 test/selection/moved-entries.json"]
+links = ["internal/work/cases-layout/item.toml", "docs/design/testing/README.cn.md", "test/selection/moved-entries.json"]

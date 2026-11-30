@@ -1,0 +1,225 @@
+# var 实参与路径：写回、同根诊断、剩余写法
+
+## 2026-11-30T16:29+08:00 立项（`lane-stdlib-reds` 交回 + 我的裁定）
+
+（原事项 `var-arg-same-root`：同一次调用里两个 var 实参同根：具名语义诊断）
+
+原则 198（`docs/design-principles.cn.md`）：`var` 形参是"传入值、传回新值"，`f(a[i])` 写回 `a[i]`；**"同一次调用里两个 `var` 实参以同一个名字开头，是编译错误（重复的写回目标；下标运行期才知道，所以按根判）"**。此前**没有实现**：`f(a, a)` 今天编译通过并运行（`lane-stdlib-reds` 手动跑原文，`std::fvm` 打印 `2`）。
+
+**实现**（`builder_call.cpp`，`isVar` 分支，`passArgument` 之前一个集合）：
+- 判定键 = **实参路径的根名**：`rootOf` 取路径里第一个程序写的名字（`DREF` 名字截到 `[` 或 `.` 之前），跳过 `__idx__` 这类算子名；
+- 重复 ⇒ 报 `SemanticDiag::VarArgumentSameRoot`（`0x000222`、severity **error**、正文照原则 198）+ `throw BuildAbortException()`；
+- 诊断条目由 `node scripts/diagnostics-catalog.mjs --write` 生成（手改会被构建判"与 registry 不一致"）；`docs/cli.cn.md` 不改（那张表是效应/流水线的**警告**表）。
+
+**真跑原文**：`combine(xs[0], xs[1])` → `error[SemanticDiag::VarArgumentSameRoot]: This call writes back into 'xs' twice.`；`combine(a, a)` → `… into 'a' twice.`；`combine(a, b)` → 无输出 rc 0。字段路径 `f(v.a, v.b)` 无可靠结构体语法，未实测，按同一根判定覆盖。
+
+**与既有用例的第一次正面冲突**：`test/cases/linear/byref/var_param_reference.cml:119` 的 `both(e, e)` 期望 exit 0 ⇒ 新红 `var_param.default`/`var_param.fvm`。**裁定：改用例、不收窄检查**（原则优先；那行只是顺带用到 `var` 位置）——改成 `both(e, f)` 并在上方注明理由，期望文本一字不动。
+
+**顺带确认**：`test/plans/feat/compile/var.plan.toml:270-291` 的 `var.unused_assigned_value_is_a_dropped_value` 已是"没人读的 `var` 赋值不报 `IgnoredSideEffect`"那条（`expect_output_not_contains`），不需要新写；`IgnoredSideEffect` 的"真触发形状"未找到，记一笔不造。
+
+## 2026-11-30T16:37+08:00 立项（`lane-stdlib-reds` 实测撞出来的）
+
+（原事项 `var-record-field-arg`：var 记录的字段作实参被判 immutable：判定没穿过路径）
+
+`lane-stdlib-reds` 按 `D-1130-266` 去实测字段路径 `f(p.a, p.b)`（`var p = { a: 1, b: 2 }`），两种形状都在**更早**的检查上被拦：
+
+```
+=== fieldref: var p = { a: 1, b: 2 }; combine(p.a, p.b) ===
+error[SemanticDiag::ImmutablePassedToVarParam]: 'p' is immutable and cannot be passed to a var parameter of 'combine'.
+=== fieldok: var p = { a: 1 }; var q = { a: 2 }; combine(p.a, q.a) ===
+error[SemanticDiag::ImmutablePassedToVarParam]: 'p' is immutable and cannot be passed to a var parameter of 'combine'.
+```
+
+**这是缺陷，不是"不可达"**：`docs/design-principles.cn.md:198` 明写"实参必须是 `var` 名字，**或以它开头的路径**（`f(a[i])` 写回 `a[i]`）"——`p.a` 以 `var p` 开头，本来就是合法可写实参。而同一个 `p` 的 `p.x = 9` 赋值**能过**（`test/cases/linear/byref/field_assigned.cml` 就是这条），⇒ 赋值侧的"根是否可变"判定与实参侧的判定**不一致**（第二份真相）。
+
+**现状**：`VarArgumentSameRoot` 的字段路径实测**挂起**，等本项修好后由 `var-arg-same-root` 接着做；本项先只读定位（谁判 immutable、为什么不看路径根），不给改法也不动别的枝。
+
+**口径**：与原则冲突以原则为准（`AGENTS.md`）；不为了让用例变绿改语义。
+
+## 2026-11-30T17:00+08:00 立项（`lane-stdlib-reds` 修 `var-record-field-arg` 时实测撞出来的第二层缺陷）
+
+（原事项 `path-argument-writeback`：路径作 var 实参时写回不生效：值进得去、回不来）
+
+修好"字面量记录的字段能不能传给 `var` 形参"（`var-record-field-arg`）之后，三条字段用例实跑，② 不符：
+
+```
+=== field_distinct_roots.cml（var p = { a: 1 }; var q = { a: 2 }; combine(p.a, q.a)）===
+14          ← 返回值对：14 = 2 + 12，说明两个值都进去了
+p.a=1       ← 应 2
+q.a=2       ← 应 12
+```
+
+`combine` 体内是 `x = x + 1; y = y + 10; return x + y` ⇒ `var` 形参的"传回新值"没有回到调用方的**路径**上。原则 `docs/design-principles.cn.md:198` 明写「实参必须是 `var` 名字，**或以它开头的路径**（`f(a[i])` 写回 `a[i]`）」⇒ **路径实参的写回没有实现**（目前只对整变量实现）。
+
+**与相邻两件的分工**：
+- `var-record-field-arg`（已修）解决"`p.a` **能不能传**"——判定复用之后能传了；
+- 本项解决"传了之后**写得回去吗**"——现在写不回去；
+- `var-arg-same-root`（在 `lane/exit-path-crash`）解决"同根两次应报错"。
+
+**为什么 ② 的用例暂不入计划**：按当前事实录 `14 / p.a=1 / q.a=2`，等于**用测试把缺陷固化成规范**（原则优先于读数，`AGENTS.md`）。② 留作本项的验收用例，修好后与 `14 / p.a=2 / q.a=12` 一起进 `feat/compile/array_alias`。
+
+**待办**：只读定位"路径实参的写回"这条链（`__assn__`/`__set_field__` 一类在实参绑定处是否有对应生成），先给判定点与改法，再决定派谁做（`src/compile` 的语义面）。
+
+## 2026-11-30T17:02+08:00 我独立复现（比 `lane-stdlib-reds` 报的更宽）
+
+（原事项 `path-argument-writeback`：路径作 var 实参时写回不生效：值进得去、回不来）
+
+用主检出的二进制（`out/latest/bin/camel.exe`，`D:\Temp\wtprobe\`，只读探针，未进任何枝）跑了两份最小程序：
+
+```
+【一名 + 一下标】                    【两下标】
+func bump(var x: int) => int {        func bump(var x: int) => int {
+    x = x + 1; return x }                 x = x + 1; return x }
+var a = 1                             var xs = [1, 2]
+println(bump(a))    -> 2              println(bump(xs[0])) -> 2
+println('a={}'->format<a>) -> a=2     println('xs[0]={}'->format<xs[0]>) -> xs[0]=1
+var xs = [1, 2]
+println(bump(xs[1])) -> 3
+println('xs[1]={}'->format<xs[1]>) -> xs[1]=2
+```
+
+⇒ **整名字的写回有效**（`a=2`），**下标路径的写回无效**（`xs[0]` 仍是 1、`xs[1]` 仍是 2，而返回值 `2`/`3` 证明值进去了）。也就是说：
+
+- `f(a)`：传进去、写回来 ✓
+- `f(a[i])`：传进去、**写不回来** ✗（原则 `docs/design-principles.cn.md:198` 明写「`f(a[i])` 写回 `a[i]`」）
+- `f(p.a)`：目前连传都传不进去（`ImmutablePassedToVarParam`，`var-record-field-arg` 在修）
+
+**这解释了为什么 `var-arg-same-root` 那三条 `array_alias` 用例能绿**：它们只判"**报不报错**"（`f(xs[0], xs[1])` 应报同根），不判写回值——所以这条缺陷从未被任何用例钉到。
+
+**影响面**：凡是"以下标/字段路径作 `var` 实参"的程序，写回都静默丢失（返回值对、副作用丢），这是**静默错**（不是编译错），比编译错更危险。**优先级**：高于本项原本的"字段路径写回"，因为它是同一机制、且影响所有下标实参。
+
+## 2026-11-30T17:07+08:00 负责方改为决策者（`D-1130-278`），并入 `var-record-field-arg`
+
+（原事项 `path-argument-writeback`：路径作 var 实参时写回不生效：值进得去、回不来）
+
+决策者裁定 **(甲) 且他来修**：`dm/path-writeback`（不占分支闸）。理由：字段实参准入与路径实参写回**是同一机制**——实参侧另写了一份"根是不是 var"的判定且写错，写回也没接到路径赋值上。修法：写回＝调用后对那条路径做一次赋值，复用原则 210 的路径赋值降级与赋值侧的根判定，**不另写一套**。
+
+本项并入 `var-record-field-arg`（后者 history 记一句），两件事一份交付：① 判定复用（`Builder::isWritableNameRoot`，`lane/exit-path-crash` 上已验证，可 cherry-pick 给 `dm/path-writeback` 当起点）；② 写回接线（`argumentMayWriteBack` 已知"会不会写回"却无人据此发赋值）。② 的用例（`14 / p.a=2 / q.a=12`）随修一起录，不单独提交。
+
+## 2026-11-30T17:07+08:00 并入 `path-argument-writeback`（决策者 `D-1130-278`）
+
+（原事项 `var-record-field-arg`：var 记录的字段作实参被判 immutable：判定没穿过路径）
+
+本项与 `path-argument-writeback` 是**同一机制**：实参侧另写了一份"根是不是 var"的判定（`immutableNameOf`，`builder_with.cpp:49` L57-63）且写错，同时"写回"没有接到路径赋值上。决策者裁定合成一件，由他那边子代理在 `dm/path-writeback` 上做（不占分支闸），负责方记为 decision-maker。本项不再单独派工；字段用例（`combine(p.a,p.b)` 应报同根、`combine(p.a,q.a)` 应干净并写回 `p.a=2 / q.a=12`、`combine(p.a,p.a)` 应报）随它一起录。
+
+## 2026-11-30T17:10+08:00 前置判据：捕获的名字算不算可写根（8 条用例的界线）
+
+（原事项 `path-argument-writeback`：路径作 var 实参时写回不生效：值进得去、回不来）
+
+`lane-stdlib-reds` 把 `isWritableNameRoot` 那笔（本地 `3e74f0be45`，未推）单跑 `--changed`（基 `3a5364c1ec`）：
+
+```
+[SUMMARY] total: 2429, pass: 2419, fail: 10
+[FAIL] err.capture_escapes
+[FAIL] compile.state_escape.escape_return / escape_field / escape_array / escape_stored_by_callee / escape_into_closure
+[FAIL] transpose_loop_escape.two_values_of_two_kinds.nvm / int_is_a_zero_tangent_space.nvm   ← 既存
+[FAIL] err.a_closure_assigns_a_captured_var
+[FAIL] err.a_captured_name_handed_to_a_var_parameter_inside_the_closure
+```
+
+⇒ **`immutableNameOf` 的判据一换，"闭包里捕获的 `var` 交给 `var` 形参"这一族 8 条从"拒"变"受"**。`requireCapturedNameWritable`（`builder_calls.cpp:1007`）是原则 3.5/197 的另一条规则，诊断原判"不在合并范围"，现在证明**它会与合并面相交**：可写根的三种表示（`isVariable`／`ssa_.find`／`loopStatePorts_`）里，捕获的名字落在哪一类，决定了这 8 条是拒还是受。
+
+**这是 `dm/path-writeback` 必须先定的一句**（已报决策者 `D-1130-279` 的回执里）：捕获的名字算不算"可写根"。定了它，`isWritableNameRoot` 才能既修好字段/下标实参、又不动捕获面。
+
+## 2026-11-30T17:35+08:00 口径定案：`exit-path-crash` 的 20 笔里 18 笔不是本事项的活（选 A）
+
+（原事项 `var-arg-same-root`：同一次调用里两个 var 实参同根：具名语义诊断）
+
+`lane-stdlib-reds` 交回前自查发现：枝 `lane/exit-path-crash@fd5ed3a8bd` 相对 `86bf37b860` 的 **20 笔里只有 2 笔属于本事项**（`e082f91707` 判定复用、`fd5ed3a8bd` 页面重做），其余 18 笔是**"图编辑 / exit-path"那件事**（`src/kernel`、`src/stdlib`、`test/cases`、`docs/design`、`internal/reports`）。
+
+**我按 subject 逐条核过**：18 笔里 **17 笔的 subject 与 `lane/iv-block-commit@68178d9c7c` 上的完全相同**（`graph: commit_of is gone…`、`graph: exit hands out a node…`、`inline(at, fn, args…) binds an argument list by position` 等），第 18 笔 `50ba6dc15f` 整笔只改 `internal/reports/`，内容已由 `6c377c28fc` 随文档批落进尖。⇒ **18 笔是同一件事的另一份拷贝**，且带记录页提交本来也会被 `merge-batch` 新规①整枝跳。
+
+**定案 A**：`git rebase --onto aaad474430 86bf37b860 lane/exit-path-crash` 只留 2 笔；18 笔落掉不算丢东西。**代价**：`efcfe319b8`（宽 AST 记录）随 18 笔落掉 ⇒ `ast_hashes.txt` 会对被落掉的用例留陈旧行，换底后跑一次 `-Check ast-hashes`（解析层轻量检查，**冻结期允许**）重录到 `0 stale`，只录 `test/` 下的用例。
+
+**同轮只读结论**：`aaad474430` 没动 `src/compile/src/gir`、没动 `src/stdlib/std.cml`，也没动 `var_reference.plan.toml`/`var_param_reference.cml` ⇒ 换底不会动那 30 条派生期望；换底后若 `--changed` 变红，按"别的原因"查，不先怀疑期望。
+
+**教训（r31 的真实样本）**：一条枝上出现"同一件事的另一份拷贝"时，先按 subject/补丁比**另一条枝是否已交付**，再决定"rebase 落掉"还是"压合"——压合会把两件事的说明搅在一起，B 方案就是这么坏的。
+
+## 2026-11-30T18:13+08:00 决策者：阶段
+
+（原事项 `path-argument-writeback`：路径作 var 实参时写回不生效：值进得去、回不来）
+
+ dm/path-writeback 已合入 integration 06b816a026：f(a[i]) 与 f(p.a) 写回、下标在调用前只求值一次（括号实参、with 实参、管道接收者三种形式共用 argumentPlaceOf）、闭包捕获的名字不是可写根；var_path_argument 33/33、相关 12 计划 288/288。后续：C++ 算子的 var 输入、rest 展开、具名实参位置。
+
+## 2026-11-30T18:25+08:00 协调者：两条交接发现（都不改代码，记事实）
+
+（原事项 `path-argument-writeback`：路径作 var 实参时写回不生效：值进得去、回不来）
+
+**① `isWritableNameRoot` 已经在尖上，本事项的"实现"降成"验证"。**
+`lane-editview-commit` 在解 `lane/exit-path-crash` 的换底冲突时现查（尖 `ef38147064`）：
+```
+src/compile/src/gir/builder.h:3365                    bool isWritableNameRoot(const std::string &name);
+src/compile/src/gir/builder_operator_writes.cpp:321   bool Builder::isWritableNameRoot(...)     ← 定义
+src/compile/src/gir/builder_operator_writes.cpp:387   if (!isWritableNameRoot(name)) { … }      ← pathAssignmentOf 已调
+src/compile/src/gir/builder_with.cpp:60               … || isWritableNameRoot(name) …           ← immutableNameOf 已调
+src/compile/src/gir/builder_call.cpp:3149             isWritableNameRoot(moduleLevelName(root->name()))   ← 路径写回也用
+```
+落的正是当初诊断建议的形状与位置（很可能是 `autodiff-a7`/`opt-budget` 那批带进来的）。⇒ 这格剩下的只是两条读数：正例 `var p = {a: 1, b: 2}` 之后 `f(p.a)` 能否过；负例同一棵变量上 `p.x = 9` 是否仍报。已派 `lane-witness` 只读跑这两个最小程序。
+
+**② "同一个根"有两份定义：`rootOf` 与 `placeRootOf`。**
+同一处逻辑里，同名根判定用局部闭包 `rootOf(arg.expr)`（`builder_call.cpp` 约 3019），路径写回的根用 `placeRootOf(arg.expr)`（约 3149）。两者对"根"的定义可能不同（如 `a[0].f`、元组下标这类形状）。**这是既有语义、不是换底引入的**，`lane/editview-commit` 没有改动它、只报出来——**这是"同一概念两份真相"的形状**，交决策者判：要么证明两者对允许的形状等价（那就该合一），要么说明它们问的不是同一个问题（那就该把名字改到不撞）。本轮不派工。
+
+### 更正（18:28）：`isWritableNameRoot` 存在 ≠ 这条路径已修好
+
+上面 ① 说"本事项的实现降成验证"，**读数推翻了它**：`isWritableNameRoot` 在、`immutableNameOf` 里也调了它，但**"字段实参传给 `var` 形参"这一路没有走到那处判定**，正例仍红：
+
+```
+func take(var n: int) sync { n = n + 1; println(n) }
+func main() sync { var p = {a: 1, b: 2}; take(p.a) }
+→ error[SemanticDiag::ImmutablePassedToVarParam]: 'p' is immutable and cannot be passed to a
+  var parameter of 'take'.   --> 8:10        （点名根名 'p'，不是 p.a）
+```
+
+同一二进制的对照 `var p = {a: 1, b: 2}; p.a = 9; println(p.a)` → 打印 `9`、无诊断 ⇒ **记录字面量 + `var` 根 + 直接字段写能过，只有"字段路径作 `var` 实参"这一路被拒**。负例（`let` 上的 `p.a = 9`）仍报 `ImmutablePassedToVarParam` ⇒ **没被放宽**，是"漏了这一路"，不是"松了"。
+
+**诊断位置**：在**调用处**发，点名根名 `'p'`。这与 `lane-editview-commit` 报的另一条（`rootOf` 与 `placeRootOf` 是两份根定义）很可能是同一根因族。
+
+**处置**：等决策者工具车落地后开 `lane/var-arg-field-path`（本事项下，一件一笔）：把调用处的 `ImmutablePassedToVarParam` 判定改成**按路径根判可写**（走 `isWritableNameRoot(rootOf(...))`，与 `pathAssignmentOf` 用同一份根的定义）。判据：上述正例通过、`let` 侧负例仍报、`var-arg-same-root` 那组三条（`distinct_roots_accepted` / `duplicate_root_refused` / `subscripted_root_refused`）逐条 PASS、`--changed` 新增红 0。
+
+### 窄化（18:30）：被拒的只有"模块层 `var` 局部变量作根名"这一侧
+
+四条形状并排（宿主、尖 `44926dfcda`、`std::nvm`）：
+
+| 形状 | 读数 |
+|---|---|
+| A `outer(var q: {a:int,b:int}) { take(q.a) }`，`main` 里 `var p = {a:1,b:2}; outer(p)` | 打印 `2`、`exit=0`、**无诊断 → 通过** |
+| B `main` 里 `var p = {a:1,b:2}; take(p.a)` | `ImmutablePassedToVarParam: 'p' is immutable …`（`8:10`）→ **红** |
+| C `var p = {a:1,b:2}; p.a = 9; println(p.a)` | 打印 `9`、无诊断 → 通过 |
+| D `let p = {a:1,b:2}; p.a = 9` | `ImmutablePassedToVarParam`（`3:5`）→ 红（应红） |
+
+**同一个 `take`、同一个 `take(p.a)` 形状**：走 `var` 形参（A）通过、走**顶层/模块层 `var` 局部变量**（B）被拒；直接写字段（C）两种都能过。
+
+⇒ **拒绝点只落在"模块层 `var` 局部变量作为根名"这一侧**：`isWritableNameRoot` 的判定在**形参根**上生效，在**模块层局部根**上没被走到（或走到了但另有判据先发诊断）。这把"`rootOf` / `placeRootOf` 两份定义"的可能范围也缩到了"模块层名字根与实参根的匹配"。
+
+**`lane/var-arg-field-path` 的判据据此收窄**：除原先四条（正例过、`let` 负例仍报、`var-arg-same-root` 三条 PASS、新增红 0），**再加一条 A 形状的对照**——修完 A 仍要通过（不许为了修 B 把 A 弄坏）。
+
+## 2026-11-30T19:10+08:00 协调者：收口——B 在当尖上已绿，本事项没有待修的东西
+
+（原事项 `path-argument-writeback`：路径作 var 实参时写回不生效：值进得去、回不来）
+
+上面 18:28 那条"正例仍红"与 18:30 那条"窄化"**都是过期读数**：它们量的是 `44926dfcda`，在决策者 `dm/path-writeback` 落尖（`06b816a026`）**之前**。在当尖上重测（宿主 `promo2`、二进制 `2026-11-30 18:26`、`std::nvm`）：
+
+| 探针 | exit | stdout | stderr |
+|---|---|---|---|
+| A `outer(p)` → `take(q.a)` | 0 | `2` | 空 |
+| **B `take(p.a)`** | **0** | **`2`** | **空** |
+| C `var p; p.a = 9` | 0 | `9` | 空 |
+| D `let p; p.a = 9` | 1 | — | `ImmutablePassedToVarParam … '<__assn__>'`（`1:42`，`^^^` 指 `p.a`）|
+
+⇒ **B 打印 `2`**：`var` 形参拿到 `n = n + 1` 的写回值并写回 `p.a`；A 同绿（两层都写得回）；D 仍报且**应当报**（`let` 绑定写字段是真错，不是缺陷）。
+
+**处置**：`task-586`（新建 `lane/var-arg-field-path` 修这条）**撤销**，没有派任何人写 `src/compile`。
+
+**教训（已进协调者口径）**：判"某缺陷还在不在"之前，**必须先核读数树的尖是否早于修复那一车**——同一件事我今天在这个事项上错了两次（18:25 说"已修好"、18:28 又说"仍红"），两次都是拿旧尖当现状。
+
+## 2026-11-30T19:40+08:00 决策者：已修好
+
+（原事项 `var-record-field-arg`：var 记录的字段作实参被判 immutable：判定没穿过路径）
+
+并入 `path-argument-writeback`：实参侧判定改成与路径赋值同一份根判定，随 06b816a026 合入。协调者在宿主上重测 `take(p.a)` 通过，`let` 侧仍拒。
+
+## 2026-11-30T19:55+08:00 决策者：合并
+
+原则 198/203/210：路径实参调用后写回，同根的两个 var 实参点名诊断；余下 C++ 算子的 var 输入、剩余参数展开、具名实参。
+
+由 `path-argument-writeback`、`var-arg-same-root`、`var-record-field-arg` 合成，下面是它们原来的记录，按时间排。

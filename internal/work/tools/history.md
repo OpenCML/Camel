@@ -1,0 +1,331 @@
+# 协作与测试工具：合并与测试吞吐、事项层、注释痕迹、断言
+
+## 2026-11-30T14:07+08:00 决策者：阶段
+
+（原事项 `merge-throughput`：合并吞吐：已换底的车成批进车、构建机 fetch 故障）
+
+立项，当前阶段：开发。
+
+## 2026-11-30T14:07+08:00 决策者：阶段
+
+（原事项 `test-throughput`：测试吞吐：减少开跑前的等待）
+
+立项，当前阶段：开发。
+
+## 2026-11-30T14:07+08:00 决策者：阶段
+
+（原事项 `case-threads`：按令牌设线程数（构建机超订））
+
+立项，当前阶段：开发。落后 290 笔，等换底。
+
+## 2026-11-30T14:07+08:00 决策者：阶段
+
+（原事项 `work-items`：事项层：目录、查看工具、停留提醒）
+
+立项，当前阶段：开发。负责人 2026-11-30 同意。
+
+## 2026-11-30T14:07+08:00 决策者：阶段
+
+（原事项 `local-seat`：决策者本机合并位）
+
+立项，当前阶段：开发。负责人 2026-11-30：决策者的枝自己合，不经协调者队列。
+
+## 2026-11-30T14:07+08:00 决策者：阶段
+
+（原事项 `promote-tools`：晋级工具：缺席三分类、--changed 默认基、红表加类别列）
+
+立项，当前阶段：合并。基于 dm/test-kinds，排在它之后合。被信号带走的用例要等运行器汇总行加 signal 字段。
+
+## 2026-11-30T14:07+08:00 决策者：阶段
+
+（原事项 `test-kinds`：测试四类整理：功能、回归、性能、压力）
+
+立项，当前阶段：开发。11-29 旧枝的剩余提交交同一子代理判定。
+
+## 2026-11-30T14:07+08:00 决策者：阶段
+
+（原事项 `ort-bundle`：固定版本的 ONNX Runtime 下载与打包）
+
+立项，当前阶段：合并。
+
+## 2026-11-30T14:18+08:00 协调者：换底并收尾完成，但改到 runner ⇒ 停在元层门口
+
+（原事项 `case-threads`：按令牌设线程数（构建机超订））
+
+`a2cb06c1dd`（换底后 `range-diff` 两笔全 `=`）：题面「一个用例占多少令牌，它的外部 BLAS/OpenMP 池就多宽」；3 文件 31+/4−，其中 **`test/tools/run-tests.mjs` 26 行改的是跑测器行为**。读数：`--changed` 45/45、新增红 0；构建机 `[SLOT] 15.95/16`、`CPU/wall>2×` 用例 8→0、最高 4.97→1.90、`[SPLIT]` 测试段 615.9 s→315.3 s。按铁律 18 已报决策者等一句「可以」再排车；若不要动 runner，就只交 `cores = N` 那两笔计划数据。
+
+## 2026-11-30T14:26+08:00 协调者：决策者批整枝装车
+
+（原事项 `case-threads`：按令牌设线程数（构建机超订））
+
+`run-tests.mjs` 那 26 行连同 `cores = N` 两笔整枝装车（`a2cb06c1dd`）。依据（决策者）：给外部库（BLAS/OpenMP）设线程数只能经它们自己的环境变量，这不违反"Camel 的设置不放环境变量"那条；615.9 s→315.3 s、`CPU/wall>2×` 用例 8→0 正是要的效果。装车后在该车读数里核一次 `python3` 的 CPU 不超过它持有的令牌数，结果写回本事项。
+
+## 2026-11-30T14:39+08:00 决策者：交接
+
+（原事项 `test-throughput`：测试吞吐：减少开跑前的等待）
+
+子代理交回 dm/test-throughput@b93f139cd0（三笔：runner 的 [PHASES] 分相、serve 的等待改读输入与保留令牌、热路径去 fork）。读数：池 18/24 被占时每例取令牌 848→121 ms，474 例墙钟 61.3→16.1 s；改前偶发的永久挂住（半行被丢）已修。容器 /proc/locks 为空，按内核锁跳过的收益要在构建机上量。由本机合并位合入；落地后杂项车道在构建机 install 并取 [PHASES] 前后对照。
+
+## 2026-11-30T14:39+08:00 决策者：阶段
+
+（原事项 `work-items`：事项层：目录、查看工具、停留提醒）
+
+读取器、`scripts/work.mjs` 与插件的事项改动已合进 integration（0e542b0f94，读数 work.test 13/13、oversight-items 26/26、oversight-binding 23/23、oversight-reload 25/25）。插件的 rules.js、measure.js 已热加载；绑定行的 item、状态里的事项表、面板的事项栏要等 DSH 重启才生效。验收：重启后绑定带 item、面板显示事项栏、三条新提醒在真环境里各触发或静默一次。
+
+## 2026-11-30T14:39+08:00 决策者：阶段
+
+（原事项 `local-seat`：决策者本机合并位）
+
+`decision-tools/local-seat.sh` 可用：容器合并位 /work/dm/seat，用仓库的 merge-batch.mjs 本地构建与读数，读完从 Windows 带钩子只快进推 integration。dm/fannkuch-stale 两次空跑到读完、比完红表（约 1.5–3 分钟一车）。已知：容器里按 CPU 预算判的用例在高负载下会误报红，test-kinds 落地后这类不再进快层。
+
+## 2026-11-30T14:39+08:00 决策者：交接
+
+（原事项 `promote-tools`：晋级工具：缺席三分类、--changed 默认基、红表加类别列）
+
+dm/promote-absent 已换底到 test-kinds 新尖（c0f71b0571），排在 test-kinds 之后同车合。
+
+## 2026-11-30T14:39+08:00 决策者：交接
+
+（原事项 `test-kinds`：测试四类整理：功能、回归、性能、压力）
+
+子代理交回 dm/test-kinds@7ff7f0f10f：11-29 旧枝剩余的四笔已判定（两笔已有、两笔补齐），快层 4874→4857；搬进 perf/ 的三处注释去掉日期与编号（合并工具曾因此跳过本枝）。由本机合并位合入。
+
+## 2026-11-30T15:35+08:00 三跑并列：install 装前/中段/装后（同计划、同宿主、`-Tier fast`、`jobs 16`）
+
+（原事项 `test-throughput`：测试吞吐：减少开跑前的等待）
+
+计划 `test/plans/feat/modules/tiles`，三次都是 `[SUMMARY] total: 85, pass: 79, fail: 0, skip: 6`：
+```
+① 装前 5795fcc3fd（14:46, CAMEL_RUN cbfd59097）  1m load 74.74（loadAtStart 80.15）
+   [TOKEN] pool peak=24, cases with a token 79, queued 79, tokenWaitSeconds=209.4
+   wall 210.9 s           无 [PHASES] 行（旧 runner）
+② 中段 e336f19ff9（14:55, runner 已是新版、宿主未装）  1m load 34.93（39.96）
+   [PHASES] pre-spawn 58.1 s over 79 (token take 56.6 s over 79, of it on the pool 3.3 s, prep 1.2, spawn 0.4), validation 0.0 over 21, probes 10.8 over 7
+   [TOKEN] queued 4, tokenWaitSeconds=3.3      wall 4.7 s
+③ 装后 40486930f6（15:08, CAMEL_RUN 13625a1cf, taker b3674e3d…/78839 B）  1m load 63.28（62.42）
+   [PHASES] pre-spawn 1214.2 s over 79 (token take 1212.1 s over 79, of it on the pool 76.9 s, prep 1.7, spawn 0.4), validation 0.0 over 26, probes 18.6 over 7
+   [TOKEN] queued 52, tokenWaitSeconds=76.9     wall 77.4 s     [camel-remote] total 121 s
+```
+**判词：三条都不是静机读数（1m 74.74 / 34.93 / 63.28，门槛是 ≤ 8），wall 互不可比。**
+- `210.9 → 4.7 s` **不能记成 install 的收益**：两次之间换了 runner（`[PHASES]` 行首次出现，说明 `pre-spawn` 的令牌预取路径改了）+ 负载差 40。
+- 装后 `77.4 s` **不能记成退步**：1m load 63、池上另有 12 个 run（`queued 52`、`tokenWaitSeconds=76.9`，池上耗时 76.9 s 与 wall 同量级）。
+- 能确定的是：`CAMEL_RUN` 从 `cbfd59097` 换成 `13625a1cf`；taker 换成这次合并的字节（两笔之间只有 `host-tokens.sh` 变、`camel-run.sh` 同字节 `cbbde8d8…` ⇒ `1 file(s) replaced` 只能是 taker；`version_check` 通过 ⇒ 盘上摘要 `b3674e3d…` 与记录一致，`seat-merge-2` 直读 `sha256sum` 逐字节确认）。
+**还缺的那一条**：安静宿主（`1m ≤ 8`）下同树同计划的 `jobs 16` 读数。拿不到就按"不可比"记，不拿高负载读数冒充收益或退步。
+
+## 2026-11-30T16:03+08:00 `pre-push` 的 trace 判据：两个并存的原因（一次实测）
+
+（原事项 `merge-throughput`：合并吞吐：已换底的车成批进车、构建机 fetch 故障）
+
+`seat-merge-2` 单装 `function-value-signature` 时推被拒两次，原文 `process traces in comments: 2 in the lines added by b3af8b88f74c..227d1ff21ae7 (scanned 54 files, 655 comment lines)`，两行在 `internal/tools/camel-oversight/items.js:240-241`——**那是已在尖上的 `ef7979fbda`（`dm/work-items`）写的，不是这条枝改的**。
+
+**原因一（钩子侧，归决策者修）**：`judge_range` 用一个边界做 `base..tip` 的整体 diff，会把这段区间里**已经合入的别人的改动**算成"本次推送新加"。决策者已派子代理改成"只读本次推送新带来的提交各自的 diff"（`dm/trace-range`，`D-1130-261`）。
+
+**原因二（合并位侧，归我们）**：`judge_range` 的区间是 `git rev-list --boundary <tip> --not --remotes`，**树里 `origin/integration` 一过期**，已合入的提交在 `--not --remotes` 眼里就"不在任何远端 ref 上"，于是整个集合变大、把别人的文件扫进来。`seat-merge-2` 那次树的 `origin/integration` 停在 `b3af8b88` 就是实例。
+
+**合并位动作（已写进口径）**：**每次起车、每次重推之前先 `git fetch origin`**，并核 `git rev-list --count origin/integration..<tip>` 是 0 或只含本次合并；`-Cancel` 报 `no run in progress` 但推被拒时，先查树里 ref 是否过期，再谈钩子。
+
+**同日的处置**：`items.js:240-241` 那两行注释由决策者确认改法（不含分支名的说法），单独一笔 `06f8d0de73` 随车进了尖，**不回退**。
+
+## 2026-11-30T16:05+08:00 协调者：从 `traces-prose` 里拆出来的元层那半
+
+（原事项 `traces-tools`：注释去过程痕迹时连带改到的工具与跑测器（元层，逐笔要目的与读数））
+
+`lane/traces-prose` 原本是一条"把注释里的日期/提交名改讲事实"的枝，实际 `diff --stat` 是 253 文件（+762/−539），其中 60 文件的改动在 `scripts/**`、`internal/tools/**`、`test/tools/**`、`test/runner.mjs`、`benchmarks/**`。按铁律 18，这部分归决策者。
+
+处置（`D-1130-242`③）：拆成 `lane/traces-tools@9d10621c3a`（7 笔、60 文件）与散文枝 `lane/traces-prose@74f4cc37fc`（7 笔、193 文件，元层 0 文件，两检查器 rc 0）。**元层每笔都要归到一个有目的与读数的事项，归不上的作废；装车前逐笔标题与 `diff --stat` 发决策者过目。** 其中 `camel-remote.ps1` 那 52 行若是"加参数/改等待/改判据"就属归不上（铁律 18），等决策者裁定。
+
+## 2026-11-30T16:05+08:00 立项（`lane-parked-rebase` 顺手发现）
+
+（原事项 `vacuous-verdict`：断言空过：copies verdict 的正则会被 __root__ 行满足）
+
+`test/plans/feat/compile/var.plan.toml` 里既有的 `var.loop_carry_append_copies_verdict`，正则 `^COPIES .* updates … copied 0$` **会被 `__root__` 那行满足**（`updates 0 … copied 0`）⇒ **一个什么都不改的程序也能过**。这是"断言空过"（假绿），比缺用例更危险：它让一条本该守着"确实是循环态形式"的检查失去意义。
+
+`lane-parked-rebase` 新加的两条按 `main` 图整行钉死（`^COPIES main updates 1 … copied 1$` / `… by-count 1 … copied 0$`），本事项把既有那条也改成同样形状，并补"改坏会红"的反面读数。
+
+**同类风险**：凡是 `.*` 跨到别的图行的正则、或只钉"某行里有某词"的期望，都要问一句"有没有另一行天然满足它"。
+
+## 2026-11-30T16:22+08:00 协调者：从 `traces-prose` 拆出来的散文那半
+
+（原事项 `traces-prose`：注释去过程痕迹（散文/计划/文档那半））
+
+原枝 `lane/traces-prose@8dbfdec56f` 换底后是 253 文件（+762/−539），其中元层 60 文件按 `D-1130-242`③ 拆去事项 `traces-tools`。剩下的 193 文件是注释、计划与文档：`lane/traces-prose@74f4cc37fc`（7 笔），元层 0 文件，`check-process-traces --root . --range 6acdc0baba..HEAD` rc 0、`check-doc-links --citations` rc 0（1285/1285 符号、2717 路径）。
+
+枝上还修掉一个真缺陷：把 `test/tools/opt-cost/measure.plan.toml:17` 被"去日期"改成 `questions-.md`（全树不存在）的引用改回"the review page on the next batch"。
+
+## 2026-11-30T16:40+08:00 协调者：晋级 97 已落
+
+（原事项 `merge-throughput`：合并吞吐：已换底的车成批进车、构建机 fetch 故障）
+
+`develop` 从 `429661ff1f` 前进到 **`3353f7585b`**（2 号位按 `D-1130-243` 起的晋级 97，起点含 `dm/autodiff-a7` 与 `dm/work-items` 两车 + 我的文档批）。`origin/integration` 现 `5da01ece1d`（我的绑定表批）。
+下一轮晋级 98 的条件由决策者定：`case-threads` 一进 integration 就当轮起（它还在解推前钩子的过程痕迹）。
+
+## 2026-11-30T16:54+08:00 立项（`lane-witness` 装无 JIT 检查时第一次跑就抓到）
+
+（原事项 `nojit-build-jitrefusal`：无 JIT 构建编不过：JitRefusal 只在 JIT 块内定义，回退重载仍引用它）
+
+`D-1130-267` ② 要求把"无 JIT 配置的只编译检查"装进**每日全量**闸门。`lane-witness` 写完 `scripts/check-nojit-compile.mjs` 与 `$checkers` 的 `namedOnly` 行后，按判据取两次读数：
+
+- **(a) 探针在 ⇒ 红，成立**：在 `#if !ENABLE_FASTVM_JIT` 里放一条故意的类型错，`-Check nojit-compile` 抓住它（`build: exit 1 after 131.4 s`，`fastvm.cpp:2148:46: error: cannot initialize return object of type 'int' …`）⇒ 检查有效。
+- **(b) 删掉探针 ⇒ 仍然红**（`158.7 s`）：
+```
+fastvm.h:595:64: error: unknown type name 'JitRefusal'
+595 |     constexpr bool ensureJitCodeFor(camel::runtime::GCGraph *, JitRefusal * = nullptr) {
+[nojit-compile] the no-JIT configuration does not compile
+```
+
+**根因**：`struct JitRefusal` 定义在 `src/stdlib/std/fvm/fastvm.h:381`，落在 `#if ENABLE_FASTVM_JIT`（:357）…`#else`（:413）的 **JIT 分支**里；而无 JIT 分支（`#else` :591–598）的 `ensureJitCodeFor(…, JitRefusal * = nullptr)` 仍引用它 ⇒ 关掉 JIT 时该类型不存在。
+
+**为什么一直没被照到**：无 JIT 的构建**不在日常闸门、不加进合并/晋级/钩子**（`D-1130-267` 明令只进每日全量），所以这类"只在 x86-64 JIT 支路之外"的编译错误第二次、第三次漏过。这是同类第三次。
+
+**影响**：`develop` 现状同样编不过（`9ea375b2bc` 在 develop 线上，"the refusal type exists in a build without the JIT" 只改了函数体、没挪类型）；第 1 车合 `develop@7f939acc3f` 会把这笔带进 integration。
+
+**归属**：`fastvm.h` 在 `src/stdlib/std/fvm/`，修法两选一——把类型与其容器声明挪出 `#if`；或让回退重载不写这个类型。已报决策者（`D-1130-267` ② 的落地读数），等"他修"或"派给某条车道"的一句话。
+
+**验收**：`cmake -DENABLE_FASTVM_JIT=OFF` + 整树 `cmake --build` exit 0；修后 `-Check nojit-compile` 出 `[PASS]`；`scripts/check-nojit-compile.mjs` 与 `$checkers` 那一行随 `lane/nojit-compile` 落地。
+
+## 2026-11-30T16:55+08:00 交接：推前钩子拒收的过程痕迹已清
+
+（原事项 `case-threads`：按令牌设线程数（构建机超订））
+
+车 1 号位装车时被推前钩子拒：`test/tools/run-tests.mjs:3373` 的 "the load this lane was opened on" 属过程痕迹。车主人 `cap-probe` 只改注释（`numstat 5/5`，池宽/非 `camel` 工具/环境顺序三条规则一字未动），四要素（为什么开这条车道、`[load] 1m 102`、`measured` 的 4 与 13）全去掉，钩子**正常通过、未申请豁免、未用 `--no-verify`**，提交 `89a6a1302f`；换底到 `3353f7585b` 后 `--changed` `45 / 45 / 0`（选 7 计划 1 follow），`diff --stat` 只含该文件。
+
+## 2026-11-30T16:58+08:00 更正：不是缺陷，第 1 车已带修（决策者 `D-1130-276`）
+
+（原事项 `nojit-build-jitrefusal`：无 JIT 构建编不过：JitRefusal 只在 JIT 块内定义，回退重载仍引用它）
+
+在尖 **`799a573ad7`**（第 1 车把 `develop@7f939acc3f` 带进 integration 之后）上核：`struct JitRefusal` 在 **`fastvm.h:363`**，`#if ENABLE_FASTVM_JIT` 在 **`:370`** ⇒ **类型在两种构建里都存在**；决策者用 `-DENABLE_FASTVM_JIT=0 -fsyntax-only` 单编 `fastvm.cpp`，**0 错误**。
+
+⇒ `lane-witness` 那次 158.7 s 的红（`fastvm.h:595: error: unknown type name 'JitRefusal'`）是在**第 1 车落地前**的树（`HEAD` 为 `4059df14a1`）上跑的；`9ea375b2bc`（"the refusal type exists in a build without the JIT"）**确实做到了它名字承诺的事**。
+
+**我的误判**：我 16:54 用 `git show origin/integration:src/stdlib/std/fvm/fastvm.h` 核的时候，尖还是 `3a5364c1ec`（第 1 车落地前），读到 `:381` 在 `#if :357…` 块内，就下了"尖编不过"的结论。**违反了自己立的"在含该提交的尖上核"**——两条读数差 22 分钟、差一车，就把"类型在块内"当成了现状。教训：占位的事实要靠"尖是否包含那个提交"来确认，不能靠"我刚刚 fetch 过"。
+
+**剩下的验收**：在新尖上重跑 `-Check nojit-compile`（不带探针）拿"绿"那一格；绿了把本事项记完成，检查器两处改动随 `lane/nojit-compile` 落地。
+
+## 2026-11-30T17:20+08:00 阶段：决策者把 `dm/test-throughput` 合进 integration
+
+（原事项 `test-throughput`：测试吞吐：减少开跑前的等待）
+
+`origin/integration@13625a1cf9`（他的本机合并位，读 `6 计划 / 76 例 / 0 红`）。三笔实质改动在尖上：`6cb8236fe4`（runner：取令牌成为 pre-spawn 窗口自己的一个阶段，`[PHASES]` 因此多一行）、`7307bcb700`（`host-tokens serve`：归还的令牌留给下一次 take、等待在调用方写时结束、split 请求算一次请求）、`b93f139cd0`（take 不再 fork 去数自己持有的或去探内核说锁着的令牌）。
+**下一步（决策者在做）**：租约式取令牌、自动伸缩；落地后再量一次。本次读数由杂项车道在构建机 `install` 后取 `[PHASES]` 原文，与装前最近一次同层读数的"取令牌"项并列。
+
+## 2026-11-30T17:22+08:00 结案：不是缺陷，检查在含修复的尖上绿
+
+（原事项 `nojit-build-jitrefusal`：无 JIT 构建编不过：JitRefusal 只在 JIT 块内定义，回退重载仍引用它）
+
+`lane-witness` 在 **`799a573ad7`**（第 1 车带进 `7f939acc3f` 之后）上重跑，两处取证原文：
+
+```
+git show HEAD:src/stdlib/std/fvm/fastvm.h
+L363:     struct JitRefusal {
+L370: #if ENABLE_FASTVM_JIT          ← 类型在 #if 之外，两种构建里都存在
+```
+
+```
+[nojit-compile] configuring build-nojit with ENABLE_FASTVM_JIT=OFF
+[nojit-compile] configure: exit 0 after 3.3 s
+[nojit-compile] build: exit 0 after 606.5 s
+[nojit-compile] removed build-nojit
+[nojit-compile] the tree compiles with ENABLE_FASTVM_JIT=OFF
+[camel-remote] --- nojit-compile: exit 0 ---
+[camel-remote] checks: nojit-compile is a named-only check, not part of -Check all; it ran because it was named
+```
+
+**两格的树不同，如实记**：红格取自第 1 车**之前**的 `4059df14a1`（探针在 ⇒ 红 131.4 s；删探针 ⇒ 仍红 158.7 s，`fastvm.h:595: unknown type name 'JitRefusal'`）；绿格取自 `799a573ad7`。**没有在新尖上补跑"探针红⇒删⇒绿"**，理由是：灵敏度是**检查脚本的属性**、与树是否含修复无关（旧树上它两次都该红就红），而当时构建机有四条车道同时在跑（load 74–90），再压 10–12 分钟整树无 JIT 编译不值。
+
+**另一条要写进检查脚本的理由**（它自己踩到）：无 JIT 的整树构建一开始用默认 `Debug` 配置，出现 `undefined reference to 'jitDebugTraceWrapper'`（314.3 s）——那是 **Debug 配置的链接**、不是无 JIT 的编译错 ⇒ 脚本固定 `--config Release`，与闸门构建同配置。
+
+**收尾**：检查器的两处改动（`internal/tools/camel-remote.ps1` 的 `$checkers` 行 + `scripts/check-nojit-compile.mjs`）随 `lane/nojit-compile` 落地（闸 39<40，已放行建枝）。
+
+## 2026-11-30T17:30+08:00 建枝交回：`lane/nojit-compile@931807f2c4`
+
+（原事项 `nojit-build-jitrefusal`：无 JIT 构建编不过：JitRefusal 只在 JIT 块内定义，回退重载仍引用它）
+
+从 `9049179dd7` 起，**一笔**，`git show --stat`：
+
+```
+931807f2c4 checker: the no-JIT configuration is compiled by a named-only check
+ internal/tools/camel-remote.ps1 |  11 +++-
+ scripts/check-nojit-compile.mjs | 116 ++++++++++++++++++++++++++++++++++++++++
+ 2 files changed, 126 insertions(+), 1 deletion(-)
+```
+
+提交正文写全了七条（都经我核准）：① `namedOnly = $true`、不进 `-Check all`（与 `plan-debt`、`e9-full` 同形）；② `test/tools/run-tests.mjs` 与 `scripts/hooks/pre-push` **零引用**（正文点名这两个文件）；③ **固定 `--config Release`**，并把理由写进去——不带它时构建的是默认 `Debug`，在 `Debug/libcamel.so` 上 `undefined reference to 'jitDebugTraceWrapper'`（314.3 s，**Debug 配置的链接问题、不是无 JIT 的编译错**），固定 Release 才与闸门同配置；④ 独立 `build-nojit/`、只到编译、成功即删（不 `collect`、不 install）；⑤ **不读不写 `.camel-opts.json`**——用 `getCmakeOptionFlags()` 取仓库自己的 `-D` 列表在内存里改 `ENABLE_FASTVM_JIT=OFF`；⑥ 本尖读数 configure 3.3 s + 编译 606.5 s、`exit 0`、打印 `named-only check, not part of -Check all`；⑦ **红绿两格取自不同尖**如实写明。
+
+换枝做法（守"不 stash"）：两处先复制到 `D:\Temp\nojit-keep\` → `git checkout -- internal/tools/camel-remote.ps1` → `checkout -B lane/nojit-compile origin/integration` → 复制回来。**未用 `--no-verify`**（钩子只打印两行无害提示）。
+
+**队列位置**：小车之后第一辆（1 笔、`merge-tree` 应干净、装上再跑一遍等于重复编译 10 分钟 ⇒ 只核编过、不核它自己）；装完由车道抽一次"表行能查到、`namedOnly` 认出来、`plan-debt`/`e9-full` 不受影响"的原文。
+
+## 2026-11-30T17:45+08:00 读数：runner 新版给 `[PHASES]`，但宿主上的 `camel-run` 准入仍是旧的（install 待合并位出手）
+
+（原事项 `test-throughput`：测试吞吐：减少开跑前的等待）
+
+同计划（`test/plans/feat/modules/tiles.plan.toml`）、同机、`-Tier fast`、`jobs 16`：
+- 合并前 `5795fcc3fd` 14:46（旧 runner）：`[TOKEN] pool /tmp/camel-tokens peak=24, cases with a token 79, queued 79, tokenWaitSeconds=209.4`，`[SUMMARY] 85/79/0/6`，`wall 210.9 s`，**无 `[PHASES]` 行**。
+- 合并后 `e336f19ff9` 14:55：`[PHASES] pre-spawn 58.1 s over 79 (scratch 0.0 s, token take 56.6 s over 79, of it on the pool 3.3 s, prep 1.2 s, spawn 0.4 s), validation 0.0 s over 21, probes 10.8 s over 7, serial 0 tests locking 0`；`[TOKEN] queued 4, tokenWaitSeconds=3.3`；`[SUMMARY] 85/79/0/6`；`wall 4.7 s`。
+**两条必须并列说明**：① 这一对不是同一套字节——runner 已是新版，而宿主上的 `camel-run` 准入还是 `cbfd59097`（10:18 `Merge dm/token-funnel into integration`），`git merge-base --is-ancestor 13625a1cf9 cbfd59097` = rc 1；② 案例侧取令牌走 `internal/tools/host-case.sh:41` 的 `host-tokens.sh`，**已是合并后的新 taker**，所以"取令牌"那一项是新的；③ `queued 79→4` 里有相当部分是宿主负载差，不能当 install 的收益。
+**install 是合并位的活**（`internal/collab/merge-seat.md` §6：推了构建机要读的工具，推的那一刻从干净检出跑 `bash internal/tools/host/camel-run.sh install`，再 `status`/`self-test`）。这次合 `dm/test-throughput` 的是决策者本机合并位，而 `camel-remote.ps1` 没有跑任意宿主命令的开关、杂项车道没有宿主 shell ⇒ 已报决策者；待 `installed <sha> …` 与 `selftest` 落地后，同树同计划 `jobs 16` 再跑一次取两行，才作"装前/装后"对照。
+
+## 2026-11-30T18:05+08:00 读数：两枝定稿（铁律 31 自查过）
+
+（原事项 `merge-throughput`：合并吞吐：已换底的车成批进车、构建机 fetch 故障）
+
+`lane/case-threads@89a6a1302f` **三笔**（`b3c500749f` 外部池宽度=持有令牌数、`a2cb06c1dd` 三个计划声明 `cores`、`89a6a1302f` 注释清理）；自有文件只有 `test/tools/run-tests.mjs` + `test/plans/feat/para/core.plan.toml` + `test/plans/feat/modules/json_value.plan.toml`。对 `3353f7585b` 报 126 changed files 是"尖上已有文档批、而枝基底更老"的**单侧缺失**，`merge-base..HEAD` 只有那 3 个文件。D-1130-241 的证据（枝上提交原文）：`mm.blocks :: dlpack_complex_numpy` **1040 ms CPU vs 209 ms wall（4.97×）而只持一个令牌**、`python_binding.boundary` **4.24×**、`grad_function_values.reference` **4.17×**、**8 条超 2×**；修法是运行器把 `OMP/MKL/OPENBLAS_NUM_THREADS` 设成令牌数、且**只对非 `camel` 的工具设**（对全部工具设会让 `pools.cli_*` 四条红）；修后超 2× 从 8 → **0**、最高 4.97 → **1.90**，`[SLOT] slots held 15.95/16, concurrency 1.42`，`[SPLIT] build 15.0 s / test 315.3 s`（换前 615.9 s）。
+
+`lane/docs-examples-self-contained@91ef3a9fe4` **九笔**（9 条不同文档主线，非中间态，保留）。
+
+## 2026-11-30T18:15+08:00 协调者：0.2.49 发布的第二处构建阻断（同类第二次）
+
+（原事项 `nojit-build-jitrefusal`：无 JIT 构建编不过：JitRefusal 只在 JIT 块内定义，回退重载仍引用它）
+
+`0.2.49` 的发布闸门在 macOS 腿与两个 arm64 wheel 上编不动：`fastvm.h` 把 `JitRefusal` 声明在 `#if ENABLE_FASTVM_JIT` 里，而这个宏是 **x86-64 专属**（`cmake/Options.cmake` 在 Apple Silicon 与 arm64 Linux 上关掉），接口里的 stub 却在无 JIT 分支收一个 `JitRefusal *`。修法：无条件声明，理由写在声明处（`9ea375b2bc fvm: the refusal type exists in a build without the JIT`，已随 tag 与 develop/integration 落地）。
+
+**这是同类问题的第二次**（昨天是 `JitMode::Off`）。根因不是某一次疏忽，而是**量具覆盖面**：集成闸门跑在 x64 构建机上，`ENABLE_FASTVM_JIT` 恒开的那条支路永远绿；**非 x64 分支只有四平台发布闸门会编到**。已作为元层问题报决策者（§18/§17：不自行往定时流程加量具）。
+
+另一处阻断与本题无关，记在同一页 `internal/reports/2026-11-30-release-0-2-49.cn.md`：`benchmarks/rq1/matrix/phases.mjs` 与 `reference.py` 缺版权头，`scripts/headers.mjs --check` 在第一格就红。
+
+## 2026-11-30T18:50+08:00 决定：`C-1130-249`（`fetch-ort` 无超时）关门，形状照决策者 `D-1130-249`
+
+（原事项 `ort-bundle`：固定版本的 ONNX Runtime 下载与打包）
+
+`dm/ort-bundle@d0a49ac955` 已改好（等他的合并位下一车进尖）：
+1. **每次下载限时 5 分钟、最多 3 次、间隔递增**；
+2. **全失败就报 URL 并退出**，不退回任何没核过哈希的文件；
+3. 新增 **`npm run fetch-ort -- --archive <文件>`**——把别处下好的包交给它，照钉住的 SHA-256 核对后解出（今天"别的树里有产物"那种情形就走这条）。
+
+**主人归位**：`scripts/fetch-ort.mjs`、`ort-release.json`、`ort-release.mjs` 的源头是 `dm/ort-bundle` 这一份；`lane/ort-capabilities-truth` 里搬进去的那份副本（`f9a12b9d33`：`fetch-ort.mjs`/`ort-release.*`/`package.json` 的 `fetch-ort` 行/`collect-out.js` 取源）**整笔去掉**，该枝只留 `7118039e23`（探针 + 两问检查 + 表按 1.30.0 重生成），等 `dm/ort-bundle` 进尖后换底。
+
+## 2026-11-30T19:25+08:00 决策者：第一步已合入，第二步换底中
+
+（原事项 `test-throughput`：测试吞吐：减少开跑前的等待）
+
+`dm/test-throughput` 已合入（13625a1cf9）。`dm/test-throughput-2`（令牌租约与自动扩缩）在换底、去掉只改生成物的提交，交回后进我的合并位。
+
+## 2026-11-30T19:25+08:00 决策者：已合入
+
+（原事项 `promote-tools`：晋级工具：缺席三分类、--changed 默认基、红表加类别列）
+
+缺席三分类（`dm/promote-absent`，9aa0e00ab8）与晋级起车自检（`dm/promote-same-tools`，240bbda13b）都已合入并进 develop；晋级 102 的缺席读数按三类报出，103 起车前自检通过。
+
+## 2026-11-30T19:25+08:00 决策者：已合入
+
+（原事项 `test-kinds`：测试四类整理：功能、回归、性能、压力）
+
+`dm/test-kinds` 合进 integration（ca4374fcbb），随晋级 103 进 develop。四种测试与"压力测试只在点名时跑"已写进铁律 23。
+
+## 2026-11-30T19:25+08:00 决策者：已合入
+
+（原事项 `ort-bundle`：固定版本的 ONNX Runtime 下载与打包）
+
+`dm/ort-bundle` 随工具车合进 integration（a171b6749f），已晋级到 develop。判据：`npm run fetch-ort` 取固定版本并核哈希，collect-out 打进产物，合并读数无新红。
+
+## 2026-11-30T19:27+08:00 协调者：阶段
+
+（原事项 `case-threads`：按令牌设线程数（构建机超订））
+
+→ **完成**。分支已全部合入 integration（现算在尖上），读数在当日合并批与晋级里。
+
+## 2026-11-30T19:55+08:00 决策者：合并
+
+元层：合并位与测试的吞吐，事项层与插件，过程痕迹的清理，测试断言不许空过。
+
+由 `merge-throughput`、`test-throughput`、`case-threads`、`work-items`、`traces-tools`、`traces-prose`、`vacuous-verdict`、`local-seat`、`promote-tools`、`test-kinds`、`ort-bundle`、`nojit-build-jitrefusal` 合成，下面是它们原来的记录，按时间排。
