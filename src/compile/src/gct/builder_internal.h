@@ -244,13 +244,18 @@ inline void registerGctSemantic(
         return;
     }
     std::vector<camel::source::SemanticPart> parts;
-    if (const auto *bundle = astSemantic(context, ast)) {
-        parts = bundle->parts;
+    const auto *bundle = astSemantic(context, ast);
+    parts.reserve((bundle != nullptr ? bundle->parts.size() : 0) + extraParts.size());
+    if (bundle != nullptr) {
+        parts.assign(bundle->parts.begin(), bundle->parts.end());
         if (mergedInputs.empty()) {
             mergedInputs = bundle->mergedInputs;
         }
     }
-    parts.insert(parts.end(), extraParts.begin(), extraParts.end());
+    parts.insert(
+        parts.end(),
+        std::make_move_iterator(extraParts.begin()),
+        std::make_move_iterator(extraParts.end()));
     if (mergedInputs.empty()) {
         mergedInputs = collectChildOrigins(node);
     }

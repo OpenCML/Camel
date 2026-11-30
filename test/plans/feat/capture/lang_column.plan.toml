@@ -1,0 +1,40 @@
+id = "feat.capture.lang_column"
+order = 350
+tier = "fast"
+
+# The capture table's language column: the ports under `benchmarks/rq3/capture/lang/` are programs
+# from public code whose loops run as long as the run says, and this entry reads their outputs on
+# every back end the build host has. A sample is read when the back ends that execute it agree byte
+# for byte; `std::cpp` prints a translation, so it is compared as the translation it is and never
+# fills an executed column. Times are not read here: the build host decides whether the columns
+# agree, and a loaded host says nothing about the program.
+
+[[tests]]
+name = "lang_column.reads"
+desc = "Each port of the capture table's language column runs on std::fvm and std::jit, and the two outputs agree as bytes; the script also prints what std::cpp translated."
+kind = "behavior"
+tool = "node"
+case = "../../../../benchmarks/rq3/capture/lang_column.mjs"
+args = ["${case}", "--camel", "${camel}"]
+expect_exit = 0
+expect_stdout_contains = ["CAPTURE 2 sample(s), 2 with a reading, 2 agreeing"]
+timeout_ms = 600000
+
+[[tests]]
+name = "odeint_adaptive.fvm"
+desc = "The adaptive step-size loop reaches its end time in 10 rounds and prints the value it reached."
+kind = "behavior"
+case = "../../../../benchmarks/rq3/capture/lang/odeint_adaptive.cml"
+args = ["${case}", "std::fvm"]
+expect_exit = 0
+expect_stdout_exact = "4000\n10\n786\n"
+timeout_ms = 60000
+[[tests]]
+name = "reinforce_episode.fvm"
+desc = "The episode loop runs as long as the episode does: the rounds it took, the reward it collected, and the returns summed from the end."
+kind = "behavior"
+case = "../../../../benchmarks/rq3/capture/lang/reinforce_episode.cml"
+args = ["${case}", "std::fvm"]
+expect_exit = 0
+expect_stdout_exact = "120\n40\n9506\n"
+timeout_ms = 60000

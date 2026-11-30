@@ -1,0 +1,13 @@
+// Design `docs/design/graph-editing/README.cn.md` section 2, example 2 with the one thing the
+// page says gives the block its type taken away: no `let` type, no return type, no argument
+// position. The page says that without an expected type the block's value is `f`'s own type, and
+// this probe pins it: `int` cannot hold what the block gives, and the diagnostic names the type
+// it got -- `((x: float) => float)!`, with no `uses` clause, because the head wrote none.
+func no_expected(f: (x: float) => float) => int {
+    let g = edit d = f {
+        let out = exit(d)
+        let w = inline(out, func (y: float) sync { y }, out)
+        replace(out, w)
+    }
+    return g
+}

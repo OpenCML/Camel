@@ -17,7 +17,7 @@ func main() spelling sync {
     let a = inputs(mul)[0]
     let seven = add_constant(d, 7)
     replace(a, seven)
-    println(match commit::<() => int>(d) {
+    println(match commit::<() => int, () => int>(d) {
         case error e => `commit refused: ${e.kind}`
         case v => 'commit ok'
     })

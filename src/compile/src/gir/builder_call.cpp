@@ -92,6 +92,33 @@ Builder::CallResolutionInputs Builder::takeCallResolutionInputs(
     CallResolutionInputs inputs;
     inputs.statics       = callStaticsFor(withInputs, normInputs);
     inputs.explicitTypes = takeExplicitTypesOf(target);
+    if (blockCommitTargets_.contains(target)) {
+        // The call an edit block's lowering makes to hand its draft over (the construction mark,
+        // not a name). Its declaration is the block's, not the callee's: `F` is the function the
+        // draft was opened on -- read off the argument's own `Draft<F>`, which is what `open(f)`
+        // answered
+        // -- and `G` is the type the block states, or `F` when it states none (design
+        // `graph-editing` 2: without an expectation the declaration is the original function's
+        // type). Both are written here, in the layer that lowers the block: the type checker knows
+        // no operator by name and has no default to fill.
+        blockCommitTargets_.erase(target);
+        const camel::core::type::Type *draftType = nullptr;
+        for (const Argument &input : normInputs) {
+            if (input.left || input.node == nullptr) {
+                continue;
+            }
+            draftType = nodeTypeOf(input.node);
+            break;
+        }
+        const auto *draft = dynamic_cast<const camel::core::type::OtherType *>(draftType);
+        if (draft != nullptr && draft->typeArguments() && draft->paramCount() >= 1) {
+            camel::core::type::Type *opened = draft->paramsSpan()[0];
+            inputs.explicitTypes.insert(inputs.explicitTypes.begin(), opened);
+            if (inputs.explicitTypes.size() < 2) {
+                inputs.explicitTypes.push_back(opened);
+            }
+        }
+    }
     return inputs;
 }
 
@@ -1091,15 +1118,44 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
         }
         return entered;
     };
+    // The argument types a candidate is read against: a headed block's own value states the type
+    // its position writes (design `docs/design/graph-editing/README.cn.md` 2, 15.1), so this
+    // argument is read as its parameter's own type -- a declaration, not a value entering the
+    // type. Only the block's mark says so: every other argument is the type it was written
+    // with, compared exactly as before, and the value is not converted (the call builder states
+    // the type on the node once a candidate is chosen).
+    const auto declaredArgumentTypes =
+        [&](FunctionType *funcType, std::vector<Argument> &inputs, type_vec_t types, bool with) {
+            const size_t count = with ? funcType->withTypesCount() : funcType->normTypesCount();
+            for (size_t i = 0; i < types.size() && i < count && i < inputs.size(); ++i) {
+                if (inputs[i].expr != nullptr &&
+                    GCT::Tree::of(inputs[i].expr)->isBlockValue(inputs[i].expr)) {
+                    types[i] = with ? funcType->withTypeAt(i) : funcType->normTypeAt(i);
+                }
+            }
+            return types;
+        };
     const auto accepts = [&](FunctionType *funcType, bool entering) {
         StaticFuncTypeResolver resolver(funcType);
         if (!entering) {
-            return resolver.resolve(withInputTypes, normInputTypes).has_value();
+            return resolver
+                .resolve(
+                    declaredArgumentTypes(funcType, withInputs, withInputTypes, true),
+                    declaredArgumentTypes(funcType, normInputs, normInputTypes, false))
+                .has_value();
         }
         return resolver
             .resolve(
-                enteringTypes(funcType, withInputs, withInputTypes, true),
-                enteringTypes(funcType, normInputs, normInputTypes, false))
+                declaredArgumentTypes(
+                    funcType,
+                    withInputs,
+                    enteringTypes(funcType, withInputs, withInputTypes, true),
+                    true),
+                declaredArgumentTypes(
+                    funcType,
+                    normInputs,
+                    enteringTypes(funcType, normInputs, normInputTypes, false),
+                    false))
             .has_value();
     };
     // The node a call links for one argument. An argument that reads a variable is linked from
@@ -1207,6 +1263,20 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
             for (size_t i = 0; i < inputs.size() && i < count; ++i) {
                 Type *param      = with ? funcType->withTypeAt(i) : funcType->normTypeAt(i);
                 const bool isVar = with ? funcType->withIsVarAt(i) : funcType->normIsVarAt(i);
+                // A headed block's own value states the type its position writes (design
+                // `docs/design/graph-editing/README.cn.md` 2, 15.1): the block is where the
+                // declaration is written, and the commit is what keeps it. So the type is declared
+                // on that node and this one conversion is skipped -- the value is not converted
+                // into the type, and no other argument is matched any differently. The only thing
+                // this branch reads is the block's own mark: a value that is not a headed block's
+                // value never takes it, whatever its type.
+                if (param != nullptr && param != types[i] &&
+                    GCT::Tree::of(inputs[i].expr)->isBlockValue(inputs[i].expr)) {
+                    node_handle_t &declared = linkedNode(inputs[i]);
+                    setNodeType(declared, param);
+                    types[i] = param;
+                    continue;
+                }
                 if (isVar || param == nullptr || containsTypeVar(param) ||
                     (param->assignableFrom(types[i]) && !isRankZeroEdge(param, types[i]))) {
                     continue;

@@ -1017,6 +1017,19 @@ std::any Builder::resolveDRefNode(const GCT::node_ptr_t &gct) {
         const oper_group_ptr_t group = internalOperatorGroup(*oper);
         node_handle_t drefNode{currGraph_->addDrefNode(
             std::variant<graph_vec_ptr_t, oper_group_ptr_t, graph_ptr_t>{group})};
+        if (tree_->isBlockCommit(gct)) {
+            // The construction, not the name: this call is the commit an edit block's lowering
+            // makes, and the call's resolution gives it the two type arguments it means (the
+            // function the draft was opened on, and the type the block states).
+            blockCommitTargets_.insert(drefNode);
+        }
+        if (const auto *typeArgs = tree_->typeArgsOf(gct);
+            typeArgs != nullptr && !typeArgs->empty()) {
+            // The compiler stated the type arguments of the call this DREF is the callee of
+            // (`commit::<F, G>` a block's lowering writes): they are handed to the resolver the way
+            // a program's written `f::<T>` is, and nothing else about this path knows a name.
+            explicitOperatorTypes_[drefNode] = *typeArgs;
+        }
         registerNodeOrigin(context_, drefNode, gct, "gir.dref");
         if (recorder_) {
             std::vector<std::string> signatures;

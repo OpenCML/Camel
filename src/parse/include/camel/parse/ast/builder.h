@@ -53,8 +53,11 @@ class Builder {
             }
         }
         if (sourceContext_) {
-            // One span and one origin per AST node, a few more for the anchors of names.
-            sourceContext_->reserveOrigins(tree.nodeCount() + tree.nodeCount() / 2);
+            // One span and one origin per AST node, a few more for the anchors of names; the
+            // construction tree built from it makes about as many origins again.
+            sourceContext_->reserveOrigins(
+                tree.nodeCount() + tree.nodeCount() / 2,
+                tree.nodeCount() * 2);
         }
         root_ = nullptr;
         namespaceStack_.clear();

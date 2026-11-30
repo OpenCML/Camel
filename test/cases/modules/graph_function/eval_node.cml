@@ -42,7 +42,7 @@ func foldAndRun(which: int) => int spelling sync {
     println(`[eval] which=${which} op=${opText(n)} operands=${len(inputs(n))}`)
     let folded = eval(n) ?? n
     replace(exitOf(d), folded)
-    let edited = commit::<() => int>(d) !! subject
+    let edited = commit::<() => int, () => int>(d) !! subject
     println(`[run] the edited function: ${edited()}`)
     return 0
 }

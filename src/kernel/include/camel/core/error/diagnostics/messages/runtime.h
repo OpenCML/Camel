@@ -37,6 +37,8 @@ enum class RuntimeDiag : uint32_t {
     PassEffectContainment     = 0x0001AF,
     PassEffectBeyondType      = 0x0001B0,
     PassEffectOrder           = 0x0001B1,
+    DeclaredSignatureMismatch = 0x0001CA,
+    DeclaredEffectExceeded    = 0x0001CB,
     MacroEvaluationFailed     = 0x00000E,
     EntryArgumentMissing      = 0x000010,
     EntryArgumentInvalid      = 0x000011,

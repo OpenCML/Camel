@@ -331,7 +331,7 @@
         {
             "comment": "The core value/type headers and the runtime headers. The array type's dimensions live here, so its self-test runs too. The ledger's `files`/`references` count is partly a header count (`kernel/include/camel/runtime/draft.h`, `draft_session.h`, ...), so this rule names the ledger plan for the same reason the core one does. `kernel/include/camel/runtime/node_ref.h` is where a handle's identity is written down -- the address and the epoch -- so the witness of it runs here too.",
             "paths": ["src/kernel/include/camel/core/", "src/kernel/include/camel/runtime/"],
-            "plans": ["smoke", "feat/linear", "feat/consistency", "feat/mm", "feat/compile/type_array.plan.toml", "feat/runtime/graph_draft_ledger.plan.toml", "feat/runtime/draft_node_owner.plan.toml", "feat/runtime/edit_record.plan.toml", "feat/runtime/block_scheduler.plan.toml"]
+            "plans": ["smoke", "feat/linear", "feat/consistency", "feat/mm", "feat/compile/type_array.plan.toml", "feat/runtime/graph_draft_ledger.plan.toml", "feat/runtime/draft_node_owner.plan.toml", "feat/runtime/edit_record.plan.toml", "feat/runtime/block_scheduler.plan.toml", "feat/runtime/block_identity.plan.toml"]
         },
         {
             "comment": "The executor and entry-argument headers.",
@@ -406,7 +406,7 @@
         {
             "comment": "Values, types, the collector and the runtime shell. The array type's dimensions live here, so its self-test runs too. The direct-connection ledger of graph-store step 2 b is checked here as well: its three numbers count the references to `GraphDraft`, and `src/runtime/` is where both the storage and the transaction live, so this is the directory a commit can add a direct connection from. The plan is fast and cheap (one `git grep` pass), so it rides along rather than waiting for its own gate. The witness of a node handle's identity rides along for the same reason: the epoch a handle names its draft by is minted in `src/runtime/draft.cpp`.",
             "paths": ["src/kernel/core/", "src/kernel/runtime/"],
-            "plans": ["smoke", "feat/linear", "feat/consistency", "feat/mm", "feat/compile/type_array.plan.toml", "feat/runtime/graph_draft_ledger.plan.toml", "feat/runtime/draft_node_owner.plan.toml", "feat/runtime/draft_erase_unread.plan.toml", "feat/runtime/edit_record.plan.toml"]
+            "plans": ["smoke", "feat/linear", "feat/consistency", "feat/mm", "feat/compile/type_array.plan.toml", "feat/runtime/graph_draft_ledger.plan.toml", "feat/runtime/draft_node_owner.plan.toml", "feat/runtime/draft_erase_unread.plan.toml", "feat/runtime/edit_record.plan.toml", "feat/runtime/block_identity.plan.toml"]
         },
         {
             "comment": "Execution, entry arguments and the standalone bridge.",
@@ -783,6 +783,11 @@
             "comment": "The compiler benchmark's smoke test (benchmarks/compile/bench.py) is feat/tools/compile_bench: a change to its case must select the plan that runs it. The rest of benchmarks/ stays the manual perf layer, as the rule-less allowlist says.",
             "paths": ["benchmarks/compile/"],
             "plans": ["feat/tools/compile_bench.plan.toml"]
+        },
+        {
+            "comment": "A change to a readings script or its data (benchmarks/ and its subdirectories) selects the smoke plan: the scripts time programs the smoke plan pins, and a branch that only edits them must be read at some plan, or `-AsMerge` has no selection and no .lane. Timing stays the manual perf layer. The compiler benchmark and the paper's programs keep their own rules above.",
+            "paths": ["benchmarks/"],
+            "plans": ["feat/benchmarks/smoke.plan.toml"]
         },
         {
             "comment": "The progen finding cases are the seed corpus of progen_simplify (fast) and capacity (fast), not of the progen plan itself: the directory-rule exception above keeps them from naming progen, and these are the plans that read them. capacity runs only `const_graph_capacity.cml` in that corpus, so it is named by ownership (`ownCases`) rather than by the whole directory.",

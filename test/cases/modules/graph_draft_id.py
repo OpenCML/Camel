@@ -71,7 +71,7 @@ func main() => int sync {
     let p = main
     let d = open(p)
     let added = add_constant(d, 7)
-    let published = commit::<() => int>(d)
+    let published = commit::<() => int, () => int>(d)
     return match published {
         case error e => sync { println('refused ', e.kind); return 1 }
         case q => report(q)

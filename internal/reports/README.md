@@ -5,10 +5,14 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：404 页（`<日期>-<主题>.cn.md`）
+## 索引：422 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
+| 2026-12-01 | [`2026-12-01-h2-row-reading.cn`](2026-12-01-h2-row-reading.cn.md) — RQ2 的 H2 行：四段墙与 `#jit` 的第一次调用（20261201 窗口） |
+| 2026-12-01 | [`2026-12-01-paper-numbers-audit.cn`](2026-12-01-paper-numbers-audit.cn.md) — 论文要引的数字：四列核对（只读审计） |
+| 2026-12-01 | [`2026-12-01-ssa-corpus-shapes.cn`](2026-12-01-ssa-corpus-shapes.cn.md) — 全语料 `--lowering ssa` 形状计数表 |
+| 2026-12-01 | [`2026-12-01-unmerged-lane-map.cn`](2026-12-01-unmerged-lane-map.cn.md) — `lane/` 下未合枝：能不能进批二 |
 | 2026-11-30 | [`2026-11-30-0400-report.cn`](2026-11-30-0400-report.cn.md) — 04:00 报点（11-30） |
 | 2026-11-30 | [`2026-11-30-0600-report.cn`](2026-11-30-0600-report.cn.md) — 06:00 报点：截至 `develop 887ea7f867` |
 | 2026-11-30 | [`2026-11-30-08h-report.cn`](2026-11-30-08h-report.cn.md) — 今夜合车台账（2026-11-30 08:00 报点用） |
@@ -17,10 +21,12 @@
 | 2026-11-30 | [`2026-11-30-12h-table-three-columns.cn`](2026-11-30-12h-table-three-columns.cn.md) — 12:00 那张表逐项三列（`D-1130-190`） |
 | 2026-11-30 | [`2026-11-30-a-record-is-not-refreshed-under-several-writings.cn`](2026-11-30-a-record-is-not-refreshed-under-several-writings.cn.md) — 多写法状态下的记录不刷新 |
 | 2026-11-30 | [`2026-11-30-an-added-parameter-changes-a-type-and-nothing-reselects-its-overload.cn`](2026-11-30-an-added-parameter-changes-a-type-and-nothing-reselects-its-overload.cn.md) — `add_param` 加的那个参数跑起来了，记录里却还是加之前那条重载 |
+| 2026-11-30 | [`2026-11-30-assert-then-dereference-candidates.cn`](2026-11-30-assert-then-dereference-candidates.cn.md) — `ASSERT` 之后解引用：筛到哪一步、留下哪些站 |
 | 2026-11-30 | [`2026-11-30-ast-record-gate-base.cn`](2026-11-30-ast-record-gate-base.cn.md) — 新用例咬得住真改动，闸上却没人给它基：`--changed` 两读 |
 | 2026-11-30 | [`2026-11-30-ast-record-two-roads.cn`](2026-11-30-ast-record-two-roads.cn.md) — 同一个缺口，两条车道各补了一次：`ast_hashes.txt` 的 11 行撞车 |
 | 2026-11-30 | [`2026-11-30-bench-timed.cn`](2026-11-30-bench-timed.cn.md) — 基准的跨度改由 `time::timed` 计：可比的是非数字部分 |
 | 2026-11-30 | [`2026-11-30-block-effect-not-in-the-block-type.cn`](2026-11-30-block-effect-not-in-the-block-type.cn.md) — 2026-11-30 块的值类型不带效果位：`sec2_log` 的真因（`D-1130-049` 的 ①） |
+| 2026-11-30 | [`2026-11-30-block-type-from-expected.cn`](2026-11-30-block-type-from-expected.cn.md) — `edit` 块的值类型为什么还是 `f` 的类型：编译器没有「期望类型向下传」这条机制 |
 | 2026-11-30 | [`2026-11-30-board-archive.cn`](2026-11-30-board-archive.cn.md) — 板上已完成卡归档（2026-11-30 04:2x） |
 | 2026-11-30 | [`2026-11-30-branch-clearance-and-gate-readings.cn`](2026-11-30-branch-clearance-and-gate-readings.cn.md) — 分支清账与闸门读数（2026-11-30 11:10） |
 | 2026-11-30 | [`2026-11-30-c7-and-run-readings.cn`](2026-11-30-c7-and-run-readings.cn.md) — C7 与 `std::run`：2026-11-30 的读数 |
@@ -29,7 +35,9 @@
 | 2026-11-30 | [`2026-11-30-compare-to-backends-audit.cn`](2026-11-30-compare-to-backends-audit.cn.md) — `compare_to` 与后端的审计（2026-11-30） |
 | 2026-11-30 | [`2026-11-30-daily-all-6ce0f65dc2.cn`](2026-11-30-daily-all-6ce0f65dc2.cn.md) — 全层读数，`tier=all`，尖 `6ce0f65dc2` |
 | 2026-11-30 | [`2026-11-30-daily-all-887ea7f867.cn`](2026-11-30-daily-all-887ea7f867.cn.md) — 全层读数（11-30 第二份，尖 `887ea7f867`） |
+| 2026-11-30 | [`2026-11-30-does-the-residual-growth-need-a-second-table.cn`](2026-11-30-does-the-residual-growth-need-a-second-table.cn.md) — 残余的每版编译成本：判断、代价，与已定的下一步 |
 | 2026-11-30 | [`2026-11-30-e3-the-opt-corpus-two-units.cn`](2026-11-30-e3-the-opt-corpus-two-units.cn.md) — E3 逐函数一致比例（`test/cases/opt` 全量）：两套单位、六个根因桶，和一个做不完的差（2026-11-30） |
+| 2026-11-30 | [`2026-11-30-e8-and-p1-remeasurement-skeleton.cn`](2026-11-30-e8-and-p1-remeasurement-skeleton.cn.md) — E8 与 P1 的复量表骨架：修前/修后各一列，等修完再填 |
 | 2026-11-30 | [`2026-11-30-editview-sec2-log-is-an-unimplemented-capability.cn`](2026-11-30-editview-sec2-log-is-an-unimplemented-capability.cn.md) — `probe.editview/editview.sec2_log` 是一条"页先写了、代码还没做"的红 |
 | 2026-11-30 | [`2026-11-30-exit-a-graph-that-yields-nothing.cn`](2026-11-30-exit-a-graph-that-yields-nothing.cn.md) — `exit` 收成 `Node`：void 图是有出口节点的，要按声明判 |
 | 2026-11-30 | [`2026-11-30-export-exit-code.cn`](2026-11-30-export-exit-code.cn.md) — 导出的退出码与产物：三类读数的分界 |
@@ -39,6 +47,8 @@
 | 2026-11-30 | [`2026-11-30-four-behaviour-reds-at-887ea7f867.cn`](2026-11-30-four-behaviour-reds-at-887ea7f867.cn.md) — 2026-11-30 四条行为红在 `887ea7f867` 上的重测：三条还在、一条已随 a7 消失 |
 | 2026-11-30 | [`2026-11-30-function-value-text.cn`](2026-11-30-function-value-text.cn.md) — 函数值在文本那一侧：`std::jgir` 的结构字段，和打印器的可读拒绝 |
 | 2026-11-30 | [`2026-11-30-gap3-two-premises.cn`](2026-11-30-gap3-two-premises.cn.md) — 格 3 的两处前提：一处已经在，一处已经不存在 |
+| 2026-11-30 | [`2026-11-30-gpu-plans-exceptions-readings.cn`](2026-11-30-gpu-plans-exceptions-readings.cn.md) — gpu 计划例外表的出处：每条记录写下时的读数 |
+| 2026-11-30 | [`2026-11-30-inline-variadic-args.cn`](2026-11-30-inline-variadic-args.cn.md) — `inline(at, fn, args…)`：引擎不用动，代价要量 |
 | 2026-11-30 | [`2026-11-30-library-autodiff-coverage.cn`](2026-11-30-library-autodiff-coverage.cn.md) — 库里的求导能不能顶替引擎的 `with_grad`/`grad`：覆盖读数（2026-11-29 实测） |
 | 2026-11-30 | [`2026-11-30-load-class-what-the-classifier-can-and-cannot-see.cn`](2026-11-30-load-class-what-the-classifier-can-and-cannot-see.cn.md) — `load_class` 的检查器看得见什么、看不见什么 |
 | 2026-11-30 | [`2026-11-30-mrf-three-reds-one-commit.cn`](2026-11-30-mrf-three-reds-one-commit.cn.md) — 三条红、一笔提交：`2fd6f00a6a` 的三处落点 |
@@ -46,15 +56,19 @@
 | 2026-11-30 | [`2026-11-30-onnx-capability-table.cn`](2026-11-30-onnx-capability-table.cn.md) — ONNX 导出的能力现状（读数表） |
 | 2026-11-30 | [`2026-11-30-oper-edge-records-two-cuts.cn`](2026-11-30-oper-edge-records-two-cuts.cn.md) — 算子边记录：61 → 5，最后 5 条的两刀与判词 |
 | 2026-11-30 | [`2026-11-30-opt-cse-loses-pure.cn`](2026-11-30-opt-cse-loses-pure.cn.md) — `opt::cse` 把 `pure` 丢了：机制闭合不是原因闭合 |
+| 2026-11-30 | [`2026-11-30-orphan-branches.cn`](2026-11-30-orphan-branches.cn.md) — 孤儿枝归位（`D-1130-364`）：17 条按旧事项名起的枝，归到哪个流 |
 | 2026-11-30 | [`2026-11-30-profile-two-gauges.cn`](2026-11-30-profile-two-gauges.cn.md) — 两个量具：`phases` 三列与算子表六列，什么时候给同一个答案 |
 | 2026-11-30 | [`2026-11-30-promote-silent-death.cn`](2026-11-30-promote-silent-death.cn.md) — 晋级推送静默死亡：三次被读数推翻的假设，与最后那一次对照 |
 | 2026-11-30 | [`2026-11-30-refactor-audit.cn`](2026-11-30-refactor-audit.cn.md) — 重构进度核查（只读）：五条路线与六个缺口的完成标志读数，及下一步排序 |
 | 2026-11-30 | [`2026-11-30-region-containment-before-freeze.cn`](2026-11-30-region-containment-before-freeze.cn.md) — 2026-11-30 建图期没有可用的区域包含入口：`ControlRegions` 只吃冻结图 |
+| 2026-11-30 | [`2026-11-30-release-0-2-49.cn`](2026-11-30-release-0-2-49.cn.md) — 0.2.49 发布的善后记录（2026-11-30） |
+| 2026-11-30 | [`2026-11-30-rq1-camel-column.cn`](2026-11-30-rq1-camel-column.cn.md) — RQ1 矩阵的 Camel 列（初步版） |
 | 2026-11-30 | [`2026-11-30-rq1-matrix.cn`](2026-11-30-rq1-matrix.cn.md) — RQ1 矩阵（第一版）：进程内执行时间 |
 | 2026-11-30 | [`2026-11-30-runner-freeze.cn`](2026-11-30-runner-freeze.cn.md) — 测试运行器"冻结"诊断（2026-11-30） |
 | 2026-11-30 | [`2026-11-30-scheduling-pass-not-a-value.cn`](2026-11-30-scheduling-pass-not-a-value.cn.md) — 2026-11-30 第 5 步：调度遍只在流水线上用，靠的是导出面 |
 | 2026-11-30 | [`2026-11-30-six-o-clock-account.cn`](2026-11-30-six-o-clock-account.cn.md) — 06:00 的账（11-30） |
 | 2026-11-30 | [`2026-11-30-slow-layer-sweep.cn`](2026-11-30-slow-layer-sweep.cn.md) — 慢层与记录面的系统清查：快层绿的时候，慢层红着几处 |
+| 2026-11-30 | [`2026-11-30-ssa-loop-carried-reads.cn`](2026-11-30-ssa-loop-carried-reads.cn.md) — 2026-11-30 SSA `LoopCarried`：先记这一笔为什么不能单独落 |
 | 2026-11-30 | [`2026-11-30-startup-profile.cn`](2026-11-30-startup-profile.cn.md) — Camel 编译器启动耗时剖析（2026-11-29 测，develop 顶 ea778b18ec 的 Release 构建） |
 | 2026-11-30 | [`2026-11-30-std-run-in-the-paper.cn`](2026-11-30-std-run-in-the-paper.cn.md) — CC 稿这一格：`std::run` |
 | 2026-11-30 | [`2026-11-30-test-audit.cn`](2026-11-30-test-audit.cn.md) — 测试审计：快层 9,920 条怎么瘦 |
@@ -67,6 +81,7 @@
 | 2026-11-30 | [`2026-11-30-w4-take-and-run-readings.cn`](2026-11-30-w4-take-and-run-readings.cn.md) — W4 取走激活（take-and-run）· 单线程开销读数 |
 | 2026-11-30 | [`2026-11-30-w5-rq2-ablation-readings.cn`](2026-11-30-w5-rq2-ablation-readings.cn.md) — W5 读数页（页头：口径 + 缺项登记；读数在窗口里填） |
 | 2026-11-30 | [`2026-11-30-w8-saturation-vs-greedy.cn`](2026-11-30-w8-saturation-vs-greedy.cn.md) — W8：等价饱和与贪心改写的对照（对齐版） |
+| 2026-11-30 | [`2026-11-30-w9-library-table.cn`](2026-11-30-w9-library-table.cn.md) — W9：五个库一张表（代码量 / 规则条数 / 用到的通用算子 / 契约怎么检验） |
 | 2026-11-29 | [`2026-11-29-a-finished-work-overtaken-by-a-ruling.cn`](2026-11-29-a-finished-work-overtaken-by-a-ruling.cn.md) — 一件做完了却没交回的活：在落后 149 笔之后，它的前提被尖端的一条书面判词推翻了 |
 | 2026-11-29 | [`2026-11-29-a-number-where-the-content-is.cn`](2026-11-29-a-number-where-the-content-is.cn.md) — 一个数站在内容的位置上：`test/tools/` 下比较类量具的编号键普查 |
 | 2026-11-29 | [`2026-11-29-a-printer-that-wrote-one-word-too-many.cn`](2026-11-29-a-printer-that-wrote-one-word-too-many.cn.md) — 一台多写了一个词的打印机 |
@@ -136,6 +151,8 @@
 | 2026-11-29 | [`2026-11-29-slow-layer-reds-feat.cn`](2026-11-29-slow-layer-reds-feat.cn.md) — slow 层红表（feat）：788 条 slow 用例第一次被读完，57 条红 → 新尖重取 36 条红 |
 | 2026-11-29 | [`2026-11-29-slow-layer-reds.cn`](2026-11-29-slow-layer-reds.cn.md) — slow 层红表：`ff9271069d` 上今天实测的 5 条（只读记录） |
 | 2026-11-29 | [`2026-11-29-ssa-residue.cn`](2026-11-29-ssa-residue.cn.md) — SSA 残留：哪些是"按旧表示假设"的东西，哪些是活机制（只读盘点） |
+| 2026-11-29 | [`2026-11-29-ssa-seven-timeouts.cn`](2026-11-29-ssa-seven-timeouts.cn.md) — 2026-11-29 「SSA 7/7 超时」的七格重建 |
+| 2026-11-29 | [`2026-11-29-ssa-var-argument.cn`](2026-11-29-ssa-var-argument.cn.md) — 2026-11-29 SSA 切口第二类：`var` 实参（写回当返回值） |
 | 2026-11-29 | [`2026-11-29-stated-mean-exit-type.cn`](2026-11-29-stated-mean-exit-type.cn.md) — 缺陷：生成的逆图声明 `float`、交出 `float\[\]`（`stated_mean_axis_answered_by_the_engine.nvm`） |
 | 2026-11-29 | [`2026-11-29-the-cost-that-grows-by-itself.cn`](2026-11-29-the-cost-that-grows-by-itself.cn.md) — 一条自己会长大的成本：`plan_launch.probe_and_selection` 的 8 s，而不是 45 s |
 | 2026-11-29 | [`2026-11-29-the-first-complete-slow-layer-red-table.cn`](2026-11-29-the-first-complete-slow-layer-red-table.cn.md) — 第一张完整的 slow 层红表：94 个计划文件整份跑完，4047 条，34 条红 |
@@ -150,6 +167,7 @@
 | 2026-11-29 | [`2026-11-29-three-lists-two-unread-checks.cn`](2026-11-29-three-lists-two-unread-checks.cn.md) — 三个名单、两个没人读的检查：生成物的过期由谁喊 |
 | 2026-11-29 | [`2026-11-29-three-readings-that-say-there-is-no-gpu.cn`](2026-11-29-three-readings-that-say-there-is-no-gpu.cn.md) — 三个各自都会答话的读数：一台 8 卡机器怎么读成「没有 GPU」 |
 | 2026-11-29 | [`2026-11-29-two-reds-two-walls.cn`](2026-11-29-two-reds-two-walls.cn.md) — 两条红、两堵墙：`transpose_loop_escape` 的最后两条在尖上卡在哪 |
+| 2026-11-29 | [`2026-11-29-two-step-curve-and-the-hold-that-cost-57-percent.cn`](2026-11-29-two-step-curve-and-the-hold-that-cost-57-percent.cn.md) — 两级台阶，与之后没找回来的 15% |
 | 2026-11-29 | [`2026-11-29-two-unblown-holes-driven.cn`](2026-11-29-two-unblown-holes-driven.cn.md) — 两个"未爆但有洞"的空跑证明：假红生成器，与放它过去的门 |
 | 2026-11-29 | [`2026-11-29-undecided-two.cn`](2026-11-29-undecided-two.cn.md) — 两条未定性的读数：`trans.pass_dump` 与 `trans.effect_trace` |
 | 2026-11-29 | [`2026-11-29-vmap-result-is-a-run-time-function-value.cn`](2026-11-29-vmap-result-is-a-run-time-function-value.cn.md) — `vmap` 的产物是一个运行期的函数值 |
@@ -414,14 +432,16 @@
 | 2026-11-02 | [`2026-11-02-what-each-transpose-call-becomes.cn`](2026-11-02-what-each-transpose-call-becomes.cn.md) — 每一处 `transpose(f)(值…, ȳ)` 要改成什么（迁移表） |
 | 2026-10-25 | [`2026-10-25-flip-landing-checklist.cn`](2026-10-25-flip-landing-checklist.cn.md) — 翻转线落地检查清单（协调者自用，仓库外） |
 
-## 格式不合：3 页
+## 格式不合：5 页
 
 > 文件名里没有日期、或正文开头没有 `#` 标题的 `.cn.md` 页。它们照样列在这里，没有静默跳过；
 > 上面的索引与这一节合起来，恰好各点一次目录里每一个 `.cn.md` 页。
 
+- `comment-trace-cleanup.cn.md` — 文件名里没有日期
 - `p0-6-boundary-check-promises-vs-checks.cn.md` — 文件名里没有日期
 - `pending-sum-axis-rank-1.cn.md` — 文件名里没有日期
 - `red-table-final-classification.cn.md` — 文件名里没有日期
+- `sampling-by-name.cn.md` — 文件名里没有日期
 
 ## 其余页：139 页（文件名不是 `<日期>-<主题>.cn.md`）
 

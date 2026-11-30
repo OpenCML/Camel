@@ -482,15 +482,24 @@ void Builder::declareNativeOperator(const GCT::node_ptr_t &gct) {
     // claimed by the declaration that names it, and nothing else.
     if (context_->preludeModule() != nullptr && unit_->module == context_->preludeModule()) {
         bool claimed = false;
-        if (const auto builtins = context_->importModule("")) {
-            if (const auto entity = builtins->getNativeEntity(Reference(name));
-                entity.has_value() && entity->isOperGroup()) {
-                for (const auto &[ruleUri, rule] : entity->operGroup()->resolvers()) {
-                    if (rule != nullptr && uri == ruleUri) {
-                        context_->claimBuiltinSignature(rule, funcType);
-                        claimed = true;
+        auto rules   = builtinRulesByName_.find(name);
+        if (rules == builtinRulesByName_.end()) {
+            rules = builtinRulesByName_.emplace(name, decltype(rules->second){}).first;
+            if (const auto builtins = context_->importModule("")) {
+                if (const auto entity = builtins->getNativeEntity(Reference(name));
+                    entity.has_value() && entity->isOperGroup()) {
+                    for (const auto &[ruleUri, rule] : entity->operGroup()->resolvers()) {
+                        if (rule != nullptr) {
+                            rules->second[ruleUri].push_back(rule);
+                        }
                     }
                 }
+            }
+        }
+        if (const auto named = rules->second.find(uri); named != rules->second.end()) {
+            for (const auto &rule : named->second) {
+                context_->claimBuiltinSignature(rule, funcType);
+                claimed = true;
             }
         }
         // A declaration of an operator no rule of the group has yet is the rule itself: its
@@ -656,12 +665,19 @@ void Builder::declareNativeOperator(const GCT::node_ptr_t &gct) {
                               const camel::core::type::type_bindings_t &bindings) {
         // The condition belongs to the declaration that wrote it and is answered in that
         // declaration's module, wherever the pair is being checked (evaluateWhenCondition).
-        return evaluateWhenCondition(condition, signature, bindings, {}, nullptr, unit);
-    };
-    for (auto &group : unit_->nativeOperators) {
-        if (group.name != name) {
-            continue;
+        const auto key = std::make_tuple(static_cast<const void *>(condition), unit, bindings);
+        if (const auto cached = declaredWhenAnswers_.find(key);
+            cached != declaredWhenAnswers_.end()) {
+            return cached->second;
         }
+        WhenResult answer =
+            evaluateWhenCondition(condition, signature, bindings, {}, nullptr, unit);
+        declaredWhenAnswers_.emplace(key, answer);
+        return answer;
+    };
+    const auto sameName = unit_->nativeOperatorIndex.find(name);
+    if (sameName != unit_->nativeOperatorIndex.end()) {
+        auto &group = unit_->nativeOperators[sameName->second];
         for (const auto &[otherUri, other] : group.rules) {
             if (sameParameters(other->fixedSignature(), resolver->fixedSignature())) {
                 diags_->of(SemanticDiag::Redeclaration).atOrigin(gct->origin()).commit(name);
@@ -739,15 +755,13 @@ void Builder::declareNativeOperator(const GCT::node_ptr_t &gct) {
         // declaration is not an operator and is read before this point, so it never reaches here.
         nativeRuleConditions_[resolver.get()] = NativeRuleCondition{*when, unit_};
     }
-    auto found = std::find_if(
-        unit_->nativeOperators.begin(),
-        unit_->nativeOperators.end(),
-        [&](const ModuleUnit::NativeOperators &group) { return group.name == name; });
-    if (found == unit_->nativeOperators.end()) {
+    if (sameName == unit_->nativeOperatorIndex.end()) {
+        unit_->nativeOperatorIndex.emplace(name, unit_->nativeOperators.size());
         unit_->nativeOperators.push_back({name, gct->origin(), {}});
-        found = unit_->nativeOperators.end() - 1;
     }
-    found->rules.emplace_back(uri, std::move(resolver));
+    unit_->nativeOperators[unit_->nativeOperatorIndex.at(name)].rules.emplace_back(
+        uri,
+        std::move(resolver));
 }
 
 void Builder::exportNativeOperators(const GCT::node_ptr_t &exportList) {

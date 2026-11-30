@@ -258,7 +258,13 @@ class RuntimeGraphDraftSession {
     /// program's root installs it as the program of the context; with `detached` (a private
     /// rewrite, such as the working copy of autodiff) the program is left as it is and
     /// the new program is kept alive as a detached one (Context::trackDetachedRuntimeProgram).
-    const Program *commit(bool detached = false);
+    /// `declaration` is the type this commit answers the effect question against, when the caller
+    /// states one (a block answers for the type its position declares); left null the graph's own
+    /// type is the declaration. It is the one place the question is decided: no second path judges
+    /// a published body against the type it happens to carry.
+    const Program *commit(
+        bool detached = false, const camel::core::type::FunctionType *declaration = nullptr,
+        bool declarationStated = false);
     /// The program the drafts of this session would publish as they stand, encoded but not judged
     /// and not delivered: the graphs `commit` judges, before any of its checks. A pass whose edit
     /// gives a body an access its type does not name (`tiles`: a device submission writes the
@@ -309,7 +315,9 @@ class RuntimeGraphDraftSession {
     GraphTransaction &ensureDraft(GCGraph *graph);
     /// `commit` and `prepared` are the same run of the encoder, and `staged` is the one thing that
     /// tells them apart: true stops it after the encode, before the checks and the delivery.
-    const Program *runCommit(bool staged, bool detached);
+    const Program *runCommit(
+        bool staged, bool detached, const camel::core::type::FunctionType *declaration = nullptr,
+        bool declarationStated = false);
     /// Refuses a draft whose operator port names a node the draft does not have: a graph version
     /// cannot be written around a reference to nothing, and the guard that judges a pass's program
     /// promises to refuse exactly this shape. Throws, so the pipeline names the pass that made it.

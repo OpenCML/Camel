@@ -223,6 +223,14 @@ target_link_options(libcamel PRIVATE
     $<$<AND:$<CONFIG:RelWithDebInfo>,$<NOT:$<PLATFORM_ID:Windows>>>:-no-pie>
 )
 
+# A call from libcamel to a function of its own is bound when it is linked, not looked up in every
+# library at the first call: the loader's symbol lookups were a tenth of what a run of the empty
+# program executed. Only functions: the data a module reads through libcamel's symbols stays
+# interposable.
+target_link_options(libcamel PRIVATE
+    $<$<PLATFORM_ID:Linux>:LINKER:-Bsymbolic-functions>
+)
+
 camel_layout_block_definitions()
 
 camel_layout_block_includes()

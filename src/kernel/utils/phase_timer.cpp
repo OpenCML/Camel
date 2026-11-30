@@ -36,9 +36,14 @@ namespace camel::utils::phase {
 namespace detail {
 /// Whether phases are being recorded. Read on every Scope; written once, before the first.
 bool gEnabled = false;
+/// Whether a report that prints the counters has been asked for (enable()). Recording alone
+/// (enableRecording()) leaves it off.
+bool gCounting = false;
 }
 
 bool enabled() { return detail::gEnabled; }
+
+bool counting() { return detail::gCounting; }
 
 namespace {
 
@@ -200,6 +205,7 @@ void detail::end() {
 void enable(const std::string &path) {
     Recorder &r = recorder();
     r.path      = path;
+    detail::gCounting = true;
     if (detail::gEnabled) {
         return;
     }
@@ -256,7 +262,7 @@ void closeOpen() {
 }
 
 void count(std::string_view name, uint64_t value) {
-    if (!enabled()) {
+    if (!counting()) {
         return;
     }
     recorder().counters[std::string(name)] += value;
@@ -318,6 +324,7 @@ void report() {
     }
     const std::string json = toJson();
     detail::gEnabled       = false;
+    detail::gCounting      = false;
     if (r.path.empty()) {
         // Recording only (enableRecording): the reader has taken the phases already.
         return;

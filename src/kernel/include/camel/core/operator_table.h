@@ -968,15 +968,11 @@ class OperatorTable {
         // belongs to the context whose declarations wrote it (`Context::resolverOf`), and this
         // entry keeps what an operator is -- its URI, its record, its traits, its effects.
         std::unique_ptr<TypeFolder> folder;
-        /// Which parameters of the rule registered for this operator are `var` (its with
-        /// parameters, then the ordinary ones), and the rule's signature as text. Not the rule: a
-        /// rule is the context's. These three are what the agreement between the rule and the
-        /// resources declared for the operator is checked from, in either order the two arrive
-        /// (checkVarAgainstResources), and the check is the table's business -- what a call may
-        /// write is declared to the table.
-        std::vector<bool> varWith;
-        std::vector<bool> varNorm;
-        std::string ruleText;
+        /// The rule registered for this operator, held weakly: a rule is the context's, and the
+        /// table only reads it to check the agreement between the rule and the resources declared
+        /// for the operator, in either order the two arrive (checkVarAgainstResources). The check
+        /// is the table's business -- what a call may write is declared to the table.
+        std::weak_ptr<const type::FuncTypeResolver> rule;
         /// The in-place form (setInPlaceForm); kEmptySym when there is none.
         SymId inPlace = kEmptySym;
         /// What this operator is the in-place form of (setInPlaceForm, written on the form's own

@@ -47,7 +47,7 @@ func main() sync {
     let foreign = nodes(graph_of(other))
     let before = len(foreign)
     replace(t, foreign[0], inputs(foreign[0])[0])
-    let edited = commit(t) !! plus_zero
+    let edited = commit::<(x: int) => int, (x: int) => int>(t) !! plus_zero
     let after = len(nodes(graph_of(other)))
     println(`[view-node-to-replace] accepted: ${before}->${after} edited=${edited(5)}`)
 }

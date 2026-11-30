@@ -15,6 +15,6 @@ func inc(x: int) => int {
 func main() sync {
     let d = open(inc)
     // The draft is `Draft<(x: int) => int pure>`; the type written here is `(x: int) => int`.
-    let g = commit::<(x: int) => int>(d) !! inc
+    let g = commit::<(x: int) => int, (x: int) => int>(d) !! inc
     println(g(4))
 }

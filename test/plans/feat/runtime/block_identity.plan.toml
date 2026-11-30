@@ -1,0 +1,23 @@
+id = "runtime.block_identity"
+order = 391
+tier = "fast"
+tags = ["feat", "runtime", "graph", "block"]
+desc = "A block's identity is its content: a body compiled twice, at two places, answers one name, and a body that differs from it inside a region answers another. The two names are `block:<16 hex>` read off each body's canonical form (`camel/runtime/block_form.h`), so the case distinguishes identity by content from a name keyed on a node, an address or a creation counter."
+
+# What the case measures, in one run: `test::block_body` compiles the bodies it builds as
+# programs of their own and names each block from that body's canonical form, printing
+# `BLOCK_TRAITS <what> uri=block:<hash> …`. The case compares three of those names -- `hot`
+# and `hot_again` are one text compiled twice (same name), `chill` is `hot` with one constant
+# in one branch arm changed (another name) -- and prints the two comparisons it made, so the
+# plan pins the verdict and not only the exit code. The mechanism's home is the runtime's
+# block form; this file is the reading that keeps it from being taken for granted.
+[[tests]]
+name = "runtime.block_identity.a_body_names_its_content"
+desc = "Two positions, one body, one block name; one constant changed inside a branch arm, two names. Both comparisons are printed with the names they compared, and the case fails when either does not hold."
+kind = "behavior"
+tool = "python"
+case = "../../../cases/runtime/block_identity.py"
+args = ["${case}", "--camel", "${camel}"]
+expect_exit = 0
+expect_stdout_contains = ["BLOCK_IDENTITY same_content same=1 ", "BLOCK_IDENTITY different_content different=1 ", "block_identity: PASS"]
+timeout_ms = 60000

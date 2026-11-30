@@ -1717,11 +1717,16 @@ const Program *RuntimeGraphDraftSession::commitChecked() {
     return commit();
 }
 
-const Program *RuntimeGraphDraftSession::commit(bool detached) { return runCommit(false, detached); }
+const Program *RuntimeGraphDraftSession::commit(
+    bool detached, const camel::core::type::FunctionType *declaration, bool declarationStated) {
+    return runCommit(false, detached, declaration, declarationStated);
+}
 
 const Program *RuntimeGraphDraftSession::prepared() { return runCommit(true, false); }
 
-const Program *RuntimeGraphDraftSession::runCommit(bool staged, bool detached) {
+const Program *RuntimeGraphDraftSession::runCommit(
+    bool staged, bool detached, const camel::core::type::FunctionType *declaration,
+    bool declarationStated) {
     if (!runtimeRoot_) {
         return nullptr;
     }
@@ -2136,6 +2141,24 @@ const Program *RuntimeGraphDraftSession::runCommit(bool staged, bool detached) {
     // compared against and no draft that says what was edited in it.
     const bool checkAll = context_->commitChecksAll();
     std::vector<std::pair<GCGraph *, const GCGraph *>> asked(fresh.begin(), fresh.end());
+    // A commit that edits nothing still publishes a function, and a block that states a type
+    // answers for it (`graph-editing` design 2 and 8: the declaration is a claim about what the
+    // block publishes, not about what the edit did). The graphs above are the ones the draft's
+    // record names, so a block whose body only reads -- no edit, no graph in `fresh` -- would be
+    // asked nothing at all; the graph the draft was opened on is asked here, as a graph the commit
+    // makes whole (nothing was edited in it, so every node of it is what the commit publishes).
+    if (declarationStated) {
+        const GraphId publishedId = runtimeRoot_->id();
+        const bool askedAlready =
+            std::any_of(asked.begin(), asked.end(), [publishedId](const auto &entry) {
+                return entry.first != nullptr && entry.first->id() == publishedId;
+            });
+        if (!askedAlready) {
+            if (const GCGraph *published = committed->graph(publishedId); published != nullptr) {
+                asked.emplace_back(nullptr, published);
+            }
+        }
+    }
     if (checkAll) {
         std::unordered_set<const GCGraph *> encoded;
         for (const auto &entry : fresh) {
@@ -2232,7 +2255,9 @@ const Program *RuntimeGraphDraftSession::runCommit(bool staged, bool detached) {
                 tier.order,
                 notes.data(),
                 notes.size(),
-                sharedWalks ? &*sharedWalks : nullptr)) {
+                sharedWalks ? &*sharedWalks : nullptr,
+                declaration,
+                declarationStated)) {
             throw GraphCommitRefused(*violation);
         }
     }

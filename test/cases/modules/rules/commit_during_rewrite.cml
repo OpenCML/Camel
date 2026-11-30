@@ -16,7 +16,7 @@ func publishes(x: int) => int sync {
     sync {
         println('added node ', len(nodes(d)))
     }
-    let published = commit::<(x: int) => int>(d)
+    let published = commit::<(x: int) => int, (x: int) => int>(d)
     return match published {
         case error e => sync {
             println('inner error value: ', e.kind)

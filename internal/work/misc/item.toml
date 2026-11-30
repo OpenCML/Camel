@@ -2,6 +2,6 @@ title = "杂项"
 owner = "coordinator"
 stage = "开发"
 since = "2026-11-30T19:55+08:00"
-branches = ["lane/devices-warning", "lane/misc-cmake-verify-deps", "lane/misc-comment-traces"]
+branches = ["lane/devices-warning", "lane/misc-cmake-verify-deps", "lane/misc-comment-traces", "lane/native-decl-unloaded-badalloc"]
 criteria = ["devices-warning：无卡机器上的警告原文一条用例", "devices-warning：--devices cpu 下不报", "devices-warning：docs/cli.md、cli.cn.md、tiles README 同步", "lang-docs-sync：11-16 以后影响语言的裁定都写进 docs/language（中英两份一致）", "lang-docs-sync：新示例按待实现登记，只编译的示例能过", "lang-docs-sync：var 与闭包捕获按“var 是写法不是实体”重写"]
 links = ["docs/design-principles.cn.md", "docs/language/README.md"]

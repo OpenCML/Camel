@@ -34,7 +34,7 @@ import {
     outArtifactStdlib,
     writeBuildInfo
 } from './common.js'
-import { CXX_RUNTIME_LIBRARY, installCxxRuntimeGuard } from './cxx-runtime-guard.mjs'
+import { CXX_RUNTIME_LIBRARY, cxxRuntimeVerdict } from './cxx-runtime-guard.mjs'
 import { findFetchedLibrary } from './ort-release.mjs'
 
 // The Debug build has its own artifact directory: the Release tree stays at out/latest, so the
@@ -263,7 +263,7 @@ function collectCxxRuntimeLibrary(libsDir) {
     if (source === null) {
         logWarn(
             `No compiler reported ${CXX_RUNTIME_LIBRARY}; out/<tag>/libs will not carry it and the ` +
-                `binaries load the host's copy (bin/camel then refuses with what that copy is missing)`
+                `binaries load the host's copy (the check below then refuses with what that copy is missing)`
         )
         return
     }
@@ -495,15 +495,13 @@ function collect(config, tag) {
     collectCxxRuntimeLibrary(libsDir)
     collectOnnxRuntimeLibrary(outRoot)
 
-    // `bin/camel` becomes a launcher and `bin/camel.real` the binary it starts (Linux only; see
-    // scripts/cxx-runtime-guard.mjs). The install is complete either way: a launcher that cannot be
-    // written leaves the binary where it is, and every caller keeps starting it directly.
-    const guard = installCxxRuntimeGuard(binDir)
-    if (guard !== null) {
-        logStep(
-            `bin/${path.basename(guard.launcher)} is a launcher for bin/${path.basename(guard.binary)}: ` +
-                `it answers with what the loader is missing (${guard.interpreter}) before the loader refuses`
-        )
+    // `bin/camel` is the binary itself (no launcher in front of it, so a start pays nothing for the
+    // check). The loader is asked once, here, whether this install's C++ runtime is new enough; see
+    // scripts/cxx-runtime-guard.mjs.
+    const verdict = cxxRuntimeVerdict(binDir)
+    if (verdict !== null) {
+        logWarn(verdict)
+        process.exit(1)
     }
 
     // Python runtime DLLs: src/stdlib/sdks/python3xx/ (sync-python-sdks); else venv / conda / python on PATH.

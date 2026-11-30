@@ -1,0 +1,28 @@
+/**
+ * A block inside a generic function: the pass library's shape. `relabel` opens the function it is
+ * given, exits the draft unchanged, and the block's commit publishes it -- with `F` a type
+ * parameter, so nothing in the body knows which function it is until the call is specialized.
+ */
+
+import { edit, exit } from graph
+import { is_function } from types
+
+func relabel::<F>(f: F) => F! when is_function::<F>() sync {
+    return edit d = f {
+        let out = exit(d)
+        out
+    }
+}
+
+func subject(x: int) => int {
+    return x + 1
+}
+
+func main() sync {
+    println('before')
+    match relabel(subject) {
+        case error e => println('refused')
+        case g => println('published')
+    }
+    println('after')
+}
