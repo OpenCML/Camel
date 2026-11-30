@@ -215,3 +215,7 @@ develop             1eac75ba2188（promote.mjs --ff-only，未手推）
 **要点**：翻红的是 **`editview.sec2_log`**——`-103` 表里有、`-104` 表里没有 ⇒ **这一族车（`editview-c-m1`）落尖后它自己好了**。这是"读数消失"，不是"被当已知放过"：本趟 acknowledged 的两条 known 是 `compositions.grad_vmap_f.fvm` 与 `probe.editview/editview.generic_block`，与它无关。
 
 **一条机制细节（下一轮会撞到）**：`promote.mjs` 只在**发布成功**时把红表落在**记录枝**上，**不并回尖** ⇒ 尖上没 `-104` 表时，`merge-batch` 的 `newestRedTable()` 仍选 `-103`（多带一条已消失的 `editview.sec2_log`）——**偏保守、不会漏新红**。处置：让晋级位把 `record/promotion-104-*` 以 **records-only 合并**并回尖，下一轮就用 `-104` 当基线。
+## 2026-12-01T04:15:00+08:00 决策者 `D-1201-056` ④：perf 协议取 B、窗口中间按固定间隔采样
+
+**裁**：提案页的 **B** 认可——**外包一层 harness，`perf-run.mjs` 只加 `--window <evidence.json>`** 把证据写进表与报告；窗口中间**按固定间隔采样**（照 H2 那次 30 个采样点的做法），而不是只在首尾各量一次基准。**冻结后做。**
+**已知缺口（提案页 §3）**：`readAnchor` 只在首尾量 ⇒ 中间变忙看不出来；`anchorDrift`（占位 0.2）是唯一凭据。

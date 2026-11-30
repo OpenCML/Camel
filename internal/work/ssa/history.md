@@ -350,3 +350,7 @@ worktree: D:/Projects/Camel-wt/ssa-residue2  2d4ef5e38f [lane/ssa-path]   ← �
 **判据（车道给出、我核对）**：① 它带的 3 份报告页 —— `2026-11-29-ssa-seven-timeouts.cn.md`、`2026-11-29-ssa-var-argument.cn.md`、`2026-11-30-ssa-loop-carried-reads.cn.md` —— 逐个 `git cat-file -e origin/integration:<path>` **都在尖上**；② 探测用例 `loop_carried_plain.cml`、`two_writes_in_arm.cml` 与条目 `ssa_lowering.rebinding_loop.loop_carried` 也已在尖；③ 未进尖的 9 个用例 + 6 份 probe 计划里，`arm-in-loop` / `arm path write` 由已落的 `LoopInArm` 拒绝面回答（`builder.h:1094-1108`），`var_argument` 那个形状今天已在当尖复现并记进本事项，`two_writes_in_arm` 的条目落在别的计划里 ⇒ **没有"尖上没有的成立事实"需要换底复用**。
 **处置**：tag `archive/ssa-residue-5364dbcb40`（已在，指向 `5364dbcb40`，对象 `cat-file -e` rc=0）→ 退掉它占的工作树 `Camel-wt\ssa-residue2`（干净、`worktree remove` rc=0）→ `git branch -D lane/ssa-residue`。**未合任何内容**（该进的记录页早已在尖上）。
 **现役两条**：`lane/ssa-loop-carried @ 8aa5250adc`（待装）、`lane/ssa-branch-carry-tuple-d @ 5d9ed5a8cb`（等前者进尖后按五步换底）。
+## 2026-12-01T04:15:00+08:00 决策者 `D-1201-056` ②：`rebinding_loop` 在 SSA 上的归属
+
+**裁**：(甲) 认可，期望与 integration **逐字相同**（已落，见本页上文）。它在 SSA 上**该跑**，但**目标不在 block-identity**——它就是 SSA 普查里"**`var` 交给经 `var` 形参写它的调用**"那一类（**78 例**），属于**SSA 收敛的既定目标**。**记在本事项，冻结后做。**
+**含义**：不要再把它当"block-identity 的活"去设计；它是收敛面的一个类。冻结后开它时，先把 78 例的普查命令与清单写进计划条目。
