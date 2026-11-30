@@ -1370,6 +1370,13 @@
       "plan": "test/plans/feat/opt/each_node.plan.toml",
       "split": false,
       "merged": true
+    },
+    {
+      "old": "modules.autodiff_library_reverse/autodiff.refuses_loop_collect",
+      "new": "modules.autodiff_library_reverse/autodiff.loop_collect_range",
+      "plan": "test/plans/feat/modules/autodiff_library_reverse.plan.toml",
+      "split": false,
+      "merged": true
     }
   ]
 }
