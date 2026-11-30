@@ -322,7 +322,7 @@ export function changedFiles(listPath = null) {
         return null
     }
     if (resolve.status !== 0) {
-        changeReadFailure = `cannot read ${base}: it does not resolve to a commit here`
+        changeReadFailure = `cannot read ${base}: it does not resolve to a commit here (fetch origin/integration, or set CAMEL_TEST_BASE to a ref that exists; to read the whole layer, name it: --tier fast without --changed)`
         return null
     }
     // `git diff A` answers across unrelated histories -- and then reports every file that differs,

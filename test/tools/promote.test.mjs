@@ -70,7 +70,11 @@ const listed = /const VERDICT_TOOLS = \[([^\]]*)\]/.exec(fs.readFileSync(tool, '
 const names = listed ? [...listed[1].matchAll(/'([^']+)'/g)].map((m) => m[1]) : []
 for (const file of names) write(path.join(repo, file), fs.readFileSync(path.join(realRoot, file), 'utf8').replace(/\r\n/g, '\n'))
 write(path.join(repo, '.gitignore'), 'internal/tools/camel-gate.local.json\n')
+// scripts/test.js (a verdict tool, copied above) hands its arguments to the runner; this one answers the
+// back-end question the way a selection file with no limit does.
+write(path.join(repo, 'test/runner.mjs'), "export function main() { console.log('(no limit: every back end)') }" + String.fromCharCode(10))
 const first = commitAll(repo, 'first')
+git(repo, ['update-ref', 'refs/remotes/origin/develop', first])
 write(path.join(repo, 'internal/reports/2026-11-24-promotion-4-reds.tsv'), 'p\told_red\nq\tother_old_red\n')
 write(path.join(repo, 'internal/reports/2026-11-24-promotion-4-durations.tsv'), "# plan_id\tcase\tstatus\tchild_ms\tslot_ms\np\tok\tpass\t1\t1\np\told_red\tfail\t1\t1\np\tknown\txfail\t1\t1\nq\tskipped\tskip\t1\t1\nq\tslow\tpass\t1\t1\n")
 write(path.join(repo, 'internal/reports/2026-11-24-promotion-4.record.json'), JSON.stringify({ kind: 'promotion', promotion: 4, tip: first }))

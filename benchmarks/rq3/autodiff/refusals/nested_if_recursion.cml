@@ -1,0 +1,15 @@
+/**
+ * A recursion with two stop conditions written as an `else if` chain: the recursive call is in the
+ * second arm, not the last thing the outer arm does, and the cut names that. One comparison (or the
+ * condition folded into one) is accepted.
+ */
+import { with_grad } from vjp
+
+with <w: float>
+func run(i: int, x: float) => float {
+    return if x > 100.0 then x else if i >= 3 then x else run<w>(i + 1, x * w + 1.0)
+}
+
+func main() sync {
+    println(with_grad(run)<0.9>(0, 1.0))
+}

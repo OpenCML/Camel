@@ -1,0 +1,124 @@
+/**
+ * A recurrent network over sequences of different lengths, differentiated in reverse through the
+ * library (`vjp.with_grad`) and checked against the engine (`autodiff.with_grad`) and a central
+ * difference of the forward function. The loop is data dependent: `run` reads the sequence until its
+ * end marker, so the number of rounds is a property of the data (5, 2 and 4 for the three
+ * sequences) and the cut keeps one tape entry per round. The function writes a module variable and
+ * prints once per call, outside the loop.
+ *
+ * The 18 parameters are one flat array, unpacked inside the function, so the central difference moves
+ * one entry at a time:
+ *   wh [3, 3] (0..9)   wx [3] (9..12)   b [3] (12..15)   wo [3] (15..18)
+ *
+ * Output (read by `check.py`):
+ *   VALUE <loss>       LIB <flat gradient>      ENGINE <flat gradient>      FD <flat gradient>
+ *   EFFECT library_writes=<n> engine_writes=<n>   how many times the module variable was written by
+ *                      one call of each; the body writes it once, so the expected value is 1 for both
+ *
+ * Run: `camel rnn_varlen.cml std::fvm --arg mode=0 --arg reps=0` prints the readings below;
+ * `--arg mode=1 --arg reps=<n>` times `<n>` rounds of forward and gradient (`timing.py` drives it).
+ */
+import { with_grad as engine_with_grad } from autodiff
+import { with_grad } from vjp
+import { timed } from time
+import { reshape, sum, tanh } from tensor
+
+type M = { wh: f64[...], wx: f64[...], b: f64[...], wo: f64[...] }
+
+var writes: int = 0
+
+func unpack(pa: float[]) => M {
+    let p = pa as f64[]
+    return { wh: reshape<[3, 3]>(p[0..9]), wx: p[9..12], b: p[12..15], wo: p[15..18] }
+}
+
+with <m: M>
+func run(i: int, seq: float[], h: f64[...]) => f64[...] {
+    return if seq[i] < -5.0 then h else run<m>(i + 1, seq, tanh(h @ m.wh + m.wx * f64(seq[i]) + m.b))
+}
+
+with <m: M>
+func one(h0: f64[...], seq: float[], target: float) => float {
+    let h = run<m>(0, seq, h0)
+    let d = float(sum(tanh(h) * m.wo)) - target
+    return d * d
+}
+
+with <m: M>
+func core(h0: f64[...], a: float[], b: float[], c: float[]) => float {
+    return one<m>(h0, a, 0.4) + one<m>(h0, b, -0.3) + one<m>(h0, c, 0.2)
+}
+
+with <m: M>
+func loss(h0: f64[...], a: float[], b: float[], c: float[]) => float sync {
+    writes = writes + 1
+    println('rnn body: three sequences')
+    return core<m>(h0, a, b, c)
+}
+
+func bump(pa: float[], k: int, d: float) => float[] {
+    let empty: float[] = []
+    return loop acc = empty for j in range(0, len(pa), 1) do acc->append<(if j == k then pa[j] + d else pa[j])>
+}
+
+func check() => int sync {
+    let pa = [0.3, -0.2, 0.1, 0.4, 0.25, -0.35, -0.15, 0.5, 0.2, 0.7, -0.4, 0.5, 0.1, -0.1, 0.05, 0.6, -0.3, 0.8]
+    let a = [0.5, -1.0, 0.8, 0.3, 0.9, -9.0, 0.0, 0.0]
+    let b = [-0.7, 0.2, -9.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    let c = [0.1, 0.6, -0.4, 0.8, -9.0, 0.0, 0.0, 0.0]
+    let h0 = [0.0, 0.0, 0.0] as f64[]
+    let p = unpack(pa)
+    let w0 = writes
+    let l = with_grad(loss)<p>(h0, a, b, c)
+    let w1 = writes
+    let e = engine_with_grad(loss)<p>(h0, a, b, c)
+    let w2 = writes
+    let h = 0.000001
+    let empty: float[] = []
+    let fd = loop acc = empty for k in range(0, len(pa), 1) do acc->append<(core<unpack(bump(pa, k, h))>(h0, a, b, c) - core<unpack(bump(pa, k, -h))>(h0, a, b, c)) / (2.0 * h)>
+    println('VALUE', l.0)
+    println('ENGINE_VALUE', e.0)
+    println('LIB wh', l.1.wh, 'wx', l.1.wx, 'b', l.1.b, 'wo', l.1.wo)
+    println('ENGINE wh', e.1.wh, 'wx', e.1.wx, 'b', e.1.b, 'wo', e.1.wo)
+    println('FD', fd)
+    println(`EFFECT library_writes={} engine_writes={}`->format<w1 - w0, w2 - w1>)
+    return 0
+}
+
+/// `reps` rounds, each timing one forward call and one gradient call of the pure function (the
+/// gradient of `core`, with the effects left out so the same work is compared with JAX). The
+/// differentiated function is made once, before the first round, so a round times the call and not the
+/// transform. The first round warms the caches and is dropped by the reader. One line per round:
+/// `TIME <forward ns> <gradient ns>`.
+func rounds(i: int, reps: int, fwd: (u: int) => float, grd: (u: int) => (float, M)) => int sync {
+    if i >= reps then {
+        return reps
+    } else sync {
+        let (v, t1) = timed(fwd, 0)
+        let (g, t2) = timed(grd, 0)
+        println(`TIME {} {}`->format<t1, t2>)
+        return rounds(i + 1, reps, fwd, grd)
+    }
+}
+
+func timing(reps: int) => int sync {
+    let pa = [0.3, -0.2, 0.1, 0.4, 0.25, -0.35, -0.15, 0.5, 0.2, 0.7, -0.4, 0.5, 0.1, -0.1, 0.05, 0.6, -0.3, 0.8]
+    let a = [0.5, -1.0, 0.8, 0.3, 0.9, -9.0, 0.0, 0.0]
+    let b = [-0.7, 0.2, -9.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    let c = [0.1, 0.6, -0.4, 0.8, -9.0, 0.0, 0.0, 0.0]
+    let h0 = [0.0, 0.0, 0.0] as f64[]
+    let p = unpack(pa)
+    let gradient = with_grad(core)
+    let fwd = func (u: int) => float { return core<p>(h0, a, b, c) }
+    let grd = func (u: int) => (float, M) { return gradient<p>(h0, a, b, c) }
+    return rounds(0, reps, fwd, grd)
+}
+
+/// mode 0: the correctness reading; any other mode: the timing, `reps` rounds.
+func main(mode: int, reps: int) => int sync {
+    if mode == 0 then sync {
+        return check()
+    } else sync {
+        return timing(reps)
+    }
+}

@@ -3969,6 +3969,18 @@ export function limitBackends(list) {
     backendFilter = list === null || list === undefined ? null : new Set(list)
 }
 
+/**
+ * Whether `name` is a back end copy (`run_<name>` is in test/vars.toml) that the limit set by
+ * `limitBackends` leaves out. A name that is no back end, or no limit set, is not left out. Exported
+ * for the callers that compare one reading with another and have to tell a copy the limit did not
+ * choose from a case that is gone.
+ */
+export function backendCopyLeftOut(name) {
+    if (backendFilter === null) return false
+    const vars = fs.existsSync(VARS_PATH) ? parseTomlFile(VARS_PATH) : {}
+    return vars[`run_${name}`] !== undefined && !backendListed(name)
+}
+
 function expandAllBackends(test) {
     const marked = test.known_fail ?? false
     // A field the run reads before the first attempt: an entry that is intermittent says so here,

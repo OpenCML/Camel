@@ -1,0 +1,15 @@
+/**
+ * `||` in the stop condition of a recursion: the lift refuses with a generic sentence and no reason
+ * ("jvp has no forward transform for this function"); the cause named in the reading on standard error
+ * is `branch`. The equivalent single comparison is accepted.
+ */
+import { with_grad } from vjp
+
+with <w: float>
+func run(i: int, x: float) => float {
+    return if x > 100.0 || i >= 3 then x else run<w>(i + 1, x * w + 1.0)
+}
+
+func main() sync {
+    println(with_grad(run)<0.9>(0, 1.0))
+}

@@ -66,7 +66,8 @@ import { fileURLToPath } from 'url'
 // The runner's own reading of a plan file: which tests it holds, what `[defaults]` gives them, and
 // which of them it marks `known_fail`. The examples below are taken from that reading, so the
 // reference page and the suite cannot disagree about what a test is.
-import { loadPlanTests } from '../test/tools/run-tests.mjs'
+import { expandArgs, loadPlanTests } from '../test/tools/run-tests.mjs'
+import { scopeFor } from './lib/plan-scope.mjs'
 
 const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const REGISTRY_REL = 'src/kernel/diagnostics/registry.tsv'
@@ -802,26 +803,13 @@ function exampleFor(entry, tests, root, pins) {
     }
     if (!best) return null
     const rel = relOf(best)
-    // `backend` is the pass a test written against every back end runs under on the page: a `run as`
-    // line must be a command a reader can paste, and the configured default is what `std::run` takes
-    // when no pass is written (`.opencmlrc`'s `passes.run`, `std::fvm`). `${test_tmp}` is this run's
+    // `${backend}` is the pass a test written against every back end runs under on the page: a `run as`
+    // line must be a command a reader can paste, and the default back end (`default_backend` in
+    // test/vars.toml) is what `std::run` takes when no pass is written. `${test_tmp}` is this run's
     // scratch directory, which a reader has no run to take it from: the runner's own scratch is the
     // repository-relative `tmp/`, so that is the path the page names.
-    const vars = {
-        run_nvm: 'std::nvm',
-        run_fvm: 'std::fvm',
-        run_jit: 'std::jit',
-        run_prl: 'std::prl',
-        backend: 'std::fvm',
-    }
-    const args = (best.test.args || [])
-        .flat()
-        .map((a) =>
-            String(a)
-                .replace('${case}', rel)
-                .replace(/^\$\{(\w+)\}$/, (_, v) => vars[v] || `\${${v}}`)
-                .replaceAll('${test_tmp}', 'tmp')
-        )
+    const scope = scopeFor(null, { casePath: rel, tmp: 'tmp' })
+    const args = expandArgs(best.test.args || [], scope)
     const envs = (best.test.envs || []).map((e) => `${e} `).join('')
     return { rel, source: best.source, command: `${envs}camel ${args.join(' ')}` }
 }

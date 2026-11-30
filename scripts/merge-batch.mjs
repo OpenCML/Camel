@@ -373,7 +373,12 @@ function regenerateGenerated(baseSha, tip, alsoChanged = []) {
             fail(2, `${what} of ${one.file} failed (exit ${done.status ?? -1}): ${command}\n${tail}\nnothing was read or pushed`)
         }
     }
-    for (const one of due) run('regenerate', one, one.regenerate)
+    // Several files may come from one command (the camel-for-ai pages): it runs once.
+    const once = (key) => {
+        const seen = new Set()
+        return (one) => !seen.has(one[key]) && seen.add(one[key])
+    }
+    for (const one of due.filter(once('regenerate'))) run('regenerate', one, one.regenerate)
     git(['add', '-A', '--', ...due.map((one) => one.file)])
     let result = tip
     if (git(['diff', '--cached', '--quiet'], { allowFailure: true }).code !== 0) {
@@ -392,7 +397,7 @@ function regenerateGenerated(baseSha, tip, alsoChanged = []) {
         }
         git(['checkout', '--quiet', '--detach', result])
     }
-    for (const one of due) run('check', one, one.check)
+    for (const one of due.filter(once('check'))) run('check', one, one.check)
     return result
 }
 

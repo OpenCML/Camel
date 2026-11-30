@@ -72,14 +72,14 @@ const LEDGER = [
     {
         at: 'src/stdlib/std/cpp/include/camel/standalone/core.h:briefReports',
         reads: 'CAMEL_ERROR_FORMAT',
-        owner: 'the environment-variable queue, core batch (lane-envsw)',
+        owner: 'the environment-variable queue, core batch',
         why: 'a generated program reads whether its reports are one line: a diagnostic setting, and a switch still',
     },
     {
         at: 'src/stdlib/std/cpp/include/camel/standalone/core.h:run',
         reads: 'CAMEL_TIME',
-        owner: 'the environment-variable queue, core batch (lane-envsw)',
-        why: 'a std::cpp generated program reports the wall time of its own `main` when this is set (one line, `camel-time exec_ns=<n>`, off by default): the timing report the standalone program is asked for, added by 4a1ca4db76',
+        owner: 'the environment-variable queue, core batch',
+        why: 'a std::cpp generated program reports the wall time of its own `main` when this is set (one line, `camel-time exec_ns=<n>`, off by default): the timing report the standalone program is asked for',
     },
     {
         at: 'src/kernel/include/camel/utils/env.h:getEnvIfSet',

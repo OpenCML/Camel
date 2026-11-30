@@ -86,3 +86,9 @@ ssa-default-path     2451/2448/3          ← pg96 两条 + ast_record_changed
 启动段与优化遍的性能问题，以及性能闸门改成按基准程序的比值判。计时一律在工作站。
 
 由 `startup-speed`、`opt-budget`、`ratio-gate`、`fvm-speed` 合成，下面是它们原来的记录，按时间排。
+
+## 2026-11-30T19:34+08:00 协调者：读数
+
+`ratio-gate`（旧事项已并入本流）：判据 `title="性能闸门按基准程序的比值判"`、`stage=设计`、`branches=[]`、`criteria=["固定的原生基准程序，读数开头结尾各跑一次", "比值表进仓库", "前后差太多记不可比"]`。
+读数：`test/plans/perf/**` 计划 **30** 个、用例 **117** 条、声明 `cpu_budget_ms` **81** 条；`test/tools/run-tests.mjs` 里 ratio/baseline 实现 **0 处**（44 处命中全是单词内巧合）⇒ 现状只有绝对毫秒预算一种判据。
+设计结论：① 原生基准 `test/tools/ratiobase/ratiobase.cpp`（不链 Camel、防优化、提交固定），读数开头结尾各跑一次；② 比值表 `test/plans/perf/ratio_baseline.json`（键=`计划:用例`，值=比值+档位；只由工作站读数更新、单独一笔写依据）；③ 闸门 = `本轮比值/基线比值 > N` 判红、首尾基准相对差 `> M` ⇒ 整轮 `不可比`（照存不判红绿）。**N、M 只能在绑核高性能独占的工作站上定**：构建机计时不可比（工具原文 `[load] WARNING: 1m load 15.08 > 8`）。实现属元层，归决策者。

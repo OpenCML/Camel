@@ -9,6 +9,8 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
+import { expandArgs, expandTextTokens, loadPlanEntries } from '../../test/tools/run-tests.mjs'
+import { scopeFor } from './plan-scope.mjs'
 
 // The names the library owns. Every other name an `import ... from autodiff` brings stays on
 // `autodiff`, which still has them (`add_tangent`, `zero_tangent`, ...).
@@ -22,54 +24,32 @@ export function camelBinary(root) {
 
 // --- reading the expectations out of the plans ---------------------------------------------------
 //
-// Each `[[tests]]` table is a flat run of `key = value` lines; `args` is the only list. A test's pass
-// is the first word of `args` that is not the case itself, with `${run_nvm}` and friends spelled out.
-const PASS_WORDS = {
-    '${run_nvm}': 'std::nvm',
-    '${run_fvm}': 'std::fvm',
-    '${run_jit}': 'std::jit',
-    '${run_prl}': 'std::prl',
-    '${run_macro}': 'std::macro',
-}
-
-function tomlStrings(list) {
-    return [...list.matchAll(/"((?:[^"\\]|\\.)*)"|'([^']*)'/g)].map((m) =>
-        m[2] !== undefined ? m[2] : m[1].replace(/\\(.)/g, '$1'),
-    )
-}
+// A test is an entry of a plan, read through the runner's own loader (`loadPlanEntries`): `[defaults]`
+// merged in, the schema checked, a plan that cannot be read an error that names it. Its arguments are
+// expanded by the runner's `expandArgs` against the variables of test/vars.toml (see plan-scope.mjs),
+// so `${backend}`, `${run_nvm}` and every other name mean here what they mean in a run. A test's
+// pass is the first `std::` word of its expanded arguments after the case.
 
 function readTests(file) {
-    const text = fs.readFileSync(file, 'utf8')
+    const { entries } = loadPlanEntries(file)
     const tests = []
-    for (const block of text.split(/^\[\[tests\]\]$/m).slice(1)) {
-        const test = { name: '', case: '', args: [], expectExit: 0, contains: [] }
-        const name = /^name = "([^"]*)"/m.exec(block)
-        if (name) test.name = name[1]
-        const kase = /^case = "([^"]*)"/m.exec(block)
-        if (!kase) continue
-        test.case = kase[1]
-        const run = /^args = \[(.*)\]/m.exec(block)
-        if (run) {
-            test.args = [...run[1].matchAll(/"([^"]*)"/g)].map((m) => m[1].replace('${case}', test.case))
-        }
-        // The command line as written, for `commandOf`: a word is a TOML string in either quote style.
-        test.rawArgs = run ? tomlStrings(run[1]) : []
-        const envs = /^envs = \[(.*)\]/m.exec(block)
-        test.envs = envs ? tomlStrings(envs[1]) : []
-        const exit = /^expect_exit = (-?\d+)/m.exec(block)
-        if (exit) test.expectExit = Number(exit[1])
-        const contains = /^expect_output_contains = \[(.*)\]/m.exec(block)
-        test.contains = contains ? [...contains[1].matchAll(/"([^"]*)"/g)].map((m) => m[1]) : []
-        tests.push(test)
+    for (const entry of entries) {
+        if (typeof entry.case !== 'string') continue
+        tests.push({
+            name: entry.name || '',
+            case: entry.case,
+            entry,
+            expectExit: entry.expect_exit ?? 0,
+            contains: Array.isArray(entry.expect_output_contains) ? entry.expect_output_contains : [],
+        })
     }
     return tests
 }
 
 // Every case file the plan tree names, mapped to the test that describes it, together with the plan
-// file it came from. A case with several tests (one per backend) is represented by its `nvm` test
-// when it has one; when it has none, by its first test. The plans of `homeDir` are read first, in
-// readdir order, so the cases it already covers keep the exact test they had before the scan widened;
-// the rest follow by path.
+// file it came from. A case with several tests is represented by the first that names it. The plans
+// of `homeDir` are read first, in readdir order, so the cases it already covers keep the exact test
+// they had before the scan widened; the rest follow by path.
 export function loadExpectations(planRoot, homeDir) {
     const planFiles = []
     const collect = (dir) => {
@@ -86,21 +66,27 @@ export function loadExpectations(planRoot, homeDir) {
     for (const file of [...home, ...others]) {
         for (const test of readTests(file)) {
             const target = path.resolve(path.dirname(file), test.case)
-            const seen = expectations.get(target)
-            if (!seen) expectations.set(target, { test, plan: file })
-            else if (test.name.endsWith('.nvm') && !seen.test.name.endsWith('.nvm'))
-                expectations.set(target, { test, plan: file })
+            if (!expectations.has(target)) expectations.set(target, { test, plan: file })
         }
     }
     return expectations
 }
 
+// The arguments of a test as a run spells them, for `file` as the case and `tmp` as the scratch directory.
+function spelled(test, file, tmp) {
+    return expandArgs(test.entry.args || [], scopeFor(test.entry, { casePath: file, tmp }))
+}
+
 export function passOf(test) {
-    for (const word of test.args.slice(1)) {
-        if (PASS_WORDS[word]) return PASS_WORDS[word]
+    for (const word of spelled(test, test.case, 'tmp').slice(1)) {
         if (word.startsWith('std::')) return word
     }
-    return 'std::nvm'
+    return defaultPass()
+}
+
+/** The pass a command with no pass of its own runs under: the default back end's. */
+export function defaultPass() {
+    return scopeFor(null, { casePath: '', tmp: '' }).backend[0]
 }
 
 // The probe: the library's transform names come from `vjp`, every other name stays on `autodiff`.
@@ -120,21 +106,16 @@ export function rewriteImports(source) {
     return { source: source.replace(line[0], replacement.join('\n')), migrated: mine.length > 0 }
 }
 
-// The command the plan runs the case with: the arguments as the plan writes them (options before the
-// case, a pass with its options as one word), with the case, `${run_nvm}`, `${backend}` and
-// `${test_tmp}` spelled out -- the parity script is one run per side, so one backend -- and the
-// environment its `envs` set.
+// The command the plan runs the case with: the arguments as the runner expands them (options before
+// the case, a pass with its options as one word) and the environment its `envs` set.
 export function commandOf(test, file, tmp) {
-    const spell = (word) => {
-        if (word === '${backend}') return 'std::nvm'
-        if (PASS_WORDS[word]) return PASS_WORDS[word]
-        return word.replaceAll('${case}', file).replaceAll('${test_tmp}', tmp)
-    }
-    const argv = test.rawArgs.map(spell)
+    const scope = scopeFor(test.entry, { casePath: file, tmp })
+    const argv = expandArgs(test.entry.args || [], scope)
     const env = {}
-    for (const entry of test.envs) {
+    for (const text of test.entry.envs || []) {
+        const entry = expandTextTokens(text, scope)
         const cut = entry.indexOf('=')
-        env[entry.slice(0, cut)] = spell(entry.slice(cut + 1))
+        env[entry.slice(0, cut)] = entry.slice(cut + 1)
     }
-    return { argv: argv.length > 0 ? argv : [file, 'std::nvm'], env }
+    return { argv: argv.length > 0 ? argv : [file, defaultPass()], env }
 }

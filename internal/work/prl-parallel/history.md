@@ -125,3 +125,11 @@ gc_stress_major            [stderr] double free or corruption (out)
 目标是 `-t 4` 真比 `-t 1` 快。顺序固定：被取走的调用不再崩（double free、attempt.depth 的 SIGSEGV），再压单线程开销，再做粒度控制，最后在工作站量 T_1/T_S 与 T_P。
 
 由 `prl-handoff`、`prl-overhead`、`w4-prl-c` 合成，下面是它们原来的记录，按时间排。
+
+## 2026-11-30T19:34+08:00 协调者：安排
+
+`prl-handoff` 并入本流（决策者 `D-1130-313`）。现状：最后一车 `prl-limit-count`（`16bf483346`，fork 记账三处：序号与列表同锁写、`runFork` 里装 `took==nullptr` 的 `FastVmForkScope`、故障排水还原成等）已落尖，4 条真 prl 红在两处读数里消失（1 号位 7339 例、103 晋级 5625 例）。
+**剩下的红线**：`shapes.cml -t 4` 与 `gc_stress_generational/major` 的 `double free or corruption`（发生在收尾之前，所以 `[taskflow]`/`[prl]` 两行没机会输出）。已派 `lane-backend-speed` 排开发格最前：三程序各 3 次原文 + `-t 1`/`-t 2` 对照。
+**临时口径（决策者 `D-1130-309`，有到期）**：`attempt.depth*.prl`/`attempt.compiled.prl` 的 SIGSEGV 记 **"SIGSEGV 间歇，归 prl-handoff"**，不进 accepted，**prl-handoff 落地那车起撤销**。证据：基线 `1ad9196154` 单独 4 次崩 1 次、合 `iv-block` 2/4，统计分不开（`iv-block` 洗清）；崩点 128–135 ms、`stdout` 只 1 行；诊断构建 4/4 全绿 ⇒ 线程间数据竞争。
+**正在查**：`-fsanitize=thread` 独立构建（不改仓库构建配置、独立 build 目录，只编主程序与 prl/fvm），跑 `attempt.plan` 的 prl 几条与 `shapes.cml -t 4` 各 3 次，要两段 `data race` 栈原文；并行做 `ef38147064` 前后的二分。
+读者口径提示（决策者四条疑问的现状）：①"别的线程一真取走就 double free"方向可能对但**未证**；② `-t 1` 的 1.151 单线程开销**未修**；③ 粒度控制**未做**；④ 工作站 `T_4/T_1≈1.0` 与"有效并行没发生"一致。

@@ -51,3 +51,8 @@ ssa-default-path     2451/2448/3          ← pg96 两条 + ast_record_changed
 each 家族的降级与写法，原子块与控制台、文件的整条写出。
 
 由 `find-race-lowering`、`atomic-block` 合成，下面是它们原来的记录，按时间排。
+
+## 2026-11-30T19:34+08:00 协调者：裁定
+
+`find-race-lowering` 的 28 笔不是一件事：**18 笔**是 each/find/race（本流）、**10 笔**是 SSA lowering（属 `ssa` 流，其中 9 笔在 `lane/ssa-path` 上已有等价补丁、走 `git cherry` 全 `-`）。裁定：**只交付 18 笔压成 1 笔**（`each, find and race: the forms are one EACH, joined by First and Fastest`）；3 笔纯记录页不进行；A/C 两段摘掉前先打 `backup/lane-find-race-lowering-bcf0906fb8` 保留可取；换底到当尖后判据 = B 段新增 8 个用例在 **nvm/fvm** 上跑通 + `feat.consistency.comprehension`/`feat.format.core`/`feat.opt.each_node` 相关 plan。
+另：`item.toml` 里写的 `dm/each-syntax` 本地与远端都不存在 ⇒ 交回里记一行"疑已合/未推"。

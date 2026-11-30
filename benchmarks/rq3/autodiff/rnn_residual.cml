@@ -1,0 +1,75 @@
+/**
+ * The residuals of the cut, for a recurrent network large enough that the data blocks they live in are
+ * counted: hidden size 64 and a sequence of `n` rounds (the same recursion as `rnn_varlen.cml`, one
+ * sequence). `split(jvp(first_with_as_param(core)))` is the cut `grad` is made of; its forward half is
+ * called at the point and answers `(value, lin)`, and `lin` holds the residuals in its closure.
+ *
+ * What stays alive is read as the data blocks of the allocator (`std::mem::blocks`), after the collector
+ * has been run by allocating and dropping large temporaries, once before the call and once after it, with
+ * `lin` still in use. The same reading after a plain forward call is the control: its result holds
+ * nothing, so it must read 0. The call is run with `std::fvm` and the default collector.
+ *
+ * Output: `RESIDUAL n=<rounds> live_blocks=<n> bytes=<n>` and `RESIDUAL forward_only live_blocks=<n> bytes=<n>`.
+ */
+import { first_with_as_param, jvp, split, transpose } from transforms
+import rulesets.jvp
+import rulesets.transpose
+import { reshape, sum, tanh } from tensor
+
+type M = { wh: f64[...], wx: f64[...], b: f64[...], wo: f64[...] }
+
+with <m: M>
+func run(i: int, seq: float[], h: f64[...]) => f64[...] {
+    return if seq[i] < -5.0 then h else run<m>(i + 1, seq, tanh(h @ m.wh + m.wx * f64(seq[i]) + m.b))
+}
+
+with <m: M>
+func core(h0: f64[...], seq: float[]) => float {
+    let h = run<m>(0, seq, h0)
+    return float(sum(tanh(h) * m.wo))
+}
+
+func ramp(n: int, s: float, o: float, q: int) => float[] {
+    let empty: float[] = []
+    return loop acc = empty for i in range(0, n, 1) do acc->append<s * float(i % q) + o>
+}
+
+func sequence(n: int) => float[] {
+    return ramp(n, 0.1, -0.2, 7)->append<-9.0>
+}
+
+func churn(rounds: int) => int sync {
+    let (k, total) = loop i = rounds, total = 0 while i > 0 do {
+        let tmp = (0 .. 400000)->to_array()
+        (i - 1, total + len(tmp))
+    }
+    return total
+}
+
+func main(n: int) => int sync {
+    let m = {
+        wh: reshape<[64, 64]>(ramp(4096, 0.001, -0.005, 13) as f64[]),
+        wx: ramp(64, 0.0, 0.01, 1) as f64[],
+        b: ramp(64, 0.0, 0.0, 1) as f64[],
+        wo: ramp(64, 0.0, 0.02, 1) as f64[]
+    }
+    let h0 = ramp(64, 0.0, 0.0, 1) as f64[]
+    let seq = sequence(n)
+    let fwd = split(jvp(first_with_as_param(core)))
+    let c0 = churn(30)
+    let base = std::mem::blocks()
+    let (value, lin) = fwd(m, h0, seq)
+    let c1 = churn(30)
+    let kept = std::mem::blocks()
+    println(`RESIDUAL n={} live_blocks={} bytes={}`->format<n, kept.live - base.live, kept.bytes - base.bytes>)
+    let pullback = transpose(lin)
+    let cotangent = pullback(1.0)
+    println(`RESIDUAL pullback_read value={} cotangent_wo0={}`->format<value, cotangent.0.wo[0]>)
+    let c2 = churn(30)
+    let base2 = std::mem::blocks()
+    let again = core<m>(h0, seq)
+    let c3 = churn(30)
+    let kept2 = std::mem::blocks()
+    println(`RESIDUAL forward_only live_blocks={} bytes={}`->format<kept2.live - base2.live, kept2.bytes - base2.bytes>)
+    return 0
+}

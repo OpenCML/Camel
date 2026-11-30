@@ -1,0 +1,119 @@
+/**
+ * Training with early stopping, differentiated end to end: the gradient of the validation loss of the
+ * trained model with respect to the initial weights and the learning rate. The training loop is
+ * gradient descent on a linear model, `w <- w - (lr / 2) X^T (X w - y)`, with the step written out
+ * rather than differentiated. The loop stops when the training loss is below 0.05 or after 40 steps,
+ * whichever comes first, so its length is a function of the initial weights and the rate (12 steps for
+ * the point used here). The two stops are one comparison, `l < 0.05 + 1000 * (i / 40)`: the library cuts a
+ * recursion whose call is the last thing of its arm, and `||` or a nested `if` would put a branch around
+ * it (`refusals/`). The rate is a one-element tensor: a scalar weight multiplying a tensor state in a
+ * loop is a case the library answers wrongly (`known_defects/`).
+ *
+ * Parameters: w0 [2] (entries 0, 1) and the learning rate (entry 2).
+ *
+ * Output (read by `check.py`): VALUE, LIB, ENGINE, FD and EFFECT lines, as in `rnn_varlen.cml`.
+ *
+ * Run: `camel early_stop_train.cml std::fvm --arg mode=0 --arg reps=0` prints the readings below;
+ * `--arg mode=1 --arg reps=<n>` times `<n>` rounds of forward and gradient (`timing.py` drives it).
+ */
+import { with_grad as engine_with_grad } from autodiff
+import { with_grad } from vjp
+import { timed } from time
+import { reshape, sum, transpose } from tensor
+
+type P = { w: f64[...], lr: f64[...] }
+
+var writes: int = 0
+
+func unpack(pa: float[]) => P {
+    let p = pa as f64[]
+    return { w: p[0..2], lr: p[2..3] }
+}
+
+with <p: P>
+func fit(i: int, X: f64[...], y: f64[...], w: f64[...]) => f64[...] {
+    let r = X @ w - y
+    let l = float(sum(r * r)) / 8.0
+    return if l < 0.05 + float(i / 40) * 1000.0 then w else fit<p>(i + 1, X, y, w - (transpose(X) @ r) * p.lr * 0.5)
+}
+
+with <p: P>
+func core(X: f64[...], y: f64[...], Xv: f64[...], yv: f64[...]) => float {
+    let w = fit<p>(0, X, y, p.w)
+    let r = Xv @ w - yv
+    return float(sum(r * r)) / 4.0
+}
+
+with <p: P>
+func loss(X: f64[...], y: f64[...], Xv: f64[...], yv: f64[...]) => float sync {
+    writes = writes + 1
+    println('training body')
+    return core<p>(X, y, Xv, yv)
+}
+
+func bump(pa: float[], k: int, d: float) => float[] {
+    let empty: float[] = []
+    return loop acc = empty for j in range(0, len(pa), 1) do acc->append<(if j == k then pa[j] + d else pa[j])>
+}
+
+func check() => int sync {
+    let pa = [0.1, -0.2, 0.05]
+    let X = reshape<[8, 2]>([1.0, 0.5, 0.3, 1.2, -0.8, 0.4, 0.9, -0.6, -0.2, 0.7, 1.1, 0.1, -1.0, -0.9, 0.6, 0.8] as f64[])
+    let y = [1.2, 0.9, -0.2, 0.9, 0.2, 1.1, -1.4, 1.0] as f64[]
+    let Xv = reshape<[4, 2]>([0.5, 0.5, -0.4, 0.9, 1.0, -0.3, 0.2, -0.7] as f64[])
+    let yv = [0.8, 0.4, 0.5, -0.1] as f64[]
+    let p = unpack(pa)
+    let w0 = writes
+    let l = with_grad(loss)<p>(X, y, Xv, yv)
+    let w1 = writes
+    let e = engine_with_grad(loss)<p>(X, y, Xv, yv)
+    let w2 = writes
+    let h = 0.000001
+    let empty: float[] = []
+    let fd = loop acc = empty for k in range(0, len(pa), 1) do acc->append<(core<unpack(bump(pa, k, h))>(X, y, Xv, yv) - core<unpack(bump(pa, k, -h))>(X, y, Xv, yv)) / (2.0 * h)>
+    println('VALUE', l.0)
+    println('ENGINE_VALUE', e.0)
+    println('LIB', l.1.w, l.1.lr)
+    println('ENGINE', e.1.w, e.1.lr)
+    println('FD', fd)
+    println(`EFFECT library_writes={} engine_writes={}`->format<w1 - w0, w2 - w1>)
+    return 0
+}
+
+/// `reps` rounds, each timing one forward call and one gradient call of the pure function (the
+/// gradient of `core`, with the effects left out so the same work is compared with JAX). The
+/// differentiated function is made once, before the first round, so a round times the call and not the
+/// transform. The first round warms the caches and is dropped by the reader. One line per round:
+/// `TIME <forward ns> <gradient ns>`.
+func rounds(i: int, reps: int, fwd: (u: int) => float, grd: (u: int) => (float, P)) => int sync {
+    if i >= reps then {
+        return reps
+    } else sync {
+        let (v, t1) = timed(fwd, 0)
+        let (g, t2) = timed(grd, 0)
+        println(`TIME {} {}`->format<t1, t2>)
+        return rounds(i + 1, reps, fwd, grd)
+    }
+}
+
+func timing(reps: int) => int sync {
+    let pa = [0.1, -0.2, 0.05]
+    let X = reshape<[8, 2]>([1.0, 0.5, 0.3, 1.2, -0.8, 0.4, 0.9, -0.6, -0.2, 0.7, 1.1, 0.1, -1.0, -0.9, 0.6, 0.8] as f64[])
+    let y = [1.2, 0.9, -0.2, 0.9, 0.2, 1.1, -1.4, 1.0] as f64[]
+    let Xv = reshape<[4, 2]>([0.5, 0.5, -0.4, 0.9, 1.0, -0.3, 0.2, -0.7] as f64[])
+    let yv = [0.8, 0.4, 0.5, -0.1] as f64[]
+    let p = unpack(pa)
+    let gradient = with_grad(core)
+    let fwd = func (u: int) => float { return core<p>(X, y, Xv, yv) }
+    let grd = func (u: int) => (float, P) { return gradient<p>(X, y, Xv, yv) }
+    return rounds(0, reps, fwd, grd)
+}
+
+/// mode 0: the correctness reading; any other mode: the timing, `reps` rounds.
+func main(mode: int, reps: int) => int sync {
+    if mode == 0 then sync {
+        return check()
+    } else sync {
+        return timing(reps)
+    }
+}

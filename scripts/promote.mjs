@@ -90,6 +90,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { fetchedSince } from './lib/fetched.mjs'
+import { listBackends } from './lib/list-backends.mjs'
 import { reachesBuild, reachesCases, reachesMachinery } from './lib/reading-scope.mjs'
 import {
     Children,
@@ -213,26 +214,19 @@ function stateRootOf(flags, repo) {
 /**
  * The back ends a promotion reads: the selection file's own answer for the files that changed since
  * develop (the last promotion's tip) -- fvm, plus each back end whose source the range touches -- as a
- * comma-joined list, or `all` when that answer cannot be had (a wider reading is never a wrong one).
- * `backendsAt` is the tree to ask in; the list of files is written to `dir`.
+ * comma-joined list, or `all` when the selection file sets no limit. An answer that cannot be had is an
+ * error, not `all` (see lib/list-backends.mjs). The tree is the one to ask in; the list of files is
+ * written to `dir`.
  */
 function backendsToRead({ repo, tree, dir, tip, remote, develop }) {
     const base = git(repo, ['rev-parse', '--verify', '--quiet', `${remote}/${develop}^{commit}`], { allowFailure: true })
-    if (!base) return { list: null, text: 'all' }
+    if (!base) throw new Error(`the back ends to read cannot be chosen: ${remote}/${develop} is not a commit in ${repo}`)
     const files = git(repo, ['diff', '--name-only', base, tip], { allowFailure: true })
-    if (files === null) return { list: null, text: 'all' }
+    if (files === null) throw new Error(`the back ends to read cannot be chosen: the files changed between ${base} and ${tip} could not be listed`)
     const changed = path.join(dir, 'changed-since-develop.txt')
-    fs.writeFileSync(changed, `${files}\n`)
-    const run = spawnSync(process.execPath, [path.join(tree, 'scripts', 'test.js'), '--changed', '--changed-files', changed, '--list-backends'], { cwd: tree, encoding: 'utf8' })
-    if (run.error || run.status !== 0) return { list: null, text: 'all' }
-    const names = []
-    for (const raw of (run.stdout || '').split(/\r?\n/)) {
-        const line = raw.trim()
-        if (!line || line.startsWith('[')) continue
-        if (line.startsWith('(')) return { list: null, text: 'all' }
-        names.push(line)
-    }
-    return names.length > 0 ? { list: names, text: names.join(',') } : { list: null, text: 'all' }
+    fs.writeFileSync(changed, files + String.fromCharCode(10))
+    const names = listBackends({ tree, args: ['--changed-files', changed] })
+    return names ? { list: names, text: names.join(',') } : { list: null, text: 'all' }
 }
 
 function fill(template, values) {
@@ -357,7 +351,7 @@ function findBatchReading(repo, tip) {
  * measurement: a copy without the absence classification fails a reading the measured commit's own
  * copy would pass.
  *   - scripts/promote.mjs                this script: the comparison, the absence classes, the verdict
- *   - scripts/lib/{job,fetched,reading-scope}.mjs, scripts/common.js, test/tools/kill-tree.mjs
+ *   - scripts/lib/{job,fetched,reading-scope,list-backends}.mjs, scripts/common.js, test/tools/kill-tree.mjs
  *                                        what promote.mjs imports at run time
  *   - test/tools/run-tests.mjs           lists the cases of a plan tree (--list-cases) and names red statuses
  *   - scripts/test.js                    names the back ends a range needs (--list-backends)
@@ -368,6 +362,7 @@ const VERDICT_TOOLS = [
     'scripts/lib/job.mjs',
     'scripts/lib/fetched.mjs',
     'scripts/lib/reading-scope.mjs',
+    'scripts/lib/list-backends.mjs',
     'scripts/common.js',
     'test/tools/kill-tree.mjs',
     'test/tools/run-tests.mjs',
@@ -868,12 +863,10 @@ async function runWorker(flags) {
             // A case of one back end that this reading did not read is not missing from it: the list
             // chose among the copies of an entry, and the copy it left out was read by the promotion that
             // read every back end.
-            const unread = (key) => {
-                if (!reading.list) return false
-                const suffix = key.slice(key.lastIndexOf('.') + 1).split('_')
-                const known = ['nvm', 'fvm', 'jit', 'prl', 'gir', 'rgir']
-                return suffix.some((word) => known.includes(word)) && !suffix.some((word) => reading.list.includes(word))
-            }
+            // The runner says which names are back end copies and which of them the list leaves out.
+            const runner = await import('../test/tools/run-tests.mjs')
+            runner.limitBackends(reading.list)
+            const unread = (key) => runner.backendCopyLeftOut(key.slice(key.lastIndexOf('.') + 1))
             const absent = [...previous.cases]
                 .filter((key) => !present.has(key) && !unread(key))
                 .map((key) => key.replace('\t', '/'))
