@@ -86,10 +86,19 @@ item('design', { stage: '设计', age: 2 })
 item('slow', { stage: '合并', age: 20, history: `# slow\n\n## ${stamp(20)} 协调者：阶段\n\nx\n\n## ${stamp(1)} 车道：交接\n\ny\n` })
 item('late', { stage: '合并', age: 20, history: `# late\n\n## ${stamp(5)} 车道：读数\n\ny\n` })
 item('over', { stage: '讨论', age: 30 })
+const readingLate = (id) => `# ${id}
+
+## ${stamp(5)} 车道：读数
+
+y
+`
+item('merged', { stage: '合并', age: 20, branches: ['lane/gone'], history: readingLate('merged') }) // branch deleted, merge message on the line
+item('unseen', { stage: '合并', age: 20, branches: ['dm/unseen'], history: readingLate('unseen') }) // branch this machine cannot see, no merge message
 item('closed', { stage: '完成', age: 100 })
 fs.writeFileSync(path.join(root, 'internal', 'work', 'README.md'), 'not an item\n')
 sh(['add', '.'])
 sh(['commit', '-q', '-m', 'items'], hoursBefore(1))
+sh(['commit', '-q', '--allow-empty', '-m', 'Merge lane/gone into integration'], hoursBefore(1))
 sh(['update-ref', 'refs/remotes/origin/integration', 'HEAD'])
 fs.rmSync(path.join(root, 'internal', 'work', 'work'), { recursive: true }) // the working tree no longer has it
 
@@ -105,7 +114,7 @@ check('a design item inside its day is on time', byId.get('design').overrun.leng
 check('merge counts from the last hand-over', byId.get('slow').overrun.length === 0 && byId.get('late').overrun.length === 1)
 check('discussion over a day overruns', /讨论超一天/.test(byId.get('over').overrun[0] ?? ''))
 check('the lane named for the item is found without being listed', byId.get('work').branches.some((b) => b.name === 'lane/work' && b.found))
-check('rows are ordered by stage', all.rows.map((r) => r.stage).join() === ['讨论', '设计', '开发', '合并', '合并'].join())
+check('rows are ordered by stage', all.rows.map((r) => r.stage).join() === ['讨论', '设计', '开发', '合并', '合并', '合并', '合并'].join())
 
 // ---- a git that fails is not "no item" -------------------------------------------------------
 {
@@ -151,9 +160,10 @@ const table = { rows: withHands, orphans }
 const rule = (id) => RULES.find((r) => r.id === id)
 {
     const found = rule('item-overrun').check({ items: table })
-    check('item-overrun names each overdue item that is not landed, with its stage', found && ['work', 'over'].every((id) => found.text.includes(id)) && !found.text.includes('late') && !found.text.includes('design（'), found && found.text)
-    const landedLate = rule('item-landed').check({ items: table })
-    check('the merge-stage item whose branch is nowhere to be found moves to item-landed', landedLate && landedLate.text.includes('late'), landedLate && landedLate.text)
+    check('item-overrun names each overdue item that is not landed, with its stage', found && ['work', 'late', 'over', 'unseen'].every((id) => found.text.includes(id)) && !found.text.includes('merged') && !found.text.includes('design（'), found && found.text)
+    const landedRows = rule('item-landed').check({ items: table })
+    check('only the item whose branch has its merge message on the line is landed; branches this machine cannot see, with no message, are not', landedRows && landedRows.text.includes('merged') && !landedRows.text.includes('unseen') && !landedRows.text.includes('late'), landedRows && landedRows.text)
+    check('a branch not found is marked with the merge commit when the line holds its message, and not otherwise', byId.get('merged').branches[0].mergedByMessage?.length === 40 && byId.get('unseen').branches[0].mergedByMessage === undefined && byId.get('merged').branches[0].found === false)
     const quiet = rule('item-overrun').check({ items: { rows: withHands.filter((r) => r.overrun.length === 0), orphans: [] } })
     check('item-overrun is silent when nothing is overdue', quiet === null)
     check('item-overrun is silent when the table cannot be read', rule('item-overrun').check({ items: { unreadable: 'x' } }) === null)
@@ -162,15 +172,17 @@ const rule = (id) => RULES.find((r) => r.id === id)
 {
     const stuck = { id: 'stuck', stage: '合并', overrun: ['合并交回后超两小时'], branches: [{ name: 'lane/stuck', found: true, inIntegration: false }] }
     const landed = { id: 'landed', stage: '合并', overrun: ['合并交回后超两小时'], branches: [{ name: 'lane/landed', found: true, inIntegration: true }] }
-    const gone = { id: 'gone', stage: '合并', overrun: ['合并交回后超两小时'], branches: [{ name: 'lane/gone', found: false }] }
+    const gone = { id: 'gone', stage: '合并', overrun: ['合并交回后超两小时'], branches: [{ name: 'lane/gone', found: false, mergedByMessage: 'a'.repeat(40) }] }
+    const unseen = { id: 'unseen', stage: '合并', overrun: ['合并交回后超两小时'], branches: [{ name: 'dm/unseen', found: false }] }
     const half = { id: 'half', stage: '合并', overrun: ['合并交回后超两小时'], branches: [{ name: 'lane/a', found: true, inIntegration: true }, { name: 'lane/b', found: true, inIntegration: false }] }
-    const rows = { rows: [stuck, landed, gone, half], orphans: [] }
+    const rows = { rows: [stuck, landed, gone, half, unseen], orphans: [] }
     const overrun = rule('item-overrun').check({ items: rows })
-    check('item-overrun keeps the rows whose branch is not in the integration line', overrun && overrun.text.includes('stuck') && overrun.text.includes('half') && !overrun.text.includes('landed') && !overrun.text.includes('gone'), overrun && overrun.text)
+    check('item-overrun keeps the rows whose branch is not in the integration line', overrun && overrun.text.includes('stuck') && overrun.text.includes('half') && overrun.text.includes('unseen') && !overrun.text.includes('landed') && !overrun.text.includes('gone'), overrun && overrun.text)
     const landedFound = rule('item-landed').check({ items: rows })
-    check('item-landed names the rows whose branches are all in, or all gone, and says what to do', landedFound && landedFound.text.includes('已合入、阶段没转 2 件') && landedFound.text.includes('landed') && landedFound.text.includes('gone') && !landedFound.text.includes('stuck') && landedFound.text.includes('验收'), landedFound && landedFound.text)
+    check('item-landed names the rows whose found branches are all in, or whose merge message is on the line, and says what to do; a branch nobody can see and no message do not count', landedFound && landedFound.text.includes('已合入、阶段没转 2 件') && landedFound.text.includes('landed') && landedFound.text.includes('gone') && !landedFound.text.includes('stuck') && !landedFound.text.includes('unseen') && landedFound.text.includes('验收'), landedFound && landedFound.text)
     check('item-landed is quiet, and its key is its own set', rule('item-landed').level === 'quiet' && landedFound.key === 'gone,landed', landedFound && landedFound.key)
     check('item-overrun is silent when every late row has landed', rule('item-overrun').check({ items: { rows: [landed, gone], orphans: [] } }) === null)
+    check('item-landed ignores a row with no branch at all', rule('item-landed').check({ items: { rows: [{ id: 'bare', stage: '合并', overrun: ['x'], branches: [] }], orphans: [] } }) === null)
     check('item-landed is silent when nothing has landed', rule('item-landed').check({ items: { rows: [stuck, half], orphans: [] } }) === null)
 }
 {

@@ -230,9 +230,27 @@ async function contained(git, tip, target) {
     return merged !== null && merged.split('\n')[0] === target.tree
 }
 
+// The commit that merged a branch this machine cannot see, from the message the merge seat writes:
+// `Merge <branch> into integration`, as the subject of a first-parent commit of the line. A decision
+// maker's `dm/` branches stay on its own machine, and a branch deleted after it landed leaves nothing
+// else behind. Null when no such commit is found.
+async function mergedByMessage(git, name, integration) {
+    if (!integration) return null
+    const subject = `Merge ${name} into integration`
+    const out = await git(['log', '--first-parent', '--fixed-strings', `--grep=${subject}`, '--format=%H%x09%s', integration.tip]).catch(() => '')
+    for (const line of out.split('\n')) {
+        const [sha, text] = line.split('\t')
+        if (sha && text === subject) return sha
+    }
+    return null
+}
+
 async function branchState(git, name, refs, targets, now) {
     const ref = refs.get(name)
-    if (!ref) return { name, found: false }
+    if (!ref) {
+        const sha = await mergedByMessage(git, name, targets.integration)
+        return sha ? { name, found: false, mergedByMessage: sha } : { name, found: false }
+    }
     const tip = await git(['rev-parse', `${ref}^{commit}`])
     const committed = Number(await git(['log', '-1', '--format=%ct', tip])) * 1000
     const behind = targets.integration ? Number(await git(['rev-list', '--count', `${tip}..${targets.integration.tip}`])) : null
@@ -326,7 +344,7 @@ export async function evaluate(git, item, refs, targets, now) {
         stayMs: item.since === null ? null : now - item.since,
         overrun: overruns(item, states, now),
         branches: states.map((state) => {
-            if (!state.found) return { name: state.name, found: false }
+            if (!state.found) return state.mergedByMessage ? { name: state.name, found: false, mergedByMessage: state.mergedByMessage } : { name: state.name, found: false }
             const { lastCommitMs, idleMs, ...rest } = state
             return rest
         }),
