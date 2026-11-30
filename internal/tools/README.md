@@ -309,8 +309,14 @@ head of the queue takes, and a wide (`all`) request keeps what it has taken unti
 stream of one-token takers cannot starve it. The order is (effective class, arrival): `CAMEL_TOKEN_CLASS`
 is `funnel` (the merge seat, a promotion), `build`, `test` (default) or `batch` -- `camel-remote.ps1
 -TokenClass` sets it for a run -- and every `CAMEL_TOKEN_AGE_S` seconds (default 300) a ticket waits it
-moves one class toward `funnel`. The class also sets the `nice` value of the command (0, 0, 10, 19).
-`host-tokens.sh show` lists the queue.
+moves one class toward `build` and no further: `funnel` is a class a caller declares, not one earned by
+waiting, so a test ticket that waited an hour is still behind a seat that arrives now. A funnel ticket
+has that priority only while funnel-class holders hold fewer tokens than `CAMEL_TOKEN_FUNNEL_SHARE`
+(default two thirds of the pool, rounded down); at or above it the ticket orders as `build`, so two seats
+that each ask for most of the pool cannot keep every other class out. The holder's class is the last
+field of the record beside each token. The class also sets the `nice` value of the command (0, 0, 10, 19).
+`host-tokens.sh show` lists the queue with each ticket's declared and effective class, and says in its
+header how many tokens funnel holders have against the share.
 
 The readings are the pool's own, and this is the same rule as the lock files below: `fuser` cannot tell
 an open descriptor from a held lock, so "held" comes from `/proc/locks` matched against the inodes the
