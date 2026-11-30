@@ -68,6 +68,16 @@
  *      it re-merged over. A failing check or a merge that conflicts refuses the push the same way.
  *      At most two re-merges per run.
  *
+ * A batch of one lane whose merge has the lane tip's tree byte for byte (the lane was rebased on the
+ * integration tip and read there) neither builds nor reads. The lane's plan run left
+ * `<git common dir>/camel-read/<lane tip>.lane` (`scripts/lib/own-reading.mjs`: the tree it read,
+ * whole plans or a case list, plans, back ends, layer, numbers, reds); when that record names this
+ * tree, the fast layer, whole plans and every plan and back end the merge would read, and a build
+ * record stands for the lane tip when the batch reaches the build, its reds are compared with the
+ * newest promotion's table as a reading of the merge's own would be, and the build and reading
+ * records are written on the merge commit saying where they came from. The summary says `reading   the
+ * lane's own, on the same tree <hash>`. Any condition that fails leaves the usual build and reading.
+ *
  * What lanes do to each other beyond the plans a batch touches is not this tool's question. The
  * promotion measures the tip with the full fast layer on every back end and compares it with the previous promotion.
  *
@@ -131,6 +141,8 @@ import path from 'node:path'
 import { fetchedSince } from './lib/fetched.mjs'
 import { arrivalClass, reachesBuild, reachesCases, reachesMachinery } from './lib/reading-scope.mjs'
 import { runLimitedSync } from './lib/job.mjs'
+import { laneReadingCovers, readLaneRecord } from './lib/own-reading.mjs'
+import { selectedBackends, selectedPlans } from './lib/merge-selection.mjs'
 
 // How many times a refused push is answered by merging the batch over what arrived meanwhile.
 const MAX_REMERGES = 2
@@ -512,57 +524,25 @@ let readTimeout = 5400
 const toSlashes = (text) => text.replace(/\\/g, '/').replace(/^\.\//, '')
 
 /**
- * The plans the batch touched, relative to the seat: the seat's own selector, asked about the change
- * against the integration tip the batch started from. A selector that cannot answer is no answer, and
- * the caller stops: an unknown selection is not an empty one.
+ * What the batch reads, from the selection every reader of "what a merge reads" shares
+ * (`scripts/lib/merge-selection.mjs`), asked of the merged tree against the integration tip the batch
+ * started from. A selector that cannot answer is no answer, and the caller stops: an unknown selection
+ * is not an empty one.
  */
 function touchedPlans(baseSha) {
-    const script = path.join(seat, 'scripts', 'test.js')
-    const run = spawnSync(process.execPath, [script, '--changed', '--list'], {
-        cwd: seat,
-        encoding: 'utf8',
-        env: { ...process.env, CAMEL_TEST_BASE: baseSha },
-        maxBuffer: 64 * 1024 * 1024,
-    })
-    if (run.error || run.status !== 0) {
-        const why = run.error ? run.error.message : `exit ${run.status}: ${(run.stdout + run.stderr).trim().split('\n').slice(-3).join(' | ')}`
-        fail(2, `the plans the batch touched could not be selected (${why}); nothing was pushed`)
+    try {
+        return selectedPlans(seat, baseSha)
+    } catch (error) {
+        fail(2, `the plans the batch touched could not be selected (${error.message}); nothing was pushed`)
     }
-    const plans = []
-    for (const raw of (run.stdout || '').split(/\r?\n/)) {
-        const line = raw.trim()
-        if (!line || line.startsWith('[') || line.startsWith('(no plan')) continue
-        const rel = path.isAbsolute(line) ? path.relative(seat, line) : line
-        plans.push(toSlashes(rel))
-    }
-    return [...new Set(plans)]
 }
 
-/**
- * The back ends the batch's reading keeps: the seat's own answer (`--changed --list-backends`), asked
- * against the same base as the plans. Null when the selection file sets no limit, which reads every
- * back end. A selector that cannot answer is no answer, as for the plans.
- */
 function touchedBackends(baseSha) {
-    const script = path.join(seat, 'scripts', 'test.js')
-    const run = spawnSync(process.execPath, [script, '--changed', '--list-backends'], {
-        cwd: seat,
-        encoding: 'utf8',
-        env: { ...process.env, CAMEL_TEST_BASE: baseSha },
-        maxBuffer: 64 * 1024 * 1024,
-    })
-    if (run.error || run.status !== 0) {
-        const why = run.error ? run.error.message : `exit ${run.status}: ${(run.stdout + run.stderr).trim().split('\n').slice(-3).join(' | ')}`
-        fail(2, `the back ends the batch touched could not be selected (${why}); nothing was pushed`)
+    try {
+        return selectedBackends(seat, baseSha)
+    } catch (error) {
+        fail(2, `the back ends the batch touched could not be selected (${error.message}); nothing was pushed`)
     }
-    const names = []
-    for (const raw of (run.stdout || '').split(/\r?\n/)) {
-        const line = raw.trim()
-        if (!line || line.startsWith('[')) continue
-        if (line.startsWith('(')) return null
-        names.push(line)
-    }
-    return [...new Set(names)]
 }
 
 /**
@@ -631,6 +611,37 @@ function readSummary(file) {
 }
 
 /**
+ * The reds a table does not list. A case whose plan declares it `flaky` names the defect that makes
+ * it fail on its own, and the runner has already given it its second attempt. Its red is printed and
+ * recorded and does not stop the batch: the defect has its own row, and a batch is not where it is
+ * decided. Every other red outside the table is new.
+ */
+function judgeReds(reds, known) {
+    const outside = reds.filter((row) => !known.has(`${row.plan}\t${row.test}`) && !known.has(`${row.test}\t${toSlashes(String(row.plan_path ?? ''))}`))
+    const intermittent = outside.filter((row) => typeof row.flaky === 'string' && row.flaky.length > 0)
+    const newReds = outside
+        .filter((row) => !intermittent.includes(row))
+        .map((row) => ({ plan: String(row.plan), case: String(row.test) }))
+    return { intermittent, newReds }
+}
+
+/** The text of `camel-read/<sha>`, as the hook reads it. */
+function readingRecordText({ scope, plans, backends, reds, baseline, intermittent, extra = [] }) {
+    return [
+        `scope=${scope}`,
+        `plans=${plans.join(',')}`,
+        ...(backends ? [`backends=${backends.join(',')}`] : []),
+        `reds=${reds}`,
+        `baseline=${baseline}`,
+        `tier=${BASELINE_TIER}`,
+        ...(intermittent.length > 0 ? [`flaky=${intermittent.map((row) => `${row.plan}/${row.test}`).join(',')}`] : []),
+        ...extra,
+        'new=0',
+        '',
+    ].join('\n')
+}
+
+/**
  * Step 5: run what the batch touched on the built tip and compare the reds with the newest
  * promotion. Returns `{ skipped }` when the batch reaches nothing a reading depends on, otherwise the
  * reds that are new. The record the hook asks for is written only when there are none.
@@ -690,15 +701,7 @@ function readTip(args, baseSha, tip) {
     // table is measured on one tier. Only the cases of that tier are compared; a row that says
     // nothing about its tier is compared, because a red that cannot be placed must not be dropped.
     const reds = rows.filter((row) => row.red !== false && (row.tier === undefined || row.tier === BASELINE_TIER))
-    const outside = reds.filter((row) => !known.has(`${row.plan}\t${row.test}`) && !known.has(`${row.test}\t${toSlashes(String(row.plan_path ?? ''))}`))
-    // A case whose plan declares it `flaky` names the defect that makes it fail on its own, and the
-    // runner has already given it its second attempt. Its red is printed and recorded and does not
-    // stop the batch: the defect has its own row, and a batch is not where it is decided. Every other
-    // red outside the table is new.
-    const intermittent = outside.filter((row) => typeof row.flaky === 'string' && row.flaky.length > 0)
-    const newReds = outside
-        .filter((row) => !intermittent.includes(row))
-        .map((row) => ({ plan: String(row.plan), case: String(row.test) }))
+    const { intermittent, newReds } = judgeReds(reds, known)
     process.stdout.write(
         `merge-batch: ${rows.length} case(s) read, ${reds.length} red, ${newReds.length} not in ${baseline.name}` +
             `${intermittent.length > 0 ? `, ${intermittent.length} more declared flaky` : ''}\n`,
@@ -711,21 +714,69 @@ function readTip(args, baseSha, tip) {
     fs.mkdirSync(path.dirname(recordFile), { recursive: true })
     fs.writeFileSync(
         recordFile,
-        [
-            `scope=${whole ? 'whole' : 'selected'}`,
-            `plans=${plans.join(',')}`,
-            ...(backends ? [`backends=${backends.join(',')}`] : []),
-            `reds=${reds.length}`,
-            `baseline=${baseline.name}`,
-            `tier=${BASELINE_TIER}`,
-            ...(intermittent.length > 0 ? [`flaky=${intermittent.map((row) => `${row.plan}/${row.test}`).join(',')}`] : []),
-            'new=0',
-            '',
-        ].join('\n'),
+        readingRecordText({ scope: whole ? 'whole' : 'selected', plans, backends, reds: reds.length, baseline: baseline.name, intermittent }),
     )
     // Only a reading of the whole layer can stand in for a promotion's own; touched plans cannot.
     if (whole && rows.length > 0) fs.copyFileSync(summary, summaryCopy)
     return { skipped: false, newReds, plans, reds: reds.length, baseline: baseline.name }
+}
+
+/**
+ * The reading a lane took of its own tree, when it is the reading of the merged tree too. A batch of
+ * one lane whose merge result has the lane tip's tree byte for byte (the lane was rebased on the
+ * integration tip before it was handed in) is the tree the lane's run read: building and reading it
+ * again repeats that run. The lane's record (`camel-read/<lane tip>.lane`, written when its plan run
+ * ended on a clean checkout) must name that tree, the fast layer, whole plans, every plan and back end
+ * the merge would read, and a build record must stand for the lane's tip when the batch reaches the
+ * build. Reds are compared with the newest promotion's table as in a reading of the merge's own. Returns
+ * null when any of that fails (the usual build and reading then follow, and a line says which), and
+ * otherwise what the batch needs to go on without them.
+ */
+function sameTreeReading(args, baseSha, mergedSha, laneSha) {
+    const decline = (why) => {
+        process.stdout.write(`merge-batch: the lane's own reading is not used (${why}); the merge is built and read\n`)
+        return null
+    }
+    if (args.lanes.length !== 1) return null
+    const common = path.resolve(seat, git(['rev-parse', '--git-common-dir']).out)
+    const record = readLaneRecord(common, laneSha)
+    if (!record) return null
+    const tree = git(['rev-parse', `${mergedSha}^{tree}`]).out
+    const laneTree = git(['rev-parse', `${laneSha}^{tree}`]).out
+    if (tree !== laneTree) return decline(`the merge's tree ${tree.slice(0, 12)} is not the lane tip's ${laneTree.slice(0, 12)}`)
+    if (record.commit !== laneSha || record.tree !== tree) return decline(`its record names tree ${String(record.tree).slice(0, 12)} of ${String(record.commit).slice(0, 12)}`)
+    const files = git(['diff', '--name-only', baseSha, mergedSha]).out.split('\n').filter(Boolean)
+    const needsReading = reachesBuild(files) || reachesMachinery(files) || reachesCases(files)
+    const built = path.join(common, 'camel-built', laneSha)
+    if (reachesBuild(files) && !fs.existsSync(built)) return decline('no build record stands for the lane tip')
+    if (needsReading) {
+        const covers = laneReadingCovers(record, { plans: touchedPlans(baseSha), backends: touchedBackends(baseSha), tier: BASELINE_TIER })
+        if (!covers.ok) return decline(covers.why)
+    }
+    const baseline = newestRedTable()
+    if (!baseline) fail(2, 'no promotion red table (internal/reports/*-promotion-<n>-reds.tsv) was found to compare with; nothing was pushed')
+    const known = parseRedTable(fs.readFileSync(baseline.file, 'utf8'))
+    const { intermittent, newReds } = judgeReds(record.reds, known)
+    process.stdout.write(
+        `merge-batch: the lane's own reading of tree ${tree} stands for the merge: ${record.total} case(s), ${record.reds.length} red, ${newReds.length} not in ${baseline.name}; no build and no plan run\n`,
+    )
+    for (const row of intermittent) process.stdout.write(`flaky red  ${row.plan}  ${row.test}  (${row.flaky})\n`)
+    for (const one of newReds) process.stdout.write(`new red  ${one.plan}  ${one.case}\n`)
+    const reading = needsReading
+        ? { skipped: false, newReds, plans: record.plans, reds: record.reds.length, baseline: baseline.name, sameTree: tree }
+        : { skipped: true, newReds: [], sameTree: tree }
+    const readText = needsReading
+        ? readingRecordText({
+              scope: 'selected',
+              plans: record.plans,
+              backends: record.backends,
+              reds: record.reds.length,
+              baseline: baseline.name,
+              intermittent,
+              extra: [`same-tree-as=${laneSha}`, `tree=${tree}`],
+          })
+        : null
+    return { reading, laneSha, builtFrom: fs.existsSync(built) ? built : null, readText }
 }
 
 function main() {
@@ -855,7 +906,9 @@ function main() {
     let buildSeconds = 0
     let builds = 0
     let baseBuilds = false // the integration tip is known to build once this is true
-    if (merged.length > 0) {
+    // One lane whose merge has its own tip's tree, read on that tree: nothing to build or read again.
+    const same = merged.length === 1 ? sameTreeReading(args, baseSha, merged[0].sha, resolved.find((one) => one.lane === merged[0].lane).sha) : null
+    if (merged.length > 0 && !same) {
         for (;;) {
             git(['checkout', '--quiet', '--detach', merged[merged.length - 1].sha])
             const full = runBuild(args.build, `${merged.length} merge(s)`)
@@ -920,8 +973,17 @@ function main() {
         }
     }
 
-    const reading = merged.length > 0 ? readTip(args, baseSha, tip) : { skipped: true, newReds: [] }
+    const reading = same ? same.reading : merged.length > 0 ? readTip(args, baseSha, tip) : { skipped: true, newReds: [] }
     const held = reading.newReds.length > 0
+    if (same && !held) {
+        // The hook asks for a build and a reading on the pushed commit's first-parent line; the lane's,
+        // taken on the same tree, are written to it, saying where they came from.
+        const common = path.resolve(seat, git(['rev-parse', '--git-common-dir']).out)
+        fs.mkdirSync(path.join(common, 'camel-built'), { recursive: true })
+        fs.mkdirSync(path.join(common, 'camel-read'), { recursive: true })
+        if (same.builtFrom) fs.writeFileSync(path.join(common, 'camel-built', tip), `${fs.readFileSync(same.builtFrom, 'utf8').replace(/\n*$/, '\n')}carried-from=${same.laneSha}\n`)
+        if (same.readText) fs.writeFileSync(path.join(common, 'camel-read', tip), same.readText)
+    }
 
     let pushed = false
     let pushCode = 0
@@ -1037,7 +1099,7 @@ function main() {
     process.stdout.write(`  builds    ${builds}, ${buildSeconds.toFixed(1)} s\n`)
     process.stdout.write(`  total     ${total.toFixed(1)} s\n`)
     process.stdout.write(
-        `  reading   ${reading.skipped ? 'not needed (no path the build reads)' : `${reading.plans.length} plan(s), ${reading.reds} red, ${reading.newReds.length} new against ${reading.baseline}`}\n`,
+        `  reading   ${reading.sameTree ? `the lane's own, on the same tree ${reading.sameTree}${reading.skipped ? '' : `; ${reading.plans.length} plan(s), ${reading.reds} red, ${reading.newReds.length} new against ${reading.baseline}`}` : reading.skipped ? 'not needed (no path the build reads)' : `${reading.plans.length} plan(s), ${reading.reds} red, ${reading.newReds.length} new against ${reading.baseline}`}\n`,
     )
     for (const one of reading.newReds) process.stdout.write(`    new red  ${one.plan}  ${one.case}\n`)
     process.stdout.write(`  pushed    ${held ? 'no (new reds)' : stackLost ? 'no (the batch it stacks on did not land)' : args.push ? (merged.length === 0 ? 'nothing to push' : pushed ? 'yes' : `REFUSED (exit ${pushCode})`) : 'no (--push not given)'}\n`)
@@ -1053,6 +1115,7 @@ function main() {
             totalSeconds: total,
             pushed,
             newReds: reading.newReds,
+            sameTree: reading.sameTree ?? null,
         })}\n`,
     )
     if (held) {

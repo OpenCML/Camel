@@ -44,7 +44,7 @@
 测试与测量
 22. **构建机只判对错，不量时间**；性能与计时只在工作站测量线量：绑核（核号进读数）、进程高优先级、电源计划高性能、窗口内不跑别的，做不到就记"不可比"。工作站是负责人的机器：关他的程序、关安全防护不由我们做。
 23. 测试分四类：功能 `feat/`、回归 `regress/`、性能 `perf/`、压力 `stress/`（`docs/design/testing/README.cn.md`）。判定里带时间的就是性能；压力测试**任何自动读数都不跑**，只在开发相关模块时点名跑；整树的定义只在 `test/tools/plan-kinds.mjs` 一处。
-24. **交回前在枝上跑改动碰到的计划**（`--changed`，基是与 `origin/integration` 的合并基），读数附在交回里；没有枝面读数的不收、不排车。改用例名同一笔在 `test/selection/moved-entries.json` 记一行旧名→新名。
+24. **交回前换底到当时的 `origin/integration` 尖，在干净的检出上跑 `camel-remote.ps1 … -AsMerge`（宿主执行 `node scripts/test.js --as-merge`）**（合并要读什么的唯一定义：`--changed --list` 选出的计划整份读、`--list-backends` 选出的后端、fast 层，基是那个尖；比 `--changed` 的案例清单宽，读数范围不降级），读数附在交回里；没有枝面读数的不收、不排车。这样交回的单枝一车，合并时树与枝尖逐字节相同就不再构建、不再读，直接采用这份读数；换底后 integration 又动了、检出开跑时不干净、读数没覆盖合并要读的范围，则合并位照旧重读。改用例名同一笔在 `test/selection/moved-entries.json` 记一行旧名→新名。
 25. **开新车道或新枝之前先查同题的旧枝**：能复用就换底复用，被取代的存档后删，查不到同题才开新的；派工回执固定一行"查过的旧枝"。
 26. **晋级一律 `promote.mjs start --publish`**；读完没推用 `promote.mjs publish --job <id>`，不手推 develop。只改一两个测试文件的单枝小车可插到成批车之前。改了 `camel-run.sh` 或 `host-tokens.sh` 的车推后立刻在构建机上 install。
 27. **提交前看 `git diff --stat <基>..HEAD`**，只该有自己改的文件；压几笔成一笔不 `reset --soft` 到会移动的引用（会把基之外的旧文件一起提交），用固定的起枝哈希或 rebase。

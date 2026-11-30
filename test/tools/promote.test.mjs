@@ -64,6 +64,11 @@ fs.mkdirSync(repo, { recursive: true })
 git(repo, ['init', '--quiet', '-b', 'main'])
 git(repo, ['config', 'core.autocrlf', 'false'])
 write(path.join(repo, 'a.txt'), 'a\n')
+// The files that decide the verdict, copied from the orchestrating tree, so the measured commit carries the same tools.
+const realRoot = path.resolve(here, '..', '..')
+const listed = /const VERDICT_TOOLS = \[([^\]]*)\]/.exec(fs.readFileSync(tool, 'utf8'))
+const names = listed ? [...listed[1].matchAll(/'([^']+)'/g)].map((m) => m[1]) : []
+for (const file of names) write(path.join(repo, file), fs.readFileSync(path.join(realRoot, file), 'utf8').replace(/\r\n/g, '\n'))
 write(path.join(repo, '.gitignore'), 'internal/tools/camel-gate.local.json\n')
 const first = commitAll(repo, 'first')
 write(path.join(repo, 'internal/reports/2026-11-24-promotion-4-reds.tsv'), 'p\told_red\nq\tother_old_red\n')
@@ -742,6 +747,33 @@ const reportsOf = (job) => Object.fromEntries((job.files || []).map((file) => [p
         const unmoved = git(repo, ['ls-remote', 'up', 'refs/heads/develop']).split(/\s+/)[0]
         check('a develop that is not an ancestor of the measured commit is refused, and the remote is left alone', refusedWith(refused, /not an ancestor/) && unmoved === side && lockFree(t), `${refused.err} remote=${unmoved}`)
     }
+}
+
+// ---- 11. `start` refuses when the orchestrating tree's verdict tools differ from the measured commit's
+{
+    check('the promote script lists the files that decide its verdict', names.includes('scripts/promote.mjs') && names.length >= 4, names.join(','))
+    const withTools = (name, edit) => {
+        git(repo, ['checkout', '--quiet', '-b', name, tip])
+        if (edit) edit()
+        const sha = commitAll(repo, name)
+        git(repo, ['checkout', '--quiet', 'main'])
+        return sha
+    }
+    const checked = (s, sha) => s.args.map((a, i, all) => (all[i - 1] === '--tip' ? sha : a))
+    const same = tip
+    const a = scenario({})
+    const ran = promote('start', checked(a, same))
+    const done = await until(a, ended)
+    check('a tree whose verdict tools equal the measured commit\'s starts as usual', ran.code === 0 && done.job.phase === 'done', `${ran.err} ${done.job.phase} ${done.job.error ?? ''}`)
+    const script = withTools('tools-script', () => fs.appendFileSync(path.join(repo, 'scripts/promote.mjs'), '// newer\n'))
+    const b = scenario({})
+    const refusedScript = promote('start', checked(b, script))
+    check('a differing scripts/promote.mjs refuses the start, names the file and the measured commit, and starts nothing', refusedScript.code === 2 && refusedScript.err.includes('scripts/promote.mjs') && refusedScript.err.includes(script.slice(0, 12)) && !fs.existsSync(path.join(b.state, 'promotion', 'lock')) && !fs.existsSync(b.file('pids.jsonl')), `${refusedScript.code} ${refusedScript.err}`)
+    const lib = names.find((n) => n.startsWith('scripts/lib/'))
+    const libTip = withTools('tools-lib', () => fs.appendFileSync(path.join(repo, lib), '// newer\n'))
+    const c = scenario({})
+    const refusedLib = promote('start', checked(c, libTip))
+    check('a differing imported library refuses the start and names it, not the files that agree', refusedLib.code === 2 && refusedLib.err.includes(lib) && !refusedLib.err.includes('scripts/promote.mjs') && !fs.existsSync(c.file('pids.jsonl')), `${refusedLib.code} ${refusedLib.err}`)
 }
 
 const failed = checks.filter((c) => !c.holds)

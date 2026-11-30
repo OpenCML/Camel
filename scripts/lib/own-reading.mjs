@@ -1,0 +1,125 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+/**
+ * The record of a plan run that says which tree it read: `<git common dir>/camel-read/<sha>.lane`,
+ * written by the runner when a run ends on a clean checkout (`test/tools/run-tests.mjs`) and read by
+ * the merge seat (`scripts/merge-batch.mjs`).
+ *
+ * The record sits beside the reading records the push hook asks for (`camel-read/<sha>`) in the same
+ * `key=value` form, under a name the hook does not look at: it is a lane's reading of its own commit,
+ * not a reading of an integration tip, and it carries no `new=` line because it was never compared
+ * with a promotion's red table. What it holds is what a later reader needs to decide whether the
+ * reading still speaks for a tree it is about to push:
+ *
+ *   commit=<sha>      the commit the run was made on
+ *   tree=<sha>        that commit's tree; the reading speaks for every commit that has this tree
+ *   mode=named|changed  plans named on the command line, or the plans `--changed` selected
+ *   base=<ref>        what `--changed` compared with (empty for a named run)
+ *   dirty=<n>         uncommitted paths when the run began; a reading of a tree that was not clean at the
+ *                     start names no tree, and no reader uses it
+ *   cases=whole|narrowed  `narrowed` when only some cases of the plans ran (`--changed`'s case list or
+ *                     `--entry`): such a reading says nothing about the plans as a whole
+ *   plans=<a,b>       the plan targets, relative to the repository root
+ *   backends=<a,b>    the back ends read; absent when every back end was
+ *   tier=<layer>      the layer the run read
+ *   total=, pass=, fail=   the run's own summary numbers
+ *   red=<plan>\t<case>\t<plan file>\t<flaky text>   one line per red of the fast layer
+ */
+
+import fs from 'node:fs'
+import path from 'node:path'
+
+export const LANE_RECORD_SUFFIX = '.lane'
+
+const toSlashes = (text) => String(text).replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '')
+
+/** The text of a record. `reds` rows carry `plan`, `test`, `plan_path` and `flaky` as a summary row does. */
+export function formatLaneRecord(record) {
+    const lines = [
+        `commit=${record.commit}`,
+        `tree=${record.tree}`,
+        `mode=${record.mode}`,
+        `base=${record.base ?? ''}`,
+        `dirty=${record.dirty}`,
+        `cases=${record.cases}`,
+        `plans=${record.plans.map(toSlashes).join(',')}`,
+        ...(record.backends ? [`backends=${record.backends.join(',')}`] : []),
+        `tier=${record.tier}`,
+        `total=${record.total}`,
+        `pass=${record.pass}`,
+        `fail=${record.fail}`,
+    ]
+    for (const red of record.reds) {
+        const cell = (value) => String(value ?? '').replace(/[\t\r\n]+/g, ' ')
+        lines.push(`red=${cell(red.plan)}\t${cell(red.test)}\t${cell(toSlashes(red.plan_path ?? ''))}\t${cell(red.flaky)}`)
+    }
+    return `${lines.join('\n')}\n`
+}
+
+/** The record a text holds, or null when it lacks the lines a reader cannot do without. */
+export function parseLaneRecord(text) {
+    const out = { reds: [], backends: null }
+    for (const raw of String(text).split(/\r?\n/)) {
+        const at = raw.indexOf('=')
+        if (at <= 0) continue
+        const key = raw.slice(0, at)
+        const value = raw.slice(at + 1)
+        if (key === 'red') {
+            const [plan = '', test = '', planPath = '', flaky = ''] = value.split('\t')
+            out.reds.push({ plan, test, plan_path: planPath, flaky })
+        } else if (key === 'plans') out.plans = value.split(',').filter(Boolean)
+        else if (key === 'backends') out.backends = value.split(',').filter(Boolean)
+        else out[key] = value
+    }
+    if (!out.commit || !out.tree || !out.plans || !out.tier || !out.cases) return null
+    return out
+}
+
+export function laneRecordPath(commonDir, commit) {
+    return path.join(commonDir, 'camel-read', `${commit}${LANE_RECORD_SUFFIX}`)
+}
+
+export function writeLaneRecord(commonDir, record) {
+    const file = laneRecordPath(commonDir, record.commit)
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    fs.writeFileSync(file, formatLaneRecord(record))
+    return file
+}
+
+export function readLaneRecord(commonDir, commit) {
+    try {
+        return parseLaneRecord(fs.readFileSync(laneRecordPath(commonDir, commit), 'utf8'))
+    } catch {
+        return null
+    }
+}
+
+/** Whether a plan a reader needs is read by one of the targets a run named (the target itself, or a directory above it). */
+function planRead(have, need) {
+    const want = toSlashes(need)
+    return have.some((one) => {
+        const target = toSlashes(one)
+        return want === target || want.startsWith(`${target}/`)
+    })
+}
+
+/**
+ * Whether a lane's own reading covers what a merge would read: every plan the merge's selection
+ * names, on the fast layer, whole, on every back end the merge reads. `plans` and `backends` are the
+ * merge's own answers (`--changed --list`, `--changed --list-backends`; a null `backends` is "every
+ * back end"). Returns `{ ok: true }` or `{ ok: false, why }`.
+ */
+export function laneReadingCovers(record, { plans, backends, tier = 'fast' }) {
+    if (record.tier !== tier) return { ok: false, why: `it read the ${record.tier} layer, the merge reads ${tier}` }
+    if (record.dirty !== '0') return { ok: false, why: `its checkout was not clean when the run began (dirty=${record.dirty})` }
+    if (record.cases !== 'whole') return { ok: false, why: 'it ran only some cases of its plans (a --changed case list or --entry)' }
+    const missing = plans.filter((plan) => !planRead(record.plans, plan))
+    if (missing.length > 0) return { ok: false, why: `it did not read ${missing.join(', ')}` }
+    if (record.backends !== null) {
+        if (backends === null) return { ok: false, why: `it read the back ends ${record.backends.join(', ')}, the merge reads every one` }
+        const short = backends.filter((name) => !record.backends.includes(name))
+        if (short.length > 0) return { ok: false, why: `it did not read the back end(s) ${short.join(', ')}` }
+    }
+    return { ok: true }
+}

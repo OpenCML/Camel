@@ -28,6 +28,7 @@
 
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { FALLBACK_REF, resolveChangedBase } from "./lib/changed-base.mjs";
 
 const argv = process.argv.slice(2);
 
@@ -40,19 +41,14 @@ const since = option("--since", null);
 /// Where "the work on this branch" starts: the given commit, or the merge base with the trunk, so the
 /// entry point below needs no argument.
 const mergeBase = () => {
-    try {
-        return execFileSync("git", ["merge-base", "origin/develop", "HEAD"], {
-            encoding: "utf8",
-        }).trim();
-    } catch {
-        return null;
-    }
+    const found = resolveChangedBase();
+    return found.hash ? found.ref : null;
 };
 // `--since <sha>` on its own asks about the change that commit introduced (its own diff); with
 // `--rev <rev>` it asks about the range from there to that revision. No argument at all asks about
 // everything this branch added since the merge base, which is the question a pull request asks.
 const rev = option("--rev", since !== null ? since : "HEAD");
-const base = since !== null ? `${since}^` : option("--base", null) ?? mergeBase() ?? "origin/develop";
+const base = since !== null ? `${since}^` : option("--base", null) ?? mergeBase() ?? FALLBACK_REF;
 
 /// An owner is *named*, not mentioned: the sentence has to say the rule belongs to one of these, in
 /// the form "the owner of this rule is the finished graph". A comment that merely talks about a draft
