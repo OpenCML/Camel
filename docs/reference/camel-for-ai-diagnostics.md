@@ -58,7 +58,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 
 | `ComparisonAcrossLines` | This '>' is read as a comparison with the next line, which starts with {0}: two statements may have been joined into one. |
 
-**Semantic — errors** (`SemanticDiag`) — 246
+**Semantic — errors** (`SemanticDiag`) — 247
 
 | `Redeclaration` | Redeclaration of reference: '{0}'. |
 | `ModuleNotFound` | Module '{0}' not found. {1} |
@@ -306,6 +306,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `EditBlockTypeNotAFunction` | An edit block yields a function (the new type of the function it edits); this position expects {0}. |
 | `VarArgumentSameRoot` | This call writes back into '{0}' twice. |
 | `PassDeclarationStatesResources` | The pass '{0}' states '{1}', so it cannot be taken as a value. |
+| `TopLevelVarMutable` | A `var` at the top level of a module has nothing to rebind: write `let`. |
 
 **Semantic — warnings** (`SemanticDiag`) — 15
 
