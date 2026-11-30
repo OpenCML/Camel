@@ -15,8 +15,11 @@
  * never replayed on the interpreter: when the code generator for an operator is not in the build,
  * `jit:exec` refuses with an error value that says so, rather than computing the same result slowly
  * behind the tag. And the rewrite keeps the graph's meaning: the call's arguments are the
- * operator's ordinary ones, the function value is its `with` 0, and the node written in the call's
- * place keeps the call's place in the ordering (docs/design/effects/edges.cn.md 4), so what runs
+ * operator's ordinary ones, the function value is its `with` 0, the values the call bound to the
+ * callee's `with` parameters follow the function on that list (a `with` parameter is how a function
+ * is given its weights, so a tagged function that takes one is compiled like one that does not), and
+ * the node written in the call's place keeps the call's place in the ordering
+ * (docs/design/effects/edges.cn.md 4), so what runs
  * before and after the call still does.
  *
  * The surface is declared, not exported by the module's C++: the kernel, the executor and the

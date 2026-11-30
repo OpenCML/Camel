@@ -114,7 +114,7 @@ slot_t jitExecKernel(ArgsView &with, ArgsView &norm, camel::core::context::Conte
             function,
             operand.empty() ? std::string("(the back end named no operator)") : operand);
     };
-    if (with.size() != 1) {
+    if (with.size() < 1) {
         return refuse("(no function value was written)", "");
     }
     ::Function *callee = with.get<::Function *>(0);
@@ -156,16 +156,24 @@ slot_t jitExecKernel(ArgsView &with, ArgsView &norm, camel::core::context::Conte
     for (size_t i = 0; i < norm.size(); ++i) {
         arguments[i] = norm.slot(i);
     }
-    // The values of the call that was replaced: its ordinary inputs are the function's parameters.
-    // The pass leaves a call with `with` arguments in place for now, so the callee's `with` ports
-    // get nothing, and a caller that holds the graph and not the function value leaves the body's
-    // captured values as the graph has them (`invoke`'s own contract).
+    // The values of the call that was replaced: its ordinary inputs are the function's parameters,
+    // and the `with` values it bound are the callee graph's `with` arguments. `with` 0 is the
+    // function itself (`compile_pass.cpp` writes it first); the rest are the call's own `with`
+    // inputs in the callee's port order, and `invoke` binds them to the graph's `with` ports the
+    // way a call node binds its callee's. A call that bound none leaves the span empty, which is
+    // the same run it always was.
+    std::vector<slot_t> withArguments(with.size() - 1);
+    for (size_t i = 1; i < with.size(); ++i) {
+        withArguments[i - 1] = with.slot(i);
+    }
+    // A caller that holds the graph and not the function value leaves the body's captured values as
+    // the graph has them (`invoke`'s own contract).
     return backend->invoke(
         ctx.shared_from_this(),
         callee->program(),
         callee->graph(),
         arguments,
-        std::span<const slot_t>(),
+        withArguments,
         std::span<const slot_t>());
 }
 
