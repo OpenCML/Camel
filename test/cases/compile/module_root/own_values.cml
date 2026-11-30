@@ -1,9 +1,0 @@
-// Exported functions use the `let` and the `var` of the top level of their own module
-// (design principles 10.1: one root graph, captures bound to the value, not to its name).
-import counter
-
-func main() sync {
-    println(counter::bump())
-    println(counter::bump())
-    println(counter::current())
-}

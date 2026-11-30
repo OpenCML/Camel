@@ -166,26 +166,3 @@ expect_diagnostic_file = "fannkuch_v1_original.cml"
 expect_diagnostic_line = 41
 expect_diagnostic_column = 9
 expect_output_contains = ["--lowering ssa does not handle a `var` handed to a call that writes it through its `var` parameter yet:"]
-
-[[tests]]
-name = "ssa_lowering.exported.not_lowered"
-desc = "An exported top-level `var` of another module on the SSA lowering: `exported.cml` reads and assigns `count` of `counter_lib`, whose declaration is the module's resource, and a value standing for one goes with registering that value on this path -- the migration's last step. The refusal is reported at that declaration, in `counter_lib.cml` line 2 column 12, which is the place the program wrote the shape; the sentence and the diagnostic's name are pinned with it. Nothing falls back to the cell lowering."
-kind = "negative"
-case = "../../../cases/linear/toplevel_var/exported.cml"
-args = ["--lowering", "ssa", "${case}", "std::nvm"]
-expect_exit = 1
-expect_diagnostic_name = "SemanticDiag::LoweringNotImplemented"
-expect_diagnostic_file = "counter_lib.cml"
-expect_diagnostic_line = 2
-expect_diagnostic_column = 12
-expect_output_contains = ["--lowering ssa does not handle an exported value (a `var` at the top level of a module) yet: the `var` count"]
-
-[[tests]]
-name = "ssa_lowering.exported.not_a_program_error"
-desc = "The same program the same way without asking for the new lowering: `exported.cml` on the default pipeline must not report the lowering's refusal at all. The refusal is about the option, not about the program -- a program that writes an exported top-level `var` is a program the default lowering builds, so the sentence must be absent here whatever else this run says. The default lowering builds the imported top-level `var` as the module's one resource, so the run prints what the module's own function sees (`1 2 2`, then `11 11` after the import's assignment); the sentence is what this entry refuses to see."
-kind = "behavior"
-case = "../../../cases/linear/toplevel_var/exported.cml"
-args = ["${case}", "std::nvm"]
-expect_exit = 0
-expect_stdout = "1 2 2\n11 11\n"
-expect_output_not_contains = ["--lowering ssa does not handle"]

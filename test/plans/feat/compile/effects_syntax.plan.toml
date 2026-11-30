@@ -148,7 +148,7 @@ expect_stdout_exact = "4\n8\n"
 
 [[tests]]
 name = "effect.through_parameter"
-desc = "The effect of a call through a function-typed parameter is the resource set of the value it is instantiated with: `add` writes the module's `total`, so a call through the parameter is an effectful call -- and an effectful call written as a statement runs wherever it is written (design principles 3.1: a call is one of the nodes a region's `GATE` reads). Outside a sync block the body's GATE reads it, inside one the chain carries it, so both writes land and all four numbers count them. Nothing is reported: a statement a GATE reads is a statement that runs. Classified as borrowing the retired shape: the state moved from a `var` context parameter, which a value cannot assign, to a module `var`."
+desc = "The effect of a call through a function-typed parameter is the resource set of the value it is instantiated with: `add` writes the module's `total`, so a call through the parameter is an effectful call -- and an effectful call written as a statement runs wherever it is written (design principles 3.1: a call is one of the nodes a region's `GATE` reads). Outside a sync block the body's GATE reads it, inside one the chain carries it, so both writes land and all four numbers count them. Nothing is reported: a statement a GATE reads is a statement that runs. Classified as borrowing the retired shape: the state moved from a `var` context parameter, which a value cannot assign, to a `Ref` a module `let` holds -- a handle is a value, and a module's top level holds no `var` (design principles 205)."
 kind = "behavior"
 case = "../../../cases/effects/effect_through_parameter.cml"
 args = ["${case}"]
@@ -214,14 +214,14 @@ expect_output_contains = ["err_inferred_not_pure.cml:18:", "uses var console", "
 
 [[tests]]
 name = "err.pure_parameter_write"
-desc = "A parameter written `pure` takes only a value that promises no write: `add` writes the module's `total` and its type says so, so the call is refused where the two meet. The type the value is known by is where the argument meets the parameter, and the signature the parameter asked for is the one the error names. Classified as borrowing the retired shape: the state is a module `var` now instead of a `var` context parameter, because a value that carries a cell cannot assign it (0x03000213); the refusal and the signature it names are unchanged."
+desc = "A parameter written `pure` takes only a value that promises no write: `add` writes the module's `total` and its type says so, so the call is refused where the two meet. The type the value is known by is where the argument meets the parameter, and the signature the parameter asked for is the one the error names. Classified as borrowing the retired shape: the state is a `Ref` a module `let` holds now instead of a `var` context parameter, because a value that carries a cell cannot assign it (0x03000213) and a module's top level holds no `var` (205); the refusal and the signature it names are unchanged."
 kind = "negative"
 case = "../../../cases/effects/err_pure_parameter_write.cml"
 args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::NoMatchingFunction"
 expect_diagnostic_code = "0x0300000F"
-expect_output_contains = ["err_pure_parameter_write.cml:25:", "usePure: (f: (x: int) => int pure) => int pure"]
+expect_output_contains = ["err_pure_parameter_write.cml:27:", "usePure: (f: (x: int) => int pure) => int pure"]
 
 [[tests]]
 name = "err.promise_through_parameter"
@@ -402,14 +402,14 @@ expect_output_contains = ["err_mutual_recursive_pure.cml:5:", "pure", "console"]
 
 [[tests]]
 name = "err.closure_capture_pure"
-desc = "A function declared inside another one writes state the module owns, and the `pure` it wrote is refused at its clause. Classified as borrowing the retired shape: `bump` used to assign a `var` of the function that declares it, which `ClosureAssignsCapturedName` (0x03000213) now refuses before this rule is reached, so the state moved to a module `var`. The declaration inside a body and the refusal of the clause are what the case is about and both are unchanged; what it loses is the \"the capture cannot be placed\" reading, which `err.wide_parameters` and `err.many_parameters_pure` pin through a parameter index instead."
+desc = "A function declared inside another one writes state the module owns, and the `pure` it wrote is refused at its clause. Classified as borrowing the retired shape: `bump` used to assign a `var` of the function that declares it, which `ClosureAssignsCapturedName` (0x03000213) now refuses before this rule is reached, so the state moved to a `Ref` a module `let` holds, once a module's top level held no `var` either. The declaration inside a body and the refusal of the clause are what the case is about and both are unchanged; what it loses is the \"the capture cannot be placed\" reading, which `err.wide_parameters` and `err.many_parameters_pure` pin through a parameter index instead."
 kind = "negative"
 case = "../../../cases/effects/err_closure_capture_pure.cml"
 args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::UsesPromiseViolated"
 expect_diagnostic_code = "0x030001F1"
-expect_output_contains = ["err_closure_capture_pure.cml:16:", "pure"]
+expect_output_contains = ["err_closure_capture_pure.cml:18:", "pure"]
 
 [[tests]]
 name = "err.many_parameters_pure"
@@ -489,7 +489,7 @@ expect_output_contains = ["err_capture_escapes.cml:", "is assigned inside a clos
 
 [[tests]]
 name = "callback.write_through_parameter"
-desc = "A callback that writes state its caller can read is passed to a parameter of function type, and the call that runs it is a statement of a sync block: a read written before the call keeps the value from before it and a read written after it takes the value the call made, for a local `Ref` and for a variable of the module. Borrowing the retired shape on purpose: the local was a `var` the closure captured, which the closure can no longer assign, so it is a handle -- a handle is a value, and writing what it points at is legal. The same output on all four back ends."
+desc = "A callback that writes state its caller can read is passed to a parameter of function type, and the call that runs it is a statement of a sync block: a read written before the call keeps the value from before it and a read written after it takes the value the call made, for a `Ref` that `main`'s body made and for one a module `let` holds. Both are handles: the shape this case used to borrow -- a `var` the closure captured -- is retired twice over (a closure cannot assign a name of its caller, design principles 3.5/197, and a module's top level holds no `var`, 205), and a handle is a value, so writing what it points at is legal. The same output on all four back ends."
 kind = "behavior"
 case = "../../../cases/effects/callback_write_through_parameter.cml"
 args = ["${case}", "${backend}"]
@@ -507,7 +507,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "callback.write_through_parameter_opt"
-desc = "The same program through the optimizer: the write the call makes stays a write, so nothing folds the read of the variable into the value it had before the call. Same output as the unoptimized back ends."
+desc = "The same program through the optimizer: the write the call makes stays a write, so nothing folds the read through the handle into the content it had before the call. Same output as the unoptimized back ends."
 kind = "behavior"
 case = "../../../cases/effects/callback_write_through_parameter.cml"
 args = ["${case}", "std::opt", "${backend}"]
@@ -555,7 +555,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "callback.two_references_write_one_object"
-desc = "Two references write one mutable object: the body writes `counter` and the function value the caller hands over writes it again. The call has to run and the read after it takes the value the second write made -- the call is a possible writer of a variable some function in the program writes. Same output on all four back ends."
+desc = "Two references write one mutable object: the body writes the box `counter` and the function value the caller hands over writes it again through a handle. The call has to run and the read after it takes the value the second write made -- the call is a possible writer of a box some function in the program writes. Same output on all four back ends."
 kind = "behavior"
 case = "../../../cases/effects/two_references_write_one_object.cml"
 args = ["${case}", "${backend}"]
@@ -589,7 +589,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "callback.two_references_write_one_object_unsynced"
-desc = "The same two writes with the call outside a `sync` block: the write the function value makes is not visible at the call, so the conservative writer set is what makes the call run and the read after it take the value the second write made -- every variable visible at the call that some function of the program writes is a possible write of it."
+desc = "The same two writes with the call outside a `sync` block: the write the function value makes through its handle is not visible at the call, so the conservative writer set is what makes the call run and the read after it take the value the second write made -- every box visible at the call that some function of the program writes is a possible write of it."
 kind = "behavior"
 case = "../../../cases/effects/two_references_write_one_object_unsynced.cml"
 args = ["${case}", "${backend}"]
@@ -606,7 +606,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "callback.overcounted_writer_keeps_the_value"
-desc = "A writer the conservative set counts that the call does not reach: the function value handed over only prints, and `counter` is a variable some function of the program writes. The call has to run (its output appears); the value read after it is still the one the body wrote, so the extra writer costs execution and never the result."
+desc = "A writer the conservative set counts that the call does not reach: the function value handed over only prints, and `counter` is a box some function of the program writes. The call has to run (its output appears); the value read after it is still the one the body wrote, so the extra writer costs execution and never the result."
 kind = "behavior"
 case = "../../../cases/effects/overcounted_writer_keeps_the_value.cml"
 args = ["${case}", "${backend}"]
@@ -624,7 +624,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "callback.two_calls_through_values_keep_both_writes"
-desc = "Two calls through function values in a row are two writes of `counter`, and the second call's before-version is the first call's `:var/after`: both writes run and the read after them takes `12`. Before the chain was made this printed `10`, with the write before the calls lost. The sequential schedulers only: nothing orders the two calls against each other, so a parallel one may interleave them, and then the number is the interleaving's (a run of `std::prl` printed `2`)."
+desc = "Two calls through function values in a row are two writes of the box `counter`, and the second call's before-version is the first call's version: both writes run and the read after them takes `12`. Before the chain was made this printed `10`, with the write before the calls lost. The sequential schedulers only: nothing orders the two calls against each other, so a parallel one may interleave them, and then the number is the interleaving's (a run of `std::prl` printed `2`)."
 kind = "behavior"
 case = "../../../cases/effects/two_calls_through_values_keep_both_writes.cml"
 args = ["${case}", "std::nvm"]
@@ -636,42 +636,6 @@ assert(out === '12', `unexpected output: ${out}`)
 }
 """
 timeout_ms = 30000
-
-[[tests]]
-name = "callback.value_made_after_a_call_captures_its_version"
-desc = "A function value made after a call that may write a variable captures it as the call left it, so the closure written after the call reads `5`; before the claim was handed to the capture it read `1`, the cell from before the call."
-kind = "behavior"
-case = "../../../cases/effects/value_made_after_a_call_captures_its_version.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm", "fvm", "jit", "prl"]
-backends_agree = ["exit_code", "stdout_normalized"]
-expect_exit = 0
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout.trim()
-assert(out === '5', `unexpected output: ${out}`)
-}
-"""
-timeout_ms = 30000
-
-[[tests]]
-name = "callback.write_ignored_outside_sync"
-desc = "A call that hands a callback writing a captured `var` to a parameter of function type is a write of that variable at the call: outside a sync block it is reported (IgnoredSideEffect) exactly as the direct call of a writing function is, and the read after it still takes the value the callback wrote."
-kind = "behavior"
-case = "../../../cases/effects/callback_write_ignored.cml"
-args = ["${case}", "std::nvm"]
-expect_exit = 0
-expect_stdout_contains = ["3"]
-expect_output_contains = ["is not in a sync block, and it writes the captured variable 'counter'"]
-timeout_ms = 20000
-
-# ---- The writer table's third credential: a call through a value is the write ----
-#
-# The one shape `isWriterWithLaterRead` was added for: a call through a function value whose
-# callback writes a captured `var`, and a read written after that call. Nothing fills that field
-# today (no caller of `effectStandingOf` reads it), so this case measures what the graph itself
-# does with the shape: the read written before the call keeps 0, the read written after it takes
-# 41, and both back ends say so.
 
 [[tests]]
 name = "callback.writer_table_through_callee"
@@ -729,17 +693,6 @@ expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::VariableInUses"
 expect_diagnostic_code = "0x0300020D"
 expect_output_contains = ["err_variable_in_clause.cml:7:", "The variable 'acc'", "uses var acc"]
-
-[[tests]]
-name = "clause.module_var_refused"
-desc = "The same rule for the other kind of variable a clause used to name: a module `var` is a captured variable of the outermost scope, so `uses var cnt` is refused where it is written. Which functions touch it is measured from their bodies, and the signature the compiler derives prints it."
-kind = "negative"
-case = "../../../cases/effects/err_module_var_in_clause.cml"
-args = ["${case}"]
-expect_exit = 1
-expect_diagnostic_name = "SemanticDiag::VariableInUses"
-expect_diagnostic_code = "0x0300020D"
-expect_output_contains = ["err_module_var_in_clause.cml:9:", "The variable 'err_module_var_in_clause::cnt'", "uses var cnt"]
 
 [[tests]]
 name = "entries.read_entry_quoted"
@@ -937,3 +890,17 @@ expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ObservedReadonlyResource"
 expect_diagnostic_code = "0x0300021D"
 expect_output_contains = ["err_resource_observed_readonly.cml:", "'trace'"]
+
+# A closure that holds a box: calling it is a read of that box (design principles 158 -- the type of
+# a closure says what it holds, and a handle it carries is read in it), so the call is ordered with the
+# writes made to the box before it, whichever back end runs the program.
+[[tests]]
+name = "handle.read_after_a_call_through_a_closure"
+desc = "A call through a function value writes the box `counter`, and the read after it takes the write (`5`). The same call followed by a read inside a closure made after it also takes the write (`5`): the closure holds the box, so calling it is a read of the box and is ordered after the write. Both shapes print the same value on the four back ends."
+kind = "behavior"
+case = "../../../cases/effects/handle_read_after_a_call_in_a_closure.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout = "5\n5\n"

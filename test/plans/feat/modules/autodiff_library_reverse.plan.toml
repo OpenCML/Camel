@@ -379,12 +379,14 @@ timeout_ms = 20000
 
 [[tests]]
 name = "autodiff.refusal_names_the_variable"
-desc = "A write to a module-level `var` from the differentiated parameter, read back, under the library. The refusal names the construct (a variable that may hold a value derived from the differentiated parameter) and carries the engine's sentence that gradients do not flow through variables."
+desc = "A write to a module-level `var` from the differentiated parameter, read back, under the library. The refusal names the construct (a variable that may hold a value derived from the differentiated parameter) and carries the engine's sentence that gradients do not flow through variables. 本条原测库对"写捕获变量并读回"的具名拒绝；顶层 `var` 被拒之后该机制不可达，改钉同一句话的新规则名。"
 kind = "behavior"
 case = "../../../cases/modules/autodiff/library_refuses_variable_read.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 1
-expect_stderr_contains = ["a variable that may hold a value derived from the differentiated parameter", "Gradients do not flow through variables"]
+expect_diagnostic_name = "SemanticDiag::TopLevelVarMutable"
+expect_diagnostic_line = 10
+expect_output_contains = ["has nothing to rebind: write `let`"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
@@ -455,12 +457,14 @@ timeout_ms = 20000
 
 [[tests]]
 name = "autodiff.refuses_write_in_loop"
-desc = "A call that writes a captured variable, made in the body of a loop, under the library: refused by name (the cut of a call to a function that answers the pair is built where the callee's cut is known, and a loop body builds its members one at a time). A call that writes a variable in the arm of a branch is refused one step earlier, at the join the arms make."
+desc = "A call that writes a captured variable, made in the body of a loop, under the library: refused by name (the cut of a call to a function that answers the pair is built where the callee's cut is known, and a loop body builds its members one at a time). A call that writes a variable in the arm of a branch is refused one step earlier, at the join the arms make. 本条原测库对"循环体里一次写捕获变量的调用"的具名拒绝；顶层 `var` 被拒之后该机制不可达，改钉同一句话的新规则名。"
 kind = "behavior"
 case = "../../../cases/modules/autodiff/library_refuses_write_in_loop.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 1
-expect_stderr_contains = ["split does not build this function", "a loop body builds its members one at a time"]
+expect_diagnostic_name = "SemanticDiag::TopLevelVarMutable"
+expect_diagnostic_line = 8
+expect_output_contains = ["has nothing to rebind: write `let`"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 

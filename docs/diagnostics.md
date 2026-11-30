@@ -17,7 +17,7 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-340 diagnostics: 318 errors, 22 warnings. 14 carry a machine-applicable edit, 326 say why they carry none.
+341 diagnostics: 319 errors, 22 warnings. 15 carry a machine-applicable edit, 326 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -293,6 +293,7 @@ prints one entry.
 | `0x03000221` | [SemanticDiag::BlockBodyExitSkipsTheCommit](#blockbodyexitskipsthecommit) | Error | no |
 | `0x03000222` | [SemanticDiag::VarArgumentSameRoot](#varargumentsameroot) | Error | no |
 | `0x03000223` | [SemanticDiag::PassDeclarationStatesResources](#passdeclarationstatesresources) | Error | no |
+| `0x03000224` | [SemanticDiag::TopLevelVarMutable](#toplevelvarmutable) | Error | yes |
 | `0x03100002` | [SemanticDiag::IgnoredSideEffect](#ignoredsideeffect) | Warn | no |
 | `0x03100090` | [SemanticDiag::ExitInUnusedBranch](#exitinunusedbranch) | Warn | no |
 | `0x031000C0` | [SemanticDiag::UnusedFallibleValue](#unusedfalliblevalue) | Warn | no |
@@ -3036,23 +3037,7 @@ The function '{1}' uses '{0}' only after it is called in its own recursion, wher
 A function that calls itself, directly or through other functions, must use a variable it captures, or be complete, before the recursive call that would pass it: a call is ordered among the uses of the variables it was known to use, and a function value holds what the function captured when it was made. Use '{0}' before the recursive call, or pass it as a parameter.
 ```
 
-**Example** (`test/cases/compile/module_load/recursive_late_var.cml`, run as `camel --diag-format short test/cases/compile/module_load/recursive_late_var.cml`)
-
-```camel
-// A recursive function that uses a captured variable only after it calls itself: the call
-// could not pass it (CaptureAfterRecursiveCall).
-var count = 0
-
-func walk(n: int) => int sync {
-    let rest = if n > 0 then walk(n - 1) else 0
-    count += 1
-    return rest + count
-}
-
-func main() sync {
-    println(walk(3))
-}
-```
+*No example: no test small enough to show raises it.*
 
 ### AmbiguousName
 
@@ -9137,8 +9122,6 @@ A `var` context parameter ('with <var total: int>') is passed in and written bac
 **Example** (`test/cases/consistency/partial_application/err_var_context_parameter.cml`, run as `camel --diag-format short test/cases/consistency/partial_application/err_var_context_parameter.cml`)
 
 ```camel
-var total: int = 0
-
 with <var acc: int>
 func add(x: int) => int sync {
     acc = acc + x
@@ -9146,6 +9129,7 @@ func add(x: int) => int sync {
 }
 
 func main() sync {
+    var total = 0
     let g = add<total>
     println(g(1), total)
 }
@@ -9424,15 +9408,79 @@ None: choice: which lowering to run is the writer's decision
 A `var` at the top level of a module is the module's resource -- the value its own functions and the modules that import it read and write -- and a `var` written through one of its places keeps a cell for the same reason: the write needs somewhere to land, and a value is not such a place. The default lowering, `--lowering legacy`, builds both; this one has no answer for the shape yet, so it stops instead of building it another way behind the reader's back.
 ```
 
-**Example** (`test/cases/linear/toplevel_var/exported.cml`, run as `camel --lowering ssa test/cases/linear/toplevel_var/exported.cml std::nvm`)
+**Example** (`test/cases/consistency/new_values/fannkuch_v1_original.cml`, run as `camel --lowering ssa test/cases/consistency/new_values/fannkuch_v1_original.cml std::nvm`)
 
 ```camel
-import { count, bump } from counter_lib
+/** The number of prefix reversals that sorts `perm` (a pancake flip until the first element is 0). */
+func count_flips(var perm: int[], n: int) => int {
+    let r = loop f = 0 while perm[0] != 0 do {
+        let k = perm[0]
+        // Reverse perm[0 .. k]: the flip the benchmark counts.
+        loop i = 0 while 2 * i < k do {
+            let t = perm[i]
+            perm[i] = perm[k - i]
+            perm[k - i] = t
+            i + 1
+        }
+        f + 1
+    }
+    return r
+}
 
-func main() sync {
-    println(bump(), bump(), count)
-    count = 10
-    println(bump(), count)
+func fannkuch(n: int) => int[] {
+    var perm1: int[] = 0 .. n
+    var perm: int[] = 0 .. n
+    var count: int[] = 0 .. n
+
+    var r = n
+    var nperm = 0
+    var flips = 0
+    var checksum = 0
+    var done = false
+
+    loop tick = 0 while !done do {
+        // The counters for every level above r are reset, then perm is the permutation to score.
+        loop q = 0 while r > 1 do {
+            count[r - 1] = r
+            r = r - 1
+            q + 1
+        }
+        loop i = 0 while i < n do {
+            perm[i] = perm1[i]
+            i + 1
+        }
+
+        let f = count_flips(perm, n)
+        flips = (if f > flips then f else flips)
+        checksum = (if nperm % 2 == 0 then checksum + f else checksum - f)
+
+        // One step of the generator: rotate the first r elements, then spend a counter.
+        let inc = loop rr = r, more = true while more do {
+            if rr >= n then (rr, false)
+            else {
+                let p0 = perm1[0]
+                loop i = 0 while i < rr do {
+                    perm1[i] = perm1[i + 1]
+                    i + 1
+                }
+                perm1[rr] = p0
+                count[rr] = count[rr] - 1
+                if count[rr] > 0 then (rr, false) else (rr + 1, true)
+            }
+        }
+        r = inc.0
+        done = inc.0 >= n
+        nperm = nperm + 1
+        tick + 1
+    }
+
+    return [checksum, flips]
+}
+
+func main(n: int) sync {
+    let ans = fannkuch(n)
+    println(ans[0])
+    'Pfannkuchen({}) = {}'->format<n, ans[1]>->println
 }
 ```
 
@@ -9591,6 +9639,40 @@ func main() spelling sync {
 }
 ```
 
+### TopLevelVarMutable
+
+`0x03000224` · Error · `SemanticDiag::TopLevelVarMutable`
+
+**Fix**
+
+A machine-applicable edit is attached where the report knows the text to write: `data.fixes` of `--diag-format json` carries the range and the replacement.
+
+**Message**
+
+```text
+A `var` at the top level of a module has nothing to rebind: write `let`.
+```
+
+**Help**
+
+```text
+A module's top level is evaluated once, so a name written there is bound once and no later statement rebinds it: `var` says the name may be rebound, and at the top level nothing can (design principles 205). A value a module keeps across calls and its own functions change is a resource -- the module declares it and the functions name it in `uses` (3.3); a value nothing writes is a `let`. Write `let`, or declare a resource for the value that is written.
+```
+
+**Example** (`test/cases/compile/module_root/top_level_var_refused.cml`, run as `camel --diag-format short test/cases/compile/module_root/top_level_var_refused.cml`)
+
+```camel
+var hits = 0
+
+func tally() => int {
+    return hits
+}
+
+func main() => int {
+    return tally()
+}
+```
+
 ### IgnoredSideEffect
 
 `0x03100002` · Warn · `SemanticDiag::IgnoredSideEffect`
@@ -9611,24 +9693,23 @@ None: choice: a value that has to be taken has no single spelling - bind it, ret
 Put it in a sync block ('sync { ... }', or a function body 'func f() => T sync { ... }'): the block runs whether or not anything needs it, so the write runs with it. Outside one, the write runs only if something reads the variable afterwards. A 'var' argument is not reported this way: it is a value passed in and handed back, and the write is made where the call stands (design principles 3.1, 3.5).
 ```
 
-**Example** (`test/cases/effects/callback_write_ignored.cml`, run as `camel test/cases/effects/callback_write_ignored.cml std::nvm`)
+**Example** (`test/cases/compile/diag_json/warnings_visible.cml`, run as `camel test/cases/compile/diag_json/warnings_visible.cml`)
 
 ```camel
-var counter = 0
-
-func apply(f: (x: int) => void, v: int) {
-    f(v)
+// Line numbers below are asserted by the plan.
+func inc(var x: int) => int sync {
+    x += 1
+    return 0
 }
 
-func add(x: int) => int {
-    apply(func (y: int) {
-        counter = y
-    }, x)
-    return counter
-}
-
-func main() sync {
-    println(add(3))
+func main() {
+    var c = 0
+    inc(c)
+    let r = if c > 0 then sync {
+        c += 10
+        0
+    } else 0
+    println(c + r)
 }
 ```
 

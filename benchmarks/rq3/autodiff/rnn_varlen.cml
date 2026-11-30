@@ -3,7 +3,7 @@
  * library (`vjp.with_grad`) and checked against the engine (`autodiff.with_grad`) and a central
  * difference of the forward function. The loop is data dependent: `run` reads the sequence until its
  * end marker, so the number of rounds is a property of the data (5, 2 and 4 for the three
- * sequences) and the cut keeps one tape entry per round. The function writes a module variable and
+ * sequences) and the cut keeps one tape entry per round. The function writes a counted Ref and
  * prints once per call, outside the loop.
  *
  * The 18 parameters are one flat array, unpacked inside the function, so the central difference moves
@@ -12,20 +12,20 @@
  *
  * Output (read by `check.py`):
  *   VALUE <loss>       LIB <flat gradient>      ENGINE <flat gradient>      FD <flat gradient>
- *   EFFECT library_writes=<n> engine_writes=<n>   how many times the module variable was written by
- *                      one call of each; the body writes it once, so the expected value is 1 for both
+ *   EFFECT library_writes=<n> engine_writes=<n>   how many times the Ref was written by one call
+ *                      of each; the body writes it once, so the expected value is 1 for both
  *
  * Run: `camel rnn_varlen.cml std::fvm --arg mode=0 --arg reps=0` prints the readings below;
  * `--arg mode=1 --arg reps=<n>` times `<n>` rounds of forward and gradient (`timing.py` drives it).
  */
 import { with_grad as engine_with_grad } from autodiff
 import { with_grad } from vjp
+import state
 import { timed } from time
 import { reshape, sum, tanh } from tensor
 
 type M = { wh: f64[...], wx: f64[...], b: f64[...], wo: f64[...] }
 
-var writes: int = 0
 
 func unpack(pa: float[]) => M {
     let p = pa as f64[]
@@ -50,8 +50,8 @@ func core(h0: f64[...], a: float[], b: float[], c: float[]) => float {
 }
 
 with <m: M>
-func loss(h0: f64[...], a: float[], b: float[], c: float[]) => float sync {
-    writes = writes + 1
+func loss(h0: f64[...], a: float[], b: float[], c: float[], writes: state::Ref<int>) => float sync {
+    state::set(writes, state::get(writes) + 1)
     println('rnn body: three sequences')
     return core<m>(h0, a, b, c)
 }
@@ -68,11 +68,12 @@ func check() => int sync {
     let c = [0.1, 0.6, -0.4, 0.8, -9.0, 0.0, 0.0, 0.0]
     let h0 = [0.0, 0.0, 0.0] as f64[]
     let p = unpack(pa)
-    let w0 = writes
-    let l = with_grad(loss)<p>(h0, a, b, c)
-    let w1 = writes
-    let e = engine_with_grad(loss)<p>(h0, a, b, c)
-    let w2 = writes
+    let writes = state::ref::<int>(0)
+    let w0 = state::get(writes)
+    let l = with_grad(loss)<p>(h0, a, b, c, writes)
+    let w1 = state::get(writes)
+    let e = engine_with_grad(loss)<p>(h0, a, b, c, writes)
+    let w2 = state::get(writes)
     let h = 0.000001
     let empty: float[] = []
     let fd = loop acc = empty for k in range(0, len(pa), 1) do acc->append<(core<unpack(bump(pa, k, h))>(h0, a, b, c) - core<unpack(bump(pa, k, -h))>(h0, a, b, c)) / (2.0 * h)>

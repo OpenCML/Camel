@@ -234,7 +234,17 @@ node_ptr_t Builder::visitModule(const AST::node_ptr_t &ast) {
         std::vector<Reference> usings;
         if (stmt->type() == AST::LoadType::Stmt) {
             const auto &load = stmt->loadAs<AST::StmtLoad>();
-            usings           = load->scopeUsings();
+            // A module's top level is evaluated once, so a name written there is bound once and
+            // no later statement rebinds it: a `var` there has nothing to rebind (design
+            // principles 205). The refusal is here, where every top-level declaration is lowered
+            // and nowhere else, so a module's own top level and an imported module's are the same
+            // reading. A value the module keeps and its functions change is a resource (3.3).
+            if (load->stmtType() == AST::StmtType::Data &&
+                stmt->loadAs<AST::DataDeclLoad>()->isVar()) {
+                diags_->of(SemanticDiag::TopLevelVarMutable).at(load->tokenRange()).commit();
+                throw BuildAbortException();
+            }
+            usings = load->scopeUsings();
             if (load->stmtType() == AST::StmtType::Func) {
                 // An operator is named without its namespaces (it belongs to the module,
                 // design principles 4.3); it is still lowered in the block it is written in.
@@ -309,30 +319,11 @@ node_ptr_t Builder::visitModule(const AST::node_ptr_t &ast) {
         } catch (const BuildAbortException &) {
         }
     }
-    // A `var` at the top level is a resource of the module, named by the variable (design
-    // principles 3.5): `uses cnt` names it like any other, and a function that reads or writes it
-    // is measured as touching it. It is declared with the resources, before any clause is read.
-    for (const auto &stmt : *stmtNodes) {
-        if (stmt->type() != AST::LoadType::Stmt ||
-            stmt->loadAs<AST::StmtLoad>()->stmtType() != AST::StmtType::Data) {
-            continue;
-        }
-        const auto &declared = stmt->loadAs<AST::DataDeclLoad>();
-        if (!declared->isVar()) {
-            continue;
-        }
-        for (const Reference &ref : declared->refs()) {
-            if (module_->resource(ref) != nullptr) {
-                continue; // a second declaration of the name is reported where it is built
-            }
-            camel::core::module::Module::ResourceDecl resource;
-            resource.variable = true;
-            module_->declareResource(ref, std::move(resource));
-            if (exportedRefs_.contains(ref.toString())) {
-                module_->setResourceExported(ref);
-            }
-        }
-    }
+    // A `var` at the top level is not a resource of the module, and no resource is declared for
+    // one: a `var` says a name may be rebound, and at a module's top level nothing rebinds it
+    // (design principles 205, 3.5 -- "a `var` is not a resource"), so the declaration is refused
+    // where it is lowered (`visitTopLevel`). A value the module keeps and its functions change is
+    // a `#resource` the module declares itself.
     try {
         checkResourceGroups();
     } catch (const BuildAbortException &) {
@@ -1131,12 +1122,12 @@ bool Builder::resolveAmbientResource(
                     // and this clause are compared as (see resourceIdentities).
                     out.push_back(
                         AmbientEntry{
-                            .key = in.get() == module_.get() && !decl->variable
-                                       ? written
-                                       : in->name() + (decl->variable ? ":" : "::") + written,
-                            // A `resource` declaration is state outside the program; a module's
-                            // `var` is a cell only the program observes (design principles 3.3).
-                            .external = !decl->variable,
+                            .key =
+                                in.get() == module_.get() ? written : in->name() + "::" + written,
+                            // A `resource` declaration is state outside the program, and it is
+                            // the only thing a clause names (design principles 3.3): a `var` is
+                            // not a resource, and a module's top level has none (205).
+                            .external = true,
                             // The words the declaration wrote: how the effects on the resource may
                             // be ordered follows from them, and a clause may write a `readonly`
                             // resource never (design principles 9.12, 15.5).
@@ -1365,16 +1356,9 @@ Builder::resourceSignatureOf(const AST::node_ptr_t &funcTypeAst, const FunctionT
             throw BuildAbortException();
         }
         for (const AmbientEntry &entry : ambient) {
-            // A module's own `var` is a variable of the outermost scope, not a resource a clause
-            // names (design principles 3.3): the functions of the module capture it, and which of
-            // them read or write it is measured from their bodies. An external resource is what a
-            // clause is for, and `var` says the call writes it rather than only reading it.
-            if (!entry.external) {
-                diags_->of(SemanticDiag::VariableInUses)
-                    .at(use.range)
-                    .commit(sem::resourceDisplayName(entry.key), clause->geneCode());
-                throw BuildAbortException();
-            }
+            // Every entry a clause resolves to is a resource of a module (design principles 3.3):
+            // a `var` is not one, and a module's top level holds no `var` (205), so there is no
+            // "the module's own cell" for a clause to name and nothing to refuse here.
             if (entry.modifiers.readonly && use.write) {
                 // A read-only resource is only ever read (design principles 9.12, 15.5): the graph
                 // a function is and the spelling of a name are values nothing that runs writes, so

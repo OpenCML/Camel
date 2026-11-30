@@ -179,7 +179,6 @@ export const SLOW_PLANS = [
     'test/plans/feat/linear/runtime_negative.plan.toml',
     'test/plans/feat/linear/same_resource_order.plan.toml',
     'test/plans/feat/linear/sync_order.plan.toml',
-    'test/plans/feat/linear/toplevel_var.plan.toml',
     'test/plans/feat/linear/var_in_sync.plan.toml',
     'test/plans/feat/linear/var_read_before_region.plan.toml',
     'test/plans/feat/linear/var_read_before_write.plan.toml',
