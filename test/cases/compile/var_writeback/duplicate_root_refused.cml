@@ -1,0 +1,12 @@
+// Two `var` arguments of one call that name the same place: the write-back has one target, so the
+// callee's final value for it would be two values (design principles 3.5, 198). Which element a
+// subscript names is known only at run time, so the name is what is judged.
+
+func combine(var x: int, var y: int) => int {
+    return x + y
+}
+
+func main() sync {
+    var a: int = 1
+    println(combine(a, a))
+}

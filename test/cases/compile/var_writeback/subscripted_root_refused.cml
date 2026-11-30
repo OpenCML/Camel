@@ -1,0 +1,12 @@
+// The name a `var` argument starts with is the write-back target, and a subscript's element is known
+// only at run time: `f(xs[0], xs[1])` writes back into `xs` twice, which the rule refuses by the name
+// (design principles 3.5, 198).
+
+func combine(var x: int, var y: int) => int {
+    return x + y
+}
+
+func main() sync {
+    var xs: int[] = [1, 2, 3]
+    println(combine(xs[0], xs[1]))
+}

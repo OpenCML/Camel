@@ -320,6 +320,9 @@ b985e07da750d1c0 ok probes/probe_s188.cml
 4ecd048f4fe5a046 ok probes/probe_s192.cml
 a9297b7bf9115e2b no probes/probe_s193.cml
 9185b92852f81052 ok probes/probe_s194.cml
+09ce8db15a5dcd65 ok .probe/dist.cml
+409bbe3fd4775f75 ok .probe/dup.cml
+e44d3ddb6008cc2a ok .probe/sub.cml
 04b91b945684d52a ok benchmarks/e10_first.cml
 287b4ec75b2fb3ff ok benchmarks/e10_second.cml
 5b2d47e97901cdd2 ok benchmarks/e10_wrap.cml
@@ -2337,6 +2340,9 @@ c88a7063f8c37555 ok test/cases/compile/var_closure/err_in_place_operator_on_a_ca
 ba52a245a3b5955a ok test/cases/compile/var_closure/ok_update_reads_captured.cml
 5a332c05c2bf95cd ok test/cases/compile/var_param_function/called_with_values.cml
 d0f850640423adb0 ok test/cases/compile/var_param_function/read_graphs.cml
+777b56dfe143ea70 ok test/cases/compile/var_writeback/distinct_roots_accepted.cml
+355175f857815482 ok test/cases/compile/var_writeback/duplicate_root_refused.cml
+7ccd57bb79a92c6a ok test/cases/compile/var_writeback/subscripted_root_refused.cml
 42eb70a58efbd845 ok test/cases/compile/when/applied.cml
 d608a6883b4df499 ok test/cases/compile/when/fold_broken_body.cml
 29eb01f28b3759af ok test/cases/compile/when/function_query.cml

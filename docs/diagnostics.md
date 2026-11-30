@@ -17,7 +17,7 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-335 diagnostics: 313 errors, 22 warnings. 14 carry a machine-applicable edit, 321 say why they carry none.
+336 diagnostics: 314 errors, 22 warnings. 14 carry a machine-applicable edit, 322 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -291,6 +291,7 @@ prints one entry.
 | `0x0300021F` | [SemanticDiag::LoweringNotImplemented](#loweringnotimplemented) | Error | no |
 | `0x03000220` | [SemanticDiag::OperatorShapeConflict](#operatorshapeconflict) | Error | no |
 | `0x03000221` | [SemanticDiag::BlockBodyExitSkipsTheCommit](#blockbodyexitskipsthecommit) | Error | no |
+| `0x03000222` | [SemanticDiag::VarArgumentSameRoot](#varargumentsameroot) | Error | no |
 | `0x03100002` | [SemanticDiag::IgnoredSideEffect](#ignoredsideeffect) | Warn | no |
 | `0x03100090` | [SemanticDiag::ExitInUnusedBranch](#exitinunusedbranch) | Warn | no |
 | `0x031000C0` | [SemanticDiag::UnusedFallibleValue](#unusedfalliblevalue) | Warn | no |
@@ -9505,6 +9506,28 @@ func main() sync {
     println('answer=', body_returns(inc))
 }
 ```
+
+### VarArgumentSameRoot
+
+`0x03000222` · Error · `SemanticDiag::VarArgumentSameRoot`
+
+**Fix**
+
+None: choice: which name the second write should have gone to is the writer's -- hand two names, or take the value out first
+
+**Message**
+
+```text
+This call writes back into '{0}' twice.
+```
+
+**Help**
+
+```text
+Each 'var' argument is a write-back into the caller's name, so two arguments that name the same place are two write-backs into one target, and the callee's final value for it would be two values. Which element a subscript names is known only at run time, so the name is what is judged (design principles 3.5, 198). Hand two different names, or take the value out first and pass the result back afterwards.
+```
+
+*No example: no test small enough to show raises it.*
 
 ### IgnoredSideEffect
 
