@@ -3432,3 +3432,12 @@ egionToGraph 全无），而 EACH 条件/体是当前图的 inline 区域。四�
 - **`lane-misc` 的 `check-process-traces` 分类**：真数 **469** 条 / 247 文件（`test 352`（`plans 207`）、`scripts 73`、`internal/tools 41`、`src 3`）。**批第 1 类 217 行**（注释里的日期 169、裸哈希 37、`iron rule N` 6、`stage N` 4、日期+哈希 1；只改措辞、事实不变、判据不动；改完预期 469→252）；**第 2 类 211 行（计划散文里的读数锚 207、检查器自述 2、`--stage`/`lane-` 正则误命中 2）上报决策者**（放宽规则＝元层）；**第 3 类 41 行**按"是不是工具自述输入输出"切，只改交接引用那 23 行。
 - **换底三条**（`lane/jit-exec-onto-invoke`、`lane/ssa-path`、`lane/prl-step3`，behind 264–277）派给 `lane-parked-rebase`：只接 integration、计划/生成物按规则解、散文取尖上侧、**代码冲突 abort 报我**；每条交新 sha + `numstat` 逐行同 + 新尖重跑读数。
 - **授权两处**：`seat-merge-2` 可手解 `lane/nullable-not-implicit` 的 `transforms.plan.toml` **散文**冲突（取尖上侧、逐条说明取哪侧；遇 `[[tests]]` 条目或 `Cannot open file`/新红立即停手）；`lane-editview-commit` 的 `3a` 收下（`7ea86042c3`：`saturate` 的假注释被实跑证伪 `Graph 'f' has values with several writings: it has no execution plan until they are extracted.` 后改成描述，`left` 归零、问题 7→6→3，`--verify-doc` rc=0），`3b` 9 条继续。
+
+## 2026-11-30 12:20 交回口径改了：没「枝面读数」不收、不排车（`D-1130-181`）
+
+- **问题**：九条枝（backlog `:3251`）的「新增红 0」只覆盖 smoke 三只（`inspect.tok_snapshot`/`inspect.cst_snapshot`/`prl.runtime`），**枝自己碰到的计划没在枝上跑** ⇒ 合并车是第一个跑它们的地方，红在车里才冒出来，整车二分、剔枝、重排，座位一车一车白跑。
+- **新口径**（已写进 `camel-lane` §7½，落地 `b0378d0753`）：交回必须带「枝面读数」——
+  `$base = git merge-base origin/integration HEAD; $env:CAMEL_TEST_BASE = $base; node scripts/test.js --changed`；
+  交回贴**命中的计划清单 + `[SUMMARY]` 原文 + 红名逐条 + 新增红 0/几条**；**没有这份读数不收、不排车**；红了**先修再排**；合并车读本车碰到的计划是**确认**，不是第一次发现。
+- **九条的分工**：我这边四条 —— `jit-exec-onto-invoke`/`ssa-path`/`prl-step3`（`lane-parked-rebase` 换底完各跑一次）、`block-identity-by-content`（`lane-block-hash` 先补读数，取证其次）；**决策者那边五条** —— `a3-opt-order`/`cpp-after-opt`/`opt-order-footprint`/`opt-order-build`/`onnx-positives`；`export-model-one-road` 归谁已问 `lane-enter-shape`（它若在用这棵树就由它跑）。
+- **对装车位**：已排的五条（`oper-selection`/`struct-keyed-access`/`case-threads`/`mrf-width-reduction`/`plan-fields-kind`）读数完整、照序装；车里有枝碰到的计划红时，交回须写清"**枝面没跑到**"还是"**报了没修**"。
