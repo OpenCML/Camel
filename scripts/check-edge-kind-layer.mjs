@@ -289,6 +289,7 @@ console.log(
     `${NAME}: home is ${homeTrees.concat(home, impls).join(', ')} ` +
         '(derived from the declaration; see the file comment)',
 )
+console.log(`guard-count: ${NAME} ${findings.length}`)
 if (findings.length === 0) {
     console.log(`${NAME}: every edge kind is enumerated inside the semantic layer`)
 }
