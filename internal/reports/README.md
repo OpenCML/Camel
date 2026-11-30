@@ -5,7 +5,7 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：446 页（`<日期>-<主题>.cn.md`）
+## 索引：449 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
@@ -22,6 +22,7 @@
 | 2026-12-01 | [`2026-12-01-paper-numbers-recount.cn`](2026-12-01-paper-numbers-recount.cn.md) — 论文三行补成可重跑：§3-1 预算悬崖、§3-3 fannkuch `n=2/3/4`、§3-4 SSA 行数与 residue |
 | 2026-12-01 | [`2026-12-01-paper-submission-checklist.cn`](2026-12-01-paper-submission-checklist.cn.md) — 提交前检查清单（论文 12-04 20:00 那一刻用） |
 | 2026-12-01 | [`2026-12-01-perf-protocol-gap.cn`](2026-12-01-perf-protocol-gap.cn.md) — `perf-run.mjs` 的量测协议缺口：四个参数该插在哪，以及不补为什么读数不能横向比 |
+| 2026-12-01 | [`2026-12-01-prl-cost-candidates.cn`](2026-12-01-prl-cost-candidates.cn.md) — `prl` 在这组程序上的四项成本候选（冻结后要修什么：设计页，不含实现） |
 | 2026-12-01 | [`2026-12-01-prl-effective-thread-bound.cn`](2026-12-01-prl-effective-thread-bound.cn.md) — `prl` 的有效线程上限：`offered + 1` |
 | 2026-12-01 | [`2026-12-01-prl-fixed-overhead.cn`](2026-12-01-prl-fixed-overhead.cn.md) — `prl` 在 `binary_trees` 上慢 42% 的机制读数：固定开销，不是工作重复 |
 | 2026-12-01 | [`2026-12-01-prl-fork-accounting.cn`](2026-12-01-prl-fork-accounting.cn.md) — `prl` 的分叉账：提交的、被池取走的、由等待者自己跑的 |
@@ -68,6 +69,7 @@
 | 2026-11-30 | [`2026-11-30-export-model-one-road-name-surface.cn`](2026-11-30-export-model-one-road-name-surface.cn.md) — `export_model` 的删除面：四类清点与逐类可行性 |
 | 2026-11-30 | [`2026-11-30-fannkuch-does-not-finish.cn`](2026-11-30-fannkuch-does-not-finish.cn.md) — fannkuch 不结束：默认路径给错行为（现象与机制名） |
 | 2026-11-30 | [`2026-11-30-feat-blind-spots-first-reading.cn`](2026-11-30-feat-blind-spots-first-reading.cn.md) — feat/ 的两个最大盲区：第一次读数 |
+| 2026-11-30 | [`2026-11-30-feat-layer-coverage.cn`](2026-11-30-feat-layer-coverage.cn.md) — feat/ 的层覆盖：快层跑得到与跑不到的格数 |
 | 2026-11-30 | [`2026-11-30-four-behaviour-reds-at-887ea7f867.cn`](2026-11-30-four-behaviour-reds-at-887ea7f867.cn.md) — 2026-11-30 四条行为红在 `887ea7f867` 上的重测：三条还在、一条已随 a7 消失 |
 | 2026-11-30 | [`2026-11-30-function-value-text.cn`](2026-11-30-function-value-text.cn.md) — 函数值在文本那一侧：`std::jgir` 的结构字段，和打印器的可读拒绝 |
 | 2026-11-30 | [`2026-11-30-gap3-two-premises.cn`](2026-11-30-gap3-two-premises.cn.md) — 格 3 的两处前提：一处已经在，一处已经不存在 |
@@ -106,6 +108,7 @@
 | 2026-11-30 | [`2026-11-30-w5-rq2-ablation-readings.cn`](2026-11-30-w5-rq2-ablation-readings.cn.md) — W5 读数页（页头：口径 + 缺项登记；读数在窗口里填） |
 | 2026-11-30 | [`2026-11-30-w8-saturation-vs-greedy.cn`](2026-11-30-w8-saturation-vs-greedy.cn.md) — W8：等价饱和与贪心改写的对照（对齐版） |
 | 2026-11-30 | [`2026-11-30-w9-library-table.cn`](2026-11-30-w9-library-table.cn.md) — W9：五个库一张表（代码量 / 规则条数 / 用到的通用算子 / 契约怎么检验） |
+| 2026-11-30 | [`2026-11-30-which-lane-sits-on-which-tip.cn`](2026-11-30-which-lane-sits-on-which-tip.cn.md) — 哪条车道坐在哪个尖上（2026-11-30 只读核对） |
 | 2026-11-29 | [`2026-11-29-a-finished-work-overtaken-by-a-ruling.cn`](2026-11-29-a-finished-work-overtaken-by-a-ruling.cn.md) — 一件做完了却没交回的活：在落后 149 笔之后，它的前提被尖端的一条书面判词推翻了 |
 | 2026-11-29 | [`2026-11-29-a-number-where-the-content-is.cn`](2026-11-29-a-number-where-the-content-is.cn.md) — 一个数站在内容的位置上：`test/tools/` 下比较类量具的编号键普查 |
 | 2026-11-29 | [`2026-11-29-a-printer-that-wrote-one-word-too-many.cn`](2026-11-29-a-printer-that-wrote-one-word-too-many.cn.md) — 一台多写了一个词的打印机 |

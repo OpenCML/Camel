@@ -1,11 +1,108 @@
 # 基线红清单：没人认领的缺陷，不是"已知可接受"
 
+> **读一张红表之前，先问三层：哪个尖、哪一层、哪一类红（断言 / 余量 / 环境）。三问没答完，别谈"多出来的是不是甲"。**（三条教训见下面「读数口径」一节。）
+
+## 权威红表在哪（2026-11-30 补：这四段先看）
+
+### ① 读数落在哪：不在仓库里，在 git common dir 的 `camel-read/`
+
+`merge-batch` 每读一遍整层写**两个**文件：
+
+- `<git common dir>/camel-read/<sha>`：五行文本 —— `plans=…` / `reds=…` / `baseline=…` / `tier=…` / `new=…`；
+- `<git common dir>/camel-read/<sha>.summary.json`：**约 11 MB** 的逐例结果 —— `summary` 块给 `pass / fail / skip / xfail / timedOut / crashed`，`test_timings[]` 给每条用例的 `plan`、`test`、`status`（`pass` / `fail` / `skip` / `xfail`）、`cpu_ms` 等。
+
+这两样**不进仓库**、不随提交走，所以引用它们要**连路径与 sha 一起写**（如 `camel-read/9cde503bab…`），否则下一个人只能再来问一次。`internal/collab/references/` 里没有任何红表（本目录只有 6 个 md）。
+
+### ② 对照表是什么：`2026-11-28-promotion-90-reds.tsv` 是**上界**，不是"当前红数"
+
+`internal/reports/2026-11-28-promotion-90-reds.tsv` 是 promotion **90** 那次量出来的红名**并集**：**129 个名字**（它的 `2026-11-28-promotion-90.record.json` 写着 `red_table_rows: 129`、`measured_tip`/`develop_after = 54039c1c0bf5`、`next_promotion_compares_against: internal/reports/2026-11-28-promotion-90-reds.tsv (129 names)`）。一行 `plan<TAB>case`，plan 写运行器原样的 id。
+
+今天的红是它的**子集**：所以 `merge-batch` 的判词写 `reds=4` 且 `new=0`，即 **4 red, 0 not in 2026-11-28-promotion-90-reds.tsv**。**把 129 当成"当前红数"就错了一层**——它是比对的基准并集，不是读数本身。
+
+### ③ 当前 4 条（引自 `camel-read/9cde503bab…`，本页不改它）
+
+`<git common dir>/camel-read/9cde503babbf297897917d0b9d6e1bf46e626386` 原文五行：
+
+```
+plans=test/plans
+reds=4
+baseline=2026-11-28-promotion-90-reds.tsv
+tier=fast
+new=0
+```
+
+与它同名的 `9cde503babbf297897917d0b9d6e1bf46e626386.summary.json`（11280277 B）里，`summary` 是 **`pass 7358 / fail 4 / skip 22 / xfail 3`**，`test_timings[]` 里 `status=fail` 正好这四条：
+
+| plan | 用例 |
+|---|---|
+| `stated_extents` | `stated_mean_axis_answered_by_the_engine.nvm` |
+| `transforms` | `transpose_loop_escape.two_values_of_two_kinds.nvm` |
+| `transforms` | `transpose_loop_escape.int_is_a_zero_tangent_space.nvm` |
+| `probe.editview` | `editview.sec2_log` |
+
+（同一份 `summary` 的 `xfail` 三条是 `modules.onnx / ort_loop_values_dynamic`、`compositions / compositions.grad_vmap_f.nvm`、`compositions / compositions.grad_vmap_f.fvm`；`skip` 22 条是各机器的 `skip_unless`。）
+
+### ④ "快层 7387 例"是一次运行的 total，不是树的属性
+
+那个 7387 就是上面这份 `summary` 四个桶之和：`7358 + 4 + 22 + 3 = 7387`。**总数随分档与选择变化**，抄它当"树有多少例"会误导：今晚 `feat/opt` 在三个尖上读出 **1501 / 1503 / 877**，就是现成的反例。要写例数，写"某次运行的 total"，并带上那次运行的 sha 与 `tier`。
+
+### ⑤ 仓库里还留着哪些红表（对照用，不是当前读数）
+
+| 表（都在 `internal/reports/`） | 行数 | 量的尖 / 性质 |
+|---|---|---|
+| `2026-11-29-full-layer-a8d6a3062994-reds.tsv` | 79 | 尖 `a8d6a3062994`，全层 |
+| `2026-11-29-full-layer-9ac769731dc5-reds.tsv` | 68 | 尖 `9ac769731dc5`，全层 |
+| `2026-11-29-position-drift-across-promotion-91.tsv` | 56 | promotion 91 前后**位移表**（不是某一尖的完整红表） |
+| `2026-11-29-slow-layer-reds.tsv` / `-feat.tsv` | 13 / 138 | 慢层 |
+| `2026-11-28-promotion-90-reds.tsv` | 129 个名字（表格 133 行） | 尖 `54039c1c0bf5`，promotion 90 的红名并集（见 ②） |
+
+## 读数口径：先问三层（今晚三条实测，2026-11-30）
+
+一张红表到手，**先答三问**：**哪个尖**（`camel-read/<sha>` 的 sha / `record.json` 的 `measured_tip`）、**哪一层**（`tier`）、**哪一类红**（断言 / 余量 / 环境）。三问没答完，别把"多出来的名字"记成回归。
+
+### ① 点名 plan 文件会整份跑，`--tier` 不作数 —— 那是**跨层比**
+
+实测：`test/plans/feat/parse/frontend.plan.toml` 的 `tier = "fast"`（:3），里面 `frontend.ast_record` 自己写着 `tier = "slow"`（:21）；而一次 `tier=fast` 的读数里它确实跑过并且 `pass`（`camel-read/04dc1c2b4224`，`total 10009`，`parse.frontend / frontend.ast_record`，`cpu_ms 1740`）。
+
+判据（原文，`scripts/merge-batch.mjs:469-472`）：
+
+> A plan file named as a target runs every case in it, whatever the tier asked for, while the table is measured on one tier. Only the cases of that tier are compared; a row that says nothing about its tier is compared, because a red that cannot be placed must not be dropped.
+
+也就是说跨层比有两种走法：拿 fast 的读数去对 slow 的表（自己比错）；或者**那条红没有记 `tier`**（`row.tier === undefined`）——合位照样把它拿去比，于是慢层的红会被当成快层的甲。另一处同义表述见 `docs/test-plans.md`「Naming a plan **file** as the target runs all its tests, whatever `--tier` says」。
+
+**但这两个名字不是同一类事，别混**：`frontend.ast_snapshot`（`frontend.plan.toml:36`，**没写 `tier` ⇒ 继承 `:3` 的 `fast`**）是**快层**用例；它若红、而 `2026-11-28-promotion-90-reds.tsv` 里没有它，那是「**既有红而表未列**」（那张表是 promotion 90 那次的并集，比今天旧），**不是跨层比**。跨层比只适用于 `frontend.ast_record` 这类自带 `tier = "slow"` 的用例（同一个文件里还有 `frontend.fuzz_lossless_tree`，:79）。判词要分开写：一个是**表旧了**，一个是**层错了**。
+
+### ② "判红"不一定是"行为红"：余量规则也会判红
+
+`test/tools/run-tests.mjs:929-941` 的 `timeoutMarginVerdict`：**`cpuMs * 4 > timeoutMs` 就红**（`TIMEOUT_MARGIN = 4`，:844），失败句是
+
+> `used <n> ms of CPU against a <m> ms timeout, below the 4x margin: the bound is the work's own time, not a bound`
+
+用例自己 exit 0、断言全过，照样能红。两个现成的形状：`selfchecks.golden_scope`（`tier = "slow"`，`timeout_ms = 180000`，断言 `golden-scope: … checks, 0 failed`）与 `load_class.shared_place`（断言 `load-class self-test ok`，`timeout_ms = 120000`）——它们打印的都是"全过"的话，却可能败在余量上（协调者今晚的读数：`62300 ms` 对 `180000 ms`，门槛 45000 ms）。
+
+读法：打开 `failures[]` 先分类 —— `expected …` / `stdout does not contain` 一类是**行为红**；`used … below the 4x margin` 是**负载红**；`ENOENT`、路径不对是**环境红**。三类混在同一张 `fail` 里，不先分开就分不清谁是甲。
+
+### ③ 一条没有位置的失败会伪装成多个红：先按环境读
+
+一条红若是 `ENOENT … <path>`，**它的落点就是判据**：那是环境/契约问题，不是代码回归。实测的栈是 `at file:///…/internal/tools/red-table.mjs:236:10` + `statSync` —— `red-table.mjs` 在 **`:236` 先 `statSync` 那个 run 目录**（`statSync(join(root, id))`），`:238` 的 `if (!existsSync(runJson)) continue` 是"目录在、但没有 `run.json`"那条分支，**这次没轮到**。被 stat 的目录名来自**运行名**，所以这一类与 test-load 的 serve/run-name 契约同族：名字与那台机器上真有的 run 对不上，就是 `ENOENT`。看到它先核运行名与那个目录在不在，别把它记成用例的行为回归。（机制上别写成"`--tsv` 写出时抛错"：抛出发生在读入口，`--tsv` 只是走到那里的一个参数。）
+
+（`selfchecks.red_table_context` 正是这样一条自检：`tier = "slow"`，`case = internal/tools/red-table-context.test.mjs`，断言 `red-table-context: … checks passed`。）
+
+## 判据：层基线是 (尖, 层) 的函数
+
+同一个用例集在两个尖上条数不同，**是基线本身不同，不是回归**。今晚的实例：`feat/opt` 在三个尖上读出 **1501 / 1503 / 877** —— 三个尖三个数，跨尖比条数只会得出假红。
+
+所以：
+1. **按名字比**（差集），不比条数；
+2. **同尖对跑**：要判"新增红"，得在同一个尖上跑两层再比（本枝合并后的尖跑一遍，与同尖的基线表比）；
+3. 比之前先确认两张表各自量的是哪个尖（`record.json` 的 `measured_tip` / 文件名里的尖；`camel-read/<sha>` 里的 sha 就是那次读的尖）。
+
 口径（协调者 2026-11-27 定，`lane-editview-commit` 交回时写入）：
 - 基线红 = 在某个尖端上**已经红着**的用例。它们是**没人认领的缺陷**，不是"已接受的现状"。
 - 任何"新增红 0"的读数，都只在**同一个尖端**上才成立（见 `pitfalls.md`「同一个绿还必须在同一个尖端上」）。
 - 本页只做分组登记，供派卡时挑；分组来自各车道的逐名读数，附 `[provenance] tip`。
 
-## `feat/opt` 9 条（`[provenance] tip d41b67101f` 内容对照，`371f202832` 上逐名相同）
+## `feat/opt` 9 条 —— **历史读数，不是今天的基线**（`[provenance] tip d41b67101f` 内容对照，`371f202832` 上逐名相同）
 
 | 组 | 用例 |
 |---|---|
@@ -15,7 +112,7 @@
 | writing/fusion（2） | `opt.writings.greedy_fusion_reads_no_writing`、`opt.writings.two_effects_wall_clock` |
 | 环境/数据（2） | `progen_seed_4`、`nn.mnist` —— **这两条要单独确认原因，不许默认忽略** |
 
-## `feat/compile` 16 条（同上两个尖端，逐名相同，`known failures: 3`）
+## `feat/compile` 16 条 —— **历史读数，不是今天的基线**（同上两个尖端，逐名相同，`known failures: 3`）
 
 | 组 | 用例 |
 |---|---|

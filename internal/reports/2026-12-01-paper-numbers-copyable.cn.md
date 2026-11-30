@@ -11,8 +11,8 @@
 | 论文里怎么引 | 数（现值；量的提交或窗口） | 出处 | 重跑命令（照抄一行） | 状态 |
 |---|---|---|---|---|
 | W1-1：RQ1 12 程序 × 3 后端的 `exec_ms` 中位 | a1 fib：fvm **32,692.3** / jit **994.8** / cpp **605.8** ms；b4 sieve：fvm **968.6** / cpp **1,882.1** ms（3 次取中位；工作站窗口 **11-30 16:03:31–16:25:28**；`status` 列可在构建机核） | `2026-12-01-paper-numbers-audit.cn.md:35` | `pwsh -File benchmarks/rq1/matrix/run_cell.ps1 -Id a1 -Backend fvm -Reps 3 -Cores 2,3`（该脚本的 `$here` 写死在一个具体工作树，换树要改那一行；**构建机不可比**） | 可重跑·不可比 |
-| W1-2：§5a `prl` 12 格中位与 `prl/fvm` 比值 | a1 **40,631**、c4 **65,636**、c1 **45,319** ms（极差 **44.04–49.71 s**）；`prl/fvm` **1.24 / 2.01**；窗口 **16:49:16–17:02:53**、`cores=2` | `2026-12-01-paper-numbers-audit.cn.md:36` | `pwsh -File benchmarks/rq1/matrix/run_cell.ps1 -Id a1 -Backend prl -Reps 3 -Cores 2,3`，再用 `internal/tools/rq1-cell-reps.ps1 -Csv cells-prl-reps3.csv -Column wall_ms -Reps 3` 汇总（量具在 `docsgen/paper-numbers-scripts`，**未合**） | 缺脚本 |
-| W1-3：同批其它列（前端 / 启动 / 编译） | `frontend_ms` **12.7 / 13.3 / 12.5**；`startup_ms` **16.7–17.9**（fvm）；`compile_ms` **1,592**（**1,474–2,058**） | `2026-12-01-paper-numbers-audit.cn.md:37` | 同 W1-2 的驱动换 `-Backend`；汇总 `internal/tools/rq1-cell-reps.ps1 -Column frontend_ms`（同法换 `startup_ms`、`compile_ms`；量具**未合**） | 缺脚本 |
+| W1-2：§5a `prl` 12 格中位与 `prl/fvm` 比值 | a1 **40,631**、c4 **65,636**、c1 **45,319** ms（极差 **44.04–49.71 s**）；`prl/fvm` **1.24 / 2.01**；窗口 **16:49:16–17:02:53**、`cores=2` | `2026-12-01-paper-numbers-audit.cn.md:36` | `pwsh -File benchmarks/rq1/matrix/run_cell.ps1 -Id a1 -Backend prl -Reps 3 -Cores 2,3`；汇总用 `internal/tools/rq1-cell-reps.ps1 -Csv <cells-prl-reps3.csv> -Column wall_ms -Reps 3 -ComparedBackend fvm`（量具已在尖上，`-SelfTest` PASS；**它不跑程序**——CSV 是工作站产物） | 可重跑·不可比 |
+| W1-3：同批其它列（前端 / 启动 / 编译） | `frontend_ms` **12.7 / 13.3 / 12.5**；`startup_ms` **16.7–17.9**（fvm）；`compile_ms` **1,592**（**1,474–2,058**） | `2026-12-01-paper-numbers-audit.cn.md:37` | 同 W1-2 的驱动换 `-Backend`；汇总 `internal/tools/rq1-cell-reps.ps1 -Column frontend_ms`（同法换 `startup_ms`、`compile_ms`；量具已在尖上，`-SelfTest` PASS） | 可重跑·不可比 |
 | W2：E8 提交段计时，改前 vs 改后（200 步） | 改前 **3.54–3.65 s**、改后 **3.56–3.80 s**（7.39 s 是负载尖峰；两次 `[load] 32–46`） | `2026-12-01-paper-numbers-audit.cn.md:38` | `camel showcase/c3-char-transformer/grow/stage8_causal_attn.cml --arg count=200`（只证"跑得动"；**提交段的取时点缺**，**构建机不可比**） | 可重跑·不可比 |
 | W3：P1、`fvm:bytecode`、调用阶段开销 | **没有数字**（探针读数未整篇收口） | `2026-12-01-paper-numbers-audit.cn.md:39` | 无可跑命令 | 缺脚本 |
 | W4：`T_S/T_1/T_P` 与 `T_1/T_S ≤ 1.1`、`T_4 = 41.6 ≥ T_1 = 37.2` | 上述比值与 **41.6 / 37.2**（taken=8；142/150 轮 `load > 5` ⇒ 绝对值不可比） | `2026-12-01-paper-numbers-audit.cn.md:40`；配方 `2026-12-01-w4-prl-window-recipe.cn.md:51-57` | `Measure-Command { & $camel $case std::fvm -t 1 }`（T_S；T_1 / T_P 见配方页同法）；**缺工作站窗口** | 可重跑·不可比 |
@@ -20,7 +20,7 @@
 | W6：RQ3 表（Lang 遍 vs C++ 版、阶段错误发现、库规模） | **没有读数列**（读数页不在 `internal/reports/`） | `2026-12-01-paper-numbers-audit.cn.md:42` | 无可跑命令（缺读数页） | 缺脚本 |
 | W7：fvm 对 CPython、jit 对 Node、cpp 对 g++ | **没有数字**（无枝、未做） | `2026-12-01-paper-numbers-audit.cn.md:43` | 无可跑命令 | 不做 |
 | W8：两路重写逐字段 IDENTICAL | p1 **45/17**、p2 **55/25**、p3 **36/13** **IDENTICAL**；`svm **115**`、`spectral_norm **415/208/601**` 仍在 `rewrite::extract` 内部错 | `2026-12-01-paper-numbers-audit.cn.md:44` | `node benchmarks/cc/perf-w/w8-field-equality.mjs`（构建机可跑；比的是逐字段相等，不是时间） | 可重跑·对过 |
-| W9-1：库规模五行与规则条数 | 求导 **39 文件 / 35,785 行**、量化 **1/72**、ONNX **22/15,164**、饱和优化器 **19/8,526**、vmap **5/1,847**；规则 **203 / 1 / 67 / 37+6 / 27**（树 `3d2cd2625a`） | `2026-12-01-paper-numbers-audit.cn.md:45` | 页 `:33-50` 的计数命令（`git ls-files -- src/stdlib/autodiff`、`Select-String '^\s*(export\s+)?rule\s'` 等）；**"饱和优化器 19 文件"没写是哪 19 个，这一行复算不出** | 缺定义 |
+| W9-1：库规模五行与规则条数 | 求导 **39 文件 / 35,785 行**、量化 **1/72**、ONNX **22/15,164**、饱和优化器 **25/8,274**（旧记录值 `19/8,526`——原文不在仓库、不可复现）、vmap **5/1,847**；规则 **203 / 1 / 67 / 37+6 / 27**（树 `3d2cd2625a`） | `2026-12-01-paper-numbers-audit.cn.md:45` | 页 `:33-50` 的计数命令（`git ls-files -- src/stdlib/autodiff`、`Select-String '^\s*(export\s+)?rule\s' 等）；**饱和那一行按审计页 §8④ 的清单表达式可照抄**：`git ls-files -- src/stdlib/std/cxx/opt` 去掉 `defun/`、`devirtualize/`、`specialize/` 三个子目录，＋ `opt.cml`、`rules.cml`、`rewrite.cml`、`laws.cml` 四个具名文件 ⇒ 21 个 C++ 文件 / 6,667 行 + 4 个 cml / 1,607 行 = **25 / 8,274**；静态计数，`-Backends` 不适用 | 可重跑·对过 |
 | W9-2：27 模块运行时算子 454 | **454**（`math 96`、`tensor 110`、`graph 69`、`json 37`、`rewrite 18` …） | `2026-12-01-paper-numbers-audit.cn.md:46` | `node benchmarks/cc/perf-w/w9-module-operators.mjs` | 可重跑·对过 |
 | W10-1：匹配/改写吞吐四档（40 / 400 / 3000 / 6000 节点档） | 四档的 `visited` / `rewrites` / `rounds` 与 `docsgen/w10-throughput/w10-throughput.csv` **逐列相等**；时间列窗口 **18:35:43–18:45:09**（40 档不得引作"与规模无关"） | `2026-12-01-paper-numbers-audit.cn.md:47` | `node benchmarks/w10/gen_w10.mjs --nodes N --out <scratch>`；**时间列构建机不可比** | 可重跑·不可比 |
 | W10-2：`gt10k` 三格"取不到" | 数组字面量 10 000 元素 `std::stats` 只报 **5** 节点；链式 **10 004** 节点上 `opt::fold`、`opt::cse` 120 s 内不返回，`std::cxx::inline` 返回但 **Δ0** | `2026-12-01-paper-numbers-audit.cn.md:48` | `node benchmarks/cc/perf-w/w10-gt10k.mjs --shape literal --target 10000 --budget 120`（`chain` 同法） | 可重跑·对过 |
@@ -28,11 +28,11 @@
 | §3-1：`std::opt` 预算悬崖 B=1024→2048 | 修前节点 **495→4204**、墙钟 **0.32→51.3 s**；尖上有界值 **467 / 1477 / 4043**（界 `B+200` = 1224/2248/4296，stdout 都以 `8660` 结尾） | `2026-12-01-paper-numbers-audit.cn.md:57`；树与计时记录 `2026-12-01-paper-numbers-recount.cn.md` §3 | `pwsh -File internal/tools/camel-remote.ps1 -Path <树> -Plan test/plans/feat/opt/budget_bound.plan.toml -Backends fvm`；**构建机不可比**（条目耗时 0.21 / 0.37 / 1.89 s 只是构建机读数） | 可重跑·不可比 |
 | §3-2：`model_run_mlp` 五数与条目耗时 | **425.24 ms**、三跑 **154/148/3**、五数 stdout **43 B**（该次 `[load] 52.7→65.04`） | `2026-12-01-paper-numbers-audit.cn.md:58` | `pwsh -File internal/tools/camel-remote.ps1 -Path <树> -Plan test/plans/feat/modules/onnx.plan.toml -Jobs 8`，再 `-FetchFile pass/modules.onnx/model_run_mlp/stdout.txt -FromThisRun` | 可重跑·对过 |
 | §3-3：fannkuch `n=2/3/4` 首跑与重跑都超时 | 三个 n **都超时**（n=3/4 探针上限 **240 s**）——**修前读数，今天重跑给的是"已终止"，不是超时** | `2026-12-01-paper-numbers-audit.cn.md:59` | 条目在 `lane/paper-numbers-recount`（**未合**）：`-Plan test/plans/regress/nested_loop_stale_read.plan.toml -Tier all` | 不做 |
-| §3-4：SSA residue：词边界 64、无边界 1295、residue=0 | **64 / 1295**（`8e76dad555`）→ **59 / 1282**（`f75a33d86`）；`residue = 0` 两棵树都是 0（**数随树漂**） | `2026-12-01-paper-numbers-audit.cn.md:60`；两树读数 `2026-12-01-paper-numbers-recount.cn.md` §1 | `git grep -ci 'ssa' -- src`（无边界）；词边界与 residue 用 `internal/tools/ssa-residue-recount.ps1 -Rev <rev>`（量具在 `lane/paper-numbers-recount`，**未合**） | 缺脚本 |
+| §3-4：SSA residue：词边界 64、无边界 1295、residue=0 | **64 / 1295**（`8e76dad555`）→ **59 / 1282**（`f75a33d86`）；`residue = 0` 两棵树都是 0（**数随树漂**） | `2026-12-01-paper-numbers-audit.cn.md:60`；两树读数 `2026-12-01-paper-numbers-recount.cn.md` §1 | `pwsh -NoProfile -File internal/tools/ssa-residue-recount.ps1 -Rev <rev>`（三条读数一次给出：词边界 / 无边界 / residue，定义在脚本头；量具已在尖上，`-SelfTest` PASS。裸命令 `git grep -ci 'ssa' -- src` 只给无边界那条） | 可重跑·对过 |
 | §4-1：启动开销（下限与分布） | `camel`+`std::nop` 约 **54 ms**（下限）/ **100–137 ms**；`camel.real` **35–38 / 70–100 ms**；采样 **300** 次、**109** 次落在用户代码（load 14–22、18 核） | `2026-12-01-paper-numbers-audit.cn.md:68` | gdb 在 `main` 触发标志文件、0–45 ms 后 SIGINT、45 层回溯 ×300（**驱动不在仓库**）；**要工作站** | 缺脚本 |
 | §4-2：`std::profile` 两张百分表 | 算子表与阶段表两个百分表（读数属尖 **`09d981484a`**；**不跨尖比**） | `2026-12-01-paper-numbers-audit.cn.md:69` | `camel <case> 'std::profile top=0 hints=false' std::fvm`（`gc_soak` 先给两个 `--arg`） | 可重跑·对过 |
 | §4-3：慢层清查 23 个 checker / 398 s | **23** 个 checker、**398 s**、`checks: 23 run, 4 failed`；`[load]` **40.68→70.6** | `2026-12-01-paper-numbers-audit.cn.md:70` | `pwsh -File internal/tools/camel-remote.ps1 -Check all`；**忙机读数**（脚本自己打 `[load] WARNING`） | 可重跑·不可比 |
-| §4-4：测试时间拆解（槽位合计 vs 墙钟） | `no-child` **5521.5 s**（8 槽合计）÷ 8 = **690 s** ≈ 墙钟 **758.8 s** 的 **91%**；`pre-spawn` **5521.1 s**（**99.99%**） | `2026-12-01-paper-numbers-audit.cn.md:71` | `pwsh -File internal/tools/test-time-breakdown.ps1 -Summary <run>/summary.json`（量具在 `docsgen/paper-numbers-scripts`，**未合**；那次读数的 `worker.log` 不在仓库） | 缺脚本 |
+| §4-4：测试时间拆解（槽位合计 vs 墙钟） | `no-child` **5521.5 s**（8 槽合计）÷ 8 = **690 s** ≈ 墙钟 **758.8 s** 的 **91%**；`pre-spawn` **5521.1 s**（**99.99%**） | `2026-12-01-paper-numbers-audit.cn.md:71` | `pwsh -File internal/tools/test-time-breakdown.ps1 -Summary <run>/summary.json`（量具已在尖上，`-SelfTest` PASS；它读一次 run 的 `summary.json`，给出 slot / child / no-child / pre-spawn 的合计与占比；那次读数的 `worker.log` 不在仓库，构建机上读到的只是形状，秒数不可比） | 可重跑·不可比 |
 | §4-5：计划面读数（`total/pass/fail` 三元组） | `feat/linear` 基 `887ea7f867` **309/0**、枝尖 `aee4931cdb` **298/11**；`feat/linear` **884/843/37**、`feat/consistency` **1205/1193/12** | `2026-12-01-paper-numbers-audit.cn.md:72` | `pwsh -File internal/tools/camel-remote.ps1 -Path <树> -Tier fast -Plan feat/linear`（换 `-Plan feat/consistency`） | 可重跑·对过 |
 | 晋级 104：整棵 `test/plans` 快层通过率 | **5053 / 5029 / 1**（另 **21** skip、**2** known），tip **`1eac75ba21`** | `internal/reports/2026-12-01-promotion-104.record.json:11-15`；红名 `2026-12-01-promotion-104-reds.tsv` | `node scripts/test.js test/plans --tier fast --jobs 8`（构建机可跑，与晋级位同一层） | 可重跑·对过 |
 | 闸门：整树快层另一次读数 | **5049 / 5025 / 1**（21 skip、2 known；唯一红是基线） | `internal/work/commit-check/history.md:222` | 同上 | 可重跑·对过 |
@@ -43,9 +43,33 @@
 - **§3-4 两个读数**：审计页写 **64 / 1295**，recount 页在同一命令下另给 **59 / 1282**（`f75a33d86`）。两个都在本页抄着；差 **5 / 13** 行是**树在动**，不是谁算错——引用时必须带树名。
 - **`5073` 无出处**：`git grep -n '5073'` 在尖上无命中，本页不写这个数；有出处的整树读数是 `5053/5029/1`（晋级 104）与 `5049/5025/1`（闸门）。
 - 其余 24 行**没有重算**：能在构建机上重算的只有构建机产物（`summary.json`、csv），而这批数的产物（`cells-*.csv`、`worker.log`、`matrix-bench.csv`）都不在仓库；本页不把"抄"写成"对过"。
+- **两个分母**：本页 **26 行**（`可重跑·对过 10 / 可重跑·不可比 9 / 缺脚本 3 / 不做 4 / 缺定义 0`）；审计页 **24 行**（当尖 `齐 11 / 缺定义 0 / 缺脚本或不可重跑 13`）。两个数不是一回事：审计页把"缺脚本"与"不可比"合成一格，且不抄晋级/闸门两行。引用时写明出自哪一页。
+
+
+## 这 3 条缺的是读数，不是脚本
+
+本页还剩 3 行读 `缺脚本`：量具在尖上或根本不是量具的事，缺的是**一次读数**（有的还要先定口径）。每条三行：缺什么 / 生成它的命令 / 谁在哪台机器。**本节不写量具。**
+
+**W3（P1、`fvm:bytecode`、调用阶段开销）**
+
+- **缺什么**：三个数的读数与口径都缺。`internal/plans/2026-11-30-cc-data-gaps.cn.md:26` 的原话是"探针已在尖上，但口径没收……要先写定口径再量"：P1 量什么、`fvm:bytecode` 量规模还是量构造时间、调用阶段算哪一段，都还没有定稿页。**先要口径，后要数。**
+- **生成它的命令**：P1 用 `phases` 段派生 `mean after the first = (total − first)/(spans − 1)`（现成例子：`test/cases/feat/mm/gc/graph_space_grad.cml`，4000 个版本，见 `2026-11-30-e8-and-p1-remeasurement-skeleton.cn.md` §二）；`--time-phases` 的 JSON 阶段表给各段 ns（`docs/cli.md:387`）。**`fvm:bytecode` 今天没有打印它的计数器**——要么加一个探针（新量具类），要么这一格删掉。
+- **谁在哪台机器**：**负责人工作站净场窗口**（每列带 `[load]`）；构建机 `[load] 30–50` 只能证"跑得动"。**口径要决策者先批**，否则量出来的数不能进论文。
+
+**W6（RQ3 表）**
+
+- **缺什么**：**读数页在仓库里**——`internal/reports/cc-eval-w6/2026-11-30/SUMMARY.cn.md`（4433 个程序、逐桶计数），另一份在 `internal/reports/cc-eval-prelim/2026-11-28/`。缺的是**跑出它的驱动脚本**与**定版读数**：那页自称"初步版，不是定版读数"。
+- **生成它的命令**：语料 = `test/cases` + `benchmarks` + `examples` + `exemplars` 里全部 `.cml`；每个程序跑两条流水线（Lang 侧 `opt::fold opt::cse opt::dce opt::inline`，C++ 侧 `std::cxx::fold std::cxx::cse std::cxx::dce std::cxx::inline`）到 `std::nvm` 的终稿；节点数取 `std::stats` 的 `GRAPH_STATS.nodes`，代码行数取 `std::cpp` 输出的行数；单程序 20 s 超时。`git grep '4433'` 在 `*.mjs` / `*.js` / `*.ps1` 里无命中 ⇒ **驱动不在仓库**：要么补（新量具类），要么这一格由作者提供或删。
+- **谁在哪台机器**：**构建机就能跑**——这一行不量时间，只量节点数 / 逐字节是否相同 / exit code，`[load]` 高低不影响结论。
+
+**§4-1（启动开销的下限与分布）**
+
+- **缺什么**：gdb 取样驱动。方法在 `2026-11-30-startup-profile.cn.md:9` 写着（`main` 断点触发标志文件 → 外部脚本在 0–45 ms 内随机延迟后发 SIGINT → 取 45 层回溯、300 次，109 次落在用户代码），**脚本不在仓库**；下限那几行是另一件：成对测量（`Measure-Command`）＋ `--time-phases`。
+- **生成它的命令**：写一个 `internal/tools/startup-sampler.*` 按上述方法取回溯并聚合，跑 `camel`+`std::nop` 与 `camel.real` 两组；下限用 `Measure-Command` 的成对读数。
+- **谁在哪台机器**：**Linux 容器 / 工作站**（容器里没有 perf / callgrind / strace，gdb 只当取样器）。**这是新量具类，按纪律要决策者批**；批之前这一格只能写"缺"。
 
 ## 页尾
 
 - 本页**只读**：没有改审计页、没有改任何署名的页、没有跑计时、没有推远端；**表里的数一个也没有重算**。
-- 状态一栏的含义：`可重跑·对过` = 照第 4 格跑得到同一结论（构建机可核）；`可重跑·不可比` = 能跑，但秒数只在工作站窗口里算数；`缺脚本` = 量具或产物不在尖上（括注里写了缺哪件）；`缺定义` = 数字的定义缺一句（W9-1 的 19 个文件）；`不做` = 不要引数字（W11 前提已证伪、W5/W7 没做、§3-3 是修前读数）。
-- 三件量具的落点：`internal/tools/rq1-cell-reps.ps1`、`internal/tools/test-time-breakdown.ps1`（`docsgen/paper-numbers-scripts`，未合）、`internal/tools/ssa-residue-recount.ps1`（`lane/paper-numbers-recount`，未合）。三处**进尖之前**，相关的 `缺脚本` 不会自动变成 `可重跑`。
+- 状态一栏的含义：`可重跑·对过` = 照第 4 格跑得到同一结论（构建机可核）；`可重跑·不可比` = 能跑，但秒数只在工作站窗口里算数；`缺脚本` = 量具或产物不在尖上（括注里写了缺哪件）；`缺定义` = 数字的定义缺一句（本页现无此行——W9-1 已按审计页 §8④ 的定义与清单重算成 25/8,274，旧值留痕）；`不做` = 不要引数字（W11 前提已证伪、W5/W7 没做、§3-3 是修前读数）。
+- 三件量具的落点：`internal/tools/rq1-cell-reps.ps1`、`internal/tools/test-time-breakdown.ps1`、`internal/tools/ssa-residue-recount.ps1`——**三件都在尖上**，各有 `-SelfTest`（PASS）。它们只把"读数怎么算"变成可照抄的命令：W1-2、W1-3 的 CSV 与 §4-4 的 `worker.log` 都是工作站产物，构建机上照抄只能得到形状（所以这两行读 `可重跑·不可比`）；§3-4 的两条 `git grep` 与 residue 在裸树上就能重算（`可重跑·对过`，本页在 `8e76dad555` 上重跑得 64 / 1295 / 0）。
