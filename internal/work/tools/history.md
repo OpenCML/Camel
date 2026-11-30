@@ -443,3 +443,11 @@ PID 77168 (parent 88636 dead, 起于 2026-12-01T00:13:51)  pwsh → camel-remote
 ## 2026-12-01T01:50+08:00 晋级闸的口径实例：表外已知红会挡发布（promotion 102）
 promotion 102（尖 `e24ae702b8`）整层 `5718 / 5690 / 6 红`：4 条 `benchmarks.rq3.refusal_*` 属 `D-1201-046` 的转正面（表外）+ 2 条基线 ⇒ 工具判 `newReds=4`、`[done] new red`、**develop 不动**（`pushed_develop_sha` 空）。`--accept-missing` 只解"用例不在了"，不解"用例还在但红了"。
 处置：等 `lane/rq3-refusal-rehab` 落尖后重跑（`newReds=0` 即自然发布）；**不给工具加"已知新红"口子**。要我判的是工具要不要长期加，归决策者。
+## 2026-12-01T01:55+08:00 `lane/test-throughput-2` 落尖（合并位 1）
+
+换底 `9033673061` → 尖 `e24ae702b8`，4 笔 → `b35ad61d07`；`-AsMerge` fast/4/`-QueueOnTreeLock` exit 0、57 s、`6 plan(s) 0 red 0 new`；`.lane` `mode=merge` / `base=e24ae702b8` / `dirty=0` / `tier=fast` / `backends=fvm` / **`6 pass`**。
+装车 `merge-batch --stack-on e24ae702b8 --push`：`merged 1`、`pushed yes`、**`builds 0`**（树与枝尖逐字节相同 ⇒ 铁律 24 免读采用），尖到 `92338bfdd3`。装完立刻 install（铁律 26）：`installed 92338bfdd … host-tokens.sh a8bbff3d… 1 file(s) replaced`、`CAMEL_RUN 92338bfdd`、`selftest: 8 checks, 0 failed`。
+
+**未验**：`test-throughput` 单例开跑前等待、`case-threads` python3 CPU ≤ 令牌数 这两条判据要 `scripts/lease-timing.sh` 配对比值，脚本自述 "belongs on a quiet host"，当时宿主 `load 12–18` ⇒ 记**未验**，等 `load < 8` 的窗口补读数。
+
+**教训（写进规矩）**：装车脚本里 `$tip` 未赋值导致 `merge-batch` 根本没跑、`MB_EXIT=0` 是**假零**（同一错法第二次）。⇒ **退出码 0 不是成功证据；成功证据是 `merged N` + `pushed yes` + 新尖 sha 三行**。
