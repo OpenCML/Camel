@@ -15,11 +15,20 @@
 #include <unordered_map>
 #include <vector>
 
+/// The kernel of a pass (`camel/execute/pass/params.h`): named here, not included, so the executor
+/// layer keeps its include set and a kernel stays a kernel module's type.
+struct PassDescriptor;
+
 class Executor : public std::enable_shared_from_this<Executor> {
   protected:
     camel::core::context::context_ptr_t context_;
 
     std::unordered_map<std::string, operator_t> opsMap_;
+
+    /// The protocol this executor answers for (`std` in `std:cxx::cse`), set by the manager on the
+    /// executor its factory built: the pass kernels are the protocol's table
+    /// (`recordExecutorPassKernel`), so a kernel is asked for through the executor of its protocol.
+    std::string protocol_;
 
   public:
     Executor(
@@ -29,6 +38,24 @@ class Executor : public std::enable_shared_from_this<Executor> {
 
     std::optional<operator_t> find(const std::string &uri);
     std::string getNameOfAnOperator(const operator_t &op);
+
+    void setProtocol(std::string protocol) { protocol_ = std::move(protocol); }
+    /// The pass kernel the protocol registered under `name` (`cxx::cse` for `std:cxx::cse`), or
+    /// null: a pass written in C++ is a native operator, and its one implementation is filed here,
+    /// in the table of the protocol that owns the operator. A pass written in Camel has no entry --
+    /// it is an ordinary function the pipeline calls through the reference executor, and its kernel
+    /// registration in `camel_pass.cpp` is removed with that bridge (step 4).
+    std::shared_ptr<const ::PassDescriptor> passKernel(const std::string &name) const;
+    /// Installs one kernel of this executor's protocol (called when the executor is built, from the
+    /// registrations the modules made at load time).
+    void recordPassKernel(std::string name, std::shared_ptr<const ::PassDescriptor> kernel) {
+        passKernels_.insert_or_assign(std::move(name), std::move(kernel));
+    }
+
+  protected:
+    /// The pass kernels of this protocol. Filled when the executor is built (`ExecutorManager`), so
+    /// a kernel is answered by the executor of its protocol rather than by the operator table.
+    std::unordered_map<std::string, std::shared_ptr<const ::PassDescriptor>> passKernels_;
 };
 
 using executor_ptr_t     = std::shared_ptr<Executor>;
@@ -69,6 +96,11 @@ class ExecutorManager {
     /// module first (or when there is no such operator).
     std::optional<operator_t> findWithoutImport(const std::string &uri) const;
     std::string getNameOfAnOperator(const operator_t &op) const;
+
+    /// The kernel of the pass `uri`, asked of the executor of its protocol: `std:cxx::cse` is asked
+    /// of the `std` executor under `cxx::cse`. Nothing when the protocol has no executor (a pass
+    /// written in Camel belongs to its module, not to a protocol with a native executor).
+    std::shared_ptr<const ::PassDescriptor> passKernelOf(const std::string &uri) const;
 
     /// The generic signature of an operator whose *result* may cross the bridge into a generated
     /// program as a runtime object (`tensor:ones` and its family), or nothing when the operator has

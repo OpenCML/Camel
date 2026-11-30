@@ -1,0 +1,27 @@
+/**
+ * `t[i]` with the position computed from the model input: the read is one Gather on axis 0, the
+ * position an int64 value of the graph, and the element is read in the type the array declares
+ * (`operator []::<T>(xs: T[], i: int) => T`) -- the same width a constant position answers with,
+ * so the graph holds no cast the program does not make.
+ */
+
+import { get_env } from env
+import { export_model } from onnx
+
+func pick(xs: f32[?], pos: f32[1]) => f32 {
+    return xs[int(pos[0])]
+}
+
+func main() => string! sync {
+    let xs = [1.5, 2.5, 3.5] as f32[?]
+    let pos = [1.0] as f32[1]
+    'camel pick={}'->format<pick(xs, pos)>->println
+    return match export_model<out: get_env('ONNX_OUT') ?? '', dynamic_axes: [0]>(func (xs: f32[?], pos: f32[1]) => f32 {
+        pick(xs, pos)
+    }, (xs, pos)) {
+        case error e => {
+            return e
+        }
+        case v => 'exported'
+    }
+}

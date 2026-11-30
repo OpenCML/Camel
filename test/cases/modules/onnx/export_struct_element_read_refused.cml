@@ -1,0 +1,27 @@
+/**
+ * A read of one element out of an array whose elements are not tensor elements: the element is a
+ * struct, so the read has no element type an ONNX `Gather` could answer with, and the export says
+ * that by name instead of exporting a graph on a guess.
+ */
+
+import { get_env } from env
+import { export_model } from onnx
+
+type P = { w: f32[...] }
+
+func pick(ps: P[], pos: f32[1]) => f32 {
+    return ps[int(pos[0])].w[0]
+}
+
+func main() => string! sync {
+    let pos = [0.0] as f32[1]
+    return match export_model<out: get_env('ONNX_OUT') ?? '', dynamic_axes: []>(func (pos: f32[1]) => f32 {
+        let ps = [{ w: [1.0] as f32[] }] as P[]
+        pick(ps, pos)
+    }, pos) {
+        case error e => {
+            return e
+        }
+        case v => 'exported'
+    }
+}
