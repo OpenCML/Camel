@@ -4919,6 +4919,7 @@ eb818a47dfec0664 ok test/plans/feat/modules/golden/with_format.cml
 5190f74ef5d61c83 ok test/probe/refleak/loop_nested_outer_ref.cml
 9820e8d679cbf49a ok test/probe/refleak/loop_outer_ref.cml
 e2d4aebee7321dfa ok test/tools/jitcov/workloads.cml
+2474c68b83b08371 ok test/tools/perf-ratio/mixsum.cml
 f7d50b34640369df ok test/tools/selftest/benchmark_failure.cml
 e3aeadf19aa34c40 ok test/tools/selftest/sweep/probe.cml
 2e861785faf8b533 ok test/tools/selftest/sweep_names/reuse_sources/reuse.cml
