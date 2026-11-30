@@ -154,7 +154,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "autodiff.vjp_rule_of_the_function_asked_for_with_form"
-desc = "A top-level function with a `with` parameter that declares `#vjp` is differentiated by its rule (design principles 9.9): the library answers the rule's 3.0 and not the body's 4.0. The engine's leg of this program is `vjp_rule_top_level_with.cml`, which `scripts/autodiff-parity.mjs` lists as a known difference and no plan pins."
+desc = "A top-level function with a `with` parameter that declares `#vjp` is differentiated by its rule (design principles 9.9): the library answers the rule's 3.0 and not the body's 4.0. The engine's leg of this program is `vjp_rule_top_level_with.cml`, which `scripts/autodiff-parity.mjs` compares against the library."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/library_vjp_rule_top_level_with.cml"
 args = ["${case}", "std::nvm"]

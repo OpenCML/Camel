@@ -52,5 +52,7 @@ func main() sync {
     let scalar = grad(scalar_arm)<2.0>()
     let both   = grad(both_arms)<[1.0, 2.0] as float[2], [-5.0, -6.0] as float[2]>()
     let els    = grad(over_else)<[-1.0, 2.0] as float[2]>()
-    'branch_arm main={} scalar={} both={} else_arm={}'->format<main, scalar, both, els>->println
+    // The arm that hands `a` out is not the one taken: `a` gets no cotangent, and `b` is not differentiated.
+    let off    = grad(both_arms)<[-1.0, 2.0] as float[2], [5.0, 6.0] as float[2]>()
+    'branch_arm main={} scalar={} both={} else_arm={} both_off={}'->format<main, scalar, both, els, off>->println
 }
