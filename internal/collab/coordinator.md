@@ -754,3 +754,9 @@ git diff --name-only origin/integration..tmpdocs      # 这一份才是"将要�
 ```
 
 同批的实际结果（`af910d3912..a8550c4465`）：`3 files, 31 insertions, 0 deletions`，全部在 `internal/` 下，`git log af910d3912..a8550c4465 -- src test` 为空。**以后一律用 `tmpdocs` 比，不再用两枝互比。**
+
+### 18:20 两条今天踩出来的操作经验（协调者）
+
+**① `--changed` 必须在 rebase 到当尖之后跑。** 它比的是 `origin/integration`（或 `-ChangedBase` 给的基）与 HEAD，枝落后当尖时，**尖上有而枝上缺的提交会被当成"改动"**进来（今天一条车道因此得到 108 个文件 / 25 个计划的选择面，其中大部分是它落后的 5 笔）。正确顺序：`git fetch origin integration` → `git rebase origin/integration` → 再 `--changed`。
+
+**② 工时测量要挑窗口，窗口是我给的、失败算我的。** W2·E8 那次给了 18:03–18:07 的窗口，同期别的车道在编译、文档批在推，两档 `[load]` 中位 3–18.5、峰 11–26，三轮全过闸 ⇒ 只能记"不可比"。**教训**：给测量窗口前先看宿主与工作站有没有别的活；读数只能写"在这个窗口里测不出差"，不能写成"改动没效果"——后者是结论，前者才是读数。
