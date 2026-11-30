@@ -159,3 +159,11 @@ ssa-default-path     2451/2448/3          ← pg96 两条 + ast_record_changed
 名字与 SSA 两套表示收成一套：默认路径整层绿，分支臂与循环里的写法都能降级，误伤的拒绝收窄。
 
 由 `ssa-default-path`、`ssa-loop-in-arm`、`inplace-append-in-arm`、`refusal-scope` 合成，下面是它们原来的记录，按时间排。
+
+## 2026-11-30T20:24+08:00 协调者：多名字承载这一族收尾（不修不交），附干净尖对照
+
+**判定**：lane/multi-exit-join（多名字承载：把循环头携带的多个名字当元组承载）**不可行**。两趟实验（k==1 也走元组 / k==1 保持原路径）**同形**：	est/plans/feat/compile/ssa_lowering.plan.toml → 	otal 22 / pass 21 / fail 1，ssa_lowering.fannkuch.not_lowered 红，annkuch_v1_original.cml 的 --lowering ssa 给出 :58:13、:62:29、:39:1 三条 Unresolved reference；两趟 provenance 均为 	ip (dirty: 4 files)。
+
+**干净尖对照（同一计划，无改动）**：5b8852b73 上 → **	otal 10 / pass 10 / fail 0**，ssa_lowering.fannkuch.not_lowered **PASS**，钉的是 SemanticDiag::LoweringNotImplemented @ annkuch_v1_original.cml:40:9、句子 `--lowering ssa does not handle a branch arm yet: the ar perm1`。⇒ **尖本身没坏**，连锁来自那 4 个承载改动与尖上 4a47a2859b（"只站在索引里的名字不是写值进去的单元"）、95e2fdb8ba（"新 lowering 不处理的形状是诊断、不是内部错误"）的交互。
+
+**处置**：那两条 dfd02449f 基上的具名拒绝（:49:9 VarArgument，:53/54/55:9 loop-carried）是基准形态；本族不再往下做。枝停在 lane/multi-exit-join@1629d06aba（status 空、未推），备份标签 rchive/multi-exit-pre-squeeze-20261130 → 297f59bec6。**读数口径**：通过用例的 stderr 跑批器不打印，判定依据是"PASS + 计划钉住的名字/句子/位置"与程序实际输出逐字相符，不取原始字节。
