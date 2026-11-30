@@ -696,3 +696,17 @@ rebase 可以**没有冲突、没有未合并路径，产物树却是错的**：
 `--changed` 的 job 被系统回收后，**宿主上那个 run 还活着**，继续占着 `inline-use-gate` 的 checkout；下一次重跑等了 900 s 才以 `exit 4 checkout held by another run` 退出。处置（车主做的，正确）：`-Cancel -CancelCheckout 'inline-use-gate'` 结束**自己记录过 PID 的那个进程**（pid 2955908）再重跑。
 
 **判法**：车道说"我这边 job 没了"时，**当轮去宿主核这个 run 的 PID 与它占的锁**——`interrupt_agent` 与 job 回收都只停会话，不停已经起用的远端 run（r21）。`exit 4` 时先问"持锁的是谁、PID 多少"，别急着重跑。
+
+## 起晋级前的三道自检（2026-11-30 立，`D-1130-286`）
+
+**问题不是"忘了"，是"没有一道检查会让忘掉的那次起车失败"。** 2026-11-30 的 99/100 两次晋级都死在同一个根子上：编排树（`D:\Projects\Camel-wt\promo2`）停在 `cbfd59097a`，它那份 `scripts/promote.mjs` 还是旧版（没有 `left_this_layer_cases`/`renamed_cases` 的三类缺席逻辑，那套在 `bcc1bce073`），于是"测试四类整理挪出快层的 242 条"被当成"用例被删"，`no complete reading`，什么都没发布、develop 两小时没动。
+
+在 `promote.mjs` 自己加（决策者做，`D-1130-286`）之前，**每次起晋级前照这三步核，原文写进交回**：
+
+1. **编排树的 HEAD == 这次要测的起点 sha**：`git -C <编排树> rev-parse HEAD`。
+2. **编排树的工具文件 == 起点提交里的同名文件**：`git -C <编排树> diff <起点> -- scripts/promote.mjs test/tools/run-tests.mjs` 输出为空；今天那次的粗检是 `git grep -c 'left_this_layer_cases' -- scripts/promote.mjs` 必须 ≥1。
+3. **宿主空载**：起车前 `ps` 里没有别的 `run-tests.mjs`/`promote` 进程、`/proc/loadavg` 是低的；晋级读整层时**冻结车道的测试跑动**（99 的死因之一是重叠 10 个 run、load 53.5，把 `plan` 压到 190.6 s 而正常 ~370 s）。
+
+**为什么第三道也算在这里**：前两道防"算错了"，第三道防"没算完"——两者在读数上都表现为"缺行"，但一个是工具版本、一个是并发，处置完全不同（换树重起 vs 等空档重跑）。
+
+**读数的形状**：晋级失败时 `status` 要看到 `phase failed` 与失败原文，**同时**看 `D:\Temp\camel-gate-state\promotion\<job>\job.json` 的 `phase` 与宿主 `.remote-runs/` 里那轮的 `plan` 耗时；只凭"start rc 0"或"进程在不在"都会读错（我在 17:20 就曾据 `ps` 与 `find promote` 断言"没在跑"，而它其实在我本地编排、宿主只跑 remote run）。
