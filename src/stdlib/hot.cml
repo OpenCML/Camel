@@ -1,0 +1,84 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+/**
+ * Optimising only the functions a profile says are hot. A pass is a function, so applying one to
+ * some functions and not to others is an `if` in a program, not a switch of the compiler: this
+ * module is the part of that program worth sharing, the choice of which functions are hot.
+ *
+ * The profile is the one the bytecode machine writes: `camel prog.cml 'std::fvm stats=profile.json'`
+ * appends one JSON object that lists every graph of the run with the bytecodes the interpreter
+ * executed in it. The file must hold one run, so a second profiling run writes to a file of its
+ * own. A graph is named by its function's name, which is why `optimize_hot` declares `spelling`: it
+ * is the one place a function is found by name, and the profile is the reason.
+ *
+ *     let profile = read_profile('profile.json') !! empty
+ *     let fast = kernel->optimize_hot<profile: profile, threshold: 10000> !! kernel
+ *
+ * `fast` is `kernel` run through `opt::optimize` when the run executed at least 10000 bytecodes in
+ * it, and `kernel` itself otherwise. The functions the program does not pass stay as written.
+ */
+
+import { find_index } from array
+import { read_text } from fs
+import { Json, decode, get, as_array, as_int, as_string } from json
+import { graph_of, name } from graph
+import { optimize } from opt
+import { is_function } from types
+
+/// The bytecodes the interpreter executed per graph in one run: `names[i]` is the name of a graph
+/// and `executed[i]` the number of bytecodes run in it.
+export type Profile = { names: string[], executed: int[] }
+
+/// A profile with no graph: every function is cold under it.
+export let empty: Profile = { names: [], executed: [] }
+
+/// The profile a run of `std::fvm stats=<file>` wrote.
+/// @fails error value `NotFound` when nothing exists at the path; error value `JsonParseError` when the file is not one JSON document, which is what a file holding more than one run is
+/// @example-fragment profile.json is the file a profiling run wrote
+/// @example read_profile('profile.json') !! empty
+export func read_profile(path: string) => Profile! {
+    return match read_text(path) {
+        case error e => e
+        case text => profile_of(text)
+    }
+}
+
+func profile_of(text: string) => Profile! {
+    return match decode(text) {
+        case error e => e
+        case doc => {
+            let graphs = doc->get<key: 'graphs'>->as_array ?? []
+            {
+                names: graphs->map<func (g: Json) => string { g->get<key: 'name'>->as_string ?? '' }>,
+                executed: graphs->map<func (g: Json) => int { g->get<key: 'executed'>->as_int ?? 0 }>
+            }
+        }
+    }
+}
+
+/// The bytecodes executed in the graph of this name; 0 for a name the profile does not list.
+/// @example executed({ names: ['f'], executed: [12] }, 'f')    // 12
+export func executed(profile: Profile, graph_name: string) => int {
+    return match profile.names->find_index<func (n: string) => bool { n == graph_name }> {
+        case null => 0
+        case k => profile.executed[k]
+    }
+}
+
+/// Whether a function ran at least `threshold` bytecodes in the profiled run.
+/// @example-fragment kernel is a function of the surrounding program
+/// @example kernel->is_hot<profile: empty, threshold: 1>    // false
+with <profile: Profile, threshold: int>
+export func is_hot::<F>(f: F) => bool spelling when is_function::<F>() {
+    return executed(profile, name(graph_of(f))) >= threshold
+}
+
+/// The function run through the standard optimization pipeline (`opt::optimize`) when it is hot,
+/// and the function itself when it is not. A function the profile does not list is cold.
+/// @example-fragment kernel is a function of the surrounding program
+/// @example kernel->optimize_hot<profile: empty, threshold: 1> !! kernel
+with <profile: Profile, threshold: int>
+export func optimize_hot::<F>(f: F) => F! spelling when is_function::<F>() {
+    return if f->is_hot<profile: profile, threshold: threshold> then optimize(f) else f
+}
