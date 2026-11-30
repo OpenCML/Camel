@@ -192,27 +192,9 @@ args = ["${case}", "--default-roots", "--camel", "${camel}"]
 expect_exit = 0
 expect_stdout_contains = ["no stale snippet in"]
 normalizers = ["normalize_newlines"]
-# The bound moved with the reading, and the reading is why: on the release gate of 2026-11-05
-# (`42078846656`, linux-x64) the case used 34410 ms of CPU against 120000 ms, so the margin was
-# 30000 ms at the 4x rule -- the rule was the red, not the check, whose verdict passed
-# (`no stale snippet in`, exit 0). 180000 ms puts the margin at 45000 ms, a third above that
-# reading, and still catches a genuine hang inside three minutes.
-timeout_ms = 180000
-# What the case costs, stated as cost and not as a longer timeout: at its first green reading on
-# the build host it used 72140 ms of CPU -- that reading is the 4x rule's red against the bound
-# above (72140 x 4 > 180000), and the work is what grew, not the check's verdict, which was green on
-# its own witness. Green work costs more than red work did: a red example stops at the first
-# diagnostic, so a reading taken while twenty-six snippets were stale measured the failure path.
-# This case starts one compiler per snippet across eight jobs, so its CPU time is the sum of its
-# threads and the wall clock is not the bound (`test/tools/run-tests.mjs#runOneTest`); 120000 ms is
-# 1.66x of the reading above, and the timeout stays the liveness bound.
-#
-# Two things the number is not. It is not the reading itself (1.0x): the next run's ordinary spread
-# would then read as a regression, and the collection budgets took the same 1.63x headroom over
-# their highest reading. And it is not a loosened verdict: a run whose own CPU time exceeds
-# 120000 ms fails this case exactly as a run that reaches the timeout does -- the 4x margin rule is
-# not applied to a case that stated its cost, and `timeout_ms` above still kills a hang.
-cpu_budget_ms = 120000
+# A hang guard, four times the CPU bound the performance copy of this entry states, so the
+# runner's timeout margin (CPU time under a quarter of the timeout) does not read the host's load.
+timeout_ms = 480000
 # Slow layer: over the 2 s the fast layer allows -- 19.73 s of
 # child wall clock.
 tier = "slow"

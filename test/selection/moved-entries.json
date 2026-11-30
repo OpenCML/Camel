@@ -1,0 +1,293 @@
+{
+  "comment": "Entries moved between plans, as `old full test name` -> `new full test name` and the plan that now holds it. A full name is `<plan id>/<entry name>`. `split: true` means the entry also stays where it was, without its time bound: the old name is the functional entry and the new one is the performance entry that carries the bound. `node scripts/check-moved-entries.mjs --before <ref> --after <ref>` proves a batch.",
+  "entries": [
+    {
+      "old": "compile.stream/stream.interval_loop_not_materialised",
+      "new": "perf.compile.stream/stream.interval_loop_not_materialised",
+      "plan": "test/plans/perf/compile/stream.plan.toml",
+      "split": true
+    },
+    {
+      "old": "docs.links/docs.snippets_compile",
+      "new": "perf.docs_links/docs.snippets_compile",
+      "plan": "test/plans/perf/docs_links.plan.toml",
+      "split": true
+    },
+    {
+      "old": "linear.backend_differential/backend_differential.tree",
+      "new": "perf.linear.backend_differential/backend_differential.tree",
+      "plan": "test/plans/perf/linear/backend_differential.plan.toml",
+      "split": true
+    },
+    {
+      "old": "mm.gc_collections/gc.collection_trees_tree_major_stable_nvm",
+      "new": "perf.mm.gc_collections/gc.collection_trees_tree_major_stable_nvm",
+      "plan": "test/plans/perf/mm/gc_collections.plan.toml",
+      "split": true
+    },
+    {
+      "old": "mm.gc_collections/gc.collection_trees_tree_major_stable_fvm",
+      "new": "perf.mm.gc_collections/gc.collection_trees_tree_major_stable_fvm",
+      "plan": "test/plans/perf/mm/gc_collections.plan.toml",
+      "split": true
+    },
+    {
+      "old": "mm.gc_collections/gc.collection_trees_tree_major_stable_prl",
+      "new": "perf.mm.gc_collections/gc.collection_trees_tree_major_stable_prl",
+      "plan": "test/plans/perf/mm/gc_collections.plan.toml",
+      "split": true
+    },
+    {
+      "old": "mm.gc_collections/gc.collection_trees_tree_major_young_nvm",
+      "new": "perf.mm.gc_collections/gc.collection_trees_tree_major_young_nvm",
+      "plan": "test/plans/perf/mm/gc_collections.plan.toml",
+      "split": true
+    },
+    {
+      "old": "mm.gc_collections/gc.collection_trees_tree_major_young_fvm",
+      "new": "perf.mm.gc_collections/gc.collection_trees_tree_major_young_fvm",
+      "plan": "test/plans/perf/mm/gc_collections.plan.toml",
+      "split": true
+    },
+    {
+      "old": "mm.gc_collections/gc.collection_trees_tree_major_young_prl",
+      "new": "perf.mm.gc_collections/gc.collection_trees_tree_major_young_prl",
+      "plan": "test/plans/perf/mm/gc_collections.plan.toml",
+      "split": true
+    },
+    {
+      "old": "mm.gc_collections/gc.collection_trees_tree_minor_stable_nvm",
+      "new": "perf.mm.gc_collections/gc.collection_trees_tree_minor_stable_nvm",
+      "plan": "test/plans/perf/mm/gc_collections.plan.toml",
+      "split": true
+    },
+    {
+      "old": "mm.gc_collections/gc.collection_trees_tree_minor_stable_fvm",
+      "new": "perf.mm.gc_collections/gc.collection_trees_tree_minor_stable_fvm",
+      "plan": "test/plans/perf/mm/gc_collections.plan.toml",
+      "split": true
+    },
+    {
+      "old": "mm.gc_collections/gc.collection_trees_tree_minor_stable_prl",
+      "new": "perf.mm.gc_collections/gc.collection_trees_tree_minor_stable_prl",
+      "plan": "test/plans/perf/mm/gc_collections.plan.toml",
+      "split": true
+    },
+    {
+      "old": "mm.gc_collections/gc.collection_trees_tree_minor_young_nvm",
+      "new": "perf.mm.gc_collections/gc.collection_trees_tree_minor_young_nvm",
+      "plan": "test/plans/perf/mm/gc_collections.plan.toml",
+      "split": true
+    },
+    {
+      "old": "mm.gc_collections/gc.collection_trees_tree_minor_young_fvm",
+      "new": "perf.mm.gc_collections/gc.collection_trees_tree_minor_young_fvm",
+      "plan": "test/plans/perf/mm/gc_collections.plan.toml",
+      "split": true
+    },
+    {
+      "old": "mm.gc_collections/gc.collection_trees_tree_minor_young_prl",
+      "new": "perf.mm.gc_collections/gc.collection_trees_tree_minor_young_prl",
+      "plan": "test/plans/perf/mm/gc_collections.plan.toml",
+      "split": true
+    },
+    {
+      "old": "mm.gc_collections/gc.collection_trees_tree_both_stable_nvm",
+      "new": "perf.mm.gc_collections/gc.collection_trees_tree_both_stable_nvm",
+      "plan": "test/plans/perf/mm/gc_collections.plan.toml",
+      "split": true
+    },
+    {
+      "old": "mm.gc_collections/gc.collection_trees_tree_both_stable_fvm",
+      "new": "perf.mm.gc_collections/gc.collection_trees_tree_both_stable_fvm",
+      "plan": "test/plans/perf/mm/gc_collections.plan.toml",
+      "split": true
+    },
+    {
+      "old": "mm.gc_collections/gc.collection_trees_tree_both_stable_prl",
+      "new": "perf.mm.gc_collections/gc.collection_trees_tree_both_stable_prl",
+      "plan": "test/plans/perf/mm/gc_collections.plan.toml",
+      "split": true
+    },
+    {
+      "old": "mm.gc_collections/gc.collection_trees_tree_both_young_nvm",
+      "new": "perf.mm.gc_collections/gc.collection_trees_tree_both_young_nvm",
+      "plan": "test/plans/perf/mm/gc_collections.plan.toml",
+      "split": true
+    },
+    {
+      "old": "mm.gc_collections/gc.collection_trees_tree_both_young_fvm",
+      "new": "perf.mm.gc_collections/gc.collection_trees_tree_both_young_fvm",
+      "plan": "test/plans/perf/mm/gc_collections.plan.toml",
+      "split": true
+    },
+    {
+      "old": "mm.gc_collections/gc.collection_trees_tree_both_young_prl",
+      "new": "perf.mm.gc_collections/gc.collection_trees_tree_both_young_prl",
+      "plan": "test/plans/perf/mm/gc_collections.plan.toml",
+      "split": true
+    },
+    {
+      "old": "mm.gc_collections/gc.collection_trees_tiny_major_stable_nvm",
+      "new": "perf.mm.gc_collections/gc.collection_trees_tiny_major_stable_nvm",
+      "plan": "test/plans/perf/mm/gc_collections.plan.toml",
+      "split": true
+    },
+    {
+      "old": "mm.gc_collections/gc.collection_trees_tiny_major_stable_fvm",
+      "new": "perf.mm.gc_collections/gc.collection_trees_tiny_major_stable_fvm",
+      "plan": "test/plans/perf/mm/gc_collections.plan.toml",
+      "split": true
+    },
+    {
+      "old": "mm.gc_collections/gc.collection_trees_tiny_major_stable_prl",
+      "new": "perf.mm.gc_collections/gc.collection_trees_tiny_major_stable_prl",
+      "plan": "test/plans/perf/mm/gc_collections.plan.toml",
+      "split": true
+    },
+    {
+      "old": "mm.gc_collections/gc.collection_trees_tiny_major_young_nvm",
+      "new": "perf.mm.gc_collections/gc.collection_trees_tiny_major_young_nvm",
+      "plan": "test/plans/perf/mm/gc_collections.plan.toml",
+      "split": true
+    },
+    {
+      "old": "mm.gc_collections/gc.collection_trees_tiny_major_young_fvm",
+      "new": "perf.mm.gc_collections/gc.collection_trees_tiny_major_young_fvm",
+      "plan": "test/plans/perf/mm/gc_collections.plan.toml",
+      "split": true
+    },
+    {
+      "old": "mm.gc_collections/gc.collection_trees_tiny_major_young_prl",
+      "new": "perf.mm.gc_collections/gc.collection_trees_tiny_major_young_prl",
+      "plan": "test/plans/perf/mm/gc_collections.plan.toml",
+      "split": true
+    },
+    {
+      "old": "mm.gc_collections/gc.collection_trees_tiny_minor_stable_nvm",
+      "new": "perf.mm.gc_collections/gc.collection_trees_tiny_minor_stable_nvm",
+      "plan": "test/plans/perf/mm/gc_collections.plan.toml",
+      "split": true
+    },
+    {
+      "old": "mm.gc_collections/gc.collection_trees_tiny_minor_stable_fvm",
+      "new": "perf.mm.gc_collections/gc.collection_trees_tiny_minor_stable_fvm",
+      "plan": "test/plans/perf/mm/gc_collections.plan.toml",
+      "split": true
+    },
+    {
+      "old": "mm.gc_collections/gc.collection_trees_tiny_minor_stable_prl",
+      "new": "perf.mm.gc_collections/gc.collection_trees_tiny_minor_stable_prl",
+      "plan": "test/plans/perf/mm/gc_collections.plan.toml",
+      "split": true
+    },
+    {
+      "old": "mm.gc_collections/gc.collection_trees_tiny_minor_young_nvm",
+      "new": "perf.mm.gc_collections/gc.collection_trees_tiny_minor_young_nvm",
+      "plan": "test/plans/perf/mm/gc_collections.plan.toml",
+      "split": true
+    },
+    {
+      "old": "mm.gc_collections/gc.collection_trees_tiny_minor_young_fvm",
+      "new": "perf.mm.gc_collections/gc.collection_trees_tiny_minor_young_fvm",
+      "plan": "test/plans/perf/mm/gc_collections.plan.toml",
+      "split": true
+    },
+    {
+      "old": "mm.gc_collections/gc.collection_trees_tiny_minor_young_prl",
+      "new": "perf.mm.gc_collections/gc.collection_trees_tiny_minor_young_prl",
+      "plan": "test/plans/perf/mm/gc_collections.plan.toml",
+      "split": true
+    },
+    {
+      "old": "mm.gc_collections/gc.collection_trees_tiny_both_stable_nvm",
+      "new": "perf.mm.gc_collections/gc.collection_trees_tiny_both_stable_nvm",
+      "plan": "test/plans/perf/mm/gc_collections.plan.toml",
+      "split": true
+    },
+    {
+      "old": "mm.gc_collections/gc.collection_trees_tiny_both_stable_fvm",
+      "new": "perf.mm.gc_collections/gc.collection_trees_tiny_both_stable_fvm",
+      "plan": "test/plans/perf/mm/gc_collections.plan.toml",
+      "split": true
+    },
+    {
+      "old": "mm.gc_collections/gc.collection_trees_tiny_both_stable_prl",
+      "new": "perf.mm.gc_collections/gc.collection_trees_tiny_both_stable_prl",
+      "plan": "test/plans/perf/mm/gc_collections.plan.toml",
+      "split": true
+    },
+    {
+      "old": "mm.gc_collections/gc.collection_trees_tiny_both_young_nvm",
+      "new": "perf.mm.gc_collections/gc.collection_trees_tiny_both_young_nvm",
+      "plan": "test/plans/perf/mm/gc_collections.plan.toml",
+      "split": true
+    },
+    {
+      "old": "mm.gc_collections/gc.collection_trees_tiny_both_young_fvm",
+      "new": "perf.mm.gc_collections/gc.collection_trees_tiny_both_young_fvm",
+      "plan": "test/plans/perf/mm/gc_collections.plan.toml",
+      "split": true
+    },
+    {
+      "old": "mm.gc_collections/gc.collection_trees_tiny_both_young_prl",
+      "new": "perf.mm.gc_collections/gc.collection_trees_tiny_both_young_prl",
+      "plan": "test/plans/perf/mm/gc_collections.plan.toml",
+      "split": true
+    },
+    {
+      "old": "modules.autodiff/benchmark_gradients_vs_torch",
+      "new": "perf.modules.autodiff/benchmark_gradients_vs_torch",
+      "plan": "test/plans/perf/modules/autodiff.plan.toml",
+      "split": true
+    },
+    {
+      "old": "modules.autodiff/resnet_gradient_smooth_vs_torch64",
+      "new": "perf.modules.autodiff/resnet_gradient_smooth_vs_torch64",
+      "plan": "test/plans/perf/modules/autodiff.plan.toml",
+      "split": true
+    },
+    {
+      "old": "modules.autodiff/resnetbn_gradient_smooth_vs_torch64",
+      "new": "perf.modules.autodiff/resnetbn_gradient_smooth_vs_torch64",
+      "plan": "test/plans/perf/modules/autodiff.plan.toml",
+      "split": true
+    },
+    {
+      "old": "modules.autodiff/resnet_gradient_relu_kinks_vs_torch64",
+      "new": "perf.modules.autodiff/resnet_gradient_relu_kinks_vs_torch64",
+      "plan": "test/plans/perf/modules/autodiff.plan.toml",
+      "split": true
+    },
+    {
+      "old": "modules.autodiff/resnetbn_gradient_relu_kinks_vs_torch64",
+      "new": "perf.modules.autodiff/resnetbn_gradient_relu_kinks_vs_torch64",
+      "plan": "test/plans/perf/modules/autodiff.plan.toml",
+      "split": true
+    },
+    {
+      "old": "modules.onnx/resnetbn_train_step_export",
+      "new": "perf.modules.onnx/resnetbn_train_step_export",
+      "plan": "test/plans/perf/modules/onnx.plan.toml",
+      "split": true
+    },
+    {
+      "old": "modules.onnx/pass_export_equals_export_model",
+      "new": "perf.modules.onnx/pass_export_equals_export_model",
+      "plan": "test/plans/perf/modules/onnx.plan.toml",
+      "split": true
+    },
+    {
+      "old": "opt.progen/progen_check",
+      "new": "perf.opt.progen/progen_check",
+      "plan": "test/plans/perf/opt/progen.plan.toml",
+      "split": true
+    },
+    {
+      "old": "opt.splice_place/perf_fib_smoke.opt_twice",
+      "new": "perf.opt.splice_place/perf_fib_smoke.opt_twice",
+      "plan": "test/plans/perf/opt/splice_place.plan.toml",
+      "split": true
+    }
+  ]
+}

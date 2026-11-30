@@ -1092,6 +1092,8 @@ Every `[[tests]]` entry may use these common fields:
   budget is declared together with a timeout (the runner refuses `cpu_budget_ms` without
   `timeout_ms`), and, like `timeout_ms`, it states the measurement its number came from in a comment
   next to the value.
+  Only plans under `test/plans/perf/` declare it (see "Three Kinds Of Plan"); `node test/tools/plan-kinds.mjs`
+  reports it in a functional or regression plan.
 - `normalizers`
   Optional string array applied to captured output before assertions.
 - `envs`

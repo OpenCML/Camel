@@ -399,11 +399,9 @@ expect_exit = 0
 expect_stdout_starts_with = "2000000\n"
 expect_output_not_contains = ["MemoryExhausted", "UnknownInternalError", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-# The rounds are the work: two million of them, 1.6x the three-run measurement (6.05 / 6.02 / 6.06 s
-# CPU at load 58.8), rounded up. The timeout stays a liveness bound, 4x this budget and not raised:
-# a wall-clock bound that moves with the cost hides a test that hangs.
-cpu_budget_ms = 10000
-timeout_ms = 20000
+# A hang guard, four times the CPU bound the performance copy of this entry states, so the
+# runner's timeout margin (CPU time under a quarter of the timeout) does not read the host's load.
+timeout_ms = 40000
 
 
 [[tests]]

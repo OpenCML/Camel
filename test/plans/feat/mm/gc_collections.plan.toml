@@ -341,12 +341,6 @@ desc = "Maps and sets of 150 to 260 entries with string and tuple keys and array
 case = "../../../cases/feat/mm/gc/gc_collection_trees.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1,kind=major", "--gc-check", "verify=both", "--coll", "validate=on", "${case}", "std::gc::verify", "${run_nvm}"]
 expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66/1239480", "[1, 1] [189, 35721] [0] false true", "s=260 k=160 both=148 either=272 only=12 subset=true", "grid=170 hit=key-24 miss=? items=170", "true false true 150 1124950"]
-# CPU 10.16 s, 10.16 s and 10.37 s in the plan's three windows: 1.63x the
-# highest rounded up to the next 1000 ms is 17 s, 1.64x the busiest reading; 
-# the walls and the load are at the head of this plan.
-# The plan's 60 s default would leave 2.7x the busiest wall of this case, so the entry also declares
-# its own timeout below: 120 s, 5.5x that wall, a hang detector and not a schedule.
-cpu_budget_ms = 17000
 timeout_ms = 120000
 
 [[tests]]
@@ -355,12 +349,6 @@ desc = "Maps and sets of 150 to 260 entries with string and tuple keys and array
 case = "../../../cases/feat/mm/gc/gc_collection_trees.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1,kind=major", "--gc-check", "verify=both", "--coll", "validate=on", "${case}", "std::gc::verify", "${run_fvm}"]
 expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66/1239480", "[1, 1] [189, 35721] [0] false true", "s=260 k=160 both=148 either=272 only=12 subset=true", "grid=170 hit=key-24 miss=? items=170", "true false true 150 1124950"]
-# CPU 8.89 s, 8.95 s and 9.15 s in the plan's three windows: 1.63x the
-# highest rounded up to the next 1000 ms is 15 s, 1.64x the busiest reading; 
-# the walls and the load are at the head of this plan.
-# The plan's 60 s default would leave 2.7x the busiest wall of this case, so the entry also declares
-# its own timeout below: 120 s, 5.5x that wall, a hang detector and not a schedule.
-cpu_budget_ms = 15000
 timeout_ms = 120000
 
 [[tests]]
@@ -369,10 +357,6 @@ desc = "Maps and sets of 150 to 260 entries with string and tuple keys and array
 case = "../../../cases/feat/mm/gc/gc_collection_trees.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1,kind=major", "--gc-check", "verify=both", "--coll", "validate=on", "--threads", "${cores}", "${case}", "std::gc::verify", "std::prl gc_stress=true"]
 expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66/1239480", "[1, 1] [189, 35721] [0] false true", "s=260 k=160 both=148 either=272 only=12 subset=true", "grid=170 hit=key-24 miss=? items=170", "true false true 150 1124950"]
-# CPU 9.27 s, 9.09 s and 9.12 s in the three windows taken for this arm:
-# 1.63x the busiest, rounded up to the next 1000 ms, is 16 s. The head says what
-# std::prl gc_stress=true does here, and the tree case keeps its 120 s timeout.
-cpu_budget_ms = 16000
 timeout_ms = 120000
 # Peak 33 threads, 32 of them the scheduler's pool, while the CPU it is charged is one core's
 # worth: it holds four cores, and `--threads ${cores}` sizes the pool to the slots it gets.
@@ -384,12 +368,6 @@ desc = "Maps and sets of 150 to 260 entries with string and tuple keys and array
 case = "../../../cases/feat/mm/gc/gc_collection_trees.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1,kind=major", "--gc-check", "verify=both", "--coll", "validate=on", "--gc", "kind=generational", "${case}", "std::gc::verify", "${run_nvm}"]
 expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66/1239480", "[1, 1] [189, 35721] [0] false true", "s=260 k=160 both=148 either=272 only=12 subset=true", "grid=170 hit=key-24 miss=? items=170", "true false true 150 1124950"]
-# CPU 10.14 s, 10.27 s and 10.41 s in the plan's three windows: 1.63x the
-# highest rounded up to the next 1000 ms is 17 s, 1.63x the busiest reading; 
-# the walls and the load are at the head of this plan.
-# The plan's 60 s default would leave 2.7x the busiest wall of this case, so the entry also declares
-# its own timeout below: 120 s, 5.5x that wall, a hang detector and not a schedule.
-cpu_budget_ms = 17000
 timeout_ms = 120000
 
 [[tests]]
@@ -398,12 +376,6 @@ desc = "Maps and sets of 150 to 260 entries with string and tuple keys and array
 case = "../../../cases/feat/mm/gc/gc_collection_trees.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1,kind=major", "--gc-check", "verify=both", "--coll", "validate=on", "--gc", "kind=generational", "${case}", "std::gc::verify", "${run_fvm}"]
 expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66/1239480", "[1, 1] [189, 35721] [0] false true", "s=260 k=160 both=148 either=272 only=12 subset=true", "grid=170 hit=key-24 miss=? items=170", "true false true 150 1124950"]
-# CPU 8.90 s, 8.88 s and 9.10 s in the plan's three windows: 1.63x the
-# highest rounded up to the next 1000 ms is 15 s, 1.65x the busiest reading; 
-# the walls and the load are at the head of this plan.
-# The plan's 60 s default would leave 2.7x the busiest wall of this case, so the entry also declares
-# its own timeout below: 120 s, 5.5x that wall, a hang detector and not a schedule.
-cpu_budget_ms = 15000
 timeout_ms = 120000
 
 [[tests]]
@@ -412,10 +384,6 @@ desc = "Maps and sets of 150 to 260 entries with string and tuple keys and array
 case = "../../../cases/feat/mm/gc/gc_collection_trees.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1,kind=major", "--gc-check", "verify=both", "--coll", "validate=on", "--gc", "kind=generational", "--threads", "${cores}", "${case}", "std::gc::verify", "std::prl gc_stress=true"]
 expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66/1239480", "[1, 1] [189, 35721] [0] false true", "s=260 k=160 both=148 either=272 only=12 subset=true", "grid=170 hit=key-24 miss=? items=170", "true false true 150 1124950"]
-# CPU 9.22 s, 9.1 s and 9.18 s in the three windows taken for this arm:
-# 1.63x the busiest, rounded up to the next 1000 ms, is 16 s. The head says what
-# std::prl gc_stress=true does here, and the tree case keeps its 120 s timeout.
-cpu_budget_ms = 16000
 timeout_ms = 120000
 # Peak 33 threads, 32 of them the scheduler's pool, while the CPU it is charged is one core's
 # worth: it holds four cores, and `--threads ${cores}` sizes the pool to the slots it gets.
@@ -427,12 +395,6 @@ desc = "Maps and sets of 150 to 260 entries with string and tuple keys and array
 case = "../../../cases/feat/mm/gc/gc_collection_trees.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1,kind=minor", "--gc-check", "verify=both", "--coll", "validate=on", "${case}", "std::gc::verify", "${run_nvm}"]
 expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66/1239480", "[1, 1] [189, 35721] [0] false true", "s=260 k=160 both=148 either=272 only=12 subset=true", "grid=170 hit=key-24 miss=? items=170", "true false true 150 1124950"]
-# CPU 10.49 s, 10.42 s and 10.65 s in the plan's three windows: 1.63x the
-# highest rounded up to the next 1000 ms is 18 s, 1.69x the busiest reading; 
-# the walls and the load are at the head of this plan.
-# The plan's 60 s default would leave 2.7x the busiest wall of this case, so the entry also declares
-# its own timeout below: 120 s, 5.5x that wall, a hang detector and not a schedule.
-cpu_budget_ms = 18000
 timeout_ms = 120000
 
 [[tests]]
@@ -441,12 +403,6 @@ desc = "Maps and sets of 150 to 260 entries with string and tuple keys and array
 case = "../../../cases/feat/mm/gc/gc_collection_trees.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1,kind=minor", "--gc-check", "verify=both", "--coll", "validate=on", "${case}", "std::gc::verify", "${run_fvm}"]
 expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66/1239480", "[1, 1] [189, 35721] [0] false true", "s=260 k=160 both=148 either=272 only=12 subset=true", "grid=170 hit=key-24 miss=? items=170", "true false true 150 1124950"]
-# CPU 9.33 s, 9.12 s and 9.36 s in the plan's three windows: 1.63x the
-# highest rounded up to the next 1000 ms is 16 s, 1.71x the busiest reading; 
-# the walls and the load are at the head of this plan.
-# The plan's 60 s default would leave 2.7x the busiest wall of this case, so the entry also declares
-# its own timeout below: 120 s, 5.5x that wall, a hang detector and not a schedule.
-cpu_budget_ms = 16000
 timeout_ms = 120000
 
 [[tests]]
@@ -455,10 +411,6 @@ desc = "Maps and sets of 150 to 260 entries with string and tuple keys and array
 case = "../../../cases/feat/mm/gc/gc_collection_trees.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1,kind=minor", "--gc-check", "verify=both", "--coll", "validate=on", "--threads", "${cores}", "${case}", "std::gc::verify", "std::prl gc_stress=true"]
 expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66/1239480", "[1, 1] [189, 35721] [0] false true", "s=260 k=160 both=148 either=272 only=12 subset=true", "grid=170 hit=key-24 miss=? items=170", "true false true 150 1124950"]
-# CPU 9.32 s, 9.36 s and 9.4 s in the three windows taken for this arm:
-# 1.63x the busiest, rounded up to the next 1000 ms, is 16 s. The head says what
-# std::prl gc_stress=true does here, and the tree case keeps its 120 s timeout.
-cpu_budget_ms = 16000
 timeout_ms = 120000
 # Peak 33 threads, 32 of them the scheduler's pool, while the CPU it is charged is one core's
 # worth: it holds four cores, and `--threads ${cores}` sizes the pool to the slots it gets.
@@ -470,12 +422,6 @@ desc = "Maps and sets of 150 to 260 entries with string and tuple keys and array
 case = "../../../cases/feat/mm/gc/gc_collection_trees.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1,kind=minor", "--gc-check", "verify=both", "--coll", "validate=on", "--gc", "kind=generational", "${case}", "std::gc::verify", "${run_nvm}"]
 expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66/1239480", "[1, 1] [189, 35721] [0] false true", "s=260 k=160 both=148 either=272 only=12 subset=true", "grid=170 hit=key-24 miss=? items=170", "true false true 150 1124950"]
-# CPU 10.46 s, 10.51 s and 10.77 s in the plan's three windows: 1.63x the
-# highest rounded up to the next 1000 ms is 18 s, 1.67x the busiest reading; 
-# the walls and the load are at the head of this plan.
-# The plan's 60 s default would leave 2.7x the busiest wall of this case, so the entry also declares
-# its own timeout below: 120 s, 5.5x that wall, a hang detector and not a schedule.
-cpu_budget_ms = 18000
 timeout_ms = 120000
 
 [[tests]]
@@ -484,12 +430,6 @@ desc = "Maps and sets of 150 to 260 entries with string and tuple keys and array
 case = "../../../cases/feat/mm/gc/gc_collection_trees.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1,kind=minor", "--gc-check", "verify=both", "--coll", "validate=on", "--gc", "kind=generational", "${case}", "std::gc::verify", "${run_fvm}"]
 expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66/1239480", "[1, 1] [189, 35721] [0] false true", "s=260 k=160 both=148 either=272 only=12 subset=true", "grid=170 hit=key-24 miss=? items=170", "true false true 150 1124950"]
-# CPU 9.14 s, 9.07 s and 9.36 s in the plan's three windows: 1.63x the
-# highest rounded up to the next 1000 ms is 16 s, 1.71x the busiest reading; 
-# the walls and the load are at the head of this plan.
-# The plan's 60 s default would leave 2.7x the busiest wall of this case, so the entry also declares
-# its own timeout below: 120 s, 5.5x that wall, a hang detector and not a schedule.
-cpu_budget_ms = 16000
 timeout_ms = 120000
 
 [[tests]]
@@ -498,10 +438,6 @@ desc = "Maps and sets of 150 to 260 entries with string and tuple keys and array
 case = "../../../cases/feat/mm/gc/gc_collection_trees.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1,kind=minor", "--gc-check", "verify=both", "--coll", "validate=on", "--gc", "kind=generational", "--threads", "${cores}", "${case}", "std::gc::verify", "std::prl gc_stress=true"]
 expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66/1239480", "[1, 1] [189, 35721] [0] false true", "s=260 k=160 both=148 either=272 only=12 subset=true", "grid=170 hit=key-24 miss=? items=170", "true false true 150 1124950"]
-# CPU 9.35 s, 9.47 s and 9.33 s in the three windows taken for this arm:
-# 1.63x the busiest, rounded up to the next 1000 ms, is 16 s. The head says what
-# std::prl gc_stress=true does here, and the tree case keeps its 120 s timeout.
-cpu_budget_ms = 16000
 timeout_ms = 120000
 # Peak 33 threads, 32 of them the scheduler's pool, while the CPU it is charged is one core's
 # worth: it holds four cores, and `--threads ${cores}` sizes the pool to the slots it gets.
@@ -513,12 +449,6 @@ desc = "Maps and sets of 150 to 260 entries with string and tuple keys and array
 case = "../../../cases/feat/mm/gc/gc_collection_trees.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1,kind=both", "--gc-check", "verify=both", "--coll", "validate=on", "${case}", "std::gc::verify", "${run_nvm}"]
 expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66/1239480", "[1, 1] [189, 35721] [0] false true", "s=260 k=160 both=148 either=272 only=12 subset=true", "grid=170 hit=key-24 miss=? items=170", "true false true 150 1124950"]
-# CPU 10.22 s, 10.30 s and 10.42 s in the plan's three windows: 1.63x the
-# highest rounded up to the next 1000 ms is 17 s, 1.63x the busiest reading; 
-# the walls and the load are at the head of this plan.
-# The plan's 60 s default would leave 2.7x the busiest wall of this case, so the entry also declares
-# its own timeout below: 120 s, 5.5x that wall, a hang detector and not a schedule.
-cpu_budget_ms = 17000
 timeout_ms = 120000
 
 [[tests]]
@@ -527,12 +457,6 @@ desc = "Maps and sets of 150 to 260 entries with string and tuple keys and array
 case = "../../../cases/feat/mm/gc/gc_collection_trees.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1,kind=both", "--gc-check", "verify=both", "--coll", "validate=on", "${case}", "std::gc::verify", "${run_fvm}"]
 expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66/1239480", "[1, 1] [189, 35721] [0] false true", "s=260 k=160 both=148 either=272 only=12 subset=true", "grid=170 hit=key-24 miss=? items=170", "true false true 150 1124950"]
-# CPU 9.04 s, 9.13 s and 9.03 s in the plan's three windows: 1.63x the
-# highest rounded up to the next 1000 ms is 15 s, 1.64x the busiest reading; 
-# the walls and the load are at the head of this plan.
-# The plan's 60 s default would leave 2.7x the busiest wall of this case, so the entry also declares
-# its own timeout below: 120 s, 5.5x that wall, a hang detector and not a schedule.
-cpu_budget_ms = 15000
 timeout_ms = 120000
 
 [[tests]]
@@ -541,10 +465,6 @@ desc = "Maps and sets of 150 to 260 entries with string and tuple keys and array
 case = "../../../cases/feat/mm/gc/gc_collection_trees.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1,kind=both", "--gc-check", "verify=both", "--coll", "validate=on", "--threads", "${cores}", "${case}", "std::gc::verify", "std::prl gc_stress=true"]
 expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66/1239480", "[1, 1] [189, 35721] [0] false true", "s=260 k=160 both=148 either=272 only=12 subset=true", "grid=170 hit=key-24 miss=? items=170", "true false true 150 1124950"]
-# CPU 9.02 s, 9.09 s and 9.15 s in the three windows taken for this arm:
-# 1.63x the busiest, rounded up to the next 1000 ms, is 15 s. The head says what
-# std::prl gc_stress=true does here, and the tree case keeps its 120 s timeout.
-cpu_budget_ms = 15000
 timeout_ms = 120000
 # Peak 33 threads, 32 of them the scheduler's pool, while the CPU it is charged is one core's
 # worth: it holds four cores, and `--threads ${cores}` sizes the pool to the slots it gets.
@@ -556,12 +476,6 @@ desc = "Maps and sets of 150 to 260 entries with string and tuple keys and array
 case = "../../../cases/feat/mm/gc/gc_collection_trees.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1,kind=both", "--gc-check", "verify=both", "--coll", "validate=on", "--gc", "kind=generational", "${case}", "std::gc::verify", "${run_nvm}"]
 expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66/1239480", "[1, 1] [189, 35721] [0] false true", "s=260 k=160 both=148 either=272 only=12 subset=true", "grid=170 hit=key-24 miss=? items=170", "true false true 150 1124950"]
-# CPU 10.19 s, 10.19 s and 10.41 s in the plan's three windows: 1.63x the
-# highest rounded up to the next 1000 ms is 17 s, 1.63x the busiest reading; 
-# the walls and the load are at the head of this plan.
-# The plan's 60 s default would leave 2.7x the busiest wall of this case, so the entry also declares
-# its own timeout below: 120 s, 5.5x that wall, a hang detector and not a schedule.
-cpu_budget_ms = 17000
 timeout_ms = 120000
 
 [[tests]]
@@ -570,12 +484,6 @@ desc = "Maps and sets of 150 to 260 entries with string and tuple keys and array
 case = "../../../cases/feat/mm/gc/gc_collection_trees.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1,kind=both", "--gc-check", "verify=both", "--coll", "validate=on", "--gc", "kind=generational", "${case}", "std::gc::verify", "${run_fvm}"]
 expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66/1239480", "[1, 1] [189, 35721] [0] false true", "s=260 k=160 both=148 either=272 only=12 subset=true", "grid=170 hit=key-24 miss=? items=170", "true false true 150 1124950"]
-# CPU 9.01 s, 8.99 s and 9.09 s in the plan's three windows: 1.63x the
-# highest rounded up to the next 1000 ms is 15 s, 1.65x the busiest reading; 
-# the walls and the load are at the head of this plan.
-# The plan's 60 s default would leave 2.7x the busiest wall of this case, so the entry also declares
-# its own timeout below: 120 s, 5.5x that wall, a hang detector and not a schedule.
-cpu_budget_ms = 15000
 timeout_ms = 120000
 
 [[tests]]
@@ -584,10 +492,6 @@ desc = "Maps and sets of 150 to 260 entries with string and tuple keys and array
 case = "../../../cases/feat/mm/gc/gc_collection_trees.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1,kind=both", "--gc-check", "verify=both", "--coll", "validate=on", "--gc", "kind=generational", "--threads", "${cores}", "${case}", "std::gc::verify", "std::prl gc_stress=true"]
 expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66/1239480", "[1, 1] [189, 35721] [0] false true", "s=260 k=160 both=148 either=272 only=12 subset=true", "grid=170 hit=key-24 miss=? items=170", "true false true 150 1124950"]
-# CPU 9.25 s, 9.26 s and 9.28 s in the three windows taken for this arm:
-# 1.63x the busiest, rounded up to the next 1000 ms, is 16 s. The head says what
-# std::prl gc_stress=true does here, and the tree case keeps its 120 s timeout.
-cpu_budget_ms = 16000
 timeout_ms = 120000
 # Peak 33 threads, 32 of them the scheduler's pool, while the CPU it is charged is one core's
 # worth: it holds four cores, and `--threads ${cores}` sizes the pool to the slots it gets.
@@ -599,12 +503,6 @@ desc = "Maps and sets of 150 to 260 entries with string and tuple keys and array
 case = "../../../cases/feat/mm/gc/gc_collection_trees.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1,kind=major", "--gc-check", "verify=both", "--coll", "validate=on,leaf=2,fanout=4", "${case}", "std::gc::verify", "${run_nvm}"]
 expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66/1239480", "[1, 1] [189, 35721] [0] false true", "s=260 k=160 both=148 either=272 only=12 subset=true", "grid=170 hit=key-24 miss=? items=170", "true false true 150 1124950"]
-# CPU 17.03 s, 16.91 s and 17.34 s in the plan's three windows: 1.63x the
-# highest rounded up to the next 1000 ms is 29 s, 1.67x the busiest reading; 
-# the walls and the load are at the head of this plan.
-# The plan's 60 s default would leave 1.4x the busiest wall of this case, so the entry also declares
-# its own timeout below: 300 s, 6.8x that wall, a hang detector and not a schedule.
-cpu_budget_ms = 29000
 timeout_ms = 300000
 
 [[tests]]
@@ -613,12 +511,6 @@ desc = "Maps and sets of 150 to 260 entries with string and tuple keys and array
 case = "../../../cases/feat/mm/gc/gc_collection_trees.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1,kind=major", "--gc-check", "verify=both", "--coll", "validate=on,leaf=2,fanout=4", "${case}", "std::gc::verify", "${run_fvm}"]
 expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66/1239480", "[1, 1] [189, 35721] [0] false true", "s=260 k=160 both=148 either=272 only=12 subset=true", "grid=170 hit=key-24 miss=? items=170", "true false true 150 1124950"]
-# CPU 14.85 s, 14.87 s and 15.09 s in the plan's three windows: 1.63x the
-# highest rounded up to the next 1000 ms is 25 s, 1.66x the busiest reading; 
-# the walls and the load are at the head of this plan.
-# The plan's 60 s default would leave 1.4x the busiest wall of this case, so the entry also declares
-# its own timeout below: 300 s, 6.8x that wall, a hang detector and not a schedule.
-cpu_budget_ms = 25000
 timeout_ms = 300000
 
 [[tests]]
@@ -627,10 +519,6 @@ desc = "Maps and sets of 150 to 260 entries with string and tuple keys and array
 case = "../../../cases/feat/mm/gc/gc_collection_trees.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1,kind=major", "--gc-check", "verify=both", "--coll", "validate=on,leaf=2,fanout=4", "--threads", "${cores}", "${case}", "std::gc::verify", "std::prl gc_stress=true"]
 expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66/1239480", "[1, 1] [189, 35721] [0] false true", "s=260 k=160 both=148 either=272 only=12 subset=true", "grid=170 hit=key-24 miss=? items=170", "true false true 150 1124950"]
-# CPU 15.17 s, 15.49 s and 15.11 s in the three windows taken for this arm:
-# 1.63x the busiest, rounded up to the next 1000 ms, is 26 s. The head says what
-# std::prl gc_stress=true does here, and the tiny case keeps its 300 s timeout.
-cpu_budget_ms = 26000
 timeout_ms = 300000
 # Peak 33 threads, 32 of them the scheduler's pool, while the CPU it is charged is one core's
 # worth: it holds four cores, and `--threads ${cores}` sizes the pool to the slots it gets.
@@ -642,12 +530,6 @@ desc = "Maps and sets of 150 to 260 entries with string and tuple keys and array
 case = "../../../cases/feat/mm/gc/gc_collection_trees.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1,kind=major", "--gc-check", "verify=both", "--coll", "validate=on,leaf=2,fanout=4", "--gc", "kind=generational", "${case}", "std::gc::verify", "${run_nvm}"]
 expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66/1239480", "[1, 1] [189, 35721] [0] false true", "s=260 k=160 both=148 either=272 only=12 subset=true", "grid=170 hit=key-24 miss=? items=170", "true false true 150 1124950"]
-# CPU 17.01 s, 17.05 s and 17.17 s in the plan's three windows: 1.63x the
-# highest rounded up to the next 1000 ms is 28 s, 1.63x the busiest reading; 
-# the walls and the load are at the head of this plan.
-# The plan's 60 s default would leave 1.4x the busiest wall of this case, so the entry also declares
-# its own timeout below: 300 s, 6.8x that wall, a hang detector and not a schedule.
-cpu_budget_ms = 28000
 timeout_ms = 300000
 
 [[tests]]
@@ -656,12 +538,6 @@ desc = "Maps and sets of 150 to 260 entries with string and tuple keys and array
 case = "../../../cases/feat/mm/gc/gc_collection_trees.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1,kind=major", "--gc-check", "verify=both", "--coll", "validate=on,leaf=2,fanout=4", "--gc", "kind=generational", "${case}", "std::gc::verify", "${run_fvm}"]
 expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66/1239480", "[1, 1] [189, 35721] [0] false true", "s=260 k=160 both=148 either=272 only=12 subset=true", "grid=170 hit=key-24 miss=? items=170", "true false true 150 1124950"]
-# CPU 14.89 s, 14.87 s and 15.07 s in the plan's three windows: 1.63x the
-# highest rounded up to the next 1000 ms is 25 s, 1.66x the busiest reading; 
-# the walls and the load are at the head of this plan.
-# The plan's 60 s default would leave 1.4x the busiest wall of this case, so the entry also declares
-# its own timeout below: 300 s, 6.8x that wall, a hang detector and not a schedule.
-cpu_budget_ms = 25000
 timeout_ms = 300000
 
 [[tests]]
@@ -670,10 +546,6 @@ desc = "Maps and sets of 150 to 260 entries with string and tuple keys and array
 case = "../../../cases/feat/mm/gc/gc_collection_trees.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1,kind=major", "--gc-check", "verify=both", "--coll", "validate=on,leaf=2,fanout=4", "--gc", "kind=generational", "--threads", "${cores}", "${case}", "std::gc::verify", "std::prl gc_stress=true"]
 expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66/1239480", "[1, 1] [189, 35721] [0] false true", "s=260 k=160 both=148 either=272 only=12 subset=true", "grid=170 hit=key-24 miss=? items=170", "true false true 150 1124950"]
-# CPU 15.05 s, 15.18 s and 15.3 s in the three windows taken for this arm:
-# 1.63x the busiest, rounded up to the next 1000 ms, is 25 s. The head says what
-# std::prl gc_stress=true does here, and the tiny case keeps its 300 s timeout.
-cpu_budget_ms = 25000
 timeout_ms = 300000
 # Peak 33 threads, 32 of them the scheduler's pool, while the CPU it is charged is one core's
 # worth: it holds four cores, and `--threads ${cores}` sizes the pool to the slots it gets.
@@ -685,12 +557,6 @@ desc = "Maps and sets of 150 to 260 entries with string and tuple keys and array
 case = "../../../cases/feat/mm/gc/gc_collection_trees.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1,kind=minor", "--gc-check", "verify=both", "--coll", "validate=on,leaf=2,fanout=4", "${case}", "std::gc::verify", "${run_nvm}"]
 expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66/1239480", "[1, 1] [189, 35721] [0] false true", "s=260 k=160 both=148 either=272 only=12 subset=true", "grid=170 hit=key-24 miss=? items=170", "true false true 150 1124950"]
-# CPU 17.27 s, 17.27 s and 17.39 s in the plan's three windows: 1.63x the
-# highest rounded up to the next 1000 ms is 29 s, 1.67x the busiest reading; 
-# the walls and the load are at the head of this plan.
-# The plan's 60 s default would leave 1.4x the busiest wall of this case, so the entry also declares
-# its own timeout below: 300 s, 6.8x that wall, a hang detector and not a schedule.
-cpu_budget_ms = 29000
 timeout_ms = 300000
 
 [[tests]]
@@ -699,12 +565,6 @@ desc = "Maps and sets of 150 to 260 entries with string and tuple keys and array
 case = "../../../cases/feat/mm/gc/gc_collection_trees.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1,kind=minor", "--gc-check", "verify=both", "--coll", "validate=on,leaf=2,fanout=4", "${case}", "std::gc::verify", "${run_fvm}"]
 expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66/1239480", "[1, 1] [189, 35721] [0] false true", "s=260 k=160 both=148 either=272 only=12 subset=true", "grid=170 hit=key-24 miss=? items=170", "true false true 150 1124950"]
-# CPU 15.08 s, 15.10 s and 15.27 s in the plan's three windows: 1.63x the
-# highest rounded up to the next 1000 ms is 25 s, 1.64x the busiest reading; 
-# the walls and the load are at the head of this plan.
-# The plan's 60 s default would leave 1.4x the busiest wall of this case, so the entry also declares
-# its own timeout below: 300 s, 6.8x that wall, a hang detector and not a schedule.
-cpu_budget_ms = 25000
 timeout_ms = 300000
 
 [[tests]]
@@ -713,10 +573,6 @@ desc = "Maps and sets of 150 to 260 entries with string and tuple keys and array
 case = "../../../cases/feat/mm/gc/gc_collection_trees.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1,kind=minor", "--gc-check", "verify=both", "--coll", "validate=on,leaf=2,fanout=4", "--threads", "${cores}", "${case}", "std::gc::verify", "std::prl gc_stress=true"]
 expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66/1239480", "[1, 1] [189, 35721] [0] false true", "s=260 k=160 both=148 either=272 only=12 subset=true", "grid=170 hit=key-24 miss=? items=170", "true false true 150 1124950"]
-# CPU 15.33 s, 15.12 s and 15.54 s in the three windows taken for this arm:
-# 1.63x the busiest, rounded up to the next 1000 ms, is 26 s. The head says what
-# std::prl gc_stress=true does here, and the tiny case keeps its 300 s timeout.
-cpu_budget_ms = 26000
 timeout_ms = 300000
 # Peak 33 threads, 32 of them the scheduler's pool, while the CPU it is charged is one core's
 # worth: it holds four cores, and `--threads ${cores}` sizes the pool to the slots it gets.
@@ -728,12 +584,6 @@ desc = "Maps and sets of 150 to 260 entries with string and tuple keys and array
 case = "../../../cases/feat/mm/gc/gc_collection_trees.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1,kind=minor", "--gc-check", "verify=both", "--coll", "validate=on,leaf=2,fanout=4", "--gc", "kind=generational", "${case}", "std::gc::verify", "${run_nvm}"]
 expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66/1239480", "[1, 1] [189, 35721] [0] false true", "s=260 k=160 both=148 either=272 only=12 subset=true", "grid=170 hit=key-24 miss=? items=170", "true false true 150 1124950"]
-# CPU 17.22 s, 17.34 s and 17.58 s in the plan's three windows: 1.63x the
-# highest rounded up to the next 1000 ms is 29 s, 1.65x the busiest reading; 
-# the walls and the load are at the head of this plan.
-# The plan's 60 s default would leave 1.4x the busiest wall of this case, so the entry also declares
-# its own timeout below: 300 s, 6.8x that wall, a hang detector and not a schedule.
-cpu_budget_ms = 29000
 timeout_ms = 300000
 
 [[tests]]
@@ -742,12 +592,6 @@ desc = "Maps and sets of 150 to 260 entries with string and tuple keys and array
 case = "../../../cases/feat/mm/gc/gc_collection_trees.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1,kind=minor", "--gc-check", "verify=both", "--coll", "validate=on,leaf=2,fanout=4", "--gc", "kind=generational", "${case}", "std::gc::verify", "${run_fvm}"]
 expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66/1239480", "[1, 1] [189, 35721] [0] false true", "s=260 k=160 both=148 either=272 only=12 subset=true", "grid=170 hit=key-24 miss=? items=170", "true false true 150 1124950"]
-# CPU 15.22 s, 15.14 s and 15.37 s in the plan's three windows: 1.63x the
-# highest rounded up to the next 1000 ms is 26 s, 1.69x the busiest reading; 
-# the walls and the load are at the head of this plan.
-# The plan's 60 s default would leave 1.4x the busiest wall of this case, so the entry also declares
-# its own timeout below: 300 s, 6.8x that wall, a hang detector and not a schedule.
-cpu_budget_ms = 26000
 timeout_ms = 300000
 
 [[tests]]
@@ -756,10 +600,6 @@ desc = "Maps and sets of 150 to 260 entries with string and tuple keys and array
 case = "../../../cases/feat/mm/gc/gc_collection_trees.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1,kind=minor", "--gc-check", "verify=both", "--coll", "validate=on,leaf=2,fanout=4", "--gc", "kind=generational", "--threads", "${cores}", "${case}", "std::gc::verify", "std::prl gc_stress=true"]
 expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66/1239480", "[1, 1] [189, 35721] [0] false true", "s=260 k=160 both=148 either=272 only=12 subset=true", "grid=170 hit=key-24 miss=? items=170", "true false true 150 1124950"]
-# CPU 15.3 s, 15.44 s and 15.3 s in the three windows taken for this arm:
-# 1.63x the busiest, rounded up to the next 1000 ms, is 26 s. The head says what
-# std::prl gc_stress=true does here, and the tiny case keeps its 300 s timeout.
-cpu_budget_ms = 26000
 timeout_ms = 300000
 # Peak 33 threads, 32 of them the scheduler's pool, while the CPU it is charged is one core's
 # worth: it holds four cores, and `--threads ${cores}` sizes the pool to the slots it gets.
@@ -771,12 +611,6 @@ desc = "Maps and sets of 150 to 260 entries with string and tuple keys and array
 case = "../../../cases/feat/mm/gc/gc_collection_trees.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1,kind=both", "--gc-check", "verify=both", "--coll", "validate=on,leaf=2,fanout=4", "${case}", "std::gc::verify", "${run_nvm}"]
 expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66/1239480", "[1, 1] [189, 35721] [0] false true", "s=260 k=160 both=148 either=272 only=12 subset=true", "grid=170 hit=key-24 miss=? items=170", "true false true 150 1124950"]
-# CPU 17.29 s, 17.03 s and 17.40 s in the plan's three windows: 1.63x the
-# highest rounded up to the next 1000 ms is 29 s, 1.67x the busiest reading; 
-# the walls and the load are at the head of this plan.
-# The plan's 60 s default would leave 1.4x the busiest wall of this case, so the entry also declares
-# its own timeout below: 300 s, 6.8x that wall, a hang detector and not a schedule.
-cpu_budget_ms = 29000
 timeout_ms = 300000
 
 [[tests]]
@@ -785,12 +619,6 @@ desc = "Maps and sets of 150 to 260 entries with string and tuple keys and array
 case = "../../../cases/feat/mm/gc/gc_collection_trees.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1,kind=both", "--gc-check", "verify=both", "--coll", "validate=on,leaf=2,fanout=4", "${case}", "std::gc::verify", "${run_fvm}"]
 expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66/1239480", "[1, 1] [189, 35721] [0] false true", "s=260 k=160 both=148 either=272 only=12 subset=true", "grid=170 hit=key-24 miss=? items=170", "true false true 150 1124950"]
-# CPU 15.15 s, 14.99 s and 15.15 s in the plan's three windows: 1.63x the
-# highest rounded up to the next 1000 ms is 25 s, 1.65x the busiest reading; 
-# the walls and the load are at the head of this plan.
-# The plan's 60 s default would leave 1.4x the busiest wall of this case, so the entry also declares
-# its own timeout below: 300 s, 6.8x that wall, a hang detector and not a schedule.
-cpu_budget_ms = 25000
 timeout_ms = 300000
 
 [[tests]]
@@ -799,10 +627,6 @@ desc = "Maps and sets of 150 to 260 entries with string and tuple keys and array
 case = "../../../cases/feat/mm/gc/gc_collection_trees.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1,kind=both", "--gc-check", "verify=both", "--coll", "validate=on,leaf=2,fanout=4", "--threads", "${cores}", "${case}", "std::gc::verify", "std::prl gc_stress=true"]
 expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66/1239480", "[1, 1] [189, 35721] [0] false true", "s=260 k=160 both=148 either=272 only=12 subset=true", "grid=170 hit=key-24 miss=? items=170", "true false true 150 1124950"]
-# CPU 15.06 s, 15.1 s and 15.56 s in the three windows taken for this arm:
-# 1.63x the busiest, rounded up to the next 1000 ms, is 26 s. The head says what
-# std::prl gc_stress=true does here, and the tiny case keeps its 300 s timeout.
-cpu_budget_ms = 26000
 timeout_ms = 300000
 # Peak 33 threads, 32 of them the scheduler's pool, while the CPU it is charged is one core's
 # worth: it holds four cores, and `--threads ${cores}` sizes the pool to the slots it gets.
@@ -814,12 +638,6 @@ desc = "Maps and sets of 150 to 260 entries with string and tuple keys and array
 case = "../../../cases/feat/mm/gc/gc_collection_trees.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1,kind=both", "--gc-check", "verify=both", "--coll", "validate=on,leaf=2,fanout=4", "--gc", "kind=generational", "${case}", "std::gc::verify", "${run_nvm}"]
 expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66/1239480", "[1, 1] [189, 35721] [0] false true", "s=260 k=160 both=148 either=272 only=12 subset=true", "grid=170 hit=key-24 miss=? items=170", "true false true 150 1124950"]
-# CPU 17.27 s, 16.96 s and 17.42 s in the plan's three windows: 1.63x the
-# highest rounded up to the next 1000 ms is 29 s, 1.66x the busiest reading; 
-# the walls and the load are at the head of this plan.
-# The plan's 60 s default would leave 1.4x the busiest wall of this case, so the entry also declares
-# its own timeout below: 300 s, 6.8x that wall, a hang detector and not a schedule.
-cpu_budget_ms = 29000
 timeout_ms = 300000
 
 [[tests]]
@@ -828,12 +646,6 @@ desc = "Maps and sets of 150 to 260 entries with string and tuple keys and array
 case = "../../../cases/feat/mm/gc/gc_collection_trees.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1,kind=both", "--gc-check", "verify=both", "--coll", "validate=on,leaf=2,fanout=4", "--gc", "kind=generational", "${case}", "std::gc::verify", "${run_fvm}"]
 expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66/1239480", "[1, 1] [189, 35721] [0] false true", "s=260 k=160 both=148 either=272 only=12 subset=true", "grid=170 hit=key-24 miss=? items=170", "true false true 150 1124950"]
-# CPU 15.11 s, 15.15 s and 15.36 s in the plan's three windows: 1.63x the
-# highest rounded up to the next 1000 ms is 26 s, 1.69x the busiest reading; 
-# the walls and the load are at the head of this plan.
-# The plan's 60 s default would leave 1.4x the busiest wall of this case, so the entry also declares
-# its own timeout below: 300 s, 6.8x that wall, a hang detector and not a schedule.
-cpu_budget_ms = 26000
 timeout_ms = 300000
 
 [[tests]]
@@ -842,10 +654,6 @@ desc = "Maps and sets of 150 to 260 entries with string and tuple keys and array
 case = "../../../cases/feat/mm/gc/gc_collection_trees.cml"
 args = ["--gc-stress", "alloc=3,safepoint=1,kind=both", "--gc-check", "verify=both", "--coll", "validate=on,leaf=2,fanout=4", "--gc", "kind=generational", "--threads", "${cores}", "${case}", "std::gc::verify", "std::prl gc_stress=true"]
 expect_stdout_contains = ["\"ok\":true", "m=150/1124950 grown=160/2015440 cut=66/1239480", "[1, 1] [189, 35721] [0] false true", "s=260 k=160 both=148 either=272 only=12 subset=true", "grid=170 hit=key-24 miss=? items=170", "true false true 150 1124950"]
-# CPU 15.32 s, 15 s and 15.49 s in the three windows taken for this arm:
-# 1.63x the busiest, rounded up to the next 1000 ms, is 26 s. The head says what
-# std::prl gc_stress=true does here, and the tiny case keeps its 300 s timeout.
-cpu_budget_ms = 26000
 timeout_ms = 300000
 # Peak 33 threads, 32 of them the scheduler's pool, while the CPU it is charged is one core's
 # worth: it holds four cores, and `--threads ${cores}` sizes the pool to the slots it gets.

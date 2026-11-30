@@ -69,6 +69,17 @@ function declaredId(planPath) {
     return match ? match[1] : null
 }
 
+/** The fields of a plan file that make a verdict depend on time, outside comments and strings. */
+function timeVerdictFields(planPath) {
+    const found = new Set()
+    for (const line of fs.readFileSync(planPath, 'utf8').split('\n')) {
+        if (/^cpu_budget_ms\s*=/.test(line)) found.add('cpu_budget_ms')
+        if (/^perf_budget_[a-z_]+\s*=/.test(line)) found.add('perf_budget_*')
+        if (/^kind\s*=\s*["']benchmark["']/.test(line)) found.add('kind = "benchmark"')
+    }
+    return found
+}
+
 /**
  * The problems with how plans are filed by kind, as sentences:
  *
@@ -76,7 +87,9 @@ function declaredId(planPath) {
  *   * a regression or performance plan declares its id, and the id starts with its kind
  *     (`regress.`, `perf.`), so a test's full name `<id>/<test>` cannot collide with the same
  *     stem's plan in another kind;
- *   * a plan id is declared once in the tree.
+ *   * a plan id is declared once in the tree;
+ *   * a functional or regression plan states no time verdict: no `cpu_budget_ms`, no benchmark
+ *     entry, no `perf_budget_*` field (a hang guard, `timeout_ms`, is allowed).
  */
 export function planKindProblems(repoRoot = REPO_ROOT) {
     const plansRoot = path.join(repoRoot, 'test', 'plans')
@@ -97,6 +110,11 @@ export function planKindProblems(repoRoot = REPO_ROOT) {
                 const mirrored = path.join(plansRoot, 'feat', path.dirname(path.relative(path.join(plansRoot, 'regress'), planPath)))
                 if (!fs.existsSync(mirrored)) {
                     problems.push(`${relative}: regress/ mirrors feat/, and feat/${path.dirname(relative.slice('regress/'.length))} does not exist`)
+                }
+            }
+            if (kind !== 'perf') {
+                for (const field of timeVerdictFields(planPath)) {
+                    problems.push(`${relative}: ${field} is a time verdict, and a ${kind} plan states none (move the entry to perf/)`)
                 }
             }
             if (id !== null) {
