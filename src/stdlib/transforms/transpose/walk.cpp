@@ -513,9 +513,9 @@ bool buildTransposeMember(
         // the prefix and is never reached. The type is compared before the witness is used, so a
         // graph whose closure is not that shape yields none instead of a neighbour's length.
         const auto shapeWitnessOfParameter = [&](size_t at) -> gc_node_ref_t {
-            const Type *const portType =
-                at < function->funcType()->normTypesCount() ? function->funcType()->normTypeAt(at)
-                                                            : nullptr;
+            const Type *const portType = at < function->funcType()->normTypesCount()
+                                             ? function->funcType()->normTypeAt(at)
+                                             : nullptr;
             if (portType == nullptr) {
                 return rt::kInvalidNodeRef;
             }
@@ -539,7 +539,8 @@ bool buildTransposeMember(
                     continue;
                 }
                 const auto witnessPort = closurePortOf.find(witness);
-                return witnessPort != closurePortOf.end() ? witnessPort->second : rt::kInvalidNodeRef;
+                return witnessPort != closurePortOf.end() ? witnessPort->second
+                                                          : rt::kInvalidNodeRef;
             }
             return rt::kInvalidNodeRef;
         };
@@ -1268,10 +1269,10 @@ bool buildTransposeMember(
                     if (node->kind == rt::GCNodeKind::Port) {
                         if (std::find(stops.begin(), stops.end(), target) != stops.end()) {
                             reach = true;
-                        } else if (const auto own = oldRegion != 0
-                                                                 ? function->regionPorts(oldRegion)
-                                                                 : decltype(function->regionPorts(1)){};
-                                   std::find(own.begin(), own.end(), target) != own.end()) {
+                        } else if (
+                            const auto own = oldRegion != 0 ? function->regionPorts(oldRegion)
+                                                            : decltype(function->regionPorts(1)){};
+                            std::find(own.begin(), own.end(), target) != own.end()) {
                             reach = false;
                         } else {
                             reach = wantsCotangent(target);
@@ -1800,9 +1801,10 @@ bool buildTransposeMember(
                     // Reading one member of an aggregate -- a struct weight's `m.w` -- is a
                     // projection, and its adjoint puts the cotangent in that member's place of the
                     // aggregate's own and zero in every other (the main walk's `Accs` case, one
-                    // read at a time): the whole is delivered to the value read, so a holder outside
-                    // the region leaves through the escape channel as a struct, a holder inside it
-                    // takes the sum, and two reads of different members add member by member.
+                    // read at a time): the whole is delivered to the value read, so a holder
+                    // outside the region leaves through the escape channel as a struct, a holder
+                    // inside it takes the sum, and two reads of different members add member by
+                    // member.
                     const std::optional<MemberRead> read = memberReadOf(*function, ref);
                     if (!read.has_value()) {
                         os << "TRANSPOSE function=" << function->name()
@@ -1816,7 +1818,9 @@ bool buildTransposeMember(
                         armsOk = false;
                         return {};
                     }
-                    std::vector<gc_node_ref_t> slots(aggregateSlots(read->value), rt::kInvalidNodeRef);
+                    std::vector<gc_node_ref_t> slots(
+                        aggregateSlots(read->value),
+                        rt::kInvalidNodeRef);
                     if (*place >= slots.size()) {
                         os << "TRANSPOSE function=" << function->name()
                            << " arm-stop region=" << oldRegion << " node=" << ref
@@ -1824,7 +1828,7 @@ bool buildTransposeMember(
                         armsOk = false;
                         return {};
                     }
-                    slots[*place] = local[ref];
+                    slots[*place]             = local[ref];
                     const gc_node_ref_t whole = memberJoinOf(walkCtx, read->value, slots);
                     if (whole == rt::kInvalidNodeRef) {
                         armsOk = false;
@@ -1993,7 +1997,8 @@ bool buildTransposeMember(
                     }
                     bool anyReceiver = false;
                     for (const gc_node_ref_t operand : function->normInputsOf(ref)) {
-                        if (!isConstant(operand) && hasTangentSpace(operand) && reachesAReceiver(operand)) {
+                        if (!isConstant(operand) && hasTangentSpace(operand) &&
+                            reachesAReceiver(operand)) {
                             anyReceiver = true;
                             break;
                         }
@@ -2145,8 +2150,8 @@ bool buildTransposeMember(
                             // neighbour, `ParameterShape`, says so when one is behind it), while a
                             // pair whose types state no extents is a value to carry. The list is
                             // the node's normal inputs in order, the ct not among them.
-                            os << " uri=" << body->uri() << " position=" << i
-                               << " unbound-operand=" << (unboundSlot.has_value() ? std::to_string(*unboundSlot) : "-")
+                            os << " uri=" << body->uri() << " position=" << i << " unbound-operand="
+                               << (unboundSlot.has_value() ? std::to_string(*unboundSlot) : "-")
                                << " operand-types=";
                             for (size_t operand = 0; operand < inputs.size(); ++operand) {
                                 const camel::runtime::GCNode *const inputNode =
@@ -3107,8 +3112,8 @@ bool buildTransposeMember(
                             // while a pair whose types state no extents is a value to carry. This
                             // is the same field the arm walk prints; `operands=` at the rank
                             // refusal above is a count and not a list.
-                            os << " uri=" << uri << " position=" << i
-                               << " unbound-operand=" << (unboundSlot.has_value() ? std::to_string(*unboundSlot) : "-")
+                            os << " uri=" << uri << " position=" << i << " unbound-operand="
+                               << (unboundSlot.has_value() ? std::to_string(*unboundSlot) : "-")
                                << " operand-types=";
                             for (size_t operand = 0; operand < inputs.size(); ++operand) {
                                 const camel::runtime::GCNode *const inputNode =
@@ -3144,7 +3149,8 @@ bool buildTransposeMember(
                     gc_node_ref_t entering = answer;
                     {
                         const rt::GCNode *const target = function->node(inputs[i]);
-                        const camel::runtime::DraftNodeHeader *const answered = draft.header(answer);
+                        const camel::runtime::DraftNodeHeader *const answered =
+                            draft.header(answer);
                         if (target != nullptr && target->dataType() != nullptr &&
                             answered != nullptr && answered->dataType != nullptr &&
                             camel::core::type::isFloatingScalar(target->dataType()->code()) &&
@@ -3154,7 +3160,9 @@ bool buildTransposeMember(
                                 scalar,
                                 nullptr,
                                 camel::core::constructedOperators().cast);
-                            draft.setNormInputs(entering, std::span<const gc_node_ref_t>(&answer, 1));
+                            draft.setNormInputs(
+                                entering,
+                                std::span<const gc_node_ref_t>(&answer, 1));
                         }
                     }
                     addCotangent(inputs[i], entering);
@@ -3375,7 +3383,8 @@ bool buildTransposeMember(
                     gc_node_ref_t sourcePull = rt::kInvalidNodeRef;
                     for (const gc_node_ref_t candidate : walkOrder) {
                         const camel::runtime::GCNode *const node = function->node(candidate);
-                        if (node == nullptr || executingRegionOf(*function, candidate) != bodyRegionOld ||
+                        if (node == nullptr ||
+                            executingRegionOf(*function, candidate) != bodyRegionOld ||
                             node->kind != camel::runtime::GCNodeKind::Call) {
                             continue;
                         }
@@ -3742,7 +3751,8 @@ bool buildTransposeMember(
                                 construction = productFill;
                             } else {
                                 for (const gc_node_ref_t candidateRef : walkOrder) {
-                                    if (executingRegionOf(*function, candidateRef) != productRegion ||
+                                    if (executingRegionOf(*function, candidateRef) !=
+                                            productRegion ||
                                         nodeOperatorOf(*function, candidateRef) !=
                                             NodeOperator::Fill) {
                                         continue;
@@ -3959,7 +3969,8 @@ bool buildTransposeMember(
                         os << "] inside=[";
                         const auto withInputs = function->withInputsOf(ref);
                         if (!withInputs.empty()) {
-                            const uint32_t bodyRegion = executingRegionOf(*function, withInputs.front());
+                            const uint32_t bodyRegion =
+                                executingRegionOf(*function, withInputs.front());
                             size_t listed             = 0;
                             for (gc_node_ref_t member = 0; member < function->nodeCount();
                                  ++member) {
@@ -5203,9 +5214,9 @@ bool buildTransposeMember(
                 if (zero == rt::kInvalidNodeRef) {
                     // The witness this parameter's zero needs: the parameter's **forward value**,
                     // which the cut carries among its residuals (split.cpp, the
-                    // last block of residualsOf). That channel is read here and nowhere else: this channel carries one fact -- the forward value of
-                    // parameter `at`, as the shape witness of a zero -- and it is not a law's read
-                    // of a value.
+                    // last block of residualsOf). That channel is read here and nowhere else: this
+                    // channel carries one fact -- the forward value of parameter `at`, as the shape
+                    // witness of a zero -- and it is not a law's read of a value.
                     //
                     if (const gc_node_ref_t witness = shapeWitnessOfParameter(at);
                         witness != rt::kInvalidNodeRef) {

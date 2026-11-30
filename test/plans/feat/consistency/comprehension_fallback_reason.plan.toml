@@ -1,0 +1,21 @@
+id = "feat.consistency.comprehension_fallback_reason"
+order = 507
+tier = "fast"
+tags = ["feat", "consistency", "comprehension", "each"]
+
+# Why a comprehension's rounds could not run at once: the LOOP the fallback builds carries the reason
+# as an attribute (`gir.each.fallback.<reason>`), which `std::gir` prints with the node's attributes.
+# The shape does not change with the reason -- the values are the ordered lowering's either way.
+[defaults]
+kind = "behavior"
+backends = ["nvm"]
+timeout_ms = 30000
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+
+[[tests]]
+name = "comprehension.fallback_reason.unnamed"
+desc = "A round that calls a function value the graph knows only by its type cannot be shown independent, so the comprehension is a LOOP that collects the rounds in order: the calls run once each, in the order written."
+case = "../../../cases/consistency/comprehension/fallback_reason_unnamed.cml"
+args = ["--comprehension", "each", "${case}", "std::nvm"]
+expect_stdout_exact = "round 1\nround 2\nround 3\n[2, 3, 4]\n"

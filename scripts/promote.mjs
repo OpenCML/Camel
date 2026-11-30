@@ -560,14 +560,18 @@ function previousPromotion(repo, ref, reports) {
     // Every case that promotion measured, with its plan id: what this reading has to still hold.
     const cases = durationFiles.has(n) ? parseRedTable(git(repo, ['show', `${ref}:${durationFiles.get(n)}`])) : null
     let tip = null
+    // Records written before the tier was read from the summary all measured the fast layer.
+    let tier = 'fast'
     if (records.has(n)) {
         try {
-            tip = JSON.parse(git(repo, ['show', `${ref}:${records.get(n).file}`])).tip || null
+            const record = JSON.parse(git(repo, ['show', `${ref}:${records.get(n).file}`]))
+            tip = record.tip || null
+            if (typeof record.tier === 'string' && record.tier) tier = record.tier
         } catch {
             tip = null
         }
     }
-    return { n, names, table: table.base, tip, cases }
+    return { n, names, table: table.base, tip, cases, tier }
 }
 
 function readSummary(file) {
@@ -580,7 +584,9 @@ function readSummary(file) {
     if (!Array.isArray(doc.test_timings) || doc.test_timings.length === 0) {
         throw new Error(`${file} holds no test_timings rows, so nothing was measured`)
     }
-    return doc.test_timings
+    // The layer the runner was asked for, as it wrote it: the record names what was measured, not
+    // what this tool's default command asks for, since --layer may ask for another tier.
+    return { rows: doc.test_timings, tier: typeof doc.tier === 'string' && doc.tier ? doc.tier : null }
 }
 
 function localDate() {
@@ -686,11 +692,15 @@ async function runWorker(flags) {
             problems.push(`the layer command exited ${layer.code ?? `by signal ${layer.signal}`}; a finished run exits 0 or 1, so this run was cut short or never ran`)
         }
         let rows = null
+        let readTier = null
         try {
-            rows = readSummary(summaryFile)
+            const read = readSummary(summaryFile)
+            rows = read.rows
+            readTier = read.tier
         } catch (error) {
             problems.push(error.message)
         }
+        if (rows && !readTier) problems.push(`${summaryFile} does not say which tier it measured, so the record could not name it`)
         const reportsRef = config.reportsRef || tip
         let previous = null
         let previousError = null
@@ -698,6 +708,11 @@ async function runWorker(flags) {
             previous = previousPromotion(repo, reportsRef, config.reports)
         } catch (error) {
             previousError = error
+        }
+        // Like with like: a red table of one tier against a reading of another calls every case the
+        // other tier holds new or fixed.
+        if (rows && readTier && previous && previous.n > 0 && previous.tier !== readTier) {
+            problems.push(`this reading measured the ${readTier} tier and promotion ${previous.n} the ${previous.tier} tier; a promotion compares against one of the same tier`)
         }
         const accepted = new Set(config.acceptMissing || [])
         if (rows && previous?.cases) {
@@ -802,7 +817,7 @@ async function runWorker(flags) {
             kind: 'promotion',
             promotion,
             tip,
-            tier: 'fast',
+            tier: readTier,
             reading_source: config.batchReading ? 'merge batch' : 'layer run',
             ...(config.batchReading ? { reading_commit: config.batchReading.sha } : {}),
             scope: 'test/plans (the whole plan tree)',
@@ -906,7 +921,14 @@ async function publish({ config, repo, tip, dir, out, names, promotion, children
     // core.sshCommand, so a bare 'ssh' here would replace the configured client, and with it the key
     // or agent only that client reaches -- the push would then fail although a fetch from the same
     // tree succeeds.
-    const publishEnv = { ...process.env, GIT_SSH_COMMAND: process.env.GIT_SSH_COMMAND || publishSshCommand(tree) }
+    // git's own trace of the push goes to a file beside the job: a push that fails after the hook has
+    // said "allowed" prints only "failed to push some refs", and the trace is where the step that
+    // failed (the transport, the remote's answer, a child's exit) is written down.
+    // The second trace records every child git starts (the hook among them) with the code or signal
+    // it ended with: the first one stops at the hook's shell and cannot say how the hook ended.
+    const tracePath = path.join(dir, 'publish.trace')
+    const exitsPath = path.join(dir, 'publish.exits')
+    const publishEnv = { ...process.env, GIT_SSH_COMMAND: process.env.GIT_SSH_COMMAND || publishSshCommand(tree), GIT_TRACE: tracePath, GIT_TRACE2: exitsPath }
     const logPath = path.join(dir, 'worker.log')
     const logStart = fs.existsSync(logPath) ? fs.statSync(logPath).size : 0
     const run = await children.run(fill(config.publishCommand, { ...values, worktree: tree, sha: tip }), { label: 'publish', cwd: tree, env: publishEnv, limitSeconds: config.shortTimeout })
@@ -921,8 +943,42 @@ async function publish({ config, repo, tip, dir, out, names, promotion, children
         } catch {
             said = ''
         }
-        const identity = remoteIdentity(tree, config.remote, publishEnv)
-        throw new Error(`the publish command ${run.error ? `could not run: ${run.error.message}` : `exited ${run.code}`}${identity ? `; it pushed as: ${identity}` : ''}${said ? `; it printed:\n   ${said}` : ''}`)
+        let traced = ''
+        try {
+            traced = fs.readFileSync(tracePath, 'utf8').trim().split(/\r?\n/).slice(-20).join('\n   ')
+        } catch {
+            traced = ''
+        }
+        let exits = ''
+        try {
+            exits = fs
+                .readFileSync(exitsPath, 'utf8')
+                .split(/\r?\n/)
+                .filter((line) => /child_exit|signal|exit/.test(line))
+                .slice(-12)
+                .join('\n   ')
+        } catch {
+            exits = ''
+        }
+        // The environment the worker ran the push in, for the keys that decide which shell and which
+        // node a hook gets: a push that passes from a console and fails here differs in one of them.
+        const environmentPath = path.join(dir, 'publish.environment')
+        const environment = ['PATH', 'HOME', 'USERPROFILE', 'MSYSTEM', 'SHELL', 'NODE_OPTIONS']
+            .map((key) => `${key}=${process.env[key] ?? '(unset)'}`)
+            .join('\n')
+        try {
+            fs.writeFileSync(environmentPath, environment + '\n')
+        } catch {
+            // The error below still says what the push printed; the environment file is the extra.
+        }
+        const identity = remoteIdentity(tree, config.remote, { ...publishEnv, GIT_TRACE: '', GIT_TRACE2: '' })
+        throw new Error(
+            `the publish command ${run.error ? `could not run: ${run.error.message}` : `exited ${run.code}`}` +
+                `${identity ? `; it pushed as: ${identity}` : ''}${said ? `; it printed:\n   ${said}` : ''}` +
+                `${traced ? `\n  git's trace (${tracePath}) ends:\n   ${traced}` : ''}` +
+                `${exits ? `\n  the children git started ended (${exitsPath}):\n   ${exits}` : ''}` +
+                `\n  the worker's environment is in ${environmentPath}`,
+        )
     }
     if (config.verifyPublish) {
         const listed = git(repo, ['ls-remote', config.remote, `refs/heads/${config.develop}`], { allowFailure: true }) || ''

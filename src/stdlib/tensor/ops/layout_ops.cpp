@@ -145,20 +145,24 @@ std::optional<Type *> reshapeInfer(const InferContext &ctx) {
     return tensorOf(in.dtype, std::move(shape));
 }
 
-// reshape_stated(t, shape, extents): `reshape`, with the extents of the operand stated beside the target.
+// reshape_stated(t, shape, extents): `reshape`, with the extents of the operand stated beside the
+// target.
 //
-// A reshape forgets the shape it was given, and its adjoint is the reshape back to it: a transpose law
-// reads only known operands and the operand the cotangent comes back through has no value on that side,
-// so the forward half states the extents (`rulesets.jvp`'s `jvp_reshape` passes `shape(x)`) and
-// `rulesets.transpose`'s `reshape_stated_t` reshapes the cotangent to them. The value is `reshape`'s, and
-// the extents are checked against the tensor, so an answer is never built over a shape nobody verified.
+// A reshape forgets the shape it was given, and its adjoint is the reshape back to it: a transpose
+// law reads only known operands and the operand the cotangent comes back through has no value on
+// that side, so the forward half states the extents (`rulesets.jvp`'s `jvp_reshape` passes
+// `shape(x)`) and `rulesets.transpose`'s `reshape_stated_t` reshapes the cotangent to them. The
+// value is `reshape`'s, and the extents are checked against the tensor, so an answer is never built
+// over a shape nobody verified.
 slot_t reshapeStatedKernel(ArgsView &with, ArgsView &norm, context::Context &ctx) {
     const std::vector<int64_t> extents = intListArg(norm, 2, "reshape_stated");
     const Array *const input           = tensorArg(norm, 0, true);
-    // The reverse of a reshape states the *target* of the forward one as the shape of its own operand,
-    // and a target may carry the `-1` the operator fills in: such a word is checked by its rank and
-    // by the extents it does name, and the operator itself refuses a target that does not fit.
-    const bool filled = std::any_of(extents.begin(), extents.end(), [](int64_t e) { return e < 0; });
+    // The reverse of a reshape states the *target* of the forward one as the shape of its own
+    // operand, and a target may carry the `-1` the operator fills in: such a word is checked by its
+    // rank and by the extents it does name, and the operator itself refuses a target that does not
+    // fit.
+    const bool filled =
+        std::any_of(extents.begin(), extents.end(), [](int64_t e) { return e < 0; });
     if (!filled) {
         checkStatedExtents(input, extents, 0, "reshape_stated");
     } else {
@@ -286,13 +290,22 @@ std::optional<Type *> concatInfer(const InferContext &ctx) {
 
 // concat_stated(a, b, axis, extents_a, extents_b): `concat`, with the extents of both parts stated.
 //
-// A concat forgets how long each part was along the axis, and its adjoint hands each part the slice of
-// the cotangent its length selects, so the forward half states both shapes (`rulesets.jvp`'s
-// `jvp_concat` passes `shape(a)` and `shape(b)`) and `rulesets.transpose`'s `concat_stated_t` reads them
-// and nothing of the parts. The value is `concat`'s, and both lists are checked against their tensors.
+// A concat forgets how long each part was along the axis, and its adjoint hands each part the slice
+// of the cotangent its length selects, so the forward half states both shapes (`rulesets.jvp`'s
+// `jvp_concat` passes `shape(a)` and `shape(b)`) and `rulesets.transpose`'s `concat_stated_t` reads
+// them and nothing of the parts. The value is `concat`'s, and both lists are checked against their
+// tensors.
 slot_t concatStatedKernel(ArgsView &with, ArgsView &norm, context::Context &ctx) {
-    checkStatedExtents(tensorArg(norm, 0, true), intListArg(norm, 3, "concat_stated"), 0, "concat_stated");
-    checkStatedExtents(tensorArg(norm, 1, true), intListArg(norm, 4, "concat_stated"), 0, "concat_stated");
+    checkStatedExtents(
+        tensorArg(norm, 0, true),
+        intListArg(norm, 3, "concat_stated"),
+        0,
+        "concat_stated");
+    checkStatedExtents(
+        tensorArg(norm, 1, true),
+        intListArg(norm, 4, "concat_stated"),
+        0,
+        "concat_stated");
     return concatKernel(with, norm, ctx);
 }
 
@@ -588,8 +601,8 @@ void concatVjp(VjpBuilder &b, const VjpCall &call) {
     }
 }
 
-// concat_stated(a, b, axis, extents_a, extents_b): the adjoint of the concat it states, which reads the
-// first three words and ignores the two lists.
+// concat_stated(a, b, axis, extents_a, extents_b): the adjoint of the concat it states, which reads
+// the first three words and ignores the two lists.
 void concatStatedVjp(VjpBuilder &b, const VjpCall &call) {
     requireVjpInputs(call, 5, 5);
     VjpCall concat = call;

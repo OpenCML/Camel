@@ -1,0 +1,15 @@
+/**
+ * The EACH node's body calls a function that writes the console (`test::each_node`, phase three): the
+ * call's own access list is empty, because a callee publishes its accesses on its own graph, so the
+ * commit has to read the callee's footprint to see the write -- otherwise the same judgment answers
+ * differently at its two entries.
+ */
+
+func report(x: int) => int sync {
+    println('round ' + string(x))
+    return x
+}
+
+func main() sync {
+    println(report(1))
+}

@@ -1265,7 +1265,9 @@ const out = input.normalized.stdout + input.normalized.stderr
 assert(out.includes('"stage":"pass:test::exhaust_perm_space"'), `stage missing: ${out}`)
 assert(out.includes('"name":"RuntimeDiag::MemoryExhausted"'), `name missing: ${out}`)
 assert(out.includes('The permanent space (types and layouts) is exhausted'), `reason missing: ${out}`)
-assert(out.includes('of the limit of 2.0 MB are in use'), `limit missing: ${out}`)
+assert(out.includes('does not fit in any of the 1 segment(s) this space has reserved'), `segments missing: ${out}`)
+assert(out.includes('the 0 bytes left of its 2.0 MB limit cannot start another'), `room missing: ${out}`)
+assert(out.includes('2.0 MB of the limit is reserved and'), `limit missing: ${out}`)
 assert(out.includes('raise it with --spaces perm_mb==<megabytes> (it is 2 now)'), `advice missing: ${out}`)
 assert(!out.includes('[12, 2]'), `the program ran: ${out}`)
 }

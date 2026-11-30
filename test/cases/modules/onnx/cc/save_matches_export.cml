@@ -1,0 +1,42 @@
+/**
+ * C7, second reading: `save` and `export_model` write the same file for the same function.
+ *
+ * The program makes one function into a model and saves it (`model(fn, example)->save<out: p>`),
+ * then asks the export stage for a file of the same function and the same example
+ * (`export_model<out: p>(fn, example)`). The two writes are compared byte for byte by
+ * save_matches_export.py, which also puts both through onnx.checker.
+ */
+
+import { get_env } from env
+import { export_model, model, save } from onnx
+
+/// The network: two layers over a row of four numbers, adds, multiplies and subtractions only.
+func forward(x: float[4]) => float[4] {
+    let h = [x[0] * 0.5 + x[1], x[2] - x[3], x[0] * x[0], x[1] + 1.0] as float[4]
+    return [h[0] + h[3], h[1] * 0.25, h[2] - h[0], h[3] * h[2]] as float[4]
+}
+
+func main() => string! sync {
+    let x = [1.0, 2.0, 3.0, 4.0] as float[4]
+    let dir = get_env('MODEL_DIR') ?? '.'
+    let viaSave = '{}/via_save.onnx'->format<dir>
+    let viaExport = '{}/via_export.onnx'->format<dir>
+    let saved = match model(forward, x)->save<out: viaSave> {
+        case error e => {
+            println('SAVE_ERROR {}'->format<e>)
+            'save_failed'
+        }
+        case v => 'saved'
+    }
+    let exported = match export_model<out: viaExport>(func (y: float[4]) => float[4] {
+        forward(y)
+    }, x) {
+        case error e => {
+            println('EXPORT_ERROR {}'->format<e>)
+            'export_failed'
+        }
+        case v => 'exported'
+    }
+    println('{} {}'->format<saved, exported>)
+    return '0'
+}

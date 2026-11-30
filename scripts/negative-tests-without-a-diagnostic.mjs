@@ -6,11 +6,10 @@
  *
  * The number this prints is the one a decision needs: how many negative cases would still pass if the
  * diagnostic they provoke turned into a different one, or into none at all. A case counts as negative when
- * its `kind` is `negative`, inherited from `[defaults]` the way the plan format says; it counts as pinned
+ * its `kind` is `negative`, inherited from `[defaults]` (the runner's loader merges them); it counts as pinned
  * when it carries `expect_diagnostic_name`, `expect_stderr_contains` or `expect_stderr_exact`, also
- * inherited. Everything else is read line by line, one section at a time -- a plan file is a sequence of
- * `[defaults]` and `[[tests]]` blocks, and a regular expression over the whole text either loses the
- * inheritance or counts the same `kind` line twice.
+ * inherited. Plans are read through the test runner's own loader and tier rule
+ * (`test/tools/run-tests.mjs`: `loadPlanEntries`, `testTier`), so this script holds no second copy of either.
  *
  * Usage:
  *   node scripts/negative-tests-without-a-diagnostic.mjs            one line per directory, then a total
@@ -21,17 +20,14 @@
 import fs from 'node:fs'
 import path from 'node:path'
 
+import { loadPlanEntries, planLineOf, testTier } from '../test/tools/run-tests.mjs'
+
 const PLAN_ROOT = path.join(process.cwd(), 'test', 'plans')
 const PIN_FIELDS = ['expect_diagnostic_name', 'expect_stderr_contains', 'expect_stderr_exact']
 
 const args = new Set(process.argv.slice(2))
 const tsv = args.has('--tsv')
 const list = args.has('--list')
-
-const keyOf = (line) => {
-    const m = /^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=/.exec(line)
-    return m === null ? null : m[1]
-}
 
 const plans = []
 const walk = (dir) => {
@@ -48,66 +44,25 @@ const rows = []
 let negative = 0
 
 for (const file of plans) {
-    const lines = fs.readFileSync(file, 'utf8').split(/\r?\n/)
-    const planTierLine = lines.find((line) => /^\s*tier\s*=/.exec(line) !== null)
-    // An old label is read as `fast` (test/tools/run-tests.mjs#TIERS and #testTier): the five tier
-    // names are the whole set, and a plan carrying `feat`, `smoke` or `benchmark` runs in the fast layer.
-    const declared = planTierLine === undefined ? 'fast' : planTierLine.split('=')[1].trim().replace(/^"|"$/g, '')
-    const tier = ['smoke', 'feat', 'benchmark'].includes(declared) ? 'fast' : declared
-
-
-    let section = 'top'
-    let defaults = { kind: null, pinned: false }
-    let test = null
-
-    const finish = () => {
-        if (test === null) return
-        const kind = test.kind ?? defaults.kind
-        const pinned = test.pinned || defaults.pinned
-        if (kind === 'negative') {
-            negative += 1
-            if (!pinned) {
-                rows.push({
-                    plan: path.relative(path.join(process.cwd(), 'test', 'plans'), file).split(path.sep).join('/'),
-                    test: test.name ?? '(unnamed)',
-                    tier,
-                    line: test.line,
-                })
-            }
-        }
-        test = null
+    // The runner's own reading of a plan: `[defaults]` already merged into every entry, the tier
+    // decided by its `testTier`. A plan the schema rejects has no entries to count.
+    let loaded
+    try {
+        loaded = loadPlanEntries(file)
+    } catch {
+        continue
     }
-
-    for (let i = 0; i < lines.length; i += 1) {
-        const line = lines[i]
-        const trimmed = line.trim()
-        if (trimmed.startsWith('[')) {
-            finish()
-            if (/^\[defaults\]/.exec(trimmed) !== null) {
-                section = 'defaults'
-                defaults = { kind: null, pinned: false }
-            } else if (/^\[\[tests\]\]/.exec(trimmed) !== null) {
-                section = 'test'
-                test = { name: null, kind: null, pinned: false, line: i + 1 }
-            } else {
-                section = 'other'
-            }
-            continue
-        }
-        const key = keyOf(line)
-        if (key === null) continue
-        const value = line.split('=').slice(1).join('=').trim()
-        const plain = value.replace(/^"|"$/g, '')
-        if (section === 'defaults') {
-            if (key === 'kind') defaults.kind = plain
-            else if (PIN_FIELDS.includes(key)) defaults.pinned = true
-        } else if (section === 'test' && test !== null) {
-            if (key === 'name') test.name = plain
-            else if (key === 'kind') test.kind = plain
-            else if (PIN_FIELDS.includes(key)) test.pinned = true
-        }
+    for (const entry of loaded.entries) {
+        if (entry.kind !== 'negative') continue
+        negative += 1
+        if (PIN_FIELDS.some((field) => entry[field] !== undefined)) continue
+        rows.push({
+            plan: path.relative(PLAN_ROOT, file).split(path.sep).join('/'),
+            test: entry.name ?? '(unnamed)',
+            tier: testTier(loaded.doc, entry),
+            line: entry.name === undefined ? null : planLineOf(file, `name = "${entry.name}"`),
+        })
     }
-    finish()
 }
 
 const byDir = new Map()

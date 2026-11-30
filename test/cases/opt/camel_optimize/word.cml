@@ -1,0 +1,32 @@
+// The subject of every case here: one function whose three operators the pipeline's stages reduce
+// to one. `x * 3 + x * 4` is what `opt::algebra` folds to `x * 7`, so a reading that has not run the
+// pipeline shows three operations and a reading that has shows one.
+import std
+import opt
+import { Node, nodes, op, op_name, graph_of, name } from graph
+
+func subject(x: int) => int {
+    let a = x * 3
+    let b = x * 4
+    return a + b
+}
+
+/// One operator name per node, in the graph's own order: the text the cases compare byte for byte.
+func opText(n: Node) => string spelling {
+    return match op(n) {
+        case null => ''
+        case o => op_name(o)
+    }
+}
+
+func describe(f: (x: int) => int) => string spelling {
+    return name(graph_of(f)) + '\n' + nodes(graph_of(f))->map<func (n: Node) => string {
+        return opText(n)
+    }>->join<'\n'>
+}
+// The program the pipeline runs the pass over: the pass applies to the entry function, so
+// `subject`'s own graph is what is printed, unchanged, and the reading says the word is accepted
+// and the pass runs.
+func main() spelling sync {
+    println(describe(subject))
+}

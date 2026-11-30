@@ -375,6 +375,7 @@ int maxThreads    = -1; // -1 means use the maximum number of threads
 string maxRecursionDepthOpt = ""; // raw --max-recursion-depth
 string maxMacroDepthOpt     = ""; // raw --max-macro-depth
 string maxMacroRoundsOpt    = ""; // raw --max-macro-rounds
+string commitCheck          = ""; // --commit-check tiered|all ("" = not given)
 string comprehension        = ""; // --comprehension calls|each ("" = not given)
 string gcModeOpt            = ""; // from --gc kind=...
 string gcSpec = ""; // raw --gc (kind=...,nursery_mb=...,promotion_age=...,graph_mb=...)
@@ -822,6 +823,10 @@ bool parseArgs(int argc, char *argv[], ParsedOptions &options) {
          (option("--max-macro-rounds") & value("rounds", maxMacroRoundsOpt)) %
              "limit on the rounds one loop may run while std::macro evaluates it (default: "
              "1000000)",
+         (option("--commit-check") & value("tiered|all", commitCheck)) %
+             "which graphs a commit checks: tiered (default) asks the graphs the commit "
+             "re-encoded, "
+             "the questions their edits owe; all asks every graph of the program every question",
          (option("--comprehension") & value("calls|each", comprehension)) %
              "how a list comprehension is lowered: calls is the two built-in operators filter and "
              "map, each is one EACH node (default: calls until the back ends without EACH learn "
@@ -1253,6 +1258,14 @@ bool parseArgs(int argc, char *argv[], ParsedOptions &options) {
                 Run::maxMacroRoundsOpt,
                 camel::execute::kMaxMacroRoundsOption,
                 Run::maxMacroRounds)) {
+            std::exit(1);
+        }
+
+        // --commit-check: the two readings of which graphs a commit checks.
+        if (!Run::commitCheck.empty() && Run::commitCheck != "tiered" &&
+            Run::commitCheck != "all") {
+            std::cerr << "Error: --commit-check " << Run::commitCheck
+                      << " is not a reading; give tiered or all." << std::endl;
             std::exit(1);
         }
 

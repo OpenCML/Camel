@@ -227,6 +227,15 @@
   "overhead_ns": 0,
   "untimed": 0
  },
+ "phases": [
+  {
+   "first_ns": 0,
+   "mean_after_first_ns": 0,
+   "name": "exec:plan",
+   "ns": 0,
+   "spans": 3
+  }
+ ],
  "run_ns": 0,
  "schema": 1,
  "step": {

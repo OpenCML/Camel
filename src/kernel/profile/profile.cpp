@@ -372,6 +372,16 @@ struct TimedOperator {
     std::atomic<uint64_t> allocBytes{0};
 };
 
+/// Work that is not an operator call and gets a row of the operator table (`phaseTime`).
+struct PhaseStat {
+    std::string name;
+    uint64_t calls   = 0;
+    uint64_t ns      = 0;
+    uint64_t firstNs = 0;
+};
+// Guarded by gMutex.
+std::vector<PhaseStat> gPhases;
+
 std::array<TimedOperator, kMaxTimedOperators> gTimed;
 size_t gTimedCount = 0;
 std::unordered_map<std::string, size_t> gTimedIndex;
@@ -476,6 +486,11 @@ struct Row {
 /// the two paths the call belongs to, which is what the report is for.
 std::string deviceOf(const std::string &uri);
 
+std::vector<PhaseStat> phaseRows() {
+    std::lock_guard lock(gMutex);
+    return gPhases;
+}
+
 std::vector<Row> operatorRows() {
     std::vector<Row> rows;
     rows.reserve(gTimedCount);
@@ -572,6 +587,10 @@ void reset() {
         gTimed[i].allocNs.store(0);
         gTimed[i].allocBlocks.store(0);
         gTimed[i].allocBytes.store(0);
+    }
+    {
+        std::lock_guard lock(gMutex);
+        gPhases.clear();
     }
     gLoops.clear();
     gLoopIndex.clear();
@@ -816,6 +835,24 @@ operator_t profiledOperator(std::string_view uri, operator_t op) {
     gTimed[index].op               = op;
     gTimedIndex.emplace(gTimed[index].uri, index);
     return gThunks[index];
+}
+
+void phaseTime(std::string_view name, uint64_t ns) {
+    if (!detail::enabledFlag.load(std::memory_order_relaxed)) {
+        return;
+    }
+    std::lock_guard lock(gMutex);
+    auto it = std::find_if(gPhases.begin(), gPhases.end(), [&](const PhaseStat &phase) {
+        return phase.name == name;
+    });
+    if (it == gPhases.end()) {
+        gPhases.push_back(PhaseStat{std::string(name)});
+        it = gPhases.end() - 1;
+    }
+    if (it->calls++ == 0) {
+        it->firstNs = ns;
+    }
+    it->ns += ns;
 }
 
 bool isThunk(operator_t op) noexcept {
@@ -1176,6 +1213,27 @@ void reportText(std::ostream &os, const ReportOptions &options) {
         os << std::format("  ... {} more operator(s)\n", rows.size() - shown);
     }
 
+    if (const std::vector<PhaseStat> phases = phaseRows(); !phases.empty()) {
+        // The same four numbers an operator row carries, computed the same way (a first call is not
+        // diluted into the mean of the rest): a phase and an operator are read side by side, so a
+        // reader should not have to derive one column by hand. A phase that ran once has no "after
+        // the first" and says so, as an operator row does.
+        os << "\nphases - runtime work that is not an operator call (spans, total, first, mean "
+              "after "
+              "the first)\n";
+        for (const PhaseStat &phase : phases) {
+            const uint64_t repeats = phase.calls > 1 ? phase.calls - 1 : 0;
+            const uint64_t rest    = phase.ns > phase.firstNs ? phase.ns - phase.firstNs : 0;
+            os << std::format(
+                "  {:<28} {:>10} {:>12} {:>12} {:>12}\n",
+                phase.name,
+                phase.calls,
+                formatDuration(phase.ns),
+                formatDuration(phase.firstNs),
+                repeats == 0 ? std::string("-") : formatDuration(rest / repeats));
+        }
+    }
+
     if (!groupRows.empty()) {
         // A group is not an operator: this table says what its kernel cost and what it stood for,
         // where the operator table cannot (profile.h). Its members' rows would claim calls that
@@ -1447,7 +1505,30 @@ std::string reportJson(const ReportOptions &options) {
                 groups[i].runs * groups[i].members.size());
         }
     }
-    json += "],\"hints\":[";
+    json += "]";
+    if (const std::vector<PhaseStat> phases = phaseRows(); !phases.empty()) {
+        json += ",\"phases\":[";
+        for (size_t i = 0; i < phases.size(); ++i) {
+            // The text table's fourth column, so a reader of the JSON does not have to derive it
+            // either; a phase that ran once has no "after the first" and says null.
+            const uint64_t repeats = phases[i].calls > 1 ? phases[i].calls - 1 : 0;
+            const uint64_t rest =
+                phases[i].ns > phases[i].firstNs ? phases[i].ns - phases[i].firstNs : 0;
+            const std::string mean =
+                repeats == 0 ? std::string("null") : std::to_string(rest / repeats);
+            json += std::format(
+                "{}{{\"name\":\"{}\",\"spans\":{},\"ns\":{},\"first_ns\":{},\"mean_after_first_"
+                "ns\":{}}}",
+                i == 0 ? "" : ",",
+                phases[i].name,
+                phases[i].calls,
+                phases[i].ns,
+                phases[i].firstNs,
+                mean);
+        }
+        json += "]";
+    }
+    json += ",\"hints\":[";
     const std::vector<HostLoopHint> loopHints = hints();
     for (size_t i = 0; i < loopHints.size(); ++i) {
         json += std::format(

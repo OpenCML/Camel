@@ -1,0 +1,7 @@
+// A program the JIT compiles and runs: the case is that a build which does not compile it does not
+// report a refusal either. Nothing here is refused by a back end -- the blockers are constructs of
+// the graph's own shape -- so the reading is the absence of the sentence, on the machine that runs
+// the program without a JIT.
+func main() => int {
+    return 1 + 2 * 3
+}

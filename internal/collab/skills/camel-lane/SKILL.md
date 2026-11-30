@@ -371,6 +371,22 @@ pwsh -NoProfile -File <你的工作树>\internal\tools\camel-remote.ps1 `
   **三条都必须 rc 0**；哪条红，就在**同一笔**交回里重生成或改对（重生成按「只读 → 重生成 → 再只读」三步）。
   若某条在**你动手之前**就红（在 `origin/integration` 上能复现），那是基线红：报出来，别用自己的交回替它背账 ——
   记录跟着引起它的那一笔走，生成件那一步归合并位。
+· **交回前在**自己的树**上跑一遍句子痕迹检查**（`D-1130-134`）：合并车的闸门 `check-process-traces` 会拒掉
+  "注释或 `desc` 里写了**车道名、带日期的裁定、派工号、可解析的哈希、主机名**"的枝。今夜它连拦了 5–6 条
+  （`/// (lane/block-identity-by-content), not this cut …` 是**车道名**、`* rows of 2026-11-30 …` 是**日期** ——
+  两次都拦得对，规则不为吞吐收窄）。省时间的办法在车道这一侧：交回前跑
+  `node scripts/check-process-traces.mjs --root <你的树> --range <基>..HEAD`
+  （`--root` **必填、不吃 cwd**；只用 node、秒级），红了就当场把那行改成"只讲事实与理由"的说法
+  （例：把 `(lane/block-identity-by-content), not this cut: here the shape is refused by name` 改成
+  `this cut does not shape it: the shape is refused by name`）**再交**，别等合并车退回来。
+· **只改文字，怎么证明没改行为**（注释与 `desc` 也是判据的一部分：它决定下一个人重不重推一遍，所以改它要能证明"只改了话"）：
+  ① `git diff --numstat` **逐行全是注释/文字行**（`#`、`//`、`/* */`、`desc = "…"`），没有一行代码；
+  ② 受影响的选择器/解析器各跑一次**改前、改后**，报**条目数 + 名单逐名 0 差异**（不是只报条数）；
+     有条件再报**内容摘要相同**（`--list-cases` 输出存两份、各算 sha256 —— 这才是"名单没变"的硬证据）；
+  ③ `check-process-traces --range <base>..HEAD` 与 `check-doc-links --all` 干净：改的是文字，两道都要过。
+· **计划注释的两种口气**：写**条件与理由**（"需要 loop 的前向变换；`REINTERP … skip=loop` 就是成员缺失的读数"），
+  不写**日期、派工号、可解析的裸哈希、枝名**（`check-process-traces` 的句子痕迹判据）；
+  **"解释缺口为什么存在"的注释要留** —— 它是账面解释，只在缺口兑现时改它。
 ```
 
 ## 7¾. 换底的四个时机
@@ -392,6 +408,21 @@ pwsh -NoProfile -File <你的工作树>\internal\tools\camel-remote.ps1 `
 之后拿 `origin/integration` 核“某笔是不是已进去”会得到**反结论**（2026-11-27 一条车道因此报「我的改动被回退了」，
 实际是它本地的远程追踪 ref 落后 40 多笔）。一律 `git fetch origin`（无 refspec），
 并先打印 `git log -1 --format=%h origin/integration` 的 sha 再动手。
+**换底之后必须对账：`range-diff` 一遍，并把被跳过的笔逐个核到内容层**（2026-11-30，一晚两次）。
+`git rebase` 会**静默丢笔**：判"这一笔已经在上游"用的是 patch 等价，**不看内容在不在尖上**。两次实例：
+```
+cc-forward-backward   `git rebase origin/integration` 只排 14 笔（应 15）：`e9cf92839e`（CC 反向主用例，
+                      270 行）被判"已在上游"直接不排，而 integration 里根本没有 `test/cases/modules/onnx/cc/`
+                      ⇒ 换 `git rebase --reapply-cherry-picks origin/integration` 重来，15 笔全排，两百多行捡回
+jit-exec-onto-invoke  同款；补救靠 `git range-diff <旧基底>..<旧尖> <新基底>..<新尖>`
+```
+⇒ 交回里必须有两行：`range-diff` 的统计（`= / ! / < / >` 各几笔），以及**每一笔 `<` 的逐条证据**
+（"那笔改的文件，其新增行在尖上是 100%、缺口只有被后续笔重写的 `desc` 行"这种，要写出来）；
+只写"换底成功"不算数，**"git 说等价"不是证据**。纯生成物（`coverage-table.json`、
+`internal/reports/README.md`）被跳过是正常的，写一句"生成物，合并位重生成"即可。
+**换底前先断言当前枝**：`git checkout <枝>` 在枝被别的 worktree 占用时**静默失败**，随后的 `rebase`
+会落到当时签出的枝上（2026-11-30 一晚把三次 rebase 打到了 `jit` 那条枝上）。开头一律：
+`test "$(git rev-parse --abbrev-ref HEAD)" = "<你的枝>" || { echo STOPPED; exit 2; }`。
 **被唤起续做时，第一件事是重读本 skill**，再 `git log --oneline -5` 认自己的位置。
 **你的 `git fetch` 可能根本取不到远端（2026-11-27 实测）**：`origin` 是 SSH（`git@github.com:…`），而机器上的代理只配给
 HTTP(S)（`http.proxy=127.0.0.1:7890`），SSH 走 `ssh.github.com:443` 直连会 `Connection timed out`（握手前就失败，
@@ -401,6 +432,25 @@ HTTP(S)（`http.proxy=127.0.0.1:7890`），SSH 走 `ssh.github.com:443` 直连�
 **逐字符比对**，相同才 `rebase`，不同就**停下问**，不许默认自己那份是新的。
 **不许用 `Select-Object -Last N` 截一条命令的输出去读错误**（2026-11-27 一条车道因此把 `fetch` 失败的**第一行**丢掉，
 把“TCP 超时”报成了“凭据被拒”，差点被当成权限问题去修）：要截就 `Tee-Object` 存全文再读尾巴。
+```
+
+## 7⅞. 三个对账口径（2026-11-30 一夜误判四次才写下来）
+
+```
+【① `<` 不是"已进尖"，是"新序列里没有这一笔"，成因有三种】
+  (a) 内容已在尖上（真"已进"）→ 用 `git merge-base --is-ancestor` 加逐行 `git grep -F` 回答；
+  (b) 被重写成新 sha（把两串一起比时显示 `<` 与 `>` 配对，`=` 那行才是结论）；
+  (c) 真丢了 → 补回来，单独一笔。
+  误判实例：`4596d89bf2` 被盘点读成"已进尖"，其实是**换底前的旧 sha、已不被任何枝包含**：尖上逐行命中 **0**、
+  枝上 **16**，换底后同一笔叫 `16357068a7`。判据只有一条：**按 patch-id 与内容回答，不许一律读成"已进"**。
+【② "新增红"这个词的许可证是"干净尖上跑同一计划"】
+  先在同一 commit 的**干净尖**（`D:\Temp\<名字> @ <integration 尖>`）上跑那条计划，再在枝尖上跑；两行 `[SUMMARY]`
+  都贴出来。没有"干净尖 5/5"那一行，就既不许把 integration 早已红的用例算到自己头上，也不许把枝带出来的红说成"既有"。
+  实例：`var_read_before_region` 干净尖 5/5、枝尖 3/2 ⇒ 两条是这个枝带出来的，最终定位到 `intervalSpace` 分支。
+【③ 逐名比之前先把红表读全】
+  `git show origin/integration:internal/reports/<那张表>` 全文读出来再比。实例：有人按两行比四行的
+  `2026-11-30-promotion-93-reds.tsv`，把 `sec2_log` 与 `stated_mean_axis…` 报成"不在表里"。`pg94` 的红表只在
+  `d11e4cdfa1` 上（3 行），引用时要写明它不在 integration 上。
 ```
 
 ## 8. 报告格式（≤12 行，跑完报、等点名）
@@ -814,3 +864,156 @@ git checkout HEAD -- <那一个文件>          # 恢复，git status --porcelai
 > **生成物只能从生成器来；而两个各自正确的生成物，合并起来不等于正确。** 两条枝各自跑过一次 `reports-index` / `coverage-table` / `ast_hashes`，行集是并集、计数行只有一侧 ⇒ 合出来的计数必然少 1（2026-11-29 夜：批 `seat/batch99` 与我那一车**各自都对**，合并后 `321` vs 目录 `322`；根因不是"谁忘了跑"，而是**两边跑的底不同**）。⇒ **检查合并后生成物的时机不在枝上，在尖上**：合完立刻在 `integration` 尖上跑该生成器的 `--check`，红就当场重生成、一起落地——**尖上那一道不是多余的一道，是唯一对的那一道**。
 
 > **"纯新增 + 绿"不能证明落在对的底上**：`numstat = 2 0` 与 `check-doc-links` 绿，在**旧底**上同样成立（2026-11-29 夜第一版就落在 `37f1c4acad` 的旧文件上，`numstat` 也 `2 0`、`doc-links` 也绿，只有"表体 769-777 九行连续"这条读数把它抓出来）——**唯一分得出来的是结构读数**（表体行号范围 / `## ` 节数 / 锚点位置）。⇒ **"只加一行"这类活，判据里必须有一条结构读数**。
+
+## 8⅜ 合并位与车的纪律（2026-11-30 夜，三次白读 / 一次撞树换来的）
+
+> **一辆车的窗口小于一次读，就不要读整层。** 今夜 1 号位连续两次把车读绿（`4545/4525/10`、`5065 例 / 2 红 / 0 新`），
+> 两次都在推送前被 `non-fast-forward` 拒掉——`integration` 每 15 分钟被推一次，而一次读要 12 分钟。
+> 车不是红的，是**基在它读的时候走掉了**。⇒ 当 ref 的推进间隔 ≤ 一次读的时长：**先落最小的一车**（只碰 `scripts/`、只碰生成物、单文件），
+> 让大车在落地后重合一次，而不是让大车排队等一个不存在的空窗。
+
+> **一条 ref 一次只有一辆车。** 两个合并位同推 `integration`，两个都会白读（今夜"车 3 与车 1 差点同时起"差点又演一次）。
+> 起车前问一句"现在谁在推这个 ref"；若答不上来，就不起——自己在 `git log -1 origin/integration` 与对方的座位头之间对齐。
+
+> **`--lane <branch>@<sha>` 的 sha 校验用的是本地引用。** 枝只在远端时，先 `git branch -f <name> origin/<name>`，
+> 否则 `merge-batch` 判 `<sha> is not on the branch` 而**零秒 skip（不推送、像成功）**——2 号位今夜因此白跑一趟。
+
+> **钩子拒"句子痕迹"时，不是钩子错了。** `check-process-traces` 判的是注释与 `desc` 里出现**派工号、带日期的裁定、车道名、哈希**。
+> 决策者 11-30 裁：**这是负责人定过的规矩**（"代码里不留过程痕迹"，history is the commit message）。
+> ⇒ 写法：把"为什么"写完整，把"谁派的、哪一天、哪条决策"留给提交信息；沿革可以列在交回里，不必写进文件。
+
+> **树的未提交内容会无声消失——但先查提交历史，再判"消失"。** 2026-11-30 夜数出七棵树里记着 56 行未提交，
+> 其中三棵（28/11/6 行）在 05:20 后 HEAD 零变动。**其中 28 行那棵后来结案为"早已提交"**（四笔陆续落在自己的枝上，
+> 只是交回里没提）；另一处"第四例"结案为**同一份探针被复制进另一棵树**（1543 B、mtime 相同、开头八行一字不差）。
+> ⇒ 顺序是：① `git log --since=<那一刻> --oneline` 看有没有**已提交但没说**；② `git status --porcelain -uall`；
+> ③ `git stash list` 的**归属**（`stash` 全仓共享，"三棵树看到同一份列表"不等于"每棵都有自己的条目"）；
+> ④ 再看文件大小/mtime 是否与别处的留证相同（复制件不是消失）。
+> **探针文件不留树**：期望里写着"不可能出现"的计划永远红，那不是用例。
+
+## 8⅞ 读数的两种来源，与"检查存在"的两种错觉（2026-11-30 夜）
+
+> **打印出来的胜过读代码推的。** 同一条 `unbound parameter` 上，一个车道按 `transpose/walk.cpp:501-502` 的代码读出
+> "`ref=79` 是闭包口、导出器少绑第三张表"，另一个车道在同一用例上**打印**出 `ref=79 ports=2 norm=2 with=0 closure=0
+> isClosure=0 region=7 kind=2`、本图 `closureNodes()` 为空 ⇒ 前者判错。更刺眼的是：**前者自己那笔的拒绝消息里早已打印
+> `closure ports: 0`**，它却用代码说法顶替了读数。⇒ 判一条红在哪一层、属于哪一类，**用打印**：探针 + 四个字段
+> （端口数、`norm`/`with`/`closure` 计数、`region`、`kind`），跑完撤净；代码推断只能用来**提假设**，不能用来**定结论**。
+
+> **"检查存在"不等于"这一种被检查"。** 同一夜里证伪两回：区域可见性检查审"被读方是 `Port`"的情形，而这次被读的是
+> **普通节点**（`:op/ge_l` 的 Oper）⇒ 一行 `kindOf(input) != GCNodeKind::Port → continue` 让整类不进判据。
+> ⇒ 见到"不该发生却发生了"，第一反应是**问那一道检查的判据覆盖了哪些形状**，并要一条**最小负例**把它钉住；
+> 修法优先"**把判据扩到同一条规则里**"（复用现成的可见性函数），不另写一份、不加白名单。
+
+> **一个判据的两种规模要分清。** 同一条用例上，"某个词 `grep` 归零"与"`--check` rc=0"是**两个不同大小的活**
+> （前者几十处、后者几百处）；交回里必须写清用的是哪一种，否则读的人会以为另一半也做完了。
+
+> **"两侧各自绿、合起来红"是枝要重做的信号，不是重排一车的信号。** 一条枝换底到尖后仍有 24 条红，而同一批计划
+> 在尖上单侧全绿 ⇒ 这 24 条是**枝的改动与尖的语义正面相撞**，换底消不掉；这时该做的是**先修共同的那条缝**
+> （例如记录/边的刷新点），再复测，而不是把它塞进下一辆车赌一次。分列时**必须给"尖单侧"那一组读数**——
+> 没有它，分不出"枝带的红"与"相撞才红"。
+
+> **判据的"范围"与"量具"分开报。** 同一条量具在一个实现上取不到的规模（例如按 `n^2.3` 外推、比上一档慢两个数量级
+> 才到的规模），要写成"**实现缺陷的读数**"，不是"参数量具不准"；读数里同时给"量到的三档"与"外推的那一档"，
+> 让改判据的人有依据，而不是自己顺手把范围改小。
+
+> **"看起来死了"有三种成因，别只怀疑超时。** 一个每分钟读负载的窗口监视连续报"读失败"，先被当成 ssh 慢；
+> 真因是解析写成 `if ([void][double]::TryParse($s, [ref]$v))` —— **`[void]` 把返回值吞了、条件恒假**，
+> 于是每一次成功的读都被记成失败。⇒ 自检顺序：① 有没有超时；② **失败分支里能不能打印"我读到了什么"**；
+> ③ 同一段逻辑拿一个**已知为真**的输入跑一次（能过才是判据，不能过就是判据自己恒假）。
+
+> **量的是哪一段，要写进读数里。** 同一个用例，"提交那一段"与"整次运行"能给出**相反的结论**
+> （提交段在 n 上 ×41 超线性，而它的布置段同期只 ×9.7 线性；整次 wall 把两者混在一起，看起来像"提交很贵"）。
+> ⇒ 每个计时读数都要标清**起止点**（哪两个函数之间、含不含布置/编译），并保留整次 wall 作**旁证**而不是主证据。
+
+> **手工跑之前先问"这条用例要什么环境变量"，再问"我加载的是哪个库"。** 一个导出用例手工跑 `rc=1`、
+> stderr 只有 `<onnx::export_model>` records no position、探针一行不打印，先被当成"库陈旧"、又被当成"模块库没重建"；
+> 真因有两条叠在一起：① **计划条目给的环境变量没补**（导出用例的 `ONNX_OUT=${test_tmp}/…`），于是它在进入被测
+> 函数**之前**就失败；② 自己拼的 `LD_LIBRARY_PATH` 指到了 `out/<旧的构建配置>`，与 `out/latest/libs` 混用 ⇒
+> `undefined symbol` 起不来的进程。⇒ 首选走测试器与 `camel-remote -Plan`（它们给全环境）；非要手工跑就
+> ①照计划条目补齐变量、②用 `LD_DEBUG=libs … | grep 'calling init'` 看**实际加载的库**，
+> **不看 `out/latest/bin/camel` 的 mtime**（它是启动器，几百字节）。同一个 `rc=1` 可能是"缺环境"、"库混用"、
+> 或真的是被测行为——三种要分开报。
+
+> **截断的输出不是读数。** 一条车道用 `git grep … | Select-Object -First 3` 看某个符号在不在，只看到前三个
+> 命中就断言"`camel::runtime::footprintOf` 在尖上不存在、这一笔编不过"，据此报了"重贴不上"；实际上它就在
+> `src/kernel/include/camel/runtime/resources.h:126/133`（同一棵树、同一个文件，只是排在第三行之后）。
+> ⇒ 判"存不存在"先取**计数**（`| Measure-Object`、`grep -c`），再看内容；用了任何 `-First`／`head`／`tail`
+> 的读数，必须写明"这是前 N 条，不是全部"，否则它只能当线索，不能当结论。这条与"`head` 没前进的树上的读数
+> 不是读数"同类：**都是量具的边界被当成了世界的边界**。
+
+> **`ASSERT` 在 `npm run build`（`NDEBUG`）里等于没写。** `src/kernel/include/camel/utils/assert.h:102-104`
+> 在 `#ifdef NDEBUG` 下把 `ASSERT` 展成 `((void)0)` ⇒ 凡是"`ASSERT(id 合法)` 之后解引用/写表"的地方，
+> 发布版里就是**裸空指针/越界写**。一处实测：`GraphDraft::setRegionPorts` 里对**已提交图的 port** 调
+> `setNodeRegion`，`node(port)==nullptr`，Release 里没有 `ASSERT` 拦，直接 `SIGSEGV`（`RC=139`）。
+> ⇒ ①"检查存在"不等于"检查会跑"——报任何"有检查拦着"之前，先问它在 `NDEBUG` 下活不活；
+> ② 要拦的是**调用方错误**时，用 `if` / `GUARD(...)` 具名诊断，不靠 `ASSERT`；
+> ③ 同一条代码在 Debug 绿、Release 崩，是这一类缺陷的指纹，别把它记成"环境差异"。
+
+> **别把 `ASSERT` 的命运扣到 `GUARD` 头上：`GUARD` 在出货构建里是活的，`ASSERT` 才是 `((void)0)`。**
+> `utils/assert.h` 里 `GUARD` 定义在 `#ifdef NDEBUG` **之前**，注释写着"this check is alive in the build that ships"，
+> 失败时打印 `Camel Invariant Violation / Location / Function / Guarantee / Reading` 然后 **abort**。
+> ⇒ 两条推论，都是实测过的：① 一条"走到 `GUARD` 的负例"**不需要 Debug 构建**，Release 上就会 abort
+> （`RC=134` 直跑拿到过）；② 但它**仍然需要独立进程**——abort 会带走同进程里的其它用例，
+> 塞进一个共用 pass 的用例里就是 `killed by a signal: 3`、整片红。所以形状是"**独立 pass + 独立计划条目**"，
+> 不是"debug 层才跑得动"。2026-11-30 我按错误口径裁过一次，把一条本可在 Release 上验的负例推成"只能 debug 层"。
+
+> **abort 的用例要钉 `expect_signal`，不是"非 0 退出码"；`got exit 1` 不是"stderr 丢了"。** 2026-11-30 一条负例
+> 直跑拿到 `RC=134` + 具名原文，走 runner 却是 `expected exit 134, got exit 1`，于是被记成"abort 时 `stderr`
+> 缓冲丢了、原文取不到"。**这个解释是错的**（决策者纠正）：`std::cerr` 默认 `unitbuf`、`assert.cpp` 的失败路径
+> 就是直接写 `std::cerr` 再 `std::abort()`，缓冲不会丢。真相在两个地方：
+> ① **处理器**：`assert.cpp:41/78` 先问 `get_assert_handler()`，有处理器就**只调它再 abort**（原文由处理器决定写哪儿）——
+>    树里只有 `src/tools/debugger/main.cpp:99` 与 `src/tools/debugger/src/worker.cpp:199` 装它，普通 `camel` 没有；
+> ② **runner 的记账**：被信号带走的子进程没有退出码（`exitCode = null`），`run-tests.mjs` 为此准备了
+>    `expect_signal`（`expect_signal` 与 `expect_exit` 互斥，见 `run-tests.mjs:713-737`；报告行形如
+>    `got signal SIGABRT (rc=134, …)`，`:1711-1734`）。写 `expect_exit <数>` 去等一个信号死掉的进程，得到的就是
+>    `got exit …` 这种对不上的话。
+> ⇒ 负例这么写：`expect_signal = "SIGABRT"`（**不写** `expect_exit`）+ 若原文确实送达，再 `expect_stderr_contains` 钉一句。
+> **"取不到"要先分清三种：没送出 / 没人收 / 没人产生。** 第一种用直跑看 stderr；第二种去 runner 那边找它把 stderr 记到哪儿
+> （fetched artifacts）。**第三种最容易漏**：2026-11-30 一条负例的"abort 原文取不到"，真因是计划里 `case` 的路径多了一级
+> `../`（相对 `test/plans/debug/` 只需**两级** `../../`），文件根本没打开——`stderr` 里就一行 `Error: Cannot open file …`，
+> 而 `exit 1` + **两路输出皆空**正是它的指纹。把"我这条命令没看见"直接写成"它不存在"，就是量具的边界被当成了世界的边界。
+
+> **跳过不等于修好：写时复制下"不在草稿里"多半只是"还没拷进来"。** 修区域归属时先写成
+> `if (node(port) != nullptr) setNodeRegion(port, region);`——看着安全，实际上那个口日后被拷进草稿时
+> 会**带着旧区域（body）**，区域表与节点归属再次不一致，同一缺陷换个时间出现。⇒ 正确的形状是
+> **先把它实化进草稿**（写时复制模型里"源图有、草稿没有"是常态，草稿本来就该有"把它拿进来"的原语），
+> **再**写区域；只有"源图里根本没有"才是调用方错误，报**带图名的内部错**，不许静默 return
+> （静默返回会把 bug 变成"结果看起来像对的"）。
+
+> **读数之前先问三件事。** 2026-11-30 一夜，一条车道在同一个问题上错四次，四次都不是世界变了：
+> ① **读的是哪棵树、哪条 ref？** 它拿 `editview-commit2` 那棵跑在 `lane/find-race-lowering` 上的树当"集成尖"
+> 用了至少四次，于是"尖上没有 `roundConflictsWithItself`"这种错话说了两回（尖上有 7 处）。⇒ 每次 grep 前
+> `git rev-parse --abbrev-ref HEAD; git rev-parse HEAD; git rev-parse origin/integration`，**两个 sha 相等才算尖**。
+> ② **取的是全部，还是前 N 条？** `| Select-Object -First 3` 把第 4 条起的命中藏掉，于是"符号不存在、编不过"
+> 报了两回；先 `| Measure-Object` 取计数，任何 `-First`/`head`/`tail` 的读数都要写"这是前 N 条"。
+> ③ **判"缺什么"用的是函数名，还是外来词/注释？** 它用 `builder_resources.cpp` 里 `'Loop|collect'` 的
+> **注释命中**判断"没有降级"，而实际实现叫 `buildCollectedLoop`。⇒ 判存在/缺失只查**函数名与值名**。
+> 这三条是同一族：**量具的边界被当成了世界的边界**。第四条同类：**`ASSERT` 在 `NDEBUG` 下等于没写。**
+
+> **冲突两侧哪一侧更新，才是判据——不是"有没有冲突"。** 一条枝 `cherry-pick -n` 撞出四处冲突，
+> 全部是"新旧两代并存"：HEAD 侧 `buildCollectedLoop(..., reason)` 比该笔侧多一个 `reason` 参数、
+> 也多"条件丢轮只在保留的轮追加"那一支。⇒ 这时该笔**判丢弃**（尖上已是它的严格更新版）。
+> 判法：把冲突块**两侧都读一遍**，问"哪一侧多了什么、少了什么"；`AA`（两边都新增）先 `git grep` 查同名用例，
+> 存在就判"测试侧已提供"。**不要在两侧之间取并集**——并集就是把旧一代带回来。
+## 计数对不等于证据成立（2026-11-30，`lane/facts-portable-face`）
+
+删掉测试里的 `movedEncodableKinds()` 之后，框架注册表实际是**空的**：旧出口照样导出全部 28 条，**计数一个不差、计划全绿**，而框架侧的贡献是 0。只有让测试打印 `FACTS framework exported core.shape 18 …` 才照出真相。
+
+· 读数要能回答"这个数是**谁**给的"，不只是"这个数对不对"；一条计数型判据，必须有一条**出处**判据陪着。
+· 改完之后让测试打印一行"来源"，它就是从装饰变成证词的那一行。
+
+## 建枝一律 `--no-track`（2026-11-30，`lane/parked-rebase` 报的坑）
+
+`git checkout -b X origin/integration` 会把**上游**设成 `origin/integration`：之后一次裸 `git push` 就是直推集成。一律写 `git checkout -b X --no-track origin/integration`，或用完 `git branch --unset-upstream`。
+## 起手第一条：确认自己在自己的树里（2026-11-30 定，硬规矩）
+
+**车道只在分配给它的工作树里写。** 每次开工、每次换底之后、每次 `cd` 之后，先跑一句：
+
+```
+git rev-parse --show-toplevel      # 必须等于你的树（D:\Projects\Camel-wt\<你的名字> 或 D:\Temp\<你的树>）
+```
+
+不是你那棵树就**停**：报一行"cwd 落在 `<实际路径>`"，不要提交、不要改文件、不要 `checkout`/`reset`/`stash`。
+`D:\Projects\Camel`（负责人的主检出）与 `D:\Projects\Camel-wt\docs`（协调者的文档树）**对车道一律只读**。
+
+来由（实测，2026-11-30 08:14 与 08:35 两次）：那晚一辆车在**主检出**里改了 `camel-lane/SKILL.md`（+11 行未提交），另一辆车在**主检出 detached HEAD 上落了一笔提交** `b069ba60fa`（靠 cherry-pick 到自己的树才救回，游离提交只能留着不清——那棵树还有别人的未提交改动，清它会冲掉别人的东西）。
+代价不是"多一个提交"，是**两条别人的活停在了一个不归任何人的工作区里**，而恢复它要动负责人的树。

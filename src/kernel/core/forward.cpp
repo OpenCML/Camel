@@ -98,7 +98,8 @@ const std::array<RuleKeyException, 15> kRuleKeyExceptions{{
     {":op/slice_sub",
      "slice_stated",
      7,
-     "the slice with the extents of the value it was taken from stated as a seventh word: the kernel "
+     "the slice with the extents of the value it was taken from stated as a seventh word: the "
+     "kernel "
      "reads the first six and ignores the rest, so it is the same slice, and it is what the linear "
      "half of a slice is written with -- a slice forgets how long the axis it took a range of was, "
      "and the law that transposes it has to scatter into an array of that length, which the "
@@ -269,10 +270,10 @@ ruleKeyOf(const std::string &family, const std::string &uri, std::optional<size_
         return RuleKey{name, static_cast<uint32_t>(*operandCount)};
     }
     if (!arity.has_value()) {
-        // The operator's URI says where it lives and not what a program calls it (`:struct/append_arr`
-        // is the call `append`): the name a rule's left side is written with is the one the operator's
-        // own declaration gives, which the table answers. Asked only when the URI's tail files nothing,
-        // so a key that was found by the tail is found as it was.
+        // The operator's URI says where it lives and not what a program calls it
+        // (`:struct/append_arr` is the call `append`): the name a rule's left side is written with
+        // is the one the operator's own declaration gives, which the table answers. Asked only when
+        // the URI's tail files nothing, so a key that was found by the tail is found as it was.
         const std::string written = OperatorTable::instance().writtenName(uri);
         if (written != name) {
             if (const auto byWritten = arityOfHead(family, written)) {

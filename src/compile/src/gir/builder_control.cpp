@@ -2989,6 +2989,31 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
     GUARD(
         resultType != nullptr && resultType->code() != TypeCode::Void,
         "The body of a list comprehension gives no value for the rounds of an EACH.");
+
+    // A round that writes a resource has no order against its other rounds, so this comprehension
+    // is a sequence: the EACH draft just built is given up and the rounds are lowered as a LOOP
+    // that collects one value per round. The condition's accesses are read too -- a condition that
+    // writes is as unorderable as a body that does. Nothing is reported: the shape changes, the
+    // meaning does not, and the values are the ones the ordered lowering gives, in the rounds'
+    // order.
+    {
+        std::vector<draft_node_ref_t> made;
+        const draft_node_ref_t first = condPart != nullptr
+                                           ? std::min(bodyPart->firstNode, condPart->firstNode)
+                                           : bodyPart->firstNode;
+        std::string reason;
+        if (eachRoundsConflict(currGraph_.get(), first, made, &reason)) {
+            return buildCollectedLoop(
+                gct,
+                sequence,
+                elementType,
+                resultType,
+                bodyPart,
+                condPart,
+                made,
+                reason);
+        }
+    }
     // The value is the rounds' results: one per round (by position), or one per round whose
     // condition holds, in the rounds' order (keep). The rounds are not declared unordered here: a
     // comprehension says nothing about the order its element functions run in beyond not being
@@ -4864,6 +4889,126 @@ node_handle_t Builder::visitBodyNode(const GCT::node_ptr_t &gct) {
 /// (`oper::AppendOwned`).
 camel::core::OperId appendArrayOper() {
     return camel::core::oper::Append;
+}
+
+node_handle_t Builder::buildCollectedLoop(
+    const GCT::node_ptr_t &gct, node_handle_t sequence, Type *elementType, Type *resultType,
+    const arm_ptr_t &bodyPart, const arm_ptr_t &condPart, std::vector<draft_node_ref_t> &made,
+    const std::string &reason) {
+    Type *valueType = ArrayType::create(resultType);
+    {
+        // The EACH draft is given up before the LOOP is made. The nodes go first (they still name
+        // the regions), then the regions end: a region's kind cannot change once it is made, so the
+        // body region of the LOOP is a new one and this one is Dead -- what it held goes to the
+        // region around it, which is where the EACH node would have stood.
+        auto &draft = currGraph_->transaction().edit();
+        for (draft_node_ref_t id : made) {
+            if (draft.containsNode(id)) {
+                draft.eraseNode(id);
+            }
+        }
+        if (condPart != nullptr) {
+            draft.retireRegion(condPart->region);
+        }
+        draft.retireRegion(bodyPart->region);
+    }
+    // The rounds collect into an array of the comprehension's own type, starting empty. Writing the
+    // static value is an edit and reading the node it produced is a view: two steps, two sides.
+    const slot_t empty = camel::core::rtdata::toSlot(
+        ::Array::create(camel::core::mm::autoSpace(), tt::as_ptr<ArrayType>(valueType), size_t{0}));
+    node_handle_t initial =
+        currGraph_->view().ref(currGraph_->edit().materializeStaticValue(empty, valueType));
+    // The round's next state is the state with the round's value appended, and -- when the rounds
+    // are told apart -- only on the rounds whose condition holds: `if c then append(out, v) else
+    // out` is a branch, so a round the condition drops evaluates nothing of the body. A `select`
+    // would evaluate both sides and with them the element's effects, which is the one wrong answer
+    // a value comparison cannot see.
+    node_handle_t statePort = nullptr;
+    arm_ptr_t loopBody;
+    {
+        ExpectedValueScope partScope(expectedValueType_, nullptr);
+        loopBody = buildArm(
+            gct->eachBody(),
+            [&]() -> node_handle_t {
+                const auto appendRound = [&](node_handle_t round) -> node_handle_t {
+                    node_handle_t appended = currGraph_->addOperNode(valueType, appendArrayOper());
+                    linkNodes(LinkType::Norm, statePort, appended);
+                    linkNodes(LinkType::With, round, appended);
+                    return appended;
+                };
+                if (gct->eachCondition() == nullptr) {
+                    return appendRound(valueNodeOf(visit(gct->eachBody())));
+                }
+                // The condition is read once a round, before the branch: it may look at the round's
+                // element and at what the body does not write.
+                node_handle_t cond = valueNodeOf(visit(gct->eachCondition()));
+                arm_ptr_t thenArm  = buildArm(
+                    gct->eachBody(),
+                    [&]() -> node_handle_t {
+                        return appendRound(valueNodeOf(visit(gct->eachBody())));
+                    },
+                    runtime::GCRegionKind::Arm);
+                // The arm the condition drops hands the state on unchanged: the round adds nothing.
+                arm_ptr_t elseArm = buildArm(
+                    gct->eachBody(),
+                    [&]() -> node_handle_t { return statePort; },
+                    runtime::GCRegionKind::Arm);
+                std::vector<arm_ptr_t> arms{thenArm, elseArm};
+                return buildBranch(gct, cond, &arms, false);
+            },
+            runtime::GCRegionKind::LoopBody,
+            [&](ArmBuild &part) {
+                const auto add = [&](const std::string &name, Type *type) -> node_handle_t {
+                    node_handle_t port = currGraph_->addRegionPortNode(type, name);
+                    part.graph->edit().setNodeRegion(nodeIdOf(port), part.region);
+                    insertNode(name, port);
+                    part.ports.push_back(port);
+                    return port;
+                };
+                add(gct->eachElementName(), elementType);
+                statePort = add("$out", valueType);
+                FunctionTypeFactory params;
+                params.addNormArg(gct->eachElementName(), elementType, false);
+                params.addNormArg("$out", valueType, false);
+                params.setExitType(Type::Void());
+                std::vector<runtime::gc_node_ref_t> ids;
+                for (node_handle_t port : part.ports) {
+                    ids.push_back(nodeIdOf(port));
+                }
+                part.graph->edit().setRegionPorts(part.region, ids);
+                part.graph->edit().setRegionParams(part.region, params.build());
+            });
+    }
+    // The LOOP: the sequence it walks is the comprehension's space (for a range, the array the
+    // prelude's `to_array` gives, which is what the EACH form avoids building -- a sequence read in
+    // the rounds' order may build it), and its one state starts empty.
+    node_handle_t loopNode = currGraph_->addRegionLoopNode(camel::core::LoopKind::For, valueType);
+    registerNodeOrigin(context_, loopNode, gct, "gir.loop");
+    stampPermissions(loopNode);
+    // The shape changed and nothing reported it, so the graph says why: the LOOP carries the
+    // criterion that stopped the EACH as `fallback.reason`. A symbol value, one per node, equal
+    // values only when two such LOOPs are merged -- a fallback is not something to be granted to
+    // code that did not have it, and two fallbacks of different criteria are two facts, not one.
+    {
+        const auto reasonKey = camel::core::attr::registerKey(
+            "fallback.reason",
+            camel::core::attr::KeySpec{
+                .kind    = camel::core::attr::ValueKind::Symbol,
+                .combine = camel::core::attr::rules::inner(),
+                .merge   = camel::core::attr::rules::equalOnly()});
+        const camel::core::attr::AttrSetId attrs = camel::core::attr::single(
+            reasonKey,
+            camel::core::attr::symbol(reason.empty() ? "unplaced" : reason));
+        currGraph_->transaction().edit().setNodeAttrs(
+            static_cast<runtime::gc_node_ref_t>(nodeIdOf(loopNode)),
+            attrs);
+    }
+    linkNodes(LinkType::Norm, sequence, loopNode);
+    linkNodes(LinkType::Norm, initial, loopNode);
+    attachLoopParts(loopNode, loopBody, nullptr, gct);
+    // One state is its own value, so the loop node is what the comprehension evaluates to.
+    LEAVE("LOOP");
+    return loopNode;
 }
 
 bool Builder::inferLoopStateFromAppend(

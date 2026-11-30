@@ -414,8 +414,8 @@ node_ptr_t Builder::visitComprehension(const AST::node_ptr_t &ast) {
     // One EACH node, when that is how this build lowers comprehensions (`--comprehension each`):
     // the space, then the condition (when the rounds are told apart), then the body, each of the
     // last two an EXEC of its own, so each is a region of the graph and the element is its port.
-    // `calls` stays the default until the back ends that have no EACH learn it (step 5 of the
-    // plan), and this branch is what that step deletes.
+    // `calls` is the default, so this branch is the other lowering rather than the one a run gets
+    // unless it asks for it.
     if (comprehensionIsEach()) {
         const auto region = [&](const AST::node_ptr_t &expr, const char *what) {
             const ValueUseScope valueUseScope(*this);

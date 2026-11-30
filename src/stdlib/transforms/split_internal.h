@@ -1075,8 +1075,8 @@ struct Half {
     /// statements (`makeCopy`), and every predecessor was copied before `ref` (`copyHalf`).
     bool wireStatementEdges(gc_node_ref_t ref, SplitGraph &refusal) {
         const StatementPreds preds = statementPredsOf(*source, ref);
-        const auto mapped = [&](const std::vector<gc_node_ref_t> &from,
-                                std::vector<gc_node_ref_t> &into) {
+        const auto mapped          = [&](const std::vector<gc_node_ref_t> &from,
+                                         std::vector<gc_node_ref_t> &into) {
             for (gc_node_ref_t pred : from) {
                 if (pred >= copyOf.size() || copyOf[pred] == rt::kInvalidNodeRef) {
                     return false;
@@ -1138,7 +1138,8 @@ struct Half {
                 }
                 std::vector<gc_node_ref_t> reads = halfInputsOf(ref);
                 if (!tangent) {
-                    // The statements come with the node: it is copied after everything it waits for.
+                    // The statements come with the node: it is copied after everything it waits
+                    // for.
                     const StatementPreds preds = statementPredsOf(*source, ref);
                     reads.insert(reads.end(), preds.order.begin(), preds.order.end());
                     reads.insert(reads.end(), preds.sync.begin(), preds.sync.end());

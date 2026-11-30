@@ -7,8 +7,8 @@
  * the entry point, and asks `readLoopCut` and `cutLoopGraph` from here.
  */
 
-#include "node_operator.h"
 #include "camel/core/operator_table.h"
+#include "node_operator.h"
 #include "refusal_readings.h"
 #include "split_internal.h"
 #include "transpose/signature.h"
@@ -337,16 +337,16 @@ bool readLoopCut(const rt::GCGraph *function, gc_node_ref_t loop, std::ostream &
             tape.push_back(ref);
         }
     }
-    // **A value a round computes from invariants alone is not taped.** `m.w`, the member of a weight
-    // the loop reads, is a node of the body but the same value in every round: putting it on the
-    // tape would store one copy per round, and a tensor weight turns that into rounds times its
+    // **A value a round computes from invariants alone is not taped.** `m.w`, the member of a
+    // weight the loop reads, is a node of the body but the same value in every round: putting it on
+    // the tape would store one copy per round, and a tensor weight turns that into rounds times its
     // size. It crosses the cut once instead, as an invariant the forward half computes before the
     // loop -- what the round reads from outside the loop already does. A node depends on the round
     // when it is one of the region's ports or reads a node that is; only the plain value nodes
     // (a member read, an operator, a construction) are hoisted, so nothing with a call or a
     // control edge changes how often it runs.
     std::unordered_map<gc_node_ref_t, bool> dependsOnTheRound;
-    const std::span<const gc_node_ref_t> bodyPorts = view.regionParameters(cut.bodyRegion);
+    const std::span<const gc_node_ref_t> bodyPorts          = view.regionParameters(cut.bodyRegion);
     const std::function<bool(gc_node_ref_t)> roundDependent = [&](gc_node_ref_t ref) -> bool {
         if (ref >= view.nodeSlotCount() || view.regionOf(ref) == camel::graph::kNoRegion) {
             return false;
@@ -378,10 +378,9 @@ bool readLoopCut(const rt::GCGraph *function, gc_node_ref_t loop, std::ostream &
         std::vector<gc_node_ref_t> kept;
         for (gc_node_ref_t ref : tape) {
             const rt::GCNode *node = function->node(ref);
-            const bool plainValue =
-                node != nullptr && (node->kind == rt::GCNodeKind::Accs ||
-                                    node->kind == rt::GCNodeKind::Oper ||
-                                    node->kind == rt::GCNodeKind::Fill);
+            const bool plainValue  = node != nullptr && (node->kind == rt::GCNodeKind::Accs ||
+                                                         node->kind == rt::GCNodeKind::Oper ||
+                                                         node->kind == rt::GCNodeKind::Fill);
             if (plainValue && !roundDependent(ref)) {
                 hoisted.push_back(ref);
             } else {
@@ -479,9 +478,8 @@ bool readLoopCut(const rt::GCGraph *function, gc_node_ref_t loop, std::ostream &
     // parameter's cotangent, and the sum a loop carries for a weight its rounds read, from that
     // value, and finds it by its place among the parameters' values at the front of the closure.
     {
-        const size_t half = function->funcType() != nullptr
-                                ? function->funcType()->normTypesCount() / 2
-                                : 0;
+        const size_t half =
+            function->funcType() != nullptr ? function->funcType()->normTypesCount() / 2 : 0;
         for (size_t k = 0; k < half && k < graphPorts.size(); ++k) {
             if (typeNeedsAShapeWitness(function->funcType()->normTypeAt(k)) &&
                 std::find(invariants.begin(), invariants.end(), graphPorts[k]) ==
@@ -1077,11 +1075,11 @@ SplitGraph cutLoopGraph(
                 return built;
             }
             gc_node_ref_t initial = backward.copyOf[cut.states[j].initialTangent];
-            // The tangent the lift wrote for a state's first value has the type its operators state,
-            // which can be wider than the tangent space of the state (`float[...]` for the zero of a
-            // `float[]` the loop appends to): the loop carries one type per state, so a first value
-            // that does not fit its state is read through a one-member tuple that states the state's
-            // type, as a round's result is above.
+            // The tangent the lift wrote for a state's first value has the type its operators
+            // state, which can be wider than the tangent space of the state (`float[...]` for the
+            // zero of a `float[]` the loop appends to): the loop carries one type per state, so a
+            // first value that does not fit its state is read through a one-member tuple that
+            // states the state's type, as a round's result is above.
             const rt::DraftNodeHeader *header = draft.header(initial);
             Type *carried = header != nullptr ? const_cast<Type *>(header->dataType) : nullptr;
             if (carried != nullptr && tangentTypes[t] != nullptr &&

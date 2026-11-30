@@ -2665,11 +2665,17 @@ SplitGraph buildSplitGraph(
              gate = forwardedInputOf(*function, gate)) {
             const StatementPreds preds = statementPredsOf(*function, gate);
             exitStatements.order.insert(
-                exitStatements.order.end(), preds.order.begin(), preds.order.end());
+                exitStatements.order.end(),
+                preds.order.begin(),
+                preds.order.end());
             exitStatements.sync.insert(
-                exitStatements.sync.end(), preds.sync.begin(), preds.sync.end());
+                exitStatements.sync.end(),
+                preds.sync.begin(),
+                preds.sync.end());
             exitStatements.ctrl.insert(
-                exitStatements.ctrl.end(), preds.ctrl.begin(), preds.ctrl.end());
+                exitStatements.ctrl.end(),
+                preds.ctrl.begin(),
+                preds.ctrl.end());
         }
         std::vector<gc_node_ref_t> exitOrder, exitSync, exitCtrl;
         for (const auto &[from, into] :

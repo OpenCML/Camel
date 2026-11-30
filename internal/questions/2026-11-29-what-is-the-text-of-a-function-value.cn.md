@@ -65,3 +65,14 @@ void printScalar(std::ostream &os, slot_t data, const Type *type) {
 分两半答。**`std::jgir` 选 (iii)**：给机器读的格式不借给人读的打印器，函数常量写成结构化的字段（指向它的图、捕获的值），这是现在就做的修复。**`printScalar` 对函数值不再 abort，改成可读的拒绝**（(ii) 的那句诊断）：在负责人裁定之前，不让 `println(func)` 悄悄有了输出。
 
 **列给负责人的一问**：`println` 一个函数值该不该有输出？原则第 400 行附近定了"函数值没有身份"（不能比较、不能取地址），没说它有没有文本。若有，形状只能由它算什么决定（例如它的签名），而不是 DOT 里那种带图名与槽位的写法——图名与槽位是实现细节，会让同一个函数的两次编译打印出不同的文本。在负责人回答之前按"拒绝"处理。
+
+## ⑦ 后续（2026-11-30，`lane/funcvalue-text`）
+
+两处已经落地，`variant.cpp` 的守卫**没有动**：
+
+- `std::jgir` 不再靠文本：函数值写成 `"function": {"graph": …, "tupleSlots": …}` 字段，`label` 回到节点种类 `DATA`（`src/stdlib/std/gir/json/gir.cpp`）；
+- `printScalar` 遇到"类型写着 Function、值是 tagged value"的槽时给可读拒绝而不是 abort（`src/kernel/core/rtdata/print.cpp#printScalar`）：`<function value: no text, the slot holds a tagged value where its type says function>`。
+
+改前/改后对照与逐计划读数在 `internal/reports/2026-11-30-function-value-text.cn.md`。
+
+**仍未裁的就是本页第 ② 节那两条路**：`println(func)` 该不该有输出（现留着身份文本 `Function(graph=…)`，它今天本来就不 abort；改成拒绝会连带改 `std::gir` 系快照的 label）。

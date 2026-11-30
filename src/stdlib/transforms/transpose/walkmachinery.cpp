@@ -17,9 +17,9 @@
  * cotangent could not be summed and the tables the bookkeeping reads.
  */
 
-#include "transpose/walk.h"
 #include "camel/core/derivative.h"
 #include "camel/runtime/region_roots.h"
+#include "transpose/walk.h"
 
 #include "law_readings.h"
 #include "node_operator.h"
@@ -139,10 +139,10 @@ gc_node_ref_t zeroOfCotangentType(WalkContext &ctx, const Type *primal, Type *ta
                 part = zeroOfCotangentType(ctx, memberType, memberSpace.space);
             }
             if (part == rt::kInvalidNodeRef) {
-                // A member that is an array of open rank has no shape to build its zero from, and the
-                // sum a loop carries across its rounds starts at the rank-zero zero for it: what the
-                // rounds contribute is the shape (`zeroOfOpenRankSum`), the same start a bare
-                // open-rank state or escape gets.
+                // A member that is an array of open rank has no shape to build its zero from, and
+                // the sum a loop carries across its rounds starts at the rank-zero zero for it:
+                // what the rounds contribute is the shape (`zeroOfOpenRankSum`), the same start a
+                // bare open-rank state or escape gets.
                 part = zeroOfOpenRankSum(*ctx.draft, memberSpace.space);
             }
             if (part == rt::kInvalidNodeRef) {
@@ -773,8 +773,8 @@ std::optional<size_t> memberPlaceOf(WalkContext &ctx, gc_node_ref_t ref, const M
                << " why=a-field-read-of-a-value-that-is-not-a-struct\n";
         return std::nullopt;
     }
-    const auto field =
-        tt::as_ptr<camel::core::type::StructType>(const_cast<Type *>(holderType))->findField(read.key);
+    const auto field = tt::as_ptr<camel::core::type::StructType>(const_cast<Type *>(holderType))
+                           ->findField(read.key);
     if (!field.has_value()) {
         refuseMember(ctx, TransposeRefusalCause::Component);
         ctx.os << " node=" << ref << " holder=" << read.value << " key=" << read.key

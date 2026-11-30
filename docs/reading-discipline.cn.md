@@ -39,11 +39,11 @@ git branch -a --contains d83584ed8c                            # 只有 lane/eac
 
 ## 4. 编号不是内容
 
-位置号会过期，而且过期时不报错，只把用例染红。当夜的形状是这几行原文：
+位置号会过期，而且过期时不报错，只把用例染红。当夜的形状是这几行（前两行当时把行号接在文件名后面，今天要写成 `file#符号`）：
 
 ```
-test/plans/feat/linear/loops.plan.toml:34
-test/plans/feat/linear/loops.plan.toml:45
+test/plans/feat/linear/loops.plan.toml#loops.native_callback.fault
+test/plans/feat/linear/loops.plan.toml#loops.native_callback.fault.scheduler
   expect_output_contains = [..., "native_callback_fault.cml:3:61"]
 builder_literal.cpp:807 后面那个 :823
 ```

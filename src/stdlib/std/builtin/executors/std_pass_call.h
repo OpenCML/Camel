@@ -9,9 +9,10 @@
 #include "camel/execute/executor.h"
 
 /// The operators the `std` protocol answers: the optimization passes a program may name as
-/// values (`std.cml`, `namespace cxx`). Nothing
-/// runs them yet -- each kernel reports that and throws (plan step 3) -- so a call that resolves
-/// is answered by a message rather than by silence.
+/// values (`std.cml`, `namespace cxx`). A call to one of them runs that pass over the program the
+/// function value belongs to, through `applyRegisteredPass` -- the entry a pipeline word takes --
+/// so a program's call and a pipeline's word are one implementation rather than two that agree
+/// today, and the pass's own output goes to the run's stdout, the stream the pipeline hands it.
 ///
 /// The map holds those seven and nothing else. Every other name of `std` is answered exactly as it
 /// was before this executor existed: the protocol has an executor, that executor has no such

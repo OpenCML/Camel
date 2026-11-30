@@ -1298,8 +1298,9 @@ gc_node_ref_t expandRuleRightSide(
                 // The type the body gave this node was inferred from the body's own symbolic
                 // parameters. The inputs it has now are the caller's values, and the operator
                 // record's inference is asked again with them: a lane mean whose axis and flag are
-                // constants of the caller's graph answers the element, not an array of unknown rank.
-                // Only a sharpening is taken, so a record that knows less keeps the body's type.
+                // constants of the caller's graph answers the element, not an array of unknown
+                // rank. Only a sharpening is taken, so a record that knows less keeps the body's
+                // type.
                 if (const auto sharper = rt::inferOperNodeType(draft, made);
                     sharper && *sharper && *sharper != node->dataType() &&
                     (node->dataType() == nullptr || node->dataType()->assignableFrom(*sharper))) {

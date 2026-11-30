@@ -550,11 +550,11 @@ cb32c9dd5cb81d91 ok src/stdlib/io.cml
 781c6adf9b64b7fe ok src/stdlib/laws.cml
 ff9eee9cbc6a4008 ok src/stdlib/math.cml
 4bd3189fe34a101a ok src/stdlib/nn.cml
-47dead3be44c9fe6 ok src/stdlib/onnx.cml
-96083b1fdb634908 ok src/stdlib/opt.cml
+bf09387114019ac1 ok src/stdlib/onnx.cml
+aa719c221bb1ea80 ok src/stdlib/opt.cml
 49015cbc4407a506 ok src/stdlib/optim.cml
 cfd1905583789732 ok src/stdlib/para.cml
-a82098797df46210 ok src/stdlib/perf.cml
+19c668f2f6318a43 ok src/stdlib/perf.cml
 ede160d4ddecebef ok src/stdlib/prelude.cml
 0a2356410c7e5b3c ok src/stdlib/process.cml
 8f9a9b5b4701c251 ok src/stdlib/pyplot.cml
@@ -574,7 +574,7 @@ ea140b8f23c06f1c ok src/stdlib/tensor.cml
 0163a9746312978e ok src/stdlib/test_support.cml
 a3ac49ac09dcaed1 ok src/stdlib/this.cml
 e5334eb76ce03465 ok src/stdlib/tiles.cml
-facd1562ced5e6f9 ok src/stdlib/time.cml
+8d39c9b59fcb803b ok src/stdlib/time.cml
 55a69df7d58bcf54 ok src/stdlib/transforms.cml
 52dc2227a3c3668e ok src/stdlib/tree.cml
 63aa0e741ddad462 ok src/stdlib/types.cml
@@ -593,6 +593,7 @@ aa2ab77afb6218d5 ok src/stdlib/tiles/signatures/tiles.cml
 e4210adf416a6f2c no src/stdlib/transforms/signatures/transforms.cml
 b22b814cdc623b15 ok test/cases/compile/broadcast_like_spreads_rank_zero.cml
 add7e5ac6dc4caaa ok test/cases/compile/closed_rank_rejects_rank_zero.cml
+2bd91a37d6cc93f0 ok test/cases/compile/each_callee_write.cml
 ebbf4940e8c7f3e9 ok test/cases/compile/err_lambda_tuple_arity.cml
 26ce2866fe35a984 ok test/cases/compile/err_let_unpack_arity.cml
 6b9807b936f8cc72 ok test/cases/compile/format_string_bad_spec.cml
@@ -2310,6 +2311,8 @@ c88a7063f8c37555 ok test/cases/compile/var_closure/err_in_place_operator_on_a_ca
 09878e589f6cdb99 ok test/cases/compile/var_closure/ok_closure_in_loop_body.cml
 0765ecdd655523f0 ok test/cases/compile/var_closure/ok_generator_body_is_not_a_program_closure.cml
 ba52a245a3b5955a ok test/cases/compile/var_closure/ok_update_reads_captured.cml
+5a332c05c2bf95cd ok test/cases/compile/var_param_function/called_with_values.cml
+d0f850640423adb0 ok test/cases/compile/var_param_function/read_graphs.cml
 42eb70a58efbd845 ok test/cases/compile/when/applied.cml
 d608a6883b4df499 ok test/cases/compile/when/fold_broken_body.cml
 29eb01f28b3759af ok test/cases/compile/when/function_query.cml
@@ -2423,9 +2426,11 @@ cb485bf3c4c42961 ok test/cases/consistency/cleanup/python_output_before_fault.cm
 7e58edf34db2f52b ok test/cases/consistency/cleanup/python_output_normal.cml
 2f6b5cbae4cfc8d9 ok test/cases/consistency/cleanup/unflushed_print_exit.cml
 de4ef5a05d9a2c99 ok test/cases/consistency/cleanup/unflushed_print_fault.cml
+5889ec394ef59ab9 ok test/cases/consistency/comprehension/conflicting_rounds.cml
 f2bb9f4c4a749edd ok test/cases/consistency/comprehension/err_condition_type.cml
 59f77d6f846323e4 ok test/cases/consistency/comprehension/err_element_type.cml
 31df614adbdf4810 ok test/cases/consistency/comprehension/err_not_an_array.cml
+7d8e169505149d0c ok test/cases/consistency/comprehension/fallback_reason_unnamed.cml
 82863dd37459b972 ok test/cases/consistency/comprehension/graph_comprehension.cml
 f6fcf21f7aecb45e ok test/cases/consistency/comprehension/graph_written_out.cml
 b1aa8b3516151f19 ok test/cases/consistency/comprehension/shadowed.cml
@@ -3460,7 +3465,7 @@ cec1701c8db91506 ok test/cases/modules/nn/tiny_rnn.cml
 6be91f21d258728e ok test/cases/modules/nn/with_context_step_demo.cml
 5b60a2e28c8b40db ok test/cases/modules/onnx/dynamic_axes.cml
 6cbef22e105e9a28 ok test/cases/modules/onnx/dynamic_axes_absent.cml
-66a0943e9bad5560 ok test/cases/modules/onnx/export_branch.cml
+d6a4662b2168beae ok test/cases/modules/onnx/export_branch.cml
 244bcaeda395c486 ok test/cases/modules/onnx/export_canonical_kernel.cml
 8604e275ad4d7e59 ok test/cases/modules/onnx/export_capability.cml
 52e71076a88782a8 ok test/cases/modules/onnx/export_collect_reverse.cml
@@ -3485,6 +3490,7 @@ eb3b7232c2379f60 ok test/cases/modules/onnx/export_gated_gru_step.cml
 6a741d07ae629e5a ok test/cases/modules/onnx/export_import_order.cml
 6247316d834eca50 ok test/cases/modules/onnx/export_impure.cml
 383081ab67a51a97 ok test/cases/modules/onnx/export_index_axis.cml
+33b021d1711897d2 ok test/cases/modules/onnx/export_input_element_read.cml
 eb3e6a1c4aa4ade4 ok test/cases/modules/onnx/export_linear_recursion.cml
 42e76ea695408072 ok test/cases/modules/onnx/export_loop.cml
 3d8cd01b7e074f58 ok test/cases/modules/onnx/export_loop_carried_array.cml
@@ -3504,6 +3510,7 @@ b09013165b4912b4 ok test/cases/modules/onnx/export_refusal_is_visible.cml
 808e93f4d27e5b20 ok test/cases/modules/onnx/export_slice_loop.cml
 f65b707f3be720d9 ok test/cases/modules/onnx/export_slice_loop_pass.cml
 44367a0913728205 ok test/cases/modules/onnx/export_strict.cml
+caa677ce62fe8812 ok test/cases/modules/onnx/export_struct_element_read_refused.cml
 b785b98d808bee0d ok test/cases/modules/onnx/export_take.cml
 408d3289af7da21e ok test/cases/modules/onnx/export_train_step.cml
 de71c2311f4855d3 ok test/cases/modules/onnx/export_train_step_adam.cml
@@ -3555,6 +3562,12 @@ e11c76f0ec834ecd ok test/cases/modules/onnx/ort_struct_casts.cml
 1789a3bceeff0ef9 ok test/cases/modules/onnx/ort_time_axis.cml
 f9cd35def9e2d4f0 ok test/cases/modules/onnx/ort_train_dynamic.cml
 18fc33a46b7dcd0b ok test/cases/modules/onnx/pass_diagnostics.cml
+35b5399bbaa65ae7 ok test/cases/modules/onnx/cc/backward_collect.cml
+c2cb88d456da9840 ok test/cases/modules/onnx/cc/model_absent_runtime.cml
+f5bde4dcfbdcb00f ok test/cases/modules/onnx/cc/model_and_run.cml
+cec52632dcb20ad5 ok test/cases/modules/onnx/cc/model_unsupported.cml
+459a8bb599602424 ok test/cases/modules/onnx/cc/save_matches_export.cml
+564944fa74c8813d ok test/cases/modules/onnx/cc/trained_mlp.cml
 404bc70f1d1f68c8 ok test/cases/modules/onnx/entry/constant.cml
 d04f88e11598b36c ok test/cases/modules/onnx/entry/effect.cml
 94d4d185157c9321 ok test/cases/modules/onnx/entry/forward.cml
@@ -4224,6 +4237,9 @@ e43c2e1b09d2a25f ok test/cases/opt/camel_inline/capture_write.cml
 03ab29c5573820da ok test/cases/opt/camel_inline/order_edge.cml
 8117da9e59a3ce26 ok test/cases/opt/camel_inline/self_recursion.cml
 c04ae1905256101b ok test/cases/opt/camel_inline/two_level_call.cml
+9b3c7c68ffbc2f9e ok test/cases/opt/camel_optimize/optimize.cml
+80d47e036d7ea951 ok test/cases/opt/camel_optimize/stages.cml
+6754ed574bcf5d04 ok test/cases/opt/camel_optimize/word.cml
 dd336349713ffca6 ok test/cases/opt/camel_passes/cse_after_inline.cml
 4d6489169c385a4d ok test/cases/opt/camel_passes/cse_subject.cml
 2072daa683494b5b ok test/cases/opt/camel_passes/dce_subject.cml
@@ -4239,6 +4255,7 @@ fff71cfafcd2ae61 ok test/cases/opt/commit_checks/inline_two_reads.cml
 3c2aaf979a89286b ok test/cases/opt/commit_checks/loop_body_read.cml
 b70183465aeb1378 ok test/cases/opt/commit_checks/port_type.cml
 04e06cb129f0948f ok test/cases/opt/commit_checks/sibling_arm.cml
+47100cb1a72484e9 ok test/cases/opt/commit_checks/unedited_caller.cml
 e194ac11666ae0b0 ok test/cases/opt/cost/cost_choice.cml
 05a39d7c619af448 ok test/cases/opt/cxx_isolation/algebra_bound.cml
 97be72019c01ccf0 ok test/cases/opt/cxx_isolation/algebra_single_x.cml
@@ -4395,6 +4412,7 @@ e9975d3894227f82 ok test/cases/opt/inline/specialized_arg_keeps_order.cml
 296a569107707aa8 ok test/cases/opt/inline/strategy_hybrid_mix.cml
 eacbd96b93033049 ok test/cases/opt/inline/strategy_small_non_arm.cml
 f59f79bfee45de08 ok test/cases/opt/inline/value_ctrl_gate_anchor.cml
+70f8b0aa09edffdf ok test/cases/opt/inline/var_array_loop_then_write.cml
 b98855f00dd1b929 ok test/cases/opt/inline_cycle/seed23_fold_inline.cml
 c1080e8a199a2937 ok test/cases/opt/inline_cycle/seed23_fold_inline_within_call.cml
 b6898683ddb1b04f ok test/cases/opt/never_exit/exit_last.cml
@@ -4593,9 +4611,12 @@ f8982ec6a525619e ok test/cases/runtime/edit_origin/spliced_write.cml
 b4109c13bc924841 ok test/cases/runtime/exit_type/float_declared_array_returned.cml
 ab7185cf5f8fc212 ok test/cases/runtime/exit_type/int_declared_float_returned.cml
 d186e19ada9bfb49 ok test/cases/runtime/exit_type/legal_exits.cml
+dba0e7566d24e508 ok test/cases/runtime/fastvm_invoke/entry_answers_seven.cml
 0d0ee86e7501c5e0 ok test/cases/runtime/graph_draft_ledger/probe_handle.cml
+d03197fa5c1a7ddd ok test/cases/runtime/jit_refusal/compiled_program.cml
 1620df04b3a2a0ee ok test/cases/runtime/oper_shape/cast_pair_conversion.cml
 4a7c569f464b09ab ok test/cases/runtime/oper_shape/two_forms_one_shape.cml
+f87e6a03a8933a4d ok test/cases/runtime/timed/measured_call.cml
 59b7eb78dac6f0af ok test/cases/showcase_s2/train_curve.cml
 c865e16892f38510 ok test/cases/smoke/core/fib10_pipeline.cml
 9b035fabea72a252 ok test/cases/smoke/core/prl_scheduler.cml

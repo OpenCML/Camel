@@ -4,13 +4,23 @@
 import { mean } from array
 import { sqrt } from math
 import { stdev } from statistics
-import { now } from time
+import { timed } from time
 
 // One repetition: how long `fn` took, printed in this repetition's line.
+//
+// The span comes from `time::timed`, which measures one call as a dependency and answers it in whole
+// nanoseconds (design principles 3.4): the clock is read around the call by the operator, on the
+// backend's own frames, so what is timed is the computation and not a trampoline around it. This
+// module therefore reads no clock of its own -- a benchmark taking its span from two `now()` moments
+// would be a second timing channel beside the operator's, and a span taken as the difference of two
+// moments loses exactly the resolution it is asked for.
 func measure(fn: () => void, label: int) => float sync {
-    let start = now()
-    fn()
-    let duration = now() - start
+    // `timed` runs a function of one argument; `fn` takes none, so the repetition's call is wrapped
+    // once. The wrapper adds the call it was written as and nothing else, so the number means what
+    // it meant before.
+    let call = func (u: int) => void { fn() }
+    let (_, nanoseconds) = timed(call, 0)
+    let duration = float(nanoseconds) / 1000000000.0
     '[{:>3}] {:.6f} s'->format<label, duration>->println
     return duration
 }

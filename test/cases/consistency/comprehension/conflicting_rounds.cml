@@ -1,0 +1,24 @@
+/**
+ * A comprehension whose rounds write a resource cannot be run at once with its own other rounds: no
+ * data edge, sync edge, order edge or region's GATE input could make one round wait for another. The
+ * lowering gives it a LOOP that collects one value per round instead of an EACH (design principles
+ * 4.2), so the values are the ones the ordered lowering (`filter` then `map`) gives, in the rounds'
+ * order -- the shape changes, the meaning does not.
+ */
+
+func shout(x: int) => string sync {
+    println('element ' + string(x))
+    return string(x) + '!'
+}
+func inc(x: int) => int sync {
+    return x + 1
+}
+
+func main() sync {
+    // A round that writes the console: a LOOP, the values in the rounds' order.
+    println([shout(x) for x in [1, 2, 3]])
+    // A round that only reads: still an EACH, and the same values.
+    println([inc(x) for x in [1, 2, 3]])
+    println([x * 2 for x in [1, 2, 3]])
+    println([shout(x) for x in [1, 2, 3] if x > 1])
+}

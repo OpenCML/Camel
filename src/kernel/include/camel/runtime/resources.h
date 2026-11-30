@@ -195,6 +195,17 @@ struct ResourceConflict {
 ResourceConflict
 resourceConflict(const Program &program, const GCGraph &graph, gc_node_ref_t a, gc_node_ref_t b);
 
+/// Whether one access, made once in every round of a repetition, conflicts with the same access
+/// made in another round. The pair a repetition asks about is an access and itself: which round
+/// runs first is not written down, so no data edge, sync edge, order edge or region's GATE input
+/// could order the two. This is the one answer to that question -- the commit's refusal of a write
+/// in an EACH body and the lowering that gives a comprehension a LOOP instead both read it.
+bool roundConflictsWithItself(camel::core::sem::AccessMode mode);
+
+/// Whether the rounds of the repetition `owner` runs in `graph` may conflict: any access of the
+/// regions it owns (its body and its condition) that conflicts with itself in another round.
+bool roundsConflict(const Program &program, const GCGraph &graph, gc_node_ref_t owner);
+
 /// Computation dependence: `later` uses the value of `earlier`, directly or not, through Norm
 /// and With edges only.
 bool dependsOn(const GCGraph &graph, gc_node_ref_t later, gc_node_ref_t earlier);
@@ -461,6 +472,17 @@ struct CommitViolation {
     std::string text;
 };
 
+/// The reads one commit owes every graph it changed, built once and asked for each of them: the
+/// footprint fixpoint of the program it publishes and the one of the program it started from. A
+/// commit that changed several graphs asks `commitViolation` once per graph, and a walk built
+/// inside that call is per graph -- the same callees' fixpoints, collected once per graph of the
+/// commit. A caller that asks for several graphs of one commit builds this once and hands it to
+/// each call; the answers do not change, because a walk is a pure reading of (program,
+/// declaration epoch) and every graph of one commit is read against the same two programs.
+/// `beforeProgram` is `commitViolation`'s argument of the same name: the program the `before`
+/// graphs belong to, or null when the commit has no before side.
+class CommitCheckWalks;
+
 /// The questions a commit answers, asked of one graph: does its body stay inside the effect its own
 /// type declares, and do two conflicting accesses in one region have a path that orders them? Asked
 /// when the draft's edit can break either -- see the tier below -- in every build.
@@ -521,11 +543,35 @@ struct CommitViolation {
 /// the commit started from (`before`), and a clause that narrowed is refused where the body already
 /// stands outside it; the refusal names the access and both clauses. The order question has no such
 /// other side: a clause says nothing about who goes first.
+///
+/// `walks` is the commit's shareable reads, when the caller asks about several graphs of one
+/// commit: pass the same instance to every call and the walks under the two questions are built
+/// once. Left null, this call builds its own, which is the reading a caller with one graph gets --
+/// the answer is the same either way.
 std::optional<CommitViolation> commitViolation(
     const Program &program, const GCGraph &graph, std::span<const gc_node_ref_t> made = {},
     std::span<const gc_node_ref_t> changed = {}, const GCGraph *before = nullptr,
     const Program *beforeProgram = nullptr, bool asksEffects = true, bool asksOrder = true,
-    const EditNote *edits = nullptr, std::size_t editCount = 0);
+    const EditNote *edits = nullptr, std::size_t editCount = 0, CommitCheckWalks *walks = nullptr);
+
+/// The implementation of `CommitCheckWalks`: one walk per program (the one the commit publishes
+/// and, when there is one, the one it started from), each with the resolver that reads a callee's
+/// footprint through it.
+class CommitCheckWalks {
+  public:
+    explicit CommitCheckWalks(const Program &program, const Program *beforeProgram = nullptr);
+    ~CommitCheckWalks();
+    CommitCheckWalks(const CommitCheckWalks &)            = delete;
+    CommitCheckWalks &operator=(const CommitCheckWalks &) = delete;
+
+  private:
+    friend std::optional<CommitViolation> commitViolation(
+        const Program &, const GCGraph &, std::span<const gc_node_ref_t>,
+        std::span<const gc_node_ref_t>, const GCGraph *, const Program *, bool, bool,
+        const EditNote *, std::size_t, CommitCheckWalks *);
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+};
 
 /// Whether a commit of `graph` added an access: some node `made` names carries an access (or an
 /// effect outside the program). This is the first half of the tier; the

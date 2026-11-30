@@ -1,0 +1,38 @@
+id = "opt.camel_optimize"
+order = 24
+tier = "fast"
+tags = ["opt", "camel-pass"]
+# `opt::optimize` is the module's standard pipeline as a function: the stages the C++ pass runs in
+# one round, once each. The pass declaration reader is told a pass by its type and its
+# `is_function::<F>()` condition, not by whether the declaration has a body, so one function is both
+# a program's call and a pipeline word.
+#
+# What the two entries can and cannot say: a pipeline word applies the pass to the program's entry
+# function, and a program applies it to the function it names, so the same text is only visible when
+# both act on one function -- which a program cannot do (the entry takes no parameters, and a
+# function that applies a pass to itself is a recursion). The program's call is therefore pinned
+# against the stages spelled out where it is called, and the word against the program it runs over.
+
+[[tests]]
+name = "camel_optimize.program_form"
+desc = "`opt::optimize` hands back the rewritten function: the three operations become one, and the reading is the same as the stages written out below."
+case = "../../../cases/opt/camel_optimize/optimize.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "subject\n\n\n:op/mul_l\n"
+
+[[tests]]
+name = "camel_optimize.same_stages"
+desc = "The stages `opt::optimize` is: inline, fold, cse, algebra, dce, written where the program calls them. The reading is the one above, byte for byte."
+case = "../../../cases/opt/camel_optimize/stages.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "subject\n\n\n:op/mul_l\n"
+
+[[tests]]
+name = "camel_optimize.pass_word"
+desc = "`camel prog.cml opt::optimize` is a pass word: it is accepted, it runs, and the pipeline hands on the program it ran over -- the entry function's graph is what the reading shows, and the function the pass was applied to is not `subject`."
+case = "../../../cases/opt/camel_optimize/word.cml"
+args = ["${case}", "opt::optimize", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "subject\n\n\n:op/mul_l\n\n:op/mul_l\n:op/add_l\n"

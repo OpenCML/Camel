@@ -42,13 +42,13 @@ if sh "$top/scripts/hooks/pre-push" --is-project-remote "${2:-}" </dev/null; the
         # `set -e` is what these hooks run under, so the status of the range is read where it is
         # produced: an assignment that fails would end the push with no line saying why.
         if range=$(sh "$top/scripts/hooks/pre-push" --judge-range "$local_sha" "${remote_sha:-}"); then
-            node "$top/scripts/check-process-traces.mjs" --root "$top" --range "$range" || status=1
+            node "$top/scripts/check-process-traces.mjs" --root "$top" --range "$range" 1>&2 || status=1
             continue
         else
             judged=$?
         fi
         if [ "$judged" -eq 1 ]; then
-            echo "process-traces: $local_ref adds no commit no remote holds; nothing judged"
+            echo "process-traces: $local_ref adds no commit no remote holds; nothing judged" >&2
             continue
         fi
         echo "process-traces: $local_ref refused: its commits could not be read" >&2

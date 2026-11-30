@@ -266,8 +266,7 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
         const gc_node_ref_t ref = plan.topo[li];
         // A repetition is asked by the face: its kind, its form, the regions it owns and the ports
         // it reads are the view's answers (graph_view.h). Two kinds are repetitions this chain
-        // runs -- a LOOP, which carries state, and an EACH, which has none
-        // (the each-node cut, step 2).
+        // runs -- a LOOP, which carries state, and an EACH, which has none.
         const ViewKind kind = view.kindOf(ref);
         const bool each     = kind == ViewKind::Each;
         if (kind != ViewKind::Loop && !each) {
@@ -2175,17 +2174,22 @@ std::string ExecPlan::operatorUriFor(gc_node_ref_t ref) const {
         // give: answering an empty one, or reading a payload that is not there, would run
         // something nobody wrote. It is a fault of whatever built the graph, said with the graph
         // and the node so that it can be found.
-        throw std::runtime_error(std::format(
-            "execution plan: node {} of graph '{}' is asked for the operator it names, and it is {}",
-            ref,
-            graph != nullptr ? graph->name() : std::string("?"),
-            face == nullptr ? std::string("not a node of the graph")
-            : face->kind != GCNodeKind::Oper
-                ? std::format("a node of kind {}, not an operator", static_cast<int>(face->kind))
-                : unnamed ? std::format("an operator node that names no operator (operator id {})", graph->nodeBodyAs<GCOperBody>(ref)->oper)
+        throw std::runtime_error(
+            std::format(
+                "execution plan: node {} of graph '{}' is asked for the operator it names, and it "
+                "is {}",
+                ref,
+                graph != nullptr ? graph->name() : std::string("?"),
+                face == nullptr                  ? std::string("not a node of the graph")
+                : face->kind != GCNodeKind::Oper ? std::format(
+                                                       "a node of kind {}, not an operator",
+                                                       static_cast<int>(face->kind))
+                : unnamed                        ? std::format(
+                                                       "an operator node that names no operator (operator id {})",
+                                                       graph->nodeBodyAs<GCOperBody>(ref)->oper)
                           : std::string("an operator node with no payload")));
     }
-    const auto *body = graph->nodeBodyAs<GCOperBody>(ref);
+    const auto *body                = graph->nodeBodyAs<GCOperBody>(ref);
     const std::string_view declared = body->uri();
     const auto &table               = camel::core::OperatorTable::instance();
     const StorageReuse decided      = storageReuseOf(ref);
@@ -2378,6 +2382,7 @@ constexpr std::string_view kExecPlanKey = "std.execPlan";
                     "' has values with several writings: it has no execution plan "
                     "until they are extracted.");
             }
+            const camel::profile::PhaseScope timed("exec:plan");
             std::unique_ptr<ExecPlan> built = buildExecPlan(*frozen);
             return std::shared_ptr<const void>(std::move(built));
         },
