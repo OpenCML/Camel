@@ -1958,6 +1958,14 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             },
         },
         {
+            SemanticDiag::EditBlockTypeNotAFunction,
+            {
+                "EditBlockTypeNotAFunction",
+                "An edit block yields a function (the new type of the function it edits); this position expects {0}.",
+                "An edit block hands on the function its commit commits -- the new type of the function it edits -- so the place the block stands in has to expect a function type. A place that expects a value cannot hold that function: the commit would answer for a type the block does not yield, and the block's value would be read as a type nobody gave it. Write the block where a function type is expected, or declare the place with the type the block yields.",
+            },
+        },
+        {
             SemanticDiag::VarArgumentSameRoot,
             {
                 "VarArgumentSameRoot",

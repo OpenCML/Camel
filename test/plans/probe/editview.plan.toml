@@ -354,3 +354,19 @@ known_fail_note = "The same gap as the entry above, in the shape the pass librar
 known_fail_ends_when = { prints = "published" }
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
+
+[[tests]]
+name = "editview.block_type_not_a_function"
+desc = "The position expects a value (`int!`) and an edit block yields a function -- the new type of the function it edits (design `graph-editing` 2) -- so the block is refused where the position's type is compared with what the block yields: at compile time, not at run time. Nothing runs (stdout is empty: the body's print, the commit of `inc` and the prints after the block are all unreached), nothing is committed, and the report names the expected type and the block's own place."
+kind = "negative"
+case = "../../cases/probe/editview/block_type_not_a_function.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+expect_exit = 1
+expect_stdout_exact = ""
+expect_output_not_contains = ["BODY RAN", "AFTER THE BLOCK"]
+expect_output_contains = ["An edit block yields a function (the new type of the function it edits); this position expects int.", "block_type_not_a_function.cml:7:12"]
+expect_diagnostic_name = "SemanticDiag::EditBlockTypeNotAFunction"
+expect_diagnostic_file = "block_type_not_a_function.cml"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000

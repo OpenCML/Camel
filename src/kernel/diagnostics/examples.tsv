@@ -8,6 +8,7 @@ LexicalDiag::UnclosedStringLiteral	test/cases/compile/precedence/unterminated_st
 LexicalDiag::UnterminatedComment	test/cases/parse/syntax/unterminated_comment.cml
 RuntimeDiag::ConstantExpressionFaults	test/cases/opt/generic/fold_constant_fault.cml
 RuntimeDiag::ConversionOutOfRange	test/cases/consistency/faults/float_to_int_range.cml
+RuntimeDiag::DeclaredSignatureMismatch	test/cases/probe/editview/declared_signature_mismatch.cml
 RuntimeDiag::DefunctionalizationIncomplete	test/cases/opt/defun/native_map.cml
 RuntimeDiag::DeviceNotSelected	test/cases/modules/tiles/gpu_scope_benchmark.cml
 RuntimeDiag::DeviceUnavailable	test/cases/modules/tiles/gpu_fallback.cml
@@ -93,6 +94,7 @@ SemanticDiag::DuplicateEnumVariant	test/cases/compile/enum/err_duplicate_variant
 SemanticDiag::DuplicateParameter	test/cases/compile/generics/err_tf_dup.cml
 SemanticDiag::DuplicateRuleForOperator	test/cases/compile/rulesets/rulesets.err_duplicate_head.cml
 SemanticDiag::DynamicCastForbidden	test/cases/compile/collections/err_value_type.cml
+SemanticDiag::EditBlockTypeNotAFunction	test/cases/probe/editview/block_type_not_a_function.cml
 SemanticDiag::EffectInRuleCondition	test/cases/modules/rules/condition_rewrite.cml
 SemanticDiag::ElementTypeMismatch	test/cases/compile/literals/context_struct_field_variable.cml
 SemanticDiag::EmptyArrayWithoutType	test/cases/consistency/entering/err_empty_array_untyped.cml

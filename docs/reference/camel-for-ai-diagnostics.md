@@ -58,7 +58,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 
 | `ComparisonAcrossLines` | This '>' is read as a comparison with the next line, which starts with {0}: two statements may have been joined into one. |
 
-**Semantic — errors** (`SemanticDiag`) — 245
+**Semantic — errors** (`SemanticDiag`) — 246
 
 | `Redeclaration` | Redeclaration of reference: '{0}'. |
 | `ModuleNotFound` | Module '{0}' not found. {1} |
@@ -303,6 +303,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `IndexAxisOutOfRange` | The axis {0} is out of range for a value of rank {1}. |
 | `LoweringNotImplemented` | --lowering ssa does not handle {0} yet: {1}. |
 | `BlockBodyExitSkipsTheCommit` | 块走到尾才结束；不想改就不写编辑 |
+| `EditBlockTypeNotAFunction` | An edit block yields a function (the new type of the function it edits); this position expects {0}. |
 | `VarArgumentSameRoot` | This call writes back into '{0}' twice. |
 | `PassDeclarationStatesResources` | The pass '{0}' states '{1}', so it cannot be taken as a value. |
 

@@ -301,9 +301,26 @@ node_ptr_t Builder::visitBlockHeaded(const AST::node_ptr_t &ast, Type *expected)
         // changes nothing here: the operator is named by id.
         std::vector<Type *> declaredTypeArgs;
         if (expected != nullptr) {
-            if (Type *payload = determinedByPosition(expected);
-                payload != nullptr && tt::as_ptr<FunctionType>(payload) != nullptr) {
+            Type *payload = determinedByPosition(expected);
+            // Whether the payload is a function type is asked of the type, not of a cast: `as_ptr`
+            // is a static cast (kernel/utils/type.h), so on a release build it answers with a
+            // pointer for every type and the test would be true for an `int`. The commit's second
+            // type argument is the function the block yields, and handing it anything else is how a
+            // block's value came to be read as an integer that was never written.
+            if (payload != nullptr &&
+                (tt::is_instance_of<FunctionType>(payload) || containsTypeVar(payload))) {
                 declaredTypeArgs.push_back(payload);
+            } else if (isEdit && payload != nullptr) {
+                // An edit block yields a function: the new type of the function it edits (design
+                // `graph-editing` 2, and the block's value is `G!`, `G` being that new type). A
+                // position that expects anything else cannot hold that value, and the commit
+                // cannot answer for a type nobody asked for: the block is refused here, where the
+                // outside's expectation is compared with what the block yields -- at compile time,
+                // so nothing runs and nothing is committed. The report names the type the position
+                // expected and the block's own place, and says what the position would have to be.
+                diags_->of(SemanticDiag::EditBlockTypeNotAFunction)
+                    .at(ast->loadAs<AST::BlockHeadLoad>()->tokenRange())
+                    .commit(payload->toString());
             }
         }
         node_ptr_t commit = tree_->makeLink(2);
