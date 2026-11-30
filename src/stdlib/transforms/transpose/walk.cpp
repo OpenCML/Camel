@@ -442,7 +442,7 @@ bool buildTransposeMember(
                 // value rides in the residual, so the member does not capture it. Handing it a port
                 // here made the transposed member one parameter longer than the operator promised
                 // (`ports=2 promised=1`), and the call site had nothing to fill that port with.
-                if (camel::core::isTypedZeroSlot(portType)) {
+                if (participates.empty() && camel::core::isTypedZeroSlot(portType)) {
                     continue;
                 }
                 const gc_node_ref_t port =
@@ -5018,8 +5018,12 @@ bool buildTransposeMember(
                     // all. The two are told apart by the type (`isUnitType`), the same query the
                     // signature answered with.
                     Type *const parameterType = function->funcType()->normTypeAt(at);
+                    // Only where the signature wrote the place as an answer member: a call site that
+                    // names the places it answers for (`participates`) passes a discrete value as an
+                    // ordinary argument, and owns no member for it.
                     if (const std::string zeroOperator =
-                            camel::core::discreteZeroOperatorOf(parameterType);
+                            participates.empty() ? camel::core::discreteZeroOperatorOf(parameterType)
+                                                 : std::string{};
                         !zeroOperator.empty()) {
                         // A discrete array: the zero is the operator's, of the value's shape. The
                         // shape is the parameter's forward value, which the cut carried for it
@@ -5045,7 +5049,8 @@ bool buildTransposeMember(
                         continue;
                     }
                     if (const std::optional<slot_t> discrete =
-                            camel::core::discreteZeroSlot(parameterType)) {
+                            participates.empty() ? camel::core::discreteZeroSlot(parameterType)
+                                                 : std::nullopt) {
                         // The tangent space exists and the answer says so: the member is the
                         // parameter's own type, at its zero. No cotangent lands in it -- "a space
                         // with no reader is still a space" -- and nothing is passed for it, so it

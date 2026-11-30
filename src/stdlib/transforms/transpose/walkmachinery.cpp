@@ -18,6 +18,7 @@
  */
 
 #include "transpose/walk.h"
+#include "camel/core/derivative.h"
 #include "camel/runtime/region_roots.h"
 
 #include "law_readings.h"
@@ -420,7 +421,16 @@ bool holdsACotangent(const WalkContext &ctx, gc_node_ref_t ref) {
         return true;
     }
     const Type *type = node->dataType();
-    return type == nullptr || camel::core::tangentSpaceOf(type).hasSpace();
+    if (type == nullptr) {
+        return true;
+    }
+    // A discrete array (an integer list such as the extents a stated operator carries) has a typed
+    // zero for its place in an answer, and no cotangent flows into a value computed of one: a law is
+    // never asked to answer it.
+    if (!camel::core::discreteZeroOperatorOf(type).empty()) {
+        return false;
+    }
+    return camel::core::tangentSpaceOf(type).hasSpace();
 }
 
 void noteZeroContribution(WalkContext &ctx, gc_node_ref_t target, gc_node_ref_t from) {
