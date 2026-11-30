@@ -1027,14 +1027,53 @@ const staleFromTip = git(readMaker, ['rev-parse', 'origin/integration']);
 const sameG = sameLane('lane/same-g', staleFromTip);
 sameRecord(sameG);
 git(readMaker, ['checkout', '--quiet', '-B', 'integration', 'origin/integration']);
-write(readMaker, 'docs/moved.md', 'a page integration gained after the lane was cut\n');
-commit(readMaker, 'integration gains a page');
+write(readMaker, 'src/moved.cpp', 'int moved() { return 1; }\n');
+commit(readMaker, 'integration gains a source file');
 git(readMaker, ['push', '--quiet', 'origin', 'integration']);
 const staleRun = runSame('lane/same-g', sameG);
 check(
     'a lane whose merge does not have its own tip\'s tree is built and read, and its record is not used',
     staleRun.status === 0 && staleRun.builds === 1 && staleRun.read && staleRun.out.includes('is not the lane tip\'s') && !staleRun.out.includes('the lane\'s own, on the same tree'),
     staleRun.out,
+);
+
+// Integration moved after the lane was read: the merge tree differs from the lane's by what arrived.
+// Pages and records that no build, case or tool reads leave the reading standing; anything they do
+// read does not.
+function movedAfter(file, text) {
+    git(readMaker, ['fetch', '--quiet', 'origin', 'integration']);
+    git(readMaker, ['checkout', '--quiet', '-B', 'integration', 'origin/integration']);
+    write(readMaker, file, text);
+    commit(readMaker, `integration gains ${file}`);
+    git(readMaker, ['push', '--quiet', 'origin', 'integration']);
+}
+const pageLane = sameLane('lane/same-page');
+sameRecord(pageLane);
+movedAfter('internal/note.md', 'a record that landed after the lane was read\n');
+const pageRun = runSame('lane/same-page', pageLane);
+check(
+    'a merge that differs from the lane\'s tree only in internal records uses the lane\'s reading, says so, and is pushed',
+    pageRun.status === 0 && pageRun.builds === 0 && !pageRun.read && pageRun.tip && remoteTip() === pageRun.tip &&
+        pageRun.out.includes(`the lane's own, tree ${git(readSeat, ['rev-parse', `${pageLane}^{tree}`])}; the merge adds only pages and records`),
+    pageRun.out,
+);
+const srcLane = sameLane('lane/same-src');
+sameRecord(srcLane);
+movedAfter('src/arrived.cpp', 'int arrived() { return 2; }\n');
+const srcRun = runSame('lane/same-src', srcLane);
+check(
+    'a merge that differs from the lane\'s tree in a source file is built and read as usual',
+    srcRun.status === 0 && srcRun.builds === 1 && srcRun.read && srcRun.out.includes('the difference reaches the build (src/arrived.cpp)'),
+    srcRun.out,
+);
+const toolLane = sameLane('lane/same-tool');
+sameRecord(toolLane);
+movedAfter('scripts/arrived-tool.mjs', 'export {}\n');
+const toolRun = runSame('lane/same-tool', toolLane);
+check(
+    'a merge that differs from the lane\'s tree in a script is built and read as usual',
+    toolRun.status === 0 && toolRun.builds === 1 && toolRun.read && toolRun.out.includes('the difference reaches the cases or the tools (scripts/arrived-tool.mjs)'),
+    toolRun.out,
 );
 
 // A red in the lane's own reading that the newest promotion does not list stops the merge as a read of its own would.

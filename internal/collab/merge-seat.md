@@ -325,7 +325,7 @@ pre-push: integration was merged into the seat instead of the lanes into integra
 不推送、退出码 5，不自己找肇事车道，由合并位判。没有新红就在 `<git 公共目录>/camel-read/<sha>` 写读数记录
 （`plans=`、`reds=`、`baseline=`、`new=0`）。推送钩子沿第一父往回走，改了构建输入的区间必须先碰到 `new=0` 的读数记录
 才能推；只改文档的区间不要求。**车道自己的读数一般不能代替这一步**——它是在车道分支上量的，不是在合并后的尖端上量的。
-**唯一的例外是同一棵树**：整车只有一条车道、车道已换底到 integration 尖、合出来的树与车道尖的树逐字节相同，
+**唯一的例外是同一棵树**：整车只有一条车道、车道已换底到 integration 尖、合出来的树与车道尖的树逐字节相同，或只差在没有构建、用例、工具会读的路径上（页面、`internal/` 记录、生成物；与推送时"只来了页面和记录就不重读"同一个判定 `arrivalClass`，车道读完后别人合进来的纪要就属于这一种），
 并且车道在那棵树上跑完计划时留下了 `camel-read/<车道尖 sha>.lane`（运行器在干净检出上收尾时写；构建机上跑的由
 `node scripts/own-reading.mjs <取回的 summary.json>` 在本机补写），记录里的层是 fast、整份计划（不是 `--changed` 的案例清单；车道交回前跑 `node scripts/test.js --as-merge`，它与合并位共用 `scripts/lib/merge-selection.mjs` 选计划与后端）、
 开跑时检出干净（`dirty=0`）、计划与后端覆盖合并要读的范围，且车道尖有构建记录——这时 `merge-batch` 不构建、不读，红名单照常与最新晋级的红表逐名比，
