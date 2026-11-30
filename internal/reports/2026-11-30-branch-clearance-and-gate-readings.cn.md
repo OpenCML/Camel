@@ -50,3 +50,22 @@ PASS no environment switch outside the ledger: 7 CAMEL_ reading(s) accounted for
 ## 5. 文档批的落地尖重算
 
 `d4b3458189` 改了 `nested.plan.toml` ⇒ `coverage-table --check` 在落地尖**过期**（`inputs` 变）。按“检查 → 重生成 → 再检查”：`2154 row(s), 9234 file(s), 7486 case(s)`，`--check` 变 `identical sha256:74d4e4f2d0cd…`。两次被 pre-push 拒也照章解：单亲提交不行（`every arrival is a merge`）⇒ 把重算提交放回文档枝再 `merge --no-ff`；缺尾注 ⇒ 补 `Lane-Reading: docs-only`。**没有 `--no-verify`、没有强推。**
+
+## 6. 11:30 补记：晋级之后的落地与队列
+
+尖走到 `94b94ae405`（`develop` 停在 `d4b3458189`，即 11:20 那次晋级 95 的尖）。11:20–11:35 落进 integration 的：
+
+| 落地 | 形状 | 读数 |
+|---|---|---|
+| `c78a1027ab` | records-only 合并（`record/promotion-95-…`） | `Lane-Reading: docs-only` |
+| `8482188bf6` | `fsh-dev` + `fix/env-switch-ledger` | `merged 2 / skipped 0 / pushed true / MB_EXIT=0 / newReds 0`；`18 case(s) read, 0 red`；`no_env_switches` `[PASS] … 181.41 ms` |
+| `3821f71c8e`、`9ae28011a4` | 生成物重算（后者是合并，不是直推） | — |
+| 四次 docs-only 合并 | 分支清账页 / backlog 11:30 批 / 两张收口卡 | `coverage-table --check` 与 `reports-index --check` 每次重算后为 0；`doc-links` 1694 篇全绿 |
+
+**“到达分档”第一次真被触发**：`re-merging over 5 commit(s) that touch no build input (6 file(s)), pushing without reading again`。此前几十次都是“一次推成、重合 0 次”，这次有真读数。
+
+**`fsh-dev@0e927aede5` 是空操作**：`merge-batch` 原文 `the merge changes nothing: its content is already in the tip`——它不是尖的祖先（merge commit），但**两个父都已在尖**（`48be80b526`、`d4b3458189`）⇒ 合它不产生内容。**空操作要读成空操作，不是失败。**
+
+**队列（11:35）**：批 C `lane/nullable-not-implicit@289005754f` + `fix/assert-guard@c6f977f70b`（两条 `merge-tree` 都 clean）→ `lane/oper-selection@fd5d1e9629`（换底完、`3693/3686/2/4/known 1`，红仅 `transpose_loop_escape` 两条）→ `lane/struct-keyed-access@91d588697f`。**`lane/c2-pass-call` 排在“3b 完”之后**（`cap-probe` 正一笔一交）。
+
+**在装的两条大车**：`dm/autodiff-a7-next@46b52a2285`（2 号位，宿主 load 90+ 下慢，树尖在推进 `63fd05edac → 20ff593b77`，未卡）；C2 第 4 步的 3b（钩子形从 `PassFactory` 改成 `PassDescriptor` 查询，因为 `PassFactory` 只收 `ctx` 而 `ReferenceCamelPass` 必须有 `params`+`args`；`declareReads` 正被搬进 `detail/camel_pass_tools.h` 做 `inline`，为“回调能指过去”铺路）。
