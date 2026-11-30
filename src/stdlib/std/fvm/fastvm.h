@@ -316,11 +316,13 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     const camel::runtime::Program *hostProgram_ = nullptr;
 
     void populateDirectCallFrame(
-        ctx::Frame *callerFrame, ctx::Frame *calleeFrame, data_arr_t srcArgs, data_arr_t dstSlots);
+        ctx::Frame *callerFrame, ctx::Frame *calleeFrame, data_arr_t srcArgs, data_arr_t dstSlots,
+        data_arr_t argTypes);
     void
     captureCallArgValues(ctx::Frame *callerFrame, data_arr_t srcArgs, std::vector<slot_t> &out);
     void populateDirectCallFrameFromValues(
-        ctx::Frame *calleeFrame, data_arr_t dstSlots, std::span<const slot_t> argValues);
+        ctx::Frame *calleeFrame, data_arr_t dstSlots, data_arr_t argTypes,
+        std::span<const slot_t> argValues);
     void populateMarkedCallFrame(
         ctx::Frame *calleeFrame, Function *func, std::span<const slot_t> normArgs,
         std::span<const slot_t> withArgs = {});

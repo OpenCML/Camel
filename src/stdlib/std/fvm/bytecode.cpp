@@ -191,16 +191,33 @@ std::string BytecodeExtra::toString(OpCode opcode) const {
 Bytecode *appendBytecode(
     bytecode_vec_t &vec, OpCode opcode, data_idx_t result, const std::vector<data_idx_t> &fastops,
     const std::vector<data_idx_t> &normOperands, const std::vector<data_idx_t> &withOperands,
-    bool hasExtra, const BytecodeExtra &extra, size_t extraWords) {
+    bool hasExtra, const BytecodeExtra &extra, size_t extraWords,
+    const std::vector<camel::core::type::TypeCode> &argTypes) {
 
     data_idx_t normCnt = as_index(normOperands.size());
     data_idx_t withCnt = as_index(withOperands.size());
+
+    if (!argTypes.empty() && !fastops.empty()) {
+        throw std::runtime_error(
+            "FastVM: argument types belong to the operand block, which a fastop instruction has "
+            "none of.");
+    }
+    if (!argTypes.empty() && argTypes.size() != withOperands.size()) {
+        throw std::runtime_error(
+            std::format(
+                "FastVM: {} argument type(s) for {} destination slot(s): a destination's type is "
+                "one per slot.",
+                argTypes.size(),
+                withOperands.size()));
+    }
 
     size_t operandCount = static_cast<size_t>(normCnt) + static_cast<size_t>(withCnt);
 
     size_t operandUnits = 0;
     if (fastops.empty()) {
-        size_t operandBytes       = operandCount * sizeof(data_idx_t);
+        // The slots come first, then the type of each of them (one word each: a TypeCode is 32
+        // bits, the width of an operand word), and the block is padded to a whole unit.
+        size_t operandBytes       = (operandCount + argTypes.size()) * sizeof(data_idx_t);
         size_t paddedOperandBytes = roundUp16(operandBytes);
         operandUnits              = paddedOperandBytes / sizeof(Bytecode);
     }
@@ -241,6 +258,11 @@ Bytecode *appendBytecode(
         }
         for (data_idx_t idx : withOperands) {
             *ops++ = idx;
+        }
+        // The declaration of each destination slot, in the same order (BytecodeHeader::
+        // directCallArgTypes reads them from right here).
+        for (const camel::core::type::TypeCode code : argTypes) {
+            *ops++ = static_cast<data_idx_t>(code);
         }
     }
 
