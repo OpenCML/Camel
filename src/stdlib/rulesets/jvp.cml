@@ -1171,9 +1171,23 @@ func index_into::<T>(x: T[...], i: int) => T {
 /// same thing, which is the point: the primal reads an element, the tangent reads an element of the
 /// tangent *and* carries the fact the reverse reading needs.
 /// @example index_into([0.5, 0.25], 1)    // the tangent of `xs[1]` when `dxs` is `[0.5, 0.25]`
-export rule jvp_idx_arr::<T>(xs: T[...], i: int) when is_float::<T>() { index_into(xs, i) => func (dxs: T[...]) {
-    pick_at(reshape_stated(dxs, [-1], shape(xs)), i, numel(xs))
+export rule jvp_idx_arr::<T>(xs: T[...], i: int) { index_into(xs, i) => func (dxs: T[...]) {
+    linear_read(dxs, i, xs)
 } }
+
+/// The linear read of one element, at the element type: a number is read from the tangent flattened to
+/// one dimension with its extents stated (above), and an element that is not a number -- a record, whose
+/// array is a plain array of rank one -- is read at its position with the length the array has stated.
+/// Written as a function so that the one rule above serves both, and transposed through its body.
+func linear_read::<T>(dxs: T[...], i: int, xs: T[...]) => T {
+    return match type T {
+        case float => pick_at(reshape_stated(dxs, [-1], shape(xs)), i, numel(xs))
+        case f32 => pick_at(reshape_stated(dxs, [-1], shape(xs)), i, numel(xs))
+        case f16 => pick_at(reshape_stated(dxs, [-1], shape(xs)), i, numel(xs))
+        case bf16 => pick_at(reshape_stated(dxs, [-1], shape(xs)), i, numel(xs))
+        case _ => pick_at(dxs, i, len(xs))
+    }
+}
 
 // ---- the forward rule of `:op/idx_arr` at three operands, the read along a named dimension ----
 //

@@ -569,7 +569,7 @@ e065061c9e91b782 ok src/stdlib/statistics.cml
 cd5a52e447446cec ok src/stdlib/std.cml
 1e853ee4b632ef01 ok src/stdlib/str.cml
 46747b8669c63121 ok src/stdlib/stream.cml
-ea140b8f23c06f1c ok src/stdlib/tensor.cml
+8f634eca9726e792 ok src/stdlib/tensor.cml
 8f1757aa8f0cbb76 ok src/stdlib/tensor_definitions.cml
 0163a9746312978e ok src/stdlib/test_support.cml
 a3ac49ac09dcaed1 ok src/stdlib/this.cml
@@ -583,10 +583,10 @@ a899628c2b59c0de ok src/stdlib/vjp.cml
 6ae5ad8be3ee4eec ok src/stdlib/ckpt/signatures/ckpt.cml
 cf0a8be6c6447d08 no src/stdlib/nn/signatures/nn.cml
 b9b23c3234979dee ok src/stdlib/rulesets/int8.cml
-ffa4172ebd1eb6b7 ok src/stdlib/rulesets/jvp.cml
+cee8342ee513b46f ok src/stdlib/rulesets/jvp.cml
 8375a530eff268c4 ok src/stdlib/rulesets/probe_batch.cml
 7a11798394cc6e2c ok src/stdlib/rulesets/probe_missing.cml
-b0e0bd7b46658905 ok src/stdlib/rulesets/transpose.cml
+9a0406315439055e ok src/stdlib/rulesets/transpose.cml
 aa0941df5af401ba ok src/stdlib/rulesets/vmap.cml
 0c368faaef090af5 no src/stdlib/tensor/signatures/tensor.cml
 aa2ab77afb6218d5 ok src/stdlib/tiles/signatures/tiles.cml
@@ -3229,7 +3229,7 @@ f563c4db2d3f69c8 ok test/cases/modules/autodiff/library_mixed_parameter.cml
 3a1896e7783f45ce ok test/cases/modules/autodiff/library_nested_model.cml
 2d1bea9cb5cc8d79 ok test/cases/modules/autodiff/library_pool_both_legs.cml
 e0ce8823587834ae ok test/cases/modules/autodiff/library_record_array.cml
-a258fe7b6f3dd1ac ok test/cases/modules/autodiff/library_refuses_loop_collect.cml
+4c78e6ad2336fe31 ok test/cases/modules/autodiff/library_refuses_loop_collect.cml
 110fcaef7f604a8a ok test/cases/modules/autodiff/library_refuses_nested_grad.cml
 560ca7191fb6fb2b ok test/cases/modules/autodiff/library_refuses_variable_read.cml
 557d366e931362d1 ok test/cases/modules/autodiff/library_refuses_write_in_loop.cml
