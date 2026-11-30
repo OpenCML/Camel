@@ -5,12 +5,14 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：374 页（`<日期>-<主题>.cn.md`）
+## 索引：378 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
 | 2026-11-30 | [`2026-11-30-0400-report.cn`](2026-11-30-0400-report.cn.md) — 04:00 报点（11-30） |
 | 2026-11-30 | [`2026-11-30-0600-report.cn`](2026-11-30-0600-report.cn.md) — 06:00 报点：截至 `develop 887ea7f867` |
+| 2026-11-30 | [`2026-11-30-08h-report.cn`](2026-11-30-08h-report.cn.md) — 今夜合车台账（2026-11-30 08:00 报点用） |
+| 2026-11-30 | [`2026-11-30-an-added-parameter-changes-a-type-and-nothing-reselects-its-overload.cn`](2026-11-30-an-added-parameter-changes-a-type-and-nothing-reselects-its-overload.cn.md) — `add_param` 加的那个参数跑起来了，记录里却还是加之前那条重载 |
 | 2026-11-30 | [`2026-11-30-ast-record-gate-base.cn`](2026-11-30-ast-record-gate-base.cn.md) — 新用例咬得住真改动，闸上却没人给它基：`--changed` 两读 |
 | 2026-11-30 | [`2026-11-30-bench-timed.cn`](2026-11-30-bench-timed.cn.md) — 基准的跨度改由 `time::timed` 计：可比的是非数字部分 |
 | 2026-11-30 | [`2026-11-30-block-effect-not-in-the-block-type.cn`](2026-11-30-block-effect-not-in-the-block-type.cn.md) — 2026-11-30 块的值类型不带效果位：`sec2_log` 的真因（`D-1130-049` 的 ①） |
@@ -21,6 +23,7 @@
 | 2026-11-30 | [`2026-11-30-daily-all-887ea7f867.cn`](2026-11-30-daily-all-887ea7f867.cn.md) — 全层读数（11-30 第二份，尖 `887ea7f867`） |
 | 2026-11-30 | [`2026-11-30-e3-the-opt-corpus-two-units.cn`](2026-11-30-e3-the-opt-corpus-two-units.cn.md) — E3 逐函数一致比例（`test/cases/opt` 全量）：两套单位、六个根因桶，和一个做不完的差（2026-11-30） |
 | 2026-11-30 | [`2026-11-30-exit-a-graph-that-yields-nothing.cn`](2026-11-30-exit-a-graph-that-yields-nothing.cn.md) — `exit` 收成 `Node`：void 图是有出口节点的，要按声明判 |
+| 2026-11-30 | [`2026-11-30-export-exit-code.cn`](2026-11-30-export-exit-code.cn.md) — 导出的退出码与产物：三类读数的分界 |
 | 2026-11-30 | [`2026-11-30-fannkuch-does-not-finish.cn`](2026-11-30-fannkuch-does-not-finish.cn.md) — fannkuch 不结束：默认路径给错行为（现象与机制名） |
 | 2026-11-30 | [`2026-11-30-feat-blind-spots-first-reading.cn`](2026-11-30-feat-blind-spots-first-reading.cn.md) — feat/ 的两个最大盲区：第一次读数 |
 | 2026-11-30 | [`2026-11-30-four-behaviour-reds-at-887ea7f867.cn`](2026-11-30-four-behaviour-reds-at-887ea7f867.cn.md) — 2026-11-30 四条行为红在 `887ea7f867` 上的重测：三条还在、一条已随 a7 消失 |
@@ -37,6 +40,7 @@
 | 2026-11-30 | [`2026-11-30-runner-freeze.cn`](2026-11-30-runner-freeze.cn.md) — 测试运行器"冻结"诊断（2026-11-30） |
 | 2026-11-30 | [`2026-11-30-six-o-clock-account.cn`](2026-11-30-six-o-clock-account.cn.md) — 06:00 的账（11-30） |
 | 2026-11-30 | [`2026-11-30-startup-profile.cn`](2026-11-30-startup-profile.cn.md) — Camel 编译器启动耗时剖析（2026-11-29 测，develop 顶 ea778b18ec 的 Release 构建） |
+| 2026-11-30 | [`2026-11-30-std-run-in-the-paper.cn`](2026-11-30-std-run-in-the-paper.cn.md) — CC 稿这一格：`std::run` |
 | 2026-11-30 | [`2026-11-30-test-audit.cn`](2026-11-30-test-audit.cn.md) — 测试审计：快层 9,920 条怎么瘦 |
 | 2026-11-30 | [`2026-11-30-test-load.cn`](2026-11-30-test-load.cn.md) — 合并读数减负：慢例清单与合并批前后对比 |
 | 2026-11-29 | [`2026-11-29-a-finished-work-overtaken-by-a-ruling.cn`](2026-11-29-a-finished-work-overtaken-by-a-ruling.cn.md) — 一件做完了却没交回的活：在落后 149 笔之后，它的前提被尖端的一条书面判词推翻了 |

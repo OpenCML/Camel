@@ -932,3 +932,65 @@ git checkout HEAD -- <那一个文件>          # 恢复，git status --porcelai
 > ①照计划条目补齐变量、②用 `LD_DEBUG=libs … | grep 'calling init'` 看**实际加载的库**，
 > **不看 `out/latest/bin/camel` 的 mtime**（它是启动器，几百字节）。同一个 `rc=1` 可能是"缺环境"、"库混用"、
 > 或真的是被测行为——三种要分开报。
+
+> **截断的输出不是读数。** 一条车道用 `git grep … | Select-Object -First 3` 看某个符号在不在，只看到前三个
+> 命中就断言"`camel::runtime::footprintOf` 在尖上不存在、这一笔编不过"，据此报了"重贴不上"；实际上它就在
+> `src/kernel/include/camel/runtime/resources.h:126/133`（同一棵树、同一个文件，只是排在第三行之后）。
+> ⇒ 判"存不存在"先取**计数**（`| Measure-Object`、`grep -c`），再看内容；用了任何 `-First`／`head`／`tail`
+> 的读数，必须写明"这是前 N 条，不是全部"，否则它只能当线索，不能当结论。这条与"`head` 没前进的树上的读数
+> 不是读数"同类：**都是量具的边界被当成了世界的边界**。
+
+> **`ASSERT` 在 `npm run build`（`NDEBUG`）里等于没写。** `src/kernel/include/camel/utils/assert.h:102-104`
+> 在 `#ifdef NDEBUG` 下把 `ASSERT` 展成 `((void)0)` ⇒ 凡是"`ASSERT(id 合法)` 之后解引用/写表"的地方，
+> 发布版里就是**裸空指针/越界写**。一处实测：`GraphDraft::setRegionPorts` 里对**已提交图的 port** 调
+> `setNodeRegion`，`node(port)==nullptr`，Release 里没有 `ASSERT` 拦，直接 `SIGSEGV`（`RC=139`）。
+> ⇒ ①"检查存在"不等于"检查会跑"——报任何"有检查拦着"之前，先问它在 `NDEBUG` 下活不活；
+> ② 要拦的是**调用方错误**时，用 `if` / `GUARD(...)` 具名诊断，不靠 `ASSERT`；
+> ③ 同一条代码在 Debug 绿、Release 崩，是这一类缺陷的指纹，别把它记成"环境差异"。
+
+> **别把 `ASSERT` 的命运扣到 `GUARD` 头上：`GUARD` 在出货构建里是活的，`ASSERT` 才是 `((void)0)`。**
+> `utils/assert.h` 里 `GUARD` 定义在 `#ifdef NDEBUG` **之前**，注释写着"this check is alive in the build that ships"，
+> 失败时打印 `Camel Invariant Violation / Location / Function / Guarantee / Reading` 然后 **abort**。
+> ⇒ 两条推论，都是实测过的：① 一条"走到 `GUARD` 的负例"**不需要 Debug 构建**，Release 上就会 abort
+> （`RC=134` 直跑拿到过）；② 但它**仍然需要独立进程**——abort 会带走同进程里的其它用例，
+> 塞进一个共用 pass 的用例里就是 `killed by a signal: 3`、整片红。所以形状是"**独立 pass + 独立计划条目**"，
+> 不是"debug 层才跑得动"。2026-11-30 我按错误口径裁过一次，把一条本可在 Release 上验的负例推成"只能 debug 层"。
+
+> **abort 的用例要钉 `expect_signal`，不是"非 0 退出码"；`got exit 1` 不是"stderr 丢了"。** 2026-11-30 一条负例
+> 直跑拿到 `RC=134` + 具名原文，走 runner 却是 `expected exit 134, got exit 1`，于是被记成"abort 时 `stderr`
+> 缓冲丢了、原文取不到"。**这个解释是错的**（决策者纠正）：`std::cerr` 默认 `unitbuf`、`assert.cpp` 的失败路径
+> 就是直接写 `std::cerr` 再 `std::abort()`，缓冲不会丢。真相在两个地方：
+> ① **处理器**：`assert.cpp:41/78` 先问 `get_assert_handler()`，有处理器就**只调它再 abort**（原文由处理器决定写哪儿）——
+>    树里只有 `src/tools/debugger/main.cpp:99` 与 `src/tools/debugger/src/worker.cpp:199` 装它，普通 `camel` 没有；
+> ② **runner 的记账**：被信号带走的子进程没有退出码（`exitCode = null`），`run-tests.mjs` 为此准备了
+>    `expect_signal`（`expect_signal` 与 `expect_exit` 互斥，见 `run-tests.mjs:713-737`；报告行形如
+>    `got signal SIGABRT (rc=134, …)`，`:1711-1734`）。写 `expect_exit <数>` 去等一个信号死掉的进程，得到的就是
+>    `got exit …` 这种对不上的话。
+> ⇒ 负例这么写：`expect_signal = "SIGABRT"`（**不写** `expect_exit`）+ 若原文确实送达，再 `expect_stderr_contains` 钉一句。
+> **"取不到"要先分清三种：没送出 / 没人收 / 没人产生。** 第一种用直跑看 stderr；第二种去 runner 那边找它把 stderr 记到哪儿
+> （fetched artifacts）。**第三种最容易漏**：2026-11-30 一条负例的"abort 原文取不到"，真因是计划里 `case` 的路径多了一级
+> `../`（相对 `test/plans/debug/` 只需**两级** `../../`），文件根本没打开——`stderr` 里就一行 `Error: Cannot open file …`，
+> 而 `exit 1` + **两路输出皆空**正是它的指纹。把"我这条命令没看见"直接写成"它不存在"，就是量具的边界被当成了世界的边界。
+
+> **跳过不等于修好：写时复制下"不在草稿里"多半只是"还没拷进来"。** 修区域归属时先写成
+> `if (node(port) != nullptr) setNodeRegion(port, region);`——看着安全，实际上那个口日后被拷进草稿时
+> 会**带着旧区域（body）**，区域表与节点归属再次不一致，同一缺陷换个时间出现。⇒ 正确的形状是
+> **先把它实化进草稿**（写时复制模型里"源图有、草稿没有"是常态，草稿本来就该有"把它拿进来"的原语），
+> **再**写区域；只有"源图里根本没有"才是调用方错误，报**带图名的内部错**，不许静默 return
+> （静默返回会把 bug 变成"结果看起来像对的"）。
+
+> **读数之前先问三件事。** 2026-11-30 一夜，一条车道在同一个问题上错四次，四次都不是世界变了：
+> ① **读的是哪棵树、哪条 ref？** 它拿 `editview-commit2` 那棵跑在 `lane/find-race-lowering` 上的树当"集成尖"
+> 用了至少四次，于是"尖上没有 `roundConflictsWithItself`"这种错话说了两回（尖上有 7 处）。⇒ 每次 grep 前
+> `git rev-parse --abbrev-ref HEAD; git rev-parse HEAD; git rev-parse origin/integration`，**两个 sha 相等才算尖**。
+> ② **取的是全部，还是前 N 条？** `| Select-Object -First 3` 把第 4 条起的命中藏掉，于是"符号不存在、编不过"
+> 报了两回；先 `| Measure-Object` 取计数，任何 `-First`/`head`/`tail` 的读数都要写"这是前 N 条"。
+> ③ **判"缺什么"用的是函数名，还是外来词/注释？** 它用 `builder_resources.cpp` 里 `'Loop|collect'` 的
+> **注释命中**判断"没有降级"，而实际实现叫 `buildCollectedLoop`。⇒ 判存在/缺失只查**函数名与值名**。
+> 这三条是同一族：**量具的边界被当成了世界的边界**。第四条同类：**`ASSERT` 在 `NDEBUG` 下等于没写。**
+
+> **冲突两侧哪一侧更新，才是判据——不是"有没有冲突"。** 一条枝 `cherry-pick -n` 撞出四处冲突，
+> 全部是"新旧两代并存"：HEAD 侧 `buildCollectedLoop(..., reason)` 比该笔侧多一个 `reason` 参数、
+> 也多"条件丢轮只在保留的轮追加"那一支。⇒ 这时该笔**判丢弃**（尖上已是它的严格更新版）。
+> 判法：把冲突块**两侧都读一遍**，问"哪一侧多了什么、少了什么"；`AA`（两边都新增）先 `git grep` 查同名用例，
+> 存在就判"测试侧已提供"。**不要在两侧之间取并集**——并集就是把旧一代带回来。
