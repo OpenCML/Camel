@@ -986,6 +986,34 @@ Value lowerArrayIndex(const LowerContext &ctx) {
         {intAttr("axis", 0)});
 }
 
+/// `:tangent/zeros_arr(xs)`: the zero tangent of an array, an array of `xs`'s shape whose elements
+/// are the zero of its element type. The shape is a value the model states (`Shape`), so the zero
+/// array is `ConstantOfShape(Shape(xs))` -- the node `zeros` with a shape the input decides lowers
+/// to -- and not `Mul(xs, 0)`: a product reads every element of `xs` to write zeros back, while the
+/// zero of a tape is its shape alone, and a product node there means nothing but its own folding.
+LowerFn tangentZerosArrOp() {
+    return [](const LowerContext &ctx) {
+        const auto facts      = ctx.facts(0);
+        const TypeCode dtype  = facts.dtype.value_or(TypeCode::Float32);
+        const float zeroF[]   = {0.0F};
+        const double zeroD[]  = {0.0};
+        const int64_t zeroI[] = {0};
+        TensorValue scalar =
+            dtype == TypeCode::Float64
+                ? makeTensor("value", {1}, std::span<const double>(zeroD))
+                : dtype == TypeCode::Int64 || dtype == TypeCode::Int32
+                      ? makeTensor("value", {1}, std::span<const int64_t>(zeroI))
+                      : makeTensor("value", {1}, std::span<const float>(zeroF));
+        Value out = ctx.emit(
+            "ConstantOfShape",
+            {ctx.emitter().node("Shape", {ctx.input(0)})},
+            {Attribute::makeTensor("value", std::move(scalar))});
+        out.dtype = dtype;
+        out.shape = facts.shape;
+        return out;
+    };
+}
+
 /// sum(t) / mean(t) over all elements: a Camel float.
 LowerFn reduceAllOp(std::string opType) {
     return [opType = std::move(opType)](const LowerContext &ctx) {
@@ -1474,6 +1502,9 @@ LoweringRegistry::LoweringRegistry() {
     // with `ScatterND` and computes them with `Range`, opset 11 operators, whose columns are
     // broadcast with an `Unsqueeze` that takes its axes as an input (opset 13).
     add(":tangent/scatter_slice_arr", lowerScatterSliceArr, 13);
+    // The zero tangent of an array: the array's shape stated as a value, filled with zeros of its
+    // element type. It is what a reverse pass starts from before scattering a read's gradient back.
+    add(":tangent/zeros_arr", tangentZerosArrOp(), 9);
     addGradientLowerings(add);
     add("math:sqrt", scalarOp("Sqrt", 1));
 
