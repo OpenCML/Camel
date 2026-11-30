@@ -1105,8 +1105,8 @@ Value lowerTangentLastArr(const LowerContext &ctx) {
     // the cotangent's own element type. Both are written here rather than read from the call: the
     // `:tangent/*` operators state no inference in the tensor registry, so `ctx.result()` would
     // build a value with neither an element type nor a rank, and the operator that reads that value
-    // next asks `tensorOf` for its type with both facts empty -- whose `ASSERT` is compiled out of
-    // this build and then dereferences the empty one.
+    // next asks `tensorOf` for its type with both facts empty -- a refusal by name
+    // (`MissingElementType`), not a type this operator may hand out.
     return Value::symbolic(
         e.node("Squeeze", {kept, e.int64s(axis)}),
         facts.dtype,
