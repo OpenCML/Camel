@@ -548,3 +548,8 @@ node scripts/diagnostics-catalog.mjs --check --root <树>                    →
 | 红表 | 1 行 | **1 行，同一行**（`transposes/transpose_loop_escape.two_values_of_two_kinds.nvm`），`new_reds 0` |
 **结论**：快速层有 **991 条**条目声明多于一个后端（**3408 个副本**）⇒ **多读 2410 个副本、墙只多 3 秒、0 新红**。即"以前晋级没读的那些副本，读了是绿的"。这条同时说明：**任何"多后端结论"必须写明 `-Backends`**，否则"没跑"会被当成"绿"。
 **`pushedDevelop`**：`publish()` 在 push 成功后用 `ls-remote` 读回 develop 的 sha 写进 `job.json.pushedDevelop`（未发布则不写这个键，不写"最后一次尝试"）。负半已证（`start` 不带 `--publish` ⇒ 键不存在）；正半挂在**下一次真实晋级**上验（`reachesMachinery` 守卫禁止用改过的 `promote.mjs` 去量不含这笔的尖，**不绕**）。
+## 2026-12-01T03:52:00+08:00 `D-1201-055` ①：运行器把"没跑"折成"过"，要改成 skip
+
+**决策者原话**："计划声明了 backends 而运行时没跑，这是运行器把'没跑'折成'过'：派 tools 改运行器的报告——条目声明的后端里没被选中的，计入 `[SUMMARY]` 的 skip 并写明'后端未选'与个数，绝不并进 pass；`.lane` 里同样记出来。合并门默认仍只跑 fvm（成本），晋级照 `D-1201-052` 全后端。"
+**为什么**：今天两次把"没跑"当成"绿"（一条 `backends = ["nvm","fvm","jit","prl"]` 的条目在不带 `-Backends` 时只跑了 fvm）。**"没跑"必须显式出现在 skip 里，否则读者分不清"绿"与"没跑"。**
+**同批（`tools` 格次序）**：① `pushedDevelop` 已改、正半挂下次真晋级；② 红表选表保守（`newestRedTable()` 在记录枝未落地时读到旧表）；③ 本条 skip 口径。
