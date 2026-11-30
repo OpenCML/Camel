@@ -690,3 +690,9 @@ rebase 可以**没有冲突、没有未合并路径，产物树却是错的**：
 第一次按 31 拆枝时，把 `cfc3daa7d3 tests: one place that runs camel` **按路径**劈成两半：11 个用例脚本（调用方）留在散文枝，`camel_arg.py` 里的 `run_camel`/`failure_message`（被调方）进了元层枝 ⇒ 散文枝上立刻 6 条红，全是同一个 `ImportError: cannot import name 'run_camel' from 'camel_arg'`。
 
 **判法：一笔改动是不是"整体的"，看它有没有跨文件的调用关系/签名/常量共享——有就整笔跟着被调方那件事走，不按目录劈。** 劈错的读数很好认：**多条红共享同一个 `ImportError`/`NameError`**，且都指向同一个符号。
+
+## 坑表追加：车道 job 被回收 ≠ 宿主 run 结束（`lane-backend-speed` 2026-11-30）
+
+`--changed` 的 job 被系统回收后，**宿主上那个 run 还活着**，继续占着 `inline-use-gate` 的 checkout；下一次重跑等了 900 s 才以 `exit 4 checkout held by another run` 退出。处置（车主做的，正确）：`-Cancel -CancelCheckout 'inline-use-gate'` 结束**自己记录过 PID 的那个进程**（pid 2955908）再重跑。
+
+**判法**：车道说"我这边 job 没了"时，**当轮去宿主核这个 run 的 PID 与它占的锁**——`interrupt_agent` 与 job 回收都只停会话，不停已经起用的远端 run（r21）。`exit 4` 时先问"持锁的是谁、PID 多少"，别急着重跑。
