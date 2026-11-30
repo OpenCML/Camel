@@ -233,3 +233,52 @@ ssa-default-path     2451/2448/3          ← pg96 两条 + ast_record_changed
 - **W10 match 吞吐**：`docsgen/w10-throughput/` 八页已在尖上；匹配器 220k–246k 匹配/秒、rewrites 恰一半、`saturate` 二次、`view` 30 µs → 7.3 ms、`edit` 0.255 ms → 42.1 ms；**40 档 `[load]` 17/18，不得支撑任何"与规模无关"的结论**。
 - **W11 ptq**：`lane/w11-ptq` 已在尖上。
 口径：截稿（2026-12-03）后本流只保 W1/W10 定版，其余按"不做"收。
+
+## 2026-11-30T20:15+08:00 协调者：W9 库规模表与 W1 Camel 列（读数在 origin/integration@4a2f46da06 上取得）
+
+**口径纠偏**：src/stdlib/std.cml 里**没有库声明**——它全是 pass 声明（xport func <pass>::<F>(f: F) => F!，with <...> 是 pass 的参数面，见 :4-12）。库是 src/stdlib/<name>.cml，权威模块表在 CMakeLists.txt:284-287 的 CAMEL_ALL_MODULES，**28 个**。
+
+### W9 库规模（声明面计数，命令 git grep -nE '^export (func|type|let|const)|^#op' origin/integration -- 'src/stdlib/*.cml'）
+
+| 库 | 首个 export 行 | #op / func / type | 备注 |
+|---|---|---|---|
+| io | io.cml:16 | 1 / 6 / 0 | |
+| process | process.cml:15 | 1 / 4 / 0 | |
+| math | math.cml:33 | 96 / 54 / 0 | 声明面算子最多 |
+| time | 	ime.cml:13 | 2 / 4 / 0 | |
+| random | andom.cml:33 | 9 / 16 / 1 | |
+| this | 	his.cml:11 | 0 / 1 / 0 | 最小 |
+| fs | s.cml:26 | 1 / 16 / 0 | |
+| hash | hash.cml:14 | 1 / 2 / 0 | |
+| re | e.cml:19 | 2 / 7 / 1 | |
+| str | str.cml:24 | 4 / 16 / 0 | |
+| env | nv.cml:14 | 0 / 2 / 0 | |
+| json | json.cml:22 | 3 / 38 / 1 | |
+| para | para.cml:15 | 2 / 3 / 0 | |
+| test_support | 	est_support.cml:27 | 4 / 5 / 0 | 测试支撑，非用户库 |
+| sim | sim.cml:31 | 2 / 2 / 0 | |
+| tensor | 	ensor.cml:66 | 0 / 32 / 0 | 签名 	ensor/signatures/tensor.cml:20（14 / 55 / 0） |
+| tiles | 	iles.cml:29 | 0 / 5 / 1 | 签名 	iles/signatures/tiles.cml:32（0 / 7 / 0） |
+| nn | 
+n.cml:31 | 0 / 1 / 1 | 签名 
+n/signatures/nn.cml:40（2 / 24 / 0） |
+| transforms | 	ransforms.cml:30 | 0 / 1 / 0 | 签名 	ransforms/signatures/…:40（0 / 6 / 2） |
+| autodiff | 顶层无 export | 0 / 0 / 0 | 全在 utodiff/signatures/autodiff.cml:54（2 / 4 / 0） |
+| laws | laws.cml:50 | 0 / 15 / 0 | |
+| ckpt | ckpt.cml:52 | 2 / 2 / 0 | 签名 ckpt/signatures/ckpt.cml:16（0 / 1 / 0） |
+| bytes | ytes.cml:16 | 0 / 4 / 0 | |
+| graph | graph.cml:45 | 10 / 70 / 11 | 最大库 |
+| state | state.cml:36 | 5 / 7 / 1 | |
+| verify | 无顶层 .cml | 未取得 | 模块在 CMakeLists.txt:286，无声明文件可数 |
+| rewrite | ewrite.cml:29 | 13 / 14 / 7 | |
+| onnx | onnx.cml:33 | 4 / 6 / 1 | |
+
+非模块目录 6 个（dup_probe、pyplot、python、ulesets、std、	est）；非模块顶层 .cml 18 个（prelude.cml:39 241 / 252 / 2、rray.cml:31 31 / 44 / 0、ules.cml:346 0 / 11 / 0、opt.cml:197 0 / 7 / 0 等，逐个计数见交回）。
+
+**W9 缺口 29 格**：28 个模块的**运行时**导出算子数——口子在（camel inspect --ops <program>，scripts/check-operator-uses.mjs:78），但本机 out/latest/bin/camel.exe 是 11-27 17:10 的构建、与尖不同基准，按"混口径不算读数"记未取得；另 erify 的声明位置 1 格。
+
+### W1 Camel 列（页 internal/reports/2026-11-30-rq1-camel-column.cn.md；源 D:\Temp\w1-rq1\cells-*.csv，各 36 行 = 12 程序 × 3 次，取中位）
+
+补上页里只给区间/列级中位的：rontend_ms、startup_ms 四列各 12 格，std::cpp 的 	ranslate_ms/compile_ms 12 格。例：rontend_ms a4 = 11.2 / 11.9 / 10.9 / 11.3（fvm/jit/cpp/prl）、b2 = 35.5 / 33.3 / 32.7 / 32.7；startup_ms cpp 列普遍 4.6–10.6 ms，fvm 列 15.5–27.3 ms。
+
+**W1 仍缺 12 格**：std::opt（opt=1）一列，需工作站按 un_cell.sh 跑；构建机上无可比读数。§5a c1 prl 那一格判**不可比**（5 次 44.4/49.7/41.8/63.3/41.6 s，窗口 load 3→73），证据齐、不是缺。
