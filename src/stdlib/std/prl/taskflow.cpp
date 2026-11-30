@@ -1386,6 +1386,22 @@ TaskflowExecSchedPass::apply(const camel::runtime::Program *program, std::ostrea
         }
         throw;
     }
+    if (options_.stats) {
+        // How the calls of a hosted fragment were offered, taken and inlined: one line, written
+        // only when the run asks for it, so the output of every other run stays as it was.
+        uint64_t offered = 0;
+        uint64_t taken   = 0;
+        if (handoff_) {
+            const auto forks = handoff_->forkStats();
+            offered          = forks.calls;
+            taken            = forks.taken;
+        }
+        std::cerr << std::format(
+            "[prl] offered={} taken={} inlined={}\n",
+            offered,
+            taken,
+            offered - taken);
+    }
     if (gcStats) {
         TaskflowGcGate::instance().reportStats(std::cerr);
         reportHandoff();
@@ -3295,6 +3311,7 @@ const PassKernel taskflowKernel(
         options.gcStats        = static_cast<int>(args.getInt("gc_stats"));
         options.gcStress       = args.getBool("gc_stress");
         options.blockingLeaves = args.getBool("blocking_leaves");
+        options.stats          = args.getBool("stats");
         auto pass              = std::make_unique<TaskflowExecSchedPass>(ctx);
         pass->setOptions(options);
         return pass;
