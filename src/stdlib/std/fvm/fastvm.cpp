@@ -16,6 +16,7 @@
 #include "camel/execute/pass/registration.h"
 #include "camel/profile/profile.h"
 #include "camel/runtime/exec_plan.h"
+#include "camel/runtime/formal_slot.h"
 #include "camel/runtime/graph.h"
 #include "camel/utils/log.h"
 #include "graph/graph_view.h"
@@ -421,7 +422,7 @@ void FastVMSchedPass::populateDirectCallFrame(
         writeCallSlot(
             calleeFrame,
             dstSlots[0],
-            narrowSlotByType(
+            camel::runtime::formalSlotValue(
                 static_cast<camel::core::type::TypeCode>(argTypes[0]),
                 readCallSlot(callerFrame, srcArgs[0])));
         return;
@@ -430,7 +431,7 @@ void FastVMSchedPass::populateDirectCallFrame(
         writeCallSlot(
             calleeFrame,
             dstSlots[argIndex],
-            narrowSlotByType(
+            camel::runtime::formalSlotValue(
                 static_cast<camel::core::type::TypeCode>(argTypes[argIndex]),
                 readCallSlot(callerFrame, srcArgs[argIndex])));
     }
@@ -463,14 +464,16 @@ void FastVMSchedPass::populateDirectCallFrameFromValues(
         writeCallSlot(
             calleeFrame,
             dstSlots[0],
-            narrowSlotByType(static_cast<camel::core::type::TypeCode>(argTypes[0]), argValues[0]));
+            camel::runtime::formalSlotValue(
+                static_cast<camel::core::type::TypeCode>(argTypes[0]),
+                argValues[0]));
         return;
     }
     for (size_t argIndex = 0; argIndex < argValues.size(); ++argIndex) {
         writeCallSlot(
             calleeFrame,
             dstSlots[argIndex],
-            narrowSlotByType(
+            camel::runtime::formalSlotValue(
                 static_cast<camel::core::type::TypeCode>(argTypes[argIndex]),
                 argValues[argIndex]));
     }
@@ -501,7 +504,7 @@ void FastVMSchedPass::populateFunctionClosureFrame(Frame *calleeFrame, Function 
         GUARD(port != nullptr, "FastVM closure port is null.");
         calleeFrame->set(
             port->dataIndex,
-            narrowSlotByType(port->dataType()->code(), closure->get<slot_t>(i)));
+            camel::runtime::formalSlotValue(port->dataType()->code(), closure->get<slot_t>(i)));
     }
 }
 
@@ -555,7 +558,9 @@ void FastVMSchedPass::populateIndirectCallFrame(
         GUARD(port != nullptr, "FastVM indirect call norm port is null.");
         calleeFrame->set(
             port->dataIndex,
-            narrowSlotByType(port->dataType()->code(), callerFrame->get<slot_t>(nargs[i])));
+            camel::runtime::formalSlotValue(
+                port->dataType()->code(),
+                callerFrame->get<slot_t>(nargs[i])));
     }
 
     const auto withPorts = targetGraph->withPorts();
@@ -575,7 +580,9 @@ void FastVMSchedPass::populateIndirectCallFrame(
         GUARD(port != nullptr, "FastVM indirect call with port is null.");
         calleeFrame->set(
             port->dataIndex,
-            narrowSlotByType(port->dataType()->code(), callerFrame->get<slot_t>(wargs[i + 1])));
+            camel::runtime::formalSlotValue(
+                port->dataType()->code(),
+                callerFrame->get<slot_t>(wargs[i + 1])));
     }
 
     populateFunctionClosureFrame(calleeFrame, func);

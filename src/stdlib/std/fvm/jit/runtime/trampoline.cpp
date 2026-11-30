@@ -18,6 +18,7 @@
 
 #include "camel/core/context/frame.h"
 #include "camel/core/rtdata.h"
+#include "camel/runtime/formal_slot.h"
 
 #include <array>
 #include <cstdint>
@@ -39,6 +40,7 @@ using namespace camel::core::context;
 #include "camel/core/operator.h"
 #include "camel/execute/graph_runtime_support.h"
 #include "camel/execute/loop_frame.h"
+#include "camel/runtime/formal_slot.h"
 #include "camel/utils/int_div.h"
 #include "camel/utils/log.h"
 #include "camel/utils/type.h"
@@ -98,7 +100,7 @@ inline void writeDirectCallArgsToFrame(
         // is the encoding the declaration names.
         frame->set(
             dstSlots[argIndex],
-            narrowSlotByType(
+            camel::runtime::formalSlotValue(
                 static_cast<camel::core::type::TypeCode>(argTypes[argIndex]),
                 args[argIndex]));
     }

@@ -1682,6 +1682,8 @@ b5482fb4205d14b5 ok test/cases/compile/semantic/type_alias_recursion_array.cml
 421fe6cddc6bc67a ok test/cases/compile/semantic/type_contains_itself.cml
 4853d1124f13093a ok test/cases/compile/semantic/type_recursion_through_map.cml
 696866559af70064 ok test/cases/compile/semantic/unresolved_reference.cml
+db556e1b3e4993f9 ok test/cases/compile/slot_encoding/negative_int_argument.cml
+22de3bdc39527153 ok test/cases/compile/slot_encoding/wrong_argument_type.cml
 e3565781e06b7e2a ok test/cases/compile/ssa_lowering/arm_join.cml
 6b972de2b3449fd6 ok test/cases/compile/ssa_lowering/arm_nested.cml
 8ba37d7f4ed1fdcd ok test/cases/compile/ssa_lowering/arm_one_way.cml
