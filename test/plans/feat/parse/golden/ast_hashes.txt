@@ -578,12 +578,12 @@ facd1562ced5e6f9 ok src/stdlib/time.cml
 55a69df7d58bcf54 ok src/stdlib/transforms.cml
 52dc2227a3c3668e ok src/stdlib/tree.cml
 63aa0e741ddad462 ok src/stdlib/types.cml
-b2fd1737dd0b7e86 ok src/stdlib/vjp.cml
+a899628c2b59c0de ok src/stdlib/vjp.cml
 3116b9ef88ee0a7c ok src/stdlib/autodiff/signatures/autodiff.cml
 6ae5ad8be3ee4eec ok src/stdlib/ckpt/signatures/ckpt.cml
 c219592077b5b712 no src/stdlib/nn/signatures/nn.cml
 b9b23c3234979dee ok src/stdlib/rulesets/int8.cml
-f009250c28a591f1 ok src/stdlib/rulesets/jvp.cml
+111473133a594e35 ok src/stdlib/rulesets/jvp.cml
 8375a530eff268c4 ok src/stdlib/rulesets/probe_batch.cml
 7a11798394cc6e2c ok src/stdlib/rulesets/probe_missing.cml
 eab7ae5422a7ebc0 ok src/stdlib/rulesets/transpose.cml
