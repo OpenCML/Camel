@@ -650,6 +650,7 @@ bool planBranch(
         why = "the join has no type";
         return false;
     }
+    plan.plain = plain;
     if (plain) {
         plan.shape = BranchShape::Pure;
     } else if (liftedMemberOf(joinType).value) {
@@ -1954,7 +1955,7 @@ bool buildForwardBranch(
     // yields a copy of it.
     const auto ownedByArm = [&](gc_node_ref_t source, gc_node_ref_t copy) {
         const rt::GCNode *face = half.source->node(source);
-        if (face == nullptr || face->kind != rt::GCNodeKind::Data) {
+        if (plan.plain || face == nullptr || face->kind != rt::GCNodeKind::Data) {
             return copy;
         }
         const gc_node_ref_t again = draft.addOperNode(face->dataType(), nullptr, ":op/copy");
@@ -2453,6 +2454,9 @@ SplitGraph cutBranchGraph(
         auto &draft = group.transaction(forwardId).edit();
         draft.setFuncType(branchHalves.forward);
         Half forward(draft, function, program, false);
+        // The condition of the branch may itself be a branch (a `||` is one) that no half before it
+        // has made a residual of: the forward half builds it as it builds any branch it meets.
+        forward.branchHook      = forwardBranchHook(draft, forward, function, program);
         const size_t valueCount = sourcePorts.size() / 2;
         for (size_t i = 0; i < valueCount; ++i) {
             Type *type               = function->funcType()->normTypeAt(i);

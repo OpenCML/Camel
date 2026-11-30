@@ -760,3 +760,64 @@ expect_exit = 0
 expect_stdout_contains = ["machine_branch library=51.58650000000001 hand=51.5865 agrees=true fd_agrees=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.effect_runs_once_with_a_loop"
+desc = "A statement of a differentiated function (a write of a module variable and a print) runs once in the forward pass whether the function has no loop, holds a `loop ... for`, or calls a recursion that is lifted as a loop: the library writes the variable once in each, as the engine does, with the same values. The lifted loop and the lifted call wait for the statements the original waited for; before, the forward half dropped them with no diagnostic."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_effect_dropped_with_loop.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["effect_dropped no_loop=1 loop=1 recursion=1", "effect_engine no_loop=1 loop=1 recursion=1", "effect_values agree=true"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.effect_in_callee_of_looped_body"
+desc = "A call to a function that writes a module variable (and answers an `int`, so its answer has no tangent space), in the body of a function that holds a loop, under the library: the value 3.71 and the gradient 2.8 at w = 0.9 and x = 1 (s1 = w x + 1, s2 = w s1 + 2, ds2/dw = s1 + w x). The lifted call and the forward half's copy of it keep the write mask of the original, so the call answers its value followed by the variable's new version; before, the pass stopped with an internal error naming the graph."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_effect_in_callee_of_looped_body.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["(3.71, 2.8)"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.scalar_weight_in_tensor_loop"
+desc = "A scalar weight that scales a tensor state in a loop (`w - w * lr` for three rounds, `sum` of the result, `d/d lr = -3 (1 - lr)^2 (1 + 2) = -7.29` at lr = 0.1 and w = [1, 2]) under the library, the engine and a central difference. The reverse loop's accumulator for the scalar weight takes the per-element cotangent reduced to the weight's own shape; it took the tensor and read it as a number (a denormal about 1e-309 that changed from run to run)."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_scalar_weight_in_tensor_loop.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["scalar weight  library (2.1870000000000003, -7.290000000000001) engine (2.1870000000000003, -7.290000000000001) fd_agrees true", "rank-1 weight  library (2.1870000000000003, [-7.290000000000001]) engine (2.1870000000000003, [-7.290000000000001])"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.refuses_or_in_stop_condition"
+desc = "`||` in the stop condition of a recursion (`if x > 100.0 || i >= 3 then x else run(i + 1, x * w + 1.0)`) under the library: refused with its reason. The condition is itself a branch, and the cut of the recursion's call inside the arm of the branch that tests it has not been made; it was refused with `jvp has no forward transform for this function` and nothing more."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_refuses_or_stop.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 1
+expect_stderr_contains = ["split does not build this function", "the cut of that callee has not been made here"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.refuses_local_tensor_start"
+desc = "A tensor built inside the differentiated function from a literal (`[1.0, 2.0] as f64[]`) and passed as the start of a recursion, under the library: refused with its reason, naming the operator whose result the call passes (`:op/cast`) and which the lift did not make; it was refused with `jvp has no forward transform for this function` and nothing more. The same tensor passed in as an argument is accepted."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_refuses_local_tensor_start.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 1
+expect_stderr_contains = ["jvp cannot differentiate through an argument of a call with no lifted form", "the result of the operator :op/cast"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000

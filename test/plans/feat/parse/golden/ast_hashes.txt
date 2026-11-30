@@ -3237,6 +3237,8 @@ b297a1e0560553ee ok test/cases/modules/autodiff/library_branch_tuple.cml
 d450e8b0cace9234 ok test/cases/modules/autodiff/library_data_dependent_loop.cml
 bb4c2b0e846f51c7 ok test/cases/modules/autodiff/library_data_parameter.cml
 8c025b582d9d0896 ok test/cases/modules/autodiff/library_discrete_result.cml
+7b02471671f7aeae ok test/cases/modules/autodiff/library_effect_dropped_with_loop.cml
+c6036f745ce50892 ok test/cases/modules/autodiff/library_effect_in_callee_of_looped_body.cml
 a74f11b3f57ab518 ok test/cases/modules/autodiff/library_effect_runs_once.cml
 186b4d5d89eafb3f ok test/cases/modules/autodiff/library_erf_widths.cml
 247849b536680785 ok test/cases/modules/autodiff/library_flat_read_through_call.cml
@@ -3263,7 +3265,9 @@ f563c4db2d3f69c8 ok test/cases/modules/autodiff/library_mixed_parameter.cml
 2d1bea9cb5cc8d79 ok test/cases/modules/autodiff/library_pool_both_legs.cml
 e0ce8823587834ae ok test/cases/modules/autodiff/library_record_array.cml
 6bd3b8e7ed31c769 ok test/cases/modules/autodiff/library_reduce_loop.cml
+7972d34879517fe8 ok test/cases/modules/autodiff/library_refuses_local_tensor_start.cml
 110fcaef7f604a8a ok test/cases/modules/autodiff/library_refuses_nested_grad.cml
+6978106046b9c33e ok test/cases/modules/autodiff/library_refuses_or_stop.cml
 0df70651477b5ec3 ok test/cases/modules/autodiff/library_refuses_reduce.cml
 6fd5d8862b133054 ok test/cases/modules/autodiff/library_refuses_tree_recursion.cml
 560ca7191fb6fb2b ok test/cases/modules/autodiff/library_refuses_variable_read.cml
@@ -3272,6 +3276,7 @@ c91b9cf37b507192 ok test/cases/modules/autodiff/library_reshape_both_legs.cml
 033023f3e779915d ok test/cases/modules/autodiff/library_reverse_nn.cml
 bc2b306bd92ea982 ok test/cases/modules/autodiff/library_reverse_softmax_layer_norm_pow.cml
 2d5b56fe5e32d899 ok test/cases/modules/autodiff/library_reverse_sum_to.cml
+4cde478601c400da ok test/cases/modules/autodiff/library_scalar_weight_in_tensor_loop.cml
 e418c09aaae96f33 ok test/cases/modules/autodiff/library_scalar_width.cml
 35dd0508ebfcb5be ok test/cases/modules/autodiff/library_slice_both_legs.cml
 16b502ddcf54ffb8 ok test/cases/modules/autodiff/library_square_under_macro.cml

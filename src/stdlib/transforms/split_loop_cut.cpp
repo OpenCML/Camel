@@ -1250,6 +1250,7 @@ SplitGraph cutLoopGraph(
             std::vector<gc_node_ref_t> values;
             std::vector<gc_node_ref_t> collected;
             gc_node_ref_t tapeValue = rt::kInvalidNodeRef;
+            gc_node_ref_t loop      = rt::kInvalidNodeRef;
         };
         const auto buildForwardLoop =
             [&](LoopCut &cut, const LoopTape &tape, ForwardLoopOut &out) -> bool {
@@ -1419,6 +1420,36 @@ SplitGraph cutLoopGraph(
             draft.setNormInputs(
                 forwardLoop,
                 std::span<const gc_node_ref_t>(forwardInputs.data(), forwardInputs.size()));
+            // The statements the loop waits for (a write of a module variable, a print written
+            // before it) run in the forward half, before the loop, as they were written.
+            if (waitsOnAStatement(*function, cut.loop)) {
+                const StatementPreds preds = statementPredsOf(*function, cut.loop);
+                std::vector<gc_node_ref_t> order, sync, ctrl;
+                const auto carry = [&](const std::vector<gc_node_ref_t> &from,
+                                       std::vector<gc_node_ref_t> &into) {
+                    for (gc_node_ref_t pred : from) {
+                        if (!forward.copyHalf(pred, built)) {
+                            return false;
+                        }
+                        into.push_back(forward.copyOf[pred]);
+                    }
+                    return true;
+                };
+                if (!carry(preds.order, order) || !carry(preds.sync, sync) ||
+                    !carry(preds.ctrl, ctrl)) {
+                    stopForward();
+                    return false;
+                }
+                if (!order.empty()) {
+                    draft.setOrderInputs(forwardLoop, order);
+                }
+                if (!sync.empty()) {
+                    draft.setSyncInputs(forwardLoop, sync);
+                }
+                if (!ctrl.empty()) {
+                    draft.setCtrlInputs(forwardLoop, ctrl);
+                }
+            }
             std::vector<gc_node_ref_t> forwardWith{bodyResult};
             if (condResult != rt::kInvalidNodeRef) {
                 forwardWith.push_back(condResult);
@@ -1449,6 +1480,7 @@ SplitGraph cutLoopGraph(
             out.values    = values;
             out.collected = collectedValues;
             out.tapeValue = tapeValue;
+            out.loop      = forwardLoop;
             return true;
         };
         std::vector<gc_node_ref_t> priorTapeValues;
@@ -1539,9 +1571,52 @@ SplitGraph cutLoopGraph(
             draft,
             halves.forward->exitType(),
             std::span<const gc_node_ref_t>(exitHalves.data(), exitHalves.size()));
-        draft.setExitNode(out);
-        draft.setOutputNode(out);
-        draft.setReturnNode(out, rt::GCReturnKind::Self);
+        // The statements the function's answer waits for (a write of a module variable, a print)
+        // are part of what the forward half runs: the answer here is built new, so the statements
+        // are copied beside it and the answer is held by a gate that waits for them, as the cut of
+        // a straight-line body keeps its own gate.
+        gc_node_ref_t result = out;
+        if (const gc_node_ref_t sourceExit = function->exitNodeRef();
+            sourceExit < function->nodeCount() && waitsOnAStatement(*function, sourceExit)) {
+            const StatementPreds preds = statementPredsOf(*function, sourceExit);
+            // A statement may wait for the loop itself: it waits for this half's loop.
+            if (forward.copyOf[cut.loop] == rt::kInvalidNodeRef) {
+                forward.copyOf[cut.loop] = mainOut.loop;
+            }
+            std::vector<gc_node_ref_t> order, sync, ctrl;
+            const auto carry = [&](const std::vector<gc_node_ref_t> &from,
+                                   std::vector<gc_node_ref_t> &into) {
+                for (gc_node_ref_t pred : from) {
+                    if (!forward.copyHalf(pred, built)) {
+                        return false;
+                    }
+                    into.push_back(forward.copyOf[pred]);
+                }
+                return true;
+            };
+            if (!carry(preds.order, order) || !carry(preds.sync, sync) ||
+                !carry(preds.ctrl, ctrl)) {
+                stopForward();
+                return built;
+            }
+            Type *const answerType = halves.forward->exitType();
+            const gc_node_ref_t gate =
+                draft.addGateNode(answerType, draft.allocateRuntimeSlot(answerType));
+            draft.setNormInputs(gate, std::span<const gc_node_ref_t>(&out, 1));
+            if (!order.empty()) {
+                draft.setOrderInputs(gate, order);
+            }
+            if (!sync.empty()) {
+                draft.setSyncInputs(gate, sync);
+            }
+            if (!ctrl.empty()) {
+                draft.setCtrlInputs(gate, ctrl);
+            }
+            result = gate;
+        }
+        draft.setExitNode(result);
+        draft.setOutputNode(result);
+        draft.setReturnNode(result, rt::GCReturnKind::Self);
     }
     {
         // The backward half: the tangents in, the tape out of the closure, and a loop over the

@@ -1,0 +1,22 @@
+/**
+ * A tensor built inside the differentiated function from a literal and passed as the start of a
+ * recursion: the lift refuses with "jvp has no forward transform for this function" and no reason. The
+ * same tensor passed in as an argument is accepted.
+ */
+import { with_grad } from vjp
+import { sum } from tensor
+
+with <w: f64[...]>
+func run(i: int, h: f64[...]) => f64[...] {
+    return if i >= 3 then h else run<w>(i + 1, h * w)
+}
+
+with <w: f64[...]>
+func start() => float {
+    let h0: f64[...] = [1.0, 2.0] as f64[]
+    return float(sum(run<w>(0, h0)))
+}
+
+func main() sync {
+    println(with_grad(start)<[0.9, 0.8] as f64[]>())
+}

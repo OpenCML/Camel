@@ -1563,6 +1563,8 @@ bool liftGraph(
         std::vector<bool> copied(function.nodeCount(), false);
         // Why the loop lift gave up, named in the sentence the refusal carries.
         const char *loopGiveUp = nullptr;
+        // Why the branch lift gave up, named in the sentence the refusal carries.
+        std::string branchGiveUp;
         // The order a gate carries, copied as the gate it was written on: a gate hands one value on
         // and makes the rest of the graph wait for what it names, so the copy must name the copies
         // of the same nodes in the same kinds, or the order the body runs in changes.
@@ -3559,6 +3561,10 @@ bool liftGraph(
                     // the walk refuses the body where it reads it, exactly as it did before.
                     const GraphId calleeId   = calleeIdAt(ref);
                     const gc_node_ref_t made = draft.addFuncNode(calleeId, node->dataType());
+                    if (const uint32_t writeMask = rt::funcWriteMaskOf(function, ref);
+                        writeMask != 0) {
+                        draft.setFuncWriteMask(made, writeMask);
+                    }
                     draft.addDependency(calleeId);
                     // The callee may take ordinary parameters all the same (an answer with no
                     // tangent space is copied however many it takes), and it is called with what
@@ -3760,6 +3766,27 @@ bool liftGraph(
                 if (!isValue) {
                     for (gc_node_ref_t input : function.normInputsOf(ref)) {
                         if (input >= function.nodeCount() || !copied[input]) {
+                            if (refusal.refusedConstruct.empty() && input < function.nodeCount()) {
+                                // A call the lift cannot build because an argument has no lifted
+                                // form: the argument is named, not the call that reached it.
+                                const rt::GCNode *argument = nodeOf(function, input);
+                                const auto *oper =
+                                    argument != nullptr && argument->kind == rt::GCNodeKind::Oper
+                                        ? function.nodeBodyAs<rt::GCOperBody>(input)
+                                        : nullptr;
+                                refusal.refusedOrigin = static_cast<camel::source::origin_id_t>(
+                                    function.nodeOrigin(ref));
+                                refusal.refusedConstruct =
+                                    "an argument of a call with no lifted form";
+                                refusal.refusedWhy = std::format(
+                                    "the call passes {} and the walk stopped before it was lifted",
+                                    oper != nullptr
+                                        ? std::format("the result of the operator {}", oper->uri())
+                                        : std::format(
+                                              "a node of kind {}",
+                                              argument != nullptr ? static_cast<int>(argument->kind)
+                                                                  : -1));
+                            }
                             discardBranches();
                             return fail(refusal);
                         }
@@ -3878,6 +3905,26 @@ bool liftGraph(
                     }
                     if (!carries.empty()) {
                         draft.setWithInputs(made, carries);
+                    }
+                    // The call runs where it sat on the chain of statements: a write or a print
+                    // written before it is carried by the call that waits for it, or it is dropped
+                    // at run time with nobody reading it.
+                    std::vector<gc_node_ref_t> order, sync;
+                    for (const rt::GCGraphOrderEdge &edge : function.orderPredsOf(ref)) {
+                        if (edge.pred < function.nodeCount() && copied[edge.pred]) {
+                            order.push_back(copyOf[edge.pred]);
+                        }
+                    }
+                    for (const rt::GCGraphSyncEdge &edge : function.syncPredsOf(ref)) {
+                        if (edge.pred < function.nodeCount() && copied[edge.pred]) {
+                            sync.push_back(copyOf[edge.pred]);
+                        }
+                    }
+                    if (!order.empty()) {
+                        draft.setOrderInputs(made, order);
+                    }
+                    if (!sync.empty()) {
+                        draft.setSyncInputs(made, sync);
                     }
                 }
                 copyOf[ref] = made;
@@ -4740,9 +4787,29 @@ bool liftGraph(
                     camel::core::tangentSpaceOf(valueTypeOf(arm->result)).hasSpace();
                 if (arm == nullptr || arm->result == rt::kInvalidNodeRef || !copied[arm->result] ||
                     (armHasSpace && tangentOf[arm->result] == rt::kInvalidNodeRef)) {
-                    if (arm != nullptr && arm->result != rt::kInvalidNodeRef) {
+                    if (arm == nullptr) {
+                        branchGiveUp = "an arm of the branch is not a region of the graph";
+                    } else if (arm->result == rt::kInvalidNodeRef) {
+                        branchGiveUp = "an arm of the branch yields no value";
+                    } else if (!copied[arm->result]) {
                         const rt::GCNode *rn = nodeOf(function, arm->result);
+                        const auto *oper = rn != nullptr && rn->kind == rt::GCNodeKind::Oper
+                                               ? function.nodeBodyAs<rt::GCOperBody>(arm->result)
+                                               : nullptr;
+                        branchGiveUp     = std::format(
+                            "arm {} of the branch yields a value the lift did not copy ({}), so "
+                            "the "
+                            "walk stopped before the arm was built",
+                            k,
+                            oper != nullptr ? std::format("the operator {}", oper->uri())
+                                            : std::format(
+                                                  "a node of kind {}",
+                                                  rn != nullptr ? static_cast<int>(rn->kind) : -1));
                     } else {
+                        branchGiveUp = std::format(
+                            "arm {} of the branch yields a value that has a tangent space and the "
+                            "lift made no tangent for it",
+                            k);
                     }
                     complete = false;
                     break;
@@ -4770,6 +4837,18 @@ bool liftGraph(
                 condition.empty() ? rt::kInvalidNodeRef : condition.front());
         }
         if (!complete) {
+            if (refusal.refusedConstruct.empty()) {
+                // Nothing named why the lift stopped inside a branch, and an empty refusal prints
+                // as `jvp has no forward transform for this function`, which says nothing about
+                // this one. The construct is the branch; the reason is the arm the walk could not
+                // build.
+                refusal.refusedConstruct = "a branch the forward lift could not rebuild";
+                refusal.refusedWhy       = branchGiveUp.empty()
+                                               ? std::string(
+                                                     "the walk stopped before the arms of "
+                                                     "the branch were built")
+                                               : branchGiveUp;
+            }
             os << "REINTERP jvp function=" << name
                << " skip=" << refusalCauseName(RefusalCause::Branch) << '\n';
             noteRefusal(RefusalReading("jvp", name, RefusalCause::Branch));
@@ -4789,6 +4868,40 @@ bool liftGraph(
             if (loopCopy == rt::kInvalidNodeRef) {
                 complete = false;
                 break;
+            }
+            // The statements the loop waits for (a write of a module variable, a print written
+            // before it): the copy waits for the copies of the same nodes in the same kinds, or the
+            // loop runs and they never do -- an effect nobody reads is dropped at run time without
+            // its place on the chain.
+            {
+                std::vector<gc_node_ref_t> order, sync, ctrl;
+                for (const rt::GCGraphOrderEdge &edge : function.orderPredsOf(ref)) {
+                    if (edge.pred < function.nodeCount() && copied[edge.pred]) {
+                        order.push_back(copyOf[edge.pred]);
+                    }
+                }
+                for (const rt::GCGraphSyncEdge &edge : function.syncPredsOf(ref)) {
+                    if (edge.pred < function.nodeCount() && copied[edge.pred]) {
+                        sync.push_back(copyOf[edge.pred]);
+                    }
+                }
+                for (gc_node_ref_t pred : function.ctrlInputsOf(ref)) {
+                    const rt::GCNode *predNode =
+                        pred < function.nodeCount() ? nodeOf(function, pred) : nullptr;
+                    if (predNode != nullptr && predNode->kind != rt::GCNodeKind::Brch &&
+                        copied[pred]) {
+                        ctrl.push_back(copyOf[pred]);
+                    }
+                }
+                if (!order.empty()) {
+                    draft.setOrderInputs(loopCopy, order);
+                }
+                if (!sync.empty()) {
+                    draft.setSyncInputs(loopCopy, sync);
+                }
+                if (!ctrl.empty()) {
+                    draft.setCtrlInputs(loopCopy, ctrl);
+                }
             }
             // How many values this loop collects into arrays each round: the shape of its value and
             // of its body's result (`LoopView::collectionCount`). Read here as well as in the walk,

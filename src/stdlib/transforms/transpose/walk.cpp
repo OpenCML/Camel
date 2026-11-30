@@ -4496,7 +4496,10 @@ bool buildTransposeMember(
                     // add into the same sum when they are delivered (the collection above). The sum
                     // is the type's own: `:tangent/add_arr` for an array, the scalar's own addition
                     // for a number.
-                    regionParts.push_back(accumulate(accType, accPort, entry.second.cotangent));
+                    regionParts.push_back(accumulate(
+                        accType,
+                        accPort,
+                        enterStateType(entry.second.cotangent, accType)));
                     componentTypes.push_back(accType);
                 }
                 // The reverse loop counts its rounds in its own state, first, because that is the
