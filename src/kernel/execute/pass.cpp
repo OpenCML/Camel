@@ -282,6 +282,25 @@ void setPassKernelLookup(PassKernelLookup lookup) {
     passKernelLookupSlot().store(lookup, std::memory_order_release);
 }
 
+namespace {
+
+std::atomic<CamelPassFactoryLookup> &camelPassFactoryLookupSlot() {
+    static std::atomic<CamelPassFactoryLookup> slot{nullptr};
+    return slot;
+}
+
+} // namespace
+
+CamelPassFactoryLookup camelPassFactoryLookup() {
+    return camelPassFactoryLookupSlot().load(std::memory_order_acquire);
+}
+
+/// Installs the lookup `resolvePass` asks for a word no declaration names. Not installed leaves the
+/// word a non-pass, which is the unresolved-pass answer.
+void setCamelPassFactoryLookup(CamelPassFactoryLookup lookup) {
+    camelPassFactoryLookupSlot().store(lookup, std::memory_order_release);
+}
+
 std::shared_ptr<const PassDescriptor>
 lookupPassKernel(const context_ptr_t &ctx, const std::string &operatorUri) {
     const PassKernelLookup lookup = passKernelLookupSlot().load(std::memory_order_acquire);
@@ -618,6 +637,14 @@ ResolvedPass resolvePass(const std::string &spec, const context_ptr_t &ctx) {
     }
     const auto descriptor = findDescriptor(ctx, parsed.name);
     if (!descriptor) {
+        // No declaration names this word. A pass written in Camel has none: the library builds it,
+        // so the library is asked -- and a library that is not installed, or that does not know the
+        // word, leaves the result empty. Empty is the answer "not a pass", which the caller writes
+        // with the same sentence an unknown name gets: one diagnostic, not two.
+        if (const CamelPassFactoryLookup lookup = camelPassFactoryLookup()) {
+            result.factory = lookup(parsed.name, ctx);
+            result.known   = result.factory != nullptr;
+        }
         return result;
     }
     result.known = true;
