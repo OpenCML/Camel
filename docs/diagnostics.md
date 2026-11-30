@@ -11775,16 +11775,31 @@ None: runtime: the build has no code generator for an operator, and no program e
 **Message**
 
 ```text
-`jit:exec` has no kernel in this build: the pass and its graph are here, the machine code is not.
+`jit:exec` has no machine code for the function '{0}': the operator it would run is '{1}', and the pass and its graph are here.
 ```
 
 **Help**
 
 ```text
-Use a build whose JIT emits code for an operator, or run the program on a back end this build has (`std::fvm`, `std::nvm`) without `jit::compile`. A `#jit` function is never replayed on the interpreter, so this is a refusal of the promise and not a fallback.
+The run asked a `#jit` function to run as machine code and this machine or this build cannot do it. Build with a JIT that emits code for the operator, or run the program on a back end that executes it without `jit::compile`. A `#jit` function is never replayed on the interpreter, so this is a refusal of the promise and not a fallback: the value the call would have produced is not produced.
 ```
 
-*No example: no test small enough to show raises it.*
+**Example** (`test/cases/opt/jit_compile/scalar_jit.cml`, run as `camel test/cases/opt/jit_compile/scalar_jit.cml jit::compile std::fvm`)
+
+```camel
+// `#jit` marks a function whose calls the `jit::compile` pass replaces with `jit:exec` nodes that
+// run the function's machine code. A pipeline that does not name that pass must say so -- the label
+// has no reader -- rather than run as if the code had been compiled, so this program is the reading
+// of the tag alone: it runs, prints the value, and carries the warning that names the pass.
+#jit
+func square(x: int) => int {
+    x * x
+}
+
+func main() sync {
+    println(square(7))
+}
+```
 
 ### PassesNeverRun
 

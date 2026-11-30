@@ -369,8 +369,8 @@ const std::unordered_map<RuntimeDiag, DiagInfo> &getRuntimeDiagInfoMap() {
             RuntimeDiag::JitExecHasNoKernel,
             {
                 "JitExecHasNoKernel",
-                "`jit:exec` has no kernel in this build: the pass and its graph are here, the machine code is not.",
-                "Use a build whose JIT emits code for an operator, or run the program on a back end this build has (`std::fvm`, `std::nvm`) without `jit::compile`. A `#jit` function is never replayed on the interpreter, so this is a refusal of the promise and not a fallback.",
+                "`jit:exec` has no machine code for the function '{0}': the operator it would run is '{1}', and the pass and its graph are here.",
+                "The run asked a `#jit` function to run as machine code and this machine or this build cannot do it. Build with a JIT that emits code for the operator, or run the program on a back end that executes it without `jit::compile`. A `#jit` function is never replayed on the interpreter, so this is a refusal of the promise and not a fallback: the value the call would have produced is not produced.",
             },
         },
         {

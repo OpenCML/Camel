@@ -2,15 +2,16 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * The `jit` module: the rewrite half of the `#jit` promise.
+ * The `jit` module: the `#jit` promise, both halves.
  *
  * `jit::compile` replaces a call of a function whose graph carries `#jit` with `jit:exec` on that
- * function's value (compile_pass.cpp), and `jit:exec` is the operator that runs the machine code
- * the JIT entry of the function emits. This build has the pass and the graph and no code generator
- * for an operator, so the kernel refuses and names what is missing: a `#jit` function is never
- * replayed on the interpreter, which is the one thing the tag promises not to do. When the JIT\r?\n
- * * entry and its `invoke` land, the kernel is the one line that changes: it runs the entry instead
- * of reporting that it cannot.
+ * function's value (compile_pass.cpp), and `jit:exec` runs it: on the machine that met the call, by
+ * the fast VM's own entry for a graph and its arguments (`FastVMSchedPass::invoke`, the entry the
+ * scheduler's pass calls, the JIT bindings call and `test::invoke_twice` reads). The kernel does
+ * not open a second machine: it asks the backend that is running the program to run the callee's
+ * graph, which is the one JIT entry that graph version's code is stored under, and a version the
+ * back end refused to compile is refused here too -- a `#jit` function is never replayed on the
+ * interpreter, which is the one thing the tag promises not to do.
  *
  * The operator surface is declared, not exported here: `stdlib/jit.cml` declares `jit:exec` the way
  * `stdlib/onnx.cml` declares `onnx:run` -- one signature in one place -- and this module keeps the
@@ -20,10 +21,13 @@
 #include "src/stdlib/jit/src/compile_pass.h"
 #include "src/stdlib/jit/src/jit_exec.h"
 
+#include "src/stdlib/std/fvm/fastvm.h"
+
 #include "camel/core/context/context.h"
 #include "camel/core/error/runtime.h"
 #include "camel/core/module/builtin.h"
 #include "camel/core/operator_table.h"
+#include "camel/core/rtdata/func.h"
 #include "camel/core/tags.h"
 #include "camel/execute/executor.h"
 #include "camel/execute/pass/opt.h"
@@ -31,6 +35,7 @@
 #include <memory>
 #include <string>
 #include <unordered_map>
+#include <vector>
 
 namespace camel::jit {
 namespace {
@@ -87,13 +92,81 @@ class JitModule final : public BuiltinModule {
 
 } // namespace
 
-/// The kernel of `jit:exec` in a build without the code generator. The graph and the function value
-/// are here, and the call the pass replaced is gone; what is missing is the machine code, and this
-/// says so instead of running the function another way. It is defined at namespace scope, where the
-/// declaration in `jit_exec.h` is: the operator node the pass writes (`compile_pass.cpp`) and the
-/// executor table above both name this one function.
-slot_t jitExecKernel(ArgsView &, ArgsView &, camel::core::context::Context &) {
-    camel::core::error::throwRuntimeFault(camel::core::error::RuntimeDiag::JitExecHasNoKernel);
+/// The kernel of `jit:exec`: the callee's graph, run by the backend that is running this program.
+/// The graph and the function value are the pass's (`compile_pass.cpp` writes the value as the
+/// operator's `with` 0); the answer and the errors are the callee's. It is defined at namespace
+/// scope, where the declaration in `jit_exec.h` is: the operator node the pass writes, the executor
+/// table above and this body all name one function.
+///
+/// The refusal it keeps is the promise: a build whose JIT has no code generator, a program run by a
+/// backend that is not the fast VM, and a graph version the back end refused to compile are all
+/// "the machine code for this function is not there" -- so the call is reported, never replayed on
+/// the interpreter. The refusal is learned the one way it can be without either refusing a version
+/// the JIT has not warmed up yet or letting the interpreter run it once: **after a compile attempt
+/// and before any execution** (`ensureJitCodeFor`). There is one diagnostic for all three, and it
+/// names what could not be compiled: the function, and the operator when the backend named one
+/// (the refusal the fast VM records per graph version; a refusal after the blocker scan names none,
+/// and the message says so rather than guessing one).
+slot_t jitExecKernel(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx) {
+    const auto refuse = [](const std::string &function, const std::string &operand) -> slot_t {
+        camel::core::error::throwRuntimeFault(
+            camel::core::error::RuntimeDiag::JitExecHasNoKernel,
+            function,
+            operand.empty() ? std::string("(the back end named no operator)") : operand);
+    };
+    if (with.size() != 1) {
+        return refuse("(no function value was written)", "");
+    }
+    ::Function *callee = with.get<::Function *>(0);
+    if (callee == nullptr || callee->graph() == nullptr || callee->program() == nullptr) {
+        return refuse("(the function value names no graph)", "");
+    }
+    const std::string function = callee->graph()->name();
+    // The backend that met the call, not a new one: `jit:exec` runs where the program runs, so the
+    // graph version's prepared state is the one this run already has (a `#jit` function called
+    // twice is compiled once), and a version the collector freed is gone with its entry.
+    FastVMSchedPass *backend = fastVmRunningPass();
+    if (backend == nullptr) {
+        // No fast VM on this thread: `std::nvm`, `std::prl`, or a program whose pipeline holds no
+        // scheduling pass that runs it. There is no machine code to run here.
+        return refuse(function, "");
+    }
+    // The compile attempt, before any execution: asking "has this version code" before it would
+    // refuse a program the JIT has simply not warmed up yet (`hot_threshold`), and asking after the
+    // call would let the interpreter run it once -- with the function's effects. `ensureJitCodeFor`
+    // compiles this version now (bypassing the tier policy, changing no default scheduling) and
+    // answers. A false answer is the whole refusal: the function is not run another way, and the
+    // names it reports are the backend's own record (`jitRefusalOf`, which `ensureJitCodeFor`
+    // fills when it refuses -- the nested type is the backend's, so the record is read through the
+    // accessor rather than named here).
+    if (!backend->ensureJitCodeFor(callee->graph(), nullptr)) {
+        std::string namedFunction = function;
+        std::string namedOperator;
+#if ENABLE_FASTVM_JIT
+        if (const auto refusal = backend->jitRefusalOf(callee->graph())) {
+            if (!refusal->function.empty()) {
+                namedFunction = refusal->function;
+            }
+            namedOperator = refusal->rejectedOperator;
+        }
+#endif
+        return refuse(namedFunction, namedOperator);
+    }
+    std::vector<slot_t> arguments(norm.size());
+    for (size_t i = 0; i < norm.size(); ++i) {
+        arguments[i] = norm.slot(i);
+    }
+    // The values of the call that was replaced: its ordinary inputs are the function's parameters.
+    // The pass leaves a call with `with` arguments in place for now, so the callee's `with` ports
+    // get nothing, and a caller that holds the graph and not the function value leaves the body's
+    // captured values as the graph has them (`invoke`'s own contract).
+    return backend->invoke(
+        ctx.shared_from_this(),
+        callee->program(),
+        callee->graph(),
+        arguments,
+        std::span<const slot_t>(),
+        std::span<const slot_t>());
 }
 
 } // namespace camel::jit
