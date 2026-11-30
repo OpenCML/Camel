@@ -591,6 +591,23 @@ expect_stdout_contains = ["selection-ast-scope: ", " checks, 0 failed"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 120000
 
+# It carries its own tier, and the fast one: it is a second long, and it reads the shape every
+# selection reason has to have for `scripts/coverage-table.mjs` to draw a row from it -- a reason
+# that names only the kind of rule that fired leaves the coverage table without a pattern, and the
+# table cannot be regenerated at all.
+[[tests]]
+name = "selfchecks.selection_rule_reason"
+tier = "fast"
+desc = "`test/tools/selection-rule-reason.test.mjs`: every reason a selection writes names the rule that reached the file -- a `.cml` under benchmarks/rq2 is taken by the every-file rule and its reason carries that rule's pattern, and a selection of mixed files leaves no hit without a rule, which is what `scripts/coverage-table.mjs` reads a row's pattern out of."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/selection-rule-reason.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["selection-rule-reason: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 120000
+
 # Slow: a few seconds. Work items in the oversight plugin and on the command line: the item.toml reader,
 # the stage limits, the branches no item claims, the other side's helper rows, and the rules that
 # read the item table.
