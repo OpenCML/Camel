@@ -2228,6 +2228,14 @@ function printRunSummary(summary, transcript) {
             : ''
     // Cases that never started for want of a token. Printed only when there are some, and never inside
     // `pass` or `fail`: the reading of these cases is absent, and the run exits 2 for it.
+    // The entries that declare back ends and were asked for a set that names none of them: they ran
+    // as written (`expandBackends`), so they are neither a pass of the asked-for back end nor a
+    // `back end not selected`. Its own number, printed only when there are some, so a green run's
+    // summary keeps exactly the shape it had.
+    const ranAsWritten =
+        summary.ranAsWrittenOutsideAsked > 0
+            ? `, ran as written, outside the back ends asked for: ${summary.ranAsWrittenOutsideAsked}${summary.ranAsWrittenOutsideAskedNames?.length ? ` (${summary.ranAsWrittenOutsideAskedNames.join(',')})` : ''}`
+            : ''
     const noToken = summary.notoken > 0 ? `, no token: ${summary.notoken}` : ''
     const known = summary.xfail > 0 ? `, known failures: ${summary.xfail}` : ''
     // The cases that were green only on the second attempt: counted here and never folded into
@@ -2253,7 +2261,7 @@ function printRunSummary(summary, transcript) {
     console.log('')
     const line =
         `${COLORS.cyan}[SUMMARY]${COLORS.reset} total: ${total}, pass: ${summary.pass}, fail: ${summary.fail}` +
-        `${skipped}${notSelected}${known}${flaky}${noToken}${timedOut}${crashed}${rerun}${staleAllowedMark()}`
+        `${skipped}${notSelected}${ranAsWritten}${known}${flaky}${noToken}${timedOut}${crashed}${rerun}${staleAllowedMark()}`
     console.log(line)
     // The same line, without its colour, closes the transcript: the file then states the total its
     // own lines were counted under, so a reader of the file alone -- `transcript.mjs --check` -- can
@@ -3852,6 +3860,15 @@ function expandBackends(test) {
         for (const one of expanded) {
             if (one.__backend && !backendListed(one.__backend)) backEndsNotSelected.set(`${one.__planId}/${one.name}`, one)
         }
+    } else {
+        // Nothing the list names is declared here, so the entry runs as written (`kept` above). The
+        // summary still owes the reader this: `back end not selected` stays 0, and a line that said
+        // only that would read as "the back end that was asked for carried this case".
+        for (const one of expanded) {
+            if (one.__backend && Array.isArray(one.backends) && one.backends.length > 0) {
+                backEndsRanAsWritten.set(`${one.__planId}/${one.name}`, one)
+            }
+        }
     }
     const [first] = kept
     if (first?.__backend && first.__backendReference) first.__backendReference = null
@@ -3880,6 +3897,15 @@ const backEndsNotSelected = new Map()
  * so the record says the names instead, and a limit that chose two of four says two.
  */
 const backEndsRead = new Set()
+
+/**
+ * The copies that declare back ends and were asked for a set that names none of them: the limit
+ * leaves every copy out, and `expandBackends` runs the entry as written. Recorded apart from
+ * `backEndsNotSelected`, because the two readings differ: one is a copy the list chose away from,
+ * the other is a case the list never reached. Folding them together would let "ran as written on
+ * nvm" read as "the asked-for fvm carried this case".
+ */
+const backEndsRanAsWritten = new Map()
 
 /** A back end is listed by its own name or by one of the `_`-separated words of it (`inline_jit` by `jit`). */
 function backendListed(name) {
@@ -6036,6 +6062,11 @@ async function executePlans(plans, options, sharedVars, logDir) {
         transcript.caseLine(printStatusLine('skip', one.name, `back end not selected (${one.__backend})`))
         summary.skip += 1
     }
+    // The other reading, and not a skip: these cases ran. One line each, so the number in the
+    // summary can be followed to the case that produced it.
+    for (const one of backEndsRanAsWritten.values()) {
+        console.log(`    ${COLORS.cyan}[INFO]${COLORS.reset} ${one.name} ran as written, outside the back ends asked for (${one.__backend})`)
+    }
     settlePassesConditions(entries, completed, summary)
     const stalls = stopLoopMonitor()
     const timings = []
@@ -6411,6 +6442,15 @@ async function main() {
     // The back end copies this run was told to leave out. They are already cases in this run: each got a
       // `[SKIP]` line in the transcript and is counted in `skip` where it was printed, so nothing here
       // adds to a count. What is kept is the number by back end, for the summary line and for `.lane`.
+      // The entries that ran as written because the asked-for set named none of their back ends
+      // (`expandBackends`). Kept with their names for the summary line and for `.lane`, and never
+      // added to `skip` -- they ran.
+      const ranAsWritten = [...backEndsRanAsWritten.values()]
+      if (ranAsWritten.length > 0) {
+          outcome.summary.ranAsWrittenOutsideAsked = ranAsWritten.length
+          outcome.summary.ranAsWrittenOutsideAskedNames = [...new Set(ranAsWritten.map((one) => one.__backend))].sort()
+          outcome.summary.ranAsWrittenOutsideAskedRows = ranAsWritten.map((one) => ({ plan: one.__planId, test: one.name, backend: one.__backend }))
+      }
       const notSelected = [...backEndsNotSelected.values()]
       if (notSelected.length > 0) {
           outcome.summary.notSelected = notSelected.length
