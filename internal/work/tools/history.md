@@ -534,3 +534,17 @@ node scripts/diagnostics-catalog.mjs --check --root <树>                    →
 **关键判断**：第三页**必须与另两页一起修**——只修两页时，再跑一次 `--write` 必然又写第三页 ⇒ **幂等判据不可能成立**，交付的是一个"跑两次还脏"的状态。
 **另一处口径更正**：`dm/each-syntax` 上的 `dee488e0b6` 是"本枝新增 1 条 + 上游 2 条"，不是"本枝新增的那条"。
 > **时间戳更正（2026-12-01 03:38 记）**：本页 2026-12-01 有若干条记录的时间戳写成了  4:22– 5:35，**实际发生在 03:2x–03:3x**（我读错了时钟，多写了一到两个小时）。条目内容与读数不受影响；以 git log 的时间为准。
+
+## 2026-12-01 晋级读的是哪几路：**104 只读 fvm 一路（5053 条），105 读 `all`（7463 条）**
+
+**背景**：`run-tests.mjs` 的 `--backends` **默认 `fvm`**；晋级此前从不显式写，所以**声明了多后端的条目只跑了 fvm 那一路**——其余副本**从来没被读过**。
+**改动（`lane/promote-reads-all-backends`）**：`layerBackends()` 先照旧问选择文件（fvm + 变更碰到的源），**再数这一层里有多少条"声明了多个后端"的条目**；有 ⇒ 整层改读 `all`。`job.json` 与 `record.json` 各记一个 `backends` 对象：`read`、`why`、`entries_declaring_more_than_one`、`copies`、`names`。
+**同尖、同机对照（这是要记住的实测）**
+| | 104（旧：fvm 一路） | 105（新：`all`） |
+|---|---|---|
+| total / pass / fail | **5053** / 5029 / 1 | **7463** / 7438 / 1 |
+| 宿主墙 | 86 s | **89 s** |
+| 后端分布 | — | `nvm 1440`、无后缀 1121、`fvm 1097`、`jit 759`、`prl 700`、`inline_jit 16` |
+| 红表 | 1 行 | **1 行，同一行**（`transposes/transpose_loop_escape.two_values_of_two_kinds.nvm`），`new_reds 0` |
+**结论**：快速层有 **991 条**条目声明多于一个后端（**3408 个副本**）⇒ **多读 2410 个副本、墙只多 3 秒、0 新红**。即"以前晋级没读的那些副本，读了是绿的"。这条同时说明：**任何"多后端结论"必须写明 `-Backends`**，否则"没跑"会被当成"绿"。
+**`pushedDevelop`**：`publish()` 在 push 成功后用 `ls-remote` 读回 develop 的 sha 写进 `job.json.pushedDevelop`（未发布则不写这个键，不写"最后一次尝试"）。负半已证（`start` 不带 `--publish` ⇒ 键不存在）；正半挂在**下一次真实晋级**上验（`reachesMachinery` 守卫禁止用改过的 `promote.mjs` 去量不含这笔的尖，**不绕**）。
