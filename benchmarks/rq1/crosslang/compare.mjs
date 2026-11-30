@@ -83,7 +83,10 @@ function runCamel(entry, mode) {
 }
 
 function runCpp(entry) {
-  const source = execFileSync(camel, [entry.camelFile, 'std::cpp', ...entry.camelArgs], {
+  // `std::cpp` is a translation pass: it prints the source and hands the graph on, and a graph that
+// arrives at the end of the pass list is run, so the program's own output would follow the source
+// and the compile would see it as more code. `std::nop` drops the graph after the print.
+  const source = execFileSync(camel, [entry.camelFile, 'std::cpp', 'std::nop', ...entry.camelArgs], {
     cwd: root,
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],
