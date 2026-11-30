@@ -56,3 +56,7 @@ each 家族的降级与写法，原子块与控制台、文件的整条写出。
 
 `find-race-lowering` 的 28 笔不是一件事：**18 笔**是 each/find/race（本流）、**10 笔**是 SSA lowering（属 `ssa` 流，其中 9 笔在 `lane/ssa-path` 上已有等价补丁、走 `git cherry` 全 `-`）。裁定：**只交付 18 笔压成 1 笔**（`each, find and race: the forms are one EACH, joined by First and Fastest`）；3 笔纯记录页不进行；A/C 两段摘掉前先打 `backup/lane-find-race-lowering-bcf0906fb8` 保留可取；换底到当尖后判据 = B 段新增 8 个用例在 **nvm/fvm** 上跑通 + `feat.consistency.comprehension`/`feat.format.core`/`feat.opt.each_node` 相关 plan。
 另：`item.toml` 里写的 `dm/each-syntax` 本地与远端都不存在 ⇒ 交回里记一行"疑已合/未推"。
+
+## 2026-12-01T00:05+08:00 决策者：读数
+
+`dm/atomic-block` 与 `dm/access-atomic` 在我的代码车里读出 4 条新红（与 startup-2、each-syntax、cc-supplements 同车），子代理在逐条定位，修好后推给合并位；`find-race-lowering` 在协调者的队列里。

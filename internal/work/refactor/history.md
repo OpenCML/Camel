@@ -95,3 +95,7 @@ R6a 已合入（06b816a026）。R6b–R6f 按重构施工表排在截稿后。
 按重构施工表，标准是架构健康。截稿前四步换底合入；R6 余下与 R7 截稿后做。
 
 由 `refactor-r9b-roots`、`refactor-r1-guards`、`refactor-r2-layers`、`refactor-r3-testpasses`、`refactor-r6-facts`、`refactor-r7` 合成，下面是它们原来的记录，按时间排。
+
+## 2026-12-01T00:05+08:00 决策者：交接
+
+截稿前四步（R9b、R1、R2、R3）已换底、读数 220/220，推到 GitHub 交协调者的合并位（`dm/refactor-roots`→`guards`→`layers`→`testpasses@3067199484`），在队列里等装车。
