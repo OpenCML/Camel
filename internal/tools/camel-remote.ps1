@@ -392,7 +392,7 @@ param(
     # answered "cannot read origin/develop" and every gate run took the widening to the whole fast
     # layer without printing a symptom. A base that cannot be read here is exit 2 before the push,
     # naming the base and the layer it declines to run; it is never a run of the whole layer.
-    [switch]$Changed,
+    [Alias('Changed')][switch]$ChangedArg,
     [string]$ChangedBase = 'origin/develop',
     # Read the branch as the merge seat would: the host runs `node scripts/test.js --as-merge`, which
     # selects the plans `--changed --list` names (read whole) and the back ends `--list-backends`
@@ -402,6 +402,10 @@ param(
     # directory (`scripts/own-reading.mjs`), which is what lets the merge skip reading it again. It is
     # one way to name a run, so it excludes -Plan and -Changed.
     [switch]$AsMerge,
+    # Environment variables for the test on the host, `-Env CAMEL_ALLOCSHIM_SITES=a.cpp:12`: the
+    # allocation shim's settings and the other forensic tools' (the allowed prefixes are in
+    # `camel-remote-args.ps1`; any other name is refused). `-Env A=1,B=2` is two words.
+    [string[]]$Env = @(),
     # Rewrite the goldens of the named plans instead of checking them: runs the golden tool,
     # not the runner, because a golden mismatch cannot be fixed through the checking path.
     [switch]$UpdateGolden,
@@ -492,14 +496,14 @@ param(
 # 2026-11-16: the golden written by `-UpdateGolden` was reported missing by the run right after it).
 # Pair this with a path `.gitignore` covers (e.g. `out/trace-golden/...`), so a fetched record can
 # never be committed by accident.
-[string]$FetchFile = '',
+[Alias('FetchFile')][string]$FetchFileArg = '',
     # Read the fetched suffix from this invocation's own run directory instead of the live checkout:
     # `-FetchFile fail/<case>.<backend>/stdout.txt -FromThisRun` brings that file back from the run
     # this invocation just made. Every plan run is given its own name (printed as
     # `[camel-remote] run name`, handed to the runner as CAMEL_TEST_RUN_NAME), so another runner
     # invocation appearing later in the same host checkout cannot change which directory is read. If
     # the named directory is not there, nothing is fetched and no other run is read instead.
-    [switch]$FromThisRun,
+    [Alias('FromThisRun')][switch]$FromThisRunArg,
     # How long a wait for admission lasts, in seconds. There are two admissions. A token of the host's
     # pool is waited for with this number, always (it reaches the host as `CAMEL_TOKEN_WAIT_S`): a
     # build waits for its tokens that long, and so does each test case of a plan run for its one token.
@@ -563,13 +567,18 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'camel-remote-args.ps1')
 # `-AsMerge` is a run of its own kind: it excludes the other two ways to name what to read, and it
 # fetches the run's summary.json, which is where the record of the tree it read travels.
+# The three below are the parameters of those names, or what -AsMerge makes of them; the rest of the
+# script reads these and never the parameters.
+$Changed = [bool]$ChangedArg
+$FetchFile = $FetchFileArg
+$FromThisRun = [bool]$FromThisRunArg
 if ($AsMerge) {
     if ($Plan.Count -gt 0 -or $Changed) {
         Write-Host '[camel-remote] -AsMerge reads what a merge reads; it excludes -Plan and -Changed, which name another selection.'
         exit 2
     }
     $FetchFile = 'summary.json'
-    $FromThisRun = [System.Management.Automation.SwitchParameter]::new($true)
+    $FromThisRun = $true
 }
 # `-FetchFile -FromThisRun`: what a run is called, what a suffix may name, and where the file lands.
 # Also its own file: `camel-remote-fetch.test.ps1` decides all three without a host.
@@ -630,7 +639,7 @@ if ($AsMerge) {
         Write-Host "[camel-remote] ERROR -AsMerge: cannot read $changedBaseRef here, so what a merge would read is unknown and nothing is selected."
         exit 2
     }
-    $Changed = [System.Management.Automation.SwitchParameter]::new($true)
+    $Changed = $true
 }
 $cfg = Get-CamelGateConfig -LocalConfig $LocalConfig -ScriptRoot $PSScriptRoot -Override @{
     stateDir         = $StateDir
@@ -656,6 +665,15 @@ $Plan = @(Split-CamelArgList -Values $Plan)
 $AstOnly = @(Split-CamelArgList -Values $AstOnly)
 $AstDrop = @(Split-CamelArgList -Values $AstDrop)
 $Entry = @(Split-CamelArgList -Values $Entry)
+$hostEnvText = ''
+if ($Env.Count -gt 0) {
+    $hostEnv = Get-CamelEnvAssignments -Values $Env
+    if ($hostEnv.Problem) {
+        Write-Host "[camel-remote] $($hostEnv.Problem)"
+        exit 2
+    }
+    $hostEnvText = $hostEnv.Text
+}
 if ($Backends -and $Backends -notmatch '^[A-Za-z0-9_]+(,[A-Za-z0-9_]+)*$') {
     Write-Host "[camel-remote] -Backends is a comma-separated list of back end names (letters, digits, underscore), got '$Backends'"
     exit 2
@@ -2459,7 +2477,7 @@ $buildCmd = if ($Config -eq 'Debug') { "npm run debug$stackTraceArg" } else { "n
     # must be the runner (after any other assignments), or the runner names its own directory and the
     # fetch after the plan finds nothing. A plan command shaped otherwise is refused here, not there.
     if ($runPlan -ne ':') {
-        $runPlan = $runPlan.Replace('cd $R/ && ', "cd `$R/ && CAMEL_TEST_RUN_NAME='$runName' ")
+        $runPlan = $runPlan.Replace('cd $R/ && ', "cd `$R/ && CAMEL_TEST_RUN_NAME='$runName' $hostEnvText")
         if ($runPlan -notmatch "CAMEL_TEST_RUN_NAME='[^']*' (\w+='[^']*' )*node ") {
             throw "camel-remote: the plan command does not hand its run name to the runner: $runPlan"
         }

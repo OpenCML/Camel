@@ -127,3 +127,36 @@ function Get-CamelGlobProblems {
     }
     return $problems
 }
+
+# The environment variables a run may hand to the test on the host (`-Env NAME=VALUE`). The list of
+# allowed name prefixes is here and only here: Camel's own settings are not environment variables, and
+# this channel exists for the forensic tools under test/tools (the allocation shim's CAMEL_ALLOCSHIM_*),
+# so it must not become a way to change how the runtime behaves. A name outside it is refused.
+$script:CamelHostEnvPrefixes = @('CAMEL_ALLOCSHIM_')
+
+# `-Env` words as the host shell receives them: `NAME='value' ` for each, one trailing space each, in
+# the order given. A word is `NAME=VALUE`; `pwsh -File` joins `-Env A=1,B=2` into one word, so a
+# comma starts a new assignment only where a `NAME=` follows, which leaves a value such as
+# `a.cpp:12,b.cpp:3` whole. The value travels inside single quotes, so one holding a single quote or a
+# line break is refused rather than rewritten. Returns `@{ Text = ...; Problem = ... }`; a problem
+# means nothing is to be sent.
+function Get-CamelEnvAssignments {
+    param([string[]]$Values = @())
+    $text = ''
+    foreach ($word in @($Values | ForEach-Object { $_ -split ',(?=[A-Za-z_][A-Za-z0-9_]*=)' } | Where-Object { $_ })) {
+        if ($word -notmatch '^([A-Za-z_][A-Za-z0-9_]*)=(.*)$') {
+            return @{ Text = ''; Problem = "-Env takes NAME=VALUE words, got '$word'" }
+        }
+        $name = $Matches[1]
+        $value = $Matches[2]
+        $allowed = @($script:CamelHostEnvPrefixes | Where-Object { $name.StartsWith($_) })
+        if ($allowed.Count -eq 0) {
+            return @{ Text = ''; Problem = "-Env $name is not allowed: only names starting with $($script:CamelHostEnvPrefixes -join ', ') reach the host, because Camel's own settings are not environment variables and this channel is for the test tools" }
+        }
+        if ($value -match "['`r`n]") {
+            return @{ Text = ''; Problem = "-Env $name has a value with a single quote or a line break, which cannot travel to the host unchanged" }
+        }
+        $text += "$name='$value' "
+    }
+    return @{ Text = $text; Problem = '' }
+}
