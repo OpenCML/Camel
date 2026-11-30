@@ -348,8 +348,23 @@ std::string discreteZeroOperatorOf(const type::Type *type) {
     return space != nullptr ? space->zerosLikeUri : std::string();
 }
 
+bool isDiscreteScalarAggregate(const type::Type *type) {
+    if (type == nullptr || !isAggregate(type)) {
+        return false;
+    }
+    const size_t count = aggregateSize(const_cast<Type *>(type));
+    for (size_t i = 0; i < count; ++i) {
+        const Type *member = aggregateElement(const_cast<Type *>(type), i);
+        if (!discreteZeroSlot(member).has_value() && !isDiscreteScalarAggregate(member)) {
+            return false;
+        }
+    }
+    return count != 0;
+}
+
 bool isTypedZeroSlot(const type::Type *type) {
-    return discreteZeroSlot(type).has_value() || !discreteZeroOperatorOf(type).empty();
+    return discreteZeroSlot(type).has_value() || !discreteZeroOperatorOf(type).empty() ||
+           isDiscreteScalarAggregate(type);
 }
 
 Type *gradientTypeOf(Type *parameter) {

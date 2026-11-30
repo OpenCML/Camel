@@ -420,6 +420,19 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
+name = "autodiff.mixed_parameter"
+desc = "A model with an integer field and an integer array field, and a tuple model with an integer member, as the weight a gradient is asked of, under the library against the engine. The gradient is the model's own type (`Tangent<Model>` is `Model`): the float member's real gradient ([12.0, 24.0, 36.0]), the integer member's zero, and the integer array's zeros of its own shape ([[0, 0]], from the value the cut carried for the model). The model has no tangent space as a whole, so it carried no tangent: it carries one of its own type now, each member reads its own part of it, and the transposition assembles the answer member by member. Value 95.0."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_mixed_parameter.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["mixed_parameter engine=95.0 [12.0, 24.0, 36.0] 0 [[0, 0]] library=95.0 [12.0, 24.0, 36.0] 0 [[0, 0]]", "mixed_parameter tuple engine=([8.0, 16.0], 0) library=([8.0, 16.0], 0)"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
 name = "autodiff.gelu_both_legs"
 desc = "`gelu` through the library, the engine and a central difference, on a 2 x 3 array with a squared (non-uniform) seed. The linear half is the tangent times the slope, written `mul_stated` with the operand's extents beside it, so the transposed half reduces the product's cotangent to a shape it was told and not to the tangent's, which states none; it used to be refused with `needs the shape of the parameter`. `gelu all_same=true` is the reading: the library's array equals the engine's, and its dot product with a direction that weighs every position differently equals the central difference."
 kind = "behavior"

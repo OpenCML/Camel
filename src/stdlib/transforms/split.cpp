@@ -550,6 +550,17 @@ gc_node_ref_t buildLinearClosure(
 }
 
 bool typeNeedsAShapeWitness(const camel::core::type::Type *type) {
+    if (type != nullptr && camel::core::isAggregate(type)) {
+        // A model holding an array of unstated extent: the zero of that member needs its shape.
+        const size_t count = camel::core::aggregateSize(const_cast<camel::core::type::Type *>(type));
+        for (size_t i = 0; i < count; ++i) {
+            if (typeNeedsAShapeWitness(
+                    camel::core::aggregateElement(const_cast<camel::core::type::Type *>(type), i))) {
+                return true;
+            }
+        }
+        return false;
+    }
     if (type == nullptr || type->code() != camel::core::type::TypeCode::Array) {
         return false;
     }

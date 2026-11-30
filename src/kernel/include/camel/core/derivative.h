@@ -350,6 +350,11 @@ std::string discreteZeroOperatorOf(const type::Type *type);
 /// signature of a transposition, its ports and the member it builds all ask.
 bool isTypedZeroSlot(const type::Type *type);
 
+/// A tuple or a struct every member of which is a discrete scalar (or itself such an aggregate): a
+/// record of integers and booleans. Its gradient is a value of its own type with every member at its
+/// zero, written as a constant per member; it is a typed zero slot.
+bool isDiscreteScalarAggregate(const type::Type *type);
+
 /// The gradient type of the parameter `P` a user differentiates: what `grad` and `with_grad` hand
 /// back, and what `grad of P` names. A number and a boolean are their own gradient, with the value
 /// zero; a `string` and a function have none; and a struct or a tuple has one exactly when every

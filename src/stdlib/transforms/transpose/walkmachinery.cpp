@@ -34,6 +34,7 @@
 #include "camel/core/rtdata/array.h"
 #include "camel/core/rtdata/func.h"
 #include "camel/core/rtdata/struct.h"
+#include "camel/core/derivative.h"
 #include "camel/core/tangent_space.h"
 #include "camel/core/type/base.h"
 #include "camel/core/type/composite/array.h"
@@ -783,6 +784,25 @@ std::optional<size_t> memberPlaceOf(WalkContext &ctx, gc_node_ref_t ref, const M
     return *field;
 }
 
+namespace {
+
+/// The type a cotangent of an aggregate lives in: its tangent space when it has one, and the
+/// aggregate's own gradient type when it has none as a whole but a member with one (a model with an
+/// integer field, `hasPartialTangent`) -- `Tangent<Model>` is `Model`, each member in its own place,
+/// an integer member's the zero of its own type (design principles 9.9).
+Type *aggregateCotangentTypeOf(const Type *primal) {
+    const camel::core::TangentSpaceAnswer space = camel::core::tangentSpaceOf(primal);
+    if (space.hasSpace()) {
+        return space.space;
+    }
+    if (camel::core::hasPartialTangent(primal)) {
+        return camel::core::gradientTypeOf(const_cast<Type *>(primal));
+    }
+    return nullptr;
+}
+
+} // namespace
+
 gc_node_ref_t memberJoinOf(
     WalkContext &ctx, gc_node_ref_t ref, const std::vector<gc_node_ref_t> &slots,
     gc_node_ref_t whole) {
@@ -800,8 +820,8 @@ gc_node_ref_t memberJoinOf(
     // and for a struct of them is the value's type itself (`tangentSpaceOf`: `self`), and for a
     // struct whose members are `f32` is a struct of `f32` -- not one of `float` (design principles
     // 9.9).
-    const camel::core::TangentSpaceAnswer joinSpace = camel::core::tangentSpaceOf(joinPrimal);
-    if (!joinSpace.hasSpace() || joinSpace.space == nullptr) {
+    Type *const joinSpaceType = aggregateCotangentTypeOf(joinPrimal);
+    if (joinSpaceType == nullptr) {
         refuseMember(ctx, TransposeRefusalCause::Component);
         ctx.os << " node=" << ref << " type=" << joinPrimal->toString()
                << " why=no-tangent-space-for-the-parameter\n";
@@ -825,6 +845,45 @@ gc_node_ref_t memberJoinOf(
         const camel::core::TangentSpaceAnswer memberSpace =
             memberType != nullptr ? camel::core::tangentSpaceOf(memberType)
                                   : camel::core::TangentSpaceAnswer{};
+        if ((!memberSpace.hasSpace() || memberSpace.space == nullptr) &&
+            camel::core::isTypedZeroSlot(memberType)) {
+            // A discrete member of a model: its gradient is the zero of its own type, a constant for
+            // a scalar and the space's `zeros_like` of the member of the value the cut carried for
+            // the parameter for an array.
+            if (const std::optional<slot_t> discrete = camel::core::discreteZeroSlot(memberType)) {
+                parts.push_back(ctx.draft->materializeStaticValue(
+                    *discrete,
+                    memberType,
+                    rt::kGCNodeFlagConstant));
+                continue;
+            }
+            const gc_node_ref_t witness =
+                ctx.forwardOf != nullptr && ref < ctx.forwardOf->size() ? (*ctx.forwardOf)[ref]
+                                                                         : rt::kInvalidNodeRef;
+            if (witness == rt::kInvalidNodeRef) {
+                refuseMember(ctx, TransposeRefusalCause::Component);
+                ctx.os << " node=" << ref << " member=" << i << " memberType=" << memberType->toString()
+                       << " why=no-value-of-the-model-for-the-shape-of-a-discrete-member\n";
+                return rt::kInvalidNodeRef;
+            }
+            // A struct names its member and a tuple numbers it; the back ends read the two forms.
+            const gc_node_ref_t memberValue =
+                joinPrimal->code() == camel::core::type::TypeCode::Struct
+                    ? ctx.draft->addAccsNode(
+                          memberType,
+                          std::string(tt::as_ptr<camel::core::type::StructType>(
+                                          const_cast<Type *>(joinPrimal))
+                                          ->fieldName(i)))
+                    : ctx.draft->addAccsNode(memberType, static_cast<uint32_t>(i));
+            ctx.draft->setNormInputs(memberValue, std::span<const gc_node_ref_t>(&witness, 1));
+            const gc_node_ref_t zeros = ctx.draft->addOperNode(
+                memberType,
+                nullptr,
+                camel::core::discreteZeroOperatorOf(memberType).c_str());
+            ctx.draft->setNormInputs(zeros, std::span<const gc_node_ref_t>(&memberValue, 1));
+            parts.push_back(zeros);
+            continue;
+        }
         if (!memberSpace.hasSpace() || memberSpace.space == nullptr) {
             refuseMember(ctx, TransposeRefusalCause::Component);
             ctx.os << " node=" << ref << " member=" << i
@@ -838,7 +897,7 @@ gc_node_ref_t memberJoinOf(
             // the member is its projection, plus what reading it by place sent back. A zero built
             // here would need the member's shape, which an array of open rank does not state, and
             // the whole has it.
-            const gc_node_ref_t held = memberOf(ctx, whole, joinSpace.space, i);
+            const gc_node_ref_t held = memberOf(ctx, whole, joinSpaceType, i);
             part = part == rt::kInvalidNodeRef
                        ? held
                        : sumOfCotangents(ctx, memberSpace.space, held, part);
@@ -873,7 +932,7 @@ gc_node_ref_t memberJoinOf(
         }
         parts.push_back(part);
     }
-    const gc_node_ref_t joined = aggregateOfMembers(ctx, joinSpace.space, parts);
+    const gc_node_ref_t joined = aggregateOfMembers(ctx, joinSpaceType, parts);
     if (joined == rt::kInvalidNodeRef) {
         refuseMember(ctx, TransposeRefusalCause::Component);
         ctx.os << " node=" << ref << " type=" << joinPrimal->toString()
