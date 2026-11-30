@@ -1361,7 +1361,10 @@ gc_node_ref_t GraphDraft::addNode(const DraftNodeInit &init) {
     gc_node_ref_t id = static_cast<gc_node_ref_t>(nodesById_.size());
     touchRefs();
     nodesById_.push_back(rebuildNode(id, init));
-    // Constants and ports are not executed: they belong to the body, whatever arm is being written.
+    // A constant is not executed and belongs to the body, whatever arm is being written. A port is
+    // not executed either, but where it stands is a different question from whether it runs: a
+    // region's parameter belongs to that region, and `setRegionPorts` puts it there. A port made
+    // here starts in the body and moves to its region when that region's ports are written.
     const bool bodyKind           = init.kind == GCNodeKind::Data || init.kind == GCNodeKind::Port;
     nodesById_[id]->header.region = init.region != 0 ? init.region : bodyKind ? 0 : insertRegion_;
     sourceRefsById_.push_back(kInvalidNodeRef);

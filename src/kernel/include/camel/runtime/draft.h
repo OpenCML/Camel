@@ -1229,6 +1229,15 @@ class GraphDraft : public camel::graph::Graph {
     /// Asking for it fails (`GUARD`), so "which region" has an answer or none, never a wrong one.
     uint32_t nodeRegion(gc_node_ref_t id) const;
     void setNodeRegion(gc_node_ref_t id, uint32_t region);
+    /// Brings a node the draft does not hold yet into it and returns its draft id.
+    ///
+    /// A draft is written copy on write: a node an edit does not touch has no draft record, and
+    /// `node()` answers null for it. This asks for such a node: a draft id if it is already here, a
+    /// fresh copy of it when the graph the draft was made over holds it, and a named error when
+    /// neither does -- a ref that belongs to no graph this draft knows is the caller's mistake, not
+    /// an empty answer. A node whose payload refers to another node or graph is refused by name: it
+    /// cannot be brought in on its own (`cloneRuntimeGraphIntoDraft` brings the whole graph in).
+    gc_node_ref_t ensureDraftNode(gc_node_ref_t sourceRef);
     /// A new region in `parent`; for a control region the node that owns it and its index.
     uint32_t addRegion(
         GCRegionKind kind, uint32_t parent, gc_node_ref_t owner = kInvalidNodeRef,

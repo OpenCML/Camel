@@ -58,6 +58,12 @@ struct Value {
     type::Type *camelType = nullptr; // Scalar: the Camel scalar type; Aggregate: tuple/struct type
     std::vector<std::optional<int64_t>> elements; // IntArray: known entries (absent when dynamic)
     std::vector<Value> fields;       // Aggregate: the elements, in the type's order
+    // Constant: whether `slot` holds a tuple or struct this export materialised (`elementsOf` is
+    // what reads it, and a value of a struct's type that is not one -- a tangent of a struct is a
+    // value of that struct's type and not a struct -- has a slot that is not an object at all).
+    // The place that built the value knows this; the place that reads it does not, so it is
+    // recorded here rather than guessed there.
+    bool slotIsAggregate = false;
     // Closure: a function value that exists only at export time. Plain: `slot` is the function
     // and `fields` its captured values. Hole: the result of the recursive call being abstracted.
     // Loop: the function a linear recursion returns (`closureRef` names it). Select: one of the
