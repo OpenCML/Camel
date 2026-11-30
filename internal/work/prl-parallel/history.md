@@ -233,3 +233,24 @@ lane/prl-fork-lifetime@8fcea844b7
 - **宿主 clang 编不了 TSan**（没有可用的 sanitizer 工具链）⇒ **记成"待读数"，不算失败、也不算通过**。
 - **判据不变**：`lane/prl-parallel-fault-order` 落地后 **`-t 8` ×40 **0 崩溃且全是 `Index 105`** 为准（`-t 4` ×40 同）；TSan 只是**加分旁证**，不是判据。
 - 宿主是共用机器（外来重活把 1m load 顶在 35 上下），**崩溃与报哪个下标是语义、不是计时** ⇒ 读数口径：**我们自己的进程 = 0**、记 load 与外来底、只判崩溃数与 `Index 105/109` 分布。
+
+## 2026-12-01T02:50+08:00 交回：`lane/prl-parallel-fault-order@b1d2e0eb90`（5 笔，全绿）；两条旧枝存档后删
+**判据（读在交付 sha 自己的二进制上）**：
+```
+DELIVERED -t 4 x40: Index105=40 Index109=0 DivisionByZero=0 crash=0 other=0
+DELIVERED -t 8 x40: Index105=40 Index109=0 DivisionByZero=0 crash=0 other=0
+口径：我们自己的进程=0；load 35.68/37.28/36.79（量前）→ 35.23/37.16/36.75（量后），外来底 ~35；只判崩溃数与 105/109 分布
+```
+**三次换底各量一遍**（`74b31a24`、`e9e8dec7`、`b1d2e0eb9`）**每次都 40+40 全 `Index 105`、0 崩**，且 `src/` 在 `e9e8dec7 → b1d2e0eb9` 之间**逐字节相同**（`git diff --stat` 空）⇒ 不是同一次运气。**TSan 记"待读数"**（宿主编不出，只作旁证）。
+**枝的形状（保 4 笔原样 + 第 5 笔，无 squash、无改史）**：
+```
+b1d2e0eb90 prl: a join weighs the forks of its own hosted call, by the group they carry   ← 新增
+5390a26fae prl: a map reports the smallest index that faulted…            (= f4ed12ba77 / a17724cf49)
+b986cc3371 prl: a join skips only the siblings answered before its call…   (= ea7a96a347 / 1b3615d42c)
+6ae2536632 prl: a taken call runs on a frame its own thread makes…         (= de3c508426 / 0e32d4043a)
+```
+**第 5 笔只动 3 处谓词 + 删掉推断那套**：`joinFork` 里 `if (sibling->group != handle->group) continue;` 取代 `joinOrder` 比较，同组内仍按 `seq < handle->seq`；`joinOrder` 字段、两处写入、`seqCounter_` 注释里"join 也编号"那句全清，`grep joinOrder|kJoinedHere src/` = **0 命中**，`seqCounter_` 只剩 `handle->seq = ++seqCounter_` 一处读（`handoff.cpp:236`）。新增 `beginHostedCall()`（`thread_local tHostedCallGroup` + `std::atomic gNextHostedCallGroup{1}`），handle 在 `takeCallForFork` 的同一把锁里写 `group`——**"身份是身份，不是从序号猜出来的"（`D-1201-003`）落到代码上。**
+**带用例**：`test/cases/para/handoff/fault_after_caught.cml`（50 行）+ `handoff.plan.toml` 一条（fast、`-t 4`、nvm/fvm/prl、`Index 105`/line 29/col 36）+ `ast_hashes.txt` 1 行（`4c81d6d5c370e29d`，`parsecheck --only` 单条重记，闸门 `0 stale`）——锁的正是语义：**早一轮 map 被抓的故障不能顶替这一轮最小下标的故障**。
+**`.lane`**：580 B、`mode=merge base=6b04065c3fcc dirty=0 cases=whole backends=fvm,prl tier=fast total=659 pass=657 fail=0 skip=2`，红表 0 条。
+**`14f932617b`（`kind` 两行）换底时被 git 重复应用成 4 处**（不是自动消失），用 `git rebase --onto` 摘回 2 处；教训：两行补丁换底后先 `grep -c` 验后置条件再提交。
+**存档后删（已执行，本地标签保留）**：`archive/prl-fork-lifetime → 8fcea844b7`、`archive/prl-map-fault-order → 7969be4a17`、`archive/prl-stats-kind → 867064c280`（三条枝均已删）；`lane/exec-plan-counters@2cb1e05888` **保留**（不相交、仍在队列，`.lane` 287 B、`backends=fvm`、`357/355/0`）。

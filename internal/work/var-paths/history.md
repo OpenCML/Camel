@@ -235,3 +235,33 @@ func main() sync { var p = {a: 1, b: 2}; take(p.a) }
 读数：计划 eat.linear.var_path_argument 11/11（ield.fvm 的断言原文 xpect_stdout_exact = "2\n2 2\n"，即 ump(p.a) 后 p.a 1→2、p.b 不动 ⇒ 写回可见由断言证明，不是只 exit 0）；eat.linear 321/319/0（2 skip），let_to_var_param（SemanticDiag::ImmutablePassedToVarParam）、let_captured_to_var_param、ar_alias_captured、captured_write_* 全 PASS；-AsMerge 5 份计划整读、2438/2437/1，唯一红是基线族 	ranspose_loop_escape.two_values_of_two_kinds.nvm ⇒ 新增红 0；.lane 520 B。
 
 过程中的一次误删已按纪律单列并恢复：	est/plans/probe/ 在 HEAD 与 origin/integration 各 23 份计划，diff --stat 只有 uilder_call.cpp，status 0 行。
+
+## 2026-12-01T05:10+08:00 顶层 `var` 影响面读数（`D-1201-023`）+ 捕获 `var` 并入（`D-1201-026`）
+**① `benchmarks` 里真有其事：7 个文件 7 条，其中 4 条在 fast 层**
+| 文件 | 是什么 | 谁跑 | 处置 |
+|---|---|---|---|
+| `benchmarks/parallel/cases/merge_sort_pure.cml:23` `var blockSize: int = 16` | 值来自 `main` 参数（`:71` 赋值、`:61` 递归里读） | `perf/merge_sort_pure`（不在 fast） | **真需要模块级可变**：优先"把 `blockSize` 作参数穿过递归"，次选 `Ref<int>` |
+| `benchmarks/rq3/autodiff/rnn_varlen.cml:28` `var writes: int = 0` | 函数体 `writes = writes + 1`（`:54`），前后读数打 `EFFECT library_writes=1 engine_writes=1`（`:84`） | **`feat/benchmarks/smoke`（fast）** | 改 `Ref<int>`/`#resource`，**读数必须仍是 1/1**（被 pin 的输出，不许改断言） |
+| `benchmarks/rq3/autodiff/adaptive_ode.cml:24`、`early_stop_train.cml:26`、`refusals/tuple_state_while_loop.cml:11` | 同上计数器 | **fast smoke** | 同上 |
+| `benchmarks/rq3/autodiff/known_defects/{effect_dropped_with_loop,effect_in_callee_of_looped_body}.cml` | 同上 | `feat/modules/autodiff_library_reverse`（fast） | 同上 |
+`src/stdlib` **0 处**、rq1/rq2 其它程序 / `examples/` / `showcase/` / `promo/` **0 处**（全仓 `*.cml` 里不在 `test/cases` 的顶层 `var` 只有这 7 个）；文档片段里也没有 `^var ` 的 cml 块。
+**② `test/cases` 侧：56 文件 / 68 条声明 / 150 条计划条目（29 份计划）**
+```
+35 linear/toplevel_var（整计划就是"模块 var = 资源"的语义）
+25 linear/captured_writes（捕获名字的写，原则 203 那一侧）
+13 compile/effects_syntax    9 linear/fvm_nvm_diff（跨计划复读）  7 modules/autodiff
+ 7 modules/autodiff_library_reverse  7 linear/var_in_sync  6 opt/generic  5 opt/effects_kept
+ 5 modules/selected_protection  4 compile/inferred_resources  3 effects/masking_transition
+ 3 compile/function_values  3 modules/resources  2 各：opt/camel_inline、compile/module_imports、opt/defun
+ 1 各：compile/generics, compile/var, compile/when, compile/nullable_assign, compile/module_load,
+        compile/module_root, consistency/attempt, consistency/partial_application,
+        linear/recursion_and_calls, linear/loops, opt/screens, tools/grammar
+```
+没有计划引用的 1 个：`test/cases/compile/module_imports/mi_values.cml`。
+**③ 三类候选**（逐行表 `D:\Temp\var-paths-table.md`，58 行）：**A 机械改 `let` 3 个**；**C 需模块级可变但本意能靠 `Ref`/`#resource` 活下来 14 个**（共同形状：顶层 `var` 是计数器，观察"写了几次/顺序对不对"）；**B 测"模块 `var` = 资源"这个特性本身 39 个**（其中能改成 `#resource` 的约一半；只能删的是 `err_*` 系列、`linear/toplevel_var` 里描述模块 var 语义本身的、`tools/grammar/keywords` 的 `mutable`）。
+**④ 裁决 `D-1201-026`（捕获 `var`）**：**不记"已知分歧"**——原则 203 已定"闭包不能给外面的名字赋值（编译错误，诊断给三种改法：返回新值、写成循环状态或 fold、用 `Ref`）"，默认路径今天接受这种写法是**旧"按引用捕获"模型的残留**，与顶层 `var` 同一类。
+ · **具名诊断 `0x000215` `CapturedValueWrittenAfterCreation`**（类 `error`、`title` 不动、消息 `a capture by value cannot be written: the closure holds the value, not a writable root`）**放前端公共路径、在选 lowering 之前**——`gir→fvm` 与 `--lowering ssa` **两条路都经过**；
+ · 码名沿用 `0x000215` 的依据：旧枝那段注释原文"It comes back with the value capture port, and that port brings the producer with it"——**本格就是那个 port**；`pinned_coverage` 要挂"能触发"的正反两条，不许再变成"永不触发"（旧枝退役的理由就是 `coverage_zero`）；
+ · 10 例按三改法逐个改写/删（累加⇒循环状态或 fold；真共享⇒`Ref`；讲不通⇒删并写清为什么）。
+**⑤ 推进顺序（四段）**：1 代码与诊断（今天）→ 2 `benchmarks` 7 个 + A 类 3 + C 类 14 → 3 B 类 39 逐条落判 → 4 捕获 `var`（`0x000215`）；**`--changed` 新增红 0 的硬时点是 12-02 20:00**，做不到则在 12-02 08:00 交"已完成 / 剩余 / 风险"三行，B 类可整体后推，**代码与 benchmarks 不许推**。
+**⑥ 分工**：本事项**一格一枝**（`lane/var-paths-top-level-var`，车道 `lane-stdlib-reds`，**唯一写者**）；`lane-arrangeable` 只做**只读交付**（真集 + 逐例改写建议 `D:\Temp\capture-rewrites\`），其旧枝 `lane/var-paths-captured-value` 冻结待清理。

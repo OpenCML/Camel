@@ -350,3 +350,23 @@ CC 补充材料的探针（`dm/cc-supplements`，换底后在容器里重跑）�
 W6 的 16 条 "not attributed" 全部有了结论：前端 0、后端 0、优化阶段 15（`fold` 7／`cse` 5／`inline` 3）、macro 展开 1、归因不了 1。`vjp_cross_module` 是**口径**造成的假分歧（两侧都要 `std::macro`）；`check_program_parameter` 五步 GIR 逐字节相同却差 18 行 ⇒ 现象在 pass 运行时对候选类型集的副作用，不在改写形状。`#7` 是 f32 尾数差（相对 ~1.3e-7），不当实现缺陷记。
 
 方法更正已落页（`internal/reports/cc-eval-w6/2026-11-30/SUMMARY.cn.md`，tip `f12b32deec`）。归因表与四条最小复现的"触发构造"待落页。
+
+## 2026-12-01T03:05+08:00 `#jit`（C8）的两页记录从枝上移出，内容摘要留在这里（`lane/jit-exec-onto-invoke`）
+两页原在 `lane/jit-exec-onto-invoke` 的枝上（`internal/plans/2026-11-30-jit-compile.cn.md` 62 行、`internal/reports/2026-11-29-jit-compile-first-cut.cn.md` 90 行），按铁律 31 已用单独一笔 `6afe75fa54` 移出；**原文由车道整段回贴、内容不丢**，要点如下。
+**规格（`#jit` 与 `jit::compile`）**：`#jit` 标在函数上、`read_by = {"jit::compile"}`；`jit::compile::<F>(f: F) => F!` 是**重写遍**，对每个带 `#jit` 的函数把调用节点换成 `OPER jit:exec`（`with` 0 = 被调函数常量，数据/同步/顺序边原样转接），**交回图、不执行**；`jit:exec` 的**效应就是被调函数的效应**（与 `onnx:run` 同一条规则）；JIT 编不了的**不静默退回解释执行**。验收：`std::fvm` 与 `jit::compile std::fvm` 逐值相同、`std::gir` 见 `jit:exec` 无调用残留、计数证明走机器码、负例三档、RQ2 替身（C1）与 C0 逐值相同。
+**第一刀（11-29）量出的三处墙**：① 警告的遍名列表印成 `()`——`pass.cpp` 用 `tag::isReader` 过滤后连声明里写明的 reader 也被滤掉（修法 a/b 两条，都要同笔改 `#gpu` 的既有负例断言）；② "同一个编译入口"要求 fvm 侧开公开入口（`jitEntryFor` + `invokeJitFrame`），否则只能自建第二个 VM（与"一处不另起"相悖），诊断要能回答原因；③ "调用换成 `OPER`"的替换原语不在公开面上（`outlineRegions` 私有），要读 `graph_edit.h` 的公开面再接边。
+**已交的两半（本枝）**：标签事实（`tags.cpp` 的 `tag::markJit`，与 `#macro` 同一条路；`node_attrs` fate 表要分类，漏了 `inspect_attribute_fates` 会红）、模块与算子（`jit` 独立模块，`ResourceSpec::functionOperand` 指 `with` 0）、遍（`compile_pass.cpp` BFS + `moveStatementPlaceOnto`/`replaceValueUsesOnto`）、内核半（`jitExecKernel` 请**跑着这段程序的后端**跑被调图：`FastVMSchedPass::invoke`，按**图版本**缓存、`invokeReuseCount` 证明一次编译两次调用；**没有第二条执行路径**）。**拒绝四档同一条带名诊断 `JitExecHasNoKernel`**（无代码生成器 / 非快 VM / 版本被拒）——**`#jit` 函数绝不在解释器上重放**。
+**还差（不是这一枝的活）**：`std::fvm` 那一档的"编前再问一次"（`ensureJitCodeFor`）、带 `with` 实参的调用、闭包捕获、以及**判据 ④ 要落在有机器码的后端上读**（`std::jit hot_threshold=0`）。
+**读数（旧底 `f23b4cbd` 系）**：`opt.jit_compile 6/6`（`run.exec` 49、`run.exec.reuses` 的 "reused its prepared version"、`run.exec.jit` 的 `<JIT>` 转储、`run.no.fastvm` 被拒）、`feat.opt 1503/1503`、`feat.modules 2094/2/4`（两红是既有的 `rename.*_graph_identity`）、`runtime.block_body 2/2`、`feat.docs_links 27/27`；`gpu-plans` 本轮 `0 red, 0 recorded, 0 new`。
+
+## 2026-12-01T05:00+08:00 H2 C1：`jit` 的 `invoke` 复用，探针通了；真读数等窗口
+**枝与提交**：`lane/cc-eval-readings-c1` @ `8e306e8782af`，`3bffd3abe1`，`2 files changed, 393 insertions(+)`（`benchmarks/rq2/c1_jit_invoke.py` +250、`test/plans/perf/rq2_c1.plan.toml` +143）；**枝上只有脚本与计划，读数页不进枝**；`check-doc-links --citations` exit 0（用 `four_stage.cml#section_scalar` 这种符号引用——`:96-101` 的行号引用会被这个检查挡下）。
+**`#jit` 落点（按 `D-1201-022` ① 的写法：标量特征，不是 `forward`）**：`benchmarks/rq2/four_stage.cml:101` 的 `section_scalar`。
+ · 依据：`internal/plans/2026-11-30-cc-data-gaps.cn.md:7`（§6.3/6.4 四段 + C1 加 `#jit` 经 `jit::compile`）、`:16`（jit 合入后补 C1）、`four_stage.cml:64-65`（`#gpu` 只写在 `logits` 上，"by the C2 variant and by nothing else"）；
+ · 机制上也对：`section_scalar(dir, out)` 在 `all` 里是**平凡调用**，而 `logits<m>` 的调用带 `with` 实参、`jit::compile` 现在跳过。
+**探针（两次，窗口外，`-Jobs 1`，不是读数）**：`C1_INVOKE reuse=1 refused=0 jit_exec=yes`（`std::jgir` dump 里 `jit:exec` 在）、8 段全 `exit 0`；`params_vs_C0=same max_abs_diff=0.0`、`logits_vs_C0=same max_abs_diff=0.0`，四段值一一对上（`x_sum=2215.0764`、`loss_last=0.29990962848831626`、`logits_sum=-192.71596`）。`reuse=1` 是对的：`section_scalar` 全程序只调一次。
+**为什么这不能当读数**：两次探针之间宿主 load 21.2 → 17.4–28.8，同一段 C1 标量段 **86.7 → 137.2 ms**、`train_ms 30.2 → 52.4` —— load 一动数就动；C1 比 C0 慢的那 26 ms（编译开销）分不清真假。
+**窗口申请（已报决策者）**：**5 分钟**、`-Jobs 1`、三条 round（一次完整跑 0.88–1.46 s，三条 < 5 s）、窗口起止各记一行 `/proc/loadavg`、核号绑定进读数；**不给窗口 ⇒ 记"不可比"**（铁律 22），C1 那格在论文里只写探针级证据。
+**判据清单**：`D:\Temp\cc1-prep\c1-criteria.md`（v2：§0 引用四段、§3 五条硬判据、窗口计划、第二支要点、合并前"读不到"旧证据）。
+**前提已落**：`cc-eval-readings/item.toml` 的 criteria 已改"C1 改做：`jit` 编译后落在 `invoke` 上的那格"、`branches=` 已加 `lane/cc-eval-readings-c1`、新增 `w5-rq2-ablation` 判据。
+**第二支**：事项 `pass-as-function`、枝 `lane/pass-as-function-jit-with-arguments`（`D-1201-022` ③）：把 `with` 实参作为 `jit:exec` 的 `with` 输入传过去；判据五条（`with` 进 `jgir` 的 `with` 列表、被标函数真被编译、逐值一致、`feat/opt/jit_compile` 7/7、`--changed` 0 新红），**这一支不需要窗口**。

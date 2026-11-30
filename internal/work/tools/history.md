@@ -382,3 +382,27 @@ nothing was read or pushed      ⇒ exit=2
 - **任何时刻，整层读（`-AsMerge` / 全量 `-Tier fast` / 晋级）只允许一条在跑**；要跑的车道先 `pgrep -af 'run-tests.mjs --jobs'`，有别人的就等（60 s 看一次，最多 8 分钟，还占着就报协调者）；
 - **批量崩溃/竞态判据（`-t 4`/`-t 8` × N）必须等宿主静机**：`others=0` 且 `load` 记进读数；负载不在区间内的读数按"不可判"处理，不写成结论。
 - 判据类读数（对错）受负载影响小，可不静机；**计时类一律只在工作站量**（铁律 22）。
+
+## 2026-12-01T02:55+08:00 `dm/bench-smoke` 落尖（`6b04065c3fcc`）：统一选择规则上线；selftest 两条红分离定性
+**车**：`dm/bench-smoke@3992a417ef` → `base 2cca4fdd06` → `tip 6b04065c3fcc`，10 文件 `+384/−21`（`test/plan-selection.json +15`、`test/plans/feat/benchmarks/smoke.plan.toml +198`、`test/plans/feat/tools/selfchecks.plan.toml +16`、`test/runner.mjs +44`、`test/tools/merge-batch.test.mjs ±6`、`test/tools/selection-ast-scope.test.mjs +98`、`test/tools/selftest/run.mjs ±2`…），`reading 10 plan(s), 0 red, 0 new against 2026-11-30-promotion-101-reds.tsv`。
+**收益（决策者点名的）**：`benchmarks/**` 与 `internal/` 外 `.cml` 从此有正式选择 ⇒ `e8-commit`、`rq2-four-stage` 这类**只改 `benchmarks`** 的车有读数；**此前各车的 `.lane` 都是旧选择规则下取的**，合并位按"内容判、对不上就重读"处理并在车报里点明。
+**宿主 selftest**（`-Plan test/plans/feat/tools/selfchecks.plan.toml -Tier all -Jobs 8`）：`total 45 / pass 29 / fail 2 / skip 14`（14 条 skip 全是"宿主缺跑不了"那类）。两条红**都已被证伪为"不是它的"**：
+- **(甲) `selfchecks.merge_batch` = 负载红**：`exit 0`、`merge-batch: 90 checks, 0 failed`；失败仅是 `used 31830 ms of CPU against a 120000 ms timeout`（`cpu_limit_ms 30000`、`cpu_margin_x 0.943`、`wall 41.9 s`、当时 `[load] 1m 36.8`）⇒ **不改期望、不改预算**，安静窗口重跑一次。
+- **(乙) `selfchecks.work_items` = 真回归，责任面 `dm/branch-owner-prefix@c4e8254ae8`**：`scripts/work.test.mjs` `13 / 10 pass / 3 fail`——`not ok 2`（"内容已在 integration"的分支被报成"落后 2 提交"，实际输出 `' merged 合并 C 1h00m lane/merged 落后2 提交4h00m前'`）、`not ok 11`、`not ok 12`。`scripts/work.mjs:27` 动态导入 **`internal/tools/camel-oversight/items.js`**，而那正是 `branch-owner-prefix` 改过的文件；**它自己的自测只覆盖 `test/tools/oversight-items.test.mjs`，没覆盖 `scripts/work.test.mjs` 这个消费者**。修法两方向（改 `items.js` 的归属判定，或按新语义改 `work.test.mjs` 的期望——**改期望要决策者授权**）。
+**结论**：**不 `revert -m 1`**（退了既救不了 (乙)、又丢掉刚统一的选择规则）；而这个红**是被 `bench-smoke` 新加的 `selfchecks` 计划第一次照出来的**——车没坏，它是镜子。已报决策者：(乙) 记已知红、下轮晋级表带着走、两小时修不好就 revert 那一笔（`ca8d42f4cf` 的合并）。
+
+## 2026-12-01T04:05+08:00 `selfchecks` 两条红都消了，以及一条"注释也是 AST 输入"的规矩
+**`lane/tools-work-items-merged-state@03b0ca7184` 装上后**（尖 `e34d40b718`，`load 26.83`）：`selfchecks` **`total 45 / pass 31 / fail 0 / skip 14`、`exit 0`**（装前尖 `6b04065c3f`、`load 36.8` 时是 `29/2/14`）。
+ · **`selfchecks.work_items`（真红）** 由 `items.js` 的 `contained()` 修复一次治好：病根不是 `ids`/`targets` 串位，而是 **`git merge-tree --write-tree` 要 git 2.38、宿主 git 2.34.1** ⇒ 选项被拒 ⇒ `catch(() => null)` 之后的 `false` 看起来像答案（"读不到 ≠ 没变化"的活标本）；改用 `git cherry`，**问不出返回 `null`（未知）而不是 `false`**；宿主 `scripts/work.test.mjs` **13/13**、`oversight-items` 51 checks。**"已知红 `selfchecks.work_items`" 从今天划掉。**
+ · **`selfchecks.merge_batch`（负载红）** 在 `load 26.8` 下同一条目**通过** ⇒ 前一次 `31830 ms vs 30000 ms` 确系**负载红**（`90 checks, 0 failed` 从未动摇）；**没有改预算、没有改期望**。
+**新规矩（所有车）**：**改了 `.cml` 的注释或内容，必须在同一笔里重录该文件的 `ast_hashes` 行**（`-UpdateAstHashes -AstOnly <那一例>`，只动自己那一行）。来由：`dm/refactor-testpasses-2@3055cfad1b` 把 `src/stdlib/test/*` 搬到 `test/passes/test/*`，**用例注释里的路径**随之改了，但没重录 ⇒ `parse.frontend frontend.ast_record_changed` 新红（`field_read.cml` 记录 `a2d33cdc8a`、实际 `8d456a012b`）。合并位按标准路径补了一笔（`numstat 1/1`、整树 `4995 file(s) 0 stale`）随车落尖——**重录单独一笔、不拆车、不改车的内容**，形状正确；该车的"漏录"记在它自己名下。
+
+## 2026-12-01T05:00+08:00 `pre-push` 冲突标记门：落笔 + 全量精度读数
+**枝**：`lane/tools-pre-push-conflict-markers` @ `cdd589a3ff`（从 `8e306e8782af` 起，`2 files changed, 188 insertions(+)`：`scripts/hooks/pre-push` +66、`test/tools/pre-push-conflict-markers.test.mjs` +122）；`-AsMerge` 读数 `total 3 / pass 3 / fail 0`、`.lane` 284 B、`dirty=0`、`fail` 逐名 0 条。
+**判据**：**只走 `git diff --check "$base" "$local_sha"` 的默认行为**（`core.whitespace`/`--ignore-*` 一个没加、也没写正则），只保留含 `leftover conflict marker` 的行；滤掉的空白问题**留痕**（真拒推时多打两行，给出 N 与"一个干净的检查不等于这个钩子"的原命令）；区间用钩子参数给的 `remote_sha..local_sha`，新建枝对空树 `4b825dc6…` 比。
+**三条读数**
+1. **空白不误拦**：只含 `trailing space` 的推送 `rc 0`；含行首 `<<<<<<<` 的推送非 0 并点名"文件名 + 行号"；页内引用标记（句内、缩进、六个 `=`）不拦；`pre-push-markers: 7 checks, 0 failed`。
+2. **最近一天的 merge 全量普查**：451 个 merge 里 **冲突标记命中 2 个（共 8 行）**——`7d6f75659` 与 `3ebd2f0aa`，都是 `internal/work/tools/item.toml`（同一处标记先经 `fsh-dev`、再经 `docs/notes6` 各进一次，正是今晚那次事故）；**空白问题命中 45 个 merge（39 720 行）**。⇒ 不过滤会误拒 **9.98%**，过滤后只剩 **0.44%**，正好是事故那两笔。
+3. **判据精度**：`git diff --no-index --check` 只点名行首那条，行内 `// <<<<<<< note` 不点名。
+**实现取舍（已核）**：老用例里合成 sha（本仓库不持有）**跳过**——这种提交 git 自己会拒推，不跳过会把"允许的 staging 推送"判红；但**"区间读不出来"仍拒推**（`git diff` 退出码非 0/2 ⇒ `an unreadable range is not a clean one`），这是这条豁免的边界。`sh` 先找 git 自带那只、再退 PATH（避免别的机器上假红）。既有四组钩子用例全绿（`push-working-branches` 6、`push-trace-range` 16、`hook-checker-contract` 7、`integration-readings` 12）。
+**另**：`internal/work/**/*.toml` 重复键扫描 **0 处**（`tools/item.toml` 现在只剩一行 `branches=`）。
