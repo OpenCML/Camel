@@ -3480,3 +3480,16 @@ egionToGraph 全无），而 EACH 条件/体是当前图的 inline 区域。四�
 
 - **`check-process-traces` 261 → 26**（`lane-misc` 的 `lane/traces-prose@e0e3d292fd`）：231 行分三类清掉——**197 行计划散文**（`test/plans/**` 79 个文件）、**23 行交接引用**（删路径、句子改讲事实）、1 行 `graph.h` 的 `the each-node cut`；剩 **26 行 = 18 行工具自身读写路径**（`red-table*.mjs`、`check-doc-links.mjs`、`camel-for-ai.mjs`、`gates.mjs`、`migrate-pack-dots.mjs`、`selection-*.mjs` 等）+ **8 行"规则该放行"**（哈希是路径/粘贴输出/日期是文件名/`--stage 4`/`baseline=…` 采样行）。检查器两处正则按 `D-1130-184` 收窄（`stage` 前 `(?<!-)`；`lane-` 要求 ≥2 段），四对新自测 8/8 过；`--stage 4` 与 `lane-load` 放行、`stage 2` 与 `lane-shape-ext` 仍拒。
 - **隐性契约（新，已发决策者）**：`test/cases/**/*.cml` 的**注释行数是断言面的一部分**——计划里有 `line/column` 断言（如 `SemanticDiag::TagShadowsPermission, line 7, column 1`）。合并两行注释会让每个诊断**上移一行**，本次在 20 个 `.cml` 上触发 4 条 FAIL（`shadows_permission`、`argument_tag`、`err.closure_capture_pure`、`fail.statement_after`），已按"词边界拆回两行、一字未改"修好并逐文件核"删/增行数相等"。**规矩**：删/并 `.cml` 注释必须同批核 `line=` 断言，或整批重录那几条期望。
+
+## 2026-11-30 13:05 手上活一览（每行一个真活）
+
+- **晋级 96 判 `new red` 两条**：`pools probe.avg_reverse.nvm`、`pools probe.max_reverse.nvm`（期望 `… wall kind=RuntimeError`，最近触碰它们是 `ee550f53dc`/`147edc77d7`/`70fbfad2d4`）⇒ **2 号位二分到那一笔**，先跑这两条拿"实际 kind"；是"期望没跟上"要我先点头，是回归交原车道，两小时定不了 `revert -m 1`。`develop` 仍 `d4b3458189`。
+- **格 2 prl 交接**（`D-1130-204`）：根是 `handoff.cpp:138` 的 `constexpr bool kForkTakeEnabled = false`（有意关，注释写了两条未答：跨 fork 故障的两线程释放、深于一层会停）。方向已定：**② work-first join**（队列里没人接就自己跑、被接走就边等边跑）**① 单线程释放 + 故障作为结果带回 join、按程序顺序报最早那个（要"排空更早的兄弟"）**；修完**删开关不留第二布尔**；三条用例（`handed/taken>0`、深度≥3 不死锁、两 child 同时故障报早者）。`lane-editview-a` **分口落地**：这一口只做"删开关 + `ForkHandle` 加 `seq/state` + 提交路径内登记"，编译过后提交。
+- **格 1 SSA fannkuch**（`lane/ssa-residue`）：把 `count_flips` "两条语句写同一元素"缩成 ≤20 行，`--lowering ssa` 与默认各跑；两路一致就写"与 SSA 无关"停手。
+- **格 4/5 换底补读数**（`lane-witness`）：`lane/jit-exec-onto-invoke`、`lane/find-race-lowering` 各 rebase 到现尖后 `--changed` + `[TREE]`，只换底不改码。
+- **格 6 step 4 驱动侧**（`lane-kinds-oper`）：落码清单已写好（三个函数/8 处 + 五条风险），**等 `c2-pass-call@c8550595c3` 进尖**才落码。
+- **格 7 export 一条路**（`lane-stdlib-reds`）：先收 139 那条（直跑用例/`--changed`/两笔），再按"两条入口同一条路"收尾，先报最小改法。
+- **格 8 + 函数值签名**（`lane-block-hash`）：换底后发现 `block-identity-by-content` 已被整合逐字节包含 ⇒ **该枝作废**；函数值分两入口（签名 vs 身份文本）正在跑，W11 前提实验已有硬读数：`inline(at, () => w)` 仍被拒、`defunctionalize` 救不回。
+- **文档示例自足**（`lane/docs-examples-self-contained@7b6af2d02a`）：`graph.cml` 的 `show` 过期 marker 已删（`STALE_FRAGMENTS` 计数未改大）；还差 `lane-misc` 把 `check-doc-snippets.mjs` 与 `stdlib-reference.mjs` 同一约定对齐（现在 `18 of 785` 不编，全出自多行/带标签那批）。
+- **记录表剩 4 条真缺口**（写清为何本日消不掉）：`prelude#len#3`/`#slice#3` 要用 `bytes` 模块的 `encode`（跨模块名字到不了包裹 ⇒ 要么扩检查器、要么库里没有第二个 `Bytes` 入口；且这两条**从未用 `--only` 取过真实诊断**，下一步应先取诊断再判"过期条目"）；`prelude#tee_note#1`（没有示例程序持有流）、`python#call#1`（要 Python 运行时与宿主绑定）是语言/运行时层面的真缺口。
+- **测试时间分解（已上尖）**：`internal/reports/2026-11-30-test-time-breakdown.cn.md`——三十五分钟里 **91% 是 `no-child`/`pre-spawn` 空等、9% 是用例在跑**；要再往下定位需 runner 补三项观测面（元层，归决策者）。
