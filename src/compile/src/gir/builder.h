@@ -208,6 +208,14 @@ class Builder {
         // resolves the kernel by module and name; no graph, no operator group and no export is
         // built for it.
         std::set<std::string> passDeclarations;
+        // The declaration each of those names was written as: the export list decides whether the
+        // name becomes an entity of the module, and a decision about a declaration is read off the
+        // declaration (its type, its `when` clause, what it says it touches), not off the module
+        // node the export list is walking.
+        std::map<std::string, GCT::node_ptr_t> passDeclarationNodes;
+        // The pass names whose declaration was read as an operator of the module. The export list
+        // is walked twice (declarations, then bodies), and the declaration is read once.
+        std::set<std::string> passOperatorDeclarations;
         // The names whose declaration is the built-in operator's own, not the module's entity: the
         // rules of a prelude `#op` join the built-in group of the same name, and a rule a loaded
         // module already answers belongs to that module. The module exports no entity of its own

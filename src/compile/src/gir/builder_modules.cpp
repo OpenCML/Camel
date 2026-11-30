@@ -1360,20 +1360,48 @@ void Builder::exportDeclarations(const GCT::node_ptr_t &gct, bool decorated) {
             // graphs and the templates of the module), and a declaration read on its own cannot see
             // the function another declaration of the same name has.
             //
-            // Two conditions, both of the tables rather than of a list here. The operator's kernel:
-            // a pass whose operator no call can enter has nothing to declare (`std::jit` and the
-            // rest of the pipeline's words are declarations of this file too, and a kernel nothing
-            // implements is refused as unloaded). And the name: `onnx::export_model` is a function
-            // that writes a model beside a pass that writes the program's, so the name belongs to
-            // the function's call form and its parameter defaults; declaring the pass as the name's
-            // operator would publish the pass's own parameters over them.
+            // Two conditions, both of the tables rather than of a list here. First, the pass's
+            // call: a pass a program may call is one its module answers a call for, and the
+            // module's answer is its registration -- the kernel it files at load
+            // (`registerModulePass`), which the executor of its protocol answers with the general
+            // pass entry (`Executor::find`, pass_call_operator.cpp). The question is asked through
+            // `findWithoutImport` and not of the operator table alone, because a pass of the core
+            // (`std:cxx::cse`) and a pass of a module of its own (`transforms:reinterp`) are
+            // answered by their own executors, and neither is a line of this file. A name no
+            // module answers is not a value: a pass nothing implements is refused as unloaded,
+            // where the declaration is read.
+            // Second, the name: `onnx::export_model` is a function that writes a model beside a
+            // pass that writes the program's, so the name belongs to the function's call form and
+            // its parameter defaults; declaring the pass as the name's operator would publish the
+            // pass's own parameters over them.
+            //
+            // The declaration this name was written as is what the entity is made from, and this
+            // list walks the module, so it is the name's recorded declaration and not this node
+            // (the module's) whose type and resources are read.
             const std::string passUri = unit_->module->name() + ":" + name;
             const bool callable =
                 context_ != nullptr && context_->execMgr().findWithoutImport(passUri).has_value();
             const bool nameIsThePass =
                 !graphsAt(name).has_value() && !templateScope_->get(name).has_value();
-            if (callable && nameIsThePass && !module_->getNativeEntity(ref).has_value()) {
-                declareNativeOperator(gct);
+            const auto declaration = unit_->passDeclarationNodes.find(name);
+            const auto *declaredType =
+                declaration == unit_->passDeclarationNodes.end() || declaration->second->empty()
+                    ? nullptr
+                    : tt::as_ptr<FunctionType>(declaration->second->at(0)->dataType());
+            const bool statesItsResources =
+                declaredType != nullptr && declaredType->resources().mode ==
+                                               camel::core::sem::ResourceSignature::Mode::Concrete;
+            if (callable && nameIsThePass && !statesItsResources &&
+                declaration != unit_->passDeclarationNodes.end() &&
+                !unit_->passOperatorDeclarations.contains(name) &&
+                !module_->getNativeEntity(ref).has_value()) {
+                declareNativeOperator(declaration->second);
+                unit_->passOperatorDeclarations.insert(name);
+                // The module's operators were exported before this list was walked (`program.cpp`
+                // exports them first, then the declarations), so the rule recorded just now is
+                // exported here, where it was made: the list's own pass, and the one the export
+                // list names. The scan is the same one, over the groups that still hold rules.
+                exportNativeOperators(gct);
             }
             // The entity, when the declaration made one, was exported where the declaration was
             // read; this list has nothing further to say under the name.

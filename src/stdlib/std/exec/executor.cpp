@@ -8,6 +8,7 @@
 #include "camel/core/error/diagnostics.h"
 #include "camel/core/operator_table.h"
 #include "camel/execute/pass/params.h"
+#include "camel/execute/pass_call.h"
 #include "camel/profile/operators.h"
 #include "camel/utils/log.h"
 
@@ -110,6 +111,22 @@ std::optional<operator_t> Executor::find(const std::string &uri) {
     auto it = opsMap_.find(uri);
     if (it != opsMap_.end()) {
         return it->second;
+    }
+    // A pass the protocol filed a kernel for is a call, and one operator answers every such call:
+    // the pass is the URI the call names, so nothing here is per-pass. This is the same rule the
+    // core's own executor states with its map (`std:cxx::cse` is an entry there because `std` is
+    // the protocol that owns it), said for every module: a module's pass is named as a value
+    // because its module loaded it, not because a list here was edited (`registerModulePass`
+    // files the kernel, `ExecutorManager` installs it in the executor on the way through).
+    if (!protocol_.empty() && lookupStoredPassKernel(protocol_ + ":" + uri) != nullptr) {
+        // The call's traits are declared where the call is answered, and not where the kernel is
+        // filed: a call of a pass is pure (its result is the program it hands back), and a pass
+        // that no program calls is a word of the pipeline, whose facts about the operator table
+        // are the pipeline's business and not a name the compiler may resolve. `std` states the
+        // same fact for its own passes (`declareStdPassCallTraits`), in the same place: at the
+        // entry the call enters.
+        camel::core::OperatorTable::instance().set(protocol_ + ":" + uri, {.pure = true});
+        return &camel::execute::passCallOperator;
     }
     return std::nullopt;
 }

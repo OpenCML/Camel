@@ -1046,6 +1046,7 @@ void_ptr_t Builder::visitDeclNode(const GCT::node_ptr_t &gct) {
             // when its declaration is the name the module answers under, which is a question about
             // the whole module rather than about this declaration alone.
             unit_->passDeclarations.insert(gct->name());
+            unit_->passDeclarationNodes[gct->name()] = gct;
             // A declaration that names the operator it stands for (`#op`) is a declaration like any
             // other, and an operator nothing implements is refused below, where it is written --
             // that the name may also be used as a pass does not decide whether it is checked.
