@@ -353,7 +353,7 @@ kind = "behavior"
 case = "../../../cases/modules/rules/same_module_pass.cml"
 args = ["${case}", "same_module_pass::apply"]
 expect_exit = 0
-expect_stdout_contains = ["8\n"]
+expect_stdout_matches = ["^8$"]
 timeout_ms = 10000
 
 [[tests]]
@@ -363,7 +363,7 @@ kind = "behavior"
 case = "../../../cases/modules/rules/same_module_pass.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 0
-expect_stdout_contains = ["7\n"]
+expect_stdout_matches = ["^7$"]
 timeout_ms = 10000
 
 [[tests]]
@@ -1643,7 +1643,7 @@ kind = "behavior"
 case = "../../../cases/modules/rules/rule_side_reads_param.cml"
 args = ["${case}", "rule_side_reads_param::apply_default", "std::nvm"]
 expect_exit = 0
-expect_stdout_contains = ["4\n"]
+expect_stdout_matches = ["^4$"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000
 

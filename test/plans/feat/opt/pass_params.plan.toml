@@ -613,7 +613,7 @@ kind = "behavior"
 case = "../../../cases/compile/pass_guard/plain.cml"
 args = ["${case}"]
 expect_exit = 0
-expect_stdout_contains = ["3"]
+expect_stdout_matches = ["^3$"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000
 
