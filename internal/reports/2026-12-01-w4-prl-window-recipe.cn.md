@@ -24,7 +24,7 @@
 
 **测哪个时间段**：**待决策者定**。今天可用的两个候选，二者不同源、不能混用：
 - 整进程墙钟（`Measure-Command` 包住一次 `camel` 调用）：含进程启动、模块加载、JIT 预热；
-- `std::profile` 的 `opstats` 表（`docs/cli.md:302` 的 `std::profile` 行）：含逐算子计时，
+- `std::profile` 的 `opstats` 表（`docs/cli.md:303` 的 `std::profile` 行）：含逐算子计时，
   不含启动。哪个进论文的 `T_S/T_1/T_P`，请裁一句。
 
 **P 取哪些档**：`README.cn.md:80` 写 "P = 1、2、4、8、16"。本机逻辑核数是多少，
@@ -37,11 +37,18 @@ P 超过可用核数的档记为"不可比"，**不要**拿超订读数充数。
 （`docs/cli.md:50`；`CAMEL_NUM_THREADS` 已不再读取，见 `docs/design/showcase/README.cn.md:102`）。
 
 ```powershell
-$CAMEL_HOME = 'D:\Projects\Camel-wt\console-res\out\latest'
+# 从要量的那棵树跑。<树> 换成本机路径：不要在别的车道的检出里量，那里的 out\latest 不是这个尖。
+$tree = '<树>'
+$CAMEL_HOME = Join-Path $tree 'out\latest'
 $env:CAMEL_HOME = $CAMEL_HOME
 $env:PATH = "$CAMEL_HOME\bin;$env:PATH"
-$camel = "$CAMEL_HOME\bin\camel.exe"
-$case  = 'D:\Projects\Camel-wt\console-res\benchmarks\parallel\cases\fib.cml'
+$camel = Join-Path $CAMEL_HOME 'bin\camel.exe'
+
+# 三个程序的位置（2026-12-01 按 git ls-files 核过，见第四节）
+$merge_sort_pure = Join-Path $tree 'benchmarks\parallel\cases\merge_sort_pure.cml'
+$binary_trees    = Join-Path $tree 'benchmarks\classic\binary_trees\main.cml'
+$fib             = Join-Path $tree 'benchmarks\parallel\cases\fib.cml'
+$case = $fib    # 下面每条命令都把 $case 换成要量的那一个
 ```
 
 一个档位一次，墙钟：
@@ -98,8 +105,20 @@ Measure-Command { & $camel $case std::prl -t 8 } | Select-Object TotalSeconds
 | `fib` | — | 1 |  |  |  |  | 5 |  |  |  |
 | （同上三行 × P = 2、4、8、16） |  |  |  |  |  |  |  |  |  |  |
 
-三个程序按 `README.cn.md:79` 点名（纯 Camel 的归并排序、binary-trees、fib）；
-候选文件在 `benchmarks/parallel/cases/`，实际文件名以 `git ls-files` 为准并写进读数。
+三个程序按 `README.cn.md:79`（施工顺序第 1 步）点名：纯 Camel 的归并排序、binary-trees、fib。
+名字保持这三个；位置按 `git ls-files` 核过（2026-12-01）——**binary-trees 不在
+`benchmarks/parallel/cases/`**，它在 RQ1 的 classic 套里：
+
+| 点名 | 文件 | 备注 |
+|---|---|---|
+| 纯 Camel 的归并排序 | `benchmarks/parallel/cases/merge_sort_pure.cml` | |
+| binary-trees | `benchmarks/classic/binary_trees/main.cml` | 同一套的 C++ 对照是 `benchmarks/classic/binary_trees/main.cpp`（见 `benchmarks/classic/README.md`）；深度 16 写死在程序里，打印节点数与遍历计数两行 |
+| fib | `benchmarks/parallel/cases/fib.cml` | |
+
+`benchmarks/parallel/cases/` 下另有 15 个程序（`asian_mc`、`collatz_reduce`、`driver_inner`、`kfold`、
+`mandelbrot_rows`、`map_heavy`、`map_light`、`map_medium`、`markov_chain`、`mc_pi`、`merge_sort`、
+`monte_carlo`、`serial_math`、`small_calls`、`tensor_train`），**不是这一页点名的**。夜里要换程序，
+在这张表里加一行并写明理由，不要临时挑一个。
 
 ## 五、判据：什么样的读数是合格的
 
