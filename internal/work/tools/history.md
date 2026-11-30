@@ -461,7 +461,7 @@ promotion 102（尖 `e24ae702b8`）整层 `5718 / 5690 / 6 红`：4 条 `benchma
 **关键事实（决定了处置）**：**它没接在任何闸上**——全仓只有它自己那几行引用，`test/plans/**` 无计划调用它，钩子也没有 ⇒ 它的 `exit 1` 是**一次性诊断**。真正的门是晋级时"上一份读数里有、这一份没有"那一问，而**改名由这张表解释**（表的作用就是告诉晋级"这是改名不是丢失"）；语义正确性由**四条跑绿**给（`[PASS]` + 两处梯度读数，库 vs 语言外 1e-6 中央差分最大差 `1.2e-10`）。
 
 **处置**：**表里照记、`derived` 不加、工具不改**（工具是元层，归决策者）；把"要不要给这种形态立一条规矩"报给决策者，**本轮不做**。记在这里，免得下一个人看到 `exit 1` 以为要做点什么。
-## 2026-12-01T04:15+08:00 选择规则车就位（`mode=merge`、6/6）；两条读数口径教训
+## 2026-12-01T02:31:14+08:00 选择规则车就位（`mode=merge`、6/6）；两条读数口径教训
 
 **车**：`lane/tools-bench-selection @ df9e853505`（父 `7ee2fcbae3`，树 0 行）；`test/plan-selection.json` **+5 −0**（`rules=149`、新规则 `index=138`、`paths=["benchmarks/"]`）；`-AsMerge` **6/6**；`.lane` 371 B **`mode=merge`**、`base=` 有值、`dirty=0` ⇒ 可走合并快路径。四条自测 `exit 0`（`selection-docs-only` / `selection-plans-exist` / `selection-rule-reason` / `scripts/selection-cases.mjs`，后者 `plan-cases: 6 / cases: 6`）。
 **宿主噪声照实记**：`[load] WARNING: 1m load 37.75 > 8` ⇒ **对错（6/6）成立，`54.0 s` 不与静宿主读数比**。同理 `lane/cc-eval-readings-c1` 那辆 `1.8 s` 也是噪声下的时间。

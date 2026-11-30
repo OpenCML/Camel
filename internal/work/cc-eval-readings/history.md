@@ -381,9 +381,9 @@ W6 的 16 条 "not attributed" 全部有了结论：前端 0、后端 0、优化
 **W11**：**前提不成立**，本项不做——`graph:inline` **拒绝带捕获闭包**，`inline_call(at)` 变体写不出来；**论文不得引用 W11 数字**。
 **W7（外部参照）**：枝上只加了 `benchmarks/rq1/crosslang/{README.md,manifest.toml}`（+202 行），**manifest 引用的六条 Camel 程序在树里 0 命中**；六个按点名来（Queens/Permute/Sieve/Mandelbrot/NBody/spectral-norm），Storage/Fannkuch 写"未入列+原因"，**manifest 不许引用不存在的文件**，**expected 不自造**。
 **RQ2 覆盖面表**：邻枝 `benchmarks/rq3/capture/` 有 9 文件、4 个样本（reinforce / mingpt generate / odeint / fairseq，各带仓库 URL + 提交号 + 许可证 + 函数名），但**一个 `.cml` 都没有**、`capture_table.py` 自述"does not compare the three systems" ⇒ **走 (甲)**：先移植 2 个样本（`reinforce` 的 episode 循环、`odeint` 的自适应步长——运行时决定长度的循环），比较脚本比 stdout、不比时间，构建机取"至少 2/4"读数。
-## 2026-12-01T04:20+08:00 W7 就位；W11 判词；四项"缺窗口"的读数面
+## 2026-12-01T02:31:36+08:00 W7 就位；W11 判词；四项"缺窗口"的读数面
 
-**W7（`find`/`race` 降级）**：落点 `lane/find-race-lowering @ 9913d54682`（1 提交、48 文件 `+850/−47`）；三轮换底零冲突；trace 预检 0 痕迹；`-AsMerge` `total 4857 / pass 4837 / fail 1 / skip 19`；唯一红 `transpose_loop_escape.two_values_of_two_kinds.nvm`，**有控制实验**（尖 `a160d8b60e` 上单跑同一 plan 也红）⇒ `newReds=0`。已进合并队列（第 9 位）。**免读不成立**（`.lane base=9c5839bf52`，现尖 `7ee2fcbae3`）⇒ 合并位换底重读一次。
+**find/race 降级（一度被误记为 "W7"，已改名；W7 是 RQ1 外部参照，见下条）**：落点 `lane/find-race-lowering @ 9913d54682`（1 提交、48 文件 `+850/−47`）；三轮换底零冲突；trace 预检 0 痕迹；`-AsMerge` `total 4857 / pass 4837 / fail 1 / skip 19`；唯一红 `transpose_loop_escape.two_values_of_two_kinds.nvm`，**有控制实验**（尖 `a160d8b60e` 上单跑同一 plan 也红）⇒ `newReds=0`。已进合并队列（第 9 位）。**免读不成立**（`.lane base=9c5839bf52`，现尖 `7ee2fcbae3`）⇒ 合并位换底重读一次。
 
 **W11 判词（原话，同时是论文禁令）**：**"W11 前提不成立（`graph:inline` 拒绝带捕获闭包），本项不做；论文不得引用 W11 数字。"** —— 截稿前核论文数字清单时要查这一条。
 
@@ -393,3 +393,11 @@ W6 的 16 条 "not attributed" 全部有了结论：前端 0、后端 0、优化
 
 **已出读数**：W8（两路重写逐字段比：3 个程序 IDENTICAL，`svm`/`spectral_norm` 的 `rewrite::extract` 内部错在尖上照旧）、W9（27 模块运行时 vs 声明面，合计 454）。
 **W5/W6 的"收尾合入"没有单一读数**（计划面在 `lane/find-race-lowering`，逐项读数在 `lane/ssa-residue` 的页里）；**W7 进主干后，它才从"在枝上"变"已合入"**。
+## 2026-12-01T02:47:00+08:00 更正与追加（`D-1201-051`）：W7 是 RQ1 外部参照；W10 是规模缺陷；W11 留能力缺口
+
+**① 编号更正**：**W7 = RQ1 的外部参照**（`std::fvm` 对 CPython、`std::jit` 对 Node、`std::cpp` 对 g++，程序取 AWFY/CLBG 官方实现，`D-1201-029` 派给 lane-witness 的 `lane/w7-crosslang`）。**"`find`/`race` 降级"不再占 W7**，记录里改称 `find/race 降级`。
+**`lane/w7-crosslang` 实况**：`eab6c8f77b`（12-01 00:12），ahead 6 / behind 115；6 笔建 `benchmarks/rq1/crosslang/`（`README.md` 99、`compare.mjs` 134、`manifest.toml` 132、`versions.mjs` 36，共 4 文件 `+401`）。**清单**：6 个基准（AWFY 3 + CLBG 3）；AWFY 三条四语言，CLBG 三条三语言（**CLBG 不发布 Node 版**：`-javascript-*`/`-node-*`/`-javascriptcore-*` 均 404，读于 11-30 ⇒ 那三格 `#pending` 且写明理由）。**出处**：每实现写明集合/revision/许可（AWFY `23a67e76d3…`、CLBG `40296663ed…`）；`expected` **只写官方页面写着的值**，AWFY 一律 `"none"`（比输出形状与退出码）。**脚本**：`compare.mjs` 比"numeric check value 那一个 token"，浮点按清单位数舍入；`versions.mjs` 记版本。**核对到哪**：清单层面"能不能比"已核完（含用实跑发布版确认 `Pfannkuchen(12)=65`）；**三个外部语言的实跑对照读数还没做**（枝上无读数文件）——要**窗口**（三外部列 + Camel 列同窗）。处置：先让它换底 + 交"三外部列能否在本机跑起来"的**干跑读数**（不计量时间），窗口排在 H2/W1 之后。
+
+**② W10 改判**：不是"取不到数"，是 **Lang 优化器的规模缺陷**（RQ3 "用 Lang 写变换要付出什么"要回答的）。**不换小输入凑数**（同意）。已派一格诊断：**同一条链的 1k/2k/4k/8k 前缀**各跑 `opt::fold` / `opt::cse`，**构建机只判"是否返回 + 轮数"**、计时只在工作站（做不到记 `不可比`），给增长阶并指到**超线性那一步的 `file:line`**；若判"可修"（如每轮全图重扫），修复要等分支闸放行（现在 `lane/` 未合远超 20，铁律 6 对决策者的派工同样有效）。
+
+**③ W11 之后**：禁令照旧（论文不得引用 W11 数字）。**但"`graph:inline` 拒绝带捕获的闭包"本身是能力缺口**——设计里内联把捕获随函数值带进来（`src/stdlib/opt.cml` inline 的文档就这么写）⇒ 记进 `commit-check`/`opt` 待办，**冻结后补**。
