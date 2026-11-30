@@ -1,0 +1,112 @@
+/**
+ * A differentiable simulation with an adaptive step: a driven, damped oscillator with a cubic spring,
+ *
+ *     x'' = -k x - c x' - 0.5 x^3 + a
+ *
+ * integrated by semi-implicit Euler from (x, v) = (1, 0) until t > 2. The step is chosen from the state,
+ * `dt = 0.2 / (1 + v^2 + a^2)` with `a` the acceleration, so the number of steps depends on the
+ * parameters (72 for the point used here) and the gradient has to go through the step choice. The
+ * recursion is written without a helper call or a branch other than the stop: the library cuts a
+ * recursion whose body calls a function that answers the pair, and refuses it by name. The loss is
+ * `(x_T - 0.3)^2 + 0.1 v_T^2`. Parameters: k, c and a.
+ *
+ * Output (read by `check.py`): VALUE, LIB, ENGINE, FD and EFFECT lines, as in `rnn_varlen.cml`.
+ *
+ * Run: `camel adaptive_ode.cml std::fvm --arg mode=0 --arg reps=0` prints the readings below;
+ * `--arg mode=1 --arg reps=<n>` times `<n>` rounds of forward and gradient (`timing.py` drives it).
+ */
+import { with_grad as engine_with_grad } from autodiff
+import { with_grad } from vjp
+import { timed } from time
+
+type P = { k: float, c: float, a: float }
+
+var writes: int = 0
+
+func unpack(pa: float[]) => P {
+    return { k: pa[0], c: pa[1], a: pa[2] }
+}
+
+with <p: P>
+func sim(t: float, x: float, v: float) => float {
+    let acc = 0.0 - p.k * x - p.c * v - 0.5 * x * x * x + p.a
+    let dt = 0.2 / (1.0 + v * v + acc * acc)
+    let v1 = v + dt * acc
+    let x1 = x + dt * v1
+    return if t > 2.0 then (x - 0.3) * (x - 0.3) + 0.1 * v * v else sim<p>(t + dt, x1, v1)
+}
+
+with <p: P>
+func core(x0: float, v0: float) => float {
+    return sim<p>(0.0, x0, v0)
+}
+
+with <p: P>
+func loss(x0: float, v0: float) => float sync {
+    writes = writes + 1
+    println('simulation body')
+    return core<p>(x0, v0)
+}
+
+func bump(pa: float[], k: int, d: float) => float[] {
+    let empty: float[] = []
+    return loop acc = empty for j in range(0, len(pa), 1) do acc->append<(if j == k then pa[j] + d else pa[j])>
+}
+
+func check() => int sync {
+    let pa = [4.0, 0.3, 0.8]
+    let p = unpack(pa)
+    let x0 = 1.0
+    let v0 = 0.0
+    let w0 = writes
+    let l = with_grad(loss)<p>(x0, v0)
+    let w1 = writes
+    let e = engine_with_grad(loss)<p>(x0, v0)
+    let w2 = writes
+    let h = 0.000001
+    let empty: float[] = []
+    let fd = loop acc = empty for k in range(0, len(pa), 1) do acc->append<(core<unpack(bump(pa, k, h))>(x0, v0) - core<unpack(bump(pa, k, -h))>(x0, v0)) / (2.0 * h)>
+    println('VALUE', l.0)
+    println('ENGINE_VALUE', e.0)
+    println('LIB', l.1.k, l.1.c, l.1.a)
+    println('ENGINE', e.1.k, e.1.c, e.1.a)
+    println('FD', fd)
+    println(`EFFECT library_writes={} engine_writes={}`->format<w1 - w0, w2 - w1>)
+    return 0
+}
+
+/// `reps` rounds, each timing one forward call and one gradient call of the pure function (the
+/// gradient of `core`, with the effects left out so the same work is compared with JAX). The
+/// differentiated function is made once, before the first round, so a round times the call and not the
+/// transform. The first round warms the caches and is dropped by the reader. One line per round:
+/// `TIME <forward ns> <gradient ns>`.
+func rounds(i: int, reps: int, fwd: (u: int) => float, grd: (u: int) => (float, P)) => int sync {
+    if i >= reps then {
+        return reps
+    } else sync {
+        let (v, t1) = timed(fwd, 0)
+        let (g, t2) = timed(grd, 0)
+        println(`TIME {} {}`->format<t1, t2>)
+        return rounds(i + 1, reps, fwd, grd)
+    }
+}
+
+func timing(reps: int) => int sync {
+    let pa = [4.0, 0.3, 0.8]
+    let p = unpack(pa)
+    let x0 = 1.0
+    let v0 = 0.0
+    let gradient = with_grad(core)
+    let fwd = func (u: int) => float { return core<p>(x0, v0) }
+    let grd = func (u: int) => (float, P) { return gradient<p>(x0, v0) }
+    return rounds(0, reps, fwd, grd)
+}
+
+/// mode 0: the correctness reading; any other mode: the timing, `reps` rounds.
+func main(mode: int, reps: int) => int sync {
+    if mode == 0 then sync {
+        return check()
+    } else sync {
+        return timing(reps)
+    }
+}
