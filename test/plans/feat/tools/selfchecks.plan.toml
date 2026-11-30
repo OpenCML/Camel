@@ -575,6 +575,22 @@ expect_stdout_contains = ["oversight-binding: ", " checks, 0 failed"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 60000
 
+# Slow: about ten seconds. The AST record's scope is held as code (inAstScope) and as a rule in
+# test/plan-selection.json (alsoEverywhere); this keeps them one set, and reads the three routes to a
+# selection for a .cml added under benchmarks/ and one under internal/.
+[[tests]]
+name = "selfchecks.selection_ast_scope"
+tier = "slow"
+desc = "`test/tools/selection-ast-scope.test.mjs`: every tracked `.cml` and a list of edge paths are taken or left by the `alsoEverywhere` rule of the selection file exactly as `inAstScope` takes or leaves them, and a `.cml` added under benchmarks/rq2 selects the smoke plan and the AST record's plan through `--changed`, `--as-merge` and the merge seat's selection, while one under internal/ selects neither."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/selection-ast-scope.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["selection-ast-scope: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 120000
+
 # Slow: a few seconds. Work items in the oversight plugin and on the command line: the item.toml reader,
 # the stage limits, the branches no item claims, the other side's helper rows, and the rules that
 # read the item table.

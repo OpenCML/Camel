@@ -1,0 +1,221 @@
+id = "benchmarks.smoke"
+order = 905
+tier = "fast"
+tags = ["feat", "benchmarks"]
+desc = "Every benchmark program the paper's numbers come from (benchmarks/rq1, rq2, rq3 and the programs they run) computes the result it computed, at the smallest size the program's own parameters give, on std::fvm. Correctness only: nothing here reads a clock."
+
+# One entry per program, at the check size the program's page or driver names (benchmarks/rq1/matrix/programs.tsv
+# for the matrix, the size benchmarks/rq1/tools/rq1_readings.mjs uses for the five rq1 programs, the reading mode
+# of benchmarks/rq3/autodiff/check.py for the differentiation programs). The result lines are pinned whole, anchored
+# at both ends, so a line that grows or shrinks fails. The expected values are the ones in
+# benchmarks/rq1/matrix/expected/ and on the pages; this plan holds the same text for the lines it pins and the
+# matrix files stay the owner of the full outputs.
+#
+# benchmarks/rq2 holds no program the interpreter runs (ablation.py and matrix.csv), so it has no entry here; a
+# .cml added there is read by this plan's rule and by the AST record. Timing is the manual perf layer: the
+# benchmark drivers (run.py, train.py, the baselines) are not read.
+#
+# A lane that adds or changes a benchmark program adds or updates its entry here in the same change.
+
+[defaults]
+kind = "behavior"
+expect_exit = 0
+expect_output_not_contains = ["error[", "Segmentation fault", "dumped core"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 120000
+
+[[tests]]
+name = "benchmarks.rq1.a1_fib"
+desc = "rq1 matrix cell a1 (fib) at its check size: the output the matrix records as expected/a1-check.txt."
+case = "../../../../benchmarks/rq1/matrix/a1_fib.cml"
+args = ["${case}", "std::fvm", "--arg", "n=20"]
+expect_stdout_matches = ["^6765$"]
+
+[[tests]]
+name = "benchmarks.rq1.a2_binary_trees"
+desc = "rq1 matrix cell a2 (binary-trees) at its check size: the output the matrix records as expected/a2-check.txt."
+case = "../../../../benchmarks/rq1/binary-trees/model.cml"
+args = ["${case}", "std::fvm", "--arg", "max_depth=10"]
+expect_stdout_matches = ["^stretch tree of depth 11\t check: 4095$", "^1024\t trees of depth 4\t check: 31744$", "^256\t trees of depth 6\t check: 32512$", "^64\t trees of depth 8\t check: 32704$", "^16\t trees of depth 10\t check: 32752$", "^long lived tree of depth 10\t check: 2047$"]
+
+[[tests]]
+name = "benchmarks.rq1.a3_queens"
+desc = "rq1 matrix cell a3 (queens) at its check size: the output the matrix records as expected/a3-check.txt."
+case = "../../../../benchmarks/rq1/matrix/a3_queens.cml"
+args = ["${case}", "std::fvm", "--arg", "n=8"]
+expect_stdout_matches = ["^92$"]
+
+[[tests]]
+name = "benchmarks.rq1.a4_permute"
+desc = "rq1 matrix cell a4 (permute) at its check size: the output the matrix records as expected/a4-check.txt."
+case = "../../../../benchmarks/rq1/matrix/a4_permute.cml"
+args = ["${case}", "std::fvm", "--arg", "n=6"]
+expect_stdout_matches = ["^8660$"]
+
+[[tests]]
+name = "benchmarks.rq1.b1_mandelbrot"
+desc = "rq1 matrix cell b1 (mandelbrot) at its check size: the output the matrix records as expected/b1-check.txt."
+case = "../../../../benchmarks/rq1/matrix/b1_mandelbrot.cml"
+args = ["${case}", "std::fvm", "--arg", "size=500"]
+expect_stdout_matches = ["^191$"]
+
+[[tests]]
+name = "benchmarks.rq1.b2_nbody"
+desc = "rq1 matrix cell b2 (nbody) at its check size: the output the matrix records as expected/b2-check.txt."
+case = "../../../../benchmarks/rq1/nbody/model.cml"
+args = ["${case}", "std::fvm", "--arg", "steps=1000"]
+expect_stdout_matches = ["^-0\\.169075164$", "^-0\\.169087605$"]
+
+[[tests]]
+name = "benchmarks.rq1.b3_spectral_norm"
+desc = "rq1 matrix cell b3 (spectral-norm) at its check size: the output the matrix records as expected/b3-check.txt."
+case = "../../../../benchmarks/rq1/spectral-norm/model.cml"
+args = ["${case}", "std::fvm", "--arg", "n=100"]
+expect_stdout_matches = ["^1\\.274219991$"]
+
+[[tests]]
+name = "benchmarks.rq1.b4_sieve"
+desc = "rq1 matrix cell b4 (sieve) at its check size: the output the matrix records as expected/b4-check.txt."
+case = "../../../../benchmarks/rq1/matrix/b4_sieve.cml"
+args = ["${case}", "std::fvm", "--arg", "size=5000", "--arg", "rounds=10"]
+expect_stdout_matches = ["^6690$"]
+
+[[tests]]
+name = "benchmarks.rq1.c0_markov_chain"
+desc = "rq1 matrix cell c0 (markov-chain) at its check size: the output the matrix records as expected/c0-check.txt."
+case = "../../../../benchmarks/parallel/cases/markov_chain.cml"
+args = ["${case}", "std::fvm", "--arg", "states=16", "--arg", "steps=50"]
+expect_stdout_matches = ["^135999967$"]
+
+[[tests]]
+name = "benchmarks.rq1.c1_monte_carlo"
+desc = "rq1 matrix cell c1 (monte-carlo) at its check size: the output the matrix records as expected/c1-check.txt."
+case = "../../../../benchmarks/rq1/matrix/c1_monte_carlo.cml"
+args = ["${case}", "std::fvm", "--arg", "streams=4", "--arg", "m=1000"]
+expect_stdout_matches = ["^3156$"]
+
+[[tests]]
+name = "benchmarks.rq1.c2_mandelbrot_rows"
+desc = "rq1 matrix cell c2 (mandelbrot-rows) at its check size: the output the matrix records as expected/c2-check.txt."
+case = "../../../../benchmarks/rq1/matrix/c2_mandelbrot_rows.cml"
+args = ["${case}", "std::fvm", "--arg", "size=500"]
+expect_stdout_matches = ["^191$"]
+
+[[tests]]
+name = "benchmarks.rq1.c4_pfib"
+desc = "rq1 matrix cell c4 (pfib) at its check size: the output the matrix records as expected/c4-check.txt."
+case = "../../../../benchmarks/rq1/matrix/c4_pfib.cml"
+args = ["${case}", "std::fvm", "--arg", "n=20", "--arg", "cutoff=10"]
+expect_stdout_matches = ["^6765$"]
+
+[[tests]]
+name = "benchmarks.rq1.fannkuch_redux"
+desc = "rq1 fannkuch-redux at n=7, the size benchmarks/rq1/tools/rq1_readings.mjs reads: the checksum and the maximum flip count."
+case = "../../../../benchmarks/rq1/fannkuch-redux/model.cml"
+args = ["${case}", "std::fvm", "--arg", "n=7"]
+expect_stdout_matches = ["^228$", "^Pfannkuchen\\(7\\) = 16$"]
+
+[[tests]]
+name = "benchmarks.rq3.rnn_varlen"
+desc = "rq3 rnn_varlen in reading mode: the forward value, and the same value from the engine's differentiated graph, and exactly one effect written by the engine's gradient and none by the library's."
+case = "../../../../benchmarks/rq3/autodiff/rnn_varlen.cml"
+args = ["${case}", "std::fvm", "--arg", "mode=0", "--arg", "reps=0"]
+expect_stdout_matches = ["^VALUE 0\\.680604028025147$", "^ENGINE_VALUE 0\\.680604028025147$", "^EFFECT library_writes=0 engine_writes=1$"]
+
+[[tests]]
+name = "benchmarks.rq3.adaptive_ode"
+desc = "rq3 adaptive_ode in reading mode: the forward value, and the same value from the engine's differentiated graph, and exactly one effect written by the engine's gradient and none by the library's."
+case = "../../../../benchmarks/rq3/autodiff/adaptive_ode.cml"
+args = ["${case}", "std::fvm", "--arg", "mode=0", "--arg", "reps=0"]
+expect_stdout_matches = ["^VALUE 0\\.3044569325108942$", "^ENGINE_VALUE 0\\.3044569325108942$", "^EFFECT library_writes=0 engine_writes=1$"]
+
+[[tests]]
+name = "benchmarks.rq3.early_stop_train"
+desc = "rq3 early_stop_train in reading mode: the forward value, and the same value from the engine's differentiated graph, and exactly one effect written by the engine's gradient and none by the library's."
+case = "../../../../benchmarks/rq3/autodiff/early_stop_train.cml"
+args = ["${case}", "std::fvm", "--arg", "mode=0", "--arg", "reps=0"]
+expect_stdout_matches = ["^VALUE 0\\.060266254548775364$", "^ENGINE_VALUE 0\\.060266254548775364$", "^EFFECT library_writes=0 engine_writes=1$"]
+
+[[tests]]
+name = "benchmarks.rq3.rnn_residual"
+desc = "rq3 rnn_residual at n=10: the blocks the pullback keeps alive and their bytes, and none for the forward-only run."
+case = "../../../../benchmarks/rq3/autodiff/rnn_residual.cml"
+args = ["${case}", "std::fvm", "--arg", "n=10"]
+expect_stdout_matches = ["^RESIDUAL n=10 live_blocks=52 bytes=26624$", "^RESIDUAL forward_only live_blocks=0 bytes=0$"]
+
+[[tests]]
+name = "benchmarks.rq3.refusal_helper_call_in_recursion"
+desc = "rq3 refusal helper_call_in_recursion: the program is refused, as the paper states, and says why."
+case = "../../../../benchmarks/rq3/autodiff/refusals/helper_call_in_recursion.cml"
+args = ["${case}", "std::fvm"]
+expect_exit = 1
+
+expect_output_contains = ["\"cause\":\"forward\",\"construct\":\"a call to a function that answers the pair\""]
+
+[[tests]]
+name = "benchmarks.rq3.refusal_local_tensor_literal_argument"
+desc = "rq3 refusal local_tensor_literal_argument: the program is refused, as the paper states, and says why."
+case = "../../../../benchmarks/rq3/autodiff/refusals/local_tensor_literal_argument.cml"
+args = ["${case}", "std::fvm"]
+expect_exit = 1
+
+expect_output_contains = ["transforms: jvp has no forward transform for this function."]
+
+[[tests]]
+name = "benchmarks.rq3.refusal_loop_output_times_weight"
+desc = "rq3 refusal loop_output_times_weight: the program is refused, as the paper states, and says why."
+case = "../../../../benchmarks/rq3/autodiff/refusals/loop_output_times_weight.cml"
+args = ["${case}", "std::fvm"]
+expect_exit = 1
+
+expect_output_contains = ["\"cause\":\"forward\",\"construct\":\"a tangent port\""]
+
+[[tests]]
+name = "benchmarks.rq3.refusal_nested_if_recursion"
+desc = "rq3 refusal nested_if_recursion: the program is refused, as the paper states, and says why."
+case = "../../../../benchmarks/rq3/autodiff/refusals/nested_if_recursion.cml"
+args = ["${case}", "std::fvm"]
+expect_exit = 1
+
+expect_output_contains = ["\"cause\":\"recursion\",\"construct\":\"a recursive call that is not the last thing its arm does\""]
+
+[[tests]]
+name = "benchmarks.rq3.refusal_or_in_stop_condition"
+desc = "rq3 refusal or_in_stop_condition: the program is refused, as the paper states, and says why."
+case = "../../../../benchmarks/rq3/autodiff/refusals/or_in_stop_condition.cml"
+args = ["${case}", "std::fvm"]
+expect_exit = 1
+
+expect_output_contains = ["\"transform\":\"jvp\",\"function\":\"run\",\"cause\":\"branch\""]
+
+[[tests]]
+name = "benchmarks.rq3.refusal_tuple_state_while_loop"
+desc = "rq3 refusal tuple_state_while_loop: the program is refused, as the paper states, and says why."
+case = "../../../../benchmarks/rq3/autodiff/refusals/tuple_state_while_loop.cml"
+args = ["${case}", "std::fvm"]
+expect_exit = 1
+
+expect_output_contains = ["\"cause\":\"forward\",\"construct\":\"a loop\""]
+
+[[tests]]
+name = "benchmarks.rq3.known_defect_effect_dropped"
+desc = "rq3 known defect effect_dropped_with_loop: the effect is dropped when the body has a loop or a recursion, and not without one (the line the page quotes)."
+case = "../../../../benchmarks/rq3/autodiff/known_defects/effect_dropped_with_loop.cml"
+args = ["${case}", "std::fvm"]
+expect_stdout_matches = ["^effect_dropped no_loop=1 loop=0 recursion=0$"]
+
+[[tests]]
+name = "benchmarks.rq3.known_defect_scalar_weight"
+desc = "rq3 known defect scalar_weight_in_tensor_loop: the rank-1 weight answers the same from the library and the engine (the scalar weight line is not pinned, its engine value is not reproducible)."
+case = "../../../../benchmarks/rq3/autodiff/known_defects/scalar_weight_in_tensor_loop.cml"
+args = ["${case}", "std::fvm"]
+expect_stdout_matches = ["^rank-1 weight  library \\(2\\.1870000000000003, \\[-7\\.290000000000001\\]\\) engine \\(2\\.1870000000000003, \\[-7\\.290000000000001\\]\\)$"]
+
+[[tests]]
+name = "benchmarks.rq3.known_defect_effect_in_callee"
+desc = "rq3 known defect effect_in_callee_of_looped_body: the pass refuses the graph with a violated edge invariant. When the defect is fixed this entry fails, and the entry and the page change together."
+case = "../../../../benchmarks/rq3/autodiff/known_defects/effect_in_callee_of_looped_body.cml"
+args = ["${case}", "std::fvm"]
+expect_exit = 1
+
+expect_output_contains = ["breaks its edge invariants"]

@@ -678,7 +678,7 @@ const casesOnly = spawnSync(
 check(
     'a batch that changes only cases is read through the selector\'s plans, relative to the seat, asked against its starting tip',
     (casesOnly.status ?? -1) === 0 &&
-        fs.existsSync(readLog) && fs.readFileSync(readLog, 'utf8').trim() === 'test/plans/smoke,test/plans/feat/compile,test/plans/feat/parse/frontend.plan.toml|fvm' &&
+        fs.existsSync(readLog) && fs.readFileSync(readLog, 'utf8').trim() === 'test/plans/smoke,test/plans/feat/compile|fvm' &&
         fs.existsSync(selectLog) && fs.readFileSync(selectLog, 'utf8').trim() === `--changed --list base=${casesBase}`,
     `${casesOnly.stdout ?? ''}${casesOnly.stderr ?? ''}${fs.existsSync(selectLog) ? fs.readFileSync(selectLog, 'utf8') : ''}`,
 );
@@ -1107,8 +1107,8 @@ function fileLane(name, rel, text = 'let x = 1\n') {
 const astLane = fileLane('lane/ast-cml', 'benchmarks/rq3/x.cml');
 const astRun = runSame('lane/ast-cml', astLane);
 check(
-    'a lane that only adds benchmarks/x.cml is read, through the plan that holds the AST record check',
-    astRun.status === 0 && astRun.read && !astRun.out.includes('not needed') && fs.readFileSync(readLog, 'utf8').includes('test/plans/feat/parse/frontend.plan.toml'),
+    'a lane that only adds benchmarks/x.cml is read (which plans is the selector\'s answer, held by selection-ast-scope.test.mjs)',
+    astRun.status === 0 && astRun.read && !astRun.out.includes('not needed'),
     `${astRun.out}${fs.existsSync(readLog) ? fs.readFileSync(readLog, 'utf8') : ''}`,
 );
 const txtLane = fileLane('lane/ast-txt', 'benchmarks/rq3/x.txt');

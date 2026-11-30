@@ -698,6 +698,13 @@ of a run names the base (the ref, and the commit it resolved to).
   carries `"also": ["feat/parse/frontend.plan.toml"]`, because the front-end AST
   snapshot hashes every `.cml` of the repository, so a case that lands unrecorded is a file that
   changed and no plan read.
+- **Rules for every file of a kind** (`alsoEverywhere`): a suffix, the path prefixes and directory
+  names it leaves out, and the plans it adds beside whatever the first matching rule selects. The
+  `.cml` rule adds `feat/parse/frontend.plan.toml` for a `.cml` anywhere outside `internal/` and the
+  directories the record skips, so a `.cml` under `benchmarks/` or `examples/` reads the AST record
+  too. The same scope is `inAstScope` in `scripts/lib/reading-scope.mjs`, which
+  `scripts/check-ast-hashes.mjs` counts with; `test/tools/selection-ast-scope.test.mjs` holds the two
+  to one set of files.
 - **File rules** (`rules`): the first matching prefix adds the plans the directory rule cannot
   reach but the same change can break. This is how `lib/tiles/**` selects the GPU plans under
   `test/plans/gpu/` (a change to the tiles C++ used to select only the CPU tiles plan),

@@ -1103,7 +1103,7 @@ const RULELESS_ALLOWED = [
     },
     {
         match: /^benchmarks\//,
-        why: 'the benchmarks and their PyTorch baselines are the manual perf layer; a change here must not select a perf plan',
+        why: 'timing is the manual perf layer: the benchmark drivers and their PyTorch baselines select nothing, and a change there must not select a perf plan; what the programs compute is read by feat/benchmarks/smoke.plan.toml, which benchmarks/rq1, rq2, rq3 and parallel select, so those are not what this entry is for',
     },
     {
         match: /^showcase\//,
