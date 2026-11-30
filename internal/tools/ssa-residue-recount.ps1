@@ -25,10 +25,51 @@
 [CmdletBinding()]
 param(
     [string]$Rev = 'origin/integration',
-    [string]$Path = ''
+    [string]$Path = '',
+    # The arithmetic this script exists for, checked against a tree whose answer is known: one live
+    # file, one file whose only `ssa` is a comment, and one file whose only match is `passable` (no
+    # word boundary). Two boundary lines, four unbounded, one residue; a change to any of the three
+    # readings moves one of those numbers.
+    [switch]$SelfTest
 )
 
 $ErrorActionPreference = 'Stop'
+
+if ($SelfTest) {
+    $root = Join-Path ([System.IO.Path]::GetTempPath()) ('ssa-residue-selftest-' + [guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path (Join-Path $root 'src') -Force | Out-Null
+    try {
+        Set-Content -LiteralPath (Join-Path $root 'src/live.cpp') -Encoding utf8 -Value @(
+            '// the ssa pass names its environment here'
+            'SsaEnv env;'
+            'env.run();')
+        Set-Content -LiteralPath (Join-Path $root 'src/prose.cpp') -Encoding utf8 -Value @(
+            '// this file once had an ssa lowering'
+            'int x = 1;')
+        Set-Content -LiteralPath (Join-Path $root 'src/bystander.cpp') -Encoding utf8 -Value @(
+            'int passable = 1;')
+        git -C $root init --quiet | Out-Null
+        git -C $root add -A | Out-Null
+        git -C $root -c user.email=selftest@example.invalid -c user.name=selftest commit --quiet -m synthetic | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw 'the synthetic tree could not be committed' }
+        $text = ((& pwsh -NoProfile -File $PSCommandPath -Path $root -Rev HEAD 2>&1) | Out-String)
+        $want = @(
+            @{ Pattern = 'word boundary\s+2 line'; What = 'word boundary 2 line(s)' }
+            @{ Pattern = 'no boundary\s+4 line'; What = 'no boundary 4 line(s)' }
+            @{ Pattern = 'residue\s+1 line'; What = 'residue 1 line(s)' })
+        foreach ($case in $want) {
+            if ($text -notmatch $case.Pattern) {
+                Write-Host ('SELFTEST FAIL: expected ' + $case.What + '; the readings were:')
+                Write-Host $text
+                exit 1
+            }
+        }
+        Write-Host 'SELFTEST PASS: word boundary 2, no boundary 4, residue 1 on the synthetic tree'
+        exit 0
+    } finally {
+        Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
 
 if ([string]::IsNullOrWhiteSpace($Path)) {
     $Path = (git rev-parse --show-toplevel 2>$null)
