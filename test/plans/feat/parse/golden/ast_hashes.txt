@@ -3215,7 +3215,9 @@ ec01840c794c7919 ok test/cases/modules/autodiff/library_vjp_rule.cml
 a75f0f97cdf3e246 ok test/cases/modules/autodiff/library_vjp_rule_forward_only.cml
 19f69a9833cccc02 ok test/cases/modules/autodiff/library_vjp_rule_in_loop.cml
 f34f2b361d75a885 ok test/cases/modules/autodiff/library_vjp_rule_not_body.cml
+ff171bf6b399cd95 ok test/cases/modules/autodiff/library_vjp_rule_not_body_call.cml
 cda2bc0f4c471ae4 ok test/cases/modules/autodiff/library_vjp_rule_reads_scope.cml
+8f9fa0aa421b76c0 ok test/cases/modules/autodiff/library_vjp_rule_top_level.cml
 66320db23f443636 ok test/cases/modules/autodiff/library_vjp_rule_wrong_gradient_type.cml
 2ec7cf323294a524 ok test/cases/modules/autodiff/literal_pullback.cml
 5c0d5ff7ef942615 ok test/cases/modules/autodiff/loop_grad_affine.cml

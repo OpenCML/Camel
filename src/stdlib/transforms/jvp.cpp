@@ -614,6 +614,25 @@ JvpGraph buildJvpGraph(
         return JvpGraph{};
     }
     const std::string_view name = function->name();
+    // A function that declares `#vjp(rule)` has the derivative its rule gives, which the rule may
+    // state on purpose as something other than the body's (a straight-through estimate, a clipped
+    // or stabilised form). Asked for as the function to differentiate, it is refused by name: the
+    // body is never differentiated in its place. Its calls are read through the rule
+    // (`reverseStubOf`).
+    if (function->declaredRule("vjp").has_value() && function->funcType() != nullptr &&
+        function->funcType()->normTypesCount() > 0) {
+        JvpGraph refused;
+        refused.refusedConstruct = "a function declared with `#vjp(rule)`";
+        refused.refusedWhy       = std::format(
+            "`{}` states its derivative with `#vjp`, which is given in reverse only: the "
+            "derivative of its body is a different function, so it is differentiated where it is "
+            "called and not as the function itself",
+            name);
+        os << "REINTERP jvp function=" << name
+           << " skip=" << refusalCauseName(RefusalCause::Callee) << '\n';
+        noteRefusal(RefusalReading("jvp", name, RefusalCause::Callee));
+        return refused;
+    }
     FunctionType *signature     = jvpSignature(function->funcType());
     if (signature == nullptr) {
         os << "REINTERP jvp function=" << name

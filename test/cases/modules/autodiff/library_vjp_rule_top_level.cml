@@ -1,0 +1,23 @@
+/**
+ * A function that declares `#vjp(rule)`, asked for as the function to differentiate. The rule is
+ * deliberately not the derivative of the body (`3 * dy` against `2 * x * dy`), and the library does
+ * not differentiate the body in its place: it refuses by name, and says the function is
+ * differentiated where it is called (`library_vjp_rule_not_body.cml`).
+ */
+
+import { vjp as library_vjp } from vjp
+import { vjp } from prelude
+
+func square_rule(x: float, dy: float) => float {
+    return 3.0 * dy
+}
+
+#vjp(square_rule)
+func square(x: float) => float {
+    return x * x
+}
+
+func main() sync {
+    let (value, pullback) = library_vjp(square)(2.0)
+    `value={} pullback={}`->format<value, pullback(1.0).0>->println
+}

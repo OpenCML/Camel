@@ -141,6 +141,28 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
+name = "autodiff.vjp_rule_function_is_not_differentiated_by_its_body"
+desc = "A function that declares a `#vjp` rule that is not its body's derivative (`3 * dy` against `2 * x * dy`), asked for as the function to differentiate under the library's `vjp`: refused by name, never differentiated by its body."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_vjp_rule_top_level.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 1
+expect_stderr_contains = ["declared with `#vjp(rule)`", "differentiated where it is called"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.vjp_rule_not_body_at_the_call"
+desc = "The call of a function whose `#vjp` rule (`3 * dy`) is not the derivative of its body (`x * x`): engine and library both answer 6.0, the body's would be 8.0."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_vjp_rule_not_body_call.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["6.0\n6.0"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
 name = "autodiff.vjp_rule_has_no_forward"
 desc = "`jvp` of a function that calls one declared with `#vjp(rule)`: the lifted call reaches a stub whose body fails with the named fault `VjpHasNoForward`, so a forward-only use stops there and prints no derivative."
 kind = "behavior"
