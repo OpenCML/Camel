@@ -182,3 +182,23 @@ B2（区域状态从"一个元组槽"改成"成员即槽"）的验收，除既�
 **为什么它一直停在 `合并` 档**：这个事项的 `branches` 里还有别的枝（`lane/opt-inline-vjp-tag`、`dm/startup-2`），`lane/opt-array-share` 与 `lane/opt-constant-budget` 已随本轮清枝被删（它们早已合进 `develop`，清枝时按"已合且无工作树占用"处理，删前确认过 `git cherry` 无剩余提交）。所以**事项本身没结束**，只是那一辆车结束了。
 
 **判**：**不改判"没人做"、也不催办**——没有卡住的活；提醒的计时口径把"车落了"与"事项收口"混在一起了。**这条写在这里**，免得下次又按"超时未办"报一遍。若决策者要把 `perf` 从 `合并` 档挪走，那是他名下事项的档位，我不动。
+## 2026-12-01T02:21+08:00 四段柱窗口读数（工作站 `KOGLER-WORKSTAT`）：**verdict=ok，有效**
+
+**窗口**：`2026-12-01T02:21:00 → 02:22:00 +0800`（仪器自报 `02:20:58 → 02:21:45`），期间只有这一跑。**绑核逻辑 CPU 2**（掩码 `0x4`，包装进程 `HIGH_PRIORITY_CLASS`，`node/python/camel` 全继承）；电源计划**跑前平衡 → 窗口内高性能 → 跑后恢复平衡**（`381b4222…` → `8c5e7fda…` → `381b4222…`，02:24 复读确认）。树 `status` 跑前 0 行（`status_bytes=0`），HEAD `9d9c4b88e6`。
+
+**四段柱（ms，每段重复 4 轮；C0/C1 逐轮交替，每轮独立输出目录）**
+
+| 轮 | C0 read | C0 scalar | C0 train | C0 eval | C1 read | C1 scalar | C1 train | C1 eval |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 59.0 | 57.7 | 82.2 | 57.1 | **130.4**（冷启动） | 59.4 | 83.0 | 59.6 |
+| 2 | 60.1 | 57.5 | 88.0 | 63.1 | 66.3 | 88.9 | 103.2 | 66.2 |
+| 3 | 65.7 | 66.0 | 93.3 | 66.3 | 70.9 | 69.0 | 88.9 | 60.1 |
+| 4 | 69.3 | 68.8 | 92.1 | 67.7 | 66.6 | 63.7 | 88.1 | 64.3 |
+
+**C2**（`#gpu` on `logits` + `tiles::compile`，同窗同进程 1 次）：`read 71.9 / scalar 69.5 / train 90.6 / eval 67.0` ms，与同窗 C0 逐值一致 `max_abs_diff=0.000e+00`。
+**C3**（eval 段导 ONNX → ONNX Runtime，1 次）：**247.5 ms**，`logits_vs_C0=same`、`max_abs_diff=0.000e+00`、`status=ok`。
+**等价性**：C0/C1 每轮 `params_vs_C0=same`、`logits_vs_C0=same`、`max_abs_diff=0`；`C1_INVOKE n reuse=1 refused=0 jit_exec=yes`（4/4）。计划 `[PASS] h2.row`，`[SUMMARY] total 1 / pass 1 / fail 0`，`C1_SUMMARY rounds=4 stage_rows=32 problems=0`。
+
+**量具口径（写在这里，免得下次拿它与 Linux 横比）**：`unit=busy*logical(1.5s)`（Windows 无 `/proc/loadavg` 等价量：1.5 s 忙碌比例 × 逻辑处理器数）；`verdict` 阈值 `delta≤4.0`、`peak≤25` **未改**；本窗口 `delta=0.83`、`peak=10.19`。**不与 Linux 窗口横比。**
+**一处必须照实读的格子**：轮 1 的 C1 `read` **130.4 ms 是冷启动**（其余三轮中位数 66.6 ms），不与后几轮当同一测量读。
+**读数页**：`2026-12-01-h2-row-reading.cn.md`，由车道放在 `docsgen/h2-row-reading` 枝上交回，协调者并进文档枝。柱值**不进任何源码注释或计划**。
