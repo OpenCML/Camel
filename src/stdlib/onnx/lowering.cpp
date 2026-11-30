@@ -1104,6 +1104,60 @@ Value lowerTangentLastArr(const LowerContext &ctx) {
     return ctx.result(e.node("Squeeze", {kept, e.int64s(axis)}));
 }
 
+/// `:tangent/scatter_add_arr(base, i, delta[, axis])`: `base` with `delta` added at the position
+/// `i` along `axis` (the default axis is the first one). The kernel does the addition by hand
+/// (`builtin/executors/builtin.cpp`, the accumulator a reverse pass writes through), and ONNX says
+/// exactly that with `ScatterElements`' `reduction="add"` (opset 16): the updates are added into
+/// the positions the indices name instead of replacing them. The position is where the forward read
+/// was, so this is the reverse of `arr[i]`, not a slice of one.
+///
+/// What is refused is the shape whose indices would be a coordinate per element: a scatter into an
+/// array of rank 2 adds a whole row, and the ONNX indices for that are one coordinate tuple per
+/// element of the row -- a `Range` per dimension, which is another lowering's business.
+Value lowerTangentScatterAddArr(const LowerContext &ctx) {
+    const auto facts = ctx.facts(0);
+    if (!facts.shape || facts.shape->empty()) {
+        throw ExportError(
+            "':tangent/scatter_add_arr' of an array of unknown rank is not supported");
+    }
+    if (facts.shape->size() != 1) {
+        throw ExportError(
+            std::format(
+                "':tangent/scatter_add_arr' into an array of rank {}: this exporter writes the "
+                "positions of a rank-1 array as one index each, and a scatter into a higher rank "
+                "adds "
+                "a whole slab whose ONNX indices are one coordinate tuple per element",
+                facts.shape->size()));
+    }
+    if (!facts.dtype) {
+        throw ExportError(
+            "':tangent/scatter_add_arr' of an array whose element type the model cannot state");
+    }
+    Emitter &e               = ctx.emitter();
+    const auto index         = ctx.facts(1);
+    const bool indexIsScalar = index.shape.has_value() && index.shape->empty();
+    if (!indexIsScalar) {
+        throw ExportError(
+            "':tangent/scatter_add_arr' at a position that is not one integer: this exporter "
+            "writes one position per node");
+    }
+    // `ScatterElements` takes the indices and the update in the data's rank: one position and one
+    // value, each a one-element vector along the axis the index is on.
+    const int64_t first[] = {0};
+    const std::string position =
+        e.node("Unsqueeze", {ctx.input(1, TypeCode::Int64), e.int64s(first)});
+    const std::string update = e.node("Unsqueeze", {ctx.input(2, *facts.dtype), e.int64s(first)});
+    return Value::symbolic(
+        e.node(
+            "ScatterElements",
+            {ctx.input(0, *facts.dtype), position, update},
+            {intAttr("axis", 0), Attribute::makeString("reduction", "add")}),
+        facts.dtype,
+        facts.shape);
+}
+
+/// `:tangent/scatter_add_arr(base, i, delta[, axis])`: `base` with `delta` added at the position /// `i` along `axis` (the default axis is the first one). The kernel does the addition by hand /// (`builtin/executors/builtin.cpp`, the accumulator a reverse pass writes through), and ONNX says /// exactly that with `ScatterElements`' `reduction="add"` (opset 16): the updates are added into /// the positions the indices name instead of replacing them. The position is where the forward read /// was, so this is the reverse of `arr[i]`, not a slice of one. /// /// What is refused is the shape whose indices would be a coordinate per element: a scatter into an /// array of rank 2 adds a whole row, and the ONNX indices for that are one coordinate tuple per /// element of the row -- a `Range` per dimension, which is another lowering's business. Value lowerTangentScatterAddArr(const LowerContext &ctx) {     const auto facts = ctx.facts(0);     if (!facts.shape || facts.shape->empty()) {         throw ExportError(             "':tangent/scatter_add_arr' of an array of unknown rank is not supported");     }     if (facts.shape->size() != 1) {         throw ExportError(             std::format(                 "':tangent/scatter_add_arr' into an array of rank {}: this exporter writes the "                 "positions of a rank-1 array as one index each, and a scatter into a higher rank "                 "adds "                 "a whole slab whose ONNX indices are one coordinate tuple per element",                 facts.shape->size()));     }     if (!facts.dtype) {         throw ExportError(             "':tangent/scatter_add_arr' of an array whose element type the model cannot state");     }     Emitter &e               = ctx.emitter();     const auto index         = ctx.facts(1);     const bool indexIsScalar = index.shape.has_value() && index.shape->empty();     if (!indexIsScalar) {         throw ExportError(             "':tangent/scatter_add_arr' at a position that is not one integer: this exporter "             "writes one position per node");     }     // `ScatterElements` takes the indices and the update in the data's rank: one position and one     // value, each a one-element vector along the axis the index is on.     const int64_t first[] = {0};     const std::string position =         e.node("Unsqueeze", {ctx.input(1, TypeCode::Int64), e.int64s(first)});     const std::string update = e.node("Unsqueeze", {ctx.input(2, *facts.dtype), e.int64s(first)});     return Value::symbolic(         e.node(             "ScatterElements",             {ctx.input(0, *facts.dtype), position, update},             {intAttr("axis", 0), Attribute::makeString("reduction", "add")}),         facts.dtype,         facts.shape); }
+
 /// sum(t) / mean(t) over all elements: a Camel float.
 LowerFn reduceAllOp(std::string opType) {
     return [opType = std::move(opType)](const LowerContext &ctx) {
@@ -1595,6 +1649,10 @@ LoweringRegistry::LoweringRegistry() {
     // The zero tangent of an array: the array's shape stated as a value, filled with zeros of its
     // element type. It is what a reverse pass starts from before scattering a read's gradient back.
     add(":tangent/zeros_arr", tangentZerosArrOp(), 9);
+    // The accumulator a reverse pass writes through: `delta` added into `base` at one position,
+    // which is `ScatterElements`' `reduction="add"` -- an opset 16 operator, and the reason the
+    // registration below names 16 rather than the 13 the other scatters take.
+    add(":tangent/scatter_add_arr", lowerTangentScatterAddArr, 16);
     // The two halves the reverse of `append` reads off the cotangent of its result: the array's
     // (every element but the last) and the appended value's (the last element). Both are a Slice
     // on the axis, and the second one squeezes the axis away to the scalar the callee's argument
