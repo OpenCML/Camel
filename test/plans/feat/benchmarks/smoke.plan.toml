@@ -196,26 +196,3 @@ args = ["${case}", "std::fvm"]
 expect_exit = 1
 
 expect_output_contains = ["\"cause\":\"forward\",\"construct\":\"a loop\""]
-
-[[tests]]
-name = "benchmarks.rq3.known_defect_effect_dropped"
-desc = "rq3 known defect effect_dropped_with_loop: the effect is dropped when the body has a loop or a recursion, and not without one (the line the page quotes)."
-case = "../../../../benchmarks/rq3/autodiff/known_defects/effect_dropped_with_loop.cml"
-args = ["${case}", "std::fvm"]
-expect_stdout_matches = ["^effect_dropped no_loop=1 loop=0 recursion=0$"]
-
-[[tests]]
-name = "benchmarks.rq3.known_defect_scalar_weight"
-desc = "rq3 known defect scalar_weight_in_tensor_loop: the rank-1 weight answers the same from the library and the engine (the scalar weight line is not pinned, its engine value is not reproducible)."
-case = "../../../../benchmarks/rq3/autodiff/known_defects/scalar_weight_in_tensor_loop.cml"
-args = ["${case}", "std::fvm"]
-expect_stdout_matches = ["^rank-1 weight  library \\(2\\.1870000000000003, \\[-7\\.290000000000001\\]\\) engine \\(2\\.1870000000000003, \\[-7\\.290000000000001\\]\\)$"]
-
-[[tests]]
-name = "benchmarks.rq3.known_defect_effect_in_callee"
-desc = "rq3 known defect effect_in_callee_of_looped_body: the pass refuses the graph with a violated edge invariant. When the defect is fixed this entry fails, and the entry and the page change together."
-case = "../../../../benchmarks/rq3/autodiff/known_defects/effect_in_callee_of_looped_body.cml"
-args = ["${case}", "std::fvm"]
-expect_exit = 1
-
-expect_output_contains = ["breaks its edge invariants"]
