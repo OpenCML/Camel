@@ -1,0 +1,26 @@
+import { matmul, ones, zeros, show, shape, concat, reshape, transpose } from tensor
+
+func svm_train(X: f32[...], y: f32[...], lr: float, epochs: int) => f32[...] sync {
+    let m = shape(X)[0]
+    let n = shape(X)[1]
+    let X_bias = concat<1>(X, ones::<f32>([m, 1]))
+    let y_col = reshape<[m, 1]>(((y * 2.0) - 1.0))
+    let w0 = zeros::<f32>([n + 1, 1])
+    func epoch(k: int, w: f32[...]) => f32[...] sync {
+        if (k >= epochs) then {
+            return w
+        } else sync {
+            let margins = (y_col * matmul(X_bias, w))
+            let grad = matmul(transpose(X_bias), margins)
+            let step = (grad * f32(1.0 / float(m)))
+            return epoch(k + 1, w - (step * f32(lr)))
+        }
+    }
+    return epoch(0, w0)
+}
+
+func main() sync {
+    let X1: f32[][] = [[1.0, 2.0], [2.0, 3.0]]
+    let y1: f32[] = [0.0, 1.0]
+    show(svm_train(concat<0>(X1, X1), concat<0>(y1, y1), 0.01, 3))
+}

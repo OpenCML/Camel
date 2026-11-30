@@ -1,0 +1,19 @@
+/** W8 instrument: a chain of matrix multiplies with an elementwise tail. */
+import { matmul, ones, relu, sum } from tensor
+
+func main(n: int, rounds: int) sync {
+    let a = ones::<f32>([n, n])
+    let b = ones::<f32>([n, n])
+    let c = ones::<f32>([n, n])
+    let d = ones::<f32>([n, n])
+    var acc: float = 0.0
+    loop k = 0 while k < rounds do {
+        let t = matmul(a, b)
+        let u = matmul(t, c)
+        let v = matmul(u, d)
+        let w = relu(v + 1.0)
+        acc = acc + float(sum(w))
+        k + 1
+    }
+    '{:.6f}'->format<acc>->println
+}

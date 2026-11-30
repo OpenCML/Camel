@@ -1,0 +1,4 @@
+func main() sync {
+    var a: float[] = (0 .. 4)->map<func (i: int) => float { 1.0 }>
+    var b: float[] = (0 .. 4)->map<func (i: int) => float { 2.0 }>
+}
