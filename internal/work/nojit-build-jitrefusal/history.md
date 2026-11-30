@@ -57,3 +57,20 @@ L370: #if ENABLE_FASTVM_JIT          ← 类型在 #if 之外，两种构建里�
 **另一条要写进检查脚本的理由**（它自己踩到）：无 JIT 的整树构建一开始用默认 `Debug` 配置，出现 `undefined reference to 'jitDebugTraceWrapper'`（314.3 s）——那是 **Debug 配置的链接**、不是无 JIT 的编译错 ⇒ 脚本固定 `--config Release`，与闸门构建同配置。
 
 **收尾**：检查器的两处改动（`internal/tools/camel-remote.ps1` 的 `$checkers` 行 + `scripts/check-nojit-compile.mjs`）随 `lane/nojit-compile` 落地（闸 39<40，已放行建枝）。
+
+## 2026-11-30T17:30+08:00 建枝交回：`lane/nojit-compile@931807f2c4`
+
+从 `9049179dd7` 起，**一笔**，`git show --stat`：
+
+```
+931807f2c4 checker: the no-JIT configuration is compiled by a named-only check
+ internal/tools/camel-remote.ps1 |  11 +++-
+ scripts/check-nojit-compile.mjs | 116 ++++++++++++++++++++++++++++++++++++++++
+ 2 files changed, 126 insertions(+), 1 deletion(-)
+```
+
+提交正文写全了七条（都经我核准）：① `namedOnly = $true`、不进 `-Check all`（与 `plan-debt`、`e9-full` 同形）；② `test/tools/run-tests.mjs` 与 `scripts/hooks/pre-push` **零引用**（正文点名这两个文件）；③ **固定 `--config Release`**，并把理由写进去——不带它时构建的是默认 `Debug`，在 `Debug/libcamel.so` 上 `undefined reference to 'jitDebugTraceWrapper'`（314.3 s，**Debug 配置的链接问题、不是无 JIT 的编译错**），固定 Release 才与闸门同配置；④ 独立 `build-nojit/`、只到编译、成功即删（不 `collect`、不 install）；⑤ **不读不写 `.camel-opts.json`**——用 `getCmakeOptionFlags()` 取仓库自己的 `-D` 列表在内存里改 `ENABLE_FASTVM_JIT=OFF`；⑥ 本尖读数 configure 3.3 s + 编译 606.5 s、`exit 0`、打印 `named-only check, not part of -Check all`；⑦ **红绿两格取自不同尖**如实写明。
+
+换枝做法（守"不 stash"）：两处先复制到 `D:\Temp\nojit-keep\` → `git checkout -- internal/tools/camel-remote.ps1` → `checkout -B lane/nojit-compile origin/integration` → 复制回来。**未用 `--no-verify`**（钩子只打印两行无害提示）。
+
+**队列位置**：小车之后第一辆（1 笔、`merge-tree` 应干净、装上再跑一遍等于重复编译 10 分钟 ⇒ 只核编过、不核它自己）；装完由车道抽一次"表行能查到、`namedOnly` 认出来、`plan-debt`/`e9-full` 不受影响"的原文。
