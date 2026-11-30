@@ -3424,3 +3424,11 @@ egionToGraph 全无），而 EACH 条件/体是当前图的 inline 区域。四�
 | `lane-block-hash` | `export_model` 路 B 的**删除面取证**（不删代码） | `git grep -n 'export_model'` 四类归一（库声明/调用点/测试文档/生成页），行数+文件数+代表行+每类可行性结论 |
 | `lane-oper-shape-guard` | `pass_export_equals_export_model` 的 known_fail "变心"取证（不动 `known_fail`） | 单跑 `[FAIL]`+stderr 原文、现在的失败原因、`git log -S` 找标记写入时间与当时形状、两条失败链、一句建议 |
 | `lane-misc` | `check-process-traces` 470 条既有命中归一分类（misc 格：不改语义） | 按目录计数、三类（可一行级修 / 规则该放行 / 需人判）+ 每类 3 条代表行原文 + "只修可修那批后降到多少"的预估与算法 |
+
+## 2026-11-30 12:00 报点与几处口径改正
+
+- **`D-1130-180` 已交整页**：`internal/reports/2026-11-30-12h-report.cn.md`（八格逐格：格、判据原文、达到没有、卡在哪、预计；**没读数就写"没读数"**）。一句结论：**八格里只有格 7（两层 MLP `model`→`run`，`1e-5`）拿到"达到"的读数**；格 8 三项都是"读数有、修法没落"；格 4/5 **连读数都没有**（格 5 自 03:05 起就没派车道）；格 2/3/6 的枝**都还在合并队外**（`jit-exec-onto-invoke` behind 197+、`ssa-path`/`ssa-residue` 未合、`find-race-lowering` behind 103）。
+- **`C-1130-179` 的前提被否掉**：`plan_fields.tree` **不是"只在尖上红"**——`test/tools/check-plan-fields.mjs` 是纯 node 脚本、读树不读二进制；把 develop 尖导出成独立树跑同一脚本，**两棵树读数一字不差**（`baseline=0 delta=+9 ratchet=grown`、RC=1）⇒ 它 **11-29 起在 develop 与尖上两处都红**，只因该计划 `tier="slow"`、fast 层不跑，一直没人看见。判词：**期望漂移**（4 笔计划条目漏写必填 `kind`，9 行，点名到 `65b38ef3eb`/`57f8394597`/`82e7f1ce2a`/`e8ca774fd2`）；修：`lane/plan-fields-kind@a4a22a8fca`（9 行 `kind = "behavior"`，`findings 9→0`、`rc=0`，**未动检查器与基线**）⇒ 排进合并队末位。
+- **`lane-misc` 的 `check-process-traces` 分类**：真数 **469** 条 / 247 文件（`test 352`（`plans 207`）、`scripts 73`、`internal/tools 41`、`src 3`）。**批第 1 类 217 行**（注释里的日期 169、裸哈希 37、`iron rule N` 6、`stage N` 4、日期+哈希 1；只改措辞、事实不变、判据不动；改完预期 469→252）；**第 2 类 211 行（计划散文里的读数锚 207、检查器自述 2、`--stage`/`lane-` 正则误命中 2）上报决策者**（放宽规则＝元层）；**第 3 类 41 行**按"是不是工具自述输入输出"切，只改交接引用那 23 行。
+- **换底三条**（`lane/jit-exec-onto-invoke`、`lane/ssa-path`、`lane/prl-step3`，behind 264–277）派给 `lane-parked-rebase`：只接 integration、计划/生成物按规则解、散文取尖上侧、**代码冲突 abort 报我**；每条交新 sha + `numstat` 逐行同 + 新尖重跑读数。
+- **授权两处**：`seat-merge-2` 可手解 `lane/nullable-not-implicit` 的 `transforms.plan.toml` **散文**冲突（取尖上侧、逐条说明取哪侧；遇 `[[tests]]` 条目或 `Cannot open file`/新红立即停手）；`lane-editview-commit` 的 `3a` 收下（`7ea86042c3`：`saturate` 的假注释被实跑证伪 `Graph 'f' has values with several writings: it has no execution plan until they are extracted.` 后改成描述，`left` 归零、问题 7→6→3，`--verify-doc` rc=0），`3b` 9 条继续。
