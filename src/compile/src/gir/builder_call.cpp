@@ -2989,13 +2989,8 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
             // `ImmutablePassedToVarParam` ("'k' is immutable ..."), not with
             // `AssignmentTargetNotVariable`
             // ("the target must be a variable"): a diagnostic that does not say what to change is
-            // not the one to keep.
-            if (const auto immutable = immutableNameOf(arg.expr)) {
-                diags_->of(SemanticDiag::ImmutablePassedToVarParam)
-                    .atOrigin(arg.expr->origin())
-                    .commit(*immutable, calleeLabel);
-                throw BuildAbortException();
-            }
+            // not the one to keep. A name a closure captured is answered by the capture rule.
+            requireWritableRoot(arg.expr, calleeLabel);
             // A write is a `var` argument like any other, but the assignment operator is the write
             // itself: it does not exist after the call, so it cannot carry the cell away. It is
             // remembered apart from the real escapes (a closure capturing the variable, a user
@@ -3030,7 +3025,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                     }
                 }
             } else {
-                requireMutableArgument(arg, calleeLabel);
+                requireMutableArgument(arg);
             }
             // A `var` parameter is two-way: the callee reads the caller's variable and writes into
             // it, so the argument is accepted only when each side's type accepts the other's values

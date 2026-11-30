@@ -4,8 +4,8 @@
 /*
  * `with` and the access expression: the graph a `with` node becomes (visitWithNode), the
  * selection an access node names (visitAccsNode), and the two readings they are built on -- the
- * name an access expression leaves immutable (immutableNameOf) and the type a written argument
- * has (writtenArgumentType).
+ * refusal of a place that starts at a name the program may not write (requireWritableRoot) and
+ * the type a written argument has (writtenArgumentType).
  */
 
 #include "builder.h"
@@ -46,22 +46,28 @@ using namespace camel::core::data;
 using namespace camel::core::type;
 
 namespace camel::compile::gir {
-std::optional<std::string> Builder::immutableNameOf(const GCT::node_ptr_t &expr) {
-    GCT::node_ptr_t root = expr;
-    while (root && root->type() == GCT::NodeKind::ACCS) {
-        root = root->at(0);
-    }
-    if (!root || root->type() != GCT::NodeKind::DREF) {
-        return std::nullopt;
+void Builder::requireWritableRoot(const GCT::node_ptr_t &expr, const std::string &callee) {
+    // The name the place starts at: the name itself, or the root of a path of fields and elements
+    // (`s.x`, `xs[i]`, `rs[i].f`). Anything else is a fresh value nobody else names.
+    const GCT::Node *root = placeRootOf(expr);
+    if (root == nullptr) {
+        return;
     }
     const std::string name = moduleLevelName(root->name());
     // A name without a node is a function or an operator; a name the path assignment can store back
     // into is writable, and this side asks the same question rather than keeping a second copy of
     // the rule (design principles 3.5, 198).
     if (!nodeAt(name).has_value() || isWritableNameRoot(name)) {
-        return std::nullopt;
+        return;
     }
-    return name;
+    // A `var` the closure captured is refused by the capture rule (3.5, 197), whose report names the
+    // rule and the three ways out. A `let` is refused as a `let`, in a closure or outside one: it has
+    // nothing to be written through either way.
+    if (const node_handle_t node = resolveNodeByRef(name); capturePortOfAVariable(node)) {
+        requireCapturedNameWritable(node, name, false, expr->origin());
+    }
+    diags_->of(SemanticDiag::ImmutablePassedToVarParam).atOrigin(expr->origin()).commit(name, callee);
+    throw BuildAbortException();
 }
 
 /// The type of a `with` argument as far as it is known before the callee is chosen: a literal has

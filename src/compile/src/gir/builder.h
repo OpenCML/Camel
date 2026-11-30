@@ -834,6 +834,13 @@ class Builder {
     void requireCapturedNameWritable(
         node_handle_t cell, const std::string &name, bool throughCall,
         camel::source::origin_id_t at);
+    /// Whether `node` is a name the closure being built captured from a body around it (design
+    /// principles 3.5, 197): the closure holds the value the name had when it was made, so nothing
+    /// is written through it -- neither the name itself nor a path that starts at it. The closures
+    /// the compiler makes for itself, a decorated block and a name of a module's top level are not
+    /// asked about (`requireCapturedNameWritable` says why). The one answer both the capture rule's
+    /// report and `isWritableNameRoot` read.
+    bool closureCapturedName(node_handle_t node) const;
     /// Whether `value` is what the `var` name `name` stands for now (a value, not a cell):
     /// the one question the capture asks of a name it captures, so that the rule of design
     /// principles 3.5 (198) holds for a name that has no cell to be keyed by.
@@ -3352,14 +3359,19 @@ class Builder {
     GCT::node_ptr_t internalOperatorDref(camel::core::OperId oper);
     // Whether a name can be stored back into through a path that starts at it: a variable, a `var`
     // the graph built as a value (`ssaAssignmentOf`), or a `var` a loop head carries as state
-    // (`loopStateAssignmentOf`). The path assignment and the `var` argument side ask this one
-    // question (design principles 3.5, 198).
+    // (`loopStateAssignmentOf`) -- and not a name the closure being built captured
+    // (`closureCapturedName`). The path assignment and the `var` argument side ask this one
+    // question (design principles 3.5, 197 and 198).
     bool isWritableNameRoot(const std::string &name);
-    // The immutable name an argument expression denotes: the name itself or a field of it
-    // (`s`, `s.x`). Empty for a variable and for an expression that is not a name.
-    std::optional<std::string> immutableNameOf(const GCT::node_ptr_t &expr);
-    // Reports an immutable name passed where the callee has a `var` parameter.
-    void requireMutableArgument(const Argument &arg, const std::string &callee);
+    // Refuses a `var` argument, or the target of a write, that starts at a name the program may not
+    // write (`s`, `s.x`, `xs[i]` with `s`, `xs` bound by `let`; `isWritableNameRoot` says which
+    // names may be written). A name a closure captured is answered by the capture rule
+    // (`requireCapturedNameWritable`), any other by `ImmutablePassedToVarParam`. An expression that
+    // starts at no name is left alone. Throws BuildAbortException after reporting.
+    void requireWritableRoot(const GCT::node_ptr_t &expr, const std::string &callee);
+    // The capture rules a name handed to a `var` parameter of a function is asked
+    // (requireCapturedNameWritable), and the record that the name escapes to the callee.
+    void requireMutableArgument(const Argument &arg);
 
     std::any visit(const GCT::node_ptr_t &gct);
 

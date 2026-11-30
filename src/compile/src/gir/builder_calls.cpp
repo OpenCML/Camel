@@ -981,7 +981,7 @@ node_handle_t Builder::visitOperand(const GCT::node_ptr_t &expr, const GCT::node
     return argumentNodeOf(visit(expr), call);
 }
 
-void Builder::requireMutableArgument(const Argument &arg, const std::string &callee) {
+void Builder::requireMutableArgument(const Argument &arg) {
     // The argument is handed to the callee as a resource: the cell is shared with it, so it keeps
     // its cell and is never built as a value, wherever the callee is written.
     if (arg.expr != nullptr && arg.expr->type() == GCT::NodeKind::DREF) {
@@ -1011,12 +1011,8 @@ void Builder::requireMutableArgument(const Argument &arg, const std::string &cal
             }
         }
     }
-    if (auto name = immutableNameOf(arg.expr)) {
-        diags_->of(SemanticDiag::ImmutablePassedToVarParam)
-            .atOrigin(arg.expr->origin())
-            .commit(*name, callee);
-        throw BuildAbortException();
-    }
+    // A name the program may not write was refused before this was asked (requireWritableRoot,
+    // where the call passes its `var` arguments).
 }
 
 void Builder::evaluateDefaults(

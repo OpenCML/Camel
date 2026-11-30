@@ -324,6 +324,13 @@ bool Builder::isWritableNameRoot(const std::string &name) {
         return false;
     }
     const node_handle_t variable = resolveNodeByRef(name);
+    // A name the closure being built captured holds the value it had when the closure was made
+    // (3.5, 197): whatever its declaration is, nothing is written through it here. Asked first,
+    // because the declaration's own answers -- the `var` built as a value is found through the
+    // scopes around the closure -- are about the body that declares it, not about this one.
+    if (closureCapturedName(variable)) {
+        return false;
+    }
     return isVariable(variable) || ssa_.find(nodeScope_, name) != nullptr ||
            loopStatePorts_.contains(variable);
 }
