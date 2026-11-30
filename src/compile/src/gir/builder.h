@@ -883,6 +883,13 @@ class Builder {
     void linkCaptureSites();
     // The decorated form of each function declared with decorators, by its own graph.
     std::unordered_map<DraftGraphBuilder *, compile_graph_ptr_t> decoratedOf_;
+    // The closure each fault-isolation value wraps (`attempt(f)`), by the graph that value's
+    // signature belongs to. The transform's own body is the marked call of that closure, and the
+    // closure reaches it through a capture port -- a value the walk cannot follow back to a
+    // function -- so the graph's reach is measured from the closure's own body instead
+    // (`footprintOf` reads this first; the signature is still the measurement, never a written
+    // set).
+    std::unordered_map<DraftGraphBuilder *, compile_graph_ptr_t> faultIsolationBodies_;
     // The functions that stand for library operators named as values (operatorValueGraphOf),
     // by operator URI and signature.
     std::unordered_map<std::string, compile_graph_ptr_t> operatorValueGraphs_;
@@ -3070,6 +3077,18 @@ class Builder {
         draft_node_ref_t id, const camel::core::sem::ResourceBinding &where,
         camel::core::sem::ElementShape shape) const;
     void readUnknownValue(BodyReach &walk) const;
+    // Merges the measured reach of a closure the program writes where an operator takes it into a
+    // body's own reach: what the operator runs is what that body reaches, so the ambient, class,
+    // allocation, external and spelling parts of the measurement are the caller's too. Nothing is
+    // placed: a reach is merged where it was measured, not moved onto an operand, which is why the
+    // closure's parameters and captures are not read here (`readFunctionOperandReach` reads a
+    // closure with no parameters only; that is this round's scope, not the rule's shape -- a
+    // closure that takes parameters says its footprint at each call site, and that instantiation is
+    // not measured yet). The measurement is the one `footprintOf` takes from the
+    // closure's own statements -- a signature is what a body was measured to reach, never the other
+    // way round.
+    void mergeKnownClosureReach(
+        BodyReach &walk, const camel::core::sem::ResourceSignature &measured) const;
     bool reachOfOper(
         DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction, BodyReach &walk,
         draft_node_ref_t id) const;

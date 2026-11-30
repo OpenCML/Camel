@@ -1278,6 +1278,17 @@ node_handle_t Builder::attemptFunctionValue(const Argument &f, const GCT::node_p
         setGraphReturnFromResult(graph, nodeIdOf(value), nodeIdOf(value), nodeTypeOf(value));
         restore();
         registerBuiltBody(graph);
+        // The value this makes wraps a closure the program wrote here: `attempt(f)` reaches the
+        // marked call of `f` through a capture port, and the walk cannot follow a port back to the
+        // function it holds. The reach of that graph is therefore measured from `f`'s own body
+        // (`footprintOf` reads this first), which is the general rule about a known closure and not
+        // a shape written here: what a call of a closure reaches is what the closure reaches, and a
+        // closure whose body is not in hand (a parameter of function type) keeps the conservative
+        // reading.
+        if (const compile_graph_ptr_t wrapped = functionValueGraphOf(fValue);
+            wrapped != nullptr && wrapped.get() != graph.get()) {
+            faultIsolationBodies_.emplace(graph.get(), wrapped);
+        }
     } catch (...) {
         restore();
         leaveScope();
