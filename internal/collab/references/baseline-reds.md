@@ -28,3 +28,13 @@
 ## 命名口径
 
 红表里写 `poison:<plan>:<case>`，磁盘上的用例名是 `poison_<plan>_<case>`。**条数对不上时先核这两套写法，别先怀疑回归。**
+## 临时口径：`attempt.depth*.prl` / `attempt.compiled.prl` 的 SIGSEGV 间歇（2026-11-30 19:35，决策者 `D-1130-309` 定）
+
+- **写法定死了：`SIGSEGV 间歇，归 prl-handoff`**。**不是** accepted、**不进**已接受现状。
+- **到期**：`prl-handoff` 那一车落进 integration 起，**这条临时口径立刻撤销**；撤销后若再出现，按新红处理。
+- 读数（`lane-backend-speed`，构建机 `-Plan test/plans/feat/consistency/attempt.plan.toml -Backends all -Tier all -Jobs 8`）：
+  - `1ad9196154` **单独** 4 次：`attempt.depth.prl` SIGSEGV(rc=139)／绿／`attempt.depth.limit.prl` SIGSEGV／绿 ⇒ **1/4**
+  - `1ad9196154` + `lane/iv-block-commit@68178d9c7c` 4 次：绿／绿／`attempt.depth.limit.prl` SIGSEGV／`attempt.compiled.prl` 红 ⇒ **2/4**（与单独档统计上分不开 ⇒ **`iv-block` 洗清**）
+  - 崩点都在 128–135 ms、`stdout` 只到第 1 行；**诊断构建（`CAMEL_STACK_TRACE=ON`）4/4 全绿** ⇒ 时序一挪就不崩 ⇒ 判为**线程间数据竞争**，栈不可靠。
+- **正在查**：`-fsanitize=thread` 独立构建（`lane-backend-speed`，决策者 `D-1130-309` ②）+ `ef38147064` 前后的二分（是否由 `16bf483346` 的 fork 记账三处修引入）。
+- **处置**：出现即"记 flaky + 重跑那一页"（连崩两次才报），**不 revert、不判某辆车的新红**；晋级整层读到同样处理。

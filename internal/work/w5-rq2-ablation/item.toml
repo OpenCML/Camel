@@ -1,7 +1,7 @@
 title = "W5 RQ2 局部重写的累加消融（C0 fvm、C1 #jit、C2 #gpu、C3 ORT）"
 owner = "coordinator"
-stage = "开发"
-since = "2026-11-30T14:07+08:00"
+stage = "作废"
+since = "2026-11-30T19:27+08:00"
 branches = ["lane/c4-ort-comparison"]
 criteria = ["各配置输出逐值相同", "分段计时", "C2 带 --devices 0"]
 links = ["CC2027/eval/DESIGN.md"]

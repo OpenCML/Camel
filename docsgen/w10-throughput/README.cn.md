@@ -15,7 +15,7 @@ rule_set,size_band,case,nodes,matches,rewrites,elapsed_ms,matches_per_s,rewrites
 
 `git grep -nE 'rewrites|matches|folded|hit' -- src/stdlib/opt.cml src/stdlib/std/cxx src/stdlib/std/rulesets`
 命中的**全是注释与文档**，没有一处是计数出口。`std::stats` 的出口是
-`GRAPH_STATS {"graphs","nodes","edges","opers","direct_calls",…}`（`src/stdlib/std/stats/stats.h:7`），
+`GRAPH_STATS {"graphs","nodes","edges","opers","direct_calls",…}`（`src/stdlib/std/stats/stats.h#collectGraphStats`），
 也**没有**"匹配/改写次数"。⇒ 按约定：**两列留空并注"无现成出口"**，不为此加计数器（那是另一格）。
 
 ## 可观测代理（诚实下限）
