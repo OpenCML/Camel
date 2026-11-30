@@ -1,5 +1,5 @@
 {
-  "comment": "Entries moved between plans, as `old full test name` -> `new full test name` and the plan that now holds it. A full name is `<plan id>/<entry name>`. `split: true` means the entry also stays where it was, without its time bound: the old name is the functional entry and the new one is the performance entry that carries the bound. `node scripts/check-moved-entries.mjs --before <ref> --after <ref>` proves a batch.",
+  "comment": "Entries moved between plans, as `old full test name` -> `new full test name` and the plan that now holds it. A full name is `<plan id>/<entry name>`. `split: false` is a plain move: the old name is gone. `split: true` means the entry also stays where it was, without its time bound: the old name is the functional entry and the new one is the performance entry that carries the bound. `node scripts/check-moved-entries.mjs --before <ref> --after <ref>` proves a batch. `derived: true` runs the other way: the old name is the entry that carries the time bound and stays where it is, and the new name is a functional copy made from it without the bound, so the two are not byte-identical and only their presence is checked.",
   "entries": [
     {
       "old": "compile.stream/stream.interval_loop_not_materialised",
@@ -288,6 +288,25 @@
       "new": "perf.opt.splice_place/perf_fib_smoke.opt_twice",
       "plan": "test/plans/perf/opt/splice_place.plan.toml",
       "split": true
+    },
+    {
+      "old": "perf.step_counts/step.count",
+      "new": "tools.step_counts/step.count",
+      "plan": "test/plans/feat/tools/step_counts.plan.toml",
+      "split": false
+    },
+    {
+      "old": "perf.step_counts/step.elementwise",
+      "new": "tools.step_counts/step.elementwise",
+      "plan": "test/plans/feat/tools/step_counts.plan.toml",
+      "split": false
+    },
+    {
+      "old": "perf.reduce_layout_counts/reduce_layout.count",
+      "new": "reduce_layout_counts/reduce_layout.count",
+      "plan": "test/plans/feat/reduce_layout_counts.plan.toml",
+      "split": true,
+      "derived": true
     }
   ]
 }

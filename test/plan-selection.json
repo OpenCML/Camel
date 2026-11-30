@@ -56,6 +56,11 @@
     ],
     "rules": [
         {
+            "comment": "The two count guards of the training step read cases that live under test/cases/perf, which the directory rule keeps out of `--changed` on purpose (the plans measured there are perf plans, which a change never selects). The guards judge counts, not time, so an edit to a program a guard reads selects that guard and nothing else (`ownCases`).",
+            "paths": ["test/cases/perf/step_budget.py", "test/cases/perf/reduce_layout.py"],
+            "plans": [{ "plan": "feat/tools/step_counts.plan.toml", "ownCases": true }, { "plan": "feat/reduce_layout_counts.plan.toml", "ownCases": true }]
+        },
+        {
             "comment": "The capture-order determinism reading's only case is the checker itself (scripts/check-capture-order.mjs): no plan directory mirrors a tool under scripts/, so the rule for scripts/ selects smoke and nothing would run the plan that reads the checker's output. This rule takes that one path out of the general rule (first match wins) and names the plan the checker feeds; the rest of scripts/ still selects smoke.",
             "paths": ["scripts/check-capture-order.mjs"],
             "plans": ["feat/compile/capture_order.plan.toml"]

@@ -10,7 +10,9 @@
 // checked, and a batch is accepted only when all three hold:
 //
 //   1. every entry of the move map (`test/selection/moved-entries.json`, read from `--after`) is
-//      byte-identical to its source, apart from where it lives and its `name` line: the entry text
+//      byte-identical to its source (an entry the map marks `derived` is a copy made from its
+//      source with the time bound taken out, so only its presence is checked), apart from where it
+//      lives and its `name` line: the entry text
 //      is cut the one way (`scripts/lib/plan-entry-text.mjs`) from both trees and compared;
 //   2. the number of entries across `feat/`, `regress/` and `perf/` is the same before and after,
 //      plus one for each entry the map marks `split` (an entry that also stays where it was,
@@ -100,7 +102,7 @@ function main(argv) {
         if (entry.split === true ? oldAfter.length !== 1 : oldAfter.length !== 0) {
             problems.push(`${entry.old}: ${oldAfter.length} entries after; ${entry.split === true ? 'a split entry keeps exactly one' : 'a moved entry leaves none'}`)
         }
-        if (olds.length === 1 && news.length === 1) {
+        if (olds.length === 1 && news.length === 1 && entry.derived !== true) {
             if (news[0].file !== entry.plan) problems.push(`${entry.new}: found in ${news[0].file}, the map says ${entry.plan}`)
             if (nameless(olds[0].text) !== nameless(news[0].text)) {
                 problems.push(`${entry.new}: differs from ${entry.old} as it was in ${olds[0].file} (a moved entry is byte-identical apart from its location and name)`)

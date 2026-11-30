@@ -139,9 +139,9 @@ It runs, in order:
    target, then `--jobs N` (`8` unless a flag says otherwise,
    `scripts/release-gate.mjs#DEFAULT_JOBS`). Naming a file is what makes its slow tests run, and a
    named file runs in full, its fast entries included; it never takes a directory or `--tier all`.
-   Three of those files are perf plans whose tests assert counts and properties, never a duration:
-   `perf.para_speedup` and the count guards `perf.step_counts` and `perf.reduce_layout_counts`
-   (the measured halves of `perf.step_budget` and `perf.reduce_layout` stay in the skip list);
+   The count guards of the training step (`tools.step_counts`, `reduce_layout_counts`) are
+   functional plans; the measured halves (`perf.step_budget`, `perf.reduce_layout`) are perf plans,
+   which a build host does not read;
 3. the static checks -- thirteen of them, in the order `scripts/release-gate.mjs#STATIC_CHECKS`
    runs them: `stdlib-reference --verify-ops`, `stdlib-reference --verify-doc`,
    `diagnostics-catalog --check`, `check-doc-links --all`, `plan-dir-markers --check`,

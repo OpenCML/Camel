@@ -5,8 +5,8 @@ tags = ["perf", "training", "reduction", "layout"]
 
 # The measured half of the plan. The rule on the eight perf plans that no layer
 # reached split the plan in two: the count guard (`reduce_layout.count`, which asserts counts and
-# properties and no duration) is `perf.reduce_layout_counts`, in the release gate's slow layer, and
-# this file keeps the measurement and is in that gate's FORBIDDEN list -- it runs before a release.
+# properties and no duration) is `reduce_layout_counts`, a functional plan, and this file
+# keeps the measurement, which only the workstation measurement line runs.
 #
 # One operator of the d=256 step, measured on its own.  The step budget
 # (perf.step_budget) cannot resolve a two-millisecond row on the reference host, so a change to a
