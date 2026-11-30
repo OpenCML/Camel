@@ -61,8 +61,17 @@ TaskflowBytecodeHandoff::TaskflowBytecodeHandoff(ctx::context_ptr_t context)
 void destroyForkHandles(std::vector<void *> &handles);
 
 TaskflowBytecodeHandoff::~TaskflowBytecodeHandoff() {
-    // The join keeps finished handles until the handoff dies; free them here.
-    destroyForkHandles(retired_);
+    // Every handle of the run is freed here, once, and only after the pool tasks still carrying one
+    // have looked at it: a task that reaches a handle freed under it is the crash this whole
+    // lifetime dance exists to avoid. The owner of the pool is expected to have drained it first
+    // (prepareBytecodeHandoff and the pass destructor both call wait_for_all), so this wait is the
+    // last look, not the mechanism. `retired_` holds the same handles as `handles_` (it says which
+    // joins are finished, not who owns the allocation), so it is only cleared.
+    while (tasksPending_.load(std::memory_order_acquire) != 0) {
+        std::this_thread::yield();
+    }
+    destroyForkHandles(handles_);
+    retired_.clear();
 }
 
 uint64_t TaskflowBytecodeHandoff::nextRunId() {
@@ -117,25 +126,44 @@ TaskflowBytecodeHandoff::Stats TaskflowBytecodeHandoff::stats() {
 
 namespace {
 
-/// One call the interpreter handed to another thread. The frame is the caller's: it was filled with
-/// the arguments before the call was offered and stays in the caller's pool until the value is
-/// read, so nothing here roots it and nothing here releases it -- the pool of that interpreter
-/// traces its active frames and takes them back.
+/// One call the interpreter handed to another thread. No frame is made for it here: the thread that
+/// runs the activation takes a frame from its own pool and gives it back to that pool, so a frame
+/// never crosses threads and no thread gives back a frame it did not take. What the activation
+/// needs is the site it starts at, the graph it enters, and the arguments -- read from the caller's
+/// frame while that frame was still the caller's own.
 struct ForkHandle {
-    size_t entryPc    = 0;
-    size_t openCalls  = 0;
-    ctx::Frame *frame = nullptr;
+    const Bytecode *site           = nullptr;
+    camel::runtime::GCGraph *graph = nullptr;
+    size_t entryPc                 = 0;
+    size_t openCalls               = 0;
+    std::vector<slot_t> args;
     /// The one value of the activation, and the fault it ended on when it ended on one. The waiter
     /// reads both after `done` says the worker is finished.
     slot_t value = NullSlot;
     std::exception_ptr fault;
     /// Where this activation stands, for the join that may have to run it or wait for others:
-    /// 0 queued, 1 running, 2 done. `done` stays the value-readiness flag it was.
-    std::atomic<int> state{0}; // 0 queued, 1 running, 2 done
+    /// queued (a task of the pool has it), running (that task has claimed it), claimed by the join
+    /// (which runs it here), done. The two claims are told apart because the task and the join are
+    /// both in flight: a claim that could be taken twice ran the same activation twice, and an
+    /// activation that runs twice reads one frame from two threads.
+    std::atomic<int> state{0}; // kQueued, kRunning, kJoinedHere, kDone
     /// Submission order, which is program order: the join reports the earliest faulted child.
     uint64_t seq = 0;
+    /// Set by the join that has read this activation, once it is about to report. A later join
+    /// that drains the siblings submitted before it reads this so it does not raise a fault that
+    /// was already reported: the children of an earlier attempt in the same run are finished and
+    /// answered, and their faults belong to that attempt, not to the one now unwinding.
+    std::atomic<int> joined{0};
     std::atomic<int> done{0};
 };
+
+/// The states of a ForkHandle: nobody has claimed the call, one thread has, and it has run. The
+/// claim is taken once and never given back -- a join that claimed and then said "queued again"
+/// would let the task already sitting on the pool run the same activation a second time, on a frame
+/// the join has given back.
+constexpr int kQueued  = 0;
+constexpr int kClaimed = 1;
+constexpr int kDone    = 2;
 
 } // namespace
 
@@ -147,7 +175,8 @@ void destroyForkHandles(std::vector<void *> &handles) {
 
 void *TaskflowBytecodeHandoff::takeCallForFork(const FastVmForkCall &call) noexcept {
     noteForkCall(call);
-    if (call.calleeFrame == nullptr || !forkSubmit_ || !call.costIsUnbounded) {
+    if (call.callerFrame == nullptr || call.site == nullptr || call.callee == nullptr ||
+        !forkSubmit_ || !call.costIsUnbounded) {
         return nullptr;
     }
     const size_t workers = forkWorkers_.load(std::memory_order_relaxed);
@@ -175,9 +204,11 @@ void *TaskflowBytecodeHandoff::takeCallForFork(const FastVmForkCall &call) noexc
         return nullptr;
     }
     auto *handle = new ForkHandle{
+        call.site,
+        call.callee,
         call.entryPc,
         static_cast<size_t>(call.openCalls),
-        call.calleeFrame,
+        call.argValues,
         NullSlot,
         std::exception_ptr{},
         {0}};
@@ -189,17 +220,30 @@ void *TaskflowBytecodeHandoff::takeCallForFork(const FastVmForkCall &call) noexc
         handles_.push_back(handle);
     }
     forkCounters_.taken.fetch_add(1, std::memory_order_relaxed);
+    // One task is on the pool from here on, and it touches this handle: the handle outlives the run
+    // until that task has returned (see the destructor).
+    tasksPending_.fetch_add(1, std::memory_order_relaxed);
     forkSubmit_([this, handle] { runFork(handle); });
     return handle;
 }
 
 void TaskflowBytecodeHandoff::runFork(void *raw) {
-    auto *claim       = static_cast<ForkHandle *>(raw);
-    int expectedState = 0;
-    if (!claim->state.compare_exchange_strong(expectedState, 1, std::memory_order_acq_rel)) {
-        // Another thread is already running it (or has run it): nothing to do here.
-        return;
+    auto *handle      = static_cast<ForkHandle *>(raw);
+    int expectedState = kQueued;
+    const bool claimed =
+        handle->state.compare_exchange_strong(expectedState, kClaimed, std::memory_order_acq_rel);
+    if (claimed) {
+        // Nobody else has it (the join would have claimed it work-first): this thread runs the
+        // activation, and the pool task of a call the join did take becomes a no-op here instead of
+        // running it a second time on a frame the join has already given back.
+        runForkBody(raw);
     }
+    // The task has looked at the claim, whichever way it went: this is the last time it reads the
+    // handle, and the run may free the handles once every task has said so.
+    tasksPending_.fetch_sub(1, std::memory_order_release);
+}
+
+void TaskflowBytecodeHandoff::runForkBody(void *raw) {
     auto *handle = static_cast<ForkHandle *>(raw);
     try {
         // The activation is a piece of leaf work of this thread, as a hosted call is: it runs
@@ -222,8 +266,10 @@ void TaskflowBytecodeHandoff::runFork(void *raw) {
         // to the interpreter -- the invariant above, made a fact of the hook rather than of the
         // thread the activation happens to run on.
         const FastVmForkScope noNestedForks({});
-        handle->value =
-            interpreter.vm.callPrepared(handle->entryPc, handle->frame, handle->openCalls);
+        // The frame this activation runs on is this thread's own, taken here and given back here:
+        // the caller that offered the call never made one.
+        handle->value = interpreter.vm.callPrepared(
+            handle->site, handle->graph, handle->entryPc, handle->args, handle->openCalls);
         region.leave();
     } catch (...) {
         // The fault is kept, not raised here: it comes out of the join, on the thread that waited
@@ -231,29 +277,32 @@ void TaskflowBytecodeHandoff::runFork(void *raw) {
         handle->fault = std::current_exception();
     }
     forksInFlight_.fetch_sub(1, std::memory_order_relaxed);
-    handle->state.store(2, std::memory_order_release);
+    handle->state.store(kDone, std::memory_order_release);
     handle->done.store(1, std::memory_order_release);
     handle->done.notify_all();
 }
 
 slot_t TaskflowBytecodeHandoff::joinFork(void *raw) {
     auto *handle = static_cast<ForkHandle *>(raw);
-    // Work-first: when the pool never picked this activation up, the thread that wants its value
-    // runs it here instead of waiting for a worker that may be waiting too. The entry CAS of
-    // runFork stays the only judge of who runs it.
-    int expected = 0;
-    if (handle->state.compare_exchange_strong(expected, 1, std::memory_order_acq_rel)) {
-        handle->state.store(0, std::memory_order_release);
-        runFork(raw);
+    // Work-first: when the pool has not claimed this activation yet, the thread that wants its value
+    // runs it here instead of waiting for a worker that may be waiting too. The claim is the same
+    // one the pool task takes, and it is never given back: the task that arrives later finds it
+    // taken and returns, so one activation has one runner and one frame has one thread.
+    int expected = kQueued;
+    if (handle->state.compare_exchange_strong(expected, kClaimed, std::memory_order_acq_rel)) {
+        runForkBody(raw);
     }
-    while (handle->state.load(std::memory_order_acquire) != 2) {
+    while (handle->state.load(std::memory_order_acquire) != kDone) {
         std::this_thread::yield();
     }
     slot_t value             = handle->value;
     std::exception_ptr fault = handle->fault;
     if (fault) {
         // A fault is reported where the run would have reached it in program order: the children
-        // submitted before this one are drained first, and the earliest of the faults is raised.
+        // submitted before this one that have not answered yet are drained first, and the earliest
+        // of the faults is raised. A child whose join is already done is left out: its fault has
+        // been reported there (or its value was taken), and raising it again here would report a
+        // fault of an earlier attempt -- the isolated faults of `attempt` must not end a later map.
         // What is read here is the list as it stands now, copied under its lock: a call taken on
         // another thread while this join reads it may append to it.
         std::vector<void *> before;
@@ -261,7 +310,9 @@ slot_t TaskflowBytecodeHandoff::joinFork(void *raw) {
             std::lock_guard lock(handlesMutex_);
             before.reserve(handles_.size());
             for (void *rawSibling : handles_) {
-                if (static_cast<ForkHandle *>(rawSibling)->seq < handle->seq) {
+                auto *sibling = static_cast<ForkHandle *>(rawSibling);
+                if (sibling != handle && sibling->seq < handle->seq &&
+                    sibling->joined.load(std::memory_order_acquire) == 0) {
                     before.push_back(rawSibling);
                 }
             }
@@ -273,7 +324,7 @@ slot_t TaskflowBytecodeHandoff::joinFork(void *raw) {
             // Waited for, not run here: an activation of one of those calls runs whole on the
             // thread that took it (runFork gives it no fork of its own), so it always ends -- and
             // running it here would put another activation's stack on this thread's.
-            while (sibling->state.load(std::memory_order_acquire) != 2) {
+            while (sibling->state.load(std::memory_order_acquire) != kDone) {
                 std::this_thread::yield();
             }
             if (sibling->fault && sibling->seq < earliestSeq) {
@@ -283,12 +334,14 @@ slot_t TaskflowBytecodeHandoff::joinFork(void *raw) {
         }
         {
             std::lock_guard lock(handlesMutex_);
+            handle->joined.store(1, std::memory_order_release);
             retired_.push_back(handle);
         }
         std::rethrow_exception(earliest);
     }
     {
         std::lock_guard lock(handlesMutex_);
+        handle->joined.store(1, std::memory_order_release);
         retired_.push_back(handle);
     }
     return value;
@@ -334,7 +387,12 @@ TaskflowExecSchedPass::TaskflowExecSchedPass(
     }
 }
 
-TaskflowExecSchedPass::~TaskflowExecSchedPass() = default;
+TaskflowExecSchedPass::~TaskflowExecSchedPass() {
+    // The hand-off goes before the pool does (it is declared after it), and it frees the handles of
+    // the last run: whatever that run left on the pool has to be finished first, or a task runs
+    // against a handle that is gone.
+    executor_.wait_for_all();
+}
 
 std::string_view TaskflowExecSchedPass::serialObstacle(const GraphPlan &plan) const {
     return obstacleOf(plan, true);
@@ -411,6 +469,10 @@ TaskflowExecSchedPass::obstacleOf(const GraphPlan &plan, bool requireOperatorBod
 }
 
 void TaskflowExecSchedPass::prepareBytecodeHandoff(GCGraph *root) {
+    // Nothing of the previous hand-off may still be on the pool when its handles are freed: a fork
+    // task of that run that has not been picked up yet would reach a handle that is gone. This is
+    // the one place the pool is certainly quiet again, so the old hand-off is dropped here.
+    executor_.wait_for_all();
     handoff_.reset();
     const bool diag = options_.diag;
     const auto off  = [&](std::string_view why) {

@@ -624,6 +624,17 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(size_t pc, Frame *root
             GUARD(
                 runtimeTarget != nullptr,
                 "FastVM direct FUNC target must have a materialized runtime graph.");
+            // The host may take this call before any frame is made for it: the arguments are taken
+            // from the caller's frame (this thread's), and the thread that runs the activation makes
+            // a frame of its own in its own pool. Offered here and nowhere else -- a direct call is
+            // the one call the criterion is about, and the instruction after it is the caller's
+            // continuation. When it is taken the caller pushes nothing and makes no frame: the
+            // callee does not return to this thread.
+            if (fastVmForkInstalled()) [[unlikely]] {
+                if (offerCallForFork(bc, currFrame)) {
+                    NEXT();
+                }
+            }
             Frame *funcFrame = acquireFrameForCall(runtimeTarget);
             // Recursive scalar functions are commonly unary after inlining/normalization. Keep that
             // arity in the bytecode hot path and fall back to the generic copier only for wider
@@ -637,16 +648,6 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(size_t pc, Frame *root
                     srcArgs,
                     dstSlots,
                     bc->directCallArgTypes());
-            }
-            // The host may take this call: another thread then runs the activation on the frame the
-            // caller just filled, and the caller goes on to the next instruction and waits where it
-            // reads the value. Offered here and nowhere else -- a direct call is the one call the
-            // criterion is about, and the instruction after it is the caller's continuation. When
-            // it is taken the caller pushes nothing: the callee does not return to this thread.
-            if (fastVmForkInstalled()) [[unlikely]] {
-                if (offerCallForFork(bc, currFrame, funcFrame)) {
-                    NEXT();
-                }
             }
             push(pc, currFrame);
             pc        = getFuncExtraTargetPc(bc);
@@ -720,6 +721,12 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(size_t pc, Frame *root
         GUARD(
             runtimeTarget != nullptr,
             "FastVM direct FUNC target must have a materialized runtime graph.");
+        // See the offer in the JIT-enabled build above: the same one place, the same reason.
+        if (fastVmForkInstalled()) [[unlikely]] {
+            if (offerCallForFork(bc, currFrame)) {
+                NEXT();
+            }
+        }
         Frame *funcFrame = acquireFrameForCall(runtimeTarget);
         if (LIKELY(srcArgs.size() == 1)) {
             fastFrameSetSlot(funcFrame, dstSlots[0], fastFrameGetSlot(currFrame, srcArgs[0]));
@@ -730,12 +737,6 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(size_t pc, Frame *root
                 srcArgs,
                 dstSlots,
                 bc->directCallArgTypes());
-        }
-        // See the offer in the JIT-enabled build above: the same one place, the same reason.
-        if (fastVmForkInstalled()) [[unlikely]] {
-            if (offerCallForFork(bc, currFrame, funcFrame)) {
-                NEXT();
-            }
         }
         push(pc, currFrame);
         pc        = getFuncExtraTargetPc(bc);
