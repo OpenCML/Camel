@@ -62,3 +62,15 @@ gc_stress_major            [stderr] double free or corruption (out)
 **决策者的假设对一半**：`D-1130-291` 猜"上限的计数按线程分家"——实测 `-t 1`/`-t 4`/默认三档触发点完全一致（`--max-recursion-depth 100` 下 N=98 过、N=99 在 `9:38` 报，与 nvm/fvm 同），所以计数本来就是对的；红来自上面三处。已当轮报他。
 
 **处置**：插到合并队列**首位**（工具车走后第一个推）；**`d22744ed8f` 不 revert**（原提交留着，由这辆车修掉它造成的红）；2 号位改为"先量基线、等这辆落尖后再跑一次，两次的差应当正好是那 4 条红消失"，然后才 `promote.mjs start --publish`。
+
+## 2026-11-30T18:40+08:00 协调者：两辆 prl 车同车合成，4 条真红消失
+
+`lane/prl-limit-count@16bf483346` 与 `lane/prl-stats-param@f89cde49a6` **在同一车里一次合、一次推**（`merged 2`、`skipped 0`，`merge-tree` 对新尖 `e5d2ab622b91` 都现核 clean、没撞 `dm/ast-base`）。
+
+**读数**（`-Plan test/plans -Tier fast -Backends all`）：**`7339 case(s) read, 2 red, 0 not in 2026-11-30-promotion-98-reds.tsv`** ⇒ **新增红 0**；2 红是 pg98 表内既有那对 `transpose_loop_escape.*`。
+
+**关键**：4 条真 prl 红**一条都没出现**——`limit.map.fits.prl`、`limit.default.map.prl`、`limit.default.map_exceeded.prl`、`consistency.attempt/attempt.depth.limit.prl` 全不在 fail 里；**`limit.map.exceeds.prl` 这次也绿**（连 flaky 都不用标）。
+
+**副产物**：两辆一次成型 ⇒ **没有"只带一辆"的中间尖**，`ast_hashes` 不会被前一辆弄脏（`prl-stats-param` 的 `std.cml` 重录与前一车在同一合并树上一次成型）。
+
+**一次追尾**：第一次推被拒——尖被决策者的 `Merge fsh-dev: …`（8 笔、49 文件、全 `internal/`）推到 `e5d2ab622b91`；按规矩 fetch 后**重读整层**重跑，不沿用旧读数。
