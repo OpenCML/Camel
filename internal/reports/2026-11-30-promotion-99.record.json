@@ -1,0 +1,1258 @@
+{
+  "kind": "promotion",
+  "promotion": 99,
+  "tip": "078c042683727b10e4aafef36f820c9f45ef1aa6",
+  "tier": "fast",
+  "reading_source": "layer run",
+  "scope": "test/plans (the whole plan tree)",
+  "jobs": 8,
+  "measured_at": "2026-11-30T11:07:30.476Z",
+  "readings": {
+    "total": 5625,
+    "pass": 5601,
+    "fail": 2,
+    "skip": 21,
+    "known": 1
+  },
+  "comparison": {
+    "against": "2026-11-30-promotion-98-reds.tsv",
+    "new_reds": 0,
+    "vanished_reds": 1,
+    "red_names_file": "internal/reports/2026-11-30-promotion-99-reds.tsv"
+  },
+  "timeouts_rerun": {
+    "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
+    "promotion_reran_plans": false,
+    "count": 0,
+    "run_alone": true,
+    "limit_factor": 2,
+    "green": [],
+    "still_red_not_timeout": []
+  },
+  "accepted_missing_cases": [
+    "modules.autodiff_library_reverse/autodiff.refuses_loop_collect",
+    "mm.gc_poison_sweep/poison:compile.collections:generics.fvm",
+    "mm.gc_poison_sweep/poison:compile.function_value_positions:literal_unknown_name",
+    "mm.gc_poison_sweep/poison:linear.loop_collect:loops.collect.macro",
+    "mm.gc_poison_sweep/poison:linear.loops:loops.struct_state.fvm",
+    "mm.gc_poison_sweep/poison:linear.loops_in_arms:loops_in_arms.compiled.inline_jit_hot_threshold0",
+    "mm.gc_poison_sweep/poison:modules.json_typed:json.decode_as_no_form"
+  ],
+  "renamed_cases": [
+    "opt.each_node/body_write_is_refused_with_position -> opt.each_node/node_body_and_documents"
+  ],
+  "left_this_layer_cases": [
+    {
+      "case": "compile.enum/gc_generational",
+      "now": "compile.enum/gc_generational",
+      "tier": "slow"
+    },
+    {
+      "case": "compile.stream/stream.interval_loop_not_materialised",
+      "now": "compile.stream/stream.interval_loop_not_materialised",
+      "tier": "slow"
+    },
+    {
+      "case": "linear.loop_collect/loops.collect.oom.fvm",
+      "now": "linear.loop_collect/loops.collect.oom.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.context_lifetime/context_lifetime.second_context_is_destroyed",
+      "now": "mm.context_lifetime/context_lifetime.second_context_is_destroyed",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.context_lifetime/context_lifetime.second_context_is_destroyed_fvm",
+      "now": "mm.context_lifetime/context_lifetime.second_context_is_destroyed_fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.access_const:access_literal",
+      "now": "mm.gc_poison_sweep/poison:compile.access_const:access_literal",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.array_shape:syntax",
+      "now": "mm.gc_poison_sweep/poison:compile.array_shape:syntax",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.branch_exit:unused_arm_exit.fvm",
+      "now": "mm.gc_poison_sweep/poison:compile.branch_exit:unused_arm_exit.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.call_syntax:call_syntax.pipeline_arguments.fvm",
+      "now": "mm.gc_poison_sweep/poison:compile.call_syntax:call_syntax.pipeline_arguments.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.check_command:check.run_syntax_error_module_name",
+      "now": "mm.gc_poison_sweep/poison:compile.check_command:check.run_syntax_error_module_name",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.collections:map_basic.fvm",
+      "now": "mm.gc_poison_sweep/poison:compile.collections:map_basic.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.collections:set_basic.fvm",
+      "now": "mm.gc_poison_sweep/poison:compile.collections:set_basic.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.comprehension_context:comprehension_context.annotated.fvm",
+      "now": "mm.gc_poison_sweep/poison:compile.comprehension_context:comprehension_context.annotated.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.constas:constas_instances",
+      "now": "mm.gc_poison_sweep/poison:compile.constas:constas_instances",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.conversions:conversions.array_elementwise.fvm",
+      "now": "mm.gc_poison_sweep/poison:compile.conversions:conversions.array_elementwise.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.decorators:grants.results.fvm",
+      "now": "mm.gc_poison_sweep/poison:compile.decorators:grants.results.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.diag_json:arm_write_prints_no_warning_text",
+      "now": "mm.gc_poison_sweep/poison:compile.diag_json:arm_write_prints_no_warning_text",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.diag_options:warn.shown",
+      "now": "mm.gc_poison_sweep/poison:compile.diag_options:warn.shown",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.diag_render:render.warning_unused_assigned_value",
+      "now": "mm.gc_poison_sweep/poison:compile.diag_render:render.warning_unused_assigned_value",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.diag_streams:two_errors_each_once",
+      "now": "mm.gc_poison_sweep/poison:compile.diag_streams:two_errors_each_once",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.effects_syntax:pass_boundary.resources_kept",
+      "now": "mm.gc_poison_sweep/poison:compile.effects_syntax:pass_boundary.resources_kept",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.entry_args:entry_args.scalars_default",
+      "now": "mm.gc_poison_sweep/poison:compile.entry_args:entry_args.scalars_default",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.enum:shapes.fvm",
+      "now": "mm.gc_poison_sweep/poison:compile.enum:shapes.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.equality:equality.inline.inline_fvm",
+      "now": "mm.gc_poison_sweep/poison:compile.equality:equality.inline.inline_fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.escapes:escapes.plain",
+      "now": "mm.gc_poison_sweep/poison:compile.escapes:escapes.plain",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.expected_type_loop:expected_type_loop.parts.fvm",
+      "now": "mm.gc_poison_sweep/poison:compile.expected_type_loop:expected_type_loop.parts.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.expected_type_through_calls:expected.through_the_result_variable.fvm",
+      "now": "mm.gc_poison_sweep/poison:compile.expected_type_through_calls:expected.through_the_result_variable.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.extent_expressions:extent_expressions.values.fvm",
+      "now": "mm.gc_poison_sweep/poison:compile.extent_expressions:extent_expressions.values.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.extent_of:extent_of.stated_shape_numbers.fvm",
+      "now": "mm.gc_poison_sweep/poison:compile.extent_of:extent_of.stated_shape_numbers.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.fold_arms:fold_arms.after_inline_gate",
+      "now": "mm.gc_poison_sweep/poison:compile.fold_arms:fold_arms.after_inline_gate",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.fold_calls:fold_calls.key.fvm",
+      "now": "mm.gc_poison_sweep/poison:compile.fold_calls:fold_calls.key.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.fstring:fstring_basic.fvm",
+      "now": "mm.gc_poison_sweep/poison:compile.fstring:fstring_basic.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.function_value_positions:partial_application_span",
+      "now": "mm.gc_poison_sweep/poison:compile.function_value_positions:partial_application_span",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.function_value_positions:value_positions.fvm",
+      "now": "mm.gc_poison_sweep/poison:compile.function_value_positions:value_positions.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.function_values:nested_function_value.fvm",
+      "now": "mm.gc_poison_sweep/poison:compile.function_values:nested_function_value.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.generic_head:head_parameters",
+      "now": "mm.gc_poison_sweep/poison:compile.generic_head:head_parameters",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.generic_join:generic_join.named_anonymous.fvm",
+      "now": "mm.gc_poison_sweep/poison:compile.generic_join:generic_join.named_anonymous.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.generics:explicit_type_arguments",
+      "now": "mm.gc_poison_sweep/poison:compile.generics:explicit_type_arguments",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.generics_rank_zero:open_rank_takes_rank_zero",
+      "now": "mm.gc_poison_sweep/poison:compile.generics_rank_zero:open_rank_takes_rank_zero",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.gir:sync.ctrl_dedup_snapshot",
+      "now": "mm.gc_poison_sweep/poison:compile.gir:sync.ctrl_dedup_snapshot",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.higher_order_clause:map.effectful_callback",
+      "now": "mm.gc_poison_sweep/poison:compile.higher_order_clause:map.effectful_callback",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.higher_order_clause:map.pure_callback",
+      "now": "mm.gc_poison_sweep/poison:compile.higher_order_clause:map.pure_callback",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.higher_order_clause:map.runtime_footprint",
+      "now": "mm.gc_poison_sweep/poison:compile.higher_order_clause:map.runtime_footprint",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.impl:impl.ordinary_call",
+      "now": "mm.gc_poison_sweep/poison:compile.impl:impl.ordinary_call",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.inferred_resources:inference.unreachable_declaration.with",
+      "now": "mm.gc_poison_sweep/poison:compile.inferred_resources:inference.unreachable_declaration.with",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.lambda_inference:lambda_inference.positions",
+      "now": "mm.gc_poison_sweep/poison:compile.lambda_inference:lambda_inference.positions",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.lambda_tuple_param:map_tuple_param.fvm",
+      "now": "mm.gc_poison_sweep/poison:compile.lambda_tuple_param:map_tuple_param.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.literal_context:context.order.fvm",
+      "now": "mm.gc_poison_sweep/poison:compile.literal_context:context.order.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.match_guard:match_guard.first_match_wins.fvm",
+      "now": "mm.gc_poison_sweep/poison:compile.match_guard:match_guard.first_match_wins.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.match_type_array:match_type.array_dims.fvm",
+      "now": "mm.gc_poison_sweep/poison:compile.match_type_array:match_type.array_dims.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.match_type_guard:match_type.guard_dispatch.fvm",
+      "now": "mm.gc_poison_sweep/poison:compile.match_type_guard:match_type.guard_dispatch.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.module_imports:imports.d1_shadow",
+      "now": "mm.gc_poison_sweep/poison:compile.module_imports:imports.d1_shadow",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.module_load:load.order_values",
+      "now": "mm.gc_poison_sweep/poison:compile.module_load:load.order_values",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.module_operators:operator_in_declaring_module",
+      "now": "mm.gc_poison_sweep/poison:compile.module_operators:operator_in_declaring_module",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.module_root:root.own_values",
+      "now": "mm.gc_poison_sweep/poison:compile.module_root:root.own_values",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.modules_213:modules_213.self_entry",
+      "now": "mm.gc_poison_sweep/poison:compile.modules_213:modules_213.self_entry",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.namespace:type_namespace_constructor",
+      "now": "mm.gc_poison_sweep/poison:compile.namespace:type_namespace_constructor",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.namespace_rules:ns.p01_qualified",
+      "now": "mm.gc_poison_sweep/poison:compile.namespace_rules:ns.p01_qualified",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.native_declarations:native.generic_declaration",
+      "now": "mm.gc_poison_sweep/poison:compile.native_declarations:native.generic_declaration",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.native_types:native_types.argument_is_a_type_variable",
+      "now": "mm.gc_poison_sweep/poison:compile.native_types:native_types.argument_is_a_type_variable",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.not_supported:not_supported.list_comprehension",
+      "now": "mm.gc_poison_sweep/poison:compile.not_supported:not_supported.list_comprehension",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.nullable_assign:nullable_assign.enters.fvm",
+      "now": "mm.gc_poison_sweep/poison:compile.nullable_assign:nullable_assign.enters.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.numeric_permissions:results.backends.fvm",
+      "now": "mm.gc_poison_sweep/poison:compile.numeric_permissions:results.backends.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.operators:float_of_array",
+      "now": "mm.gc_poison_sweep/poison:compile.operators:float_of_array",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.overload_guard:overload_guard.range_reduce_legal",
+      "now": "mm.gc_poison_sweep/poison:compile.overload_guard:overload_guard.range_reduce_legal",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.param_defaults:param_defaults.applied.fvm",
+      "now": "mm.gc_poison_sweep/poison:compile.param_defaults:param_defaults.applied.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.pass_call:cse_on_a_function.fvm",
+      "now": "mm.gc_poison_sweep/poison:compile.pass_call:cse_on_a_function.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.pipe_propagation:pipe.propagate.fvm",
+      "now": "mm.gc_poison_sweep/poison:compile.pipe_propagation:pipe.propagate.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.precedence:precedence.unary_link",
+      "now": "mm.gc_poison_sweep/poison:compile.precedence:precedence.unary_link",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.prelude_signatures:imported_name_reads_the_file_once",
+      "now": "mm.gc_poison_sweep/poison:compile.prelude_signatures:imported_name_reads_the_file_once",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.range_as_array:range.as_array.fvm",
+      "now": "mm.gc_poison_sweep/poison:compile.range_as_array:range.as_array.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.range_functions:range_len",
+      "now": "mm.gc_poison_sweep/poison:compile.range_functions:range_len",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.range_shared_names:shared_names.range_versions.fvm",
+      "now": "mm.gc_poison_sweep/poison:compile.range_shared_names:shared_names.range_versions.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.recursive_struct:recursive_struct.array.fvm",
+      "now": "mm.gc_poison_sweep/poison:compile.recursive_struct:recursive_struct.array.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.ref:ref.float.fvm",
+      "now": "mm.gc_poison_sweep/poison:compile.ref:ref.float.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.refwrite:refwrite.shapes.fvm",
+      "now": "mm.gc_poison_sweep/poison:compile.refwrite:refwrite.shapes.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.region_roots:region_roots.plain_body.fvm",
+      "now": "mm.gc_poison_sweep/poison:compile.region_roots:region_roots.plain_body.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.rest_params:rest_params",
+      "now": "mm.gc_poison_sweep/poison:compile.rest_params:rest_params",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.return_after:return_after.arms",
+      "now": "mm.gc_poison_sweep/poison:compile.return_after:return_after.arms",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.return_type:accepted",
+      "now": "mm.gc_poison_sweep/poison:compile.return_type:accepted",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.rulesets:rulesets.jvp_lift.fvm",
+      "now": "mm.gc_poison_sweep/poison:compile.rulesets:rulesets.jvp_lift.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.semantic_negative:semantic.raise_is_a_name",
+      "now": "mm.gc_poison_sweep/poison:compile.semantic_negative:semantic.raise_is_a_name",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.ssa_lowering:ssa_lowering.exported.not_a_program_error",
+      "now": "mm.gc_poison_sweep/poison:compile.ssa_lowering:ssa_lowering.exported.not_a_program_error",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.state_escape:compile.state_escape.capture_within",
+      "now": "mm.gc_poison_sweep/poison:compile.state_escape:compile.state_escape.capture_within",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.static_expansion:match_type_shapes",
+      "now": "mm.gc_poison_sweep/poison:compile.static_expansion:match_type_shapes",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.static_field_tags:static_field_tags_restore",
+      "now": "mm.gc_poison_sweep/poison:compile.static_field_tags:static_field_tags_restore",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.stream:stream.composition",
+      "now": "mm.gc_poison_sweep/poison:compile.stream:stream.composition",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.struct_entry:struct_entry.concrete_into_open.fvm",
+      "now": "mm.gc_poison_sweep/poison:compile.struct_entry:struct_entry.concrete_into_open.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.struct_join:compile.struct_join.arms.fvm",
+      "now": "mm.gc_poison_sweep/poison:compile.struct_join:compile.struct_join.arms.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.surface:surface.name_as_value_overloads",
+      "now": "mm.gc_poison_sweep/poison:compile.surface:surface.name_as_value_overloads",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.tag_permissions:permissions.results.fvm",
+      "now": "mm.gc_poison_sweep/poison:compile.tag_permissions:permissions.results.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.tagged:nullable",
+      "now": "mm.gc_poison_sweep/poison:compile.tagged:nullable",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.tags:graph.attrs",
+      "now": "mm.gc_poison_sweep/poison:compile.tags:graph.attrs",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.type_array:type_array.selftest",
+      "now": "mm.gc_poison_sweep/poison:compile.type_array:type_array.selftest",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.type_identity:type_identity.selftest",
+      "now": "mm.gc_poison_sweep/poison:compile.type_identity:type_identity.selftest",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.type_packs:type_packs.function_parts.fvm",
+      "now": "mm.gc_poison_sweep/poison:compile.type_packs:type_packs.function_parts.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.typing_any:any_typing.nullable_box",
+      "now": "mm.gc_poison_sweep/poison:compile.typing_any:any_typing.nullable_box",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.unused_values:unused_values.fallible_sync",
+      "now": "mm.gc_poison_sweep/poison:compile.unused_values:unused_values.fallible_sync",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.utf8_strings:escape_spelling_a_character",
+      "now": "mm.gc_poison_sweep/poison:compile.utf8_strings:escape_spelling_a_character",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.var:var.write_in_branch_is_the_value_the_arm_wrote",
+      "now": "mm.gc_poison_sweep/poison:compile.var:var.write_in_branch_is_the_value_the_arm_wrote",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.var_param_function:var_param.read_graphs_is_not_a_call",
+      "now": "mm.gc_poison_sweep/poison:compile.var_param_function:var_param.read_graphs_is_not_a_call",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.when:when.applied.fvm",
+      "now": "mm.gc_poison_sweep/poison:compile.when:when.applied.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.when_arity:when_arity.camel.fvm",
+      "now": "mm.gc_poison_sweep/poison:compile.when_arity:when_arity.camel.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.when_import:when_import.qualified_true",
+      "now": "mm.gc_poison_sweep/poison:compile.when_import:when_import.qualified_true",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.when_overloads:when_overloads.generic.fvm",
+      "now": "mm.gc_poison_sweep/poison:compile.when_overloads:when_overloads.generic.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.with_arguments:with_arguments.positions.fvm",
+      "now": "mm.gc_poison_sweep/poison:compile.with_arguments:with_arguments.positions.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.with_defaults:with_defaults.named_across_overloads.fvm",
+      "now": "mm.gc_poison_sweep/poison:compile.with_defaults:with_defaults.named_across_overloads.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:compile.with_overloads:with_overloads.by_count.fvm",
+      "now": "mm.gc_poison_sweep/poison:compile.with_overloads:with_overloads.by_count.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:consistency.attempt:attempt.kinds.fvm",
+      "now": "mm.gc_poison_sweep/poison:consistency.attempt:attempt.kinds.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:consistency.cleanup:cleanup.exit_zero.fvm",
+      "now": "mm.gc_poison_sweep/poison:consistency.cleanup:cleanup.exit_zero.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:consistency.faults:fault.in_unused.fvm",
+      "now": "mm.gc_poison_sweep/poison:consistency.faults:fault.in_unused.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:consistency.values:value.closure_var.fvm",
+      "now": "mm.gc_poison_sweep/poison:consistency.values:value.closure_var.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:linear.captured_writes:captured_write_order.default",
+      "now": "mm.gc_poison_sweep/poison:linear.captured_writes:captured_write_order.default",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:linear.effects_model_edges:edges.sync_chain_is_sync.gir",
+      "now": "mm.gc_poison_sweep/poison:linear.effects_model_edges:edges.sync_chain_is_sync.gir",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:linear.fvm_config:fvm.defaults",
+      "now": "mm.gc_poison_sweep/poison:linear.fvm_config:fvm.defaults",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:linear.fvm_nvm_agree:sort_network4.fvm",
+      "now": "mm.gc_poison_sweep/poison:linear.fvm_nvm_agree:sort_network4.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:linear.fvm_nvm_diff:linear.nvm.decorator_bare.fvm",
+      "now": "mm.gc_poison_sweep/poison:linear.fvm_nvm_diff:linear.nvm.decorator_bare.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:linear.hof_declared:hof.macro",
+      "now": "mm.gc_poison_sweep/poison:linear.hof_declared:hof.macro",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:linear.hof_declared:hof.run.fvm",
+      "now": "mm.gc_poison_sweep/poison:linear.hof_declared:hof.run.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:linear.jit_framed:framed.operators.fvm",
+      "now": "mm.gc_poison_sweep/poison:linear.jit_framed:framed.operators.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:linear.jit_without_codegen:without_codegen.warning",
+      "now": "mm.gc_poison_sweep/poison:linear.jit_without_codegen:without_codegen.warning",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:linear.loop_collect:loops.collect.in_place.fvm",
+      "now": "mm.gc_poison_sweep/poison:linear.loop_collect:loops.collect.in_place.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:linear.loop_collect:loops.collect.shapes.fvm",
+      "now": "mm.gc_poison_sweep/poison:linear.loop_collect:loops.collect.shapes.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:linear.loops:loops.let_then_statement.fvm",
+      "now": "mm.gc_poison_sweep/poison:linear.loops:loops.let_then_statement.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:linear.loops:loops.shapes.fvm",
+      "now": "mm.gc_poison_sweep/poison:linear.loops:loops.shapes.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:linear.loops_in_arms:loops_in_arms.fvm",
+      "now": "mm.gc_poison_sweep/poison:linear.loops_in_arms:loops_in_arms.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:linear.ref_handle_capture:ref_handle_capture.graph",
+      "now": "mm.gc_poison_sweep/poison:linear.ref_handle_capture:ref_handle_capture.graph",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:linear.subscript:subscript.forms.fvm",
+      "now": "mm.gc_poison_sweep/poison:linear.subscript:subscript.forms.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:linear.sync_order:sync_block_order.default",
+      "now": "mm.gc_poison_sweep/poison:linear.sync_order:sync_block_order.default",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:linear.toplevel_var:exported.default",
+      "now": "mm.gc_poison_sweep/poison:linear.toplevel_var:exported.default",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:linear.var_in_sync:var_between_statements.default",
+      "now": "mm.gc_poison_sweep/poison:linear.var_in_sync:var_between_statements.default",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:linear.var_read_before_region:var_read_before_region.default",
+      "now": "mm.gc_poison_sweep/poison:linear.var_read_before_region:var_read_before_region.default",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:linear.var_read_before_write:var_read_before_write.default",
+      "now": "mm.gc_poison_sweep/poison:linear.var_read_before_write:var_read_before_write.default",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:linear.var_reference:var_tensor.default",
+      "now": "mm.gc_poison_sweep/poison:linear.var_reference:var_tensor.default",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:modules.array_conversion:array_conversion.no_import.fvm",
+      "now": "mm.gc_poison_sweep/poison:modules.array_conversion:array_conversion.no_import.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:modules.array_kernels:array_kernels.layout.fvm",
+      "now": "mm.gc_poison_sweep/poison:modules.array_kernels:array_kernels.layout.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:modules.array_merge_kernels:array_merge_kernels.fvm",
+      "now": "mm.gc_poison_sweep/poison:modules.array_merge_kernels:array_merge_kernels.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:modules.array_reduction_kernels:array_reduction_kernels.fvm",
+      "now": "mm.gc_poison_sweep/poison:modules.array_reduction_kernels:array_reduction_kernels.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:modules.array_sort_kernels:array_sort_kernels.fvm",
+      "now": "mm.gc_poison_sweep/poison:modules.array_sort_kernels:array_sort_kernels.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:modules.array_sum_rounding:array_sum_rounding.fvm",
+      "now": "mm.gc_poison_sweep/poison:modules.array_sum_rounding:array_sum_rounding.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:modules.array_whole:array_whole.fvm",
+      "now": "mm.gc_poison_sweep/poison:modules.array_whole:array_whole.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:modules.bytes:binary_io_decoding_and_atomic_replace",
+      "now": "mm.gc_poison_sweep/poison:modules.bytes:binary_io_decoding_and_atomic_replace",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:modules.checkpoints:unsupported_leaf_is_a_compile_error",
+      "now": "mm.gc_poison_sweep/poison:modules.checkpoints:unsupported_leaf_is_a_compile_error",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:modules.ckpt:type_directed_map_unzip_and_ordered_reduce",
+      "now": "mm.gc_poison_sweep/poison:modules.ckpt:type_directed_map_unzip_and_ordered_reduce",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:modules.conv2d_shaped_extent:conv2d_shaped.plain_spellings_keep_their_operand_extents.fvm",
+      "now": "mm.gc_poison_sweep/poison:modules.conv2d_shaped_extent:conv2d_shaped.plain_spellings_keep_their_operand_extents.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:modules.ddpm_primitives:math.sqrt.runtime.fvm",
+      "now": "mm.gc_poison_sweep/poison:modules.ddpm_primitives:math.sqrt.runtime.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:modules.definitions:declared_and_refused",
+      "now": "mm.gc_poison_sweep/poison:modules.definitions:declared_and_refused",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:modules.dup_protocol:modules.dup_protocol_is_refused",
+      "now": "mm.gc_poison_sweep/poison:modules.dup_protocol:modules.dup_protocol_is_refused",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:modules.fusion_group:fusion_group.attributes",
+      "now": "mm.gc_poison_sweep/poison:modules.fusion_group:fusion_group.attributes",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:modules.graph:types_and_node_kind",
+      "now": "mm.gc_poison_sweep/poison:modules.graph:types_and_node_kind",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:modules.graph_edits:params_are_the_ports_the_declaration_states",
+      "now": "mm.gc_poison_sweep/poison:modules.graph_edits:params_are_the_ports_the_declaration_states",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:modules.graph_entry_graph:the_programs_call_names_the_entry_functions_graph",
+      "now": "mm.gc_poison_sweep/poison:modules.graph_entry_graph:the_programs_call_names_the_entry_functions_graph",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:modules.graph_facts:registry_and_store",
+      "now": "mm.gc_poison_sweep/poison:modules.graph_facts:registry_and_store",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:modules.graph_function:graph_function.reads",
+      "now": "mm.gc_poison_sweep/poison:modules.graph_function:graph_function.reads",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:modules.graph_inline:inline_at_a_statement_takes_over_its_place",
+      "now": "mm.gc_poison_sweep/poison:modules.graph_inline:inline_at_a_statement_takes_over_its_place",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:modules.graph_outline:outline_delivers_the_graph_it_makes",
+      "now": "mm.gc_poison_sweep/poison:modules.graph_outline:outline_delivers_the_graph_it_makes",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:modules.graph_pass_function:pass_over_function_keeps_the_program",
+      "now": "mm.gc_poison_sweep/poison:modules.graph_pass_function:pass_over_function_keeps_the_program",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:modules.graph_values:function_txn_leaves_the_original.fvm",
+      "now": "mm.gc_poison_sweep/poison:modules.graph_values:function_txn_leaves_the_original.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:modules.import_audit:import.unused_import_runs_nothing",
+      "now": "mm.gc_poison_sweep/poison:modules.import_audit:import.unused_import_runs_nothing",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:modules.index_semantics:core",
+      "now": "mm.gc_poison_sweep/poison:modules.index_semantics:core",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:modules.io:eprintln_without_import.fvm",
+      "now": "mm.gc_poison_sweep/poison:modules.io:eprintln_without_import.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:modules.jax_alignment:batching.axis0.fvm",
+      "now": "mm.gc_poison_sweep/poison:modules.jax_alignment:batching.axis0.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:modules.json_accessor_error:json.accessor_error.fvm",
+      "now": "mm.gc_poison_sweep/poison:modules.json_accessor_error:json.accessor_error.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:modules.json_typed:json.decode_as.fvm",
+      "now": "mm.gc_poison_sweep/poison:modules.json_typed:json.decode_as.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:modules.json_typed:json.decode_as.opt",
+      "now": "mm.gc_poison_sweep/poison:modules.json_typed:json.decode_as.opt",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:modules.math_kernels:math_kernels.values.fvm",
+      "now": "mm.gc_poison_sweep/poison:modules.math_kernels:math_kernels.values.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:modules.module_resolution:cml_wins_over_another_extension",
+      "now": "mm.gc_poison_sweep/poison:modules.module_resolution:cml_wins_over_another_extension",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:modules.nn:with_context_step_demo",
+      "now": "mm.gc_poison_sweep/poison:modules.nn:with_context_step_demo",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:modules.operator_faults:declared_traits",
+      "now": "mm.gc_poison_sweep/poison:modules.operator_faults:declared_traits",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:modules.operator_semantics:registration_and_queries",
+      "now": "mm.gc_poison_sweep/poison:modules.operator_semantics:registration_and_queries",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:modules.optim:optim.trajectory_matches_native.fvm",
+      "now": "mm.gc_poison_sweep/poison:modules.optim:optim.trajectory_matches_native.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:modules.pass_as_value:value.taken_and_not_called",
+      "now": "mm.gc_poison_sweep/poison:modules.pass_as_value:value.taken_and_not_called",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:modules.pass_not_found:the_other_pass_of_that_module_runs",
+      "now": "mm.gc_poison_sweep/poison:modules.pass_not_found:the_other_pass_of_that_module_runs",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:modules.random:keyed_random.four_schedulers.fvm",
+      "now": "mm.gc_poison_sweep/poison:modules.random:keyed_random.four_schedulers.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:modules.random_reference:reference.philox_values.fvm",
+      "now": "mm.gc_poison_sweep/poison:modules.random_reference:reference.philox_values.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:modules.random_shuffle_kernels:random_shuffle_kernels.fvm",
+      "now": "mm.gc_poison_sweep/poison:modules.random_shuffle_kernels:random_shuffle_kernels.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:modules.rename:rename.env_new_name",
+      "now": "mm.gc_poison_sweep/poison:modules.rename:rename.env_new_name",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:modules.rename_identity:rename.env_graph_identity",
+      "now": "mm.gc_poison_sweep/poison:modules.rename_identity:rename.env_graph_identity",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:modules.resources:core",
+      "now": "mm.gc_poison_sweep/poison:modules.resources:core",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:modules.rewrite_function:rewrite_function.engines",
+      "now": "mm.gc_poison_sweep/poison:modules.rewrite_function:rewrite_function.engines",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:modules.rules:rules.check_accepts_rules_that_hold",
+      "now": "mm.gc_poison_sweep/poison:modules.rules:rules.check_accepts_rules_that_hold",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:modules.rules:rules.rewrite_pass",
+      "now": "mm.gc_poison_sweep/poison:modules.rules:rules.rewrite_pass",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:modules.rules:rules.rewrite_pass_on_every_backend.fvm",
+      "now": "mm.gc_poison_sweep/poison:modules.rules:rules.rewrite_pass_on_every_backend.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:modules.rules_conditions:rules.fact_clause_reads_the_value_it_captured",
+      "now": "mm.gc_poison_sweep/poison:modules.rules_conditions:rules.fact_clause_reads_the_value_it_captured",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:modules.rules_conditions:rules.pass_body_reads_the_value_it_captured",
+      "now": "mm.gc_poison_sweep/poison:modules.rules_conditions:rules.pass_body_reads_the_value_it_captured",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:modules.rules_conditions:rules.pure_condition_runs",
+      "now": "mm.gc_poison_sweep/poison:modules.rules_conditions:rules.pure_condition_runs",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:modules.rules_differential:rules.differential_every_law_keeps_its_value",
+      "now": "mm.gc_poison_sweep/poison:modules.rules_differential:rules.differential_every_law_keeps_its_value",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:modules.rules_libraries:rules.accuracy_guards_hold",
+      "now": "mm.gc_poison_sweep/poison:modules.rules_libraries:rules.accuracy_guards_hold",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:modules.rules_libraries:rules.accuracy_log_of_softmax_rule",
+      "now": "mm.gc_poison_sweep/poison:modules.rules_libraries:rules.accuracy_log_of_softmax_rule",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:modules.rules_libraries:rules.accuracy_log_of_softmax_values",
+      "now": "mm.gc_poison_sweep/poison:modules.rules_libraries:rules.accuracy_log_of_softmax_values",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:modules.rules_quant:rules.quant_int8_needs_the_precision_permission.fvm",
+      "now": "mm.gc_poison_sweep/poison:modules.rules_quant:rules.quant_int8_needs_the_precision_permission.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:modules.rules_quant:rules.quant_int8_tolerance_is_compared.fvm",
+      "now": "mm.gc_poison_sweep/poison:modules.rules_quant:rules.quant_int8_tolerance_is_compared.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:modules.rules_quant:rules.quant_int8_weight_round_trip.fvm",
+      "now": "mm.gc_poison_sweep/poison:modules.rules_quant:rules.quant_int8_weight_round_trip.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:modules.selected_protection:pure.direct.11",
+      "now": "mm.gc_poison_sweep/poison:modules.selected_protection:pure.direct.11",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:modules.std:array.sort_basic",
+      "now": "mm.gc_poison_sweep/poison:modules.std:array.sort_basic",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:modules.stdlib_faults:stdlib.fault.index.fvm",
+      "now": "mm.gc_poison_sweep/poison:modules.stdlib_faults:stdlib.fault.index.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:modules.stdlib_reduced:reduced_predicates.fvm",
+      "now": "mm.gc_poison_sweep/poison:modules.stdlib_reduced:reduced_predicates.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:modules.stdlib_values:stdlib.str_unicode.fvm",
+      "now": "mm.gc_poison_sweep/poison:modules.stdlib_values:stdlib.str_unicode.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:modules.stream_library:stream_library.values.fvm",
+      "now": "mm.gc_poison_sweep/poison:modules.stream_library:stream_library.values.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:modules.tensor.bounds:in_range",
+      "now": "mm.gc_poison_sweep/poison:modules.tensor.bounds:in_range",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:modules.tensor.comparison:tensor.comparison.fvm",
+      "now": "mm.gc_poison_sweep/poison:modules.tensor.comparison:tensor.comparison.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:modules.tensor.compound_assign:tensor.compound_assign.fvm",
+      "now": "mm.gc_poison_sweep/poison:modules.tensor.compound_assign:tensor.compound_assign.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:modules.tensor.dtype:f64_exact.fvm",
+      "now": "mm.gc_poison_sweep/poison:modules.tensor.dtype:f64_exact.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:modules.tensor.named_dims:bind_and_reuse.fvm",
+      "now": "mm.gc_poison_sweep/poison:modules.tensor.named_dims:bind_and_reuse.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:modules.tensor.shape_diagnostics:op_plus",
+      "now": "mm.gc_poison_sweep/poison:modules.tensor.shape_diagnostics:op_plus",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:modules.tensor.shape_inference:si_shape_operator",
+      "now": "mm.gc_poison_sweep/poison:modules.tensor.shape_inference:si_shape_operator",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:modules.tensor.shape_types:ok",
+      "now": "mm.gc_poison_sweep/poison:modules.tensor.shape_types:ok",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:modules.tensor.subscript:take_rows",
+      "now": "mm.gc_poison_sweep/poison:modules.tensor.subscript:take_rows",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:modules.tensor:binary_roundtrip",
+      "now": "mm.gc_poison_sweep/poison:modules.tensor:binary_roundtrip",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:modules.tensor_int_division:int_division.values.fvm",
+      "now": "mm.gc_poison_sweep/poison:modules.tensor_int_division:int_division.values.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:modules.tiles:regions.fused",
+      "now": "mm.gc_poison_sweep/poison:modules.tiles:regions.fused",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:modules.types_shapes:types_shapes.values.fvm",
+      "now": "mm.gc_poison_sweep/poison:modules.types_shapes:types_shapes.values.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:modules.with_after_norm:with_after_norm.computed_input.fvm",
+      "now": "mm.gc_poison_sweep/poison:modules.with_after_norm:with_after_norm.computed_input.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:para.core:bootstrap_medians",
+      "now": "mm.gc_poison_sweep/poison:para.core:bootstrap_medians",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:para.handoff:shapes.fvm",
+      "now": "mm.gc_poison_sweep/poison:para.handoff:shapes.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:para.plan_counts:asks_stay_flat.tiny",
+      "now": "mm.gc_poison_sweep/poison:para.plan_counts:asks_stay_flat.tiny",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:rules_angle_args:rules_angle_args.reshape.fvm",
+      "now": "mm.gc_poison_sweep/poison:rules_angle_args:rules_angle_args.reshape.fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:smoke.core:prl.runtime",
+      "now": "mm.gc_poison_sweep/poison:smoke.core:prl.runtime",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:trans.annotated_dump:boundaries.agir",
+      "now": "mm.gc_poison_sweep/poison:trans.annotated_dump:boundaries.agir",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:trans.canon_order:execution_is_unchanged",
+      "now": "mm.gc_poison_sweep/poison:trans.canon_order:execution_is_unchanged",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:trans.cml:comprehension_prints_as_the_call_it_expands_to",
+      "now": "mm.gc_poison_sweep/poison:trans.cml:comprehension_prints_as_the_call_it_expands_to",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:trans.cpp:exec_mod_scalar",
+      "now": "mm.gc_poison_sweep/poison:trans.cpp:exec_mod_scalar",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:trans.hand_on:two_dumps_and_nop",
+      "now": "mm.gc_poison_sweep/poison:trans.hand_on:two_dumps_and_nop",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:trans.macro:basic",
+      "now": "mm.gc_poison_sweep/poison:trans.macro:basic",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:trans.spelling:spelling_declared_compiles",
+      "now": "mm.gc_poison_sweep/poison:trans.spelling:spelling_declared_compiles",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.gc_poison_sweep/poison:var_closure:ok.update_reads_a_captured_var",
+      "now": "mm.gc_poison_sweep/poison:var_closure:ok.update_reads_a_captured_var",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.process_state/process_state.second_context_tangent_space",
+      "now": "mm.process_state/process_state.second_context_tangent_space",
+      "tier": "slow"
+    },
+    {
+      "case": "mm.process_state/process_state.two_contexts_fvm",
+      "now": "mm.process_state/process_state.two_contexts_fvm",
+      "tier": "slow"
+    },
+    {
+      "case": "modules.interpreter_first_use/interpreter.first_use",
+      "now": "modules.interpreter_first_use/interpreter.first_use",
+      "tier": "slow"
+    },
+    {
+      "case": "modules.onnx/capability_vs_torch",
+      "now": "modules.onnx/capability_vs_torch",
+      "tier": "slow"
+    },
+    {
+      "case": "modules.onnx/export_gated_gru_forward",
+      "now": "modules.onnx/export_gated_gru_forward",
+      "tier": "slow"
+    },
+    {
+      "case": "modules.onnx/export_gated_gru_step",
+      "now": "modules.onnx/export_gated_gru_step",
+      "tier": "slow"
+    },
+    {
+      "case": "modules.onnx/export_train_step_bn",
+      "now": "modules.onnx/export_train_step_bn",
+      "tier": "slow"
+    },
+    {
+      "case": "modules.onnx/ort_core_slice_grad",
+      "now": "modules.onnx/ort_core_slice_grad",
+      "tier": "slow"
+    },
+    {
+      "case": "modules.onnx/ort_gated_gru_step",
+      "now": "modules.onnx/ort_gated_gru_step",
+      "tier": "slow"
+    },
+    {
+      "case": "modules.onnx/ort_loop_values_dynamic",
+      "now": "modules.onnx/ort_loop_values_dynamic",
+      "tier": "slow"
+    },
+    {
+      "case": "modules.onnx/pass_export_bytes_same",
+      "now": "modules.onnx/pass_export_bytes_same",
+      "tier": "slow"
+    },
+    {
+      "case": "modules.rules/rules.every_exported_rule_enters_the_check",
+      "now": "modules.rules/rules.every_exported_rule_enters_the_check",
+      "tier": "slow"
+    },
+    {
+      "case": "modules.rules/rules.library_verdicts_are_exactly_these",
+      "now": "modules.rules/rules.library_verdicts_are_exactly_these",
+      "tier": "slow"
+    },
+    {
+      "case": "tools.lsp/lsp.editing",
+      "now": "tools.lsp/lsp.editing",
+      "tier": "slow"
+    },
+    {
+      "case": "tools.lsp/lsp.navigation",
+      "now": "tools.lsp/lsp.navigation",
+      "tier": "slow"
+    }
+  ],
+  "red_table": "internal/reports/2026-11-30-promotion-99-reds.tsv",
+  "red_table_rows": 2,
+  "durations_file": "internal/reports/2026-11-30-promotion-99-durations.tsv",
+  "next_promotion_compares_against": "internal/reports/2026-11-30-promotion-99-reds.tsv",
+  "pushed_as": "develop",
+  "develop_before": "ae852e3c0b26fa9e56a5cc2891b0d14701bbc354",
+  "pushed_develop_sha": "078c042683727b10e4aafef36f820c9f45ef1aa6"
+}
