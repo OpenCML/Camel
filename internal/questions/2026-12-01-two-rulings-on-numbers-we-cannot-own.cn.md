@@ -31,3 +31,10 @@ coverage-table: benchmarks/classic/binary_trees/main.cml is selected
 - **(乙) 造出处**：三个 `with <…: int = …>` 由两个 inline 声明写、两边读 args（`int` 标量能表达）——那就是把安全界变成旋钮，且声明面正挨着 `edit/view` 那笔的热区（`opt.cml:579-585`）。
 
 **默认做法（甲）**：这一处**不动代码**，记为已知缺陷——"同一判据两份实现各写一个数（`8`/`256`/`4096` 三处同形），Camel 侧无声明可读"。**理由**：这道漂移有哨兵——`feat/opt` 逐例比对 `opt.cml` 与 `std::cxx::opt` 的 canonical 输出，两边上限不同会让结果分叉、被抓出来。真要接受程序调参，是截稿后的事，且必须**三个数一起收**。
+## 决策者的答案（`D-1201-044`，原文）
+
+> 一、coverage-table 不可重生成：现在就修，派 misc——覆盖面表是 CC 要的数，不能等。根因在产出处：plan-selection.json 里"每个文件都选某计划"这类统一规则（我在 dm/bench-smoke 加的 alsoEverywhere），给出的选择理由没有写出规则路径；修法是让这类规则的理由同样带上规则路径（与按路径命中的规则同一种理由格式），不是让覆盖面脚本放宽检查。配一条自测：改一个 `.cml`，选择结果里 frontend 计划的理由带规则路径。
+>
+> 二、opt.cml 的 8/256/4096：同意截稿前不动代码。但不记成"已知缺陷"了事：它们是内联这个阶段的旋钮，归属与已有的 growth_budget 一样——截稿后改成 opt::inline 的 with 参数、默认值在 Lang 里写一次；C++ 参照实现的默认值保持相等，由 feat/opt 的逐例比对守住。记进 perf 的"常量预算单一来源"那条，三处一起收。
+
+**落实**：一已派 `misc`（急活）；二已记进 `internal/work/perf/history.md` 的"常量预算单一来源"，与 `growth_budget`/`constant_budget` 同一族，三处一起收。

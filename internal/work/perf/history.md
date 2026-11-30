@@ -137,3 +137,25 @@ E8 提交段三次窗口全部不可比，形状仍一致；执行计划计数�
 B2（区域状态从"一个元组槽"改成"成员即槽"）的验收，除既有四条（LOOP/BRCH 同一条规则、`frameSize` 与四处"槽表 = 类型表"站点一并对齐、无额外对齐要求、`reads_one`/`reads_outer` 的槽数读数）之外，**再加一条**：
  · **删掉 B1 为"元组值被分支携带"加的臂内物化，并给一条读数证明删了**（同一个程序、删前删后同一输出）；`desc` 里留"此处物化在 B2 之后删除（`D-1201-039` ③）"。
 **理由**：那次物化是"成员即槽"落地前的临时代价，展开不因能跑而搁置。
+## 2026-12-01T07:00+08:00 优化器"两份实现各写一个数"全表（只读扫描，未改代码）
+**第三种形状被扫成一张表**（`opt.cml` 全部数字字面量 × C++ `opt/**` 常数与读者；45 个顶层 + 12 个子目录 `.cml`）。
+**A. 同一判据两份实现、两边都没有声明可读（是）**——三行是同一判据（内联决策的两份实现）：
+ · `opt.cml:529` `compute_size(c) <= 8` ↔ `config.h:43 smallSubgraphMaxComputeNodes = 8`（读者 `engine.cpp:185`）；
+ · `opt.cml:515` `(calls - 1) * copy_cost(c) <= 256` ↔ `config.h:46 duplicationBudgetNodes = 256`（`engine.cpp:1184`）；
+ · `opt.cml:529` `len(nodes(g)) + copy_cost(c) <= 4096` ↔ `config.h:27 kMaxInlineOwnerNodes = 4096` → `:49 maxOwnerNodes`（`engine.cpp:1170`，超限 `InlineDecline::OwnerSize`）。
+ · **用法一句：收的时候按判据成组收，不按数字收**——只收 `4096` 会留两条腿。
+ · **哨兵**：这三行有对拍（`cxx_isolation.inline_figure1.by_cpp` ↔ `.by_camel` 逐字段比 `stdout_normalized`，`test/plans/feat/opt/cxx_isolation.plan.toml:500-532`）。
+**B. 声明默认 ↔ C++ 配置默认（growth/constant 那一族）**：
+ · `opt::saturate` 的 `rounds = 6` 两处**都是声明**（两个遍各自的）⇒ 不是第二份；
+ · **`settle_runs = 32` 是真第二份且"声明改不到"**：`std.cml:208` ↔ `config.h:218 OptimizeRewriteConfig::settleRuns`（读者 `engine.cpp:1600/1612/1622`）；只有 `std::opt` 经 `settleRunsOf` 从声明读（`opt.cpp:72`、`registration.cpp:55`），而 `devirtualize.cpp:13` / `specialize.cpp:13` / `inline.cpp:15` / `exporter.cpp:5410` **自己构造 config、读 C++ 的 32** ⇒ 改声明到不了它们。**该格没有对拍哨兵**（只验"不收敛会不会报告"，且只看 `std::opt` 那一路）⇒ **截稿后按"四个构造点改成读 args + 补声明"一起收**；
+ · `generic.h:158 simplifyGraph(..., size_t maxRounds = 16, ...)`：**当前无读者**（两个调用点都显式传值：`opt.cpp:18` 传 `16`，`exporter.cpp:5446/5727` 传 `kMaxRounds`/`kMaxExportRounds`）⇒ 与旧 `kDefaultGrowthBudgetNodes` **同形的"不被读的第二句"**，但是默认实参，**将来一个不传的调用点就把它复活** ⇒ **删默认、改必填**（一笔小活，已派）；
+ · `constant_budget`/`growth_budget` 已收成一处；`optimize` 的"每个 stage 一遍" vs `maxRounds` 16/4096 是**注释写明的已知差异**，不是静默漂移。
+**C. 扫过、无孪生**：`random.cml:157` 的 2^62 校验、`rules.cml:58-61` 的精度 epsilon、`analysis/statistics/opt` 的 `< 2`/`<= 1` 元数判据、子目录 `rulesets/*` 21 处核参数 `2`。
+**结论**：**今天没有可复现的红**；A 三行由对拍看着，`settle_runs` 没有哨兵（记缺陷）；未扫：`opt` 之外的 C++ 目录与 `src/kernel/` 的常数（要扩表约再半小时）。
+## 2026-12-01T08:10+08:00 决策者裁定（`D-1201-044` 二）：三处内联旋钮归"常量预算单一来源"族
+**裁定**：`opt.cml` 的 `8`/`256`/`4096` **截稿前不动代码**；但它们**不记成"已知缺陷"了事**——它们是**内联这个阶段的旋钮**，归属与 `growth_budget` 一样：
+ · **截稿后改成 `opt::inline` 的 `with` 参数**，**默认值在 Lang 里写一次**（`int` 标量，与 `growth_budget`/`constant_budget` 同形）；
+ · **C++ 参照实现的默认值保持与 Lang 相等**，由 `feat/opt` 的逐例比对守住（`cxx_isolation.inline_figure1.by_cpp` ↔ `.by_camel` 已是这道哨兵）；
+ · **三处一起收**（同一判据），不按数字收——只收 `4096` 会留两条腿。
+**同族待收**：`settle_runs = 32`（`std.cml:208` ↔ `config.h:218`，四个 `config{}` 构造点读 C++ 的 32，声明改不到它们，**且该格没有对拍哨兵**）；`generic.h:158 maxRounds = 16`（默认实参、当前无读者 ⇒ 已派"删默认、改必填"）。
+**记录一句话**：**"旋钮的默认值写在 Lang 里一次，C++ 参照靠逐例比对守住相等"**——这是本族收口时的验收口径。
