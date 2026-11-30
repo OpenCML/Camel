@@ -1,0 +1,54 @@
+/**
+ * A branch whose arms yield a tuple, differentiated in reverse under the library against the engine and the
+ * derivative worked out by hand. Some members of the tuple have a tangent and some do not (an integer, a
+ * constant), and the branch's residual is still one enum: the forward half yields the tuple's values and the
+ * variant of the arm that ran, the backward half matches the variant and yields the tangents of the members
+ * that have one. A value with no tangent at all (an integer chosen by a branch) is copied as it is by the
+ * forward half and the backward half never reads it as a branch.
+ *
+ *   mixed_members   t = if x > 0 then (x * x, 2, 7) else (3x, 3, 7), f = t.0 * (t.1 + t.2)
+ *                   f' = 2x * 9 = 54 at 3, and 3 * 10 = 30 at -3
+ *   constant_float  t = if x > 0 then (x * x, 2, 5.0) else (3x, 3, 5.0), f = t.0 * t.1 + t.2
+ *                   f' = 4x = 12 at 3, and 9 at -3
+ *   two_pairs       t = if x > 0 then (x * x, 4x) else (3x, x * x * x), f = t.0 * t.1
+ *                   f' = 12x^2 = 108 at 3, and 12x^3 = -324 at -3
+ *   no_tangent      n = if x > 0 then 2 else 3, f = x * x * n
+ *                   f' = 2n x = 12 at 3, and -18 at -3
+ */
+import { grad as engine_grad } from autodiff
+import { grad } from vjp
+
+with <x: float>
+func mixed_members() => float {
+    let t = if x > 0.0 then (x * x, 2, 7) else (3.0 * x, 3, 7)
+    return t.0 * float(t.1 + t.2)
+}
+
+with <x: float>
+func constant_float() => float {
+    let t = if x > 0.0 then (x * x, 2, 5.0) else (3.0 * x, 3, 5.0)
+    return t.0 * float(t.1) + t.2
+}
+
+with <x: float>
+func two_pairs() => float {
+    let t = if x > 0.0 then (x * x, x * 4.0) else (3.0 * x, x * x * x)
+    return t.0 * t.1
+}
+
+with <x: float>
+func no_tangent() => float {
+    let n = if x > 0.0 then 2 else 3
+    return x * x * float(n)
+}
+
+func main() sync {
+    println(`tuple mixed_members positive engine={} library={}`->format<engine_grad(mixed_members)<3.0>(), grad(mixed_members)<3.0>()>)
+    println(`tuple mixed_members negative engine={} library={}`->format<engine_grad(mixed_members)<-3.0>(), grad(mixed_members)<-3.0>()>)
+    println(`tuple constant_float positive engine={} library={}`->format<engine_grad(constant_float)<3.0>(), grad(constant_float)<3.0>()>)
+    println(`tuple constant_float negative engine={} library={}`->format<engine_grad(constant_float)<-3.0>(), grad(constant_float)<-3.0>()>)
+    println(`tuple two_pairs positive engine={} library={}`->format<engine_grad(two_pairs)<3.0>(), grad(two_pairs)<3.0>()>)
+    println(`tuple two_pairs negative engine={} library={}`->format<engine_grad(two_pairs)<-3.0>(), grad(two_pairs)<-3.0>()>)
+    println(`tuple no_tangent positive engine={} library={}`->format<engine_grad(no_tangent)<3.0>(), grad(no_tangent)<3.0>()>)
+    println(`tuple no_tangent negative engine={} library={}`->format<engine_grad(no_tangent)<-3.0>(), grad(no_tangent)<-3.0>()>)
+}
