@@ -1,0 +1,30 @@
+{
+    "version": "1.30.0",
+    "note": "The files Microsoft publishes for ONNX Runtime on PyPI (package onnxruntime), one wheel per platform. The wheel is only the carrier: scripts/fetch-ort.mjs verifies its SHA-256 and takes the one shared library out of it. The Python tag in the file name does not matter for that.",
+    "platforms": {
+        "linux-x64": {
+            "url": "https://files.pythonhosted.org/packages/34/35/e7f862dbacbc99fadd9b14a614e49c99bf0f35fd9927a82f096e3de33531/onnxruntime-1.30.0-cp312-cp312-manylinux_2_28_x86_64.whl",
+            "sha256": "fa688e7891a6aa206636fe7372e27ee75fd17713289f6b4fc7b190e0a7de9328",
+            "member": "onnxruntime/capi/libonnxruntime.so.1.30.0",
+            "install_as": "libonnxruntime.so.1"
+        },
+        "linux-arm64": {
+            "url": "https://files.pythonhosted.org/packages/16/bd/cbc5b8f91963689fdd622f463508c01d0aa95d3f944747b1e0b1eb2160b8/onnxruntime-1.30.0-cp312-cp312-manylinux_2_28_aarch64.whl",
+            "sha256": "6c32a000d5139a38ba9349030b0032e3331acb559d596b22738d9d2b343a2b83",
+            "member": "onnxruntime/capi/libonnxruntime.so.1.30.0",
+            "install_as": "libonnxruntime.so.1"
+        },
+        "win32-x64": {
+            "url": "https://files.pythonhosted.org/packages/a6/13/0f1699f6de549c9324bc9112a2a85b14c517904cd11b562a654643b755a1/onnxruntime-1.30.0-cp312-cp312-win_amd64.whl",
+            "sha256": "f3501472571f1b1eee50e017851e7929f5ea37312d2d8c2494a19e8fc58b4a38",
+            "member": "onnxruntime/capi/onnxruntime.dll",
+            "install_as": "onnxruntime.dll"
+        },
+        "win32-arm64": {
+            "url": "https://files.pythonhosted.org/packages/a2/17/02b13e5f51461f0453b18ab854e2d0bc1b6ec353241b05a2ee6b79e35d87/onnxruntime-1.30.0-cp312-cp312-win_arm64.whl",
+            "sha256": "dc4c706f1935ebb62356e6a095b047859badd854482c40560888e95c328ed262",
+            "member": "onnxruntime/capi/onnxruntime.dll",
+            "install_as": "onnxruntime.dll"
+        }
+    }
+}
