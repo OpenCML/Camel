@@ -1418,6 +1418,21 @@ else process.env.CAMEL_TEST_BASE = savedBase
     fs.rmSync(sandbox, { recursive: true, force: true })
 }
 
+// A base that resolves to nothing selects nothing: the run exits non-zero before any plan starts, and
+// names how to fix it, instead of becoming the whole layer.
+{
+    const unresolved = runTestCli(['--changed'], { CAMEL_TEST_BASE: 'origin/no-such-base' })
+    if (unresolved.status === 0 || unresolved.status === null) {
+        problems.push(`--changed with a base that does not resolve: exit ${unresolved.status}, expected non-zero`)
+    }
+    if (!/does not resolve to a commit/.test(unresolved.output)) {
+        problems.push('--changed with a base that does not resolve: the refusal does not say the base does not resolve')
+    }
+    if (/\[tier\]|\[SUMMARY\]|plan file\(s\), .* started/.test(unresolved.output)) {
+        problems.push('--changed with a base that does not resolve: a layer started')
+    }
+}
+
 //  --- a measured empty selection starts nothing, and says the count --------------------------
 // `--changed` with nothing to narrow by used to hand an empty target list to `run-tests.mjs`, whose
 // `loadPlans` reads "no target" as the whole plan tree: the run was the whole fast layer. So 0

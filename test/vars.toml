@@ -1,3 +1,7 @@
+# The back end a script that spells out a command means when an entry names none: the one `std::run`
+# takes when no pass is written. Read through scripts/lib/plan-scope.mjs, nowhere else.
+default_backend = "fvm"
+
 inspect_tok = ["inspect", "--tok"]
 inspect_cst = ["inspect", "--cst"]
 inspect_ast = ["inspect", "--ast"]

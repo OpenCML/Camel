@@ -34,22 +34,25 @@ const walk = (dir) => {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
         const full = path.join(dir, entry.name)
         if (entry.isDirectory()) walk(full)
-        else if (entry.name.endsWith('.toml')) plans.push(full)
+        else if (entry.name.endsWith('.plan.toml')) plans.push(full)
     }
 }
 walk(PLAN_ROOT)
 plans.sort()
 
 const rows = []
+const unread = []
 let negative = 0
 
 for (const file of plans) {
     // The runner's own reading of a plan: `[defaults]` already merged into every entry, the tier
-    // decided by its `testTier`. A plan the schema rejects has no entries to count.
+    // decided by its `testTier`. A plan the schema rejects has no entries to count, and is listed as
+    // unread: a count that skipped it would be smaller than the tree's, and read as the tree's.
     let loaded
     try {
         loaded = loadPlanEntries(file)
-    } catch {
+    } catch (error) {
+        unread.push({ file, why: String(error.message).split('\n')[0] })
         continue
     }
     for (const entry of loaded.entries) {
@@ -93,4 +96,12 @@ if (tsv) {
     for (const [tier, count] of [...byTier.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))) {
         console.log(`  ${String(count).padStart(5)}  ${tier}`)
     }
+}
+
+// The plans that could not be read, after the figures, on standard error so a `--tsv` or `--list` stream
+// stays data. The exit is not 0: the figures above count only the plans that were read.
+if (unread.length > 0) {
+    for (const one of unread) console.error(`not read: ${path.relative(PLAN_ROOT, one.file).split(path.sep).join('/')}: ${one.why}`)
+    console.error(`${unread.length} plan(s) not read; the counts above leave them out`)
+    process.exitCode = 1
 }

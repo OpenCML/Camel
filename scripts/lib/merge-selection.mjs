@@ -12,6 +12,7 @@
 
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
+import { listBackends } from './list-backends.mjs'
 
 const toSlashes = (text) => text.replace(/\\/g, '/').replace(/^\.\//, '')
 
@@ -41,16 +42,13 @@ export function selectedPlans(tree, base, changedFiles = null) {
     return [...new Set(plans)]
 }
 
-/** The back ends the change reads; null when the selection file sets no limit (every back end). */
+/**
+ * The back ends the change reads; null when the selection file sets no limit (every back end). The
+ * reading of the selector's answer is `lib/list-backends.mjs`, shared with the promotion tool: no
+ * answer is an error.
+ */
 export function selectedBackends(tree, base, changedFiles = null) {
-    const names = []
-    for (const raw of ask(tree, base, '--list-backends', changedFiles).split(/\r?\n/)) {
-        const line = raw.trim()
-        if (!line || line.startsWith('[')) continue
-        if (line.startsWith('(')) return null
-        names.push(line)
-    }
-    return [...new Set(names)]
+    return listBackends({ tree, args: changedFiles ? ['--changed-files', changedFiles] : [], env: { CAMEL_TEST_BASE: base } })
 }
 
 export function mergeSelection(tree, base, changedFiles = null) {

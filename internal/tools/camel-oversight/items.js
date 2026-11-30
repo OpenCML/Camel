@@ -106,15 +106,28 @@ export function historyEntries(history) {
 // ---- where the files are read from ------------------------------------------------------------
 
 /// Items as a git ref holds them: every file is read with `git show <ref>:internal/work/...`.
+/// A git that fails is not "no item": a ref that cannot be read, or a `show` that failed for another
+/// reason than the file not being there, throws, and the caller reports the reading as unreadable.
+/// Only a ref that exists and does not have the directory (or the file) reads as empty (or null).
 export function gitSource(git, ref) {
+    // Whether `path` is in the ref's tree: asked of the tree, so a failure of git itself is an error
+    // and an absent path is an empty answer.
+    const holds = async (path) => (await git(['ls-tree', '--name-only', ref, '--', path])).trim() !== ''
     return {
         label: ref,
         async ids() {
-            const out = await git(['ls-tree', '-d', '--name-only', `${ref}:${WORK_DIR}/`]).catch(() => '')
+            if (!(await holds(WORK_DIR))) return []
+            const out = await git(['ls-tree', '-d', '--name-only', `${ref}:${WORK_DIR}/`])
             return out.split('\n').filter(Boolean).sort()
         },
         async read(id, file) {
-            return git(['show', `${ref}:${WORK_DIR}/${id}/${file}`]).catch(() => null)
+            const where = `${WORK_DIR}/${id}/${file}`
+            try {
+                return await git(['show', `${ref}:${where}`])
+            } catch (error) {
+                if (!(await holds(where))) return null
+                throw error
+            }
         },
     }
 }

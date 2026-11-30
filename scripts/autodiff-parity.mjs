@@ -45,6 +45,7 @@ import {
     LIBRARY_NAMES,
     camelBinary,
     commandOf,
+    defaultPass,
     loadExpectations,
     rewriteImports,
 } from './lib/autodiff-cases.mjs'
@@ -193,7 +194,7 @@ async function measure(file, entry) {
     fs.writeFileSync(probe, libraryProbe(source), 'utf8')
     try {
         const commandFor = (target) =>
-            entry ? commandOf(entry.test, target, tmp) : { argv: [target, 'std::nvm'], env: {} }
+            entry ? commandOf(entry.test, target, tmp) : { argv: [target, defaultPass()], env: {} }
         const engineCommand = commandFor(file)
         const libraryCommand = commandFor(probe)
         const engine = await run(engineCommand.argv, engineCommand.env)

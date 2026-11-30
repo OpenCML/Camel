@@ -82,7 +82,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { camelBinary as camelBinaryOf, loadExpectations, passOf, rewriteImports } from './lib/autodiff-cases.mjs'
+import { camelBinary as camelBinaryOf, defaultPass, loadExpectations, passOf, rewriteImports } from './lib/autodiff-cases.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const CASE_DIR = path.join(ROOT, 'test', 'cases', 'modules', 'autodiff')
@@ -200,7 +200,7 @@ for (const file of files) {
     // the parse, so it has none, and its refusal is exactly what it guards.
     const standalone = /^func\s+main\s*\(/m.test(source) || (test ? test.expectExit !== 0 : false)
     const { exit, first, text } = standalone
-        ? runCase(file, test || { args: ['${case}'], expectExit: 0, contains: [] })
+        ? runCase(file, test || { case: file, entry: { args: ['${case}'] }, expectExit: 0, contains: [] })
         : { exit: null, first: 'no main: this case is run through another one, so it cannot be judged alone', text: '' }
     // `null`, not 0: a case no plan names has no expectation, and reading it against a zero written
     // here is how this ledger used to invent one -- `probe_library_grad` has a `main`, is named by no
@@ -220,7 +220,7 @@ for (const file of files) {
         missing,
         migrated,
         first,
-        pass_: test ? passOf(test) : 'std::nvm',
+        pass_: test ? passOf(test) : defaultPass(),
         planFile,
         planInHome: entry ? path.dirname(entry.plan) === HOME_PLAN_DIR : false,
         declared: Boolean(test),

@@ -104,7 +104,7 @@ const dirs = ['src', 'scripts', 'internal/tools', 'test'];
 const exts = new Set([
   '.cpp', '.h', '.hpp', '.cc', '.c', '.inc', '.def', '.cml', '.cmake',
   // The tool trees that grew traces while only `src/` was read.
-  '.mjs', '.js', '.ps1', '.sh', '.toml',
+  '.mjs', '.js', '.ps1', '.sh', '.toml', '.txt',
 ]);
 // A test plan's prose fields: what a person reads when deciding whether the case is the one they
 // need, so the same rule applies to them as to a comment. A test's `name` belongs to that set for a
@@ -271,7 +271,7 @@ const hashToken = /(?<![0-9A-Za-z_])(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{7,
 function scanText(key, rel, text, only) {
   const ext = path.extname(key);
   const toml = ext === '.toml';
-  const lang = toml || ext === '.cmake' || ext === '.ps1' || ext === '.sh' || key.endsWith('CMakeLists.txt')
+  const lang = toml || ext === '.cmake' || ext === '.ps1' || ext === '.sh' || ext === '.txt'
     ? 'hash'
     : 'c';
   let inBlock = false;

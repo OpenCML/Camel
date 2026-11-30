@@ -95,54 +95,52 @@ const SHADOW_FILES = [
     'test/tools/camel-arg.mjs',
 ]
 
-// The generators, in the order they run: each reads the tree, and the second reads the page the first
-// has just regenerated, so a stale declaration reaches both files in one run.
-const REGENERATIONS = [
-    {
-        script: 'scripts/stdlib-reference.mjs',
-        argv: ['--write'],
-        command: 'node scripts/stdlib-reference.mjs --write',
-        produces: ['docs/stdlib-reference.md'],
-    },
-    {
-        script: 'scripts/camel-for-ai.mjs',
-        argv: ['--write'],
-        command: 'node scripts/camel-for-ai.mjs --write',
-        produces: [
-            'docs/reference/camel-for-ai.md',
-            'docs/reference/camel-for-ai-diagnostics.md',
-            'docs/reference/camel-for-ai-stdlib-signatures.md',
-        ],
-    },
-]
+// The generators and the artifacts compared come from scripts/generated-files.json, the one record of
+// what this tree generates. An entry with a `from` field is compared here, in the order the list
+// gives (the signatures catalogue reads the page the stdlib generator has just written, so the page
+// comes first). A command that appears on several entries is one generator, run once, producing all
+// of them. A record that cannot be read, or that names a command this gate cannot run, stops the
+// check; it does not fall back to a shorter list.
+const COUNTERS = {
+    entries: (text) => `${(text.match(/^#### /gm) || []).length} entries`,
+    names: (text) =>
+        `${[...text.matchAll(/— (\d+) name\(s\)/g)].reduce((total, found) => total + Number(found[1]), 0)} names`,
+}
 
-// The artifacts compared, in the order a reader has to fix them. `count` names what the file is an
-// account of, so the line says how much was regenerated and not only that the bytes were the same.
-const ARTIFACTS = [
-    {
-        rel: 'docs/stdlib-reference.md',
-        command: 'node scripts/stdlib-reference.mjs --write',
-        from: 'the declarations under lib/ (stdlib/ in the earlier layout)',
-        count: (text) => `${(text.match(/^#### /gm) || []).length} entries`,
-    },
-    {
-        rel: 'docs/reference/camel-for-ai-stdlib-signatures.md',
-        command: 'node scripts/camel-for-ai.mjs --write',
-        from: 'docs/stdlib-reference.md, as regenerated above',
-        count: (text) =>
-            `${[...text.matchAll(/— (\d+) name\(s\)/g)].reduce((total, found) => total + Number(found[1]), 0)} names`,
-    },
-    {
-        rel: 'docs/reference/camel-for-ai.md',
-        command: 'node scripts/camel-for-ai.mjs --write',
-        from: 'the keyword table, the parser and the diagnostic registry',
-    },
-    {
-        rel: 'docs/reference/camel-for-ai-diagnostics.md',
-        command: 'node scripts/camel-for-ai.mjs --write',
-        from: 'kernel/diagnostics/registry.tsv',
-    },
-]
+function readRecord() {
+    const stop = (why) => {
+        console.log(`[${NAME}] scripts/generated-files.json: ${why}`)
+        process.exit(2)
+    }
+    let list
+    try {
+        list = JSON.parse(fs.readFileSync(path.join(ROOT, 'scripts', 'generated-files.json'), 'utf8')).generated
+    } catch (error) {
+        return stop(`cannot be read: ${error.message}`)
+    }
+    const compared = (Array.isArray(list) ? list : []).filter((one) => one && typeof one.from === 'string')
+    if (compared.length === 0) stop('no entry has a `from` field, so there is nothing to compare')
+    const regenerations = []
+    const artifacts = []
+    for (const one of compared) {
+        if (typeof one.file !== 'string' || typeof one.regenerate !== 'string') {
+            stop('an entry with `from` needs `file` and `regenerate`')
+        }
+        const words = one.regenerate.split(/\s+/)
+        if (words[0] !== 'node' || words.length < 2) stop(`${one.file}: \`${one.regenerate}\` is not a \`node <script> ...\` command`)
+        if (one.count !== undefined && !COUNTERS[one.count]) stop(`${one.file}: unknown count '${one.count}'`)
+        let regeneration = regenerations.find((each) => each.command === one.regenerate)
+        if (!regeneration) {
+            regeneration = { script: words[1], argv: words.slice(2), command: one.regenerate, produces: [] }
+            regenerations.push(regeneration)
+        }
+        regeneration.produces.push(one.file)
+        artifacts.push({ rel: one.file, command: one.regenerate, from: one.from, count: COUNTERS[one.count] })
+    }
+    return { regenerations, artifacts }
+}
+
+const { regenerations: REGENERATIONS, artifacts: ARTIFACTS } = readRecord()
 
 // The generated artifacts this gate does not read, with the gate that does. They are listed rather
 // than left out: a list that holds only what this run reads reads as a cover of everything.
