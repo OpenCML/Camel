@@ -32,7 +32,7 @@
 
 | # | 论文要引的数字 | 程序 / 用例 | 脚本或命令（原文） | 定义（算什么、单位、窗口） | 可重跑 | 判定 |
 |---|---|---|---|---|---|---|
-| W1-1 | 36 格 `exec_ms` 中位：a1 fib `fvm 32,692.3` / `jit 994.8` / `cpp 605.8`；b4 sieve `fvm 968.6` / `cpp 1,882.1`（12 程序 × 3 后端） | `benchmarks/rq1/matrix/programs.tsv` 的 bench 尺寸 + `benchmarks/rq1/matrix/*.cml`（a1/a3/a4/b1/b4/c1/c2/c4 在树里） | 页 `2026-11-30-rq1-camel-column.cn.md:13`：「口径复刻自 `benchmarks/rq1/matrix/run_cell.sh`；工作站**没有 bash**，驱动用 PowerShell 写成（`D:\Temp\w1-rq1\run_cell.ps1`），`--time-phases` 的解析仍用仓库的 `phases.mjs`，cpp 列用 `CAMEL_TIME=1` 读 `camel-time exec_ns`」 | `exec_ms` = 进程内执行时间，毫秒；每格 3 次取**中位**并给 min–max；绑核 `2,3`、`High`、高性能电源计划、窗口 **2026-11-30 16:03:31–16:25:28**；`[load]` 72 样本（queue 0–2、cpu 3.6–35.4%） | **是**：`benchmarks/rq1/matrix/run_cell.sh` 在尖上、宿主上跑得动（试跑 6 格，`status` 与 `matrix-check.csv` 逐格相同）；计时那份 `run_cell.ps1` 已按原文逐字取回仓库（blob `1a29b97112`，在 `lane/cc-readings-repro`，见页末「后续更正」） | **可重跑**（仍缺的产物是 `matrix-bench.csv`，见页末「后续更正」） |
+| W1-1 | 36 格 `exec_ms` 中位：a1 fib `fvm 32,692.3` / `jit 994.8` / `cpp 605.8`；b4 sieve `fvm 968.6` / `cpp 1,882.1`（12 程序 × 3 后端） | `benchmarks/rq1/matrix/programs.tsv` 的 bench 尺寸 + `benchmarks/rq1/matrix/*.cml`（a1/a3/a4/b1/b4/c1/c2/c4 在树里） | 页 `2026-11-30-rq1-camel-column.cn.md:13`：「口径复刻自 `benchmarks/rq1/matrix/run_cell.sh`；工作站**没有 bash**，驱动用 PowerShell 写成（`D:\Temp\w1-rq1\run_cell.ps1`），`--time-phases` 的解析仍用仓库的 `phases.mjs`，cpp 列用 `CAMEL_TIME=1` 读 `camel-time exec_ns`」 | `exec_ms` = 进程内执行时间，毫秒；每格 3 次取**中位**并给 min–max；绑核 `2,3`、`High`、高性能电源计划、窗口 **2026-11-30 16:03:31–16:25:28**；`[load]` 72 样本（queue 0–2、cpu 3.6–35.4%） | **部分**（两个驱动现在都在尖上；但 36 格的 `exec_ms` 只能在负责人工作站量——绑核 `2,3`、`High` 优先级、高性能电源计划、独占窗口，构建机一件都做不到，所以**时间列 `不可比`**；`status` 列已在构建机上核过。见 §7「合入之后」） | **可重跑**（仍缺的产物是 `matrix-bench.csv`，见页末「后续更正」） |
 | W1-2 | §5a `prl` 12 格中位：a1 `40,631`、c4 `65,636`、c1 `45,319`（极差 44.04–49.71 s）；`prl/fvm` 1.24/2.01 等比值 | 同上 12 程序 | `D:\Temp\w1-rq1\cells-prl-reps3.csv`（原始 36 行，页面引用）；驱动同 W1-1 | `prl` 中位与 3 次极差，ms；**宽度 `cores=2`**；窗口 16:49:16–17:02:53；c1 格页内自判**不可比**（10 样本、极差 47.5%） | 只在工作站 | **缺脚本或不可重跑** |
 | W1-3 | 同批其它列：`frontend_ms` 12.7/13.3/12.5；`startup_ms` 16.7–17.9（fvm）；`compile_ms` 1,592（1,474–2,058） | 同上 | `cells-{fvm,jit,cpp}-reps3.csv`（同驱动） | `frontend_ms` = parse+compile+encode；`startup_ms` = 执行以外的部分；`compile_ms` = clang++ 编译，ms | 只在工作站 | **缺脚本或不可重跑** |
 | W2 | E8 提交段计时：改前 3.54–3.65 s、改后 3.56–3.80 s（200 步；7.39 s 为负载尖峰） | 页只写段名 **`grow.stage8_causal_attn`**；**没有程序路径**（本审计 `git grep stage8 -- benchmarks/rq2 benchmarks/rq3` 无命中） | 页里没有命令原文（只写"与 `gc_soak`/`graph_space_grad` 同一窗口"） | ① **量**：`grow.stage8_causal_attn` 在 200 步训练里**提交段**的墙钟，单位秒；改前 3.54–3.65、改后 3.56–3.80，7.39 是负载尖峰。<br>② **怎么算**：程序在尖上——`showcase/c3-char-transformer/grow/stage8_causal_attn.cml`（头注释 `:23` 的跑法 `camel showcase/c3-char-transformer/grow/stage8_causal_attn.cml`；入口 `main(count: int)`，200 是 `--arg count=200` 给的步数）；**但"提交段"从哪一刻算到哪一刻、以及 `lane/commit-walk` 那次测量的脚本与命令都不在尖上** ⇒ **缺，需补**（补：测量脚本与取时点的定义）。<br>③ **口径与边界**：单位秒；样本是两条列区间、不是中位；窗口与 `gc_soak`/`graph_space_grad` 同一窗口，两次都 `[load] WARNING 1m load 32–46 > 8` ⇒ 页自判**该判据没有正读数**、按"不劣化"记；**构建机不可作计时**，同程序重跑只能复核它跑得动（末行 `causal done steps=200`），不能复核这三个秒数。 | 只在工作站 | **缺脚本或不可重跑**（定义已齐；提交段的取时点与测量脚本不在尖上） |
@@ -44,8 +44,8 @@
 | W8 | 两路重写逐字段：p1 `45/17`、p2 `55/25`、p3 `36/13` **IDENTICAL**；`svm 115`、`spectral_norm 415/208/601` 仍在 `rewrite::extract` 内部错 | `benchmarks/rq1/spectral-norm/model.cml`、`internal/reports/w8-instruments/p{1,2,3}_*.cml`、`test/cases/modules/nn/svm.cml` | `node benchmarks/cc/perf-w/w8-field-equality.mjs`（在尖上） | 12 个 `GRAPH_STATS` 字段逐字段比（graphs/nodes/edges/opers/direct_calls/indirect_calls/closures/branches/loops/eaches/bytes/specializations）；两路命令写死在脚本里（贪心 `std::cxx::algebra std::cxx::inline std::cxx::fold std::cxx::cse std::cxx::dce std::fvm`；饱和 `std::cxx::saturate rewrite::extract cost=rules::nodes …`） | **是** | **齐** |
 | W9-1 | 库规模五行：求导 `39 文件/35,785 行`、量化 `1/72`、ONNX `22/15,164`、饱和优化器 `19/8,526`、vmap `5/1,847`；规则条数 `203 / 1 / 67 / 37+6 / 27` | `src/stdlib/**` 的文件集（页 `:35-38` 只写了**求导**那一列的文件集原文；其余四库——量化、ONNX、饱和、vmap——页里没有文件集，§7 抽查时已确认） | 页 `:33-50`「每列的计数命令」原文：`git ls-files -- src/stdlib/autodiff`、`Get-Content … | Select-String '^\s*(export\s+)?rule\s'`、`Select-String '^\s*add\("([^"]+)",'` 等 | 文件数/行数（cml 与 C++ 分列）、`rule` 行数、注册表 `add("…")` 条数；计数树 `D:\Temp\cap542` @ **`3d2cd2625a`**（该提交在仓库里存在，`git cat-file -e 3d2cd2625a` rc=0） | **部分**（求导/量化/ONNX/vmap 四库与全部规则条数、`add()` 条数可重跑并已逐项对上；**饱和那行复算不出**——19 个文件是哪 19 个没写，见 §7） | **缺定义**（"饱和优化器这一行的 19 个文件是哪 19 个"没写；按 §5 三问，① 不全 ⇒ `缺定义`。补上文件集之后这一行可恢复为 `齐`） |
 | W9-2 | 27 模块运行时算子 **454**；逐模块（`math 96`、`tensor 110`、`graph 69`、`json 37`、`rewrite 18` …）与声明面并列 | 每模块一个 `import <module>` 程序（脚本生成到临时目录） | `node benchmarks/cc/perf-w/w9-module-operators.mjs`（在尖上） | 计数对象 = `camel inspect --ops` 输出里 `"module":"<m>"` 的行数（运行时注册表），与 `src/stdlib/<m>.cml` 的 `#op`/`export func` 声明面并列；`verify` 按 `D-1130-338 ③` 记 n/a | **是** | **齐** |
-| W10-1 | 匹配/改写吞吐四档（40 / 400 / 3000 / 6000 节点档） | `benchmarks/w10/gen_w10.mjs` 生成的程序 | `node benchmarks/w10/gen_w10.mjs --nodes N --out <scratch>`（页 `:22`） | 一个 rep = **算子自己量到的跨度**（不是脚本两头读钟）；时间列工作站独占窗口 **18:35:43–18:45:09**；页 `:8-10` 硬约束：**40 档（[load] 中位 17、峰 18）不得引作"与规模无关"**，只有 400/3000/6000 三档可支撑 | **是**：生成器已逐字取回（`benchmarks/w10/gen_w10.mjs` 与 `run_w10.ps1`、`summarize_w10.ps1` 三个 blob 与 `70fbbaa9d9` 逐个相等；取回那一笔在 `lane/cc-readings-repro`，见页末「后续更正」） | **可重跑**：按原命令跑 40/400/3000/6000 四档，`visited`/`rewrites`/`rounds` 与 `docsgen/w10-throughput/w10-throughput.csv` 逐列相等 |
-| W10-2 | `gt10k` 三格：**取不到**——数组字面量 10 000 元素 `std::stats` 只报 **5** 节点；链式 **10 004** 节点上 `opt::fold`、`opt::cse` 120 s 内不返回，`std::cxx::inline` 返回但 **Δ0** | 脚本生成的 `benchmarks/cc/perf-w/gt10k.cml` / `gt10k-chain.cml` | `node benchmarks/cc/perf-w/w10-gt10k.mjs --shape literal|chain --target 10000 --budget 120`（在尖上） | 进档条件 = `std::stats` 的 raw `nodes` ≥ 10 000；每遍 120 s 预算，超时记"not measured: the pass had not finished in 120 s" | **是** | **齐**（读数本身是"取不到"，CSV 在枝上，可重跑） |
+| W10-1 | 匹配/改写吞吐四档（40 / 400 / 3000 / 6000 节点档） | `benchmarks/w10/gen_w10.mjs` 生成的程序 | `node benchmarks/w10/gen_w10.mjs --nodes N --out <scratch>`（页 `:22`） | 一个 rep = **算子自己量到的跨度**（不是脚本两头读钟）；时间列工作站独占窗口 **18:35:43–18:45:09**；页 `:8-10` 硬约束：**40 档（[load] 中位 17、峰 18）不得引作"与规模无关"**，只有 400/3000/6000 三档可支撑 | **是**（合入后重跑过：尖上 `gen_w10.mjs` 生成的四档在构建机上跑出 `visited` / `rewrites` / `rounds`，与 `docsgen/w10-throughput/w10-throughput.csv` 四档全对；**时间列 `不可比`**——构建机是共用机，`seconds` 只是算子自己的跨度。见 §7「合入之后」） | **可重跑**：按原命令跑 40/400/3000/6000 四档，`visited`/`rewrites`/`rounds` 与 `docsgen/w10-throughput/w10-throughput.csv` 逐列相等 |
+| W10-2 | `gt10k` 三格：**取不到**——数组字面量 10 000 元素 `std::stats` 只报 **5** 节点；链式 **10 004** 节点上 `opt::fold`、`opt::cse` 120 s 内不返回，`std::cxx::inline` 返回但 **Δ0** | 脚本生成的 `benchmarks/cc/perf-w/gt10k.cml` / `gt10k-chain.cml` | `node benchmarks/cc/perf-w/w10-gt10k.mjs --shape literal|chain --target 10000 --budget 120`（在尖上） | 进档条件 = `std::stats` 的 raw `nodes` ≥ 10 000；每遍 120 s 预算，超时记"not measured: the pass had not finished in 120 s" | **是**（合入后重跑过：literal **5** 节点、chain **10 004** 节点、`std::cxx::inline` 前后同 **10 004** ⇒ Δ0、`opt::cse` 120 s 内不返回；`opt::fold` 首轮超时、复跑在本机是 OOM——数字与判定不动，机制见 §7「合入之后」） | **齐**（读数本身是"取不到"，CSV 在枝上，可重跑） |
 | W11 | 无数字（训练后量化：程序自己选时机） | — | — | 前提页 `2026-11-30-w11-inline-at-precondition.cn.md`：`graph.inline` 拒绝带捕获闭包，`std::defunctionalize` 对同一族同样拒绝 ⇒ **前提不成立** | 否 | **缺脚本或不可重跑**（判"不做"；论文不得引用 W11 数字） |
 
 ---
@@ -95,7 +95,7 @@
 
 - 本页**只读**：没有改任何报告页、没有改 `test/`、没有跑计时、没有推远端。
 - 每一条"缺脚本"都是**本审计在尖上查不到**的意思，不是"作者没做"；本审计不替它们补脚本（补是另一件事）。
-- 尖：`origin/integration 62e3af9f77`（§7 抽查与本节最后一条更正写于 2026-12-01 04:0x；前面几节写于 03:2x–03:5x，当时的尖是 `c53d54a412` / `5bd6160004` / `89f18fccc5`）；上面每个"在尖上/不在尖上"都用 `git cat-file -e origin/integration:<path>` 与 `git merge-base --is-ancestor` 核过。
+- 尖：`origin/integration e777e1b977`（§7「合入之后」那一段的重跑写于 2026-12-01 04:1x–04:2x；§7 抽查与改判写于 04:0x；前面几节写于 03:2x–03:5x，当时的尖是 `c53d54a412` / `5bd6160004` / `89f18fccc5` / `62e3af9f77`）；上面每个"在尖上/不在尖上"都用 `git cat-file -e origin/integration:<path>` 与 `git merge-base --is-ancestor` 核过。
 ---
 
 ## 后续更正
@@ -163,8 +163,32 @@ vmap: rulesets/vmap.cml + transforms/** matching vmap
 - **实际读数**：**跑不出来**。`run_cell.sh` 在尖上（rc=0）但需要 bash（工作站没有 bash，驱动只能用 PowerShell），`run_cell.ps1` 不在尖上（`cat-file -e` **rc=128**，只在 `lane/cc-readings-repro`）；绑核 `2,3` / `High` / 电源计划在构建机上做不到。**能核的那部分**：`matrix-check.csv` 120 行 = 12 程序 × 5 backend × 2 opt；a1 与 b4 的 nvm/fvm/jit/prl 全 `same`，cpp 两半 `refused`（`std::cpp` 找不到 `main`）。
 - **与页里的数**：**不可比**。**缺的句子**："cpp 那一列的程序从哪里来（手编基线还是 `std::cpp` 产物）"——`matrix-check.csv` 里 `std::cpp` 对 a1/b4 是 refused，而 W1-1 的 cpp 列却有数，读的人会以为那列是 `std::cpp` 跑出来的。
 
+### 合入之后：三行重跑（2026-12-01 04:19–04:28）
+
+三个脚本都已进尖（`benchmarks/w10/gen_w10.mjs`、`run_w10.ps1`、`summarize_w10.ps1`、`benchmarks/rq1/matrix/run_cell.sh`、`run_cell.ps1` 逐个 `git cat-file -e` **rc=0**；`41cd70503c` 是尖的祖先）。**但驱动本身是 Windows harness，构建机跑不了它**——所以"重跑"走另一条路：**把脚本生成的程序原样交给构建机，用 plan 跑一次，读数从程序自己打的 `W10-RUN` / `GRAPH_STATS` 取**。这一笔是**读数用的探针**（`test/plans/probe/w10check.plan.toml` + 6 个生成程序，9 个入口故意 `fail()`，把读到的行打进 verification 输出），跑完即弃，**没进任何报告页、没合任何枝**。
+
+- **W10-1（四档计数）→ 一致。**
+  ① 定义：四档的 `visited` / `rewrites` / `rounds`（档位 `steps` = 40 / 400 / 3000 / 6000），与 `docsgen/w10-throughput/w10-throughput.csv` 逐列比。
+  ② 命令：`node benchmarks/w10/gen_w10.mjs --nodes N --rounds 1 --out <scratch>`（尖上脚本，逐字照抄），再 `camel w10_N.cml`（默认 `std::run`）。
+  ③ 读数（构建机；camel 由探针提交 `51e0afd4a2` 编出）：`40 → visited 80 / rewrites 40 / rounds 2`；`400 → 800 / 400 / 2`；`3000 → 6000 / 3000 / 2`；`6000 → 12000 / 6000 / 2`。
+  ④ 一致：CSV 的三条关系 `visited = 2 × steps`、`rewrites = steps`、`rounds = 2` **四档全成立**（此前只静态核过 CSV 的 48 行；这次是真跑出来的）。**时间列不可比**：构建机是共用机（本次 1m 负载 13.8→16.1，日志自带"readings taken now are not comparable to quiet-host readings"），`seconds` 只是算子自己的跨度，只作"能出数"的证据，不作论文读数。
+
+- **W10-2（三格）→ 一致（"取不到"成立），另记一条机制差异。**
+  ① 定义：literal（10 000 元素）与 chain 的进档 `nodes`；`opt::fold`、`opt::cse`、`std::cxx::inline` 在 120 s 预算内是否返回、返回后 `nodes` 是否变。
+  ② 命令：`camel gt10k_literal.cml std::stats std::nop`；`camel gt10k_chain.cml std::stats opt::fold std::stats std::nop`（`opt::cse` / `std::cxx::inline` 同构），每格 `timeout_ms = 125000`。
+  ③ 读数：literal **nodes 5**（页里"只报 5 节点"）；chain **nodes 10 004**（页里"10 004 节点"；本轮用 5 000 步生成，与脚本自长的尺寸一致）；`std::cxx::inline` 返回，前后都是 **10 004** ⇒ **Δ0**；`opt::cse` 两轮都**没返回**（首轮超时、复跑 250 s 超时）；`opt::fold` 首轮 **125 s 超时**，复跑**不是超时而是 OOM**——`Out of memory in pass 'opt::fold': The graph space (runtime graphs) is exhausted while encoding graph 'main': an allocation of 116 KB …`。
+  ④ 一致：三个数（5 / 10 004 / Δ0）与"两个 pass 取不到"都对上。**但机制要说清**：页里"120 s 内不返回"在本机只对 `opt::cse` 字面成立；`opt::fold` 在本机是**把图空间耗尽**（一次编 5 001 个 opers 的大图）。数字与判定一个字不动，只记下"取不到"有两种死法——一种是慢，一种是 OOM；论文若要写"120 s 内不返回"，要么注明机器，要么写成"预算内没有返回，本机上是耗尽图空间"。
+
+- **W1-1（36 格）→ 不可比。**
+  ① 定义：36 格 `exec_ms` 中位（12 程序 × 3 后端），绑核 `2,3`、`High` 优先级、高性能电源计划、工作站独占窗口。
+  ② 命令：`benchmarks/rq1/matrix/run_cell.sh`（在尖上）＋ `run_cell.ps1`（在尖上，blob `1a29b97112`）。
+  ③ 读数：**没量**。铁律 22 的四件条件构建机一件都做不到（共用机、不能绑核、没有电源计划、窗口不是它的）；拿构建机的墙钟当 `exec_ms` 就是换一台机器再报数。
+  ④ 结论：**不可比**。缺的四件事按 §5 的纪律写死：哪台机器（负责人工作站）、哪条命令（上面两个驱动）、取哪个值（每格 3 次中位 + min–max）、什么情形写不可比（构建机上任何 `exec_ms`）。**能在构建机上核的只有 `status` 列**（`matrix-check.csv` 120 行、`std::cpp` 对 a1/b4 refused），那已经核过。
+
 ### 一句话
 
 **`齐` 不是纸上写的：W9-1 重跑后逐项对上（除了"饱和"那一行没有文件集）；但 W10-1、W10-2、W1-1 三行的"可重跑"在尖上不成立——它们要么依赖一条没合的枝，要么依赖 Windows 工作站与绑核条件，页里没有一句话把这些前提写进去。这是本次抽查最值钱的产出：不是"数字错了"，而是"这些数照页里的话拿不到"。**
 
 **开关是合没合。** 把这句话量化一次：W10-1 与 W1-1 的驱动（`benchmarks/w10/gen_w10.mjs`、`benchmarks/rq1/matrix/run_cell.ps1`）在尖 `89f18fccc5` 上 `git cat-file -e` 都是 **rc=128**，只在 `lane/cc-readings-repro @ 41cd70503c` 上；**这三行的"可重跑"成立与否，开关完全在 `cc-readings-repro` 合没合**——合了之后它们要按本节记的门槛（哪台机器、哪条命令、取哪个值）重跑一次，才能把"可重跑"从形容词变成读数；没合之前，按本页 §6 的口径它们仍是"在尖上查不到"。**这是论文要交代的风险点。**
+
+**开关后来合上了（2026-12-01 04:1x，`41cd70503c` 进尖），本页随即按那段门槛重跑了一次**（见上一段）：**W10-1 四档计数全对、W10-2 三格全对（fold 多一条"本机是 OOM"的机制差异）、W1-1 仍 `不可比`——它缺的不是合并，是工作站。** 于是三行里两行的"可重跑"由承诺变成了读数，第三行的"不可比"有了具体的那一句（哪台机器）。
