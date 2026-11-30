@@ -5,19 +5,13 @@
 > 这一页由 `node scripts/check-doc-links.mjs --questions-index --write` 从目录生成，不要手改：
 > 规矩在 `internal/reviews/` 的裁定里，落没落地看代码和提交，不看这张表。
 
-## 现在在等作者：7 页
+## 现在在等作者：1 页
 
 | 页 | 问什么 |
 | --- | --- |
-| [`2026-11-23-does-a-graph-view-name-the-graph`](2026-11-23-does-a-graph-view-name-the-graph.cn.md) | 图的名字要不要在视图上，以及一份草稿答它的什么 |
-| [`2026-11-23-does-the-view-answer-the-kernels-argument-order`](2026-11-23-does-the-view-answer-the-kernels-argument-order.cn.md) | 视图要不要直接答「算子的实参次序」（`kernelArgumentsOf`） |
-| [`2026-11-23-is-this-node-a-real-oper-record`](2026-11-23-is-this-node-a-real-oper-record.cn.md) | 「这是不是一个真正的 OPER 记录」该由视图答，还是每个读者自己拼两步 |
-| [`2026-11-24-what-transforms-and-autodiff-cannot-read-on-the-view`](2026-11-24-what-transforms-and-autodiff-cannot-read-on-the-view.cn.md) | 视图答不出什么：`transforms` 与 `autodiff` 停下来的 28 处 |
 | [`2026-11-26-a-block-name-need-not-sort-its-statements`](2026-11-26-a-block-name-need-not-sort-its-statements.cn.md) | 块的名字不必先给语句定序 |
-| [`2026-11-27-is-a-rewrite-transaction-per-graph-or-per-program`](2026-11-27-is-a-rewrite-transaction-per-graph-or-per-program.cn.md) | 重写事务的作用域：一张图，还是整个程序 |
-| [`2026-11-27-is-a-top-level-var-a-compile-error`](2026-11-27-is-a-top-level-var-a-compile-error.cn.md) | 模块顶层的 `var` 是编译错误，还是模块的资源？ |
 
-## 生成器不会删的行：299 行（页已不在 `questions/` 里）
+## 生成器不会删的行：305 行（页已不在 `questions/` 里）
 
 > 这些行是从上一版的表里原样带过来的：**生成器只增不删**，页走了行也留着。
 > 页搬进了 `reviews/` 的行指到那一页；树里已经没有这一页的行只留名字，不编一个指不到的目标。
@@ -253,10 +247,13 @@
 | [`2026-11-23-an-operand-identity-is-a-uri-or-a-table-lookup`](../reviews/2026-11-23-an-operand-identity-is-a-uri-or-a-table-lookup.cn.md) | 一个 Oper 的身份是 payload 里的 URI，还是算子表查出来的名字 | 在 `reviews/` |
 | [`2026-11-23-an-operator-uri-has-one-syntax-and-a-migration-owner`](../reviews/2026-11-23-an-operator-uri-has-one-syntax-and-a-migration-owner.cn.md) | 一条算子 URI 只有一种写法，而把 2,677 处改成它归谁 | 在 `reviews/` |
 | `2026-11-23-can-a-native-declaration-carry-a-constas` | 一个 native 声明能不能带编译期参数 | 页不在（`questions/` 与 `reviews/` 都没有） |
+| `2026-11-23-does-a-graph-view-name-the-graph` | 图的名字要不要在视图上，以及一份草稿答它的什么 | 页不在（`questions/` 与 `reviews/` 都没有） |
+| `2026-11-23-does-the-view-answer-the-kernels-argument-order` | 视图要不要直接答「算子的实参次序」（`kernelArgumentsOf`） | 页不在（`questions/` 与 `reviews/` 都没有） |
 | [`2026-11-23-fill-declares-its-fields-as-parameters-and-reads-them-from-with`](../reviews/2026-11-23-fill-declares-its-fields-as-parameters-and-reads-them-from-with.cn.md) | `fill` declares its fields as ordinary parameters and reads them from `with`, so neither side can call the other | 在 `reviews/` |
 | [`2026-11-23-float-and-f32-name-one-type-or-two`](../reviews/2026-11-23-float-and-f32-name-one-type-or-two.cn.md) | 一个 f64 的卷积答什么：`float`，还是 `f32` —— 规则的答案从入参来，还是从注册表来 | 在 `reviews/` |
 | [`2026-11-23-how-a-backward-slice-names-the-position-before-the-first`](../reviews/2026-11-23-how-a-backward-slice-names-the-position-before-the-first.cn.md) | 反向切片的末端怎么写：`-1` 是唯一能用的写法，而它现在是故障 | 在 `reviews/` |
 | [`2026-11-23-how-a-named-type-says-it-converts-to-a-stream`](../reviews/2026-11-23-how-a-named-type-says-it-converts-to-a-stream.cn.md) | 命名类型怎么声明「我能变成流」，以及 `..` 换了结果类型之后 golden 算谁的 | 在 `reviews/` |
+| `2026-11-23-is-this-node-a-real-oper-record` | 「这是不是一个真正的 OPER 记录」该由视图答，还是每个读者自己拼两步 | 页不在（`questions/` 与 `reviews/` 都没有） |
 | [`2026-11-23-iter-cannot-be-declared-so-the-lookup-carries-it`](../reviews/2026-11-23-iter-cannot-be-declared-so-the-lookup-carries-it.cn.md) | `__iter__` 写不出来，于是那条查找要替它承担 | 在 `reviews/` |
 | `2026-11-23-not-a-constant-and-out-of-range-are-one-answer` | 「不是常量」与「越界」现在是同一个答案 | 页不在（`questions/` 与 `reviews/` 都没有） |
 | [`2026-11-23-the-dots-type-column-for-a-structural-operator`](../reviews/2026-11-23-the-dots-type-column-for-a-structural-operator.cn.md) | DOT 的 `type=` 对一个写成算子的成员读/构造写哪种名字：`OPER` 加 URI，还是 `ACCS`/`FILL` 加原来的标签 | 在 `reviews/` |
@@ -273,6 +270,7 @@
 | [`2026-11-24-stream-range-value-map-no-instance`](../reviews/2026-11-24-stream-range-value-map-no-instance.cn.md) | `map(1..5)` 该拒绝还是该编译？ | 在 `reviews/` |
 | [`2026-11-24-what-stops-cxx-opt-and-rewrite`](../reviews/2026-11-24-what-stops-cxx-opt-and-rewrite.cn.md) | 视图答不出什么：`cxx/opt` 与 `rewrite` 停下来的地方，按能力归类 | 在 `reviews/` |
 | [`2026-11-24-what-the-graph-view-does-not-answer`](../reviews/2026-11-24-what-the-graph-view-does-not-answer.cn.md) | 视图答不出什么：`onnx` 与 `tiles` 停下来的地方，按能力归类 | 在 `reviews/` |
+| `2026-11-24-what-transforms-and-autodiff-cannot-read-on-the-view` | 视图答不出什么：`transforms` 与 `autodiff` 停下来的 28 处 | 页不在（`questions/` 与 `reviews/` 都没有） |
 | `2026-11-25-does-importing-a-module-add-graphs-to-the-entry-program` | 把模块的遍名写进流水线，为什么要把它的 205 张库图挂到用户程序上？ | 页不在（`questions/` 与 `reviews/` 都没有） |
 | `2026-11-25-range-methods-outside-prelude` | 问作者：Range 上的方法在 prelude 之外不可用，这是缺口还是写法错 | 页不在（`questions/` 与 `reviews/` 都没有） |
 | `2026-11-25-what-a-compiler-written-conversion-does-when-the-pair-is-not-safe` | 编译器自动插的转换遇到非 Safe 配对，应该是什么：编译期拒绝、运行时 fault、不插这个转换，还是别的 | 页不在（`questions/` 与 `reviews/` 都没有） |
@@ -284,6 +282,8 @@
 | `2026-11-27-does-an-edit-blocks-root-need-a-module` | 一个 `edit`/`view` 块的根，要不要一个模块（它的组与模板从哪来） | 页不在（`questions/` 与 `reviews/` 都没有） |
 | `2026-11-27-fsh-dev-remote-script-line` | 元层一行：`fsh-dev` 的 `camel-remote.ps1:2999` 让整批无法合入 | 页不在（`questions/` 与 `reviews/` 都没有） |
 | `2026-11-27-how-does-a-handle-type-name-become-visible-in-a-block` | 块体里写 `Node` 这样的句柄类型名，要谁把它带进作用域 | 页不在（`questions/` 与 `reviews/` 都没有） |
+| `2026-11-27-is-a-rewrite-transaction-per-graph-or-per-program` | 重写事务的作用域：一张图，还是整个程序 | 页不在（`questions/` 与 `reviews/` 都没有） |
+| `2026-11-27-is-a-top-level-var-a-compile-error` | 模块顶层的 `var` 是编译错误，还是模块的资源？ | 页不在（`questions/` 与 `reviews/` 都没有） |
 | `2026-11-27-may-a-value-specialization-specialize-a-copy` | 值特化能不能专门化一张副本（“副本的副本”） | 页不在（`questions/` 与 `reviews/` 都没有） |
 | `2026-11-27-should-a-forwarded-element-function-still-be-reported` | 库里的包装转发元素函数之后，原地写的那个函数体还该不该报“丢弃了值” | 页不在（`questions/` 与 `reviews/` 都没有） |
 | `2026-11-27-should-a-module-renames-graph-identity-be-one-digest` | 模块改名的“图身份”，该不该钉成整张图的摘要 | 页不在（`questions/` 与 `reviews/` 都没有） |
