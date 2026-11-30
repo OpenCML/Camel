@@ -602,3 +602,21 @@ o rule in test/plan-selection.json matches the 3 changed file(s) … so the sele
 枝 `lane/argv-fixture-lib @ c3d7f607f8`（1 笔、2 文件 `+10/−0`）。根因不是被测行为：`scripts/old-tree-probe.mjs` 的 `buildTree()` 只把新半的调用器 `selection-cases.mjs` 拷进临时树，而**随旧半进来的 `test/runner.mjs` 也 `import …/scripts/lib/changed-base.mjs`** ⇒ `ERR_MODULE_NOT_FOUND` ⇒ 消费方 exit 1。`0000…0000` 那条不是故障，是 `argv.mjs` 期望表里"没有树时说不清"的**正例**。
 修法两处同源（这条规则现在有两份副本，以后同类"漏拷依赖"先数副本）：`buildTree()` 与 `argv.mjs` 的 `scratchTree()` 各补一行 `fs.cpSync(REPO_ROOT/scripts/lib → …/scripts/lib)`。**未改断言、未改期望表、未动那条正例。**
 读数：`argv.plan.toml -Tier all` 修前 `3/5` → 修后 **`5/5/0`**；`feat/tools -Tier fast` `57/44/0, skip 13`（无新增红）。**层口径**：这套 `-Tier fast` 只跑 2 条，`argv.gate`/`argv.exits` 只有 `-Tier all` 才启动（工具自报"plan file runs in full, whatever -Tier says"与实测不符）。
+
+## 2026-12-01T07:2x 合并工具的固定步骤在真批里跑通（`lane/merge-batch-generate @ cf86989653`，1 笔）
+
+**真批读数（`--no-push`，临时座位 `D:\Temp\mbgen-seat`，建/删记录在 `D:\Temp\mbgen-seat-creation.txt`）**
+
+顺序（日志直接读得，**build 在前、生成在后**）：`build (2 merge(s)) exit 0 in 34.7 s` → `check test/selection/coverage-table.json … exit 1` → `is not current; regenerating it` → `regenerate … 24.5 s (exit 0)` → `check … 21.8 s (exit 0)`。合并树上的 `coverage-table.json` **本来就是过期的**（重生成 `+340/−337`）⇒ **不是两车各带一版冲突，是整树输入过期**——这正是"固定步骤"要解决的问题。落地提交 `1c5d82ce13 generated files checked and regenerated on the merged tree`，批尖 `a1cd8357` 是**两父合并提交**、带 `Lane-Reading:` 说明。
+
+叠车（`--stack-on a1cd8357`）：`builds 1, 23.1 s`、宿主 `build 16.5 s` ⇒ **只为增量构建一次**；`regenerate on the host (docs/stdlib-reference.md, docs/reference/camel-for-ai-stdlib-signatures.md, docs/reference/camel-for-ai.md, docs/reference/camel-for-ai-diagnostics.md) took 8.9 s (exit 0)` ⇒ **host 路在真批里跑通**。
+
+两类跳过（原文）：`carries commits that change only generated files or records (internal/reports/, internal/work/), which a lane does not commit` —— 一条因"只给生成表加尾换行"、一条因"只加一页读数"。`reading 5 plan(s), 0 red, 0 new`、`pushed no (--push not given)`。
+
+**自曝并修掉的一条缺陷**：第一版 `readGeneratedList()` 在开工时读**座位工作树**的清单 ⇒ "本批自己改 `generated-files.json`"时用了旧清单，4 条 host 项在座位本地跑了 0.1–0.3 s 而没上宿主。改为 `git show <合并尖>:scripts/generated-files.json` 读**合并树**上的清单。`cf86989653` 是修好版本；run 1 的日志是**改前行为**、run 2 是**改后行为**——读数必须说清是哪一版的行为。
+
+**两条记账（冻结后）**
+1. `check-generated.mjs` 对 4 条 host 类生成物**仍在本地重生成比较** ⇒ **没有本会话构建的座位会同样报红**，会让人误判"生成物过期"。
+2. `out/latest/build-info.json` 是 **2026-11-28 的旧产物**（`builtAt 2026-11-28T15:19:25Z`、`revision 8b4b4a7f45`、`bin/` 13 个 exe 全是 11-28 23:19）⇒ **"座位有 `out/latest`" ≠ "座位有本会话构建"**。规则：任何读数里 `build-info.json` 的日期不是当天就停。
+
+**清理**：四条试验车（`lane/mbgen-src` `0afc31f84f`、`lane/mbgen-noise-gen` `af9079e922`、`lane/mbgen-noise-rec` `a90354b8b3`、`lane/mbgen-src2` `f43c81f34e`，均为一次性探针车）删前贴 `git log -1`、删后 `git branch --all | Select-String 'mbgen'` 只剩交付车；临时座位 `worktree remove --force` 后 `Test-Path` = False。

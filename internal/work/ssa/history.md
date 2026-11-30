@@ -375,3 +375,38 @@ worktree: D:/Projects/Camel-wt/ssa-residue2  2d4ef5e38f [lane/ssa-path]   ← �
 **那句假话**：`git grep -rn 'No shape'` 命中**正好两处**（`src/tools/camel-cli/main.cpp:303`、`check.cpp:76`），都改成 "a shape a program can write reached a build with no answer for it"；其余命中是正常的"代码走不到"，未动。
 
 **记账（冻结后）**：同族**另一条**内部错误——两臂**都** append 时 `OPER 14 (:struct/append_arr) runs between BRCH 13 and its JOIN 12 and belongs to two arms, 0 and 1`（**臂之间共用了本该每臂一份的算子节点**），比这条更深，未动。
+
+## 2026-12-01T07:3x 第二层：值链跨臂 ⇒ 臂 0 写出的节点被臂 1 读到（只读摸底，未修）
+
+**复现（5 行，最短）**
+```
+func main() sync {
+    var a: int[] = []
+    if true then { a = a->append<1> } else { a = a->append<2> }
+    println(a)
+}
+```
+默认 lowering **exit 0、stdout `[1]`**（形状本身合法）；`--lowering ssa` **exit 1**。
+
+**现在报什么（原文）**
+```
+camel: internal error: Runtime graph 'main' breaks the branch-arm invariant: OPER 6
+(:struct/append_arr) runs between BRCH 4 and its JOIN 3 and belongs to two arms, 0 and 1:
+it would run only when arm 0 is taken, and arm 1 reads it (see docs/technical/... 4.1).
+This is a defect of the compiler, not an error of the program: a shape a program can write
+reached a build with no answer for it.
+```
+报点 `src/kernel/runtime/branch_arms.cpp:378-390`，`fail()` 在 `:92-99` 抛 `std::runtime_error` ⇒ **是内部错误、不是诊断** ⇒ **与第一层同族，可以用同一种"具名拒绝"挡住**。
+
+**形状（读出来的）**：同一 `var` 的 SSA 值链**跨臂**——臂 0 写出的值成了臂 1 读到的那一版。四组对照（均 `--lowering ssa`）：两臂各写**不同** var ⇒ exit 0；臂 0 append、臂 1 写 `[]`（不读旧值）⇒ exit 0；臂 1 写 `a = a`（读+写在**同一**臂）⇒ exit 0；**两臂都"读旧值再写回"同一 var ⇒ exit 1**。
+
+**能否先在"拒绝"一层收口：能**（方案，未写码）
+- 条件：SSA 模式下，某声明在臂 j 的**进入值来自臂 i（i≠j）的写**——即该值的 region 归属不等于当前臂。判据不需要新语义，运行时不变式用的就是 region 归属。
+- 位置：`ssa_env.cpp#branchCarry` 的每臂进入值记录处（`internal/work/ssa/history.md:253-255` 一带），或 `builder_control.cpp` 每臂 region result 收口处（`branchArmTuple` / `setRegionResult`）。
+- 诊断：沿用既有 `SemanticDiag::LoweringNotImplemented` + 新类名（建议 `ArmCrossingValue` = "an arm that reads what another arm wrote"），位置指 `if`，**不新开诊断码**。
+
+**真实范围：不是 append 特有**。同一机制还见过：`:struct/append_arr`（本轮）、`FUNC … (calls 'bump')`（**本轮实测**：两臂各调 `bump(v)` 写同一 var ⇒ 同一条不变式）、`:op/copy`（`2026-11-28-progen-findings/seed71-branch-arm.md`）、`:op/access`（同上）、`:op/set_index`（`internal/backlog.md`，来源是 `opt::inline` 把合法图改坏）、`FILL`（`history.md` 元组值两臂都写，已按"每臂各建自己的构造"处理）。⇒ **报哪个算子是偶然，缺陷是"节点跨臂共享 / 值链跨臂"**；`progen-findings/README.md` 已写过这句判词。
+
+**与已记的关系**：① `internal/reports/2026-11-28-progen-findings/`（最贴近，且已写"报哪个算子偶然"）；② `internal/backlog.md` 那条 `opt::inline` 造同形状；③ `history.md` 元组携带同一不变式、已处理。**本轮新增的只有一点**：`--lowering ssa` **不经任何遍**、5 行程序就能造出它，而默认 lowering 合法 ⇒ 归到 **SSA 建图这一侧**。
+
+**修好后 `ssa_lowering` 的计数会不会变**：**不变，仍是 23/23**——现在是内部错误、没有任何计划断言它；改成具名拒绝后现有条目不动。若同轮补"拒绝"正向用例与一条合法反例，那是**新增条目**，不是把现有格子改红改绿。
