@@ -1,0 +1,41 @@
+/**
+ * `gelu` through both legs and a central difference, on a 2 x 3 array (not square) with a seed that
+ * is not uniform: the loss squares what `gelu` produced, so the cotangent each position gets is its
+ * own value doubled, and a slope applied at the wrong position is a different number.
+ *
+ * The linear half of `gelu` is the tangent times the slope, written `mul_stated` with the extents of
+ * the operand beside it, so the transposed half can say how the product's cotangent is reduced to
+ * the operand's shape without reading the tangent (which states none). The engine's `grad`, the
+ * library's `vjp` and the central difference along a direction with a different weight at every
+ * position are compared.
+ */
+import { grad } from autodiff
+import { abs, gelu, sum } from tensor
+import { vjp } from vjp
+
+with <x: float[2, 3]>
+func engine_loss() => float {
+    let g = gelu(x)
+    return sum(g * g)
+}
+func plain_loss(x: float[2, 3]) => float {
+    let g = gelu(x)
+    return sum(g * g)
+}
+
+func near(a: float, b: float, tol: float) => bool {
+    let d = a - b
+    return d * d < tol * tol
+}
+
+func main() sync {
+    let x = [[0.5, -1.25, 2.0], [-0.75, 1.5, 0.25]] as float[2, 3]
+    let dir = [[1.0, -2.0, 0.5], [3.0, 0.25, -1.5]] as float[2, 3]
+    let library = vjp(plain_loss)(x).1(1.0).0
+    let engine = grad(engine_loss)<x>()
+    let h = 0.000001
+    let fd = (plain_loss(x + dir * h) - plain_loss(x - dir * h)) / (2.0 * h)
+    let along = sum(library * dir)
+    println(`gelu library={}`->format<library>)
+    println(`gelu all_same={}`->format<near(sum(abs(library - engine)), 0.0, 0.000001) && near(along, fd, 0.00001)>)
+}

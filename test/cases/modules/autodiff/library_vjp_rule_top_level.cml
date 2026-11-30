@@ -1,0 +1,23 @@
+/**
+ * A function that declares `#vjp(rule)`, asked for as the function to differentiate: its derivative
+ * is the rule's here as at a call. The rule is deliberately not the derivative of the body (`3 * dy`
+ * against `2 * x * dy` for `x * x`), so the number says which one was read: the pullback at 1.0 is
+ * 3.0, and the body's would be 4.0. The value is the body's own, 4.0.
+ */
+
+import { vjp as library_vjp } from vjp
+import { vjp } from prelude
+
+func square_rule(x: float, dy: float) => float {
+    return 3.0 * dy
+}
+
+#vjp(square_rule)
+func square(x: float) => float {
+    return x * x
+}
+
+func main() sync {
+    let (value, pullback) = library_vjp(square)(2.0)
+    `value={} pullback={}`->format<value, pullback(1.0).0>->println
+}

@@ -154,6 +154,21 @@ template <typename T> constexpr slot_t toSlot(const T &value) noexcept {
     }
 }
 
+// A slot_t that came from a wider value keeps its sign in the high half (0xfffffffffffffffd), while
+// an i32 that `i32` arithmetic produced is written low-bytes-only by toSlot (0x00000000fffffffd):
+// one -3 with two encodings. The specialization key hashes the whole word, so it counts them as two
+// keys, and any reader that compares the whole slot word reads an encoding instead of a number.
+// Narrowing at the write keeps one value one encoding; every other type keeps its bytes, because a
+// type that fills its slot (i64, f64) already has as many bits as the word holds.
+inline slot_t narrowSlotByType(camel::core::type::TypeCode code, slot_t raw) noexcept {
+    switch (code) {
+    case camel::core::type::TypeCode::Int32:
+        return toSlot<int32_t>(static_cast<int32_t>(static_cast<uint32_t>(raw)));
+    default:
+        return raw;
+    }
+}
+
 template <typename T> constexpr T fromSlot(slot_t slot_value) noexcept {
     static_assert(sizeof(T) <= sizeof(slot_t), "T too large for slot");
     static_assert(std::is_trivially_copyable_v<T>, "T must be trivially_copyable");

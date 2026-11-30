@@ -85,12 +85,22 @@ inline void copyOperandsToBuffer(slot_t *dst, Frame *frame, const Bytecode &bc, 
     }
 }
 
-inline void
-writeDirectCallArgsToFrame(Frame *frame, data_arr_t dstSlots, const slot_t *args, size_t argsCnt) {
+inline void writeDirectCallArgsToFrame(
+    Frame *frame, data_arr_t dstSlots, data_arr_t argTypes, const slot_t *args, size_t argsCnt) {
     GUARD(frame != nullptr, "JIT trampoline target frame is null.");
     GUARD(argsCnt == dstSlots.size(), "JIT encoded direct-call layout is arity-mismatched.");
+    GUARD(
+        argTypes.size() == dstSlots.size(),
+        "JIT encoded direct-call layout has no declared type for every destination slot.");
     for (size_t argIndex = 0; argIndex < argsCnt; ++argIndex) {
-        frame->set(dstSlots[argIndex], args[argIndex]);
+        // The slot's declaration decides how the argument is written (rtdata/base.h,
+        // narrowSlotByType): a word the caller happened to hold is not the slot's value until it
+        // is the encoding the declaration names.
+        frame->set(
+            dstSlots[argIndex],
+            narrowSlotByType(
+                static_cast<camel::core::type::TypeCode>(argTypes[argIndex]),
+                args[argIndex]));
     }
 }
 
@@ -231,7 +241,12 @@ slot_t trampolineFunc(slot_t *callerSlots, void *ctx, size_t pc) {
         Frame *newFrame    = vm->acquireFrameForCall(runtimeTarget);
         TailArgStorage args(argsCnt);
         copyOperandsToBuffer(args.data(), callerFrame, bc, argsCnt);
-        writeDirectCallArgsToFrame(newFrame, dstSlots, args.data(), argsCnt);
+        writeDirectCallArgsToFrame(
+            newFrame,
+            dstSlots,
+            bc.directCallArgTypes(),
+            args.data(),
+            argsCnt);
 
         EXEC_WHEN_DEBUG({
             std::ostringstream os;
@@ -259,7 +274,7 @@ slot_t trampolineFunc(slot_t *callerSlots, void *ctx, size_t pc) {
     Frame *newFrame    = vm->acquireFrameForCall(runtimeTarget);
     TailArgStorage args(argsCnt);
     copyOperandsToBuffer(args.data(), callerFrame, bc, argsCnt);
-    writeDirectCallArgsToFrame(newFrame, dstSlots, args.data(), argsCnt);
+    writeDirectCallArgsToFrame(newFrame, dstSlots, bc.directCallArgTypes(), args.data(), argsCnt);
     (void)count;
     EXEC_WHEN_DEBUG(CAMEL_LOG_DEBUG_S(
         "JIT.Trampoline",
@@ -294,7 +309,12 @@ slot_t trampolineTail(slot_t *callerSlots, void *ctx, size_t pc) {
         copyOperandsToBuffer(args.data(), callerFrame, bc, argsCnt);
         vm->releaseFrameForTail(callerFrame);
         Frame *newFrame = vm->acquireFrameForTail(runtimeTarget);
-        writeDirectCallArgsToFrame(newFrame, dstSlots, args.data(), argsCnt);
+        writeDirectCallArgsToFrame(
+            newFrame,
+            dstSlots,
+            bc.directCallArgTypes(),
+            args.data(),
+            argsCnt);
         JitEntryFn fn = reinterpret_cast<JitEntryFn>(getFuncExtraFn(&bc));
         EXEC_WHEN_DEBUG(CAMEL_LOG_DEBUG_S(
             "JIT.Trampoline",
@@ -319,7 +339,7 @@ slot_t trampolineTail(slot_t *callerSlots, void *ctx, size_t pc) {
     copyOperandsToBuffer(args.data(), callerFrame, bc, argsCnt);
     vm->releaseFrameForTail(callerFrame);
     Frame *newFrame = vm->acquireFrameForTail(runtimeTarget);
-    writeDirectCallArgsToFrame(newFrame, dstSlots, args.data(), argsCnt);
+    writeDirectCallArgsToFrame(newFrame, dstSlots, bc.directCallArgTypes(), args.data(), argsCnt);
     (void)count;
     return vm->call(targetPc, newFrame);
 }
@@ -340,7 +360,12 @@ slot_t *prepareDirectJitCall(slot_t *callerSlots, void *ctx, const Bytecode *bc)
     Frame *newFrame    = vm->acquireFrameForCall(runtimeTarget);
     TailArgStorage args(argsCnt);
     copyOperandsToBuffer(args.data(), callerFrame, *bc, argsCnt);
-    writeDirectCallArgsToFrame(newFrame, bc->directCallDstSlots(), args.data(), argsCnt);
+    writeDirectCallArgsToFrame(
+        newFrame,
+        bc->directCallDstSlots(),
+        bc->directCallArgTypes(),
+        args.data(),
+        argsCnt);
     newFrame->slotBase()[0] = reinterpret_cast<slot_t>(newFrame);
     return newFrame->slotBase();
 }
@@ -363,7 +388,12 @@ slot_t *prepareDirectJitTailCall(slot_t *callerSlots, void *ctx, const Bytecode 
 
     vm->releaseFrameForTail(callerFrame);
     Frame *newFrame = vm->acquireFrameForTail(runtimeTarget);
-    writeDirectCallArgsToFrame(newFrame, bc->directCallDstSlots(), args.data(), argsCnt);
+    writeDirectCallArgsToFrame(
+        newFrame,
+        bc->directCallDstSlots(),
+        bc->directCallArgTypes(),
+        args.data(),
+        argsCnt);
     newFrame->slotBase()[0] = reinterpret_cast<slot_t>(newFrame);
     return newFrame->slotBase();
 }
@@ -399,7 +429,12 @@ slot_t directSelfFuncInvoke(slot_t *callerSlots, void *ctx, const Bytecode *bc) 
     Frame *newFrame    = vm->acquireFrameForCall(runtimeGraph);
     TailArgStorage args(argsCnt);
     copyOperandsToBuffer(args.data(), callerFrame, *bc, argsCnt);
-    writeDirectCallArgsToFrame(newFrame, bc->directCallDstSlots(), args.data(), argsCnt);
+    writeDirectCallArgsToFrame(
+        newFrame,
+        bc->directCallDstSlots(),
+        bc->directCallArgTypes(),
+        args.data(),
+        argsCnt);
     slot_t *slots = newFrame->slotBase();
     slots[0]      = reinterpret_cast<slot_t>(newFrame);
     slot_t result;

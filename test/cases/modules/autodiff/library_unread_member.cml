@@ -1,0 +1,30 @@
+/**
+ * A model with a member the loss never reads, whose length the type does not state, as the weight a
+ * gradient is asked of, under the library against the engine. The gradient is the model's own type, so
+ * the unread member's place holds the zero of that member's own shape: the shape is the member of the
+ * model's own forward value (the value the cut carried for it), at the top and one model down.
+ */
+import { grad as engine_grad } from autodiff
+import { grad } from vjp
+import { sum } from tensor
+
+type Pair = { a: f32[...], b: f32[...] }
+type Nest = { inner: Pair, c: f32[...] }
+
+with <m: Pair>
+func reads_a(x: f32[...]) => float {
+    return float(sum(x * m.a))
+}
+
+with <m: Nest>
+func reads_one(x: f32[...]) => float {
+    return float(sum(x * m.inner.a)) + float(sum(x * m.c))
+}
+
+func main() sync {
+    let p = { a: [1.0, 2.0] as f32[], b: [5.0, 6.0, 7.0] as f32[] }
+    let n = { inner: { a: [1.0, 2.0] as f32[], b: [5.0, 6.0, 7.0] as f32[] }, c: [0.5, 0.25] as f32[] }
+    let x = [3.0, 4.0] as f32[]
+    println(`unread_member top engine={} library={}`->format<engine_grad(reads_a)<p>(x), grad(reads_a)<p>(x)>)
+    println(`unread_member nested engine={} library={}`->format<engine_grad(reads_one)<n>(x), grad(reads_one)<n>(x)>)
+}

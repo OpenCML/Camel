@@ -1,0 +1,29 @@
+/**
+ * The program of `refuse_gradient_element_type_rule.cml` under the library's `grad`: a gather whose
+ * `#vjp` rule answers a gradient of the other float width. An `f32` zero read as the `float`
+ * parameter's gradient is exactly 0.0, which is a number a discrete input may legitimately have, so
+ * a library that called the rule would print `grad=0.0` for the derivative `[0, 1, 0]`. The library
+ * refuses the call by name, at the call, naming both types, as the engine does.
+ */
+
+import { grad } from vjp
+import { vjp } from prelude
+
+func pick_rule(xs: float[], i: int, dy: float) => f32 {
+    return f32(0.0)
+}
+
+#vjp(pick_rule)
+func pick(xs: float[], i: int) => float {
+    return xs[i]
+}
+
+with <xs: float[]>
+func loss() => float {
+    return pick(xs, 1)
+}
+
+func main() sync {
+    let g = grad(loss)<[1.0, 2.0, 3.0]>()
+    'library_vjp_rule_wrong_gradient_type grad={}'->format<g>->println
+}

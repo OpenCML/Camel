@@ -1,0 +1,19 @@
+class,shape,injection,found_by,found,evidence
+1 illegal graph,order,test::commit_order,commit check,yes,commit_refusal plan entry PASS (16/16)
+1 illegal graph,effect,test::commit_effect,commit check,yes,commit_refusal plan entry PASS (16/16)
+1 illegal graph,cycle,test::commit_cycle,commit check,yes,commit_refusal plan entry PASS (16/16)
+1 illegal graph,exit_region,test::commit_exit_region,commit check,yes,commit_refusal plan entry PASS (16/16)
+1 illegal graph,ancestor_region,test::commit_ancestor_region,commit check,yes,commit_refusal plan entry PASS (16/16)
+1 illegal graph,sibling_arm,test::commit_sibling_arm,commit check,yes,commit_refusal plan entry PASS (16/16)
+1 illegal graph,loop_body_read,test::commit_loop_body_read,commit check,yes,commit_refusal plan entry PASS (16/16)
+1 illegal graph,port_type,test::commit_port_type,commit check,yes,commit_refusal plan entry PASS (16/16)
+1 illegal graph,made_graph_order,test::commit_made_graph_order,commit check,yes,commit_refusal plan entry PASS (16/16)
+1 illegal graph,made_graph_port_type,test::commit_made_graph_port_type,commit check,yes,commit_refusal plan entry PASS (16/16)
+1 illegal graph,value_retype_twice,test::commit_value_retype_twice,commit check,yes,commit_refusal plan entry PASS (16/16)
+1 illegal graph,dangling_input,test::commit_dangling_input,commit check,yes,commit_refusal plan entry PASS (16/16)
+1 illegal graph,inline_region_root_unordered,test::commit_inline_region_root_unordered,commit check,yes,commit_refusal plan entry PASS (16/16)
+"2 legal graph, changed meaning",a<b becomes a>b (comparison flipped),self-injected rule,prefix differential (only),not caught by commit check,"C-semantic-faults2.cml prints true 10 false 8; no diagnostic, exit 0"
+"2 legal graph, changed meaning",a*2 becomes a+3 (wrong constant fold),self-injected rule,prefix differential (only),not caught by commit check,"C-semantic-faults2.cml prints true 10 false 8; no diagnostic, exit 0"
+"2 legal graph, changed meaning",write to stdout with no order edge,-,-,not run,缺项：未在尖端构造
+"2 legal graph, changed meaning",effect beyond the declared type,-,-,not run,缺项：未在尖端构造
+"2 legal graph, changed meaning",value read out of its region,-,-,not run,缺项：未在尖端构造

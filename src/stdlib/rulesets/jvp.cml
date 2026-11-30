@@ -34,8 +34,8 @@ import { erfc as math_erfc, erf as math_erf, exp as math_exp, log as math_log, m
 // modules on the same side of it. What a ruleset needs of the library is the operator's own name:
 // a law's left side spells the operator (`nn/signatures/nn.cml`), and a family cannot read
 // another module's private function.
-import { avg_pool2d, conv2d, embedding, max_pool2d, max_pool2d_grad } from nn
-import { abs, add_stated, concat, concat_stated, div_stated, erf, erfc, exp, full, gelu, layer_norm, layer_norm_grad, linear, log, log_softmax, matmul, matmul_stated, max, max_axis_stated, maximum, mean, mean_axis_stated, mean_stated, min, min_axis_stated, minimum, mul_stated, one_hot, ones_like, permute, pick_at, relu, reshape, reshape_stated, rsqrt, shape, sigmoid, softmax, sqrt, subtract_stated, sum, sum_axis_stated, sum_stated, sum_to, take, take_stated, tanh, transpose, where, zeros_like } from tensor
+import { avg_pool2d, avg_pool2d_stated, batch_norm_train, conv2d, embedding, max_pool2d, max_pool2d_grad, softmax_cross_entropy, softmax_cross_entropy_grad } from nn
+import { abs, add_stated, concat, concat_stated, div_stated, erf, erfc, exp, full, gelu, layer_norm, linear, log, log_softmax, matmul, matmul_stated, max, max_axis_stated, maximum, mean, mean_axis_stated, mean_stated, min, min_axis_stated, minimum, mul_stated, numel, one_hot, ones_like, permute, pick_at, relu, reshape, reshape_stated, rsqrt, shape, sigmoid, softmax, sqrt, subtract_stated, sum, sum_axis_stated, sum_stated, sum_to, sum_to_stated, take, take_stated, tanh, transpose, where, zeros_like } from tensor
 import { is_array, is_float, is_integer, is_same, is_string, Tangent } from types
 import { shape as array_shape } from array
 
@@ -57,7 +57,7 @@ export func lift::<T>(x: T) => Lift<T> {
 // member, in the member's own place, and a zero of that has the same shape; a literal cannot head a
 // computed type (`Tangent<T> { ... }` does not parse), so the aggregate arm waits for the transform
 // that lifts one, and a type the arms below do not cover is refused where the types meet.
-func zero_tangent::<T>(x: T) => Tangent<T> {
+export func zero_tangent::<T>(x: T) => Tangent<T> {
     return match type T {
         case float => 0.0
         case f32 => f32(0.0)
@@ -70,6 +70,7 @@ func zero_tangent::<T>(x: T) => Tangent<T> {
         case f32[?] => f32(zeros_like(x))
         case f64[?] => float(zeros_like(x))
         case int => 0
+        case i32 => i32(0)
         case bool => false
         case _ => ()
     }
@@ -181,6 +182,14 @@ export rule jvp_neg::<T>(x: T) when is_float::<T>() { -x => func (dx: T) {
 /// result is the zero of its own type.
 export rule jvp_stop_gradient::<T>(x: T) when is_float::<T>() { stop_gradient(x) => func (dx: T) {
     T(0.0)
+} }
+
+/// `d(stop_gradient(xs)) = 0` on an array: the zero of an array has the array's extents, so the tangent
+/// is the tangent scaled by an array of zeros of the operand's shape, stated beside it for the reverse
+/// half (`mul_stated`, the spelling of the array product). The zeros are a value of the primal, and the
+/// reverse of the product hands the tangent a cotangent of zero.
+export rule jvp_stop_gradient_tensor::<T>(x: T[...]) when is_float::<T>() { stop_gradient(x) => func (dx: T[...]) {
+    mul_stated(dx, zeros_like(x), shape(x), shape(x))
 } }
 
 // ---- the forward rule of `matmul` ----
@@ -297,8 +306,8 @@ export rule jvp_matmul::<T>(a: T[...], b: T[...]) when is_float::<T>() { matmul(
 // `withAfterNorm`, and `lib/transforms/vmap.cpp` states the same protocol where it builds a
 // call). That is why `jvp_mean_axis` declares all three of the axis mean's parameters even though only
 // the first is an operand: `axis` and `keepdims` arrive as the node's context ports, and the walk
-// hands them over after the tensor. They carry no tangent of their own (`Tangent<int>` and
-// `Tangent<int[]>` are `()`), so none of them enters a right side as a lifted value: the right side
+// hands them over after the tensor. They have no tangent space of their own (their gradient is
+// the zero of their own type: `Tangent<int>` is `int`), so none of them enters a right side as a lifted value: the right side
 // takes the cotangents of the parameters that have a tangent space, in that same order.
 //
 // `sum`, the axis mean and `take` are the three whose adjoint needs the **extents** the operation
@@ -499,6 +508,23 @@ export rule jvp_concat::<T>(a: T[...], b: T[...], axis: int) when is_float::<T>(
     concat_stated(da, db, axis, shape(a), shape(b))
 } }
 
+/// `concat_arr(a, b)`: what `:struct/concat_arr` means (the join of two arrays, written `concat(a, b)`), and
+/// the left side the rule below is filed under. It is declared under the operator's own name and not as
+/// `concat`: the `concat` this module imports is the tensor join, which takes its axis as a third port, and
+/// a second `concat` here would hide it from `jvp_concat`. A family cannot read the prelude's declaration.
+/// @example concat_arr([1.0, 2.0], [3.0])    // [1.0, 2.0, 3.0]
+#op(':struct/concat_arr')
+func concat_arr::<T>(xs: T[], ys: T[]) => T[] panic
+
+/// `d(concat(a, b)) = concat(da, db)` on two arrays: the join of two arrays (`:struct/concat_arr`) is the
+/// tensor join along the only axis they have, so the tangent is the stated join of the tangents with the
+/// lengths the two parts had, which the reverse half needs to cut the cotangent back into two. The key is
+/// its own (`concat_arr` at two operands, `kRuleKeyExceptions`), because `concat<axis>(a, b)` above is the
+/// tensor join and writes the same two operands.
+export rule jvp_concat_arr::<T>(a: T[], b: T[]) when is_float::<T>() { concat_arr(a, b) => func (da: T[], db: T[]) {
+    concat_stated(da, db, 0, shape(a), shape(b))
+} }
+
 /// `d(concat_stated(a, b, axis, ea, eb)) = concat_stated(da, db, axis, ea, eb)`: the stated join is linear in
 /// both parts and the words it states are the call's.
 export rule jvp_concat_stated::<T>(a: T[...], b: T[...], axis: int, ea: int[], eb: int[]) when is_float::<T>() { concat_stated(a, b, axis, ea, eb) => func (da: T[...], db: T[...]) {
@@ -528,10 +554,22 @@ export rule jvp_take::<T>(t: T[...], indices: int[]) { take(t, indices) => func 
 // tangent, with the extents handed over unchanged.
 //
 // The engine's table answers it too (`lib/tensor/ops/gradient_ops.cpp#sumToVjp`), so the key is one
-// both halves must have; the reverse half is `rulesets/transpose.cml#sum_to_t`, and its answer is
-// the operator this one's forward rule runs backwards.
+// both halves must have; the reverse half is `rulesets/transpose.cml#sum_to_stated_t`, and its
+// answer is the spread this one's forward rule runs backwards.
+//
+// The tangent's reduction is `sum_to_stated`: it states the extents of `t` beside the target, because
+// the spread back has to know how long the axes it added up were and a tangent states no extents.
+
+/// `d(sum_to(t, at)) = sum_to_stated(dt, at, shape(t))`: the reduction of the tangent, with the extents
+/// of `t` stated for the law that transposes it.
 export rule jvp_sum_to::<T>(t: T[...], at: int[]) when is_float::<T>() { sum_to(t, at) => func (dt: T[...]) {
-    sum_to(dt, at)
+    sum_to_stated(dt, at, shape(t))
+} }
+
+/// `d(sum_to_stated(t, at, extents)) = sum_to_stated(dt, at, extents)`: the stated reduction is linear in
+/// `t`, and the words it states are the call's.
+export rule jvp_sum_to_stated::<T>(t: T[...], at: int[], extents: int[]) when is_float::<T>() { sum_to_stated(t, at, extents) => func (dt: T[...]) {
+    sum_to_stated(dt, at, extents)
 } }
 
 // ---- the forward rule of the array subtraction ----
@@ -675,6 +713,24 @@ export func lane_extents::<T>(x: T[...], axis: int) => int[]
     return shape(sum<axis, true>(x))
 }
 
+/// `d(softmax(x))`: the softmax with its axis left to the declaration's default, the last axis (`-1`).
+/// The call has one port and the law above names two, so the axis is written here as the value the
+/// operator applies where the kernel runs, the way the axis reductions written with the axis alone
+/// are (`jvp_sum_axis_flag_omitted`): `softmax(x)` and `softmax<-1>(x)` have the one tangent.
+export rule jvp_softmax_axis_omitted::<T>(x: T[...]) when is_float::<T>() { softmax(x) => func (dx: T[...]) {
+    mul_stated(
+        softmax_of(x, -1),
+        subtract_stated(
+            dx,
+            sum_axis_stated(mul_stated(softmax_of(x, -1), dx, shape(x), shape(x)), -1, true, shape(x)),
+            shape(x),
+            lane_extents(x, -1)
+        ),
+        shape(x),
+        shape(x)
+    )
+} }
+
 /// `d(log_softmax<axis>(x)) = dx - sum<axis, true>(exp(y) * dx)` with `y = log_softmax<axis>(x)`:
 /// the jacobian is `I - 1 pᵀ` with `p = softmax(x)`, so `dy_i = dx_i - sum over j of p_j * dx_j` --
 /// the sum runs over the **product** `p * dx`, and `p` multiplies the tangent inside it.
@@ -716,22 +772,19 @@ export func softmax_probabilities::<T>(x: T[...], axis: int) => T[...]
 // law written over `mean<axis>` would answer one rank and call that the operator, which is the
 // defect `jvp_reshape` records one section up.
 //
-// So the tangent is written as the normalization's own derivative, which the library already holds
-// once: `layer_norm_grad`, the operator the reverse half's rule emits. Two facts make that legal
-// and they are the whole of this law:
+// So the tangent is written as the normalization's own derivative, over the lane read as a row of a
+// matrix (`layer_norm_tangent` below): the input is reshaped to `rows` lanes of `numel(gamma)`
+// elements, where the reductions take one axis, and
 //
 //   * `y = gamma * xhat + beta` with `xhat = (x - mean) * inv`, so, per element,
-//     `d(y) = gamma * (J dx) + dgamma * xhat + dbeta`, and the last two terms are the element-wise
-//     products written in `layer_norm_tangent` below;
-//   * `J = inv * (I - e eT / n - xhat xhatT / n)` is **symmetric** -- every term of it is -- and
-//     `layer_norm_grad(x, g, dy, 0)` answers `J (g * dy)`. With `g` replaced by ones it therefore
-//     answers `J dx` exactly, which is the forward half, from the same kernel the reverse half
-//     reads. `dgamma` and `dbeta` need nothing of that kind: they multiply `xhat` and `1`.
+//     `d(y) = gamma * (J dx) + dgamma * xhat + dbeta`;
+//   * `J dx = inv * (dx - mean(dx) - xhat * mean(dx * xhat))` per lane, the product of the symmetric
+//     jacobian `J = inv * (I - e eT / n - xhat xhatT / n)` with `dx`.
 //
-// `xhat` is the forward call with a neutral gain rather than the call's own `gamma` and `beta`,
-// because the call's output is not bound on a rule's right side (`softmax_of` recomputes its
-// `y` for the same reason) and `gamma` and `beta` are what it must *not* carry: this factor is
-// the normalized value alone.
+// Every operator on the tangent is a stated operator with a transposed law, so the linear half
+// transposes without a law for `layer_norm_grad`: that operator is a call with the tangent among its
+// float operands, and a law for it would owe the cotangents of the other two, the second derivative
+// of the normalization. The engine's reverse rule calls it (`layerNormVjp`) because it is first order.
 //
 // `eps` is the operator's fourth parameter and this law does not write it. The law names the three
 // ports `layer_norm(x, gamma, beta)` carries, both of its calls inherit the declaration's own
@@ -749,50 +802,68 @@ export func softmax_probabilities::<T>(x: T[...], axis: int) => T[...]
 // `scripts/vjp-parity.mjs` requires when it reads the two derivative tables against each other
 // ("`the rulesets file 'layer_norm' at 3 and 4 operand(s)`"), so a second law for the eps
 // spelling would be a second writing of this key and not a second reading of it.
-//
-// What this does not make work is `grad` of a function that holds a `layer_norm`: the linear half
-// of this law holds `layer_norm_grad` with five operands and no transpose of its own, so the
-// reverse walk stops there and names it. That is the `split` wall, and it is not this law's.
 
-/// The three terms of `d(layer_norm)`, from the normalized value `xhat` and the input's tangent
-/// already through the normalization's jacobian (`jx = J dx`).
-/// @example layer_norm_tangent([1.0, 2.0] as float[], [0.0, 0.0] as float[], [0.0, 0.0] as float[], [0.0, 0.0] as float[], [1.0, 1.0] as float[])    // [1.0, 2.0]
+/// The three terms of `d(layer_norm)`: `gamma * (J dx) + dgamma * xhat + dbeta`.
+///
+///
+/// `jx` is computed here from `dx` and not handed in: a tangent a call is handed is one of the rule's own
+/// parameters, and the call is transposed at the arguments the rule marked as tangents, so an
+/// intermediate tangent passed as an argument would be a value the transposed call does not carry.
+///
+/// The jacobian is written out over the lane, with every product and difference the stated operator:
+/// the input is read as `rows` lanes of `numel(gamma)` elements, `xhat` is each lane normalized,
+/// and `J dx = inv * (dx - mean(dx) - xhat * mean(dx * xhat))` per lane -- the arithmetic
+/// `layer_norm_grad` runs with `gamma` replaced by ones. It is not that operator because the operator
+/// is a call with the tangent among its float operands, and a law for it would owe the cotangents of
+/// the other two (the second derivative of the normalization). `sg` is the extents of `gamma` (and of
+/// `dgamma` and `dbeta`), `sx` those of the input; the tangent arguments state no extents, and the
+/// law that transposes each operator reduces its cotangent to the shape its operand had.
+/// @example layer_norm_tangent([1.0, 2.0] as float[2], [1.0, 1.0] as float[2], [1.0, 0.0] as float[2], [0.0, 0.0] as float[2], [0.0, 0.0] as float[2], [2], [2])    // [0.0, 0.0]
 export func layer_norm_tangent::<T>(
+    x: T[...],
     gamma: T[...],
+    dx: T[...],
     dgamma: T[...],
     dbeta: T[...],
-    xhat: T[...],
-    jx: T[...]
+    sg: int[],
+    sx: int[]
 ) => T[...]
     when is_float::<T>() {
-    return gamma * jx + dgamma * xhat + dbeta
-}
-
-/// A tensor of `t`'s shape and element type filled with `v`: the neutral gain is this at `1.0` and
-/// the zero bias this at `0.0`. `zeros_like` carries the shape *and* the element type, so both
-/// operands of the neutral `layer_norm` below are built the same way and cannot answer different
-/// shapes; `full(shape(t), v)` would answer `float` and refuse a 32-bit lane.
-///
-/// The inline spelling this replaces, `layer_norm(x, ones_like(gamma), zeros_like(beta))`, answered
-/// `Array shape mismatch in 'layer_norm': layer_norm: gamma and beta must share the normalized
-/// trailing shape` at run time, on nvm and fvm, for a function whose three parameters are all
-/// `float[...]` -- the shape the showcase's own `block` has. The same `ones_like`/`zeros_like` pair
-/// on the same two arrays is right outside a lift, and the same law is exact for parameters whose
-/// extents are declared, so the reading to keep is: which of the two spellings the lift answers
-/// correctly is what the case in `test/cases/compile/transforms/layer_norm_jvp.cml` holds, and the
-/// isolation of that difference is written up in the lane's report rather than guessed at here.
-/// @example layer_norm_neutral([1.0, 2.0] as float[], 1.0)    // [1.0, 1.0]
-export func layer_norm_neutral::<T>(t: T[...], v: float) => T[...] when is_float::<T>() {
-    return zeros_like(t) + v
+    let lane = numel(gamma)
+    let rows = numel(x) / lane
+    let ext = [rows, lane]
+    let col = [rows, 1]
+    let xs = reshape<ext>(x)
+    let centred = xs - mean<1, true>(xs)
+    let inv = rsqrt(mean<1, true>(centred * centred) + T(0.00001))
+    let xh = centred * inv
+    let d = reshape_stated(dx, ext, sx)
+    let spread = subtract_stated(
+        subtract_stated(d, mean_axis_stated(d, 1, true, ext), ext, col),
+        mul_stated(xh, mean_axis_stated(mul_stated(d, xh, ext, ext), 1, true, ext), ext, col),
+        ext,
+        ext)
+    let jx = reshape_stated(mul_stated(inv, spread, col, ext), sx, ext)
+    return add_stated(
+        add_stated(
+            mul_stated(gamma, jx, sg, sx),
+            mul_stated(dgamma, reshape<sx>(xh), sg, sx),
+            sx,
+            sx),
+        dbeta,
+        sx,
+        sg)
 }
 
 export rule jvp_layer_norm::<T>(x: T[...], gamma: T[...], beta: T[...]) when is_float::<T>() { layer_norm(x, gamma, beta) => func (dx: T[...], dgamma: T[...], dbeta: T[...]) {
     layer_norm_tangent(
+        x,
         gamma,
+        dx,
         dgamma,
         dbeta,
-        layer_norm(x, layer_norm_neutral(gamma, 1.0), layer_norm_neutral(beta, 0.0)),
-        layer_norm_grad(x, layer_norm_neutral(gamma, 1.0), dx, 0)
+        shape(gamma),
+        shape(x)
     )
 } }
 
@@ -1071,29 +1142,37 @@ export rule jvp_divide::<T>(x: T[...], w: T[...]) when is_float::<T>() { divide(
 // together: a binding with no rule answers "no rule", and a rule with no binding is a key no
 // transform asks for.
 
-/// `x[i]`: what `:op/idx_arr` means, and the left side this rule is filed under.
+/// `x[i]`: what `:op/idx_arr` means, and the left side this rule is filed under. The operand is a
+/// tensor of any rank (`T[...]`): a rank-1 array is the case the position is in the first dimension,
+/// and a value of open rank is read at a position in its flat element order (design principles 5.4).
 /// @example index_into([1.0, 2.0, 3.0], 2)    // 3.0
-func index_into::<T>(x: T[], i: int) => T {
+func index_into::<T>(x: T[...], i: int) => T {
     return x[i]
 }
 
 /// `d(xs[i]) = dxs[i]`: the tangent of an element is that element of the array's tangent. The index
-/// carries no tangent of its own -- `Tangent<int>` is `()` -- so it does not enter the right side.
+/// has no tangent space -- its gradient is a zero of its own type -- so it does not enter the right side.
 ///
-/// The linear body also states how long the array is: `len(xs)` is a value of the primal, and it
-/// travels to the read as its `length` (`tensor.pick_at` is `xs[i]` with the length stated). The law
-/// that answers the read's transposition builds its zeros from that length and reads nothing of the
-/// array, which is what a transpose rule is allowed to do: `xs`
-/// is the operand the cotangent comes back through, so on the reverse side it has no value, and
-/// `T[]` carries no length in its type (design principles 5.4).
+/// The linear body also states how many elements the array has: `numel(xs)` is a value of the primal,
+/// and it travels to the read as its `length` (`tensor.pick_at` is `xs[i]` of a rank-1 array with the
+/// length stated). The law that answers the read's transposition builds its zeros from that length and
+/// reads nothing of the array, which is what a transpose rule is allowed to do: `xs` is the operand the
+/// cotangent comes back through, so on the reverse side it has no value, and `T[]` carries no length in
+/// its type (design principles 5.4).
+///
+/// A tensor of rank above one is read at a flat position, so the tangent is first flattened to one
+/// dimension with the extents it came from stated (`reshape_stated`, the identity at rank 1) and the
+/// read is taken there. The reverse of the whole is then the reverse of the pick followed by the reverse
+/// of the reshape: the cotangent of one element lands at its flat position in an array of the operand's
+/// shape.
 ///
 /// The left side stays `index_into` -- `:op/idx_arr` at two operands, the operator's own spelling --
 /// and only the linear half is written with the length. The two sides of one rule do not say the
 /// same thing, which is the point: the primal reads an element, the tangent reads an element of the
 /// tangent *and* carries the fact the reverse reading needs.
 /// @example index_into([0.5, 0.25], 1)    // the tangent of `xs[1]` when `dxs` is `[0.5, 0.25]`
-export rule jvp_idx_arr::<T>(xs: T[], i: int) { index_into(xs, i) => func (dxs: T[]) {
-    pick_at(dxs, i, len(xs))
+export rule jvp_idx_arr::<T>(xs: T[...], i: int) when is_float::<T>() { index_into(xs, i) => func (dxs: T[...]) {
+    pick_at(reshape_stated(dxs, [-1], shape(xs)), i, numel(xs))
 } }
 
 // ---- the forward rule of `:op/idx_arr` at three operands, the read along a named dimension ----
@@ -1181,7 +1260,7 @@ export rule jvp_idx_take::<T>(xs: T[...], positions: int[]) { index_take(xs, pos
 //
 // A slice is linear: it takes a range of positions of the value along one axis and nothing else, so
 // its tangent is the same slice of the tangent, with the same axis, bounds, step and mask. The axis
-// and the bounds carry no tangent of their own (`Tangent<int>` is `()`), so they do not enter the
+// and the bounds have no tangent space (their gradient is a zero of their own type), so they do not enter the
 // right side.
 
 /// `slice(t, axis, start, end, step, written)`: what `:op/slice_sub` means, and the left side this
@@ -1239,6 +1318,21 @@ export rule jvp_slice_five::<T>(t: T[...], axis: int, start: int, end: int, step
     }
 }
 
+/// `slice(t, axis, start, end)`: the node with the step and the mask left out, which is what the call form
+/// `slice(x, 1, t, t + 1)` builds -- four words, and the kernel reads that as step 1 with both bounds
+/// written (mask 3). Filed at four operands under the same name, the four words in the node's order.
+/// @example slice([1.0, 2.0, 3.0, 4.0, 5.0], 0, 1, 3)    // [2.0, 3.0]
+#op(':op/slice_sub')
+func slice::<T>(t: T[...], axis: int, start: int, end: int) => T[...] panic
+
+/// `d(slice(t, axis, start, end)) = slice(dt, ...)`: the same range of the tangent, with the step and the
+/// mask the kernel reads for missing words and the extents of `t` stated beside it.
+export rule jvp_slice_four::<T>(t: T[...], axis: int, start: int, end: int) {
+    slice(t, axis, start, end) => func (dt: T[...]) {
+        slice_stated(dt, axis, start, end, 1, 3, shape(t))
+    }
+}
+
 // ---- the forward rule of `tensor:pick_at`, the read that states its length ----
 //
 // `pick_at(xs, position, length)` is `xs[position]` of a rank-1 array whose length `length` states,
@@ -1260,8 +1354,8 @@ export rule jvp_slice_five::<T>(t: T[...], axis: int, start: int, end: int, step
 //
 // The operands are the registration's, in its order (`lib/tensor/ops/layout_ops.cpp`, the OpDef
 // named `pick_at`: a `Tensor` then two `int`s), and the closure takes **one** tangent and not
-// three: both integers are known values of the call, not differentiated ones -- `Tangent<int>` is
-// `()` -- so there is no second position to answer. The reverse law's closure looks different because it is
+// three: both integers are known values of the call, not differentiated ones -- an `int` has no tangent
+// space, its gradient is a zero of its own type -- so there is no second position to answer. The reverse law's closure looks different because it is
 // handed the other half: `pick_at_t` answers `(ct: T)`, one cotangent of the **result**, where this
 // one answers `(dxs: T[])`, one tangent of the **operand**.
 
@@ -1626,8 +1720,8 @@ export rule jvp_erfc_f(x: f32) { erfc_f(x) => func (dx: f32) {
 //
 //   * a source with a tangent space (the four float types) -- the conversion is linear, so its
 //     derivative is the same conversion applied to the tangent: `d(float(x)) = float(dx)`;
-//   * a source with none (an integer is a step, a string is not a number) -- `Tangent<int>` and
-//     `Tangent<string>` are `()`, so there is no cotangent to carry and the answer is the zero of the
+//   * a source with none (an integer is a step, a string is not a number) -- an `int` has no
+//     tangent space (its gradient is the zero of its type) and `Tangent<string>` is `()`, so there is no cotangent to carry and the answer is the zero of the
 //     **result's** space: `d(float(n)) = 0.0`.
 //
 // **The two are told apart by their parameter types, not by their guards** (a duplicate is two laws of one
@@ -1734,6 +1828,35 @@ export rule jvp_bf16_from_string(x: string) { bf16(x) => func () {
     bf16(0)
 } }
 
+// ---- the forward rules of the conversions of a whole array ----
+//
+// `float(xs)`, `f32(xs)`, `f16(xs)` and `bf16(xs)` on an array convert every element, and they are
+// the same operator as the scalar conversions above under the other operand (`:op/atod`, `:op/atof`,
+// `:op/atof6`, `:op/atobf`, the array form of each destination). The law is the scalar one over the
+// array: the conversion is linear, so the tangent of the converted array is the conversion of the
+// source array's tangent, and the result keeps the source's extents because the conversion changes
+// the element type and nothing else. An array of integers has no tangent space and is not answered.
+
+/// `d(float(xs)) = float(dxs)` where `xs` is an array of floats.
+export rule jvp_float_from_tensor::<S>(xs: S[...]) when is_float::<S>() { float(xs) => func (dxs: S[...]) {
+    float(dxs)
+} }
+
+/// `d(f32(xs)) = f32(dxs)` where `xs` is an array of floats.
+export rule jvp_f32_from_tensor::<S>(xs: S[...]) when is_float::<S>() { f32(xs) => func (dxs: S[...]) {
+    f32(dxs)
+} }
+
+/// `d(f16(xs)) = f16(dxs)` where `xs` is an array of floats.
+export rule jvp_f16_from_tensor::<S>(xs: S[...]) when is_float::<S>() { f16(xs) => func (dxs: S[...]) {
+    f16(dxs)
+} }
+
+/// `d(bf16(xs)) = bf16(dxs)` where `xs` is an array of floats.
+export rule jvp_bf16_from_tensor::<S>(xs: S[...]) when is_float::<S>() { bf16(xs) => func (dxs: S[...]) {
+    bf16(dxs)
+} }
+
 // ---- the forward rules of the second tranche ----
 //
 // Eight operators the engine could already differentiate and neither half of the library could. Each
@@ -1800,10 +1923,11 @@ export rule jvp_erfc::<T>(x: T[...]) when is_float::<T>() { erfc(x) => func (dx:
 /// `kScale = 0.7978845608028654` and `kCubic = 0.044715` are the kernel's literals, the tokens are
 /// in the kernel's order (`geluGradArm`'s f64 arm), and the slope is multiplied into the tangent
 /// once, last -- which is what makes the transposed chain `ct * slope` identical to the engine's
-/// `pg * slope` instead of merely equal. `t` is recomputed where it appears because a rule's right
+/// `pg * slope` instead of merely equal. The product is `mul_stated` with `shape(x)` twice, for the
+/// reason `jvp_relu` above states: the tangent states no extents, so the law that transposes it reads them. `t` is recomputed where it appears because a rule's right
 /// side binds no local; three `tanh` nodes answer one value.
 export rule jvp_gelu::<T>(x: T[...]) when is_float::<T>() { gelu(x) => func (dx: T[...]) {
-    dx * (0.5 * (1.0 + tanh(0.7978845608028654 * (x + 0.044715 * x * x * x))) + 0.5 * x * (1.0 - tanh(0.7978845608028654 * (x + 0.044715 * x * x * x)) * tanh(0.7978845608028654 * (x + 0.044715 * x * x * x))) * 0.7978845608028654 * (1.0 + 3.0 * 0.044715 * x * x))
+    mul_stated(dx, (0.5 * (1.0 + tanh(0.7978845608028654 * (x + 0.044715 * x * x * x))) + 0.5 * x * (1.0 - tanh(0.7978845608028654 * (x + 0.044715 * x * x * x)) * tanh(0.7978845608028654 * (x + 0.044715 * x * x * x))) * 0.7978845608028654 * (1.0 + 3.0 * 0.044715 * x * x)), shape(x), shape(x))
 } }
 
 /// `d(transpose(x)) = transpose(dx)`: the last two axes swapped is its own inverse, so the linear
@@ -1901,6 +2025,28 @@ export rule jvp_linear::<T>(x: T[...], w: T[...]) when is_float::<T>() { linear(
         matmul_stated(x, dw, shape(x), shape(w)),
         shape(linear(x, w)),
         shape(linear(x, w))
+    )
+} }
+
+/// `d(linear(x, w, b)) = x @ dw + dx @ w + db`: the product rule of the two-operand law above plus the
+/// bias, which is added to every row of the product, so its tangent is the bias's tangent broadcast the
+/// way the bias is. A call with the bias has a third port, and a law's parameters are the node's ports
+/// one for one, so it is a law of its own and not the two-operand one with a default.
+///
+/// The bias term is `add_stated` with the product's extents and the bias's own, for the reason the
+/// product's terms are written with the stated operators: a tangent states no extents in its type, and
+/// the sum of a product-shaped array and a rank-1 one has to say which is which.
+export rule jvp_linear_bias::<T>(x: T[...], w: T[...], b: T[...]) when is_float::<T>() { linear(x, w, b) => func (dx: T[...], dw: T[...], db: T[...]) {
+    add_stated(
+        add_stated(
+            matmul_stated(dx, w, shape(x), shape(w)),
+            matmul_stated(x, dw, shape(x), shape(w)),
+            shape(linear(x, w)),
+            shape(linear(x, w))
+        ),
+        db,
+        shape(linear(x, w)),
+        shape(b)
     )
 } }
 
@@ -2190,18 +2336,26 @@ export rule jvp_one_hot(labels: int[], classes: int) {
 // that the library answers the default spelling and refuses the stated one by port count, which is
 // a refusal and not a wrong number.
 
-/// `conv2d<1, 0>(input, kernel, bias)` is linear in each of its three tensors, so its tangent is the
-/// same convolution with one tangent in the place of one operand and a zero in the others:
+/// `conv2d<stride, padding>(x, w, b)` with the window handed over as ordinary values: what the
+/// convolution of the law below is written with. A rule's right side cannot write a `<>` position
+/// itself -- the matched node's own context argument is not a constant of the rule's graph
+/// (`transforms/rule_expand.cpp`) -- so the window is passed to a function that writes the call, the
+/// arrangement `softmax_of` and `reshape_jvp` use for their axis and shape.
+/// @example conv2d_over([[[[1.0, 2.0], [3.0, 4.0]]]] as f32[1, 1, 2, 2], [[[[1.0]]]] as f32[1, 1, 1, 1], [0.0] as f32[1], 1, 0)    // the input scaled by 1
+export func conv2d_over::<T>(x: T[...], w: T[...], b: T[...], stride: int, padding: int) => T[...]
+    when is_float::<T>() {
+    return conv2d<stride, padding>(x, w, b)
+}
+
+/// `conv2d<stride, padding>(input, kernel, bias)` is linear in each of its three tensors, so its tangent is
+/// the same convolution with one tangent in the place of one operand and a zero in the others:
 ///
-///     dy = conv2d<1, 0>(dx, w, 0) + conv2d<1, 0>(x, dw, 0) + conv2d<1, 0>(0, 0, db)
+///     dy = conv2d(dx, w, 0) + conv2d(x, dw, 0) + conv2d(0, 0, db)      (each at the call's window)
 ///
-/// The window is the call's compile-time parameter, and this law is written for the plain window
-/// alone -- a rule's right side **cannot** hand on a window it bound: what it passes in angle
-/// brackets has to be a constant of the rule's own graph, and the matched node's own context argument
-/// is not one (`transforms/rule_expand.cpp`: "the rule's right side passes a context argument it does
-/// not carry"). A convolution called with another window therefore has no forward law, and `jvp`
-/// refuses it by name -- a refusal, not a tangent computed with the wrong geometry. When the transform
-/// can carry a matched node's context argument, these angle brackets become the law's own parameters.
+/// The window is the node's own `<>` pair, named as the rule's two last parameters so that one law
+/// answers every stride and padding (a law written for `<1, 0>` fitted that window alone and the node of
+/// any other was refused by name), and it reaches the right side as two ordinary values for
+/// `conv2d_over`.
 ///
 /// The bias's tangent arrives as the third operand of a neutral convolution and not as a
 /// broadcast, which is how the kernel reads a bias at all (`tensor/kernels/conv.cpp`: one value
@@ -2214,17 +2368,17 @@ export rule jvp_one_hot(labels: int[], classes: int) {
 /// them costs a second call of the convolution over the **primals**, which is a residual of this
 /// law and reads no tangent: the law is correct and computes the forward value twice, and a
 /// `conv2d_stated` is the one change that would remove the four calls below.
-export rule jvp_conv2d::<T>(x: T[...], w: T[...], b: T[...]) when is_float::<T>() {
-    conv2d<1, 0>(x, w, b) => func (dx: T[...], dw: T[...], db: T[...]) {
+export rule jvp_conv2d::<T>(x: T[...], w: T[...], b: T[...], stride: int, padding: int) when is_float::<T>() {
+    conv2d<stride, padding>(x, w, b) => func (dx: T[...], dw: T[...], db: T[...]) {
         add_stated(
             add_stated(
-                conv2d<1, 0>(dx, w, zeros_like(b)),
-                conv2d<1, 0>(x, dw, zeros_like(b)),
-                shape(conv2d<1, 0>(x, w, b)),
-                shape(conv2d<1, 0>(x, w, b))),
-            conv2d<1, 0>(zeros_like(x), zeros_like(w), db),
-            shape(conv2d<1, 0>(x, w, b)),
-            shape(conv2d<1, 0>(x, w, b)))
+                conv2d_over(dx, w, zeros_like(b), stride, padding),
+                conv2d_over(x, dw, zeros_like(b), stride, padding),
+                shape(conv2d_over(x, w, b, stride, padding)),
+                shape(conv2d_over(x, w, b, stride, padding))),
+            conv2d_over(zeros_like(x), zeros_like(w), db, stride, padding),
+            shape(conv2d_over(x, w, b, stride, padding)),
+            shape(conv2d_over(x, w, b, stride, padding)))
     }
 }
 
@@ -2262,25 +2416,53 @@ export rule jvp_conv2d::<T>(x: T[...], w: T[...], b: T[...]) when is_float::<T>(
 export rule jvp_max_pool2d::<T>(x: T[...]) when is_float::<T>() {
     max_pool2d<2, 2, 0>(x) => func (dx: T[...]) {
         mul_stated(
-            avg_pool2d<2, 2, 0>(
+            avg_pool2d_stated<2, 2, 0>(
                 mul_stated(
                     max_pool2d_grad<2, 2, 0>(x, ones_like(max_pool2d<2, 2, 0>(x))),
                     dx,
                     shape(x),
-                    shape(x))),
+                    shape(x)),
+                shape(x)),
             full(shape(max_pool2d<2, 2, 0>(x)), T(2 * 2)),
             shape(max_pool2d<2, 2, 0>(x)),
             shape(max_pool2d<2, 2, 0>(x)))
     }
 }
 
-/// `d(avg_pool2d<2, 2, 0>(x)) = avg_pool2d<2, 2, 0>(dx)`: a mean of a window is a sum
-/// of its elements divided by a count that reads no element, so the tangent is the mean of the
-/// tangents -- and the padding's `+0` terms are `+0` on both sides. The window is the one the
-/// neighbouring `jvp_max_pool2d` writes, for the same reason.
-export rule jvp_avg_pool2d::<T>(x: T[...]) when is_float::<T>() {
-    avg_pool2d<2, 2, 0>(x) => func (dx: T[...]) {
-        avg_pool2d<2, 2, 0>(dx)
+/// `avg_pool2d_stated<kernel, stride, padding>(x, extents)` with the window handed over as ordinary values,
+/// for the reason `avg_pool2d_over` gives.
+export func avg_pool2d_stated_over::<T>(x: T[...], extents: int[], kernel: int, stride: int, padding: int) => T[...]
+    when is_float::<T>() {
+    return avg_pool2d_stated<kernel, stride, padding>(x, extents)
+}
+
+/// `avg_pool2d<kernel, stride, padding>(x)` with the window handed over as ordinary values, for the reason
+/// `conv2d_over` gives: a rule's right side cannot write the `<>` positions itself.
+/// @example avg_pool2d_over([[[[1.0, 2.0], [3.0, 4.0]]]] as f32[1, 1, 2, 2], 2, 2, 0)    // [[[[2.5]]]]
+export func avg_pool2d_over::<T>(x: T[...], kernel: int, stride: int, padding: int) => T[...]
+    when is_float::<T>() {
+    return avg_pool2d<kernel, stride, padding>(x)
+}
+
+/// `d(avg_pool2d<kernel, stride, padding>(x)) = avg_pool2d<kernel, stride, padding>(dx)`: a mean of a
+/// window is a sum of its elements divided by a count that reads no element, so the tangent is the mean of
+/// the tangents -- and the padding's `+0` terms are `+0` on both sides. The window is the node's own
+/// `<>` triple, named as the rule's three last parameters so that one law answers every window.
+///
+/// The tangent's pooling is `avg_pool2d_stated`: it states the extents of `x` beside the input, because
+/// the spread that transposes it has to know how large the input was (two input sizes pool to one output
+/// size) and a tangent states no extents.
+export rule jvp_avg_pool2d::<T>(x: T[...], kernel: int, stride: int, padding: int) when is_float::<T>() {
+    avg_pool2d<kernel, stride, padding>(x) => func (dx: T[...]) {
+        avg_pool2d_stated_over(dx, shape(x), kernel, stride, padding)
+    }
+}
+
+/// `d(avg_pool2d_stated<kernel, stride, padding>(x, extents))`: the stated pooling is linear in its
+/// input, and the words it states are the call's.
+export rule jvp_avg_pool2d_stated::<T>(x: T[...], extents: int[], kernel: int, stride: int, padding: int) when is_float::<T>() {
+    avg_pool2d_stated<kernel, stride, padding>(x, extents) => func (dx: T[...]) {
+        avg_pool2d_stated_over(dx, extents, kernel, stride, padding)
     }
 }
 
@@ -2289,5 +2471,176 @@ export rule jvp_avg_pool2d::<T>(x: T[...]) when is_float::<T>() {
 export rule jvp_embedding::<T>(table: T[...], indices: int[]) when is_float::<T>() {
     embedding(table, indices) => func (dtable: T[...]) {
         embedding(dtable, indices)
+    }
+}
+/// `d(softmax_cross_entropy(logits, target)) = <g, dlogits>` with `g` the gradient of the loss with
+/// respect to the logits: the loss is not linear in the logits, so its tangent is the inner product of
+/// the engine's own gradient operator at the point with the logits' tangent, and the operator that
+/// pullback calls (`softmax_cross_entropy_grad`, at a unit upstream gradient) is the one written here --
+/// the two legs are one arithmetic, not two that agree. The target is a distribution the loss reads and
+/// is not differentiated, as in the engine, so its tangent does not enter.
+///
+/// The inner product is `mul_stated` and `sum_stated` over the logits' extents, so the reverse half of
+/// the whole reads the extents as values and not the tangent's type; the gradient `g` is a residual (a
+/// value of the primal). The loss is a `float` and the sum is the logits' width, so the result is
+/// converted to `float`.
+export rule jvp_softmax_cross_entropy::<T>(logits: T[...], target: T[...]) when is_float::<T>() {
+    softmax_cross_entropy(logits, target) => func (dlogits: T[...], dtarget: T[...]) {
+        float(sum_stated(
+            mul_stated(softmax_cross_entropy_grad(logits, target, 1.0), dlogits, shape(logits), shape(logits)),
+            shape(logits)))
+    }
+}
+
+// ---- the forward rule of `batch_norm_train` ----
+//
+// `batch_norm_train(x, gamma, beta, running_mean, running_var, momentum, eps)` answers
+// `(y, new_running_mean, new_running_var)`, where `y = gamma * xhat + beta` and `xhat` is `x`
+// normalized with the batch's own per-channel statistics over the batch and every trailing dimension
+// of an input laid out `[N, C, ...]`. Only `y` carries a tangent: the running statistics are the
+// previous statistics blended with the batch's, and the engine does not differentiate the blend
+// (`nn/tensor_ops.cpp#batchNormTrainVjp` reads the gradient of the first result alone), so the tangents
+// of the two other results are zeros of their shapes.
+//
+// The tangent of `y` is the batch-normalization Jacobian applied to the three tangents:
+//
+//     dy = dgamma * xhat + dbeta + gamma * invstd * (dx - mean(dx) - xhat * mean(dx * xhat))
+//
+// with the means taken over the batch and the trailing dimensions per channel -- the very expression the
+// engine's gradient operator transposes (`batch_norm_train_grad`), here in the direction of the tangent.
+//
+// It is written with the stated operators over the input laid flat as `[N, C, M]`, so the reverse half
+// reads every extent as a value of the primal and never a tangent's type. The per-channel mean is two
+// means with the axis kept (over `M`, then over `N`), which equals the mean over `N * M` because every
+// row holds the same `M` elements. What depends on the primal alone -- `xhat`, `gamma * invstd`, the
+// three extents -- is computed by the helpers below and reaches the right side as values of the primal.
+
+/// The extents of the input laid flat as `[N, C, M]`, with `M` the product of the trailing dimensions.
+/// @example bn_flat_extents(zeros::<f32>([2, 3, 4, 5]))    // [2, 3, 20]
+export func bn_flat_extents::<T>(x: T[...]) => int[] when is_float::<T>() {
+    return [shape(x)[0], shape(x)[1], numel(x) / (shape(x)[0] * shape(x)[1])]
+}
+
+/// The extents of a per-sample, per-channel statistic: `[N, C, 1]`.
+export func bn_sample_extents::<T>(x: T[...]) => int[] when is_float::<T>() {
+    return [shape(x)[0], shape(x)[1], 1]
+}
+
+/// The extents of a per-channel statistic broadcast against the flat input: `[1, C, 1]`.
+export func bn_channel_extents::<T>(x: T[...]) => int[] when is_float::<T>() {
+    return [1, shape(x)[1], 1]
+}
+
+/// `x` normalized with its batch statistics, laid flat as `[N, C, M]`: `(x - mean) * invstd`, the
+/// variance being the biased one the operator normalizes with.
+export func bn_xhat::<T>(x: T[...], eps: float) => T[...] when is_float::<T>() {
+    let flat = reshape<bn_flat_extents(x)>(x)
+    let mu   = mean<0, true>(mean<2, true>(flat))
+    let c    = flat - mu
+    let va   = mean<0, true>(mean<2, true>(c * c))
+    return c * rsqrt(va + T(eps))
+}
+
+/// `gamma * invstd` as `[1, C, 1]`: the factor the tangent of the input is scaled by.
+export func bn_scale::<T>(x: T[...], gamma: T[...], eps: float) => T[...] when is_float::<T>() {
+    let flat = reshape<bn_flat_extents(x)>(x)
+    let mu   = mean<0, true>(mean<2, true>(flat))
+    let c    = flat - mu
+    let va   = mean<0, true>(mean<2, true>(c * c))
+    return reshape<bn_channel_extents(x)>(gamma) * rsqrt(va + T(eps))
+}
+
+/// The three results' tangents as the tuple the operator answers: a rule's right side is a straight line
+/// of operators and calls, and a tuple is neither, so the three are handed to a function that builds it.
+export func bn_tangents::<T>(dy: T[...], dmean: T[...], dvar: T[...]) => (T[...], T[...], T[...]) when is_float::<T>() {
+    return (dy, dmean, dvar)
+}
+
+/// `d(batch_norm_train(x, gamma, beta, rm, rv, momentum, eps))`: the tangent of `y` is the Jacobian above
+/// applied to `(dx, dgamma, dbeta)`, and the two running statistics have a zero tangent. `momentum` and
+/// `eps` are numbers with a tangent space of their own and no effect on the tangent the engine answers,
+/// so their tangents do not enter.
+export rule jvp_batch_norm_train::<T>(
+    x: T[...],
+    gamma: T[...],
+    beta: T[...],
+    running_mean: T[...],
+    running_var: T[...],
+    momentum: float,
+    eps: float
+) when is_float::<T>() {
+    batch_norm_train(x, gamma, beta, running_mean, running_var, momentum, eps) => func (
+        dx: T[...],
+        dgamma: T[...],
+        dbeta: T[...],
+        drm: T[...],
+        drv: T[...],
+        dmomentum: float,
+        deps: float
+    ) {
+        bn_tangents(
+            reshape_stated(
+                add_stated(
+                    add_stated(
+                        mul_stated(
+                            bn_scale(x, gamma, eps),
+                            subtract_stated(
+                                subtract_stated(
+                                    reshape_stated(dx, bn_flat_extents(x), shape(x)),
+                                    mean_axis_stated(
+                                        mean_axis_stated(reshape_stated(dx, bn_flat_extents(x), shape(x)), 2, true, bn_flat_extents(x)),
+                                        0,
+                                        true,
+                                        bn_sample_extents(x)
+                                    ),
+                                    bn_flat_extents(x),
+                                    bn_channel_extents(x)
+                                ),
+                                mul_stated(
+                                    bn_xhat(x, eps),
+                                    mean_axis_stated(
+                                        mean_axis_stated(
+                                            mul_stated(
+                                                reshape_stated(dx, bn_flat_extents(x), shape(x)),
+                                                bn_xhat(x, eps),
+                                                bn_flat_extents(x),
+                                                bn_flat_extents(x)
+                                            ),
+                                            2,
+                                            true,
+                                            bn_flat_extents(x)
+                                        ),
+                                        0,
+                                        true,
+                                        bn_sample_extents(x)
+                                    ),
+                                    bn_flat_extents(x),
+                                    bn_channel_extents(x)
+                                ),
+                                bn_flat_extents(x),
+                                bn_flat_extents(x)
+                            ),
+                            bn_channel_extents(x),
+                            bn_flat_extents(x)
+                        ),
+                        mul_stated(
+                            reshape_stated(dgamma, bn_channel_extents(x), shape(gamma)),
+                            bn_xhat(x, eps),
+                            bn_channel_extents(x),
+                            bn_flat_extents(x)
+                        ),
+                        bn_flat_extents(x),
+                        bn_flat_extents(x)
+                    ),
+                    reshape_stated(dbeta, bn_channel_extents(x), shape(beta)),
+                    bn_flat_extents(x),
+                    bn_channel_extents(x)
+                ),
+                shape(x),
+                bn_flat_extents(x)
+            ),
+            zeros_like(running_mean),
+            zeros_like(running_var)
+        )
     }
 }

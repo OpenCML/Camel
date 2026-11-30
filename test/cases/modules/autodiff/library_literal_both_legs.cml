@@ -1,0 +1,53 @@
+/**
+ * The pullback of an array literal that lists some of its elements as computed values, through both
+ * legs and a central difference. A literal names the elements the source computes and takes the rest
+ * from its template, each at its flat position in the value, so a `float[2, 3]` literal with four
+ * computed elements has four operands and six places, and the fourth is the first of the second row.
+ * The loss is the sum of the literal plus ten times its maximum: the sum hands the cotangent to every
+ * computed element, the maximum hands ten times it to the one element that is the largest, so a
+ * cotangent read at the wrong position is a different number. The shapes are not square.
+ *
+ *   * `matrix`  a 2 x 3 literal, four computed elements and two constants;
+ *   * `row`     a rank-one literal of four, three computed elements and one constant.
+ */
+import { grad as engine_grad } from autodiff
+import { max, sum } from tensor
+import { grad } from vjp
+
+with <w: float>
+func matrix() => float {
+    let m: float[2, 3] = [[w * w, 2.0 * w, 3.0 * w], [w + 1.0, 1.0, 2.0]]
+    return sum(m) + 10.0 * max(m)
+}
+func matrix_plain(w: float) => float {
+    let m: float[2, 3] = [[w * w, 2.0 * w, 3.0 * w], [w + 1.0, 1.0, 2.0]]
+    return sum(m) + 10.0 * max(m)
+}
+
+with <w: float>
+func row() => float {
+    let r: float[4] = [3.0 * w, w * w, 2.0 * w, 1.0]
+    return sum(r) + 10.0 * max(r)
+}
+func row_plain(w: float) => float {
+    let r: float[4] = [3.0 * w, w * w, 2.0 * w, 1.0]
+    return sum(r) + 10.0 * max(r)
+}
+
+func near(a: float, b: float, tol: float) => bool {
+    let d = a - b
+    return d * d < tol * tol
+}
+
+func main() sync {
+    let w = 4.0
+    let h = 0.000001
+    let l_matrix = grad(matrix)<w>()
+    let l_row = grad(row)<w>()
+    let fd_matrix = (matrix_plain(w + h) - matrix_plain(w - h)) / (2.0 * h)
+    let fd_row = (row_plain(w + h) - row_plain(w - h)) / (2.0 * h)
+    println(`literal library matrix={} row={}`->format<l_matrix, l_row>)
+    let engine_same = near(l_matrix, engine_grad(matrix)<w>(), 0.000001) && near(l_row, engine_grad(row)<w>(), 0.000001)
+    let fd_same = near(l_matrix, fd_matrix, 0.00001) && near(l_row, fd_row, 0.00001)
+    println(`literal_both_legs all_same={}`->format<engine_same && fd_same>)
+}

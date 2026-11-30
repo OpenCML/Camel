@@ -1,0 +1,29 @@
+/**
+ * A function declared with `#vjp(rule)` has no forward: `jvp` of a function that calls it lifts the
+ * call to a stub whose body fails with a named fault, because the declaration states how the
+ * derivative is taken in reverse and a forward-mode use has nothing to run. The program must stop
+ * at that fault and print no derivative; the reverse transform of the same function answers (the
+ * sibling case `library_vjp_rule.cml`).
+ */
+
+import rulesets.jvp
+import { jvp } from transforms
+import { vjp } from prelude
+
+func cube_rule(x: float, dy: float) => float {
+    return 3.0 * x * x * dy
+}
+
+#vjp(cube_rule)
+func cube(x: float) => float {
+    return x * x * x
+}
+
+func through(x: float) => float {
+    return cube(x) * 2.0
+}
+
+func main() sync {
+    let (value, tangent) = jvp(through)(1.5, 1.0)
+    `value={} tangent={}`->format<value, tangent>->println
+}

@@ -99,12 +99,12 @@ class Program final : public camel::core::rtdata::Object {
     /// naming a graph by a number or by an address. This is the one place a reader hands over a
     /// graph and gets a graph back without knowing which representation either one is.
     GCGraph *calleeOf(const camel::graph::Graph &graph, gc_node_ref_t ref) const {
-        const GCGraph *held = heldGraph(graph);
+        const GCGraph *held = heldGraphOf(graph);
         return held == nullptr ? nullptr : this->graph(held->calleeIdOf(ref));
     }
     /// True when `graph` is one of the graphs this program holds -- by the identity it names, so a
     /// draft and a value of another program answer false whatever their addresses are.
-    bool holds(const camel::graph::Graph &graph) const { return heldGraph(graph) != nullptr; }
+    bool holds(const camel::graph::Graph &graph) const { return heldGraphOf(graph) != nullptr; }
     GCGraph *outerOf(const GCGraph &graph) const { return this->graph(graph.outerGraphId()); }
     /// The graphs `ids` name that the program holds, in order.
     std::vector<GCGraph *> resolve(std::span<const GraphId> ids) const {
@@ -256,7 +256,7 @@ class Program final : public camel::core::rtdata::Object {
     void bind(GraphId id, GCGraph *graph) {
         ++version_;
         if (manager_ != nullptr && graph != nullptr) {
-            note(graph);
+            note(graph, id);
         }
         const size_t index = toValue(id);
         if (index >= byId_.size()) {
@@ -316,20 +316,25 @@ class Program final : public camel::core::rtdata::Object {
 
   private:
     friend class GCGraphManager;
-    /// The graph this program holds that *is* `graph`: a graph's identity is the value itself
-    /// (design principles 2.3), so the entry whose value the caller named is the answer, and the
-    /// search compares identities and nothing else -- not the id an address would stand for, and
-    /// not the node a caller read from. nullptr when this program holds no such value, which is a
-    /// real answer: a draft, a graph of another program, a graph a commit replaced.
-    const GCGraph *heldGraph(const camel::graph::Graph &graph) const {
-        for (GCGraph *held : byId_) {
-            if (held != nullptr && static_cast<const camel::graph::Graph *>(held) == &graph) {
-                return held;
-            }
-        }
-        return nullptr;
+    /// The representation a value has, when it is this program's: a value that is not one of the
+    /// runtime's graphs (a draft, a view of another kind) names nothing the table can hold, and
+    /// nullptr is the answer. The id is read off the representation to reach its cell, and the cell
+    /// is compared by identity: the representation of a value and the value are one object.
+    const GCGraph *heldGraphOf(const camel::graph::Graph &graph) const {
+        const auto *runtime = dynamic_cast<const GCGraph *>(&graph);
+        return runtime != nullptr ? heldGraph(*runtime) : nullptr;
     }
-    void note(GCGraph *graph);
+    /// The graph this program holds that *is* `graph`: a graph's identity is the value itself
+    /// (design principles 2.3), and `byId_` is "the graph this program holds sits at the value of
+    /// its own id". So the answer is one cell of the table and one pointer comparison -- not a
+    /// scan, and not the id alone: a graph of another program, a draft, or a version a commit
+    /// replaced holds a cell that is empty or holds a different value, and nullptr is the answer
+    /// those are owed, which is a real answer and not a miss to be searched for.
+    const GCGraph *heldGraph(const GCGraph &graph) const {
+        const size_t index = toValue(graph.id());
+        return index < byId_.size() && byId_[index] == &graph ? &graph : nullptr;
+    }
+    void note(GCGraph *graph, GraphId id);
     void noteAll();
     /// What own_ records of a graph a satellite owns: it adds it, or it took it in.
     static constexpr uint8_t kOwnAddedHere = 1;

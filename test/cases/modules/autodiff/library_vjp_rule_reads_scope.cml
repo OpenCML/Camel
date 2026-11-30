@@ -1,0 +1,28 @@
+/**
+ * A rule that reads a value of the module (`gain`) is not a function of the program alone, and the
+ * reverse transform calls a rule with the parameters and a cotangent only: the library refuses the
+ * call by name, at the call, instead of stopping inside the encoder.
+ */
+
+import { grad } from vjp
+import { vjp } from prelude
+
+let gain = 0.5
+
+func scale_rule(x: float, dy: float) => float {
+    return dy * gain * 2.0
+}
+
+#vjp(scale_rule)
+func scale(x: float) => float {
+    return x + 0.5
+}
+
+with <x: float>
+func through() => float {
+    return scale(x) * 3.0
+}
+
+func main() sync {
+    println(grad(through)<2.0>())
+}

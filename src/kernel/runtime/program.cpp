@@ -73,12 +73,12 @@ void Program::updateRefs(
     }
 }
 
-void Program::note(GCGraph *graph) { manager_->noteGraph(graph); }
+void Program::note(GCGraph *graph, GraphId id) { manager_->noteGraph(graph, id); }
 
 void Program::noteAll() {
-    for (auto *graph : byId_) {
-        if (graph != nullptr) {
-            manager_->noteGraph(graph);
+    for (size_t index = 0; index < byId_.size(); ++index) {
+        if (byId_[index] != nullptr) {
+            manager_->noteGraph(byId_[index], static_cast<GraphId>(index));
         }
     }
 }
@@ -126,30 +126,39 @@ const Program *makeProgram(
     return program;
 }
 
-void GCGraphManager::noteGraph(GCGraph *graph) {
+void GCGraphManager::noteGraph(GCGraph *graph, GraphId id) {
     std::lock_guard lock(mutex_);
     graphs_.insert(graph);
     unbound_.erase(graph);
     // The context's store is told about every graph it will be asked about, here rather than by
     // each reader: a graph belongs to the store of the context that made it (facts.h).
     if (factsStore_ != nullptr && graph != nullptr) {
-        camel::facts::holdGraph(*factsStore_, *graph, toValue(graph->id()));
+        camel::facts::holdGraph(*factsStore_, *graph, toValue(id));
     }
 }
 
-void GCGraphManager::forget(GCGraph *graph) {
+void GCGraphManager::forget(GCGraph *graph, GraphId id) {
     std::lock_guard lock(mutex_);
     graphs_.erase(graph);
     unbound_.erase(graph);
     // The graph leaves the books without being destructed, so its own announcement (~GCGraph)
     // never comes: it is made here.
-    camel::facts::forgetGraph(graph, toValue(graph->id()));
+    camel::facts::forgetGraph(graph, isValid(id) ? toValue(id) : 0);
 }
 
 void Program::abandonConstruction(std::span<GCGraph *const> unconstructed) {
     if (manager_ != nullptr) {
         for (auto *graph : unconstructed) {
-            manager_->forget(graph);
+            // The identity each block was bound under is the place the program holds it at: the
+            // block itself is memory nothing was built in, and has no id to read.
+            GraphId bound = kInvalidGraphId;
+            for (size_t index = 0; index < byId_.size(); ++index) {
+                if (byId_[index] == graph) {
+                    bound = static_cast<GraphId>(index);
+                    break;
+                }
+            }
+            manager_->forget(graph, bound);
         }
     }
     byId_.clear();

@@ -213,6 +213,11 @@ bool buildTransposeMember(
     const auto noteUnstatedParameter = [&](size_t param) -> void {
         noteUnstatedParameterOf(walkCtx, param);
     };
+    // A function that declares `#vjp(rule)`, called with tangents, is its rule: the body is not
+    // what is transposed (`reverse_rule.cpp`).
+    if (!participates.empty() && function->declaredRule("vjp").has_value()) {
+        return buildReverseRuleMember(state, function, member, os, participates);
+    }
     // What this member needs is discovered by asking: the body decides which parameters it reads by
     // asking for their values, and nothing in the type says which. The ask is itself a build, so it
     // runs in a draft of its own -- a scratch group, destroyed with the members reserved in it --
@@ -232,7 +237,7 @@ bool buildTransposeMember(
             const size_t known = found.size();
             camel::runtime::GraphDraftGroup scratch(state.context, state.program);
             TransposeState probe{scratch, state.program, {}, state.context, true};
-            probe.calleeNeeds[function] = found;
+            probe.calleeNeeds[{function, participates}] = found;
             std::ostringstream probeLog;
             const GraphId probeMember = scratch.reserve("transpose_probe", "transpose_probe");
             std::vector<size_t> asked;
@@ -259,7 +264,7 @@ bool buildTransposeMember(
         }
         // `found` is what this half needs and is recorded on the state; nothing prints it. A
         // probe line here would make every reading carry a line no cause asked for.
-        state.calleeNeeds[function] = found;
+        state.calleeNeeds[{function, participates}] = found;
     }
     // The graph being built takes the ports the walk fills, so it asks for the shape its ports can
     // honour: the plain one. A closed half answers `(ct) => (cotangents)` at the call site (the
@@ -269,7 +274,7 @@ bool buildTransposeMember(
     // the type the member is called with -- so the set has to be in hand before the signature is
     // written, not after the build that reads it. The probe above is the one that found it, and its
     // answer is read here rather than decided a second time.
-    const std::vector<size_t> &capturesOf = state.calleeNeeds[function];
+    const std::vector<size_t> &capturesOf = state.calleeNeeds[{function, participates}];
     // Which of the law's two readings this signature takes: a fact about the graph, not about the
     // type (`lift.h#liftedParametersOf` says why the two shapes cannot be told apart from a type).
     // `liftedFrom` is the record a forward transform writes on every graph it lifts, so it is the
@@ -442,7 +447,7 @@ bool buildTransposeMember(
                 // value rides in the residual, so the member does not capture it. Handing it a port
                 // here made the transposed member one parameter longer than the operator promised
                 // (`ports=2 promised=1`), and the call site had nothing to fill that port with.
-                if (camel::core::discreteZeroSlot(portType).has_value()) {
+                if (participates.empty() && camel::core::isTypedZeroSlot(portType)) {
                     continue;
                 }
                 const gc_node_ref_t port =
@@ -603,6 +608,24 @@ bool buildTransposeMember(
         // cotangent space reads a value's shape from it (`zeroOf`).
         std::vector<gc_node_ref_t> forwardOf(nodeCount, rt::kInvalidNodeRef);
         walkCtx.forwardOf = &forwardOf;
+        // A model with a discrete member that is read member by member: the zero of a member nobody
+        // read needs the shape of that member of the model's own forward value, which the cut
+        // carried for it (`typeNeedsAShapeWitness` asks it of an aggregate holding an array of
+        // unstated extent). The port is the place `memberJoinOf` looks that value up.
+        {
+            const std::span<const gc_node_ref_t> sourcePorts = function->normPorts();
+            for (size_t at = 0;
+                 at < sourcePorts.size() && at < function->funcType()->normTypesCount();
+                 ++at) {
+                const Type *const portType = function->funcType()->normTypeAt(at);
+                if ((camel::core::hasPartialTangent(portType) ||
+                     portType->code() == camel::core::type::TypeCode::Struct ||
+                     portType->code() == camel::core::type::TypeCode::Tuple) &&
+                    sourcePorts[at] < nodeCount) {
+                    forwardOf[sourcePorts[at]] = shapeWitnessOfParameter(at);
+                }
+            }
+        }
         // An aggregate of these values, as a node of the new graph. The rule -- the Fill the
         // builder writes for a tuple literal and for a struct literal, the type's own member order,
         // the identity slots -- is on `aggregateOfMembers` in `transpose/walk.h` and is applied in
@@ -1649,12 +1672,14 @@ bool buildTransposeMember(
                         return {};
                     }
                     GraphId transposed   = rt::kInvalidGraphId;
-                    const auto knownCall = state.callees.find(rt::toValue(calleeToTranspose->id()));
+                    const auto knownCall = state.callees.find({calleeToTranspose, participates});
                     if (knownCall == state.callees.end()) {
                         transposed = group.reserve(
                             "transpose_of_" + std::string(calleeToTranspose->name()),
                             "transpose_of_" + std::string(calleeToTranspose->name()));
-                        state.callees.emplace(rt::toValue(calleeToTranspose->id()), transposed);
+                        state.callees.emplace(
+                            TransposeState::MemberKey{calleeToTranspose, participates},
+                            transposed);
                         if (!buildTransposeMember(
                                 state,
                                 calleeToTranspose,
@@ -1676,7 +1701,7 @@ bool buildTransposeMember(
                     // arguments of the member, not identities of the callee, so they join
                     // `arguments` and not `callArgs`. A value the arm cannot forward stops the arm
                     // exactly as one of the callee's values would: no partial capture.
-                    for (const size_t idx : state.calleeNeeds[calleeToTranspose]) {
+                    for (const size_t idx : state.calleeNeeds[{calleeToTranspose, participates}]) {
                         if (idx >= callInputs.size()) {
                             os << "TRANSPOSE function=" << function->name()
                                << " arm-stop region=" << oldRegion << " node=" << ref
@@ -1719,7 +1744,7 @@ bool buildTransposeMember(
                         calleeToTranspose->funcType(),
                         participates,
                         nullptr,
-                        &state.calleeNeeds[calleeToTranspose],
+                        &state.calleeNeeds[{calleeToTranspose, participates}],
                         calleeToTranspose->liftedFrom() != rt::kInvalidGraphId);
                     Type *const calleeExit =
                         calleeSignature != nullptr ? calleeSignature->exitType() : nullptr;
@@ -1769,7 +1794,17 @@ bool buildTransposeMember(
                             continue;
                         }
                         if (answerCount == 1) {
-                            deliver(targetAt, made, ref);
+                            // The member answers a tuple of its one cotangent, as it does for
+                            // every count (`transposeSignature`), so the cotangent is its first
+                            // member and not the tuple.
+                            gc_node_ref_t cotangent = made;
+                            if (answerComponentTypesStorage.size() == 1) {
+                                cotangent = draft.addAccsNode(answerComponentTypesStorage[0], 0);
+                                draft.setNormInputs(
+                                    cotangent,
+                                    std::span<const gc_node_ref_t>(&made, 1));
+                            }
+                            deliver(targetAt, cotangent, ref);
                             break;
                         }
                         // The component's type is the one the signature answered for it: the
@@ -2355,7 +2390,41 @@ bool buildTransposeMember(
                 // handed over to the component the slot names -- `t.0.1` gives the second slot of
                 // `t.0`'s cotangent to `t.0`'s own value, which is a tuple written out in the body.
                 const auto nested = memberCotangents.find(ref);
-                if (nested != memberCotangents.end()) {
+                if (nested != memberCotangents.end() && !fillPayloadOf(*function, holder)) {
+                    // The holder is a value the body *received* and read a member of (`m.l` of a
+                    // struct parameter), not one it built: there is no member value to hand the
+                    // sub-slots to, so this member's cotangent is joined from them, here, and
+                    // placed in the holder's slot like any member read whole -- the join the
+                    // parameter's own port makes, one level down.
+                    // The value the cut carried for the holder is the witness of every shape inside
+                    // it: this member of it is the witness of this member's own shape, which is
+                    // what the join below makes the zero of an unread member from.
+                    if (forwardOf[ref] == rt::kInvalidNodeRef &&
+                        forwardOf[holder] != rt::kInvalidNodeRef &&
+                        function->node(ref)->dataType() != nullptr) {
+                        const Type *const holderType = function->node(holder)->dataType();
+                        const gc_node_ref_t memberWitness =
+                            holderType != nullptr &&
+                                    holderType->code() == camel::core::type::TypeCode::Struct
+                                ? draft.addAccsNode(
+                                      const_cast<Type *>(function->node(ref)->dataType()),
+                                      std::string(
+                                          tt::as_ptr<camel::core::type::StructType>(
+                                              const_cast<Type *>(holderType))
+                                              ->fieldName(member)))
+                                : draft.addAccsNode(
+                                      const_cast<Type *>(function->node(ref)->dataType()),
+                                      static_cast<uint32_t>(member));
+                        const gc_node_ref_t holderWitness = forwardOf[holder];
+                        draft.setNormInputs(
+                            memberWitness,
+                            std::span<const gc_node_ref_t>(&holderWitness, 1));
+                        forwardOf[ref] = memberWitness;
+                    }
+                    if (!joinMemberRead(ref, nested->second)) {
+                        return false;
+                    }
+                } else if (nested != memberCotangents.end()) {
                     const auto *held      = function->node(holder);
                     const auto holderFill = fillPayloadOf(*function, holder);
                     if (held == nullptr || !holderFill || member >= holderFill->values.size()) {
@@ -2474,8 +2543,15 @@ bool buildTransposeMember(
                     if (!memberCountByLayout && wholeType != nullptr) {
                         const std::optional<std::vector<int64_t>> extents =
                             camel::core::type::statedExtentsOf(wholeType);
-                        if (extents.has_value() && extents->size() == 1) {
-                            memberCount    = static_cast<size_t>((*extents)[0]);
+                        if (extents.has_value() && !extents->empty()) {
+                            // Every element of an array whose extents the type states, whatever
+                            // its rank: a fill lists the elements the source computed, each at its
+                            // flat position in the value (`slots`), and the others are the
+                            // template's constants.
+                            memberCount = 1;
+                            for (const int64_t extent : *extents) {
+                                memberCount *= static_cast<size_t>(extent);
+                            }
                             membersByIndex = true;
                         } else if (
                             !extents.has_value() &&
@@ -2493,12 +2569,19 @@ bool buildTransposeMember(
                         }
                     }
                     // The count has to be **known** as well as matched: a type that states neither
-                    // a tuple's arity nor a rank-one extent is the refusal, even where it hands out
-                    // no operand at all (an empty construction of an unstated shape would otherwise
-                    // pass a `0 == 0` and place nothing, silently).
+                    // a tuple's arity nor an array's extents is the refusal, even where it hands
+                    // out no operand at all (an empty construction of an unstated shape would
+                    // otherwise pass a `0 == 0` and place nothing, silently). A fill lists the
+                    // members it computes and takes the rest from its template (constants), each
+                    // value at the slot the payload names; so the operands are at most the members,
+                    // and a slot past the last member is no member.
+                    bool slotsFit =
+                        parts.size() <= memberCount && fillPayload->slots.size() >= parts.size();
+                    for (size_t i = 0; slotsFit && i < parts.size(); ++i) {
+                        slotsFit = static_cast<size_t>(fillPayload->slotOf(i)) < memberCount;
+                    }
                     if (whole == rt::kInvalidNodeRef || wholeType == nullptr ||
-                        !(memberCountByLayout.has_value() || membersByIndex) ||
-                        memberCount != parts.size()) {
+                        !(memberCountByLayout.has_value() || membersByIndex) || !slotsFit) {
                         refuse(TransposeRefusalCause::Kind);
                         // The two numbers the guard compared, so the line says *which* fact failed:
                         // `members=-` is a type that states no member count at all (the repair is a
@@ -2538,7 +2621,7 @@ bool buildTransposeMember(
                             // dimension, which is the only one a rank-one value has.
                             const gc_node_ref_t at = draft.materializeStaticValue(
                                 camel::core::rtdata::toSlot<camel::core::rtdata::Int64>(
-                                    static_cast<int64_t>(i)),
+                                    static_cast<int64_t>(fillPayload->slotOf(i))),
                                 Type::Int64(),
                                 rt::kGCNodeFlagConstant);
                             const std::array<gc_node_ref_t, 2> indexed{whole, at};
@@ -2547,13 +2630,16 @@ bool buildTransposeMember(
                                 member,
                                 std::span<const gc_node_ref_t>(indexed.data(), indexed.size()));
                         } else {
-                            Type *const memberType =
-                                camel::core::type::tree::childType(wholeType, i);
+                            Type *const memberType = camel::core::type::tree::childType(
+                                wholeType,
+                                fillPayload->slotOf(i));
                             if (memberType == nullptr) {
                                 placedEveryMember = false;
                                 break;
                             }
-                            member = draft.addAccsNode(memberType, static_cast<uint32_t>(i));
+                            member = draft.addAccsNode(
+                                memberType,
+                                static_cast<uint32_t>(fillPayload->slotOf(i)));
                             draft.setNormInputs(member, std::span<const gc_node_ref_t>(&whole, 1));
                         }
                         if (member == rt::kInvalidNodeRef) {
@@ -4161,9 +4247,22 @@ bool buildTransposeMember(
                             seed = zeroOfOpenRankSum(draft, stateCotangentTypes[i]);
                         }
                     }
-                    loopNorm.push_back(
-                        seed == rt::kInvalidNodeRef ? seed
-                                                    : enterStateType(seed, stateCotangentTypes[i]));
+                    // A seed the walk cannot build is a refusal and not a hole in the list: pushing
+                    // the empty reference here left the encoder to find it, and the encoder's own
+                    // sentence says whose fault a hole is ("read the pass that built the graph"),
+                    // so the pass answers here and names the entry it would have written and the
+                    // type whose zero no name could build.
+                    if (seed == rt::kInvalidNodeRef) {
+                        refuse(TransposeRefusalCause::State);
+                        os << " node=" << ref << " at=" << loopNorm.size() << " loop-state=" << i
+                           << " type="
+                           << (stateCotangentTypes[i] != nullptr
+                                   ? stateCotangentTypes[i]->toString()
+                                   : std::string("none"))
+                           << " why=the-walk-has-no-zero-for-this-states-cotangent\n";
+                        return false;
+                    }
+                    loopNorm.push_back(enterStateType(seed, stateCotangentTypes[i]));
                 }
                 for (size_t i = 0; i < caught.size(); ++i) {
                     // Every sum starts at zero: a value a round never reaches adds nothing. The sum
@@ -4196,6 +4295,18 @@ bool buildTransposeMember(
                             // the type states no rank: its shape is what the rounds contribute.
                             componentZero = zeroOfOpenRankSum(draft, componentType);
                         }
+                    }
+                    // The same answer as above for the sums: a component whose zero the walk cannot
+                    // build is named here, where the entry would have been written, and not left to
+                    // the encoder to find as an empty reference.
+                    if (componentZero == rt::kInvalidNodeRef) {
+                        refuse(TransposeRefusalCause::State);
+                        os << " node=" << ref << " at=" << loopNorm.size() << " loop-caught=" << i
+                           << " type="
+                           << (componentType != nullptr ? componentType->toString()
+                                                        : std::string("none"))
+                           << " why=the-walk-has-no-zero-for-this-escaped-sums-component\n";
+                        return false;
                     }
                     loopNorm.push_back(componentZero);
                 }
@@ -4735,12 +4846,14 @@ bool buildTransposeMember(
                 // values are capture ports of the signature: a type written before the discovery
                 // would name a member that is one argument short.
                 {
-                    const auto known = state.callees.find(rt::toValue(calleeId));
+                    const auto known = state.callees.find({callee, participates});
                     if (known == state.callees.end()) {
                         transposed = group.reserve(
                             "transpose_of_" + std::string(callee->name()),
                             "transpose_of_" + std::string(callee->name()));
-                        state.callees.emplace(rt::toValue(calleeId), transposed);
+                        state.callees.emplace(
+                            TransposeState::MemberKey{callee, participates},
+                            transposed);
                         if (!buildTransposeMember(state, callee, transposed, os, participates)) {
                             refuse(TransposeRefusalCause::CallNoTranspose);
                             os << " node=" << ref << " callee=" << callee->name() << '\n';
@@ -4754,7 +4867,7 @@ bool buildTransposeMember(
                     callee->funcType(),
                     participates,
                     &answersOf,
-                    &state.calleeNeeds[callee],
+                    &state.calleeNeeds[{callee, participates}],
                     callee->liftedFrom() != rt::kInvalidGraphId);
                 if (calleeType == nullptr || calleeType->normTypesCount() == 0) {
                     refuse(TransposeRefusalCause::CallNoTranspose);
@@ -4828,7 +4941,7 @@ bool buildTransposeMember(
                 // set's order -- which is the order the member's capture ports stand in. A value
                 // that cannot be forwarded refuses the whole call: a capture port left unfilled is
                 // a member called with a hole in its list, which is worse than a refusal.
-                for (const size_t idx : state.calleeNeeds[callee]) {
+                for (const size_t idx : state.calleeNeeds[{callee, participates}]) {
                     if (argumentAt + idx >= inputs.size()) {
                         refuse(TransposeRefusalCause::CallValueMissing, idx);
                         os << " param=" << idx << " node=" << ref << " arg=" << idx
@@ -5011,8 +5124,66 @@ bool buildTransposeMember(
                     // all. The two are told apart by the type (`isUnitType`), the same query the
                     // signature answered with.
                     Type *const parameterType = function->funcType()->normTypeAt(at);
+                    // Only where the signature wrote the place as an answer member: a call site
+                    // that names the places it answers for (`participates`) passes a discrete value
+                    // as an ordinary argument, and owns no member for it.
+                    if (const std::string zeroOperator =
+                            participates.empty()
+                                ? camel::core::discreteZeroOperatorOf(parameterType)
+                                : std::string{};
+                        !zeroOperator.empty()) {
+                        // A discrete array: the zero is the operator's, of the value's shape. The
+                        // shape is the parameter's forward value, which the cut carried for it
+                        // (`typeNeedsAShapeWitness`), or the shape the type states.
+                        Type *const answerType = answerTypeOf(parameterType, nullptr);
+                        gc_node_ref_t zero     = rt::kInvalidNodeRef;
+                        if (const gc_node_ref_t witness = shapeWitnessOfParameter(at);
+                            witness != rt::kInvalidNodeRef) {
+                            zero = draft.addOperNode(answerType, nullptr, zeroOperator.c_str());
+                            draft.setNormInputs(zero, std::span<const gc_node_ref_t>(&witness, 1));
+                        } else {
+                            zero = zeroOfType(parameterType, answerType);
+                        }
+                        if (zero == rt::kInvalidNodeRef) {
+                            refuse(TransposeRefusalCause::UnreadParameter);
+                            os << " at=" << at
+                               << " type=" << camel::core::type::typeToString(parameterType)
+                               << " no-shape-for-the-zero\n";
+                            return false;
+                        }
+                        parts.push_back(zero);
+                        partTypes.push_back(answerType);
+                        continue;
+                    }
+                    if (camel::core::isDiscreteScalarAggregate(parameterType)) {
+                        // A record of integers and booleans: every member at its own zero, in the
+                        // record's own type.
+                        Type *const answerType = answerTypeOf(parameterType, nullptr);
+                        const std::function<gc_node_ref_t(Type *)> zeroRecord =
+                            [&](Type *recordType) -> gc_node_ref_t {
+                            std::vector<gc_node_ref_t> members;
+                            const size_t count = camel::core::aggregateSize(recordType);
+                            for (size_t m = 0; m < count; ++m) {
+                                Type *const member = camel::core::aggregateElement(recordType, m);
+                                if (const std::optional<slot_t> zero =
+                                        camel::core::discreteZeroSlot(member)) {
+                                    members.push_back(draft.materializeStaticValue(
+                                        *zero,
+                                        member,
+                                        rt::kGCNodeFlagConstant));
+                                } else {
+                                    members.push_back(zeroRecord(member));
+                                }
+                            }
+                            return aggregateOfMembers(walkCtx, recordType, members);
+                        };
+                        parts.push_back(zeroRecord(answerType));
+                        partTypes.push_back(answerType);
+                        continue;
+                    }
                     if (const std::optional<slot_t> discrete =
-                            camel::core::discreteZeroSlot(parameterType)) {
+                            participates.empty() ? camel::core::discreteZeroSlot(parameterType)
+                                                 : std::nullopt) {
                         // The tangent space exists and the answer says so: the member is the
                         // parameter's own type, at its zero. No cotangent lands in it -- "a space
                         // with no reader is still a space" -- and nothing is passed for it, so it
@@ -5247,14 +5418,13 @@ bool transposePairCall(
     // The member: the transposition of the **second half**, built once per graph (the map the main
     // walk fills too), so two calls of one callee call one member.
     GraphId member = rt::kInvalidGraphId;
-    if (const auto known = state.callees.find(rt::toValue(cut.backward->id()));
-        known != state.callees.end()) {
+    if (const auto known = state.callees.find({cut.backward, {}}); known != state.callees.end()) {
         member = known->second;
     } else {
         member = state.group.reserve(
             "transpose_of_" + std::string(cut.backward->name()),
             "transpose_of_" + std::string(cut.backward->name()));
-        state.callees.emplace(rt::toValue(cut.backward->id()), member);
+        state.callees.emplace(TransposeState::MemberKey{cut.backward, {}}, member);
         if (!buildTransposeMember(state, cut.backward, member, os, {})) {
             return fail("the second half of the callee cannot be transposed");
         }
@@ -5270,7 +5440,7 @@ bool transposePairCall(
         cut.backward->funcType(),
         {},
         &answersOf,
-        &state.calleeNeeds[cut.backward],
+        &state.calleeNeeds[{cut.backward, {}}],
         memberLifted);
     if (memberType == nullptr || memberType->exitType() == nullptr) {
         return fail("the second half of the callee has no transposition signature");
@@ -5303,7 +5473,7 @@ bool transposePairCall(
         }
         arguments.push_back(placed);
     }
-    for (const size_t at : state.calleeNeeds[cut.backward]) {
+    for (const size_t at : state.calleeNeeds[{cut.backward, {}}]) {
         if (half + at >= call.arguments.size()) {
             return fail("the call does not carry a value the member needs");
         }

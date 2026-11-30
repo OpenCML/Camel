@@ -27,6 +27,7 @@
 #include <cstdint>
 #include <functional>
 #include <iosfwd>
+#include <map>
 #include <optional>
 #include <ostream>
 #include <span>
@@ -59,7 +60,13 @@ struct TransposeState {
     // program-holder-exempt: borrow-or-foreign-type -- the state borrows the program its pass
     // was given; the pass keeps it for the build.
     const camel::runtime::Program *program;
-    std::unordered_map<uint32_t, GraphId> callees;
+    /// What identifies a member: the graph it transposes **and the places it answers for**. A
+    /// member is a different function for every set of participating places -- the same callee
+    /// called with the tangent in its first parameter and with the tangent in its second answers a
+    /// different cotangent -- so the set is part of every key below, and an empty set (every place)
+    /// is its own.
+    using MemberKey = std::pair<const camel::runtime::GCGraph *, std::vector<bool>>;
+    std::map<MemberKey, GraphId> callees;
     /// The context whose rule table the transpose reads. `TransposeState` is where it belongs: it
     /// is what the build is handed (`buildTransposeGraph`), it is not a field of any value the
     /// language names, and the rule's right side is looked up by name in the table the context
@@ -71,7 +78,7 @@ struct TransposeState {
     /// What each member needs, keyed by the graph whose member it is. A call site reads this before
     /// it computes the type it calls with: the capture ports are part of that type, so the set has
     /// to be known before the signature is written, not after the build that uses it.
-    std::unordered_map<const camel::runtime::GCGraph *, std::vector<size_t>> calleeNeeds;
+    std::map<MemberKey, std::vector<size_t>> calleeNeeds;
     /// Why the walk stopped, recorded at the site that stopped it. A probe carries a state of its
     /// own, so a probe's refusal never becomes the answer of the build that made it.
     TransposeRefusal refusal;
@@ -400,8 +407,13 @@ std::optional<size_t> memberPlaceOf(WalkContext &ctx, gc_node_ref_t ref, const M
 /// The aggregate cotangent of the value `ref` that has `slots` filled and every other member
 /// zero, in the value's own tangent space: what reading one member at a time sends back to the
 /// whole. Refuses by name (and answers nothing) when a member has no space or no zero.
-gc_node_ref_t
-memberJoinOf(WalkContext &ctx, gc_node_ref_t ref, const std::vector<gc_node_ref_t> &slots);
+///
+/// `whole` is the cotangent the value also received as a whole, when it did: every member is then
+/// that cotangent's own member, plus what the member read sent back, and no zero is built -- a zero
+/// needs the member's shape, which an array of open rank does not state and the whole holds.
+gc_node_ref_t memberJoinOf(
+    WalkContext &ctx, gc_node_ref_t ref, const std::vector<gc_node_ref_t> &slots,
+    gc_node_ref_t whole = rt::kInvalidNodeRef);
 
 bool joinMemberReadOf(WalkContext &ctx, gc_node_ref_t ref, const std::vector<gc_node_ref_t> &slots);
 
@@ -479,5 +491,12 @@ bool buildTransposeMember(
     TransposeState &state, camel::runtime::GCGraph *function, const GraphId member,
     std::ostream &os, const std::vector<bool> &participates = {},
     std::vector<size_t> *needs = nullptr);
+
+/// Builds the transposed member of a function that declares `#vjp(rule)` and is called with
+/// tangents: the member is the rule, called with the call's values and the cotangent, and it
+/// answers the rule's gradient for each direction. The function's body is not read.
+bool buildReverseRuleMember(
+    TransposeState &state, camel::runtime::GCGraph *stub, const GraphId member, std::ostream &os,
+    const std::vector<bool> &participates);
 
 } // namespace camel::transforms

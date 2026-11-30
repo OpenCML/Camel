@@ -62,6 +62,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <format>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -618,11 +619,17 @@ struct GCRegion {
     GraphId inlineOf       = kInvalidGraphId; // Inline: the function whose body this is
     gc_node_ref_t callSite = kInvalidNodeRef; // Inline: the call it replaced; Arm: the call of the
                                               // graph that is the arm, until it is inlined
+    // The bytes between `callSite` and the pointer after it, named so that no byte of a region
+    // is padding: a region is compared and hashed as the bytes it is (the content hash of a graph,
+    // `RewriteMemo`), and four bytes the compiler left unwritten made equal regions differ.
+    uint32_t reserved2 = 0;
     // The names and types of the form ports, in order, as the arguments of a function type (the
     // loop parts; null where the ports are unnamed).
     const ::camel::core::type::FunctionType *params = nullptr;
 };
 static_assert(std::is_trivially_copyable_v<GCRegion>);
+static_assert(
+    sizeof(GCRegion) == 56, "A frozen region record has no padding: it is hashed as bytes.");
 
 struct GCNodeChunk {
     std::atomic<uint32_t> shares{1};
@@ -869,6 +876,11 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     /// a pass reads it through — the function it was given, without the module that declares it.
     /// Cold metadata: it says nothing about the graph's content.
     uint32_t declarationFacts() const;
+    /// The graph the declaration's tag named `tagName` (`jvp`, `vjp`, `transpose`; or the tag's
+    /// qualified name) names as its rule. Empty when the declaration writes no such tag, writes it
+    /// more than once, or the tag's argument names no function of the program. The one reader of
+    /// "which rule does this declaration give": `graph::rule_of` and the transforms ask it.
+    std::optional<GraphId> declaredRule(std::string_view tagName) const;
     /// The graph this one is written in, invalid for a root graph.
     GraphId outerGraphId() const { return outerGraphId_; }
     /// The graph's revision (graph facts, camel/runtime/facts.h): a process-wide number. A
@@ -1047,6 +1059,17 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
             "GC node bodies must be trivially copyable.");
         const GCNode *n = node(ref);
         ASSERT(n != nullptr && n->hasPayload(), "GCGraph node-body lookup of a node without one.");
+        // A node without a payload names no body: `payload` is `kNoPayload`, so the offset below
+        // would point at the bytes before the payload area and the read would return them as a
+        // body -- a value nobody wrote, in the build that ships, where the assertion above is
+        // nothing.
+        GUARD(
+            n != nullptr && n->hasPayload(),
+            std::format(
+                "node body read on a node that carries none: node {} of kind {} has no payload, so "
+                "the record at that offset is not a body",
+                static_cast<unsigned long long>(ref),
+                static_cast<int>(n == nullptr ? -1 : static_cast<int>(n->kind))));
         return reinterpret_cast<const Body *>(chunkOf(ref).payload + n->payload);
     }
     /// The payload bytes of node `ref` (rounded up to whole words); empty when it has none.
@@ -1551,7 +1574,11 @@ class GCGraphManager {
     void sweepMarked();
 
     /// Called by Program::bind for a program the manager owns.
-    void noteGraph(GCGraph *graph);
+    /// `id` is the identity the graph is bound under, handed in because the block may not be a
+    /// graph yet: an encoder binds the memory a graph is built in before it builds it, and a
+    /// graph's own id is written by its constructor, so reading it here would read what the
+    /// allocator left.
+    void noteGraph(GCGraph *graph, GraphId id);
     /// Called for a graph a rewrite encoded but has not bound into a program: a graph version a
     /// session makes on the way (a specialization) is used by the drafts of the session before a
     /// commit binds it, or not at all. The collector knows it from here on, but does not free it
@@ -1559,8 +1586,9 @@ class GCGraphManager {
     /// program binds by then is freed like any other.
     void noteUnbound(GCGraph *graph);
     /// Takes `graph` out of the manager's books without destructing it: the memory of a graph
-    /// that was bound before it was built.
-    void forget(GCGraph *graph);
+    /// that was bound before it was built. `id` is the identity it was bound under (`noteGraph`),
+    /// passed in because the block is not a graph and holds no id to read.
+    void forget(GCGraph *graph, GraphId id);
 
     /// The store the facts of this manager's graphs are held in (camel/facts/facts.h): the context
     /// gives it here when it makes the manager, one store for the whole context, and every graph

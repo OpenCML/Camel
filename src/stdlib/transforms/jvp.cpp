@@ -15,6 +15,7 @@
 #include "refusal_readings.h"
 #include "rule_expand.h"
 #include "rule_types.h"
+#include "split_internal.h"
 #include "tail_loop.h"
 
 #include "camel/compile/gir/rule_templates.h"
@@ -506,6 +507,9 @@ struct LiftState {
     /// the type the call site has to fill in, kept rather than derived again there so the two
     /// cannot disagree about the order or the length of the list (`liftSignature`).
     std::unordered_map<uint64_t, FunctionType *> calleeTypes;
+    /// The stub of each function declared with `#vjp(rule)` this build lifted a call of, keyed by
+    /// the original graph's id (`reverseStubOf`).
+    std::unordered_map<uint32_t, camel::runtime::GraphId> reverseStubs;
     /// The programs that hold the loop forms tail-recursive functions were lifted from
     /// (`tail_loop.h`): the lift reads their graphs until it ends.
     std::vector<camel::runtime::ProgramHold> loopForms;
@@ -576,6 +580,10 @@ bool liftGraph(
     camel::runtime::GraphId source, camel::runtime::GraphId member, std::ostream &os,
     JvpGraph &refusal, uint32_t movingWith = 0);
 
+bool liftDeclaredReverse(
+    LiftState &state, const camel::runtime::GCGraph &function, camel::runtime::GraphId self,
+    camel::runtime::GraphId member, std::ostream &os, JvpGraph &refusal);
+
 } // namespace
 
 /// The build itself, for a caller that has already decided which program the lift's graphs go into:
@@ -590,7 +598,12 @@ JvpGraph buildJvpGraphInGroup(
         group.reserve("jvp_of_" + std::string(name), "jvp_of_" + std::string(name));
     LiftState state{context, program, group};
     JvpGraph refusal;
-    if (!liftGraph(state, function, name, self, member, os, refusal)) {
+    // A function that declares `#vjp(rule)` has the derivative its rule gives, wherever it is
+    // differentiated: as a callee (`reverseStubOf`) and as the function asked for, which is lifted
+    // to the same pair of calls. Its body is never differentiated in its place.
+    const bool declaresReverse = function.declaredRule("vjp").has_value();
+    if (!(declaresReverse ? liftDeclaredReverse(state, function, self, member, os, refusal)
+                          : liftGraph(state, function, name, self, member, os, refusal))) {
         return refusal;
     }
     // The count the "one graph per callee" rule is read from: the callee graphs this lift made, in
@@ -626,6 +639,238 @@ JvpGraph buildJvpGraph(
     camel::runtime::GraphDraftGroup group(context, program);
     return buildJvpGraphInGroup(context, program, group, *function, name, function->id(), os);
 }
+namespace {
+
+/// The stub a call of a function declared with `#vjp(rule)` is lifted to: the declaration gives the
+/// reverse directly, so the body is not differentiated, and the call's tangent is a call of the
+/// stub.
+///
+///     value   = f(x..)                 the original function, called as written
+///     tangent = stub(x.., dx..)        a linear function of the directions `dx..`
+///
+/// The stub's other arguments `x..` are plain values. It has no forward: its body raises a named
+/// fault, because a rule that is given only in reverse cannot be run forward, and a forward-only
+/// use that reaches it must fail rather than answer a number. What the stub stands for is its rule,
+/// and `transpose` reads that from the stub: a call of a function that declares `#vjp(rule)` and is
+/// given tangents is the call of the rule, so the stub's body is never opened
+/// (`transpose/reverse_rule.cpp`). The stub declares the same `#vjp` fact its function does and
+/// keeps the rule in its reference table, so what is read is the declaration, not the function's
+/// name.
+///
+/// One stub per annotated function: it is built the first time a call of the function is lifted and
+/// the later calls name it (`LiftState::reverseStubs`). Answers the stub, or nothing and says why
+/// in `refusal` when the declaration cannot be read this way.
+std::optional<GraphId> reverseStubOf(
+    LiftState &state, const camel::runtime::GCGraph &callee, GraphId calleeId,
+    camel::source::origin_id_t origin, std::ostream &os, JvpGraph &refusal) {
+    if (const auto known = state.reverseStubs.find(rt::toValue(calleeId));
+        known != state.reverseStubs.end()) {
+        return known->second;
+    }
+    const auto refuseWith = [&](std::string why) -> std::optional<GraphId> {
+        JvpGraph refused;
+        refused.refusedOrigin    = origin;
+        refused.refusedConstruct = "a call of a function declared with `#vjp(rule)`";
+        refused.refusedWhy       = std::move(why);
+        os << "REINTERP jvp function=" << callee.name()
+           << " skip=" << refusalCauseName(RefusalCause::Callee) << '\n';
+        noteRefusal(RefusalReading("jvp", callee.name(), RefusalCause::Callee));
+        fail(refusal, std::move(refused));
+        return std::nullopt;
+    };
+    const std::optional<GraphId> rule = callee.declaredRule("vjp");
+    FunctionType *calleeType          = callee.funcType();
+    if (!rule.has_value() || calleeType == nullptr) {
+        return refuseWith(
+            std::format("`{}` declares no `#vjp` rule that names a function", callee.name()));
+    }
+    // The rule is called with the ordinary parameters and a cotangent and nothing else, so a
+    // function that reads more than its parameters, or a rule that does, has no call to write.
+    const auto readsItsScope = [](const camel::runtime::GCGraph &graph) {
+        return graph.funcType() == nullptr || graph.funcType()->withTypesCount() != 0 ||
+               !graph.view().ports(camel::graph::PortGroup::Context).empty() ||
+               !graph.view().ports(camel::graph::PortGroup::Capture).empty();
+    };
+    if (readsItsScope(callee)) {
+        return refuseWith(
+            std::format(
+                "`{}` takes `with` values or reads values of the scope it is written in, and the "
+                "rule "
+                "`#vjp` names is given the ordinary parameters only",
+                callee.name()));
+    }
+    const camel::runtime::GCGraph *ruleGraph = state.program->graph(*rule);
+    if (ruleGraph == nullptr || readsItsScope(*ruleGraph)) {
+        return refuseWith(
+            std::format(
+                "the rule of `{}` takes `with` values or reads values of the scope it is written "
+                "in; "
+                "a rule is a function of the program and is called with the parameters and a "
+                "cotangent "
+                "only",
+                callee.name()));
+    }
+    FunctionType *signature  = liftSignature(calleeType);
+    const LiftedShape answer = liftedShapeOf(calleeType->exitType());
+    if (signature == nullptr || !answer.pair || answer.type == nullptr) {
+        return refuseWith(
+            std::format(
+                "`{}` answers a value the reverse rule has no cotangent for",
+                callee.name()));
+    }
+    // The rule is given the parameters and the cotangent of the result, and answers the gradient of
+    // each parameter that has a tangent space, in the order they stand: the gradient itself for
+    // one, a tuple of them for several. A gradient is the type of the value it belongs to (an
+    // array's element type is the array's), so a rule that answers another one is refused here,
+    // and the reverse transform is never handed a number of the wrong type to read as the
+    // derivative.
+    const FunctionType *ruleType = ruleGraph->funcType();
+    std::vector<Type *> gradients;
+    for (size_t i = 0; i < calleeType->normTypesCount(); ++i) {
+        if (camel::core::tangentSpaceOf(calleeType->normTypeAt(i)).hasSpace()) {
+            gradients.push_back(camel::core::gradientTypeOf(calleeType->normTypeAt(i)));
+        }
+    }
+    const auto *ruleAnswers =
+        ruleType->exitType() != nullptr &&
+                ruleType->exitType()->code() == camel::core::type::TypeCode::Tuple
+            ? static_cast<const TupleType *>(ruleType->exitType())
+            : nullptr;
+    if (ruleType->normTypesCount() != calleeType->normTypesCount() + 1 || gradients.empty() ||
+        (gradients.size() > 1 &&
+         (ruleAnswers == nullptr || ruleAnswers->size() != gradients.size()))) {
+        return refuseWith(
+            std::format(
+                "the rule of `{}` does not take the {} parameter(s) and a cotangent, or does not "
+                "answer "
+                "one gradient for each parameter that has a tangent space",
+                callee.name(),
+                calleeType->normTypesCount()));
+    }
+    for (size_t i = 0; i < gradients.size(); ++i) {
+        Type *given  = gradients.size() == 1 ? ruleType->exitType()
+                                             : const_cast<Type *>(ruleAnswers->typeAt(i));
+        Type *wanted = gradients[i];
+        if (given != nullptr && wanted != nullptr && given->code() == wanted->code() &&
+            given->code() == camel::core::type::TypeCode::Array) {
+            given  = static_cast<ArrayType *>(given)->elemType();
+            wanted = static_cast<ArrayType *>(wanted)->elemType();
+        }
+        if (given == nullptr || wanted == nullptr || !given->equals(wanted)) {
+            return refuseWith(
+                std::format(
+                    "the rule of `{}` answers a gradient of type `{}` where the value's is `{}`: a "
+                    "gradient has the type of the value it belongs to",
+                    callee.name(),
+                    given != nullptr ? given->toString() : "?",
+                    wanted != nullptr ? wanted->toString() : "?"));
+        }
+    }
+    // The stub takes what the lifted callee would: the values, then their directions.
+    camel::core::type::param_vec_t params;
+    for (size_t i = 0; i < signature->normTypesCount(); ++i) {
+        params.emplace_back(signature->normTypeAt(i), false);
+    }
+    Type *const tangentType = static_cast<TupleType *>(answer.type)->typeAt(1);
+    const GraphId stub      = state.group.reserve(
+        "vjp_stub_of_" + std::string(callee.name()),
+        "vjp_stub_of_" + std::string(callee.name()));
+    auto &draft = state.group.transaction(stub).edit();
+    draft.setFuncType(FunctionType::create(camel::core::type::param_vec_t{}, params, tangentType));
+    for (size_t i = 0; i < signature->normTypesCount(); ++i) {
+        Type *const type = signature->normTypeAt(i);
+        draft.appendNormPort(draft.addPortNode(type, draft.allocateRuntimeSlot(type)));
+    }
+    const auto text = [&draft](const std::string &value) {
+        return draft.materializeStaticValue(
+            camel::core::rtdata::toSlot<::String *>(::String::from(value, mm::autoSpace())),
+            Type::String());
+    };
+    const std::array<gc_node_ref_t, 2> said{
+        text("VjpHasNoForward"),
+        text(
+            std::format(
+                "`{}` declares only a reverse rule (`#vjp`), which has no forward: its derivative "
+                "can be taken in reverse mode, and a forward-mode use of it has no answer",
+                callee.name()))};
+    const gc_node_ref_t fault = draft.addOperNode(Type::Never(), nullptr, ":op/fail");
+    draft.setNormInputs(fault, said);
+    draft.setExitNode(fault);
+    draft.setOutputNode(fault);
+    draft.setReturnNode(fault, rt::GCReturnKind::Self);
+    draft.setDeclarationFacts(callee.declarationFacts());
+    draft.addRuleGraphRef(*rule);
+    state.reverseStubs.emplace(rt::toValue(calleeId), stub);
+    return stub;
+}
+
+/// The lift of a function that declares `#vjp(rule)`, asked for as the function to differentiate:
+/// the pair of calls a call of it is lifted to, as a graph of its own.
+///
+///     jvp_of_f(x.., dx..) => (f(x..), stub(x.., dx..))
+///
+/// The stub is the one `reverseStubOf` makes for a call, so the function has one derivative
+/// wherever it is differentiated.
+bool liftDeclaredReverse(
+    LiftState &state, const camel::runtime::GCGraph &function, GraphId self, GraphId member,
+    std::ostream &os, JvpGraph &refusal) {
+    if (!rt::isValid(self)) {
+        JvpGraph refused;
+        refused.refusedConstruct = "a function declared with `#vjp(rule)`";
+        refused.refusedWhy       = std::format(
+            "`{}` is differentiated by its rule, and the graph it is called through is not known "
+            "here",
+            function.name());
+        return fail(refusal, std::move(refused));
+    }
+    const std::optional<GraphId> stub =
+        reverseStubOf(state, function, self, camel::source::kInvalidOriginId, os, refusal);
+    if (!stub.has_value()) {
+        return false;
+    }
+    FunctionType *signature  = liftSignature(function.funcType());
+    const LiftedShape answer = liftedShapeOf(function.funcType()->exitType());
+    auto &draft              = state.group.transaction(member).edit();
+    draft.setFuncType(signature);
+    std::vector<gc_node_ref_t> ports;
+    for (size_t i = 0; i < signature->normTypesCount(); ++i) {
+        Type *const type         = signature->normTypeAt(i);
+        const gc_node_ref_t port = draft.addPortNode(type, draft.allocateRuntimeSlot(type));
+        draft.appendNormPort(port);
+        ports.push_back(port);
+    }
+    const size_t values   = function.funcType()->normTypesCount();
+    Type *const valueType = function.funcType()->exitType();
+    const gc_node_ref_t value =
+        draft.addFuncNode(self, valueType, 0, draft.allocateRuntimeSlot(valueType));
+    draft.setNormInputs(value, std::span<const gc_node_ref_t>(ports.data(), values));
+    draft.addDependency(self);
+    uint16_t directions = 0;
+    for (size_t i = values; i < ports.size() && i < rt::kTangentArgumentBits; ++i) {
+        directions = static_cast<uint16_t>(directions | static_cast<uint16_t>(1u << i));
+    }
+    Type *const tangentType       = static_cast<TupleType *>(answer.type)->typeAt(1);
+    const gc_node_ref_t direction = draft.addFuncNode(
+        *stub,
+        tangentType,
+        0,
+        draft.allocateRuntimeSlot(tangentType),
+        0,
+        directions);
+    draft.setNormInputs(direction, ports);
+    draft.addDependency(*stub);
+    const std::array<gc_node_ref_t, 2> halves{value, direction};
+    const gc_node_ref_t pair = fillTuple(draft, answer.type, halves);
+    draft.setExitNode(pair);
+    draft.setOutputNode(pair);
+    draft.setReturnNode(pair, rt::GCReturnKind::Self);
+    os << "REINTERP jvp function=" << function.name() << " graph=" << rt::toValue(member)
+       << " source=reverse-rule stub=" << rt::toValue(*stub) << '\n';
+    return true;
+}
+
+} // namespace
+
 namespace {
 
 bool liftGraph(
@@ -1032,7 +1277,12 @@ bool liftGraph(
             const gc_node_ref_t slot =
                 draft.addPortNode(tangentType, draft.allocateRuntimeSlot(tangentType));
             draft.appendNormPort(slot);
-            tangentPorts.push_back(tangentSpace.hasSpace() ? slot : rt::kInvalidNodeRef);
+            // A model with an integer field has no tangent space as a whole, and a tangent of its
+            // own type all the same (`hasPartialTangent`): the weights' part is read from it.
+            tangentPorts.push_back(
+                tangentSpace.hasSpace() || camel::core::hasPartialTangent(valueType)
+                    ? slot
+                    : rt::kInvalidNodeRef);
         }
         // Which value of the lifted list a port of the original body is, by its place in that list.
         std::unordered_map<gc_node_ref_t, size_t> parameterOf;
@@ -1309,6 +1559,9 @@ bool liftGraph(
                               mm::autoSpace(),
                               static_cast<ArrayType *>(type),
                               members.size()))
+                : type != nullptr && type->code() == camel::core::type::TypeCode::Struct
+                    ? camel::core::rtdata::toSlot<camel::core::rtdata::Object *>(
+                          ::Struct::create(camel::core::aggregateSize(type), mm::autoSpace()))
                     : camel::core::rtdata::toSlot<camel::core::rtdata::Object *>(
                           ::Tuple::create(members.size(), mm::autoSpace()));
             const gc_node_ref_t source = draft.materializeStaticValue(templateSlot, type);
@@ -1724,7 +1977,8 @@ bool liftGraph(
                 const gc_node_ref_t input = withArgs[i];
                 if (input >= function.nodeCount() || !mayMove[input] ||
                     calledType->withIsVarAt(i) || calledType->withTypeAt(i) == nullptr ||
-                    !camel::core::tangentSpaceOf(calledType->withTypeAt(i)).hasSpace()) {
+                    !(camel::core::tangentSpaceOf(calledType->withTypeAt(i)).hasSpace() ||
+                      camel::core::hasPartialTangent(calledType->withTypeAt(i)))) {
                     continue;
                 }
                 mask |= 1U << i;
@@ -1738,6 +1992,8 @@ bool liftGraph(
         // walk copies them as values (the `Func` case): such a call has no lifted graph to call,
         // and its tangent is the zero of its own type.
         std::unordered_set<gc_node_ref_t> constantCalls;
+        // The calls of a function declared with `#vjp(rule)`, with the stub each is lifted to.
+        std::unordered_map<gc_node_ref_t, GraphId> reverseStubAt;
         // A `Func` node names its callee graph and is one of two things: the call itself (the type
         // is the **answer**, `callValueTypeOf`) or a function **value** (the type is the callee's
         // own function type -- what `addFuncNode(callee, funcType())` writes for a value). The two
@@ -1778,16 +2034,17 @@ bool liftGraph(
             if (callee == nullptr) {
                 return false;
             }
-            // A function declared with `#vjp(rule)` has the derivative its rule gives, not the one
-            // of its body. This transform does not read that tag yet, and lifting the body would
-            // answer a different number than the declaration states, so the call is refused by
-            // name instead.
-            if (!callee->ruleGraphs().empty()) {
+            // A function that declares a rule other than `#vjp` has the derivative that rule gives
+            // too, and this transform does not read those: lifting the body would answer a
+            // different function than the declaration states, so the call is refused by name.
+            // `#vjp(rule)` is read where the callee is lifted, below.
+            const bool declaresReverse = callee->declaredRule("vjp").has_value();
+            if (!callee->ruleGraphs().empty() && !declaresReverse) {
                 refusal.refusedOrigin =
                     static_cast<camel::source::origin_id_t>(function.nodeOrigin(ref));
-                refusal.refusedConstruct = "a call of a function declared with `#vjp(rule)`";
+                refusal.refusedConstruct = "a call of a function declared with a derivative rule";
                 refusal.refusedWhy       = std::format(
-                    "`{}` states its own derivative with `#vjp`, which the transform does not "
+                    "`{}` states its own derivative with a rule tag this transform does not "
                     "read, and the derivative of its body is a different function",
                     callee->name());
                 os << "REINTERP jvp function=" << name
@@ -1836,6 +2093,31 @@ bool liftGraph(
             if (!isFunctionValue && calledType != nullptr &&
                 ((calledType->normTypesCount() == 0 && moving == 0) || answersNoTangentSpace)) {
                 constantCalls.insert(ref);
+                return true;
+            }
+            if (declaresReverse) {
+                // A call of such a function is lifted to the original call and a call of its stub,
+                // not to a lifted callee: the declaration is its derivative (`reverseStubOf`).
+                const auto origin =
+                    static_cast<camel::source::origin_id_t>(function.nodeOrigin(ref));
+                if (isFunctionValue) {
+                    refusal.refusedOrigin    = origin;
+                    refusal.refusedConstruct = "a function declared with `#vjp(rule)`, as a value";
+                    refusal.refusedWhy       = std::format(
+                        "`{}` is carried as a value, and a function that declares only a reverse "
+                        "rule has no forward transform to carry",
+                        callee->name());
+                    os << "REINTERP jvp function=" << name
+                       << " skip=" << refusalCauseName(RefusalCause::Callee) << '\n';
+                    noteRefusal(RefusalReading("jvp", name, RefusalCause::Callee));
+                    return false;
+                }
+                const std::optional<GraphId> stub =
+                    reverseStubOf(state, *callee, calleeId, origin, os, refusal);
+                if (!stub.has_value()) {
+                    return false;
+                }
+                reverseStubAt[ref] = *stub;
                 return true;
             }
             movingWithAt[ref] = moving;
@@ -2043,7 +2325,8 @@ bool liftGraph(
         // only thing that fits. One node, shared: it is a constant.
         gc_node_ref_t emptyTangent = rt::kInvalidNodeRef;
         const auto tangentSlotOf   = [&](gc_node_ref_t input, const rt::GCNode *in) {
-            if (in != nullptr && pairOf(in->dataType()) != nullptr) {
+            if (in != nullptr && (pairOf(in->dataType()) != nullptr ||
+                                  camel::core::hasPartialTangent(in->dataType()))) {
                 if (tangentOf[input] == rt::kInvalidNodeRef) {
                     return rt::kInvalidNodeRef;
                 }
@@ -2553,6 +2836,12 @@ bool liftGraph(
                                 node->dataType()->code() == camel::core::type::TypeCode::Array
                             ? static_cast<ArrayType *>(node->dataType())
                             : nullptr;
+                    // A struct is built field by field the way a tuple is, and its tangent is the
+                    // struct of the fields' tangents -- the same type when every field is its own
+                    // tangent space, which is the only case this block is entered for.
+                    const bool isStruct =
+                        node->dataType() != nullptr &&
+                        node->dataType()->code() == camel::core::type::TypeCode::Struct;
                     const std::vector<rt::gc_slot_idx_t> &listed = fill->slots;
                     std::vector<gc_node_ref_t> components(arity, rt::kInvalidNodeRef);
                     bool complete = true;
@@ -2567,7 +2856,9 @@ bool liftGraph(
                     for (size_t s = 0; complete && s < arity; ++s) {
                         if (components[s] == rt::kInvalidNodeRef) {
                             components[s] = zeroConstantFor(
-                                tuple != nullptr ? tuple->typeAt(s) : array->elemType());
+                                isStruct ? camel::core::aggregateElement(node->dataType(), s)
+                                : tuple != nullptr ? tuple->typeAt(s)
+                                                   : array->elemType());
                             complete = components[s] != rt::kInvalidNodeRef;
                         }
                     }
@@ -2577,7 +2868,9 @@ bool liftGraph(
                             slots[s] = s;
                         }
                         const std::vector<std::byte> tangentPayload = rt::makeFillPayload(
-                            tuple != nullptr ? rt::GCFillKind::Tuple : rt::GCFillKind::Array,
+                            isStruct           ? rt::GCFillKind::Struct
+                            : tuple != nullptr ? rt::GCFillKind::Tuple
+                                               : rt::GCFillKind::Array,
                             slots);
                         tangentOf[ref] =
                             fillWithPayload(node->dataType(), tangentPayload, components);
@@ -2735,12 +3028,17 @@ bool liftGraph(
                     // an aggregate is a projection **of its lifted value**, at the member's own
                     // lifted shape -- and a member that does not lift is the projection it is.
                     // Refusing was refusing the loop's own escape.
-                    // A member of a struct lifted by member is a pair exactly when
+                    // A member of an aggregate lifted by member is a pair exactly when
                     // `mixedMemberTypeOf` made it one -- `pairOf`, the same question -- and not
                     // when the user-facing gradient type has a slot for it (an `int` has one, and
-                    // the lifted tuple keeps the `int` as it is).
-                    LiftedShape memberShape = liftedShapeOf(node->dataType());
-                    if (liftedField.has_value()) {
+                    // the lifted aggregate keeps the `int` as it is: a loop's value that carries a
+                    // range holds its round counter that way). A function member is the one other
+                    // shape the law answers, its lifted signature.
+                    LiftedShape memberShape;
+                    if (node->dataType() != nullptr &&
+                        node->dataType()->code() == camel::core::type::TypeCode::Function) {
+                        memberShape = liftedShapeOf(node->dataType());
+                    } else {
                         TupleType *memberPair = pairOf(node->dataType());
                         memberShape           = LiftedShape{memberPair, memberPair != nullptr};
                     }
@@ -2810,6 +3108,28 @@ bool liftGraph(
                         }
                         break;
                     }
+                    // A call answered as it stands (a call of no ordinary parameters is copied, not
+                    // lifted) hands the aggregate in its own type: the member is read at its own
+                    // type, a function member as the function it is, a number as the number -- the
+                    // lifted shape of the member would name a type the value does not have.
+                    // Only the answer of a call or of an operator: a tuple the body builds that
+                    // holds a function reaches here too, and a function read out of it carries what
+                    // it captured, whose derivative this read would drop.
+                    if ((tupleFace->kind == rt::GCNodeKind::Func ||
+                         tupleFace->kind == rt::GCNodeKind::Call ||
+                         tupleFace->kind == rt::GCNodeKind::Oper) &&
+                        copyOf[tuple] != rt::kInvalidNodeRef &&
+                        draft.node(copyOf[tuple])->header.dataType == tupleFace->dataType() &&
+                        node->dataType() != nullptr) {
+                        copyOf[ref] = keyed ? draft.addAccsNode(node->dataType(), read->key)
+                                            : draft.addAccsNode(node->dataType(), read->place);
+                        draft.setNormInputs(
+                            copyOf[ref],
+                            std::span<const gc_node_ref_t>(&source, 1));
+                        copied[ref] = true;
+                        ++copiedKinds;
+                        break;
+                    }
                     const gc_node_ref_t valueMember = memberHalf(copyOf[tuple]);
                     if (valueMember != rt::kInvalidNodeRef) {
                         copyOf[ref] = valueMember;
@@ -2863,6 +3183,33 @@ bool liftGraph(
                 copyOf[ref] = at->second;
                 copied[ref] = true;
                 ++copiedKinds;
+                bool readByAnOperator = false;
+                for (gc_node_ref_t reader = 0; !readByAnOperator && reader < function.nodeCount();
+                     ++reader) {
+                    const rt::GCNode *readerNode = nodeOf(function, reader);
+                    if (readerNode == nullptr || readerNode->kind == rt::GCNodeKind::Gate) {
+                        continue;
+                    }
+                    for (const auto inputs :
+                         {function.normInputsOf(reader), function.withInputsOf(reader)}) {
+                        readByAnOperator =
+                            readByAnOperator ||
+                            std::find(inputs.begin(), inputs.end(), ref) != inputs.end();
+                    }
+                }
+                if (pairIsTheCopy.contains(ref) && readByAnOperator) {
+                    // The join carries the pair its arms wrote, so a reader that is not the exit
+                    // takes the value and the tangent apart: the two halves are projections of the
+                    // pair, the same reading a loop-carried state port gets. Without them a value
+                    // chosen by a branch and then used by an operator had no tangent to hand it.
+                    const gc_node_ref_t joined = at->second;
+                    const gc_node_ref_t half   = draft.addAccsNode(node->dataType(), 0);
+                    draft.setNormInputs(half, std::span<const gc_node_ref_t>(&joined, 1));
+                    const gc_node_ref_t halfTangent = draft.addAccsNode(node->dataType(), 1);
+                    draft.setNormInputs(halfTangent, std::span<const gc_node_ref_t>(&joined, 1));
+                    valueOf[ref]   = half;
+                    tangentOf[ref] = halfTangent;
+                }
                 break;
             }
             case NodeCase::Brch: {
@@ -2994,6 +3341,81 @@ bool liftGraph(
                                              ? constantZero
                                              : zeroOfValueAtRunTime(made, node->dataType());
                     }
+                    break;
+                }
+                if (const auto stubAt = reverseStubAt.find(ref); stubAt != reverseStubAt.end()) {
+                    // A call of a function declared with `#vjp(rule)`: the original call, for the
+                    // value, and a call of the function's stub, for the tangent (`reverseStubOf`).
+                    // The stub takes the values and then their directions, and the call records
+                    // which arguments are directions, as a rule's tangent call does, so `split`
+                    // carries the values it reads and `transpose` reads the rule from it.
+                    const GraphId calleeId = calleeIdAt(ref);
+                    std::vector<gc_node_ref_t> values;
+                    std::vector<gc_node_ref_t> tangents;
+                    for (gc_node_ref_t input : function.normInputsOf(ref)) {
+                        if (input >= function.nodeCount() || !copied[input]) {
+                            discardBranches();
+                            return fail(refusal);
+                        }
+                        values.push_back(
+                            valueOf[input] != rt::kInvalidNodeRef ? valueOf[input] : copyOf[input]);
+                        const gc_node_ref_t tangent = tangentSlotOf(input, nodeOf(function, input));
+                        if (tangent == rt::kInvalidNodeRef) {
+                            discardBranches();
+                            return fail(refusal);
+                        }
+                        tangents.push_back(tangent);
+                    }
+                    const LiftedShape answered =
+                        liftedShapeOf(const_cast<Type *>(node->dataType()));
+                    if (!answered.pair || answered.type == nullptr) {
+                        discardBranches();
+                        return fail(refusal);
+                    }
+                    Type *const tangentType   = static_cast<TupleType *>(answered.type)->typeAt(1);
+                    const gc_node_ref_t value = draft.addFuncNode(
+                        calleeId,
+                        node->dataType(),
+                        0,
+                        draft.allocateRuntimeSlot(node->dataType()));
+                    draft.addDependency(calleeId);
+                    if (!values.empty()) {
+                        draft.setNormInputs(value, values);
+                    }
+                    std::vector<gc_node_ref_t> arguments = values;
+                    arguments.insert(arguments.end(), tangents.begin(), tangents.end());
+                    uint16_t directions = 0;
+                    for (size_t position = values.size();
+                         position < arguments.size() && position < rt::kTangentArgumentBits;
+                         ++position) {
+                        directions = static_cast<uint16_t>(
+                            directions | static_cast<uint16_t>(1u << position));
+                    }
+                    const gc_node_ref_t direction = draft.addFuncNode(
+                        stubAt->second,
+                        tangentType,
+                        0,
+                        draft.allocateRuntimeSlot(tangentType),
+                        0,
+                        directions);
+                    draft.addDependency(stubAt->second);
+                    draft.setNormInputs(direction, arguments);
+                    // The call is executed where it sat on the `sync` chain, as every copied call
+                    // is.
+                    std::vector<gc_node_ref_t> waits;
+                    for (const camel::graph::NodeRef edge :
+                         function.view().predecessors(ref, camel::graph::EdgeKind::Sync)) {
+                        if (edge < function.nodeCount() && copied[edge]) {
+                            waits.push_back(copyOf[edge]);
+                        }
+                    }
+                    if (!waits.empty()) {
+                        draft.setSyncInputs(value, waits);
+                    }
+                    copyOf[ref]    = value;
+                    tangentOf[ref] = direction;
+                    copied[ref]    = true;
+                    ++copiedKinds;
                     break;
                 }
                 const auto at = liftedCalleeOf.find(ref);
@@ -3241,6 +3663,32 @@ bool liftGraph(
                     return fail(refusal);
                 }
                 if (refuseMovingWith(ref, nullptr, 1, 0)) {
+                    discardBranches();
+                    return fail(refusal);
+                }
+                // A closure made **in this body** from a value that moves is lifted as `jvp(v)`
+                // with what it captured kept as known values (a member's direction is not one the
+                // lift hands in), so the derivative through the capture would be lost without a
+                // word: a closure whose capture is derived from the differentiated parameter, or is
+                // the parameter, is refused here, at the call, by name. A function the body
+                // *received* (a port), or read out of something, is not this case: nothing here
+                // made it.
+                if (mayMove[calleeValue] &&
+                    (nodeOf(function, calleeValue)->kind == rt::GCNodeKind::Func ||
+                     nodeOperatorOf(function, calleeValue) == NodeOperator::Fill)) {
+                    refusal.refusedOrigin =
+                        static_cast<camel::source::origin_id_t>(function.nodeOrigin(ref));
+                    refusal.refusedConstruct =
+                        "a call of a function made in the body from a value that moves";
+                    refusal.refusedWhy = std::string(
+                        "the function captures a value derived from the differentiated parameter, "
+                        "and a "
+                        "captured value takes no direction, so the derivative through it would be "
+                        "lost; "
+                        "pass the value to the function as an argument");
+                    os << "REINTERP jvp function=" << name
+                       << " skip=" << refusalCauseName(RefusalCause::Callee) << '\n';
+                    noteRefusal(RefusalReading("jvp", name, RefusalCause::Callee));
                     discardBranches();
                     return fail(refusal);
                 }

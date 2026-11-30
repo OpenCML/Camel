@@ -1,0 +1,49 @@
+/**
+ * A function declared with `#vjp(rule)` whose rule closes over constants: an array and a scalar
+ * written in the rule's own body. The rule is a function of the program and the transposed member
+ * the library builds calls it, so the constants are the rule's and the member is not handed them.
+ * The gradient is read through a non-square array at a cotangent that is different in every lane,
+ * so a rule that read the wrong constant, or none, changes the number. Engine, library and the
+ * central difference along a direction different in every lane agree.
+ */
+
+import { grad } from autodiff
+import { grad as library_grad } from vjp
+import { vjp } from prelude
+import { sum } from tensor
+
+func shift_rule(x: float[2, 3], dy: float[2, 3]) => float[2, 3] {
+    let factors = [[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]] as float[2, 3]
+    let gain = 0.5
+    return dy * factors * gain * 2.0
+}
+
+#vjp(shift_rule)
+func shift(x: float[2, 3]) => float[2, 3] {
+    return x * ([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]] as float[2, 3]) + 0.5
+}
+
+func weighted(x: float[2, 3]) => float {
+    let weights = [[1.0, -2.0, 3.0], [0.5, 4.0, -1.5]] as float[2, 3]
+    return sum(shift(x) * weights)
+}
+
+with <x: float[2, 3]>
+func weighted_with() => float {
+    return weighted(x)
+}
+
+func close(a: float, b: float) => bool {
+    return (if a > b then a - b else b - a) < 0.000001
+}
+
+func main() sync {
+    let x = [[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]] as float[2, 3]
+    let direction = [[1.0, 0.5, -1.0], [2.0, -0.5, 0.25]] as float[2, 3]
+    let step = 0.0001
+    let engine = sum(grad(weighted_with)<x>() * direction)
+    let library = sum(library_grad(weighted_with)<x>() * direction)
+    let central = (weighted(x + direction * step) - weighted(x - direction * step)) / (2.0 * step)
+    `shift engine={} library={} central={}`->format<engine, library, central>->println
+    `vjp_rule_constant all_same={}`->format<close(engine, library) && close(library, central)>->println
+}

@@ -258,6 +258,17 @@ const targets = all.filter((file) => {
     return engineImports(source) && runnable
 })
 
+// Differences that are understood and are not the library's: the case, and why the two answers differ.
+// A row of class `different` that is listed here is printed with its reason, and any other is a
+// silent wrong answer to be read first.
+const KNOWN_DIFFERENCES = new Map([
+    ['test/cases/trans/macro/grad_wrapper_graph.cml', 'the case counts the nodes of the graph, not a derivative'],
+    [
+        'test/cases/modules/autodiff/vjp_rule_top_level_with.cml',
+        'the engine differentiates the body of a top-level #vjp function; the rule is the reverse of that function (design principles 9.9)',
+    ],
+])
+
 const rows = new Array(targets.length)
 let next = 0
 async function worker() {
@@ -292,7 +303,8 @@ const counts = new Map()
 for (const r of rows) counts.set(r.cls, (counts.get(r.cls) || 0) + 1)
 console.log(`[PARITY] cases=${rows.length} ` + ORDER.map((c) => `${c}=${counts.get(c) || 0}`).join(' '))
 for (const r of rows.filter((x) => x.cls === 'different' || x.cls === 'different-text')) {
-    console.log(`${r.cls}\t${r.case}\t${r.detail}`)
+    const known = KNOWN_DIFFERENCES.get(r.case)
+    console.log(`${r.cls}\t${r.case}\t${r.detail}${known ? `\tknown: ${known}` : ''}`)
 }
 const causes = new Map()
 for (const r of rows.filter((x) => x.cls === 'library-refuses')) causes.set(r.cause, (causes.get(r.cause) || 0) + 1)
