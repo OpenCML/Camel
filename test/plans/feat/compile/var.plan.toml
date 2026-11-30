@@ -756,3 +756,51 @@ expect_exit = 0
 expect_stdout_exact = "on 0\non 1\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
+# A defect repro, written as a reading and not as a demand: `var acc` is the loop's carried state and
+# the arm's `acc = acc->append<i>` is the last read of the value the head handed in, so the update has
+# one holder and may write in place (design principles 10.5; the criterion in
+# camel/runtime/storage_reuse.h is "not `copied`").
+#
+# The reading, taken on both spellings of the same update: the body's row is `by-count` -- the
+# loop-state form `:struct/append_arr_owned`, which asks the array whether it is the only holder --
+# and the arm's row is `copied` -- the copying form, which allocates by construction. So the arm costs
+# a copy the body does not, and that is the defect this case reproduces.
+#
+# The pins below name the `main` graph's row exactly, and not a pattern ending in `copied 0`: the
+# `__root__` graph has no update at all, so a loose pattern is satisfied by a program that reads
+# nothing. A fix moves the arm's row to `by-count 1` and this line changes with it, which is the fix's
+# own evidence.
+[[tests]]
+name = "var.append_in_arm_values"
+desc = "A loop-carried `var acc: int[] = []` appended to inside an `if` arm (`if i < 2 then { acc = acc->append<i> }`) and read after the loop: `2 [0, 1]`. The arm's update is the old value's last use, which is the shape the storage-reuse plan applies in place."
+kind = "behavior"
+case = "../../../cases/compile/var/append_in_arm.cml"
+args = ["${case}", "${run_nvm}"]
+expect_exit = 0
+expect_stdout_exact = "2 [0, 1]\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
+
+[[tests]]
+name = "var.append_in_arm_copies_verdict"
+desc = "`camel inspect --copies` on the append-in-an-arm program, read off the `main` graph's row: `updates 1 in-place 0 by-count 0 declared 0 copied 1`. The value is the loop head's state, the arm's update is the old value's last use, and the same update written in the body (`var.append_in_body_copies_verdict_is_the_state`) reads `by-count 1`. The arm's `copied` is the defect: the copying form allocates by construction, where the body's loop-state form asks the array at run time."
+kind = "behavior"
+tool = "camel"
+case = "../../../cases/compile/var/append_in_arm.cml"
+args = ["inspect", "--copies", "${case}"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+expect_stdout_matches = ["^COPIES main updates 1 in-place 0 by-count 0 declared 0 copied 1$"]
+timeout_ms = 30000
+
+[[tests]]
+name = "var.append_in_body_copies_verdict_is_the_state"
+desc = "The body-spelled control (`loop_append_copies.cml`) read the same way, off the `main` graph's row and not by a pattern any graph satisfies: `updates 1 in-place 0 by-count 1 declared 0 copied 0` -- the append is the loop-state form `:struct/append_arr_owned`, which asks the array at run time and copies only when it is not the only holder. Beside the arm's row this is the pair the defect is read against."
+kind = "behavior"
+tool = "camel"
+case = "../../../cases/compile/var/loop_append_copies.cml"
+args = ["inspect", "--copies", "${case}"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+expect_stdout_matches = ["^COPIES main updates 1 in-place 0 by-count 1 declared 0 copied 0$"]
+timeout_ms = 30000

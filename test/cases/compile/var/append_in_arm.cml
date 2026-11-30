@@ -1,0 +1,24 @@
+/**
+ * A loop-carried `var` appended to inside a branch arm.
+ *
+ * `acc` is the loop's carried state, and the arm's `acc = acc->append<i>` is the last read of the
+ * value the head handed in: nothing after the arm reads it, so at the moment of the update the
+ * value has one holder and the update may write in place (design principles 10.5).
+ *
+ * The same program with the append written directly in the body is `loop_append_copies.cml`, whose
+ * copies verdict is pinned in the same plan. The two rows side by side are the reading: the arm is
+ * not supposed to cost a copy the body does not.
+ *
+ * Run: camel test/cases/compile/var/append_in_arm.cml std::nvm
+ *      camel inspect --copies test/cases/compile/var/append_in_arm.cml
+ */
+func main() sync {
+    var acc: int[] = []
+    let _ = loop i = 0 while i < 3 do sync {
+        if i < 2 then sync {
+            acc = acc->append<i>
+        }
+        i + 1
+    }
+    println(len(acc), acc)
+}
