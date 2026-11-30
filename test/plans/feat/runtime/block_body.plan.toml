@@ -40,3 +40,24 @@ expect_output_contains = ["Translation pass 'std::cpp' refused the graph", "call
 expect_output_not_contains = ["Segmentation fault", "dumped core", "UnknownInternalError"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
+
+# A body written where a program is written: `test::block_body` reads the file the entry program came
+# from and compiles every `export func block_…` in it as a block's own body (`sourceBodyNames` in
+# `src/stdlib/test/block_body.cpp`), so the text a block is compiled from is a source file and not a
+# string the pass carries. The case writes one body twice -- another parameter name, another two
+# locals, and the two independent statements in the other order -- and the two writings must answer
+# one `block:` name: a block is named by its form, and a name nobody sees cannot name a block. The
+# other hash printed beside it is the cache key, which has to tell two candidates apart, so it may
+# differ and does. The case then writes two bodies that differ only in the constant one arm of the
+# same branch prints, and those must answer two names. Both readings are pinned here, so a name that
+# drifted apart (or together) cannot pass: the two lines that must agree carry the same `block:` name
+# and two different `portable` ones, and the two that must differ carry different names.
+[[tests]]
+name = "runtime.block_body.a_body_read_from_the_source_file_is_named_by_its_form"
+desc = "A body whose text is the entry program's own file compiles into a program of its own and is named by its canonical form: two spellings of one body answer one block: name (the cache key differs), and two bodies that differ only in one branch arm's constant answer two."
+kind = "behavior"
+case = "../../../cases/compile/block_identity/from_source.cml"
+args = ["${case}", "test::block_body", "std::stats", "std::nop"]
+expect_exit = 0
+expect_stdout_contains = ["BLOCK_BODY built from_source.block_as_written graphs=2 nodes=9", "BLOCK_BODY graph from_source.block_as_written block::block_as_written nodes=6", "BLOCK_BODY built from_source.block_renamed graphs=2 nodes=9", "BLOCK_BODY built from_source.block_differ_hot graphs=2 nodes=18", "BLOCK_BODY built from_source.block_differ_warm graphs=2 nodes=18", "BLOCK_TRAITS from_source.block_as_written uri=block:4c6a3928dacda9db pure=true mayFault=false mayNotTerminate=false foldable=true portable=6b2f06d679d0f90d", "BLOCK_TRAITS from_source.block_renamed uri=block:4c6a3928dacda9db pure=true mayFault=false mayNotTerminate=false foldable=true portable=2521fc55a65354dd", "BLOCK_TRAITS from_source.block_differ_hot uri=block:5b4a652b350246b6", "BLOCK_TRAITS from_source.block_differ_warm uri=block:0e6f7212fb70c94b", "BLOCK_BODY inserted block:45fdf14b8265ed2c into the exit of <main>", "BLOCK_BODY entry graphs 6 -> 6 nodes 48 -> 49"]
+timeout_ms = 60000

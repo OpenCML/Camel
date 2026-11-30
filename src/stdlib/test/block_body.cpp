@@ -23,7 +23,10 @@
 #include "graph_caller.h"
 
 #include <algorithm>
+#include <cctype>
 #include <format>
+#include <fstream>
+#include <iterator>
 #include <memory>
 #include <optional>
 #include <sstream>
@@ -303,6 +306,62 @@ class BlockExecutor final : public Executor {
     }
 };
 
+/// A body can also be written where a program is written: the file the entry program came from. The
+/// convention is the name -- an `export func` whose name begins with `block_` is a body a block
+/// hands over -- and nothing else: this pass carries no string for it and parses the same file
+/// again as the body's own module. **This prefix is this test-only pass's own convention for its
+/// cases, not a rule of the language**: a program that names an ordinary function `block_…` is a
+/// program like any other, and nothing outside `test::block_body` reads the prefix. Do not move it
+/// into the compiler, the parser or a plan: a body becomes a body here only because a case asked
+/// this pass to read one. A source file that names no such function contributes no body, which is
+/// why the reading this pass started with (`test/cases/loops/captures.cml`) still measures the
+/// bodies it always measured.
+constexpr std::string_view kSourceBodyPrefix = "block_";
+
+/// The text of `path`, or the empty string when it cannot be read: a source file this pass cannot
+/// read is a reading without source bodies, not a failure of the run.
+std::string readFileText(const std::string &path) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in) {
+        return std::string();
+    }
+    return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+}
+
+/// The names of the bodies `text` offers, in the order the file writes them, each once. A name is
+/// an identifier and nothing else: `export func block_x::<T>` is not the body this pass reads, so a
+/// name that carries a template parameter is skipped rather than truncated into one.
+std::vector<std::string> sourceBodyNames(std::string_view text) {
+    static constexpr std::string_view kHead = "export func ";
+    std::vector<std::string> names;
+    for (size_t at = text.find(kHead); at != std::string_view::npos;
+         at        = text.find(kHead, at + kHead.size())) {
+        const size_t begin = at + kHead.size();
+        const size_t open  = text.find('(', begin);
+        if (open == std::string_view::npos) {
+            break;
+        }
+        std::string_view name = text.substr(begin, open - begin);
+        while (!name.empty() && (name.back() == ' ' || name.back() == '\t')) {
+            name.remove_suffix(1);
+        }
+        if (name.size() <= kSourceBodyPrefix.size() || !name.starts_with(kSourceBodyPrefix)) {
+            continue;
+        }
+        const bool identifier = std::all_of(name.begin(), name.end(), [](char c) {
+            return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_';
+        });
+        if (!identifier) {
+            continue;
+        }
+        const std::string spelled(name);
+        if (std::find(names.begin(), names.end(), spelled) == names.end()) {
+            names.push_back(spelled);
+        }
+    }
+    return names;
+}
+
 } // namespace
 
 /// The module name a block's body is compiled under: the block's own, the same for every block.
@@ -372,8 +431,11 @@ BlockBodyTestPass::apply(const camel::runtime::Program *program, std::ostream &o
 
     struct Compiled {
         std::string what;
-        const char *function;
-        const char *text;
+        // The function's name and the text that holds it: a body this pass carries as a string, or
+        // the file the entry program came from (`sourceBodyNames` above), which is read once and
+        // shared by the bodies it offers.
+        std::string function;
+        std::string text;
         camel::runtime::Program *program = nullptr;
         camel::runtime::GCGraph *graph   = nullptr;
         std::string uri;
@@ -422,8 +484,28 @@ BlockBodyTestPass::apply(const camel::runtime::Program *program, std::ostream &o
         // would also be explained by two bodies standing in different places.
         {.what = "fncap_again", .function = "fncap", .text = kFnCapturedText},
     };
+    // The bodies the entry program's own file offers, compiled from that file: a body's text can be
+    // written where a program is written, and a body read that way is the same body -- the name is
+    // read off the form, and where the text came from is not part of the form.
+    //
+    // **Appended after the bodies above, never inserted among them**: the readings below and the
+    // case that pins them name a body by its position in this vector -- `blocks[0]` is the one
+    // whose node is put into `<main>`'s exit, `blocks[0]`/`blocks[1]` are the two the kernel is
+    // called with, and `blocks.front()` is the block whose stated cost is read -- so a source body
+    // that took a place in front of them would move another body's number and redden a reading this
+    // change did not touch. `test/cases/compile/block_identity/from_source.cml` is the case that
+    // reads these.
+    const std::string sourcePath =
+        context_->mainModule() != nullptr ? context_->mainModule()->path() : std::string();
+    if (!sourcePath.empty()) {
+        const std::string sourceText = readFileText(sourcePath);
+        for (const std::string &name : sourceBodyNames(sourceText)) {
+            blocks.push_back({.what = "from_source." + name, .function = name, .text = sourceText});
+        }
+    }
     for (Compiled &compiled : blocks) {
-        compiled.program = compileBody(compiled.text, compiled.function, compiled.what, os);
+        compiled.program =
+            compileBody(compiled.text.c_str(), compiled.function.c_str(), compiled.what, os);
         if (compiled.program == nullptr) {
             return program;
         }
