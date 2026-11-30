@@ -16,7 +16,7 @@ func redex(x: int) => int {
 export func interfere::<F>(p: F) => F! sync {
     let d = open(p)
     add_constant(d, 1)
-    let published = commit::<F>(d)
+    let published = commit::<F, F>(d)
     return match published {
         case error e => sync {
             println('commit error value: ', e.kind)
