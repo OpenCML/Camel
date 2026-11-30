@@ -344,3 +344,9 @@ worktree: D:/Projects/Camel-wt/ssa-residue2  2d4ef5e38f [lane/ssa-path]   ← �
 **决策者原话**："`rebinding_loop` 在 `--lowering ssa` 上'从跑得起来变成被拒'，我不认这个收窄——integration 上它能跑，是合入这条枝才变成拒，那就是这条枝带来的回退；找出是哪一笔造成的，修掉或把那部分拿出去，合并后的接受面不得比 integration 窄。"（`fannkuch` 按实测 `:40` LoopInArm，同意。）
 **处置**：`lane/ssa-loop-carried @ 07c415d24a` **从合并队列撤下**，退回改造。要求：① 最小对照（当尖绿 exit 0 四行 stdout / 本枝 exit 1）；② `std::jgir` 各出一份比 `:63` 那个 `var` 的节点与边，指认是哪一段代码；③ 三种可能（新拒绝条件过宽⇒收窄；建图改变⇒修建图；两者都不行⇒停下报决策者，取舍不由我们选）。
 **边界**：不许把 `rebinding_loop` 的期望改回"被拒"；不许拆出半截；`-d` 仍排在它之后，且它改好后 `-d` 要在新尖上重换底。
+## 2026-12-01T04:10:00+08:00 `lane/ssa-residue` 判"已被取代"、存档退场
+
+**枝**：`lane/ssa-residue @ 5364dbcb40`（1 笔，`ssa: the residue readings and the shapes they pin, as one record`），**behind 983**。
+**判据（车道给出、我核对）**：① 它带的 3 份报告页 —— `2026-11-29-ssa-seven-timeouts.cn.md`、`2026-11-29-ssa-var-argument.cn.md`、`2026-11-30-ssa-loop-carried-reads.cn.md` —— 逐个 `git cat-file -e origin/integration:<path>` **都在尖上**；② 探测用例 `loop_carried_plain.cml`、`two_writes_in_arm.cml` 与条目 `ssa_lowering.rebinding_loop.loop_carried` 也已在尖；③ 未进尖的 9 个用例 + 6 份 probe 计划里，`arm-in-loop` / `arm path write` 由已落的 `LoopInArm` 拒绝面回答（`builder.h:1094-1108`），`var_argument` 那个形状今天已在当尖复现并记进本事项，`two_writes_in_arm` 的条目落在别的计划里 ⇒ **没有"尖上没有的成立事实"需要换底复用**。
+**处置**：tag `archive/ssa-residue-5364dbcb40`（已在，指向 `5364dbcb40`，对象 `cat-file -e` rc=0）→ 退掉它占的工作树 `Camel-wt\ssa-residue2`（干净、`worktree remove` rc=0）→ `git branch -D lane/ssa-residue`。**未合任何内容**（该进的记录页早已在尖上）。
+**现役两条**：`lane/ssa-loop-carried @ 8aa5250adc`（待装）、`lane/ssa-branch-carry-tuple-d @ 5d9ed5a8cb`（等前者进尖后按五步换底）。
