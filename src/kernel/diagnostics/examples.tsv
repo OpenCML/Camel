@@ -196,6 +196,7 @@ SemanticDiag::ParamArgumentWrongType	test/cases/modules/graph_pass/tiny.cml
 SemanticDiag::ParamDefaultNotConstant	test/cases/compile/param_defaults/default_not_constant.cml
 SemanticDiag::ParamDefaultWrongType	test/cases/compile/param_defaults/default_wrong_type.cml
 SemanticDiag::PartialApplicationRefused	test/cases/compile/surface/name_as_value_bound_operator.cml
+SemanticDiag::PassDeclarationStatesResources	test/cases/modules/pass_as_value/take_pass_that_states_resources.cml
 SemanticDiag::PureAndUses	test/cases/effects/err_pure_and_uses.cml
 SemanticDiag::RangeStepZero	test/cases/compile/static_expansion/static_loop_sequence_range_step_zero.cml
 SemanticDiag::ReadonlyResourceWritten	test/cases/effects/err_write_readonly_resource.cml
