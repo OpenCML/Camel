@@ -40,11 +40,12 @@ import { fileURLToPath } from 'node:url'
 import { plansForChanges, resolvedSelection } from '../test/runner.mjs'
 import { loadPlanTests, expandSweeps, testTier } from '../test/tools/run-tests.mjs'
 import { milestoneLayer, walkPlans, rel } from './plan-inventory.mjs'
+import { resolveChangedBase } from './lib/changed-base.mjs'
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
 function parseArgs(argv) {
-    const options = { base: process.env.CAMEL_TEST_BASE || 'origin/develop', files: [], plan: false }
+    const options = { base: resolveChangedBase({ cwd: REPO_ROOT }).ref, files: [], plan: false }
     for (let i = 0; i < argv.length; ++i) {
         const arg = argv[i]
         if (arg === '--base' && i + 1 < argv.length) options.base = argv[++i]
