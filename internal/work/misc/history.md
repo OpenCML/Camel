@@ -16,3 +16,7 @@
 ## 2026-11-30T14:42+08:00 协调者：`iv-draft-identity` 判「留着」
 
 `lane/iv-draft-identity@fa5ee61c20`（14 笔）与 `lane/exit-path-crash` 比：**前者有 14 笔不在后者里**（`rev-list --count lane/exit-path-crash..lane/iv-draft-identity` = 14，反向 337）⇒ **不是被取代的枝，内容仍独有**，暂不存档删。判法：等 `lane/exit-path-crash` 落地后，再问一轮「它的 14 笔是不是都已被别的枝覆盖」，是则打 `archive/lane/iv-draft-identity-2026-11-30` 后删；不在它落地前删（删了就没有对照物）。
+
+## 2026-11-30T15:05+08:00 协调者：已合并的文档枝回收
+
+`docsgen/*` 里**已完全合进 integration 的 19 条**，删了 15 条（内容都在尖上，删枝不丢东西）；**4 条删不掉、留着**，因为它们还被工作树检出着：`docsgen/test-time-breakdown`（`Camel-wt/effect-audit`）、`docsgen/w11-quant-timing`（`Camel-wt/jgir-accesses`）、`docsgen/iv-record-refresh`（`Temp/lane-each-collect`）、`docsgen/w4-take-and-run`（`Temp/docsgen-w5`，那条是提速车道在用）。等这些树释放再删；**不去动不是自己的树**（铁律 11/12）。
