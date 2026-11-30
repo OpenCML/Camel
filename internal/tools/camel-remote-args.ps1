@@ -183,15 +183,14 @@ function Get-CamelAsMergeBase {
 # The base a `-Changed` run (and the change-scoped checks of a plan run) measure against.
 #
 # Not given: the one the runner uses, asked of `scripts/lib/changed-base.mjs` in the checkout (the merge
-# base of HEAD and the integration line, `origin/develop` when that cannot be read), then the integration
-# line of the remote that holds the upstream repository (a long-lived tree on the build host names it
-# differently from `origin`). A checkout that has none of these has no base, and the caller leaves it
-# out: the readers that take one (`check-ast-hashes`) then read the whole record, as they do on their own.
+# base of HEAD and the integration line, `origin/develop` when that cannot be read). The rule lives
+# there only, so the runner, `check-ast-hashes` and this script cannot drift apart. A checkout it cannot
+# answer for has no base, and the caller leaves it out: the readers that take one (`check-ast-hashes`) then read the whole record, as they do on their own.
 # Given and not resolving: refused, by name -- an explicit base that is wrong is the caller's mistake and
 # must not turn into a different question.
 # Returns `@{ Ref = <ref or sha or ''>; Problem = '' }`.
 function Get-CamelChangedBase {
-    param([string]$Path, [bool]$Explicit, [string]$Value = '', [string]$Tool = '', [string]$UpstreamRemote = '')
+    param([string]$Path, [bool]$Explicit, [string]$Value = '', [string]$Tool = '')
     if ($Explicit) {
         git -C $Path rev-parse --verify --quiet "$Value^{commit}" 2>$null | Out-Null
         if ($LASTEXITCODE -ne 0) { return @{ Ref = ''; Problem = "-ChangedBase $Value does not resolve to a commit here" } }
@@ -200,10 +199,6 @@ function Get-CamelChangedBase {
     if ($Tool -and (Test-Path -LiteralPath $Tool)) {
         $asked = (@(Push-Location $Path; try { & node $Tool 2>$null } finally { Pop-Location }) | Select-Object -First 1)
         if ($asked -and "$asked".Trim() -match '^[0-9a-f]{40}$') { return @{ Ref = "$asked".Trim(); Problem = '' } }
-    }
-    if ($UpstreamRemote) {
-        $common = (@(git -C $Path merge-base HEAD "$UpstreamRemote/integration" 2>$null) | Select-Object -First 1)
-        if ($common) { return @{ Ref = "$common".Trim(); Problem = '' } }
     }
     return @{ Ref = ''; Problem = '' }
 }

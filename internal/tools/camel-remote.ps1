@@ -613,14 +613,10 @@ if ($FromThisRun) {
 # once (`internal/tools/run-registry.ps1`).
 . (Join-Path $PSScriptRoot 'run-registry.ps1')
 
-# The develop a change is read against is the repository's own, whatever this checkout calls the
-# remote that holds it: a lane's worktree names it `origin`, while a long-lived tree on the build
-# host keeps `origin` for the staging repository the transfer fetches from and names the upstream
-# `gh`. So an unstated -ChangedBase is the develop of the remote whose fetch URL is the upstream
-# repository; a checkout with no such remote keeps `origin/develop`, and a base that does not resolve
-# is still refused, by name, before anything is pushed.
-# The base itself is not decided here: `Get-CamelChangedBase` asks the runner's own resolver
-# (`scripts/lib/changed-base.mjs`), and a checkout with no base passes none on.
+# The base a change is read against is not decided here: `Get-CamelChangedBase` asks the runner's own
+# resolver (`scripts/lib/changed-base.mjs`), a checkout it cannot answer for passes none on, and a base
+# given with -ChangedBase that does not resolve is refused by name before anything is pushed.
+# `$upstreamRemote` is only the remote that holds the upstream repository, for -AsMerge's integration tip.
 $upstreamRemote = ''
 if (-not $PSBoundParameters.ContainsKey('ChangedBase')) {
     $upstreamRemote = @(git -C $Path remote -v 2>$null) |
@@ -630,7 +626,7 @@ if (-not $PSBoundParameters.ContainsKey('ChangedBase')) {
 }
 $changedBaseRef = ''
 if (-not $AsMerge) {
-    $changedBaseResult = Get-CamelChangedBase -Path $Path -Explicit $PSBoundParameters.ContainsKey('ChangedBase') -Value $ChangedBase -Tool (Join-Path $PSScriptRoot '../../scripts/lib/changed-base.mjs') -UpstreamRemote $upstreamRemote
+    $changedBaseResult = Get-CamelChangedBase -Path $Path -Explicit $PSBoundParameters.ContainsKey('ChangedBase') -Value $ChangedBase -Tool (Join-Path $PSScriptRoot '../../scripts/lib/changed-base.mjs')
     if ($changedBaseResult.Problem) {
         Write-Host "[camel-remote] $($changedBaseResult.Problem)"
         exit 2
