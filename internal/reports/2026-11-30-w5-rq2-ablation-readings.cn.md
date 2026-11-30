@@ -128,6 +128,26 @@ camel internal/reports/2026-11-30-w5-rq2-ablation-readings/c2_gpu.cml tiles::com
 **本构建没有 CUDA 后端**——Windows 侧的库路径还写的是 Linux 的 `libnvrtc.so`（`cuda_backend.cpp:103`）。
 所以 W5 的 C2 结论写作"**配置能表达、本构建量不到**"，**不写成"GPU 慢/快"**。
 
+## 五之三、C3 的 ORT 探针：**通了**——"对不上"是我调用写错，不是 `run` 不认动态长度
+
+**先记缺项（下一个人别从零讲起）**：`test/cases` 里 `onnx::model`/`onnx::run` **0 处可抄样板**；`run` 的签名是
+`<model: Model<F>> (args: A) => ResultOf<F>!`（`src/stdlib/onnx.cml:117`）；我最初写 **`m->run(xs)`**，得到
+`SemanticDiag::NoMatchingFunction`（`(Model<(x: f32[...]) => f32[...] pure>, f32[])` 对不上 `(args: A)`）。
+
+**判定的结果**：**不是 `run` 不认动态长度张量，是我的调用形态写错了**。一手材料在 `internal/backlog.md`
+（`D-1127-128`、`D-1127-126` 与 1424/1427 条交回）：CC 示例写的是 `x->onnx::run<model>`，那个 `<model>` 是**位置 with**、
+变量名叫 `model`；`run` 的接收者是**实参**，模型走位置 with。改成
+
+```
+let ran = xs->run<m>        // 位置 with：接收者是实参，<m> 是模型
+```
+
+之后 `EXIT=0`，探针 `D:\Temp\w7-cpp\ort_probe.cml` 打印 `3.0 / 4.0`（`relu([3.0, 4.0])`），本机
+`out\latest\lib\onnxruntime.dll` 在场 ⇒ **ORT 在这台机器上可跑**。
+
+**结论**：C3 **不记缺项**；下一步是把这段接进 `c3_ort.cml`（推理段走 `run`），做**逐值对照**（前 5 数 + 校验和）；
+对不上照实记"对不上 + 差在哪"。**C3 未通之前不开窗口。**
+
 ## 六、窗口跑完后补（两个数必须显式给）
 
 1. **五段占比，不是只有总墙钟**：读数据 / 标量 / 张量 / 推理 / 交接，**每配置每段 3 次的数与中位、极差**，以及
