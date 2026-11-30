@@ -1,7 +1,7 @@
 title = "测试吞吐：减少开跑前的等待"
 owner = "decision-maker"
-stage = "开发"
-since = "2026-11-30T14:07+08:00"
+stage = "合并"
+since = "2026-11-30T14:39+08:00"
 branches = ["dm/test-throughput"]
 criteria = ["单例开跑前等待显著下降，读数前后对照"]
 links = []
