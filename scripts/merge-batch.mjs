@@ -725,7 +725,10 @@ function readTip(args, baseSha, tip) {
  * The reading a lane took of its own tree, when it is the reading of the merged tree too. A batch of
  * one lane whose merge result has the lane tip's tree byte for byte (the lane was rebased on the
  * integration tip before it was handed in) is the tree the lane's run read: building and reading it
- * again repeats that run. The lane's record (`camel-read/<lane tip>.lane`, written when its plan run
+ * again repeats that run. So is a merge tree that differs from the lane's only in paths no build, no
+ * case and no tool reads (`arrivalClass` says 'cheap' or 'none': pages, internal records, generated
+ * files), such as records that landed on integration after the lane was read -- the same rule that lets
+ * a push over such arrivals go without a new reading. The lane's record (`camel-read/<lane tip>.lane`, written when its plan run
  * ended on a clean checkout) must name that tree, the fast layer, whole plans, every plan and back end
  * the merge would read, and a build record must stand for the lane's tip when the batch reaches the
  * build. Reds are compared with the newest promotion's table as in a reading of the merge's own. Returns
@@ -743,8 +746,16 @@ function sameTreeReading(args, baseSha, mergedSha, laneSha) {
     if (!record) return null
     const tree = git(['rev-parse', `${mergedSha}^{tree}`]).out
     const laneTree = git(['rev-parse', `${laneSha}^{tree}`]).out
-    if (tree !== laneTree) return decline(`the merge's tree ${tree.slice(0, 12)} is not the lane tip's ${laneTree.slice(0, 12)}`)
-    if (record.commit !== laneSha || record.tree !== tree) return decline(`its record names tree ${String(record.tree).slice(0, 12)} of ${String(record.commit).slice(0, 12)}`)
+    let addsOnly = false
+    if (tree !== laneTree) {
+        const differ = git(['diff', '--name-only', laneTree, tree]).out.split('\n').filter(Boolean)
+        const kind = arrivalClass(differ, generated.map((one) => one.file))
+        if (!['cheap', 'none'].includes(kind)) {
+            return decline(`the merge's tree ${tree.slice(0, 12)} is not the lane tip's ${laneTree.slice(0, 12)}, and the difference reaches ${kind === 'build' ? 'the build' : 'the cases or the tools'} (${differ.filter((file) => arrivalClass([file], generated.map((one) => one.file)) === kind).slice(0, 3).join(', ')})`)
+        }
+        addsOnly = true
+    }
+    if (record.commit !== laneSha || record.tree !== laneTree) return decline(`its record names tree ${String(record.tree).slice(0, 12)} of ${String(record.commit).slice(0, 12)}`)
     const files = git(['diff', '--name-only', baseSha, mergedSha]).out.split('\n').filter(Boolean)
     const needsReading = reachesBuild(files) || reachesMachinery(files) || reachesCases(files)
     const built = path.join(common, 'camel-built', laneSha)
@@ -758,13 +769,13 @@ function sameTreeReading(args, baseSha, mergedSha, laneSha) {
     const known = parseRedTable(fs.readFileSync(baseline.file, 'utf8'))
     const { intermittent, newReds } = judgeReds(record.reds, known)
     process.stdout.write(
-        `merge-batch: the lane's own reading of tree ${tree} stands for the merge: ${record.total} case(s), ${record.reds.length} red, ${newReds.length} not in ${baseline.name}; no build and no plan run\n`,
+        `merge-batch: the lane's own reading of tree ${laneTree} stands for the merge${addsOnly ? ' (the merge adds only pages and records)' : ''}: ${record.total} case(s), ${record.reds.length} red, ${newReds.length} not in ${baseline.name}; no build and no plan run\n`,
     )
     for (const row of intermittent) process.stdout.write(`flaky red  ${row.plan}  ${row.test}  (${row.flaky})\n`)
     for (const one of newReds) process.stdout.write(`new red  ${one.plan}  ${one.case}\n`)
     const reading = needsReading
-        ? { skipped: false, newReds, plans: record.plans, reds: record.reds.length, baseline: baseline.name, sameTree: tree }
-        : { skipped: true, newReds: [], sameTree: tree }
+        ? { skipped: false, newReds, plans: record.plans, reds: record.reds.length, baseline: baseline.name, sameTree: tree, addsOnly: addsOnly ? laneTree : null }
+        : { skipped: true, newReds: [], sameTree: tree, addsOnly: addsOnly ? laneTree : null }
     const readText = needsReading
         ? readingRecordText({
               scope: 'selected',
@@ -1099,7 +1110,7 @@ function main() {
     process.stdout.write(`  builds    ${builds}, ${buildSeconds.toFixed(1)} s\n`)
     process.stdout.write(`  total     ${total.toFixed(1)} s\n`)
     process.stdout.write(
-        `  reading   ${reading.sameTree ? `the lane's own, on the same tree ${reading.sameTree}${reading.skipped ? '' : `; ${reading.plans.length} plan(s), ${reading.reds} red, ${reading.newReds.length} new against ${reading.baseline}`}` : reading.skipped ? 'not needed (no path the build reads)' : `${reading.plans.length} plan(s), ${reading.reds} red, ${reading.newReds.length} new against ${reading.baseline}`}\n`,
+        `  reading   ${reading.sameTree ? `${reading.addsOnly ? `the lane's own, tree ${reading.addsOnly}; the merge adds only pages and records` : `the lane's own, on the same tree ${reading.sameTree}`}${reading.skipped ? '' : `; ${reading.plans.length} plan(s), ${reading.reds} red, ${reading.newReds.length} new against ${reading.baseline}`}` : reading.skipped ? 'not needed (no path the build reads)' : `${reading.plans.length} plan(s), ${reading.reds} red, ${reading.newReds.length} new against ${reading.baseline}`}\n`,
     )
     for (const one of reading.newReds) process.stdout.write(`    new red  ${one.plan}  ${one.case}\n`)
     process.stdout.write(`  pushed    ${held ? 'no (new reds)' : stackLost ? 'no (the batch it stacks on did not land)' : args.push ? (merged.length === 0 ? 'nothing to push' : pushed ? 'yes' : `REFUSED (exit ${pushCode})`) : 'no (--push not given)'}\n`)
