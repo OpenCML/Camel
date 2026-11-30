@@ -376,3 +376,9 @@ nothing was read or pushed      ⇒ exit=2
 - **判法缺陷（决策者定性）**：这道检查在合并门里按"**对基线文件的绝对增量**"判，尖上**原有的红**会挡住所有车；正确判法是"**这一批相对它的基新增了几条**"——尖上原有的不算这批的。他已让子代理改 `merge-batch` 那一处（改在基树与合并树上各跑一次、只看差）。
 - **处置（按铁律 18 的"一行级明显错误"例外，当轮做、当轮报）**：`lane/prl-stats-kind@867064c280`，`test/plans/feat/para/prl_stats.plan.toml | 2 ++`，两条 `kind = "behavior"`（诊断自己说"the entry runs as behavior"⇒值只有这一个）；**没动 `plan-fields-baseline.json`、没加 `known_fail`、没从 `merge-batch` 摘检查**。读数：`baseline=0 delta=+2 ratchet=grown` → **`baseline=0 delta=+0 ratchet=ok counted()`**（`read 516 plan file(s) and 7613 entries`）。
 - **通用做法（在判法修好之前）**：合并位再遇"尖上自带的字段红"，**先修那一行**再进批，不要停下等。
+
+## 2026-12-01T00:40+08:00 新规矩（决策者 `D-1201-001` 同意）：**同一时刻只许一条整层读**
+今晚三条车道的 `-AsMerge` 叠在一起，宿主 `1m load` 到过 54，`-t 8` 的崩溃率随之从 20% 漂到 45%——**读数不可判**。所以除了"晋级期间宿主独占"（`D-1130-361` ①）之外：
+- **任何时刻，整层读（`-AsMerge` / 全量 `-Tier fast` / 晋级）只允许一条在跑**；要跑的车道先 `pgrep -af 'run-tests.mjs --jobs'`，有别人的就等（60 s 看一次，最多 8 分钟，还占着就报协调者）；
+- **批量崩溃/竞态判据（`-t 4`/`-t 8` × N）必须等宿主静机**：`others=0` 且 `load` 记进读数；负载不在区间内的读数按"不可判"处理，不写成结论。
+- 判据类读数（对错）受负载影响小，可不静机；**计时类一律只在工作站量**（铁律 22）。

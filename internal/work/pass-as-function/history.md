@@ -177,3 +177,30 @@ note: the body reaches past the promise from here on: this is the first use the 
 **排期**：`pass-as-function` 流内**保格顺序在优化器三笔之后、`prl` 之前**；新枝 `lane/pass-as-function-block-footprint`（按新命名规矩，以事项编号开头）。
 
 **顺带记两条被撤回的结论（防再犯）**：① "`inline` 把被内联函数整条足迹搬进图、比书面声明宽"**已撤回**——反证：`node 9 of graph 'inc' … in a graph whose type declares nothing … (write fs)`，多出来的就是 `fs` 本身，因为**被发布图类型 = head 函数自己的类型**（不是 head 形参上写的 clause）。② 更早一次短名探针的 `exit 1` 来自 **`SyntaxDiag`**（`match` 分支之间多写了一个逗号），**那次读数无效**。
+
+## 2026-12-01T00:40+08:00 报告更正（决策者 `D-1201-001` ①）："遍即函数第 4 步"**未达**，且已降为可停格、不追
+我 24:00 报告里把格 6 判成"已达"是错的：`07a43495f7` 是**"覆盖面样本改为公开代码移植"的文档合并**，**不是 step4**；`origin/integration` 上 `pass-as-function` 只有 **3b（`ef32a7981e`）**。
+⇒ 格 6 第 4 步判**未达**；按 `2026-12-01-00-to-12.cn.md` 它已降到**可停的一格**，**不追**。已通知该车道冻结，不接后续。
+**它交回中仍有用的一条现场**（留给以后接这一步的人当起点）：`applyPassesDetailed` 的读者**是 8 个不是 5 个**——除 `kernel/execute/pass.cpp`、`pass/base.h`、`pass/snapshot.h`、`pass/warnings.h`、`src/stdlib/test/include/camel/passes/test/commit_checks.h` 之外，还有**三个驱动器本身**：`src/tools/camel-cli/main.cpp`、`src/tools/camel-cli/timeit.cpp`、`src/tools/debugger/src/run.cpp`。删适配器时这三个入口要么一并接到同一入口，要么停下报。
+
+## 2026-12-01T01:55+08:00 块体足迹：决策者批 (B)（`D-1201-010`），并给了两条要记的定性
+**病根（`lane-editview-a` 实测）**：块 lowering（`gct/builder_expr.cpp:365-380`）把 edit 块写成 **`attempt(closure)()`**；`attempt` 是**函数变换**（`builder_call.cpp:2619`），`attemptFunctionValue`（`builder_operators.cpp:1223`）**另造一张图** `() => G!`，图体是标记调用 `:attempt(f, args…)`。⇒ 包住块的那个值是**新闭包**，它的体里那句是"对函数型普通操作数的调用"，`readFunctionOperandReach`（`builder_resources.cpp:517-530`）对非 `with` 绑定只在 `pure` 时 `Placed`、否则 `CannotPlace` ⇒ 那座图足迹 `nullopt`、签名恒 `Generic` ⇒ 外层读到 `readUnknownValue` = 五个 `any`。**不是块体语句没足迹，是块体被包进 `attempt` 造的 wrapper 图，那张图自己读不出足迹。**
+**教训（决策者点名记下）**：**"签名必须由量体得来。"** 车道试过在 `attemptFunctionValue` 里把被捕获闭包的足迹**直接写进 wrapper 签名**，读数把报错对象从外层变成 wrapper 自己（`'() => G! uses var console' does not keep its resource promise: any ambient, …`），因为 `checkInferredResources` 拿签名与**量出来的体**比。那一笔已撤回。
+**决策者批的修法 = (B)**：`readFunctionOperandReach` 的非 `with` 分支加"**已知闭包 ⇒ 量它的体、合并足迹**"（`ambient`/`anyOf`/`external`/`spelling` 一起并）。**定性**："**对已知闭包的调用，足迹按闭包体量**"是**一条通用规则**，不是为块开的特例；**零参数闭包只是这一轮的实现范围收窄**——**提交正文必须写明这是范围收窄，不是"规则只对零参成立"**。
+**截稿后要补的两件**：
+1. **带函数型形参的闭包**：体里**经形参**的调用要按**调用处实参的实例化**来量（这一轮按保守处理，不放开）。
+2. **(A) 设计一致性**：设计写的是"**块被编成对块体闭包的一次调用**"，现在**多包了一层 `attempt` 值变换**；把 `attempt` 从**值变换**改成**调用节点上的故障边界标记**。**截稿后单独立项，先列 `attempt` 的全部使用处。**
+
+## 2026-12-01T02:35+08:00 (B) 交回：`lane/pass-as-function-block-footprint@5aa7983200`（两笔，未推）
+```
+56e66be3f5  gir: a call of a closure the program writes reaches what its body reaches
+5aa7983200  parse: record the two .cml rows the block-footprint cases add
+diff --stat origin/integration...HEAD: 7 files, +171
+  builder.h +17 / builder_operators.cpp +11 / builder_resources.cpp +66
+  block_footprint_ok.cml / block_footprint_exceeds.cml / ast_hashes.txt +2 / block_footprint.plan.toml +30
+```
+**判据 1**：`[PASS] block_footprint.keeps_its_promise`（`expect_exit = 0`），stdout `body ran` / `answer = 3`。
+**判据 2**：`error[SemanticDiag::UsesPromiseViolated]: … does not keep its resource promise: fs.`——**点名 `fs` 一个资源**（不是五个 `any`），`[PASS] block_footprint.names_the_one_resource`。
+**读数**：本件计划 `2/2`；`probe/editview` `25/26`（唯一红 `editview.sec2_log` 基线红）；`feat/opt` `530/530`；`--changed`（9 计划）`2548/2549`，唯一红 `transpose_loop_escape.two_values_of_two_kinds.nvm`（基线红），**新增红 0**。中间那一次 `frontend.ast_record_changed` 用"只把两条新用例录进 AST 表"消掉（`+ a27b4ab99ff185be`、`+ 18e9628aa445f181`，2 加 0 删）。
+**实现（三处，同一条规则、非块特例）**：`attemptFunctionValue` 记下被包的闭包（`faultIsolationBodies_`）⇒ `footprintOf` **从闭包体量**该图；`reachOfCall` 与 `readFunctionOperandReach` 的非 `with` 分支在"**clause 缺失 + body 在手上 + 零参**"时量体并 `mergeKnownClosureReach`（只并 `ambient`/`anyOf`/`allocates`/`external`/`spelling`，**不落位** `params`/`captures`）。
+**三条定性**都在提交正文与注释里（"零参是范围收窄、不是规则只对零参成立"原句照写；"签名必须由量体得来"+ 写反的读数教训；`attempt` 未被改动）。
