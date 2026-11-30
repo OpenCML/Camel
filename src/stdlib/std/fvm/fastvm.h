@@ -367,7 +367,22 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
         }
     };
     std::shared_ptr<JitGraphCache> jitCache_ = std::make_shared<JitGraphCache>();
-    std::mutex jitCacheMutex_;
+    mutable std::mutex jitCacheMutex_;
+    /// What a graph version's JIT compilation refused it for, keyed by the version -- the function
+    /// the graph is, the operator the back end would not compile, the sentence and the pc. The
+    /// version's own state carries one flag (`jitCompileFailedOf`); this is what a report names,
+    /// and it is erased with the version's code (the same place the version's failure flag is
+    /// reset). The operator is empty when the blocker is not an operator bytecode (a call that
+    /// writes captured variables, a branch table the lowering cannot read) and when the compiler
+    /// failed after the blocker scan (register allocation): the back end names no operator then,
+    /// and the reading says so rather than guessing one.
+    struct JitRefusal {
+        std::string function;
+        std::string rejectedOperator;
+        std::string reason;
+        size_t pc = 0;
+    };
+    std::unordered_map<camel::runtime::GCGraph *, JitRefusal> jitRefusals_;
     jit::JitConfig jitConfig_{};
     jit::TierPolicy tierPolicy_{jitConfig_};
     bool enableJitTraceMir_ = false;
@@ -442,6 +457,9 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     // element call of a higher-order operator run in a nested call(). They are open calls like
     // the ones on pcStack_, and the limit is on the sum.
     size_t nestedCalls_ = 0;
+    /// The calls of `invoke` that found their graph version's prepared state already built: the
+    /// version was compiled by an earlier call, so this one compiled nothing.
+    size_t invokeReuse_ = 0;
 
     // Raises MaxRecursionDepthExceeded, before the call, when one more nested call would
     // exceed the limit or would not fit the native stack. `caller` is the frame the call is
@@ -520,6 +538,62 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
 
     virtual const camel::runtime::Program *
     apply(const camel::runtime::Program *program, std::ostream &os) override;
+
+    /// Runs `graph` of `program` and hands back its value: the fast VM's entry for a caller that
+    /// holds a graph and arguments rather than a whole program to run. The node VM's `callGraph` is
+    /// the same entry on its machine, and both exist for the same caller: a program that calls a
+    /// scheduling pass (design principles 9.1), a kernel that executes the function it is given,
+    /// the bindings. The arguments fill the graph's parameters and `withArguments` its `with`
+    /// ports; `closure` fills the body's captured values, which only a caller holding the function
+    /// value knows -- a caller that does not leaves them as the graph has them.
+    ///
+    /// What is prepared is the graph version's, not this call's: the bytecode is compiled on the
+    /// first call of a version and the version's entry pc is read from the graph after that
+    /// (`compileLate`), so a second call of the same function compiles nothing
+    /// (`invokeReuseCount`). A version the collector freed is gone with its entry.
+    slot_t invoke(
+        const camel::core::context::context_ptr_t &ctx, const camel::runtime::Program *program,
+        camel::runtime::GCGraph *graph, std::span<const slot_t> arguments,
+        std::span<const slot_t> withArguments, std::span<const slot_t> closure);
+
+    /// Calls that found their graph version's prepared state already built: the reading that says a
+    /// function invoked twice was compiled once.
+    size_t invokeReuseCount() const { return invokeReuse_; }
+
+#if ENABLE_FASTVM_JIT
+    /// The refusal recorded for `graph`'s version, when the back end would not compile it: the
+    /// function and, when the back end named one, the operator it refused. A report (and a test)
+    /// reads this instead of parsing a log sentence.
+    std::optional<JitRefusal> jitRefusalOf(camel::runtime::GCGraph *graph) const;
+
+    /// Whether `graph`'s version has machine code: an entry the back end compiled for that version
+    /// and that is still the version's own. "Has machine code" is not "the JIT is enabled" -- a
+    /// build without one, a version the back end refused and a version whose entry was erased with
+    /// it all answer false. A caller that must not fall back to the interpreter (`jit::compile`
+    /// runs compiled code and never a replayed interpretation) asks this before it schedules
+    /// anything.
+    bool hasJitCodeFor(const camel::runtime::GCGraph *graph) const;
+
+    /// Compiles `graph`'s version now and answers whether it has machine code afterwards: the other
+    /// half of the question above, and the one a caller that must not fall back to the interpreter
+    /// (`jit::compile`) has to ask, because `#jit` allows no replayed interpretation. Asking
+    /// "has it code" before that call would refuse a program for a version the JIT simply has not
+    /// warmed up yet (`hot_threshold`), and asking after would let the interpreter run it once.
+    /// The refusal must therefore be learned after a compile attempt and before any execution.
+    ///
+    /// This forces the compilation of one version, bypassing the tier policy; it changes no default
+    /// scheduling -- only a caller that asks gets the compile. When the back end refuses, the
+    /// answer is false and `why`, if given, is the refusal the back end recorded (function,
+    /// operator, reason, pc), the same one `jitRefusalOf` reads.
+    bool ensureJitCodeFor(camel::runtime::GCGraph *graph, JitRefusal *why = nullptr);
+#else
+    /// A build without the JIT compiles no version, so no version has machine code.
+    constexpr bool hasJitCodeFor(const camel::runtime::GCGraph *) const { return false; }
+    /// And none can be compiled now.
+    constexpr bool ensureJitCodeFor(camel::runtime::GCGraph *, JitRefusal * = nullptr) {
+        return false;
+    }
+#endif
 
     CallResult callBorrowed(size_t pc, ctx::Frame *rootFrame);
     /// The same loop compiled a second time with the hooks of the execution observer

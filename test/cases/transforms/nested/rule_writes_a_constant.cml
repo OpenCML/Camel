@@ -1,3 +1,7 @@
+// The gradient is answered: all ones, the engine's number and the hand number. The transposition half
+// has a rule for `reshape` now (`reshape_stated_t`, the twin of the stated reshape `jvp_reshape` writes),
+// so the refusal the paragraphs below describe no longer fires; they record why the case exists.
+//
 // A reshape whose configuration is not one any law spells: `[2, 1, 2]` on four elements, reached
 // through `sum` and differentiated.
 //

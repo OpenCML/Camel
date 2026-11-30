@@ -107,6 +107,16 @@ export func max_pool2d(input: f32[...]) => f32[...]
 with <kernel: int, stride: int, padding: int>
 export func avg_pool2d(input: f32[...]) => f32[...]
 
+/// `avg_pool2d`, with the extents of the input stated beside it: `avg_pool2d_stated<k, s, p>(input,
+/// extents)` is `avg_pool2d<k, s, p>(input)` and `extents` is the shape of `input`. Two input sizes
+/// pool to one output size, so the adjoint -- a spread over the input's own shape -- needs the extents
+/// from a known operand; `rulesets.transpose`'s `avg_pool2d_stated_t` reads them and nothing of `input`.
+/// @pure
+/// @fails fault `RuntimeError` when `extents` disagrees with the tensor's shape
+/// @example avg_pool2d_stated<2, 2, 0>(input, [N, C, H, W])    // [N, C, H/2, W/2]
+with <kernel: int, stride: int, padding: int>
+export func avg_pool2d_stated(input: f32[...], extents: int[]) => f32[...]
+
 /// The gradient of `max_pool2d` with respect to its input, given `dy` shaped like the pooling
 /// result; the result is shaped like `input`. The window is the call's, as on `max_pool2d`.
 /// @pure

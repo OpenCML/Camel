@@ -337,22 +337,22 @@ std::optional<slot_t> zeroTangentConstantOf(const type::Type *type);
 std::optional<slot_t> discreteZeroSlot(const type::Type *type);
 
 /// The operator that writes the zero gradient of a **discrete array** of the value's shape (an
-/// integer tensor's `tensor:zeros_like`), or empty when `type` is not one. `discreteZeroSlot` is the
-/// same question for a scalar, whose zero is a constant; the two together say which discrete
+/// integer tensor's `tensor:zeros_like`), or empty when `type` is not one. `discreteZeroSlot` is
+/// the same question for a scalar, whose zero is a constant; the two together say which discrete
 /// parameters own a typed member of a pullback's answer that is a zero and takes no port
 /// (`isTypedZeroSlot`).
 std::string discreteZeroOperatorOf(const type::Type *type);
 
-/// Whether a discrete parameter's place in an answer is a typed zero: its gradient is the zero of its
-/// own type (`Tangent<int>` is `int`, design principles 9.9), written as a constant for a scalar and
-/// by `discreteZeroOperatorOf` from the value's shape for an array. Such a place is a member of the
-/// answer and, where the body does not read the value, not a port. This is the one question the
-/// signature of a transposition, its ports and the member it builds all ask.
+/// Whether a discrete parameter's place in an answer is a typed zero: its gradient is the zero of
+/// its own type (`Tangent<int>` is `int`, design principles 9.9), written as a constant for a
+/// scalar and by `discreteZeroOperatorOf` from the value's shape for an array. Such a place is a
+/// member of the answer and, where the body does not read the value, not a port. This is the one
+/// question the signature of a transposition, its ports and the member it builds all ask.
 bool isTypedZeroSlot(const type::Type *type);
 
 /// A tuple or a struct every member of which is a discrete scalar (or itself such an aggregate): a
-/// record of integers and booleans. Its gradient is a value of its own type with every member at its
-/// zero, written as a constant per member; it is a typed zero slot.
+/// record of integers and booleans. Its gradient is a value of its own type with every member at
+/// its zero, written as a constant per member; it is a typed zero slot.
 bool isDiscreteScalarAggregate(const type::Type *type);
 
 /// The gradient type of the parameter `P` a user differentiates: what `grad` and `with_grad` hand

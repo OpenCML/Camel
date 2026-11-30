@@ -1,0 +1,6 @@
+// A program whose entry answers one number: one call of it is one reading of the fast VM's
+// `invoke`, two calls of it are the reading that the second compiled nothing. The number is the
+// exit code the run takes from the entry, so a case can tell "ran twice" from "ran once" as well.
+func main() => int {
+    return 7
+}

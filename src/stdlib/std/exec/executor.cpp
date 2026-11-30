@@ -6,6 +6,7 @@
 #include "camel/core/context/frame.h"
 #include "camel/core/effect_trace.h"
 #include "camel/core/error/diagnostics.h"
+#include "camel/core/operator_table.h"
 #include "camel/profile/operators.h"
 #include "camel/utils/log.h"
 
@@ -15,6 +16,34 @@
 
 using namespace camel::core::error;
 using namespace camel::core::context;
+
+namespace {
+
+/// Installs the pass kernels the modules registered for `protocol`: a pass written in C++ is a
+/// native operator of that protocol, so its one implementation is filed in the executor of the
+/// module that owns it. A pass written in Camel has no protocol executor -- it is an ordinary
+/// function the pipeline calls through the reference executor, and `camel_pass.cpp`'s registration
+/// of it is the bridge the fourth step removes.
+void installPassKernels(Executor &executor, const std::string &protocol) {
+    auto &table = camel::core::OperatorTable::instance();
+    for (const camel::core::OperId id : table.passKernelOperators()) {
+        const std::string uri(table.uri(id));
+        const size_t pos = uri.find(':');
+        if (pos == std::string::npos || uri.substr(0, pos) != protocol) {
+            continue;
+        }
+        if (std::shared_ptr<const ::PassDescriptor> kernel = table.passKernelOf(id)) {
+            executor.recordPassKernel(uri.substr(pos + 1), std::move(kernel));
+        }
+    }
+}
+
+} // namespace
+
+std::shared_ptr<const ::PassDescriptor> Executor::passKernel(const std::string &name) const {
+    const auto it = passKernels_.find(name);
+    return it == passKernels_.end() ? nullptr : it->second;
+}
 
 std::optional<operator_t> Executor::find(const std::string &uri) {
     auto it = opsMap_.find(uri);
@@ -120,6 +149,10 @@ std::optional<operator_t> ExecutorManager::find(const std::string &uri) const {
     if (itExec == loadedExecutors.end()) {
         CAMEL_LOG_INFO_S("ExecMgr", "Loading executor for protocol <{}>", protocol);
         itExec = loadedExecutors.emplace(protocol, itFact->second()).first;
+        // The executor now knows the protocol it answers for, and installs that protocol's pass
+        // kernels: a pass written in C++ is a native operator of this protocol.
+        itExec->second->setProtocol(protocol);
+        installPassKernels(*itExec->second, protocol);
     }
     return traced(itExec->second->find(uri.substr(pos + 1)));
 }
@@ -144,4 +177,40 @@ std::string ExecutorManager::getNameOfAnOperator(const operator_t &tracedOp) con
         }
     }
     return "";
+}
+
+std::shared_ptr<const ::PassDescriptor>
+ExecutorManager::passKernelOf(const std::string &uri) const {
+    // A pass kernel is answered by the executor of its protocol: `std:cxx::cse` is asked of the
+    // `std` executor under `cxx::cse`, the way every other native operator of `std` is asked of it.
+    const size_t pos = uri.find(':');
+    if (pos == std::string::npos || pos == 0 || pos + 1 >= uri.size()) {
+        return nullptr;
+    }
+    const std::string protocol = uri.substr(0, pos);
+    const std::string name     = uri.substr(pos + 1);
+    {
+        std::shared_lock lock(loadedExecutorsMutex);
+        const auto itExec = loadedExecutors.find(protocol);
+        if (itExec != loadedExecutors.end()) {
+            return itExec->second->passKernel(name);
+        }
+    }
+    if (!factoryRegistered(protocol)) {
+        // No executor for this protocol: a pass written in Camel belongs to its module and has no
+        // native implementation (the bridge the fourth step removes).
+        return nullptr;
+    }
+    std::unique_lock lock(loadedExecutorsMutex);
+    const auto itFact = executorFactories.find(protocol);
+    if (itFact == executorFactories.end()) {
+        return nullptr;
+    }
+    auto itExec = loadedExecutors.find(protocol);
+    if (itExec == loadedExecutors.end()) {
+        itExec = loadedExecutors.emplace(protocol, itFact->second()).first;
+        itExec->second->setProtocol(protocol);
+        installPassKernels(*itExec->second, protocol);
+    }
+    return itExec->second->passKernel(name);
 }

@@ -581,8 +581,7 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
         // region
         // -- is laid out before the range, never between the range and the node. The condition's
         // nodes come first: a round runs the `if` before the body it decides on, and the plan's
-        // Test fires where the condition's nodes have run (ExecLoop::condEnd)
-        // (the each-node cut, steps 2 and 3).
+        // Test fires where the condition's nodes have run (ExecLoop::condEnd).
         if (const auto *node = graph->node(index);
             node && node->kind == camel::runtime::GCNodeKind::Each) {
             const uint32_t body = regions.eachBodyOf(index);

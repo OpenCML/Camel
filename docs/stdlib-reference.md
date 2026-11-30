@@ -1994,57 +1994,47 @@ numbers are pinned against that wall and not against the call form.
 - Example (a fragment, not compiled): `let slope = grad(f)`
 - Why it is not compiled: `f` is a function value, so the example is a fragment of a program that declares one
 
+#### `with_grad`
+
+```camel
+with_grad: (f: F) => ValueAndGradient<F> when is_function::<F>()
+```
+
+The value and the gradient from one forward evaluation: `with_grad(f)` answers `(value, gradient)`
+-- the order and the type (`ValueAndGradient<F>`, `lib/types/types.cml`) the engine's `with_grad`
+answers, so a program switches `import { with_grad } from autodiff` to `from vjp` and changes
+nothing else. It is called the way `f` is -- `with_grad(weighted)<3.0>(2.0)`.
+
+It is `grad`'s composition keeping the value instead of dropping it: `split(jvp(first_with_as_param(f)))`
+read at the point answers `(value, lin)` in one pass, and `transpose(lin)` read at the seed 1
+answers the cotangents, the first of which is the weight's. The cut is made here, once, for the
+reason `grad` states.
+
+- Written in Camel: a subgraph, pure when the functions passed to it are.
+- Example (a fragment, not compiled): `let step = with_grad(f)`
+- Why it is not compiled: `f` is a function value, so the example is a fragment of a program that declares one
+
 #### `has_aux`
 
 ```camel
-has_aux: (f: (w: float) => (float, float)) => (w: float) => ((float, float), float)
+has_aux: (f: F) => ValueAndGradientAndAux<F> when is_function::<F>()
 ```
 
 The value, the auxiliary value and the gradient together, for a function whose result is the pair
-`(value, aux)`: `has_aux(f)` gives a function of the weight that answers `((value, aux), gradient)`
--- the shape and the order the engine's `with_grad(f, has_aux: true)` answers, JAX's
-`value_and_grad(f, has_aux=True)`. This name is written once, for a subject of one `float`
-parameter, and that parameter *is* the weight here: a declaration whose parameter list is a pack
-is what the generic form needs, and the library does not have it yet (see the last paragraph).
-`grad` above does not read its weight that way -- it takes the differentiated function's own
-`with` list, because that is where a `with` value is written (`Gradient<F>`).
+`(value, aux)`: `has_aux(f)` answers `((value, aux), gradient)` -- the shape and the order the
+engine's `with_grad(f, has_aux: true)` answers (`ValueAndGradientAndAux<F>`), JAX's
+`value_and_grad(f, has_aux=True)`. Like `with_grad` it takes `f`'s whole `with` list and `f`'s own
+parameters, and differentiates the first `with` parameter.
 
-The body is the composition, not a second transform, and it composes **forward**: `jvp(f)` is the
-function `(w, dw) => (result, tangent)`, so `jvp(f)(w, 1.0)` reads one direction -- the weight's --
-and answers the pair and the pair's tangent; the value's derivative is the tangent's first
-member, because a pair's tangent is a pair in the same order (`core/tangent_space.h`). One pass
-answers all three numbers.
-
-The transposed half is not what this is written on, and the reason is the pair: `vjp`'s second
-half turns the cotangent of what the function answers around, and a pair has no cotangent --
-`transpose` takes a function whose result has one, which is why handing a pair-returning function
-to `vjp` is refused rather than guessed at (`has_aux_vjp_pair` in
-test/cases/modules/autodiff/). A pair **does** have a tangent space, which is what the forward
-direction needs, so the composition that reads all three numbers is the one above.
-
-The backward spelling of this body was tried and **refused by name**: `split(jvp(f))`
-read for `(pair, lin)`, the value member built as `(t) => lin(t).0`, and that member transposed at
-the seed `1.0` -- the construction that does not invent a zero cotangent for the auxiliary
-member. `transpose` cannot turn around a body that calls a **function value**: the mirrored graph
-of `(t) => lin(t).0` needs a transposed graph for `lin`, `lin` is a value and not a named callee,
-and the pass stops with `transforms: transpose has no transpose for this function: this call's
-callee has no transpose of its own, so the call cannot be turned around`. The wall is
-`transpose`'s (a written body whose callee arrives as a value), not this composition's, so this
-name stays forward and the backward spelling waits for that rule.
-
-The pair is carried and the auxiliary value is not differentiated: `frozen(w) = (1.0, w*w)`
-answers a gradient of 0.0 with an auxiliary value of 9.0. The tangent's second member is the
-auxiliary value's own slope; it is built (the lift answers the whole pair's direction) and not
-read, which is what makes "carried, not differentiated" a fact about the body rather than about
-the numbers it happens to print.
-
-The shape is written once, for a weight of one `float` and a result of two, the way `grad` above
-is written once for one parameter; the declarations whose parameters and results are packs are
-what the generic form is written with when the library takes it, and this name keeps answering
-that shape until then.
+The body is `with_grad`'s, read at the seed `(1.0, 0.0)`: a pair's cotangent is the pair of its
+members' cotangents, so the value member is seeded with 1 and the auxiliary member with 0 -- the
+auxiliary value is carried and not differentiated, and `frozen(w) = (1.0, w*w)` answers a gradient of
+0.0 with an auxiliary value of 9.0. The seed's zero is a `float` zero, so the auxiliary member is a
+`float` today: a zero of an arbitrary auxiliary type is not something the language writes.
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `let step = has_aux(func (w: float) { (w * 2.0, w) })`
+- Example (a fragment, not compiled): `let step = has_aux(f)`
+- Why it is not compiled: `f` is a function value, so the example is a fragment of a program that declares one
 
 <a id="tensor"></a>
 
@@ -2952,6 +2942,42 @@ gradient of the wrong shape.
 - Failure: fault `RuntimeError` when `extents` disagrees with the tensor's shape.
 - Example: `sum_stated([1.0, 2.0, 3.0] as float[], [3])` gives `6.0`
 
+#### `concat_stated`
+
+```camel
+concat_stated: (a: T[...], b: T[...], axis: int, extents_a: int[], extents_b: int[]) => T[...] when is_numeric::<T>()
+```
+
+`concat`, with the extents of both parts stated: `concat_stated(a, b, axis, extents_a, extents_b)` is
+`concat<axis>(a, b)`, and the two lists are the parts' shapes.
+
+The value is that concat. A concat forgets how long each part was along the axis, and its adjoint
+hands each part the slice of the cotangent its length selects, so `rulesets.transpose`'s
+`concat_stated_t` reads the lists and nothing of the parts.
+along the axis
+
+- Pure.
+- Failure: fault `RuntimeError` when a list disagrees with its tensor's shape, or the parts do not fit.
+- Example: `concat_stated([1.0, 2.0] as float[2], [3.0] as float[1], 0, [2], [1])` gives `[1.0, 2.0, 3.0]`
+
+#### `reshape_stated`
+
+```camel
+reshape_stated: (t: T[...], shape: int[], extents: int[]) => T[...] when is_numeric::<T>()
+```
+
+`reshape`, with the extents of the operand stated beside the target:
+`reshape_stated(t, shape, extents)` is `reshape<shape>(t)`, and `extents` is the shape of `t`.
+
+The value is that reshape. A reshape forgets the shape it was given, so its adjoint -- the reshape
+back -- needs it from a known operand; `rulesets.transpose`'s `reshape_stated_t` reads `extents`
+for that and nothing of `t`.
+fit the element count
+
+- Pure.
+- Failure: fault `RuntimeError` when `extents` disagrees with the tensor's shape, or the target does not.
+- Example: `reshape_stated([1.0, 2.0, 3.0, 4.0] as float[4], [2, 2], [4])` gives `[[1.0, 2.0], [3.0, 4.0]]`
+
 #### `take_stated`
 
 ```camel
@@ -3290,9 +3316,27 @@ The transposition laws reduce a product's cotangents with it (`rulesets.transpos
 engine accumulates a tensor operand with it (`lib/tensor/ops/vjp.cpp#accumulateOperand`).
 
 - Pure.
-- Example: `sum_to([[1.0, 2.0], [3.0, 4.0]] as float[2, 2], [2])` gives `[3.0, 7.0]`
+- Example: `sum_to([[1.0, 2.0], [3.0, 4.0]] as float[2, 2], [2])` gives `[4.0, 6.0]`
 - Example: `sum_to([[1.0, 2.0], [3.0, 4.0]] as float[2, 2], [])` gives `10.0`
 - Example: `sum_to([1.0, 2.0, 3.0] as float[], [3])` gives `[1.0, 2.0, 3.0]`
+
+#### `sum_to_stated`
+
+```camel
+sum_to_stated: (t: T[...], at: int[], extents: int[]) => T[...] when is_float::<T>()
+```
+
+`sum_to`, with the extents of the operand stated beside the target:
+`sum_to_stated(t, at, extents)` is `sum_to(t, at)`, and `extents` is the shape of `t`.
+
+The value is that reduction. A reduction forgets the lengths of the axes it added up, so its adjoint
+-- the spread back -- needs them from a known operand; `rulesets.transpose`'s `sum_to_stated_t` reads
+`extents` for that and nothing of `t`.
+suffix of it
+
+- Pure.
+- Failure: fault `RuntimeError` when `extents` disagrees with the tensor's shape, or `at` is not a.
+- Example: `sum_to_stated([[1.0, 2.0], [3.0, 4.0]] as float[2, 2], [2], [2, 2])` gives `[4.0, 6.0]`
 
 #### `broadcast_like`
 
@@ -5157,6 +5201,28 @@ The moment a text gives when read with a strptime format; the fields are taken a
 - Pure.
 - Failure: error value `ParseError` when the text does not have the format, or gives a moment outside the range of calendar time.
 - Example: `'1970-01-02'->strptime<'%Y-%m-%d'> !! 0.0` gives `86400.0`
+
+#### `timed`
+
+```camel
+timed: (f: (x: T) => R, x: T) => (R, int)
+```
+
+Runs `f(x)` once and answers its result with how long the call took, in whole nanoseconds.
+
+The call is measured as a dependency and not as a side observation: what `timed` answers is the
+result of this call, so the call cannot be computed early, moved, or merged with another, and a
+backend waits for the computation to finish before it reads the clock again (design principles
+3.4). A span is a count and not a moment, so the duration is an integer number of nanoseconds
+while `now()` answers a moment as a fraction of a second; taking a span as the difference of two
+such moments loses the resolution it is asked for, which is why this operator exists.
+
+`timeit` (module `bench`) is built on this: it repeats the measurement and reports the statistics
+a benchmark needs, and it does not read the clock itself.
+
+- With effects: reads the clock; runs `f`.
+- Failure: fault `T` whatever `f(x)` raises, at the call's own position.
+- Example: `timed(func (x: int) => int { return x * x }, 7)` gives `(49, 120)`
 
 <a id="fs"></a>
 
@@ -7724,6 +7790,21 @@ from it.
 - Pure.
 - Example: `avg_pool2d<2, 2, 0>(input)` gives `[N, C, H/2, W/2]`
 
+#### `avg_pool2d_stated`
+
+```camel
+avg_pool2d_stated: <kernel: int, stride: int, padding: int> (input: f32[...], extents: int[]) => f32[...]
+```
+
+`avg_pool2d`, with the extents of the input stated beside it: `avg_pool2d_stated<k, s, p>(input,
+extents)` is `avg_pool2d<k, s, p>(input)` and `extents` is the shape of `input`. Two input sizes
+pool to one output size, so the adjoint -- a spread over the input's own shape -- needs the extents
+from a known operand; `rulesets.transpose`'s `avg_pool2d_stated_t` reads them and nothing of `input`.
+
+- Pure.
+- Failure: fault `RuntimeError` when `extents` disagrees with the tensor's shape.
+- Example: `avg_pool2d_stated<2, 2, 0>(input, [N, C, H, W])` gives `[N, C, H/2, W/2]`
+
 #### `max_pool2d_grad`
 
 ```camel
@@ -8420,6 +8501,14 @@ space, and the empty tuple stands for it: a value that carries no data and that 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
 - Example: `lift(3.0)` gives `(3.0, 0.0)`
 
+#### `zero_tangent`
+
+```camel
+zero_tangent: (x: T) => Tangent<T>
+```
+
+- Written in Camel: a subgraph, pure when the functions passed to it are.
+
 #### `mul_jvp`
 
 ```camel
@@ -8486,28 +8575,15 @@ The forward rule of `/` on two 64-bit floats.
 - Written in Camel: a subgraph, pure when the functions passed to it are.
 - Example: `div_jvp(6.0, 2.0, (1.0, 0.25))` gives `(3.0, 0.125)`
 
-### The extents a reduction's or a gather's adjoint spreads over
+### The axis reductions written with the axis alone
 
-Each of the three laws below is linear in its data, so its tangent is the same operation on the
-tangents -- and the adjoint of that operation gives one cotangent back to every element the
-operation consumed. That is `shape(xs)` of them, a value of the primal which the tangent does not
-carry, so the **linear call states it**: one known actual argument beside the tangent, and the law
-that answers it (`src/stdlib/rulesets/transpose.cml`, `sum_stated_t` and its two neighbours) reads
-that argument and nothing of the operand the cotangent comes back through. A transpose law may
-read only known operands, and `T[...]` carries no extents in its type (design principles 5.4).
-`jvp_idx_arr` below is the same arrangement for a read, and `tensor:pick_at` is the operator it
-states a length to.
-
-The extents do not ride inside one integer list with the axis and the flag. A list holds one
-element type, so the flag would have to be written `1` or `0`; and the walk asks a law for a
-cotangent per **port** rather than for one operand list -- `int` and `bool` have no tangent space,
-so the axis and the flag are positions no cotangent is asked of (`sum_axis_stated_t` declares all
-four names and answers the tensor's). So the stated reductions take their axis, their flag and
-their extents as parameters of their own (`src/stdlib/tensor.cml`, `tensor:sum_axis_stated` and
-the three stated spellings beside it), and the laws read them by name. The plain axis form needs
-no list either: with the axis and the flag in angle brackets it carries one normal operand and
-two context ports (`sum<axis, keepdims>(xs)`). Each of those parameters is a parameter of its
-own, and nothing has to build a list for a call's arguments.
+`sum<0>(xs)` leaves `keepdims` out and the call carries one `<>` port, not two: the operator's own
+default (false) is applied where the kernel runs, not written into the node. A law that names three
+ports cannot be filled from a node that has two, so without the laws below the node was taken by
+the whole-tensor law of the same name (`jvp_sum`), which answers a scalar's tangent for an array's
+value and read memory that was never written. Each law below is the three-port law with the flag
+written as the default the operator applies, so `sum<0>(xs)` and `sum<0, false>(xs)` have the
+one tangent.
 
 #### `reshape_jvp`
 
@@ -8534,6 +8610,19 @@ is handed to a function that writes the reshape, which is the arrangement `rules
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
 - Example: `reshape_jvp([1.0, 2.0, 3.0, 4.0] as float[], [2, 2])` gives `[[1.0, 2.0], [3.0, 4.0]]`
+
+#### `append_tangent`
+
+```camel
+append_tangent: (dxs: T[], dv: T) => T[] when is_float::<T>()
+```
+
+The tangent of an appended array: the array's tangent with the value's tangent appended. Written as a
+function and not in place because a rule's right side cannot carry the `<>` position the operator
+takes its value in; the call is transposed through its body, whose `append` has a law of its own.
+
+- Written in Camel: a subgraph, pure when the functions passed to it are.
+- Example: `append_tangent([0.5, 0.25] as float[], 1.0)` gives `[0.5, 0.25, 1.0]`
 
 ### The forward rules of `softmax` and `log_softmax`
 
@@ -8584,22 +8673,19 @@ library declares (`mean_axis`, `sum_axis`, the stated forms beside them) takes *
 law written over `mean<axis>` would answer one rank and call that the operator, which is the
 defect `jvp_reshape` records one section up.
 
-So the tangent is written as the normalization's own derivative, which the library already holds
-once: `layer_norm_grad`, the operator the reverse half's rule emits. Two facts make that legal
-and they are the whole of this law:
+So the tangent is written as the normalization's own derivative, over the lane read as a row of a
+matrix (`layer_norm_tangent` below): the input is reshaped to `rows` lanes of `numel(gamma)`
+elements, where the reductions take one axis, and
 
   * `y = gamma * xhat + beta` with `xhat = (x - mean) * inv`, so, per element,
-    `d(y) = gamma * (J dx) + dgamma * xhat + dbeta`, and the last two terms are the element-wise
-    products written in `layer_norm_tangent` below;
-  * `J = inv * (I - e eT / n - xhat xhatT / n)` is **symmetric** -- every term of it is -- and
-    `layer_norm_grad(x, g, dy, 0)` answers `J (g * dy)`. With `g` replaced by ones it therefore
-    answers `J dx` exactly, which is the forward half, from the same kernel the reverse half
-    reads. `dgamma` and `dbeta` need nothing of that kind: they multiply `xhat` and `1`.
+    `d(y) = gamma * (J dx) + dgamma * xhat + dbeta`;
+  * `J dx = inv * (dx - mean(dx) - xhat * mean(dx * xhat))` per lane, the product of the symmetric
+    jacobian `J = inv * (I - e eT / n - xhat xhatT / n)` with `dx`.
 
-`xhat` is the forward call with a neutral gain rather than the call's own `gamma` and `beta`,
-because the call's output is not bound on a rule's right side (`softmax_of` recomputes its
-`y` for the same reason) and `gamma` and `beta` are what it must *not* carry: this factor is
-the normalized value alone.
+Every operator on the tangent is a stated operator with a transposed law, so the linear half
+transposes without a law for `layer_norm_grad`: that operator is a call with the tangent among its
+float operands, and a law for it would owe the cotangents of the other two, the second derivative
+of the normalization. The engine's reverse rule calls it (`layerNormVjp`) because it is first order.
 
 `eps` is the operator's fourth parameter and this law does not write it. The law names the three
 ports `layer_norm(x, gamma, beta)` carries, both of its calls inherit the declaration's own
@@ -8618,44 +8704,29 @@ of three ports can describe a node of four. One arity per operator is also what
 ("`the rulesets file 'layer_norm' at 3 and 4 operand(s)`"), so a second law for the eps
 spelling would be a second writing of this key and not a second reading of it.
 
-What this does not make work is `grad` of a function that holds a `layer_norm`: the linear half
-of this law holds `layer_norm_grad` with five operands and no transpose of its own, so the
-reverse walk stops there and names it. That is the `split` wall, and it is not this law's.
-
 #### `layer_norm_tangent`
 
 ```camel
-layer_norm_tangent: (gamma: T[...], dgamma: T[...], dbeta: T[...], xhat: T[...], jx: T[...]) => T[...] when is_float::<T>()
+layer_norm_tangent: (x: T[...], gamma: T[...], dx: T[...], dgamma: T[...], dbeta: T[...], sg: int[], sx: int[]) => T[...] when is_float::<T>()
 ```
 
-The three terms of `d(layer_norm)`, from the normalized value `xhat` and the input's tangent
-already through the normalization's jacobian (`jx = J dx`).
+The three terms of `d(layer_norm)`: `gamma * (J dx) + dgamma * xhat + dbeta`.
+
+`jx` is computed here from `dx` and not handed in: a tangent a call is handed is one of the rule's own
+parameters, and the call is transposed at the arguments the rule marked as tangents, so an
+intermediate tangent passed as an argument would be a value the transposed call does not carry.
+
+The jacobian is written out over the lane, with every product and difference the stated operator:
+the input is read as `rows` lanes of `numel(gamma)` elements, `xhat` is each lane normalized,
+and `J dx = inv * (dx - mean(dx) - xhat * mean(dx * xhat))` per lane -- the arithmetic
+`layer_norm_grad` runs with `gamma` replaced by ones. It is not that operator because the operator
+is a call with the tangent among its float operands, and a law for it would owe the cotangents of
+the other two (the second derivative of the normalization). `sg` is the extents of `gamma` (and of
+`dgamma` and `dbeta`), `sx` those of the input; the tangent arguments state no extents, and the
+law that transposes each operator reduces its cotangent to the shape its operand had.
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `layer_norm_tangent([1.0, 2.0] as float[], [0.0, 0.0] as float[], [0.0, 0.0] as float[], [0.0, 0.0] as float[], [1.0, 1.0] as float[])` gives `[1.0, 2.0]`
-
-#### `layer_norm_neutral`
-
-```camel
-layer_norm_neutral: (t: T[...], v: float) => T[...] when is_float::<T>()
-```
-
-A tensor of `t`'s shape and element type filled with `v`: the neutral gain is this at `1.0` and
-the zero bias this at `0.0`. `zeros_like` carries the shape *and* the element type, so both
-operands of the neutral `layer_norm` below are built the same way and cannot answer different
-shapes; `full(shape(t), v)` would answer `float` and refuse a 32-bit lane.
-
-The inline spelling this replaces, `layer_norm(x, ones_like(gamma), zeros_like(beta))`, answered
-`Array shape mismatch in 'layer_norm': layer_norm: gamma and beta must share the normalized
-trailing shape` at run time, on nvm and fvm, for a function whose three parameters are all
-`float[...]` -- the shape the showcase's own `block` has. The same `ones_like`/`zeros_like` pair
-on the same two arrays is right outside a lift, and the same law is exact for parameters whose
-extents are declared, so the reading to keep is: which of the two spellings the lift answers
-correctly is what the case in `test/cases/compile/transforms/layer_norm_jvp.cml` holds, and the
-isolation of that difference is written up in the lane's report rather than guessed at here.
-
-- Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `layer_norm_neutral([1.0, 2.0] as float[], 1.0)` gives `[1.0, 1.0]`
+- Example: `layer_norm_tangent([1.0, 2.0] as float[2], [1.0, 1.0] as float[2], [1.0, 0.0] as float[2], [0.0, 0.0] as float[2], [0.0, 0.0] as float[2], [2], [2])` gives `[0.0, 0.0]`
 
 ### The forward rule of `^` (a power)
 
@@ -8722,6 +8793,151 @@ states an ordinary argument, which is the shape that needs no context argument o
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
 - Example: `permute_jvp([[1.0, 2.0], [3.0, 4.0]] as float[2, 2], [1, 0])` gives `[[1.0, 3.0], [2.0, 4.0]]`
+
+### The `nn` module's primitives
+
+The operators of `nn` the engine's table answered and this library did not: `conv2d`,
+`max_pool2d`, `avg_pool2d`, `embedding`, `softmax_cross_entropy` and its label form. Their
+pullbacks are `nn/tensor_ops.cpp#setVjp`, and every rule below answers with the operator *that*
+pullback calls -- `conv2d_input_grad` and its two siblings, `*_pool2d_grad`,
+`embedding_table_grad`, `softmax_cross_entropy_grad` -- so the two legs are one arithmetic
+written twice, not two arithmetics that agree today.
+
+A law is filed under its operator's name and its operand count (`ruleKeyOf`), and the transform
+hands a forward rule the tangents of the operands and nothing of what they are tangents of. Each
+rule here is therefore "the same operator over the tangents" wherever the operator is linear in
+an operand, which is what these five are by construction; the loss is not, and its law is the
+inner product of the engine's own gradient with the logits' tangent.
+
+Every law here is written at the operator's **minimal** port count, the trade
+`jvp_layer_norm` above records: a node that states `stride`/`padding` (or `momentum`/`eps`)
+carries one port more, and a law of three ports describes a node of three. What that costs is
+that the library answers the default spelling and refuses the stated one by port count, which is
+a refusal and not a wrong number.
+
+#### `conv2d_over`
+
+```camel
+conv2d_over: (x: T[...], w: T[...], b: T[...], stride: int, padding: int) => T[...] when is_float::<T>()
+```
+
+`conv2d<stride, padding>(x, w, b)` with the window handed over as ordinary values: what the
+convolution of the law below is written with. A rule's right side cannot write a `<>` position
+itself -- the matched node's own context argument is not a constant of the rule's graph
+(`transforms/rule_expand.cpp`) -- so the window is passed to a function that writes the call, the
+arrangement `softmax_of` and `reshape_jvp` use for their axis and shape.
+
+- Written in Camel: a subgraph, pure when the functions passed to it are.
+- Example: `conv2d_over([[[[1.0, 2.0], [3.0, 4.0]]]] as f32[1, 1, 2, 2], [[[[1.0]]]] as f32[1, 1, 1, 1], [0.0] as f32[1], 1, 0)` gives `the input scaled by 1`
+
+#### `avg_pool2d_stated_over`
+
+```camel
+avg_pool2d_stated_over: (x: T[...], extents: int[], kernel: int, stride: int, padding: int) => T[...] when is_float::<T>()
+```
+
+`avg_pool2d_stated<kernel, stride, padding>(x, extents)` with the window handed over as ordinary values,
+for the reason `avg_pool2d_over` gives.
+
+- Written in Camel: a subgraph, pure when the functions passed to it are.
+
+#### `avg_pool2d_over`
+
+```camel
+avg_pool2d_over: (x: T[...], kernel: int, stride: int, padding: int) => T[...] when is_float::<T>()
+```
+
+`avg_pool2d<kernel, stride, padding>(x)` with the window handed over as ordinary values, for the reason
+`conv2d_over` gives: a rule's right side cannot write the `<>` positions itself.
+
+- Written in Camel: a subgraph, pure when the functions passed to it are.
+- Example: `avg_pool2d_over([[[[1.0, 2.0], [3.0, 4.0]]]] as f32[1, 1, 2, 2], 2, 2, 0)` gives `[[[[2.5]]]]`
+
+### The forward rule of `batch_norm_train`
+
+`batch_norm_train(x, gamma, beta, running_mean, running_var, momentum, eps)` answers
+`(y, new_running_mean, new_running_var)`, where `y = gamma * xhat + beta` and `xhat` is `x`
+normalized with the batch's own per-channel statistics over the batch and every trailing dimension
+of an input laid out `[N, C, ...]`. Only `y` carries a tangent: the running statistics are the
+previous statistics blended with the batch's, and the engine does not differentiate the blend
+(`nn/tensor_ops.cpp#batchNormTrainVjp` reads the gradient of the first result alone), so the tangents
+of the two other results are zeros of their shapes.
+
+The tangent of `y` is the batch-normalization Jacobian applied to the three tangents:
+
+    dy = dgamma * xhat + dbeta + gamma * invstd * (dx - mean(dx) - xhat * mean(dx * xhat))
+
+with the means taken over the batch and the trailing dimensions per channel -- the very expression the
+engine's gradient operator transposes (`batch_norm_train_grad`), here in the direction of the tangent.
+
+It is written with the stated operators over the input laid flat as `[N, C, M]`, so the reverse half
+reads every extent as a value of the primal and never a tangent's type. The per-channel mean is two
+means with the axis kept (over `M`, then over `N`), which equals the mean over `N * M` because every
+row holds the same `M` elements. What depends on the primal alone -- `xhat`, `gamma * invstd`, the
+three extents -- is computed by the helpers below and reaches the right side as values of the primal.
+
+#### `bn_flat_extents`
+
+```camel
+bn_flat_extents: (x: T[...]) => int[] when is_float::<T>()
+```
+
+The extents of the input laid flat as `[N, C, M]`, with `M` the product of the trailing dimensions.
+
+- Written in Camel: a subgraph, pure when the functions passed to it are.
+- Example: `bn_flat_extents(zeros::<f32>([2, 3, 4, 5]))` gives `[2, 3, 20]`
+
+#### `bn_sample_extents`
+
+```camel
+bn_sample_extents: (x: T[...]) => int[] when is_float::<T>()
+```
+
+The extents of a per-sample, per-channel statistic: `[N, C, 1]`.
+
+- Written in Camel: a subgraph, pure when the functions passed to it are.
+
+#### `bn_channel_extents`
+
+```camel
+bn_channel_extents: (x: T[...]) => int[] when is_float::<T>()
+```
+
+The extents of a per-channel statistic broadcast against the flat input: `[1, C, 1]`.
+
+- Written in Camel: a subgraph, pure when the functions passed to it are.
+
+#### `bn_xhat`
+
+```camel
+bn_xhat: (x: T[...], eps: float) => T[...] when is_float::<T>()
+```
+
+`x` normalized with its batch statistics, laid flat as `[N, C, M]`: `(x - mean) * invstd`, the
+variance being the biased one the operator normalizes with.
+
+- Written in Camel: a subgraph, pure when the functions passed to it are.
+
+#### `bn_scale`
+
+```camel
+bn_scale: (x: T[...], gamma: T[...], eps: float) => T[...] when is_float::<T>()
+```
+
+`gamma * invstd` as `[1, C, 1]`: the factor the tangent of the input is scaled by.
+
+- Written in Camel: a subgraph, pure when the functions passed to it are.
+
+#### `bn_tangents`
+
+```camel
+bn_tangents: (dy: T[...], dmean: T[...], dvar: T[...]) => (T[...], T[...], T[...]) when is_float::<T>()
+```
+
+The three results' tangents as the tuple the operator answers: a rule's right side is a straight line
+of operators and calls, and a tuple is neither, so the three are handed to a function that builds it.
+
+- Written in Camel: a subgraph, pure when the functions passed to it are.
 
 <a id="rulesets.vmap"></a>
 
@@ -9347,8 +9563,7 @@ decides which file, not what is written.
 
 - With effects: writes a file.
 - Failure: error value `IOError` when the file cannot be written.
-- Example (a fragment, not compiled): `model(fn, example)->save<out: "/tmp/model.onnx">`
-- Why it is not compiled: `fn` and `example` are the metavariables the paragraph above names, which a program binds; the file form is read against them
+- Example: `let m = model(func (x: float) { x * 2.0 }, 2.0); m->save<out: "/tmp/model.onnx">`
 
 #### `model`
 
@@ -9391,4 +9606,5 @@ the kernel reads the arguments as the function's parameter list.
 
 - With effects: the effect of the model's function.
 - Failure: error value `ExportUnsupported` when the runtime the model targets is unavailable, or its session cannot be loaded or run.
-- Example: `let m = model(func (x: float) { x * 2.0 }, 2.0)`
+- Example (a fragment, not compiled): `2.0->run<model: m>`
+- Why it is not compiled: `m` is the model the paragraph above names: `model` answers a fallible value (`Model<F>!`), so a one-line example cannot obtain the `Model<F>` that `run` takes, and the file form is read against a program that has already matched the model's error

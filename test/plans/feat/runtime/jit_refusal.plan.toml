@@ -1,0 +1,22 @@
+id = "runtime.jit_refusal"
+order = 25
+tier = "fast"
+tags = ["runtime", "fvm"]
+# What the JIT records when it refuses a graph (`FastVMSchedPass::jitRefusalOf`, a table keyed by the
+# graph version) is reported by the pass that tried: the function the graph is and, when the back
+# end names one, the operator it refused. The report is made only by a build that runs the JIT, so
+# the case that can be written today is the negative one -- a program run by `std::fvm` says nothing
+# about a refusal, because nothing was refused.
+#
+# A positive case needs a program whose graph one of the back end's blockers refuses: a branch table
+# the lowering cannot read, a call that hands on the versions of captured variables (which the
+# language itself refuses to write), a graph without a frame layout. None of those is a shape a
+# `.cml` case can be written in today, so the reading stays negative until one is.
+
+[[tests]]
+name = "jit_refusal.not_without_jit"
+desc = "`std::fvm` runs the program with the interpreter and reports no JIT refusal: the sentence exists only where a JIT tried to compile a graph."
+case = "../../../cases/runtime/jit_refusal/compiled_program.cml"
+args = ["-v", "${case}", "std::fvm"]
+expect_exit = 0
+expect_output_not_contains = ["OnDemand compile skipped"]

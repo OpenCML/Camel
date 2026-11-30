@@ -17,8 +17,9 @@
  * cotangent could not be summed and the tables the bookkeeping reads.
  */
 
-#include "transpose/walk.h"
+#include "camel/core/derivative.h"
 #include "camel/runtime/region_roots.h"
+#include "transpose/walk.h"
 
 #include "law_readings.h"
 #include "node_operator.h"
@@ -27,13 +28,13 @@
 #include "transpose/rules.h"
 #include "transpose/signature.h"
 
+#include "camel/core/derivative.h"
 #include "camel/core/mm.h"
 #include "camel/core/operator_names.h"
 #include "camel/core/operator_table.h"
 #include "camel/core/rtdata/array.h"
 #include "camel/core/rtdata/func.h"
 #include "camel/core/rtdata/struct.h"
-#include "camel/core/derivative.h"
 #include "camel/core/tangent_space.h"
 #include "camel/core/type/base.h"
 #include "camel/core/type/composite/array.h"
@@ -138,10 +139,10 @@ gc_node_ref_t zeroOfCotangentType(WalkContext &ctx, const Type *primal, Type *ta
                 part = zeroOfCotangentType(ctx, memberType, memberSpace.space);
             }
             if (part == rt::kInvalidNodeRef) {
-                // A member that is an array of open rank has no shape to build its zero from, and the
-                // sum a loop carries across its rounds starts at the rank-zero zero for it: what the
-                // rounds contribute is the shape (`zeroOfOpenRankSum`), the same start a bare
-                // open-rank state or escape gets.
+                // A member that is an array of open rank has no shape to build its zero from, and
+                // the sum a loop carries across its rounds starts at the rank-zero zero for it:
+                // what the rounds contribute is the shape (`zeroOfOpenRankSum`), the same start a
+                // bare open-rank state or escape gets.
                 part = zeroOfOpenRankSum(*ctx.draft, memberSpace.space);
             }
             if (part == rt::kInvalidNodeRef) {
@@ -421,11 +422,19 @@ bool holdsACotangent(const WalkContext &ctx, gc_node_ref_t ref) {
         return true;
     }
     const Type *type = node->dataType();
-    // A model with an integer member holds one too: its cotangent is the model with each member's
+    if (type == nullptr) {
+        return true;
+    }
+    // A discrete array (an integer list such as the extents a stated operator carries) has a typed
+    // zero for its place in an answer, and no cotangent flows into a value computed of one: a law
+    // is never asked to answer it.
+    if (!camel::core::discreteZeroOperatorOf(type).empty()) {
+        return false;
+    }
+    // A model with an integer member holds a cotangent too: it is the model with each member's
     // cotangent in its place (`hasPartialTangent`), so a value of that type is a place a cotangent
     // can land, not a value with none.
-    return type == nullptr || camel::core::tangentSpaceOf(type).hasSpace() ||
-           camel::core::hasPartialTangent(type);
+    return camel::core::tangentSpaceOf(type).hasSpace() || camel::core::hasPartialTangent(type);
 }
 
 void noteZeroContribution(WalkContext &ctx, gc_node_ref_t target, gc_node_ref_t from) {
@@ -767,8 +776,8 @@ std::optional<size_t> memberPlaceOf(WalkContext &ctx, gc_node_ref_t ref, const M
                << " why=a-field-read-of-a-value-that-is-not-a-struct\n";
         return std::nullopt;
     }
-    const auto field =
-        tt::as_ptr<camel::core::type::StructType>(const_cast<Type *>(holderType))->findField(read.key);
+    const auto field = tt::as_ptr<camel::core::type::StructType>(const_cast<Type *>(holderType))
+                           ->findField(read.key);
     if (!field.has_value()) {
         refuseMember(ctx, TransposeRefusalCause::Component);
         ctx.os << " node=" << ref << " holder=" << read.value << " key=" << read.key
@@ -782,8 +791,8 @@ namespace {
 
 /// The type a cotangent of an aggregate lives in: its tangent space when it has one, and the
 /// aggregate's own gradient type when it has none as a whole but a member with one (a model with an
-/// integer field, `hasPartialTangent`) -- `Tangent<Model>` is `Model`, each member in its own place,
-/// an integer member's the zero of its own type (design principles 9.9).
+/// integer field, `hasPartialTangent`) -- `Tangent<Model>` is `Model`, each member in its own
+/// place, an integer member's the zero of its own type (design principles 9.9).
 Type *aggregateCotangentTypeOf(const Type *primal) {
     const camel::core::TangentSpaceAnswer space = camel::core::tangentSpaceOf(primal);
     if (space.hasSpace()) {
@@ -798,7 +807,8 @@ Type *aggregateCotangentTypeOf(const Type *primal) {
 } // namespace
 
 gc_node_ref_t memberJoinOf(
-    WalkContext &ctx, gc_node_ref_t ref, const std::vector<gc_node_ref_t> &slots) {
+    WalkContext &ctx, gc_node_ref_t ref, const std::vector<gc_node_ref_t> &slots,
+    gc_node_ref_t whole) {
     const camel::runtime::GCNode *const joinNode = ctx.function->node(ref);
     const Type *const joinPrimal = joinNode != nullptr ? joinNode->dataType() : nullptr;
     if (joinPrimal == nullptr || (joinPrimal->code() != camel::core::type::TypeCode::Tuple &&
@@ -839,9 +849,9 @@ gc_node_ref_t memberJoinOf(
             joinPrimal->code() == camel::core::type::TypeCode::Struct
                 ? ctx.draft->addAccsNode(
                       memberType,
-                      std::string(tt::as_ptr<camel::core::type::StructType>(
-                                      const_cast<Type *>(joinPrimal))
-                                      ->fieldName(i)))
+                      std::string(
+                          tt::as_ptr<camel::core::type::StructType>(const_cast<Type *>(joinPrimal))
+                              ->fieldName(i)))
                 : ctx.draft->addAccsNode(memberType, static_cast<uint32_t>(i));
         ctx.draft->setNormInputs(memberValue, std::span<const gc_node_ref_t>(&witness, 1));
         return memberValue;
@@ -854,9 +864,9 @@ gc_node_ref_t memberJoinOf(
                                   : camel::core::TangentSpaceAnswer{};
         if ((!memberSpace.hasSpace() || memberSpace.space == nullptr) &&
             camel::core::isTypedZeroSlot(memberType)) {
-            // A discrete member of a model: its gradient is the zero of its own type, a constant for
-            // a scalar and the space's `zeros_like` of the member of the value the cut carried for
-            // the parameter for an array.
+            // A discrete member of a model: its gradient is the zero of its own type, a constant
+            // for a scalar and the space's `zeros_like` of the member of the value the cut carried
+            // for the parameter for an array.
             if (const std::optional<slot_t> discrete = camel::core::discreteZeroSlot(memberType)) {
                 parts.push_back(ctx.draft->materializeStaticValue(
                     *discrete,
@@ -864,17 +874,18 @@ gc_node_ref_t memberJoinOf(
                     rt::kGCNodeFlagConstant));
                 continue;
             }
-            const gc_node_ref_t witness =
-                ctx.forwardOf != nullptr && ref < ctx.forwardOf->size() ? (*ctx.forwardOf)[ref]
-                                                                         : rt::kInvalidNodeRef;
+            const gc_node_ref_t witness = ctx.forwardOf != nullptr && ref < ctx.forwardOf->size()
+                                              ? (*ctx.forwardOf)[ref]
+                                              : rt::kInvalidNodeRef;
             if (witness == rt::kInvalidNodeRef) {
                 refuseMember(ctx, TransposeRefusalCause::Component);
-                ctx.os << " node=" << ref << " member=" << i << " memberType=" << memberType->toString()
+                ctx.os << " node=" << ref << " member=" << i
+                       << " memberType=" << memberType->toString()
                        << " why=no-value-of-the-model-for-the-shape-of-a-discrete-member\n";
                 return rt::kInvalidNodeRef;
             }
             const gc_node_ref_t memberValue = memberOfWitness(i, memberType, witness);
-            const gc_node_ref_t zeros = ctx.draft->addOperNode(
+            const gc_node_ref_t zeros       = ctx.draft->addOperNode(
                 memberType,
                 nullptr,
                 camel::core::discreteZeroOperatorOf(memberType).c_str());
@@ -890,17 +901,34 @@ gc_node_ref_t memberJoinOf(
             return rt::kInvalidNodeRef;
         }
         gc_node_ref_t part = i < slots.size() ? slots[i] : rt::kInvalidNodeRef;
+        if (whole != rt::kInvalidNodeRef) {
+            // The value was also read as a whole, and that cotangent already holds every member:
+            // the member is its projection, plus what reading it by place sent back. A zero built
+            // here would need the member's shape, which an array of open rank does not state, and
+            // the whole has it.
+            const gc_node_ref_t held = memberOf(ctx, whole, joinSpaceType, i);
+            part                     = part == rt::kInvalidNodeRef
+                                           ? held
+                                           : sumOfCotangents(ctx, memberSpace.space, held, part);
+            if (part == rt::kInvalidNodeRef) {
+                refuseMember(ctx, TransposeRefusalCause::Component);
+                ctx.os << " node=" << ref << " member=" << i
+                       << " why=no-addition-for-a-member-of-the-parameter\n";
+                return rt::kInvalidNodeRef;
+            }
+        }
         if (part == rt::kInvalidNodeRef) {
             // The member nobody read: the zero of its own space, asked the same way the answer
             // assembly asks for an unread parameter's (`zeroOfSpaceOf`, then the zero the type
             // itself states). A space with neither is a zero this walk cannot write, and saying so
             // is the refusal rather than a `float` where the member's own shape belongs.
-            // The shape of an unread member is the shape of that member of the model's forward value
-            // (the same witness a discrete member's zero is made from), not of the model as a whole.
-            const gc_node_ref_t modelValue =
-                ctx.forwardOf != nullptr && ref < ctx.forwardOf->size() ? (*ctx.forwardOf)[ref]
-                                                                        : rt::kInvalidNodeRef;
-            part = zeroOfSpaceOf(
+            // The shape of an unread member is the shape of that member of the model's forward
+            // value (the same witness a discrete member's zero is made from), not of the model as a
+            // whole.
+            const gc_node_ref_t modelValue = ctx.forwardOf != nullptr && ref < ctx.forwardOf->size()
+                                                 ? (*ctx.forwardOf)[ref]
+                                                 : rt::kInvalidNodeRef;
+            part                           = zeroOfSpaceOf(
                 *ctx.draft,
                 memberSpace.space,
                 modelValue != rt::kInvalidNodeRef ? memberOfWitness(i, memberType, modelValue)
@@ -938,31 +966,15 @@ bool joinMemberReadOf(
     std::vector<gc_node_ref_t> &cotangent = *ctx.book.cotangent;
     std::vector<bool> &hasCotangent       = *ctx.book.hasCotangent;
     const gc_node_ref_t whole             = cotangent[ref];
-    const gc_node_ref_t joined            = memberJoinOf(ctx, ref, slots);
+    // The value read **both whole and by member** has the adjoint of the two uses summed (`f(q) =
+    // q.0 * 2.0 + g(q)`). That sum is the aggregate's addition, which is its members' addition one
+    // place at a time -- derived from the type, not registered (design principles 9.9) -- and the
+    // join writes it member by member, from the whole's own members.
+    const gc_node_ref_t joined = memberJoinOf(ctx, ref, slots, whole);
     if (joined == rt::kInvalidNodeRef) {
         return false;
     }
-    const Type *const joinPrimal = ctx.function->node(ref)->dataType();
-    Type *const joinSpaceType    = aggregateCotangentTypeOf(joinPrimal);
-    if (whole != rt::kInvalidNodeRef) {
-        // The value was read **both whole and by member**, and the adjoint of the two uses is their
-        // sum (`f(q) = q.0 * 2.0 + g(q)`). That sum is the aggregate's addition, which is its
-        // members' addition one place at a time -- derived from the type, not registered (design
-        // principles 9.9) -- so this is a sum and not a refusal (the aggregate's addition is
-        // derived from its type; refusing would judge the registry's completeness and call it the
-        // type's ability).
-        const gc_node_ref_t summed = sumOfCotangents(ctx, joinSpaceType, whole, joined);
-        if (summed == rt::kInvalidNodeRef) {
-            refuseMember(ctx, TransposeRefusalCause::Component);
-            ctx.os << " node=" << ref << " type=" << joinPrimal->toString()
-                   << " whole-and-member slots=" << slots.size()
-                   << " why=no-addition-for-a-member-of-the-parameter\n";
-            return false;
-        }
-        cotangent[ref] = summed;
-    } else {
-        cotangent[ref] = joined;
-    }
+    cotangent[ref]    = joined;
     hasCotangent[ref] = true;
     return true;
 }

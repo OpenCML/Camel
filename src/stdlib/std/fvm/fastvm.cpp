@@ -6,6 +6,7 @@
 #include "camel/core/module/module.h"
 #include "camel/core/rtdata/aggregate.h"
 #include "camel/core/rtdata/view.h"
+#include "camel/execute/executor.h"
 #include "camel/execute/fault_isolation.h"
 #include "camel/execute/loop_driver.h"
 #include "camel/execute/loop_frame.h"
@@ -604,6 +605,7 @@ constexpr size_t kLateBytecodeReserve = size_t{1} << 22; // 4M bytecodes, 32 MiB
 void FastVMSchedPass::precompile(
     const camel::runtime::Program &program, camel::runtime::GCGraph *runtimeRoot) {
     GUARD(runtimeRoot != nullptr, "Runtime root graph is null.");
+    const camel::profile::PhaseScope timed("fvm:bytecode");
     auto linked = compileAndLink(context_, program, runtimeRoot, kFastVmCompileStrategy);
     codeSpace_  = std::make_shared<CodeSpace>();
     bytecodes_  = std::move(linked.codes);
@@ -633,6 +635,7 @@ void FastVMSchedPass::leaseCode(camel::runtime::GCGraph *graph, size_t start, si
 }
 
 void FastVMSchedPass::compileLate(camel::runtime::GCGraph *graph) {
+    const camel::profile::PhaseScope timed("fvm:bytecode");
     // What is compiled is read from the graphs themselves, not from a table keyed by address: a
     // graph created at run time can be collected and its address reused by a new one.
     // Bytecode a freed graph version left is used first. The size is not known before the graph
@@ -682,6 +685,13 @@ void FastVMSchedPass::compileLate(camel::runtime::GCGraph *graph) {
         leaseCode(runtimeGraph, offset, length);
 #if ENABLE_FASTVM_JIT
         setJitCompileFailedOf(runtimeGraph, false, true);
+        {
+            // A version leased here has no entry and no refusal: both belong to the code an earlier
+            // version of it was given, and the entry pc on the version is what makes the next call
+            // compile it.
+            std::lock_guard lock(jitCacheMutex_);
+            jitRefusals_.erase(runtimeGraph);
+        }
 #endif
         statsNoteGraph(runtimeGraph, offset);
     }
@@ -876,6 +886,8 @@ FastVMSchedPass::apply(const camel::runtime::Program *program, std::ostream &os)
     for (const auto &[g, _] : offsetMap_) {
         if (g) {
             setJitCompileFailedOf(g, false, true);
+            std::lock_guard lock(jitCacheMutex_);
+            jitRefusals_.erase(g);
         }
     }
     JitContext jitCtx{this, bytecodes_.data()};
@@ -929,6 +941,102 @@ FastVMSchedPass::apply(const camel::runtime::Program *program, std::ostream &os)
     opperf::report(std::cout);
     camel::execute::printExecPlanCountsIfWanted();
     return nullptr;
+}
+
+slot_t FastVMSchedPass::invoke(
+    const camel::core::context::context_ptr_t &ctx, const camel::runtime::Program *program,
+    camel::runtime::GCGraph *graph, std::span<const slot_t> arguments,
+    std::span<const slot_t> withArguments, std::span<const slot_t> closure) {
+    GUARD(program != nullptr, "FastVM invoke needs the program the graph belongs to.");
+    GUARD(graph != nullptr, "FastVM invoke needs a graph.");
+    // The run the values live in. `apply` opens this same scope around a whole program; here it is
+    // opened around one graph of it, because the graph, the arguments and the answer have to be
+    // roots while the collector may move them, and the call may reach a safepoint.
+    camel::execute::RunScope runScope(programs_, ctx ? *ctx : *context_, program);
+
+    // What is prepared is the graph *version's*: the entry pc is stored on the version, so a
+    // version that has one was compiled by an earlier call and this call compiles nothing. A
+    // version the collector freed is gone with its entry, and the version made in its place is
+    // compiled on its own first call -- the state follows the graph, not this pass's table.
+    const bool prepared = fastVmEntryPcOf(graph).has_value();
+    if (prepared) {
+        ++invokeReuse_;
+        CAMEL_LOG_INFO_S("invoke", "graph '{}' reused its prepared version", graph->name());
+    }
+    // The bytecode of a graph the program did not run through `apply` is compiled here for the
+    // first time. It goes into the pass's own vector, which must never move while a frame is
+    // active, so its capacity is reserved before the first late compile -- the same reserve
+    // `apply` makes for a program, and the same reason.
+    if (&bytecodes_ == &ownBytecodes_ && bytecodes_.capacity() == 0) {
+        bytecodes_.reserve(kLateBytecodeReserve);
+    }
+    const size_t entryPc = graphEntryPc(graph);
+
+    Frame *frame     = framePool_.acquire(graph->frameLayout());
+    const auto ports = graph->normPorts();
+    GUARD(
+        ports.size() == arguments.size(),
+        std::format(
+            "FastVM invoke of graph '{}' needs {} argument(s), got {}.",
+            graph->name(),
+            ports.size(),
+            arguments.size()));
+    for (size_t i = 0; i < ports.size(); ++i) {
+        const auto *port = graph->node(ports[i]);
+        GUARD(port != nullptr, "FastVM invoke parameter port is null.");
+        frame->set(port->dataIndex, arguments[i]);
+    }
+    const auto withPorts = graph->withPorts();
+    GUARD(
+        withPorts.size() == withArguments.size(),
+        std::format(
+            "FastVM invoke of graph '{}' needs {} with-argument(s), got {}.",
+            graph->name(),
+            withPorts.size(),
+            withArguments.size()));
+    for (size_t i = 0; i < withPorts.size(); ++i) {
+        const auto *port = graph->node(withPorts[i]);
+        GUARD(port != nullptr, "FastVM invoke with-parameter port is null.");
+        frame->set(port->dataIndex, withArguments[i]);
+    }
+    // The body's captured values are read from the graph's closure nodes and written nowhere else,
+    // so a caller that holds the graph and not the function value leaves them as the graph has
+    // them -- the same rule the node VM's `callGraph` states.
+    const auto closureNodes = graph->closureNodes();
+    GUARD(
+        closure.empty() || closureNodes.size() == closure.size(),
+        std::format(
+            "FastVM invoke of graph '{}' needs {} closure value(s), got {}.",
+            graph->name(),
+            closureNodes.size(),
+            closure.size()));
+    for (size_t i = 0; i < closureNodes.size() && i < closure.size(); ++i) {
+        const auto *node = graph->node(closureNodes[i]);
+        GUARD(node != nullptr, "FastVM invoke closure node is null.");
+        frame->set(node->dataIndex, closure[i]);
+    }
+
+    // One call on top of the calls already open in the program that asked for it, counted the way
+    // a call through a function value is: it runs on the native stack and the recursion limit is
+    // on the sum.
+    requireNestedCallRoom(frame);
+    ++nestedCalls_;
+    try {
+#if ENABLE_FASTVM_JIT
+        // A JIT context is the one the running program's `apply` installed; a call from outside a
+        // run has none, and compiled code has nowhere to record a fault it takes, so it is the
+        // interpreter that runs the graph then.
+        slot_t result = currentJitCtx_ ? invokeCallOrJit(entryPc, graph, frame, currentJitCtx_)
+                                       : call(entryPc, frame);
+#else
+        slot_t result = call(entryPc, frame);
+#endif
+        --nestedCalls_;
+        return result;
+    } catch (...) {
+        --nestedCalls_;
+        throw;
+    }
 }
 
 void FastVMSchedPass::evalMarkedOperator(
@@ -1611,6 +1719,63 @@ void FastVMSchedPass::setJitFailureReportedOf(camel::runtime::GCGraph *graph, bo
     }
 }
 
+bool FastVMSchedPass::hasJitCodeFor(const camel::runtime::GCGraph *graph) const {
+    if (graph == nullptr) {
+        return false;
+    }
+    // The entry a version carries is the one its own compilation attached; a version the back end
+    // refused carries none, and saying so here keeps a caller from reading a stale entry as code.
+    auto *version = const_cast<camel::runtime::GCGraph *>(graph);
+    return jitFnOf(version) != nullptr && !jitCompileFailedOf(version);
+}
+
+bool FastVMSchedPass::ensureJitCodeFor(
+    camel::runtime::GCGraph *graph, FastVMSchedPass::JitRefusal *why) {
+    if (graph == nullptr) {
+        return false;
+    }
+    // A back end whose policy is `Disabled` (`std::fvm`) has no JIT state prepared, so a compile
+    // here is a compile against a site that was never set up: it faults, and a fault has no
+    // position, so it cannot be reported the way a refusal can -- it takes down the walk that
+    // asked. The question this answers is "can this run compiled now", and of a back end that never
+    // compiles the answer is no, in the same named refusal a version the back end refused comes
+    // back as. `std::fvm` and a `std::jit` whose policy was switched off are one state and not two:
+    // both leave `jitConfig_.policy` `Disabled`, and the JIT back end is built only when that
+    // policy is not `Disabled`, so this guard answers for both, and a case for one of them is a
+    // case for the other as well.
+    if (!jitEnabled()) {
+        return false;
+    }
+    if (hasJitCodeFor(graph)) {
+        return true;
+    }
+    // The version's own entry pc, and the pass's one on-demand compile: the tier policy decides
+    // when a version is compiled on its own, and a caller that must not run interpreted decides
+    // instead. The refusal is read after the attempt, so the caller learns it before anything runs.
+    compileAndCacheGraph(graph, graphEntryPc(graph));
+    if (!hasJitCodeFor(graph) && why != nullptr) {
+        std::lock_guard lock(jitCacheMutex_);
+        const auto found = jitRefusals_.find(graph);
+        if (found != jitRefusals_.end()) {
+            *why = found->second;
+        }
+    }
+    return hasJitCodeFor(graph);
+}
+
+std::optional<FastVMSchedPass::JitRefusal>
+FastVMSchedPass::jitRefusalOf(camel::runtime::GCGraph *graph) const {
+    if (graph == nullptr) {
+        return std::nullopt;
+    }
+    std::lock_guard lock(jitCacheMutex_);
+    const auto found = jitRefusals_.find(graph);
+    if (found == jitRefusals_.end()) {
+        return std::nullopt;
+    }
+    return found->second;
+}
+
 #endif
 
 size_t FastVMSchedPass::graphLengthOf(camel::runtime::GCGraph *graph) const {
@@ -1658,14 +1823,37 @@ void FastVMSchedPass::compileAndCacheGraph(camel::runtime::GCGraph *graph, size_
     auto compiled = jitBackend_->compile(unit, &failureReason);
     if (!compiled) {
         setJitCompileFailedOf(graph, true);
+        // The refusal is kept where a report can read it, keyed by the version this graph is: the
+        // function is the graph's, and the operator is the one the back end would not compile --
+        // which it names only when the blocker is an operator bytecode. A compiler that fails after
+        // the blocker scan (register allocation) names none, and the reading says so by leaving it
+        // empty instead of guessing the operator of a node.
+        JitRefusal refusal{.function = graph->name()};
+        const auto blockers = jitBackend_->blockers(unit);
+        if (!blockers.empty()) {
+            const auto &first = blockers.front();
+            refusal.reason    = first.text;
+            refusal.pc        = first.pc;
+            if (first.kind == "OPER" && first.pc < bytecodes_.size()) {
+                refusal.rejectedOperator =
+                    context_->execMgr().getNameOfAnOperator(bytecodes_[first.pc].extra()->func);
+            }
+        } else {
+            refusal.reason = failureReason.empty() ? "unknown failure" : failureReason;
+        }
         if (!jitFailureReportedOf(graph)) {
             CAMEL_LOG_WARN_S(
                 "JIT",
-                "OnDemand compile skipped for graph '{}': {}",
+                "OnDemand compile skipped for graph '{}' (function '{}'){}: {}",
                 graph->name(),
-                failureReason.empty() ? "unknown failure" : failureReason);
+                refusal.function,
+                refusal.rejectedOperator.empty()
+                    ? std::string("; the back end named no operator")
+                    : std::format("; the back end refuses operator '{}'", refusal.rejectedOperator),
+                refusal.reason);
             setJitFailureReportedOf(graph, true);
         }
+        jitRefusals_[graph] = std::move(refusal);
         return;
     }
     // Hex dump of generated machine code (only when Info for "JIT" would emit; avoids work when

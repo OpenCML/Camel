@@ -34,6 +34,7 @@ size_t reinferDraftTypes(GraphDraft &draft);
  * the type a rule's body gave the node was inferred from the body's symbolic parameters, and the
  * inputs the node now has can fix more (a constant axis, a known rank).
  */
-std::optional<camel::core::type::Type *> inferOperNodeType(const GraphDraft &draft, gc_node_ref_t id);
+std::optional<camel::core::type::Type *>
+inferOperNodeType(const GraphDraft &draft, gc_node_ref_t id);
 
 } // namespace camel::runtime

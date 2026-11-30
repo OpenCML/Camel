@@ -1,0 +1,68 @@
+{
+  "kind": "daily-all",
+  "date": "2026-11-30",
+  "reading": "second of the day, after the 03:17 one at 6ce0f65dc2",
+  "tip": "887ea7f8676bf536a488e47c58a88720c5cc73fb",
+  "measured_tip": "887ea7f8676bf536a488e47c58a88720c5cc73fb",
+  "tier": "all",
+  "scope": "test/plans (the whole plan tree): the fast layer, the slow layer and the milestone layer",
+  "jobs": 4,
+  "jobs_note": "8 were asked for; the pool granted 4. The timing columns are therefore not comparable with the 03:17 reading (jobs 8), which is also why the comparison below is name by name only.",
+  "host": "the build host, the merge seat's checkout at 887ea7f867; the run itself is the only writer",
+  "binary_built": "built by this run alone: binary built 2026-11-30T05:02:25+08:00",
+  "first_reading": false,
+  "readings": {
+    "total": 16281,
+    "pass": 16035,
+    "fail": 46,
+    "skip": 164,
+    "known": 36,
+    "re_run": 1,
+    "re_run_passed": 0,
+    "reds_by_tier": {
+      "fast": 3,
+      "slow": 20,
+      "milestone": 23
+    },
+    "fast_reds": [
+      "probe.editview editview.sec2_log",
+      "transforms transpose_loop_escape.int_is_a_zero_tangent_space.nvm",
+      "transforms transpose_loop_escape.two_values_of_two_kinds.nvm"
+    ],
+    "load_before": "[load] 120.4 84.98 65.14 (1m/5m/15m) before run (HOST_LOAD_START 117.96)",
+    "load_after": "[load] 22.89 34.96 45.35 (1m/5m/15m) after run",
+    "load_warning": "[load] WARNING: 1m load 22.89 > 8 -- readings taken now are not comparable to quiet-host readings",
+    "load_note": "the run began at load 120 on 32 cores. The names are comparable; every timing column is not. This table exists for the names."
+  },
+  "comparison": {
+    "against": "2026-11-30-daily-all (the 03:17 reading at 6ce0f65dc2, 47 reds, jobs 8)",
+    "note": "name by name; the layer and the width differ, so only names and per-tier counts are compared",
+    "removed": 3,
+    "removed_names": [
+      "stated_extents stated_mean_axis_answered_by_the_engine.nvm",
+      "mm.gc_poison_sweep poison:stated_extents:stated_mean_axis_answered_by_the_engine.nvm",
+      "tools.autodiff_migration_ledger tools.autodiff_migration_ledger.ratchet"
+    ],
+    "removed_attribution": "all three by the a7 autodiff line: 2aaf7f9faf (Merge autodiff-reds into the autodiff line) and 0d340b2bb9 (an operator node is typed again from the inputs it was spliced with); the ledger ratchet reads the migration ledger that same line edits",
+    "added": 2,
+    "added_names": [
+      "perf.gc gc_soak_long.generational",
+      "mm.gc_poison_sweep poison:modules.rules:rules.library_verdicts_are_exactly_these"
+    ],
+    "added_attribution": "both are margin/load family rather than behaviour: 71.48 s cpu of a 70.00 s budget (1.5 s over) and cpu 309,395 ms against a 300,000 ms four-times line, the latter with status=fail and exit=0 in its meta.json. Behaviour reds added: 0."
+  },
+  "red_table": "internal/reports/2026-11-30-daily-all-887ea7f867-reds.tsv",
+  "red_table_rows": 46,
+  "red_table_plans": 29,
+  "red_table_format": "two columns, the plan id exactly as the runner writes it in test_timings[].plan, then the case name; the same format and ordering as the promotion red tables",
+  "checks": {
+    "checks": "1 run, 0 failed (9 s)",
+    "check-doc-links": "exit 0"
+  },
+  "run_name": "20261130_050212_52528_0srk",
+  "run_exit": 1,
+  "build_exit": 0,
+  "run_wall_seconds": 3469.3,
+  "log": "D:\\Temp\\batches\\daily-all-887ea7f8676b.log",
+  "note": "This reading is not a promotion basis: different layer from a promotion reading, and half the width. Its purpose is the daily name-by-name account."
+}

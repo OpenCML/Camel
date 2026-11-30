@@ -114,6 +114,20 @@ bool isPrintedByParts(const Type *type) {
 /// A value that prints in one step: a number, a bool, a byte, `null`, `ref`, or an object whose
 /// own print does not descend into values (string, bytes, function, tensor, ...).
 void printScalar(std::ostream &os, slot_t data, const Type *type) {
+    if (type->code() == TypeCode::Function) {
+        // A function value has no text of its own: what `Function::print` writes is the identity of
+        // the graph the value stands for, and only a function value can name one. A slot whose type
+        // says Function while its value is a tagged value (a pass wrote one there) names no graph,
+        // and asking the tagged value for a text stopped the process in `variant.cpp`
+        // (enumTypeOf: the type code it was handed is not an enum). Refuse readably instead, and
+        // keep the identity text for the values that do have one.
+        const auto *object = fromSlot<const Object *>(data);
+        if (object != nullptr && typeid(*object) == typeid(Variant)) {
+            os << "<function value: no text, the slot holds a tagged value where its type says "
+                  "function>";
+            return;
+        }
+    }
     if (type->isGCTraced()) {
         // Null was handled by the caller.
         reinterpret_cast<const Object *>(data)->print(os, type);

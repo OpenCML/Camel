@@ -1057,9 +1057,9 @@ args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code"]
 expect_exit = 0
-# Pinned before 17:10 and held back on purpose until `jvp` had a forward transform for a loop
-# (`REINTERP jvp function=read_one skip=loop`); re-pinning it before that would have been a guess.
-# That condition is met now, and the shape below is read off the run rather than guessed: the
+# The pin needs the forward transform of a loop to exist: without it there is no transposed member to
+# pin, and the `REINTERP jvp function=read_one skip=loop` line is the reading of that member being
+# absent. With it, the shape below is read off the run rather than written ahead of one: the
 # transposed member answers `(float) => (float,)`, one cotangent in and one per parameter out.
 #
 # The two reading lines name nodes by their position in the graph (`node=`, `target=`, `from=`,
@@ -2032,14 +2032,14 @@ timeout_ms = 20000
 # `jvp matmul dx=(0,1) value=5.0000 tangent=2.0000` (A = [[1, 2], [3, 4]], x = (1, 2)).
 [[tests]]
 name = "transforms.jvp_matmul"
-desc = "The rule for `tensor:matmul` is indexed, and it still cannot answer -- but not for the reason this entry used to give. It said the constant `A`'s zero tangent had no node (`pairTypeOf` carrying a pair for a floating scalar only), and that is no longer true: `jvp` writes the zero of an array type too, so the lift now carries the `float[2, 2]` constant's tangent and the walk goes on past `matmul` to the index that reads one element of its result -- `matmul(A, x)[0]`, where the value is a `float[...]` and the law `jvp_idx_arr` is written for a rank-one `T[]`, so the refusal is `jvp has no forward rule for `:op/idx_arr`` with the two port lists and the data-operand count. The hand calculation the day the last wall falls: `A · x = (5, 11)`, so the value is 5, and the tangents along `(1, 0)` and `(0, 1)` are 1 and 2."
-kind = "negative"
+desc = "The forward rule of `tensor:matmul` and of the read that follows it, `matmul(A, x)[0]`, answered by hand: `A · x = (5, 11)`, so the value is 5, and the tangents along `(1, 0)` and `(0, 1)` are 1 and 2. The read of one element of the product is `jvp_idx_arr` over a tensor of open rank (the product is a `float[...]`); that law used to be written for a rank-one `T[]` alone and this program stopped there with `jvp has no forward rule for `:op/idx_arr``. The hand calculation was the entry's own note for the day that wall fell."
+kind = "behavior"
 case = "../../../cases/compile/transforms/jvp_matmul.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
-expect_exit = 1
-expect_stderr_contains = ["jvp has no forward rule for", ":op/idx_arr"]
+expect_exit = 0
+expect_stdout_contains = ["jvp matmul dx=(1,0) value=5.0000 tangent=1.0000", "jvp matmul dx=(0,1) value=5.0000 tangent=2.0000"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 

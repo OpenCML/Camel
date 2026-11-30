@@ -11,6 +11,7 @@ namespace ctx = camel::core::context;
 
 // 算子实现
 slot_t __time_now__(ArgsView &with, ArgsView &norm, ctx::Context &ctx);
+slot_t __time_timed__(ArgsView &with, ArgsView &norm, ctx::Context &ctx);
 slot_t __time_strftime__(ArgsView &with, ArgsView &norm, ctx::Context &ctx);
 slot_t __time_strptime__(ArgsView &with, ArgsView &norm, ctx::Context &ctx);
 

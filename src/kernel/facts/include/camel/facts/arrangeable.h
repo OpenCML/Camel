@@ -101,8 +101,8 @@ Arrangeable operatorArrangeable(camel::ops::OperId oper);
 /// one question answer it the same way.
 /// Whether `oper` declares an access to a resource at all. The builder asks this when it decides
 /// whether a node takes an order edge: a node that reads a resource keeps the place the program
-/// wrote it in among the accesses of that resource (`docs/design-principles.cn.md` 149 "读是依赖，
-/// 不是效应"; 750 "读图是对只读资源的一次访问……不影响 pure"), and `pure` -- "writes nothing", a
+/// wrote it in among the accesses of that resource (design principles 3.3, "读是依赖，不是效应";
+/// 9.12, "读图是对只读资源的一次访问……不影响 pure"), and `pure` -- "writes nothing", a
 /// promise a read of a handle resource keeps -- cannot answer that question. Whether a resource may
 /// be *written* is a different answer and has one place in the model
 /// (`Record::accessesWritableResource`); this one only says the node declares an access.

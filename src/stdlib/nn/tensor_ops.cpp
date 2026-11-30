@@ -333,16 +333,18 @@ template <k::PoolKind Kind> slot_t poolGradKernel(ArgsView &, ArgsView &norm, co
     });
 }
 
-std::optional<Type *> poolInfer(const InferContext &ctx) {
+/// The result of a pooling whose window is written from operand `first` on: `1` for the pooling
+/// itself, `2` for the one that states the extents of its input beside the input.
+std::optional<Type *> poolInferAt(const InferContext &ctx, size_t first) {
     const TensorFacts x = ctx.facts(0);
     if (x.shape && x.shape->size() != 4) {
         return std::nullopt;
     }
     // The window the call writes; nothing here supplies a value it did not write (the declaration
     // states all three as required), so an unwritten one leaves the shape less known, not guessed.
-    const auto kernel   = ctx.constInt(1);
-    const auto stride   = ctx.constInt(2);
-    const auto pad      = ctx.constInt(3);
+    const auto kernel   = ctx.constInt(first);
+    const auto stride   = ctx.constInt(first + 1);
+    const auto pad      = ctx.constInt(first + 2);
     const TypeCode elem = elementTypeOf(x);
     if (known(x.shape) && kernel && stride && pad) {
         const k::Window2d window{*kernel, *kernel, *stride, *stride, *pad, *pad};
@@ -354,6 +356,33 @@ std::optional<Type *> poolInfer(const InferContext &ctx) {
         out[1] = (*x.shape)[1];
     }
     return tensorOf(elem, out);
+}
+
+std::optional<Type *> poolInfer(const InferContext &ctx) { return poolInferAt(ctx, 1); }
+
+std::optional<Type *> poolStatedInfer(const InferContext &ctx) { return poolInferAt(ctx, 2); }
+
+/// `avg_pool2d_stated(input, extents)`: `avg_pool2d`, with the extents of the input stated beside
+/// it. A pooling forgets how large the input was (two input sizes pool to one output size), and its
+/// adjoint is a spread over the input's own shape, so the reverse law reads `extents` where a
+/// transposed half has no input value to read them from (`rulesets.transpose`'s
+/// `avg_pool2d_stated_t`). The list is checked against the tensor, so a spread over extents nobody
+/// verified is a fault and not a gradient of the wrong shape.
+slot_t avgPoolStatedKernel(ArgsView &, ArgsView &norm, context::Context &) {
+    checkStatedExtents(
+        tensorArg(norm, 0),
+        intListArg(norm, 1, "avg_pool2d_stated"),
+        0,
+        "avg_pool2d_stated");
+    return runKernel("avg_pool2d_stated", [&] {
+        return wrap(
+            norm.resultType(),
+            k::pool2d(
+                k::PoolKind::Average,
+                tensorArg(norm, 0),
+                windowArg(norm, 2),
+                resultAllocator()));
+    });
 }
 
 /**
@@ -804,6 +833,21 @@ template <const char *GradUri> void pool2dVjp(VjpBuilder &b, const VjpCall &call
     b.accumulateGradient(call.inputs[0], addTensorOperFor(b, call.inputs[0], GradUri, gradInputs));
 }
 
+/// avg_pool2d_stated<kernel, stride, padding>(input, extents) is the pooling, and its gradient is
+/// the pooling's: `avg_pool2d_grad<kernel, stride, padding>(input, dy)`.
+void avgPool2dStatedVjp(VjpBuilder &b, const VjpCall &call) {
+    requireVjpInputs(call, 5, 5);
+    auto dy = b.gradientOf(call.output);
+    if (!dy) {
+        return;
+    }
+    const std::vector<vjp_node_t>
+        gradInputs{call.inputs[0], *dy, call.inputs[2], call.inputs[3], call.inputs[4]};
+    b.accumulateGradient(
+        call.inputs[0],
+        addTensorOperFor(b, call.inputs[0], kAvgPoolGradUri, gradInputs));
+}
+
 std::vector<OpDef> nnTensorOps() {
     std::vector<OpDef> defs;
     defs.push_back(
@@ -909,6 +953,22 @@ std::vector<OpDef> nnTensorOps() {
             .ordinaryParams = 1,
             .semantics      = poolSemantics(false),
             .index          = poolIndexing(false)});
+    defs.push_back(
+        OpDef{
+            .name    = "avg_pool2d_stated",
+            .exports = {"avg_pool2d_stated"},
+            .params =
+                {{"input", ParamKind::Tensor},
+                 {"extents", ParamKind::IntArray},
+                 {"kernel", ParamKind::Int},
+                 {"stride", ParamKind::Int},
+                 {"padding", ParamKind::Int}},
+            .resultDoc      = "Tensor",
+            .infer          = poolStatedInfer,
+            .kernel         = &positionally<avgPoolStatedKernel>,
+            .traits         = kPure,
+            .withAfterNorm  = true,
+            .ordinaryParams = 2});
     defs.push_back(
         OpDef{
             .name           = "max_pool2d_grad",
@@ -1062,6 +1122,7 @@ std::vector<OpDef> nnTensorOps() {
     setVjp(defs, "batch_norm_train", &batchNormTrainVjp);
     setVjp(defs, "max_pool2d", &pool2dVjp<kMaxPoolGradUri>);
     setVjp(defs, "avg_pool2d", &pool2dVjp<kAvgPoolGradUri>);
+    setVjp(defs, "avg_pool2d_stated", &avgPool2dStatedVjp);
     setVjp(defs, "embedding", &embeddingVjp);
     setVjp(defs, "softmax_cross_entropy", &softmaxCrossEntropyVjp);
     setVjp(defs, "softmax_cross_entropy_labels", &softmaxCrossEntropyLabelsVjp);

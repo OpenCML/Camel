@@ -29,8 +29,8 @@ namespace {
 bool isControl(camel::graph::RegionKind kind) {
     // An EACH's condition and body are control regions too: its rounds are the nodes of those two
     // regions, and they run in the order the plan's events give them rather than in the graph's --
-    // the condition first, then the test the `if` decides, then the body (the each-node cut, steps
-    // 2 and 3). The plan keeps each region's nodes in one range that ends at the node, which is
+    // the condition first, then the test the `if` decides, then the body. The plan keeps each
+    // region's nodes in one range that ends at the node, which is
     // this tree's nesting read back.
     return kind == camel::graph::RegionKind::Arm || kind == camel::graph::RegionKind::LoopCond ||
            kind == camel::graph::RegionKind::LoopBody ||

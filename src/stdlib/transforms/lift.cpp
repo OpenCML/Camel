@@ -95,8 +95,9 @@ LiftedParameters liftedParametersOf(
         const camel::core::type::Type *place = type->normTypeAt(i);
         if (isEmptyTuple(place)) {
             read.places[i] = LiftedPlace::Unit;
-        } else if (place != nullptr && (camel::core::tangentSpaceOf(place).hasSpace() ||
-                                         camel::core::hasPartialTangent(place))) {
+        } else if (
+            place != nullptr && (camel::core::tangentSpaceOf(place).hasSpace() ||
+                                 camel::core::hasPartialTangent(place))) {
             read.places[i] = LiftedPlace::Tangent;
         } else {
             read.places[i] = LiftedPlace::Value;

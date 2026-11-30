@@ -44,7 +44,7 @@ constexpr std::array<WrittenOperation, 6> kWrittenOperations{{
 /// reduction's name with the axis and the flag in angle brackets -- `mean<axis, keepdims>(xs)` --
 /// so their laws are filed under `mean` at one operand, and the name inside the URI says neither
 /// ( a reduction over an axis has one name).
-const std::array<RuleKeyException, 13> kRuleKeyExceptions{{
+const std::array<RuleKeyException, 15> kRuleKeyExceptions{{
     {":op/idx_arr",
      "index_into",
      2,
@@ -89,13 +89,31 @@ const std::array<RuleKeyException, 13> kRuleKeyExceptions{{
      "no law is filed at five"},
 
     {":op/slice_sub",
+     "slice",
+     4,
+     "the function form `slice(value, axis, start, end)` leaves the step and the mask out: the "
+     "kernel "
+     "reads four words as step 1 with both bounds written (mask 3), and the builder does not add "
+     "the two words for a call written this way, so four is a shape a program can have"},
+
+    {":op/slice_sub",
      "slice_stated",
      7,
-     "the slice with the extents of the value it was taken from stated as a seventh word: the kernel "
+     "the slice with the extents of the value it was taken from stated as a seventh word: the "
+     "kernel "
      "reads the first six and ignores the rest, so it is the same slice, and it is what the linear "
      "half of a slice is written with -- a slice forgets how long the axis it took a range of was, "
      "and the law that transposes it has to scatter into an array of that length, which the "
      "cotangent does not say (a transpose law reads only known operands)"},
+
+    {":struct/concat_arr",
+     "concat_arr",
+     2,
+     "the join of two arrays is written `concat(a, b)`, the same spelling as the tensor join "
+     "`concat<axis>(a, "
+     "b)` at the same two operands the parentheses carry, so the `concat` a ruleset module imports "
+     "is the "
+     "tensor one and its rule is filed under the operator's own name, `concat_arr(a, b)`"},
 
     {"tensor:argmax_axis",
      "argmax",
@@ -247,11 +265,18 @@ ruleKeyOf(const std::string &family, const std::string &uri, std::optional<size_
     // family's index holds for that name.
     std::string name = nameOf(uri);
     auto arity       = arityOfHead(family, name);
+    if (!arity.has_value() && operandCount.has_value() &&
+        !lookupRules(family, name, static_cast<uint32_t>(*operandCount)).empty()) {
+        // One spelling filed at two operand counts (`linear(x, w)` and `linear(x, w, b)`) has no
+        // single arity to answer with, and the question states the node's own count: the key is the
+        // spelling at that count, when the family holds a rule there.
+        return RuleKey{name, static_cast<uint32_t>(*operandCount)};
+    }
     if (!arity.has_value()) {
-        // The operator's URI says where it lives and not what a program calls it (`:struct/append_arr`
-        // is the call `append`): the name a rule's left side is written with is the one the operator's
-        // own declaration gives, which the table answers. Asked only when the URI's tail files nothing,
-        // so a key that was found by the tail is found as it was.
+        // The operator's URI says where it lives and not what a program calls it
+        // (`:struct/append_arr` is the call `append`): the name a rule's left side is written with
+        // is the one the operator's own declaration gives, which the table answers. Asked only when
+        // the URI's tail files nothing, so a key that was found by the tail is found as it was.
         const std::string written = OperatorTable::instance().writtenName(uri);
         if (written != name) {
             if (const auto byWritten = arityOfHead(family, written)) {

@@ -19,7 +19,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "autodiff.softmax_layer_norm_pow_reverse_laws"
-desc = "`softmax`, `layer_norm` and `^` through both legs, with `layer_norm` printed by one leg only. `softmax` and `^` are differentiated by both tables on one program and compared; `layer_norm`'s library leg is not printed because it is refused before this law is asked -- `jvp_layer_norm` writes a *call* (`layer_norm_grad(x, neutral, dx, 0)`) into its linear half and a call with no transpose stops the walk, and the bare `transpose` of a one-operator function is refused with `skip=law-reads-a-value`, the law answering from `x` and `gamma` which a transposed map is not handed. The engine's number is printed so the law's target is on the record. `softmax_layer_norm_pow all_same=true` is the reading over the two legs both tables answer."
+desc = "`softmax`, `layer_norm` and `^` through both legs, with `layer_norm` printed by the engine's leg only here (the library's three gradients are compared in `autodiff.layer_norm_both_legs`). `softmax` and `^` are differentiated by both tables on one program and compared. The engine's `layer_norm` number is printed so the law's target is on the record. `softmax_layer_norm_pow all_same=true` is the reading over the two legs both tables answer."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/library_reverse_softmax_layer_norm_pow.cml"
 args = ["${case}", "${backend}"]
@@ -45,16 +45,17 @@ timeout_ms = 30000
 
 [[tests]]
 name = "autodiff.sum_to_reverse_laws"
-desc = "`sum_to` -- the tensor module's own reduction, exported, and the operator every broadcast product's cotangent is written with -- through both legs. It was the one row of the parity check's `engine-only` column whose exemption said \"tensor module internal\" and did not hold: a program can write it. The forward rule is the reduction applied to the tangent and the reverse is `broadcast_like(ct, t)`, the spread that undoes it, which is the engine's `sumToVjp` read backwards; both are walked, because the forward law puts `sum_to` on the tangent. `sum_to engine_is_ones=true` is the reading: the engine's gradient of the reduced loss is `[[1, 1], [1, 1]]`, every position feeding the loss once. The library's leg is marked `filed-not-walked` for the reason the block at the top of this plan records: `sum_to_t` reads its operand, and a transposed map is handed the cotangent alone."
+desc = "`sum_to` -- the tensor module's own reduction, exported, and the operator every broadcast product's cotangent is written with -- through the engine, the library and a central difference, on a 2 x 2 input with a squared (non-uniform) seed. The forward rule writes the tangent's reduction as `sum_to_stated`, which states the extents of the operand beside the target, and `sum_to_stated_t` spreads the cotangent over them and reads nothing of the operand a transposed half is not handed; the reverse used to be refused with `the body reads the value of the parameter`. `sum_to engine_is_expected=true fd_agrees=true` is the reading: both gradients are `[[8, 12], [8, 12]]` and the library's dot product with a direction that weighs every position differently equals the central difference."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/library_reverse_sum_to.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
-expect_stdout_contains = ["sum_to engine=", "sum_to engine_is_ones=true"]
+expect_stdout_contains = ["sum_to engine=[[8.0, 12.0], [8.0, 12.0]] library=[[8.0, 12.0], [8.0, 12.0]]", "sum_to engine_is_expected=true fd_agrees=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
+
 [[tests]]
 name = "autodiff.axis_reduction_flag_omitted"
 desc = "`sum<0>`, `mean<1>`, `max<0>` and `min<1>` -- the axis written without `keepdims` -- through both legs. The call has one `<>` port, so the library's three-port laws cannot be filled from it; the one-axis laws answer it, and the numbers are the engine's. The lane result is squared so the cotangent each lane hands back is not uniform. `axis_flag_omitted all_same=true` is the reading, and the library's arrays are printed: `sum<0>` is `2 * lane` down the column (`[1.0, 1.75]` doubled), `mean<1>` is the lane divided by two at each of its two elements."
@@ -69,13 +70,119 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
-name = "autodiff.vjp_rule_is_refused_by_the_library"
-desc = "A call of a function declared with `#vjp(rule)` under the library's `grad`. The declaration's derivative (`10 * dy`) differs from the body's (`2 * x * dy`) on purpose, and the library does not read the tag, so differentiating the body would answer 8.0 where the declaration says 20.0. The refusal names the callee and the tag, at the call."
+name = "autodiff.vjp_rule_is_read_by_the_library"
+desc = "A call of a function declared with `#vjp(rule)` under the library's `grad`. The declaration's derivative (`10 * dy`) differs from the body's (`2 * x * dy`) on purpose, so the number says which one was used: the engine and the library both answer 20.0, and differentiating the body would answer 8.0."
 kind = "behavior"
-case = "../../../cases/modules/autodiff/library_refuses_vjp_rule.cml"
+case = "../../../cases/modules/autodiff/library_vjp_rule_not_body.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["20.0\n20.0"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.vjp_rule_library_engine_central"
+desc = "Functions declared with `#vjp(rule)` whose rules state the true derivative, read three ways: the engine, the library's reverse transform, and the central difference of the function itself. A scalar `cube`, and `hadamard` on two `float[2, 3]` arrays whose rule answers a tuple of two gradients, read at a cotangent and along a direction that are different in every lane."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_vjp_rule.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["vjp_rule all_same=true"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.vjp_rule_called_in_a_loop_body"
+desc = "A function declared with `#vjp(rule)` called in the body of a loop, on a value that depends on the round before: the pullback calls the rule once per round, in reverse. Engine, library and the central difference of the loop agree."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_vjp_rule_in_loop.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["vjp_rule_in_loop all_same=true"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.vjp_rule_closes_over_a_constant"
+desc = "A function declared with `#vjp(rule)` whose rule reads module constants (a `float[2, 3]` array): the transposed member calls the rule and the rule reads the constant where it runs. The gradient agrees with the central difference along a direction different in every lane."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_vjp_rule_constant.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["vjp_rule_constant all_same=true"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.vjp_rule_reading_the_scope_is_refused"
+desc = "A rule that reads a module value is not a function of the program alone, and the reverse transform calls a rule with the parameters and a cotangent only: the library refuses the call by name, at the call. (The engine stops on the same program inside the encoder, `closure-arity mismatch`.)"
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_vjp_rule_reads_scope.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 1
-expect_stderr_contains = ["declared with `#vjp(rule)`", "`scale` states its own derivative"]
+expect_stderr_contains = ["declared with `#vjp(rule)`", "reads values of the scope it is written in"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.vjp_rule_of_the_wrong_gradient_type_is_refused"
+desc = "A gather whose `#vjp` rule answers an `f32` gradient for a `float[]` parameter, under the library's `grad`. An `f32` zero read as the `float` gradient is exactly 0.0, so a library that called the rule would print `grad=0.0` where the derivative is [0, 1, 0]; the engine refuses the same program (`autodiff.refuse_gradient_element_type_rule`) and the library refuses it by name, at the call, with both types."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_vjp_rule_wrong_gradient_type.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 1
+expect_stderr_contains = ["declared with `#vjp(rule)`", "answers a gradient of type `f32`", "a gradient has the type of the value it belongs to"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.vjp_rule_of_the_function_asked_for"
+desc = "A function that declares a `#vjp` rule that is not its body's derivative (`3 * dy` against `2 * x * dy`), asked for as the function to differentiate under the library's `vjp`: the pullback at 1.0 is the rule's 3.0, never the body's 4.0, and the value is the body's 4.0."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_vjp_rule_top_level.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["value=4.0 pullback=3.0"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.vjp_rule_of_the_function_asked_for_with_form"
+desc = "A top-level function with a `with` parameter that declares `#vjp` is differentiated by its rule (design principles 9.9): the library answers the rule's 3.0 and not the body's 4.0. The engine's leg of this program is `vjp_rule_top_level_with.cml`, which `scripts/autodiff-parity.mjs` lists as a known difference and no plan pins."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_vjp_rule_top_level_with.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["3.0"]
+expect_stdout_not_contains = ["4.0"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.vjp_rule_not_body_at_the_call"
+desc = "The call of a function whose `#vjp` rule (`3 * dy`) is not the derivative of its body (`x * x`): engine and library both answer 6.0, the body's would be 8.0."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_vjp_rule_not_body_call.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["6.0\n6.0"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.vjp_rule_has_no_forward"
+desc = "`jvp` of a function that calls one declared with `#vjp(rule)`: the lifted call reaches a stub whose body fails with the named fault `VjpHasNoForward`, so a forward-only use stops there and prints no derivative."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_vjp_rule_forward_only.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 1
+expect_stderr_contains = ["VjpHasNoForward", "declares only a reverse rule"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
@@ -428,6 +535,84 @@ backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
 expect_stdout_contains = ["mixed_parameter engine=95.0 [12.0, 24.0, 36.0] 0 [[0, 0]] library=95.0 [12.0, 24.0, 36.0] 0 [[0, 0]]", "mixed_parameter tuple engine=([8.0, 16.0], 0) library=([8.0, 16.0], 0)"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.gelu_both_legs"
+desc = "`gelu` through the library, the engine and a central difference, on a 2 x 3 array with a squared (non-uniform) seed. The linear half is the tangent times the slope, written `mul_stated` with the operand's extents beside it, so the transposed half reduces the product's cotangent to a shape it was told and not to the tangent's, which states none; it used to be refused with `needs the shape of the parameter`. `gelu all_same=true` is the reading: the library's array equals the engine's, and its dot product with a direction that weighs every position differently equals the central difference."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_gelu_both_legs.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["gelu library=[[0.599723854705219, 0.03240807097496484, 4.245774205093942]", "gelu all_same=true"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.literal_both_legs"
+desc = "The pullback of an array literal with computed and constant elements, through the library, the engine and a central difference: a 2 x 3 literal with four computed elements and a rank-one literal of four with three, each loss the sum of the literal plus ten times its maximum. A fill lists the elements the source computes, each at its flat position in the value, and takes the rest from its template; its transpose reads each computed element at that position, whatever the rank, and it used to be refused with `the shape this program used has no transpose (the transform named it kind)` because it counted a rank-one extent and compared it with the operands. `literal_both_legs all_same=true` is the reading, and the two derivatives are printed (`4.0` gives `94.0` and `93.0`)."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_literal_both_legs.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["literal library matrix=94.0 row=93.0", "literal_both_legs all_same=true"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.conv2d_both_legs"
+desc = "`conv2d<1, 0>` through the engine, the library and a central difference, for each of its three operands, on a 3 x 4 image and a 2 x 2 kernel with a squared (non-uniform) seed. The law named its three operands by type parameters, so it was asked for the six types a node of three tensors and a two-word window has and took four (`rule-ranks`); written with `T[...]` ports like the operator's forward law it fits the node. `conv2d_both_legs all_same=true` is the reading: each library gradient equals the engine's, and its dot product with a direction that weighs every position differently equals the central difference. The library's bias gradient is printed."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_conv2d_both_legs.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["conv2d library b=[22.625]", "conv2d_both_legs all_same=true"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
+
+[[tests]]
+name = "autodiff.pool_both_legs"
+desc = "`avg_pool2d<2, 2, 0>` and `max_pool2d<2, 2, 0>` through the engine, the library and a central difference, on a 4 x 6 image with two channels and a loss that weighs every output position differently. Two input sizes pool to one output size, so the tangent's pooling is `avg_pool2d_stated`, which states the extents of the input beside it (the nn module's operator, checked against the tensor), and its transpose is the kernel's gradient at a zero array of those extents; the max pool's linear half is the same pooling of the masked tangent. Both used to be refused with `the rule's right side reads a value the transposed function is not handed`. `pool_both_legs all_same=true` is the reading, and the sum of the average pool's gradient is printed."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_pool_both_legs.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["pool library avg_total=-1.28125", "pool_both_legs all_same=true"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
+
+[[tests]]
+name = "autodiff.layer_norm_both_legs"
+desc = "`layer_norm` through the engine, the library and a central difference, for each of its three operands, on a 2 x 3 input (two lanes of three) with a loss that weighs every output position differently. The forward rule writes the normalization's jacobian out over the lane with the stated operators (the input read as lanes, each product and difference stating its operands' extents), every one of which has a transposed law; it used to hold a call to `layer_norm_grad` with the tangent among its operands, which has no transpose, and the reverse walk stopped on it. `layer_norm_both_legs all_same=true` is the reading, and the library's bias gradient is printed (the weights summed over the two lanes)."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_layer_norm_both_legs.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["layer_norm library beta=[3.5, 2.0, -1.5]", "layer_norm_both_legs all_same=true"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.struct_whole_and_member_both_legs"
+desc = "A struct of two arrays of open rank (lengths 2 and 3) read both whole (handed to a callee that reads both members) and by member (`b` read again by the caller), through the engine, the library and a central difference. The caller's cotangent for the struct is the sum of what the call sent back and what the member read sent back; the join used to build a zero for the member the read did not reach, which needs a shape an open-rank array does not state, and refused with `the shape this program used has no transpose (the transform named it component)`. Each member is now the whole's own member plus what the read sent back, and no zero is built. `struct_both_legs all_same=true` is the reading, and the library's struct is printed (`b` is `6b + 1`, `a` is `2a`)."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_struct_whole_and_member_both_legs.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["struct library={ a: [2.0, 4.0], b: [4.0, -5.0, 13.0] }", "struct_both_legs all_same=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 

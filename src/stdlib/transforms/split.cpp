@@ -552,10 +552,13 @@ gc_node_ref_t buildLinearClosure(
 bool typeNeedsAShapeWitness(const camel::core::type::Type *type) {
     if (type != nullptr && camel::core::isAggregate(type)) {
         // A model holding an array of unstated extent: the zero of that member needs its shape.
-        const size_t count = camel::core::aggregateSize(const_cast<camel::core::type::Type *>(type));
+        const size_t count =
+            camel::core::aggregateSize(const_cast<camel::core::type::Type *>(type));
         for (size_t i = 0; i < count; ++i) {
             if (typeNeedsAShapeWitness(
-                    camel::core::aggregateElement(const_cast<camel::core::type::Type *>(type), i))) {
+                    camel::core::aggregateElement(
+                        const_cast<camel::core::type::Type *>(type),
+                        i))) {
                 return true;
             }
         }
@@ -607,10 +610,10 @@ residualsOf(const rt::GCGraph &lifted, const rt::Program *program, std::string *
     // list -- a value that only a tangent argument reads is not before the cut, and the forward
     // half, which copies by value arguments alone, never computes it.
     const auto valueInputsOf = [&](gc_node_ref_t ref, std::vector<gc_node_ref_t> &onward) -> bool {
-        const GraphId lateCalleeId = lifted.calleeIdOf(ref);
-        const auto *lateCallee     = program != nullptr && rt::isValid(lateCalleeId)
-                                         ? program->graph(lateCalleeId)
-                                         : nullptr;
+        const GraphId lateCalleeId                 = lifted.calleeIdOf(ref);
+        const auto *lateCallee                     = program != nullptr && rt::isValid(lateCalleeId)
+                                                         ? program->graph(lateCalleeId)
+                                                         : nullptr;
         const std::vector<gc_node_ref_t> arguments = dataInputsOf(lifted.view(), ref);
         const size_t withArguments                 = lifted.withInputsOf(ref).size();
         const size_t ordinary =
@@ -2704,11 +2707,17 @@ SplitGraph buildSplitGraph(
              gate = forwardedInputOf(*function, gate)) {
             const StatementPreds preds = statementPredsOf(*function, gate);
             exitStatements.order.insert(
-                exitStatements.order.end(), preds.order.begin(), preds.order.end());
+                exitStatements.order.end(),
+                preds.order.begin(),
+                preds.order.end());
             exitStatements.sync.insert(
-                exitStatements.sync.end(), preds.sync.begin(), preds.sync.end());
+                exitStatements.sync.end(),
+                preds.sync.begin(),
+                preds.sync.end());
             exitStatements.ctrl.insert(
-                exitStatements.ctrl.end(), preds.ctrl.begin(), preds.ctrl.end());
+                exitStatements.ctrl.end(),
+                preds.ctrl.begin(),
+                preds.ctrl.end());
         }
         std::vector<gc_node_ref_t> exitOrder, exitSync, exitCtrl;
         for (const auto &[from, into] :
@@ -2764,7 +2773,7 @@ SplitGraph buildSplitGraph(
                 gc_node_ref_t pair = call;
                 if (rt::funcWriteMaskOf(*function, residual.node) != 0) {
                     const auto *answered = draft.node(call)->header.dataType;
-                    pair = draft.addAccsNode(
+                    pair                 = draft.addAccsNode(
                         static_cast<const TupleType *>(answered)->typeAt(0),
                         0,
                         0);
@@ -2806,6 +2815,19 @@ SplitGraph buildSplitGraph(
                 const auto captured = forward.capturePortOf.find(residual.node);
                 if (captured != forward.capturePortOf.end()) {
                     value = captured->second;
+                }
+            }
+            if (value == rt::kInvalidNodeRef && residual.node < function->nodeCount() &&
+                function->node(residual.node)->kind == rt::GCNodeKind::Data) {
+                // A constant of the lifted graph that only the backward half reads (the position a
+                // read was written with, say): nothing in the forward half computes it, and it
+                // crosses as the value it is, written here where the closure is built.
+                if (const auto constant = function->view().constantOf(residual.node)) {
+                    value = draft.materializeStaticValue(
+                        *constant,
+                        const_cast<camel::core::type::Type *>(
+                            function->view().typeOf(residual.node)),
+                        rt::kGCNodeFlagConstant);
                 }
             }
             if (value == rt::kInvalidNodeRef) {

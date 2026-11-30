@@ -1,21 +1,19 @@
 /**
- * `softmax` whose axis is left to the declaration's default has no forward law, and it must say so
- * rather than answer the last axis.
+ * `softmax` whose axis is left to the declaration's default, the last axis, is answered by its own law.
  *
  * `softmax(t, axis?: int)` defaults the axis to `-1`, so a call that writes none carries one port --
  * the tensor -- while `softmax<2>(x)` carries two, the tensor and the axis. A rule's parameters are
- * the operator's ports, so no single law can name both spellings: one that writes `softmax<1>` needs
- * the port to compare its constant against, and one that names `axis` needs a port to bind. The law
- * names the axis (`stdlib/rulesets/jvp.cml#jvp_softmax`), so the spelling with the axis omitted is
- * refused at the port count.
+ * the operator's ports, so no single law names both spellings: `jvp_softmax` names the axis, and
+ * `jvp_softmax_axis_omitted` (`stdlib/rulesets/jvp.cml`) is the law for the call that writes none. It
+ * writes the default as the value the operator applies where the kernel runs, the way the axis
+ * reductions written with the axis alone do, so `softmax(x)` and `softmax<-1>(x)` have one tangent.
  *
- * The refusal is the point. Design principles 9.9: a missing rule must refuse at compile time and
- * name the operator; running and answering the last axis because that is what the default is would
- * be a belief about a configuration the graph does not state.
+ * Done by hand on the operand below, whose rows are uniform so each softmax is `[0.5, 0.5]`:
  *
- * The number this program would answer if it were lifted is not pinned, because the run stops before
- * the first number: `y = softmax(x)` is `[[0.25, 0.25], [0.25, 0.25]]` on the operand below, and the
- * tangent along `dx` would be `y * (dx - sum<1, true>(y * dx))`.
+ *   value   = (0.5 * 1 + 0.5 * 2) + (0.5 * 3 + 0.5 * 4) = 1.5 + 3.5 = 5.0
+ *   tangent = y * (dx - sum(y * dx)) along dx = [[1, 0], [0, 0]]: the first row gives
+ *             [0.5 * (1 - 0.5), 0.5 * (0 - 0.5)] = [0.25, -0.25], weighted by [1, 2] it is -0.25,
+ *             and the second row has no direction.
  */
 import rulesets.jvp
 import { softmax, sum } from tensor

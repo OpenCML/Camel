@@ -156,6 +156,20 @@ args = ["${case}", "${run_jit}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
+verify_script = """
+({ input, assert }) => {
+  const lines = input.normalized.stdout.split(String.fromCharCode(10)).filter((l) => l.length > 0)
+  // The skeleton of the two lines the benchmark prints, and not the numbers in them: a repetition's
+  // duration and the average come from the clock, so they differ from run to run. What the case pins
+  // is that a repetition prints its index and its span in seconds, and that the summary prints the
+  // average with its margin -- the text a reader of a benchmark reads, which a change of where the
+  // span comes from has to leave alone.
+  const repeats = lines.filter((l) => l.startsWith('[') && l.endsWith(' s'))
+  assert(repeats.length === 20, 'expected 20 repetition lines, got ' + repeats.length + ' :: ' + lines.slice(0, 5).join(' | '))
+  const summary = lines.filter((l) => l.startsWith('jit perf fib(20): ') && l.endsWith(' ms'))
+  assert(summary.length === 1, 'expected one summary line, got ' + summary.length + ' :: ' + lines.slice(-3).join(' | '))
+}
+"""
 
 
 [[tests]]

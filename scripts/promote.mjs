@@ -25,7 +25,17 @@
  *   node scripts/promote.mjs start [--tip <ref>] [--publish] [options]
  *   node scripts/promote.mjs status [<id>] [--lines <n>] [--json]
  *   node scripts/promote.mjs cancel [<id>]
+ *   node scripts/promote.mjs publish --job <id> [--state-dir <dir>] [--no-verify-publish]
  *   node scripts/promote.mjs run --job <id> --state-dir <dir>        (what `start` launches)
+ *
+ * `publish` is the publish step of a finished job that was started without --publish, run on the
+ * reading the job already has instead of measuring again. It publishes what `start --publish` would
+ * have, with the job's own publish command and settings, and refuses (exit 2, one sentence) a job
+ * that is not finished, whose reading is not a complete reading of the whole layer, whose tier
+ * differs from the previous promotion's, that found a new red, that already published, or when the
+ * remote's develop is not an ancestor of the measured commit. It takes the promotion lock while it
+ * publishes (exit 3 when a live promotion holds it) and adds to the job and to its promotion record
+ * that the publish came after the measurement, by this subcommand.
  *
  * Options of `start` (kept in `job.json`, so the other subcommands need none of them):
  *   --tip <ref>             what to measure; default origin/integration, else integration
@@ -111,6 +121,8 @@ const DEFAULT_LAYER =
 const DEFAULT_CLEANUP = 'pwsh -NoProfile -File "{worktree}/internal/tools/camel-remote.ps1" -Path "{worktree}" -Clean'
 const DEFAULT_TREE_MAKER =
     'pwsh -NoProfile -File "{repo}/internal/tools/new-worktree.ps1" -Path "{tree}" -Detach {sha} -FromCheckout "{repo}" -NoFetch {hooks}'
+// What the record's `scope` says of a reading of the whole plan tree.
+const WHOLE_SCOPE = 'test/plans (the whole plan tree)'
 const DEFAULT_PUBLISH = 'git -C "{worktree}" push {remote} {sha}:refs/heads/{develop}'
 
 function say(line) {
@@ -560,14 +572,18 @@ function previousPromotion(repo, ref, reports) {
     // Every case that promotion measured, with its plan id: what this reading has to still hold.
     const cases = durationFiles.has(n) ? parseRedTable(git(repo, ['show', `${ref}:${durationFiles.get(n)}`])) : null
     let tip = null
+    // Records written before the tier was read from the summary all measured the fast layer.
+    let tier = 'fast'
     if (records.has(n)) {
         try {
-            tip = JSON.parse(git(repo, ['show', `${ref}:${records.get(n).file}`])).tip || null
+            const record = JSON.parse(git(repo, ['show', `${ref}:${records.get(n).file}`]))
+            tip = record.tip || null
+            if (typeof record.tier === 'string' && record.tier) tier = record.tier
         } catch {
             tip = null
         }
     }
-    return { n, names, table: table.base, tip, cases }
+    return { n, names, table: table.base, tip, cases, tier }
 }
 
 function readSummary(file) {
@@ -580,7 +596,9 @@ function readSummary(file) {
     if (!Array.isArray(doc.test_timings) || doc.test_timings.length === 0) {
         throw new Error(`${file} holds no test_timings rows, so nothing was measured`)
     }
-    return doc.test_timings
+    // The layer the runner was asked for, as it wrote it: the record names what was measured, not
+    // what this tool's default command asks for, since --layer may ask for another tier.
+    return { rows: doc.test_timings, tier: typeof doc.tier === 'string' && doc.tier ? doc.tier : null }
 }
 
 function localDate() {
@@ -686,11 +704,15 @@ async function runWorker(flags) {
             problems.push(`the layer command exited ${layer.code ?? `by signal ${layer.signal}`}; a finished run exits 0 or 1, so this run was cut short or never ran`)
         }
         let rows = null
+        let readTier = null
         try {
-            rows = readSummary(summaryFile)
+            const read = readSummary(summaryFile)
+            rows = read.rows
+            readTier = read.tier
         } catch (error) {
             problems.push(error.message)
         }
+        if (rows && !readTier) problems.push(`${summaryFile} does not say which tier it measured, so the record could not name it`)
         const reportsRef = config.reportsRef || tip
         let previous = null
         let previousError = null
@@ -698,6 +720,11 @@ async function runWorker(flags) {
             previous = previousPromotion(repo, reportsRef, config.reports)
         } catch (error) {
             previousError = error
+        }
+        // Like with like: a red table of one tier against a reading of another calls every case the
+        // other tier holds new or fixed.
+        if (rows && readTier && previous && previous.n > 0 && previous.tier !== readTier) {
+            problems.push(`this reading measured the ${readTier} tier and promotion ${previous.n} the ${previous.tier} tier; a promotion compares against one of the same tier`)
         }
         const accepted = new Set(config.acceptMissing || [])
         if (rows && previous?.cases) {
@@ -793,19 +820,15 @@ async function runWorker(flags) {
                     .join('\n') + '\n',
         )
         const willPublish = config.publish && newReds.length === 0
-        let developBefore = null
-        if (willPublish) {
-            if (config.fetch) git(repo, ['fetch', '--quiet', config.remote, config.develop], { allowFailure: true })
-            developBefore = git(repo, ['rev-parse', '--verify', `${config.remote}/${config.develop}^{commit}`], { allowFailure: true })
-        }
+        const developBefore = willPublish ? remoteDevelop(config, repo) : null
         const record = {
             kind: 'promotion',
             promotion,
             tip,
-            tier: 'fast',
+            tier: readTier,
             reading_source: config.batchReading ? 'merge batch' : 'layer run',
             ...(config.batchReading ? { reading_commit: config.batchReading.sha } : {}),
-            scope: 'test/plans (the whole plan tree)',
+            scope: WHOLE_SCOPE,
             jobs: config.jobs,
             measured_at: new Date().toISOString(),
             readings,
@@ -840,10 +863,7 @@ async function runWorker(flags) {
         // ---- publish
         if (willPublish) {
             setPhase('publish')
-            if (developBefore && git(repo, ['merge-base', '--is-ancestor', developBefore, tip], { allowFailure: true }) === null) {
-                throw new Error(`${config.remote}/${config.develop} (${developBefore.slice(0, 9)}) is not an ancestor of the measured tip, so it would not be a fast-forward`)
-            }
-            await publish({ config, repo, tip, dir, out, names: [redsName, durationsName, recordName], promotion, children, values, setPhase })
+            await publish({ config, repo, tip, dir, out, names: [redsName, durationsName, recordName], promotion, children, values, setPhase, developBefore })
         }
         clearInterval(beat)
         const final = readJob(dir)
@@ -864,11 +884,29 @@ async function runWorker(flags) {
 }
 
 /**
+ * The remote's develop as this repository knows it (fetched first unless the job says not to), or
+ * null when it has none.
+ */
+function remoteDevelop(config, repo) {
+    if (config.fetch) git(repo, ['fetch', '--quiet', config.remote, config.develop], { allowFailure: true })
+    return git(repo, ['rev-parse', '--verify', `${config.remote}/${config.develop}^{commit}`], { allowFailure: true })
+}
+
+/** Why pushing `tip` over `developBefore` would not be a fast-forward, or null when it would be. */
+function notFastForward(config, repo, developBefore, tip) {
+    if (!developBefore || git(repo, ['merge-base', '--is-ancestor', developBefore, tip], { allowFailure: true }) !== null) return null
+    return `${config.remote}/${config.develop} (${developBefore.slice(0, 9)}) is not an ancestor of the measured commit ${tip.slice(0, 12)}, so the publish would not be a fast-forward`
+}
+
+/**
  * Publishes exactly `tip`. The push hook reads the promotion record from the tree it runs in, and a
  * record cannot be inside the commit it names, so the records are committed on top of the tip in the
- * publish tree and what is pushed is the tip itself, not that commit.
+ * publish tree and what is pushed is the tip itself, not that commit. `developBefore` is the remote
+ * develop the push is a fast-forward of. `how` is added to the `published` entry of the job.
  */
-async function publish({ config, repo, tip, dir, out, names, promotion, children, values, setPhase }) {
+async function publish({ config, repo, tip, dir, out, names, promotion, children, values, setPhase, developBefore, how = {}, verify = config.verifyPublish }) {
+    const refused = notFastForward(config, repo, developBefore, tip)
+    if (refused) throw new Error(refused)
     let tree = config.publishWorktree
     if (!tree) tree = localSettings(repo).mergeWorktree
     if (Array.isArray(tree)) tree = tree[0]
@@ -906,7 +944,14 @@ async function publish({ config, repo, tip, dir, out, names, promotion, children
     // core.sshCommand, so a bare 'ssh' here would replace the configured client, and with it the key
     // or agent only that client reaches -- the push would then fail although a fetch from the same
     // tree succeeds.
-    const publishEnv = { ...process.env, GIT_SSH_COMMAND: process.env.GIT_SSH_COMMAND || publishSshCommand(tree) }
+    // git's own trace of the push goes to a file beside the job: a push that fails after the hook has
+    // said "allowed" prints only "failed to push some refs", and the trace is where the step that
+    // failed (the transport, the remote's answer, a child's exit) is written down.
+    // The second trace records every child git starts (the hook among them) with the code or signal
+    // it ended with: the first one stops at the hook's shell and cannot say how the hook ended.
+    const tracePath = path.join(dir, 'publish.trace')
+    const exitsPath = path.join(dir, 'publish.exits')
+    const publishEnv = { ...process.env, GIT_SSH_COMMAND: process.env.GIT_SSH_COMMAND || publishSshCommand(tree), GIT_TRACE: tracePath, GIT_TRACE2: exitsPath }
     const logPath = path.join(dir, 'worker.log')
     const logStart = fs.existsSync(logPath) ? fs.statSync(logPath).size : 0
     const run = await children.run(fill(config.publishCommand, { ...values, worktree: tree, sha: tip }), { label: 'publish', cwd: tree, env: publishEnv, limitSeconds: config.shortTimeout })
@@ -921,10 +966,44 @@ async function publish({ config, repo, tip, dir, out, names, promotion, children
         } catch {
             said = ''
         }
-        const identity = remoteIdentity(tree, config.remote, publishEnv)
-        throw new Error(`the publish command ${run.error ? `could not run: ${run.error.message}` : `exited ${run.code}`}${identity ? `; it pushed as: ${identity}` : ''}${said ? `; it printed:\n   ${said}` : ''}`)
+        let traced = ''
+        try {
+            traced = fs.readFileSync(tracePath, 'utf8').trim().split(/\r?\n/).slice(-20).join('\n   ')
+        } catch {
+            traced = ''
+        }
+        let exits = ''
+        try {
+            exits = fs
+                .readFileSync(exitsPath, 'utf8')
+                .split(/\r?\n/)
+                .filter((line) => /child_exit|signal|exit/.test(line))
+                .slice(-12)
+                .join('\n   ')
+        } catch {
+            exits = ''
+        }
+        // The environment the worker ran the push in, for the keys that decide which shell and which
+        // node a hook gets: a push that passes from a console and fails here differs in one of them.
+        const environmentPath = path.join(dir, 'publish.environment')
+        const environment = ['PATH', 'HOME', 'USERPROFILE', 'MSYSTEM', 'SHELL', 'NODE_OPTIONS']
+            .map((key) => `${key}=${process.env[key] ?? '(unset)'}`)
+            .join('\n')
+        try {
+            fs.writeFileSync(environmentPath, environment + '\n')
+        } catch {
+            // The error below still says what the push printed; the environment file is the extra.
+        }
+        const identity = remoteIdentity(tree, config.remote, { ...publishEnv, GIT_TRACE: '', GIT_TRACE2: '' })
+        throw new Error(
+            `the publish command ${run.error ? `could not run: ${run.error.message}` : `exited ${run.code}`}` +
+                `${identity ? `; it pushed as: ${identity}` : ''}${said ? `; it printed:\n   ${said}` : ''}` +
+                `${traced ? `\n  git's trace (${tracePath}) ends:\n   ${traced}` : ''}` +
+                `${exits ? `\n  the children git started ended (${exitsPath}):\n   ${exits}` : ''}` +
+                `\n  the worker's environment is in ${environmentPath}`,
+        )
     }
-    if (config.verifyPublish) {
+    if (verify) {
         const listed = git(repo, ['ls-remote', config.remote, `refs/heads/${config.develop}`], { allowFailure: true }) || ''
         const there = listed.split(/\s+/)[0]
         if (there !== tip) throw new Error(`after the publish ${config.remote}/${config.develop} is ${there || 'unreadable'}, not the measured ${tip}`)
@@ -940,7 +1019,103 @@ async function publish({ config, repo, tip, dir, out, names, promotion, children
     } else {
         appendLog(dir, `[publish] record branch ${recordBranch} pushed; land it on integration as a records-only merge`)
     }
-    updateJob(dir, { published: { sha: tip, recordCommit, recordBranch, recordPushed: !recordPush.error && recordPush.code === 0 } })
+    // Forced: a job that ended before its publish (see `publishLater`) is past the phase guard.
+    updateJob(dir, { published: { sha: tip, recordCommit, recordBranch, recordPushed: !recordPush.error && recordPush.code === 0, ...how } }, { force: true })
+}
+
+// ---------------------------------------------------------------- publish later
+
+/**
+ * The publish step of a finished job that was started without --publish, on the reading it already
+ * has. It publishes only what `start --publish` would have published, so it refuses what that would
+ * have refused (a reading that is not complete or not of the whole layer, another tier than the
+ * previous promotion's, a new red, a develop that is not an ancestor of the measured commit) and a
+ * job that already published. The promotion lock is held while it publishes.
+ */
+async function publishLater(flags) {
+    const repoHere = path.resolve(flags.repo || SCRIPT_REPO)
+    const root = stateRootOf(flags, repoHere)
+    if (!flags.job) fail(2, 'publish needs --job <id>')
+    const id = flags.job
+    const dir = jobDirOf(root, id)
+    const lockDir = path.join(root, 'lock')
+    const refuse = (why) => fail(2, `job ${id} is not published: ${why}`)
+    if (!reap(root, id)) fail(2, `no job '${id}' under ${root}`)
+    // The lock is the running job's own while it runs; a job that is not finished is refused first.
+    const early = readJob(dir)
+    if (early.phase !== 'done') refuse(`it is not finished (phase ${early.phase})`)
+
+    const got = acquireLock(lockDir, { jobId: id, pid: process.pid, start: startTimeOf(process.pid) }, holderAlive(root))
+    if (!got.ok) fail(3, `a promotion is running (${got.holder?.jobId ?? 'its lock is being taken'}): node scripts/promote.mjs status ${got.holder?.jobId ?? ''}`.trim())
+
+    let outcome = null
+    let recordFile = null
+    let recordText = null
+    try {
+        // Read again under the lock: another publish may have finished since the first read.
+        const job = readJob(dir)
+        const { config, tip } = job
+        const repo = config.repo
+        const recordPath = (job.files || []).find((file) => file.endsWith('.record.json'))
+        let record = null
+        try {
+            recordText = fs.readFileSync(recordPath, 'utf8')
+            record = JSON.parse(recordText)
+            recordFile = recordPath
+        } catch {
+            record = null
+        }
+        const reds = (job.newReds || []).length
+        let previous = null
+        if (record) {
+            try {
+                previous = previousPromotion(repo, config.reportsRef || tip, config.reports)
+            } catch (error) {
+                previous = { error: error.message }
+            }
+        }
+        const developBefore = remoteDevelop(config, repo)
+        const notWhole = !record || record.kind !== 'promotion' || record.tip !== tip || record.scope !== WHOLE_SCOPE || !(record.readings?.total > 0) || !record.tier
+        const why =
+            job.published ? `it already published ${job.published.sha.slice(0, 12)}`
+            : notWhole ? 'its reading is not a complete reading of the whole fast layer (no usable promotion record)'
+            : reds > 0 || job.verdict !== 'no new red' ? `it found ${reds} new red(s)`
+            : previous.error ? previous.error
+            : previous.n > 0 && previous.tier !== record.tier ? `it measured the ${record.tier} tier and promotion ${previous.n} the ${previous.tier} tier`
+            : notFastForward(config, repo, developBefore, tip)
+        if (why) {
+            outcome = { refused: why }
+        } else {
+            const out = path.dirname(recordPath)
+            const names = job.files.map((file) => path.basename(file))
+            // What `start --publish` writes into the record at the same point.
+            fs.writeFileSync(
+                recordPath,
+                JSON.stringify({ ...record, pushed_as: config.develop, develop_before: developBefore, pushed_develop_sha: tip, published_by: 'promote.mjs publish, after the measurement' }, null, 2) + '\n',
+            )
+            const children = new Children(dir)
+            const values = { worktree: job.paths.tree, tip, jobs: config.jobs, repo, remote: config.remote, develop: config.develop, sha: tip }
+            const setPhase = (phase) => appendLog(dir, `[publish] ${phase}`)
+            try {
+                await publish({
+                    config, repo, tip, dir, out, names, promotion: record.promotion, children, values, setPhase, developBefore,
+                    how: { later: true, by: 'promote.mjs publish' },
+                    verify: config.verifyPublish && flags['no-verify-publish'] !== true,
+                })
+                outcome = { published: tip, record: record.promotion }
+            } catch (error) {
+                fs.writeFileSync(recordPath, recordText)
+                throw error
+            }
+        }
+    } catch (error) {
+        outcome = { failed: error.message }
+    } finally {
+        releaseLock(lockDir, id)
+    }
+    if (outcome.refused) refuse(outcome.refused)
+    if (outcome.failed) fail(2, `job ${id} is not published: ${outcome.failed}`)
+    say(`published ${outcome.published.slice(0, 12)} to develop from job ${id} (promotion ${outcome.record})`)
 }
 
 // ---------------------------------------------------------------- dispatch
@@ -950,5 +1125,6 @@ const { positional, flags } = parseArgs(rest)
 if (command === 'start') doStart(flags)
 else if (command === 'status') doStatus(flags, positional)
 else if (command === 'cancel') doCancel(flags, positional)
+else if (command === 'publish') await publishLater(flags)
 else if (command === 'run') await runWorker(flags)
-else fail(2, 'usage: promote.mjs start|status|cancel|run (see the header of this file)')
+else fail(2, 'usage: promote.mjs start|status|cancel|publish|run (see the header of this file)')

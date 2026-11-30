@@ -10,6 +10,11 @@
             "file": "docs/stdlib-reference.md",
             "regenerate": "node scripts/stdlib-reference.mjs --write",
             "check": "node scripts/stdlib-reference.mjs --verify-doc"
+        },
+        {
+            "file": "internal/reports/README.md",
+            "regenerate": "node scripts/reports-index.mjs --write",
+            "check": "node scripts/reports-index.mjs --check"
         }
     ]
 }

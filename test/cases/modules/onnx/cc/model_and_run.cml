@@ -1,0 +1,33 @@
+/**
+ * C7, positive half: a model made and run inside the program. `model` translates a function into a
+ * model value and `run` hands that model to ONNX Runtime -- the runtime is only how the function is
+ * computed, so the value it returns is the value of calling the function itself.
+ */
+
+import { model, run } from onnx
+
+/// The network: two layers over a row of four numbers, adds, multiplies and subtractions only.
+func forward(x: float[4]) => float[4] {
+    let h = [x[0] * 0.5 + x[1], x[2] - x[3], x[0] * x[0], x[1] + 1.0] as float[4]
+    return [h[0] + h[3], h[1] * 0.25, h[2] - h[0], h[3] * h[2]] as float[4]
+}
+
+func main() => string! sync {
+    let x = [1.0, 2.0, 3.0, 4.0] as float[4]
+    let direct = forward(x)
+    println('direct {}'->format<direct>)
+    return match model(forward, x) {
+        case error e => {
+            return e
+        }
+        case m => match x->run<model: m> {
+            case error e => {
+                return e
+            }
+            case v => {
+                println('via_ort {}'->format<v>)
+                return '0'
+            }
+        }
+    }
+}

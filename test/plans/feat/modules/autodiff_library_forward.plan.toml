@@ -1,0 +1,44 @@
+id = "modules.autodiff_library_forward"
+order = 381
+tier = "fast"
+tags = ["feat", "modules", "autodiff", "library", "rules", "jvp"]
+desc = "The forward rules `rulesets.jvp` was missing, each read against central differences and against the engine's derivative on one program (`test/cases/modules/autodiff/library_forward_rules_a.cml`). Every operator was refused by the library (\"jvp has no forward rule for ...\") while the engine answered it. The inputs are not uniform and the shapes are not square, so a rule that spread a tangent evenly or confused two axes would not pass."
+
+[[tests]]
+name = "autodiff.library_forward_rules_group_a"
+desc = "Twelve operators and spellings, each as one line `name fwd=... num=... engine=... ok=true`: the conversion of a whole array (`f32(xs)` of a `float[...]`), `softmax(x)` with its axis left to the default, `linear(x, w, b)` in the input and in the bias, `stop_gradient` of an array (the expected number is written out, the difference of a cut being the identity), `xs[i]` at a flat position of a rank-2 tensor, the four-word slice `slice(x, 1, 1, 3)`, the join of two arrays, `conv2d<2, 1>` in the input and in the kernel, `avg_pool2d<2, 1, 0>`, `softmax_cross_entropy` in the logits and `batch_norm_train` in the input and in gamma. `fwd` is the forward rule's tangent (`jvp(f)(x, v)`), `num` the central difference, `engine` the engine's gradient along `v`, and `library` -- where the reverse half is walked -- the library's own gradient along `v`: `ok` needs `fwd` to match `num` (1e-6 at 64 bits, 1e-3 through a 32-bit cast, 2e-2 in the 32-bit operators) and `engine` (1e-5), and `library` to match `engine`. The convolution, the pooling and the batch normalization are read forward only: their reverse half goes through the call transposition, which still refuses a callee's tuple of members (`call-no-transpose`) and a tuple's unread member (`component`). `library_forward_rules_a all_ok=true` is the reading."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_forward_rules_a.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["cast_array fwd=", "softmax_default_axis fwd=", "linear_bias_input fwd=", "linear_bias_bias fwd=", "stop_gradient_array fwd=", "flat_position fwd=", "slice_four_words fwd=", "array_join fwd=", "conv2d_stride_2_padding_1_input fwd=", "avg_pool2d_kernel_2_stride_1 fwd=", "softmax_cross_entropy fwd=", "batch_norm_train_input fwd=", "library_forward_rules_a all_ok=true"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000
+
+[[tests]]
+name = "autodiff.flat_read_through_a_call"
+desc = "`xs[i]` at a flat position of a rank-2 tensor, read inside a callee and differentiated through the library and through the engine. The caller's literal positions are constants of the lifted graph that only the backward half reads, and the cut refused the function (\"split has no rule for this function\") for want of a forward value to carry; it writes the constant where the closure is built now. By hand the gradient of `2 * xs[3] + xs[0]` is `[[1.0, 0.0], [0.0, 2.0]]`, and both legs print it."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_flat_read_through_call.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["flat_read_through_call engine=[[1.0, 0.0], [0.0, 2.0]] library=[[1.0, 0.0], [0.0, 2.0]]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
+
+[[tests]]
+name = "autodiff.forward_through_a_branch_join"
+desc = "A value chosen by a branch and then read by an operator, lifted forward. The join carries the pair of the arms' value and tangent and only a function's exit read it as that pair; an operator that read it stopped the lift (`a join ... made, with no tangent`). The join's tangent is now the join of the arms' tangents, an arm independent of the input having the zero of its type: constant arms (`if x > 0.0 then 2.0 else 1.0`, tangents 2 and 1 at 3 and -3), tensor arms (`sum` of `[1, 2]` against `[3, 4]`, tangents 3 and 7) and an array arm that is the input itself or a constant (`sum(t * t)`, tangents `2 * w . v` and 0). Each is read against a central difference and the engine; the engine's gradient is zero where the branch hands the parameter itself on (`array_arm_is_the_input` prints it and does not require it), which the forward tangent, the difference and the hand number all contradict."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_forward_branch_join.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["constant_arms x=3.0 fwd=2.0", "tensor_arms x=-3.0 fwd=7.0", "array_arm_is_the_input fwd=-5.0", "library_forward_branch_join all_ok=true"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000

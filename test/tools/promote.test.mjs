@@ -110,7 +110,7 @@ fs.appendFileSync(scenario.pids, JSON.stringify({ stub: process.pid, grandchild:
 await new Promise((resolve) => setTimeout(resolve, scenario.layerMs))
 grand.kill()
 fs.mkdirSync(worktree + '/test/results/fetched/20261129_000000_1_test', { recursive: true })
-fs.writeFileSync(worktree + '/test/results/fetched/20261129_000000_1_test/summary.json', JSON.stringify({ test_timings: scenario.rows }))
+fs.writeFileSync(worktree + '/test/results/fetched/20261129_000000_1_test/summary.json', JSON.stringify({ tier: scenario.tier ?? 'fast', test_timings: scenario.rows }))
 process.exit(scenario.layerExit ?? (scenario.rows.some((row) => row.status === 'fail') ? 1 : 0))
 `,
 )
@@ -284,6 +284,23 @@ const reportsOf = (job) => Object.fromEntries((job.files || []).map((file) => [p
     const files = reportsOf(job)
     const record = files['promotion-5.record.json'] ? JSON.parse(fs.readFileSync(files['promotion-5.record.json'], 'utf8')) : { comparison: {}, timeouts_rerun: { still_red_not_timeout: [] } }
     check('the record of a promotion with new reds says so and its timeout is still red', record.comparison.new_reds === 2 && record.timeouts_rerun.still_red_not_timeout[0]?.case === 'q/slow' && /timed out again/.test(record.timeouts_rerun.still_red_not_timeout[0].reason), JSON.stringify(record.comparison))
+}
+
+// ---- 2b. the record names the tier the summary says it measured, and a reading of another tier
+// than the previous promotion's is not compared against it
+{
+    const s = scenario({ tier: 'all' })
+    promote('start', s.args)
+    const { job } = await until(s, ended)
+    check('a reading of the all tier against a fast promotion is refused, naming both tiers', job.phase === 'failed' && /measured the all tier and promotion 4 the fast tier/.test(job.error || ''), `${job.phase} ${job.error ?? ''}`)
+}
+{
+    const s = scenario({})
+    promote('start', s.args)
+    const { job } = await until(s, ended)
+    const files = reportsOf(job)
+    const record = files['promotion-5.record.json'] ? JSON.parse(fs.readFileSync(files['promotion-5.record.json'], 'utf8')) : {}
+    check('the record names the tier its summary measured', record.tier === 'fast', JSON.stringify(record.tier))
 }
 
 // ---- 3. a --publish with a new red publishes nothing; with none, exactly the measured sha
@@ -489,7 +506,7 @@ const reportsOf = (job) => Object.fromEntries((job.files || []).map((file) => [p
     check('--from-batch with no reading of the merge batch fails at start with exit 2 and says so', refused.code === 2 && /no merge-batch reading/.test(refused.err) && /without --from-batch/.test(refused.err) && !fs.existsSync(path.join(none.state, 'promotion', 'lock')), `${refused.code} ${refused.err}`)
     // A reading of only the plans a batch touched (scope=selected, or a record from before scopes) is
     // not the whole layer: the promotion reads the layer itself at the tip and says why.
-    write(path.join(readDir, `${tip}.summary.json`), JSON.stringify({ test_timings: BASE_ROWS }))
+    write(path.join(readDir, `${tip}.summary.json`), JSON.stringify({ tier: 'fast', test_timings: BASE_ROWS }))
     for (const [label, text] of [['scope=selected', 'scope=selected\nplans=smoke\nreds=1\ntier=fast\nnew=0\n'], ['a record with no scope', 'plans=test/plans\nreds=1\ntier=fast\nnew=0\n']]) {
         write(path.join(readDir, tip), text)
         const p = scenario({})
@@ -536,7 +553,7 @@ const reportsOf = (job) => Object.fromEntries((job.files || []).map((file) => [p
         check(`a change to ${file} after the reading moves the tip back to the reading's commit and names the file`, back.code === 0 && backRecord.tip === tip && backRecord.reading_commit === tip && back.out.includes(tip.slice(0, 12)) && back.out.includes(file), `${back.out}${back.err} ${JSON.stringify(backRecord)}`)
     }
     // The completeness check still applies to a reused reading.
-    write(path.join(readDir, `${tip}.summary.json`), JSON.stringify({ test_timings: BASE_ROWS.slice(0, 2) }))
+    write(path.join(readDir, `${tip}.summary.json`), JSON.stringify({ tier: 'fast', test_timings: BASE_ROWS.slice(0, 2) }))
     const t = scenario({})
     promote('start', [...t.args, '--from-batch'])
     const incomplete = await until(t, ended)
@@ -549,6 +566,105 @@ const reportsOf = (job) => Object.fromEntries((job.files || []).map((file) => [p
     const ranRecord = ranFiles['promotion-5.record.json'] ? JSON.parse(fs.readFileSync(ranFiles['promotion-5.record.json'], 'utf8')) : {}
     check('a start without --from-batch records the layer run as the reading source', ranRecord.reading_source === 'layer run' && fs.existsSync(u.file('pids.jsonl')), JSON.stringify(ranRecord.reading_source))
     fs.rmSync(readDir, { recursive: true, force: true })
+}
+
+// ---- 10. `publish --job` publishes a finished job on the reading it already has
+{
+    const finished = async (overrides = {}, extra = []) => {
+        const s = scenario(overrides)
+        promote('start', [...s.args, ...extra])
+        const { job } = await until(s, ended)
+        return { s, job }
+    }
+    const publishJob = (s, job, extra = []) => promote('publish', ['--repo', repo, '--state-dir', s.state, '--job', job.id, ...extra])
+    const readRecord = (job) => JSON.parse(fs.readFileSync(reportsOf(job)['promotion-5.record.json'], 'utf8'))
+    const refusedWith = (run, pattern) => run.code === 2 && pattern.test(run.err) && run.err.trim().split('\n').length === 1
+    const lockFree = (s) => !fs.existsSync(path.join(s.state, 'promotion', 'lock'))
+
+    {
+        const { s, job } = await finished()
+        check('a job started without --publish published nothing', job.phase === 'done' && !fs.existsSync(s.file('published.json')) && !job.published, `${job.phase}`)
+        const run = publishJob(s, job)
+        const published = fs.existsSync(s.file('published.json')) ? JSON.parse(fs.readFileSync(s.file('published.json'), 'utf8')) : null
+        const after = status(s)
+        const record = readRecord(after)
+        check('publish --job calls the job\'s publish command with exactly the measured sha, and exits 0', run.code === 0 && published?.sha === tip, `${run.code} ${run.out}${run.err} ${JSON.stringify(published)}`)
+        check('the job records that the publish came later and by this subcommand, and stays done', after.phase === 'done' && after.published?.sha === tip && after.published.later === true && /promote\.mjs publish/.test(after.published.by), JSON.stringify(after.published))
+        check('the promotion record carries what a publish writes, and says it came after the measurement', record.pushed_develop_sha === tip && record.pushed_as === 'develop' && /after the measurement/.test(record.published_by || ''), JSON.stringify(record))
+        const recordCommit = after.published?.recordCommit
+        check('the publish tree carries the record above the tip', recordCommit && git(repo, ['show', '--name-only', '--format=', recordCommit]).includes('promotion-5.record.json'), `${recordCommit}`)
+        check('the lock is free afterwards', lockFree(s))
+        fs.rmSync(s.file('published.json'))
+        const again = publishJob(s, after)
+        check('a job that already published is refused, in one sentence, and nothing is published again', refusedWith(again, /already published/) && !fs.existsSync(s.file('published.json')), `${again.code} ${again.err}`)
+    }
+    {
+        const s = scenario({ layerMs: 120000 })
+        promote('start', s.args)
+        await waitForPids(s)
+        const running = status(s)
+        const run = publishJob(s, running)
+        check('a job that is still running is refused as not finished, and keeps its lock', refusedWith(run, /not finished/) && !fs.existsSync(s.file('published.json')) && !lockFree(s), `${run.code} ${run.err}`)
+        promote('cancel', ['--repo', repo, '--state-dir', s.state])
+        const cancelled = status(s)
+        const again = publishJob(s, cancelled)
+        check('a cancelled job is refused as not finished', refusedWith(again, /not finished \(phase cancelled\)/), `${again.err}`)
+        await gone(pidsOf(s))
+    }
+    {
+        const { s, job } = await finished({ rows: BASE_ROWS.slice(0, 2), layerExit: 2 })
+        const run = publishJob(s, job)
+        check('a job whose layer was cut short (no complete reading) is refused', job.phase === 'failed' && refusedWith(run, /not finished \(phase failed\)/) && !fs.existsSync(s.file('published.json')), `${run.err}`)
+    }
+    {
+        const { s, job } = await finished({ rows: TWICE })
+        const run = publishJob(s, job)
+        check('a job that found a new red is refused', job.verdict === 'new red' && refusedWith(run, /new red/) && !fs.existsSync(s.file('published.json')) && lockFree(s), `${run.err}`)
+    }
+    {
+        const { s, job } = await finished()
+        const file = reportsOf(job)['promotion-5.record.json']
+        const doc = JSON.parse(fs.readFileSync(file, 'utf8'))
+        fs.writeFileSync(file, JSON.stringify({ ...doc, scope: 'test/plans/smoke' }))
+        const narrow = publishJob(s, job)
+        check('a reading that is not of the whole plan tree is refused', refusedWith(narrow, /whole fast layer/) && !fs.existsSync(s.file('published.json')), `${narrow.err}`)
+        fs.rmSync(file)
+        const gone1 = publishJob(s, job)
+        check('a job with no readable record is refused as not a complete reading', refusedWith(gone1, /complete reading/) && lockFree(s), `${gone1.err}`)
+    }
+    {
+        const { s, job } = await finished()
+        const file = reportsOf(job)['promotion-5.record.json']
+        const doc = JSON.parse(fs.readFileSync(file, 'utf8'))
+        fs.writeFileSync(file, JSON.stringify({ ...doc, tier: 'all' }))
+        const run = publishJob(s, job)
+        check('a reading of another tier than the previous promotion\'s is refused, naming both', refusedWith(run, /measured the all tier and promotion 4 the fast tier/) && !fs.existsSync(s.file('published.json')), `${run.err}`)
+    }
+    {
+        // A real remote: develop is fetched, the push goes to it and is read back.
+        const bare = path.join(root, 'remote.git')
+        git(root, ['init', '--quiet', '--bare', '-b', 'develop', bare])
+        git(repo, ['remote', 'add', 'up', bare])
+        git(repo, ['push', '--quiet', 'up', `${first}:refs/heads/develop`])
+        const real = (s) => s.args.filter((arg, i, all) => !['--no-fetch', '--no-verify-publish', '--publish-command'].includes(arg) && all[i - 1] !== '--publish-command')
+        const s = scenario({})
+        promote('start', [...real(s), '--remote', 'up'])
+        const { job } = await until(s, ended)
+        const run = publishJob(s, job)
+        const there = git(repo, ['ls-remote', 'up', 'refs/heads/develop']).split(/\s+/)[0]
+        check('with a real remote the publish fast-forwards develop to the measured commit and reads it back', run.code === 0 && there === tip, `${run.code} ${run.out}${run.err} remote=${there}`)
+        const t = scenario({})
+        git(repo, ['checkout', '--quiet', '-b', 'sideways', first])
+        write(path.join(repo, 'side.txt'), 'side\n')
+        const side = commitAll(repo, 'a commit that is not in the tip')
+        git(repo, ['checkout', '--quiet', 'main'])
+        git(repo, ['push', '--quiet', '--force', 'up', `${side}:refs/heads/develop`])
+        promote('start', [...real(t), '--remote', 'up'])
+        const second = await until(t, ended)
+        const refused = publishJob(t, second.job)
+        const unmoved = git(repo, ['ls-remote', 'up', 'refs/heads/develop']).split(/\s+/)[0]
+        check('a develop that is not an ancestor of the measured commit is refused, and the remote is left alone', refusedWith(refused, /not an ancestor/) && unmoved === side && lockFree(t), `${refused.err} remote=${unmoved}`)
+    }
 }
 
 const failed = checks.filter((c) => !c.holds)

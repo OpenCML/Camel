@@ -47,8 +47,16 @@ bool selectBlockSpaceLimit(size_t bytes);
 /// One line with the occupancy of the graph, permanent and meta spaces (`[camel] spaces: ...`):
 /// bytes in use now and at the high-water mark, bytes reserved, segments, allocations, limit.
 /// Printed at exit after the collector's line when the statistics were turned on with
-/// `std::profile gc_stats=...`.
+/// `std::profile gc_stats=...`. The graph space's part also carries what the collections of the
+/// graph space left (`noteGraphSpaceCollection`).
 void reportSpaceUsage(std::ostream &os);
+
+/// What one sweep of the graph space left alive: the Programs and the graph versions it kept, and
+/// the nanoseconds the sweep took. The graph space's manager reports it after every sweep (the
+/// explicit collection between passes and the major collection of a running program both end in
+/// one); `reportSpaceUsage` prints the number of sweeps, their total time, and the largest and the
+/// last counts of live Programs and versions.
+void noteGraphSpaceCollection(size_t programs, size_t versions, uint64_t nanoseconds);
 
 /// One line with the block space's counters (`[camel] blocks: ...`): blocks alive now, the bytes
 /// they hold, the high-water mark of those bytes, and how many blocks were ever created and

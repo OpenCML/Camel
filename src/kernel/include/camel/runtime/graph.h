@@ -627,7 +627,8 @@ struct GCRegion {
     const ::camel::core::type::FunctionType *params = nullptr;
 };
 static_assert(std::is_trivially_copyable_v<GCRegion>);
-static_assert(sizeof(GCRegion) == 56, "A frozen region record has no padding: it is hashed as bytes.");
+static_assert(
+    sizeof(GCRegion) == 56, "A frozen region record has no padding: it is hashed as bytes.");
 
 struct GCNodeChunk {
     std::atomic<uint32_t> shares{1};
@@ -874,6 +875,11 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     /// a pass reads it through — the function it was given, without the module that declares it.
     /// Cold metadata: it says nothing about the graph's content.
     uint32_t declarationFacts() const;
+    /// The graph the declaration's tag named `tagName` (`jvp`, `vjp`, `transpose`; or the tag's
+    /// qualified name) names as its rule. Empty when the declaration writes no such tag, writes it
+    /// more than once, or the tag's argument names no function of the program. The one reader of
+    /// "which rule does this declaration give": `graph::rule_of` and the transforms ask it.
+    std::optional<GraphId> declaredRule(std::string_view tagName) const;
     /// The graph this one is written in, invalid for a root graph.
     GraphId outerGraphId() const { return outerGraphId_; }
     /// The graph's revision (graph facts, camel/runtime/facts.h): a process-wide number. A
@@ -1556,9 +1562,10 @@ class GCGraphManager {
     void sweepMarked();
 
     /// Called by Program::bind for a program the manager owns.
-    /// `id` is the identity the graph is bound under, handed in because the block may not be a graph
-    /// yet: an encoder binds the memory a graph is built in before it builds it, and a graph's own id
-    /// is written by its constructor, so reading it here would read what the allocator left.
+    /// `id` is the identity the graph is bound under, handed in because the block may not be a
+    /// graph yet: an encoder binds the memory a graph is built in before it builds it, and a
+    /// graph's own id is written by its constructor, so reading it here would read what the
+    /// allocator left.
     void noteGraph(GCGraph *graph, GraphId id);
     /// Called for a graph a rewrite encoded but has not bound into a program: a graph version a
     /// session makes on the way (a specialization) is used by the drafts of the session before a

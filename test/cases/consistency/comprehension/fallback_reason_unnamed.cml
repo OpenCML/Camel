@@ -1,0 +1,19 @@
+/**
+ * A comprehension whose round calls a function value the graph only knows by its type: the round may
+ * reach whatever that value's clause says, and the walk cannot name the resource, so the rounds
+ * cannot be shown to be independent -- the comprehension is a LOOP, and it says so with its own
+ * reason ("unnamed"), which is a different one from a round that writes a resource it can see.
+ */
+
+func shout(x: int) => int sync {
+    println('round ' + string(x))
+    return x + 1
+}
+
+func collect(f: (x: int) => int, xs: int[]) => int[] sync {
+    return [f(x) for x in xs]
+}
+
+func main() sync {
+    println(collect(shout, [1, 2, 3]))
+}

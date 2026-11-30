@@ -123,9 +123,10 @@ GraphId meantCalleeOf(const rt::GCGraph &graph, gc_node_ref_t call, const rt::Pr
 }
 
 /// Where the user wrote the call `at` of `function`. A lifted graph is made by `jvp`, and the place
-/// its nodes stand at is the lift's, not the program's; the call it lifted is the program's. The graph was lifted from
-/// `function.liftedFrom()`, whose call to the same function -- the k-th one of that function, in node order, when it is called
-/// more than once -- is the one the reader wrote. A graph that is not lifted answers its own.
+/// its nodes stand at is the lift's, not the program's; the call it lifted is the program's. The
+/// graph was lifted from `function.liftedFrom()`, whose call to the same function -- the k-th one
+/// of that function, in node order, when it is called more than once -- is the one the reader
+/// wrote. A graph that is not lifted answers its own.
 camel::source::origin_id_t
 userOriginOf(const rt::GCGraph &function, gc_node_ref_t at, const rt::Program &program) {
     const auto own = static_cast<camel::source::origin_id_t>(function.nodeOrigin(at));

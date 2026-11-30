@@ -1,0 +1,89 @@
+id = "feat.modules.onnx_c7_in_program"
+order = 215
+tier = "fast"
+desc = "C7: the model made and run inside the program. `onnx::model` translates a function into a model value and `onnx::run` hands that model to ONNX Runtime -- the runtime is only how the function is computed, so the value it returns is the value of the plain call."
+
+[defaults]
+kind = "behavior"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+
+[[tests]]
+name = "cc_model_run_in_program.nvm"
+desc = "A function of one row of four numbers is made into a model (`model(fn, example)`) and run through ONNX Runtime (`x->run<model: m>`) in the same program; the value the runtime gives is the value of calling the function directly, element for element -- [5.5, -0.25, -1.5, 3.0] from both paths, in f64 with the same operations in the same order, so no tolerance is needed and equality is exact."
+case = "../../../cases/modules/onnx/cc/model_and_run.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["direct [5.5, -0.25, -1.5, 3.0]", "via_ort [5.5, -0.25, -1.5, 3.0]", "0"]
+timeout_ms = 120000
+
+[[tests]]
+name = "cc_save_matches_export"
+desc = "The same function and the same example, written twice: through `model(fn, example)->save<out: p>` from the program and through `export_model<out: p>(fn, example)` from the export stage. The two files are the same size, have the same SHA-256 and the same bytes, and both pass onnx.checker's full check -- one operator table behind two forms."
+kind = "behavior"
+tool = "python"
+case = "../../../cases/modules/onnx/cc/save_matches_export.py"
+args = ["${case}"]
+skip_unless = ["${python}", "-c", "import onnx"]
+expect_exit = 0
+expect_stdout_contains = ["bytes equal: True", "onnx.checker full_check ok for save:", "onnx.checker full_check ok for export_model:", "save matches export_model: PASS"]
+expect_output_not_contains = ["FAIL"]
+timeout_ms = 180000
+
+[[tests]]
+name = "cc_trained_mlp_as_model"
+desc = "A two-layer network trained for three gradient-descent steps inside the program -- the parameters are a captured struct, not arguments -- is made into a model, saved and run through ONNX Runtime: the runtime's value equals the plain call's value element for element (same f64), and every trained tensor appears among the saved model's initializers, so the parameters travelled with the model instead of being passed to it."
+kind = "behavior"
+tool = "python"
+case = "../../../cases/modules/onnx/cc/trained_mlp.py"
+args = ["${case}"]
+skip_unless = ["${python}", "-c", "import onnx, numpy"]
+expect_exit = 0
+expect_stdout_contains = ["within 8 ulp: True", "delta 2.220e-16 relative 4.705e-16 within 8 ulp: True", "onnx.checker full_check ok", "initializers:", "trained_w1: 6 value(s), 6 found among initializer values", "trained_b2: 1 value(s), 1 found among initializer values", "trained_w2: 2 value(s), 2 found among initializer values", "trained mlp as a model: PASS"]
+expect_output_not_contains = ["FAIL", "MISSING"]
+timeout_ms = 180000
+
+
+
+
+[[tests]]
+name = "cc_model_refuses_an_unlowered_operator"
+desc = "A function that calls a training loss -- an operator the ONNX mapping table has no entry for -- makes `model` refuse with the exporter's own sentence about the operator, at the source position of the `model` call. No save and no run: the refusal is the error value of `model` itself, and nothing handles it, so the exit reports it as an unhandled error. The case adds no diagnosis of its own."
+kind = "negative"
+case = "../../../cases/modules/onnx/cc/model_unsupported.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::UnhandledError"
+expect_diagnostic_code = "0x04000051"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+verify_script = """
+async ({ input, assert }) => {
+const text = input.normalized.output
+assert(text.includes("operator 'nn:softmax_cross_entropy' has no ONNX lowering at opset 17"), 'missing the exporter own sentence about the operator: ' + text)
+assert(text.includes('ExportUnsupported'), 'the refusal must be the error value of the model call')
+assert(/[^ ]*model_unsupported[.]cml:\d+:\d+:/.test(text), 'missing the source position of the model call')
+assert(!text.includes('MODEL_BUILT'), 'the model must not be built')
+}
+"""
+timeout_ms = 20000
+
+
+
+[[tests]]
+name = "cc_model_refuses_an_absent_runtime"
+desc = "`model<target: 'onnxruntime-absent'>` -- a runtime no capability table is known for -- is refused while the model is being built, with the exporter's own sentence listing the known targets. There is no model to run, so `run` is not involved: the runtime is judged when the model is made, not when it is loaded. The refusal is `ExportUnsupported` and nothing handles it, so the exit reports an unhandled error."
+kind = "negative"
+case = "../../../cases/modules/onnx/cc/model_absent_runtime.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::UnhandledError"
+expect_diagnostic_code = "0x04000051"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+verify_script = """
+async ({ input, assert }) => {
+const text = input.normalized.output
+assert(text.includes("unknown export target 'onnxruntime-absent' (known: onnxruntime-cpu, or 'none')"), 'missing the exporter own sentence about the target: ' + text)
+assert(text.includes('ExportUnsupported'), 'the refusal must be the error value of the model call')
+assert(!text.includes('MODEL_BUILT'), 'no model may be built for an unknown runtime')
+}
+"""
+timeout_ms = 20000

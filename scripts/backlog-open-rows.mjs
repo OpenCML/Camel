@@ -4,8 +4,8 @@
 /**
  * Lists the backlog rows that are still open, one row per line.
  *
- * The backlog is one markdown table of 2379 lines and two and a third megabytes, appended to by a tool that
- * writes raw bytes, so this reads the bytes and drops NULs rather than trusting an editor's reader.
+ * The backlog is one markdown table, appended to by a tool that writes raw bytes, so this reads the
+ * bytes and drops NULs rather than trusting an editor's reader.
  *
  * Two things make the row shape unreliable, and both are read around rather than assumed away. A cell may
  * contain a `|` of its own, so counting pipes from the left lands on the wrong column and the status is found
@@ -65,7 +65,8 @@ const rows = chunks.map((chunk) => {
     const cells = chunk.trim().replace(/^\|/, '').replace(/\|$/, '').split('|')
     const id = cells[0].trim()
     // The content cell is the longest of the middle cells: a row may lack the lane column, and then a fixed
-    // index lands on the status word instead of the content (several rows would read 	aken as their subject).
+    // index lands on the status word instead of the content (several rows would read `taken` as their
+    // subject).
     const middle = cells.slice(1, Math.max(1, cells.length - 3)).map((cell) => cell.trim())
     const subject = middle.reduce((best, cell) => (cell.length > best.length ? cell : best), middle[0] ?? '')
     let status = ''

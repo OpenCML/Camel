@@ -89,20 +89,16 @@ class TensorExecutor : public Executor {
 /// each cotangent to its own operand's shape, which on the reverse side is a tangent's and therefore
 /// not in a type (`stdlib/rulesets/jvp.cml#jvp_divide`, `stdlib/rulesets/transpose.cml#div_stated_t`).
 constexpr std::string_view kDeclaredOperators[] = {
-    "broadcast_like", "dim",
-    "pick_at",        "gemm_backend",
-    "gemm_library",   "gemm_library_threads",
-    "gemm_threads",   "num_threads",
-    "matmul_stated",  "max_axis_stated",
-    "mean_stated",    "min_axis_stated",
-    "mul_stated",     "numel",
-    "save_npy",       "set_num_threads",
-    "shape",          "sum_axis_stated",
-    "sum_stated",     "sum_to",
-    "take_stated",    "show",
-    "reshape_stated", "concat_stated",
-    "add_stated",     "subtract_stated",
-    "div_stated",     "to_bytes",
+    "broadcast_like",  "dim",          "pick_at",
+    "gemm_backend",    "gemm_library", "gemm_library_threads",
+    "gemm_threads",    "num_threads",  "matmul_stated",
+    "max_axis_stated", "mean_stated",  "min_axis_stated",
+    "mul_stated",      "numel",        "save_npy",
+    "set_num_threads", "shape",        "sum_axis_stated",
+    "sum_stated",      "sum_to",       "sum_to_stated",
+    "take_stated",     "show",         "reshape_stated",
+    "concat_stated",   "add_stated",   "subtract_stated",
+    "div_stated",      "to_bytes",
 };
 
 bool isScalarConversion(std::string_view name) {

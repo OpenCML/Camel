@@ -93,14 +93,13 @@ timeout_ms = 30000
 
 [[tests]]
 name = "rules_angle_args.softmax_without_its_axis"
-desc = "`softmax(t, axis?: int)` defaults the axis to `-1`, so `softmax(x)` carries one port where `softmax<2>(x)` carries two, and a law's parameters are the operator's ports. This program writes the spelling with the axis omitted and is refused before the first number: the reading is WHICH refusal, because a law that answered the default would be answering a configuration the graph does not state (design principles 9.9). Measured on both sides of the change that named the axis: the law that wrote `softmax<1>` refused this program at the value it had written (`writes 1 `<>` value(s) of its own`), and the law that names the axis refuses it at the port count. Neither answered it, so naming the axis cost this spelling nothing; the negative on the first sentence is what says so."
-kind = "negative"
+desc = "`softmax(t, axis?: int)` defaults the axis to `-1`, so `softmax(x)` carries one port where `softmax<2>(x)` carries two, and a law's parameters are the operator's ports: the spelling with the axis omitted has a law of its own (`jvp_softmax_axis_omitted`) and not a constant written into the law that names the axis -- that one would answer a configuration the graph does not state. The program lifts `sum(softmax(x) * W)` at `x = [[1, 1], [1, 1]]` along `dx = [[1, 0], [0, 0]]`: each row's softmax is `[0.5, 0.5]`, the value is `1.5 + 3.5 = 5.0` and the tangent is `-0.25` (the first row's `y * (dx - sum(y * dx))` is `[0.25, -0.25]`, weighted by `[1, 2]`), done by hand in the case's header. It was refused at the port count before the law was written."
+kind = "behavior"
 case = "../../../cases/compile/transforms/softmax_without_its_axis.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm"]
-expect_exit = 1
-expect_output_contains = ["jvp has no forward rule for `tensor:softmax`", "the rule takes (float[...], int), and the operator has (float[...])"]
-expect_output_not_contains = ["writes 1 `<>` value(s) of its own"]
+expect_exit = 0
+expect_stdout_contains = ["softmax-no-axis value=5.0 tangent=-0.25"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 

@@ -553,6 +553,9 @@ git worktree add --detach <旧提交>
 `lane-arrangeable` 的两笔（代码 `cab8cec417`、卡 `9e0749733f`）在 `lane/task-229` 上找不到：它当时在 `cli-rework` 树里干活，而那棵树是 **detached HEAD**，`lane/task-229` 的枝却挂在 `value-ports` 上 ⇒ 提交只挂在游离头上，`reset --hard`/`switch` 一过就成了悬空对象，枝一格没动，交回形式上不成立。
 **判据**：交回前用 `git branch --contains <sha>` 核一次；`git log -1` 看到的分支名不是它自己的枝，就说明在别人的树里提交。**修法**：在枝所在的那棵树里 `switch` 后重放（这次是 `reset --hard 9e0749733f`），别在两棵树之间搬提交。**记法**：交回 = 提交在 `lane/<名字>` 上 **且** `--contains` 有输出，两样都要报。
 
+**9½. docs 推之前，**两张**生成表都要在要推的那棵树里重生成，并在合并提交上再 `--check` 一次（11-30 夜连犯两次）。**
+`reports-index` 与 `coverage-table --tier fast` **不是同一件事**：新增一页，前者要加一行，后者要看**文件数与哈希**（页也是文件）⇒ 只重生成 index 就把尖推红了（`README.md: the page is not what the generator writes`、`coverage-table … files sha 不符`，两次都发生在 `04781b497a` 与 `35f64ddb70`）。正确顺序：`git checkout -B tmp origin/integration` → `merge --no-ff <docs 枝>` → **在 tmp 上跑 `node scripts/reports-index.mjs` 与 `node scripts/coverage-table.mjs --tier fast`**（有改动就 `git commit` 成合并的子提交）→ 两条 `--check` 都 rc 0 → `push tmp:refs/heads/integration`。**"我刚在别的尖上 check 过"不算**：合并提交的树才是被推的树。
+
 **10. 台账提交也是推送，会和合并位抢锁。**
 一晚上 `cannot lock ref 'refs/heads/integration'` 出现了三次，其中两次的原因是我在一刻钟里推了五笔台账（`D-1128-58` 回执、卡尾 step 7/8/9、nvm 比较卡、`D-1128-59` 回执）；合并位那边看到的是"远端每十分钟被推一次"。
 **规矩**：合并位在推一批时，**协调者停推**，台账在本地攒着（`git status` 干净、提交可以留）；合并位推完（它报"推上了"或 `ls-remote` 回读变化）再落。合并位连被挡两次就停手报一声，别连推。
@@ -643,3 +646,20 @@ PowerShell 的 Set-Location 只改 `$PWD`（PowerShell 自己的位置），不�
 
 
 **铁律 21 的来由（2026-11-28 下午）**：合并位一小时的八条队列没动。我给它压了三次队列（"七条""八条""第一批只做三条"），每次都只是**再加活**；真正的原因两件，都写在它的树上：① 它本地那个 `Merge lane/facts-version-key into integration`（`fa7fa230bb`）**从没推成功**；② 我 13:35 `interrupt_agent` 打断的那轮，**宿主侧 `run.sh` 还活着**、一直占着 `merge-seat-1` 的 checkout 锁，于是它 13:55/13:57 两次起批都是 `exit 4 checkout held by another run; nothing was pushed and no lane was dropped`。**清场**：按记录过的 PID 杀（动手前先确认其中没有 git 进程）、清完 `free=12 held=12`。**另记一处我判错的**：我一开始说它"树分叉"，核了才发现 `71272d01aa` 是 integration 的祖先 —— **是"本地有未推的合并提交 + 锁被占"，不是分叉**；结论对（那小时读数作废），理由错，照样要更正。
+
+## 长读数的树轮转（2026-11-30 03:47 补，由 `task-509` 的复现读数引出）
+
+工作树池会轮转：一条车道跑完长读数后回头看 `status` 时，树可能已经被别的车道切到另一条枝上。读数本身没错，但**要能证明跑的那一趟树没被中途换掉**：
+
+- **超过 5 分钟的读数**（整层、全层、`-Tier all`、profile、soak）：**开跑与收尾各记一次 `git rev-parse HEAD` 与 `git status --porcelain` 原文**；
+- 两次的 `HEAD` 不一致 ⇒ **这次读数作废、重跑**，不要用“跑完之后才换的”来解释——除非记录里有收尾那次 `HEAD`，且它与开跑相同；
+- `[provenance] tree …/… | tip <sha>` 里的 `tip` 是**开跑时**的值，它不证明跑完时还是那棵树；
+- 交付时把这两次记录与 `[provenance]` 放一起，读的人才不用猜。
+
+**补（`lane-arrangeable` 抓到活例子后修正口径）**：判据是**“切枝的时点”**，不是“末态是否一致”。做法：开跑与收尾各记 `git rev-parse HEAD`；两次不同时，再看**该树 `git reflog` 里那次切枝的时间戳**与这次读数的**起止时间**——切枝在读数**结束之后** ⇒ 读数**有效**（`task-509` 的复现正是这种：开跑 `38829d9ef6`，收尾时树已被切到 `lane/doc-model-regen@438618a5d7`，读数仍然有效）；切枝落在读数**进行中** ⇒ 读数作废重跑。**只有“末态不同”就判作废，会把有效读数误杀。**
+
+## 改本仓的整份文件：用 `edit`，不要用 `WriteAllLines`（2026-11-30 04:05 实测）
+
+`.gitattributes` 是 `* text=auto eol=lf`，而本机 `core.autocrlf=true`：**整份重写会把行尾换掉**，`git diff --numstat` 立刻变成 `2870/3187`（几乎全文件），并且混进孤立 `\r` 之后，再按 `\n` 切分**会把两行并成一行**——我今天就这么把 `internal/backlog.md` 弄坏过一次（丢 331 行、其中含当晚未提交的六段读数），**恢复方式**：`git checkout HEAD -- <path>`，再把未提交的内容按原文重贴一遍（读数都在会话与交回里，重贴成本 < 追查成本）。
+
+规则：① 改整份文件只用 `edit` 工具（它按字面替换、不动行尾）；② 确实要整份重写时，读进来先 `-replace "`r`n","`n"`，写回用 `UTF8Encoding($false)` + `"\n"`，写完立刻核 `git diff --numstat`（**只应是你真改的行数**）与 `CR` 计数（应为 0）；③ 见到 `--numstat` 的行数接近文件总行数，**先停下查行尾，别继续改内容**。

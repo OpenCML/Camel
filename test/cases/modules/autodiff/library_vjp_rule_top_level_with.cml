@@ -1,0 +1,22 @@
+/**
+ * The same function in the `with` form, the one `grad` differentiates: the weight is the first
+ * `with` parameter, and the rule is given it first and the cotangent last, as at a call
+ * (`rule(x, dy)`). The library reads the rule (3.0); the body's derivative would be 4.0.
+ */
+
+import { grad } from vjp
+import { vjp } from prelude
+
+func square_rule(x: float, dy: float) => float {
+    return 3.0 * dy
+}
+
+#vjp(square_rule)
+with <x: float>
+func square() => float {
+    return x * x
+}
+
+func main() sync {
+    println(grad(square)<2.0>())
+}

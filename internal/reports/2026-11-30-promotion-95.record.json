@@ -1,0 +1,39 @@
+{
+  "kind": "promotion",
+  "promotion": 95,
+  "tip": "d4b3458189c162dd6466897371065d683d2f6fd4",
+  "tier": "fast",
+  "reading_source": "layer run",
+  "scope": "test/plans (the whole plan tree)",
+  "jobs": 8,
+  "measured_at": "2026-11-30T03:07:12.467Z",
+  "readings": {
+    "total": 5143,
+    "pass": 5116,
+    "fail": 3,
+    "skip": 22,
+    "known": 2
+  },
+  "comparison": {
+    "against": "2026-11-30-promotion-94-reds.tsv",
+    "new_reds": 0,
+    "vanished_reds": 0,
+    "red_names_file": "internal/reports/2026-11-30-promotion-95-reds.tsv"
+  },
+  "timeouts_rerun": {
+    "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
+    "promotion_reran_plans": false,
+    "count": 0,
+    "run_alone": true,
+    "limit_factor": 2,
+    "green": [],
+    "still_red_not_timeout": []
+  },
+  "red_table": "internal/reports/2026-11-30-promotion-95-reds.tsv",
+  "red_table_rows": 3,
+  "durations_file": "internal/reports/2026-11-30-promotion-95-durations.tsv",
+  "next_promotion_compares_against": "internal/reports/2026-11-30-promotion-95-reds.tsv",
+  "pushed_as": "develop",
+  "develop_before": "a3a41263b42faa198275c9b5afed7945e4279fee",
+  "pushed_develop_sha": "d4b3458189c162dd6466897371065d683d2f6fd4"
+}
