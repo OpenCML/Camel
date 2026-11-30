@@ -54,3 +54,16 @@ expect_exit = 1
 expect_output_contains = ["jvp cannot differentiate through a tree recursion", "`tree` calls itself 2 times in one call"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
+
+[[tests]]
+name = "autodiff.reduce_is_refused_not_zeroed"
+desc = "`w->reduce<f, 0.0>` over an array of weights, differentiated through the library. The operator calls a function it is handed and has no forward rule; the lift used to copy it as an effect and give the weights a zero tangent, so the gradient printed `[0.0, 0.0, 0.0]`. An operator that reads a value with a direction and answers a value with a tangent space is differentiated by its rule or refused by name: `jvp has no forward rule for `:mark/reduce_arr``."
+kind = "negative"
+case = "../../../cases/modules/autodiff/library_refuses_reduce.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm"]
+expect_exit = 1
+expect_output_contains = ["jvp has no forward rule for `:mark/reduce_arr`"]
+expect_output_not_contains = ["[0.0, 0.0, 0.0]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000

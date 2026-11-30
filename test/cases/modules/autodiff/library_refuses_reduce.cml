@@ -1,0 +1,20 @@
+/**
+ * An operator that calls a function it is handed and has no forward rule is refused by name, and is
+ * not answered with a zero.
+ *
+ * `reduce` over an array of weights (`:mark/reduce_arr`) takes the function it folds with, and the
+ * operator's effect is not a state the table can read, so the lift used to copy it as an effect and
+ * hand the weights a zero tangent: the gradient of `sum`-by-fold was `[0.0, 0.0, 0.0]`, a number nobody
+ * computed. An operator that reads a value with a direction and answers a value that has a space is
+ * differentiated by its rule or refused by name -- the engine's reading of the same program.
+ */
+import { grad } from vjp
+
+with <w: float[]>
+func total() => float {
+    return w->reduce<func (acc: float, x: float) => float { acc + x }, 0.0>
+}
+
+func main() sync {
+    println(grad(total)<[1.5, 2.0, -0.5]>())
+}

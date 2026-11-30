@@ -4381,8 +4381,36 @@ bool liftGraph(
                 // read the same way).
                 const camel::core::sem::Effect effect =
                     camel::core::OperatorTable::instance().effectOf(uri);
-                if (effect == camel::core::sem::Effect::Effectful ||
-                    effect == camel::core::sem::Effect::Undeclared) {
+                // An effect is a zero derivative only while nothing the operator reads moves: an
+                // operator whose effect is not stated, or that calls a function it is handed, and
+                // that takes a value with a direction and answers a value that has a space is
+                // differentiated by its rule or refused by name, and a zero there would be a
+                // derivative nobody computed (`:mark/reduce_arr` answered zeros that way). A print
+                // that hands its argument on stays an effect: it is copied as written.
+                bool readsAMovingValue = false;
+                bool callsAHandedFunction = false;
+                for (const gc_node_ref_t original : originals) {
+                    const rt::GCNode *operand = nodeOf(function, original);
+                    callsAHandedFunction =
+                        callsAHandedFunction ||
+                        (operand != nullptr && operand->dataType() != nullptr &&
+                         operand->dataType()->code() == camel::core::type::TypeCode::Function);
+                }
+                if (effect == camel::core::sem::Effect::Undeclared || callsAHandedFunction) {
+                    for (const gc_node_ref_t original : originals) {
+                        const gc_node_ref_t direction =
+                            original < tangentOf.size() ? tangentOf[original] : rt::kInvalidNodeRef;
+                        readsAMovingValue =
+                            readsAMovingValue ||
+                            (direction != rt::kInvalidNodeRef &&
+                             !isStructuralZeroTangent(draft.view(), zeroMade, direction));
+                    }
+                    readsAMovingValue =
+                        readsAMovingValue && camel::core::tangentSpaceOf(node->dataType()).hasSpace();
+                }
+                if ((effect == camel::core::sem::Effect::Effectful ||
+                     effect == camel::core::sem::Effect::Undeclared) &&
+                    !readsAMovingValue) {
                     if (pairOf(node->dataType()) != nullptr) {
                         tangentOf[ref] = zeroConstantFor(node->dataType());
                     }
