@@ -7127,7 +7127,7 @@ signature must be the one `G` declares, and every resource its body touches must
 clause names (one report per resource the declaration leaves out).
 
 - Failure: error value `GraphConflict` when a graph the draft touched changed since it was opened; error value `GraphInvalid` when an edit broke an invariant (the message names the graph, the node and the edge) or when the published graph is not the declared function (the message names the signature or the resource the declaration leaves out); error value `TxnUsed` when the draft was over already.
-- Example: `commit::<func (x: int) => int, func (x: int) => int>(open(func (x: int) => int { x + 1 }))`
+- Example: `commit::<(x: int) => int, (x: int) => int>(open(func (x: int) => int { x + 1 }))`
 
 #### `abort`
 
@@ -7943,7 +7943,7 @@ from a known operand; `rulesets.transpose`'s `avg_pool2d_stated_t` reads them an
 
 - Pure.
 - Failure: fault `RuntimeError` when `extents` disagrees with the tensor's shape.
-- Example: `avg_pool2d_stated<2, 2, 0>(input, [N, C, H, W])` gives `[N, C, H/2, W/2]`
+- Example: `avg_pool2d_stated<2, 2, 0>(input, [2, 3, 8, 8])` gives `the extents are input's [N, C, H, W]; the result is [N, C, H/2, W/2]`
 
 #### `max_pool2d_grad`
 
@@ -9149,7 +9149,7 @@ bn_flat_extents: (x: T[...]) => int[] when is_float::<T>()
 The extents of the input laid flat as `[N, C, M]`, with `M` the product of the trailing dimensions.
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `bn_flat_extents(zeros::<f32>([2, 3, 4, 5]))` gives `[2, 3, 20]`
+- Example: `bn_flat_extents(full([2, 3, 4, 5], 0.0))` gives `[2, 3, 20]`
 
 #### `bn_sample_extents`
 
