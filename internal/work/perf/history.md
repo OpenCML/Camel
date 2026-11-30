@@ -168,3 +168,7 @@ B2（区域状态从"一个元组槽"改成"成员即槽"）的验收，除既�
 
 ### 待办（`settle_runs`，截稿后收）
 `src/stdlib/std.cml:208 settle_runs: int = 32` 与 `src/stdlib/std/cxx/opt/include/camel/passes/opt/config.h:218 OptimizeRewriteConfig::settleRuns = 32` 是**同一事实的两份**，且**没有对拍哨兵**（`cxx_isolation` 那类逐字段比对只覆盖 inline 上限，不覆盖它）。只有 `std::opt` 从声明读（`opt.cpp:72` → `settleRunsOf`，`registration.cpp:55`）；四个 `config{}` 构造点 `devirtualize.cpp:13`、`specialize.cpp:13`、`inline.cpp:15`、`exporter.cpp:5410` 读的是 **C++ 默认** ⇒ **收时必须四个构造点都改成读 args（并给这些遍补声明），否则改声明到不了它们**。动 `devirtualize/specialize/inline` 语义面，**排在 `editview` 之后**。
+## 2026-12-01T02:15+08:00 判：`perf-w-readings` 车"排队超两小时"是**等闸**，不是没人做
+**现状**：`lane/perf-w-readings@61669c5f82` 已交回、排在合并位 2 的队里（第三位），**没有 `.lane`**（只动 `benchmarks/cc/perf-w/` 的脚本与 CSV，`test/plan-selection.json` 里没有对应规则 ⇒ `--changed` 选空 ⇒ `-AsMerge` 直接拒，拿不到 `.lane`）。
+**为什么排不动**：① 推闸 `merge-batch.mjs` 的 `held = reading.newReds.length > 0` —— 全队读数里那 4 条 `benchmarks.rq3.refusal_*`（`D-1201-046` 的转正面）落在表外，**任何车都被它挡**；② 这辆车连 `.lane` 都没有，只能按"整层读数 + 一句判词"装。
+**判**：**不改判、不催办**——它是"闸的口径"在挡，不是车道的错；转正车落尖、`newReds=0` 之后按队列装，判词照旧（"只动 `benchmarks/cc/perf-w/` 的脚本与 CSV、数值与上次读数逐项对照、`src/` 一行未动"）。这条写在这里，免得下次又当"超时未办"报一遍。
