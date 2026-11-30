@@ -507,6 +507,23 @@ export rule jvp_concat::<T>(a: T[...], b: T[...], axis: int) when is_float::<T>(
     concat_stated(da, db, axis, shape(a), shape(b))
 } }
 
+/// `concat_arr(a, b)`: what `:struct/concat_arr` means (the join of two arrays, written `concat(a, b)`), and
+/// the left side the rule below is filed under. It is declared under the operator's own name and not as
+/// `concat`: the `concat` this module imports is the tensor join, which takes its axis as a third port, and
+/// a second `concat` here would hide it from `jvp_concat`. A family cannot read the prelude's declaration.
+/// @example concat_arr([1.0, 2.0], [3.0])    // [1.0, 2.0, 3.0]
+#op(':struct/concat_arr')
+func concat_arr::<T>(xs: T[], ys: T[]) => T[] panic
+
+/// `d(concat(a, b)) = concat(da, db)` on two arrays: the join of two arrays (`:struct/concat_arr`) is the
+/// tensor join along the only axis they have, so the tangent is the stated join of the tangents with the
+/// lengths the two parts had, which the reverse half needs to cut the cotangent back into two. The key is
+/// its own (`concat_arr` at two operands, `kRuleKeyExceptions`), because `concat<axis>(a, b)` above is the
+/// tensor join and writes the same two operands.
+export rule jvp_concat_arr::<T>(a: T[], b: T[]) when is_float::<T>() { concat_arr(a, b) => func (da: T[], db: T[]) {
+    concat_stated(da, db, 0, shape(a), shape(b))
+} }
+
 /// `d(concat_stated(a, b, axis, ea, eb)) = concat_stated(da, db, axis, ea, eb)`: the stated join is linear in
 /// both parts and the words it states are the call's.
 export rule jvp_concat_stated::<T>(a: T[...], b: T[...], axis: int, ea: int[], eb: int[]) when is_float::<T>() { concat_stated(a, b, axis, ea, eb) => func (da: T[...], db: T[...]) {

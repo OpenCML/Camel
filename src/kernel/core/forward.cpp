@@ -44,7 +44,7 @@ constexpr std::array<WrittenOperation, 6> kWrittenOperations{{
 /// reduction's name with the axis and the flag in angle brackets -- `mean<axis, keepdims>(xs)` --
 /// so their laws are filed under `mean` at one operand, and the name inside the URI says neither
 /// ( a reduction over an axis has one name).
-const std::array<RuleKeyException, 14> kRuleKeyExceptions{{
+const std::array<RuleKeyException, 15> kRuleKeyExceptions{{
     {":op/idx_arr",
      "index_into",
      2,
@@ -103,6 +103,13 @@ const std::array<RuleKeyException, 14> kRuleKeyExceptions{{
      "half of a slice is written with -- a slice forgets how long the axis it took a range of was, "
      "and the law that transposes it has to scatter into an array of that length, which the "
      "cotangent does not say (a transpose law reads only known operands)"},
+
+    {":struct/concat_arr",
+     "concat_arr",
+     2,
+     "the join of two arrays is written `concat(a, b)`, the same spelling as the tensor join `concat<axis>(a, "
+     "b)` at the same two operands the parentheses carry, so the `concat` a ruleset module imports is the "
+     "tensor one and its rule is filed under the operator's own name, `concat_arr(a, b)`"},
 
     {"tensor:argmax_axis",
      "argmax",
