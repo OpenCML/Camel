@@ -20,6 +20,7 @@
 #include "camel/execute/shaped_operators.h"
 #include "camel/profile/operators.h"
 #include "camel/profile/profile.h"
+#include "camel/runtime/formal_slot.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/loop.h"
 #include "camel/utils/log.h"
@@ -146,7 +147,7 @@ void bindMarkedFunctionFrame(
                     closureNodes[i]));
             frame->set(
                 port->dataIndex,
-                narrowSlotByType(port->dataType()->code(), closure->get<slot_t>(i)));
+                camel::runtime::formalSlotValue(port->dataType()->code(), closure->get<slot_t>(i)));
         }
     }
 }

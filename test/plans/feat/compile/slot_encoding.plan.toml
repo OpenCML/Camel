@@ -1,0 +1,73 @@
+# One value, one code: every back end writes a formal slot in the encoding the declaration names.
+#
+# `narrowSlotByType` (camel/core/rtdata/base.h) is that rule, and this page pins it at the back ends
+# rather than inside one of them: a negative `int` handed to a parameter must read the same under the
+# node VM, the bytecode VM and the JIT, and a call the declaration cannot take must be refused by the
+# same diagnostic on both back ends (design principles 3.5).
+
+id = "compile.slot_encoding"
+order = 372
+tier = "fast"
+tags = ["feat", "compile", "runtime", "slot"]
+
+[[tests]]
+name = "slot_encoding.negative_int_argument.nvm"
+desc = "A negative `int` handed to a parameter, read by arithmetic, formatting, a comparison and an overflow-past-int32 add: the node VM prints 2, -3, true, -2147483649."
+kind = "behavior"
+case = "../../../cases/compile/slot_encoding/negative_int_argument.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm"]
+expect_exit = 0
+expect_stdout_exact = "2\n-3\ntrue\n-2147483649\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 8000
+
+[[tests]]
+name = "slot_encoding.negative_int_argument.fvm"
+desc = "The same program under the bytecode VM: the same four lines, byte for byte."
+kind = "behavior"
+case = "../../../cases/compile/slot_encoding/negative_int_argument.cml"
+args = ["${case}", "${backend}"]
+backends = ["fvm"]
+expect_exit = 0
+expect_stdout_exact = "2\n-3\ntrue\n-2147483649\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 8000
+
+[[tests]]
+name = "slot_encoding.negative_int_argument.jit"
+desc = "The same program under the JIT: the same four lines, byte for byte."
+kind = "behavior"
+case = "../../../cases/compile/slot_encoding/negative_int_argument.cml"
+args = ["${case}", "${backend}"]
+backends = ["jit"]
+expect_exit = 0
+expect_stdout_exact = "2\n-3\ntrue\n-2147483649\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 8000
+
+[[tests]]
+name = "slot_encoding.wrong_argument_type.nvm"
+desc = "A string handed to an `int` parameter: the declaration is the one the slot has, so the call is refused at compile time and the node VM never runs it."
+kind = "negative"
+case = "../../../cases/compile/slot_encoding/wrong_argument_type.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::NoMatchingFunction"
+expect_output_contains = ["No matching function found for argument types: <> (string, int)."]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "slot_encoding.wrong_argument_type.fvm"
+desc = "The same refusal under the bytecode VM: the same diagnostic, so neither route can run a call the declaration does not take."
+kind = "negative"
+case = "../../../cases/compile/slot_encoding/wrong_argument_type.cml"
+args = ["${case}", "${backend}"]
+backends = ["fvm"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::NoMatchingFunction"
+expect_output_contains = ["No matching function found for argument types: <> (string, int)."]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000

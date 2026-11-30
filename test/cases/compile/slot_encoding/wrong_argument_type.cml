@@ -1,0 +1,13 @@
+/**
+ * An argument whose type the declaration does not take is refused where the call is, by the same rule
+ * the back ends write slots by: the declared type is the one the slot has, so a call that cannot be
+ * written into it is an error and neither back end runs it (design principles 3.5).
+ */
+
+func add(a: int, b: int) => int {
+    return a + b
+}
+
+func main() sync {
+    println(add('x', 1))
+}
