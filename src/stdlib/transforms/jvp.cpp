@@ -2892,7 +2892,15 @@ bool liftGraph(
                     // place, which is what a lift with no derivative for a shape owes its caller.
                     break;
                 }
-                if (structToTuple) {
+                // A tuple literal that mixes a member with a tangent space and one without lists only
+                // the members that are not constants; a constant float member is left to the
+                // template, where it is a plain float and not the pair the lifted tuple's type
+                // says. It is listed here as the pair of the constant and its zero, like a field
+                // of a struct.
+                const bool tupleWithConstantPairs =
+                    !structToTuple && mixedFillType != nullptr && node->dataType() != nullptr &&
+                    node->dataType()->code() == camel::core::type::TypeCode::Tuple;
+                if (structToTuple || tupleWithConstantPairs) {
                     const size_t fields = camel::core::aggregateSize(node->dataType());
                     std::vector<bool> listed(fields, false);
                     for (const size_t slot : fillSlots) {
@@ -2908,14 +2916,22 @@ bool liftGraph(
                         if (listed[field]) {
                             continue;
                         }
+                        if (tupleWithConstantPairs &&
+                            pairOf(camel::core::aggregateElement(node->dataType(), field)) ==
+                                nullptr) {
+                            continue;
+                        }
                         if (!templateSlot.has_value()) {
                             allCopied = false;
                             break;
                         }
                         Type *fieldType = camel::core::aggregateElement(node->dataType(), field);
                         const gc_node_ref_t constant = draft.materializeStaticValue(
-                            camel::core::rtdata::fromSlot<const ::Struct *>(*templateSlot)
-                                ->slotAt(field),
+                            structToTuple
+                                ? camel::core::rtdata::fromSlot<const ::Struct *>(*templateSlot)
+                                      ->slotAt(field)
+                                : camel::core::rtdata::fromSlot<const ::Tuple *>(*templateSlot)
+                                      ->slotAt(field),
                             fieldType,
                             rt::kGCNodeFlagConstant);
                         const bool paired = pairOf(fieldType) != nullptr;
@@ -3113,7 +3129,8 @@ bool liftGraph(
                 std::optional<size_t> liftedField;
                 if (tupleFace != nullptr && tupleFace->dataType() != nullptr &&
                     (keyed ? tupleFace->dataType()->code() == camel::core::type::TypeCode::Struct
-                           : tupleFace->kind == rt::GCNodeKind::Func &&
+                           : (tupleFace->kind == rt::GCNodeKind::Func ||
+                                  tupleFace->kind == rt::GCNodeKind::Join) &&
                                  tupleFace->dataType()->code() ==
                                      camel::core::type::TypeCode::Tuple)) {
                     Type *liftedStruct =

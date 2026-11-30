@@ -719,3 +719,16 @@ expect_exit = 0
 expect_stdout_contains = ["branch constant_arm positive engine=12.0 library=12.0", "branch constant_arm negative engine=1.0 library=1.0", "branch computed_arm positive engine=108.0 library=108.0", "branch computed_arm negative engine=-12.0 library=-12.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.branch_tuple"
+desc = "A branch whose arms yield a tuple, differentiated in reverse under the library against the engine and the derivative worked out by hand: members with a tangent and members without (an integer, a constant) in one tuple. `(x*x, 2, 7)` against `(3x, 3, 7)` read as `t.0 * (t.1 + t.2)` has gradient 54.0 at 3 and 30.0 at -3; with a constant float member 12.0 and 9.0; with two moving members `(x*x, 4x)` against `(3x, x*x*x)` 108.0 and -324.0; and an integer chosen by a branch and read as a factor 12.0 and -18.0. The residual is still one enum, and a value with no tangent at all is copied as it is by the forward half and never read by the backward one. Value 95.0."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_branch_tuple.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["tuple mixed_members positive engine=54.0 library=54.0", "tuple mixed_members negative engine=30.0 library=30.0", "tuple constant_float positive engine=12.0 library=12.0", "tuple constant_float negative engine=9.0 library=9.0", "tuple two_pairs positive engine=108.0 library=108.0", "tuple two_pairs negative engine=-324.0 library=-324.0", "tuple no_tangent positive engine=12.0 library=12.0", "tuple no_tangent negative engine=-18.0 library=-18.0"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000

@@ -2297,10 +2297,14 @@ bool buildTransposeMember(
         // Where an arm's chain stops is a parameter and not a fact read here, because it is a
         // fact about the caller's graph: the top level stops at the tangents the answer is asked
         // for, and a region stops at its own ports.
+        // What the arms of the branch being reversed answer: the cotangent of the stop they end
+        // at. It is the join's own cotangent type when the join yields one value, and the stop's
+        // when the join yields a tuple of tangents of which each arm answers one stop.
+        Type *branchAnswerType = nullptr;
         transposeBranchInRegion = [&](gc_node_ref_t joinRef,
                                       gc_node_ref_t ctIn,
                                       const std::vector<gc_node_ref_t> &stops) -> gc_node_ref_t {
-            Type *joinType = cotangentTypeOf(joinRef);
+            Type *joinType = branchAnswerType != nullptr ? branchAnswerType : cotangentTypeOf(joinRef);
             if (joinType == nullptr) {
                 Type *const arrived = cotangentTypeOf(ctIn);
                 if (arrived != nullptr) {
@@ -2771,6 +2775,15 @@ bool buildTransposeMember(
                 // produced the value decides which arm's chain receives it. Both arms are built,
                 // each in its own region, and the join picks one -- so the two arms' cotangents are
                 // joined, not added: only one of them ran.
+                // A join whose tuple was read member by member (a branch that yields the tangents of
+                // several members) is answered by the members' cotangents, joined as the other
+                // aggregates are.
+                if (const auto memberSlots = memberCotangents.find(ref);
+                    memberSlots != memberCotangents.end() && cotangent[ref] == rt::kInvalidNodeRef) {
+                    if (!joinMemberRead(ref, memberSlots->second)) {
+                        return false;
+                    }
+                }
                 const gc_node_ref_t ctJoin = cotangent[ref];
                 const auto arms            = function->withInputsOf(ref);
                 const auto normBranch      = function->normInputsOf(ref);
@@ -2835,6 +2848,8 @@ bool buildTransposeMember(
                 // tangent the arms read is one more contribution to that tangent's own, added to what
                 // the rest of the body hands it. (A branch that is the answer is the whole of it.)
                 if (ref != valueBehindGates(*function, function->exitNodeRef())) {
+                    branchAnswerType =
+                        stopPorts.size() == 1 ? cotangentTypeOf(stopPorts.front()) : nullptr;
                     if (stopPorts.size() != 1) {
                         refuse(TransposeRefusalCause::ArmTangents);
                         os << " ports=" << stopPorts.size() << " why=a-branch-inside-the-body-of-a-"
@@ -2842,6 +2857,7 @@ bool buildTransposeMember(
                         return false;
                     }
                     const gc_node_ref_t placed = transposeBranchInRegion(ref, ctJoin, stops);
+                    branchAnswerType           = nullptr;
                     if (placed == rt::kInvalidNodeRef) {
                         return false;
                     }

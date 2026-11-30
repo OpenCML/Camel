@@ -641,23 +641,104 @@ bool planBranch(
         return false;
     }
     plan.condition = branchConditionOf(function, join);
+    // What the Join carries is read from its type: the pair of one value, a tuple some of whose
+    // members are pairs, or a value that has no tangent at all.
+    Type *const joinType =
+        function->node(join) != nullptr ? function->node(join)->dataType() : nullptr;
+    if (joinType == nullptr) {
+        why = "the join has no type";
+        return false;
+    }
+    if (liftedMemberOf(joinType).value) {
+        plan.shape = BranchShape::Pair;
+    } else {
+        plan.shape = BranchShape::Pure;
+        if (joinType->code() == camel::core::type::TypeCode::Tuple) {
+            const auto *tuple = static_cast<const camel::core::type::TupleType *>(joinType);
+            for (size_t j = 0; j < tuple->size(); ++j) {
+                const LiftedMember member = liftedMemberOf(const_cast<Type *>(tuple->typeAt(j)));
+                plan.pairMember.push_back(member.value ? 1 : 0);
+                plan.memberTypes.push_back(
+                    member.value ? member.forward : const_cast<Type *>(tuple->typeAt(j)));
+                if (member.value) {
+                    plan.pairTangentTypes.push_back(member.tangent);
+                    plan.shape = BranchShape::Mixed;
+                }
+            }
+        }
+    }
     for (uint32_t region = 1; region < function->regionCount(); ++region) {
         const rt::GCRegion *one = function->region(region);
         if (one == nullptr || one->kind != rt::GCRegionKind::Arm || one->owner != plan.brch) {
             continue;
         }
-        const std::span<const gc_node_ref_t> results =
-            one->result < function->nodeCount() ? function->withInputsOf(one->result)
-                                                : std::span<const gc_node_ref_t>();
-        if (results.size() != 2) {
-            why = "an arm's yield is not the pair (value, tangent)";
+        if (one->result >= function->nodeCount()) {
+            why = "an arm has no yield";
             return false;
         }
+        const std::span<const gc_node_ref_t> results = function->withInputsOf(one->result);
         ArmCut arm;
-        arm.region  = region;
-        arm.index   = one->index;
-        arm.value   = results[0];
-        arm.tangent = results[1];
+        arm.memberSlot.clear();
+        arm.region = region;
+        arm.index  = one->index;
+        if (plan.shape == BranchShape::Pure) {
+            arm.value = one->result;
+        } else if (plan.shape == BranchShape::Pair) {
+            if (results.size() != 2) {
+                why = "an arm's yield is not the pair (value, tangent)";
+                return false;
+            }
+            arm.value   = results[0];
+            arm.tangent = results[1];
+        } else {
+            // The members the literal lists are the fill's values, at the slots its payload names;
+            // a slot it does not list is a constant of the template.
+            const auto fill = fillPayloadOf(*function, one->result);
+            if (!fill || fill->values.size() > plan.pairMember.size()) {
+                why = "an arm's yield is not a construction of the tuple the branch joins";
+                return false;
+            }
+            std::vector<gc_node_ref_t> listedAt(plan.pairMember.size(), rt::kInvalidNodeRef);
+            for (size_t i = 0; i < fill->values.size(); ++i) {
+                if (fill->slots[i] < 0 ||
+                    static_cast<size_t>(fill->slots[i]) >= plan.pairMember.size()) {
+                    why = "an arm's yield fills a place the tuple does not have";
+                    return false;
+                }
+                listedAt[static_cast<size_t>(fill->slots[i])] = fill->values[i];
+            }
+            const std::span<const gc_node_ref_t> template_ = function->normInputsOf(one->result);
+            const std::optional<slot_t> templateSlot =
+                !template_.empty() ? function->view().constantOf(template_.front()) : std::nullopt;
+            for (size_t j = 0; j < plan.pairMember.size(); ++j) {
+                if (listedAt[j] == rt::kInvalidNodeRef) {
+                    if (plan.pairMember[j] != 0 || !templateSlot.has_value()) {
+                        why = "a member of an arm's yield is neither listed nor a constant";
+                        return false;
+                    }
+                    arm.memberValue.push_back(rt::kInvalidNodeRef);
+                    arm.memberTangent.push_back(rt::kInvalidNodeRef);
+                    arm.memberSlot.push_back(
+                        camel::core::rtdata::fromSlot<::Tuple *>(*templateSlot)->slotAt(j));
+                    continue;
+                }
+                arm.memberSlot.push_back(slot_t{});
+                if (plan.pairMember[j] == 0) {
+                    arm.memberValue.push_back(listedAt[j]);
+                    arm.memberTangent.push_back(rt::kInvalidNodeRef);
+                    continue;
+                }
+                const std::span<const gc_node_ref_t> halves = function->withInputsOf(listedAt[j]);
+                if (function->node(listedAt[j]) == nullptr ||
+                    function->node(listedAt[j])->kind != rt::GCNodeKind::Fill ||
+                    halves.size() != 2) {
+                    why = "a member of an arm's yield is not built as the pair (value, tangent)";
+                    return false;
+                }
+                arm.memberValue.push_back(halves[0]);
+                arm.memberTangent.push_back(halves[1]);
+            }
+        }
         plan.arms.push_back(arm);
     }
     std::sort(plan.arms.begin(), plan.arms.end(), [](const ArmCut &a, const ArmCut &b) {
@@ -667,15 +748,31 @@ bool planBranch(
         why = "the branch is not an if of two arms with a condition";
         return false;
     }
-    plan.valueType   = function->node(plan.arms.front().value) != nullptr
-                           ? function->node(plan.arms.front().value)->dataType()
-                           : nullptr;
-    plan.tangentType = function->node(plan.arms.front().tangent) != nullptr
-                           ? function->node(plan.arms.front().tangent)->dataType()
-                           : nullptr;
-    if (plan.valueType == nullptr || plan.tangentType == nullptr) {
-        why = "an arm's half of the pair has no type";
-        return false;
+    if (plan.shape == BranchShape::Pure) {
+        // A value with no tangent: copied as it is by the forward half, never read by the backward
+        // one. There is no enum, because nothing of it crosses the cut as a branch.
+        plan.valueType = joinType;
+        plan.fields.assign(plan.arms.size(), {});
+        return true;
+    }
+    if (plan.shape == BranchShape::Mixed) {
+        // One pair member answers its tangent alone; more answer the tuple of them.
+        plan.tangentType = plan.pairTangentTypes.size() == 1
+                               ? plan.pairTangentTypes.front()
+                               : camel::core::type::TupleType::create(std::vector<Type *>(
+                                     plan.pairTangentTypes.begin(),
+                                     plan.pairTangentTypes.end()));
+    } else {
+        plan.valueType   = function->node(plan.arms.front().value) != nullptr
+                               ? function->node(plan.arms.front().value)->dataType()
+                               : nullptr;
+        plan.tangentType = function->node(plan.arms.front().tangent) != nullptr
+                               ? function->node(plan.arms.front().tangent)->dataType()
+                               : nullptr;
+        if (plan.valueType == nullptr || plan.tangentType == nullptr) {
+            why = "an arm's half of the pair has no type";
+            return false;
+        }
     }
     // Which nodes are on the tangent side: a tangent parameter, a read of the tangent of a call or of
     // a branch, and anything that reads one. The rest of what an arm's tangent side reads is a value
@@ -719,7 +816,16 @@ bool planBranch(
     for (const ArmCut &arm : plan.arms) {
         std::vector<gc_node_ref_t> fields;
         std::unordered_set<gc_node_ref_t> visited;
-        std::vector<gc_node_ref_t> stack{arm.tangent};
+        std::vector<gc_node_ref_t> stack;
+        if (plan.shape == BranchShape::Pair) {
+            stack.push_back(arm.tangent);
+        } else {
+            for (gc_node_ref_t member : arm.memberTangent) {
+                if (member != rt::kInvalidNodeRef) {
+                    stack.push_back(member);
+                }
+            }
+        }
         while (!stack.empty()) {
             const gc_node_ref_t ref = stack.back();
             stack.pop_back();
@@ -963,6 +1069,29 @@ residualsOf(const rt::GCGraph &lifted, const rt::Program *program, std::string *
             // A branch the tangent side reads: what crosses is one value, the enum the arm that ran
             // makes (design principles 9.9, the branch's residual), and what the arms read from
             // outside themselves is read like any other value the tangent side reads.
+            // A pair member of a branch's tuple is read half by half: the member itself is
+            // never carried, the branch it is a member of is.
+            if (const std::optional<MemberRead> memberRead = memberReadOf(lifted, ref);
+                memberRead.has_value() && memberRead->kind == rt::GCAccsKind::TupleIndex) {
+                const std::span<const gc_node_ref_t> memberIn = lifted.normInputsOf(ref);
+                if (memberIn.size() == 1 && lifted.node(memberIn.front()) != nullptr &&
+                    lifted.node(memberIn.front())->kind == rt::GCNodeKind::Join &&
+                    lifted.node(memberIn.front())->dataType() != nullptr &&
+                    lifted.node(memberIn.front())->dataType()->code() ==
+                        camel::core::type::TypeCode::Tuple &&
+                    !liftedMemberOf(lifted.node(memberIn.front())->dataType()).value) {
+                    const auto *joinTuple = static_cast<const camel::core::type::TupleType *>(
+                        lifted.node(memberIn.front())->dataType());
+                    if (memberRead->place < joinTuple->size() &&
+                        liftedMemberOf(const_cast<Type *>(joinTuple->typeAt(memberRead->place)))
+                            .value) {
+                        if (visited[memberIn.front()] == 0) {
+                            stack.push_back(memberIn.front());
+                        }
+                        continue;
+                    }
+                }
+            }
             if (const rt::GCNode *branchJoin = lifted.node(ref);
                 branchJoin != nullptr && branchJoin->kind == rt::GCNodeKind::Join) {
                 BranchPlan plan;
@@ -974,15 +1103,17 @@ residualsOf(const rt::GCGraph &lifted, const rt::Program *program, std::string *
                     }
                     return {};
                 }
-                if (std::find(found.begin(), found.end(), ref) == found.end()) {
-                    found.push_back(ref);
-                }
-                for (gc_node_ref_t outside : plan.outside) {
-                    if (outside < nodeCount && visited[outside] == 0) {
-                        stack.push_back(outside);
+                if (plan.shape != BranchShape::Pure) {
+                    if (std::find(found.begin(), found.end(), ref) == found.end()) {
+                        found.push_back(ref);
                     }
+                    for (gc_node_ref_t outside : plan.outside) {
+                        if (outside < nodeCount && visited[outside] == 0) {
+                            stack.push_back(outside);
+                        }
+                    }
+                    continue;
                 }
-                continue;
             }
             // A read of the pair's **tangent** component of a call whose callee answers the pair:
             // what it stands for is that callee's own linear half applied to the tangents the call
@@ -1313,11 +1444,13 @@ residualsOf(const rt::GCGraph &lifted, const rt::Program *program, std::string *
             if (!planBranch(&lifted, program, ref, plan, planWhy)) {
                 return {};
             }
-            residual.parameter = Residual::kNotAParameter;
-            residual.branch    = true;
-            residual.type      = plan.residualType;
-            residuals.push_back(residual);
-            continue;
+            if (plan.shape != BranchShape::Pure) {
+                residual.parameter = Residual::kNotAParameter;
+                residual.branch    = true;
+                residual.type      = plan.residualType;
+                residuals.push_back(residual);
+                continue;
+            }
         }
         const size_t index = portIndex[ref];
         if (index != Residual::kNotAParameter) {
@@ -1753,9 +1886,38 @@ bool buildForwardBranch(
         return false;
     }
     const gc_node_ref_t conditionCopy = half.copyOf[plan.condition];
-    Type *const pairType = TupleType::create(std::vector<Type *>{plan.valueType, plan.residualType});
+    Type *pairType = nullptr;
+    if (plan.shape == BranchShape::Pair) {
+        pairType = TupleType::create(std::vector<Type *>{plan.valueType, plan.residualType});
+    } else if (plan.shape == BranchShape::Mixed) {
+        std::vector<Type *> members = plan.memberTypes;
+        members.push_back(plan.residualType);
+        pairType = TupleType::create(std::move(members));
+    } else {
+        pairType = plan.valueType;
+    }
+    // A node the arm yields is a node of the arm: a constant belongs to no region, so the arm
+    // yields a copy of it.
+    const auto ownedByArm = [&](gc_node_ref_t source, gc_node_ref_t copy) {
+        const rt::GCNode *face = half.source->node(source);
+        if (face == nullptr || face->kind != rt::GCNodeKind::Data) {
+            return copy;
+        }
+        const gc_node_ref_t again = draft.addOperNode(face->dataType(), nullptr, ":op/copy");
+        draft.setNormInputs(again, std::span<const gc_node_ref_t>(&copy, 1));
+        return again;
+    };
     for (size_t i = 0; i < plan.arms.size(); ++i) {
-        std::vector<gc_node_ref_t> roots{plan.arms[i].value};
+        std::vector<gc_node_ref_t> roots;
+        if (plan.shape == BranchShape::Mixed) {
+            for (gc_node_ref_t member : plan.arms[i].memberValue) {
+                if (member != rt::kInvalidNodeRef) {
+                    roots.push_back(member);
+                }
+            }
+        } else {
+            roots.push_back(plan.arms[i].value);
+        }
         roots.insert(roots.end(), plan.fields[i].begin(), plan.fields[i].end());
         if (!copyArmInputs(half, half.source, plan.arms[i], roots, {}, refusal)) {
             return false;
@@ -1766,7 +1928,28 @@ bool buildForwardBranch(
         const ArmCut &arm     = plan.arms[i];
         const uint32_t region = branch.addArm(0);
         draft.setInsertRegion(region);
-        bool ok = half.copyHalf(arm.value, refusal);
+        bool ok = true;
+        if (plan.shape == BranchShape::Mixed) {
+            for (gc_node_ref_t member : arm.memberValue) {
+                if (member != rt::kInvalidNodeRef) {
+                    ok = ok && half.copyHalf(member, refusal);
+                }
+            }
+        } else {
+            ok = half.copyHalf(arm.value, refusal);
+        }
+        if (plan.shape == BranchShape::Pure) {
+            if (!ok) {
+                draft.setInsertRegion(0);
+                branch.discard();
+                return false;
+            }
+            const gc_node_ref_t yielded = ownedByArm(arm.value, half.copyOf[arm.value]);
+            draft.setInsertRegion(0);
+            draft.setRegionResult(region, yielded);
+            branch.setArmResult(region, yielded);
+            continue;
+        }
         std::vector<gc_node_ref_t> made{draft.materializeStaticValue(
             camel::core::rtdata::toSlot<int64_t>(static_cast<int64_t>(i)),
             Type::Int64(),
@@ -1782,7 +1965,29 @@ bool buildForwardBranch(
         }
         const gc_node_ref_t variant = draft.addOperNode(plan.residualType, nullptr, ":enum/make");
         draft.setNormInputs(variant, std::span<const gc_node_ref_t>(made.data(), made.size()));
-        const std::array<gc_node_ref_t, 2> yields{half.copyOf[arm.value], variant};
+        std::vector<gc_node_ref_t> yields;
+        if (plan.shape == BranchShape::Mixed) {
+            for (size_t j = 0; j < arm.memberValue.size(); ++j) {
+                const gc_node_ref_t member = arm.memberValue[j];
+                if (member == rt::kInvalidNodeRef) {
+                    // A constant the literal leaves to its template: written again here, and given to
+                    // the arm by a copy, as every constant an arm yields is.
+                    const gc_node_ref_t constant = draft.materializeStaticValue(
+                        arm.memberSlot[j],
+                        plan.memberTypes[j],
+                        rt::kGCNodeFlagConstant);
+                    const gc_node_ref_t again =
+                        draft.addOperNode(plan.memberTypes[j], nullptr, ":op/copy");
+                    draft.setNormInputs(again, std::span<const gc_node_ref_t>(&constant, 1));
+                    yields.push_back(again);
+                    continue;
+                }
+                yields.push_back(ownedByArm(member, half.copyOf[member]));
+            }
+        } else {
+            yields.push_back(half.copyOf[arm.value]);
+        }
+        yields.push_back(variant);
         const gc_node_ref_t pair =
             fillTuple(draft, pairType, std::span<const gc_node_ref_t>(yields.data(), yields.size()));
         draft.setInsertRegion(0);
@@ -1790,7 +1995,12 @@ bool buildForwardBranch(
         branch.setArmResult(region, pair);
     }
     joinOut = branch.finishBranch(pairType, conditionCopy);
-    enumOut = draft.addAccsNode(plan.residualType, 1);
+    if (plan.shape == BranchShape::Pure) {
+        return true;
+    }
+    enumOut = draft.addAccsNode(
+        plan.residualType,
+        plan.shape == BranchShape::Mixed ? plan.memberTypes.size() : 1);
     draft.setNormInputs(enumOut, std::span<const gc_node_ref_t>(&joinOut, 1));
     return true;
 }
@@ -1812,9 +2022,23 @@ bool buildBackwardBranch(
     const gc_node_ref_t isFirst = draft.addOperNode(Type::Bool(), nullptr, ":op/eq_l");
     const std::array<gc_node_ref_t, 2> compared{tag, constant(0)};
     draft.setNormInputs(isFirst, std::span<const gc_node_ref_t>(compared.data(), compared.size()));
+    const auto tangentRootsOf = [&](const ArmCut &arm) {
+        std::vector<gc_node_ref_t> roots;
+        if (plan.shape == BranchShape::Pair) {
+            roots.push_back(arm.tangent);
+        } else {
+            for (gc_node_ref_t member : arm.memberTangent) {
+                if (member != rt::kInvalidNodeRef) {
+                    roots.push_back(member);
+                }
+            }
+        }
+        return roots;
+    };
     for (size_t i = 0; i < plan.arms.size(); ++i) {
         if (!copyArmInputs(
-                half, half.source, plan.arms[i], {plan.arms[i].tangent}, plan.fields[i], refusal)) {
+                half, half.source, plan.arms[i], tangentRootsOf(plan.arms[i]), plan.fields[i],
+                refusal)) {
             return false;
         }
     }
@@ -1834,7 +2058,10 @@ bool buildBackwardBranch(
             draft.setNormInputs(read, std::span<const gc_node_ref_t>(at.data(), at.size()));
             half.seed(field, read);
         }
-        const bool ok = half.copyHalf(arm.tangent, refusal);
+        bool ok = true;
+        for (gc_node_ref_t root : tangentRootsOf(arm)) {
+            ok = ok && half.copyHalf(root, refusal);
+        }
         if (!ok) {
             draft.setInsertRegion(0);
             branch.discard();
@@ -1842,13 +2069,33 @@ bool buildBackwardBranch(
         }
         // An arm yields a node of its own region: a tangent that is a constant (an arm that does
         // not move) is a node of no region, so the arm yields a copy of it.
-        gc_node_ref_t yielded = half.copyOf[arm.tangent];
-        if (half.source->node(arm.tangent) != nullptr &&
-            half.source->node(arm.tangent)->kind == rt::GCNodeKind::Data) {
-            const gc_node_ref_t copy =
-                draft.addOperNode(plan.tangentType, nullptr, ":op/copy");
-            draft.setNormInputs(copy, std::span<const gc_node_ref_t>(&yielded, 1));
-            yielded = copy;
+        const auto ownedByArm = [&](gc_node_ref_t source, Type *type) {
+            gc_node_ref_t made = half.copyOf[source];
+            if (half.source->node(source) != nullptr &&
+                half.source->node(source)->kind == rt::GCNodeKind::Data) {
+                const gc_node_ref_t copy = draft.addOperNode(type, nullptr, ":op/copy");
+                draft.setNormInputs(copy, std::span<const gc_node_ref_t>(&made, 1));
+                made = copy;
+            }
+            return made;
+        };
+        gc_node_ref_t yielded = rt::kInvalidNodeRef;
+        if (plan.shape == BranchShape::Pair) {
+            yielded = ownedByArm(arm.tangent, plan.tangentType);
+        } else {
+            std::vector<gc_node_ref_t> tangents;
+            size_t at = 0;
+            for (gc_node_ref_t member : arm.memberTangent) {
+                if (member != rt::kInvalidNodeRef) {
+                    tangents.push_back(ownedByArm(member, plan.pairTangentTypes[at++]));
+                }
+            }
+            yielded = tangents.size() == 1
+                          ? tangents.front()
+                          : fillTuple(
+                                draft,
+                                plan.tangentType,
+                                std::span<const gc_node_ref_t>(tangents.data(), tangents.size()));
         }
         draft.setInsertRegion(0);
         draft.setRegionResult(region, yielded);
@@ -2954,8 +3201,23 @@ SplitGraph buildSplitGraph(
             if (!buildForwardBranch(draft, forward, plan, refusal, joinOut, enumOut)) {
                 return false;
             }
-            forward.copyOf[join]    = joinOut;
-            forward.branchEnum[join] = enumOut;
+            forward.copyOf[join] = joinOut;
+            if (plan.shape != BranchShape::Pure) {
+                forward.branchEnum[join] = enumOut;
+            }
+            if (plan.shape == BranchShape::Mixed) {
+                std::vector<int> places;
+                std::vector<Type *> values;
+                int next = 0;
+                for (size_t j = 0; j < plan.pairMember.size(); ++j) {
+                    places.push_back(plan.pairMember[j] != 0 ? next++ : -1);
+                    if (plan.pairMember[j] != 0) {
+                        values.push_back(plan.memberTypes[j]);
+                    }
+                }
+                forward.branchPairs[join] = std::move(places);
+                forward.branchKept[join]  = std::move(values);
+            }
             return true;
         };
         if (function != nullptr && !addWithPorts(forward, function->view())) {
@@ -3318,6 +3580,15 @@ SplitGraph buildSplitGraph(
                     return false;
                 }
                 backward.copyOf[join] = joinOut;
+                if (plan.shape == BranchShape::Mixed) {
+                    std::vector<int> places;
+                    int next = 0;
+                    for (char pair : plan.pairMember) {
+                        places.push_back(pair != 0 ? next++ : -1);
+                    }
+                    backward.branchPairs[join] = std::move(places);
+                    backward.branchKept[join]  = plan.pairTangentTypes;
+                }
                 return true;
             };
         }
