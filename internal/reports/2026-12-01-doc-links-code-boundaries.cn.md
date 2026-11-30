@@ -141,7 +141,7 @@ Prose with [a](README.md) a real broken link.
 `git ls-files '*.md' | ForEach-Object { $n = (Select-String -LiteralPath $_ -Pattern '^\s*(```|~~~)' -AllMatches).Count; if ($n % 2 -eq 1) { "$_ $n" } }`。
 当前读数：**0 页**（`--all` 也是绿的，两件事互相印证）。
 
-## 3 值得修 / 不值得修（建议，不是改动）
+## 3 值得修 / 不值得修（写审计时的判断；实际处置见 §6）
 
 - **值得**：第 2 类（双反引号）、第 18 类（注释里的假锚）、第 19 类（围栏里的假锚）、第 25 类（引用式链接完全漏检）。
   前三个都是一到两行的事：行内代码改成"等长反引号配对"而不是 `[^`]*`；`anchorsOf` 先过一遍 `withoutCode`；
@@ -165,6 +165,55 @@ Prose with [a](README.md) a real broken link.
 
 ## 5 边界
 
-- 没有改 `scripts/check-doc-links.mjs`，没有改任何被检页，没有提交探针；
-- 结论只针对尖 `9399f6de71` 的检查器；第 14 类的判词依赖那次 `\s*` 修正，若修正回退，该类读数随之变化；
+- §1–§3 的读数是**改之前**的检查器上的读数（尖 `9399f6de71`）；§6 是处置之后的读数；
+- 没有提交探针文件（`tmp/doc-links-audit/` 只在本地）；
 - "活口"是计数不是穷举：第 18 类（注释里的 `# `）只给了命令没给全量枚举。
+
+## 6 处置结果（改完之后）
+
+改的是 `scripts/check-doc-links.mjs` 一个文件，五处，全部是一件事：让"什么算代码、什么算正文"与 CommonMark 一致。
+
+| 改什么 | 改前 | 改后 |
+|---|---|---|
+| 围栏缩进上限 | `^\s*`（任意缩进都算围栏） | `FENCE = /^ {0,3}(```\|~~~)[^\n]*\n[\s\S]*?^ {0,3}\1[^\n]*$/gm`，**开栏与闭栏都收**；4 格及以上是缩进式代码块，不是围栏 |
+| 行内代码配对 | `` `[^`\n]*` ``（把 `` `` `` 当一对空代码） | `blankInlineCode`：等长反引号配对，**且不跨行** |
+| HTML 注释 | 不处理 | `withoutComments`：注释抹成空白（保行号）；链接扫描与锚点扫描都走 `proseOf` |
+| `<a name>` | 读**原文** | 读 `withoutFencesAndComments`（围栏与注释之外） |
+| 转义括号 | `\[x](…)` 照报 | 链接正则加 `(?<!\\)` |
+
+**行内代码为什么不许跨行**：CommonMark 允许跨行，但这棵树里有一行少一个反引号（`internal/backlog.md`），
+跨行配对会把它和几十行之后的一对反引号配成一段"代码"，把中间的真链接抹掉——实测那一版让
+`internal/backlog.md:743` 的 `[void](...)` 重新变成链接（全树 165 个红）。**跨行配对在这里比不跨行更坏**，故按行配对。
+
+**探针前后读数**（同一批探针，`node scripts/check-doc-links.mjs <file>`）：
+
+| 探针 | 类 | 改前 rc | 改后 rc | 改后判词 |
+|---|---|---|---|---|
+| `p26-overblank-indented` | ⑫ 缩进代码块吞掉散文 | **0**（绿得不对） | **1** | `p26-overblank-indented.md:5: 'missing-p26.md': no such file` |
+| `p2-inline-double` | ① 双反引号行内代码 | 1 | **0** | 不再报 |
+| `p12-anchor-html-comment` | ⑩ 注释里的标题 | **0**（假锚） | **1** | `:7: '#hidden': no heading with this anchor` |
+| `p13-anchor-fence-html` | ⑪ 围栏里的 `<a name>` | **0**（假锚） | **1** | `:7: '#probe': no heading with this anchor` |
+| `p29-escaped-link` | ⑨ 转义括号 | 1 | **0** | 不再报 |
+| `p16-html-comment-link` | ㉓ 注释里的链接（顺带） | 1 | **0** | 不再报 |
+| `p1`/`p15`/`p3`/`p4`/`p8`/`p22`/`p24`/`p30` | 原本就正确的那些 | 0 | **0** | 不变（回归） |
+| `p11`/`p19` | 缩进围栏、缩进代码块里的标题 | 1 | **1** | 不变（正确） |
+| `p14-anchor-setext` | ⑳ Setext 标题 | 1 | **1** | 不变（仍漏锚，未修） |
+| `p28-indented-code-link` | ⑦ 缩进代码块里的链接 | 1 | **1** | 不变（仍误报，按"报给决策者"处理） |
+
+**全树读数**（`--all` 扫到 1774 份文档；换底之后同一命令是 1776 份——别的车道在这之间又加了两页——读数同样 rc=0）：
+
+- `--all`：改前 `no broken links in 1774 document(s)` rc=0；改后**同一条** rc=0；
+- `--citations`：`no unverified citation: 1298 of 1298 symbol citation(s) verified, 2860 path citation(s) across 7823 file(s)` rc=0；
+- `--default-roots`（62 页）/ `--technical-index`（59 页）/ `--source-line-citations`（205 页）/ `--questions-index`：全部 rc=0，与改前同；
+- 4 空格 + 围栏标记的那 4 页（`docs/design/io-concurrency-streams/plan.cn.md`、`docs/setup.cn.md`、
+  `docs/setup.en.md`、`internal/reviews/questions-2026-10-26-late.md`）逐页跑：**4/4 rc=0**，没有真链接被抹掉；
+- `internal/reports/2026-12-01-w4-prl-window-recipe.cn.md`（3 格缩进围栏那一页）：rc=0。
+
+**两次中间态是真发生过的，记下来免得下一个人重犯**：① 只收紧围栏、不修行内代码时，
+缩进代码块里那对围栏标记被行内规则配成一段，散文照旧被吞（`p26` 仍 rc=0）⇒ 两处必须一起改；
+② 行内代码允许跨行时，`internal/backlog.md` 那个少掉的反引号把 743 行的一对配走，
+`[void](...)` 变回链接、全树 165 个红 ⇒ **按行配对**是对的。
+
+**没做的**：第 ②③④⑤⑥⑭ 类（要逐行状态机）、第 ⑬ 类（引用式链接：29 处定义仍不被检查，改它会把 29 条链一次性暴露，
+冻结后单独一格）、第 ⑦ 类（缩进代码块里的链接仍误报）、第 ⑳ 类（Setext 仍漏锚）；
+`inFence` 仍用 `^\s*`——它决定"这条引用是不是写在示例里"，不影响链接判定，有意留着。
