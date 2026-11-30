@@ -76,10 +76,9 @@ const gitIn = (repo, args) =>
     new Promise((resolve, reject) =>
         execFile('git', ['-C', repo, ...args], { env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' }, maxBuffer: 16 << 20 },
             (error, stdout) => (error ? reject(error) : resolve(stdout))))
-// The two references every reading of the pushed line stands on. Nothing else refreshes them in the
-// checkout the watch reads, so a beat that read them as they were saw an old integration tip: the
-// items' "merged" column, a branch's behind count and the hot-reloaded files all come from them.
-// Taken at the start of each beat, before anything reads a reference. Only references are updated,
+// The references every reading stands on (the pushed line, fsh-dev, the branches). Taken once at the
+// start of each beat, before anything reads one: the items' "merged" column, a branch's behind count and
+// the hot-reloaded files all come from them. The measurement is told it happened and does not fetch again. Only references are updated,
 // never the working tree, and a fetch still running from the last beat makes this beat skip rather
 // than stack a second one behind it. A failed or timed-out fetch leaves the references as they were
 // and is reported as `refsStale`, so a reading built on them says so.
@@ -93,7 +92,7 @@ export function refreshPushedRefs(repo, remote = 'origin', seconds = REFS_FETCH_
     return new Promise((resolve) => {
         execFile(
             'git',
-            ['-C', repo, 'fetch', '--no-tags', remote, 'integration', 'develop'],
+            ['-C', repo, 'fetch', '--no-tags', '--prune', remote],
             {
                 env: { ...process.env, GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0' },
                 timeout: seconds * 1000,
@@ -826,7 +825,7 @@ export function apply(ctx, rawConfig) {
             for (const id of [...tails.keys()]) if (!live.has(id) && id !== claimed) tails.delete(id)
             for (const id of [...since.keys()]) if (!live.has(id) && id !== claimed) since.delete(id)
             for (const id of [...volume.keys()]) if (!live.has(id) && id !== claimed) volume.delete(id)
-            await refreshPushedRefs(config.repo)
+            const beatRefs = config.fetch !== false ? await refreshPushedRefs(config.repo) : { skipped: true }
             await reloadHot(config.repo, (change) => {
                 const entry = { kind: 'hot-reload', at: now, ...change }
                 record(entry)
@@ -840,6 +839,7 @@ export function apply(ctx, rawConfig) {
                 buildHost: config.buildHost,
                 buildProbe: config.buildProbe,
                 itemsModule: hot.items.module,
+                refsRefreshed: beatRefs.skipped ? null : { at: beatRefs.at, error: beatRefs.stale ? beatRefs.error || 'fetch failed' : null },
             })
             const agent = target()
             lanesNow = await lanesOf(agent ? String(agent.id) : null)

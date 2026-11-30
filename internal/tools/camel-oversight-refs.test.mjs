@@ -6,13 +6,13 @@
  *
  * Four properties, each on a real repository pair built in a scratch directory:
  *
- *   1. a push to the remote's integration and develop reaches `origin/integration` and
- *      `origin/develop` of the watched checkout, and nothing else in it moves: no other branch, no
- *      tag, no file in the working tree;
+ *   1. a push to the remote reaches its references in the watched checkout, and nothing else in it
+ *      moves: no tag, no file in the working tree;
  *   2. a remote that cannot be reached leaves the references as they were and reports `stale` with a
  *      reason, and the next good fetch clears it;
  *   3. a fetch that is still running makes the next call skip instead of starting a second one;
- *   4. a fetch that outlives its limit is killed and reported as stale.
+ *   4. a fetch that outlives its limit is killed and reported as stale;
+ *   5. the measurement skips its own fetch when the beat already made one, and makes it when not.
  *
  * Usage: node internal/tools/camel-oversight-refs.test.mjs
  */
@@ -75,7 +75,7 @@ const done = await plugin.refreshPushedRefs(watched)
 check('a good fetch is not stale', done.stale === false && done.error === null, JSON.stringify(done))
 check('origin/integration moved to the pushed tip', tip('origin/integration') === second)
 check('origin/develop moved to the pushed tip', tip('origin/develop') === second)
-check('no other branch was fetched', tip('origin/other') === first)
+check('every branch was fetched, as the measurement used to', tip('origin/other') === second)
 check('no tag was fetched', git(watched, 'tag', '--list').trim() === '')
 check('the working tree is untouched', fs.readFileSync(path.join(watched, 'file.txt'), 'utf8').trim() === 'first')
 check('the working tree has no change to report', git(watched, 'status', '--porcelain') === '')
@@ -109,6 +109,18 @@ const timedOut = await (async () => {
 })()
 check('a fetch past its limit is killed and reported', timedOut.stale === true && /timed out/.test(timedOut.error || ''), JSON.stringify(timedOut))
 check('and the kill came at the limit, not at the end of the hang', Date.now() - before < 20000, `${Date.now() - before} ms`)
+
+// The measurement does not fetch again when the beat already did, and still does when it did not.
+const measureModule = await import(new URL('./camel-oversight/measure.js', import.meta.url).href)
+const fourth = commit('fourth')
+git(seed, 'push', '-q', 'origin', 'develop:other')
+const told = await measureModule.measure({ repo: watched, refsRefreshed: { at: Date.now(), error: null } })
+check('a marked beat takes its fetch outcome from the marker', told.fetched === 'ok', JSON.stringify(told.fetched))
+check('a marked beat does not fetch again', tip('origin/other') !== fourth)
+const failedBeat = await measureModule.measure({ repo: watched, refsRefreshed: { at: Date.now(), error: 'boom' } })
+check('a marked failure is reported as unreadable, not retried', failedBeat.fetched && failedBeat.fetched.unreadable === 'boom' && tip('origin/other') !== fourth, JSON.stringify(failedBeat.fetched))
+const unmarked = await measureModule.measure({ repo: watched })
+check('an unmarked beat fetches as before', unmarked.fetched === 'ok' && tip('origin/other') === fourth, JSON.stringify(unmarked.fetched))
 
 try {
     fs.rmSync(sandbox, { recursive: true, force: true })
