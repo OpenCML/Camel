@@ -21,3 +21,29 @@ q.a=2       ← 应 12
 **为什么 ② 的用例暂不入计划**：按当前事实录 `14 / p.a=1 / q.a=2`，等于**用测试把缺陷固化成规范**（原则优先于读数，`AGENTS.md`）。② 留作本项的验收用例，修好后与 `14 / p.a=2 / q.a=12` 一起进 `feat/compile/array_alias`。
 
 **待办**：只读定位"路径实参的写回"这条链（`__assn__`/`__set_field__` 一类在实参绑定处是否有对应生成），先给判定点与改法，再决定派谁做（`src/compile` 的语义面）。
+
+## 2026-11-30T17:02+08:00 我独立复现（比 `lane-stdlib-reds` 报的更宽）
+
+用主检出的二进制（`out/latest/bin/camel.exe`，`D:\Temp\wtprobe\`，只读探针，未进任何枝）跑了两份最小程序：
+
+```
+【一名 + 一下标】                    【两下标】
+func bump(var x: int) => int {        func bump(var x: int) => int {
+    x = x + 1; return x }                 x = x + 1; return x }
+var a = 1                             var xs = [1, 2]
+println(bump(a))    -> 2              println(bump(xs[0])) -> 2
+println('a={}'->format<a>) -> a=2     println('xs[0]={}'->format<xs[0]>) -> xs[0]=1
+var xs = [1, 2]
+println(bump(xs[1])) -> 3
+println('xs[1]={}'->format<xs[1]>) -> xs[1]=2
+```
+
+⇒ **整名字的写回有效**（`a=2`），**下标路径的写回无效**（`xs[0]` 仍是 1、`xs[1]` 仍是 2，而返回值 `2`/`3` 证明值进去了）。也就是说：
+
+- `f(a)`：传进去、写回来 ✓
+- `f(a[i])`：传进去、**写不回来** ✗（原则 `docs/design-principles.cn.md:198` 明写「`f(a[i])` 写回 `a[i]`」）
+- `f(p.a)`：目前连传都传不进去（`ImmutablePassedToVarParam`，`var-record-field-arg` 在修）
+
+**这解释了为什么 `var-arg-same-root` 那三条 `array_alias` 用例能绿**：它们只判"**报不报错**"（`f(xs[0], xs[1])` 应报同根），不判写回值——所以这条缺陷从未被任何用例钉到。
+
+**影响面**：凡是"以下标/字段路径作 `var` 实参"的程序，写回都静默丢失（返回值对、副作用丢），这是**静默错**（不是编译错），比编译错更危险。**优先级**：高于本项原本的"字段路径写回"，因为它是同一机制、且影响所有下标实参。
