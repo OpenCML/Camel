@@ -11,6 +11,7 @@
 [[tests]]
 name = "find.value_slot.keyword_form_simulated_by_a_draft"
 desc = "A `find`-shaped EACH (join `first`) answers with a `T?`: the element itself when a round matched, the null slot when none did."
+kind = "behavior"
 case = "../../../cases/smoke/core/prl_scheduler.cml"
 args = ["${case}", "test::each_node", "std::nvm"]
 expect_exit = 0
@@ -20,6 +21,7 @@ expect_output_not_contains = ["EACH_COMMIT refused"]
 [[tests]]
 name = "find.value_slot.graph_side.keyword_form_simulated_by_a_draft"
 desc = "On the graph the value slot is the EACH node's own type text: `first` gives `i32?` where `collect`/`keep` give `i32[]`, and a draft standing for a keyword form writes `unordered=1` (W5). The rounds may interleave; the result order is not what this bit is about."
+kind = "behavior"
 case = "../../../cases/smoke/core/prl_scheduler.cml"
 args = ["${case}", "test::each_node", "std::nop"]
 expect_exit = 0
