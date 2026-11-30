@@ -3467,3 +3467,11 @@ egionToGraph 全无），而 EACH 条件/体是当前图的 inline 区域。四�
 - **晋级**：`2cc22fb27e` 那次因"promotion 95 表里一条用例已删"失败（`modules.autodiff_library_reverse/autodiff.vjp_rule_is_refused_by_the_library`，尖上确认已删），已带 `--accept-missing` 重起（作业 `20261130-040745-46443720`，起点 `4644372063`）。
 - **合并线**：批 C 已推（`merged 2`、`pushed true`、`5030 case(s), 2 red, 0 new`，两条红逐名都在 pg95；`docs.snippets_compile` 属预算类不算新红）；队列 `oper-selection → struct-keyed-access → case-threads → mrf-width-reduction → plan-fields-kind → block-identity-by-content → kinds-oper@a94dfbd872`。
 - **E8 判据**：`lane/commit-walk@248bcdc728`（收窄 `draft_session.cpp` 9 行）机制读数硬（730 进程、13,367 张被跳过的图、**0 张会变**、max 993）、`feat/**` 5065/5039/4 与三层逐名同基线；E8 墙钟 3.54–3.65 → 3.56–3.80 s、两次 `load 32–46 > 8` ⇒ **判据改记"不劣化（不可比窗口，读数留档）"**，不追造正信号。
+
+## 2026-11-30 12:55 backlog 刷新（插件点名的 9 条滞留行，逐条处置）
+
+- **D-1130-151（facts 编解码面读注册表）⇒ 结案**：枝 `lane/facts-portable-face@f7aecc546a` 按 `D-1130-188` 的"无主存档后删"已打 `archive/lane/facts-portable-face-2026-11-30` 并删除；E8 判据读数已交（`steps/calls` **1.00/1.00**、`misses` 0），**计时部分**并入测量线（与 E8/`gc_soak`/`graph_space` 同窗口）。
+- **C-1130-91（`inline-variadic` 16 条红）⇒ doing，归格 8**：`lane/inline-variadic` 现 ahead 13、落后尖 201 笔 ⇒ 换底后补**枝面读数**再排车；它的判读（`mutablePayloadOf … several writings`）是格 8 "多写诊断"那一半。
+- **D-1129-057（`graph_space_grad` 3 ms/版本花在哪）⇒ 转测量线**：与 E8 `heldGraph`、`gc_soak` 档位一次窗口排完，出 `P1`（`phases` 的 `mean after the first`）与分档表；不在车道里等。
+- **D-1129-062（RQ1 计时口径）⇒ done**：口径已定稿（in-process `--time-phases` 的 `wall_ns`，前端/各遍/启动分列，不用进程墙钟）；产出面是 W1 的 RQ1 Camel 列，等测量线出初步版。
+- **D-1129-063（C2 的 `time::timed` + `bench` 改名）⇒ doing，缩到两条**：`time::timed` **已合入尖**（`7c756dc530`，`src/stdlib/perf.cml`）；剩 "经同一 `invoke` 入口" 与 **`bench::timeit`**（尖上无此名）⇒ 前者等 `lane/c2-pass-call` 落地、后者未开工。
