@@ -76,3 +76,9 @@ void printScalar(std::ostream &os, slot_t data, const Type *type) {
 改前/改后对照与逐计划读数在 `internal/reports/2026-11-30-function-value-text.cn.md`。
 
 **仍未裁的就是本页第 ② 节那两条路**：`println(func)` 该不该有输出（现留着身份文本 `Function(graph=…)`，它今天本来就不 abort；改成拒绝会连带改 `std::gir` 系快照的 label）。
+
+## 负责人裁定（2026-11-30）
+
+**打签名。** `println` 一个函数值打出它的函数类型，与类型打印同一份文本（`with` 参数与形参照类型的写法），不打 `Function(graph=…, tupleSlots=…)` 这种带图名与槽位的身份文本。已写进设计原则"函数值没有身份"那一条。
+
+落地口径：值的文本（`printScalar` 与 `println` 走的那条）改成签名；`std::gir` 系的 DOT 是图的视图，它的节点标签另由图的打印器写，可以继续写图名，不借值的文本，所以那几份快照不跟着变；`std::jgir` 照 ⑦ 节已落地的结构化字段不动。用例：一个普通函数、一个带 `with` 参数的函数、一个闭包，各打一行，钉住签名文本。
