@@ -48,7 +48,7 @@ export func fold_zero_adds::<F>(p: F) => F! spelling sync {
     hits->foreach<func (n: Node) {
         replace(n, inputs(n)[0])
     }>
-    return commit(d)
+    return commit::<F, F>(d)
 }
 
 export func count_adds::<F>(p: F) => F! spelling sync {
@@ -61,8 +61,8 @@ export func count_adds::<F>(p: F) => F! spelling sync {
 
 export func commit_twice::<F>(p: F) => F! sync {
     let d = open(p)
-    let first = commit::<F>(d)
-    let second = commit::<F>(d)
+    let first = commit::<F, F>(d)
+    let second = commit::<F, F>(d)
     println(match second {
         case error e => e.kind
         case v => 'ok'
@@ -76,7 +76,7 @@ export func break_types::<F>(p: F) => F! spelling sync {
     let adds = mainNodes(d)->filter<isAddZero>
     let texts = mainNodes(d)->filter<isString>
     replace(adds[0], texts[0])
-    return commit(d)
+    return commit::<F, F>(d)
 }
 
 /// The value of the node is still read.
@@ -84,7 +84,7 @@ export func erase_read::<F>(p: F) => F! spelling sync {
     let d = open(p)
     let adds = mainNodes(d)->filter<isAddZero>
     erase(adds[0])
-    return commit(d)
+    return commit::<F, F>(d)
 }
 
 export func abort_unused::<F>(p: F) => F! sync {
@@ -102,8 +102,8 @@ export func conflict::<F>(p: F) => F! spelling sync {
     let secondAdds = mainNodes(second)->filter<isAddZero>
     replace(firstAdds[0], inputs(firstAdds[0])[0])
     replace(secondAdds[0], inputs(secondAdds[0])[0])
-    let kept = commit::<F>(first)
-    println(match commit::<F>(second) {
+    let kept = commit::<F, F>(first)
+    println(match commit::<F, F>(second) {
         case error e => e.kind
         case v => 'ok'
     })

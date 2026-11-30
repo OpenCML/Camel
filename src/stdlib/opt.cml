@@ -189,7 +189,7 @@ func merge_hits::<F>(f: F) => F! sync {
     graphs(d)->foreach<func (g: Graph) => void {
         merge_hits_of(g)
     }>
-    return commit(d)
+    return commit::<F, F>(d)
 }
 
 /// Equal values written twice are one node, until none is left.
@@ -255,7 +255,7 @@ func erased::<F>(d: Draft<F>, hits: Node[]) => F! sync {
     hits->foreach<func (n: Node) => void {
         erase(n)
     }>
-    return commit(d)
+    return commit::<F, F>(d)
 }
 
 func dead_values::<F>(f: F) => F! when is_function::<F>() sync {
@@ -354,7 +354,7 @@ func fold_round(hits: Node[], budget: int) => bool {
 // inside an arm of a `match` or an `if` does not run, so one branch cannot commit inline while the
 // other abandons.
 func committed::<F>(d: Draft<F>) => F! sync {
-    return commit(d)
+    return commit::<F, F>(d)
 }
 
 func abandoned::<F>(d: Graph, f: F) => F! sync {

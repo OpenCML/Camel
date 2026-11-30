@@ -17,7 +17,7 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-336 diagnostics: 314 errors, 22 warnings. 14 carry a machine-applicable edit, 322 say why they carry none.
+338 diagnostics: 316 errors, 22 warnings. 14 carry a machine-applicable edit, 324 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -352,6 +352,8 @@ prints one entry.
 | `0x040001B1` | [RuntimeDiag::PassEffectOrder](#passeffectorder) | Error | no |
 | `0x040001B2` | [RuntimeDiag::NullSlotUnwrapped](#nullslotunwrapped) | Error | no |
 | `0x040001B6` | [RuntimeDiag::JitExecHasNoKernel](#jitexechasnokernel) | Error | no |
+| `0x040001CA` | [RuntimeDiag::DeclaredSignatureMismatch](#declaredsignaturemismatch) | Error | no |
+| `0x040001CB` | [RuntimeDiag::DeclaredEffectExceeded](#declaredeffectexceeded) | Error | no |
 | `0x0410000F` | [RuntimeDiag::PassesNeverRun](#passesneverrun) | Warn | no |
 | `0x04100015` | [RuntimeDiag::ConstantExpressionFaults](#constantexpressionfaults) | Warn | no |
 | `0x04100016` | [RuntimeDiag::TranslationLinksRuntime](#translationlinksruntime) | Warn | no |
@@ -9528,7 +9530,22 @@ This call writes back into '{0}' twice.
 Each 'var' argument is a write-back into the caller's name, so two arguments that name the same place are two write-backs into one target, and the callee's final value for it would be two values. Which element a subscript names is known only at run time, so the name is what is judged (design principles 3.5, 198). Hand two different names, or take the value out first and pass the result back afterwards.
 ```
 
-*No example: no test small enough to show raises it.*
+**Example** (`test/cases/compile/var_writeback/duplicate_root_refused.cml`, run as `camel test/cases/compile/var_writeback/duplicate_root_refused.cml std::fvm`)
+
+```camel
+// Two `var` arguments of one call that name the same place: the write-back has one target, so the
+// callee's final value for it would be two values (design principles 3.5, 198). Which element a
+// subscript names is known only at run time, so the name is what is judged.
+
+func combine(var x: int, var y: int) => int {
+    return x + y
+}
+
+func main() sync {
+    var a: int = 1
+    println(combine(a, a))
+}
+```
 
 ### IgnoredSideEffect
 
@@ -11800,6 +11817,50 @@ func main() sync {
     println(square(7))
 }
 ```
+
+### DeclaredSignatureMismatch
+
+`0x040001CA` · Error · `RuntimeDiag::DeclaredSignatureMismatch`
+
+**Fix**
+
+None: choice: build the declared function, or declare the function the edits build
+
+**Message**
+
+```text
+'{0}' committed a graph whose signature is not the one the edit block declares: {1}
+```
+
+**Help**
+
+```text
+An `edit` block is a declaration position: the type it writes is the whole promise its value makes, and the proof that the promise holds belongs to the commit that publishes it. A commit that publishes another function does not keep that promise, so the message names the signature the draft produced and the one the block declares.
+```
+
+*No example: no test small enough to show raises it.*
+
+### DeclaredEffectExceeded
+
+`0x040001CB` · Error · `RuntimeDiag::DeclaredEffectExceeded`
+
+**Fix**
+
+None: choice: name the resource in the block's declaration, or keep the edits from touching it
+
+**Message**
+
+```text
+'{0}' committed a graph that touches resource '{1}', which the edit block's declaration does not name
+```
+
+**Help**
+
+```text
+A block's declaration is the whole of what its value may do: a resource it does not name is one the value would use without saying so, and a caller of the declared type does not expect it. The message names the resource the declaration leaves out, one message per resource, so that the repair names what to write.
+```
+
+*No example: no test small enough to show raises it.*
 
 ### PassesNeverRun
 

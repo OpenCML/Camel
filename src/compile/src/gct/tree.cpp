@@ -107,6 +107,15 @@ std::shared_ptr<camel::core::module::Module> Tree::blockHeadModuleOf(const Node 
     return it == blockHeadModules_.end() ? nullptr : it->second;
 }
 
+void Tree::setBlockValue(const Node *value) {
+    if (value == nullptr) {
+        return;
+    }
+    blockValues_.insert(value);
+}
+
+bool Tree::isBlockValue(const Node *value) const { return blockValues_.contains(value); }
+
 void Tree::addFieldTagUses(const Node *decl, size_t field, std::vector<TagUse> uses) {
     if (uses.empty()) {
         return;
@@ -404,12 +413,33 @@ node_ptr_t Tree::makeDRef(OperId oper, const std::string &name) {
     return node;
 }
 
+node_ptr_t Tree::makeDRef(OperId oper, const std::string &name, std::vector<Type *> typeArgs) {
+    Node *node = makeDRef(oper, name);
+    if (!typeArgs.empty()) {
+        drefTypeArgs_[node] = std::move(typeArgs);
+    }
+    return node;
+}
+
 std::optional<OperId> Tree::operRefOf(const Node *node) const {
     const auto it = operRefs_.find(node);
     if (it == operRefs_.end()) {
         return std::nullopt;
     }
     return it->second;
+}
+
+void Tree::setBlockCommit(const Node *call) {
+    if (call != nullptr) {
+        blockCommits_.insert(call);
+    }
+}
+
+bool Tree::isBlockCommit(const Node *call) const { return blockCommits_.contains(call); }
+
+const std::vector<Type *> *Tree::typeArgsOf(const Node *node) const {
+    const auto it = drefTypeArgs_.find(node);
+    return it == drefTypeArgs_.end() ? nullptr : &it->second;
 }
 
 node_ptr_t Tree::makeVari() { return makeNode(NodeKind::VARI); }
@@ -761,6 +791,15 @@ node_ptr_t Tree::clone(const Node *node) {
         // the same kind, so its body resolves names in the same module.
         if (auto module = Tree::of(node)->blockHeadModuleOf(node); module != nullptr) {
             blockHeadModules_[copy] = std::move(module);
+        }
+        if (const auto *types = Tree::of(node)->typeArgsOf(node); types != nullptr) {
+            drefTypeArgs_[copy] = *types;
+        }
+        // The construction mark comes with the copy, and names the copy: a specialized body's
+        // commit call is the same construction the block's lowering made, and the original's
+        // address would name a node this copy is not.
+        if (Tree::of(node)->isBlockCommit(node)) {
+            blockCommits_.insert(copy);
         }
         // The defaults of the declaration's parameters come with it too: the copy is called
         // with the same rules.

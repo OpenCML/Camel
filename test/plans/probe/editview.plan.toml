@@ -266,6 +266,46 @@ expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 [[tests]]
+name = "editview.sec2_log_no_expected_type"
+desc = "Design section 2, example 2 with no expected type anywhere: the block's value is the head's own type (`((x: float) => float)!`), and an `int` function returning it is refused naming that type. The fallback the page names (no `let` type, no return type, no argument position) is pinned here."
+kind = "behavior"
+case = "../../cases/probe/editview/sec2_log_no_expected_type.cml"
+args = ["check", "${case}"]
+expect_exit = 1
+expect_stderr_contains = ["((x: float) => float)!"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+[[tests]]
+name = "editview.sec2_log_effect_exceeds_declared"
+desc = "Design section 8, the effect half: the head declares no effect while the body inlines a printing closure, so the commit refuses the block. The check that answers is the one every commit owes (`reaches past the effect its own type declares`), not the one the block's declaration adds: this block states no type, so its declaration is the function that was opened and the two questions have one answer -- and the commit's own question is asked first (`CommitCheck::Effect`, then `DeclaredEffect`). The program is run, not checked: a block is committed while it runs, so only running it reaches the commit."
+kind = "behavior"
+case = "../../cases/probe/editview/sec2_log_effect_exceeds_declared.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 1
+expect_stderr_contains = ["graph::commit", "reaches past the effect its own type declares"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "editview.sec2_log_as_argument"
+desc = "Design section 2, example 2 handed to a parameter whose type is `((x: float) => float uses var console)!`: the argument position is the third place the block's type comes from, and the value is `G!` there."
+kind = "behavior"
+case = "../../cases/probe/editview/sec2_log_as_argument.cml"
+args = ["check", "${case}"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+[[tests]]
+name = "editview.argument_control_mismatch"
+desc = "The control for the argument position: a plain argument that does not match its parameter is still refused with the same report, so the block's mark alone is what lets a block state its type in a parameter position."
+kind = "behavior"
+case = "../../cases/probe/editview/argument_control_mismatch.cml"
+args = ["check", "${case}"]
+expect_exit = 1
+expect_stderr_contains = ["No matching function found"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+[[tests]]
 name = "editview.commit_of_user_visible"
 desc = "`commit_of` is gone: the commit an edit block lowers to is `commit(d)`, and the witness-taking spelling was never a name a program could write. Importing it is refused rather than resolving to an internal."
 kind = "behavior"
@@ -273,5 +313,47 @@ case = "../../cases/probe/editview/commit_of_user_visible.cml"
 args = ["check", "${case}"]
 expect_exit = 1
 expect_stderr_contains = ["commit_of"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+[[tests]]
+name = "editview.declared_effect_exceeds_block_type"
+desc = "RED, a reading and not yet a criterion: design section 8, the declaration half -- the block states `uses var console` while the function it opens reaches `fs`, and the expectation is written outside the block, so the refusal expected is the declared-side one naming `fs`. It does not come, and a probe in the commit kernel reads why: `stated=1` with the opened function's type as the declaration, for a block whose type is stated outside it -- the lowering of the block's tail does not carry the type the position states into the commit. The case records that gap rather than asserting the behavior."
+kind = "behavior"
+case = "../../cases/probe/editview/declared_effect_exceeds_block_type.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 1
+expect_stderr_contains = ["committed a graph that touches resource 'fs'", "declaration does not name"]
+known_fail = true
+known_fail_owner = "commit-check"
+known_fail_reason = "the block's stated type does not reach the commit: `src/compile/src/gct/builder_data.cpp` lowers a block's tail without the type the position states"
+known_fail_note = "The kernel reads `stated=1` with the opened function's type as the declaration, so the declared-side question is asked of a promise the program did not make. The mark ends when a block whose type is stated outside it refuses as declared, and this entry then prints the two lines it expects."
+known_fail_ends_when = { prints = "declaration does not name" }
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "editview.declared_signature_mismatch"
+desc = "Design section 8, the signature half: the block's type is written outside it and states two parameters while the function it opens takes one, so the declaration the commit answers for is not the function it publishes. The commit refuses with the declared-signature diagnostic -- not a crash and not a silent publication -- and the block's value is the error it answers with."
+kind = "behavior"
+case = "../../cases/probe/editview/declared_signature_mismatch.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 1
+expect_stderr_contains = ["signature is not the one the edit block declares"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "editview.generic_block"
+desc = "RED, a reading of the same gap in the shape the pass library writes: a block inside a generic function (`F` a type parameter, the function it opens known only at the instance) does not reach its commit's resolution -- `No matching function found for argument types: <> (Draft<(x: int) => int pur...` at the instance `relabel<(x: int) => int pure>`, the type checker reading a call that states no type arguments. The case reads that the block's two type arguments are not written for a call inside a generic body."
+kind = "behavior"
+case = "../../cases/probe/editview/generic_block.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["published"]
+known_fail = true
+known_fail_owner = "commit-check"
+known_fail_reason = "a block inside a generic function resolves its commit with no type arguments: `src/compile/src/gir/builder_call.cpp#takeCallResolutionInputs` sees the mark but the instance's call is resolved again without it"
+known_fail_note = "The same gap as the entry above, in the shape the pass library writes: `F` is a type parameter, so the commit's two type arguments can only be written at the instance. The mark ends when the case prints `published`."
+known_fail_ends_when = { prints = "published" }
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000

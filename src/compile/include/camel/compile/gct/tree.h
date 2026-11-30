@@ -104,6 +104,14 @@ class Tree {
     /// module is a name layer of that body only: it is not an import of the module it is written
     /// in, and no scope outside the body gains a name from it.
     std::shared_ptr<camel::core::module::Module> blockHeadModuleOf(const Node *func) const;
+    /// Says that `value` is the value a headed block hands out (`LINK(0)[attempt(closure)]`, or the
+    /// view's call): the block is where the type the position outside gives it is declared
+    /// (`docs/design/graph-editing/README.cn.md` sections 2, 15.1), so a position that knows its
+    /// type states it on this node instead of converting the value to it. A fact of the compiler,
+    /// kept beside the node like the head module is.
+    void setBlockValue(const Node *value);
+    /// Whether `value` is a headed block's value (setBlockValue).
+    bool isBlockValue(const Node *value) const;
 
     // One function per kind of node. A new node has no children, no origin and no parent.
     // A name is the written reference (`a::b`); one that is empty or ends in `::` is not a
@@ -123,6 +131,21 @@ class Tree {
     /// The id of the operator a DREF made by makeDRef(OperId, name) stands for; nullopt for
     /// every other node.
     std::optional<OperId> operRefOf(const Node *node) const;
+    /// The same, with the type arguments the compiler states for the call it is the callee of
+    /// (`commit::<F, G>`): a DREF's payload is its name, so the arguments are kept beside the node
+    /// and the graph builder hands them to the resolver the way a written `f::<T>` is handed
+    /// (`explicitOperatorTypes_`). The compiler states them where the type a declaration has to be
+    /// read with is the program's, not the callee's: a block's commit, whose declaration is the
+    /// type the position wrote.
+    node_ptr_t makeDRef(OperId oper, const std::string &name, std::vector<Type *> typeArgs);
+    /// The type arguments such a DREF states; nullptr when it states none.
+    const std::vector<Type *> *typeArgsOf(const Node *node) const;
+    /// Marks a DREF as the call an `edit` block's lowering makes to commit its draft. The mark is
+    /// the construction's, not the callee's name: the graph builder reads it to give the call the
+    /// two type arguments the block states (or, without an expectation, the function the draft was
+    /// opened on), and no name of the program takes part in the decision.
+    void setBlockCommit(const Node *call);
+    bool isBlockCommit(const Node *call) const;
     node_ptr_t makeVari();
     node_ptr_t makeLink(size_t argCount);
     node_ptr_t makeWith(size_t argCount);
@@ -413,6 +436,10 @@ class Tree {
     // The DREFs the compiler made for an operator it knows by id (makeDRef(OperId, name)),
     // and that id: a DREF's payload is its name, so the id is kept beside the node.
     std::unordered_map<const Node *, OperId> operRefs_;
+    // The type arguments a compiler-made DREF states (makeDRef(OperId, name, typeArgs)).
+    std::unordered_map<const Node *, std::vector<Type *>> drefTypeArgs_;
+    // The DREFs that are an edit block's commit (setBlockCommit).
+    std::unordered_set<const Node *> blockCommits_;
     std::unordered_map<const Node *, std::map<size_t, std::vector<TagUse>>> fieldTagUses_;
     std::unordered_map<const Node *, literal::Value> literalValues_;
     std::unordered_map<const Node *, std::vector<UnwrittenParam>> unwrittenParams_;
@@ -421,6 +448,9 @@ class Tree {
     // The module each headed block's body reads (setBlockHeadModule): a name layer of that body.
     std::unordered_map<const Node *, std::shared_ptr<camel::core::module::Module>>
         blockHeadModules_;
+    // The values that are a headed block's own value (setBlockValue): the node a position states
+    // its type on, instead of converting the value to it.
+    std::unordered_set<const Node *> blockValues_;
     std::unordered_map<const Node *, node_ptr_t> caseGuards_;
     std::unordered_map<const Node *, std::vector<std::string>> headTypeParams_;
     std::unordered_map<const Node *, ParameterDefaults> parameterDefaults_;

@@ -190,7 +190,7 @@ func atPure() => int spelling sync {
     let sum = theSum(d)
     let made = inline(sum, answer)
     let madeText = label(made)
-    let edited = commit::<() => int>(d) !! subject
+    let edited = commit::<() => int, () => int>(d) !! subject
     let h = graph_of(edited)
     let sumAfter = theSum(h)
     println(`[pure] prints=${len(prints(g))}->${len(prints(h))} body=${len(bodyNodes(g))}->${len(bodyNodes(h))} sum_kept=${len(nodes(h)->filter<isSumOp>)} sum_reads=${labelsOf(inputs(sumAfter))} sum_readers=${len(value_users(sumAfter))} value=${madeText}`)
@@ -211,7 +211,7 @@ func atCallWithoutAPlace() => int spelling sync {
     let target = incCallSelector(d)
     let made = inline(target, answer)
     let madeText = label(made)
-    let edited = commit::<() => int>(d) !! subject
+    let edited = commit::<() => int, () => int>(d) !! subject
     let h = graph_of(edited)
     let after = incCallSelector(h)
     println(`[call] inc_calls=${len(incCalls(g))}->${len(incCalls(h))} body=${len(bodyNodes(g))}->${len(bodyNodes(h))} target_sync_in=${labelsOf(sync_inputs(target))} call_reads=${labelsOf(inputs(after))} call_feeds=${len(value_users(after))} chain_same=${chainText(g) == chainText(h)} value=${madeText}`)
@@ -228,7 +228,7 @@ func atStatement() => int spelling sync {
     // The node the operator answers belongs to the draft, not to the committed graph: read it
     // before the commit.
     let madeText = label(made)
-    let edited = commit::<() => int>(d) !! subject
+    let edited = commit::<() => int, () => int>(d) !! subject
     let h = graph_of(edited)
     println(`[stmt] prints=${len(prints(g))}->${len(prints(h))} body=${len(bodyNodes(g))}->${len(bodyNodes(h))} value=${madeText}`)
     println(`[stmt] last=${lastTwo(h)} anchor=${anchorText(h)}`)
@@ -259,7 +259,7 @@ func atPureThenOrder() => int spelling sync {
     order(ps[1], bodyWrite)
     let ordered = len(order_inputs(bodyWrite))
     println(`[order] carried=${labelsOf(carried)} ordered_after=${ordered}`)
-    let edited = commit::<() => int>(d) !! subject
+    let edited = commit::<() => int, () => int>(d) !! subject
     let h = graph_of(edited)
     let sumAfter = theSum(h)
     println(`[order] prints=${len(prints(g))}->${len(prints(h))} ordered_before=${ordered} body=${len(bodyNodes(h))} sum_kept=${len(nodes(h)->filter<isSumOp>)}`)

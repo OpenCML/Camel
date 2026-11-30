@@ -25,7 +25,7 @@ func do_publish::<F>(p: F) => F! sync {
     let d = open(p)
     add_constant(d, 1)
     println('added node ', len(nodes(d)))
-    return commit(d)
+    return commit::<F, F>(d)
 }
 
 func redex(x: int) => int {

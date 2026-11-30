@@ -62,7 +62,7 @@ func main() => int spelling sync {
     nodes(targetInDraft(d))->filter<isAddOne>->foreach<func (n: Node) {
         replace(n, inputs(n)[0])
     }>
-    let q = commit::<() => int>(d) !! p
+    let q = commit::<() => int, () => int>(d) !! p
     println(`committed: ${addOnes(targetOf(q))}`)
     println(`opened on: ${addOnes(targetOf(p))}`)
     println(`running: ${target(5)} ${addOnes(graph_of(target))}`)

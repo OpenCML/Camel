@@ -1,0 +1,38 @@
+// Design `docs/design/graph-editing/README.cn.md` section 8, the effect half: a block whose head
+// declares no effect while its body prints.
+//
+// Two checks can say this, and the one that answers is the commit's own: "the head declares no
+// effect and the body prints" is at once "the body reaches past the clause its type declares", which
+// is the check every commit already owes. So this case pins the order the checks run in -- the two a
+// commit always asks first, and the two the block's declaration adds after them -- and it is the
+// existing one that answers here.
+//
+// The declaration's own diagnostic (`DeclaredEffectExceeded`) answers a different program: one whose
+// block states a type narrower than the function it opened, so the body is within the function's type
+// and outside the block's. This case is the one the commit owes for every edit, and it is why the
+// commit asks it first: a body that reaches past the type the function itself declares is a broken
+// edit whatever the block states.
+//
+// A block is a declaration position, and the proof that its promise holds is the commit's, so the
+// program is written as a program: the block is built and committed while it runs.
+func add_one(x: float) => float {
+    return x + 1.0
+}
+
+func log_result(f: (x: float) => float) => float sync {
+    let g = edit d = f {
+        let out = exit(d)
+        let w = inline(out, func (y: float) sync { println(`result = ${y}`); y }, 0.0)
+    }
+    return match g {
+        case error e => {
+            println('the commit refused the block:', e)
+            0.0
+        }
+        case h => h(2.0)
+    }
+}
+
+func main() sync {
+    println('answer =', log_result(add_one))
+}

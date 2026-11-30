@@ -1743,6 +1743,10 @@ class Builder {
         ~ExpectedValueScope() { current = outer; }
     };
     std::unordered_map<node_handle_t, camel::core::type::type_vec_t> explicitOperatorTypes_;
+    // The DREFs that are an edit block's commit (the graph's construction mark, `setBlockCommit`):
+    // their call resolution states both type arguments itself -- the function the draft was opened
+    // on (`Draft<F>`'s `F`) and the type the block declares -- so no name is read there.
+    std::unordered_set<node_handle_t> blockCommitTargets_;
     std::unordered_map<node_handle_t, generic_ref_t> genericDrefs_;
     // The templates of functions written in place (anonymousTemplateOf): nothing else owns
     // them.
