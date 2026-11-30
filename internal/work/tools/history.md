@@ -451,3 +451,13 @@ promotion 102（尖 `e24ae702b8`）整层 `5718 / 5690 / 6 红`：4 条 `benchma
 **未验**：`test-throughput` 单例开跑前等待、`case-threads` python3 CPU ≤ 令牌数 这两条判据要 `scripts/lease-timing.sh` 配对比值，脚本自述 "belongs on a quiet host"，当时宿主 `load 12–18` ⇒ 记**未验**，等 `load < 8` 的窗口补读数。
 
 **教训（写进规矩）**：装车脚本里 `$tip` 未赋值导致 `merge-batch` 根本没跑、`MB_EXIT=0` 是**假零**（同一错法第二次）。⇒ **退出码 0 不是成功证据；成功证据是 `merged N` + `pushed yes` + 新尖 sha 三行**。
+## 2026-12-01T02:40+08:00 `check-moved-entries.mjs` 的一个判据洞（不是闸，不改工具）
+
+**现象**：转正车把 4 条 `benchmarks.rq3.refusal_*` **改名（去掉 `refusal_`）并把断言从"应拒绝"改成按值断言**，同一笔记进 `moved-entries.json`（4 行改名 + 1 行补 a8）。`node scripts/check-moved-entries.mjs --before origin/integration --after HEAD` 报
+`benchmarks.smoke/benchmarks.rq3.helper_call_in_recursion: differs from … as it was in test/plans/feat/benchmarks/smoke.plan.toml (a moved entry is byte-identical apart from its location and name)` ×4、`4 problem(s)`、`exit 1`；试加 `"derived": true` **同样报四句**（已撤回，不留假记录）。
+
+**根因**：这个检查只认"**纯移动**"（逐字节相同，只换位置与名字）与它自带的 `split`/`merged`/`derived` 三形态；**"改名同时改写断言"没有形态**，必然不逐字节相同。**这是工具的判据缺口，不是记录的错。**
+
+**关键事实（决定了处置）**：**它没接在任何闸上**——全仓只有它自己那几行引用，`test/plans/**` 无计划调用它，钩子也没有 ⇒ 它的 `exit 1` 是**一次性诊断**。真正的门是晋级时"上一份读数里有、这一份没有"那一问，而**改名由这张表解释**（表的作用就是告诉晋级"这是改名不是丢失"）；语义正确性由**四条跑绿**给（`[PASS]` + 两处梯度读数，库 vs 语言外 1e-6 中央差分最大差 `1.2e-10`）。
+
+**处置**：**表里照记、`derived` 不加、工具不改**（工具是元层，归决策者）；把"要不要给这种形态立一条规矩"报给决策者，**本轮不做**。记在这里，免得下一个人看到 `exit 1` 以为要做点什么。
