@@ -25,8 +25,8 @@ const prefixesOf = (part) => rootsOf([part], root).map((r) => r.dir + '/').filte
 // frozen C++ references, the tools and the test passes.
 const PARTS = [
     { name: 'frozen references (C++ autodiff engine, C++ optimizer passes)', prefixes: ['src/stdlib/autodiff/', 'src/stdlib/std/cxx/', 'src/compile/src/gir/rule_templates.cpp'], range: null },
-    // Only test::params and test::declared are left: a case brings its own test.cml, so the kernels must be registered in libcamel itself and cannot live in test.cmo (test/passes/test/module.cpp). The rest of the test passes are in test/passes/.
-    { name: 'test passes inside src', prefixes: prefixesOf('test-passes'), range: [0, 0] },
+    // Only test::params and test::declared are left in src, so the range holds their 0.2k lines: a case brings its own test.cml, so their kernels must be registered in libcamel itself and cannot live in test.cmo (test/passes/test/module.cpp). The rest of the test passes are in test/passes/.
+    { name: 'test passes inside src', prefixes: prefixesOf('test-passes'), range: [0, 0.5] },
     { name: 'tools', prefixes: prefixesOf('tools'), range: null },
     { name: 'parse', prefixes: prefixesOf('parse'), range: [8, 12] },
     { name: 'compile (syntax tree to graph, semantics)', prefixes: prefixesOf('compile'), range: [15, 20] },
