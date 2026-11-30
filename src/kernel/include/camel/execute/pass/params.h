@@ -184,6 +184,66 @@ void registerModulePass(const std::string &operatorUri, PassDescriptor descripto
 /// operator table.
 std::shared_ptr<const PassDescriptor> passKernelOf(camel::core::OperId pass);
 
+/// The lookup a pass's kernel is resolved through, installed by the executor layer where the
+/// executors live: a pass written in C++ is a native operator, and its one implementation is the
+/// table of the protocol's executor. The kernel declares the question and never answers it, so the
+/// dependency runs exec -> kernel and not back.
+using PassKernelLookup = std::shared_ptr<const PassDescriptor> (*)(
+    const camel::core::context::context_ptr_t &ctx, const std::string &operatorUri);
+
+/// Installs the lookup (`ExecutorManager` does this when the executor layer is initialised).
+void setPassKernelLookup(PassKernelLookup lookup);
+
+/// Whether the executor layer has installed the lookup: a resolution that asks before it is
+/// installed is a wiring mistake, and the answer is reported rather than defaulted.
+bool passKernelLookupInstalled();
+
+/// What the standard library answers for a pass written in Camel: the `with` list of the function,
+/// which is that pass's declaration (a `.cml` declaration file is not where it lives), and the
+/// maker of the pass itself. It is the same pair every pass of the core is resolved to, so the
+/// pipeline binds and checks a Camel pass's parameters the way it binds and checks anyone's: the
+/// only thing the library answers differently is who makes the pass -- a Camel function applied
+/// lexically, not a kernel.
+struct CamelPassDescriptor {
+    PassDescriptor descriptor;
+    std::vector<PassParam> params;
+    /// Records the tags the pass's function declares it reads (`#reads(...)`). The library fills
+    /// this in because it is the layer that knows the module and the function; the registry and
+    /// the rule that writes the reader are the kernel's, and the kernel calls this once a word has
+    /// resolved. It is a callback and not a name so that the tag registry stays where it is: the
+    /// library says which pass, not where readers are kept.
+    ///
+    /// Calling it again is harmless: it writes a reader set, so a second call records the same
+    /// reader. No caller guards against that by counting calls.
+    std::function<void()> declareTagReads;
+};
+
+/// The lookup a pass written in Camel is resolved through, installed by the standard library,
+/// which is where the applier and the library compiler live: the kernel can read a module's pass
+/// as a declaration and cannot build one. The lookup answers with that pair for `word`, or with
+/// nothing when the word is no Camel pass of a module that is there.
+///
+/// Not installed is not an error and not a fallback: a word no declaration names and no library
+/// answers for is **not a pass**, so the resolution returns empty and the caller answers with its
+/// unresolved-pass diagnostic. That is the answer an unknown name gets -- `throwUnresolvedPass`
+/// writes one sentence whether the word names nothing at all or names a Camel pass nothing can
+/// build -- and it must stay one sentence: a reader of a refused pipeline is not asked to tell
+/// "no such pass" from "no maker for it".
+using CamelPassDescriptorLookup = std::optional<CamelPassDescriptor> (*)(
+    const std::string &word, const camel::core::context::context_ptr_t &ctx);
+
+/// Installs the lookup (`std::exec`'s executor layer does this where the standard library is
+/// linked). The getter answers null when nothing is installed, which `resolvePass` reads as "this
+/// word is not a pass".
+void setCamelPassDescriptorLookup(CamelPassDescriptorLookup lookup);
+CamelPassDescriptorLookup camelPassDescriptorLookup();
+
+/// The kernel of `operatorUri`, answered by the executor layer. There is no fallback: a tree that
+/// asked before the lookup was installed gets a `PassInternalError` (a run that resolved a pass
+/// without its executor is a wiring mistake, not a pass nobody implemented).
+std::shared_ptr<const PassDescriptor>
+lookupPassKernel(const camel::core::context::context_ptr_t &ctx, const std::string &operatorUri);
+
 /// Splits a comma-separated pass list (`--passes std::opt safe_fp=true,std::fvm`) at the commas
 /// outside string literals. Entries are trimmed; empty ones are dropped.
 std::vector<std::string> splitPassList(std::string_view text);
