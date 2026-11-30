@@ -1,0 +1,38 @@
+id = "opt.pass_op_lookup"
+order = 335
+tier = "fast"
+tags = ["feat", "opt", "pipeline", "pass-parameters"]
+
+# A pass name resolves through the operator its declaration names (design principles 6.2): the
+# declaration writes `#op('module:name')` and that URI is the kernel's, `module::function` answers
+# only for a declaration that writes none (src/kernel/execute/pass.cpp, `operatorUriOf` then
+# `findImplementation`). These two entries are the pair that reads it: the same declaration with and
+# without the `#op`, and the same name written at the pipeline.
+
+[defaults]
+kind = "behavior"
+case = "../../../cases/opt/pass_op_lookup/plain.cml"
+timeout_ms = 20000
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+
+[[tests]]
+name = "op.resolves_through_the_declaration"
+desc = "The declaration names the function `alias` and its `#op` names the kernel `test:declared`; the pipeline is written `test::alias`. The kernel prints its own name and the parameters the declaration gives, so `test::declared flag=true (given) declared=1` is the reading that the name resolved through `#op` -- resolved by `module::function` it would be a kernel `test:alias`, which nothing registers, and the run would be refused."
+args = ["-I", ".", "${case}", "test::alias flag=true", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["test::declared flag=true (given) declared=1", "camel-ran-marker"]
+
+[[tests]]
+name = "op.names_only_the_declared_operator"
+desc = "The declaration writes `#op` and the name it is called by is `alias`, not `declared`: the kernel is reachable as `test::alias` and not as the name its implementation was registered under. This is the other reading of the same sentence -- the operator the declaration names is the name, so the implementation's own name is not one a pipeline can write."
+args = ["-I", ".", "${case}", "test::declared flag=true", "std::nvm"]
+expect_exit = 1
+expect_output_not_contains = ["camel-ran-marker"]
+
+[[tests]]
+name = "no_op.falls_back_to_module_and_function"
+desc = "The control: the same declaration with no `#op` (`../pass_op_lookup_noop/`) resolves by `module::function`, which is a kernel `test:alias` nothing registers, so the name is refused and the program does not run. A pipeline that ignored `#op` would refuse the entry above the same way; a pipeline that derived the URI from the name alone could not accept it."
+case = "../../../cases/opt/pass_op_lookup_noop/plain.cml"
+args = ["-I", ".", "${case}", "test::alias flag=true", "std::nvm"]
+expect_exit = 1
+expect_output_not_contains = ["camel-ran-marker"]

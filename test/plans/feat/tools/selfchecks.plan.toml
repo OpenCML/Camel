@@ -548,6 +548,35 @@ expect_stdout_contains = ["oversight-binding: ", " checks, 0 failed"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 60000
 
+# Slow: a few seconds. Work items in the oversight plugin and on the command line: the item.toml reader,
+# the stage limits, the branches no item claims, the other side's helper rows, and the rules that
+# read the item table.
+[[tests]]
+name = "selfchecks.oversight_items"
+tier = "slow"
+desc = "`test/tools/oversight-items.test.mjs`: items are read from a git ref and not the working tree, the stage limits (discussion and design a day, development a day without a commit, merge two hours from the last hand-over) overrun and not before, the lane and dm branches no item claims are listed, a helper row is neither stale nor a development slot, and `item-overrun`, `branch-orphan` and the item judgement of `lanes-below` say what they should."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/oversight-items.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["oversight-items: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 120000
+
+[[tests]]
+name = "selfchecks.work_items"
+tier = "slow"
+desc = "`scripts/work.test.mjs`: the work-item command line lists open items by stage with the overdue first, reports a branch whose content is already in integration, one that is behind and one that does not exist, `new` refuses an existing or malformed id, and `--json` carries what the text says."
+kind = "behavior"
+tool = "node"
+case = "../../../../scripts/work.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = [" pass ", " fail 0"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 180000
+
 # A case that exits non-zero with nothing said about the exit code is a red, and the red names the
 # field that would have made it a reading. The three writings of the field -- a number, the word
 # "script" for an entry whose verify script judges it, and nothing at all for the ordinary end of a

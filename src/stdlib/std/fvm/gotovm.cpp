@@ -631,7 +631,12 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(size_t pc, Frame *root
             if (LIKELY(srcArgs.size() == 1)) {
                 fastFrameSetSlot(funcFrame, dstSlots[0], fastFrameGetSlot(currFrame, srcArgs[0]));
             } else {
-                populateDirectCallFrame(currFrame, funcFrame, srcArgs, dstSlots);
+                populateDirectCallFrame(
+                    currFrame,
+                    funcFrame,
+                    srcArgs,
+                    dstSlots,
+                    bc->directCallArgTypes());
             }
             // The host may take this call: another thread then runs the activation on the frame the
             // caller just filled, and the caller goes on to the next instruction and waits where it
@@ -669,7 +674,12 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(size_t pc, Frame *root
                         callDstSlots[0],
                         fastFrameGetSlot(currFrame, callSrcArgs[0]));
                 } else {
-                    populateDirectCallFrame(currFrame, frame, callSrcArgs, callDstSlots);
+                    populateDirectCallFrame(
+                        currFrame,
+                        frame,
+                        callSrcArgs,
+                        callDstSlots,
+                        bc->directCallArgTypes());
                 }
                 return frame;
             }();
@@ -693,7 +703,12 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(size_t pc, Frame *root
                     callDstSlots[0],
                     fastFrameGetSlot(currFrame, callSrcArgs[0]));
             } else {
-                populateDirectCallFrame(currFrame, frame, callSrcArgs, callDstSlots);
+                populateDirectCallFrame(
+                    currFrame,
+                    frame,
+                    callSrcArgs,
+                    callDstSlots,
+                    bc->directCallArgTypes());
             }
             return frame;
         }();
@@ -709,7 +724,12 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(size_t pc, Frame *root
         if (LIKELY(srcArgs.size() == 1)) {
             fastFrameSetSlot(funcFrame, dstSlots[0], fastFrameGetSlot(currFrame, srcArgs[0]));
         } else {
-            populateDirectCallFrame(currFrame, funcFrame, srcArgs, dstSlots);
+            populateDirectCallFrame(
+                currFrame,
+                funcFrame,
+                srcArgs,
+                dstSlots,
+                bc->directCallArgTypes());
         }
         // See the offer in the JIT-enabled build above: the same one place, the same reason.
         if (fastVmForkInstalled()) [[unlikely]] {
@@ -756,7 +776,12 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(size_t pc, Frame *root
                 "graph.");
             push(pc, currFrame);
             Frame *funcFrame = framePool_.acquire(entryTarget->frameLayout());
-            populateDirectCallFrame(currFrame, funcFrame, srcArgs, dstSlots);
+            populateDirectCallFrame(
+                currFrame,
+                funcFrame,
+                srcArgs,
+                dstSlots,
+                bc->directCallArgTypes());
             pc        = getFuncExtraTargetPc(entryBc);
             currFrame = funcFrame;
             JUMP();
@@ -783,7 +808,11 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(size_t pc, Frame *root
             if (LIKELY(srcArgs.size() == 1)) {
                 fastFrameSetSlot(currFrame, dstSlots[0], tailArg0);
             } else {
-                populateDirectCallFrameFromValues(currFrame, dstSlots, tailArgValuesScratch_);
+                populateDirectCallFrameFromValues(
+                    currFrame,
+                    dstSlots,
+                    bc->directCallArgTypes(),
+                    tailArgValuesScratch_);
             }
             if (targetGraph != lastGraph) {
                 framePool_._resetTop();
@@ -813,7 +842,11 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(size_t pc, Frame *root
                 if (LIKELY(srcArgs.size() == 1)) {
                     fastFrameSetSlot(frame, dstSlots[0], tailArg0);
                 } else {
-                    populateDirectCallFrameFromValues(frame, dstSlots, tailArgValuesScratch_);
+                    populateDirectCallFrameFromValues(
+                        frame,
+                        dstSlots,
+                        bc->directCallArgTypes(),
+                        tailArgValuesScratch_);
                 }
                 framePool_._resetTop();
                 return frame;
@@ -862,7 +895,11 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(size_t pc, Frame *root
             if (LIKELY(srcArgs.size() == 1)) {
                 fastFrameSetSlot(frame, dstSlots[0], tailArg0);
             } else {
-                populateDirectCallFrameFromValues(frame, dstSlots, tailArgValuesScratch_);
+                populateDirectCallFrameFromValues(
+                    frame,
+                    dstSlots,
+                    bc->directCallArgTypes(),
+                    tailArgValuesScratch_);
             }
             framePool_._resetTop();
             return frame;
@@ -887,7 +924,11 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(size_t pc, Frame *root
         if (LIKELY(srcArgs.size() == 1)) {
             fastFrameSetSlot(currFrame, dstSlots[0], tailArg0);
         } else {
-            populateDirectCallFrameFromValues(currFrame, dstSlots, tailArgValuesScratch_);
+            populateDirectCallFrameFromValues(
+                currFrame,
+                dstSlots,
+                bc->directCallArgTypes(),
+                tailArgValuesScratch_);
         }
         if (targetGraph != lastGraph) {
             framePool_._resetTop();

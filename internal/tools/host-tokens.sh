@@ -32,7 +32,11 @@
 #                       none ID WAIT_MS        the wait ran out (CAMEL_TOKEN_WAIT_S): nothing was taken
 #                     The locks are held on descriptors of this one process, so the kernel gives every
 #                     token back when it exits for any reason, a killed caller included (end of input
-#                     is the caller's death as this process sees it). A case started after `ok` runs
+#                     is the caller's death as this process sees it). A token given back while the run
+#                     still has cases to start is kept: it stays locked and goes to the next take at
+#                     once, up to this run's fair share of the pool (the pool's size over the runs that
+#                     hold or wait for tokens, at least one); a token nobody asked for within a second
+#                     is given back, and so is every token above the share. A case started after `ok` runs
 #                     under CAMEL_TOKENS_COVERED=1, like the one `run-quiet` starts: whatever it starts
 #                     takes nothing more.
 #
@@ -547,6 +551,10 @@ grab() {
         # A token `serve` has handed to a running case stays locked on its descriptor: opening that
         # descriptor again here would drop the lock and hand the token out twice.
         case "${BUSY_SET:- }" in *" $n "*) n=$((n + 1)); continue ;; esac
+        # A token the kernel's table says another process holds is not probed: probing is a `flock`
+        # process, and a pool shared with a lane that holds most of it made every pass of a waiting take
+        # a dozen forks. (`serve_prefilter` sets it; empty outside `serve`.)
+        case "${LOCKED_SET:- }" in *" $n "*) n=$((n + 1)); continue ;; esac
         # fds 20+ are this script's token hold, by token index. They are inherited by the worker,
         # so a token lives exactly as long as the process tree that took it. A fixed descriptor
         # number on purpose: bash's `{fd}` form can carry close-on-exec, and a token that vanishes
@@ -593,6 +601,13 @@ acquire() {
     HELD_SET=' '
     ACQ_N=0
     MY_TICKET=''
+    # A token this run kept after a give goes to the next take at once, inside the run's fair share
+    # (`serve_handle_give`): it never left the process, so there is nothing to queue for.
+    if [ -n "${SERVING:-}" ] && serve_take_kept; then
+        ACQ_MS=0
+        return 0
+    fi
+    [ -z "${SERVING:-}" ] || serve_prefilter
     # Fast path: no live ticket sorts before a taker of this class that arrives now. A funnel taker
     # arrives as build when funnel holders are at their share, which takes a count; the count is made
     # only when somebody is queued, so a free token with an empty queue costs nothing extra.
@@ -618,6 +633,12 @@ acquire() {
         # `serve` answers the gives that arrived while this take waits, so a token a case has just
         # finished with is in the pool before the next pass looks at it.
         [ -z "${WAIT_HOOK:-}" ] || "$WAIT_HOOK"
+        if [ -n "${SERVING:-}" ] && serve_take_kept; then
+            drop_ticket
+            now_ms; ACQ_MS=$((NOW_MS - t0))
+            return 0
+        fi
+        [ -z "${SERVING:-}" ] || serve_prefilter
         if [ -z "$MY_TICKET" ] || [ ! -e "$TOKEN_DIR/queue/$MY_TICKET" ]; then
             register_ticket "$want"
         fi
@@ -654,14 +675,20 @@ acquire() {
             show | sed 's/^/  /'
         fi
         attempts=$((attempts + 1))
-        if [ -n "$behind" ]; then
+        if [ -n "${SERVING:-}" ]; then
+            # Waiting for the pool is waiting on the caller too: the give of a case that has just ended
+            # is read the moment it arrives (and kept for this very take), not after a sleep.
+            serve_wait
+        elif [ -n "$behind" ]; then
             wait_on "$behind"
         else
             sleep "0.$((RANDOM % 150 + 100))" 8>&-
         fi
     done
     drop_ticket
-    stamp=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+    # The stamp is a record for a reader and costs no process: `date` here was a fork and an exec on
+    # every take of a run of thousands.
+    TZ=UTC printf -v stamp '%(%Y-%m-%dT%H:%M:%SZ)T' -1
     for n in $HELD_SET; do
         printf '%s %s %s %s %s\n' "$$" "$LANE" "$WHO" "$stamp" "$TOKEN_CLASS" > "$(record_path "$n")"
     done
@@ -741,34 +768,164 @@ take_up_to() {
     run_niced "$@"
 }
 
-# The server behind the `serve` verb (see the header). REQUESTS holds takes that were read while
-# another take waited; a give is acted on the moment it is read.
+# The tokens /proc/locks says are locked, into LOCKED_SET, for `grab` to skip. Where the table cannot be
+# read, or says nothing about the pool, the set is empty and every token is probed as before; and every
+# two seconds a pass probes every token whatever the table says, because the table is matched by inode
+# number alone and a foreign file with the same number would hide a free token for as long as it stayed
+# locked.
+LOCKED_SET=' '
+FULL_PROBE_AT=0
+serve_prefilter() {
+    local locks ino n=0
+    LOCKED_SET=' '
+    now_ms
+    if [ $((NOW_MS - FULL_PROBE_AT)) -ge 2000 ]; then
+        FULL_PROBE_AT=$NOW_MS
+        return 0
+    fi
+    [ -s "$TOKEN_DIR/inodes" ] && [ -r /proc/locks ] || return 0
+    locks="$(< /proc/locks)" 2> /dev/null || return 0
+    [ -n "$locks" ] || return 0
+    while read -r ino; do
+        n=$((n + 1))
+        [ -n "$ino" ] || continue
+        case "$locks" in *":$ino "*) LOCKED_SET="$LOCKED_SET$n " ;; esac
+    done < "$TOKEN_DIR/inodes"
+}
+
+# The server behind the `serve` verb (see the header). SERVE_PENDING holds takes that were read while
+# another take waits; a give is acted on the moment it is read.
+#
+# BUSY_SET is every token this process holds locked: the ones running cases and the ones it kept.
+# KEPT_SET is the second kind, a subset: tokens given back that stay locked for the next take.
 SERVE_PENDING=()
+KEPT_SET=' '
+SHARE=1
+SHARE_AT=0
+
+# This run's fair share of the pool: its size over the runs that hold tokens or wait for them (this one
+# included), at least one. A run is a process: the locks name their holders and the tickets their
+# owners. Read through a few awk forks at most every two seconds, because a give must not cost one.
+serve_share() {
+    local rounds f pid
+    now_ms
+    [ $((NOW_MS - SHARE_AT)) -ge 2000 ] || return 0
+    SHARE_AT=$NOW_MS
+    rounds=$( {
+        echo "$$"
+        if [ -r /proc/locks ] && [ -s "$TOKEN_DIR/inodes" ]; then
+            awk 'NR == FNR { ino[$1] = 1; next }
+                $2 == "FLOCK" { split($6, w, ":"); if (w[3] in ino) print $5 }' "$TOKEN_DIR/inodes" /proc/locks
+        fi
+        for f in "$TOKEN_DIR/queue"/t-*; do
+            [ -e "$f" ] || continue
+            read -r _ _ _ pid _ < "$f" 2> /dev/null && echo "$pid"
+        done
+    } | sort -u | grep -c . )
+    case "$rounds" in ''|*[!0-9]*|0) rounds=1 ;; esac
+    SHARE=$((POOL_SIZE / rounds))
+    [ "$SHARE" -ge 1 ] || SHARE=1
+}
+
+# How many tokens a set holds, into SET_N: no process (a give is on the path of every case).
+set_size() { set -- $1; SET_N=$#; }
+
 serve_handle_give() {
-    local n="$1"
+    local n="$1" held
     case "$n" in ''|*[!0-9]*) return 0 ;; esac
     case "$BUSY_SET" in *" $n "*) ;; *) return 0 ;; esac
+    case "$KEPT_SET" in *" $n "*) return 0 ;; esac
+    # The run is not over while it is asking: a give while takes wait, or a moment before the next, keeps
+    # the token locked for the next take, inside the share. Over the share the token goes back.
+    serve_share
+    set_size "$BUSY_SET"
+    held=$SET_N
+    if [ "$held" -le "$SHARE" ]; then
+        KEPT_SET="$KEPT_SET$n "
+        return 0
+    fi
     eval "exec $((20 + n))>&-"
     BUSY_SET="${BUSY_SET/ $n / }"
+}
+
+# The next kept token goes to a take: into HELD_SET, out of the sets this process keeps. Returns 1 when
+# nothing is kept.
+serve_take_kept() {
+    local n
+    set -- $KEPT_SET
+    [ "$#" -gt 0 ] || return 1
+    n="$1"
+    KEPT_SET="${KEPT_SET/ $n / }"
+    BUSY_SET="${BUSY_SET/ $n / }"
+    HELD_SET=" $n "
+    ACQ_N=1
+    return 0
+}
+
+# Every kept token goes back to the pool: nobody asked for one in the last second.
+serve_give_back_kept() {
+    local n
+    for n in $KEPT_SET; do
+        eval "exec $((20 + n))>&-"
+        BUSY_SET="${BUSY_SET/ $n / }"
+    done
+    KEPT_SET=' '
+}
+
+# One line from the caller, waiting at most the given seconds. Returns 0 with the line in SERVE_LINE, 1 when
+# the time ran out, 2 at the end of the input. A `read` that times out has already taken some of the
+# bytes of a line that is on its way (it reads a byte at a time and the alarm does not wait for the end of
+# the line), so what it took is kept in SERVE_PART and put in front of the rest; dropping it turned the
+# tail of a give or a take into a line nobody understands and left a case waiting for ever.
+SERVE_PART=''
+SERVE_LINE=''
+serve_read() {
+    local part rc
+    IFS= read -r -t "$1" part
+    rc=$?
+    if [ "$rc" -gt 128 ]; then
+        SERVE_PART="$SERVE_PART$part"
+        return 1
+    fi
+    [ "$rc" -eq 0 ] || return 2
+    SERVE_LINE="$SERVE_PART$part"
+    SERVE_PART=''
+    return 0
+}
+
+# Act on the line in SERVE_LINE: a give is handled at once, a take is kept for its turn.
+serve_act() {
+    local verb="${SERVE_LINE%% *}" rest="${SERVE_LINE#* }"
+    case "$verb" in
+        give) serve_handle_give "$rest" ;;
+        take) SERVE_PENDING+=("$rest") ;;
+        quit) exit 0 ;;
+    esac
 }
 
 # Read what has arrived without waiting for more: gives are handled, takes are kept for their turn, end
 # of input ends the process (its descriptors close and the kernel returns every token).
 serve_poll() {
-    local line verb rest rc
+    local rc
     while true; do
-        IFS= read -r -t 0.01 line
+        serve_read 0.01
         rc=$?
-        if [ "$rc" -gt 128 ]; then return 0; fi
+        if [ "$rc" -eq 1 ]; then return 0; fi
         if [ "$rc" -ne 0 ]; then exit 0; fi
-        verb="${line%% *}"
-        rest="${line#* }"
-        case "$verb" in
-            give) serve_handle_give "$rest" ;;
-            take) SERVE_PENDING+=("$rest") ;;
-            quit) exit 0 ;;
-        esac
+        serve_act
     done
+}
+
+# The pause between two looks at a pool that had no token to give: it ends when the caller writes
+# (the give of a case that has ended is what the wait is for), or after a quarter of a second, when
+# another run may have let go.
+serve_wait() {
+    local rc
+    serve_read 0.25
+    rc=$?
+    if [ "$rc" -eq 1 ]; then return 0; fi
+    if [ "$rc" -ne 0 ]; then exit 0; fi
+    serve_act
 }
 
 serve() {
@@ -785,7 +942,15 @@ serve() {
             SERVE_PENDING=("${SERVE_PENDING[@]:1}")
             verb=take
         else
-            IFS= read -r line || exit 0
+            serve_read 1
+            rc=$?
+            if [ "$rc" -eq 1 ]; then
+                # A second without a request: the run has no case waiting for a token.
+                serve_give_back_kept
+                continue
+            fi
+            [ "$rc" -eq 0 ] || exit 0
+            line="$SERVE_LINE"
             verb="${line%% *}"
             rest="${line#* }"
             case "$verb" in
@@ -1437,6 +1602,35 @@ self_test() {
         echo 'ok    serve hands out distinct tokens, queues a third until one is given back, and frees all when it ends'
     else
         echo "FAIL  serve: ready='$l0' a='$la' b='$lb' c='$lc' mid=$held_mid after=$free_after"; bad=$((bad + 1))
+    fi
+    checks=$((checks + 1))
+
+    # 21b. serve keeps a token that is given back while the run goes on: the next take gets that very token
+    # without the pool having seen it, so it stays held; a second with no request gives it back. A request
+    # that arrives in two pieces across the second's end is one request, not two lines nobody understands.
+    st_pool 2
+    coproc SRV { exec bash "$0" serve; }
+    srv_in=${SRV[1]}
+    srv_out=${SRV[0]}
+    read -r -t 20 l0 <&"$srv_out"
+    echo 'take a' >&"$srv_in"; read -r -t 20 la <&"$srv_out"
+    set -- $la; na=${4:-}
+    echo "give $na" >&"$srv_in"
+    sleep 0.3
+    kept_free=$(st_free_count)
+    echo 'take b' >&"$srv_in"; read -r -t 20 lb <&"$srv_out"
+    set -- $lb; nb=${4:-}
+    echo "give $nb" >&"$srv_in"
+    sleep 2.5
+    idle_free=$(st_free_count)
+    printf 'ta' >&"$srv_in"; sleep 1.5; printf 'ke c\n' >&"$srv_in"; read -r -t 20 lc <&"$srv_out"
+    echo 'quit' >&"$srv_in"
+    wait "$SRV_PID" 2>/dev/null || true
+    case "$lc" in 'ok c '*) split_ok=1 ;; *) split_ok=0 ;; esac
+    if [ "$nb" = "$na" ] && [ "$kept_free" = 1 ] && [ "$idle_free" = 2 ] && [ "$split_ok" = 1 ]; then
+        echo 'ok    serve keeps a given-back token for the next take, gives it back when idle, and reads a request that arrives in two pieces'
+    else
+        echo "FAIL  serve keep: a='$la' b='$lb' kept_free=$kept_free idle_free=$idle_free c='$lc'"; bad=$((bad + 1))
     fi
     checks=$((checks + 1))
 

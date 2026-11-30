@@ -1464,13 +1464,13 @@ struct LoopCut {
     /// projections of it are the body's reads of the value and of the tangent, and the loop's array
     /// is a zip of the value array and the tangent array. The forward half walks the value array
     /// alone and the backward half walks the tape zipped with the tangent array.
-    bool elementPaired                 = false;
-    gc_node_ref_t elementValue         = rt::kInvalidNodeRef;
-    gc_node_ref_t elementTangent       = rt::kInvalidNodeRef;
-    gc_node_ref_t valueIterable        = rt::kInvalidNodeRef;
-    gc_node_ref_t tangentIterable      = rt::kInvalidNodeRef;
-    Type *elementValueType             = nullptr;
-    Type *elementTangentType           = nullptr;
+    bool elementPaired            = false;
+    gc_node_ref_t elementValue    = rt::kInvalidNodeRef;
+    gc_node_ref_t elementTangent  = rt::kInvalidNodeRef;
+    gc_node_ref_t valueIterable   = rt::kInvalidNodeRef;
+    gc_node_ref_t tangentIterable = rt::kInvalidNodeRef;
+    Type *elementValueType        = nullptr;
+    Type *elementTangentType      = nullptr;
     /// The exit as the program wrote it, when the pair the exit answers with is not the loop cell's
     /// own value but a chain above it: the loop is then *inside* the chain the exit reads (for
     /// example `g(s) = (loop x = s ...)[0]` -- the exit is a tuple fill whose two members are
@@ -1482,8 +1482,8 @@ struct LoopCut {
     gc_node_ref_t exitTangentRoot = rt::kInvalidNodeRef;
 };
 
-/// The loop a half of an exit comes from, and every node that reads its cell. `ok` is false when the
-/// half reads no loop, reads two, or reaches one other than through a `TupleIndex` of it.
+/// The loop a half of an exit comes from, and every node that reads its cell. `ok` is false when
+/// the half reads no loop, reads two, or reaches one other than through a `TupleIndex` of it.
 struct LoopReach {
     bool ok            = false;
     gc_node_ref_t loop = rt::kInvalidNodeRef;
@@ -1491,8 +1491,9 @@ struct LoopReach {
     std::vector<gc_node_ref_t> visited;
 };
 
-/// What each node of a chain reads of the loop's cell, as one half of one state: appended to `reads`.
-/// False when a node reads something the cut cannot hand a half, or the chain reads nothing of it.
+/// What each node of a chain reads of the loop's cell, as one half of one state: appended to
+/// `reads`. False when a node reads something the cut cannot hand a half, or the chain reads
+/// nothing of it.
 bool classifyLoopReads(
     const rt::GCGraph *function, const LoopReach &reach, const LoopCut &cut,
     std::vector<LoopProjection> &reads);

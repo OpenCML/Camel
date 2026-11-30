@@ -1,0 +1,10 @@
+library,files,lines_wc_l,rule,export_func,note
+rulesets/jvp.cml,1,2292,113,16,
+rulesets/transpose.cml,1,1867,71,1,
+rulesets/int8.cml,1,71,1,0,
+src/stdlib/onnx/**,21,15044,0,0,
+src/stdlib/rewrite/**,10,6758,0,0,
+rulesets/vmap.cml,1,664,27,28,
+opt.cml (Lang optimizers, control),1,598,0,7,
+std/std/cxx/opt/** (their C++ side, control),27,8816,0,0,
+shared mechanism (kernel/runtime+core+execute),160,76383,-,-,kernel/runtime 49/32570 + core 98/37634 + execute 13/6179

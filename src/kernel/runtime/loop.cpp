@@ -514,6 +514,9 @@ size_t fallBackToCopyingAppend(GraphDraft &body, uint32_t region) {
             camel::core::oper::AppendOwned) {
             continue;
         }
+        // The record is written by name: the array-append group this loop was built against is not
+        // in hand here (only its operator name is), so this write does not re-select -- what it
+        // writes is the record the loop lowering decided on, not a fresh answer from a group.
         body.retargetOperNode(ref, ":struct/append_arr");
         ++retargeted;
     }

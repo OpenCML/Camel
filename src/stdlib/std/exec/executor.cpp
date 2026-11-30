@@ -7,6 +7,7 @@
 #include "camel/core/effect_trace.h"
 #include "camel/core/error/diagnostics.h"
 #include "camel/core/operator_table.h"
+#include "camel/execute/pass/params.h"
 #include "camel/profile/operators.h"
 #include "camel/utils/log.h"
 
@@ -214,3 +215,20 @@ ExecutorManager::passKernelOf(const std::string &uri) const {
     }
     return itExec->second->passKernel(name);
 }
+
+namespace {
+
+/// The answer the kernel module asks for: a pass kernel is the protocol executor's, so the lookup
+/// the kernel holds is this one, and the executor layer installs it (`installPassKernelLookup`).
+std::shared_ptr<const ::PassDescriptor>
+answerPassKernel(const context_ptr_t &ctx, const std::string &uri) {
+    return ctx ? ctx->execMgr().passKernelOf(uri) : nullptr;
+}
+
+struct PassKernelLookupInstaller {
+    PassKernelLookupInstaller() { setPassKernelLookup(&answerPassKernel); }
+};
+
+const PassKernelLookupInstaller installPassKernelLookup;
+
+} // namespace

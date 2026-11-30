@@ -1,0 +1,233 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+/**
+ * How much parallelism a function holds, read from its graph. The tool is ordinary Camel code over
+ * the graph `view` hands out; the operator record has no cost field and none is added for a tool,
+ * so the work is counted in nodes.
+ *
+ * `parallelism(f)` counts the nodes of the graph of `f` (its work) and the nodes on the longest
+ * chain of dependencies through it (its critical path). Their ratio is the number of nodes that
+ * could run at once if nothing else limited them. A constant and a parameter are values, not
+ * work, so they count for nothing; every other node counts as one. A call is one node: the work
+ * of the function it calls is that function's own `parallelism`.
+ *
+ * The regions of the graph are read as they run. A loop body repeats, so a node of a body (and of
+ * the condition) counts once per round when the graph states the round count: a loop of one
+ * variable that starts at a constant, adds a constant each round and is compared with a constant.
+ * Any other loop is one region counted once and is reported in `unbounded`. A branch counts both
+ * arms as work, and its critical path is the longer arm.
+ */
+
+import { max, sum, find, find_index, flatten } from array
+import { Node, Region, NodeKind, nodes, inputs, with_inputs, sync_inputs, order_inputs, kind, op, op_name, region_of, region_parent, id, constant } from graph
+import { is_function } from types
+
+/// What `parallelism` reports of a function.
+export type Parallelism = {
+    /// The work: the nodes of the graph, a loop body counted per round when the rounds are stated.
+    nodes: int,
+    /// The nodes on the longest chain of dependencies, counted the same way.
+    path: int,
+    /// `nodes / path`: how many nodes could run at once. 1.0 for a function with no work.
+    ratio: float,
+    /// How many loops state no round count, each counted as one pass over its body.
+    unbounded: int
+}
+
+// A loop, as the counting needs it: the region of its body, the region of its condition and the
+// number of rounds it runs (0 when the graph does not state it).
+type LoopInfo = (Region, Region, int)
+
+// ---- the rounds of a loop ----
+
+func int_constant(n: Node) => int? {
+    return constant::<int>(n)
+}
+
+func op_text(n: Node) => string {
+    return match op(n) {
+        case null => ''
+        case o => op_name(o)
+    }
+}
+
+// The ports of a region, in the order `nodes` lists them.
+func ports_of(ns: Node[], r: Region) => Node[] {
+    return ns->filter<func (n: Node) => bool {
+        kind(n) == NodeKind::Port && region_of(n) == r
+    }>
+}
+
+// The number of values `init, init + step, ...` that satisfy `i < bound` (or `i <= bound`).
+func counted(init: int, step: int, bound: int, inclusive: bool) => int {
+    let last = if inclusive then bound + 1 else bound
+    return if last <= init then 0 else (last - init + step - 1) / step
+}
+
+// The rounds a loop runs when the graph states them, 0 when it does not. A loop states its rounds
+// when it has one variable, that variable starts at a constant, each round adds a positive
+// constant to it, and the condition compares it with a constant. Several variables are not read:
+// the graph does not say which port of the condition is which variable (the order `nodes` lists
+// them in is the order they are reached in, not the order they were written), so a bound could be
+// read off the wrong one.
+func rounds_of(ns: Node[], l: Node) => int {
+    let ws = with_inputs(l)
+    return if len(ws) < 2 || len(inputs(l)) != 1 then 0 else rounds_by(ns, l, ws[0], ws[1])
+}
+
+// The condition must compare the variable with a value, the variable on either side.
+func rounds_by(ns: Node[], l: Node, fill: Node, cond: Node) => int {
+    let name = op_text(cond)
+    let ins = inputs(cond)
+    let counts_up = name == ':op/lt_l' || name == ':op/le_l'
+    let ports = ports_of(ns, region_of(cond))
+    return if !counts_up || len(ins) != 2 || len(ports) != 1 || ins[0] != ports[0] then 0 else rounds_step(
+        ns, region_of(fill), int_constant(inputs(l)[0]), int_constant(ins[1]), if kind(fill) == NodeKind::Fill then with_inputs(fill) else [fill], name == ':op/le_l'
+    )
+}
+
+// The next value of the variable is the variable plus a positive constant.
+func rounds_step(ns: Node[], body: Region, init: int?, bound: int?, nexts: Node[], inclusive: bool) => int {
+    let next = nexts[0]
+    let step_in = inputs(next)
+    let ports = ports_of(ns, body)
+    let step = if len(step_in) == 2 then int_constant(step_in[1]) else null
+    let valid = len(nexts) == 1 && len(ports) == 1 && init != null && bound != null && step != null && op_text(next) == ':op/add_l' && len(step_in) == 2
+    return if !valid || (step ?? 0) <= 0 || step_in[0] != ports[0] then 0 else counted(init ?? 0, step ?? 1, bound ?? 0, inclusive)
+}
+
+// ---- what a node costs ----
+
+// The rounds that repeat a node: the product of the rounds of the loops whose body or condition
+// it lies in. A loop that states no rounds repeats nothing.
+func repeats(loops: LoopInfo[], r: Region) => int {
+    let own = match loops->find<func (l: LoopInfo) => bool { l.0 == r || l.1 == r }> {
+        case null => 1
+        case l => if l.2 > 0 then l.2 else 1
+    }
+    return match region_parent(r) {
+        case null => 1
+        case p => own * repeats(loops, p)
+    }
+}
+
+func is_work(n: Node) => bool {
+    let k = kind(n)
+    return k != NodeKind::Data && k != NodeKind::Port
+}
+
+func dependencies(n: Node) => int[] {
+    let all = flatten([inputs(n), with_inputs(n), sync_inputs(n), order_inputs(n)])
+    return all->map<func (m: Node) => int { id(m) }>
+}
+
+// ---- the longest chain ----
+
+func later(a: int, b: int) => int {
+    return if a > b then a else b
+}
+
+// The longest chain that ends at each node when `weights[i]` is the cost of node i and `deps[i]`
+// the nodes it waits for. The order of the nodes is almost always a topological one, in which
+// case the first sweep settles every node; the sweep repeats until nothing changes, so any order
+// gives the same answer.
+func relax(weights: int[], deps: int[][], start: int[]) => int[] {
+    var d = start
+    loop i = 0 while i < len(weights) do {
+        let before = deps[i]
+        let best = loop j = 0, m = 0 while j < len(before) do (j + 1, later(m, d[before[j]]))
+        d[i] = weights[i] + best.1
+        i + 1
+    }
+    return d
+}
+
+func chains(weights: int[], deps: int[][]) => int[] {
+    let next = relax(weights, deps, weights)
+    return if next == weights then weights else settle(weights, deps, next)
+}
+
+func settle(weights: int[], deps: int[][], d: int[]) => int[] {
+    let next = relax(weights, deps, d)
+    return if next == d then d else settle(weights, deps, next)
+}
+
+func longest(weights: int[], deps: int[][]) => int {
+    return if len(weights) == 0 then 0 else max(chains(weights, deps))
+}
+
+// ---- the report ----
+
+// What the graph says, as plain integers: per node its cost per run (0 for a value), the nodes
+// it waits for, the region it lies in and, for a loop, its rounds. Nothing here is a handle, so
+// the counting leaves the `view` block that read it.
+type Shape = {
+    cost: int[],
+    repeat: int[],
+    deps: int[][],
+    rounds: int[],
+    cond_of: int[],
+    unbounded: int
+}
+
+func shape_of(ns: Node[]) => Shape {
+    let loop_nodes = ns->filter<func (n: Node) => bool { kind(n) == NodeKind::Loop }>
+    let infos = loop_nodes->map<func (l: Node) => LoopInfo {
+        (region_of(with_inputs(l)[0]), region_of(with_inputs(l)[1]), rounds_of(ns, l))
+    }>
+    let rounds_at = ns->map<func (n: Node) => int {
+        if kind(n) == NodeKind::Loop then rounds_of(ns, n) else 0
+    }>
+    let cond_of = ns->map<func (n: Node) => int {
+        let owner = infos->find_index<func (l: LoopInfo) => bool { l.1 == region_of(n) }>
+        return match owner {
+            case null => -1
+            case k => id(loop_nodes[k])
+        }
+    }>
+    return {
+        cost: ns->map<func (n: Node) => int { if is_work(n) then 1 else 0 }>,
+        repeat: ns->map<func (n: Node) => int { repeats(infos, region_of(n)) }>,
+        deps: ns->map<dependencies>,
+        rounds: rounds_at,
+        cond_of: cond_of,
+        unbounded: len(loop_nodes) - len(rounds_at->filter<func (r: int) => bool { r > 0 }>)
+    }
+}
+
+// The cost of node i along a chain: its own repeats, plus, for a loop, the condition it asks once
+// per round before the body. The condition's own nodes cost nothing on the chain: the loop pays
+// for them.
+func chain_weights(s: Shape) => int[] {
+    let n = len(s.cost)
+    let cond_cost = (0 .. n)->map<func (i: int) => int {
+        // the longest chain inside the condition of loop i, one round
+        let inside = (0 .. n)->map<func (j: int) => int { if s.cond_of[j] == i then s.cost[j] else 0 }>
+        return if s.rounds[i] > 0 then s.rounds[i] * longest(inside, s.deps) else 0
+    }>
+    return (0 .. n)->map<func (i: int) => int {
+        if s.cond_of[i] >= 0 then 0 else s.cost[i] * s.repeat[i] + s.repeat[i] * cond_cost[i]
+    }>
+}
+
+func report_of(s: Shape) => Parallelism {
+    let n = len(s.cost)
+    let work = sum((0 .. n)->map<func (i: int) => int { s.cost[i] * s.repeat[i] }>)
+    let path = longest(chain_weights(s), s.deps)
+    return {
+        nodes: work,
+        path: path,
+        ratio: if path > 0 then float(work) / float(path) else 1.0,
+        unbounded: s.unbounded
+    }
+}
+
+
+/// The work of a function, its critical path and the parallelism between them, counted in nodes.
+/// A constant and a parameter count for nothing; a call is one node; a loop body counts per round
+/// when the graph states the rounds, and once, reported in `unbounded`, when it does not.
+/// @example (func (x: int) => int { x * 3 + x * 4 })->parallelism    // nodes 3, path 2, ratio 1.5
+export func parallelism::<F>(f: F) => Parallelism when is_function::<F>() {
+    return view d = f { report_of(shape_of(nodes(d))) }
+}

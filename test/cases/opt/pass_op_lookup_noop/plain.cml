@@ -1,0 +1,9 @@
+/**
+ * A program for the other half of the `#op` reading
+ * (test/plans/feat/opt/pass_op_lookup.plan.toml): the pass name is refused, so this program never
+ * runs and its marker never prints.
+ */
+
+func main() sync {
+    println('camel-ran-marker')
+}

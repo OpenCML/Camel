@@ -1,0 +1,12 @@
+// A program whose graphs hold one operator node over two `i32` values: `a + b` in `add` is
+// `:op/add_i`, the selection the compiler made for that call, and `main` calls it with two values so
+// the add cannot be folded to a constant. `test::oper_selection` makes that node record the other add
+// of the group and reads what the write answers.
+
+func add(a: i32, b: i32) => i32 {
+    return a + b
+}
+
+func main() {
+    println(add(40, 2))
+}

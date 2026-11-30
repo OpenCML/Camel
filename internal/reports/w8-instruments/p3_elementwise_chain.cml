@@ -1,0 +1,16 @@
+/** W8 instrument: an elementwise chain over one array, written so fusion has something to fuse. */
+import { ones, relu, sum } from tensor
+
+func main(n: int, rounds: int) sync {
+    let x = ones::<f32>([n])
+    var acc: float = 0.0
+    loop k = 0 while k < rounds do {
+        let t = x * 3.0
+        let u = t + x
+        let v = u * u
+        let w = relu(v - 2.0)
+        acc = acc + float(sum(w))
+        k + 1
+    }
+    '{:.6f}'->format<acc>->println
+}

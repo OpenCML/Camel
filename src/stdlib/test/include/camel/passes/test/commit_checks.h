@@ -415,3 +415,18 @@ class AddParamTestPass : public RuntimeGraphRewritePass {
     const camel::runtime::Program *
     apply(const camel::runtime::Program *program, std::ostream &os) override;
 };
+/// The one reading of `GraphDraft::setOperRecord`: a node's operator record must be one the group
+/// it was selected from would select again for the arguments the node is given. The case builds the
+/// stale record itself -- the root graph's `:op/add_i` over two i32 values is retargeted to
+/// `:op/add_l`, an operator of the same group that these operands do not select -- because no
+/// source program can make the compiler write one (its three call sites always pass
+/// `group->resolve(...)`'s own answer). Read twice in one run: the retargeted graph is refused,
+/// naming the operator recorded and the one the group selects instead, and the untouched program is
+/// published.
+inline constexpr const char *kOperSelectionTestPass = "test:oper_selection";
+class OperSelectionTestPass : public RuntimeGraphRewritePass {
+  public:
+    using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
+    const camel::runtime::Program *
+    apply(const camel::runtime::Program *program, std::ostream &os) override;
+};

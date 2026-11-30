@@ -2633,9 +2633,10 @@ bool classifyLoopReads(
                 return false;
             }
             if (cut.collected > 0) {
-                // The loop's value is the states, the arrays of what it collected, and the arrays of
-                // those values' tangents: a read of a state is a read of its member (and, for a pair,
-                // of one half of it, below), a read of an array is one of the two kinds of slot.
+                // The loop's value is the states, the arrays of what it collected, and the arrays
+                // of those values' tangents: a read of a state is a read of its member (and, for a
+                // pair, of one half of it, below), a read of an array is one of the two kinds of
+                // slot.
                 const size_t at = read->place;
                 if (at < stateCount) {
                     if (!cut.states[at].paired) {
@@ -2644,13 +2645,15 @@ bool classifyLoopReads(
                         memberOf.emplace(ref, at);
                     }
                 } else if (at < stateCount + cut.collected) {
-                    reads.push_back(LoopProjection{ref, 0, false, static_cast<int>(at - stateCount)});
+                    reads.push_back(
+                        LoopProjection{ref, 0, false, static_cast<int>(at - stateCount)});
                 } else if (at < stateCount + 2 * cut.collected) {
-                    reads.push_back(LoopProjection{
-                        ref,
-                        0,
-                        true,
-                        static_cast<int>(at - stateCount - cut.collected)});
+                    reads.push_back(
+                        LoopProjection{
+                            ref,
+                            0,
+                            true,
+                            static_cast<int>(at - stateCount - cut.collected)});
                 } else {
                     return false;
                 }

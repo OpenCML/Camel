@@ -1,0 +1,7 @@
+title = "prl 交接：被取走的激活在 GC 执行区里写帧"
+owner = "coordinator"
+stage = "开发"
+since = "2026-11-30T14:18+08:00"
+branches = ["lane/prl-step3", "lane/prl3-readings-rebased", "lane/exit-fork-handoff"]
+criteria = ["-t 4 连跑 20 次全过", "handoff 16/16 无 double free", "-t 4 下 taken > 0", "嵌套深度 ≥3 不死锁", "gc_stress_generational/major 通过且 gave_up 为 0"]
+links = ["docs/design/parallel-scheduling/README.cn.md"]

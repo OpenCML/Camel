@@ -1,0 +1,12 @@
+/**
+ * The same declaration as `../pass_op_lookup/test.cml` with the one thing removed that the case is
+ * about: no `#op`. The name `test::alias` then resolves by `module::function` -- to a kernel
+ * registered as `test:alias`, which nothing registers -- and the pipeline refuses the name. This is
+ * the other half of the reading: the declaration above is accepted *because* of its `#op`, so a
+ * pipeline that ignored `#op` would refuse the name that one accepts.
+ */
+
+with <
+    flag: bool = false
+>
+export func alias::<F>(f: F) => F! when is_function::<F>()

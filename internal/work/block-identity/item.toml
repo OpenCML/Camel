@@ -1,0 +1,7 @@
+title = "块身份按内容"
+owner = "coordinator"
+stage = "合并"
+since = "2026-11-30T14:07+08:00"
+branches = ["lane/block-identity-by-content"]
+criteria = ["块身份按内容，有钉住的用例"]
+links = []

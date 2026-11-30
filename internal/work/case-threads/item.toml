@@ -1,0 +1,8 @@
+title = "按令牌设线程数（构建机超订）"
+owner = "coordinator"
+stage = "合并"
+since = "2026-11-30T14:26+08:00"
+hands = ["cap-probe"]
+branches = ["lane/case-threads"]
+criteria = ["python3 的 CPU 不超过它持有的令牌数"]
+links = []

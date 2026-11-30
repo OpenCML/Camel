@@ -78,6 +78,8 @@ Not in this reference: the profiler (`perf`).
 | [pyplot](#pyplot) | `import { ... } from pyplot` | C++ |
 | [python](#python) | `import { ... } from python` | C++ |
 | [nn](#nn) | `import { ... } from nn` | C++ |
+| [analysis](#analysis) | `import { ... } from analysis` | Camel |
+| [hot](#hot) | `import { ... } from hot` | Camel |
 | [optim](#optim) | `import { ... } from optim` | Camel |
 | [autodiff](#autodiff) | `import { ... } from autodiff` | C++ |
 | [laws](#laws) | `import { ... } from laws` | Camel |
@@ -117,6 +119,8 @@ Not in this reference: the profiler (`perf`).
 | [pyplot](#pyplot) | `import { ... } from pyplot` |  |
 | [python](#python) | `import { ... } from python` |  |
 | [nn](#nn) | `import { ... } from nn` |  |
+| [analysis](#analysis) | `import { ... } from analysis` |  |
+| [hot](#hot) | `import { ... } from hot` |  |
 | [optim](#optim) | `import { ... } from optim` |  |
 | [autodiff](#autodiff) | `import { ... } from autodiff` |  |
 | [laws](#laws) | `import { ... } from laws` |  |
@@ -7981,6 +7985,110 @@ created when missing.
 - With effects: writes files under `dir`.
 - Failure: fault `RuntimeError` when the directory cannot be created or a leaf cannot be written.
 - Example: `save_params({ w: [1.0, 2.0] as float[], b: [0.0] as float[] }, 'checkpoints/step-1')`
+
+<a id="analysis"></a>
+
+## `analysis`: how much parallelism a function holds
+
+How much parallelism a function holds, read from its graph. The tool is ordinary Camel code over
+the graph `view` hands out; the operator record has no cost field and none is added for a tool,
+so the work is counted in nodes.
+
+`parallelism(f)` counts the nodes of the graph of `f` (its work) and the nodes on the longest
+chain of dependencies through it (its critical path). Their ratio is the number of nodes that
+could run at once if nothing else limited them. A constant and a parameter are values, not
+work, so they count for nothing; every other node counts as one. A call is one node: the work
+of the function it calls is that function's own `parallelism`.
+
+The regions of the graph are read as they run. A loop body repeats, so a node of a body (and of
+the condition) counts once per round when the graph states the round count: a loop of one
+variable that starts at a constant, adds a constant each round and is compared with a constant.
+Any other loop is one region counted once and is reported in `unbounded`. A branch counts both
+arms as work, and its critical path is the longer arm.
+
+### The report
+
+#### `parallelism`
+
+```camel
+parallelism: (f: F) => Parallelism when is_function::<F>()
+```
+
+The work of a function, its critical path and the parallelism between them, counted in nodes.
+A constant and a parameter count for nothing; a call is one node; a loop body counts per round
+when the graph states the rounds, and once, reported in `unbounded`, when it does not.
+
+- Written in Camel: a subgraph, pure when the functions passed to it are.
+- Example: `(func (x: int) => int { x * 3 + x * 4 })->parallelism` gives `nodes 3, path 2, ratio 1.5`
+
+<a id="hot"></a>
+
+## `hot`: optimise only the functions a profile calls hot
+
+Optimising only the functions a profile says are hot. A pass is a function, so applying one to
+some functions and not to others is an `if` in a program, not a switch of the compiler: this
+module is the part of that program worth sharing, the choice of which functions are hot.
+
+The profile is the one the bytecode machine writes: `camel prog.cml 'std::fvm stats=profile.json'`
+appends one JSON object that lists every graph of the run with the bytecodes the interpreter
+executed in it. The file must hold one run, so a second profiling run writes to a file of its
+own. A graph is named by its function's name, which is why `optimize_hot` declares `spelling`: it
+is the one place a function is found by name, and the profile is the reason.
+
+    let profile = read_profile('profile.json') !! empty
+    let fast = kernel->optimize_hot<profile: profile, threshold: 10000> !! kernel
+
+`fast` is `kernel` run through `opt::optimize` when the run executed at least 10000 bytecodes in
+it, and `kernel` itself otherwise. The functions the program does not pass stay as written.
+
+#### `read_profile`
+
+```camel
+read_profile: (path: string) => Profile!
+```
+
+The profile a run of `std::fvm stats=<file>` wrote.
+
+- Written in Camel: a subgraph, pure when the functions passed to it are.
+- Failure: error value `NotFound` when nothing exists at the path; error value `JsonParseError` when the file is not one JSON document, which is what a file holding more than one run is.
+- Example (a fragment, not compiled): `read_profile('profile.json') !! empty`
+- Why it is not compiled: profile.json is the file a profiling run wrote
+
+#### `executed`
+
+```camel
+executed: (profile: Profile, graph_name: string) => int
+```
+
+The bytecodes executed in the graph of this name; 0 for a name the profile does not list.
+
+- Written in Camel: a subgraph, pure when the functions passed to it are.
+- Example: `executed({ names: ['f'], executed: [12] }, 'f')` gives `12`
+
+#### `is_hot`
+
+```camel
+is_hot: <profile: Profile, threshold: int> (f: F) => bool spelling when is_function::<F>()
+```
+
+Whether a function ran at least `threshold` bytecodes in the profiled run.
+
+- Written in Camel: a subgraph, pure when the functions passed to it are.
+- Example (a fragment, not compiled): `kernel->is_hot<profile: empty, threshold: 1>` gives `false`
+- Why it is not compiled: kernel is a function of the surrounding program
+
+#### `optimize_hot`
+
+```camel
+optimize_hot: <profile: Profile, threshold: int> (f: F) => F! spelling when is_function::<F>()
+```
+
+The function run through the standard optimization pipeline (`opt::optimize`) when it is hot,
+and the function itself when it is not. A function the profile does not list is cold.
+
+- Written in Camel: a subgraph, pure when the functions passed to it are.
+- Example (a fragment, not compiled): `kernel->optimize_hot<profile: empty, threshold: 1> !! kernel`
+- Why it is not compiled: kernel is a function of the surrounding program
 
 <a id="optim"></a>
 

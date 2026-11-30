@@ -1018,10 +1018,11 @@ bool liftGraph(
     // A state with no tangent space (an `int` counter) is left exactly as it stands, here and in
     // the body's result alike: `pairOf` is the one question, asked per state, and a state it does
     // not answer for is carried by the loop the way it always was.
-    const auto liftedLoopValueType =
-        [&pairOf](
-            Type *valueType, size_t collectionCount, size_t stateCount,
-            bool liftCollections = false) -> Type * {
+    const auto liftedLoopValueType = [&pairOf](
+                                         Type *valueType,
+                                         size_t collectionCount,
+                                         size_t stateCount,
+                                         bool liftCollections = false) -> Type * {
         if (valueType == nullptr || stateCount == 0) {
             return nullptr;
         }
@@ -1120,10 +1121,9 @@ bool liftGraph(
     // Whether a loop's collection slots carry their tangents: the loop collects, every value it
     // collects has a pair, and the loop's value is the tuple of its states and its collections.
     // Asked where the loop is copied and where its body's result is written, so the two agree.
-    const auto loopLiftsCollections = [&function, &pairOf](
-                                          gc_node_ref_t loopRef,
-                                          const rt::GCLoopBody &body,
-                                          size_t stateCount) -> bool {
+    const auto loopLiftsCollections =
+        [&function,
+         &pairOf](gc_node_ref_t loopRef, const rt::GCLoopBody &body, size_t stateCount) -> bool {
         const rt::GCNode *loopNode = nodeOf(function, loopRef);
         if (loopNode == nullptr || body.collectionCount == 0 || stateCount == 0 ||
             loopNode->dataType() == nullptr ||
@@ -1902,12 +1902,14 @@ bool liftGraph(
                             tangent,
                             std::span<const gc_node_ref_t>(&filled->second[index], 1));
                     } else if (memberPair != nullptr && exitTangent != rt::kInvalidNodeRef) {
-                        value = draft.addAccsNode(tuple->typeAt(index), static_cast<uint32_t>(index));
+                        value =
+                            draft.addAccsNode(tuple->typeAt(index), static_cast<uint32_t>(index));
                         draft.setNormInputs(value, std::span<const gc_node_ref_t>(&exitCopy, 1));
-                        tangent = draft.addAccsNode(
-                            memberPair->typeAt(1),
-                            static_cast<uint32_t>(index));
-                        draft.setNormInputs(tangent, std::span<const gc_node_ref_t>(&exitTangent, 1));
+                        tangent =
+                            draft.addAccsNode(memberPair->typeAt(1), static_cast<uint32_t>(index));
+                        draft.setNormInputs(
+                            tangent,
+                            std::span<const gc_node_ref_t>(&exitTangent, 1));
                     }
                     if (value == rt::kInvalidNodeRef || tangent == rt::kInvalidNodeRef) {
                         return rt::kInvalidNodeRef;
@@ -2399,7 +2401,8 @@ bool liftGraph(
                     if (!loopInputsOf.empty() && loopInputsOf.front() < function.nodeCount() &&
                         loopBody->kind == camel::core::LoopKind::For &&
                         mayMove[loopInputsOf.front()] && portNode != nullptr &&
-                        portNode->dataType() != nullptr && pairOf(portNode->dataType()) != nullptr) {
+                        portNode->dataType() != nullptr &&
+                        pairOf(portNode->dataType()) != nullptr) {
                         const Type *iterableType = valueTypeOf(loopInputsOf.front());
                         // The array hands one element a round, and the element is the array's own
                         // (a number of a vector, a record of an array of records): a tensor of a
@@ -4097,8 +4100,8 @@ bool liftGraph(
                 // slots of their own: the lifted loop has twice the collection slots.
                 const bool liftCollections = loopLiftsCollections(ref, body, stateCount);
                 if (liftCollections) {
-                    liftedBody.collectionCount = static_cast<decltype(liftedBody.collectionCount)>(
-                        body.collectionCount * 2);
+                    liftedBody.collectionCount =
+                        static_cast<decltype(liftedBody.collectionCount)>(body.collectionCount * 2);
                 }
                 Type *liftedValueType = liftedLoopValueType(
                     node->dataType(),
@@ -4159,7 +4162,7 @@ bool liftGraph(
                                 std::span<const gc_node_ref_t>(&loopValue, 1));
                             if (j >= stateCount) {
                                 // A collected array and the array of its tangents.
-                                const size_t at = count + (j - stateCount);
+                                const size_t at                      = count + (j - stateCount);
                                 const gc_node_ref_t collectedTangent = draft.addAccsNode(
                                     valueTuple->typeAt(at),
                                     static_cast<uint32_t>(at));
@@ -4853,12 +4856,15 @@ bool liftGraph(
                             loopGiveUp = "the array the loop walks has no tangent";
                             break;
                         }
-                        const auto *arrayType = static_cast<const ArrayType *>(in->dataType());
-                        Type *elementType     = const_cast<Type *>(arrayType->elemType());
+                        const auto *arrayType  = static_cast<const ArrayType *>(in->dataType());
+                        Type *elementType      = const_cast<Type *>(arrayType->elemType());
                         TupleType *elementPair = pairOf(elementType);
-                        Type *zippedType      = ArrayType::create(elementPair);
-                        const gc_node_ref_t zipped = draft.addOperNode(zippedType, nullptr, ":struct/zip");
-                        const std::array<gc_node_ref_t, 2> zipArguments{valueArray, iterableTangent};
+                        Type *zippedType       = ArrayType::create(elementPair);
+                        const gc_node_ref_t zipped =
+                            draft.addOperNode(zippedType, nullptr, ":struct/zip");
+                        const std::array<gc_node_ref_t, 2> zipArguments{
+                            valueArray,
+                            iterableTangent};
                         draft.setNormInputs(zipped, zipArguments);
                         loopInputs.push_back(zipped);
                         continue;

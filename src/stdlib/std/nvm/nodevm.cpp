@@ -5,6 +5,7 @@
 #include "camel/core/global_config.h"
 #include "camel/core/module/module.h"
 #include "camel/core/operator.h"
+#include "camel/core/rtdata/base.h"
 #include "camel/core/rtdata/foreign.h"
 #include "camel/execute/executor.h"
 #include "camel/execute/fault_isolation.h"
@@ -143,7 +144,9 @@ void bindMarkedFunctionFrame(
                     "its closure node list, but its graph has no node there",
                     i,
                     closureNodes[i]));
-            frame->set(port->dataIndex, closure->get<slot_t>(i));
+            frame->set(
+                port->dataIndex,
+                narrowSlotByType(port->dataType()->code(), closure->get<slot_t>(i)));
         }
     }
 }

@@ -1,0 +1,7 @@
+title = "prl 单线程开销与粒度控制（C4 fib T_1/T_S=1.151）"
+owner = "coordinator"
+stage = "开发"
+since = "2026-11-30T14:18+08:00"
+branches = ["lane/exit-fork-handoff"]
+criteria = ["fib 的 T_1/T_S ≤ 1.1（工作站、配对比值）", "粒度控制后 -t 4 快于 -t 1", "std::prl stats=true 打出 offered/taken/inlined，计数按功能测试判"]
+links = ["docs/design/parallel-scheduling/README.cn.md"]

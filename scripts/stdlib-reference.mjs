@@ -374,6 +374,16 @@ const MODULES = [
         computed: 'signatures/nn.cml',
     },
     {
+        name: 'analysis',
+        title: '`analysis`: how much parallelism a function holds',
+        kind: 'camel',
+    },
+    {
+        name: 'hot',
+        title: '`hot`: optimise only the functions a profile calls hot',
+        kind: 'camel',
+    },
+    {
         name: 'optim',
         title: '`optim`: optimizers written in Camel over `tree`',
         kind: 'camel',

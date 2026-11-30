@@ -411,15 +411,16 @@ not the second: `verify_ms_total` / `verify_in_slot_ms_total` and the same pair 
 `settle_ms` (resuming from the child's `close` and normalizing), `validate_ms`, `cleanup_ms`
 (removing the test's scratch directory) and `verify_wait_ms_total` (the queue in front of the
 verification width). `components_ms` is the partition of `no_child_ms_total` into `scratch`,
-`probe`, `prep`, `spawn`, `settle`, `validate`, `verify`, `cleanup` and `tail`, so it always sums
-to it. There is a one-second `timeline` of slots held and children running, a `loop_lag` block (a
+`probe`, `take`, `prep`, `spawn`, `settle`, `validate`, `verify`, `cleanup` and `tail`, so it always sums
+to it. `take` is the host token pool's take, from the request to the answer (`take_ms` per test, and `take_serve_ms`, the part
+of it the pool's helper spent waiting on the pool: what is left is the helper being busy or the pipe). There is a one-second `timeline` of slots held and children running, a `loop_lag` block (a
 timer that reports how late it fired: the runner's own thread being unavailable is what makes a
 chatty child wait on a full stdout pipe), and the top contributors by name for each field — a
 total without names is how the wrong thing gets optimized. `test_timings` is one record per test
 with all of those intervals and its `at` marks relative to the start of the run, the plan that ran
 it (`plan`, the name every record uses, and `plan_path`), and its own CPU figure -- `cpu_ms`, with
 `cpu_reason` where the host read none, so the per-test cost is in the record the timing questions
-are already asked of. The run prints one `[SLOT]` line with the ratio and the totals.
+are already asked of. The run prints one `[SLOT]` line with the ratio and the totals. A `[PHASES]` line follows it with the slot time of the phases before and after a child and the cases each counts: pre-spawn (scratch, token take and the part of it on the pool, prep, spawn), validation, probes, and the serial cases with the time they locked the others out.
 
 Each of those records also carries the case's own cost in the currency the case spends: `cpu_ms`
 is the CPU time (user + system) the kernel charged this case's process tree, read by the wrapper

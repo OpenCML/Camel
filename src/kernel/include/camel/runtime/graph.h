@@ -62,6 +62,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <format>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -1058,6 +1059,17 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
             "GC node bodies must be trivially copyable.");
         const GCNode *n = node(ref);
         ASSERT(n != nullptr && n->hasPayload(), "GCGraph node-body lookup of a node without one.");
+        // A node without a payload names no body: `payload` is `kNoPayload`, so the offset below
+        // would point at the bytes before the payload area and the read would return them as a
+        // body -- a value nobody wrote, in the build that ships, where the assertion above is
+        // nothing.
+        GUARD(
+            n != nullptr && n->hasPayload(),
+            std::format(
+                "node body read on a node that carries none: node {} of kind {} has no payload, so "
+                "the record at that offset is not a body",
+                static_cast<unsigned long long>(ref),
+                static_cast<int>(n == nullptr ? -1 : static_cast<int>(n->kind))));
         return reinterpret_cast<const Body *>(chunkOf(ref).payload + n->payload);
     }
     /// The payload bytes of node `ref` (rounded up to whole words); empty when it has none.

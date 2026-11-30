@@ -12,6 +12,7 @@
 | `backlog.md` | 协调者 | 手上的全部工作，一条一行 |
 | `questions/` | 施工方提问，决策者答 | 一题一页；`questions/README.md` 是待答表（脚本生成） |
 | `plans/` | 决策者 | 施工计划 |
+| `work/` | 双方 | 事项：每件一个目录（`item.toml` 现状、`history.md` 只追加）；规格见 `work/README.md`，用 `node scripts/work.mjs` 查看（分支状态现算）、`new` 立项 |
 | `reports/` | 施工方 | 读数与报告 |
 | `reviews/` | — | 历次裁定与审查（只读；`questions-2026-10-29.md` 是封存的旧长页） |
 | `archive/` | — | 只读：旧批次任务书、m2–m5 笔记、旧的待做清单、标准库笔记等 |

@@ -26,6 +26,7 @@
 #pragma once
 
 #include "camel/core/context/frame.h"
+#include "camel/core/operator.h"
 #include "camel/core/resource_semantics.h"
 #include "camel/ops/oper_shape.h"
 #include "camel/runtime/graph.h"
@@ -757,6 +758,22 @@ class GraphDraft : public camel::graph::Graph {
     /// Points the OPER node `id` at the operator `uri` names: it runs that operator from now on,
     /// and the operator pointer the node was created with is dropped (the URI is interned).
     void retargetOperNode(gc_node_ref_t id, std::string_view uri);
+    /// Writes the operator a node runs as `oper`, after asking `group` -- the group `oper` was
+    /// selected from -- whether it selects `oper` again for the arguments the node is given now. A
+    /// node's operands can be retyped under it (a rewrite that changes a port's type, a rule that
+    /// rebinds a value), and the operator it resolved for the old types stays: this is the write
+    /// that keeps the record and the arguments one statement, and it refuses with the node and the
+    /// two selections when the group answers another operator or nothing at all.
+    void setOperRecord(gc_node_ref_t id, const oper_group_ptr_t &group, camel::core::OperId oper);
+
+    /// `setOperRecord`, exposed for the one reading that has to make a node run an operator its
+    /// group does not select (`test/cases/runtime/oper_selection`): nothing in the tree calls it
+    /// but `test::oper_selection`, and its body is `setOperRecord` and nothing else. The production
+    /// path to that function is `DraftGraphBuilder::retargetOperNode(node, group, op)`, whose three
+    /// call sites always hand it `group->resolve(...)`'s own answer, so no source program reaches
+    /// the refusal -- a test has to build the stale record itself.
+    void retargetOperNodeForTest(
+        gc_node_ref_t id, const oper_group_ptr_t &group, camel::core::OperId oper);
 
     void setFuncType(camel::core::type::FunctionType *funcType) {
         noteGraphWideEdit();

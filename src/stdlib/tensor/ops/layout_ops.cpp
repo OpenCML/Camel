@@ -704,11 +704,11 @@ void pickAtVjp(VjpBuilder &b, const VjpCall &call) {
 slot_t elementAtKernel(ArgsView &, ArgsView &norm, context::Context &) {
     // An array whose elements are not numbers (records, tuples) is read the same way: the element
     // is the array's own slot, and no tensor is made of it.
-    const Array *t = norm.type(0)->code() == TypeCode::Array &&
-                             !isSupportedTensorScalar(
-                                 static_cast<ArrayType *>(norm.type(0))->elemType()->code())
-                         ? norm.get<Array *>(0)
-                         : tensorArg(norm, 0);
+    const Array *t =
+        norm.type(0)->code() == TypeCode::Array &&
+                !isSupportedTensorScalar(static_cast<ArrayType *>(norm.type(0))->elemType()->code())
+            ? norm.get<Array *>(0)
+            : tensorArg(norm, 0);
     if (t->rank() != 1) {
         reportShapeError("pick_at", "expects a tensor with exactly one dimension");
     }

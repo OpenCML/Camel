@@ -1,0 +1,12 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+// The program the node-body entry runs: `twice` keeps its parameter as a Port node, and a Port
+// carries no payload, so the pass has a node to ask for a body.
+func twice(x: int) => int {
+    return x + x
+}
+
+func main() sync {
+    println(twice(3))
+}

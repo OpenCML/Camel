@@ -1,0 +1,7 @@
+title = "W1 RQ1 矩阵的 Camel 列"
+owner = "coordinator"
+stage = "开发"
+since = "2026-11-30T14:07+08:00"
+branches = ["lane/traces-prose", "lane/traces-tools"]
+criteria = ["初步版一张表，页首写提交"]
+links = ["internal/plans/2026-11-30-12-to-24.cn.md"]
