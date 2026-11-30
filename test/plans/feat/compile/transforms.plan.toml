@@ -1057,9 +1057,9 @@ args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
 backends_agree = ["exit_code"]
 expect_exit = 0
-# Pinned before 17:10 and held back on purpose until `jvp` had a forward transform for a loop
-# (`REINTERP jvp function=read_one skip=loop`); re-pinning it before that would have been a guess.
-# That condition is met now, and the shape below is read off the run rather than guessed: the
+# The pin needs the forward transform of a loop to exist: without it there is no transposed member to
+# pin, and the `REINTERP jvp function=read_one skip=loop` line is the reading of that member being
+# absent. With it, the shape below is read off the run rather than written ahead of one: the
 # transposed member answers `(float) => (float,)`, one cotangent in and one per parameter out.
 #
 # The two reading lines name nodes by their position in the graph (`node=`, `target=`, `from=`,

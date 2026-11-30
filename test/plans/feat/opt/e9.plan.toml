@@ -1003,16 +1003,14 @@ expect_stdout_exact = "P 5\n"
 # `std::opt` as a whole was red on all five before the repair and is green on all five after it on
 # all four back ends, so the prefix below is the narrow reading of the same fact, not a weaker one.
 #
-# The bisection report wrote that these could only be single-cell cases because the no-pass cell is
-# not green. On that tree all five read correctly with no pass at all, so the pair stands here as
-# it does for every other program in this file.
+# The no-pass cell reads correctly on all five of these programs, so each one's prefix is the reading
+# that matters and the pair stands here as it does for every other program in this file.
 #
-# `311`, the sixth, was deliberately not here while it was red. `std::cxx::inline` on it stops the
-# `println('MAIN')` written before a macro expanded in an argument from running, `sameSyncBlock` does
-# not reach it, and it read the same wrong answer as on `2779ad600^1`. A `known_fail`
-# would have recorded a wrong answer as the expected one: the answer was to fix it, and the fix
-# did (`GraphDraft::closeChainOver`, src/runtime/draft.cpp). Its entry is the section at the end of
-# this file, and it is four cells rather than the pair the five above have.
+# `311` is the sixth and is not one of them: `std::cxx::inline` on it stops the `println('MAIN')`
+# written before a macro expanded in an argument from running, and `sameSyncBlock` does not reach it.
+# A `known_fail` would have recorded a wrong answer as the expected one; the answer was to fix it, and
+# the fix is `GraphDraft::closeChainOver` (src/runtime/draft.cpp). Its entry is the section at the end
+# of this file, and it is four cells rather than the pair the five above have.
 
 [[tests]]
 name = "rc24_seed131.without_the_pass"
