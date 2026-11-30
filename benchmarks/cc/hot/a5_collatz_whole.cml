@@ -1,0 +1,19 @@
+// The same program; run it under `std::opt` (the whole program optimized):
+//   camel a5_collatz_whole.cml std::opt std::fvm --arg lim=30000
+func next(x: int) => int {
+    return if x % 2 == 0 then x / 2 else 3 * x + 1
+}
+
+func steps(n: int) => int {
+    let r = loop x = n, c = 0 while x != 1 do {
+        (next(x), c + 1)
+    }
+    return r.1
+}
+
+func main(lim: int) sync {
+    let r = loop i = 1, s = 0 while i <= lim do {
+        (i + 1, s + steps(i))
+    }
+    println(r.1)
+}
