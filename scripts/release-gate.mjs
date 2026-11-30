@@ -83,6 +83,7 @@ import {
     rel,
     walkPlans,
 } from './plan-inventory.mjs'
+import { excludedFromWholeTree } from '../test/tools/plan-kinds.mjs'
 // The layer of a test, by the runner's own rule: the accounting below counts the cases the policy
 // holds back, and it must count the same tests the runner would run, from the same rule and the
 // same reading of a plan file.
@@ -254,7 +255,9 @@ function checkIncludes(include) {
         for (const abs of files) {
             const key = rel(abs)
             const forbidden = CANNOT_START_BY_REL.get(key)
-            if (forbidden) refused.push({ key, reason: forbidden.reason })
+            if (excludedFromWholeTree(abs, path.join(ROOT, 'test', 'plans'))) {
+                refused.push({ key, reason: 'a performance plan: only the workstation measurement line reads test/plans/perf' })
+            } else if (forbidden) refused.push({ key, reason: forbidden.reason })
             else extra.push(key)
         }
     }
@@ -517,6 +520,7 @@ async function main() {
         }
         if (!phase.ok) failedPhases++
     }
+    console.log('[gate] not read     test/plans/perf: performance plans are measured on the workstation, never here')
     console.log(`[gate] held back   ${milestoneAccounting().files.length} plan files / ${milestoneAccounting().cases} milestone test entries (read from the tree; UNKNOWN, not green)`)
     if (partial) console.log('[gate] PARTIAL   this run did not cover every layer; it is not a gate result')
     console.log(`[gate] GATE: ${failedPhases === 0 ? 'all selected phases passed' : `FAILED (${failedPhases} phase(s))`}`)

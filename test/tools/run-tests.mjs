@@ -8,6 +8,7 @@ import { performance } from 'perf_hooks'
 import { spawn, spawnSync } from 'child_process'
 import { fileURLToPath } from 'url'
 import { killProcessTree } from './kill-tree.mjs'
+import { excludedFromWholeTree } from './plan-kinds.mjs'
 import { parseTomlFile } from './toml-lite.mjs'
 import { compareGirDotIsomorphic } from './gir-dot.mjs'
 import { applyNormalizers } from './normalizers.mjs'
@@ -1240,6 +1241,19 @@ function runProcess(command, args, { cwd, env, timeoutMs, marks, cpuReport = fal
         }
         armTimer()
     })
+}
+
+/**
+ * The plans a target reaches. A target that is the plans root is "the whole tree", and the whole
+ * tree is every plan but the performance ones (`BUILD_HOST_EXCLUDED_KINDS`): a build host asking for
+ * everything must not start a timing verdict, and the one definition lives in plan-kinds.mjs. A
+ * target that names `perf/` itself, or a plan under it, is read: that is how the workstation's
+ * measurement line asks.
+ */
+function plansOfTarget(target) {
+    const found = walkPlans(target)
+    if (path.resolve(target) !== path.resolve(PLANS_ROOT)) return found
+    return found.filter((planPath) => !excludedFromWholeTree(planPath, PLANS_ROOT))
 }
 
 function walkPlans(entryPath, files = []) {
@@ -4469,7 +4483,7 @@ export function loadPlans(targets, tier, layeredPlans = new Set(), compileOnly =
     const reachedNothing = []
     for (const target of targets) {
         const resolved = path.resolve(target)
-        const found = walkPlans(target)
+        const found = plansOfTarget(target)
         if (found.length === 0) reachedNothing.push(target)
         if (fs.statSync(resolved).isFile() && !layeredPlans.has(resolved)) namedPlans.add(resolved)
         discovered.push(...found)
@@ -4478,7 +4492,7 @@ export function loadPlans(targets, tier, layeredPlans = new Set(), compileOnly =
     // and what `npm run test` relies on. The one caller that means the opposite says so;
     // `emptySelection` is a selection that was measured empty (0 changed files), so widening it here
     // is exactly the defect this flag exists to stop: 0 changed files used to start 336 plan files.
-    if (targets.length === 0 && !emptySelection) discovered.push(...walkPlans(PLANS_ROOT))
+    if (targets.length === 0 && !emptySelection) discovered.push(...plansOfTarget(PLANS_ROOT))
     // `--all` names the plans root and a plan may also be named explicitly; the same plan must
     // not run twice.
     const planPaths = [...new Set(discovered.map((planPath) => path.resolve(planPath)))]

@@ -31,6 +31,8 @@ import { fileURLToPath } from 'node:url'
 // including the copies a `[[sweeps]]` entry generates, so it asks the runner instead of turning the
 // same plan file into tests a second time: two readings of one file drift, and the drift is silent.
 import { expandSweeps, loadPlanTests, testTier } from '../test/tools/run-tests.mjs'
+// Which plans a build host's layers read: the performance plans are not among them.
+import { excludedFromWholeTree } from '../test/tools/plan-kinds.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -53,9 +55,9 @@ export const FAST_TARGETS = ['test/plans']
 
 // The slow layer, by explicit plan file: every file that owns a test whose own line says
 // `tier = "slow"`, and the whole-plan slow files (the GPU tile plans, the two collection plans, the
-// corpus sweep and the perf plans the tree keeps gate-able -- `para_speedup` from the 2026-10-23
-// rule, and the two count guards the rule split out of `perf.step_budget` and
-// `perf.reduce_layout` because they assert counts and properties rather than durations).
+// corpus sweep). The performance plans (`test/plans/perf/`) are in no layer of this list or of the
+// fast layer: a build host does not read them (test/tools/plan-kinds.mjs), and the workstation's
+// measurement line names them itself.
 //
 // The list grew on 2026-11-24 with the 261 cases the first full fast-layer record measured over
 // 2 s (internal/reports/2026-11-24-test-suite-inventory.cn.md, appendix B): a case is out of the
@@ -84,8 +86,7 @@ export const FAST_TARGETS = ['test/plans']
 // `perf_fib_smoke.opt_twice`, 0.82-1.05 s; `para/core`'s `concurrent_recursion.nvm`, 40.09 s;
 // `tools/cli_removed_options`' `spelling.gc.refuses_space_after_comma`, 0.08 s; `tools/member_init`'s
 // sweep over the tree, 1.76 s; `tools/plan_refs_sweep`'s `plan_refs.every_case_balances`, 80.40 s, a
-// pass over every case the tree has; and `perf/merge_sort_pure`'s two, 208.84 s and 312.52 s, for
-// eight million values sorted by a merge sort written in the language.
+// pass over every case the tree has.
 export const SLOW_PLANS = [
     'test/plans/feat/bindings/python_binding.plan.toml',
     'test/plans/feat/compile/array_shape/array_shape.plan.toml',
@@ -326,10 +327,6 @@ export const SLOW_PLANS = [
     'test/plans/gpu/tiles.plan.toml',
     'test/plans/gpu/tiles_rows.plan.toml',
     'test/plans/gpu/tiles_transfer.plan.toml',
-    'test/plans/perf/merge_sort_pure.plan.toml',
-    'test/plans/perf/para_speedup.plan.toml',
-    'test/plans/perf/reduce_layout_counts.plan.toml',
-    'test/plans/perf/step_counts.plan.toml',
     'test/plans/probe/dpack.plan.toml',
     'test/plans/probe/dpack5.plan.toml',
     'test/plans/smoke/core.plan.toml',
@@ -373,6 +370,11 @@ export function walkPlans(entry) {
     walk(abs)
     return out
 }
+/** The plans of the whole tree as a build host reads it: every plan file but the performance ones. */
+function wholeTreePlans() {
+    return (walkPlans('test/plans') ?? []).filter((abs) => !excludedFromWholeTree(abs, path.join(ROOT, 'test', 'plans')))
+}
+
 // The milestone layer, counted through the runner's own reading of the tree: every test whose tier
 // is `milestone`. A plan whose file says `tier = "milestone"` contributes all of its cases, and the
 // three files that hold back only some contribute those tests alone -- which is exactly what
@@ -380,7 +382,7 @@ export function walkPlans(entry) {
 export function milestoneLayer() {
     const files = new Set()
     let cases = 0
-    for (const abs of walkPlans('test/plans') ?? []) {
+    for (const abs of wholeTreePlans()) {
         const plan = readPlan(abs)
         if (plan.error) continue
         let here = 0
@@ -451,7 +453,7 @@ export function planInventoryProblems() {
             )
         }
     }
-    const planFiles = walkPlans('test/plans') ?? []
+    const planFiles = wholeTreePlans()
     if (planFiles.length === 0) {
         problems.push('test/plans holds no *.plan.toml: the inventory examined nothing, which is not a pass')
         return problems
