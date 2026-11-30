@@ -269,7 +269,7 @@ const KNOWN_DIFFERENCES = new Map([
     ],
     [
         'test/cases/modules/autodiff/library_forward_branch_join.cml',
-        "the engine's gradient is zero for a branch that hands the parameter itself on; the library's equals the forward tangent, the central difference and the number worked out by hand (the case's own header says so)",
+        'the engine answers a gradient of zero when a branch arm hands the parameter itself on; the library agrees with the forward tangent, the central difference and the number worked out by hand',
     ],
 ])
 
