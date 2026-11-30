@@ -74,3 +74,11 @@ L370: #if ENABLE_FASTVM_JIT          ← 类型在 #if 之外，两种构建里�
 换枝做法（守"不 stash"）：两处先复制到 `D:\Temp\nojit-keep\` → `git checkout -- internal/tools/camel-remote.ps1` → `checkout -B lane/nojit-compile origin/integration` → 复制回来。**未用 `--no-verify`**（钩子只打印两行无害提示）。
 
 **队列位置**：小车之后第一辆（1 笔、`merge-tree` 应干净、装上再跑一遍等于重复编译 10 分钟 ⇒ 只核编过、不核它自己）；装完由车道抽一次"表行能查到、`namedOnly` 认出来、`plan-debt`/`e9-full` 不受影响"的原文。
+
+## 2026-11-30T18:15+08:00 协调者：0.2.49 发布的第二处构建阻断（同类第二次）
+
+`0.2.49` 的发布闸门在 macOS 腿与两个 arm64 wheel 上编不动：`fastvm.h` 把 `JitRefusal` 声明在 `#if ENABLE_FASTVM_JIT` 里，而这个宏是 **x86-64 专属**（`cmake/Options.cmake` 在 Apple Silicon 与 arm64 Linux 上关掉），接口里的 stub 却在无 JIT 分支收一个 `JitRefusal *`。修法：无条件声明，理由写在声明处（`9ea375b2bc fvm: the refusal type exists in a build without the JIT`，已随 tag 与 develop/integration 落地）。
+
+**这是同类问题的第二次**（昨天是 `JitMode::Off`）。根因不是某一次疏忽，而是**量具覆盖面**：集成闸门跑在 x64 构建机上，`ENABLE_FASTVM_JIT` 恒开的那条支路永远绿；**非 x64 分支只有四平台发布闸门会编到**。已作为元层问题报决策者（§18/§17：不自行往定时流程加量具）。
+
+另一处阻断与本题无关，记在同一页 `internal/reports/2026-11-30-release-0-2-49.cn.md`：`benchmarks/rq1/matrix/phases.mjs` 与 `reference.py` 缺版权头，`scripts/headers.mjs --check` 在第一格就红。

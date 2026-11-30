@@ -64,3 +64,18 @@ ssa-default-path     2451/2448/3          ← pg96 两条 + ast_record_changed
 **② `lane/each-family` 等 `lane/find-race-lowering-1` 落尖再建**：11 笔里 4 笔与该枝 patch-id 相同（`c31704d451`≡`cae47bbf3a`、`f0cf32e4ae`≡`2caee6d365`、`48d5f0bb7a`≡`44c0cff935`、`92dc36c798`≡`22cf01c933`），且 `3215397e62` 的父上下文带着它们引入的 `const runtime::EachJoin join = gct->eachKeeps() ? …`；实测 pick 到 `06efcd24d7` 在 `builder_control.cpp` **1 处冲突**就是那行。**没有编中间代码绕过**。⇒ `find-race-lowering-1` 提为进车候选；落尖后建 `lane/each-family`，6 笔压 2 笔（解析+语义 `3215397e62`+`f4e83b8bcd`；用例与 goldens `d82591e9e7`+`3f612201fc`+`7e1be65372`+`448b24bc98`），docs 那笔归文档批，生成物合并时重生成。
 
 **③ 结论**：这条枝本身不再落地；真正还欠的只有 each-family 6 笔。
+
+## 2026-11-30T18:18+08:00 协调者：`aad39fe319` 的移植时机 = 等 `ssa-default-path` 落尖（`lane/ssa-path` 四笔分流）
+
+`lane/ssa-path`（13 笔，落后 442）里只有一笔是真实现，其余是记录页与 2 行注释：
+
+| 笔 | 内容 | 去向 |
+|---|---|---|
+| `036ca59cfb` | 只新增 `internal/reports/2026-11-30-ssa-loop-carried-reads.cn.md`（+108） | 记录页；**已救进文档批** |
+| `aad39fe319` | 唯一真实现（11 files +396/−30，剥掉夹带报告页 +182 后）：`builder.h`+15、`builder_control.cpp`+59、`builder_expr.cpp`+3、`builder_ssa.cpp`+98、`ssa_lowering.cpp`+2、`ssa_lowering.h`+8、两个新 probe 用例、三个 plan | **等 `ssa-default-path` 落尖后，从尖建 `lane/ssa-readonly-carry`，一次干净 pick** |
+| `fb124cdcc5` | 只改同一份记录页 | 记录页；**已救进文档批**（同页最终版 292 行） |
+| `2d4ef5e38f` | 纯注释 2 行（`builder.h`、`builder_ssa.cpp`） | 丢（`archive/ssa-path-20261130` 里留着） |
+
+**为什么不现在移植**：`git cherry-pick -n aad39fe319` 到当尖（`af910d3912`）有 4 个冲突文件，其中 `builder_ssa.cpp` 是**语义冲突**——冲突基段逐字就是 `6534569377:builder_ssa.cpp:470-472`（"分支臂写多个声明，join 当元组带过去"），而集成尖同一处是**具名拒绝**（`SsaRefusal::Arm`）。**同一处 `ssa_lowering.plan.toml` 上还留着四代期望句**（集成尖 `arm: perm1` / `036ca59cfb` `loop-carried: nperm` / `aad39fe319` `loop-in-arm: perm1` / `6534569377:190` `arm: nperm`）⇒ 这条语义**还在动**，现在移植等于替作者裁决两棵树的语义。等 `ssa-default-path@6534569377` 落尖，基段与它逐字相同，pick 应零冲突。
+
+机械冲突的解（那时用，先记）：`path_write_check.plan.toml` 与 `arm_join_region.plan.toml` 的 `DU` 取**本笔版本**（尖上没有这两个文件）；报告页那段整段丢；`builder_ssa.cpp` 与 `ssa_lowering.plan.toml` 的语义冲突**不手解**。
