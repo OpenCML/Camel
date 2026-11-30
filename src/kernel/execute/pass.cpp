@@ -50,6 +50,10 @@
 
 using namespace camel::core::error;
 using namespace camel::core::context;
+#include "camel/execute/pass/detail/resolve.h"
+
+using ::camel::execute::ResolvedPass;
+
 using camel::runtime::GCGraph;
 
 namespace {
@@ -256,8 +260,66 @@ void registerModulePass(const std::string &path, PassFactory factory) {
 }
 
 std::shared_ptr<const PassDescriptor> passKernelOf(camel::core::OperId pass) {
-    // The operator table answers with what the entry holds; no operator is no pass.
+    // The list path, and nothing else: this is "which operators have a kernel", read from the
+    // operator's entry. Resolution does not come through here (see findImplementation).
     return camel::core::OperatorTable::instance().passKernelOf(pass);
+}
+
+namespace {
+
+std::atomic<PassKernelLookup> &passKernelLookupSlot() {
+    static std::atomic<PassKernelLookup> slot{nullptr};
+    return slot;
+}
+
+} // namespace
+
+bool passKernelLookupInstalled() {
+    return passKernelLookupSlot().load(std::memory_order_acquire) != nullptr;
+}
+
+void setPassKernelLookup(PassKernelLookup lookup) {
+    passKernelLookupSlot().store(lookup, std::memory_order_release);
+}
+
+namespace {
+
+std::atomic<CamelPassDescriptorLookup> &camelPassDescriptorLookupSlot() {
+    static std::atomic<CamelPassDescriptorLookup> slot{nullptr};
+    return slot;
+}
+
+} // namespace
+
+CamelPassDescriptorLookup camelPassDescriptorLookup() {
+    return camelPassDescriptorLookupSlot().load(std::memory_order_acquire);
+}
+
+/// Installs the lookup `resolvePass` asks for a word no declaration names. Not installed leaves the
+/// word a non-pass, which is the unresolved-pass answer.
+void setCamelPassDescriptorLookup(CamelPassDescriptorLookup lookup) {
+    camelPassDescriptorLookupSlot().store(lookup, std::memory_order_release);
+}
+
+std::shared_ptr<const PassDescriptor>
+lookupPassKernel(const context_ptr_t &ctx, const std::string &operatorUri) {
+    const PassKernelLookup lookup = passKernelLookupSlot().load(std::memory_order_acquire);
+    if (lookup == nullptr) {
+        // Reported, not defaulted: a resolution with no installed lookup is a wiring mistake, and a
+        // silent nullptr would read as "this pass has no implementation".
+        if (ctx) {
+            ctx->rtmDiags()
+                ->of(RuntimeDiag::PassInternalError)
+                .commit(
+                    operatorUri,
+                    "the executor layer's pass kernel lookup is not installed: the kernel of a "
+                    "pass "
+                    "written in C++ is answered by the executor of its protocol, and no executor "
+                    "layer has said which one");
+        }
+        return nullptr;
+    }
+    return lookup(ctx, operatorUri);
 }
 
 namespace {
@@ -294,13 +356,35 @@ std::optional<camel::core::OperId> resolvePassOperator(const std::string &operat
 /// (`operatorUriOf` then `resolvePassOperator`) and the table is asked by id (`passKernelOf`); an
 /// operator the table does not know has no kernel, and this does not add one.
 std::shared_ptr<const PassDescriptor> findImplementation(
-    const std::string &module, const std::string &function,
+    const context_ptr_t &ctx, const std::string &module, const std::string &function,
     const camel::execute::detail::PassDeclaration *declaration) {
-    const auto id = resolvePassOperator(operatorUriOf(module, function, declaration));
+    const std::string uri = operatorUriOf(module, function, declaration);
+    const auto id         = resolvePassOperator(uri);
     if (!id.has_value()) {
         return nullptr;
     }
+    // A pass written in C++ is a native operator, and its one implementation is the kernel the
+    // executor of its protocol holds; the kernel asks the executor layer through the installed
+    // lookup, with no fallback to the operator's entry.
+    if (std::shared_ptr<const PassDescriptor> kernel = lookupPassKernel(ctx, uri)) {
+        return kernel;
+    }
+    if (!passKernelLookupInstalled()) {
+        return nullptr; // reported by lookupPassKernel: no default is taken
+    }
+    // Transitional: a pass written in Camel has no protocol executor, so the executor layer answers
+    // nothing for it and its kernel is still the operator entry registration `camel_pass.cpp`
+    // makes. That registration and this read are removed together with the bridge (step 4).
     return passKernelOf(*id);
+}
+
+/// The same question where the caller has no context: the lookup is still the one the executor
+/// layer installed, and an empty context is passed through as it is (the executor layer answers
+/// null for it, and no fallback to the operator's entry is taken).
+std::shared_ptr<const PassDescriptor> findImplementation(
+    const std::string &module, const std::string &function,
+    const camel::execute::detail::PassDeclaration *declaration) {
+    return findImplementation(context_ptr_t{}, module, function, declaration);
 }
 
 /// A pass a name resolves to: how to make it and the parameters its declaration gives. The
@@ -363,7 +447,7 @@ std::optional<FoundPass> findDescriptor(const context_ptr_t &ctx, const std::str
         // a test-only pass, a pass written in Camel -- names its own. The kernel is filed on that
         // operator's entry, so the table is asked by id from here on, and a program that calls the
         // pass as a function holds the same id and asks without spelling the name again.
-        auto implementation = findImplementation(module, function, declaration);
+        auto implementation = findImplementation(ctx, module, function, declaration);
         FoundPass found;
         if (!declaration) {
             // A pass with no declaration in a `.cml` file: a test-only pass, or a pass written in
@@ -397,26 +481,6 @@ std::optional<FoundPass> findDescriptor(const context_ptr_t &ctx, const std::str
     return std::nullopt;
 }
 
-struct ResolvedPass {
-    PassFactory factory; // the pass with its parameters bound; null if not usable
-    bool known = false;  // the name is a pass
-    /// A parameter the call wrote wrongly: unknown, written twice, of the wrong type, or a
-    /// required one left out.
-    std::optional<camel::execute::detail::ParamProblem> paramProblem;
-    /// A pass module that does not compile: its first error, as a secondary location.
-    std::optional<std::string> problem;
-    std::optional<DiagLabel> errorLocation;
-    /// A `<module>::<pass>` whose module is there and compiles but provides no such pass: the
-    /// module, the name, what the module does provide, and whether it declares the name without
-    /// exporting it.
-    struct MissingPass {
-        std::string module;
-        std::string function;
-        std::vector<std::string> provided;
-        bool declaresUnexported = false;
-    };
-    std::optional<MissingPass> missingPass;
-};
 
 /// Resolves one specification: the pass name and its `key=value` words. Prints nothing.
 std::optional<camel::execute::detail::ParamProblem>
@@ -571,9 +635,34 @@ ResolvedPass resolvePass(const std::string &spec, const context_ptr_t &ctx) {
             }
         }
     }
-    const auto descriptor = findDescriptor(ctx, parsed.name);
+    auto descriptor = findDescriptor(ctx, parsed.name);
     if (!descriptor) {
-        return result;
+        // No declaration names this word. A pass written in Camel has none -- its `with` list is
+        // its declaration -- and no kernel either: the standard library makes it. The library
+        // answers here with the same pair a declaration would have given, and what it answers goes
+        // the rest of this function's way: the same `bindArgs`, the same `bindFunctionValues`, the
+        // same `checkParams`, the same factory. A Camel pass therefore differs from a pass of the
+        // core in one thing only, who makes it. A library that is not installed, or that does not
+        // know the word, answers nothing, and the word stays "not a pass": the caller then writes
+        // the sentence an unknown name gets -- one diagnostic, not two.
+        if (const CamelPassDescriptorLookup lookup = camelPassDescriptorLookup()) {
+            if (auto camel = lookup(parsed.name, ctx)) {
+                // The tags this pass's function declares it reads, recorded once the word has
+                // resolved: the library names the pass, the kernel keeps the reader registry, and
+                // this is the only place the callback runs. A repeated resolution records the same
+                // reader again -- `declareTagReader` writes a set -- so nobody counts the calls.
+                if (camel->declareTagReads) {
+                    camel->declareTagReads();
+                }
+                FoundPass fromLibrary;
+                fromLibrary.params     = std::move(camel->params);
+                fromLibrary.descriptor = std::move(camel->descriptor);
+                descriptor             = std::move(fromLibrary);
+            }
+        }
+        if (!descriptor) {
+            return result;
+        }
     }
     result.known = true;
     if (!descriptor->problem.empty()) {
