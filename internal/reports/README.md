@@ -5,7 +5,7 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：396 页（`<日期>-<主题>.cn.md`）
+## 索引：397 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
@@ -57,6 +57,7 @@
 | 2026-11-30 | [`2026-11-30-std-run-in-the-paper.cn`](2026-11-30-std-run-in-the-paper.cn.md) — CC 稿这一格：`std::run` |
 | 2026-11-30 | [`2026-11-30-test-audit.cn`](2026-11-30-test-audit.cn.md) — 测试审计：快层 9,920 条怎么瘦 |
 | 2026-11-30 | [`2026-11-30-test-load.cn`](2026-11-30-test-load.cn.md) — 合并读数减负：慢例清单与合并批前后对比 |
+| 2026-11-30 | [`2026-11-30-test-time-breakdown.cn`](2026-11-30-test-time-breakdown.cn.md) — 那 30 分钟花在哪：构建 5 分钟、测试 30 分钟的原文分解 |
 | 2026-11-30 | [`2026-11-30-two-chains-behind-pass-export-equals-export-model.cn`](2026-11-30-two-chains-behind-pass-export-equals-export-model.cn.md) — 两条链：`pass_export_equals_export_model` 的 known_fail 为何"变心" |
 | 2026-11-30 | [`2026-11-30-two-silent-wrong-answers-in-the-engine.cn`](2026-11-30-two-silent-wrong-answers-in-the-engine.cn.md) — 两处静默错数：反向在本该读到参数与规则的地方答了别的数 |
 | 2026-11-29 | [`2026-11-29-a-finished-work-overtaken-by-a-ruling.cn`](2026-11-29-a-finished-work-overtaken-by-a-ruling.cn.md) — 一件做完了却没交回的活：在落后 149 笔之后，它的前提被尖端的一条书面判词推翻了 |
