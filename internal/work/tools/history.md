@@ -553,3 +553,18 @@ node scripts/diagnostics-catalog.mjs --check --root <树>                    →
 **决策者原话**："计划声明了 backends 而运行时没跑，这是运行器把'没跑'折成'过'：派 tools 改运行器的报告——条目声明的后端里没被选中的，计入 `[SUMMARY]` 的 skip 并写明'后端未选'与个数，绝不并进 pass；`.lane` 里同样记出来。合并门默认仍只跑 fvm（成本），晋级照 `D-1201-052` 全后端。"
 **为什么**：今天两次把"没跑"当成"绿"（一条 `backends = ["nvm","fvm","jit","prl"]` 的条目在不带 `-Backends` 时只跑了 fvm）。**"没跑"必须显式出现在 skip 里，否则读者分不清"绿"与"没跑"。**
 **同批（`tools` 格次序）**：① `pushedDevelop` 已改、正半挂下次真晋级；② 红表选表保守（`newestRedTable()` 在记录枝未落地时读到旧表）；③ 本条 skip 口径。
+## 2026-12-01T04:00:00+08:00 **宿主构建报"成功"但产物没更新**：读数可能来自旧二进制
+
+**证据（`lane/varpaths-m1` 的原文）**：改了 `src/compile/src/gir/builder_resources.cpp`（探针 `grep -c 'probe] capture'` ⇒ 3），连跑两次带构建的 `-Plan` 都报 `build 21.0 s / 20.7 s`"成功"，但宿主 `ls -l out/latest/libs/libcamel.so` ⇒ **`21840936  03:33:05`**（两次一样、早于编辑）、`strings … | grep -c 'probe] capture'` ⇒ **0**、直接跑用例探针一次没执行。在**宿主** `touch` 源文件（`03:56:05`）没用——下一次 transfer 按**源 mtime** 覆盖回 `03:56:12`，再 build 仍是 `03:33:05`。宿主上找不到 `builder_resources*.o`、`ninja` 不在 PATH。
+**根因（判断）**：transfer 把**源文件 mtime 从工作站带过去**，宿主目标文件比它新 ⇒ 增量构建判定"无需重编" ⇒ 报成功而产物未动。
+**新读数纪律（三条，缺一即作废）**：① `[binary built …]` 时间戳；② 宿主 `out/latest/libs/libcamel.so` 的 **mtime ≥ 本趟开始时间**；③ 新加的字符串/符号在二进制里（`strings … | grep -c` **≥1**）。
+**绕法**：在**工作站**那棵树里 `touch` 改过的源文件（`(Get-Item <path>).LastWriteTime = Get-Date`），让 transfer 带"刚刚"的 mtime；**不要**在宿主 touch。
+**影响面**：`03:33:05` 之后**所有**读数都可能来自旧二进制 ⇒ 涉及该时段的结论一律"待复核"。首例：`tangent-arr` 早先那趟 `IOError: TypeCode not registered!` 是**旧二进制残留、作废**；真重编（`build 225.3 s`）后同一 case 报的是 `the language has no tensor element of type 'unknown'`。
+**`-NoBuild` 的陈旧构建护栏没有**在"构建成功但产物未更新"时触发 ⇒ 构建面/护栏面一处缺口，已报决策者（元层）。
+
+## 2026-12-01T04:00:00+08:00 钩子的硬条件：**读数必须属于被推的那个 sha**
+
+**原文**：`pre-push: refusing to push 7e92c53912 to refs/heads/integration: … changes src/compile/src/gir/builder.h, which the build reads … a lane's own reading does not stand for the merged tip. Run scripts/merge-batch.mjs, which runs the plans the batch touched on the built tip, …compares their reds with the newest promotion and records camel-read/<sha> when none is new; then push.`
+**含义**：`camel-read/<被推 sha>` 不存在就**拒**；**换个 sha 的记录不能用**（哪怕同一批、哪怕树只差文档页）；`--no-verify` 与"复制/改名记录"都是伪造（铁律 14 排除）。
+**两个推论**：① "树读完绿"≠"能推"，中间还差"读数绑在哪个 sha"；② 推之前必须 `fetch`——`behind > 0` 就不是快进，钩子放行也推不上。
+**今天为此白等 20 分钟**：合并位 1 号在 `fe77f3f34d` 上读、要推 `7e92c53912`（同一批的另一版合并）⇒ 记录对不上。改用合并位 2 号**从当尖重跑 `merge-batch --lanes … --push`**：`base 89f18fccc54b → tip 97873c1a73aa`、`merged 4 / skipped 0`、`reading 39 plan(s), 1 red, 0 new`、`.lane` 与 `.summary.json` 都在 ⇒ 通过。
