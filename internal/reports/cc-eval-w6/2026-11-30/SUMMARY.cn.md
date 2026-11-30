@@ -34,6 +34,46 @@
 **27 个不同者逐名归因**（`w6-1-divergent.csv`）：`test/cases/linear/nvm/{acc,fib1,fib2}.cml`、`test/cases/perf/fib_recursive.cml`、`test/cases/smoke/core/fib10_pipeline.cml`、`test/cases/para/core/*`（4 个）、`test/cases/modules/**`（8 个）、`test/cases/loops/grad_*.cml`（2 个）、`test/cases/compile/var/unused_assigned_value_both_bodies.cml`、`test/cases/opt/e9/{rc07_seed140,rc29_seed311}.cml`、`test/cases/linear/runtime/var_read_before_{region,write}.cml`。
 **归因状态：27 条分歧已逐条给出第一处分歧的原文（CSV 的 `evidence` 列）**，其中 16 条仍记 `not attributed`——理由逐条写在 `w6-1-divergent.csv` 的 `evidence` 里：3 处非语义（打印的图 id、两处空行）、1 条浮点末位级差、1 条成比例差、其余 11 条"两侧都 exit 0、只差打印内容"缺一条"应有读数"的裁定。**这一列现在有内容，但仍不足以判谁错。**
 
+### W6-1 的重算：怎么算、稳不稳、语料漂了多少
+
+**这一节的桶不是拷来的，是能重算的**：`internal/tools/w6-bucket-count.ps1` 在构建机上把语料跑两遍（Lang 侧一遍、C++ 侧一遍），只按**退出码与输出字节**归类，**不读、不打印、不比较时间**：
+
+```
+pwsh -NoProfile -File internal/tools/w6-bucket-count.ps1 -Remote <user@host> `
+    -RemoteTree <tree on that host> -RemoteCamel <tree>/out/latest/bin/camel
+```
+
+桶的定义就是脚本里那五行：两边 exit 0 且 stdout 字节相同 = **相同**；两边 exit 0 而字节不同 = **不同**；两边都非零且 stderr 字节相同 = **都拒**；任一边 124 = **超时**；其余 = **另一种形态**。`-Records <tsv>` 只重算不重跑，`-SelfTest` 用六条已知记录校验这套算术。
+
+**"不同"那个数是"这一轮的不同"，不是"恰好这么多个程序会分歧"。** 两轮同一条命令（先 4572 个程序、后 4603 个）对照：`test/cases/modules/io/roundtrip.cml` 一轮不同、一轮相同；`test/cases/para/core/block_sort_merge.cml` 一轮相同、一轮不同；`test/cases/para/core/bootstrap_medians.cml` 两轮都不同，但它读线程数与时钟。**读时钟、读路径、按线程顺序打印的用例不能当优化分歧引用**——同类的还有 `test/cases/perf/fib_recursive.cml`、`test/cases/modules/std/time/basic.cml`、`test/cases/linear/jit/perf_fib_smoke.cml`。论文里要写成"某一轮观察到的 N 条"，不能写成"有 N 个程序会分歧"。
+
+**两轮一模一样、可以引用的 5 条**（两侧行为不同且可重复，不是时间也不是路径）：
+
+| 程序 | Lang / C++ 退出码 | 形态 |
+|---|---|---|
+| `test/cases/modules/dup_protocol.cml` | 134 / 134 | 两侧都 abort |
+| `test/cases/modules/autodiff/library_vjp_rule_constant.cml` | 139 / 0 | Lang 侧段错误 |
+| `test/cases/modules/autodiff/library_loop_branch_in_machine.cml` | 0 / 139 | C++ 侧段错误 |
+| `test/cases/compile/transforms/jvp_range_loop_is_lifted.cml` | 0 / 139 | C++ 侧段错误 |
+| `test/cases/compile/transforms/transpose_loop_escape_int.cml` | 0 / 139 | C++ 侧段错误 |
+
+**"都拒"这一桶是松的**：它按"两边退出码都非零且 stderr 字节相同"归类，所以**含 abort（134）与程序自己 `exit(3|4|5|7|9)` 的用例**，不等于"同一条前端诊断"的严格定义。本页 W6-1 表里的 1694 也是这个口径，引用时要写清。
+
+**语料漂移（只报，不改本页的数）**：本页写 `4433`；同一条 `find test/cases benchmarks examples -name '*.cml' -type f` 在当尖数到 **4603**（`test/cases` 4468 + `benchmarks` 100 + `examples` 35；`exemplars` 目录已不在树上），**+170**。本页的数保持原样，等重数后再改。
+
+**一次全量的桶**（树 = `lane/paper-numbers-scripts-b1-tool` @ `acc3d386fb`，底 `3f0e2bd2f4`；构建机 1m load 14–17）：
+
+| 桶 | 程序数 |
+|---|---|
+| 两边都跑到、逐字节相同 | 2458 |
+| 两边都跑到、逐字节不同 | 19 |
+| 两边都拒（stderr 同字节） | 1953 |
+| 一边超时（20 s） | 14 |
+| 另一种形态 | 159 |
+| 合计 | 4603 |
+
+同一支脚本早一轮跑出 `4572 / 2438 / 19 / 1945 / 14 / 156`。两次差的是**被枚举到的程序数 +31**，**不是分类器改了**：第一版的 `find … | while read` 让被跑程序继承了清单管道作 stdin，读 stdin 的用例吃掉了清单里后面的路径；改成清单落文件、重定向喂循环、两次都 `< /dev/null` 之后，枚举数等于记录数。`-Records` 复算旧记录仍是 `4572 / 2438 / 19 / 1945 / 14 / 156`，可见变的是跑到了多少程序，不是归类规则。
+
 ## W6-2 · 写错的阶段能否被发现
 
 **前缀差分**（仓内 `test/tools/progen/progen.py diff`，DESIGN 第 20 条要的生成器与差分脚本；参考输出由 `model.py` 计算）：
