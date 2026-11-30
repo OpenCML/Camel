@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (c) the OpenCML Organization
+# SPDX-License-Identifier: MIT
+
 """Reference answers of the RQ1 matrix programs, computed without the compiler.
 
 Usage: reference.py <id> [name=value ...]     prints the expected output of the program.
