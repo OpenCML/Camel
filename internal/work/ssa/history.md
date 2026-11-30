@@ -285,3 +285,13 @@ worktree: D:/Projects/Camel-wt/ssa-residue2  2d4ef5e38f [lane/ssa-path]   ← �
 
 **`lane/ssa-residue@5364dbcb40` 判"保留"（不删、不动、不打 tag）**：行为判据（5 个 probe 形状 × 两路）`field_write`/`loop_carried_plain`/`path_write_in_arm`/`two_writes_in_arm` 全过，**`var_argument.ssa` 仍拒**：`--lowering ssa does not handle a var handed to a call that writes it through its var parameter yet`（legacy 通过）。⇒ **`D-1201-030` 那一类没被 `878049eafc` 覆盖**，而它枝上独有 **10 个 `src` 文件（505+/98−）** + 5 个 probe 用例 → 冻结后以它为基础换底重开，**比现在删掉省事**。三篇报告页在尖上已有同名三份，重开时不要带那三份。
 **`lane/multi-exit-join`**：判"被 `878049eafc` 取代"，已 `tag archive/multi-exit-join` + 删枝（`git branch --list '*multi-exit-join*'` 空）。
+## 2026-12-01T02:20+08:00 两件事：`D-1201-043` 的前提被推翻；`ssa-branch-carry-tuple` 撞出新红并判"做得比批准的多"
+
+**① `D-1201-043`：链路已在尖上，"缺 G 到内核"不成立。** 车道原先的结论（"要新加 `ResourceSignature::covers`、要新开通道"）是 grep 出错得出的——一条 `git grep` 里写了不存在的路径 `src/kernel/core/sem/resource.cpp`，整条命令 `exit 1`，它没回头看 exit code。实际：
+- `src/kernel/core/resource_semantics.cpp:617 bool covers(target, source)`（文档 `resource_semantics.h:420-425` "covers another when it allows no less"）；
+- "放错时拒"的负例**今天在跑**：`RuntimeDiag::PassEffectBeyondType`（`0x0001B0`，*"committed a graph that reaches past the effect its own type declares"*），发出处 `src/kernel/runtime/resources.cpp:2705-2710`（`effectBeyondDeclaration(..., EffectReader::Publishing)`）+ `:2742-2756`（`reportCommitViolation → CommitCheck::Effect`），用例 `test/cases/modules/graph_function/commit_effect.cml`、`test/cases/opt/commit_checks/fold_function_type.cml`，断言 `feat/opt/commit_refusal.plan.toml:106-109`；尖上跑该计划 **11/11 全过**。
+⇒ 题目收敛成三选一（块尾提交 `txn.cpp#commitKernel` 那条路 / `--lowering ssa` 下是否仍生效 / 声明侧 `builder.cpp:1916` 写实测集合是否被 `EffectReader::Publishing` 读到）。**默认先做第二个**：`commit_effect.cml` 默认与 `--lowering ssa` 两路各跑一次；两路都拒 ⇒ 缺口不在声明侧。**教训**：`git grep` 之后要看 `exit code`——这条错误本轮两处都出现过。
+
+**② `lane/ssa-branch-carry-tuple` 撞出真新红，判"不能装"。** 读数（同构建机）：尖 `0add63b990` 单独跑 `onnx.plan.toml` **123/123 全绿**；尖 + 只并该枝 **122/123**，红 `modules.onnx.export_var_append`，stderr `ExportUnsupported: this exporter does not yet lower a collecting loop's reverse into ONNX sequences … (RuntimeDiag::UnhandledError, 0x04000051)`。
+**归因（车道自纠）**：`D-1201-042` (甲) 批的是"**结果落在 arm 之外时**才写进 arm 的结果槽"，实现成了**无条件写**（`src/compile/src/gir/builder_control.cpp:2432-2444`）+ `:1066-1073` 的 `beginArm`。于是"结果在臂内、单名"的 arm 也被着色，导出器那条路撞上既有 `ExportUnsupported`，错误直达 `main` 出口。⇒ **不是导出器该支持而没被走到，是改动做得比批准的多**。判 (乙) 收窄：`if (members.size() > 1 || nodeRegion(nodeIdOf(result)) != armList[a]->region)` 才写，`beginArm` 先不动；收窄后 ONNX 仍红则 (丙) 弃枝，但**两条新用例要摘成单独 diff 留在 `ssa` 待办**（覆盖不能白丢）。
+**这条要记住的形状**：**"批准的语义"与"实现的范围"差一格，就会把一条被干净拒绝的程序变成"错误到出口"**——读数是从"能装"变成"不能装"，而代码看起来只是"多写了一个字段"。
