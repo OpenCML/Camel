@@ -49,24 +49,24 @@ export func get::<T>(r: Ref<T>) => T uses r
 
 /// Writes `v` into the box `r` points at, and answers `v`. A write of the box: the handle itself is
 /// not replaced.
-/// @example-fragment the box is one the surrounding program holds, so the example names it
-/// @example set(r, 7)    // 7
+/// @example let r = ref(3)    // the box this program holds
+///     set(r, 7)               // 7
 #op('state:set')
 export func set::<T>(r: Ref<T>, v: T) => T panic uses var r
 
 /// Adds `n` to the box `r` points at and answers the content from before the add. One access of
 /// the reference, so two `fetch_add` calls in the rounds of an `each` never lose an addition. An
 /// integer wraps around on overflow, as `+` does.
-/// @example-fragment the box is one the surrounding program holds, so the example names it
-/// @example fetch_add(r, 3)    // the content before the add
+/// @example let r = ref(3)
+///     fetch_add(r, 3)    // the content before the add
 #op('state:fetch_add')
 export func fetch_add::<T>(r: Ref<T>, n: T) => T uses var r when is_supported_by_fetch_add::<T>()
 
 /// Writes `v` into the box `r` points at when its content is `null`, and answers whether it wrote.
 /// One access of the reference: of several calls racing for one empty box, exactly one answers
 /// `true` and the box keeps that one's value.
-/// @example-fragment the box is one the surrounding program holds, so the example names it
-/// @example set_if_null(r, 7)    // true when the box was empty
+/// @example let r = ref::<int?>(null)    // an empty box this program holds
+///     set_if_null(r, 7)               // true when the box was empty
 #op('state:set_if_null')
 export func set_if_null::<T>(r: Ref<T?>, v: T) => bool panic uses var r
 
@@ -74,8 +74,8 @@ export func set_if_null::<T>(r: Ref<T?>, v: T) => bool panic uses var r
 /// and answers whether it replaced. One access of the reference, so a read-compute-write that
 /// retries until this answers `true` loses no update. Only the numbers, `bool` and `string` are
 /// supported yet: a reference to any other type is refused where the call is compiled.
-/// @example-fragment the box is one the surrounding program holds, so the example names it
-/// @example compare_and_set(r, 3, 4)    // true when the box held 3
+/// @example let r = ref(3)
+///     compare_and_set(r, 3, 4)    // true when the box held 3
 #op('state:compare_and_set')
 export func compare_and_set::<T>(r: Ref<T>, expected: T, new: T) => bool uses var r
     when is_supported_yet_by_compare_and_set::<T>()
@@ -85,8 +85,8 @@ export func compare_and_set::<T>(r: Ref<T>, expected: T, new: T) => bool uses va
 /// arms of a `find` or a `race` that update one box are not atomic as a whole and can lose an
 /// update. For an update that must not lose one, retry `compare_and_set` until it answers `true`,
 /// or put the read and the write in an `atomic` block.
-/// @example-fragment the box is one the surrounding program holds, so the example names it
-/// @example update(r, func (x: int) { x + 1 })
+/// @example let r = ref(3)
+///     update(r, func (x: int) { x + 1 })    // 4
 export func update::<T>(r: Ref<T>, f: (x: T) => T pure) => T {
     let next = f(get(r))
     set(r, next)

@@ -1862,8 +1862,13 @@ fixed ones, so it has no first member), a `var` `with` parameter (a variable is 
 by name, not handed in by a call), and a `constas` one (part of the signature's identity rather
 than a value).
 
-- Example (a fragment, not compiled): `let reinterpreted = first_with_as_param(weighted)`
-- Why it is not compiled: `weighted` is a function the program declares, because the example needs a `with` parameter
+- Example:
+
+```camel
+let reinterpreted = first_with_as_param(func <w: float>(y: float) { w * y + w })
+    reinterpreted(3.0, 2.0)
+```
+- Gives: `9.0: w is the first parameter now, and 3 * 2 + 3 is 9`
 
 <a id="vjp"></a>
 
@@ -1995,8 +2000,13 @@ What it does not do yet is answer 2.0: the value the outer `jvp` is asked to lif
 numbers are pinned against that wall and not against the call form.
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example (a fragment, not compiled): `let slope = grad(f)`
-- Why it is not compiled: `f` is a function value, so the example is a fragment of a program that declares one
+- Example:
+
+```camel
+let slope = grad(func <w: float>(x: float) { w * x })
+    slope<3.0>(2.0)
+```
+- Gives: `2.0: the derivative of w * x with respect to w is x`
 
 #### `with_grad`
 
@@ -2015,8 +2025,13 @@ answers the cotangents, the first of which is the weight's. The cut is made here
 reason `grad` states.
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example (a fragment, not compiled): `let step = with_grad(f)`
-- Why it is not compiled: `f` is a function value, so the example is a fragment of a program that declares one
+- Example:
+
+```camel
+let step = with_grad(func <w: float>(x: float) { w * x })
+    with_grad(func <w: float>(x: float) { w * x })<3.0>(2.0)
+```
+- Gives: `(6.0, 2.0): value, then derivative`
 
 #### `has_aux`
 
@@ -2037,8 +2052,13 @@ auxiliary value is carried and not differentiated, and `frozen(w) = (1.0, w*w)` 
 `float` today: a zero of an arbitrary auxiliary type is not something the language writes.
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example (a fragment, not compiled): `let step = has_aux(f)`
-- Why it is not compiled: `f` is a function value, so the example is a fragment of a program that declares one
+- Example:
+
+```camel
+let step = has_aux(func <w: float>(x: float) { (w * x, x + 1.0) })
+    has_aux(func <w: float>(x: float) { (w * x, x + 1.0) })<3.0>(2.0)
+```
+- Gives: `((6.0, 3.0), 2.0)`
 
 <a id="tensor"></a>
 
@@ -2389,7 +2409,7 @@ The extent of one axis; a negative axis counts from the last one (`-1` is the la
 #### `pick_at`
 
 ```camel
-pick_at: (t: T[...], position: int, length: int) => T when is_numeric::<T>()
+pick_at: (t: T[...], position: int, length: int) => T
 ```
 
 The element at `position` of a rank-1 tensor whose length is `length`: `t[position]`, with the
@@ -5906,8 +5926,13 @@ set: (r: Ref<T>, v: T) => T panic uses var r
 Writes `v` into the box `r` points at, and answers `v`. A write of the box: the handle itself is
 not replaced.
 
-- Example (a fragment, not compiled): `set(r, 7)` gives `7`
-- Why it is not compiled: the box is one the surrounding program holds, so the example names it
+- Example:
+
+```camel
+let r = ref(3)
+    set(r, 7)
+```
+- Gives: `7`
 
 #### `fetch_add`
 
@@ -5919,8 +5944,13 @@ Adds `n` to the box `r` points at and answers the content from before the add. O
 the reference, so two `fetch_add` calls in the rounds of an `each` never lose an addition. An
 integer wraps around on overflow, as `+` does.
 
-- Example (a fragment, not compiled): `fetch_add(r, 3)` gives `the content before the add`
-- Why it is not compiled: the box is one the surrounding program holds, so the example names it
+- Example:
+
+```camel
+let r = ref(3)
+    fetch_add(r, 3)
+```
+- Gives: `the content before the add`
 
 #### `set_if_null`
 
@@ -5932,8 +5962,13 @@ Writes `v` into the box `r` points at when its content is `null`, and answers wh
 One access of the reference: of several calls racing for one empty box, exactly one answers
 `true` and the box keeps that one's value.
 
-- Example (a fragment, not compiled): `set_if_null(r, 7)` gives `true when the box was empty`
-- Why it is not compiled: the box is one the surrounding program holds, so the example names it
+- Example:
+
+```camel
+let r = ref::<int?>(null)
+    set_if_null(r, 7)
+```
+- Gives: `true when the box was empty`
 
 #### `compare_and_set`
 
@@ -5946,8 +5981,13 @@ and answers whether it replaced. One access of the reference, so a read-compute-
 retries until this answers `true` loses no update. Only the numbers, `bool` and `string` are
 supported yet: a reference to any other type is refused where the call is compiled.
 
-- Example (a fragment, not compiled): `compare_and_set(r, 3, 4)` gives `true when the box held 3`
-- Why it is not compiled: the box is one the surrounding program holds, so the example names it
+- Example:
+
+```camel
+let r = ref(3)
+    compare_and_set(r, 3, 4)
+```
+- Gives: `true when the box held 3`
 
 #### `update`
 
@@ -5961,8 +6001,13 @@ arms of a `find` or a `race` that update one box are not atomic as a whole and c
 update. For an update that must not lose one, retry `compare_and_set` until it answers `true`,
 or put the read and the write in an `atomic` block.
 
-- Example (a fragment, not compiled): `update(r, func (x: int) { x + 1 })`
-- Why it is not compiled: the box is one the surrounding program holds, so the example names it
+- Example:
+
+```camel
+let r = ref(3)
+    update(r, func (x: int) { x + 1 })
+```
+- Gives: `4`
 
 <a id="re"></a>
 
@@ -6662,8 +6707,7 @@ The name of the graph. This is *spelling*: it is the identifier the source wrote
 needs a declaration that writes `spelling` in its clause (design principles 9.5). A transform
 that would pick a function by its name takes the function value instead.
 
-- Example (a fragment, not compiled): `name(graph_of(func (x: int) => int { x + 1 }))`
-- Why it is not compiled: the reading needs a declaration that writes spelling in its clause, and a doc example is a body with nowhere to write one (design principles 9.5)
+- Example: `name(graph_of(func (x: int) => int { x + 1 }))`
 
 #### `origin`
 
@@ -6675,9 +6719,7 @@ The source origin id of the node, 0 when unknown. This is *spelling*: it is wher
 written, so reading it needs a declaration that writes `spelling` in its clause (design
 principles 9.5). Diagnostics and the debugger declare it; a transform does not read it.
 
-- Example (a fragment, not compiled): `origin(n)`
-- Why it is not compiled: n is a node of the surrounding pass
-- Why it is not compiled: the reading needs a declaration that writes spelling in its clause, and a doc example is a body with nowhere to write one (design principles 9.5)
+- Example: `origin(nodes(graph_of(func (x: int) => int { x + 1 }))[0])`
 
 #### `constant`
 
@@ -6688,8 +6730,7 @@ constant: (n: Node) => T? when is_ordered::<T>()
 The value of a constant node as the type T (a number, a bool or a string), null for a node
 that is no constant of that type. T is written (`constant::<int>(n)`).
 
-- Example (a fragment, not compiled): `constant::<int>(n)`
-- Why it is not compiled: n is a node of the surrounding pass
+- Example: `constant::<int>(nodes(graph_of(func (x: int) => int { 7 }))[0])` gives `7: the root is that constant`
 
 ### Regions
 
@@ -6738,9 +6779,7 @@ The node on one line: its id, kind, operator and type. The text is *spelling*: i
 number the node was created with, so reading it needs a declaration that writes `spelling` in
 its clause (design principles 9.5). Diagnostics and the debugger declare it.
 
-- Example (a fragment, not compiled): `show(n)` gives `'%2 Oper :op/mul_l : int'`
-- Why it is not compiled: n is a node of the surrounding pass
-- Why it is not compiled: the reading needs a declaration that writes spelling in its clause, and a doc example is a body with nowhere to write one (design principles 9.5)
+- Example: `show(nodes(graph_of(func (x: int) => int { x + 1 }))[0])` gives `the node's spelling`
 
 #### `id`
 
@@ -6774,8 +6813,7 @@ NodeId or the OperId. It is stable for the program, and it is *spelling*: it say
 program was written in, which a transform may not depend on. Reading it needs a declaration that
 writes `spelling` in its clause (design principles 9.5); to order two nodes, use `id`.
 
-- Example (a fragment, not compiled): `creation_id(n)`
-- Why it is not compiled: `n` is a graph, a node or an operator of the surrounding pass
+- Example: `creation_id(nodes(graph_of(func (x: int) => int { x + 1 }))[0])`
 
 ### Facts
 
@@ -7136,8 +7174,16 @@ synchronization can still demand the input.
 These choices do not disable structural validation or prove whole-program equivalence.
 
 - Failure: error value `RuleInvalid` when a rule does not compile; error value `RuleTwoWay` when a rule is applied in a direction it does not allow.
-- Example (a fragment, not compiled): `f->rewrite<rules>`
-- Why it is not compiled: a rule set comes from the caller
+- Example:
+
+```camel
+import { int_add_zero } from rules
+let f = func (x: int) => int { x + 0 }
+    let rules = [int_add_zero]
+    let g = f->rewrite<rules> !! f
+    g(3)
+```
+- Gives: `3`
 
 #### `saturate`
 
@@ -7155,8 +7201,16 @@ The resulting alternatives are derivations under the rules, not full observation
 remain searchable, and an explicit commutativity rule may still add exchanged writings.
 
 - Failure: error value `RuleInvalid` when a rule does not compile.
-- Example (a fragment, not compiled): `f->saturate<rules, rounds: 20>`
-- Why it is not compiled: a rule set comes from the caller
+- Example:
+
+```camel
+import { int_add_zero } from rules
+let f = func (x: int) => int { x + 0 }
+    let rules = [int_add_zero]
+    let saturated = f->saturate<rules, rounds: 20> !! f
+    saturated
+```
+- Gives: `every writing the rules found; extract chooses one`
 
 #### `extract`
 
@@ -7169,8 +7223,18 @@ a writing is `cost(n, inputs)`: the node and the costs of the writings of its in
 arrives as a `Node` of the graph being read, so a cost function reads its operator, the shapes
 of its operands and what the operator's own record says, and judges by those and not by a name.
 
-- Example (a fragment, not compiled): `f->extract<rules::nodes>`
-- Why it is not compiled: the cost function comes from `rules`
+- Example:
+
+```camel
+import { int_add_zero } from rules
+import { nodes as size_cost } from rules
+let f = func (x: int) => int { x + 0 }
+    let rules = [int_add_zero]
+    let saturated = f->saturate<rules> !! f
+    let g = saturated->extract<size_cost> !! saturated
+    g(3)
+```
+- Gives: `3`
 
 #### `run`
 
@@ -7186,8 +7250,17 @@ Recording is off unless it is asked for, so a plain application pays nothing for
 `ordered` selects positional pattern binding as in `rewrite` and is retained by the proof.
 
 - Failure: error value `RuleInvalid` when a rule does not compile; error value `RuleTwoWay` when a rule is applied in a direction it does not allow.
-- Example (a fragment, not compiled): `f->run<rules, rounds: 8, explain: true>`
-- Why it is not compiled: a rule set comes from the caller
+- Example:
+
+```camel
+import { int_add_zero } from rules
+let f = func (x: int) => int { x + 0 }
+    match f->run<[int_add_zero], rounds: 8, explain: true> {
+        case error e => { }
+        case r => r.rewrites
+    }
+```
+- Gives: `1: int_add_zero fired once, and the second round found nothing`
 
 ### Checking rules
 
@@ -7268,8 +7341,21 @@ away names it too. When two chains are equally short both are printed, in the or
 rewrites were made.
 
 - Failure: error value `NoAttribution` when the run was made without `explain: true`; error value `InvalidArgument` for a value of another function; error value `NoChain` when no rewrite connects the two values.
-- Example (a fragment, not compiled): `r->explain<a, b>`
-- Why it is not compiled: a run and two of its values come from the caller
+- Example:
+
+```camel
+import { int_add_zero } from rules
+import { graph_of, nodes } from graph
+let f = func (x: int) => int { x + 0 }
+    match f->run<[int_add_zero], rounds: 8, explain: true> {
+        case error e => { }
+        case r => {
+            let ns = nodes(graph_of(r.result))
+            r->explain<ns[0], ns[0]>
+        }
+    }
+```
+- Gives: `the chain from a value to itself`
 
 #### `explain_all`
 
@@ -7282,8 +7368,18 @@ graph and the nodes that matched, were produced and were erased. This is the ful
 `explain` narrows to one chain.
 
 - Failure: error value `NoAttribution` when the run was made without `explain: true`; error value `InvalidArgument` for a value of another function.
-- Example (a fragment, not compiled): `explain_all(r)`
-- Why it is not compiled: a run comes from the caller
+- Example:
+
+```camel
+import { int_add_zero } from rules
+import { graph_of, nodes } from graph
+let f = func (x: int) => int { x + 0 }
+    match f->run<[int_add_zero], rounds: 8, explain: true> {
+        case error e => { }
+        case r => explain_all(r)
+    }
+```
+- Gives: `every rewrite the run made, in order`
 
 #### `why_not`
 
@@ -7297,8 +7393,21 @@ permission, or the rule's condition being false with the values it read. A rule 
 at `v` is reported as such.
 
 - Failure: error value `NoAttribution` when the run was made without `explain: true`; error value `InvalidArgument` for a value of another function.
-- Example (a fragment, not compiled): `r->why_not<target, v>`
-- Why it is not compiled: a run, a rule and a value come from the caller
+- Example:
+
+```camel
+import { int_add_zero } from rules
+import { graph_of, nodes } from graph
+let f = func (x: int) => int { x + 0 }
+    match f->run<[int_add_zero], rounds: 8, explain: true> {
+        case error e => { }
+        case r => {
+            let ns = nodes(graph_of(r.result))
+            r->why_not<int_add_zero, ns[0]>
+        }
+    }
+```
+- Gives: `whether the rule fired there, or why not`
 
 ### Reading a rule
 
@@ -8300,8 +8409,13 @@ grad: (f: F) => Gradient<F> when is_function::<F>()
 The gradient function of `f`: it takes the parameters of `f` and gives the gradient of `f`'s
 result with respect to its first `with` parameter, in the type of that parameter.
 
-- Example (a fragment, not compiled): `let loss_grad = grad(loss)`
-- Why it is not compiled: `loss` must have a `with` parameter for its gradient to exist, and that takes a declaration, so the example is a fragment of a program that declares it
+- Example:
+
+```camel
+let loss_grad = grad(func <w: float>(x: float) { w * x })
+    loss_grad<3.0>(2.0)
+```
+- Gives: `2.0: the derivative of w * x with respect to w is x`
 
 #### `grad`
 
@@ -8314,8 +8428,13 @@ differentiated and the second is handed back unchanged, so the gradient function
 `(gradient, aux)` -- JAX's `grad(f, has_aux=True)`. `has_aux` has to be the constant `true`:
 the pair is split, or the writer means the plain form and writes `grad(f)`.
 
-- Example (a fragment, not compiled): `let loss_grad = grad(loss, has_aux: true)`
-- Why it is not compiled: the function must return a pair whose first element is the loss, and that takes a declaration, so the example is a fragment of a program that declares it
+- Example:
+
+```camel
+let loss_grad = grad(func <w: float>(x: float) { (w * x, x) }, has_aux: true)
+    loss_grad<3.0>(2.0)
+```
+- Gives: `(2.0, 2.0): the derivative, then the auxiliary value handed back`
 
 #### `with_grad`
 
@@ -8326,8 +8445,13 @@ with_grad: (f: F) => ValueAndGradient<F> when is_function::<F>()
 The value and the gradient together: the function it gives returns `(result of f, gradient)`,
 the pair a training step needs from one evaluation. The same compile-time refusals as `grad`.
 
-- Example (a fragment, not compiled): `let step = with_grad(loss)`
-- Why it is not compiled: `loss` must have a `with` parameter for its gradient to exist, and that takes a declaration, so the example is a fragment of a program that declares it
+- Example:
+
+```camel
+let step = with_grad(func <w: float>(x: float) { w * x })
+    step<3.0>(2.0)
+```
+- Gives: `(6.0, 2.0): the value at w = 3, then the derivative x = 2`
 
 #### `with_grad`
 
@@ -8339,8 +8463,13 @@ The value, the auxiliary value and the gradient of a function whose result is `(
 the pair the function gives is returned whole, followed by the gradient --
 `((value, aux), gradient)`, JAX's `value_and_grad(f, has_aux=True)`.
 
-- Example (a fragment, not compiled): `let step = with_grad(loss, has_aux: true)`
-- Why it is not compiled: the function must return a pair whose first element is the loss, and that takes a declaration, so the example is a fragment of a program that declares it
+- Example:
+
+```camel
+let step = with_grad(func <w: float>(x: float) { (w * x, x + 1.0) }, has_aux: true)
+    step<3.0>(2.0)
+```
+- Gives: `((6.0, 3.0), 2.0): the pair, then the derivative`
 
 <a id="laws"></a>
 
@@ -8722,7 +8851,7 @@ is handed to a function that writes the reshape, which is the arrangement `rules
 #### `append_tangent`
 
 ```camel
-append_tangent: (dxs: T[], dv: T) => T[] when is_float::<T>()
+append_tangent: (dxs: T[], dv: T) => T[]
 ```
 
 The tangent of an appended array: the array's tangent with the value's tangent appended. Written as a
@@ -9342,10 +9471,9 @@ vmap_argmax_axis: (xs: T[...], axis: int[], keepdims: bool[]) => int[...] when i
 `argmax<axis, keepdims>(xs)` batched: each row's position of its largest element along the
 axis it was given. The positions are `int` whatever the operand's element is, so the type this
 function is generic in is the operand's (`T`), not its result's.
-    // [1, 2]
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `vmap_argmax_axis([[1.0, 9.0, 3.0], [4.0, 5.0, 6.0]] as float[2, 3], [0], [false])`
+- Example: `vmap_argmax_axis([[1.0, 9.0, 3.0], [4.0, 5.0, 6.0]] as float[2, 3], [0], [false])` gives `[1, 2]`
 
 #### `vmap_argmin_axis`
 
@@ -9355,10 +9483,9 @@ vmap_argmin_axis: (xs: T[...], axis: int[], keepdims: bool[]) => int[...] when i
 
 `argmin<axis, keepdims>(xs)` batched: each row's position of its smallest element along the
 axis it was given, with the earlier position on a tie.
-    // [0, 0]
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `vmap_argmin_axis([[1.0, 9.0, 3.0], [4.0, 5.0, 6.0]] as float[2, 3], [0], [false])`
+- Example: `vmap_argmin_axis([[1.0, 9.0, 3.0], [4.0, 5.0, 6.0]] as float[2, 3], [0], [false])` gives `[0, 0]`
 
 ### The reductions over every axis
 
@@ -9714,5 +9841,12 @@ the kernel reads the arguments as the function's parameter list.
 
 - With effects: the effect of the model's function.
 - Failure: error value `ExportUnsupported` when the runtime the model targets is unavailable, or its session cannot be loaded or run.
-- Example (a fragment, not compiled): `2.0->run<model: m>`
-- Why it is not compiled: `m` is the model the paragraph above names: `model` answers a fallible value (`Model<F>!`), so a one-line example cannot obtain the `Model<F>` that `run` takes, and the file form is read against a program that has already matched the model's error
+- Example:
+
+```camel
+match model(func (x: float) { x * 2.0 }, 2.0) {
+        case error e => { }
+        case m => 2.0->run<model: m>
+    }
+```
+- Gives: `what the model answers: 4.0, read by the runtime it targets`

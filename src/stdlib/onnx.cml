@@ -110,8 +110,10 @@ export func model::<F, E>(fn: F, example: E) => Model<F>! when is_function::<F>(
 /// the kernel reads the arguments as the function's parameter list.
 /// @effect the effect of the model's function
 /// @fails error value `ExportUnsupported` when the runtime the model targets is unavailable, or its session cannot be loaded or run
-/// @example 2.0->run<model: m>
-/// @example-fragment `m` is the model the paragraph above names: `model` answers a fallible value (`Model<F>!`), so a one-line example cannot obtain the `Model<F>` that `run` takes, and the file form is read against a program that has already matched the model's error
+/// @example match model(func (x: float) { x * 2.0 }, 2.0) {
+///         case error e => { }
+///         case m => 2.0->run<model: m>    // what the model answers: 4.0, read by the runtime it targets
+///     }
 #op('onnx:run')
 with <model: Model<F>>
 export func run::<F, A>(args: A) => ResultOf<F>! when is_function::<F>()
