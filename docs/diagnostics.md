@@ -17,7 +17,7 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-338 diagnostics: 316 errors, 22 warnings. 14 carry a machine-applicable edit, 324 say why they carry none.
+340 diagnostics: 318 errors, 22 warnings. 14 carry a machine-applicable edit, 326 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -292,6 +292,7 @@ prints one entry.
 | `0x03000220` | [SemanticDiag::OperatorShapeConflict](#operatorshapeconflict) | Error | no |
 | `0x03000221` | [SemanticDiag::BlockBodyExitSkipsTheCommit](#blockbodyexitskipsthecommit) | Error | no |
 | `0x03000222` | [SemanticDiag::VarArgumentSameRoot](#varargumentsameroot) | Error | no |
+| `0x03000223` | [SemanticDiag::PassDeclarationStatesResources](#passdeclarationstatesresources) | Error | no |
 | `0x03100002` | [SemanticDiag::IgnoredSideEffect](#ignoredsideeffect) | Warn | no |
 | `0x03100090` | [SemanticDiag::ExitInUnusedBranch](#exitinunusedbranch) | Warn | no |
 | `0x031000C0` | [SemanticDiag::UnusedFallibleValue](#unusedfalliblevalue) | Warn | no |
@@ -9547,6 +9548,28 @@ func main() sync {
 }
 ```
 
+### PassDeclarationStatesResources
+
+`0x03000223` · Error · `SemanticDiag::PassDeclarationStatesResources`
+
+**Fix**
+
+None: choice: the repair is to keep the pass a word, or to say its resources where its operator is declared
+
+**Message**
+
+```text
+The pass '{0}' states '{1}', so it cannot be taken as a value.
+```
+
+**Help**
+
+```text
+A pass is a value through the operator its module registered for a call of it: that entry is the general pass call, pure, handing back the program, and it declares no resources. A declaration that states what the pass touches would have to agree with that entry, and the entry has nothing to agree with: use the pass as a pipeline word, or state its resources where its operator is declared.
+```
+
+*No example: no test small enough to show raises it.*
+
 ### IgnoredSideEffect
 
 `0x03100002` · Warn · `SemanticDiag::IgnoredSideEffect`
@@ -11801,7 +11824,7 @@ None: runtime: the build has no code generator for an operator, and no program e
 The run asked a `#jit` function to run as machine code and this machine or this build cannot do it. Build with a JIT that emits code for the operator, or run the program on a back end that executes it without `jit::compile`. A `#jit` function is never replayed on the interpreter, so this is a refusal of the promise and not a fallback: the value the call would have produced is not produced.
 ```
 
-**Example** (`test/cases/opt/jit_compile/scalar_jit.cml`, run as `camel test/cases/opt/jit_compile/scalar_jit.cml jit::compile std::fvm`)
+**Example** (`test/cases/opt/jit_compile/scalar_jit.cml`, run as `camel test/cases/opt/jit_compile/scalar_jit.cml jit::compile std::jit hot_threshold=0`)
 
 ```camel
 // `#jit` marks a function whose calls the `jit::compile` pass replaces with `jit:exec` nodes that

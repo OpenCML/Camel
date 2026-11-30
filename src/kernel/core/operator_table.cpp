@@ -788,6 +788,18 @@ void OperatorTable::declareHandsOnOperandValue(std::string_view uri, bool onlyOu
     entry.handsOnOnlyOutsideArrays = onlyOutsideArrays;
 }
 
+void OperatorTable::notePassResourceStatement(std::string_view uri, std::string clause) {
+    // The clause is the declaration's own words, kept as written: the diagnostic that names it
+    // quotes the writer back, so what it says is checkable against the declaration it points at.
+    std::unique_lock lock(mutex_);
+    passResourceStatements_[std::string(uri)] = std::move(clause);
+}
+
+const std::string *OperatorTable::passResourceStatement(std::string_view uri) const {
+    std::shared_lock lock(mutex_);
+    const auto found = passResourceStatements_.find(std::string(uri));
+    return found == passResourceStatements_.end() ? nullptr : &found->second;
+}
 bool OperatorTable::handsOnOperandValue(std::string_view uri) const {
     const auto id = lookup(uri);
     if (!id) {

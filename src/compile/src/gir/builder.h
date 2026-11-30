@@ -4041,6 +4041,11 @@ class Builder {
     /// tag (a tag does not enter the value namespace, 6.2), and inside the prelude itself,
     /// whose own names are layer 2.
     std::optional<camel::core::module::entity> preludeEntity(const std::string &name);
+    /// The clause of a pass whose declaration states what it touches (`uses var driver`), when a
+    /// written name is that pass: such a name is a word of the pipeline and not a value, and this
+    /// is the clause the refusal quotes (`PassDeclarationStatesResources`). Asked of the name as
+    /// written, then of each module the name was imported from by name.
+    const std::string *passResourceClauseOf(const std::string &written, const std::string &name);
     /// What a row of the name order says a written value name stands for: the entity an import
     /// brings, or a name of this module that a `using namespace` opened (which is a name of the
     /// module again, resolved from its head).
