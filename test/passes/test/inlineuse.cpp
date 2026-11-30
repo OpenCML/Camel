@@ -146,6 +146,18 @@ InlineUseDropTestPass::apply(const camel::runtime::Program *program, std::ostrea
                 }
             }
             for (gc_node_ref_t gate : emptied) {
+                // The gate also forwards the inlined body's value, and the code written after the
+                // body reads that value from the gate (the splice keeps it there: the gate is a
+                // statement's place and the value's carrier at once). Erasing the gate with nothing
+                // to forward to leaves those reads with an argument list one short, which the
+                // runtime refuses as a broken edge invariant. The one value the gate carries goes
+                // to its readers first; then the gate, which waited only on the print, can go.
+                const auto carried = draft.normInputsOf(gate);
+                const gc_node_ref_t value =
+                    carried.size() == 1 ? carried.front() : camel::runtime::kInvalidNodeRef;
+                if (value != camel::runtime::kInvalidNodeRef && draft.alive(value)) {
+                    draft.replaceAllValueUses(gate, value);
+                }
                 draft.handChainPlaceTo(gate, print);
                 draft.eraseNode(gate);
             }

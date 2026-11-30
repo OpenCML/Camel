@@ -76,11 +76,11 @@ $line = Format-CamelPlanTargetLine -Targets $oneDir -Tier ''
 Check 'one directory is singular in the sentence and counts its own plans (3)' ($line -like '*you named 1 directory*' -and $line -like '*3 plan file(s)*' -and $line -like '*plans under it*') $line
 Check 'a named -Tier replaces the default in the sentence' ((Format-CamelPlanTargetLine -Targets $oneDir -Tier 'slow') -like '*tier slow*') (Format-CamelPlanTargetLine -Targets $oneDir -Tier 'slow')
 
-# --- 2. a plan file is not read at a layer -----------------------------------
+# --- 2. a plan file is read at the layer, like a directory --------------------
 $fileTarget = @(Resolve-CamelPlanTarget -Values @('test/plans/alpha/two.plan.toml') -Root $scratch)
 $line = Format-CamelPlanTargetLine -Targets $fileTarget -Tier 'slow'
 Check 'a plan file is one plan file' ($fileTarget.Count -eq 1 -and $fileTarget[0].Kind -eq 'file' -and $fileTarget[0].Plans -eq 1) "$($fileTarget[0].Kind):$($fileTarget[0].Plans)"
-Check 'and the sentence says it runs in full whatever -Tier says' ($line -like '*runs in full, whatever -Tier says*') $line
+Check 'and the sentence says it is read at the layer, like a directory' ($line -like '*is read at the layer too, as a directory is*') $line
 
 # --- 3. a path that names nothing --------------------------------------------
 $gone = @(Resolve-CamelPlanTarget -Values @('test/plans/nothing-here') -Root $scratch)

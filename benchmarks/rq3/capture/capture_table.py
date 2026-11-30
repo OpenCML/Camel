@@ -1,3 +1,6 @@
+# Copyright (c) the OpenCML Organization
+# SPDX-License-Identifier: MIT
+
 """Reads the capture table: for each sample, what the language needs, what JAX under `jit` needs, and
 what `torch.compile` does to the same program.
 

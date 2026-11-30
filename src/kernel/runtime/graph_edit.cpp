@@ -13,8 +13,9 @@
 namespace camel::runtime {
 
 void moveStatementPlaceOnto(
-    GraphDraft &draft, const GCGraph &graph, std::span<const gc_node_ref_t> replaced,
+    GraphTransaction &txn, const GCGraph &graph, std::span<const gc_node_ref_t> replaced,
     gc_node_ref_t call) {
+    auto &draft           = txn.edit();
     const auto isReplaced = [replaced](gc_node_ref_t ref) {
         return std::find(replaced.begin(), replaced.end(), ref) != replaced.end();
     };
@@ -63,7 +64,8 @@ void moveStatementPlaceOnto(
     }
 }
 
-void replaceValueUsesOnto(GraphDraft &draft, gc_node_ref_t replaced, gc_node_ref_t call) {
+void replaceValueUsesOnto(GraphTransaction &txn, gc_node_ref_t replaced, gc_node_ref_t call) {
+    auto &draft = txn.edit();
     draft.replaceAllValueUses(replaced, call);
     if (draft.outputNode() == replaced) {
         draft.setOutputNode(call);

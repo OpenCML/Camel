@@ -1,3 +1,6 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
 // Prints the toolchains the cross-language comparison runs on, and the flags it compiles with.
 //
 // The comparison's readings are only meaningful with the versions beside them, so they are read

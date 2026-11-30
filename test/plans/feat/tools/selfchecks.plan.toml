@@ -495,7 +495,9 @@ args = ["${case}"]
 expect_exit = 0
 expect_stdout_contains = ["merge-batch: ", " checks, 0 failed"]
 normalizers = ["normalize_newlines"]
-timeout_ms = 120000
+# 150 s: the work is about 32 s of CPU (measured: "used 32140 ms of CPU against a 120000 ms
+# timeout"), and the bound the runner wants is 4x the work, so 120 s fell under the margin.
+timeout_ms = 150000
 
 # Slow: about 70 s. The promotion job over a throwaway repository with stubbed layer, re-run, cleanup and
 # publish commands: the stubs sleep a few seconds and the stub layer starts a grandchild process whose pid is
@@ -778,3 +780,68 @@ expect_exit = 0
 expect_stdout_contains = ["review-tools: ", " checks, 0 failed"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 120000
+
+[[tests]]
+name = "selfchecks.oversight_refs"
+tier = "slow"
+desc = "`internal/tools/camel-oversight-refs.test.mjs`: the refresh of the two references the watch reads, on a real repository pair in a scratch directory -- a push reaches the watched checkout's references and moves nothing else, an unreachable remote leaves them as they were and reports `stale`, a second fetch while one runs is skipped, a fetch past its limit is killed and reported, and a beat that already fetched is not fetched again."
+kind = "behavior"
+tool = "node"
+case = "../../../../internal/tools/camel-oversight-refs.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["checks passed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 180000
+
+[[tests]]
+name = "selfchecks.architecture_guards"
+tier = "slow"
+desc = "`test/tools/architecture-guards.test.mjs`: every section-7 guard of the architecture counts a sample it must count and leaves one it must not -- operator URIs, effect facts, edge kinds, layer includes -- so a pattern that stopped matching, or started matching a header path, is noticed here rather than by a gate that reads zero."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/architecture-guards.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = [" fail 0"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 180000
+
+[[tests]]
+name = "selfchecks.pre_push_conflict_markers"
+tier = "slow"
+desc = "`test/tools/pre-push-conflict-markers.test.mjs`: the pre-push hook refuses a push that sends a conflict marker, names the file and the line, says how many whitespace problems it did not count, lets the same push through once the conflict is resolved, and leaves nothing on the throw-away bare remote; a sentence quoting a marker, or an indented one, is not a marker."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/pre-push-conflict-markers.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["pre-push-markers: ", "0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 120000
+
+[[tests]]
+name = "selfchecks.probe_environment"
+tier = "fast"
+desc = "`test/tools/probe-environment.test.mjs`: a `skip_unless` probe is told which build the run measures (`CAMEL_HOME`, including an install named outside the tree) and keeps the scratch directory and the runner's environment, and a case whose probe has answered takes the front of the slot queue."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/probe-environment.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["probe-environment: ", "0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 60000
+
+[[tests]]
+name = "selfchecks.selection_plans_exist"
+tier = "fast"
+desc = "`test/tools/selection-plans-exist.test.mjs`: every plan a selection rule names exists and a directory rule names a directory -- plan names read relative to `test/plans`, with or without the `.plan.toml` suffix -- because a rule pointing at a plan nobody can run selects nothing for the change it was written for, and the change is then read as covered."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/selection-plans-exist.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["selection-plans-exist: ", "0 missing"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 60000

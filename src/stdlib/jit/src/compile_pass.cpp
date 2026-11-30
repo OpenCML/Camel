@@ -101,7 +101,8 @@ class JitCompilePass final : public GraphIRPass {
     static void replaceCalls(
         RuntimeGraphDraftSession &session, GCGraph *graph, const Site *sites, size_t count) {
         const GCGraph &before = *graph;
-        auto &draft           = session.edit(graph).edit();
+        auto &txn             = session.edit(graph);
+        auto &draft           = txn.edit();
         for (size_t i = 0; i < count; ++i) {
             const gc_node_ref_t call = sites[i].call;
             const GCNode *node       = before.node(call);
@@ -144,11 +145,11 @@ class JitCompilePass final : public GraphIRPass {
             // The edges of the replacement: one rule, shared with `tiles::compile`
             // (docs/design/effects/edges.cn.md 4).
             runtime::moveStatementPlaceOnto(
-                draft,
+                txn,
                 before,
                 std::span<const gc_node_ref_t>(&call, 1),
                 exec);
-            runtime::replaceValueUsesOnto(draft, call, exec);
+            runtime::replaceValueUsesOnto(txn, call, exec);
             draft.eraseNode(call);
         }
     }

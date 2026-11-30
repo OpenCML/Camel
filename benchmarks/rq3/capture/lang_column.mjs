@@ -1,3 +1,6 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
 // Reads the language column of the capture table: the ports under `benchmarks/rq3/capture/lang/`
 // run on every back end the build host has, and their outputs are compared. Nothing here reads a
 // time: the build host decides whether the columns agree, and how long they took is not the

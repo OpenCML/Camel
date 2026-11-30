@@ -715,7 +715,8 @@ const runtime::Program *outlineRegions(
         const auto &analysis = analyses.at(graph);
         if (analysis.regions.empty())
             continue;
-        auto &draft = session.edit(graph).edit();
+        auto &txn   = session.edit(graph);
+        auto &draft = txn.edit();
         // The edit record's high-side entry: whatever this block writes is one outline edit of the
         // graph (docs/design/graph-editing/README.cn.md 8.1), recorded once with the union of the
         // regions it touched and one notification, rather than once per primitive it calls.
@@ -914,7 +915,7 @@ const runtime::Program *outlineRegions(
             members.reserve(region.members.size());
             for (auto member : region.members)
                 members.push_back(static_cast<rt::gc_node_ref_t>(member));
-            runtime::moveStatementPlaceOnto(draft, *graph, members, call);
+            runtime::moveStatementPlaceOnto(txn, *graph, members, call);
             for (size_t i = 0; i < region.outputs.size(); ++i) {
                 const auto old   = static_cast<rt::gc_node_ref_t>(region.outputs[i]);
                 auto replacement = call;

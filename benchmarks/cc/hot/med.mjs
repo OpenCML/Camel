@@ -1,3 +1,6 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
 import { readFileSync } from "node:fs";
 const rows = readFileSync(process.argv[2], "utf8").trim().split("\n").map(l => l.split(" "));
 const med = a => { a = a.map(Number).sort((x,y)=>x-y); return a[Math.floor(a.length/2)]; };

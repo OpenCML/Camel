@@ -232,7 +232,13 @@ size_t reinferDraftTypes(GraphDraft &draft) {
         }
     }
 
-    // The function type follows the ports and the result.
+    // The function type follows the ports and the value the graph RETURNS: the node the return
+    // names, not the one the exit names. A graph that declares `void` hands on the value it
+    // computes and records no return (the `void` exemption in `graph_edges.cpp`), so its exit
+    // node's type is not a result type -- typing the signature from that node left the graph
+    // declaring a value nothing returns, which a back end that writes the declared slot refuses to
+    // compile. A graph with no return node has no result to re-infer; one that has a return is
+    // typed by it.
     type::FunctionType *funcType = draft.funcType();
     if (!funcType) {
         return changed;
@@ -260,8 +266,7 @@ size_t reinferDraftTypes(GraphDraft &draft) {
             funcType->normIsVarAt(i));
     }
     type::Type *exitType = funcType->hasExitType() ? funcType->exitType() : nullptr;
-    const gc_node_ref_t result =
-        draft.returnNode() != kInvalidNodeRef ? draft.returnNode() : draft.outputNode();
+    const gc_node_ref_t result = draft.returnNode();
     if (result != kInvalidNodeRef) {
         const gc_node_ref_t value = draft.resolveForwardedValueRef(result);
         if (type::Type *t = typeOf(draft, value != kInvalidNodeRef ? value : result);
