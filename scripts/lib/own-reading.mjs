@@ -45,6 +45,16 @@ export function formatLaneRecord(record) {
         `cases=${record.cases}`,
         `plans=${record.plans.map(toSlashes).join(',')}`,
         ...(record.backends ? [`backends=${record.backends.join(',')}`] : []),
+        // The declared copies the run did not read because the back-end limit did not choose them.
+        // Beside `backends=` because the two answer different questions: `backends=` says which back
+        // ends ran, this says how many cases the reading is short of, and of which back ends -- a
+        // reading that is short is not a reading that found nothing.
+        ...(record.backEndsNotSelected
+            ? [
+                  `backends_not_selected=${record.backEndsNotSelected}`,
+                  `backends_not_selected_names=${(record.backEndsNotSelectedNames || []).join(',')}`,
+              ]
+            : []),
         `tier=${record.tier}`,
         `total=${record.total}`,
         `pass=${record.pass}`,
