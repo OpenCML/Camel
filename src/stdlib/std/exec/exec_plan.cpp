@@ -2460,6 +2460,11 @@ const ExecPlan &execPlanAtVersion(const FrameLayout &layout, bool *asked) {
                     "a frame asked for its version's plan before the version named its graph");
             }
             std::shared_ptr<const ExecPlan> owner = execPlanOf(*graph);
+            // The share is taken under this lock and nobody reads it outside it: a call site asks
+            // this record whether its plan is there by reading `execPlan` below, which is published
+            // after this line with a release store and is only ever read. That is why the share
+            // needs no atomic of its own -- a `shared_ptr` copied here while another thread read it
+            // would be a race, and `std::prl` runs these calls on several threads.
             layout.execPlanOwner                  = owner;
             borrowed                              = owner.get();
             layout.execPlan.store(borrowed, std::memory_order_release);
