@@ -3414,3 +3414,13 @@ egionToGraph 全无），而 EACH 条件/体是当前图的 inline 区域。四�
 | D-1129-005 | C7 前的排序（C8 插队、W8–W11 让格、冻结改到 12-03 20:00） | **已进 backlog**（本文件 `:2911` 一行 `done`）：排序已被后续派工取代（C8 插队、`W8–W11` 让格、冻结改 12-03），本条无剩余步。 |
 | D-1130-178 | `rewrite.cml` 的 `explain`/`explain_all`/`why_not` 三条示例：先实测"没有入口"再定论 | **截稿前不加入口**；三条进记录表、理由写"示例要一个 run 自己的值，库里今天没有取它的入口"（它们本就标了 `@example-fragment`）。但**先实测两条现成的路**：① `nodes(graph_of(f))`、② `nodes(graph_of(r.result))`，各取一个节点交给 `explain`/`why_not` ⇒ 两条都被拒才是真缺口，记**截稿后**的库卡（归决策者：给 `Run` 一个读它自己值的入口，命名与 `graph.cml` 的 `nodes`/`graph_of` 同一套）；有一条能答就改成用它的自足写法。**已测**：① `nodes(graph_of(f))` 被拒（`EXPLAIN-REJECTED`，run 本身 `rewrites=1` 成功）、② `nodes(graph_of(r.result))` **能答**（`EXPLAIN-ANSWERED`）⇒ **走"改成自足写法"这一支、不进记录表**；附带两条真读数：`Run<F>` **有** `result` 成员、`r.result` 的图**只剩 1 个节点**（`ns[1]` 越界），且 `Run` **不能从 `rewrite` 导入**（`declared as imported but is not exported`）⇒ 示例只能用 `match` 接。 |
 | D-1130-179 | ① 求导车在哪一步、几点落 ② 负载 125/32 是谁、线程格落了没有 | **①** 求导车读数跑 `11:22:21→11:30:16`（475 s、`exit 1`，读 6 组计划），随后把生成物重算成 `20ff593b77`、`status` 0 ⇒ **批已备好待推，预计 11:45 前落**（不落最常见原因＝读数有新红要剔枝）。**②** 超订不是用例扇出：宿主 `88zjwei` 32 核，`load 56.23/60.80/67.35`（125 是尖峰）；大头是 **`python3` 445% CPU / 64 线程**（跑 torch/numpy 的用例没设 OMP/BLAS 上限）与另一个 `python3` 125%/150 LWP，外加**一台 `qemu-system-x86` 97%（14 线程，不是我们的用例、不是 camel 构建）**；其余是六个单线程 `camel.real` 各 80–110%。**线程格没落**：`lane/case-threads@d95b256998` 未进 integration（`merge-base --is-ancestor` rc=1）⇒ 已插到当前批之后第一格，并要求**装完立刻真跑验证**（该 `python3` 用例 CPU 降到 ≤ 令牌数×100%）。宿主上别人的进程一概不碰。 |
+
+## 2026-11-30 11:50 补派四条（任务板满 256 ⇒ 按 r19 改由消息派工）
+
+| 派给 | 活 | 交回要什么 |
+|---|---|---|
+| `lane-stdlib-reds` | `C-1130-179` 二分 `plan_fields.tree`（develop 不红、尖上红；原排 2 号位，2 号位在装车） | 嫌疑笔 `show --stat` + 相关 diff + `[FAIL]` 原文 + "断言漂移 / 代码回归"判词；不要求修 |
+| `lane-parked-rebase` | `check-plan-fields` 9 条（全在 `timed.plan.toml`，baseline 未同步）弄绿 | 换底后跑**真命令**贴 9 行原文；逐条判"计划陈旧 / 期望表陈旧"；gate exit 0 + `status` 0；若要改检查器判断方式则停手报我 |
+| `lane-block-hash` | `export_model` 路 B 的**删除面取证**（不删代码） | `git grep -n 'export_model'` 四类归一（库声明/调用点/测试文档/生成页），行数+文件数+代表行+每类可行性结论 |
+| `lane-oper-shape-guard` | `pass_export_equals_export_model` 的 known_fail "变心"取证（不动 `known_fail`） | 单跑 `[FAIL]`+stderr 原文、现在的失败原因、`git log -S` 找标记写入时间与当时形状、两条失败链、一句建议 |
+| `lane-misc` | `check-process-traces` 470 条既有命中归一分类（misc 格：不改语义） | 按目录计数、三类（可一行级修 / 规则该放行 / 需人判）+ 每类 3 条代表行原文 + "只修可修那批后降到多少"的预估与算法 |
