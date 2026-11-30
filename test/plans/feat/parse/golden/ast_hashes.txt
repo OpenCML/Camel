@@ -707,6 +707,7 @@ b32404159585f32e ok test/cases/compile/array_shape/rank_zero_slot_tuple_element.
 3c8949dc2edbe2dd ok test/cases/compile/array_shape/unknown_not_inferred.cml
 32e74eae9541bb48 ok test/cases/compile/array_shape/warn_once.cml
 f604aea0865bad4c ok test/cases/compile/binding_join/join.cml
+a5ed8f155eb6daf4 ok test/cases/compile/block_identity/from_source.cml
 5f003dd594ffc450 ok test/cases/compile/bounds/array_member_access.cml
 8abd54bb0d33b050 ok test/cases/compile/bounds/tuple_index.cml
 804c0cad279d6ab2 ok test/cases/compile/branch_exit/unused_arm_exit.cml
