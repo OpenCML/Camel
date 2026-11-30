@@ -220,3 +220,9 @@ diff --stat origin/integration...HEAD: 7 files, +171
 **钉子**：新增 `error.wrong_type_read_before_the_pass_builds`（同一计划文件、复用现成用例程序、未新增 `.cml`：错的是命令行不是程序），钉 `SemanticDiag::ParamArgumentWrongType` + 那句原文 + `expect_output_not_contains = ["camel-ran-marker"]`（证明**没跑到执行**）。按该文件惯例标 `tier="slow"` ⇒ **不进快层闸**，只在 `--tier all` 跑（两侧各 62/62）。**这条"不进闸"要记住**，别以为闸看着它。
 
 **待办（冻结前不做）**：`groupPassWords`（`pass_spec.cpp`）仍按"`=` 前是裸名就是参数"的**语法**分组；要按声明分派，得把分组挪到有 ctx 的地方（`config.cpp` 现在在 ctx 之前就分好了）。⇒ 第 4 步本身仍以这处为未达，本笔只交"最后一处驱动自己猜参数值"。
+## 2026-12-01T03:50:00+08:00 `pass-as-function-tangent-arr`：两条红都是**本枝带出的**，根在类型面
+
+**对照（事实）**：当尖 `893be6a1a0` 干净树跑 `-Plan test/plans/feat/modules/onnx.plan.toml -Tier fast -Jobs 4` ⇒ `[SUMMARY] total 123 / pass 123 / fail 0`，`export_tangent_last_arr`、`export_collect_reverse_refused_by_name` 双双 `[PASS]`；本枝同计划两红 ⇒ **不是尖上既存漏网**。
+**根因**：`exporter.cpp` **两侧**对 `last_arr`/`init_arr` 的引用数都是 `0`（"新实现 + 旧调用面"不成立）；真报错是 **`IOError: TypeCode not registered!`**（`export_tangent_last_arr.cml:26:1` 导出入口处）⇒ **本枝重写导出器时把尖上已有的类型登记面弄丢了**，指向本枝 `value.h(+6)`/`emitter.cpp(+13)`。
+**裁**：算**解冲突收尾**，允许把 `TypeCode` 登记面恢复成尖上语义——只补缺失登记，**不许新登记类型、不许改导出语义**。目标"本枝不引入回归"，不是让本枝新能力成立。
+**红二**（第 5 笔期望 vs 第 4 笔实现）：`emitter.cpp:212` 的 `if (facts.dtype.has_value() && *facts.dtype == type::TypeCode::Array) throw ExportError(…)` 实测未触发（`collect_reverse value=9.0` 照常导出）。先只诊断（条件错 / 路径不到 / 第 4 笔漏层），改法由协调者批；若第 4 笔撑不起该诊断 ⇒ **前 4 笔单独落、第 5 笔退回整理**。两条红很可能是同一根（类型面）。
