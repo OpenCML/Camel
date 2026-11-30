@@ -1,3 +1,6 @@
+# Copyright (c) the OpenCML Organization
+# SPDX-License-Identifier: MIT
+
 """What happens to the step-size loop when it is actually compiled, not only traced.
 
 `torch._dynamo.explain` traces and reports without lowering; `torch.compile` also lowers, and on this

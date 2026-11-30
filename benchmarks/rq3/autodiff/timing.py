@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (c) the OpenCML Organization
+# SPDX-License-Identifier: MIT
+
 """Gradient time against forward time: Camel's library gradient and JAX's, on the three programs.
 
 This is the timing half of the differentiation readings and is meant for the measurement host, not for a

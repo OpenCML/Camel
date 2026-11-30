@@ -1,3 +1,6 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
 // The no-JIT configuration, compiled and nothing else.
 //
 // Twice now a compile error has lived only outside the x86-64 JIT branch: the tree built with

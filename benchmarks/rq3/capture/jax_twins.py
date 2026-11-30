@@ -1,3 +1,6 @@
+# Copyright (c) the OpenCML Organization
+# SPDX-License-Identifier: MIT
+
 """The same three loops written in JAX, in the form Python control flow gives them.
 
 This is the JAX column's control: each function below is its port with `torch` replaced by

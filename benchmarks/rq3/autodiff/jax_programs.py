@@ -1,3 +1,6 @@
+# Copyright (c) the OpenCML Organization
+# SPDX-License-Identifier: MIT
+
 """JAX versions of the three programs, with the same data, the same start and the same arithmetic.
 
 Each program has two forms:
