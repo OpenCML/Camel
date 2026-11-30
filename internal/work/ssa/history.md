@@ -207,3 +207,37 @@ worktree: D:/Projects/Camel-wt/ssa-residue2  2d4ef5e38f [lane/ssa-path]   ← �
 2. **红线走 (甲)**——决策者的定性：**它是降级的实现取舍，不是语言规则**（设计原则里**没有**"值被使用的 `if` 臂里不许写 `var`"）⇒ JOIN 值槽改成**元组**（分支值 + 各臂写的名字），与语句分支**同一条承载规则**；**注释换成新理由**，提交正文写"**实现取舍，决策者批**"。**先钉 fannkuch 的 `Unresolved reference` 连锁归属，再动 (甲)。**
 3. 协调者前一轮批的"③ 小改法（同名写回不记跨臂写）"**作废**：决策者已选 (甲)，两者并存就是两个真相。
 **顺序**：① 形状表 → ② 钉 `Unresolved reference` → ③ (甲)（按 6 处清单：`ssa_env.h:98`、`ssa_env.cpp:175` 去 `several` 拒绝、`builder_control.cpp:2357-2383`、`ssaCarried` 读侧多名字投影、`builder_ssa.cpp:219-224`、`:277-308`）。
+
+## 2026-12-01T03:15+08:00 全语料 `--lowering ssa` 形状表交回：4522 例全量、拒绝 235 例六形状、`Unresolved` 34 例全是负样本
+**页**：`internal/reports/2026-12-01-ssa-corpus-shapes.cn.md`（49 行；提交 `121b433d44`、命令 `camel <case> --lowering ssa std::nop`、起跑 load `45.75/40.05/33.11`、语料 4522）。**重算**：`bash /home/zjwei/camel-work/ssa-corpus-scan.sh` → `/home/zjwei/camel-work/ssa-corpus.tsv`。
+**核数自证**：`git ls-files 'test/cases/**/*.cml' 'benchmarks/**/*.cml' 'src/stdlib/**/*.cml' | wc -l` = **4522**，TSV 数据行 **4522** ⇒ 全量、未中断。
+**三类（按例不按行：一个用例多条拒绝只算一条，形状按最先报的那条）**
+- **拒绝 235 例、六种形状**：78 `var` 交给用 `var` 形参写回的被调者 / 60 模块顶层 exported value / 54 闭包捕获的 `var` / 21 flat（同深度读写算术调用）/ **17 值位置分支臂**（格 8 那一格）/ 5 loop-carried；
+- **内部错误 35 例，全部不是降级缺陷**：`Unresolved reference` 34 例全是**故意写错的负样本**（`compile/check/semantic_error.cml`、`diag_options/many_errors.cml`、`diag_render/sem_*.cml`），`exit 134` 是 `modules/dup_protocol.cml` **该中止**；
+- **`exit 0`：3073 例**；`exit 1` 1448 例（具名拒绝 235 + 其它语义诊断约 1000，多为裸命令行缺计划环境的 `ModuleNotFound`/`NoMatchingFunction`/`ArgumentsRejected` + 112 个 stderr 空的签名文件）。
+**两条如实缺口（不估）**：① **"退回 cell" 这次分不开**——`exit 0` 的 3073 例没有可读标记区分"走了 SSA 值"与"退回 cell"；要它能量，需要一条按名字报 "keeps its cell" 的日志（**元层量具，已报决策者**）。② 一个用例多形状的例数未测（每例只取第一条 `does not handle`）。
+**"难形状"分组（决策者照此写降级规则的输入）**：碰语义的——**值位置分支臂**（臂要有携带点，写与值一起进 JOIN 元组槽，不是拒掉）、**flat**（读写同深度、不需要携带点，"同深度读写"判据本身还空着）；要改承载的——**`var` 形参写回（78，最大一档）**（纳入 SSA 或**具名转 cell**，不是拒也不是无视）、**exported 60 + captured 54**（天然不是 SSA 值，规则应写"**保住 cell**"，现在读数是拒 ⇒ 114 例真实程序被挡在门外）；只出现一两次但真实——**loop-carried（5）**（`benchmarks/rq1/*` 的核心状态，规则要说清哪些写进循环头、哪些进循环后）。
+**下一步**：**(甲) 已放行**（JOIN 值槽改元组，管的正是 `branch arm` 17 例）；顺序默认 = (甲) → "保住 cell" 两类（同一句规则覆盖 114 例）→ `flat` → `var` 形参写回（已把顺序报决策者，他改则换）。
+
+## 2026-12-01T03:40+08:00 (甲) 的表示：三件读数交回，决策者 `D-1201-015` 推翻"拼元组"，表示待他定
+**背景**：车道在我判删的 `lane/ssa-path` 上发现 **`fe8329ed80 gir: a branch's join carries every declaration its arms wrote, as a tuple`（6 文件 `+125/−86`）就是 (甲) 本身**（另有 `efc8cbe0b2` 两写用例、`9ad6d66a41` `var` 形参写回属另一辆）。我先裁"收下这份实现"，**决策者否决**："'绕开内核'本身是高危信号，不许为省功夫留技术债；落法按设计定、不按能不能不碰内核定；旧枝那笔不因'现成'就收" ⇒ **停手，只出读数**。`6ad27d4cc5` 留在枝上作参考，不扩展、不跑判据。**教训：判删一条落后枝之前先逐笔扫主题。**
+**① 今天语句分支的携带方式：(c) 根本不携带**。`ssa_env.cpp:178-196` 的 `several` 直接 `nullopt`；`builder_ssa.cpp:219-224`+`:508-523`：`names.size() >= 2` ⇒ 每个名字 `asValue=false/asHandle=false/refusal=SsaRefusal::Arm`（注释原话"A branch that writes two declarations carries neither: its JOIN has one value slot"）；`builder_control.cpp:2372-2382/2631/2636` 只有一个 `BranchCarry`、一个 `addRuntimeSlot(joinType)`；`draft.h:113/122` 一个 `dataIndex`。用例 `test/cases/probe/ssa-path-write/two_writes_in_arm.cml`（legacy 下两名各保一 cell）。
+**② 下游牵连：必须补拆包 4 处**——`transforms/transpose/walk.cpp:2346-2363,2475-2496`（join 元组按成员拆成交切）、同文件 `:2955-3033`（`cotangentTypeOf` 成员级）、`transforms/autodiff/jvp.cpp:2064`（按成员推切线）、`onnx/exporter.cpp:180/1342/1361/1539/2699/4429`（**不改代码，但导出面由"不会遇到"变成"会拒"**）。`split.cpp:647-661` **已会处理**元组 joinType；`opt::inline/cse/dce` 按形状不用改但**未验证**；四后端与 `branch_arms/control/graph_encode/gc_graph_view` 只读结构、不受影响。
+**③ 多槽表示的内核改动面**：`DraftBrchPayload` 加 `valueCount`/`firstSlot`（0.5 h）、槽分配按块给 N 槽（1–2 h）、执行器 4–6 处（3–4 h）、五个后端适配 5–8 处（3–4 h）、序列化/诊断/replay 4–5 处（1–2 h）⇒ **约 15–20 处、1.5–2 个工作日 + 3–4 轮构建**，**无公开 API 变化**；求导那 4 处适配另计 0.5–1 天。
+**车道建议（协调者同意）**：**JOIN 原生多槽**，不是"一个槽拼元组"——多槽让"取 JOIN 第 i 个值"成为一等操作，`split`/`opt`/后端都不必知道元组存在；拼元组的代价正是**把拆包外推给 4 个下游**。
+**待定**：**表示由决策者定**；排期我报了两个默认——(i) 多槽现在就排（先做"结构 + 一条用例"的最小车，不带求导适配），前面插"保住 cell 两类 114 例"（不碰内核、只是把拒改成具名保留）；(ii) 冻结（12-03 20:00）前只做不碰内核的，多槽整辆挪到之后。
+
+## 2026-12-01T03:55+08:00 阶段 A 第一轮：`ssa_lowering` 21/22，那条红**不是新红**
+提交 `bab9af059a`（4 文件 +110/−35，五处改法全落地：`ssa_env.cpp` 按**声明序**收名字、`builder_ssa.cpp` 拆掉 `statement` 门（`Arm` 注释改为"两种分支同一条携带规则，`Arm` 是旧名"）、`builder_control.cpp` 元组成员 = **`[分支值(若被使用)] + carried…`**、每臂交回同形元组（未写的名字填进入值）、读侧下标后移、分支值 = 访问 0 号）。
+**唯一红 `ssa_lowering.rebinding_loop.loop_carried`**：期望 `40:9` 的 loop-carried 拒绝；修后首条变成 **`63:9`「`var` 交给写回的调用」**，随后 `64:22 Unresolved reference: 'xs'` 是**级联**（先有 63:9 的拒绝，之后名字解析出空——与 fannkuch 同一种归因）。原因正当：该用例第 45 行在**值位置分支**里读 `acc`，阶段 A 让值位置分支携带 ⇒ 那条 loop-carried 拒绝**按设计消失**，浮上来的是**后面那辆车（`var` 形参写回）的入口形状**。
+**裁决 (ii)**（协调者）：**每条期望只钉一件事**——新增一条**只含 loop-carried、剥掉那处值位置分支**的用例钉住 `40:9` 那一族，原条目指向它；旧用例不得变成没人跑的文件（格式允许则留"仍被拒 + `LoweringNotImplemented` + `rc≠0`"的弱条目，否则摘掉并在交回说明理由）。**不把 `63:9` 钉进 `ssa_lowering`**（那是下一辆车的形状），也不回退设计页第 4 条。`63:9` + `64:22` 这一对记作 **`var` 形参写回那辆车的第一个钉住用例**。
+
+## 2026-12-01T04:35+08:00 阶段 A 第二轮：`ssa_lowering` 23/23，一条自我更正，一只"形态变化"的已知红
+**已绿**：`ssa_lowering` **23/23、`RUN_EXIT=0`**（23 = 原 22 + 拆出的 `rebinding_loop.still_refused`）；探针计划 **3/3**：`probe.branch_carry.{ssa,default}.{nvm,fvm}`，钉住 `pick(1) = 7 pick(3) = 3`（两臂都写两个名字）与 **`half(1) = 207 half(3) = 101`（一臂写 `x`、另一臂写 `y`，未写的名字交回**进入值**——这是"未写名字返回进入值"那条规则的实证）**，`--lowering ssa` 与默认路径、nvm 与 fvm 输出逐字相同。
+**一处自我更正（重要）**：把 `rebinding_loop.cml` 第 45 行那处值位置分支剥掉，做成 `test/cases/probe/ssa-path-write/loop_carried_plain.cml` ⇒ **`exit 0`、stdout `10`，没有被拒**。⇒ 那条 loop-carried 首诊断**不是 loop 交叉引起的，是那处值位置分支的臂**造成的；该条目因此改成**正例**（`exit 0` + `10`，desc 写明"正是这条读数证明 loop 交叉本身不是被拒的原因"）；旧用例保留一条**松条目** `rebinding_loop.still_refused`（只钉"被这条 lowering 拒、exit 1、`LoweringNotImplemented`"，不钉具体哪一句）。
+**一处偏离（协调者已记、理由成立）**：新用例放 `test/cases/probe/ssa-path-write/`，不放 `consistency/new_values/`——**那目录被 consistency 计划整目录枚举，往里面加文件会改别人的读数**。
+**`--changed`：2944 起，2942 过，2 红**
+1. `frontend.ast_record_changed` —— **机械红**（两个新用例没有 AST 行），按机械动作 `-UpdateAstHashes -AstOnly 'test/cases/probe/ssa-path-write/*.cml'` 记录 +2 行，提交 `e15f632d3c`；**待在换底后的尖上重跑确认**。
+2. `transpose_loop_escape.two_values_of_two_kinds.nvm` —— **不是新增红**：它在 `baseline-reds.md` 上（原来就是红的，形态是具名拒绝），本次**形态变化**为 `TRANSPOSE function=read_outer carried=2 … ESCAPE`、`expected exit 0, got exit 1`、缺 `29.0`——**正是设计页"下游要求 1（求导）"预言的那一处**。⇒ 裁决：**A 到此为准、B 接手**。
+**提交**：`bab9af059a`（五处改法）→ `d86305b44f`（plan 拆两条）→ `c76d03ad29`（probe 计划 + 注释）→ `e15f632d3c`（AST 记录）；实现来源 `lane/ssa-path` 的 `fe8329ed80`（`cherry-pick -x` 保留），**作者记在 `lane/ssa-path`**；本阶段新增的是四条校正（分支自己的值排第一、按声明序、两种分支同一条、读侧走访问算子）。`git diff --stat` = 10 文件 `+282/−104`，只含 `src/compile/**` + 计划/用例/`ast_hashes`。
+**下一步**：A 收尾（重跑 `--changed`、`feat.opt` 530、语料 17 例 `branch arm` 逐例、换底 `8e306e8782af`、`-AsMerge`）→ **阶段 B**（枝 `lane/ssa-branch-carry-tuple`）：**LOOP 与 BRCH 共用的元组构造/访问切线与转置规则（不许 JOIN 特例）**，第一件事只让 `transpose_loop_escape.two_values_of_two_kinds.nvm` 转绿（`exit 0` + 输出含 `29.0`）。阶段 C（ONNX 多输出）与阶段 D（kernel 布局展开，要决策者授权）在后面。

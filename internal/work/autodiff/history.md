@@ -55,3 +55,11 @@ Lang 库接过 with_grad 并做好：剩余的库拒绝逐条转正或点名拒�
 2. **库的 `matmul` VJP 把 `tensor.kernel` 键带到 `matmul_grad`**（原则 **9.6**；判据在 `grad_library.cml`：**库与引擎答同一个数**）；
 3. **A8 落地后，smoke 计划里拒绝条目的钉法跟着更新**（现在那几条拒绝的钉法是按"未落地"写的，落地后必须改，否则读数是假的）。
 **协调者记账**：`refactor-testpasses` 的冲突已在 `D-1201-011` 之前的车报里报过（`struct_keyed_access.h/.cpp`，责任面在 `dm/` 侧），他换底后推给合并位，**我不重复处理**。`A8` 落地要新的先建读数，与 `smoke` 的钉法更新**同一笔或紧邻两笔**，不能只落代码不改钉法。
+
+## 2026-12-01T04:45+08:00 (a) else-if 链：盒子内查清的落点与式子（尚未落笔）
+**否决了两条捷径**：`:op/and` 串联会**提前求值内层 selector**（`else if` 的内层条件只应在外层为假时读）⇒ 语义变化；(C) 把条件搬进体区守卫 ⇒ 改控制流形状。两条都不做。
+**机制可用（已核 `file:line`）**：`draft.setInsertRegion(condRegion)` 设在 **draft** 上（`tail_loop.cpp:182`），`Half` 只决定"从哪个函数抄到哪份 draft" ⇒ **把源程序现成的内层 `Join` 连同两臂抄进 `LoopCond` 区，不需要新 API**（`plainBranchHook` → `planBranch` + `buildForwardBranch` 写的就是当轮 insert 区，`split.cpp:2320-2337`）。抄完两臂的**值**要改成布尔：`draft.setRegionResult(armRegion, node)`（`draft.h:1238`）。
+**(i) 死路（有据）**：`draft.h:840` 的 `addPortNode(Type*, gc_slot_idx_t dataIndex, …)` **只给运行时槽位号、端口不带初值**；`setPortValue|attachConstant|Literal|literal` 在 `draft.h` **0 命中** ⇒ draft 没有"写常量"的入口，转写层从没塞过常量。`transforms/` 里的布尔全是**算子**（`:op/not` `tail_loop.cpp:201`、`:op/eq_l` `split.cpp:2084`）。
+**退路 A（待验）**：`fals = :op/not(:op/eq_l(sel_0, sel_0))`——两个都是已在用的算子，只多两个算子节点、**不带调用点、不搬动内层读**；注释须写明"假由 `sel_0` 与自身相等后取反得出，不新增常量节点"。**先验 `:op/eq_l` 的参数类型接不接受 `bool`**（用一个最小程序验，不在图里试）。
+**判据（不变）**：条件区**只决定 `keep` 这个布尔**、不引额外调用点、不把内层读搬到外层之前；`nested_if_recursion.cml` 转正且输出与手算一致；**另加**"真非尾位仍被拒"（`x + run(...)`，贴 `READING_REFUSAL` 原文）与"内层条件若被提前求值会出事"（越界读，或做不到就用可观察的 `var` 计数并写明做不到）两条用例；改过 `.cml` 同笔重录 `ast_hashes`。
+**状态**：树 `lane/autodiff-else-if-chain` 仍在 `e34d40b718`、`status` 0 行、**无半成品**。顺序改为：**先做 (b) `matmul` VJP**（枝 `lane/autodiff-matmul-vjp`），再回来照上面落笔 (a)——离截稿还有 2.5 天，**不搁置**。

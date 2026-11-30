@@ -111,3 +111,27 @@ edit/view ①③ 交付，②起枝 sha 已定
 **读例今天已经能证明"内容同 ⇒ 同一身份"**：`test/cases/runtime/block_body.py:178`（同身体编两次同名）、`:248-249`（**拼写不同、内容相同 ⇒ 同一身份，而 `portable` 缓存键不同**）、`:251`/`:253-268`（结构差/区域内差）、`:188-194`（捕获值不同）；计划 `test/plans/feat/runtime/block_body.plan.toml`，22 个身体、`mismatched=0`。
 **缺的只是"一个源文件里写出来的两块"**（今天的身体是 C++ 字符串字面量，`.cml` 读不到）。
 **决策者授权 (a)**：`test::block_body` 的身体来源扩到"**从源文件读函数**"，**机制与 `BLOCK_TRAITS` 不改**；用例 = 同一源文件里**拼写不同、内容相同的两块 ⇒ 同一 `block:` 名字**，加一条**内容不同的负对照**；**(b)（builder 用 `blockFormHash` 给 `Block` 区域起名、GIR 印出来）不做**；**保格顺序靠后**。派给 `lane-block-hash`，枝 `lane/commit-check-block-identity-from-source`。
+
+## 2026-12-01T02:50+08:00 块身份 (a) 交回：`lane/commit-check-block-identity-from-source@543fd7b84f`（1 笔，`.lane` 753 B）
+**判据两条**：正 = `block_as_written` 与 `block_renamed`（参数改名、两个局部改名、两条独立语句对调）**同一 `block:4c6a3928dacda9db`**、`portable` 不同（`6b2f06d679d0f90d` / `2521fc55a65354dd`）；负 = 只差 else 臂一个常量 ⇒ `block:5b4a652b350246b6` ≠ `block:0e6f7212fb70c94b`。**四条读数逐字钉进计划**（名字漂了就红，不靠人眼）。
+`BLOCK_HASH computed=103 cached=1 verified=26 mismatched=0`（缓存对账未被碰）；老用例 22 个身体读数原样成立（新身体**追加在旧表之后**，`blocks[0]/[1]` 不挪）。
+**`-AsMerge`**：`total 4197 / pass 4190 / fail 1 / skip 6`，唯一红 `transforms / transpose_loop_escape.two_values_of_two_kinds.nvm`（基线红）；`.lane` `base=a4047973c46f`、`dirty=0`、`[TREE] clean`；`check-doc-links exit 0`（1287 符号 / 2842 路径）。
+**注释写实的两条约定**（后来人最容易改坏的地方）：`block_` 前缀是**测试专道 pass 为它自己用例定的约定、不是语言规则**（不许搬进编译器/解析器/计划）；**新身体永远追加在旧表之后、绝不插队**（`blocks[0]` 是插进 `<main>` 出口的那个、`blocks[0]/[1]` 是内核取值两个、`front()` 是读 stated cost 的那个）。
+**口径**：`-AsMerge` 那层只判 pass/fail 集合、**不取计时**（`load 29.41` 已如实记录），因此不补安静窗口；`BLOCK_HASH` 不补（26 对 `verified` 已覆盖语义）。
+
+## 2026-12-01T04:15+08:00 ② 的结构结论：`DeclaredEffectExceeded` 今天到不了运行时（不是拖延，是依赖）
+**裁决 (A)**：先把 `lane/pass-as-function-block-footprint` 落进 integration，再回 `lane/editview-commit` 做"把位置类型 `G` 送到 commit"。
+**四条实测**（在 `lane/editview-commit@ef4822dd8b`、本轮已构建）：
+1. 块头 `var console`、块体写文件 ⇒ **块的值读成 `any`** ⇒ 外层先 `error[SemanticDiag::UsesPromiseViolated]: … any ambient, any foreign, any handle, any object, any variable`，**程序跑不到 commit**——这正是 `pass-as-function-block-footprint` 修的缺陷（② 的前置）；
+2. 把足迹那两笔 cherry-pick 进同一棵树 ⇒ 编译通过，消息变成 `… does not keep its resource promise: fs.`（点名一个资源），但**仍是编译期**那条；
+3. 块头 `var console` / 块体 `fs` / 外层 `var fs`、块头无声明 / 外层 `var console`、加显式位置类型 `let g: ((x:int)=>int uses var console)! = edit …` 四种写法实测：**commit 的声明检查运行时到不了**；
+4. 原因两条：**(i) 块的值按 `G` 定型而非按体量** ⇒ "体超出 `G`"在编译期就由外层承诺检查报出（报的是 `G` 里的资源名）；**(ii) 即使外层把两个资源都写上、能跑到运行时，`session.commit(true)` 先按图自己的类型（= head 类型）抛 `PassEffectBeyondType`（点名 `fs`），`DeclaredEffectExceeded` 永远在其后被 shadow**。
+**关键结构**：`commit_declared` 拿到的 `F` **只能来自 draft（`open(f)` 的 F = head 类型）**，GCT 里没有显式类型实参（`makeDRef` 只有名字/OperId 两个重载）⇒ "把 `G` 送到 commit"不是搬一个参数，而是**让 draft 本身以 `G` 定型**（`open::<G>(f)` 或等价机制），要么触 `open` 的类型转换语义，要么触 `gct`/`draft_graph_builder` 的公共面。⇒ **(B) 是立项级，(C)（只改消息归属）在 `G ≠ head 类型`时会假报，不做。**
+
+## 2026-12-01T04:25+08:00 一处"未解释的分配上升"（`iv-block-commit` 的 `36d7ce2f7f`）
+**现象**：`test/cases/modules/tensor/fusion_group_none.profile.golden.{txt,json}` 被 `36d7ce2f7f` 改了计数列——`allocations 68→75`、`inside operator calls 54→61`、`cpu autodiff:with_grad alloc_calls 9→16`（其余一字未动，`operator calls 88` 不变）。
+**为什么不能当"修过期记录"收下**：
+1. **把 golden 还原成旧值再跑 ⇒ `[FAIL] fusion_group.profile.none`（`total 8 / pass 7 / fail 1`）**——旧 golden 记的是**旧行为**，不是过期记录；
+2. 该条判据原文是"**nullable 两条守卫与 `fusion_group` 的期望一字不许改**"，golden 的计数列**就是期望**；
+3. 同一笔提交改了 **18 个 `src/` 文件**（`graph_edges.cpp +103`、`draft_construct.cpp 80/11`、`draft_session.cpp 43/2`、`pass.cpp 20/5`（inline 那一遍）、`graph/txn.cpp 101/15`、`draft_graph_builder.cpp 23/3` …），不是"只加一条用例"。
+**状态：待归因**。要求车道**静态归因**（不构建、不占窗口）：从这 18 个文件里指出"不融合"路径上哪一处多出分配、机制与 **+7** 是否对得上。**(a)** 归因成立（如"inline 按位置绑定 ⇒ 每个参数多一个绑定节点"）⇒ 记为**行为变化已归因**，要求补一条钉住该变化的用例；**(b)** 说不清或量级对不上 ⇒ 按**回归**处理：合并位在窗口里二分到那一笔，修不好 `revert -m 1`。**不动 `known_fail`、不改判据。**
