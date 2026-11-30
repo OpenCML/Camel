@@ -1,28 +1,28 @@
-program,lang_exit,cxx_exit,attribution
-test/cases/compile/var/unused_assigned_value_both_bodies.cml,0,0,not attributed
-test/cases/linear/jit/perf_fib_smoke.cml,0,0,not attributed
-test/cases/linear/nvm/acc.cml,0,0,not attributed
-test/cases/linear/nvm/fib1.cml,0,0,not attributed
-test/cases/linear/nvm/fib2.cml,0,0,not attributed
-test/cases/linear/runtime/var_read_before_region.cml,0,0,not attributed
-test/cases/linear/runtime/var_read_before_write.cml,0,0,not attributed
-test/cases/loops/grad_array_loop.cml,0,0,not attributed
-test/cases/loops/grad_loop_collect.cml,0,0,not attributed
-test/cases/modules/autodiff/custom_rule.cml,0,0,not attributed
-test/cases/modules/autodiff/tensor_grad_check.cml,0,0,not attributed
-test/cases/modules/autodiff/vjp_cross_module.cml,0,0,not attributed
-test/cases/modules/graph_function/outline.cml,0,0,not attributed
-test/cases/modules/graph_function/replace_exit.cml,0,0,not attributed
-test/cases/modules/onnx/cc/backward_collect.cml,0,0,not attributed
-test/cases/modules/rules/check_program_parameter.cml,0,0,not attributed
-test/cases/modules/std/time/basic.cml,0,0,not attributed
-test/cases/modules/stream/library.cml,0,0,not attributed
-test/cases/modules/tiles/regions.cml,0,0,not attributed
-test/cases/opt/e9/rc07_seed140.cml,0,0,not attributed
-test/cases/opt/e9/rc29_seed311.cml,0,0,not attributed
-test/cases/para/core/block_sort_merge.cml,0,0,not attributed
-test/cases/para/core/bootstrap_medians.cml,0,0,not attributed
-test/cases/para/core/file_chunk_hash.cml,0,0,not attributed
-test/cases/para/core/unordered_foreach_timing.cml,0,0,not attributed
-test/cases/perf/fib_recursive.cml,0,0,not attributed
-test/cases/smoke/core/fib10_pipeline.cml,0,0,not attributed
+program,lang_exit,cxx_exit,attribution,evidence
+"test/cases/compile/var/unused_assigned_value_both_bodies.cml",0,0,not attributed,"L1 lang='c' / cxx='a'"
+"test/cases/linear/jit/perf_fib_smoke.cml",0,0,temporal-output,"output is a printed duration: L1 lang=[ 20] 0.010506 s / cxx=[ 20] 0.012223 s"
+"test/cases/linear/nvm/acc.cml",0,0,temporal-output,"L2 lang=... (computed in 0.076588 seconds) / cxx=... (computed in 0.033371 seconds)"
+"test/cases/linear/nvm/fib1.cml",0,0,temporal-output,"L3 lang=... (computed in 0.0002 seconds) / cxx=... (computed in 0.0003 seconds)"
+"test/cases/linear/nvm/fib2.cml",0,0,temporal-output,"self-comparison differs (second run of the same side is not byte-identical); first differing line not on a fixed index"
+"test/cases/linear/runtime/var_read_before_region.cml",0,0,not attributed,"L1 lang='0 5 1' / cxx='0 2'"
+"test/cases/linear/runtime/var_read_before_write.cml",0,0,not attributed,"L1 lang='loop 0 2' / cxx='int 2 1'"
+"test/cases/loops/grad_array_loop.cml",0,0,not attributed,"L4 lang='0.0' / cxx='6.0'"
+"test/cases/loops/grad_loop_collect.cml",0,0,not attributed,"L3 lang='1998.0' / cxx='1990.0'"
+"test/cases/modules/autodiff/custom_rule.cml",0,0,not attributed,"L1 lang=cube=24.0 clip=1.0 mix=6.0 / cxx=cube=20.0 clip=4.0 mix=3.0"
+"test/cases/modules/autodiff/tensor_grad_check.cml",0,0,not attributed,"L1 lang=analytic=5.292784690856934 / cxx=analytic=5.292785167694092 (same numeric=5.292415618896484)"
+"test/cases/modules/autodiff/vjp_cross_module.cml",0,0,not attributed,"L1 lang=da=8.0 db=4.0 / cxx=da=20.0 db=10.0"
+"test/cases/modules/graph_function/outline.cml",0,0,not attributed,"L5 lang=new_id=2633 / cxx=new_id=82 -- a printed graph id, not a value"
+"test/cases/modules/graph_function/replace_exit.cml",0,0,not attributed,"L1 lang=handed=:op/mul_l muls=1 / cxx=handed= (empty) muls=1"
+"test/cases/modules/onnx/cc/backward_collect.cml",0,0,not attributed,"L2 residuals diverge inside the printed list after the first four entries"
+"test/cases/modules/rules/check_program_parameter.cml",0,0,not attributed,"L22 lang prints 'sampled sum_swap<i32[]>: proposition equality, evidence none, ...' / cxx prints an empty line"
+"test/cases/modules/std/time/basic.cml",0,0,temporal-output,"L4 lang=now = 1796014589.3832624 / cxx=now = 1796014590.0554228"
+"test/cases/modules/stream/library.cml",0,0,not attributed,"L11 lang=[] (empty list) / cxx=[[1, 2], [3], [1, 2], [3, 4]]"
+"test/cases/modules/tiles/regions.cml",0,0,not attributed,"L3 JSON regions: lang members [1] / cxx members [1,3]"
+"test/cases/opt/e9/rc07_seed140.cml",0,0,not attributed,"L3 lang has no line / cxx prints one empty line"
+"test/cases/opt/e9/rc29_seed311.cml",0,0,not attributed,"L2 lang has no line / cxx prints one empty line"
+"test/cases/para/core/block_sort_merge.cml",0,0,temporal-output,"L6 lang=Block sorting completed in 0.21 seconds / cxx=0.58 seconds"
+"test/cases/para/core/bootstrap_medians.cml",0,0,temporal-output,"L7 lang=sample preparation took 0.21 seconds / cxx=0.22 seconds"
+"test/cases/para/core/file_chunk_hash.cml",0,0,temporal-output,"L6 lang=Chunk hashing completed in 0.10 seconds / cxx=0.09 seconds"
+"test/cases/para/core/unordered_foreach_timing.cml",0,0,temporal-output,"L1 lang=unordered_foreach duration = 1.602s / cxx=1.605s"
+"test/cases/perf/fib_recursive.cml",0,0,temporal-output,"L2 lang=... (computed in 1.3996 seconds) / cxx=... (computed in 1.8769 seconds)"
+"test/cases/smoke/core/fib10_pipeline.cml",0,0,temporal-output,"self-comparison differs (the same side is not byte-identical on two runs)"

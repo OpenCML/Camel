@@ -1,7 +1,7 @@
 {
     "name": "camel-scripts",
     "private": true,
-    "version": "0.2.49",
+    "version": "0.2.50",
     "type": "module",
     "pre-commit": [
         "precommit:staged"
@@ -23,6 +23,7 @@
         "build": "node ./scripts/build.js",
         "debug": "node ./scripts/debug.js",
         "profile": "node ./scripts/profile.js",
+        "fetch-ort": "node ./scripts/fetch-ort.mjs",
         "out": "node ./scripts/collect-out.js",
         "out:debug": "node ./scripts/collect-out.js debug",
         "out:profile": "node ./scripts/collect-out.js profile",

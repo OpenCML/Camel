@@ -1,0 +1,19 @@
+/**
+ * Two `var` arguments of one call whose paths start at two different names: `p.a` and `q.a` are
+ * one write-back each, into `p` and into `q` (docs/design-principles.cn.md 3.5, 198). `x` takes
+ * `p.a = 1` and ends at 2, `y` takes `q.a = 2` and ends at 12, and the call returns 14.
+ */
+
+func combine(var x: int, var y: int) => int {
+    x = x + 1
+    y = y + 10
+    return x + y
+}
+
+func main() sync {
+    var p = { a: 1 }
+    var q = { a: 2 }
+    println(combine(p.a, q.a))
+    println('p.a={}'->format<p.a>)
+    println('q.a={}'->format<q.a>)
+}

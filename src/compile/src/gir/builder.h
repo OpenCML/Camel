@@ -834,6 +834,13 @@ class Builder {
     void requireCapturedNameWritable(
         node_handle_t cell, const std::string &name, bool throughCall,
         camel::source::origin_id_t at);
+    /// Whether `node` is a name the closure being built captured from a body around it (design
+    /// principles 3.5, 197): the closure holds the value the name had when it was made, so nothing
+    /// is written through it -- neither the name itself nor a path that starts at it. The closures
+    /// the compiler makes for itself, a decorated block and a name of a module's top level are not
+    /// asked about (`requireCapturedNameWritable` says why). The one answer both the capture rule's
+    /// report and `isWritableNameRoot` read.
+    bool closureCapturedName(node_handle_t node) const;
     /// Whether `value` is what the `var` name `name` stands for now (a value, not a cell):
     /// the one question the capture asks of a name it captures, so that the rule of design
     /// principles 3.5 (198) holds for a name that has no cell to be keyed by.
@@ -3350,11 +3357,34 @@ class Builder {
     /// The DREF of such an operator: the construction node carries the id, so the group is not
     /// looked up by a name the program could shadow (visitDRefNode).
     GCT::node_ptr_t internalOperatorDref(camel::core::OperId oper);
-    // The immutable name an argument expression denotes: the name itself or a field of it
-    // (`s`, `s.x`). Empty for a variable and for an expression that is not a name.
-    std::optional<std::string> immutableNameOf(const GCT::node_ptr_t &expr);
-    // Reports an immutable name passed where the callee has a `var` parameter.
-    void requireMutableArgument(const Argument &arg, const std::string &callee);
+    // Whether a name can be stored back into through a path that starts at it: a variable, a `var`
+    // the graph built as a value (`ssaAssignmentOf`), or a `var` a loop head carries as state
+    // (`loopStateAssignmentOf`) -- and not a name the closure being built captured
+    // (`closureCapturedName`). The path assignment and the `var` argument side ask this one
+    // question (design principles 3.5, 197 and 198).
+    bool isWritableNameRoot(const std::string &name);
+    // Refuses a `var` argument, or the target of a write, that starts at a name the program may not
+    // write (`s`, `s.x`, `xs[i]` with `s`, `xs` bound by `let`; `isWritableNameRoot` says which
+    // names may be written). A name a closure captured is answered by the capture rule
+    // (`requireCapturedNameWritable`), any other by `ImmutablePassedToVarParam`. An expression that
+    // starts at no name is left alone. Throws BuildAbortException after reporting.
+    void requireWritableRoot(const GCT::node_ptr_t &expr, const std::string &callee);
+    // The capture rules a name handed to a `var` parameter of a function is asked
+    // (requireCapturedNameWritable), and the record that the name escapes to the callee.
+    void requireMutableArgument(const Argument &arg);
+    // The argument `argument`, written at position `at` of `call`, as the place it names: a path
+    // handed to a parameter that may be a `var` (argumentMayWriteBack) has each of its indices
+    // evaluated here, once, and named, so that the read the call is handed and the write-back after
+    // the call address the same element even when the call writes a name an index reads (design
+    // principles 3.5, 198: the place is fixed where the call is written, as Swift's `inout` fixes
+    // it). Any other argument is returned as it is.
+    GCT::node_ptr_t argumentPlaceOf(
+        const GCT::node_ptr_t &argument, const GCT::node_ptr_t &call, size_t at);
+    // The write-back of a path handed to a `var` parameter (design principles 3.5, 198): the
+    // parameter's final value is what the callee left in `cell`, read after the call, and it is
+    // assigned to `place` the way `place = value` is written (pathAssignmentOf, 3.5, 210), so the
+    // whole variable the path starts at is rebound.
+    void writeBackPath(node_handle_t cell, const GCT::node_ptr_t &place);
 
     std::any visit(const GCT::node_ptr_t &gct);
 
@@ -3755,6 +3785,10 @@ class Builder {
         GCT::node_ptr_t call        = nullptr;
         GCT::node_ptr_t replacement = nullptr;
         node_handle_t receiver      = nullptr;
+        /// The receiver as the place it names (argumentPlaceOf), made with the receiver's node and
+        /// handed on with it: its indices were evaluated then, and every build of the call reads
+        /// them by name instead of evaluating them again.
+        GCT::node_ptr_t place = nullptr;
         PipeMode mode               = PipeMode::Detect;
         PipeState *previous         = nullptr;
     };

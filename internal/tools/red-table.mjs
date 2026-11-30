@@ -28,6 +28,7 @@ import { readFileSync, readdirSync, statSync, existsSync, writeFileSync, mkdirSy
 import { join, dirname, relative, basename, sep } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { excludedFromWholeTree } from '../../test/tools/plan-kinds.mjs';
 import { writeRedTable, compareRedTables, formatComparison, provenanceFrom } from './red-table-context.mjs';
 
 const SCRIPT = fileURLToPath(import.meta.url);
@@ -515,7 +516,9 @@ for (const r of all) if (planFiles.includes(r.plan)) coveredPlans.add(r.plan);
 for (const t of coveredByReadings) for (const p of targetPlans(t)) if (planFiles.includes(p)) coveredPlans.add(p);
 for (const r of runs) for (const s of r.stems) { const p = planPathOf(s); if (p && planFiles.includes(p)) coveredPlans.add(p); }
 for (const f of fixtures) if (planFiles.includes(f.plan)) coveredPlans.add(f.plan);
-const neverCovered = planFiles.filter((p) => !coveredPlans.has(p));
+// The denominator is the tree a build host reads: performance plans are measured elsewhere.
+const readPlanFiles = planFiles.filter((p) => !excludedFromWholeTree(p));
+const neverCovered = readPlanFiles.filter((p) => !coveredPlans.has(p));
 
 const tally = (xs, f) => xs.reduce((m, x) => { const k = f(x); m[k] = (m[k] ?? 0) + 1; return m; }, {});
 const byClass = tally(all, (r) => r.cls.cls);
@@ -576,7 +579,7 @@ const pct = (n, d) => `${Math.round((n / d) * 100)}%`;
 
 L(`# \`develop\` 上的红：按记录数出来的 ${all.length} 条（${developShort}）`);
 L();
-L(`**这张表覆盖了 ${coveredPlans.size} 个计划（\`test/plans\` 全树 ${planFiles.length} 个），还有 ${neverCovered.length} 个计划在任何记录里都没有一条读数 —— 那 ${neverCovered.length} 个计划是「未知」，不是「绿」。**`);
+L(`**这张表覆盖了 ${coveredPlans.size} 个计划（\`test/plans\` 全树去掉性能计划后 ${readPlanFiles.length} 个），还有 ${neverCovered.length} 个计划在任何记录里都没有一条读数 —— 那 ${neverCovered.length} 个计划是「未知」，不是「绿」。**`);
 L();
 L(`**「未知」不是缺陷，假装已知才是。** 本页没有跑测试、没有构建：每一行都只是某条记录**说过一次红**，而「现在还红吗」这一列 ${byAns['是'] ?? 0} 条能答「是」、${byAns['否'] ?? 0} 条能答「否」、${byAns['未知'] ?? 0} 条只能答「未知」。`);
 L();
@@ -612,7 +615,7 @@ L(`- 这 ${all.length} 行的最近一次记录：**闸门读数** ${all.filter(
 L(`- 只看跑样本那一套（上一轮盘点用的就是它）：候选 **${runCandidateCount}** 个名字 —— 与上一轮的 466 同一个数；按本页的夹具判据认出 **${runFixtureCount}** 条故意红的，剩 **${runCandidateCount - runFixtureCount}**（上一轮报 466 − 35 = 431：差的 11 条是夹具判据不同，不是红变多了）。这 ${runCandidateCount - runFixtureCount} 条里今天仍落在表里的只有 **${runRowCount}** 条，其余后来都有记录说它绿了；`);
 L(`- 归类：${Object.entries(byClass).sort((a, b) => b[1] - a[1]).map(([k, v]) => `**${k}** ${v}`).join(' / ')}；`);
 L(`- 还成立吗：${['是', '否', '未知'].map((k) => `\`${k}\` ${byAns[k] ?? 0}（${pct(byAns[k] ?? 0, all.length)}）`).join(' / ')}；`);
-L(`- 记录覆盖的计划 **${coveredPlans.size} / ${planFiles.length}**（${pct(coveredPlans.size, planFiles.length)}），**${neverCovered.length} 个计划一条读数都没有**；`);
+L(`- 记录覆盖的计划 **${coveredPlans.size} / ${readPlanFiles.length}**（${pct(coveredPlans.size, readPlanFiles.length)}），**${neverCovered.length} 个计划一条读数都没有**；`);
 L(`- 故意红的夹具 **${fixtures.length}** 条（第四节，不进上表）；其中**验 runner 用的故意失败** ${fixtures.filter((f) => f.mark.startsWith('harness')).length} 条、**known_fail 标记**（有 owner 的红）${fixtures.filter((f) => f.mark.startsWith('known_fail')).length} 条；`);
 L(`- 闸门那份锚点读数测的是 ${anchorPlanIds.size} 个计划、${anchorAll.size} 条用例（这就是「是」/「否」能覆盖的全部）；`);
 L();

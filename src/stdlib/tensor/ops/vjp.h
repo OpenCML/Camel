@@ -101,6 +101,14 @@ vjp_node_t staticBool(VjpBuilder &builder, bool value);
 /// of another kind is not one the rule can carry a gradient into, and takes none.
 void accumulateOperand(VjpBuilder &builder, vjp_node_t operand, vjp_node_t gradient);
 
+/// The sum of every element of `gradient`, declared at the element type that tensor states. It is
+/// the reduction a scalar operand's cotangent needs, and its answer belongs to the operand's width:
+/// `sum`'s arms are one element type each (`sum_f32` reads f32 with an f64 accumulator and answers
+/// f32) and the language's signature is `sum::<T>(t: T[...]) => T`. Declaring the node float64 for
+/// an f32 cotangent asked for the f64 arm: the tensor widened, was summed at f64 and narrowed back
+/// by `floatGradientAtWidth`, which is a round trip through a type the program never used.
+vjp_node_t sumAcrossWidth(VjpBuilder &builder, vjp_node_t gradient);
+
 /// `gradient` converted to the float width of `value`: the rules here reduce at float64
 /// (`tensor:sum`), while an `f32` value's tangent is an `f32`. Handing the accumulator another
 /// width would store a float64 number in an f32 slot, and an integral gradient read back at f32's
@@ -115,7 +123,8 @@ vjp_node_t floatGradientAtWidth(VjpBuilder &builder, vjp_node_t value, vjp_node_
 /// A conversion whose result is at another element type than its input (`cast` answers at the
 /// dtype it was given) is what needs it -- handing the accumulator a gradient of another element
 /// type is refused, and reading a number at another width is not the derivative (design
-/// principles 9.9).
+/// principles 9.9). The cast is written only when the two widths differ: `cast_like` where the
+/// gradient already states the value's element type copies a tensor to the type it has.
 vjp_node_t tensorCastTo(VjpBuilder &builder, vjp_node_t value, vjp_node_t gradient);
 
 /// Gradients of lhs @ rhs given the output gradient dy (batch dims and vectors included).

@@ -6,6 +6,7 @@
 // per-thread interpreters that run them (TaskflowBytecodeHandoff, handoff.h).
 
 #include "handoff.h"
+#include <thread>
 
 #include "camel/core/global_config.h"
 #include "camel/core/operator_table.h"
@@ -57,7 +58,12 @@ TaskflowBytecodeHandoff::TaskflowBytecodeHandoff(ctx::context_ptr_t context)
     : context_(std::move(context)) {}
 
 // The interpreters go before the image they run (members are destroyed in reverse order).
-TaskflowBytecodeHandoff::~TaskflowBytecodeHandoff() = default;
+void destroyForkHandles(std::vector<void *> &handles);
+
+TaskflowBytecodeHandoff::~TaskflowBytecodeHandoff() {
+    // The join keeps finished handles until the handoff dies; free them here.
+    destroyForkHandles(retired_);
+}
 
 uint64_t TaskflowBytecodeHandoff::nextRunId() {
     static std::atomic<uint64_t> next{1};
@@ -123,25 +129,24 @@ struct ForkHandle {
     /// reads both after `done` says the worker is finished.
     slot_t value = NullSlot;
     std::exception_ptr fault;
+    /// Where this activation stands, for the join that may have to run it or wait for others:
+    /// 0 queued, 1 running, 2 done. `done` stays the value-readiness flag it was.
+    std::atomic<int> state{0}; // 0 queued, 1 running, 2 done
+    /// Submission order, which is program order: the join reports the earliest faulted child.
+    uint64_t seq = 0;
     std::atomic<int> done{0};
 };
 
 } // namespace
 
-// Whether a call is actually handed to another thread. Off, and the two reasons are the work that
-// comes next: a fault that crosses a fork does not unwind cleanly yet (the activation of the child
-// and the frame the caller keeps are released by two threads), and a split deeper than one level
-// stops the run (a worker that waits for a child of its own holds a thread the pool needs for that
-// child, so every worker can end up waiting for work that is still queued). The machinery on both
-// sides of the hook is in place and measured with this switched on; the switch is what keeps a run
-// without those two answers exactly as it was.
-constexpr bool kForkTakeEnabled = false;
+void destroyForkHandles(std::vector<void *> &handles) {
+    for (void *raw : handles) {
+        delete static_cast<ForkHandle *>(raw);
+    }
+}
 
 void *TaskflowBytecodeHandoff::takeCallForFork(const FastVmForkCall &call) noexcept {
     noteForkCall(call);
-    if (!kForkTakeEnabled) {
-        return nullptr;
-    }
     if (call.calleeFrame == nullptr || !forkSubmit_ || !call.costIsUnbounded) {
         return nullptr;
     }
@@ -169,6 +174,8 @@ void *TaskflowBytecodeHandoff::takeCallForFork(const FastVmForkCall &call) noexc
         NullSlot,
         std::exception_ptr{},
         {0}};
+    handle->seq = ++seqCounter_;
+    handles_.push_back(handle);
     forksInFlight_.fetch_add(1, std::memory_order_relaxed);
     forkCounters_.taken.fetch_add(1, std::memory_order_relaxed);
     forkSubmit_([this, handle] { runFork(handle); });
@@ -176,6 +183,12 @@ void *TaskflowBytecodeHandoff::takeCallForFork(const FastVmForkCall &call) noexc
 }
 
 void TaskflowBytecodeHandoff::runFork(void *raw) {
+    auto *claim       = static_cast<ForkHandle *>(raw);
+    int expectedState = 0;
+    if (!claim->state.compare_exchange_strong(expectedState, 1, std::memory_order_acq_rel)) {
+        // Another thread is already running it (or has run it): nothing to do here.
+        return;
+    }
     auto *handle = static_cast<ForkHandle *>(raw);
     try {
         // The activation is a piece of leaf work of this thread, as a hosted call is: it runs
@@ -201,19 +214,48 @@ void TaskflowBytecodeHandoff::runFork(void *raw) {
         handle->fault = std::current_exception();
     }
     forksInFlight_.fetch_sub(1, std::memory_order_relaxed);
+    handle->state.store(2, std::memory_order_release);
     handle->done.store(1, std::memory_order_release);
     handle->done.notify_all();
 }
 
 slot_t TaskflowBytecodeHandoff::joinFork(void *raw) {
     auto *handle = static_cast<ForkHandle *>(raw);
-    handle->done.wait(0, std::memory_order_acquire);
-    const slot_t value       = handle->value;
-    std::exception_ptr fault = handle->fault;
-    delete handle;
-    if (fault) {
-        std::rethrow_exception(fault);
+    // Work-first: when the pool never picked this activation up, the thread that wants its value
+    // runs it here instead of waiting for a worker that may be waiting too. The entry CAS of
+    // runFork stays the only judge of who runs it.
+    int expected = 0;
+    if (handle->state.compare_exchange_strong(expected, 1, std::memory_order_acq_rel)) {
+        handle->state.store(0, std::memory_order_release);
+        runFork(raw);
     }
+    while (handle->state.load(std::memory_order_acquire) != 2) {
+        std::this_thread::yield();
+    }
+    slot_t value             = handle->value;
+    std::exception_ptr fault = handle->fault;
+    if (fault) {
+        // A fault is reported where the run would have reached it in program order: the children
+        // submitted before this one are drained first, and the earliest of the faults is raised.
+        std::exception_ptr earliest = fault;
+        uint64_t earliestSeq        = handle->seq;
+        for (void *rawSibling : handles_) {
+            auto *sibling = static_cast<ForkHandle *>(rawSibling);
+            if (sibling->seq >= handle->seq) {
+                continue;
+            }
+            while (sibling->state.load(std::memory_order_acquire) != 2) {
+                std::this_thread::yield();
+            }
+            if (sibling->fault && sibling->seq < earliestSeq) {
+                earliest    = sibling->fault;
+                earliestSeq = sibling->seq;
+            }
+        }
+        retired_.push_back(handle);
+        std::rethrow_exception(earliest);
+    }
+    retired_.push_back(handle);
     return value;
 }
 

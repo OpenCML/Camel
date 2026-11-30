@@ -1040,15 +1040,14 @@ void_ptr_t Builder::visitDeclNode(const GCT::node_ptr_t &gct) {
     ENTER("DECL");
     if (gct->nativeDeclaration()) {
         if (isPassDeclaration(gct)) {
-            // A pass is a function the pipeline applies to the program, not an operator of the
-            // module: it has no executor, no signature to publish and nothing to export. The
-            // declaration is the pipeline's (design principles 9.3); this records the name so
-            // the export list does not look for an entity that will not exist.
+            // A pass is a function transform `(f: F) => F!` (design principles 9.1), and the
+            // command line's word names it (9.3). This records the name: the export list reads it,
+            // and that is where a pass that a program may call becomes an entity of the module --
+            // when its declaration is the name the module answers under, which is a question about
+            // the whole module rather than about this declaration alone.
             unit_->passDeclarations.insert(gct->name());
-            // A pass of a module written in C++ is registered as a pass of that module, not as an
-            // operator: its declaration names no operator, so nothing here looks for one. A
-            // declaration that does name the operator it stands for (`#op`) is a declaration like
-            // any other, and an operator nothing implements is refused below, where it is written --
+            // A declaration that names the operator it stands for (`#op`) is a declaration like any
+            // other, and an operator nothing implements is refused below, where it is written --
             // that the name may also be used as a pass does not decide whether it is checked.
             if (!declarationHasOperator(gct) && !nativeOperatorUri(gct).has_value()) {
                 LEAVE("DECL");

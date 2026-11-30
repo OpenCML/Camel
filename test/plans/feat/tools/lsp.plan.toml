@@ -20,6 +20,7 @@ case = "../../../cases/tools/lsp/basics.test.mjs"
 
 [[tests]]
 name = "lsp.navigation"
+tier = "slow"
 desc = "Push diagnostics, incremental synchronisation, hover (source spelling of types, signatures, documentation comments, generic instances, overloads, diagnostic codes), definition (also across files), references, highlights, document and workspace symbols."
 case = "../../../cases/tools/lsp/navigation.test.mjs"
 
@@ -30,6 +31,7 @@ case = "../../../cases/tools/lsp/types.test.mjs"
 
 [[tests]]
 name = "lsp.editing"
+tier = "slow"
 desc = "Completion (scope, fields after a dot, module members after ::, on text that does not parse), signature help, rename and its refusals, semantic tokens (var/let, sync)."
 case = "../../../cases/tools/lsp/editing.test.mjs"
 

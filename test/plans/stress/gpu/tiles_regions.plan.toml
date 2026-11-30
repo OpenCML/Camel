@@ -1,0 +1,126 @@
+id = "stress.gpu.tiles_regions"
+
+# A stress plan: it presses on the collector or the allocator with a long run, a heavy stress
+# mode or a large live set, and no automatic reading runs it -- not a merge, a promotion, the build
+# host's daily reading or the workstation's measurement line, and `--changed` never selects it. It
+# is run by naming it (`node scripts/test.js test/plans/stress/gpu/tiles_regions.plan.toml`) when the module it
+# presses on is being worked on. It is paused for now because the memory-management module's
+# optimisation has not been discussed yet and a stress run costs build-host time that no reading
+# needs; the plan and its entries are kept as they are.
+
+order = 904
+tier = "milestone"
+tags = ["gpu", "modules", "tiles"]
+
+# This layer runs against a card: the Python test here drives camel on a device, and the runner's
+# Python default (docs/test-plans.md, "CUDA visibility") would otherwise hide the devices from it
+# and let it measure the CPU. It asks for an idle card instead of the host's own value, so a
+# co-tenant on the lowest ordinal costs a skip rather than a failure that reads as ours.
+[defaults]
+cuda_free_device = true
+
+[[tests]]
+name = "compiled_region_fresh_inputs_and_captures"
+kind = "behavior"
+case = "../../cases/modules/tiles/compiled_region.cml"
+args = ["--gc-stress", "safepoint=1,kind=minor", "--gc-check", "verify=both", "--gc", "kind=generational", "${case}", "tiles::compile", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+expect_exit = 0
+expect_stdout_exact = "[4.0, 16.0, 36.0]\n[2.0, 4.0, 6.0]\n[8.0, 10.0, 12.0]\n[64.0, 100.0, 144.0]\n[4.0, 16.0, 36.0]\n"
+timeout_ms = 60000
+
+[[tests]]
+name = "resident_cpu_gpu_chain"
+kind = "behavior"
+case = "../../cases/modules/tiles/resident_fallback.cml"
+args = ["--gc-stress", "safepoint=1,kind=minor", "--gc-check", "verify=both", "--gc", "kind=generational", "${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+expect_exit = 0
+expect_stdout_exact = "cpu region once\n42.0\n364.0\n21.0\n"
+timeout_ms = 60000
+
+[[tests]]
+name = "resident_fallback_fault"
+kind = "negative"
+case = "../../cases/modules/tiles/resident_fallback_fault.cml"
+args = ["--gc-stress", "safepoint=1,kind=minor", "--gc-check", "verify=both", "--gc", "kind=generational", "${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+expect_exit = 1
+# A run-time fault is printed on standard output after the program's own output (docs/cli.md,
+# "Output and diagnostics"): the CPU fallback runs once and the fault is not swallowed, so the
+# program's line is the first line of stdout and the diagnostic follows it.
+expect_stdout_starts_with = "cpu fault once"
+expect_output_contains = ["RuntimeDiag::DivisionByZero", "resident_fallback_fault.cml:5:16"]
+verify_script = """
+({ input, assert }) => {
+const stdout = input.normalized.stdout
+const line = 'cpu fault once'
+assert(stdout.startsWith(line), stdout)
+const rest = stdout.slice(line.length)
+assert(rest.indexOf(line) < 0, rest)
+assert(rest.includes('RuntimeDiag::DivisionByZero'), rest)
+}
+"""
+timeout_ms = 60000
+
+[[tests]]
+name = "outlined_execution"
+kind = "behavior"
+case = "../../cases/modules/tiles/region_execution.cml"
+args = ["--gc-stress", "safepoint=1,kind=minor", "--gc-check", "verify=both", "--gc", "kind=generational", "${case}", "tiles::test_outline_gpu", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+expect_exit = 0
+expect_stdout_exact = "TILES_OUTLINED 10\n364.0\n84.0\n42.0 364.0\n21.0\n84.0\n"
+timeout_ms = 60000
+
+[[tests]]
+name = "outlined_resident_execution"
+kind = "behavior"
+case = "../../cases/modules/tiles/region_execution.cml"
+args = ["--gc-stress", "safepoint=1,kind=minor", "--gc-check", "verify=both", "--gc", "kind=generational", "${case}", "tiles::test_outline_resident", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+expect_exit = 0
+expect_stdout_exact = "TILES_OUTLINED 10\n364.0\n84.0\n42.0 364.0\n21.0\n84.0\n"
+timeout_ms = 60000
+
+[[tests]]
+name = "resident_graph_transfers"
+kind = "behavior"
+tool = "python"
+case = "../../cases/modules/tiles/resident_graph.py"
+# `${camel}` is the compiler of the build under test, named as an argument.
+args = ["${case}", "--camel", "${camel}"]
+expect_exit = 0
+expect_stdout_contains = ["Resident graph transfers: PASS"]
+timeout_ms = 20000
+
+[[tests]]
+name = "requires_device"
+kind = "negative"
+case = "../../cases/modules/tiles/region_execution.cml"
+# The pass needs a device, and the run was told to use the host only: the diagnostic names the
+# configuration and the program location of the first operation that cannot run there.
+args = ["--devices", "cpu", "${case}", "tiles::test_outline_gpu", "std::nvm"]
+expect_exit = 1
+expect_output_contains = ["the run selected the host only (--devices cpu)", "region_execution.cml:6:14"]
+timeout_ms = 10000
+
+[[tests]]
+name = "preferred_resident_execution"
+kind = "behavior"
+case = "../../cases/modules/tiles/region_execution.cml"
+args = ["--gc-stress", "safepoint=1,kind=minor", "--gc-check", "verify=both", "--gc", "kind=generational", "${case}", "tiles::test_outline_preferred", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+expect_exit = 0
+expect_stdout_exact = "TILES_OUTLINED 10\n364.0\n84.0\n42.0 364.0\n21.0\n84.0\n"
+timeout_ms = 60000
+
+[[tests]]
+name = "public_region_pass"
+kind = "behavior"
+case = "../../cases/modules/tiles/public_pass.cml"
+args = ["--gc-stress", "safepoint=1,kind=minor", "--gc-check", "verify=both", "--gc", "kind=generational", "${case}", "tiles::compile", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+expect_exit = 0
+expect_stdout_exact = "364.0\n84.0\n42.0 364.0\n21.0\n84.0\n"
+timeout_ms = 60000

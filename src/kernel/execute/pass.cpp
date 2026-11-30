@@ -221,20 +221,110 @@ void setPassWarningHandler(PassWarningHandler handler, void *userData) {
     }
 }
 
+namespace {
+
+/// The registrations that arrived before the executor layer installed its registry, and the
+/// registry itself. The kernel resolves a pass's name to its operator here, at the boundary, and
+/// files the kernel through this gate: what keeps a kernel is the executor layer, and the gate only
+/// holds a registration until that layer is initialised (a module's load can run before it).
+struct PassKernelGate {
+    std::mutex mutex;
+    const PassKernelRegistry *registry = nullptr;
+    std::vector<PassKernelEntry> pending;
+};
+
+PassKernelGate &passKernelGate() {
+    static PassKernelGate gate;
+    return gate;
+}
+
+std::shared_ptr<const PassDescriptor> filedPassKernel(const std::string &uri) {
+    PassKernelGate &gate               = passKernelGate();
+    const PassKernelRegistry *registry = nullptr;
+    {
+        std::lock_guard lock(gate.mutex);
+        registry = gate.registry;
+        if (registry == nullptr) {
+            for (const PassKernelEntry &entry : gate.pending) {
+                if (entry.uri == uri) {
+                    return entry.kernel;
+                }
+            }
+        }
+    }
+    return registry == nullptr || registry->lookup == nullptr ? nullptr : registry->lookup(uri);
+}
+
+/// Files `kernel` under `uri`; false when one is already filed there.
+bool filePassKernel(const std::string &uri, std::shared_ptr<const PassDescriptor> kernel) {
+    PassKernelGate &gate               = passKernelGate();
+    const PassKernelRegistry *registry = nullptr;
+    {
+        std::lock_guard lock(gate.mutex);
+        registry = gate.registry;
+        if (registry == nullptr) {
+            for (const PassKernelEntry &entry : gate.pending) {
+                if (entry.uri == uri) {
+                    return false;
+                }
+            }
+            gate.pending.push_back({uri, std::move(kernel)});
+            return true;
+        }
+    }
+    return registry->record == nullptr || registry->record(uri, std::move(kernel));
+}
+
+void enumeratePassKernels(std::vector<PassKernelEntry> &out) {
+    PassKernelGate &gate               = passKernelGate();
+    const PassKernelRegistry *registry = nullptr;
+    {
+        std::lock_guard lock(gate.mutex);
+        registry = gate.registry;
+        if (registry == nullptr) {
+            out = gate.pending;
+            return;
+        }
+    }
+    if (registry->enumerate != nullptr) {
+        registry->enumerate(out);
+    }
+}
+
+} // namespace
+
+void setPassKernelRegistry(const PassKernelRegistry *registry) {
+    PassKernelGate &gate = passKernelGate();
+    std::vector<PassKernelEntry> pending;
+    {
+        std::lock_guard lock(gate.mutex);
+        gate.registry = registry;
+        pending       = std::move(gate.pending);
+        gate.pending.clear();
+    }
+    if (registry == nullptr || registry->record == nullptr) {
+        return;
+    }
+    for (const PassKernelEntry &entry : pending) {
+        registry->record(entry.uri, entry.kernel);
+    }
+}
+
 void registerModulePass(const std::string &path, PassDescriptor descriptor) {
     const bool readsTags = descriptor.readsTags;
     // The name is resolved to the operator here, at the boundary, and nowhere else: the operator
-    // table holds one entry per operator, not one per spelling, and the kernel is recorded on that
-    // entry -- there is no registry of implementations beside it.
+    // table holds one entry per operator, not one per spelling, and the kernel is filed with the
+    // executor layer under that operator's URI -- the store of implementations lives there.
     auto &table                  = camel::core::OperatorTable::instance();
     const camel::core::OperId id = table.intern(path);
+    static_cast<void>(id);
     // One operator, one kernel: the first registration is the pass's fact, and a second one is not
     // a second fact. A pass may register from a module's load path (`registerExtractPass` in
     // `src/stdlib/rewrite/module.cpp`), which runs once per module instance, so a module that loads
     // twice re-states the kernel it already contributed; that is ignored rather than fatal, because
     // aborting here would put a mine in the loader for a case that is only the same fact said
     // twice.
-    if (table.passKernelOf(id) != nullptr) {
+    if (!filePassKernel(path, std::make_shared<const PassDescriptor>(std::move(descriptor)))) {
         // A debug reading of the ignored registration, so a kernel that really is contended is
         // visible while the question is being asked. Release says nothing: the kernel that stands
         // is the same one either way.
@@ -246,7 +336,6 @@ void registerModulePass(const std::string &path, PassDescriptor descriptor) {
 #endif
         return;
     }
-    table.recordPassKernel(path, std::make_shared<const PassDescriptor>(std::move(descriptor)));
     if (readsTags) {
         // The pass is a reader of tag facts, and it says so where the operator is registered: one
         // fact, in the entry the operator's record is published from, which the tag registry's
@@ -260,9 +349,13 @@ void registerModulePass(const std::string &path, PassFactory factory) {
 }
 
 std::shared_ptr<const PassDescriptor> passKernelOf(camel::core::OperId pass) {
-    // The list path, and nothing else: this is "which operators have a kernel", read from the
-    // operator's entry. Resolution does not come through here (see findImplementation).
-    return camel::core::OperatorTable::instance().passKernelOf(pass);
+    // The list path, and nothing else: this is "which operators have a kernel", asked of the
+    // registry the executor layer installed. Resolution does not come through here (see
+    // findImplementation).
+    if (pass == camel::core::kNoOper) {
+        return nullptr;
+    }
+    return filedPassKernel(std::string(camel::core::OperatorTable::instance().uri(pass)));
 }
 
 namespace {
@@ -842,14 +935,11 @@ void listAvailablePasses(const std::string &name, const context_ptr_t &ctx) {
         printPass(help, "std::" + declaration.name, declaration.doc, declaration.params);
     }
     {
+        std::vector<PassKernelEntry> kernels;
+        enumeratePassKernels(kernels);
         bool listed = false;
-        for (const camel::core::OperId id :
-             camel::core::OperatorTable::instance().passKernelOperators()) {
-            const std::string path(passDisplayName(camel::core::OperatorTable::instance().uri(id)));
-            const std::shared_ptr<const PassDescriptor> kernel = passKernelOf(id);
-            if (kernel == nullptr) {
-                continue;
-            }
+        for (const PassKernelEntry &entry : kernels) {
+            const std::string path(passDisplayName(entry.uri));
             // The core's kernels are listed from their declarations above; this section is the
             // passes a module contributed. A test-only pass is not a module's: the section below
             // lists it.
@@ -869,7 +959,7 @@ void listAvailablePasses(const std::string &name, const context_ptr_t &ctx) {
                 help,
                 path,
                 declaration ? declaration->doc : std::string(),
-                declaration ? declaration->params : kernel->params);
+                declaration ? declaration->params : entry.kernel->params);
         }
     }
     {
@@ -877,11 +967,11 @@ void listAvailablePasses(const std::string &name, const context_ptr_t &ctx) {
         // of the standard library: they are listed from the registry, with whatever `test.cml` the
         // search path publishes for them says about their parameters where it says anything.
         help << std::format("Passes that exist for the tests only:\n");
-        for (const camel::core::OperId id :
-             camel::core::OperatorTable::instance().passKernelOperators()) {
-            const std::string path(passDisplayName(camel::core::OperatorTable::instance().uri(id)));
-            const std::shared_ptr<const PassDescriptor> kernel = passKernelOf(id);
-            if (kernel == nullptr || path.rfind("test::", 0) != 0) {
+        std::vector<PassKernelEntry> kernels;
+        enumeratePassKernels(kernels);
+        for (const PassKernelEntry &entry : kernels) {
+            const std::string path(passDisplayName(entry.uri));
+            if (path.rfind("test::", 0) != 0) {
                 continue;
             }
             const std::string function = path.substr(path.find("::") + 2);
@@ -891,7 +981,7 @@ void listAvailablePasses(const std::string &name, const context_ptr_t &ctx) {
                 help,
                 path,
                 declaration ? declaration->doc : std::string(),
-                declaration ? declaration->params : kernel->params);
+                declaration ? declaration->params : entry.kernel->params);
         }
     }
             "the constant the parameter's declared type reads (a bool, int, float, string or "
@@ -964,8 +1054,14 @@ std::string passDisplayName(std::string_view operatorUri) {
            "::" + std::string(operatorUri.substr(separator + 1));
 }
 
+/// The pass a word names, for the pipeline's loop: resolved the way `requireKnownPasses` resolves
+/// it (`resolvePassWithModule`, the entry the header declares), so the check and the dispatch ask
+/// one question and get one answer. Writing a module's pass name loads that module
+/// (docs/cli.cn.md, "写出遍的名字就会加载模块"), which is the rule the check already follows; the
+/// dispatch follows it too rather than keeping a second resolution path that would answer "unknown
+/// pass" where the check said "known".
 PassFactory findPassFactory(const std::string &name, const context_ptr_t &ctx) {
-    auto resolved = resolvePass(name, ctx);
+    auto resolved = camel::execute::resolvePassWithModule(name, ctx);
     if (resolved.paramProblem) {
         throw parameterDiagnostic(name, *resolved.paramProblem, 0);
     }
@@ -978,16 +1074,20 @@ PassFactory findPassFactory(const std::string &name, const context_ptr_t &ctx) {
     return resolved.factory;
 }
 
+namespace camel::execute {
+
 /// Resolves `spec`, importing the module that contributes a `<module>::<pass>` name when the
 /// program has not imported it yet: a pass list may name a pass of a module the program does
 /// not import, and loading the module registers the pass. A name that stays unknown resolves
-/// to no factory, and a bad parameter list keeps its problem.
+/// to no factory, and a bad parameter list keeps its problem. The header declares this entry
+/// (`camel/execute/pass/detail/resolve.h`), and this is its one definition: a caller outside this
+/// file reaches the same resolution the pipeline's own loop reads.
 ResolvedPass resolvePassWithModule(const std::string &spec, const context_ptr_t &ctx) {
-    ResolvedPass resolved = resolvePass(spec, ctx);
+    ResolvedPass resolved = ::resolvePass(spec, ctx);
     if (resolved.paramProblem || resolved.problem || resolved.factory || !ctx) {
         return resolved;
     }
-    const std::string name = specName(spec);
+    const std::string name = ::specName(spec);
     const size_t sep       = name.find("::");
     if (sep == std::string::npos || sep == 0 || name.substr(0, sep) == "std") {
         return resolved;
@@ -998,22 +1098,22 @@ ResolvedPass resolvePassWithModule(const std::string &spec, const context_ptr_t 
         // No such module: the name stays unknown and is reported by the caller.
     } catch (const std::exception &) {
     }
-    resolved = resolvePass(spec, ctx);
+    resolved = ::resolvePass(spec, ctx);
     if (resolved.paramProblem || resolved.problem || resolved.factory) {
         return resolved;
     }
     // A function written in Camel: the module is a library of its own, compiled now.
     std::string problem;
     std::optional<DiagLabel> errorLocation;
-    camel::execute::MissingCamelPass missing;
-    camel::execute::registerCamelPass(
+    MissingCamelPass missing;
+    registerCamelPass(
         ctx,
         name.substr(0, sep),
         name.substr(sep + 2),
         problem,
         &errorLocation,
         &missing);
-    resolved = resolvePass(spec, ctx);
+    resolved = ::resolvePass(spec, ctx);
     if (!resolved.factory) {
         if (!problem.empty()) {
             resolved.problem       = problem;
@@ -1028,6 +1128,12 @@ ResolvedPass resolvePassWithModule(const std::string &spec, const context_ptr_t 
     }
     return resolved;
 }
+
+} // namespace camel::execute
+
+/// This file's pipeline helpers are file-scope functions, and they resolve a word through the same
+/// entry the header declares; the directive keeps their calls reading as they did.
+using camel::execute::resolvePassWithModule;
 
 namespace {
 

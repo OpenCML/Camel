@@ -11,6 +11,7 @@ tags = ["runtime", "fvm"]
 [[tests]]
 name = "fastvm_invoke.twice"
 desc = "`test::invoke_twice` runs the program's entry graph twice through `invoke`: both calls answer the program's value (7, which the run prints), and the second call compiles nothing because the version's entry is where the first left it."
+kind = "behavior"
 case = "../../../cases/runtime/fastvm_invoke/entry_answers_seven.cml"
 args = ["${case}", "test::invoke_twice"]
 expect_exit = 0

@@ -351,11 +351,11 @@ void broadcastLikeVjp(VjpBuilder &b, const VjpCall &call) {
                 std::span<const vjp_node_t>(&g, 1));
             b.accumulateGradient(g, addTensorOperFor(b, g, "tensor:sum_to", {*dy, shape}));
         } else if (isFloatNode(b, g)) {
-            // tensor:sum answers at float64; a value of type f32 keeps the gradient at its own
-            // width (see floatGradientAtWidth).
-            b.accumulateGradient(
-                g,
-                floatGradientAtWidth(b, g, addFloatOper(b, "tensor:sum", {*dy})));
+            // The reduction is declared at the width the cotangent already has: `sum` answers f32
+            // from f32 (its f64 accumulator is `sum_f32`'s own rule, not a wider tensor), so an f32
+            // value's gradient stays f32. Declaring it float64 here widened the tensor, summed at
+            // f64 and narrowed back -- see `sumAcrossWidth` in vjp.cpp.
+            b.accumulateGradient(g, sumAcrossWidth(b, *dy));
         }
     }
 }

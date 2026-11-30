@@ -24,7 +24,7 @@ if sh "$top/scripts/hooks/pre-push" --is-project-remote "${2:-}" </dev/null; the
     # A push is judged on the lines it adds: what no remote-tracking ref already holds, so a push is
     # refused for the traces it writes and not for the ones the tree already held. Which commits
     # those are is decided by `scripts/hooks/pre-push --judge-range`, beside the test that
-    # recognises the remote, and the checker is given exactly that range: read from the tip the
+    # recognises the remote, and the checker is given exactly those commits, one range each: read from the tip the
     # remote held, a release merge that fast-forwards a branch over a long-lived line of work would
     # refuse the push for comments that have been public for weeks. A push that adds no commit says
     # `nothing judged` on its own line, because a check that did not run must not read like one that
@@ -41,14 +41,20 @@ if sh "$top/scripts/hooks/pre-push" --is-project-remote "${2:-}" </dev/null; the
         esac
         # `set -e` is what these hooks run under, so the status of the range is read where it is
         # produced: an assignment that fails would end the push with no line saying why.
-        if range=$(sh "$top/scripts/hooks/pre-push" --judge-range "$local_sha" "${remote_sha:-}"); then
-            node "$top/scripts/check-process-traces.mjs" --root "$top" --range "$range" 1>&2 || status=1
+        if ranges=$(sh "$top/scripts/hooks/pre-push" --judge-range "$local_sha" "${remote_sha:-}"); then
+            # One range per commit the push brings, each read against its own first parent.
+            while IFS= read -r range; do
+                [ -n "$range" ] || continue
+                node "$top/scripts/check-process-traces.mjs" --root "$top" --range "$range" 1>&2 || status=1
+            done <<EOR
+$ranges
+EOR
             continue
         else
             judged=$?
         fi
         if [ "$judged" -eq 1 ]; then
-            echo "process-traces: $local_ref adds no commit no remote holds; nothing judged" >&2
+            echo "process-traces: $local_ref adds no non-merge commit no remote holds; nothing judged" >&2
             continue
         fi
         echo "process-traces: $local_ref refused: its commits could not be read" >&2

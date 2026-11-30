@@ -1,0 +1,19 @@
+/**
+ * The place a path argument names is fixed where the call is written: `shift(xs[i], i)` writes back
+ * into the element `i` named before the call, even though the same call also writes `i` back
+ * (docs/design-principles.cn.md 3.5, 198: the same as Swift's `inout`, whose place is evaluated
+ * before the call). The two paths start at different names, so the call is legal.
+ */
+
+func shift(var x: int, var k: int) => int {
+    x = x + 100
+    k = k + 1
+    return 0
+}
+
+func main() sync {
+    var xs = [1, 2, 3]
+    var i = 0
+    println(shift(xs[i], i))
+    println(xs, i)
+}

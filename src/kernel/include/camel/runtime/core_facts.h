@@ -6,22 +6,6 @@
  * sections 10 and 11.3). All are registered by the core with the owner `core`, the first time
  * coreKinds() is asked (Context::facts() asks it), and computed on demand:
  *
- *   core.shape        Node, (ii)  the tensor shape of the node's value: element type and
- *                                 extents, as the node's type carries them. The type is where
- *                                 the compiler's shape inference puts what it knows (the
- *                                 operator's type rule; specialization to the shapes of a call
- *                                 refines it). Read through a ShapeReader the module defining
- *                                 the tensor type registers. Its cone is the node's type: a
- *                                 rewrite that changes the graph but not that type keeps it
- *                                 (Dependency::Cone). Encodable.
- *   core.instance     Node, (ii)  the index instance of an OPER node whose operator declares
- *                                 index semantics (camel/runtime/operator_instance.h,
- *                                 instanceOf): the instance, or "none" when the facts at the
- *                                 node give none (cached too: asking again costs nothing).
- *                                 Reads declarations.
- *   core.reorder      Node, (ii)  what the reduction of such a node may do (reorderFreedomOf):
- *                                 the law with the permissions granted. Reads declarations.
- *                                 Encodable.
  *   core.effects      Graph, (ii) the effect summary of a graph, through what it calls and the
  *                                 loops it runs (effectwalk::ofGraph). Encodable.
  *   core.nodeEffects  Node, (ii)  what running one node does besides computing its value: an
@@ -123,8 +107,8 @@ struct LoopDomain {
 
 /// The ids of the core's kinds (registered on the first call).
 struct CoreKinds {
-    KindId shape, instance, reorder, effects, nodeEffects, regionEffects, operatorEffects,
-        loopDomain, permissions, resources;
+    KindId effects, nodeEffects, regionEffects, operatorEffects,
+        loopDomain, resources;
 };
 const CoreKinds &coreKinds();
 

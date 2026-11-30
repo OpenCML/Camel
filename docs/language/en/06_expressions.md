@@ -24,22 +24,32 @@ func (x: int) => int { x + 1 }   // lambda, see 6.9
 
 - The elements of an array literal must have the same type. An element is **a position with an expected type** ([3.3.1](03_data_model.md#331-arrays)): with a context every element takes that type, so the elements of `let xs: float[] = [1, 2.0]` are `float`; with none, the number literals of one array take the widest kind (integer < decimal), so `[1, 2.0]` is a `float[]` (as Go's untyped constants do). The element type of the empty array `[]` comes from the context: `let xs: int[] = []`, `[] as Map<string, int>`.
 - The keys of a struct literal are identifiers. A field is such a position too: in `let p: P = { a: 1, b: 2.0 }` (`P = { a: float, b: float }`) the `1` is a `float`. A field written as a name is a variable, not converted: a type it does not fit is `SemanticDiag::DeclaredTypeMismatch`.
-- **A list comprehension** `[e for x in xs if c]` is `xs->filter<func (x) { c }>->map<func (x) { e }>`: `x` has the element type of `xs`, `if c` may be left out, and the result is an array of `e`. On the graph it is exactly what the two calls written out are (two operator nodes, each with the subgraph of its element function), so it has their properties: nothing is promised about the order of the elements (a parallel scheduler may compute them concurrently), and effects in `e` and `c` are treated as in the element functions of `map` and `filter` ([6.10](#610-higher-order-operators)). It nests, and it may stand wherever an expression may. A source that is not an array is `SemanticDiag::ComprehensionSourceRefused`.
+- **A list comprehension** `[e for x in xs if c]`: `x` has the element type of `xs`, `if c` may be left out, and the result is the array of the rounds' values of `e` by index (with `if c`, only the rounds where the condition holds). It is sugar for `each` ([6.8.7](#687-each-find-and-race)), except that it does not declare for the program that the rounds have no order among them, so **its result is always determinate**: when the rounds' accesses do not conflict, the graph holds an `EACH`, which may run in parallel; otherwise a `LOOP` that collects by index in order. The two lowerings give the same value and the same faults and differ only in whether they may run in parallel, so writing a comprehension needs no thought about whether the rounds are independent; to give up the order between rounds, write `each`. `map(xs, f)` is `[f(x) for x in xs]`, and `filter(xs, p)` is `[x for x in xs if p(x)]` ([6.10](#610-higher-order-operators)). It nests, and it may stand wherever an expression may. A source that is not an array is `SemanticDiag::ComprehensionSourceRefused`.
 - **A spread is not in the language**: `...xs` written in a literal is an ordinary syntax error (`...` is written only in a relative module name, `import ...module`). To join arrays write `concat(xs, ys)`.
 
 ### 6.2.1 Formatted strings
 
-In a backquoted string `` `...` ``, `${expression}` interpolates, optionally with a format specification, `${expression:spec}` (the lexical rules are in [2.5.4.1](02_lexical.md#2541-formatted-strings)). It is **the same tree** as `'...'->format<...>`: each `${...}` becomes a placeholder of `format` (`{}` or `{:spec}`), a `{` or `}` of the literal text is written `{{` or `}}`, and `format` is called with the interpolated expressions as its with-arguments and that text as its ordinary argument.
+**A value is put into text with a template string** (a backquoted string), always: the value is written where it appears, and a reader need not match a format string against its arguments. In `` `...` ``, `${expression}` interpolates, optionally with a format specification, `${expression:spec}` (the lexical rules are in [2.5.4.1](02_lexical.md#2541-formatted-strings)):
 
 ```cml
 func main() sync {
     let name = 'Camel'
     let n = 42
-    println(`hello, ${name}!`)          // 'hello, {}!'->format<name>
+    println(`hello, ${name}!`)
     println(`n = ${n}, twice = ${n * 2}`)
-    println(`pi = ${3.14159:.2f}`)      // 'pi = {:.2f}'->format<3.14159>
+    println(`pi = ${3.14159:.2f}`)
 }
 ```
+
+A template string is **the same tree** as a call of `format`: each `${...}` becomes a placeholder of `format` (`{}` or `{:spec}`), a `{` or `}` of the literal text is written `{{` or `}}`, and `format` is called with the interpolated expressions as its with-arguments and that text as its ordinary argument. So `format` itself is written only when **the format string is a value known only at run time**, such as a format string read from a configuration or a parameter:
+
+```cml
+func report(template: string, loss: float) => string {
+    return template->format<loss>       // the format string is known only at run time: use format
+}
+```
+
+A format string obtained at run time is checked at run time, and too few arguments is a fault ([3.3.4](03_data_model.md#334-strings)); a template string written in the source is checked at compile time (below).
 
 - An interpolated expression is evaluated where it is written, in the lexical scope there; name lookup, type checking and effects are exactly those of the same expression outside the string. They are the with-arguments of `format`, so when they are evaluated follows the dependency and effect rules ([4.2](04_execution_model.md#42-evaluation-by-dependency)), exactly as if the same expressions were written outside the string.
 - A specification the value's type does not take is a **compile-time** error `SemanticDiag::ArgumentsRejected`, located at that interpolation (the same check `format` makes for a constant format string).
@@ -94,7 +104,7 @@ func main() sync {
   - When only the first context parameters are given, the rest remain context parameters of the result: after `let above = clamp<0>`, write `above<5>(9)`. A function that has all of them cannot be given more (`g<2>` is an error).
   - `f` must be one function that these arguments determine. Among several functions of one name, the only one that takes these context arguments is meant; if several do, the function type of the position (a parameter) decides, and when nothing does it is `SemanticDiag::PartialApplicationRefused`.
   - On the graph it is a function value that carries the captured arguments, the shape a closure has: a subgraph of its own which the bound arguments enter through ports. No node kind is added.
-  - A function whose `with` parameter is declared `var` can be partially applied too: `f<w>` captures the variable itself and not its value, so a call of it makes the write the function makes to that variable land on the variable it was bound to ([3.5](03_data_model.md)); such a call is a call with an effect, and runs only in a `sync` block.
+  - A `var` context parameter cannot be partially applied: a `var` parameter is "a value in, a new value back", written back where the call is ([4.4](04_execution_model.md#44-var-and-the-order-of-writes)), and a function value made by a partial application has nowhere to write it back, so binding an argument to a `var` context parameter is the compile-time error `SemanticDiag::VarContextParameterCannotBeBound`.
   - A name that stands for more than one function has no function value: an overloaded built-in operator (such as `len`, which has three signatures) is one, and the refusal is `SemanticDiag::FunctionNameAsValue`. Write the call in a lambda there.
 - Arguments may be given by name (`f(x: 1)`): positional arguments first, named ones after; a name the callee does not declare as a parameter is `SemanticDiag::ParamArgumentUnknown`.
 - Two calls with angle brackets in one argument list (`f<a>(x), g<b>(y)`) are read as comparisons; a call with angle brackets followed by a pipe with angle brackets (`f<a>(x)->g<b>`) may be too. Write them as two statements.
@@ -119,7 +129,7 @@ total = 35
 ```
 
 - A pipe `x -> f` over a `T?` or a `T!` carries a null or an error along, see [6.6](#66-operators-for-null-and-errors).
-- `f <> g` is function composition: `(f <> g)(x)` is `g(f(x))`, the same direction as the pipeline `x->f->g`; `<>` is written with spaces on both sides and means nothing else (`f<>` is not an empty argument list, it is a composition missing its operands). `..` is the half-open interval `a..b` when both sides are integers, giving `int[]`, and a step is written `range(a, b, step)`. `..` and `<>` are one level, looser than `+` and `-` (6.12): `1 .. n+1` is `1 .. (n+1)`, as it reads in other languages; they are also looser than `->`, so `x->(f <> g)` is the same function as `x->f->g`. `for i in 0..n` is fused by the compiler and materialises no array.
+- `f <> g` is function composition: `(f <> g)(x)` is `g(f(x))`, the same direction as the pipeline `x->f->g`; `<>` is written with spaces on both sides and means nothing else (`f<>` is not an empty argument list, it is a composition missing its operands). `..` is the half-open range `a..b` when both sides are integers; its value is a `Range`, not an array ([3.3.1](03_data_model.md#331-arrays)), and a step is written `range(a, b, step)`. `..` and `<>` are one level, looser than `+` and `-` (6.12): `1 .. n+1` is `1 .. (n+1)`, as it reads in other languages; they are also looser than `->`, so `x->(f <> g)` is the same function as `x->f->g`. `for i in 0..n` counts one per round and builds no array.
 
 ## 6.6 Operators for null and errors
 
@@ -571,10 +581,10 @@ func sum_args(...ts) => int {
 
 ### 6.8.6 `loop`
 
-A loop is an expression with a state (design principles 3.10). The state is written in the head of the loop: each name is declared once with its first value. The expression after `do` is the body; its value is the state of the next round, and the value of the whole loop is the last state.
+A loop is an expression with a state (design principles 3.10). The state is written in the head of the loop: each name is declared once with its first value. The expression after `do` is the body; its value is the state of the next round, and the value of the whole loop is the last state. A loop that walks only for its effects may leave the state out.
 
 ```
-loop name = init (, name = init)* (for name in sequence)? (while condition)? do expression
+loop (name = init (, name = init)*)? (for name in sequence)? (while condition)? do expression
 ```
 
 <!-- camel-snippet: fragment: the loop forms; xs, n and ds are the surrounding example's values -->
@@ -587,8 +597,23 @@ let found    = loop hit = -1 for x in xs while hit < 0 do if x > 9 then x else h
 ```
 
 - **State.** With one name the body's value and the loop's value are that value; with several names (separated by commas) the body gives the tuple of them in the order of the head, and the loop's value is that tuple, taken apart with `let (a, b) = loop ...` or `.0`, `.1`. The state has the type of its first value; the body's value must have that type (or enter it, as an `int` enters an `int?`), otherwise `SemanticDiag::LoopBodyTypeMismatch`. `null` and the empty array `[]` have no type of their own as first values: write `null as T?`, or bind the empty array with its type first (`let none: int[] = []`) and start from that name (`SemanticDiag::LoopStateWithoutType`).
-- **`for x in xs`** takes one element of the sequence `xs` per round, in order; `xs` is an array (a tensor is a numeric array), a string or a map, and any other type is `SemanticDiag::LoopSequenceNotIterable`.
-  - **Array**: the element itself; `a..b` is one.
+- **No state.** A loop that walks only for its effects writes no state in its head; the body's value is dropped, and the loop's value is `void`. The rounds run in index order, and so do their effects:
+
+```cml
+func main() sync {
+    loop for x in [1, 2, 3] do println(x)
+}
+```
+
+```text
+1
+2
+3
+```
+
+- **`for x in xs`** takes one element of the sequence `xs` per round, in order; `xs` is an array (a tensor is a numeric array), a range, a string or a map, or a stream ([7.3.2](07_statements.md#732-the-value-of-a-stream-and-one-pull)), or a named type that declares its own `for` operator ([7.4.5](07_statements.md#745-operator-overloading)), and any other type is `SemanticDiag::LoopSequenceNotIterable`.
+  - **Array**: the element itself.
+  - **Range**: one integer per round, with no array built ([3.3.1](03_data_model.md#331-arrays)): the three rounds of `for i in 0..3` are `0`, `1` and `2`; a range with no stop (`a..`) counts on without end, and a `while` ends it.
   - **String**: by code point, each element the one-character string of that code point, as `s[i]` gives it (11.1): the two rounds of `for c in '中文'` are `'中'` and `'文'`, and a multi-byte character counts once.
   - **Map**: the `(key, value)` pairs in key order (the traversal order of 11.3, as `items(m)` gives them), not insertion order: in `for kv in m` the keys are strictly ascending, and `kv.0` and `kv.1` take the pair apart.
   - **Tensor**: a tensor is a numeric array (`f32[2, 3]` is one such array type), and it is walked by the array's own rule: along the first dimension, each element the sub-array with the first dimension dropped (sharing that slice of the data, not copied): a rank-2 `f32[2, 3]` gives two `f32[3]`, and a rank-1 array gives the element itself (`sum(x)` is its number). An array whose element type is not written gives elements of that same type; the element type of an `f32[...]` whose rank is unknown is still `f32[...]`. A rank-0 array has no first dimension and is not a sequence.
@@ -596,12 +621,59 @@ let found    = loop hit = -1 for x in xs while hit < 0 do if x > 9 then x else h
 - **No `break` and no `continue`**: ending early is written as the `while` condition, skipping the rest of a round as an `if`.
 - **Scope.** The first values and the sequence are evaluated once, where the loop is, and do not see the names of the head; the condition sees the names of the state, the body those and the name of `for`. A name of the head is given once (`SemanticDiag::LoopNameRepeated`). The condition and the body see the names around the loop (a `var` is read anew in every round).
 - **After `do`** comes an expression, read as after `then`: `{ x: 1 }` is a struct, `{ 5 }` and `sync { ... }` are blocks. A `return` in such a block ends the block with the next state; it does not leave the function.
-- **Effects.** Whether the body is a sync block is up to the body (3.2). Written `do sync { println(x); acc + x }`, its effects run in order every round. A loop in a block that is not a sync block, whose value nothing uses, still runs when it writes: what a region writes is a root of that region (the ruling of 2026-11-17), so its body runs and nothing is reported, as for an unused call.
+- **Effects.** Whether the body is a sync block is up to the body (3.2). Written `do sync { println(x); acc + x }`, its effects run in order every round. A loop in a block that is not a sync block, whose value nothing uses, still runs when it writes: what a region writes is a root of that region ([4.2](04_execution_model.md#42-evaluation-by-dependency)), so the writes of its body run and nothing is reported, as for an unused call.
 - **Order and depth.** The rounds run strictly one after the other. A loop is not a recursion: no number of rounds takes call depth, `--max-recursion-depth` does not count them, and a loop that does not end runs on.
 - **Numeric permissions.** Permission tags (`#reassociate`, `#contract`, ...) on a function or a block cover the bodies and conditions of the loops written in it (7.2, 7.5); `#strict` covers them too.
 - `loop`, `while`, `do`, `for` and `in` are keywords.
 
-On the graph a loop is one `LOOP` node in the graph it is written in; the condition and the body are a subgraph each, sharing one table of captured values (design principles 3.10; `docs/design/graph-model` 3.5). A string and a map are turned into their array of elements (the code points, the key-value pairs) once, where the loop is; a tensor is already a numeric array, so nothing is converted and the `LOOP` node iterates it directly. The `LOOP` node iterates an array, which is the only form the back ends and the lowering handle.
+On the graph a loop is one `LOOP` node in the graph it is written in; the condition and the body are a subgraph each, sharing one table of captured values (design principles 3.10; `docs/design/graph-model` 3.5). A string and a map are turned into their array of elements (the code points, the key-value pairs) once, where the loop is; a tensor is already a numeric array, so nothing is converted and the `LOOP` node iterates it directly. A range, a stream and a type that declares a `for` operator hand out a stream, which unfolds into the existing `while` form, one pull per round ([7.3.2](07_statements.md#732-the-value-of-a-stream-and-one-pull)). The `LOOP` node iterates an array, which is the only form the back ends and the lowering handle.
+
+### 6.8.7 `each`, `find` and `race`
+
+Each round of a `loop` uses the previous round's result, so its rounds are in order. Many repetitions do not need that order: each round computes on its own, whichever comes first, and a parallel scheduler could split them into chunks and compute them at once. Only the program can say so, so there is an expression symmetric to `loop`, `each`, which is the program's declaration that **the rounds have no order among them**:
+
+```
+each for name in sequence (if condition)? do expression
+```
+
+```cml
+func main() sync {
+    let squares = each for x in [1, -2, 3] if x > 0 do x * x
+    println(squares)
+}
+```
+
+```text
+[1, 9]
+```
+
+| | `loop` | `each` |
+|---|---|---|
+| Between rounds | Tied by the state, in order | No order |
+| Ending early, or selecting | `while`: stop when the condition turns false | `if`: keep only the rounds where the condition holds |
+| Value | The last state | The rounds' values, by index, as an array |
+
+- **Value**: when the body's value has type `T`, the value of `each` is a `T[]`, in index order; with an `if`, only the rounds where the condition holds are kept.
+- **Within one round**, things are ordered as in any block.
+- **Between rounds** no order is set: accesses to one resource may interleave, and each single access is atomic (a line one `println` writes is never cut by another line). Writing `each` accepts the nondeterminism that comes with it; when the body is pure, or the rounds' accesses do not conflict, the result is still determinate. To update shared state across rounds, use the atomic operations that take values only, or an `atomic` block ([4.3.4](04_execution_model.md#434-atomic-blocks)).
+- **Assigning an outer `var` in the body is a compile-time error**: an `each` carries no state, and which of the new versions the rounds made should be kept has no meaning. To share, use a resource such as a `Ref`; for results, use the value of the `each`.
+- **Faults**: as for a parallel `map`, the fault at the lowest index is reported ([4.8](04_execution_model.md#48-order-in-higher-order-operators)); effects of other rounds may already have happened and are not rolled back.
+
+**Stopping early: `find` and `race`.** Both have the head of `each`, and the value of both is a `T?`, `null` when no round hits:
+
+<!-- camel-snippet: fragment: xs, models, ask and q are the surrounding program's values -->
+
+```cml
+let hit  = find for x in xs if x > 9 do x        // the hit at the lowest index
+let fast = race for m in models do ask(m, q)     // the round that succeeds first
+```
+
+- **`find`** gives the hit at the lowest index, together with the faults met before it; when the body is pure the result is determinate. The library's `find`, `any` and `all` are written with it.
+- **`race`** gives the round that succeeds first, and a round that fails does not win; writing it accepts a result that varies with timing. The library's `first_of` is a `race`. The rounds given up: a pure computation is simply dropped; one with effects is cancelled only when it is declared cancellable (`cancellable`), and otherwise runs to its end with its result dropped.
+- **A body that gives `null` means the round does not count.** A condition on the element alone is written in the `if`; a condition on the computed result is checked in the body, which gives `null` when the result does not qualify: `find for x in xs do { let r = f(x); if ok(r) then r else null }`.
+- Like `each`, `find` and `race` declare that the rounds have no order among them; within a round things are ordered as in any block, and assigning an outer `var` in the body is a compile-time error.
+
+On the graph, `each`, `find`, `race` and the comprehension are all `EACH` nodes and differ only in how the rounds join: collect by position, keep by position, first by index, first by completion. The scheduler reads the join to decide when to stop; how the rounds are scheduled is the back end's decision: a sequential back end runs them one index at a time, a bytecode back end lowers them to one loop, and the parallel scheduler splits them into chunks run concurrently. There is no built-in repetition operator, and no operator calls back into the back end.
 
 ## 6.9 Lambdas and function types
 
@@ -614,7 +686,7 @@ func (x: int) { x + 1 }
 func (x: int) => int { let y = x * 2; y + 1 }
 func (x) { x + 1 }                                    // the parameter type comes from where it stands (below)
 func (s: string) sync { println(s) }            // a sync block as the function body
-func (x: int) sync { total = total + x }        // writes a captured variable: the body is a sync block
+func (x: int) { x + total }                     // reads a name outside: the value total had when the lambda was made
 ```
 
 A function type is written `(x: T) => R`, and the parameters must be named: `(x: int) => int`, `(acc: int, x: int) => int`.
@@ -686,7 +758,10 @@ func main() sync {
 [11, 20]
 ```
 
-- A lambda captures variables of the enclosing scope, and a capture is a reference: after an outer `var` is modified the lambda sees the new value, and the outer scope also sees the lambda's writes to it.
+- **A closure captures values**: a lambda that names something outside it holds the value that name had when the lambda was made. A lambda cannot assign a name outside it (`SemanticDiag::ClosureAssignsCapturedName`), and the diagnostic gives three ways out: return the new value as the result, write it as a loop's state, or use a `Ref`.
+  - A `var` a lambda names may not be assigned again from the lambda's making until the lambda's last use, or it is a compile-time error (`SemanticDiag::CapturedVarWrittenAfterTheClosure`) that suggests writing `let x0 = x` first. So "the closure sees the old value" is never a surprise, and nothing is rewritten behind the program's back.
+  - "Last use" is counted by the uses in the function: when the lambda is written right in the argument position of a call whose callee's result type cannot hold a function and which writes no `Ref`, it is that call, and the call's write-back to a `var` argument counts as after the call, so `update(x, func () { x + 1 })` is legal; when the lambda is bound to a name, it is that name's last use; when the lambda's value is put into another value (a struct, an array, a `Ref`, a returned value), or handed to a function whose result can hold a function or which writes a `Ref`, it is the rest of the scope (as Java's effectively final is). A lambda made in a loop body is a new binding each round, and only that round counts.
+- **A function value has no identity**: the value of a function is decided only by what it computes, and there is no "which object is it", so two function values cannot be compared for equality ([6.7.3](#673-comparison)) and have no address; two function bodies that differ only in parameter names may be shared by the compiler, and no program can tell. **The text of a function value is its signature**: `println` of a function value writes its function type (`with` parameters and parameters as the type writes them), the same text the printing of that function type gives, and no implementation detail such as a graph name or a slot. So two functions with the same signature print the same: `inc` and `dbl` above have the same signature, and `println(inc)` and `println(dbl)` write the same line.
 - A library operator with one signature that does not vary with its arguments is a function value like a user function: `xs->map<trim>`, `let t = trim`.
 - A name that stands for a group of overloads (several user functions of one name, or an operator with several signatures such as `abs`) is, where the callee has one signature and its parameter there is a function type, the one whose signature is exactly that type: the call `on_int(abs, -3)` of `func on_int(f: (x: int) => int, v: int)`. Anywhere else it has no single function value, and using it as a value is `SemanticDiag::FunctionNameAsValue`, which lists the signatures; write a lambda that spells out the parameter types. An operator whose signature varies with its arguments (`println`, `len`, `map`, `append`) has no function value either. The same goes for the name of a generic function (`SemanticDiag::GenericFunctionAsValue`).
 - When such a name is handed to a built-in higher-order operator (`xs->map<abs>`, `xs->reduce<max, 0>`, `xs->filter<is_even>`), the operator cannot say which function it expects, so the compiler asks it about each: when exactly one is accepted, that one is meant; when none or several are, the name has no value (`SemanticDiag::FunctionNameAsValue`, which lists the candidates).
@@ -698,9 +773,9 @@ func main() sync {
 
 | Form | Result | Order |
 |---|---|---|
-| `xs->map<f>` | A new array of each element passed through `f` | No order between elements, may run in parallel; results arranged by position |
-| `xs->filter<p>` | The elements for which `p` is true | Same as above |
-| `xs->reduce<f, init>` | The final value of `f(acc, x)` applied in turn, starting from `init` | In element order |
+| `xs->map<f>` | A new array of each element passed through `f`; `f` must be `pure` | No order between elements, may run in parallel; results arranged by position |
+| `xs->filter<p>` | The elements for which `p` is true; `p` must be `pure` | Same as above |
+| `xs->reduce<f, init>` | All elements merged with `f`: the two halves each reduced, then merged; `init` for an empty array | The merge tree is fixed by the number of elements, so the result is determinate; the halves may run in parallel |
 | `xs->foreach<f>` | None; calls `f` for each element | In element order |
 
 ```cml
@@ -721,7 +796,7 @@ item 4
 item 5
 ```
 
-If the element function of `foreach` is to produce side effects, its body must be a sync block (`=> sync { ... }`); for the reason see [4.3.2](04_execution_model.md#432-a-functions-behaviour-is-decided-by-the-function-itself). A function with `var` parameters cannot be handed to these operators.
+These operators are written with `loop`, comprehensions and recursion, and the rules of order and parallelism are in [4.8](04_execution_model.md#48-order-in-higher-order-operators). `foreach` calls `f` in index order, and the effects in `f` run as usual (a function body is a region, [4.3.2](04_execution_model.md#432-a-functions-behaviour-is-decided-by-the-function-itself)); when effects on different resources in `f` must also keep the order written, make its body a sync block (`=> sync { ... }`). A function with `var` parameters cannot be handed to these operators.
 
 ### 6.10.1 Fault isolation `attempt`
 
@@ -764,7 +839,7 @@ DivisionByZero at main.cml:1:40
 
 - `x = e`, `x += e` and so on are expressions; their value is described below. The target is a `var` variable or a `var` parameter itself, or a **path** that starts at one: fields, indices, any combination ([3.7](03_data_model.md#37-let-var-and-references)). `p.x = e`, `xs[0] = e` and `m[i].f = e` all rebind the whole of `p`, `xs`, `m`: `xs[i].f = e` is `xs = set(xs, i, set(xs[i], f, e))`, where `set` is a pure operator that returns the value with one place changed. A path assignment may therefore appear in any expression position; when the root of the target is not a variable (`f().x = e`, `{ x: 1 }.x = e`) the diagnostic is `AssignmentTargetNotVariable`, and an index out of range is the fault `IndexOutOfRange`.
 - The value of a path assignment is the **whole value rebound**: `xs = xs->append<…>` gives the new array, and `xs[0] = 5` gives that `xs` as it is now, not `5`. Only when the target is the variable itself is the value the value assigned.
-- In a `sync` body, writing one element of a `var` array **does not copy** it: the store back asks the same "not shared" criterion as `xs = xs->sort` ([10.5](../../design-principles.en.md#105-library-boundary)), that is `:var/take` hands out a copy only after the variable has been read elsewhere. So after `let a = xs`, writing `xs[0]` copies and `a` stays as it was; when `xs` has not been read, its own storage is written.
+- Writing one element of a `var` array **does not copy** it: the store back asks the same "not shared" criterion as `xs = xs->sort` ([10.5](../../design-principles.en.md#105-library-boundary)), that is `:var/take` hands out a copy only after the variable has been read elsewhere. So after `let a = xs`, writing `xs[0]` copies and `a` stays as it was; when `xs` has not been read, its own storage is written.
 - Types for which compound assignment is available:
 
   | Operator | Types |

@@ -1,0 +1,35 @@
+/**
+ * A counter that a nested loop writes and the enclosing loop reads again on its next round, when
+ * the same nested loop writes an array element at an index made of that counter.
+ *
+ * `r` is written only in the body of the inner loop, and the inner loop writes `count[r - 1]`. The
+ * declaration scan read every name inside the written place as a name the write puts a value in,
+ * so `r` -- which only stands in the index -- was kept as a cell, and a cell written by a nested
+ * loop is not carried by the loop around it. Each round of the outer loop then started from the
+ * value `r` was declared with: the inner loop ran again, rewrote `count[1]` to 2, and the decrement
+ * the outer loop had made was gone. `fannkuch` stopped finishing on exactly this.
+ *
+ * Correct: `r` is 2 only at the first round and 1 after the inner loop, and `count[1]` goes
+ * 2, 1, 0 as the outer loop decrements it once a round.
+ */
+
+func gen(n: int) => int {
+    var count: int[] = 0 .. n
+    var r = n
+    loop tick = 0 while tick < 3 do {
+        `before r={}`->format<r>->println
+        loop q = 0 while r > 1 do {
+            count[r - 1] = r
+            r = r - 1
+            q + 1
+        }
+        count[1] = count[1] - 1
+        `after r={} count={}`->format<r, count>->println
+        tick + 1
+    }
+    return r
+}
+
+func main() sync {
+    println(gen(2))
+}

@@ -1,0 +1,29 @@
+id = "perf.linear.backend_differential"
+order = 364
+tier = "slow"
+tags = ["feat", "linear", "fvm", "nvm", "differential"]
+desc = "The cost bounds (CPU time) of the entries that test/plans/feat/linear/backend_differential.plan.toml keeps as functional checks: the same programs and arguments, moved here so that only a machine nobody else is using judges how long they take."
+
+# Moved from the functional plan unchanged; the functional plan keeps the same entry without its budget.
+
+[[tests]]
+name = "backend_differential.tree"
+desc = "Every program the plan tree declares over the cases under test/cases/ is run on std::nvm and on std::fvm and the two answers are compared: the tool's selection is reported with its exclusion counts, each program gets a verdict line (`agree`, `agree-empty`, `differ`, `no-answer`, `refused`, `unstable`), a disagreement is measured twice so a program that cannot agree with itself is reported as `unstable` rather than as a back-end difference, and the run closes with the `[DIFFERENTIAL]` line of counts. The two controls are part of the entry: a program must agree with itself when both sides are `std::nvm`, and one real case beside a scratch copy of it with one character of a line it printed changed -- same back end, same pipeline -- must be seen as a difference; a harness that cannot fail that way would report agreement for everything."
+kind = "behavior"
+tool = "node"
+case = "../../../tools/backend-differential.mjs"
+args = ["${case}", "--camel", "${camel}", "--self-test", "--report", "test/results/backend-differential/report.json"]
+expect_exit = 0
+expect_stdout_contains = ["[differential] ", "[self-test] self-agreement (std::nvm against std::nvm)", "seen=yes", "[DIFFERENTIAL] ", "[report] test/results/backend-differential/report-"]
+# No `pending` class: the run finishes the lifetimes its count released before the counters are read,
+# so a `finalized=` that moves between the back ends is a `differ` like any other moved field. The
+# summary line and the verdict lines must not name that class again.
+expect_stdout_not_contains = ["seen=no", "[self-test] a program disagreed with itself", "[self-test] planted difference: no line", " pending=", "[pending]"]
+# The differential is multi-threaded work: every program the tree declares is run on each side, and
+# the eight jobs it runs them on sum to much more CPU time than the wall clock. One run over this
+# tree: 3,558 programs, 1,901 s of CPU against 252 s of wall. So the timeout is the liveness bound
+# (a program that stops working crosses it) and the budget is the work's own -- `test/tools/run-tests.mjs`
+# says a test whose CPU exceeds its wall clock states its cost as a `cpu_budget_ms`. 2,400 s leaves
+# about a quarter of room over that reading; work growing past it is the finding.
+timeout_ms = 1800000
+cpu_budget_ms = 2400000

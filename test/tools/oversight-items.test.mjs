@@ -141,6 +141,18 @@ const rule = (id) => RULES.find((r) => r.id === id)
     check('branch-orphan is silent with none', rule('branch-orphan').check({ items: { rows: [], orphans: [] } }) === null)
 }
 {
+    const row = (branch, ahead, code = true) => ({ branch, ahead, code })
+    const at = (deliveries) => rule('branch-noisy').check({ m: { branches: { deliveries } }, limits: DEFAULT_LIMITS })
+    const found = at([row('lane/a', 7), row('lane/b', 8), row('lane/c', 12)])
+    check('branch-noisy names the branches at or above the limit with their counts and says to tidy before handing back',
+        found && found.text.includes('lane/b（8 笔）') && found.text.includes('lane/c（12 笔）') && !found.text.includes('lane/a') && found.text.includes('交回前整理（铁律 31）'), found && found.text)
+    check('branch-noisy is silent just under the limit', at([row('lane/a', 7)]) === null)
+    check('branch-noisy is silent for a branch that touches no code, however many commits', at([row('lane/docs', 20, false)]) === null)
+    check('branch-noisy judges dm/ branches too', (at([row('dm/x', 9)]) || {}).text?.includes('dm/x（9 笔）'))
+    check('branch-noisy is silent when the branches cannot be read', rule('branch-noisy').check({ m: { branches: { unreadable: 'x' } }, limits: DEFAULT_LIMITS }) === null)
+    check('branch-noisy has a quiet level and a hold', rule('branch-noisy').level === 'quiet' && rule('branch-noisy').hold === 0)
+}
+{
     // `design` has nobody on it and is in design; `work` has two people.
     const slots = { dev: { running: 2, total: 2 } }
     const lanes = { slots, lanes: [] }
@@ -155,6 +167,56 @@ const rule = (id) => RULES.find((r) => r.id === id)
     const owned = items.branchNames({ id: 'prl', branches: [] }, refs)
     check('an item owns its own name and its numbered branches, not another item whose name starts with it',
         JSON.stringify(owned) === JSON.stringify(['lane/prl', 'lane/prl-2']), JSON.stringify(owned))
+}
+
+// The plugin loads measure.js as a single copy under its hot directory, where it cannot import its
+// neighbours. Copied alone into an empty directory and run from there (with its own home, so the hot
+// directory is a throw-away), it still reads the arrival class of each delivery branch.
+{
+    const sandbox = fs.mkdtempSync(path.join(os.tmpdir(), 'oversight-hot-'))
+    const repo = path.join(sandbox, 'repo')
+    fs.mkdirSync(repo)
+    const g = (args) => {
+        const env = { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' }
+        const run = spawnSync('git', ['-C', repo, ...args], { encoding: 'utf8', env })
+        if (run.status !== 0) throw new Error(`git ${args.join(' ')}: ${run.stderr}`)
+        return run.stdout.trim()
+    }
+    g(['init', '--quiet', '--initial-branch=integration'])
+    for (const file of ['scripts/lib/reading-scope.mjs', 'scripts/common.js']) {
+        fs.mkdirSync(path.dirname(path.join(repo, file)), { recursive: true })
+        fs.copyFileSync(path.resolve(here, '../..', file), path.join(repo, file))
+    }
+    fs.writeFileSync(path.join(repo, 'scripts', 'generated-files.json'), '{"generated":[]}\n')
+    g(['add', '-A'])
+    g(['commit', '--quiet', '-m', 'tip'])
+    g(['update-ref', 'refs/remotes/origin/integration', 'HEAD'])
+    g(['update-ref', 'refs/remotes/origin/develop', 'HEAD'])
+    for (const [name, file] of [['lane/code', 'src/a.cpp'], ['lane/docs', 'internal/reports/a.md']]) {
+        g(['checkout', '--quiet', '-b', name, 'integration'])
+        fs.mkdirSync(path.dirname(path.join(repo, file)), { recursive: true })
+        fs.writeFileSync(path.join(repo, file), 'x\n')
+        g(['add', '-A'])
+        g(['commit', '--quiet', '-m', name])
+    }
+    const alone = path.join(sandbox, 'alone')
+    fs.mkdirSync(alone)
+    fs.copyFileSync(path.join(plugin, 'measure.js'), path.join(alone, 'measure.mjs'))
+    fs.writeFileSync(
+        path.join(alone, 'run.mjs'),
+        `import { pathToFileURL } from 'node:url'\nconst { measure } = await import(pathToFileURL(${JSON.stringify(path.join(alone, 'measure.mjs'))}).href)\n` +
+            `const r = await measure({ repo: ${JSON.stringify(repo)}, fetch: false })\nconsole.log(JSON.stringify({ d: r.branches.deliveries, e: r.branches.deliveriesError }))\n`,
+    )
+    const home = path.join(sandbox, 'home')
+    fs.mkdirSync(home)
+    const out = spawnSync(process.execPath, [path.join(alone, 'run.mjs')], { encoding: 'utf8', env: { ...process.env, HOME: home, USERPROFILE: home } })
+    let got = null
+    try {
+        got = JSON.parse(out.stdout.trim().split('\n').pop())
+    } catch {}
+    const byName = Object.fromEntries(((got && got.d) || []).map((one) => [one.branch, one.code]))
+    check('measure.js copied alone still reads each delivery branch\'s class through the pushed reading-scope', got && got.e === null && byName['lane/code'] === true && byName['lane/docs'] === false, `${out.stdout}${out.stderr}`)
+    fs.rmSync(sandbox, { recursive: true, force: true })
 }
 
 fs.rmSync(root, { recursive: true, force: true })

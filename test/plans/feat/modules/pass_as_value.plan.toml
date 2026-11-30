@@ -49,6 +49,23 @@ expect_exit = 0
 expect_stdout_exact = "subject\n\n\n:op/add_l\n:op/mul_l\n:op/add_l\n"
 
 [[tests]]
+name = "value.reads_the_pass_graph_from_the_command_line_fvm"
+desc = "The command-line route on `std::fvm`: the same program, the same word, and the same reduced reading as the `nvm` route -- the back end a word runs on does not change the graph the pipeline hands the program."
+case = "../../../cases/modules/pass_as_value/cse_call_cli.cml"
+args = ["${case}", "std::cxx::cse", "std::fvm"]
+expect_exit = 0
+expect_stdout_exact = "subject\n\n\n:op/add_l\n:op/mul_l\n:op/add_l\n"
+
+[[tests]]
+name = "value.reads_the_pass_graph_from_the_command_line_jit"
+tier = "slow"
+desc = "The command-line route on `std::jit`: byte for byte the `nvm` route's 40 bytes, so the three back ends and the two routes to the pass agree."
+case = "../../../cases/modules/pass_as_value/cse_call_cli.cml"
+args = ["${case}", "std::cxx::cse", "std::jit"]
+expect_exit = 0
+expect_stdout_exact = "subject\n\n\n:op/add_l\n:op/mul_l\n:op/add_l\n"
+
+[[tests]]
 name = "value.program_call_nvm"
 desc = "The program applies the pass itself (`let f = std::cxx::cse`, `f(subject)`) on `std::nvm` and reads the graph the call hands back: the same reading the command line prints."
 case = "../../../cases/modules/pass_as_value/cse_call.cml"
@@ -81,3 +98,59 @@ args = ["${case}", "std::nvm"]
 expect_exit = 0
 expect_stdout_exact = "10000\nsubject\n\n\n:op/add_l\n:op/mul_l\n:op/add_l\n"
 expect_output_not_contains = ["Invariant Violation", "internal error", "that type has no aggregate layout"]
+
+# Writing a module's pass name loads that module (docs/cli.cn.md, "写出遍的名字就会加载模块"): the
+# program imports `std` and nothing else, and the word alone brings `tensor` in. The check and the
+# dispatch read one resolution (`resolvePassWithModule`), so the rule holds wherever a word is
+# written -- here as the prefix of a `--timeit` run, whose prefix goes through the same loop.
+# `tensor::echo` is a translation pass that prints the parameters it was given and hands the program
+# on, so its effect is the line below and the timed back end still runs the program after it.
+[[tests]]
+name = "value.module_pass_named_in_a_timeit_prefix"
+desc = "A module's pass named on the command line, in the prefix of a `--timeit` run, resolves without the program importing that module: `tensor::echo` prints its parameters and the timed `std::fvm` still runs."
+case = "../../../cases/modules/pass_as_value/take_cse.cml"
+args = ["${case}", "tensor::echo", "std::fvm", "--timeit", "std::fvm/1"]
+expect_exit = 0
+expect_stdout_contains = ["timeit target=std::fvm iterations=1", "echo: n=1 ratio=0.5 label=echo flag=false"]
+expect_output_not_contains = ["not found", "ImportNameNotExported"]
+
+# The other side of the same rule: a word that names no pass anywhere -- its module does not exist,
+# or the module does not export the name -- stays the unknown pass it was. "Writing the name loads
+# the module" says how a known name is found, not that any name becomes one.
+[[tests]]
+name = "value.module_pass_that_does_not_resolve_is_unknown"
+kind = "negative"
+desc = "`no_such_module::no_such_pass` names no pass of any module, so it is refused as an unknown pass and the message still lists the passes that do exist."
+case = "../../../cases/modules/pass_as_value/take_cse.cml"
+args = ["${case}", "no_such_module::no_such_pass"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::UnrecognizedGraphPass"
+expect_output_contains = ["Pass <no_such_module::no_such_pass> not found"]
+
+# The core's own passes are values too (`std::opt`, step 3 of "a pass is a function"): a pass whose
+# name a call has an executor for, and whose name the module answers under, is an entity of the
+# module like any other -- reached by its module and name, or by name after an import. Calling the
+# value applies that pass through the same kernel the command line's word reaches
+# (`applyRegisteredPass`, std_pass_call.cpp), so the two routes hand back the same graph: the reading
+# below is what the command line's `std::opt` run leaves (`cse_call_cli.cml` reads a
+# `std::cxx::cse` run the same way).
+[[tests]]
+name = "value.core_pass_by_module_and_name"
+desc = "`std::opt` is taken as a value and called: the pass is applied to the function value it is given and the rewritten graph is read by the program itself."
+case = "../../../cases/modules/pass_as_value/take_opt_two_segments.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "subject\n\n\n:op/add_l\n:op/mul_l\n\n:op/mul_l\n"
+expect_output_not_contains = ["not exported", "is declared as imported", "PassInternalError"]
+
+# The same pass, the other route: an import brings the name by name and the bare name is the value
+# the module exports. Both routes answer one resolution -- the reason the two readings are the same
+# text.
+[[tests]]
+name = "value.core_pass_by_named_import"
+desc = "`import { opt } from std` brings the pass by name: the bare `opt` is the value the module exports, and calling it applies the same pass the two-segment name applies."
+case = "../../../cases/modules/pass_as_value/take_opt_by_named_import.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "subject\n\n\n:op/add_l\n:op/mul_l\n\n:op/mul_l\n"
+expect_output_not_contains = ["not exported", "is declared as imported", "PassInternalError"]

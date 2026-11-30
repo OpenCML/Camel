@@ -16,6 +16,7 @@ tags = ["opt", "camel-pass"]
 [[tests]]
 name = "camel_optimize.program_form"
 desc = "`opt::optimize` hands back the rewritten function: the three operations become one, and the reading is the same as the stages written out below."
+kind = "behavior"
 case = "../../../cases/opt/camel_optimize/optimize.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 0
@@ -24,6 +25,7 @@ expect_stdout_exact = "subject\n\n\n:op/mul_l\n"
 [[tests]]
 name = "camel_optimize.same_stages"
 desc = "The stages `opt::optimize` is: inline, fold, cse, algebra, dce, written where the program calls them. The reading is the one above, byte for byte."
+kind = "behavior"
 case = "../../../cases/opt/camel_optimize/stages.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 0
@@ -32,6 +34,7 @@ expect_stdout_exact = "subject\n\n\n:op/mul_l\n"
 [[tests]]
 name = "camel_optimize.pass_word"
 desc = "`camel prog.cml opt::optimize` is a pass word: it is accepted, it runs, and the pipeline hands on the program it ran over -- the entry function's graph is what the reading shows, and the function the pass was applied to is not `subject`."
+kind = "behavior"
 case = "../../../cases/opt/camel_optimize/word.cml"
 args = ["${case}", "opt::optimize", "std::nvm"]
 expect_exit = 0

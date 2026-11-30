@@ -236,9 +236,9 @@ async function branchState(git, name, refs, targets, now) {
     }
 }
 
-/// A branch belongs to an item by name when its name after `lane/` or `dm/` is the item id, or the id
-/// and a number (`lane/<id>-2` for the item's second branch): the item `prl` owns `lane/prl` and
-/// `lane/prl-2`, never `lane/prl-handoff`, which is another item's name.
+/// A branch belongs to an item by name when its name after the prefix is the item id, or the id and a
+/// number (an item's second branch is its id with a numeric suffix): a suffixed name belongs to the item
+/// only when nothing but digits follows the suffix, so a longer name is another item's.
 function ownsBranch(id, rest) {
     if (rest === id) return true
     if (!rest.startsWith(`${id}-`)) return false

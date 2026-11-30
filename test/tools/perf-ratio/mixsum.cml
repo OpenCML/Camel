@@ -1,0 +1,11 @@
+func mix(x: int) => int {
+    return (x * 1103515245 + 12345) % 2147483648
+}
+
+func range_sum(lo: int, hi: int) => int {
+    return if hi - lo <= 1 then mix(mix(lo)) % 1000 else range_sum(lo, (lo + hi) / 2) + range_sum((lo + hi) / 2, hi)
+}
+
+func main() sync {
+    println('mixsum {}'->format<range_sum(0, 1000000)>)
+}

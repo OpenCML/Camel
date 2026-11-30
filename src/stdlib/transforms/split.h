@@ -116,6 +116,11 @@ struct Residual {
     /// loop's cut uses the flag, and it says where the copy goes -- not what the closure holds: a
     /// member is one value either way, and the closure's order is invariants, then these, then the tape.
     bool afterLoop = false;
+    /// True when this residual is the **sum** a branch's cut carries: `node` is the branch's Join and
+    /// `type` is the enum the cut made for it (one variant per arm, the variant carrying the values
+    /// that arm's tangent side reads), which the forward half builds in the arm that ran and the
+    /// backward half matches to pick that arm and read the values.
+    bool branch = false;
     static constexpr size_t kNotAParameter = static_cast<size_t>(-1);
 };
 

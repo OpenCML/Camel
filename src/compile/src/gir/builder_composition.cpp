@@ -320,6 +320,7 @@ Builder::visitPipeLink(const GCT::node_ptr_t &call, const GCT::node_ptr_t &repla
         PipeState scratch;
         scratch.call                     = call;
         scratch.receiver                 = receiver;
+        scratch.place                    = detect.place;
         scratch.mode                     = PipeMode::Scratch;
         scratch.previous                 = pipe_;
         unusedStatement_                 = nullptr;
@@ -366,6 +367,7 @@ Builder::visitPipeLink(const GCT::node_ptr_t &call, const GCT::node_ptr_t &repla
     PipeState real;
     real.call     = call;
     real.receiver = receiver;
+    real.place    = detect.place;
     real.mode     = PipeMode::Direct;
     real.previous = pipe_;
     pipe_         = &real;

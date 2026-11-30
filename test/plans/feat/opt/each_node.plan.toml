@@ -22,9 +22,10 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 
 [[tests]]
 name = "node_body_and_documents"
-desc = "The EACH node commits, survives into the published graph, and the three documents name it: the JSON forms by its kind and by its two regions' kinds (the condition of the repetition with an `if`, the body of both), the DOT form by its type. The DOT label carries the payload's join word and, when the rounds are declared unordered, a `!`; a `first` EACH whose rounds are unordered survives a second commit's encode and read back with both bits."
+desc = "The EACH node commits, survives into the published graph, and the three documents name it: the JSON forms by its kind and by its two regions' kinds (the condition of the repetition with an `if`, the body of both), the DOT form by its type. The DOT label carries the payload's join word and, when the rounds are declared unordered, a `!`; a `first` EACH whose rounds are unordered survives a second commit's encode and read back with both bits. The same run also holds the refusal of a write to the shared console inside the body: a write to the shared console inside the body is refused by the order reading: the rounds of an EACH have no order against each other, so no edge could make one round wait for another. The refusal carries the position of the write."
 args = ["${case}", "test::each_node", "std::nop"]
-expect_stdout_contains = ["EACH_COMMIT accepted", "EACH_JGIR", "EACH_CANONICAL", "EACH_DOT", "each_body", "each_cond", "EACH[collect]", "EACH[keep]", "EACH_FIELDS", "\"join\": \"keep\"", "\"unordered\": false", "EACH_ROUNDTRIP join=2 unordered=1 space=0 ok=yes"]
+expect_stdout_contains = ["EACH_COMMIT accepted", "EACH_JGIR", "EACH_CANONICAL", "EACH_DOT", "each_body", "each_cond", "EACH[collect]", "EACH[keep]", "EACH_FIELDS", "\"join\": \"keep\"", "\"unordered\": false", "EACH_ROUNDTRIP join=2 unordered=1 space=0 ok=yes", "the rounds of an EACH have no order against each other", "EACH_REFUSED", "position=1", "EACH_RESULT documents=ok refused=yes position=yes"]
+expect_output_not_contains = ["EACH_ACCEPTED", "documents=missing"]
 
 [[tests]]
 name = "both_joins_run_on_nvm"
@@ -33,12 +34,7 @@ args = ["${case}", "test::each_node", "std::nvm"]
 expect_stdout_contains = ["EACH_PLAN 0 join=1 cond=0 iterates=1", "EACH_PLAN 1 join=2 cond=1 iterates=1", "body=[3,6)", "body=[12,15)", "[2, 4, 6, 8]", "[6, 8]", "prl_scheduler a=25 b=36 sum=61"]
 expect_output_not_contains = ["EACH_COMMIT refused"]
 
-[[tests]]
-name = "body_write_is_refused_with_position"
-desc = "A write to the shared console inside the body is refused by the order reading: the rounds of an EACH have no order against each other, so no edge could make one round wait for another. The refusal carries the position of the write."
-args = ["${case}", "test::each_node", "std::nop"]
-expect_stdout_contains = ["the rounds of an EACH have no order against each other", "EACH_REFUSED", "position=1", "EACH_RESULT documents=ok refused=yes position=yes"]
-expect_output_not_contains = ["EACH_ACCEPTED", "documents=missing"]
+
 [[tests]]
 name = "callee_write_is_refused"
 desc = "A round that calls a function whose body writes is refused too: the call node's own access list is empty -- the callee publishes its accesses on its own graph -- so the commit reads the callee's footprint, and both entries of the judgment answer the same."

@@ -155,7 +155,7 @@ args = ["--lowering", "ssa", "${case}", "std::nvm"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::LoweringNotImplemented"
 expect_diagnostic_file = "fannkuch_v1_original.cml"
-expect_diagnostic_line = 48
+expect_diagnostic_line = 40
 expect_diagnostic_column = 9
 expect_output_contains = ["--lowering ssa does not handle a branch arm yet: the `var` perm1"]
 

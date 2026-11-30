@@ -1457,6 +1457,15 @@ class Engine {
 
     GCGraph *gradient(GCGraph *function, bool withValue, bool hasAux);
 
+    /// The gradient of a function that declares its own derivative (`#vjp(rule)`): the derived
+    /// graph calls the rule instead of differentiating the body (see the definition).
+    GCGraph *gradientFromRule(
+        GCGraph *function, ::Function *rule, const GradientSignature &signature, bool withValue,
+        bool hasAux);
+    /// Reserves, defines and encodes a derived graph: what both ways of deriving a function -- its
+    /// body and its rule -- end with.
+    GCGraph *publishGradient(GCGraph *function, std::unique_ptr<rt::GraphTransaction> transaction);
+
     /// The origin of the call being differentiated, recorded so that the pullback reserved for it
     /// can name a position: a pullback's nodes are made here rather than parsed, so none of them
     /// carries an origin of its own, and the call is the one place a refusal inside the graph can
@@ -3216,7 +3225,21 @@ void ForwardRewrite::rewriteBranch(gc_node_ref_t join) {
     const std::vector<gc_node_ref_t> armValues = copyOf(draft().withInputsOf(join));
     std::vector<gc_node_ref_t> shared;
     for (size_t i = 0; i < regions.size(); ++i) {
-        for (gc_node_ref_t input : externalInputsOf(transaction_, regions[i])) {
+        std::vector<gc_node_ref_t> externals = externalInputsOf(transaction_, regions[i]);
+        // An arm that hands a value from outside itself out whole -- `if c then w else ...` with
+        // `w` a parameter or another value the body already computed -- reads that value and passes
+        // it on, and the value is held by none of the arm's own nodes, so `externalInputsOf` does
+        // not name it. The arm's own result does: a value the arm hands out is one of the values
+        // this pullback returns a tangent for, and without it that arm's tangent is a zero the
+        // caller never asked for (design principles 9.9: the derivative of handing a value out is
+        // the identity, not nothing).
+        const gc_node_ref_t armValue = i < armValues.size() ? armValues[i] : kInvalidNodeRef;
+        if (armValue != kInvalidNodeRef && draft().alive(armValue) &&
+            std::find(externals.begin(), externals.end(), armValue) == externals.end() &&
+            !regionMember(transaction_, draft().nodeRegion(armValue), regions[i])) {
+            externals.push_back(armValue);
+        }
+        for (gc_node_ref_t input : externals) {
             if (std::find(shared.begin(), shared.end(), input) == shared.end()) {
                 shared.push_back(input);
             }
@@ -5276,6 +5299,17 @@ GCGraph *Engine::gradient(GCGraph *function, bool withValue, bool hasAux) {
         fail("autodiff: internal error: a function without a gradient reached the run time.");
     }
 
+    // A function that declares its own derivative (`#vjp(rule)`) has one derivative wherever it is
+    // differentiated: the rule is the function's local rule -- "hand the reverse pass to this
+    // function" (design principles 9.9) -- and the top-level transform is the position with no
+    // call above it. Taking the rule here, before the body is read at all, is what makes `grad(f)`
+    // and a call of `f` answer the same number. Differentiating the body instead is what this used
+    // to do, and a body derivative is a different number whenever the rule is a different one:
+    // a wrong derivative, not a refusal, in the one position that has no caller to notice it.
+    if (::Function *rule = ruleOf(group_.program(), function)) {
+        return gradientFromRule(function, rule, *signature, withValue, hasAux);
+    }
+
     const GraphScope scope{.role = GraphRole::Differentiated};
     auto transaction = rt::GraphTransaction::decode(inlining_.work(), function);
     auto &draft      = transaction->edit();
@@ -5372,7 +5406,81 @@ GCGraph *Engine::gradient(GCGraph *function, bool withValue, bool hasAux) {
     setResult(*transaction, result);
     pruneUnreachable(*transaction);
     draft.setFuncType(signature->functionType);
+    return publishGradient(function, std::move(transaction));
+}
 
+GCGraph *Engine::gradientFromRule(
+    GCGraph *function, ::Function *rule, const GradientSignature &signature, bool withValue,
+    bool hasAux) {
+    // The rule is called the way the backward pass calls it at a call site of this function
+    // (`Backward::visitRuleSite`): the function's arguments in order -- the `with` parameters and
+    // then the ordinary ones -- followed by the differential of the value. The seed is `1`, the
+    // differential of the value a program returns, as at the top of any `grad`.
+    const uint64_t origin = callOrigin_;
+    if (hasAux) {
+        failAt(
+            origin,
+            "a '#vjp' rule is not used by the has_aux form of grad/with_grad: the rule gives the "
+            "gradient, and the auxiliary value this form also returns comes from the function's "
+            "own result, so the two halves are joined here only for the forms without aux (design "
+            "principles 9.9: the rule is the derivative wherever the function is differentiated)");
+    }
+    if (!function->closureNodes().empty()) {
+        failAt(
+            origin,
+            "a '#vjp' rule is not used by the top-level grad of a function value that carries "
+            "captured values: the rule is called with the arguments alone, and calling such a "
+            "function for `with_grad` needs its closure (design principles 9.9)");
+    }
+    auto transaction      = rt::GraphTransaction::decode(inlining_.work(), function);
+    auto &draft           = transaction->edit();
+    FunctionType *type    = function->funcType();
+    Type *const valueType = type->exitType();
+    const auto withPorts  = draft.withPorts();
+    const auto normPorts  = draft.normPorts();
+    std::vector<gc_node_ref_t> args(withPorts.begin(), withPorts.end());
+    args.insert(args.end(), normPorts.begin(), normPorts.end());
+    FunctionType *const ruleType = rule->graph()->funcType();
+    const gc_node_ref_t ruleNode =
+        draft.materializeStaticValue(toSlot<::Function *>(rule), ruleType);
+    const slot_t one = valueType->code() == TypeCode::Float32
+                           ? toSlot<camel::core::rtdata::Float32>(1.0f)
+                           : toSlot<camel::core::rtdata::Float64>(1.0);
+    args.push_back(draft.materializeStaticValue(one, valueType));
+    gc_node_ref_t result = addCall(*transaction, ruleType->exitType(), ruleNode, args);
+    if (withValue) {
+        // `with_grad` also hands back the value the gradient belongs to: the function runs once,
+        // here, and the result is the pair `(value, gradient)`. The value is the very result of
+        // running the function, so its effects happen once, as they do when `with_grad` builds the
+        // gradient from the body. A function value that carries no captured values is called with
+        // the arguments the gradient function received: its `with` arguments are the call's `with`
+        // arguments (after the callee, as a call writes them) and its ordinary ones are the call's.
+        ::Function *const primal = ::Function::create(
+            group_.program(),
+            function->id(),
+            TupleType::create(std::vector<Type *>{}),
+            mm::autoSpace());
+        const gc_node_ref_t primalNode =
+            draft.materializeStaticValue(toSlot<::Function *>(primal), type);
+        std::vector<gc_node_ref_t> callWith{primalNode};
+        callWith.insert(callWith.end(), withPorts.begin(), withPorts.end());
+        const gc_node_ref_t value = draft.addCallNode(valueType);
+        draft.setWithInputs(value, callWith);
+        draft.setNormInputs(value, normPorts);
+        const std::array<gc_node_ref_t, 2> valueAndGradient{value, result};
+        result = addAggregate(*transaction, signature.functionType->exitType(), valueAndGradient);
+    }
+    setResult(*transaction, result);
+    // The body is not differentiated: nothing below the ports reads it any more, so it is dropped
+    // here. What remains is the call of the rule (and, of `with_grad`, the call that gives the
+    // value) with the same parameters the function has.
+    pruneUnreachable(*transaction);
+    draft.setFuncType(signature.functionType);
+    return publishGradient(function, std::move(transaction));
+}
+
+GCGraph *
+Engine::publishGradient(GCGraph *function, std::unique_ptr<rt::GraphTransaction> transaction) {
     const std::string suffix = uniqueSuffix();
     const rt::GraphId key    = group_.reserve(
         "autodiff.grad/" + function->mangledName() + suffix,

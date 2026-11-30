@@ -197,6 +197,29 @@ size_t inlinedNodeCount(const GCGraph *graph) {
     return count;
 }
 
+/// The same count for the callee as this session now has it: a graph the session already edited
+/// is copied from its draft, and an inlining earlier in the round may have grown it well past the
+/// graph the program still holds. Counting the program's graph would charge the nodes the callee
+/// had before the round for the nodes it has now, and a chain of calls inlined into one another in
+/// one round would copy each link at the size of the one before it.
+size_t inlinedNodeCount(
+    const camel::runtime::RuntimeGraphDraftSession &session, const GCGraph *graph) {
+    const auto *transaction = session.tryDraft(graph);
+    if (transaction == nullptr) {
+        return inlinedNodeCount(graph);
+    }
+    const auto &draft = transaction->graph();
+    size_t count      = 0;
+    for (gc_node_ref_t id = 0; id < draft.nodeSlotCount(); ++id) {
+        const auto *header = draft.header(id);
+        count += header && draft.alive(id) && header->kind != GCNodeKind::Data &&
+                         header->kind != GCNodeKind::Port
+                     ? 1
+                     : 0;
+    }
+    return count;
+}
+
 /// True when running `graph` has a node that is not freely schedulable
 /// (camel/facts/arrangeable.h): an effect, an operator that may fault, a conversion that can
 /// fail, a call of a function value (callee unknown here), or a graph it reaches that has one. A
@@ -1016,8 +1039,14 @@ const camel::runtime::Program *applyRuntimeOptimizeRewrite(
                     if (!draft.alive(funcNodeId)) {
                         continue;
                     }
-                    if (growthSpent >= growthBudget) {
-                        break; // out of growth budget: a specialization is a copy of the callee
+                    // A specialization is a copy of the callee, so its cost is known before it is
+                    // made: the call is refused when the copy would not fit what is left, and the
+                    // budget is never passed and then noticed. The cost is charged as it was
+                    // checked, so growthSpent never exceeds growthBudget.
+                    const GCGraph *const specializable = draft.calleeGraphOf(funcNodeId);
+                    const size_t specializeCost = specializable ? specializable->nodeCount() : 0;
+                    if (growthSpent + specializeCost > growthBudget) {
+                        continue;
                     }
                     if (camel::runtime::specializeDirectFuncInDraft(
                             session,
@@ -1030,10 +1059,8 @@ const camel::runtime::Program *applyRuntimeOptimizeRewrite(
                         }
                         roundChanged   = true;
                         graphRewritten = true;
-                        // The callee after the rewrite is the copy (counted in full even when
-                        // an existing copy was reused).
-                        const auto *copy = draft.calleeGraphOf(funcNodeId);
-                        growthSpent += copy ? copy->nodeCount() : 0;
+                        // The copy is counted in full even when an existing one was reused.
+                        growthSpent += specializeCost;
                     }
                 }
             }
@@ -1104,7 +1131,7 @@ const camel::runtime::Program *applyRuntimeOptimizeRewrite(
                 // Growth: the copy must fit the pass's budget and the owner's size cap. Both are
                 // checked last (below), so that a call they stop is known to be one the engine
                 // would otherwise have inlined.
-                const size_t copied = inlinedNodeCount(calleeGraph);
+                const size_t copied = inlinedNodeCount(session, calleeGraph);
                 // How small the callee is: its own computation, not what a splice has added to
                 // its body (see inlinedComputeNodeCount). Reported with a call the engine leaves.
                 const size_t computed = inlinedComputeNodeCount(calleeGraph, source);
@@ -1199,7 +1226,23 @@ const camel::runtime::Program *applyRuntimeOptimizeRewrite(
                 if (!draft.alive(funcNodeId)) {
                     continue;
                 }
-                const size_t copied = inlinedNodeCount(draft.calleeGraphOf(funcNodeId));
+                const GCGraph *const callee = draft.calleeGraphOf(funcNodeId);
+                const size_t copied         = inlinedNodeCount(session, callee);
+                // The candidates were chosen against the budget as it stood when they were
+                // collected, so each one that is applied narrows what the rest may spend: charge
+                // before the copy again, or the candidates of one scan together pass the budget.
+                if (growthSpent + copied > growthBudget) {
+                    declined.push_back(
+                        {nextGraph,
+                         callee,
+                         InlineDecline::GrowthBudget,
+                         copied,
+                         inlinedComputeNodeCount(callee, source),
+                         draft.nodeCount(),
+                         callBook.calls(callee),
+                         leftCallOrigin(context.get(), draft, funcNodeId, callee)});
+                    continue;
+                }
                 if (!camel::passes::opt::inlineCallInOrder(session, transaction, funcNodeId)) {
                     continue;
                 }

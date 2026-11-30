@@ -170,6 +170,79 @@ assert(out.includes('control_flow_grad a=6.0 b=0.5 c=80.0 d=12.0 e=0.0 w=-10.0')
 timeout_ms = 10000
 
 [[tests]]
+name = "branch_arm.hands_the_parameter.runtime.nvm"
+desc = "A branch arm that hands a value from outside the arm out whole -- a parameter, in the main case and in three same-shape variants (scalar parameter, both arms a parameter, the else arm) -- carries that value's gradient: the derivative of handing a value out is the identity (9.9), not the zero the arm's pullback used to answer when none of the arm's own nodes read the value. (grad built at run time)"
+kind = "behavior"
+case = "../../../cases/modules/autodiff/branch_arm_hands_the_parameter_out.cml"
+args = ["${case}", "${run_nvm}"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+({ input, assert }) => {
+const out = input.normalized.stdout
+// 2w in each shape: [2.0, 4.0] for w = [1, 2], 4.0 for k = 2.0, [2.0, 4.0] for a = [1, 2],
+// [-2.0, 4.0] for w = [-1, 2].
+assert(out.includes('branch_arm main=[2.0, 4.0] scalar=4.0 both=[2.0, 4.0] else_arm=[-2.0, 4.0]'), `unexpected output: ${out}`)
+}
+"""
+timeout_ms = 10000
+
+[[tests]]
+name = "branch_arm.hands_the_parameter.macro.nvm"
+desc = "A branch arm that hands a value from outside the arm out whole -- a parameter, in the main case and in three same-shape variants (scalar parameter, both arms a parameter, the else arm) -- carries that value's gradient: the derivative of handing a value out is the identity (9.9), not the zero the arm's pullback used to answer when none of the arm's own nodes read the value. (grad built by std::macro)"
+kind = "behavior"
+case = "../../../cases/modules/autodiff/branch_arm_hands_the_parameter_out.cml"
+args = ["${case}", "std::macro", "${run_nvm}"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+({ input, assert }) => {
+const out = input.normalized.stdout
+assert(out.includes('branch_arm main=[2.0, 4.0] scalar=4.0 both=[2.0, 4.0] else_arm=[-2.0, 4.0]'), `unexpected output: ${out}`)
+}
+"""
+timeout_ms = 10000
+
+[[tests]]
+name = "top_level_uses_the_rule.runtime.nvm"
+desc = "A function carrying `#vjp(rule)` is differentiated by its rule wherever it is differentiated: the top-level `grad(f)` answers the same number as the call site `grad(use)` (9.9: the rule is the function's own derivative, and the top-level transform reads the function itself). The body would answer 2x = 4.0 at x = 2 and the rule 3 * dy = 3.0. (grad built at run time)"
+kind = "behavior"
+case = "../../../cases/modules/autodiff/top_level_uses_the_rule.cml"
+args = ["${case}", "${run_nvm}"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+({ input, assert }) => {
+const out = input.normalized.stdout
+// The rule `3 * dy`, at the position with no call above it: the same 3.0 the call site answers.
+assert(out.includes('top_level_rule top=3.0'), `the top-level grad must use the rule (3.0), not the body (4.0): ${out}`)
+assert(out.includes('top_level_rule call=3.0'), `the call site must keep answering the rule (3.0): ${out}`)
+// with_grad joins the value: the body's 4.0, the rule's 3.0, in one run.
+assert(out.includes('top_level_rule with_grad value=4.0 grad=3.0'), `the top-level with_grad must answer the value (4.0) and the rule (3.0): ${out}`)
+}
+"""
+timeout_ms = 10000
+
+[[tests]]
+name = "top_level_uses_the_rule.macro.nvm"
+desc = "A function carrying `#vjp(rule)` is differentiated by its rule wherever it is differentiated: the top-level `grad(f)` answers the same number as the call site `grad(use)` (9.9: the rule is the function's own derivative, and the top-level transform reads the function itself). The body would answer 2x = 4.0 at x = 2 and the rule 3 * dy = 3.0. (grad built by std::macro)"
+kind = "behavior"
+case = "../../../cases/modules/autodiff/top_level_uses_the_rule.cml"
+args = ["${case}", "std::macro", "${run_nvm}"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+({ input, assert }) => {
+const out = input.normalized.stdout
+assert(out.includes('top_level_rule top=3.0'), `the top-level grad must use the rule (3.0), not the body (4.0): ${out}`)
+assert(out.includes('top_level_rule call=3.0'), `the call site must keep answering the rule (3.0): ${out}`)
+// with_grad joins the value: the body's 4.0, the rule's 3.0, in one run.
+assert(out.includes('top_level_rule with_grad value=4.0 grad=3.0'), `the top-level with_grad must answer the value (4.0) and the rule (3.0): ${out}`)
+}
+"""
+timeout_ms = 10000
+
+[[tests]]
 name = "tensor_grad_check.macro.nvm"
 desc = "Checks every tensor derivative rule against finite differences."
 kind = "behavior"
@@ -422,7 +495,9 @@ assert(stats[0].direct_calls + stats[0].indirect_calls > 0, 'nothing to simplify
 assert(stats[1].direct_calls === 0 && stats[1].indirect_calls === 0, `calls left: ${JSON.stringify(stats[1])}`)
 }
 """
-timeout_ms = 6000
+# A hang guard: this entry compiles the program twice through the optimizer, and a loaded host
+# has run it past the 6 s that was here without the program being at fault.
+timeout_ms = 60000
 
 # Second order as a *nest* of the transform (`grad(grad(f))`, and the lambda form), plus the two
 # shapes that are refused because the inner transform is reached as a function value instead of
@@ -2618,35 +2693,9 @@ skip_unless = ["${python}", "-c", "import numpy, psutil, torch"]
 expect_exit = 0
 expect_stdout_contains = ["== transformer_big (camel_opt_nvm)", "gradient check: PASS"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-# The cost bound is this check's own CPU time (user + system), and the timeout is its liveness
-# bound, by the rule:
-#
-#   "改量 CPU 时间，不量墙钟。共享主机上的墙钟随负载漂移，这正是 40/45/100/90 ms 在负载 106–130
-#     下报红的原因；进程的 CPU 时间（用户态 + 内核态）基本不随负载变（该判定已经用 CPU 中位数）。
-#    四条命令的天花板改为按 CPU 时间、取安静主机中位数加余量；"负载下红不算回归"的口径因此不需要。"
-#
-# The wall clock this check reads is the host's and not its own: 127.2 s in the slow layer at
-# -Jobs 8 against 210.8 s for the same work earlier the same day while the host was
-# at load 135 with other agents' camel, python and qemu running. Judged on that wall clock it was
-# red with every one of its 312 gradient lines `ok` and `gradient check: PASS` at the end: the 4x
-# margin was reading the neighbours. The CPU figures behind the budget below, measured on the Linux
-# host (32 threads, never quiet that evening: the 1-minute load read 67-98 beside the runs):
-#
-#   943.31 s of CPU / 127.5 s wall   (load probe beside it: 67-98)
-#   979.37 s of CPU / 165.5 s wall   (the same commit, -Jobs 8)
-#
-# A 3.8% spread across two runs at different loads, where the wall clocks differ by 30%. The budget
-# is 1600 s: 1.63x the higher reading, which leaves the tick of the reading (10 ms) and a third of
-# the budget as room, and still fails a run whose work has grown by two thirds. Validated in that
-# direction on 2026-10-23 by running this same check twice over inside one test's process tree: its
-# content stayed green (650 output lines, every gradient `ok`, `gradient check: PASS`) and the run
-# failed with `used 1910.29 s of CPU against a cpu_budget_ms of 1600.00 s` (`[SUMMARY] total: 1,
-# pass: 0, fail: 1`). test/tools/selftest/cpu-budget/ keeps the cheap form of both directions.
-cpu_budget_ms = 1600000
-# Fires on a hang, not on a slow run: 15 min is 7x the 127.2 s the check takes on this host, and
-# the check bounds its own work (each `camel` run inside it is capped at 600 s,
-# benchmarks/train.py: run_camel_full), so nothing but a wedged process reaches this.
-timeout_ms = 900000
+# A hang guard, four times the CPU bound the performance copy of this entry states, so the
+# runner's timeout margin (CPU time under a quarter of the timeout) does not read the host's load.
+timeout_ms = 6400000
 
 [[tests]]
 name = "resnet_gradient_smooth_vs_torch64"
@@ -2671,36 +2720,9 @@ skip_unless = ["${python}", "-c", "import numpy, psutil, torch"]
 expect_exit = 0
 expect_stdout_contains = ["verdict resnet seed=benchmark activation=tanh: PASS (", "gradient referee: PASS"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-# The cost bound is this referee's own CPU time (user + system), and the timeout is its liveness
-# bound, by the rule:
-#
-#   "改量 CPU 时间，不量墙钟。共享主机上的墙钟随负载漂移 ... 进程的 CPU 时间（用户态 + 内核态）基本
-#    不随负载变"
-#
-# The rule asks for a quiet host's median plus a margin. Nothing on this shared host was quiet (the
-# 1-minute load stayed between 83 and 162 across every run), and the median of load-affected
-# readings would leave only 13-21% of room to the busiest of them, so each of these four budgets is
-# taken from the highest reading with that same margin instead: the direction that cannot fire on the
-# host's load, which is the defect being removed.
-#
-# Measured on the Linux host (32 threads; the 1-minute load read 83-162 across the runs, so the
-# machine was 3-5x oversubscribed):
-#
-#   44.33 s of CPU / 32.45 s wall   (the four referees of this plan together at -Jobs 8)
-#   47.15 s of CPU / 38.54 s wall   (same)
-#   52.95 s of CPU / 50.59 s wall   (this plan in full, 199 tests at -Jobs 8)
-#
-# A 19% spread in the CPU figure against 56% in the wall clock. The budget is 80 s: 1.63x the higher
-# of the two readings taken to set it (47.15 s, rounded up), the same headroom as
-# benchmark_gradients_vs_torch above, and 1.51x the busiest reading any of the three runs gave. It
-# still fails a run whose work has grown by two thirds. The wall clock used to decide this test
-# through the runner's 4x margin, that is 75 s of this timeout, and at load 100 the referee is
-# CPU-bound: the margin was reading the neighbours.
-cpu_budget_ms = 80000
-# Fires on a hang, not on a slow run: the referee bounds its own work (each camel run inside it is
-# capped at 1800 s, benchmarks/tools/grad_referee.py), and 5 min is 6.4x the 38.5 s the loaded host
-# gives it.
-timeout_ms = 300000
+# A hang guard, four times the CPU bound the performance copy of this entry states, so the
+# runner's timeout margin (CPU time under a quarter of the timeout) does not read the host's load.
+timeout_ms = 320000
 
 [[tests]]
 name = "resnetbn_gradient_smooth_vs_torch64"
@@ -2715,19 +2737,9 @@ skip_unless = ["${python}", "-c", "import numpy, psutil, torch"]
 expect_exit = 0
 expect_stdout_contains = ["verdict resnetbn seed=benchmark activation=tanh: PASS (", "gradient referee: PASS"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-# CPU time, by the rule quoted on resnet_gradient_smooth_vs_torch64 above; measured with it:
-#
-#   52.27 s of CPU / 36.99 s wall   (-Jobs 8)
-#   54.27 s of CPU / 47.09 s wall   (-Jobs 8)
-#   52.63 s of CPU / 38.84 s wall   (this plan in full at -Jobs 8)
-#
-# A 4% spread in the CPU figure against 27% in the wall clock. The budget is 90 s: 1.63x the higher
-# of the two readings taken to set it (54.27 s, rounded up) and 1.71x the busiest of the three. The
-# wall clock used to decide this test through the runner's 4x margin, 75 s of this timeout.
-cpu_budget_ms = 90000
-# Fires on a hang, not on a slow run: 5 min is 6.4x the 47.1 s the loaded host gives it, and the
-# referee caps each camel run inside it at 1800 s.
-timeout_ms = 300000
+# A hang guard, four times the CPU bound the performance copy of this entry states, so the
+# runner's timeout margin (CPU time under a quarter of the timeout) does not read the host's load.
+timeout_ms = 360000
 
 [[tests]]
 name = "resnet_gradient_relu_kinks_vs_torch64"
@@ -2742,24 +2754,9 @@ skip_unless = ["${python}", "-c", "import numpy, psutil, torch"]
 expect_exit = 0
 expect_stdout_contains = ["verdict resnet seed=benchmark activation=relu: PASS", "gradient referee: PASS"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-# CPU time, by the rule quoted on resnet_gradient_smooth_vs_torch64 above; measured with it
-# (the same 32-thread host, the four referees of this plan together at -Jobs 8):
-#
-#   438.40 s of CPU / 161.99 s wall
-#   588.67 s of CPU / 289.13 s wall
-#   633.12 s of CPU / 381.65 s wall   (this plan in full, 199 tests at -Jobs 8)
-#
-# The CPU figure itself moves with the host's load here (44% between those windows, against 19% for
-# the tanh referee above): the thread pool of every Camel run this referee starts spends more CPU
-# when the machine is oversubscribed, while the wall clock moved 136% over the same three runs. The
-# budget is therefore taken from the higher reading with the same 1.63x headroom: 960 s, which is
-# 1.52x the busiest reading seen. That is a wider room than the wall bound it replaces, which fired
-# at 900 s against a loaded wall of 162-382 s for this same entry.
-cpu_budget_ms = 960000
-#  60 min: liveness only, by the rule above. The referee is CPU-bound, each Camel run inside it is
-# capped at 1800 s, and the wall clock this used to be judged on (the runner's 4x margin) read the
-# neighbours rather than this test.
-timeout_ms = 3600000
+# A hang guard, four times the CPU bound the performance copy of this entry states, so the
+# runner's timeout margin (CPU time under a quarter of the timeout) does not read the host's load.
+timeout_ms = 3840000
 cores = 3
 
 [[tests]]
@@ -2775,21 +2772,9 @@ skip_unless = ["${python}", "-c", "import numpy, psutil, torch"]
 expect_exit = 0
 expect_stdout_contains = ["verdict resnetbn seed=benchmark activation=relu: PASS", "gradient referee: PASS"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-# CPU time, as above and measured beside it:
-#
-#    916.77 s of CPU / 328.90 s wall   (-Jobs 8)
-#   1331.68 s of CPU / 710.70 s wall   (-Jobs 8)
-#   1261.39 s of CPU / 744.96 s wall   (this plan in full at -Jobs 8)
-#
-# The same moving figure as the resnet kinks above (45% between the windows, the same drifting
-# thread pool, against 126% of wall-clock movement). The budget again comes from the higher reading
-# with the same 1.63x headroom: 2200 s, 1.74x the busiest reading seen. The wall bound this replaces
-# fired at 900 s, only 1.27x the 710.70 s wall the loaded host gave this entry -- it went red on the
-# host's load and not on this test's work.
-cpu_budget_ms = 2200000
-# 60 min, by the measurement above: liveness only. This model does more work (batch_norm), each
-# Camel run inside the referee is capped at 1800 s, and the wall clock no longer decides it.
-timeout_ms = 3600000
+# A hang guard, four times the CPU bound the performance copy of this entry states, so the
+# runner's timeout margin (CPU time under a quarter of the timeout) does not read the host's load.
+timeout_ms = 8800000
 cores = 2
 
 [[tests]]

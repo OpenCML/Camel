@@ -16,6 +16,7 @@ tags = ["runtime", "fvm"]
 [[tests]]
 name = "jit_refusal.not_without_jit"
 desc = "`std::fvm` runs the program with the interpreter and reports no JIT refusal: the sentence exists only where a JIT tried to compile a graph."
+kind = "behavior"
 case = "../../../cases/runtime/jit_refusal/compiled_program.cml"
 args = ["-v", "${case}", "std::fvm"]
 expect_exit = 0

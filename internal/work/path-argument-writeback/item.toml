@@ -1,0 +1,6 @@
+title = "路径作 var 实参时写回不生效：值进得去、回不来"
+owner = "decision-maker"
+stage = "讨论"
+since = "2026-11-30T17:00+08:00"
+criteria = ["`var p = { a: 1 }; var q = { a: 2 }` 之后 `combine(p.a, q.a)`（`func combine(var x: int, var y: int)` 体内 `x = x + 1; y = y + 10`）应把 `p.a` 写成 2、`q.a` 写成 12（原则 198：以路径作实参写回 `a[i]`）「, 「现在的读数：`return 14` 正确（值进得去），但 `p.a` 仍是 1、`q.a` 仍是 2（回不来）——**实参侧的写回只对整变量实现，对路径没实现**「, 「修好后 `field_distinct_roots` 用例（`14` / `p.a=2` / `q.a=12`）进 `feat/compile/array_alias` 页"]
+

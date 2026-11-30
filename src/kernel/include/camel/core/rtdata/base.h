@@ -276,6 +276,14 @@ inline void printSlotSafe(std::ostream &os, const slot_t data, camel::core::type
 /// stack; scalars and the remaining object-backed types are printed directly.
 void printValue(std::ostream &os, slot_t data, camel::core::type::Type *t);
 
+/// The identity text of a function value: which graph it stands for and how many captured slots it
+/// carries (`Function(graph=…, tupleSlots=…)`). This is the graph view's text -- a DOT or JSON
+/// label names the node, and which graph a constant stands for is part of naming it -- and it is
+/// not the value's text: a program cannot observe which graph a function value came from, so
+/// `printValue` writes the function's signature (design principles 5.2). Two questions, two entry
+/// points, and neither borrows the other's text.
+void printFunctionIdentity(std::ostream &os, slot_t data, const camel::core::type::Type *t);
+
 /// The text of a value with a bound on arrays: an array with more than `arrayLimit` elements
 /// prints as its type, address and length instead of its elements, at every depth of the value.
 /// The frame log uses it so that enabling the Frame category on a program that builds a large

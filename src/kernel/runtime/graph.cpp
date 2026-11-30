@@ -3522,6 +3522,28 @@ uint64_t GCGraph::nodeContentHash(gc_node_ref_t ref) const {
     for (const GCGraphSyncEdge &edge : syncEdges) {
         mixValue(edge.pred);
     }
+    // A scalar constant's value lives in the static area, outside the node's record: the node is
+    // the same node only when the value it names is the same one. An object's slot holds an address
+    // the collector moves, so it is not a version; a reader of an object constant says so
+    // (`ReadLog::uncovered`) and is not carried.
+    if (n->kind == GCNodeKind::Data && n->dataIndex < 0 && n->dataType() != nullptr) {
+        switch (n->dataType()->code()) {
+        case camel::core::type::TypeCode::Int32:
+        case camel::core::type::TypeCode::Int64:
+        case camel::core::type::TypeCode::Float32:
+        case camel::core::type::TypeCode::Float64:
+        case camel::core::type::TypeCode::Bool:
+        case camel::core::type::TypeCode::BFloat16:
+        case camel::core::type::TypeCode::Float16: {
+            const auto index = static_cast<size_t>(-n->dataIndex);
+            const auto slots = staticSlots();
+            mixValue(static_cast<uint64_t>(index < slots.size() ? slots[index] : 0));
+            break;
+        }
+        default:
+            break;
+        }
+    }
     const std::span<const std::byte> payload = nodePayloadBytes(ref);
     mixValue(static_cast<uint64_t>(payload.size()));
     mix(payload.data(), payload.size());

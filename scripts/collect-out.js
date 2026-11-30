@@ -35,6 +35,7 @@ import {
     writeBuildInfo
 } from './common.js'
 import { CXX_RUNTIME_LIBRARY, installCxxRuntimeGuard } from './cxx-runtime-guard.mjs'
+import { findFetchedLibrary } from './ort-release.mjs'
 
 // The Debug build has its own artifact directory: the Release tree stays at out/latest, so the
 // test runner can address a Debug binary by path (--build debug) instead of guessing which
@@ -289,10 +290,11 @@ function collectCxxRuntimeLibrary(libsDir) {
 // and it opens it by the name and in the directories `src/stdlib/onnx/ort_library.h` names --
 // `$CAMEL_HOME/lib/libonnxruntime.so.1` (`onnxruntime.dll` on Windows). Nothing in this tree
 // vendors that library, so before this it could only come from the machine by hand, and every
-// `run` answered `ExportUnsupported: onnx: cannot load libonnxruntime.so`. The wheel the build
-// already depends on ships the library in `onnxruntime/capi`, and
-// an interpreter's own installation is the answer to "which one", so the interpreter reports the
-// path and this copies it under the name the loader asks for. A missing runtime is a warning, not
+// `run` answered `ExportUnsupported: onnx: cannot load libonnxruntime.so`. Two places can hold it.
+// The pinned release that `npm run fetch-ort` downloaded (scripts/ort-release.json) comes first: it
+// is the one version the tests are written against. Failing that, the interpreter's own
+// `onnxruntime` wheel ships the library in `onnxruntime/capi`, and the interpreter reports the
+// path. Either is copied under the name the loader asks for. A missing runtime is a warning, not
 // a failure: the rest of the install is complete without it, `run` answers with the error value the
 // declaration promises, and the tests that need a runtime skip on their `skip_unless` probe.
 const ONNXRUNTIME_LIBRARY = isWindows ? 'onnxruntime.dll' : 'libonnxruntime.so.1'
@@ -353,11 +355,12 @@ sys.exit(1)
 }
 
 function collectOnnxRuntimeLibrary(outRoot) {
-    const source = findOnnxRuntimeLibrary()
+    const source = findFetchedLibrary(BASEDIR) ?? findOnnxRuntimeLibrary()
     if (source === null) {
         logWarn(
-            `No ${ONNXRUNTIME_LIBRARY} found in any interpreter's onnxruntime/capi (VIRTUAL_ENV, ` +
-                `CONDA_PREFIX, then python on PATH); out/<tag>/lib will not carry it, so \`run\` ` +
+            `No ${ONNXRUNTIME_LIBRARY} found: \`npm run fetch-ort\` has not been run, and no ` +
+                `interpreter's onnxruntime/capi has one (VIRTUAL_ENV, CONDA_PREFIX, then python on ` +
+                `PATH); out/<tag>/lib will not carry it, so \`run\` ` +
                 `answers the error value naming what it looked for and tests needing a runtime skip`
         )
         return

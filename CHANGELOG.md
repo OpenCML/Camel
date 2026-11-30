@@ -1,4 +1,24 @@
+[0.2.50]
+
 [0.2.49]
+
+Changes:
+- **前向规则**：`jvp` 的规则表补齐——四种浮点宽度之间的转换（来路是 `int`、`i32`、`string` 或张量）、`transpose`、`permute`、`where`、`gelu`、`erf`/`erfc`、带偏置的 `linear`，以及 NN 的 `conv2d`（任意 stride 与 padding）、`max_pool2d`、`avg_pool2d`、`embedding`、`softmax_cross_entropy`、`batch_norm_train`；声明了 `#vjp(rule)` 的函数被请求微分时按它的规则走、体不被拿来替代（把它当被微分对象时按名字拒绝），因为规则可以有意写得与体的导数不同。
+- **循环切分**：收集值的循环在提升时把收集槽翻倍，值与它们的切线成对收集——前向半边跑程序写的那个循环、把收集到的数组作为输出，后向半边在 tape 上逐轮读该轮收集值的切线（`pick_at` 的线性读）；两个串行的循环各自切分，前一个的数组在前向半边是普通值、它的切线在后向半边是普通值，一个循环的轮次号是它自己那一半的轮次，只被后向半边读的常量以常量身份跨过切分。
+- **数组元素与记录**：`pick_at` 从张量算子变成读任意数组（`AnyArray`），它的转置律按元素类型撒回（`zeros_base`：浮点用零数组，记录逐成员置零）；`append`、`copy` 及其转置都写在元素类型上，因此记录数组也能被微分，一次只写部分成员的构造按槽位回填余切、结构成员按 key 取。
+- **转置**：律按节点的操作数个数查（同一个名字在两种操作数个数上各有一条），一个值既被整体读又被逐成员读时按成员合并；`fill` 在它载荷点名的平铺位置转置；离散参数回答它自己类型的零且不占端口；反向循环的种子在它被造出的地方拒绝，而不是事后当成一个洞。
+- **拒绝**：切分先问递归的形状再说话——调用不是 arm 的最后一句、调用构成的树、互递归三种各自点名并给出该写什么，调用者拿到被调者的句子而不是自己的外壳；循环体停下的原因就是循环的原因（`why=the-body-of-the-loop-stopped`），类型不写长度的数组元素读点名声明（`parameter-shape`）而不是律的类型参数；尾递归被提升成等价的 while 循环（调用改过的参数是状态、原样传下去的是循环外的不变量），有副作用、有捕获或调用不是 arm 最后一句的保持原样并写出 `tail=no why=…`。
+- **库的接口**：`with_grad` 一次前向求值同时给出值与梯度，`has_aux` 收被微分函数的整个 `with` 列表并在 pair 种子 `(1.0, 0.0)` 上读转置半边；`seed_of` 对每种结果类型只有一个（连续数是 1，其余取它自己类型的零），离散结果的梯度是这个零，而不是在 `1.0` 上再调一次。
+- **并行度与热点函数**：`analysis::parallelism(f)` 数图的节点（工作量）与最长依赖链（关键路径）及其比值——常量与参数不计、调用算一个节点、写明轮数的循环按轮计数、其余循环各算一遍并记进 `unbounded`、分支两条臂都算工作量而关键路径取长的那条；`hot::read_profile` 读 `std::fvm stats=<file>` 写下的每图字节码数，`hot::optimize_hot<profile, threshold>` 只在某个函数达到阈值时对它跑 `opt::optimize`，而 `opt::optimize` 自己既是程序能点名的函数也是 pass（判据只有它的类型与 `when is_function::<F>()`，不看有没有体）。
+- **execute 层**：pass 的声明能记下它读的标签（`#reads(...)` 经 `declareTagReads`，由 `resolvePass` 在一处记录），kernel 不再从算子条目里的那份拷贝取，而是通过执行器层问（`PassKernelLookup`／`setPassKernelLookup`，依赖只有 exec → kernel；没装查找就报 `PassInternalError`，不拿 nullptr 当「这个 pass 没有实现」）；用 Camel 写的 pass 的查找回答的是一份声明（`PassDescriptor` 与它的 `with` 列表），于是它与核心的 pass 只差谁做它——`bindArgs`、`bindFunctionValues`、`checkParams` 与工厂都是同一套。
+- **运行时类型收紧**：i32 写进槽时按槽声明的类型收窄（`narrowSlotByType` 一条规则，`Int32` 的槽按 `toSlot<int32_t>` 写、其余类型字节不动），直接调用的实参写入还把被调者的参数类型带在槽旁边（`directCallLayoutOf` 把每个槽与它的 `TypeCode` 并排写进 FUNC/TAIL 操作数块，`directCallArgTypes` 用同样的计数读回，调用路径上不多一次分配）；不带载荷的节点读它的体现在每个构建里都拒绝并说出节点、种类与这条保证，不再在 `NDEBUG` 下把载荷区前一字节当成体；过期的算子记录在 `setOperRecord` 这一处被拒——把选出它的那个组请回来，用节点当时的 With 与 Norm 实参类型再问一次，`OperId` 不一致就拒绝并写出两次选择；绑定图块的身份由调用方传进来、不为还没造成图的块读 id，放弃一次构造时按这个身份通知 store，冻结的区域记录里那四个字节的填充成了具名字段，相等的区域不再哈希成两个值。
+- **ONNX**：`t[i]` 的位置由模型算出来时是一个 `Gather`（拦住它的那条「需要常量下标」后面本来就有一条降级路），两条路都按数组的元素类型读、不再加宽成 double，导出里那次 `Cast` 因此消失；数组的零切线降成 `Shape` 加 `ConstantOfShape`（宽度取首要数组的 fact，而不是 `Mul(xs, 0)` 把每个元素读一遍），一串 `+0.0` 折叠到唯一不是结构零的加数并记下折了几条链；导出先写 `<目标>.partial`、成功才改名，被打断的运行不在目标名下留下看似能打开的半截文件；`onnx::export_model` 没点名 target 时不再把空串塞进 `ExportOptions`，两条进门的路对同一个程序写出同一张图。
+- **张量与 NN 的状态化算子**：`reshape`、`concat`、`sum_to`、`avg_pool2d` 的前向半边把操作数的 `shape(x)` 也交给律（`reshape_stated`、`concat_stated`、`sum_to_stated`、`avg_pool2d_stated`），因为转置半边只拿到余切、忘掉的长度只能从声明的 extents 读；这些算子同时检查列表与张量相符，引擎的规则也回答新算子，同一道题于是在库与引擎上各有一个答案并且逐值相比。
+- **共享状态的原子操作**：`fetch_add`、`set_if_null`、`compare_and_set` 只收值、各是一次访问（与 `get`、`set` 同一把键），`RefBox` 每次访问都拿锁，所以 `each` 的轮在多线程上跑时它们仍是完整的；`compare_and_set` 按语言的 `==` 比较、支持数字、`bool` 与 `string`，其余类型在编译调用处拒绝；`update` 不再是替程序跑函数的算子，它是 `state.cml` 里一次 `get`、一次调用与一次 `set`——两次访问，不是原子的一次。
+- **命令行、驱动与打印**：`main` 声明的返回类型收成一个判断（`camel::execute::entryDeclaresReturnType`），命令行与调试器都问它，调试器不再多写一行；`CAMEL_CPU_REPORT_FD` 指到一个描述符时，进程在退出时写出自身与它等过的子进程的 CPU 毫秒，测试运行器不必再为每个用例起一个 node 进程；`print` 写出 `never` 与可失败类型 `T!` 的载荷，`main` 按源里声明的返回类型打印或什么都不打印，值无人读的语句 `if` 不再被丢掉。
+- **计时与剖析**：`timed(f, x)` 跑一次 `f(x)` 并回答它花的纳秒（一次测量是调用的一条依赖，不是先取两个时刻再相减；后端没有函数调用服务时拒绝回答一个它没做的调用的时间），`perf` 的重复测量改用它；phases 表补上「首次调用之后均值」那一列（一次都没稀释首次调用，跑过一次的相位与只有一个调用的算子行一样写 `-` 或 null），plan 与 bytecode 计时各自成相位而不是算子行，`std::profile gc_stats=1` 报图空间每次 sweep 之后的存活数与耗时。
+- **规模**：用例文件 4258 → 4378。
+- **已知红**：构建主机 fast 层，5919 用例里 3 条红、22 条 skip；按 plan：`transforms` 2（`transpose_loop_escape` 的两种取值）、`probe.editview` 1。逐名名单：`internal/reports/2026-11-30-promotion-96-reds.tsv`（测在 `429661ff1f`）；三平台发布闸门各自的读数在发布那次 CI 上，不在这条里另抄一遍。
 
 [0.2.48]
 

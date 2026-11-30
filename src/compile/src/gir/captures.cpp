@@ -425,31 +425,41 @@ bool Builder::isSsaValue(node_handle_t value, const std::string &name) const {
     return entry != nullptr && ssa_.valueOf(entry) == value;
 }
 
+bool Builder::closureCapturedName(node_handle_t node) const {
+    // The compiler's own closures are not the program's (visitGeneratorBody's `__gen_step__` writes
+    // the cells of the body it was cut from), and a decorated block's write is the block's own: the
+    // rule asks about a closure the writer made.
+    if (node == nullptr || (currGraph_ != nullptr && (compilerMadeClosure(currGraph_->name()) ||
+                                                      decoratedBlockGraph(currGraph_)))) {
+        return false;
+    }
+    // A name of the top level of a module is left to the module `var`'s own rule.
+    const auto port = captureOriginOf_.find(node);
+    return port != captureOriginOf_.end() && !topLevelValues_.contains(port->second);
+}
+
 void Builder::requireCapturedNameWritable(
     node_handle_t cell, const std::string &name, bool throughCall,
     camel::source::origin_id_t at) {
     if (cell == nullptr) {
         return;
     }
-    // The compiler's own closures are not the program's (visitGeneratorBody's `__gen_step__` writes
-    // the cells of the body it was cut from), and a decorated block's write is the block's own: the
-    // rule asks about a closure the writer made.
     if (currGraph_ != nullptr &&
         (compilerMadeClosure(currGraph_->name()) || decoratedBlockGraph(currGraph_))) {
         return;
     }
     // The write stands inside a closure, and the name it writes is one the closure captured from the
-    // body around it: a value has nowhere to write, so the assignment is refused (3.5, 197). A name
-    // of the top level of a module is left to the module `var`'s own rule.
-    if (const auto port = captureOriginOf_.find(cell); port != captureOriginOf_.end()) {
-        if (topLevelValues_.find(port->second) != topLevelValues_.end()) {
-            return;
-        }
-        const std::string shown = originNames_.contains(port->second)
-                                    ? originNames_.at(port->second)
-                                    : name;
+    // body around it: a value has nowhere to write, so the assignment is refused (3.5, 197).
+    if (closureCapturedName(cell)) {
+        const node_handle_t origin = captureOriginOf_.at(cell);
+        const std::string shown =
+            originNames_.contains(origin) ? originNames_.at(origin) : name;
         diags_->of(SemanticDiag::ClosureAssignsCapturedName).atOrigin(at).commit(shown);
         throw BuildAbortException();
+    }
+    // A captured name of the top level of a module: the module `var`'s own rule answers it.
+    if (captureOriginOf_.contains(cell)) {
+        return;
     }
     // A write the body that declares the name makes: it changes a name a closure of that body
     // already holds the value of, and the write does not reach the closure (3.5, 198).

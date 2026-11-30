@@ -61,6 +61,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "loops.collect.oom"
+tier = "slow"
 desc = "A tape that outgrows `--gc heap_limit_mb=` is a memory exhaustion at the loop: the diagnostic names the source loop, whichever executor collects."
 kind = "behavior"
 case = "../../../cases/loops/collection_oom.cml"

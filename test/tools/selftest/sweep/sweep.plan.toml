@@ -10,6 +10,6 @@ desc = "The risk-based sweep sample: three copies for a collections plan, one fo
 name = "poison"
 plans = ["sources"]
 envs = ["SELFTEST_SWEEP=1"]
-fast_sample = 1
+sample = 1
 risk_tags = ["collections", "closures", "iterators", "comprehension", "loops", "collect", "higher_order"]
 risk_sample = 3

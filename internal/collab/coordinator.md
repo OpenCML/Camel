@@ -684,3 +684,59 @@ PowerShell 的 Set-Location 只改 `$PWD`（PowerShell 自己的位置），不�
 
 rebase 可以**没有冲突、没有未合并路径，产物树却是错的**：`lane/mrf-width-reduction` 换底后把整合侧在 fork 之后新增的 89 个 `internal/work/**` 文件静默丢了（`diff --stat origin/integration..HEAD` 从 24 文件变 115 文件，区间里没有任何一笔触及那些路径）。抓到它的是"`diff --stat` 只含自己文件"那条检查。
 ⇒ **换底后必做两条**：① `git diff --stat origin/integration..HEAD` 只含这条枝自己的文件；② 区间里不出现别人的路径。出现了就 `git reset --hard` 回换底前原尖（先给原尖打 `tmp/<名>-pre-rebase` 标签）重做，**不在错树上继续**，也不"顺手补回来"。
+
+## 坑表追加：按路径劈一笔改动，会劈断调用关系（`lane-parked-rebase` 2026-11-30）
+
+第一次按 31 拆枝时，把 `cfc3daa7d3 tests: one place that runs camel` **按路径**劈成两半：11 个用例脚本（调用方）留在散文枝，`camel_arg.py` 里的 `run_camel`/`failure_message`（被调方）进了元层枝 ⇒ 散文枝上立刻 6 条红，全是同一个 `ImportError: cannot import name 'run_camel' from 'camel_arg'`。
+
+**判法：一笔改动是不是"整体的"，看它有没有跨文件的调用关系/签名/常量共享——有就整笔跟着被调方那件事走，不按目录劈。** 劈错的读数很好认：**多条红共享同一个 `ImportError`/`NameError`**，且都指向同一个符号。
+
+## 坑表追加：车道 job 被回收 ≠ 宿主 run 结束（`lane-backend-speed` 2026-11-30）
+
+`--changed` 的 job 被系统回收后，**宿主上那个 run 还活着**，继续占着 `inline-use-gate` 的 checkout；下一次重跑等了 900 s 才以 `exit 4 checkout held by another run` 退出。处置（车主做的，正确）：`-Cancel -CancelCheckout 'inline-use-gate'` 结束**自己记录过 PID 的那个进程**（pid 2955908）再重跑。
+
+**判法**：车道说"我这边 job 没了"时，**当轮去宿主核这个 run 的 PID 与它占的锁**——`interrupt_agent` 与 job 回收都只停会话，不停已经起用的远端 run（r21）。`exit 4` 时先问"持锁的是谁、PID 多少"，别急着重跑。
+
+## 起晋级前的三道自检（2026-11-30 立，`D-1130-286`）
+
+**问题不是"忘了"，是"没有一道检查会让忘掉的那次起车失败"。** 2026-11-30 的 99/100 两次晋级都死在同一个根子上：编排树（`D:\Projects\Camel-wt\promo2`）停在 `cbfd59097a`，它那份 `scripts/promote.mjs` 还是旧版（没有 `left_this_layer_cases`/`renamed_cases` 的三类缺席逻辑，那套在 `bcc1bce073`），于是"测试四类整理挪出快层的 242 条"被当成"用例被删"，`no complete reading`，什么都没发布、develop 两小时没动。
+
+在 `promote.mjs` 自己加（决策者做，`D-1130-286`）之前，**每次起晋级前照这三步核，原文写进交回**：
+
+1. **编排树的 HEAD == 这次要测的起点 sha**：`git -C <编排树> rev-parse HEAD`。
+2. **编排树的工具文件 == 起点提交里的同名文件**：`git -C <编排树> diff <起点> -- scripts/promote.mjs test/tools/run-tests.mjs` 输出为空；今天那次的粗检是 `git grep -c 'left_this_layer_cases' -- scripts/promote.mjs` 必须 ≥1。
+3. **宿主空载**：起车前 `ps` 里没有别的 `run-tests.mjs`/`promote` 进程、`/proc/loadavg` 是低的；晋级读整层时**冻结车道的测试跑动**（99 的死因之一是重叠 10 个 run、load 53.5，把 `plan` 压到 190.6 s 而正常 ~370 s）。
+
+**为什么第三道也算在这里**：前两道防"算错了"，第三道防"没算完"——两者在读数上都表现为"缺行"，但一个是工具版本、一个是并发，处置完全不同（换树重起 vs 等空档重跑）。
+
+**读数的形状**：晋级失败时 `status` 要看到 `phase failed` 与失败原文，**同时**看 `D:\Temp\camel-gate-state\promotion\<job>\job.json` 的 `phase` 与宿主 `.remote-runs/` 里那轮的 `plan` 耗时；只凭"start rc 0"或"进程在不在"都会读错（我在 17:20 就曾据 `ps` 与 `find promote` 断言"没在跑"，而它其实在我本地编排、宿主只跑 remote run）。
+
+## 推之前先说一句（2026-11-30 立，`D-1130-288`）
+
+`integration` 有两个写者：合并位（代码车）与协调者（文档批），决策者也会推他自己的 `dm/` 枝与代码车。**任何一方要在 `integration` 上推东西之前，先在通道里说一句"我要推、起点 sha、预计多久"**；被撞的一方按 `fetch + 重读整层` 处理（不许只重放），`MB_EXIT=3` 的规则不变。
+
+**为什么要写这条**：2026-11-30 17:2x 决策者那车代码读完 34 计划 0 新红、推的时候 `integration` 已被我放行的两条小枝（`exit-fork-handoff`、`plan-fields-kind`）推走，只能重读——**他多花 20 分钟，只因为我没先说一句**。同一天我自己也撞过：文档批在车与车之间推，靠"猜"有没有车在跑。
+
+**顺序上的默认**（不写在别处，只写这一处）：两方都要推时，**先让已经开读的一方推**；另一方等它推完再推（文档便宜，代码贵）。文档批永远让代码车先走。
+
+## 派工正文到哪去取（2026-11-30 立，`D-1130-289`）
+
+会话压缩会丢派工正文。**别等决策者重发，先按编号自己取**（他 2026-11-30 明确要求）：
+
+1. `/oversee/state` 的 `unacknowledged` —— 只给**编号**（如 `["D-1130-289"]`），不给正文。用来知道"还欠哪几条回执"。
+2. **正文在通道日志里**：`~\.camel-oversight\log.jsonl`，每行一个 JSON，派工是 `{"kind":"say","id":"D-1130-280",…,"text":"[path-argument-writeback] …"}`。按编号 grep 就能取回原文（我 17:31 就是这么把 `D-1130-280` 捞回来的）。
+3. `/oversee/acks` 只有**回执**（`taken/declined/done` 与 note），没有派工原文；`/oversee/dispatches|inbox|messages` 都是 404，别再试。
+4. 取不到（日志被轮转/编号不在）才问决策者。
+
+**为什么写这条**：我 17:2x 对 `D-1130-277`/`D-1130-280` 两条都回了"我这边没有正文，请重发"——**那是把取正文的成本推给了他**，而日志里一直有原文。
+
+## 一条枝该压几笔：笔数不是判据（2026-11-30，插件点到 13 条枝之后）
+
+插件按"比 integration 多 8 笔以上"列枝（`lane/ssa-residue` 38、`main-reverse-fields` 38、`find-race-lowering` 28、`jit-exec-onto-invoke` 28、`export-model-one-road` 21、`iv-block-commit` 21、`d1130-main-reverse` 17、`e8-heldgraph` 14、`inline-variadic` 13、`ssa-default-path` 13、`ssa-path` 13、`prl-step3` 11、`docs-examples-self-contained` 9）。**这个数字只是提醒，不是判据。**
+
+- **要压的**：同一处改动的**中间态**（反复重写、`wip`、"再试一版"）。压法 `rebase -i` 合成一笔，**每笔写清做了什么、为什么**。
+- **不压的**：**独立步骤**——每笔是这件事里互不依赖的一步（`ssa-default-path` 13 笔：每笔一处语义/一处用例，各有自己的判据与读数）。决策者 17:2x 也明确过 `iv-block-commit` 的 **21 笔是正确的**，`merge-batch` 那个"14 笔"是它的**过滤后计数**，不是压合指令。
+- **压合的两条硬约束**：① `git diff <压前枝尖> <压后枝尖>` 必须**为空**（只改历史、不改树）；② 压后 `--changed` 读数必须不变；变了就是树真变了，**停手报我**。
+- **时机**：交回前那一步，不提前——压合改 sha，队列里记的 sha 就作废（今天因 sha 漂移已经误判过一次"某 sha 不在枝上"）。
+
+**一句话**：判据是"读者能不能一笔看出这处改动是什么"，不是"笔数是否最小"。

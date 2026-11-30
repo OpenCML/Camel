@@ -1,3 +1,6 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
 // Reads the JSON of `camel --time-phases=<file>` and prints "frontend_ms passes_ms sched_ms translate_ms".
 //   node phases.mjs <file>
 // frontend = the depth-0 rows parse, compile, encode; the scheduling pass (std::nvm|fvm|jit|prl)

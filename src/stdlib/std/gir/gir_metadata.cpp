@@ -46,6 +46,14 @@ string formatStaticDataValue(camel::runtime::GCGraph *graph, const camel::runtim
     }
 
     std::ostringstream os;
+    if (slotType->code() == camel::core::type::TypeCode::Function) {
+        // A label names the node: for a function constant that is the graph it stands for and the
+        // slots it captures, not the value's text. The value's text is its signature (nothing a
+        // program can do observes which graph a function value came from, design principles 5.2),
+        // and the two are two entry points, so a label does not borrow the value text.
+        camel::core::rtdata::printFunctionIdentity(os, staticSlots[staticIdx], slotType);
+        return os.str();
+    }
     camel::core::rtdata::printSlot(os, staticSlots[staticIdx], slotType);
     return os.str();
 }

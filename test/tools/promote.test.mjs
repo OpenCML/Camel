@@ -72,6 +72,8 @@ write(path.join(repo, 'internal/reports/2026-11-24-promotion-4.record.json'), JS
 commitAll(repo, 'reports of promotion 4')
 git(repo, ['checkout', '--quiet', '-b', 'feature'])
 write(path.join(repo, 'b.txt'), 'b\n')
+// the table of entries that moved, as the tree at the tip holds it
+write(path.join(repo, 'test/selection/moved-entries.json'), JSON.stringify({ entries: [{ old: 'q/slow', new: 'q/slow_renamed', plan: 'test/plans/q.plan.toml', split: false }] }))
 commitAll(repo, 'feature work')
 git(repo, ['checkout', '--quiet', 'main'])
 git(repo, ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', 'merge', '--quiet', '--no-ff', '-m', 'merge feature', 'feature'])
@@ -115,6 +117,18 @@ process.exit(scenario.layerExit ?? (scenario.rows.some((row) => row.status === '
 `,
 )
 write(
+    path.join(stubs, 'listcases.mjs'),
+    `import fs from 'node:fs'
+const scenario = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'))
+if (scenario.listFails) {
+    console.error('no runner here')
+    process.exit(2)
+}
+for (const row of scenario.treeCases ?? []) console.log(JSON.stringify(row))
+console.log('cases: ' + (scenario.treeCases ?? []).length)
+`,
+)
+write(
     path.join(stubs, 'publish.mjs'),
     `import fs from 'node:fs'
 const [sha, worktree, file] = process.argv.slice(2)
@@ -155,6 +169,7 @@ function scenario(overrides) {
         '--tree-maker', `node ${q(path.join(stubs, 'treemaker.mjs'))} "{repo}" "{tree}" {sha} ${q(path.join(dir, 'scenario.json'))} {hooks}`,
         '--cleanup', `node ${q(path.join(stubs, 'cleanup.mjs'))} ${q(path.join(dir, 'cleanup.log'))}`,
         '--publish-command', `node ${q(path.join(stubs, 'publish.mjs'))} {sha} "{worktree}" ${q(path.join(dir, 'published.json'))}`,
+        '--list-cases-command', `node ${q(path.join(stubs, 'listcases.mjs'))} ${q(path.join(dir, 'scenario.json'))}`,
         '--no-fetch',
         '--no-verify-publish',
         '--heartbeat-interval', '1',
@@ -253,7 +268,7 @@ const reportsOf = (job) => Object.fromEntries((job.files || []).map((file) => [p
     check('the readings count the final verdicts of the layer', record.readings?.total === 5 && record.readings.pass === 2 && record.readings.fail === 1 && record.readings.skip === 1 && record.readings.known === 1, JSON.stringify(record.readings))
     const reds = files['promotion-5-reds.tsv'] ? fs.readFileSync(files['promotion-5-reds.tsv'], 'utf8') : ''
     const durations = files['promotion-5-durations.tsv'] ? fs.readFileSync(files['promotion-5-durations.tsv'], 'utf8') : ''
-    check('the red table holds plan id and case, and the durations hold every case', reds === 'p\told_red\n' && durations.split('\n').filter((l) => l && !l.startsWith('#')).length === 5, `${JSON.stringify(reds)} / ${durations.split('\n').length} lines`)
+    check('the red table holds plan id and case, and the durations hold every case', reds === '# 2 failed in this layer; 1 taken in as known, 0 as flaky; 1 left in this table\n# plan\ttest\tclass\tevidence\np\told_red\texit\tstatus=fail\n' && durations.split('\n').filter((l) => l && !l.startsWith('#')).length === 5, `${JSON.stringify(reds)} / ${durations.split('\n').length} lines`)
     check('the lock is free and no publish happened', !fs.existsSync(path.join(s.state, 'promotion', 'lock')) && !fs.existsSync(s.file('published.json')))
 }
 
@@ -432,6 +447,68 @@ const reportsOf = (job) => Object.fromEntries((job.files || []).map((file) => [p
     const files = reportsOf(accepted.job)
     const record = files['promotion-5.record.json'] ? JSON.parse(fs.readFileSync(files['promotion-5.record.json'], 'utf8')) : {}
     check('a case deleted on purpose is let through when it is named, and the record lists it', accepted.job.phase === 'done' && (record.accepted_missing_cases || []).join() === 'q/skipped', `${accepted.job.phase} ${accepted.job.error}`)
+}
+
+// ---- 2c'. three kinds of absence from a reading
+{
+    const without = (...names) => BASE_ROWS.filter((r) => !names.includes(r.test))
+    const read = (job) => {
+        const files = reportsOf(job)
+        return files['promotion-5.record.json'] ? JSON.parse(fs.readFileSync(files['promotion-5.record.json'], 'utf8')) : {}
+    }
+    // 1. a case the moved-entries table maps to a name the reading holds is not absent
+    const a = scenario({ rows: [...without('slow'), row('q', 'slow_renamed', 'pass')] })
+    promote('start', a.args)
+    const renamed = await until(a, ended)
+    check('a case that moved to a name this reading holds is not absent, and the record names the move', renamed.job.phase === 'done' && read(renamed.job).renamed_cases?.join() === 'q/slow -> q/slow_renamed', `${renamed.job.phase} ${renamed.job.error}`)
+    // 2. a case still in the plan tree under another tier has left the layer: listed, not judged
+    const b = scenario({ rows: without('skipped'), treeCases: [{ name: 'q/skipped', tier: 'slow' }] })
+    promote('start', b.args)
+    const left = await until(b, ended)
+    const leftRecord = read(left.job)
+    check('a case the plan tree still holds under another tier left the layer: the job is not failed and the record lists it', left.job.phase === 'done' && leftRecord.left_this_layer_cases?.length === 1 && leftRecord.left_this_layer_cases[0].case === 'q/skipped' && leftRecord.left_this_layer_cases[0].tier === 'slow' && !leftRecord.accepted_missing_cases, `${left.job.phase} ${left.job.error} ${JSON.stringify(leftRecord.left_this_layer_cases)}`)
+    // 3. a case the tree no longer has and nothing maps is gone, as before
+    const c = scenario({ rows: without('known'), treeCases: [{ name: 'q/skipped', tier: 'slow' }] })
+    promote('start', c.args)
+    const gone = await until(c, ended)
+    check('a case neither mapped nor in the plan tree is gone: the job fails and names it', gone.job.phase === 'failed' && /p\/known/.test(gone.job.error || '') && /--accept-missing/.test(gone.job.error || ''), `${gone.job.phase} ${gone.job.error}`)
+    // all three at once: only the third fails, and it is the only name in the message
+    const d = scenario({ rows: [...without('slow', 'skipped', 'known'), row('q', 'slow_renamed', 'pass')], treeCases: [{ name: 'q/skipped', tier: 'perf' }] })
+    promote('start', d.args)
+    const mixed = await until(d, ended)
+    check('with the three kinds together only the lost case fails the job', mixed.job.phase === 'failed' && /1 case\(s\)/.test(mixed.job.error || '') && /p\/known/.test(mixed.job.error || '') && !/q\/skipped|q\/slow/.test(mixed.job.error || ''), `${mixed.job.phase} ${mixed.job.error}`)
+    const e = scenario({ rows: [...without('slow', 'skipped'), row('q', 'slow_renamed', 'pass')], treeCases: [{ name: 'q/skipped', tier: 'perf' }] })
+    promote('start', e.args)
+    const mixedOk = await until(e, ended)
+    const mixedRecord = read(mixedOk.job)
+    check('and without the lost case the mixed reading is recorded with both lists', mixedOk.job.phase === 'done' && mixedRecord.renamed_cases?.length === 1 && mixedRecord.left_this_layer_cases?.length === 1, `${mixedOk.job.phase} ${mixedOk.job.error}`)
+    // a listing that fails leaves the cases absent and says why
+    const f = scenario({ rows: without('skipped'), listFails: true })
+    promote('start', f.args)
+    const unlisted = await until(f, ended)
+    check('when the plan tree cannot be listed the case stays absent and the message says so', unlisted.job.phase === 'failed' && /q\/skipped/.test(unlisted.job.error || '') && /could not be listed/.test(unlisted.job.error || ''), `${unlisted.job.phase} ${unlisted.job.error}`)
+}
+
+// ---- 2c''. every red line says why it is red, and the table says what it is a part of
+{
+    const rows = [
+        ...BASE_ROWS.slice(0, 4),
+        row('q', 'slow', 'pass'),
+        row('r', 'late', 'fail', { timed_out: true }),
+        row('r', 'costly', 'fail', { cpu_ms: 900, cpu_budget_ms: 500 }),
+        row('r', 'killed', 'fail', { signal: 'SIGSEGV' }),
+        row('r', 'asserted', 'fail', { verify_ms: 12 }),
+        row('r', 'plain', 'fail'),
+        row('r', 'unsteady', 'flaky'),
+    ]
+    const s = scenario({ rows })
+    promote('start', s.args)
+    const { job } = await until(s, ended)
+    const files = reportsOf(job)
+    const table = files['promotion-5-reds.tsv'] ? fs.readFileSync(files['promotion-5-reds.tsv'], 'utf8').split('\n') : []
+    const wanted = ['p\told_red\texit\tstatus=fail', 'r\tasserted\tassertion\tverify_ms=12, status=fail', 'r\tcostly\tbudget\tcpu_ms=900 > cpu_budget_ms=500', 'r\tkilled\tsignal\tsignal=SIGSEGV', 'r\tlate\ttimeout\ttimed_out=true', 'r\tplain\texit\tstatus=fail']
+    check('each red line carries its class and the field the class was read from', wanted.every((line, i) => table[i + 2] === line), JSON.stringify(table))
+    check('the table opens with the denominator: failed in the layer, taken in as known and as flaky, left', table[0] === '# 8 failed in this layer; 1 taken in as known, 1 as flaky; 6 left in this table', table[0])
 }
 
 // ---- 2d. a child that hangs past its limit ends the job in that phase, with no process left

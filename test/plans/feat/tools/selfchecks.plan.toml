@@ -484,6 +484,20 @@ expect_stdout_contains = ["promote: ", " checks, 0 failed"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 300000
 
+# Fast: well under a second. The arithmetic of the performance ratio gate over made-up rows: a case's ratio
+# to the anchor, the drift between the anchor's two readings, the verdicts against a baseline table.
+[[tests]]
+name = "selfchecks.perf_ratio"
+desc = "`test/tools/perf-ratio.test.mjs`: `scripts/lib/perf-ratio.mjs` divides a case's time by the anchor's, calls a ratio more than the limit above its baseline a regression, judges nothing red when the anchor's two readings differ by more than the drift limit, and never reds a case with no baseline."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/perf-ratio.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["perf-ratio: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 60000
+
 # Fast: 1 s. What the pre-push hook asks of a push to `integration` beside the shape rule: every
 # merge in the pushed range carries a Lane-Reading trailer. The hook is the real one, run by git's
 # own sh over a throwaway repository.

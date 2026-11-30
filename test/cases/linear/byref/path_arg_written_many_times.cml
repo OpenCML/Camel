@@ -1,0 +1,18 @@
+/**
+ * The callee writes its `var` parameter three times; what comes back into the caller's path is the
+ * parameter's final value, not the first write nor the value returned (docs/design-principles.cn.md
+ * 3.5, 198: `f'` returns `y`'s final value besides its result).
+ */
+
+func settle(var x: int) => int {
+    x = x + 1
+    x = x * 10
+    x += 5
+    return 0
+}
+
+func main() sync {
+    var xs = [1, 2]
+    println(settle(xs[0]))
+    println(xs)
+}

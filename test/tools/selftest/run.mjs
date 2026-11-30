@@ -34,7 +34,7 @@
 //      bound, prints the case's one line with both attempts on it, counts it once in the total and
 //      once in the re-run count, and keeps the first attempt's record under `rerun/first/`;
 //   * the `--changed` mapping: the directory rule and the file rules together (the mirrored
-//     plan plus the plans outside that tree that catch the same change), the layered plans that
+//     plan plus the plans outside that tree that catch the same change), the plans that
 //     follow `--tier`, the forbidden perf/GC-stress/progen boundary, the base branch and its
 //     CAMEL_TEST_BASE override;
 //   * every tracked file is selected by a rule or names an allowed rule-less class: a new kind
@@ -51,9 +51,10 @@ import path from 'path'
 import { execFileSync, spawnSync } from 'child_process'
 import { fileURLToPath } from 'url'
 import { changedBase, plansForChanges, resolvedSelection } from '../../runner.mjs'
+import { describeChangedBase, resolveChangedBase } from '../../../scripts/lib/changed-base.mjs'
 import { measuredInstall, negativeSweepAccounting, negativeSweepLine } from '../run-tests.mjs'
-import { overSelectionProblems } from './over-selection.mjs'
 import { cudaVisibilityAudit } from '../check-cuda-visibility.mjs'
+import { planKindProblems } from '../plan-kinds.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(here, '..', '..', '..')
@@ -627,15 +628,15 @@ const green = runRunner(
 )
 if (green.status !== 0) problems.push(`green fixtures: runner exit ${green.status}, expected 0`)
 // One summary for eight fixtures: 1 payload + 3 scratch + 6 parallel + 3 serial + 4 collision +
-// 4 reuse + 5 visibility + 5 tier = 31 entries, every one of them passing. Every one of those
+// 4 reuse + 5 visibility + 2 tier (the fast layer of a five-entry plan) = 28 entries, every one of them passing. Every one of those
 // entries is named below, so a lost or doubled entry moves this line and its own fixture's reading.
-if (!green.output.includes('[SUMMARY] total: 31, pass: 31, fail: 0')) {
+if (!green.output.includes('[SUMMARY] total: 28, pass: 28, fail: 0')) {
     problems.push(`green fixtures: unexpected summary (${summaryLine(green.output)})`)
 }
-// Naming a plan file runs all of its entries at the default layer too, and no tier was typed, so the
-// run has no tier to say it does not apply.
-if (green.output.includes('named plan target(s) run in full')) {
-    problems.push(`green fixtures: the run named a tier that was never typed (${summaryLine(green.output)})`)
+// A named plan file is read at the layer like any directory: at the default layer only its fast
+// entries ran, and the run says how many of the plan's entries that was.
+if (!green.output.includes('named plan target(s) read at --tier fast')) {
+    problems.push(`green fixtures: the run did not say the named plan files were read at the layer (${summaryLine(green.output)})`)
 }
 
 //  --- the verify payload ----------------------------------------------------------------
@@ -728,9 +729,9 @@ if (serialLines.join(', ') !== 'PASS serial.first, PASS serial.second, PASS seri
     problems.push(`serial-marked run ran: ${serialLines.join(', ')}`)
 }
 
-// --- the tier filter, and the named plan that ignores it ---------------------------------------
-// With the DIRECTORY as the target the layer selects test by test; with the FILE as the target
-// the plan runs in full, because naming the plan is the intent.
+// --- the tier filter, whether the target is a directory or a plan file -------------------------
+// With the DIRECTORY as the target the layer selects test by test, and with the FILE as the target
+// too: naming a plan does not widen the layer, `--tier all` does.
 //
 // A layer is a run's own property: one run is one `--tier`, so the four layers are four runs and
 // they cannot be fewer. What they carry is not only this fixture: the sweep fixture below samples
@@ -784,36 +785,27 @@ const debugOnRelease = runRunner(['--tier', 'debug', '--build', 'release', tierD
 if (debugOnRelease.status === 0 || !debugOnRelease.output.includes('--tier debug runs on the Debug build')) {
     problems.push(`--tier debug --build release: expected a refusal, got exit ${debugOnRelease.status}: ${debugOnRelease.output.slice(0, 200)}`)
 }
-// A named plan runs in full whatever the layer says -- at the default layer it is the `green` run
-// above, where `tier.plan.toml` was one of eight named targets and all five of its entries ran at a
-// layer that selects two of them. The two layers below are named explicitly, because the flag has
-// to be typed for the reading to be about the flag.
-for (const [label, run] of [
-    ['--tier slow', runRunner(['--tier', 'slow', tierPlan])],
-    ['--tier milestone', runRunner(['--tier', 'milestone', tierPlan])],
+// A named plan file is read at the layer like a directory. The two layers below are named
+// explicitly, and each starts only the entry of its own layer; `--tier all` starts all but the
+// debug one.
+for (const [label, run, only] of [
+    ['--tier slow', runRunner(['--tier', 'slow', tierPlan]), 'PASS tier.slow'],
+    ['--tier milestone', runRunner(['--tier', 'milestone', tierPlan]), 'PASS tier.milestone'],
 ]) {
-    if (!run.output.includes('[SUMMARY] total: 5, pass: 5, fail: 0')) {
+    if (!run.output.includes('[SUMMARY] total: 1, pass: 1, fail: 0')) {
         problems.push(`named plan (${label}): unexpected summary (${summaryLine(run.output)})`)
     }
     const ran = statusLines(run.output)
-    if (ran.join(', ') !== 'PASS tier.fast, PASS tier.default, PASS tier.slow, PASS tier.milestone, PASS tier.debug') {
+    if (ran.join(', ') !== only) {
         problems.push(`named plan (${label}) ran: ${ran.join(', ')}`)
     }
-    if (!run.output.includes('named plan target(s) run in full')) {
-        problems.push(`named plan (${label}): the run did not say the named plan runs in full`)
+    if (!run.output.includes('named plan target(s) read at --tier')) {
+        problems.push(`named plan (${label}): the run did not say the named plan was read at the layer`)
     }
 }
-// `--changed`'s `layer: true` rule: the plan file stays a named target but follows the
-// tier, so a fast plan's slow test is filtered instead of run in full.
-const tierLayered = runRunner(['--tier', 'fast', '--selection-layer', tierPlan, tierPlan])
-if (!tierLayered.output.includes('[SUMMARY] total: 2, pass: 2, fail: 0')) {
-    problems.push(`layered named plan: unexpected summary (${summaryLine(tierLayered.output)})`)
-}
-if (statusLines(tierLayered.output).join(', ') !== 'PASS tier.fast, PASS tier.default') {
-    problems.push(`layered named plan ran: ${statusLines(tierLayered.output).join(', ')}`)
-}
-if (!tierLayered.output.includes('selected plan target(s) follow --tier fast')) {
-    problems.push('layered named plan: the run did not say the selected plan follows the tier')
+const tierNamedAll = runRunner(['--tier', 'all', tierPlan])
+if (!tierNamedAll.output.includes('[SUMMARY] total: 4, pass: 4, fail: 0')) {
+    problems.push(`named plan (--tier all): unexpected summary (${summaryLine(tierNamedAll.output)})`)
 }
 
 // --- the risk-based fast sample of a sweep -----------------------------------------------------
@@ -948,7 +940,6 @@ if (!brokenNames || brokenCopied) {
 
 // --- the --changed mapping ---------------------------------------------------------------------
 const hasPlan = (selection, name) => selection !== null && selection.names.includes(name)
-const hasLayered = (selection, name) => selection !== null && selection.layered.includes(name)
 const hasTarget = (selection, relative) =>
     selection !== null && selection.targets.some((target) => path.resolve(target) === path.join(repoRoot, relative))
 const scheduler = plansForChanges(['src/stdlib/std/fvm/fastvm.cpp'])
@@ -961,7 +952,7 @@ if (!hasPlan(docs, 'feat/docs_links.plan.toml')) {
 }
 // A directory rule names the plan that mirrors the path, and the file rule adds the plans
 // outside that tree that the same change can break: tensor keeps its own plans and adds
-// the autodiff plan, which is layered so its slow PyTorch comparisons stay out of --tier fast.
+// the autodiff plan, whose slow PyTorch comparisons stay out of --tier fast.
 const tensor = plansForChanges(['src/stdlib/tensor/ops/binary_ops.cpp'])
 if (!hasTarget(tensor, 'test/plans/feat/modules/tensor')) {
     problems.push(
@@ -971,13 +962,8 @@ if (!hasTarget(tensor, 'test/plans/feat/modules/tensor')) {
 if (!hasPlan(tensor, 'feat/modules/index_semantics.plan.toml')) {
     problems.push('--changed: src/stdlib/ did not add the operator/index semantics plans')
 }
-if (!hasLayered(tensor, 'feat/modules/autodiff.plan.toml')) {
-    problems.push('--changed: src/stdlib/ did not layer the autodiff plan')
-}
-// A layered plan is a plan to run, just one that follows the tier: it must also be selected, or
-// the runner would never see it at all.
 if (!hasPlan(tensor, 'feat/modules/autodiff.plan.toml')) {
-    problems.push('--changed: the layered autodiff plan is not among the selected plans')
+    problems.push('--changed: the autodiff plan is not among the selected plans')
 }
 const nn = plansForChanges(['src/stdlib/nn/layers.cpp'])
 if (!hasTarget(nn, 'test/plans/feat/modules/nn.plan.toml')) {
@@ -993,15 +979,13 @@ for (const plan of [
 ]) {
     if (!hasPlan(tiles, plan)) problems.push(`--changed: src/stdlib/ did not select ${plan}`)
 }
-// `layer: true` keeps the slow PyTorch comparisons out of an ordinary change while the fast
-// cases of the same plan still run.
 const onnx = plansForChanges(['src/stdlib/onnx/exporter.cpp'])
-if (!hasLayered(onnx, 'feat/modules/onnx.plan.toml') || !hasPlan(onnx, 'feat/trans')) {
-    problems.push('--changed: src/stdlib/ did not select its layered plans')
+if (!hasPlan(onnx, 'feat/modules/onnx.plan.toml') || !hasPlan(onnx, 'feat/trans')) {
+    problems.push('--changed: src/stdlib/ did not select its plans')
 }
 const autodiff = plansForChanges(['src/stdlib/autodiff/pullback.cpp'])
-if (!hasLayered(autodiff, 'feat/modules/autodiff.plan.toml')) {
-    problems.push('--changed: src/stdlib/ did not layer its plan')
+if (!hasPlan(autodiff, 'feat/modules/autodiff.plan.toml')) {
+    problems.push('--changed: src/stdlib/ did not select its plan')
 }
 // The optimizer, and the rule library it runs, select the opt plans (a directory, so the slow
 // progen plan is filtered by --tier fast).
@@ -1048,8 +1032,8 @@ for (const file of [
     'benchmarks/train.py',
     'test/cases/perf/fib_recursive.cml',
     'test/plans/perf/fib.plan.toml',
-    'test/plans/gpu/tiles_regions.plan.toml',
-    'test/plans/feat/mm/gc.plan.toml',
+    'test/plans/stress/gpu/tiles_regions.plan.toml',
+    'test/plans/stress/mm/gc.plan.toml',
     'test/plans/feat/opt/progen.plan.toml',
 ]) {
     if (plansForChanges([file]) !== null) {
@@ -1059,18 +1043,14 @@ for (const file of [
     }
 }
 // The one door into the random-program plan, and the reason it is a door and not a hole: the
-// harness that writes the programs is the one change that has to run them. It is selected by name,
-// so the whole plan runs -- the batch and the seed the batch leaves out -- because a plan that is
-// selected and then filtered down to one entry is the same "nobody runs it" in a new place.
+// harness that writes the programs is the one change that selects the plan. It is read at the
+// layer asked for like every plan: the batch is a milestone entry, so a fast reading starts the
+// plan's fast entries only and `--tier milestone` the batch.
 const progenHarness = plansForChanges(['test/tools/progen/generate.py'])
 const PROGEN_PLAN = 'feat/opt/progen.plan.toml'
 if (!hasPlan(progenHarness, PROGEN_PLAN)) {
     problems.push(
         `--changed: test/tools/progen/ selected ${progenHarness ? progenHarness.names.join(', ') : 'nothing'}, not the progen plan`
-    )
-} else if (hasLayered(progenHarness, PROGEN_PLAN)) {
-    problems.push(
-        '--changed: the progen plan is layered, so the tier filter would drop its batch; a harness change must run the plan in full'
     )
 }
 // The lock: a progen case and the plan file itself still select nothing of the kind, so the door
@@ -1088,6 +1068,7 @@ const selectionDoc = JSON.parse(fs.readFileSync(path.join(repoRoot, 'test', 'pla
 const forbiddenPlan = (name) =>
     name === 'perf' ||
     name.startsWith('perf/') ||
+    name.startsWith('stress/') ||
     name === 'feat/mm/gc' ||
     name.startsWith('feat/mm/gc.') ||
     name.startsWith('feat/mm/gc_') ||
@@ -1157,6 +1138,10 @@ const RULELESS_ALLOWED = [
         why: 'test scaffolding and its own documentation; no plan reads them',
     },
     {
+        match: /^test\/selection\//,
+        why: 'records of the selection itself (the coverage table, the map of moved plan entries); no plan reads them',
+    },
+    {
         match: /^test\/perf-baseline\.json$/,
         why: 'the manual perf baseline; a change here must not select a perf plan',
     },
@@ -1173,16 +1158,12 @@ const RULELESS_ALLOWED = [
         why: 'the perf plans are deliberately not selectable',
     },
     {
-        match: /^test\/plans\/feat\/mm\/gc(\.plan\.toml|_collections\.plan\.toml|_elder_exhaustion\.plan\.toml|_root_window\.plan\.toml)$/,
-        why: 'the GC-stress plans are deliberately not selectable',
+        match: /^test\/plans\/stress\//,
+        why: 'the stress plans are read only when someone names one, and a change never selects them',
     },
     {
         match: /^test\/plans\/feat\/opt\/progen\.plan\.toml$/,
         why: 'a progen plan edit falls back to the fast layer: the plan is named only by the rule for test/tools/progen/, not by its own file or by a case',
-    },
-    {
-        match: /^test\/plans\/gpu\/tiles_(regions|decorator)\.plan\.toml$/,
-        why: 'these GPU plans are GC stress and deliberately not selectable',
     },
 ]
 // The index plus the files git would add: a class added but not committed yet must be caught
@@ -1352,15 +1333,8 @@ if (unreachablePlans.length > 0) {
     )
 }
 
-//  --- no fast case path selects a slow-cost plan in full --------------------------------
-// The mirror of the check above. A plan file target runs in full whatever `--tier` says, so a
-// directory rule that resolves a fast case directory to a slow plan makes every edit in that
-// directory pay for the whole plan. The check derives the cost class from the tree (the plan's
-// tier, its tests' tiers and timeouts), the plan that runs each case from the plans' `case`
-// entries, and the selection from `plansForChanges`; the only recorded exception is
-// `slowCaseOwners` in plan-selection.json, and it must name a slow plan that shares a case with
-// a fast plan, so an exception that excuses nothing fails too.
-problems.push(...overSelectionProblems(repoRoot))
+//  --- plans are filed by kind: regress/ mirrors feat/, ids carry the kind and are unique ------
+problems.push(...planKindProblems(repoRoot).map((problem) => `plan-kinds: ${problem}`))
 
 //  --- a plan target may omit its `.plan.toml` suffix ------------------------------------
 // `node scripts/test.js test/plans/feat/exemplars` used to resolve to a directory that does not
@@ -1375,11 +1349,11 @@ for (const target of ['test/plans/feat/exemplars', 'feat.exemplars']) {
         )
     }
 }
-// The suffix-less target must also run: naming a plan file runs it in full, so the tier fixture's
-// five tests (fast, default, slow, milestone, debug) all run whatever the tier says.
+// The suffix-less target must also run: it is the plan file, read at the default layer, so the tier
+// fixture's two fast entries (fast, default) run.
 const shorthand = runTestCli([path.join(here, 'tier', 'tier')])
-if (shorthand.status !== 0 || !shorthand.output.includes('[SUMMARY] total: 5, pass: 5, fail: 0')) {
-    problems.push(`target shorthand: a plan target without its suffix did not run in full (${summaryLine(shorthand.output)})`)
+if (shorthand.status !== 0 || !shorthand.output.includes('[SUMMARY] total: 2, pass: 2, fail: 0')) {
+    problems.push(`target shorthand: a plan target without its suffix did not run at the layer (${summaryLine(shorthand.output)})`)
 }
 
 //  --- a target that names a directory holding no plan refuses ------------------------------
@@ -1408,18 +1382,41 @@ if (!sentenceOf(barrenList.output)) {
     problems.push(`--list and the run disagree about the same target: ${sentenceOf(barrenList.output)} vs ${sentenceOf(barren.output)}`)
 }
 
-// The base branch: origin/develop by default, overridden by CAMEL_TEST_BASE.
+// The base of --changed: CAMEL_TEST_BASE when set, else the merge base of HEAD and origin/integration,
+// else origin/develop -- read in throwaway repositories, so the answer does not depend on this one.
 const savedBase = process.env.CAMEL_TEST_BASE
 delete process.env.CAMEL_TEST_BASE
-if (changedBase() !== 'origin/develop') {
-    problems.push(`--changed: the default base is ${changedBase()}, expected origin/develop`)
-}
 process.env.CAMEL_TEST_BASE = 'origin/release'
 if (changedBase() !== 'origin/release') {
     problems.push(`--changed: CAMEL_TEST_BASE did not override the base (${changedBase()})`)
 }
 if (savedBase === undefined) delete process.env.CAMEL_TEST_BASE
 else process.env.CAMEL_TEST_BASE = savedBase
+{
+    const sandbox = fs.mkdtempSync(path.join(os.tmpdir(), 'changed-base-'))
+    const git = (...args) => execFileSync('git', ['-C', sandbox, '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim()
+    git('init', '--quiet', '-b', 'main')
+    git('commit', '--quiet', '--allow-empty', '-m', 'shared')
+    const shared = git('rev-parse', 'HEAD')
+    git('update-ref', 'refs/remotes/origin/integration', shared)
+    git('commit', '--quiet', '--allow-empty', '-m', 'develop trails')
+    git('update-ref', 'refs/remotes/origin/develop', 'HEAD')
+    git('commit', '--quiet', '--allow-empty', '-m', 'branch work')
+    const none = {}
+    const fromIntegration = resolveChangedBase({ cwd: sandbox, env: none })
+    if (fromIntegration.ref !== shared || fromIntegration.hash !== shared) {
+        problems.push(`--changed: the default base is ${fromIntegration.ref}, expected the merge base with origin/integration ${shared}`)
+    }
+    if (!describeChangedBase(fromIntegration).includes(shared)) problems.push('--changed: the first line does not name the base commit')
+    const explicit = resolveChangedBase({ cwd: sandbox, env: { CAMEL_TEST_BASE: 'origin/develop' } })
+    if (explicit.ref !== 'origin/develop' || explicit.how !== 'CAMEL_TEST_BASE') {
+        problems.push(`--changed: CAMEL_TEST_BASE did not win over origin/integration (${explicit.ref})`)
+    }
+    git('update-ref', '-d', 'refs/remotes/origin/integration')
+    const fallback = resolveChangedBase({ cwd: sandbox, env: none })
+    if (fallback.ref !== 'origin/develop') problems.push(`--changed: without origin/integration the base is ${fallback.ref}, expected origin/develop`)
+    fs.rmSync(sandbox, { recursive: true, force: true })
+}
 
 //  --- a measured empty selection starts nothing, and says the count --------------------------
 // `--changed` with nothing to narrow by used to hand an empty target list to `run-tests.mjs`, whose
@@ -1480,21 +1477,17 @@ if (!/\[SUMMARY\].*total: 0, pass: 0, fail: 0/.test(emptyRun.output)) {
 const matchedChangedList = path.join(changedScratch, 'matched.txt')
 fs.writeFileSync(matchedChangedList, 'test/cases/compile/enum/shapes.cml\n')
 const matchedSelection = runTestCli(['--changed', '--changed-files', matchedChangedList, '--list'])
-// Two plans, and one of them follows `--tier`. The quantity is not incidental: a rule-matching
+// Two plans. The quantity is not incidental: a rule-matching
 // file selects the plan that mirrors its directory AND the plans the rule adds beside it, and since
-// 2026-11-14 the `test/cases/` rule carries `{ "plan": "feat/parse/frontend.plan.toml", "layer":
-// true }` (test/plan-selection.json; the reason is in that rule's own comment: the frontend plan
-// hashes every `.cml` of the repository, so a case that lands without its record is a file that
-// changed with nothing reading it). `select 1 plan(s)` was written when the rule had
-// one plan; it was the count of that day, and it is now the count of a tree without `also`. A count
-// alone is a thin reading, so both plan files are asserted by name beside it and so is the layer
-// mark: a rule that dropped `also` reads 1 and goes red here, and an `also` written without
-// `layer` reads `select 2 plan(s)` with no tier note and goes red as well -- which is the case
-// worth pinning, because an unlayered frontend plan would run its slow fuzz test on every case
-// edit. The paths are compared after `\` is read as `/`: the runner prints the resolved targets as
+// the `test/cases/` rule carries `"also": ["feat/parse/frontend.plan.toml"]` (test/plan-selection.json;
+// the reason is in that rule's own comment: the frontend plan hashes every `.cml` of the repository,
+// so a case that lands without its record is a file that changed with nothing reading it). `select 1
+// plan(s)` is the count of a tree without `also`. A count alone is a thin reading, so both plan files
+// are asserted by name beside it: a rule that dropped `also` reads 1 and goes red here. The paths
+// are compared after a backslash is read as a slash: the runner prints the resolved targets as
 // `path.resolve` writes them, so on Windows they arrive with backslashes.
 const matchedText = matchedSelection.output.replace(/\\/g, '/')
-if (!/select 2 plan\(s\), 1 follow --tier/.test(matchedText)) {
+if (!/select 2 plan\(s\)/.test(matchedText)) {
     problems.push(
         `--changed on a rule-matching file did not select the plan it mirrors and the plan the rule `
         + `adds beside it: ${matchedSelection.output.trim()}`
@@ -1682,13 +1675,13 @@ if (!/^\[PASS\] names_its_own_card\b/m.test(idle.output)) {
 }
 
 const busy = splitNoBuild
-// The other run's own arithmetic: five entries of the tier fixture and two of the card fixture, one
+// The other run's own arithmetic: two entries of the tier fixture and two of the card fixture, one
 // of the two skipped. A host with no idle card must not fail the run, and the skip must be exactly
 // one -- which is what `skip: 1` counts, and what the two named reads below pin to the right entry.
 if (busy.status !== 0) {
     problems.push(`free device: a host with no idle card failed the run (exit ${busy.status})`)
 }
-if (!/\[SUMMARY\] total: 7, pass: 6, fail: 0, skip: 1\b/.test(busy.output)) {
+if (!/\[SUMMARY\] total: 4, pass: 3, fail: 0, skip: 1\b/.test(busy.output)) {
     problems.push(`free device: unexpected summary (${summaryLine(busy.output)})`)
 }
 if (!/^\[SKIP\] free_card\b/m.test(busy.output) || /^\[FAIL\] free_card\b/m.test(busy.output)) {

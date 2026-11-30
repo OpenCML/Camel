@@ -26,7 +26,7 @@ GC/MM plan and case directories above.
 The current centralized plan file is:
 
 ```text
-test/plans/feat/mm/gc.plan.toml
+test/plans/stress/mm/gc.plan.toml
 ```
 
 The capacity of the spaces the compiled program lives in (growth by segments, the limits and
@@ -132,7 +132,7 @@ its old contents until something else was allocated there, so a stale read usual
 the right answer. Whole plans are run under a mode with
 `CAMEL_TEST_TIMEOUT_SCALE=20 node scripts/test.js <plans>`; `mm.gc_poison_sweep` runs the
 module, compile, linear, para, trans and smoke plans under poisoning. Under `npm run test` the
-sweep keeps one test per source plan (`fast_sample = 1`), so every plan still poisons a
+sweep keeps one test per source plan (`sample = 1`), so every plan still poisons a
 safepoint without the full cost; `npm run test:all` (or `--tier milestone`, which is the layer the
 unsampled copies are in) runs every eligible test.
 The autodiff and onnx model plans stay out (they are covered by their own poison runs), and so
@@ -181,7 +181,7 @@ $env:PATH = "$env:CAMEL_HOME\bin;$env:PATH"
 Objective: prove that GC behavior is observable and heap invariants can be checked without changing
 language-level cases.
 
-Automated tests in `test/plans/feat/mm/gc.plan.toml`:
+Automated tests in `test/plans/stress/mm/gc.plan.toml`:
 
 - `gc.verify_stress_nvm`
 - `gc.verify_stress_fvm`

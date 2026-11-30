@@ -32,7 +32,7 @@
 | `std::cpp` 代码行合计 | 233,807 | 222,644 |
 
 **27 个不同者逐名归因**（`w6-1-divergent.csv`）：`test/cases/linear/nvm/{acc,fib1,fib2}.cml`、`test/cases/perf/fib_recursive.cml`、`test/cases/smoke/core/fib10_pipeline.cml`、`test/cases/para/core/*`（4 个）、`test/cases/modules/**`（8 个）、`test/cases/loops/grad_*.cml`（2 个）、`test/cases/compile/var/unused_assigned_value_both_bodies.cml`、`test/cases/opt/e9/{rc07_seed140,rc29_seed311}.cml`、`test/cases/linear/runtime/var_read_before_{region,write}.cml`。
-**归因状态：一条都没有归到因**——CSV 里 `attribution` 列全部写 `not attributed`。**推断（不是读数）**：多数看起来是输出里带时序/计数的程序（`para/core/*_timing`、`perf/*`、`linear/nvm/*`），但这些程序在两条流水线下应产出相同结果，差的到底是什么没有查；只有查过才写"两条流水线取舍不同"或"Lang 遍错"。**这一列现在空着是缺口，不是结论。**
+**归因状态：27 条分歧已逐条给出第一处分歧的原文（CSV 的 `evidence` 列）**，其中 16 条仍记 `not attributed`——理由逐条写在 `w6-1-divergent.csv` 的 `evidence` 里：3 处非语义（打印的图 id、两处空行）、1 条浮点末位级差、1 条成比例差、其余 11 条"两侧都 exit 0、只差打印内容"缺一条"应有读数"的裁定。**这一列现在有内容，但仍不足以判谁错。**
 
 ## W6-2 · 写错的阶段能否被发现
 
@@ -80,3 +80,16 @@
 - `w6-2-prefix-summary.csv` — 3300 格的 outcome 计数
 - `w6-2-faults.csv` — 两类注入 × 层 × 是否发现 × 发现处
 - `w6-shared-mechanism.csv` — W6-3/W9 那张表的机读版
+## 27 个"逐字节不同"的归因（追加）
+
+**方法**：每个程序每侧各跑**两遍**（Lang 侧 `opt::fold opt::cse opt::dce opt::inline std::nvm`，C++ 侧 `std::cxx::fold std::cxx::cse std::cxx::dce std::cxx::inline std::nvm`，工作目录为仓库根），**同一侧的两遍逐字节相比**。某一侧两遍不同 ⇒ 输出里混进了时序/计数，归为 `temporal-output`（不同不构成"两遍实现不同"的证据）。
+
+| 归因 | 个数 |
+|---|---|
+| `temporal-output`（输出自带时序/计数，自比即变） | **11** |
+| `not attributed`（两侧各自自比稳定，输出确实不同，但未归因） | **16** |
+| 合计 | 27 |
+
+`temporal-output` 的 11 个：`linear/jit/perf_fib_smoke`、`linear/nvm/{acc,fib1,fib2}`、`modules/std/time/basic`、`para/core/{block_sort_merge,bootstrap_medians,file_chunk_hash,unordered_foreach_timing}`、`perf/fib_recursive`、`smoke/core/fib10_pipeline`。其中 `fib2` 与 `fib10_pipeline` 的自比差异不落在固定行号上（两遍输出的差异行位置会动），已按"自比不一致"记，未写成某一行。
+
+`not attributed` 的 16 个，**每条都写明已排除什么、首处不同的原文**（见 `w6-1-divergent.csv` 的 `evidence` 列）。已排除：两侧各自两遍输出一致（不是时序混入）。未排除、也**没有查**的是"差的是哪一个优化阶段的哪一步、最小复现是什么"——这一列现在是缺口。三个最像"非语义差异"的：`modules/graph_function/outline.cml` 只差打印出来的图 id（2633 / 82）、`opt/e9/rc07_seed140.cml` 与 `rc29_seed311.cml` 只差末尾有没有一个空行。**但"像"不是读数，未改判。**

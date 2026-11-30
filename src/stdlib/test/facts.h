@@ -67,6 +67,8 @@ inline constexpr const char *kFactSeedTestPass    = "test:facts_seed";
 inline constexpr const char *kFactCheckTestPass   = "test:facts_check";
 inline constexpr const char *kFactPersistTestPass = "test:facts_persist";
 inline constexpr const char *kFactNodeTestPass    = "test:facts_node";
+inline constexpr const char *kFactUpstreamSeedTestPass  = "test:facts_upstream_seed";
+inline constexpr const char *kFactUpstreamCheckTestPass = "test:facts_upstream_check";
 
 class FactStoreTestPass : public RuntimeGraphRewritePass {
   public:
@@ -104,6 +106,25 @@ class FactPersistTestPass : public RuntimeGraphRewritePass {
 };
 
 class FactNodeTestPass : public RuntimeGraphRewritePass {
+  public:
+    using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
+    const camel::runtime::Program *
+    apply(const camel::runtime::Program *program, std::ostream &os) override;
+};
+
+/// `test::facts_upstream_seed` reads the index instance of a node whose operator takes an integer
+/// array constant, then changes that constant (the same integers in the other order, in the static
+/// slot the node already names). `test::facts_upstream_check` collects the version it replaced and
+/// says whether the instance fact was carried to the new one and whether it is computed again
+/// differently: a fact that read a constant must not outlive the constant's value.
+class FactUpstreamSeedTestPass : public RuntimeGraphRewritePass {
+  public:
+    using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
+    const camel::runtime::Program *
+    apply(const camel::runtime::Program *program, std::ostream &os) override;
+};
+
+class FactUpstreamCheckTestPass : public RuntimeGraphRewritePass {
   public:
     using RuntimeGraphRewritePass::RuntimeGraphRewritePass;
     const camel::runtime::Program *

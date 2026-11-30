@@ -17,8 +17,8 @@
 #     lifted.
 #   * `tail_recursion_tensor_gradient`: the same on tensors with an array weight, an uneven
 #     cotangent and a non-square batch.
-#   * `tail_recursion_branch_gradient`: the same with a data-dependent branch inside the step (stops
-#     at the branch in the loop body).
+#   * `tail_recursion_branch_gradient`: the same with a data-dependent branch inside the step (the
+#     round's tape element holds the enum of the arm that ran).
 #   * `recursion_refused_*`: the recursions that cannot be cut, refused by name at the call that
 #     makes them recursive.
 
@@ -102,13 +102,14 @@ timeout_ms = 60000
 
 [[tests]]
 name = "loop_gradient.tail_recursion_branch"
-desc = "The same function with a data-dependent branch in the step (`if sum(v) > 0.0 then tanh(v @ w) + v * 0.5 else v * 0.8 - (v @ w) * 0.1`). The lift of a branch inside the loop body gives up, and the refusal is what the caller is told."
+desc = "The same function with a data-dependent branch in the step (`if sum(v) > 0.0 then tanh(v @ w) + v * 0.5 else v * 0.8 - (v @ w) * 0.1`), which both arms take on this input. The tail recursion is a loop whose round holds the branch, so each round's tape element holds the enum of the arm that ran and the backward half's round takes that arm's tangent; the weight's cotangent leaves the loop through the branch and is summed over the rounds. The library agrees with the engine lane by lane and with a central difference on an f64 copy."
 kind = "behavior"
 case = "../../../cases/compile/transforms/tail_recursion_branch_gradient.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
-expect_exit = 1
-expect_output_not_contains = ["A branch was begun and never closed"]
+expect_exit = 0
+expect_output_contains = ["tail_branch depth=3", "lane_agrees=true", "fd_agrees=true"]
+expect_output_not_contains = ["agrees=false"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
 

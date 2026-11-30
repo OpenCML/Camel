@@ -44,3 +44,23 @@ ssa-default-path     2451/2448/3          ← pg96 两条 + ast_record_changed
 **裁定 ①（我）：`frontend.ast_record_changed` 按"合并时统一重生成"记账，不算新红、不进红表、不加 `known_fail`、不许每枝单独带快照重录。** 理由：铁律 31 明写生成物在合并时统一重生成，合并位车尾有一条 AST 记录枝（`-UpdateAstHashes -Check ast-hashes`），枝条上带快照正是 31 要禁的那一类。装车时若记录枝也拒绝（曾出现过），停下报。
 **裁定 ②（我）：保留 `lane/find-race-lowering-1` 不改名。** 旧 `lane/find-race-lowering@bcf0906fb8`（witness 的拒绝见证两笔，只改两个 plan 文件）不是同一条交付，它测今天的拒绝，单独装车、落地后打 `archive/` 标签归档。
 **放不下的提交**：`fd38296f7d`、`5fc5e9fa48`、`cd9904f8f4`、`faf3a4ca1a`、`8a06445d97`、`3ba114afa8`、`273e21e5ef`、`858f6df7eb`、`3a89cf585e`、`637a5eb30c` 均**只有记录页**，按 31 丢弃；**`a6836edee1`** 经核**没有代码/用例半**（只有 `internal/reports/2026-11-30-ssa-residue-what-was-counted-and-why-there-is-none.cn.md` 一页）⇒ 无处可放，不硬塞。
+
+## 2026-11-30T17:26+08:00 换底交回（车道读数，原样记）
+
+- 基底 `ef32a7981e` → 枝尖 **`6534569377`**；**13 笔全部无冲突重放**（`ast_hashes.txt` 按 +10 行干净落下，**没有**走"取尖版重录"那一步）；`git diff ef32a7981e..HEAD --shortstat` = `26 files changed, 853 insertions(+), 116 deletions(-)`（`src/compile/src/gir` 9 个文件、用例 10、计划 5、`internal/probes/fannkuch-default-n7/fannkuch.plan.toml` 1）。
+- AST（新基底上跑、未重录即绿）：`[PASS] frontend.ast_record_changed 411.96 ms`、`[PASS] frontend.ast_record 3.77 s`；`ast_hashes.txt` 相对基底只有 +10 行，不丢行、不改旧行。
+- `--changed -ChangedBase origin/integration`（实际基底 `ef32a7981e`）：`discovered plans: 169`、`[SUMMARY] total: 2552, pass: 2550, fail: 2`；逐名红只有 `transpose_loop_escape.two_values_of_two_kinds.nvm` 与 `.int_is_a_zero_tangent_space.nvm`（pg96 既有）⇒ **新增红 0**。上一轮同选择集 3612 条；这次 2552 条是基底前进后 `test/plan-selection.json` 选择面变了，不是少测。
+- 单独再验两页：`feat/linear` = `total 310, pass 308, fail 0, skip 2`（`var_read_before_region.default 207.60 ms`、`.nvm 110.65 ms` —— 原来那两条红已绿）；`ssa_lowering` 在 `--changed` 选择集里逐名全绿。
+- 两次 remote run 的 `EXIT=1` 都不是测试红：是尖上既有的 `check-doc-links` 失效引用（`docs/design/graph-store/plan-roundtrip.cn.md:751` 引 `operator_table.h#passKernelOf`）。**协调者 17:20 已修**（改为 `pass.cpp#passKernelOf`，复验 `no broken links in 62 document(s)`，提交 `7d0e4641d2`）。
+- 构建机当时 `[load] 1m 32→90`、多个车道在跑 ⇒ 本轮**只取对错、无计时读数**进页。
+- 状态：`lane/ssa-default-path@6534569377`、`status` 0 行、未推、无 `--no-verify`、未加 `known_fail`。**进车前再 fetch + rebase 到当时的尖**（`ast_hashes.txt` 会再撞一次）。
+
+## 2026-11-30T17:55+08:00 协调者：`lane/ssa-residue` 38 笔的处置（裁 a 执行结果，本事项记这条枝）
+
+`lane/ssa-residue`（基 `06efcd24d7`、尖 `637a5eb30c`）38 笔 = 21 笔代码/用例 + 17 笔记录/生成物（含 3 笔同一"rebase 后重生成"的反复重写）。处置：
+
+**① `lane/rewrite-extract` 取消**：`rewrite::extract` 三笔与 `lane/w8-saturation` 里三笔是同一份改动——`06180ba36d`≡`50ce584cb7`（patch-id `92a9754191…`）、`11d68d4336`≡`a704f7746c`（`805c9d722c…`）、`ec21cd2185` 与 `143436910a` 正文三个文件 blob 全同（`4fb56988`/`1a76db6c`/`c133ff29`），patch-id 不同只因多带两行 `ast_hashes.txt`。⇒ 要落 extract 就落 `lane/w8-saturation@143436910a`。
+
+**② `lane/each-family` 等 `lane/find-race-lowering-1` 落尖再建**：11 笔里 4 笔与该枝 patch-id 相同（`c31704d451`≡`cae47bbf3a`、`f0cf32e4ae`≡`2caee6d365`、`48d5f0bb7a`≡`44c0cff935`、`92dc36c798`≡`22cf01c933`），且 `3215397e62` 的父上下文带着它们引入的 `const runtime::EachJoin join = gct->eachKeeps() ? …`；实测 pick 到 `06efcd24d7` 在 `builder_control.cpp` **1 处冲突**就是那行。**没有编中间代码绕过**。⇒ `find-race-lowering-1` 提为进车候选；落尖后建 `lane/each-family`，6 笔压 2 笔（解析+语义 `3215397e62`+`f4e83b8bcd`；用例与 goldens `d82591e9e7`+`3f612201fc`+`7e1be65372`+`448b24bc98`），docs 那笔归文档批，生成物合并时重生成。
+
+**③ 结论**：这条枝本身不再落地；真正还欠的只有 each-family 6 笔。
