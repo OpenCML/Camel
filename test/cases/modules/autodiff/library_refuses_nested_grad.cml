@@ -1,7 +1,7 @@
 /**
- * The second derivative written as a nest of the transform, under the library: refused by name (the call of the
- * inner gradient has no transpose of its own). The lift read a member of the inner call's answer at the lifted
- * type of the function it holds and the graph stopped at its own edge check.
+ * The second derivative written as a nest of the transform, under the library: refused by name (the value the
+ * outer lift is asked to lift is a function the inner gradient computed at run time). The lift read a member of
+ * the inner call's answer at the lifted type and the graph stopped at its own edge check.
  */
 import { grad } from vjp
 

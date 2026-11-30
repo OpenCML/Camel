@@ -2823,8 +2823,8 @@ bool liftGraph(
                     }
                     // A call answered as it stands (a call of no ordinary parameters is copied, not
                     // lifted) hands the aggregate in its own type: the member is read at its own
-                    // type, a function member as the function it is, and the lifted shape of the
-                    // member would name a type the value does not have.
+                    // type, a function member as the function it is, a number as the number -- the
+                    // lifted shape of the member would name a type the value does not have.
                     // Only the answer of a call or of an operator: a tuple the body builds that holds a function reaches
                     // here too, and a function read out of it carries what it captured, whose
                     // derivative this read would drop.
@@ -2832,8 +2832,7 @@ bool liftGraph(
                          tupleFace->kind == rt::GCNodeKind::Oper) &&
                         copyOf[tuple] != rt::kInvalidNodeRef &&
                         draft.node(copyOf[tuple])->header.dataType == tupleFace->dataType() &&
-                        node->dataType() != nullptr &&
-                        node->dataType()->code() == camel::core::type::TypeCode::Function) {
+                        node->dataType() != nullptr) {
                         copyOf[ref] = keyed ? draft.addAccsNode(node->dataType(), read->key)
                                             : draft.addAccsNode(node->dataType(), read->place);
                         draft.setNormInputs(copyOf[ref], std::span<const gc_node_ref_t>(&source, 1));

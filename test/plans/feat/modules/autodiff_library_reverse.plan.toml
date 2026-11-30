@@ -383,12 +383,12 @@ timeout_ms = 20000
 
 [[tests]]
 name = "autodiff.refuses_nested_grad"
-desc = "`grad(grad(f))` under the library: refused by name, the call of the inner gradient having no transpose of its own. The lift read a member of the inner call's answer at the lifted type of the function it holds, where the call is copied as it stands, and the graph stopped at its own edge check."
+desc = "`grad(grad(f))` under the library: refused by name: the value the outer lift is asked to lift is what the inner gradient answered, a function computed at run time, and the lift has no forward transform for it. The lift read a member of the inner call's answer at the lifted type, where the call is copied as it stands, and the graph stopped at its own edge check."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/library_refuses_nested_grad.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 1
-expect_stderr_contains = ["transpose has no transpose for this function", "this call's callee has no transpose of its own"]
+expect_stderr_contains = ["jvp has no forward transform for this function"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
@@ -402,5 +402,18 @@ backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
 expect_stdout_contains = ["data_parameter engine=[[4.0, 12.0, 24.0]] library=[[4.0, 12.0, 24.0]] all_same=true", "pullback value=6.0 cotangents=([2.0, 3.0], [0, 0])"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.discrete_result"
+desc = "A function whose result is a boolean or an integer, under the library against the engine: its derivative is zero wherever it is defined, so the gradient is the zero of the weight's type. The cotangent the transposed function takes has the result's own type, and the gradient read at the seed 1.0 called a function that takes a `bool` with a `float`; the seed is the result's zero for a discrete result and 1 for any other. `with_grad` answers `(true, 0.0)`."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_discrete_result.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["discrete_result bool engine=0.0 library=0.0 int engine=0.0 library=0.0 with_grad=(true, 0.0)", "discrete_result all_same=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
