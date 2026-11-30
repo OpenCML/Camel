@@ -724,16 +724,25 @@ timeout_ms = 30000
 # The copies reading is the other half of "one writing": a value that is the loop's state and is
 # updated by an append is the shape the in-place copies reading applies to, and the verdict for it
 # is pinned here as it stands, so a change to that verdict shows as a red.
+#
+# The pin names the `main` graph's row and starts there, which is the whole point of it: the reading
+# prints one count line per graph, and `__root__` -- the graph that holds nothing but the call into
+# `main` -- prints `updates 0 in-place 0 by-count 0 declared 0 copied 0` for every program. A pattern
+# that accepted any graph's line therefore ended in `copied 0` for a program whose updates never
+# changed: `^COPIES .* updates [0-9]+ in-place [0-9]+ by-count [0-9]+ declared [0-9]+ copied 0$` (this
+# entry's pattern before) was satisfied by that line, so a program that lost its update altogether --
+# printed the same values from a `let`, say -- still read green. The two numbers that make the row the
+# reading, one update and `by-count`, are only in `main`'s line.
 [[tests]]
 name = "var.loop_carry_append_copies_verdict"
-desc = "`camel inspect --copies` on the append-in-a-loop program: the verdict for the append, pinned. The value is the loop head's state and the body appends to it; the pin is the verdict the copies reading reports for that shape."
+desc = "`camel inspect --copies` on the append-in-a-loop program: the verdict for the append, pinned on the `main` graph's own row -- `updates 1 in-place 0 by-count 1 declared 0 copied 0`. The value is the loop head's state and the body appends to it. The pattern cannot be satisfied by the `__root__` graph's line, which reads `updates 0` and `copied 0` for every program: a pattern that accepts any graph's line is green on a program that has no update at all."
 kind = "behavior"
 tool = "camel"
 case = "../../../cases/compile/var/loop_append_copies.cml"
 args = ["inspect", "--copies", "${case}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-expect_stdout_matches = ["^COPIES .* updates [0-9]+ in-place [0-9]+ by-count [0-9]+ declared [0-9]+ copied 0$"]
+expect_stdout_matches = ["^COPIES main updates 1 in-place 0 by-count 1 declared 0 copied 0$"]
 timeout_ms = 30000
 # The state a `loop` starts a `var` from is the `var` as it stands where the loop is written, not the
 # value its declaration gave it: the last write before the loop is the version the head is entered
