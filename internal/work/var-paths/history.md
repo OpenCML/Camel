@@ -314,3 +314,10 @@ src/compile/src/gir/builder_resources.cpp:693-711   handleAccessKey → walk.val
 **窄版下一步（我批的）**：`capture` 分支把 **capture port 换成它的 cell 的 key**（`captures_`/`summary.variables` 拿到 cell 节点、`handleKeyOf` 一 key 一盒子），让 access 记进 `walk.valueKeys` 而不是 `return false`；**不碰调度器、不碰 `valueKeys` 结构**；**映射拿不到必须 fail-closed**（往"可能有读、必须排序"方向），不许退回"什么都不声明"。
 **判据**：该用例 **4 路 × 每路 3 次 = 12 次全部 `5\n5\n`**；同一二进制上修复前 3 次 `5\n1`、修复后 3 次 `5\n5`；`effects_syntax` 全绿；整层 `-AsMerge`；**任一路 3 次不一致即停报**。
 > **时间戳更正（2026-12-01 03:38 记）**：本页 2026-12-01 有若干条记录的时间戳写成了  4:22– 5:35，**实际发生在 03:2x–03:3x**（我读错了时钟，多写了一到两个小时）。条目内容与读数不受影响；以 git log 的时间为准。
+
+## 2026-12-01T03:46:00+08:00 `D-1201-054`：捕获口与捕获操作数的对应是**设计保证**，对不上就是 builder 没守住
+
+**决策者原话要点**："闭包值带着的东西恰好对应它的捕获口"是**设计保证**（`docs/design-principles.cn.md` 10 节第 (4) 条：函数值只能经内核接口构造，接口保证带着的东西恰好对应捕获口）⇒ **两本台账对不上就是 builder 没守住这条对应，修 builder 让它按构造顺序记下，不是设计侧问题、不用等裁。**
+**据此定的修法**：`ResourceSignature` 的 capture 分支不再 `return false`；用 `access.binding.index` 取**外层那串捕获操作数**（造闭包那个节点的捕获操作数，按构造顺序）里对应的那个，**key 取它的 `handleKeyOf`**，记进 `walk.valueKeys`。**不许**用"闭包可能碰任何盒子"的保守答案。`valueKeys` 结构与 `measured.ambient` 不动。
+**判据**：四路 × 3 次 = **12 次全 `5\n5\n`**，每次写明 `-Backends nvm,fvm,jit,prl`。
+**落地方式**：`b233253722` 那笔窄版**不许单独进 integration，与真修法同车**。
