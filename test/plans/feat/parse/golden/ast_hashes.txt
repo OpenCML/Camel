@@ -3193,6 +3193,7 @@ bb4c2b0e846f51c7 ok test/cases/modules/autodiff/library_data_parameter.cml
 a74f11b3f57ab518 ok test/cases/modules/autodiff/library_effect_runs_once.cml
 186b4d5d89eafb3f ok test/cases/modules/autodiff/library_erf_widths.cml
 247849b536680785 ok test/cases/modules/autodiff/library_flat_read_through_call.cml
+f3215062ebba9ede ok test/cases/modules/autodiff/library_forward_branch_join.cml
 77a85668ad09fbaf ok test/cases/modules/autodiff/library_forward_elementwise_both_legs.cml
 a0333a610be6b582 ok test/cases/modules/autodiff/library_forward_rules_a.cml
 c671c6c19db095fe ok test/cases/modules/autodiff/library_function_value_recursion.cml
