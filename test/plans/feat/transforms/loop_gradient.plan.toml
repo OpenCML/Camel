@@ -129,14 +129,14 @@ timeout_ms = 60000
 
 [[tests]]
 name = "loop_gradient.recursion_two_calls"
-desc = "`fib(n, x) = if n < 2 then x else fib(n - 1, x) + fib(n - 2, x)` calls itself twice on one path: a tree of calls, not a chain of rounds. Refused by name."
+desc = "`fib(n, x) = if n < 2 then x else fib(n - 1, x) + fib(n - 2, x)` calls itself twice on one path: a tree of calls, not a chain of rounds. Refused by name, by the forward transform."
 kind = "behavior"
 case = "../../../cases/compile/transforms/recursion_refused_two_calls.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 expect_exit = 1
-expect_refusal = ["split cause=recursion function=jvp_of_fib construct=\"a tree of recursive calls\""]
-expect_output_contains = ["transforms: split cannot cut 'fib': it calls itself more than once on one path", "recursion_refused_two_calls.cml:7:"]
+expect_refusal = ["jvp cause=callee function=fib"]
+expect_output_contains = ["transforms: jvp cannot differentiate through a tree recursion (`fib` calls itself 2 times in one call", "recursion_refused_two_calls.cml:7:"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
 

@@ -41,6 +41,7 @@
 #include <algorithm>
 #include <array>
 #include <format>
+#include <functional>
 #include <optional>
 #include <span>
 #include <string>
@@ -931,6 +932,68 @@ bool liftGraph(
         return liftGraph(state, loop, name, source, member, os, refusal, movingWith);
     } else if (!loopForm.why.empty() && function.regionCount() > 1) {
         os << "REINTERP jvp function=" << name << " tail=no why=" << loopForm.why << '\n';
+    }
+    // A function that calls itself more than once in one call is a tree recursion (design
+    // principles, "tree recursion"): its tangent is a tree of the same size as its calls, and a
+    // tail loop cannot be made of it. It is refused by that name, so the reason is not read off
+    // whatever the walk happened to stop at.
+    {
+        // The calls one run of the body makes, counted by region: the calls in a region, and for
+        // each branch in it the arm that makes the most (only one arm runs). A loop body counts as it
+        // stands.
+        std::vector<size_t> direct(function.regionCount(), 0);
+        camel::runtime::gc_node_ref_t lastCall = camel::runtime::kInvalidNodeRef;
+        for (camel::runtime::gc_node_ref_t ref = 0; ref < function.nodeCount(); ++ref) {
+            const camel::runtime::GCNode *at = function.node(ref);
+            if (at == nullptr || (at->kind != camel::runtime::GCNodeKind::Func &&
+                                  at->kind != camel::runtime::GCNodeKind::Call)) {
+                continue;
+            }
+            if (function.calleeIdOf(ref) == source) {
+                const size_t region = function.nodeRegion(ref);
+                if (region < direct.size()) {
+                    ++direct[region];
+                }
+                lastCall = ref;
+            }
+        }
+        const std::function<size_t(uint32_t)> executed = [&](uint32_t region) -> size_t {
+            size_t total = direct[region];
+            std::unordered_map<uint32_t, size_t> bestArmOf;
+            for (uint32_t r = 1; r < function.regionCount(); ++r) {
+                const camel::runtime::GCRegion *child = function.region(r);
+                if (child == nullptr || child->parent != region) {
+                    continue;
+                }
+                const size_t inside = executed(r);
+                if (child->kind == camel::runtime::GCRegionKind::Arm) {
+                    size_t &best = bestArmOf[child->owner];
+                    best         = std::max(best, inside);
+                } else {
+                    total += inside;
+                }
+            }
+            for (const auto &[owner, best] : bestArmOf) {
+                (void)owner;
+                total += best;
+            }
+            return total;
+        };
+        const size_t selfCalls = lastCall == camel::runtime::kInvalidNodeRef ? 0 : executed(0);
+        if (selfCalls >= 2) {
+            refusal.refusedOrigin =
+                static_cast<camel::source::origin_id_t>(function.nodeOrigin(lastCall));
+            refusal.refusedConstruct = "a tree recursion";
+            refusal.refusedWhy       = std::format(
+                "`{}` calls itself {} times in one call, so its derivative is a tree of as many "
+                "calls and has no loop form to walk: a tree recursion is not differentiated",
+                function.name(),
+                selfCalls);
+            os << "REINTERP jvp function=" << name
+               << " skip=" << refusalCauseName(RefusalCause::Callee) << '\n';
+            noteRefusal(RefusalReading("jvp", name, RefusalCause::Callee));
+            return false;
+        }
     }
     const camel::core::context::context_ptr_t &context = state.context;
     const camel::runtime::Program *program             = state.program;

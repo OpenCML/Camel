@@ -42,3 +42,15 @@ expect_exit = 0
 expect_stdout_contains = ["constant_arms x=3.0 fwd=2.0", "tensor_arms x=-3.0 fwd=7.0", "array_arm_is_the_input fwd=-5.0", "library_forward_branch_join all_ok=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
+
+[[tests]]
+name = "autodiff.tree_recursion_is_refused_by_name"
+desc = "A function that calls itself twice in one run of its body is a tree recursion (design principles): its derivative is a tree of as many calls and has no loop form, so the forward transform refuses it with that name -- `jvp cannot differentiate through a tree recursion` and the function that makes the two calls -- instead of whatever the walk stopped at inside the recursion. A recursion with one call per arm of a branch is not this refusal (only one arm runs)."
+kind = "negative"
+case = "../../../cases/modules/autodiff/library_refuses_tree_recursion.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm"]
+expect_exit = 1
+expect_output_contains = ["jvp cannot differentiate through a tree recursion", "`tree` calls itself 2 times in one call"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
