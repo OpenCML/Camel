@@ -213,10 +213,14 @@ const rule = (id) => RULES.find((r) => r.id === id)
 }
 
 {
-    const refs = new Map(['lane/prl', 'lane/prl-2', 'lane/prl-handoff', 'dm/prl-step3', 'lane/sprl'].map((n) => [n, n]))
-    const owned = items.branchNames({ id: 'prl', branches: [] }, refs)
-    check('an item owns its own name and its numbered branches, not another item whose name starts with it',
-        JSON.stringify(owned) === JSON.stringify(['lane/prl', 'lane/prl-2']), JSON.stringify(owned))
+    const names = ['lane/ssa', 'lane/ssa-2', 'lane/ssa-fold-arrays', 'dm/ssa-x', 'lane/ssa-x-foo', 'lane/ssa-x-2', 'lane/sssa', 'lane/other-thing']
+    const refs = new Map(names.map((n) => [n, n]))
+    const ids = ['ssa', 'ssa-x', 'other']
+    const owned = (id) => items.branchNames({ id, branches: [] }, refs, ids)
+    check('a branch with a descriptive suffix belongs to the item whose id it starts with', owned('ssa').includes('lane/ssa-fold-arrays') && owned('other').join() === 'lane/other-thing', JSON.stringify([owned('ssa'), owned('other')]))
+    check('with two ids that are prefixes of each other the longer one owns its branches', JSON.stringify(owned('ssa-x')) === JSON.stringify(['dm/ssa-x', 'lane/ssa-x-foo', 'lane/ssa-x-2']) && !owned('ssa').includes('lane/ssa-x-foo') && !owned('ssa').includes('dm/ssa-x'), JSON.stringify([owned('ssa'), owned('ssa-x')]))
+    check('the id alone and the id with a number still belong to the item, and a name that only shares letters does not', owned('ssa').includes('lane/ssa') && owned('ssa').includes('lane/ssa-2') && !owned('ssa').includes('lane/sssa'), JSON.stringify(owned('ssa')))
+    check('a name no id is a prefix of has no owner', items.branchOwner(ids, 'sssa') === null && items.branchOwner(ids, 'ssa-x-foo') === 'ssa-x' && items.branchOwner(ids, 'ssa') === 'ssa')
 }
 
 // The plugin loads measure.js as a single copy under its hot directory, where it cannot import its

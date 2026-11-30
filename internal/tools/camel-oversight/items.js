@@ -267,23 +267,27 @@ async function branchState(git, name, refs, targets, now) {
     }
 }
 
-/// A branch belongs to an item by name when its name after the prefix is the item id, or the id and a
-/// number (an item's second branch is its id with a numeric suffix): a suffixed name belongs to the item
-/// only when nothing but digits follows the suffix, so a longer name is another item's.
-function ownsBranch(id, rest) {
-    if (rest === id) return true
-    if (!rest.startsWith(`${id}-`)) return false
-    return /^[0-9]+$/.test(rest.slice(id.length + 1))
+/// The item a branch belongs to, by its name after `lane/` or `dm/`: the longest item id that the name
+/// equals or starts with followed by a hyphen (`lane/<id>`, `lane/<id>-2`, `lane/<id>-a-description`).
+/// The longest wins: with one item id that is a prefix of another's, a name that starts with the longer
+/// belongs to the longer.
+/// Null when no id matches: the branch is an orphan.
+export function branchOwner(ids, rest) {
+    let best = null
+    for (const id of ids) {
+        if ((rest === id || rest.startsWith(`${id}-`)) && (best === null || id.length > best.length)) best = id
+    }
+    return best
 }
 
-/// The branches an item owns: the ones it lists plus every branch named `lane/<id>`, `dm/<id>` or
-/// those with a number after the id.
-export function branchNames(item, refs) {
+/// The branches an item owns: the ones it lists plus every `lane/` or `dm/` branch it is the owner of
+/// among `ids`, every item id there is (the item's own when none is given).
+export function branchNames(item, refs, ids = [item.id]) {
     const names = [...item.branches]
     for (const short of refs.keys()) {
         if (names.includes(short)) continue
         const m = /^(?:lane|dm)\/(.+)$/.exec(short)
-        if (m && ownsBranch(item.id, m[1])) names.push(short)
+        if (m && branchOwner(ids, m[1]) === item.id) names.push(short)
     }
     return names
 }
@@ -332,9 +336,9 @@ export function overruns(item, branches, now) {
 
 // ---- the whole table --------------------------------------------------------------------------
 
-export async function evaluate(git, item, refs, targets, now) {
+export async function evaluate(git, item, refs, targets, now, ids = [item.id]) {
     const states = []
-    for (const name of branchNames(item, refs)) states.push(await branchState(git, name, refs, targets, now))
+    for (const name of branchNames(item, refs, ids)) states.push(await branchState(git, name, refs, targets, now))
     return {
         id: item.id,
         title: item.title,
@@ -365,7 +369,7 @@ export async function readAll(git, source, lines, now) {
         if (!item) continue
         for (const name of item.branches) listed.add(name)
         if (CLOSED.has(item.stage)) continue
-        rows.push(await evaluate(git, item, refs, targets, now))
+        rows.push(await evaluate(git, item, refs, targets, now, ids))
     }
     const order = new Map(STAGES.map((stage, index) => [stage, index]))
     rows.sort(
@@ -390,7 +394,7 @@ export async function orphanBranches(git, { ids, listed, refs }, lines) {
     for (const [short, ref] of refs) {
         if (!/^(lane|dm)\//.test(short) || merged.has(ref) || listed.has(short)) continue
         const rest = short.replace(/^(lane|dm)\//, '')
-        if (ids.some((id) => ownsBranch(id, rest))) continue
+        if (branchOwner(ids, rest) !== null) continue
         found.push(short)
     }
     return found.sort()
