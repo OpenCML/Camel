@@ -183,6 +183,14 @@ export rule jvp_stop_gradient::<T>(x: T) when is_float::<T>() { stop_gradient(x)
     T(0.0)
 } }
 
+/// `d(stop_gradient(xs)) = 0` on an array: the zero of an array has the array's extents, so the tangent
+/// is the tangent scaled by an array of zeros of the operand's shape, stated beside it for the reverse
+/// half (`mul_stated`, the spelling of the array product). The zeros are a value of the primal, and the
+/// reverse of the product hands the tangent a cotangent of zero.
+export rule jvp_stop_gradient_tensor::<T>(x: T[...]) when is_float::<T>() { stop_gradient(x) => func (dx: T[...]) {
+    mul_stated(dx, zeros_like(x), shape(x), shape(x))
+} }
+
 // ---- the forward rule of `matmul` ----
 //
 // The matrix product is the one operator a model meets at every step, and its key needs no
