@@ -3,8 +3,8 @@
 
 #pragma once
 
-#include "camel/runtime/draft.h"
 #include "camel/runtime/graph.h"
+#include "camel/runtime/graph_txn.h"
 
 #include <span>
 
@@ -25,12 +25,12 @@ namespace camel::runtime {
 /// (`tiles::compile` for a region, `jit::compile` for one call) do their edges here, so the rule
 /// has one implementation rather than two that drift.
 void moveStatementPlaceOnto(
-    GraphDraft &draft, const GCGraph &graph, std::span<const gc_node_ref_t> replaced,
+    GraphTransaction &txn, const GCGraph &graph, std::span<const gc_node_ref_t> replaced,
     gc_node_ref_t call);
 
 /// Points everything that read `replaced` at `call`: the value uses of the graph, and the three
 /// exits a graph has of its own (its output, its exit and its return), so a replaced node that was
 /// one of them is not left as a reference to a node the draft no longer holds.
-void replaceValueUsesOnto(GraphDraft &draft, gc_node_ref_t replaced, gc_node_ref_t call);
+void replaceValueUsesOnto(GraphTransaction &txn, gc_node_ref_t replaced, gc_node_ref_t call);
 
 } // namespace camel::runtime
