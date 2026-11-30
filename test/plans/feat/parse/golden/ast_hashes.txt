@@ -4387,6 +4387,7 @@ ea156fbbc16120c7 ok test/cases/opt/generic/arm_tail_gate_regions.cml
 26a24ebf0e82739a ok test/cases/opt/generic/arms_laid_out_whole_tensor.cml
 08f6fe799025351f ok test/cases/opt/generic/broken_branch.cml
 9d5f1bd921d29418 ok test/cases/opt/generic/broken_graph.cml
+62e07126b5f3571e ok test/cases/opt/generic/budget_bound.cml
 e6bf06e362e63aab ok test/cases/opt/generic/concat_chain.cml
 70821ce92b9174f1 ok test/cases/opt/generic/control_chain.cml
 79eb22973a9a870d ok test/cases/opt/generic/control_data_paths.cml
