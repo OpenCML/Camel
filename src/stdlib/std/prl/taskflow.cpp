@@ -2915,7 +2915,27 @@ void TaskflowExecSchedPass::runElements(
             flow.emplace([&drain]() { (void)drain(false); }).name("ELEMENTS");
         }
         taskGraphsRun_.fetch_add(1, std::memory_order_relaxed);
-        runOnExecutor(flow);
+        // A fault that comes out of a task here is not the operator's answer: the answer is the
+        // fault of the smallest index, and an element that faults is kept in `faults` -- but a
+        // fault can also leave a task without passing through that keeper (a call that faults
+        // while the executor unwinds it carries it out of the flow), and the one that leaves first
+        // is the one tf reports, whatever index it is. So the flow's own failure is held, the
+        // executor is drained as `.get()` would have drained it, and the keeper decides: an element
+        // that started runs to its end and reports through `faults`, so this wait ends with the
+        // elements, not before them.
+        std::exception_ptr escaped;
+        try {
+            runOnExecutor(flow);
+        } catch (...) {
+            escaped = std::current_exception();
+        }
+        if (escaped) {
+            executor_.wait_for_all();
+            if (faults.error) {
+                faults.rethrow();
+            }
+            std::rethrow_exception(escaped);
+        }
     }
     faults.rethrow();
 }
