@@ -4692,6 +4692,8 @@ a3925f0edd3eb2ae ok test/cases/probe/foreach_lambda/range_typed.cml
 29fccc209bb0d7a9 ok test/cases/probe/index_axis/legal_reads.cml
 240b8e7533bc9168 ok test/cases/probe/rule_branch/program_if_control.cml
 a930506f6a23da58 ok test/cases/probe/rule_branch/rule_if_right_side.cml
+8411225738eee514 ok test/cases/probe/ssa-path-write/loop_carried_plain.cml
+e033e0c6427bd1a9 ok test/cases/probe/ssa-path-write/two_writes_in_arm.cml
 541b0bf8b2555fd9 ok test/cases/probe/t301/bool.cml
 53e416b02711dec7 ok test/cases/probe/t301/int.cml
 63372e24ba39d13a ok test/cases/probe/t301/string.cml
