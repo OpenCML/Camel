@@ -231,3 +231,10 @@ diff --stat origin/integration...HEAD: 7 files, +171
 **两条新红**（另一次四层验收读数）：opt 920/918/2——egions.survive_commit_body、egions.owner_refused；两条都断言 ` REGIONS count=5 in_inner=2 in_outer=1 `，实际 ` count=7 in_inner=2 in_outer=2 ` ⇒ **in_outer 1→2**，其余 refused 计数一个没变。基线取 102/103/104 的 durations.tsv（那两条三次都 pass）；**promotion-105-reds.tsv 不存在**（105 未跑），先前"105 已跑"是协调者的错，已更正。
 **因果**：真·装车前尖是 **fdd27b2c4**（ d8c5937de 的唯一父）；61d762e908 **已含**该车（merge-base --is-ancestor rc=0），不能用来判因果。
 **处置**：lane-kinds-oper 并行出机制与候选补丁 lane/pass-as-function-region-count；两小时修不好就 evert -m 1；**不许改 in_outer=1 那条断言**。
+
+## 2026-12-01T05:35:00+08:00 opt/regions 两条红：引进那一笔找到、收窄补丁落地（29224653ce）
+**引进那一笔 = 382cf02afa**（4f43e1a02c 的孪生体，内容相同；尖上带的是它）：尖往回 50 笔 9370035045 上 opt/regions **6/6 PASS**（sha256 63ac9dc4512f），当尖 **4/6**（sha256 4ab0edca0426）；这 50 笔里动 src/kernel/runtime/ 的只有它。
+**一行定位**：src/kernel/runtime/draft_regions.cpp:126 的 setNodeRegion(ensureDraftNode(port), id) 把"端口清单里列的**每一个**节点"移进区域；	est::regions 交给外层 Block 的端口是**普通取值节点**（	est/passes/test/regions.cpp:593 明确排除 GCNodeKind::Port）⇒ 取值节点被算成 outer，in_outer 1→2（count 不变、拒绝计数不变：所有拒绝规则判的是**表的形状**，没有一条数成员个数）。
+**收窄补丁**：lane/pass-as-function-region-count @ 29224653ce（基 29341ecca，1 笔，21 +/6 −，只动 draft_regions.cpp）——循环里先读 kind（draft 里没有该节点时读 aseGraph()->node(port)->kind），**kind != GCNodeKind::Port 就 continue**。读数：egions 6/6、onnx 123/123（两条点名均 PASS）、eat/opt 920/920、smoke 3/3、eat/runtime 37/37、[FAIL] 全空；提交后干净尖再跑 egions 6/6（sha256 200faf520815）。
+**没有走 evert** 的理由：车的能力（ONNX 123/123）也要保住，收窄能同时保住两边；**若收窄让 ONNX 那条红回来，那时才 revert 把 382cf02afa 带进尖的那次合并**。
+**选单缺口（元层，已报决策者）**：	est/plan-selection.json:408-409（src/kernel/core/ + src/kernel/runtime/）与 :418-419（src/kernel/ + src/stdlib/std/builtin/）的计划清单**都不含 eat/opt** ⇒ 改运行时永远选不到断言区域归属的 opt/regions。

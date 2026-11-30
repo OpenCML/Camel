@@ -269,3 +269,9 @@ b986cc3371 prl: a join skips only the siblings answered before its call…   (= 
 **6 个 cpp 格 efused**（2/b1/b2/b3/c0/c2）：**编译成功、exe 生成，但 stdout 为空**（stderr 无诊断）⇒ 记 NA，**不是时间读数**；**这是一条独立缺陷线索**（cpp 后端在这 6 个用例上什么都不输出），论文 cpp 列必须写"该格无输出"。
 **偏差照实报**：窗口是**两段**（04:52:53–05:04:53 + 05:05:45–05:11:40，约 19 分钟）——第一段副本把相对路径指错、12 格 Cannot open file，挪到保持相对深度的位置补跑；两段各有完整证据，页里没并成一段。
 **量具**：prl-width.ps1（-SelfTest 9/9）读既有 [prl] offered/taken/inlined，断言 	aken ≤ offered、inlined = offered − taken、P≥2 宽度恒定；默认路径取 $PSScriptRoot，不写死池槽。
+
+## 2026-12-01T05:35:00+08:00 W1 那 6 个 cpp 格：页里两句被证伪（更正页在做）
+**真相分两类**：1/c2 = **Windows runner 少了"把 out\latest\libs 放进子进程 PATH"**（xit 0xC0000135 STATUS_DLL_NOT_FOUND；补上 PATH 后 xit 0、stdout 与 expected 逐字相同、xec_ms **131.0 / 130.8**）；2/2/3/c0 = **矩阵被复制到 D:\Temp\w1-matrix** 跑、../binary-trees/model.cml 失效，**同批 vm/jit 也各红 12 行**（真实目录重跑 2 全流程 exit 0、stdout 与 expected 相同）。
+**"编译成功、exe 生成了"是残留错觉**：$WorkRoot 目录复用不清空 ⇒ prog.cpp 是 12-01 04:54、prog.exe/out/rr 是 **11-30 16:23**。
+**结论**：**该修不该删**——修 runner（补 PATH、detail 补读 stderr、每格带戳目录并清空），在真实目录**重跑**这 6 个程序的 cpp 列与 2/b2/b3/c0 的 vm/jit 列。docs/design/cpp-standalone/README.cn.md:19-21 与 docs/cpp_export_build.md:3-5 明写"桥"是设计内**可测分支**，"cpp 只保证语义不保证可跑"不成立。
+**协调者的错**：把"6 格 refused"直接当"cpp 后端缺陷"报给决策者，**没核产物 mtime**；三查法本就要求这一条。
