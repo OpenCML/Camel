@@ -246,11 +246,13 @@ ssa-default-path     2451/2448/3          ← pg96 两条 + ast_record_changed
 | process | process.cml:15 | 1 / 4 / 0 | |
 | math | math.cml:33 | 96 / 54 / 0 | 声明面算子最多 |
 | time | 	ime.cml:13 | 2 / 4 / 0 | |
-| random | andom.cml:33 | 9 / 16 / 1 | |
+| random | 
+andom.cml:33 | 9 / 16 / 1 | |
 | this | 	his.cml:11 | 0 / 1 / 0 | 最小 |
 | fs | s.cml:26 | 1 / 16 / 0 | |
 | hash | hash.cml:14 | 1 / 2 / 0 | |
-| re | e.cml:19 | 2 / 7 / 1 | |
+| re | 
+e.cml:19 | 2 / 7 / 1 | |
 | str | str.cml:24 | 4 / 16 / 0 | |
 | env | nv.cml:14 | 0 / 2 / 0 | |
 | json | json.cml:22 | 3 / 38 / 1 | |
@@ -270,10 +272,13 @@ n/signatures/nn.cml:40（2 / 24 / 0） |
 | graph | graph.cml:45 | 10 / 70 / 11 | 最大库 |
 | state | state.cml:36 | 5 / 7 / 1 | |
 | verify | 无顶层 .cml | 未取得 | 模块在 CMakeLists.txt:286，无声明文件可数 |
-| rewrite | ewrite.cml:29 | 13 / 14 / 7 | |
+| rewrite | 
+ewrite.cml:29 | 13 / 14 / 7 | |
 | onnx | onnx.cml:33 | 4 / 6 / 1 | |
 
-非模块目录 6 个（dup_probe、pyplot、python、ulesets、std、	est）；非模块顶层 .cml 18 个（prelude.cml:39 241 / 252 / 2、rray.cml:31 31 / 44 / 0、ules.cml:346 0 / 11 / 0、opt.cml:197 0 / 7 / 0 等，逐个计数见交回）。
+非模块目录 6 个（dup_probe、pyplot、python、
+ulesets、std、	est）；非模块顶层 .cml 18 个（prelude.cml:39 241 / 252 / 2、rray.cml:31 31 / 44 / 0、
+ules.cml:346 0 / 11 / 0、opt.cml:197 0 / 7 / 0 等，逐个计数见交回）。
 
 **W9 缺口 29 格**：28 个模块的**运行时**导出算子数——口子在（camel inspect --ops <program>，scripts/check-operator-uses.mjs:78），但本机 out/latest/bin/camel.exe 是 11-27 17:10 的构建、与尖不同基准，按"混口径不算读数"记未取得；另 erify 的声明位置 1 格。
 
@@ -281,7 +286,8 @@ n/signatures/nn.cml:40（2 / 24 / 0） |
 
 补上页里只给区间/列级中位的：rontend_ms、startup_ms 四列各 12 格，std::cpp 的 	ranslate_ms/compile_ms 12 格。例：rontend_ms a4 = 11.2 / 11.9 / 10.9 / 11.3（fvm/jit/cpp/prl）、b2 = 35.5 / 33.3 / 32.7 / 32.7；startup_ms cpp 列普遍 4.6–10.6 ms，fvm 列 15.5–27.3 ms。
 
-**W1 仍缺 12 格**：std::opt（opt=1）一列，需工作站按 un_cell.sh 跑；构建机上无可比读数。§5a c1 prl 那一格判**不可比**（5 次 44.4/49.7/41.8/63.3/41.6 s，窗口 load 3→73），证据齐、不是缺。
+**W1 仍缺 12 格**：std::opt（opt=1）一列，需工作站按 
+un_cell.sh 跑；构建机上无可比读数。§5a c1 prl 那一格判**不可比**（5 次 44.4/49.7/41.8/63.3/41.6 s，窗口 load 3→73），证据齐、不是缺。
 
 ## 2026-11-30T20:30+08:00 决策者：读数
 
@@ -333,3 +339,9 @@ CC 补充材料的探针（`dm/cc-supplements`，换底后在容器里重跑）�
 (i) 去掉阶段调用后的执行约 462（fvm）、757（nvm）；加速取回比例：fvm 约 86%，nvm 约 101%（最小值读法分别 66% 与 约 100%，噪声大）。优化耗时之比：阶段调用本身约为 (ii) 的 0.1，计入库加载则约 1.0。
 
 提交：见本分支 `dm/cc-supplements`（未推送）。
+
+## 2026-11-30 21:5x 剩余读数缺口清成 13 行（`lane-stdlib-reds` 只读清点，协调者摘）
+
+先标已闭合，免得表被看大：W1 主表 36 格 + §5a prl 12 行、W1 的 frontend/startup/translate/compile 72 格、W6 格数核对（**3300 对，2800 错**）、W9 的 27 个模块运行时算子数、W6「共用机制」一行（`internal/reports/cc-eval-w6/2026-11-30/SUMMARY.cn.md:68` 与 `w6-shared-mechanism.csv`：160 文件 / 76,383 行）。
+
+缺口按"能不能现在量"分六类（每行在原表里带路径与行号）：现在能（#8 W6 十六条归因，已派 `task-606`；#12 W11 `inline_call(at)` 变体）、等今晚窗口（#4 W2 的 E8 21:00–21:20，归 `lane-oper-shape-guard`）、等工作站净场（#1 W1 的 opt=1 列、#2 W1 §5a `c1` prl 格、#9 W7 外部参照、#13 `perf.startup`）、等 12-03 冻结（#3 W1 定版）、决策已排除（#6 `#jit` 增列、#7 `#gpu`/ORT、#11 W10 "scale 无关"）、**不适用**（#10 `verify` 两格：**不是语言模块**，只是 `rewrite` 的 C++ 源码目录，没有"运行时导出算子数"这一列可填——不写"缺"、不写"不可得"，决策者 `D-1130-338` ③）、缺定稿口径（#5 W3 探针整篇收口）。
