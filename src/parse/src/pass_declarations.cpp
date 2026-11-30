@@ -13,8 +13,9 @@
  * The reader is installed when the program loads.
  */
 
+#include "pass_spec_reader.h"
+
 #include "execute/pass_declarations.h"
-#include "execute/pass_spec.h"
 
 #include "camel/core/error/diagnostics.h"
 #include "camel/core/source/manager.h"
@@ -253,7 +254,7 @@ DeclarationFile readDeclarations(const std::string &module, const std::string &p
 /// Installs the reader while the program loads, so the pipeline's own files can ask a question
 /// about a `.cml` file without owning the parser.
 struct ReaderInstalled {
-    ReaderInstalled() { setDeclarationFileReader(&readDeclarations); }
+    ReaderInstalled() { setPassSourceReader({&readDeclarations, &parseSpec}); }
 };
 
 const ReaderInstalled readerInstalled;

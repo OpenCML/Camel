@@ -11,6 +11,7 @@
 #include "camel/execute/pass/base.h"
 #include "camel/execute/pass/params.h"
 #include "camel/execute/pass/snapshot.h"
+#include "camel/parse/entry.h"
 #include "camel/utils/log.h"
 #include "compile.h"
 #include "core/debug_core.h"
@@ -288,7 +289,7 @@ RunOutcome runScriptOnce(const std::string &targetFile) {
             return failed();
         auto *graph = program->root();
         st.ctx->setEntryResultDeclared(
-            camel::execute::entryDeclaresReturnType(st.parser ? st.parser->ast().get() : nullptr)
+            camel::parse::entryDeclaresReturnType(st.parser ? st.parser->ast().get() : nullptr)
                 .value_or(true));
         camel::execute::writeEntryResultTo(st.ctx, std::string());
 

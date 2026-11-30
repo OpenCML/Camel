@@ -705,8 +705,7 @@ std::shared_ptr<Definition> buildDefinition(
         for (size_t i = 0; i < ports.size(); ++i) {
             portTypes.push_back(patternFn->graph()->funcType()->normTypeAt(i));
         }
-        const gc_node_ref_t result =
-            camel::execute::resolveRuntimeTailValueRef(const_cast<GCGraph *>(&graph));
+        const gc_node_ref_t result = camel::runtime::resolveRuntimeTailValueRef(&graph);
         if (result == camel::runtime::kInvalidNodeRef) {
             err::throwRuntimeFault(
                 err::RuntimeDiag::InvalidArgument,

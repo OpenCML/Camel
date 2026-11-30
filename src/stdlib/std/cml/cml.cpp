@@ -661,7 +661,7 @@ class CmlPrinter {
     /// function value and, for a module with captured top-level values, the closure fill around
     /// it are the only nodes the printer hides from the top-level statements.
     void findEntry(GCGraph *root) {
-        gc_node_ref_t ref = camel::execute::resolveRuntimeTailValueRef(root);
+        gc_node_ref_t ref = camel::runtime::resolveRuntimeTailValueRef(root);
         while (ref != camel::runtime::kInvalidNodeRef) {
             const camel::runtime::GCNode *node = root->node(ref);
             if (node == nullptr) {
@@ -2369,7 +2369,7 @@ class CmlPrinter {
     };
 
     void printStatements() {
-        gc_node_ref_t tail          = camel::execute::resolveRuntimeTailValueRef(graph_);
+        gc_node_ref_t tail          = camel::runtime::resolveRuntimeTailValueRef(graph_);
         bool tailPrintedAsStatement = false;
         // The names of one function's block are not the names of the next: two functions may both
         // bind `base` (the corpus' `linear.cml` does), and only one block's names are in scope.
@@ -3714,7 +3714,7 @@ class CmlPrinter {
             }
         }
 
-        const gc_node_ref_t tail = camel::execute::resolveRuntimeTailValueRef(lambda);
+        const gc_node_ref_t tail = camel::runtime::resolveRuntimeTailValueRef(lambda);
         const Body body          = buildBody(0, tail, outerIndent, false);
 
         std::string text;

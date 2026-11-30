@@ -58,6 +58,13 @@ class Executor : public std::enable_shared_from_this<Executor> {
     std::unordered_map<std::string, std::shared_ptr<const ::PassDescriptor>> passKernels_;
 };
 
+/// The operator that answers a call of a pass a module filed a kernel for: one function for every
+/// such pass, because the pass is the URI the call names. Running a pass is the standard library's
+/// work (src/stdlib/std/exec/pass_call_operator.cpp), so the operator is installed from there
+/// while the program loads and the executor asks for it here; until it is installed a filed kernel
+/// answers no operator.
+void setPassCallOperator(operator_t op);
+
 using executor_ptr_t     = std::shared_ptr<Executor>;
 using executor_factory_t = std::function<executor_ptr_t()>;
 
