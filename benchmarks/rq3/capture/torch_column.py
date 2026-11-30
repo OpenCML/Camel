@@ -1,3 +1,6 @@
+# Copyright (c) the OpenCML Organization
+# SPDX-License-Identifier: MIT
+
 """The torch column: hand a port to `torch.compile` and report what was captured.
 
 Two readings, because a break count alone does not say whether the loop is in the graph:

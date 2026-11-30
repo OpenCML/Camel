@@ -1,3 +1,6 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
 // node phase_ms.mjs <tp.json>  ->  "opt_ms sched_ms compile_ms": depth-0 rows of `camel --time-phases`:
 // opt = every `pass` row that is neither a scheduling pass nor std::defunctionalize's; sched = the
 // scheduling pass (std::nvm|std::fvm); compile = the `compile` row (library load included).

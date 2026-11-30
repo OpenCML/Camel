@@ -198,6 +198,42 @@ const RULES = [
         reason: 'a C helper of the test tooling (the allocator shim), not a test case',
     },
 
+    // Deny: programs ported from public repositories, kept beside our own harness. Each is somebody
+    // else's code and its docstring says where it came from and under what licence; our two lines
+    // would claim a file we did not write. The ports are named one by one, not by directory: the
+    // harness files in the same directories are ours and do carry the header.
+    {
+        path: /^benchmarks\/rq3\/capture\/fairseq_beam\.py$/,
+        member: false,
+        reason: 'ported from facebookresearch/fairseq (commit 3d262bb25690e4eb2e7d3c1309b1e9c406ca4b99), MIT; the docstring carries the source and licence',
+    },
+    {
+        path: /^benchmarks\/rq3\/capture\/mingpt_generate\.py$/,
+        member: false,
+        reason: 'ported from karpathy/minGPT (commit 37baab71b9abea1b76ab957409a1cc2fbfba8a26), MIT; the docstring carries the source and licence',
+    },
+    {
+        path: /^benchmarks\/rq3\/capture\/odeint_adaptive\.py$/,
+        member: false,
+        reason: 'ported from rtqichen/torchdiffeq (commit 657943acefa826ef04c025ebeb1ff5e9d60dc268), MIT; the docstring carries the source and licence',
+    },
+    {
+        path: /^benchmarks\/rq3\/capture\/reinforce_loop\.py$/,
+        member: false,
+        reason: 'ported from pytorch/examples (commit acc295dc7b90714f1bf47f06004fc19a7fe235c4), BSD-3-Clause; the docstring carries the source and licence',
+    },
+
+    // Allow: the passes' own C++ tests. They are C++ this repository wrote, so the two lines apply
+    // the way they do to the product; nothing pins their line numbers, which is why the cases under
+    // `test/cases/` and `test/plans/` are denied above and these are not.
+    {
+        path: /^test\/passes\/test\//,
+        ext: CPP_EXT,
+        member: true,
+        kind: 'C/C++',
+        reason: 'the pass tests: C++ this repository wrote, and no line number of it is pinned',
+    },
+
     // Allow: the standard library's declarations, in whichever root the tree keeps its library in:
     // `src/stdlib/<module>/` after the move, the flat `stdlib/` before it.
     {

@@ -1,3 +1,6 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
 // Runs every Camel implementation the manifest names and checks its output.
 //
 // What is compared is stated in the manifest, and this script obeys it: an entry whose `expected`
