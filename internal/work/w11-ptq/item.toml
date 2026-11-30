@@ -1,0 +1,8 @@
+title = "W11 训练后量化：由程序选时机的例子"
+owner = "coordinator"
+stage = "开发"
+since = "2026-11-30T14:07+08:00"
+hands = []
+branches = []
+criteria = ["跑通并给读数"]
+links = []
