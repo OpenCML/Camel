@@ -70,3 +70,19 @@ println('xs[1]={}'->format<xs[1]>) -> xs[1]=2
 ⇒ **`immutableNameOf` 的判据一换，"闭包里捕获的 `var` 交给 `var` 形参"这一族 8 条从"拒"变"受"**。`requireCapturedNameWritable`（`builder_calls.cpp:1007`）是原则 3.5/197 的另一条规则，诊断原判"不在合并范围"，现在证明**它会与合并面相交**：可写根的三种表示（`isVariable`／`ssa_.find`／`loopStatePorts_`）里，捕获的名字落在哪一类，决定了这 8 条是拒还是受。
 
 **这是 `dm/path-writeback` 必须先定的一句**（已报决策者 `D-1130-279` 的回执里）：捕获的名字算不算"可写根"。定了它，`isWritableNameRoot` 才能既修好字段/下标实参、又不动捕获面。
+
+## 2026-11-30T18:25+08:00 协调者：两条交接发现（都不改代码，记事实）
+
+**① `isWritableNameRoot` 已经在尖上，本事项的"实现"降成"验证"。**
+`lane-editview-commit` 在解 `lane/exit-path-crash` 的换底冲突时现查（尖 `ef38147064`）：
+```
+src/compile/src/gir/builder.h:3365                    bool isWritableNameRoot(const std::string &name);
+src/compile/src/gir/builder_operator_writes.cpp:321   bool Builder::isWritableNameRoot(...)     ← 定义
+src/compile/src/gir/builder_operator_writes.cpp:387   if (!isWritableNameRoot(name)) { … }      ← pathAssignmentOf 已调
+src/compile/src/gir/builder_with.cpp:60               … || isWritableNameRoot(name) …           ← immutableNameOf 已调
+src/compile/src/gir/builder_call.cpp:3149             isWritableNameRoot(moduleLevelName(root->name()))   ← 路径写回也用
+```
+落的正是当初诊断建议的形状与位置（很可能是 `autodiff-a7`/`opt-budget` 那批带进来的）。⇒ 这格剩下的只是两条读数：正例 `var p = {a: 1, b: 2}` 之后 `f(p.a)` 能否过；负例同一棵变量上 `p.x = 9` 是否仍报。已派 `lane-witness` 只读跑这两个最小程序。
+
+**② "同一个根"有两份定义：`rootOf` 与 `placeRootOf`。**
+同一处逻辑里，同名根判定用局部闭包 `rootOf(arg.expr)`（`builder_call.cpp` 约 3019），路径写回的根用 `placeRootOf(arg.expr)`（约 3149）。两者对"根"的定义可能不同（如 `a[0].f`、元组下标这类形状）。**这是既有语义、不是换底引入的**，`lane/editview-commit` 没有改动它、只报出来——**这是"同一概念两份真相"的形状**，交决策者判：要么证明两者对允许的形状等价（那就该合一），要么说明它们问的不是同一个问题（那就该把名字改到不撞）。本轮不派工。
