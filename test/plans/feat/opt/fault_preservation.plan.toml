@@ -52,6 +52,20 @@ expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
 expect_stdout_starts_with = "before\n"
 
 [[tests]]
+# The run its `*_agrees_with_cpp` differential compares against, written with `backends = false` so it
+# is not expanded: a reading starts `fvm` (`docs/test-plans.md`, "Which Back Ends A Run Reads"), so the
+# `.nvm` copy of an expanded entry does not start there, and a `compare_to` naming it finds nothing to
+# compare with. An entry that names no back end is not expanded and is not affected by which back ends
+# a reading reads; the expanded entry above still reads all four on `-Backends all`.
+name = "dce_chained_division.dce_reference"
+desc = "The same `std::cxx::dce` run on nvm, written as a single run so every reading starts it: the C++ sweep of the program the Camel sweep is held to, on the back end the differential reads."
+backends = false
+case = "../../../cases/opt/fault_preservation/dce_chained_division.cml"
+args = ["${case}", "std::cxx::dce", "std::nvm"]
+expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
+expect_stdout_starts_with = "before\n"
+
+[[tests]]
 name = "dce_chained_division.opt"
 desc = "The same program through the whole optimizer."
 case = "../../../cases/opt/fault_preservation/dce_chained_division.cml"
@@ -72,6 +86,17 @@ name = "chained_cast.dce"
 desc = "`std::cxx::dce` keeps the unread conversion."
 case = "../../../cases/opt/fault_preservation/chained_cast.cml"
 args = ["${case}", "std::cxx::dce", "${backend}"]
+expect_stdout_starts_with = "before\n"
+expect_output_contains = ["conversion to 'f32[2, 3]' failed"]
+
+[[tests]]
+# The nvm run its `chained_cast.camel_dce_agrees_with_cpp` differential compares against; see the
+# comment on `dce_chained_division.dce_reference`.
+name = "chained_cast.dce_reference"
+desc = "The same `std::cxx::dce` run on nvm, written as a single run so every reading starts it."
+backends = false
+case = "../../../cases/opt/fault_preservation/chained_cast.cml"
+args = ["${case}", "std::cxx::dce", "std::nvm"]
 expect_stdout_starts_with = "before\n"
 expect_output_contains = ["conversion to 'f32[2, 3]' failed"]
 
@@ -112,7 +137,7 @@ kind = "differential"
 case = "../../../cases/opt/fault_preservation/dce_chained_division.cml"
 args = ["${case}", "opt::dce", "${backend}"]
 backends = ["nvm"]
-compare_to = "dce_chained_division.dce.nvm"
+compare_to = "dce_chained_division.dce_reference"
 compare_fields = ["exit_code", "stdout_normalized"]
 
 [[tests]]
@@ -132,7 +157,7 @@ kind = "differential"
 case = "../../../cases/opt/fault_preservation/chained_cast.cml"
 args = ["${case}", "opt::dce", "${backend}"]
 backends = ["nvm"]
-compare_to = "chained_cast.dce.nvm"
+compare_to = "chained_cast.dce_reference"
 compare_fields = ["exit_code", "stdout_normalized"]
 
 [[tests]]
@@ -140,6 +165,17 @@ name = "one_hot_oob.dce"
 desc = "`std::cxx::dce` keeps the unread `one_hot`: the call may fault, so the program reports the label outside [0, classes) and exits 1."
 case = "../../../cases/modules/tensor/one_hot_oob.cml"
 args = ["${case}", "std::cxx::dce", "${backend}"]
+expect_diagnostic_name = "RuntimeDiag::IndexOutOfRange"
+expect_output_contains = ["Index 3 is out of range for the class dimension of one_hot of length 3"]
+
+[[tests]]
+# The nvm run its `one_hot_oob.camel_dce_agrees_with_cpp` differential compares against; see the
+# comment on `dce_chained_division.dce_reference`.
+name = "one_hot_oob.dce_reference"
+desc = "The same `std::cxx::dce` run on nvm, written as a single run so every reading starts it."
+backends = false
+case = "../../../cases/modules/tensor/one_hot_oob.cml"
+args = ["${case}", "std::cxx::dce", "std::nvm"]
 expect_diagnostic_name = "RuntimeDiag::IndexOutOfRange"
 expect_output_contains = ["Index 3 is out of range for the class dimension of one_hot of length 3"]
 
@@ -159,5 +195,5 @@ kind = "differential"
 case = "../../../cases/modules/tensor/one_hot_oob.cml"
 args = ["${case}", "opt::dce", "${backend}"]
 backends = ["nvm"]
-compare_to = "one_hot_oob.dce.nvm"
+compare_to = "one_hot_oob.dce_reference"
 compare_fields = ["exit_code", "stdout_normalized"]

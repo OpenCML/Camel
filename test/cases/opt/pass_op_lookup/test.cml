@@ -1,0 +1,21 @@
+/**
+ * The declaration of the pass this directory's plan writes as `test::alias`: its `#op` names the
+ * kernel `test:declared`, and `alias` is not `declared`. A pipeline that resolved a pass name by
+ * `module::function` would look for a kernel registered as `test:alias`, find none, and refuse the
+ * name; the line the kernel prints is the reading that it is the one that ran
+ * (src/kernel/execute/pass.cpp: a declaration's `#op` is what its name resolves through, and
+ * `module::function` answers only when the declaration writes none).
+ *
+ * The kernel is `test:declared` (src/stdlib/std/selftest/params_test_passes.cpp): it prints its own
+ * name and every parameter the declaration gives, so `test::declared flag=true (given) declared=1`
+ * after a pipeline wrote `test::alias` can only come from `#op`.
+ *
+ * The case runs with `-I .`, which puts this directory on the module search path, so `test.cml` is
+ * the module `test` the way `stdlib/<module>.cml` is for a run without one.
+ */
+
+#op('test:declared')
+with <
+    flag: bool = false
+>
+export func alias::<F>(f: F) => F! when is_function::<F>()

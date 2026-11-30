@@ -2286,7 +2286,7 @@ void Builder::markNonRetainingReads() {
         node_handle_t cell = draft.ref(normInputsOf(read).front());
         const auto peek    = peekGroup->resolve({}, {nodeTypeOf(cell)}, statics);
         GUARD(peek.has_value(), "__var_peek__ rejected a variable.");
-        nodeGraphOf(read)->retargetOperNode(read, *peek);
+        nodeGraphOf(read)->retargetOperNode(read, peekGroup, *peek);
     }
     syncedReads_.clear();
 }
