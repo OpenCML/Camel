@@ -481,17 +481,40 @@ void writeModelFile(const Model &model, const std::filesystem::path &path) {
         std::error_code ec;
         std::filesystem::create_directories(path.parent_path(), ec); // open() reports failures
     }
-    std::ofstream out(path, std::ios::binary | std::ios::trunc);
-    if (!out) {
-        throw std::runtime_error(
-            "onnx: cannot open '" + camel::utils::pathToUtf8(path) + "' for writing");
+    // The bytes go to a name beside the target and the target is made by a rename, so a write
+    // that fails part way leaves the name it was asked for without a file instead of with one
+    // that opens: a model file is read by a tool that cannot tell a short file from a small
+    // model. A failure clears the name it wrote; a run the process does not survive (a file size
+    // limit, a full disk that ends the run) leaves only the temporary name.
+    std::filesystem::path partial = path;
+    partial += ".partial";
+    const auto clear = [&partial] {
+        std::error_code ec;
+        std::filesystem::remove(partial, ec);
+    };
+    {
+        std::ofstream out(partial, std::ios::binary | std::ios::trunc);
+        if (!out) {
+            throw std::runtime_error(
+                "onnx: cannot open '" + camel::utils::pathToUtf8(path) + "' for writing");
+        }
+        out.write(
+            reinterpret_cast<const char *>(bytes.data()),
+            static_cast<std::streamsize>(bytes.size()));
+        out.flush();
+        if (!out) {
+            out.close();
+            clear();
+            throw std::runtime_error(
+                "onnx: failed to write '" + camel::utils::pathToUtf8(path) + "'");
+        }
     }
-    out.write(
-        reinterpret_cast<const char *>(bytes.data()),
-        static_cast<std::streamsize>(bytes.size()));
-    out.flush();
-    if (!out) {
-        throw std::runtime_error("onnx: failed to write '" + camel::utils::pathToUtf8(path) + "'");
+    std::error_code ec;
+    std::filesystem::rename(partial, path, ec);
+    if (ec) {
+        clear();
+        throw std::runtime_error(
+            "onnx: failed to write '" + camel::utils::pathToUtf8(path) + "': " + ec.message());
     }
 }
 
