@@ -313,3 +313,7 @@ only these back ends run, and `all` runs every one)
 **19→16 是哪三个**（按引入笔查，不是随手挑）：`689d7e6fec` 带进的 `DeclaredSignatureMismatch`、`DeclaredEffectExceeded`，与 `a6d4f48234`/`96792bbb7f` 的 `JitExecHasNoKernel`；三条都用 `expect_diagnostic_name` 钉在已有用例上（`probe/editview.plan.toml` 两条、`feat/opt/jit_compile.plan.toml` 一条）。**没有调门槛**。
 **两条假码**：`RuntimeDiag::First`/`Late` 全仓只出现在那四行计划里，`registry.tsv` 从没有过、也不是改名（用例里是用户 kind `fail('First', …)`）⇒ 删掉"钉不存在码"那半句，保留消息断言与"不出现 a later round"。
 **唯一剩红是先在的**：`catalog.doc_is_generated` ⇒ `--verify-doc` rc=1（`docs/diagnostics.md` 落后于 `registry.tsv`，命令只读 registry 与 doc、不读计划），跟着 `17059b116b` 来；处置归合并位：每批装完跑 `--write` 再核 `--verify-doc`，变了随批提交。
+
+## 2026-12-01T08:0x 两条整层红暂时没有车道（按 owner 记在基线页，冻结后第一条）
+
+`internal/reports/red-baseline.tsv` 里 `modules.checkpoints/native_state_checkpoints` 与 `mm.capacity/capacity.fold_clone_limit` 两行写的是"unassigned (first item after the freeze)"：盘上**没有**这两片的在办车道，而按铁律 6（`lane/` 未合 22 > 20）现在**不开新车道**，所以它们**只记归属、不派人**。冻结后第一条活按这两片开。
