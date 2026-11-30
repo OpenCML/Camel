@@ -358,3 +358,6 @@ worktree: D:/Projects/Camel-wt/ssa-residue2  2d4ef5e38f [lane/ssa-path]   ← �
 **-d 的判据（留下）**：ssa-branch-carry-tuple-d @ 5222ae945f 让 modules.onnx/export_var_append 由绿转红（ExportUnsupported: ':op/gt_d' at node ''，xport_var_append.cml:13:26），而同一份 onnx.plan.toml 在收窄的枝上 123/123 绿 ⇒ **"退回不收窄"被这条用例否掉**；缺陷页 2026-12-01-unnarrowed-branches-break-export.cn.md 已进尖。机制：臂的 output/value/type 无条件写 ⇒ 导出器在 append 处产出的错误值被当普通值带出 ⇒ 成为"未处理错误"。
 **ssa-loop-carried**：换底到当尖、1 笔 dfdc34b8af、零冲突；-Plan 四后端：ssa_lowering 23/23、	ransforms 233/232/1（唯一红=基线）、parse/frontend 7/7、**onnx 123/123**。
 **.lane 的口径**：该 .lane 来自那次被吞 -Backends 的 -AsMerge（ackends=fvm），**多后端证据按四份 -Plan**；8aa5250adc 进尖后 ssa_lowering.plan.toml:201-251 的加性并集冲突才会出现。
+
+## 2026-12-01T05:35:00+08:00 ssa-loop-carried 换底重取（65cb199165，基 9509017878）
+零冲突、1 笔、树空；--numstat 与交回逐行相同（uilder_ssa.cpp +98、ssa_lowering.plan.toml 21/11 等 7 文件）。-AsMerge ⇒ 3882/2452/1、[FAIL] 只有基线 	ranspose_loop_escape…nvm、**opt.regions 两条 0 次出现**（没被带走）；-Plan modules/onnx 四后端 **123/123**。.lane 来自只跑 vm 那趟（-Backends 被吞，第 6 位 multi-backend-records 修它），全后端口径用 -Plan。**8aa5250adc 仍未进尖** ⇒ ssa_lowering.plan.toml:201-251 的 addative 并集冲突还没到；进尖后要再换底一次、只接 additive，>3 处停手。

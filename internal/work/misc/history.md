@@ -301,3 +301,8 @@ only these back ends run, and `all` runs every one)
 ## 2026-12-01T05:45:00+08:00 主检出 16 项未跟踪残留：派了判定（未删）
 主检出 git status --porcelain -uall 长期显示 16 项未跟踪（ffine.onnx、walk.onnx、子 目录/、数据 文件 🐪.txt 等），车道们"未动它们"但没人判过来源。已派一条车道做只读判定（列清单 + git log -S/grep 判来源 + 三分类建议：删 / 入库 / 加 .gitignore），**不删任何东西**；.gitignore 的改动要先经协调者批。
 **风险（判据）**：若测试把产物掉在仓库根 ⇒ 某个测试没在临时目录里跑（缺陷）；若用例输入没入库 ⇒ 别人跑不出来。"未动"不等于"没问题"。
+
+## 2026-12-01T05:35:00+08:00 16 项测试残留判完并删除；🐫/🐪 名字错误改正
+**残留位置更正**：那 16 项**不在主检出**（主检出 status -uall 0 行），在池子槽 Camel-wt\console-res；全部 mtime **11-30 23:12**，早于修复提交 3c56fa89bb（11-30 23:49:42）37 分钟 ⇒ **修前遗留债**。判：**删 16/16**（已 git clean -f -- <16 个名字>，删后 status -uall 0 行，未碰那行已跟踪改动 internal/tools/prl-width.ps1）；**入库 0 项**（git grep 证明这些名字只出现在 <out: 写侧）；**.gitignore 不加**（?? 行本身就是警报，因已修且有防再犯自测）。
+**名字错误（一字符）**：文档与内部记录把文件名写成 🐫（双峰），而 nv_paths.cml:21 写的是 🐪（单峰）⇒ 按 🐫 grep 现场一无所获。已改：docs/test-plans.md:2396、internal/archive/pending-work.cn.md:449、internal/work/misc/history.md:194（协调者）+ scripts/check-plan-refs.mjs:44、	est/tools/tree-guard.mjs:12-13、	est/cases/tools/tree_guard.mjs:146（车道，lane/misc-emoji-name-mismatch @ e0eb659883，4 处）。自测 	ree_guard 改前改后 rc=0（那条自测在 **slow** 层，-Tier fast 选不中）。
+**一个自己踩的坑**：用 PowerShell [char]0x1F42B 做替换时把三个文件写成**空文件**（ConvertFromUtf32 的长度与 WriteAllText 的承接没核），已 git checkout -- 恢复并改用 node 重做，逐个核「替换 1 处、字节数不变」。

@@ -584,3 +584,11 @@ node scripts/diagnostics-catalog.mjs --check --root <树>                    →
 **工具坑（已复原）**：
 ew-worktree.ps1 -Reuse 失败时**已 checkout 一条枝再报错**，提示语还把人往 
 px husky 引 ⇒ 一条车道在别人的枝上提交了一笔（22e4030e7）；复原做法 git update-ref 退回原尖 + 还原 5 文件 + merge-base --is-ancestor 验不在。建议 -Reuse 失败即不创建/自动退回。
+
+## 2026-12-01T05:35:00+08:00 "整层绿"要写明选中了哪些计划——选择覆盖率第一次量出来
+按被测树自己的 scripts/lib/merge-selection.mjs#selectedPlans()（不是我另写规则）重建最近 **40 次合并**的选中集：
+**计划文件 526 份**（八种目录：eat 454 / perf 31 / probe 26 / stress 6 / gpu 5 / debug 2 / smoke 1 / regress 1）；**fast 层 456 份**（runner 原文 The whole fast layer (456 plan file(s) (smoke 1, feat 454, regress 1))）；并集覆盖 **324/456** ⇒ **132 份（29.0%）一次没被选中**（eat/opt 54、eat/tools 32、eat/runtime 13、eat/transforms 6、eat/para 5…；eat/modules 0，因为它被目录级展开整体选中过）；**6/40 次合并的选中集为空**（原文 
+o rule in test/plan-selection.json matches the 3 changed file(s) … so the selection is empty）。
+**记录面缺口**：D:\Temp\camel-gate-state\promotion 86 份 job.json **没有"选中计划清单"字段**（changed-since-develop.txt 是 117 行**文件**、layer-summary.json 只有总数）⇒ **"这次读了哪些计划"现在无法从记录回答**。
+**判据修订（协调者）**：从今天起审"某层全绿"的交回，**先问"这次选中了哪些计划"**；没有清单按"只读了选中集"记。论文里"整层"只在真跑 -Tier all 时用。
+**归元层**：建议 job.json 加 plans 字段（最小改动、不改选择行为），已报决策者。
