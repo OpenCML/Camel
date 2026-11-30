@@ -382,29 +382,56 @@ std::unordered_map<const GCT::Node *, Builder::SsaAnswer> Builder::scanBodyForSs
                 const bool plainTarget = target != nullptr && target->type() == GCT::NodeKind::DREF;
                 const bool rebuiltBySsa = lowering_ == LoweringMode::Ssa && rebuildablePath(target);
                 if (!plainTarget && !rebuiltBySsa) {
-                    std::function<void(const GCT::Node *)> keepCell = [&](const GCT::Node *place) {
-                        if (place == nullptr) {
+                    // The place is written, and what it is written *in* is the variable the path
+                    // starts at: `v` of `v[i] = e` and of `v.f = e`. The index of an element
+                    // (`i`) is a value the path reads, not a place it writes, so a name that only
+                    // stands in an index keeps its own class -- a counter used as `count[r - 1]` is
+                    // no cell for that. The walk below reads it as the use it is. A place of a shape
+                    // this descent does not know (a field of a call's result) is answered as before:
+                    // every name in it keeps a cell.
+                    const auto keepCellOf = [&](const GCT::Node *place) {
+                        if (place == nullptr || place->type() != GCT::NodeKind::DREF) {
                             return;
                         }
-                        if (place->type() == GCT::NodeKind::DREF) {
-                            if (const GCT::Node *decl = lookup(place->name())) {
-                                SsaAnswer &answer = eligible[decl];
-                                answer.asValue    = false;
-                                answer.asHandle   = false;
-                                if (answer.refusal == SsaRefusal::None) {
-                                    // The write lands in one of the declaration's places, so a cell
-                                    // is what the name needs. That shape is no step of the cut and
-                                    // has a name of its own: the refusal says so rather than
-                                    // naming the flat class, which is one this lowering answers.
-                                    answer.refusal = SsaRefusal::PathWrite;
-                                }
+                        if (const GCT::Node *decl = lookup(place->name())) {
+                            SsaAnswer &answer = eligible[decl];
+                            answer.asValue    = false;
+                            answer.asHandle   = false;
+                            if (answer.refusal == SsaRefusal::None) {
+                                // The write lands in one of the declaration's places, so a cell
+                                // is what the name needs. That shape is no step of the cut and
+                                // has a name of its own: the refusal says so rather than
+                                // naming the flat class, which is one this lowering answers.
+                                answer.refusal = SsaRefusal::PathWrite;
                             }
                         }
-                        for (size_t i = 0; i < place->size(); ++i) {
-                            keepCell(place->at(i));
-                        }
                     };
-                    keepCell(target);
+                    const std::function<void(const GCT::Node *)> keepEveryName =
+                        [&](const GCT::Node *place) {
+                            if (place == nullptr) {
+                                return;
+                            }
+                            keepCellOf(place);
+                            for (size_t i = 0; i < place->size(); ++i) {
+                                keepEveryName(place->at(i));
+                            }
+                        };
+                    const GCT::Node *root = target;
+                    while (root != nullptr && root->type() != GCT::NodeKind::DREF) {
+                        const bool element = root->type() == GCT::NodeKind::LINK &&
+                                             root->size() == 3 && root->at(0) != nullptr &&
+                                             root->at(0)->type() == GCT::NodeKind::DREF &&
+                                             root->at(0)->name() == "__idx__";
+                        if (element) {
+                            root = root->at(1);
+                        } else if (root->type() == GCT::NodeKind::ACCS && root->size() > 0) {
+                            root = root->at(0);
+                        } else {
+                            keepEveryName(target);
+                            root = nullptr;
+                        }
+                    }
+                    keepCellOf(root);
                 }
                 // A self-referential write through a method (`v = v->append(x)`) is deliberately
                 // NOT excluded here, and that is measured, not an omission: making such a name a

@@ -2607,7 +2607,7 @@ c769535d920d5c6c ok test/cases/consistency/narrowing/var_not_narrowed.cml
 d815ab4f72bd8a5a ok test/cases/consistency/new_values/dropped_lambda_in_a_void_position.cml
 f333696142d02f3e ok test/cases/consistency/new_values/dropped_nested_block.cml
 81e291c7cf11572e ok test/cases/consistency/new_values/dropped_void_body.cml
-e3331e06f5f5b4fd ok test/cases/consistency/new_values/fannkuch_v1_original.cml
+23300f0dbb295917 ok test/cases/consistency/new_values/fannkuch_v1_original.cml
 a3e1aa68faf0affc ok test/cases/consistency/new_values/loop_carried_counter.cml
 e5104cf865dd57a5 ok test/cases/consistency/new_values/macro_append.cml
 ff2b5624cddf20cf ok test/cases/consistency/new_values/peek.cml
@@ -4634,6 +4634,7 @@ a930506f6a23da58 ok test/cases/probe/rule_branch/rule_if_right_side.cml
 541b0bf8b2555fd9 ok test/cases/probe/t301/bool.cml
 53e416b02711dec7 ok test/cases/probe/t301/int.cml
 63372e24ba39d13a ok test/cases/probe/t301/string.cml
+fb0ded8f776e5246 ok test/cases/regress/nested_loop_counter_in_index.cml
 033a2196e8695e77 ok test/cases/resources/conflict_per_resource.cml
 1d8195e737281964 ok test/cases/resources/effects.cml
 c45ab6f734e65bc5 ok test/cases/resources/names.cml
