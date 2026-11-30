@@ -1,0 +1,17 @@
+tier = "fast"
+
+[[tests]]
+name = "ip.ssa_arm_value_refused"
+kind = "behavior"
+case = "../../../cases/probe/inplace_append/arm_last_use.cml"
+args = ["--lowering", "ssa", "${case}", "std::nvm"]
+expect_exit = 1
+expect_stderr_contains = ["does not handle a branch arm whose value does not fit the JOIN's type yet", "arm_last_use.cml:4:9"]
+
+[[tests]]
+name = "ip.legal_shape_ssa"
+kind = "behavior"
+case = "../../../cases/probe/inplace_append/flat_append.cml"
+args = ["--lowering", "ssa", "${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["[1]"]

@@ -1,0 +1,5 @@
+func main() sync {
+    var acc: int[] = []
+    acc = acc->append<1>
+    println(acc)
+}

@@ -73,8 +73,8 @@ int checkFrontend(
                    << "\n]" << std::endl;
         else
             output << "camel: internal error: " << error.what()
-                   << "\nThis is a defect of the compiler, not an error of the program. No shape the program "
-                   "can write reaches it."
+                   << "\nThis is a defect of the compiler, not an error of the program: a shape the program "
+                   "can write reached a build with no answer for it."
                    << std::endl;
         ASSERT(false, error.what());
     } catch (...) {
