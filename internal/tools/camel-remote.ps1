@@ -3599,6 +3599,57 @@ if [ '$NoBuild' = 'True' ]; then
         fi
     done
     echo "[camel-remote] out/$verifyTag artifacts: `$art_note"
+    # The bytes, against the bytes this install's own build recorded. A product can be replaced (a
+    # half-copied collect, another tree's build landed on top) or merely touched, and either way its
+    # mtime stops answering "is this the product that build made". The record beside the install is
+    # what answers that, so it is read before anything below trusts the numbers.
+    art_rec="out/$verifyTag/.camel-artefacts"
+    art_replaced=''
+    art_touched=''
+    if [ -f "`$art_rec" ]; then
+        while read -r rec_name rec_mtime rec_sha; do
+            case "`$rec_name" in
+                camel) art="`$art_bin" ;;
+                libcamel.so) art="`$art_lib" ;;
+                *) continue ;;
+            esac
+            if [ ! -f "`$art" ]; then
+                art_replaced="`$art_replaced`$rec_name missing; "
+                continue
+            fi
+            if [ -n "`$rec_sha" ]; then
+                now_sha=`$(sha256sum "`$art" | cut -d' ' -f1)
+                now_mtime=`$(date -r "`$art" +%s)
+                if [ "`$now_sha" != "`$rec_sha" ]; then
+                    art_replaced="`$art_replaced`$rec_name sha256 now=`$(printf %.12s "`$now_sha") recorded=`$(printf %.12s "`$rec_sha"); "
+                elif [ -n "`$rec_mtime" ] && [ "`$now_mtime" != "`$rec_mtime" ]; then
+                    art_touched="`$art_touched`$rec_name mtime `$(date -d @`$rec_mtime +%Y-%m-%dT%H:%M:%S) -> `$(date -r "`$art" +%Y-%m-%dT%H:%M:%S) with sha256 unchanged (`$(printf %.12s "`$now_sha")); "
+                fi
+            fi
+        done < "`$art_rec"
+    else
+        echo "[camel-remote] out/$verifyTag has no product record (.camel-artefacts is absent): this install was built before that record, so its mtime against these sources is all this run can read"
+    fi
+    if [ -n "`$art_replaced" ]; then
+        echo "[camel-remote] -NoBuild refused: the products are not the ones this install's own build recorded: `$art_replaced"
+        if [ '$AllowStale' = 'True' ]; then
+            echo '[camel-remote] -AllowStale: continuing anyway -- the numbers below belong to the products named above'
+            export CAMEL_GATE_STALE_ALLOWED="[STALE-ALLOWED products-replaced]"
+        else
+            echo '__CAMEL_REMOTE_STALE_BINARY__'
+            exit 4
+        fi
+    fi
+    if [ -n "`$art_touched" ]; then
+        echo "[camel-remote] -NoBuild refused: a product's mtime moved after the build while its bytes did not, so which build it belongs to can no longer be read from the product: `$art_touched"
+        if [ '$AllowStale' = 'True' ]; then
+            echo '[camel-remote] -AllowStale: continuing anyway -- the product above no longer tells which build it is'
+            export CAMEL_GATE_STALE_ALLOWED="[STALE-ALLOWED products-touched]"
+        else
+            echo '__CAMEL_REMOTE_STALE_BINARY__'
+            exit 4
+        fi
+    fi
     art_newer=''
     if [ -f "`$art_bin" ]; then
         art_newer=`$(find src include modules tools stdlib third_party cmake kernel parse compile lib -type f -newer "`$art_bin" 2>/dev/null | head -5 )
@@ -3719,6 +3770,20 @@ if [ '$NoBuild' != 'True' ]; then
         exit `$code
     fi
     rm -f "`$build_progress"
+    # What this build produced, recorded beside the install: a later -NoBuild run has to be able to
+    # tell "the bytes this build made" from "some other build's bytes", and a product's mtime alone
+    # stops answering that the moment anything touches or replaces it. The hash is what survives a
+    # touch and what changes on a replacement, so both are written here, by the run that made them.
+    art_record=''
+    for art in "out/$verifyTag/bin/camel" "out/$verifyTag/libs/libcamel.so"; do
+        if [ -f "`$art" ]; then
+            art_record="`$art_record`$(basename "`$art") `$(date -r "`$art" +%s) `$(sha256sum "`$art" | cut -d' ' -f1)
+"
+        fi
+    done
+    if [ -n "`$art_record" ]; then
+        printf '%s' "`$art_record" > "out/$verifyTag/.camel-artefacts" 2>/dev/null || true
+    fi
     # What the build was handed, and what it left behind: a generator that ran inside it would have
     # rewritten a tracked file here, and every target compiled from that file would be compiled from
     # bytes that are not in the commit. This is the reading that says so, before the plan runs against
