@@ -1,0 +1,35 @@
+import { opt } from std
+import { Node, nodes, op, op_name, graph_of, name } from graph
+
+// The subject the pass is applied to: two equal expressions, so the pipeline has something to
+// merge and the rewritten graph is not the graph the program wrote.
+func subject(x: int) => int {
+    let a = x + 1
+    let b = x + 1
+    return a * b + a * b
+}
+
+func opText(n: Node) => string spelling {
+    return match op(n) {
+        case null => ''
+        case o => op_name(o)
+    }
+}
+
+// The canonical reading of a function's graph: its name, then one line per node in the graph's own
+// order.
+func describe(f: (x: int) => int) => string spelling {
+    return name(graph_of(f)) + '\n' + nodes(graph_of(f))->map<func (n: Node) => string {
+        return opText(n)
+    }>->join<'\n'>
+}
+
+// The same pass reached the other way: an import brings the name by name, and the bare name is the
+// value the module exports (`import { opt } from std`). A name an import brings by name is the name
+// the program means, whatever it is (design principles 10.2) -- and a pass is a function of its
+// module like any other.
+func main() spelling sync {
+    let f = opt
+    let g = f(subject) !! subject
+    println(describe(g))
+}
