@@ -56,6 +56,9 @@
  *   --layer <command>       runs the whole fast layer in {worktree} ({backends}: the back ends to read, comma-joined, or `all`); must leave {worktree}/test/results/fetched/<run>/summary.json
  *   --layer-timeout <s>     the layer command is ended with its whole tree after this long (default 7200)
  *   --short-timeout <s>     the same for the tree-maker, the cleanup and the publish command (default 600)
+ *   --list-cases-command <c>  lists the plan tree of {worktree}, every tier and kind of plan, as the runner's
+ *                           `--list-cases` prints it (default: the runner over test/plans and the perf and
+ *                           stress directories the tree has); tells a case that left the layer from one that is gone
  *   --accept-missing <names>  comma-separated `plan/case` names that the previous reading had and
  *                           this one may lack because they were deleted on purpose; the record lists them
  *   --cleanup <command>     drops the remote run of {worktree}; used when a job ends abnormally
@@ -105,6 +108,7 @@ import {
     reassignLock,
     releaseLock,
     runLimitedSync,
+    splitCommand,
     startDetached,
     startTimeOf,
     tailLog,
@@ -141,7 +145,7 @@ function parseArgs(argv) {
     const valued = new Set([
         'tip', 'repo', 'state-dir', 'layer', 'cleanup', 'publish-command', 'publish-worktree', 'tree-maker', 'remote',
         'develop', 'reports', 'reports-ref', 'jobs', 'heartbeat-limit', 'heartbeat-interval', 'lines', 'job',
-        'layer-timeout', 'short-timeout', 'accept-missing',
+        'layer-timeout', 'short-timeout', 'accept-missing', 'list-cases-command',
     ])
     const bare = new Set(['publish', 'from-batch', 'no-fetch', 'no-verify-publish', 'json'])
     for (let i = 0; i < argv.length; i += 1) {
@@ -419,6 +423,7 @@ function doStart(flags) {
             layer: flags.layer || DEFAULT_LAYER,
             layerTimeout: Number(flags['layer-timeout'] || 7200),
             shortTimeout: Number(flags['short-timeout'] || 600),
+            listCasesCommand: flags['list-cases-command'] || null,
             acceptMissing: String(flags['accept-missing'] || '').split(',').map((name) => name.trim()).filter(Boolean),
             cleanup: flags.cleanup === undefined ? DEFAULT_CLEANUP : flags.cleanup,
             publishCommand: flags['publish-command'] || DEFAULT_PUBLISH,
@@ -526,6 +531,49 @@ function doCancel(flags, positional) {
 // ---------------------------------------------------------------- the worker
 
 const KEY = (plan, test) => `${plan}\t${test}`
+
+/**
+ * Where an entry that moved went, `old full name -> new full name`, from the tree's own
+ * `test/selection/moved-entries.json` (empty when the tree keeps none). A `split` entry stays under
+ * its old name too, so it is never absent and its mapping is harmless.
+ */
+function movedEntries(tree) {
+    const file = path.join(tree, 'test', 'selection', 'moved-entries.json')
+    const moved = new Map()
+    if (!fs.existsSync(file)) return moved
+    const doc = JSON.parse(fs.readFileSync(file, 'utf8'))
+    for (const entry of doc.entries || []) if (entry.old && entry.new) moved.set(entry.old, entry.new)
+    return moved
+}
+
+/**
+ * Every case the plan tree of `tree` holds, whatever tier or kind it is filed under, as the plan
+ * runner lists them (`--list-cases`: its own plan loading, sweeps and tier filter, so there is no
+ * second reading of the tree here). The default asks for `--tier all` over the whole tree and over
+ * the perf and stress directories the whole tree leaves out. Returns `Map<full name, tier>`.
+ */
+function listPlanTree(config, tree, values) {
+    let command = config.listCasesCommand
+    if (!command) {
+        const plans = 'test/plans'
+        const targets = [plans, ...['perf', 'stress'].map((kind) => `${plans}/${kind}`).filter((dir) => fs.existsSync(path.join(tree, dir)))]
+        command = `node test/tools/run-tests.mjs ${targets.join(' ')} --tier all --list-cases`
+    }
+    const [program, ...args] = splitCommand(fill(command, values))
+    const ran = spawnSync(program, args, { cwd: tree, encoding: 'utf8', timeout: config.shortTimeout * 1000, maxBuffer: 1 << 28, windowsHide: true })
+    if (ran.error || ran.status !== 0) {
+        const said = (ran.stderr || '').trim().split('\n').slice(-2).join(' ')
+        throw new Error(`the plan tree could not be listed (${ran.error ? ran.error.message : `exit ${ran.status}`}): ${said}`)
+    }
+    const cases = new Map()
+    for (const line of ran.stdout.split(/\r?\n/)) {
+        if (!line.startsWith('{')) continue
+        const row = JSON.parse(line)
+        if (row.name) cases.set(row.name, row.tier ?? '')
+    }
+    if (cases.size === 0) throw new Error('the plan tree listing held no case')
+    return cases
+}
 
 function parseRedTable(text) {
     const names = new Set()
@@ -727,6 +775,10 @@ async function runWorker(flags) {
             problems.push(`this reading measured the ${readTier} tier and promotion ${previous.n} the ${previous.tier} tier; a promotion compares against one of the same tier`)
         }
         const accepted = new Set(config.acceptMissing || [])
+        // Cases of the previous reading that this one does not hold but the plan tree still does
+        // (they left the layer), and cases found again under a new name.
+        const leftLayer = []
+        const renamedCases = []
         if (rows && previous?.cases) {
             const present = new Set(rows.map((row) => KEY(row.plan, row.test)))
             // A case of one back end that this reading did not read is not missing from it: the list
@@ -743,11 +795,47 @@ async function runWorker(flags) {
                 .map((key) => key.replace('\t', '/'))
                 .filter((name) => !accepted.has(name))
                 .sort()
+            // Three kinds of absence. A case the tree's moved-entries table maps to a name this
+            // reading holds was renamed or moved, not lost. A case (or its new name) that the plan tree
+            // still holds under another tier or kind left this layer: it is listed, not judged. Only a
+            // case the tree no longer has and nothing maps is gone.
+            const moved = movedEntries(tree)
+            const lost = absent.filter((name) => {
+                const to = moved.get(name)
+                if (to && present.has(to.replace('/', '\t'))) {
+                    renamedCases.push(`${name} -> ${to}`)
+                    return false
+                }
+                return true
+            })
+            let gone = lost
+            let listingFailed = null
+            if (lost.length) {
+                let inTree = new Map()
+                try {
+                    inTree = listPlanTree(config, tree, values)
+                } catch (error) {
+                    // Without the listing nothing can be called "left the layer": the cases stay absent.
+                    listingFailed = error.message
+                }
+                gone = lost.filter((name) => {
+                    const where = [name, moved.get(name)].find((candidate) => candidate && inTree.has(candidate))
+                    if (!where) return true
+                    leftLayer.push({ case: name, now: where, tier: inTree.get(where) })
+                    return false
+                })
+            }
+            if (leftLayer.length || renamedCases.length) {
+                appendLog(dir, `[absent] ${renamedCases.length} found under a new name, ${leftLayer.length} left this layer (still in the plan tree), ${gone.length} gone`)
+                for (const entry of leftLayer) appendLog(dir, `[absent] left the layer: ${entry.case}${entry.now === entry.case ? '' : ` (now ${entry.now})`}, tier ${entry.tier || '?'}`)
+            }
+            absent.length = 0
+            absent.push(...gone)
             if (absent.length) {
                 const shown = absent.slice(0, 40).join(', ')
                 problems.push(
                     `${absent.length} case(s) of promotion ${previous.n}'s reading are absent from this one: ${shown}${absent.length > 40 ? `, and ${absent.length - 40} more` : ''}` +
-                        ' (deleted on purpose? name them with --accept-missing)',
+                        ' (deleted on purpose? name them with --accept-missing)' + (listingFailed ? `; ${listingFailed}, so no case could be told to have left the layer` : ''),
                 )
             }
         }
@@ -849,6 +937,8 @@ async function runWorker(flags) {
                 still_red_not_timeout: stillRed,
             },
             ...(acceptedAbsent.length ? { accepted_missing_cases: acceptedAbsent } : {}),
+            ...(renamedCases.length ? { renamed_cases: renamedCases } : {}),
+            ...(leftLayer.length ? { left_this_layer_cases: leftLayer } : {}),
             red_table: `${config.reports}/${redsName}`,
             red_table_rows: red.size,
             durations_file: `${config.reports}/${durationsName}`,
