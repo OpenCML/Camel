@@ -1006,8 +1006,8 @@ check(
     genFail.out,
 );
 
-// Rule 31: a lane's own commit that changes only generated files, or only records under
-// internal/reports/ or internal/work/, stops the lane before the build, with the commit's hash and title.
+// A lane's own commit that changes only generated files, or only records in the reports or
+// work-item directories, stops the lane before the build, with the commit's hash and title.
 const noiseGenerated = generatedScenario('noise-gen', (work) => {
     git(work, ['checkout', '--quiet', '-b', 'lane/noisy', 'integration']);
     write(work, 'src/real.cpp', 'int real() {}\n');

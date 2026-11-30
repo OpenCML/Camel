@@ -110,8 +110,8 @@
  *
  * A lane that touches the build, the cases or the tools (arrivalClass build or read) and carries a commit of its own (merge base to its tip, along the first parent, so what it
  * merged in from others is not read) whose every changed file is a generated file, or lies under
- * internal/reports/ or internal/work/, is skipped before the build with that commit's hash and title
- * (rule 31 of internal/collab/rules.md). A commit that mixes such files with code, cases or pages is
+ * the records directories (reports and work items), is skipped before the build with that commit's
+ * hash and title: a code lane delivers its change, and readings go to the item's history. A commit that mixes such files with code, cases or pages is
  * not noise and does not stop the lane.
  *
  * Exit codes: 0 done (lanes may have been skipped; read the summary), 2 the tool could not do its
@@ -801,7 +801,7 @@ function main() {
     }
 
     // A lane's own commits (merge base to tip, first parent, no merges) that change only generated
-    // files or records (internal/reports/, internal/work/). Returns up to three "<hash> <title>"
+    // files or records (the reports and work-item directories). Returns up to three "<hash> <title>"
     // strings joined; null when there is none or the lane's history could not be read.
     const noiseCommits = (sha) => {
         const base = git(['merge-base', baseSha, sha], { allowFailure: true })

@@ -65,7 +65,7 @@ const PROTECTED = ['develop', 'main', 'release', 'fsh-dev', 'integration']
 // lanes were actually waiting, and the coordinator ran two lanes.
 const LANE_BRANCH = /^lane\//
 
-// Branches whose commits are a delivery to tidy (rule 31): lanes and the decision-maker's sub-agents.
+// Branches whose commits are a delivery that should be tidied before it is merged: lane/* and dm/*.
 // docs/ and seat/ branches are records and merging, not deliveries.
 const DELIVERY_BRANCH = /^(lane|dm)\//
 
