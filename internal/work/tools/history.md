@@ -426,3 +426,10 @@ PID 77168 (parent 88636 dead, 起于 2026-12-01T00:13:51)  pwsh → camel-remote
 **处理**：`taskkill /T /F` 逐棵结束（输出原文：`SUCCESS: The process with PID … has been terminated.`）；**没有碰任何 git 进程**，没有删任何锁文件——锁随进程结束失效。
 **为什么它们卡住**：面板上两趟都在 `phase: plan` 停留 55+ 分钟（`var-paths` 起于 00:01:50、`pools-red` 起于 23:56:29），而发起它们的会话已经不在 ⇒ 典型"会话死了、远端 run 还占着树"。
 **后果与恢复**：`var-paths` 树的锁解开后，`stdlib-reds` 立即重发 `--changed` 与 11 行 `--drop`；`perf` 那辆（`lane/perf-w-readings`）重跑它的读数。**教训**：会话被打断前若正在跑 `-QueueOnTreeLock`，下一个用同一棵树的车道会被无声挡住 **一个多小时**；以后车道交回/暂停前先看面板有没有自己那棵树的 `phase: plan` 残留。
+## 2026-12-01T10:35+08:00 推闸只认 promotion 红表：表外的红一律 new red，没有开关
+**读数（合并位原文）**：`merge-batch: 7439 case(s) read, 6 red, 4 not in 2026-11-30-promotion-101-reds.tsv` ⇒ `merged 1`、`pushed no (new reds)`、`MB_EXIT=5`。
+**源码判据**：`scripts/merge-batch.mjs` 里 `const held = reading.newReds.length > 0;`，只有 `!held` 才推；`--red-exit` 只影响 runner 的退出码判定，**不能放行**。
+**后果**：表外的红（那 4 条 a8 转正红）**挡住队里每一辆车**——换底、读数都对也没用。
+**三条出路**：① 起一次 promotion 把红记进表（要读整层 + 记录枝并回尖）；② 决策者给 `known_fail` 口径（改判据，只有他能给）；③ **让"把这几条改绿"的车先装**——它自己树上绿 ⇒ `newReds` 为 0 ⇒ 能推；落尖后全队解锁。
+**本次选 ③**：`D-1201-046` 的转正车优先；一小时交不回来则回头问决策者 ①/②。
+**给车道的一句话**：**"已知"的唯一来源是 promotion 表；表外的红不会因为"我们知道原因"而被放行**——所以"知道它为什么红"与"允许它红"是两件事，后者只有决策者能给（`known_fail`）。
