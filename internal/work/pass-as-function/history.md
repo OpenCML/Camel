@@ -126,3 +126,8 @@ camel: internal error: std::bad_alloc
 CC 稿的核心：遍是普通函数，模块遍是值，导出只有一条路，jit::compile 走 invoke。相关的诊断与示例也在这里收口。
 
 由 `pass-as-function`、`export-one-road`、`module-pass-value`、`module-ref`、`editview-inline`、`onnx-append-reverse`、`native-decl-unloaded-badalloc`、`jit-invoke` 合成，下面是它们原来的记录，按时间排。
+
+## 2026-11-30T19:34+08:00 协调者：裁定
+
+`export-model-one-road` 压笔（21 → 1 笔 `ba672965ff`）后换底撞一处冲突 `test/plans/feat/modules/onnx.plan.toml`（上游 156 条目 / 我方 155，冲突仅 1 处）。**裁 (A)**：保留上游 `known_fail` 整块、只把 `known_fail_ends_when.prints` 的 pin 换成改名后的对应测试名；`timeout_ms` 取上游 300000、我方 120000 丢掉；`cpu_budget_ms = 75000` 一并去掉（我方那笔未引入）。**理由**：`known_fail_ends_when` 一旦匹配不到，跑测器报 `known failure changed its mind`，那是把一次改名伪装成一次修复；而"宿主 onnxruntime 缺 ConvTranspose/MaxUnpool 内核"这条红要宿主读数才能撤。**结果**：pin 旧名→新名 `onnx::export_model equiv: PASS` **未变**（被改的是程序里的请求调用，遍名不变），合并后 0 个冲突标记、155 条目。
+另：压后那笔里带进的 `internal/reports/2026-11-29-export-model-one-road-symbols.cn.md` **已 `git rm` + `--amend` 剔除**（`internal/reports` 行数 0）。

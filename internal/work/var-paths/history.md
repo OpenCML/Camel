@@ -223,3 +223,9 @@ func main() sync { var p = {a: 1, b: 2}; take(p.a) }
 原则 198/203/210：路径实参调用后写回，同根的两个 var 实参点名诊断；余下 C++ 算子的 var 输入、剩余参数展开、具名实参。
 
 由 `path-argument-writeback`、`var-arg-same-root`、`var-record-field-arg` 合成，下面是它们原来的记录，按时间排。
+
+## 2026-11-30T19:34+08:00 协调者：读数
+
+`exit-path-crash` 换底：`ea04b2168d` → **`fd1dab7567`**（基 `240bbda13b` 换底到当尖，零冲突，两笔：`compile: a call whose two var arguments name the same place is refused` + `tests: the byref page no longer passes one variable twice`）。
+`-AsMerge` 首次被工具**拒跑**（`exit 2`）：`-AsMerge reads what a merge reads; it excludes -Plan and -Changed` ⇒ 正确形状是 `-AsMerge` **单独**给选择器，不带 `-Changed`/`-ChangedBase`/`-Plan`。已按正确形状重跑。
+判据里 `array_alias` 三条（`distinct_roots_accepted`/`duplicate_root_refused`/`subscripted_root_refused`）要逐条 PASS 原文，`ast hashes: … 0 stale` 要贴原句。

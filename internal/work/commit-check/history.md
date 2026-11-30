@@ -62,3 +62,7 @@
 提交按 ECOOP 的条件查结构、类型与冲突访问；块按内容认身份，提交只走它能改到的图。
 
 由 `iv-block-commit`、`iv-region-port`、`block-identity`、`commit-walk`、`struct-keyed-access` 合成，下面是它们原来的记录，按时间排。
+
+## 2026-11-30T19:34+08:00 协调者：读数
+
+`commit-walk` 交回：枝重放到 `f4f1c32855af4ed4f6aac287b9ca87b10839f3fa`（基 `b15c15c5b5`，1 笔、`src/kernel/runtime/draft_session.cpp` +9 行）；`-AsMerge`：`9 plan(s) read whole against b15c15c5b5d2`、`total 752 / pass 750 / fail 0 / skip 2`、`RUN_EXIT=0`、`check-doc-links exit 0`；`reading_record`：`commit=f4f1c32855 / tree=ca1d0d2ec493 / mode=merge / base=b15c15c5b5 / dirty=0 / reds=[]`；记录 `D:\Projects\Camel\.git\camel-read\f4f1c32855….lane`（561 B）。判据只有一条"这条枝进 integration"，只差合入动作。
