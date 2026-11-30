@@ -1054,8 +1054,14 @@ std::string passDisplayName(std::string_view operatorUri) {
            "::" + std::string(operatorUri.substr(separator + 1));
 }
 
+/// The pass a word names, for the pipeline's loop: resolved the way `requireKnownPasses` resolves
+/// it (`resolvePassWithModule`, the entry the header declares), so the check and the dispatch ask
+/// one question and get one answer. Writing a module's pass name loads that module
+/// (docs/cli.cn.md, "写出遍的名字就会加载模块"), which is the rule the check already follows; the
+/// dispatch follows it too rather than keeping a second resolution path that would answer "unknown
+/// pass" where the check said "known".
 PassFactory findPassFactory(const std::string &name, const context_ptr_t &ctx) {
-    auto resolved = resolvePass(name, ctx);
+    auto resolved = camel::execute::resolvePassWithModule(name, ctx);
     if (resolved.paramProblem) {
         throw parameterDiagnostic(name, *resolved.paramProblem, 0);
     }
@@ -1068,16 +1074,20 @@ PassFactory findPassFactory(const std::string &name, const context_ptr_t &ctx) {
     return resolved.factory;
 }
 
+namespace camel::execute {
+
 /// Resolves `spec`, importing the module that contributes a `<module>::<pass>` name when the
 /// program has not imported it yet: a pass list may name a pass of a module the program does
 /// not import, and loading the module registers the pass. A name that stays unknown resolves
-/// to no factory, and a bad parameter list keeps its problem.
+/// to no factory, and a bad parameter list keeps its problem. The header declares this entry
+/// (`camel/execute/pass/detail/resolve.h`), and this is its one definition: a caller outside this
+/// file reaches the same resolution the pipeline's own loop reads.
 ResolvedPass resolvePassWithModule(const std::string &spec, const context_ptr_t &ctx) {
-    ResolvedPass resolved = resolvePass(spec, ctx);
+    ResolvedPass resolved = ::resolvePass(spec, ctx);
     if (resolved.paramProblem || resolved.problem || resolved.factory || !ctx) {
         return resolved;
     }
-    const std::string name = specName(spec);
+    const std::string name = ::specName(spec);
     const size_t sep       = name.find("::");
     if (sep == std::string::npos || sep == 0 || name.substr(0, sep) == "std") {
         return resolved;
@@ -1088,22 +1098,22 @@ ResolvedPass resolvePassWithModule(const std::string &spec, const context_ptr_t 
         // No such module: the name stays unknown and is reported by the caller.
     } catch (const std::exception &) {
     }
-    resolved = resolvePass(spec, ctx);
+    resolved = ::resolvePass(spec, ctx);
     if (resolved.paramProblem || resolved.problem || resolved.factory) {
         return resolved;
     }
     // A function written in Camel: the module is a library of its own, compiled now.
     std::string problem;
     std::optional<DiagLabel> errorLocation;
-    camel::execute::MissingCamelPass missing;
-    camel::execute::registerCamelPass(
+    MissingCamelPass missing;
+    registerCamelPass(
         ctx,
         name.substr(0, sep),
         name.substr(sep + 2),
         problem,
         &errorLocation,
         &missing);
-    resolved = resolvePass(spec, ctx);
+    resolved = ::resolvePass(spec, ctx);
     if (!resolved.factory) {
         if (!problem.empty()) {
             resolved.problem       = problem;
@@ -1118,6 +1128,12 @@ ResolvedPass resolvePassWithModule(const std::string &spec, const context_ptr_t 
     }
     return resolved;
 }
+
+} // namespace camel::execute
+
+/// This file's pipeline helpers are file-scope functions, and they resolve a word through the same
+/// entry the header declares; the directive keeps their calls reading as they did.
+using camel::execute::resolvePassWithModule;
 
 namespace {
 

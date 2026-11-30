@@ -1,12 +1,12 @@
 // Copyright (c) the OpenCML Organization
 // SPDX-License-Identifier: MIT
 
-/// Applying a pass written in Camel, from the layer that dispatches a pipeline word.
+/// Applying a pass written in Camel.
 ///
-/// A pass in Camel is an ordinary function (f: F) => F!, so a driver that resolves the word to a
-/// function applies it to the root function value the same way a program's own call does. This
-/// file is the applier the driver reaches; the pipeline's own copy is removed in the step that
-/// deletes the registration it hangs off.
+/// A pass in Camel is an ordinary function `(f: F) => F!`, so a driver that resolves the word to a
+/// function applies it to the root function value the same way a program's own call does: this is
+/// that application, and it is the one the pipeline reaches -- a word resolved to a Camel function
+/// is applied here, and nothing between the two copies a run of a pass.
 
 #include "camel/core/error/diagnostics.h"
 #include "camel/core/mm/gen.h"
@@ -33,6 +33,8 @@
 #include <algorithm>
 #include <cstdio>
 #include <format>
+#include <memory>
+#include <utility>
 #include <vector>
 
 using camel::core::context::context_ptr_t;
@@ -51,9 +53,9 @@ using camel::runtime::Program;
 
 namespace {
 
-class ReferenceCamelPass final : public GraphIRPass {
+class CamelPassApplier final : public GraphIRPass {
   public:
-    ReferenceCamelPass(
+    CamelPassApplier(
         const context_ptr_t &ctx, std::string module, std::string function,
         std::vector<CamelParam> params, const PassArgs &args)
         : GraphIRPass(ctx), module_(std::move(module)), function_(std::move(function)),
@@ -219,14 +221,18 @@ class ReferenceCamelPass final : public GraphIRPass {
 
 } // namespace
 
-/// Applies module::function to program with params bound as this call's arguments, and
-/// returns the program the pass produced (or null, with the error value recorded on the context).
-const camel::runtime::Program *applyCamelPassLexically(
-    const context_ptr_t &ctx, const std::string &module, const std::string &function,
-    const std::vector<CamelParam> &params, const PassArgs &args,
-    const camel::runtime::Program *program, std::ostream &os) {
-    ReferenceCamelPass pass(ctx, module, function, params, args);
-    return pass.apply(program, os);
+/// The pass `<module>::<function>`, as the pipeline applies it: the pass's `with` parameters are
+/// bound as the call's arguments, and applying it hands back the program it produced (or null, with
+/// the error value recorded on the context).
+std::unique_ptr<GraphIRPass> makeCamelPassApplier(
+    const context_ptr_t &ctx, std::string module, std::string function,
+    std::vector<CamelParam> params, const PassArgs &args) {
+    return std::make_unique<CamelPassApplier>(
+        ctx,
+        std::move(module),
+        std::move(function),
+        std::move(params),
+        args);
 }
 
 } // namespace camel::execute

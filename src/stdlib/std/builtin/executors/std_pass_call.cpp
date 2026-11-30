@@ -130,11 +130,26 @@ slot_t __pass_order__(ArgsView &, ArgsView &norm, Context &ctx) {
     return applyPassToFunctionValue(norm, ctx);
 }
 
-/// The seven passes a program may call as a function, written once so this file can say which
-/// operators its executors answer for. It is not the list of every pass: the executor layer's store
-/// is that list, and it also holds passes this file has no executor for. The two are kept apart on
-/// purpose -- this one is an assertion about the store, checked at startup below, not a second copy
-/// of its contents.
+// The core's own passes, beside the `cxx::` ones: a pipeline word a program may write as a call
+// (`f->std::opt`) enters its own kernel the same way. One function per operator, because the
+// executor a call looks up is keyed by the operator and not by the pass; what runs is still the
+// pass of the URI's name, through `applyRegisteredPass` -- so a call and the command line's word
+// are one entry, and nothing here decides how a pass is applied.
+slot_t __pass_std_opt__(ArgsView &, ArgsView &norm, Context &ctx) {
+    return applyPassToFunctionValue(norm, ctx);
+}
+slot_t __pass_std_nvm__(ArgsView &, ArgsView &norm, Context &ctx) {
+    return applyPassToFunctionValue(norm, ctx);
+}
+slot_t __pass_std_macro__(ArgsView &, ArgsView &norm, Context &ctx) {
+    return applyPassToFunctionValue(norm, ctx);
+}
+
+/// The passes a program may call as a function, written once so this file can say which operators
+/// its executors answer for. It is not the list of every pass: the executor layer's store is that
+/// list, and it also holds passes this file has no executor for. The two are kept apart on purpose
+/// -- this one is an assertion about the store, checked at startup below, not a second copy of its
+/// contents.
 constexpr const char *kPassCallUris[] = {
     "std:cxx::inline",
     "std:cxx::fold",
@@ -143,6 +158,9 @@ constexpr const char *kPassCallUris[] = {
     "std:cxx::cse",
     "std:cxx::dce",
     "std:cxx::order",
+    "std:opt",
+    "std:nvm",
+    "std:macro",
 };
 
 } // namespace
@@ -158,6 +176,9 @@ const std::unordered_map<std::string, operator_t> &getStdProtocolOpsMap() {
         {"cxx::cse", __pass_cse__},
         {"cxx::dce", __pass_dce__},
         {"cxx::order", __pass_order__},
+        {"opt", __pass_std_opt__},
+        {"nvm", __pass_std_nvm__},
+        {"macro", __pass_std_macro__},
     };
     return map;
 }

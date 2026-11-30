@@ -1,0 +1,36 @@
+import std
+import { Node, nodes, op, op_name, graph_of, name } from graph
+
+// The subject the pass is applied to: two equal expressions, so the pipeline has something to
+// merge and the rewritten graph is not the graph the program wrote.
+func subject(x: int) => int {
+    let a = x + 1
+    let b = x + 1
+    return a * b + a * b
+}
+
+func opText(n: Node) => string spelling {
+    return match op(n) {
+        case null => ''
+        case o => op_name(o)
+    }
+}
+
+// The canonical reading of a function's graph: its name, then one line per node in the graph's own
+// order. Two runs that went through the same pass on the same program print the same text.
+func describe(f: (x: int) => int) => string spelling {
+    return name(graph_of(f)) + '\n' + nodes(graph_of(f))->map<func (n: Node) => string {
+        return opText(n)
+    }>->join<'\n'>
+}
+
+// The core's own pass, named by its module and its name (`std::opt`): the declaration is a function
+// value a program may take and call (design principles 9.1/9.3), and calling it applies the pass to
+// the function value it is given -- the same kernel the command line's word reaches, so the two
+// routes hand back the same graph. The reading is the program's own: a dump pass has no executor,
+// so a program cannot name one (cse_call.cml says the same).
+func main() spelling sync {
+    let f = std::opt
+    let g = f(subject) !! subject
+    println(describe(g))
+}

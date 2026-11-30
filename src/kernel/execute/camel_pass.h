@@ -18,12 +18,24 @@
 
 #include "camel/core/context/context.h"
 #include "camel/core/error/diagnostics/range.h"
+#include "camel/execute/pass/base.h"
+#include "camel/execute/pass/detail/camel_pass_tools.h"
+#include "camel/execute/pass/params.h"
 
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
 
 namespace camel::execute {
+
+/// The pass `<module>::<function>` as the pipeline applies it: `params` are the pass's `with`
+/// parameters, read off its declaration (`camel_pass_tools.h`) and bound as the call's arguments
+/// when the pass is applied. The application itself is in `camel_pass_applier.cpp`, the one place
+/// a pass written in Camel is applied.
+std::unique_ptr<GraphIRPass> makeCamelPassApplier(
+    const camel::core::context::context_ptr_t &ctx, std::string module, std::string function,
+    std::vector<camel::execute::detail::CamelParam> params, const PassArgs &args);
 
 /// Why a `<module>::<pass>` name is not a pass, when the module is there: the passes the
 /// module does provide, and whether it declares the name without exporting it. A module that is
