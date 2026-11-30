@@ -305,6 +305,19 @@ expectFailure('brace-help', {
     check('one-line: the new tree passes --check', recheck.status === 0, recheck.stdout + recheck.stderr)
 }
 
+// A plan the runner's loader cannot read is listed and the run exits non-zero; skipping it would
+// leave the page's examples and pins computed from fewer tests than the tree has.
+{
+    const root = fresh('unreadable-plan')
+    const plans = path.join(root, 'test', 'plans')
+    fs.mkdirSync(plans, { recursive: true })
+    fs.writeFileSync(path.join(plans, 'broken.plan.toml'), 'id = \n[[tests\n')
+    const result = run(root, '--verify-doc')
+    const text = result.stdout + result.stderr
+    check('unreadable plan: --verify-doc exits 1', result.status === 1, `exit ${result.status}: ${text}`)
+    check('unreadable plan: the plan is listed', text.includes('plan not read: test/plans/broken.plan.toml'), text)
+}
+
 for (const dir of scratchDirs) {
     try {
         fs.rmSync(dir, { recursive: true, force: true })

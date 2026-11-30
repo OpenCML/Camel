@@ -76,6 +76,44 @@ const gitIn = (repo, args) =>
     new Promise((resolve, reject) =>
         execFile('git', ['-C', repo, ...args], { env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' }, maxBuffer: 16 << 20 },
             (error, stdout) => (error ? reject(error) : resolve(stdout))))
+// The references every reading stands on (the pushed line, fsh-dev, the branches). Taken once at the
+// start of each beat, before anything reads one: the items' "merged" column, a branch's behind count and
+// the hot-reloaded files all come from them. The measurement is told it happened and does not fetch again. Only references are updated,
+// never the working tree, and a fetch still running from the last beat makes this beat skip rather
+// than stack a second one behind it. A failed or timed-out fetch leaves the references as they were
+// and is reported as `refsStale`, so a reading built on them says so.
+export const REFS_FETCH_SECONDS = 20
+const refsFetch = { running: false, stale: false, at: null, error: null }
+export const refsState = () => ({ ...refsFetch })
+export function refreshPushedRefs(repo, remote = 'origin', seconds = REFS_FETCH_SECONDS) {
+    if (!repo) return Promise.resolve(refsState())
+    if (refsFetch.running) return Promise.resolve({ ...refsState(), skipped: true })
+    refsFetch.running = true
+    return new Promise((resolve) => {
+        execFile(
+            'git',
+            ['-C', repo, 'fetch', '--no-tags', '--prune', remote],
+            {
+                env: { ...process.env, GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0' },
+                timeout: seconds * 1000,
+                killSignal: 'SIGKILL',
+                windowsHide: true,
+                maxBuffer: 1 << 20,
+            },
+            (error, stdout, stderr) => {
+                refsFetch.running = false
+                refsFetch.at = Date.now()
+                refsFetch.stale = Boolean(error)
+                refsFetch.error = error
+                    ? error.killed
+                        ? `timed out after ${seconds} s`
+                        : String(stderr || error.message).trim().split(/\r?\n/)[0].slice(0, 200)
+                    : null
+                resolve(refsState())
+            },
+        )
+    })
+}
 // The text of a file as the merged line has it (hotRef), or null when it cannot be read.
 async function pushedText(repo, file) {
     const ref = await hotRef(repo)
@@ -787,6 +825,7 @@ export function apply(ctx, rawConfig) {
             for (const id of [...tails.keys()]) if (!live.has(id) && id !== claimed) tails.delete(id)
             for (const id of [...since.keys()]) if (!live.has(id) && id !== claimed) since.delete(id)
             for (const id of [...volume.keys()]) if (!live.has(id) && id !== claimed) volume.delete(id)
+            const beatRefs = config.fetch !== false ? await refreshPushedRefs(config.repo) : { skipped: true }
             await reloadHot(config.repo, (change) => {
                 const entry = { kind: 'hot-reload', at: now, ...change }
                 record(entry)
@@ -800,6 +839,7 @@ export function apply(ctx, rawConfig) {
                 buildHost: config.buildHost,
                 buildProbe: config.buildProbe,
                 itemsModule: hot.items.module,
+                refsRefreshed: beatRefs.skipped ? null : { at: beatRefs.at, error: beatRefs.stale ? beatRefs.error || 'fetch failed' : null },
             })
             const agent = target()
             lanesNow = await lanesOf(agent ? String(agent.id) : null)
@@ -910,6 +950,7 @@ export function apply(ctx, rawConfig) {
         return {
             at: reading.at,
             fetched: reading.fetched,
+            refsStale: refsFetch.stale ? { error: refsFetch.error, at: refsFetch.at } : false,
             develop: value(reading.develop),
             fshDev: value(reading.fshDev),
             checkout: value(reading.checkout),

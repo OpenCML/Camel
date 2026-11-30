@@ -650,15 +650,21 @@ function producedNames(root) {
 
 function loadTests(root) {
     const tests = []
+    const unread = []
     for (const planPath of walk(path.join(root, 'test', 'plans'), (f) => f.endsWith('.plan.toml')).sort()) {
         let read
         try {
             read = loadPlanTests(planPath)
-        } catch {
+        } catch (error) {
+            unread.push(`${path.relative(root, planPath).split(path.sep).join('/')}: ${String(error.message).split('\n')[0]}`)
             continue
         }
         for (const test of read.tests) tests.push({ ...test, planPath })
     }
+    // A plan that cannot be read has no tests to count, and every figure built from these tests (the
+    // page's examples, the pins) would be smaller than the tree's and read as the tree's. List them
+    // and stop.
+    if (unread.length > 0) fail(unread.map((line) => `plan not read: ${line}`))
     return tests
 }
 
