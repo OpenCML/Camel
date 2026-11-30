@@ -323,7 +323,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `StatementAfterFail` | This statement cannot run: the 'fail' written before it never returns. |
 | `UnusedAssignedValue` | The value this assignment stores is never read. |
 
-**Run time and passes — errors** (`RuntimeDiag`) — 45
+**Run time and passes — errors** (`RuntimeDiag`) — 47
 
 | `RuntimeError` | An error has occurred: {0}. |
 | `DivisionByZero` | Attempted division by zero. |
@@ -341,6 +341,8 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `PassEffectContainment` | Pass '{0}' returned a program whose call site reaches past the type it declares: {1} |
 | `PassEffectBeyondType` | '{0}' committed a graph that reaches past the effect its own type declares: {1} |
 | `PassEffectOrder` | '{0}' committed a graph whose conflicting effects are not ordered: {1} |
+| `DeclaredSignatureMismatch` | '{0}' committed a graph whose signature is not the one the edit block declares: {1} |
+| `DeclaredEffectExceeded` | '{0}' committed a graph that touches resource '{1}', which the edit block's declaration does not name |
 | `MacroEvaluationFailed` | '{0}' could not be evaluated by std::macro: {1}. |
 | `EntryArgumentMissing` | No value was given for the {0} {1} of 'main'. |
 | `EntryArgumentInvalid` | Cannot bind the argument '{0}' of 'main': {1}. |
