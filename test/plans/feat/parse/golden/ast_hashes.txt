@@ -2038,7 +2038,7 @@ b67b23475e86253f ok test/cases/compile/transforms/jvp_call_three_times_one_body.
 cac6abaabb76f976 ok test/cases/compile/transforms/jvp_loop.cml
 068a4a2fd57e9d7a ok test/cases/compile/transforms/jvp_loop_array_state.cml
 e99260fb2c7b53d1 ok test/cases/compile/transforms/jvp_loop_init_from_input.cml
-52fbcde041e68f61 ok test/cases/compile/transforms/jvp_loop_iterable_tangent.cml
+501d10b45526c627 ok test/cases/compile/transforms/jvp_loop_iterable_tangent.cml
 9b917bebb22dbfd1 ok test/cases/compile/transforms/jvp_loop_state_read_twice.cml
 f4816ff2d0100bce ok test/cases/compile/transforms/jvp_loop_struct_state.cml
 550e06950f083091 ok test/cases/compile/transforms/jvp_loop_value_only.cml

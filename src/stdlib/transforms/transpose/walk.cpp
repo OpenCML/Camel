@@ -3619,8 +3619,12 @@ bool buildTransposeMember(
                 // The loop's own round number, which a body may read (the element tangent of a
                 // lifted loop is the tangent array at the round): the number the reverse loop
                 // counts is that value, round for round.
-                if (const auto oldWith = function->withInputsOf(ref); oldWith.size() >= 2) {
-                    const gc_node_ref_t roundSource = oldWith.back();
+                // The runtime reads it after the body's result and the condition's, when there is one
+                // (`LoopView::roundPort`); what follows it is what the body reads from outside.
+                if (const auto oldWith = function->withInputsOf(ref);
+                    oldWith.size() >= (camel::core::loopHasCondition(function->loopKindOf(ref)) ? 3u : 2u)) {
+                    const gc_node_ref_t roundSource =
+                        oldWith[camel::core::loopHasCondition(function->loopKindOf(ref)) ? 2 : 1];
                     const camel::runtime::GCNode *const roundNode = function->node(roundSource);
                     if (roundNode != nullptr && roundNode->kind == rt::GCNodeKind::Port &&
                         roundSource < forwardOf.size() &&

@@ -1990,8 +1990,15 @@ bool liftGraph(
                         mayMove[loopInputsOf.front()] && portNode != nullptr &&
                         portNode->dataType() != nullptr && pairOf(portNode->dataType()) != nullptr) {
                         const Type *iterableType = valueTypeOf(loopInputsOf.front());
+                        // The array hands one element a round, and the element is the array's own
+                        // (a number of a vector, a record of an array of records): a tensor of a
+                        // higher rank hands a row, and the zip of two such tensors is not an array
+                        // of the pairs of rows.
                         if (iterableType != nullptr &&
-                            iterableType->code() == camel::core::type::TypeCode::Array) {
+                            iterableType->code() == camel::core::type::TypeCode::Array &&
+                            static_cast<const ArrayType *>(iterableType)->elemType() ==
+                                portNode->dataType() &&
+                            static_cast<const ArrayType *>(iterableType)->extents().size() <= 1) {
                             liftedElementPorts.insert(ports.front());
                             liftedElementLoops.insert(ref);
                         }
