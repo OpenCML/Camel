@@ -29,3 +29,10 @@
 - 2026-11-30: `lane/commit-walk` and `lane/struct-keyed-access` are registered here because no
   work item's name appears in theirs and no item's title decides them; **归属待判** -- move each
   into its own item's `branches` once someone can say which item it served.
+
+- 2026-11-30: 两条登记在此的枝已各自立项，不再挂在本事项下：
+  `lane/commit-walk`（`one commit walks the graphs it can change`，`src/kernel/runtime/draft_session.cpp`，ahead 1 / 落后 96）
+  立项为 `commit-walk`，"一次提交只走它能改到的图，而不是整个闭包"；
+  `lane/struct-keyed-access`（`Refuse a by-place read of a struct at the commit`，5 个文件、含一条 opt 计划，ahead 1 / 落后 96）
+  立项为 `struct-keyed-access`，"结构体的按位读取在提交处被拒绝"。两条都不在 integration 里，也没有被别的落地取代
+  （`git grep struct_keyed_access origin/integration` 空），所以是两件待做的活，不是两条可删的旧枝。
