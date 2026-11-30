@@ -264,14 +264,6 @@ const targets = all.filter((file) => {
 // silent wrong answer to be read first.
 const KNOWN_DIFFERENCES = new Map([
     ['test/cases/trans/macro/grad_wrapper_graph.cml', 'the case counts the nodes of the graph, not a derivative'],
-    [
-        'test/cases/modules/autodiff/vjp_rule_top_level_with.cml',
-        'the engine differentiates the body of a top-level #vjp function; the rule is the reverse of that function (design principles 9.9)',
-    ],
-    [
-        'test/cases/modules/autodiff/library_forward_branch_join.cml',
-        'the engine answers a gradient of zero when a branch arm hands the parameter itself on; the library agrees with the forward tangent, the central difference and the number worked out by hand',
-    ],
 ])
 
 const rows = new Array(targets.length)

@@ -181,8 +181,8 @@ verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout
 // 2w in each shape: [2.0, 4.0] for w = [1, 2], 4.0 for k = 2.0, [2.0, 4.0] for a = [1, 2],
-// [-2.0, 4.0] for w = [-1, 2].
-assert(out.includes('branch_arm main=[2.0, 4.0] scalar=4.0 both=[2.0, 4.0] else_arm=[-2.0, 4.0]'), `unexpected output: ${out}`)
+// [-2.0, 4.0] for w = [-1, 2], and no cotangent to `a` when the other arm is taken.
+assert(out.includes('branch_arm main=[2.0, 4.0] scalar=4.0 both=[2.0, 4.0] else_arm=[-2.0, 4.0] both_off=[0.0, 0.0]'), `unexpected output: ${out}`)
 }
 """
 timeout_ms = 10000
@@ -198,7 +198,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout
-assert(out.includes('branch_arm main=[2.0, 4.0] scalar=4.0 both=[2.0, 4.0] else_arm=[-2.0, 4.0]'), `unexpected output: ${out}`)
+assert(out.includes('branch_arm main=[2.0, 4.0] scalar=4.0 both=[2.0, 4.0] else_arm=[-2.0, 4.0] both_off=[0.0, 0.0]'), `unexpected output: ${out}`)
 }
 """
 timeout_ms = 10000
