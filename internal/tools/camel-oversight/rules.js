@@ -90,26 +90,61 @@ export const RULES = [
         },
     },
     {
+        // The standing slots are not full while an item that is being designed or built has nobody on
+        // it. Judged by the items, not by a head count: a full set of lanes on the wrong things, or an
+        // empty slot with nothing to start, is not what this says. Full slots, or no unattended item,
+        // say nothing.
         id: 'lanes-below',
         level: 'wake',
         // A lane hands back and its slot should be refilled in the same turn; ten minutes of grace and a
         // half-hour silence let a whole lane-load drain away between reminders.
         hold: 2,
         cooldown: 10,
-        check: ({ m, lanes, limits }) => {
-            if (!readable(lanes) || !lanes.slots) return null
+        check: ({ m, lanes, items, limits }) => {
+            if (!readable(lanes) || !lanes.slots || !readable(items)) return null
             const dev = lanes.slots.dev
             if (dev.running >= limits.devSlots) return null
             const b = readable(m.branches) && m.branches
             if (b && b.unmerged > limits.unmerged) return null
-            // The host's load does not hold lanes back: every run reaches the host through a slot, so a
-            // lane added while the host is busy queues for its slot and reads and edits meanwhile. (The
-            // build host is shared; most of its load can be other people's work.)
-            const h = readable(m.host) && m.host
-            const load = h ? `构建主机负载 ${h.load[0]}/${h.cores}（上主机都走槽排队，不挡开车道），` : ''
+            const unattended = items.rows.filter((row) => (row.stage === '设计' || row.stage === '开发') && row.hands.length === 0)
+            if (unattended.length === 0) return null
+            const ids = unattended.map((row) => row.id)
             return {
-                key: String(dev.running),
-                text: `开发槽在跑 ${dev.running}/${limits.devSlots}（缓冲车道不计入）。${emptyAndIdle(lanes, limits)}${load}当轮从 backlog 补派，把开发槽补满，并用 oversight_bind 绑上。`,
+                key: ids.slice().sort().join(','),
+                text: `开发槽在跑 ${dev.running}/${limits.devSlots}（缓冲车道不计入）。${emptyAndIdle(lanes, limits)}没人经手的设计、开发事项 ${ids.length} 件：${ids.join('、')}。当轮给它们派车道，用 oversight_bind 绑上并写明 item。`,
+            }
+        },
+    },
+    {
+        id: 'item-overrun',
+        level: 'wake',
+        hold: 0,
+        cooldown: 120,
+        check: ({ items }) => {
+            if (!readable(items)) return null
+            const late = items.rows.filter((row) => row.overrun.length > 0)
+            if (late.length === 0) return null
+            const ids = late.map((row) => row.id).sort()
+            return {
+                // The set of overdue items is the news; the same set stays quiet for the cooldown.
+                key: ids.join(','),
+                text: `事项超过停留上限 ${late.length} 件：${late.map((row) => `${row.id}（${row.stage}：${row.overrun.join('；')}）`).join('、')}。逐件催办或改判：交回了就推合并，没人做就派人，方案变了写进 history.md。`,
+            }
+        },
+    },
+    {
+        // A branch named lane/ or dm/ that no item accounts for is work nobody can find from the item
+        // table: either its item was never opened, or the name does not start with the item's number.
+        id: 'branch-orphan',
+        level: 'quiet',
+        hold: 10,
+        cooldown: 240,
+        check: ({ items }) => {
+            if (!readable(items) || !Array.isArray(items.orphans) || items.orphans.length === 0) return null
+            const shown = items.orphans.slice(0, 8).join('、')
+            return {
+                key: items.orphans.join(','),
+                text: `没有归属的 lane/、dm/ 分支 ${items.orphans.length} 条：${shown}${items.orphans.length > 8 ? ' 等' : ''}。为它立事项（node scripts/work.mjs new），或在对应事项的 branches 里列上，或改名到以事项编号开头；没人要的按存档后删的规矩判。`,
             }
         },
     },

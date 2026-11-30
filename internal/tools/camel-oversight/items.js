@@ -110,7 +110,7 @@ export function gitSource(git, ref) {
     return {
         label: ref,
         async ids() {
-            const out = await git(['ls-tree', '--name-only', `${ref}:${WORK_DIR}/`]).catch(() => '')
+            const out = await git(['ls-tree', '-d', '--name-only', `${ref}:${WORK_DIR}/`]).catch(() => '')
             return out.split('\n').filter(Boolean).sort()
         },
         async read(id, file) {

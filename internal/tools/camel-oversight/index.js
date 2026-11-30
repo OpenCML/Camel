@@ -18,7 +18,9 @@
 //                        (subagents, running or inactive), every root session, a summary of each recent
 //                        turn, the messages not yet acknowledged, and the build host's load;
 //   GET  /oversee/tail   the last n events of a session, each reduced to one line;
-//   POST /oversee/say    {id, text, mode} queues a user message into the target session;
+//   POST /oversee/say    {id, text, mode, item?} queues a user message into the target session;
+//   POST /oversee/bind   {item, agent, lane?, worktree?} registers a helper of the other side on a work
+//                        item (slot dm, outside the development slots); /oversee/unbind {agent} removes it;
 //   GET  /oversee/acks   what the model said about each message (taken, declined, done), and what it
 //                        sent of its own accord;
 //   GET  /oversee/events a server-sent event stream that pushes each acknowledgement, each message
@@ -45,7 +47,8 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import * as bootMeasure from './measure.js'
 import * as bootRules from './rules.js'
-import { SLOTS, applyEntry, classify } from './slots.js'
+import * as bootItems from './items.js'
+import { SLOTS, ITEM_SLOTS, EXTERNAL_SLOT, applyEntry, classify } from './slots.js'
 
 // The parts that change most often -- the rules, their limits and texts, and what is measured --
 // are reloaded when they change, at the next beat, without restarting the host: a restart stops
@@ -67,6 +70,7 @@ const HOT_DIR = path.join(os.homedir(), '.camel-oversight', 'hot')
 const hot = {
     rules: { module: bootRules, blob: null, error: null },
     measure: { module: bootMeasure, blob: null, error: null },
+    items: { module: bootItems, blob: null, error: null },
 }
 const gitIn = (repo, args) =>
     new Promise((resolve, reject) =>
@@ -80,7 +84,7 @@ async function pushedText(repo, file) {
 async function reloadHot(repo, onChange) {
     if (!repo) return
     const HOT_REF = await hotRef(repo)
-    for (const [name, file] of [['rules', 'rules.js'], ['measure', 'measure.js']]) {
+    for (const [name, file] of [['rules', 'rules.js'], ['measure', 'measure.js'], ['items', 'items.js']]) {
         const slot = hot[name]
         const spec = `internal/tools/camel-oversight/${file}`
         let blob
@@ -499,8 +503,64 @@ export function apply(ctx, rawConfig) {
             devSlots: limitsNow().devSlots,
             slots: placed.slots,
             stale: placed.stale,
+            external: placed.external,
             lanes: placed.members,
         }
+    }
+
+    // ---- work items -------------------------------------------------------------------------------
+    // The item table is items.js's (also used by scripts/work.mjs). What it cannot know is who is on an
+    // item: that is this plugin's binding table, joined in here -- the coordinator's children by the
+    // item they are bound to, and the other side's helpers registered through /oversee/bind.
+    const holdersOf = (lanes) => {
+        const rows = []
+        if (lanes && Array.isArray(lanes.lanes)) for (const member of lanes.lanes) if (member.item) rows.push({ item: member.item, who: member.name || member.id })
+        if (lanes && Array.isArray(lanes.external)) for (const row of lanes.external) if (row.item) rows.push({ item: row.item, who: row.agent })
+        return rows
+    }
+    const itemTableOf = (itemsReading, lanes) => {
+        if (!itemsReading || itemsReading.unreadable || itemsReading.unconfigured) return itemsReading || { unconfigured: true }
+        return { ref: itemsReading.ref, orphans: itemsReading.orphans, rows: hot.items.module.attachHands(itemsReading.rows, holdersOf(lanes)) }
+    }
+    const itemsState = () => {
+        const table = itemTableOf(reading && reading.items, lanesNow)
+        if (!table.rows) return table
+        return {
+            ref: table.ref,
+            open: table.rows.length,
+            overrun: table.rows.filter((row) => row.overrun.length > 0).length,
+            orphans: table.orphans,
+            rows: table.rows.map((row) => ({
+                id: row.id,
+                title: row.title,
+                stage: row.stage,
+                owner: row.owner,
+                hands: row.hands,
+                stayMinutes: row.stayMs === null ? null : Math.round(row.stayMs / 60_000),
+                overrun: row.overrun,
+                branches: row.branchTexts,
+            })),
+        }
+    }
+    // An item number a binding may name: a directory under internal/work on the pushed line.
+    const knownItem = async (item) => {
+        if (!config.repo) return { error: 'no repo in the config, so the item cannot be checked' }
+        const ref = await hotRef(config.repo)
+        const runner = (args) => gitIn(config.repo, args).then((out) => out.trim())
+        const ids = await hot.items.module.gitSource(runner, ref).ids()
+        return ids.includes(item) ? {} : { error: `no item '${item}' on ${ref} (internal/work/${item}/item.toml)` }
+    }
+    // The one way a row enters the table, for the model's tool and the channel's route.
+    const bindRow = async ({ agent, slot, lane, worktree, item }) => {
+        if (ITEM_SLOTS.includes(slot)) {
+            if (!item || !String(item).trim()) return { error: `a ${slot} row needs the item it works on` }
+            const known = await knownItem(String(item).trim())
+            if (known.error) return known
+        }
+        const entry = { kind: 'bind', at: Date.now(), agent: String(agent).trim(), slot, lane: lane ? String(lane) : null, worktree: worktree ? String(worktree) : null, item: item ? String(item).trim() : null }
+        applyEntry(binding, entry)
+        record(entry)
+        return { entry }
     }
 
     // ---- the watch ----------------------------------------------------------------------------------
@@ -739,6 +799,7 @@ export function apply(ctx, rawConfig) {
                 stateDir: config.stateDir,
                 buildHost: config.buildHost,
                 buildProbe: config.buildProbe,
+                itemsModule: hot.items.module,
             })
             const agent = target()
             lanesNow = await lanesOf(agent ? String(agent.id) : null)
@@ -746,6 +807,7 @@ export function apply(ctx, rawConfig) {
                 m: reading,
                 memory: memoryNow(),
                 lanes: lanesNow,
+                items: itemTableOf(reading.items, lanesNow),
                 limits,
                 now,
                 unacked: unackedOlderThan(20),
@@ -886,6 +948,7 @@ export function apply(ctx, rawConfig) {
             at: Date.now(),
             target: agent ? { id, cwd: headerOf(agent).cwd ?? null, status: agent.status, since: since.get(id) ?? null } : null,
             lanes: id ? await lanesOf(id) : lanesNow,
+            items: itemsState(),
             alerts: alertsNow(),
             reminders: reminders.slice(-10),
             reading: readingSummary(),
@@ -948,6 +1011,7 @@ export function apply(ctx, rawConfig) {
         const id = typeof body.id === 'string' ? body.id.trim() : ''
         const text = typeof body.text === 'string' ? body.text.trim() : ''
         const mode = body.mode === 'steer' ? 'steer' : 'queue'
+        const item = typeof body.item === 'string' && body.item.trim() ? body.item.trim() : null
         if (!id || !text) return answer(res, 400, { error: 'body must be {"id": "...", "text": "...", "mode"?: "queue"|"steer"}' })
         if (delivered.has(id)) return answer(res, 200, { id, duplicate: true, deliveredAt: delivered.get(id).at })
         const agent = target(typeof body.session === 'string' ? body.session : '')
@@ -983,15 +1047,15 @@ export function apply(ctx, rawConfig) {
             id: randomUUID(),
             role: 'user',
             source: Object.freeze({ kind: 'user' }),
-            content: Object.freeze([Object.freeze({ type: 'text', text: `[${config.sender} · ${id}] ${text}` })]),
+            content: Object.freeze([Object.freeze({ type: 'text', text: `[${config.sender} · ${id}${item ? ` · 事项 ${item}` : ''}] ${text}` })]),
         })
         if (mode === 'steer') agent.steer(message)
         else agent.followup(message)
         const from = req.headers['tailscale-user-login'] || null
-        const entry = { kind: 'say', id, at: Date.now(), mode, text, session: String(agent.id), from, messageId: message.id, supersedes: withdrawn }
+        const entry = { kind: 'say', id, at: Date.now(), mode, text, session: String(agent.id), from, messageId: message.id, supersedes: withdrawn, item }
         delivered.set(id, entry)
         record(entry)
-        answer(res, 202, { id, mode, session: String(agent.id), status: agent.status, withdrawn, alreadyRead, queued: queued.length + 1 })
+        answer(res, 202, { id, mode, item, session: String(agent.id), status: agent.status, withdrawn, alreadyRead, queued: queued.length + 1 })
     })
 
     // ---- reloading the plugin itself ---------------------------------------------------------------
@@ -1083,6 +1147,29 @@ export function apply(ctx, rawConfig) {
             )
         })
     }
+
+    // The other side's helpers register themselves here, so the item table can say who is on what.
+    // They are not the coordinator's children and fill no development slot.
+    route('/oversee/bind', 'POST', async (req, res) => {
+        const raw = await readBody(req)
+        const body = raw === '' ? {} : JSON.parse(raw)
+        const agent = typeof body.agent === 'string' ? body.agent.trim() : ''
+        if (!agent) return answer(res, 400, { error: 'body must be {"item": "...", "agent": "...", "lane"?: "...", "worktree"?: "..."}' })
+        const bound = await bindRow({ agent, slot: EXTERNAL_SLOT, lane: body.lane, worktree: body.worktree, item: body.item })
+        if (bound.error) return answer(res, 400, { error: bound.error })
+        answer(res, 200, { bound: bound.entry })
+    })
+    route('/oversee/unbind', 'POST', async (req, res) => {
+        const raw = await readBody(req)
+        const body = raw === '' ? {} : JSON.parse(raw)
+        const agent = typeof body.agent === 'string' ? body.agent.trim() : ''
+        const row = binding.get(agent)
+        if (!agent || !row || row.slot !== EXTERNAL_SLOT) return answer(res, 404, { error: `no ${EXTERNAL_SLOT} row for '${agent}'` })
+        const entry = { kind: 'unbind', at: Date.now(), agent }
+        applyEntry(binding, entry)
+        record(entry)
+        answer(res, 200, { unbound: agent })
+    })
 
     route('/oversee/reload', 'POST', async (req, res) => {
         const outcome = await runSync()
@@ -1182,7 +1269,7 @@ export function apply(ctx, rawConfig) {
                 render: (_args, value) => [{ type: 'text', text: value.result }],
             },
             async execute({ id, status, note }) {
-                const entry = { kind: 'ack', id, at: Date.now(), status, note: note || '' }
+                const entry = { kind: 'ack', id, at: Date.now(), status, note: note || '', item: (delivered.get(id) || {}).item || null }
                 acks.set(id, entry)
                 record(entry)
                 emit(entry)
@@ -1203,6 +1290,7 @@ export function apply(ctx, rawConfig) {
                     slot: { type: 'string', enum: SLOTS },
                     lane: { type: 'string', description: 'The lane branch, e.g. lane/arrangeable. Required for dev and misc; optional for merge and buffer.' },
                     worktree: { type: 'string', description: "The lane's worktree path. Optional." },
+                    item: { type: 'string', description: 'The work item the lane works on (its number under internal/work/, which must exist on the pushed line). Required for dev and misc.' },
                 },
                 required: ['slot'],
                 additionalProperties: false,
@@ -1211,7 +1299,7 @@ export function apply(ctx, rawConfig) {
                 schema: { type: 'object', properties: { result: { type: 'string' } }, required: ['result'], additionalProperties: false },
                 render: (_args, value) => [{ type: 'text', text: value.result }],
             },
-            async execute({ agent, slot, lane, worktree }) {
+            async execute({ agent, slot, lane, worktree, item }) {
                 if (!SLOTS.includes(slot)) return { result: `slot must be one of ${SLOTS.join(', ')}` }
                 if (!agent || !String(agent).trim()) {
                     // The caller binds itself: the plugin sees its children by session id, which a name
@@ -1221,12 +1309,12 @@ export function apply(ctx, rawConfig) {
                     agent = String(caller.id)
                 }
                 if ((slot === 'dev' || slot === 'misc') && !lane) return { result: `a ${slot} slot needs the lane (its branch)` }
-                const entry = { kind: 'bind', at: Date.now(), agent: String(agent).trim(), slot, lane: lane ? String(lane) : null, worktree: worktree ? String(worktree) : null }
-                applyEntry(binding, entry)
-                record(entry)
+                const bound = await bindRow({ agent, slot, lane, worktree, item })
+                if (bound.error) return { result: bound.error }
+                const entry = bound.entry
                 const seen = await lanesOf(claimed)
                 const live = Array.isArray(seen.lanes) && seen.lanes.some((m) => m.id === entry.agent || m.name === entry.agent)
-                return { result: `bound ${entry.agent} to ${slot}${entry.lane ? ` (${entry.lane})` : ''}${live ? '' : '; no live child has that id or name, so the row shows as stale until one does'}` }
+                return { result: `bound ${entry.agent} to ${slot}${entry.lane ? ` (${entry.lane})` : ''}${entry.item ? ` on item ${entry.item}` : ''}${live ? '' : '; no live child has that id or name, so the row shows as stale until one does'}` }
             },
         }),
     )

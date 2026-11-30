@@ -2,11 +2,11 @@
 // SPDX-License-Identifier: MIT
 
 /**
- * The reading tool for work items (`internal/work/<id>/`: `item.toml` and `history.md`).
+ * The reading tool for work items (`internal/work/<id>/`: `item.toml` and the history file).
  *
  *   node scripts/work.mjs                      one line per open item, stalled ones marked `!`
- *   node scripts/work.mjs show <id>            item.toml, the computed branch states, history.md
- *   node scripts/work.mjs new <id> "<title>" --owner coordinator|decision-maker [--stage <stage>]
+ *   node scripts/work.mjs show <id>            item.toml, the computed branch states, the history
+ *   node scripts/work.mjs new <id> "<title>" --owner <party> [--stage <stage>]
  *
  * Options: `--json` prints the same content as structured data; `--no-fetch` skips refreshing
  * `gh/integration` and `gh/develop`; `--root <dir>` reads another checkout; `--ref <ref>` reads the

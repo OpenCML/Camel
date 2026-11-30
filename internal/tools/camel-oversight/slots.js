@@ -12,12 +12,18 @@
 // Pure functions only, so the counting can be tested without the host.
 
 export const SLOTS = ['merge', 'dev', 'misc', 'buffer']
+// Rows the other side's own helpers register through the channel's routes. They are not children of
+// the coordinator, so they are never matched against its children, never stale, and not part of the
+// development slots.
+export const EXTERNAL_SLOT = 'dm'
+// The slots a row's item is required for: the ones whose lanes do the work an item names.
+export const ITEM_SLOTS = ['dev', 'misc', EXTERNAL_SLOT]
 
 // Apply one log entry (`bind` or `unbind`) to the table, a Map from the agent as the coordinator
 // named it (an id or a name) to its row. Binding the same agent again replaces its row.
 export function applyEntry(table, entry) {
     if (entry.kind === 'bind') {
-        table.set(entry.agent, { agent: entry.agent, slot: entry.slot, lane: entry.lane || null, worktree: entry.worktree || null, at: entry.at })
+        table.set(entry.agent, { agent: entry.agent, slot: entry.slot, lane: entry.lane || null, worktree: entry.worktree || null, item: entry.item || null, at: entry.at })
     } else if (entry.kind === 'unbind') {
         table.delete(entry.agent)
     }
@@ -28,12 +34,14 @@ export function applyEntry(table, entry) {
 const matches = (row, member) => row.agent === member.id || row.agent === member.name
 
 // Put each child in its slot and report the rows that name no live child. `members` are
-// `{ id, name, activity, ... }`; the result's `members` carry `slot`, `lane`, `worktree` as well.
+// `{ id, name, activity, ... }`; the result's `members` carry `slot`, `lane`, `worktree`, `item` as well,
+// and `external` lists the rows of the other side's helpers.
 export function classify(members, table) {
-    const rows = [...table.values()]
+    const external = [...table.values()].filter((row) => row.slot === EXTERNAL_SLOT)
+    const rows = [...table.values()].filter((row) => row.slot !== EXTERNAL_SLOT)
     const placed = members.map((member) => {
         const row = rows.find((r) => matches(r, member))
-        return { ...member, slot: row ? row.slot : 'buffer', lane: row ? row.lane : null, worktree: row ? row.worktree : null }
+        return { ...member, slot: row ? row.slot : 'buffer', lane: row ? row.lane : null, worktree: row ? row.worktree : null, item: row ? row.item : null }
     })
     const stale = rows.filter((row) => !members.some((member) => matches(row, member)))
     const slots = {}
@@ -41,5 +49,5 @@ export function classify(members, table) {
         const inSlot = placed.filter((member) => member.slot === slot)
         slots[slot] = { running: inSlot.filter((member) => member.activity === 'running').length, total: inSlot.length }
     }
-    return { members: placed, slots, stale }
+    return { members: placed, slots, stale, external }
 }
