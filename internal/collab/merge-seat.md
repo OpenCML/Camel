@@ -545,3 +545,7 @@ capacity 同二进制连跑 3 次：18/18 → 17/18(tf) → 16/18(fvm+tf)
 - **`editview-commit` 暂不进批**：枝底 `1007403717` 不是 integration 的祖先 ⇒ `feat/modules` 81 红中 **39 条不在 66 表里的是这条枝自己的新红**；`lane-editview-a` 正在逐笔二分 → 换底（`ahead 13 / behind 58`）→ 换底后复判。表到之前整层报的 39 条甲照旧拦。
 - **promotion-67**：06:56:31 起跑，`tip 3f968c32aa`，约 07:15 出数；`editview-commit` 以 `merge-base --is-ancestor` 回读判断覆盖与否。
 - **工具版本**：新版 `merge-batch`（`fsh-dev 9b5e234f70` → `2f9f9a60c2`）已在 integration；合并位下一批起跑前要把 `scripts/merge-batch.mjs` + `test/tools/run-tests.mjs` 对齐到尖端，才会出现 `flaky=` 行。
+
+## Reading a car that is already on the tip
+
+`-AsMerge` selects plans from the difference between the branch and the tip, so a car that has already landed -- branch and tip identical -- selects nothing and exits 2 with `this branch selects no plan; nothing is started`. To record a reading for such a car, name the plan or run the build alone; do not expect `-AsMerge` to produce one.
