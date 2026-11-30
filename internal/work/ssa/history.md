@@ -323,3 +323,9 @@ worktree: D:/Projects/Camel-wt/ssa-residue2  2d4ef5e38f [lane/ssa-path]   ← �
 **判**：`git tag archive/ssa-residue-5364dbcb40 lane/ssa-residue` —— **存档保留、枝不删、冻结前不重做**。保留依据：10 个 `src` 文件的 `505+/98−` 与下面这条**仍拒**的实测。
 **一条不许丢的实测**：`--lowering ssa does not handle a var handed to a call that writes it through its var parameter yet` —— `var_argument` 形状**尖上仍拒**。
 **另**：`lane/ssa-branch-carry-tuple-d`（`221add1707`）**不许存档删**——它是"退回不收窄版"那条枝，`export_var_append` 在等 `lane/pass-as-function-tangent-arr` 落尖后重开做 `nvm` vs ORT 逐值；`lane/ssa-branch-carry-tuple`（`558fc4a6e8`）同样保留。
+## 2026-12-01T04:06:00+08:00 SSA 两枝的先后：`ssa-loop-carried` 先、`-d` 后
+
+**重叠实测**：`-d` 与 `ssa-loop-carried` 都改 `src/compile/src/gir/builder_control.cpp`、`builder_ssa.cpp`、`test/plans/feat/compile/ssa_lowering.plan.toml` ⇒ **不能同时装**，后装者必须在前一条的基上再换底一次。
+**定序**：先 `ssa-loop-carried`、后 `-d`——`-d` 本就排在 `pass-as-function-tangent-arr` 之后（`D-1201-052` ④），而 `ssa-loop-carried` 的冲突只有：代码 1 处**两段并存**（HEAD＝"多声明分支作 tuple 携带"、该笔＝"臂内套循环的 `var`"）、计划 6 处**并集**。
+**解冲突的边界（我给的）**：读全 `eligible`/`writesInAnArm` 的构造顺序再动；**两段语义互相矛盾就停报决策者**，不自己裁。
+**已知缺口（不改期望、冻结后再说）**：`--lowering ssa` 仍报 `does not handle a var handed to a call that writes it through its var parameter yet`（当尖 `8b092e1aa0` 复现；legacy 路照旧通过）。

@@ -512,3 +512,11 @@ node scripts/diagnostics-catalog.mjs --check --root <树>                    →
 | **C 先修** | 无记录 9 / 基线外红 3 | **12** | 无记录：`cc-capture-table`、`e8-heldgraph`、`export-model-one-road`、`misc-cmake-verify-deps`、`ssa-branch-carry-tuple-d`、`ssa-loop-carried`、`ssa-residue`、`varpaths-m1`、`w7-crosslang`；基线外红：`cc-coverage-table`、`edit-block-g`、`var-paths-top-level-var` |
 
 **两条口径**：① `.lane` **按被测 commit 归**，所以换基后的新 commit **不能借原枝的记录**（`ssa-branch-carry-tuple-d` 就是这样落进 C 档）；② 记录里的 `red=` 路径都指向 `/home/zjwei/camel-work/<树>/`，那是**同一仓库的别的工位树**（共享同一个 `.git/camel-read`），判据不受影响；③ **"无记录 ≠ 没读过"**——单点 `-Plan` 的跑法不写 `.lane`。
+## 2026-12-01T04:06:00+08:00 计划字段检查的读法：`unread-field` 常常是**层错了**，不是"字段不存在"
+
+**实例**：`inline_rule_tag.plan.toml` 的 `inline_rule_tag.by_camel` 写了 `compare_to` / `compare_fields`，检查器报 `unread-field`（"written on the entry"）。
+- `test/tools/check-plan-fields.mjs:226-230`：`const GATED = { snapshot: [...], differential: ['compare_to', 'compare_fields'], benchmark: [...] }` ⇒ 这两个字段**在 schema 里存在**，但**只在 `kind = "differential"` 的 entry 上被读**；
+- 判法：**先看它属于哪一层**，不是先删字段。这条 entry 的 `desc` 写着 "the same graphs and the same reading, byte for byte"、plan 头注释写着 "compared byte for byte"、`tags` 里就有 `differential` ⇒ **它是被写成 `behavior` 的差分条目**，改 `kind` 才是让文本兑现。
+- **由此得一条通则**：`unread-field` 的三条出路按顺序试——① 字段在 schema 的**另一层** ⇒ 改 `kind`；② 字段 schema 里根本没有 ⇒ 删字段（它是作者自造）；③ 都不对 ⇒ 停下报决策者（检查或 schema 要改，那是元层）。
+**同实例里的第二类错**：`compare_to` 写成 `"opt.inline_rule_tag.by_cpp"`（带 plan id 前缀）不匹配 runner 的查找 `completed.get(planId/name) ?? completed.get(name)`（`run-tests.mjs:2876-2879`）⇒ **写条目名原文**（先例 `test/plans/feat/compile/var.plan.toml:168`）。
+**加强 vs 放宽**：改 `behavior → differential` 会让那条**真的**开始比较 `exit_code`/`stdout_normalized`（此前两个字段是死的）⇒ 是**加强**；装进尖之后若红，必须按新红报，不许当已知。
