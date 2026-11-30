@@ -1,0 +1,53 @@
+// `hot::optimize_hot` over three functions that all read `x * 3 + x * 4`, which the standard pipeline
+// shrinks from six nodes to three. The profile lists two of them: `busy` ran 5000 bytecodes and
+// `edge` exactly the threshold, so both are hot; `idle` ran 5 and is left as written, and `unlisted`
+// is not in the profile at all, which reads as cold. The case prints the nodes of each function
+// before and after, and the value of each, which does not change.
+import { Node, nodes, graph_of } from graph
+import { Profile, executed, is_hot, optimize_hot, read_profile, empty } from hot
+
+func busy(x: int) => int {
+    let a = x * 3
+    let b = x * 4
+    return a + b
+}
+
+func edge(x: int) => int {
+    let a = x * 3
+    let b = x * 4
+    return a + b
+}
+
+func idle(x: int) => int {
+    let a = x * 3
+    let b = x * 4
+    return a + b
+}
+
+func unlisted(x: int) => int {
+    let a = x * 3
+    let b = x * 4
+    return a + b
+}
+
+func size_of(f: (x: int) => int) => int {
+    return len(nodes(graph_of(f)))
+}
+
+func main() spelling sync {
+    let profile: Profile = {
+        names: ['main', 'busy', 'edge', 'idle'],
+        executed: [10, 5000, 1000, 5]
+    }
+    let fast_busy = busy->optimize_hot<profile: profile, threshold: 1000> !! busy
+    let fast_edge = edge->optimize_hot<profile: profile, threshold: 1000> !! edge
+    let fast_idle = idle->optimize_hot<profile: profile, threshold: 1000> !! idle
+    let fast_unlisted = unlisted->optimize_hot<profile: profile, threshold: 1000> !! unlisted
+    println('busy', size_of(busy), size_of(fast_busy), fast_busy(5) == busy(5))
+    println('edge', size_of(edge), size_of(fast_edge), fast_edge(5) == edge(5))
+    println('idle', size_of(idle), size_of(fast_idle), fast_idle(5) == idle(5))
+    println('unlisted', size_of(unlisted), size_of(fast_unlisted), fast_unlisted(5) == unlisted(5))
+    println(busy->is_hot<profile: profile, threshold: 1000>, idle->is_hot<profile: profile, threshold: 1000>)
+    println(executed(profile, 'busy'), executed(profile, 'nobody'))
+    println(len((read_profile('no such file.json') !! empty).names))
+}

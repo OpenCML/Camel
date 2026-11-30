@@ -1,0 +1,32 @@
+// Optimise only the hot function. The program reads the profile of an earlier run and passes each
+// of its two functions through `optimize_hot`: `score`, which the run executed thousands of times,
+// is optimised, and `scale`, which it executed once, is left as written. Which functions the
+// optimiser sees is a line of the program, not a switch of the compiler.
+//
+// The profile is written by the machine itself, with no optimisation in the run:
+//   camel hot_only.cml 'std::fvm stats=hot_only.profile.json' --arg profile=none --arg n=2000
+// and the optimised run reads it:
+//   camel hot_only.cml std::fvm --arg profile=hot_only.profile.json --arg n=2000
+
+import { sum } from array
+import { empty, optimize_hot, read_profile } from hot
+
+// Called once per element: the bytecodes of the profiled run are in this function.
+func score(x: int) => int {
+    let a = x * 3
+    let b = x * 4
+    return (a + b) % 1000
+}
+
+// Called once: not worth optimising.
+func scale(total: int) => int {
+    let k = 2 * 5
+    return total * k
+}
+
+func main(profile: string, n: int) spelling sync {
+    let p = read_profile(profile) !! empty
+    let fast = score->optimize_hot<profile: p, threshold: 1000> !! score
+    let calm = scale->optimize_hot<profile: p, threshold: 1000> !! scale
+    println(calm(sum((0 .. n)->map<fast>)))
+}
