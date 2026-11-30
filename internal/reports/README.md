@@ -5,7 +5,7 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：393 页（`<日期>-<主题>.cn.md`）
+## 索引：395 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
@@ -17,6 +17,7 @@
 | 2026-11-30 | [`2026-11-30-a-record-is-not-refreshed-under-several-writings.cn`](2026-11-30-a-record-is-not-refreshed-under-several-writings.cn.md) — 多写法状态下的记录不刷新 |
 | 2026-11-30 | [`2026-11-30-an-added-parameter-changes-a-type-and-nothing-reselects-its-overload.cn`](2026-11-30-an-added-parameter-changes-a-type-and-nothing-reselects-its-overload.cn.md) — `add_param` 加的那个参数跑起来了，记录里却还是加之前那条重载 |
 | 2026-11-30 | [`2026-11-30-ast-record-gate-base.cn`](2026-11-30-ast-record-gate-base.cn.md) — 新用例咬得住真改动，闸上却没人给它基：`--changed` 两读 |
+| 2026-11-30 | [`2026-11-30-ast-record-two-roads.cn`](2026-11-30-ast-record-two-roads.cn.md) — 同一个缺口，两条车道各补了一次：`ast_hashes.txt` 的 11 行撞车 |
 | 2026-11-30 | [`2026-11-30-bench-timed.cn`](2026-11-30-bench-timed.cn.md) — 基准的跨度改由 `time::timed` 计：可比的是非数字部分 |
 | 2026-11-30 | [`2026-11-30-block-effect-not-in-the-block-type.cn`](2026-11-30-block-effect-not-in-the-block-type.cn.md) — 2026-11-30 块的值类型不带效果位：`sec2_log` 的真因（`D-1130-049` 的 ①） |
 | 2026-11-30 | [`2026-11-30-board-archive.cn`](2026-11-30-board-archive.cn.md) — 板上已完成卡归档（2026-11-30 04:2x） |
@@ -50,6 +51,7 @@
 | 2026-11-30 | [`2026-11-30-runner-freeze.cn`](2026-11-30-runner-freeze.cn.md) — 测试运行器"冻结"诊断（2026-11-30） |
 | 2026-11-30 | [`2026-11-30-scheduling-pass-not-a-value.cn`](2026-11-30-scheduling-pass-not-a-value.cn.md) — 2026-11-30 第 5 步：调度遍只在流水线上用，靠的是导出面 |
 | 2026-11-30 | [`2026-11-30-six-o-clock-account.cn`](2026-11-30-six-o-clock-account.cn.md) — 06:00 的账（11-30） |
+| 2026-11-30 | [`2026-11-30-slow-layer-sweep.cn`](2026-11-30-slow-layer-sweep.cn.md) — 慢层与记录面的系统清查：快层绿的时候，慢层红着几处 |
 | 2026-11-30 | [`2026-11-30-startup-profile.cn`](2026-11-30-startup-profile.cn.md) — Camel 编译器启动耗时剖析（2026-11-29 测，develop 顶 ea778b18ec 的 Release 构建） |
 | 2026-11-30 | [`2026-11-30-std-run-in-the-paper.cn`](2026-11-30-std-run-in-the-paper.cn.md) — CC 稿这一格：`std::run` |
 | 2026-11-30 | [`2026-11-30-test-audit.cn`](2026-11-30-test-audit.cn.md) — 测试审计：快层 9,920 条怎么瘦 |
