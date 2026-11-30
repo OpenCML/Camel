@@ -12,3 +12,8 @@
 ## 2026-11-30T16:55+08:00 读数：两条缩小型钉住，`extract` 在枝上已不坏
 
 `lane/ssa-residue@ae6d5c0f11` + 一笔用例：`test/cases/probe/ssa-residue/extract_sync_fork_{map,nested}.cml` 与 `test/plans/feat/probe/ssa-residue/extract_sync_fork.plan.toml`（id `regress.extract_sync_fork`），5/5 PASS，nested 三路 stdout 同为 `895DCB97…F8F167`（与 plain `std::fvm` 逐字节相同），`cost=rules::default` 同结论。**更正**：原先"`extract` 还坏着"的读数是守卫之前 `04bb6db2cc` 的二进制。`--changed` 对尖 7 红中 `probe.max/avg_reverse` 两条是换底偏差（`pools.plan.toml` 的 `248d0595a9` 不在其祖先里）；对 merge-base `fc7fec05d7` 是 5 红 / 新增 0。已批准换底到现尖，换底后重算 coverage 与 AST 并单独一笔。
+
+## 2026-11-30T17:30+08:00 读数：两条 fannkuch 探针改成断言今天的拒绝（`bcf0906fb8`）
+
+`lane/find-race-lowering@bcf0906fb8`（只含两个计划文件，19+/9−，无代码）：两条探针 `expect_exit=1` + **从宿主 `fail/` 原文抄下的子串**——`fannkuch_v1_original.cml:53:9: [Error]: --lowering ssa does not handle a loop-carried \`var\` yet: the \`var\` nperm.`、`:54:9: … the \`var\` flips.`；**只断言这一句**（后面的 `checksum` 与三行 `Unresolved reference` 故意不入断言），所以降低法只修一半时这条不会继续绿。三条注释齐：这是缺陷／条目待登记／修好后改回 `expect_exit=0` + 参考输出两行。
+单跑 `-Plan test/plans/probe/ssa-path-write`：两条 `[PASS]`（40.26 / 40.80 ms），`17 / 16 / 1(timed out)`，`TREE_STATE=clean` 两段，`wall 369.2 s`。**那 1 条红是 `ssa_path_write.fannkuch_n7.legacy` 在 `1m load 46` 下 240 s 超时**（`both empty`），推断负载而非行为变化，需在 `load ≤ 8` 时重跑该条坐实。缺陷条目已登记为 backlog `C-1130-247`。
