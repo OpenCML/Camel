@@ -6360,15 +6360,15 @@ node a caller's argument is read into.
 #### `exit`
 
 ```camel
-exit: (d: Graph) => Node?
+exit: (d: Graph) => Node
 ```
 
 The node the graph hands its value out of: the node a graph returns, the port of a function that
 returns a parameter, or the `JOIN` a body's branches end at. It is the one anchor an edit that
 changes what the function gives has to name, since `replace` refuses an anchor: read this node,
-build the value that takes its place, and `replace` this node by that value. Null for a graph
-that hands no value out (a function of `void`), which has no node to put anything in the place
-of.
+build the value that takes its place, and `replace` this node by that value. A graph that hands
+nothing out (a function of `void`) has no node to put anything in the place of, so `exit` is a
+fault there: there is no result to read.
 
 - Example: `exit(graph_of(func (x: int) => int { x + 1 }))`
 
@@ -6964,7 +6964,7 @@ nothing and is not an error.
 #### `inline`
 
 ```camel
-inline: (at: Node, fn: G) => Node when is_function::<G>()
+inline: (at: Node, fn: G, ...args) => Node when is_function::<G>()
 ```
 
 Splices the body of the function value `fn` into the region `at` is in and gives the node that
@@ -6972,11 +6972,23 @@ holds the body's value. `at` decides the place as well: a statement of its block
 call, an effect, a node that may fault) hands that place over to the code the body becomes, and
 the statement is gone afterwards -- what it held is read from the body's value; a node that
 stands in no chain only selects the region, is left as it is, and the ordering of the body's
-writes among the accesses already there is `order`'s to say. `fn` takes no arguments, and only a
-function value that captures no variable can be expanded.
+writes among the accesses already there is `order`'s to say.
 
-- Failure: fault `InvalidArgument` when the function value captures variables, when the node anchors its graph (`at` standing in a chain), when the body cannot be spliced, when `at` is of a published graph, or when the draft is over.
+`args` are the actual arguments, in the order they are written: the first binds the callee's
+first parameter and so on, and the count must be the callee's parameter count. An argument is
+either a node of the draft, which becomes the call's input at that position, or a value, which
+the operator writes into the draft as a constant of its type; the arguments have to be visible in
+`at`'s region. An argument whose type does not fit the parameter it binds is refused here, by the
+relation the commit's own checks use for a call's arguments: the two must not disagree, and a
+node written by an edit has no other step at which the disagreement could be reported.
+A function that takes no parameter is expanded with no argument, which is what
+`inline(n, func () { 0 })` writes. Only a function value that captures no variable can be
+expanded: the captures of a function are values of the frame the value was made in, and a splice
+into another graph cannot name them.
+
+- Failure: fault `InvalidArgument` when the arguments do not match the function value's parameters, when the function value captures variables, when the node anchors its graph (`at` standing in a chain), when the body cannot be spliced, when `at` is of a published graph, or when the draft is over.
 - Example (a fragment, not compiled): `inline(n, func () { 0 })`
+- Example (a fragment, not compiled): `inline(n, func (y: int) { y + 1 }, 3)`
 - Why it is not compiled: n is a node of the surrounding draft
 
 #### `inline_call`
@@ -7084,25 +7096,12 @@ commit: (d: Draft<F>) => F! when is_function::<F>()
 ```
 
 Checks the edits and makes the changed function: the same type as the one that was opened, with
-the values it captured, sharing every graph nothing changed. The draft is over.
+the values it captured, sharing every graph nothing changed. The draft is over. This is also
+the call an `edit` block's lowering makes: the block hands over the draft, and `Draft<F>`
+says what the commit gives, so no witness function is passed alongside it.
 
 - Failure: error value `GraphConflict` when a graph the draft touched changed since it was opened; error value `GraphInvalid` when an edit broke an invariant (the message names the graph, the node and the edge); error value `TxnUsed` when the draft was over already.
 - Example: `commit(open(func (x: int) => int { x + 1 }))`
-
-#### `commit_of`
-
-```camel
-commit_of: (d: Draft<F>, f: F) => F! when is_function::<F>()
-```
-
-The commit an edit block's lowering calls: the same commit, with the function the draft was
-opened from as a witness. The draft already says what it gives (`Draft<F>`), and the witness is
-what the block's expected type cannot reach into the closure's body for; design
-`docs/design/graph-editing/README.cn.md` 2 gives the fallback as `f`'s type, and 5 has
-the draft remember the function it opened. Internal: written by the compiler, never named by a
-program.
-
-- Example: `commit_of(open(func (x: int) => int { x + 1 }), func (x: int) => int { x + 1 })` gives `what an edit block lowers to`
 
 #### `abort`
 
