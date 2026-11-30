@@ -520,3 +520,16 @@ node scripts/diagnostics-catalog.mjs --check --root <树>                    →
 - **由此得一条通则**：`unread-field` 的三条出路按顺序试——① 字段在 schema 的**另一层** ⇒ 改 `kind`；② 字段 schema 里根本没有 ⇒ 删字段（它是作者自造）；③ 都不对 ⇒ 停下报决策者（检查或 schema 要改，那是元层）。
 **同实例里的第二类错**：`compare_to` 写成 `"opt.inline_rule_tag.by_cpp"`（带 plan id 前缀）不匹配 runner 的查找 `completed.get(planId/name) ?? completed.get(name)`（`run-tests.mjs:2876-2879`）⇒ **写条目名原文**（先例 `test/plans/feat/compile/var.plan.toml:168`）。
 **加强 vs 放宽**：改 `behavior → differential` 会让那条**真的**开始比较 `exit_code`/`stdout_normalized`（此前两个字段是死的）⇒ 是**加强**；装进尖之后若红，必须按新红报，不许当已知。
+## 2026-12-01T05:35:00+08:00 读数的后端口径：`--backends` **默认 `fvm`**，"没跑"很容易被当成"绿"
+
+**事故**：一条计划写着 `backends = ["nvm","fvm","jit","prl"]`，但 `run-tests.mjs` 的 `--backends` **默认 `fvm`** ⇒ 不带 `-Backends` 时**只有 fvm 一路执行**，nvm/jit/prl **根本没跑**。那次 `total 64 / pass 63 / fail 1` 被我与车道读成"三路绿、只有 fvm 红"，实际是"三路没跑"。
+**真读数**（显式 `-Backends nvm,fvm,jit,prl`）：`total 101 / pass 97 / fail 4`，四路全红、全印 `5 1`。
+**由此立一条**：**凡涉及多个后端的读数，命令里必须显式写 `-Backends …`，交回里必须写明跑的是哪几路**；不带后端的 `[SUMMARY]` 只能当"默认后端一路"的读数用，**不能**当多后端结论。`--help` 原文：`--backends <list>|all (comma-separated; default fvm: … only these back ends run, and `all` runs every one)`。
+**同批**：`plan` 跑与"手跑"看起来矛盾，根因就是这个默认值，不是运行器不一致、也不是环境差异。
+
+## 2026-12-01T05:35:00+08:00 生成链的上游欠账：三页，不是两页
+
+**现象**：当尖 `3 of 5 artifact(s) are stale: docs/stdlib-reference.md, docs/reference/camel-for-ai-stdlib-signatures.md, docs/reference/camel-for-ai-diagnostics.md`，且 `camel-for-ai.mjs --check` 在尖上**本来就红**（`the 'diagnostics' region is not what its source produces`）。
+**成因**：上游 `689d7e6fec` 注册两条 `RuntimeDiag`（`DeclaredSignatureMismatch`、`DeclaredEffectExceeded`，45→47）、改了 `docs/diagnostics.md`，**但没重生成 `docs/reference/camel-for-ai-diagnostics.md`**。
+**关键判断**：第三页**必须与另两页一起修**——只修两页时，再跑一次 `--write` 必然又写第三页 ⇒ **幂等判据不可能成立**，交付的是一个"跑两次还脏"的状态。
+**另一处口径更正**：`dm/each-syntax` 上的 `dee488e0b6` 是"本枝新增 1 条 + 上游 2 条"，不是"本枝新增的那条"。
