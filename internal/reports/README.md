@@ -5,7 +5,7 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：400 页（`<日期>-<主题>.cn.md`）
+## 索引：401 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
@@ -38,6 +38,7 @@
 | 2026-11-30 | [`2026-11-30-feat-blind-spots-first-reading.cn`](2026-11-30-feat-blind-spots-first-reading.cn.md) — feat/ 的两个最大盲区：第一次读数 |
 | 2026-11-30 | [`2026-11-30-four-behaviour-reds-at-887ea7f867.cn`](2026-11-30-four-behaviour-reds-at-887ea7f867.cn.md) — 2026-11-30 四条行为红在 `887ea7f867` 上的重测：三条还在、一条已随 a7 消失 |
 | 2026-11-30 | [`2026-11-30-function-value-text.cn`](2026-11-30-function-value-text.cn.md) — 函数值在文本那一侧：`std::jgir` 的结构字段，和打印器的可读拒绝 |
+| 2026-11-30 | [`2026-11-30-gap3-two-premises.cn`](2026-11-30-gap3-two-premises.cn.md) — 格 3 的两处前提：一处已经在，一处已经不存在 |
 | 2026-11-30 | [`2026-11-30-library-autodiff-coverage.cn`](2026-11-30-library-autodiff-coverage.cn.md) — 库里的求导能不能顶替引擎的 `with_grad`/`grad`：覆盖读数（2026-11-29 实测） |
 | 2026-11-30 | [`2026-11-30-load-class-what-the-classifier-can-and-cannot-see.cn`](2026-11-30-load-class-what-the-classifier-can-and-cannot-see.cn.md) — `load_class` 的检查器看得见什么、看不见什么 |
 | 2026-11-30 | [`2026-11-30-mrf-three-reds-one-commit.cn`](2026-11-30-mrf-three-reds-one-commit.cn.md) — 三条红、一笔提交：`2fd6f00a6a` 的三处落点 |
