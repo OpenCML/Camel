@@ -670,6 +670,29 @@ const reportsOf = (job) => Object.fromEntries((job.files || []).map((file) => [p
     {
         const { s, job } = await finished()
         check('a job started without --publish published nothing', job.phase === 'done' && !fs.existsSync(s.file('published.json')) && !job.published, `${job.phase}`)
+        // The job says which plans the whole fast layer holds (`list`, `count`, `hash`) and whether that
+        // count agreed with what the run itself printed. The stub tree has no plan tree, so the honest
+        // reading is zero with the reason -- and both steps must be there, each with its own record: the
+        // measure step writes `steps.measure`, the records step `steps.records`, and a step that replaced
+        // the `steps` object (instead of its own key) would leave only itself.
+        const jobFile = JSON.parse(fs.readFileSync(path.join(s.state, 'promotion', job.id, 'job.json'), 'utf8'))
+        check(
+            'the job records the plan list, its count and a digest of the plans it read',
+            Boolean(jobFile.plans) &&
+                Array.isArray(jobFile.plans.list) &&
+                jobFile.plans.count === 0 &&
+                /^[0-9a-f]{64}$/.test(jobFile.plans.hash || '') &&
+                /no test\/plans/.test(jobFile.plans.note || ''),
+            JSON.stringify(jobFile.plans || null),
+        )
+        check(
+            'the measure step and the records step each keep their own record, and their plan digests agree',
+            Boolean(jobFile.steps?.measure) &&
+                Boolean(jobFile.steps?.records) &&
+                jobFile.steps.records.plans?.hash === jobFile.steps.measure.plans?.hash &&
+                jobFile.steps.records.promotion === 5,
+            JSON.stringify(Object.keys(jobFile.steps || {})),
+        )
         const run = publishJob(s, job)
         const published = fs.existsSync(s.file('published.json')) ? JSON.parse(fs.readFileSync(s.file('published.json'), 'utf8')) : null
         const after = status(s)
