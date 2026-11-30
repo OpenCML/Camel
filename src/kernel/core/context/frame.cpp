@@ -26,7 +26,7 @@ const std::string &Frame::graphName() const {
 
 /// The frame's slots as the JIT's fault dump prints them: no instruction reaches this, and the build
 /// says so in units -- an edit to this body cost 349 rebuilt C++ units inside the class definition
-/// and 3 here (this unit plus the two build stamps), measured with the same instrument (task-23).
+/// and 3 here (this unit plus the two build stamps), measured with the same instrument.
 void Frame::printSlotsTo(std::ostream &os) const {
     os << "frame <" << (graph() != nullptr ? graphName() : "(null)") << "> at "
        << mm::formatAddress(this, true) << ":\n";

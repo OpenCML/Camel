@@ -295,7 +295,7 @@ class Frame : public rtdata::Object {
 
     // Out of line (frame.cpp): its only callers are the JIT's dump of a frame's slots at a fault
     // (`fvm/jit/runtime/trampoline.cpp`), so no instruction reaches it. Measured with the build's
-    // own C++ unit counts (task-23): an edit inside this body cost 349 rebuilt units while the body
+    // own C++ unit counts: an edit inside this body cost 349 rebuilt units while the body
     // stood here, and 3 with it in the definition (frame.cpp plus the two build stamps that move
     // with any source). No instruction reaches it, so no reader of this header should pay for it.
     void printSlotsTo(std::ostream &os) const;
