@@ -174,14 +174,19 @@ ValueInfo valueInfoOf(const std::string &name, const Value &value) {
     return valueInfoOf(name, factsOf(value), value.isSequence());
 }
 
-/// The elements of the constant tuple or struct `slot` of type `ty`.
+/// The elements of the constant tuple or struct `slot` of type `ty`. A field that is itself a
+/// tuple or struct is not read through its own slot here -- its slot is what this function would
+/// need, and only the field's builder knows whether it is an aggregate of this space -- so the
+/// field is marked with what this function does know: that its slot is not itself an aggregate.
 std::vector<Value> elementsOf(slot_t slot, type::Type *ty) {
     std::vector<Value> fields;
     if (ty->code() == TypeCode::Tuple) {
         auto *tupleType = static_cast<type::TupleType *>(ty);
         auto *tuple     = rtdata::fromSlot<::Tuple *>(slot);
         for (size_t i = 0; i < tupleType->size(); ++i) {
-            fields.push_back(Value::constant(tuple->get<slot_t>(i), tupleType->typeAt(i)));
+            Value field           = Value::constant(tuple->get<slot_t>(i), tupleType->typeAt(i));
+            field.slotIsAggregate = false;
+            fields.push_back(std::move(field));
         }
     } else {
         auto *structType = static_cast<type::StructType *>(ty);
@@ -189,10 +194,29 @@ std::vector<Value> elementsOf(slot_t slot, type::Type *ty) {
         for (size_t i = 0; i < structType->size(); ++i) {
             Value v = Value::constant(object->get<slot_t>(i), structType->typeAt(i));
             v.label = std::string(structType->fieldName(i));
+            v.slotIsAggregate = false;
             fields.push_back(std::move(v));
         }
     }
     return fields;
+}
+
+/// Whether the type is a tuple or struct that names no field. Such a value has no leaves: there is
+/// nothing to carry into a Loop state and nothing to rebuild from one, so the three walks below
+/// step past it. It is a property of the type, not of the slot, so it needs no flag: an empty
+/// struct is still a struct, and making it one leaf would ask a Loop to carry a value of a type
+/// whose facts the model cannot state.
+bool typeHasNoFields(type::Type *ty) {
+    if (ty == nullptr) {
+        return false;
+    }
+    if (ty->code() == TypeCode::Tuple) {
+        return static_cast<type::TupleType *>(ty)->size() == 0;
+    }
+    if (ty->code() == TypeCode::Struct) {
+        return static_cast<type::StructType *>(ty)->size() == 0;
+    }
+    return false;
 }
 
 /// The program that holds `g`: a graph being exported is always one of the context's.
@@ -203,6 +227,18 @@ const camel::runtime::Program &programOf(core::context::Context &ctx, const GCGr
     }
     return *program;
 }
+
+/// One scan output of a Loop: the facts of the column, and where in the value a round collects it
+/// comes from -- the collection slot, and the field ordinals from the round's value down to the
+/// tensor. A slot whose element type is one tensor is one column with an empty `path`; a slot whose
+/// element type is a struct (or a tuple) is one column per field, `path` naming each, so every
+/// field has its own scan output, its own name, and its own dtype and shape.
+struct ScanColumn {
+    TensorFacts facts;
+    size_t slot    = 0; // the collection slot the column comes from
+    size_t ordinal = 0; // which of that slot's leaves it is, in flattenValue's order
+    std::string field;  // the field path this column stands for; empty when it is the value itself
+};
 
 class Evaluator {
   public:
@@ -223,6 +259,11 @@ class Evaluator {
     void refuseEffects(GCGraph *graph);
 
   private:
+    /// The rounds of the loop whose body is being evaluated, when the export knows them, and
+    /// the Loop's own iteration-count input: a carried array's length is this number, not a
+    /// shape of a value whose type the body does not state.
+    std::optional<int64_t> loopRounds_;
+    std::optional<Value> loopCountValue_;
     struct LinearFrame;
     /// How the body of a linear recursion is being evaluated: which arm of its deciding branch
     /// is taken, and what the recursive call stands for.
@@ -376,13 +417,13 @@ class Evaluator {
     /// and passes its own (see evalLoopNode).
     LoopEmission emitLoopScanning(
         Activation &act, const std::optional<std::string> &trip, const std::vector<Value> &init,
-        const LoopBody &body, size_t scanCount, const std::vector<TensorFacts> &scanElem,
+        const LoopBody &body, const std::vector<ScanColumn> &scanColumns,
         const std::optional<int64_t> &tripExtent,
         const std::optional<std::string> &firstCond = std::nullopt);
     std::vector<Value> emitLoop(
         Activation &act, const std::optional<std::string> &trip, const std::vector<Value> &init,
         const LoopBody &body, const std::optional<std::string> &firstCond = std::nullopt) {
-        return emitLoopScanning(act, trip, init, body, 0, {}, std::nullopt, firstCond).states;
+        return emitLoopScanning(act, trip, init, body, {}, std::nullopt, firstCond).states;
     }
     /// The source's LOOP node (design principles 3.10), emitted as an ONNX Loop through
     /// emitLoopScanning: the state is what the Loop carries, the sequence is the trip count, and
@@ -810,7 +851,12 @@ Value Evaluator::keep(slot_t slot, type::Type *type) {
     if (type && type::isGCTraced(type->code()) && slot != NullSlot) {
         emitter_.retain(rtdata::fromSlot<rtdata::Object *>(slot), type);
     }
-    return Value::constant(slot, type);
+    Value v = Value::constant(slot, type);
+    // The slot is one an evaluated node handed back, so it is an object of this run's space: a
+    // tuple or struct type here means the slot really is one, and `flattenValue` may read it.
+    v.slotIsAggregate = type != nullptr && slot != NullSlot &&
+                        (type->code() == TypeCode::Tuple || type->code() == TypeCode::Struct);
+    return v;
 }
 
 void Evaluator::unsupported(Activation &act, std::string_view what, ExportError::Kind kind) {
@@ -941,6 +987,10 @@ Value Evaluator::evalNode(Activation &act, gc_node_ref_t ref) {
         const slot_t slot = g->staticArea()->get<slot_t>(static_cast<size_t>(-index));
         type::Type *ty    = g->staticDataType()->typeAt(static_cast<size_t>(-index));
         Value v           = Value::constant(slot, ty ? ty : n->dataType());
+        // A DATA node's slot is a constant of the graph's static area: it is a tuple or struct
+        // there, so its fields are readable through the slot.
+        v.slotIsAggregate = v.ty != nullptr &&
+                            (v.ty->code() == TypeCode::Tuple || v.ty->code() == TypeCode::Struct);
         if (auto it = names_.find(slot); it != names_.end()) {
             v.label = it->second;
         }
@@ -949,7 +999,22 @@ Value Evaluator::evalNode(Activation &act, gc_node_ref_t ref) {
     case GCNodeKind::Port: {
         auto it = act.ports.find(ref);
         if (it == act.ports.end()) {
-            unsupported(act, "unbound parameter");
+            // Which parameter, and where it sits in the graph whose body is being exported: a
+            // `with` parameter is bound before the ordinary ones, so its position says which kind
+            // this is, and the counts say whether the activation was built short.
+            const auto portsOf = [](const auto &list) { return std::to_string(list.size()); };
+            unsupported(
+                act,
+                std::format(
+                    "unbound parameter: the {} port of '{}' (with ports: {}, ordinary ports: {}) "
+                    "has no value in this activation ({} bound); a body reached through a "
+                    "captured `with` parameter is handed its captures before its ordinary "
+                    "arguments",
+                    static_cast<uint64_t>(ref),
+                    act.graph->name(),
+                    portsOf(act.graph->withPorts()),
+                    portsOf(act.graph->normPorts()),
+                    act.ports.size()));
         }
         return it->second;
     }
@@ -1330,15 +1395,22 @@ bool sameStructRepresentation(type::Type *a, type::Type *b) {
     return named->castSafetyFrom(other) == type::CastSafety::Safe;
 }
 
-/// The leaves of a value: itself, or the elements of a tuple / struct, depth first.
+/// The leaves of a value: itself, or the elements of a tuple / struct, depth first. A constant of
+/// an aggregate's type is read through its slot only when the value says that slot is an aggregate
+/// this export materialised (`Value::slotIsAggregate`, set by whoever built it); otherwise it is
+/// one leaf, because a value of a struct's type that is not a struct (a tangent of one) has no
+/// fields to give and its slot is not an object to read.
 void flattenValue(const Value &v, std::vector<Value> &leaves) {
+    if (typeHasNoFields(v.ty)) {
+        return; // an empty struct has no leaves: there is nothing to carry
+    }
     if (v.isAggregate()) {
         for (const Value &field : v.fields) {
             flattenValue(field, leaves);
         }
         return;
     }
-    if (v.isConstant() && v.ty && v.slot != NullSlot &&
+    if (v.isConstant() && v.ty && v.slot != NullSlot && v.slotIsAggregate &&
         (v.ty->code() == TypeCode::Tuple || v.ty->code() == TypeCode::Struct)) {
         for (const Value &field : elementsOf(v.slot, v.ty)) {
             flattenValue(field, leaves);
@@ -1350,6 +1422,9 @@ void flattenValue(const Value &v, std::vector<Value> &leaves) {
 
 /// A value of the structure of `like` with `leaves` in flattenValue's order.
 Value rebuildValue(const Value &like, std::span<const Value> leaves, size_t &next) {
+    if (typeHasNoFields(like.ty)) {
+        return Value::aggregate(like.ty, {}); // no leaf was carried for it; rebuild it from nothing
+    }
     if (like.isAggregate()) {
         std::vector<Value> fields;
         for (const Value &field : like.fields) {
@@ -1357,7 +1432,7 @@ Value rebuildValue(const Value &like, std::span<const Value> leaves, size_t &nex
         }
         return Value::aggregate(like.camelType, std::move(fields));
     }
-    if (like.isConstant() && like.ty && like.slot != NullSlot &&
+    if (like.isConstant() && like.ty && like.slot != NullSlot && like.slotIsAggregate &&
         (like.ty->code() == TypeCode::Tuple || like.ty->code() == TypeCode::Struct)) {
         std::vector<Value> fields;
         for (const Value &field : elementsOf(like.slot, like.ty)) {
@@ -1366,6 +1441,43 @@ Value rebuildValue(const Value &like, std::span<const Value> leaves, size_t &nex
         return Value::aggregate(like.ty, std::move(fields));
     }
     return leaves[next++];
+}
+
+/// A value that stands in for a type: the fields the type names, each standing in for its own
+/// type, and a leaf for a type that is one tensor. It exists so that a caller that has only a type
+/// -- a loop's collection slot, which the loop's own type names, with no value in hand -- can still
+/// ask `flattenValue` where the fields are: the stand-in is walked by that one statement of the
+/// order, so this adds no second rule about which field is which column. Each leaf carries its own
+/// type (`ty`), which is what a scan column's dtype and shape come from, and its `label` is the
+/// field path from the root (`w`, `outer.w`), which is what the column is named after.
+Value standingInFor(type::Type *ty, std::string prefix = {}) {
+    if (ty == nullptr) {
+        return Value::constant(NullSlot, nullptr);
+    }
+    const type::TypeCode code = ty->code();
+    if (code == TypeCode::Tuple) {
+        auto *tupleType = static_cast<type::TupleType *>(ty);
+        std::vector<Value> fields;
+        for (size_t i = 0; i < tupleType->size(); ++i) {
+            fields.push_back(standingInFor(tupleType->typeAt(i), prefix));
+        }
+        return Value::aggregate(ty, std::move(fields));
+    }
+    if (code == TypeCode::Struct) {
+        auto *structType = static_cast<type::StructType *>(ty);
+        std::vector<Value> fields;
+        for (size_t i = 0; i < structType->size(); ++i) {
+            const std::string name(structType->fieldName(i));
+            const std::string path = prefix.empty() ? name : prefix + "." + name;
+            Value field            = standingInFor(structType->typeAt(i), path);
+            field.label            = path;
+            fields.push_back(std::move(field));
+        }
+        return Value::aggregate(ty, std::move(fields));
+    }
+    Value leaf = Value::constant(NullSlot, ty);
+    leaf.label = prefix;
+    return leaf;
 }
 
 /// Whether a value is one a Loop can keep as a state, by its kind: a tensor (any rank, whatever
@@ -1525,6 +1637,10 @@ void leafPaths(const Value &v,
                std::string path,
                std::vector<std::string> &out,
                std::string_view separator = "_") {
+    if (typeHasNoFields(v.ty)) {
+        return; // flattenValue yields no leaf here; a path for one would name a leaf that is not
+                // there
+    }
     if (v.isAggregate()) {
         for (size_t i = 0; i < v.fields.size(); ++i) {
             leafPaths(
@@ -1535,7 +1651,7 @@ void leafPaths(const Value &v,
         }
         return;
     }
-    if (v.isConstant() && v.ty && v.slot != NullSlot &&
+    if (v.isConstant() && v.ty && v.slot != NullSlot && v.slotIsAggregate &&
         (v.ty->code() == TypeCode::Tuple || v.ty->code() == TypeCode::Struct)) {
         const std::vector<Value> fields = elementsOf(v.slot, v.ty);
         for (size_t i = 0; i < fields.size(); ++i) {
@@ -2424,15 +2540,13 @@ Value Evaluator::translateLoop(Activation &act, GCGraph *fn, std::vector<Value> 
 
 Evaluator::LoopEmission Evaluator::emitLoopScanning(
     Activation &act, const std::optional<std::string> &trip, const std::vector<Value> &init,
-    const LoopBody &body, size_t scanCount, const std::vector<TensorFacts> &scanElem,
+    const LoopBody &body, const std::vector<ScanColumn> &scanColumns,
     const std::optional<int64_t> &tripExtent, const std::optional<std::string> &firstCond) {
+    const size_t scanCount = scanColumns.size();
     // A collecting loop whose every state is the array the rounds are collected into carries
     // nothing: the scan output is the whole of what it gives back.
     if (init.empty() && scanCount == 0) {
         unsupported(act, "a recursion changes none of its values: it never ends, or it is no loop");
-    }
-    if (scanElem.size() != scanCount) {
-        unsupported(act, "a Loop asks for fewer values than it collects");
     }
     emitter_.pushScope("loop_body");
     std::vector<ValueInfo> inputs, outputs;
@@ -2449,6 +2563,8 @@ Evaluator::LoopEmission Evaluator::emitLoopScanning(
         for (const Value &v : init) {
             state.push_back(placeholderState(v, "state", emitter_));
         }
+        loopRounds_             = tripExtent;
+        loopCountValue_         = Value::symbolicScalar(iter, type::Type::Int64());
         const auto [cont, next] = body(Value::symbolicScalar(iter, type::Type::Int64()), state);
         if (next.size() != init.size() + scanCount) {
             unsupported(act, "the values a recursion carries are not the same on every path");
@@ -2504,33 +2620,132 @@ Evaluator::LoopEmission Evaluator::emitLoopScanning(
                 leafArgument.push_back(k);
             }
         }
-        // The scan outputs, one body output per collected value: the body gives what one round
-        // collects, and the Loop stacks the rounds along a new first axis. The body output's
-        // type is one round's -- the leading axis is the Loop's, not the body's.
-        for (size_t c = 0; c < scanCount; ++c) {
-            const Value &collected = next[init.size() + c];
+        // The scan outputs, one body output per column: the body gives what one round collects,
+        // and a column is one field of that value -- or the value itself, when the slot collects a
+        // tensor. So a struct slot's fields are separate outputs of the body and separate scan
+        // outputs of the Loop, each with its own name and its own dtype and shape; the exit puts
+        // them back together into the value the loop hands out.
+        size_t columnIndex = 0;
+        for (const ScanColumn &scan : scanColumns) {
+            // The body hands back one value per **column**, in column order (that count is what
+            // the size check above compares `next` against); `scan.slot` numbers the collection
+            // slots, and a slot whose value is carried as a sequence owns no column. Indexing by
+            // the slot therefore leaves a hole for every such slot and reads past the end of
+            // `next` -- a value nobody computed, which the scan then reads as a constant
+            // aggregate.
+            Value collected = next[init.size() + columnIndex];
+            // A round's value is split by the statement `flattenValue` makes, and that statement
+            // reads a constant aggregate through its slot (`elementsOf`). Some values are of an
+            // aggregate's type without being an aggregate this export built: a tangent of a struct
+            // is a constant of the struct's type whose slot is not a struct the space materialised,
+            // and reading it as one is a dereference of a slot that is not an object. There is no
+            // ground to tell those apart here, so an aggregate that does not carry its fields is
+            // refused by name instead of being taken for one.
+            if (!collected.isAggregate() && collected.isConstant() && collected.ty != nullptr &&
+                (collected.ty->code() == TypeCode::Tuple ||
+                 collected.ty->code() == TypeCode::Struct)) {
+                unsupported(
+                    act,
+                    std::format(
+                        "a round collects {} in slot {}, which is of the aggregate type {} but "
+                        "carries no fields the export can read: its slot is not a tuple or struct "
+                        "this export materialised (a tangent of a struct is a value of that "
+                        "struct's "
+                        "type and not a struct), so its fields are not columns of the scan",
+                        describe(collected),
+                        scan.slot + 1,
+                        collected.ty->toString()));
+            }
+            // Which tensor of the round's value this column is: `flattenValue` states the leaves
+            // and their order, so the column is its `ordinal`-th leaf -- the same statement that
+            // split the type into columns above, applied to the value the body hands back.
+            {
+                std::vector<Value> roundLeaves;
+                flattenValue(collected, roundLeaves);
+                if (scan.ordinal >= roundLeaves.size()) {
+                    unsupported(
+                        act,
+                        std::format(
+                            "a round collects {} in slot {}, which splits into fewer tensors than "
+                            "the loop's own type says (wanted field {} of it)",
+                            describe(collected),
+                            scan.slot + 1,
+                            scan.field.empty() ? std::string("the whole value") : scan.field));
+                }
+                collected = roundLeaves[scan.ordinal];
+            }
             const TensorFacts given = factsOf(collected);
+
             if (!given.dtype || !given.shape) {
+                if (collected.kind == Value::Kind::Symbolic &&
+                    collected.form == Value::Form::Aggregate) {
+                    // An aggregate is not a tensor: it has no element type and no shape of its own,
+                    // its `fields` are the elements. This column is the reverse tape's carried
+                    // tangent of a struct -- the expansion of `with_grad` hands the whole struct's
+                    // tangent over as one column -- so nothing about it is a dtype or a shape that
+                    // was lost; the value is of a kind a scan output cannot be. Say that, and say
+                    // what would have to change, instead of calling it a tensor with unknown facts.
+                    unsupported(
+                        act,
+                        std::format(
+                            "the {}-th value collected by this loop (slot {}) is not a tensor but "
+                            "the aggregate {}, whose elements are its fields, and an ONNX scan "
+                            "output is one tensor of one type (this column is the tangent of a "
+                            "struct that the expansion of with_grad carries as a single value: an "
+                            "aggregate has no element type or shape of its own, so there is no "
+                            "dtype to state); collect the fields of the struct one by one instead, "
+                            "or collect a tensor",
+                            scan.slot + 1,
+                            scan.slot + 1,
+                            collected.camelType == nullptr ? "of unknown type"
+                                                           : collected.camelType->toString()));
+                }
                 unsupported(
                     act,
                     std::format(
                         "the value the loop collects in slot {} of a round is {}, and an ONNX scan "
                         "output is a tensor whose dtype and shape the model states",
-                        c + 1,
+                        scan.slot + 1,
                         describe(collected)));
             }
-            if (scanElem[c].dtype && *scanElem[c].dtype != *given.dtype) {
-                unsupported(
-                    act,
-                    std::format(
-                        "the value collected in slot {} has one element type here and another on "
-                        "the other path of the round, and a scan output is one tensor of one type",
-                        c + 1));
+            // The column's element type is the loop's own declaration, not whatever width the last
+            // rule happened to answer with (design principles 9.9: a gradient has the width of the
+            // value it belongs to). `float(sum(...))` -- `:op/ftod` -- makes the cotangent float64
+            // while the loop collects f32; the program says f32, so one round's value is narrowed
+            // to the declaration here, on the way into the scan output, with the one conversion the
+            // graph has. This is the narrowing `floatGradientAtWidth` makes in the pullback,
+            // applied at the boundary where the model states its types.
+            TensorFacts column = given;
+            if (scan.facts.dtype && *scan.facts.dtype != *given.dtype) {
+                const std::string declared = elemTypeName(elemTypeOf(*scan.facts.dtype));
+                const std::string derived  = elemTypeName(elemTypeOf(*given.dtype));
+                if (declared != "float32" || derived != "float64") {
+                    unsupported(
+                        act,
+                        std::format(
+                            "the {}-th value collected by this loop (slot {}) has one element type "
+                            "here and another on the other path of the round, and a scan output is "
+                            "one tensor of one type (the loop declares {}, the round gives {})",
+                            scan.slot + 1,
+                            scan.slot + 1,
+                            declared,
+                            derived));
+                }
+                column.dtype = *scan.facts.dtype;
             }
-            scanRoundFacts[c] = given;
-            const std::string name = emitter_.node(
-                "Identity", {emitter_.operand(collected, *given.dtype)}, {}, "scan_out");
-            outputs.push_back(valueInfoOf(name, given));
+            scanRoundFacts[columnIndex] = column;
+            // The column's own name carries the field path it stands for, so what a reader of the
+            // model (and a reader of the ORT session's own inputs and outputs) sees is the field,
+            // not an index: `scan_w` for field `w`, `scan_outer_w` for `outer.w`.
+            std::string suffix = "scan_out";
+            if (!scan.field.empty()) {
+                suffix = "scan_" + scan.field;
+                std::ranges::replace(suffix, '.', '_');
+            }
+            const std::string name =
+                emitter_.node("Identity", {emitter_.operand(collected, *column.dtype)}, {}, suffix);
+            outputs.push_back(valueInfoOf(name, column));
+            ++columnIndex;
         }
     } catch (...) {
         emitter_.popScope();
@@ -2736,6 +2951,60 @@ std::string int64ScalarOperand(Emitter &emitter, int64_t value) {
         TypeCode::Int64);
 }
 
+/// The element facts a carried sequence needs: the collection's element type, with rank 1 when the
+/// collection holds scalars. `ConcatFromSequence` concatenates whole elements, so an element of
+/// rank 0 (the element of `float[]`) cannot be one; such a collection is carried as
+/// `sequence(tensor(float[1]))` and each element is unsqueezed on the way in.
+TensorFacts sequenceElementFacts(const TensorFacts &elem) {
+    if (elem.shape && !elem.shape->empty()) {
+        return elem;
+    }
+    return {elem.dtype, tensor::StaticShape{int64_t{1}}};
+}
+
+/// `SequenceEmpty` for a collection carried as a sequence: the init of a Loop state. The caller
+/// checks that the element type is known (a model states it).
+Value sequenceEmptyValue(const TensorFacts &elem, Emitter &emitter) {
+    const std::string name = emitter.node(
+        "SequenceEmpty",
+        {},
+        {Attribute::makeInt("dtype", static_cast<int64_t>(*elem.dtype))},
+        "seq_empty");
+    return Value::symbolicSequence(name, *elem.dtype, elem.shape);
+}
+
+/// The value an `append` inserts into a carried sequence: rank 0 is unsqueezed to `[1]` (see
+/// `sequenceElementFacts`), rank 1 or more goes in as it is.
+Value sequenceElementValue(const Value &element, Emitter &emitter) {
+    const TensorFacts facts = factsOf(element);
+    if (facts.shape && !facts.shape->empty()) {
+        return element;
+    }
+    const std::string name = emitter.node(
+        "Unsqueeze",
+        {emitter.operand(element, facts.dtype)},
+        {Attribute::makeInts("axes", std::vector<int64_t>{0})},
+        "seq_element");
+    return Value::symbolic(name, facts.dtype, tensor::StaticShape{int64_t{1}});
+}
+
+/// The array a carried sequence stands for, read out where a tensor is wanted: the round's state is
+/// the *prefix* the array has before that round, and `ConcatFromSequence` is `SequenceInsert`'s
+/// inverse. The first dimension is the run's, so it stays open.
+Value concatFromSequence(const Value &sequence, Emitter &emitter) {
+    const TensorFacts elem = factsOf(sequence);
+    const std::string name = emitter.node(
+        "ConcatFromSequence",
+        {emitter.operand(sequence, elem.dtype)},
+        {Attribute::makeInt("axis", 0)},
+        "seq_concat");
+    tensor::StaticShape shape{std::nullopt};
+    if (elem.shape) {
+        shape.insert(shape.end(), elem.shape->begin(), elem.shape->end());
+    }
+    return Value::symbolic(name, elem.dtype, shape);
+}
+
 Value Evaluator::evalLoopNode(Activation &act, gc_node_ref_t ref) {
     auto *g                          = act.graph;
     const camel::runtime::LoopView loop = camel::runtime::loopOf(*g, ref);
@@ -2772,6 +3041,46 @@ Value Evaluator::evalLoopNode(Activation &act, gc_node_ref_t ref) {
     }
     // The states the Loop carries, in the order they are carried: the ones that are no
     // collection, and the position each has in the vector emitLoopScanning works with.
+    //
+    // A claimed collection whose append is *also* a collected value is the case this has to split:
+    // the same node serves the state's next value and one scan slot (`components[j] ==
+    // components[states + c]`), so the array is one value two paths could own. Reading it out of
+    // the scan is impossible -- one round's value is the whole array grown so far, and a scan
+    // output is one tensor of a fixed shape per round -- so it is carried as a sequence instead: a
+    // `SequenceEmpty` init, `SequenceInsert` a round, `ConcatFromSequence` for whoever wants the
+    // array. The node both positions name is then evaluated once (the memo has it), and the scan
+    // slot it duplicated is not a Loop output at all: `fields` below is built at export time, so
+    // that slot's field is the concatenation taken after the Loop. One array, one path.
+    std::vector<std::optional<size_t>> sequenceCarried(states);
+    for (size_t j = 0; j < states && scans != 0; ++j) {
+        // Only an append can be the array's writer: any other component is one value of the round
+        // that happens to sit in two places (a counter carried as a state and collected as a slot
+        // is the ordinary case), and its scan slot stays a scan output.
+        const std::string_view componentUri = operUriOf(g->view(), components[j]);
+        const bool isAppend =
+            componentUri == ":struct/append_arr" || componentUri == ":struct/append_arr_owned";
+        if (!isAppend) {
+            continue;
+        }
+        std::optional<size_t> duplicated;
+        for (size_t c = 0; c < scans; ++c) {
+            if (components[j] == components[states + c]) {
+                duplicated = c;
+                break;
+            }
+        }
+        if (!duplicated.has_value()) {
+            continue;
+        }
+        if (!fromScan[j].has_value()) {
+            unsupported(
+                act,
+                "the same array is both a carried state and a collected value of the loop, and "
+                "neither is the other's only writer; the export cannot tell which one it is");
+        }
+        sequenceCarried[j] = duplicated;
+        fromScan[j]        = std::nullopt;
+    }
     std::vector<Value> carriedInit;
     std::vector<std::optional<size_t>> carriedAt(states);
     for (size_t j = 0; j < states; ++j) {
@@ -2779,7 +3088,25 @@ Value Evaluator::evalLoopNode(Activation &act, gc_node_ref_t ref) {
             continue;
         }
         carriedAt[j] = carriedInit.size();
-        carriedInit.push_back(init[j]);
+        if (const std::optional<size_t> slot = sequenceCarried[j]) {
+            // The element the collection holds: the type the append inserts, which is the type of
+            // the node feeding the append's `with` operand (a collection of scalars is carried as
+            // rank-1 elements; see sequenceElementFacts).
+            const auto withIns = g->withInputsOf(components[j]);
+            type::Type *elemTy = withIns.empty() ? nullptr : g->node(withIns.front())->dataType();
+            const TensorFacts element =
+                elemTy != nullptr ? tensor::tensorFactsOf(elemTy) : TensorFacts{};
+            const TensorFacts carried = sequenceElementFacts(element);
+            if (!carried.dtype) {
+                unsupported(
+                    act,
+                    "the elements of the array a loop collects have no dtype the model states");
+            }
+            (void)slot;
+            carriedInit.push_back(sequenceEmptyValue(carried, emitter_));
+        } else {
+            carriedInit.push_back(init[j]);
+        }
     }
     // A Loop carries tensors, scalars, and tuples or structs of them: what a recursion carries,
     // checked the same way (emitLoop checks the shapes of each round).
@@ -2937,8 +3264,11 @@ Value Evaluator::evalLoopNode(Activation &act, gc_node_ref_t ref) {
             round.ports.emplace(*elementPort, std::move(element));
         }
         for (size_t j = 0; j < states; ++j) {
-            // A state that is the collection is bound to nothing: its one use is the `append`
-            // this round does not evaluate, and stateIsTheCollection proved that is the only one.
+            // A state that is the collection is bound to nothing: its one use is the `append` this
+            // round does not evaluate, and stateIsTheCollection proved that is the only one. A
+            // state that is the collection *and* whose append is a collected value is bound to the
+            // sequence it is carried as -- and the append is evaluated, because a scan slot names
+            // it too.
             round.ports.emplace(
                 loop.bodyStateParam(j),
                 fromScan[j].has_value() ? Value{} : state[*carriedAt[j]]);
@@ -2961,6 +3291,14 @@ Value Evaluator::evalLoopNode(Activation &act, gc_node_ref_t ref) {
                 }
             }
             for (size_t c = 0; c < scans; ++c) {
+                // A slot whose node is a carried state's append is not collected: the append is the
+                // state's next value (a sequence), and the array that slot would collect has no one
+                // shape per round. The array is `ConcatFromSequence` of the state, after the Loop.
+                if (std::ranges::any_of(sequenceCarried, [c](const std::optional<size_t> &slot) {
+                        return slot.has_value() && *slot == c;
+                    })) {
+                    continue;
+                }
                 next.push_back(eval(round, components[states + c]));
             }
         }
@@ -2983,29 +3321,106 @@ Value Evaluator::evalLoopNode(Activation &act, gc_node_ref_t ref) {
         return {cont, std::move(next)};
     };
 
-    // One fact per scan output: the element type the loop's own type declares (what one round
-    // collects). The shape of a round's value is what the round states, which the body gives.
-    std::vector<TensorFacts> scanElem(scans);
+    // The scan outputs: the element type the loop's own type declares (what one round collects),
+    // split into the tensors it is made of -- one scan output each, in the order `flattenValue`
+    // gives a value's leaves, so that a struct slot's fields are columns and each has its own name
+    // and its own dtype and shape. A slot whose element is one tensor is one column, and the array
+    // it hands out at the exit is the scan output itself. The shape of a round's value is what the
+    // round states, which the body gives. A slot whose node is a carried state's append is not a
+    // scan output (see sequenceCarried above).
+    const auto isSequenceSlot = [&](size_t c) {
+        return std::ranges::any_of(sequenceCarried, [c](const std::optional<size_t> &slot) {
+            return slot.has_value() && *slot == c;
+        });
+    };
+    std::vector<ScanColumn> scanColumns; // one entry per scan output, in the Loop's output order
+    std::vector<size_t> scanFirstColumn(scans, 0); // per slot: the first column it owns
+    std::vector<size_t> scanColumnCount(scans, 0); // per slot: how many columns it owns
+    std::vector<Value> scanStandIn(scans);         // per slot: the stand-in stating its split
     for (size_t c = 0; c < scans; ++c) {
+        if (isSequenceSlot(c)) {
+            continue;
+        }
         type::Type *element = loop.collectionElemType(c);
         if (element == nullptr) {
             unsupported(
                 act, std::format("collection slot {} of the loop has no element type", c + 1));
         }
-        scanElem[c] = tensor::tensorFactsOf(element);
+        // The type states the split and `flattenValue` states its order: the stand-in is walked by
+        // that one statement (see standingInFor), so a column's field path, dtype and shape come
+        // from the rule the forward export already splits a value by, not from a second one.
+        Value standIn = standingInFor(element);
+        std::vector<Value> leaves;
+        flattenValue(standIn, leaves);
+        scanStandIn[c]     = std::move(standIn);
+        scanFirstColumn[c] = scanColumns.size();
+        for (size_t k = 0; k < leaves.size(); ++k) {
+            const Value &leaf = leaves[k];
+            const TensorFacts facts =
+                leaf.ty != nullptr ? tensor::tensorFactsOf(leaf.ty) : TensorFacts{};
+            if (!facts.dtype) {
+                const std::string what = leaf.label.empty() ? std::string("the value itself")
+                                                            : std::format("field {}", leaf.label);
+                unsupported(
+                    act,
+                    std::format(
+                        "the {}-th value a round collects (slot {}) splits into {}, and {} is not "
+                        "a "
+                        "tensor the model can state: a scan output is one tensor of one dtype and "
+                        "one shape",
+                        c + 1,
+                        c + 1,
+                        element->toString(),
+                        what));
+            }
+            ScanColumn column;
+            column.facts   = facts;
+            column.slot    = c;
+            column.ordinal = k;
+            column.field   = leaf.label;
+            scanColumns.push_back(std::move(column));
+        }
+        scanColumnCount[c] = scanColumns.size() - scanFirstColumn[c];
     }
 
     const LoopEmission emission =
-        emitLoopScanning(act, trip, carriedInit, body, scans, scanElem, tripExtent, firstCond);
+        emitLoopScanning(act, trip, carriedInit, body, scanColumns, tripExtent, firstCond);
     // The loop's value, in the layout camel/runtime/loop.h states: the state values, then one
-    // array per collection slot. A state that is the collection is read out of the scan output.
+    // array per collection slot. A state that is the collection is read out of the scan output; a
+    // slot whose node is a carried state's append is read out of the sequence *after* the Loop --
+    // `fields` is this function's own layout, not the Loop's output order, so the slot still gets a
+    // field while the Loop itself does not write it.
     std::vector<Value> fields(states + scans);
     for (size_t j = 0; j < states; ++j) {
-        fields[j] = fromScan[j].has_value() ? emission.scans[*fromScan[j]]
+        fields[j] = fromScan[j].has_value() ? emission.scans[scanFirstColumn[*fromScan[j]]]
                                             : emission.states[*carriedAt[j]];
     }
+    size_t scanned = 0;
     for (size_t c = 0; c < scans; ++c) {
-        fields[states + c] = emission.scans[c];
+        if (isSequenceSlot(c)) {
+            for (size_t j = 0; j < states; ++j) {
+                if (sequenceCarried[j] == c) {
+                    fields[states + c] =
+                        concatFromSequence(emission.states[*carriedAt[j]], emitter_);
+                }
+            }
+            continue;
+        }
+        const size_t columns = scanColumnCount[c];
+        if (columns == 1 && !scanStandIn[c].isAggregate()) {
+            // The slot collects one tensor: its array is the scan output itself, no rebuilding.
+            fields[states + c] = emission.scans[scanned++];
+            continue;
+        }
+        // The slot collects a struct or a tuple: the slot's own columns are its fields, stacked
+        // along the rounds, and `rebuildValue` puts them back into a value of the loop's type --
+        // the same statement the state path uses for a carried struct's leaves.
+        std::vector<Value> columnValues;
+        for (size_t k = 0; k < columns; ++k) {
+            columnValues.push_back(emission.scans[scanned++]);
+        }
+        size_t next        = 0;
+        fields[states + c] = rebuildValue(scanStandIn[c], columnValues, next);
     }
     if (!loop.valueIsTuple()) {
         return fields.front();
@@ -4285,6 +4700,48 @@ Value Evaluator::applyOper(
             return *folded;
         }
     }
+    // A value a Loop carries as a sequence (`sequenceCarried` in evalLoopNode) is not a tensor, and
+    // the two operators that meet one are spelled here rather than as registry entries: they belong
+    // to the carry, not to the operator, and an operator that receives no sequence keeps the path
+    // it had -- this branch is reached only when an argument *is* a sequence.
+    const auto isSequenceValue = [](const Value &v) { return v.isSequence(); };
+    if (std::ranges::any_of(norm, isSequenceValue) || std::ranges::any_of(with, isSequenceValue)) {
+        if (uri == ":struct/append_arr" || uri == ":struct/append_arr_owned") {
+            // `append` into the array the loop grows is `SequenceInsert`: the array is the
+            // sequence, and the element is what the round adds. A sequence of scalars is carried as
+            // rank-1 elements, so a scalar element is unsqueezed first (see sequenceElementFacts).
+            if (norm.size() != 1 || with.size() != 1 || !norm.front().isSequence()) {
+                unsupported(
+                    act,
+                    "an append on a carried sequence must take the sequence and one element");
+            }
+            const Value &carried      = norm.front();
+            const TensorFacts element = factsOf(with.front());
+            const Value inserted      = sequenceElementValue(with.front(), emitter_);
+            const std::string name    = emitter_.node(
+                "SequenceInsert",
+                {emitter_.operand(carried, factsOf(carried).dtype),
+                 emitter_.operand(inserted, element.dtype)},
+                {},
+                "seq_insert");
+            return Value::symbolicSequence(
+                name,
+                *element.dtype,
+                sequenceElementFacts(element).shape);
+        }
+        // Anything else reading a carried sequence reads an *array*: the sequence's own inverse is
+        // `ConcatFromSequence`, and the call then lowers as it always did. The conversion is here,
+        // at the reader, and never on the sequence's own chain: an append's `norm` operand is the
+        // round's state value, which is the prefix, exactly what the array is.
+        std::vector<Value> coercedNorm, coercedWith;
+        for (const Value &v : norm) {
+            coercedNorm.push_back(v.isSequence() ? concatFromSequence(v, emitter_) : v);
+        }
+        for (const Value &v : with) {
+            coercedWith.push_back(v.isSequence() ? concatFromSequence(v, emitter_) : v);
+        }
+        return applyOper(act, uri, std::move(coercedNorm), resultType, std::move(coercedWith));
+    }
     const Lowering *lowering = LoweringRegistry::instance().find(uri, emitter_.opset());
     if (!lowering || !with.empty()) {
         // An append into an array inside a loop the export carries as a body is refused by name,
@@ -4305,6 +4762,24 @@ Value Evaluator::applyOper(
                 act,
                 "this exporter does not yet lower a collecting loop's reverse into ONNX "
                 "sequences");
+        }
+        // A carried array's length is the number of rounds the loop has run: the export computed
+        // that count already (the trip's extent when it is static, the Loop's iteration input
+        // otherwise), so the length is that value. Emitting `Shape` + `Gather` would ask the
+        // model for the shape of a value whose type the body does not state.
+        if (uri == ":struct/len_arr") {
+            if (loopRounds_) {
+                return Value::constant(rtdata::toSlot<int64_t>(*loopRounds_), type::Type::Int64());
+            }
+            if (loopCountValue_) {
+                return *loopCountValue_;
+            }
+            unsupported(
+                act,
+                std::format(
+                    "in '{}': the length of a value this loop carries is not nameable here: "
+                    "the export is not inside a loop body it computed the rounds of",
+                    act.graph->name()));
         }
         unsupported(
             act,
