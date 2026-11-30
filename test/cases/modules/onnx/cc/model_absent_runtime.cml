@@ -1,0 +1,23 @@
+/**
+ * C7, negative: a runtime the exporter does not know is refused while the model is being built.
+ *
+ * `target` names the runtime whose capability table decides whether a node is one that runtime has.
+ * A name no table is known for is not a model that fails later, in `run`: it is refused here, by
+ * `model`, with the exporter's own sentence -- so the reading also says where the refusal happens.
+ */
+
+import { model } from onnx
+
+func main() => string! sync {
+    let x = [1.0, 2.0] as float[2]
+    return match model<target: 'onnxruntime-absent'>(func (t: float[2]) => float[2] {
+        [t[0] * 2.0, t[1] * 2.0] as float[2]
+    }, x) {
+        case error e => {
+            return e
+        }
+        case v => {
+            return 'MODEL_BUILT'
+        }
+    }
+}

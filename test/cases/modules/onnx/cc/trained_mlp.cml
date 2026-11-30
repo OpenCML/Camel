@@ -1,0 +1,94 @@
+/**
+ * C7, third reading: a network trained inside the program, then made into a model.
+ *
+ * The parameters are a captured struct, not arguments: `hidden` and `predict` read them from the
+ * closure. Three gradient-descent steps with `with_grad` move them, and then the trained network is
+ * made into a model and run through ONNX Runtime -- the runtime has to give the value the plain call
+ * gives, because the captured tensors travel with the model.
+ */
+
+import { with_grad } from autodiff
+import { get_env } from env
+import { model, run, save } from onnx
+import { sum, tanh } from tensor
+
+type P = { w1: float[3, 2], b1: float[2], w2: float[2], b2: float[1] }
+
+with <m: P>
+func hidden(x: float[3]) => float[2] {
+    let pre = [x[0] * m.w1[0][0] + x[1] * m.w1[1][0] + x[2] * m.w1[2][0] + m.b1[0],
+               x[0] * m.w1[0][1] + x[1] * m.w1[1][1] + x[2] * m.w1[2][1] + m.b1[1]] as float[2]
+    return tanh(pre)
+}
+
+with <m: P>
+func predict(x: float[3]) => float[1] {
+    let h = hidden<m>(x)
+    return [sum(h * m.w2) + m.b2[0]] as float[1]
+}
+
+with <m: P>
+func loss(x: float[3], y: float[1]) => float {
+    let d = predict<m>(x)[0] - y[0]
+    return d * d
+}
+
+/// One step of gradient descent on every parameter of the struct.
+func descend(p: P, g: P, lr: float) => P {
+    return {
+        w1: p.w1 - g.w1 * lr,
+        b1: p.b1 - g.b1 * lr,
+        w2: p.w2 - g.w2 * lr,
+        b2: p.b2 - g.b2 * lr
+    }
+}
+
+/// Three steps; `with_grad` over a struct model gives the gradient of every field.
+func train(p: P, x: float[3], y: float[1]) => P {
+    let (q, k) = loop q = p, k = 0 while k < 3 do {
+        let step = with_grad(loss)<q>(x, y)
+        (descend(q, step.1, 0.1), k + 1)
+    }
+    let _ = k
+    return q
+}
+
+func main() => string! sync {
+    let p0 = {
+        w1: [[0.1, 0.2], [0.3, 0.4], [0.5, 0.6]] as float[3, 2],
+        b1: [0.0, 0.1] as float[2],
+        w2: [0.5, -0.5] as float[2],
+        b2: [0.1] as float[1]
+    }
+    let x = [1.0, 2.0, 3.0] as float[3]
+    let y = [0.5] as float[1]
+    let trained = train(p0, x, y)
+    let direct = predict<trained>(x)
+    let dir = get_env('MODEL_DIR') ?? '.'
+    println('direct {}'->format<direct>)
+    println('trained_w1 {}'->format<trained.w1>)
+    println('trained_b1 {}'->format<trained.b1>)
+    println('trained_w2 {}'->format<trained.w2>)
+    println('trained_b2 {}'->format<trained.b2>)
+    let fn = func (u: float[3]) => float[1] { predict<trained>(u) }
+    return match model(fn, x) {
+        case error e => {
+            return e
+        }
+        case m => match m->save<out: '{}/trained_mlp.onnx'->format<dir>> {
+            case error e => {
+                return e
+            }
+            case _saved => match x->run<model: m> {
+                case error e => {
+                    return e
+                }
+                case v => {
+                    println('via_ort {}'->format<v>)
+                    return '0'
+                }
+            }
+        }
+    }
+}
+
