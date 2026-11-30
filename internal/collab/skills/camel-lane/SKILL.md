@@ -372,6 +372,11 @@ pwsh -NoProfile -File <你的工作树>\internal\tools\camel-remote.ps1 `
   原文形状与四个词（`mismatch`/`missing`/`gone`/`stale`）的处置见 `internal/collab/merge-seat.md`
   的「每批带新 `.cml` 时：先合、再复录、复检、最后才编」一节。
   **合并车不替车道重录** —— 它会因为这把整层退回，那一退就是一次白跑的整层读数。
+· **给用例改名/搬家，同一笔记进 `test/selection/moved-entries.json`**（2026-11-30 定）：晋级会把"上一次读数里
+  有、这一次里没有"的用例当成**缺席**报失败；有旧名→新名映射的按新名找，仍在树里只是离开这一层
+  （fast→slow/perf/stress）的记"离开本层"，树里真没了的才要 `--accept-missing`。所以**改名那一笔必须同时**
+  写一行映射（旧 `plan_id/用例名` → 新名），否则下一次晋级会在这个闸上停下来，白跑一轮整层。
+  只靠 `--accept-missing` 补，只是把摩擦推给每一个读这张表的人。
 · **名字不是事实：一个名字在写进任何地方之前要过三关**（三次真实拦截：`edits.cml`——盘上是 `linear.cml`；
   `r14`——盘上只有 JIT 帧寄存器；一行号写法——检查器判它 "is a line shorthand"）：
   ① **盘上有没有** —— `git grep` 那个名字，0 命中就别用；
