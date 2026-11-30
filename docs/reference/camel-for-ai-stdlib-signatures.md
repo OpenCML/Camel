@@ -663,7 +663,7 @@ arity_probe: <tag: int, extra: int[] = []> (f: F, example: E) => int when is_fun
 zen: () => string
 ```
 
-**`graph`** — import { ... } from graph — 60 name(s)
+**`graph`** — import { ... } from graph — 61 name(s)
 
 ```text
 graph_of: (f: F) => Graph when is_function::<F>()
@@ -684,6 +684,7 @@ op: (n: Node) => Op?
 op_name: (o: Op) => string
 is_pure: (n: Node) => bool
 may_be_recomputed: (n: Node) => bool
+fresh_result: (n: Node) => bool
 may_fault: (n: Node) => bool
 may_be_rearranged: (n: Node) => bool
 is_anchor: (n: Node) => bool
@@ -725,7 +726,7 @@ callee_is_self: (at: Node) => bool
 outline: (ns: Node[]) => Node
 add_param: (like: Node) => Node
 add_constant: (g: Graph, value: T) => Node when is_ordered::<T>()
-commit: (d: Draft<F>) => F! when is_function::<F>()
+commit: (d: Draft<F>) => G! when is_function::<F>()
 abort: (d: Graph) => void
 check_pass_boundary: (before: F, after: F) => F! when is_function::<F>()
 ```

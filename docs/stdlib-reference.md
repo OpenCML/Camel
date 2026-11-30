@@ -6502,6 +6502,24 @@ the call may also be *moved* or dropped asks `may_fault` as well.
 - Example (a fragment, not compiled): `may_be_recomputed(n)`
 - Why it is not compiled: n is a node of the surrounding pass
 
+#### `fresh_result`
+
+```camel
+fresh_result: (n: Node) => bool
+```
+
+Whether the node's operator hands its result to its holder alone, as storage the program may
+write (`OperatorTraits::freshResult`; `:struct/copy_arr` is the private copy a loop state starts
+from, and the rounds append to it in place). A pass may not put a constant in the place of such a
+call: a constant is one value every run of the graph shares, so the write that follows would
+carry one run's state into the next (design principles 11.3). This is not "the result
+allocates" -- an allocated value nothing writes in place may be folded like any other -- and the
+two folds of the library ask it by this name (`opt.cml` and `std/cxx/opt`), so neither knows an
+operator by name.
+
+- Example (a fragment, not compiled): `fresh_result(n)`
+- Why it is not compiled: n is a node of the surrounding pass
+
 #### `may_fault`
 
 ```camel
@@ -7092,16 +7110,24 @@ creates may be live at a safepoint where its draft is not traced.
 #### `commit`
 
 ```camel
-commit: (d: Draft<F>) => F! when is_function::<F>()
+commit: (d: Draft<F>) => G! when is_function::<F>()
 ```
 
 Checks the edits and makes the changed function: the same type as the one that was opened, with
 the values it captured, sharing every graph nothing changed. The draft is over. This is also
-the call an `edit` block's lowering makes: the block hands over the draft, and `Draft<F>`
-says what the commit gives, so no witness function is passed alongside it.
+the call an `edit` block's lowering makes.
 
-- Failure: error value `GraphConflict` when a graph the draft touched changed since it was opened; error value `GraphInvalid` when an edit broke an invariant (the message names the graph, the node and the edge); error value `TxnUsed` when the draft was over already.
-- Example: `commit(open(func (x: int) => int { x + 1 }))`
+One entry, and the declaration is always part of it: `G` is the type the position outside the
+block declares -- the block is a declaration position, and the type written there is the whole
+promise its value makes (design `graph-editing` 2: the expectation is the declaration the
+commit answers for). An `edit` block's lowering writes it as the second type argument
+(`commit::<F, G>`); a type the block does not write is the function that was opened, which is
+what `Draft<F>` holds. The commit answers two questions against `G`: the published graph's
+signature must be the one `G` declares, and every resource its body touches must be one `G`'s
+clause names (one report per resource the declaration leaves out).
+
+- Failure: error value `GraphConflict` when a graph the draft touched changed since it was opened; error value `GraphInvalid` when an edit broke an invariant (the message names the graph, the node and the edge) or when the published graph is not the declared function (the message names the signature or the resource the declaration leaves out); error value `TxnUsed` when the draft was over already.
+- Example: `commit::<func (x: int) => int, func (x: int) => int>(open(func (x: int) => int { x + 1 }))`
 
 #### `abort`
 
