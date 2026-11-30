@@ -17,7 +17,7 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-341 diagnostics: 319 errors, 22 warnings. 15 carry a machine-applicable edit, 326 say why they carry none.
+342 diagnostics: 320 errors, 22 warnings. 16 carry a machine-applicable edit, 326 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -294,6 +294,7 @@ prints one entry.
 | `0x03000222` | [SemanticDiag::VarArgumentSameRoot](#varargumentsameroot) | Error | no |
 | `0x03000223` | [SemanticDiag::PassDeclarationStatesResources](#passdeclarationstatesresources) | Error | no |
 | `0x03000224` | [SemanticDiag::TopLevelVarMutable](#toplevelvarmutable) | Error | yes |
+| `0x03000225` | [SemanticDiag::EditBlockTypeNotAFunction](#editblocktypenotafunction) | Error | yes |
 | `0x03100002` | [SemanticDiag::IgnoredSideEffect](#ignoredsideeffect) | Warn | no |
 | `0x03100090` | [SemanticDiag::ExitInUnusedBranch](#exitinunusedbranch) | Warn | no |
 | `0x031000C0` | [SemanticDiag::UnusedFallibleValue](#unusedfalliblevalue) | Warn | no |
@@ -9673,6 +9674,53 @@ func main() => int {
 }
 ```
 
+### EditBlockTypeNotAFunction
+
+`0x03000225` · Error · `SemanticDiag::EditBlockTypeNotAFunction`
+
+**Fix**
+
+A machine-applicable edit is attached where the report knows the text to write: `data.fixes` of `--diag-format json` carries the range and the replacement.
+
+**Message**
+
+```text
+An edit block yields a function (the new type of the function it edits); this position expects {0}.
+```
+
+**Help**
+
+```text
+An edit block hands on the function its commit commits -- the new type of the function it edits -- so the place the block stands in has to expect a function type. A place that expects a value cannot hold that function: the commit would answer for a type the block does not yield, and the block's value would be read as a type nobody gave it. Write the block where a function type is expected, or declare the place with the type the block yields.
+```
+
+**Example** (`test/cases/probe/editview/block_type_not_a_function.cml`, run as `camel test/cases/probe/editview/block_type_not_a_function.cml std::fvm`)
+
+```camel
+// The position expects a value (`int!`) and an edit block yields a function: the new type of the
+// function it edits (design `graph-editing` 2). Nothing here runs: the block is refused where the
+// position's type is compared with what the block yields, so the body's print, the commit of `inc`
+// and the two prints after the block are all unreached.
+
+func declares_a_plain_value(f: (x: int) => int) => int! {
+    return edit d = f {
+        print("BODY RAN")
+        42
+    }
+}
+
+func inc(x: int) => int {
+    return x + 1
+}
+
+func main() => int! {
+    let g = declares_a_plain_value(inc)
+    print("AFTER THE BLOCK")
+    print(g)
+    return g
+}
+```
+
 ### IgnoredSideEffect
 
 `0x03100002` · Warn · `SemanticDiag::IgnoredSideEffect`
@@ -11926,7 +11974,7 @@ None: runtime: the build has no code generator for an operator, and no program e
 The run asked a `#jit` function to run as machine code and this machine or this build cannot do it. Build with a JIT that emits code for the operator, or run the program on a back end that executes it without `jit::compile`. A `#jit` function is never replayed on the interpreter, so this is a refusal of the promise and not a fallback: the value the call would have produced is not produced.
 ```
 
-**Example** (`test/cases/opt/jit_compile/scalar_jit.cml`, run as `camel test/cases/opt/jit_compile/scalar_jit.cml jit::compile std::jit hot_threshold=0`)
+**Example** (`test/cases/opt/jit_compile/scalar_jit.cml`, run as `camel test/cases/opt/jit_compile/scalar_jit.cml jit::compile std::fvm`)
 
 ```camel
 // `#jit` marks a function whose calls the `jit::compile` pass replaces with `jit:exec` nodes that
@@ -11963,7 +12011,45 @@ None: choice: build the declared function, or declare the function the edits bui
 An `edit` block is a declaration position: the type it writes is the whole promise its value makes, and the proof that the promise holds belongs to the commit that publishes it. A commit that publishes another function does not keep that promise, so the message names the signature the draft produced and the one the block declares.
 ```
 
-*No example: no test small enough to show raises it.*
+**Example** (`test/cases/probe/editview/declared_signature_mismatch.cml`, run as `camel test/cases/probe/editview/declared_signature_mismatch.cml std::nvm`)
+
+```camel
+// Design `docs/design/graph-editing/README.cn.md` section 8, the signature half: the declaration
+// the commit answers for is not the function the draft holds.
+//
+// The block's type is the one written outside it -- `let g: ((x: int, y: int) => int)!` -- and that
+// type is the declaration the commit answers for. The function the block opens takes one parameter,
+// so the graph the commit publishes is not the declared one, and the commit refuses with the
+// declared-signature diagnostic rather than publishing a function the caller was not told about.
+//
+// Why the block and not a call with no expectation: an `edit` block's declaration with no
+// expectation is the function it opened, so the two agree by construction, and the edit that would
+// make them disagree from inside a block -- a signature write -- has no block head today (design
+// `graph-editing` 8.4; `test/cases/runtime/add_param/one_parameter.cml` pins the refusal that stands
+// in its place). A declaration that differs from what is published therefore needs a position that
+// states one, which is what the annotation here is.
+import { exit } from graph
+
+func subject(x: int) => int {
+    return x + 1
+}
+
+func edited(f: (x: int) => int) => ((x: int, y: int) => int)! {
+    let g: ((x: int, y: int) => int)! = edit d = f {
+        let out = exit(d)
+        out
+    }
+    return g
+}
+
+func main() sync {
+    let g = edited(subject)
+    println(match g {
+        case error e => `[declared-signature] refused: ${e}`
+        case h => `[declared-signature] committed: ${h(1, 2)}`
+    })
+}
+```
 
 ### DeclaredEffectExceeded
 

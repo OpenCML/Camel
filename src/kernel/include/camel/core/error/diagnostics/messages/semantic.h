@@ -504,6 +504,7 @@ enum class SemanticDiag : uint32_t {
     LoweringNotImplemented                         = 0x00021F,
     /// A `return` written in the body of an `edit` or `view` block.
     BlockBodyExitSkipsTheCommit    = 0x000221,
+    EditBlockTypeNotAFunction      = 0x000225,
     VarArgumentSameRoot            = 0x000222,
     PassDeclarationStatesResources = 0x000223,
     TopLevelVarMutable             = 0x000224,

@@ -4656,6 +4656,7 @@ a27b4ab99ff185be ok test/cases/probe/editview/block_footprint_exceeds.cml
 f8bdd4a79a6c4e87 ok test/cases/probe/editview/block_tail_println.cml
 8e45c7d3550ce3e1 ok test/cases/probe/editview/block_tail_read.cml
 c80d5031aaedde3c ok test/cases/probe/editview/block_tail_read_only.cml
+254599822ce22490 ok test/cases/probe/editview/block_type_not_a_function.cml
 2fbe4a91e8fa302a ok test/cases/probe/editview/block_user_filter.cml
 eaefea0af1b1f514 ok test/cases/probe/editview/body_fault_keeps_function.cml
 05a93e12b5ba089b ok test/cases/probe/editview/body_last_expression_42.cml
