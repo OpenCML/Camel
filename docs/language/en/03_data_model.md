@@ -424,26 +424,16 @@ func main() sync {
 
 **The operators of the standard library return new values and do not change their arguments** (design principles 11.3): `append`, `extend`, `apply`, the `sort` of the `array` module and the others; after `let ys = xs->append<5>`, `xs` is unchanged. To "append to a variable" write `acc = acc->append<5>`, as with `x = x + 1`; there is no separate explicit in-place operator.
 
-**When merging arrays, carry the result array as the state of a `loop`** (measured 2026-11-28). `append` returns a new array; a merge loop decides every round which side the next element comes from, so the append sits in a branch, and an append written in a branch is not done in place — every round copies the whole array, the copies add up to 1+2+…+n elements, and the merge is O(n²). Carried as `loop` state, each round passes `acc->append<…>` on as the next round's state, and the cost grows linearly with the element count. Another comparison (the local `v0.2.47` build) wrote the append of one loop as a plain statement of the body and then in a branch: at 5000/10000/20000 elements, 87/99/93 ms against 336/905/2724 ms — so "an append in a branch is not done in place" is a measurement, not an inference.
+**When merging arrays, carry the result array as the state of a `loop`.** Collecting a value per round needs no new syntax in the source: put the array in the loop's state, and each round passes `acc->append<…>` on as the next round's state (design principles 3.10). Each round's append is the last use of the previous round's array, so it is always done in place, without a copy (design principles 10.5), and the cost grows linearly with the element count; in a merge loop the appends sit on the two arms of a branch, and the same holds there.
 
-<!-- camel-snippet: fragment: the two merge loops are fragments, and `na`, `nb`, `lhs`, `rhs` and the function around them are the merge example's -->
+<!-- camel-snippet: fragment: the merge loop is a fragment, and `na`, `nb`, `lhs`, `rhs` and the function around it are the merge example's -->
 ```cml
-// merge, the whole array copied in a branch every round: quadratic in the element count
-var out: int[] = []
-loop i = 0, j = 0 while i < na || j < nb do {
-    if j >= nb || (i < na && lhs[i] <= rhs[j]) then { out = out->append<lhs[i]>; (i + 1, j) }
-    else { out = out->append<rhs[j]>; (i, j + 1) }
-}
-
-// merge, the result array is the state of the loop: linear in the element count
 let empty: int[] = []
 let (i, j, out) = loop i = 0, j = 0, acc = empty while i < na || j < nb do {
     if j >= nb || (i < na && lhs[i] <= rhs[j]) then (i + 1, j, acc->append<lhs[i]>)
     else (i, j + 1, acc->append<rhs[j]>)
 }
 ```
-
-Measured (`4ada220bf5` Release build, i7 workstation, same input, the minimum of repeated runs): merging two ascending arrays of 20000 elements each, `var` + `append` is **8074 ms** and the same input as `loop` state **189 ms**; at 40000 elements, **30141 ms** against **126 ms**. A preallocated array written element by element with `out[k] = v` measured **492 ms / 1627 ms**, which is superlinear as well.
 
 - **An unused result of a pure operation is a compile-time error** (`SemanticDiag::UnusedPureResult`): `xs->append<5>` written as a statement does nothing, and the diagnostic suggests `xs = xs->append<5>` (when `xs` is not a variable, it suggests using the result, or `let _ = ...` to drop it on purpose). "Pure operation" means an operator declared pure in the operator table (the built-in operators and those of C++ modules; `camel inspect --ops` lists the purity) written as a statement whose value nothing takes; calls of the program's own functions are not covered. The last statement of a block is the value of the block: it is not reported when that value is used (returned, bound, passed on); where the block's value is dropped (a body declared `: void`, an element function written in place for `foreach`, the arm of an `if` without `else`, a block written as a statement), its last statement is reported as well.
 - **An append at the last use of the old value is always done in place** (design principles 10.5). `acc = acc->append<v>` returns a new array; when this append is the last use of the old value of `acc`, it grows the array where it is, without a copy (leaving room to grow when needed), so appending in a loop stays linear. When the old value is still used elsewhere, it is copied first: a read of `acc` in between whose value may be kept (`let snap = acc`, passing it to a function, an element that is itself an array) makes this append not the old value's last use, so it copies, and `snap` keeps its value; a read whose value only goes to operations that cannot keep the array (`len(acc)`, a numeric element `acc[i]`, a comparison, `format`) leaves the old value unused after it, and the append is still done in place. This is a guarantee about performance, and it does not change the value semantics: every name reads the value it would read if every append copied.
