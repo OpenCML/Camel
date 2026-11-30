@@ -10,12 +10,14 @@
 // pinned by `err.wide_parameters` and `err.many_parameters_pure`, which reach it through a
 // parameter index rather than through a captured `var`.
 
-var n = 0
+import state
+
+let n = state::ref::<int>(0)
 
 func main() sync {
     func bump(x: int) => int pure sync {
-        n = n + x
-        return n
+        state::set(n, state::get(n) + x)
+        return state::get(n)
     }
     println(bump(2))
     return 0

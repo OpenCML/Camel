@@ -348,9 +348,17 @@ bool Builder::placeCalleeCapture(
     // inputs, and the value was made in the graph that captured them, so the origin is read from
     // there. The origin then answers the same question a direct use of a capture answers
     // (placeCapturedUse), except that a cell of an enclosing graph is this body's capture of it.
-    const auto classify = [&](node_handle_t at) -> bool {
+    const auto classify = [&](node_handle_t at, std::string_view name) -> bool {
         if (at == nullptr) {
             return false;
+        }
+        // A capture that holds a handle is a box this body reads through, whichever way the callee
+        // got it: the read crosses the closure boundary as a key, the way a use of the same handle
+        // written in this body would (the `ResourceClass::Handle` branch of `reachOfOper` below). A
+        // signature names a capture by position and says nothing about what it holds, so the class
+        // is read off the origin value itself.
+        if (sem::isHandleType(nodeTypeOf(at))) {
+            handleAccessKey(walk, graph, transaction, nodeIdOf(at), name);
         }
         if (const auto cell = moduleVariableResources_.find(at);
             cell != moduleVariableResources_.end()) {
@@ -382,13 +390,13 @@ bool Builder::placeCalleeCapture(
         return true;
     };
     if (value != 0 && transaction.graph().alive(value)) {
-        return classify(transaction.graph().ref(value));
+        return classify(transaction.graph().ref(value), {});
     }
     const auto table = capturedValues_.find(callee.get());
     if (table == capturedValues_.end() || position >= table->second.size()) {
         return false;
     }
-    return classify(table->second[position].origin);
+    return classify(table->second[position].origin, table->second[position].name);
 }
 
 bool Builder::readCalleeSignature(
@@ -545,8 +553,10 @@ Builder::OperandReach Builder::readFunctionOperandReach(
         if (at.has_value() && at->body != nullptr && at->body->funcType() != nullptr &&
             at->body->funcType()->normTypesCount() == 0 &&
             at->body->funcType()->withTypesCount() == 0) {
-            if (const auto measured = footprintOf(at->body.get()); measured.has_value()) {
-                mergeKnownClosureReach(walk, *measured);
+            std::vector<std::string> bodyKeys;
+            if (const auto measured = footprintOf(at->body.get(), std::nullopt, &bodyKeys);
+                measured.has_value()) {
+                mergeKnownClosureReach(walk, *measured, bodyKeys);
                 return OperandReach::Placed;
             }
         }
@@ -588,11 +598,25 @@ Builder::OperandReach Builder::readFunctionOperandReach(
 }
 
 void Builder::mergeKnownClosureReach(
-    BodyReach &walk, const camel::core::sem::ResourceSignature &measured) const {
+    BodyReach &walk, const camel::core::sem::ResourceSignature &measured,
+    const std::vector<std::string> &handleKeys) const {
     // The closure's own body was measured, so these are the resources it reaches: merged, not
     // placed. Its parameters and captures stay out -- a closure with parameters is not read here
     // (its footprint is said by the arguments at its call site), and a capture is a slot of the
     // closure's own body rather than a position among this node's operands.
+    //
+    // The boxes the body reaches through a handle go on over the boundary (design principles 158:
+    // "握着什么，类型就提到什么 ... 握着句柄在闭包的类型里记为读 ... 经闭包夹带句柄也逃不过足迹").
+    // A call of the closure is a read of the box the closure holds, so it has to be ordered with
+    // the writes to that box made before it -- which is what a key in this walk is for. Only keys
+    // travel: `measured` carries the named resources, and a name reached inside a body is that
+    // body's, while a handle is a box the program made and both sides can name (the walk records
+    // no key for anything else, `keyed` in `footprintOf`).
+    for (const std::string &key : handleKeys) {
+        if (!key.empty()) {
+            walk.valueKeys.push_back(key);
+        }
+    }
     for (const auto &use : measured.ambient) {
         addAmbientUse(walk, use.name, use.mode, use.modifiers);
     }
@@ -1011,8 +1035,10 @@ bool Builder::reachOfCall(
         if (at->body != nullptr && at->body->funcType() != nullptr &&
             at->body->funcType()->normTypesCount() == 0 &&
             at->body->funcType()->withTypesCount() == 0) {
-            if (const auto measured = footprintOf(at->body.get()); measured.has_value()) {
-                mergeKnownClosureReach(walk, *measured);
+            std::vector<std::string> bodyKeys;
+            if (const auto measured = footprintOf(at->body.get(), std::nullopt, &bodyKeys);
+                measured.has_value()) {
+                mergeKnownClosureReach(walk, *measured, bodyKeys);
                 return true;
             }
         }

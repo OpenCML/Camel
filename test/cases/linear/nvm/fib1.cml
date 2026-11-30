@@ -1,26 +1,26 @@
 /**
- * Verifies recursion can mutate shared state with semantics so each activation contributes to the global call counter.
+ * Verifies recursion can mutate shared state so each activation contributes to the global call\n * counter. The counter is a Ref handed down the recursion: a module's top level holds no ar\n * (design principles 205), and a handle is a value, so every activation writes the same box.
  */
 
+import state
 import { now } from time
 
-var cnt = 0
-
-func fibonacci(n: int) => int sync {
-    cnt += 1
+func fibonacci(n: int, cnt: state::Ref<int>) => int sync {
+    state::set(cnt, state::get(cnt) + 1)
     return match n {
         case 0 => 0
         case 1 => 1
-        case _ => fibonacci(n - 1) + fibonacci(n - 2)
+        case _ => fibonacci(n - 1, cnt) + fibonacci(n - 2, cnt)
     }
 }
 
 func main() sync {
     let idx = 10
     'Start computing fibonacci({})...'->format<idx>->println
+    let cnt = state::ref::<int>(0)
     let start = now()
-    let res = fibonacci(idx)
+    let res = fibonacci(idx, cnt)
     let duration = now() - start
-    'Total calls made: {}'->format<cnt>->println
+    'Total calls made: {}'->format<state::get(cnt)>->println
     'Fibonacci({}) = {} (computed in {:.4f} seconds)'->format<idx, res, duration>->println
 }

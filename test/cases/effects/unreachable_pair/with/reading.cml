@@ -1,21 +1,27 @@
 /**
  * Deleting a declaration nothing reaches leaves every other function's measured resources the same
  * (the rule): a function's set is what its own body was measured to reach, and a
- * declaration written somewhere else is not part of that. `bump` writes the module's `counter`,
- * `apply` reads the same cell, and nothing calls `bump` -- so deleting it is this file against
- * `without/reading.cml`, and every reading but `bump`'s own is the same in both, byte for byte.
+ * declaration written somewhere else is not part of that. `bump` writes the module's resource
+ * `counter`, `apply` names the same resource in its clause, and nothing calls `bump` -- so deleting
+ * it is this file against `without/reading.cml`, and every reading but `bump`'s own is the same in
+ * both, byte for byte.
  *
- * The two files are named alike on purpose: the module's name is part of the name of the resource a
- * top-level `var` is (`counter` is `reading:counter` here), so two differently named modules could
- * not be compared word for word. `bump` is written last for the same reason -- the numbering of the
- * graphs the two files share does not move with it.
+ * The shared state used to be a top-level `var`, whose cell `apply` read and whose name was the
+ * module's (`reading:counter`), and the two files are named alike because of it. A module's top
+ * level holds no `var` (design principles 205), so what the two bodies share is a declared
+ * resource: `counter` is a name both functions' clauses reach, not a cell either of them owns.
+ * `apply`'s `result fresh` stays: it answers a whole number, which has no place to keep, so the
+ * caller cannot reach anything through it. `bump` is written last for the same reason as before --
+ * the numbering of the graphs the two files share does not move with it.
  */
 
-var counter = 0
+resource counter
 
-func apply(x: int) => int sync {
+let counter_value = 0
+
+func apply(x: int) => int uses counter sync {
     var local = x
-    local = local + counter
+    local = local + counter_value
     return local
 }
 
@@ -24,7 +30,6 @@ func main() sync {
     0
 }
 
-func bump() => int sync {
-    counter = counter + 1
+func bump() => int uses var counter sync {
     return 0
 }

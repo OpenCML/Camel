@@ -1,5 +1,5 @@
 /**
- * A differentiated function that calls a function writing module-level `var`s, under the library as under
+ * A differentiated function that calls a function writing `Ref` handles, under the library as under
  * the engine. The call hands on, after its value, the new version of each variable it wrote, so its value is
  * `(value, calls, total)`; the lift answers `((value, tangent), calls, total)` and the cut reads the pair at
  * component 0 of the call and the tangent at component 1 of that, where component 1 of the call is a
@@ -7,34 +7,35 @@
  * gradient and the writes are compared.
  */
 import { with_grad as engine_with_grad } from autodiff
+import state
 import { with_grad } from vjp
 
-var calls: int = 0
-var total: int = 0
+let calls = state::ref::<int>(0)
+let total = state::ref::<int>(0)
 
 with <m: float>
 func bump(x: float) => float sync {
-    calls = calls + 1
-    total = total + 2
+    state::set(calls, state::get(calls) + 1)
+    state::set(total, state::get(total) + 2)
     return m * x
 }
 
 with <m: float>
 func loss(x: float) => float sync {
     let a = bump<m>(x)
-    let seen = calls
+    let seen = state::get(calls)
     return a * 2.0 + a + float(seen)
 }
 
 func main() sync {
     let e = engine_with_grad(loss)<3.0>(2.0)
-    let engine_calls = calls
-    let engine_total = total
-    calls = 0
-    total = 0
+    let engine_calls = state::get(calls)
+    let engine_total = state::get(total)
+    state::set(calls, 0)
+    state::set(total, 0)
     let l = with_grad(loss)<3.0>(2.0)
-    let library_calls = calls
-    let library_total = total
+    let library_calls = state::get(calls)
+    let library_total = state::get(total)
     println(`engine value={} grad={} calls={} total={}`->format<e.0, e.1, engine_calls, engine_total>)
     println(`library value={} grad={} calls={} total={}`->format<l.0, l.1, library_calls, library_total>)
     let same = e.0 == l.0 && e.1 == l.1 && engine_calls == library_calls && engine_total == library_total

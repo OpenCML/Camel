@@ -17,11 +17,13 @@
  * value it was given and not from the parameter's clause -- is unchanged.
  */
 
-var total = 0
+import state
+
+let total = state::ref::<int>(0)
 
 func add(x: int) => int sync {
-    total = total + x
-    return total
+    state::set(total, state::get(total) + x)
+    return state::get(total)
 }
 
 /// Not a sync block, and nothing depends on the call through the parameter: the body's `GATE` reads
@@ -39,7 +41,7 @@ func guarded(f: (x: int) => int) => int sync {
 func main() sync {
     let g: (x: int) => int = add
     let dropped_ = dropped(g)
-    let afterDropped = total
+    let afterDropped = state::get(total)
     let afterGuarded = guarded(g)
     let direct = g(1)
     println(dropped_, afterDropped, afterGuarded, direct)

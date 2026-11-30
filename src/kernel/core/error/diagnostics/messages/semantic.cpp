@@ -1974,6 +1974,14 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             },
         },
         {
+            SemanticDiag::TopLevelVarMutable,
+            {
+                "TopLevelVarMutable",
+                "A `var` at the top level of a module has nothing to rebind: write `let`.",
+                "A module's top level is evaluated once, so a name written there is bound once and no later statement rebinds it: `var` says the name may be rebound, and at the top level nothing can (design principles 205). A value a module keeps across calls and its own functions change is a resource -- the module declares it and the functions name it in `uses` (3.3); a value nothing writes is a `let`. Write `let`, or declare a resource for the value that is written.",
+            },
+        },
+        {
             SemanticDiag::IgnoredSideEffect,
             {
                 "IgnoredSideEffect",

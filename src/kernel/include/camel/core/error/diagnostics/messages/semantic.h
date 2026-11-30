@@ -506,6 +506,7 @@ enum class SemanticDiag : uint32_t {
     BlockBodyExitSkipsTheCommit    = 0x000221,
     VarArgumentSameRoot            = 0x000222,
     PassDeclarationStatesResources = 0x000223,
+    TopLevelVarMutable             = 0x000224,
 
     // Warnings
     IgnoredSideEffect = 0x100002,

@@ -3111,7 +3111,8 @@ class Builder {
     // closure's own statements -- a signature is what a body was measured to reach, never the other
     // way round.
     void mergeKnownClosureReach(
-        BodyReach &walk, const camel::core::sem::ResourceSignature &measured) const;
+        BodyReach &walk, const camel::core::sem::ResourceSignature &measured,
+        const std::vector<std::string> &handleKeys) const;
     bool reachOfOper(
         DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction, BodyReach &walk,
         draft_node_ref_t id) const;

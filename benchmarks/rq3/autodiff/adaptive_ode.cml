@@ -18,10 +18,9 @@
 import { with_grad as engine_with_grad } from autodiff
 import { with_grad } from vjp
 import { timed } from time
+import state
 
 type P = { k: float, c: float, a: float }
-
-var writes: int = 0
 
 func unpack(pa: float[]) => P {
     return { k: pa[0], c: pa[1], a: pa[2] }
@@ -42,8 +41,8 @@ func core(x0: float, v0: float) => float {
 }
 
 with <p: P>
-func loss(x0: float, v0: float) => float sync {
-    writes = writes + 1
+func loss(x0: float, v0: float, writes: state::Ref<int>) => float sync {
+    state::set(writes, state::get(writes) + 1)
     println('simulation body')
     return core<p>(x0, v0)
 }
@@ -58,11 +57,12 @@ func check() => int sync {
     let p = unpack(pa)
     let x0 = 1.0
     let v0 = 0.0
-    let w0 = writes
-    let l = with_grad(loss)<p>(x0, v0)
-    let w1 = writes
-    let e = engine_with_grad(loss)<p>(x0, v0)
-    let w2 = writes
+    let writes = state::ref::<int>(0)
+    let w0 = state::get(writes)
+    let l = with_grad(loss)<p>(x0, v0, writes)
+    let w1 = state::get(writes)
+    let e = engine_with_grad(loss)<p>(x0, v0, writes)
+    let w2 = state::get(writes)
     let h = 0.000001
     let empty: float[] = []
     let fd = loop acc = empty for k in range(0, len(pa), 1) do acc->append<(core<unpack(bump(pa, k, h))>(x0, v0) - core<unpack(bump(pa, k, -h))>(x0, v0)) / (2.0 * h)>

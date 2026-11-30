@@ -1,15 +1,16 @@
 /**
- * A call to a function that writes a module variable, in the body of a function that also holds a loop,
+ * A call to a function that writes a `Ref` handle, in the body of a function that also holds a loop,
  * differentiated under the library. The call answers a pair (value, the variable's new state) and the
  * graph the lift builds reads it as a plain `int`: the pass stops with an internal error naming the
  * graph, not with a diagnostic about the program.
  */
+import state
 import { with_grad } from vjp
 
-var writes: int = 0
+let writes = state::ref::<int>(0)
 
 func note(tag: int) => int sync {
-    writes = writes + 1
+    state::set(writes, state::get(writes) + 1)
     return tag
 }
 
