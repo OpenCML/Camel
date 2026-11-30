@@ -3227,22 +3227,26 @@ timeout_ms = 10000
 
 [[tests]]
 name = "export_collect_reverse_refused_by_name"
-desc = "A collecting loop exported through its gradient is refused by name: the reverse has to grow an array every round, and this exporter has no lowering that keeps it (a Loop's reverse cannot carry the array, only its length). The refusal is the exporter's own state -- 'this exporter does not yet lower a collecting loop's reverse into ONNX sequences' -- and not the generic 'no lowering at opset N', which would send the reader after a lowering that cannot exist. The append is recognised by the id the table interns (oper::Append / oper::AppendOwned), the same way the in-place append is, so the message cannot depend on how the operator's URI is spelled."
+desc = "A collecting loop exported through its gradient is stopped by name: the reverse collects one array per round, and ONNX holds no tensor whose element is itself an array -- ONNX export does not yet write a column of arrays, so a collecting loop's reverse is called to stop today with a diagnostic that names the shape. This entry is a refusal because that is what the exporter does now; the export itself is not attempted further. The refusal is the exporter's own state -- 'an array whose elements are arrays has no tensor element type' -- and not the generic 'no lowering at opset N', which would send the reader after a lowering that cannot exist. It used to be reported as an internal error ('the language has no tensor element of type array') because the operand's typing went through tensorOf; it is now a diagnostic (the shape a lowering does not handle is a diagnostic, not an internal error)."
 
 kind = "behavior"
 case = "../../../cases/modules/onnx/export_collect_reverse.cml"
 args = ["${case}"]
 envs = ["ONNX_OUT=${test_tmp}/export_collect_reverse.onnx"]
 expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::UnhandledError"
+expect_diagnostic_code = "0x04000051"
+expect_output_contains = ["an array whose elements are arrays has no tensor element type", "ExportUnsupported"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 async ({ input, assert }) => {
 const path = await import('path')
 const fs = await import('fs')
 const text = input.normalized.output
-assert(text.includes("this exporter does not yet lower a collecting loop's reverse into ONNX sequences"), 'the refusal must name the collecting loop\'s reverse: ' + text)
+assert(text.includes('an array whose elements are arrays has no tensor element type'), 'the refusal must name the column of arrays: ' + text)
 assert(text.includes('ExportUnsupported'), 'the refusal must be the error value of the export_model call')
 assert(!text.includes('has no ONNX lowering at opset'), 'the generic message would send the reader after a lowering that cannot exist: ' + text)
+assert(!text.includes('PassInternalError') && !text.includes('no tensor element of type'), 'the shape is a diagnostic, not an internal error: ' + text)
 assert(!fs.existsSync(path.join(input.test_tmp, 'export_collect_reverse.onnx')), 'a refused export must not write a model')
 }
 """
