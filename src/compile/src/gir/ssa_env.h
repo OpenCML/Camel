@@ -92,13 +92,16 @@ class SsaEnv {
         std::vector<decl_key_t> order_;
     };
 
-    /// What a branch's JOIN carries: the declaration its arms wrote, the type every arm hands it
-    /// in, and the value each arm hands it -- the value the declaration had before the branch for
-    /// an arm that wrote nothing -- in the join's order.
+    /// What a branch's JOIN carries: the declarations its arms wrote, the type every arm hands each
+    /// of them in, and the value each arm hands it -- the value the declaration had before the
+    /// branch for an arm that wrote nothing -- in the join's order. One declaration is the common
+    /// case and reaches the join as one value; two or more reach it as a tuple of one value slot,
+    /// which is how a loop with several states already hands its round to the next head.
     struct BranchCarry {
-        std::string name;
-        Type *type = nullptr;
-        std::vector<node_handle_t> values;
+        std::vector<std::string> names;
+        std::vector<Type *> types;
+        /// `values[arm][i]`: the value arm `arm` hands the join for `names[i]`.
+        std::vector<std::vector<node_handle_t>> values;
     };
 
     /// How the graph builder asks what a value's type is. The environment holds values, not types

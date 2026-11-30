@@ -3726,6 +3726,12 @@ class Builder {
     void setArmResult(ArmBuild &arm, node_handle_t result);
     /// The arm enters the form `target` at its end (the `CAST` is part of the arm).
     void coerceArmExit(const arm_ptr_t &arm, Type *target, const GCT::node_ptr_t &origin);
+    /// Gives arm `arm` the tuple its JOIN carries when the branch carries several declarations: the
+    /// components in the join's order, filled in the arm's own region (the tuple is the arm's
+    /// result, not a node of the branch's region).
+    node_handle_t branchArmTuple(
+        const arm_ptr_t &arm, Type *tupleType, const std::vector<node_handle_t> &components,
+        const GCT::node_ptr_t &origin);
     /// Whether the branch `gct` stands where nothing takes its value: the statement whose value
     /// its block drops (visitExecNode), or a position written `void` (the value of a `return` in
     /// a function that returns nothing, the tail of such a body). A `let` without a type has no
