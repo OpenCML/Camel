@@ -219,3 +219,8 @@ develop             1eac75ba2188（promote.mjs --ff-only，未手推）
 
 **裁**：提案页的 **B** 认可——**外包一层 harness，`perf-run.mjs` 只加 `--window <evidence.json>`** 把证据写进表与报告；窗口中间**按固定间隔采样**（照 H2 那次 30 个采样点的做法），而不是只在首尾各量一次基准。**冻结后做。**
 **已知缺口（提案页 §3）**：`readAnchor` 只在首尾量 ⇒ 中间变忙看不出来；`anchorDrift`（占位 0.2）是唯一凭据。
+## 2026-12-01T04:22:00+08:00 插件再点名 4h51m：本事项的现场
+
+**在办、不是停着**：`opt-inline-vjp-tag@9173a9cee5` 已换底并重读（`4731/4724/1/6`，唯一红＝基线）**排队等装**；`docsgen/perf-protocol-proposal` 提案页已进尖（取 B、窗口中间按固定间隔采样，冻结后做）。
+**为什么还挂着**：事项里剩下的全部**依赖冻结后**（协议实现、`perf-ratios.json` 落库、两条性能入口择一），而 `stage=合并` 由**决策者**持有——**我不改他的 stage**；现场已两次报他（`D-1201-056` 回执与上一条读数）。
+**冻结后第一件**：按 B 写 harness，`perf-run.mjs` 只加 `--window <evidence.json>`；第二件：`perf-ratios.json` 进尖并让闸门读它。
