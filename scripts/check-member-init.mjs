@@ -45,6 +45,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import { resolveChangedBase } from './lib/changed-base.mjs'
 
 const ROOT = path.resolve(
     process.env.CAMEL_MEMBER_INIT_ROOT || path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -66,7 +67,7 @@ function parseArgs(argv) {
         db: null,
         staticOnly: false,
         toolOnly: false,
-        base: process.env.CAMEL_MEMBER_INIT_BASE || 'origin/develop',
+        base: process.env.CAMEL_MEMBER_INIT_BASE || resolveChangedBase({ cwd: ROOT }).ref,
     }
     for (let i = 0; i < argv.length; i++) {
         const arg = argv[i]

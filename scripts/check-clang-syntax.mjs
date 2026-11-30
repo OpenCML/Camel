@@ -47,6 +47,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { resolveChangedBase } from './lib/changed-base.mjs'
 
 // The image CI's clang 19 comes from; --image overrides it.
 const DEFAULT_IMAGE = 'silkeh/clang:19'
@@ -58,7 +59,7 @@ function usage() {
 
   --jobs N              parallel compiles inside the container (default: min(16, cpus))
   --files a.cpp,b.cpp   check exactly these paths (relative to the repository root)
-  --changed [BASE]      check the change against BASE (default origin/develop): changed units plus
+  --changed [BASE]      check the change against BASE (default: the base scripts/test.js --changed reads): changed units plus
                         every unit that includes a changed header
   --all                 check every translation unit in the build database
   --image NAME          the container image carrying clang 19
@@ -81,7 +82,7 @@ const opt = {
     jobs: Math.min(16, os.cpus().length),
     files: null,
     mode: 'all',
-    base: 'origin/develop',
+    base: resolveChangedBase({ cwd: ROOT }).ref,
     image: '',
     cxx: '/usr/lib/llvm-19/bin/clang++',
     gccInstallDir: '',
