@@ -322,6 +322,10 @@ pwsh -NoProfile -File <你的工作树>\internal\tools\camel-remote.ps1 `
   没改的行一个字节不动；版本钉在 `.clang-format-version`（现在是 22）。机器上的 `clang-format` 主版本与钉子
   不同、或根本没装时，钩子**不改文件、只打一行**说明，提交照常走 —— 遇到这一行就读它、照常提交，
   **不要用 `--no-verify`**：绕过它等于同时绕过记录校验、`check-process-traces` 与文档引用检查。
+· **任何钩子都不绕过**（`D-1130-239`）：不用 `--no-verify`，也不用别的"正当绕过"——不用 `git commit` 的子命令
+  参数跳它、不用 `-n`、不临时改名或挪走 `.husky`、不把文件从暂存区摘出来再手工写提交。**钩子误拒就停下报协调者**
+  （给三行：命令、钩子原文、改了哪些文件），**钩子归决策者修**。纯计划文件、纯 golden 也不特殊对待：
+  「钩子报 No changes detected by git」是钩子自己的毛病，不是可以绕过的理由。
   树里的旧排版看着「不合格式」是正常的（它由多个版本排过），**不要为了整齐去整份格式化一个文件**。
 · **清理只删自己那一个文件名，永不删目录**：`test/plans/probe/`、`test/cases/probe/` 里躺着别的车道的 tracked 计划。
   **这条已经付过两次代价**：第一次 `Remove-Item test/plans/probe -Recurse` 删掉 7 个；第二次把**两个目录一起**清，
