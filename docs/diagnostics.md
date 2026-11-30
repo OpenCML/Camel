@@ -351,6 +351,7 @@ prints one entry.
 | `0x040001B0` | [RuntimeDiag::PassEffectBeyondType](#passeffectbeyondtype) | Error | no |
 | `0x040001B1` | [RuntimeDiag::PassEffectOrder](#passeffectorder) | Error | no |
 | `0x040001B2` | [RuntimeDiag::NullSlotUnwrapped](#nullslotunwrapped) | Error | no |
+| `0x040001B6` | [RuntimeDiag::JitExecHasNoKernel](#jitexechasnokernel) | Error | no |
 | `0x0410000F` | [RuntimeDiag::PassesNeverRun](#passesneverrun) | Warn | no |
 | `0x04100015` | [RuntimeDiag::ConstantExpressionFaults](#constantexpressionfaults) | Warn | no |
 | `0x04100016` | [RuntimeDiag::TranslationLinksRuntime](#translationlinksruntime) | Warn | no |
@@ -11762,6 +11763,28 @@ func main() {
     __unwrap__(slot)
 }
 ```
+
+### JitExecHasNoKernel
+
+`0x040001B6` · Error · `RuntimeDiag::JitExecHasNoKernel`
+
+**Fix**
+
+None: runtime: the build has no code generator for an operator, and no program edit adds one
+
+**Message**
+
+```text
+`jit:exec` has no kernel in this build: the pass and its graph are here, the machine code is not.
+```
+
+**Help**
+
+```text
+Use a build whose JIT emits code for an operator, or run the program on a back end this build has (`std::fvm`, `std::nvm`) without `jit::compile`. A `#jit` function is never replayed on the interpreter, so this is a refusal of the promise and not a fallback.
+```
+
+*No example: no test small enough to show raises it.*
 
 ### PassesNeverRun
 

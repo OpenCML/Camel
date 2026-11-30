@@ -1,0 +1,34 @@
+id = "opt.jit_compile"
+order = 1016
+tier = "fast"
+tags = ["feat", "opt", "jit", "tags"]
+desc = "The tag `#jit` is a standard tag of `on func` and its `read_by` names `jit::compile`; a pipeline that does not hold that pass warns that the label has no reader (design principles 9.4) at the place the tag is written, and the program runs anyway -- the warning is the finding, not a failure. The plan also holds the reading `jit::compile` leaves in the graph: the call of a `#jit` function is replaced by the operator, with the function as its `with` value and the call's arguments as its ordinary ones. Running the machine code is not asserted here."
+
+[defaults]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000
+
+[[tests]]
+name = "tag_without_reader"
+desc = "A program writes `#jit` on a function and the pipeline holds no `jit::compile`: the run succeeds and warns once at the tag, so a tag that changed nothing is never silent. The value the program prints is unchanged (the tag is a declaration fact; nothing here claims the code was compiled). The message names the pass the declaration writes in `read_by` -- `pass.cpp` prints the declared names unfiltered, because they answer \"which pass should I add\", and only the passes a module registers as readers decide whether the tag was read -- and while no module in the build registers itself the reader it adds a note saying so."
+kind = "behavior"
+case = "../../../cases/opt/jit_compile/scalar_jit.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["49"]
+expect_diagnostic_name = "SemanticDiag::TagHasNoReader"
+expect_output_contains = ["SemanticDiag::TagHasNoReader", "The tag 'jit' is written, but none of the passes it names (jit::compile) is in the pipeline."]
+
+[[tests]]
+name = "rewrite.jgir"
+desc = "`jit::compile` replaces the call of the `#jit` function with `jit:exec`: the graph the pass hands on holds the operator where the call stood, the function value as its `with` input and the call's argument as its ordinary one, and no call of the function is left. The pipeline is a reading only -- `std::jgir` prints the rewritten graph and `std::nop` drops it, so nothing runs and the machine code the operator would run is not what this test is about."
+kind = "behavior"
+case = "../../../cases/opt/jit_compile/scalar_jit.cml"
+args = ["${case}", "jit::compile", "std::jgir", "std::nop"]
+expect_exit = 0
+# The node the call became, the function as its `with` value (`kind: context`, the graph text the
+# constant names), the argument still feeding it, and nothing of the call left: the graph holds no
+# FUNC node for `square`, so the reading is the rewritten graph and not a call plus a note.
+expect_stdout_contains = ["\"label\": \"jit:exec\"", "\"kind\": \"context\"", "Function(graph=square", "\"source\": \"g1n0\""]
+expect_stdout_not_contains = ["\"kind\": \"FUNC\""]
+timeout_ms = 60000

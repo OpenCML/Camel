@@ -1,0 +1,12 @@
+// `#jit` marks a function whose calls the `jit::compile` pass replaces with `jit:exec` nodes that
+// run the function's machine code. A pipeline that does not name that pass must say so -- the label
+// has no reader -- rather than run as if the code had been compiled, so this program is the reading
+// of the tag alone: it runs, prints the value, and carries the warning that names the pass.
+#jit
+func square(x: int) => int {
+    x * x
+}
+
+func main() sync {
+    println(square(7))
+}
