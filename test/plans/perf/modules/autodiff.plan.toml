@@ -39,7 +39,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 # A 3.8% spread across two runs at different loads, where the wall clocks differ by 30%. The budget
 # is 1600 s: 1.63x the higher reading, which leaves the tick of the reading (10 ms) and a third of
 # the budget as room, and still fails a run whose work has grown by two thirds. Validated in that
-# direction on 2026-10-23 by running this same check twice over inside one test's process tree: its
+# direction by running this same check twice over inside one test's process tree: its
 # content stayed green (650 output lines, every gradient `ok`, `gradient check: PASS`) and the run
 # failed with `used 1910.29 s of CPU against a cpu_budget_ms of 1600.00 s` (`[SUMMARY] total: 1,
 # pass: 0, fail: 1`). test/tools/selftest/cpu-budget/ keeps the cheap form of both directions.
