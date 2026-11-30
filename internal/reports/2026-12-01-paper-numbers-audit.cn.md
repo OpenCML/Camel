@@ -20,11 +20,11 @@
 
 | 判定 | 行数 | 行号 |
 |---|---|---|
-| 齐 | 9 | W1-1、W8、W9-1、W9-2、W10-1、W10-2、§4-2、§4-3、§4-5 |
-| 缺定义 | 5 | W2、§3-1、§3-2、§3-3、§3-4 |
-| 缺脚本或不可重跑 | 10 | W1-2、W1-3、W3、W4、W5、W6、W7、W11、§4-1、§4-4 |
+| 齐 | 10 | W1-1、W8、W9-1、W9-2、W10-1、W10-2、§3-2、§4-2、§4-3、§4-5 |
+| 缺定义 | 1 | §3-4 |
+| 缺脚本或不可重跑 | 13 | W1-2、W1-3、W2、W3、W4、W5、W6、W7、W11、§3-1、§3-3、§4-1、§4-4 |
 
-三个数是按 §2 的 24 行**逐行数出来的**：脚本读每一行的最后一格（判定），`齐` 含改判 `可重跑` 的 W1-1 与 W10-1；不照抄任何别处给的数。9 + 5 + 10 = 24。
+三个数是按 §2 的 24 行**逐行数出来的**：脚本读每一行的最后一格（判定），`齐` 含改判 `可重跑` 的 W1-1 与 W10-1；不照抄任何别处给的数。**10 + 1 + 13 = 24**，这是 §5 开头那条规则落地之后的数（W2、§3-1、§3-3 从 `缺定义` 改判 `缺脚本或不可重跑`，§3-2 改判 `齐`，§3-4 仍 `缺定义`）。
 
 ---
 
@@ -35,7 +35,7 @@
 | W1-1 | 36 格 `exec_ms` 中位：a1 fib `fvm 32,692.3` / `jit 994.8` / `cpp 605.8`；b4 sieve `fvm 968.6` / `cpp 1,882.1`（12 程序 × 3 后端） | `benchmarks/rq1/matrix/programs.tsv` 的 bench 尺寸 + `benchmarks/rq1/matrix/*.cml`（a1/a3/a4/b1/b4/c1/c2/c4 在树里） | 页 `2026-11-30-rq1-camel-column.cn.md:13`：「口径复刻自 `benchmarks/rq1/matrix/run_cell.sh`；工作站**没有 bash**，驱动用 PowerShell 写成（`D:\Temp\w1-rq1\run_cell.ps1`），`--time-phases` 的解析仍用仓库的 `phases.mjs`，cpp 列用 `CAMEL_TIME=1` 读 `camel-time exec_ns`」 | `exec_ms` = 进程内执行时间，毫秒；每格 3 次取**中位**并给 min–max；绑核 `2,3`、`High`、高性能电源计划、窗口 **2026-11-30 16:03:31–16:25:28**；`[load]` 72 样本（queue 0–2、cpu 3.6–35.4%） | **是**：`benchmarks/rq1/matrix/run_cell.sh` 在尖上、宿主上跑得动（试跑 6 格，`status` 与 `matrix-check.csv` 逐格相同）；计时那份 `run_cell.ps1` 已按原文逐字取回仓库（blob `1a29b97112`，在 `lane/cc-readings-repro`，见页末「后续更正」） | **可重跑**（仍缺的产物是 `matrix-bench.csv`，见页末「后续更正」） |
 | W1-2 | §5a `prl` 12 格中位：a1 `40,631`、c4 `65,636`、c1 `45,319`（极差 44.04–49.71 s）；`prl/fvm` 1.24/2.01 等比值 | 同上 12 程序 | `D:\Temp\w1-rq1\cells-prl-reps3.csv`（原始 36 行，页面引用）；驱动同 W1-1 | `prl` 中位与 3 次极差，ms；**宽度 `cores=2`**；窗口 16:49:16–17:02:53；c1 格页内自判**不可比**（10 样本、极差 47.5%） | 只在工作站 | **缺脚本或不可重跑** |
 | W1-3 | 同批其它列：`frontend_ms` 12.7/13.3/12.5；`startup_ms` 16.7–17.9（fvm）；`compile_ms` 1,592（1,474–2,058） | 同上 | `cells-{fvm,jit,cpp}-reps3.csv`（同驱动） | `frontend_ms` = parse+compile+encode；`startup_ms` = 执行以外的部分；`compile_ms` = clang++ 编译，ms | 只在工作站 | **缺脚本或不可重跑** |
-| W2 | E8 提交段计时：改前 3.54–3.65 s、改后 3.56–3.80 s（200 步；7.39 s 为负载尖峰） | 页只写段名 **`grow.stage8_causal_attn`**；**没有程序路径**（本审计 `git grep stage8 -- benchmarks/rq2 benchmarks/rq3` 无命中） | 页里没有命令原文（只写"与 `gc_soak`/`graph_space_grad` 同一窗口"） | ① **量**：`grow.stage8_causal_attn` 在 200 步训练里**提交段**的墙钟，单位秒；改前 3.54–3.65、改后 3.56–3.80，7.39 是负载尖峰。<br>② **怎么算**：程序在尖上——`showcase/c3-char-transformer/grow/stage8_causal_attn.cml`（头注释 `:23` 的跑法 `camel showcase/c3-char-transformer/grow/stage8_causal_attn.cml`；入口 `main(count: int)`，200 是 `--arg count=200` 给的步数）；**但"提交段"从哪一刻算到哪一刻、以及 `lane/commit-walk` 那次测量的脚本与命令都不在尖上** ⇒ **缺，需补**（补：测量脚本与取时点的定义）。<br>③ **口径与边界**：单位秒；样本是两条列区间、不是中位；窗口与 `gc_soak`/`graph_space_grad` 同一窗口，两次都 `[load] WARNING 1m load 32–46 > 8` ⇒ 页自判**该判据没有正读数**、按"不劣化"记；**构建机不可作计时**，同程序重跑只能复核它跑得动（末行 `causal done steps=200`），不能复核这三个秒数。 | 只在工作站 | **缺定义**（程序路径与命令都缺） |
+| W2 | E8 提交段计时：改前 3.54–3.65 s、改后 3.56–3.80 s（200 步；7.39 s 为负载尖峰） | 页只写段名 **`grow.stage8_causal_attn`**；**没有程序路径**（本审计 `git grep stage8 -- benchmarks/rq2 benchmarks/rq3` 无命中） | 页里没有命令原文（只写"与 `gc_soak`/`graph_space_grad` 同一窗口"） | ① **量**：`grow.stage8_causal_attn` 在 200 步训练里**提交段**的墙钟，单位秒；改前 3.54–3.65、改后 3.56–3.80，7.39 是负载尖峰。<br>② **怎么算**：程序在尖上——`showcase/c3-char-transformer/grow/stage8_causal_attn.cml`（头注释 `:23` 的跑法 `camel showcase/c3-char-transformer/grow/stage8_causal_attn.cml`；入口 `main(count: int)`，200 是 `--arg count=200` 给的步数）；**但"提交段"从哪一刻算到哪一刻、以及 `lane/commit-walk` 那次测量的脚本与命令都不在尖上** ⇒ **缺，需补**（补：测量脚本与取时点的定义）。<br>③ **口径与边界**：单位秒；样本是两条列区间、不是中位；窗口与 `gc_soak`/`graph_space_grad` 同一窗口，两次都 `[load] WARNING 1m load 32–46 > 8` ⇒ 页自判**该判据没有正读数**、按"不劣化"记；**构建机不可作计时**，同程序重跑只能复核它跑得动（末行 `causal done steps=200`），不能复核这三个秒数。 | 只在工作站 | **缺脚本或不可重跑**（定义已齐；提交段的取时点与测量脚本不在尖上） |
 | W3 | P1、`fvm:bytecode`、调用阶段开销 | 未记 | 无 | 无 | 否 | **缺脚本或不可重跑**（history `:131`「探针读数未整篇收口」） |
 | W4 | `T_S/T_1/T_P` 与 `T_1/T_S ≤ 1.1`、`T_4=41.6 ≥ T_1=37.2`（taken=8） | 页内用例（`prl` C 类） | 页内有测量脚本，但 142/150 轮 `load > 5` ⇒ 全页标"**非窗口·配对比值**" | 比值与绝对时间；页内明确"**绝对值不可比**" | 只在工作站（要独占窗口） | **缺脚本或不可重跑** |
 | W5 | RQ2 累加消融 C0 fvm / C1 #jit / C2 #gpu / C3 ORT | `benchmarks/mlp/model.cml`（页 `:35`） | 窗口口径在页 `:52-61`（8 条），**数字未填**（"读数在窗口里填"） | 五段拆分 + 窗口条件写清 | 否（未做：C1 顺序取消，`lane/c4-ort-comparison` 落后 112+） | **缺脚本或不可重跑**（**没有数字**） |
@@ -54,9 +54,9 @@
 
 | # | 数字 | 程序 / 用例 | 命令 | 定义 | 可重跑 | 判定 |
 |---|---|---|---|---|---|---|
-| §3-1 | `std::opt` 预算悬崖：`B=1024→2048`，节点 `495→4204`、`0.32 s→51.3 s` | 页未给程序路径 | 页未给命令 | ① **量**：`std::opt` 在 `growth_budget=B` 下留下的程序**节点数**（`std::stats` 的 `GRAPH_STATS.nodes`）与同一次运行的**墙钟秒数**；本行是 B=1024→2048 时 495→4204 节点、0.32→51.3 s。<br>② **怎么算**：配方在尖上——`camel test/cases/opt/generic/budget_bound.cml "std::opt growth_budget=B" std::stats std::fvm`，节点数读 `GRAPH_STATS` 的 `nodes`；计划 `test/plans/feat/opt/budget_bound.plan.toml` 的 `budget_bound.1024/2048/4096`（`:14`/`:32`/`:50`）就是 B 取三个值的三条命令，`verify_script` 断 `nodes <= B + 200` 且 stdout 以 `8660` 结尾。**本行那次读数用的树与计时方式（谁掐的表）没有记录** ⇒ 节点数可复按、**墙钟不可复按，缺，需补**。<br>③ **口径与边界**：单位 = 节点（个）与秒；节点数确定性、墙钟不是；495→4204 是**修前**的缺陷读数（记账按轮前尺寸），尖上同三条条目现在**已绿**（`internal/reports/2026-12-01-promotion-104-durations.tsv`：240.5/397.4/1888.7 ms）⇒ 今天按配方重跑给的是**有界值**、不是 495/4204；构建机 `[load]` 高时不可作计时。 | 否 | **缺定义** |
-| §3-2 | `model_run_mlp`：`[PASS] 425.24 ms`、三跑 `154/148/3`、五数 stdout `43 B` | `test/cases/modules/onnx/model_run_mlp.cml`（用例在 `test/plans/probe/onnx_model_run.plan.toml`） | 页里没有命令原文；可重跑的命令形如 `camel-remote.ps1 -Tier fast -Plan probe/onnx_model_run.plan.toml`（**本审计只在仓库里核到用例与 plan，页里没给命令**） | ① **量**：五个数——direct、run、again、`abs(run−direct)`、`abs(again−run)`（用例按此序打印），与两条判据 `abs(run−direct) / max(1, abs(direct)) ≤ 1e-5`、`again−run == 0`；`425.24 ms` 是同一次计划跑里该条目的**耗时列**、不是判据；`154/148/3` 是同跑计划的 `[SUMMARY] total/pass/fail`（03:47、03:57、04:14 三次都是这一组）。<br>② **怎么算**：`camel-remote.ps1 -Path <树> -Plan test/plans/feat/modules/onnx.plan.toml -Jobs 8`；五数用 `-FetchFile pass/modules.onnx/model_run_mlp/stdout.txt -FromThisRun` 拉回（日志目录用计划的 `id`）；条目在 `test/plans/feat/modules/onnx.plan.toml:3342`（页里引的 `:3231` 在当尖已漂到 `:3342`），判据在 `:3350-3363` 的 `verify_script`。<br>③ **口径与边界**：相对误差的分母是 `max(1, abs(direct))`（`abs(direct) < 1` 时退化为绝对差，不是逐元素取最大）；ms 只属耗时列；`skip_unless` 查 `$CAMEL_HOME/lib/*onnxruntime*`，缺库的机器上条目被跳过、不算绿也不算红；那次 host `[load] 52.7→65.04` ⇒ **425.24 ms 不可作纵向比较**，可比的只有 1e-5 与 0 那两条判据。 | 是（构建机） | **缺定义** |
-| §3-3 | `fannkuch_v1_original` 在默认降低上 `n=2/3/4` 首跑与重跑都超时（`n=3/4` 探针上限 240 s） | 页写 `fannkuch_v1_original`，**没给用例路径** | 页未给命令（"探针"未命名） | ① **量**：用例在**默认降低**上跑 `n=2/3/4` 是否**终止**（单位 = 秒/超时阈值）；本行读数是三个 n 都超时，且**首跑与重跑都超时**。<br>② **怎么算**：`camel test/cases/consistency/new_values/fannkuch_v1_original.cml --arg n=<N> std::nvm`（尖上同形的三条在 `test/plans/regress/nested_loop_stale_read.plan.toml:19/30/41`：`fannkuch_n5/n6/n7`，断 `11/49/228` 与 `Pfannkuchen(N) = 7/10/16`）；**本行 n=2/3/4 的探针条目与 240 s 阈值只在 `review-1127` 树上，尖上没有这个计划** ⇒ **缺，需补**（补：`fannkuch_n2/n3/n4` 三条条目与阈值）。<br>③ **口径与边界**：超时阈值 240 s；样本 = 首跑 + 重跑（两次都超时才记）；读数时 `load` 40–70 ⇒ 不是负载把大尺寸顶掉；**该缺陷已修**（用例头 `fannkuch_v1_original.cml:5-11` 写"found and fixed"，尖上 n=5/6/7 绿）⇒ **今天重跑不会再超时**，这一行是修前读数，不可当现值。 | 否 | **缺定义** |
+| §3-1 | `std::opt` 预算悬崖：`B=1024→2048`，节点 `495→4204`、`0.32 s→51.3 s` | 页未给程序路径 | 页未给命令 | ① **量**：`std::opt` 在 `growth_budget=B` 下留下的程序**节点数**（`std::stats` 的 `GRAPH_STATS.nodes`）与同一次运行的**墙钟秒数**；本行是 B=1024→2048 时 495→4204 节点、0.32→51.3 s。<br>② **怎么算**：配方在尖上——`camel test/cases/opt/generic/budget_bound.cml "std::opt growth_budget=B" std::stats std::fvm`，节点数读 `GRAPH_STATS` 的 `nodes`；计划 `test/plans/feat/opt/budget_bound.plan.toml` 的 `budget_bound.1024/2048/4096`（`:14`/`:32`/`:50`）就是 B 取三个值的三条命令，`verify_script` 断 `nodes <= B + 200` 且 stdout 以 `8660` 结尾。**本行那次读数用的树与计时方式（谁掐的表）没有记录** ⇒ 节点数可复按、**墙钟不可复按，缺，需补**。<br>③ **口径与边界**：单位 = 节点（个）与秒；节点数确定性、墙钟不是；495→4204 是**修前**的缺陷读数（记账按轮前尺寸），尖上同三条条目现在**已绿**（`internal/reports/2026-12-01-promotion-104-durations.tsv`：240.5/397.4/1888.7 ms）⇒ 今天按配方重跑给的是**有界值**、不是 495/4204；构建机 `[load]` 高时不可作计时。 | 否 | **缺脚本或不可重跑**（定义已齐；那次读数的树与计时方式没记录） |
+| §3-2 | `model_run_mlp`：`[PASS] 425.24 ms`、三跑 `154/148/3`、五数 stdout `43 B` | `test/cases/modules/onnx/model_run_mlp.cml`（用例在 `test/plans/probe/onnx_model_run.plan.toml`） | 页里没有命令原文；可重跑的命令形如 `camel-remote.ps1 -Tier fast -Plan probe/onnx_model_run.plan.toml`（**本审计只在仓库里核到用例与 plan，页里没给命令**） | ① **量**：五个数——direct、run、again、`abs(run−direct)`、`abs(again−run)`（用例按此序打印），与两条判据 `abs(run−direct) / max(1, abs(direct)) ≤ 1e-5`、`again−run == 0`；`425.24 ms` 是同一次计划跑里该条目的**耗时列**、不是判据；`154/148/3` 是同跑计划的 `[SUMMARY] total/pass/fail`（03:47、03:57、04:14 三次都是这一组）。<br>② **怎么算**：`camel-remote.ps1 -Path <树> -Plan test/plans/feat/modules/onnx.plan.toml -Jobs 8`；五数用 `-FetchFile pass/modules.onnx/model_run_mlp/stdout.txt -FromThisRun` 拉回（日志目录用计划的 `id`）；条目在 `test/plans/feat/modules/onnx.plan.toml:3342`（页里引的 `:3231` 在当尖已漂到 `:3342`），判据在 `:3350-3363` 的 `verify_script`。<br>③ **口径与边界**：相对误差的分母是 `max(1, abs(direct))`（`abs(direct) < 1` 时退化为绝对差，不是逐元素取最大）；ms 只属耗时列；`skip_unless` 查 `$CAMEL_HOME/lib/*onnxruntime*`，缺库的机器上条目被跳过、不算绿也不算红；那次 host `[load] 52.7→65.04` ⇒ **425.24 ms 不可作纵向比较**，可比的只有 1e-5 与 0 那两条判据。 | 是（构建机） | **齐**（三问全 yes：量、尖上的命令与条目 `:3342`、口径与退化都写了） |
+| §3-3 | `fannkuch_v1_original` 在默认降低上 `n=2/3/4` 首跑与重跑都超时（`n=3/4` 探针上限 240 s） | 页写 `fannkuch_v1_original`，**没给用例路径** | 页未给命令（"探针"未命名） | ① **量**：用例在**默认降低**上跑 `n=2/3/4` 是否**终止**（单位 = 秒/超时阈值）；本行读数是三个 n 都超时，且**首跑与重跑都超时**。<br>② **怎么算**：`camel test/cases/consistency/new_values/fannkuch_v1_original.cml --arg n=<N> std::nvm`（尖上同形的三条在 `test/plans/regress/nested_loop_stale_read.plan.toml:19/30/41`：`fannkuch_n5/n6/n7`，断 `11/49/228` 与 `Pfannkuchen(N) = 7/10/16`）；**本行 n=2/3/4 的探针条目与 240 s 阈值只在 `review-1127` 树上，尖上没有这个计划** ⇒ **缺，需补**（补：`fannkuch_n2/n3/n4` 三条条目与阈值）。<br>③ **口径与边界**：超时阈值 240 s；样本 = 首跑 + 重跑（两次都超时才记）；读数时 `load` 40–70 ⇒ 不是负载把大尺寸顶掉；**该缺陷已修**（用例头 `fannkuch_v1_original.cml:5-11` 写"found and fixed"，尖上 n=5/6/7 绿）⇒ **今天重跑不会再超时**，这一行是修前读数，不可当现值。 | 否 | **缺脚本或不可重跑**（定义已齐；`n=2/3/4` 的探针条目与 240 s 阈值只在 `review-1127` 树上） |
 | §3-4 | SSA residue：词边界 **64 行**、无边界 **1295 行**，residue=0 | 页 `2026-11-30-ssa-residue-what-was-counted-and-why-there-is-none.cn.md` | 本审计**未在该页核到命令原文**（只核到 12h 表的转述） | ① **量**：`src/**` 里匹配 `ssa` 的**行数**，两种数法：**词边界** 64 行（`passa*`/`neces*` 不算）、**无边界** 1295 行；外加 `residue = 0` 这个结论。<br>② **怎么算**：无边界那条的命令原文在 `internal/reports/2026-11-30-tonight-readings-index.md:150`：`git grep -ci 'ssa' -- src` → 1295 行（差 1231 行是 `passa*`/`neces*` 的误命中）；词边界 64 行同页给出但**命令行原文没写**；`residue = 0` 的判据出自 `2026-11-30-ssa-residue-what-was-counted-and-why-there-is-none.cn.md`，**该页在尖上不存在**（只在提交 `a6836edee1` 上，未合）⇒ **缺，需补**。<br>③ **口径与边界**：单位 = 行；对象 = `src/**` 整行匹配（case 不敏感）；两个数**随树漂**（读数是 `8e76dad555` 那一刻的），今天用同一命令重跑不会得到同一对数，**不可当现值**；`residue=0` 是那次 `-Tier all` 层比对的结论，尖上那条比对未合。 | 只在工作站 | **缺定义** |
 
 ---
@@ -75,15 +75,17 @@
 
 ## 5 缺的是哪几类（只分类，不补）
 
-**A 类：数字在、脚本或产物不在仓库（4 行）**——W1-2、W1-3、§4-1、§4-4。共同点：页面引用的原始表或采样脚本仍只在工作站 `D:\Temp\` 下（W1-2/W1-3 的 `cells-*-reps3.csv`；§4-1 与 §4-4 的 gdb 采样外部脚本），仓库里没有它的产物。**W1-1 已移出本类**：同一份 `run_cell.ps1` 驱动已逐字取回仓库并核过（页末「后续更正」）。
+**判定的规则（每行按 §2 定义格的三段判，三段对应三问）：** ① **量说得清吗**（量的定义、单位、算式）；② **怎么算在尖上能跑吗**（命令、脚本或计划条目在尖上存在且能复跑）；③ **口径写清了吗**（样本数、负载/窗口、可不可比、分母与退化情形）。判法：**三问全 yes ⇒ `齐`；① yes 而 ② 缺 ⇒ `缺脚本或不可重跑`；① 不全 ⇒ `缺定义`**。这条规则是 2026-12-01 补完 5 行三段之后立的，§2 的 24 行判定都按它读。
 
-**B 类：程序路径或命令缺（4 行）**——W2、§3-1、§3-3、§3-4。例：W2 的 E8 只写段名 `grow.stage8_causal_attn`，`git grep stage8 -- benchmarks/rq2 benchmarks/rq3` 在尖上无命中；§3-1 的预算悬崖 `495→4204 / 0.32→51.3 s` 连程序和命令都没有。
+**A 类：数字在、脚本或产物不在仓库（7 行）**——W1-2、W1-3、W2、§3-1、§3-3、§4-1、§4-4。共同点：页面引用的原始表、采样脚本或计时手法仍不在仓库里（W1-2/W1-3 的 `cells-*-reps3.csv`；§4-1 与 §4-4 的 gdb 采样外部脚本；W2 的"提交段"取时点与测量脚本；§3-1 那次读数的树与计时方式；§3-3 的 `n=2/3/4` 探针条目，在 `review-1127` 树上）。**W1-1 已移出本类**：同一份 `run_cell.ps1` 驱动已逐字取回仓库并核过（页末「后续更正」）；**W2、§3-1、§3-3 是改判后进来的**——三段里 ① ③ 都在，② 缺，按规则落这一类。
+
+**B 类：程序路径或命令缺（1 行）**——§3-4。它连 ① 都不全：词边界那 64 行的**命令行原文没写**（只有无边界那条有原文），所以按规则仍是 `缺定义`，而不是 `缺脚本`。W2、§3-1、§3-3 补完三段后不在这里了（详见 A 类）。
 
 **C 类：根本没有数字，但有"没做/不做"的正式理由（5 行）**——W3、W5、W6、W7、W11。这些不是审计发现，是已记录的"未做"：W3 探针未收口、W5 C1 取消、W6 缺读数页、W7 未做、W11 前提不成立。**论文若引用这五项，引到的不会是数字。**
 
 **D 类：已归零（0 行）**——原来的一行是 W10-1（"`benchmarks/w10/gen_w10.mjs` 只存在于提交 `70fbbaa9d9`，页面与 CSV 却在尖上"）。生成器已逐字取回仓库、四档重跑与 `docsgen/w10-throughput/w10-throughput.csv` 逐列相等（页末「后续更正」），所以现在没有任何一行属于这一类。
 
-**E 类：只在工作站、要独占窗口（`缺脚本或不可重跑` 10 行里的 2 行）**——W4、§4-1。它们不是"缺判据"，是"缺窗口"（与 `cc-eval-readings` 里 W1/W2/W3/W4 的"缺窗口"同一类）。W1 的绝对时间列随 W1-1 改判 `可重跑` 移出本类。
+**E 类：只在工作站、要独占窗口（`缺脚本或不可重跑` 13 行里的 2 行）**——W4、§4-1。它们不是"缺判据"，是"缺窗口"（与 `cc-eval-readings` 里 W1/W2/W3/W4 的"缺窗口"同一类）。W1 的绝对时间列随 W1-1 改判 `可重跑` 移出本类。
 
 ---
 
@@ -104,8 +106,8 @@
 
 - **两条都以合入为前提。** 上面两个文件（`benchmarks/w10/gen_w10.mjs`、`benchmarks/rq1/matrix/run_cell.ps1`）合进 `origin/integration` 之后，"可重跑"在尖上才是字面为真；在那之前，按本页的 §6 口径，它们仍是"在尖上查不到"。
 
-- **计数口径已改齐**：§1 汇总与 §5 的分类都按 §2 的 24 行逐行判定重数过——**齐 9 / 缺定义 5 / 缺脚本或不可重跑 10**（9 + 5 + 10 = 24）；§5 的 **D 类（"脚本不在尖上"）已归零**，**A 类从 5 行减到 4 行**（剩 W1-2、W1-3、§4-1、§4-4），**E 类从"12 行里的 3 行"改成"10 行里的 2 行"**。
+- **计数口径（第一次重数，本笔之前）**：§1 汇总与 §5 的分类都按 §2 的 24 行逐行判定重数过——那时是 **齐 9 / 缺定义 5 / 缺脚本或不可重跑 10**（9 + 5 + 10 = 24）；§5 的 **D 类（"脚本不在尖上"）已归零**，**A 类从 5 行减到 4 行**（W1-2、W1-3、§4-1、§4-4），**E 类从"12 行里的 3 行"改成"10 行里的 2 行"**。**改判之后这三个数变了（10 / 1 / 13），见本页最后一条。**
 
 - 尖：`origin/integration 5bd6160004`（本节约写于 2026-12-01 03:45）；三条 `git cat-file -e`、两处 blob 比较与 `git log --all -- <path>` 都在这个尖上核过。
 
-- **§2 的 5 行「缺定义」补了三段**（W2、§3-1、§3-2、§3-3、§3-4 各自的定义格：① 量是什么 ② 怎么算出来的 ③ 口径与边界）；**判定列一个字没动**，是否因此改判是另一笔的事。补的时候照实写下两处"缺"：W2 的测量脚本与取时点（命令在尖上、掐表方式不在）、§3-3 的 `n=2/3/4` 探针条目（在 `review-1127` 树上）；另 §3-4 引的 `2026-11-30-ssa-residue-what-was-counted-and-why-there-is-none.cn.md` 在尖上不存在（只在提交 `a6836edee1`）。
+- **重判已完成，判据规则见 §5 开头。** 那 5 行按同一条规则改判完：**W2、§3-1、§3-3 → `缺脚本或不可重跑`**（三段里 ① ③ 都在，② 缺）、**§3-2 → `齐`**（三问全 yes）、**§3-4 仍 `缺定义`**（词边界那 64 行的命令行原文没写，① 不全）。于是 §1 的数是 **齐 10 / 缺定义 1 / 缺脚本或不可重跑 13**（10 + 1 + 13 = 24），§5 的 A 类变成 7 行（W1-2、W1-3、W2、§3-1、§3-3、§4-1、§4-4）、B 类只剩 1 行（§3-4）、E 类是 13 行里的 2 行。**数字、程序与"可重跑"列里的事实性内容一字未动**，改的只有判定格与它带来的计数、分类。
