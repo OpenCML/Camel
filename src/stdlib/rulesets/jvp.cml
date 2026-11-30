@@ -34,7 +34,7 @@ import { erfc as math_erfc, erf as math_erf, exp as math_exp, log as math_log, m
 // modules on the same side of it. What a ruleset needs of the library is the operator's own name:
 // a law's left side spells the operator (`nn/signatures/nn.cml`), and a family cannot read
 // another module's private function.
-import { avg_pool2d, conv2d, embedding, max_pool2d, max_pool2d_grad } from nn
+import { avg_pool2d, conv2d, embedding, max_pool2d, max_pool2d_grad, softmax_cross_entropy, softmax_cross_entropy_grad } from nn
 import { abs, add_stated, concat, concat_stated, div_stated, erf, erfc, exp, full, gelu, layer_norm, layer_norm_grad, linear, log, log_softmax, matmul, matmul_stated, max, max_axis_stated, maximum, mean, mean_axis_stated, mean_stated, min, min_axis_stated, minimum, mul_stated, numel, one_hot, ones_like, permute, pick_at, relu, reshape, reshape_stated, rsqrt, shape, sigmoid, softmax, sqrt, subtract_stated, sum, sum_axis_stated, sum_stated, sum_to, take, take_stated, tanh, transpose, where, zeros_like } from tensor
 import { is_array, is_float, is_integer, is_same, is_string, Tangent } from types
 import { shape as array_shape } from array
@@ -2423,5 +2423,23 @@ export rule jvp_avg_pool2d::<T>(x: T[...], kernel: int, stride: int, padding: in
 export rule jvp_embedding::<T>(table: T[...], indices: int[]) when is_float::<T>() {
     embedding(table, indices) => func (dtable: T[...]) {
         embedding(dtable, indices)
+    }
+}
+/// `d(softmax_cross_entropy(logits, target)) = <g, dlogits>` with `g` the gradient of the loss with
+/// respect to the logits: the loss is not linear in the logits, so its tangent is the inner product of
+/// the engine's own gradient operator at the point with the logits' tangent, and the operator that
+/// pullback calls (`softmax_cross_entropy_grad`, at a unit upstream gradient) is the one written here --
+/// the two legs are one arithmetic, not two that agree. The target is a distribution the loss reads and
+/// is not differentiated, as in the engine, so its tangent does not enter.
+///
+/// The inner product is `mul_stated` and `sum_stated` over the logits' extents, so the reverse half of
+/// the whole reads the extents as values and not the tangent's type; the gradient `g` is a residual (a
+/// value of the primal). The loss is a `float` and the sum is the logits' width, so the result is
+/// converted to `float`.
+export rule jvp_softmax_cross_entropy::<T>(logits: T[...], target: T[...]) when is_float::<T>() {
+    softmax_cross_entropy(logits, target) => func (dlogits: T[...], dtarget: T[...]) {
+        float(sum_stated(
+            mul_stated(softmax_cross_entropy_grad(logits, target, 1.0), dlogits, shape(logits), shape(logits)),
+            shape(logits)))
     }
 }
