@@ -702,7 +702,13 @@ void pickAtVjp(VjpBuilder &b, const VjpCall &call) {
 // disagrees is a fault, not a silently reshaped answer. An answer sized by a number nobody verified
 // is the one failure this operator exists to make impossible.
 slot_t elementAtKernel(ArgsView &, ArgsView &norm, context::Context &) {
-    const Array *t = tensorArg(norm, 0);
+    // An array whose elements are not numbers (records, tuples) is read the same way: the element
+    // is the array's own slot, and no tensor is made of it.
+    const Array *t =
+        norm.type(0)->code() == TypeCode::Array &&
+                !isSupportedTensorScalar(static_cast<ArrayType *>(norm.type(0))->elemType()->code())
+            ? norm.get<Array *>(0)
+            : tensorArg(norm, 0);
     if (t->rank() != 1) {
         reportShapeError("pick_at", "expects a tensor with exactly one dimension");
     }
@@ -727,6 +733,13 @@ slot_t elementAtKernel(ArgsView &, ArgsView &norm, context::Context &) {
 
 /// The read's result type: one element of the tensor's own element type.
 std::optional<Type *> elementAtInfer(const InferContext &ctx) {
+    // An array of records answers the record: the element type is the array's own.
+    if (ctx.type(0) != nullptr && ctx.type(0)->code() == TypeCode::Array) {
+        Type *const element = static_cast<ArrayType *>(ctx.type(0))->elemType();
+        if (element != nullptr && !isSupportedTensorScalar(element->code())) {
+            return element;
+        }
+    }
     const TensorFacts t = ctx.facts(0);
     if (t.shape && t.shape->size() != 1) {
         throw ShapeError("pick_at expects a tensor with exactly one dimension");
@@ -919,7 +932,7 @@ std::vector<OpDef> layoutOps() {
             .name    = "pick_at",
             .exports = {"pick_at"},
             .params =
-                {{"t", ParamKind::Tensor},
+                {{"t", ParamKind::AnyArray},
                  {"position", ParamKind::Int},
                  {"length", ParamKind::Int}},
             .resultDoc = "T",

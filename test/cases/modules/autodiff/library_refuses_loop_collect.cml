@@ -1,8 +1,8 @@
 /**
- * A loop whose state starts as `[]` and is only appended to, differentiated under the library: refused by the
- * cut with its reason (the loop is on the chain the exit reads and neither half has a value for it). The
- * lift of the loop's value used to type the round counter as a pair of integers and the graph stopped at its
- * own edge check.
+ * A loop whose state starts as `[]` and is only appended to, over a range whose bound is computed at run time,
+ * differentiated under the library: refused by the cut with its reason. The loop is built as a machine with a
+ * branch in its rounds, and the cut carries no value out of an arm of it. (The same loop over an array, which
+ * has no branch, is cut: `library_loop_collect_grad`.)
  */
 import { grad } from vjp
 

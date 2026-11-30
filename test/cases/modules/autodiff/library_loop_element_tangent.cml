@@ -1,0 +1,45 @@
+/**
+ * A loop that walks an array whose elements move with the differentiated value, under the library
+ * against the engine and the derivative worked out by hand. Each round's element has the tangent of
+ * the array's element (`jvp` walks the array and its tangents zipped), the forward half of the cut keeps
+ * the rounds of the values alone, and the backward half reads the tangent array at the round's own
+ * number, so the reverse loop hands each round's cotangent back to its place in the array.
+ *
+ *   total     sum of x * x over xs = [1, 2, 3]             gradient 2x                [2, 4, 6]
+ *   weighted  product of (1 + x) over xs = [1, 2, 3]        gradient prod / (1 + x)    [12, 8, 6]
+ *   scaled    sum of x * x / 2 over [w, 2w, w * w] at 1.5   gradient 5w + 2w^3         14.25
+ *
+ * The forward-mode answer along dxs = [0.5, 0.25, 1.0] is the sum of 2 * x * dx = 8.0.
+ */
+import { grad as engine_grad } from autodiff
+import { grad } from vjp
+import { jvp } from transforms
+
+with <xs: float[]>
+func total() => float {
+    return loop acc = 0.0 for x in xs do acc + x * x
+}
+
+func total_of(xs: float[]) => float {
+    return loop acc = 0.0 for x in xs do acc + x * x
+}
+
+with <xs: float[]>
+func weighted() => float {
+    return loop acc = 1.0 for x in xs do acc * (1.0 + x)
+}
+
+with <w: float>
+func scaled() => float {
+    let xs = [w, w * 2.0, w * w]
+    return loop acc = 0.0 for x in xs do acc + x * x * 0.5
+}
+
+func main() sync {
+    let xs = [1.0, 2.0, 3.0] as float[]
+    println(`total engine={} library={}`->format<engine_grad(total)<xs>(), grad(total)<xs>()>)
+    println(`weighted engine={} library={}`->format<engine_grad(weighted)<xs>(), grad(weighted)<xs>()>)
+    println(`scaled engine={} library={}`->format<engine_grad(scaled)<1.5>(), grad(scaled)<1.5>()>)
+    let pair = jvp(total_of)(xs, [0.5, 0.25, 1.0] as float[])
+    println(`jvp value={} tangent={}`->format<pair.0, pair.1>)
+}

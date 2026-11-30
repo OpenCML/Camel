@@ -1758,12 +1758,6 @@ enum class ExitShape { Straight, Branch, Loop, NotAPair };
 /// the loop carries are known: a one-state loop's value is the state's pair, so a node reads it
 /// through component 0 or 1; a loop with several states has a tuple for its value, so a node reads
 /// the member of a state first and, for a state that is a pair, one half of that member.
-struct LoopReach {
-    bool ok            = false;
-    gc_node_ref_t loop = rt::kInvalidNodeRef;
-    /// Every node the walk met above the loop, the nodes that read the cell among them.
-    std::vector<gc_node_ref_t> visited;
-};
 
 /// The loop a half of the exit comes from. The walk follows the ordinary data edges and stops at a
 /// LOOP node; every node on the way is a node the half copies above the loop, so a value the chain
@@ -1837,7 +1831,32 @@ bool classifyLoopReads(
             if (!read.has_value() || read->kind != rt::GCAccsKind::TupleIndex) {
                 return false;
             }
-            if (stateCount == 1) {
+            if (cut.collected > 0) {
+                // The loop's value is the states, the arrays of what it collected, and the arrays
+                // of those values' tangents: a read of a state is a read of its member (and, for a
+                // pair, of one half of it, below), a read of an array is one of the two kinds of
+                // slot.
+                const size_t at = read->place;
+                if (at < stateCount) {
+                    if (!cut.states[at].paired) {
+                        reads.push_back(LoopProjection{ref, at, false});
+                    } else {
+                        memberOf.emplace(ref, at);
+                    }
+                } else if (at < stateCount + cut.collected) {
+                    reads.push_back(
+                        LoopProjection{ref, 0, false, static_cast<int>(at - stateCount)});
+                } else if (at < stateCount + 2 * cut.collected) {
+                    reads.push_back(
+                        LoopProjection{
+                            ref,
+                            0,
+                            true,
+                            static_cast<int>(at - stateCount - cut.collected)});
+                } else {
+                    return false;
+                }
+            } else if (stateCount == 1) {
                 if (!cut.states[0].paired || read->place > 1) {
                     return false;
                 }

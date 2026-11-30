@@ -1,0 +1,27 @@
+/**
+ * A function that runs two loops one after the other, the second over the array the first builds, under
+ * the library against the engine and the derivative worked out by hand. Each loop is cut on its own: its
+ * forward half keeps the rounds of the values with a tape, its backward half walks the tape; the first
+ * loop's array is an ordinary value of the forward half and its tangent an ordinary value of the
+ * backward half when the second loop is built, and the transposed halves undo the loops in the order
+ * opposite to the one they ran in.
+ *
+ * `squares(w, n)` builds xs = [w, 2w, .., n*w] and sums x * x over xs, so its value is
+ * w^2 * n(n+1)(2n+1)/6 and its gradient twice that over w. At w = 2:
+ *
+ *   n = 3   value 14 w^2 = 56, gradient 28 w = 56
+ *   n = 4   value 30 w^2 = 120, gradient 60 w = 120
+ */
+import { grad as engine_grad } from autodiff
+import { grad } from vjp
+
+with <w: float>
+func squares(n: int) => float {
+    let xs = loop xs = [w] while len(xs) < n do xs->append<w * float(len(xs) + 1)>
+    return loop acc = 0.0 for x in xs do acc + x * x
+}
+
+func main() sync {
+    println(`two_loops n3 engine={} library={}`->format<engine_grad(squares)<2.0>(3), grad(squares)<2.0>(3)>)
+    println(`two_loops n4 engine={} library={}`->format<engine_grad(squares)<2.0>(4), grad(squares)<2.0>(4)>)
+}

@@ -1141,6 +1141,24 @@ func zeros_of::<T>(ct: T, n: int) => T[] when is_float::<T>() {
     return zeros::<T>([n])
 }
 
+/// `n` zeros of an element that is not a number, in a rank-one array: a record's members are zeroed one
+/// by one, and an array member takes the shape of the cotangent's own member. The cotangent is the
+/// witness of that shape, so the zeros read nothing of the array the cotangent comes back through.
+#op(':tangent/zeros_n')
+func zeros_n::<T>(ct: T, n: int) => T[] panic
+
+/// The base a transposed read of one element scatters into, at any element type: the zeros of
+/// `zeros_of` where the element is a number and `zeros_n` where it is an aggregate.
+func zeros_base::<T>(ct: T, n: int) => T[] {
+    return match type T {
+        case float => zeros::<float>([n])
+        case f32 => zeros::<f32>([n])
+        case f16 => zeros::<f16>([n])
+        case bf16 => zeros::<bf16>([n])
+        case _ => zeros_n(ct, n)
+    }
+}
+
 /// The transpose of `tensor:pick_at(xs, position, length)`: `ct` at `position`, zero everywhere else,
 /// where the zeros are `length` of them and that is the length the **forward** half stated.
 ///
@@ -1150,8 +1168,8 @@ func zeros_of::<T>(ct: T, n: int) => T[] when is_float::<T>() {
 /// arrives as an operand instead of being taken from the array the cotangent comes back through.
 /// `len(xs)` is a value of the primal, which the cut carries to the half that reads it, so what a
 /// call site hands over is the number itself.
-export rule pick_at_t::<T, X, P, L>(xs: X, position: P, length: L) when is_float::<T>() { pick_at(xs, position, length) => func (ct: T) {
-    scatter_into(zeros_of(ct, length), position, ct)
+export rule pick_at_t::<T, X, P, L>(xs: X, position: P, length: L) { pick_at(xs, position, length) => func (ct: T) {
+    scatter_into(zeros_base(ct, length), position, ct)
 } }
 
 /// The transpose of `xs[i]`: `ct` at `i`, zero everywhere else, in the extents the operand's **type**
@@ -1216,7 +1234,7 @@ export rule idx_arr_axis_t::<T, I, A, E>(xs: T[...], i: I, axis: A, extents: E)
 func copy_arr::<T>(xs: T[...]) => T[...] panic
 
 /// The cotangent of a copy is the cotangent: nothing moved.
-export rule copy_arr_t::<T, X>(xs: X) when is_float::<T>() { copy_arr(xs) => func (ct: T[...]) {
+export rule copy_arr_t::<T, X>(xs: X) { copy_arr(xs) => func (ct: T[...]) {
     ct
 } }
 
@@ -1235,7 +1253,7 @@ func init_of::<T>(dy: T[]) => T[] panic
 func last_of::<T>(dy: T[]) => T panic
 
 /// The cotangents of `xs->append<value>`: the array's, and the value's.
-export rule append_t::<T, X, V>(xs: X, value: V) when is_float::<T>() { append<value>(xs) => func (ct: T[]) {
+export rule append_t::<T, X, V>(xs: X, value: V) { append<value>(xs) => func (ct: T[]) {
     (init_of(ct), last_of(ct))
 } }
 

@@ -3054,35 +3054,19 @@ timeout_ms = 20000
 
 
 
-# The tangent of a loop's *iterated element*, and what the forward half does when it has nowhere to
-# put it. `jvp_loop_array_state` pins the shape this transform supports -- a `for` loop over a
-# sequence nobody differentiates, whose element therefore has no tangent worth carrying. A loop over
-# a value that *does* carry a tangent is the other case, and it answered the zero of the tangent
-# space for a derivative that is not zero:
-#
-#   f(xs) = loop s = 0.0 for e in xs do s + e
-#   jvp(f)([1.0, 2.0], [1.0, 1.0])   ->   value= 3.0   tangent= 0.0     (used to print both)
-#
-# `f` is the sum, so the tangent is `1 + 1 = 2.0`; the value was right and the tangent was the
-# zero's. Nothing in this shape can carry it -- the loop iterates the values it was given, and
-# pairing the iterable would hand it a pair where it asks for an array -- so the lift refuses at the
-# loop and names the construct, the same way it refuses a primitive the ruleset has no rule for. A
-# refusal, not a saved wrong number: the backward half of the same program already refuses this
-# shape ("the shape this program used has no transpose (the transform named it `range`)").
-#
-# `expect_stdout_not_contains` is the red half of the entry: before this change the program printed
-# `tangent= 0.0` and exited 0.
+# The tangent of a loop's iterated element: a `for` loop over a value that moves hands each round the
+# array's element and its tangent, so `jvp` of the sum of `xs` along `dxs = [1, 1]` is `2.0`.
+# `jvp_loop_array_state` pins the loop over a sequence nobody differentiates.
 [[tests]]
 name = "jvp_loop_iterable_tangent"
-desc = "A `for` loop whose iterable is a value with a tangent: `jvp(f)` of `f(xs) = loop s = 0.0 for e in xs do s + e` at `xs = [1.0, 2.0]`, `dxs = [1.0, 1.0]`. The element `e` has the tangent of the array's element, and the lift copies the iterable as it stands, so it has nowhere to put it. The fault names the construct -- this program exits non-zero with `jvp cannot differentiate through a loop over a value that has a tangent` -- and prints neither the value nor the zero tangent it used to answer (measured 2026-11-04: `value= 3.0`, `tangent= 0.0`, where the sum of the tangents is 2.0)."
-kind = "negative"
+desc = "A `for` loop whose iterable is a value with a tangent: `jvp(f)` of `f(xs) = loop s = 0.0 for e in xs do s + e` at `xs = [1.0, 2.0]`, `dxs = [1.0, 1.0]`. The element `e` has the tangent of the array's element: the loop walks the values and their tangents zipped, so the tangent is the sum of the tangents, 2.0, beside the value 3.0."
+kind = "behavior"
 case = "../../../cases/compile/transforms/jvp_loop_iterable_tangent.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm"]
-backends_agree = ["exit_code", "diagnostics"]
-expect_exit = 1
-expect_output_contains = ["jvp cannot differentiate through a loop over a value that has a tangent", "the element the loop hands its body has the tangent of the array's element"]
-expect_stdout_not_contains = ["tangent= 0.0", "value= 3.0"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["value= 3.0", "tangent= 2.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
@@ -3756,5 +3740,33 @@ backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
 expect_stdout_contains = ["[0.25, -0.25]"]
 expect_output_not_contains = ["split does not build this function", "a node whose input was not copied"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "transpose_element_read_unstated"
+desc = "The transpose of `xs[1]` for `xs: float[]`, whose type states no length: the law of the read takes the extents the type states as its last port and there is none to hand it, so the refusal names the declaration (`parameter-shape`: the parameter `xs` and its type `float[]`) and not the law's type parameters. `float[3]` states the extents and answers `[0.0, 1.0, 0.0]` (pinned by `transpose_array_product` and its neighbours)."
+kind = "negative"
+case = "../../../cases/compile/transforms/transpose_element_read_unstated.cml"
+args = ["--trace", "transforms", "${case}", "${backend}"]
+backends = ["nvm"]
+backends_agree = ["exit_code", "diagnostics"]
+expect_exit = 1
+expect_output_contains = ["skip=parameter-shape uri=:op/idx_arr", "needs the shape of the parameter 'xs'"]
+expect_output_not_contains = ["rule-ranks", "type parameter(s)"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "transpose_loop_element_read_unstated"
+desc = "A loop whose body reads `xs[k]` of an array whose type states no length: the body's own walk stops at the read and says why, and the loop's refusal is that reason (`parameter-shape` for the parameter `xs`), not the loop's state. The reading line `why=the-body-of-the-loop-stopped` says the reason came from inside the body."
+kind = "negative"
+case = "../../../cases/compile/transforms/transpose_loop_element_read_unstated.cml"
+args = ["--trace", "transforms", "${case}", "${backend}"]
+backends = ["nvm"]
+backends_agree = ["exit_code", "diagnostics"]
+expect_exit = 1
+expect_output_contains = ["skip=parameter-shape uri=:op/idx_arr", "why=the-body-of-the-loop-stopped", "needs the shape of the parameter 'xs'"]
+expect_output_not_contains = ["skip=state", "carries its state out of itself", "rule-ranks"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
