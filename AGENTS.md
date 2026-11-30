@@ -79,8 +79,9 @@ $env:PATH = "$env:CAMEL_HOME\bin;$env:PATH"
   default for its tests (`test/tools/run-tests.mjs#testTier`), and an old label such as `smoke`,
   `feat` or `benchmark` is read as `fast`.
 - `node scripts/test.js --changed` runs the plans a change touches: directory rules in
-  `test/plan-selection.json` first, file rules second; base `origin/develop`, override with
-  `CAMEL_TEST_BASE`.
+  `test/plan-selection.json` first, file rules second; base the merge base of `HEAD` and
+  `origin/integration` (`origin/develop` when that cannot be read), override with `CAMEL_TEST_BASE`;
+  the first line names the base and its commit.
 - The plan file format (`tier`, `flaky`, `cores`, `[defaults]` and the `verify_*` fields) is documented in `docs/test-plans.md`.
 - In the collaboration lanes, builds and plan runs go to the build host through `internal/tools/camel-remote.ps1`. The merge gate is the fast layer run there, not GitHub Actions; see `internal/collab`.
 - Prefer passing the target explicitly instead of adding new `npm run test:*` aliases.

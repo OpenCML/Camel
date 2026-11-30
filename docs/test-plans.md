@@ -679,8 +679,11 @@ the class and not from the last incident.
 
 `node scripts/test.js --changed` takes the files that differ from the base branch (committed,
 staged or not) and runs the plans they touch, so a small change does not start the whole fast
-layer. The base is `origin/develop`; `CAMEL_TEST_BASE` overrides it for a release branch or a
-local comparison.
+layer. The base is the merge base of `HEAD` and `origin/integration`, since work branches start from
+integration and `origin/develop` trails it by many commits (taken as the base, it would select
+every plan the gap touched); `origin/develop` is the base only when `origin/integration` cannot be
+read. `CAMEL_TEST_BASE` overrides both for a release branch or a local comparison. The first line
+of a run names the base (the ref, and the commit it resolved to).
 
 `test/plan-selection.json` is applied to every changed file, and both kinds of rule contribute:
 

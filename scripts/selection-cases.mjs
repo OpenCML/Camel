@@ -78,6 +78,7 @@ import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
 import { changedFiles, plansForChanges, resolvedSelection } from '../test/runner.mjs'
+import { resolveChangedBase } from './lib/changed-base.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = path.dirname(HERE)
@@ -97,7 +98,7 @@ function die(why) {
 
 function parseArgv(argv) {
     const options = {
-        base: process.env.CAMEL_TEST_BASE || 'origin/develop',
+        base: resolveChangedBase().ref,
         files: null,
         tier: 'fast',
         print: false,
