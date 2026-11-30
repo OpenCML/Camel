@@ -372,6 +372,11 @@ pwsh -NoProfile -File <你的工作树>\internal\tools\camel-remote.ps1 `
   原文形状与四个词（`mismatch`/`missing`/`gone`/`stale`）的处置见 `internal/collab/merge-seat.md`
   的「每批带新 `.cml` 时：先合、再复录、复检、最后才编」一节。
   **合并车不替车道重录** —— 它会因为这把整层退回，那一退就是一次白跑的整层读数。
+· **给用例改名/搬家，同一笔记进 `test/selection/moved-entries.json`**（2026-11-30 定）：晋级会把"上一次读数里
+  有、这一次里没有"的用例当成**缺席**报失败；有旧名→新名映射的按新名找，仍在树里只是离开这一层
+  （fast→slow/perf/stress）的记"离开本层"，树里真没了的才要 `--accept-missing`。所以**改名那一笔必须同时**
+  写一行映射（旧 `plan_id/用例名` → 新名），否则下一次晋级会在这个闸上停下来，白跑一轮整层。
+  只靠 `--accept-missing` 补，只是把摩擦推给每一个读这张表的人。
 · **名字不是事实：一个名字在写进任何地方之前要过三关**（三次真实拦截：`edits.cml`——盘上是 `linear.cml`；
   `r14`——盘上只有 JIT 帧寄存器；一行号写法——检查器判它 "is a line shorthand"）：
   ① **盘上有没有** —— `git grep` 那个名字，0 命中就别用；
@@ -1030,3 +1035,17 @@ git rev-parse --show-toplevel      # 必须等于你的树（D:\Projects\Camel-w
 
 来由（实测，2026-11-30 08:14 与 08:35 两次）：那晚一辆车在**主检出**里改了 `camel-lane/SKILL.md`（+11 行未提交），另一辆车在**主检出 detached HEAD 上落了一笔提交** `b069ba60fa`（靠 cherry-pick 到自己的树才救回，游离提交只能留着不清——那棵树还有别人的未提交改动，清它会冲掉别人的东西）。
 代价不是"多一个提交"，是**两条别人的活停在了一个不归任何人的工作区里**，而恢复它要动负责人的树。
+## 提交前看 diff --stat；压提交不 reset 到会动的引用（2026-11-30，一枝因此回退了十几份文档）
+
+提交前、交回前各跑一次 `git diff --stat <合并基>..HEAD`：只该出现这件活改的文件。多出别的文件（尤其文档、backlog、生成物以外的计划页），先查清是不是工作树里残留的旧内容，再提交。
+把几笔压成一笔时，`git reset --soft` 只对**起枝时的固定哈希**做，不对 `origin/integration` 这类会前进的引用做：基一动，工作树里基之外的旧文件就会被当成改动一起提交，等于把别人刚落的改动回退掉。要跟上新的基，用 `git rebase`（换底的四个时机见 §7¾）。
+
+## 决策者那边的子代理（在 stuart 上干活时，以本节替代 §6、§7 的路径部分）
+
+本页其余各节对决策者派出的子代理同样成立；只有在哪写、在哪构建不同：
+
+- **工作树**：`git -C /c/Users/f1370/Desktop/code/OpenCML/Camel-fsh-dev worktree add -b dm/<名字> /c/Users/f1370/Desktop/code/OpenCML/dm-<名字> <起点>`，起点按派工（`fsh-dev` 或 `origin/integration`），只在这棵树里改；不碰别的树，不碰 `D:\`。
+- **构建与测试**：本机的 Linux 容器 `camel-lanes`。Git Bash 里先 `export MSYS_NO_PATHCONV=1` 再 `docker exec`；容器里用自己的构建树 `/work/dm/<短名>`（`git worktree add` 后 `JOBS=8 /work/dm/build.sh /work/dm/<短名>`），切提交前 `git reset --hard && git clean -fdq test/cases`；单次 `docker exec` 不超过 60 分钟。容器只出对错与计数，**不量时间**（量时间的活在工作站测量线）。
+- **枝面读数**：在容器里 `CAMEL_TEST_BASE=$(git merge-base origin/integration HEAD) node scripts/test.js --changed`，读数附在交回里。
+- **不推送**：在 `dm/<名字>` 上本地提交，提交信息末尾带会话要求的两行署名；推送与交车由决策者做。
+- **交回**（中文）：枝与各笔提交、`diff --stat`、构建结果、跑过的计划与 `[SUMMARY]` 原文、没做完的与原因、你认为设计里不对的地方。
