@@ -213,6 +213,11 @@ bool buildTransposeMember(
     const auto noteUnstatedParameter = [&](size_t param) -> void {
         noteUnstatedParameterOf(walkCtx, param);
     };
+    // A function that declares `#vjp(rule)`, called with tangents, is its rule: the body is not what
+    // is transposed (`reverse_rule.cpp`).
+    if (!participates.empty() && function->declaredRule("vjp").has_value()) {
+        return buildReverseRuleMember(state, function, member, os, participates);
+    }
     // What this member needs is discovered by asking: the body decides which parameters it reads by
     // asking for their values, and nothing in the type says which. The ask is itself a build, so it
     // runs in a draft of its own -- a scratch group, destroyed with the members reserved in it --
@@ -1768,7 +1773,15 @@ bool buildTransposeMember(
                             continue;
                         }
                         if (answerCount == 1) {
-                            deliver(targetAt, made, ref);
+                            // The member answers a tuple of its one cotangent, as it does for
+                            // every count (`transposeSignature`), so the cotangent is its first
+                            // member and not the tuple.
+                            gc_node_ref_t cotangent = made;
+                            if (answerComponentTypesStorage.size() == 1) {
+                                cotangent = draft.addAccsNode(answerComponentTypesStorage[0], 0);
+                                draft.setNormInputs(cotangent, std::span<const gc_node_ref_t>(&made, 1));
+                            }
+                            deliver(targetAt, cotangent, ref);
                             break;
                         }
                         // The component's type is the one the signature answered for it: the
