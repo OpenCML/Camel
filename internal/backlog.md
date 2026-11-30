@@ -3510,3 +3510,8 @@ egionToGraph 全无），而 EACH 条件/体是当前图的 inline 区域。四�
 - **远端清理**（`D-1130-233`）：`origin` 非 `dm/`、非 `*-dev` 只剩 `main`/`develop`/`integration`；删 27 条（16 条 `record/promotion-*` 全部先留本地枝，11 条文档/座位/杂枝，5 条 `ahead 0` 已在尖、6 条有独有提交的先建本地枝）。**晋级不再往远端推 `record/*`。**
 - **枝的存档与删**：13 条 `ahead 0` 的枝逐个"打 `archive/lane/<名>-2026-11-30` 标签 → 核树（status 0、树 HEAD=枝尖、无未跟踪）→ `worktree remove`（未用 force）→ `branch -D` → 复核"，**释放 10 棵树、跳过 0 条**；判断"无活会话"用的是 `panel.running` + 宿主 `/proc/<pid>/cwd` 三条证据。`lane/*` 由 41 降到 28。
 - **队列**：`lane/kinds-oper`（4 笔、`pass_as_value` 11/11/0、`--changed` 3→7）换底到 `78c3799d09` 后进车；`lane/function-value-signature@004920f1b9`（2 笔、138/138、枝面 1214/1211/0/3）已排；`lane/ssa-residue` 的 extract 两笔修已排；2 号位归因把 4 条新红全部钉在 `lane/exit-path-crash`（单枝 `92/86/6`，含 `fusion_group.profile.none` 真回归与 `ast_record` 一族）⇒ 已摘枝交回修。
+| D-1129-004 | 回执补登（插件的 `taken-not-recorded`）：17 页问题页 + 每日审查第 1–7 条 | 内容已并进 `D-1130-009`/`D-1130-152`，本条**blocked**、无剩余步；不再单独推进 |
+| D-1129-005 | 回执补登：C7 前的排序（C8 插队、W8–W11 让格、冻结改 12-03 20:00） | **done**：排序已被后续派工取代，页已落 `fsh-dev`、`fshDev.notLanded` 现为 0 |
+| D-1130-175 | 求导车换代 | 作废 `58dabad86d`，改取 `dm/autodiff-a7-next@46b52a2285`；现由 2 号位按 dm 枝车推进，`autodiff-a7`/`-fwd` 已落（3851 例/2 红/0 新） |
+| C-1130-182 | C2 第 4 步（3b）拆成"一段一回合" | 3a 已成；3b 的接线与 `pass.cpp:1019` 旧注册仍在 `lane/kinds-oper`（它与 `pass-as-function` 第 4 步同一格），本卡保持 doing |
+| D-1129-071 | `export_model` 保留阶段形式、改成"作用在它拿到的函数上" | `exportEntry` 已实现"对根函数翻译"，要删的找请求节点那半仍在 `lane/export-model-one-road`（21 笔、等"换底并交回"信号） |
