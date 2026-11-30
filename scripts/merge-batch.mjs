@@ -401,6 +401,17 @@ function regenerateGenerated(baseSha, tip, alsoChanged = []) {
     return result
 }
 
+// The ratchet on plan files: a field a kind does not read is no test. It runs in seconds, and a plan that
+// breaks it was found only by the round gate, after the merge had gone out.
+const PLAN_FIELDS_CHECK = 'test/tools/check-plan-fields.mjs'
+
+/** The command of the plan-field check when the files changed include a plan and the seat has the check; otherwise null. */
+function planFieldsGate(files) {
+    if (!files.some((file) => file.startsWith('test/plans/'))) return null
+    if (!fs.existsSync(path.join(seat, PLAN_FIELDS_CHECK))) return null
+    return `"${process.execPath}" ${PLAN_FIELDS_CHECK}`
+}
+
 /**
  * Stop the batch when a lane's added files are missing from the merged result. A lane's added files
  * are those in `git diff --diff-filter=A <fork>...<lane>`, where the fork is the newest commit on the
@@ -989,6 +1000,17 @@ function main() {
         }
     }
 
+    if (merged.length > 0) {
+        const gate = planFieldsGate(git(['diff', '--name-only', baseSha, tip]).out.split('\n').filter(Boolean))
+        if (gate) {
+            process.stdout.write(`merge-batch: check ${gate}\n`)
+            const done = spawnSync(gate, { cwd: seat, shell: true, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 })
+            if (done.status !== 0) {
+                const tail = `${done.stdout || ''}${done.stderr || ''}`.trim().split('\n').slice(-8).join('\n')
+                fail(2, `the plan-field check failed on the merged tree (exit ${done.status ?? -1}): ${gate}\n${tail}\nnothing was read or pushed`)
+            }
+        }
+    }
     const reading = same ? same.reading : merged.length > 0 ? readTip(args, baseSha, tip) : { skipped: true, newReds: [] }
     const held = reading.newReds.length > 0
     if (same && !held) {
@@ -1083,8 +1105,10 @@ function main() {
             // that lands, exactly as at the end of a batch; then every generated file's check, the
             // links and the reports index run on the result.
             landed = regenerateGenerated(landed, landed, files.filter((file) => generatedFiles.includes(file)))
+            const planGate = planFieldsGate(git(['diff', '--name-only', baseSha, landed]).out.split('\n').filter(Boolean))
             const gates = [
                 ...generated.map((one) => one.check),
+                ...(planGate ? [planGate] : []),
                 ...['check-doc-links.mjs', 'reports-index.mjs --check']
                     .filter((script) => fs.existsSync(path.join(seat, 'scripts', script.split(' ')[0])))
                     .map((script) => `"${process.execPath}" scripts/${script}`),
