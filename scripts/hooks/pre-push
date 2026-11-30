@@ -51,17 +51,20 @@ if [ "${1:-}" = '--is-project-remote' ]; then
     exit $?
 fi
 
-# What a push adds, as the range `scripts/check-process-traces.mjs` reads: the commits the pushed tip
-# holds that no remote-tracking ref does, measured from the nearest commit one of those refs has.
+# What a push adds, as the ranges `scripts/check-process-traces.mjs` reads: one `<parent>..<commit>`
+# line for every non-merge commit the pushed tip holds that neither a remote-tracking ref nor the
+# value the remote reported for the target ref holds.
 #
 # A push is judged on the lines it adds, and a line already on a remote was read when it became
-# public. The range has to say the same thing. Measured from the tip the remote held, a release
-# merge that fast-forwards a branch over a long-lived line of work reads as every one of those
-# commits being written again, and the push is refused for comments that have been public for
-# weeks -- a refusal that says nothing about the push, which is the state this function exists to
-# end. Measured from what no remote holds, that push adds no commit and there is nothing to read.
+# public. Two things make a single `<base>..<tip>` diff say otherwise. A remote-tracking ref can be
+# older than the remote (`$held`, the value git read from the remote for this very push, is always
+# on it), so it is excluded too. And when the fresh commits stand on more than one boundary commit
+# (a lane that merged integration in), a diff from one boundary reads everything the others brought
+# as written again. Each commit is therefore read against its own first parent, so the lines are
+# exactly the ones that commit wrote. A merge commit is not read: its sides are commits of their own,
+# fresh ones are listed here and the rest were read when they became public.
 #
-# Prints `<base>..<tip>` and answers 0 when there is something to judge; answers 1 when there is
+# Prints the ranges and answers 0 when there is something to judge; answers 1 when there is
 # nothing, which the caller says on its own line because a check that did not run must not read
 # like one that passed; answers 2 when the tip or its history could not be read, which is a refusal
 # rather than an empty range.
@@ -69,25 +72,23 @@ judge_range() {
     tip="${1:-}"
     held="${2:-}"
     [ -n "$tip" ] || return 2
-    fresh=$(git rev-list --boundary "$tip" --not --remotes 2>/dev/null) || return 2
-    if ! printf '%s\n' "$fresh" | grep -qv -e '^-' -e '^$'; then
-        return 1
+    case "$held" in
+        '' | *[!0]*) : ;;
+        *) held='' ;;
+    esac
+    if [ -n "$held" ] && ! git cat-file -e "$held^{commit}" 2>/dev/null; then
+        held=''
     fi
-    base=$(printf '%s\n' "$fresh" | sed -n 's/^-//p' | head -n 1)
-    if [ -z "$base" ]; then
-        # Nothing marks a boundary: a repository with no remote-tracking refs at all. What the push
-        # adds is then what the tip of the target ref did not hold, which is the tip git reported.
-        case "$held" in
-            '' | *[!0]*) : ;;
-            *) held='' ;;
-        esac
-        base="$held"
-        if [ -n "$base" ] && ! git cat-file -e "$base^{commit}" 2>/dev/null; then
-            base=''
-        fi
-    fi
-    [ -n "$base" ] || base='4b825dc642cb6eb9a060e54bf8d69288fbee4904'
-    printf '%s..%s\n' "$base" "$tip"
+    # shellcheck disable=SC2086
+    fresh=$(git rev-list --reverse --parents "$tip" --not --remotes $held 2>/dev/null) || return 2
+    ranges=$(printf '%s\n' "$fresh" | while IFS=' ' read -r commit first rest; do
+        [ -n "$commit" ] || continue
+        [ -z "$rest" ] || continue
+        [ -n "$first" ] || first='4b825dc642cb6eb9a060e54bf8d69288fbee4904'
+        printf '%s..%s\n' "$first" "$commit"
+    done)
+    [ -n "$ranges" ] || return 1
+    printf '%s\n' "$ranges"
     return 0
 }
 if [ "${1:-}" = '--judge-range' ]; then
