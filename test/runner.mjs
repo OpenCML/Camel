@@ -6,6 +6,7 @@ import fs from 'fs'
 import os from 'os'
 import { spawnSync } from 'child_process'
 import { fileURLToPath } from 'url'
+import { MIRRORED_KINDS } from './tools/plan-kinds.mjs'
 
 const __filename = fileURLToPath(import.meta.url)
 const TEST_ROOT = path.dirname(__filename)
@@ -44,14 +45,16 @@ const TARGETS = {
     modules: path.join(PLANS_ROOT, 'feat', 'modules'),
     modulesStd: path.join(PLANS_ROOT, 'feat', 'modules', 'std.plan.toml'),
     modulesNn: path.join(PLANS_ROOT, 'feat', 'modules', 'nn.plan.toml'),
+    regress: path.join(PLANS_ROOT, 'regress'),
     perf: path.join(PLANS_ROOT, 'perf'),
     all: PLANS_ROOT
 }
 
-const DEFAULT_TARGETS = [
-    path.join(PLANS_ROOT, 'smoke'),
-    path.join(PLANS_ROOT, 'feat')
-]
+// The fast layer reads the functional and the regression plans. `regress/` is absent until the
+// first regression plan lands, and a directory that is not there is not a target.
+const DEFAULT_TARGETS = ['smoke', ...MIRRORED_KINDS]
+    .map((kind) => path.join(PLANS_ROOT, kind))
+    .filter((directory) => fs.existsSync(directory))
 
 // Options that take a value: the value belongs to the option, not to the target list.
 const VALUE_FLAGS = new Set(['--tier', '--jobs', '--build', '--camel', '--backends'])
@@ -82,6 +85,7 @@ function resolveNamedTarget(name) {
     if (compact === 'modules/std' || compact === 'modules\\std' || compact === 'feat/modules/std' || compact === 'feat\\modules\\std') return TARGETS.modulesStd
     if (compact === 'modules/nn' || compact === 'modules\\nn' || compact === 'feat/modules/nn' || compact === 'feat\\modules\\nn') return TARGETS.modulesNn
     if (compact === 'perf') return TARGETS.perf
+    if (compact === 'regress' && fs.existsSync(TARGETS.regress)) return TARGETS.regress
 
     const dotted = resolvePlanPathFromSegments(compact.split('.').filter(Boolean))
     if (dotted) return dotted
@@ -335,20 +339,16 @@ export function changedFiles(listPath = null) {
 }
 
 /**
- * A plan entry of a file rule: `"feat/opt"`, `{ "plan": "...", "layer": true }`, or
- * `{ "plan": "...", "ownCases": true }`. `ownCases` adds the plan only when the changed file is
- * one of the cases the plan names: a case edit cannot invalidate a plan that does not run it, so
- * a slow plan must not ride a directory into a case it never reads.
+ * A plan entry of a file rule: `"feat/opt"` or `{ "plan": "...", "ownCases": true }`. `ownCases`
+ * adds the plan only when the changed file is one of the cases the plan names: a case edit cannot
+ * invalidate a plan that does not run it, so a plan must not ride a directory into a case it
+ * never reads.
  */
-function selectionPlan(entry, ruleLayer) {
+function selectionPlan(entry) {
     if (entry !== null && typeof entry === 'object') {
-        return {
-            name: String(entry.plan || ''),
-            layer: entry.layer === undefined ? ruleLayer : entry.layer === true,
-            ownCases: entry.ownCases === true,
-        }
+        return { name: String(entry.plan || ''), ownCases: entry.ownCases === true }
     }
-    return { name: String(entry), layer: ruleLayer, ownCases: false }
+    return { name: String(entry), ownCases: false }
 }
 
 // The selection is read once per process: `--changed` looks at every changed file, and the
@@ -360,14 +360,9 @@ export function loadSelectionRules() {
     if (selectionRulesCache) return selectionRulesCache
     const doc = JSON.parse(fs.readFileSync(SELECTION_PATH, 'utf8'))
     selectionRulesCache = (doc.rules || []).map((rule) => {
-        // `layer` on the rule is the default for its entries: a layered plan file follows
-        // `--tier` even though a named file normally runs in full. A rule about a plan with slow
-        // entries that must not run (the PyTorch comparisons of autodiff/onnx) marks them,
-        // instead of silently selecting a file whose slow cases then never execute.
-        const layer = rule.layer === true
         return {
             paths: (rule.paths || []).map((entry) => String(entry).replace(/\\/g, '/')),
-            plans: (rule.plans || []).map((entry) => selectionPlan(entry, layer)).filter((plan) => plan.name),
+            plans: (rule.plans || []).map((entry) => selectionPlan(entry)).filter((plan) => plan.name),
             // A rule may name no plans but select the changed plan file itself (`test/plans/`).
             self: rule.self === true,
             // Plans the selection must not reach by the self rule (perf, GC stress, progen): a
@@ -382,10 +377,8 @@ export function loadSelectionRules() {
  * The plans a set of changed files selects. For each file the directory rule supplies the plan
  * that mirrors its path, and the first matching file rule adds the plans outside that tree that
  * can catch the same change (the gpu plans of tiles, the exporter of onnx, autodiff for tensor).
- * Their union is run in plan order by the runner. A rule may mark a plan `layer: true`: it stays
- * a named target but follows `--tier` like a directory, so the slow cases that must not run from
- * an ordinary change (the PyTorch comparisons of autodiff/onnx) are filtered while the fast ones
- * still run. Null when no rule matched anything (the caller then runs the whole fast layer).
+ * Their union is run in plan order by the runner, every plan read at the layer `--tier` names.
+ * Null when no rule matched anything (the caller then runs the whole fast layer).
  */
 /**
  * The directory rules: a changed file under one of these roots is first looked up by its
@@ -405,9 +398,8 @@ export function loadDirectoryRules() {
         // mirrors. A directory rule names one mirror prefix (`test/cases/` -> `test/plans/feat`), and
         // some plans read a whole class of files the mirror has no room for: the front-end AST
         // snapshot hashes every `.cml` of the repository, so a case that lands without being
-        // recorded there is a file that changed and no plan read. The entry follows the rule's
-        // `layer` default like any other (`--tier` still filters a slow plan's slow tests).
-        also: (rule.also || []).map((entry) => selectionPlan(entry, rule.layer === true)),
+        // recorded there is a file that changed and no plan read.
+        also: (rule.also || []).map((entry) => selectionPlan(entry)),
         // `except` on a directory rule is the same exclusion a file rule can carry: those paths are
         // kept out of `--changed` on purpose (`test/cases/perf/` is the manual perf layer), so a
         // change there must select nothing -- not the mirrored plan, not an `also` plan.
@@ -429,16 +421,27 @@ function planForDirectory(file) {
         const rest = file.slice(prefix.length)
         const dir = path.posix.dirname(rest)
         const segments = dir === '.' || dir === '' ? [] : dir.split('/').filter(Boolean)
-        for (let length = segments.length; length >= 1; length--) {
-            const candidate = path.join(PLANS_ROOT, ...rule.plans, ...segments.slice(0, length))
-            if (fs.existsSync(candidate) && fs.statSync(candidate).isDirectory()) {
-                return { target: candidate, prefix, also }
-            }
-            const planFile = `${candidate}.plan.toml`
-            if (fs.existsSync(planFile) && fs.statSync(planFile).isFile()) {
-                return { target: planFile, prefix, also }
+        // A rule that mirrors into `feat/` mirrors into every kind that shares the feature tree's
+        // layout (`regress/`) by the same walk: one rule, read once per kind, not a second table.
+        const mirrors = MIRRORED_KINDS.includes(rule.plans[0])
+            ? MIRRORED_KINDS.map((kind) => [kind, ...rule.plans.slice(1)])
+            : [rule.plans]
+        const targets = []
+        for (const mirror of mirrors) {
+            for (let length = segments.length; length >= 1; length--) {
+                const candidate = path.join(PLANS_ROOT, ...mirror, ...segments.slice(0, length))
+                if (fs.existsSync(candidate) && fs.statSync(candidate).isDirectory()) {
+                    targets.push(candidate)
+                    break
+                }
+                const planFile = `${candidate}.plan.toml`
+                if (fs.existsSync(planFile) && fs.statSync(planFile).isFile()) {
+                    targets.push(planFile)
+                    break
+                }
             }
         }
+        if (targets.length > 0) return { target: targets[0], targets, prefix, also }
         // The directory still matched: its `also` plans read this change even when no plan mirrors
         // the path (`target: null`), and the caller must not read that as "no rule matched".
         return { target: null, prefix, also }
@@ -555,7 +558,6 @@ export function backendsForChanges(files) {
 export function plansForChanges(files) {
     const rules = loadSelectionRules()
     const names = new Set()
-    const layered = new Set()
     const targets = new Set()
     const unmatched = []
     // One line per changed file: the rule that reached it and the plan(s) that rule selected. A
@@ -583,14 +585,16 @@ export function plansForChanges(files) {
         const byDirectory = planForDirectory(file)
         if (byDirectory && byDirectory.target) {
             matched = true
-            targets.add(byDirectory.target)
             added = true
-            causes.push({
-                target: byDirectory.target,
-                kind: caseInput ? 'case' : 'source',
-                file,
-            })
-            hits.push(`directory rule ${byDirectory.prefix} -> ${relativeToRepo(byDirectory.target)}`)
+            for (const mirrored of byDirectory.targets) {
+                targets.add(mirrored)
+                causes.push({
+                    target: mirrored,
+                    kind: caseInput ? 'case' : 'source',
+                    file,
+                })
+                hits.push(`directory rule ${byDirectory.prefix} -> ${relativeToRepo(mirrored)}`)
+            }
         }
         const rule = rules.find((candidate) =>
             candidate.paths.some((prefix) => file === prefix || file.startsWith(prefix))
@@ -599,33 +603,23 @@ export function plansForChanges(files) {
         if (rule) {
             const rulePath = rule.paths.find((prefix) => file === prefix || file.startsWith(prefix))
             // `also`: the plans that read every change under a directory rule's paths. They are
-            // added beside the mirrored plan, never instead of it, and a layered one is named the
-            // way the file rules name theirs (in `names`, and in `layered` so the runner filters it
-            // by --tier). A path a file rule excludes keeps its exclusion: a perf, GC-stress or
+            // added beside the mirrored plan, never instead of it. A path a file rule excludes keeps its exclusion: a perf, GC-stress or
             // progen change selects nothing -- not even a plan that reads every `.cml` of the tree
             // -- and the self-test's "these plans stay unselectable" readings are that promise.
             excluded = rule.except.some((entry) => file === entry || file.startsWith(entry))
             if (!excluded && byDirectory) {
                 for (const plan of byDirectory.also) {
                     names.add(plan.name)
-                    if (plan.layer) layered.add(plan.name)
                     matched = true
                     added = true
-                    hits.push(
-                        `directory rule ${byDirectory.prefix} -> also ${plan.name}${plan.layer ? ' (follows --tier)' : ''}`
-                    )
+                    hits.push(`directory rule ${byDirectory.prefix} -> also ${plan.name}`)
                 }
             }
             for (const plan of rule.plans) {
-                // An `ownCases` plan is added only for a case it actually names. A slow plan
-                // reached through a directory that also holds fast cases would otherwise run in
-                // full on an edit that never touches it.
+                // An `ownCases` plan is added only for a case it actually names, so an edit that
+                // never touches it does not select it.
                 if (plan.ownCases && !selectionPlanRunsFile(plan.name, file)) continue
-                // A layered plan is still a plan to run: it stays in `names` (so it becomes a
-                // target) and is listed in `layered` so the runner does not treat it as a named
-                // plan that runs in full. Dropping it from `names` would select nothing.
                 names.add(plan.name)
-                if (plan.layer) layered.add(plan.name)
                 added = true
                 // The rule names this plan because it can catch the change. When the changed file is a case
                 // input, the cause is that case: the plans this rule names are narrowed to the cases
@@ -637,7 +631,7 @@ export function plansForChanges(files) {
                     kind: caseInput ? 'case' : 'plan',
                     file,
                 })
-                hits.push(`rule ${rulePath} -> ${plan.name}${plan.layer ? ' (follows --tier)' : ''}`)
+                hits.push(`rule ${rulePath} -> ${plan.name}`)
             }
             if (rule.self && !excluded) {
                 if (file.endsWith('.plan.toml')) {
@@ -663,24 +657,19 @@ export function plansForChanges(files) {
             }
         }
         // `also`: the plans a directory rule names for every change under its paths, beside the one
-        // the path mirrors. They are added beside it, never instead of it, and a layered one is
-        // named the way the file rules name theirs (in `names`, and in `layered` so the runner
-        // filters it by --tier). A path a file rule excludes keeps its exclusion: a perf,
+        // the path mirrors. They are added beside it, never instead of it. A path a file rule excludes keeps its exclusion: a perf,
         // GC-stress or progen change selects nothing -- not even a plan that reads every `.cml` of
         // the tree -- and the self-test's "these plans stay unselectable" readings are that promise.
         if (!excluded && byDirectory) {
             for (const plan of byDirectory.also) {
                 names.add(plan.name)
-                if (plan.layer) layered.add(plan.name)
                 matched = true
                 added = true
                 // `also` names a plan that reads *every* change under the directory (the front-end
                 // snapshot hashes every `.cml`), so its cases are the reading, not an expansion of
                 // the changed file's own case: the cause keeps the target whole.
                 causes.push({ target: absoluteSelectionTarget(plan.name), kind: 'plan', file })
-                hits.push(
-                    `directory rule ${byDirectory.prefix} -> also ${plan.name}${plan.layer ? ' (follows --tier)' : ''}`
-                )
+                hits.push(`directory rule ${byDirectory.prefix} -> also ${plan.name}`)
             }
         }
         // A file the self rule deliberately excludes (a perf/GC/progen plan) is not a hole: the
@@ -689,9 +678,8 @@ export function plansForChanges(files) {
         if (!added && !excluded) unmatched.push(file)
         if (added) reasons.push(`${file}: ${hits.join('; ')}`)
     }
-    if (layered.size > 0) matched = true
     return matched
-        ? { names: [...names], targets: [...targets], layered: [...layered], unmatched, reasons, causes }
+        ? { names: [...names], targets: [...targets], unmatched, reasons, causes }
         : null
 }
 
@@ -746,7 +734,8 @@ function countPlanFiles(directory) {
 function fastLayerInventory() {
     const smoke = countPlanFiles(path.join(PLANS_ROOT, 'smoke'))
     const feat = countPlanFiles(path.join(PLANS_ROOT, 'feat'))
-    return `${smoke + feat} plan file(s) (smoke ${smoke}, feat ${feat})`
+    const regress = countPlanFiles(path.join(PLANS_ROOT, 'regress'))
+    return `${smoke + feat + regress} plan file(s) (smoke ${smoke}, feat ${feat}, regress ${regress})`
 }
 
 /**
@@ -822,7 +811,7 @@ function selectChangedTargets(options = {}) {
         // runner from reading "no target" as a layer), and the layer is run only when it is asked
         // for: a plan name, or `--all`.
         console.log(`[INFO] ${announceEmptySelection(against)}`)
-        return { targets: [], layered: [], widened: false, empty: true }
+        return { targets: [], widened: false, empty: true }
     }
     loadRulesForSelection()
     let plans
@@ -860,20 +849,17 @@ function selectChangedTargets(options = {}) {
         console.warn(`[WARN] --changed: ${plans.unmatched.length} changed file(s) match no rule: ${shown}${rest}`)
     }
     let targets
-    let layered
     try {
         targets = resolvedSelection(plans)
-        layered = [...new Set(plans.layered.map(resolveSelectionTarget).map((target) => path.resolve(target)))]
     } catch (error) {
         refuseChanged(`${error.message}`)
     }
-    const tierNote = layered.length > 0 ? `, ${layered.length} follow --tier` : ''
-    console.log(`[INFO] --changed: ${files.length} changed file(s) against ${against} select ${targets.length} plan(s)${tierNote}`)
+    console.log(`[INFO] --changed: ${files.length} changed file(s) against ${against} select ${targets.length} plan(s)`)
     for (const reason of (plans.reasons || []).slice(0, 12)) console.log(`[INFO] --changed:   ${reason}`)
     if ((plans.reasons || []).length > 12) {
         console.log(`[INFO] --changed:   and ${plans.reasons.length - 12} more changed file(s) with a rule`)
     }
-    return { targets, layered, widened: false }
+    return { targets, widened: false }
 }
 
 export function main(argv = process.argv.slice(2)) {
@@ -925,7 +911,7 @@ export function main(argv = process.argv.slice(2)) {
     }
     const selection = options.changed && options.targets.length === 0
         ? selectChangedTargets({ changedFilesList: options.changedFilesList })
-        : { targets: options.targets, layered: [], widened: false }
+        : { targets: options.targets, widened: false }
     // The arguments that describe *this* change to the case engine: the same base (through
     // `CAMEL_TEST_BASE`/`--files`, never recomputed differently) and the same layer, plus the target
     // list below (`--targets`).
@@ -969,7 +955,7 @@ export function main(argv = process.argv.slice(2)) {
             process.exit(2)
         }
         for (const target of selection.targets) console.log(target)
-        if (selection.targets.length === 0 && selection.layered.length === 0) {
+        if (selection.targets.length === 0) {
             // A zero that is a zero -- no changed file, no plan -- gets its own sentence. It used to
             // share one with a widening, which is what made the widening invisible; `--changed` no
             // longer widens (a change no rule matches is refused, see selectChangedTargets).
@@ -977,9 +963,6 @@ export function main(argv = process.argv.slice(2)) {
         }
         return
     }
-    const layeredArgs = selection.layered.length > 0
-        ? ['--selection-layer', selection.layered.join(',')]
-        : []
     // A measured empty selection travels as an explicit flag, not as an absent target list: "no
     // target" is the whole plan tree to `loadPlans`, so the two readings have to differ before they
     // reach it. It is the only way `--changed` starts nothing, and it is a measured zero, not a
@@ -1068,7 +1051,7 @@ export function main(argv = process.argv.slice(2)) {
     }
     const proc = spawnSync(
         process.execPath,
-        [RUNNER, ...options.runnerArgs, ...runTargets, ...layeredArgs, ...(runEmpty ? ['--selection-empty'] : []), ...caseArgs],
+        [RUNNER, ...options.runnerArgs, ...runTargets, ...(runEmpty ? ['--selection-empty'] : []), ...caseArgs],
         {
             cwd: REPO_ROOT,
             stdio: 'inherit',

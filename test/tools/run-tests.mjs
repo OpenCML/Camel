@@ -8,6 +8,7 @@ import { performance } from 'perf_hooks'
 import { spawn, spawnSync } from 'child_process'
 import { fileURLToPath } from 'url'
 import { killProcessTree } from './kill-tree.mjs'
+import { excludedFromWholeTree } from './plan-kinds.mjs'
 import { parseTomlFile } from './toml-lite.mjs'
 import { compareGirDotIsomorphic } from './gir-dot.mjs'
 import { applyNormalizers } from './normalizers.mjs'
@@ -199,7 +200,7 @@ const TEST_FIELDS = new Set([
 ])
 const SWEEP_FIELDS = new Set([
     'name', 'plans', 'exclude', 'envs', 'args', 'skip_env_prefix', 'skip_args_prefix', 'timeout_scale',
-    'fast_sample', 'risk_tags', 'risk_sample',
+    'sample', 'risk_tags', 'risk_sample', 'sample_tier',
 ])
 
 /** A plan file that contradicts the schema; it fails the plan, not the run. */
@@ -616,6 +617,9 @@ function validatePlanSchema(doc, planPath) {
             : `[[sweeps]] entry #${index + 1}`
         checkFields(planPath, sweep, SWEEP_FIELDS, where)
         checkListFields(planPath, sweep, where, SWEEP_LIST_FIELDS)
+        if (sweep.sample_tier !== undefined && sweep.sample_tier !== 'fast' && sweep.sample_tier !== 'slow') {
+            throw new PlanSchemaError(`${planLabel(planPath)}: ${where}: sample_tier must be 'fast' or 'slow', got ${JSON.stringify(sweep.sample_tier)}`)
+        }
     }
     // The fields this change implemented get a type check too: a plan that sets one of them to a
     // number must fail here, where the file and the test are named, not later inside an assertion.
@@ -1242,6 +1246,19 @@ function runProcess(command, args, { cwd, env, timeoutMs, marks, cpuReport = fal
     })
 }
 
+/**
+ * The plans a target reaches. A target that is the plans root is "the whole tree", and the whole
+ * tree is every plan but the performance and stress ones (`WHOLE_TREE_EXCLUDED_KINDS`): asking a
+ * host for everything must start neither a timing verdict nor a soak, and the one definition lives in
+ * plan-kinds.mjs. A target that names `perf/` or `stress/`, or a plan under one, is read: that is
+ * how the workstation's measurement line and a developer working on the module ask.
+ */
+function plansOfTarget(target) {
+    const found = walkPlans(target)
+    if (path.resolve(target) !== path.resolve(PLANS_ROOT)) return found
+    return found.filter((planPath) => !excludedFromWholeTree(planPath, PLANS_ROOT))
+}
+
 function walkPlans(entryPath, files = []) {
     const stats = fs.statSync(entryPath)
     if (stats.isFile()) {
@@ -1302,7 +1319,6 @@ const KNOWN_ARGV = [
     '--list-cases',
     '--print-time-sensitive',
     '--selection-cases[=<file>]',
-    '--selection-layer <plans>',
     '--selection-empty',
 ]
 
@@ -1343,10 +1359,6 @@ function parseArgs(argv) {
         // one of whose back ends none is listed (see `expandBackends`).
         backends: ['fvm'],
         targets: [],
-        // Plan files that `--changed` selected through a `layer: true` rule: they stay named
-        // targets but follow `--tier`, so a plan whose slow cases must not run from an ordinary
-        // change runs only its fast layer. `--run-changed` produces this; it is not a user knob.
-        layeredPlans: new Set(),
         // `--changed` measured an empty selection: no target travels with the run because there is
         // no plan to run, and an absent target list must not become the whole plan tree here -- that
         // widening is what let `changed: 0 target(s)` run 336 plan files and print a green summary.
@@ -1406,10 +1418,6 @@ function parseArgs(argv) {
             options.selectionCases = path.resolve(process.cwd(), arg.slice('--selection-cases='.length))
         } else if (arg === '--list-known') {
             options.listKnown = true
-        } else if (arg === '--selection-layer' && i + 1 < argv.length) {
-            for (const entry of argv[++i].split(',')) {
-                if (entry.trim()) options.layeredPlans.add(path.resolve(process.cwd(), entry.trim()))
-            }
         } else if (arg === '--tier' && i + 1 < argv.length) {
             const tier = argv[++i]
             if (!TIERS.has(tier)) throw new Error(`--tier must be one of ${[...TIERS].join(', ')}, got '${tier}'`)
@@ -4112,7 +4120,7 @@ export function expandSweeps(doc, planPath) {
             throw new Error(`a [[sweeps]] entry of ${planPath} needs a name and plans`)
         }
         const scale = Number.isFinite(sweep.timeout_scale) ? sweep.timeout_scale : 1
-        // `fast_sample = N` keeps N tests per source plan in the fast layer and puts the rest in
+        // `sample = N` keeps N tests per source plan in the `sample_tier` layer (default fast) and puts the rest in
         // the milestone layer: the default developer run still checks the property against every
         // plan, and the full sweep (every eligible test) is `--tier milestone` away. The
         // sample prefers a test that runs the program to completion, since that is the one that
@@ -4120,9 +4128,12 @@ export function expandSweeps(doc, planPath) {
         //
         // The sample is risk-based: a source plan whose `tags` contain one of `risk_tags` keeps
         // `risk_sample` tests (collections, closures and iterators move objects across
-        // safepoints in more ways, so one sample is thin there), the rest keep `fast_sample`.
-        const fastSample = Number.isInteger(sweep.fast_sample) && sweep.fast_sample > 0 ? sweep.fast_sample : 0
+        // safepoints in more ways, so one sample is thin there), the rest keep `sample`.
+        const fastSample = Number.isInteger(sweep.sample) && sweep.sample > 0 ? sweep.sample : 0
         const riskTags = new Set((sweep.risk_tags || []).map((tag) => String(tag)))
+        // The layer the sampled copies land in (default `fast`); the copies the sample did not take are
+        // `milestone` either way.
+        const sampleTier = sweep.sample_tier === 'slow' ? 'slow' : 'fast'
         const riskSample = Number.isInteger(sweep.risk_sample) && sweep.risk_sample > 0 ? sweep.risk_sample : 0
         for (const source of sweepSources(sweep, planPath)) {
             const { doc: sourceDoc, tests: sourceTests } = loadPlanTests(source)
@@ -4183,7 +4194,7 @@ export function expandSweeps(doc, planPath) {
                     ...(typeof test.verify_script_path === 'string'
                         ? { verify_script_path: path.resolve(sourceDir, test.verify_script_path) }
                         : {}),
-                    ...(sampleCount > 0 ? { tier: sampled.has(test) ? 'fast' : 'milestone' } : {}),
+                    ...(sampleCount > 0 ? { tier: sampled.has(test) ? sampleTier : 'milestone' } : {}),
                 })
             }
         }
@@ -4312,7 +4323,7 @@ function coveredTiers(tier, compileOnly = false) {
 function relPath(abs) {
     return path.relative(path.resolve(TEST_ROOT, '..'), abs).split(path.sep).join('/')
 }
-function selectTier(plans, tier, namedPlans = new Set(), compileOnly = false, keep = null) {
+function selectTier(plans, tier, compileOnly = false, keep = null) {
     const order = []
     for (const plan of plans) {
         for (const test of plan.tests) order.push({ plan, test })
@@ -4342,10 +4353,10 @@ function selectTier(plans, tier, namedPlans = new Set(), compileOnly = false, ke
     })
     const selected = new Set()
     order.forEach((entry, index) => {
-        // A plan file named as a target runs in full: naming the plan is the intent, and a plan
-        // whose tests are mostly slow would otherwise run almost nothing. A directory target
-        // still selects the layer, so the whole-tree `--tier` stays meaningful.
-        if ((namedPlans.has(entry.plan.__planPath) || wants(entry.plan, entry.test)) && keptBySelection(entry.plan, entry.test)) {
+        // `--tier` selects entries the same way whatever named the plan: a directory, a plan file on
+        // the command line, or a change that edited the file. To read every entry of a plan, ask for
+        // `--tier all`.
+        if (wants(entry.plan, entry.test) && keptBySelection(entry.plan, entry.test)) {
             selected.add(index)
         }
     })
@@ -4483,11 +4494,7 @@ export function planLineOf(planPath, needle) {
  * `[[sweeps]]` copies, no back-end expansion, no companion closure -- would agree with a run today
  * and disagree the first time a plan learned a sweep.
  */
-export function loadPlans(targets, tier, layeredPlans = new Set(), compileOnly = false, emptySelection = false, keep = null) {
-    // A plan file named on the command line (or by `--changed`'s self rule) runs in full; the
-    // plans a directory reaches follow the layer. The same plan reached both ways is named,
-    // unless `--changed` marked it `layer: true`: then the tier filter applies to it as well.
-    const namedPlans = new Set()
+export function loadPlans(targets, tier, compileOnly = false, emptySelection = false, keep = null) {
     const discovered = []
     // A target that reaches no plan file named nothing: it is neither a layer question nor a plan
     // with a schema error. Kept apart so the callers can refuse with that sentence -- the layer
@@ -4496,17 +4503,15 @@ export function loadPlans(targets, tier, layeredPlans = new Set(), compileOnly =
     // is the directory beside `docs_links.plan.toml`, not a plan directory.
     const reachedNothing = []
     for (const target of targets) {
-        const resolved = path.resolve(target)
-        const found = walkPlans(target)
+        const found = plansOfTarget(target)
         if (found.length === 0) reachedNothing.push(target)
-        if (fs.statSync(resolved).isFile() && !layeredPlans.has(resolved)) namedPlans.add(resolved)
         discovered.push(...found)
     }
     // No target is the whole plan tree -- that is what `node scripts/test.js` with no argument means,
     // and what `npm run test` relies on. The one caller that means the opposite says so;
     // `emptySelection` is a selection that was measured empty (0 changed files), so widening it here
     // is exactly the defect this flag exists to stop: 0 changed files used to start 336 plan files.
-    if (targets.length === 0 && !emptySelection) discovered.push(...walkPlans(PLANS_ROOT))
+    if (targets.length === 0 && !emptySelection) discovered.push(...plansOfTarget(PLANS_ROOT))
     // `--all` names the plans root and a plan may also be named explicitly; the same plan must
     // not run twice.
     const planPaths = [...new Set(discovered.map((planPath) => path.resolve(planPath)))]
@@ -4542,7 +4547,7 @@ export function loadPlans(targets, tier, layeredPlans = new Set(), compileOnly =
     // another layer -- and the count that separates them is the one before the filter, not after
     // it: `plans` is the post-filter list and reads 0 in that message's own case.
     return {
-        ...selectTier(plans, tier, namedPlans, compileOnly === true, keep),
+        ...selectTier(plans, tier, compileOnly === true, keep),
         reachedNothing,
         reachedButFiltered: plans.length,
     }
@@ -4749,7 +4754,6 @@ function refuseRecordThatNarrowsLayer(options, selection, selected) {
     const layer = loadPlans(
         options.targets,
         options.tier,
-        options.layeredPlans,
         options.compileOnly === true,
         options.selectionEmpty === true,
         null
@@ -4856,7 +4860,6 @@ function listSelectedCases(options) {
     const selected = loadPlans(
         options.targets,
         options.tier,
-        options.layeredPlans,
         options.compileOnly === true,
         false,
         keep
@@ -6080,7 +6083,7 @@ async function main() {
     const sharedVars = loadVars(options)
     const namedPlans = options.targets.filter((target) => {
         try {
-            return fs.statSync(target).isFile() && !options.layeredPlans.has(path.resolve(target))
+            return fs.statSync(target).isFile()
         } catch {
             return false
         }
@@ -6093,7 +6096,6 @@ async function main() {
     const selected = loadPlans(
         options.targets,
         options.tier,
-        options.layeredPlans,
         options.compileOnly === true,
         options.selectionEmpty === true,
         keep
@@ -6310,20 +6312,14 @@ async function main() {
         )
     }
     console.log(`${COLORS.cyan}[RETAIN]${COLORS.reset} ${formatRetention(retention)}`)
-    if (options.layeredPlans.size > 0 && options.tier !== 'all') {
-        // `--changed` marked these plans `layer: true`: naming them is not "run the whole file",
-        // it is "run the cases of this layer", so the slow cases that must not run from an
-        // ordinary change are filtered while the fast ones still run.
+    if (namedPlans.length > 0 && options.tier !== 'all') {
+        // A plan file on the command line is read at the layer like any other target: the entries of
+        // its other layers do not start. Said once, with the count that did, so that a reader who
+        // expected the whole file sees why it is smaller and how to read all of it.
+        const named = new Set(namedPlans.map((target) => path.resolve(target)))
+        const started = selected.plans.filter((plan) => named.has(path.resolve(plan.__planPath))).reduce((total, plan) => total + plan.tests.length, 0)
         console.log(
-            `${COLORS.cyan}[INFO]${COLORS.reset} selected plan target(s) follow --tier ${options.tier}: ${options.layeredPlans.size}`
-        )
-    }
-    if (namedPlans.length > 0 && options.tierExplicit) {
-        // Naming a plan file runs all of its entries, whatever `--tier` says; a directory target
-        // still selects the layer (see loadPlans). The line is printed only when the tier was typed,
-        // because that is the case where a reader would expect it to filter.
-        console.log(
-            `${COLORS.cyan}[INFO]${COLORS.reset} named plan target(s) run in full: ${namedPlans.length} (--tier ${options.tier} does not filter a plan file's entries)`
+            `${COLORS.cyan}[INFO]${COLORS.reset} named plan target(s) read at --tier ${options.tier}: ${started} entr${started === 1 ? 'y' : 'ies'} of ${namedPlans.length} plan file(s) started; the entries of the other layers need --tier all`
         )
     }
     if (options.selectionEmpty) {

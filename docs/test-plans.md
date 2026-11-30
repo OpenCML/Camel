@@ -14,6 +14,66 @@ Test plans describe how the repository test runner executes Camel cases, compare
 
 When adding a new feature or test case, manually run the case from the command line first, inspect the raw execution flow and stdout/stderr, then write the plan assertions that lock in the intended behavior.
 
+## Four Kinds Of Plan
+
+A test answers one of four questions, and the answer decides where it lives, which machine reads it
+and whether anything reads it automatically. The reasoning is in `docs/design/testing/README.cn.md`;
+this section is the filing rules the tree is held to.
+
+| Kind | Judges | Directory | Read by |
+|---|---|---|---|
+| functional | outputs, refusals and diagnostics match what the language and libraries specify | `test/plans/feat/**` | the build host: a merge reads what it touches, a promotion reads the whole layer |
+| regression | one fixed defect has not come back | `test/plans/regress/**` | the build host, under the same layer rules as functional |
+| performance | time, CPU, memory, scaling | `test/plans/perf/**` | only the workstation measurement line; never the build host |
+| stress | the collector and the allocator hold up under a long, heavy run (soaks, forced-collection modes, large live sets) | `test/plans/stress/**` | nothing automatic: only someone who names the plan, while working on the module it presses on |
+
+The rules, each one enforced where it is cheap to:
+
+- **A verdict that depends on time is a performance test.** An entry with `cpu_budget_ms`, with
+  `kind = "benchmark"`, or with an assertion that compares durations belongs under `perf/`. A
+  functional or regression entry may carry `timeout_ms`, but only as a hang guard, generous enough
+  not to fire when the host is loaded. An entry that also checks a result is two entries: the
+  functional one keeps the result and has no budget; the performance one is the same program with
+  the budget. A count (operator calls, allocated blocks, nodes executed) is the same on every machine
+  and is not a performance verdict: it is judged like any other output, in `feat/` or `regress/`.
+- **A stress plan is not a performance plan and not a functional gate.** It is judged like a
+  functional plan (the program must print what it prints, the checks must hold), but it costs so much
+  that no reading runs it: not a merge, a promotion, the build host's whole-tree reading or the
+  workstation's measurement line, and `--changed` never selects it. A developer working on the
+  collector or the allocator names it: `node scripts/test.js test/plans/stress/mm/gc_soak.plan.toml`.
+  Each stress plan says in its header why it is not read by default. The poison sweep
+  (`feat/mm/gc_poison_sweep`) is a memory-safety check, not a stress plan: it stays in `feat/`, with
+  its sampled copies in the slow layer.
+- **`regress/` and `stress/` mirror the tree they came from.** The regression plan of
+  `feat/<path>/<stem>.plan.toml` is `regress/<path>/<stem>.plan.toml`; a stress plan moved out of
+  `feat/mm/gc.plan.toml` is `stress/mm/gc.plan.toml`, and one moved out of `gpu/` is under
+  `stress/gpu/`. A performance entry moved out of a functional plan goes to
+  `perf/<path>/<stem>.plan.toml`; a `perf/` plan that already covers the same thing takes the entry
+  instead of a new file. The selftest fails a `regress/` or `stress/` directory with no counterpart.
+- **The plan `id` carries the kind.** A test is named `<id>/<test>`, and `id` is the plan's
+  declared `id`, else its file stem. Functional ids keep their form (`<dir>.<stem>`, unprefixed);
+  a regression id is `regress.<dir>.<stem>`, a performance id `perf.<dir>.<stem>` (or
+  `perf.<stem>` for a plan directly in `perf/`) and a stress id `stress.<dir>.<stem>`. Because the
+  kind is in the id, the same stem in two kinds cannot give two tests one name, and a test keeps a
+  readable name when it moves. Regression, performance and stress plans must declare their `id`; ids
+  are unique across the tree. `node test/tools/plan-kinds.mjs` prints the problems, and the runner
+  self-test fails on them.
+- **Selection.** `--changed` selects `regress/` exactly as it selects `feat/`: a directory rule that
+  mirrors a source path into `test/plans/feat` mirrors it into `test/plans/regress` too
+  (`MIRRORED_KINDS` in `test/tools/plan-kinds.mjs`). `perf/` and `stress/` stay unselectable.
+- **The whole tree leaves out performance and stress.** With no target, with `all`, or with
+  `test/plans`, the runner reads every plan outside `test/plans/perf/` and `test/plans/stress/`;
+  either is read only when a target names it (`test/plans/perf`, `--perf`, a stress plan's path). The
+  daily whole-tree reading, the promotion layer command and the release gate all name the tree this
+  way, so asking for "everything" cannot start a timing verdict or a soak. `WHOLE_TREE_EXCLUDED_KINDS`
+  in `test/tools/plan-kinds.mjs` is the one definition. To resume a stress plan as an automatic
+  reading, move it back under `feat/` with its tier.
+- **Moving entries.** A batch that moves entries between plans records `old name -> new name` in
+  `test/selection/moved-entries.json` and is proved with
+  `node scripts/check-moved-entries.mjs --before <ref> --after <ref>`: moved entries are
+  byte-identical apart from location, the entry count across the kinds changes only by the
+  entries a split adds, and every old name resolves to exactly one new entry.
+
 ## Running The Tests
 
 - `npm run test` runs the **fast** layer: what a developer runs after a change.
@@ -23,9 +83,10 @@ When adding a new feature or test case, manually run the case from the command l
   runnable slow plans **by explicit plan file** (never a directory, never `--tier all`), then the
   static checks. It skips the plans `agents/test.md` reserves for a milestone on a quiet machine,
   prints them by name, and refuses when asked for one; see `docs/npm-scripts.md`.
-- `node scripts/test.js <plan file>` runs that plan in full: naming the file is the intent, so
-  its slow tests run whatever `--tier` says. A **directory** target selects test by test and
-  follows `--tier`, so `--tier all` adds its slow tests; the layer is orthogonal to the target.
+- `node scripts/test.js <plan file>` reads that plan at the layer, like a directory: `--tier` selects
+  test by test whatever named the plan (a directory, a file on the command line, a change that
+  edited the file). The default layer is fast, so a plan file's slow entries need `--tier slow` and
+  all of its entries need `--tier all`; the layer is orthogonal to the target.
   The whole plan tree is the `all` target (`all`, `--all` or `test/plans`), and `.` is **not**
   it: the leading dots of a target are stripped, so `.` is the bare name `feat`, i.e.
   `test/plans/feat`, which holds no `smoke`. A target that is not a directory but names a plan
@@ -69,13 +130,11 @@ include it (the expected set comes from `ninja -t deps`, and the count is printe
 `scripts/build-info.js check` must accept the install, which is the precondition of `-NoBuild`.
 
 `node test/tools/selftest/run.mjs` checks the runner itself: the back-end matrix, the per-test
-scratch directories and the run root, parallel versus serial output, the tier filter and the
-named-plan rule, the risk-based sweep sample, and the `--changed` mapping (directory rule, file
-rules, `ownCases`, the layered plans, `CAMEL_TEST_BASE`). It also walks every plan file under
+scratch directories and the run root, parallel versus serial output, the tier filter, whatever
+names the plan, the risk-based sweep sample, and the `--changed` mapping (directory rule, file
+rules, `ownCases`, `CAMEL_TEST_BASE`). It also walks every plan file under
 `test/plans/` and fails, by name, when no case path a plan names selects it, and it checks the
-suffix-less plan target. Its mirror fails, by name, when a fast case path selects a
-slow-cost plan in full, unless the plan is the only one running that case or
-`test/plan-selection.json` records the shared case in `slowCaseOwners` with a reason.
+suffix-less plan target.
 
 ## Layers: fast, slow, milestone And debug
 
@@ -92,11 +151,11 @@ tests) or on one `[[tests]]` entry (an override), with the values `fast`, `slow`
   files it names hold **8,280 entries** -- 3,411 `slow`, 4,860 `fast` and 9 `milestone`;
   `scripts/plan-inventory.mjs#SLOW_PLANS` is the truth and those numbers are one reading of it, so
   read the list rather than these figures. The layer is started as **one command, not one plan
-  after another**: `scripts/release-gate.mjs#slowArgv` is every named file, then `--jobs N`, and
+  after another**: `scripts/release-gate.mjs#slowArgv` is every named file, then `--tier slow --jobs N`, and
   the gate decides that `N` and hands it to the command (`8` when no flag is given,
   `scripts/release-gate.mjs#DEFAULT_JOBS`). Its `--dry-run` prints one command line per file,
-  which is the display and not the command. Naming a file is what makes its slow tests run, and a
-  named file runs in full, so its fast entries run in the fast phase as well as here.
+  which is the display and not the command. The named files are read at `--tier slow`, so only their
+  slow entries run here and the fast phase keeps its own.
   **What is serial in this layer is a test, not a plan**: one whose plan or `[[tests]]` entry says
   `parallel = false` takes every slot and starts only when no other test is running
   (`test/tools/run-tests.mjs#isSerial`). Seven entries in six of these files say so, for four
@@ -144,7 +203,7 @@ tests) or on one `[[tests]]` entry (an override), with the values `fast`, `slow`
   `includes`), so the command is the
   entry; paste it, do not remember it. It is **not the same selection as the gate's slow phase**,
   and the two must not be read as one: this command keeps every entry whose own tier is `slow`,
-  wherever it lives in the tree, while the gate names the files and runs each in full -- so "the
+  wherever it lives in the tree, while the gate names the files and reads each at `--tier slow` -- so "the
   slow layer" is two different sets of entries, and a figure read for one is not a figure for the
   other. Measured on this host at `d7ab3a6ab` (clean): **163 entries**
   (the three whole slow plans are 140 of them; `perf/*`, `lsp`, `debugger`, `cpp`, `autodiff`,
@@ -182,13 +241,12 @@ tests) or on one `[[tests]]` entry (an override), with the values `fast`, `slow`
   the gate run its slow tests, so a plan that is fast in part appears in both phases and its fast
   tests run twice -- the price of not running the slow ones nowhere.
 - `milestone` is the layer that only runs at a milestone, on a quiet machine: the plans
-  `agents/test.md` holds back (the full suite, the GC poison sweep and stress plans, progen, the
+  `agents/test.md` holds back (the full suite, the GC poison sweep and stress plans, the
   PyTorch comparisons and the perf/timeit plans -- the ones `scripts/plan-inventory.mjs` lists in
   `FORBIDDEN`, whose own files say `tier = "milestone"`), the copies a sweep did not sample, and
   any other test whose cost or whose measurement is a property of the machine. No ordinary run and
-  no gate selects them by tier; `--tier milestone` does. One of those plan files can still be *named*
-  by a rule -- `feat/opt/progen.plan.toml` is named by the rule for `test/tools/progen/`, and that
-  also runs its milestone entries, because a plan named in full is not filtered by tier.
+  no gate selects them by tier; `--tier milestone` does. A plan file that a rule names is read at
+  the layer asked for like any other plan.
   **From 2026-11-05 this layer also runs on a schedule: the merge lane runs it once a day at 09:00
   Asia/Shanghai and once before every release, as
   `node scripts/test.js test/plans --tier milestone --jobs 8`.** A red in it is an ordinary red:
@@ -338,7 +396,7 @@ the ordinary `smoke` + `feat` default does not reach. Naming a plan file still n
 npm run debug
 node scripts/test.js --tier debug                       # every marked plan + test/plans/debug
 node scripts/test.js --tier debug test\plans\feat\linear # only what is marked under that directory
-node scripts/test.js --build debug test\plans\feat\mm\complex.plan.toml  # one plan, in full
+node scripts/test.js --build debug test\plans\feat\mm\complex.plan.toml  # one plan's entries of the default layer
 ```
 
 The debug layer is opt-in: `npm run test`, `npm run test:all` and `--changed` never run it, so an
@@ -634,7 +692,7 @@ local comparison.
   the plan that mirrors the path; it cannot name a plan that lives outside that tree. Its `also`
   list adds plans that read *every* change under the directory beside the mirrored one, which is
   what a plan reading a class of files rather than a directory of them needs: the `test/cases/` rule
-  carries `{ "plan": "feat/parse/frontend.plan.toml", "layer": true }`, because the front-end AST
+  carries `"also": ["feat/parse/frontend.plan.toml"]`, because the front-end AST
   snapshot hashes every `.cml` of the repository, so a case that lands unrecorded is a file that
   changed and no plan read.
 - **File rules** (`rules`): the first matching prefix adds the plans the directory rule cannot
@@ -645,20 +703,16 @@ local comparison.
   rule is the selection; a file rule with `"self": true` selects the changed plan file itself, and
   its `"except"` list keeps the forbidden plans out (see below).
 
-A rule entry is a path under `test/plans` (a directory or a `*.plan.toml`), or
-`{ "plan": "...", "layer": true }`; `"layer": true` on the rule is the default for its entries. A
-layered plan stays a named target but follows `--tier` like a directory: `--tier fast` runs its
-fast cases and filters its slow ones. That is the honest rule for a plan whose slow cases are
-comparisons the project will not run from an ordinary change (autodiff's five PyTorch gradients,
-onnx's four ONNX Runtime/PyTorch comparisons): naming the file in full would run them, and naming
-a directory would filter cases the change does need. A plan without `layer` is named and runs in
-full whatever `--tier` says.
+A rule entry is a path under `test/plans` (a directory or a `*.plan.toml`). Every plan follows
+`--tier`, however it was selected: `--tier fast` runs a plan's fast cases and filters its slow ones,
+which is what keeps the comparisons the project will not run from an ordinary change (autodiff's
+PyTorch gradients, onnx's ONNX Runtime/PyTorch comparisons) out of a fast reading.
 
 An entry may also be `{ "plan": "...", "ownCases": true }`: the plan is added only when the
 changed file is one of the `case` paths that plan names. A plan that does not run the changed case
 cannot be invalidated by it, so a slow plan must not ride a shared directory into an edit it never
 reads. This is how a tiles case edit stops selecting the three GPU plans; the
-`lib/tiles/` rule still names them in full, because a change to the module can invalidate all
+`lib/tiles/` rule still names all three, because a change to the module can invalidate all
 of them, while the case-directory rule adds each GPU plan only for the cases it runs.
 
 The rules are checked in the other direction too: `test/tools/selftest/run.mjs` walks every
@@ -678,27 +732,14 @@ from resolving, through the generic `test/cases/` rule, to `feat/opt/progen.plan
 random-program check an ordinary change must not run: a narrower directory rule for
 `test/cases/opt/progen/` comes first and selects no plan for the finding directory by itself.
 
-The opposite direction is checked as well. A plan file named as a target runs in full
-whatever `--tier` says, so a directory rule that resolves a fast case directory to a slow plan
-makes every edit in that directory pay for the whole plan. `test/tools/selftest/over-selection.mjs`
-derives each plan's cost class from the tree (its `tier`, its tests' tiers, a test timeout of five
-minutes or more), the plans that run each case from their `case` entries, and the selection
-`--changed` returns; a fast case path that selects a slow-cost plan in full fails by name unless
-that plan is the only plan running the case. That is a statement about the *plan* list: `--changed`
-no longer hands plans to the run (see "The cases a change selects" below), so the guard now reads
-the plan list's cost while the run executes the case list. The two exceptions the original rules hid are named
-now: the graph-space gradient case in `test/cases/feat/mm/gc/` and the formatted-print case in
+The graph-space gradient case in `test/cases/feat/mm/gc/` and the formatted-print case in
 `test/cases/trans/cpp/exec/` each resolve through their directory to a slow plan that does not run
-them, so a narrower directory rule comes first and the file rule names the plan that does. A slow
-plan that genuinely shares a case with a fast plan (the GPU tiles plan) is recorded in
-`slowCaseOwners` with its reason; the self-test rejects an entry that is not slow-cost or that
-shares no case with a fast plan, so the list cannot excuse nothing.
+them, so a narrower directory rule comes first and the file rule names the plan that does.
 
 What a rule deliberately does **not** select, because the project forbids it on a shared host:
 
 - `test/plans/perf/**` (benchmarks and the PyTorch showcase comparisons);
-- the GC-stress plans `feat/mm/gc`, `feat/mm/gc_collections`, `feat/mm/gc_elder_exhaustion`,
-  `feat/mm/gc_root_window`, `gpu/tiles_regions`.
+- the stress plans, `test/plans/stress/**` (the collector's soaks and forced-collection runs).
 
 No file rule names them, and the `test/plans/` self rule excludes them: editing one of those plan
 files falls back to the fast layer instead of running the plan. A change that is only relevant to
@@ -719,9 +760,9 @@ reads all 22, which is the reader that would have caught the SIGSEGV instead of 
 The random-program plan `feat/opt/progen.plan.toml` is the one plan with a **door and a lock**. Its
 case is the generator itself, so a change under `test/tools/progen/` -- the generator, the model,
 the runner -- selects it, and nothing else does: a progen case or the plan file itself still
-selects nothing, and the self-test holds both ends of that (it also rejects the plan being
-*layered*, because a plan selected and then filtered down to one entry is the same "nobody runs
-it" in a new place). The reason for the door is that a check no change selects does not exist: the
+selects nothing, and the self-test holds both ends of that (the plan is read at the
+layer asked for like every plan: its entries are slow, so a merge reads none of them and the
+release gate's slow layer reads them). The reason for the door is that a check no change selects does not exist: the
 classes of red that `--tier fast` hid went unseen for exactly that reason. The reason for the lock
 is cost: the plan is 1,025 compiler runs (27 s of wall at `-Jobs 8`), which must not ride on an
 ordinary change of that corpus.
@@ -731,7 +772,7 @@ ordinary change of that corpus.
 `--changed` no longer hands the run a list of plans. A plan is a directory of cases, so "the plan
 was selected" is not a reason for a case to run: a change to one `.cml` case used to select the plan
 file or directory that mirrors it, and every case of that plan ran -- a `--tier fast` gate run
-included the plan's slow cases too, because a *named* plan runs in full whatever the layer says.
+included the plan's slow cases too, because a *named* plan used to run in full whatever the layer said; every plan now follows `--tier`.
 
 `node scripts/test.js --changed --list-cases` prints the **cases** instead, one JSON row each:
 `{name, plan, case, tier, cause}`. The plan list is still computed (and printed by `--changed
@@ -839,8 +880,8 @@ changed-file list or a rule file that cannot be **read**
 is refused with exit 2: the plans the change touches are unknown, so none is selected and no layer
 is run, and the refusal names the base (or the list, or the rules file) that failed and the layer
 it declines to run. `--tier all` combines
-with `--changed` to run the slow tests of directory targets too; a layered plan then runs its slow
-cases, so `--tier all` is what reaches the autodiff/onnx comparisons. `--changed --list` prints the
+with `--changed` to run the slow tests of the selected plans too, so `--tier all` is what reaches
+the autodiff/onnx comparisons. `--changed --list` prints the
 plan targets the changed files select without running them, and `--changed-files <path>` reads the
 changed paths from a file that a caller listed where the base branch was readable: that is how
 `internal/tools/camel-remote.ps1` hands the change to a host that holds the lane's commits but not
@@ -1046,6 +1087,8 @@ Every `[[tests]]` entry may use these common fields:
   budget is declared together with a timeout (the runner refuses `cpu_budget_ms` without
   `timeout_ms`), and, like `timeout_ms`, it states the measurement its number came from in a comment
   next to the value.
+  Only plans under `test/plans/perf/` declare it (see "Four Kinds Of Plan"); `node test/tools/plan-kinds.mjs`
+  reports it in a functional or regression plan.
 - `normalizers`
   Optional string array applied to captured output before assertions.
 - `envs`
@@ -1252,8 +1295,8 @@ everywhere is written once:
 ordering (the same status lines as a serial run, tests really overlapping), the serial mark (a
 `parallel = false` test overlaps nothing), the tier filter (`fast`, `slow` and `all` select
 the expected tests) and the `--changed` mapping (`src/passes/sched/` selects the scheduler
-plans, `docs/` the documentation checks, `lib/tiles/` the GPU plans, `lib/onnx/` a
-layered plan, a plan file itself, the forbidden perf/GC-stress plans nothing, an unknown
+plans, `docs/` the documentation checks, `lib/tiles/` the GPU plans, `lib/onnx/` the
+exporter plans, a plan file itself, the forbidden perf/GC-stress plans nothing, an unknown
 path nothing); it runs with the default test set (`test/plans/feat/consistency/runner.plan.toml`).
 The `known_fail` gate has five plan files of its own under `test/tools/selftest/knownfail/`: four
 ways to be incomplete -- no owner, no reason, a placeholder reason and a reason that names no wall --
@@ -1666,7 +1709,7 @@ exclude = ["modules/onnx"]            # substrings of plan paths that are left o
 args = ["--gc-check", "poison"]     # words put before the case of every copy
 skip_args_prefix = "--gc-"           # leave out tests that already name such an option
 timeout_scale = 20                    # their timeouts are multiplied by this
-fast_sample = 1                       # keep one test per source plan in the fast layer
+sample = 1                       # keep one test per source plan in the `sample_tier` layer (default fast)
 risk_tags = ["collections", "closures", "iterators"]  # plans whose sample is larger
 risk_sample = 2                       # keep two or three of those instead
 ```
@@ -1682,10 +1725,10 @@ entry file of a run, and those tests have no entry file to put them in front of.
 The fast sample is risk-based. A source plan whose `tags` include one of `risk_tags` keeps
 `risk_sample` tests (two or three: a collection, a closure or an iterator moves objects across
 safepoints in more ways, so one sample is thin there); every other source plan keeps
-`fast_sample`. The first tests of each source plan are taken, preferring one whose program runs
-to completion; without either field every copy follows the plan's layer, and with `fast_sample`
+`sample`. The first tests of each source plan are taken, preferring one whose program runs
+to completion; without either field every copy follows the plan's layer, and with `sample`
 the copies the sample did not take are the `milestone` layer -- the full sweep is a milestone run,
-and `--tier milestone` is what selects those copies. `feat/mm/gc_poison_sweep.plan.toml` is the
+and `--tier milestone` is what selects those copies. A sweep's copies follow `--tier` even when the plan file that holds the sweep is named as a target (an edit to that file names it): a plain run of it starts the fast copies, `--tier slow` the sample, `--tier milestone` or `--tier all` every copy. `sample_tier = "slow"` puts the sampled copies in the slow layer instead of the fast one (`fast` is the default; the poison sweep uses `slow`). `feat/mm/gc_poison_sweep.plan.toml` is the
 sweep: it checks the handle rules of the collector (`docs/technical/36_gc_handle_rules.md`)
 against the tests of the modules, so an operator added later is covered as soon as it has a
 test. A test that cannot run under a sweep (it asserts wall-clock time, or which graphs a back
@@ -1751,7 +1794,7 @@ exclude = ["modules/autodiff", "modules/onnx"]
 args = ["--gc-check", "poison"]
 skip_args_prefix = "--gc-"
 timeout_scale = 20
-fast_sample = 1
+sample = 1
 risk_tags = ["collections", "closures", "iterators", "comprehension", "loops", "collect",
              "higher_order", "rules"]
 risk_sample = 3
@@ -1767,7 +1810,7 @@ Its dimensions, measured through `test/tools/run-tests.mjs#expandSweeps`:
 | source plans with at least one eligible test | 186 (29 contribute none) |
 | eligible source tests -- one copy each | 3507 |
 | tests those 215 plans declare, left out as ineligible | 1902 of 5409 (not `behavior`/`snapshot`, `sweep = false`, `known_fail`, own `--gc-` option, or not a run) |
-| copies sampled into the fast layer (`fast_sample = 1`; 14 of the 16 plans that carry a `risk_tags` tag keep 3, the other 172 keep 1) | 214 |
+| copies sampled into the fast layer (`sample = 1`; 14 of the 16 plans that carry a `risk_tags` tag keep 3, the other 172 keep 1) | 214 |
 | copies the sample did not take -- **the milestone layer** | 3293 |
 
 So the 93% is not a layer that grew by thousands of decisions: it is one decision -- "every
@@ -2173,13 +2216,10 @@ performance notes record what running the whole layer on a shared host would cos
 the exclusion is that nothing notices a performance regression, so the
 measurement has one manual entry point:
 
-Three of those plans are also in the release gate's slow layer, where each file is named as a
-target of the layer's one command (see "Layers"): `perf.para_speedup`, whose guard is a property of one run rather than a stored number, and the
-count guards `perf.step_counts` and `perf.reduce_layout_counts`, which a rule split out
-of `perf.step_budget` and `perf.reduce_layout`. What those three assert is a count or a property --
-the operator calls one round of the step issues, the blocks `sum_to` allocates -- and never a
-duration, which is what lets them ride a shared host; the measured halves of the two split plans
-stay here and run before a release.
+The count guards that used to sit here, `step_counts` and `reduce_layout_counts`, assert the
+operator calls one round of the step issues and the blocks `sum_to` allocates. A count is the same on
+every machine, so they are functional plans (`feat/step_counts`, `feat/reduce_layout_counts`)
+and a build host judges them; the measured halves stay here.
 
 ```bash
 node scripts/perf-gate.mjs --list        # every plan of the directory, what each measures, and why it is in or out

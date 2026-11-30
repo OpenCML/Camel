@@ -23,9 +23,8 @@
 //                      second definition, so a fast test outside the names was neither run
 //                      nor reported (measured: the list walked 8440 of the tree's 8441);
 //   2. slow layer   -- the plan files proved runnable on the shared host, named one by
-//                      one. Naming a file makes the runner run the whole plan, slow tests
-//                      included, whatever `--tier` says; that is the only honest way to reach
-//                      them, and a directory target would silently drop them again;
+//                      one, read at `--tier slow`: the entries whose own layer is slow, in
+//                      the plan files that hold them;
 //   3. static checks-- the checks a release has to pass, tree and compiler ones along with the
 //                      wheel tags of the last `npm run pypi:rollup` (that one prints a SKIPPED
 //                      banner when no wheel was built, so no layer claims a pass it did not take);
@@ -83,6 +82,7 @@ import {
     rel,
     walkPlans,
 } from './plan-inventory.mjs'
+import { excludedFromWholeTree } from '../test/tools/plan-kinds.mjs'
 // The layer of a test, by the runner's own rule: the accounting below counts the cases the policy
 // holds back, and it must count the same tests the runner would run, from the same rule and the
 // same reading of a plan file.
@@ -254,7 +254,9 @@ function checkIncludes(include) {
         for (const abs of files) {
             const key = rel(abs)
             const forbidden = CANNOT_START_BY_REL.get(key)
-            if (forbidden) refused.push({ key, reason: forbidden.reason })
+            if (excludedFromWholeTree(abs, path.join(ROOT, 'test', 'plans'))) {
+                refused.push({ key, reason: 'a performance or stress plan: only the workstation measurement line reads test/plans/perf, and a stress plan is read only when someone names it' })
+            } else if (forbidden) refused.push({ key, reason: forbidden.reason })
             else extra.push(key)
         }
     }
@@ -450,13 +452,12 @@ async function main() {
     // A caller may name a plan the slow list already has; report it as extra only when it is new.
     const extra = extraSlow.filter((file) => !SLOW_PLANS.includes(file))
     const slowPlans = [...SLOW_PLANS, ...extra]
-    const slowArgv = [...slowPlans, '--jobs', String(options.jobs), ...camelArg]
+    const slowArgv = [...slowPlans, '--tier', 'slow', '--jobs', String(options.jobs), ...camelArg]
 
     console.log('\n[gate] coverage')
     console.log(`[gate]   fast: ${FAST_TARGETS.join(' ')} (--tier fast: slow tests of those directories are the slow layer's)`)
-    console.log(`[gate]   slow: ${slowPlans.length} named plan file(s), in full -- naming the file is what makes a slow test run`)
+    console.log(`[gate]   slow: ${slowPlans.length} named plan file(s), read at --tier slow -- the list is where the slow tests live`)
     if (extra.length > 0) console.log(`[gate]   extra: ${extra.join(', ')} (caller-requested, not in the slow layer's list)`)
-    console.log('[gate]   the slow files that are also fast plans are run in full, so their fast tests appear in both phases')
     printSkipList()
 
     if (options.dryRun) {
@@ -517,6 +518,7 @@ async function main() {
         }
         if (!phase.ok) failedPhases++
     }
+    console.log('[gate] not read     test/plans/perf and test/plans/stress: performance plans are measured on the workstation, stress plans only run when named')
     console.log(`[gate] held back   ${milestoneAccounting().files.length} plan files / ${milestoneAccounting().cases} milestone test entries (read from the tree; UNKNOWN, not green)`)
     if (partial) console.log('[gate] PARTIAL   this run did not cover every layer; it is not a gate result')
     console.log(`[gate] GATE: ${failedPhases === 0 ? 'all selected phases passed' : `FAILED (${failedPhases} phase(s))`}`)

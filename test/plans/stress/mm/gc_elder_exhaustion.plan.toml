@@ -1,4 +1,13 @@
-id = "mm.gc_elder_exhaustion"
+id = "stress.mm.gc_elder_exhaustion"
+
+# A stress plan: it presses on the collector or the allocator with a long run, a heavy stress
+# mode or a large live set, and no automatic reading runs it -- not a merge, a promotion, the build
+# host's daily reading or the workstation's measurement line, and `--changed` never selects it. It
+# is run by naming it (`node scripts/test.js test/plans/stress/mm/gc_elder_exhaustion.plan.toml`) when the module it
+# presses on is being worked on. It is paused for now because the memory-management module's
+# optimisation has not been discussed yet and a stress run costs build-host time that no reading
+# needs; the plan and its entries are kept as they are.
+
 order = 366
 tier = "slow"
 tags = ["feat", "mm", "gc", "higher-order"]

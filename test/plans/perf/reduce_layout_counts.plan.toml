@@ -3,10 +3,9 @@ order = 428
 tier = "slow"
 tags = ["perf", "training", "reduction", "layout", "counts"]
 
-# The guard half of `perf.reduce_layout`, split out by the rule on the eight perf plans
-# that no layer reached: a plan that only asserts counts and properties stays gate-able, and the half
-# that measures runs before a release. Nothing here is asserted on a duration; `perf.reduce_layout`
-# keeps the measurement (`reduce_layout.ops`) and is in the release gate's FORBIDDEN list.
+# The CPU bound of the count guard `reduce_layout.count`: the same entry as the functional plan
+# `reduce_layout_counts`, which judges the counts without a time bound. Only the workstation
+# measurement line runs this one.
 #
 #   reduce_layout.count   The guard, and it pins properties rather than durations: the operator
 #                         calls of a round are the pinned ones; `sum_to` allocates exactly one

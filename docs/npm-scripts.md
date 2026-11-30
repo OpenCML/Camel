@@ -136,12 +136,12 @@ It runs, in order:
    whose single entry is `['test/plans']`, so no directory set is picked by hand);
 2. the slow layer -- 76 explicit plan files at `1b7b986117` (the runnable set,
    `scripts/plan-inventory.mjs#SLOW_PLANS`), started as **one command**: every file named as a
-   target, then `--jobs N` (`8` unless a flag says otherwise,
-   `scripts/release-gate.mjs#DEFAULT_JOBS`). Naming a file is what makes its slow tests run, and a
-   named file runs in full, its fast entries included; it never takes a directory or `--tier all`.
-   Three of those files are perf plans whose tests assert counts and properties, never a duration:
-   `perf.para_speedup` and the count guards `perf.step_counts` and `perf.reduce_layout_counts`
-   (the measured halves of `perf.step_budget` and `perf.reduce_layout` stay in the skip list);
+   target, then `--tier slow --jobs N` (`8` unless a flag says otherwise,
+   `scripts/release-gate.mjs#DEFAULT_JOBS`). The named files are read at `--tier slow`: their slow
+   entries run here and their fast entries stay in the fast phase.
+   The count guards of the training step (`step_counts`, `reduce_layout_counts`) are
+   functional plans; the measured halves (`perf.step_budget`, `perf.reduce_layout`) are perf plans,
+   which a build host does not read;
 3. the static checks -- thirteen of them, in the order `scripts/release-gate.mjs#STATIC_CHECKS`
    runs them: `stdlib-reference --verify-ops`, `stdlib-reference --verify-doc`,
    `diagnostics-catalog --check`, `check-doc-links --all`, `plan-dir-markers --check`,
@@ -216,7 +216,7 @@ fast|slow|milestone|all|debug` selects a layer, orthogonal to the target; the de
 a directory target and for the whole plan tree, which is the `all` target (`all`, `--all` or
 `test/plans`) and not `.`. The five values are `test/tools/run-tests.mjs#TIERS`, and `all` is every
 plan and test except the `debug` layer, which needs a Debug build and `--tier debug`. A plan
-**file** named as the target runs in full whatever `--tier` says.
+**file** named as the target is read at the layer like a directory: its other layers need `--tier all`.
 `--changed` selects the plans the working tree touches relative to `origin/develop` (override
 with `CAMEL_TEST_BASE`): directory rules in `test/plan-selection.json` first, file rules second.
 

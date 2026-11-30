@@ -2091,7 +2091,7 @@ try {
         if ($listProblem) {
             # What the fallback would have run, counted the way the run reads it: the report has to
             # carry the size of the thing that is not run, or "it failed" is itself unreadable.
-            $layerPlans = @(git -C $Path ls-files --cached --others --exclude-standard -- test/plans/smoke test/plans/feat 2>$null |
+            $layerPlans = @(git -C $Path ls-files --cached --others --exclude-standard -- test/plans/smoke test/plans/feat test/plans/regress 2>$null |
                 Where-Object { "$_" -like '*.plan.toml' })
             Write-Host "[camel-remote] ERROR -Changed: $listProblem"
             Write-Host "[camel-remote] ERROR -Changed: the plans this change touches are unknown, so none is selected and no plan runs. The fallback this replaces would have run the whole fast layer ($($layerPlans.Count) plan file(s) under test/plans/smoke and test/plans/feat), which reads exactly like a correct selection in every reading a gate takes."

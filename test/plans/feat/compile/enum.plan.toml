@@ -87,6 +87,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "gc_generational"
+tier = "slow"
 desc = "Enum values are run-time objects whose fields the collector traces: many values are built, dropped and read back under the generational collector."
 kind = "behavior"
 case = "../../../cases/compile/enum/gc_stress.cml"

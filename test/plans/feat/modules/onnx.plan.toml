@@ -360,6 +360,7 @@ timeout_ms = 6000
 
 [[tests]]
 name = "export_train_step_bn"
+tier = "slow"
 desc = "T4: a conv+batch_norm (training mode) training step exports with the running statistics as extra graph inputs/outputs (the T3 single-step pattern); the BN forward and its gradient decompose to ReduceMean/Mul/Sqrt/Reciprocal/Sub — no BatchNormalization or training-domain operator survives."
 kind = "behavior"
 case = "../../../cases/modules/onnx/export_train_step_bn.cml"
@@ -512,6 +513,7 @@ timeout_ms = 6000
 
 [[tests]]
 name = "export_gated_gru_step"
+tier = "slow"
 desc = "E13/T5: the training step of a recurrent network whose cell update branches on the step's input (gated GRU, T = 3) exports: weights and input in, the loss and the 14 updated weights out, a decision tree of If operators and no Loop. A branch arm's pullback and the call of it are in the branch's own graph, so the exporter keeps the branch and calls the pullbacks inside its If arms. The numbers are checked by ort_gated_gru_step."
 kind = "behavior"
 case = "../../../cases/modules/onnx/export_gated_gru_step.cml"
@@ -548,6 +550,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "ort_gated_gru_step"
+tier = "slow"
 desc = "The exported training step of the gated GRU on every path of its decision tree: the model of export_gated_gru_step.cml passes onnx.checker's full check and is run on ONNX Runtime for all 2^3 gate patterns, with the program's weights and with random ones. Two comparisons, reported apart, each within 1e-5: the model on ONNX Runtime against Camel's native run of the same step (ort_gated_gru_step.cml; loss and the 14 updated weights), and the native run against PyTorch autograd on the same equations. The GRU weights must move exactly when some gate fires."
 kind = "behavior"
 tool = "python"
@@ -620,6 +623,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "export_gated_gru_forward"
+tier = "slow"
 desc = "E13/T5: a data-dependent branch inside a statically unrolled recurrence (GRU cell update gated on mean(|x_t|), T = 3) exports as standard If operators. The gate at step t+1 depends only on the model input, so the export has always had a choice between copying the continuation into both arms of every branch (2^3 - 1 = 7 Ifs) and deciding each gate after the previous branch joined (one If per gate, 4 with the last cell nested in an arm). The cache that does not own its graphs made the second shape the one the exporter emits: with the optimizer's specialization no longer pinned in the program, the export specializes the continuation once more and hoists the next gate out of the arms. The two shapes compute the same function; the loss the model returns was checked with onnxruntime against the interpreter for the case's input (0.0632271543) and for an all-ones input (0.0852279197), and the count of Ifs and the top-level op list are asserted so a change of shape is noticed. The reading after the specialization fixed point  shapes the next gate in the second arm with a `Slice` and a `Reshape` and no `Concat` between them -- an all-constant length folds to one `int64s` initializer -- with the count of Ifs unchanged at 4. (The earlier reading of this same case had a `Concat` there; it came from the parts of a constant literal being concatenated, which the exporter no longer does.)"
 kind = "behavior"
 case = "../../../cases/modules/onnx/export_gated_gru_forward.cml"
@@ -707,6 +711,7 @@ timeout_ms = 6000
 
 [[tests]]
 name = "capability_vs_torch"
+tier = "slow"
 desc = "Exemplar ORT_007: the same model is rejected by Camel at export time, while PyTorch exports it and ONNX Runtime fails only when loading it (benchmarks/capability_demo.py)."
 kind = "behavior"
 tool = "python"
@@ -762,36 +767,9 @@ skip_unless = ["${python}", "-c", "import numpy, onnx, onnxruntime, psutil, torc
 expect_exit = 0
 expect_stdout_contains = ["onnx.checker ok", "onnx training-step check: PASS"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-# The cost bound is this case's own CPU time (user + system) and the timeout is its liveness bound,
-# by the rule, quoted in full on resnet_gradient_smooth_vs_torch64 in
-# test/plans/feat/modules/autodiff.plan.toml. The case is Python driving 123 ONNX Runtime runs, so
-# the reading sums ~5.8 threads and the test's own CPU exceeds its wall clock -- the shape
-# test/tools/run-tests.mjs names when it says such a test "states its cost as a `cpu_budget_ms` if
-# its total work is what it wants bounded".
-#
-# Measured with that reading, this plan in full at -Jobs 8 (the 1-minute load on this 32-thread host
-# read 120-129 across the window):
-#
-#   111.99 s of CPU                (the first window, the slow-layer run of the batch point)
-#   121.81 s of CPU / 21.03 s wall  (the second window, 136 tests, this entry red on the margin only)
-#   117.21 s of CPU / 24.97 s wall  (the third window, the same plan, 136 tests, green under this
-#                                    budget; the run waited 210 s for a build slot, another lane)
-#
-# An 8.8% spread in the CPU figure against the wall clock, which is the neighbours'. The budget is
-# 199 s: 1.63x the higher of the two readings it was set from (121.81 s), rounded up, the same
-# headroom as the four autodiff budgets taken by this rule, and 1.63x the busiest reading of the
-# three as well. It still fails a run whose work has grown by two thirds.
-#
-# What failed here was never the work: the run exited 0 with `exported in 2.55 s:
-# 1125 nodes, onnx.checker ok` and all 123 per-output checks `ok` (`onnx training-step check: PASS`,
-# 126 lines of output, nothing on stderr). It was the runner's 4x margin on the timeout -- 300 s / 4
-# = 75 s of work allowed against 121.81 s measured -- which reads a timeout as a cost ceiling.
-# Declaring the cost puts the timeout back to what it is:
-cpu_budget_ms = 199000
-# Fires on a hang, not on a slow run: 5 min is 14x the 21.0 s wall the loaded host gives it, and the
-# case bounds its own work (each camel run it starts is capped at 600 s, benchmarks/train.py:
-# run_camel_full).
-timeout_ms = 300000
+# A hang guard, four times the CPU bound the performance copy of this entry states, so the
+# runner's timeout margin (CPU time under a quarter of the timeout) does not read the host's load.
+timeout_ms = 796000
 
 [[tests]]
 name = "ort_dynamic_batch"
@@ -899,6 +877,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "pass_export_bytes_same"
+tier = "slow"
 desc = "Two doors into one translation, seven times -- `export_minimal`, `export_fold`, `export_dynamic_recursion`, `export_var_compound`, `export_var_local` and `export_float_array` (each with the companion case that saves its function through the operator) and `export_train_step` (whose operator door is the program's own `export_model` request): the same function exported by the pipeline `std::macro std::opt onnx::export_model` and through that door. Both write a model file and the two files must be byte for byte the same -- the entries share one mapping table and one set of refusals, so which door a caller comes through cannot decide what the model is. A second table, or a rule applied on one path only, turns this red first."
 kind = "behavior"
 tool = "python"
@@ -939,25 +918,9 @@ known_fail_reason = "`NOT_IMPLEMENTED: Could not find an implementation for Conv
 known_fail_msg = "Could not find an implementation for ConvTranspose"
 known_fail_note = "Readings on the gate host 2026-11-29, both doors: `export_train_step_bn.cml` stops at `ConvTranspose` on a float64 model (the provider implements it for float only) and `export_train_step_conv.cml` at `MaxUnpool`, which the CPU provider does not implement at all. `internal/reports/deleted-known-fail-marks-audit.md` recorded this red as the host's on 2026-11-26, when the entry was still aborting earlier, at `export_fold.cml`'s operator door (that leg and the pass's lost `target` are fixed)."
 known_fail_ends_when = { prints = "onnx::export_model equiv: PASS" }
-# CPU time, by the same rule and for the same reason as resnetbn_train_step_export above: this
-# case exports twenty-six programs and runs each on ONNX Runtime, so its CPU figure (user + system,
-# summed over its threads) is the work and the wall clock is the host's. Measured this plan in full
-# at -Jobs 8:
-#
-#   40.77 s of CPU                (the slow-layer run of the batch point)
-#   45.60 s of CPU / 25.69 s wall  (136 tests, this entry red on the margin only)
-#   46.09 s of CPU / 30.92 s wall  (the same plan, 136 tests, green under this
-#                                   budget)
-#
-# A 13% spread in the CPU figure. The budget is 75 s: 1.63x the higher of the two readings it was set
-# from (45.60 s), rounded up, and 1.63x the busiest reading of the three as well (46.09 s). The work
-# itself was green in the same run: exit 0, 52 `onnx.checker full_check ok` lines and 360 trial
-# outputs each `array_equal True` with no `array_equal False` (439 lines), `onnx::export_model equiv: PASS`.
-# What failed was the 4x margin on the timeout, 120 s / 4 = 30 s of work allowed against 45.60 s
-# measured.
-cpu_budget_ms = 75000
-# Fires on a hang, not on a slow run: 2 min is 4.7x the 25.7 s wall the loaded host gives it.
-timeout_ms = 120000
+# A hang guard, four times the CPU bound the performance copy of this entry states, so the
+# runner's timeout margin (CPU time under a quarter of the timeout) does not read the host's load.
+timeout_ms = 300000
 
 # Retired: the entry ran the case's own `export_model` call and asserted the
 # `ExportUnsupported` error it produced. The case is now the program the pass translates -- its
@@ -1790,6 +1753,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "ort_core_slice_grad"
+tier = "slow"
 desc = "The gradient the reverse of the core's slice writes, run on ONNX Runtime: the model of ort_core_slice_grad.cml is run for three (w, x) pairs and both of its outputs (the loss and `d loss / d x`) are compared with the analytic values -- `w` at the two positions the slice took, zero elsewhere -- within 1e-6, so the comparison does not go through Camel's own backward pass."
 kind = "behavior"
 tool = "python"
@@ -2019,6 +1983,7 @@ tier = "slow"
 
 [[tests]]
 name = "ort_loop_values_dynamic"
+tier = "slow"
 known_fail = true
 known_fail_owner = "the shape a loop's dynamic trip count carries through the ONNX export (`modules/onnx`)"
 known_fail_msg = "kind: ExportUnsupported, message: in 'arm4.1.pb': the dtype or shape of a value changes from one call of a recursion to the next"

@@ -258,10 +258,10 @@ function main() {
     // One `loadPlans` per distinct selection: the file walk can produce thousands of rows that
     // answer the same question, and the loader is the expensive half.
     const selections = new Map()
-    function casesOf(targets, layered) {
-        const key = `${targets.join('\n')}\u0000${layered.join('\n')}`
+    function casesOf(targets) {
+        const key = targets.join(String.fromCharCode(10))
         if (!selections.has(key)) {
-            const loaded = loadPlans(targets, options.tier, new Set(layered))
+            const loaded = loadPlans(targets, options.tier)
             const perPlan = loaded.plans.map((plan) => ({
                 plan: rel(plan.__planPath),
                 cases: plan.tests.length
@@ -319,31 +319,28 @@ function main() {
         const pattern = /self rule ->/.test(reason) ? file : rulePath || dirPrefix
         if (!pattern) die(`${file} is selected (${reason}) but its reason names no rule path`)
         const targets = resolvedSelection(selection).map((target) => path.resolve(target)).sort()
-        const layered = [...new Set(selection.layered.map((name) => path.resolve(PLANS_ROOT, ...name.split('/'))))].sort()
         const dir = directoryOf(file)
-        const key = `${dir}\u0000${pattern}\u0000${targets.join(',')}\u0000${layered.join(',')}`
+        const key = `${dir}\u0000${pattern}\u0000${targets.join(',')}`
         if (!resolvedRows.has(key)) {
             resolvedRows.set(key, {
                 kind: fileSet.has(pattern) ? 'file' : 'dir',
                 pattern,
                 scope: dir,
                 files: 0,
-                targets,
-                layered
+                targets
             })
         }
         resolvedRows.get(key).files += 1
     }
 
     for (const row of resolvedRows.values()) {
-        const counted = casesOf(row.targets, row.layered)
+        const counted = casesOf(row.targets)
         rows.push({
             kind: row.kind,
             pattern: row.pattern,
             scope: row.scope,
             files: row.files,
             plans: row.targets.map((target) => rel(target)),
-            layered: row.layered.map((target) => rel(target)),
             cases: counted.cases
         })
     }
@@ -584,7 +581,7 @@ function explain(options, rows, casesOf, layerCases, fileSet) {
     }
     for (const row of matches) {
         const targets = row.plans.map((plan) => path.resolve(ROOT, plan))
-        const counted = casesOf(targets, row.layered)
+        const counted = casesOf(targets)
         console.log(
             `[coverage-table] ${asked}: ${row.kind} rule ${row.pattern}${row.scope ? ` (scope ${row.scope}/)` : ''} -> ${counted.cases} case(s)`
         )
@@ -600,9 +597,8 @@ function explain(options, rows, casesOf, layerCases, fileSet) {
         }
         const ordered = [...byTarget.entries()].sort((lhs, rhs) => rhs[1] - lhs[1] || lhs[0].localeCompare(rhs[0]))
         for (const [target, cases] of ordered) {
-            const isLayered = row.layered.includes(target)
             const isFile = fileSet.has(target)
-            const note = isFile ? (isLayered ? 'named, follows --tier' : 'named, runs in full') : '--tier applies'
+            const note = isFile ? 'named plan file, --tier applies' : '--tier applies'
             console.log(`[coverage-table]   ${String(cases).padStart(5)}  ${target}  (${note})`)
         }
         const perPlan = [...counted.perPlan].sort((lhs, rhs) => rhs.cases - lhs.cases || lhs.plan.localeCompare(rhs.plan))
