@@ -680,3 +680,7 @@ PowerShell 的 Set-Location 只改 `$PWD`（PowerShell 自己的位置），不�
 `.gitattributes` 是 `* text=auto eol=lf`，而本机 `core.autocrlf=true`：**整份重写会把行尾换掉**，`git diff --numstat` 立刻变成 `2870/3187`（几乎全文件），并且混进孤立 `\r` 之后，再按 `\n` 切分**会把两行并成一行**——我今天就这么把 `internal/backlog.md` 弄坏过一次（丢 331 行、其中含当晚未提交的六段读数），**恢复方式**：`git checkout HEAD -- <path>`，再把未提交的内容按原文重贴一遍（读数都在会话与交回里，重贴成本 < 追查成本）。
 
 规则：① 改整份文件只用 `edit` 工具（它按字面替换、不动行尾）；② 确实要整份重写时，读进来先 `-replace "`r`n","`n"`，写回用 `UTF8Encoding($false)` + `"\n"`，写完立刻核 `git diff --numstat`（**只应是你真改的行数**）与 `CR` 计数（应为 0）；③ 见到 `--numstat` 的行数接近文件总行数，**先停下查行尾，别继续改内容**。
+## 换底"干净但错"（2026-11-30，`lane-block-hash` 在 `mrf-width-reduction` 上实测）
+
+rebase 可以**没有冲突、没有未合并路径，产物树却是错的**：`lane/mrf-width-reduction` 换底后把整合侧在 fork 之后新增的 89 个 `internal/work/**` 文件静默丢了（`diff --stat origin/integration..HEAD` 从 24 文件变 115 文件，区间里没有任何一笔触及那些路径）。抓到它的是"`diff --stat` 只含自己文件"那条检查。
+⇒ **换底后必做两条**：① `git diff --stat origin/integration..HEAD` 只含这条枝自己的文件；② 区间里不出现别人的路径。出现了就 `git reset --hard` 回换底前原尖（先给原尖打 `tmp/<名>-pre-rebase` 标签）重做，**不在错树上继续**，也不"顺手补回来"。
