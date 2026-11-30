@@ -1352,8 +1352,31 @@ void Builder::exportDeclarations(const GCT::node_ptr_t &gct, bool decorated) {
         const Reference ref(gct->exportName(i));
         const std::string name = ref.toString();
         if (unit_->passDeclarations.contains(name)) {
-            // A pass (design principles 9.3): its declaration is read by the pipeline, which
-            // resolves the kernel by module and name. It is not an entity the module exports.
+            // A pass is a function transform (design principles 9.1), so a pass a program may call
+            // is a value of the module: `f->std::opt` names it and a call applies it through the
+            // kernel the command line's word reaches. It becomes a name the module answers for when
+            // the module answers under it and nowhere else -- this is that reading, and it is why
+            // the question is asked here: the name's whole set of declarations is known now (the
+            // graphs and the templates of the module), and a declaration read on its own cannot see
+            // the function another declaration of the same name has.
+            //
+            // Two conditions, both of the tables rather than of a list here. The operator's kernel:
+            // a pass whose operator no call can enter has nothing to declare (`std::jit` and the
+            // rest of the pipeline's words are declarations of this file too, and a kernel nothing
+            // implements is refused as unloaded). And the name: `onnx::export_model` is a function
+            // that writes a model beside a pass that writes the program's, so the name belongs to
+            // the function's call form and its parameter defaults; declaring the pass as the name's
+            // operator would publish the pass's own parameters over them.
+            const std::string passUri = unit_->module->name() + ":" + name;
+            const bool callable =
+                context_ != nullptr && context_->execMgr().findWithoutImport(passUri).has_value();
+            const bool nameIsThePass =
+                !graphsAt(name).has_value() && !templateScope_->get(name).has_value();
+            if (callable && nameIsThePass && !module_->getNativeEntity(ref).has_value()) {
+                declareNativeOperator(gct);
+            }
+            // The entity, when the declaration made one, was exported where the declaration was
+            // read; this list has nothing further to say under the name.
             continue;
         }
         if (unit_->operatorOnlyNames.contains(name) && !graphsAt(name).has_value() &&
