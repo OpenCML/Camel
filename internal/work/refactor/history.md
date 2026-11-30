@@ -140,3 +140,12 @@ R6a 已合入（06b816a026）。R6b–R6f 按重构施工表排在截稿后。
 ## 2026-12-01T02:29:33+08:00 一条清理口径的实例：`.lane` 记录只删自己创建的那份
 
 车道上 `.git/camel-read/1ea2c25c….lane`（1487 B）被误认为它的记录，它核过内容后拒绝删：`total=4857`、`base=a160d8b6`、红里带 `/camel-work/w5/` ⇒ **是 w5 那条 run 的记录**。⇒ "清理只删自己这一次创建、并有创建记录的东西"这条，靠的是**读内容核对**，不是靠时间排序猜。
+## 2026-12-01T04:00:00+08:00 更正：`isOperRecord` 与 `shapeOf(ref)` **早已落地**（02:40 那条"做不了"作废）
+
+**实测（尖端 `7ee2fcbae3`）**：
+- `src/kernel/graph/graph_view.h:543` `bool isOperRecord(NodeRef ref) const { return kindOf(ref) == NodeKind::Oper && operatorOf(ref) != camel::core::kNoOper; }` —— 非虚内联，**逐字等于**问题页给的定义；
+- `src/kernel/graph/graph_view.h:553` `virtual camel::ops::OperShape shapeOf(NodeRef ref) const = 0;` —— 两个适配器都实现：`draft_view.cpp:678`（→`draftOperationShape`）、`gc_graph_view.cpp:592`（→`shapeOfOperation`，注释写明 FILL/ACCS 答 Construction/Access）；
+- **已有调用点**：`isOperRecord` 5 处（`std/exec/exec_plan.cpp:695/750/1186`、`std/prl/handoff.cpp:463`、`std/prl/taskflow.cpp:584`）；`shapeOf` 1 处（`src/kernel/facts/facts.cpp:1527` 的 `switch (view.shapeOf(ref))`）；
+- 来路：`2178656db1`（11-24）、`1175eee96d`（11-25），两笔都是尖的祖先。
+**结论**：这一格**没有活**——不是"闸关着做不了"，是**代码 11-24/11-25 就落了**。02:40 那条"冻结前做不了（分支闸关着）"作废。
+**一条纠正**：若把"两个纯新增头文件"读成"**新建两个头文件**"，就会与 `graph_view.h:543/553` 形成**第二份定义**（本项目明令禁止的第二事实源）⇒ 那是错读，不采纳。
