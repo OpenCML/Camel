@@ -53,3 +53,13 @@
 
 这是元层：工具的配置与行为。本页不改 `scripts/generated-files.json`，不改 `scripts/merge-batch.mjs`，
 也不推；要不要把这一行登记进去由决策者点头。本页只把上面四段事实放齐。
+
+## 六、后记
+
+本页写完之后，决策者已在 `fsh-dev` 上把这一项登记进 `scripts/generated-files.json`（`D-1130-152` 第 ② 条，
+`regenerate` / `check` 与 §三 相同），并在自测 `merge-batch`，随后随一辆车带上（`origin/fsh-dev` 已从
+`a3a41263b4` 前进到 `87ef18a96e`）。**本页保留原样**：它记录的是缺口与它的机制，与"谁在什么时候补上"是两件事；
+后来读这页的人应当能看出，这条登记是**因为三次 skip 才被补的**，不是一开始就在表里。
+
+另：`scripts/generated-files.json` 里还有一项**故意不登记**的 `test/plans/feat/parse/golden/ast_hashes.txt`
+（理由不同：它的记录要跑已编译的编译器）。它与本缺口不是一类，本页不把它当成"漏登记"。
