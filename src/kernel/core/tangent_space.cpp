@@ -139,4 +139,18 @@ std::string TangentSpaceAnswer::describe() const {
 
 TangentSpaceAnswer tangentSpaceOf(const type::Type *type) { return answerOf(type); }
 
+bool hasPartialTangent(const type::Type *type) {
+    if (type == nullptr || !isAggregate(type) || answerOf(type).hasSpace()) {
+        return false;
+    }
+    const size_t count = aggregateSize(const_cast<Type *>(type));
+    for (size_t i = 0; i < count; ++i) {
+        const Type *member = aggregateElement(const_cast<Type *>(type), i);
+        if (answerOf(member).hasSpace() || hasPartialTangent(member)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 } // namespace camel::core

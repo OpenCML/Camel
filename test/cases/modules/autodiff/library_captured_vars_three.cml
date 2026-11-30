@@ -1,0 +1,38 @@
+/**
+ * Three module-level `var`s written by one call, under the library as under the engine: the call hands on
+ * three versions after its value, and the lift and the cut keep all three and the mask that names them. Both
+ * legs start from zero counters; the value, the gradient and the three counts are compared.
+ */
+import { with_grad as engine_with_grad } from autodiff
+import { with_grad } from vjp
+
+var a: int = 0
+var b: int = 0
+var c: int = 0
+
+with <m: float>
+func bump3(x: float) => float sync {
+    a = a + 1
+    b = b + 2
+    c = c + 3
+    return m * x
+}
+
+with <m: float>
+func loss3(x: float) => float sync {
+    let r = bump3<m>(x)
+    return r * r + float(a + b + c)
+}
+
+func main() sync {
+    let e = engine_with_grad(loss3)<3.0>(2.0)
+    let ea = a
+    let eb = b
+    let ec = c
+    a = 0
+    b = 0
+    c = 0
+    let l = with_grad(loss3)<3.0>(2.0)
+    println(`engine value={} grad={} writes={} {} {}`->format<e.0, e.1, ea, eb, ec>)
+    println(`library value={} grad={} writes={} {} {}`->format<l.0, l.1, a, b, c>)
+}

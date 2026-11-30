@@ -1,0 +1,32 @@
+/**
+ * A flat position of a tensor read inside a callee, differentiated through the library and through the
+ * engine on one program.
+ *
+ * The callee `flat` reads `xs[i]`, and its linear half carries the position `i` and the extents of `xs`.
+ * The caller passes literal positions (3 and 0), and a literal is a constant of the lifted graph that
+ * only the backward half reads: nothing in the forward half computes it, so the cut had no value to
+ * carry and refused the whole function ("split has no rule for this function"). The cut writes such a
+ * constant where the closure is built now.
+ *
+ * Done by hand: through_call(xs) = 2 * xs[3] + xs[0], so the gradient is 1 at flat position 0, 2 at
+ * flat position 3 and 0 elsewhere.
+ */
+import { grad as engine_grad } from autodiff
+import { grad as library_grad } from vjp
+import { reshape } from tensor
+
+func flat(xs: float[...], i: int) => float {
+    return xs[i]
+}
+
+with <xs: float[...]>
+func through_call() => float {
+    return flat(xs, 3) * 2.0 + flat(xs, 0)
+}
+
+func main() sync {
+    let x = reshape<[2, 2]>([1.0, 2.0, 3.0, 4.0])
+    let engine = engine_grad(through_call)<x>()
+    let library = library_grad(through_call)<x>()
+    'flat_read_through_call engine={} library={}'->format<engine, library>->println
+}

@@ -339,6 +339,34 @@ std::optional<slot_t> discreteZeroSlot(const type::Type *type) {
     }
 }
 
+std::string discreteZeroOperatorOf(const type::Type *type) {
+    if (type == nullptr || type->code() != type::TypeCode::Array ||
+        !DerivativeRegistry::instance().isDiscrete(type)) {
+        return {};
+    }
+    const TangentSpace *space = DerivativeRegistry::instance().findTangentSpace(type);
+    return space != nullptr ? space->zerosLikeUri : std::string();
+}
+
+bool isDiscreteScalarAggregate(const type::Type *type) {
+    if (type == nullptr || !isAggregate(type)) {
+        return false;
+    }
+    const size_t count = aggregateSize(const_cast<Type *>(type));
+    for (size_t i = 0; i < count; ++i) {
+        const Type *member = aggregateElement(const_cast<Type *>(type), i);
+        if (!discreteZeroSlot(member).has_value() && !isDiscreteScalarAggregate(member)) {
+            return false;
+        }
+    }
+    return count != 0;
+}
+
+bool isTypedZeroSlot(const type::Type *type) {
+    return discreteZeroSlot(type).has_value() || !discreteZeroOperatorOf(type).empty() ||
+           isDiscreteScalarAggregate(type);
+}
+
 Type *gradientTypeOf(Type *parameter) {
     return cachedTangent(parameter, Audience::User);
 }

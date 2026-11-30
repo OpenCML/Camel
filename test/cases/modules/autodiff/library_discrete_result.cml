@@ -1,0 +1,30 @@
+/**
+ * A function whose result is discrete -- a boolean, an integer -- under the library against the engine. Its
+ * derivative is zero wherever it is defined (design principles 9.9), so the gradient is the zero of the
+ * weight's type and there is no seed to place: the cotangent the transposed function takes has the
+ * result's own type, and the gradient read at the seed 1.0 was a call of a function that takes a `bool`
+ * with a `float` ("cannot be called with argument types: <> (float)"). The seed is the zero of the
+ * result's type for a discrete result and 1 for any other.
+ */
+import { grad as engine_grad, with_grad as engine_with_grad } from autodiff
+import { grad, with_grad } from vjp
+
+with <w: float>
+func side(a: float) => bool {
+    return w > a
+}
+
+with <w: float>
+func steps(a: float) => int {
+    return int(w * a)
+}
+
+func main() sync {
+    let eb = engine_grad(side)<2.0>(1.0)
+    let lb = grad(side)<2.0>(1.0)
+    let ei = engine_grad(steps)<2.0>(3.0)
+    let li = grad(steps)<2.0>(3.0)
+    let wb = with_grad(side)<2.0>(1.0)
+    println(`discrete_result bool engine={} library={} int engine={} library={} with_grad={}`->format<eb, lb, ei, li, wb>)
+    println(`discrete_result all_same={}`->format<eb == lb && ei == li>)
+}

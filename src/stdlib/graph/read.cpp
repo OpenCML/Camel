@@ -819,15 +819,6 @@ const camel::core::tag::Decl *tagOf(const attr::Attr &fact) {
     return id.has_value() ? camel::core::tag::get(*id) : nullptr;
 }
 
-/// Whether the fact is the one a program writes as `name`: the tag's name alone (`jvp`) or its
-/// qualified name (`autodiff::jvp`).
-bool namesTag(const attr::Attr &fact, const camel::core::tag::Decl *decl, std::string_view name) {
-    if (name == attr::keyName(fact.key)) {
-        return true;
-    }
-    return decl != nullptr && name == decl->ident;
-}
-
 /// The graphs a fact's value names, in the order the tag's arguments were written. A value that is
 /// not a graph reference names none.
 std::vector<GraphId> graphsOf(attr::AttrValueId id) {
@@ -910,17 +901,7 @@ slot_t ruleOfKernel(ArgsView &, ArgsView &norm, Context &) {
     const auto *handle   = norm.get<Handle *>(0);
     const auto *name     = norm.get<String *>(1);
     const GCGraph &graph = graphOf(handle, "graph.rule_of");
-    std::optional<GraphId> found;
-    for (const attr::Attr &fact : ruleFactsOf(graph)) {
-        if (!namesTag(fact, tagOf(fact), name->view())) {
-            continue;
-        }
-        const std::vector<GraphId> graphs = graphsOf(fact.value);
-        if (found.has_value() || graphs.empty()) {
-            return NullSlot;
-        }
-        found = graphs.front();
-    }
+    const std::optional<GraphId> found = graph.declaredRule(name->view());
     if (!found.has_value() || handle->program() == nullptr ||
         handle->program()->graph(*found) == nullptr) {
         return NullSlot;

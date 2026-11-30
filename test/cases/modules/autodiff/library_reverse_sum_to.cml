@@ -13,38 +13,44 @@
  * tangent (a sum of tangents is the tangent of the sum); the reverse rule is `broadcast_like(ct, t)`,
  * which needs `t`'s value.
  *
- * **The forward half is walked and the reverse is not, and the second sentence is measured.** This
- * program's `vjp` is refused with
+ * Both halves are walked. The forward rule writes the reduction of the tangent as `sum_to_stated`,
+ * which states the extents of `t` beside the target, and the reverse law spreads the cotangent over
+ * those extents and reads nothing of `t`, which a transposed half is not handed
+ * (`sum_to_stated_t`). The loss squares the reduced lanes, so the cotangent each lane hands back is
+ * its own sum doubled and the two lanes differ; the engine's gradient, the library's and a central
+ * difference along a direction that weighs every position differently are compared.
  *
- *     TRANSPOSE function=split_of_jvp_of_total_plain_backward skip=law-reads-a-value
- *     uri=tensor:sum_to position=0 operand-types=float[2, 2],int[] reason=the rule's right side
- *     reads a value the caller does not carry
- *
- * -- the same wall `library_reverse_elementwise.cml` records for the mask laws. A transposed map is
- * handed the cotangent and nothing else, and `sum_to_t` answers `broadcast_like(ct, t)` from `t`.
- * So the engine's number is printed, the library's leg is marked `filed-not-walked`, and the work
- * that would unblock the reverse is the same question every law that reads a value raises -- not a
- * missing line in this one.
- *
- * The input `[[1.0, 2.0], [3.0, 4.0]]` reduced to `[2]` is `[3.0, 7.0]`, so the loss is `10.0` and
- * every one of the four positions feeds it exactly once: the gradient is `[[1, 1], [1, 1]]`, which
- * is the second line. That separates the two wrong laws a reader might write: a `ct` passed through
- * unchanged answers `[1, 1]` where a rank 2 array is wanted, and a `sum_to` of the cotangent answers
- * a rank 1 array.
+ * The input `[[1.0, 2.0], [3.0, 4.0]]` reduced to `[2]` is `[4.0, 6.0]` (the leading axis is added up),
+ * so the loss is `16 + 36` and the gradient is `[[8, 12], [8, 12]]`: each lane's doubled sum at both
+ * rows. That separates the wrong laws a reader might write: a `ct` passed through unchanged answers
+ * a rank 1 array where a rank 2 one is wanted, and a spread along the other axis answers
+ * `[[8, 8], [12, 12]]`.
  */
-import { grad } from autodiff
+import { grad as engine_grad } from autodiff
 import { abs, sum, sum_to } from tensor
+import { grad } from vjp
 
 with <x: float[2, 2]>
 func total() => float {
-    return sum(sum_to(x, [2] as int[]))
+    let r = sum_to(x, [2] as int[])
+    return sum(r * r)
+}
+func total_plain(x: float[2, 2]) => float {
+    let r = sum_to(x, [2] as int[])
+    return sum(r * r)
 }
 
 func main() sync {
     let input = [[1.0, 2.0], [3.0, 4.0]] as float[2, 2]
-    let engine = grad(total)<input>()
-    `sum_to engine={} library=filed-not-walked`->format<engine>->println
-    let ones = [[1.0, 1.0], [1.0, 1.0]] as float[2, 2]
-    let is_ones = sum(abs(engine - ones)) == 0.0
-    `sum_to engine_is_ones={}`->format<is_ones>->println
+    let engine = engine_grad(total)<input>()
+    let library = grad(total)<input>()
+    let dir = [[1.0, -2.0], [0.5, 3.0]] as float[2, 2]
+    let h = 0.000001
+    let fd = (total_plain(input + dir * h) - total_plain(input - dir * h)) / (2.0 * h)
+    let along = sum(library * dir)
+    `sum_to engine={} library={}`->format<engine, library>->println
+    let expected = [[8.0, 12.0], [8.0, 12.0]] as float[2, 2]
+    let is_expected = sum(abs(engine - expected)) == 0.0 && sum(abs(library - expected)) == 0.0
+    let d = along - fd
+    `sum_to engine_is_expected={} fd_agrees={}`->format<is_expected, d * d < 0.0000000001>->println
 }

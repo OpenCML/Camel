@@ -1,0 +1,28 @@
+/**
+ * A call of a function whose `#vjp` rule is not the derivative of its body (`3 * dy` against
+ * `2 * x * dy` for `x * x`), engine and library: both answer 3.0 * 2.0 = 6.0 for `square(x) * 2`,
+ * and differentiating the body would answer 8.0.
+ */
+
+import { grad as engine_grad } from autodiff
+import { grad } from vjp
+import { vjp } from prelude
+
+func square_rule(x: float, dy: float) => float {
+    return 3.0 * dy
+}
+
+#vjp(square_rule)
+func square(x: float) => float {
+    return x * x
+}
+
+with <x: float>
+func through() => float {
+    return square(x) * 2.0
+}
+
+func main() sync {
+    println(engine_grad(through)<2.0>())
+    println(grad(through)<2.0>())
+}

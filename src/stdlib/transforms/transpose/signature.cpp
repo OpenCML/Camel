@@ -187,7 +187,7 @@ FunctionType *transposeSignature(
         // The place whose zero is a constant of its own type: a discrete parameter. Its member is
         // typed and its zero is written by the walk (`discreteZeroSlot`,
         // `camel/core/derivative.h`), so the two readings of the answer stay one.
-        const bool typedZeroSlot = camel::core::discreteZeroSlot(parameter).has_value();
+        const bool typedZeroSlot = camel::core::isTypedZeroSlot(parameter);
         const bool participatesHere =
             participates.empty() ? places.answers(i) : participates[i];
         if (!participatesHere) {

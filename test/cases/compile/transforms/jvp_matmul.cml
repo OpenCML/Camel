@@ -7,14 +7,9 @@
 //   A · dx = (2, 4) with dx = (0, 1)               -> tangent 2
 //
 // Both readings move the second operand, whose rule term is `a · db`; the first operand here is the
-// constant `A`, so its term is zero. The reading that would separate `da · b` cannot be taken
-// through `jvp` yet, and the wall is no longer the constant's tangent: the lift writes the zero of
-// an array type now, so `A`'s `float[2, 2]` zero is a node and the walk goes on past `matmul`. What
-// stops it is the index that reads one element of the product -- `matmul(A, x)[0]`, where the value
-// is a `float[...]` and `jvp_idx_arr` is written for a rank-one `T[]`, so `jvp` refuses
-// `:op/idx_arr` by naming the two port lists. The rule is written with both terms anyway, so that
-// the day the lift carries an array operand's tangent the rule is right; this case locks the half
-// that can be read today.
+// constant `A`, so its term is zero. The read of one element of the product, `matmul(A, x)[0]`, is
+// `jvp_idx_arr` over a value of open rank (the product is a `float[...]`), whose tangent is the read of
+// the product's tangent at the same position.
 import rulesets.jvp
 import { matmul } from tensor
 import { jvp } from transforms

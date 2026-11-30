@@ -291,6 +291,12 @@ slot_t firstWithAsParamKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
             draft.setReturnNode(cloned.returnNode, cloned.returnKind);
         }
         draft.setFlags(source->flags());
+        // The copy is the same function with one port reclassified, so it declares what the source
+        // declares: a rule written for the function (`#vjp(rule)`) is still its rule.
+        draft.setDeclarationFacts(source->declarationFacts());
+        for (const rt::GraphId rule : source->ruleGraphs()) {
+            draft.addRuleGraphRef(rule);
+        }
     }
     group.encode();
     const auto *reinterpretedGraph        = group.encoded(made);
