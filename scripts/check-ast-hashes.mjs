@@ -129,7 +129,8 @@
  * `bad revision`.
  *
  * `--changed` is the same narrowing with the base the tree's other change readers already read:
- * `$CAMEL_TEST_BASE` when the merge site sets it, `origin/develop` otherwise -- the option
+ * `scripts/lib/changed-base.mjs` names (`$CAMEL_TEST_BASE`, else the merge base with
+ * `origin/integration`, else `origin/develop`; none resolving reads the whole record) -- the option
  * `scripts/milestone-for-changes.mjs` and `scripts/selection-cases.mjs` read. It exists because this
  * check had no home in the fast layer: the whole-corpus run costs over the layer's two seconds, so it
  * lives a layer down, so a `-Tier fast` run saw nothing while the record was stale (eleven rows,
@@ -161,8 +162,8 @@
  * --- usage -----------------------------------------------------------------
  *   node scripts/check-ast-hashes.mjs                        # this tree's out/latest, whole corpus
  *   node scripts/check-ast-hashes.mjs --base origin/develop  # the .cml files this tree changed
- *   node scripts/check-ast-hashes.mjs --changed              # the same, against $CAMEL_TEST_BASE
- *                                                            #   or origin/develop (the fast layer's case)
+ *   node scripts/check-ast-hashes.mjs --changed              # the same, against the base test.js --changed
+ *                                                            #   reads; none resolving reads the whole record
  *   node scripts/check-ast-hashes.mjs --base origin/develop --update
  *   node scripts/check-ast-hashes.mjs --update --only '<glob>'   # one row, through check.py
  *   node scripts/check-ast-hashes.mjs --camel out/latest/bin/camel
@@ -185,6 +186,7 @@ import path from 'node:path'
 import { spawn, spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { takeCamel } from '../test/tools/camel-arg.mjs'
+import { resolveChangedBase, describeChangedBase } from './lib/changed-base.mjs'
 
 const NAME = 'check-ast-hashes'
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -269,7 +271,7 @@ let jobs = Math.max(
 )
 /** The ref this run narrows to, or null for the whole corpus. */
 let base = null
-/** `--changed`: narrow to the diff against `$CAMEL_TEST_BASE`, or `origin/develop` when it is unset. */
+/** `--changed`: narrow to the diff against the base `scripts/lib/changed-base.mjs` names, or read the whole record when it names none. */
 let changedScope = false
 let update = false
 const only = []
@@ -304,7 +306,19 @@ for (let i = 0; i < taken.rest.length; i++) {
 if (changedScope && base !== null) {
     usage('--changed and --base name the same narrowing; give one of them')
 }
-if (changedScope) base = process.env.CAMEL_TEST_BASE || 'origin/develop'
+if (changedScope) {
+    // The base is the one `scripts/test.js --changed` reads (`scripts/lib/changed-base.mjs`). When
+    // none of its candidates resolves here (a CI checkout holds neither `origin/integration` nor
+    // `origin/develop`), the run reads the whole record: that reads more than the narrow scope and
+    // cannot miss a stale line, whereas a refusal would report nothing at all.
+    const found = resolveChangedBase()
+    if (found.hash === null) {
+        console.log(`[${NAME}] --changed: base unresolvable (${found.how}), read the whole record`)
+    } else {
+        console.log(`[${NAME}] ${describeChangedBase(found)}`)
+        base = found.ref
+    }
+}
 // `--only` names what to re-record, so it has no meaning without `--update`: reading it as "compare
 // these rows" would answer a narrower question than the flag reads, and a comparison against a
 // subset of the record is exactly the reading a lane would quote as "the tree is green".
