@@ -678,7 +678,7 @@ const casesOnly = spawnSync(
 check(
     'a batch that changes only cases is read through the selector\'s plans, relative to the seat, asked against its starting tip',
     (casesOnly.status ?? -1) === 0 &&
-        fs.existsSync(readLog) && fs.readFileSync(readLog, 'utf8').trim() === 'test/plans/smoke,test/plans/feat/compile|fvm' &&
+        fs.existsSync(readLog) && fs.readFileSync(readLog, 'utf8').trim() === 'test/plans/smoke,test/plans/feat/compile,test/plans/feat/parse/frontend.plan.toml|fvm' &&
         fs.existsSync(selectLog) && fs.readFileSync(selectLog, 'utf8').trim() === `--changed --list base=${casesBase}`,
     `${casesOnly.stdout ?? ''}${casesOnly.stderr ?? ''}${fs.existsSync(selectLog) ? fs.readFileSync(selectLog, 'utf8') : ''}`,
 );
@@ -977,7 +977,9 @@ check(
     const plans = ask('--changed', '--list');
     const backends = ask('--changed', '--list-backends');
     const lines = (text) => text.split(/\r?\n/).map((one) => one.trim()).filter(Boolean);
-    const wantPlans = lines(plans.stdout).filter((one) => !one.startsWith('[') && !one.startsWith('(no plan')).map((one) => path.relative(repo, one).replace(/\\/g, '/'));
+    // The selector's plans, and the AST record's plan when a .cml the record covers changed: the merge seat's own function.
+    const { selectedPlans } = await import('../../scripts/lib/merge-selection.mjs');
+    const wantPlans = selectedPlans(repo, git(repo, ['rev-parse', 'HEAD~1']));
     const wantBackends = lines(backends.stdout).filter((one) => !one.startsWith('['));
     const gotLines = lines(asMerge.stdout);
     const gotBackends = gotLines.filter((one) => one.startsWith('backends: ')).map((one) => one.slice('backends: '.length));
@@ -1074,6 +1076,54 @@ check(
     'a merge that differs from the lane\'s tree in a script is built and read as usual',
     toolRun.status === 0 && toolRun.builds === 1 && toolRun.read && toolRun.out.includes('the difference reaches the cases or the tools (scripts/arrived-tool.mjs)'),
     toolRun.out,
+);
+
+// The AST record covers every `.cml` outside internal/, so a lane that only adds one under benchmarks/
+// changes what the cases read; a text file there, or a `.cml` under internal/, changes nothing a reading reads.
+{
+    const scope = await import('../../scripts/lib/reading-scope.mjs');
+    check(
+        'a .cml outside internal/ is in the AST record\'s scope wherever it lives; a .txt, internal/ and a skipped directory are not',
+        scope.inAstScope('benchmarks/rq3/x.cml') && scope.inAstScope('src/stdlib/std.cml') && !scope.inAstScope('benchmarks/x.txt') &&
+            !scope.inAstScope('internal/x.cml') && !scope.inAstScope('out/x.cml') && !scope.inAstScope('benchmarks/out_lr1/x.cml'),
+        '',
+    );
+    check(
+        'adding benchmarks/x.cml reaches the cases and is not a cheap arrival; benchmarks/x.txt and internal/x.cml reach nothing',
+        scope.reachesCases(['benchmarks/x.cml']) && scope.arrivalClass(['benchmarks/x.cml']) === 'read' &&
+            !scope.reachesCases(['benchmarks/x.txt']) && !scope.reachesCases(['internal/x.cml']) && scope.arrivalClass(['internal/x.cml']) === 'cheap',
+        `${scope.arrivalClass(['benchmarks/x.cml'])} ${scope.arrivalClass(['benchmarks/x.txt'])} ${scope.arrivalClass(['internal/x.cml'])}`,
+    );
+}
+function fileLane(name, rel) {
+    git(readMaker, ['fetch', '--quiet', 'origin', 'integration']);
+    git(readMaker, ['checkout', '--quiet', '-B', name, 'origin/integration']);
+    write(readMaker, rel, 'let x = 1\n');
+    commit(readMaker, `add ${rel}`);
+    git(readMaker, ['push', '--quiet', '--force', 'origin', name]);
+    git(readSeat, ['fetch', '--quiet', 'origin', `+${name}:${name}`]);
+    return git(readSeat, ['rev-parse', name]);
+}
+const astLane = fileLane('lane/ast-cml', 'benchmarks/rq3/x.cml');
+const astRun = runSame('lane/ast-cml', astLane);
+check(
+    'a lane that only adds benchmarks/x.cml is read, through the plan that holds the AST record check',
+    astRun.status === 0 && astRun.read && !astRun.out.includes('not needed') && fs.readFileSync(readLog, 'utf8').includes('test/plans/feat/parse/frontend.plan.toml'),
+    `${astRun.out}${fs.existsSync(readLog) ? fs.readFileSync(readLog, 'utf8') : ''}`,
+);
+const txtLane = fileLane('lane/ast-txt', 'benchmarks/rq3/x.txt');
+const txtRun = runSame('lane/ast-txt', txtLane);
+check(
+    'a lane that only adds benchmarks/x.txt is judged as before: no reading',
+    txtRun.status === 0 && !txtRun.read && txtRun.out.includes('not needed'),
+    txtRun.out,
+);
+const intLane = fileLane('lane/ast-internal', 'internal/notes/x.cml');
+const intRun = runSame('lane/ast-internal', intLane);
+check(
+    'a lane that only adds internal/x.cml is judged as before: no reading',
+    intRun.status === 0 && !intRun.read && intRun.out.includes('not needed'),
+    intRun.out,
 );
 
 // A red in the lane's own reading that the newest promotion does not list stops the merge as a read of its own would.
