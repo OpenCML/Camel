@@ -2401,6 +2401,18 @@ That script now runs each case in a directory of its own under `CAMEL_TEST_TMPDI
 case: what a case writes lands where the test's other output goes and goes with it. Any other harness
 that runs case programs owes the same.
 
+**A case cannot always choose its own directory, and those are the ones the rule above covers.** The
+`onnx::export_model` translation pass refuses a path that is a value rather than a constant of the
+program (`translation pass 'onnx::export_model' refused the graph: the output path ... is a value
+computed by ':str/format', not a constant of the graph`), so `export_model<out: '{}/m.onnx'->format<dir>>`
+is not a form `ort_*.cml` can take: the model's name is a literal and only the process's current
+directory chooses where it lands. Those cases are safe because every harness starts them in a
+directory of its own -- the python drivers in a `TemporaryDirectory()` (`cwd=` on the child), the sweep
+in its per-case directory -- and not because of anything in the case. A case with a *runtime* path
+(`save<out: '{}/m.onnx'->format<dir>>`, `fs.write_text`) can go further and take
+`get_env('CAMEL_TEST_TMPDIR') ?? ...`: `test/cases/modules/std/env/unicode/env_paths.cml` writes
+beside the scratch directory when the runner gives it one and beside `get_cwd()` on a direct run.
+
 What a *user* sees is unchanged: `camel x.cml` with `onnx::export_model out=model.onnx` still writes to
 the directory the user ran it in. Nothing here changes how the exporter resolves a path, only where a
 test's programs are started. A `skip_unless` precondition also runs from the repository root -- it is
