@@ -4247,9 +4247,22 @@ bool buildTransposeMember(
                             seed = zeroOfOpenRankSum(draft, stateCotangentTypes[i]);
                         }
                     }
-                    loopNorm.push_back(
-                        seed == rt::kInvalidNodeRef ? seed
-                                                    : enterStateType(seed, stateCotangentTypes[i]));
+                    // A seed the walk cannot build is a refusal and not a hole in the list: pushing
+                    // the empty reference here left the encoder to find it, and the encoder's own
+                    // sentence says whose fault a hole is ("read the pass that built the graph"),
+                    // so the pass answers here and names the entry it would have written and the
+                    // type whose zero no name could build.
+                    if (seed == rt::kInvalidNodeRef) {
+                        refuse(TransposeRefusalCause::State);
+                        os << " node=" << ref << " at=" << loopNorm.size() << " loop-state=" << i
+                           << " type="
+                           << (stateCotangentTypes[i] != nullptr
+                                   ? stateCotangentTypes[i]->toString()
+                                   : std::string("none"))
+                           << " why=the-walk-has-no-zero-for-this-states-cotangent\n";
+                        return false;
+                    }
+                    loopNorm.push_back(enterStateType(seed, stateCotangentTypes[i]));
                 }
                 for (size_t i = 0; i < caught.size(); ++i) {
                     // Every sum starts at zero: a value a round never reaches adds nothing. The sum
@@ -4282,6 +4295,18 @@ bool buildTransposeMember(
                             // the type states no rank: its shape is what the rounds contribute.
                             componentZero = zeroOfOpenRankSum(draft, componentType);
                         }
+                    }
+                    // The same answer as above for the sums: a component whose zero the walk cannot
+                    // build is named here, where the entry would have been written, and not left to
+                    // the encoder to find as an empty reference.
+                    if (componentZero == rt::kInvalidNodeRef) {
+                        refuse(TransposeRefusalCause::State);
+                        os << " node=" << ref << " at=" << loopNorm.size() << " loop-caught=" << i
+                           << " type="
+                           << (componentType != nullptr ? componentType->toString()
+                                                        : std::string("none"))
+                           << " why=the-walk-has-no-zero-for-this-escaped-sums-component\n";
+                        return false;
                     }
                     loopNorm.push_back(componentZero);
                 }
