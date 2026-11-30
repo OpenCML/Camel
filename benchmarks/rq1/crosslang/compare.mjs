@@ -35,13 +35,19 @@ function entries(text) {
     const of = (key) => block.match(new RegExp(`^${key} = (.*)$`, 'm'))?.[1]?.trim()
     const camelFile = block.match(/\{ lang = "camel",\s+file = "([^"]+)"/)?.[1]
     const size = of('size')?.replace(/^"|"$/g, '') ?? ''
-    const argMatch = size.match(/^(\w+) = (\d+)$/)
+    // `size` lists the program's own parameters, so a benchmark that takes two is not left missing
+    // one: "size = 5000, rounds = 1".
+    const camelArgs = size
+      .split(',')
+      .map((one) => one.trim().match(/^(\w+) = (\d+)$/))
+      .filter(Boolean)
+      .flatMap((pair) => ['--arg', `${pair[1]}=${pair[2]}`])
     return {
       id: of('id')?.replace(/^"|"$/g, ''),
       expected: of('expected')?.replace(/^"|"$/g, ''),
       check: of('check')?.replace(/^"|"$/g, ''),
       camelFile,
-      camelArgs: argMatch ? [`--arg`, `${argMatch[1]}=${argMatch[2]}`] : [],
+      camelArgs,
     }
   })
 }

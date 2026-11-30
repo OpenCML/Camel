@@ -71,7 +71,7 @@ sources = [
 id = "awfy-sieve"
 collection = "awfy"
 algorithm = "sieve of Eratosthenes: how many of 2 .. 5000 stay flagged"
-size = "size = 5000"
+size = "size = 5000, rounds = 1"
 check = "count"
 expected = "none"
 compare = "no page states a check value: the program's single line is read for shape and the exit status is compared"
