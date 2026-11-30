@@ -4436,6 +4436,10 @@ dcbe48847fec16db ok test/cases/opt/pass_function/cmlpass.cml
 1206a48cac18c049 ok test/cases/opt/pass_function/plain.cml
 16e7065b26913446 ok test/cases/opt/pass_function/test.cml
 8817a19f997fa1d0 ok test/cases/opt/pass_function/nest/lib.cml
+a4bda01231f4fccb ok test/cases/opt/pass_op_lookup/plain.cml
+5c4ed05b65468a64 ok test/cases/opt/pass_op_lookup/test.cml
+f234611da51942d4 ok test/cases/opt/pass_op_lookup_noop/plain.cml
+f46aae69529b9670 ok test/cases/opt/pass_op_lookup_noop/test.cml
 3615344a99533d0a ok test/cases/opt/pass_params/plain.cml
 7c268b848ff0a040 ok test/cases/opt/pass_params/test.cml
 605be337604a899f ok test/cases/opt/progen/seed8_join_reads_gate.cml
@@ -4629,6 +4633,7 @@ d186e19ada9bfb49 ok test/cases/runtime/exit_type/legal_exits.cml
 dba0e7566d24e508 ok test/cases/runtime/fastvm_invoke/entry_answers_seven.cml
 0d0ee86e7501c5e0 ok test/cases/runtime/graph_draft_ledger/probe_handle.cml
 d03197fa5c1a7ddd ok test/cases/runtime/jit_refusal/compiled_program.cml
+a4616e94f870144c ok test/cases/runtime/oper_selection/plain.cml
 1620df04b3a2a0ee ok test/cases/runtime/oper_shape/cast_pair_conversion.cml
 4a7c569f464b09ab ok test/cases/runtime/oper_shape/two_forms_one_shape.cml
 f87e6a03a8933a4d ok test/cases/runtime/timed/measured_call.cml
