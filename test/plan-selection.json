@@ -56,6 +56,11 @@
     ],
     "rules": [
         {
+            "comment": "The ratio gate's arithmetic and its check: the plan that starts the check is feat/tools/selfchecks, which holds dozens of other checks, most of them slow, so it follows `--tier` and only its fast entries run for an edit here.",
+            "paths": ["scripts/lib/perf-ratio.mjs", "test/tools/perf-ratio.test.mjs"],
+            "plans": [{ "plan": "feat/tools/selfchecks.plan.toml", "layer": true }]
+        },
+        {
             "comment": "The two count guards of the training step read cases that live under test/cases/perf, which the directory rule keeps out of `--changed` on purpose (the plans measured there are perf plans, which a change never selects). The guards judge counts, not time, so an edit to a program a guard reads selects that guard and nothing else (`ownCases`).",
             "paths": ["test/cases/perf/step_budget.py", "test/cases/perf/reduce_layout.py"],
             "plans": [{ "plan": "feat/step_counts.plan.toml", "ownCases": true }, { "plan": "feat/reduce_layout_counts.plan.toml", "ownCases": true }]
