@@ -5,7 +5,7 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：386 页（`<日期>-<主题>.cn.md`）
+## 索引：387 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
@@ -13,6 +13,7 @@
 | 2026-11-30 | [`2026-11-30-0600-report.cn`](2026-11-30-0600-report.cn.md) — 06:00 报点：截至 `develop 887ea7f867` |
 | 2026-11-30 | [`2026-11-30-08h-report.cn`](2026-11-30-08h-report.cn.md) — 今夜合车台账（2026-11-30 08:00 报点用） |
 | 2026-11-30 | [`2026-11-30-10h-report.cn`](2026-11-30-10h-report.cn.md) — 10:00 报点（2026-11-30） |
+| 2026-11-30 | [`2026-11-30-a-record-is-not-refreshed-under-several-writings.cn`](2026-11-30-a-record-is-not-refreshed-under-several-writings.cn.md) — 多写法状态下的记录不刷新 |
 | 2026-11-30 | [`2026-11-30-an-added-parameter-changes-a-type-and-nothing-reselects-its-overload.cn`](2026-11-30-an-added-parameter-changes-a-type-and-nothing-reselects-its-overload.cn.md) — `add_param` 加的那个参数跑起来了，记录里却还是加之前那条重载 |
 | 2026-11-30 | [`2026-11-30-ast-record-gate-base.cn`](2026-11-30-ast-record-gate-base.cn.md) — 新用例咬得住真改动，闸上却没人给它基：`--changed` 两读 |
 | 2026-11-30 | [`2026-11-30-bench-timed.cn`](2026-11-30-bench-timed.cn.md) — 基准的跨度改由 `time::timed` 计：可比的是非数字部分 |
