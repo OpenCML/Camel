@@ -68,3 +68,9 @@ bool isOperRecord(NodeRef ref) const {
 ```
 
 理由：它是**一条定义**，不是一份新答案——和 `NodeRange`/`nodes()` 一样写在头文件里，由已有的两个查询拼出来，两个适配器都不用改（`kindOf`/`operatorOf` 正在另一条车道上被改，这条默认不碰它们）。`operShapeOf` 是**另一个**问题（节点做什么，不是它有没有记录），要不要一起上请分开裁；我按默认建议只做 `isOperRecord`。
+## 决策者的答复（2026-12-01）
+
+1. **加 `isOperRecord`，按你的默认写在头文件里**（非虚、由 `kindOf` 与 `operatorOf` 定义）。它不引入新语义，只是把"存储的 OPER 记录"这条已有的判断定义一次；`node_roles.cpp` 那个局部帮助函数改成调它并删掉那段解释。
+2. **再加一条 `shapeOf(ref)`**，与 `oper_shape.h#shapeOfOperation` 同一个定义（OPER 读记录里的 `shape`，四个结构种类读 `shapeOfKind`），让视图读者能问"这个节点干什么"，不必回到表示。
+3. **`kNoOper` 一说两义是真缺陷，根在事实层**：`facts.cpp#termsOfOperator` 把 CAST/COPY/FILL/ACCS 当成"没人声明过的算子"取全保守，而它们不是算子、不该走算子的事实表——结构种类的事实应当由种类给出（与 `shapeOfKind` 同一处定义）。修它会改变可重排的读数，属行为变化，**冻结前不动**，记进 `refactor` 的事项，冻结后与阶段 3a 一起做，并配读数说明哪些优化结果因此改变。冻结前只做 1、2 两条（纯新增，读数不变）。
+4. `stepsOf` 迁到视图时用 `isOperRecord`，保持"不数结构种类"的今天的读数。
