@@ -170,7 +170,10 @@ class TaskflowBytecodeHandoff {
     /// siblings submitted before it never reads a freed one. The same handles as `handles_`, kept
     /// apart because a join reads this list's meaning, not a second owner of the allocation.
     std::vector<void *> retired_;
-    /// The submission order, which is program order: the first call taken in a run is 1.
+    /// The order of the run's forks: taking a call and finishing a join are numbered from this one
+    /// counter, under the same lock, so a sibling that joined before this call was submitted can be
+    /// told from one that joined after -- an answered child of an earlier attempt from a child of
+    /// the group now unwinding.
     uint64_t seqCounter_ = 0;
     /// FastVmSafepointHook::poll; `host` is the region of the thread's hosted call.
     static void pollSafepoint(void *host, std::string_view reason);

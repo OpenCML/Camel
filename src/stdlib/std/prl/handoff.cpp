@@ -147,13 +147,13 @@ struct ForkHandle {
     /// both in flight: a claim that could be taken twice ran the same activation twice, and an
     /// activation that runs twice reads one frame from two threads.
     std::atomic<int> state{0}; // kQueued, kRunning, kJoinedHere, kDone
-    /// Submission order, which is program order: the join reports the earliest faulted child.
+    /// Submission order, which is program order: the join reports the earliest faulted child. Taking a
+    /// call and finishing a join are numbered from one counter, so the two are comparable: a sibling
+    /// that joined no earlier than this call was submitted is of the group now unwinding; one that
+    /// joined before is an answered child of an earlier `attempt` in the same run.
     uint64_t seq = 0;
-    /// Set by the join that has read this activation, once it is about to report. A later join
-    /// that drains the siblings submitted before it reads this so it does not raise a fault that
-    /// was already reported: the children of an earlier attempt in the same run are finished and
-    /// answered, and their faults belong to that attempt, not to the one now unwinding.
-    std::atomic<int> joined{0};
+    /// The number the join that read this activation took, or 0 while nobody has.
+    std::atomic<uint64_t> joinOrder{0};
     std::atomic<int> done{0};
 };
 
@@ -311,10 +311,20 @@ slot_t TaskflowBytecodeHandoff::joinFork(void *raw) {
             before.reserve(handles_.size());
             for (void *rawSibling : handles_) {
                 auto *sibling = static_cast<ForkHandle *>(rawSibling);
-                if (sibling != handle && sibling->seq < handle->seq &&
-                    sibling->joined.load(std::memory_order_acquire) == 0) {
-                    before.push_back(rawSibling);
+                if (sibling == handle || sibling->seq >= handle->seq) {
+                    continue;
                 }
+                // A sibling that finished before this call was submitted was answered by an
+                // earlier `attempt` in the same run: its fault is that attempt's, and raising it
+                // here would end this map with a fault of an earlier round. One that finished after
+                // this call was submitted is of the group now unwinding -- its join may be on
+                // another thread -- and is waited for like the unfinished ones, so the earliest
+                // fault of the group is the one raised whichever join gets here first.
+                const uint64_t joinedAt = sibling->joinOrder.load(std::memory_order_acquire);
+                if (joinedAt != 0 && joinedAt < handle->seq) {
+                    continue;
+                }
+                before.push_back(rawSibling);
             }
         }
         std::exception_ptr earliest = fault;
@@ -334,14 +344,14 @@ slot_t TaskflowBytecodeHandoff::joinFork(void *raw) {
         }
         {
             std::lock_guard lock(handlesMutex_);
-            handle->joined.store(1, std::memory_order_release);
+            handle->joinOrder.store(++seqCounter_, std::memory_order_release);
             retired_.push_back(handle);
         }
         std::rethrow_exception(earliest);
     }
     {
         std::lock_guard lock(handlesMutex_);
-        handle->joined.store(1, std::memory_order_release);
+        handle->joinOrder.store(++seqCounter_, std::memory_order_release);
         retired_.push_back(handle);
     }
     return value;
