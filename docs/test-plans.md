@@ -2393,7 +2393,7 @@ written under `<scratch>/tmp/test/...` while the verification script looked for 
 So the runner keeps `cwd: REPO_ROOT` (`runOneTest`), and the second half carries the weight: one gate
 of the whole `feat` tree left fourteen files in the repository root -- twelve models from
 `test/cases/modules/onnx/ort_*.cml` (`export_model<out: 'affine.onnx'>`) and `子 目录/嵌套 文件.txt`
-and `数据 文件 🐫.txt` from `env_paths.cml`, which writes beside `get_cwd()` -- because
+and `数据 文件 🐪.txt` from `env_paths.cml`, which writes beside `get_cwd()` -- because
 `test/plans/feat/tools/plan_refs_sweep.plan.toml` starts one `camel` per case in the tree
 (`scripts/check-plan-refs.mjs`) and those 3,844 case programs were executed from the checkout root.
 That script now runs each case in a directory of its own under `CAMEL_TEST_TMPDIR`, removed with the
