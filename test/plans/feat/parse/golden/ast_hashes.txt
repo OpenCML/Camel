@@ -583,10 +583,10 @@ facd1562ced5e6f9 ok src/stdlib/time.cml
 6ae5ad8be3ee4eec ok src/stdlib/ckpt/signatures/ckpt.cml
 c219592077b5b712 no src/stdlib/nn/signatures/nn.cml
 b9b23c3234979dee ok src/stdlib/rulesets/int8.cml
-30e6cb1fead4926b ok src/stdlib/rulesets/jvp.cml
+10ed28a6d896204e ok src/stdlib/rulesets/jvp.cml
 8375a530eff268c4 ok src/stdlib/rulesets/probe_batch.cml
 7a11798394cc6e2c ok src/stdlib/rulesets/probe_missing.cml
-eab7ae5422a7ebc0 ok src/stdlib/rulesets/transpose.cml
+5c0058c959160905 ok src/stdlib/rulesets/transpose.cml
 aa0941df5af401ba ok src/stdlib/rulesets/vmap.cml
 0c368faaef090af5 no src/stdlib/tensor/signatures/tensor.cml
 aa2ab77afb6218d5 ok src/stdlib/tiles/signatures/tiles.cml
@@ -2042,7 +2042,7 @@ e99260fb2c7b53d1 ok test/cases/compile/transforms/jvp_loop_init_from_input.cml
 9b917bebb22dbfd1 ok test/cases/compile/transforms/jvp_loop_state_read_twice.cml
 f4816ff2d0100bce ok test/cases/compile/transforms/jvp_loop_struct_state.cml
 550e06950f083091 ok test/cases/compile/transforms/jvp_loop_value_only.cml
-adbe4a6f40d77bee ok test/cases/compile/transforms/jvp_matmul.cml
+83378c831728797c ok test/cases/compile/transforms/jvp_matmul.cml
 d6814d2181f3ec82 ok test/cases/compile/transforms/jvp_of_a_pow_call.cml
 5781510c67f6689b ok test/cases/compile/transforms/jvp_of_a_power.cml
 ee0fda5808092360 ok test/cases/compile/transforms/jvp_range_loop_is_lifted.cml
@@ -3191,6 +3191,7 @@ d450e8b0cace9234 ok test/cases/modules/autodiff/library_data_dependent_loop.cml
 a74f11b3f57ab518 ok test/cases/modules/autodiff/library_effect_runs_once.cml
 186b4d5d89eafb3f ok test/cases/modules/autodiff/library_erf_widths.cml
 77a85668ad09fbaf ok test/cases/modules/autodiff/library_forward_elementwise_both_legs.cml
+a0333a610be6b582 ok test/cases/modules/autodiff/library_forward_rules_a.cml
 c671c6c19db095fe ok test/cases/modules/autodiff/library_function_value_recursion.cml
 7afe45850e519319 ok test/cases/modules/autodiff/library_grad_after_inline.cml
 6e0b73912752ed4b ok test/cases/modules/autodiff/library_grad_after_inline_bytecode.cml
