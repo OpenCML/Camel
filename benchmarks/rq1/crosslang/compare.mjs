@@ -91,7 +91,16 @@ function runCpp(entry) {
   const file = path.join(work, `${entry.id}.cpp`)
   writeFileSync(file, source)
   const binary = path.join(work, entry.id)
-  execFileSync('g++', ['-O2', '-std=c++20', file, '-o', binary], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
+  // The source `std::cpp` prints includes the standalone runtime header, which the build installs
+  // under the tree's own output directory, so the compile is told where that is and where libcamel
+  // is; without these two the compile stops on a missing header rather than on the program.
+  const include = path.join(root, 'out/latest/include')
+  const libs = path.join(root, 'out/latest/libs')
+  execFileSync(
+    'g++',
+    ['-O2', '-std=c++20', `-I${include}`, `-I${libs}`, file, '-o', binary, `-L${libs}`, '-lcamel', `-Wl,-rpath,${libs}`],
+    { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
+  )
   const text = execFileSync(binary, [], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
   return { text, exitCode: 0 }
 }
