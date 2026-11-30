@@ -1,0 +1,36 @@
+/**
+ * The W1 defect sample, kept as a program that is refused today.
+ *
+ * `work`'s body reads `perm1` inside an inner `loop` and writes `perm1` after it, both statements of
+ * the same region. The front end publishes that graph with no path between the two accesses -- the
+ * publish path does not ask the order question (the builder orders by "is this an effect node", and
+ * a read is not) -- and the inliner's clone is what makes a commit ask it, so `std::opt` refuses this
+ * program at the pair. Nothing here is wrong with the inliner: it copies the body as it found it.
+ *
+ * The refusal comes from the builder ordering conflicting accesses: the loop reads the array the
+ * write below it names, so the copy the inliner made is ordered before the loop.
+ *
+ * When the builder orders conflicting accesses, this program stops being refused: the plan entry
+ * `commit_refusal.inline_region_root_unordered` flips from "refused" to "runs", and under `std::nvm`
+ * this program prints 8.
+ */
+
+func work() => int {
+    var perm1: int[] = [0, 1, 2]
+    let st = loop k = 0, acc = 0 while k < 3 do {
+        var s = 0
+        loop i = 0 while i < 3 do {
+            s = s + perm1[i]
+            i + 1
+        }
+        perm1[k] = 0
+        (k + 1, acc + s)
+    }
+    return st.1
+}
+
+func main() => int sync {
+    let v = work()
+    println(v)
+    return v
+}
