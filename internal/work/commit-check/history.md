@@ -221,3 +221,16 @@ edit/view ①③ 交付，②起枝 sha 已定
 
 **读数**：`probe/editview` **33 / 32 过 / 0 失败 / 1 known**（剩下那条 `generic_block` 未动）；该用例 `[PASS] … 45.79 ms`；整棵 `test/plans` 快层 `5049 / 5025 / 1 失败 / 21 skip / 2 known`，唯一红是基线；`-AsMerge`（13 个碰到的计划）`937 / 934 / 0 / 2 skip / 1 known`。枝 `lane/editview-commit @ e24e4b1aa6`（2 笔、3 文件 `+23/−8`），trace 预检 `scanned 2 files, 9 comment lines, no trace`。
 **教训**：`known_fail_reason` 里写的"某文件没把某类型带下去"是**猜测**，不是结论；派工里引用它必须先证伪（这次车道的四条探针就是这么把猜测推翻的）。
+## 2026-12-01T03:24:00+08:00 `graph:inline` 的捕获拒绝：**是设计要的**，但**没有用例钉住**
+
+**① 拒绝点**：`src/stdlib/graph/txn.cpp:910-916`（`site = "graph.inline"` 在同文件 `:899`），条件是 `if (!calleeGraph->closureNodes().empty())`，原文：
+`the function value captures variables: run `std::defunctionalize` on it and expand the call it leaves`
+（W11 页引的 `:905` 是旧尖行号；`git blame -L 908,916` 显示这段自 `f5ba055fb46`（11-18）未动，当尖是 `:910-916`，同一段。）
+
+**② 设计里两形两套规矩——"有捕获"本身不是拒绝理由**：
+- **调用形**（`inline_call`/`opt::inline`）：捕获**随函数值带进来**，闭包提升成尾部实参（`graph/txn.cpp:801-811`）；只拒绝**写**捕获（`opt.cml:518-525` 的 `writes_captures(n) == 0`）；
+- **函数值形**（`inline(at, fn)`，W11 撞的就是这一形）：`src/stdlib/graph.cml:489-493` 原文「Only a function value that captures no variable can be expanded: the captures of a function are values of the frame the value was made in, and a splice into another graph cannot name them.」⇒ **拒绝是对的**。
+
+**③ 缺口：没有用例钉住这条拒绝**。最接近的两条钉的是别的拒绝——`graph_inline.plan.toml:76`（"call has no place for a body to take over"）、`camel_inline.plan.toml:256/:281`（`graph.inline_call` 的**写**捕获）。触发这条拒绝的程序在树里（`benchmarks/cc/q_a1_inline_capture.cml:29`），但**只被 `ast_hashes.txt:327` 当 AST 哈希钉住**，没有 plan 跑它、更没断言拒绝。旁证：`test/cases/**` 里 20 处 `inline(...)`，第二实参**全是非捕获函数值**。
+
+**处置**：开 `lane/inline-capture-refusal`（只加用例 + 一条 `kind = "negative"` 的计划条目，断 `'graph.inline'` / `the function value captures variables` / `std::defunctionalize` 三段）。**W11 那句"前提不成立"由此可被一条用例重复出来**，而不是只引一段设计文字。
