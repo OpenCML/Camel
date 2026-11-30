@@ -260,3 +260,7 @@ b986cc3371 prl: a join skips only the siblings answered before its call…   (= 
 **判**：**不是冲突，是这辆车已经到尖上了**。换底撞 `UU` 只说明"同一机制有两个版本"，不是"两件事要合"。
 **处置**：旧两笔**丢弃**（内容已在尖里），枝重建到新尖，只补三样：② `jobs=1/2/4/8` 扫描、③ 反时序对抗用例（前面长循环、后面立刻失败 ⇒ 仍报最早）、④ 判据来源的 `file#symbol` 级说明（不写行号——行号会漂）。
 **一并记下的口径**：**"枝上的改动撞了 `UU`"有两种情况**——(a) 真的两件事撞在同一行；(b) 对面的线已经把这件事做完了，只是做得更大。**先看对侧那几笔的 message 与 diff 规模**，再决定"解冲突"还是"丢枝重做"；后者往往才是对的。
+## 2026-12-01T11:35+08:00 两棵废弃的 `D:\Temp` 树清掉；其中一棵留着一句"翻开关"的实验
+**清的树**：`D:\Temp\prl3-rebase`（`status` 0 行、sha 与 `lane/tools-vacuous-verdict@a0c1b00aac` 相同 ⇒ 就是那条旧枝的检出，清掉后旧枝不再被任何树 checkout）与 `D:\Temp\prl3-old`（detached @ `d0a44671b3` "prl: step 3 laid on the integration tip for the readings"）。都用 `git worktree remove` + `prune`，**两棵都在 `D:\Temp`，不在工作树池里**。
+**要记的一句**：`prl3-old` 里有一行**未提交**改动——`src/stdlib/std/prl/handoff.cpp` 的 `constexpr bool kForkTakeEnabled = false;` 被翻成 `true`。**没有提交，整棵删掉**。
+**判据（写下来）**：**"开关翻一个 `true`"是语义改动，不是读数的一部分**——它必须单独立项、单开一笔、带语义判据与回归面；跟着读数一起提交，等于让"读数需要它"变成"程序行为改了"。这类开关（`kForkTakeEnabled` 这种"测量时打开、平时关着"的）尤其危险：**读数在 true 上取的，合进去的是 false 的树**，报告里的数字就不属于那份代码。
