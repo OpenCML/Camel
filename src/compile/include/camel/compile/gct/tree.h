@@ -209,12 +209,15 @@ class Tree {
     /// an EXEC holding the condition when the rounds are told apart, then the EXEC of the body.
     node_ptr_t makeEach(const std::string &element, bool keep);
     /// A COMPREHENSION node: a list comprehension as the front end has it -- the iteration space,
-    /// the condition's EXEC when it has one, and the element's -- `element` being the name the
+    /// the condition's EXEC when it has one, and the element's -- `names` being the names the
     /// rounds are given. It carries no execution meaning of its own: whether it is lowered to one
     /// EACH or to the two built-in calls `filter` and `map` is the graph builder's decision, the
     /// one place that knows the type of the source. The children are appended by the caller, in
     /// the order Node::eachSpace reads them.
-    node_ptr_t makeComprehension(const std::string &element, bool keep);
+    /// `names` are the loop variables of a repetition that pairs several spaces; `form` is the one
+    /// the program wrote (a bracket comprehension is `RepetitionForm::Comprehension`).
+    node_ptr_t makeComprehension(
+        const std::vector<std::string> &names, bool keep, camel::core::RepetitionForm form);
 
     /// A copy, made by this tree, of `node` and of everything below it, with the origins of
     /// the original and without a parent: for a subtree that is needed in two places. The

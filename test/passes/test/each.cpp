@@ -174,6 +174,8 @@ EachNodeTestPass::apply(const camel::runtime::Program *program, std::ostream &os
     };
     Built collect;
     Built keep;
+    Built stop;
+    Built none;
 
     // Phase one: the two nodes, their body regions, and a round that writes nothing. Committed, so
     // that the documents read below are the ones a published graph has, and so that a back end
@@ -194,10 +196,22 @@ EachNodeTestPass::apply(const camel::runtime::Program *program, std::ostream &os
         const uint32_t around = 0;
         draft.setInsertRegion(around);
 
-        const auto build = [&](EachJoin join, uint8_t unordered, Built &out) {
-            const bool keeps         = join == EachJoin::Keep;
+        // A draft here stands in for a program written with the keyword forms
+        // (`each`/`find`/`race`), and W5 says an EACH built from those words is unordered: the
+        // rounds may interleave. Only a comprehension (a derived form) is ordered, and its EACH is
+        // the one written with 0.
+        const auto build = [&](EachJoin join, uint8_t unordered, bool withCond, int32_t keepAbove, Built &out) {
+            // The constant the condition compares the element with: `element > keepAbove`.
+            const gc_node_ref_t limit =
+                keepAbove == 2 ? two
+                               : draft.materializeStaticValue(camel::core::rtdata::toSlot<int32_t>(keepAbove), elementType);
+            const bool keeps = withCond;
+            const bool oneRound = join == EachJoin::First || join == EachJoin::Fastest;
+            camel::core::type::Type *valueType = oneRound
+                                       ? static_cast<camel::core::type::Type *>(camel::core::type::TupleType::nullable(elementType))
+                                       : static_cast<camel::core::type::Type *>(arrayType);
             const gc_node_ref_t each =
-                draft.addEachNode(GCEachBody{.join = join, .unordered = unordered}, arrayType);
+                draft.addEachNode(GCEachBody{.join = join, .unordered = unordered}, valueType);
             draft.setNormInputs(each, std::span<const gc_node_ref_t>(&space, 1));
             const uint32_t body = draft.addRegion(GCRegionKind::EachBody, 0, each);
             // The condition region, for the join whose rounds are decided by an `if`: the case a
@@ -241,7 +255,7 @@ EachNodeTestPass::apply(const camel::runtime::Program *program, std::ostream &os
                 const gc_node_ref_t condPorts[] = {condElementPort, condIndexPort};
                 draft.setRegionPorts(cond, std::span<const gc_node_ref_t>(condPorts, 2));
                 verdict = draft.addOperNode(camel::core::type::Type::Bool(), nullptr, ":op/gt_i");
-                const gc_node_ref_t condOperands[] = {condElementPort, two};
+                const gc_node_ref_t condOperands[] = {condElementPort, limit};
                 draft.setNormInputs(verdict, std::span<const gc_node_ref_t>(condOperands, 2));
                 draft.setRegionResult(cond, verdict);
             }
@@ -268,8 +282,12 @@ EachNodeTestPass::apply(const camel::runtime::Program *program, std::ostream &os
             draft.setNormInputs(shown, std::span<const gc_node_ref_t>(&each, 1));
             out = Built{each, shown};
         };
-        build(EachJoin::Collect, 0, collect);
-        build(EachJoin::Keep, 0, keep);
+        build(EachJoin::Collect, 1, false, 2, collect);
+        build(EachJoin::Keep, 1, true, 2, keep);
+        build(EachJoin::First, 1, true, 2, stop);
+        // The same join with a condition no round meets: the value is the null slot all the way to
+        // the statement that prints it, so `null` reaching the program is what this one pins.
+        build(EachJoin::First, 1, true, 100, none);
 
         // The two statements are one chain -- the second waits for the first -- and the graph's
         // exit waits for both, or the layout does not hold them at all: a statement nothing waits
@@ -278,16 +296,22 @@ EachNodeTestPass::apply(const camel::runtime::Program *program, std::ostream &os
         // chain runs before it rather than after: waiting for the exit would be the cycle
         // "1 <- 9 <- 1" the edge check refuses.
         draft.setSyncInputs(keep.shown, std::span<const gc_node_ref_t>(&collect.shown, 1));
+        draft.setSyncInputs(stop.shown, std::span<const gc_node_ref_t>(&keep.shown, 1));
+        draft.setSyncInputs(none.shown, std::span<const gc_node_ref_t>(&stop.shown, 1));
         const gc_node_ref_t exit = draft.exitNode();
         if (exit != kInvalidNodeRef) {
             draft.appendControlEdge(exit, collect.shown);
             draft.appendControlEdge(exit, keep.shown);
+            draft.appendControlEdge(exit, stop.shown);
+            draft.appendControlEdge(exit, none.shown);
         }
         // Where the two statements stand, asked last: the region a node is in is what the check of
         // the sync edges reads, and these two are statements of the graph's body, like the case's
         // own statement they are ordered against.
         draft.setNodeRegion(collect.shown, 0);
         draft.setNodeRegion(keep.shown, 0);
+        draft.setNodeRegion(stop.shown, 0);
+        draft.setNodeRegion(none.shown, 0);
         os << "EACH_SELFTEST collect=" << collect.each << " keep=" << keep.each
            << " space=" << space << " printed=" << collect.shown << "," << keep.shown << "\n";
 

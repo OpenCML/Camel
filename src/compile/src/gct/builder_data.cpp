@@ -418,17 +418,16 @@ node_ptr_t Builder::visitComprehension(const AST::node_ptr_t &ast) {
     // unless it asks for it.
     if (comprehensionIsEach()) {
         const auto region = [&](const AST::node_ptr_t &expr, const char *what) {
-            const ValueUseScope valueUseScope(*this);
-            valueUse_           = {};
-            node_ptr_t bodyNode = place(makeExec(false), expr, what);
-            *bodyNode << visitData(expr);
-            return bodyNode;
+            return visitRepetitionRegion(expr, what);
         };
         // The shape is not decided here: whether this comprehension is one EACH or the two
         // built-in calls depends on the type of its source, which only the graph builder knows.
         // So the node says what the comprehension is and leaves the shape to it.
         node_ptr_t eachNode = place(
-            tree_->makeComprehension(nameRef.ident(), conditionAst != nullptr),
+            tree_->makeComprehension(
+                {nameRef.ident()},
+                conditionAst != nullptr,
+                camel::core::RepetitionForm::Comprehension),
             ast,
             "gct.comprehension");
         *eachNode << visitData(sourceAst);

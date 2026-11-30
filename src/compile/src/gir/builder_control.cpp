@@ -2980,8 +2980,52 @@ void Builder::handCarriedStatesOut(
     }
 }
 
+Builder::EachCombiner Builder::eachJoinOf(const GCT::node_ptr_t &gct) {
+    // The rounds are declared unordered by the three words a program writes, and by nothing else:
+    // a comprehension is the sugar for `each` without that declaration.
+    const camel::core::RepetitionForm form = gct->eachForm();
+    const bool written                     = form != camel::core::RepetitionForm::Comprehension;
+    EachCombiner combiner{runtime::EachJoin::Collect, written};
+    switch (form) {
+    case camel::core::RepetitionForm::Each:
+    case camel::core::RepetitionForm::Comprehension:
+        combiner.join = gct->eachKeeps() ? runtime::EachJoin::Keep : runtime::EachJoin::Collect;
+        return combiner;
+    case camel::core::RepetitionForm::Find:
+        combiner.join = runtime::EachJoin::First;
+        break;
+    case camel::core::RepetitionForm::Race:
+        combiner.join = runtime::EachJoin::Fastest;
+        break;
+    }
+    return combiner;
+}
+
 node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
     ENTER("EACH");
+    const EachCombiner combiner = eachJoinOf(gct);
+    // The names the rounds are given. Several of them pair several spaces: the space is the array
+    // of their tuples and each name is a field of the round's tuple (the front end wrote the space
+    // as `zip`).
+    const size_t nameCount = gct->eachNameCount();
+    {
+        std::unordered_set<std::string> seen;
+        for (size_t i = 0; i < nameCount; ++i) {
+            if (!seen.insert(gct->eachElementName(i)).second) {
+                diags_->of(SemanticDiag::LoopNameRepeated)
+                    .atOrigin(gct->origin())
+                    .commit(gct->eachElementName(i));
+                throw BuildAbortException();
+            }
+        }
+    }
+    // The port of a round is named for the one name there is; with several the port is the tuple,
+    // under a name no program writes.
+    const std::string portName = nameCount == 1 ? gct->eachElementName() : std::string("$round");
+    std::string shownNames;
+    for (size_t i = 0; i < nameCount; ++i) {
+        shownNames += (i == 0 ? "" : ", ") + gct->eachElementName(i);
+    }
     // The iteration space is an array, and the rounds are its elements. It is not the EACH's value,
     // so the position the EACH stands in does not reach it (design principles 5.1), exactly as for
     // a loop's sequence.
@@ -3027,13 +3071,26 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
     // The body (and, when the rounds are told apart, the condition) is a region of this graph, and
     // the round's element is its port: the name the comprehension binds reads it, and the region
     // declares it so the graph says what the round is given.
+    if (nameCount > 1 && (elementType->code() != TypeCode::Tuple ||
+                          tt::as_ptr<TupleType>(elementType)->size() != nameCount)) {
+        diags_->of(SemanticDiag::TupleUnpackingCountMismatch).atOrigin(gct->origin()).commit();
+        throw BuildAbortException();
+    }
     const auto declarePorts = [&](ArmBuild &part) {
-        node_handle_t port = currGraph_->addRegionPortNode(elementType, gct->eachElementName());
+        node_handle_t port = currGraph_->addRegionPortNode(elementType, portName);
         part.graph->edit().setNodeRegion(nodeIdOf(port), part.region);
-        insertNode(gct->eachElementName(), port);
+        insertNode(portName, port);
         part.ports.push_back(port);
+        if (nameCount > 1) {
+            const auto *tuple = tt::as_ptr<TupleType>(elementType);
+            for (size_t i = 0; i < nameCount; ++i) {
+                node_handle_t access = memberReadNodeOf(port, tuple->typeAt(i), i, gct);
+                registerNodeOrigin(context_, access, gct, "gir.each.element");
+                insertNode(gct->eachElementName(i), access);
+            }
+        }
         FunctionTypeFactory params;
-        params.addNormArg(gct->eachElementName(), elementType, false);
+        params.addNormArg(portName, elementType, false);
         params.setExitType(Type::Void());
         const std::vector<runtime::gc_node_ref_t> ids{nodeIdOf(port)};
         part.graph->edit().setRegionPorts(part.region, ids);
@@ -3060,8 +3117,8 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
                     .commit(
                         condType != nullptr ? condType->toString() : std::string("void"),
                         std::string("bool"),
-                        std::string("filter: (") + gct->eachElementName() + ": " +
-                            elementType->toString() + ") => bool");
+                        std::string("filter: (") + shownNames + ": " + elementType->toString() +
+                            ") => bool");
                 throw BuildAbortException();
             }
         }
@@ -3100,15 +3157,24 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
         }
     }
     // The value is the rounds' results: one per round (by position), or one per round whose
-    // condition holds, in the rounds' order (keep). The rounds are not declared unordered here: a
-    // comprehension says nothing about the order its element functions run in beyond not being
-    // read by the program, and whether a round's effects may then go at once is the commit's
-    // reading of the declaration, not a flag the builder sets.
-    Type *valueType        = ArrayType::create(resultType);
+    // condition holds, in the rounds' order (keep). Whether the rounds are declared unordered is
+    // eachJoinOf's answer: only the words a program writes declare it, a comprehension does not.
+    // The join comes from the combiner, the one place this builder decides it; nothing below names
+    // a second source for the same fact.
+    const runtime::EachJoin join = combiner.join;
+    // A join whose value is one round's result is a `T?`, not an array of them (W8): the value is
+    // the null slot when nothing was kept and an ordinary one-slot tuple otherwise
+    // (docs/technical/29_nullable_and_fallible_values.md:65-81), and a reader of the graph tells
+    // the two shapes apart from the node's type alone. Only `collect` and `keep` reach this builder
+    // in this tree -- `find`/`race` need the front end that writes them -- so the branch is the
+    // shape the rule asks for, waiting on the join that uses it.
+    Type *valueType        = runtime::eachJoinStopsWhenFound(join)
+                                 ? static_cast<Type *>(TupleType::nullable(resultType))
+                                 : static_cast<Type *>(ArrayType::create(resultType));
     node_handle_t eachNode = currGraph_->addRegionEachNode(
-        gct->eachKeeps() ? runtime::EachJoin::Keep : runtime::EachJoin::Collect,
+        combiner.join,
         intervalSpace ? 1 : 0,
-        0,
+        combiner.unordered ? 1 : 0,
         valueType);
     registerNodeOrigin(context_, eachNode, gct, "gir.each");
     stampPermissions(eachNode);
