@@ -1,0 +1,10 @@
+title = "区域参数端口与 regions_ensure_refused 的 debug 判据"
+owner = "coordinator"
+stage = "开发"
+since = "2026-11-30T15:38+08:00"
+branches = ["lane/mrf-width-reduction", "lane/iv-region-port"]
+criteria = [
+  "regions_ensure_refused（--tier debug, SIGABRT）在 Debug 产物上跑出判据读数，或写'未复核：主机无 Debug 产物'",
+  "区域参数端口本身在 Release 快层无新增红（对当时红表逐名比 0）",
+]
+links = []
