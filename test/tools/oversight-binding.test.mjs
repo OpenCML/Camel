@@ -45,6 +45,22 @@ const bind = (table, agent, slot, lane) => applyEntry(table, { kind: 'bind', at:
     check('every slot is reported', SLOTS.every((slot) => slot in out.slots))
 }
 
+// ---- running children no row names ---------------------------------------------------------
+{
+    const table = new Map()
+    bind(table, 'a1', 'dev', 'lane/x')
+    bind(table, 'old-holder', 'dev', 'lane/y') // a row whose child is gone: it names nobody running
+    const out = classify([child('a1'), child('a2'), child('a3', 'idle')], table)
+    const boundOf = (id) => out.members.find((m) => m.id === id).bound
+    check('a child with a row is bound; one without is not, whether it runs or idles', boundOf('a1') === true && boundOf('a2') === false && boundOf('a3') === false)
+    check('only the running unbound children are the loose ones', out.unbound.running === 1 && out.unbound.total === 2, JSON.stringify(out.unbound))
+    check('the row of a gone holder is stale and leaves its lane running unbound', out.stale.length === 1 && out.stale[0].agent === 'old-holder')
+    const rule = RULES.find((r) => r.id === 'lanes-unbound')
+    const found = rule.check({ lanes: { lanes: out.members } })
+    check('lanes-unbound names the running unbound children and is quiet', found && found.text.includes('a2') && !found.text.includes('a1') && !found.text.includes('a3') && rule.level === 'quiet' && rule.hold >= 10, found && found.text)
+    check('lanes-unbound is silent when every running child is bound', rule.check({ lanes: { lanes: out.members.filter((m) => m.id !== 'a2') } }) === null)
+}
+
 // ---- rebind, unbind, stale ------------------------------------------------------------------
 {
     const table = new Map()

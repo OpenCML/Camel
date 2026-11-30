@@ -41,7 +41,7 @@ export function classify(members, table) {
     const rows = [...table.values()].filter((row) => row.slot !== EXTERNAL_SLOT)
     const placed = members.map((member) => {
         const row = rows.find((r) => matches(r, member))
-        return { ...member, slot: row ? row.slot : 'buffer', lane: row ? row.lane : null, worktree: row ? row.worktree : null, item: row ? row.item : null }
+        return { ...member, bound: Boolean(row), slot: row ? row.slot : 'buffer', lane: row ? row.lane : null, worktree: row ? row.worktree : null, item: row ? row.item : null }
     })
     const stale = rows.filter((row) => !members.some((member) => matches(row, member)))
     const slots = {}
@@ -49,5 +49,8 @@ export function classify(members, table) {
         const inSlot = placed.filter((member) => member.slot === slot)
         slots[slot] = { running: inSlot.filter((member) => member.activity === 'running').length, total: inSlot.length }
     }
-    return { members: placed, slots, stale, external }
+    // A child that runs with no binding row counts as buffer above, which reads as idle when the table is
+    // stale; it is reported on its own so a panel can say there are lanes running that nothing is bound to.
+    const unbound = { running: placed.filter((member) => !member.bound && member.activity === 'running').length, total: placed.filter((member) => !member.bound).length }
+    return { members: placed, slots, stale, external, unbound }
 }

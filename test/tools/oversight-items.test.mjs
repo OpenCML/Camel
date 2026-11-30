@@ -130,10 +130,27 @@ const table = { rows: withHands, orphans }
 const rule = (id) => RULES.find((r) => r.id === id)
 {
     const found = rule('item-overrun').check({ items: table })
-    check('item-overrun names each overdue item and its stage', found && ['work', 'late', 'over'].every((id) => found.text.includes(id)) && !found.text.includes('design（'), found && found.text)
+    check('item-overrun names each overdue item that is not landed, with its stage', found && ['work', 'over'].every((id) => found.text.includes(id)) && !found.text.includes('late') && !found.text.includes('design（'), found && found.text)
+    const landedLate = rule('item-landed').check({ items: table })
+    check('the merge-stage item whose branch is nowhere to be found moves to item-landed', landedLate && landedLate.text.includes('late'), landedLate && landedLate.text)
     const quiet = rule('item-overrun').check({ items: { rows: withHands.filter((r) => r.overrun.length === 0), orphans: [] } })
     check('item-overrun is silent when nothing is overdue', quiet === null)
     check('item-overrun is silent when the table cannot be read', rule('item-overrun').check({ items: { unreadable: 'x' } }) === null)
+}
+// Merge-stage rows past their limit: a branch not yet in, a branch in, and no branch to be found.
+{
+    const stuck = { id: 'stuck', stage: '合并', overrun: ['合并交回后超两小时'], branches: [{ name: 'lane/stuck', found: true, inIntegration: false }] }
+    const landed = { id: 'landed', stage: '合并', overrun: ['合并交回后超两小时'], branches: [{ name: 'lane/landed', found: true, inIntegration: true }] }
+    const gone = { id: 'gone', stage: '合并', overrun: ['合并交回后超两小时'], branches: [{ name: 'lane/gone', found: false }] }
+    const half = { id: 'half', stage: '合并', overrun: ['合并交回后超两小时'], branches: [{ name: 'lane/a', found: true, inIntegration: true }, { name: 'lane/b', found: true, inIntegration: false }] }
+    const rows = { rows: [stuck, landed, gone, half], orphans: [] }
+    const overrun = rule('item-overrun').check({ items: rows })
+    check('item-overrun keeps the rows whose branch is not in the integration line', overrun && overrun.text.includes('stuck') && overrun.text.includes('half') && !overrun.text.includes('landed') && !overrun.text.includes('gone'), overrun && overrun.text)
+    const landedFound = rule('item-landed').check({ items: rows })
+    check('item-landed names the rows whose branches are all in, or all gone, and says what to do', landedFound && landedFound.text.includes('已合入、阶段没转 2 件') && landedFound.text.includes('landed') && landedFound.text.includes('gone') && !landedFound.text.includes('stuck') && landedFound.text.includes('验收'), landedFound && landedFound.text)
+    check('item-landed is quiet, and its key is its own set', rule('item-landed').level === 'quiet' && landedFound.key === 'gone,landed', landedFound && landedFound.key)
+    check('item-overrun is silent when every late row has landed', rule('item-overrun').check({ items: { rows: [landed, gone], orphans: [] } }) === null)
+    check('item-landed is silent when nothing has landed', rule('item-landed').check({ items: { rows: [stuck, half], orphans: [] } }) === null)
 }
 {
     const found = rule('branch-orphan').check({ items: table })
