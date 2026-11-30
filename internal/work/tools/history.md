@@ -568,3 +568,12 @@ node scripts/diagnostics-catalog.mjs --check --root <树>                    →
 **含义**：`camel-read/<被推 sha>` 不存在就**拒**；**换个 sha 的记录不能用**（哪怕同一批、哪怕树只差文档页）；`--no-verify` 与"复制/改名记录"都是伪造（铁律 14 排除）。
 **两个推论**：① "树读完绿"≠"能推"，中间还差"读数绑在哪个 sha"；② 推之前必须 `fetch`——`behind > 0` 就不是快进，钩子放行也推不上。
 **今天为此白等 20 分钟**：合并位 1 号在 `fe77f3f34d` 上读、要推 `7e92c53912`（同一批的另一版合并）⇒ 记录对不上。改用合并位 2 号**从当尖重跑 `merge-batch --lanes … --push`**：`base 89f18fccc54b → tip 97873c1a73aa`、`merged 4 / skipped 0`、`reading 39 plan(s), 1 red, 0 new`、`.lane` 与 `.summary.json` 都在 ⇒ 通过。
+## 2026-12-01T04:25:00+08:00 构建面闸修好进尖（决策者 `D-1201-056` ① 加急格，`done`）
+
+**车**：`lane/tools-build-fail-closed @ 005caabbf5`（1 笔 3 文件 `+76/−5`）→ 尖 **`4db3b1285802`**（`merged 1`、`pushed yes`）。
+**三条修法**：(a) 构建非零**或**日志含 `error:`/`fatal error:`/`[FAIL]`/`Error:` ⇒ 整趟在那一行结束，先打 `the build printed a compile error while exiting N` + 日志末 25 行再退出，**下面一行读数都不跑**（构建日志留到闸读完才删）；(b) `-NoBuild` **先读产物**（`mtime + sha256`）再 `find … -newer out/<tag>/bin/camel`，有更新即 `exit 4` 并逐条 `newer: <file>`；`-AllowStale` 带 `[STALE-ALLOWED …]` 继续；(c) `[provenance]` 在 `binary built` 旁并列 `artefact camel mtime … sha256 …`。
+**自证（合并位在构建机上重做一遍，不是引用车道）**：① 真编译错 ⇒ `EXIT=1`、`[SUMMARY]` 0 行、`[PLAN]` 0 行、只有构建失败的 `[FAIL]` ⇒ **零用例读数**；② 改源不重编 ⇒ `EXIT=4` + `newer: src/stdlib/std/exec/exec_plan.cpp`；③ 干净树放行。
+**两条由这件事得到的认识**
+ · **"退出码 0 但源码坏了"是真实形态**：探针行因文件末尾无换行被并进上一行 `//` 注释，`BUILD_EXIT=0`、整层照跑 ⇒ (a) 的**日志判据是必需**，不是补丁。
+ · **`camel-remote.ps1` 在宿主上没有副本**（每次现取工作站那棵树；`host-tokens.sh` 取转移树）⇒ 与 `camel-run.sh`/`host-tokens.sh` 不同，**不需要 install 一步**。合并位据实更正了协调者的惯性说法，已写进 `internal/collab/merge-seat.md`。
+**待做（决策者原话的剩下半条）**：`(b)` 还要比**产物 `sha256` 与 stamp 是否一致**（产物被换过是另一种陈旧），并加自测"只 `touch` 旧产物、内容不动 ⇒ 必须由哈希那半拒"。
