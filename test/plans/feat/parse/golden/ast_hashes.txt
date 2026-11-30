@@ -385,6 +385,7 @@ a57cdc8fd86b2a65 ok benchmarks/rq1/matrix/b1_mandelbrot.cml
 08dfe3736d929e4c ok benchmarks/rq1/matrix/hot_only.cml
 9c82ecead4d481cb ok benchmarks/rq1/nbody/model.cml
 e1dce2f430b71852 ok benchmarks/rq1/spectral-norm/model.cml
+8d129a6cffe286fb ok benchmarks/rq2/four_stage.cml
 c5923296e31098f2 ok benchmarks/rq3/autodiff/adaptive_ode.cml
 dc996f145e5cc56a ok benchmarks/rq3/autodiff/early_stop_train.cml
 de211ca909a38563 ok benchmarks/rq3/autodiff/rnn_residual.cml
