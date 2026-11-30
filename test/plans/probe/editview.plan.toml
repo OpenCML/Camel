@@ -323,11 +323,6 @@ case = "../../cases/probe/editview/declared_effect_exceeds_block_type.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 1
 expect_stderr_contains = ["committed a graph that touches resource 'fs'", "declaration does not name"]
-known_fail = true
-known_fail_owner = "commit-check"
-known_fail_reason = "the block's stated type does not reach the commit: `src/compile/src/gct/builder_data.cpp` lowers a block's tail without the type the position states"
-known_fail_note = "The kernel reads `stated=1` with the opened function's type as the declaration, so the declared-side question is asked of a promise the program did not make. The mark ends when a block whose type is stated outside it refuses as declared, and this entry then prints the two lines it expects."
-known_fail_ends_when = { prints = "declaration does not name" }
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
