@@ -3341,3 +3341,31 @@ egionToGraph 全无），而 EACH 条件/体是当前图的 inline 区域。四�
 | D-1130-153 — `fsh-dev@87ef18a96e` 随车 + 求导改取单一尖 | 2026-11-30 09:45 | done | `fsh-dev` 只改 `scripts/generated-files.json`（`README.md` 进生成物通道），merge-batch 自测通过 ⇒ 随 2 号位下一车带上；**落地后那三条因 README 冲突被 skip 的枝原样重排、不必各自换底**。求导：三路枝正合到 `dm/autodiff-a7-t`，**只取那一个尖**；`dm/autodiff-a7@bcf9082ea9`（`seed_of` 收成一个泛型函数、整数字段模型作权重时库与引擎逐项相同、`parity same 155`）在拿到 `-t` 尖前不入队 |
 
 | C-1130-97 — `ast_hashes` 在尖上是"长期无人读的红" | 2026-11-30 09:45 | open | `check-generated` 里 `ast_hashes` 是 `NOT READ`（不参与比较）；`lane-block-hash` 换底后见 **11 stale 全是新基自带**（9 missing = 新基新加的 `.cml`、2 mismatch）。已派它只读盘逐行清单与"是否被别的未合枝覆盖"；`generated-files.json` 里另有一项**故意不登记**（`test/plans/feat/parse/golden/ast_hashes.txt`，因记录要跑已编译的编译器），两者不是一类 |
+
+## 2026-11-30 10:30 新卡（引擎语义缺陷与结构规则，来自决策者 159/160/162/163 与探针结论）
+
+| 卡 | 时间 | 状态 | 现在到哪一步 |
+|---|---|---|---|
+| C-1130-159 — 引擎静默错数：分支臂把被求导参数原样交出时 grad 答 0 | 2026-11-30 10:30 | doing | `with <w: float[...]>` 的 `if w[0] > 0.0 then w else reshape<[2]>([3.0,4.0])`，`grad(f)<[1,2]>()` 答 `[0,0]`、应 `[2,4]`；修在产出处（`vjp.cpp` 分支臂 vjp），不改正断言；用例=主例+三变体（标量参数/两臂都是参数/else 臂是参数）；autodiff 新红 0。**在 `lane-block-hash` 手上**，排在 mrf C4 断言之后。 |
+| C-1130-160 — `#vjp` 规则在顶层 `grad(f)` 处没被用上 | 2026-11-30 10:30 | doing | 带 `#vjp(rule)` 的函数自身当顶层求导对象时引擎按体求导：体 `x*x`、规则 `3*dy`、`x=2` 处顶层答 4.0、调用处答 6.0；设计原则 9.9 说 `#vjp` 是该函数的局部规则 ⇒ 顶层也用规则，做不到就具名拒绝；用例两条（顶层与调用处都答 6.0）。**`lane-block-hash` 第三件**；库侧决策者同步改。 |
+| C-1130-163 — 结构体成员访问必须按键（提交检查拒，不让 fvm Guarantee 兜底） | 2026-11-30 10:30 | doing | fvm `compile.cpp:401-404` 要求 `StructKey`，nvm `shaped_operators.cpp:115` 按节点自己的 `accsKind` 派发、从不看源类型 ⇒ 两后端对同一张图合法性答案不同。改 `graph_edges.cpp:897 checkAccess` 补"Struct 源 && 非 StructKey"拒绝（`report()` 点名图/节点/成员 `struct.h:257 fieldName`）；用例走直接构造（jgir 无读入）；`lane/struct-keyed-access`。 |
+| C-1130-162 — 用例占的核 = 它声明的核（线程数=令牌数） | 2026-11-30 10:30 | doing | `docs/test-plans.md`：`cores=N` 才按 N 令牌记账；`run-tests.mjs:5622` 令牌已按 `cores`，缺的是线程数。做法：① 按 `summary.json` 的 CPU/墙钟比列前 30；② env `OMP/MKL/OPENBLAS_NUM_THREADS` = 该用例令牌数，camel 自己的线程数走 args 的 `-t ${cores}`（无 env 开关）；③ 真要多核的计划补 `cores`。判据：重跑 load ≲ 持牌+构建、各计划逐数不变。 |
+| C-1130-138b — `add_param` 的改写造了类型自相矛盾的图 | 2026-11-30 10:30 | open | 层② 探针证伪"`int` 是未定型字面量"（`code=1`=Int64，真类型；原则 :378/:385/:388）；真实缺陷在**改写**：它给 `__add__` 喂 `(int, i32)`，没有重载接受，而基线照样发布并跑出 `4101/4107` ⇒ 基线绿是"没人检查"的绿。修改写让新增参数与签名同型；层②（提交时重选）停研究态，层① `190d38ef23` 单独交付。 |
+| C-1130-420 — 反向循环 norm 列表塞空引用（构造处收口） | 2026-11-30 10:30 | doing | `walk.cpp:4164-4166`/`:4200` 三兜底都不作答仍 push 空引用，到编码器 `graph.cpp:1331` 才报 `internal error`；尖上因 `f26ad437b7` 加了第三兜底而不可达 ⇒ 改成 `refuse(TransposeRefusalCause::State)` 点名第几项与类型，判据=diff + 尖上 0 命中的可达性读数。`lane-enter-shape`。 |
+| C-1130-553 — 多出口 JOIN | 2026-11-30 10:30 | doing | `lane-arrangeable` 先只读定位：JOIN 允许几个出口、拒绝在哪一行、最小用例、错在哪一类（编译期拒绝/图错/静默错数）；改法先报、原则原句先找；碰 `buildStreamLoop`/`armStateNexts` 先报我。 |
+
+## 2026-11-30 10:35 派工回执记录（`D-1130-159` … `-169`，一条一行）
+
+| 派工 | 题目 | 处置与现在到哪一步 |
+|---|---|---|
+| D-1130-159 | 加急：分支臂把被求导参数原样交出时 grad 答 0 | `grad(f)<[1,2]>()` 答 `[0,0]` 应 `[2,4]`；修在 `vjp.cpp` 分支臂 vjp；主例+三变体用例；autodiff 新红 0。派 `lane-block-hash`（同文件不换人），排 mrf C4 断言之后。 |
+| D-1130-160 | `#vjp` 规则在顶层 `grad(f)` 处没被用上 | 顶层按体求导答 4.0、调用处用规则答 6.0；顶层也用规则，做不到就具名拒绝；两条用例都答 6.0。`lane-block-hash` 第三件。 |
+| D-1130-161 | 构建机负载 102/32 的来由核查 | **池子没超发**：`held=17 free=7 peak=24`；102 来自每 run 内部扇出（17 持牌 run = 2497 进程/15273 线程）；无绕过池子的手跑。`token-funnel` 落地并安装、`host-tokens.sh self-test` 28/0/0。 |
+| D-1130-162 | 用例占的核 = 它声明的核（线程数=令牌数） | `run-tests.mjs` 给每用例设 `OMP/MKL/OPENBLAS_NUM_THREADS` = 该用例令牌数；camel 线程数走 args `-t ${cores}`（无 env）；真要多核的计划补 `cores`。派 `lane-misc`。 |
+| D-1130-163 | 结构体成员访问必须按键（提交检查拒） | `checkAccess`（`graph_edges.cpp:897`）补"Struct 源 && 非 `StructKey`"拒绝、点名图/节点/成员；fvm `GUARD` 保留。派 `lane-oper-shape-guard`。 |
+| D-1130-164 | 授权一次性手推 develop | **已被 `D-1130-168` 取代**：改为 `promote.mjs publish --job <id>`；手推作废。 |
+| D-1130-165 | nested 两条新红不手推、由 `8c8a3d864e` 单独一车 | 带红不进 develop；cherry-pick `8c8a3d864e` 成 `seat/nested-expectations`，只跑 nested；落地后 `promote.mjs start --publish`。 |
+| D-1130-166 | 求导下一车取 `dm/autodiff-a7-t @ 58dabad86d` | **已由 `D-1130-167` 撤销**：该枝对 integration 有三个源码冲突、会被 skip。 |
+| D-1130-167 | `58dabad86d` 先不进车 | 源码冲突在 `jvp.cpp`/`transpose/walk.h`/`walkmachinery.cpp`；座位遇源码冲突一律 skip 报我、不手解；等决策者给"只剩生成物冲突"的新尖。 |
+| D-1130-168 | `fsh-dev @ 48be80b526`：`promote.mjs publish --job` | 新增 `publish --job <id> [--state-dir]`：复用已完成干净读数只做发布，不满足 exit 2 带原因；随下一车带上；此后"读完没推"用它、不再手推。 |
+| D-1130-169 | nested 期望车照原计划单独先走 | 无条件 `cherry-pick 8c8a3d864e`（不因"求导车会带进来"而撤）；队列=车 D → nested 车 → `promote start --publish`。 |
