@@ -389,10 +389,7 @@ export function selectionCaseProblems(repoRoot = defaultRoot) {
                 `selection: ${CASE_INPUT} no longer selects two plans, so the narrowing check has nothing to narrow`
             )
         } else {
-            // The plain plan rather than the layered one, so the replay below is about the narrowing
-            // and not about the layer.
-            const layeredOf = new Set(fullDoc.layered || [])
-            const narrowed = [fullDoc.plans.find((plan) => !layeredOf.has(plan)) || fullDoc.plans[0]]
+            const narrowed = [fullDoc.plans[0]]
             const targetsFile = path.join(scratch, 'targets.txt')
             fs.writeFileSync(targetsFile, `${narrowed.join('\n')}\n`, 'utf8')
             const narrowFile = path.join(scratch, 'narrowed.json')
@@ -426,8 +423,7 @@ export function selectionCaseProblems(repoRoot = defaultRoot) {
                 }
                 // And the run over exactly those targets accepts it: no refusal for a case it would
                 // not start, which is the failure mode this narrowing exists to remove.
-                const layers = (narrowDoc.layered || []).length > 0 ? ['--selection-layer', narrowDoc.layered.join(',')] : []
-                const replay = listCases(narrowed, ['--selection-cases', narrowFile, ...layers])
+                const replay = listCases(narrowed, ['--selection-cases', narrowFile])
                 if (replay.status !== 0) {
                     problems.push(
                         `selection: the run refused the record computed for its own targets (exit ${replay.status}): ${head(replay)}`

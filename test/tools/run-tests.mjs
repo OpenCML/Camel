@@ -1319,7 +1319,6 @@ const KNOWN_ARGV = [
     '--list-cases',
     '--print-time-sensitive',
     '--selection-cases[=<file>]',
-    '--selection-layer <plans>',
     '--selection-empty',
 ]
 
@@ -1360,10 +1359,6 @@ function parseArgs(argv) {
         // one of whose back ends none is listed (see `expandBackends`).
         backends: ['fvm'],
         targets: [],
-        // Plan files that `--changed` selected through a `layer: true` rule: they stay named
-        // targets but follow `--tier`, so a plan whose slow cases must not run from an ordinary
-        // change runs only its fast layer. `--run-changed` produces this; it is not a user knob.
-        layeredPlans: new Set(),
         // `--changed` measured an empty selection: no target travels with the run because there is
         // no plan to run, and an absent target list must not become the whole plan tree here -- that
         // widening is what let `changed: 0 target(s)` run 336 plan files and print a green summary.
@@ -1423,10 +1418,6 @@ function parseArgs(argv) {
             options.selectionCases = path.resolve(process.cwd(), arg.slice('--selection-cases='.length))
         } else if (arg === '--list-known') {
             options.listKnown = true
-        } else if (arg === '--selection-layer' && i + 1 < argv.length) {
-            for (const entry of argv[++i].split(',')) {
-                if (entry.trim()) options.layeredPlans.add(path.resolve(process.cwd(), entry.trim()))
-            }
         } else if (arg === '--tier' && i + 1 < argv.length) {
             const tier = argv[++i]
             if (!TIERS.has(tier)) throw new Error(`--tier must be one of ${[...TIERS].join(', ')}, got '${tier}'`)
@@ -4475,7 +4466,7 @@ export function planLineOf(planPath, needle) {
  * `[[sweeps]]` copies, no back-end expansion, no companion closure -- would agree with a run today
  * and disagree the first time a plan learned a sweep.
  */
-export function loadPlans(targets, tier, _layeredPlans = new Set(), compileOnly = false, emptySelection = false, keep = null) {
+export function loadPlans(targets, tier, compileOnly = false, emptySelection = false, keep = null) {
     const discovered = []
     // A target that reaches no plan file named nothing: it is neither a layer question nor a plan
     // with a schema error. Kept apart so the callers can refuse with that sentence -- the layer
@@ -4735,7 +4726,6 @@ function refuseRecordThatNarrowsLayer(options, selection, selected) {
     const layer = loadPlans(
         options.targets,
         options.tier,
-        options.layeredPlans,
         options.compileOnly === true,
         options.selectionEmpty === true,
         null
@@ -4842,7 +4832,6 @@ function listSelectedCases(options) {
     const selected = loadPlans(
         options.targets,
         options.tier,
-        options.layeredPlans,
         options.compileOnly === true,
         false,
         keep
@@ -6059,7 +6048,6 @@ async function main() {
     const selected = loadPlans(
         options.targets,
         options.tier,
-        options.layeredPlans,
         options.compileOnly === true,
         options.selectionEmpty === true,
         keep

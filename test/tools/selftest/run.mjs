@@ -34,7 +34,7 @@
 //      bound, prints the case's one line with both attempts on it, counts it once in the total and
 //      once in the re-run count, and keeps the first attempt's record under `rerun/first/`;
 //   * the `--changed` mapping: the directory rule and the file rules together (the mirrored
-//     plan plus the plans outside that tree that catch the same change), the layered plans that
+//     plan plus the plans outside that tree that catch the same change), the plans that
 //     follow `--tier`, the forbidden perf/GC-stress/progen boundary, the base branch and its
 //     CAMEL_TEST_BASE override;
 //   * every tracked file is selected by a rule or names an allowed rule-less class: a new kind
@@ -806,15 +806,6 @@ const tierNamedAll = runRunner(['--tier', 'all', tierPlan])
 if (!tierNamedAll.output.includes('[SUMMARY] total: 4, pass: 4, fail: 0')) {
     problems.push(`named plan (--tier all): unexpected summary (${summaryLine(tierNamedAll.output)})`)
 }
-// `--changed`'s `layer: true` rule marks a plan file to follow the tier too; that is now the rule for
-// every plan, so the marked one behaves like the unmarked one.
-const tierLayered = runRunner(['--tier', 'fast', '--selection-layer', tierPlan, tierPlan])
-if (!tierLayered.output.includes('[SUMMARY] total: 2, pass: 2, fail: 0')) {
-    problems.push(`layered named plan: unexpected summary (${summaryLine(tierLayered.output)})`)
-}
-if (statusLines(tierLayered.output).join(', ') !== 'PASS tier.fast, PASS tier.default') {
-    problems.push(`layered named plan ran: ${statusLines(tierLayered.output).join(', ')}`)
-}
 
 // --- the risk-based fast sample of a sweep -----------------------------------------------------
 // sweep/ holds two source plans (five tests tagged collections, four scalar tests) and the plan
@@ -948,7 +939,6 @@ if (!brokenNames || brokenCopied) {
 
 // --- the --changed mapping ---------------------------------------------------------------------
 const hasPlan = (selection, name) => selection !== null && selection.names.includes(name)
-const hasLayered = (selection, name) => selection !== null && selection.layered.includes(name)
 const hasTarget = (selection, relative) =>
     selection !== null && selection.targets.some((target) => path.resolve(target) === path.join(repoRoot, relative))
 const scheduler = plansForChanges(['src/stdlib/std/fvm/fastvm.cpp'])
@@ -961,7 +951,7 @@ if (!hasPlan(docs, 'feat/docs_links.plan.toml')) {
 }
 // A directory rule names the plan that mirrors the path, and the file rule adds the plans
 // outside that tree that the same change can break: tensor keeps its own plans and adds
-// the autodiff plan, which is layered so its slow PyTorch comparisons stay out of --tier fast.
+// the autodiff plan, whose slow PyTorch comparisons stay out of --tier fast.
 const tensor = plansForChanges(['src/stdlib/tensor/ops/binary_ops.cpp'])
 if (!hasTarget(tensor, 'test/plans/feat/modules/tensor')) {
     problems.push(
@@ -971,13 +961,8 @@ if (!hasTarget(tensor, 'test/plans/feat/modules/tensor')) {
 if (!hasPlan(tensor, 'feat/modules/index_semantics.plan.toml')) {
     problems.push('--changed: src/stdlib/ did not add the operator/index semantics plans')
 }
-if (!hasLayered(tensor, 'feat/modules/autodiff.plan.toml')) {
-    problems.push('--changed: src/stdlib/ did not layer the autodiff plan')
-}
-// A layered plan is a plan to run, just one that follows the tier: it must also be selected, or
-// the runner would never see it at all.
 if (!hasPlan(tensor, 'feat/modules/autodiff.plan.toml')) {
-    problems.push('--changed: the layered autodiff plan is not among the selected plans')
+    problems.push('--changed: the autodiff plan is not among the selected plans')
 }
 const nn = plansForChanges(['src/stdlib/nn/layers.cpp'])
 if (!hasTarget(nn, 'test/plans/feat/modules/nn.plan.toml')) {
@@ -993,15 +978,13 @@ for (const plan of [
 ]) {
     if (!hasPlan(tiles, plan)) problems.push(`--changed: src/stdlib/ did not select ${plan}`)
 }
-// `layer: true` keeps the slow PyTorch comparisons out of an ordinary change while the fast
-// cases of the same plan still run.
 const onnx = plansForChanges(['src/stdlib/onnx/exporter.cpp'])
-if (!hasLayered(onnx, 'feat/modules/onnx.plan.toml') || !hasPlan(onnx, 'feat/trans')) {
-    problems.push('--changed: src/stdlib/ did not select its layered plans')
+if (!hasPlan(onnx, 'feat/modules/onnx.plan.toml') || !hasPlan(onnx, 'feat/trans')) {
+    problems.push('--changed: src/stdlib/ did not select its plans')
 }
 const autodiff = plansForChanges(['src/stdlib/autodiff/pullback.cpp'])
-if (!hasLayered(autodiff, 'feat/modules/autodiff.plan.toml')) {
-    problems.push('--changed: src/stdlib/ did not layer its plan')
+if (!hasPlan(autodiff, 'feat/modules/autodiff.plan.toml')) {
+    problems.push('--changed: src/stdlib/ did not select its plan')
 }
 // The optimizer, and the rule library it runs, select the opt plans (a directory, so the slow
 // progen plan is filtered by --tier fast).
@@ -1059,18 +1042,14 @@ for (const file of [
     }
 }
 // The one door into the random-program plan, and the reason it is a door and not a hole: the
-// harness that writes the programs is the one change that has to run them. It is selected by name,
-// so the whole plan runs -- the batch and the seed the batch leaves out -- because a plan that is
-// selected and then filtered down to one entry is the same "nobody runs it" in a new place.
+// harness that writes the programs is the one change that selects the plan. It is read at the
+// layer asked for like every plan: the batch is a milestone entry, so a fast reading starts the
+// plan's fast entries only and `--tier milestone` the batch.
 const progenHarness = plansForChanges(['test/tools/progen/generate.py'])
 const PROGEN_PLAN = 'feat/opt/progen.plan.toml'
 if (!hasPlan(progenHarness, PROGEN_PLAN)) {
     problems.push(
         `--changed: test/tools/progen/ selected ${progenHarness ? progenHarness.names.join(', ') : 'nothing'}, not the progen plan`
-    )
-} else if (hasLayered(progenHarness, PROGEN_PLAN)) {
-    problems.push(
-        '--changed: the progen plan is layered, so the tier filter would drop its batch; a harness change must run the plan in full'
     )
 }
 // The lock: a progen case and the plan file itself still select nothing of the kind, so the door
@@ -1474,21 +1453,17 @@ if (!/\[SUMMARY\].*total: 0, pass: 0, fail: 0/.test(emptyRun.output)) {
 const matchedChangedList = path.join(changedScratch, 'matched.txt')
 fs.writeFileSync(matchedChangedList, 'test/cases/compile/enum/shapes.cml\n')
 const matchedSelection = runTestCli(['--changed', '--changed-files', matchedChangedList, '--list'])
-// Two plans, and one of them follows `--tier`. The quantity is not incidental: a rule-matching
+// Two plans. The quantity is not incidental: a rule-matching
 // file selects the plan that mirrors its directory AND the plans the rule adds beside it, and since
-// 2026-11-14 the `test/cases/` rule carries `{ "plan": "feat/parse/frontend.plan.toml", "layer":
-// true }` (test/plan-selection.json; the reason is in that rule's own comment: the frontend plan
-// hashes every `.cml` of the repository, so a case that lands without its record is a file that
-// changed with nothing reading it). `select 1 plan(s)` was written when the rule had
-// one plan; it was the count of that day, and it is now the count of a tree without `also`. A count
-// alone is a thin reading, so both plan files are asserted by name beside it and so is the layer
-// mark: a rule that dropped `also` reads 1 and goes red here, and an `also` written without
-// `layer` reads `select 2 plan(s)` with no tier note and goes red as well -- which is the case
-// worth pinning, because an unlayered frontend plan would run its slow fuzz test on every case
-// edit. The paths are compared after `\` is read as `/`: the runner prints the resolved targets as
+// the `test/cases/` rule carries `"also": ["feat/parse/frontend.plan.toml"]` (test/plan-selection.json;
+// the reason is in that rule's own comment: the frontend plan hashes every `.cml` of the repository,
+// so a case that lands without its record is a file that changed with nothing reading it). `select 1
+// plan(s)` is the count of a tree without `also`. A count alone is a thin reading, so both plan files
+// are asserted by name beside it: a rule that dropped `also` reads 1 and goes red here. The paths
+// are compared after a backslash is read as a slash: the runner prints the resolved targets as
 // `path.resolve` writes them, so on Windows they arrive with backslashes.
 const matchedText = matchedSelection.output.replace(/\\/g, '/')
-if (!/select 2 plan\(s\), 1 follow --tier/.test(matchedText)) {
+if (!/select 2 plan\(s\)/.test(matchedText)) {
     problems.push(
         `--changed on a rule-matching file did not select the plan it mirrors and the plan the rule `
         + `adds beside it: ${matchedSelection.output.trim()}`

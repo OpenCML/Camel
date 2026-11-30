@@ -170,23 +170,14 @@ function readTargetList(file) {
     return targets
 }
 
-/** A plan name from the selection file, as the plan file or directory it resolves to. */
-function planTarget(name) {
-    const base = path.join(REPO_ROOT, 'test', 'plans', ...String(name).replace(/\\/g, '/').split('/'))
-    if (fs.existsSync(base)) return base
-    if (fs.existsSync(`${base}.plan.toml`)) return `${base}.plan.toml`
-    return null
-}
-
 function digestOf(names) {
     const sorted = [...names].sort()
     return `sha256:${crypto.createHash('sha256').update(sorted.join('\n'), 'utf8').digest('hex')}`
 }
 
 /** The plan tree's cases, through the run's own loader: `run-tests.mjs --list-cases`. */
-function listCases(targets, layered, tier) {
+function listCases(targets, tier) {
     const args = [RUNNER, ...targets, '--list-cases', '--tier', tier]
-    if (layered.length > 0) args.push('--selection-layer', layered.join(','))
     const run = spawnSync(process.execPath, args, {
         cwd: REPO_ROOT,
         encoding: 'utf8',
@@ -274,7 +265,6 @@ function select(options, filesOverride = null) {
             widened: false,
             empty: true,
             targets: [],
-            layered: [],
             planCases: 0,
             cases: [],
             causes: [],
@@ -303,25 +293,16 @@ function select(options, filesOverride = null) {
     // no case. That is the narrowing this file owes its reader -- a record and a target list that
     // disagree are two selections, and a run can only execute one of them.
     const targets = options.targets === null ? resolvedSelection(plans) : readTargetList(options.targets)
-    const layered = [...new Set(plans.layered)]
-        .map(planTarget)
-        .filter(Boolean)
-        .filter((plan) => targets.some((target) => under(plan, target)))
-    const rows = listCases(targets, layered, options.tier)
+    const rows = listCases(targets, options.tier)
     const causes = plans.causes || []
     const keepWhole = causes.filter((cause) => cause.kind !== 'case')
     const caseFiles = [...new Set(causes.filter((cause) => cause.kind === 'case').map((cause) => cause.file))]
     const byName = new Map(rows.map((row) => [row.name, row]))
-    // The layer applies to every case by its own declaration. `--list-cases` keeps a *named* plan's
-    // entries whatever the layer (that is right for a person naming a plan), but a plan reached by a
-    // change is not a person naming it: a slow case must not run in the fast gate merely because its
-    // plan file was selected. The daily layer runs it anyway; the gate's list is the fast cases the
-    // change touches.
-    const layerKeeps = (row) =>
-        options.tier === 'all' ? row.tier !== 'debug' : options.tier === 'debug' ? row.tier === 'debug' : row.tier === options.tier
+    // The rows are already the cases of the requested layer: the run's own loader applies `--tier`
+    // to every plan, whatever named it, so a slow case is not here in a fast reading merely because
+    // its plan file was selected.
     const kept = new Set()
     for (const row of rows) {
-        if (!layerKeeps(row)) continue
         const planPath = path.resolve(REPO_ROOT, row.plan)
         const whole = keepWhole.find((cause) => under(planPath, cause.target))
         if (whole) {
@@ -368,7 +349,6 @@ function select(options, filesOverride = null) {
         widened: false,
         empty: false,
         targets: targets.map(repoRelative),
-        layered: layered.map(repoRelative),
         // What the plan-level selection expands to before the case-level causes narrow it: the
         // number the old answer ran. Keeping both in the record is what lets "before/after" be a
         // reading of one replay rather than two runs on different trees.
@@ -393,7 +373,6 @@ function recordOf(options, selection) {
         widened: selection.widened === true,
         empty: selection.empty === true,
         plans: selection.targets,
-        layered: selection.layered,
         // The plan-level expansion (what `--changed --list` + a run used to execute) and the
         // case-level selection beside it: one replay, two answers, so the difference is a number
         // this record carries rather than a comparison of two runs on two trees.

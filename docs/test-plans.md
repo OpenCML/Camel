@@ -132,7 +132,7 @@ include it (the expected set comes from `ninja -t deps`, and the count is printe
 `node test/tools/selftest/run.mjs` checks the runner itself: the back-end matrix, the per-test
 scratch directories and the run root, parallel versus serial output, the tier filter, whatever
 names the plan, the risk-based sweep sample, and the `--changed` mapping (directory rule, file
-rules, `ownCases`, the layered plans, `CAMEL_TEST_BASE`). It also walks every plan file under
+rules, `ownCases`, `CAMEL_TEST_BASE`). It also walks every plan file under
 `test/plans/` and fails, by name, when no case path a plan names selects it, and it checks the
 suffix-less plan target.
 
@@ -692,7 +692,7 @@ local comparison.
   the plan that mirrors the path; it cannot name a plan that lives outside that tree. Its `also`
   list adds plans that read *every* change under the directory beside the mirrored one, which is
   what a plan reading a class of files rather than a directory of them needs: the `test/cases/` rule
-  carries `{ "plan": "feat/parse/frontend.plan.toml", "layer": true }`, because the front-end AST
+  carries `"also": ["feat/parse/frontend.plan.toml"]`, because the front-end AST
   snapshot hashes every `.cml` of the repository, so a case that lands unrecorded is a file that
   changed and no plan read.
 - **File rules** (`rules`): the first matching prefix adds the plans the directory rule cannot
@@ -703,11 +703,10 @@ local comparison.
   rule is the selection; a file rule with `"self": true` selects the changed plan file itself, and
   its `"except"` list keeps the forbidden plans out (see below).
 
-A rule entry is a path under `test/plans` (a directory or a `*.plan.toml`), or
-`{ "plan": "...", "layer": true }`; `"layer": true` on the rule is the default for its entries. Every plan follows `--tier` now, named or not, so `layer` marks nothing the runner still
-distinguishes: `--tier fast` runs a plan's fast cases and filters its slow ones, which is what
-keeps the comparisons the project will not run from an ordinary change (autodiff's PyTorch
-gradients, onnx's ONNX Runtime/PyTorch comparisons) out of a fast reading.
+A rule entry is a path under `test/plans` (a directory or a `*.plan.toml`). Every plan follows
+`--tier`, however it was selected: `--tier fast` runs a plan's fast cases and filters its slow ones,
+which is what keeps the comparisons the project will not run from an ordinary change (autodiff's
+PyTorch gradients, onnx's ONNX Runtime/PyTorch comparisons) out of a fast reading.
 
 An entry may also be `{ "plan": "...", "ownCases": true }`: the plan is added only when the
 changed file is one of the `case` paths that plan names. A plan that does not run the changed case
@@ -761,9 +760,9 @@ reads all 22, which is the reader that would have caught the SIGSEGV instead of 
 The random-program plan `feat/opt/progen.plan.toml` is the one plan with a **door and a lock**. Its
 case is the generator itself, so a change under `test/tools/progen/` -- the generator, the model,
 the runner -- selects it, and nothing else does: a progen case or the plan file itself still
-selects nothing, and the self-test holds both ends of that (it also rejects the plan being
-*layered*, because a plan selected and then filtered down to one entry is the same "nobody runs
-it" in a new place). The reason for the door is that a check no change selects does not exist: the
+selects nothing, and the self-test holds both ends of that (the plan is read at the
+layer asked for like every plan: its batch is a milestone entry, so a fast reading starts the plan's
+fast entries only). The reason for the door is that a check no change selects does not exist: the
 classes of red that `--tier fast` hid went unseen for exactly that reason. The reason for the lock
 is cost: the plan is 1,025 compiler runs (27 s of wall at `-Jobs 8`), which must not ride on an
 ordinary change of that corpus.
@@ -881,8 +880,8 @@ changed-file list or a rule file that cannot be **read**
 is refused with exit 2: the plans the change touches are unknown, so none is selected and no layer
 is run, and the refusal names the base (or the list, or the rules file) that failed and the layer
 it declines to run. `--tier all` combines
-with `--changed` to run the slow tests of directory targets too; a layered plan then runs its slow
-cases, so `--tier all` is what reaches the autodiff/onnx comparisons. `--changed --list` prints the
+with `--changed` to run the slow tests of the selected plans too, so `--tier all` is what reaches
+the autodiff/onnx comparisons. `--changed --list` prints the
 plan targets the changed files select without running them, and `--changed-files <path>` reads the
 changed paths from a file that a caller listed where the base branch was readable: that is how
 `internal/tools/camel-remote.ps1` hands the change to a host that holds the lane's commits but not
@@ -1296,8 +1295,8 @@ everywhere is written once:
 ordering (the same status lines as a serial run, tests really overlapping), the serial mark (a
 `parallel = false` test overlaps nothing), the tier filter (`fast`, `slow` and `all` select
 the expected tests) and the `--changed` mapping (`src/passes/sched/` selects the scheduler
-plans, `docs/` the documentation checks, `lib/tiles/` the GPU plans, `lib/onnx/` a
-layered plan, a plan file itself, the forbidden perf/GC-stress plans nothing, an unknown
+plans, `docs/` the documentation checks, `lib/tiles/` the GPU plans, `lib/onnx/` the
+exporter plans, a plan file itself, the forbidden perf/GC-stress plans nothing, an unknown
 path nothing); it runs with the default test set (`test/plans/feat/consistency/runner.plan.toml`).
 The `known_fail` gate has five plan files of its own under `test/tools/selftest/knownfail/`: four
 ways to be incomplete -- no owner, no reason, a placeholder reason and a reason that names no wall --
