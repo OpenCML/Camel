@@ -414,3 +414,15 @@ nothing was read or pushed      ⇒ exit=2
  · ⇒ **两条都不是钩子误伤**：判据是"新增行里的 trace"，一行一句都点得出来。**这类东西进仓库的害处**：一次读数的偶然 id、一次裁决的日期，会变成永久文本，而它们**不描述这件事本身**。**判据一句话：注释写含义，不写运行痕迹/日期/枝名/事项号/提交哈希**（与"读数页不进枝"同一条道理）。
  · 座位因此把"装车前先跑钩子判据"变成常态（省三趟白跑），并要求报"某车被挡"时附 `--range base..tip` 的命令原文。
 **六条 `dm/` 枝归位（`D-1201-038`）**：远端只剩 6 条（决策者已把 13 条已落地与 `dm/autodiff-a7` 从远端删掉、本地留）：`dm/autodiff-a8` → `autodiff`、**`dm/cc-supplements` → `cc-eval-readings`（1 笔，CC 读数要用 ⇒ 插到所有 CC 车之前）**、`dm/test-throughput-2` → `tools`、`dm/startup-2` → `perf`、`dm/access-atomic` → `concurrency`（8 笔/91 文件）、`dm/each-syntax` → `concurrency`。**六条都落后 80–90 笔 ⇒ 先换底再装**；`dm/` 是决策者的枝：**换底可以，撞了报协调者、不许自己解冲突改枝内容**。
+## 2026-12-01T10:20+08:00 三棵崩溃遗留的远端 run 已按记录的 PID 结束（解开树锁）
+**判据**：这三个进程链的**父进程都已死**（铁律 20 ① 的"崩溃遗留"），且命令行点名了具体工作树；此前只读查证一直没有回声，故由协调者按**已记录的 PID** 整棵结束（铁律 11：只结束自己记录过 PID 的进程）。
+```
+PID 1224  (parent 95636 dead, 起于 2026-11-30T23:56:32)  ssh 88zjwei bash /tmp/camel-remote-pools-red-95636-20261130235629/run.sh
+PID 40284 (parent 50736 dead, 起于 2026-12-01T00:01:49)  pwsh → camel-remote（var-paths 树）
+  children: conhost 81068 / ssh 55280  (/tmp/camel-remote-var-paths-40284-20261201000150/run.sh)
+PID 77168 (parent 88636 dead, 起于 2026-12-01T00:13:51)  pwsh → camel-remote（var-paths 树，排队中那趟）
+  children: conhost 98140 / ssh 89676  (/tmp/camel-remote-var-paths-77168-20261201001353/run.sh)
+```
+**处理**：`taskkill /T /F` 逐棵结束（输出原文：`SUCCESS: The process with PID … has been terminated.`）；**没有碰任何 git 进程**，没有删任何锁文件——锁随进程结束失效。
+**为什么它们卡住**：面板上两趟都在 `phase: plan` 停留 55+ 分钟（`var-paths` 起于 00:01:50、`pools-red` 起于 23:56:29），而发起它们的会话已经不在 ⇒ 典型"会话死了、远端 run 还占着树"。
+**后果与恢复**：`var-paths` 树的锁解开后，`stdlib-reds` 立即重发 `--changed` 与 11 行 `--drop`；`perf` 那辆（`lane/perf-w-readings`）重跑它的读数。**教训**：会话被打断前若正在跑 `-QueueOnTreeLock`，下一个用同一棵树的车道会被无声挡住 **一个多小时**；以后车道交回/暂停前先看面板有没有自己那棵树的 `phase: plan` 残留。
