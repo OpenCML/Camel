@@ -2399,13 +2399,22 @@ export rule jvp_max_pool2d::<T>(x: T[...]) when is_float::<T>() {
     }
 }
 
-/// `d(avg_pool2d<2, 2, 0>(x)) = avg_pool2d<2, 2, 0>(dx)`: a mean of a window is a sum
-/// of its elements divided by a count that reads no element, so the tangent is the mean of the
-/// tangents -- and the padding's `+0` terms are `+0` on both sides. The window is the one the
-/// neighbouring `jvp_max_pool2d` writes, for the same reason.
-export rule jvp_avg_pool2d::<T>(x: T[...]) when is_float::<T>() {
-    avg_pool2d<2, 2, 0>(x) => func (dx: T[...]) {
-        avg_pool2d<2, 2, 0>(dx)
+/// `avg_pool2d<kernel, stride, padding>(x)` with the window handed over as ordinary values, for the reason
+/// `conv2d_over` gives: a rule's right side cannot write the `<>` positions itself.
+/// @example avg_pool2d_over([[[[1.0, 2.0], [3.0, 4.0]]]] as f32[1, 1, 2, 2], 2, 2, 0)    // [[[[2.5]]]]
+export func avg_pool2d_over::<T>(x: T[...], kernel: int, stride: int, padding: int) => T[...]
+    when is_float::<T>() {
+    return avg_pool2d<kernel, stride, padding>(x)
+}
+
+/// `d(avg_pool2d<kernel, stride, padding>(x)) = avg_pool2d<kernel, stride, padding>(dx)`: a mean of a
+/// window is a sum of its elements divided by a count that reads no element, so the tangent is the mean of
+/// the tangents -- and the padding's `+0` terms are `+0` on both sides. The window is the node's own
+/// `<>` triple, named as the rule's three last parameters so that one law answers every window, and it
+/// reaches the right side as ordinary values for `avg_pool2d_over`.
+export rule jvp_avg_pool2d::<T>(x: T[...], kernel: int, stride: int, padding: int) when is_float::<T>() {
+    avg_pool2d<kernel, stride, padding>(x) => func (dx: T[...]) {
+        avg_pool2d_over(dx, kernel, stride, padding)
     }
 }
 
