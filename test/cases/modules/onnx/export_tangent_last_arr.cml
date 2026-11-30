@@ -1,0 +1,39 @@
+/**
+ * The appended value's half of an `append`'s reverse, exported to ONNX: `:tangent/last_arr`
+ * answers the cotangent of the value the `append` appended, the last element of the result's
+ * cotangent, and it is the other side of the split `:tangent/init_arr` takes.
+ *
+ * The operator answers a Camel scalar, which is a rank-0 tensor in the graph but not a value a
+ * model may return, and a program that reached it through `append` cannot be exported yet (the
+ * forward `append` has no lowering either). So the program lets the scalar decide which array the
+ * model returns, and what the plan pins is the nodes the lowering builds: a `Slice` that starts at
+ * -1 -- the axis' last position -- and ends at the axis' own length, one past the last position,
+ * followed by the `Squeeze` that takes the axis away. A start of -1 with an end of -1 would be an
+ * empty slice, which is why the end is the extent and not the position.
+ */
+import { get_env } from env
+import { export_model } from onnx
+
+#op(':tangent/last_arr')
+func last_of::<T>(dy: T[]) => T panic
+
+/// The last element of a three-element cotangent picks one of two prefixes of `w`; the model's
+/// output stays an array, and the cotangent's last element is what decides it.
+func picked(w: float[3]) => float[?] {
+    return if last_of(w) > 0.0 then w->slice<0, 0, 2> else w->slice<0, 0, 3>
+}
+
+func main() => string! sync {
+    let w = [1.0, 2.0, 3.0] as float[3]
+    return match export_model<out: get_env('ONNX_OUT') ?? ''>(
+        func (w: float[3]) => float[?] {
+            picked(w)
+        },
+        (w)
+    ) {
+        case error e => {
+            return e
+        }
+        case v => 'exported'
+    }
+}
