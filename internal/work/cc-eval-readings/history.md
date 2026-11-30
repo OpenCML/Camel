@@ -530,3 +530,19 @@ o-child 只占 6.68%，页上那组是 91% 的另一形状）；W1-2/W1-3 → �
 **仍缺的一半**：该脚本**不算** `lang_nodes / cxx_nodes / lang_code_lines / cxx_code_lines` ⇒ 论文里 `360,597 / 412,341` 与 `233,807 / 222,644` **仍无驱动**；`git grep GRAPH_STATS|code_lines|lang_nodes` 在所有车道树的工具目录里无命中。已派原枝主人（有现成构建）在**同一脚本**上加 `-Nodes`（`GRAPH_STATS` 的 nodes）与 `-CodeLines`（`std::cpp` 行数），拿 CSV 已有 20 行逐行验。**全量只在冻结夜静机窗口跑**：静机估 15–20 分钟，load 50+ 时按 20% 超时会到小时级。
 
 **队列位置**：这条枝**插到最前**——它决定论文数能不能重跑，比其余工具车都急。
+
+## 2026-12-01T07:2x 论文数命令的干跑预演：21 条里 9 条被接受、4 条要改、8 条在构建机上跑不了
+
+清单（37 行）是**读页面读出来的**，没有一条命令被真跑过。干跑预演（只解析/只列，不跑、不构建、不读时间）结果：
+
+**9 条被接受并报出条数**：`budget_bound` 3 条、`onnx` 123 条、`nested_loop_stale_read` 7 条、`feat/linear` 321 条、`feat/consistency` 415 条；`w8-field-equality.mjs` rc=0（**今天在这棵尖上不是 `IDENTICAL`，输出 `spectral_norm … not identical`、`p1_matmul_chain … not identical`**）；`w9-module-operators.mjs` rc=0（表头 + 27 行模块）；`git ls-files` 类静态计数无风险。
+
+**4 条要改（确定项）**
+- `benchmarks/w10/gen_w10.mjs --nodes 4000` ⇒ `gen_w10: unknown argument --nodes`（`:40`，rc=1）——**参数名写错**，按脚本自己的解析器定名；
+- `w10-gt10k.mjs --shape literal --target 10000 --budget 120` ⇒ 参数被接受但**真去跑 camel**（`camel failed with no GRAPH_STATS`，`:93`）——不是干跑形态，要最小参数；
+- `test.js test/plans --selection-cases` ⇒ `[PLAN ERROR] --selection-cases: … test/plans is not JSON (EISDIR)`（这是干跑用法本身的问题；原命令要真跑约 5,000 条）；建议干跑形态 `--list-cases`；
+- 清单里同一条晋级命令出现两次（晋级 104 与闸门那次）当两个读数 ⇒ 并一行。
+
+**两处清单要补**：`Measure-Command { & $camel $case … }` 是**片段**（`$camel`/`$case` 未定义）；`§4-2` 说 `gc_soak` 要两个 `--arg` 但**值没写出来**。
+
+**结构性问题（比任何一条命令都重要）**：**构建机上没有 `pwsh`**（`command -v pwsh` → none）。清单里 8 条 `pwsh -File …` 在构建机上一条都不能直接执行——冻结夜照抄会在 8 条上全部"命令不存在"，那不是数不对，是**跑不起来**。⇒ 已派一条车道给每条写**宿主侧等价命令**（`camel-run.sh` / `node` 入口）并干跑验证，跑不了的逐条写"只能在 Windows 侧 + 谁怎么跑"。
