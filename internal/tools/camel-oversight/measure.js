@@ -12,6 +12,7 @@
 import { execFile } from 'node:child_process'
 import { readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
+import { arrivalClass } from '../../../scripts/lib/reading-scope.mjs'
 
 // The watch reads the coordinator's own checkout while it merges there. `git status` refreshes the
 // index under `index.lock` by default, and a merge that runs into that lock fails with "Unable to write
@@ -64,6 +65,30 @@ const PROTECTED = ['develop', 'main', 'release', 'fsh-dev', 'integration']
 // lanes were actually waiting, and the coordinator ran two lanes.
 const LANE_BRANCH = /^lane\//
 
+// Branches whose commits are a delivery that should be tidied before it is merged: lane/* and dm/*.
+// docs/ and seat/ branches are records and merging, not deliveries.
+const DELIVERY_BRANCH = /^(lane|dm)\//
+
+/// Delivery branches with the commits of their own and whether they touch code: the build, the cases
+/// or the tools (the arrival class `build` or `read`). A branch of pure pages, reports and records
+/// is not judged for noise.
+async function deliveriesOf(git) {
+    const line = (await git(['rev-parse', '--verify', '--quiet', 'origin/integration']).then(() => 'origin/integration', () => null)) || 'origin/develop'
+    const generated = await git(['show', `${line}:scripts/generated-files.json`])
+        .then((text) => (JSON.parse(text).generated || []).map((one) => one.file), () => [])
+    const names = (await git(['for-each-ref', '--format=%(refname:short)', 'refs/heads']))
+        .split('\n')
+        .filter((name) => name && !PROTECTED.includes(name) && DELIVERY_BRANCH.test(name))
+    const rows = []
+    for (const branch of names) {
+        const ahead = Number(await git(['rev-list', '--count', '--no-merges', '--cherry-pick', '--right-only', `${line}...${branch}`, '^origin/develop', `^${line}`]).catch(() => 'x'))
+        if (!Number.isFinite(ahead) || ahead === 0) continue
+        const files = (await git(['diff', '--name-only', `${line}...${branch}`]).catch(() => '')).split('\n').filter(Boolean)
+        rows.push({ branch, ahead, code: ['build', 'read'].includes(arrivalClass(files, generated)) })
+    }
+    return rows
+}
+
 /// Lane branches not yet merged, how far each is ahead and behind, and the worst behind. Merged means
 /// into integration once that branch exists (lanes land there; develop follows it on promotion), into
 /// develop before. A merge seat's own branch (seat/...) is the merging, not a lane waiting for it.
@@ -98,7 +123,7 @@ async function branchesOf(git) {
     const behinds = rows.map((row) => row.behind).filter((value) => value !== null)
     const waits = rows.filter((row) => row.waitHours !== null).sort((x, y) => y.waitHours - x.waitHours)
     const oldest = waits.length ? { branch: waits[0].branch, hours: waits[0].waitHours } : null
-    return { base, unmerged: rows.length, maxBehind: behinds.length ? Math.max(...behinds) : 0, oldest, rows }
+    return { base, unmerged: rows.length, maxBehind: behinds.length ? Math.max(...behinds) : 0, oldest, rows, deliveries: await deliveriesOf(git) }
 }
 
 /// Branches already merged into develop and not deleted, local and on origin.

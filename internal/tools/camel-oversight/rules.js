@@ -90,6 +90,29 @@ export const RULES = [
         },
     },
     {
+        // A lane's delivery is one item's clean history (rule 31): many commits of its own are the
+        // intermediate states of the work, which the owner folds before handing back. Only the
+        // branch's own commits count (`ahead` is measured against integration and develop, by patch,
+        // without merges), so what it merged in from others does not.
+        id: 'branch-noisy',
+        level: 'quiet',
+        hold: 0,
+        cooldown: 120,
+        check: ({ m, limits }) => {
+            const b = readable(m.branches) && m.branches
+            if (!b || !Array.isArray(b.deliveries)) return null
+            // Only branches that touch code are judged: a branch of pages, reports and records is
+            // delivered as it is.
+            const noisy = b.deliveries.filter((row) => row.code && row.ahead >= limits.maxAhead)
+            if (noisy.length === 0) return null
+            const names = noisy.map((row) => `${row.branch}（${row.ahead} 笔）`).join('、')
+            return {
+                key: noisy.map((row) => row.branch).sort().join(','),
+                text: `比 integration 多出 ${limits.maxAhead} 笔以上自己提交的车道分支：${names}。交回前整理（铁律 31）：同一件事的中间态合成一两笔，退回负责方整理。不挡新车道。`,
+            }
+        },
+    },
+    {
         // The standing slots are not full while an item that is being designed or built has nobody on
         // it. Judged by the items, not by a head count: a full set of lanes on the wrong things, or an
         // empty slot with nothing to start, is not what this says. Full slots, or no unattended item,
@@ -490,6 +513,7 @@ export const DEFAULT_LIMITS = {
     unmerged: 40,
     maxWaitHours: 12,
     maxBehind: 100,
+    maxAhead: 8,
     mergedLocal: 20,
     developStallMinutes: 25,
     staleMinutes: 120,

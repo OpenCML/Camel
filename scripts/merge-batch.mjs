@@ -108,6 +108,12 @@
  * has it) is skipped before the build, with the lines it found; a check that cannot read a lane is
  * reported and the lane merges unchecked.
  *
+ * A lane that touches the build, the cases or the tools (arrivalClass build or read) and carries a commit of its own (merge base to its tip, along the first parent, so what it
+ * merged in from others is not read) whose every changed file is a generated file, or lies under
+ * the records directories (reports and work items), is skipped before the build with that commit's
+ * hash and title: a code lane delivers its change, and readings go to the item's history. A commit that mixes such files with code, cases or pages is
+ * not noise and does not stop the lane.
+ *
  * Exit codes: 0 done (lanes may have been skipped; read the summary), 2 the tool could not do its
  * job (bad arguments, dirty seat, a git command that failed, a build or plan run that gave no
  * verdict, touched plans that could not be selected, a plan run that left no summary or no timing
@@ -794,6 +800,30 @@ function main() {
         return hits.slice(0, 3).join('; ')
     }
 
+    // A lane's own commits (merge base to tip, first parent, no merges) that change only generated
+    // files or records (the reports and work-item directories). Returns up to three "<hash> <title>"
+    // strings joined; null when there is none or the lane's history could not be read.
+    const noiseCommits = (sha) => {
+        const base = git(['merge-base', baseSha, sha], { allowFailure: true })
+        if (base.code !== 0 || !base.out) return null
+        // Only a lane that touches the build, the cases or the tools is judged; pages, reports, records
+        // and generated files are delivered as they are.
+        const laneFiles = git(['diff', '--name-only', `${base.out}..${sha}`], { allowFailure: true })
+        if (laneFiles.code !== 0 || !['build', 'read'].includes(arrivalClass(laneFiles.out.split('\n').filter(Boolean), generated.map((one) => one.file)))) return null
+        const listed = git(['rev-list', '--first-parent', '--no-merges', `${base.out}..${sha}`], { allowFailure: true })
+        if (listed.code !== 0 || !listed.out) return null
+        const generatedFiles = new Set(generated.map((one) => one.file))
+        const noisy = (file) => generatedFiles.has(file) || file.startsWith('internal/reports/') || file.startsWith('internal/work/')
+        const hits = []
+        for (const commit of listed.out.split('\n')) {
+            const files = git(['diff-tree', '--no-commit-id', '--name-only', '-r', '--root', commit], { allowFailure: true })
+            if (files.code !== 0 || !files.out) continue
+            if (!files.out.split('\n').every(noisy)) continue
+            hits.push(`${commit.slice(0, 12)} ${git(['log', '-1', '--format=%s', commit]).out}`)
+        }
+        return hits.length ? hits.slice(0, 3).join('; ') : null
+    }
+
     const mergeAll = (candidates, afterReason) => {
         for (const { lane, sha } of candidates) {
             if (sha === null) {
@@ -807,6 +837,11 @@ function main() {
             const traces = processTraces(lane, sha)
             if (traces) {
                 skipped.push({ branch: lane.branch, reason: `its added lines carry process traces, which the pre-push hook refuses: ${traces}` })
+                continue
+            }
+            const noise = noiseCommits(sha)
+            if (noise) {
+                skipped.push({ branch: lane.branch, reason: `it carries commits that change only generated files or records (internal/reports/, internal/work/), which a lane does not commit: ${noise}` })
                 continue
             }
             const result = mergeOne(lane, sha, args.integration)

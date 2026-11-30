@@ -141,6 +141,18 @@ const rule = (id) => RULES.find((r) => r.id === id)
     check('branch-orphan is silent with none', rule('branch-orphan').check({ items: { rows: [], orphans: [] } }) === null)
 }
 {
+    const row = (branch, ahead, code = true) => ({ branch, ahead, code })
+    const at = (deliveries) => rule('branch-noisy').check({ m: { branches: { deliveries } }, limits: DEFAULT_LIMITS })
+    const found = at([row('lane/a', 7), row('lane/b', 8), row('lane/c', 12)])
+    check('branch-noisy names the branches at or above the limit with their counts and says to tidy before handing back',
+        found && found.text.includes('lane/b（8 笔）') && found.text.includes('lane/c（12 笔）') && !found.text.includes('lane/a') && found.text.includes('交回前整理（铁律 31）'), found && found.text)
+    check('branch-noisy is silent just under the limit', at([row('lane/a', 7)]) === null)
+    check('branch-noisy is silent for a branch that touches no code, however many commits', at([row('lane/docs', 20, false)]) === null)
+    check('branch-noisy judges dm/ branches too', (at([row('dm/x', 9)]) || {}).text?.includes('dm/x（9 笔）'))
+    check('branch-noisy is silent when the branches cannot be read', rule('branch-noisy').check({ m: { branches: { unreadable: 'x' } }, limits: DEFAULT_LIMITS }) === null)
+    check('branch-noisy has a quiet level and a hold', rule('branch-noisy').level === 'quiet' && rule('branch-noisy').hold === 0)
+}
+{
     // `design` has nobody on it and is in design; `work` has two people.
     const slots = { dev: { running: 2, total: 2 } }
     const lanes = { slots, lanes: [] }
