@@ -427,6 +427,12 @@ std::string toString(const GraphFootprint &footprint);
 enum class CommitCheck : uint8_t {
     Effect = 0, // the body reaches past the type
     Order  = 1, // two conflicting accesses of one region no path orders
+    // The two questions asked against the signature an `edit` block declares (the block is a
+    // declaration position, and the proof of it is the commit's). The first says the committed
+    // graph is another function than the one the block declares; the second that it touches a
+    // resource the declaration does not name, and the violation names that resource.
+    DeclaredSignature = 2,
+    DeclaredEffect    = 3,
 };
 
 std::string_view commitCheckName(CommitCheck check);
@@ -548,11 +554,18 @@ class CommitCheckWalks;
 /// commit: pass the same instance to every call and the walks under the two questions are built
 /// once. Left null, this call builds its own, which is the reading a caller with one graph gets --
 /// the answer is the same either way.
+///
+/// `declaration` is the type the caller wants the effect question asked against, when the caller
+/// states one: a block's commit answers for the type the block declares, which is not always the
+/// type the graph itself carries (`Draft<F>` opened from the head, the declaration written at the
+/// position). Left null, the graph's own type is the declaration -- the reading a program's
+/// `commit` and every pass take.
 std::optional<CommitViolation> commitViolation(
     const Program &program, const GCGraph &graph, std::span<const gc_node_ref_t> made = {},
     std::span<const gc_node_ref_t> changed = {}, const GCGraph *before = nullptr,
     const Program *beforeProgram = nullptr, bool asksEffects = true, bool asksOrder = true,
-    const EditNote *edits = nullptr, std::size_t editCount = 0, CommitCheckWalks *walks = nullptr);
+    const EditNote *edits = nullptr, std::size_t editCount = 0, CommitCheckWalks *walks = nullptr,
+    const camel::core::type::FunctionType *declaration = nullptr, bool declarationStated = false);
 
 /// The implementation of `CommitCheckWalks`: one walk per program (the one the commit publishes
 /// and, when there is one, the one it started from), each with the resolver that reads a callee's
@@ -568,7 +581,8 @@ class CommitCheckWalks {
     friend std::optional<CommitViolation> commitViolation(
         const Program &, const GCGraph &, std::span<const gc_node_ref_t>,
         std::span<const gc_node_ref_t>, const GCGraph *, const Program *, bool, bool,
-        const EditNote *, std::size_t, CommitCheckWalks *);
+        const EditNote *, std::size_t, CommitCheckWalks *, const camel::core::type::FunctionType *,
+        bool);
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };

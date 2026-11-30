@@ -1,0 +1,13 @@
+// The same `#jit` function called twice: what a `#jit` call is worth to a run is that the second
+// call finds the machine code the first one made, not that the first one finished. The two values
+// are the function's, and the run's own reading (`invoke` counting a reused graph version) says the
+// second call compiled nothing.
+#jit
+func square(x: int) => int {
+    x * x
+}
+
+func main() sync {
+    println(square(7))
+    println(square(9))
+}

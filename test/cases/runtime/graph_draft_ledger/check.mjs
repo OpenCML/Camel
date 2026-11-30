@@ -93,17 +93,19 @@ import fs from 'node:fs'
 import path from 'node:path'
 import url from 'node:url'
 
+import { scanDirs, ENGINE_PARTS } from '../../../../scripts/lib/source-roots.mjs'
+
 const HERE = path.dirname(url.fileURLToPath(import.meta.url))
 // test/cases/runtime/graph_draft_ledger -> the checkout root.
 const REPO_ROOT = path.resolve(HERE, '..', '..', '..', '..')
 const BASELINE_PATH = path.join(HERE, 'baseline.json')
 
-// The roots the ledger reads: the four source roots of the layout map
-// (`docs/design/architecture/layout-map.cn.md`), under `src/` since the move and under
-// their own names before it (`src/`, `include/` and `modules/` before the layout move).
-// `test/`, `docs/` and the library's own `.cml` are deliberately absent: the ledger page and this
+// The roots the ledger reads: the engine's and the libraries' source roots (scripts/lib/source-roots.mjs,
+// which follows the layout map in `docs/design/architecture/layout-map.cn.md`), and the names the
+// same blocks had before the layout move.
+// The rest of `test/`, `docs/` and the library's own `.cml` are deliberately absent: the ledger page and this
 // checker talk about `GraphDraft` by name all day, and the engine's sources must not.
-const SOURCE_ROOTS = ['src/kernel', 'src/parse', 'src/compile', 'src/stdlib', 'kernel', 'parse', 'compile', 'lib']
+const SOURCE_ROOTS = [...scanDirs(ENGINE_PARTS, REPO_ROOT), 'kernel', 'parse', 'compile', 'lib']
 
 // The transaction's own two files: the wall, not a resident (see the header).
 const TRANSACTION_FILES = new Set(['graph_txn.h', 'graph_txn.cpp'])

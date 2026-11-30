@@ -1,0 +1,30 @@
+# The footprint of an `edit`/`view` block is the footprint of its body. A block is a static
+# construction -- a call of a closure the program writes where the block stands -- so what a function
+# that holds one reaches is what that closure's body reaches, and a pass that prints or writes a file
+# can promise exactly that (`uses var console`), which is what "a pass is a function" needs.
+#
+# The rule is general and its scope this round is narrow: a closure the program writes here and whose
+# body is in hand is measured from that body; a closure that takes parameters, or whose body is not in
+# hand (a parameter of function type), keeps the conservative reading, because what a call through it
+# reaches is said by the arguments at each call site.
+tier = "fast"
+
+[[tests]]
+name = "block_footprint.keeps_its_promise"
+desc = "A function holding an edit block whose body prints keeps a `uses var console` promise, and the block still commits and hands its function back."
+kind = "behavior"
+case = "../../cases/probe/editview/block_footprint_ok.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["body ran", "answer = 3"]
+timeout_ms = 20000
+
+[[tests]]
+name = "block_footprint.names_the_one_resource"
+desc = "The block's body writes a file while the enclosing function promises only `console`: the check names `fs` and not 'anything'."
+kind = "behavior"
+case = "../../cases/probe/editview/block_footprint_exceeds.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 1
+expect_stderr_contains = ["UsesPromiseViolated", "does not keep its resource promise: fs"]
+timeout_ms = 20000

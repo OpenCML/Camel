@@ -1,0 +1,33 @@
+# The corpus's `branch arm` class, read case by case after the branch began to carry.
+#
+# The corpus scan's shape table names these under `branch arm`: a parallel benchmark and the
+# fannkuch model. The question is what each one does now. The benchmark runs -- that class is gone.
+# The model is refused for the next class behind it: `perm` is handed to a call that writes it back
+# through its `var` parameter, which is the write-back entry's own plan.
+#
+# The table's third representative, `test/cases/compile/stream/probe_var_null.cml`, is not a branch
+# case at all: it is a pinned language reading of its own (`var v = null` stays `void`, `v ?? 0` is
+# refused), so it is not read here.
+
+[[tests]]
+name = "probe.corpus_arm.mandelbrot_rows"
+desc = "The parallel benchmark the shape table lists under `branch arm`: on the SSA lowering its branch now carries instead of being refused, so the reading is that it compiles and the graph is dropped without being run."
+kind = "positive"
+tier = "fast"
+case = "../../../../benchmarks/parallel/cases/mandelbrot_rows.cml"
+args = ["--lowering", "ssa", "${case}", "std::nop"]
+expect_exit = 0
+
+[[tests]]
+name = "probe.corpus_arm.fannkuch_model"
+desc = "The fannkuch model the shape table lists under `branch arm`: with the arm no longer refused, the first sentence the lowering gives is the write-back one -- `perm` is handed to a call that writes it through its `var` parameter (line 36, column 9) -- and the `Unresolved reference` lines after it are that refusal's cascade, which is the shape the write-back plan will pin."
+kind = "negative"
+tier = "fast"
+case = "../../../../benchmarks/rq1/fannkuch-redux/model.cml"
+args = ["--lowering", "ssa", "${case}", "std::nop"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::LoweringNotImplemented"
+expect_diagnostic_file = "model.cml"
+expect_diagnostic_line = 36
+expect_diagnostic_column = 9
+expect_output_contains = ["--lowering ssa does not handle a `var` handed to a call that writes it through its `var` parameter yet: the `var` perm"]

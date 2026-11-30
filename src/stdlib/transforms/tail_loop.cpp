@@ -182,7 +182,8 @@ TailLoop tailLoopOf(
     draft.setInsertRegion(condRegion);
     Half condHalf(draft, &function, program, false);
     copyInto(condHalf);
-    condHalf.branchHook = plainBranchHook(draft, condHalf, &function, program);
+    condHalf.branchHook    = plainBranchHook(draft, condHalf, &function, program);
+    condHalf.inlineCallees = true;
     std::vector<gc_node_ref_t> condPorts;
     for (size_t k : states) {
         Type *type               = function.funcType()->normTypeAt(k);
@@ -212,7 +213,8 @@ TailLoop tailLoopOf(
     draft.setInsertRegion(bodyRegion);
     Half bodyHalf(draft, &function, program, false);
     copyInto(bodyHalf);
-    bodyHalf.branchHook = plainBranchHook(draft, bodyHalf, &function, program);
+    bodyHalf.branchHook    = plainBranchHook(draft, bodyHalf, &function, program);
+    bodyHalf.inlineCallees = true;
     std::vector<gc_node_ref_t> bodyPorts;
     for (size_t k : states) {
         Type *type               = function.funcType()->normTypeAt(k);
@@ -253,7 +255,8 @@ TailLoop tailLoopOf(
     // in.
     Half afterHalf(draft, &function, program, false);
     copyInto(afterHalf);
-    afterHalf.branchHook = plainBranchHook(draft, afterHalf, &function, program);
+    afterHalf.branchHook    = plainBranchHook(draft, afterHalf, &function, program);
+    afterHalf.inlineCallees = true;
     for (size_t at = 0; at < states.size(); ++at) {
         gc_node_ref_t ended = loop;
         if (states.size() > 1) {
@@ -276,6 +279,68 @@ TailLoop tailLoopOf(
     made.program    = rt::ProgramHold(*context, group.program());
     made.states     = states.size();
     made.invariants = normPorts.size() - states.size();
+    return made;
+}
+
+TailLoop inlinedHelpersOf(
+    const camel::core::context::context_ptr_t &context, const rt::Program *program,
+    const rt::GCGraph &function) {
+    if (program == nullptr || function.funcType() == nullptr || !function.closureNodes().empty() ||
+        function.name().starts_with("inlined_of_")) {
+        return notRewritten("");
+    }
+    // Only a body with a branch has an arm that cannot hold a call: a straight-line body keeps its
+    // calls, which the cut of the body reads as they are. A loop is left to its own cut.
+    bool hasBranch = false;
+    bool hasCall   = false;
+    for (gc_node_ref_t ref = 0; ref < function.nodeCount(); ++ref) {
+        const rt::GCNode *face = function.node(ref);
+        if (face == nullptr) {
+            continue;
+        }
+        if (face->kind == rt::GCNodeKind::Loop || waitsOnAStatement(function, ref)) {
+            return notRewritten("");
+        }
+        hasBranch = hasBranch || face->kind == rt::GCNodeKind::Join;
+        hasCall = hasCall ||
+                  (face->kind == rt::GCNodeKind::Func && function.calleeIdOf(ref) != function.id());
+    }
+    if (!hasBranch || !hasCall) {
+        return notRewritten("");
+    }
+    const camel::graph::GraphView &view = function.view();
+    rt::GraphDraftGroup group(context, program);
+    const std::string name = "inlined_of_" + std::string(function.name());
+    const GraphId member   = group.reserve(name, name);
+    auto &draft            = group.transaction(member).edit();
+    draft.setFuncType(function.funcType());
+    Half root(draft, &function, program, false);
+    if (!addWithPorts(root, view)) {
+        return notRewritten("");
+    }
+    const std::span<const gc_node_ref_t> normPorts = function.normPorts();
+    for (size_t i = 0; i < normPorts.size(); ++i) {
+        Type *type               = function.funcType()->normTypeAt(i);
+        const gc_node_ref_t port = draft.addPortNode(type, draft.allocateRuntimeSlot(type));
+        draft.appendNormPort(port);
+        root.portOf[i] = port;
+    }
+    root.branchHook    = plainBranchHook(draft, root, &function, program);
+    root.inlineCallees = true;
+    SplitGraph refusal;
+    const gc_node_ref_t exit = valueBehindGates(function, function.exitNodeRef());
+    if (exit >= function.nodeCount() || !root.copyHalf(exit, refusal) ||
+        root.copyOf[exit] == rt::kInvalidNodeRef || root.inlined == 0) {
+        return notRewritten("");
+    }
+    const gc_node_ref_t answer = root.copyOf[exit];
+    draft.setExitNode(answer);
+    draft.setOutputNode(answer);
+    draft.setReturnNode(answer, rt::GCReturnKind::Self);
+    group.encode();
+    TailLoop made;
+    made.graph   = const_cast<rt::GCGraph *>(group.encoded(member));
+    made.program = rt::ProgramHold(*context, group.program());
     return made;
 }
 

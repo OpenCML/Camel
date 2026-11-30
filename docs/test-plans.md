@@ -469,16 +469,15 @@ not the second: `verify_ms_total` / `verify_in_slot_ms_total` and the same pair 
 `settle_ms` (resuming from the child's `close` and normalizing), `validate_ms`, `cleanup_ms`
 (removing the test's scratch directory) and `verify_wait_ms_total` (the queue in front of the
 verification width). `components_ms` is the partition of `no_child_ms_total` into `scratch`,
-`probe`, `take`, `prep`, `spawn`, `settle`, `validate`, `verify`, `cleanup` and `tail`, so it always sums
-to it. `take` is the host token pool's take, from the request to the answer (`take_ms` per test, and `take_serve_ms`, the part
-of it the pool's helper spent waiting on the pool: what is left is the helper being busy or the pipe). There is a one-second `timeline` of slots held and children running, a `loop_lag` block (a
+`probe`, `prep`, `spawn`, `settle`, `validate`, `verify`, `cleanup` and `tail`, so it always sums
+to it. There is a one-second `timeline` of slots held and children running, a `loop_lag` block (a
 timer that reports how late it fired: the runner's own thread being unavailable is what makes a
 chatty child wait on a full stdout pipe), and the top contributors by name for each field — a
 total without names is how the wrong thing gets optimized. `test_timings` is one record per test
 with all of those intervals and its `at` marks relative to the start of the run, the plan that ran
 it (`plan`, the name every record uses, and `plan_path`), and its own CPU figure -- `cpu_ms`, with
 `cpu_reason` where the host read none, so the per-test cost is in the record the timing questions
-are already asked of. The run prints one `[SLOT]` line with the ratio and the totals. A `[PHASES]` line follows it with the slot time of the phases before and after a child and the cases each counts: pre-spawn (scratch, token take and the part of it on the pool, prep, spawn), validation, probes, and the serial cases with the time they locked the others out.
+are already asked of. The run prints one `[SLOT]` line with the ratio and the totals. A `[PHASES]` line follows it with the slot time of the phases before and after a child and the cases each counts: pre-spawn (scratch, prep, spawn), validation, probes, and the serial cases with the time they locked the others out. A case takes no token of its own (see "The host's tokens" below), so `token take 0 per case` stands where the take once was, and the cost of the lease -- the wait for the first token, and the time and number of the helper calls -- is beside it. With a pool, the `[TOKEN]` line says what the lease held: its average and largest holding against `--jobs`, how often it grew, shrank for the share and gave back at the tail.
 
 Each of those records also carries the case's own cost in the currency the case spends: `cpu_ms`
 is the CPU time (user + system) the kernel charged this case's process tree, read by the wrapper
@@ -698,6 +697,13 @@ of a run names the base (the ref, and the commit it resolved to).
   carries `"also": ["feat/parse/frontend.plan.toml"]`, because the front-end AST
   snapshot hashes every `.cml` of the repository, so a case that lands unrecorded is a file that
   changed and no plan read.
+- **Rules for every file of a kind** (`alsoEverywhere`): a suffix, the path prefixes and directory
+  names it leaves out, and the plans it adds beside whatever the first matching rule selects. The
+  `.cml` rule adds `feat/parse/frontend.plan.toml` for a `.cml` anywhere outside `internal/` and the
+  directories the record skips, so a `.cml` under `benchmarks/` or `examples/` reads the AST record
+  too. The same scope is `inAstScope` in `scripts/lib/reading-scope.mjs`, which
+  `scripts/check-ast-hashes.mjs` counts with; `test/tools/selection-ast-scope.test.mjs` holds the two
+  to one set of files.
 - **File rules** (`rules`): the first matching prefix adds the plans the directory rule cannot
   reach but the same change can break. This is how `lib/tiles/**` selects the GPU plans under
   `test/plans/gpu/` (a change to the tiles C++ used to select only the CPU tiles plan),
@@ -2393,6 +2399,18 @@ and `数据 文件 🐫.txt` from `env_paths.cml`, which writes beside `get_cwd(
 That script now runs each case in a directory of its own under `CAMEL_TEST_TMPDIR`, removed with the
 case: what a case writes lands where the test's other output goes and goes with it. Any other harness
 that runs case programs owes the same.
+
+**A case cannot always choose its own directory, and those are the ones the rule above covers.** The
+`onnx::export_model` translation pass refuses a path that is a value rather than a constant of the
+program (`translation pass 'onnx::export_model' refused the graph: the output path ... is a value
+computed by ':str/format', not a constant of the graph`), so `export_model<out: '{}/m.onnx'->format<dir>>`
+is not a form `ort_*.cml` can take: the model's name is a literal and only the process's current
+directory chooses where it lands. Those cases are safe because every harness starts them in a
+directory of its own -- the python drivers in a `TemporaryDirectory()` (`cwd=` on the child), the sweep
+in its per-case directory -- and not because of anything in the case. A case with a *runtime* path
+(`save<out: '{}/m.onnx'->format<dir>>`, `fs.write_text`) can go further and take
+`get_env('CAMEL_TEST_TMPDIR') ?? ...`: `test/cases/modules/std/env/unicode/env_paths.cml` writes
+beside the scratch directory when the runner gives it one and beside `get_cwd()` on a direct run.
 
 What a *user* sees is unchanged: `camel x.cml` with `onnx::export_model out=model.onnx` still writes to
 the directory the user ran it in. Nothing here changes how the exporter resolves a path, only where a

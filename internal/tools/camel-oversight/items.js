@@ -223,11 +223,23 @@ export async function loadTargets(git, lines) {
 
 // A branch is already in a line when it is an ancestor of it, or when merging it into the line gives
 // back exactly the line's tree (the same change under other commits: a rebase, a cherry-pick).
+// `merge-tree --write-tree` answers the second question exactly, and it is what git 2.38 added; a git
+// without it (2.34 is what the build host has) refuses the option instead of answering, and the old
+// answer `false` read as "not in the line", which reported a branch whose content had already landed
+// as distance behind the line. The same question is asked of the patch ids `git cherry` compares: a
+// `-` line is a commit the line carries under another id, a `+` line is one it does not, so a branch
+// whose every commit is a `-` is carried whole. Null stays the one answer for "could not tell".
 async function contained(git, tip, target) {
     if (!target) return null
     if (await git(['merge-base', '--is-ancestor', tip, target.tip]).then(() => true, () => false)) return true
     const merged = await git(['merge-tree', '--write-tree', target.ref, tip]).catch(() => null)
-    return merged !== null && merged.split('\n')[0] === target.tree
+    if (merged !== null) return merged.split('\n')[0] === target.tree
+    const carried = await git(['cherry', target.ref, tip]).catch(() => null)
+    if (carried === null) return null
+    return carried
+        .split('\n')
+        .filter(Boolean)
+        .every((line) => line.startsWith('-'))
 }
 
 // The commit that merged a branch this machine cannot see, from the message the merge seat writes:

@@ -1,0 +1,37 @@
+# The branch that brings several things out, read on the paths that must agree.
+#
+# `two_writes_in_arm.cml` holds two shapes: `pick`, where both arms write both names, and `half`,
+# where each arm writes one of them and leaves the other alone (that arm hands the join the value the
+# name entered the branch with). The two ways a branch is lowered -- `--lowering ssa`, where a `var`
+# is a value and the branch carries it, and the default path, where it keeps its cell -- have to give
+# the same answers, and the two back ends have to agree with each other.
+
+[[tests]]
+name = "probe.branch_carry.ssa.nvm"
+desc = "Both shapes on the SSA lowering, executed by the node VM."
+kind = "positive"
+tier = "fast"
+case = "../../../cases/probe/ssa-path-write/two_writes_in_arm.cml"
+args = ["--lowering", "ssa", "${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["pick(1) = 7 pick(3) = 3", "half(1) = 207 half(3) = 101"]
+
+[[tests]]
+name = "probe.branch_carry.default.nvm"
+desc = "Both shapes on the default path, executed by the node VM."
+kind = "positive"
+tier = "fast"
+case = "../../../cases/probe/ssa-path-write/two_writes_in_arm.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["pick(1) = 7 pick(3) = 3", "half(1) = 207 half(3) = 101"]
+
+[[tests]]
+name = "probe.branch_carry.ssa.fvm"
+desc = "Both shapes on the SSA lowering, executed by the bytecode VM: the same answers as the node VM, with the standard optimization pipeline in front of it."
+kind = "positive"
+tier = "fast"
+case = "../../../cases/probe/ssa-path-write/two_writes_in_arm.cml"
+args = ["--lowering", "ssa", "${case}", "std::fvm"]
+expect_exit = 0
+expect_stdout_contains = ["pick(1) = 7 pick(3) = 3", "half(1) = 207 half(3) = 101"]

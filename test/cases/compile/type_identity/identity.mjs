@@ -139,7 +139,11 @@ func main() sync {
     return 0
 }
 `)
-    return { ok: result.status === 0 && result.out.trim() === 'true', ran: result.status === 0, out: result.out }
+    // The answer is the first line the program prints. `main` also hands back the value it
+    // returned, and the runtime prints that after the answer (`0`), so comparing the whole
+    // output with `'true'` answered "not one type" for every pair no matter what the graph said.
+    const answer = result.out.split('\n').map((line) => line.trim()).find((line) => line !== '')
+    return { ok: result.status === 0 && answer === 'true', ran: result.status === 0, out: result.out }
 }
 
 let failures = 0

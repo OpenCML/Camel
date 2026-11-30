@@ -1,0 +1,31 @@
+/**
+ * The output of a `loop` over a tensor state multiplied by a weight the loop never reads (`sum(h * m.wo)`),
+ * differentiated in reverse under the library against the engine and a central difference. The tangent of
+ * that product reads the loop's value and the tangent of a parameter, so it is computed after the loop by the
+ * backward half and only the loop's value crosses the cut: a node above the loop that is handed a tangent is a
+ * tangent computation, however it reaches one.
+ */
+import { with_grad as engine_with_grad } from autodiff
+import { with_grad } from vjp
+import { abs, sum, tanh } from tensor
+
+type M = { w: f64[...], wo: f64[...] }
+
+with <m: M>
+func readout(h0: f64[...], n: int) => float {
+    let h = loop h = h0 for i in range(0, n, 1) do tanh(h @ m.w)
+    return float(sum(h * m.wo))
+}
+
+func main() sync {
+    let m = { w: [[0.9, 0.8], [-0.3, 0.2]] as f64[2, 2], wo: [0.6, -0.3] as f64[] }
+    let h0 = [0.5, 0.1] as f64[]
+    let library = with_grad(readout)<m>(h0, 3)
+    let engine = engine_with_grad(readout)<m>(h0, 3)
+    let gap = float(sum(abs(library.1.w - engine.1.w))) + float(sum(abs(library.1.wo - engine.1.wo)))
+    let h = 0.000001
+    let up = { w: m.w, wo: [0.6 + h, -0.3] as f64[] }
+    let down = { w: m.w, wo: [0.6 - h, -0.3] as f64[] }
+    let fd = (readout<up>(h0, 3) - readout<down>(h0, 3)) / (2.0 * h)
+    println(`loop_output value={} engine_agrees={} fd_wo0_agrees={}`->format<library.0, gap <= 0.000001, float(sum(abs(library.1.wo * ([1.0, 0.0] as f64[]) - [fd, 0.0] as f64[]))) <= 0.00001>)
+}

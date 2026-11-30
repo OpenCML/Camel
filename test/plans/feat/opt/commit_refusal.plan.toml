@@ -150,7 +150,7 @@ kind = "behavior"
 case = "../../../cases/opt/commit_checks/inline_two_reads.cml"
 args = ["${case}", "std::cxx::inline", "std::nvm"]
 expect_exit = 0
-expect_stdout_contains = ["7"]
+expect_stdout_matches = ["^7$"]
 
 # ③, the tier itself, as two drafts read under both answers the one build cell can hold. The first
 # draft adds an access and is refused with the cell off; the second adds no node at all and is
@@ -447,4 +447,4 @@ desc = "The W1 defect sample, now ordered: a read inside a loop and a write afte
 case = "../../../cases/opt/inline/var_array_loop_then_write.cml"
 args = ["${case}", "std::opt", "std::nvm"]
 expect_exit = 0
-expect_stdout_contains = ["8"]
+expect_stdout_matches = ["^8$"]

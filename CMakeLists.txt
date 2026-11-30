@@ -283,7 +283,7 @@ endif()
 # CAMEL_PACKAGE_MINIMAL -- the full list minus the modules CAMEL_MINIMAL_DROPS names.
 set(CAMEL_ALL_MODULES
     io process math time random this fs hash re str env json para test_support
-    sim tensor tiles nn transforms autodiff laws ckpt bytes graph state verify rewrite onnx
+    sim tensor tiles jit nn transforms autodiff laws ckpt bytes graph state verify rewrite onnx
 )
 # The only place the minimal package's module set is written: what a minimal package leaves out is
 # the GPU back end, the deployment exporter, and the checkpoint library built on tensor, plus the
@@ -343,7 +343,7 @@ else()
 endif()
 
 # The test channel: the test-only passes a plan names as `test::<name>`, built as a `.cmo` of their
-# own and never part of libcamel (src/stdlib/test/module.cpp says what that buys and what makes it
+# own and never part of libcamel (test/passes/test/module.cpp says what that buys and what makes it
 # safe). It is not in CAMEL_ALL_MODULES -- the language has no `test` module, nothing exports
 # through it, and that list is what the module loop turns into the set of importable names -- but it
 # is a module target all the same: the same wrapper, the same manifest, the same install, so a
@@ -357,7 +357,7 @@ endif()
 # Every configuration builds it, `CAMEL_PACKAGE_MINIMAL` included: a plan run against a packaged
 # tree needs the channel that tree's plans name, and a package without it fails with `Unrecognized
 # pass 'test::...'` rather than with a sentence about a missing module.
-add_subdirectory(src/stdlib/test)
+add_subdirectory(test/passes/test)
 
 # The module a protocol-registration case imports (`test/plans/feat/modules/dup_protocol.plan.toml`):
 # it registers a protocol another module owns, which the executor manager refuses in every build.

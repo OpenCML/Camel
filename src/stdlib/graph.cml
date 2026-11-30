@@ -195,6 +195,18 @@ export func is_pure(n: Node) => bool
 /// @example may_be_recomputed(n)
 export func may_be_recomputed(n: Node) => bool
 
+/// Whether the node's operator hands its result to its holder alone, as storage the program may
+/// write (`OperatorTraits::freshResult`; `:struct/copy_arr` is the private copy a loop state starts
+/// from, and the rounds append to it in place). A pass may not put a constant in the place of such a
+/// call: a constant is one value every run of the graph shares, so the write that follows would
+/// carry one run's state into the next (design principles 11.3). This is not "the result
+/// allocates" -- an allocated value nothing writes in place may be folded like any other -- and the
+/// two folds of the library ask it by this name (`opt.cml` and `std/cxx/opt`), so neither knows an
+/// operator by name.
+/// @example-fragment n is a node of the surrounding pass
+/// @example fresh_result(n)
+export func fresh_result(n: Node) => bool
+
 /// Whether running the node can raise a fault where the program writes it (a division by zero, an
 /// index out of range, a conversion whose value does not fit). It is the operator table's own fact
 /// (`OperatorTraits::mayFault`, the one the C++ sweep reads) and the conversion's (`castMayFault`);
@@ -306,22 +318,20 @@ export func rule_of(g: Graph, name: string) => Graph?
 /// The name of the graph. This is *spelling*: it is the identifier the source wrote, so reading it
 /// needs a declaration that writes `spelling` in its clause (design principles 9.5). A transform
 /// that would pick a function by its name takes the function value instead.
-/// @example-fragment the reading needs a declaration that writes spelling in its clause, and a doc example is a body with nowhere to write one (design principles 9.5)
+/// @example-clause spelling
 /// @example name(graph_of(func (x: int) => int { x + 1 }))
 export func name(g: Graph) => string spelling
 
 /// The source origin id of the node, 0 when unknown. This is *spelling*: it is where the node was
 /// written, so reading it needs a declaration that writes `spelling` in its clause (design
 /// principles 9.5). Diagnostics and the debugger declare it; a transform does not read it.
-/// @example-fragment n is a node of the surrounding pass
-/// @example-fragment the reading needs a declaration that writes spelling in its clause, and a doc example is a body with nowhere to write one (design principles 9.5)
-/// @example origin(n)
+/// @example-clause spelling
+/// @example origin(nodes(graph_of(func (x: int) => int { x + 1 }))[0])
 export func origin(n: Node) => int spelling
 
 /// The value of a constant node as the type T (a number, a bool or a string), null for a node
 /// that is no constant of that type. T is written (`constant::<int>(n)`).
-/// @example-fragment n is a node of the surrounding pass
-/// @example constant::<int>(n)
+/// @example constant::<int>(nodes(graph_of(func (x: int) => int { 7 }))[0])    // 7: the root is that constant
 export func constant::<T>(n: Node) => T? when is_ordered::<T>()
 
 // ---- regions ----
@@ -346,9 +356,8 @@ export func region_parent(r: Region) => Region?
 /// The node on one line: its id, kind, operator and type. The text is *spelling*: it shows the
 /// number the node was created with, so reading it needs a declaration that writes `spelling` in
 /// its clause (design principles 9.5). Diagnostics and the debugger declare it.
-/// @example-fragment n is a node of the surrounding pass
-/// @example-fragment the reading needs a declaration that writes spelling in its clause, and a doc example is a body with nowhere to write one (design principles 9.5)
-/// @example show(n)    // '%2 Oper :op/mul_l : int'
+/// @example-clause spelling
+/// @example show(nodes(graph_of(func (x: int) => int { x + 1 }))[0])    // the node's spelling
 export func show(n: Node) => string spelling
 
 /// The canonical number of the node: its position in the order `nodes` gives, which the graph's own
@@ -369,8 +378,8 @@ export func id(h: Node) => int
 /// NodeId or the OperId. It is stable for the program, and it is *spelling*: it says the order the
 /// program was written in, which a transform may not depend on. Reading it needs a declaration that
 /// writes `spelling` in its clause (design principles 9.5); to order two nodes, use `id`.
-/// @example-fragment `n` is a graph, a node or an operator of the surrounding pass
-/// @example creation_id(n)
+/// @example-clause spelling
+/// @example creation_id(nodes(graph_of(func (x: int) => int { x + 1 }))[0])
 #op('graph:creation_id')
 export func creation_id(h: Graph) => int spelling
 #op('graph:creation_id')
@@ -557,11 +566,20 @@ export func add_constant::<T>(g: Graph, value: T) => Node when is_ordered::<T>()
 
 /// Checks the edits and makes the changed function: the same type as the one that was opened, with
 /// the values it captured, sharing every graph nothing changed. The draft is over. This is also
-/// the call an `edit` block's lowering makes: the block hands over the draft, and `Draft<F>`
-/// says what the commit gives, so no witness function is passed alongside it.
-/// @fails error value `GraphConflict` when a graph the draft touched changed since it was opened; error value `GraphInvalid` when an edit broke an invariant (the message names the graph, the node and the edge); error value `TxnUsed` when the draft was over already
-/// @example commit(open(func (x: int) => int { x + 1 }))
-export func commit::<F>(d: Draft<F>) => F! when is_function::<F>()
+/// the call an `edit` block's lowering makes.
+///
+/// One entry, and the declaration is always part of it: `G` is the type the position outside the
+/// block declares -- the block is a declaration position, and the type written there is the whole
+/// promise its value makes (design `graph-editing` 2: the expectation is the declaration the
+/// commit answers for). An `edit` block's lowering writes it as the second type argument
+/// (`commit::<F, G>`); a type the block does not write is the function that was opened, which is
+/// what `Draft<F>` holds. The commit answers two questions against `G`: the published graph's
+/// signature must be the one `G` declares, and every resource its body touches must be one `G`'s
+/// clause names (one report per resource the declaration leaves out).
+/// @fails error value `GraphConflict` when a graph the draft touched changed since it was opened; error value `GraphInvalid` when an edit broke an invariant (the message names the graph, the node and the edge) or when the published graph is not the declared function (the message names the signature or the resource the declaration leaves out); error value `TxnUsed` when the draft was over already
+/// @example commit::<func (x: int) => int, func (x: int) => int>(open(func (x: int) => int { x + 1 }))
+export func commit::<F, G>(d: Draft<F>) => G! when is_function::<F>()
+
 
 /// Drops the draft.
 /// @example abort(open(func (x: int) => int { x + 1 }))

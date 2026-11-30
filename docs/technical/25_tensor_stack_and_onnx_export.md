@@ -434,7 +434,11 @@ Every node evaluates to either a constant or a symbolic tensor:
   unclassified attribute by name, and Tiles reads the effective permission set
   (`effectivePermissions`), so `#strict` revokes the defaults there too. This is
   the class guard: an attribute a pass writes cannot reach a consumer that
-  silently ignores it.
+  silently ignores it. Interning a key and classifying it are two steps of one
+  change: the row is the one in `src/kernel/core/node_attrs.cpp`, and until it is
+  there a program that writes the attribute prints `UNCLASSIFIED ATTRIBUTE
+  "<key>"` and `feat.modules`' `inspect_attribute_fates` fails -- a table missing
+  a key is exactly what that test exists to notice.
 
 Export covers inference graphs. Training steps produced by `apply_gradients` are
 not exported.

@@ -273,6 +273,62 @@ const rule = (id) => RULES.find((r) => r.id === id)
     fs.rmSync(sandbox, { recursive: true, force: true })
 }
 
+// ---- a git that cannot answer with `merge-tree --write-tree` is not "not in the line" ------------
+// git 2.38 added the option and 2.34 (what the build host runs) refuses it. Refused, the question is
+// asked again through the patch ids `git cherry` compares, so a branch whose change landed under
+// another commit still reads as landed instead of reading as distance behind the line.
+{
+    const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'oversight-oldgit-'))
+    const env = { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' }
+    const run = (args) => {
+        const out = spawnSync('git', ['-C', repo, ...args], { encoding: 'utf8', env })
+        if (out.status !== 0) throw new Error(`git ${args.join(' ')}: ${out.stderr}`)
+        return out.stdout.trim()
+    }
+    run(['init', '-q', '-b', 'main'])
+    fs.writeFileSync(path.join(repo, 'base.txt'), 'base\n')
+    run(['add', '.'])
+    run(['commit', '-q', '-m', 'base'])
+    run(['checkout', '-q', '-b', 'lane/carried'])
+    fs.writeFileSync(path.join(repo, 'change.txt'), 'change\n')
+    run(['add', '.'])
+    run(['commit', '-q', '-m', 'lane/carried'])
+    run(['checkout', '-q', 'main'])
+    fs.mkdirSync(path.join(repo, 'internal', 'work', 'carried'), { recursive: true })
+    fs.writeFileSync(
+        path.join(repo, 'internal', 'work', 'carried', 'item.toml'),
+        `title = "carried"\nowner = "coordinator"\nstage = "开发"\nsince = "${stamp(40)}"\nbranches = ["lane/carried"]\ncriteria = []\nlinks = []\n`,
+    )
+    fs.writeFileSync(path.join(repo, 'internal', 'work', 'carried', 'history.md'), '# carried\n')
+    run(['add', '-A'])
+    run(['commit', '-q', '-m', 'items'])
+    run(['cherry-pick', 'lane/carried'])
+    run(['update-ref', 'refs/remotes/origin/integration', 'HEAD'])
+    run(['update-ref', 'refs/remotes/origin/develop', 'HEAD'])
+    const oldLines = { integration: 'origin/integration', develop: 'origin/develop' }
+    const readCarried = async (aGit) => {
+        const rows = (await items.readAll(aGit, items.gitSource(aGit, 'origin/integration'), oldLines, NOW)).rows
+        return rows.find((row) => row.id === 'carried')
+    }
+    const refusing = async (args) => {
+        if (args[0] === 'merge-tree') throw new Error(`git merge-tree: error: unknown option \`write-tree'`)
+        return run(args)
+    }
+    const answered = await readCarried(async (args) => run(args))
+    const refused = await readCarried(refusing)
+    check(
+        'a branch whose change landed under another commit reads as in the line',
+        answered.branches[0].inIntegration === true && answered.branches[0].behind === 2,
+        JSON.stringify(answered.branches[0]),
+    )
+    check(
+        'a git that refuses merge-tree --write-tree still answers through the patch ids',
+        refused.branches[0].inIntegration === true,
+        JSON.stringify(refused.branches[0]),
+    )
+    fs.rmSync(repo, { recursive: true, force: true })
+}
+
 fs.rmSync(root, { recursive: true, force: true })
 console.log(`oversight-items: ${checks} checks, ${failed} failed`)
 process.exit(failed === 0 && checks > 0 ? 0 : 1)

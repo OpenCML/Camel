@@ -121,10 +121,12 @@ expect_stdout = "0 1 2\n"
 # ---- the classes the cut has not taken yet: refused by name ----
 #
 # These three are corpus programs run on the SSA lowering, one shape each. The rebinding loop writes
-# a `var` that a loop body carries, and the loop-carried class is the one after the arm. fannkuch
-# writes one of its `var`s through a path, which is the one shape with a name and no step of the cut.
-# `exported.cml` reads and assigns an exported top-level `var` of another module, which is the
-# migration's last step: a value would have to stand for the module's own resource.
+# a `var` that a loop body carries, and the loop-carried class is the one the cut has not taken yet.
+# fannkuch has the arm class behind it (its branch writes two `var`s and the join carries them as a
+# tuple), so what it still runs into is a `var` handed to a call that writes it back and three
+# `var`s the loop carries. `exported.cml` reads and assigns an exported top-level `var` of another
+# module, which is the migration's last step: a value would have to stand for the module's own
+# resource.
 #
 # Each is refused by name, and the refusal is a diagnostic about the option that was asked for --
 # `--lowering ssa does not handle <shape> yet` -- not an internal error and not a claim about what a
@@ -135,29 +137,35 @@ expect_stdout = "0 1 2\n"
 
 [[tests]]
 name = "ssa_lowering.rebinding_loop.loop_carried"
-desc = "The rebinding loop (`acc = acc->append<v>` over a loop body) on the SSA lowering: `acc` is the loop-carried `var`, refused by name at its own declaration (line 40, column 9) with exit 1, and nothing falls back to the cell lowering."
+desc = "The loop-carried `var` with no branch in its way: `acc` is written in a loop body, read there and read after the loop, so the loop head is what carries it -- and it does, so the SSA lowering runs the program and it answers `10`. This case is `rebinding_loop.cml` with its one value-position branch taken out, and that is what the reading is for: the loop-crossing alone is not what was refused there, so the refusal `rebinding_loop.cml` used to give first belonged to the branch's arm, not to the loop. `rebinding_loop.cml` keeps its own entry below."
+kind = "positive"
+case = "../../../cases/probe/ssa-path-write/loop_carried_plain.cml"
+args = ["--lowering", "ssa", "${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["10"]
+
+[[tests]]
+name = "ssa_lowering.rebinding_loop.still_refused"
+desc = "`rebinding_loop.cml` itself, which holds `acc` written in a loop and read inside a value-position branch: that branch's arms now carry, so the loop-carried refusal this program used to give first is gone and the next class surfaces -- `xs` handed to a call that writes it back through its `var` parameter (line 63, column 9), the shape the write-back entry of another plan will pin. This entry pins only that the program is still refused with exit 1 and no fallback, not which sentence comes first."
 kind = "negative"
 case = "../../../cases/consistency/new_values/rebinding_loop.cml"
 args = ["--lowering", "ssa", "${case}", "std::nvm"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::LoweringNotImplemented"
 expect_diagnostic_file = "rebinding_loop.cml"
-expect_diagnostic_line = 40
-expect_diagnostic_column = 9
-expect_output_contains = ["--lowering ssa does not handle a loop-carried `var` yet: the `var` acc"]
 
 [[tests]]
 name = "ssa_lowering.fannkuch.not_lowered"
-desc = "The fannkuch program of the consistency corpus on the SSA lowering, whose `var`s run into two shapes the cut does not answer for yet: the branch inside the loop writes more than one `var`, and a branch's join carries one write (line 48, `perm1`, and line 50, `count`), while `perm` is handed to a call that writes it back through its `var` parameter (line 49). All three are refused by name at their own declarations; the first one's sentence, the diagnostic's name and its position are pinned, and no fallback to the cell lowering runs."
+desc = "The fannkuch program of the consistency corpus on the SSA lowering. The branch inside its loop writes more than one `var` (`perm1` and `count`), which the arm class now carries: the join holds one value slot and the two declarations reach it as a tuple of them, so the arm refusal this entry used to pin is gone. What is left are two other classes: `perm` is handed to a call that writes it back through its `var` parameter (line 41, refused first), and `nperm`, `flips` and `checksum` are loop-carried `var`s the cut reads as a cell (lines 45-47). The first refusal's sentence, the diagnostic's name and its position are pinned, and no fallback to the cell lowering runs."
 kind = "negative"
 case = "../../../cases/consistency/new_values/fannkuch_v1_original.cml"
 args = ["--lowering", "ssa", "${case}", "std::nvm"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::LoweringNotImplemented"
 expect_diagnostic_file = "fannkuch_v1_original.cml"
-expect_diagnostic_line = 40
+expect_diagnostic_line = 41
 expect_diagnostic_column = 9
-expect_output_contains = ["--lowering ssa does not handle a branch arm yet: the `var` perm1"]
+expect_output_contains = ["--lowering ssa does not handle a `var` handed to a call that writes it through its `var` parameter yet:"]
 
 [[tests]]
 name = "ssa_lowering.exported.not_lowered"

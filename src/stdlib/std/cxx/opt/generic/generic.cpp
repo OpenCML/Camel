@@ -1524,6 +1524,21 @@ size_t foldDraft(
             if (!isPureOper(transaction, id)) {
                 continue;
             }
+            // An operator whose result is its holder's own storage, which the program may write
+            // (`OperatorTable::freshResult`; `:struct/copy_arr` is the private copy a loop state
+            // starts from), is not evaluated: a constant in its place is one value every run of the
+            // graph shares, and the in-place append that follows would carry one run's elements
+            // into the next (design principles 11.3: writing in place needs the value to be no one
+            // else's). The fact is declared with the operator, and the Camel fold asks the same one
+            // (`is_operation`, src/stdlib/opt.cml), so neither pass knows an operator by name.
+            {
+                const auto *foldBody =
+                    reinterpret_cast<const GCOperBody *>(draft.payloadOf(id).data());
+                if (foldBody != nullptr && foldBody->oper != camel::core::kNoOper &&
+                    camel::core::OperatorTable::instance().freshResult(foldBody->oper)) {
+                    continue;
+                }
+            }
             // A node that cannot be replaced (the head of a branch arm) is still evaluated, to
             // tell the user of a constant that faults where it is written.
             const bool foldable = isFoldable(transaction, id);

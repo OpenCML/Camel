@@ -16,7 +16,7 @@ func subject(a: int, b: int) => int {
 func leak() => Node {
     let t = open(subject)
     let made = inline(t, nodes(graph_of(subject))[0], answer)
-    let edited = commit(t) !! subject
+    let edited = commit::<(a: int, b: int) => int, (a: int, b: int) => int>(t) !! subject
     println(`[draft-handle] committed, the edited function runs: ${edited(1, 2)}`)
     return made
 }

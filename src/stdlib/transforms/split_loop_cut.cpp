@@ -774,6 +774,49 @@ bool readLoopCut(
         std::vector<gc_node_ref_t> above;
         std::vector<gc_node_ref_t> stack{cut.exitTangentRoot};
         std::unordered_set<gc_node_ref_t> visited;
+        // Whether a node computes a tangent: it is the tangent of a parameter, a tangent of this
+        // loop's cell, or something computed from one (the tangent of a parameter the loop never
+        // read is read above the cell all the same, and its product with the loop's value is a
+        // tangent).
+        std::unordered_map<gc_node_ref_t, char> taintMemo;
+        const std::span<const gc_node_ref_t> sourcePorts         = function->normPorts();
+        const std::function<bool(gc_node_ref_t)> carriesATangent = [&](gc_node_ref_t node) -> bool {
+            if (node >= function->nodeCount()) {
+                return false;
+            }
+            if (const auto known = taintMemo.find(node); known != taintMemo.end()) {
+                return known->second != 0;
+            }
+            taintMemo[node]        = 0;
+            const rt::GCNode *face = function->node(node);
+            bool tainted           = false;
+            if (face == nullptr || face->kind == rt::GCNodeKind::Data) {
+                tainted = false;
+            } else if (face->kind == rt::GCNodeKind::Port) {
+                const auto at = std::find(sourcePorts.begin(), sourcePorts.end(), node);
+                tainted =
+                    at != sourcePorts.end() && parameterOfPort(
+                                                   function->funcType(),
+                                                   static_cast<size_t>(at - sourcePorts.begin()))
+                                                   .second;
+            } else {
+                tainted = std::any_of(
+                    cut.projections.begin(),
+                    cut.projections.end(),
+                    [node](const LoopProjection &one) { return one.tangent && one.node == node; });
+                tainted = tainted || function->callTangentArgsOf(node) != 0;
+                if (!tainted && face->kind != rt::GCNodeKind::Loop) {
+                    for (gc_node_ref_t input : dataInputsOf(function->view(), node)) {
+                        if (carriesATangent(input)) {
+                            tainted = true;
+                            break;
+                        }
+                    }
+                }
+            }
+            taintMemo[node] = tainted ? 1 : 0;
+            return tainted;
+        };
         while (!stack.empty()) {
             const gc_node_ref_t ref = stack.back();
             stack.pop_back();
@@ -796,15 +839,11 @@ bool readLoopCut(
                 // A node that reads the cell's value and also one of its tangents is a tangent
                 // computation: the forward half cannot take it, and what crosses is the value it
                 // reads. A node that reads values alone is the residual itself.
-                const bool readsATangent =
-                    std::any_of(reads.begin(), reads.end(), [&cut](gc_node_ref_t input) {
-                        return std::any_of(
-                            cut.projections.begin(),
-                            cut.projections.end(),
-                            [input](const LoopProjection &one) {
-                                return one.tangent && one.node == input;
-                            });
-                    });
+                // A call that is handed tangents -- of the loop, or of a parameter the loop never
+                // read
+                // (`sum(h * wo)` reads the tangent of `wo`) -- is a tangent computation too.
+                const bool readsATangent = function->callTangentArgsOf(ref) != 0 ||
+                                           std::any_of(reads.begin(), reads.end(), carriesATangent);
                 if (!readsATangent) {
                     above.push_back(ref);
                     continue;
@@ -1505,6 +1544,11 @@ SplitGraph cutLoopGraph(
         if (!buildForwardLoop(cut, *mainTape, mainOut)) {
             stopForward();
             return built;
+        }
+        // A statement of the function may wait for the loop (an order edge, as the print of a
+        // loop's value does): it waits for the loop this half runs.
+        if (forward.copyOf[cut.loop] == rt::kInvalidNodeRef) {
+            forward.copyOf[cut.loop] = mainOut.loop;
         }
         const std::vector<gc_node_ref_t> &values = mainOut.values;
         const gc_node_ref_t tapeValue            = mainOut.tapeValue;

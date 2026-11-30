@@ -47,7 +47,7 @@ func main() spelling sync {
     // The anchor is still there, still hands out the node it did, and its readers are the new
     // value's: that is what `replace` of an anchor re-points, and nothing was erased.
     println(`[after] anchor_alive=${exitOf(d) == anchor} old_alive=${muls(d) == 1} old_users=${len(value_users(before))} handed=${opText(handedOut(d)[0])} muls=${muls(d)}`)
-    let edited = commit::<() => int>(d) !! subject
+    let edited = commit::<() => int, () => int>(d) !! subject
     let h = graph_of(edited)
     println(`[committed] muls=${muls(h)}`)
     println('[run] the edited function:')

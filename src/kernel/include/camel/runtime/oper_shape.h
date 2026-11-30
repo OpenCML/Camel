@@ -74,17 +74,18 @@ inline OperShape shapeOfKind(camel::runtime::GCNodeKind kind) noexcept {
     }
 }
 
-/// The word a dump or a refusal prints for a node kind, and the one place it is written. A kind that
-/// stands for one of the four operations is named by the operator (`shapeName`), so a `FILL` node and
-/// a `:op/fill` call answer the same word -- which is the whole of what the day the front end stops
-/// building the two kinds leaves to change here: nothing.
+/// The word a dump or a refusal prints for a node kind, and the one place it is written. A kind
+/// that stands for one of the four operations is named by the operator (`shapeName`), so a `FILL`
+/// node and a `:op/fill` call answer the same word -- which is the whole of what the day the front
+/// end stops building the two kinds leaves to change here: nothing.
 ///
 /// It lives beside `shapeOfKind` because that is the fact it prints. Six dumps each kept their own
 /// copy of this table (`kernel/runtime/branch_arms.cpp`, `compile/src/gir/debug_json.cpp`,
-/// `stdlib/verify/translate.cpp`, `stdlib/test/loop_inputs.cpp`, `stdlib/std/cpp/program_emitter.cpp`
-/// and `tools/debugger/src/core/program_index.cpp`), which is one fact stated six times: a reader
-/// that added a kind had to find all six, and four of them spelled `FILL` and `ACCS` themselves while
-/// the other two asked the shape. The four that spelled them are why this function exists.
+/// `stdlib/verify/translate.cpp`, `test/passes/test/loop_inputs.cpp`,
+/// `stdlib/std/cpp/program_emitter.cpp` and `tools/debugger/src/core/program_index.cpp`), which is
+/// one fact stated six times: a reader that added a kind had to find all six, and four of them
+/// spelled `FILL` and `ACCS` themselves while the other two asked the shape. The four that spelled
+/// them are why this function exists.
 ///
 /// Empty for a value outside the enum. A dump that needs its own word for a kind says so itself
 /// ("?" / "UNKNOWN" / "NODE"), since that word is the dump's and not the kind's.

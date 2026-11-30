@@ -21,6 +21,7 @@
 #include "camel/facts/facts.h"
 #include "camel/init.h"
 #include "camel/parse/ast/builder.h"
+#include "camel/parse/entry.h"
 #include "camel/parse/parse.h"
 #include "camel/profile/profile.h"
 #include "camel/runtime/canonical.h"
@@ -432,7 +433,8 @@ int runCommand(int argc, char *argv[]) {
         // in the pass's constructor, as it once was, the flag arrived after the map it decides had
         // already been built: the table was asked for and never written
         // (`test/plans/feat/modules/tensor.plan.toml#op_stats.table`).
-        if (selectedCommand == Command::Run && pipelineAsksKernelTiming(Run::resolvedPassList)) {
+        if (selectedCommand == Command::Run &&
+            pipelineAsksKernelTiming(Run::resolvedPassList, ctx)) {
             camel::profile::setKernelTiming(true);
         }
         std::optional<phase::Scope> parsePhase(std::in_place, "parse", entryModuleName);
@@ -902,8 +904,7 @@ int runCommand(int argc, char *argv[]) {
                     // program's output. The value is `main`'s own; the exit code comes only from
                     // `process::exit(code)` (design principles 9.8), never from the returned value.
                     ctx->setEntryResultDeclared(
-                        camel::execute::entryDeclaresReturnType(parser->ast().get())
-                            .value_or(true));
+                        camel::parse::entryDeclaresReturnType(parser->ast().get()).value_or(true));
                     camel::execute::writeEntryResultTo(
                         ctx,
                         Run::outputFile.empty() || Run::outputFile == "stdout" ? std::string()

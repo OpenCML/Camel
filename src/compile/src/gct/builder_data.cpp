@@ -783,6 +783,18 @@ bool isADimensionOfNoElements(const ArrayType *type) {
 node_ptr_t Builder::visitDataInto(const AST::node_ptr_t &ast, Type *type, bool &entered) {
     entered        = false;
     Type *elemType = taggedElementTarget(type);
+    // A block-headed value in a position that knows a type takes that type as its own (design
+    // `graph-editing` 2, 15.1): `let g: ((x: float) => float uses var console)! = edit d = f {
+    // ... }` declares the function the block makes, and the block is where that declaration is
+    // written. `entered` says the value already is the declared type, so the caller adds no
+    // conversion: a function type has none.
+    if (type != nullptr && ast->type() == AST::LoadType::Data) {
+        const auto dataType = ast->loadAs<AST::DataLoad>()->dataType();
+        if (dataType == AST::DataType::EditExpr || dataType == AST::DataType::ViewExpr) {
+            entered = true;
+            return visitBlockHeaded(ast, type);
+        }
+    }
     if (type != nullptr && elemType == nullptr && !containsTypeVar(type) &&
         asTagged(type) == nullptr && ast->type() == AST::LoadType::Data) {
         // Design principles 5.1: the elements of an array literal and the fields of a struct

@@ -1268,10 +1268,44 @@ slot_t commitKernel(ArgsView &, ArgsView &norm, Context &ctx) {
         auto *state                 = wrapper->resourceAs<TxnState>();
         const TupleType *resultType = asFallible(norm.resultType());
         ASSERT(resultType != nullptr, "commit answers an F!");
+        // The declaration this commit answers for: `G`, the type the call states for it. An `edit`
+        // block states the type its position wrote (design `graph-editing` 2: the expectation is
+        // the declaration the commit answers for); a program's `commit(d)` states none, and then
+        // the declaration is the function the draft holds -- the one that was opened -- which is
+        // what `commit` has always answered for. One entry, one judge: the kernel below passes the
+        // declaration it was given and no path judges a published body against a type it was not
+        // asked about.
+        const Type *payload     = resultType->payloadType();
+        const auto *declaration = payload != nullptr && payload->code() == TypeCode::Function
+                                      ? static_cast<const FunctionType *>(payload)
+                                      : static_cast<const FunctionType *>(state->functionType);
+        // A declaration is stated when the call asked for a type other than the one the draft was
+        // opened on -- asking for the same type adds no question the commit does not already ask.
+        const bool declarationStated =
+            payload != nullptr && state->functionType != nullptr &&
+            !camel::core::type::typeEqualsIgnoringResources(payload, state->functionType);
         slot_t result;
         try {
-            const Program *committed = state->session.commit(true);
-            result                   = functionOf(*state, committed, resultType);
+            const Program *committed = state->session.commit(true, declaration, declarationStated);
+            const auto *published = committed != nullptr ? committed->root()->funcType() : nullptr;
+            if (declaration != nullptr && published != nullptr &&
+                !camel::core::type::typeEqualsIgnoringResources(declaration, published)) {
+                // The second of the declaration's questions: the graph the commit published is
+                // not the signature the block declared. Reported here, at the same entry, so no
+                // commit answer is asked twice and none is asked elsewhere.
+                camel::runtime::reportCommitViolation(
+                    ctx.shared_from_this(),
+                    "graph::commit",
+                    camel::runtime::CommitViolation{
+                        .check = camel::runtime::CommitCheck::DeclaredSignature,
+                        .text  = camel::core::type::typeToString(published)});
+                result = makeError(
+                    "GraphInvalid",
+                    "the published graph is not the function the block's declaration states",
+                    "<graph::commit>");
+            } else {
+                result = functionOf(*state, committed, resultType);
+            }
         } catch (const mm::MemoryExhausted &) {
             throw;
         } catch (const camel::runtime::GraphCommitRefused &refused) {

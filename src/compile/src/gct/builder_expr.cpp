@@ -88,7 +88,7 @@ node_ptr_t Builder::visitExitStmt(const AST::node_ptr_t &ast) {
             // Lowered once: lowering twice and dropping the first result would double the
             // work at every `return` nested in the returned expression (2^n lowerings at
             // depth n) and repeat the diagnostics of the expression.
-            *exitNode << visitData(dataNodes->front());
+            *exitNode << visitValueExpecting(dataNodes->front(), currentReturnType());
         } else {
             // Case 2: Multiple data nodes - build once with Factory to avoid recomputing the type.
             TupleDataFactory tupleFactory;
@@ -204,7 +204,7 @@ body uses from outside is captured as any block's is.
 Both kinds have the same lowering here. What differs -- `view` has no draft, `edit` commits one --
 is what the body does with the binding and what the block hands on.
 */
-node_ptr_t Builder::visitBlockHeaded(const AST::node_ptr_t &ast) {
+node_ptr_t Builder::visitBlockHeaded(const AST::node_ptr_t &ast, Type *expected) {
     ENTER("BlockHeaded");
     // The body has no `return` (design 2, 15.1): the body ends where it ends, and the commit of an
     // edit block is written after it, so a `return` in the body would end the body before that
@@ -275,6 +275,9 @@ node_ptr_t Builder::visitBlockHeaded(const AST::node_ptr_t &ast) {
         // it opened). Both operators are named by id: the compiler knows which operator it emits,
         // and a program that shadows the module's names cannot change what a block lowers to.
         const auto openOper   = camel::core::OperatorTable::instance().lookup("graph:open");
+        // The compiler's commit, not the program's: a block is a declaration position, so its
+        // commit is the one that answers for the declaration as well (the two questions the block's
+        // type makes). `commit` stays the entry a program writes.
         const auto commitOper = camel::core::OperatorTable::instance().lookup("graph:commit");
         if (!openOper || !commitOper) {
             // A block names `graph`'s operators through its head's import, so the module is
@@ -290,8 +293,29 @@ node_ptr_t Builder::visitBlockHeaded(const AST::node_ptr_t &ast) {
         node_ptr_t openCall      = tree_->makeLink(2);
         *openCall << tree_->makeDRef(*openOper, "open") << tree_->makeDRef(overName);
         *draftNameNode << openCall;
+        // The type the position outside the block declares, when it declares one: the block is a
+        // declaration position, and the commit answers for the type written there (design
+        // `graph-editing` 2: the expectation is the declaration the commit answers for). The block
+        // hands the type to the commit as its second type argument, the way a program names a type
+        // argument of its own -- no name of the callee is read, and a program that shadows `commit`
+        // changes nothing here: the operator is named by id.
+        std::vector<Type *> declaredTypeArgs;
+        if (expected != nullptr) {
+            if (Type *payload = determinedByPosition(expected);
+                payload != nullptr && tt::as_ptr<FunctionType>(payload) != nullptr) {
+                declaredTypeArgs.push_back(payload);
+            }
+        }
         node_ptr_t commit = tree_->makeLink(2);
-        *commit << tree_->makeDRef(*commitOper, "commit") << tree_->makeDRef(headRoot);
+        node_ptr_t commitCallee =
+            declaredTypeArgs.empty()
+                ? tree_->makeDRef(*commitOper, "commit")
+                : tree_->makeDRef(*commitOper, "commit", std::move(declaredTypeArgs));
+        // The mark the graph builder reads: this call is an edit block's commit, whatever the
+        // module's names are (a program that shadows `commit` changes nothing here, and nothing
+        // downstream asks for the callee's name).
+        tree_->setBlockCommit(commitCallee);
+        *commit << commitCallee << tree_->makeDRef(headRoot);
         setOriginFromAst(
             context_,
             commit,
@@ -319,6 +343,26 @@ node_ptr_t Builder::visitBlockHeaded(const AST::node_ptr_t &ast) {
     const bool hasRootParam = !isEdit && rootType != nullptr && !headRoot.empty();
     if (hasRootParam) {
         factory.addNormArg(headRoot, rootType, false);
+    }
+    // The block's value is the type the position outside gives it (design `2`, `15.1`): the block
+    // is where the declaration is written, so the closure's result is `G`, the expectation's
+    // payload, and `attempt` hands out `G!`. Without a position the result stays open and the
+    // commit's `F!` is the value -- the page's fallback. The payload must be a function type: a
+    // block is a function either way, and an expectation of any other kind is not one the block
+    // can take.
+    Type *declaredResult = nullptr;
+    if (expected != nullptr) {
+        // The expectation itself, not its payload: an edit block's body ends with the commit, whose
+        // value is `F!`, and `attempt` adds no second `!` -- so declaring the closure's result `G!`
+        // is what makes the block's value `G!`. A view block's value is its body's, and its
+        // expectation is that body's type; both are the type the position wrote.
+        Type *payload = determinedByPosition(expected);
+        if (payload != nullptr && tt::as_ptr<FunctionType>(payload) != nullptr) {
+            declaredResult = expected;
+        }
+    }
+    if (declaredResult != nullptr) {
+        factory.setExitType(declaredResult);
     }
     FunctionType *type  = factory.buildOpen();
     node_ptr_t typeNode = tree_->makeType(type);
@@ -390,6 +434,10 @@ node_ptr_t Builder::visitBlockHeaded(const AST::node_ptr_t &ast) {
         ast,
         camel::source::OriginKind::GctNode,
         "gct.block.call");
+    // What this node is: the block's own value, the place the type the position gives the block is
+    // stated. A position that knows a type states it on this node instead of converting the value
+    // to it (`design/graph-editing` 2, 15.1: the block is where the declaration is written).
+    tree_->setBlockValue(valueNode);
     LEAVE("BlockHeaded");
     return valueNode;
 }
@@ -419,6 +467,20 @@ node_ptr_t Builder::visitDecoratedBlock(const AST::node_ptr_t &ast) {
     setOriginFromAst(context_, linkNode, ast, camel::source::OriginKind::GctNode, "gct.block.call");
     LEAVE("DecoratedBlock");
     return linkNode;
+}
+
+node_ptr_t Builder::visitValueExpecting(const AST::node_ptr_t &ast, Type *expected) {
+    // Only a block-headed expression has a type to take from its position here: a block's value
+    // is `G!`, the expectation (`design/graph-editing` 2, 15.1), and the block is the one place
+    // the declaration is written, so the block takes it while it is lowered. Every other value is
+    // built as it stands and checked where it is used, which is where it was checked before.
+    if (expected != nullptr && ast != nullptr && ast->type() == AST::LoadType::Data) {
+        const auto dataType = ast->loadAs<AST::DataLoad>()->dataType();
+        if (dataType == AST::DataType::EditExpr || dataType == AST::DataType::ViewExpr) {
+            return visitBlockHeaded(ast, expected);
+        }
+    }
+    return visitData(ast);
 }
 
 node_ptr_t Builder::visitStmtBlock(const AST::node_ptr_t &ast, bool decorators) {

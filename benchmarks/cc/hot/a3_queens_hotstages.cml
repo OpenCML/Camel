@@ -1,0 +1,31 @@
+// A3 queens, the program calls the stages on its own hot function: `place` is the whole search, and
+// `place->opt::fold->opt::cse->opt::inline->opt::dce` is applied to it inside `main`, once, before the
+// search starts. The rest of the program is left as written (run with std::fvm / std::nvm, no std::opt).
+import opt
+
+func place(c: int, n: int, var rows: int[], var up: int[], var down: int[]) => int sync {
+    return if c == n then 1 else {
+        let r = loop r = 0, total = 0 while r < n do {
+            let free = rows[r] == 0 && up[c + r] == 0 && down[c - r + n - 1] == 0
+            if free then {
+                rows[r] = 1
+                up[c + r] = 1
+                down[c - r + n - 1] = 1
+                let below = place(c + 1, n, rows, up, down)
+                rows[r] = 0
+                up[c + r] = 0
+                down[c - r + n - 1] = 0
+                (r + 1, total + below)
+            } else (r + 1, total)
+        }
+        r.1
+    }
+}
+
+func main(n: int) sync {
+    var rows: int[] = (0 .. n)->map<func (i: int) => int { 0 }>
+    var up: int[] = (0 .. 2 * n)->map<func (i: int) => int { 0 }>
+    var down: int[] = (0 .. 2 * n)->map<func (i: int) => int { 0 }>
+    let hot = place->opt::fold->opt::cse->opt::inline->opt::dce !! place
+    println(hot(0, n, rows, up, down))
+}

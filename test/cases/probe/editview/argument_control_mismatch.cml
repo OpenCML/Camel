@@ -1,0 +1,11 @@
+// The control for the argument position: a value that is not a headed block's value is matched
+// exactly as it was before, so a plain mismatched argument is still refused by the same report.
+// The point is that the block's mark, and nothing else, is what lets a block stand in a
+// parameter position and state its type there.
+func takes(a: int, g: (x: float) => float) => int {
+    return a
+}
+
+func control() => int {
+    return takes(1, "a string")
+}

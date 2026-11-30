@@ -178,6 +178,11 @@ class Builder {
     // uses the name (`match type T`) makes it a used parameter, not an unused one.
     std::vector<std::string> pendingUnusedHeadVars_;
 
+    // The declared result of each function or lambda whose body is being built, innermost last:
+    // the type a `return` in that body hands its value to (currentReturnType). Empty for a
+    // function whose result the declaration did not write.
+    std::vector<Type *> returnTypes_;
+
     // Named dimensions of type extents (design principles 5.4): a name denotes an extent, not a
     // type. A name is bound the first time it is written in the parameter types of the function
     // declaration being visited; later occurrences in the same signature use it, and the return
@@ -324,7 +329,17 @@ class Builder {
     /// the function applied where it is written. The AST has already put the head's binding in
     /// front of the body's statements, so both kinds are one lowering; the block's value is the
     /// last statement's, and the binding is the value the head names.
-    node_ptr_t visitBlockHeaded(const AST::node_ptr_t &ast);
+    node_ptr_t visitBlockHeaded(const AST::node_ptr_t &ast, Type *expected = nullptr);
+    /// The value at a position that expects `expected`: a block-headed expression takes the type
+    /// the position gives it (`design/graph-editing` 2, 15.1: the block's value is `G!`, the
+    /// expected type, and `f`'s type only when the position gives none), and every other
+    /// expression is lowered as it stands. The positions that know a type hand it in here: a
+    /// declaration's annotation (through visitDataInto), a `return` (the function's declared
+    /// result), and an argument (the parameter it fills).
+    node_ptr_t visitValueExpecting(const AST::node_ptr_t &ast, Type *expected);
+    /// The declared result of the function or lambda whose body is being built; nullptr outside
+    /// one and for a function whose result no declaration wrote.
+    Type *currentReturnType() const { return returnTypes_.empty() ? nullptr : returnTypes_.back(); }
     /// The body of a function that writes `yield` of its own (design principles 5.4, language
     /// reference 7.3.1): the machine that hands out a stream. Its `var`s are cells of the
     /// function's own body, so every pull reads the same cells; `step` runs the body from the

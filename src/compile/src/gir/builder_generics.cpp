@@ -2742,8 +2742,9 @@ compile_graph_ptr_t Builder::instantiateGeneric(
         buildFuncBody(tmpl->func, graph, funcType, instanceName, tags);
         // The instance carries the generic declaration's facts on its exit node, the way a named
         // function's graph does: `#macro` is one of them (design principles 8), read back by
-        // tag::declaresMacro rather than written as a flag.
+        // tag::declaresMacro rather than written as a flag, and `#jit` another (tag::declaresJit).
         camel::core::tag::markMacro(graph->edit(), tags.declaration);
+        camel::core::tag::markJit(graph->edit(), tags.declaration);
         leaveScope();
     } catch (const BuildAbortException &) {
         markFailed();

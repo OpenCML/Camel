@@ -53,5 +53,5 @@ export func fuse::<F>(p: F) => F! sync {
     let d = open(p)
     let gs = graphs(d)
     let _ = fuseAll(gs, 0)
-    return commit(d)
+    return commit::<F, F>(d)
 }

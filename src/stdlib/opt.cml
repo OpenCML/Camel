@@ -29,7 +29,7 @@
  */
 
 import { flatten, all, any, drop, flat_map, unique } from array
-import { Node, Graph, Draft, NodeKind, Region, RegionKind, graphs_of, graphs, nodes, inputs, with_inputs, value_users, users, kind, op, op_name, callee, callee_is_self, may_be_recomputed, may_fault, may_be_rearranged, is_anchor, is_written_slot, is_constant, constant_bytes, type_of, type_name, region_of, region_kind, region_parent, permissions, writes_captures, tags, constant, open, replace, erase, eval, commit, abort, inline_call } from graph
+import { Node, Graph, Draft, NodeKind, Region, RegionKind, graphs_of, graphs, nodes, inputs, with_inputs, value_users, users, kind, op, op_name, callee, callee_is_self, may_be_recomputed, fresh_result, may_fault, may_be_rearranged, is_anchor, is_written_slot, is_constant, constant_bytes, type_of, type_name, region_of, region_kind, region_parent, permissions, writes_captures, tags, constant, open, replace, erase, eval, commit, abort, inline_call } from graph
 import { saturate as saturate_rules } from rewrite
 import { algebra as algebra_laws, distribution, simplify } from rules
 import { is_function } from types
@@ -189,7 +189,7 @@ func merge_hits::<F>(f: F) => F! sync {
     graphs(d)->foreach<func (g: Graph) => void {
         merge_hits_of(g)
     }>
-    return commit(d)
+    return commit::<F, F>(d)
 }
 
 /// Equal values written twice are one node, until none is left.
@@ -255,7 +255,7 @@ func erased::<F>(d: Draft<F>, hits: Node[]) => F! sync {
     hits->foreach<func (n: Node) => void {
         erase(n)
     }>
-    return commit(d)
+    return commit::<F, F>(d)
 }
 
 func dead_values::<F>(f: F) => F! when is_function::<F>() sync {
@@ -287,8 +287,16 @@ func foldable(n: Node) => bool {
 // and fills are not evaluated here, and neither is an operation that may fault without its value
 // being read: `eval` refuses the node it cannot compute, and a faulting expression is left as
 // written (below).
+//
+// An operator whose result is its holder's own storage, which the program may write
+// (`fresh_result`: `:struct/copy_arr` is the private copy a loop state starts from), is not one
+// either. A constant in its place is one value every run of the graph shares, so the in-place
+// append that follows would carry one run's elements into the next (design principles 11.3:
+// writing in place needs the value to be no one else's). The fact is the operator's, declared with
+// it; the C++ fold asks the same one (`foldDraft`, generic.cpp#freshResult), so neither pass knows
+// an operator by name.
 func is_operation(n: Node) => bool {
-    return kind(n) == NodeKind::Oper && may_be_recomputed(n)
+    return kind(n) == NodeKind::Oper && may_be_recomputed(n) && !fresh_result(n)
 }
 
 // Whether every value the node reads is a constant of the graph: what its operator is computed
@@ -346,7 +354,7 @@ func fold_round(hits: Node[], budget: int) => bool {
 // inside an arm of a `match` or an `if` does not run, so one branch cannot commit inline while the
 // other abandons.
 func committed::<F>(d: Draft<F>) => F! sync {
-    return commit(d)
+    return commit::<F, F>(d)
 }
 
 func abandoned::<F>(d: Graph, f: F) => F! sync {
@@ -590,7 +598,7 @@ export func inline::<F>(f: F) => F! when is_function::<F>() {
 /// equivalent floating-point rewrites, which is `safe_fp=false` there. Handing these three values
 /// to the stages from a caller is the `->pass<parameter: value>` form design principles 9.3 writes,
 /// which a program cannot spell yet.
-/// @example (func (x: int) { x * 3 + x * 4 })->opt::optimize
+/// @example (func (x: int) { x * 3 + x * 4 })->optimize    // the same graph, after one pass
 export func optimize::<F>(f: F) => F! when is_function::<F>() {
     return f->inline -> fold -> cse -> algebra -> dce
 }

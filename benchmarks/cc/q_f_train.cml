@@ -1,0 +1,11 @@
+// Stage 1 of the train-then-quantize program: train, and write the weight to a file the second stage
+// binds with `--arg`.   camel q_f_train.cml -o w    (writes w.npy)
+import { matmul } from tensor
+
+func train(w: float[2, 2], n: int) => float[2, 2] {
+    return if n == 0 then w else train(w - 0.1 * (w - [[1.0, 2.0], [3.0, 4.0]] as float[2, 2]), n - 1)
+}
+
+func main() => float[2, 2] sync {
+    return train([[1.3, 2.7], [3.1, 4.9]] as float[2, 2], 3)
+}

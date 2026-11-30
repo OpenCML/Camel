@@ -46,11 +46,12 @@ import path from 'node:path'
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { resolveChangedBase } from './lib/changed-base.mjs'
+import { scanDirs, PARTS } from './lib/source-roots.mjs'
 
 const ROOT = path.resolve(
     process.env.CAMEL_MEMBER_INIT_ROOT || path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 )
-const SCAN_DIRS = ['src', 'include', 'modules', 'tools', 'bindings']
+const SCAN_DIRS = scanDirs(PARTS, ROOT)
 const CHECK = 'cppcoreguidelines-pro-type-member-init'
 const HEADER_EXT = new Set(['.h', '.hpp', '.hh', '.hxx', '.inl'])
 const SOURCE_EXT = new Set(['.cpp', '.cc', '.cxx'])

@@ -121,6 +121,72 @@ done <<EOF
 $refs
 EOF
 
+# --- what a push sends carries no leftover conflict marker -----------------------
+#
+# A conflict marker is the defect no build catches: `<<<<<<<` is a valid line in most of what this
+# repository stores, so a run of the layer says nothing about it. On 2026-11-30 a merge arrived on
+# `integration` with the markers of the merge itself inside `internal/work/tools/item.toml`: the
+# test layer never opened the file, and the reading that would have noticed was taken on the lane's
+# branch, before the merge. Nothing on the way in asked the question, so it is asked here, at the
+# one moment every arrival passes: the push. Documentation and code are asked alike -- the merge
+# that carried the markers was a documentation merge, and "docs only" is a fact about the diff, not
+# about whether the file is whole.
+#
+# The question is git's own: `git diff --check` over the range the push sends. It also names
+# trailing whitespace and a new blank line at EOF, and those are all over this repository's history
+# (45 of the 449 merges of one day are named for them); refusing a push over a space would be a
+# gate people work around, so only its conflict-marker lines are read. The judgement stays git's: a
+# marker is a line that begins with seven of `<<<<<<<`'s, `|||||||`'s, `=======`'s or `>>>>>>>`'s
+# character, so a comment quoting one inside a line is a sentence and not a defect, and no pattern
+# of this hook's own decides which lines those are.
+#
+# A push that creates a ref has no base to read a range from; the tree it publishes is read against
+# the empty tree, so the first push of a branch is asked the same question as its last.
+check_conflict_markers() {
+    empty_tree='4b825dc642cb6eb9a060e54bf8d69288fbee4904'
+    while IFS=' ' read -r local_ref local_sha remote_ref remote_sha; do
+        [ -n "${local_ref:-}" ] || continue
+        [ "$local_ref" != '(delete)' ] || continue
+        [ -n "$local_sha" ] || continue
+        case "$local_sha" in
+            *[!0]*) : ;;
+            *) continue ;;
+        esac
+        case "$remote_sha" in
+            '' | *[!0]*) base="$remote_sha" ;;
+            *) base="$empty_tree" ;;
+        esac
+        [ -n "$base" ] || base="$empty_tree"
+        # A commit this repository does not hold cannot be sent either -- git refuses that push
+        # itself -- so there is nothing here to read and nothing to refuse. The pointer is what a
+        # synthetic sha in a test of this hook is.
+        git cat-file -e "$local_sha^{commit}" 2>/dev/null || continue
+        report=$(git diff --check "$base" "$local_sha" 2>&1)
+        state=$?
+        if [ "$state" -ne 0 ] && [ "$state" -ne 2 ]; then
+            echo "pre-push: refusing to push $local_ref at $local_sha: the range $base..$local_sha could not be read (git diff exit $state)." >&2
+            echo 'pre-push: an unreadable range is not a clean one.' >&2
+            exit 1
+        fi
+        markers=$(printf '%s\n' "$report" | grep -F 'leftover conflict marker' || true)
+        [ -n "$markers" ] || continue
+        whitespace=$(printf '%s\n' "$report" | grep -c -E ': (trailing whitespace\.|new blank line at EOF\.)$' || true)
+        echo "pre-push: refusing to push $local_ref at $local_sha: what this push sends still carries a conflict marker." >&2
+        printf '%s\n' "$markers" | sed -e 's/: leftover conflict marker$//' -e 's/^/pre-push: refusing: leftover conflict marker in /' >&2
+        echo 'pre-push: the line is the file line after this push. Resolve the conflict and commit the resolution;' >&2
+        echo 'pre-push: deleting the marker line alone leaves a file nobody merged.' >&2
+        if [ "$whitespace" -gt 0 ]; then
+            echo "pre-push: note: $whitespace other whitespace problem(s) are in the same range and did not refuse this push;" >&2
+            echo "pre-push: a clean check is not this hook: git diff --check $base $local_sha shows them." >&2
+        fi
+        exit 1
+    done <<EOF4
+$refs
+EOF4
+}
+
+check_conflict_markers
+
 # --- the project's remote carries no working branches ----------------------------
 #
 # A lane's branch, a seat's batch branch and an archive tag are working state of the machine that

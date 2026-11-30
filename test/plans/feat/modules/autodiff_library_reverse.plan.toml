@@ -801,13 +801,54 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
-name = "autodiff.refuses_or_in_stop_condition"
-desc = "`||` in the stop condition of a recursion (`if x > 100.0 || i >= 3 then x else run(i + 1, x * w + 1.0)`) under the library: refused with its reason. The condition is itself a branch, and the cut of the recursion's call inside the arm of the branch that tests it has not been made; it was refused with `jvp has no forward transform for this function` and nothing more."
+name = "autodiff.or_in_stop_condition"
+desc = "`||` in the stop condition of a recursion (`if x > 100.0 || i >= 3 then x else run(i + 1, x * w + 1.0)`) under the library against the engine and a central difference: three rounds at w = 0.9 read (3.439, 5.23), and a run that stops on the value (w = 2, stops at 127) reads (127.0, 321.0). The function the library lifts is the recursion's own copy with the weight as a parameter, so a call it makes of itself stays a recursion and is lifted as the loop it is; the condition is a branch of its own that yields a `bool`, built by the forward half as it builds any branch it meets. It was refused with `jvp has no forward transform for this function`."
 kind = "behavior"
-case = "../../../cases/modules/autodiff/library_refuses_or_stop.cml"
-args = ["${case}", "std::nvm"]
-expect_exit = 1
-expect_stderr_contains = ["split does not build this function", "the cut of that callee has not been made here"]
+case = "../../../cases/modules/autodiff/library_or_in_stop_condition.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["or_stop three_rounds library=(3.439, 5.23) engine=(3.439, 5.23) fd_agrees=true", "or_stop value_stops library=(127.0, 321.0) engine=(127.0, 321.0) fd_agrees=true"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.helper_call_in_recursion"
+desc = "A call to a helper function of the program inside the step of a recursion (`run(i + 1, halve(x) * w + 1.0)`) under the library against the engine and a central difference: value 1.743625, gradient 1.25375 at w = 0.9. A helper that does not call itself and runs no statement is copied as its body before the function is lifted, so a branch or a loop round holds the arithmetic and no call whose cut it could not hold. It was refused as `a call to a function that answers the pair`."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_helper_call_in_recursion.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["helper_call library=(1.743625, 1.25375) engine=(1.743625, 1.25375) fd_agrees=true"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.loop_output_times_weight"
+desc = "The output of a `loop` over a tensor state multiplied by a weight the loop never reads (`sum(h * m.wo)`) under the library against the engine and a central difference on one entry of the weight. The tangent of that product reads the loop's value and the tangent of a parameter, so the backward half computes it after the loop and only the loop's value crosses the cut. It was refused with `the value half reads the tangent of parameter 0`."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_loop_output_times_weight.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["loop_output value=-0.018853277854908063 engine_agrees=true fd_wo0_agrees=true"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.tuple_state_while_write"
+desc = "A `while` loop whose state is a tensor and a counter and whose condition reads the data through the counter (`seq[i]`), in a function that also writes a module variable, under the library against the engine and a central difference: the write is made once by each, and the gradient agrees. A statement that waits for the loop itself belongs to the half that runs the loop. It was refused with `this loop is on the chain the exit reads and neither half has a value for it`."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_tuple_state_while_write.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["tuple_state value=0.8332879857347203 engine_agrees=true fd_agrees=true writes library=1 engine=1"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
@@ -819,5 +860,18 @@ case = "../../../cases/modules/autodiff/library_refuses_local_tensor_start.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 1
 expect_stderr_contains = ["jvp cannot differentiate through an argument of a call with no lifted form", "the result of the operator :op/cast"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.branch_chain"
+desc = "A branch whose arms read the tangent of a branch computed before it, under the library against the engine: `k = if x > 0 then 2x else 1 + x`, `m = if k > 3 then k x else k + x^2`, `f = m k` has gradient 108.0 at 3, 14.0 at 1 and 6.0 at -2. The backward half builds the first branch from its enum before it opens the second; an arm of the second hands a cotangent to the first branch's answer, which the branch answers beside the stop's cotangent."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_branch_chain.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["chain at 3 engine=108.0 library=108.0", "chain at 1 engine=14.0 library=14.0", "chain at -2 engine=6.0 library=6.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000

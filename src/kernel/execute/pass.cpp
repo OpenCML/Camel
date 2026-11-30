@@ -689,7 +689,7 @@ std::optional<camel::execute::detail::ParamProblem> bindFunctionValues(
 ResolvedPass resolvePass(const std::string &spec, const context_ptr_t &ctx) {
     ResolvedPass result;
     camel::execute::detail::ParsedSpec parsed;
-    if (auto problem = camel::execute::detail::parseSpec(spec, parsed)) {
+    if (auto problem = camel::execute::detail::parsePassSpec(spec, parsed)) {
         result.paramProblem = std::move(problem);
         return result;
     }
@@ -2692,29 +2692,34 @@ bool passListEndsWithoutExecuting(const std::vector<std::string> &passes, const 
 /// before the first module is parsed. Set in `ProfilePass`'s constructor, as it once was, the flag
 /// arrived after the map it decides had already been built: the table was asked for and never
 /// written (`test/plans/feat/modules/tensor.plan.toml`, `op_stats.table`).
-bool pipelineAsksKernelTiming(const std::vector<std::string> &passes) {
+///
+/// The value is read the way the dispatch reads it -- the words are split by the specification
+/// reader and each one is bound to the parameter the declaration foresees, with its declared type
+/// deciding how the text becomes a value (design principles 9.3) -- so this asks the same question
+/// the pass is built from and answers no question of its own about the text. A specification that
+/// does not bind is left to the dispatch, which reports it with a position.
+bool pipelineAsksKernelTiming(
+    const std::vector<std::string> &passes, const camel::core::context::context_ptr_t &ctx) {
     bool asked = false;
     for (const auto &spec : passes) {
         if (specName(spec) != "std::profile") {
             continue;
         }
-        // The words after the pass name are its parameters, `key=value`; the declared type decides
-        // how a value is read (design principles 9.3), but this one word has to be known before the
-        // program compiles, so it is read here as written and `ProfilePass` reads it again.
-        const size_t after = spec.find_first_of(" \t\r\n");
-        std::istringstream words(after == std::string::npos ? std::string() : spec.substr(after));
-        std::string word;
-        while (words >> word) {
-            const size_t equals = word.find('=');
-            if (equals == std::string::npos || trimText(word.substr(0, equals)) != "opstats") {
-                continue;
-            }
-            // A `bool` has two values: `false` (the declaration's default) and a missing word are
-            // off, and any other written word is on -- leaving a caller who asked for the table
-            // watching silence is exactly the failure this answers.
-            if (trimText(word.substr(equals + 1)) != "false") {
-                asked = true;
-            }
+        camel::execute::detail::ParsedSpec parsed;
+        if (camel::execute::detail::parsePassSpec(spec, parsed)) {
+            continue;
+        }
+        const auto *declaration =
+            camel::execute::detail::findPassDeclaration("std", "profile", ctx);
+        if (declaration == nullptr) {
+            continue;
+        }
+        PassArgs args;
+        if (camel::execute::detail::bindArgs(parsed.name, declaration->params, parsed, args)) {
+            continue;
+        }
+        if (args.getBool("opstats")) {
+            asked = true;
         }
     }
     return asked;
@@ -2826,19 +2831,31 @@ tagsNeverReadWarnings(const std::vector<std::string> &passes, const context_ptr_
     }
     const auto camelReaders = declaredReadersOf(passes, ctx);
     for (const auto &use : ctx->tagUses()) {
-        // The passes the tag's declaration names, and the Camel passes that say with
-        // `#reads(...)` that they read it.
+        // Two lists, because they answer two questions. `declared` is what the tag's declaration
+        // writes in `read_by`, in the order it writes it, unfiltered: it is the answer to "which
+        // pass should I add", and the message must print it even when no module in this build
+        // registers that name (a tag of a module whose pass is not loaded is the ordinary case,
+        // and dropping the name printed the message's only useful word as `()`).
+        // `readers` is the subset that *are* statements of readership -- a pass registered itself
+        // a reader of tag facts (`core::tag::declareReader`) or a Camel pass says `#reads(...)`
+        // -- and only these decide whether the tag was actually read: a name that happens to be
+        // in the pipeline but reads no facts leaves the tag with no effect, which is what the
+        // warning says.
+        std::vector<std::string> declared;
         std::vector<std::string> readers;
         for (const std::string &reader : use.readBy) {
-            // Only a pass that declared itself a reader of tag facts counts: a name that
-            // happens to be in the pipeline but reads no facts leaves the tag with no effect,
-            // which is what the warning says.
+            if (std::find(declared.begin(), declared.end(), reader) == declared.end()) {
+                declared.push_back(reader);
+            }
             if (camel::core::tag::isReader(reader)) {
                 readers.push_back(reader);
             }
         }
-        if (const auto declared = camelReaders.find(use.name); declared != camelReaders.end()) {
-            for (const std::string &reader : declared->second) {
+        if (const auto named = camelReaders.find(use.name); named != camelReaders.end()) {
+            for (const std::string &reader : named->second) {
+                if (std::find(declared.begin(), declared.end(), reader) == declared.end()) {
+                    declared.push_back(reader);
+                }
                 if (std::find(readers.begin(), readers.end(), reader) == readers.end()) {
                     readers.push_back(reader);
                 }
@@ -2860,12 +2877,28 @@ tagsNeverReadWarnings(const std::vector<std::string> &passes, const context_ptr_
             continue;
         }
         std::string readersText;
-        for (const std::string &reader : readers) {
+        for (const std::string &reader : declared) {
             readersText += (readersText.empty() ? "" : ", ") + reader;
         }
-        auto warning  = DiagnosticBuilder::of(SemanticDiag::TagHasNoReader)
-                            .atOrigin(use.origin)
-                            .commit(use.name, readersText);
+        auto builder = DiagnosticBuilder::of(SemanticDiag::TagHasNoReader).atOrigin(use.origin);
+        // The second half of the answer, and only when the two lists differ: which of the names
+        // above a build can actually read. A tag whose reader module is loaded keeps the message
+        // it always had (`#gpu` names `tiles::compile`, and the tiles module registers itself), so
+        // an unchanged program's output is unchanged.
+        if (readers.size() != declared.size()) {
+            std::string registeredText;
+            for (const std::string &reader : readers) {
+                registeredText += (registeredText.empty() ? "" : ", ") + reader;
+            }
+            builder.note(
+                registeredText.empty()
+                    ? "No module in this build registers itself a reader of tag facts under "
+                      "these names, so adding one of them to the pipeline would not read the "
+                      "tag either."
+                    : "Of these, the passes registered as readers of tag facts are: " +
+                          registeredText + ".");
+        }
+        auto warning  = builder.commit(use.name, readersText);
         warning.stage = "tag:" + use.name;
         warnings.push_back(std::move(warning));
     }

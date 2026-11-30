@@ -1,0 +1,31 @@
+/**
+ * The earliest fault in program order is reported even when a later one finishes first
+ * (design principles 3.6, 9.10).
+ *
+ * `slow`'s element 5 runs a long loop and only then reads index 105; elements 9 and 13 read their
+ * out-of-range index at once. On `std::prl` those later elements therefore fault first, and a join
+ * that reported the first fault it saw would name 109. The run must name 105 -- the fault of the
+ * smallest index of the row -- because a join compares the submission numbers of its own group,
+ * which is program order (`src/stdlib/std/prl/handoff.h#beginHostedCall`: "Submission order, which
+ * is program order: the first call taken in a run is 1").
+ *
+ * The width of the pool is not what decides: `fault_slow_earliest` runs this with eight workers and
+ * `fault_slow_earliest.width_1` with one, and both name the same fault.
+ */
+
+// Work that takes measurable time, so element 5 faults after the elements that fault at once.
+func spin() => int {
+    loop s = 0 for k in 0 .. 400000 do (s + k) % 1000
+}
+
+func slow(i: int) => int {
+    let busy = if i == 5 then spin() else 0
+    return if i == 5 then busy + [1, 2, 3][105] else (
+        if i % 4 == 1 && i > 4 then busy + [1, 2, 3][100 + i] else busy
+    )
+}
+
+func main() sync {
+    println('start')
+    println((0 .. 16)->map<slow>)
+}

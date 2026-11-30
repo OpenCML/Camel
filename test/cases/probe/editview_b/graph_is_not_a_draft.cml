@@ -16,12 +16,12 @@ func from_a_graph(f: (x: int) => int) => ((x: int) => int)! {
 }
 
 func from_a_named_graph(f: (x: int) => int) => ((x: int) => int)! {
-    return commit::<(x: int) => int>(graph_of(f))
+    return commit::<(x: int) => int, (x: int) => int>(graph_of(f))
 }
 
 func from_a_view(f: (x: int) => int) => int {
     return view d = f {
-        let g = commit::<(x: int) => int>(d)
+        let g = commit::<(x: int) => int, (x: int) => int>(d)
         0
     }
 }
