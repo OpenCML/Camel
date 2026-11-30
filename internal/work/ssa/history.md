@@ -167,3 +167,9 @@ ssa-default-path     2451/2448/3          ← pg96 两条 + ast_record_changed
 **干净尖对照（同一计划，无改动）**：5b8852b73 上 → **	otal 10 / pass 10 / fail 0**，ssa_lowering.fannkuch.not_lowered **PASS**，钉的是 SemanticDiag::LoweringNotImplemented @ annkuch_v1_original.cml:40:9、句子 `--lowering ssa does not handle a branch arm yet: the ar perm1`。⇒ **尖本身没坏**，连锁来自那 4 个承载改动与尖上 4a47a2859b（"只站在索引里的名字不是写值进去的单元"）、95e2fdb8ba（"新 lowering 不处理的形状是诊断、不是内部错误"）的交互。
 
 **处置**：那两条 dfd02449f 基上的具名拒绝（:49:9 VarArgument，:53/54/55:9 loop-carried）是基准形态；本族不再往下做。枝停在 lane/multi-exit-join@1629d06aba（status 空、未推），备份标签 rchive/multi-exit-pre-squeeze-20261130 → 297f59bec6。**读数口径**：通过用例的 stderr 跑批器不打印，判定依据是"PASS + 计划钉住的名字/句子/位置"与程序实际输出逐字相符，不取原始字节。
+## 2026-11-30T23:05+08:00 协调者：
+列表跨调用被改写：缺陷在 fold，不在克隆、不在内联
+- 逐 pass 前缀（`back_e.cml`，Lang 与 C++ 各跑一份、输出同一张表）：stage0 无 pass 两侧都对（108.0/3 项）；**stage1 加 `opt::fold` 两侧同时错**（216.0/9 项）；stage2/3 同错；stage4 加 inline 才回到 108.0。
+- GIR 计数佐证（`std::jgir canonical=true`）：`:struct/copy_arr` **1 → 0**、`DATA` **19 → 20** ⇒ **`fold` 把"循环起点的私有副本"折成了常量本身**，之后 `append_arr_owned` 就写在那个共享常量上。`draft_clone.cpp:405-414` 的 `.runtimeFlags = sourceNode->flags` 证明克隆**带了** `kGCNodeFlagConstant`，`Array::writableInPlace()`（`array.cpp:1082-1103`）对空数组无条件答"独占"且看不到节点标志。
+- 决策者裁 (1)：`copy_arr` 的契约是"给一份新的、归你独有的副本"，折成常量就把独有变成共享。落法不许在两个 fold 里各写一句"遇到 `:struct/copy_arr` 跳过"（按名字的特例、两处各一份），改为**在算子声明处加属性**（`allocates`/`fresh` 一类，没有就新增），**所有产出新独有对象的算子都标上**，Lang 的 `opt.cml` 与 `std::cxx::fold` 读同一属性。
+- 先前的 8 行"内联里改用复制追加"已 revert（枝净 0 行），改用同一枝做 fold 修法（`task-625`）。

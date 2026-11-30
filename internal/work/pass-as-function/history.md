@@ -141,3 +141,39 @@ opt::inline 抛 PassInternalError（"effect node 1 (':io/println') with neither 
 两条已核的口径：ewrite.h:238-252 的注释**原文就点了这条错误串**并举 	est/cases/opt/effects/dce_effect_under_pure_arithmetic.cml 为实测形状；PlaceHandover::KeepsItsBlock 的注释原文是 "the body an inline splice moved in"，即我们这一种（handChainPlaceTo 两参走默认即是它）。基线：std::nvm 与 std::cxx::inline 两侧都 exit 0、各打一个空行 ⇒ 正确修法是"正常工作"，不是具名拒绝。
 
 修法边界：只在 inline 里修；不许改 old/cse/dce 让调用保住链位（那会同时改掉 std::cxx 侧、两侧又不同），不许给调用节点硬造 SYNC 边（那是伪造"本来有链位"的前提）。
+## 2026-11-30T23:05+08:00 协调者：
+`opt::inline` 去掉 effect 的链位，定位到内核一层的两个事实
+- `opt::inline` 在 `rc29_j.cml` 上抛 `PassInternalError`（`pass.cpp:1955`：`println` 既无值读者又无链位）。三轮补丁全被读数否掉：`(i)` 用 `inCallBlock` 的 `slotsBefore` 守卫只认内联体造出的节点、候选恒空；`(i′)` 改谓词仍空；`(i″)` 把收集提前到 `replaceAllValueUses` 之前、边还在时仍 **0 donors**。
+- 探针（`-vv`，四个 `// <DraftInlineTrace>` 点，交回前已退）给出决定性的三行：`takeStatementPlace` 之前 `syncInputsOf(call)=[1]`（1 = `:io/println`）、`syncUsersOf(call)=[]`；**交位之后 `syncInputsOf(anchor)=[]`、`syncUsersOf(anchor)=[]`**；`eraseNode(call)` 前后 anchor 始终无边、`alive` 不变。
+- ⇒ **`takeStatementPlace(call, gate)` 是空操作**：它的注释自己写明 "when the replacer is a statement of the block the call was written in"（`draft_inline.cpp:2610-2611`），而 `spliceChainAnchor` 造的是 `GATE`，`occupiesChainPlace` 又明确排除 `GCNodeKind::Gate`（`graph.cpp:2060`）。位置留在 call 上，call 被删，`println` 唯一的 sync 用户随之消失。
+- 修法改到 **(b)**：`!bodyHasChain` 那一支用 `handChainPlaceTo(call, result.valueExit, PlaceHandover::KeepsItsBlock)`（`draft.h:344-357` 的枚举文档原话就是 "the body an inline splice moved in"）。落地后实测 `gate == value`（`spliceChainAnchor` 在这一支返回的就是 `result.valueExit`），交位后 `value.syncInputs == [println]`，两条复现都 exit 0。
+- 判据（八项）：`rc29_j`/`rc29_j_round1_kept` 两条绿 → A（六行原样跑 `nvm`/`fvm`/不开优化三者逐字节且 `println` 恰好一次）→ B（内层两条效应语句 `a`/`b` 各一次，证明交出去的是整段链）→ 两条反控 → `feat/opt` 新增红 0 → `opt/effects` 整目录 + 单跑 `dce_effect_under_pure_arithmetic` → `-AsMerge`/`.lane`。
+
+不内联"带声明标签的被调者"已过闸，但 C++ 侧没有同一条判据
+- `lane/opt-inline-vjp-tag@7ff309c096`（`opt.cml:518-533` 的 `expandable` 加 `&& len(declaration_tags(c)) == 0`，11+/2−）+ 一条 `ast_hashes` 重录并进同一笔。
+- 读数：`custom_rule` 三条流水线同输出；`two_cubes` 与 `onerule` 都回到 20.0（原 10.0）；`feat/opt` 530/530、`feat/modules/autodiff` 159/159；`-AsMerge` 4111/4104/1，唯一红是基线族，**新增红 0 有 A/B 证明**（同一新尖退回 `opt.cml` 重编，红集逐名相同）。
+- C++ 侧查不到依据（照实记）：`std/cxx/opt/inline/engine.cpp:61-73` 只看小图/分支臂；`std/cxx/**` 全树 `declarationFacts|kGraphRefRule|isDeclaration` **0 命中**；`draft_inline.cpp` 五处拒绝里没有这条。C++ 在 `onerule` 上只是**碰巧**留住 `FUNC` 才答对。规范是设计原则 `:686`（内联保留来源 + 声明标签、读取遍告警）。已在装车与"按 686 完整修法"之间请决策者裁。
+
+## 2026-11-30T22:20+08:00 块体足迹被读成"写一切"——语义缺陷，`D-1130-366` ② 定案走修复
+**现象**（`lane-editview-a` 在给 `edit/view` 写"声明覆盖足迹"反控时撞到，`std::nvm`，EXIT=1）：
+```cml
+func ok(f: (x: int) => int uses var console) => int uses var console sync {
+    let g = edit d = f { println('body ran') }
+    …
+}
+```
+```
+error[SemanticDiag::UsesPromiseViolated]: '(f: ((x: int) => int uses var console)) => int uses var console' does not keep its resource promise: any ambient, any foreign, any handle, any object, any variable.
+note: the body reaches past the promise from here on: this is the first use the signature does not name
+```
+⇒ **块体的足迹被读成"写一切"**，于是**任何 `uses` 子句都不是它的上界**；"声明覆盖足迹就通过"这个反控在当前实现下**写不出任何形态**。
+
+**决策者的判读（`D-1130-366` ②，照此修，不用新裁定）**：块是**静态层面的构造**（块编成对块体闭包的一次调用）；对一个**已知闭包**的调用，**足迹就是这个闭包体的足迹**（这里是 `console` 加"草稿"这个**局部**资源；草稿不外泄就不进签名）。现在的病是 **lowering 把块体当成函数型形参传给通用算子**，承诺检查只看到"形参的实例化"= 任意。**修在 `gct` 块 lowering 与 `bodySignature` 的交界：块体闭包的足迹按它自己的语句算，带到调用处。**
+
+**为什么在 CC 主线上**：**遍就是函数**——一个会打印或写文件的遍必须写 `uses`；现在只要遍里有 `edit/view` 块就过不了承诺检查 ⇒ "遍即函数"的例子写不出来。
+
+**判据（两条）**：① 上面的最小复现 **`exit 0`**；② 反控：块体写了签名**没声明**的资源时，**仍报 `UsesPromiseViolated` 并点名那一个资源**（不是 `any …`）。
+
+**排期**：`pass-as-function` 流内**保格顺序在优化器三笔之后、`prl` 之前**；新枝 `lane/pass-as-function-block-footprint`（按新命名规矩，以事项编号开头）。
+
+**顺带记两条被撤回的结论（防再犯）**：① "`inline` 把被内联函数整条足迹搬进图、比书面声明宽"**已撤回**——反证：`node 9 of graph 'inc' … in a graph whose type declares nothing … (write fs)`，多出来的就是 `fs` 本身，因为**被发布图类型 = head 函数自己的类型**（不是 head 形参上写的 clause）。② 更早一次短名探针的 `exit 1` 来自 **`SyntaxDiag`**（`match` 分支之间多写了一个逗号），**那次读数无效**。

@@ -1,0 +1,154 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+/**
+ * The section-7 guards of the architecture measure what they say, on samples whose answer is known.
+ *
+ * Each guard gets a case that must be counted and a case that must not, so a pattern that stops
+ * matching, or starts matching a header path, is noticed here and not by a gate that reads zero.
+ * `node --test test/tools/architecture-guards.test.mjs`
+ */
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { spawnSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+
+const SCRIPTS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../scripts')
+const load = (name) => import(path.join(SCRIPTS, name).replace(/\\/g, '/').replace(/^([A-Za-z]):/, 'file:///$1:'))
+const run = (name, args = []) =>
+    spawnSync(process.execPath, [path.join(SCRIPTS, name), ...args], { encoding: 'utf8' })
+
+function tree(files) {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'guards-'))
+    for (const [name, text] of Object.entries(files)) {
+        const full = path.join(root, name)
+        fs.mkdirSync(path.dirname(full), { recursive: true })
+        fs.writeFileSync(full, text)
+    }
+    return root
+}
+
+test('operator URIs: a built-in literal is found, an include and a comment are not', async () => {
+    const { findUris } = await load('check-operator-uri-literals.mjs')
+    const text = [
+        '#include "camel/core/operator_table.h"',
+        '  #  include "camel/runtime/graph.h"',
+        '// "see :op/add_l" is a comment',
+        '/* ":op/mul_l" in a block comment */',
+        'auto a = table.find(":op/add_l");',
+        'auto b = "tensor:matmul";',
+        'auto c = ":io/println"; // trailing',
+    ].join('\n')
+    assert.deepEqual(
+        findUris(text).map((u) => [u.line, u.uri]),
+        [
+            [5, '":op/add_l"'],
+            [7, '":io/println"'],
+        ],
+    )
+})
+
+test('operator URIs: a business file is reported and a registry is not', () => {
+    const root = tree({
+        'src/backend/emit.cpp': '#include "camel/core/x.h"\nauto n = ":op/add_l";\n',
+        'src/backend/op_registry.cpp': 'auto n = ":op/add_l";\n',
+    })
+    const out = run('check-operator-uri-literals.mjs', ['--path', path.join(root, 'src')])
+    assert.equal(out.status, 0)
+    assert.match(out.stdout, /emit\.cpp:2: ":op\/add_l"/)
+    assert.doesNotMatch(out.stdout, /op_registry/)
+    assert.match(out.stdout, /guard-count: check-operator-uri-literals 1\n/)
+    assert.equal(run('check-operator-uri-literals.mjs', ['--path', path.join(root, 'src'), '--enforce']).status, 1)
+})
+
+test('effect facts: two atoms in one statement are a finding, one atom is a reading', async () => {
+    const { classify } = await load('check-effect-facts.mjs')
+    const text = [
+        'bool a = table.writesProgramState(op) || reachesOutside(cls);',
+        'bool b = nodeMayFault(graph, ref);',
+        '// writesProgramState reachesOutside in a comment',
+        'auto s = "writesProgramState reachesOutside";',
+    ].join('\n')
+    const { findings, readings } = classify(text)
+    assert.deepEqual(findings.map((f) => [f.line, f.symbol]).sort(), [
+        [1, 'reachesOutside'],
+        [1, 'writesProgramState'],
+    ])
+    assert.deepEqual(readings.map((r) => [r.line, r.symbol]), [[2, 'nodeMayFault']])
+})
+
+test('effect facts: the real tree is read (the atoms exist, so the check does not refuse)', () => {
+    const out = run('check-effect-facts.mjs')
+    assert.equal(out.status, 0, out.stderr)
+    assert.match(out.stdout, /guard-count: check-effect-facts \d+\n/)
+})
+
+test('edge kinds: a call outside the semantic layer is reported', () => {
+    const root = tree({ 'src/stdlib/x/use.cpp': 'void f(G& g, int r) { auto p = g.orderPredsOf(r); }\n' })
+    const out = run('check-edge-kind-layer.mjs', ['--path', path.join(root, 'src')])
+    assert.equal(out.status, 0, out.stderr)
+    assert.match(out.stdout, /use\.cpp:1: orderPredsOf/)
+    assert.match(out.stdout, /guard-count: check-edge-kind-layer 1\n/)
+})
+
+test('layer includes: an upward edge is reported, a downward and a system include are not', async () => {
+    const { layerOf, scanTree } = await load('check-layer-includes.mjs')
+    assert.equal(layerOf('src/kernel/core/a.cpp'), 'core')
+    assert.equal(layerOf('src/kernel/include/camel/core/a.h'), 'core')
+    assert.equal(layerOf('src/kernel/runtime/a.cpp'), 'kernel')
+    assert.equal(layerOf('src/stdlib/std/exec/a.h'), 'stdlib')
+    const root = tree({
+        'src/kernel/include/camel/utils/u.h': '#pragma once\n',
+        'src/kernel/include/camel/execute/executor.h': '#pragma once\n',
+        'src/parse/include/camel/parse/ast.h': '#pragma once\n',
+        'src/stdlib/std/exec/ex.h': '#pragma once\n',
+        'src/kernel/core/c.cpp':
+            '#include "camel/utils/u.h"\n#include "camel/parse/ast.h"\n#include <vector>\n#include "nowhere.h"\n',
+        'src/kernel/runtime/r.cpp': '#include "camel/execute/executor.h"\n',
+        'src/compile/b.cpp': '#include "camel/utils/u.h"\n#include "ex.h"\n',
+    })
+    const { edges, unresolved, total } = scanTree(root)
+    assert.deepEqual(
+        edges.map((e) => `${e.from} ${e.fromLayer}->${e.toLayer}`),
+        [
+            'src/compile/b.cpp compile->stdlib',
+            'src/kernel/core/c.cpp core->parse',
+        ],
+    )
+    assert.equal(total, 6)
+    assert.equal(unresolved, 1)
+    const out = run('check-layer-includes.mjs', ['--root', root])
+    assert.equal(out.status, 0)
+    assert.match(out.stdout, /guard-count: check-layer-includes 2\n/)
+    assert.equal(run('check-layer-includes.mjs', ['--root', root, '--enforce']).status, 1)
+})
+
+test('guards: counts compare with the baseline, and a count above it is a new finding', async () => {
+    const { parseCount, compare, GUARDS } = await load('guards.mjs')
+    assert.equal(parseCount('g', 'x\nguard-count: g 12\ny\n'), 12)
+    assert.equal(parseCount('g', 'guard-count: other 12\n'), null)
+    assert.equal(compare(5, 4), 'new')
+    assert.equal(compare(4, 4), 'same')
+    assert.equal(compare(3, 4), 'better')
+    assert.equal(compare(3, undefined), 'unbaselined')
+    const baseline = JSON.parse(fs.readFileSync(path.join(SCRIPTS, 'guards-baseline.json'), 'utf8'))
+    for (const [name] of GUARDS) assert.equal(typeof baseline[name], 'number', `${name} has a baseline`)
+})
+
+test('guards: the tool runs every guard, prints each count, and --enforce fails on a rise', () => {
+    const root = tree({ 'baseline.json': JSON.stringify({
+        'check-edge-kind-layer': 0,
+        'check-effect-facts': 0,
+        'check-operator-uri-literals': 0,
+        'check-layer-includes': 1000000,
+    }) })
+    const file = path.join(root, 'baseline.json')
+    const out = run('guards.mjs', ['--baseline', file])
+    assert.equal(out.status, 0, out.stdout + out.stderr)
+    assert.match(out.stdout, /check-edge-kind-layer: \d+ .*NEW FINDING/)
+    assert.match(out.stdout, /check-layer-includes: \d+ .*below the baseline/)
+    assert.equal(run('guards.mjs', ['--baseline', file, '--enforce']).status, 1)
+})

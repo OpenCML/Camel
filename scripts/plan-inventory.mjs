@@ -33,6 +33,7 @@ import { fileURLToPath } from 'node:url'
 import { expandSweeps, loadPlanTests, testTier } from '../test/tools/run-tests.mjs'
 // Which plans a build host's layers read: the performance plans are not among them.
 import { excludedFromWholeTree } from '../test/tools/plan-kinds.mjs'
+import { scanDirs, ENGINE_PARTS } from './lib/source-roots.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -725,11 +726,7 @@ const REQUIRED_ROOTS = [
     'test/cases',
     'scripts',
     'src',
-    'src/kernel',
-    'src/parse',
-    'src/compile',
-    'src/stdlib',
-    'src/tools',
+    ...scanDirs([...ENGINE_PARTS, 'tools']), // scripts/lib/source-roots.mjs
     'examples',
     'internal/exemplars',
 ]

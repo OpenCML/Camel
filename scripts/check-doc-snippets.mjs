@@ -1125,7 +1125,11 @@ function docTypeAtScalar(type) {
 // The *code* of one `@example`: the `// result` a page appends to it is the page's, not the
 // example's. The split is the generator's (two or more spaces, then `//`).
 function docExampleCode(text) {
-    return text.split(/\s{2,}\/\/\s*/)[0].trim()
+    return text
+        .split('\n')
+        .map((line) => line.split(/\s{2,}\/\/\s*/)[0].trimEnd())
+        .join('\n')
+        .trim()
 }
 
 // The angle group of a `with <...>` list, closing on `>` and stepping over the `>` of `=>`.
@@ -1202,16 +1206,56 @@ function docDeclarationBelow(lines, start) {
     return null
 }
 
-// Every `@example` of one `///` block, in the order written, with the line it is on.
+// Every tag of one `///` block, in the order written, with the line it is on.
+//
+// A tag takes the lines written under it, the way the reference generator reads them: an indented
+// line continues the tag above it, and the block ends at a blank line, at the next tag, or at a line
+// that starts a column. Without that, an example written over two lines was compiled as two
+// examples, and its second line was reported as a syntax error of its own.
+//
+// `@example-context` is a program-level line the example needs and a function body cannot carry (an
+// import of the rules it puts in a rule set, a rule of its own); `@example-clause` is the clause the
+// wrapper's signature carries (`uses ...`, `when ...`). Both are read here and both are assembled the
+// same way the reference generator assembles them -- they are not examples.
 function docBlockEntries(lines, start, end) {
     const examples = []
     const fragments = []
+    const contexts = []
+    const clauses = []
+    let open = null
     for (let i = start; i < end; i++) {
-        const text = lines[i].replace(/^\s*\/\/\/\s?/, '')
-        if (text.startsWith('@example-fragment')) fragments.push({ text: text.slice('@example-fragment'.length).trim(), line: i + 1 })
-        else if (text.startsWith('@example')) examples.push({ text: text.slice('@example'.length).trim(), line: i + 1 })
+        const raw = lines[i].replace(/^\s*\/\/\/\s?/, '')
+        const text = raw.trimEnd()
+        if (text.trim() === '') {
+            open = null
+            continue
+        }
+        if (text.startsWith('@')) {
+            if (text.startsWith('@example-context')) {
+                contexts.push(text.slice('@example-context'.length).trim())
+                open = { list: contexts }
+            } else if (text.startsWith('@example-clause')) {
+                clauses.push(text.slice('@example-clause'.length).trim())
+                open = { list: clauses }
+            } else if (text.startsWith('@example-fragment')) {
+                fragments.push({ text: text.slice('@example-fragment'.length).trim(), line: i + 1 })
+                open = { list: fragments, key: 'text' }
+            } else if (text.startsWith('@example')) {
+                examples.push({ text: text.slice('@example'.length).trim(), line: i + 1 })
+                open = { list: examples, key: 'text' }
+            } else {
+                open = null
+            }
+            continue
+        }
+        if (open !== null && /^\s/.test(raw)) {
+            if (open.key === 'text') open.list[open.list.length - 1].text += '\n' + text
+            else open.list[open.list.length - 1] += '\n' + text
+            continue
+        }
+        open = null
     }
-    return { examples, fragments }
+    return { examples, fragments, contexts, clauses }
 }
 
 // The names the example's arguments bind: the receiver of `->` is parameter 0 and argument i is
@@ -1273,6 +1317,23 @@ function docFileImport(text, name) {
     return whole ? whole[1] : null
 }
 
+// The names an `@example-context` line brings into scope: `import { a, b as c } from m`. They are
+// in scope for the example, so they are not free names the checker has to guess a module for -- and
+// guessing is what it refuses to do when two modules export one of them.
+function docContextNames(contexts) {
+    const names = new Set()
+    for (const line of contexts || []) {
+        const match = /^\s*import\s*\{([^}]*)\}/.exec(line)
+        if (!match) continue
+        for (const part of match[1].split(',')) {
+            const pieces = part.trim().split(/\s+as\s+/)
+            const name = pieces[pieces.length - 1].trim()
+            if (name !== '') names.add(name)
+        }
+    }
+    return names
+}
+
 function docBoundNames(code, bindings) {
     const names = new Set(bindings.map((binding) => binding.name))
     for (const match of code.matchAll(/\b(?:let|var)\s+([A-Za-z_]\w*)/g)) names.add(match[1])
@@ -1290,8 +1351,11 @@ function docBoundNames(code, bindings) {
 // declared types, the example inside a function, and an entry point. An example that starts with a
 // statement keyword is used as a statement; anything else is an expression. A call that returns
 // nothing cannot be bound, so the caller retries a failed expression as a statement.
-function docExampleSource(context, entry, code, asStatement) {
+function docExampleSource(context, entry, code, asStatement, job = {}) {
     const lines = []
+    // The program-level lines the example needs, before anything else: an import of the rules it
+    // puts in a rule set, a rule of its own. This is the reference generator's order.
+    for (const line of job.contexts || []) lines.push(line)
     if (context.ruleset) {
         // A rule set is not importable as a module: its own text is what gives the example its
         // names (its types, its rules, and the imports it already writes).
@@ -1308,11 +1372,20 @@ function docExampleSource(context, entry, code, asStatement) {
         lines.push(`import { ${name} } from ${owner}`)
     }
     const fallible = /^return\s+error\(/.test(code)
-    lines.push(`func __doc_example(${params}) => ${fallible ? 'int!' : 'void'} {`)
+    // The clause the example declares, on the wrapper's signature, exactly where the reference
+    // generator puts it (`=> void uses ... {`).
+    const clause = (job.clauses || []).join(' ')
+    lines.push(`func __doc_example(${params}) => ${fallible ? 'int!' : 'void'}${clause ? ' ' + clause : ''} {`)
+    // An example is written as it stands, line for line: a body that declares the names it uses
+    // (`let f = ...` then `grad(f)`) is a program of its own.
+    const body = code
+        .split('\n')
+        .map((line) => `    ${line.trim()}`)
+        .join('\n')
     if (asStatement || entry.result === 'void' || DOC_STATEMENT.test(code)) {
-        lines.push(`    ${code}`)
+        lines.push(body)
     } else {
-        lines.push(`    let __doc_example = ${code}`)
+        lines.push(`    let __doc_example = ${body.trim()}`)
     }
     lines.push('}')
     lines.push('func main() sync {}')
@@ -1320,13 +1393,13 @@ function docExampleSource(context, entry, code, asStatement) {
 }
 
 // One example compiled: what the fragment compiler said, and which of the two writings was used.
-async function compileDocExample(context, entry, code) {
+async function compileDocExample(context, entry, code, job = {}) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'camel-doc-example-'))
     try {
         const file = path.join(dir, 'example.cml')
         let result = null
         for (const asStatement of [false, true]) {
-            fs.writeFileSync(file, docExampleSource(context, entry, code, asStatement))
+            fs.writeFileSync(file, docExampleSource(context, entry, code, asStatement, job))
             // Compile only: `std::gir` hands the program on, and an example is a fragment inside
             // `__doc_example`, not something to run. `std::nop` stops the pipeline there.
             result = await runCamel([file, 'std::gir', 'std::nop'], dir)
@@ -1402,7 +1475,7 @@ async function checkSourceExamples() {
                 if (!entryNames.has(context.module)) entryNames.set(context.module, new Set())
                 entryNames.get(context.module).add(entry.name)
             }
-            blocks.push({ entry, examples: block.examples, fragments: block.fragments })
+            blocks.push({ entry, examples: block.examples, fragments: block.fragments, contexts: block.contexts, clauses: block.clauses })
         }
         parsed.push({ rel, context, blocks })
     }
@@ -1413,7 +1486,7 @@ async function checkSourceExamples() {
                 for (const example of block.examples) {
                     jobs.push({
                         rel, line: example.line, code: docExampleCode(example.text), entry: null,
-                        fragments: block.fragments, context,
+                        fragments: block.fragments, contexts: block.contexts, clauses: block.clauses, context,
                     })
                 }
                 continue
@@ -1447,6 +1520,7 @@ async function checkSourceExamples() {
                 const ambiguous = []
                 if (!context.ruleset && block.fragments.length === 0) {
                     const bound = docBoundNames(code, docBindings(entry, code))
+                    for (const name of docContextNames(block.contexts)) bound.add(name)
                     for (const name of docCallees(code)) {
                         if (bound.has(name) || moduleNames.includes(name) || typeImports.has(name)) continue
                         if (/^[A-Z]/.test(name)) continue
@@ -1464,6 +1538,7 @@ async function checkSourceExamples() {
                 }
                 jobs.push({
                     rel, line: example.line, code, entry, fragments: block.fragments, ambiguous,
+                    contexts: block.contexts, clauses: block.clauses,
                     context: { ...context, typeImports, valueImports, names: moduleNames },
                 })
             }
@@ -1498,7 +1573,7 @@ async function checkSourceExamples() {
                 }
                 continue
             }
-            const compiled = await compileDocExample(job.context, job.entry, job.code)
+            const compiled = await compileDocExample(job.context, job.entry, job.code, job)
             const text = `${compiled.result.stdout}\n${compiled.result.stderr}`
             const match = DOC_DIAGNOSTIC_CLASS.exec(text)
             const kind = match ? match[1].toLowerCase() : null

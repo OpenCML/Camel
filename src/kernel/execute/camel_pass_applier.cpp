@@ -20,7 +20,6 @@
 #include "camel/core/type/composite/func.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/typevar.h"
-#include "camel/execute/graph_runtime_support.h"
 #include "camel/execute/pass/base.h"
 #include "camel/execute/pass/detail/camel_pass_tools.h"
 
@@ -156,11 +155,11 @@ class CamelPassApplier final : public GraphIRPass {
         // function value, is what `callGraph` is for.
         //
         // This frame holds a program and the slots a call hands back, so it opens the run they are
-        // only valid inside (graph_runtime_support.h, ProgramRunScope): the collector moves a
+        // only valid inside (camel/runtime/graph.h, ProgramRunScope): the collector moves a
         // program's static values when it collects, and a `slot_t` in a C++ local is not a root.
         // The reference executor opens its own run inside this one -- the window is the holder's,
         // and the back end that runs the graph is not this file's business.
-        camel::execute::ProgramRunScope runScope(*context_, tool->program);
+        camel::runtime::ProgramRunScope runScope(*context_, tool->program);
         const slot_t result = camel::execute::detail::graphCaller()(
             context_,
             tool->program,

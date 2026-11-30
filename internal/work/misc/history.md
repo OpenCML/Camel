@@ -182,3 +182,8 @@ umpy 2.4.3 / Python 3.12.1（ffinity: null 是 Windows 无 os.sched_getaffinity
 两辆小车交回：①lane/misc-tensor-when-import@455cab34e0（	ensor.cml:25 加 is_function）已落尖 6d9f3f8ecc；②lane/module-ref@3827a1325d——模块把自己的 pass 当值，按模块名 + pass 名解析，只 3 个文件（	ake_module_pass.cml 23+、pass_as_value.plan.toml 15+1−、st_hashes.txt 1+），计划 eat.modules.pass_as_value 13/13、-AsMerge 119/119、.lane 337 B、新增红 0。交回自报了一处**期望错**：xpect_stdout_exact = "taken: f" 漏尾部换行（程序输出是 	aken: f\n），改成 "taken: f\n" 并入同一笔未推的提交，程序输出逐字节未变、不是放宽判据。
 
 同一天同一形状的另一例：CustomRule 的 ExitTypeMismatch 与 opt::inline 的 PassInternalError 都要按"正常工作"修，不用具名拒绝收场。
+## 2026-11-30T23:05+08:00 协调者：
+module-ref 车换底重读，E8 车换底只留基准笔
+- `lane/module-ref@48c771fa1d`（基 `6c973be4d8`）：三件套 `A take_module_pass.cml` / `M pass_as_value.plan.toml` / `M ast_hashes.txt`，+38/−1；`.lane` 337 B、`commit` 与枝尖一致、`119/119`、新增红 0；`[INFO] --as-merge: 3 plan(s) read whole against 6c973be4d83a` 与基一致。`ast_hashes` 那一行是**新用例必须有的记录**，不是"改了 `.cml` 没重录"那类缺口的重复。
+- `lane/e8-heldgraph` 换底撞两处冲突，根因不是"别人改了我改的文件"而是**实现已整批在 integration 上且更新**（`36d7ce2f7f` 与 `d4ad815798` 同题；36 文件里 27 个逐字节相同、9 个是 integration 多 27 行含 `carriesSeveralWritings()` 守卫）。按 `rebase --onto` 只保留 `benchmarks/e8-commit/` 一笔（`36a3aa5c4f`，2 文件 +235）。它的 `-AsMerge` 构建绿、doc-links 绿，但**计划选择面为空（exit 2）**：`test/plan-selection.json` 没有规则覆盖 `benchmarks/**`；按决策者口径认这个读数、判"免读车"，不生 reading。
+- 建枝上游隐患：`git checkout -b X origin/integration` 会把上游设成 integration，一条裸 `git push` 就直推集成 ⇒ 建枝给裸 sha 或立刻 `--unset-upstream`，交回前 `@{upstream}` 应报 `no upstream configured`。（`camel-lane` 里已有这条，是派工没写"先读 skill"。）

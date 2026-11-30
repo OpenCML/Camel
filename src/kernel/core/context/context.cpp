@@ -436,8 +436,9 @@ std::optional<module_ptr_t> Context::getBuiltinModule(const std::string &name) {
         return it->second;
     }
 
-    auto factoryIt = builtinModuleFactories.find(name);
-    if (factoryIt != builtinModuleFactories.end()) {
+    const auto &factories = camel::core::module::builtinModuleFactories();
+    auto factoryIt        = factories.find(name);
+    if (factoryIt != factories.end()) {
         EXEC_WHEN_DEBUG(CAMEL_LOG_DEBUG_S("Context", "Loading built-in module: <{}>", name));
         camel::utils::phase::Scope phaseScope("builtin_module", name);
         module_ptr_t module = factoryIt->second(shared_from_this());

@@ -458,7 +458,7 @@ Value Evaluator::translate(GCGraph *graph, std::span<const Value> inputs) {
         (exitType && exitType->code() == TypeCode::Void)) {
         return Value::constant(NullSlot, type::Type::Void());
     }
-    return eval(act, execute::resolveRuntimeTailValueRef(graph));
+    return eval(act, runtime::resolveRuntimeTailValueRef(graph));
 }
 
 /// A graph or function name worth showing: compiler-generated ones (lambdas, branch arms,
@@ -1756,7 +1756,7 @@ Value Evaluator::evalCall(Activation &act, gc_node_ref_t site) {
             (exitType && exitType->code() == TypeCode::Void)) {
             return Value::constant(NullSlot, type::Type::Void());
         }
-        return eval(inner, execute::resolveRuntimeTailValueRef(callee));
+        return eval(inner, runtime::resolveRuntimeTailValueRef(callee));
     }
     const auto located = [&](const ExportError &e) {
         // A refusal about the recursion as a whole is reported at the call.
@@ -2113,7 +2113,7 @@ Evaluator::evalLoopBody(Activation &act, gc_node_ref_t ref, LoopFrame &loop) {
             // A function (a branch arm, a helper) on the way to the recursive call.
             const std::vector<Value> args = callArguments(act, ref, callee);
             Activation inner              = activationOf(callee, args);
-            return evalLoopBody(inner, execute::resolveRuntimeTailValueRef(callee), loop);
+            return evalLoopBody(inner, runtime::resolveRuntimeTailValueRef(callee), loop);
         }
         break;
     }
@@ -2181,7 +2181,7 @@ Value Evaluator::translateLoop(Activation &act, GCGraph *fn, std::vector<Value> 
     loop.ports.assign(fn->withPorts().begin(), fn->withPorts().end());
     loop.ports.insert(loop.ports.end(), fn->normPorts().begin(), fn->normPorts().end());
     const size_t count          = loop.ports.size();
-    const gc_node_ref_t exitRef = execute::resolveRuntimeTailValueRef(fn);
+    const gc_node_ref_t exitRef = runtime::resolveRuntimeTailValueRef(fn);
 
     // One evaluation of the body with `inputs` as the state, in the current scope.
     const auto evaluate = [&](std::vector<Value> inputs) {
@@ -3050,7 +3050,7 @@ Value Evaluator::linearBody(
     body.linear = &ctx;
     ++closuresWanted_;
     try {
-        Value v = eval(body, execute::resolveRuntimeTailValueRef(f.fn));
+        Value v = eval(body, runtime::resolveRuntimeTailValueRef(f.fn));
         --closuresWanted_;
         return v;
     } catch (...) {
@@ -3788,7 +3788,7 @@ Value Evaluator::callClosure(
     }
     ++closuresWanted_;
     try {
-        Value v = eval(inner, execute::resolveRuntimeTailValueRef(graph));
+        Value v = eval(inner, runtime::resolveRuntimeTailValueRef(graph));
         --closuresWanted_;
         return v;
     } catch (...) {

@@ -355,3 +355,24 @@ internal/work/README.md 补了"交回"的固定一行（含**时间用 committer
 合并门一个缺口：第 1 辆改了一行 src/stdlib/tensor.cml 走"只来页与记录"的免读路径落地，**AST 行没重录**，第 2 辆的 --changed 报 rontend.ast_record_changed。重录用工具自带入口 camel-remote.ps1 -UpdateAstHashes -AstOnly <file>（走宿主 check.py snapshot --update，不经过宿主会静默退化成 HEAD~1 的 --base），复核用全树 -Check ast-hashes（4981 file(s) checked, 0 stale），落尖 9f5594c9060。根因修在 dm/reading-ast-scope：.cml 增改 ⇒ 选择里加 rontend 计划，merge-batch／-AsMerge／免读路径共用同一个 selectedPlans。
 
 收工前全平台 CI 已派：gh workflow run ci.yml --ref develop → run 46424381265，报告按 0.2.49 红表（win 9／linux 5／macOS 7）逐名对比，平台特有那 10 条在当前尖上重测，逐条标"旧尖读数"或"仍红"；rontend.ast_record_changed 在当前尖已是绿（7/7 PASS、4930 checked, 0 stale），若某平台仍红须单独核那条腿。
+
+## 2026-11-30T21:50+08:00 决策者 `D-1130-361` ①：晋级期间宿主独占（今晚的调度规矩）
+- **规矩**：晋级（`promote.mjs start --publish` 的整层读）在跑时，宿主上**不并行任何别的整层读**（`-AsMerge`／`--all`／整层 `-Tier fast`）；协调者在此期间不派这类活，已起的那条要自己收（记录 PID/PGID 后 `kill -TERM -<pgid>`，不按名字杀）。
+- **卡死的形状**（今晚实测，`promotion 101`）：层进程活着但 `wchan=ep_poll`、唯一子进程是 `host-tokens.sh serve`、`camel-run` 子进程 **0**，`pass/` 最后写入停在 21:28、近 10 分钟 0 例完成，而 worker 心跳每 20 s 仍在更新（`updatedAt`）⇒ **心跳活着、层不动**，即 `no complete reading` 的前身。同时宿主上有第二条整层读（`misc` 树 21:41 起 `--jobs 4 --tier fast`）、`load≈23`、`/tmp/camel-tree-*.lock` 新增 4 个。
+- **诊断**：令牌被另一条整层读占着，**晋级在令牌队列里饿死**——正是排队中的 `dm/test-throughput-2@ff5e5fd283`（租约：整轮一份、按并行数取、有人排队就还到份额、静默 60 秒收回）要治的。
+- **处置**：`promote.mjs cancel 20261130-132555-ac4343e9`（进程与锁都收），**没有拿不完整读数 publish**；在新尖 `a067b27f1c` 重起 `job 20261130-134245-a067b27f`（`--publish`）。
+- **退场条件**：`dm/test-throughput-2` 合入后，这条"晋级独占"退成"**晋级在令牌队列里优先**"，届时再议（决策者原话）。
+
+## 2026-11-30T22:10+08:00 `check-plan-fields` 接进 `merge-batch` 后把队列全挡死——判法缺陷（决策者 `D-1130-365` ①）
+- **现象**：`merge-batch` 开始跑 `node test/tools/check-plan-fields.mjs`，尖 `a067b27f1c` 上 `delta=+2 ratchet=grown`：
+```
+plan-field test/plans/feat/para/prl_stats.plan.toml:4 prl.stats_on [<none>] kind-unread kind
+plan-field test/plans/feat/para/prl_stats.plan.toml:19 prl.stats_off [<none>] kind-unread kind
+plan-fields baseline=0 delta=+2 ratchet=grown counted(kind-unread=2)
+FAIL plan-fields findings grew by 2 over test/tools/plan-fields-baseline.json (0 -> 2)
+nothing was read or pushed      ⇒ exit=2
+```
+ ⇒ **任何车都推不出**（`onnx` 已被挡回一次）；尖上独立存在（座位 reset 到当尖单跑同一脚本同样 `delta=+2`）。引入笔 `f89cde49a6`（`prl: stats=true says how this run's calls were offered, taken and inlined`）漏写 `kind`。
+- **判法缺陷（决策者定性）**：这道检查在合并门里按"**对基线文件的绝对增量**"判，尖上**原有的红**会挡住所有车；正确判法是"**这一批相对它的基新增了几条**"——尖上原有的不算这批的。他已让子代理改 `merge-batch` 那一处（改在基树与合并树上各跑一次、只看差）。
+- **处置（按铁律 18 的"一行级明显错误"例外，当轮做、当轮报）**：`lane/prl-stats-kind@867064c280`，`test/plans/feat/para/prl_stats.plan.toml | 2 ++`，两条 `kind = "behavior"`（诊断自己说"the entry runs as behavior"⇒值只有这一个）；**没动 `plan-fields-baseline.json`、没加 `known_fail`、没从 `merge-batch` 摘检查**。读数：`baseline=0 delta=+2 ratchet=grown` → **`baseline=0 delta=+0 ratchet=ok counted()`**（`read 516 plan file(s) and 7613 entries`）。
+- **通用做法（在判法修好之前）**：合并位再遇"尖上自带的字段红"，**先修那一行**再进批，不要停下等。

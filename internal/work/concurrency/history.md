@@ -60,3 +60,9 @@ each 家族的降级与写法，原子块与控制台、文件的整条写出。
 ## 2026-12-01T00:05+08:00 决策者：读数
 
 `dm/atomic-block` 与 `dm/access-atomic` 在我的代码车里读出 4 条新红（与 startup-2、each-syntax、cc-supplements 同车），子代理在逐条定位，修好后推给合并位；`find-race-lowering` 在协调者的队列里。
+
+## 2026-11-30T22:40+08:00 协调者：停留超两小时的原因（不是没人做，是队列被闸门冻住）
+本事项的车**已交回**、读数齐全，但今晚 21:5x–22:0x 合并队列被一道**尖自身**的闸门红整段冻住：`merge-batch` 跑 `check-plan-fields`，尖上 `prl_stats.plan.toml` 两条缺 `kind` ⇒ `baseline=0 delta=+2 ratchet=grown` ⇒ **任何车都 `exit=2`、`nothing was read or pushed`**（决策者 `D-1130-365` ① 已认这是他接闸门时的判法缺陷：应按"这一批相对它的基新增几条"判，不是对基线文件的绝对增量）。
+- 闸门前置车 `lane/prl-stats-kind@867064c280` 已落尖 **`bc280453fe04`**（`delta=+0 ratchet=ok`）；
+- 之后的顺序：`onnx` → `docs` → `rq2` → 重构四条 → `prl` 两车 → `opt-inline-rule-tag` → `test-throughput-2`；本事项的车在队列里、有明确位次，**不属于"没人做"**。
+- 处置：**不换经手人、不重做、不撤车**；合并位按顺序推，落车即在本事项 `history.md` 记一笔。

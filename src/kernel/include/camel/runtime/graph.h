@@ -1694,6 +1694,24 @@ class ProgramHold {
     Program *program_                       = nullptr;
 };
 
+/// A run a **holder in C++** opens for itself: it keeps `program` and the value slots a call
+/// hands back while those slots are live in C++, so the program is rooted for the whole window
+/// (ProgramHold) and the explicit collection is off for it (the run counter). The collector moves
+/// a program's static values when it collects, and a `slot_t` in a C++ local is not a root: it is
+/// only valid while a run is open and nothing may collect -- which is why the window belongs to
+/// whoever holds the slots, and not to the back end that ran the graph inside it.
+class ProgramRunScope {
+  public:
+    ProgramRunScope(camel::core::context::Context &context, const Program *program);
+    ~ProgramRunScope();
+    ProgramRunScope(const ProgramRunScope &)            = delete;
+    ProgramRunScope &operator=(const ProgramRunScope &) = delete;
+
+  private:
+    camel::core::context::Context *context_;
+    ProgramHold hold_;
+};
+
 /// The value a gate forwards: its first ordinary input, or its first context input when it has no
 /// ordinary one. A ref that is not a gate forwards itself; a gate that forwards nothing answers
 /// `kInvalidNodeRef`.
@@ -1748,6 +1766,12 @@ inline gc_node_ref_t valueBehindGates(const Reader &graph, gc_node_ref_t ref) {
     }
     return kInvalidNodeRef;
 }
+
+/// The node whose value `graph` returns, seen through forwarding gates: the last *statement* the
+/// graph does. `kInvalidNodeRef` for a null graph or when the walk finds no value. It starts at the
+/// return node (the exit node when there is none) and follows `forwardedInputOf`, then, for a gate
+/// that forwards no value, the statement it waits on.
+gc_node_ref_t resolveRuntimeTailValueRef(const GCGraph *graph);
 
 /// The statements a gate waits on: every ordinary input after the value it forwards. Empty when
 /// `ref` is not a gate, or a gate that waits on nothing (the same reading as `forwardedInputOf`).

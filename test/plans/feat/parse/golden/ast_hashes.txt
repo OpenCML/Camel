@@ -385,6 +385,7 @@ a57cdc8fd86b2a65 ok benchmarks/rq1/matrix/b1_mandelbrot.cml
 08dfe3736d929e4c ok benchmarks/rq1/matrix/hot_only.cml
 9c82ecead4d481cb ok benchmarks/rq1/nbody/model.cml
 e1dce2f430b71852 ok benchmarks/rq1/spectral-norm/model.cml
+8d129a6cffe286fb ok benchmarks/rq2/four_stage.cml
 c5923296e31098f2 ok benchmarks/rq3/autodiff/adaptive_ode.cml
 dc996f145e5cc56a ok benchmarks/rq3/autodiff/early_stop_train.cml
 de211ca909a38563 ok benchmarks/rq3/autodiff/rnn_residual.cml
@@ -558,7 +559,7 @@ ff143e01e0e4dbb0 ok src/stdlib/bytes.cml
 a5076fc3f00f63eb ok src/stdlib/ckpt.cml
 091e49283aec1438 ok src/stdlib/env.cml
 bc15f3e20ce8c502 ok src/stdlib/fs.cml
-1acdc81f8c7f2a6b ok src/stdlib/graph.cml
+51e63c621faee87e ok src/stdlib/graph.cml
 f97a7707c3fefb13 ok src/stdlib/hash.cml
 723e2a71cf0b30cc ok src/stdlib/hot.cml
 cb32c9dd5cb81d91 ok src/stdlib/io.cml
@@ -566,8 +567,8 @@ cb32c9dd5cb81d91 ok src/stdlib/io.cml
 781c6adf9b64b7fe ok src/stdlib/laws.cml
 ff9eee9cbc6a4008 ok src/stdlib/math.cml
 4bd3189fe34a101a ok src/stdlib/nn.cml
-bf09387114019ac1 ok src/stdlib/onnx.cml
-aa719c221bb1ea80 ok src/stdlib/opt.cml
+41149fc342a9ae5e ok src/stdlib/onnx.cml
+927a143f8f41704e ok src/stdlib/opt.cml
 49015cbc4407a506 ok src/stdlib/optim.cml
 cfd1905583789732 ok src/stdlib/para.cml
 19c668f2f6318a43 ok src/stdlib/perf.cml
@@ -577,10 +578,10 @@ ede160d4ddecebef ok src/stdlib/prelude.cml
 692ab627c3592a87 ok src/stdlib/python.cml
 eee0557e2c6bfe61 ok src/stdlib/random.cml
 4cbcac78fe2296ba ok src/stdlib/re.cml
-6e4c1b57943605d8 ok src/stdlib/rewrite.cml
+58ba40bd469e39a4 ok src/stdlib/rewrite.cml
 6e9b3b9e7d696573 ok src/stdlib/rules.cml
 27fc4f4fd00b5fb6 ok src/stdlib/sim.cml
-3e2751ec6b68a7fe ok src/stdlib/state.cml
+d7aa1239de9ffa7d ok src/stdlib/state.cml
 e065061c9e91b782 ok src/stdlib/statistics.cml
 95f0d7e85b506337 ok src/stdlib/std.cml
 1e853ee4b632ef01 ok src/stdlib/str.cml
@@ -594,8 +595,8 @@ e5334eb76ce03465 ok src/stdlib/tiles.cml
 cbcab4e8c83fa8f4 ok src/stdlib/transforms.cml
 52dc2227a3c3668e ok src/stdlib/tree.cml
 63aa0e741ddad462 ok src/stdlib/types.cml
-a899628c2b59c0de ok src/stdlib/vjp.cml
-3116b9ef88ee0a7c ok src/stdlib/autodiff/signatures/autodiff.cml
+4cde8c2f68439c41 ok src/stdlib/vjp.cml
+7919f40268079c2b ok src/stdlib/autodiff/signatures/autodiff.cml
 6ae5ad8be3ee4eec ok src/stdlib/ckpt/signatures/ckpt.cml
 cf0a8be6c6447d08 no src/stdlib/nn/signatures/nn.cml
 b9b23c3234979dee ok src/stdlib/rulesets/int8.cml
@@ -3586,6 +3587,9 @@ f65b707f3be720d9 ok test/cases/modules/onnx/export_slice_loop_pass.cml
 44367a0913728205 ok test/cases/modules/onnx/export_strict.cml
 caa677ce62fe8812 ok test/cases/modules/onnx/export_struct_element_read_refused.cml
 b785b98d808bee0d ok test/cases/modules/onnx/export_take.cml
+15c77f12539d1cec ok test/cases/modules/onnx/export_tangent_init_arr.cml
+1bb28e521db84a68 ok test/cases/modules/onnx/export_tangent_init_arr_dynamic.cml
+de79776aec23ceb9 ok test/cases/modules/onnx/export_tangent_last_arr.cml
 408d3289af7da21e ok test/cases/modules/onnx/export_train_step.cml
 de71c2311f4855d3 ok test/cases/modules/onnx/export_train_step_adam.cml
 3721b43eeb63e3d4 ok test/cases/modules/onnx/export_train_step_adam_dump.cml

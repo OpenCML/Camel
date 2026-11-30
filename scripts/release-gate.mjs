@@ -138,6 +138,9 @@ const STATIC_CHECKS = [
     // tree's binary, so it takes the install the gate picked like the two checkers above.
     { name: 'conformance: each recorded reading holds before and after optimization', args: ['scripts/check-conformance.mjs'], camel: true },
     { name: 'std includes: no header borrowed through another header', args: ['scripts/check-std-includes.mjs'] },
+    // The architecture guards of section 7, report-only: each count is printed beside its baseline
+    // (scripts/guards-baseline.json) and a count above it is reported as a new finding.
+    { name: 'architecture guards: each section-7 count against its baseline (report-only)', args: ['scripts/guards.mjs'] },
     // The wheel tags a release may upload: `cp310-abi3-<platform>` with the interop extension and
     // `py3-none-<platform>` without it (the rule, carried out 2026-11-02;
     // internal/archive/handover-README.cn.md item 7, review index C28). It reads what `npm run pypi:rollup`
