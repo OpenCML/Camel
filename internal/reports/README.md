@@ -5,7 +5,7 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：395 页（`<日期>-<主题>.cn.md`）
+## 索引：396 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
@@ -14,6 +14,7 @@
 | 2026-11-30 | [`2026-11-30-08h-report.cn`](2026-11-30-08h-report.cn.md) — 今夜合车台账（2026-11-30 08:00 报点用） |
 | 2026-11-30 | [`2026-11-30-10h-report.cn`](2026-11-30-10h-report.cn.md) — 10:00 报点（2026-11-30） |
 | 2026-11-30 | [`2026-11-30-12h-report.cn`](2026-11-30-12h-report.cn.md) — 12:00 报点：`2026-11-30-00-to-12.cn.md` 逐格 |
+| 2026-11-30 | [`2026-11-30-12h-table-three-columns.cn`](2026-11-30-12h-table-three-columns.cn.md) — 12:00 那张表逐项三列（`D-1130-190`） |
 | 2026-11-30 | [`2026-11-30-a-record-is-not-refreshed-under-several-writings.cn`](2026-11-30-a-record-is-not-refreshed-under-several-writings.cn.md) — 多写法状态下的记录不刷新 |
 | 2026-11-30 | [`2026-11-30-an-added-parameter-changes-a-type-and-nothing-reselects-its-overload.cn`](2026-11-30-an-added-parameter-changes-a-type-and-nothing-reselects-its-overload.cn.md) — `add_param` 加的那个参数跑起来了，记录里却还是加之前那条重载 |
 | 2026-11-30 | [`2026-11-30-ast-record-gate-base.cn`](2026-11-30-ast-record-gate-base.cn.md) — 新用例咬得住真改动，闸上却没人给它基：`--changed` 两读 |
