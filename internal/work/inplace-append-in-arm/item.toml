@@ -1,7 +1,7 @@
 title = "循环 if 臂内的 acc->append 没有原地追加"
 owner = "coordinator"
-stage = "开发"
-since = "2026-11-30T16:02+08:00"
+stage = "完成"
+since = "2026-11-30T19:26+08:00"
 branches = ["lane/inplace-append-in-arm"]
 criteria = ["最小复现：循环里 if 臂内 acc = acc->append<x>，旧值在臂里是最后一次使用", "用分配/节点计数（按功能判，不计时）证明是否原地：确实原地 / 确实没原地 / 判不了并写清缺哪个计数", "确认后定修法并交回；只写复现时不改引擎"]
 links = []

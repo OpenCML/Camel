@@ -1,0 +1,7 @@
+title = "CC 评测读数：W1-W3、W5-W7、W9-W11 一条测量线"
+owner = "coordinator"
+stage = "讨论"
+since = "2026-11-30T19:26+08:00"
+branches = []
+criteria = ["W1 rq1 矩阵：§5a 四档 c1 表 + 另三列对照（页首写提交 ae852e3c0b）", "W2 E8 提交段：heldGraph 修复前后两档计时（页首两个 sha + 窗口）", "W3 运行时开销：P1 -> fvm:bytecode -> S1，初步版", "W5 rq2 消融：C0 std::fvm / C2 #gpu --devices 0 / C3 ORT，先逐值一致再分段计时（C1 不做）", "W6 rq3 见证机/走线机制读数", "W7 外部参照：与 W1-W3 的同口径对照", "W9 库表：模块/算子表读数", "W10 match 吞吐：匹配器 220k-246k 匹配/秒、rewrites 恰一半、saturate 二次、view/edit 倍率（40 档不进任何 scale-independent 结论）", "W11 ptq 量化读数", "同一条测量线多步合一；每条读数一小节、写清 tip/机器/绑定/窗口"]
+links = []
