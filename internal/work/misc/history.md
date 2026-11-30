@@ -166,3 +166,15 @@ umpy 2.4.3 / Python 3.12.1（ffinity: null 是 Windows 无 os.sched_getaffinity
 **现场读数（本轮核）**：宿主上 -Plan test/plans/feat/parse/frontend.plan.toml -Tier fast → [PASS] frontend.ast_record_changed、	otal 7 / pass 7 / fail 0、RUN_EXIT=0；--base nosuchref 仍 xit 2（手给错名照旧拒跑，没松）。
 
 **另一半没修、也不归我们**：internal/tools/camel-remote.ps1:396 的 -ChangedBase 默认 origin/develop、:622-634 把它以 --base <sha> 交给检查器 ⇒ 车道检出里没有该 ref 时照旧 xit 2（19:40 devices-warning 那条红出自这里）。要改它、或让它改问 changed-base.mjs，**属元层（决策者那层）**，已报。
+
+## 2026-11-30T20:29+08:00 协调者：erify 是源码目录形态的一格（不补 .cml、不删清单项），并记一条 CMake 子集构建缺陷
+
+**判定**：CMakeLists.txt:286 的 CAMEL_ALL_MODULES 里的 erify **不是旧账、也没有任何程序 import 它**——它以"源码目录形态"存在：src/stdlib/verify/ 只有 CMakeLists.txt、	ranslate.cpp、	ranslate.h，目录自己的 CMakeLists.txt:4-8 写明"It is not a Camel module … not a .cmo, the one place it is called from is modules/rewrite"。
+
+**机制**：CMakeLists.txt:316-318 的 oreach(_module IN LISTS _camel_modules) add_subdirectory(src/stdlib/) **同时是"要 dd_subdirectory 的目录名表"**；erify/CMakeLists.txt 用 PARENT_SCOPE 交出 CAMEL_VERIFY_SOURCES，src/stdlib/rewrite/CMakeLists.txt:10 消费它，清单里 erify 排在 ewrite **之前**正是为了让变量先设好。唯一真实调用方是 src/stdlib/rewrite/module.cpp（:64 include，:4004/:4493/:4634/:4847 四处 camel::verify::）。
+
+**⇒ 结论**：删这一格 = ewrite 缺 	ranslate.cpp、四个调用点链接失败；不补 .cml（它不是语言模块，不注册算子）。**清单保留。**
+
+**顺带记一条缺陷（CMake 元层，报决策者）**：CMakeLists.txt:304-313 的 -DCAMEL_MODULES=<子集> 只 dd_subdirectory 被点名的模块 ⇒ -DCAMEL_MODULES=rewrite 时 erify 不进去、CAMEL_VERIFY_SOURCES 未设、ewrite 缺 	ranslate.cpp、链接失败；完整构建不受影响。
+
+**另一条记录**：lane/graph-inline-args（7545c099dc，3 笔）**作废**——尖上已有 inline(t, at, fn, args)（rgs 为单节点或节点数组，src/stdlib/graph/txn.cpp:947 起 givenArgs），枝上是另一种"变长实参"形状；同一特性两种对外形状属语义选择，不排车。标签 rchive/graph-inline-args-1130，枝暂留（等离开工作树后删）；枝上剩两笔用例/文档另行判价值。
