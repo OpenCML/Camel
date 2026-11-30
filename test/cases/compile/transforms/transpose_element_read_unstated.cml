@@ -1,0 +1,15 @@
+// The transpose of the read of one element, `xs[i]`, is an array of zeros of the extents the type of
+// `xs` states with the cotangent at `i` (`idx_arr_t`). `float[3]` states them and answers
+// `[0.0, 1.0, 0.0]`; `float[]` states none, so the law has no extents to be handed and no instance of
+// it exists. The refusal names the declaration to write (`parameter-shape`, the parameter and its type)
+// and not the law's type parameters.
+import rulesets.transpose
+import { transpose } from transforms
+
+func read_one(xs: float[]) => float {
+    return xs[1]
+}
+
+func main() sync {
+    println(transpose(read_one)(1.0))
+}

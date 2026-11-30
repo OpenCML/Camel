@@ -1333,6 +1333,38 @@ bool buildTransposeMember(
                     const std::optional<size_t> wholeArity =
                         wholeType != nullptr ? camel::core::type::tree::arity(wholeType)
                                              : std::nullopt;
+                    if (fill && wholeArity.has_value() && *wholeArity > fill->values.size() &&
+                        fill->fillKind != rt::GCFillKind::Array) {
+                        // A construction written with some members only (the rest come from its
+                        // template, and are constants nothing flows back to): the k-th value fills
+                        // the slot the construction names for it, and a struct member is read by
+                        // its name.
+                        for (size_t i = 0; i < fill->values.size(); ++i) {
+                            const size_t place = fill->slotOf(i);
+                            Type *const memberType =
+                                camel::core::type::tree::childType(wholeType, place);
+                            if (memberType == nullptr || place >= *wholeArity) {
+                                os << "TRANSPOSE function=" << function->name()
+                                   << " arm-stop region=" << oldRegion << " node=" << ref
+                                   << " kind=fill why=a-member-could-not-be-read\n";
+                                armsOk = false;
+                                return {};
+                            }
+                            const gc_node_ref_t part =
+                                wholeType->code() == camel::core::type::TypeCode::Struct
+                                    ? draft.addAccsNode(
+                                          memberType,
+                                          std::string(
+                                              tt::as_ptr<camel::core::type::StructType>(wholeType)
+                                                  ->fieldName(place)))
+                                    : draft.addAccsNode(memberType, static_cast<uint32_t>(place));
+                            draft.setNormInputs(
+                                part,
+                                std::span<const gc_node_ref_t>(&local[ref], 1));
+                            deliver(fill->values[i], part, ref);
+                        }
+                        continue;
+                    }
                     if (fill && wholeArity.has_value() && *wholeArity == fill->values.size()) {
                         std::vector<Type *> memberTypes;
                         memberTypes.reserve(fill->values.size());
@@ -2148,6 +2180,27 @@ bool buildTransposeMember(
                                 paramCount,
                                 nodeCount);
                         }
+                        // The read of one element, `xs[i]`, has a law that takes the extents the
+                        // **type** of `xs` states as its last port; an array whose type states none
+                        // has no instance of it, and the declaration is the repair, not the law.
+                        if (!unstated.has_value() && noInstance && body->uri() == ":op/idx_arr" &&
+                            inputs.size() == 2) {
+                            const camel::runtime::GCNode *const readNode =
+                                function->node(inputs[0]);
+                            const Type *const readType =
+                                readNode != nullptr ? readNode->dataType() : nullptr;
+                            if (readType != nullptr &&
+                                readType->code() == camel::core::type::TypeCode::Array &&
+                                !camel::core::type::statedExtentsOf(readType).has_value()) {
+                                const camel::graph::FrozenGraphAdapter face(*function);
+                                unstated = unstatedParameterBehind(
+                                    &face,
+                                    inputs[0],
+                                    portParameter,
+                                    paramCount,
+                                    nodeCount);
+                            }
+                        }
                         if (unstated.has_value()) {
                             refuse(TransposeRefusalCause::ParameterShape, *unstated);
                             noteUnstatedParameter(*unstated);
@@ -2630,16 +2683,23 @@ bool buildTransposeMember(
                                 member,
                                 std::span<const gc_node_ref_t>(indexed.data(), indexed.size()));
                         } else {
-                            Type *const memberType = camel::core::type::tree::childType(
-                                wholeType,
-                                fillPayload->slotOf(i));
+                            // The k-th value fills the slot the construction names for it, which is
+                            // its own place unless the construction lists some members only.
+                            const size_t place = fillPayload->slotOf(i);
+                            Type *const memberType =
+                                camel::core::type::tree::childType(wholeType, place);
                             if (memberType == nullptr) {
                                 placedEveryMember = false;
                                 break;
                             }
-                            member = draft.addAccsNode(
-                                memberType,
-                                static_cast<uint32_t>(fillPayload->slotOf(i)));
+                            member =
+                                wholeType->code() == camel::core::type::TypeCode::Struct
+                                    ? draft.addAccsNode(
+                                          memberType,
+                                          std::string(
+                                              tt::as_ptr<camel::core::type::StructType>(wholeType)
+                                                  ->fieldName(place)))
+                                    : draft.addAccsNode(memberType, static_cast<uint32_t>(place));
                             draft.setNormInputs(member, std::span<const gc_node_ref_t>(&whole, 1));
                         }
                         if (member == rt::kInvalidNodeRef) {
@@ -2789,6 +2849,17 @@ bool buildTransposeMember(
                 break;
             }
             case NodeCase::Oper: {
+                // An operator whose answer is an aggregate the body read member by member (the
+                // record `pick_at` reads out of an array): its cotangent is the aggregate the
+                // members' cotangents join into, as it is for a call's answer, and the law is
+                // handed that.
+                if (const auto memberSlots = memberCotangents.find(ref);
+                    memberSlots != memberCotangents.end() &&
+                    cotangent[ref] == rt::kInvalidNodeRef) {
+                    if (!joinMemberRead(ref, memberSlots->second)) {
+                        return false;
+                    }
+                }
                 // Where this rule's cotangent could go. A value whose type has no tangent space
                 // cannot receive one, and an output with none has no cotangent to hand out -- so a
                 // conversion whose only operand is an integer (`:op/ltod`, `float(n)`) stops here.
@@ -2826,6 +2897,32 @@ bool buildTransposeMember(
                 // appends below), and those are not operands.
                 const auto normOperands   = function->normInputsOf(ref);
                 const size_t operandCount = normOperands.size();
+                // The read of one element, `xs[i]`, transposes into an array of zeros of the
+                // extents the **type** of `xs` states, and the law (`idx_arr_t`) takes those
+                // extents as its last port. An array whose type states none has no such port to
+                // hand it, and the law's instance cannot be made: that is the declaration's to
+                // fix, so the refusal says so instead of counting type parameters.
+                if (uri == ":op/idx_arr" && operandCount == 2) {
+                    const camel::runtime::GCNode *const readNode = function->node(normOperands[0]);
+                    const Type *const readType =
+                        readNode != nullptr ? readNode->dataType() : nullptr;
+                    if (readType != nullptr &&
+                        readType->code() == camel::core::type::TypeCode::Array &&
+                        !camel::core::type::statedExtentsOf(readType).has_value()) {
+                        if (const auto unstated =
+                                unstatedParameterOfAnyInput(walkCtx, normOperands, portParameter);
+                            unstated.has_value()) {
+                            refuse(TransposeRefusalCause::ParameterShape, *unstated);
+                            noteUnstatedParameter(*unstated);
+                            os << " uri=" << uri << " node=" << ref << " param=" << *unstated
+                               << " param-type="
+                               << (state.refusal.paramType.empty() ? std::string("?")
+                                                                   : state.refusal.paramType)
+                               << '\n';
+                            return false;
+                        }
+                    }
+                }
                 const auto candidates =
                     camel::core::transposeRulesOf(std::string(uri), operandCount);
                 if (candidates.empty()) {
@@ -3260,6 +3357,11 @@ bool buildTransposeMember(
                 // float; when there are more, it is a tuple and the cotangent arrives slot by slot
                 // from the component reads.
                 const bool iterates = camel::core::loopHasIterable(function->loopKindOf(ref));
+                // How many values the loop collects each round. A loop that collects hands its
+                // reader the states and then one array per collected value, and the reverse loop
+                // takes the cotangent of each array at the round's own position as a seed for the
+                // value that round collected; it collects nothing itself.
+                const uint32_t collections = rt::loopBodyOf(*function, ref).collectionCount;
                 // The round a loop the front end built is a machine of its own: the stream it pulls
                 // from, the flag that says that stream is over, and then the states the program
                 // wrote, one port each (`src/compile/src/gir/builder_control.cpp`,
@@ -3276,7 +3378,8 @@ bool buildTransposeMember(
                 // nothing else: subtracting the two machine values a stream loop has would answer
                 // one state for a loop that carries three.
                 const size_t stateCount = iterates ? regionPorts.size() - 1 : regionPorts.size();
-                if (regionPorts.size() > 0 && regionPorts.size() < (iterates ? 2u : 3u)) {
+                if (regionPorts.size() > 0 &&
+                    regionPorts.size() < (iterates ? (collections > 0 ? 1u : 2u) : 3u)) {
                     refuse(TransposeRefusalCause::State);
                     os << " node=" << ref << " origin=" << regionOrigin
                        << " why=the-loop-carries-no-state\n";
@@ -3302,6 +3405,7 @@ bool buildTransposeMember(
                 // (`LoopIterableForm`, include/camel/core/loop_kind.h). Both are read outside the
                 // loop, so the reverse loop's own body only carries the round number.
                 gc_node_ref_t sequence       = rt::kInvalidNodeRef;
+                gc_node_ref_t roundsOfLoop   = rt::kInvalidNodeRef;
                 gc_node_ref_t intervalLower  = rt::kInvalidNodeRef;
                 gc_node_ref_t backwardsRange = rt::kInvalidNodeRef;
                 bool intervalForm            = false;
@@ -3343,6 +3447,7 @@ bool buildTransposeMember(
                             roundCount,
                             std::span<const gc_node_ref_t>(only.data(), only.size()));
                     }
+                    roundsOfLoop = roundCount;
                     const std::array<gc_node_ref_t, 2> lastRound{roundCount, intConstant(1)};
                     const gc_node_ref_t lastIndex =
                         draft.addOperNode(Type::Int64(), nullptr, ":op/sub_l");
@@ -3660,6 +3765,24 @@ bool buildTransposeMember(
                     }();
                     forwardOf[regionPorts.front()] = elementOfRound;
                 }
+                // The loop's own round number, which a body may read (the element tangent of a
+                // lifted loop is the tangent array at the round): the number the reverse loop
+                // counts is that value, round for round.
+                // The runtime reads it after the body's result and the condition's, when there is
+                // one
+                // (`LoopView::roundPort`); what follows it is what the body reads from outside.
+                if (const auto oldWith = function->withInputsOf(ref);
+                    oldWith.size() >=
+                    (camel::core::loopHasCondition(function->loopKindOf(ref)) ? 3u : 2u)) {
+                    const gc_node_ref_t roundSource =
+                        oldWith[camel::core::loopHasCondition(function->loopKindOf(ref)) ? 2 : 1];
+                    const camel::runtime::GCNode *const roundNode = function->node(roundSource);
+                    if (roundNode != nullptr && roundNode->kind == rt::GCNodeKind::Port &&
+                        roundSource < forwardOf.size() &&
+                        forwardOf[roundSource] == rt::kInvalidNodeRef) {
+                        forwardOf[roundSource] = roundPort;
+                    }
+                }
                 // A state's cotangent port lives in the state's own tangent space: a loop that
                 // carries a `float[]` state pulls back an array, and a port typed `float` would
                 // hand that array to a number -- the same read that took the process down when two
@@ -3713,7 +3836,47 @@ bool buildTransposeMember(
                 // the state is, which is why the components are read out here rather than the
                 // tuple node being walked as one value.
                 std::vector<ArmSeed> seeds;
-                if (stateCount == 1 && carriedCount == 1) {
+                if (collections > 0) {
+                    // The body answers (the next state of each state, the value of each collected
+                    // slot): a carried state's seed is its cotangent port, and a collected value's
+                    // seed is the element of the collected array's cotangent at this round.
+                    const auto resultFill = fillPayloadOf(*function, oldBodyResult);
+                    if (!resultFill.has_value() ||
+                        resultFill->values.size() != stateCount + collections) {
+                        refuse(TransposeRefusalCause::State);
+                        os << " node=" << ref << " origin=" << regionOrigin
+                           << " why=the-body-of-a-loop-that-collects-does-not-answer-its-states-"
+                              "and-"
+                              "its-collected-values\n";
+                        return false;
+                    }
+                    for (size_t i = 0; i < stateCount; ++i) {
+                        if (stateComponent[i] == kNoComponent) {
+                            continue;
+                        }
+                        seeds.push_back(ArmSeed{resultFill->values[i], ctPorts[stateComponent[i]]});
+                    }
+                    const auto collectedSlots = memberCotangents.find(ref);
+                    for (size_t c = 0; c < collections; ++c) {
+                        const gc_node_ref_t member = resultFill->values[stateCount + c];
+                        const gc_node_ref_t array =
+                            collectedSlots != memberCotangents.end() &&
+                                    stateCount + c < collectedSlots->second.size()
+                                ? collectedSlots->second[stateCount + c]
+                                : rt::kInvalidNodeRef;
+                        if (array == rt::kInvalidNodeRef || isConstant(member) ||
+                            cotangentTypeOf(member) == nullptr) {
+                            continue;
+                        }
+                        const gc_node_ref_t element =
+                            draft.addOperNode(cotangentTypeOf(member), nullptr, ":op/idx_arr");
+                        const std::array<gc_node_ref_t, 2> at{array, roundPort};
+                        draft.setNormInputs(
+                            element,
+                            std::span<const gc_node_ref_t>(at.data(), at.size()));
+                        seeds.push_back(ArmSeed{member, element});
+                    }
+                } else if (stateCount == 1 && carriedCount == 1) {
                     // The round answers one value, and for an array state that value is a FILL of
                     // its members -- `[x[1], x[0] + x[1] * k]` is a FILL of two numbers, which is
                     // also what the lifted body answers, element by element. Its cotangent is the
@@ -3963,7 +4126,11 @@ bool buildTransposeMember(
                 // state's cotangent.
                 const bool answerSummed =
                     caught.size() == 1 && isStateInitial(caught.front().first);
-                if (armsOk && bodyCotangent != rt::kInvalidNodeRef && !caught.empty()) {
+                // A loop that collects may carry no state at all (the states nobody reads are not
+                // carried by its backward half): what it hands back is then what its rounds sum.
+                const bool noStateCarried = collections > 0 && carriedStates.empty();
+                if (armsOk && (bodyCotangent != rt::kInvalidNodeRef || noStateCarried) &&
+                    !caught.empty()) {
                     // What escaped, read the same way whether or not it can be handed back: the
                     // count, and one line per escape -- which value the round only read (`target`),
                     // which of the body's products handed the cotangent out (`from`, the node the
@@ -4047,7 +4214,16 @@ bool buildTransposeMember(
                         return false;
                     }
                 }
-                if (!armsOk || bodyCotangent == rt::kInvalidNodeRef) {
+                if (!armsOk && state.refusal.cause != TransposeRefusalCause::None) {
+                    // The body's own walk stopped and said why (a step with no law, a value whose
+                    // shape the type does not state): that is the loop's reason too. Naming the
+                    // loop's state instead would send the reader to a shape that is not the
+                    // problem.
+                    os << "TRANSPOSE function=" << function->name() << " node=" << ref
+                       << " origin=" << regionOrigin << " why=the-body-of-the-loop-stopped\n";
+                    return false;
+                }
+                if (!armsOk || (bodyCotangent == rt::kInvalidNodeRef && !noStateCarried)) {
                     refuse(TransposeRefusalCause::State);
                     os << " node=" << ref << " origin=" << regionOrigin;
                     // The cause is **linearity**, and the line says so. A loop that decides its own
@@ -4153,6 +4329,12 @@ bool buildTransposeMember(
                     regionParts.insert(regionParts.begin(), previous);
                     componentTypes.insert(componentTypes.begin(), Type::Int64());
                 }
+                if (regionParts.empty()) {
+                    refuse(TransposeRefusalCause::State);
+                    os << " node=" << ref << " origin=" << regionOrigin
+                       << " why=the-loop-carries-nothing-back\n";
+                    return false;
+                }
                 gc_node_ref_t regionResult = regionParts.front();
                 Type *loopType             = componentTypes.front();
                 if (regionParts.size() > 1) {
@@ -4166,6 +4348,9 @@ bool buildTransposeMember(
                 const gc_node_ref_t loopNode = draft.addLoopNode(
                     [&] {
                         rt::GCLoopBody payload = rt::loopBodyOf(*function, ref);
+                        // The reverse loop collects nothing: what the forward loop collected is
+                        // read back as a seed of each round.
+                        payload.collectionCount = 0;
                         if (iterates) {
                             // The reverse loop iterates the round numbers, which is an array
                             // whatever the old loop's sequence was: an interval loop's pair is read
@@ -4220,7 +4405,7 @@ bool buildTransposeMember(
                     if (stateComponent[i] == kNoComponent) {
                         continue;
                     }
-                    if (stateCount == 1) {
+                    if (stateCount == 1 && collections == 0) {
                         loopNorm.push_back(enterStateType(ctLoop, stateCotangentTypes[i]));
                         continue;
                     }
@@ -4287,6 +4472,95 @@ bool buildTransposeMember(
                     }
                     if (componentZero == rt::kInvalidNodeRef) {
                         componentZero = zeroOfSpaceOf(draft, componentType, rt::kInvalidNodeRef);
+                    }
+                    if (componentZero == rt::kInvalidNodeRef &&
+                        roundsOfLoop != rt::kInvalidNodeRef && componentType != nullptr &&
+                        componentType->code() == camel::core::type::TypeCode::Array) {
+                        // A sum over an array one element of which each round reads (the tangent
+                        // array a lifted loop walks): it has the rounds' length, so the zero takes
+                        // its shape from the numbers of the rounds.
+                        const auto *arrayOfSum = tt::as_ptr<ArrayType>(componentType);
+                        const camel::core::TangentSpace *element =
+                            camel::core::DerivativeRegistry::instance().findTangentSpace(
+                                arrayOfSum->elemType());
+                        if (element != nullptr && element->zero.has_value()) {
+                            // `full([rounds], 0)`: the shape is the one-element list `[rounds]`,
+                            // which is `range(rounds, rounds + 1, 1)`.
+                            const gc_node_ref_t next =
+                                draft.addOperNode(Type::Int64(), nullptr, ":op/add_l");
+                            const std::array<gc_node_ref_t, 2> plusOne{
+                                roundsOfLoop,
+                                intConstantNode(walkCtx, 1)};
+                            draft.setNormInputs(next, plusOne);
+                            const std::array<gc_node_ref_t, 3> countUp{
+                                roundsOfLoop,
+                                next,
+                                intConstantNode(walkCtx, 1)};
+                            const gc_node_ref_t shape = draft.addOperNode(
+                                ArrayType::create(Type::Int64()),
+                                nullptr,
+                                ":struct/range");
+                            draft.setNormInputs(shape, countUp);
+                            const gc_node_ref_t zeroElement = draft.materializeStaticValue(
+                                *element->zero,
+                                arrayOfSum->elemType(),
+                                rt::kGCNodeFlagConstant);
+                            componentZero =
+                                draft.addOperNode(componentType, nullptr, "tensor:full");
+                            const std::array<gc_node_ref_t, 2> fullOf{shape, zeroElement};
+                            draft.setNormInputs(componentZero, fullOf);
+                        }
+                    }
+                    if (componentZero == rt::kInvalidNodeRef &&
+                        roundsOfLoop != rt::kInvalidNodeRef && componentType != nullptr &&
+                        componentType->code() == camel::core::type::TypeCode::Array) {
+                        // A sum over an array of records (or tuples) of numbers: `rounds` copies
+                        // of the element's zero, which is the aggregate of its members' zeros.
+                        Type *const elementOfSum = tt::as_ptr<ArrayType>(componentType)->elemType();
+                        const std::function<gc_node_ref_t(Type *)> zeroOfElement =
+                            [&](Type *elementType) -> gc_node_ref_t {
+                            if (elementType == nullptr) {
+                                return rt::kInvalidNodeRef;
+                            }
+                            if (elementType->code() == camel::core::type::TypeCode::Struct ||
+                                elementType->code() == camel::core::type::TypeCode::Tuple) {
+                                const std::optional<size_t> members =
+                                    camel::core::type::tree::arity(elementType);
+                                if (!members.has_value()) {
+                                    return rt::kInvalidNodeRef;
+                                }
+                                std::vector<gc_node_ref_t> zeros;
+                                for (size_t member = 0; member < *members; ++member) {
+                                    const gc_node_ref_t zero = zeroOfElement(
+                                        camel::core::type::tree::childType(elementType, member));
+                                    if (zero == rt::kInvalidNodeRef) {
+                                        return rt::kInvalidNodeRef;
+                                    }
+                                    zeros.push_back(zero);
+                                }
+                                return aggregateOf(elementType, zeros);
+                            }
+                            const std::optional<slot_t> constant =
+                                camel::core::zeroTangentConstantOf(elementType);
+                            if (constant.has_value()) {
+                                return draft.materializeStaticValue(
+                                    *constant,
+                                    elementType,
+                                    rt::kGCNodeFlagConstant);
+                            }
+                            // A member whose type states its shape (`f32[4, 4]`) writes its own
+                            // zero.
+                            return zeroOfType(elementType, elementType);
+                        };
+                        if (const gc_node_ref_t zeroElement = zeroOfElement(elementOfSum);
+                            zeroElement != rt::kInvalidNodeRef &&
+                            elementOfSum->code() != camel::core::type::TypeCode::Float64 &&
+                            elementOfSum->code() != camel::core::type::TypeCode::Float32) {
+                            componentZero =
+                                draft.addOperNode(componentType, nullptr, ":tangent/zeros_n");
+                            const std::array<gc_node_ref_t, 2> zerosOf{zeroElement, roundsOfLoop};
+                            draft.setNormInputs(componentZero, zerosOf);
+                        }
                     }
                     if (componentZero == rt::kInvalidNodeRef && componentType != nullptr) {
                         componentZero = zeroOfType(componentType, componentType);

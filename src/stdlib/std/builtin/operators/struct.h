@@ -59,6 +59,7 @@ slot_t __contains_str__(ArgsView &with, ArgsView &norm, camel::core::context::Co
 // of its elements. Inserted by autodiff into gradient graphs, never written by a program.
 slot_t __tangent_add_arr__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
 slot_t __tangent_zeros_arr__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
+slot_t __tangent_zeros_n__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
 // The reverse of a position (`t[i]`): the gradient of what the position took -- one element, or
 // the slab along the axis for a deeper array -- added back where it was taken from, the rest of
 // the array left at its zero tangent. The axis is the fourth word, absent meaning the first.

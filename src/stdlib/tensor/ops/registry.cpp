@@ -68,6 +68,8 @@ bool matchesKind(ParamKind kind, Type *type) {
         return type && BytesType::get()->equals(type);
     case ParamKind::IntArray:
         return isIntArray(type);
+    case ParamKind::AnyArray:
+        return type && type->code() == TypeCode::Array;
     case ParamKind::BoolArray:
         return type && type->code() == TypeCode::Array &&
                static_cast<ArrayType *>(type)->elemType() != nullptr &&

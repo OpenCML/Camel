@@ -1228,6 +1228,9 @@ struct LoopProjection {
     gc_node_ref_t node = rt::kInvalidNodeRef;
     size_t state       = 0;
     bool tangent       = false;
+    /// The collection slot the node reads (the array of what a round collected, or the array of its
+    /// tangents when `tangent`), or -1 when it reads a state.
+    int collection = -1;
 };
 
 /// The loop a lifted graph's exit is, as the cut needs it: the node, its regions, the states it
@@ -1263,6 +1266,29 @@ struct LoopCut {
     std::vector<LoopProjection> projections;
     std::vector<gc_node_ref_t> valueProjections;
     Type *elementType = nullptr;
+    /// The values the loop collects each round whose tangents it collects beside them (the lifted
+    /// loop has twice as many collection slots, the values' and then the tangents'): how many, the
+    /// nodes of the body's result that are each round's value and each round's tangent of it, and
+    /// the types of the two arrays the loop's value holds for them.
+    size_t collected = 0;
+    /// Why the loop could not be read as a cut, in the words the refusal says to the reader.
+    std::string refusedWhy;
+    std::vector<gc_node_ref_t> collectedValue;
+    std::vector<gc_node_ref_t> collectedTangent;
+    std::vector<Type *> collectedValueArrayType;
+    std::vector<Type *> collectedTangentArrayType;
+    /// A loop over an array that carries a tangent hands its body the pair (element, the element's
+    /// tangent) out of the two arrays zipped (`jvp`): then `elementPort` is the pair port, the two
+    /// projections of it are the body's reads of the value and of the tangent, and the loop's array
+    /// is a zip of the value array and the tangent array. The forward half walks the value array
+    /// alone and the backward half walks the tape zipped with the tangent array.
+    bool elementPaired            = false;
+    gc_node_ref_t elementValue    = rt::kInvalidNodeRef;
+    gc_node_ref_t elementTangent  = rt::kInvalidNodeRef;
+    gc_node_ref_t valueIterable   = rt::kInvalidNodeRef;
+    gc_node_ref_t tangentIterable = rt::kInvalidNodeRef;
+    Type *elementValueType        = nullptr;
+    Type *elementTangentType      = nullptr;
     /// The exit as the program wrote it, when the pair the exit answers with is not the loop cell's
     /// own value but a chain above it: the loop is then *inside* the chain the exit reads (for
     /// example `g(s) = (loop x = s ...)[0]` -- the exit is a tuple fill whose two members are
@@ -1273,6 +1299,22 @@ struct LoopCut {
     gc_node_ref_t exitValueRoot   = rt::kInvalidNodeRef;
     gc_node_ref_t exitTangentRoot = rt::kInvalidNodeRef;
 };
+
+/// The loop a half of an exit comes from, and every node that reads its cell. `ok` is false when
+/// the half reads no loop, reads two, or reaches one other than through a `TupleIndex` of it.
+struct LoopReach {
+    bool ok            = false;
+    gc_node_ref_t loop = rt::kInvalidNodeRef;
+    /// Every node the walk met above the loop, the nodes that read the cell among them.
+    std::vector<gc_node_ref_t> visited;
+};
+
+/// What each node of a chain reads of the loop's cell, as one half of one state: appended to
+/// `reads`. False when a node reads something the cut cannot hand a half, or the chain reads
+/// nothing of it.
+bool classifyLoopReads(
+    const rt::GCGraph *function, const LoopReach &reach, const LoopCut &cut,
+    std::vector<LoopProjection> &reads);
 
 /// Declares the ports a half stands on for what the source reads besides its parameters: the
 /// `with` parameters, then the values the source captured where it was written. Only a forward half

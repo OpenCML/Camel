@@ -1,0 +1,35 @@
+/**
+ * A loop that collects a value each round, read afterwards by index, differentiated in reverse under the
+ * library against the engine and the derivative worked out by hand. The collected values are an output of
+ * the loop, so the forward half produces them as the program wrote and the backward half carries their
+ * tangents as the arrays the loop collects on its own side; the reverse of the collection is a read by
+ * position, each round taking the cotangent of its own element beside the residuals of that round. A state
+ * of the loop whose tangent nothing reads (the array that is only appended to) is not carried.
+ *
+ *   collect         f = l0 + 2 * l1 + l2 * l2 over the collected [x * w] for x = [1, 2, 3]
+ *                   = 5w + 9w^2, so the gradient is 5 + 18w = 41 at w = 2
+ *   collect_records the records { x: i * w, y: 0 } for i = 1, 2 and `ps[0].x + ps[1].x` = 3w, gradient 3
+ */
+import { grad as engine_grad } from autodiff
+import { grad } from vjp
+
+type P = { x: float, y: float }
+
+with <w: float>
+func collect() => float {
+    let empty: float[] = []
+    let losses = loop acc = empty for x in [1.0, 2.0, 3.0] do acc->append<x * w>
+    return losses[0] + 2.0 * losses[1] + losses[2] * losses[2]
+}
+
+with <w: float>
+func collect_records() => float {
+    let empty: P[] = []
+    let ps = loop acc = empty for i in [1, 2] do acc->append<{ x: float(i) * w, y: 0.0 }>
+    return ps[0].x + ps[1].x
+}
+
+func main() sync {
+    println(`collect_grad engine={} library={}`->format<engine_grad(collect)<2.0>(), grad(collect)<2.0>()>)
+    println(`collect_records_grad engine={} library={}`->format<engine_grad(collect_records)<2.0>(), grad(collect_records)<2.0>()>)
+}
