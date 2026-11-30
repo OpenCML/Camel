@@ -99,7 +99,7 @@ func erased::<F>(d: Draft<F>, hits: Node[]) => F! sync {
     hits->foreach<func (n: Node) => void {
         erase(n)
     }>
-    return commit(d)
+    return commit::<F, F>(d)
 }
 
 // Gives back the function the draft was opened on and commits nothing: a rewrite that finds nothing
@@ -112,7 +112,7 @@ func declined::<F>(d: Draft<F>, p: F) => F! sync {
 // Puts `new` in the place of `old` in the draft and commits.
 func swapped::<F>(d: Draft<F>, old: Node, new: Node) => F! sync {
     replace(old, new)
-    return commit(d)
+    return commit::<F, F>(d)
 }
 
 /// Lists every node the program is made of: the operator each one runs, and the type it carries.
