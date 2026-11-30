@@ -1734,6 +1734,35 @@ export rule jvp_bf16_from_string(x: string) { bf16(x) => func () {
     bf16(0)
 } }
 
+// ---- the forward rules of the conversions of a whole array ----
+//
+// `float(xs)`, `f32(xs)`, `f16(xs)` and `bf16(xs)` on an array convert every element, and they are
+// the same operator as the scalar conversions above under the other operand (`:op/atod`, `:op/atof`,
+// `:op/atof6`, `:op/atobf`, the array form of each destination). The law is the scalar one over the
+// array: the conversion is linear, so the tangent of the converted array is the conversion of the
+// source array's tangent, and the result keeps the source's extents because the conversion changes
+// the element type and nothing else. An array of integers has no tangent space and is not answered.
+
+/// `d(float(xs)) = float(dxs)` where `xs` is an array of floats.
+export rule jvp_float_from_tensor::<S>(xs: S[...]) when is_float::<S>() { float(xs) => func (dxs: S[...]) {
+    float(dxs)
+} }
+
+/// `d(f32(xs)) = f32(dxs)` where `xs` is an array of floats.
+export rule jvp_f32_from_tensor::<S>(xs: S[...]) when is_float::<S>() { f32(xs) => func (dxs: S[...]) {
+    f32(dxs)
+} }
+
+/// `d(f16(xs)) = f16(dxs)` where `xs` is an array of floats.
+export rule jvp_f16_from_tensor::<S>(xs: S[...]) when is_float::<S>() { f16(xs) => func (dxs: S[...]) {
+    f16(dxs)
+} }
+
+/// `d(bf16(xs)) = bf16(dxs)` where `xs` is an array of floats.
+export rule jvp_bf16_from_tensor::<S>(xs: S[...]) when is_float::<S>() { bf16(xs) => func (dxs: S[...]) {
+    bf16(dxs)
+} }
+
 // ---- the forward rules of the second tranche ----
 //
 // Eight operators the engine could already differentiate and neither half of the library could. Each
