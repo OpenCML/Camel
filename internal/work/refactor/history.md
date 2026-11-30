@@ -105,3 +105,9 @@ R6a 已合入（06b816a026）。R6b–R6f 按重构施工表排在截稿后。
 - 闸门前置车 `lane/prl-stats-kind@867064c280` 已落尖 **`bc280453fe04`**（`delta=+0 ratchet=ok`）；
 - 之后的顺序：`onnx` → `docs` → `rq2` → 重构四条 → `prl` 两车 → `opt-inline-rule-tag` → `test-throughput-2`；本事项的车在队列里、有明确位次，**不属于"没人做"**。
 - 处置：**不换经手人、不重做、不撤车**；合并位按顺序推，落车即在本事项 `history.md` 记一笔。
+
+## 2026-12-01T02:35+08:00 提醒"合并交回后超两小时"：剩下的枝在决策者手上，不在合并位
+
+**核过的事实**：`dm/refactor-testpasses : ahead=2 behind=6 unapplied=2 last=11-30 12:38`；同事项的另外三条（`dm/refactor-roots` / `dm/refactor-guards` / `dm/refactor-layers`）**已在 integration 与 develop 上**（`work.mjs` 的 `show` 原文"已在 integration 已在 develop"）。
+**为什么不派合并位**：`dm/` 是决策者自己的枝，按铁律 5 由他本人用 `merge-batch` 合一——**合并位不接 `dm/` 枝**，我也不替他合。所以这个"超两小时"的处置是：**报给决策者**（已在当轮 `oversight_tell` 里点名这条枝与它的 `ahead=2 behind=6`），由他决定"合、弃、或换底重读"。
+**判**：不改判"没人做"——它有人，是主人自己；不发车道去碰他的枝。
