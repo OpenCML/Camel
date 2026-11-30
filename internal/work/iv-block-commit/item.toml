@@ -3,6 +3,6 @@ owner = "coordinator"
 stage = "开发"
 since = "2026-11-30T15:30+08:00"
 hands = ["lane-backend-speed"]
-branches = ["lane/iv-draft-identity", "lane/exit-path-crash"]
+branches = ["lane/iv-draft-identity", "lane/exit-path-crash", "lane/iv-block-commit"]
 criteria = ["六条红清零：ast_record_changed/ast_record/ast_snapshot、nullable_argument_not_plain/.generic、fusion_group.profile.none", "换底到当轮 integration 后进车", "nullable 两条守卫与 fusion_group 的期望一字不许改"]
 links = ["docs/design/graph-editing/README.cn.md"]
