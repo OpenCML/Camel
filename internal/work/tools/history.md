@@ -461,3 +461,13 @@ promotion 102（尖 `e24ae702b8`）整层 `5718 / 5690 / 6 红`：4 条 `benchma
 **关键事实（决定了处置）**：**它没接在任何闸上**——全仓只有它自己那几行引用，`test/plans/**` 无计划调用它，钩子也没有 ⇒ 它的 `exit 1` 是**一次性诊断**。真正的门是晋级时"上一份读数里有、这一份没有"那一问，而**改名由这张表解释**（表的作用就是告诉晋级"这是改名不是丢失"）；语义正确性由**四条跑绿**给（`[PASS]` + 两处梯度读数，库 vs 语言外 1e-6 中央差分最大差 `1.2e-10`）。
 
 **处置**：**表里照记、`derived` 不加、工具不改**（工具是元层，归决策者）；把"要不要给这种形态立一条规矩"报给决策者，**本轮不做**。记在这里，免得下一个人看到 `exit 1` 以为要做点什么。
+## 2026-12-01T04:15+08:00 选择规则车就位（`mode=merge`、6/6）；两条读数口径教训
+
+**车**：`lane/tools-bench-selection @ df9e853505`（父 `7ee2fcbae3`，树 0 行）；`test/plan-selection.json` **+5 −0**（`rules=149`、新规则 `index=138`、`paths=["benchmarks/"]`）；`-AsMerge` **6/6**；`.lane` 371 B **`mode=merge`**、`base=` 有值、`dirty=0` ⇒ 可走合并快路径。四条自测 `exit 0`（`selection-docs-only` / `selection-plans-exist` / `selection-rule-reason` / `scripts/selection-cases.mjs`，后者 `plan-cases: 6 / cases: 6`）。
+**宿主噪声照实记**：`[load] WARNING: 1m load 37.75 > 8` ⇒ **对错（6/6）成立，`54.0 s` 不与静宿主读数比**。同理 `lane/cc-eval-readings-c1` 那辆 `1.8 s` 也是噪声下的时间。
+
+**铁律 17 的空跑（8 个最近 24h 碰过 `benchmarks/` 的区间，对照=尖上的规则文件）**：**只增不减**；两处 `+smoke`（`61669c5f82` 7 文件、`67982547f3` 22 文件）正是此前**完全没有规则覆盖**的 `benchmarks/cc/**` ⇒ 这就是洞的真实形状；**无一处丢计划**，说明路径前缀没写错。另：`benchmarks/rq2/c1_jit_invoke.py` 本来就被 `benchmarks/rq2/` 那条规则覆盖 ⇒ **C1 不是这个洞的受害者**。
+
+**两条口径教训（都记下）**：
+1. **取尖上的文件一律 `git cat-file -p origin/integration:<path>`，不读工作树里的同名文件**——工作树会滞后；这条是"`promotion-103` 红表明明在尖上、车道却读到 98/99"的直接原因。
+2. 铁律 24 的免读前提是**树与枝尖逐字节相同**；`mode=merge` 只是凭证，尖动过就得重读。
