@@ -5,58 +5,19 @@
 > 这一页由 `node scripts/check-doc-links.mjs --questions-index --write` 从目录生成，不要手改：
 > 规矩在 `internal/reviews/` 的裁定里，落没落地看代码和提交，不看这张表。
 
-## 现在在等作者：46 页
+## 现在在等作者：7 页
 
 | 页 | 问什么 |
 | --- | --- |
-| [`2026-11-23-can-a-native-declaration-carry-a-constas`](2026-11-23-can-a-native-declaration-carry-a-constas.cn.md) | 一个 native 声明能不能带编译期参数 |
 | [`2026-11-23-does-a-graph-view-name-the-graph`](2026-11-23-does-a-graph-view-name-the-graph.cn.md) | 图的名字要不要在视图上，以及一份草稿答它的什么 |
 | [`2026-11-23-does-the-view-answer-the-kernels-argument-order`](2026-11-23-does-the-view-answer-the-kernels-argument-order.cn.md) | 视图要不要直接答「算子的实参次序」（`kernelArgumentsOf`） |
 | [`2026-11-23-is-this-node-a-real-oper-record`](2026-11-23-is-this-node-a-real-oper-record.cn.md) | 「这是不是一个真正的 OPER 记录」该由视图答，还是每个读者自己拼两步 |
-| [`2026-11-23-not-a-constant-and-out-of-range-are-one-answer`](2026-11-23-not-a-constant-and-out-of-range-are-one-answer.cn.md) | 「不是常量」与「越界」现在是同一个答案 |
-| [`2026-11-24-an-identity-entry-for-a-reader-the-view-cannot-serve`](2026-11-24-an-identity-entry-for-a-reader-the-view-cannot-serve.cn.md) | 给不出读取的读者，该不该有身份入口？—— `collectReachableRuntimeGraphs` 的 20 处调用点 |
-| [`2026-11-24-deleting-known-fail-ends-when-would-unmake-11-marks`](2026-11-24-deleting-known-fail-ends-when-would-unmake-11-marks.cn.md) | `known_fail_ends_when` 不删：改成可判的两种形状，跑测工具每次评估 |
 | [`2026-11-24-what-transforms-and-autodiff-cannot-read-on-the-view`](2026-11-24-what-transforms-and-autodiff-cannot-read-on-the-view.cn.md) | 视图答不出什么：`transforms` 与 `autodiff` 停下来的 28 处 |
-| [`2026-11-25-does-importing-a-module-add-graphs-to-the-entry-program`](2026-11-25-does-importing-a-module-add-graphs-to-the-entry-program.cn.md) | 把模块的遍名写进流水线，为什么要把它的 205 张库图挂到用户程序上？ |
-| [`2026-11-25-range-methods-outside-prelude`](2026-11-25-range-methods-outside-prelude.cn.md) | 问作者：Range 上的方法在 prelude 之外不可用，这是缺口还是写法错 |
-| [`2026-11-25-what-a-compiler-written-conversion-does-when-the-pair-is-not-safe`](2026-11-25-what-a-compiler-written-conversion-does-when-the-pair-is-not-safe.cn.md) | 编译器自动插的转换遇到非 Safe 配对，应该是什么：编译期拒绝、运行时 fault、不插这个转换，还是别的 |
 | [`2026-11-26-a-block-name-need-not-sort-its-statements`](2026-11-26-a-block-name-need-not-sort-its-statements.cn.md) | 块的名字不必先给语句定序 |
-| [`2026-11-26-oper-uri-readings`](2026-11-26-oper-uri-readings.cn.md) | 算子「按编号认」还差两件事，缺哪一件由你定 |
-| [`2026-11-27-does-a-call-on-a-copy-count-as-the-same-instance`](2026-11-27-does-a-call-on-a-copy-count-as-the-same-instance.cn.md) | 一个值的副本上的调用，再被特化一次，算不算“同一个实例”？ |
-| [`2026-11-27-does-a-pure-function-see-its-reads`](2026-11-27-does-a-pure-function-see-its-reads.cn.md) | 一个 `pure` 函数读资源，算不算“没有写”？两处口径需要作者裁 |
-| [`2026-11-27-does-a-range-enter-a-type-variable-as-an-array`](2026-11-27-does-a-range-enter-a-type-variable-as-an-array.cn.md) | 一个范围能进入**类型变量**并绑成数组吗？ |
-| [`2026-11-27-does-a-type-table-belong-to-a-context`](2026-11-27-does-a-type-table-belong-to-a-context.cn.md) | 类型表归谁：一个程序一份，还是进程一份？ |
-| [`2026-11-27-does-an-edit-blocks-root-need-a-module`](2026-11-27-does-an-edit-blocks-root-need-a-module.cn.md) | 一个 `edit`/`view` 块的根，要不要一个模块（它的组与模板从哪来） |
-| [`2026-11-27-fsh-dev-remote-script-line`](2026-11-27-fsh-dev-remote-script-line.cn.md) | 元层一行：`fsh-dev` 的 `camel-remote.ps1:2999` 让整批无法合入 |
-| [`2026-11-27-how-does-a-handle-type-name-become-visible-in-a-block`](2026-11-27-how-does-a-handle-type-name-become-visible-in-a-block.cn.md) | 块体里写 `Node` 这样的句柄类型名，要谁把它带进作用域 |
 | [`2026-11-27-is-a-rewrite-transaction-per-graph-or-per-program`](2026-11-27-is-a-rewrite-transaction-per-graph-or-per-program.cn.md) | 重写事务的作用域：一张图，还是整个程序 |
 | [`2026-11-27-is-a-top-level-var-a-compile-error`](2026-11-27-is-a-top-level-var-a-compile-error.cn.md) | 模块顶层的 `var` 是编译错误，还是模块的资源？ |
-| [`2026-11-27-may-a-value-specialization-specialize-a-copy`](2026-11-27-may-a-value-specialization-specialize-a-copy.cn.md) | 值特化能不能专门化一张副本（“副本的副本”） |
-| [`2026-11-27-should-a-forwarded-element-function-still-be-reported`](2026-11-27-should-a-forwarded-element-function-still-be-reported.cn.md) | 库里的包装转发元素函数之后，原地写的那个函数体还该不该报“丢弃了值” |
-| [`2026-11-27-should-a-module-renames-graph-identity-be-one-digest`](2026-11-27-should-a-module-renames-graph-identity-be-one-digest.cn.md) | 模块改名的“图身份”，该不该钉成整张图的摘要 |
-| [`2026-11-27-should-opt-say-that-it-skipped-an-optimization`](2026-11-27-should-opt-say-that-it-skipped-an-optimization.cn.md) | 经 `std::opt` 跑的程序“少优化了一次”，要不要告诉它 |
-| [`2026-11-27-where-a-block-root-handle-comes-from`](2026-11-27-where-a-block-root-handle-comes-from.cn.md) | 块根那个句柄，编译器从哪拿它的类型与算子 |
-| [`2026-11-27-where-a-blocks-root-gets-the-module-that-declares-its-operator`](2026-11-27-where-a-blocks-root-gets-the-module-that-declares-its-operator.cn.md) | 块的根从哪里拿到「声明它那个算子的模块」 |
-| [`2026-11-27-who-erases-what-a-rule-dropped`](2026-11-27-who-erases-what-a-rule-dropped.cn.md) | 规则丢掉的操作数，谁把它从链上摘下来 |
-| [`2026-11-29-a-law-cannot-pass-the-shape-of-its-answer`](2026-11-29-a-law-cannot-pass-the-shape-of-its-answer.cn.md) | 律能不能把答案的形状交给算子 |
-| [`2026-11-29-is-a-borrowed-frame-a-root-of-the-thread-that-mutates-it`](2026-11-29-is-a-borrowed-frame-a-root-of-the-thread-that-mutates-it.cn.md) | 问作者：一个被借给别的线程运行的帧，是"池所属那个线程的根"还是"正在改它的那个线程的根" |
-| [`2026-11-29-is-a-transpose-member-only-for-homogeneous-bodies`](2026-11-29-is-a-transpose-member-only-for-homogeneous-bodies.cn.md) | 转置成员只对「对所读参数齐次」的体函数存在吗？ |
-| [`2026-11-29-is-an-undetermined-exit-a-void-exit`](2026-11-29-is-an-undetermined-exit-a-void-exit.cn.md) | 「exit 尚未确定」该不该按 void 读？——同一个助手 15 处调用里，判「丢弃了值」的两处口径不同 |
-| [`2026-11-29-is-inline-three-parameters-or-two`](2026-11-29-is-inline-three-parameters-or-two.md) | `inline` 是三个参数还是两个？—— 用例逐字照抄设计页的三参写法，引擎只有两参 |
-| [`2026-11-29-is-the-entry-value-visible`](2026-11-29-is-the-entry-value-visible.cn.md) | 入口值该写出来，还是该丢掉 |
-| [`2026-11-29-may-a-canonical-document-compare-type-numbers`](2026-11-29-may-a-canonical-document-compare-type-numbers.cn.md) | canonical 文档里该不该比「类型号」 |
-| [`2026-11-29-must-a-loop-over-a-constant-range-be-refused-under-jvp`](2026-11-29-must-a-loop-over-a-constant-range-be-refused-under-jvp.cn.md) | 常量范围的 `for` 在 `jvp` 下该被拒绝吗？ |
-| [`2026-11-29-must-a-transform-read-the-canonical-order-or-a-drafts`](2026-11-29-must-a-transform-read-the-canonical-order-or-a-drafts.cn.md) | 遍该读 canonical 顺序，还是 draft 的写法顺序 |
-| [`2026-11-29-must-lift-keep-an-operator-s-angle-parameters`](2026-11-29-must-lift-keep-an-operator-s-angle-parameters.cn.md) | `lift` 该不该保留算子的角度参数（`mean<0,false>` 的 `0` 与 `false`） |
-| [`2026-11-29-should-a-busy-device-be-a-pass-internal-error`](2026-11-29-should-a-busy-device-be-a-pass-internal-error.cn.md) | 「卡被别人的进程占着」该不该报成 `PassInternalError` |
-| [`2026-11-29-should-a-variant-carry-a-function-type`](2026-11-29-should-a-variant-carry-a-function-type.cn.md) | 一个 `Variant` 该不该携带函数类型 |
-| [`2026-11-29-should-available-mean-the-device-is-missing-or-the-device-is-busy`](2026-11-29-should-available-mean-the-device-is-missing-or-the-device-is-busy.cn.md) | `available()` 该回答「这台机器没有设备」，还是该回答「这张卡被占着」 |
-| [`2026-11-29-two-entries-and-one-discarded-value`](2026-11-29-two-entries-and-one-discarded-value.cn.md) | 两条 fault 用例少一行输出，与一条「自称 3.9 却查不到」的注释 |
-| [`2026-11-29-what-is-the-text-of-a-function-value`](2026-11-29-what-is-the-text-of-a-function-value.cn.md) | 一个函数值的文本是什么 |
-| [`2026-11-29-when-does-a-family-variants-payload-type-follow-the-substitution`](2026-11-29-when-does-a-family-variants-payload-type-follow-the-substitution.cn.md) | 家族变体的载荷类型，为什么还写着替换前的签名 |
-| [`2026-11-29-where-the-wait-goes-after-the-splice`](2026-11-29-where-the-wait-goes-after-the-splice.cn.md) | 内联之后，等待被搬到了哪里：卡 5 的假说被三次测量清掉，真凶在提交那一步 |
 
-## 生成器不会删的行：260 行（页已不在 `questions/` 里）
+## 生成器不会删的行：299 行（页已不在 `questions/` 里）
 
 > 这些行是从上一版的表里原样带过来的：**生成器只增不删**，页走了行也留着。
 > 页搬进了 `reviews/` 的行指到那一页；树里已经没有这一页的行只留名字，不编一个指不到的目标。
@@ -291,11 +252,13 @@
 | [`2026-11-23-a-literal-and-the-position-it-sits-in-decide-a-type-variable`](../reviews/2026-11-23-a-literal-and-the-position-it-sits-in-decide-a-type-variable.cn.md) | 位置上的载荷与字面量，谁决定类型变量的取值 | 在 `reviews/` |
 | [`2026-11-23-an-operand-identity-is-a-uri-or-a-table-lookup`](../reviews/2026-11-23-an-operand-identity-is-a-uri-or-a-table-lookup.cn.md) | 一个 Oper 的身份是 payload 里的 URI，还是算子表查出来的名字 | 在 `reviews/` |
 | [`2026-11-23-an-operator-uri-has-one-syntax-and-a-migration-owner`](../reviews/2026-11-23-an-operator-uri-has-one-syntax-and-a-migration-owner.cn.md) | 一条算子 URI 只有一种写法，而把 2,677 处改成它归谁 | 在 `reviews/` |
+| `2026-11-23-can-a-native-declaration-carry-a-constas` | 一个 native 声明能不能带编译期参数 | 页不在（`questions/` 与 `reviews/` 都没有） |
 | [`2026-11-23-fill-declares-its-fields-as-parameters-and-reads-them-from-with`](../reviews/2026-11-23-fill-declares-its-fields-as-parameters-and-reads-them-from-with.cn.md) | `fill` declares its fields as ordinary parameters and reads them from `with`, so neither side can call the other | 在 `reviews/` |
 | [`2026-11-23-float-and-f32-name-one-type-or-two`](../reviews/2026-11-23-float-and-f32-name-one-type-or-two.cn.md) | 一个 f64 的卷积答什么：`float`，还是 `f32` —— 规则的答案从入参来，还是从注册表来 | 在 `reviews/` |
 | [`2026-11-23-how-a-backward-slice-names-the-position-before-the-first`](../reviews/2026-11-23-how-a-backward-slice-names-the-position-before-the-first.cn.md) | 反向切片的末端怎么写：`-1` 是唯一能用的写法，而它现在是故障 | 在 `reviews/` |
 | [`2026-11-23-how-a-named-type-says-it-converts-to-a-stream`](../reviews/2026-11-23-how-a-named-type-says-it-converts-to-a-stream.cn.md) | 命名类型怎么声明「我能变成流」，以及 `..` 换了结果类型之后 golden 算谁的 | 在 `reviews/` |
 | [`2026-11-23-iter-cannot-be-declared-so-the-lookup-carries-it`](../reviews/2026-11-23-iter-cannot-be-declared-so-the-lookup-carries-it.cn.md) | `__iter__` 写不出来，于是那条查找要替它承担 | 在 `reviews/` |
+| `2026-11-23-not-a-constant-and-out-of-range-are-one-answer` | 「不是常量」与「越界」现在是同一个答案 | 页不在（`questions/` 与 `reviews/` 都没有） |
 | [`2026-11-23-the-dots-type-column-for-a-structural-operator`](../reviews/2026-11-23-the-dots-type-column-for-a-structural-operator.cn.md) | DOT 的 `type=` 对一个写成算子的成员读/构造写哪种名字：`OPER` 加 URI，还是 `ACCS`/`FILL` 加原来的标签 | 在 `reviews/` |
 | [`2026-11-23-two-cases-read-one-record-file-in-opposite-directions`](../reviews/2026-11-23-two-cases-read-one-record-file-in-opposite-directions.cn.md) | 两个用例按相反方向读同一份记录文件 | 在 `reviews/` |
 | [`2026-11-23-what-a-read-of-a-cell-costs`](../reviews/2026-11-23-what-a-read-of-a-cell-costs.cn.md) | 「读一个格子」算不算一个效应，以及算子记录的沉默在放置判断里值多少 | 在 `reviews/` |
@@ -303,11 +266,48 @@
 | [`2026-11-23-who-owns-a-store`](../reviews/2026-11-23-who-owns-a-store.cn.md) | 「一个 Store」由谁造、由谁结束、由谁证它对 | 在 `reviews/` |
 | [`2026-11-23-who-owns-freely-arrangeable`](../reviews/2026-11-23-who-owns-freely-arrangeable.cn.md) | 「可自由调度」这句判断归谁：事实层给一个 kind，还是各处自己拼 | 在 `reviews/` |
 | [`2026-11-24-a-conversion-loses-its-order-edge-before-the-seal-sees-it`](../reviews/2026-11-24-a-conversion-loses-its-order-edge-before-the-seal-sees-it.cn.md) | 转换节点上的顺序边在封存之前就没了：「能不能丢」这个判据缺「会不会出故障」一项，缺在哪几处、由谁补 | 在 `reviews/` |
+| `2026-11-24-an-identity-entry-for-a-reader-the-view-cannot-serve` | 给不出读取的读者，该不该有身份入口？—— `collectReachableRuntimeGraphs` 的 20 处调用点 | 页不在（`questions/` 与 `reviews/` 都没有） |
+| `2026-11-24-deleting-known-fail-ends-when-would-unmake-11-marks` | `known_fail_ends_when` 不删：改成可判的两种形状，跑测工具每次评估 | 页不在（`questions/` 与 `reviews/` 都没有） |
 | [`2026-11-24-is-a-guarded-comprehension-over-one-overload-or-two`](../reviews/2026-11-24-is-a-guarded-comprehension-over-one-overload-or-two.md) | 一个守卫过滤掉的推导，是「一个重载」还是「两个」？ | 在 `reviews/` |
 | [`2026-11-24-prelude-functions-with-bodies-and-layer-5`](../reviews/2026-11-24-prelude-functions-with-bodies-and-layer-5.cn.md) | prelude 内建层对**标准库模块**是否也生效？ | 在 `reviews/` |
 | [`2026-11-24-stream-range-value-map-no-instance`](../reviews/2026-11-24-stream-range-value-map-no-instance.cn.md) | `map(1..5)` 该拒绝还是该编译？ | 在 `reviews/` |
 | [`2026-11-24-what-stops-cxx-opt-and-rewrite`](../reviews/2026-11-24-what-stops-cxx-opt-and-rewrite.cn.md) | 视图答不出什么：`cxx/opt` 与 `rewrite` 停下来的地方，按能力归类 | 在 `reviews/` |
 | [`2026-11-24-what-the-graph-view-does-not-answer`](../reviews/2026-11-24-what-the-graph-view-does-not-answer.cn.md) | 视图答不出什么：`onnx` 与 `tiles` 停下来的地方，按能力归类 | 在 `reviews/` |
+| `2026-11-25-does-importing-a-module-add-graphs-to-the-entry-program` | 把模块的遍名写进流水线，为什么要把它的 205 张库图挂到用户程序上？ | 页不在（`questions/` 与 `reviews/` 都没有） |
+| `2026-11-25-range-methods-outside-prelude` | 问作者：Range 上的方法在 prelude 之外不可用，这是缺口还是写法错 | 页不在（`questions/` 与 `reviews/` 都没有） |
+| `2026-11-25-what-a-compiler-written-conversion-does-when-the-pair-is-not-safe` | 编译器自动插的转换遇到非 Safe 配对，应该是什么：编译期拒绝、运行时 fault、不插这个转换，还是别的 | 页不在（`questions/` 与 `reviews/` 都没有） |
+| `2026-11-26-oper-uri-readings` | 算子「按编号认」还差两件事，缺哪一件由你定 | 页不在（`questions/` 与 `reviews/` 都没有） |
+| `2026-11-27-does-a-call-on-a-copy-count-as-the-same-instance` | 一个值的副本上的调用，再被特化一次，算不算“同一个实例”？ | 页不在（`questions/` 与 `reviews/` 都没有） |
+| `2026-11-27-does-a-pure-function-see-its-reads` | 一个 `pure` 函数读资源，算不算“没有写”？两处口径需要作者裁 | 页不在（`questions/` 与 `reviews/` 都没有） |
+| `2026-11-27-does-a-range-enter-a-type-variable-as-an-array` | 一个范围能进入**类型变量**并绑成数组吗？ | 页不在（`questions/` 与 `reviews/` 都没有） |
+| `2026-11-27-does-a-type-table-belong-to-a-context` | 类型表归谁：一个程序一份，还是进程一份？ | 页不在（`questions/` 与 `reviews/` 都没有） |
+| `2026-11-27-does-an-edit-blocks-root-need-a-module` | 一个 `edit`/`view` 块的根，要不要一个模块（它的组与模板从哪来） | 页不在（`questions/` 与 `reviews/` 都没有） |
+| `2026-11-27-fsh-dev-remote-script-line` | 元层一行：`fsh-dev` 的 `camel-remote.ps1:2999` 让整批无法合入 | 页不在（`questions/` 与 `reviews/` 都没有） |
+| `2026-11-27-how-does-a-handle-type-name-become-visible-in-a-block` | 块体里写 `Node` 这样的句柄类型名，要谁把它带进作用域 | 页不在（`questions/` 与 `reviews/` 都没有） |
+| `2026-11-27-may-a-value-specialization-specialize-a-copy` | 值特化能不能专门化一张副本（“副本的副本”） | 页不在（`questions/` 与 `reviews/` 都没有） |
+| `2026-11-27-should-a-forwarded-element-function-still-be-reported` | 库里的包装转发元素函数之后，原地写的那个函数体还该不该报“丢弃了值” | 页不在（`questions/` 与 `reviews/` 都没有） |
+| `2026-11-27-should-a-module-renames-graph-identity-be-one-digest` | 模块改名的“图身份”，该不该钉成整张图的摘要 | 页不在（`questions/` 与 `reviews/` 都没有） |
+| `2026-11-27-should-opt-say-that-it-skipped-an-optimization` | 经 `std::opt` 跑的程序“少优化了一次”，要不要告诉它 | 页不在（`questions/` 与 `reviews/` 都没有） |
+| `2026-11-27-where-a-block-root-handle-comes-from` | 块根那个句柄，编译器从哪拿它的类型与算子 | 页不在（`questions/` 与 `reviews/` 都没有） |
+| `2026-11-27-where-a-blocks-root-gets-the-module-that-declares-its-operator` | 块的根从哪里拿到「声明它那个算子的模块」 | 页不在（`questions/` 与 `reviews/` 都没有） |
+| `2026-11-27-who-erases-what-a-rule-dropped` | 规则丢掉的操作数，谁把它从链上摘下来 | 页不在（`questions/` 与 `reviews/` 都没有） |
+| `2026-11-29-a-law-cannot-pass-the-shape-of-its-answer` | 律能不能把答案的形状交给算子 | 页不在（`questions/` 与 `reviews/` 都没有） |
+| `2026-11-29-is-a-borrowed-frame-a-root-of-the-thread-that-mutates-it` | 问作者：一个被借给别的线程运行的帧，是"池所属那个线程的根"还是"正在改它的那个线程的根" | 页不在（`questions/` 与 `reviews/` 都没有） |
+| `2026-11-29-is-a-transpose-member-only-for-homogeneous-bodies` | 转置成员只对「对所读参数齐次」的体函数存在吗？ | 页不在（`questions/` 与 `reviews/` 都没有） |
+| `2026-11-29-is-an-undetermined-exit-a-void-exit` | 「exit 尚未确定」该不该按 void 读？——同一个助手 15 处调用里，判「丢弃了值」的两处口径不同 | 页不在（`questions/` 与 `reviews/` 都没有） |
+| `2026-11-29-is-inline-three-parameters-or-two` | `inline` 是三个参数还是两个？—— 用例逐字照抄设计页的三参写法，引擎只有两参 | 页不在（`questions/` 与 `reviews/` 都没有） |
+| `2026-11-29-is-the-entry-value-visible` | 入口值该写出来，还是该丢掉 | 页不在（`questions/` 与 `reviews/` 都没有） |
+| `2026-11-29-may-a-canonical-document-compare-type-numbers` | canonical 文档里该不该比「类型号」 | 页不在（`questions/` 与 `reviews/` 都没有） |
+| `2026-11-29-must-a-loop-over-a-constant-range-be-refused-under-jvp` | 常量范围的 `for` 在 `jvp` 下该被拒绝吗？ | 页不在（`questions/` 与 `reviews/` 都没有） |
+| `2026-11-29-must-a-transform-read-the-canonical-order-or-a-drafts` | 遍该读 canonical 顺序，还是 draft 的写法顺序 | 页不在（`questions/` 与 `reviews/` 都没有） |
+| `2026-11-29-must-lift-keep-an-operator-s-angle-parameters` | `lift` 该不该保留算子的角度参数（`mean<0,false>` 的 `0` 与 `false`） | 页不在（`questions/` 与 `reviews/` 都没有） |
+| `2026-11-29-should-a-busy-device-be-a-pass-internal-error` | 「卡被别人的进程占着」该不该报成 `PassInternalError` | 页不在（`questions/` 与 `reviews/` 都没有） |
+| `2026-11-29-should-a-variant-carry-a-function-type` | 一个 `Variant` 该不该携带函数类型 | 页不在（`questions/` 与 `reviews/` 都没有） |
+| `2026-11-29-should-available-mean-the-device-is-missing-or-the-device-is-busy` | `available()` 该回答「这台机器没有设备」，还是该回答「这张卡被占着」 | 页不在（`questions/` 与 `reviews/` 都没有） |
+| `2026-11-29-two-entries-and-one-discarded-value` | 两条 fault 用例少一行输出，与一条「自称 3.9 却查不到」的注释 | 页不在（`questions/` 与 `reviews/` 都没有） |
+| `2026-11-29-what-is-the-text-of-a-function-value` | 一个函数值的文本是什么 | 页不在（`questions/` 与 `reviews/` 都没有） |
+| `2026-11-29-when-does-a-family-variants-payload-type-follow-the-substitution` | 家族变体的载荷类型，为什么还写着替换前的签名 | 页不在（`questions/` 与 `reviews/` 都没有） |
+| `2026-11-29-where-the-wait-goes-after-the-splice` | 内联之后，等待被搬到了哪里：卡 5 的假说被三次测量清掉，真凶在提交那一步 | 页不在（`questions/` 与 `reviews/` 都没有） |
 | [`cc-2026-11-15-can-a-flaky-cell-wear-a-known-fail-mark`](../reviews/cc-2026-11-15-can-a-flaky-cell-wear-a-known-fail-mark.cn.md) | 一格会抽签的红，能不能戴 `known_fail` 记成常驻红？ | 在 `reviews/` |
 | [`cc-2026-11-15-who-paces-the-stress-collections`](../reviews/cc-2026-11-15-who-paces-the-stress-collections.cn.md) | 压测收集要不要按墙钟配速？ | 在 `reviews/` |
 | [`decorators-and-macro`](../reviews/decorators-and-macro.cn.md) | 装饰器的声明要不要带 `#macro`？ | 在 `reviews/` |
