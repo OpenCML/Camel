@@ -57,6 +57,7 @@ export func lift::<T>(x: T) => Lift<T> {
 /// member, in the member's own place, and a zero of that has the same shape; a literal cannot head a
 /// computed type (`Tangent<T> { ... }` does not parse), so the aggregate arm waits for the transform
 /// that lifts one, and a type the arms below do not cover is refused where the types meet.
+/// @example zero_tangent(1.0)
 export func zero_tangent::<T>(x: T) => Tangent<T> {
     return match type T {
         case float => 0.0
@@ -2445,6 +2446,7 @@ export rule jvp_max_pool2d::<T>(x: T[...]) when is_float::<T>() {
 
 /// `avg_pool2d_stated<kernel, stride, padding>(x, extents)` with the window handed over as ordinary values,
 /// for the reason `avg_pool2d_over` gives.
+/// @example avg_pool2d_stated_over([1.0, 2.0, 3.0, 4.0], [1, 1, 2, 2], 2, 2, 0)
 export func avg_pool2d_stated_over::<T>(x: T[...], extents: int[], kernel: int, stride: int, padding: int) => T[...]
     when is_float::<T>() {
     return avg_pool2d_stated<kernel, stride, padding>(x, extents)
@@ -2536,17 +2538,20 @@ export func bn_flat_extents::<T>(x: T[...]) => int[] when is_float::<T>() {
 }
 
 /// The extents of a per-sample, per-channel statistic: `[N, C, 1]`.
+/// @example bn_sample_extents([1.0, 2.0, 3.0, 4.0, 5.0, 6.0])
 export func bn_sample_extents::<T>(x: T[...]) => int[] when is_float::<T>() {
     return [shape(x)[0], shape(x)[1], 1]
 }
 
 /// The extents of a per-channel statistic broadcast against the flat input: `[1, C, 1]`.
+/// @example bn_channel_extents([1.0, 2.0, 3.0, 4.0, 5.0, 6.0])
 export func bn_channel_extents::<T>(x: T[...]) => int[] when is_float::<T>() {
     return [1, shape(x)[1], 1]
 }
 
 /// `x` normalized with its batch statistics, laid flat as `[N, C, M]`: `(x - mean) * invstd`, the
 /// variance being the biased one the operator normalizes with.
+/// @example bn_xhat([1.0, 2.0, 3.0, 4.0, 5.0, 6.0], 0.001)
 export func bn_xhat::<T>(x: T[...], eps: float) => T[...] when is_float::<T>() {
     let flat = reshape<bn_flat_extents(x)>(x)
     let mu   = mean<0, true>(mean<2, true>(flat))
@@ -2556,6 +2561,7 @@ export func bn_xhat::<T>(x: T[...], eps: float) => T[...] when is_float::<T>() {
 }
 
 /// `gamma * invstd` as `[1, C, 1]`: the factor the tangent of the input is scaled by.
+/// @example bn_scale([1.0, 2.0, 3.0, 4.0, 5.0, 6.0], [1.0, 1.0, 1.0], 0.001)
 export func bn_scale::<T>(x: T[...], gamma: T[...], eps: float) => T[...] when is_float::<T>() {
     let flat = reshape<bn_flat_extents(x)>(x)
     let mu   = mean<0, true>(mean<2, true>(flat))
@@ -2566,6 +2572,7 @@ export func bn_scale::<T>(x: T[...], gamma: T[...], eps: float) => T[...] when i
 
 /// The three results' tangents as the tuple the operator answers: a rule's right side is a straight line
 /// of operators and calls, and a tuple is neither, so the three are handed to a function that builds it.
+/// @example bn_tangents([1.0], [2.0], [3.0])
 export func bn_tangents::<T>(dy: T[...], dmean: T[...], dvar: T[...]) => (T[...], T[...], T[...]) when is_float::<T>() {
     return (dy, dmean, dvar)
 }
