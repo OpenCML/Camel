@@ -17,6 +17,11 @@
 
 const readable = (value) => value && !value.unreadable && !value.unconfigured
 
+// A merge-stage row past its limit whose branches have all landed in the integration line, or that has
+// none left to find (a branch deleted after it landed): the work is in, the stage was not moved on.
+const landedInMergeStage = (row) =>
+    row.stage === '合并' && row.overrun.length > 0 && (row.branches || []).every((branch) => !branch.found || branch.inIntegration === true)
+
 // Which development slots are not at work: the ones with no child bound at all, and the bound ones
 // whose child is idle.
 export const emptyAndIdle = (lanes, limits) => {
@@ -139,13 +144,32 @@ export const RULES = [
         },
     },
     {
+        // An item in the merge stage past its limit whose branches are all in the integration line (or
+        // gone, because the branch was deleted after landing) is not stuck on the merge: the stage was
+        // never moved on. That is read from git, so it is not asked of anyone to record twice.
+        id: 'item-landed',
+        level: 'quiet',
+        hold: 0,
+        cooldown: 120,
+        check: ({ items }) => {
+            if (!readable(items)) return null
+            const landed = items.rows.filter(landedInMergeStage)
+            if (landed.length === 0) return null
+            const ids = landed.map((row) => row.id).sort()
+            return {
+                key: ids.join(','),
+                text: `已合入、阶段没转 ${landed.length} 件：${ids.join('、')}。写验收读数后转验收或完成。`,
+            }
+        },
+    },
+    {
         id: 'item-overrun',
         level: 'wake',
         hold: 0,
         cooldown: 120,
         check: ({ items }) => {
             if (!readable(items)) return null
-            const late = items.rows.filter((row) => row.overrun.length > 0)
+            const late = items.rows.filter((row) => row.overrun.length > 0 && !landedInMergeStage(row))
             if (late.length === 0) return null
             const ids = late.map((row) => row.id).sort()
             return {
