@@ -32,15 +32,15 @@ class AssertionFailure : public std::runtime_error {
     const std::source_location &location() const { return location_; }
 
   private:
+    /// Out of line (`src/kernel/utils/assert.cpp`): the only sites that construct one are the
+    /// debugger's two assert handlers, so no instruction reaches this body, while building its
+    /// message is what costs the `<string>` work. Measured with the build's own unit counts
+    /// (task-23): an edit inside this body cost 659 rebuilt C++ units while it stood here, and
+    /// <floor> once in the definition -- this header is in the whole build's closure, so a body
+    /// kept here is paid for by every translation unit that will never call it.
     static std::string buildMessage(
         const std::string &expression, const std::string &suggestion,
-        const std::source_location &location) {
-        std::string msg = "Assertion failed: " + expression;
-        if (!suggestion.empty())
-            msg += " (" + suggestion + ")";
-        msg += " at " + std::string(location.file_name()) + ":" + std::to_string(location.line());
-        return msg;
-    }
+        const std::source_location &location);
     std::string expression_;
     std::string suggestion_;
     std::source_location location_;

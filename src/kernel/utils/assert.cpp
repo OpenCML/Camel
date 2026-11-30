@@ -35,6 +35,20 @@ void disableWindowsAbortDialogs() {
 
 } // namespace
 
+/// The message of an `AssertionFailure`, which only a debugger's assert handler throws: defined
+/// here so the header every translation unit includes carries no body that no instruction reaches.
+/// Measured (task-23): an edit inside this body cost 659 rebuilt C++ units in the header and
+/// <floor> here.
+std::string AssertionFailure::buildMessage(
+    const std::string &expression, const std::string &suggestion,
+    const std::source_location &location) {
+    std::string msg = "Assertion failed: " + expression;
+    if (!suggestion.empty())
+        msg += " (" + suggestion + ")";
+    msg += " at " + std::string(location.file_name()) + ":" + std::to_string(location.line());
+    return msg;
+}
+
 void handle_assert_failure(
     const std::string &expression, const std::string &suggestion,
     const std::source_location location) {
