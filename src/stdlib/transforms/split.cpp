@@ -1755,12 +1755,6 @@ enum class ExitShape { Straight, Branch, Loop, NotAPair };
 /// the loop carries are known: a one-state loop's value is the state's pair, so a node reads it
 /// through component 0 or 1; a loop with several states has a tuple for its value, so a node reads
 /// the member of a state first and, for a state that is a pair, one half of that member.
-struct LoopReach {
-    bool ok            = false;
-    gc_node_ref_t loop = rt::kInvalidNodeRef;
-    /// Every node the walk met above the loop, the nodes that read the cell among them.
-    std::vector<gc_node_ref_t> visited;
-};
 
 /// The loop a half of the exit comes from. The walk follows the ordinary data edges and stops at a
 /// LOOP node; every node on the way is a node the half copies above the loop, so a value the chain

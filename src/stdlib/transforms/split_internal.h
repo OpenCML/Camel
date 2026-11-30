@@ -1285,6 +1285,21 @@ struct LoopCut {
     gc_node_ref_t exitTangentRoot = rt::kInvalidNodeRef;
 };
 
+/// The loop a half of an exit comes from, and every node that reads its cell. `ok` is false when the
+/// half reads no loop, reads two, or reaches one other than through a `TupleIndex` of it.
+struct LoopReach {
+    bool ok            = false;
+    gc_node_ref_t loop = rt::kInvalidNodeRef;
+    /// Every node the walk met above the loop, the nodes that read the cell among them.
+    std::vector<gc_node_ref_t> visited;
+};
+
+/// What each node of a chain reads of the loop's cell, as one half of one state: appended to `reads`.
+/// False when a node reads something the cut cannot hand a half, or the chain reads nothing of it.
+bool classifyLoopReads(
+    const rt::GCGraph *function, const LoopReach &reach, const LoopCut &cut,
+    std::vector<LoopProjection> &reads);
+
 /// Declares the ports a half stands on for what the source reads besides its parameters: the
 /// `with` parameters, then the values the source captured where it was written. Only a forward half
 /// declares them -- a backward half reads what it needs from `lin`'s closure -- and every layer of

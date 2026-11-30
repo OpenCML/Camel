@@ -3220,6 +3220,7 @@ e418c09aaae96f33 ok test/cases/modules/autodiff/library_scalar_width.cml
 16b502ddcf54ffb8 ok test/cases/modules/autodiff/library_square_under_macro.cml
 b50c7fe7c9864728 ok test/cases/modules/autodiff/library_struct_discrete_member.cml
 0557e480af2a838b ok test/cases/modules/autodiff/library_struct_loop_state.cml
+efae605f29a77eb4 ok test/cases/modules/autodiff/library_two_loops.cml
 bb49cbd414405e95 ok test/cases/modules/autodiff/library_unread_member.cml
 2ec7cf323294a524 ok test/cases/modules/autodiff/literal_pullback.cml
 5c0d5ff7ef942615 ok test/cases/modules/autodiff/loop_grad_affine.cml

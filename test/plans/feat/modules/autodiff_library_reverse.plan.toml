@@ -495,3 +495,16 @@ expect_exit = 0
 expect_stdout_contains = ["collect value=46.0 tangent=41.0", "collect_records value=6.0 tangent=3.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.two_loops"
+desc = "A function that runs two loops one after the other, the second over the array the first builds, under the library against the engine and the derivative worked out by hand: xs = [w, 2w, .., n*w] and the sum of x*x over it, whose gradient at w = 2 is 56.0 for n = 3 (28w) and 120.0 for n = 4 (60w). Each loop is cut on its own, the first loop's array is a value of the forward half and its tangent a value of the backward half when the second loop is built. Value 95.0."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_two_loops.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["two_loops n3 engine=56.0 library=56.0", "two_loops n4 engine=120.0 library=120.0"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
