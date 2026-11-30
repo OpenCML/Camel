@@ -3543,3 +3543,7 @@ egionToGraph 全无），而 EACH 条件/体是当前图的 inline 区域。四�
 
 - **原则 198 vs 既有用例的第一次正面冲突**（`lane-stdlib-reds` 交回，2026-11-30 16:27）：按原则 198"同一次调用里两个 `var` 实参以同一个名字开头是编译错误"实现 `SemanticDiag::VarArgumentSameRoot`（`0x000222`、`builder_call.cpp` 按**路径根名**判）后，`test/cases/linear/byref/var_param_reference.cml:119` 的 `both(e, e)` 期望 exit 0 ⇒ 两条新红（`var_param.default`/`var_param.fvm`）。**裁定：改用例、不收窄检查**——那行只是"顺带用到 `var` 位置"，改成 `both(e, f)` 并在上方注明理由；验收是 `--changed` 从 8 红回到 6 红（其余 6 条均为既存）。
 - **`f(v.a, v.b)` 这类字段路径**：尚无可靠结构体语法可实测；根名判定覆盖（`v.a`/`v.b` → 根 `v`），交回里只声明"同一根判定覆盖"、不声明已实测。
+
+- **`D-1130-267` 三件派出（16:37）**：① 三平台 `frontend.ast_record_changed` 新红查因 → `task-583`/`lane-block-hash`（事项 `misc`）；② 无 JIT 配置只编译检查进**每日全量闸门**（`$checkers` 加 `namedOnly` 一行 + `scripts/check-nojit-compile.mjs`，默认关、不进 `merge-batch`/pre-push/`--changed`）→ `task-584`/`lane-witness`（事项 `merge-throughput`）；③ v0.2.49 第二步"一条路"：本地 `develop@7f939acc3f` 当一条枝，17:30 后由 1 号位合进 integration（`merge-tree` clean、对尖 7 文件 43+/11−、含 `fastvm.h`/`config.h` 两个构建输入 ⇒ 读整层）；远端 `develop ae852e3c0b` 是它祖先，快进不受阻。
+- **`D-1130-266` 的偏离（已报备）**：`var_param_reference.cml:119` 的 `both(e, e)` 不是"顺带用到"——该页 30 条派生期望记的是"同一变量被写两次"之后的值，改成两个名字后该页 `217/185/32`。裁定：**整份用例重做 + 授权重录该页派生期望**（其余页一条不动），判据 `--changed` 8 红回 6 红。
+- **新缺陷 `var-record-field-arg`**：`var p = {a:1,b:2}` 的 `f(p.a)` 报 `ImmutablePassedToVarParam`，而 `p.x = 9` 能过 ⇒ 实参侧的"根是否可变"判定没穿过路径；原则 198 明写"以 `var` 名字开头的路径"合法。字段路径实测（`D-1130-266`）挂在该项修好之后。
