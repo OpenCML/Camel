@@ -18,6 +18,7 @@
 
 #include "camel/core/context/context.h"
 #include "camel/core/error/diagnostics.h"
+#include "camel/execute/pass/detail/pass_spec.h"
 #include "camel/execute/pass/params.h"
 
 #include <optional>
@@ -67,20 +68,28 @@ struct DeclarationFile {
     std::optional<DeclarationProblem> problem;
 };
 
-/// The reader of one declaration file: `<module>.cml` at `path`, with `module` for the reports it
-/// writes. Reading a `.cml` is the parse layer's work, so this is an interface, not a dependency:
-/// `src/parse/pass_declarations.cpp` implements it and installs it when the program loads, and no
-/// file of the pipeline knows the parser (
-/// 0.2).
-using DeclarationFileReader =
-    DeclarationFile (*)(const std::string &module, const std::string &path);
+/// What the pipeline asks of the parse layer: reading `.cml` text is its work, so this is an
+/// interface, not a dependency, and no file of the pipeline knows the parser.
+/// `src/parse/src/pass_declarations.cpp` implements it and installs it when the program loads.
+struct PassSourceReader {
+    /// Reads one declaration file: `<module>.cml` at `path`, with `module` for the reports it
+    /// writes.
+    DeclarationFile (*declarationFile)(const std::string &module, const std::string &path);
+    /// Splits a pass specification `name key=value ...` into the name and the written
+    /// parameters, or says why it is not one.
+    std::optional<ParamProblem> (*specification)(const std::string &spec, ParsedSpec &out);
+};
 
 /// Installs the reader. Called once, by the parse layer, while the program loads.
-void setDeclarationFileReader(DeclarationFileReader reader);
+void setPassSourceReader(const PassSourceReader &reader);
 
 /// The installed reader, or null before the parse layer has loaded. A caller that finds none says
 /// so in its own words: the declarations of every module are unreadable, which is exactly true.
-DeclarationFileReader declarationFileReader();
+const PassSourceReader *passSourceReader();
+
+/// Reads a pass specification through the installed reader. Before the parse layer has loaded
+/// (never in a program) the specification is refused as a syntax problem that says so.
+std::optional<ParamProblem> parsePassSpec(const std::string &spec, ParsedSpec &out);
 
 /// The pass declarations of `module` (`std` for the core), read from `<module>.cml` under the
 /// context's module search paths. Empty when the module has no declaration file, and empty when

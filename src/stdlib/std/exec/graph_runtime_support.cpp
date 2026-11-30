@@ -79,20 +79,6 @@ void RunPrograms::end() {
     context_ = nullptr;
 }
 
-ProgramRunScope::ProgramRunScope(
-    camel::core::context::Context &context, const camel::runtime::Program *program)
-    : context_(&context), hold_(context, program) {
-    // Rooted first, collection off second: a collection may be requested from another thread at
-    // any moment, and the window is only safe once both are in place.
-    context_->enterRun();
-}
-
-ProgramRunScope::~ProgramRunScope() {
-    context_->leaveRun();
-    // The pin goes next, on the way out of `hold_`: from here the program lives as long as
-    // something reaches it, which is the state `begin`/`end` leave it in as well.
-}
-
 void RunPrograms::note(const camel::runtime::Program *program) {
     if (program == main_ || program == nullptr) {
         return;
@@ -729,60 +715,8 @@ gc_node_ref_t resolveRuntimeForwardedValueRef(camel::runtime::GCGraph *graph, gc
     // held by. Reading the inputs again here is what made a body returning `x + 1` hand on the value
     // of its last write instead (`test/cases/compile/diag_json/dropped_effects_forward.cml`), and a
     // second copy of the reading is what drifts from the one every other walker of a graph asks
-    // (`resolveRuntimeTailValueRef` beside this one asks it already).
+    // (`camel::runtime::resolveRuntimeTailValueRef` asks it already).
     return camel::runtime::valueBehindGates(*graph, ref);
-}
-
-gc_node_ref_t resolveRuntimeTailValueRef(camel::runtime::GCGraph *graph) {
-    if (!graph) {
-        return camel::runtime::kInvalidNodeRef;
-    }
-    auto current = graph->returnNodeRef();
-    if (current == camel::runtime::kInvalidNodeRef) {
-        current = graph->exitNodeRef();
-    }
-    while (current != camel::runtime::kInvalidNodeRef) {
-        const auto *node = graph->node(current);
-        GUARD(node != nullptr, "Runtime tail-value lookup resolved to null.");
-        if (node->kind != camel::runtime::GCNodeKind::Gate) {
-            break;
-        }
-        // What a gate passes on is the kernel's one reading of it
-        // (`camel/runtime/graph.h#forwardedInputOf`: the first ordinary input, else the first
-        // context input), and this walk asks that function rather than reading the inputs again:
-        // a copy here is what would drift from the reading every other walker of a graph uses.
-        if (const gc_node_ref_t forwarded = camel::runtime::forwardedInputOf(*graph, current);
-            forwarded != camel::runtime::kInvalidNodeRef) {
-            current = forwarded;
-            continue;
-        }
-        // Below is **not** that reading, and it is not a second copy of it: a gate that forwards no
-        // value still stands somewhere in the graph, and this walk asks a different question -- the
-        // last *statement* the graph does, seen through forwarding gates -- so a gate with no value
-        // falls back to what it waits on instead of answering "no tail". The sync predecessor
-        // carries it (docs/design/effects/edges.cn.md 5.3); `forwardedInputOf` answers
-        // `kInvalidNodeRef` for this same gate, because the value it forwards and the statement it
-        // waits for are two different questions.
-        const auto syncInputs = graph->syncPredsOf(current);
-        if (!syncInputs.empty()) {
-            current = syncInputs.back().pred;
-            continue;
-        }
-        // A legacy picture: a graph encoded before a GATE's wait was a sync predecessor carries
-        // that wait as a control input and has no sync edge to follow, so the control kind is read
-        // here and nowhere else. The fallback can go when no stored picture and no cached program
-        // predates the sync form -- the same condition that lets the encoder stop writing the kind,
-        // which is the `control` row of the table in docs/technical/gir-interchange.md, "Ordering
-        // edges in the two versions": version 1 (default) and version 2 (`canonical=true`) both
-        // write the control waits today, so the fallback ends with the version that stops.
-        const auto ctrlInputs = graph->ctrlInputsOf(current);
-        if (!ctrlInputs.empty()) {
-            current = ctrlInputs.back();
-            continue;
-        }
-        return camel::runtime::kInvalidNodeRef;
-    }
-    return current;
 }
 
 bool runtimeNodeOutputsContain(

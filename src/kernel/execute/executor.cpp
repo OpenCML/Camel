@@ -8,7 +8,6 @@
 #include "camel/core/error/diagnostics.h"
 #include "camel/core/operator_table.h"
 #include "camel/execute/pass/params.h"
-#include "camel/execute/pass_call.h"
 #include "camel/profile/operators.h"
 #include "camel/utils/log.h"
 
@@ -107,6 +106,19 @@ std::shared_ptr<const ::PassDescriptor> Executor::passKernel(const std::string &
     return it == passKernels_.end() ? nullptr : it->second;
 }
 
+namespace {
+
+operator_t &installedPassCallOperator() {
+    static operator_t op = nullptr;
+    return op;
+}
+
+} // namespace
+
+void setPassCallOperator(operator_t op) {
+    installedPassCallOperator() = op;
+}
+
 std::optional<operator_t> Executor::find(const std::string &uri) {
     auto it = opsMap_.find(uri);
     if (it != opsMap_.end()) {
@@ -118,7 +130,8 @@ std::optional<operator_t> Executor::find(const std::string &uri) {
     // the protocol that owns it), said for every module: a module's pass is named as a value
     // because its module loaded it, not because a list here was edited (`registerModulePass`
     // files the kernel, `ExecutorManager` installs it in the executor on the way through).
-    if (!protocol_.empty() && lookupStoredPassKernel(protocol_ + ":" + uri) != nullptr) {
+    if (installedPassCallOperator() != nullptr && !protocol_.empty() &&
+        lookupStoredPassKernel(protocol_ + ":" + uri) != nullptr) {
         // The call's traits are declared where the call is answered, and not where the kernel is
         // filed: a call of a pass is pure (its result is the program it hands back), and a pass
         // that no program calls is a word of the pipeline, whose facts about the operator table
@@ -126,7 +139,7 @@ std::optional<operator_t> Executor::find(const std::string &uri) {
         // same fact for its own passes (`declareStdPassCallTraits`), in the same place: at the
         // entry the call enters.
         camel::core::OperatorTable::instance().set(protocol_ + ":" + uri, {.pure = true});
-        return &camel::execute::passCallOperator;
+        return installedPassCallOperator();
     }
     return std::nullopt;
 }

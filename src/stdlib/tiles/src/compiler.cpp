@@ -407,7 +407,7 @@ class Compiler {
         // Visit control dependencies too: an unused println in a sync body must not disappear.
         if (g->exitNodeRef() != rt::kInvalidNodeRef)
             eval(f, g->exitNodeRef());
-        auto value = eval(f, camel::execute::resolveRuntimeTailValueRef(g));
+        auto value = eval(f, camel::runtime::resolveRuntimeTailValueRef(g));
         active.erase(g);
         return value;
     }

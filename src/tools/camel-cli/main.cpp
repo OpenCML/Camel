@@ -21,6 +21,7 @@
 #include "camel/facts/facts.h"
 #include "camel/init.h"
 #include "camel/parse/ast/builder.h"
+#include "camel/parse/entry.h"
 #include "camel/parse/parse.h"
 #include "camel/profile/profile.h"
 #include "camel/runtime/canonical.h"
@@ -902,7 +903,7 @@ int runCommand(int argc, char *argv[]) {
                     // program's output. The value is `main`'s own; the exit code comes only from
                     // `process::exit(code)` (design principles 9.8), never from the returned value.
                     ctx->setEntryResultDeclared(
-                        camel::execute::entryDeclaresReturnType(parser->ast().get())
+                        camel::parse::entryDeclaresReturnType(parser->ast().get())
                             .value_or(true));
                     camel::execute::writeEntryResultTo(
                         ctx,

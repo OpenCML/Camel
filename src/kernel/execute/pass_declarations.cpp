@@ -73,7 +73,7 @@ const DeclarationFile *declarationFileOf(
         return it->second.get();
     }
     // The one installed reader, for the one cache below.
-    const DeclarationFileReader reader = declarationFileReader();
+    const PassSourceReader *reader = passSourceReader();
     DeclarationFile read;
     if (reader == nullptr) {
         // Only possible before the parse layer has loaded, which is to say never in a program:
@@ -84,7 +84,7 @@ const DeclarationFile *declarationFileOf(
                 module),
             std::nullopt};
     } else {
-        read = reader(module, path);
+        read = reader->declarationFile(module, path);
     }
     auto stored = std::make_shared<const DeclarationFile>(std::move(read));
     const DeclarationFile *result = stored.get();
@@ -95,8 +95,8 @@ const DeclarationFile *declarationFileOf(
 namespace {
 
 /// The reader the parse layer installed (or null before it has loaded).
-DeclarationFileReader &installedReader() {
-    static DeclarationFileReader reader = nullptr;
+std::optional<PassSourceReader> &installedReader() {
+    static std::optional<PassSourceReader> reader;
     return reader;
 }
 
@@ -193,12 +193,25 @@ bool passDeclarationApplies(const PassDeclaration &declaration, std::string &why
     return false;
 }
 
-void setDeclarationFileReader(DeclarationFileReader reader) {
+void setPassSourceReader(const PassSourceReader &reader) {
     installedReader() = reader;
 }
 
-DeclarationFileReader declarationFileReader() {
-    return installedReader();
+const PassSourceReader *passSourceReader() {
+    const auto &reader = installedReader();
+    return reader.has_value() ? &*reader : nullptr;
+}
+
+std::optional<ParamProblem> parsePassSpec(const std::string &spec, ParsedSpec &out) {
+    const PassSourceReader *reader = passSourceReader();
+    if (reader == nullptr) {
+        out = {};
+        ParamProblem problem;
+        problem.kind = ParamProblemKind::Syntax;
+        problem.text = "no reader of pass specifications is installed";
+        return problem;
+    }
+    return reader->specification(spec, out);
 }
 
 } // namespace camel::execute::detail

@@ -8,7 +8,6 @@
 #include "camel/core/error/runtime.h"
 #include "camel/core/operator.h"
 #include "camel/execute/executor.h"
-#include "camel/execute/graph_runtime_support.h"
 
 #include <algorithm>
 #include <format>
@@ -50,8 +49,7 @@ class SideReader {
     }
 
     Pattern read() {
-        const gc_node_ref_t result =
-            camel::execute::resolveRuntimeTailValueRef(const_cast<GCGraph *>(&graph_));
+        const gc_node_ref_t result = camel::runtime::resolveRuntimeTailValueRef(&graph_);
         if (result == kInvalidNodeRef) {
             fail("has no result");
         }

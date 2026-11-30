@@ -7,6 +7,7 @@
 #include "camel/core/operator_table.h"
 #include "camel/core/rtdata/func.h"
 #include "camel/core/rtdata/tagged.h"
+#include "camel/execute/executor.h"
 #include "camel/execute/pass/base.h"
 #include "camel/execute/pass/params.h"
 #include "camel/runtime/program.h"
@@ -111,5 +112,17 @@ slot_t applyPassToFunctionValue(ArgsView &norm, camel::core::context::Context &c
 slot_t passCallOperator(ArgsView &, ArgsView &norm, camel::core::context::Context &ctx) {
     return applyPassToFunctionValue(norm, ctx);
 }
+
+namespace {
+
+/// Hands the operator to the executor layer, which answers it for every filed pass kernel
+/// (`camel/execute/executor.h`, setPassCallOperator).
+struct PassCallOperatorInstalled {
+    PassCallOperatorInstalled() { setPassCallOperator(&passCallOperator); }
+};
+
+const PassCallOperatorInstalled passCallOperatorInstalled;
+
+} // namespace
 
 } // namespace camel::execute

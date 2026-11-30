@@ -4309,4 +4309,56 @@ void collectStaticGraphRefsRecursive(
     }
 }
 
+gc_node_ref_t resolveRuntimeTailValueRef(const GCGraph *graph) {
+    if (!graph) {
+        return kInvalidNodeRef;
+    }
+    auto current = graph->returnNodeRef();
+    if (current == kInvalidNodeRef) {
+        current = graph->exitNodeRef();
+    }
+    while (current != kInvalidNodeRef) {
+        const auto *node = graph->node(current);
+        GUARD(node != nullptr, "Runtime tail-value lookup resolved to null.");
+        if (node->kind != GCNodeKind::Gate) {
+            break;
+        }
+        // What a gate passes on is the kernel's one reading of it
+        // (`camel/runtime/graph.h#forwardedInputOf`: the first ordinary input, else the first
+        // context input), and this walk asks that function rather than reading the inputs again:
+        // a copy here is what would drift from the reading every other walker of a graph uses.
+        if (const gc_node_ref_t forwarded = forwardedInputOf(*graph, current);
+            forwarded != kInvalidNodeRef) {
+            current = forwarded;
+            continue;
+        }
+        // Below is **not** that reading, and it is not a second copy of it: a gate that forwards no
+        // value still stands somewhere in the graph, and this walk asks a different question -- the
+        // last *statement* the graph does, seen through forwarding gates -- so a gate with no value
+        // falls back to what it waits on instead of answering "no tail". The sync predecessor
+        // carries it (docs/design/effects/edges.cn.md 5.3); `forwardedInputOf` answers
+        // `kInvalidNodeRef` for this same gate, because the value it forwards and the statement it
+        // waits for are two different questions.
+        const auto syncInputs = graph->syncPredsOf(current);
+        if (!syncInputs.empty()) {
+            current = syncInputs.back().pred;
+            continue;
+        }
+        // A legacy picture: a graph encoded before a GATE's wait was a sync predecessor carries
+        // that wait as a control input and has no sync edge to follow, so the control kind is read
+        // here and nowhere else. The fallback can go when no stored picture and no cached program
+        // predates the sync form -- the same condition that lets the encoder stop writing the kind,
+        // which is the `control` row of the table in docs/technical/gir-interchange.md, "Ordering
+        // edges in the two versions": version 1 (default) and version 2 (`canonical=true`) both
+        // write the control waits today, so the fallback ends with the version that stops.
+        const auto ctrlInputs = graph->ctrlInputsOf(current);
+        if (!ctrlInputs.empty()) {
+            current = ctrlInputs.back();
+            continue;
+        }
+        return kInvalidNodeRef;
+    }
+    return current;
+}
+
 } // namespace camel::runtime

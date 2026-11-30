@@ -2238,7 +2238,7 @@ std::unique_ptr<ExecPlan> buildExecPlan(const GCGraph &graph) {
         plan->topoIndexByRef[plan->topo[idx]] = static_cast<uint32_t>(idx);
     }
     plan->tailValueRef =
-        hasValueReturn ? camel::execute::resolveRuntimeTailValueRef(mutableGraph) : kInvalidNodeRef;
+        hasValueReturn ? camel::runtime::resolveRuntimeTailValueRef(mutableGraph) : kInvalidNodeRef;
     const GCNode *tailValueNode =
         plan->tailValueRef != kInvalidNodeRef ? graph.node(plan->tailValueRef) : nullptr;
     if (!tailValueNode || tailValueNode->dataIndex == 0) {

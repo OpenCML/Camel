@@ -689,7 +689,7 @@ std::optional<camel::execute::detail::ParamProblem> bindFunctionValues(
 ResolvedPass resolvePass(const std::string &spec, const context_ptr_t &ctx) {
     ResolvedPass result;
     camel::execute::detail::ParsedSpec parsed;
-    if (auto problem = camel::execute::detail::parseSpec(spec, parsed)) {
+    if (auto problem = camel::execute::detail::parsePassSpec(spec, parsed)) {
         result.paramProblem = std::move(problem);
         return result;
     }
