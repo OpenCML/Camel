@@ -558,7 +558,7 @@ ff143e01e0e4dbb0 ok src/stdlib/bytes.cml
 a5076fc3f00f63eb ok src/stdlib/ckpt.cml
 091e49283aec1438 ok src/stdlib/env.cml
 bc15f3e20ce8c502 ok src/stdlib/fs.cml
-1acdc81f8c7f2a6b ok src/stdlib/graph.cml
+51e63c621faee87e ok src/stdlib/graph.cml
 f97a7707c3fefb13 ok src/stdlib/hash.cml
 723e2a71cf0b30cc ok src/stdlib/hot.cml
 cb32c9dd5cb81d91 ok src/stdlib/io.cml
