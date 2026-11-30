@@ -112,7 +112,7 @@ $rows | Sort-Object behind -Descending | ForEach-Object { '  {0,-24} ahead={1,-3
 
 | 角色 | 谁 | 做什么 |
 |---|---|---|
-| 协调者 / 审查者 | 我 | 派工、审查、合并、跑闸门、维护任务书、发布。**不空等**：没有 agent 在跑就补派 |
+| 协调者 / 审查者 | 我 | 派工、审查、合并、跑闸门、维护事项与任务卡、发布。**不空等**：没有 agent 在跑就把手上没人经手的事项派出去——**补空格只从 `hands` 为空的事项里挑，空格数本身不是派工理由**（铁律 28） |
 | 施工方 | 子代理，最多 8 个并发 | 在自己的工作树里实现一个 `Hxx` 任务，写中文报告，提交英文信息，**不 push、不碰 develop/main** |
 | 语言作者 | 用户 | 设计原则的裁定、未决问题的最终决定 |
 
@@ -204,6 +204,7 @@ pwsh -NoProfile -File ... -Path <wt> -Clean                        # 收尾：�
 
 ## 5. 一个任务的完整生命周期
 
+0. **先认事项**（`D-1130-240`，铁律 30）：一件事在 `internal/work/<编号>/` 里有目录才派。派工写编号，任务卡标题以编号开头（`<编号> — <这一段做什么>`），分支名用 `lane/<编号>` 或 `lane/<编号>-<n>`；不在任何事项里的活，先在 `misc` 追加一条或立项。车道交回的摘要由**我**追加进该事项的 `history.md`，**车道不改 `internal/work/`**。`internal/work/` 只动文档，走 `Lane-Reading: docs-only` 合并。
 1. **派工前核对**（血泪）：`git log --oneline origin/develop --grep="Hxx"` + 看任务书那行 +
    `reports/Hxx*.md` 是否存在。任务书常年滞后，已有三次按过期任务派空工。
 2. **开工作树**：`git worktree add D:\Projects\Camel-wt\<wt> -b handover/Hxx-<slug> origin/develop`。
@@ -444,6 +445,8 @@ git worktree add --detach <旧提交>
 - 板子有 **256 条上限**，撞到就 `Team task limit 256 reached`、新派工建不出任务。**常态清理**（不等撞墙）：满足三条才删 —— ① 状态 `completed`；② `internal/backlog.md` 有对应行且**写着结果与提交**（没有就先补行，补不出就不删）；③ **不是今天建的**。`open`/`doing`/`blocked` 一律不动。删前把 id + 标题存 `internal/reports/2026-MM-DD-board-prune.txt`，删后报“删了几条、板上还剩几格”。
   查条件 ② 的便宜办法：`Select-String internal/backlog.md "task-<号>"`，再看同一行有没有 9–40 位 hex（有 sha 才算“写着提交”）。**只被“任务板固化为派工流程”那条总账行提到的任务不算** —— 那行的 sha 是它自己的提交，不是那些任务的结果。
 - **删除归 Lead、留底一次列表写成（`D-1127-165`）**：`team_task_update` 的 `delete` **只允许该任务的原 owner 或 Team Lead**，DSH 工具层不改 ⇒ 车道删不动别人的任务，清理只能由协调者做。所以分工是：**车道每次列表取 10 条 completed、按 `id | 标题 | status | owner | revision` 一行一条写进 `internal/reports/2026-11-27-board-prune.md`（结果与提交在 git 与 backlog 里，留底只要能查回是哪条），提交并推 integration；协调者照那份 `id + r<n>` 清单连续删。** 代价的真相：不是“删”贵，而是**每删一条返回一整条任务转储（约 2.5–6k 字符）**，所以一轮能清的条数取决于上下文余量，报数时按实测报、不估。
+
+**任务卡以事项编号开头（2026-11-30，`D-1130-240`，铁律 30）**：派工只给事项编号，卡是"谁在做这个事项的哪一段"，标题一律 `<编号> — <这一段做什么>`（例：`prl-handoff — 同一真交接 case 上并列 prl stats 与 gc 读数`）。事项存在而卡上找不到对应段落，说明那句派工还没落成事务；反过来，卡上的活对不上任何事项，就先立项（`node scripts/work.mjs new <编号> "<标题>"`）或并进 `misc`，**不派"不属于任何事项"的活**。车道的交回由我摘要一行追加进那个事项的 `history.md`（时刻、谁、种类、结论与读数路径），**车道不写 `internal/work/`**。板上撞 256 条上限时，回收停着的车道名下的孤儿 `in_progress` 卡（改标题与正文成事项卡再 `reassign`），不为省格子删掉在跑的。
 
 **回执与 backlog 里贴原文前先遮密钥**：`ps` 命令行里的 `-e KEY=…`、`--token`、`api_key`、口令，一律先写成 `sk-[已隐去]`。2026-11-26 实例：构建机上一个挂了三天的一次性探针，其 `argv` 里带着明文 `KG_EXTRACT_LLM_API_KEY=sk-ws-…`，我在回执里贴了截断形式（未泄漏全文），随后把它作为**固定规矩**写进两条 skill 页。
 
