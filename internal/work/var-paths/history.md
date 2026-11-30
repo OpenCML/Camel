@@ -306,3 +306,10 @@ src/compile/src/gir/builder_resources.cpp:693-711   handleAccessKey → walk.val
 **4 条 `benchmarks.rq3.refusal_*` 红的归属**：枝基（`94b0ad237e`，12-01 00:15:27）上这 4 条**还在**，指向 `benchmarks/rq3/autodiff/refusals/*.cml`、`expect_exit = 1`；尖上 **00:49:43** 由 `af440a2ba1` 把它们**改名并改成按值断言**（`refusal_*` → 无前缀、`expect_exit 1 → 0` + `expect_stdout_contains`），**该笔 10 个文件无一 `src`** ⇒ 让它们变红的行为变化早于枝基 ⇒ **基上本来就红，不属这枝**。晋级红表 `-102/-103/-104` 里 `benchmarks|refusal_` **零命中**。
 **判重**：`benchmarks/rq3/capture` 与 `test/plans/feat/capture` 的 **tree sha 与尖逐字节相同**（`816e55631f…`、`ed857ce675…`），ast 两条 capture 行哈希也一致；尖上已有 `fc293b50b0` + `31608b70dc` 落完 ⇒ 存档 `archive/cc-coverage-table` 后删枝。
 **方法再记一次**：「枝上有红」≠「枝要修」——先问**这红的名字在枝基上是什么形状**（`git cat-file -p <枝基>:<计划文件>`），再看**谁在枝的笔之后改过它**（`git log -S'<名字>'`），最后判"变红的行为变化"是否早于枝基（`git merge-base --is-ancestor`）。
+## 2026-12-01T05:00:00+08:00 闭包读盒：根因是**效应测量在 capture 处放弃**；"三路绿"作废
+
+**根因（`src/compile/src/gir/builder_resources.cpp:884-893`）**：`ResourceSignature` 的 access 解析里，`access.binding.kind == Kind::Capture` 时**直接 `return false`**（注释：捕获口的序号与 footprint 的序号不对应，"the use cannot be placed from here"）⇒ `footprintOf` 返回 `nullopt`（`:1123-1125`）⇒ `mergeKnownClosureReach` **根本没被调用** ⇒ 那次 `read()` **没有被声明成对盒子的读**，排序边不生成。
+**由此**：`nvm`/`jit` 印 `5 1` 是**照图执行的正确结果**；`prl` 三次里两次 `5 5` 是**并行调度器碰巧先跑了写** ⇒ **读数不可复现**。
+**裁定**：03:21 那次"nvm/jit/prl 三绿"**正式作废**，不得作为"效应面已修对"的证据；论文这一格**不写已修**。
+**窄版下一步（我批的）**：`capture` 分支把 **capture port 换成它的 cell 的 key**（`captures_`/`summary.variables` 拿到 cell 节点、`handleKeyOf` 一 key 一盒子），让 access 记进 `walk.valueKeys` 而不是 `return false`；**不碰调度器、不碰 `valueKeys` 结构**；**映射拿不到必须 fail-closed**（往"可能有读、必须排序"方向），不许退回"什么都不声明"。
+**判据**：该用例 **4 路 × 每路 3 次 = 12 次全部 `5\n5\n`**；同一二进制上修复前 3 次 `5\n1`、修复后 3 次 `5\n5`；`effects_syntax` 全绿；整层 `-AsMerge`；**任一路 3 次不一致即停报**。
