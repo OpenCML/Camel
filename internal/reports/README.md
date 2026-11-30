@@ -5,7 +5,7 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：382 页（`<日期>-<主题>.cn.md`）
+## 索引：383 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
@@ -42,6 +42,7 @@
 | 2026-11-30 | [`2026-11-30-refactor-audit.cn`](2026-11-30-refactor-audit.cn.md) — 重构进度核查（只读）：五条路线与六个缺口的完成标志读数，及下一步排序 |
 | 2026-11-30 | [`2026-11-30-rq1-matrix.cn`](2026-11-30-rq1-matrix.cn.md) — RQ1 矩阵（第一版）：进程内执行时间 |
 | 2026-11-30 | [`2026-11-30-runner-freeze.cn`](2026-11-30-runner-freeze.cn.md) — 测试运行器"冻结"诊断（2026-11-30） |
+| 2026-11-30 | [`2026-11-30-scheduling-pass-not-a-value.cn`](2026-11-30-scheduling-pass-not-a-value.cn.md) — 2026-11-30 第 5 步：调度遍只在流水线上用，靠的是导出面 |
 | 2026-11-30 | [`2026-11-30-six-o-clock-account.cn`](2026-11-30-six-o-clock-account.cn.md) — 06:00 的账（11-30） |
 | 2026-11-30 | [`2026-11-30-startup-profile.cn`](2026-11-30-startup-profile.cn.md) — Camel 编译器启动耗时剖析（2026-11-29 测，develop 顶 ea778b18ec 的 Release 构建） |
 | 2026-11-30 | [`2026-11-30-std-run-in-the-paper.cn`](2026-11-30-std-run-in-the-paper.cn.md) — CC 稿这一格：`std::run` |
