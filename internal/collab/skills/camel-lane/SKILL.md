@@ -994,3 +994,26 @@ git checkout HEAD -- <那一个文件>          # 恢复，git status --porcelai
 > 也多"条件丢轮只在保留的轮追加"那一支。⇒ 这时该笔**判丢弃**（尖上已是它的严格更新版）。
 > 判法：把冲突块**两侧都读一遍**，问"哪一侧多了什么、少了什么"；`AA`（两边都新增）先 `git grep` 查同名用例，
 > 存在就判"测试侧已提供"。**不要在两侧之间取并集**——并集就是把旧一代带回来。
+## 计数对不等于证据成立（2026-11-30，`lane/facts-portable-face`）
+
+删掉测试里的 `movedEncodableKinds()` 之后，框架注册表实际是**空的**：旧出口照样导出全部 28 条，**计数一个不差、计划全绿**，而框架侧的贡献是 0。只有让测试打印 `FACTS framework exported core.shape 18 …` 才照出真相。
+
+· 读数要能回答"这个数是**谁**给的"，不只是"这个数对不对"；一条计数型判据，必须有一条**出处**判据陪着。
+· 改完之后让测试打印一行"来源"，它就是从装饰变成证词的那一行。
+
+## 建枝一律 `--no-track`（2026-11-30，`lane/parked-rebase` 报的坑）
+
+`git checkout -b X origin/integration` 会把**上游**设成 `origin/integration`：之后一次裸 `git push` 就是直推集成。一律写 `git checkout -b X --no-track origin/integration`，或用完 `git branch --unset-upstream`。
+## 起手第一条：确认自己在自己的树里（2026-11-30 定，硬规矩）
+
+**车道只在分配给它的工作树里写。** 每次开工、每次换底之后、每次 `cd` 之后，先跑一句：
+
+```
+git rev-parse --show-toplevel      # 必须等于你的树（D:\Projects\Camel-wt\<你的名字> 或 D:\Temp\<你的树>）
+```
+
+不是你那棵树就**停**：报一行"cwd 落在 `<实际路径>`"，不要提交、不要改文件、不要 `checkout`/`reset`/`stash`。
+`D:\Projects\Camel`（负责人的主检出）与 `D:\Projects\Camel-wt\docs`（协调者的文档树）**对车道一律只读**。
+
+来由（实测，2026-11-30 08:14 与 08:35 两次）：那晚一辆车在**主检出**里改了 `camel-lane/SKILL.md`（+11 行未提交），另一辆车在**主检出 detached HEAD 上落了一笔提交** `b069ba60fa`（靠 cherry-pick 到自己的树才救回，游离提交只能留着不清——那棵树还有别人的未提交改动，清它会冲掉别人的东西）。
+代价不是"多一个提交"，是**两条别人的活停在了一个不归任何人的工作区里**，而恢复它要动负责人的树。
