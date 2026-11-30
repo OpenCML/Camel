@@ -431,7 +431,10 @@ bool holdsACotangent(const WalkContext &ctx, gc_node_ref_t ref) {
     if (!camel::core::discreteZeroOperatorOf(type).empty()) {
         return false;
     }
-    return camel::core::tangentSpaceOf(type).hasSpace();
+    // A model with an integer member holds a cotangent too: it is the model with each member's
+    // cotangent in its place (`hasPartialTangent`), so a value of that type is a place a cotangent
+    // can land, not a value with none.
+    return camel::core::tangentSpaceOf(type).hasSpace() || camel::core::hasPartialTangent(type);
 }
 
 void noteZeroContribution(WalkContext &ctx, gc_node_ref_t target, gc_node_ref_t from) {
@@ -839,6 +842,20 @@ gc_node_ref_t memberJoinOf(
         ctx.os << " node=" << ref << " slots=" << slots.size() << " arity=" << *memberCount << '\n';
         return rt::kInvalidNodeRef;
     }
+    // One member of the model's own forward value, the witness of that member's shape. A struct
+    // names its member and a tuple numbers it; the back ends read the two forms.
+    const auto memberOfWitness = [&](size_t i, Type *memberType, gc_node_ref_t witness) {
+        const gc_node_ref_t memberValue =
+            joinPrimal->code() == camel::core::type::TypeCode::Struct
+                ? ctx.draft->addAccsNode(
+                      memberType,
+                      std::string(tt::as_ptr<camel::core::type::StructType>(
+                                      const_cast<Type *>(joinPrimal))
+                                      ->fieldName(i)))
+                : ctx.draft->addAccsNode(memberType, static_cast<uint32_t>(i));
+        ctx.draft->setNormInputs(memberValue, std::span<const gc_node_ref_t>(&witness, 1));
+        return memberValue;
+    };
     std::vector<gc_node_ref_t> parts;
     for (size_t i = 0; i < *memberCount; ++i) {
         Type *const memberType = camel::core::type::tree::childType(joinPrimal, i);
@@ -866,16 +883,7 @@ gc_node_ref_t memberJoinOf(
                        << " why=no-value-of-the-model-for-the-shape-of-a-discrete-member\n";
                 return rt::kInvalidNodeRef;
             }
-            // A struct names its member and a tuple numbers it; the back ends read the two forms.
-            const gc_node_ref_t memberValue =
-                joinPrimal->code() == camel::core::type::TypeCode::Struct
-                    ? ctx.draft->addAccsNode(
-                          memberType,
-                          std::string(tt::as_ptr<camel::core::type::StructType>(
-                                          const_cast<Type *>(joinPrimal))
-                                          ->fieldName(i)))
-                    : ctx.draft->addAccsNode(memberType, static_cast<uint32_t>(i));
-            ctx.draft->setNormInputs(memberValue, std::span<const gc_node_ref_t>(&witness, 1));
+            const gc_node_ref_t memberValue = memberOfWitness(i, memberType, witness);
             const gc_node_ref_t zeros = ctx.draft->addOperNode(
                 memberType,
                 nullptr,
@@ -913,11 +921,16 @@ gc_node_ref_t memberJoinOf(
             // assembly asks for an unread parameter's (`zeroOfSpaceOf`, then the zero the type
             // itself states). A space with neither is a zero this walk cannot write, and saying so
             // is the refusal rather than a `float` where the member's own shape belongs.
+            // The shape of an unread member is the shape of that member of the model's forward value
+            // (the same witness a discrete member's zero is made from), not of the model as a whole.
+            const gc_node_ref_t modelValue =
+                ctx.forwardOf != nullptr && ref < ctx.forwardOf->size() ? (*ctx.forwardOf)[ref]
+                                                                        : rt::kInvalidNodeRef;
             part = zeroOfSpaceOf(
                 *ctx.draft,
                 memberSpace.space,
-                ctx.forwardOf != nullptr && ref < ctx.forwardOf->size() ? (*ctx.forwardOf)[ref]
-                                                                        : rt::kInvalidNodeRef);
+                modelValue != rt::kInvalidNodeRef ? memberOfWitness(i, memberType, modelValue)
+                                                  : rt::kInvalidNodeRef);
             if (part == rt::kInvalidNodeRef) {
                 part = zeroOfCotangentType(ctx, memberType, memberSpace.space);
             }

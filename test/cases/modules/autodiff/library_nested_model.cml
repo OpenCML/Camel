@@ -1,0 +1,41 @@
+/**
+ * A model that holds another model, one member of the inner one an integer, as the weight a gradient is
+ * asked of, under the library against the engine. Three places the cotangent of a value that is a model
+ * reaches the answer: a member read of a member read (`m.l.w`), the inner model passed on whole (`m.l`),
+ * and the whole model passed on to a function that reads it (`fwd<m>`). Each is the model's own type with
+ * every member's cotangent in its place, the integer member's zero.
+ */
+import { grad as engine_grad } from autodiff
+import { grad } from vjp
+import { sum } from tensor
+import { tanh } from tensor
+
+type Lin = { w: f32[...] }
+type M = { l: Lin, depth: int }
+
+with <m: M>
+func chained(x: f32[...]) => float {
+    return float(sum(x * m.l.w))
+}
+
+with <l: Lin>
+func lin(x: f32[...]) => f32[...] {
+    return tanh(x) * l.w
+}
+
+with <m: M>
+func fwd(x: f32[...]) => f32[...] {
+    return x->lin<m.l>
+}
+
+with <m: M>
+func whole(x: f32[...]) => float {
+    return float(sum(x->fwd<m>))
+}
+
+func main() sync {
+    let m = { l: { w: [1.0, 2.0] as f32[] }, depth: 3 }
+    let x = [3.0, 4.0] as f32[]
+    println(`nested_model chained engine={} library={}`->format<engine_grad(chained)<m>(x), grad(chained)<m>(x)>)
+    println(`nested_model whole engine={} library={}`->format<engine_grad(whole)<m>(x), grad(whole)<m>(x)>)
+}
