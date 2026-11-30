@@ -107,7 +107,7 @@
 # with the seats by arrival and the seats' priority would be gone exactly when the pool is overloaded.
 #
 # A funnel ticket has that priority only while the tokens held by funnel-class holders are below a share
-# of the pool, `CAMEL_TOKEN_FUNNEL_SHARE` (default two thirds of the pool, rounded down). At or above the
+# of the pool, `CAMEL_TOKEN_FUNNEL_SHARE` (default two thirds of the pool, rounded down, and at least one). At or above the
 # share a funnel ticket orders as `build`, so two seats that each ask for sixteen of twenty-four cannot
 # keep every other class out. The class of a holder is the last field of its record beside the token
 # ("$TOKEN_DIR/token-NN.holder"); the count reads the records of the tokens the kernel says are locked,
@@ -328,7 +328,11 @@ report_take() {
 # to another can be counted under the previous holder's class for that moment.
 count_funnel_held() {
     local locks='' ino j=0 cls n=0 rest
-    FUNNEL_SHARE="${FUNNEL_SHARE_ENV:-$((POOL_SIZE * 2 / 3))}"
+    # Two thirds rounded down is zero on a pool of one, which would take the priority away before a
+    # seat holds anything; the default is never below one token.
+    local share_default=$((POOL_SIZE * 2 / 3))
+    [ "$share_default" -ge 1 ] || share_default=1
+    FUNNEL_SHARE="${FUNNEL_SHARE_ENV:-$share_default}"
     FUNNEL_HELD=0
     if [ -s "$TOKEN_DIR/inodes" ] && locks="$(< /proc/locks)" 2>/dev/null; then
         while read -r ino; do

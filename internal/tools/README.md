@@ -312,7 +312,7 @@ is `funnel` (the merge seat, a promotion), `build`, `test` (default) or `batch` 
 moves one class toward `build` and no further: `funnel` is a class a caller declares, not one earned by
 waiting, so a test ticket that waited an hour is still behind a seat that arrives now. A funnel ticket
 has that priority only while funnel-class holders hold fewer tokens than `CAMEL_TOKEN_FUNNEL_SHARE`
-(default two thirds of the pool, rounded down); at or above it the ticket orders as `build`, so two seats
+(default two thirds of the pool, rounded down, and at least one); at or above it the ticket orders as `build`, so two seats
 that each ask for most of the pool cannot keep every other class out. The holder's class is the last
 field of the record beside each token. The class also sets the `nice` value of the command (0, 0, 10, 19).
 `host-tokens.sh show` lists the queue with each ticket's declared and effective class, and says in its
