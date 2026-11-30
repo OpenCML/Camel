@@ -956,11 +956,19 @@ git checkout HEAD -- <那一个文件>          # 恢复，git status --porcelai
 > 塞进一个共用 pass 的用例里就是 `killed by a signal: 3`、整片红。所以形状是"**独立 pass + 独立计划条目**"，
 > 不是"debug 层才跑得动"。2026-11-30 我按错误口径裁过一次，把一条本可在 Release 上验的负例推成"只能 debug 层"。
 
-> **进程 abort 时 `stderr` 的缓冲会丢，`expect_stderr_contains` 钉不到 abort 原文。** 实测：`GUARD` 打印的那几行
-> 在直跑（终端）里看得到，走 runner 时 `exit` 与文字都对不上——只有 abort **之前** `os.flush()` 过的那行还拿得到。
-> ⇒ 想钉"这条路径被走到并被拒绝"，钉**那行 flush 过的标记 + 非 0 退出码**（退出码别写死 134：Windows 的 abort 不是 134）；
-> 想钉 abort 原文，得先改实现（打印后 flush 再抛/abort），那是语义面改动，另立卡。**取不到的读数不许写成断言**——
-> 占位的 `expect_stderr_contains` 比没有更坏，它是假绿。
+> **abort 的用例要钉 `expect_signal`，不是"非 0 退出码"；`got exit 1` 不是"stderr 丢了"。** 2026-11-30 一条负例
+> 直跑拿到 `RC=134` + 具名原文，走 runner 却是 `expected exit 134, got exit 1`，于是被记成"abort 时 `stderr`
+> 缓冲丢了、原文取不到"。**这个解释是错的**（决策者纠正）：`std::cerr` 默认 `unitbuf`、`assert.cpp` 的失败路径
+> 就是直接写 `std::cerr` 再 `std::abort()`，缓冲不会丢。真相在两个地方：
+> ① **处理器**：`assert.cpp:41/78` 先问 `get_assert_handler()`，有处理器就**只调它再 abort**（原文由处理器决定写哪儿）——
+>    树里只有 `src/tools/debugger/main.cpp:99` 与 `src/tools/debugger/src/worker.cpp:199` 装它，普通 `camel` 没有；
+> ② **runner 的记账**：被信号带走的子进程没有退出码（`exitCode = null`），`run-tests.mjs` 为此准备了
+>    `expect_signal`（`expect_signal` 与 `expect_exit` 互斥，见 `run-tests.mjs:713-737`；报告行形如
+>    `got signal SIGABRT (rc=134, …)`，`:1711-1734`）。写 `expect_exit <数>` 去等一个信号死掉的进程，得到的就是
+>    `got exit …` 这种对不上的话。
+> ⇒ 负例这么写：`expect_signal = "SIGABRT"`（**不写** `expect_exit`）+ 若原文确实送达，再 `expect_stderr_contains` 钉一句。
+> **"取不到"要先分清是"没送出"还是"没人收"**：能不能出现，先用直跑看 stderr 原文，再去 runner 那边找它把 stderr 记到哪儿
+> （fetched artifacts）。把"我这条命令没看见"直接写成"它不存在"，就是量具的边界被当成了世界的边界。
 
 > **跳过不等于修好：写时复制下"不在草稿里"多半只是"还没拷进来"。** 修区域归属时先写成
 > `if (node(port) != nullptr) setNodeRegion(port, region);`——看着安全，实际上那个口日后被拷进草稿时
