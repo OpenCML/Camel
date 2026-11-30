@@ -829,6 +829,21 @@ Value Evaluator::eval(Activation &act, gc_node_ref_t ref) {
             throw;
         }
         throw ExportError(e.what(), std::move(location), origin, e.kind());
+    } catch (const tensor::ops::MissingElementType &e) {
+        // An operand this node reads states no element type -- usually because the operator that
+        // produced it states no inference, so `ctx.result()` gives back a value with neither an
+        // element type nor a rank. Name the operator that asked and the node: what a release build
+        // reported before this was a check was an element type called 'unknown', which named
+        // neither (the `ASSERT` was compiled out and the empty optional was dereferenced).
+        const std::string_view op   = operUriOf(act.graph->view(), ref);
+        const std::string_view name = act.graph->nodeName(ref);
+        // A node has a number whether or not anyone named it, and the number is what `--gir` and
+        // the reader can find again.
+        const std::string where =
+            name.empty() ? std::format("node #{}", ref) : std::format("node '{}' (#{})", name, ref);
+        const std::string at  = op.empty() ? where : std::format("'{}' at {}", op, where);
+        const uint64_t origin = act.graph->nodeOrigin(ref);
+        throw ExportError(std::format("{}: {}", at, e.what()), locationOf(origin), origin);
     }
     act.memo.back().emplace(ref, v);
     return v;

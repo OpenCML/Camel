@@ -268,8 +268,15 @@ type::Type *tensorOf(const TensorFacts &facts) {
     }
     // Every array a value can have states its element type (design principles 5.1), so a result
     // type built from the facts always has one: the element type is a precondition of this
-    // function, not something a program can leave out.
-    ASSERT(facts.dtype.has_value(), "a tensor's element type is always in its type");
+    // function, not something a program can leave out. A precondition nothing checked is what a
+    // release build read: the `ASSERT` that stood here compiled out, the empty optional was
+    // dereferenced, and the stack's value was used as a `TypeCode` -- the language then reported
+    // an element type called 'unknown'. Refusing by name in every build is the one thing this
+    // function may do with facts that state none: an element type of its own choosing would be a
+    // type the value does not have.
+    if (!facts.dtype.has_value()) {
+        throw MissingElementType();
+    }
     if (!isSupportedTensorScalar(*facts.dtype)) {
         throw std::invalid_argument(noTensorElement(*facts.dtype, ElementSubject::Language));
     }
