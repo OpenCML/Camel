@@ -1,0 +1,35 @@
+// The three shapes the declaration `inline::<G>(at: Node, fn: G, ...args)` has to take: no argument
+// (the library's own case, unchanged), one, and two. `at` is a plain node here, so only the call is
+// read: the argument list is bound by position, and the count is the callee's.
+
+import { Node, nodes, open, inline, replace } from graph
+
+func subject() => float sync {
+    println('start')
+    return 2.0
+}
+
+func body0() => float {
+    return 21.0
+}
+
+func body1(y: float) => float {
+    return y + 1.0
+}
+
+func body2(a: float, b: float) => float {
+    return a + b
+}
+
+func main() spelling sync {
+    let d0 = open(subject)
+    let n0 = nodes(d0)[0]
+    replace(n0, inline(n0, body0))
+    let d1 = open(subject)
+    let n1 = nodes(d1)[0]
+    replace(n1, inline(n1, body1, 2.5))
+    let d2 = open(subject)
+    let n2 = nodes(d2)[0]
+    replace(n2, inline(n2, body2, 1.0, 2.0))
+    println('three arities accepted')
+}

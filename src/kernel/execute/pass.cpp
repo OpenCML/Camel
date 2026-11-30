@@ -1819,29 +1819,37 @@ std::vector<std::string> portDeclarationViolation(const camel::runtime::Program 
                 return {
                     std::format("graph {}", camel::runtime::toValue(graph->id())),
                     std::format("{}", static_cast<unsigned>(ref)),
-                    "it carries no operator"};
+                    "it carries no operator",
+                    std::string()};
             }
             if (!camel::core::OperatorTable::instance().lookup(body->uri()).has_value()) {
                 return {
                     std::format("graph {}", camel::runtime::toValue(graph->id())),
                     std::format("{}", static_cast<unsigned>(ref)),
-                    std::format("'{}' is not an operator the table knows", body->uri())};
+                    std::format("'{}' is not an operator the table knows", body->uri()),
+                    std::string()};
             }
+            size_t port = 0;
             for (gc_node_ref_t input : graph->normInputsOf(ref)) {
                 if (!graph->containsNodeRef(input)) {
                     return {
                         std::format("graph {}", camel::runtime::toValue(graph->id())),
                         std::format("{}", static_cast<unsigned>(ref)),
-                        "an ordinary port points at a node the graph does not have"};
+                        "an ordinary port points at a node the graph does not have",
+                        std::format("{}", port)};
                 }
                 const camel::runtime::GCNode *source = graph->node(input);
                 if (source == nullptr || source->kind == GCNodeKind::Dead ||
                     source->dataType() == nullptr) {
+                    // The port's index is what says which of the node's arguments is the broken
+                    // one: a node with four ports and one of no type names the argument to look at.
                     return {
                         std::format("graph {}", camel::runtime::toValue(graph->id())),
                         std::format("{}", static_cast<unsigned>(ref)),
-                        "an ordinary port points at a node that is gone or has no type"};
+                        "an ordinary port points at a node that is gone or has no type",
+                        std::format("{}", port)};
                 }
+                ++port;
             }
         }
     }
@@ -2203,7 +2211,14 @@ bool passBoundaryViolation(
     }
     const std::vector<std::string> ports = portDeclarationViolation(program);
     if (!ports.empty()) {
-        ctx->rtmDiags()->of(RuntimeDiag::PassBoundaryPorts).commit(spec, ports[1], ports[2]);
+        // The sentence the report has always carried says what is wrong; the graph, the node and
+        // the port say where to look. The port is named when the violation is about one (the
+        // clause is left out for a node no operator answers for, where there is no port to name).
+        std::string detail = ports[2];
+        if (!ports[3].empty()) {
+            detail = std::format("{}. {} node {}, port {}", detail, ports[0], ports[1], ports[3]);
+        }
+        ctx->rtmDiags()->of(RuntimeDiag::PassBoundaryPorts).commit(spec, ports[1], detail);
         CAMEL_LOG_INFO_S("Pass", "run | passes | FAIL {} (ports)", spec);
         return true;
     }

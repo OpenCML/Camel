@@ -126,10 +126,7 @@ func labelsOf(ls: Node[]) => string spelling {
 
 // What the block's exit gate is written after: the last statement of the chain.
 func exitOf(g: Graph) => Node {
-    return match exit(g) {
-        case null => prints(g)[0]
-        case n => n
-    }
+    return exit(g)   // 出口读出来就是那个节点
 }
 
 func parentIs(r: Region, parent: Region) => bool {

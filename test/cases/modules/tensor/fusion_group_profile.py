@@ -126,6 +126,27 @@ GOLDEN_JSON = HERE / "fusion_group_none.profile.golden.json"
 # order moved with module resolution (autodiff now resolves before tensor, the order its import is
 # written in); the table's rows are the same, in a different order. Every other row, every block
 # payload, every byte count and the loop's three rounds are as they were.
+#
+# Re-recorded on 2026-11-30: the edit block's commit layer writes the record of an operator call at
+# the freeze of the draft that built or rewrote it (`GraphDraft::refreshOperRecord`, and the two
+# freeze sites in draft_session.cpp and graph_encode.cpp), which is work the commit path did not do
+# there before. Three counts moved and nothing else did: allocations 68 -> 75 calls in the run,
+# 54 -> 61 inside operator calls, and `cpu autodiff:with_grad`'s own allocator calls 9 -> 16. Every
+# other operator row, every call count, every block payload, every byte count, the phase table and
+# both printed values are as they were; the two goldens' diff is those three numbers in text and in
+# JSON, and the case reads them back: they are the expectation, not a sample.
+#
+# What the seven are, measured rather than assumed. They are per call, not per step: `with_grad` runs
+# once and its allocator calls are 16 at `steps=2`, `steps=3` and `steps=6`, while the run's total
+# rises 58 / 75 / 126 with the steps. They are not the record refresh: turning off the whole-graph
+# refresh in draft_session.cpp and the encode-path refresh in graph_encode.cpp leaves the row at 16,
+# and reserving the stale-node vector the per-node refresh builds leaves it at 16 as well. A
+# bisection says where they came from rather than what they are: the row is 9 on 87f408e49c (the
+# seventh commit of the edit-block line) and 16 on 05c5d7e0b6 (its tip), and the two commits between
+# them that touch the freeze do not build on their own, so the seven are inside that line's eighth
+# to fourteenth commits. Naming them one by one needs a call-site sample on the host
+# (`CAMEL_ALLOCSHIM_SITES` with `CAMEL_ALLOCSHIM_EVERY=1`, benchmarks/compile/hotspots.py), which
+# this tree cannot take on Windows; until that is run the row is recorded, not explained.
 
 # The measured numbers a report prints: durations, shares and byte counts. Everything else in the
 # report is a count or a name, and must not change.

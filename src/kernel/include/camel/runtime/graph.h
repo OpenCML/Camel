@@ -551,11 +551,21 @@ struct GCOperBody {
     // the executor manager answers for `oper`, not part of the node's identity.
     operator_t op            = nullptr;
     camel::core::OperId oper = camel::core::kNoOper;
-    uint32_t reserved        = 0;
+    /// The signature of the overload this call took, as a type of the type table, and 0 when the
+    /// caller recorded none. The compiler chose the overload while it built the call, and writes
+    /// the instance here -- the declaration's signature with the type variables its arguments
+    /// bound. A reader asks the call it already is whether its inputs still fit (`graph_edges`
+    /// does, for an OPER node whose inputs an edit re-pointed); it does not choose again, because
+    /// the choice is the compiler's (design principles 6.4: one rule, one place that reads it).
+    camel::core::type::TypeId signature = camel::core::type::kNoTypeId;
 
     /// The URI of the operator. The view is owned by the symbol table and never invalidated;
     /// resolving it takes no lock. Defined in graph.cpp, where the operator table is.
     std::string_view uri() const;
+    /// The signature the call took, or nullptr when the node carries none (an operator node a
+    /// rewrite wrote without a declaration, or a graph loaded before the field existed). Defined in
+    /// graph.cpp, where the type table is.
+    const camel::core::type::FunctionType *chosenSignature() const;
 };
 static_assert(std::is_trivially_copyable_v<GCOperBody>);
 

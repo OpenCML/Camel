@@ -38,17 +38,23 @@ std::vector<std::byte> bytesForAccsStructKey(std::string_view key) {
     return bytesForStruct(body);
 }
 
-std::vector<std::byte> bytesForOperPayload(operator_t op, std::string_view uri) {
+std::vector<std::byte> bytesForOperPayload(
+    operator_t op, std::string_view uri,
+    camel::core::type::TypeId signature = camel::core::type::kNoTypeId) {
     GCOperBody body;
-    body.op   = op;
-    body.oper = camel::core::OperatorTable::instance().intern(uri);
+    body.op        = op;
+    body.oper      = camel::core::OperatorTable::instance().intern(uri);
+    body.signature = signature;
     return bytesForStruct(body);
 }
 
-std::vector<std::byte> bytesForOperPayload(operator_t op, camel::core::OperId oper) {
+std::vector<std::byte> bytesForOperPayload(
+    operator_t op, camel::core::OperId oper,
+    camel::core::type::TypeId signature = camel::core::type::kNoTypeId) {
     GCOperBody body;
-    body.op   = op;
-    body.oper = oper;
+    body.op        = op;
+    body.oper      = oper;
+    body.signature = signature;
     return bytesForStruct(body);
 }
 
@@ -468,10 +474,11 @@ gc_node_ref_t GraphDraft::addEachNode(
 }
 
 gc_node_ref_t GraphDraft::addOperNode(
-    camel::core::type::Type *type, operator_t op, std::string_view uri, gc_slot_idx_t dataIndex) {
+    camel::core::type::Type *type, operator_t op, std::string_view uri, gc_slot_idx_t dataIndex,
+    camel::core::type::TypeId signature) {
     ++mutations_;
     dataIndex          = ensureValueSlot(*this, type, dataIndex);
-    const auto payload = bytesForOperPayload(op, uri);
+    const auto payload = bytesForOperPayload(op, uri, signature);
     return addNode(
         DraftNodeInit{
             .dataIndex = dataIndex,
@@ -482,11 +489,11 @@ gc_node_ref_t GraphDraft::addOperNode(
 }
 
 gc_node_ref_t GraphDraft::addOperNode(
-    camel::core::type::Type *type, operator_t op, camel::core::OperId oper,
-    gc_slot_idx_t dataIndex) {
+    camel::core::type::Type *type, operator_t op, camel::core::OperId oper, gc_slot_idx_t dataIndex,
+    camel::core::type::TypeId signature) {
     ++mutations_;
     dataIndex          = ensureValueSlot(*this, type, dataIndex);
-    const auto payload = bytesForOperPayload(op, oper);
+    const auto payload = bytesForOperPayload(op, oper, signature);
     return addNode(
         DraftNodeInit{
             .dataIndex = dataIndex,
@@ -620,6 +627,12 @@ void GraphDraft::replaceInput(
 void GraphDraft::setNodeDataType(gc_node_ref_t id, camel::core::type::Type *type) {
     requireOneWriting("setNodeDataType");
     noteOriginalNode(id);
+    // The record is the types a call's arguments have, so a node whose type is rewritten in place
+    // leaves the same mark on its readers' records as a rewritten input edge does: both change what
+    // the argument is, and the freeze refreshes the records of the nodes this list names and of
+    // their operator readers (`lowLevelEdits`). Only the undo bookkeeping was written here before,
+    // so a value that changed its type -- and read by an operator -- kept a record of its old type.
+    noteLowLevelEdit(id);
     ++mutations_;
     DraftNode *draftNode = node(id);
     ASSERT(draftNode != nullptr, "Cannot set data type on a missing draft node.");
@@ -915,3 +928,59 @@ gc_node_ref_t addParameterPort(GraphDraft &draft, camel::core::type::Type *type,
 }
 
 } // namespace camel::runtime
+
+void camel::runtime::GraphDraft::refreshOperRecord(gc_node_ref_t id) {
+    const DraftNodeHeader *head = header(id);
+    if (head == nullptr || head->kind != GCNodeKind::Oper) {
+        return;
+    }
+    // A draft that carries values with several writings is not the graph a commit reads: the
+    // extraction takes it out of that state first, and the record is written at the freeze of the
+    // graph this refresh is part of. Asking for the payload now would be the write the state
+    // refuses (`requireOneWriting`), which would turn "this pass left a saturation behind" into an
+    // internal error at the pass boundary -- the encode of a saturated graph has no record to
+    // write, because the call each record names is not the call the commit will judge.
+    if (carriesSeveralWritings()) {
+        return;
+    }
+    auto payload = mutablePayloadOf(id);
+    if (payload.size() < sizeof(camel::runtime::GCOperBody)) {
+        return;
+    }
+    camel::core::type::FunctionTypeFactory record;
+    bool aTypeWasMissing = false;
+    for (const gc_node_ref_t input : normInputsOf(id)) {
+        const DraftNodeHeader *inputHead = header(input);
+        camel::core::type::Type *type    = inputHead != nullptr ? inputHead->dataType : nullptr;
+        aTypeWasMissing                  = aTypeWasMissing || type == nullptr;
+        record.addNormArg("", type, false);
+    }
+    for (const gc_node_ref_t input : withInputsOf(id)) {
+        const DraftNodeHeader *inputHead = header(input);
+        camel::core::type::Type *type    = inputHead != nullptr ? inputHead->dataType : nullptr;
+        aTypeWasMissing                  = aTypeWasMissing || type == nullptr;
+        record.addWithArg("", type, false);
+    }
+    record.setExitType(head->dataType);
+    if (aTypeWasMissing) {
+        // A parameter of no type is not a type the table can hold: FunctionType's constructor
+        // dereferences every parameter type, so interning this record would end the process there
+        // instead of letting the boundary port check refuse the graph. The record is left as it
+        // was -- the signature the node carries no longer matches the types it now reads, which is
+        // the mismatch the commit's Oper check judges -- and the refusal stays the driver's
+        // (`RuntimeDiag::PassBoundaryPorts`, asked after the commit). This layer does not speak in
+        // the driver's name, and it does not pretend the record was written.
+        return;
+    }
+    ASSERT(!aTypeWasMissing, "An operator record is never interned from a parameter of no type.");
+    const camel::core::type::FunctionType *signature = record.build();
+    auto *body      = reinterpret_cast<camel::runtime::GCOperBody *>(payload.data());
+    body->signature = signature != nullptr ? signature->typeId() : camel::core::type::kNoTypeId;
+}
+
+void camel::runtime::GraphDraft::refreshOperRecords() {
+    const size_t count = nodeSlotCount();
+    for (size_t i = 0; i < count; ++i) {
+        refreshOperRecord(static_cast<gc_node_ref_t>(i));
+    }
+}

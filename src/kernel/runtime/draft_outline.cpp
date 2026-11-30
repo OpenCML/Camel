@@ -272,7 +272,8 @@ DraftOutlineResult outlineDraftNodes(
         const DraftNodeHeader *const header = draft.header(id);
         const GCOperBody &body              = operBodyOf(draft, id);
         // The frame slot is the new draft's: a data index is a position in the graph it was made in.
-        const gc_node_ref_t copy = made.addOperNode(header->dataType, body.op, body.uri());
+        const gc_node_ref_t copy =
+            made.addOperNode(header->dataType, body.op, body.uri(), 0, body.signature);
         made.setNodeRegion(copy, 0);
         made.setNodeOrigin(copy, header->origin);
         made.setNodePermissions(copy, header->permissions);

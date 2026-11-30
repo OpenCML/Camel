@@ -62,6 +62,20 @@ std::string_view GCOperBody::uri() const {
     return camel::core::OperatorTable::instance().uri(oper);
 }
 
+const camel::core::type::FunctionType *GCOperBody::chosenSignature() const {
+    const camel::core::type::TypeTable &table = camel::core::type::TypeTable::instance();
+    if (!table.holds(signature)) {
+        // A graph loaded from a checkpoint whose type table was rebuilt, or a node no compilation
+        // built: nothing is claimed about the call, and a reader that has no record says nothing.
+        return nullptr;
+    }
+    camel::core::type::Type *type = table.get(signature);
+    if (type == nullptr || type->code() != camel::core::type::TypeCode::Function) {
+        return nullptr;
+    }
+    return static_cast<const camel::core::type::FunctionType *>(type);
+}
+
 /// Which of the four operations a node of a draft performs, whichever way it is spelled
 /// (`camel/runtime/oper_shape.h`): the kind half (`shapeOfKind`) answers for a node kind, and only
 /// `Construction` and `Access` have one -- a conversion and a copy are calls of `:op/cast` and

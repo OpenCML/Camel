@@ -31,7 +31,10 @@ export func fold_zero_adds::<F>(f: F) => F! when is_function::<F>() {
 // 加了效应时，块头写出新的函数类型
 export func log_result(f: (x: float) => float) => ((x: float) => float uses var console)! {
     return edit d = f {             // 结果类型取自函数的返回类型
-        let out = exit(d)
+        let out = match exit(d) {   // 出口读出来是 Node?，交给算子前先解包
+            case null => nodes(d)[0]
+            case n => n
+        }
         let w = inline(out, func (y: float) sync { println(`result = ${y}`); y }, out)
         replace(out, w)
     }
@@ -199,13 +202,13 @@ export func strip_debug_prints::<F>(f: F) => F! when is_function::<F>() {
     - `graph_of`：公开面 `src/stdlib/graph.cml#graph_of`｜谁在调 编译器降级发它取块根（`src/compile/src/gct/builder_expr.cpp#visitBlockHeaded`）；例子与文档面也写着它（如 `examples/case-study/README.md`）｜能删 不能：降级依赖，且要先把块根句柄改成不发它。
     - `graphs_of`：公开面 `src/stdlib/graph.cml#graphs_of`｜谁在调 `src/stdlib/opt.cml#cse` 与 `src/stdlib/opt.cml#fold`（入口判断）、`examples/case-study/edits.cml#all_nodes`、`examples/case-study/edits.cml#break_rate`｜能删 要迁移那两个遍与例子，不是删一行。
     - `open`：公开面 `src/stdlib/graph.cml#open`｜谁在调 编译器降级（`src/compile/src/gct/builder_expr.cpp#visitBlockHeaded`，块闭包体的第一句）、`src/stdlib/opt.cml#merge_hits`、`src/stdlib/opt.cml#dead_values`、`src/stdlib/opt.cml#fold_rounds`、`examples/case-study/edits.cml#erased`、`examples/case-study/edits.cml#swapped`｜能删 不能：降级与库都依赖，这一项欠收口、不欠迁移。
-    - `commit`：公开面 `src/stdlib/graph.cml#commit`｜谁在调 编译器降级**不**发它（块写的是内部的 `src/stdlib/graph.cml#commit_of`，发出处 `src/compile/src/gct/builder_expr.cpp#visitBlockHeaded`）；Camel 面 `src/stdlib/opt.cml#merge_hits`、`src/stdlib/opt.cml#erased`、`src/stdlib/opt.cml#committed`、`examples/case-study/edits.cml#erased`、`examples/case-study/edits.cml#swapped`｜能删 先把那几处与例子换成块写法或 `commit_of`，再收口；只删名字会断库。
+    - `commit`：公开面 `src/stdlib/graph.cml#commit`｜谁在调 编译器降级**不**发它（块写的是内部的 `src/stdlib/graph.cml#commit`，发出处 `src/compile/src/gct/builder_expr.cpp#visitBlockHeaded`）；Camel 面 `src/stdlib/opt.cml#merge_hits`、`src/stdlib/opt.cml#erased`、`src/stdlib/opt.cml#committed`、`examples/case-study/edits.cml#erased`、`examples/case-study/edits.cml#swapped`｜能删 先把那几处与例子换成块写法或 `commit_of`，再收口；只删名字会断库。
     - `abort`：公开面 `src/stdlib/graph.cml#abort`｜谁在调 `src/stdlib/opt.cml#abandoned`（`fold` 一轮没折成时）、`test/cases/modules/graph_facts/draft_facts.cml#main`、`test/cases/modules/graph_pass/neutral.cml#abandon`；编译器不发｜能删 欠收口，且收口前先定"显式放弃"这个写法还要不要。
     - `inline` / `outline` / `order` / `exit`：公开面 `src/stdlib/graph.cml#inline` / `#outline` / `#order` / `#exit`｜谁在调 `test/cases/modules/graph_function/inline.cml#atPureThenOrder`、`test/cases/modules/graph_function/commit_effect.cml#main`、`test/cases/modules/graph_function/outline.cml#outlined`、`test/cases/modules/graph_pass/orderprobe.cml#order_add`｜能删 已落地（新增完成）。
     - `add_constant`：公开面 `src/stdlib/graph.cml#add_constant`｜谁在调 `test/cases/modules/graph_pass/fold_constants.cml#foldAdd`、`test/cases/modules/graph_pass/typed_constants.cml#make`、`test/cases/modules/graph_draft_id.py#main`｜能删 未落地；换 `inline(at, () => v)` 之前先改那三个用例。
     - 「查询与编辑算子的签名不变」：公开面 `src/stdlib/graph.cml#open` / `#commit` / `#abort` 的形参都已是草稿句柄｜谁在调 不适用｜能删 这句断言**不成立**，应改为"签名随之改变"。
     - 「句柄类型带上块标签」：随 `task-389` 定案，本轮不标（没出处不写）。
-    - **在途**：`commit` 与 `commit_of` 的形参正在变 —— `lane/editview-commit`（`ce14a0e31a`）的 8 笔把 `commit` 的形参改成 `Draft<F>`，并把 `src/stdlib/graph.cml#commit_of` 同步过去；**尚未合入**。合入之后 `commit` 那行要再标一次（"形参已是 `Draft<F>`，上面按 `Graph` 写的调用点清单随之改变"），`commit_of` 同理。
+    - **在途**：`commit` 与 `commit_of` 的形参正在变 —— `lane/editview-commit`（`ce14a0e31a`）的 8 笔把 `commit` 的形参改成 `Draft<F>`，并把 `src/stdlib/graph.cml#commit` 同步过去；**尚未合入**。合入之后 `commit` 那行要再标一次（"形参已是 `Draft<F>`，上面按 `Graph` 写的调用点清单随之改变"），`commit_of` 同理。
 - 用 Camel 写的遍（`lib/opt/opt.cml` 的 `fold`/`cse`/`dce`、`examples/case-study/edits.cml`、`test/cases/modules/graph_pass/*`）：`open … commit` 改写成 `edit d = f { … }`；只读分析改写成 `view`。遍的形状不变，仍是 `(f: F) => F!`。
 - `probe_handle`、`check_pass_boundary` 改成 `view` 块里的查询。
 - 测试：每条现有的 `Txn` 用例改写；另加反例，各报一条具名诊断：句柄作为块的值交出、存进块外的 `Ref`、被离开的闭包带走、图算子写在块外、`view` 的节点交给 `replace`。

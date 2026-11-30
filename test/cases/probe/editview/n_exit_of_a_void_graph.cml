@@ -1,0 +1,10 @@
+// 负例：交出 `void` 的图上没有出口节点可读 —— `exit` 处产生故障（不是 null，也不是静默通过）。
+import { graph_of, exit } from graph
+
+func nothing() => void {}
+
+func main() sync {
+    let g = graph_of(nothing)
+    let n = exit(g)
+    println(`unreachable`)
+}

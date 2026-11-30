@@ -457,6 +457,14 @@ class EncodeSession {
                         sourceId));
             }
         }
+        // The record of each operator's call, from the inputs this graph has now. A pass
+        // output is the compiler's own product -- the rewrites a pass makes go through the same
+        // editing API a program's edit does -- so the compiler blesses the record here, at the
+        // freeze, and the record a program's edit is judged against is the one the compiler
+        // last wrote. Without this, a rewrite that legitimately re-pointed an operator's input
+        // (`var` read to value, an extent refined) would be refused by the commit's own check.
+        graph->transaction().edit().refreshOperRecords();
+
         prepared.payloadShape = describeDraftNativePayload(graph->view(), liveNodesOf(prepared));
         CAMEL_LOG_INFO_S(
             "GIREncode",

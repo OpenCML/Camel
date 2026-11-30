@@ -27,6 +27,7 @@
 #include "camel/core/type/composite/func.h"
 #include "camel/core/type/composite/struct.h"
 #include "camel/core/type/composite/tuple.h"
+#include "camel/core/type/typevar.h"
 #include "camel/runtime/cycle.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/graph_exit_type.h"
@@ -879,9 +880,110 @@ class EdgeChecker {
         case GCNodeKind::Func:
             checkCall(ref, node, norm, with);
             break;
+        case GCNodeKind::Oper:
+            checkOperator(ref, node, norm, with);
+            break;
         default:
             break;
         }
+    }
+
+    /**
+     * Whether an operator still takes the arguments its inputs give it, and whether what it yields
+     * is the type the node carries. `checkCall` asks the same question of a `FUNC` node through the
+     * callee's ports; an `OPER` node had no case in this switch at all, so `default: break` took it
+     * and its inputs were compared with nothing -- an edit that re-pointed one of them left the
+     * node carrying the type of the *old* argument list, and the commit answered `ok`.
+     *
+     * The question is asked of the record the compiler wrote when it built the call: the overload
+     * it chose, with the type variables its arguments bound (`GCOperBody::chosenSignature`). The
+     * kernel does not choose an overload here and holds no second copy of a signature: the
+     * declarations, their `when` conditions, the constant-driven rules and the shape rules are the
+     * compiler's to order, and ordering them again from the outside was measured to refuse hundreds
+     * of graphs the compiler accepts. A node without a record (an operator node a rewrite wrote
+     * without a declaration) claims nothing and is not refused.
+     */
+    void checkOperator(
+        gc_node_ref_t ref, const GCNode &node, std::span<const gc_node_ref_t> norm,
+        std::span<const gc_node_ref_t> with) {
+        const auto *body = graph_.nodeBodyAs<GCOperBody>(ref);
+        if (body == nullptr) {
+            return;
+        }
+        const camel::core::type::FunctionType *call = body->chosenSignature();
+        if (call == nullptr) {
+            return;
+        }
+        type_vec_t normTypes;
+        type_vec_t withTypes;
+        const auto typesOf = [&](std::span<const gc_node_ref_t> inputs, type_vec_t &out) {
+            for (gc_node_ref_t input : inputs) {
+                Type *type = typeOf(input);
+                if (type == nullptr) {
+                    return false;
+                }
+                out.push_back(type);
+            }
+            return true;
+        };
+        if (!typesOf(norm, normTypes) || !typesOf(with, withTypes)) {
+            return;
+        }
+        std::string spelled;
+        for (size_t i = 0; i < normTypes.size(); ++i) {
+            spelled += i == 0 ? "" : ", ";
+            spelled += show(normTypes[i]);
+        }
+        const auto refuseArguments = [&]() {
+            report(
+                ref,
+                std::format(
+                    "is given ordinary arguments of type ({}) and '{}' takes no such arguments",
+                    spelled,
+                    body->uri()));
+        };
+        // The record is the signature the call took; the inputs are the ones the graph has now.
+        // A count that no longer matches, or a parameter the argument does not fit, means the edge
+        // the edit wrote is not a call of that overload.
+        const bool rest    = call->hasRest();
+        const size_t named = rest ? call->normTypesCount() - 1 : call->normTypesCount();
+        // Only the ordinary inputs are the edges an edit re-points; a `with` argument is a type the
+        // call states, and whether it is the one the declaration's parameter takes is the
+        // compiler's question (it binds the two while it types the call). A call whose `with`
+        // argument count differs is not read here at all.
+        if (withTypes.size() != call->withTypesCount()) {
+            return;
+        }
+        if ((!rest && normTypes.size() != named) || (rest && normTypes.size() + 1 < named)) {
+            refuseArguments();
+            return;
+        }
+        // The record names the types the call took, each of them the type the input had when the
+        // compiler built it; an input an edit re-pointed is the one this comparison finds. The
+        // reading is `checkCall`'s: `compatible` (`typesCompatible`), not a one-way assignability,
+        // so a `var` argument, a `Ref` and the value it carries are one question here as there.
+        for (size_t i = 0; i < named && i < normTypes.size(); ++i) {
+            Type *recorded = call->normTypeAt(i);
+            if (recorded != nullptr && normTypes[i] != nullptr &&
+                !compatible(recorded, normTypes[i])) {
+                refuseArguments();
+                return;
+            }
+        }
+        Type *yielded  = call->exitType();
+        Type *declared = node.dataType();
+        if (declared == nullptr || yielded == nullptr || compatible(yielded, declared)) {
+            return;
+        }
+        report(
+            ref,
+            std::format(
+                "is given ordinary arguments of type ({}) and '{}' yields a {}, while the node is "
+                "a {}",
+                spelled,
+                body->uri(),
+                show(yielded),
+                show(declared)));
     }
 
     void checkAccess(gc_node_ref_t ref, const GCNode &node, std::span<const gc_node_ref_t> norm) {

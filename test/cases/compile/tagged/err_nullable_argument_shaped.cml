@@ -5,7 +5,7 @@ func shaped(n: Node) => Node spelling { return n }
 
 func main() spelling sync {
     let d = open(subject)
-    let out = exit(d)
+    let out: Node? = exit(d)
     let a = shaped(out)
     println(`a ${a == a}`)
 }

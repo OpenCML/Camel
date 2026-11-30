@@ -668,3 +668,15 @@ expect_output_contains = ["RuntimeDiag::PassInternalError", "test::break_join", 
 expect_output_not_contains = ["terminate called"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000
+
+[[tests]]
+name = "pass_guard.boundary_ports_names_the_place"
+desc = "The refusal of a port that points at a node of no type names where the broken argument is: the same sentence it has always carried, then the graph, the node and the port. Run straight on the binary (`camel <case> test::break_ports`, no script in between) here, because the defect this pins was a termination before the refusal could be reported: the record refresh interned a call signature whose parameter had no type, and the process ended with nothing on either stream."
+kind = "negative"
+case = "../../../cases/compile/pass_guard/plain.cml"
+args = ["${case}", "test::break_ports"]
+expect_exit = 1
+expect_output_contains = ["no longer matches its declaration: an ordinary port points at a node that is gone or has no type.", "graph 60 node 2, port 0", "operator node 2 port 0 now reads untyped node 5"]
+expect_output_not_contains = ["Segmentation fault", "terminate called"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
