@@ -2113,7 +2113,7 @@ e6bd10bf1a3516cb ok test/cases/compile/transforms/sigmoid_gradient_through_the_e
 23f47d78be276da7 ok test/cases/compile/transforms/softmax_axis_jvp.cml
 b76fca4cd607be26 ok test/cases/compile/transforms/softmax_gradient_open_shape.cml
 e8290275be4c5390 ok test/cases/compile/transforms/softmax_gradient_through_the_engine.cml
-38f7fff37a901b28 ok test/cases/compile/transforms/softmax_without_its_axis.cml
+6cd1aaa324986dbb ok test/cases/compile/transforms/softmax_without_its_axis.cml
 bd17239ce93f6030 ok test/cases/compile/transforms/split_identity_pipeline.cml
 31292cc9474cb8ae ok test/cases/compile/transforms/split_node_reads_tangent_then_computed_value.cml
 b9d00ed8b7896b4f ok test/cases/compile/transforms/split_of_a_call_through_a_value.cml
@@ -3412,7 +3412,7 @@ b5d835953bba5ece ok test/cases/modules/nn/conv2d_f64.cml
 a7809a4b68156431 ok test/cases/modules/nn/conv2d_grad_sanity.cml
 b5f83aa51bca30fe ok test/cases/modules/nn/conv2d_shape_error.cml
 d6a68d853d66e23d ok test/cases/modules/nn/conv2d_shaped_derived_extent.cml
-ef954f82337672a1 ok test/cases/modules/nn/conv2d_stride2_transpose.cml
+73fc81baec07aa16 ok test/cases/modules/nn/conv2d_stride2_transpose.cml
 772040ab81e68db4 ok test/cases/modules/nn/conv2d_window_static.cml
 eac74868d7892a78 ok test/cases/modules/nn/embedding_grad_sanity.cml
 e711438e0848e935 ok test/cases/modules/nn/embedding_index_error.cml
