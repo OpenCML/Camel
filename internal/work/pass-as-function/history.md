@@ -204,3 +204,9 @@ diff --stat origin/integration...HEAD: 7 files, +171
 **读数**：本件计划 `2/2`；`probe/editview` `25/26`（唯一红 `editview.sec2_log` 基线红）；`feat/opt` `530/530`；`--changed`（9 计划）`2548/2549`，唯一红 `transpose_loop_escape.two_values_of_two_kinds.nvm`（基线红），**新增红 0**。中间那一次 `frontend.ast_record_changed` 用"只把两条新用例录进 AST 表"消掉（`+ a27b4ab99ff185be`、`+ 18e9628aa445f181`，2 加 0 删）。
 **实现（三处，同一条规则、非块特例）**：`attemptFunctionValue` 记下被包的闭包（`faultIsolationBodies_`）⇒ `footprintOf` **从闭包体量**该图；`reachOfCall` 与 `readFunctionOperandReach` 的非 `with` 分支在"**clause 缺失 + body 在手上 + 零参**"时量体并 `mergeKnownClosureReach`（只并 `ambient`/`anyOf`/`allocates`/`external`/`spelling`，**不落位** `params`/`captures`）。
 **三条定性**都在提交正文与注释里（"零参是范围收窄、不是规则只对零参成立"原句照写；"签名必须由量体得来"+ 写反的读数教训；`attempt` 未被改动）。
+
+## 2026-12-01T03:10+08:00 抽查 `ab089c1fff`（块足迹）：通用规则认可，`faultIsolationBodies_` 记架构缺陷
+**认可的规则**：**"调用一个已知闭包所达，就是闭包体所达"** —— 足迹在调用处看到被调者是已知函数值时，跟过去看它的体，这条是通用的（不认"这是 `attempt(f)`"）。
+**记进架构缺陷的**：`faultIsolationBodies_` 是**只为 `attempt(f)` 一种构造开的旁表**（根因写在代码注释里）——**足迹遍历不能顺着捕获口回到它握着的已知函数值**。正确形状与原则同一条（"握着什么，类型就提到什么"）：**捕获口上是已知函数值时，遍历照常跟过去**；做好后**删掉 `faultIsolationBodies_`**（一张只为一种构造存在的旁表就是第二份内容）。
+**同条下挂的另一半**：**带形参的闭包按调用处实参读足迹**（调用处的实参才是"这一刻握着什么"，不是声明里的形参）。
+**时序**：**截稿前不动代码**；截稿后排进收敛（与 `D-1201-034` 的"块尾提交该在有类型的那一层降级"同一批）。
