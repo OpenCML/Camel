@@ -16,6 +16,7 @@
 #include "rule_expand.h"
 #include "rule_types.h"
 #include "split_internal.h"
+#include "reduce_loop.h"
 #include "tail_loop.h"
 
 #include "camel/compile/gir/rule_templates.h"
@@ -932,6 +933,18 @@ bool liftGraph(
         return liftGraph(state, loop, name, source, member, os, refusal, movingWith);
     } else if (!loopForm.why.empty() && function.regionCount() > 1) {
         os << "REINTERP jvp function=" << name << " tail=no why=" << loopForm.why << '\n';
+    }
+    // A left fold is lifted as the loop it is (`reduce_loop.h`): the loop form computes the same
+    // value, and an array of elements that carry a tangent is what the loop lift walks. A fold whose
+    // function is not written where the fold is keeps the refusal of an operator with no rule.
+    if (ReduceLoop foldForm = reduceLoopOf(state.context, state.program, function);
+        foldForm.graph != nullptr) {
+        os << "REINTERP jvp function=" << name << " fold=loop\n";
+        const camel::runtime::GCGraph &loop = *foldForm.graph;
+        state.loopForms.push_back(std::move(foldForm.program));
+        return liftGraph(state, loop, name, source, member, os, refusal, movingWith);
+    } else if (!foldForm.why.empty()) {
+        os << "REINTERP jvp function=" << name << " fold=no why=" << foldForm.why << '\n';
     }
     // A function that calls itself more than once in one call is a tree recursion (design
     // principles, "tree recursion"): its tangent is a tree of the same size as its calls, and a

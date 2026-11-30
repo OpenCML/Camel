@@ -3245,8 +3245,9 @@ f563c4db2d3f69c8 ok test/cases/modules/autodiff/library_mixed_parameter.cml
 3a1896e7783f45ce ok test/cases/modules/autodiff/library_nested_model.cml
 2d1bea9cb5cc8d79 ok test/cases/modules/autodiff/library_pool_both_legs.cml
 e0ce8823587834ae ok test/cases/modules/autodiff/library_record_array.cml
+6bd3b8e7ed31c769 ok test/cases/modules/autodiff/library_reduce_loop.cml
 110fcaef7f604a8a ok test/cases/modules/autodiff/library_refuses_nested_grad.cml
-8d0576cb7f4fdefa ok test/cases/modules/autodiff/library_refuses_reduce.cml
+0df70651477b5ec3 ok test/cases/modules/autodiff/library_refuses_reduce.cml
 6fd5d8862b133054 ok test/cases/modules/autodiff/library_refuses_tree_recursion.cml
 560ca7191fb6fb2b ok test/cases/modules/autodiff/library_refuses_variable_read.cml
 557d366e931362d1 ok test/cases/modules/autodiff/library_refuses_write_in_loop.cml

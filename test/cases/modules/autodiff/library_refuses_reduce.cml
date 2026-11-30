@@ -1,20 +1,24 @@
 /**
- * An operator that calls a function it is handed and has no forward rule is refused by name, and is
- * not answered with a zero.
+ * A fold whose function is not written where the fold is keeps the refusal of an operator with no
+ * forward rule, and is not answered with a zero.
  *
- * `reduce` over an array of weights (`:mark/reduce_arr`) takes the function it folds with, and the
- * operator's effect is not a state the table can read, so the lift used to copy it as an effect and
- * hand the weights a zero tangent: the gradient of `sum`-by-fold was `[0.0, 0.0, 0.0]`, a number nobody
- * computed. An operator that reads a value with a direction and answers a value that has a space is
- * differentiated by its rule or refused by name -- the engine's reading of the same program.
+ * `reduce` over an array of weights (`:mark/reduce_arr`) takes the function it folds with. When that
+ * function is written at the fold, the fold is lifted as the loop it is (`library_reduce_loop.cml`).
+ * Here the function arrives as a parameter, so there is no body to lift the rounds from, and the
+ * operator is refused by name -- as it was refused before the lift read folds, after the lift had
+ * answered it with a gradient of `[0.0, 0.0, 0.0]`, a derivative nobody computed.
  */
 import { grad } from vjp
 
-with <w: float[]>
+with <w: float[], f: (acc: float, x: float) => float>
 func total() => float {
-    return w->reduce<func (acc: float, x: float) => float { acc + x }, 0.0>
+    return w->reduce<f, 0.0>
+}
+
+func add(acc: float, x: float) => float {
+    return acc + x
 }
 
 func main() sync {
-    println(grad(total)<[1.5, 2.0, -0.5]>())
+    println(grad(total)<[1.5, 2.0, -0.5], add>())
 }
