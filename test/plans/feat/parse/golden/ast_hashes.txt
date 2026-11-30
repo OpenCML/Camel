@@ -320,9 +320,6 @@ b985e07da750d1c0 ok probes/probe_s188.cml
 4ecd048f4fe5a046 ok probes/probe_s192.cml
 a9297b7bf9115e2b no probes/probe_s193.cml
 9185b92852f81052 ok probes/probe_s194.cml
-09ce8db15a5dcd65 ok .probe/dist.cml
-409bbe3fd4775f75 ok .probe/dup.cml
-e44d3ddb6008cc2a ok .probe/sub.cml
 04b91b945684d52a ok benchmarks/e10_first.cml
 287b4ec75b2fb3ff ok benchmarks/e10_second.cml
 5b2d47e97901cdd2 ok benchmarks/e10_wrap.cml
@@ -2968,7 +2965,7 @@ f88afe47bd92f93b ok test/cases/linear/byref/var_capture_reference.cml
 8c7ef62aacba770a ok test/cases/linear/byref/var_function_as_value_function.cml
 f564122f7834552e ok test/cases/linear/byref/var_function_to_operator.cml
 3689f340c5a05298 ok test/cases/linear/byref/var_param_jit.cml
-4e41fdf3410fa0e9 ok test/cases/linear/byref/var_param_reference.cml
+3a2903467612522c ok test/cases/linear/byref/var_param_reference.cml
 fb0c044dd868aec2 ok test/cases/linear/byref/var_param_slot_array.cml
 b3e3f60b746122c4 ok test/cases/linear/byref/var_read_before_callee_write.cml
 2082cc9a6be46a30 ok test/cases/linear/byref/var_rule_subpasses.cml

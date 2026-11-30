@@ -116,7 +116,11 @@ func main() sync {
     println(t)
     
     var e = 0
-    let r3 = both(e, e)
+    var other = 0
+    // Two ar arguments are written with two names: after design principles 3.5 (198) a call whose
+    // two ar arguments start with the same name is a compile error, so the values this page used to
+    // read from oth(e, e) are read from two names now, and the expectations below follow.
+    let r3 = both(e, other)
     println(e)
     
     // A `var` position takes the variable itself, so no value conversion can happen there: the

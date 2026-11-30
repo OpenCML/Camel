@@ -1424,7 +1424,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '1 | 8 | 10 | 5000 | 3 | 11 11 | 11 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
+assert(out === '1 | 8 | 10 | 5000 | 3 | 1 10 | 1 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
 }
 """
 timeout_ms = 20000
@@ -1440,7 +1440,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '1 | 8 | 10 | 5000 | 3 | 11 11 | 11 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
+assert(out === '1 | 8 | 10 | 5000 | 3 | 1 10 | 1 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
 }
 """
 timeout_ms = 20000
@@ -1457,7 +1457,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '1 | 8 | 10 | 5000 | 3 | 11 11 | 11 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
+assert(out === '1 | 8 | 10 | 5000 | 3 | 1 10 | 1 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
 }
 """
 timeout_ms = 20000
@@ -1474,7 +1474,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '1 | 8 | 10 | 5000 | 3 | 11 11 | 11 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
+assert(out === '1 | 8 | 10 | 5000 | 3 | 1 10 | 1 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
 }
 """
 timeout_ms = 20000
@@ -1491,7 +1491,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '1 | 8 | 10 | 5000 | 3 | 11 11 | 11 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
+assert(out === '1 | 8 | 10 | 5000 | 3 | 1 10 | 1 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
 }
 """
 timeout_ms = 20000
@@ -1508,7 +1508,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '1 | 8 | 10 | 5000 | 3 | 11 11 | 11 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
+assert(out === '1 | 8 | 10 | 5000 | 3 | 1 10 | 1 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
 }
 """
 timeout_ms = 20000
@@ -1525,7 +1525,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '1 | 8 | 10 | 5000 | 3 | 11 11 | 11 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
+assert(out === '1 | 8 | 10 | 5000 | 3 | 1 10 | 1 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
 }
 """
 timeout_ms = 20000
@@ -1542,7 +1542,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '1 | 8 | 10 | 5000 | 3 | 11 11 | 11 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
+assert(out === '1 | 8 | 10 | 5000 | 3 | 1 10 | 1 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
 }
 """
 timeout_ms = 20000
@@ -1559,7 +1559,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '1 | 8 | 10 | 5000 | 3 | 11 11 | 11 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
+assert(out === '1 | 8 | 10 | 5000 | 3 | 1 10 | 1 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
 }
 """
 timeout_ms = 20000
@@ -1576,7 +1576,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '1 | 8 | 10 | 5000 | 3 | 11 11 | 11 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
+assert(out === '1 | 8 | 10 | 5000 | 3 | 1 10 | 1 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
 }
 """
 timeout_ms = 20000
@@ -1593,7 +1593,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '1 | 8 | 10 | 5000 | 3 | 11 11 | 11 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
+assert(out === '1 | 8 | 10 | 5000 | 3 | 1 10 | 1 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
 }
 """
 timeout_ms = 20000
@@ -1610,7 +1610,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '1 | 8 | 10 | 5000 | 3 | 11 11 | 11 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
+assert(out === '1 | 8 | 10 | 5000 | 3 | 1 10 | 1 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
 }
 """
 timeout_ms = 20000
@@ -1627,7 +1627,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '1 | 8 | 10 | 5000 | 3 | 11 11 | 11 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
+assert(out === '1 | 8 | 10 | 5000 | 3 | 1 10 | 1 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
 }
 """
 timeout_ms = 20000
@@ -1644,7 +1644,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '1 | 8 | 10 | 5000 | 3 | 11 11 | 11 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
+assert(out === '1 | 8 | 10 | 5000 | 3 | 1 10 | 1 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
 }
 """
 timeout_ms = 20000
@@ -1661,7 +1661,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '1 | 8 | 10 | 5000 | 3 | 11 11 | 11 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
+assert(out === '1 | 8 | 10 | 5000 | 3 | 1 10 | 1 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
 }
 """
 timeout_ms = 20000
@@ -1678,7 +1678,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '1 | 8 | 10 | 5000 | 3 | 11 11 | 11 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
+assert(out === '1 | 8 | 10 | 5000 | 3 | 1 10 | 1 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
 }
 """
 timeout_ms = 20000
@@ -1695,7 +1695,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '1 | 8 | 10 | 5000 | 3 | 11 11 | 11 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
+assert(out === '1 | 8 | 10 | 5000 | 3 | 1 10 | 1 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
 }
 """
 timeout_ms = 20000
@@ -1712,7 +1712,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '1 | 8 | 10 | 5000 | 3 | 11 11 | 11 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
+assert(out === '1 | 8 | 10 | 5000 | 3 | 1 10 | 1 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
 }
 """
 timeout_ms = 20000
@@ -1729,7 +1729,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '1 | 8 | 10 | 5000 | 3 | 11 11 | 11 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
+assert(out === '1 | 8 | 10 | 5000 | 3 | 1 10 | 1 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
 }
 """
 timeout_ms = 20000
@@ -1746,7 +1746,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '1 | 8 | 10 | 5000 | 3 | 11 11 | 11 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
+assert(out === '1 | 8 | 10 | 5000 | 3 | 1 10 | 1 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
 }
 """
 timeout_ms = 20000
@@ -1763,7 +1763,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '1 | 8 | 10 | 5000 | 3 | 11 11 | 11 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
+assert(out === '1 | 8 | 10 | 5000 | 3 | 1 10 | 1 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
 }
 """
 timeout_ms = 20000
@@ -1780,7 +1780,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '1 | 8 | 10 | 5000 | 3 | 11 11 | 11 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
+assert(out === '1 | 8 | 10 | 5000 | 3 | 1 10 | 1 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
 }
 """
 timeout_ms = 20000
@@ -1797,7 +1797,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '1 | 8 | 10 | 5000 | 3 | 11 11 | 11 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
+assert(out === '1 | 8 | 10 | 5000 | 3 | 1 10 | 1 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
 }
 """
 timeout_ms = 20000
@@ -1814,7 +1814,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '1 | 8 | 10 | 5000 | 3 | 11 11 | 11 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
+assert(out === '1 | 8 | 10 | 5000 | 3 | 1 10 | 1 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
 }
 """
 timeout_ms = 20000
@@ -1831,7 +1831,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '1 | 8 | 10 | 5000 | 3 | 11 11 | 11 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
+assert(out === '1 | 8 | 10 | 5000 | 3 | 1 10 | 1 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
 }
 """
 timeout_ms = 20000
@@ -1848,7 +1848,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '1 | 8 | 10 | 5000 | 3 | 11 11 | 11 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
+assert(out === '1 | 8 | 10 | 5000 | 3 | 1 10 | 1 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
 }
 """
 timeout_ms = 20000
@@ -1865,7 +1865,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '1 | 8 | 10 | 5000 | 3 | 11 11 | 11 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
+assert(out === '1 | 8 | 10 | 5000 | 3 | 1 10 | 1 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
 }
 """
 timeout_ms = 20000
@@ -1882,7 +1882,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '1 | 8 | 10 | 5000 | 3 | 11 11 | 11 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
+assert(out === '1 | 8 | 10 | 5000 | 3 | 1 10 | 1 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
 }
 """
 timeout_ms = 20000
@@ -1899,7 +1899,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '1 | 8 | 10 | 5000 | 3 | 11 11 | 11 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
+assert(out === '1 | 8 | 10 | 5000 | 3 | 1 10 | 1 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
 }
 """
 timeout_ms = 20000
@@ -1916,7 +1916,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '1 | 8 | 10 | 5000 | 3 | 11 11 | 11 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
+assert(out === '1 | 8 | 10 | 5000 | 3 | 1 10 | 1 | 9 | [1, 2, 3, 4] 4 | 15 | 2 | 0 | 0 1', `unexpected output: ${out}`)
 }
 """
 timeout_ms = 20000
