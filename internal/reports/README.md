@@ -5,7 +5,7 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：428 页（`<日期>-<主题>.cn.md`）
+## 索引：429 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
@@ -15,6 +15,7 @@
 | 2026-12-01 | [`2026-12-01-lane-readiness.cn`](2026-12-01-lane-readiness.cn.md) — 未合 `lane/` 枝再装一次要花多少钱：26 条的三档 |
 | 2026-12-01 | [`2026-12-01-opt-quadratic-and-draft-visibility.cn`](2026-12-01-opt-quadratic-and-draft-visibility.cn.md) — Lang 优化器的规模缺陷：平方级的骨架，与"同一 draft 里读不到自己刚写的值" |
 | 2026-12-01 | [`2026-12-01-paper-numbers-audit.cn`](2026-12-01-paper-numbers-audit.cn.md) — 论文要引的数字：四列核对（只读审计） |
+| 2026-12-01 | [`2026-12-01-paper-numbers-recount.cn`](2026-12-01-paper-numbers-recount.cn.md) — 论文三行补成可重跑：§3-1 预算悬崖、§3-3 fannkuch `n=2/3/4`、§3-4 SSA 行数与 residue |
 | 2026-12-01 | [`2026-12-01-perf-protocol-gap.cn`](2026-12-01-perf-protocol-gap.cn.md) — `perf-run.mjs` 的量测协议缺口：四个参数该插在哪，以及不补为什么读数不能横向比 |
 | 2026-12-01 | [`2026-12-01-ssa-corpus-shapes.cn`](2026-12-01-ssa-corpus-shapes.cn.md) — 全语料 `--lowering ssa` 形状计数表 |
 | 2026-12-01 | [`2026-12-01-unmerged-lane-map.cn`](2026-12-01-unmerged-lane-map.cn.md) — `lane/` 下未合枝：能不能进批二 |

@@ -31,6 +31,7 @@
 #include "camel/runtime/exec_plan.h"
 #include "camel/utils/assert.h"
 
+#include <atomic>
 #include <cstdio>
 #include <cstdlib>
 #include <memory>
@@ -43,32 +44,38 @@ namespace camel::execute {
 /// variable: a run's behaviour is decided by the program, the command line and the build options
 /// (design principles 9.3), so a normal run prints nothing new and nothing outside the command line
 /// turns the print on. The back end that reads the parameter sets this before it runs.
-inline bool &execPlanCountsAsked() {
-    static bool asked = false;
+///
+/// Every one of them is an atomic, written with a relaxed addition: `std::prl` runs operator calls
+/// on several threads at once, and a plain counter there is one object written by all of them and
+/// read by the thread that prints the line. Relaxed is enough because nothing is decided by these
+/// numbers -- they say how often a path was taken, not which of two events came first -- and the
+/// print reads them once, after the last call returned.
+inline std::atomic<bool> &execPlanCountsAsked() {
+    static std::atomic<bool> asked{false};
     return asked;
 }
-inline unsigned long long &execPlanAskCount() {
-    static unsigned long long count = 0;
+inline std::atomic<unsigned long long> &execPlanAskCount() {
+    static std::atomic<unsigned long long> count{0};
     return count;
 }
-inline unsigned long long &planOwnerSwitchCount() {
-    static unsigned long long count = 0;
+inline std::atomic<unsigned long long> &planOwnerSwitchCount() {
+    static std::atomic<unsigned long long> count{0};
     return count;
 }
-inline unsigned long long &execPlanCacheHitCount() {
-    static unsigned long long count = 0;
+inline std::atomic<unsigned long long> &execPlanCacheHitCount() {
+    static std::atomic<unsigned long long> count{0};
     return count;
 }
 inline void printExecPlanCountsIfWanted() {
-    if (!execPlanCountsAsked()) {
+    if (!execPlanCountsAsked().load(std::memory_order_relaxed)) {
         return;
     }
     std::fprintf(
         stderr,
         "COUNTS execPlanOf=%llu cacheHits=%llu ownerSwitches=%llu\n",
-        execPlanAskCount(),
-        execPlanCacheHitCount(),
-        planOwnerSwitchCount());
+        execPlanAskCount().load(std::memory_order_relaxed),
+        execPlanCacheHitCount().load(std::memory_order_relaxed),
+        planOwnerSwitchCount().load(std::memory_order_relaxed));
 }
 
 /// Where one operator call stands in the plan it runs in: `node` is the operator node the plan laid
@@ -101,16 +108,23 @@ inline const camel::runtime::ExecPlan &planOf(camel::core::context::Frame &frame
     // the record was reused for another version, and the count below is what makes such a run say
     // so instead of leaving a number nobody reads. With the share on the version's record it stays
     // 0.
-    const bool heldOwner = layout->execPlanOwner != nullptr;
+    //
+    // The question is asked of the borrow, not of the share: `execPlanOwner` is a `shared_ptr` the
+    // filling thread assigns under `execPlanAtVersion`'s lock, so a reader outside that lock would
+    // be reading an object another thread writes -- and a run on several threads (std::prl) does
+    // exactly that. `execPlan` is published once with a release store after the share is taken and
+    // is only ever read, so it answers the same question with no lock: non-null means this record
+    // already had its share before this ask.
+    const bool heldOwner = layout->execPlan.load(std::memory_order_acquire) != nullptr;
     bool asked           = false;
     const auto &plan     = camel::runtime::execPlanAtVersion(*layout, &asked);
     if (asked) {
-        ++execPlanAskCount();
+        execPlanAskCount().fetch_add(1, std::memory_order_relaxed);
         if (heldOwner) {
-            ++planOwnerSwitchCount();
+            planOwnerSwitchCount().fetch_add(1, std::memory_order_relaxed);
         }
     } else {
-        ++execPlanCacheHitCount();
+        execPlanCacheHitCount().fetch_add(1, std::memory_order_relaxed);
     }
     return plan;
 }
@@ -142,9 +156,9 @@ inline OperatorCallSite siteOfNode(
     bool asked       = false;
     const auto &plan = camel::runtime::execPlanAtVersion(*layout, &asked);
     if (asked) {
-        ++execPlanAskCount();
+        execPlanAskCount().fetch_add(1, std::memory_order_relaxed);
     } else {
-        ++execPlanCacheHitCount();
+        execPlanCacheHitCount().fetch_add(1, std::memory_order_relaxed);
     }
     return OperatorCallSite{plan, frame, node};
 }
