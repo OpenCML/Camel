@@ -703,3 +703,16 @@ expect_exit = 0
 expect_stdout_contains = [" checks, 0 failed"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 120000
+
+[[tests]]
+name = "selfchecks.review_tools"
+tier = "fast"
+desc = "`test/tools/review-tools.test.mjs`: `scripts/check-generated.mjs` derives what it regenerates and compares from `scripts/generated-files.json` and stops on a record it cannot read, `${backend}` of the autodiff tools is the runner's expansion with the one default of `test/vars.toml`, the traces check reads `.txt` comments, the negative-test count names the plans it could not read and exits non-zero, and the back-end list is an answer, null for no limit, or an error."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/review-tools.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["review-tools: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 120000

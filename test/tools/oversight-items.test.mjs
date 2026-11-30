@@ -107,6 +107,27 @@ check('discussion over a day overruns', /讨论超一天/.test(byId.get('over').
 check('the lane named for the item is found without being listed', byId.get('work').branches.some((b) => b.name === 'lane/work' && b.found))
 check('rows are ordered by stage', all.rows.map((r) => r.stage).join() === ['讨论', '设计', '开发', '合并', '合并'].join())
 
+// ---- a git that fails is not "no item" -------------------------------------------------------
+{
+    const rejects = async (run) => {
+        try {
+            await run()
+            return false
+        } catch {
+            return true
+        }
+    }
+    check('a ref that does not exist cannot be listed, it is not an empty list', await rejects(() => items.gitSource(git, 'origin/nowhere').ids()))
+    check('a ref that has no item directory lists nothing', (await items.gitSource(git, 'origin/develop').ids()).length === 0)
+    const integration = items.gitSource(git, 'origin/integration')
+    check('a file the item does not have reads as null', (await integration.read('work', 'nothing.md')) === null)
+    const failing = async () => {
+        throw new Error('fatal: unable to read tree')
+    }
+    check('a git that fails while listing is an error, not an empty list', await rejects(() => items.gitSource(failing, 'origin/integration').ids()))
+    check('a git that fails while reading is an error, not a missing file', await rejects(() => items.gitSource(failing, 'origin/integration').read('work', 'item.toml')))
+}
+
 const orphans = await items.orphanBranches(git, all, lines)
 check('branches no item claims are the orphans', orphans.join() === 'dm/stray-two,lane/stray', orphans.join())
 
