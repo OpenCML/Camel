@@ -254,3 +254,9 @@ b986cc3371 prl: a join skips only the siblings answered before its call…   (= 
 **`.lane`**：580 B、`mode=merge base=6b04065c3fcc dirty=0 cases=whole backends=fvm,prl tier=fast total=659 pass=657 fail=0 skip=2`，红表 0 条。
 **`14f932617b`（`kind` 两行）换底时被 git 重复应用成 4 处**（不是自动消失），用 `git rebase --onto` 摘回 2 处；教训：两行补丁换底后先 `grep -c` 验后置条件再提交。
 **存档后删（已执行，本地标签保留）**：`archive/prl-fork-lifetime → 8fcea844b7`、`archive/prl-map-fault-order → 7969be4a17`、`archive/prl-stats-kind → 867064c280`（三条枝均已删）；`lane/exec-plan-counters@2cb1e05888` **保留**（不相交、仍在队列，`.lane` 287 B、`backends=fvm`、`357/355/0`）。
+
+## 2026-12-01T11:15+08:00 `prl` 那辆车已经在尖上了：机制由 `tmp-prl` 并入，旧枝只留测试
+**事实（车道的只读核对原文）**：当尖 `77432ce57d Merge tmp-prl into integration`，其内 `b1d2e0eb90 prl: a join weighs the forks of its own hosted call, by the group they carry`、`b986cc3371 prl: a join skips only the siblings answered before its call was submitted, so a group reports its earliest fault` —— 对侧 `src/stdlib/std/prl/handoff.cpp` 改了 **170 行**；而 `lane/prl-map-fault-order@7969be4a17` 的版本是 `handoff.cpp` 33 行 / `handoff.h` 15 行，且它唯一的新用例 `test/cases/para/handoff/fault_after_caught.cml` 与当尖**逐字节相同**。
+**判**：**不是冲突，是这辆车已经到尖上了**。换底撞 `UU` 只说明"同一机制有两个版本"，不是"两件事要合"。
+**处置**：旧两笔**丢弃**（内容已在尖里），枝重建到新尖，只补三样：② `jobs=1/2/4/8` 扫描、③ 反时序对抗用例（前面长循环、后面立刻失败 ⇒ 仍报最早）、④ 判据来源的 `file#symbol` 级说明（不写行号——行号会漂）。
+**一并记下的口径**：**"枝上的改动撞了 `UU`"有两种情况**——(a) 真的两件事撞在同一行；(b) 对面的线已经把这件事做完了，只是做得更大。**先看对侧那几笔的 message 与 diff 规模**，再决定"解冲突"还是"丢枝重做"；后者往往才是对的。
