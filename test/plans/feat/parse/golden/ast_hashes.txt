@@ -559,7 +559,7 @@ ff143e01e0e4dbb0 ok src/stdlib/bytes.cml
 a5076fc3f00f63eb ok src/stdlib/ckpt.cml
 091e49283aec1438 ok src/stdlib/env.cml
 bc15f3e20ce8c502 ok src/stdlib/fs.cml
-51e63c621faee87e ok src/stdlib/graph.cml
+4df5e2b2071fc474 ok src/stdlib/graph.cml
 f97a7707c3fefb13 ok src/stdlib/hash.cml
 723e2a71cf0b30cc ok src/stdlib/hot.cml
 cb32c9dd5cb81d91 ok src/stdlib/io.cml
@@ -569,7 +569,7 @@ cb32c9dd5cb81d91 ok src/stdlib/io.cml
 ff9eee9cbc6a4008 ok src/stdlib/math.cml
 4bd3189fe34a101a ok src/stdlib/nn.cml
 41149fc342a9ae5e ok src/stdlib/onnx.cml
-927a143f8f41704e ok src/stdlib/opt.cml
+6e38f66ca00f8829 ok src/stdlib/opt.cml
 49015cbc4407a506 ok src/stdlib/optim.cml
 cfd1905583789732 ok src/stdlib/para.cml
 19c668f2f6318a43 ok src/stdlib/perf.cml
@@ -4504,6 +4504,8 @@ b98855f00dd1b929 ok test/cases/opt/inline_cycle/seed23_fold_inline.cml
 c1080e8a199a2937 ok test/cases/opt/inline_cycle/seed23_fold_inline_within_call.cml
 c5f5c53a64ca6bc7 ok test/cases/opt/jit_compile/scalar_jit.cml
 a6baec075cc63895 ok test/cases/opt/jit_compile/twice_jit.cml
+47aceb879df1b2b9 ok test/cases/opt/loop_collect/loop_collect_twice.cml
+fbfa50d9dbcca19b ok test/cases/opt/loop_collect/loop_collect_two_loops.cml
 b6898683ddb1b04f ok test/cases/opt/never_exit/exit_last.cml
 c646765f915a281e ok test/cases/opt/never_exit/fail_last.cml
 dcbe48847fec16db ok test/cases/opt/pass_function/cmlpass.cml
