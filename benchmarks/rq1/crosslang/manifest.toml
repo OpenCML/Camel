@@ -1,0 +1,124 @@
+# The cross-language set for the RQ1 comparison.
+#
+# One entry per benchmark. Each entry names the algorithm, its size or round count, and the four
+# implementations, each with the file it is taken from, the revision of the collection it was
+# read at, its licence, and the form in which it prints the check value.
+#
+# `compare` is the rule that decides "the same output": what is read out of the printed line and
+# how it is brought to a comparable form. A benchmark whose implementations cannot be brought to
+# one comparable form is not listed here.
+#
+# The collections are read at a fixed revision, so a re-read of this file can tell whether an
+# upstream edit would change what is being compared.
+#
+# A source written with `#pending` is not pinned yet: the CLBG programs are published as one page
+# per language implementation under `public/program/`, and the number in that name has to be read
+# off the collection before it is written here. Those three cells are the only ones not pinned.
+
+[collections.awfy]
+title = "Are We Fast Yet"
+repo = "https://github.com/smarr/are-we-fast-yet"
+revision = "23a67e76d396e0e28e877dbe3cff766f61b1b523"
+revision_note = "Preparations for version 1.2"
+licence = "per file: see benchmarks/LICENSE.md in the collection, which lists each benchmark's origin and licence"
+
+[collections.clbg]
+title = "The Computer Language Benchmarks Game"
+repo = "https://salsa.debian.org/benchmarksgame-team/benchmarksgame"
+site = "https://benchmarksgame-team.pages.debian.net/benchmarksgame/"
+revision = "40296663ed350d5fe4a6ab5e367bab61cb77c219"
+licence = "BSD-3-Clause (LICENSE.md in the collection); per-program sources keep their own copyright lines"
+
+# ---------------------------------------------------------------------------------------------------
+# AWFY: the published harness prints timings only, so the check value is the value the benchmark
+# itself verifies its own result against. The Camel and script versions print that value; the C++
+# version prints it from the same benchmark object. The harness is ours (a few lines that call the
+# published benchmark and print its result); the algorithm is the published file, unmodified.
+
+[[benchmarks]]
+id = "awfy-sieve"
+collection = "awfy"
+algorithm = "Sieve of Eratosthenes over 5000 flags, prime count"
+check = "integer"
+expected = 669
+compare = "the integer the program prints; compared exactly"
+sources = [
+  { lang = "camel",  file = "sieve/sieve.cml" },
+  { lang = "python", file = "benchmarks/Python/sieve.py", revision = "23a67e76d396e0e28e877dbe3cff766f61b1b523" },
+  { lang = "node",   file = "benchmarks/JavaScript/sieve.js", revision = "23a67e76d396e0e28e877dbe3cff766f61b1b523" },
+  { lang = "cpp",    file = "benchmarks/C++/src/sieve.h", revision = "23a67e76d396e0e28e877dbe3cff766f61b1b523" },
+]
+
+[[benchmarks]]
+id = "awfy-storage"
+collection = "awfy"
+algorithm = "random tree of depth 7, node count"
+check = "integer"
+expected = 5461
+compare = "the integer the program prints; compared exactly"
+sources = [
+  { lang = "camel",  file = "storage/storage.cml" },
+  { lang = "python", file = "benchmarks/Python/storage.py", revision = "23a67e76d396e0e28e877dbe3cff766f61b1b523" },
+  { lang = "node",   file = "benchmarks/JavaScript/storage.js", revision = "23a67e76d396e0e28e877dbe3cff766f61b1b523" },
+  { lang = "cpp",    file = "benchmarks/C++/src/storage.h", revision = "23a67e76d396e0e28e877dbe3cff766f61b1b523" },
+]
+
+[[benchmarks]]
+id = "awfy-nbody"
+collection = "awfy"
+algorithm = "the Jovian planets, one integration step, total energy"
+check = "float"
+expected = -0.16907495402506745
+compare = "the float rounded to 9 decimals; -0.169074954 on every implementation"
+sources = [
+  { lang = "camel",  file = "nbody/nbody.cml" },
+  { lang = "python", file = "benchmarks/Python/nbody.py", revision = "23a67e76d396e0e28e877dbe3cff766f61b1b523" },
+  { lang = "node",   file = "benchmarks/JavaScript/nbody.js", revision = "23a67e76d396e0e28e877dbe3cff766f61b1b523" },
+  { lang = "cpp",    file = "benchmarks/C++/src/nbody.h", revision = "23a67e76d396e0e28e877dbe3cff766f61b1b523" },
+]
+
+# ---------------------------------------------------------------------------------------------------
+# CLBG: the published programs print their own check value, so no harness is added and no file is
+# modified beyond the port to Camel.
+
+[[benchmarks]]
+id = "clbg-nbody"
+collection = "clbg"
+algorithm = "the Jovian planets, five million steps, total energy"
+check = "float"
+expected = -0.169075164
+compare = "the float rounded to 9 decimals; the programs print it under a label of their own, which is not compared"
+sources = [
+  { lang = "camel",  file = "clbg_nbody/clbg_nbody.cml" },
+  { lang = "python", file = "public/program/nbody-python-*.html#pending", revision = "40296663ed350d5fe4a6ab5e367bab61cb77c219" },
+  { lang = "node",   file = "public/program/nbody-javascript-*.html#pending", revision = "40296663ed350d5fe4a6ab5e367bab61cb77c219" },
+  { lang = "cpp",    file = "public/program/nbody-clang-*.html#pending", revision = "40296663ed350d5fe4a6ab5e367bab61cb77c219" },
+]
+
+[[benchmarks]]
+id = "clbg-fannkuch"
+collection = "clbg"
+algorithm = "fannkuch-redux over 10 elements: the largest flip count found and the checksum"
+check = "integer"
+expected = 731
+compare = "the checksum the program prints; the flip count that precedes it is part of the same line and is compared too"
+sources = [
+  { lang = "camel",  file = "clbg_fannkuch/clbg_fannkuch.cml" },
+  { lang = "python", file = "public/program/fannkuchredux-python-*.html#pending", revision = "40296663ed350d5fe4a6ab5e367bab61cb77c219" },
+  { lang = "node",   file = "public/program/fannkuchredux-javascript-*.html#pending", revision = "40296663ed350d5fe4a6ab5e367bab61cb77c219" },
+  { lang = "cpp",    file = "public/program/fannkuchredux-clang-*.html#pending", revision = "40296663ed350d5fe4a6ab5e367bab61cb77c219" },
+]
+
+[[benchmarks]]
+id = "clbg-spectralnorm"
+collection = "clbg"
+algorithm = "spectral-norm over a 5500 element vector"
+check = "float"
+expected = 1.274224153
+compare = "the float rounded to 9 decimals; the programs print it under a label of their own, which is not compared"
+sources = [
+  { lang = "camel",  file = "clbg_spectralnorm/clbg_spectralnorm.cml" },
+  { lang = "python", file = "public/program/spectralnorm-python-*.html#pending", revision = "40296663ed350d5fe4a6ab5e367bab61cb77c219" },
+  { lang = "node",   file = "public/program/spectralnorm-javascript-*.html#pending", revision = "40296663ed350d5fe4a6ab5e367bab61cb77c219" },
+  { lang = "cpp",    file = "public/program/spectralnorm-clang-*.html#pending", revision = "40296663ed350d5fe4a6ab5e367bab61cb77c219" },
+]
