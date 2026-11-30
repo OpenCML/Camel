@@ -577,7 +577,7 @@ export func add_constant::<T>(g: Graph, value: T) => Node when is_ordered::<T>()
 /// signature must be the one `G` declares, and every resource its body touches must be one `G`'s
 /// clause names (one report per resource the declaration leaves out).
 /// @fails error value `GraphConflict` when a graph the draft touched changed since it was opened; error value `GraphInvalid` when an edit broke an invariant (the message names the graph, the node and the edge) or when the published graph is not the declared function (the message names the signature or the resource the declaration leaves out); error value `TxnUsed` when the draft was over already
-/// @example commit::<func (x: int) => int, func (x: int) => int>(open(func (x: int) => int { x + 1 }))
+/// @example commit::<(x: int) => int, (x: int) => int>(open(func (x: int) => int { x + 1 }))
 export func commit::<F, G>(d: Draft<F>) => G! when is_function::<F>()
 
 

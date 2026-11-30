@@ -2530,7 +2530,7 @@ export rule jvp_softmax_cross_entropy::<T>(logits: T[...], target: T[...]) when 
 // three extents -- is computed by the helpers below and reaches the right side as values of the primal.
 
 /// The extents of the input laid flat as `[N, C, M]`, with `M` the product of the trailing dimensions.
-/// @example bn_flat_extents(zeros::<f32>([2, 3, 4, 5]))    // [2, 3, 20]
+/// @example bn_flat_extents(full([2, 3, 4, 5], 0.0))    // [2, 3, 20]
 export func bn_flat_extents::<T>(x: T[...]) => int[] when is_float::<T>() {
     return [shape(x)[0], shape(x)[1], numel(x) / (shape(x)[0] * shape(x)[1])]
 }
