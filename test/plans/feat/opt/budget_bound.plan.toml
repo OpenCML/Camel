@@ -1,0 +1,66 @@
+id = "opt.budget_bound"
+order = 342
+tier = "fast"
+tags = ["feat", "opt", "budget"]
+
+# The growth budget is charged before a specialization or an inlining is made, so the program the
+# pass leaves is bounded by the budget's arithmetic and not by what the unrolling would reach. The
+# reading is the node count of `std::stats` (deterministic, unlike a time). The program is
+# `cases/opt/generic/budget_bound.cml`: unrolled in full it is about 8500 nodes, and an engine that
+# charged a callee at the size it had before the round's own inlinings went from 450 nodes at a
+# budget of 1024 to that whole tree at 2048, and stayed there at 4096.
+
+[[tests]]
+name = "budget_bound.1024"
+desc = "growth_budget=1024: the program is permute(6) = 8660 calls, as before, and has at most 1024 + 200 nodes: the budget bounds what the optimizer copies, and the program it leaves is that large and no larger."
+kind = "behavior"
+case = "../../../cases/opt/generic/budget_bound.cml"
+args = ["${case}", "std::opt growth_budget=1024", "std::stats", "std::fvm"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+({ input, assert }) => {
+const out = input.normalized.stdout.trim()
+const stats = JSON.parse(out.match(/GRAPH_STATS (\{.*\})/)[1])
+assert(stats.nodes <= 1024 + 200, `program too large for the budget: ${stats.nodes} nodes`)
+assert(out.endsWith('8660'), `unexpected output: ${out}`)
+}
+"""
+timeout_ms = 20000
+
+[[tests]]
+name = "budget_bound.2048"
+desc = "growth_budget=2048: the program is permute(6) = 8660 calls, as before, and has at most 2048 + 200 nodes: the budget bounds what the optimizer copies, and the program it leaves is that large and no larger."
+kind = "behavior"
+case = "../../../cases/opt/generic/budget_bound.cml"
+args = ["${case}", "std::opt growth_budget=2048", "std::stats", "std::fvm"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+({ input, assert }) => {
+const out = input.normalized.stdout.trim()
+const stats = JSON.parse(out.match(/GRAPH_STATS (\{.*\})/)[1])
+assert(stats.nodes <= 2048 + 200, `program too large for the budget: ${stats.nodes} nodes`)
+assert(out.endsWith('8660'), `unexpected output: ${out}`)
+}
+"""
+timeout_ms = 20000
+
+[[tests]]
+name = "budget_bound.4096"
+desc = "growth_budget=4096: the program is permute(6) = 8660 calls, as before, and has at most 4096 + 200 nodes: the budget bounds what the optimizer copies, and the program it leaves is that large and no larger."
+kind = "behavior"
+case = "../../../cases/opt/generic/budget_bound.cml"
+args = ["${case}", "std::opt growth_budget=4096", "std::stats", "std::fvm"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+({ input, assert }) => {
+const out = input.normalized.stdout.trim()
+const stats = JSON.parse(out.match(/GRAPH_STATS (\{.*\})/)[1])
+assert(stats.nodes <= 4096 + 200, `program too large for the budget: ${stats.nodes} nodes`)
+assert(out.endsWith('8660'), `unexpected output: ${out}`)
+}
+"""
+timeout_ms = 20000
+
