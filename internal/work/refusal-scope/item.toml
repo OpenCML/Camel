@@ -3,10 +3,5 @@ owner = "coordinator"
 stage = "开发"
 since = "2026-11-30T15:42+08:00"
 branches = ["lane/multi-exit-join"]
-criteria = [
-  "三条被误伤用例转绿：var.loop_carry_nested、probe.max_reverse.nvm、probe.avg_reverse.nvm",
-  "ssa_lowering.plan.toml 10/10，fannkuch 四条具名拒绝仍成立",
-  "--changed 对当时红表逐名比新增红 0",
-  "一条\"该拒仍拒\"的最小用例：表达式位置循环里写 + 外层读",
-]
+criteria = ["三条被误伤用例转绿：var.loop_carry_nested、probe.max_reverse.nvm、probe.avg_reverse.nvm「, 「ssa_lowering.plan.toml 10/10，fannkuch 四条具名拒绝仍成立「, 「--changed 对当时红表逐名比新增红 0「, 「一条\「该拒仍拒\「的最小用例：表达式位置循环里写 + 外层读"]
 links = []

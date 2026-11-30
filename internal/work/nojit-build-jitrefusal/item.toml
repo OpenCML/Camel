@@ -2,9 +2,5 @@ title = "无 JIT 构建编不过：JitRefusal 只在 JIT 块内定义，回退�
 owner = "decision-maker"
 stage = "完成"
 since = "2026-11-30T16:54+08:00"
-criteria = [
-  "`cmake -DENABLE_FASTVM_JIT=OFF` + 整树 `cmake --build` 必须 exit 0（现在 `fastvm.h:595` 报 `unknown type name 'JitRefusal'`）",
-  "`-Check nojit-compile`（`namedOnly`，不进 `all`）在修后绿：`[PASS] nojit-compile` 原文",
-  "修法两选一：把 `struct JitRefusal` 与它的容器声明挪出 `#if ENABLE_FASTVM_JIT`；或让无 JIT 分支的 `ensureJitCodeFor` 重载不写这个类型",
-]
+criteria = ["`cmake -DENABLE_FASTVM_JIT=OFF` + 整树 `cmake --build` 必须 exit 0（现在 `fastvm.h:595` 报 `unknown type name 'JitRefusal'`）「, 「`-Check nojit-compile`（`namedOnly`，不进 `all`）在修后绿：`[PASS] nojit-compile` 原文「, 「修法两选一：把 `struct JitRefusal` 与它的容器声明挪出 `#if ENABLE_FASTVM_JIT`；或让无 JIT 分支的 `ensureJitCodeFor` 重载不写这个类型"]
 
