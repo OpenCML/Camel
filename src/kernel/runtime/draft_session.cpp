@@ -1770,8 +1770,7 @@ const Program *RuntimeGraphDraftSession::runCommit(bool staged, bool detached) {
         // program already holds carries nothing of this commit: the three walks below close what a
         // rewrite of *this* session left behind, and a graph an earlier commit delivered had that
         // done to it then. Decoding it here walked the whole program on every commit for graphs
-        // this commit cannot change; forcing the walks on the graphs this skips found nothing in
-        // any of them across the fast layer (13,367 graphs probed, none changed).
+        // this commit cannot change.
         if (!drafted && !edited_.contains(graph) && program_->graph(graph->id()) == graph) {
             continue;
         }
