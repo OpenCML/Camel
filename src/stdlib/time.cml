@@ -26,3 +26,20 @@ export func strftime(timestamp: float) => string panic
 /// @example '1970-01-02'->strptime<'%Y-%m-%d'> !! 0.0    // 86400.0
 with <format: string>
 export func strptime(text: string) => float!
+
+/// Runs `f(x)` once and answers its result with how long the call took, in whole nanoseconds.
+///
+/// The call is measured as a dependency and not as a side observation: what `timed` answers is the
+/// result of this call, so the call cannot be computed early, moved, or merged with another, and a
+/// backend waits for the computation to finish before it reads the clock again (design principles
+/// 3.4). A span is a count and not a moment, so the duration is an integer number of nanoseconds
+/// while `now()` answers a moment as a fraction of a second; taking a span as the difference of two
+/// such moments loses the resolution it is asked for, which is why this operator exists.
+///
+/// `timeit` (module `bench`) is built on this: it repeats the measurement and reports the statistics
+/// a benchmark needs, and it does not read the clock itself.
+/// @effect reads the clock; runs `f`
+/// @fails fault `T` whatever `f(x)` raises, at the call's own position
+/// @example timed(func (x: int) => int { return x * x }, 7)    // (49, 120)
+#op('time:timed')
+export func timed::<T, R>(f: (x: T) => R, x: T) => (R, int)

@@ -2163,10 +2163,33 @@ size_t ExecPlan::storageReuseCount(StorageReuse decision) const {
 }
 
 std::string ExecPlan::operatorUriFor(gc_node_ref_t ref) const {
-    const auto *body = graph != nullptr ? graph->nodeBodyAs<GCOperBody>(ref) : nullptr;
-    if (body == nullptr) {
-        return {};
+    const GCNode *face = graph != nullptr ? graph->node(ref) : nullptr;
+    const bool unnamed = face != nullptr && face->kind == GCNodeKind::Oper && face->hasPayload() &&
+                         (graph->nodeBodyAs<GCOperBody>(ref)->oper == camel::core::kNoOper ||
+                          graph->nodeBodyAs<GCOperBody>(ref)->oper >=
+                              camel::core::OperatorTable::instance().size() ||
+                          graph->nodeBodyAs<GCOperBody>(ref)->uri().data() == nullptr);
+    if (face == nullptr || face->kind != GCNodeKind::Oper || !face->hasPayload() || unnamed) {
+        // The plan names the operator of an OPER node, and a node that has none has no URI to
+        // give: answering an empty one, or reading a payload that is not there, would run
+        // something nobody wrote. It is a fault of whatever built the graph, said with the graph
+        // and the node so that it can be found.
+        throw std::runtime_error(
+            std::format(
+                "execution plan: node {} of graph '{}' is asked for the operator it names, and it "
+                "is {}",
+                ref,
+                graph != nullptr ? graph->name() : std::string("?"),
+                face == nullptr                  ? std::string("not a node of the graph")
+                : face->kind != GCNodeKind::Oper ? std::format(
+                                                       "a node of kind {}, not an operator",
+                                                       static_cast<int>(face->kind))
+                : unnamed                        ? std::format(
+                                                       "an operator node that names no operator (operator id {})",
+                                                       graph->nodeBodyAs<GCOperBody>(ref)->oper)
+                          : std::string("an operator node with no payload")));
     }
+    const auto *body                = graph->nodeBodyAs<GCOperBody>(ref);
     const std::string_view declared = body->uri();
     const auto &table               = camel::core::OperatorTable::instance();
     const StorageReuse decided      = storageReuseOf(ref);
@@ -2413,7 +2436,21 @@ std::shared_ptr<const ExecPlan> execPlanOf(const GCGraph &graph) {
     if (!plan) [[unlikely]] {
         throw std::logic_error("Graph '" + graph.name() + "' has no execution plan.");
     }
-    return std::static_pointer_cast<const ExecPlan>(plan);
+    auto held = std::static_pointer_cast<const ExecPlan>(plan);
+    if (held->graph != &graph) [[unlikely]] {
+        // The store moves a fact to the version that is still there when the graph it was computed
+        // for ends, and a commit that encoded a graph as the copy of an unchanged one gives the
+        // copy the same revision, so the plan of the old object answers for the new one. The
+        // plan's order and tables are the content's and are right for it; what is not is the
+        // plan's own reference to the graph it was built from, which the old object takes with it
+        // when it is freed -- every reader that goes through `ExecPlan::graph` then reads freed
+        // memory. A plan is the fact of one graph object, so it is built for this one and replaces
+        // the entry.
+        std::shared_ptr<const ExecPlan> fresh = buildExecPlan(graph);
+        store->putValue(kind, std::span<const facts::Anchor>(&anchor, 1), fresh);
+        return fresh;
+    }
+    return held;
 }
 
 const ExecPlan &execPlanAtVersion(const FrameLayout &layout, bool *asked) {

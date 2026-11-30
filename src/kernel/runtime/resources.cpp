@@ -2225,9 +2225,19 @@ void forEachUnorderedPair(
                 if (covers(x, y.stands) || covers(y, x.stands) || x.members == y.members) {
                     continue;
                 }
+                // Whether the pair is ordered is a question about the two nodes that stand here,
+                // not about the members: both readings are asked once for the entrant pair. The
+                // member walk then asks only what does depend on the members -- the conflict and
+                // the pair rule -- and a pair this reading orders is passed over whole, where every
+                // member pair of it used to be passed over at this same check.
+                const bool orderedXY = orderedBefore(graph, x.stands, y.stands);
+                const bool orderedYX = orderedBefore(graph, y.stands, x.stands);
                 for (gc_node_ref_t first : x.members) {
                     for (gc_node_ref_t second : y.members) {
                         if (first == second) {
+                            continue;
+                        }
+                        if (orderedXY || orderedYX) {
                             continue;
                         }
                         const ResourceConflict conflict = table.conflict(first, second);
@@ -2245,10 +2255,6 @@ void forEachUnorderedPair(
                                 accessB.modifiers,
                                 accessB.mode)) {
                             continue; // the declaration promises the order does not matter
-                        }
-                        if (orderedBefore(graph, x.stands, y.stands) ||
-                            orderedBefore(graph, y.stands, x.stands)) {
-                            continue;
                         }
                         if (!visit(x.stands, y.stands, first, second, conflict)) {
                             return;
@@ -2521,10 +2527,52 @@ std::string declaredEffectText(const GCGraph &graph) {
     return sem::toString(declared);
 }
 
+/// The two walks of one commit (see `CommitCheckWalks` in resources.h): the program the commit
+/// publishes and, when the commit has a before side, the program the graphs it started from belong
+/// to. Built once per commit, on the first question that needs one, and asked for every graph the
+/// commit changed -- a commit whose questions all return before a walk is needed builds none, which
+/// is the work it did before.
+struct CommitCheckWalks::Impl {
+    Impl(const Program &program, const Program *beforeProgram)
+        : program(program), beforeProgram(beforeProgram != nullptr ? *beforeProgram : program) {}
+
+    FootprintWalk &walks() {
+        if (!walk) {
+            walk.emplace(program, core::OperatorTable::instance().declarationEpoch());
+            resolver.emplace(program, [this](const GCGraph *callee) { return walk->run(callee); });
+        }
+        return *walk;
+    }
+
+    FootprintWalk &walksBefore() {
+        if (!beforeWalk) {
+            beforeWalk.emplace(beforeProgram, core::OperatorTable::instance().declarationEpoch());
+            beforeResolver.emplace(beforeProgram, [this](const GCGraph *callee) {
+                return beforeWalk->run(callee);
+            });
+        }
+        return *beforeWalk;
+    }
+
+    // program-holder-exempt: borrow-or-foreign-type -- the walks read the commit's programs.
+    const Program &program;
+    const Program &beforeProgram;
+    std::optional<FootprintWalk> walk;
+    std::optional<Resolver> resolver;
+    std::optional<FootprintWalk> beforeWalk;
+    std::optional<Resolver> beforeResolver;
+};
+
+CommitCheckWalks::CommitCheckWalks(const Program &program, const Program *beforeProgram)
+    : impl_(std::make_unique<Impl>(program, beforeProgram)) {}
+
+CommitCheckWalks::~CommitCheckWalks() = default;
+
 std::optional<CommitViolation> commitViolation(
     const Program &program, const GCGraph &graph, std::span<const gc_node_ref_t> made,
     std::span<const gc_node_ref_t> changed, const GCGraph *before, const Program *beforeProgram,
-    bool asksEffects, bool asksOrder, const EditNote *edits, size_t editCount) {
+    bool asksEffects, bool asksOrder, const EditNote *edits, size_t editCount,
+    CommitCheckWalks *walks) {
     // The tier first, and before any resolver runs: docs/design/graph-editing/README.cn.md 8.1's
     // table decides which of the six checks a commit is asked, and what decides that is which edit
     // the draft used -- read off the draft's edit record (`GraphDraft::editTier`) and not derived
@@ -2568,10 +2616,17 @@ std::optional<CommitViolation> commitViolation(
         }
         asksEffects = true;
     }
-    // One walk for the whole question: each callee's footprint is a finished fixpoint.
-    FootprintWalk walk(program, core::OperatorTable::instance().declarationEpoch());
-    Resolver resolver(program, [&walk](const GCGraph *callee) { return walk.run(callee); });
-    const NodeAccessTable table(graph, resolver);
+    // One walk for the whole question: each callee's footprint is a finished fixpoint. The walks
+    // are the commit's when its caller shares them across the graphs it changed
+    // (`CommitCheckWalks`) and this call's own otherwise -- the reading is the same, the difference
+    // is whether the fixpoints under it are collected once per graph or once per commit.
+    std::unique_ptr<CommitCheckWalks> ownWalks;
+    if (walks == nullptr) {
+        ownWalks = std::make_unique<CommitCheckWalks>(program, beforeProgram);
+        walks    = ownWalks.get();
+    }
+    FootprintWalk &walk = walks->impl_->walks();
+    const NodeAccessTable table(graph, *walks->impl_->resolver);
     if (changed.empty() && !addsAnAccess(table, made) && !signatureChanged) {
         return std::nullopt;
     }
@@ -2598,11 +2653,10 @@ std::optional<CommitViolation> commitViolation(
         // promise it was never published under, and report the graph as beyond a type it satisfied
         // (the measurement constraint: `tiles` widens a callee and its caller in one commit).
         const Program &beforeIn = beforeProgram != nullptr ? *beforeProgram : program;
-        FootprintWalk beforeWalk(beforeIn, core::OperatorTable::instance().declarationEpoch());
-        Resolver beforeResolver(beforeIn, [&beforeWalk](const GCGraph *callee) {
-            return beforeWalk.run(callee);
-        });
-        const NodeAccessTable beforeTable(*before, beforeResolver);
+        // The before side's walks are the commit's too (built for `beforeProgram`, or for this
+        // program when the commit has no other one): one per commit, not one per graph.
+        FootprintWalk &beforeWalk = walks->impl_->walksBefore();
+        const NodeAccessTable beforeTable(*before, *walks->impl_->beforeResolver);
         // The effect half: the two readings of it (what the graph it started from declared, and
         // what the graph it publishes declares) are one question, so the record answers for them
         // together. A record that does not owe it asks neither -- today no edit but `inline` and a

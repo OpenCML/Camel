@@ -157,6 +157,41 @@ constexpr const char *kLoopStateRightText = R"cml(export func loop_state_right(n
 }
 )cml";
 
+/// Two bodies whose graphs hold function values, which is the one kind of constant the canonical
+/// walk meets and cannot read as text: `stream::from_array` puts a function into the body's static
+/// area, so the walk has to name the constant by what it holds and by where it stands in the walk.
+/// The first holds one such constant, the second two, at two places of one body -- enough to tell
+/// "a second constant is a second place" from "a constant is whatever the allocator put it in":
+/// a block's identity is its content and its place in the canonical form, and the slot an
+/// allocator chose is neither. The `_again` body in the list is this one under another function
+/// name: spelling is not an input of the name.
+constexpr const char *kFnOneText = R"cml(import stream
+export func fnone(n: int) => int {
+    let s = stream::from_array([1, 2, 3])
+    let acc = loop a = 0 for v in s do a + v
+    return acc + n
+}
+)cml";
+/// The same body as `kFnOneText` with a different captured value: same callee, same place,
+/// different content. Two closures over one graph are two blocks when what they captured differs:
+/// the captures are part of a function value's content, and this is the body that says so.
+constexpr const char *kFnCapturedText = R"cml(import stream
+export func fncap(n: int) => int {
+    let s = stream::from_array([7, 8, 9])
+    let acc = loop a = 0 for v in s do a + v
+    return acc + n
+}
+)cml";
+constexpr const char *kFnTwoText      = R"cml(import stream
+export func fntwo(n: int) => int {
+    let s = stream::from_array([1, 2, 3])
+    let acc = loop a = 0 for v in s do a + v
+    let t = stream::from_array([4, 5])
+    let rest = loop b = 0 for w in t do b + w
+    return acc + rest + n
+}
+)cml";
+
 /// A body that may fault: dividing by a parameter can divide by zero (design principles 3.9).
 constexpr const char *kRiskyText  = R"cml(export func risky(x: int) => int {
     return 10 / x
@@ -370,6 +405,22 @@ BlockBodyTestPass::apply(const camel::runtime::Program *program, std::ostream &o
         // ports are named by their positions in that region, not by what the nodes happen to hold.
         {.what = "loop_state_left", .function = "loop_state_left", .text = kLoopStateLeftText},
         {.what = "loop_state_right", .function = "loop_state_right", .text = kLoopStateRightText},
+        // Three bodies whose graphs hold function values: constants a canonical walk meets and
+        // cannot read as text. `fnone` holds one, `fntwo` two at two places of the same body, and
+        // `fnone_again` is `fnone` handed over under another function name. The names say what the
+        // identity is made of -- the callee's form and the constant's place in the walk, and no
+        // spelling: `fntwo` is not `fnone` (a second constant is a second place in the walk), and
+        // `fnone_again` is `fnone` (the name of the function that carries the body is not an
+        // input).
+        {.what = "fnone", .function = "fnone", .text = kFnOneText},
+        {.what = "fntwo", .function = "fntwo", .text = kFnTwoText},
+        {.what = "fnone_again", .function = "fnone", .text = kFnOneText},
+        {.what = "fncap", .function = "fncap", .text = kFnCapturedText},
+        // The negative control for `fncap`: the same body with the same captured value, handed over
+        // under another function name. `fncap` is not `fnone` because the capture differs; `fncap`
+        // is `fncap_again` because nothing but spelling does -- without this pair, "different"
+        // would also be explained by two bodies standing in different places.
+        {.what = "fncap_again", .function = "fncap", .text = kFnCapturedText},
     };
     for (Compiled &compiled : blocks) {
         compiled.program = compileBody(compiled.text, compiled.function, compiled.what, os);
@@ -399,14 +450,30 @@ BlockBodyTestPass::apply(const camel::runtime::Program *program, std::ostream &o
         }
     }
 
+    uint64_t cacheChecks     = 0;
+    uint64_t cacheMismatches = 0;
     for (Compiled &compiled : blocks) {
         // The block's operator is named by its body's canonical form: the structure alone, no
         // names, no creation order, ports read in order from the exit (camel/runtime/block_form.h).
         // Two bodies that compute the same thing under different spellings are one block, and two
         // that differ structurally never share a name.
-        compiled.uri = std::format(
-            "block:{:016x}",
-            camel::runtime::blockFormHash(*compiled.program, compiled.graph));
+        const uint64_t cached = camel::runtime::blockFormHash(*compiled.program, compiled.graph);
+        compiled.uri          = std::format("block:{:016x}", cached);
+        // And the same name again, computed without the form cache: a cached form is only sound if
+        // it is the form that graph has on its own, so the two answers are compared here rather
+        // than argued about. A disagreement would be a cache that carried one caller's cycle into
+        // another caller's name.
+        const uint64_t uncached =
+            camel::runtime::blockFormHashUncached(*compiled.program, compiled.graph);
+        ++cacheChecks;
+        if (cached != uncached) {
+            ++cacheMismatches;
+            os << std::format(
+                "BLOCK_HASH mismatch {} cached={:016x} uncached={:016x}\n",
+                compiled.what,
+                cached,
+                uncached);
+        }
         // And its record is what that body does, read from the body's own graphs: an effect outside
         // the program's variables, a write to one, a fault, a run that may not end.
         camel::runtime::fact::FactStore &facts = context_->facts();
@@ -492,6 +559,18 @@ BlockBodyTestPass::apply(const camel::runtime::Program *program, std::ostream &o
         printCost("silent", ":op/add_i");
     }
     os << std::format("BLOCK_BODY store blocks={}\n", context_->blockPrograms().size());
+    // How much of the naming work was done and how much came from the cache: a body with function
+    // constants reaches the same callee again and again, and this is the reading that says the walk
+    // is linear in the graphs a body names rather than quadratic in its constants.
+    {
+        const camel::runtime::BlockFormHashWork work = camel::runtime::blockFormHashWork();
+        os << std::format(
+            "BLOCK_HASH computed={} cached={} verified={} mismatched={}\n",
+            work.computed,
+            work.cached,
+            cacheChecks,
+            cacheMismatches);
+    }
     // The family layer's own answer for two blocks that differ only in whether running them ends:
     // `core.arrangeable` read through the fact layer (`operatorArrangeable`, rendered by its own
     // `toString`), not the record this pass wrote. A block whose body ends is freely arrangeable;

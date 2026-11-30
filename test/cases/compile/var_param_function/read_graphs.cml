@@ -1,0 +1,14 @@
+// A function with a `var` parameter, handed to an operator that reads the graphs it names and never
+// calls it. `var` says how a call passes its value back (design principles 3.5); it is not a shape
+// of the function value, and nothing here calls `bump`, so there is no call to give a variable to.
+import { graphs_of } from graph
+
+func bump(var x: int) => int sync {
+    x + 1
+}
+
+func main() => int sync {
+    let gs = graphs_of(bump)
+    println(len(gs) > 0)
+    return 0
+}

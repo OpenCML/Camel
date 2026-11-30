@@ -100,6 +100,7 @@ constexpr std::string_view kDeclaredOperators[] = {
     "shape",          "sum_axis_stated",
     "sum_stated",     "sum_to",
     "take_stated",    "show",
+    "reshape_stated", "concat_stated",
     "add_stated",     "subtract_stated",
     "div_stated",     "to_bytes",
 };

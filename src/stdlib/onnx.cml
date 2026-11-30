@@ -75,8 +75,7 @@ export type Model<F>
 /// decides which file, not what is written.
 /// @effect writes a file
 /// @fails error value `IOError` when the file cannot be written
-/// @example model(fn, example)->save<out: "/tmp/model.onnx">
-/// @example-fragment `fn` and `example` are the metavariables the paragraph above names, which a program binds; the file form is read against them
+/// @example let m = model(func (x: float) { x * 2.0 }, 2.0); m->save<out: "/tmp/model.onnx">
 #op('onnx:save')
 with <out: string>
 export func save::<F>(m: Model<F>) => void!
@@ -111,7 +110,8 @@ export func model::<F, E>(fn: F, example: E) => Model<F>! when is_function::<F>(
 /// the kernel reads the arguments as the function's parameter list.
 /// @effect the effect of the model's function
 /// @fails error value `ExportUnsupported` when the runtime the model targets is unavailable, or its session cannot be loaded or run
-/// @example let m = model(func (x: float) { x * 2.0 }, 2.0)
+/// @example 2.0->run<model: m>
+/// @example-fragment `m` is the model the paragraph above names: `model` answers a fallible value (`Model<F>!`), so a one-line example cannot obtain the `Model<F>` that `run` takes, and the file form is read against a program that has already matched the model's error
 #op('onnx:run')
 with <model: Model<F>>
 export func run::<F, A>(args: A) => ResultOf<F>! when is_function::<F>()

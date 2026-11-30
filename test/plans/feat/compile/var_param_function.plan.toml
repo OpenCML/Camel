@@ -1,0 +1,27 @@
+id = "compile.var_param_function"
+order = 61
+tier = "fast"
+tags = ["compile", "function-values"]
+# A `var` parameter is how a call passes its value back (design principles 3.5): a writing convention
+# of the call, not a shape of the function value. So whether a function with a `var` parameter may be
+# handed to an operator depends on what the operator does with it -- an operator that runs it with
+# values has no variable to give, and one that only reads the graphs it names has nothing to pass.
+# The two cases below are that pair: `graphs_of` reads, `map` calls.
+
+[[tests]]
+name = "var_param.read_graphs_is_not_a_call"
+desc = "A function with a `var` parameter is handed to `graphs_of`, which reads the graphs the value names and never calls it: the call is accepted and answers the graphs. It used to be refused with `a function with a var parameter must be given a variable`, because every non-macro operator was assumed to call its function arguments."
+kind = "behavior"
+case = "../../../cases/compile/var_param_function/read_graphs.cml"
+args = ["${case}", "std::fvm"]
+expect_exit = 0
+expect_stdout_exact = "true\n0\n"
+
+[[tests]]
+name = "var_param.called_with_values_is_refused"
+desc = "The same function handed to `map`, which runs it once per element with a value and has no variable to pass the new value back to: refused, and the refusal still says why. This is the guard the case above narrows, not one it removes."
+kind = "behavior"
+case = "../../../cases/compile/var_param_function/called_with_values.cml"
+args = ["${case}", "std::fvm"]
+expect_exit = 1
+expect_stderr_contains = ["must be given a variable", "an operator calls a function argument with values"]

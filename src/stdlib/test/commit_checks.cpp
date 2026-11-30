@@ -34,6 +34,7 @@
 #include "graph/graph_view.h"
 
 #include <algorithm>
+#include <array>
 #include <span>
 #include <utility>
 #include <vector>
@@ -1517,6 +1518,67 @@ CommitMadeGraphPortsTestPass::apply(const camel::runtime::Program *program, std:
     return current;
 }
 
+namespace {
+
+/// A one-parameter graph in `group` whose result is the parameter plus itself -- or, when `hole` is
+/// set, the parameter plus *nothing*: the second input of the sum is the empty reference.
+void buildSumGraph(GraphDraftGroup &group, const char *name, bool hole) {
+    using camel::core::type::FunctionType;
+    using camel::core::type::param_vec_t;
+    const param_vec_t withTypes;
+    param_vec_t normTypes;
+    normTypes.emplace_back(camel::core::type::Type::Int32(), false);
+    FunctionType *signature =
+        FunctionType::create(withTypes, normTypes, camel::core::type::Type::Int32());
+    const GraphId id  = group.reserve(name, name);
+    auto &transaction = group.transaction(id);
+    auto &draft       = transaction.edit();
+    draft.setFuncType(signature);
+    const gc_node_ref_t port = draft.addPortNode(camel::core::type::Type::Int32(), 0);
+    draft.appendNormPort(port);
+    const gc_node_ref_t sum =
+        draft.addOperNode(camel::core::type::Type::Int32(), nullptr, ":op/add_i");
+    const std::array<gc_node_ref_t, 2> inputs{port, hole ? kInvalidNodeRef : port};
+    draft.setNormInputs(sum, std::span<const gc_node_ref_t>(inputs.data(), inputs.size()));
+    draft.setExitNode(sum);
+}
+
+} // namespace
+
+const camel::runtime::Program *
+CommitDanglingInputTestPass::apply(const camel::runtime::Program *program, std::ostream &out) {
+    if (program == nullptr || program->root() == nullptr) {
+        out << "commit_dangling_input: the program has no root\n";
+        return program;
+    }
+    int refused   = 0;
+    int published = 0;
+    for (const bool hole : {true, false}) {
+        GraphDraftGroup group(context_, program);
+        buildSumGraph(group, hole ? "dangling$hole" : "dangling$whole", hole);
+        out << "commit_dangling_input: graph '" << (hole ? "dangling$hole" : "dangling$whole")
+            << "', "
+            << (hole ? "second input of the sum is the empty reference" : "both inputs in place")
+            << '\n'
+            << std::flush;
+        try {
+            group.encode();
+            ++published;
+            out << "commit_dangling_input: the group encoded it, and nothing was refused\n"
+                << std::flush;
+        } catch (const std::runtime_error &refusedAtEncode) {
+            ++refused;
+            out << "commit_dangling_input: refused at the encoding: " << refusedAtEncode.what()
+                << '\n'
+                << std::flush;
+        }
+    }
+    out << "commit_dangling_input: input of no node -> refused=" << refused
+        << ", inputs in place -> published=" << published << '\n'
+        << std::flush;
+    return program;
+}
+
 /// A graph the transaction **makes**, with two writes to the console in its body and, in one half,
 /// nothing ordering them: no edge, no gate, no region. Nothing in the program holds it, so no list of
 /// nodes a draft edited can name it -- the whole graph is what the commit answers for.
@@ -1963,6 +2025,8 @@ const PassKernel commitLoopBodyReadKernel(kCommitLoopBodyReadTestPass, makePass<
 const PassKernel commitPortTypeKernel(kCommitPortTypeTestPass, makePass<CommitPortTypeTestPass>());
 const PassKernel commitMadeGraphPortsKernel(kCommitMadeGraphPortsTestPass, makePass<CommitMadeGraphPortsTestPass>());
 const PassKernel commitMadeGraphOrderKernel(kCommitMadeGraphOrderTestPass, makePass<CommitMadeGraphOrderTestPass>());
+const PassKernel commitDanglingInputKernel(
+    kCommitDanglingInputTestPass, makePass<CommitDanglingInputTestPass>());
 const PassKernel addParamKernel(kAddParamTestPass, makePass<AddParamTestPass>());
 
 } // namespace

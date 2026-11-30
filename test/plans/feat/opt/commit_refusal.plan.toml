@@ -413,3 +413,38 @@ const value = fs.readFileSync(input.test_tmp + '/entry.txt', 'utf8').trim()
 assert(value === '54', `the value main returns, read from -o: ${value}`)
 }
 """
+
+[[tests]]
+name = "commit_refusal.dangling_input"
+desc = "A graph a transform builds in a draft group, one node of which names an input that is no node of the draft (the hole a pass can leave in an input list): the group's encoding refuses it and the refusal names the graph and the node; the same graph with both inputs in place encodes. The hole was found in a transposed reverse loop (the zero a struct accumulator starts from), and the encoder's own refusal said 'node 64' of a graph it did not name."
+kind = "behavior"
+case = "../../../cases/opt/commit_checks/port_type.cml"
+args = ["-o", "${test_tmp}/entry.txt", "${case}", "test::commit_dangling_input", "std::nvm"]
+expect_exit = "script"
+expect_stdout_contains = ["commit_dangling_input: graph 'dangling$hole', second input of the sum is the empty reference", "refused at the encoding: the draft of graph 'dangling$hole' cannot be encoded: The norm input list of node", "names draft node 4294967295", "commit_dangling_input: graph 'dangling$whole', both inputs in place", "the group encoded it, and nothing was refused", "input of no node -> refused=1, inputs in place -> published=1"]
+verify_script = """
+async ({ input, assert }) => {
+const fs = await import('node:fs')
+assert(input.exit_code === 0, `unexpected exit ${input.exit_code}`)
+const value = fs.readFileSync(input.test_tmp + '/entry.txt', 'utf8').trim()
+assert(value === '42', `the value main returns, read from -o: ${value}`)
+}
+"""
+
+# The defect sample, kept as a program that is refused today: the write and the loop's read
+# are in one region, so the copy the inliner made has no order between them.
+# `work`'s body reads a `var` array inside an inner loop and writes it after the loop, both in the
+# same region of a graph the inliner copies into `main`. The front end publishes that graph with no
+# path between the two accesses -- the publish path never asks the order question -- and the
+# inliner's clone is what makes a commit ask it, so `std::opt` is refused at the pair. The inliner
+# is not at fault here: it copies the body as it found it.
+# When the builder orders conflicting accesses (W1), this program stops being refused: this entry
+# flips to a positive run of the same case, which prints 8 under `std::nvm`.
+[[tests]]
+name = "commit_refusal.inline_region_root_unordered"
+kind = "behavior"
+desc = "The W1 defect sample, now ordered: a read inside a loop and a write after it to the same `var` array, in a body inlined into `main`, used to reach the commit unordered because the builder's footprint named no resource for a local `var` cell -- the read and the write had no key in common, so no order edge was laid, and `std::opt` was refused at the pair. The footprint now keys an access to a cell the body made itself (`handleKeyOf`, the one key per box a handle gets), so the front end publishes the order and `std::opt` runs the program: the value is the one `std::nvm` prints."
+case = "../../../cases/opt/inline/var_array_loop_then_write.cml"
+args = ["${case}", "std::opt", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["8"]

@@ -1,0 +1,55 @@
+/**
+ * `erf` and `erfc` of an array through both legs, at two float widths. The two laws build the
+ * constant `2 / sqrt(pi)` as an array and multiply the tangent by it, and the array has to be made from
+ * the operand so that it has the operand's element type: written as a `float` array it matched an
+ * `f64` operand and nothing else, and the other width stopped the lift ("No matching function found
+ * for argument types (f32[...], float[...], int[], int[])"). One law serves both widths now, and the
+ * two legs agree bit for bit on each.
+ */
+import { grad } from autodiff
+import { abs, erf, erfc, sum } from tensor
+import { vjp } from vjp
+
+with <x: f64[...]>
+func erf64() => float {
+    return float(sum(erf(x)))
+}
+func erf64_plain(x: f64[...]) => float {
+    return float(sum(erf(x)))
+}
+
+with <x: f64[...]>
+func erfc64() => float {
+    return float(sum(erfc(x)))
+}
+func erfc64_plain(x: f64[...]) => float {
+    return float(sum(erfc(x)))
+}
+
+with <y: f32[...]>
+func erf32() => float {
+    return float(sum(erf(y)))
+}
+func erf32_plain(y: f32[...]) => float {
+    return float(sum(erf(y)))
+}
+
+with <y: f32[...]>
+func erfc32() => float {
+    return float(sum(erfc(y)))
+}
+func erfc32_plain(y: f32[...]) => float {
+    return float(sum(erfc(y)))
+}
+
+func main() sync {
+    let x = [-1.0, 0.0, 1.0] as f64[]
+    let y = [-1.0, 0.0, 1.0] as f32[]
+    let a = vjp(erf64_plain)(x).1(1.0).0
+    let b = vjp(erfc64_plain)(x).1(1.0).0
+    let c = vjp(erf32_plain)(y).1(1.0).0
+    let d = vjp(erfc32_plain)(y).1(1.0).0
+    let gap = sum(abs(grad(erf64)<x>() - a)) + sum(abs(grad(erfc64)<x>() - b)) + float(sum(abs(grad(erf32)<y>() - c))) + float(sum(abs(grad(erfc32)<y>() - d)))
+    println(`erf64 library={}`->format<a>)
+    println(`erf_widths all_same={}`->format<gap == 0.0>)
+}

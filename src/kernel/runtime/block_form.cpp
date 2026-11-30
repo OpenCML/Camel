@@ -4,6 +4,7 @@
 #include "camel/runtime/block_form.h"
 
 #include "camel/core/operator_table.h"
+#include "camel/core/rtdata/func.h"
 
 #include "fnv.h"
 
@@ -17,22 +18,43 @@
 namespace camel::runtime {
 namespace {
 
+/// How much of the naming work was computed and how much came out of the cache, for
+/// lockFormHashWork: a reading, not an input.
+uint64_t gGraphHashesComputed = 0;
+uint64_t gGraphHashesCached   = 0;
+
 /// One walk of one body. `stack` holds the graphs being hashed, outermost first: a call back into
 /// one of them contributes its distance instead of recursing, which is what makes a recursive body
 /// finite while still telling two different recursive shapes apart.
 class Walker {
   public:
-    explicit Walker(const Program &program) : program_(program) {}
+    explicit Walker(const Program &program, bool useCache = true)
+        : program_(program), useCache_(useCache) {}
 
     uint64_t hashGraph(const GCGraph *graph) {
         for (size_t i = 0; i < stack_.size(); ++i) {
             if (stack_[i] == graph) {
+                ++cycleHits_;
                 Fnv1a h;
                 h.str("called-again");
                 h.u64(stack_.size() - i);
                 return h.h;
             }
         }
+        // A graph's form is the same every time it is asked for, so a callee reached from many
+        // constants is hashed once. The cache is keyed by the graph and is used only for answers
+        // that did not depend on where the walk stood: a graph that reached back into one of its
+        // callers answered with a "called-again" marker, and that answer is a fact about the
+        // caller, so it is never stored. What is stored is the form a reader would get asking for
+        // that graph alone.
+        if (useCache_) {
+            if (auto cached = formCache_.find(graph); cached != formCache_.end()) {
+                ++gGraphHashesCached;
+                return cached->second;
+            }
+        }
+        const uint64_t cyclesBefore = cycleHits_;
+        ++gGraphHashesComputed;
         Fnv1a h;
         h.str("graph");
         // The function type mangled: the mangling keeps the parameters' types and drops their
@@ -43,6 +65,11 @@ class Walker {
         h.u64(static_cast<uint64_t>(graph->returnKind()));
         stack_.push_back(graph);
         regions_.push_back(regionsOf(*graph));
+        // The canonical position of each constant that has no text: a counter per graph, advanced
+        // by the walk, so the position is the walk's order and not the order the static area
+        // allocated in: a constant's identity is its content and its place in the canonical form,
+        // and the slot an allocator chose is part of neither.
+        dataOrdinals_.push_back(0);
         // Which node is which parameter: the graph's port lists, by position, and each region's
         // form ports, by position in that region. A parameter node's payload is not its identity --
         // two parameters can carry the same payload -- while a position in the signature it belongs
@@ -54,9 +81,92 @@ class Walker {
         std::unordered_map<gc_node_ref_t, uint64_t> memo;
         h.u64(hashNode(*graph, graph->exitNodeRef(), memo));
         ports_ = std::move(outer);
+        dataOrdinals_.pop_back();
         regions_.pop_back();
         stack_.pop_back();
+        if (useCache_ && cycleHits_ == cyclesBefore) {
+            formCache_.emplace(graph, h.h);
+        }
         return h.h;
+    }
+
+    /// Hashes what a function value holds: the canonical form of the callee it names, then each
+    /// value it captured, by the rules this walk reads a constant by -- a scalar by its bits, a
+    /// value with text by its text, a function by its own callee and captures. Answers false when a
+    /// capture's content cannot be read, and the caller then stops claiming the block is comparable
+    /// by content.
+    bool hashFunctionContent(Fnv1a &h, slot_t bits) {
+        auto *object = camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(bits);
+        if (object == nullptr) {
+            h.str("null");
+            return true;
+        }
+        const auto *function = dynamic_cast<const Function *>(object);
+        if (function == nullptr) {
+            // A function-typed constant whose value is not a function value this walk can read: its
+            // content is an identity, and two of them must not be called equal.
+            h.str("opaque");
+            return false;
+        }
+        // A closure can reach itself: the capture of a self-recursive function can hold the value
+        // being hashed. Each value is read once and a value met again is answered "cycle" -- the
+        // content of such a value has no finite form, and a finite stand-in would be a guess.
+        for (const void *seen : valueStack_) {
+            if (seen == function) {
+                h.str("cycle");
+                return false;
+            }
+        }
+        valueStack_.push_back(function);
+        if (const GCGraph *callee = function->graph()) {
+            h.u64(hashGraph(callee));
+        } else {
+            h.str("no-callee");
+        }
+        const Tuple *closure                            = function->tuple();
+        const camel::core::type::TupleType *closureType = function->closureType();
+        h.u64(closure != nullptr ? closure->size() : 0);
+        bool comparable = true;
+        if (closure != nullptr && closureType != nullptr) {
+            const size_t fields = std::min(closure->size(), closureType->size());
+            for (size_t i = 0; i < fields; ++i) {
+                if (!hashCapture(h, closureType->typeAt(i), closure->slotAt(i))) {
+                    comparable = false;
+                }
+            }
+        } else if (closure != nullptr && closure->size() != 0) {
+            // A closure with slots and no layout to read them by: the values are there and their
+            // types are not, which is a content this walk cannot name.
+            h.str("no-closure-type");
+            comparable = false;
+        }
+        valueStack_.pop_back();
+        return comparable;
+    }
+
+    /// One captured value, read by the same rules a constant at a `Data` node is read by.
+    bool hashCapture(Fnv1a &h, const camel::core::type::Type *type, slot_t bits) {
+        if (type == nullptr) {
+            h.str("no-type");
+            return false;
+        }
+        if (!type->isGCTraced()) {
+            // A value that fits in a slot is its bits: the value, not a coordinate.
+            h.u64(bits);
+            return true;
+        }
+        if (type->code() == camel::core::type::TypeCode::Function) {
+            return hashFunctionContent(h, bits);
+        }
+        auto *object = camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(bits);
+        if (object == nullptr) {
+            h.str("null");
+            return true;
+        }
+        std::ostringstream text;
+        object->print(text, type);
+        h.str(text.str());
+        return true;
     }
 
   private:
@@ -199,10 +309,34 @@ class Walker {
         case GCNodeKind::Data: {
             if (node->dataIndex < 0 && graph.staticArea() != nullptr) {
                 const camel::core::type::Type *type = node->dataType();
-                const slot_t slot = graph.staticArea()->get<slot_t>(size_t(-node->dataIndex));
-                if (type != nullptr && type->isGCTraced()) {
+                // The bits of the slot, read as the value: for a constant the static area holds the
+                // value itself, and this reads it, it does not name where it was put.
+                const slot_t bits = graph.staticArea()->get<slot_t>(size_t(-node->dataIndex));
+                if (type != nullptr && type->isGCTraced() &&
+                    type->code() == camel::core::type::TypeCode::Function) {
+                    // A constant that is a function value has no text, so its content is read as
+                    // what it holds: the canonical form of the callee, and then its captures, each
+                    // by the rules this walk reads a constant by -- a block's identity is its
+                    // content and its place in the canonical form, and the captures are part of
+                    // what a function value is.
+                    h.str("function");
+                    const bool comparable = hashFunctionContent(h, bits);
+                    // Where in the canonical walk this constant sits: a constant's identity is the
+                    // structure's, and a position in the walk the structure fixes is part of it,
+                    // while the slot it was allocated in is not.
+                    h.u64(static_cast<uint64_t>(dataOrdinals_.back()++));
+                    if (!comparable) {
+                        // Content that cannot be read -- a capture that is an identity, or a
+                        // closure that reaches itself -- is not compared with anything: the name
+                        // keeps the position and says so, so two such blocks are never merged on a
+                        // claim that their contents are equal. That is what "not in the content
+                        // dedup" means here, and it is a decision, not a fallback: a wrong merge is
+                        // worse than a missed one.
+                        h.str("not-comparable");
+                    }
+                } else if (type != nullptr && type->isGCTraced()) {
                     if (auto *object =
-                            camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(slot)) {
+                            camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(bits)) {
                         std::ostringstream text;
                         object->print(text, type);
                         h.str(text.str());
@@ -210,7 +344,7 @@ class Walker {
                         h.str("null");
                     }
                 } else {
-                    h.u64(static_cast<uint64_t>(slot));
+                    h.u64(static_cast<uint64_t>(bits));
                 }
             }
             break;
@@ -269,6 +403,25 @@ class Walker {
     std::vector<const GCGraph *> stack_;
     /// The regions of each graph being hashed, outermost first, beside `stack_`.
     std::vector<RegionTable> regions_;
+    /// How many constants without text the walk of each graph has reached, outermost first: the
+    /// canonical position of the next one. Beside `stack_`, and restored with it, because a
+    /// callee's walk counts in its own graph.
+    std::vector<uint64_t> dataOrdinals_;
+    /// Whether a graph's form is looked up in `formCache_` and stored there. A walk with this off
+    /// is what `blockFormHashUncached` asks for: the same answer computed the slow way, so a caller
+    /// can compare the two instead of trusting the reasoning that the cached answer is
+    /// context-free.
+    bool useCache_ = true;
+    /// The function values the current content walk is inside, outermost first: a value met twice
+    /// is a cycle, and its content is answered "not comparable" instead of walked forever.
+    std::vector<const void *> valueStack_;
+    /// A graph's canonical form, once computed: a callee reached from many constants is hashed
+    /// once, so naming a body is linear in the graphs it names rather than quadratic in the
+    /// constants.
+    std::unordered_map<const GCGraph *, uint64_t> formCache_;
+    /// How many answers the walk gave as called-again: a graph's form is only cached when the walk
+    /// that computed it hit none of them, because those answers depend on the caller.
+    uint64_t cycleHits_ = 0;
     /// The graph being hashed, port refs to their position in the signature they belong to.
     std::unordered_map<gc_node_ref_t, uint64_t> ports_;
 };
@@ -280,6 +433,17 @@ uint64_t blockFormHash(const Program &program, const GCGraph *graph) {
         return 0;
     }
     return Walker(program).hashGraph(graph);
+}
+
+uint64_t blockFormHashUncached(const Program &program, const GCGraph *graph) {
+    if (graph == nullptr) {
+        return 0;
+    }
+    return Walker(program, /*useCache=*/false).hashGraph(graph);
+}
+
+BlockFormHashWork blockFormHashWork() {
+    return BlockFormHashWork{gGraphHashesComputed, gGraphHashesCached};
 }
 
 } // namespace camel::runtime

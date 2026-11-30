@@ -1,0 +1,36 @@
+/**
+ * The library's gradient of a matrix product through `tanh`, after the whole of `std::opt`, on the bytecode VM
+ * and the JIT as on the node VM, against the engine's. The optimizer rewrites the `with_grad` instance graph
+ * into a new version, and the plan the compiler reads for it has to be the new version's: it used to be the
+ * plan of the version before, whose graph was freed, and the compile of an operator of the new graph read its
+ * uri out of that and stopped with a segmentation fault. The weights are not uniform, so a gradient that is
+ * the right shape and the wrong one is not the one compared.
+ */
+import { with_grad as engine_with_grad } from autodiff
+import { abs as abs_t, reshape, sum, tanh } from tensor
+import { with_grad } from vjp
+
+type M = { w: f32[...], b: f32[...] }
+
+with <m: M>
+func loss(x: f32[...]) => float {
+    let h = tanh((x @ m.w) + m.b)
+    return float(sum(h * h))
+}
+
+func gap(a: f32[...], b: f32[...]) => float {
+    return float(sum(abs_t(a - b)))
+}
+
+func main() sync {
+    let m = {
+        w: reshape<[2, 2]>([0.3, -0.2, 0.5, 0.1] as f32[]),
+        b: [0.05, -0.1] as f32[]
+    }
+    let x = reshape<[1, 2]>([1.5, 0.5] as f32[])
+    let e = engine_with_grad(loss)<m>(x)
+    let l = with_grad(loss)<m>(x)
+    println(`bytecode value={} w={} b={}`->format<l.0, l.1.w, l.1.b>)
+    let same = l.0 == e.0 && gap(l.1.w, e.1.w) == 0.0 && gap(l.1.b, e.1.b) == 0.0
+    println(`grad_after_inline_bytecode all_same={}`->format<same>)
+}

@@ -151,7 +151,7 @@ RuleChoice chooseTransposedRule(
     // per shape.
     RuleChoice choice = chooseRuleAmong(
         context,
-        camel::core::transposeRulesOf(std::string(uri)),
+        camel::core::transposeRulesOf(std::string(uri), dataOperandCount),
         instanceTypes,
         actual,
         dataOperandCount,
@@ -195,7 +195,7 @@ RuleChoice chooseTransposedRule(
         // type.
         choice = chooseRuleAmong(
             context,
-            camel::core::transposeRulesOf(std::string(uri)),
+            camel::core::transposeRulesOf(std::string(uri), dataOperandCount),
             soleTypes,
             actual,
             dataOperandCount,
@@ -219,7 +219,7 @@ RuleChoice chooseTransposedRule(
         // that wants to ask a second question (the extents a law of the reduction family names)
         // must not read a name handed back for its *message* as an answer.
         const std::vector<camel::core::RuleMatch> filed =
-            camel::core::transposeRulesOf(std::string(uri));
+            camel::core::transposeRulesOf(std::string(uri), dataOperandCount);
         if (!filed.empty()) {
             choice.rule = filed.front().rule;
             choice.why.clear();

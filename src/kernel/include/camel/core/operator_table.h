@@ -983,6 +983,10 @@ class OperatorTable {
         /// The kernel of the pass this operator is (recordPassKernel), or null when the operator
         /// is not a pass or nothing implemented it. A handle, not a copy: the descriptor is made
         /// once, at registration.
+        /// Transitional: the kernel's home is the table of the operator's protocol
+        /// (`recordExecutorPassKernel`, `camel/execute/pass/params.h`), and this copy is kept only
+        /// for the listing (`passKernelOperators`) until 3b deletes the field. Written at
+        /// registration, read by that listing alone.
         std::shared_ptr<const ::PassDescriptor> passKernel;
         /// The operator answers a value an operand already holds (declareHandsOnOperandValue):
         /// the element read hands on the slot the array holds. `handsOnOnlyOutsideArrays` says

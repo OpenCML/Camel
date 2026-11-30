@@ -1,0 +1,25 @@
+/**
+ * C7, negative: an operator the mapping table has no lowering for makes `model` refuse.
+ *
+ * No save, no run: the refusal is the error value of the `model` call itself, and the text is the
+ * exporter's own sentence about the operator -- this case adds no new diagnosis.
+ */
+
+import { softmax_cross_entropy } from nn
+import { model } from onnx
+import { reshape } from tensor
+
+func main() => string! sync {
+    let x = reshape<[2, 2]>([1.0, 2.0, 3.0, 4.0])
+    let target = reshape<[2, 2]>([0.0, 1.0, 1.0, 0.0])
+    return match model(func (t: float[2, 2]) => float[2, 2] {
+        t * softmax_cross_entropy(t, target)
+    }, x) {
+        case error e => {
+            return e
+        }
+        case v => {
+            return 'MODEL_BUILT'
+        }
+    }
+}

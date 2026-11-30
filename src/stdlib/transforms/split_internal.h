@@ -110,6 +110,32 @@ inline bool waitsOnAStatement(const rt::GCGraph &graph, gc_node_ref_t ref) {
     return false;
 }
 
+/// The statements `ref` waits for: its order and sync predecessors and its control predecessors
+/// that are not a branch, each list as the graph stores it. The three edge kinds are carried to a
+/// copy one by one (`setOrderInputs`, `setSyncInputs`, `setCtrlInputs`), so they are kept apart.
+struct StatementPreds {
+    std::vector<gc_node_ref_t> order;
+    std::vector<gc_node_ref_t> sync;
+    std::vector<gc_node_ref_t> ctrl;
+    bool any() const { return !order.empty() || !sync.empty() || !ctrl.empty(); }
+};
+inline StatementPreds statementPredsOf(const rt::GCGraph &graph, gc_node_ref_t ref) {
+    StatementPreds preds;
+    for (const rt::GCGraphOrderEdge &edge : graph.orderPredsOf(ref)) {
+        preds.order.push_back(edge.pred);
+    }
+    for (const rt::GCGraphSyncEdge &edge : graph.syncPredsOf(ref)) {
+        preds.sync.push_back(edge.pred);
+    }
+    for (gc_node_ref_t pred : graph.ctrlInputsOf(ref)) {
+        const rt::GCNode *source = pred < graph.nodeCount() ? graph.node(pred) : nullptr;
+        if (source == nullptr || source->kind != rt::GCNodeKind::Brch) {
+            preds.ctrl.push_back(pred);
+        }
+    }
+    return preds;
+}
+
 /// The word for a construct a half does not carry, and empty for every node it does carry. Those
 /// three are refused at the node itself (`copyHalf`), so what fails to arrive at a reader is the
 /// construct and not one of its operands: a refusal that said "an operand of the node" named the
@@ -430,16 +456,17 @@ struct Half {
         }
         // The effect runs (control, order, sync) are not data: a node that has one stands in a
         // block or on a chain, and copying its values without its place would move a statement.
-        // Refused by name, never dropped.
-        if (waitsOnAStatement(*source, ref)) {
+        // Refused by name, never dropped. The value half is the side that runs the body, so it
+        // carries the statements with their edges (`wireStatementEdges`); the backward half is a
+        // linear map that runs no statement, and a statement it was asked to copy is refused.
+        if (tangent && waitsOnAStatement(*source, ref)) {
             return refuseAt(
                 refusal,
                 source->view(),
                 ref,
                 "a node on an effect edge",
-                "the plumbing copies the data ports of a straight-line body; the control, order "
-                "and "
-                "sync edges are a later tier");
+                "the backward half copies the data ports of a straight-line body and runs no "
+                "statement; the control, order and sync edges are a later tier");
         }
         // A branch and a loop are refused here, before their inputs are asked for. A loop's inputs
         // are the body's yield -- a node of another region -- and the round counter it writes into
@@ -693,6 +720,17 @@ struct Half {
             // read the span's own size and say nothing, and the first reader of an element would
             // read freed memory.
             const std::vector<gc_node_ref_t> waits = gateWaitsOf(*source, ref);
+            if (waits.empty() && !tangent && waitsOnAStatement(*source, ref)) {
+                // A gate that waits on statements only (control, order or sync edges): the value
+                // half keeps it as a gate over the copied value, and `wireStatementEdges` places
+                // the statements it waits on.
+                const gc_node_ref_t gate = draft.addGateNode(
+                    node->dataType(),
+                    draft.allocateRuntimeSlot(node->dataType()));
+                draft.setNormInputs(gate, std::span<const gc_node_ref_t>(inputs.data(), 1));
+                copyOf[ref] = gate;
+                return true;
+            }
             if (!waits.empty()) {
                 return refuseAt(
                     refusal,
@@ -998,6 +1036,42 @@ struct Half {
         }
     }
 
+    /// Places the statements `ref` waited for on its copy: the copies of its order, sync and
+    /// control predecessors, in the order the source stores them. Only the value half carries
+    /// statements (`makeCopy`), and every predecessor was copied before `ref` (`copyHalf`).
+    bool wireStatementEdges(gc_node_ref_t ref, SplitGraph &refusal) {
+        const StatementPreds preds = statementPredsOf(*source, ref);
+        const auto mapped          = [&](const std::vector<gc_node_ref_t> &from,
+                                         std::vector<gc_node_ref_t> &into) {
+            for (gc_node_ref_t pred : from) {
+                if (pred >= copyOf.size() || copyOf[pred] == rt::kInvalidNodeRef) {
+                    return false;
+                }
+                into.push_back(copyOf[pred]);
+            }
+            return true;
+        };
+        std::vector<gc_node_ref_t> order, sync, ctrl;
+        if (!mapped(preds.order, order) || !mapped(preds.sync, sync) || !mapped(preds.ctrl, ctrl)) {
+            return refuseAt(
+                refusal,
+                source->view(),
+                ref,
+                "a node on an effect edge",
+                "a statement the node waits for has no copy in this half");
+        }
+        if (!order.empty()) {
+            draft.setOrderInputs(copyOf[ref], order);
+        }
+        if (!sync.empty()) {
+            draft.setSyncInputs(copyOf[ref], sync);
+        }
+        if (!ctrl.empty()) {
+            draft.setCtrlInputs(copyOf[ref], ctrl);
+        }
+        return true;
+    }
+
     /// Copies everything `root` needs, inputs first, and answers whether the half is complete.
     bool copyHalf(gc_node_ref_t root, SplitGraph &refusal) {
         if (root >= source->nodeCount()) {
@@ -1028,7 +1102,16 @@ struct Half {
                 if (refusedAtNode) {
                     continue;
                 }
-                for (gc_node_ref_t input : halfInputsOf(ref)) {
+                std::vector<gc_node_ref_t> reads = halfInputsOf(ref);
+                if (!tangent) {
+                    // The statements come with the node: it is copied after everything it waits
+                    // for.
+                    const StatementPreds preds = statementPredsOf(*source, ref);
+                    reads.insert(reads.end(), preds.order.begin(), preds.order.end());
+                    reads.insert(reads.end(), preds.sync.begin(), preds.sync.end());
+                    reads.insert(reads.end(), preds.ctrl.begin(), preds.ctrl.end());
+                }
+                for (gc_node_ref_t input : reads) {
                     // A value that crosses the cut is read out of the residual tuple: walking into
                     // what computes it would copy the forward half into this one, which is exactly
                     // the recomputation the cut exists to avoid.
@@ -1047,6 +1130,9 @@ struct Half {
             }
             stack.pop_back();
             if (!makeCopy(ref, refusal)) {
+                return false;
+            }
+            if (!tangent && waitsOnAStatement(*source, ref) && !wireStatementEdges(ref, refusal)) {
                 return false;
             }
         }

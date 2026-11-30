@@ -573,6 +573,13 @@ GCGraph *encodeDraftGraph(
             bytes,
             identity.name,
             draftGraphOrigin(context, identity, transaction));
+    } catch (const std::runtime_error &e) {
+        // The payload writer refuses a draft whose node names an input that is not a node of it (a
+        // hole a pass left in an input list) and says which node; the graph is what only this
+        // function knows, and a refusal that names a node of no graph is a number nobody can look
+        // up.
+        throw std::runtime_error(
+            std::format("the draft of graph '{}' cannot be encoded: {}", identity.name, e.what()));
     }
     // The same four checks the frozen graph gets (camel/runtime/graph_ref_check.h), run on the
     // graph this draft produced: a draft can hold a number its own graph cannot resolve, and a
@@ -2091,6 +2098,14 @@ const Program *RuntimeGraphDraftSession::runCommit(bool staged, bool detached) {
             }
         }
     }
+    // The walks this commit's questions share (`CommitCheckWalks`, resources.h): a commit that
+    // changed several graphs asks each of them the same two questions, and the callees' footprints
+    // under them are the same reads. One walk for the commit, and every ask below reuses it; a
+    // commit that asks about one graph passes nothing and gets the one walk it always had.
+    std::optional<CommitCheckWalks> sharedWalks;
+    if (asked.size() > 1) {
+        sharedWalks.emplace(*committed, program_);
+    }
     for (const auto &[graph, copy] : asked) {
         // A graph this commit made has no version in the program it started from and no draft that
         // recorded an edit of it: every node in it is one this commit put there, so the whole graph
@@ -2167,7 +2182,8 @@ const Program *RuntimeGraphDraftSession::runCommit(bool staged, bool detached) {
                 tier.effects,
                 tier.order,
                 notes.data(),
-                notes.size())) {
+                notes.size(),
+                sharedWalks ? &*sharedWalks : nullptr)) {
             throw GraphCommitRefused(*violation);
         }
     }
@@ -2358,6 +2374,12 @@ void GraphDraftGroup::encode() {
     // without a question. Asked where a session asks its own (`draftDeliveryCheckEnabled`: on in a
     // debug build, and in a test that asks for it).
     if (draftDeliveryCheckEnabled()) {
+        // The same sharing as the session commit above: every graph of the group is published by
+        // this one commit, so one walk answers all of them (none when the group holds one graph).
+        std::optional<CommitCheckWalks> sharedWalks;
+        if (order_.size() > 1) {
+            sharedWalks.emplace(*program_);
+        }
         for (GraphId id : order_) {
             const GCGraph &graph = *graphs.at(id);
             std::vector<gc_node_ref_t> made;
@@ -2366,7 +2388,18 @@ void GraphDraftGroup::encode() {
                     made.push_back(ref);
                 }
             }
-            if (const auto violation = commitViolation(*program_, graph, made)) {
+            if (const auto violation = commitViolation(
+                    *program_,
+                    graph,
+                    made,
+                    {},
+                    nullptr,
+                    nullptr,
+                    true,
+                    true,
+                    nullptr,
+                    0,
+                    sharedWalks ? &*sharedWalks : nullptr)) {
                 throw GraphCommitRefused(*violation);
             }
         }

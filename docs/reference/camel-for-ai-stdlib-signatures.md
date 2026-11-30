@@ -237,7 +237,7 @@ with_grad: (f: F) => ValueAndGradient<F> when is_function::<F>()
 has_aux: (f: F) => ValueAndGradientAndAux<F> when is_function::<F>()
 ```
 
-**`tensor`** — import { ... } from tensor — 81 name(s)
+**`tensor`** — import { ... } from tensor — 83 name(s)
 
 ```text
 zeros: (shape: int[]) => T[...] when is_numeric::<T>()
@@ -304,6 +304,8 @@ from_bytes: (bytes: Bytes, shape: int[]) => T[...] when is_plain::<T>()
 to_bytes: (t: T[...]) => Bytes when is_plain::<T>()
 save_npy: (t: T[...], path: string) => void when is_numeric::<T>()
 sum_stated: (t: T[...], extents: int[]) => T when is_numeric::<T>()
+concat_stated: (a: T[...], b: T[...], axis: int, extents_a: int[], extents_b: int[]) => T[...] when is_numeric::<T>()
+reshape_stated: (t: T[...], shape: int[], extents: int[]) => T[...] when is_numeric::<T>()
 take_stated: (t: T[...], indices: int[], extents: int[]) => T[...] when is_numeric::<T>()
 mul_stated: (x: T[...], w: T[...], ax: int[], aw: int[]) => T[...] when is_numeric::<T>()
 add_stated: (x: T[...], w: T[...], ax: int[], aw: int[]) => T[...] when is_numeric::<T>()
@@ -505,12 +507,13 @@ rand: () => float
 randn: () => float
 ```
 
-**`time`** — import { ... } from time — 3 name(s)
+**`time`** — import { ... } from time — 4 name(s)
 
 ```text
 now: () => float
 strftime: <format: string> (timestamp: float) => string panic
 strptime: <format: string> (text: string) => float!
+timed: (f: (x: T) => R, x: T) => (R, int)
 ```
 
 **`fs`** — import { ... } from fs — 16 name(s)
@@ -861,7 +864,7 @@ div_cotangent_c: (x: T, c: T, ct: T) => T when is_float::<T>()
 stop_gradient: (x: T) => T pure
 ```
 
-**`rulesets.jvp`** — import { ... } from rulesets.jvp — 15 name(s)
+**`rulesets.jvp`** — import { ... } from rulesets.jvp — 16 name(s)
 
 ```text
 lift: (x: T) => Lift<T>
@@ -872,6 +875,7 @@ sub_jvp: (x: float, y: float, d: (float, float)) => (float, Tangent<float>)
 div_jvp: (x: f32, y: f32, d: (f32, f32)) => (f32, Tangent<f32>)
 div_jvp: (x: float, y: float, d: (float, float)) => (float, Tangent<float>)
 reshape_jvp: (dx: T[...], dims: int[]) => T[...] when is_float::<T>()
+append_tangent: (dxs: T[], dv: T) => T[] when is_float::<T>()
 softmax_of: (x: T[...], axis: int) => T[...] when is_float::<T>()
 lane_extents: (x: T[...], axis: int) => int[] when is_float::<T>()
 softmax_probabilities: (x: T[...], axis: int) => T[...] when is_float::<T>()

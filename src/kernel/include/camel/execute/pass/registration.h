@@ -35,6 +35,17 @@
 
 namespace camel::execute {
 
+/// The pass's own reading of a parameter value its declaration's type accepted (`ParamRefusal`):
+/// the pipeline asks it while it reads the call, before the pass is built. A named type, and not
+/// the `std::function` spelled out at each parameter that carries one, because the flag beside it
+/// is a `bool`: a function written in that position converts to `bool` too, so an overload that
+/// takes both reads the check as the flag. That is how `PassKernel("std:opt", maker,
+/// settleRunsRefusal)` came to register the pass as reading tag facts and without its refusal, and
+/// `settle_runs=0` reached the engine instead of being refused where it is written. The templates
+/// below read a check from a parameter a `bool` cannot bind, and `PassParamCheck` is what they hand
+/// it to.
+using PassParamCheck = std::function<std::optional<ParamRefusal>(const PassArgs &)>;
+
 /// Registers the implementation of the pass whose operator URI is `operatorUri` (`std:gir`,
 /// `tensor:fuse`, `test:bounds_flip`) on that operator's entry. One operator, one kernel: a second
 /// registration of the same URI is ignored (`registerModulePass`, camel/execute/pass/params.h).
@@ -52,14 +63,30 @@ void registerPassKernel(
 
 /// Registers a pass that refuses some values its declaration's type accepts: the pipeline asks
 /// `checkParams` when it reads a call of the pass, before the pass is built.
-void registerPassKernel(
-    const std::string &operatorUri, PassMaker make,
-    std::function<std::optional<ParamRefusal>(const PassArgs &)> checkParams);
+void registerPassKernel(const std::string &operatorUri, PassMaker make, PassParamCheck checkParams);
 
 /// Registers a pass that both checks its parameters and reads tag facts.
 void registerPassKernel(
-    const std::string &operatorUri, PassMaker make,
-    std::function<std::optional<ParamRefusal>(const PassArgs &)> checkParams, bool readsTags);
+    const std::string &operatorUri, PassMaker make, PassParamCheck checkParams, bool readsTags);
+
+/// The same, for a check written where it is registered (a free function named beside the
+/// implementation, or a lambda). A template that a `bool` and a `PassParamCheck` cannot bind, so
+/// the overloads above stay the only reading of a check: a check written as a function is an exact
+/// match here, while the `bool` overload above would need a conversion to see it -- which is how
+/// `PassKernel("std:opt", maker, settleRunsRefusal)` was read as `readsTags`.
+template <
+    class Check, class = std::enable_if_t<
+                     !std::is_same_v<std::decay_t<Check>, PassParamCheck> &&
+                     !std::is_same_v<std::decay_t<Check>, bool> &&
+                     std::is_invocable_r_v<std::optional<ParamRefusal>, Check &, const PassArgs &>>>
+void registerPassKernel(
+    const std::string &operatorUri, PassMaker make, Check checkParams, bool readsTags = false) {
+    registerPassKernel(
+        operatorUri,
+        std::move(make),
+        PassParamCheck(std::move(checkParams)),
+        readsTags);
+}
 
 /// One kernel, registered when the program loads, from the source file that implements the pass.
 /// The object is the whole of what a pass contributes from C++: `operatorUri` is the operator's URI
@@ -78,17 +105,30 @@ class PassKernel {
     /// implementation: the pipeline asks this while it reads the call, so the refusal lands on the
     /// parameter word and the pass is never built with a value it refuses (Params.h,
     /// `ParamRefusal`).
-    PassKernel(
-        const char *operatorUri, PassMaker make,
-        std::function<std::optional<ParamRefusal>(const PassArgs &)> checkParams) {
+    PassKernel(const char *operatorUri, PassMaker make, PassParamCheck checkParams) {
         registerPassKernel(operatorUri, std::move(make), std::move(checkParams));
     }
     /// Both facts at once: the pass refuses some values its declaration's type accepts and it reads
     /// tag facts (see the two constructors above).
     PassKernel(
-        const char *operatorUri, PassMaker make,
-        std::function<std::optional<ParamRefusal>(const PassArgs &)> checkParams, bool readsTags) {
+        const char *operatorUri, PassMaker make, PassParamCheck checkParams, bool readsTags) {
         registerPassKernel(operatorUri, std::move(make), std::move(checkParams), readsTags);
+    }
+    /// A check written as a function, taken here and not by the `bool` constructor above, which a
+    /// function would also fit: this is an exact match for the check and the `bool` one is a
+    /// conversion.
+    template <
+        class Check,
+        class = std::enable_if_t<
+            !std::is_same_v<std::decay_t<Check>, PassParamCheck> &&
+            !std::is_same_v<std::decay_t<Check>, bool> &&
+            std::is_invocable_r_v<std::optional<ParamRefusal>, Check &, const PassArgs &>>>
+    PassKernel(const char *operatorUri, PassMaker make, Check checkParams, bool readsTags = false) {
+        registerPassKernel(
+            operatorUri,
+            std::move(make),
+            PassParamCheck(std::move(checkParams)),
+            readsTags);
     }
 };
 

@@ -1,0 +1,21 @@
+/**
+ * A function that writes a module-level `var` from the differentiated parameter and reads it back is
+ * refused by the library, and the refusal names the construct: a variable that may hold a value derived
+ * from the differentiated parameter, with the engine's own sentence about gradients and variables. It used
+ * to stop at the first step the lift could not make a tangent for, and say only that an operator read a
+ * value it could not make.
+ */
+import { grad } from vjp
+
+var acc: float = 0.0
+
+with <p: float>
+func f(x: float) => float sync {
+    acc = p * x
+    return acc * 2.0
+}
+
+func main() sync {
+    let g = grad(f)
+    println(g<3.0>(2.0))
+}
