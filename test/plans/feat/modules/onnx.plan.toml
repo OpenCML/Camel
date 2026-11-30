@@ -1795,6 +1795,109 @@ assert(model.ops.includes('Range'), `the positions are the ones the step names: 
 timeout_ms = 8000
 
 [[tests]]
+name = "export_tangent_init_arr"
+desc = "The array's half of an `append`'s reverse, `:tangent/init_arr` -- the cotangent of the array an `append` grew, every element but the last -- exported to ONNX. ONNX states no \"all but the last element\": an end of -1 is the axis' last position and keeps the whole array, so the node's end is the number of elements kept, `n - 1` = 2 for the three-element cotangent this program exports. The plan pins that number with the slice's start, axis and step. The operator is declared in the program because the ruleset declares it privately, and because a program that reaches it through `append` cannot be exported yet: the forward `append` has no lowering either, and the export refuses it by name."
+kind = "behavior"
+case = "../../../cases/modules/onnx/export_tangent_init_arr.cml"
+args = ["${case}"]
+envs = ["ONNX_OUT=${test_tmp}/export_tangent_init_arr.onnx"]
+expect_exit = 0
+expect_stdout_contains = ["exported"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+async ({ input, assert }) => {
+const path = await import('path')
+const url = await import('url')
+const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
+const { readOnnxNodes } = await import(url.pathToFileURL(helper).href)
+const { nodes, int64s } = readOnnxNodes(path.join(input.test_tmp, 'export_tangent_init_arr.onnx'))
+const slices = nodes.filter((n) => n.op === 'Slice')
+assert(slices.length === 1, `the array's half of the cotangent is one Slice, got ${nodes.map((n) => n.op)}`)
+const [, starts, ends, axes, steps] = slices[0].inputs
+// Three elements: the result keeps the two before the last, so the end is the number 2. A -1
+// would be the axis' last position to ONNX and would keep all three.
+assert(int64s[starts]?.join() === '0', `starts must be [0], got ${int64s[starts] ?? starts}`)
+assert(int64s[ends]?.join() === '2', `ends must be n - 1 = 2, got ${int64s[ends] ?? ends}`)
+assert(int64s[axes]?.join() === '0', `axes must be [0], got ${int64s[axes] ?? axes}`)
+assert(int64s[steps]?.join() === '1', `steps must be [1], got ${int64s[steps] ?? steps}`)
+}
+"""
+timeout_ms = 8000
+
+[[tests]]
+name = "export_tangent_init_arr_dynamic"
+desc = "The same half of the reverse over a cotangent whose length only the run knows: the end of the slice is `n - 1` and there is no number to write, so the model carries the computation -- `Shape` of the cotangent, a `Gather` of its only extent, a `Sub` of one, and a `Slice` whose end that value is. The plan pins that chain, the slice's constant start, axis and step, and that the end is the computed value rather than a constant."
+kind = "behavior"
+case = "../../../cases/modules/onnx/export_tangent_init_arr_dynamic.cml"
+args = ["${case}"]
+envs = ["ONNX_OUT=${test_tmp}/export_tangent_init_arr_dynamic.onnx"]
+expect_exit = 0
+expect_stdout_contains = ["exported"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+async ({ input, assert }) => {
+const path = await import('path')
+const url = await import('url')
+const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
+const { readOnnxNodes } = await import(url.pathToFileURL(helper).href)
+const { nodes, int64s } = readOnnxNodes(path.join(input.test_tmp, 'export_tangent_init_arr_dynamic.onnx'))
+const ops = nodes.map((n) => n.op)
+assert(ops.join() === 'Shape,Gather,Sub,Slice,Identity', `the extent must be worked out in the graph: ${ops}`)
+const of = (op) => {
+    const node = nodes.find((n) => n.op === op)
+    assert(node, `no ${op} in ${ops}`)
+    return node
+}
+const shape = of('Shape')
+const gather = of('Gather')
+const sub = of('Sub')
+const slice = of('Slice')
+assert(gather.inputs[0] === shape.outputs[0], `the gathered shape is the cotangent's: ${gather.inputs}`)
+assert(int64s[gather.inputs[1]]?.join() === '0', `the gathered position is 0, got ${int64s[gather.inputs[1]] ?? gather.inputs[1]}`)
+assert(sub.inputs[0] === gather.outputs[0], `one is taken from the extent, not from anything else: ${sub.inputs}`)
+assert(int64s[sub.inputs[1]]?.join() === '1', `the subtrahend is 1, got ${int64s[sub.inputs[1]] ?? sub.inputs[1]}`)
+assert(slice.inputs[2] === sub.outputs[0], `the slice's end is the computed extent - 1, got ${slice.inputs[2]}`)
+assert(int64s[slice.inputs[1]]?.join() === '0', `starts must be [0], got ${int64s[slice.inputs[1]] ?? slice.inputs[1]}`)
+assert(int64s[slice.inputs[3]]?.join() === '0', `axes must be [0], got ${int64s[slice.inputs[3]] ?? slice.inputs[3]}`)
+assert(int64s[slice.inputs[4]]?.join() === '1', `steps must be [1], got ${int64s[slice.inputs[4]] ?? slice.inputs[4]}`)
+}
+"""
+timeout_ms = 8000
+
+[[tests]]
+name = "export_tangent_last_arr"
+desc = "The other half of the same split, `:tangent/last_arr` -- the cotangent of the value an `append` appended, the last element of the result's cotangent -- exported to ONNX. The operator answers a Camel scalar, which no model may return, so the program lets it decide which array the model gives back and the plan pins the nodes instead: a `Slice` from -1 (the axis' last position) to the axis' own length (one past that position), followed by the `Squeeze` that takes the axis away. The end is the extent and not the position: a start of -1 with an end of -1 is an empty slice."
+kind = "behavior"
+case = "../../../cases/modules/onnx/export_tangent_last_arr.cml"
+args = ["${case}"]
+envs = ["ONNX_OUT=${test_tmp}/export_tangent_last_arr.onnx"]
+expect_exit = 0
+expect_stdout_contains = ["exported"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+async ({ input, assert }) => {
+const path = await import('path')
+const url = await import('url')
+const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
+const { readOnnxNodes } = await import(url.pathToFileURL(helper).href)
+const { nodes, int64s } = readOnnxNodes(path.join(input.test_tmp, 'export_tangent_last_arr.onnx'))
+const slices = nodes.filter((n) => n.op === 'Slice')
+const squeezes = nodes.filter((n) => n.op === 'Squeeze')
+assert(slices.length === 1, `the appended value's half of the cotangent is one Slice, got ${nodes.map((n) => n.op)}`)
+assert(squeezes.length === 1, `and one Squeeze, got ${nodes.map((n) => n.op)}`)
+const [, starts, ends, axes, steps] = slices[0].inputs
+assert(int64s[starts]?.join() === '-1', `the last position is -1, got ${int64s[starts] ?? starts}`)
+assert(int64s[ends]?.join() === '3', `ends must be the axis' own length 3, got ${int64s[ends] ?? ends}`)
+assert(int64s[axes]?.join() === '0', `axes must be [0], got ${int64s[axes] ?? axes}`)
+assert(int64s[steps]?.join() === '1', `steps must be [1], got ${int64s[steps] ?? steps}`)
+// One crop: the squeeze reads the slice's result, so the axis the slice kept is the axis removed.
+assert(squeezes[0].inputs[0] === slices[0].outputs[0], `the squeeze reads the slice, got ${squeezes[0].inputs[0]}`)
+assert(int64s[squeezes[0].inputs[1]]?.join() === '0', `the squeezed axis is 0, got ${int64s[squeezes[0].inputs[1]] ?? squeezes[0].inputs[1]}`)
+}
+"""
+timeout_ms = 8000
+
+[[tests]]
 name = "ort_slice_grad_stride"
 desc = "A slice whose step is not 1 on ONNX Runtime: the model of ort_slice_grad_stride.cml is run for three (w, x, a, b) sets and its three outputs (the loss, `d loss / d x` and `d loss / d b`) are compared with the analytic values -- `w` at the five positions the two rank-1 slices take and zero at the position they do not, `a` at the two columns the rank-2 slice takes -- within 1e-6, so the comparison does not go through Camel's own backward pass. The node count, the ScatterND count and the output shapes are printed too."
 kind = "behavior"

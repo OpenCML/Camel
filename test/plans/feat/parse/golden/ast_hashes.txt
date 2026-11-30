@@ -3586,6 +3586,9 @@ f65b707f3be720d9 ok test/cases/modules/onnx/export_slice_loop_pass.cml
 44367a0913728205 ok test/cases/modules/onnx/export_strict.cml
 caa677ce62fe8812 ok test/cases/modules/onnx/export_struct_element_read_refused.cml
 b785b98d808bee0d ok test/cases/modules/onnx/export_take.cml
+15c77f12539d1cec ok test/cases/modules/onnx/export_tangent_init_arr.cml
+1bb28e521db84a68 ok test/cases/modules/onnx/export_tangent_init_arr_dynamic.cml
+de79776aec23ceb9 ok test/cases/modules/onnx/export_tangent_last_arr.cml
 408d3289af7da21e ok test/cases/modules/onnx/export_train_step.cml
 de71c2311f4855d3 ok test/cases/modules/onnx/export_train_step_adam.cml
 3721b43eeb63e3d4 ok test/cases/modules/onnx/export_train_step_adam_dump.cml
