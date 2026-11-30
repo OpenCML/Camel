@@ -169,6 +169,56 @@ const rule = (id) => RULES.find((r) => r.id === id)
         JSON.stringify(owned) === JSON.stringify(['lane/prl', 'lane/prl-2']), JSON.stringify(owned))
 }
 
+// The plugin loads measure.js as a single copy under its hot directory, where it cannot import its
+// neighbours. Copied alone into an empty directory and run from there (with its own home, so the hot
+// directory is a throw-away), it still reads the arrival class of each delivery branch.
+{
+    const sandbox = fs.mkdtempSync(path.join(os.tmpdir(), 'oversight-hot-'))
+    const repo = path.join(sandbox, 'repo')
+    fs.mkdirSync(repo)
+    const g = (args) => {
+        const env = { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' }
+        const run = spawnSync('git', ['-C', repo, ...args], { encoding: 'utf8', env })
+        if (run.status !== 0) throw new Error(`git ${args.join(' ')}: ${run.stderr}`)
+        return run.stdout.trim()
+    }
+    g(['init', '--quiet', '--initial-branch=integration'])
+    for (const file of ['scripts/lib/reading-scope.mjs', 'scripts/common.js']) {
+        fs.mkdirSync(path.dirname(path.join(repo, file)), { recursive: true })
+        fs.copyFileSync(path.resolve(here, '../..', file), path.join(repo, file))
+    }
+    fs.writeFileSync(path.join(repo, 'scripts', 'generated-files.json'), '{"generated":[]}\n')
+    g(['add', '-A'])
+    g(['commit', '--quiet', '-m', 'tip'])
+    g(['update-ref', 'refs/remotes/origin/integration', 'HEAD'])
+    g(['update-ref', 'refs/remotes/origin/develop', 'HEAD'])
+    for (const [name, file] of [['lane/code', 'src/a.cpp'], ['lane/docs', 'internal/reports/a.md']]) {
+        g(['checkout', '--quiet', '-b', name, 'integration'])
+        fs.mkdirSync(path.dirname(path.join(repo, file)), { recursive: true })
+        fs.writeFileSync(path.join(repo, file), 'x\n')
+        g(['add', '-A'])
+        g(['commit', '--quiet', '-m', name])
+    }
+    const alone = path.join(sandbox, 'alone')
+    fs.mkdirSync(alone)
+    fs.copyFileSync(path.join(plugin, 'measure.js'), path.join(alone, 'measure.mjs'))
+    fs.writeFileSync(
+        path.join(alone, 'run.mjs'),
+        `import { pathToFileURL } from 'node:url'\nconst { measure } = await import(pathToFileURL(${JSON.stringify(path.join(alone, 'measure.mjs'))}).href)\n` +
+            `const r = await measure({ repo: ${JSON.stringify(repo)}, fetch: false })\nconsole.log(JSON.stringify({ d: r.branches.deliveries, e: r.branches.deliveriesError }))\n`,
+    )
+    const home = path.join(sandbox, 'home')
+    fs.mkdirSync(home)
+    const out = spawnSync(process.execPath, [path.join(alone, 'run.mjs')], { encoding: 'utf8', env: { ...process.env, HOME: home, USERPROFILE: home } })
+    let got = null
+    try {
+        got = JSON.parse(out.stdout.trim().split('\n').pop())
+    } catch {}
+    const byName = Object.fromEntries(((got && got.d) || []).map((one) => [one.branch, one.code]))
+    check('measure.js copied alone still reads each delivery branch\'s class through the pushed reading-scope', got && got.e === null && byName['lane/code'] === true && byName['lane/docs'] === false, `${out.stdout}${out.stderr}`)
+    fs.rmSync(sandbox, { recursive: true, force: true })
+}
+
 fs.rmSync(root, { recursive: true, force: true })
 console.log(`oversight-items: ${checks} checks, ${failed} failed`)
 process.exit(failed === 0 && checks > 0 ? 0 : 1)
