@@ -60,6 +60,38 @@ camel-cpp benchmarks/rq1/matrix/a1_fib.cml -o a1 std::opt && ./a1 --arg n=42   #
 Parameters are in `programs.tsv` (`check_args` for the quick size, `bench_args` for the timing
 size). The whole matrix: `matrix.sh check|bench > matrix-<size>.csv`.
 
+### What one cell needs
+
+Taken from a cell actually run on the build host with the installation at `out/latest` (the tree
+at `221add1707`, 2026-12-01), from a copy of this directory:
+
+```
+CAMEL_HOME=<build>/out/latest bash benchmarks/rq1/matrix/run_cell.sh a1 nvm 0 check
+```
+
+- `CAMEL_HOME` is the only variable the cell needs: the binary is `$CAMEL_HOME/bin/camel`, and an
+  installation whose entry point sets its own library path needs nothing else (running with
+  `LD_LIBRARY_PATH` unset is fine). `CAMEL=<binary>` stands in for it; with neither set the cell
+  stops at `CAMEL_HOME: unbound variable`.
+- `awk`, `node` (`phases.mjs`), `mktemp` and `timeout` are used on every cell. `python3` is used
+  only when `expected/<id>-<size>.txt` is missing, and then `reference.py` writes that file into
+  `expected/` -- inside the tree. Everything is in `expected/`, so a cell for an existing id
+  writes nothing; run from a copy when you are adding a size.
+- A `cpp` cell also needs a C++20 compiler (`clang++`, or `CXX`) and the include directory
+  (`CPP_INCLUDES`, default `$CAMEL_HOME/include`); it adds `-lcamel` from `$CAMEL_HOME/libs` only
+  when the build log says `TranslationLinksRuntime`.
+- `CELL_TIMEOUT` (600 s) bounds every cell, `OPT_CHECK_TIMEOUT` (60 s) the `opt=1 size=check`
+  cells.
+- The four time columns are read from the `--time-phases=<file>` timeline the cell passes on every
+  run. A build that did not accept the flag still prints the status, with `exec_ms`,
+  `frontend_ms`, `passes_ms` and `startup_ms` as `NA`; on the build above the flag is accepted even
+  though `--help` does not list it.
+
+The six columns of `matrix-check.csv` are a cell's first four fields plus `status` and `detail`;
+`matrix.sh bench` prints the full thirteen-column line at the bench size, which is where that
+table's times would come from. `matrix-bench.csv` is named below and is not in the tree: the bench
+size has no recorded matrix, only this driver that makes one.
+
 ## Time columns
 
 A cell's line is `program,backend,opt,size,status,exec_ms,frontend_ms,passes_ms,startup_ms,wall_ms,translate_ms,compile_ms,detail`
