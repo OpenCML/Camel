@@ -4562,7 +4562,7 @@ ea736ee9cfc1e851 ok test/cases/opt/progen/findings/tuple_comparison_parse.cml
 305fc2647e3332a0 ok test/cases/opt/progen/judgement/short_circuit_fault.cml
 5124d27b775512cd ok test/cases/opt/progen/judgement/string_of_float_format.cml
 dfe5307a0fe5e59a ok test/cases/opt/rewrite/abandoned_application.cml
-a2d33cdc8ab416c4 ok test/cases/opt/struct_keyed_access/field_read.cml
+8d456a012b84976e ok test/cases/opt/struct_keyed_access/field_read.cml
 5a32c94536d2c3ba ok test/cases/para/core/arm_reads_outer_value.cml
 2d92990199230e04 ok test/cases/para/core/asian_option_mc.cml
 5970ef3e336659f6 ok test/cases/para/core/block_sort_merge.cml

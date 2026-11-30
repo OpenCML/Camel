@@ -23,7 +23,7 @@ file(GLOB _camel_test_pass_sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR
 list(REMOVE_ITEM _camel_test_pass_sources "${CMAKE_CURRENT_SOURCE_DIR}/module.cpp")
 if(NOT _camel_test_pass_sources)
     message(FATAL_ERROR
-        "src/stdlib/test has no pass source beside its module.cpp: the `test::` passes would be missing from "
+        "test/passes/test has no pass source beside its module.cpp: the `test::` passes would be missing from "
         "test.cmo and every plan that names one would fail with `Unrecognized pass`. This is a build error and "
         "not an empty module.")
 endif()

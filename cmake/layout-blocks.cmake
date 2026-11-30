@@ -164,8 +164,8 @@ set(CAMEL_LAYOUT_BLOCK_lib_module_ROOTS
     ${PROJECT_SOURCE_DIR}/src/stdlib/tensor
     ${PROJECT_SOURCE_DIR}/src/stdlib/tensor/signatures
     ${PROJECT_SOURCE_DIR}/src/stdlib/tensor_definitions
-    ${PROJECT_SOURCE_DIR}/src/stdlib/test
-    ${PROJECT_SOURCE_DIR}/src/stdlib/test/include
+    ${PROJECT_SOURCE_DIR}/test/passes/test
+    ${PROJECT_SOURCE_DIR}/test/passes/test/include
     ${PROJECT_SOURCE_DIR}/src/stdlib/test_support
     ${PROJECT_SOURCE_DIR}/src/stdlib/this
     ${PROJECT_SOURCE_DIR}/src/stdlib/tiles
@@ -284,8 +284,8 @@ set(CAMEL_LAYOUT_CATCHALL_ROOTS
     ${PROJECT_SOURCE_DIR}/src/stdlib/tensor
     ${PROJECT_SOURCE_DIR}/src/stdlib/tensor/signatures
     ${PROJECT_SOURCE_DIR}/src/stdlib/tensor_definitions
-    ${PROJECT_SOURCE_DIR}/src/stdlib/test
-    ${PROJECT_SOURCE_DIR}/src/stdlib/test/include
+    ${PROJECT_SOURCE_DIR}/test/passes/test
+    ${PROJECT_SOURCE_DIR}/test/passes/test/include
     ${PROJECT_SOURCE_DIR}/src/stdlib/test_support
     ${PROJECT_SOURCE_DIR}/src/stdlib/this
     ${PROJECT_SOURCE_DIR}/src/stdlib/tiles
@@ -422,10 +422,10 @@ function(camel_layout_add_blocks)
             list(FILTER _sources EXCLUDE REGEX "/parse/src/src/antlr/")
         endif()
         if(_block STREQUAL "lib_module")
-            # `src/stdlib/test` was globbed here until 2026-11-25: its test-only passes were
+            # `test/passes/test` was globbed here until 2026-11-25: its test-only passes were
             # compiled into libcamel, so the library carried the whole `test::` channel and every
             # symbol one of those passes needed became an export of libcamel. They are `test.cmo`
-            # now (src/stdlib/test/CMakeLists.txt, entered from the top-level CMakeLists.txt), and
+            # now (test/passes/test/CMakeLists.txt, entered from the top-level CMakeLists.txt), and
             # this block globs none of them. A regeneration of this file would leave the directory
             # out by itself, because this block's rule skips a directory that has a
             # `CMakeLists.txt` -- a module is built by its own `.cmo` target, never by `libcamel`.

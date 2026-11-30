@@ -77,8 +77,8 @@ BreakLoopRangeTestPass::apply(const camel::runtime::Program *program, std::ostre
                 continue;
             }
             // The wait the loop itself carries: an order edge into the LOOP node, which the layout
-            // now visits before the loop's first round (computeExecutionOrder). 210b42cc9 fixed
-            // that; putting the wait back after the loop's piece is the order that came out
+            // now visits before the loop's first round (computeExecutionOrder). The layout fix
+            // moved it; putting the wait back after the loop's piece is the order that came out
             // of it before that fix, and it is the order this pass asks the tables about.
             const gc_node_ref_t loopRef = plan->topo[li];
             const auto orderPreds       = graph->orderPredsOf(loopRef);
