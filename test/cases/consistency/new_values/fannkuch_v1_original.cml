@@ -1,31 +1,23 @@
 /**
- * fannkuch-redux, the CLBG workload in the language's own spelling. **The reproducer** for
- * `DEFECT-nested-loop-array-write-read-stale` (the card this cut is measured against; the earlier
- * name for the family is retired and is not kept as an alias).
+ * fannkuch-redux, the CLBG workload in the language's own spelling. The reproducer the nested-loop
+ * stale read was found on.
  *
- * The shape: in one block the program writes
- * `count[rr]` and then reads `count[rr]`, and the read sees the value from before the write -- the
- * SSA version of an assignment to a `var` or to an array element is not wired up. That is the
- * mechanism; the loop-carried condition (`loop ... while more`) is not, which is why the
- * counterexample beside this file prints `i = 5` and this one does not terminate.
- *
- * Reading, measured on the 11-27 build (do not re-derive it, take it from here):
- *   `--arg n=2`, `--arg n=3` and `--arg n=4` each ran 8 s without finishing.
- * For this cut to count, these 84 lines must *finish* and their output must equal the reference
- * program's byte for byte (`rebinding_loop.cml` is the smaller member of the same family).
- *
- * This is a corpus record, not a test case: there is deliberately no plan entry and no timeout
- * row for it. Run it by hand with a small `n` and a timeout, never bare:
- *   camel test/cases/consistency/new_values/fannkuch_v1_original.cml std::fvm --arg n=2
- *
- * `n` is read at run time (`--arg n=9`). The output is the CLBG program's two lines: the checksum,
- * then `Pfannkuchen(<n>) = <flips>`.
+ * The cause, found and fixed: `r` is written only by the inner loop of the round, and that loop
+ * writes `count[r - 1]`. The scan that decides which declarations are values read every name inside
+ * the written place as written, so `r`, which only stands in the index, was kept as a cell, and a cell
+ * a nested loop writes is not carried by the loop around it: every round started from the value
+ * `r` was declared with, and the counters never ran out. The smallest shape is
+ * `test/cases/regress/nested_loop_counter_in_index.cml`; this program is read at n = 5, 6 and 7 by
+ * `test/plans/regress/nested_loop_stale_read.plan.toml`, whose answers are the reference's.
  *
  * The permutation order is the CLBG program's own incremental one (rotate `perm1` by `r`, step `r`
  * up while its counter is spent), not lexicographic: the checksum adds or subtracts each
  * permutation's flip count by the parity of its index, so the order is part of the answer.
  *
- * Run: camel benchmarks/rq1/fannkuch-redux/model.cml std::fvm --arg n=9
+ * `n` is read at run time (`--arg n=9`). The output is the CLBG program's two lines: the checksum,
+ * then `Pfannkuchen(<n>) = <flips>`.
+ *
+ * Run: camel test/cases/consistency/new_values/fannkuch_v1_original.cml std::fvm --arg n=9
  */
 
 /** The number of prefix reversals that sorts `perm` (a pancake flip until the first element is 0). */
