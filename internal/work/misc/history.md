@@ -158,3 +158,11 @@ umpy 2.4.3 / Python 3.12.1（ffinity: null 是 Windows 无 os.sched_getaffinity
 归档：D:\Temp\e3-archive\CC2027\eval\results\rq3-autodiff\rq3-autodiff-timing.cn.md（2244 B）、	iming.json（125445 B）。同目录"对错与残差"部分**引用未重跑**。
 
 结论（页上一句）：**"梯度比前向慢 N 倍"在三个程序上都成立，但 N 差一个量级**（Camel 13.3×／34.5×／8.0×；同机 JAX eager 18.1／20.3／14.3，jit+scan 3.1／2.9／1.4）⇒ 只能支撑"每个程序与每个系统各自的 N"，**不能给一个笼统倍数**，也**不与 88 主机读数相比**。
+
+## 2026-11-30T20:15+08:00 协调者：这一条已落，读数补记
+
+上面"修法（D-1130-272 甲）"那段是**修法落地前一分钟**写的，读起来像待办，实际**已落**：scripts/check-ast-hashes.mjs 现在走 esolveChangedBase()（:309-321）——基解析不了时打印 [check-ast-hashes] --changed: base unresolvable (…), read the whole record 并**整份读取**（scripts/lib/changed-base.mjs 见 5966ba5b52、 e8aaf9943 落了 --changed 那段）。
+
+**现场读数（本轮核）**：宿主上 -Plan test/plans/feat/parse/frontend.plan.toml -Tier fast → [PASS] frontend.ast_record_changed、	otal 7 / pass 7 / fail 0、RUN_EXIT=0；--base nosuchref 仍 xit 2（手给错名照旧拒跑，没松）。
+
+**另一半没修、也不归我们**：internal/tools/camel-remote.ps1:396 的 -ChangedBase 默认 origin/develop、:622-634 把它以 --base <sha> 交给检查器 ⇒ 车道检出里没有该 ref 时照旧 xit 2（19:40 devices-warning 那条红出自这里）。要改它、或让它改问 changed-base.mjs，**属元层（决策者那层）**，已报。
