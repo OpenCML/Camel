@@ -3405,3 +3405,10 @@ egionToGraph 全无），而 EACH 条件/体是当前图的 inline 区域。四�
 | C-1130-181 — `docs.snippets_compile` 在尖上红（本日引入，已修） | 2026-11-30 11:20 | done | 定性：`load 34.56` 下仍红、`cpu 73.85 < 120` 预算 ⇒ **不是预算类**；缺陷点 `src/stdlib/opt.cml:592` 的示例写 `->opt::optimize`，而检查器给的包裹是 `import { optimize, … } from opt` ⇒ **模块体内该写裸名，`module::name` 是命令行写法**。修法只动那一行注释：`lane/docs-examples-self-contained@195e6a74a7`（1+/1−），`feat/docs_links` ⇒ `[PASS] docs.snippets_compile 73.03 s cpu`、`27/27`、`checks: 1 run, 0 failed`。`export func optimize` 与 pass 语义一字未动。 |
 | C-1130-182 — C2 第 4 步（3b）拆成"一段一回合" | 2026-11-30 11:20 | doing | `lane-editview-a` 停在 `lane/c2-pass-call@9d806ea5c6`（3a 已成：`.cpp` 只 4+/20−、无功能改动、读数 `1733/1728/0/4/known 1` 同）；3b 交给 `cap-probe` 在 `effect-audit` 树上续做（**树名不是 `c2-pass-call`，我先前给错**）。形状改为**工厂形钩子**：`params.h` 加 `CamelPassFactoryLookup` + `set/get`，`resolvePass` 未命中登记表后查一次（空 ⇒ 落既有 `throwUnresolvedPass` 原文），`findPassFactory:924`/`constructPass:2214`/`requireKnownPasses:2496` 只**核对**走这条路 ⇒ 收口点是 1 个、验证点 3 个。未装用测试里 `setCamelPassFactoryLookup(nullptr)` 造（用例留枝里）。每回合一段、读数没到不开下一段。 |
 | C-1130-183 — `edit`/`view` 块：规则早就在，缺的是用例 | 2026-11-30 11:20 | done | `fmt.cpp:1563 visitEditExpr`、`:1565 visitViewExpr`、调度 `:2328/:2329` 都在；尖上 `camel-format -i` 对 `edit g = f { print(1) }` 与 `view g = f { return 1 }` 均 RC=0 且缩进正确；全树**没有任何用例**用块语法 ⇒ 旧账"格式化器缺 `EditExpr` 规则"是**已在基上成立的活**（第 8 次）。已补 `cdd7802c46`（用例 + golden + 计划条目，`feat/format` 33/33）；自曝一处"我写的 golden 少了末尾换行"导致的误红。 |
+
+## 2026-11-30 11:40 派工回执补登（插件点名两条 `taken` 未落行）
+
+| 派工 | 题目 | 处置与现在到哪一步 |
+|---|---|---|
+| D-1129-004 | 17 页问题页落实 + 每日审查第 1–7 条（`internal/plans/2026-11-30-next-12h.cn.md:23` 格 7） | **已进 backlog**（本文件 `:2910` 一行 `doing`）：08:00 回填"17/17 页都有答复（末页在 `fsh-dev @ b9a8b5f8ae`），审查仍 1/7 落地"；08:xx 进一步把判据从"11 页"改按 **17 页**、名单固化进计划页格 7。剩余 = 审查 6 条归协调者推进；页本身不再有未答复项。 |
+| D-1129-005 | C7 前的排序（C8 插队、W8–W11 让格、冻结改到 12-03 20:00） | **已进 backlog**（本文件 `:2911` 一行 `done`）：排序已被后续派工取代（C8 插队、`W8–W11` 让格、冻结改 12-03），本条无剩余步。 |
