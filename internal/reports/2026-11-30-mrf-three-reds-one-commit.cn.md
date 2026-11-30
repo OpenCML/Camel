@@ -46,6 +46,7 @@ exit of 'main' without being handled: GpuScopeUnsupported: `#gpu` scope 'grad(lo
 **不是"派生图没被摆到设备上"**：作用域被拒，程序在打印 `moved`/`wrong` 之前就以 exit 1 结束，所以那两行
 缺失是结果不是原因。`TILES_PLACEMENT` 里 `gpu 0 / gpu_required 11`（`step`）与 `0/37`（`grad(loss)`）是
 "被拒所以没摆"的读数；`TILES_RESIDENCY` 那侧仍写 `device:36`——两张表量的不是同一件事，别拿后者当放置证据。
+这两张表的关系待 tiles 侧确认；本页只用 `TILES_PLACEMENT` 的 `gpu 0/required 11` 与 `GpuScopeUnsupported` 的原文做判据。
 
 缺的那一侧有四处，全在同一棵树里：
 
