@@ -849,13 +849,44 @@ function sameTreeReading(args, baseSha, mergedSha, laneSha) {
     return { reading, laneSha, builtFrom: fs.existsSync(built) ? built : null, readText }
 }
 
+/**
+ * The seat has to be the tree this batch reads, and the tree it reads is a commit.
+ *
+ * A batch fetches, checks out the base, merges the lanes into it, and then builds and reads what came
+ * out. A path that no commit holds is read by that build and that plan run while the push carries
+ * only commits, so the reading would describe a tree nobody can fetch -- and one stray file in the
+ * tree under test is enough to change what a case reads. So the batch stops here, before the fetch,
+ * the checkout, the build and the read, and prints every path it found: whoever clears them has to
+ * see which they are.
+ *
+ * Ignored paths are not a dirty seat. The build's `out/`, the runner's `test/results/` and whatever
+ * else `.gitignore` covers are output, not work, and `git status` does not list them. The reading is
+ * `--untracked-files=all` so an untracked directory is named by its files and not by the directory.
+ * No switch skips this check: a batch reads the tree it names or it does not start.
+ */
+function refuseUncommittedSeat() {
+    // `core.quotepath=false` so a name outside ASCII reaches the reader as it is: the list is there to
+    // be acted on, and `"\346\234\252..."` is not a name anyone can hand back to a shell.
+    const state = git(['-c', 'core.quotepath=false', 'status', '--porcelain', '--untracked-files=all'])
+    const paths = state.out.split('\n').filter((line) => line !== '')
+    if (paths.length === 0) return
+    const listed = paths.map((line) => `  ${line}`).join('\n')
+    fail(
+        2,
+        `the seat ${seat} is not the committed tree this batch reads: ${paths.length} path(s) are edited or untracked\n` +
+            `${listed}\n` +
+            'The merge seat reads only committed trees: commit what belongs in this batch, or remove it, and run the batch again. ' +
+            'Ignored build output (out/, test/results/) is not listed and does not stop a batch.',
+    )
+}
+
 function main() {
     const args = parseArgs(process.argv.slice(2))
     seat = path.resolve(args.seat)
     buildTimeout = args.buildTimeout
     readTimeout = args.readTimeout
     const startedAt = Date.now()
-    if (git(['status', '--porcelain']).out) fail(2, `the seat ${seat} has uncommitted changes; a batch starts on a clean tree`)
+    refuseUncommittedSeat()
     if (args.fetch) {
         git(['fetch', '--quiet', args.remote])
     }

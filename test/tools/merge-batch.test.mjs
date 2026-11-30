@@ -1483,6 +1483,109 @@ check(
     noiseDocs.out,
 );
 
+// --- the seat is read as a committed tree, or the batch does not start ------
+// A batch names a commit and reads that commit: a path no commit holds is read by the build and the
+// plan run while the push carries only the commits. The readings below are the guard's contract -- a
+// dirty seat stops it before the build and the list names every path, whatever kind of path it is; a
+// clean seat starts as before; and ignored build output is not a dirty seat.
+function guardScenario(tag, prepare) {
+    const dir = path.join(root, `guard-${tag}`);
+    const bare = path.join(dir, 'remote.git');
+    const work = path.join(dir, 'maker');
+    const seatDir = path.join(dir, 'seat');
+    execFileSync('git', ['init', '--quiet', '--bare', '--initial-branch=integration', bare]);
+    execFileSync('git', ['init', '--quiet', '--initial-branch=integration', work]);
+    identity(work);
+    git(work, ['remote', 'add', 'origin', bare]);
+    write(work, 'base.txt', 'base\n');
+    // The repository's own arrangement: the build and the test output are ignored, and they exist in
+    // the seat after a build whether or not anyone committed anything.
+    write(work, '.gitignore', 'out/\ntest/results/\n');
+    commit(work, 'integration tip');
+    const branches = prepare(work);
+    git(work, ['push', '--quiet', 'origin', '--all']);
+    execFileSync('git', ['clone', '--quiet', '-c', 'core.autocrlf=false', bare, seatDir]);
+    identity(seatDir);
+    for (const name of branches) git(seatDir, ['fetch', '--quiet', 'origin', `${name}:${name}`]);
+    const laneArgs = branches.flatMap((name) => ['--lane', `${name}=adds files`]);
+    return {
+        seat: seatDir,
+        run: () => {
+            fs.rmSync(buildLog, { force: true });
+            const result = spawnSync(process.execPath, [tool, '--seat', seatDir, ...laneArgs, '--build', `node "${buildStub}"`], {
+                encoding: 'utf8',
+            });
+            return {
+                status: result.status ?? -1,
+                out: `${result.stdout ?? ''}${result.stderr ?? ''}`,
+                builds: fs.existsSync(buildLog) ? fs.readFileSync(buildLog, 'utf8').split('\n').filter(Boolean).length : 0,
+            };
+        },
+    };
+}
+
+const guarded = guardScenario('seat', (work) => {
+    laneOn(work, 'lane/adds', 'integration', { 'new.txt': 'new\n' }, 'add new.txt');
+    git(work, ['checkout', '--quiet', 'integration']);
+    return ['lane/adds'];
+});
+
+write(guarded.seat, 'uncommitted-note.txt', 'a note nobody committed\n');
+const dirtyUntracked = guarded.run();
+check(
+    'an untracked file stops the batch before the build, and the diagnosis names the file',
+    dirtyUntracked.status === 2 &&
+        dirtyUntracked.builds === 0 &&
+        dirtyUntracked.out.includes('reads only committed trees') &&
+        dirtyUntracked.out.includes('uncommitted-note.txt') &&
+        !dirtyUntracked.out.includes('merged    1'),
+    dirtyUntracked.out,
+);
+
+fs.rmSync(path.join(guarded.seat, 'uncommitted-note.txt'));
+fs.appendFileSync(path.join(guarded.seat, 'base.txt'), 'edited in the seat\n');
+const dirtyTracked = guarded.run();
+check(
+    'an edit to a tracked file stops it as well, with the file in the list and the reason stated',
+    dirtyTracked.status === 2 &&
+        dirtyTracked.builds === 0 &&
+        dirtyTracked.out.includes('reads only committed trees') &&
+        dirtyTracked.out.includes('base.txt'),
+    dirtyTracked.out,
+);
+git(guarded.seat, ['checkout', '--', 'base.txt']);
+
+// A record a seat holds but has not committed is the same kind of path: the batch reads the commit,
+// so the records a seat writes before a batch are committed first.
+write(guarded.seat, 'internal/work/item/history.md', 'a record written in the seat\n');
+const dirtyRecord = guarded.run();
+check(
+    'a record the seat has not committed stops it too, so the seat commits its records before a batch',
+    dirtyRecord.status === 2 &&
+        dirtyRecord.builds === 0 &&
+        dirtyRecord.out.includes('reads only committed trees') &&
+        dirtyRecord.out.includes('internal/work/item/history.md'),
+    dirtyRecord.out,
+);
+fs.rmSync(path.join(guarded.seat, 'internal'), { recursive: true, force: true });
+
+// The build's own output is not work: it exists after every build and the seat is still clean.
+write(guarded.seat, 'out/latest/build-info.json', '{}\n');
+write(guarded.seat, 'test/results/run/summary.json', '{}\n');
+const ignoredOnly = guarded.run();
+check(
+    'ignored build output is not a dirty seat: the batch starts and merges the lane',
+    ignoredOnly.status === 0 && ignoredOnly.out.includes('merged    1') && !ignoredOnly.out.includes('reads only committed trees'),
+    ignoredOnly.out,
+);
+
+const afterClean = guarded.run();
+check(
+    'with every path committed or gone, the seat reads as before',
+    afterClean.status === 0 && !afterClean.out.includes('reads only committed trees'),
+    afterClean.out,
+);
+
 if (!process.env.KEEP_TMP) fs.rmSync(root, { recursive: true, force: true });
 
 const failed = checks.filter((one) => !one.holds);
