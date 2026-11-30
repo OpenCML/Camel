@@ -33,6 +33,14 @@ import { isRedStatus } from './run-tests.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const tool = path.resolve(here, '..', '..', 'scripts', 'merge-batch.mjs');
 
+// This self-test builds its own repositories, its own integration tips and its own base commit, and
+// it asks `--changed` about those. A `CAMEL_TEST_BASE` present in the caller's environment -- a gate
+// that exported one, a lane mid-rebase -- is inherited by every child process below and makes
+// `--changed` answer about a tree these scratch repositories never had, so the run goes red for the
+// caller's environment instead of for the tool. Removed once, here, so what the children see is the
+// base this file makes.
+delete process.env.CAMEL_TEST_BASE;
+
 const checks = [];
 function check(name, holds, detail) {
     checks.push({ name, holds: Boolean(holds), detail: detail ?? '' });
