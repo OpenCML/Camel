@@ -1,0 +1,82 @@
+# RQ3 · W6 与 W9 的读数（构建机，不量时间）— 初步版
+
+`tip 248bcdc728`（`lane/commit-walk`；源码与 `origin/integration fcd31fa9c4` 相同，本枝只多 9 行 `draft_session.cpp`，与本次读数无关）· 构建机 `zjwei@camel-work` `[load]` 30–50（1m，含约 3 核非 Camel）· 2026-11-30 · **初步版，不是定版读数**。
+
+口径出处：`internal/plans/2026-11-30-12-to-24.cn.md:26`（W6）、`D-1130-199`（W9）；行的意思照 `CC2027/eval/DESIGN.md` 第十一节与 `2026-11-28-cc-eval-preliminary.cn.md` 里 RQ3 三行的原文，**不换口径**。
+
+## W6-1 · Lang 写的优化遍对 C++ 版，全语料
+
+语料 = `test/cases` + `benchmarks` + `examples` + `exemplars` 里全部 `.cml`，**4433 个程序，不是抽样**。每个程序两边各跑一条流水线，跑到 `std::nvm` 的终稿输出：
+
+- Lang 侧：`opt::fold opt::cse opt::dce opt::inline`（`src/stdlib/opt.cml`）
+- C++ 侧：`std::cxx::fold std::cxx::cse std::cxx::dce std::cxx::inline`
+- 节点数：`std::stats` 的 `GRAPH_STATS.nodes`；代码行数：`std::cpp` 输出的行数
+
+**逐字节相同数必须拆开读，4373 这个数不单独出现**（前一次交回把它写成一行，会让人以为那 1694 个比过字节）：
+
+| 桶 | 程序数 |
+|---|---|
+| 两边都跑到（exit 0） | 2471 |
+| └ 其中逐字节相同 | **2444** |
+| └ 其中逐字节不同 | **27** |
+| 两边都被前端拒（诊断相同，未比字节） | 1694 |
+| 一边超时（20 s） | 14 |
+| 一边非零、另一边不是同一形态 | 254 |
+| 合计 | 4433 |
+
+节点与行数（全语料合计，含未跑到的程序各自的 0）：
+
+| 量 | Lang 侧 | C++ 侧 |
+|---|---|---|
+| 节点数合计 | 360,597 | 412,341 |
+| `std::cpp` 代码行合计 | 233,807 | 222,644 |
+
+**27 个不同者逐名归因**（`w6-1-divergent.csv`）：`test/cases/linear/nvm/{acc,fib1,fib2}.cml`、`test/cases/perf/fib_recursive.cml`、`test/cases/smoke/core/fib10_pipeline.cml`、`test/cases/para/core/*`（4 个）、`test/cases/modules/**`（8 个）、`test/cases/loops/grad_*.cml`（2 个）、`test/cases/compile/var/unused_assigned_value_both_bodies.cml`、`test/cases/opt/e9/{rc07_seed140,rc29_seed311}.cml`、`test/cases/linear/runtime/var_read_before_{region,write}.cml`。
+**归因状态：一条都没有归到因**——CSV 里 `attribution` 列全部写 `not attributed`。**推断（不是读数）**：多数看起来是输出里带时序/计数的程序（`para/core/*_timing`、`perf/*`、`linear/nvm/*`），但这些程序在两条流水线下应产出相同结果，差的到底是什么没有查；只有查过才写"两条流水线取舍不同"或"Lang 遍错"。**这一列现在空着是缺口，不是结论。**
+
+## W6-2 · 写错的阶段能否被发现
+
+**前缀差分**（仓内 `test/tools/progen/progen.py diff`，DESIGN 第 20 条要的生成器与差分脚本；参考输出由 `model.py` 计算）：
+
+- `--matrix quick`，`--seeds 1-100`：**100 个程序 × 33 格 = 3300 格**（每格 = 一个前缀 × 一个后端；前缀为 `default, none, inline, fold, cse, dce, simplify, opt, macro+opt`，后端为 `nvm, fvm, jit, prl`）。
+- 结果：**OK 3182，REFUSED 12，REFUSED_UNLOCATED 40，RUN_ERROR 66；有坏格的程序 6 个**。
+- **"第一处分歧前缀 = 出错阶段"的表**：`w6-2-prefix-matrix.csv`，逐 seed 一行（`first_diverging_prefix` 与那一格的原始 outcome）。**注意这 6 个程序的坏格目前在 `default`/`none` 档就有（生成器或前端的差异），不是某个优化阶段的错**——判到阶段要先排除"不带任何遍就坏"的程序。
+- `--matrix full` 每程序 101 格（3 个 seed 试跑 303 格全 OK），**未跑 100 个**：`full` 一档约 1 万格，超过 24:00 前的时间窗，记为缺项（原因是时间，不是失败）。
+
+**故障注入**（`w6-2-faults.csv`）：
+
+| 类 | 形状 | 由哪一层发现 | 读数 |
+|---|---|---|---|
+| 1 非法图 | 13 个形状（`commit_order`、`commit_effect`、`commit_cycle`、`commit_exit_region`、`commit_ancestor_region`、`commit_sibling_arm`、`commit_loop_body_read`、`commit_port_type`、`commit_made_graph_order`、`commit_made_graph_port_type`、`commit_value_retype_twice`、`commit_dangling_input`、`commit_inline_region_root_unordered`） | **提交校验** | `test/plans/feat/opt/commit_refusal.plan.toml` 尖端 **`total 16, pass 16, fail 0`**（含 3 条不注入的对照） |
+| 2 图合法而语义变 | `a<b` 改成 `a>b`；`a*2` 改成 `a+3` | **提交校验拦不住；只有前缀差分能发现** | `internal/reports/cc-eval-prelim/2026-11-28/C-semantic-faults2.cml` 在尖端跑：输出 `true / 10 / false / 8`，**exit 0、无诊断**（比较被翻转、常量被错折，两条都静默） |
+| 2 图合法而语义变 | 其余三种（漏顺序边等） | — | **缺项：未在尖端构造。** 原因：`DESIGN.md` 第 530 行已把"漏一条效应顺序边"从第一类划到第二类，构造它要改写的库本身支持顺序边注入，本枝没有这个工具 |
+
+## W6-3 与 W9 · 库的规模表（同一张表的续表，一行一个库）
+
+口径逐列声明（与 `tab:libraries` 的 L1 同）：**代码量 = `wc -l` 物理行**（含空行与注释，`git ls-files` 的文件集）；**规则条数 = `^export rule` 行数**；`^export func` 另记一列，因为 `int8.cml` 是 1 规则/0 函数，合成一列就看不见它。
+
+| 库 | 文件 | 代码量（`wc -l`） | 规则 | `export func` |
+|---|---|---|---|---|
+| 求导 · `rulesets/jvp.cml` | 1 | 2292 | 113 | 16 |
+| 求导 · `rulesets/transpose.cml` | 1 | 1867 | 71 | 1 |
+| 量化 · `rulesets/int8.cml` | 1 | 71 | 1 | 0 |
+| ONNX 导出 · `src/stdlib/onnx/**` | 21 | 15044 | 0 | 0 |
+| 等价饱和代数优化器 · `src/stdlib/rewrite/**` | 10 | 6758 | 0 | 0 |
+| 批处理 · `rulesets/vmap.cml` | 1 | 664 | 27 | 28 |
+| Lang 优化遍 · `opt.cml`（对照行） | 1 | 598 | 0 | 7 |
+| 其 C++ 版 · `std/std/cxx/opt/**`（对照行） | 27 | 8816 | 0 | 0 |
+| **共用机制（W6 一行）** | **160** | **76,383** | — | — |
+
+共用机制 = `src/kernel/runtime` 49 文件 32,570 行 + `src/kernel/core` 98 文件 37,634 行 + `src/kernel/execute` 13 文件 6,179 行（`.cpp`/`.h`，`git ls-files` 的集合）。原生算子实现 `src/kernel/core/operator_*.cpp` 4 文件 1,920 行，已含在 `core` 里，不重复计。
+
+**W9 的两列是缺项，写在这里不编**：`用到哪些通用算子` 与 `契约如何检验` 两列本页没有数——前者要解析每个库的规则体里出现的算子名（本枝没有这个工具），后者要逐库指出跑哪条计划、判定什么（`feat/modules/rules`、`feat/modules/rules_quant.plan.toml`、`feat/opt`、`onnx` 各计划都跑得通，但"每个库的契约在哪条计划上判、判的是哪一句"没有逐条对过）。**下一份读数补这两列**，本页只交已量到的四列。
+
+## 附：文件
+
+- `w6-lang-vs-cxx.csv` — 4433 行逐程序：`program,lang_exit,cxx_exit,bytes_equal,lang_nodes,cxx_nodes,lang_code_lines,cxx_code_lines,note`
+- `w6-1-corpus-splits.csv` — 上一张表的桶
+- `w6-1-divergent.csv` — 27 个不同者（`attribution` 全部 `not attributed`）
+- `w6-2-prefix-matrix.csv` — 100 seed 的格与首歧前缀
+- `w6-2-prefix-summary.csv` — 3300 格的 outcome 计数
+- `w6-2-faults.csv` — 两类注入 × 层 × 是否发现 × 发现处
+- `w6-shared-mechanism.csv` — W6-3/W9 那张表的机读版

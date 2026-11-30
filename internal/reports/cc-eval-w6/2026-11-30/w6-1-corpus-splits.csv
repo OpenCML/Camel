@@ -1,0 +1,8 @@
+bucket,programs
+both ran (exit 0 both sides),2471
+  of which byte-identical,2444
+  of which differ,27
+front end refused both sides,1694
+one side timed out,14
+one side non-zero,254
+total,4433
