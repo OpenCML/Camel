@@ -620,3 +620,19 @@ o rule in test/plan-selection.json matches the 3 changed file(s) … so the sele
 2. `out/latest/build-info.json` 是 **2026-11-28 的旧产物**（`builtAt 2026-11-28T15:19:25Z`、`revision 8b4b4a7f45`、`bin/` 13 个 exe 全是 11-28 23:19）⇒ **"座位有 `out/latest`" ≠ "座位有本会话构建"**。规则：任何读数里 `build-info.json` 的日期不是当天就停。
 
 **清理**：四条试验车（`lane/mbgen-src` `0afc31f84f`、`lane/mbgen-noise-gen` `af9079e922`、`lane/mbgen-noise-rec` `a90354b8b3`、`lane/mbgen-src2` `f43c81f34e`，均为一次性探针车）删前贴 `git log -1`、删后 `git branch --all | Select-String 'mbgen'` 只剩交付车；临时座位 `worktree remove --force` 后 `Test-Path` = False。
+
+## 2026-12-01T08:0x 队列口径三条（今晚踩过的坑，写下来）
+
+1. **被拒的批 = 一辆都没进**：上一批 `non-fast-forward` 被拒，我曾误以为 4 辆已在尖上。以后只认逐枝 `git merge-base --is-ancestor`；合并位报"批落"要带"这些枝现在都是尖的祖先（N/7 rc=0）"。
+2. **排队 sha 不因当尖前进而失效**：`merge-batch` 把车道并到**当尖**，所以 `f878092360`（基 `4c23946b10`）仍可装；**擅自 rebase 换 sha 会让队列失效**。
+3. **装"改合并工具本身"的车（`merge-batch-generate`）前必须先停批**，否则批与工具改动互相踩。
+
+**golden 类文件（`ast_hashes.txt`）只能由那棵树自己的构建重录**：合并位本地没有 `out/latest`，代跑等于"用别人的构建证明它那两行"。`probe/inplace-append-in-arm` 因此压后，由它自己的车道换底重录。
+
+## 2026-12-01T07:4x 三笔工具车的读数与一条教训
+
+**① push guard 文案漂移（一直在挡开新工作树）**：`.husky/pre-push:57` 现在打 `process-traces: … adds no non-merge commit no remote holds; nothing judged`，而 `internal/tools/push-hooks-guard.ps1:160` 的正则还认旧的 `adds no commit no remote holds` ⇒ `new-worktree.ps1` 建好树却报 STOP、不给 `ready:`。`lane/misc-push-guard-drift @ d4466a8b6c` 把正则改成**同时认两种拼法**（**钉死一种拼法会把能跑的钩子读成沉默**）+ 自检夹具同步；钩子本身一行没动（元层归决策者）。读数：`21 checks, 0 failed`；`-VerifyOnly` rc=0 打出 `guarded`；临时建树结束行是 `ready: … at ec6893f89` 而**不是 `STOPPED`**。**注意**：合进 integration 之前，主检出那份守卫仍是旧的 ⇒ 建树请用已修树的脚本或先 `-VerifyOnly`。
+
+**② 晋级读整层的计划数：414 vs 413，差的那一条是 `perf`**（`lane/tools-meta-promote @ dfd251ebdb0c`）：第一版 `layerPlans()` 用**工作进程自己那棵树**的 runner 数测量树的计划，"目标就是 plans 根"时排除 `perf`/`stress` 的规则因此没生效（`plansOfTarget` 是拿目标跟**本模块的** plans 根比），数出 **414**、跑出 **413**，差值正是 `test/plans/perf/compile/stream.plan.toml`；改成 import **测量树自己**的 runner 后 414→413。**结论：同一条规则必须由同一棵树里的同一个模块来读，否则"读整层"与"读计划清单"会各说各话。** 这条是新加的判据（`promote.test.mjs` 断言 `job.json.plans` 形状与两步各一份记录）自己抓出来的。
+
+**③ 补丁 hash 的读数为什么会缺**：`-AsMerge` 对**不干净的检出直接拒**（`1 dirty file(s) that -AllowDirty does not name` ⇒ exit 2），而 `-Plan` 那趟的 `.lane` 只落在宿主、只有 `-AsMerge` 会取回 ⇒ "打了补丁的那次有 `dirty=` 与 `patch=`"造不出读数。**裁定：选 (a)**——给 `-Plan` 也加 `-FetchFile <.lane>`，**不动 `-AsMerge` 拒脏检出的口径**（"这个提交被量过"必须成立）。

@@ -245,3 +245,11 @@ diff --stat origin/integration...HEAD: 7 files, +171
 - 两个用例与计划在尖上与旧笔**逐字相同**（`git diff` 空）；尖上 `builder.h` 之后又被 ≥6 笔改过 ⇒ **换底那笔是回退**。
 - 读数：`test/plans/probe/block_footprint.plan.toml -Tier all -Backends nvm,fvm,jit,prl` ⇒ **2/2**（`keeps_its_promise` 与 `names_the_one_resource`），`tip 36f95c63bf`。
 ⇒ **这一件没有待做项**，之前记的"仍在队列外"作废。
+
+## 2026-12-01T07:3x 结项：这条已交付，内容由 `tmp-tangent-rebased` 进尖
+
+`lane/pass-as-function-tangent-arr @ eac094028c`（8 笔）逐条判过：`git cherry origin/integration eac094028c` **八笔全 `-`**（patch 等价已在尖上）；当尖有 `5b1b22561a Merge tmp-tangent-rebased into integration`，`tmp-tangent-rebased` 已在 `git branch --merged origin/integration` 里。
+
+整理过一次（8 笔 → 2 笔 `f3e29cd69b` + `c48e3f6aaf`，**树与原尖逐字节相同** `35674c3af649…`），但 `git merge-tree --write-tree origin/integration c48e3f6aaf` 只剩两处冲突、**零净增**，其中 `src/kernel/runtime/draft_regions.cpp` 是**倒退**（当尖更晚把 `setRegionPorts` 收窄成"只搬 `Port` 节点"，这枝是更早的无条件版本）⇒ **不合并、不跑 `-AsMerge`**（跑了只会得到一份会被当成"可进队列"的假读数）。
+
+**处置**：`archive/lane-pass-as-function-tangent-arr @ eac094028c` 归档，枝删、工作树移除。**这不是"没人经手"，是"已经做完"**——插件按"pass-as-function 没人经手"报警的口径要改。若论文仍要引这条线，价值只在历史里（含 `b791979844` 那段），要的是归档标记而不是重新压。
