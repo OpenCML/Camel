@@ -112,10 +112,13 @@ node scripts/promote.mjs cancel [<任务号>]                  # 结束工作进
    由 `scripts/merge-batch.mjs` 写；`Lane branch: lane/x at <sha>` 单独一行不算说明（AGENTS.md）。
 2. **`.cml` 改动 ⇒ AST 账。** 批里改过 `.cml` 就在合并后 `-Check ast-hashes --base` 复测；红了窄口重录
    （`-UpdateAstHashes -AstOnly <精确路径逗号连接>`）**作为这一批自己的重录提交**；不许手写 hash、不许全量。
-   **车内自带 `ast_hashes.txt` 的枝要摘出来、排到记录枝之后**：记录枝按合并树重录，车带来的那几行正是 `ast_record`
-   新红的来源（铁律 31 不许"只改生成物的提交"，但**混在别的提交里的那几行**照样跟车走）。
-   2026-11-30 的实例：7 条一车在 `ae852e3c0b` 上 `MB_EXIT=5`，唯一新红 `parse.frontend frontend.ast_record_changed`
-   = `jit-exec-onto-invoke` 自带 `ast_hashes.txt` 4 行；摘掉它、单条 `case-threads` 先落，记录枝随后。
+   **`ast_hashes.txt` 是车道的交付物，不是"合并时统一重生成"的那种生成物**（决策者 2026-11-30 定，
+   `D-1130-260`）：`scripts/generated-files.json` 只列 `coverage-table.json`、`docs/stdlib-reference.md`、
+   `internal/reports/README.md` 三个；铁律 31 的"只改生成物的提交"只指这三个。所以**改过 `.cml` 的车道要在
+   换底后的树上为自己新增/改动的用例重录 AST 记录**（`-UpdateAstHashes -Check ast-hashes`，见到 `kept` 行），
+   让 `parse.frontend frontend.ast_record_changed` 绿；**枝条不带自己的记录 = 少交交付物**，
+   合并时才会以"新红"的形式暴露（2026-11-30 的实例：7 条一车在 `ae852e3c0b` 上 `MB_EXIT=5`，
+   唯一新红就是这个，来自 `jit-exec-onto-invoke` 没带记录）。
 3. **红要分级。** 语料/记录/旧切点（同类）可自修；**方向相反**（c）停手报，不自己解。
 4. **零改动也要报。** 报"没有待合内容"比报"合并成功"有用。
 5. **撤一笔合并之前，先查金标有没有被单独按它重录过（`D-1127-207`）。**
