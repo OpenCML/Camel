@@ -634,11 +634,12 @@ if ($AsMerge) {
     if (-not $PSBoundParameters.ContainsKey('ChangedBase')) {
         $changedBaseRef = if ($upstreamRemote) { "$upstreamRemote/integration" } else { 'origin/integration' }
     }
-    $asMergeBase = (@(git -C $Path rev-parse --verify --quiet "$changedBaseRef^{commit}" 2>$null) | Select-Object -First 1)
-    if (-not $asMergeBase) {
-        Write-Host "[camel-remote] ERROR -AsMerge: cannot read $changedBaseRef here, so what a merge would read is unknown and nothing is selected."
+    $asMergeResult = Get-CamelAsMergeBase -Path $Path -Ref $changedBaseRef
+    if ($asMergeResult.Problem) {
+        Write-Host "[camel-remote] ERROR $($asMergeResult.Problem)"
         exit 2
     }
+    $asMergeBase = $asMergeResult.Base
     $Changed = $true
 }
 $cfg = Get-CamelGateConfig -LocalConfig $LocalConfig -ScriptRoot $PSScriptRoot -Override @{

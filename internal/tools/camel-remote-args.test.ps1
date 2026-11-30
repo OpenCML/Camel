@@ -229,6 +229,26 @@ Check 'a word without = is refused' ($envBare.Problem -like '*NAME=VALUE*') $env
 $runShape = "cd `$R/ && CAMEL_TEST_RUN_NAME='r' " + $envOk.Text + "node scripts/test.js 'p' --jobs 8"
 Check 'the run-name shape reads the assignments before the runner' ($runShape -match "CAMEL_TEST_RUN_NAME='[^']*' (\w+='[^']*' )*node ") $runShape
 
+# --- -AsMerge: the base is the integration tip, and only a branch on it may read --
+$asMergeRepo = Join-Path $scratch 'as-merge-repo'
+New-Item -ItemType Directory -Force -Path $asMergeRepo | Out-Null
+function Invoke-AsMergeGit { git -C $asMergeRepo -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false @args | Out-Null }
+Invoke-AsMergeGit init -q -b integration
+Invoke-AsMergeGit commit -q --allow-empty -m a
+$asMergeOld = (git -C $asMergeRepo rev-parse HEAD)
+Invoke-AsMergeGit commit -q --allow-empty -m b
+$asMergeTip = (git -C $asMergeRepo rev-parse HEAD)
+Invoke-AsMergeGit checkout -q -b onTip
+Invoke-AsMergeGit commit -q --allow-empty -m c
+$onTip = Get-CamelAsMergeBase -Path $asMergeRepo -Ref 'integration'
+Check 'a branch on the integration tip reads against the tip' ($onTip.Problem -eq '' -and $onTip.Base -eq $asMergeTip) "$($onTip.Base) $($onTip.Problem)"
+Invoke-AsMergeGit checkout -q -b behind $asMergeOld
+Invoke-AsMergeGit commit -q --allow-empty -m d
+$behind = Get-CamelAsMergeBase -Path $asMergeRepo -Ref 'integration'
+Check 'a branch whose merge base is not the tip is refused locally, naming both' ($behind.Base -eq '' -and $behind.Problem -like '*rebase onto the current integration tip first*' -and $behind.Problem.Contains($asMergeOld.Substring(0, 12)) -and $behind.Problem.Contains($asMergeTip.Substring(0, 12))) $behind.Problem
+$missing = Get-CamelAsMergeBase -Path $asMergeRepo -Ref 'origin/integration'
+Check 'a tip that cannot be read here says to fetch and rebase' ($missing.Base -eq '' -and $missing.Problem -like '*fetch it, then rebase*') $missing.Problem
+
 # --- result ------------------------------------------------------------------
 Write-Host ''
 if (-not $Keep) { Remove-Item -Recurse -Force $scratch -ErrorAction SilentlyContinue }

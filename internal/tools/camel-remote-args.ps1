@@ -160,3 +160,22 @@ function Get-CamelEnvAssignments {
     }
     return @{ Text = $text; Problem = '' }
 }
+
+# The base a `-AsMerge` run reads against: the merge base of the branch's HEAD and the integration
+# tip, which must be that tip itself. A branch not rebased on the current tip reads a tree the merge
+# would not have, so its reading cannot stand for the merge's: it is refused here, before anything is
+# sent to the host (which holds the branch's commits, not a tip the branch does not contain).
+# Returns `@{ Base = <commit>; Problem = '' }`, or an empty Base and the reason.
+function Get-CamelAsMergeBase {
+    param([string]$Path, [string]$Ref)
+    $tip = (@(git -C $Path rev-parse --verify --quiet "$Ref^{commit}" 2>$null) | Select-Object -First 1)
+    if (-not $tip) {
+        return @{ Base = ''; Problem = "-AsMerge: cannot read $Ref here; fetch it, then rebase onto it. What a merge would read is unknown, so nothing is selected." }
+    }
+    $mergeBase = (@(git -C $Path merge-base HEAD $tip 2>$null) | Select-Object -First 1)
+    if ($mergeBase -ne $tip) {
+        $shown = if ($mergeBase) { $mergeBase.Substring(0, 12) } else { 'none' }
+        return @{ Base = ''; Problem = "-AsMerge: rebase onto the current integration tip first (base $shown, tip $($tip.Substring(0, 12))). A branch that is not on the tip reads a tree the merge would not have." }
+    }
+    return @{ Base = $tip; Problem = '' }
+}
