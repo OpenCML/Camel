@@ -59,7 +59,7 @@ kind = "behavior"
 case = "../../../../cases/modules/tensor/bounds/in_range.cml"
 args = ["${case}"]
 expect_exit = 0
-expect_stdout_contains = ["5", "3"]
+expect_stdout_contains = ["5.0", "3.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 

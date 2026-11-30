@@ -1313,7 +1313,7 @@ case = "../../../cases/modules/tensor/op_stats.cml"
 args = ["${case}", "std::profile", "report=false", "hints=false", "${backend}"]
 backends = ["nvm", "fvm"]
 expect_exit = 0
-expect_stdout_contains = ["8"]
+expect_stdout_contains = ["8.0"]
 expect_output_not_contains = ["tensor op stats:"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
