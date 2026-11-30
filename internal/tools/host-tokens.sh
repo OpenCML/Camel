@@ -551,6 +551,10 @@ grab() {
         # A token `serve` has handed to a running case stays locked on its descriptor: opening that
         # descriptor again here would drop the lock and hand the token out twice.
         case "${BUSY_SET:- }" in *" $n "*) n=$((n + 1)); continue ;; esac
+        # A token the kernel's table says another process holds is not probed: probing is a `flock`
+        # process, and a pool shared with a lane that holds most of it made every pass of a waiting take
+        # a dozen forks. (`serve_prefilter` sets it; empty outside `serve`.)
+        case "${LOCKED_SET:- }" in *" $n "*) n=$((n + 1)); continue ;; esac
         # fds 20+ are this script's token hold, by token index. They are inherited by the worker,
         # so a token lives exactly as long as the process tree that took it. A fixed descriptor
         # number on purpose: bash's `{fd}` form can carry close-on-exec, and a token that vanishes
@@ -603,6 +607,7 @@ acquire() {
         ACQ_MS=0
         return 0
     fi
+    [ -z "${SERVING:-}" ] || serve_prefilter
     # Fast path: no live ticket sorts before a taker of this class that arrives now. A funnel taker
     # arrives as build when funnel holders are at their share, which takes a count; the count is made
     # only when somebody is queued, so a free token with an empty queue costs nothing extra.
@@ -633,6 +638,7 @@ acquire() {
             now_ms; ACQ_MS=$((NOW_MS - t0))
             return 0
         fi
+        [ -z "${SERVING:-}" ] || serve_prefilter
         if [ -z "$MY_TICKET" ] || [ ! -e "$TOKEN_DIR/queue/$MY_TICKET" ]; then
             register_ticket "$want"
         fi
@@ -762,6 +768,31 @@ take_up_to() {
     run_niced "$@"
 }
 
+# The tokens /proc/locks says are locked, into LOCKED_SET, for `grab` to skip. Where the table cannot be
+# read, or says nothing about the pool, the set is empty and every token is probed as before; and every
+# two seconds a pass probes every token whatever the table says, because the table is matched by inode
+# number alone and a foreign file with the same number would hide a free token for as long as it stayed
+# locked.
+LOCKED_SET=' '
+FULL_PROBE_AT=0
+serve_prefilter() {
+    local locks ino n=0
+    LOCKED_SET=' '
+    now_ms
+    if [ $((NOW_MS - FULL_PROBE_AT)) -ge 2000 ]; then
+        FULL_PROBE_AT=$NOW_MS
+        return 0
+    fi
+    [ -s "$TOKEN_DIR/inodes" ] && [ -r /proc/locks ] || return 0
+    locks="$(< /proc/locks)" 2> /dev/null || return 0
+    [ -n "$locks" ] || return 0
+    while read -r ino; do
+        n=$((n + 1))
+        [ -n "$ino" ] || continue
+        case "$locks" in *":$ino "*) LOCKED_SET="$LOCKED_SET$n " ;; esac
+    done < "$TOKEN_DIR/inodes"
+}
+
 # The server behind the `serve` verb (see the header). SERVE_PENDING holds takes that were read while
 # another take waits; a give is acted on the moment it is read.
 #
@@ -796,8 +827,8 @@ serve_share() {
     [ "$SHARE" -ge 1 ] || SHARE=1
 }
 
-# How many tokens a set holds.
-set_size() { set -- $1; echo "$#"; }
+# How many tokens a set holds, into SET_N: no process (a give is on the path of every case).
+set_size() { set -- $1; SET_N=$#; }
 
 serve_handle_give() {
     local n="$1" held
@@ -807,7 +838,8 @@ serve_handle_give() {
     # The run is not over while it is asking: a give while takes wait, or a moment before the next, keeps
     # the token locked for the next take, inside the share. Over the share the token goes back.
     serve_share
-    held=$(set_size "$BUSY_SET")
+    set_size "$BUSY_SET"
+    held=$SET_N
     if [ "$held" -le "$SHARE" ]; then
         KEPT_SET="$KEPT_SET$n "
         return 0
