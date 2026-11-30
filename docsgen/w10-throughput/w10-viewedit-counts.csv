@@ -1,0 +1,5 @@
+steps,target_nodes,program_nodes,program_opers,rules_in_set,rules_in_library,visited,rewrites,rounds,erased
+40,81,305,107,4,37,80,40,2,80
+400,801,1025,467,4,37,800,400,2,800
+3000,6001,6225,3067,4,37,6000,3000,2,6000
+6000,12001,12225,6067,4,37,12000,6000,2,12000
