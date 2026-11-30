@@ -578,12 +578,12 @@ facd1562ced5e6f9 ok src/stdlib/time.cml
 55a69df7d58bcf54 ok src/stdlib/transforms.cml
 52dc2227a3c3668e ok src/stdlib/tree.cml
 63aa0e741ddad462 ok src/stdlib/types.cml
-b2fd1737dd0b7e86 ok src/stdlib/vjp.cml
+a899628c2b59c0de ok src/stdlib/vjp.cml
 3116b9ef88ee0a7c ok src/stdlib/autodiff/signatures/autodiff.cml
 6ae5ad8be3ee4eec ok src/stdlib/ckpt/signatures/ckpt.cml
 cf0a8be6c6447d08 no src/stdlib/nn/signatures/nn.cml
 b9b23c3234979dee ok src/stdlib/rulesets/int8.cml
-1148f8dcb052a60a ok src/stdlib/rulesets/jvp.cml
+ffa4172ebd1eb6b7 ok src/stdlib/rulesets/jvp.cml
 8375a530eff268c4 ok src/stdlib/rulesets/probe_batch.cml
 7a11798394cc6e2c ok src/stdlib/rulesets/probe_missing.cml
 b0e0bd7b46658905 ok src/stdlib/rulesets/transpose.cml
@@ -3193,6 +3193,8 @@ bb4c2b0e846f51c7 ok test/cases/modules/autodiff/library_data_parameter.cml
 8c025b582d9d0896 ok test/cases/modules/autodiff/library_discrete_result.cml
 a74f11b3f57ab518 ok test/cases/modules/autodiff/library_effect_runs_once.cml
 186b4d5d89eafb3f ok test/cases/modules/autodiff/library_erf_widths.cml
+247849b536680785 ok test/cases/modules/autodiff/library_flat_read_through_call.cml
+f3215062ebba9ede ok test/cases/modules/autodiff/library_forward_branch_join.cml
 77a85668ad09fbaf ok test/cases/modules/autodiff/library_forward_elementwise_both_legs.cml
 a0333a610be6b582 ok test/cases/modules/autodiff/library_forward_rules_a.cml
 c671c6c19db095fe ok test/cases/modules/autodiff/library_function_value_recursion.cml
@@ -3203,6 +3205,7 @@ c671c6c19db095fe ok test/cases/modules/autodiff/library_function_value_recursion
 b6e62b4c3bdbce04 ok test/cases/modules/autodiff/library_literal_both_legs.cml
 56364bf3de736867 ok test/cases/modules/autodiff/library_loop_in_place.cml
 96c5ef0202235911 ok test/cases/modules/autodiff/library_member_read_under_macro.cml
+f563c4db2d3f69c8 ok test/cases/modules/autodiff/library_mixed_parameter.cml
 21bf074009877f77 ok test/cases/modules/autodiff/library_names_the_step_it_gave_up_on.cml
 2d1bea9cb5cc8d79 ok test/cases/modules/autodiff/library_pool_both_legs.cml
 a258fe7b6f3dd1ac ok test/cases/modules/autodiff/library_refuses_loop_collect.cml
@@ -4788,8 +4791,8 @@ b0e9fe71403eabc7 ok test/cases/transforms/nested/nest_named.cml
 97b57b4148562b8c ok test/cases/transforms/nested/nest_quartic.cml
 be1f74b94ec4cb82 ok test/cases/transforms/nested/nest_quartic_forward.cml
 0e5dba57676c56d4 ok test/cases/transforms/nested/nest_square.cml
-7a6c5638b8f937f9 ok test/cases/transforms/nested/rule_constant_agrees.cml
-80f1dca9ad574945 ok test/cases/transforms/nested/rule_writes_a_constant.cml
+5c73c039e49d6855 ok test/cases/transforms/nested/rule_constant_agrees.cml
+702f8b98ad36916f ok test/cases/transforms/nested/rule_writes_a_constant.cml
 cd5fc9fc36af1f9f ok test/cases/transforms/remat/remat_mark.cml
 2c81964e52c38c08 ok test/cases/transforms/remat/remat_split.cml
 90ad7f5062c0ceaa ok test/cases/transforms/split/split_backward_tangent.cml

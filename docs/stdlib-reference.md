@@ -8479,6 +8479,14 @@ space, and the empty tuple stands for it: a value that carries no data and that 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
 - Example: `lift(3.0)` gives `(3.0, 0.0)`
 
+#### `zero_tangent`
+
+```camel
+zero_tangent: (x: T) => Tangent<T>
+```
+
+- Written in Camel: a subgraph, pure when the functions passed to it are.
+
 #### `mul_jvp`
 
 ```camel
