@@ -747,3 +747,16 @@ expect_exit = 0
 expect_stdout_contains = ["tuple mixed_members positive engine=54.0 library=54.0", "tuple mixed_members negative engine=30.0 library=30.0", "tuple constant_float positive engine=12.0 library=12.0", "tuple constant_float negative engine=9.0 library=9.0", "tuple two_pairs positive engine=108.0 library=108.0", "tuple two_pairs negative engine=-324.0 library=-324.0", "tuple no_tangent positive engine=12.0 library=12.0", "tuple no_tangent negative engine=-18.0 library=-18.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.loop_branch_in_machine"
+desc = "A user's `if` inside the round of a loop over a range whose bound is computed at run time (`for i in 0 .. n`), differentiated in reverse under the library against a forward derivative written by hand beside the loop and a central difference (the engine does not differentiate a branch inside such a loop). That loop is a machine with a branch in each round, so the user's branch stands in an arm of the machine's: its enum is one more field of that arm's variant in the round's tape element, and the backward half matches the nested enum inside the arm it matched first. Both arms of the user's branch are taken within the five rounds; the weight's cotangent leaves the loop through both levels of branch."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_loop_branch_in_machine.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["machine_branch library=51.58650000000001 hand=51.5865 agrees=true fd_agrees=true"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000

@@ -1,0 +1,33 @@
+/**
+ * A user's `if` inside the round of a loop over a range whose bound is computed at run time
+ * (`for i in 0 .. n`), differentiated in reverse under the library. That loop is a machine with a branch in
+ * each round (the stream's end), so the user's branch stands in an arm of the machine's: its enum is one
+ * more field of that arm's variant in the round's tape element, and the backward half matches the nested
+ * enum inside the arm it matched first. The engine does not differentiate a branch inside such a loop (it
+ * refuses), so the references are a forward derivative written by hand beside the loop and a central
+ * difference.
+ *
+ *   s' = s * w + (if s > 1.5 then 0.5 * s else 1),  s0 = 1; both arms are taken within five rounds
+ *   ds' = ds * w + s + (if s > 1.5 then 0.5 * ds else 0)
+ */
+import { grad } from vjp
+
+with <w: float>
+func f(n: int) => float {
+    return loop s = 1.0 for i in 0 .. n do s * w + (if s > 1.5 then 0.5 * s else 1.0)
+}
+
+func by_hand(w: float, n: int) => float {
+    let both = loop s = 1.0, d = 0.0 for i in 0 .. n do (s * w + (if s > 1.5 then 0.5 * s else 1.0), d * w + s + (if s > 1.5 then 0.5 * d else 0.0))
+    return both.1
+}
+
+func main() sync {
+    let h = 0.000001
+    let library = grad(f)<1.2>(5)
+    let hand = by_hand(1.2, 5)
+    let fd = (f<1.2 + h>(5) - f<1.2 - h>(5)) / (2.0 * h)
+    let gap = if hand > library then hand - library else library - hand
+    let fd_gap = if fd > library then fd - library else library - fd
+    println(`machine_branch library={} hand={} agrees={} fd_agrees={}`->format<library, hand, gap <= 0.000001 * hand, fd_gap <= 0.00001 * hand>)
+}

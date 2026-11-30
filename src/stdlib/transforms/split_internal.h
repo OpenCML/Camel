@@ -258,6 +258,10 @@ struct BranchPlan {
     uint32_t home = 0;
     /// The tangent ports of the enclosing loop the arms' tangent side reads.
     std::vector<gc_node_ref_t> portsRead;
+    /// The type of each field of each arm's variant (the field's own type, or the enum of a branch
+    /// nested in the arm), and the fields that are such a nested branch: its enum is the field.
+    std::vector<std::vector<Type *>> fieldTypes;
+    std::unordered_set<gc_node_ref_t> branchFields;
     /// `Mixed`: for each member whether it is a pair, the type of each member in the forward half
     /// (the value's type for a pair), and the tangent types of the pair members in order.
     std::vector<char> pairMember;
@@ -350,6 +354,8 @@ struct Half {
     /// The Type of the member the half keeps, for a pair member of a Mixed Join: the value's type
     /// (forward) or the tangent's (backward), by pair place.
     std::unordered_map<gc_node_ref_t, std::vector<Type *>> branchKept;
+    /// The tangent ports of the round the half builds, when it builds one (a nested branch reads them).
+    const std::unordered_set<gc_node_ref_t> *roundTangentPorts = nullptr;
 
     /// The copy of a read of a Mixed branch's member, or of a half of a pair member, or false when
     /// `ref` is none of these. `copyOf[join]` is the half's own tuple.
@@ -1524,7 +1530,17 @@ bool readLoopCut(
 /// tangents read (`plan.outside`) and the tangent ports of the loop they read. The closure of a
 /// round stops at a branch and goes on from these, because an arm is a region of its own.
 std::vector<gc_node_ref_t> branchInputsOf(
-    const rt::GCGraph *function, const BranchPlan &plan, bool tangentSide);
+    const rt::GCGraph *function, const rt::Program *program,
+    const std::unordered_set<gc_node_ref_t> *tangentPorts, const BranchPlan &plan,
+    bool tangentSide);
+
+/// The nodes outside `region` that `roots` read through nodes of the region, a branch nested in the
+/// region standing for what its arms read outside themselves; `stops` are not entered.
+std::vector<gc_node_ref_t> armOutsideOf(
+    const rt::GCGraph *function, const rt::Program *program,
+    const std::unordered_set<gc_node_ref_t> *tangentPorts, uint32_t region,
+    const std::vector<gc_node_ref_t> &roots, const std::vector<gc_node_ref_t> &stops,
+    bool tangentSide);
 
 /// True for a read of a member of a branch's tuple that is a pair: such a member is read half by half
 /// and never carried itself.

@@ -407,7 +407,12 @@ bool readLoopCut(
             if (!planBranch(function, program, ref, plan, planWhy, &cut.tangentPorts)) {
                 return false;
             }
-            inputs = branchInputsOf(function, plan, tangentSide && plan.shape != BranchShape::Pure);
+            inputs = branchInputsOf(
+                function,
+                program,
+                &cut.tangentPorts,
+                plan,
+                tangentSide && plan.shape != BranchShape::Pure);
             return true;
         };
     };
