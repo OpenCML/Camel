@@ -714,6 +714,19 @@ normalizers = ["normalize_newlines"]
 timeout_ms = 180000
 
 [[tests]]
+name = "selfchecks.lease"
+tier = "slow"
+desc = "`test/tools/lease.test.mjs`: the run's lease on the host's token pool against a pool made up in the test -- the first token is waited for and the rest taken at once up to the target (the run's width, the cases left, the fair share), growth when tokens come free, shrinking to the share only after somebody has been queued for two seconds and not at every reading, the idle tokens given back first, the tail of the run given back at once, a case that asks for four cores waiting for four permits, a request above the share satisfied with the share, a serial case holding every permit with no growth under it, a run without a first token, and a run without a pool unchanged."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/lease.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = [" checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 60000
+
+[[tests]]
 name = "selfchecks.backend_arg"
 tier = "slow"
 desc = "`test/tools/backend-arg.test.mjs`: an entry with `backends` whose own `args` leave out `${backend}` is refused at load, naming the plan and the entry, and an entry that keeps the default args or writes `${backend}` loads one test per back end."
