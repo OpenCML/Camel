@@ -145,11 +145,19 @@ expect_stdout_matches = ["^RESIDUAL n=10 live_blocks=52 bytes=26624$", "^RESIDUA
 
 [[tests]]
 name = "benchmarks.rq3.helper_call_in_recursion"
-desc = "rq3 helper_call_in_recursion: a call to a function of the program inside the body of a recursion that is cut as a loop -- differentiated as written. The library value and gradient are asserted, and a central difference computed outside the language agrees with that gradient to 1e-9; both readings are in the case header."
+desc = "rq3 helper_call_in_recursion: a call to a function of the program inside the body of a recursion that is cut as a loop -- differentiated as written. The library prints the value 1.743625 and the gradient 1.25375, and a central difference over the same recurrence, taken outside the language at a step of 1e-6, agrees with every one of them to 1e-9 (both readings are in the case header; the numbers below are the library's printed digits, compared with a tolerance rather than pinned bit for bit)."
 case = "../../../../benchmarks/rq3/autodiff/helper_call_in_recursion.cml"
 args = ["${case}", "std::fvm"]
 expect_exit = 0
-expect_stdout_contains = ["(1.743625, 1.25375)"]
+verify_script = """
+({ input, assert, approx }) => {
+  assert(input.exit_code === 0)
+  const n = [...input.normalized.stdout.matchAll(/-?\d+(?:\.\d+)?(?:e-?\d+)?/g)].map((m) => Number(m[0]))
+  assert(n.length === 2, `expected 2 number(s), got ${n.length}`)
+  const want = [1.743625, 1.25375]
+  want.forEach((w, i) => approx(n[i], w, 1e-9))
+}
+"""
 
 [[tests]]
 name = "benchmarks.rq3.refusal_local_tensor_literal_argument"
@@ -162,11 +170,19 @@ expect_output_contains = ["transforms: jvp cannot differentiate through an argum
 
 [[tests]]
 name = "benchmarks.rq3.loop_output_times_weight"
-desc = "rq3 loop_output_times_weight: the output of a loop over a tensor state multiplied by a weight read outside the loop -- differentiated as written. The library value and gradient are asserted, and a central difference computed outside the language agrees with that gradient to 1e-9; both readings are in the case header."
+desc = "rq3 loop_output_times_weight: the output of a loop over a tensor state multiplied by a weight read outside the loop -- differentiated as written. The library prints the value -0.018853277854908063, the four gradients of w in row order and the two of wo, and a central difference over the same recurrence, taken outside the language at a step of 1e-6, agrees with every one of them to 1e-9 (both readings are in the case header; the numbers below are the library's printed digits, compared with a tolerance rather than pinned bit for bit)."
 case = "../../../../benchmarks/rq3/autodiff/loop_output_times_weight.cml"
 args = ["${case}", "std::fvm"]
 expect_exit = 0
-expect_stdout_contains = ["wo: [0.09687920977209354, 0.2566026790605473]"]
+verify_script = """
+({ input, assert, approx }) => {
+  assert(input.exit_code === 0)
+  const n = [...input.normalized.stdout.matchAll(/-?\d+(?:\.\d+)?(?:e-?\d+)?/g)].map((m) => Number(m[0]))
+  assert(n.length === 7, `expected 7 number(s), got ${n.length}`)
+  const want = [-0.018853277854908063, 0.2991696708019837, -0.19934346371991793, 0.3495938292886381, -0.1963338670828136, 0.09687920977209354, 0.2566026790605473]
+  want.forEach((w, i) => approx(n[i], w, 1e-9))
+}
+""""]
 
 [[tests]]
 name = "benchmarks.rq3.refusal_nested_if_recursion"
@@ -179,16 +195,32 @@ expect_output_contains = ["\"cause\":\"recursion\",\"construct\":\"a recursive c
 
 [[tests]]
 name = "benchmarks.rq3.or_in_stop_condition"
-desc = "rq3 or_in_stop_condition: the disjunction in the stop condition of a recursion -- differentiated as written. The library value and gradient are asserted, and a central difference computed outside the language agrees with that gradient to 1e-9; both readings are in the case header."
+desc = "rq3 or_in_stop_condition: the disjunction in the stop condition of a recursion -- differentiated as written. The library prints the value 3.439 and the gradient 5.23, and a central difference over the same recurrence, taken outside the language at a step of 1e-6, agrees with every one of them to 1e-9 (both readings are in the case header; the numbers below are the library's printed digits, compared with a tolerance rather than pinned bit for bit)."
 case = "../../../../benchmarks/rq3/autodiff/or_in_stop_condition.cml"
 args = ["${case}", "std::fvm"]
 expect_exit = 0
-expect_stdout_contains = ["(3.439, 5.23)"]
+verify_script = """
+({ input, assert, approx }) => {
+  assert(input.exit_code === 0)
+  const n = [...input.normalized.stdout.matchAll(/-?\d+(?:\.\d+)?(?:e-?\d+)?/g)].map((m) => Number(m[0]))
+  assert(n.length === 2, `expected 2 number(s), got ${n.length}`)
+  const want = [3.439, 5.23]
+  want.forEach((w, i) => approx(n[i], w, 1e-9))
+}
+"""
 
 [[tests]]
 name = "benchmarks.rq3.tuple_state_while_loop"
-desc = "rq3 tuple_state_while_loop: a loop whose state is a tuple read under an effect -- differentiated as written. The library value and gradient are asserted, and a central difference computed outside the language agrees with that gradient to 1e-9; both readings are in the case header."
+desc = "rq3 tuple_state_while_loop: a loop whose state is a tuple read under an effect -- differentiated as written. The library prints the value 0.8332879857347203 and the two gradients, and a central difference over the same recurrence, taken outside the language at a step of 1e-6, agrees with every one of them to 1e-9 (both readings are in the case header; the numbers below are the library's printed digits, compared with a tolerance rather than pinned bit for bit)."
 case = "../../../../benchmarks/rq3/autodiff/tuple_state_while_loop.cml"
 args = ["${case}", "std::fvm"]
 expect_exit = 0
-expect_stdout_contains = ["[0.34180968443968685, -0.16227590076026782]"]
+verify_script = """
+({ input, assert, approx }) => {
+  assert(input.exit_code === 0)
+  const n = [...input.normalized.stdout.matchAll(/-?\d+(?:\.\d+)?(?:e-?\d+)?/g)].map((m) => Number(m[0]))
+  assert(n.length === 3, `expected 3 number(s), got ${n.length}`)
+  const want = [0.8332879857347203, 0.34180968443968685, -0.16227590076026782]
+  want.forEach((w, i) => approx(n[i], w, 1e-9))
+}
+""""]

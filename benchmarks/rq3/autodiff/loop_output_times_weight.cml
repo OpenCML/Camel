@@ -3,12 +3,18 @@
  * (`sum(h * wo)`). a8's branch-tangent propagation gives it a tangent, so the cut differentiates it
  * as written instead of refusing it.
  *
- * Two readings, both on std::fvm: the library prints the value -0.018853277854908063 with gradients
- * `w` = 0.2991696708019837, -0.19934346371991793, 0.3495938292886381, -0.1963338670828136 and
- * `wo` = 0.09687920977209354, 0.2566026790605473; a central difference over the same loop, taken
- * outside the language with each parameter stepped by 1e-6, gives the same value and gradients
- * 0.299169670817806, -0.19934346372207923, 0.34959382929841687, -0.19633386709461131 and
- * 0.09687920977247133, 0.256602679049589. They agree to 1e-10; the assertion is the printed digits.
+ * Two readings, both on std::fvm. The library prints the value -0.018853277854908063 with the
+ * gradients of `w` (row order) 0.2991696708019837, -0.19934346371991793, 0.3495938292886381,
+ * -0.1963338670828136 and of `wo` 0.09687920977209354, 0.2566026790605473. A central difference over
+ * the same loop, taken outside the language with each parameter stepped by 1e-6, gives the same value
+ * and the gradients 0.299169670817806, -0.19934346372207923, 0.34959382929841687,
+ * -0.19633386709461131 and 0.09687920977247133, 0.256602679049589. They agree to 1.6e-11 at worst,
+ * and the plan asserts the library's numbers with a tolerance of 1e-9.
+ * The step is 1e-6 because a scan of steps from 1e-4 to 1e-8 keeps every number within 1.1e-8 of the
+ * library's, with the smallest difference near 1e-5 and 1e-6: that is where the central difference's
+ * truncation (falling with the square of the step) and the printing's rounding (rising as the step
+ * falls) are both small. The tolerated difference is wider than the difference at that step and
+ * narrower than the difference at the ends of the scan, so it does not hang on one step.
  */
 import { with_grad } from vjp
 import { sum, tanh } from tensor
