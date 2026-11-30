@@ -2542,7 +2542,11 @@ bool buildTransposeMember(
                     // pass a `0 == 0` and place nothing, silently).
                     if (whole == rt::kInvalidNodeRef || wholeType == nullptr ||
                         !(memberCountByLayout.has_value() || membersByIndex) ||
-                        memberCount != parts.size()) {
+                        // A tuple or a struct may be written with some of its members only and
+                        // take the rest from its template (those members are constants, which no
+                        // cotangent goes back to); an array states every one of its members.
+                        (membersByIndex ? memberCount != parts.size()
+                                        : parts.size() > memberCount)) {
                         refuse(TransposeRefusalCause::Kind);
                         // The two numbers the guard compared, so the line says *which* fact failed:
                         // `members=-` is a type that states no member count at all (the repair is a
@@ -2591,13 +2595,22 @@ bool buildTransposeMember(
                                 member,
                                 std::span<const gc_node_ref_t>(indexed.data(), indexed.size()));
                         } else {
+                            // The k-th value fills the slot the construction names for it, which is
+                            // its own place unless the construction lists some members only.
+                            const size_t place = fillPayload->slotOf(i);
                             Type *const memberType =
-                                camel::core::type::tree::childType(wholeType, i);
+                                camel::core::type::tree::childType(wholeType, place);
                             if (memberType == nullptr) {
                                 placedEveryMember = false;
                                 break;
                             }
-                            member = draft.addAccsNode(memberType, static_cast<uint32_t>(i));
+                            member = wholeType->code() == camel::core::type::TypeCode::Struct
+                                         ? draft.addAccsNode(
+                                               memberType,
+                                               std::string(tt::as_ptr<camel::core::type::StructType>(
+                                                               wholeType)
+                                                               ->fieldName(place)))
+                                         : draft.addAccsNode(memberType, static_cast<uint32_t>(place));
                             draft.setNormInputs(member, std::span<const gc_node_ref_t>(&whole, 1));
                         }
                         if (member == rt::kInvalidNodeRef) {
@@ -2747,6 +2760,16 @@ bool buildTransposeMember(
                 break;
             }
             case NodeCase::Oper: {
+                // An operator whose answer is an aggregate the body read member by member (the
+                // record `pick_at` reads out of an array): its cotangent is the aggregate the
+                // members' cotangents join into, as it is for a call's answer, and the law is
+                // handed that.
+                if (const auto memberSlots = memberCotangents.find(ref);
+                    memberSlots != memberCotangents.end() && cotangent[ref] == rt::kInvalidNodeRef) {
+                    if (!joinMemberRead(ref, memberSlots->second)) {
+                        return false;
+                    }
+                }
                 // Where this rule's cotangent could go. A value whose type has no tangent space
                 // cannot receive one, and an output with none has no cotangent to hand out -- so a
                 // conversion whose only operand is an integer (`:op/ltod`, `float(n)`) stops here.
@@ -2784,6 +2807,31 @@ bool buildTransposeMember(
                 // appends below), and those are not operands.
                 const auto normOperands   = function->normInputsOf(ref);
                 const size_t operandCount = normOperands.size();
+                // The read of one element, `xs[i]`, transposes into an array of zeros of the
+                // extents the **type** of `xs` states, and the law (`idx_arr_t`) takes those
+                // extents as its last port. An array whose type states none has no such port to
+                // hand it, and the law's instance cannot be made: that is the declaration's to
+                // fix, so the refusal says so instead of counting type parameters.
+                if (uri == ":op/idx_arr" && operandCount == 2) {
+                    const camel::runtime::GCNode *const readNode = function->node(normOperands[0]);
+                    const Type *const readType = readNode != nullptr ? readNode->dataType() : nullptr;
+                    if (readType != nullptr &&
+                        readType->code() == camel::core::type::TypeCode::Array &&
+                        !camel::core::type::statedExtentsOf(readType).has_value()) {
+                        if (const auto unstated =
+                                unstatedParameterOfAnyInput(walkCtx, normOperands, portParameter);
+                            unstated.has_value()) {
+                            refuse(TransposeRefusalCause::ParameterShape, *unstated);
+                            noteUnstatedParameter(*unstated);
+                            os << " uri=" << uri << " node=" << ref << " param=" << *unstated
+                               << " param-type="
+                               << (state.refusal.paramType.empty() ? std::string("?")
+                                                                   : state.refusal.paramType)
+                               << '\n';
+                            return false;
+                        }
+                    }
+                }
                 const auto candidates =
                     camel::core::transposeRulesOf(std::string(uri), operandCount);
                 if (candidates.empty()) {
@@ -4017,6 +4065,15 @@ bool buildTransposeMember(
                         return false;
                     }
                 }
+                if (!armsOk && state.refusal.cause != TransposeRefusalCause::None) {
+                    // The body's own walk stopped and said why (a step with no law, a value whose
+                    // shape the type does not state): that is the loop's reason too. Naming the
+                    // loop's state instead would send the reader to a shape that is not the
+                    // problem.
+                    os << "TRANSPOSE function=" << function->name() << " node=" << ref
+                       << " origin=" << regionOrigin << " why=the-body-of-the-loop-stopped\n";
+                    return false;
+                }
                 if (!armsOk || bodyCotangent == rt::kInvalidNodeRef) {
                     refuse(TransposeRefusalCause::State);
                     os << " node=" << ref << " origin=" << regionOrigin;
@@ -4280,6 +4337,56 @@ bool buildTransposeMember(
                             componentZero = draft.addOperNode(componentType, nullptr, "tensor:full");
                             const std::array<gc_node_ref_t, 2> fullOf{shape, zeroElement};
                             draft.setNormInputs(componentZero, fullOf);
+                        }
+                    }
+                    if (componentZero == rt::kInvalidNodeRef && roundsOfLoop != rt::kInvalidNodeRef &&
+                        componentType != nullptr &&
+                        componentType->code() == camel::core::type::TypeCode::Array) {
+                        // A sum over an array of records (or tuples) of numbers: `rounds` copies
+                        // of the element's zero, which is the aggregate of its members' zeros.
+                        Type *const elementOfSum =
+                            tt::as_ptr<ArrayType>(componentType)->elemType();
+                        const std::function<gc_node_ref_t(Type *)> zeroOfElement =
+                            [&](Type *elementType) -> gc_node_ref_t {
+                            if (elementType == nullptr) {
+                                return rt::kInvalidNodeRef;
+                            }
+                            if (elementType->code() == camel::core::type::TypeCode::Struct ||
+                                elementType->code() == camel::core::type::TypeCode::Tuple) {
+                                const std::optional<size_t> members =
+                                    camel::core::type::tree::arity(elementType);
+                                if (!members.has_value()) {
+                                    return rt::kInvalidNodeRef;
+                                }
+                                std::vector<gc_node_ref_t> zeros;
+                                for (size_t member = 0; member < *members; ++member) {
+                                    const gc_node_ref_t zero = zeroOfElement(
+                                        camel::core::type::tree::childType(elementType, member));
+                                    if (zero == rt::kInvalidNodeRef) {
+                                        return rt::kInvalidNodeRef;
+                                    }
+                                    zeros.push_back(zero);
+                                }
+                                return aggregateOf(elementType, zeros);
+                            }
+                            const std::optional<slot_t> constant =
+                                camel::core::zeroTangentConstantOf(elementType);
+                            if (constant.has_value()) {
+                                return draft.materializeStaticValue(
+                                    *constant,
+                                    elementType,
+                                    rt::kGCNodeFlagConstant);
+                            }
+                            // A member whose type states its shape (`f32[4, 4]`) writes its own zero.
+                            return zeroOfType(elementType, elementType);
+                        };
+                        if (const gc_node_ref_t zeroElement = zeroOfElement(elementOfSum);
+                            zeroElement != rt::kInvalidNodeRef &&
+                            elementOfSum->code() != camel::core::type::TypeCode::Float64 &&
+                            elementOfSum->code() != camel::core::type::TypeCode::Float32) {
+                            componentZero = draft.addOperNode(componentType, nullptr, ":tangent/zeros_n");
+                            const std::array<gc_node_ref_t, 2> zerosOf{zeroElement, roundsOfLoop};
+                            draft.setNormInputs(componentZero, zerosOf);
                         }
                     }
                     if (componentZero == rt::kInvalidNodeRef && componentType != nullptr) {

@@ -52,6 +52,8 @@ enum class ParamKind {
     /// (`isTensorType` answers for numeric ones), so the signature an error quotes has to say
     /// `bool[]` and not `float[..]`.
     BoolArray,
+    /// Any array, whatever its elements are: a read of one element asks no more of the array.
+    AnyArray,
 };
 
 struct ParamSpec {

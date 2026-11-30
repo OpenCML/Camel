@@ -1,0 +1,41 @@
+/**
+ * An array of records as the weight a gradient is asked of, under the library against the engine and
+ * the derivative worked out by hand. The linear read of one element (`pick_at(dxs, i, length)`) is
+ * written on the element type, so it answers a record as it answers a number; its transpose scatters
+ * the element's cotangent into an array of the stated length whose other places are the record's zero
+ * (member by member), and a record read member by member joins its members' cotangents back into the
+ * record the law is handed.
+ *
+ *   read_both   ps[1].x + 2 * ps[1].y            gradient [{x: 0, y: 0}, {x: 1, y: 2}]
+ *   read_whole  let p = ps[1]; p.x * p.y         gradient [{x: 0, y: 0}, {x: 20, y: 2}]   at ps[1] = (2, 20)
+ *   walk        sum over ps of p.x * p.y, with ps = [{w, 1}, {2w, 3}] at w = 2     d/dw = 1 + 2 * 3 = 7
+ */
+import { grad as engine_grad } from autodiff
+import { grad } from vjp
+
+type P = { x: float, y: float }
+
+with <ps: P[]>
+func read_both() => float {
+    let p = ps[1]
+    return p.x + p.y * 2.0
+}
+
+with <ps: P[]>
+func read_whole() => float {
+    let p = ps[1]
+    return p.x * p.y
+}
+
+with <w: float>
+func walk() => float {
+    let ps = [{ x: w, y: 1.0 }, { x: 2.0 * w, y: 3.0 }]
+    return loop acc = 0.0 for p in ps do acc + p.x * p.y
+}
+
+func main() sync {
+    let ps = [{ x: 1.0, y: 10.0 }, { x: 2.0, y: 20.0 }]
+    println(`record_array read_both engine={} library={}`->format<engine_grad(read_both)<ps>(), grad(read_both)<ps>()>)
+    println(`record_array read_whole engine={} library={}`->format<engine_grad(read_whole)<ps>(), grad(read_whole)<ps>()>)
+    println(`record_array walk engine={} library={}`->format<engine_grad(walk)<2.0>(), grad(walk)<2.0>()>)
+}

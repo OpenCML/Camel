@@ -103,7 +103,6 @@ export func dim::<T>(t: T[...]) => int when is_numeric::<T>()
 /// @fails fault `RuntimeError` when `length` disagrees with the tensor, or `position` is outside it
 /// @example pick_at([1.0, 2.0, 3.0] as float[], 2, 3)    // 3.0
 export func pick_at::<T>(t: T[...], position: int, length: int) => T
-    when is_numeric::<T>()
 
 // ---- the same operations, with the extents the reverse law needs ----
 //

@@ -479,6 +479,7 @@ void declareBuiltinOperatorFaults() {
         {":tangent/last_arr", true},
         {":tangent/scatter_slice_arr", true},
         {":tangent/zeros_arr", true},
+        {":tangent/zeros_n", true},
         // The shape check a call site makes on an extent (design principles 5.4): the value's
         // shape against the extents the call fixed, made where the call runs. It states `panic`
         // because it exists only where the two static types do not settle the question -- there is

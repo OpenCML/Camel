@@ -1268,6 +1268,31 @@ slot_t __tangent_zeros_arr__(ArgsView &with, ArgsView &norm, Context &ctx) {
     return rtdata::toSlot(zero);
 }
 
+// `tangent/zeros_n(ct, n)`: an array of `n` zeros of the cotangent `ct`'s own shape -- the base a
+// transposed read of an element scatters into when the element is not a number (a record, whose
+// members are zeroed one by one, and whose array members take the shape of `ct`'s). The length is
+// the one the forward half stated.
+slot_t __tangent_zeros_n__(ArgsView &with, ArgsView &norm, Context &ctx) {
+    (void)with;
+    Type *elementType = norm.type(0);
+    const Int64 count = norm.get<Int64>(1);
+    Type *resultType  = norm.resultType();
+    if (count < 0 || resultType == nullptr || resultType->code() != TypeCode::Array) {
+        throwRuntimeFault(
+            RuntimeDiag::RuntimeError,
+            "autodiff: a zero array needs a non-negative length and an array type to answer");
+    }
+    auto *arrayType = tt::as_ptr<ArrayType>(resultType);
+    Array *zero     = Array::create(mm::autoSpace(), arrayType, static_cast<size_t>(count));
+    for (Int64 i = 0; i < count; ++i) {
+        zero->setSlot(
+            static_cast<size_t>(i),
+            zeroTangent(ctx, elementType, arrayType->elemType(), norm.slot(0)),
+            arrayType);
+    }
+    return rtdata::toSlot(zero);
+}
+
 // `tangent/scatter_add_arr(dx, i, dy[, axis])`: `dx` with `dy` added at the position `i` along
 // `axis`, which is the call's fourth word and 0 -- the first dimension -- when the call writes no
 // fourth word. The reverse of `t[i]` (design principles 5.4, 9.9): the gradient of what a position

@@ -3202,6 +3202,7 @@ c671c6c19db095fe ok test/cases/modules/autodiff/library_function_value_recursion
 f563c4db2d3f69c8 ok test/cases/modules/autodiff/library_mixed_parameter.cml
 3a1896e7783f45ce ok test/cases/modules/autodiff/library_nested_model.cml
 21bf074009877f77 ok test/cases/modules/autodiff/library_names_the_step_it_gave_up_on.cml
+e0ce8823587834ae ok test/cases/modules/autodiff/library_record_array.cml
 a258fe7b6f3dd1ac ok test/cases/modules/autodiff/library_refuses_loop_collect.cml
 110fcaef7f604a8a ok test/cases/modules/autodiff/library_refuses_nested_grad.cml
 560ca7191fb6fb2b ok test/cases/modules/autodiff/library_refuses_variable_read.cml

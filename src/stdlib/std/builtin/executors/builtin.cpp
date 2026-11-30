@@ -406,6 +406,7 @@ std::unordered_map<std::string, operator_t> makeOpsImplMap() {
         // Tangent arrays, inserted by autodiff into gradient graphs, never written by a program.
         {"tangent/add_arr", __tangent_add_arr__},
         {"tangent/zeros_arr", __tangent_zeros_arr__},
+        {"tangent/zeros_n", __tangent_zeros_n__},
         {"tangent/scatter_add_arr", __tangent_scatter_add_arr__},
         {"tangent/scatter_slice_arr", __tangent_scatter_slice_arr__},
         {"tangent/scatter_take_arr", __tangent_scatter_take_arr__},
@@ -740,6 +741,7 @@ void registerBuiltinOperatorTraits() {
         "tangent/scatter_slice_arr",
         "tangent/scatter_take_arr",
         "tangent/zeros_arr",
+        "tangent/zeros_n",
     };
     // The conversions of an array apply to each element on its own; every other conversion reads
     // and writes one value. Which ones take an array is the source type kConversions states.

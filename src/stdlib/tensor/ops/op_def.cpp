@@ -118,6 +118,8 @@ std::string_view kindText(ParamKind kind) {
         return "int[]";
     case ParamKind::BoolArray:
         return "bool[]";
+    case ParamKind::AnyArray:
+        return "T[]";
     }
     return "?";
 }
