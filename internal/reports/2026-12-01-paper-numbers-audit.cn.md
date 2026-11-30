@@ -111,3 +111,53 @@
 - 尖：`origin/integration 5bd6160004`（本节约写于 2026-12-01 03:45）；三条 `git cat-file -e`、两处 blob 比较与 `git log --all -- <path>` 都在这个尖上核过。
 
 - **重判已完成，判据规则见 §5 开头。** 那 5 行按同一条规则改判完：**W2、§3-1、§3-3 → `缺脚本或不可重跑`**（三段里 ① ③ 都在，② 缺）、**§3-2 → `齐`**（三问全 yes）、**§3-4 仍 `缺定义`**（词边界那 64 行的命令行原文没写，① 不全）。于是 §1 的数是 **齐 10 / 缺定义 1 / 缺脚本或不可重跑 13**（10 + 1 + 13 = 24），§5 的 A 类变成 7 行（W1-2、W1-3、W2、§3-1、§3-3、§4-1、§4-4）、B 类只剩 1 行（§3-4）、E 类是 13 行里的 2 行。**数字、程序与"可重跑"列里的事实性内容一字未动**，改的只有判定格与它带来的计数、分类。
+
+## §7 抽查记录：`齐` 的 4 行到底能不能重跑（2026-12-01，只读）
+
+从 `齐` 的 10 行里挑 4 行——**W9-1**（全是计数）、**W10-1**（四档计数 + 墙钟）、**W10-2**（"取不到"三格）、**W1-1**（36 格 `exec_ms` 墙钟）——照页里自己写的定义与命令原样重跑。目标不是再念一遍判定，而是看"`齐`"能不能被执行成读数。**本节只记抽查，判定与数字一个未改。**
+
+**结论先说**：**1 行（W9-1）能重跑且数字全对（4 个库 + 全部规则/注册表逐项相等，第 5 个库复算不出）**；**3 行（W10-1、W10-2、W1-1）在尖上跑不出来**——脚本不在尖上、或脚本本身要求在 Windows 工作站上跑，而构建机既跑不了它也不能跑任意脚本。
+
+### W9-1：一致（4/5 库 + 全部规则与注册表）
+
+- **定义（页 `2026-11-30-w9-library-table.cn.md`）**：① 量 = 每库的文件数 / 行数（cml 与 C++ 分列）、`rule` 行数、`add("<uri>", …)` 条数；② 怎么算 = 按库的文件集 `git ls-files` + `Get-Content | Measure-Object`、`Select-String '^\s*(export\s+)?rule\s'`、`Select-String '^\s*add\("([^"]+)",'`；③ 口径 = 计数树 `3d2cd2625a`，行数**含空行**。
+- **照抄执行的命令**（在 `pools-red` 里用同一提交的 git 等价物执行：`git ls-tree -r <c> -- <path>` 取文件集、`git show <c>:<path> | Measure-Object` 数行——行数口径与 `(Get-Content … | Measure-Object).Count` 相同）：
+
+```text
+求导: $lib = autodiff/** + autodiff.cml + vjp.cml + rulesets/{jvp,transpose}.cml + transforms/** matching jvp|split|transpose
+量化: rulesets/int8.cml
+ONNX: onnx.cml + onnx/**
+vmap: rulesets/vmap.cml + transforms/** matching vmap
+规则: Select-String '^\s*(export\s+)?rule\s' on rulesets/{int8,jvp,transpose,vmap}.cml + rules.cml
+注册表: Select-String '^\s*add\("([^"]+)",' on onnx/lowering.cpp
+```
+
+- **实际读数**（`3d2cd2625a` 上重算）：求导 **39 文件 / 35 785 行**（cml 5 / 4 985，其它 34 / 30 800）；量化 **1 / 72**；ONNX **22 / 15 164**（cml 1 / 117）；vmap **5 / 1 847**（cml 1 / 664）；`rule` **int8 1、jvp 126、transpose 77、vmap 27、rules.cml 37**；`add()` **67**（`tensor:` 52 / `nn:` 6 / `:op/` 6 / `:tangent/` 2 / `math:` 1）。
+- **与页里的数**：**一致**——四个库的文件数、行数、cml/其它分列与规则条数、注册表条数及前缀分布全部逐项相等。**例外**：**等价饱和优化器那一行复算不出**（页 19 文件 / 8 526 行，cml 4 / 1 607，C++ 15 / 6 919）；页里没写它的文件集，最自然的两个候选都对不上——`opt.cml + rules.cml + optim.cml + std/cxx/opt/**` = 30 文件 / 10 465 行，只数 `std/cxx/opt/**` = 27 文件 / 8 862 行。**缺的句子**："等价饱和优化器这一行的 19 个文件是哪 19 个"。
+- **踩到的坑（写下来省下一次）**：`Measure-Object -Line` 不数空行，`(Get-Content … | Measure-Object).Count` 数——两者在求导一档差 **1 266 行**（34 519 vs 35 785）。页里的口径是后者，重算时必须用 `.Count`。
+
+### W10-1：不可比（脚本不在尖上 + 是 Windows 工作站 harness）
+
+- **定义**：① 量 = 四档（40 / 400 / 3000 / 6000）的 `visited` / `rewrites` / `rounds`，以及每 rep 的墙钟；② 怎么算 = `node benchmarks/w10/gen_w10.mjs --nodes N --out <scratch>` 生成，`run_w10.ps1` 跑四路、`summarize_w10.ps1` 汇总；③ 口径 = 时间列工作站独占窗口 18:35:43–18:45:09，一个 rep 是算子自己量到的跨度。
+- **照抄执行的命令**：`node benchmarks/w10/gen_w10.mjs --nodes 40 --out <scratch>`（其余三档同命令换 `--nodes`）。
+- **实际读数**：**跑不出来**。`git cat-file -e origin/integration:benchmarks/w10/gen_w10.mjs` → **rc=128**（三个脚本在 `lane/cc-readings-repro @ 41cd70503c` 上，尚未合入——本页 §6 与末节写的"以合入为前提"在尖 `89f18fccc5` 上仍然成立）。且 `run_w10.ps1` 的 README 自陈用 `powercfg`、`Win32_Processor`、`camel.exe`，是 Windows 工作站 harness，构建机跑不了；网关只跑 build / plan / check，也不能跑任意脚本。
+- **能核的那部分**：`docsgen/w10-throughput/w10-throughput.csv` 48 行（4 档 × 4 路 × 3 rep）里 `visited = 2 × steps`、`rewrites = steps`、`rounds = 2` **48/48 成立**（0 例外），计数之间自洽——但这只说明 CSV 内部对得上，不等于"重跑相等"。
+- **与页里的数**：**不可比**。**缺的句子**："四档的计数读数在哪台机器上用哪条脚本取、取哪个值（中位还是单 rep）"——现在这句话只在 `lane/cc-readings-repro` 上，且那条枝没合。
+
+### W10-2：不可比（没有入口把脚本交给构建机）
+
+- **定义**：① 量 = 三格（literal / chain 的 `opt::fold`、`opt::cse`、`std::cxx::inline`）进入时 `nodes` 与是否在预算内返回；② 怎么算 = `node benchmarks/cc/perf-w/w10-gt10k.mjs --shape literal|chain --target 10000 --budget 120`；③ 口径 = 进档条件 `std::stats` raw `nodes` ≥ 10 000，每遍 120 s 预算，超时记 "not measured: the pass had not finished in 120 s"。
+- **照抄执行的命令**：`node benchmarks/cc/perf-w/w10-gt10k.mjs --shape literal --target 10000 --budget 120`；`… --shape chain …`。
+- **实际读数**：**跑不出来**。脚本在尖上（`cat-file -e` rc=0），但没有 plan 入口点它；网关只跑 build / plan / check，本机不许本地构建 ⇒ 这台机器上没有第二条路。**静态核对**：脚本注释与代码确实用 `GRAPH_STATS` 计数、literal 10 000 常量折叠成 **5 节点**、chain 约 **10 004 节点**、`--budget` 默认 600（页里传 120）。
+- **与页里的数**：**不可比**。**缺的句子**："脚本怎么起（哪个 plan 入口或哪条 host 命令）、120 s 预算是哪台机器的、三格各取哪一次"——**"取不到"这个结论本身依赖 120 s 阈值与机器速度**，换一台更快的机器可能就"取得到"，这是论文里最容易被问住的一格。
+
+### W1-1：不可比（墙钟 + 绑核条件都复现不了）
+
+- **定义**：① 量 = 36 格（12 程序 × 3 后端）的 `exec_ms` 中位（a1 fib：fvm 32 692.3 / jit 994.8 / cpp 605.8；b4 sieve：fvm 968.6 / cpp 1 882.1）；② 怎么算 = `benchmarks/rq1/matrix/run_cell.sh` 的口径，计时用 PowerShell 驱动 `run_cell.ps1`，每格 3 次取中位并给 min–max；③ 口径 = 绑核 `2,3`、`High` 优先级、高性能电源计划、窗口 2026-11-30 16:03:31–16:25:28。
+- **照抄执行的命令**：`benchmarks/rq1/matrix/run_cell.sh`（原文驱动）；计时那份 `D:\Temp\w1-rq1\run_cell.ps1`。
+- **实际读数**：**跑不出来**。`run_cell.sh` 在尖上（rc=0）但需要 bash（工作站没有 bash，驱动只能用 PowerShell），`run_cell.ps1` 不在尖上（`cat-file -e` **rc=128**，只在 `lane/cc-readings-repro`）；绑核 `2,3` / `High` / 电源计划在构建机上做不到。**能核的那部分**：`matrix-check.csv` 120 行 = 12 程序 × 5 backend × 2 opt；a1 与 b4 的 nvm/fvm/jit/prl 全 `same`，cpp 两半 `refused`（`std::cpp` 找不到 `main`）。
+- **与页里的数**：**不可比**。**缺的句子**："cpp 那一列的程序从哪里来（手编基线还是 `std::cpp` 产物）"——`matrix-check.csv` 里 `std::cpp` 对 a1/b4 是 refused，而 W1-1 的 cpp 列却有数，读的人会以为那列是 `std::cpp` 跑出来的。
+
+### 一句话
+
+**`齐` 不是纸上写的：W9-1 重跑后逐项对上（除了"饱和"那一行没有文件集）；但 W10-1、W10-2、W1-1 三行的"可重跑"在尖上不成立——它们要么依赖一条没合的枝，要么依赖 Windows 工作站与绑核条件，页里没有一句话把这些前提写进去。这是本次抽查最值钱的产出：不是"数字错了"，而是"这些数照页里的话拿不到"。**
