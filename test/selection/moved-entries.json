@@ -1408,6 +1408,12 @@
       "new": "benchmarks.smoke/benchmarks.rq3.tuple_state_while_loop",
       "plan": "test/plans/feat/benchmarks/smoke.plan.toml",
       "split": false
+    },
+    {
+      "old": "modules.autodiff_library_reverse/autodiff.refuses_or_in_stop_condition",
+      "new": "modules.autodiff_library_reverse/autodiff.or_in_stop_condition",
+      "plan": "test/plans/feat/modules/autodiff_library_reverse.plan.toml",
+      "split": false
     }
   ]
 }

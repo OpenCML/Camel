@@ -393,12 +393,12 @@ de211ca909a38563 ok benchmarks/rq3/autodiff/rnn_residual.cml
 5be458cb147e8536 ok benchmarks/rq3/autodiff/known_defects/effect_dropped_with_loop.cml
 c6036f745ce50892 ok benchmarks/rq3/autodiff/known_defects/effect_in_callee_of_looped_body.cml
 f39b22f068d730d7 ok benchmarks/rq3/autodiff/known_defects/scalar_weight_in_tensor_loop.cml
-0fba0f5d6b9f15eb ok benchmarks/rq3/autodiff/helper_call_in_recursion.cml
+805a100391577277 ok benchmarks/rq3/autodiff/helper_call_in_recursion.cml
 7972d34879517fe8 ok benchmarks/rq3/autodiff/refusals/local_tensor_literal_argument.cml
-38e30f7d7d8ef72d ok benchmarks/rq3/autodiff/loop_output_times_weight.cml
+4dd5b6dbaa6c5f35 ok benchmarks/rq3/autodiff/loop_output_times_weight.cml
 cc0d1d606e7e6296 ok benchmarks/rq3/autodiff/refusals/nested_if_recursion.cml
-f96e7c5148bd988f ok benchmarks/rq3/autodiff/or_in_stop_condition.cml
-1392954d5bac98a6 ok benchmarks/rq3/autodiff/tuple_state_while_loop.cml
+44fe6ead0a782182 ok benchmarks/rq3/autodiff/or_in_stop_condition.cml
+c9cc02e4f25cbaee ok benchmarks/rq3/autodiff/tuple_state_while_loop.cml
 8674af8d1ebc7143 ok benchmarks/tools/onnx_capabilities.cml
 56c32db419d7e9bc ok benchmarks/transformer/model.cml
 335921afa290259f ok benchmarks/transformer4/model.cml
