@@ -112,6 +112,16 @@ expect_diagnostic_column = 10
 expect_output_contains = ["The argument 'safe_fp' of 'std::opt' has type 'int', not 'bool'."]
 
 [[tests]]
+name = "error.wrong_type_read_before_the_pass_builds"
+tier = "slow"
+desc = "`std::profile opstats` is one value read twice: the pipeline asks it before the program compiles (the kernel-timing flag decides a map built while it compiles) and the pass asks it again. The earlier reader asks the declaration like the dispatch does -- the value is what a `bool` parameter takes, `opstats=1` is the wrong type with both types named -- so the earlier reading cannot accept a word the declaration refuses."
+args = ["${case}", "std::profile report=false opstats=1", "std::fvm"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::ParamArgumentWrongType"
+expect_output_contains = ["The argument 'opstats' of 'std::profile' has type 'int', not 'bool'."]
+expect_output_not_contains = ["camel-ran-marker"]
+
+[[tests]]
 name = "error.missing_value"
 tier = "slow"
 desc = "A parameter without a value is a syntax error of the parameter list."

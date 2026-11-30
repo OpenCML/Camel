@@ -193,11 +193,12 @@ bool passListEndsWithoutExecuting(
  * True when the pipeline asks for the kernel-timing table (`std::profile opstats=true`).
  *
  * A module's kernel map is built while the program compiles, so the module can install its timing
- * trampolines only if the flag is set before the first module is parsed -- which is why this reads
- * the pipeline's words rather than waiting for the pass to be built
- * (`camel::profile::setKernelTiming`).
+ * trampolines only if the flag is set before the first module is parsed -- which is why this asks
+ * before the pass is built (`camel::profile::setKernelTiming`). The value is read the way the
+ * dispatch reads it: through the pass's declaration (design principles 9.3), not as text.
  */
-bool pipelineAsksKernelTiming(const std::vector<std::string> &passes);
+bool pipelineAsksKernelTiming(
+    const std::vector<std::string> &passes, const camel::core::context::context_ptr_t &ctx);
 
 /**
  * The warning RuntimeDiag::PassesNeverRun for the passes written after the first consuming pass
