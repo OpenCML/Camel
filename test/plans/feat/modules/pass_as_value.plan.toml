@@ -154,3 +154,22 @@ args = ["${case}", "std::nvm"]
 expect_exit = 0
 expect_stdout_exact = "subject\n\n\n:op/add_l\n:op/mul_l\n\n:op/mul_l\n"
 expect_output_not_contains = ["not exported", "is declared as imported", "PassInternalError"]
+
+# A module's own pass is a value on the same terms (`transforms::reinterp`): the declaration in
+# `stdlib/transforms.cml` is a function transform, and the module registered its kernel at load
+# (`registerModulePass`, transforms/module.cpp). The name is exported by the declaration's own
+# module and the call enters that kernel -- the executor of the module's protocol answers the call
+# with the general pass entry (`Executor::find`, pass_call_operator.cpp), so nothing here is a line
+# an executor had to add for this pass: `transforms::reinterp` is a value because `transforms` said
+# what its pass is, and calling it runs the pass the command line's word runs (the `REINTERP` lines
+# below are the pass's own reading of the program it was given).
+
+[[tests]]
+name = "value.module_pass_by_module_and_name"
+desc = "`transforms::reinterp` is taken as a value and called: the module's own pass runs over the program the function value belongs to, the same kernel the command line's word reaches."
+case = "../../../cases/modules/pass_as_value/take_transforms_pass.cml"
+args = ["${case}", "std::nvm"]
+timeout_ms = 20000
+expect_exit = 0
+expect_stdout_contains = ["REINTERP target=subject", "REINTERP calls="]
+expect_output_not_contains = ["not exported", "is declared as imported", "PassInternalError"]

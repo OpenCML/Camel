@@ -1,0 +1,34 @@
+import types
+import transforms
+import { Node, nodes, op, op_name, graph_of, name } from graph
+
+// The subject the pass is applied to: a function made of operators, which is what `reinterp` walks
+// (`REINTERP target=subject primitives=... `), so the two routes print a reading of the same pass.
+func subject(x: int) => int {
+    let a = x + 1
+    let b = x + 2
+    return a * b + 1
+}
+
+func opText(n: Node) => string spelling {
+    return match op(n) {
+        case null => ''
+        case o => op_name(o)
+    }
+}
+
+func describe(f: (x: int) => int) => string spelling {
+    return name(graph_of(f)) + '\n' + nodes(graph_of(f))->map<func (n: Node) => string {
+        return opText(n)
+    }>->join<'\n'>
+}
+
+// A module's own pass, named by its module and its name (`transforms::reinterp`): the declaration in
+// `stdlib/transforms.cml` is a function value a program may take and call (design principles
+// 9.1/9.3), and calling it applies the pass the module registered -- the same kernel the command
+// line's word reaches, so the two routes print the same reading.
+func main() spelling sync {
+    let f = transforms::reinterp
+    let g = f(subject) !! subject
+    println(describe(g))
+}

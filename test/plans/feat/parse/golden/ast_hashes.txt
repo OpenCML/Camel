@@ -578,7 +578,7 @@ cd5a52e447446cec ok src/stdlib/std.cml
 a3ac49ac09dcaed1 ok src/stdlib/this.cml
 e5334eb76ce03465 ok src/stdlib/tiles.cml
 8d39c9b59fcb803b ok src/stdlib/time.cml
-55a69df7d58bcf54 ok src/stdlib/transforms.cml
+cbcab4e8c83fa8f4 ok src/stdlib/transforms.cml
 52dc2227a3c3668e ok src/stdlib/tree.cml
 63aa0e741ddad462 ok src/stdlib/types.cml
 a899628c2b59c0de ok src/stdlib/vjp.cml
@@ -3668,6 +3668,7 @@ dff8026a6da83c18 ok test/cases/modules/optim/unknown_optimizer.cml
 c513f4d9ce862327 ok test/cases/modules/pass_as_value/take_cse.cml
 05aa4e511a4cc9d5 ok test/cases/modules/pass_as_value/take_opt_by_named_import.cml
 af96a1c0ee9522e9 ok test/cases/modules/pass_as_value/take_opt_two_segments.cml
+e94514433001a95a ok test/cases/modules/pass_as_value/take_transforms_pass.cml
 8c07ed2ce3f365a5 ok test/cases/modules/pass_as_value/unknown_name.cml
 1e4f99c4ca6956b0 ok test/cases/modules/pass_not_found/declares_not_exported.cml
 54e31248650957ab ok test/cases/modules/pass_not_found/main.cml
