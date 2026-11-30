@@ -1158,6 +1158,10 @@ const RULELESS_ALLOWED = [
         why: 'test scaffolding and its own documentation; no plan reads them',
     },
     {
+        match: /^test\/selection\//,
+        why: 'records of the selection itself (the coverage table, the map of moved plan entries); no plan reads them',
+    },
+    {
         match: /^test\/perf-baseline\.json$/,
         why: 'the manual perf baseline; a change here must not select a perf plan',
     },

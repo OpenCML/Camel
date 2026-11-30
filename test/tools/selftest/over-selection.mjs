@@ -22,6 +22,7 @@ import { execFileSync } from 'child_process'
 import { fileURLToPath } from 'url'
 import { parseTomlFile } from '../toml-lite.mjs'
 import { plansForChanges, resolvedSelection } from '../../runner.mjs'
+import { planKindOf } from '../plan-kinds.mjs'
 
 // `docs/test-plans.md` calls a test of about five seconds or more slow, and the runner's default
 // timeout is ten seconds; a ceiling of five minutes is thirty times that and is the point where a
@@ -102,6 +103,9 @@ export function overSelectionProblems(repoRoot = defaultRepoRoot) {
     // case" available to the tree: a plan's `case` entries, resolved the way the runner does.
     const owners = new Map()
     for (const planFile of planFiles) {
+        // A performance plan is never selected by a change, so it covers no case: a case it shares with
+        // a functional plan is still owned by that plan alone.
+        if (planKindOf(planFile, plansRoot) === 'perf') continue
         for (const caseFile of caseFilesOf(planFile)) {
             if (!fs.existsSync(caseFile) || !fs.statSync(caseFile).isFile()) continue
             const key = relFromRepo(repoRoot, caseFile)
