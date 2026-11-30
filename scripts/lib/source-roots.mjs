@@ -5,7 +5,7 @@
 //
 // Every script that scans the sources reads its roots from here and may filter by part. Before
 // this module each of them typed its own list of `src/...` directories; when a directory moved
-// (test passes left `src/stdlib/test/`, `tools/` moved under `src/`) the scripts that were not
+// (test passes left `src/stdlib/test/` for `test/passes/`, `tools/` moved under `src/`) the scripts that were not
 // edited scanned fewer files and still reported green -- `check-std-includes` missed 111 files that
 // way. A root that is missing or a source directory no root owns is now a failure of the check
 // below, which `node scripts/lib/source-roots.mjs` runs (plan `tools.portability`).
@@ -36,9 +36,8 @@ export const SOURCE_ROOTS = [
     { dir: 'src/compile', part: 'compile' },
     { dir: 'src/stdlib', part: 'libraries' },
     { dir: 'src/stdlib/std', part: 'backends' },
-    { dir: 'src/stdlib/test', part: 'test-passes' },
     { dir: 'src/stdlib/std/selftest', part: 'test-passes' },
-    { dir: 'test/passes', part: 'test-passes', optional: true },
+    { dir: 'test/passes', part: 'test-passes' },
     { dir: 'src/tools', part: 'tools' },
     { dir: 'src/bindings', part: 'bindings' },
 ]

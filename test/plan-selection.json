@@ -107,7 +107,7 @@
         },
         {
             "comment": "The arrangeable sweep: its case is the tool itself, so a change there selects the plan that runs it, the same shape as the plan-refs sweep above. It is a plan of its own for the same cost reason (it starts one `camel` per tracked `.cml`, and every plan is read at the layer `--tier` names), and the fact kind whose rows it sums is read by the files this rule also names: the sweep is what says whether every node of the tree still gets an answer from that kind, and which kind, operator and family each answer came from.",
-            "paths": ["scripts/check-arrangeable.mjs", "src/kernel/facts/facts.cpp", "src/stdlib/test/facts_compare.cpp"],
+            "paths": ["scripts/check-arrangeable.mjs", "src/kernel/facts/facts.cpp", "test/passes/test/facts_compare.cpp"],
             "plans": ["feat/tools/arrangeable.plan.toml"]
         },
         {
@@ -325,7 +325,7 @@
         },
         {
             "comment": "The pass API headers: the translation, optimization and scheduler passes. The move distributed them over the block that owns each pass, so the rule names each block's `camel/passes/` directory.",
-            "paths": ["src/stdlib/std/cml/include/camel/passes/", "src/stdlib/std/cxx/opt/include/camel/passes/", "src/stdlib/std/gir/include/camel/passes/", "src/stdlib/std/gir/dot/include/camel/passes/", "src/stdlib/std/gir/json/include/camel/passes/", "src/stdlib/std/macro/include/camel/passes/", "src/stdlib/test/include/camel/passes/"],
+            "paths": ["src/stdlib/std/cml/include/camel/passes/", "src/stdlib/std/cxx/opt/include/camel/passes/", "src/stdlib/std/gir/include/camel/passes/", "src/stdlib/std/gir/dot/include/camel/passes/", "src/stdlib/std/gir/json/include/camel/passes/", "src/stdlib/std/macro/include/camel/passes/", "test/passes/test/include/camel/passes/"],
             "plans": ["smoke", "feat/trans", "feat/opt", "feat/linear", "feat/runtime/draft_erase_unread.plan.toml", "feat/runtime/edit_record.plan.toml"]
         },
         {
@@ -385,7 +385,7 @@
         },
         {
             "comment": "The test-only passes (test::facts, test::regions, test::rules, ...): the plans that name them in their arguments.",
-            "paths": ["src/stdlib/test/"],
+            "paths": ["test/passes/test/"],
             "plans": ["smoke", "feat/compile", "feat/linear", "feat/mm", "feat/modules", "feat/opt", "feat/runtime/draft_erase_unread.plan.toml", "feat/runtime/edit_record.plan.toml", "feat/runtime/block_body.plan.toml", "feat/runtime/block_scheduler.plan.toml"]
         },
         {

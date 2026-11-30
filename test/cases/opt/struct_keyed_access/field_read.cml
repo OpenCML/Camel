@@ -1,6 +1,6 @@
 // A struct whose field is read once. The read is what `test::struct_keyed_access` needs: the graph
 // carries a by-name ACCS node there, and the test-only pass replaces it with a by-place one to build
-// the graph no Camel program writes (see src/stdlib/test/struct_keyed_access.cpp). Both members are
+// the graph no Camel program writes (see test/passes/test/struct_keyed_access.cpp). Both members are
 // read, so a program that only read one would not tell a by-place read of field 0 from a read of
 // `x` by that name.
 
