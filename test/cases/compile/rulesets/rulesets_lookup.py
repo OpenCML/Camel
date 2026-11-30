@@ -197,6 +197,9 @@ check(
         (":op/idx_take", "index_take/2"),
         (":op/slice_sub", "slice/6"),
         (":op/slice_sub", "slice/5"),
+        (":op/slice_sub", "slice/4"),
+        (":op/slice_sub", "slice_stated/7"),
+        (":struct/concat_arr", "concat_arr/2"),
         ("tensor:argmax_axis", "argmax/1"),
         ("tensor:argmin_axis", "argmin/1"),
         ("tensor:max_axis", "max/1"),
@@ -205,7 +208,7 @@ check(
         ("tensor:multiply", "mul_tensor/2"),
         ("tensor:sum_axis", "sum/1"),
     ],
-    f"the five spellings and the six axis reductions, at the keys their rules are filed under: {keys}",
+    f"the spellings with no token of their own and the six axis reductions, at the keys their rules are filed under: {keys}",
 )
 check(
     all(" because " in line and len(line.split(" because ", 1)[1]) > 20 for line in exceptions),
