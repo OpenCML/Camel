@@ -1,0 +1,7 @@
+// A closure's text is its signature too: what it captured is not part of it, because a function
+// value has no identity (design principles 5.2) and two closures of one signature read the same.
+func main() sync {
+    let n = 3
+    let close = func (x: int) => int { return x + n }
+    println(close)
+}

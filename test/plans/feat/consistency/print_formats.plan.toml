@@ -19,3 +19,30 @@ backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
 expect_stdout_exact = "3-4|1+2\nnext\n[5][a]\n0.50\n"
+
+[[tests]]
+name = "print_formats.function_value_signature"
+desc = "A function value prints its signature, not the graph it stands for: `println(f)` writes the type by the type's own formatter (design principles 5.2, a function value has no identity, so which graph it came from is not a printable fact)."
+kind = "behavior"
+case = "../../../cases/trans/cpp/exec/function_value_text_plain.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "(x: int) => int pure\n"
+
+[[tests]]
+name = "print_formats.function_value_signature_with"
+desc = "The same text for a function with a `with` parameter: the parameter is written the way a type writes it, before the parameters a call passes."
+kind = "behavior"
+case = "../../../cases/trans/cpp/exec/function_value_text_with.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "<k: int> (a: int, b: int) => int pure\n"
+
+[[tests]]
+name = "print_formats.function_value_signature_closure"
+desc = "The same text for a closure: what it captured is not part of its signature, so a closure and a named function of one signature read the same."
+kind = "behavior"
+case = "../../../cases/trans/cpp/exec/function_value_text_closure.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "(x: int) => int pure\n"

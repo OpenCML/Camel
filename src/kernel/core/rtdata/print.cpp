@@ -115,18 +115,15 @@ bool isPrintedByParts(const Type *type) {
 /// own print does not descend into values (string, bytes, function, tensor, ...).
 void printScalar(std::ostream &os, slot_t data, const Type *type) {
     if (type->code() == TypeCode::Function) {
-        // A function value has no text of its own: what `Function::print` writes is the identity of
-        // the graph the value stands for, and only a function value can name one. A slot whose type
-        // says Function while its value is a tagged value (a pass wrote one there) names no graph,
-        // and asking the tagged value for a text stopped the process in `variant.cpp`
-        // (enumTypeOf: the type code it was handed is not an enum). Refuse readably instead, and
-        // keep the identity text for the values that do have one.
-        const auto *object = fromSlot<const Object *>(data);
-        if (object != nullptr && typeid(*object) == typeid(Variant)) {
-            os << "<function value: no text, the slot holds a tagged value where its type says "
-                  "function>";
-            return;
-        }
+        // A function value's text is its signature (design principles 5.2: a function value has no
+        // identity, so which graph it came from is neither observable nor printable -- the same
+        // function compiled twice would read as two values). The signature is written by the type's
+        // own formatter, the one a diagnostic and `value_type` print, so the text of the value and
+        // the text of its type are one text, `with` parameters and formals included. The value is
+        // not read at all: a slot whose type says Function need not hold a graph (a pass may write
+        // a tagged value there), and nothing about what it holds belongs in this text.
+        os << type->toString();
+        return;
     }
     if (type->isGCTraced()) {
         // Null was handled by the caller.
@@ -189,6 +186,27 @@ void pushError(std::vector<PrintItem> &stack, slot_t error) {
 }
 
 } // namespace
+
+/// The identity text of a function value: the graph it stands for and how many slots it captures.
+/// A DOT label and a JSON `label` field name the node, and which graph a constant stands for is
+/// part of that naming, so the graph view keeps this text. It is not the value's text: nothing a
+/// program can do observes which graph a function value came from (design principles 5.2), so
+/// `printScalar` writes the signature. A slot whose type says Function while its value is a tagged
+/// value names no graph, and asking that value for its text stopped the process in `variant.cpp`
+/// (`enumTypeOf`: the type code it was handed is not an enum); this path keeps the readable refusal
+/// it had.
+void printFunctionIdentity(std::ostream &os, slot_t data, const Type *type) {
+    const auto *object = fromSlot<const Object *>(data);
+    if (object == nullptr) {
+        return;
+    }
+    if (typeid(*object) == typeid(Variant)) {
+        os << "<function value: no text, the slot holds a tagged value where its type says "
+              "function>";
+        return;
+    }
+    object->print(os, type);
+}
 
 namespace {
 
