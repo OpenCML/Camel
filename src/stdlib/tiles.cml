@@ -55,6 +55,12 @@ export func device() => string! uses var driver
 /// scheduling pass written after it does); the card is chosen at run time with `--devices`, never
 /// by a pass parameter.
 /// @fails error value `GpuScopeUnsupported` when a `#gpu` scope holds an operator the device cannot run (the error names the operator and the scope)
+/// The fold this pass runs before the cut (`foldTypedOperators`, the very fold `std::cxx::fold`
+/// reaches) materializes at most this many bytes of constants; a larger value is left as the
+/// computation that builds it (design principles 9.6), and 0 materializes none. The default is
+/// written here and nowhere else -- the C++ side reads it from this declaration, so the
+/// `constant_budget=` word and the default are one thing.
+with <constant_budget: int = 8388608>
 export func compile::<F>(f: F) => F! uses var driver when is_function::<F>()
 
 /// Prints the operator surface of the program and consumes it: one `TILES_CENSUS` line with the
