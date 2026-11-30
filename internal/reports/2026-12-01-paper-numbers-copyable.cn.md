@@ -20,7 +20,7 @@
 | W6：RQ3 表（Lang 遍 vs C++ 版、阶段错误发现、库规模） | **没有读数列**（读数页不在 `internal/reports/`） | `2026-12-01-paper-numbers-audit.cn.md:42` | 无可跑命令（缺读数页） | 缺脚本 |
 | W7：fvm 对 CPython、jit 对 Node、cpp 对 g++ | **没有数字**（无枝、未做） | `2026-12-01-paper-numbers-audit.cn.md:43` | 无可跑命令 | 不做 |
 | W8：两路重写逐字段 IDENTICAL | p1 **45/17**、p2 **55/25**、p3 **36/13** **IDENTICAL**；`svm **115**`、`spectral_norm **415/208/601**` 仍在 `rewrite::extract` 内部错 | `2026-12-01-paper-numbers-audit.cn.md:44` | `node benchmarks/cc/perf-w/w8-field-equality.mjs`（构建机可跑；比的是逐字段相等，不是时间） | 可重跑·对过 |
-| W9-1：库规模五行与规则条数 | 求导 **39 文件 / 35,785 行**、量化 **1/72**、ONNX **22/15,164**、饱和优化器 **19/8,526**、vmap **5/1,847**；规则 **203 / 1 / 67 / 37+6 / 27**（树 `3d2cd2625a`） | `2026-12-01-paper-numbers-audit.cn.md:45` | 页 `:33-50` 的计数命令（`git ls-files -- src/stdlib/autodiff`、`Select-String '^\s*(export\s+)?rule\s'` 等）；**"饱和优化器 19 文件"没写是哪 19 个，这一行复算不出** | 缺定义 |
+| W9-1：库规模五行与规则条数 | 求导 **39 文件 / 35,785 行**、量化 **1/72**、ONNX **22/15,164**、饱和优化器 **25/8,274**（旧记录值 `19/8,526`——原文不在仓库、不可复现）、vmap **5/1,847**；规则 **203 / 1 / 67 / 37+6 / 27**（树 `3d2cd2625a`） | `2026-12-01-paper-numbers-audit.cn.md:45` | 页 `:33-50` 的计数命令（`git ls-files -- src/stdlib/autodiff`、`Select-String '^\s*(export\s+)?rule\s' 等）；**饱和那一行按审计页 §8④ 的清单表达式可照抄**：`git ls-files -- src/stdlib/std/cxx/opt` 去掉 `defun/`、`devirtualize/`、`specialize/` 三个子目录，＋ `opt.cml`、`rules.cml`、`rewrite.cml`、`laws.cml` 四个具名文件 ⇒ 21 个 C++ 文件 / 6,667 行 + 4 个 cml / 1,607 行 = **25 / 8,274**；静态计数，`-Backends` 不适用 | 可重跑·对过 |
 | W9-2：27 模块运行时算子 454 | **454**（`math 96`、`tensor 110`、`graph 69`、`json 37`、`rewrite 18` …） | `2026-12-01-paper-numbers-audit.cn.md:46` | `node benchmarks/cc/perf-w/w9-module-operators.mjs` | 可重跑·对过 |
 | W10-1：匹配/改写吞吐四档（40 / 400 / 3000 / 6000 节点档） | 四档的 `visited` / `rewrites` / `rounds` 与 `docsgen/w10-throughput/w10-throughput.csv` **逐列相等**；时间列窗口 **18:35:43–18:45:09**（40 档不得引作"与规模无关"） | `2026-12-01-paper-numbers-audit.cn.md:47` | `node benchmarks/w10/gen_w10.mjs --nodes N --out <scratch>`；**时间列构建机不可比** | 可重跑·不可比 |
 | W10-2：`gt10k` 三格"取不到" | 数组字面量 10 000 元素 `std::stats` 只报 **5** 节点；链式 **10 004** 节点上 `opt::fold`、`opt::cse` 120 s 内不返回，`std::cxx::inline` 返回但 **Δ0** | `2026-12-01-paper-numbers-audit.cn.md:48` | `node benchmarks/cc/perf-w/w10-gt10k.mjs --shape literal --target 10000 --budget 120`（`chain` 同法） | 可重跑·对过 |
@@ -43,9 +43,33 @@
 - **§3-4 两个读数**：审计页写 **64 / 1295**，recount 页在同一命令下另给 **59 / 1282**（`f75a33d86`）。两个都在本页抄着；差 **5 / 13** 行是**树在动**，不是谁算错——引用时必须带树名。
 - **`5073` 无出处**：`git grep -n '5073'` 在尖上无命中，本页不写这个数；有出处的整树读数是 `5053/5029/1`（晋级 104）与 `5049/5025/1`（闸门）。
 - 其余 24 行**没有重算**：能在构建机上重算的只有构建机产物（`summary.json`、csv），而这批数的产物（`cells-*.csv`、`worker.log`、`matrix-bench.csv`）都不在仓库；本页不把"抄"写成"对过"。
+- **两个分母**：本页 **26 行**（`可重跑·对过 10 / 可重跑·不可比 9 / 缺脚本 3 / 不做 4 / 缺定义 0`）；审计页 **24 行**（当尖 `齐 11 / 缺定义 0 / 缺脚本或不可重跑 13`）。两个数不是一回事：审计页把"缺脚本"与"不可比"合成一格，且不抄晋级/闸门两行。引用时写明出自哪一页。
+
+
+## 这 3 条缺的是读数，不是脚本
+
+本页还剩 3 行读 `缺脚本`：量具在尖上或根本不是量具的事，缺的是**一次读数**（有的还要先定口径）。每条三行：缺什么 / 生成它的命令 / 谁在哪台机器。**本节不写量具。**
+
+**W3（P1、`fvm:bytecode`、调用阶段开销）**
+
+- **缺什么**：三个数的读数与口径都缺。`internal/plans/2026-11-30-cc-data-gaps.cn.md:26` 的原话是"探针已在尖上，但口径没收……要先写定口径再量"：P1 量什么、`fvm:bytecode` 量规模还是量构造时间、调用阶段算哪一段，都还没有定稿页。**先要口径，后要数。**
+- **生成它的命令**：P1 用 `phases` 段派生 `mean after the first = (total − first)/(spans − 1)`（现成例子：`test/cases/feat/mm/gc/graph_space_grad.cml`，4000 个版本，见 `2026-11-30-e8-and-p1-remeasurement-skeleton.cn.md` §二）；`--time-phases` 的 JSON 阶段表给各段 ns（`docs/cli.md:387`）。**`fvm:bytecode` 今天没有打印它的计数器**——要么加一个探针（新量具类），要么这一格删掉。
+- **谁在哪台机器**：**负责人工作站净场窗口**（每列带 `[load]`）；构建机 `[load] 30–50` 只能证"跑得动"。**口径要决策者先批**，否则量出来的数不能进论文。
+
+**W6（RQ3 表）**
+
+- **缺什么**：**读数页在仓库里**——`internal/reports/cc-eval-w6/2026-11-30/SUMMARY.cn.md`（4433 个程序、逐桶计数），另一份在 `internal/reports/cc-eval-prelim/2026-11-28/`。缺的是**跑出它的驱动脚本**与**定版读数**：那页自称"初步版，不是定版读数"。
+- **生成它的命令**：语料 = `test/cases` + `benchmarks` + `examples` + `exemplars` 里全部 `.cml`；每个程序跑两条流水线（Lang 侧 `opt::fold opt::cse opt::dce opt::inline`，C++ 侧 `std::cxx::fold std::cxx::cse std::cxx::dce std::cxx::inline`）到 `std::nvm` 的终稿；节点数取 `std::stats` 的 `GRAPH_STATS.nodes`，代码行数取 `std::cpp` 输出的行数；单程序 20 s 超时。`git grep '4433'` 在 `*.mjs` / `*.js` / `*.ps1` 里无命中 ⇒ **驱动不在仓库**：要么补（新量具类），要么这一格由作者提供或删。
+- **谁在哪台机器**：**构建机就能跑**——这一行不量时间，只量节点数 / 逐字节是否相同 / exit code，`[load]` 高低不影响结论。
+
+**§4-1（启动开销的下限与分布）**
+
+- **缺什么**：gdb 取样驱动。方法在 `2026-11-30-startup-profile.cn.md:9` 写着（`main` 断点触发标志文件 → 外部脚本在 0–45 ms 内随机延迟后发 SIGINT → 取 45 层回溯、300 次，109 次落在用户代码），**脚本不在仓库**；下限那几行是另一件：成对测量（`Measure-Command`）＋ `--time-phases`。
+- **生成它的命令**：写一个 `internal/tools/startup-sampler.*` 按上述方法取回溯并聚合，跑 `camel`+`std::nop` 与 `camel.real` 两组；下限用 `Measure-Command` 的成对读数。
+- **谁在哪台机器**：**Linux 容器 / 工作站**（容器里没有 perf / callgrind / strace，gdb 只当取样器）。**这是新量具类，按纪律要决策者批**；批之前这一格只能写"缺"。
 
 ## 页尾
 
 - 本页**只读**：没有改审计页、没有改任何署名的页、没有跑计时、没有推远端；**表里的数一个也没有重算**。
-- 状态一栏的含义：`可重跑·对过` = 照第 4 格跑得到同一结论（构建机可核）；`可重跑·不可比` = 能跑，但秒数只在工作站窗口里算数；`缺脚本` = 量具或产物不在尖上（括注里写了缺哪件）；`缺定义` = 数字的定义缺一句（W9-1 的 19 个文件）；`不做` = 不要引数字（W11 前提已证伪、W5/W7 没做、§3-3 是修前读数）。
+- 状态一栏的含义：`可重跑·对过` = 照第 4 格跑得到同一结论（构建机可核）；`可重跑·不可比` = 能跑，但秒数只在工作站窗口里算数；`缺脚本` = 量具或产物不在尖上（括注里写了缺哪件）；`缺定义` = 数字的定义缺一句（本页现无此行——W9-1 已按审计页 §8④ 的定义与清单重算成 25/8,274，旧值留痕）；`不做` = 不要引数字（W11 前提已证伪、W5/W7 没做、§3-3 是修前读数）。
 - 三件量具的落点：`internal/tools/rq1-cell-reps.ps1`、`internal/tools/test-time-breakdown.ps1`、`internal/tools/ssa-residue-recount.ps1`——**三件都在尖上**，各有 `-SelfTest`（PASS）。它们只把"读数怎么算"变成可照抄的命令：W1-2、W1-3 的 CSV 与 §4-4 的 `worker.log` 都是工作站产物，构建机上照抄只能得到形状（所以这两行读 `可重跑·不可比`）；§3-4 的两条 `git grep` 与 residue 在裸树上就能重算（`可重跑·对过`，本页在 `8e76dad555` 上重跑得 64 / 1295 / 0）。
