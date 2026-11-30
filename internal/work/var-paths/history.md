@@ -294,3 +294,15 @@ src/compile/src/gir/builder_resources.cpp:693-711   handleAccessKey → walk.val
 **另两条口径**：
 - `state.cml` 那句"A reference is a handle type（3.3）"**与实现一致**（实测 `sem::isHandleType(Ref<int>) = true`、mangle `state.Ref_i`），**没有设计级缺陷**；标记来源未追到（已否定 `@resource` 标签与 `gct/builder.cpp:1748-1774` 那条路，可信来自 C++ 侧 `OtherType::isResourceHandle`，未证）。
 - 架构页 `docs/design/architecture/*` 里**没有** `valueKeys`/`ResourceKeys`/`footprint` 的记载 ⇒ 没有"这机制将被替换"的证据，但也没被写成"保留"；**冻结后动它之前先补这一句定性**。
+## 2026-12-01T03:40:00+08:00 `D-1201-052` ① 裁定：闭包读盒**冻结前修，窄版**（我先前的"冻结后"处置作废）
+
+**决策者原话要点**：原则 158 已写"握着什么，类型就提到什么……握着句柄在闭包的类型里记为读……经闭包夹带句柄也逃不过足迹" ⇒ **调用一个握着 `Ref` 的闭包，就是对那个句柄的一次读，必须与之前对同一句柄的写排序**。所以"只让句柄类 key 越过闭包体"**不是放宽设计，是补上原则早已要求的那一半**；只影响握着句柄的闭包，不会让所有闭包都变保守。`valueKeys`（架构 2.3 那唯一一次效应分析）**留、不换**。
+**判据**：那条用例改成正确期望 **`5\n5\n`**、四路显式 `-Backends nvm,fvm,jit,prl` 全绿、晋级无新红、**与实现同车**。
+**处置反转**：上一轮"把缺陷用例移出车 + 留 patch 页"**作废**——用例留在车里、期望改成 `5\n5\n`，实现只改"句柄类 key 能否越过闭包体"这一处。我另加的硬边界：**要动 `valueKeys` 或要让非句柄 key 也越界，就是"不是窄版"，停下报我**。
+**另三条裁定**：② 合并门保持 `fvm`、**晋级对声明多后端的条目一律 `--backends all`**、晋级读数写明用了哪些后端（派 tools）；③ 块头 `=>` 类型（原则 9.12 为准）**冻结后做**，`graph-editing §15.1` 由决策者改成与原则一致；④ `export_var_append` **撤回认可**，`pass-as-function-tangent-arr` 四笔先落、期望与实现同车，`ssa-branch-carry-tuple-d` 随后装。
+
+## 2026-12-01T03:40:00+08:00 `lane/cc-coverage-table` 判重删枝（连红都不是它的）
+
+**4 条 `benchmarks.rq3.refusal_*` 红的归属**：枝基（`94b0ad237e`，12-01 00:15:27）上这 4 条**还在**，指向 `benchmarks/rq3/autodiff/refusals/*.cml`、`expect_exit = 1`；尖上 **00:49:43** 由 `af440a2ba1` 把它们**改名并改成按值断言**（`refusal_*` → 无前缀、`expect_exit 1 → 0` + `expect_stdout_contains`），**该笔 10 个文件无一 `src`** ⇒ 让它们变红的行为变化早于枝基 ⇒ **基上本来就红，不属这枝**。晋级红表 `-102/-103/-104` 里 `benchmarks|refusal_` **零命中**。
+**判重**：`benchmarks/rq3/capture` 与 `test/plans/feat/capture` 的 **tree sha 与尖逐字节相同**（`816e55631f…`、`ed857ce675…`），ast 两条 capture 行哈希也一致；尖上已有 `fc293b50b0` + `31608b70dc` 落完 ⇒ 存档 `archive/cc-coverage-table` 后删枝。
+**方法再记一次**：「枝上有红」≠「枝要修」——先问**这红的名字在枝基上是什么形状**（`git cat-file -p <枝基>:<计划文件>`），再看**谁在枝的笔之后改过它**（`git log -S'<名字>'`），最后判"变红的行为变化"是否早于枝基（`git merge-base --is-ancestor`）。
