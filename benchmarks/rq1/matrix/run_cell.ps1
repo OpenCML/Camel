@@ -15,9 +15,16 @@ param(
   [string]$WorkRoot = 'D:\Temp\w1-rq1'
 )
 $ErrorActionPreference = 'Stop'
-$here = 'D:\Projects\Camel-wt\review-1127\benchmarks\rq1\matrix'
-$camelExe = if ($Camel) { $Camel } else { 'D:\Projects\Camel-wt\review-1127\out\latest\bin\camel.exe' }
-$home_ = 'D:\Projects\Camel-wt\review-1127\out\latest'
+# The matrix's own directory, so the script runs wherever the matrix is checked out. The program
+# paths in programs.tsv are relative (`../binary-trees/model.cml`): a copy of this directory alone
+# does not resolve them, and the cell then dies with "Cannot open file" before any backend sees it.
+$here = $PSScriptRoot
+if (-not $Camel) {
+  $Camel = Join-Path (Resolve-Path (Join-Path $here '..\..\..')) 'out\latest\bin\camel.exe'
+}
+$camelExe = $Camel
+$home_ = Split-Path (Split-Path $camelExe -Parent) -Parent
+if (-not (Test-Path $camelExe)) { throw "camel not found: $camelExe (build the tree, or pass -Camel)" }
 $clang = 'G:\DevEnvs\LLVM\bin\clang++.exe'
 $node = (Get-Command node).Source
 
@@ -30,11 +37,18 @@ Get-Content (Join-Path $here 'programs.tsv') | ForEach-Object {
 }
 if (-not $row) { throw "unknown id $Id" }
 $file = Join-Path $here $row[2]
+if (-not (Test-Path $file)) {
+  throw "program not found: $file -- the matrix's relative program paths only resolve in the tree it was written for, not in a copy of benchmarks/rq1/matrix alone"
+}
 $argStr = if ($Size -eq 'bench') { $row[4] } else { $row[3] }
 $argv = @()
 foreach ($a in ($argStr -split '\s+')) { if ($a) { $argv += @('--arg', $a) } }
 $expPath = Join-Path $here "expected\$Id-$Size.txt"
-$work = Join-Path $WorkRoot ("{0}-{1}-{2}-{3}" -f $Id, $Backend, $Size, $Reps)
+# One directory per run, stamped: a reused directory kept the previous run's artifacts, and a failed
+# cell then read as "the exe was built, it just printed nothing".
+$stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+$work = Join-Path $WorkRoot ("{0}-{1}-{2}-{3}-{4}" -f $Id, $Backend, $Size, $Reps, $stamp)
+if (Test-Path $work) { Remove-Item -Path $work -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $work | Out-Null
 
 function Get-Phases([string]$tp) {
@@ -49,7 +63,11 @@ function Normalize([string]$p) {
   (Get-Content $p -Raw) -replace "`r", '' -replace '[ \t]+(\r?\n)', '$1' -replace '\s+$', ''
 }
 # Runs a process pinned and at high priority; returns @{ Exit; WallMs; Stdout; Stderr }
-function Invoke-Pinned([string]$exe, [string[]]$argv, [string]$outFile, [string]$errFile, [string]$envName, [string]$envValue, [int]$limitSec) {
+# -PrependPath is the Windows stand-in for the `-Wl,-rpath` that run_cell.sh passes on POSIX:
+# a program built from `std::cpp` output that links libcamel (the runtime bridge for an operator
+# with no standalone translation) must find libcamel.dll at run time, and the only place Windows
+# looks for it beyond the install dirs is PATH.
+function Invoke-Pinned([string]$exe, [string[]]$argv, [string]$outFile, [string]$errFile, [string]$envName, [string]$envValue, [int]$limitSec, [string]$prependPath = '') {
   $psi = New-Object System.Diagnostics.ProcessStartInfo
   $psi.FileName = $exe
   $psi.ArgumentList.Clear()
@@ -59,6 +77,10 @@ function Invoke-Pinned([string]$exe, [string[]]$argv, [string]$outFile, [string]
   $psi.RedirectStandardError = $true
   $psi.WorkingDirectory = $here
   if ($envName) { $psi.EnvironmentVariables[$envName] = $envValue }
+  if ($prependPath) {
+    $base = $psi.EnvironmentVariables['Path']
+    $psi.EnvironmentVariables['Path'] = if ($base) { "$prependPath;$base" } else { $prependPath }
+  }
   $proc = [System.Diagnostics.Process]::Start($psi)
   try { $proc.PriorityClass = [System.Diagnostics.ProcessPriorityClass]::High } catch { }
   if ($Cores) {
@@ -86,6 +108,7 @@ for ($rep = 1; $rep -le $Reps; $rep++) {
   $errFile = Join-Path $work "err-$rep.txt"
   $exec_ms='NA'; $frontend_ms='NA'; $passes_ms='NA'; $startup_ms='NA'; $wall_ms='NA'; $translate_ms='NA'; $compile_ms='NA'
   $detail = ''
+  $buildLog = ''
   if ($Backend -eq 'cpp') {
     $progCpp = Join-Path $work "prog-$rep.cpp"
     $buildLog = Join-Path $work "build-$rep.log"
@@ -98,12 +121,18 @@ for ($rep = 1; $rep -le $Reps; $rep++) {
       $progExe = Join-Path $work "prog-$rep.exe"
       $inc = @('-I', (Join-Path $home_ 'include'))
       $link = @()
+      $runPath = ''
       $log = [IO.File]::ReadAllText($buildLog)
-      if ($log -match 'TranslationLinksRuntime') { $link = @('-L', (Join-Path $home_ 'libs'), '-llibcamel') }
+      if ($log -match 'TranslationLinksRuntime') {
+        $link = @('-L', (Join-Path $home_ 'libs'), '-llibcamel')
+        # The generated file says it too: "add $CAMEL_HOME/libs to PATH". Without it the program
+        # fails in the loader with 0xC0000135, printing nothing, which reads as a backend fault.
+        $runPath = Join-Path $home_ 'libs'
+      }
       $cl = Invoke-Pinned $clang (@('-std=c++20','-O2','-ffp-contract=off') + $inc + @($progCpp) + $link + @('-o', $progExe)) (Join-Path $work "clang-$rep.out") (Join-Path $work "clang-$rep.err") $null $null 300
       $compile_ms = ('{0:F1}' -f $cl.WallMs)
       if ($cl.Exit -eq 0) {
-        $run = Invoke-Pinned $progExe $argv $outFile $errFile 'CAMEL_TIME' '1' $TimeoutSec
+        $run = Invoke-Pinned $progExe $argv $outFile $errFile 'CAMEL_TIME' '1' $TimeoutSec $runPath
         $wall_ms = ('{0:F1}' -f $run.WallMs)
         $rc = $run
         if ($run.Exit -eq 0) {
@@ -127,10 +156,16 @@ for ($rep = 1; $rep -le $Reps; $rep++) {
   if ($rc.Exit -eq 124) { $status = 'timeout'; $detail = "no result within ${TimeoutSec}s" }
   elseif ($rc.Exit -ne 0) {
     $status = 'refused'
-    $txt = ((Read-Text $errFile) + (Read-Text $outFile))
+    # The camel invocation's stderr is build-N.log: a frontend refusal says nothing in err-N.txt,
+    # and reading only the run's output left "refused" with an empty detail.
+    $txt = ((Read-Text $buildLog) + (Read-Text $errFile) + (Read-Text $outFile))
     $line = ($txt -split "`n" | Where-Object { $_ -match 'error(\[|:)' } | Select-Object -First 1)
     if (-not $line) { $line = (($txt -split "`n" | Where-Object { $_.Trim() } | Select-Object -First 2) -join ' ') }
     $detail = ($line -replace ',', ';')
+    if (-not $detail -and $rc.Exit -is [int]) {
+      $code = [uint32]$rc.Exit
+      $detail = 'exit code {0} (0x{1:X8}){2}' -f $rc.Exit, $code, $(if ($code -eq 0xC0000135) { ': the program did not start, a DLL it needs was not found' } else { '' })
+    }
     if ($detail.Length -gt 300) { $detail = $detail.Substring(0, 300) }
   }
   elseif ((Normalize $outFile) -eq (Normalize $expPath)) { $status = 'same' }
