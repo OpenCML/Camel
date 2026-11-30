@@ -3911,7 +3911,7 @@ ca402211fb01da36 ok test/cases/modules/std/array/sort_basic.cml
 7f5ae2392234e45d ok test/cases/modules/std/env/basic.cml
 d2f928ea922893df ok test/cases/modules/std/env/string_equality.cml
 44a6bd3f00a6638e ok test/cases/modules/std/env/unset_and_empty.cml
-83679309b7a972ef ok test/cases/modules/std/env/unicode/env_paths.cml
+3379bdaac64cc643 ok test/cases/modules/std/env/unicode/env_paths.cml
 632a7bc8bb4700b8 ok test/cases/modules/std/env/unicode/helper.cml
 ac6f4e1d857806bc ok test/cases/modules/std/env/unicode/missing_file.cml
 a291c427f54537c7 ok test/cases/modules/std/env/unicode/package_user.cml

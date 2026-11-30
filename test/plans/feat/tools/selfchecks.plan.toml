@@ -91,6 +91,22 @@ expect_stdout_contains = ["built-sources: ", "0 failed"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 120000
 
+# It carries its own tier: it is a second long at `-Jobs 4`, and the defect it guards against -- a
+# case program started from the checkout root leaving its files there -- was invisible to every
+# judgement the case makes, so the layer that reads it has to be the merge gate and not the slow one.
+[[tests]]
+name = "selfchecks.case_writes_stay_out_of_the_checkout"
+tier = "fast"
+desc = "A case program that names its output file (`onnx::export_model` refuses a path that is a value, so `ort_const_under_as.cml` writes `affine.onnx` beside the process's directory) leaves the checkout's `git status --porcelain -uall` unchanged when the host gives it a directory of its own, and the run names the three models it wrote there."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/case-writes-stay-out-of-the-checkout.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["case-writes-stay-out-of-the-checkout: 8 checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 180000
+
 # The one slow entry: it copies `test/tools` and starts the engine and the runner several times,
 # which is 5.6 s of the host's wall clock at `-Jobs 8` (18 s on the workstation). It carries its own
 # tier line rather than the plan's, because the nine above it are seconds long and this one is not.
