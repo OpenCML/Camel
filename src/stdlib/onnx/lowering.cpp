@@ -1014,6 +1014,96 @@ LowerFn tangentZerosArrOp() {
     };
 }
 
+/// `:tangent/init_arr(xs)`: the cotangent of the array an `append` grew -- every cotangent but the
+/// last. The reverse of `append` splits the cotangent of the result along the axis into this half
+/// and `:tangent/last_arr`, so both read one array and each keeps one side of the split.
+///
+/// ONNX states no "all but the last element" bound: an end of -1 is the axis' last *position*,
+/// which keeps the whole array instead of dropping the last element. The end is therefore the
+/// number of elements the result keeps, `extent - 1` -- the number itself when the facts state the
+/// extent, and `Shape(xs)[0] - 1` in the graph when they do not.
+Value lowerTangentInitArr(const LowerContext &ctx) {
+    Emitter &e        = ctx.emitter();
+    const auto facts  = ctx.facts(0);
+    const size_t rank = facts.shape ? facts.shape->size() : 0;
+    if (rank != 1) {
+        throw ExportError(
+            std::format(
+                "'{}': the cotangent of an appended array is one-dimensional, this one has rank {}",
+                ctx.uri(),
+                rank));
+    }
+    tensor::StaticShape shape = *facts.shape;
+    const int64_t zero[] = {0}, one[] = {1}, axis[] = {0}, steps[] = {1};
+    std::string kept; // extent - 1: the end of the slice, exclusive
+    if (const std::optional<int64_t> extent = shape[0]) {
+        if (*extent < 1) {
+            throw ExportError(
+                std::format(
+                    "'{}': the cotangent of an appended array has no element to drop",
+                    ctx.uri()));
+        }
+        const int64_t end[] = {*extent - 1};
+        kept                = e.int64s(end);
+        shape[0]            = *extent - 1;
+    } else {
+        kept = e.node(
+            "Sub",
+            {e.node(
+                 "Gather",
+                 {e.node("Shape", {ctx.input(0)}), e.int64s(zero)},
+                 {intAttr("axis", 0)}),
+             e.int64s(one)});
+        shape[0] = std::nullopt;
+    }
+    return Value::symbolic(
+        e.node("Slice", {ctx.input(0), e.int64s(zero), kept, e.int64s(axis), e.int64s(steps)}),
+        facts.dtype,
+        shape);
+}
+
+/// `:tangent/last_arr(xs)`: the cotangent of the value an `append` appended -- the last element of
+/// the cotangent of the result, which is the other half of the same split. A Slice keeps that one
+/// position and a Squeeze takes the axis away, because a Camel scalar is a rank-0 tensor in the
+/// graph.
+///
+/// A start of -1 is the axis' last position and an end of the axis' own length is one past it, so
+/// the pair keeps exactly the last element at any length. The end is the number the facts state,
+/// and the length `Shape(xs)[0]` gives otherwise.
+Value lowerTangentLastArr(const LowerContext &ctx) {
+    Emitter &e        = ctx.emitter();
+    const auto facts  = ctx.facts(0);
+    const size_t rank = facts.shape ? facts.shape->size() : 0;
+    if (rank != 1) {
+        throw ExportError(
+            std::format(
+                "'{}': the cotangent of an appended array is one-dimensional, this one has rank {}",
+                ctx.uri(),
+                rank));
+    }
+    const std::optional<int64_t> extent = (*facts.shape)[0];
+    const int64_t last[] = {-1}, zero[] = {0}, axis[] = {0}, steps[] = {1};
+    std::string end;
+    if (extent) {
+        if (*extent < 1) {
+            throw ExportError(
+                std::format(
+                    "'{}': the cotangent of an appended array has no last element",
+                    ctx.uri()));
+        }
+        const int64_t length[] = {*extent};
+        end                    = e.int64s(length);
+    } else {
+        end = e.node(
+            "Gather",
+            {e.node("Shape", {ctx.input(0)}), e.int64s(zero)},
+            {intAttr("axis", 0)});
+    }
+    const std::string kept =
+        e.node("Slice", {ctx.input(0), e.int64s(last), end, e.int64s(axis), e.int64s(steps)});
+    return ctx.result(e.node("Squeeze", {kept, e.int64s(axis)}));
+}
+
 /// sum(t) / mean(t) over all elements: a Camel float.
 LowerFn reduceAllOp(std::string opType) {
     return [opType = std::move(opType)](const LowerContext &ctx) {
@@ -1505,6 +1595,13 @@ LoweringRegistry::LoweringRegistry() {
     // The zero tangent of an array: the array's shape stated as a value, filled with zeros of its
     // element type. It is what a reverse pass starts from before scattering a read's gradient back.
     add(":tangent/zeros_arr", tangentZerosArrOp(), 9);
+    // The two halves the reverse of `append` reads off the cotangent of its result: the array's
+    // (every element but the last) and the appended value's (the last element). Both are a Slice
+    // on the axis, and the second one squeezes the axis away to the scalar the callee's argument
+    // carries; from opset 13 the squeeze takes its axes as an input, and the slice's own axes and
+    // steps are inputs from opset 10.
+    add(":tangent/init_arr", lowerTangentInitArr, 13);
+    add(":tangent/last_arr", lowerTangentLastArr, 13);
     addGradientLowerings(add);
     add("math:sqrt", scalarOp("Sqrt", 1));
 
