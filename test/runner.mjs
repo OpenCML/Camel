@@ -6,6 +6,7 @@ import fs from 'fs'
 import os from 'os'
 import { spawnSync } from 'child_process'
 import { fileURLToPath } from 'url'
+import { MIRRORED_KINDS } from './tools/plan-kinds.mjs'
 
 const __filename = fileURLToPath(import.meta.url)
 const TEST_ROOT = path.dirname(__filename)
@@ -44,14 +45,16 @@ const TARGETS = {
     modules: path.join(PLANS_ROOT, 'feat', 'modules'),
     modulesStd: path.join(PLANS_ROOT, 'feat', 'modules', 'std.plan.toml'),
     modulesNn: path.join(PLANS_ROOT, 'feat', 'modules', 'nn.plan.toml'),
+    regress: path.join(PLANS_ROOT, 'regress'),
     perf: path.join(PLANS_ROOT, 'perf'),
     all: PLANS_ROOT
 }
 
-const DEFAULT_TARGETS = [
-    path.join(PLANS_ROOT, 'smoke'),
-    path.join(PLANS_ROOT, 'feat')
-]
+// The fast layer reads the functional and the regression plans. `regress/` is absent until the
+// first regression plan lands, and a directory that is not there is not a target.
+const DEFAULT_TARGETS = ['smoke', ...MIRRORED_KINDS]
+    .map((kind) => path.join(PLANS_ROOT, kind))
+    .filter((directory) => fs.existsSync(directory))
 
 // Options that take a value: the value belongs to the option, not to the target list.
 const VALUE_FLAGS = new Set(['--tier', '--jobs', '--build', '--camel', '--backends'])
@@ -82,6 +85,7 @@ function resolveNamedTarget(name) {
     if (compact === 'modules/std' || compact === 'modules\\std' || compact === 'feat/modules/std' || compact === 'feat\\modules\\std') return TARGETS.modulesStd
     if (compact === 'modules/nn' || compact === 'modules\\nn' || compact === 'feat/modules/nn' || compact === 'feat\\modules\\nn') return TARGETS.modulesNn
     if (compact === 'perf') return TARGETS.perf
+    if (compact === 'regress' && fs.existsSync(TARGETS.regress)) return TARGETS.regress
 
     const dotted = resolvePlanPathFromSegments(compact.split('.').filter(Boolean))
     if (dotted) return dotted
@@ -429,16 +433,27 @@ function planForDirectory(file) {
         const rest = file.slice(prefix.length)
         const dir = path.posix.dirname(rest)
         const segments = dir === '.' || dir === '' ? [] : dir.split('/').filter(Boolean)
-        for (let length = segments.length; length >= 1; length--) {
-            const candidate = path.join(PLANS_ROOT, ...rule.plans, ...segments.slice(0, length))
-            if (fs.existsSync(candidate) && fs.statSync(candidate).isDirectory()) {
-                return { target: candidate, prefix, also }
-            }
-            const planFile = `${candidate}.plan.toml`
-            if (fs.existsSync(planFile) && fs.statSync(planFile).isFile()) {
-                return { target: planFile, prefix, also }
+        // A rule that mirrors into `feat/` mirrors into every kind that shares the feature tree's
+        // layout (`regress/`) by the same walk: one rule, read once per kind, not a second table.
+        const mirrors = MIRRORED_KINDS.includes(rule.plans[0])
+            ? MIRRORED_KINDS.map((kind) => [kind, ...rule.plans.slice(1)])
+            : [rule.plans]
+        const targets = []
+        for (const mirror of mirrors) {
+            for (let length = segments.length; length >= 1; length--) {
+                const candidate = path.join(PLANS_ROOT, ...mirror, ...segments.slice(0, length))
+                if (fs.existsSync(candidate) && fs.statSync(candidate).isDirectory()) {
+                    targets.push(candidate)
+                    break
+                }
+                const planFile = `${candidate}.plan.toml`
+                if (fs.existsSync(planFile) && fs.statSync(planFile).isFile()) {
+                    targets.push(planFile)
+                    break
+                }
             }
         }
+        if (targets.length > 0) return { target: targets[0], targets, prefix, also }
         // The directory still matched: its `also` plans read this change even when no plan mirrors
         // the path (`target: null`), and the caller must not read that as "no rule matched".
         return { target: null, prefix, also }
@@ -583,14 +598,16 @@ export function plansForChanges(files) {
         const byDirectory = planForDirectory(file)
         if (byDirectory && byDirectory.target) {
             matched = true
-            targets.add(byDirectory.target)
             added = true
-            causes.push({
-                target: byDirectory.target,
-                kind: caseInput ? 'case' : 'source',
-                file,
-            })
-            hits.push(`directory rule ${byDirectory.prefix} -> ${relativeToRepo(byDirectory.target)}`)
+            for (const mirrored of byDirectory.targets) {
+                targets.add(mirrored)
+                causes.push({
+                    target: mirrored,
+                    kind: caseInput ? 'case' : 'source',
+                    file,
+                })
+                hits.push(`directory rule ${byDirectory.prefix} -> ${relativeToRepo(mirrored)}`)
+            }
         }
         const rule = rules.find((candidate) =>
             candidate.paths.some((prefix) => file === prefix || file.startsWith(prefix))
@@ -746,7 +763,8 @@ function countPlanFiles(directory) {
 function fastLayerInventory() {
     const smoke = countPlanFiles(path.join(PLANS_ROOT, 'smoke'))
     const feat = countPlanFiles(path.join(PLANS_ROOT, 'feat'))
-    return `${smoke + feat} plan file(s) (smoke ${smoke}, feat ${feat})`
+    const regress = countPlanFiles(path.join(PLANS_ROOT, 'regress'))
+    return `${smoke + feat + regress} plan file(s) (smoke ${smoke}, feat ${feat}, regress ${regress})`
 }
 
 /**

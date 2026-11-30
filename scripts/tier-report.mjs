@@ -44,6 +44,7 @@ import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { parseTomlFile } from '../test/tools/toml-lite.mjs'
+import { PLAN_KINDS, excludedFromWholeTree, planKindOf } from '../test/tools/plan-kinds.mjs'
 import { expandArgs, expandSweeps, expandTextTokens, limitBackends, loadPlanTests, testTier } from '../test/tools/run-tests.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -170,7 +171,9 @@ function decidedBy(plan, test) {
     return `plan label '${plan.tier}' (not a layer, read as fast)`
 }
 
-const planFiles = walkPlans(PLANS_ROOT)
+// The whole tree, as a build host reads it: every plan but the performance ones (plan-kinds.mjs).
+const allPlanFiles = walkPlans(PLANS_ROOT)
+const planFiles = allPlanFiles.filter((planPath) => !excludedFromWholeTree(planPath, PLANS_ROOT))
 if (planFiles.length === 0) {
     // A report over no plan file is not a zero-sized layer, it is a report of nothing.
     console.error(`tier-report: ${rel(PLANS_ROOT)} holds no *.plan.toml`)
@@ -265,6 +268,9 @@ function treeProvenance(planCount) {
 }
 
 console.log(`[tier-report] ${treeProvenance(planFiles.length)}`)
+console.log(
+    `[tier-report] by kind: ${PLAN_KINDS.map((kind) => `${kind} ${allPlanFiles.filter((planPath) => planKindOf(planPath, PLANS_ROOT) === kind).length}${excludedFromWholeTree(path.join(PLANS_ROOT, kind, 'x'), PLANS_ROOT) ? ' (not read on a build host, not counted below)' : ''}`).join(', ')}`,
+)
 
 /** How many of a sweep's copies repeat a command another copy already launches. */
 function repeats(counts) {
