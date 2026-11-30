@@ -20,3 +20,8 @@
 ## 2026-11-30T15:05+08:00 协调者：已合并的文档枝回收
 
 `docsgen/*` 里**已完全合进 integration 的 19 条**，删了 15 条（内容都在尖上，删枝不丢东西）；**4 条删不掉、留着**，因为它们还被工作树检出着：`docsgen/test-time-breakdown`（`Camel-wt/effect-audit`）、`docsgen/w11-quant-timing`（`Camel-wt/jgir-accesses`）、`docsgen/iv-record-refresh`（`Temp/lane-each-collect`）、`docsgen/w4-take-and-run`（`Temp/docsgen-w5`，那条是提速车道在用）。等这些树释放再删；**不去动不是自己的树**（铁律 11/12）。
+
+
+## 2026-11-30T16:55+08:00 读数：`devices-warning` 交回；(a) 裁决给格 5 读数
+
+`lane/devices-warning@061edbdd3b`（原 `docsgen/devices-warning`，只改名）：警告挂在 probe 答 `BackendUnavailable` 的那一处、每进程一次、只在"这轮想要设备"时报；`tiles.plan` `90 / 84 pass / 0 fail / 6 skip`（`devices.fallback_warns_once`、`devices.cpu_selection_is_silent` PASS），`--changed` `3169 / 3158 / 2`（pg96 那对）无新增红，`docs_links` 27/27。`device_startup.one_device_named_missing` 因构建机 8 卡全被占而 SKIP，等空卡补读数、`skip_unless` 不动。另：格 5 的基线读数走"按名核对"（基线树上 `--changed` 是空差分、按设计取不到），两条 `probe.ssa_path_write.*` 是新加的计划 ⇒ 判为新增红，按决策 (a) 改成断言现状的 PASS 用例并在注释里指缺陷。

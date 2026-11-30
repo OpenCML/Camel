@@ -15,3 +15,8 @@
 - `nullable_argument_not_plain`／`nullable_argument_not_generic`：查 iv 哪一笔动了 nullable 判定（`D-1130-234` 定了这两条是**隐式收窄**的守卫，**一条不许改**）；
 - `fusion_group.profile.none`：相对晋级 96 是**真回归**，查 iv 哪一笔改了分配/耗时记录，**期望不许动**。
 经手人：`lane-backend-speed`（原经手人 `lane-stdlib-reds` 上下文耗尽交回，枝上无未提交改动）。
+
+
+## 2026-11-30T16:55+08:00 读数：合体枝 `lane/iv-block-commit` 已建，六条红压到三条
+
+`lane/iv-block-commit@bbd4ace0e4`（从 `fa5ee61c20` cherry-pick 四笔、`rebase origin/integration` 18 笔干净重放），宿主三计划 `92 total / 89 pass / 3 fail`：**AST 三条已绿**（`-UpdateAstHashes` wide 重录那一笔修掉），剩 `nullable_argument_not_plain`、`nullable_argument_not_generic`、`fusion_group.profile.none`。`nullable` 两条的因是 iv 把 `exit` 从 `=> Node?` 改成 `=> Node`（没有可拒的值），守卫完好（探针实测仍报 `NoMatchingFunction`）；已在用例加类型标注并需补一条隐式来源用例。`fusion_group` 只差一行：`allocations 68→75`、`inside 54→61`、`autodiff:with_grad` 的 `alloc_calls 9→16`，与"freeze 时写记录"同源，等决策者点头后单独一笔重录。
