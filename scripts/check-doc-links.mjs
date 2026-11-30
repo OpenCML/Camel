@@ -152,7 +152,7 @@ function slug(heading) {
 
 function withoutCode(text) {
     // Blank out fenced blocks and inline code, keeping line numbers.
-    let out = text.replace(/^(```|~~~)[^\n]*\n[\s\S]*?^\1[^\n]*$/gm, (m) => m.replace(/[^\n]/g, ' '))
+    let out = text.replace(/^\s*(```|~~~)[^\n]*\n[\s\S]*?^\s*\1[^\n]*$/gm, (m) => m.replace(/[^\n]/g, ' '))
     out = out.replace(/`[^`\n]*`/g, (m) => ' '.repeat(m.length))
     return out
 }
@@ -161,7 +161,7 @@ const anchorCache = new Map()
 function anchorsOf(file) {
     if (anchorCache.has(file)) return anchorCache.get(file)
     const text = fs.readFileSync(file, 'utf8')
-    const fenced = text.replace(/^(```|~~~)[^\n]*\n[\s\S]*?^\1[^\n]*$/gm, '')
+    const fenced = text.replace(/^\s*(```|~~~)[^\n]*\n[\s\S]*?^\s*\1[^\n]*$/gm, '')
     const seen = new Map()
     const anchors = new Set()
     for (const m of fenced.matchAll(/^#{1,6}\s+(.+?)\s*#*\s*$/gm)) {
