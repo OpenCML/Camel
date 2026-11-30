@@ -1661,20 +1661,17 @@ assert(a !== other && b !== other && c !== other, `a member reads ${other}, whic
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
-# The guard the array projection did not delete: a construction whose member count its type does not
-# state is still refused by name. A guard removed to make the entry above green would leave this one
-# reading a number instead of a refusal.
+# A construction whose type states no member count has as many members as operands: the literal
+# `[a, b]` declared `f32[]` projects the cotangent member by member, as the stated-extent case does.
 [[tests]]
-name = "transpose_array_literal_open_extent_refuses"
-desc = "`transpose(pair)` for `pair(a, b) = [a, b]` declared to return `f32[]`: the value is an array whose extent the type does not state, so the number of members the construction hands out is written down nowhere and the projection cannot place member `i`. It is refused with the construction's own cause -- `skip=kind` and the line `kind=fill whole-cotangent ... members=- parts=2`, the `-` being the count the type does not state -- and the run exits 1 rather than printing a number it does not have (`pair_pullback=` never reaches stdout). Read beside `transpose_array_literal_member_projection`, the two entries are the guard's coverage: the stated rank-one extent is a projection, and a construction the walk cannot place is a refusal. **A guard deleted in the name of the feature would be invisible in the entry above** -- a projection that answered anyway would print three numbers there -- which is why the refusal has an entry of its own, pinned on the cause word, the kind word and the count the type does not state, and not on an exit code alone."
+name = "transpose_array_literal_open_extent_projects"
+desc = "`transpose(pair)` for `pair(a, b) = [a, b]` declared to return `f32[]`: the type states no extent, but the construction's operands are its members, so the cotangent `[1.5, 2.5]` goes to `a` and `b` by index and the pullback prints `(1.5, 2.5)`. It used to be refused (`kind=fill whole-cotangent ... members=- parts=2`) on the ground that no count was written down; a literal writes it in its operands."
 kind = "behavior"
-case = "../../../cases/compile/transforms/transpose_array_literal_open_extent_refuses.cml"
+case = "../../../cases/compile/transforms/transpose_array_literal_open_extent_projects.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm"]
-backends_agree = ["exit_code", "diagnostics"]
-expect_exit = 1
-expect_output_contains = ["TRANSPOSE function=pair skip=kind", "kind=fill whole-cotangent", "members=- parts=2", "transpose has no transpose for this function"]
-expect_stdout_not_contains = ["pair_pullback="]
+expect_exit = 0
+expect_stdout_contains = ["pair_pullback= (1.5, 2.5)"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 

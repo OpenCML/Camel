@@ -17,6 +17,7 @@
  * cotangent could not be summed and the tables the bookkeeping reads.
  */
 
+#include "camel/runtime/region_roots.h"
 #include "transpose/walk.h"
 
 #include "law_readings.h"
@@ -54,6 +55,10 @@
 #include <vector>
 
 namespace camel::transforms {
+
+uint32_t executingRegionOf(const rt::GCGraph &graph, gc_node_ref_t ref) {
+    return camel::runtime::decidingRegionOf(graph.view(), ref);
+}
 
 using camel::core::type::ArrayType;
 using camel::core::type::FunctionType;
@@ -130,6 +135,13 @@ gc_node_ref_t zeroOfCotangentType(WalkContext &ctx, const Type *primal, Type *ta
             gc_node_ref_t part = zeroOfSpaceOf(*ctx.draft, memberSpace.space, rt::kInvalidNodeRef);
             if (part == rt::kInvalidNodeRef) {
                 part = zeroOfCotangentType(ctx, memberType, memberSpace.space);
+            }
+            if (part == rt::kInvalidNodeRef) {
+                // A member that is an array of open rank has no shape to build its zero from, and
+                // the sum a loop carries across its rounds starts at the rank-zero zero for it:
+                // what the rounds contribute is the shape (`zeroOfOpenRankSum`), the same start a
+                // bare open-rank state or escape gets.
+                part = zeroOfOpenRankSum(*ctx.draft, memberSpace.space);
             }
             if (part == rt::kInvalidNodeRef) {
                 return rt::kInvalidNodeRef;
@@ -915,7 +927,7 @@ void deliverCotangent(
         noteZeroContribution(ctx, target, from);
         return;
     }
-    if (ctx.function->nodeRegion(target) == arm.oldRegion) {
+    if (executingRegionOf(*ctx.function, target) == arm.oldRegion) {
         addLocalCotangent(ctx, arm, target, node);
         return;
     }

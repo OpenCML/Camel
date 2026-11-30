@@ -1068,12 +1068,30 @@ SplitGraph cutLoopGraph(
         // The loop's inputs: the tape it iterates, then the first tangent of each pair state -- the
         // tangent half of the pair `jvp` made for it.
         std::vector<gc_node_ref_t> backwardInputs{tapePort};
-        for (size_t j : cut.paired) {
+        for (size_t t = 0; t < cut.paired.size(); ++t) {
+            const size_t j = cut.paired[t];
             if (!backward.copyHalf(cut.states[j].initialTangent, built)) {
                 stopBackward();
                 return built;
             }
-            backwardInputs.push_back(backward.copyOf[cut.states[j].initialTangent]);
+            gc_node_ref_t initial = backward.copyOf[cut.states[j].initialTangent];
+            // The tangent the lift wrote for a state's first value has the type its operators
+            // state, which can be wider than the tangent space of the state (`float[...]` for the
+            // zero of a `float[]` the loop appends to): the loop carries one type per state, so a
+            // first value that does not fit its state is read through a one-member tuple that
+            // states the state's type, as a round's result is above.
+            const rt::DraftNodeHeader *header = draft.header(initial);
+            Type *carried = header != nullptr ? const_cast<Type *>(header->dataType) : nullptr;
+            if (carried != nullptr && tangentTypes[t] != nullptr &&
+                !tangentTypes[t]->assignableFrom(carried)) {
+                Type *wrapped = TupleType::create(std::vector<Type *>{tangentTypes[t]});
+                const gc_node_ref_t held =
+                    fillTuple(draft, wrapped, std::span<const gc_node_ref_t>(&initial, 1));
+                const gc_node_ref_t read = draft.addAccsNode(tangentTypes[t], 0);
+                draft.setNormInputs(read, std::span<const gc_node_ref_t>(&held, 1));
+                initial = read;
+            }
+            backwardInputs.push_back(initial);
         }
         draft.setNormInputs(
             backwardLoop,

@@ -1,0 +1,96 @@
+/**
+ * A slice and a take of rows through both legs, on a 4 x 3 array (not square) and with a seed that
+ * is not uniform: every loss squares what the slice read, so the cotangent that comes back to a
+ * position is its own value doubled and a law that scattered a constant, or scattered to the wrong
+ * positions, is a different array.
+ *
+ * The shapes the linear half has to scatter back to:
+ *   * `rows`   `x[1..3]` on the first axis, the two middle rows;
+ *   * `cols`   `slice<1, 1, 3, 1>(x)`-style range on the second axis, written with the call form;
+ *   * `back`   a negative step, `slice(x, 0, 3, 0, -1)`: the rows walked backwards;
+ *   * `open`   an open end, `x[2..]`;
+ *   * `stepped` the five-word call `slice(x, 0, 0, 4, 2)`, rows 0 and 2;
+ *   * `take`    `x[[3, 1, 1]]`, a row read twice, which the cotangent sums.
+ * The engine's `grad` and the library's are compared element by element on each.
+ */
+import { grad } from autodiff
+import { abs, slice, sum } from tensor
+import { vjp } from vjp
+
+with <x: float[4, 3]>
+func rows() => float {
+    let r = x[1..3]
+    return sum(r * r)
+}
+func rows_plain(x: float[4, 3]) => float {
+    let r = x[1..3]
+    return sum(r * r)
+}
+
+with <x: float[4, 3]>
+func cols() => float {
+    let r = slice(x, 1, 1, 3, 1, 3)
+    return sum(r * r)
+}
+func cols_plain(x: float[4, 3]) => float {
+    let r = slice(x, 1, 1, 3, 1, 3)
+    return sum(r * r)
+}
+
+with <x: float[4, 3]>
+func back() => float {
+    let r = slice(x, 0, 3, 0, -1, 3)
+    return sum(r * r)
+}
+func back_plain(x: float[4, 3]) => float {
+    let r = slice(x, 0, 3, 0, -1, 3)
+    return sum(r * r)
+}
+
+with <x: float[4, 3]>
+func open_end() => float {
+    let r = x[2..]
+    return sum(r * r)
+}
+func open_end_plain(x: float[4, 3]) => float {
+    let r = x[2..]
+    return sum(r * r)
+}
+
+with <x: float[4, 3]>
+func stepped() => float {
+    let r = slice(x, 0, 0, 4, 2)
+    return sum(r * r)
+}
+func stepped_plain(x: float[4, 3]) => float {
+    let r = slice(x, 0, 0, 4, 2)
+    return sum(r * r)
+}
+
+with <x: float[4, 3]>
+func take_rows() => float {
+    let r = x[[3, 1, 1]]
+    return sum(r * r)
+}
+func take_rows_plain(x: float[4, 3]) => float {
+    let r = x[[3, 1, 1]]
+    return sum(r * r)
+}
+
+func gap(a: float[4, 3], b: float[4, 3]) => float {
+    return sum(abs(a - b))
+}
+
+func main() sync {
+    let x = [[1.0, 2.0, 3.0], [4.0, 5.0, 6.0], [7.0, 8.0, 9.0], [10.0, 11.0, 12.0]] as float[4, 3]
+    let l_rows = vjp(rows_plain)(x).1(1.0).0
+    let l_cols = vjp(cols_plain)(x).1(1.0).0
+    let l_back = vjp(back_plain)(x).1(1.0).0
+    let l_open = vjp(open_end_plain)(x).1(1.0).0
+    let l_step = vjp(stepped_plain)(x).1(1.0).0
+    let l_take = vjp(take_rows_plain)(x).1(1.0).0
+    let all = gap(grad(rows)<x>(), l_rows) + gap(grad(cols)<x>(), l_cols) + gap(grad(back)<x>(), l_back) + gap(grad(open_end)<x>(), l_open) + gap(grad(stepped)<x>(), l_step) + gap(grad(take_rows)<x>(), l_take)
+    println(`rows library={}`->format<l_rows>)
+    println(`take library={}`->format<l_take>)
+    println(`slice_both_legs all_same={}`->format<all == 0.0>)
+}

@@ -573,6 +573,13 @@ GCGraph *encodeDraftGraph(
             bytes,
             identity.name,
             draftGraphOrigin(context, identity, transaction));
+    } catch (const std::runtime_error &e) {
+        // The payload writer refuses a draft whose node names an input that is not a node of it (a
+        // hole a pass left in an input list) and says which node; the graph is what only this
+        // function knows, and a refusal that names a node of no graph is a number nobody can look
+        // up.
+        throw std::runtime_error(
+            std::format("the draft of graph '{}' cannot be encoded: {}", identity.name, e.what()));
     }
     // The same four checks the frozen graph gets (camel/runtime/graph_ref_check.h), run on the
     // graph this draft produced: a draft can hold a number its own graph cannot resolve, and a

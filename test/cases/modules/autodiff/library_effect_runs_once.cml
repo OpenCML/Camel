@@ -1,0 +1,30 @@
+/**
+ * A statement of a differentiated function runs once, in the forward pass, under the library as under the
+ * engine: a print and a write to a module-level `var`. The function the library lifts is cut into a forward
+ * half that computes the value and a backward half that is a linear map of the tangents, and the statements
+ * belong to the forward half only -- they were dropped from the cut altogether, so the value and the gradient
+ * were right while the print was never shown and the counter stayed where it was. Both legs are run, each
+ * counted against the variable, and the value, the gradient and the number of writes are compared.
+ */
+import { with_grad as engine_with_grad } from autodiff
+import { with_grad } from vjp
+
+var calls: int = 0
+
+with <w: float>
+func f(x: float) => float sync {
+    println('f body runs')
+    calls = calls + 1
+    return w * w * x
+}
+
+func main() sync {
+    let e = engine_with_grad(f)<3.0>(1.0)
+    let engine_writes = calls
+    let l = with_grad(f)<3.0>(1.0)
+    let library_writes = calls - engine_writes
+    println(`engine value={} grad={} writes={}`->format<e.0, e.1, engine_writes>)
+    println(`library value={} grad={} writes={}`->format<l.0, l.1, library_writes>)
+    let same = e.0 == l.0 && e.1 == l.1 && engine_writes == library_writes && library_writes == 1
+    println(`effect_runs_once all_same={}`->format<same>)
+}

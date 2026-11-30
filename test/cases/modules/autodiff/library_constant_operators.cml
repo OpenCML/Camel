@@ -1,0 +1,27 @@
+/**
+ * Operators that read nothing with a tangent space, through both legs: a `zeros` of a shape list and
+ * a count of elements (`numel`). Nothing either reads has a direction, so the tangent of its answer
+ * is the zero of the answer's own space and no rule is asked for it -- the library used to refuse
+ * both with "jvp has no forward rule for `tensor:zeros` (the operator has no forward rule bound at
+ * all)". The loss mixes them with the parameter so the zero has to meet a live tangent:
+ * `sum(x * x + zeros) * numel(x)` has the gradient `2 * x * numel(x)`.
+ */
+import { grad } from autodiff
+import { abs, numel, sum, zeros } from tensor
+import { vjp } from vjp
+
+with <x: float[3]>
+func loss() => float {
+    return sum(x * x + zeros::<float>([3])) * float(numel(x))
+}
+func loss_plain(x: float[3]) => float {
+    return sum(x * x + zeros::<float>([3])) * float(numel(x))
+}
+
+func main() sync {
+    let x = [1.0, 2.0, 3.0] as float[3]
+    let library = vjp(loss_plain)(x).1(1.0).0
+    let engine = grad(loss)<x>()
+    println(`library={}`->format<library>)
+    println(`constant_operators all_same={}`->format<sum(abs(engine - library)) == 0.0>)
+}

@@ -1,0 +1,61 @@
+/**
+ * A struct with a discrete member under the library's `grad`, against the engine's and against central
+ * differences of the value. A struct that has an `int` field has no tangent space as a whole, so the lift
+ * carries it as the tuple of its members' lifts in the struct's field order -- the float field as its
+ * (value, tangent) pair, the integer field as it is -- and a member read by name is read at that
+ * field's index. Three programs put it in the places a value of that shape is built, joined and read:
+ * a struct built and read in one function, a struct whose float member is an array (the seed that
+ * reaches it is not uniform: the weights are 1, 2, 3), and a struct built and read in each round of a
+ * loop.
+ */
+import { grad as engine_grad } from autodiff
+import { abs } from math
+import { abs as abs_t, sum } from tensor
+import { grad } from vjp
+
+type P = { w: float, n: int }
+type Q = { v: f32[...], k: int }
+
+with <x: float>
+func scalar() => float {
+    let p = { w: x * x, n: int(x * 10.0) }
+    return p.w * float(p.n)
+}
+
+with <x: f32[...]>
+func array() => float {
+    let q = { v: x * x, k: int(float(sum(x))) }
+    return float(sum(q.v * ([1.0, 2.0, 3.0] as f32[]))) * float(q.k)
+}
+
+with <x: float>
+func rounds() => float {
+    let (acc, i) = loop acc = 1.0, i = 1 while i <= 3 do {
+        let p = { w: acc * x, n: i }
+        return (p.w + acc * float(p.n), i + 1)
+    }
+    return acc
+}
+
+func gap(a: f32[...], b: f32[...]) => float {
+    return float(sum(abs_t(a - b)))
+}
+
+func main() sync {
+    let s = grad(scalar)<2.0>()
+    let es = engine_grad(scalar)<2.0>()
+    println(`scalar library={} engine={}`->format<s, es>)
+
+    let x = [0.5, 1.5, 2.0] as f32[]
+    let a = grad(array)<x>()
+    let ea = engine_grad(array)<x>()
+    println(`array library={} engine={}`->format<a, ea>)
+
+    let r = grad(rounds)<0.5>()
+    let er = engine_grad(rounds)<0.5>()
+    let fd = (rounds<0.5001>() - rounds<0.4999>()) / 0.0002
+    println(`rounds library={} engine={} central={:.6f}`->format<r, er, fd>)
+
+    let same = s == es && gap(a, ea) == 0.0 && r == er && abs(r - fd) < 1.0e-5
+    println(`struct_discrete_member all_same={}`->format<same>)
+}

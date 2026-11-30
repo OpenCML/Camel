@@ -413,3 +413,20 @@ const value = fs.readFileSync(input.test_tmp + '/entry.txt', 'utf8').trim()
 assert(value === '54', `the value main returns, read from -o: ${value}`)
 }
 """
+
+[[tests]]
+name = "commit_refusal.dangling_input"
+desc = "A graph a transform builds in a draft group, one node of which names an input that is no node of the draft (the hole a pass can leave in an input list): the group's encoding refuses it and the refusal names the graph and the node; the same graph with both inputs in place encodes. The hole was found in a transposed reverse loop (the zero a struct accumulator starts from), and the encoder's own refusal said 'node 64' of a graph it did not name."
+kind = "behavior"
+case = "../../../cases/opt/commit_checks/port_type.cml"
+args = ["-o", "${test_tmp}/entry.txt", "${case}", "test::commit_dangling_input", "std::nvm"]
+expect_exit = "script"
+expect_stdout_contains = ["commit_dangling_input: graph 'dangling$hole', second input of the sum is the empty reference", "refused at the encoding: the draft of graph 'dangling$hole' cannot be encoded: The norm input list of node", "names draft node 4294967295", "commit_dangling_input: graph 'dangling$whole', both inputs in place", "the group encoded it, and nothing was refused", "input of no node -> refused=1, inputs in place -> published=1"]
+verify_script = """
+async ({ input, assert }) => {
+const fs = await import('node:fs')
+assert(input.exit_code === 0, `unexpected exit ${input.exit_code}`)
+const value = fs.readFileSync(input.test_tmp + '/entry.txt', 'utf8').trim()
+assert(value === '42', `the value main returns, read from -o: ${value}`)
+}
+"""

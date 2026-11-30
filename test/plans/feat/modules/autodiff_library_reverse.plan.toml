@@ -115,3 +115,207 @@ expect_exit = 0
 expect_stdout_exact = "6.0\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.library_scalar_width"
+desc = "`grad_scalar_width.cml` under the library's `with_grad`: an `f32` scalar weight of a tensor product, the loss converted `f32(sum(...))`. Two defects stood in front of the number the engine gives. The conversions `f32(x)`/`f16(x)`/`bf16(x)` had no transpose (the cut stopped at `:op/dtof`), and once they had, `sum_to` answered the weight's cotangent as a rank-zero array of another width that sat in the `f32` slot and was read at `f32`'s width (1e15, or -0.0). The reading is the engine's, multiply = 6.0; the program's `where` loss is not here, because the law of `where` answers a scalar operand's cotangent as an array and that is still open."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_scalar_width.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "library_scalar_width multiply=(12.0,6.0)\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.slice_and_take_both_legs"
+desc = "A slice and a take of rows through both legs, on a 4 x 3 array with a squared (non-uniform) seed: the first-axis range, a range on the second axis, a negative step, an open end, the five-word call form, and a row read twice by a take. The linear half of a slice states the extents of the parent as a seventh word (`slice_stated`) and of a take as `take_stated`, so the law that transposes them scatters into an array of the right shape; the five-word slice had no forward law at all. `slice_both_legs all_same=true` is the reading, and the first two library arrays are printed so the squared seed is on the record."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_slice_both_legs.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["rows library=[[0.0, 0.0, 0.0], [8.0, 10.0, 12.0], [14.0, 16.0, 18.0], [0.0, 0.0, 0.0]]", "take library=[[0.0, 0.0, 0.0], [16.0, 20.0, 24.0], [0.0, 0.0, 0.0], [20.0, 22.0, 24.0]]", "slice_both_legs all_same=true"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.reshape_both_legs"
+desc = "A reshape through both legs, on a 3 x 4 array with a squared (non-uniform) seed: read as twelve numbers, a vector read as 4 x 3, and a target with a `-1`. The linear half of a reshape states the shape it came from (`reshape_stated`, a tensor operator like `take_stated`), and `reshape_stated_t` reshapes the cotangent back to it; the engine's rule answers the new operator too. `reshape_both_legs all_same=true` is the reading, and the first library array is printed so the squared seed is on the record."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_reshape_both_legs.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["flat library=[[2.0, 4.0, 6.0, 8.0], [10.0, 12.0, 14.0, 16.0], [18.0, 20.0, 22.0, 24.0]]", "reshape_both_legs all_same=true"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.constant_operators_both_legs"
+desc = "Operators that read nothing with a tangent space (`zeros` of a shape list, `numel`) mixed with a live parameter, through both legs. Nothing such an operator reads has a direction, so its tangent is the zero of its answer's own space and no rule is asked; the library used to refuse with `jvp has no forward rule for tensor:zeros`. The gradient is `2 * x * numel(x)` = [6, 12, 18]."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_constant_operators.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["library=[6.0, 12.0, 18.0]", "constant_operators all_same=true"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.erf_widths_both_legs"
+desc = "`erf` and `erfc` of an array through both legs at `f64` and `f32`. The laws build `2 / sqrt(pi)` as an array and multiply the tangent by it; the array is made from the operand (`ones_like(x) * k`) so it has the operand's element type and one law serves every width, where `full(shape(x), k)` was a `float` array and the `f32` operand stopped the lift. `erf_widths all_same=true` is the reading, bit for bit on each of the four, and the `f64` erf gradient is printed."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_erf_widths.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["erf64 library=[0.4151074974205947, 1.1283791670955126, 0.4151074974205947]", "erf_widths all_same=true"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.concat_squared_seed"
+desc = "A join of two arrays under the library's `vjp`: parts of different lengths along the axis (2 x 3 with 1 x 3, then 2 x 2 with 2 x 1 along `-1`) and a squared seed, so each part must read back its own values doubled -- a law that cut at the wrong place or gave both parts the same slice is a different array. The forward half states the shape of each part (`concat_stated`) and the law slices the cotangent by them. The engine's `grad` of this join stops on a type error about the cotangent's extent (`grad(rows_a)` hands on a `float[3, 3]` where `float[2, 3]` is declared), so the reading is the hand value and the engine's gap is recorded here and not hidden."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_concat_both_legs.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["rows a=[[2.0, 4.0, 6.0], [8.0, 10.0, 12.0]] b=[[14.0, 16.0, 18.0]]", "cols a=[[2.0, 4.0], [6.0, 8.0]] b=[[10.0], [12.0]]", "concat_squared_seed matches_hand_value=true"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.append_both_legs"
+desc = "An array append through both legs, the array's own elements and the appended value all moving with the parameter, under a squared seed (`[x, 2x, 3x]`, `sum(y * y) = 14 x^2`, gradient `28 x` = 56.0 at 2). Three defects stood in front of it: the index asked for an operator by its URI's tail (`struct/append_arr`), so no law could ever be filed for the append; the append had no forward or reverse law (the reverse splits the cotangent into all but the last element and the last, the core's init and last operators); and the cotangent of an array literal whose type leaves its length open (`float[]`) was refused for stating no member count. Two appends in a row check that the half the first hands back is the array the second received."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_append_both_legs.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["append one library=56.0 twice library=56.0", "append_both_legs all_same=true"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.data_dependent_loop"
+desc = "The running example's case A under the library's `with_grad` against the engine's (`modules/onnx/ort_grad_loop.cml`): a struct weight with an open-rank tensor field, a tail recursion whose round count is data, and `v @ m.w`. The reverse loop carries the weight's cotangent as a sum that starts from a struct of zeros, and the open-rank member started at nothing, which left a hole in the loop's inputs and stopped the program in the encoder; it starts at the rank-zero zero now. The value (-0.07575157...) and the 3 x 3 gradient are the engine's on both backends, for `x` and for its negation (value 0.07575157...)."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_data_dependent_loop.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["value=-0.07575157284736633", "data_dependent_loop all_same=true"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
+
+[[tests]]
+name = "autodiff.loop_in_place"
+desc = "`loop_grad_in_place.cml` under the library: a loop that grows an array one element a round. The tangent the lift writes for the state's first value is typed `float[...]` where the state is a `float[]`, and the reverse loop was built with the one where the other belongs (the encoder: \"the first value of state 0 is a 'float[...]', the state is a 'float[]'\"). The first value is read at the state's own tangent type now, and the numbers are the engine's: a = 2.0, b = 2.0, va = (4.0, 2.0)."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_loop_in_place.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["library_loop_in_place a=2.0 b=2.0 va=(4.0, 2.0)"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.refusal_names_the_step"
+desc = "The row take of `array_take_grad.cml` under the library: the index array is an `int[3]` cast of a literal, which the lift carries no value for. The refusal names the operator that stopped the walk and the input it could not make a lifted form for, where it used to say only that the function has no forward transform. The engine answers this program ([7.0, 0.0, 3.0, 0.0, 0.0]); the refusal is the open item, and its text is what is pinned."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_names_the_step_it_gave_up_on.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 1
+expect_stderr_contains = ["jvp cannot differentiate through the operator `:op/idx_take` that reads a value the lift could not make", "`:op/cast` of type int[3] (not made)"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.struct_discrete_member"
+desc = "A struct with an `int` field (`{w: float, n: int}`) under the library's `grad`, against the engine's and against central differences. The struct has no tangent space as a whole, and the lift carries it as the tuple of its members' lifts in the struct's field order -- the float field its (value, tangent) pair, the integer field as it is -- and a member read by name is read at the field's index in the original struct type. Three places a value of that shape is built and read: one function (`loops/discrete_struct_field.cml`'s program, gradient 80), a struct whose float member is an array under non-uniform weights 1, 2, 3 (`[4.0, 24.0, 48.0]`), and a struct built and read in each round of a loop whose state also holds an `int` (17.75 at 0.5, central difference 17.75). A struct built in the arms of a branch is lifted the same way, and the cut of a branch is the refusal that stops it (`split` copies straight-line bodies)."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_struct_discrete_member.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["scalar library=80.0 engine=80.0", "array library=[4.0, 24.0, 48.0] engine=[4.0, 24.0, 48.0]", "rounds library=17.75 engine=17.75", "struct_discrete_member all_same=true"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.effect_runs_once"
+desc = "A print and a write to a module-level `var` in a differentiated function, under the library and under the engine. The cut puts the statements on the forward half's exit gate and copies them with their order, sync and control edges, so the body prints once and the counter reads one write per leg; they were dropped from the cut before, with the value and the gradient right (9.0 and 6.0 at w = 3, x = 1). The backward half runs no statement, and a statement it was asked to copy is refused by name. The body is read in dependency order, which a module variable's read needs: the read is numbered after the sum that uses it."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_effect_runs_once.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["engine value=9.0 grad=6.0 writes=1", "library value=9.0 grad=6.0 writes=1", "effect_runs_once all_same=true"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.refusal_names_the_variable"
+desc = "A write to a module-level `var` from the differentiated parameter, read back, under the library. The refusal names the construct (a variable that may hold a value derived from the differentiated parameter) and carries the engine's sentence that gradients do not flow through variables."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_refuses_variable_read.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 1
+expect_stderr_contains = ["a variable that may hold a value derived from the differentiated parameter", "Gradients do not flow through variables"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.grad_after_inline"
+desc = "The library's `with_grad` of `sum((x @ w)^2) * 3.0 + 1.0` after the inliner, against the engine's and a central difference. The linear map ends in a call whose body the inliner splices in as a region of the caller, and the transposition took a node of such a region for one of a branch's arm and skipped it, so the gradient came out as the zero `{ w: 0.0 }` with the value right. A node is now read in the region that decides whether it runs (`executingRegionOf`), which looks through an inlined body. It runs on the node VM, the bytecode VM and the JIT: the optimized library graph used to stop the bytecode VM with a segmentation fault (`autodiff.grad_after_inline_bytecode`). The values are the engine's on the plain run, after `std::opt` and after `std::cxx::inline`: gradient [[6.3, -2.25], [2.1, -0.75]], value 2.6575."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_grad_after_inline.cml"
+args = ["${case}", "std::macro", "std::opt", "${backend}"]
+backends = ["nvm", "fvm", "jit"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["library value=2.657500207424164 grad=[[6.3, -2.25], [2.1000001, -0.75]]", "grad_after_inline all_same=true"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.grad_after_inline_pass"
+desc = "The same program with the inliner alone, the pass that made the splice the transposition skipped (`autodiff.grad_after_inline` runs it after the whole of `std::opt`)."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_grad_after_inline.cml"
+args = ["${case}", "std::macro", "std::cxx::inline", "${backend}"]
+backends = ["nvm", "fvm", "jit"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["grad_after_inline all_same=true"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.grad_after_inline_bytecode"
+desc = "The library's `with_grad` of `x @ w` and `tanh` after the whole of `std::opt`, on the bytecode VM and the JIT. The execution plan of the `with_grad` instance graph was the plan of the version before the optimizer: the store hands a fact to the version that is still there when the graph it was computed for ends, and a commit that encodes a graph as the copy of an unchanged one gives it the same revision, so the plan of the freed object answered for the new one and `ExecPlan::graph` named memory that was gone (the bytecode compile read an operator's uri out of it and stopped with a segmentation fault, or with 'ran out of memory'). `execPlanOf` builds the plan for the object asked about when the plan it finds was built for another."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_grad_after_inline_bytecode.cml"
+args = ["${case}", "std::macro", "std::opt", "${backend}"]
+backends = ["nvm", "fvm", "jit"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["bytecode value=", "grad_after_inline_bytecode all_same=true"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000

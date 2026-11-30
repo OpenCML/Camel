@@ -1,0 +1,58 @@
+/**
+ * A reshape through both legs, on shapes that are not square and with a seed that is not uniform:
+ * the loss squares what the reshape produced, so the cotangent each position gets back is its own
+ * value doubled, and a law that reshaped it to the wrong shape, or not at all, is a different array.
+ *
+ *   * `flat`   a 3 x 4 array read as twelve numbers;
+ *   * `tall`   a vector of twelve read as 4 x 3;
+ *   * `fill`   a target with a `-1`, the extent the operator fills in.
+ * The forward half states the shape the operand came from (`reshape_stated`), and the transpose
+ * reshapes the cotangent back to it. The engine's `grad` and the library's are compared on each.
+ */
+import { grad } from autodiff
+import { abs, reshape, sum } from tensor
+import { vjp } from vjp
+
+with <x: float[3, 4]>
+func flat() => float {
+    let r = reshape<[12]>(x)
+    return sum(r * r)
+}
+func flat_plain(x: float[3, 4]) => float {
+    let r = reshape<[12]>(x)
+    return sum(r * r)
+}
+
+with <x: float[3, 4]>
+func tall() => float {
+    let r = reshape<[4, 3]>(x)
+    return sum(r * r)
+}
+func tall_plain(x: float[3, 4]) => float {
+    let r = reshape<[4, 3]>(x)
+    return sum(r * r)
+}
+
+with <x: float[3, 4]>
+func fill() => float {
+    let r = reshape<[2, -1]>(x)
+    return sum(r * r)
+}
+func fill_plain(x: float[3, 4]) => float {
+    let r = reshape<[2, -1]>(x)
+    return sum(r * r)
+}
+
+func gap(a: float[3, 4], b: float[3, 4]) => float {
+    return sum(abs(a - b))
+}
+
+func main() sync {
+    let x = [[1.0, 2.0, 3.0, 4.0], [5.0, 6.0, 7.0, 8.0], [9.0, 10.0, 11.0, 12.0]] as float[3, 4]
+    let l_flat = vjp(flat_plain)(x).1(1.0).0
+    let l_tall = vjp(tall_plain)(x).1(1.0).0
+    let l_fill = vjp(fill_plain)(x).1(1.0).0
+    let all = gap(grad(flat)<x>(), l_flat) + gap(grad(tall)<x>(), l_tall) + gap(grad(fill)<x>(), l_fill)
+    println(`flat library={}`->format<l_flat>)
+    println(`reshape_both_legs all_same={}`->format<all == 0.0>)
+}
