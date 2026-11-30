@@ -11,6 +11,7 @@
 | --- | --- |
 | 2026-12-01 | [`2026-12-01-c-branch-triage.cn`](2026-12-01-c-branch-triage.cn.md) — C 档里 9 条"无记录"的枝：排进队列还是判存档 |
 | 2026-12-01 | [`2026-12-01-doc-links-code-boundaries.cn`](2026-12-01-doc-links-code-boundaries.cn.md) — 文档链接检查的代码边界：25 个探针，逐类给"现在会不会误判"和一行判定命令 |
+| 2026-12-01 | [`2026-12-01-editview-undeclared-signature-hole.cn`](2026-12-01-editview-undeclared-signature-hole.cn.md) — `edit` 块的声明不是函数类型时：提交照常发生，块的值读出来是外来内存的一串整数 |
 | 2026-12-01 | [`2026-12-01-h2-row-reading.cn`](2026-12-01-h2-row-reading.cn.md) — RQ2 的 H2 行：四段墙与 `#jit` 的第一次调用（20261201 窗口） |
 | 2026-12-01 | [`2026-12-01-lane-readiness.cn`](2026-12-01-lane-readiness.cn.md) — 未合 `lane/` 枝再装一次要花多少钱：26 条的三档 |
 | 2026-12-01 | [`2026-12-01-opt-quadratic-and-draft-visibility.cn`](2026-12-01-opt-quadratic-and-draft-visibility.cn.md) — Lang 优化器的规模缺陷：平方级的骨架，与"同一 draft 里读不到自己刚写的值" |
