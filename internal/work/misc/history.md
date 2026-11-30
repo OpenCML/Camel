@@ -223,3 +223,12 @@ only these back ends run, and `all` runs every one)
 - 任何"四路一致"的说法，**只有在显式 `-Backends nvm,fvm,jit,prl` 或 `--backends all` 的读数下才成立**；
 - 这与"读不到 ≠ 没变化"（铁律 13）同族：**默认过滤导致"没跑"看起来像"通过"**。
 **处置**：不改门的默认（改判据归决策者，铁律 18）；凡是需要在多后端上成立的结论，读数里必须写明 `-Backends` 用了什么。
+## 2026-12-01T03:00+08:00 b 类两件的核对结果：b-6 的对象**已被删掉**；树上还有 **77 处顶层 `var`**
+
+**b 类 6（`0,2,2,2,2` 那条断言）**：**没有可改的对象**——那条断言读的是图文档的 `flags` 备忘字，而**备忘位与读它的机制**由 `72da642438`（2026-11-28 18:17，已在 `origin/integration`）一起删掉：`graph.h` 4 行（`kGraphFlagGatesDissolved`）、`draft_session.cpp` 8 行、`gir_canonical.cpp` 1 行、两个测试脚本各 1 行，并从 `cxx_isolation.plan.toml` 删 70 行、`camel_passes.plan.toml` 删 4 行（`git show --stat` = 7 files, 13+/77−）。现在全仓 grep `0,2,2,2,2` / `0,0,2,2,2` / `2,2,2,2,2` **无输出**；`cse.by_cpp` / `.by_camel`（`fold` 同）**断言文字已逐字一致**，唯一差别是报错前缀 `std::cxx::cse: ` / `opt::cse: `——那是**指名哪份实现**，不是两种期望。现状读数：`cxx_isolation + camel_inline`、`-Tier all` ⇒ `37/37/0`、`RUN_EXIT=0`。
+**判**：**什么都不加、不提交**（车道建议 (b)，我采纳）——注释里指一个已删的机制会变成幽灵引用；"11-28 删了什么"属于历史，历史在提交信息里。
+
+**b 类 1（顶层 `var`）**：全量扫描 `test/cases/**` + `benchmarks/**` 的全部 `.cml`（行首 `^(export\s+)?var\s+[A-Za-z_]`）⇒ **77 处、65 个文件**：`test/cases` 70（`linear` 23、`modules` 16、`effects` 15、`compile` 10、`opt` 4、`consistency` 1、`tools` 1）+ `benchmarks` 7（`rq3/autodiff` 6、`parallel/cases` 1）。
+⇒ `D-1201-023` 的转换**在树上还没落地**（这是事实记录，不是缺陷）；**谁都不许顺手改**，含 `var-paths` 正在改的那 16 条。
+
+**连着决策者 `D-1201-049①` 的判词**：`effects/value_made_after_a_call_captures_its_version.cml` 的盒是**模块顶层 `var counter = 1`** ⇒ 按他的口径，这是"正在删的'顶层 var = 模块资源'残留，`var-paths` 落地后程序本身就被拒" ⇒ **这条不改形状、不标 `known_fail`、不动期望**（四路显式读已全绿）；真正要修的是另一条 `effects/handle_read_after_a_call_in_a_closure.cml`（盒是 `state::Ref`，已在修）。
