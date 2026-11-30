@@ -1,0 +1,13 @@
+size_band,case,nodes_at_entry,rule_set,nodes_before,nodes_after,nodes_delta,opers_before,opers_after,opers_delta,matches,rewrites,elapsed_ms,note
+lt100,test/cases/modules/stdlib/fault_string_index.cml,11,opt::fold,11,11,0,,,,,,,,elapsed and per-second columns are empty by the plan (no timing on the build host); matches/rewrites have no existing outlet; opers columns empty: the GRAPH_STATS document has no operators key
+lt100,test/cases/modules/stdlib/fault_string_index.cml,11,opt::cse,11,11,0,,,,,,,,
+lt100,test/cases/modules/stdlib/fault_string_index.cml,11,std::cxx::inline,11,11,0,,,,,,,,
+100_1k,benchmarks/rq1/matrix/a4_permute.cml,94,opt::fold,94,95,-1,,,,,,,,
+100_1k,benchmarks/rq1/matrix/a4_permute.cml,94,opt::cse,94,89,5,,,,,,,,
+100_1k,benchmarks/rq1/matrix/a4_permute.cml,94,std::cxx::inline,94,173,-79,,,,,,,,
+1k_10k,test/cases/modules/onnx/ort_core_slice.cml,470,opt::fold,470,470,0,,,,,,,,
+1k_10k,test/cases/modules/onnx/ort_core_slice.cml,470,opt::cse,470,453,17,,,,,,,,
+1k_10k,test/cases/modules/onnx/ort_core_slice.cml,470,std::cxx::inline,470,664,-194,,,,,,,,
+gt10k,test/cases/modules/optim/agreement.cml,1716,opt::fold,1716,1718,-2,,,,,,,,该档无现成用例（候选池每档按文件大小前 4 里最大 nodes=1716，未达 10000）；此行按池内最大 nodes 的候选记，不是 gt10k 的格
+gt10k,test/cases/modules/optim/agreement.cml,1716,opt::cse,1716,1511,205,,,,,,,,
+gt10k,test/cases/modules/optim/agreement.cml,1716,std::cxx::inline,1716,7848,-6132,,,,,,,,

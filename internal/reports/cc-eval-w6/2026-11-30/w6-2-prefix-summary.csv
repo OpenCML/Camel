@@ -1,0 +1,10 @@
+metric,value
+programs,100
+cells_per_program,33
+cells,3300
+programs_with_a_bad_cell,6
+outcome OK,3182
+outcome REFUSED,12
+outcome REFUSED_UNLOCATED,40
+outcome RUN_ERROR,66
+prefixes,"default,none,inline,fold,cse,dce,simplify,opt,macro+opt"
