@@ -3533,3 +3533,10 @@ egionToGraph 全无），而 EACH 条件/体是当前图的 inline 区域。四�
 - **D-1130-260 更正**：`test/plans/feat/parse/golden/ast_hashes.txt` **是车道交付物**，不是"合并时统一重生成"的生成物（`generated-files.json` 只有 `coverage-table.json`、`docs/stdlib-reference.md`、`internal/reports/README.md`）；铁律 31 的"只改生成物"只指这三个。⇒ 改过 `.cml` 的车道要在换底后的树上为自己用例**重录**记录、让 `frontend.ast_record_changed` 绿；`jit-exec-onto-invoke` 与 `dm/opt-budget` 的 +1 都照留。`merge-seat.md` 里那条错口径已改。
 - **D-1130-261/262 钩子**：`items.js:240-241` 两行注释改成不含分支名的说法（`06f8d0de73`）**保留不回退**；钩子归决策者修（`judge_range` 只读本次推送新带来的提交、并把 stdin 的 `remote_sha` 算进"远端已有"，`dm/trace-range`）。**在那之前合并位推之前先 `git fetch origin integration`**。
 - **顺手发现的一条断言空过**：`var.loop_carry_append_copies_verdict` 正则 `^COPIES .* updates … copied 0$` 会被 `__root__` 行满足 ⇒ 什么都不改也能过；立 `vacuous-verdict`（`lane/vacuous-copies-verdict`，等分支闸开）。
+
+## 2026-11-30 16:26 回执补登（插件 `taken-not-recorded` 两条，第一列只写编号）
+
+| 派工 | 内容 | 状态 | 备注 |
+|---|---|---|---|
+| D-1129-004 | 17 页问题页落实 + 每日审查第 1–7 条 | blocked | 内容已并进 `D-1130-009`/`D-1130-152`；本条无剩余步（本文件 `:2887`/`:2910`/`:3513` 早有记录，此次按"第一列只写编号"补登以消掉插件告警） |
+| D-1129-005 | C7 前的排序（C8 插队、W8–W11 让格、冻结改 12-03 20:00） | done | 页已落 `fsh-dev`、`fshDev.notLanded` 现为 0；排序已被后续派工取代，无剩余步（本文件 `:2888`/`:2911`/`:3514` 早有记录） |
