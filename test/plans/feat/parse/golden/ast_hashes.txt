@@ -2746,6 +2746,8 @@ a21bcae0fbe4614b ok test/cases/consistency/values/tagged_values.cml
 e98457264d0e285d ok test/cases/definitions/broken_definitions.cml
 3e66e9169a58a160 ok test/cases/definitions/check.cml
 20b9a3ffb0079b2c ok test/cases/definitions/grad.cml
+e635efe534638abd ok test/cases/definitions/identity.cml
+64eff1b0c8a6de55 ok test/cases/definitions/identity_definitions.cml
 a46ea0617c243c90 ok test/cases/definitions/kernels.cml
 99f99a6406a41732 ok test/cases/definitions/mean_empty.cml
 2dc5b6ec3f4ec20e ok test/cases/definitions/numel_shape.cml

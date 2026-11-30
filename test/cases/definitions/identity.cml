@@ -1,0 +1,8 @@
+// The program test::content_identity runs on (src/stdlib/test/content_identity.cpp): what it reads
+// is in the pass; the library it takes the definitions from is next to this file.
+
+import { reshape, softmax } from tensor
+
+func main() sync {
+    println(softmax(reshape<[2]>([1.0, 2.0])))
+}
