@@ -1,6 +1,6 @@
 # 「卡被别人的进程占着」该不该报成 `PassInternalError`
 
-**状态**：待裁（语言作者或决策者一句话；**裁定前 `src/`、`registry.tsv`、诊断生成物一个字节不改**）。
+**状态**：已答（答复原文见末节；本页已归档到 `internal/questions/reviews/`）
 
 写这页的直接原因：`internal/reports/2026-11-29-three-readings-that-say-there-is-no-gpu.cn.md` 的第三层。
 与另一页（`…should-available-mean-the-device-is-missing-or-the-device-is-busy.cn.md`）分开的原因：

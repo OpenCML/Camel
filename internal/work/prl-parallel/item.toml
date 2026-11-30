@@ -2,6 +2,6 @@ title = "prl 并行加速：交接正确、单线程开销、粒度控制、工�
 owner = "coordinator"
 stage = "开发"
 since = "2026-11-30T19:55+08:00"
-branches = ["docsgen/w4-take-and-run", "lane/exec-plan-counters"]
-criteria = ["prl-handoff：-t 4 连跑 20 次全过", "prl-handoff：handoff 16/16 无 double free", "prl-handoff：-t 4 下 taken > 0", "prl-handoff：嵌套深度 ≥3 不死锁", "prl-handoff：gc_stress_generational/major 通过且 gave_up 为 0", "prl-overhead：fib 的 T_1/T_S ≤ 1.1（工作站、配对比值）", "prl-overhead：粒度控制后 -t 4 快于 -t 1", "prl-overhead：std::prl stats=true 打出 offered/taken/inlined，计数按功能测试判", "w4-prl-c：T_1/T_S ≤ 1.1", "w4-prl-c：4 线程快于单线程"]
+branches = ["docsgen/w4-take-and-run", "lane/exec-plan-counters", "lane/prl-map-fault-order"]
+criteria = ["prl-handoff：-t 4 连跑 20 次全过", "prl-handoff：handoff 16/16 无 double free", "prl-handoff：-t 4 下 taken > 0", "prl-handoff：嵌套深度 ≥3 不死锁", "prl-handoff：gc_stress_generational/major 通过且 gave_up 为 0", "prl-overhead：fib 的 T_1/T_S ≤ 1.1（工作站、配对比值）", "prl-overhead：粒度控制后 -t 4 快于 -t 1", "prl-overhead：std::prl stats=true 打出 offered/taken/inlined，计数按功能测试判", "w4-prl-c：T_1/T_S ≤ 1.1", "w4-prl-c：4 线程快于单线程", "prl-map-fault-order：一次并行 map 里故障按下标取最小（不是先完成者优先）", "prl-map-fault-order：-t 4 连跑 20 次诊断全是 index 105", "prl-map-fault-order：jobs=1/2/4/8 下故障文本逐字相同", "prl-map-fault-order：合入后在工作站量 W4 的 T_P（按工作站测量线，绑核与电源计划随读数记）"]
 links = ["docs/design/parallel-scheduling/README.cn.md"]
