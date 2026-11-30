@@ -263,6 +263,9 @@ Invoke-BaseGit update-ref refs/remotes/origin/integration $baseTip
 Invoke-BaseGit commit -q --allow-empty -m b
 $baseGot = Get-CamelChangedBase -Path $baseRepo -Explicit $false -Tool $baseTool
 Check 'not given: the merge base with the integration line, as the runner resolves it' ($baseGot.Ref -eq $baseTip -and $baseGot.Problem -eq '') "$($baseGot.Ref) $($baseGot.Problem)"
+$env:CAMEL_TEST_BASE = 'origin/no-such-env-base'
+try { $baseEnvBad = Get-CamelChangedBase -Path $baseRepo -Explicit $false -Tool $baseTool } finally { Remove-Item Env:CAMEL_TEST_BASE -ErrorAction SilentlyContinue }
+Check 'a CAMEL_TEST_BASE that names nothing is refused by name, not answered with the default chain' ($baseEnvBad.Ref -eq '' -and $baseEnvBad.Problem -like '*CAMEL_TEST_BASE origin/no-such-env-base does not resolve*') "$($baseEnvBad.Problem)"
 $baseGiven = Get-CamelChangedBase -Path $baseRepo -Explicit $true -Value 'origin/integration' -Tool $baseTool
 Check 'given and resolving: taken as given' ($baseGiven.Ref -eq 'origin/integration' -and $baseGiven.Problem -eq '') "$($baseGiven.Ref) $($baseGiven.Problem)"
 $baseWrong = Get-CamelChangedBase -Path $baseRepo -Explicit $true -Value 'origin/no-such' -Tool $baseTool

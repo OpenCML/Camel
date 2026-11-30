@@ -197,7 +197,16 @@ function Get-CamelChangedBase {
         return @{ Ref = $Value; Problem = '' }
     }
     if ($Tool -and (Test-Path -LiteralPath $Tool)) {
-        $asked = (@(Push-Location $Path; try { & node $Tool 2>$null } finally { Pop-Location }) | Select-Object -First 1)
+        # The resolver refuses (exit 2) a CAMEL_TEST_BASE that names nothing here: that is said, not skipped.
+        $errFile = [System.IO.Path]::GetTempFileName()
+        Push-Location $Path
+        $savedPreference = $ErrorActionPreference
+        $ErrorActionPreference = 'Continue' # a native tool's stderr is not an error record here
+        try { $said = @(& node $Tool 2> $errFile); $exit = $LASTEXITCODE } finally { $ErrorActionPreference = $savedPreference; Pop-Location }
+        $refusal = (@(Get-Content -LiteralPath $errFile -ErrorAction SilentlyContinue) -join ' ').Trim()
+        Remove-Item -LiteralPath $errFile -Force -ErrorAction SilentlyContinue
+        if ($exit -eq 2) { return @{ Ref = ''; Problem = $refusal } }
+        $asked = $said | Select-Object -First 1
         if ($asked -and "$asked".Trim() -match '^[0-9a-f]{40}$') { return @{ Ref = "$asked".Trim(); Problem = '' } }
     }
     return @{ Ref = ''; Problem = '' }
