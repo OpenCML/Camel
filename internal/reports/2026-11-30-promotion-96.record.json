@@ -1,0 +1,48 @@
+{
+  "kind": "promotion",
+  "promotion": 96,
+  "tip": "429661ff1f74f83f3077400d7741fba1dee06ea2",
+  "tier": "fast",
+  "reading_source": "layer run",
+  "scope": "test/plans (the whole plan tree)",
+  "jobs": 8,
+  "measured_at": "2026-11-30T05:36:14.589Z",
+  "readings": {
+    "total": 5919,
+    "pass": 5892,
+    "fail": 3,
+    "skip": 22,
+    "known": 2
+  },
+  "comparison": {
+    "against": "2026-11-30-promotion-95-reds.tsv",
+    "new_reds": 0,
+    "vanished_reds": 0,
+    "red_names_file": "internal/reports/2026-11-30-promotion-96-reds.tsv"
+  },
+  "timeouts_rerun": {
+    "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
+    "promotion_reran_plans": false,
+    "count": 0,
+    "run_alone": true,
+    "limit_factor": 2,
+    "green": [],
+    "still_red_not_timeout": []
+  },
+  "accepted_missing_cases": [
+    "mm.gc_poison_sweep/poison:compile.collections:generics.fvm",
+    "mm.gc_poison_sweep/poison:compile.function_value_positions:literal_unknown_name",
+    "mm.gc_poison_sweep/poison:linear.loop_collect:loops.collect.macro",
+    "mm.gc_poison_sweep/poison:linear.loops:loops.struct_state.fvm",
+    "mm.gc_poison_sweep/poison:linear.loops_in_arms:loops_in_arms.compiled.inline_jit_hot_threshold0",
+    "mm.gc_poison_sweep/poison:modules.json_typed:json.decode_as_no_form",
+    "modules.autodiff_library_reverse/autodiff.vjp_rule_is_refused_by_the_library"
+  ],
+  "red_table": "internal/reports/2026-11-30-promotion-96-reds.tsv",
+  "red_table_rows": 3,
+  "durations_file": "internal/reports/2026-11-30-promotion-96-durations.tsv",
+  "next_promotion_compares_against": "internal/reports/2026-11-30-promotion-96-reds.tsv",
+  "pushed_as": "develop",
+  "develop_before": "d4b3458189c162dd6466897371065d683d2f6fd4",
+  "pushed_develop_sha": "429661ff1f74f83f3077400d7741fba1dee06ea2"
+}
