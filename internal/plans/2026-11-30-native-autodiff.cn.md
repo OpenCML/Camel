@@ -71,6 +71,14 @@ A1、A2 在 `dm/vjp-correct` 上做；A3 与 A4 可以并行；A5 先出设计�
 - 模块级 `var` 当计数器（`grad_module_var_sync`、`grad_captured_var_written`）：该求导，写是前向跑一次的副作用，梯度不流过它。机制缺口：调用把变量版本作为额外分量穿过去，jvp 在资源线上有一个节点输入没复制。
 - `linear/toplevel_var/grad_refused`：本就该拒绝，库缺的是命名（引擎说 "Gradients do not flow through variables"，库只给"无前向变换"）。做法：在 jvp 放弃那一步读到"一个可能持有来自被求导参数的值的变量被读"时，用这句具名拒绝。
 
+### `#vjp(rule)`：库按声明的反向规则求导
+
+声明了 `#vjp(rule)` 的函数，库与引擎答案一致。读法：`jvp` 遇到这样的调用，值侧仍调原函数，切线侧调一个按函数合成的线性桩 `stub(x.., dx..)`（`jvp.cpp#reverseStubOf`，每个被标注的函数一份）；桩声明同一条 `#vjp` 事实，桩体是具名故障 `VjpHasNoForward`，所以只做前向（只 `jvp`、不转置）的用法停在这条故障上、不会给出数。`split` 把 `x..` 当残差带过；`transpose` 遇到带切线实参的、声明了 `#vjp` 的被调函数时不打开函数体，成员就是 `rule(x.., ct)`，每个方向的余切按位置取规则答案里该参数的那一份（`transpose/reverse_rule.cpp`）。识别读的是声明（`GCGraph::declaredRule`，`graph::rule_of` 同用），不读函数名。
+
+库在 `jvp` 一步就具名拒绝这几种：带 `with` 或读外层作用域的函数或规则（引擎在同一程序上死在编码器里，`closure-arity mismatch`）、规则答的梯度类型与参数的不是同一个（引擎的 `GradientElementTypeMismatch`，库不拒绝就会把 f32 零当 float 梯度读成 0.0）、把这样的函数当值传。循环体里调用走的是规则核调用同一条路（调用带切线实参，不是配对被调函数），所以不撞"循环体里按个构成员"那堵墙；转置的臂路径对单个参与者原来把一元组当裸值交出，一并改正。
+
+读数：351 个用例；`custom_rule`、`macro_round_lifetime_gc`、`vjp_cross_module` 由库拒绝变为相同；"值不同"仍只有 `grad_wrapper_graph`；库拒绝 116 到 113。
+
 ### 做了的机制修复（读它们能知道这条线上的坑在哪）
 
 - 转置按节点的操作数个数查律：同一算子在不同个数下有不同的律（切片的 6 个与 7 个字），按 URI 只会拿到例外表里第一个个数。
