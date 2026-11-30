@@ -16,7 +16,8 @@ Every expression has a definite type at compile time; the graph contains only co
 | Floating-point | `float` (that is, `f64`), `f32` | Double and single precision |
 | Complex | `c64`, `c128` | Single and double precision complex: a real and an imaginary floating-point part |
 | Boolean | `bool` | `true`, `false` |
-| String | `string` | Sequence of bytes, immutable |
+| String | `string` | Valid UTF-8 text, immutable; length and subscripts count code points |
+| Bytes | `Bytes` | Binary data, immutable; a built-in type name, encoded and decoded explicitly to and from `string` |
 | Array | `T[]`, `T[4]`, `T[n]`, `T[...]` | Elements of the same type; the brackets hold dimensions: a constant, the unknown `?`, or a trailing pack `...s`; `T[][]` is a nested array, rank 2 is written `T[m, n]` |
 | Tuple | `(T1, T2, ...)` | By position, accessed with `.0`, `.1` |
 | Struct | `{ x: T1, y: T2 }`, or the name a `type` declares | By name, accessed with `.x`; `type Name = { ... }` declares a named type, see 3.3.3 |
@@ -28,11 +29,12 @@ Every expression has a definite type at compile time; the graph contains only co
 | No value | `void` | Return type of a function that returns no value; its only value prints as `null` |
 | Bottom | `never` | The type with no value: `fail('Kind', message)` and `exit(code)` have it, and it fits everywhere (it is assignable to any type, joins a branch and is inferred), but no expression gives a value of it |
 | Module types | A type name introduced by a module (e.g. `Json`); a numeric array is not a module type of its own (the transitional `Tensor` name is deleted, and writing it is an unknown name) | Introduced by a module; the name and the arguments in angle brackets are interpreted by the type itself, and the representation is the module's |
+
 There is no type `any`: after compilation every value has a definite type (design principles 5.10). Writing `any` in any type position is, like any other unknown type name, the compile-time error `SemanticDiag::UnresolvedTypeReference`; a parameter that takes several types uses a type parameter (see [7.5](07_statements.md#75-generic-functions)), and values of different types side by side go in a tuple or a struct.
 
 Reading JSON: for a known shape use `json::decode_as::<T>(text)`, whose result is a `T!`; for an unknown shape use `json::decode(text)`, which gives a `Json!`: an error value `JsonParseError` when the text is not JSON, and `JsonTooDeep` when the document nests deeper than the limit (neither is a fault, design principles 11.2; the limit is 10000), otherwise a `Json`, whose type is definite and whose content is known only at run time; take parts out with `get`, `as_int`, `as_array` and the like, each of which gives a value of a definite type (null when there is none) and also takes a `Json?`, `Json!` or `Json!?` so that calls chain, as in `j->get<'server'>->get<'port'>->as_int ?? 8080`; an accessor of a `Json!` gives the two-layer result (`Json!?` and the like) with the error of the document passed on unchanged, taken apart with `??` and `!!`; `as_float` takes an integer too, and `get<index>` out of range gives `null` (the accessor design settled in 11.2).
 
-The `T` and the rest parameter `...rest` in the signatures of the standard library (as in `println: (x: T, ...rest) => T`) are how the declaration is written: a call is instantiated at the types of its arguments, and the graph holds concrete types only.
+The `T` and the rest parameter `...rest` in the signatures of the standard library (as in `println: (x: T, ...rest) => void`) are how the declaration is written: a call is instantiated at the types of its arguments, and the graph holds concrete types only.
 
 Use `type` to give a type a name, see [7.7](07_statements.md#77-type-declarations):
 
@@ -110,7 +112,7 @@ func main() sync {
   |---|---|
   | `len(xs)` | Length |
   | `last(xs)` | The last element (of an empty array: the fault `RuntimeDiag::IndexOutOfRange`). A negative subscript does not count from the end, so use this for the last element, not `xs[-1]` |
-  | `a..b` | The interval `[a, a+1, ..., b-1]`; empty when `a >= b`. With a step write `range(a, b, step)` |
+  | `a..b` | A range: the integers `a`, `a+1`, ..., `b-1`, none when `a >= b`. Its value is the named type `Range`, not an array (see below the table). With a step write `range(a, b, step)` |
   | `xs[a..b]` | A new array of subscripts `a` to `b-1`. `a` and `b` are positions from 0 to the length; a bound outside the array (a negative one included) is the fault `RuntimeDiag::SliceOutOfRange`, as an index out of range is a fault. With both bounds inside the array and `b < a` the result is empty. To take "at most n" use `take` and `drop` of the `array` module, which cut by definition |
   | `concat(xs, ys)` | Concatenation into a new array |
   | `xs->contains<v>` | Whether an element equals `v`, by the `==` of the element type (arrays, tuples and structs compare by content, see [6.7.3](06_expressions.md)) |
@@ -119,6 +121,10 @@ func main() sync {
   | `map`, `filter`, `reduce`, `foreach` | See [6.10](06_expressions.md#610-higher-order-operators) |
   | `xs->append<v>` | A **new array** with `v` at the end; `xs` is unchanged. To append to a variable write `xs = xs->append<v>` (see 3.7); to join two arrays use `concat(xs, ys)` |
 
+- **A range is a value, not an array.** Where a program uses a large range, what it means is counting, not a large array; building the array and relying on optimisation to take it back works, but not reliably. So the value of `a..b` and of `range(a, b, s)` is the standard library's named type `Range = { start: int?, stop: int?, step: int }`, and no position builds an array from it. It is a named type and not a tuple because `(int, int, int)` cannot tell a range from a position in three dimensions, and the way it is subscripted and walked goes with its type (design principles 5.2, 5.4).
+  - A range reads its length, its `k`-th integer and whether it is empty; `for i in r` counts one per round ([6.8.6](06_expressions.md#686-loop)); `map` and the like applied to a range give an array of results.
+  - A range with an end left out is written `..b`, `a..` or `..`. As a subscript, the missing end is the dimension's own ([6.3](06_expressions.md#63-access-and-subscripts)); walked, a missing start counts from 0 and a missing stop counts on without end. A range with a negative step and no start can be completed only as a subscript.
+  - Where an integer array is wanted, the expected type says so and the range is converted to it: `let xs: int[] = 0..n`.
 - More array functions are in the `array` module, which has to be imported (`import { reverse, sum } from array`): `reverse`, `take`, `drop`, `enumerate`, `flatten`, `unique`, `index_of`, `find`, `find_index`, `any`, `all`, `count`, `chunks`, `sum`, `mean`, `min`, `max`, `argmax`, `argmin`, `flat_map`, `sort_by`, `zip_with`; see the [standard library reference](../../stdlib-reference.md).
 
 ### 3.3.2 Tuples
@@ -160,6 +166,9 @@ A struct type is written in one of two ways, and they are two different kinds of
 
 A literal must give all the fields the type requires. The fields of a declared type are in the order the declaration writes them: they are accessed by name, printed in declaration order, and that is the order of the value's layout. An anonymous struct type keeps its written order.
 
+- **The fields are positions with an expected type** (as array elements are, design principles 5.1): the expected type is the field's type, and a literal field takes it. With `type P = { a: float, b: float }`, the `1` in `let p: P = { a: 1, b: 2.0 }` is `1.0`; the fields need not be written in declaration order, they correspond by name and the value stores them in declaration order.
+- A field that **already has a type** is not converted implicitly: `let x = 1; let p: P = { a: x, b: 2.0 }` is `SemanticDiag::DeclaredTypeMismatch` (`{ a: int, b: float }` is not `P`), while a literal field still takes the field's type and may be computed: `let p: P = { a: x + 1.0, b: 2.0 }`.
+
 A value of an anonymous struct type may be used directly where a named struct type is expected (the shapes match):
 
 - when the field names and types correspond one to one (the order may differ) it *enters* that type: it is copied field by field when a copy is needed, and the resulting value has the named type;
@@ -178,8 +187,8 @@ A string is immutable text and is **always valid UTF-8**; length and subscripts 
 | `a + b` | Concatenation |
 | `==`, `!=`, `<`, `>`, `<=`, `>=` | Comparison in code point order (the same as UTF-8 byte order); a proper prefix comes first |
 | `string(x)`, `int(s)`, `float(s)`, `parse_int(s)`, `parse_float(s)` | Conversion, see 3.2 |
-| `fmt->format<a, b, ...>` | Formatting: `{}` takes the arguments in order; `{:.2f}`, `{:5d}`, `{:.17g}` and the like specify a format; too few arguments is a fault |
-| `` `x = ${x}` `` | A formatted string, shorthand for `'x = {}'->format<x>` ([2.5.4.1](02_lexical.md#2541-formatted-strings)) |
+| `` `x = ${x}` `` | A template string: a value is put into text with it, always, with a specification as in `${x:.2f}` ([2.5.4.1](02_lexical.md#2541-formatted-strings)) |
+| `fmt->format<a, b, ...>` | For a format string `fmt` known only at run time: `{}` takes the arguments in order; `{:.2f}`, `{:5d}`, `{:.17g}` and the like specify a format; too few arguments is a fault. It is the same call as a template string |
 | `strs->join<sep>` | Joins an array of strings |
 | `s[i]` | The `i`-th code point; the result is a string containing just that one character; an out-of-range subscript is a fault |
 
@@ -203,7 +212,7 @@ The result of `s[i]` is a one-character string, not a number; use `str::codepoin
 
 ### 3.3.5 Values that cannot be compared
 
-`==` and `!=` apply to numbers, `bool`, `string`, `Map` and `Set`, and to arrays, tuples, structs and tensors (numeric arrays): the whole comparison is "the shapes are the same and the elements are equal everywhere" and gives a `bool`; arrays, tuples and structs compare by content, element by element, and their element types must themselves be comparable ([6.7.3](06_expressions.md#673-comparison)). `===` and `!==` do the same thing element by element; see [6.7.3](06_expressions.md#673-comparison). Functions, composite values with a function in them, and a `T?`/`T!` by itself have no `==` (compile-time error).
+`==` and `!=` apply to numbers, `bool`, `string`, `Map` and `Set`, and to arrays, tuples, structs and tensors (numeric arrays): the whole comparison is "the shapes are the same and the elements are equal everywhere" and gives a `bool`; arrays, tuples and structs compare by content, element by element, and their element types must themselves be comparable ([6.7.3](06_expressions.md#673-comparison)). `===` and `!==` do the same thing element by element; see [6.7.3](06_expressions.md#673-comparison). Functions, composite values with a function in them, and a `T?`/`T!` by itself have no `==` (compile-time error): a function value has no identity, see [6.9](06_expressions.md#69-lambdas-and-function-types).
 
 ## 3.4 May be null `T?` and may fail `T!`
 
@@ -252,11 +261,11 @@ Rules:
 - The two tags can be combined: `T?!`, `T!?`. The marks are written from the innermost outwards: `T?!` is fallible(nullable(T)) and `T!?` is nullable(fallible(T)); a `match` opens the outer form only. The same one cannot be repeated. Positions such as array elements need parentheses: `(int?)[]`.
 - With generics: after `T` is declared at the head, a `T?` parameter binds `T` from a nullable argument ([7.5](07_statements.md#75-generic-functions)).
 - In `let x: int! = v` there must be a space between `!` and `=`.
-- Built-in fallible functions: `parse_int(s)`, `parse_float(s)`, `read_text(path)`, `remove(path)` and `remove_dir(path)` of the `fs` module, `decode` and `decode_as` of the `json` module. `error(kind, message)` constructs an error value and records the location of the call.
+- Built-in fallible functions: `parse_int(s)`, `parse_float(s)`, `read_text(path)`, `remove(path)` and `remove_dir(path)` of the `fs` module, `decode` and `decode_as` of the `json` module. `error('Kind', 'message')` constructs an error value and records the location of the call; when the kind name says enough, the message may be left out, and the message of `error('NotFound')` is the empty string.
 
 **Errors and faults are two different things.** Only an operation declared to return `T!` produces an error value. Division by zero, an out-of-range subscript and too deep a recursion are faults: the program terminates with a location, and `!!` cannot catch it (see [4.6](04_execution_model.md#46-faults-exit-and-resource-limits)).
 
-To raise a fault from a function body, write `fail('Kind', 'message')`: it is an expression of type `never` (it has no value), the kind is the name in angle brackets, and `attempt` isolates it into an error value.
+To raise a fault from a function body (what other languages call a panic), write `fail('Kind', 'message')`: it is for a caller that broke a precondition, the same kind of fault as a built-in division by zero or index out of range. It is written as `error('Kind', 'message')` is: both are "a kind and a message", and they differ only in that one builds an error value the program can handle and the other a fault that terminates. The kind is data each call gives, so it is an ordinary argument, not written in angle brackets; the message may be left out, and the message of `fail('EmptyInput')` is the empty string. `fail(...)` is an expression of type `never` (it has no value) and stands for any type, so it can be one arm of a branch: `if q <= 1.0 then q else fail('InvalidArgument', 'q > 1')`. A fault, like any effect, happens when it is needed, so a precondition check is written on the path the data takes, or in a `sync` block; `attempt` isolates it into an error value.
 
 **Behaviour of the current implementation, not yet decided**: a `match` on these two forms has exactly two cases; they can be printed but, apart from a `T?` with `null`, not compared with `==`.
 
@@ -355,11 +364,12 @@ func main() sync {
 
 An operation with `with` arguments has one calling form, the convention of the standard library: the map or set that is worked on is the ordinary argument and the rest goes in angle brackets, `put<k, v>(m)` or, as a pipe, `m->put<k, v>` (the same call); an operation on two operands of equal standing takes both as ordinary arguments (`merge(m1, m2)`, `union(a, b)`). Writing everything as ordinary arguments (`put(m, k, v)`, `get(m, k)`, `has(m, k)`) is the compile-time error `SemanticDiag::NoMatchingFunction`, and the diagnostic names the arguments that belong in angle brackets and gives the call as it should be written; the same holds for the other library functions (`split('a,b', ',')` is written `'a,b'->split<','>`). Two prefix-form calls in one argument list (`f(has<a>(m), has<b>(m))`) are currently parsed as comparisons; use the pipe form there, `f(m->has<a>, m->has<b>)`.
 
-To iterate, first take an array, then use a higher-order operator:
+To build a map up element by element, carry the map as the state of a `loop`: each round uses the previous round's table, from left to right ([6.8.6](06_expressions.md#686-loop)). `reduce` is not the tool here: its merge function joins two partial results into one ([4.8](04_execution_model.md#48-order-in-higher-order-operators)), and the two sides of "a table plus a word" are not the same kind of thing.
 
 ```cml
 func count_words(words: string[]) => Map<string, int> {
-    return words->reduce<func (acc: Map<string, int>, w: string) => Map<string, int> { acc->put<w, (acc[w] ?? 0) + 1> }, [] as Map<string, int>>
+    let empty = [] as Map<string, int>
+    return loop acc = empty for w in words do acc->put<w, (acc[w] ?? 0) + 1>
 }
 
 func main() sync {
@@ -385,10 +395,10 @@ For the implementation and trade-offs see [technical document 31](../../technica
 
 ## 3.7 `let`, `var` and references
 
-- `let` introduces an immutable name, `var` a mutable variable. The same name cannot be declared twice in the same scope (`SemanticDiag::Redeclaration`).
-- **A variable can be assigned to, and so can a path from one.** A path is the variable itself followed by any number of fields and indices: `p.x = 5`, `xs[0] = 5`, `m[i].f = 5`, `xs[0].values[1].n = 5` are all legal, and so are their compound forms (`xs[0] += 1`). They rebind the whole variable: `xs[i].f = e` is `xs = set(xs, i, set(xs[i], f, e))` ([6.11](06_expressions.md#611-assignment)). Only a root that is not a variable (`f().x = 5`, `{ x: 1 }.x = 5`) is the compile-time error `SemanticDiag::AssignmentTargetNotVariable`; an index out of range is the fault `IndexOutOfRange`. In a `sync` body, writing one element of a `var` array does not copy it — unless the array has been read elsewhere (`let a = xs`), in which case it is copied first and `a` is unchanged.
+- `let` introduces a name that cannot be bound again, `var` a name that can. The same name cannot be declared twice in the same scope (`SemanticDiag::Redeclaration`).
+- **A variable can be assigned to, and so can a path from one.** A path is the variable itself followed by any number of fields and indices: `p.x = 5`, `xs[0] = 5`, `m[i].f = 5`, `xs[0].values[1].n = 5` are all legal, and so are their compound forms (`xs[0] += 1`). They rebind the whole variable: `xs[i].f = e` is `xs = set(xs, i, set(xs[i], f, e))` ([6.11](06_expressions.md#611-assignment)). Only a root that is not a variable (`f().x = 5`, `{ x: 1 }.x = 5`) is the compile-time error `SemanticDiag::AssignmentTargetNotVariable`; an index out of range is the fault `IndexOutOfRange`. "Returning a new value" done at the last use of the old value is always done in place, without a copy (design principles 10.5), so writing one element of a `var` array is as fast as changing it directly; when the old value is still used elsewhere (after `let a = xs`, `a` is still read), the write is not its last use, so the array is copied first and `a` is unchanged. This is a guarantee about performance, and it does not change the value semantics.
 - Assigning to a `let`, or passing a `let` to a `var` parameter, is the compile-time error `SemanticDiag::ImmutablePassedToVarParam`. This is a compile-time check, not a lock on memory.
-- **All values are passed by reference.** A `var` parameter is a reference: a write to it by the function is a write to the caller's variable. Captures of variables by lambdas and branches are references too.
+- **`var` is a way of writing names, not a mutable thing** (design principles 3.5): `x = e` makes `x` name a new value, the value itself does not change, and the language has no mutable cell, so after `let a = xs` a change of `xs` leaves `a` as it was. A `var` parameter is "a value in, a new value back", written back where the call is; a closure captures values and cannot assign a name outside it. The rules are in [4.4](04_execution_model.md#44-var-and-the-order-of-writes). The only state that is really mutable and shared is a `Ref<T>` and the outside resources.
 
 ```cml
 func main() sync {
@@ -410,22 +420,14 @@ func main() sync {
 [1, 2, 3, 5] [1, 2, 3, 4]
 ```
 
-Camel favours immutability: `var` and assignment are only an opening left for convenience and should be used as little as possible.
+**Camel favours data flow.** A `var` is only a name bound again: it is convenient to write, and means the same as the data flow written with `let` (design principles 3.5). State that accumulates across calls flows as values first: carried by a loop (`loop state = init for batch in data do step(state, batch)`), taken as the old state by a function that returns the new one, injected at the call by a `with` context parameter; returning a new value at the last use of the old one is always done in place, so these are as fast as changing the value directly. Only state that really has to be shared and mutable is a `Ref<T>` ([4.4](04_execution_model.md#44-var-and-the-order-of-writes)).
 
 **The operators of the standard library return new values and do not change their arguments** (design principles 11.3): `append`, `extend`, `apply`, the `sort` of the `array` module and the others; after `let ys = xs->append<5>`, `xs` is unchanged. To "append to a variable" write `acc = acc->append<5>`, as with `x = x + 1`; there is no separate explicit in-place operator.
 
-**When merging arrays, carry the result array as the state of a `loop`** (measured 2026-11-28). `append` returns a new array; a merge loop decides every round which side the next element comes from, so the append sits in a branch, and an append written in a branch is not done in place — every round copies the whole array, the copies add up to 1+2+…+n elements, and the merge is O(n²). Carried as `loop` state, each round passes `acc->append<…>` on as the next round's state, and the cost grows linearly with the element count. Another comparison (the local `v0.2.47` build) wrote the append of one loop as a plain statement of the body and then in a branch: at 5000/10000/20000 elements, 87/99/93 ms against 336/905/2724 ms — so "an append in a branch is not done in place" is a measurement, not an inference.
+**When merging arrays, carry the result array as the state of a `loop`.** Collecting a value per round needs no new syntax in the source: put the array in the loop's state, and each round passes `acc->append<…>` on as the next round's state (design principles 3.10). Each round's append is the last use of the previous round's array, so it is always done in place, without a copy (design principles 10.5), and the cost grows linearly with the element count; in a merge loop the appends sit on the two arms of a branch, and the same holds there.
 
-<!-- camel-snippet: fragment: the two merge loops are fragments, and `na`, `nb`, `lhs`, `rhs` and the function around them are the merge example's -->
+<!-- camel-snippet: fragment: the merge loop is a fragment, and `na`, `nb`, `lhs`, `rhs` and the function around it are the merge example's -->
 ```cml
-// merge, the whole array copied in a branch every round: quadratic in the element count
-var out: int[] = []
-loop i = 0, j = 0 while i < na || j < nb do {
-    if j >= nb || (i < na && lhs[i] <= rhs[j]) then { out = out->append<lhs[i]>; (i + 1, j) }
-    else { out = out->append<rhs[j]>; (i, j + 1) }
-}
-
-// merge, the result array is the state of the loop: linear in the element count
 let empty: int[] = []
 let (i, j, out) = loop i = 0, j = 0, acc = empty while i < na || j < nb do {
     if j >= nb || (i < na && lhs[i] <= rhs[j]) then (i + 1, j, acc->append<lhs[i]>)
@@ -433,10 +435,8 @@ let (i, j, out) = loop i = 0, j = 0, acc = empty while i < na || j < nb do {
 }
 ```
 
-Measured (`4ada220bf5` Release build, i7 workstation, same input, the minimum of repeated runs): merging two ascending arrays of 20000 elements each, `var` + `append` is **8074 ms** and the same input as `loop` state **189 ms**; at 40000 elements, **30141 ms** against **126 ms**. A preallocated array written element by element with `out[k] = v` measured **492 ms / 1627 ms**, which is superlinear as well.
-
 - **An unused result of a pure operation is a compile-time error** (`SemanticDiag::UnusedPureResult`): `xs->append<5>` written as a statement does nothing, and the diagnostic suggests `xs = xs->append<5>` (when `xs` is not a variable, it suggests using the result, or `let _ = ...` to drop it on purpose). "Pure operation" means an operator declared pure in the operator table (the built-in operators and those of C++ modules; `camel inspect --ops` lists the purity) written as a statement whose value nothing takes; calls of the program's own functions are not covered. The last statement of a block is the value of the block: it is not reported when that value is used (returned, bound, passed on); where the block's value is dropped (a body declared `: void`, an element function written in place for `foreach`, the arm of an `if` without `else`, a block written as a statement), its last statement is reported as well.
-- **Appending in place is an implementation detail, not part of the meaning.** When `acc = acc->append<v>` is a statement, `acc` is a variable and `append` is the built-in one, the compiler writes it with another implementation of the same rebinding: the array is grown where it is when the variable is the only reference to it (nothing has read `acc` since the previous in-place append), and copied (with room to grow) otherwise. So appending in a loop stays linear. A read of `acc` in between whose value may be kept (`let snap = acc`, passing it to a function, an element that is itself an array) makes the next append copy, and `snap` keeps its value; a read whose value only goes to operations that cannot keep the array (`len(acc)`, a numeric element `acc[i]`, a comparison, `format`), in a sync block and before the next write, leaves the in-place append as it is.
-- **`xs = xs->sort` likewise** (design principles 11.3): `sort` returns a new array, and returning a new value versus changing in place is not told apart by two names (there is no `sorted`, and no explicit in-place sort). When `xs = xs->sort` (or `xs = sort(xs)`, `merge_sort` and the others) is a statement of a sync block and `xs` a variable, the array is sorted where it is when the variable is its only holder, and copied first otherwise; a value kept before (`let before = xs`) keeps its value. This is an implementation detail, enabled by an operator declaring an in-place form (`OperatorTable::setInPlaceForm`), which no program writes or sees. Tensors have explicit in-place operators (11.3); arrays do not.
+- **An append at the last use of the old value is always done in place** (design principles 10.5). `acc = acc->append<v>` returns a new array; when this append is the last use of the old value of `acc`, it grows the array where it is, without a copy (leaving room to grow when needed), so appending in a loop stays linear. When the old value is still used elsewhere, it is copied first: a read of `acc` in between whose value may be kept (`let snap = acc`, passing it to a function, an element that is itself an array) makes this append not the old value's last use, so it copies, and `snap` keeps its value; a read whose value only goes to operations that cannot keep the array (`len(acc)`, a numeric element `acc[i]`, a comparison, `format`) leaves the old value unused after it, and the append is still done in place. This is a guarantee about performance, and it does not change the value semantics: every name reads the value it would read if every append copied.
+- **`xs = xs->sort` likewise** (design principles 11.3): `sort` returns a new array, and returning a new value versus changing in place is not told apart by two names (there is no `sorted`, and no explicit in-place sort). When `xs = xs->sort` (or `xs = sort(xs)`, `merge_sort` and the others) is the last use of the old value of `xs`, the array is always sorted where it is, without a copy (10.5); when the old value is still used elsewhere it is copied first, and a value kept before (`let before = xs`) keeps its value. This is a guarantee about performance, and it does not change the value semantics; it is implemented by an operator declaring an in-place form (`OperatorTable::setInPlaceForm`), which no program writes or sees. Tensors have explicit in-place operators (11.3); arrays do not.
 
 For the relation between assignment and order see [4.4](04_execution_model.md#44-var-and-the-order-of-writes).

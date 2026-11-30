@@ -11,7 +11,8 @@ A Camel program is a graph. This chapter explains how this graph is evaluated: e
 | Expression, operator call | A node with data edges; only nodes reachable along edges from the function's exit are executed |
 | Function | A subgraph of its own; a call site is a node in the enclosing graph that points to that subgraph |
 | `sync { ... }` block | Control edges between the adjacent statements it writes directly |
-| `var` parameter | The callee subgraph and the caller point to the same object |
+| `var x = v`, a read, an assignment | No node: the name is bound to a value, an assignment makes the name name a new value, and a read takes the latest binding (turned into SSA) |
+| `var` parameter | The callee hands back one more value (the parameter's final value), which the call site writes back |
 | `if`, `match`, `??`, `!!`, `->` over a `T?` / `T!` | A branch node; each arm is a subgraph |
 | `#macro` function | An ordinary subgraph; the `std::macro` pass can evaluate it ahead of time and materialise the result as a constant in the graph |
 
@@ -25,7 +26,7 @@ A Camel program is a graph. This chapter explains how this graph is evaluated: e
   - The parameters are the inputs of the program, given on the command line with `--arg name=value`; a missing one is the located error `RuntimeDiag::EntryArgumentMissing`, and is not replaced by zero or a default value. A value is read by the parameter's declared type, and an integer or a float at the declared **width**: an `i32` is an int32 and an `f32` a float, a value the type cannot hold is refused with that type's name and range (`i32`, `f32`), and a value that fits is converted once at that width. A complex number is written as the language writes one (`1+2i`, `0.5-0.25i`, or `-2i` for the imaginary part only), and a real number is its real part with an imaginary part of zero (`1.5` is `1.5+0i`, as `let z: c128 = 1.5` does; a literal takes its type from context, design principles 5.1).
   - **`main` is an ordinary function: the program itself has no result, only effects** ([design principles 9.8](../../design-principles.en.md#98-entry-and-export)). The **exit code is only what `process::exit(code)` of the standard library gives**; without a call it is 0, and an unhandled error value or a fault still gives a non-zero code.
   - The value it returns is the value of that function, the same meaning for every type, and the same when it is exported, differentiated or called. The driver attaches an output effect after `main` only when asked to: `-o <file>` writes the value. On standard output the command line prints it only when it is not status-like (`int`, `bool`, `byte`), so a program whose `main` returns its status reads as it did.
-  - When it returns `void`, nothing is written. A `main` that does not write a return type still has a body value ([7.4.1](07_statements.md#741-declaration); `'a'` when it ends in `println('a')`, since `println(x)` returns `x`), but the driver writes it nowhere.
+  - When it returns `void`, nothing is written. A `main` that does not write a return type still has a body value ([7.4.1](07_statements.md#741-declaration)), but the driver writes it nowhere; a body that ends in `println('a')` has the value `void`, since `println` returns `void` (4.2).
   - When the return type is `T!`: a value that has not failed is treated as its `T`; an **error value nobody handled** is printed on **standard error** as the diagnostic `RuntimeDiag::UnhandledError`, at the place recorded in the error value, and the exit code is 1 (see [4.6](#46-faults-exit-and-resource-limits)).
 
 ```cml
@@ -45,11 +46,38 @@ For the detailed rules see "Programs whose `main` takes parameters or returns a 
 
 Evaluation is driven by dependencies, and there is no fixed order of execution: an expression is evaluated if and only if its result is needed, that is, it reaches the function's return through data edges or control edges. Expressions that do not depend on each other have no order between them and may run out of order or in parallel.
 
-**Reads on demand, writes with their region.** A read -- of a variable or of an outside resource -- executes if and only if its result is needed. A **write to a resource outside the program is used by the region it is written in** (design principles 3.1): when the region runs, its writes to outside resources run, whether or not anything uses their results, and no `sync` is needed. A function body is a region, so a bare `println(x)` in a body that is not `sync` still runs:
+**Reads on demand, writes with their region.** A read -- of a variable or of an outside resource -- executes if and only if its result is needed. A **write to a resource outside the program is used by the region it is written in** (design principles 3.1): when the region runs, its writes to outside resources run, whether or not anything uses their results, and no `sync` is needed. The body of `main` is a region, so a bare `println(x)` in a body that is not `sync` still runs:
+
+```cml
+func main() {
+    println('alpha')
+    println('beta')
+}
+```
+
+```text
+alpha
+beta
+```
+
+A statement that writes runs with the region it is written in: a loop whose value nobody wants still runs, and the writes in its body run; a branch written as a statement runs the arm it takes, while an arm that is not taken is a region that does not run, and the writes in it go with it. The compiler reports nothing about "a value nobody wants" -- a statement that did not run is not something to report, and a value nobody wants is a fact about the value, not about an effect:
+
+```cml
+func main() {
+    loop s = 0 for i in [0, 1] do { println('round'); s + i }   // nobody uses the value; the writes in the body run
+}
+```
+
+```text
+round
+round
+```
+
+What really does not run is **a read nobody wants**: an external read whose result nobody uses does not run, as a read of a variable nobody uses does not, and nothing is reported for that statement either. What `sync` changes is not whether a write runs, but the order of the adjacent statements of a region (4.3).
 
 ```cml
 func greet() => int {
-    println('hello from greet')     // a write in the body region: it runs, used result or not
+    println('hello from greet')     // a write to an outside resource: when greet's body runs, this line runs
     return 1
 }
 
@@ -63,7 +91,7 @@ hello from greet
 1
 ```
 
-A statement that writes runs with the region it is written in, whether or not anything needs what it gives: what a region writes is a root of that region (the ruling of 2026-11-17), so a call, a loop and a block run and nothing is reported for them. What is dropped for lack of a reader is a **read**: an external read whose result nobody uses does not run, and nothing is reported for it either -- a statement that does not run is not an effect that failed to run. A write inside a region that does not run -- an arm that is not taken -- goes with that region.
+**Program output and debug observation are apart.** `print` and `println` write `console`: they are the program's output, and they return `void`. To look at a value inside a data flow, use `debug::print(x)`: it returns `x`, so `x->debug::print->f` works. Written in a pure function it does not change the function's type: the resource it writes, `debug::channel`, is `observed` -- it is only written, and in the semantics a write to it equals doing nothing, so it is not in the function's resource set and is not ordered, yet no pass may delete or merge it, and no program may read it.
 
 The warning goes to standard error and the program runs as usual. Turn one off with `-Wno-unused-assigned-value`, all of them with `-Wnone`; treat warnings as errors with `-Werror` (see "Diagnostics" in [cli.md](../../cli.md)).
 
@@ -73,16 +101,27 @@ The warning goes to standard error and the program runs as usual. Turn one off w
 
 ### 4.3.1 Sync blocks (block modifier)
 
-A `sync` written before a block marks a sync block: **the statements it writes directly** execute in the order written, as if the compiler inserted control edges between adjacent statements. In a sync block it does not matter what is called or whether it has side effects, because there is already an order.
+A `sync` written before a block marks a sync block: **once the block runs, the effects of the statements it writes directly certainly happen, and in the order written**. Whether the block itself runs is decided as for any expression, by whether it is needed. Pure computation has no observable order, and the compiler arranges it freely. This is the as-if rule of C and Java: whatever the program can observe happens in the order written.
+
+**A fault is observable too.** A computation that may fault (integer division, a subscript, a conversion that can fail, and so on, by the operator table's conservative classification) stays where it is written, just as an effect does, so `check(0)` does not print `after` (as with Java's precise exceptions):
+
+```cml
+func check(z: int) sync {
+    let r = 5 / z
+    println('after')        // not printed when z is zero: the division faulted before this line
+}
+```
+
+Only computation that is **pure, cannot fault and is known to terminate** is arranged freely by the compiler. Possible non-termination is treated like a possible fault: moving a computation that may never finish into the one arm that uses it would turn "never finishes" into "finishes", and the observable behaviour would change. A call is judged by its callee: a function whose body holds a computation that may fault makes the call one that may fault, and a recursive function does not count as known to terminate. The sync chain links only the statements with effects or with a computation that may fault (and the arms and loops that contain them); a statement of pure computation is not on it.
 
 - As a function body: `func f(...): T sync { ... }` (`sync` comes after the return type).
 - As a branch arm or lambda body: `if c then sync { ... }`, `(x: int) => sync { ... }`.
-- As a standalone block statement `sync { ... }`. Note that it is itself an expression too: when it is written in a function body that is not a sync block and its value is not used, the whole block does not execute.
-- **A sync block does not inherit inward** ([design principles 3.4](../../design-principles.en.md#34-sync-blocks)): a sync block orders only the statements it writes directly; the branch arms, loop bodies and nested blocks written inside it follow their own spelling, and to synchronise one of them, write `sync` there — what a block means does not change with where it is written. In the `if` below the `if` itself is on the sync chain but its arm is not: the arm is evaluated by dependency, the `println(1)` whose value nothing uses does not execute, and `println(2)` is the arm's value, which is the `if`'s value, so only it executes. To print both, write `if c then sync { ... }`:
+- As a standalone block statement `sync { ... }`. Note that it is itself an expression too, and its value may go unused; but the block is **not** a region that may run or not, so the writes to outside resources in it run all the same (4.2; design principles 3.1: a write is a root of its region).
+- **A sync block does not inherit inward** ([design principles 3.4](../../design-principles.en.md#34-sync-blocks)): a sync block orders only the statements it writes directly; the branch arms, loop bodies and nested blocks written inside it follow their own spelling, and to synchronise one of them, write `sync` there — what a block means does not change with where it is written. The `if` below is itself on the sync chain, and its value is `println(2)`; when the arm is taken both statements execute (an outside access is used by its region, 4.2), and they write one resource, `console`, so they keep the order written. When effects on different resources in the arm must also keep the order written, write `if c then sync { ... }`:
 
 ```cml
 func f(c: bool) => int sync {
-    if c then { println(1); println(2) }   // the arm is not a sync block: only println(2) executes
+    if c then { println(1); println(2) }   // when the arm is taken both run, in order on one resource
     return 0
 }
 ```
@@ -149,21 +188,51 @@ Both `f` and `g` print: a body without `sync` means only that the statements in 
 
 To make a function body execute in order, write the `sync` in the function body position; the body of a lambda is a block, and the `sync` is written before it: `(x: int) => sync { ... }`. A lambda head has no modifier (`sync (x: int) => ...` is a syntax error), and neither has a function type: `sync` is a property of a block, not of a type.
 
-## 4.4 `var` and the order of writes
+### 4.3.4 `atomic` blocks
 
-- All values are passed by reference. A `var` parameter is a reference, and a write to it by the function is a write to the caller's variable; when the same variable is passed to two `var` parameters, the two parameters are aliases of the same object.
-- Assignment is an operation with a side effect. **The declaration of side effects is a closed loop**: to modify a parameter, it must be declared `var`; mutability is declared from the lowest-level operator all the way up, explicitly at every level. A function that has not declared a parameter as `var` cannot possibly modify it.
-- Passing a `let` to a `var` parameter, and assigning to a non-`var` parameter inside a function body, are both compile-time errors (`SemanticDiag::ImmutablePassedToVarParam`).
+Ordinary code has no data races: conflicting accesses to one resource are put in order by the resource system ([design principles 3.3](../../design-principles.en.md#33-resources-uses-and-pure)). A race happens only where the program itself declares one, in the family `each`, `find` and `race` ([6.8.7](06_expressions.md#687-each-find-and-race)): they give up the order between rounds, and accesses to one resource from different rounds may interleave. The tools for consistency there, from weakest to strongest:
 
-**The order comes from the sync block that writes.** Several writes to one variable in the same sync block are ordered by the order they are written in. When the function body is not a sync block, a write is ordered against the operations that read it only by dependency:
+- **Every single access is atomic**, always: one `println` writes a whole line, one `get` reads a whole value.
+- **A resource whose writes commute with each other**: for a resource declared `unordered`, the order of the writes does not matter (a summary log, a counter).
+- **The atomic operations that take values only**, `fetch_add`, `set_if_null` and `compare_and_set`: they read and write in one access. They take values, not functions: taking a function to run inside the atomic step would be the runtime running a function on the program's behalf.
+- **The `atomic` block**: when several accesses must hold together as one. The accesses in the block do not interleave with the other rounds' accesses to the same resources.
+
+<!-- camel-snippet: fragment: xs, orders and account are the surrounding program's values -->
 
 ```cml
-func bump(var counter: int) => int sync {
+let count = ref(0)
+each for x in xs do set(count, get(count) + 1)    // loses counts: two rounds may both read 0 and both write back 1
+each for x in xs do fetch_add(count, 1)           // loses none: the read and the write are one access
+
+each for order in orders do {
+    atomic {
+        let balance = get(account)
+        if balance >= order.amount then set(account, balance - order.amount)
+    }
+}
+```
+
+- **What it locks**: without a list, the block's whole footprint, that is every resource the block touches; with a list (`atomic (account) { ... }`), only the resources listed, which narrows the lock.
+- **No deadlock**: on entry it takes every resource it locks at once, in the canonical order, and on exit it releases them all; an `atomic` cannot be written inside an `atomic` block.
+- **A fault releases it too, and nothing is rolled back**: when the block faults, the locks are released all the same, and the accesses already made are not undone.
+- **`exclusive` resources**: a resource declared with the modifier `exclusive` cannot be used interleaved across rounds (a session such as a TCP connection); in the body of this family such a resource must be used inside an `atomic` block.
+- There are no lock objects, and no `lock()` or `unlock()`: `atomic` is a kind of block, taken at its start and released at its end. It is not called `lock` because it names a property of the block (indivisible), not an action.
+
+## 4.4 `var` and the order of writes
+
+`var` is not a mutable thing but a way of writing values ([design principles 3.5](../../design-principles.en.md#35-references-var-and-let)): `var x = v` binds a name, `x = e` makes `x` name a new value, and a read takes the latest binding. The compiler turns these into wires between values (SSA), and the graph has no node for them; values themselves never change, and the language has no mutable cell. The only state that is really mutable and shared is a `Ref<T>` and the outside resources ([3.3](../../design-principles.en.md#33-resources-uses-and-pure)). Camel favours data flow: `var` is convenient to write, and means the same as the data flow written with `let`.
+
+- **Assigning a `var` is not an effect.** An assignment gives a new value, and the reads after it take it; an assignment nobody reads is a value nobody uses, and is not computed: in `x = 1; x = 2; return x` nothing uses the value of the first assignment. A `var` is not a resource, so its writes carry no order edges between them, and the order a reader sees is the data dependency.
+- **Mutability is written at the declaration.** A function that changes a name of its caller writes the parameter `var`; a C++ operator that changes an input in place marks that input `var` in its declaration in the same way. A function without a `var` parameter cannot change any name of its caller. Passing a `let` to a `var` parameter, and assigning to a non-`var` parameter inside a function body, are both compile-time errors (`SemanticDiag::ImmutablePassedToVarParam`); this is a check at compile time, not a lock on memory.
+- **A `var` parameter is "a value in, a new value back"**: with a parameter `var y`, `f(x)` is `x = f'(x)`, where `f'` also returns the final value of `y`, which the call site writes back; inside the body `y` is the function's own name. This is Swift's `inout`. The argument must be a `var` name or a path that starts with one (`f(a[i])` writes back to `a[i]`); two `var` arguments of one call that start with the same name are a compile-time error (the write-back target repeats; an index is known only at run time, so the root decides), and so there are no aliases. The parameter's final value is only a returned value, so a function with a `var` parameter can still be pure, and need not be sync:
+
+```cml
+func bump(var counter: int) => int {
     counter += 1
     return counter
 }
 
-func twice() => int sync {
+func twice() => int {
     var c = 0
     bump(c)
     bump(c)
@@ -179,53 +248,11 @@ func main() sync {
 2
 ```
 
-- When a write is not in a sync block and nothing reads the variable afterwards, the modification does not execute (evaluation by dependency).
-- A write that is not in a sync block is not guaranteed to run: with nothing reading the variable afterwards it does not run, and the compiler gives the warning `SemanticDiag::IgnoredSideEffect`. A `var` is not a resource, so the writes of one carry no ordering edges between them ([design principles](../../design-principles.en.md) 3.1, 3.5): the order a reader sees is a data dependency -- a read sees the value of the write written before it.
-- Tracking of modifications covers what a function writes through a call: when a function writes a `var`, the call site is recorded as a write to that variable. A call through a function value is no exception as long as the call site can see the body of the value it calls: a lambda bound to a name in the same function is such a value, and `f()` in the example below is a write of `c`, exactly as the call of a named function is. Only a function value whose body the call site cannot see can be recognised by its type alone (`var` parameters): a value passed as an argument, a value obtained as a return value, and a value stored in a container or in a structure and taken out again. What such a body may write is the module's `var` or the content of a `Ref`: a closure captures a value, not a place, so an assignment to a name of the call that made it is refused where it is written (`SemanticDiag::ClosureAssignsCapturedName`, [design principles](../../design-principles.en.md) 3.5), and the state that really has to be shared is a `Ref`.
-
-```cml
-var c = 0
-
-func read() => int {
-    let f = func () => void sync { c = c + 1 }
-    f()                 // recorded as a write of `c`
-    return c            // this read is what runs that write
-}
-
-func main() sync {
-    println(read())
-}
-```
-
-```text
-1
-```
-
-With nothing reading `c` afterwards the call still runs, because it writes: what a region writes is a root of that region (the ruling of 2026-11-17). The body prints `c` after writing it, so the program prints the `1` of the body and then the `0` of `main`, and nothing is reported:
-
-```cml
-var c = 0
-
-func drop() => int {
-    let f = func () => void sync {
-        c = c + 1
-        println(c)      // would print 1 if the write ran
-    }
-    f()                 // nothing reads `c` afterwards: the call does not run
-    return 0
-}
-
-func main() sync {
-    println(drop())
-}
-```
-
-```text
-1
-0
-```
-
-The management and tracking of side effects is still under research (the design principles, 2.8). The behaviour when the same mutable object is written in several places outside a sync block is not yet decided.
+- A `var` context parameter (`with <var t: T>`) is likewise a value in and a value back, written back where the call is; so it cannot be partially applied ([6.4](06_expressions.md#64-calls)).
+- **Assignments in branches and loops**: assigning an outer `var` in a branch is one of the branch's results (`if c then { x = 1 }` is `x = if c then 1 else x`); assigning an outer `var` in a loop body makes it state the loop carries.
+- **A closure captures values**: a closure holds the value the name had when the closure was made, and cannot assign a name outside it (`SemanticDiag::ClosureAssignsCapturedName`, [6.9](06_expressions.md#69-lambdas-and-function-types)).
+- **To share, use a `Ref`**: state that accumulates across calls flows as values first -- carried by a loop, taken as the old state by a function that returns the new one, injected at the call by a `with` context parameter. State that really has to be shared and mutable (state between callbacks when an outside framework runs the event loop, a buffer two consumers share, and the like) is the explicit mutable reference `Ref<T>`: `ref(v)` makes one, `get` reads it, `set` and `update` write it; the handle itself never changes, what it points to does, and a closure may capture it.
+- **No `var` at the top of a module**: the top level holds declarations only and is evaluated once, with nowhere to bind a name again, so a top-level `var` is a compile-time error that suggests `let`; a `var` cannot be exported either -- export the functions that read and write it.
 
 ## 4.5 `#macro` functions
 
@@ -253,6 +280,8 @@ func main() sync {
 ## 4.6 Faults, exit and resource limits
 
 A **fault** is a situation in which the program cannot continue: a zero divisor, an out-of-range subscript, a `match` with no matching case, too deep a recursion, number text that cannot be converted, and so on. A fault terminates the program with a source location and exit code 1; output produced before it is written out as usual. A fault is not an error value, and `!!` cannot catch it.
+
+A fault propagates along dependencies: a computation that faults gives no value, the computations that depend on it do not run, and those that do not depend on it run as usual, external accesses included, so which effects ran is determinate, whatever the scheduler. When several faults occur, the first in the canonical order is reported; a repetition whose rounds have no order among them (a parallel `map`, an `each`) reports the one at the lowest index ([4.8](#48-order-in-higher-order-operators)).
 
 <!-- camel-snippet: counter-example: the index is deliberately past the end and the program is written to stop there; a wrong program like this is not a program a graph pass can finish -->
 
@@ -323,17 +352,22 @@ A program is processed by the sequence of passes on the command line: `camel fil
 | `std::jit` | Bytecode VM with JIT compilation; graphs that cannot be compiled are executed by the interpreter |
 | `std::prl` | Parallel scheduling: nodes that do not depend on each other can execute concurrently |
 | `std::macro` | Evaluates macro calls ahead of time |
-| `std::opt`, `std::cxx::inline`, `std::cxx::fold`, `std::cxx::cse`, `std::cxx::dce`, `std::opt` | Optimisation |
-| `std::rgir`, `std::gir` | Print the graph (DOT format) without running it |
+| `std::opt` (the name of the default pipeline), `std::cxx::inline`, `std::cxx::fold`, `std::cxx::cse`, `std::cxx::dce` | Optimisation |
+| `std::rgir`, `std::gir` | Print the graph (DOT format) and hand it on unchanged |
 | `std::stats` | Prints statistics of the graph and passes the graph on unchanged |
 | `onnx::export_model`, `std::cpp` | Translate to an ONNX model, to C++ source |
 
 - **The language does not restrict the order of passes, and the order can affect the result.** Passes modify the graph and may have side effects; "the same behaviour under any sequence of passes" is not a property of the language.
-- A scheduling pass executes the program and answers with the residual graph or an empty one; passes written after one that answered with an empty graph do not run (there is a warning `RuntimeDiag::PassesNeverRun`). A rewriting pass and a translation pass both hand a graph on, so the passes after them still run. `std::nop` is the scheduling pass that produces no effect. When the graph is still there after the passes written, the default pass runs next.
+- A scheduling pass executes the program and answers with the residual graph or an empty one; passes written after one that answered with an empty graph do not run (there is a warning `RuntimeDiag::PassesNeverRun`). A rewriting pass and a translation pass both hand a graph on, so the passes after them still run. `std::nop` is the scheduling pass that produces no effect: to look without running, write it last. When the graph is still there after the passes written, the default pass runs next.
 - The source-level rules (`var`/`let`, `sync`) constrain how the compiler builds the graph; once the graph has been obtained, these rules no longer constrain later passes. The optimisation passes of the standard library aim not to change the result of the program; this is a quality requirement on those passes, ensured by tests.
 - When a pass of some module (such as `onnx::export_model`) is written on the command line, the compiler loads that module automatically.
 
 ## 4.8 Order in higher-order operators
 
-- For `map` and `filter` there is no agreed order of execution between the elements: parallel scheduling (`std::prl`) may execute them concurrently, and the results are arranged by element position. A sync block does not change this. The order of side effects in the element function is not guaranteed under a parallel `map`.
-- `foreach` and `reduce` execute in element order. Their unordered parallel versions are `unordered_foreach` and `unordered_reduce` of the `para` module.
+Repetition comes in two kinds: one whose rounds use the previous round's result, or produce effects in order, is a `loop` ([6.8.6](06_expressions.md#686-loop)); one whose rounds have no order among them is an `each` ([6.8.7](06_expressions.md#687-each-find-and-race)). The higher-order operators of the library are written with these two and ordinary recursion. Whether rounds may run out of order, and whether they may run in parallel, is decided by properties -- the element function is pure, the rounds' effects do not conflict, the merge tree is fixed -- or written out by the program with `each`, never by a function's name, so the library has no `unordered_` names.
+
+- `map` and `filter` require a `pure` element function: it may read variables, but not write them, and it may not access outside resources; passing a function with effects is a compile-time error. So the elements do not affect one another. Parallel scheduling (`std::prl`) may execute them concurrently, the results are arranged by element position, and the result is determinate; a sync block does not affect the order inside them. `map(xs, f)` is the comprehension `[f(x) for x in xs]`, and `filter(xs, p)` is `[x for x in xs if p(x)]`.
+- `foreach(xs, f)` is `loop for x in xs do f(x)` and runs the effects in index order. When the rounds' footprints do not conflict the order is not observable, and an optimisation pass may rewrite it as an `EACH`; with a conflict it may not, since only the program itself, with `each`, gives up the order between conflicting accesses.
+- `reduce` is a binary recursion: the two halves are each reduced, then merged with the merge function, and an empty array gives the initial value. The recursion tree is fixed by the number of elements alone, so the result is the same bits on every back end, floating point included; a merge function that is not associative still gives a determinate result, only no longer the left-to-right fold. The two halves do not depend on each other, and the parallel scheduler runs them concurrently as usual.
+- **A race happens only where the program declares one.** In ordinary code, conflicting accesses to one resource are put in order by the resource system, and there is no data race; only `each`, `find` and `race` give up the order between rounds. Writing one accepts the nondeterminism that comes with it; to keep rounds consistent with each other, use an atomic operation or an `atomic` block ([4.3.4](#434-atomic-blocks)).
+- **Faults**: when an element of a parallel `map` faults, the elements already started run to their end; the elements not yet started whose index is above the lowest known fault do not start, and those below it still do; the fault at the lowest index is reported. The result of `find` is the hit at the lowest index, together with the faults met before it.
