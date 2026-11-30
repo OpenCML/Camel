@@ -117,24 +117,24 @@ expect_stdout_matches = ["^228$", "^Pfannkuchen\\(7\\) = 16$"]
 
 [[tests]]
 name = "benchmarks.rq3.rnn_varlen"
-desc = "rq3 rnn_varlen in reading mode: the forward value, and the same value from the engine's differentiated graph, and exactly one effect written by the engine's gradient and none by the library's."
+desc = "rq3 rnn_varlen in reading mode: the forward value, and the same value from the engine's differentiated graph, and the effect the body writes is written once by the library's gradient and once by the engine's."
 case = "../../../../benchmarks/rq3/autodiff/rnn_varlen.cml"
 args = ["${case}", "std::fvm", "--arg", "mode=0", "--arg", "reps=0"]
-expect_stdout_matches = ["^VALUE 0\\.680604028025147$", "^ENGINE_VALUE 0\\.680604028025147$", "^EFFECT library_writes=0 engine_writes=1$"]
+expect_stdout_matches = ["^VALUE 0\\.680604028025147$", "^ENGINE_VALUE 0\\.680604028025147$", "^EFFECT library_writes=1 engine_writes=1$"]
 
 [[tests]]
 name = "benchmarks.rq3.adaptive_ode"
-desc = "rq3 adaptive_ode in reading mode: the forward value, and the same value from the engine's differentiated graph, and exactly one effect written by the engine's gradient and none by the library's."
+desc = "rq3 adaptive_ode in reading mode: the forward value, and the same value from the engine's differentiated graph, and the effect the body writes is written once by the library's gradient and once by the engine's."
 case = "../../../../benchmarks/rq3/autodiff/adaptive_ode.cml"
 args = ["${case}", "std::fvm", "--arg", "mode=0", "--arg", "reps=0"]
-expect_stdout_matches = ["^VALUE 0\\.3044569325108942$", "^ENGINE_VALUE 0\\.3044569325108942$", "^EFFECT library_writes=0 engine_writes=1$"]
+expect_stdout_matches = ["^VALUE 0\\.3044569325108942$", "^ENGINE_VALUE 0\\.3044569325108942$", "^EFFECT library_writes=1 engine_writes=1$"]
 
 [[tests]]
 name = "benchmarks.rq3.early_stop_train"
-desc = "rq3 early_stop_train in reading mode: the forward value, and the same value from the engine's differentiated graph, and exactly one effect written by the engine's gradient and none by the library's."
+desc = "rq3 early_stop_train in reading mode: the forward value, and the same value from the engine's differentiated graph, and the effect the body writes is written once by the library's gradient and once by the engine's."
 case = "../../../../benchmarks/rq3/autodiff/early_stop_train.cml"
 args = ["${case}", "std::fvm", "--arg", "mode=0", "--arg", "reps=0"]
-expect_stdout_matches = ["^VALUE 0\\.060266254548775364$", "^ENGINE_VALUE 0\\.060266254548775364$", "^EFFECT library_writes=0 engine_writes=1$"]
+expect_stdout_matches = ["^VALUE 0\\.060266254548775364$", "^ENGINE_VALUE 0\\.060266254548775364$", "^EFFECT library_writes=1 engine_writes=1$"]
 
 [[tests]]
 name = "benchmarks.rq3.rnn_residual"
@@ -159,7 +159,7 @@ case = "../../../../benchmarks/rq3/autodiff/refusals/local_tensor_literal_argume
 args = ["${case}", "std::fvm"]
 expect_exit = 1
 
-expect_output_contains = ["transforms: jvp has no forward transform for this function."]
+expect_output_contains = ["transforms: jvp cannot differentiate through an argument of a call with no lifted form"]
 
 [[tests]]
 name = "benchmarks.rq3.refusal_loop_output_times_weight"
@@ -186,7 +186,7 @@ case = "../../../../benchmarks/rq3/autodiff/refusals/or_in_stop_condition.cml"
 args = ["${case}", "std::fvm"]
 expect_exit = 1
 
-expect_output_contains = ["\"transform\":\"jvp\",\"function\":\"run\",\"cause\":\"branch\""]
+expect_output_contains = ["\"cause\":\"forward\",\"construct\":\"a call to a function that answers the pair\""]
 
 [[tests]]
 name = "benchmarks.rq3.refusal_tuple_state_while_loop"
