@@ -178,8 +178,13 @@ function buildTree(dir, options, mode) {
     }
     // The consumer always comes from THIS checkout: the old half is the tree, the new half is the
     // caller, and taking both from the old ref would reproduce nothing but a consistent old world.
+    // The caller is not one file: `scripts/selection-cases.mjs` imports `scripts/lib/changed-base.mjs`
+    // and `test/runner.mjs` imports it too, so the library goes with it. Copied without the library
+    // the caller dies of a module-not-found, and the reading that comes back is about a missing
+    // directory rather than about the refusal this probe exists to measure.
     fs.mkdirSync(path.join(target, 'scripts'), { recursive: true })
     fs.copyFileSync(CONSUMER, path.join(target, 'scripts', 'selection-cases.mjs'))
+    fs.cpSync(path.join(REPO_ROOT, 'scripts', 'lib'), path.join(target, 'scripts', 'lib'), { recursive: true })
     // Any plan the consumer can name will do; the one below is the usual one, and the fallback keeps
     // this tool working across refs where the smoke plan was named differently.
     const planPath = fs.existsSync(path.join(target, PLAN_PATH)) ? PLAN_PATH : firstPlan(target)
