@@ -44,7 +44,7 @@ constexpr std::array<WrittenOperation, 6> kWrittenOperations{{
 /// reduction's name with the axis and the flag in angle brackets -- `mean<axis, keepdims>(xs)` --
 /// so their laws are filed under `mean` at one operand, and the name inside the URI says neither
 /// ( a reduction over an axis has one name).
-const std::array<RuleKeyException, 13> kRuleKeyExceptions{{
+const std::array<RuleKeyException, 14> kRuleKeyExceptions{{
     {":op/idx_arr",
      "index_into",
      2,
@@ -87,6 +87,13 @@ const std::array<RuleKeyException, 13> kRuleKeyExceptions{{
      "source spelling builds six words -- the builder adds the mask, and the step has a default -- "
      "so five is a shape a graph handed to a transform can have, not one the compiler makes, and "
      "no law is filed at five"},
+
+    {":op/slice_sub",
+     "slice",
+     4,
+     "the function form `slice(value, axis, start, end)` leaves the step and the mask out: the kernel "
+     "reads four words as step 1 with both bounds written (mask 3), and the builder does not add "
+     "the two words for a call written this way, so four is a shape a program can have"},
 
     {":op/slice_sub",
      "slice_stated",
