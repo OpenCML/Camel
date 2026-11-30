@@ -226,3 +226,8 @@ diff --stat origin/integration...HEAD: 7 files, +171
 **根因**：`exporter.cpp` **两侧**对 `last_arr`/`init_arr` 的引用数都是 `0`（"新实现 + 旧调用面"不成立）；真报错是 **`IOError: TypeCode not registered!`**（`export_tangent_last_arr.cml:26:1` 导出入口处）⇒ **本枝重写导出器时把尖上已有的类型登记面弄丢了**，指向本枝 `value.h(+6)`/`emitter.cpp(+13)`。
 **裁**：算**解冲突收尾**，允许把 `TypeCode` 登记面恢复成尖上语义——只补缺失登记，**不许新登记类型、不许改导出语义**。目标"本枝不引入回归"，不是让本枝新能力成立。
 **红二**（第 5 笔期望 vs 第 4 笔实现）：`emitter.cpp:212` 的 `if (facts.dtype.has_value() && *facts.dtype == type::TypeCode::Array) throw ExportError(…)` 实测未触发（`collect_reverse value=9.0` 照常导出）。先只诊断（条件错 / 路径不到 / 第 4 笔漏层），改法由协调者批；若第 4 笔撑不起该诊断 ⇒ **前 4 笔单独落、第 5 笔退回整理**。两条红很可能是同一根（类型面）。
+## 2026-12-01T05:45:00+08:00 	angent-arr 车落地（ d8c5937de），带出两条新红
+**落地读数**（合并位在当尖上补读）：-Plan test/plans/feat/modules/onnx.plan.toml -Backends nvm,fvm,jit,prl ⇒ 123/123/0、[FAIL] 空。
+**两条新红**（另一次四层验收读数）：opt 920/918/2——egions.survive_commit_body、egions.owner_refused；两条都断言 ` REGIONS count=5 in_inner=2 in_outer=1 `，实际 ` count=7 in_inner=2 in_outer=2 ` ⇒ **in_outer 1→2**，其余 refused 计数一个没变。基线取 102/103/104 的 durations.tsv（那两条三次都 pass）；**promotion-105-reds.tsv 不存在**（105 未跑），先前"105 已跑"是协调者的错，已更正。
+**因果**：真·装车前尖是 **fdd27b2c4**（ d8c5937de 的唯一父）；61d762e908 **已含**该车（merge-base --is-ancestor rc=0），不能用来判因果。
+**处置**：lane-kinds-oper 并行出机制与候选补丁 lane/pass-as-function-region-count；两小时修不好就 evert -m 1；**不许改 in_outer=1 那条断言**。

@@ -333,3 +333,9 @@ src/compile/src/gir/builder_resources.cpp:693-711   handleAccessKey → walk.val
 **若将来要复用**：`merge-tree` 干净（tree `3864e860e7`，机械代价小）；但**真正的代价在设计口径**——必须同时改 `builder_calls.cpp:1017-1019` 那句，并补一条**能区分两种做法**的用例（现有 `path_arg_field` 两种做法都绿，区分不出来）。
 **通用判据（本日两次判"已被取代"共用）**：① 行为有没有被另一种做法覆盖；② 尖上的设计口径说的是哪一面；③ 有没有一条**在尖上会失败**的用例——没有就**先给用例，再谈补丁**。
 **边界**：`placeCalleeCapture` 在 `src/compile/src/gir/builder_resources.cpp:342`，与本枝**不同文件、不同事项**；`lane/varpaths-m1` 的闭包读盒与它不会互撞。
+## 2026-12-01T05:45:00+08:00 捕获修法归 m1 承运；诊断改号  x000223 → 0x000224
+**修法**：placeCalleeCapture 里 classify 进门 if (sem::isHandleType(nodeTypeOf(at))) handleAccessKey(...)（+11/−3，两个调用点传 {} / capturedValues_[callee][position].name）。车道 lane-stdlib-reds 做出并验过：12 格 × 四后端全 5\n5\n、ffects_syntax 101/101、整层 7913/4795/1（唯一红=基线）、[provenance] binary built 04:58:58 sha256 4b98a03ce17f。
+**承运人变更**：lane/varpaths-m1 由 lane-oper-shape-guard 整理（换底、压 1–2 笔、重读），其第 1 笔 4f43e1a02c 之外的整理包含另一车道提交 → 出活车道**停手、不抢、不 amend**（铁律 28）。
+**诊断改号**：新尖 PassDeclarationStatesResources 占了  x000223，--write 把 TopLevelVarMutable 分到 ** x000224**，--check 341 codes 无问题。
+**不建备用枝的判据（留下）**：当尖 uilder_resources.cpp 与 233253722^ **逐字相同** ⇒ 当尖不含窄修法 ⇒ 单放本修法"编得过、用例仍红"，**是假交付**。
+**两条教训**：构建失败会被吞（元层已修）；**探针写错也会吞掉整轮读数**（static_cast<const void*>(shared_ptr) 编不过却报 build 成功）。

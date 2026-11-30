@@ -577,3 +577,10 @@ node scripts/diagnostics-catalog.mjs --check --root <树>                    →
  · **"退出码 0 但源码坏了"是真实形态**：探针行因文件末尾无换行被并进上一行 `//` 注释，`BUILD_EXIT=0`、整层照跑 ⇒ (a) 的**日志判据是必需**，不是补丁。
  · **`camel-remote.ps1` 在宿主上没有副本**（每次现取工作站那棵树；`host-tokens.sh` 取转移树）⇒ 与 `camel-run.sh`/`host-tokens.sh` 不同，**不需要 install 一步**。合并位据实更正了协调者的惯性说法，已写进 `internal/collab/merge-seat.md`。
 **待做（决策者原话的剩下半条）**：`(b)` 还要比**产物 `sha256` 与 stamp 是否一致**（产物被换过是另一种陈旧），并加自测"只 `touch` 旧产物、内容不动 ⇒ 必须由哈希那半拒"。
+## 2026-12-01T05:45:00+08:00 -Backends 的真凶在入口层；-Plan 读数不落 .lane
+**真凶**：	est/runner.mjs:1014-1018 的 --as-merge 分支把调用方 --backends **整段替换**成合并选择自己的名单 ⇒ camel-remote.ps1 拼了、记录层也记了，到入口层被换成 vm。按决策者 ④（"要么拼进去、要么明确拒绝"）裁 **(a)**：只在调用方没给时用 wanted.backends ?? 'all'，--tier 不动；配一条 node 用例（16 条断言）。
+**读数**：改前 .lane ackends=fvm / total=3；改后 **ackends=nvm,fvm,jit,prl / 	otal=7**；另 -Plan feat/modules 四后端 **1857**（单 fvm 1277）⇒ 参数真生效、且 0 新红。
+**新缺口（元层，报决策者）**：ackends_read= / ackends_covered= 没出现的原因是**这轮读数根本没写记录**——-Plan 那趟宿主侧无新文件无改写；gpu 那份是 **report 步**写的（其命令里没有 --backends）且覆盖了 plan 步。首要嫌疑 laneReadingRecord() 的 dirty !== null 门槛（宿主树打了 patch）。
+**工具坑（已复原）**：
+ew-worktree.ps1 -Reuse 失败时**已 checkout 一条枝再报错**，提示语还把人往 
+px husky 引 ⇒ 一条车道在别人的枝上提交了一笔（22e4030e7）；复原做法 git update-ref 退回原尖 + 还原 5 文件 + merge-base --is-ancestor 验不在。建议 -Reuse 失败即不创建/自动退回。
