@@ -518,3 +518,15 @@ o-child 只占 6.68%，页上那组是 91% 的另一形状）；W1-2/W1-3 → �
 ## 2026-12-01T07:5x 记录：被拒的批 = 一辆都没进
 
 合并位（`seat-merge-2`）纠正我一处认知错误：我曾以为"4 辆车已经在 `126f9065f2` 上合过"，实际上一批被 `non-fast-forward` 拒 ⇒ **拒了就是一辆都没进**，它们是下一批（`ebdaf7e4f0`）才进的。以后：**只认逐枝 `git merge-base --is-ancestor` 的结果**，并让合并位报"批落"时带"这些枝现在都是尖的祖先（N/7 rc=0）"。
+
+## 2026-12-01T08:0x W6 的驱动找到了：它不在仓里，在一条未合车道上
+
+`git grep 4433` 在集成的 `*.mjs/*.js/*.ps1/*.py` 里 0 命中——原因是驱动**已提交但未合**：`internal/tools/w6-bucket-count.ps1`（228 行，11840 B）在 `lane/paper-numbers-scripts-b1-tool @ e7addbc141`（`acc3d386fb` 建脚本、`e7addbc141` 补"每个程序一条记录"）。
+
+**用法（脚本头注释的口径）**：`-SelfTest`（算术自检）｜`-Limit 20`（本地小样本）｜`-Remote <user@host> -RemoteTree <tree> -RemoteCamel <tree>/out/latest/bin/camel`（语料在构建机上跑、分类在本地、一次 ssh）｜`-Records <tsv> [-RecordsOut <tsv>]`（只重算不重跑）。记录形状 `path / rc1 / rc2 / same-bytes / same-diagnostic`，桶 = `identical / different / refused-same-diagnostic / timeout(124) / other`，`-TimeoutSeconds 20`，脚本里就写着 `no time was read, printed or compared`；两侧流水线写死在文件头（`opt::fold … std::nvm` vs `std::cxx::fold … std::nvm`）。
+
+**验证读数**（`lane-kinds-oper` 在别人树上只读跑）：`-SelfTest` ⇒ `SELFTEST PASS: 6 records -- 1 identical, 1 different, 1 refused the same way, 1 timeout, 2 other`，exit 0；`-Limit 20` 真跑（宿主 load 1m=52）⇒ `corpus: 20 program(s)`、`13/1/2/4`、exit 0；与 `w6-lang-vs-cxx.csv` 20 行对 **17/20 一致**（运行里 4 个 `124` 就是 CSV 的 `T`，记号不同事实相同）；**3 行 `bytes_equal` 不一致**（`smoke/core/fib10_pipeline.cml`、`para/core/unordered_foreach_timing.cml`、`para/core/bootstrap_medians.cml`），大概是不同 tip 下 para 类输出本身不同，**不是脚本错**。
+
+**仍缺的一半**：该脚本**不算** `lang_nodes / cxx_nodes / lang_code_lines / cxx_code_lines` ⇒ 论文里 `360,597 / 412,341` 与 `233,807 / 222,644` **仍无驱动**；`git grep GRAPH_STATS|code_lines|lang_nodes` 在所有车道树的工具目录里无命中。已派原枝主人（有现成构建）在**同一脚本**上加 `-Nodes`（`GRAPH_STATS` 的 nodes）与 `-CodeLines`（`std::cpp` 行数），拿 CSV 已有 20 行逐行验。**全量只在冻结夜静机窗口跑**：静机估 15–20 分钟，load 50+ 时按 20% 超时会到小时级。
+
+**队列位置**：这条枝**插到最前**——它决定论文数能不能重跑，比其余工具车都急。

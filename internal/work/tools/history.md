@@ -620,3 +620,11 @@ o rule in test/plan-selection.json matches the 3 changed file(s) … so the sele
 2. `out/latest/build-info.json` 是 **2026-11-28 的旧产物**（`builtAt 2026-11-28T15:19:25Z`、`revision 8b4b4a7f45`、`bin/` 13 个 exe 全是 11-28 23:19）⇒ **"座位有 `out/latest`" ≠ "座位有本会话构建"**。规则：任何读数里 `build-info.json` 的日期不是当天就停。
 
 **清理**：四条试验车（`lane/mbgen-src` `0afc31f84f`、`lane/mbgen-noise-gen` `af9079e922`、`lane/mbgen-noise-rec` `a90354b8b3`、`lane/mbgen-src2` `f43c81f34e`，均为一次性探针车）删前贴 `git log -1`、删后 `git branch --all | Select-String 'mbgen'` 只剩交付车；临时座位 `worktree remove --force` 后 `Test-Path` = False。
+
+## 2026-12-01T08:0x 队列口径三条（今晚踩过的坑，写下来）
+
+1. **被拒的批 = 一辆都没进**：上一批 `non-fast-forward` 被拒，我曾误以为 4 辆已在尖上。以后只认逐枝 `git merge-base --is-ancestor`；合并位报"批落"要带"这些枝现在都是尖的祖先（N/7 rc=0）"。
+2. **排队 sha 不因当尖前进而失效**：`merge-batch` 把车道并到**当尖**，所以 `f878092360`（基 `4c23946b10`）仍可装；**擅自 rebase 换 sha 会让队列失效**。
+3. **装"改合并工具本身"的车（`merge-batch-generate`）前必须先停批**，否则批与工具改动互相踩。
+
+**golden 类文件（`ast_hashes.txt`）只能由那棵树自己的构建重录**：合并位本地没有 `out/latest`，代跑等于"用别人的构建证明它那两行"。`probe/inplace-append-in-arm` 因此压后，由它自己的车道换底重录。
