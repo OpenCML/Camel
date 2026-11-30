@@ -143,7 +143,7 @@ const unreadable = (reason) => ({ ok: false, reason })
     // the same way `readTreeState` runs it: the 12 models and the directory a gate left in 2026-11.
     const before = parseStatus('')
     const after = parseStatus(
-        ['?? affine.onnx', '?? checked.onnx', '?? 子 目录/', '?? 数据 文件 🐫.txt'].join('\n') + '\n'
+        ['?? affine.onnx', '?? checked.onnx', '?? 子 目录/', '?? 数据 文件 🐪.txt'].join('\n') + '\n'
     )
     const verdict = judgeTree({ before: { ok: true, entries: before }, after: { ok: true, entries: after } })
     check('the fourteen-file defect of 2026-11-16 reads as a failure here', verdict.failed === true && verdict.appeared.length === 4, JSON.stringify(verdict.appeared.map((item) => item.path)))

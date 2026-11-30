@@ -41,7 +41,7 @@ const CONCURRENCY = Number(process.env.PLAN_REFS_JOBS || 8)
 const TIMEOUT_MS = Number(process.env.PLAN_REFS_TIMEOUT_MS || 20000)
 // Where the cases run. A case is a program, and a program that writes a relative path writes it
 // where it is: `export_model<out: 'affine.onnx'>` writes the model to the process's cwd, and
-// `test/cases/modules/std/env/unicode/env_paths.cml` writes `数据 文件 🐫.txt` and `子 目录/嵌套 文件.txt`
+// `test/cases/modules/std/env/unicode/env_paths.cml` writes `数据 文件 🐪.txt` and `子 目录/嵌套 文件.txt`
 // beside its own `get_cwd()`. Started from the checkout root -- which is what a child of the runner
 // inherits -- those fourteen files landed in the repository root on every `feat` gate: the next
 // `[provenance]` line read `(dirty: 14 files)` instead of a commit, `camel-remote.ps1` carried them
