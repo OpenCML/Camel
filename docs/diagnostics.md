@@ -9568,7 +9568,28 @@ The pass '{0}' states '{1}', so it cannot be taken as a value.
 A pass is a value through the operator its module registered for a call of it: that entry is the general pass call, pure, handing back the program, and it declares no resources. A declaration that states what the pass touches would have to agree with that entry, and the entry has nothing to agree with: use the pass as a pipeline word, or state its resources where its operator is declared.
 ```
 
-*No example: no test small enough to show raises it.*
+**Example** (`test/cases/modules/pass_as_value/take_pass_that_states_resources.cml`, run as `camel test/cases/modules/pass_as_value/take_pass_that_states_resources.cml std::nvm`)
+
+```camel
+// A pass whose declaration states what it touches is a word of the pipeline and not a value.
+//
+// `stdlib/tiles.cml` declares `compile` with the clause `uses var driver`, and a pass is a value
+// through the operator its module registered for a call of it: that entry is the general pass call,
+// which declares no resources. Taking the name as a value would have to compare the clause against
+// an entry that says nothing, so the name is refused -- and the refusal quotes the clause, because
+// the import is right and what is missing is the pass's resources on its operator. The refusal is
+// a diagnostic, not an internal error: the program below is otherwise a program.
+import tiles
+
+func subject(x: int) => int {
+    return x + 1
+}
+
+func main() spelling sync {
+    let p = tiles::compile
+    println("took")
+}
+```
 
 ### IgnoredSideEffect
 
