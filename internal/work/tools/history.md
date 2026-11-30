@@ -347,3 +347,11 @@ L370: #if ENABLE_FASTVM_JIT          ← 类型在 #if 之外，两种构建里�
 | ③ 同树同计划 \-Jobs 16\ 前后两行 | **不可比**。同树（\c7edb50518\ 两次一致、status 空）、同计划 \eat.modules.tiles\（68 条）：两次都是 \68/65/0/3\；\wall 2.1 → 2.3 s\、\SPLIT total 17.1 → 17.3 s\、\pre-spawn 20.0 → 21.9 s\、\	okenWaitSeconds 0.9 → 1.0\、\queued 0\。两次 \[load]\ 为 \14.71→16.87\ 与 \16.88→22.68\，都带 \1m load > 8\ 警告（\loadAtStart\ 15.73 vs 23.09、间隔 5 s）⇒ 0.2 s 是宿主负载噪声。 |
 
 **判据的实质进展不在 install 上**：\	okenWaitSeconds\ 由旧 runner 的 \209.4\ 降到 \ .9–1.0\、\queued\ 由 \79\ 降到 \ \，来自已合入的新 runner 与已换的 taker。install 那一步因零字节差**无可测收益**；要写"install 的收益"，需先有 \camel-run.sh\/\host-tokens.sh\ 的实质改动，届时在宿主 \install\ 后立即跑同一对照。
+## 2026-11-30T21:20+08:00 协调者：交接
+合并队列审计（19 条枝 × 七列，只读）：13 条有 .lane 的 commit= 与枝尖**全部一致**、19 条**真 D 全 0**、6 条缺 .lane（ssa-default-path、ar-paths-field-root、module-ref、misc-cmake-verify-deps、onnx-append-reverse、dit-block-g）。两个口径被纠正：.lane 里**没有 	ip 字段，只有 commit=**（key=value 行格式）；D 要按 merge-base 口径算（origin/integration..枝尖 的 D 是"尖多"，rebase 会消掉，另立一列）。
+
+internal/work/README.md 补了"交回"的固定一行（含**时间用 committer 日期**——edb834871 author 11:46 / committer 19:34 的实证），tip 6d50e38e47。
+
+合并门一个缺口：第 1 辆改了一行 src/stdlib/tensor.cml 走"只来页与记录"的免读路径落地，**AST 行没重录**，第 2 辆的 --changed 报 rontend.ast_record_changed。重录用工具自带入口 camel-remote.ps1 -UpdateAstHashes -AstOnly <file>（走宿主 check.py snapshot --update，不经过宿主会静默退化成 HEAD~1 的 --base），复核用全树 -Check ast-hashes（4981 file(s) checked, 0 stale），落尖 9f5594c9060。根因修在 dm/reading-ast-scope：.cml 增改 ⇒ 选择里加 rontend 计划，merge-batch／-AsMerge／免读路径共用同一个 selectedPlans。
+
+收工前全平台 CI 已派：gh workflow run ci.yml --ref develop → run 46424381265，报告按 0.2.49 红表（win 9／linux 5／macOS 7）逐名对比，平台特有那 10 条在当前尖上重测，逐条标"旧尖读数"或"仍红"；rontend.ast_record_changed 在当前尖已是绿（7/7 PASS、4930 checked, 0 stale），若某平台仍红须单独核那条腿。

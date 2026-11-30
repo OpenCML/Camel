@@ -345,3 +345,8 @@ CC 补充材料的探针（`dm/cc-supplements`，换底后在容器里重跑）�
 先标已闭合，免得表被看大：W1 主表 36 格 + §5a prl 12 行、W1 的 frontend/startup/translate/compile 72 格、W6 格数核对（**3300 对，2800 错**）、W9 的 27 个模块运行时算子数、W6「共用机制」一行（`internal/reports/cc-eval-w6/2026-11-30/SUMMARY.cn.md:68` 与 `w6-shared-mechanism.csv`：160 文件 / 76,383 行）。
 
 缺口按"能不能现在量"分六类（每行在原表里带路径与行号）：现在能（#8 W6 十六条归因，已派 `task-606`；#12 W11 `inline_call(at)` 变体）、等今晚窗口（#4 W2 的 E8 21:00–21:20，归 `lane-oper-shape-guard`）、等工作站净场（#1 W1 的 opt=1 列、#2 W1 §5a `c1` prl 格、#9 W7 外部参照、#13 `perf.startup`）、等 12-03 冻结（#3 W1 定版）、决策已排除（#6 `#jit` 增列、#7 `#gpu`/ORT、#11 W10 "scale 无关"）、**不适用**（#10 `verify` 两格：**不是语言模块**，只是 `rewrite` 的 C++ 源码目录，没有"运行时导出算子数"这一列可填——不写"缺"、不写"不可得"，决策者 `D-1130-338` ③）、缺定稿口径（#5 W3 探针整篇收口）。
+
+## 2026-11-30T21:20+08:00 协调者：读数
+W6 的 16 条 "not attributed" 全部有了结论：前端 0、后端 0、优化阶段 15（`fold` 7／`cse` 5／`inline` 3）、macro 展开 1、归因不了 1。`vjp_cross_module` 是**口径**造成的假分歧（两侧都要 `std::macro`）；`check_program_parameter` 五步 GIR 逐字节相同却差 18 行 ⇒ 现象在 pass 运行时对候选类型集的副作用，不在改写形状。`#7` 是 f32 尾数差（相对 ~1.3e-7），不当实现缺陷记。
+
+方法更正已落页（`internal/reports/cc-eval-w6/2026-11-30/SUMMARY.cn.md`，tip `f12b32deec`）。归因表与四条最小复现的"触发构造"待落页。

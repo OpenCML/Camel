@@ -131,3 +131,13 @@ CC 稿的核心：遍是普通函数，模块遍是值，导出只有一条路�
 
 `export-model-one-road` 压笔（21 → 1 笔 `ba672965ff`）后换底撞一处冲突 `test/plans/feat/modules/onnx.plan.toml`（上游 156 条目 / 我方 155，冲突仅 1 处）。**裁 (A)**：保留上游 `known_fail` 整块、只把 `known_fail_ends_when.prints` 的 pin 换成改名后的对应测试名；`timeout_ms` 取上游 300000、我方 120000 丢掉；`cpu_budget_ms = 75000` 一并去掉（我方那笔未引入）。**理由**：`known_fail_ends_when` 一旦匹配不到，跑测器报 `known failure changed its mind`，那是把一次改名伪装成一次修复；而"宿主 onnxruntime 缺 ConvTranspose/MaxUnpool 内核"这条红要宿主读数才能撤。**结果**：pin 旧名→新名 `onnx::export_model equiv: PASS` **未变**（被改的是程序里的请求调用，遍名不变），合并后 0 个冲突标记、155 条目。
 另：压后那笔里带进的 `internal/reports/2026-11-29-export-model-one-road-symbols.cn.md` **已 `git rm` + `--amend` 剔除**（`internal/reports` 行数 0）。
+## 2026-11-30T21:20+08:00 协调者：交接
+opt::inline 抛 PassInternalError（"effect node 1 (':io/println') with neither a read of its value nor a place in its chain"）定位到只剩一个布尔，方法留档：
+
+读段：draft_inline.cpp:2159-2245（入口与前置拒绝）、:2604-2665（	akeStatementPlace／两种 body／callHasChainPlace 开关）、:2694-2754（scanBodyChain／odyHasChain／spliceChainAnchor）、:2754-2806（odyTail 与 handChainPlaceTo／closeChainOver 头）、draft.h:335-372（PlaceHandover 两条注释与默认值那句）、ewrite.h:222-252（keepThroughValue 判据与其点名的错误串）、draft.cpp:1793（handChainPlaceTo 实现）、pass.cpp:1955（拒绝点）、draft_writes.cpp:336（判据一句话）。
+
+待判布尔 = callHasChainPlace（draft_inline.cpp:2623-2625），**答案是假**。std::gir 原文证据（opt::fold opt::cse opt::dce std::gir std::nop）：main 块链是 N09(:io/println) -SYNC→ N0A(FUNC f)；被内联的 w 调用是 N0C(FILL)，只有 N0C→O01[EXIT]、N0A→N0C[WITH]、N0B→N0C[NORM]，**没有任何 SYNC／order 边** ⇒ :2744 那支整段跳过、无链锚；N0C 裸删后 N0A 随之被删，println 的 SYNC 用户消失，只剩 NORM 输入 ⇒ 命中 pass.cpp:1955。报错节点是 println 而不是被内联的调用，正是这条链子的形状。
+
+两条已核的口径：ewrite.h:238-252 的注释**原文就点了这条错误串**并举 	est/cases/opt/effects/dce_effect_under_pure_arithmetic.cml 为实测形状；PlaceHandover::KeepsItsBlock 的注释原文是 "the body an inline splice moved in"，即我们这一种（handChainPlaceTo 两参走默认即是它）。基线：std::nvm 与 std::cxx::inline 两侧都 exit 0、各打一个空行 ⇒ 正确修法是"正常工作"，不是具名拒绝。
+
+修法边界：只在 inline 里修；不许改 old/cse/dce 让调用保住链位（那会同时改掉 std::cxx 侧、两侧又不同），不许给调用节点硬造 SYNC 边（那是伪造"本来有链位"的前提）。
