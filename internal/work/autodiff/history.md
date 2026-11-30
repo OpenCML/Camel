@@ -78,3 +78,20 @@ Lang 库接过 with_grad 并做好：剩余的库拒绝逐条转正或点名拒�
 **处置（已派急件）**：不回退 a8；当轮把这 4 条 smoke 改成"**能求导且梯度与引擎、中心差分一致**"的按值断言，文件从 `refusals/` 挪到正常程序目录、注释去掉"拒绝"说法，作急件合入，尖恢复全绿。
 **流程判据（写下来）**：**"转正"类的车，钉法更新必须与实现同车**——实现放宽了拒绝面而钉法没跟着转，会以"新红"的形状出现在别人车上，且会被误读成回归。
 **教训（我的）**：**"该拒绝的没拒绝"这个形状有两种原因**——(a) 实现放宽了语义（缺陷）；(b) 语义本就该放宽、而钉法过期（流程缺陷）。**只凭判词分不出这两种**，要先看这条构造的语义归属（谁改的、为什么改、有没有同车的钉法更新），再决定"该拒绝"还是"该转正"。
+## 2026-12-01T02:15+08:00 尖上独立复读：改名后 4 条全绿（"解药生效"有了落地后的读数，不只是枝上的）
+
+**为什么还要这一次读**：转正车在自己枝上读到 `129/129/0`，那是"枝树"的读；要证明的是**落地之后在尖上也绿**。车道在干净树 `D:\Projects\Camel-wt\rq3-tip-read`（`--detach @ 886d602435`、`status` 0 行）上读：
+```
+[provenance] tip 886d602435… | binary built 2026-12-01T02:07:13+08:00 | tree /home/zjwei/camel-work/rq3-tip-read | tier fast | jobs 4
+[SUMMARY] total: 23, pass: 23, fail: 0
+RUN_EXIT=0
+[PASS] benchmarks.rq3.helper_call_in_recursion     201.74 ms
+[PASS] benchmarks.rq3.loop_output_times_weight    209.61 ms
+[PASS] benchmarks.rq3.or_in_stop_condition        186.85 ms
+[PASS] benchmarks.rq3.tuple_state_while_loop      203.98 ms
+```
+**无红 ⇒ 不需要回滚任何一笔。**
+
+**一处口径事实（要记住，不然会误判"读数丢了"）**：`-AsMerge` 的选法是"这枝相对尖改了哪些计划"；**树就停在尖上时差集为空**，工具自己说 `--as-merge: this branch selects no plan; nothing is started`（`exit 2`）。⇒ **要验证"落地后在尖上也是绿的"，只能用普通计划读**（`-Plan …/smoke.plan.toml -Tier fast`），它**不写 `.lane`**（`.lane` 只在 merge 口径下产生）。两种读不互相替代：枝上 `-AsMerge 129/129/0`、`.lane` 332 B；尖上普通读 `23/23/0`。
+
+**另核到两件**：尖上 smoke 计划里名字带 `refusal_` 的条目 **0 条**；`benchmarks/rq3/autodiff/refusals/` 只剩 `local_tensor_literal_argument.cml`、`nested_if_recursion.cml` 两个**未被这两件事碰过**的文件 ⇒ 改名确实落地。
