@@ -210,3 +210,26 @@ gc_stress_major            [stderr] double free or corruption (out)
 - **前置条件（判据先于合并）**：`prl-fork-lifetime` 在 `fault_deep.cml` 上 `-t 4` ×40 必须 **40/40 `Index 105`、`Div0` 0**，过不了就退回"保 `7969be4a17` + 只摘 frame 半"并报决策者。
 
 **它的 `.lane`**：`8fcea844b7…lane` 519 B，`base=a067b27f1c`、`backends=fvm,prl`、9 plan 整份读、`total 544 / pass 542 / fail 0 / skip 2`，红表 0 条。
+
+## 2026-12-01T00:40+08:00 `prl-fork-lifetime` 过 `-t 4` 但**在 `-t 8` 上丢了"按下标取最小"** ⇒ 合并成一条新枝
+宿主机静机（`others=0`，`load` 43–49，三批 `[load]` 都在区间内）：
+```
+lane/prl-fork-lifetime@8fcea844b7
+  -t 4 x40 : Index105=40  DivisionByZero=0  crash=0
+  -t 8 x40 (1): 105=39  crash=0  other=1   (Index 109)
+  -t 8 x40 (2): 105=36  crash=0  other=4   (Index 109)
+  -t 8 x40 (3): 105=34  109=6    crash=0
+  合计 -t 8 x120: 105=109, Index 109=10~11, 崩溃 0
+对照 lane/prl-map-fault-order@7969be4a17  -t 8 x40: 105=30  Div0=0  crash=10
+```
+`Index 109` 原文：`error[RuntimeDiag::IndexOutOfRange]: Index 109 is out of range for an array of length 3.  --> test/cases/para/handoff/fault_deep.cml:31:36`。**109 是元素 9 的下标，105 才是元素 5** ⇒ 它报的不是最小下标。
+
+**机制**：`joinOrder` 让"取走一个 call"与"完成一个 join"**共用一个 `seqCounter_`**，靠"兄弟的 join 号小于我这次 call 的提交号"**推断**它属于更早的一次 attempt。8 worker 下兄弟的 join 可以**在我提交之后**才完成、却仍属上一轮 ⇒ 被当成同组，元素 9 的故障参与竞争、把元素 5 的 105 顶掉。`7969be4a17` 按 **group 身份精确分区**（每次 hosted call 一个 group），不依赖序假设 ⇒ 不崩的那 30 次全是 105、零 109。这印证了"frame 半"与"按下标取最小"是**两件事**，`joinOrder` 用一个序数把两件事混在了一起。
+
+**协调者裁决（已报决策者，若他认"`-t 8` 上偶尔 109 可接受"则回退此层）**：不二选一，**相加**——新枝 **`lane/prl-parallel-fault-order`**：基 `8fcea844b7`（4 笔原样：frame 半 `10ea63899c` + `5dcba5fb68` + `8fcea844b7` + `kind` 两行），**在其上加一笔**把 `joinFork` 的兄弟过滤从 `joinOrder` 推断换成 **`group == handle->group`（同组内仍按 `seq < handle->seq`）**。判据：`-t 4` ×40 **40/40 `Index 105`**；`-t 8` ×40 **崩溃 0 且 40/40 `Index 105`**。`prl-fork-lifetime` 与 `prl-map-fault-order` 都被这条新枝取代（收工后存档删）；`exec-plan-counters` 不撤。
+
+## 2026-12-01T02:25+08:00 `prl` 的 TSan：决策者本机容器这条路走不通，转回协调者（`D-1201-012` ②）
+- 决策者原打算在**他的本机容器**里补 TSan 读数；**转回协调者**。
+- **宿主 clang 编不了 TSan**（没有可用的 sanitizer 工具链）⇒ **记成"待读数"，不算失败、也不算通过**。
+- **判据不变**：`lane/prl-parallel-fault-order` 落地后 **`-t 8` ×40 **0 崩溃且全是 `Index 105`** 为准（`-t 4` ×40 同）；TSan 只是**加分旁证**，不是判据。
+- 宿主是共用机器（外来重活把 1m load 顶在 35 上下），**崩溃与报哪个下标是语义、不是计时** ⇒ 读数口径：**我们自己的进程 = 0**、记 load 与外来底、只判崩溃数与 `Index 105/109` 分布。

@@ -105,3 +105,9 @@ edit/view ①③ 交付，②起枝 sha 已定
 **今晚的落法**：诊断保留；判据 1（既有检查先报）保持绿；判据 2 写成"记录该限制"（用例头一句 + 交回一段），**不动签名面**（宿主在晋级、且这动公共面）；"位置期望类型接进 `Draft<F>`"记为 `edit/view` 的下一条判据，截稿后第一顺位。
 
 **决策者 `D-1130-362` 的定性（补上，免得以后误会）**：把位置期望类型 `G` 传进提交**不是新决定**，是 `D-1130-337` ② 的后半（`commit_declared` 收 `G`，lowering 在 `let`/`return`/实参三处把期望类型传进去），**那时已点头**；现在不做**只是排期**——编辑块 `G!` 是十二小时表里优先级最低的一格。用例头那句按他的字面写成"**在 commit 收到位置声明之前，本诊断不可达**"（不写成"设计如此"）。
+
+## 2026-12-01T01:35+08:00 块身份：决策者认领并授权走 **(a)**（`D-1201-008` ③）
+`lane-stdlib-reds` 的只读结论：机制**不在** `graph.cml`，在 `src/kernel/include/camel/runtime/block_form.h:4-103`（"A block is named after its body"）+ `src/kernel/runtime/block_form.cpp:431-447`；名字**只在** `src/stdlib/test/block_body.cpp:461` 铸成 `block:{:016x}`，经 `block_programs.cpp:11-23` 登记成算子 URI；`graph.cml` 只有 `:93` 的引用与 `:347-351` 的 `RegionKind::Block`。
+**读例今天已经能证明"内容同 ⇒ 同一身份"**：`test/cases/runtime/block_body.py:178`（同身体编两次同名）、`:248-249`（**拼写不同、内容相同 ⇒ 同一身份，而 `portable` 缓存键不同**）、`:251`/`:253-268`（结构差/区域内差）、`:188-194`（捕获值不同）；计划 `test/plans/feat/runtime/block_body.plan.toml`，22 个身体、`mismatched=0`。
+**缺的只是"一个源文件里写出来的两块"**（今天的身体是 C++ 字符串字面量，`.cml` 读不到）。
+**决策者授权 (a)**：`test::block_body` 的身体来源扩到"**从源文件读函数**"，**机制与 `BLOCK_TRAITS` 不改**；用例 = 同一源文件里**拼写不同、内容相同的两块 ⇒ 同一 `block:` 名字**，加一条**内容不同的负对照**；**(b)（builder 用 `blockFormHash` 给 `Block` 区域起名、GIR 印出来）不做**；**保格顺序靠后**。派给 `lane-block-hash`，枝 `lane/commit-check-block-identity-from-source`。

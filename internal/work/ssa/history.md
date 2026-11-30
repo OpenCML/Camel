@@ -173,3 +173,37 @@ ssa-default-path     2451/2448/3          ← pg96 两条 + ast_record_changed
 - GIR 计数佐证（`std::jgir canonical=true`）：`:struct/copy_arr` **1 → 0**、`DATA` **19 → 20** ⇒ **`fold` 把"循环起点的私有副本"折成了常量本身**，之后 `append_arr_owned` 就写在那个共享常量上。`draft_clone.cpp:405-414` 的 `.runtimeFlags = sourceNode->flags` 证明克隆**带了** `kGCNodeFlagConstant`，`Array::writableInPlace()`（`array.cpp:1082-1103`）对空数组无条件答"独占"且看不到节点标志。
 - 决策者裁 (1)：`copy_arr` 的契约是"给一份新的、归你独有的副本"，折成常量就把独有变成共享。落法不许在两个 fold 里各写一句"遇到 `:struct/copy_arr` 跳过"（按名字的特例、两处各一份），改为**在算子声明处加属性**（`allocates`/`fresh` 一类，没有就新增），**所有产出新独有对象的算子都标上**，Lang 的 `opt.cml` 与 `std::cxx::fold` 读同一属性。
 - 先前的 8 行"内联里改用复制追加"已 revert（枝净 0 行），改用同一枝做 fold 修法（`task-625`）。
+
+## 2026-12-01T00:30+08:00 **恢复**（决策者 `D-1201-002`）
+昨晚"与 CC 无关的不开新"把 `ssa` 误停了。决策者改口：**恢复一格、不停**。两条理由：
+1. 负责人早定过"**论文优先，但 SSA 收尾等收敛工作并行不停**"；我把它读成停，是误读。
+2. **它其实连着 CC**：覆盖面表（`CC2027/eval/DESIGN.md` §3 RQ3 / §6.5）要证明"Lang 不用改写"，而 `lane-arrangeable` 撞上的那个形状——**循环里 `seen = if … then seen->append(acc) else seen`，if 表达式的臂不算语句分支、穿过它的写被判 `Other` 而拒**——在真实程序里很常见；移植公开代码时撞上就得改写，**表里 Lang 那一列就不干净了**。所以这一格是"读数能不能干净"的前置，不是与 CC 无关的活。
+
+**派工**：用 W9 交完空出的**格 8**，`lane-arrangeable` 从停下的地方接着做，判据 = **`rebinding_loop` 10/10、`--changed` 新增红 0**；之后按覆盖面表移植时撞到的拒绝排先后。
+
+## 2026-12-01T01:10+08:00 格 8 的实现路线：**先做 ③（不触红线），(甲) 等红线确认**
+`lane-ssa-residue` 读透后给出现状与两档改法（原文行号可核）：
+- **现状**：`builder_ssa.cpp:286-289` 的 `statementBranch = statement && (arm || (armRegions && BRCH))` ⇒ 只有**语句位置**的分支才开 `SsaRegion::Arm`；`seen = if c then … else …` 里的 `if` 处在**值位置**（`statement == false`），`:303-308` 落 `Other`，`:182-195` 于是清 `carried`、拒因落 `refusedAcross`/`Other`。承载侧 `ssa_env.h:98 BranchCarry{name,type,values}` 只有一个值槽、`ssa_env.cpp:178-196` 遇 `several` 直接 `nullopt`；`builder_control.cpp:2372-2382` 用它设 `joinType`。
+- **(甲) 值槽改元组**要动 6 处：`ssa_env.h:98` 多载 `BranchCarry`、`ssa_env.cpp:175` 去掉 `several` 拒绝、`builder_control.cpp:2357-2383` 每臂建元组并 `setRegionResult`、`ssaCarried` 读侧多名字投影、`builder_ssa.cpp:219-224` 记账允许多名字、`:277-308` 把**值位置**的 `BRCH` 也算 `statementBranch`（**这一处就是红线入口**）。`k==1` 不会破原有语句分支，但"`k==1` 走原路径"必须加条件：**值位置分支即使 `k==1` 也要走元组**。
+- **(乙) 更小的改法 = ③**：当"臂里写的 decl 与分支结果落到的 decl 是同一个、且是写回（`seen->append(acc)`）"时，**JOIN 的值本来就是它** ⇒ 不把这—笔记成跨臂写、`answer.asValue` 不因此翻 false。**只碰写点普查、不动值槽、不触红线**；覆盖面 = 决策者要的那个常见形状。边界：臂里写别的 `var`、或两臂各写不同名字时仍然值槽不够 ⇒ 仍要 (甲)。
+**协调者裁决**：**先做 ③**（"先绕，别先改判据"），落在干净当尖的 `lane/ssa-if-arm-place` 一笔上，**不 cherry-pick 承载层 `1629d06aba`**；**(甲) 先不做**，等决策者确认"红线（JOIN 只有一个值槽）的改动权"，点头后另起 `lane/ssa-arm-carry`，与 ③ 分开。
+**③ 的判据**：`rebinding_loop.loop_carried` 10/10；最小程序修前拒/修后跑通；**两条负对照**（臂里写另一个 `var` ⇒ 仍拒且拒因具名；两臂各写不同名字 ⇒ 仍拒）；`--changed` 新增红 0。**若负对照变成"写被无视后静默算错"，③ 判错，立即停手。**
+
+## 2026-12-01T01:20+08:00 插件点名 `lane/ssa-path`（落后 206 笔）：**已打存档标签，枝暂留、待 ssa 经手人一句判**
+```
+lane/ssa-path tip=2d4ef5e38f  ahead=13  behind=669（插件报 206 是上一次读数）
+tag: archive/lane-ssa-path → 2d4ef5e38f
+worktree: D:/Projects/Camel-wt/ssa-residue2  2d4ef5e38f [lane/ssa-path]   ← 树还在占用
+最近 4 笔：
+  2d4ef5e38f comments: a comment says what the code does, not when it was decided or where it was read
+  fb124cdcc5 report: say why the thirteen cells prove the refusal hits only that shape
+  aad39fe319 gir: the head carries the value its body only reads, and an arm's loop refuses its `var`
+  036ca59cfb reports: the loop-carried read allowance is one green and one internal error
+```
+**处置**：13 笔里有"臂的 loop 拒绝它的 `var`"这类**与本格直接相关**的旧实验，且 `ssa-residue2` 那棵树还占着这条枝 ⇒ **不按"存档后删"立即删**：先打存档标签（可回看），**枝条留给 `ssa` 的经手人（`lane-ssa-residue`）一句话判**——只有两种答复："换底到尖端继续"或"无独有内容、删"。**没答复就保持现状**（标签在，不丢东西）。
+
+## 2026-12-01T01:35+08:00 决策者 `D-1201-008`：**SSA 提到与 H2 同档（保格第二位）**；红线走 **(甲)**
+1. **今晚先出全语料形状计数表**：语料 = `test/cases/**/*.cml` + `benchmarks/**/*.cml` + 标准库 `src/stdlib/**/*.cml`（`internal/` 除外）；`--lowering ssa` 跑全语料，把**拒绝**（按 `SsaRefusal` 具名形状）、**内部错误**（`Unresolved reference`、断言、崩溃）、**退回 cell** 三类按**形状**归类计数成表，落 `internal/reports/`。**难的形状由决策者写降级规则、车道照做，每形状单独一车，默认路径最后切。**
+2. **红线走 (甲)**——决策者的定性：**它是降级的实现取舍，不是语言规则**（设计原则里**没有**"值被使用的 `if` 臂里不许写 `var`"）⇒ JOIN 值槽改成**元组**（分支值 + 各臂写的名字），与语句分支**同一条承载规则**；**注释换成新理由**，提交正文写"**实现取舍，决策者批**"。**先钉 fannkuch 的 `Unresolved reference` 连锁归属，再动 (甲)。**
+3. 协调者前一轮批的"③ 小改法（同名写回不记跨臂写）"**作废**：决策者已选 (甲)，两者并存就是两个真相。
+**顺序**：① 形状表 → ② 钉 `Unresolved reference` → ③ (甲)（按 6 处清单：`ssa_env.h:98`、`ssa_env.cpp:175` 去 `several` 拒绝、`builder_control.cpp:2357-2383`、`ssaCarried` 读侧多名字投影、`builder_ssa.cpp:219-224`、`:277-308`）。
