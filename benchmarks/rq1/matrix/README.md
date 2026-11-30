@@ -92,6 +92,11 @@ The six columns of `matrix-check.csv` are a cell's first four fields plus `statu
 table's times would come from. `matrix-bench.csv` is named below and is not in the tree: the bench
 size has no recorded matrix, only this driver that makes one.
 
+The measuring machine has no bash, so a timing run uses the PowerShell `run_cell.ps1` beside this
+file (one line per repetition, not one per cell), while the build host uses `run_cell.sh`.
+`matrix-bench.csv` comes from that Windows driver inside a workstation window: the `bench` columns
+of a run on the build host are not readings.
+
 ## Time columns
 
 A cell's line is `program,backend,opt,size,status,exec_ms,frontend_ms,passes_ms,startup_ms,wall_ms,translate_ms,compile_ms,detail`
