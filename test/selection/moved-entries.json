@@ -1384,6 +1384,30 @@
       "plan": "test/plans/feat/modules/autodiff_library_reverse.plan.toml",
       "split": false,
       "merged": true
+    },
+    {
+      "old": "benchmarks.smoke/benchmarks.rq3.refusal_helper_call_in_recursion",
+      "new": "benchmarks.smoke/benchmarks.rq3.helper_call_in_recursion",
+      "plan": "test/plans/feat/benchmarks/smoke.plan.toml",
+      "split": false
+    },
+    {
+      "old": "benchmarks.smoke/benchmarks.rq3.refusal_loop_output_times_weight",
+      "new": "benchmarks.smoke/benchmarks.rq3.loop_output_times_weight",
+      "plan": "test/plans/feat/benchmarks/smoke.plan.toml",
+      "split": false
+    },
+    {
+      "old": "benchmarks.smoke/benchmarks.rq3.refusal_or_in_stop_condition",
+      "new": "benchmarks.smoke/benchmarks.rq3.or_in_stop_condition",
+      "plan": "test/plans/feat/benchmarks/smoke.plan.toml",
+      "split": false
+    },
+    {
+      "old": "benchmarks.smoke/benchmarks.rq3.refusal_tuple_state_while_loop",
+      "new": "benchmarks.smoke/benchmarks.rq3.tuple_state_while_loop",
+      "plan": "test/plans/feat/benchmarks/smoke.plan.toml",
+      "split": false
     }
   ]
 }

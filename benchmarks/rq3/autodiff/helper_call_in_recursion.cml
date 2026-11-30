@@ -1,0 +1,24 @@
+/**
+ * A call to a function of the program inside the body of a recursion that is cut as a loop. a8's
+ * branch-tangent propagation gives this construct a tangent, so the cut differentiates it as written
+ * instead of refusing it by name.
+ *
+ * Two readings, both on std::fvm: the library prints `(1.743625, 1.25375)` -- the value and its
+ * gradient -- and a central difference over the same recurrence, taken outside the language with w
+ * stepped by 1e-6, gives the value 1.743625 and the gradient 1.2537500000409096. They agree to
+ * 1e-10; the assertion is the library's printed digits.
+ */
+import { with_grad } from vjp
+
+func halve(x: float) => float {
+    return x * 0.5
+}
+
+with <w: float>
+func run(i: int, x: float) => float {
+    return if i >= 3 then x else run<w>(i + 1, halve(x) * w + 1.0)
+}
+
+func main() sync {
+    println(with_grad(run)<0.9>(0, 1.0))
+}

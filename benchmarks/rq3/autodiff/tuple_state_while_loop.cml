@@ -1,0 +1,28 @@
+/**
+ * A `loop` whose state is a tuple read under an effect: the body returns the new tuple, and the write
+ * to `writes` runs once per round. a8's branch-tangent propagation gives it a tangent, so the cut
+ * differentiates it as written instead of refusing it.
+ *
+ * Two readings, both on std::fvm: the library prints the value 0.8332879857347203 with gradients
+ * 0.34180968443968685 and -0.16227590076026782; a central difference over the same loop, taken
+ * outside the language with each parameter stepped by 1e-6, gives the value 0.83328798573472029 and
+ * the gradients 0.3418096845564378 and -0.1622759008279573. They agree to 1e-10; the assertion is
+ * the printed digits.
+ */
+import { with_grad } from vjp
+import { sum, tanh } from tensor
+
+var writes: int = 0
+
+with <w: f64[...]>
+func run(h0: f64[...], seq: float[]) => float sync {
+    writes = writes + 1
+    let (h, n) = loop h = h0, i = 0 while seq[i] > -5.0 do {
+        return (tanh(h * w + f64(seq[i])), i + 1)
+    }
+    return float(sum(h))
+}
+
+func main() sync {
+    println(with_grad(run)<[0.9, 0.8] as f64[]>([0.5, 0.1] as f64[], [0.5, -1.0, 0.8, -9.0]))
+}

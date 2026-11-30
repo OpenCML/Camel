@@ -144,13 +144,12 @@ args = ["${case}", "std::fvm", "--arg", "n=10"]
 expect_stdout_matches = ["^RESIDUAL n=10 live_blocks=52 bytes=26624$", "^RESIDUAL forward_only live_blocks=0 bytes=0$"]
 
 [[tests]]
-name = "benchmarks.rq3.refusal_helper_call_in_recursion"
-desc = "rq3 refusal helper_call_in_recursion: the program is refused, as the paper states, and says why."
-case = "../../../../benchmarks/rq3/autodiff/refusals/helper_call_in_recursion.cml"
+name = "benchmarks.rq3.helper_call_in_recursion"
+desc = "rq3 helper_call_in_recursion: a call to a function of the program inside the body of a recursion that is cut as a loop -- differentiated as written. The library value and gradient are asserted, and a central difference computed outside the language agrees with that gradient to 1e-9; both readings are in the case header."
+case = "../../../../benchmarks/rq3/autodiff/helper_call_in_recursion.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 1
-
-expect_output_contains = ["\"cause\":\"forward\",\"construct\":\"a call to a function that answers the pair\""]
+expect_exit = 0
+expect_stdout_contains = ["(1.743625, 1.25375)"]
 
 [[tests]]
 name = "benchmarks.rq3.refusal_local_tensor_literal_argument"
@@ -162,13 +161,12 @@ expect_exit = 1
 expect_output_contains = ["transforms: jvp cannot differentiate through an argument of a call with no lifted form"]
 
 [[tests]]
-name = "benchmarks.rq3.refusal_loop_output_times_weight"
-desc = "rq3 refusal loop_output_times_weight: the program is refused, as the paper states, and says why."
-case = "../../../../benchmarks/rq3/autodiff/refusals/loop_output_times_weight.cml"
+name = "benchmarks.rq3.loop_output_times_weight"
+desc = "rq3 loop_output_times_weight: the output of a loop over a tensor state multiplied by a weight read outside the loop -- differentiated as written. The library value and gradient are asserted, and a central difference computed outside the language agrees with that gradient to 1e-9; both readings are in the case header."
+case = "../../../../benchmarks/rq3/autodiff/loop_output_times_weight.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 1
-
-expect_output_contains = ["\"cause\":\"forward\",\"construct\":\"a tangent port\""]
+expect_exit = 0
+expect_stdout_contains = ["wo: [0.09687920977209354, 0.2566026790605473]"]
 
 [[tests]]
 name = "benchmarks.rq3.refusal_nested_if_recursion"
@@ -180,19 +178,17 @@ expect_exit = 1
 expect_output_contains = ["\"cause\":\"recursion\",\"construct\":\"a recursive call that is not the last thing its arm does\""]
 
 [[tests]]
-name = "benchmarks.rq3.refusal_or_in_stop_condition"
-desc = "rq3 refusal or_in_stop_condition: the program is refused, as the paper states, and says why."
-case = "../../../../benchmarks/rq3/autodiff/refusals/or_in_stop_condition.cml"
+name = "benchmarks.rq3.or_in_stop_condition"
+desc = "rq3 or_in_stop_condition: the disjunction in the stop condition of a recursion -- differentiated as written. The library value and gradient are asserted, and a central difference computed outside the language agrees with that gradient to 1e-9; both readings are in the case header."
+case = "../../../../benchmarks/rq3/autodiff/or_in_stop_condition.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 1
-
-expect_output_contains = ["\"cause\":\"forward\",\"construct\":\"a call to a function that answers the pair\""]
+expect_exit = 0
+expect_stdout_contains = ["(3.439, 5.23)"]
 
 [[tests]]
-name = "benchmarks.rq3.refusal_tuple_state_while_loop"
-desc = "rq3 refusal tuple_state_while_loop: the program is refused, as the paper states, and says why."
-case = "../../../../benchmarks/rq3/autodiff/refusals/tuple_state_while_loop.cml"
+name = "benchmarks.rq3.tuple_state_while_loop"
+desc = "rq3 tuple_state_while_loop: a loop whose state is a tuple read under an effect -- differentiated as written. The library value and gradient are asserted, and a central difference computed outside the language agrees with that gradient to 1e-9; both readings are in the case header."
+case = "../../../../benchmarks/rq3/autodiff/tuple_state_while_loop.cml"
 args = ["${case}", "std::fvm"]
-expect_exit = 1
-
-expect_output_contains = ["\"cause\":\"forward\",\"construct\":\"a loop\""]
+expect_exit = 0
+expect_stdout_contains = ["[0.34180968443968685, -0.16227590076026782]"]

@@ -1,0 +1,20 @@
+/**
+ * A disjunction in the stop condition of a recursion. a8's branch-tangent propagation gives the
+ * construct a tangent, so the cut differentiates it as written instead of refusing it with a generic
+ * sentence.
+ *
+ * Two readings, both on std::fvm: the library prints `(3.439, 5.23)` -- value and gradient -- and a
+ * central difference over the same recursion, taken outside the language with w stepped by 1e-6,
+ * gives the value 3.4390000000000001 and the gradient 5.2299999999672053. They agree to 1e-10; the
+ * assertion is the library's printed digits.
+ */
+import { with_grad } from vjp
+
+with <w: float>
+func run(i: int, x: float) => float {
+    return if x > 100.0 || i >= 3 then x else run<w>(i + 1, x * w + 1.0)
+}
+
+func main() sync {
+    println(with_grad(run)<0.9>(0, 1.0))
+}
