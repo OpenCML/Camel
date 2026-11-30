@@ -308,6 +308,16 @@ struct OperatorTraits {
     /// language, where the graph keeps a with-argument on its own edge. `reshape<shape>(x)` is
     /// the kernel's `(x, shape)`.
     bool withAfterNorm = false;
+    /// Its result is a value it creates, and that value is its holder's alone: the operator's
+    /// contract is that the storage it hands back may be written (a loop state's private copy,
+    /// which the rounds append to in place). A pass may therefore not put a constant in the place
+    /// of a call of it: a constant is one value every run of the graph shares, so the writes that
+    /// follow would carry one run's state into the next (design principles 11.3). This is not
+    /// "the result allocates": a value that is allocated and never written in place may be folded
+    /// like any other, and `:struct/append_arr` is one of those. The fact is the write the
+    /// operator promises to its holder, declared with it and read by both folds (`opt.cml` and
+    /// `std/cxx/opt/generic`), so the two answer it by one declaration rather than two names.
+    bool freshResult = false;
 };
 
 /// The traits as the bits a hash writes, in one place: both `blockFormHash` and the portable graph
@@ -491,6 +501,17 @@ class OperatorTable {
     /// (camel/facts/arrangeable.h), the one question every pass asks.
     bool mayBeRecomputed(OperId id) const;
     bool mayBeRecomputed(std::string_view uri) const;
+
+    /// True when the operator's result is a value it creates and hands to its holder alone, whose
+    /// storage the program may write (OperatorTraits::freshResult). A pass that puts a constant in
+    /// the place of a call of it would give every run of the graph the one value, so the fold asks
+    /// this before it evaluates: `:struct/copy_arr` answers true, every operator that allocates a
+    /// value nothing writes in place answers false. Lock-free.
+    bool freshResult(OperId id) const {
+        const sem::OperatorSemantics *facts = record(id);
+        return facts != nullptr && facts->freshResult;
+    }
+    bool freshResult(std::string_view uri) const;
 
     /// True when execution can invoke function inputs. Lock-free.
     bool callsGraphs(OperId id) const {

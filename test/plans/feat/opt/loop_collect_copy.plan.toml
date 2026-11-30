@@ -1,0 +1,143 @@
+# The private copy a loop state starts from, and the fold that must leave it alone.
+#
+# `test/cases/opt/loop_collect/loop_collect_twice.cml` calls one function twice, and that function
+# collects one residual per round into `[] as float[]`. The loop builder gives that state a private
+# copy of the literal (`:struct/copy_arr`), so the rounds append to the copy in place while the
+# literal stays the constant it is; both calls therefore get three residuals of their own and the
+# program prints `l1 108.0`, `l2 108.0`, `rounds 3`, `residuals [10.0, 2.0, 2.0]`.
+#
+# A fold that put a constant in the place of `:struct/copy_arr` -- which is what `std::cxx::fold` and
+# `opt::fold` both did -- leaves one array for every run of the graph, and the in-place append
+# carries the first call's residuals into the second: the same program prints `l2 216.0` and nine
+# residuals, with no optimization but `fold` in the pipeline. That is the reading these entries lock
+# in, one entry per pipeline the two implementations write (`opt.cml` and `std::cxx`).
+#
+# The four entries are one reading of one program: the same four lines, in four pipelines. A pass
+# that stops folding the private copy leaves all four equal; a fold that folds it again makes each
+# entry after the first print 216.0 and nine residuals.
+
+id = "opt.loop_collect_copy"
+order = 1016
+tier = "fast"
+tags = ["feat", "opt", "fold", "loop", "inplace"]
+
+[[tests]]
+name = "loop_collect_copy.no_pass"
+desc = "The program with no optimization pass at all: the two calls collect three residuals each, `l2` is 108.0 and the loop runs three rounds. This is the reading the criterion names (the un-optimized run), and every entry below has to answer the same four lines."
+kind = "behavior"
+case = "../../../cases/opt/loop_collect/loop_collect_twice.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["l1 108.0", "l2 108.0", "rounds 3", "residuals [10.0, 2.0, 2.0]"]
+verify_script = """
+({ input, assert }) => {
+  const lines = input.normalized.stdout.trim().split('\n')
+  const line = (prefix) => (lines.find((l) => l.startsWith(prefix)) || '')
+  assert(line('l2 ') === 'l2 108.0', 'the second call reads ' + JSON.stringify(line('l2 ')))
+  assert(line('residuals ') === 'residuals [10.0, 2.0, 2.0]', 'the residuals are ' + JSON.stringify(line('residuals ')))
+}
+"""
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
+
+[[tests]]
+name = "loop_collect_copy.lang_fold"
+desc = "`opt::fold` (the Camel fold): the private copy `:struct/copy_arr` is not folded, so the program answers the same four lines as the un-optimized run. A fold that replaced the copy by the constant would answer `l2 216.0` and nine residuals."
+kind = "behavior"
+case = "../../../cases/opt/loop_collect/loop_collect_twice.cml"
+args = ["${case}", "opt::fold", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["l1 108.0", "l2 108.0", "rounds 3", "residuals [10.0, 2.0, 2.0]"]
+verify_script = """
+({ input, assert }) => {
+  const lines = input.normalized.stdout.trim().split('\n')
+  const line = (prefix) => (lines.find((l) => l.startsWith(prefix)) || '')
+  assert(line('l2 ') === 'l2 108.0', 'the second call reads ' + JSON.stringify(line('l2 ')))
+  assert(line('residuals ') === 'residuals [10.0, 2.0, 2.0]', 'the residuals are ' + JSON.stringify(line('residuals ')))
+}
+"""
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
+
+[[tests]]
+name = "loop_collect_copy.cxx_fold"
+desc = "`std::cxx::fold` (the C++ fold): the same exclusion, asked of the C++ pass by the same judgement, so this entry answers the same four lines. The pair with `loop_collect_copy.lang_fold` is what keeps the two implementations one rule."
+kind = "behavior"
+case = "../../../cases/opt/loop_collect/loop_collect_twice.cml"
+args = ["${case}", "std::cxx::fold", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["l1 108.0", "l2 108.0", "rounds 3", "residuals [10.0, 2.0, 2.0]"]
+verify_script = """
+({ input, assert }) => {
+  const lines = input.normalized.stdout.trim().split('\n')
+  const line = (prefix) => (lines.find((l) => l.startsWith(prefix)) || '')
+  assert(line('l2 ') === 'l2 108.0', 'the second call reads ' + JSON.stringify(line('l2 ')))
+  assert(line('residuals ') === 'residuals [10.0, 2.0, 2.0]', 'the residuals are ' + JSON.stringify(line('residuals ')))
+}
+"""
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
+
+[[tests]]
+name = "loop_collect_copy.fvm_and_full_pipeline"
+desc = "The whole standard pipeline (`opt::fold opt::cse opt::dce opt::inline`) on the bytecode VM: the same four lines. The scheduler is named so the reading is of the program, not of a back end, and `std::nvm` above answers it on the node VM."
+kind = "behavior"
+case = "../../../cases/opt/loop_collect/loop_collect_twice.cml"
+args = ["${case}", "opt::fold", "opt::cse", "opt::dce", "opt::inline", "std::fvm"]
+expect_exit = 0
+expect_stdout_contains = ["l1 108.0", "l2 108.0", "rounds 3", "residuals [10.0, 2.0, 2.0]"]
+verify_script = """
+({ input, assert }) => {
+  const lines = input.normalized.stdout.trim().split('\n')
+  const line = (prefix) => (lines.find((l) => l.startsWith(prefix)) || '')
+  assert(line('l2 ') === 'l2 108.0', 'the second call reads ' + JSON.stringify(line('l2 ')))
+  assert(line('residuals ') === 'residuals [10.0, 2.0, 2.0]', 'the residuals are ' + JSON.stringify(line('residuals ')))
+}
+"""
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
+
+# ---- two private copies in one body, and the sweep that must leave them two ----
+#
+# `test/cases/opt/loop_collect/loop_collect_two_loops.cml` has two loops in one body, each
+# collecting into `[] as float[]`: the two `:struct/copy_arr` calls the builder writes have the same
+# operator, the same type and the same argument, which is the shape a sweep for repeated expressions
+# merges. The three entries below read the same two arrays in three pipelines. The reading is green
+# before and after this change: the two copies already answer `is_written_slot` (their values are
+# what the rounds append to in place), and both sweeps refuse to merge a value that may be written
+# in place -- `opt.cml#mergeable_operation`, `std/cxx/opt/generic.cpp#cseDraft`. The entries lock
+# that judgement on the one operator whose result exists to be written, so a sweep that grew a merge
+# for it would be red here rather than in a number sixty lines away.
+
+[[tests]]
+name = "loop_collect_copy.two_loops_no_pass"
+desc = "Two loops in one body, each collecting into its own `[] as float[]`, with no optimization: `a` is `[1.0, 2.0, 3.0]` and `b` is `[2.0, 4.0, 6.0]`. One shared array would hold six elements and print the same list twice."
+kind = "behavior"
+case = "../../../cases/opt/loop_collect/loop_collect_two_loops.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["a [1.0, 2.0, 3.0]", "b [2.0, 4.0, 6.0]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
+
+[[tests]]
+name = "loop_collect_copy.two_loops_lang_cse"
+desc = "`opt::cse` over the same program: the two private copies stay two nodes (`mergeable_operation` refuses a value that may be written in place), so the two lists are still three elements each."
+kind = "behavior"
+case = "../../../cases/opt/loop_collect/loop_collect_two_loops.cml"
+args = ["${case}", "opt::cse", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["a [1.0, 2.0, 3.0]", "b [2.0, 4.0, 6.0]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
+
+[[tests]]
+name = "loop_collect_copy.two_loops_cxx_cse"
+desc = "`std::cxx::cse` over the same program: the same reading, asked of the C++ sweep, whose `cseDraft` skips a node whose value is written in place. The pair with the entry above is what keeps the two sweeps one judgement on this operator."
+kind = "behavior"
+case = "../../../cases/opt/loop_collect/loop_collect_two_loops.cml"
+args = ["${case}", "std::cxx::cse", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["a [1.0, 2.0, 3.0]", "b [2.0, 4.0, 6.0]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
