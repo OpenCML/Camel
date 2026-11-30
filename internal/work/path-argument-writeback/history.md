@@ -53,3 +53,20 @@ println('xs[1]={}'->format<xs[1]>) -> xs[1]=2
 决策者裁定 **(甲) 且他来修**：`dm/path-writeback`（不占分支闸）。理由：字段实参准入与路径实参写回**是同一机制**——实参侧另写了一份"根是不是 var"的判定且写错，写回也没接到路径赋值上。修法：写回＝调用后对那条路径做一次赋值，复用原则 210 的路径赋值降级与赋值侧的根判定，**不另写一套**。
 
 本项并入 `var-record-field-arg`（后者 history 记一句），两件事一份交付：① 判定复用（`Builder::isWritableNameRoot`，`lane/exit-path-crash` 上已验证，可 cherry-pick 给 `dm/path-writeback` 当起点）；② 写回接线（`argumentMayWriteBack` 已知"会不会写回"却无人据此发赋值）。② 的用例（`14 / p.a=2 / q.a=12`）随修一起录，不单独提交。
+
+## 2026-11-30T17:10+08:00 前置判据：捕获的名字算不算可写根（8 条用例的界线）
+
+`lane-stdlib-reds` 把 `isWritableNameRoot` 那笔（本地 `3e74f0be45`，未推）单跑 `--changed`（基 `3a5364c1ec`）：
+
+```
+[SUMMARY] total: 2429, pass: 2419, fail: 10
+[FAIL] err.capture_escapes
+[FAIL] compile.state_escape.escape_return / escape_field / escape_array / escape_stored_by_callee / escape_into_closure
+[FAIL] transpose_loop_escape.two_values_of_two_kinds.nvm / int_is_a_zero_tangent_space.nvm   ← 既存
+[FAIL] err.a_closure_assigns_a_captured_var
+[FAIL] err.a_captured_name_handed_to_a_var_parameter_inside_the_closure
+```
+
+⇒ **`immutableNameOf` 的判据一换，"闭包里捕获的 `var` 交给 `var` 形参"这一族 8 条从"拒"变"受"**。`requireCapturedNameWritable`（`builder_calls.cpp:1007`）是原则 3.5/197 的另一条规则，诊断原判"不在合并范围"，现在证明**它会与合并面相交**：可写根的三种表示（`isVariable`／`ssa_.find`／`loopStatePorts_`）里，捕获的名字落在哪一类，决定了这 8 条是拒还是受。
+
+**这是 `dm/path-writeback` 必须先定的一句**（已报决策者 `D-1130-279` 的回执里）：捕获的名字算不算"可写根"。定了它，`isWritableNameRoot` 才能既修好字段/下标实参、又不动捕获面。
