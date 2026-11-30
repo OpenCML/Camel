@@ -592,3 +592,8 @@ o rule in test/plan-selection.json matches the 3 changed file(s) … so the sele
 **记录面缺口**：D:\Temp\camel-gate-state\promotion 86 份 job.json **没有"选中计划清单"字段**（changed-since-develop.txt 是 117 行**文件**、layer-summary.json 只有总数）⇒ **"这次读了哪些计划"现在无法从记录回答**。
 **判据修订（协调者）**：从今天起审"某层全绿"的交回，**先问"这次选中了哪些计划"**；没有清单按"只读了选中集"记。论文里"整层"只在真跑 -Tier all 时用。
 **归元层**：建议 job.json 加 plans 字段（最小改动、不改选择行为），已报决策者。
+
+## 2026-12-01T06:05:00+08:00 选择覆盖率成程序+页；生成物迁移清出 1 处真漂移
+**程序**：`internal/tools/selection-coverage.mjs`（378 行，`--tree/--merges/--base/--json/--self-test`），**两处刻意不重算**（fast 层份数取 runner 原文那句；选中集用 `merge-selection.mjs#selectedPlans` + 每次合并的一等父差分）；`--self-test` = **`12 checks passed, 2 refusals`**（`--merges 0`、覆盖数 +1 必须被拒）。页 `2026-12-01-what-the-selection-actually-reads.cn.md`（218 行，已落）——**"这是一个随尖移动的数"**：`9509017878`/`16327c4fa1` → 324/132/6，`6703be71ab` → **356/100/6**，引用必须带 `--base`/`--merges`；40 次合并逐次表 + `feat/opt` 54 份逐行附录 + "这页不主张什么"。
+**生成物清点（8 项 7 绿 1 漂移）**：`coverage-table.mjs --check` 真漂移（`selection` 的 sha256 未变、`files` 变了 `b144fec6…`→`3696b814…`，因 `test/cases/tools/tree_guard.mjs` 与 `test/plans/feat/parse/golden/ast_hashes.txt` 在表上次生成后被改）⇒ 重生成后 `--check` rc=0（`2086 行 / 9687 文件 / 7482 用例`）。另纠我两处：**`scripts/work.mjs` 没有 `--check`**（rc=2，`internal/work/` 不适"漂移"）；"341 codes"**是我记错**，生成器与检查器都报 **340**。
+**记录面缺口**：86 份 `job.json` **无"选中计划清单"字段**；**6/40 次合并选中集为空**；**132（旧尖）/100（`6703be71ab`）份 fast 计划从未被选中**。

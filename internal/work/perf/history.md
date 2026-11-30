@@ -224,3 +224,7 @@ develop             1eac75ba2188（promote.mjs --ff-only，未手推）
 **在办、不是停着**：`opt-inline-vjp-tag@9173a9cee5` 已换底并重读（`4731/4724/1/6`，唯一红＝基线）**排队等装**；`docsgen/perf-protocol-proposal` 提案页已进尖（取 B、窗口中间按固定间隔采样，冻结后做）。
 **为什么还挂着**：事项里剩下的全部**依赖冻结后**（协议实现、`perf-ratios.json` 落库、两条性能入口择一），而 `stage=合并` 由**决策者**持有——**我不改他的 stage**；现场已两次报他（`D-1201-056` 回执与上一条读数）。
 **冻结后第一件**：按 B 写 harness，`perf-run.mjs` 只加 `--window <evidence.json>`；第二件：`perf-ratios.json` 进尖并让闸门读它。
+## 2026-12-01T06:05:00+08:00 两件：`opt-inline-vjp-tag` 换底重读（`f3048d7340`）；`perf` 事项死枝名清掉
+**`lane/opt-inline-vjp-tag @ f3048d7340`**（1 笔、`+197/−3`、基 `f5979008de`）：`graph.h` 加 `declaresRule()`，让 `opt::inline`（`opt.cml` 的 `expandable`）与 `std::cxx::inline`（`engine.cpp`）**都不内联"声明了规则"的函数**；新用例 `opt/inline/rule_tag_kept.cml` + 计划。`-AsMerge` `7842/4724/1`（**唯一红是基线**）、`-Plan feat/opt` 四后端 **922/922/0**（尖 920 + 本枝 2）；`ast_hashes` 用 `-UpdateAstHashes` 重录（`5049 行, 0 added 0 removed`），非手挑。
+**口径**：新计划两条把 `std::nvm` 写死在 args ⇒ `-Backends` 对它不展开（`total: 2`）——**这是计划本义**（比的是两条内联实现的 GIR，必须同后端下比），**不是漏读**。
+**`perf` 事项的三个枝名是死的**：`lane/opt-array-share`、`lane/startup2-m1`、`lane/opt-constant-budget` 在本地与远端都不存在（`for-each-ref` 全命名空间 0）⇒ "合并交回后超 6h"那条提醒点的是**已不存在的枝**；已从 `branches` 清掉。真需判的两条：`opt-inline-vjp-tag`（已做）、`dm/startup-2`（7 笔、落后 498、28/28 文件全改过；**交回但需重做**：第⑦笔"安装只检查一次 C++ runtime"已在尖上，其余六笔要按单笔 cherry-pick 评估并重测启动数字）。

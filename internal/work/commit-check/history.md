@@ -238,3 +238,8 @@ edit/view ①③ 交付，②起枝 sha 已定
 lane/docs-snippets-compile @ 8364ac0bb3（6 文件 +8/−18）：graph.cml:580 函数**类型**位写了 unc（类型写作 (x: int) => int）；
 n/signatures/nn.cml:116 把形状符号 [N,C,H,W] 当成值（xtents 是 int[]）；ulesets/jvp.cml:2533 用了 zeros，但**ulesets/ 的 @example 不享受自由名自动导入**（check-doc-snippets.mjs:1521 的 if (!context.ruleset …)）； 6_expressions.md:639 cn+en 两条 PENDING 已过期（6→4 行，PENDING_MAX 未动）。
 **读数**：改前 [FAIL]、	otal 27 / pass 26 / fail 1（3 of 783 不编译、2 stale）；改后三次不同基座 [PASS]、27/27；闸门 -AsMerge -Tier fast 4597/3325/1（唯一红=基线）。生成物 docs/stdlib-reference.md 与 st_hashes.txt（2 行）都是重出。
+
+## 2026-12-01T06:05:00+08:00 `int!` 位置的类型拒绝（`D-1201-059` ①）修完：判据本身是 `static_cast`
+枝 `lane/editview-block-type @ 0437237a83`（1 笔，基 `f5979008de`）。**根因不是漏检**：`gct/builder_expr.cpp:302-325` 原判据 `tt::as_ptr<FunctionType>(payload) != nullptr` 里 **`as_ptr` 是 `static_cast`**（`src/kernel/include/camel/utils/type.h:33-48`，只有 debug 里 `assert`）⇒ release 下**任何类型的载荷都返回非空** ⇒ `int!` 位置照样提交、块值按"那个类型"读 ⇒ 外来内存当整数——**7 次 `1.29–1.39×10^14` 的机制就是它**（不是随机数）。
+**改法**：`is_instance_of<FunctionType>(payload) || containsTypeVar(payload)` 才当函数类型；否则 `isEdit` 时 `SemanticDiag::EditBlockTypeNotAFunction`（**0x000224**）在**块头位置**、带期望类型 `payload->toString()` 提交（生成物经目录 `--write` 更新，未手改）。**类型变量豁免**：`=> F! when is_function::<F>()` 由约束层判（我第一版判据太紧、按"不改期望"退回了）。
+读数：四后端 `rc=1`、`stdout` 0 字节、首行诊断相同；`probe.editview` `34/33/0/1`（1 条既有 known failure `editview.generic_block`）；`feat/compile/edit_view` `4/4`；`regions 6/6`；fast 层 `8521` 里只剩基线一条红；`ast_hashes` 重录 `5049 行`；`diagnostics-catalog --check` rc=0。

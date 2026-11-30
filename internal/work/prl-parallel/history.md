@@ -275,3 +275,7 @@ b986cc3371 prl: a join skips only the siblings answered before its call…   (= 
 **"编译成功、exe 生成了"是残留错觉**：$WorkRoot 目录复用不清空 ⇒ prog.cpp 是 12-01 04:54、prog.exe/out/rr 是 **11-30 16:23**。
 **结论**：**该修不该删**——修 runner（补 PATH、detail 补读 stderr、每格带戳目录并清空），在真实目录**重跑**这 6 个程序的 cpp 列与 2/b2/b3/c0 的 vm/jit 列。docs/design/cpp-standalone/README.cn.md:19-21 与 docs/cpp_export_build.md:3-5 明写"桥"是设计内**可测分支**，"cpp 只保证语义不保证可跑"不成立。
 **协调者的错**：把"6 格 refused"直接当"cpp 后端缺陷"报给决策者，**没核产物 mtime**；三查法本就要求这一条。
+
+## 2026-12-01T06:05:00+08:00 两件事：`cpp` 六格重测落页，W1 那页两句作废
+**量具修好并重跑**：`lane/rq1-runner-bridge-path @ 75a5dbfb76`（1 笔、`+43/−8`、只动 `benchmarks/rq1/matrix/run_cell.ps1`）——`$here = $PSScriptRoot`、缺失程序报人话、**带戳目录跑前清空**、桥接格把 `<home>\libs` 前置子进程 `Path`（POSIX `-rpath` 的 Windows 等价物）、`refused` 的 `detail` 补读 `build-N.log` 与退出码；**判据门槛一处未动**。重跑（工作站窗口 05:25:37–05:32:33、mask=CPU 2、HIGH_PRIORITY、队列 0）：**42/42 同输出**，`b1` **129.6 ms**、`c2` **128.4 ms**（与 `expected` 逐字节相同，`exec_ms` 取自 `camel-time exec_ns`），`a2/b2/b3/c0` 的 `cpp` 与 `fvm/jit` 全有数，最大离散 9.2%。
+**页**：`2026-12-01-rq1-cpp-cells-recount.cn.md`（109 行，已落）——上一页两句作废的原因（**产物是 11-30 16:23 残留**；6 格里**只有 `b1`/`c2` 是 cpp 侧问题**，另 4 格是矩阵被复制到 `D:\Temp\w1-matrix`、`fvm/jit` 也各红 12 行）；`2026-12-01-prl-w1-window-readings.cn.md` 页首加更正块、第五节就地补括注，**其余 30 格读数不动**。
