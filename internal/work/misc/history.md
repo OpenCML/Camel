@@ -41,3 +41,17 @@
 
 1. **`npm run fetch-ort` 的 `fetch()` 没有超时/重试**：今天在构建机上挂住 >10 分钟没下来（轮子落在 `/tmp/ort.whl`、SHA 对得上），最后靠另一棵树里那次 fetch 的产物把 `.cache/onnxruntime/1.30.0/linux-x64/` 播好，build 才拿到钉住那份（成员 `sha256 c902c70b…` = 钉子成员）。**属工具面**，已报决策者。
 2. **`benchmarks/tools/probe_ort_capabilities.py` 在 `test/plan-selection.json` 里没有规则**：这次因为别的文件同批才被选中 11 个 plan。记一行卡片，等有空车道补一条选型规则（`plan-selection.json` 属测试计划选型，归决策者那边定规则；车道只报现象）。
+
+## 2026-11-30T16:43+08:00 三平台 `frontend.ast_record_changed` 新红查因（`lane-block-hash` 交回，我摘要）
+
+**结论**：不是记录不一致，也不是 `missing`/`mismatch`/`gone` —— 是**CI 的检出里没有基**（无 `origin/develop`、无 `develop`、浅克隆无 `HEAD~1`），`scripts/check-ast-hashes.mjs --changed` 按纪律**拒绝跑**（exit 2，"a run that did not read the tree has no stale count to report"），计划期望 `exit 0` + 一句 `0 stale` ⇒ 三平台同形红。
+
+**证据**：run `46377849828`（workflow `CI`、`release/0.2.49`、push、failure、10m32s、`2026-11-30T07:58:39Z`、sha `9ea375b2bc`）；三平台 `[FAIL] frontend.ast_record_changed` —— linux job `141709534245` @ `08:02:32Z`（161.93 ms）、win `141709534236` @ `08:06:11Z`（1.17 s）、macos `141709534280` @ `08:06:40Z`（269.60 ms），四行 stdout 三平台逐字相同（`no ref origin/develop` → `what this checkout can resolve: FETCH_HEAD 9ea375b2b` → `name the commit your branch was cut from` → `refusing: …`）。
+
+**记录内容一致的对照**：`origin/integration` 语料内 `.cml` 4457 / 记录行 4927 / **缺行 0**；`origin/main` 与 `origin/develop` 4454 / 4924 / **0**（记录行 = 语料 `.cml` + 227 条 probe 行；`internal/` 下 168 个 draft 不在语料）。旁证：构建机宽跑 `-Check ast-hashes` = `ast hashes: 4926 file(s) checked, 0 stale`（尖 `21eb0fb424`）。
+
+**为什么构建机晋级 98 没红**：晋级 97 记录 `tier: fast`、`scope: test/plans（整棵计划树）` ⇒ 这条**在**晋级面上；差别在**检出**——构建机是完整仓库，`resolveBase` 的回落（`develop` 或 `HEAD~1`）能解析、读 0 个 changed 就 exit 0。
+
+**修法（决策者 `D-1130-272` 定为 (甲)，元层归他）**：`--changed` 的基改用 `scripts/lib/changed-base.mjs`（`CAMEL_TEST_BASE` → 与 `origin/integration` 的合并基 → `origin/develop`），三者都解析不了时**退回整份读取并在 stdout 明说**；那条明说的行命中现有 `expect_stdout_matches`，计划期望不必改（最多补 `desc` 一句）。具体三处：`check-ast-hashes.mjs` 的 `resolveBase()`（`:375-421`）末尾 `refuse` → 三行打印 + 整份哨兵；`:442` 让哨兵落成 `null`；`:361-374` 补回落语义注释。代价：无基的机器上从"读 diff"变"读整份"（闸主机实测 1.09 s、load 32；`timeout_ms=30000` 够）。
+
+**教训**：`--changed` 写死默认基 `origin/develop` 这件事，本身就是"改动基"的**第二份定义** —— 与 `dm/promote-absent` 带来的 `changed-base.mjs` 重复，两处定义必然漂移。

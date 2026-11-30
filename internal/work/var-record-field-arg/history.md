@@ -1,0 +1,18 @@
+# var-record-field-arg
+
+## 2026-11-30T16:37+08:00 立项（`lane-stdlib-reds` 实测撞出来的）
+
+`lane-stdlib-reds` 按 `D-1130-266` 去实测字段路径 `f(p.a, p.b)`（`var p = { a: 1, b: 2 }`），两种形状都在**更早**的检查上被拦：
+
+```
+=== fieldref: var p = { a: 1, b: 2 }; combine(p.a, p.b) ===
+error[SemanticDiag::ImmutablePassedToVarParam]: 'p' is immutable and cannot be passed to a var parameter of 'combine'.
+=== fieldok: var p = { a: 1 }; var q = { a: 2 }; combine(p.a, q.a) ===
+error[SemanticDiag::ImmutablePassedToVarParam]: 'p' is immutable and cannot be passed to a var parameter of 'combine'.
+```
+
+**这是缺陷，不是"不可达"**：`docs/design-principles.cn.md:198` 明写"实参必须是 `var` 名字，**或以它开头的路径**（`f(a[i])` 写回 `a[i]`）"——`p.a` 以 `var p` 开头，本来就是合法可写实参。而同一个 `p` 的 `p.x = 9` 赋值**能过**（`test/cases/linear/byref/field_assigned.cml` 就是这条），⇒ 赋值侧的"根是否可变"判定与实参侧的判定**不一致**（第二份真相）。
+
+**现状**：`VarArgumentSameRoot` 的字段路径实测**挂起**，等本项修好后由 `var-arg-same-root` 接着做；本项先只读定位（谁判 immutable、为什么不看路径根），不给改法也不动别的枝。
+
+**口径**：与原则冲突以原则为准（`AGENTS.md`）；不为了让用例变绿改语义。
