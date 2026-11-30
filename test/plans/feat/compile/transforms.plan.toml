@@ -3742,3 +3742,31 @@ expect_stdout_contains = ["[0.25, -0.25]"]
 expect_output_not_contains = ["split does not build this function", "a node whose input was not copied"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
+
+[[tests]]
+name = "transpose_element_read_unstated"
+desc = "The transpose of `xs[1]` for `xs: float[]`, whose type states no length: the law of the read takes the extents the type states as its last port and there is none to hand it, so the refusal names the declaration (`parameter-shape`: the parameter `xs` and its type `float[]`) and not the law's type parameters. `float[3]` states the extents and answers `[0.0, 1.0, 0.0]` (pinned by `transpose_array_product` and its neighbours)."
+kind = "negative"
+case = "../../../cases/compile/transforms/transpose_element_read_unstated.cml"
+args = ["--trace", "transforms", "${case}", "${backend}"]
+backends = ["nvm"]
+backends_agree = ["exit_code", "diagnostics"]
+expect_exit = 1
+expect_output_contains = ["skip=parameter-shape uri=:op/idx_arr", "needs the shape of the parameter 'xs'"]
+expect_output_not_contains = ["rule-ranks", "type parameter(s)"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "transpose_loop_element_read_unstated"
+desc = "A loop whose body reads `xs[k]` of an array whose type states no length: the body's own walk stops at the read and says why, and the loop's refusal is that reason (`parameter-shape` for the parameter `xs`), not the loop's state. The reading line `why=the-body-of-the-loop-stopped` says the reason came from inside the body."
+kind = "negative"
+case = "../../../cases/compile/transforms/transpose_loop_element_read_unstated.cml"
+args = ["--trace", "transforms", "${case}", "${backend}"]
+backends = ["nvm"]
+backends_agree = ["exit_code", "diagnostics"]
+expect_exit = 1
+expect_output_contains = ["skip=parameter-shape uri=:op/idx_arr", "why=the-body-of-the-loop-stopped", "needs the shape of the parameter 'xs'"]
+expect_output_not_contains = ["skip=state", "carries its state out of itself", "rule-ranks"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000

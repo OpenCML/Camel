@@ -1,0 +1,14 @@
+// A loop whose body reads an element of an array whose type states no length. The body's own walk
+// stops at that read and says why -- the length is the declaration's to state -- and the loop's
+// refusal is that reason (`parameter-shape`, the parameter and its type). A loop that is refused
+// is not the problem here, and the refusal does not call it one.
+import rulesets.transpose
+import { transpose } from transforms
+
+func walk(xs: float[]) => float {
+    return loop acc = 0.0 for k in [0, 1, 2] do acc + xs[k]
+}
+
+func main() sync {
+    println(transpose(walk)(1.0))
+}

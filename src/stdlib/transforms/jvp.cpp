@@ -730,7 +730,9 @@ bool liftGraph(
     // the body's result alike: `pairOf` is the one question, asked per state, and a state it does
     // not answer for is carried by the loop the way it always was.
     const auto liftedLoopValueType =
-        [&pairOf](Type *valueType, size_t collectionCount, size_t stateCount) -> Type * {
+        [&pairOf](
+            Type *valueType, size_t collectionCount, size_t stateCount,
+            bool liftCollections = false) -> Type * {
         if (valueType == nullptr || stateCount == 0) {
             return nullptr;
         }
@@ -755,6 +757,18 @@ bool liftGraph(
         }
         for (size_t c = stateCount; c < parts; ++c) {
             lifted.push_back(tuple->typeAt(c));
+        }
+        // A collection slot whose values move collects their tangents beside them, in slots of its
+        // own after the values': the loop then hands its reader the array of values and the array
+        // of their tangents, and a read of one member reads the same place of each.
+        if (liftCollections) {
+            for (size_t c = stateCount; c < parts; ++c) {
+                TupleType *collected = pairOf(tuple->typeAt(c));
+                if (collected == nullptr) {
+                    return nullptr;
+                }
+                lifted.push_back(collected->typeAt(1));
+            }
         }
         return TupleType::create(std::move(lifted));
     };
@@ -813,6 +827,30 @@ bool liftGraph(
             return ports > 0 && iterable ? ports - 1 : ports;
         }
         return 0;
+    };
+    // Whether a loop's collection slots carry their tangents: the loop collects, every value it
+    // collects has a pair, and the loop's value is the tuple of its states and its collections.
+    // Asked where the loop is copied and where its body's result is written, so the two agree.
+    const auto loopLiftsCollections = [&function, &pairOf](
+                                          gc_node_ref_t loopRef,
+                                          const rt::GCLoopBody &body,
+                                          size_t stateCount) -> bool {
+        const rt::GCNode *loopNode = nodeOf(function, loopRef);
+        if (loopNode == nullptr || body.collectionCount == 0 || stateCount == 0 ||
+            loopNode->dataType() == nullptr ||
+            loopNode->dataType()->code() != camel::core::type::TypeCode::Tuple) {
+            return false;
+        }
+        const auto *whole = static_cast<const TupleType *>(loopNode->dataType());
+        if (whole->size() != stateCount + body.collectionCount) {
+            return false;
+        }
+        for (size_t c = stateCount; c < whole->size(); ++c) {
+            if (pairOf(const_cast<Type *>(whole->typeAt(c))) == nullptr) {
+                return false;
+            }
+        }
+        return true;
     };
     size_t copiedKinds = 0;
     size_t seenKinds   = 0;
@@ -1447,7 +1485,8 @@ bool liftGraph(
                                            &tangentOf](
                                               gc_node_ref_t exit,
                                               size_t collectionCount,
-                                              size_t stateCount) -> gc_node_ref_t {
+                                              size_t stateCount,
+                                              bool liftCollections) -> gc_node_ref_t {
             Type *exitType = valueTypeOf(exit);
             if (exitType == nullptr) {
                 const rt::GCNode *exitFace = nodeOf(function, exit);
@@ -1488,7 +1527,8 @@ bool liftGraph(
                     copyHasPairs = held == statePair || statePair->equals(const_cast<Type *>(held));
                 }
             }
-            Type *liftedType = liftedLoopValueType(exitType, collectionCount, stateCount);
+            Type *liftedType =
+                liftedLoopValueType(exitType, collectionCount, stateCount, liftCollections);
             if (liftedType == nullptr || liftedType->code() != camel::core::type::TypeCode::Tuple) {
                 return rt::kInvalidNodeRef;
             }
@@ -1537,13 +1577,58 @@ bool liftGraph(
                 draft.setNormInputs(halfTangent, std::span<const gc_node_ref_t>(&exitTangent, 1));
                 members.push_back(liftedPair(tuple->typeAt(j), half, halfTangent));
             }
+            std::vector<gc_node_ref_t> collectedTangents;
             for (size_t c = 0; c < collectionCount; ++c) {
                 const size_t index = stateCount + c;
+                if (liftCollections) {
+                    // The member the body collects and its tangent: the halves of the pair the
+                    // fill was written with, or the same place of the value tuple and of the
+                    // tangent tuple.
+                    TupleType *memberPair = pairOf(tuple->typeAt(index));
+                    gc_node_ref_t value   = rt::kInvalidNodeRef;
+                    gc_node_ref_t tangent = rt::kInvalidNodeRef;
+                    const auto filled     = membersOfFill.find(exitCopy);
+                    // The member the fill was written with is the pair only when it was lifted as
+                    // one; a plain member is read from the value tuple and the tangent tuple.
+                    const bool filledPair =
+                        memberPair != nullptr && filled != membersOfFill.end() &&
+                        index < filled->second.size() &&
+                        filled->second[index] != rt::kInvalidNodeRef &&
+                        draft.header(filled->second[index]) != nullptr &&
+                        draft.header(filled->second[index])->dataType != nullptr &&
+                        (draft.header(filled->second[index])->dataType == memberPair ||
+                         memberPair->equals(
+                             const_cast<Type *>(draft.header(filled->second[index])->dataType)));
+                    if (filledPair) {
+                        value = draft.addAccsNode(memberPair->typeAt(0), 0);
+                        draft.setNormInputs(
+                            value,
+                            std::span<const gc_node_ref_t>(&filled->second[index], 1));
+                        tangent = draft.addAccsNode(memberPair->typeAt(1), 1);
+                        draft.setNormInputs(
+                            tangent,
+                            std::span<const gc_node_ref_t>(&filled->second[index], 1));
+                    } else if (memberPair != nullptr && exitTangent != rt::kInvalidNodeRef) {
+                        value = draft.addAccsNode(tuple->typeAt(index), static_cast<uint32_t>(index));
+                        draft.setNormInputs(value, std::span<const gc_node_ref_t>(&exitCopy, 1));
+                        tangent = draft.addAccsNode(
+                            memberPair->typeAt(1),
+                            static_cast<uint32_t>(index));
+                        draft.setNormInputs(tangent, std::span<const gc_node_ref_t>(&exitTangent, 1));
+                    }
+                    if (value == rt::kInvalidNodeRef || tangent == rt::kInvalidNodeRef) {
+                        return rt::kInvalidNodeRef;
+                    }
+                    members.push_back(value);
+                    collectedTangents.push_back(tangent);
+                    continue;
+                }
                 const gc_node_ref_t kept =
                     draft.addAccsNode(tuple->typeAt(index), static_cast<uint32_t>(index));
                 draft.setNormInputs(kept, std::span<const gc_node_ref_t>(&exitCopy, 1));
                 members.push_back(kept);
             }
+            members.insert(members.end(), collectedTangents.begin(), collectedTangents.end());
             return fillTupleOf(liftedType, members);
         };
         // A branch is a property of the *graph*, not of a node: its arms are regions, the value
@@ -3528,8 +3613,18 @@ bool liftGraph(
                 }
                 rt::GCLoopBody liftedBody = body;
                 const size_t stateCount   = loopStateCountOf(ref, body);
-                Type *liftedValueType =
-                    liftedLoopValueType(node->dataType(), body.collectionCount, stateCount);
+                // A loop that collects values whose tangents exist collects the tangents too, in
+                // slots of their own: the lifted loop has twice the collection slots.
+                const bool liftCollections = loopLiftsCollections(ref, body, stateCount);
+                if (liftCollections) {
+                    liftedBody.collectionCount = static_cast<decltype(liftedBody.collectionCount)>(
+                        body.collectionCount * 2);
+                }
+                Type *liftedValueType = liftedLoopValueType(
+                    node->dataType(),
+                    body.collectionCount,
+                    stateCount,
+                    liftCollections);
 
                 if (liftedValueType == nullptr) {
                     // A loop whose state this transform cannot pair: the copy would have the old
@@ -3551,8 +3646,9 @@ bool liftGraph(
                 // tuple and the tangent tuple, filled from the components' halves. A loop that
                 // keeps collection slots is left alone: its value carries the tapes, and no reader
                 // wants half of a recording.
-                if (body.collectionCount == 0 && pairOf(node->dataType()) != nullptr) {
-                    if (stateCount == 1) {
+                if ((body.collectionCount == 0 || liftCollections) &&
+                    pairOf(node->dataType()) != nullptr) {
+                    if (stateCount == 1 && body.collectionCount == 0) {
                         const gc_node_ref_t loopPair = copyOf[ref];
                         const gc_node_ref_t half     = draft.addAccsNode(node->dataType(), 0);
                         draft.setNormInputs(half, std::span<const gc_node_ref_t>(&loopPair, 1));
@@ -3565,7 +3661,9 @@ bool liftGraph(
                         pairIsTheCopy.insert(ref);
                     } else if (liftedValueType->code() == camel::core::type::TypeCode::Tuple) {
                         const auto *valueTuple = static_cast<TupleType *>(liftedValueType);
-                        const size_t count     = valueTuple->size();
+                        // The components the program wrote: the states, then what the loop
+                        // collects. A lifted collection's tangents stand after all of them.
+                        const size_t count = stateCount + body.collectionCount;
                         std::vector<gc_node_ref_t> values;
                         std::vector<gc_node_ref_t> tangents;
                         std::vector<size_t> slots(count);
@@ -3579,6 +3677,19 @@ bool liftGraph(
                             draft.setNormInputs(
                                 component,
                                 std::span<const gc_node_ref_t>(&loopValue, 1));
+                            if (j >= stateCount) {
+                                // A collected array and the array of its tangents.
+                                const size_t at = count + (j - stateCount);
+                                const gc_node_ref_t collectedTangent = draft.addAccsNode(
+                                    valueTuple->typeAt(at),
+                                    static_cast<uint32_t>(at));
+                                draft.setNormInputs(
+                                    collectedTangent,
+                                    std::span<const gc_node_ref_t>(&loopValue, 1));
+                                values.push_back(component);
+                                tangents.push_back(collectedTangent);
+                                continue;
+                            }
                             const auto *pairType =
                                 static_cast<const TupleType *>(valueTuple->typeAt(j));
                             const gc_node_ref_t half = draft.addAccsNode(pairType->typeAt(0), 0);
@@ -4060,7 +4171,8 @@ bool liftGraph(
             if (read != nullptr) {
                 body = *read;
             }
-            const size_t stateCount = loopStateCountOf(ref, body);
+            const size_t stateCount    = loopStateCountOf(ref, body);
+            const bool liftCollections = loopLiftsCollections(ref, body, stateCount);
             // The body region comes first: its result is the pair the state becomes, and the loop
             // node's *first with-input* is that same result (LoopView::bodyResult reads it there),
             // so it has to be the pair and not the copy of the old exit.
@@ -4123,7 +4235,11 @@ bool liftGraph(
                     // own value type went through (`liftedLoopValueType`). Both halves are written,
                     // or neither is: a body yielding the pairs while the node's type still says
                     // `Tuple(state, array)` is a graph that builds and fails only at run time.
-                    newState = liftedLoopBodyResult(exit, body.collectionCount, stateCount);
+                    newState = liftedLoopBodyResult(
+                        exit,
+                        body.collectionCount,
+                        stateCount,
+                        liftCollections);
                 }
 
                 if (newState == rt::kInvalidNodeRef) {

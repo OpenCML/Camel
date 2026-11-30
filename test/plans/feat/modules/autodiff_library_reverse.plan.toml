@@ -482,3 +482,16 @@ expect_exit = 0
 expect_stdout_contains = ["record_array read_both engine=[{ x: 0.0, y: 0.0 }, { x: 1.0, y: 2.0 }] library=[{ x: 0.0, y: 0.0 }, { x: 1.0, y: 2.0 }]", "record_array read_whole engine=[{ x: 0.0, y: 0.0 }, { x: 20.0, y: 2.0 }] library=[{ x: 0.0, y: 0.0 }, { x: 20.0, y: 2.0 }]", "record_array walk engine=7.0 library=7.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.loop_collect_tangent"
+desc = "A loop that collects a value each round, read afterwards by index, under forward mode: the loop collects the tangents beside the values in a slot of its own, and a read of the collected array reads the same place of the tangent array. `jvp(collect)(2.0, 1.0)` of `l0 + 2*l1 + l2*l2` over the collected [x*w] for x = [1, 2, 3] answers value 46.0 (2 + 8 + 36) and tangent 41.0 (1 + 4 + 36). Value 95.0."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_loop_collect_tangent.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["collect value=46.0 tangent=41.0"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000

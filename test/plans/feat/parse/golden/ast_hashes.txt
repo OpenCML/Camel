@@ -2162,11 +2162,13 @@ dbcd5932f894a22e ok test/cases/compile/transforms/transpose_call_first_argument_
 53aedc57d67c4ea0 ok test/cases/compile/transforms/transpose_call_of_a_body_closure_with_a_bare_name.cml
 a6354634a828da3c ok test/cases/compile/transforms/transpose_call_of_a_zero_argument_closure_refuses_the_kind.cml
 f9d2bbd9ad70de7e ok test/cases/compile/transforms/transpose_callee_is_a_returned_function.cml
+e515a319b5a5d873 ok test/cases/compile/transforms/transpose_element_read_unstated.cml
 446275ae7929637e ok test/cases/compile/transforms/transpose_function_value_no_capture.cml
 9fd5ae548c224dec ok test/cases/compile/transforms/transpose_gradient_both_legs.cml
 e9ccde7be6ab5e1a ok test/cases/compile/transforms/transpose_hand_closed_lambda.cml
 77c582c9858ce465 ok test/cases/compile/transforms/transpose_loop.cml
 db03c2d88326935f ok test/cases/compile/transforms/transpose_loop_condition_reads_state.cml
+cc3628ae59010790 ok test/cases/compile/transforms/transpose_loop_element_read_unstated.cml
 42684042dbc2cb42 ok test/cases/compile/transforms/transpose_loop_escape_int.cml
 05fa32cd5fd2e679 ok test/cases/compile/transforms/transpose_loop_escape_reads_one.cml
 81db73311cf773e0 ok test/cases/compile/transforms/transpose_loop_escape_reads_outer.cml
@@ -3196,6 +3198,7 @@ a74f11b3f57ab518 ok test/cases/modules/autodiff/library_effect_runs_once.cml
 c671c6c19db095fe ok test/cases/modules/autodiff/library_function_value_recursion.cml
 7afe45850e519319 ok test/cases/modules/autodiff/library_grad_after_inline.cml
 6e0b73912752ed4b ok test/cases/modules/autodiff/library_grad_after_inline_bytecode.cml
+ad235c0eacb58ad8 ok test/cases/modules/autodiff/library_loop_collect_tangent.cml
 8b926909dd61f3e4 ok test/cases/modules/autodiff/library_loop_element_tangent.cml
 56364bf3de736867 ok test/cases/modules/autodiff/library_loop_in_place.cml
 96c5ef0202235911 ok test/cases/modules/autodiff/library_member_read_under_macro.cml

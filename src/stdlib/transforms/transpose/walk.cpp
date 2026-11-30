@@ -2125,6 +2125,26 @@ bool buildTransposeMember(
                                 paramCount,
                                 nodeCount);
                         }
+                        // The read of one element, `xs[i]`, has a law that takes the extents the
+                        // **type** of `xs` states as its last port; an array whose type states none
+                        // has no instance of it, and the declaration is the repair, not the law.
+                        if (!unstated.has_value() && noInstance && body->uri() == ":op/idx_arr" &&
+                            inputs.size() == 2) {
+                            const camel::runtime::GCNode *const readNode = function->node(inputs[0]);
+                            const Type *const readType =
+                                readNode != nullptr ? readNode->dataType() : nullptr;
+                            if (readType != nullptr &&
+                                readType->code() == camel::core::type::TypeCode::Array &&
+                                !camel::core::type::statedExtentsOf(readType).has_value()) {
+                                const camel::graph::FrozenGraphAdapter face(*function);
+                                unstated = unstatedParameterBehind(
+                                    &face,
+                                    inputs[0],
+                                    portParameter,
+                                    paramCount,
+                                    nodeCount);
+                            }
+                        }
                         if (unstated.has_value()) {
                             refuse(TransposeRefusalCause::ParameterShape, *unstated);
                             noteUnstatedParameter(*unstated);
