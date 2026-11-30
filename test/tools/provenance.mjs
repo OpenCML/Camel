@@ -45,7 +45,53 @@ export function formatIsoTime(date) {
  * characters), or null when there is no repository or no commit; `dirty` counts the files
  * `git status --porcelain` lists. A dirty tree prints no sha at all -- see above.
  */
-export function provenanceLine({ sha, dirty, binaryBuilt, binaryArtefact, tree, tier, jobs }) {
+/**
+ * The lease the tree's slot is held under, if the pool recorded one.
+ *
+ * A slot is a lease (internal/tools/new-worktree.ps1): the holder, when it was taken and the commit
+ * the tree was left at. A reading taken on a tree that was taken from under the run is void, and
+ * without these fields it reads exactly like a reading of this tree -- which is how two lanes came
+ * to believe they had measured the same checkout. The file is the one `new-worktree.ps1` writes in
+ * the git common directory, so every worktree of the repository sees the same leases.
+ *
+ * Returns `null` when the tree is not a pool slot, has no lease, or the store cannot be read: a tree
+ * outside the pool is not an error, it simply has no slot.
+ */
+export function slotLeaseOf(tree) {
+    try {
+        if (!tree) return null
+        const { execFileSync } = require('node:child_process')
+        const { readFileSync } = require('node:fs')
+        const { basename, isAbsolute, join } = require('node:path')
+        const common = execFileSync('git', ['-C', tree, 'rev-parse', '--git-common-dir'], {
+            encoding: 'utf8',
+            stdio: ['ignore', 'pipe', 'ignore'],
+        }).trim()
+        if (!common) return null
+        const dir = isAbsolute(common) ? common : join(tree, common)
+        const store = join(dir, 'camel-slot-leases.json')
+        const doc = JSON.parse(readFileSync(store, 'utf8'))
+        const name = basename(tree.replace(/[\\/]+$/, ''))
+        const lease = doc && doc[name]
+        if (!lease || !lease.holder) return null
+        return { slot: name, lease: lease.claimedAt || 'unknown', slotSha: lease.sha || 'unknown' }
+    } catch {
+        return null
+    }
+}
+
+export function provenanceLine({
+    sha,
+    dirty,
+    binaryBuilt,
+    binaryArtefact,
+    tree,
+    tier,
+    jobs,
+    slot,
+    lease,
+    slotSha,
+}) {
     const count = Number.isFinite(dirty) && dirty > 0 ? dirty : 0
     const tip = count > 0 ? `(dirty: ${count} files)` : sha || 'unknown'
     const built = binaryBuilt || 'unknown'
@@ -58,7 +104,14 @@ export function provenanceLine({ sha, dirty, binaryBuilt, binaryArtefact, tree, 
     const artefact = binaryArtefact
         ? ` | artefact ${binaryArtefact.name} mtime ${binaryArtefact.mtime || 'unknown'} sha256 ${binaryArtefact.hash || 'unknown'}`
         : ''
-    return `tip ${tip} | binary built ${built}${artefact} | tree ${place} | tier ${layer} | jobs ${width}`
+    // The slot the tree belongs to, when it is a pool slot with a lease: a reader can then tell a
+    // reading of this lease from one taken after the tree was taken over. Both fields or neither --
+    // a line with only one of them is treated as having no slot information at all.
+    const leaseOf = slot && lease && slotSha ? { slot, lease, slotSha } : slotLeaseOf(place)
+    const slotField = leaseOf
+        ? ` | slot ${leaseOf.slot} lease ${leaseOf.lease} slot_sha ${leaseOf.slotSha}`
+        : ''
+    return `tip ${tip} | binary built ${built}${artefact} | tree ${place} | tier ${layer} | jobs ${width}${slotField}`
 }
 
 /**
