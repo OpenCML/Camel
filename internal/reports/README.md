@@ -5,7 +5,7 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：390 页（`<日期>-<主题>.cn.md`）
+## 索引：392 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
@@ -30,6 +30,7 @@
 | 2026-11-30 | [`2026-11-30-editview-sec2-log-is-an-unimplemented-capability.cn`](2026-11-30-editview-sec2-log-is-an-unimplemented-capability.cn.md) — `probe.editview/editview.sec2_log` 是一条"页先写了、代码还没做"的红 |
 | 2026-11-30 | [`2026-11-30-exit-a-graph-that-yields-nothing.cn`](2026-11-30-exit-a-graph-that-yields-nothing.cn.md) — `exit` 收成 `Node`：void 图是有出口节点的，要按声明判 |
 | 2026-11-30 | [`2026-11-30-export-exit-code.cn`](2026-11-30-export-exit-code.cn.md) — 导出的退出码与产物：三类读数的分界 |
+| 2026-11-30 | [`2026-11-30-export-model-one-road-name-surface.cn`](2026-11-30-export-model-one-road-name-surface.cn.md) — `export_model` 的删除面：四类清点与逐类可行性 |
 | 2026-11-30 | [`2026-11-30-fannkuch-does-not-finish.cn`](2026-11-30-fannkuch-does-not-finish.cn.md) — fannkuch 不结束：默认路径给错行为（现象与机制名） |
 | 2026-11-30 | [`2026-11-30-feat-blind-spots-first-reading.cn`](2026-11-30-feat-blind-spots-first-reading.cn.md) — feat/ 的两个最大盲区：第一次读数 |
 | 2026-11-30 | [`2026-11-30-four-behaviour-reds-at-887ea7f867.cn`](2026-11-30-four-behaviour-reds-at-887ea7f867.cn.md) — 2026-11-30 四条行为红在 `887ea7f867` 上的重测：三条还在、一条已随 a7 消失 |
@@ -53,6 +54,7 @@
 | 2026-11-30 | [`2026-11-30-std-run-in-the-paper.cn`](2026-11-30-std-run-in-the-paper.cn.md) — CC 稿这一格：`std::run` |
 | 2026-11-30 | [`2026-11-30-test-audit.cn`](2026-11-30-test-audit.cn.md) — 测试审计：快层 9,920 条怎么瘦 |
 | 2026-11-30 | [`2026-11-30-test-load.cn`](2026-11-30-test-load.cn.md) — 合并读数减负：慢例清单与合并批前后对比 |
+| 2026-11-30 | [`2026-11-30-two-chains-behind-pass-export-equals-export-model.cn`](2026-11-30-two-chains-behind-pass-export-equals-export-model.cn.md) — 两条链：`pass_export_equals_export_model` 的 known_fail 为何"变心" |
 | 2026-11-29 | [`2026-11-29-a-finished-work-overtaken-by-a-ruling.cn`](2026-11-29-a-finished-work-overtaken-by-a-ruling.cn.md) — 一件做完了却没交回的活：在落后 149 笔之后，它的前提被尖端的一条书面判词推翻了 |
 | 2026-11-29 | [`2026-11-29-a-number-where-the-content-is.cn`](2026-11-29-a-number-where-the-content-is.cn.md) — 一个数站在内容的位置上：`test/tools/` 下比较类量具的编号键普查 |
 | 2026-11-29 | [`2026-11-29-a-printer-that-wrote-one-word-too-many.cn`](2026-11-29-a-printer-that-wrote-one-word-too-many.cn.md) — 一台多写了一个词的打印机 |
