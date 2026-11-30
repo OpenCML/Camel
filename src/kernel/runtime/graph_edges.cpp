@@ -894,6 +894,29 @@ class EdgeChecker {
             return;
         }
         const auto *body = graph_.nodeBodyAs<GCAccsBody>(ref);
+        // A struct's member is read by its key, and only by its key. The two back ends disagree
+        // about a by-place read of a struct: the node VM reads by whichever kind the node itself
+        // names (`runAccess`, src/stdlib/std/exec/shaped_operators.cpp) and answers with the wrong
+        // value, while the bytecode compiler stops on the invariant that a struct read is keyed
+        // (src/stdlib/std/fvm/compile.cpp). A graph that holds one is refused here instead, before
+        // either of them sees it, and the message names the member the place would have meant.
+        if (source->code() == TypeCode::Struct && body->accsKind != GCAccsKind::StructKey) {
+            const auto *declared = static_cast<const StructType *>(source);
+            if (body->accsKind == GCAccsKind::TupleIndex && body->value < declared->size()) {
+                report(
+                    ref,
+                    std::format(
+                        "reads member '{}' of a {} by place, and a struct's member is read by key",
+                        declared->fieldName(body->value),
+                        show(source)));
+            } else {
+                report(
+                    ref,
+                    std::format(
+                        "reads a {} by place, and a struct's member is read by key", show(source)));
+            }
+            return;
+        }
         if (body->accsKind == GCAccsKind::TupleIndex && source->code() == TypeCode::Tuple) {
             const auto *tuple = static_cast<const TupleType *>(source);
             if (body->value >= tuple->size()) {
