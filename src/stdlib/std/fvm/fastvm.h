@@ -354,6 +354,19 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     camel::execute::RunPrograms programs_;
     std::vector<slot_t> tailArgValuesScratch_;
 
+    /// What a graph version's JIT compilation refused it for: the function the graph is, the
+    /// operator the back end would not compile, the sentence and the pc.
+    ///
+    /// Declared in both configurations. The interface further down names it in a build without the
+    /// JIT as well (the stub that answers "no version has machine code" takes one and ignores it),
+    /// and a type that exists only where a back end exists cannot be named there.
+    struct JitRefusal {
+        std::string function;
+        std::string rejectedOperator;
+        std::string reason;
+        size_t pc = 0;
+    };
+
 #if ENABLE_FASTVM_JIT
     std::unique_ptr<jit::IJitBackend> jitBackend_;
     /// The graph version each JIT entry was compiled for, by entry. The pass makes it, the leases
@@ -370,20 +383,13 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     };
     std::shared_ptr<JitGraphCache> jitCache_ = std::make_shared<JitGraphCache>();
     mutable std::mutex jitCacheMutex_;
-    /// What a graph version's JIT compilation refused it for, keyed by the version -- the function
-    /// the graph is, the operator the back end would not compile, the sentence and the pc. The
+    /// What a graph version's JIT compilation refused it for, keyed by the version. The
     /// version's own state carries one flag (`jitCompileFailedOf`); this is what a report names,
     /// and it is erased with the version's code (the same place the version's failure flag is
     /// reset). The operator is empty when the blocker is not an operator bytecode (a call that
     /// writes captured variables, a branch table the lowering cannot read) and when the compiler
     /// failed after the blocker scan (register allocation): the back end names no operator then,
     /// and the reading says so rather than guessing one.
-    struct JitRefusal {
-        std::string function;
-        std::string rejectedOperator;
-        std::string reason;
-        size_t pc = 0;
-    };
     std::unordered_map<camel::runtime::GCGraph *, JitRefusal> jitRefusals_;
     jit::JitConfig jitConfig_{};
     jit::TierPolicy tierPolicy_{jitConfig_};
