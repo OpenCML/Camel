@@ -64,3 +64,7 @@ ssa-default-path     2451/2448/3          ← pg96 两条 + ast_record_changed
 **② `lane/each-family` 等 `lane/find-race-lowering-1` 落尖再建**：11 笔里 4 笔与该枝 patch-id 相同（`c31704d451`≡`cae47bbf3a`、`f0cf32e4ae`≡`2caee6d365`、`48d5f0bb7a`≡`44c0cff935`、`92dc36c798`≡`22cf01c933`），且 `3215397e62` 的父上下文带着它们引入的 `const runtime::EachJoin join = gct->eachKeeps() ? …`；实测 pick 到 `06efcd24d7` 在 `builder_control.cpp` **1 处冲突**就是那行。**没有编中间代码绕过**。⇒ `find-race-lowering-1` 提为进车候选；落尖后建 `lane/each-family`，6 笔压 2 笔（解析+语义 `3215397e62`+`f4e83b8bcd`；用例与 goldens `d82591e9e7`+`3f612201fc`+`7e1be65372`+`448b24bc98`），docs 那笔归文档批，生成物合并时重生成。
 
 **③ 结论**：这条枝本身不再落地；真正还欠的只有 each-family 6 笔。
+
+## 2026-11-30T18:13+08:00 决策者：阶段
+
+dm/fannkuch-stale（keepCell 只标路径起点变量）已合入 integration 06b816a026。
