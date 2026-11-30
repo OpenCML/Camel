@@ -7,6 +7,7 @@ import os from 'os'
 import { spawnSync } from 'child_process'
 import { fileURLToPath } from 'url'
 import { MIRRORED_KINDS } from './tools/plan-kinds.mjs'
+import { describeChangedBase, resolveChangedBase } from '../scripts/lib/changed-base.mjs'
 
 const __filename = fileURLToPath(import.meta.url)
 const TEST_ROOT = path.dirname(__filename)
@@ -23,12 +24,16 @@ const TIER_REPORT = path.join(REPO_ROOT, 'scripts', 'tier-report.mjs')
 // implementation of "which cases are in this selection" is the shape this step removes.
 const SELECTION_ENGINE = path.join(REPO_ROOT, 'scripts', 'selection-cases.mjs')
 const SELECTION_PATH = path.join(TEST_ROOT, 'plan-selection.json')
-// `--changed` answers what this checkout changed relative to the base branch. `origin/develop`
-// is the branch work lands on; CAMEL_TEST_BASE overrides it (a release branch, a fork's base).
-const DEFAULT_CHANGED_BASE = 'origin/develop'
+// `--changed` answers what this checkout changed relative to its base: the merge base of HEAD and
+// `origin/integration` (work branches start there), `origin/develop` when that cannot be read, and
+// CAMEL_TEST_BASE when it is set (a release branch, a fork's base). The choice is
+// scripts/lib/changed-base.mjs, shared with the case engine.
+export function changedBaseInfo() {
+    return resolveChangedBase({ cwd: REPO_ROOT })
+}
 
 export function changedBase() {
-    return process.env.CAMEL_TEST_BASE || DEFAULT_CHANGED_BASE
+    return changedBaseInfo().ref
 }
 
 const TARGETS = {
@@ -792,6 +797,7 @@ function loadRulesForSelection() {
 
 function selectChangedTargets(options = {}) {
     const base = changedBase()
+    console.log(`[INFO] ${describeChangedBase(changedBaseInfo())}`)
     const listPath = options.changedFilesList || null
     const against = listPath ? `the list ${listPath} (against ${base})` : base
     const files = changedFiles(listPath)

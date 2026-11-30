@@ -51,6 +51,7 @@ import path from 'path'
 import { execFileSync, spawnSync } from 'child_process'
 import { fileURLToPath } from 'url'
 import { changedBase, plansForChanges, resolvedSelection } from '../../runner.mjs'
+import { describeChangedBase, resolveChangedBase } from '../../../scripts/lib/changed-base.mjs'
 import { measuredInstall, negativeSweepAccounting, negativeSweepLine } from '../run-tests.mjs'
 import { cudaVisibilityAudit } from '../check-cuda-visibility.mjs'
 import { planKindProblems } from '../plan-kinds.mjs'
@@ -1381,18 +1382,41 @@ if (!sentenceOf(barrenList.output)) {
     problems.push(`--list and the run disagree about the same target: ${sentenceOf(barrenList.output)} vs ${sentenceOf(barren.output)}`)
 }
 
-// The base branch: origin/develop by default, overridden by CAMEL_TEST_BASE.
+// The base of --changed: CAMEL_TEST_BASE when set, else the merge base of HEAD and origin/integration,
+// else origin/develop -- read in throwaway repositories, so the answer does not depend on this one.
 const savedBase = process.env.CAMEL_TEST_BASE
 delete process.env.CAMEL_TEST_BASE
-if (changedBase() !== 'origin/develop') {
-    problems.push(`--changed: the default base is ${changedBase()}, expected origin/develop`)
-}
 process.env.CAMEL_TEST_BASE = 'origin/release'
 if (changedBase() !== 'origin/release') {
     problems.push(`--changed: CAMEL_TEST_BASE did not override the base (${changedBase()})`)
 }
 if (savedBase === undefined) delete process.env.CAMEL_TEST_BASE
 else process.env.CAMEL_TEST_BASE = savedBase
+{
+    const sandbox = fs.mkdtempSync(path.join(os.tmpdir(), 'changed-base-'))
+    const git = (...args) => execFileSync('git', ['-C', sandbox, '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim()
+    git('init', '--quiet', '-b', 'main')
+    git('commit', '--quiet', '--allow-empty', '-m', 'shared')
+    const shared = git('rev-parse', 'HEAD')
+    git('update-ref', 'refs/remotes/origin/integration', shared)
+    git('commit', '--quiet', '--allow-empty', '-m', 'develop trails')
+    git('update-ref', 'refs/remotes/origin/develop', 'HEAD')
+    git('commit', '--quiet', '--allow-empty', '-m', 'branch work')
+    const none = {}
+    const fromIntegration = resolveChangedBase({ cwd: sandbox, env: none })
+    if (fromIntegration.ref !== shared || fromIntegration.hash !== shared) {
+        problems.push(`--changed: the default base is ${fromIntegration.ref}, expected the merge base with origin/integration ${shared}`)
+    }
+    if (!describeChangedBase(fromIntegration).includes(shared)) problems.push('--changed: the first line does not name the base commit')
+    const explicit = resolveChangedBase({ cwd: sandbox, env: { CAMEL_TEST_BASE: 'origin/develop' } })
+    if (explicit.ref !== 'origin/develop' || explicit.how !== 'CAMEL_TEST_BASE') {
+        problems.push(`--changed: CAMEL_TEST_BASE did not win over origin/integration (${explicit.ref})`)
+    }
+    git('update-ref', '-d', 'refs/remotes/origin/integration')
+    const fallback = resolveChangedBase({ cwd: sandbox, env: none })
+    if (fallback.ref !== 'origin/develop') problems.push(`--changed: without origin/integration the base is ${fallback.ref}, expected origin/develop`)
+    fs.rmSync(sandbox, { recursive: true, force: true })
+}
 
 //  --- a measured empty selection starts nothing, and says the count --------------------------
 // `--changed` with nothing to narrow by used to hand an empty target list to `run-tests.mjs`, whose
