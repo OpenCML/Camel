@@ -1,0 +1,104 @@
+id = "perf.rq2_c1_jit_invoke"
+order = 940
+tier = "slow"
+tags = ["perf", "slow", "cc", "rq2", "h2", "jit"]
+
+# The H2 row of the RQ2 ablation: the four sections of `four_stage.cml` -- read, scalar features,
+# train, eval -- under the cumulative configurations of design section 6.3:
+#
+#   C0  std::macro std::fvm                            the four-section program as it is
+#   C1  std::macro jit::compile 'std::jit hot_threshold=0'   `#jit` above `section_scalar`
+#   C2  std::macro tiles::compile std::fvm             `#gpu` above `logits`, on the variant
+#                                                      `four_stage_check.py` writes
+#   C3  the eval section exported to ONNX and run by ONNX Runtime
+#
+# One entry, one process, one window.  C0 and C1 alternate inside it (`C0, C1, C0, C1, ...`, four
+# rounds) because the two bars are read against each other and against nothing else: a C0 wall from
+# another window is not comparable with a C1 wall from this one, and a row whose arms were read in
+# different windows is not a row.  The script samples `/proc/loadavg` at the start, before and after
+# every section and at the end, and judges the window by the first and the last sample and by the
+# peak among all of them: a window that moved is `verdict=void` and the script exits non-zero, so the
+# numbers never leave the run wearing a reading's clothes.  C2 and C3 are measured after the rounds in
+# the same window -- their segments belong to the same row and are compared to the same C0 -- and a
+# segment that could not be measured is reported as `status=not_measured` with the reason on stderr
+# and exits non-zero rather than being left out or filled with something else.
+#
+# The two marks are the design's: `#jit` on the scalar feature work (`four_stage.cml#section_scalar`),
+# `#gpu` on the small network (`four_stage.cml#logits` says the C2 variant writes it there and nothing
+# else does).  The tagged section's call is a plain call, which is what `jit::compile` rewrites.
+#
+# A pointed run of a `perf/` plan: `-Plan test/plans/perf/rq2_c1.plan.toml`, not part of any
+# automatic batch.
+
+[[tests]]
+name = "h2.row"
+desc = "The H2 row in one window: four rounds of the C0/C1 pair over the four sections, each round in its own output directory and compared value for value, with the fast VM's own readings that the C1 arm compiled (`jit:exec` in the `std::jgir` dump) and read a prepared version back (`reuse`), then the C2 sections and the C3 export run in the same window. The loadavg samples decide whether the window is a reading at all."
+kind = "behavior"
+parallel = false
+tool = "python"
+case = "../../../benchmarks/rq2/c1_jit_invoke.py"
+args = ["${case}", "--camel", "${camel}", "--out", "${test_tmp}/h2", "--rounds", "4"]
+skip_unless = ["${python}", "-c", "import numpy"]
+expect_exit = 0
+expect_stdout_contains = ["C1_BINDING", "C1_WINDOW", "verdict=ok", "C2_SEGMENTS", "C3_SEGMENTS", "C1_SUMMARY"]
+timeout_ms = 1800000
+verify_script = """
+({ input, assert }) => {
+  const lines = input.normalized.stdout.split(String.fromCharCode(10))
+  const pick = (prefix) => lines.filter((line) => line.startsWith(prefix))
+  const rounds = 4
+  const stages = ['read', 'scalar', 'train', 'eval']
+
+  // The window first: walls from a window that moved are not a reading.
+  const window = pick('C1_WINDOW ')
+  assert(window.length === 1, 'expected one C1_WINDOW line, got ' + window.length)
+  assert(window[0].indexOf('verdict=ok') >= 0, 'the window is not usable: ' + window[0])
+  assert(pick('C1_BINDING ').length === 1, 'expected one C1_BINDING line')
+
+  for (let round = 1; round <= rounds; round++) {
+    for (const arm of ['C0', 'C1']) {
+      for (const stage of stages) {
+        const where = 'round ' + round + ' ' + arm + ' ' + stage
+        const found = pick('C1_ROUND ' + round + ' ' + arm + ' ' + stage + ' ')
+        assert(found.length === 1, where + ': ' + found.length + ' line(s)')
+        const wall = /wall_ms=([0-9.]+)/.exec(found[0])
+        assert(wall !== null && Number(wall[1]) > 0, where + ': no wall in ' + found[0])
+        assert(found[0].indexOf('exit=0') >= 0, where + ': ' + found[0])
+      }
+    }
+    // The two arms agree on the trained parameters and the logits: a C1 bar over different values is
+    // a bar of a different program.
+    const consistent = pick('C1_ROUND ' + round + ' consistent ')
+    assert(consistent.length === 1, 'round ' + round + ': ' + consistent.length + ' consistency line(s)')
+    assert(consistent[0].indexOf('params_vs_C0=same') >= 0, 'round ' + round + ': ' + consistent[0])
+    assert(consistent[0].indexOf('logits_vs_C0=same') >= 0, 'round ' + round + ': ' + consistent[0])
+    // What makes the C1 bar mean what it is called: the operator is in the graph, no call was
+    // refused, and a prepared version was read back (a compiled-but-never-reused round is a failed
+    // reading, not a green one).
+    const invoke = pick('C1_INVOKE ' + round + ' ')
+    assert(invoke.length === 1, 'round ' + round + ': ' + invoke.length + ' C1_INVOKE line(s)')
+    const reuse = /reuse=([0-9]+)/.exec(invoke[0])
+    assert(reuse !== null && Number(reuse[1]) >= 1, 'round ' + round + ': no prepared version read: ' + invoke[0])
+    assert(invoke[0].indexOf('refused=0') >= 0, 'round ' + round + ': ' + invoke[0])
+    assert(invoke[0].indexOf('jit_exec=yes') >= 0, 'round ' + round + ': ' + invoke[0])
+  }
+
+  // C2: the four sections in the same window, and the same values as C0.
+  const c2 = pick('C2_SEGMENTS ')
+  for (const line of c2) assert(line.indexOf('status=not_measured') < 0, 'C2 not measured: ' + line)
+  for (const stage of stages) {
+    const found = c2.filter((line) => line.startsWith('C2_SEGMENTS ' + stage + ' '))
+    assert(found.length === 1, 'C2 ' + stage + ': ' + found.length + ' line(s)')
+    assert(found[0].indexOf('exit=0') >= 0, 'C2 ' + stage + ': ' + found[0])
+  }
+  const c2agree = c2.filter(
+    (line) => line.indexOf('params_vs_C0=same') >= 0 && line.indexOf('logits_vs_C0=same') >= 0)
+  assert(c2agree.length === 1, 'C2: no line saying the arm agrees with C0')
+
+  // C3: exported and run, with C0's logits.
+  const c3 = pick('C3_SEGMENTS ')
+  assert(c3.length === 1, 'C3: ' + c3.length + ' line(s)')
+  assert(c3[0].indexOf('status=ok') >= 0, 'C3 not measured: ' + c3[0])
+  assert(c3[0].indexOf('logits_vs_C0=same') >= 0, 'C3: ' + c3[0])
+}
+"""
