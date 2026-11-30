@@ -158,6 +158,52 @@ bool readLoopStates(
             why = "the loop's element has no type";
             return false;
         }
+        // An element that is a pair (the loop walks an array and its tangents zipped): its two
+        // projections are what the body reads, and the zip names the two arrays.
+        const LiftedMember elementLift = liftedMemberOf(cut.elementType);
+        const gc_node_ref_t zipped     = function->normInputsOf(loop).empty()
+                                             ? rt::kInvalidNodeRef
+                                             : function->normInputsOf(loop)[0];
+        if (elementLift.value && zipped != rt::kInvalidNodeRef) {
+            const rt::GCNode *zipNode = function->node(zipped);
+            const auto *zipOper       = zipNode != nullptr && zipNode->kind == rt::GCNodeKind::Oper
+                                            ? function->nodeBodyAs<rt::GCOperBody>(zipped)
+                                            : nullptr;
+            const std::span<const gc_node_ref_t> zipInputs = function->normInputsOf(zipped);
+            if (zipOper == nullptr || zipOper->uri() != ":struct/zip" || zipInputs.size() != 2) {
+                why = "the loop's element is a pair and its array is not the zip of the values and "
+                      "their tangents";
+                return false;
+            }
+            cut.elementPaired       = true;
+            cut.valueIterable       = zipInputs[0];
+            cut.tangentIterable     = zipInputs[1];
+            cut.elementValueType    = elementLift.forward;
+            cut.elementTangentType  = elementLift.tangent;
+            for (const camel::graph::NodeRef ref : view.nodes()) {
+                if (view.regionOf(ref) != cut.bodyRegion) {
+                    continue;
+                }
+                const std::optional<MemberRead> read = memberReadOf(*function, ref);
+                const std::span<const camel::graph::NodeRef> reads =
+                    view.inputs(ref, camel::graph::PortGroup::Normal);
+                if (!read.has_value() || read->kind != rt::GCAccsKind::TupleIndex ||
+                    reads.size() != 1 || reads.front() != cut.elementPort) {
+                    continue;
+                }
+                if (read->place == 0) {
+                    cut.elementValue = ref;
+                } else if (read->place == 1) {
+                    cut.elementTangent = ref;
+                }
+            }
+            if (cut.elementValue == rt::kInvalidNodeRef ||
+                cut.elementTangent == rt::kInvalidNodeRef) {
+                why = "the body does not read the element's two halves as projections of the "
+                      "element port";
+                return false;
+            }
+        }
     }
     const std::span<const gc_node_ref_t> inputs = function->normInputsOf(loop);
     if (inputs.size() != first + stateCount) {
@@ -315,10 +361,16 @@ bool readLoopCut(const rt::GCGraph *function, gc_node_ref_t loop, std::ostream &
             tangentOutside);
     }
     std::unordered_set<gc_node_ref_t> roundValues; // the element and the state values
-    if (cut.elementPort != rt::kInvalidNodeRef) {
+    if (cut.elementPaired) {
+        roundValues.insert(cut.elementValue);
+    } else if (cut.elementPort != rt::kInvalidNodeRef) {
         roundValues.insert(cut.elementPort);
     }
     std::unordered_set<gc_node_ref_t> skipped; // the pair ports and the tangent halves
+    if (cut.elementPaired) {
+        skipped.insert(cut.elementPort);
+        skipped.insert(cut.elementTangent);
+    }
     for (const LoopState &state : cut.states) {
         roundValues.insert(state.bodyValue);
         if (state.paired) {
@@ -449,6 +501,10 @@ bool readLoopCut(const rt::GCGraph *function, gc_node_ref_t loop, std::ostream &
         }
         if (cut.exitTangentRoot != rt::kInvalidNodeRef) {
             stack.push_back(cut.exitTangentRoot);
+        }
+        // The tangent array the rounds walk is computed in the backward half before its loop.
+        if (cut.elementPaired) {
+            stack.push_back(cut.tangentIterable);
         }
         while (!stack.empty()) {
             const gc_node_ref_t ref = stack.back();
@@ -807,9 +863,12 @@ SplitGraph cutLoopGraph(
         draft.setInsertRegion(region);
         std::vector<gc_node_ref_t> regionPorts;
         if (iterates) {
+            // A paired element: the forward half walks the values alone, so its element is the
+            // value half and the value projection is this port.
+            Type *const walkedType = cut.elementPaired ? cut.elementValueType : cut.elementType;
             const gc_node_ref_t element =
-                draft.addPortNode(cut.elementType, draft.allocateRuntimeSlot(cut.elementType));
-            forward.seed(cut.elementPort, element);
+                draft.addPortNode(walkedType, draft.allocateRuntimeSlot(walkedType));
+            forward.seed(cut.elementPaired ? cut.elementValue : cut.elementPort, element);
             regionPorts.push_back(element);
         }
         for (const LoopState &state : cut.states) {
@@ -856,11 +915,12 @@ SplitGraph cutLoopGraph(
         // which is the value half of the pair `jvp` made for it, not the pair.
         std::vector<gc_node_ref_t> forwardInputs;
         if (iterates) {
-            if (!forward.copyHalf(iterable, built)) {
+            const gc_node_ref_t walked = cut.elementPaired ? cut.valueIterable : iterable;
+            if (!forward.copyHalf(walked, built)) {
                 stopForward();
                 return built;
             }
-            forwardInputs.push_back(forward.copyOf[iterable]);
+            forwardInputs.push_back(forward.copyOf[walked]);
         }
         for (const LoopState &state : cut.states) {
             if (!forward.copyHalf(state.initialValue, built)) {
@@ -1009,6 +1069,7 @@ SplitGraph cutLoopGraph(
                                      : static_cast<Type *>(TupleType::create(tangentTypes));
         const gc_node_ref_t backwardLoop = draft.addLoopNode(backwardBody, backwardLoopType);
         const uint32_t region = draft.addRegion(rt::GCRegionKind::LoopBody, 0, backwardLoop, 1);
+        gc_node_ref_t backwardRoundPort = rt::kInvalidNodeRef;
         draft.setInsertRegion(region);
         const gc_node_ref_t tapeElement =
             draft.addPortNode(tapeElementType, draft.allocateRuntimeSlot(tapeElementType));
@@ -1020,6 +1081,36 @@ SplitGraph cutLoopGraph(
             const gc_node_ref_t part = draft.addAccsNode(type, static_cast<uint32_t>(i));
             draft.setNormInputs(part, std::span<const gc_node_ref_t>(&tapeElement, 1));
             backward.seed(cut.tape[i], part);
+        }
+        // A paired element: the element's tangent is the tangent array read at the round's own
+        // number (`xs[round]`, which is how the transposed loop reads a sequence too), so the
+        // tangent array is an input of the loop that is read inside it and the number is the loop's
+        // round. Both are made outside the body.
+        if (cut.elementPaired) {
+            draft.setInsertRegion(0);
+            if (!backward.copyHalf(cut.tangentIterable, built)) {
+                stopBackward();
+                return built;
+            }
+            backwardRoundPort =
+                draft.addPortNode(Type::Int64(), draft.allocateRuntimeSlot(Type::Int64()));
+            draft.setInsertRegion(region);
+            // The read is `pick_at(dxs, round, rounds)`, the linear read of the rule for `xs[i]`
+            // (`jvp_idx_arr`), which states the length so that the reverse law reads a number and
+            // not the operand the cotangent comes back through. The loop is a plain `for`, so its
+            // rounds are the array's length, and the tape has one element for each.
+            draft.setInsertRegion(0);
+            const gc_node_ref_t rounds = draft.addOperNode(Type::Int64(), nullptr, ":struct/len_arr");
+            draft.setNormInputs(rounds, std::span<const gc_node_ref_t>(&tapePort, 1));
+            draft.setInsertRegion(region);
+            const gc_node_ref_t tangentRead =
+                draft.addOperNode(cut.elementTangentType, nullptr, "tensor:pick_at");
+            const std::array<gc_node_ref_t, 3> readAt{
+                backward.copyOf[cut.tangentIterable],
+                backwardRoundPort,
+                rounds};
+            draft.setNormInputs(tangentRead, readAt);
+            backward.seed(cut.elementTangent, tangentRead);
         }
         std::vector<gc_node_ref_t> tangentPorts;
         for (size_t j : cut.paired) {
@@ -1099,7 +1190,9 @@ SplitGraph cutLoopGraph(
             backwardLoop,
             std::span<const gc_node_ref_t>(backwardInputs.data(), backwardInputs.size()));
         const gc_node_ref_t backwardRound =
-            draft.addPortNode(Type::Int64(), draft.allocateRuntimeSlot(Type::Int64()));
+            backwardRoundPort != rt::kInvalidNodeRef
+                ? backwardRoundPort
+                : draft.addPortNode(Type::Int64(), draft.allocateRuntimeSlot(Type::Int64()));
         const std::array<gc_node_ref_t, 2> backwardWith{backwardResult, backwardRound};
         draft.setWithInputs(
             backwardLoop,

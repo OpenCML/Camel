@@ -1262,6 +1262,18 @@ struct LoopCut {
     std::vector<LoopProjection> projections;
     std::vector<gc_node_ref_t> valueProjections;
     Type *elementType = nullptr;
+    /// A loop over an array that carries a tangent hands its body the pair (element, the element's
+    /// tangent) out of the two arrays zipped (`jvp`): then `elementPort` is the pair port, the two
+    /// projections of it are the body's reads of the value and of the tangent, and the loop's array
+    /// is a zip of the value array and the tangent array. The forward half walks the value array
+    /// alone and the backward half walks the tape zipped with the tangent array.
+    bool elementPaired                 = false;
+    gc_node_ref_t elementValue         = rt::kInvalidNodeRef;
+    gc_node_ref_t elementTangent       = rt::kInvalidNodeRef;
+    gc_node_ref_t valueIterable        = rt::kInvalidNodeRef;
+    gc_node_ref_t tangentIterable      = rt::kInvalidNodeRef;
+    Type *elementValueType             = nullptr;
+    Type *elementTangentType           = nullptr;
     /// The exit as the program wrote it, when the pair the exit answers with is not the loop cell's
     /// own value but a chain above it: the loop is then *inside* the chain the exit reads (for
     /// example `g(s) = (loop x = s ...)[0]` -- the exit is a tuple fill whose two members are

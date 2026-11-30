@@ -1959,6 +1959,10 @@ bool liftGraph(
         // (`Runtime graph ... has LOOP node N: its body takes elements of type '(float, float)'
         // from an array of 'float'`).
         std::unordered_set<gc_node_ref_t> loopElementPorts;
+        // The element ports that take the pair (element, its tangent), and the loops that walk the
+        // zipped arrays to hand it.
+        std::unordered_set<gc_node_ref_t> liftedElementPorts;
+        std::unordered_set<gc_node_ref_t> liftedElementLoops;
         for (gc_node_ref_t ref = 0; ref < function.nodeCount(); ++ref) {
             const rt::GCNode *node = nodeOf(function, ref);
             if (node == nullptr || node->kind != rt::GCNodeKind::Loop) {
@@ -1977,6 +1981,21 @@ bool liftGraph(
                 const std::vector<gc_node_ref_t> ports = idListOf(function.regionPorts(region));
                 if (!ports.empty()) {
                     loopElementPorts.insert(ports.front());
+                    // An array that can carry a direction hands its body the element **and** that
+                    // element's tangent: the loop walks the two arrays together, one pair a round.
+                    const std::span<const gc_node_ref_t> loopInputsOf = function.normInputsOf(ref);
+                    const rt::GCNode *portNode = nodeOf(function, ports.front());
+                    if (!loopInputsOf.empty() && loopInputsOf.front() < function.nodeCount() &&
+                        loopBody->kind == camel::core::LoopKind::For &&
+                        mayMove[loopInputsOf.front()] && portNode != nullptr &&
+                        portNode->dataType() != nullptr && pairOf(portNode->dataType()) != nullptr) {
+                        const Type *iterableType = valueTypeOf(loopInputsOf.front());
+                        if (iterableType != nullptr &&
+                            iterableType->code() == camel::core::type::TypeCode::Array) {
+                            liftedElementPorts.insert(ports.front());
+                            liftedElementLoops.insert(ref);
+                        }
+                    }
                 }
             }
         }
@@ -2009,7 +2028,21 @@ bool liftGraph(
                     continue;
                 }
                 Type *portType = portNode->dataType();
-                if (loopElementPorts.contains(port)) {
+                if (loopElementPorts.contains(port) && liftedElementPorts.contains(port)) {
+                    // The round's element and its tangent, as one pair the zipped arrays hand in.
+                    TupleType *elementPair = pairOf(portType);
+                    copyOf[port] =
+                        draft.addPortNode(elementPair, draft.allocateRuntimeSlot(elementPair));
+                    const gc_node_ref_t pairOfElement = copyOf[port];
+                    const gc_node_ref_t half          = draft.addAccsNode(portType, 0);
+                    draft.setNormInputs(half, std::span<const gc_node_ref_t>(&pairOfElement, 1));
+                    const gc_node_ref_t halfTangent = draft.addAccsNode(portType, 1);
+                    draft.setNormInputs(
+                        halfTangent,
+                        std::span<const gc_node_ref_t>(&pairOfElement, 1));
+                    valueOf[port]   = half;
+                    tangentOf[port] = halfTangent;
+                } else if (loopElementPorts.contains(port)) {
                     // The round's element: a value the array hands in, with no tangent of its own.
                     copyOf[port] = draft.addPortNode(portType, draft.allocateRuntimeSlot(portType));
                     if (pairOf(portType) != nullptr) {
@@ -2224,6 +2257,10 @@ bool liftGraph(
                 const uint32_t portRegion = function.nodeRegion(ref);
                 const rt::GCRegion *portRegionBody =
                     portRegion != 0 ? function.region(portRegion) : nullptr;
+                if (loopElementPorts.contains(ref) && liftedElementPorts.contains(ref)) {
+                    // Made before the walk, with its two halves.
+                    break;
+                }
                 if (loopElementPorts.contains(ref)) {
                     // The round's element: a value the array hands in, with no tangent of its own.
                     copyOf[ref] = draft.addPortNode(
@@ -4163,6 +4200,26 @@ bool liftGraph(
                     // the space: a loop over a value with a tangent is refused, and a loop over a
                     // sequence stays exactly as it was.
                     const gc_node_ref_t iterableTangent = tangentOf[input];
+                    if (liftedElementLoops.contains(ref)) {
+                        // The values and their tangents, zipped: the array of the pairs the body's
+                        // element port takes.
+                        const gc_node_ref_t valueArray =
+                            valueOf[input] != rt::kInvalidNodeRef ? valueOf[input] : copy;
+                        if (iterableTangent == rt::kInvalidNodeRef) {
+                            complete   = false;
+                            loopGiveUp = "the array the loop walks has no tangent";
+                            break;
+                        }
+                        const auto *arrayType = static_cast<const ArrayType *>(in->dataType());
+                        Type *elementType     = const_cast<Type *>(arrayType->elemType());
+                        TupleType *elementPair = pairOf(elementType);
+                        Type *zippedType      = ArrayType::create(elementPair);
+                        const gc_node_ref_t zipped = draft.addOperNode(zippedType, nullptr, ":struct/zip");
+                        const std::array<gc_node_ref_t, 2> zipArguments{valueArray, iterableTangent};
+                        draft.setNormInputs(zipped, zipArguments);
+                        loopInputs.push_back(zipped);
+                        continue;
+                    }
                     if (iterableTangent != rt::kInvalidNodeRef &&
                         !zeroMade.contains(iterableTangent)) {
                         refusal.refusedOrigin =
