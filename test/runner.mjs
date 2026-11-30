@@ -407,17 +407,27 @@ export function loadEverywhereRules() {
     return everywhereRulesCache
 }
 
-/** The plans an `alsoEverywhere` rule adds for one changed file (empty when none applies). */
-export function everywherePlans(file) {
-    const names = []
+/**
+ * The plans an `alsoEverywhere` rule adds for one changed file, each with the pattern that identifies
+ * the rule (its suffix). The reason for a file has to name the rule the way the reasons of path rules
+ * do: `scripts/coverage-table.mjs` reads a row's pattern out of `rule <path> -> <plan>`, and a reason
+ * that only says which kind of rule fired leaves it nothing to read.
+ */
+export function everywhereMatches(file) {
+    const found = []
     for (const rule of loadEverywhereRules()) {
         if (!rule.suffix || !file.endsWith(rule.suffix)) continue
         if (rule.except.some((entry) => file === entry || file.startsWith(entry))) continue
         const segments = file.split('/')
         if (segments.some((part) => rule.exceptSegments.includes(part) || (rule.exceptSegmentPrefix !== null && part.startsWith(rule.exceptSegmentPrefix)))) continue
-        for (const plan of rule.plans) names.push(plan.name)
+        for (const plan of rule.plans) found.push({ plan: plan.name, pattern: rule.suffix })
     }
-    return names
+    return found
+}
+
+/** The plans an `alsoEverywhere` rule adds for one changed file (empty when none applies). */
+export function everywherePlans(file) {
+    return everywhereMatches(file).map((match) => match.plan)
 }
 
 /**
@@ -722,11 +732,14 @@ export function plansForChanges(files) {
         // The rules for every file of a kind (`alsoEverywhere`): a path a file rule excludes keeps its
         // exclusion here too, as it does for `also`.
         if (!excluded) {
-            for (const name of everywherePlans(file)) {
-                names.add(name)
+            for (const match of everywhereMatches(file)) {
+                names.add(match.plan)
                 added = true
-                causes.push({ target: absoluteSelectionTarget(name), kind: 'plan', file })
-                hits.push(`every-file rule -> ${name}`)
+                causes.push({ target: absoluteSelectionTarget(match.plan), kind: 'plan', file })
+                // The rule has no path prefix; what identifies it is the suffix it takes, and the
+                // reason names it the way a path rule's reason names its path -- the pattern first,
+                // so a reader (and `scripts/coverage-table.mjs`) reads the rule, then the plan.
+                hits.push(`rule ${match.pattern} -> ${match.plan} (every file of that kind)`)
             }
         }
         // A file the self rule deliberately excludes (a perf/GC/progen plan) is not a hole: the
