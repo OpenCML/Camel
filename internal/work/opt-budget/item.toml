@@ -1,7 +1,0 @@
-title = "std::opt 内联预算悬崖"
-owner = "decision-maker"
-stage = "验收"
-since = "2026-11-30T18:13+08:00"
-branches = ["dm/opt-budget", "lane/opt-budget"]
-criteria = ["预算按草稿里的被调者大小计，budget_bound 用例对 B 线性"]
-links = []

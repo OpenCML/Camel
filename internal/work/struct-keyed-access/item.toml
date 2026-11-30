@@ -1,7 +1,0 @@
-title = "结构体的按位读取在提交处被拒绝"
-owner = "coordinator"
-stage = "开发"
-since = "2026-11-30T15:03+08:00"
-branches = ["lane/struct-keyed-access"]
-criteria = ["这条枝进 integration"]
-links = []

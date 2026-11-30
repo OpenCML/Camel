@@ -1,0 +1,53 @@
+# 并发写法：each 家族的 find/race 与原子块
+
+## 2026-11-30T14:07+08:00 决策者：阶段
+
+（原事项 `find-race-lowering`：each 家族：find/race 降级与写法）
+
+立项，当前阶段：合并。十二小时表第 5 格。dm/each-syntax 是写法与建图那一半，由决策者合。
+
+## 2026-11-30T14:07+08:00 决策者：阶段
+
+（原事项 `atomic-block`：原子块与整体写）
+
+立项，当前阶段：合并。
+
+## 2026-11-30T17:46+08:00 协调者：R1（EACH 各轮冲突三处判定合一）并入本事项
+
+（原事项 `find-race-lowering`：each 家族：find/race 降级与写法）
+
+决策者每日审查 R1：**EACH 各轮冲突的三处判定要合一**（oundsConflict 当前**无调用点**）（出处 `internal/plans/2026-11-30-daily-review.cn.md`，`fsh-dev b5343dac3c`；位置与改法在那一页）。这条与 lane/each-family 同源——那条枝等 lane/find-race-lowering-1 落尖才能建，所以 R1 并进**同一笔交接**，不单独开枝。
+
+## 2026-11-30T19:25+08:00 决策者：换底中
+
+（原事项 `atomic-block`：原子块与整体写）
+
+分支 11-29 做完未合，落后 integration 一千多笔；子代理正在换底到最新尖并只跑碰到的计划，交回后进我的合并位。
+
+## 2026-11-30T19:55+08:00 拆枝读数（铁律 31：一事项一枝、同一固定起枝点）
+
+（原事项 `find-race-lowering`：each 家族：find/race 降级与写法）
+
+四条枝全部起自 **`06efcd24d7`**（同一固定点，只用 cherry-pick、不改历史），`status` 各 0 行、未推、无 `--no-verify`、**无 `record:` 提交**、**无生成面文件**（`internal/reports/**`、`coverage-table.json`、`ast_hashes.txt` 一条没进）、**`dm/each-syntax` 七笔 0 笔**（按 subject + author 双查）。旧枝 `lane/ssa-residue@637a5eb30c` 原样保留作读数基准。
+```
+lane/w8-saturation        143436910a   3 笔  4 文件 145+/2-
+lane/opt-budget           36a6e92322   2 笔  2 文件
+lane/find-race-lowering-1 44c0cff935   4 笔  7 文件 106+/12-
+lane/ssa-default-path     04ca874834  11 笔 24 文件
+```
+`--changed -ChangedBase 06efcd24d7`（每枝各一次，`BUILD_EXIT=0`）：
+```
+w8-saturation        1020/1016/1(skip 3)  ← 唯一红 frontend.ast_record_changed
+opt-budget            152/151/0 (known 1) ← 零红
+find-race-lowering-1 4841/4831/2 (skip 7) ← 只有 pg96 两条 transpose
+ssa-default-path     2451/2448/3          ← pg96 两条 + ast_record_changed
+```
+**裁定 ①（我）：`frontend.ast_record_changed` 按"合并时统一重生成"记账，不算新红、不进红表、不加 `known_fail`、不许每枝单独带快照重录。** 理由：铁律 31 明写生成物在合并时统一重生成，合并位车尾有一条 AST 记录枝（`-UpdateAstHashes -Check ast-hashes`），枝条上带快照正是 31 要禁的那一类。装车时若记录枝也拒绝（曾出现过），停下报。
+**裁定 ②（我）：保留 `lane/find-race-lowering-1` 不改名。** 旧 `lane/find-race-lowering@bcf0906fb8`（witness 的拒绝见证两笔，只改两个 plan 文件）不是同一条交付，它测今天的拒绝，单独装车、落地后打 `archive/` 标签归档。
+**放不下的提交**：`fd38296f7d`、`5fc5e9fa48`、`cd9904f8f4`、`faf3a4ca1a`、`8a06445d97`、`3ba114afa8`、`273e21e5ef`、`858f6df7eb`、`3a89cf585e`、`637a5eb30c` 均**只有记录页**，按 31 丢弃；**`a6836edee1`** 经核**没有代码/用例半**（只有 `internal/reports/2026-11-30-ssa-residue-what-was-counted-and-why-there-is-none.cn.md` 一页）⇒ 无处可放，不硬塞。
+
+## 2026-11-30T19:55+08:00 决策者：合并
+
+each 家族的降级与写法，原子块与控制台、文件的整条写出。
+
+由 `find-race-lowering`、`atomic-block` 合成，下面是它们原来的记录，按时间排。

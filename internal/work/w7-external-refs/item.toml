@@ -1,7 +1,0 @@
-title = "W7 外部参照：fvm 对 CPython、jit 对 Node、cpp 对 g++"
-owner = "coordinator"
-stage = "作废"
-since = "2026-11-30T19:27+08:00"
-branches = []
-criteria = ["取齐对照程序与版本记录，出初步版"]
-links = ["CC2027/eval/DESIGN.md"]
