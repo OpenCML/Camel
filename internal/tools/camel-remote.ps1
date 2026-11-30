@@ -4410,6 +4410,20 @@ exit `$code
     # `agents/test.md`). A row that goes has to be named by -AstDrop, and a bulk re-record may not
     # lose one at all; the refusal prints the rows it would have dropped, with their recorded hash,
     # and writes nothing.
+# A fetched `summary.json` of a plan run carries the record of the tree the run read
+# (`reading_record`); `scripts/own-reading.mjs` writes it into this repository's git directory, where
+# the merge seat looks for it. A summary without one, a tree whose scripts lack the tool, or a failure
+# of the tool only says so: the fetch itself is not made red by it.
+function Write-CamelOwnReading {
+    param([string]$Summary)
+    if ((Split-Path -Leaf $Summary) -ne 'summary.json') { return }
+    $tool = Join-Path $Path 'scripts/own-reading.mjs'
+    $node = Get-Command node -ErrorAction SilentlyContinue
+    if (-not (Test-Path -LiteralPath $tool) -or $null -eq $node) { return }
+    $said = & $node.Source $tool $Summary --repo $Path 2>&1 | Out-String
+    Write-Host ("[camel-remote] reading record: {0}" -f $said.Trim())
+}
+
 # The file `-FetchFile` asked for. Written after the run, on the same rule as the AST record:
 # the host sent it base64 between two markers, a payload that does not decode is reported and
 # nothing is written, and a directory the path needs is created first.
@@ -4429,6 +4443,7 @@ if ($null -ne $fetchPayloadText -and $FetchFile -ne '') {
             [System.Convert]::FromBase64String($fetchPayload)) -replace "`r`n", "`n"
         [System.IO.File]::WriteAllText($fetchTarget, $fetchText, (New-Object System.Text.UTF8Encoding($false)))
         Write-Host ("[camel-remote] -FetchFile: {0} bytes written to {1}" -f $fetchText.Length, $fetchTarget)
+        Write-CamelOwnReading -Summary $fetchTarget
     }
 }
 
@@ -4501,6 +4516,7 @@ if ($FromThisRun -and $FetchFile -ne '') {
         } else {
             $bytes = (Get-Item -LiteralPath $fetchTarget).Length
             Write-Host ("[camel-remote] -FetchFile -FromThisRun: {0} bytes of run {1} written to {2}" -f $bytes, $runName, $fetchTarget)
+            Write-CamelOwnReading -Summary $fetchTarget
             # Fetched runs are kept for reading, not for ever: the newest twenty run directories
             # stay, and anything else under the fetched directory (a file laid out without its run)
             # goes, so no path there can be mistaken for this run's.

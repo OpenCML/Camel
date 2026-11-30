@@ -994,6 +994,33 @@ check(
     redRun.out,
 );
 
+// A summary.json fetched back from another machine carries the record of the tree its run read;
+// scripts/own-reading.mjs writes it into this repository's git directory, and refuses one whose
+// commit or tree is not this repository's.
+{
+    const cli = path.resolve(here, '..', '..', 'scripts', 'own-reading.mjs');
+    const fetchedSummary = path.join(readRoot, 'fetched-summary.json');
+    const recordOf = (over) => ({
+        commit: sameA, tree: sameTree, mode: 'named', base: '', cases: 'whole', plans: ['test/plans/smoke'],
+        backends: null, tier: 'fast', total: 1, pass: 1, fail: 0, reds: [], ...over,
+    });
+    const viaCli = (reading_record) => {
+        fs.writeFileSync(fetchedSummary, JSON.stringify({ reading_record }));
+        return spawnSync(process.execPath, [cli, fetchedSummary, '--repo', readSeat], { encoding: 'utf8' });
+    };
+    fs.rmSync(path.join(common, 'camel-read', `${sameA}.lane`), { force: true });
+    const written = viaCli(recordOf({}));
+    check(
+        'a fetched summary\'s reading record is written into the repository\'s git directory under the commit it names',
+        written.status === 0 && fs.existsSync(path.join(common, 'camel-read', `${sameA}.lane`)),
+        `${written.stdout}${written.stderr}`,
+    );
+    const wrongTree = viaCli(recordOf({ tree: sameB ? git(readSeat, ['rev-parse', `${sameB}^{tree}`]) : '0'.repeat(40) }));
+    check('a record whose tree is not the commit\'s tree here is refused', wrongTree.status === 1, `${wrongTree.stdout}${wrongTree.stderr}`);
+    const none = viaCli(null);
+    check('a summary with no reading record writes nothing and says so', none.status === 1 && none.stderr.includes('no reading_record'), `${none.stdout}${none.stderr}`);
+}
+
 fs.rmSync(readRoot, { recursive: true, force: true });
 
 // --- the files a lane adds must reach the merged result -----------------------------
