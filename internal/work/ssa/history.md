@@ -311,3 +311,15 @@ worktree: D:/Projects/Camel-wt/ssa-residue2  2d4ef5e38f [lane/ssa-path]   ← �
 **`cdba7074c4`（tuple 携带，换基后 `b1956629cb`，未进主干）的损失，一句记清**：它让**分支臂里写元组 `var`**（`t = (t.0 + 1.0, t.1 * 2.0)`）不再被判成"跨区域无人携带的写"（扫描先问 `EXEC::operands()` 的 scope 是不是程序自己的块，合成字面量的 `EXEC` 于是不开区域、不拒名字）。弃枝的损失 = **元组形状的 `var` 在分支臂里仍按"跨区域写"拒绝，而 `float` 形状同样写法一直是好的**——"值形状不该决定答案"这一点没有落进 integration。
 
 **留给决策者的一个真问题**：`export_var_append` 钉的是"`var` 数组 append 在 ONNX 导出时该被 `ExportUnsupported` 拒"，而实现现在能跑；两者只能有一个对。要么改期望（=承认导出支持这个形状，需要有人证明输出对），要么让改动回到"被拒"。冻结前不裁就是"保持被拒、能力不进主干"。
+## 2026-12-01T03:55+08:00 `lane/ssa-residue`：换底撞 9 类冲突，判"存档保留、不重写"
+
+`git cherry origin/integration lane/ssa-residue` ⇒ **`- 0 / + 1`（`5364dbcb40`）**——它的活**没有**被 integration 吃进去，"已被覆盖"的判断不成立。换底到 `7ee2fcbae3` 撞：
+- **`UU` 6 个**：`builder_call.cpp`、`builder_control.cpp`、`builder_operator_writes.cpp`、`builder_ssa.cpp`、`ssa_env.cpp`、`ssa_lowering.plan.toml`；
+- **`AA` 4 个**：两个 `test/cases/probe/ssa-path-write/*.cml` + 三篇 `internal/reports/2026-11-29/30-ssa-*.cn.md`（尖上已有同名三份）；
+- **`A` 18 个**：probe 用例 11 条 + `test/cases/compile/ssa_lowering/arm_path_write.cml` + `builder.h`/`builder_expr.cpp`/`ssa_env.h`/`ssa_lowering.{h,cpp}`（已在暂存区）。
+
+**为什么不解**：该枝是 **264 笔之前**的写法，而 `ssa_env.cpp` / `builder_ssa.cpp` / `builder_control.cpp` 这几个月被反复改（枝上还有 `beginArm` 这类新增）⇒ **照旧枝抄会把已修好的退回去**。所以"留 integration 为主、只把该枝独有处按现名重述"= **重做**，不是换底，属冻结后 `D-1201-030` 的活。**硬解比不解更坏。**
+
+**判**：`git tag archive/ssa-residue-5364dbcb40 lane/ssa-residue` —— **存档保留、枝不删、冻结前不重做**。保留依据：10 个 `src` 文件的 `505+/98−` 与下面这条**仍拒**的实测。
+**一条不许丢的实测**：`--lowering ssa does not handle a var handed to a call that writes it through its var parameter yet` —— `var_argument` 形状**尖上仍拒**。
+**另**：`lane/ssa-branch-carry-tuple-d`（`221add1707`）**不许存档删**——它是"退回不收窄版"那条枝，`export_var_append` 在等 `lane/pass-as-function-tangent-arr` 落尖后重开做 `nvm` vs ORT 逐值；`lane/ssa-branch-carry-tuple`（`558fc4a6e8`）同样保留。
