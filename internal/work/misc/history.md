@@ -200,3 +200,26 @@ module-ref 车换底重读，E8 车换底只留基准笔
 **防再犯（`D-1201-035` ②）**：`test/tools/case-writes-stay-out-of-the-checkout.test.mjs`——**自测进程的 CWD 就是检出**，把 ONNX 用例起在**自己的 `mkdtemp` 目录**里，断言 8 条：camel 在/用例在/**用例 exit 0**/**三个模型确实写进那个目录**（否则"检出里没有"对"没跑的用例"也成立）/检出里没这三个名字/检出 `git status --porcelain -uall` **跑前跑后一字不差**；**反向验证**（把宿主目录那层去掉）⇒ 8 checks / 3 failed（`+ ?? affine.onnx` 等原文）⇒ 它不是空断言。注册进 `test/plans/feat/tools/selfchecks.plan.toml` 一条、`tier = "fast"`（`plan-inventory` 的账本要求：每个 `*.test.mjs` 都要由 `feat/tools/selfchecks` 起；**不跑的自测不算测试**，且这个缺陷对用例自己的判据隐形，只有合并门读得到）。
 **两处红都是按门给的路径修的、判据一次没动**：`frontend.ast_record_changed`（改 `env_paths.cml` ⇒ AST 快照变，只重录 `83679309b7a972ef → 3379bdaac64cc643` 一行）；`check-doc-links`（引用要 `文件#符号`，不能写行号 ⇒ 改成 `check-plan-refs.mjs#worker`、`ort_const_under_as.py#main`）。
 **`plan_refs_sweep` 的 CPU 预算（`D-1201-035` ①）**：`cpu_ms 359520` vs `cpu_limit_ms 350000`（= `timeout/4`）、`meta.json exit_code: 0`、判据三项全绿 ⇒ **跑完但超预算 2.7%**；**不改计划、不改 runner**，记读数；真要动归决策者。
+## 2026-12-01T02:45+08:00 闭包读盒那条用例：四路显式复读全绿；并查出一条**量具口径**——门的默认只读 `fvm` 一路
+
+**① 用例本身（结论：不改任何东西）**：`test/cases/effects/value_made_after_a_call_captures_its_version.cml` 显式点名四路（`-Backends 'nvm,fvm,jit,prl'`）跑 `feat/compile/effects_syntax`：
+```
+[PASS] callback.value_made_after_a_call_captures_its_version.nvm 44.17 ms
+[PASS] callback.value_made_after_a_call_captures_its_version.fvm 38.21 ms
+[PASS] callback.value_made_after_a_call_captures_its_version.jit 50.28 ms
+[PASS] callback.value_made_after_a_call_captures_its_version.prl 44.77 ms
+[SUMMARY] total: 103, pass: 103, fail: 0   RUN_EXIT=0
+[provenance] tip a106fa02d6d2… | binary built 2026-12-01T01:07:50+08:00
+```
+它的断言是**字符串精确**的（`assert(out === '5')`）+ `backends_agree = ["exit_code","stdout_normalized"]` ⇒ 四路每一路打出的都是 `5`。**程序、期望、`backends_agree` 一律没动**；树 0 行、未提交。
+
+**② 这条查出来的量具口径（重要，报决策者）**：`test/tools/run-tests.mjs:1315` 的 `--backends` **默认是 `fvm`**——
+```
+--backends <list>|all  (comma-separated; default fvm: of the cases that expand over back ends,
+only these back ends run, and `all` runs every one)
+```
+⇒ **多后端条目在默认门里只跑 `fvm` 一路**（`nvm/jit/prl` 根本没启动）。所以：
+- `.lane` 里 `callback.value_made_after_a_call_captures_its_version` 只有一行 `.fvm`，这**不是"另外三路也绿"，是"另外三路没跑"**；
+- 任何"四路一致"的说法，**只有在显式 `-Backends nvm,fvm,jit,prl` 或 `--backends all` 的读数下才成立**；
+- 这与"读不到 ≠ 没变化"（铁律 13）同族：**默认过滤导致"没跑"看起来像"通过"**。
+**处置**：不改门的默认（改判据归决策者，铁律 18）；凡是需要在多后端上成立的结论，读数里必须写明 `-Backends` 用了什么。
