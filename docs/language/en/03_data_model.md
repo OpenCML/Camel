@@ -364,11 +364,12 @@ func main() sync {
 
 An operation with `with` arguments has one calling form, the convention of the standard library: the map or set that is worked on is the ordinary argument and the rest goes in angle brackets, `put<k, v>(m)` or, as a pipe, `m->put<k, v>` (the same call); an operation on two operands of equal standing takes both as ordinary arguments (`merge(m1, m2)`, `union(a, b)`). Writing everything as ordinary arguments (`put(m, k, v)`, `get(m, k)`, `has(m, k)`) is the compile-time error `SemanticDiag::NoMatchingFunction`, and the diagnostic names the arguments that belong in angle brackets and gives the call as it should be written; the same holds for the other library functions (`split('a,b', ',')` is written `'a,b'->split<','>`). Two prefix-form calls in one argument list (`f(has<a>(m), has<b>(m))`) are currently parsed as comparisons; use the pipe form there, `f(m->has<a>, m->has<b>)`.
 
-To iterate, first take an array, then use a higher-order operator:
+To build a map up element by element, carry the map as the state of a `loop`: each round uses the previous round's table, from left to right ([6.8.6](06_expressions.md#686-loop)). `reduce` is not the tool here: its merge function joins two partial results into one ([4.8](04_execution_model.md#48-order-in-higher-order-operators)), and the two sides of "a table plus a word" are not the same kind of thing.
 
 ```cml
 func count_words(words: string[]) => Map<string, int> {
-    return words->reduce<func (acc: Map<string, int>, w: string) => Map<string, int> { acc->put<w, (acc[w] ?? 0) + 1> }, [] as Map<string, int>>
+    let empty = [] as Map<string, int>
+    return loop acc = empty for w in words do acc->put<w, (acc[w] ?? 0) + 1>
 }
 
 func main() sync {

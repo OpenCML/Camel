@@ -364,11 +364,12 @@ func main() sync {
 
 带 `with` 实参的操作只有一种调用写法，与标准库的约定一致：被处理的映射或集合是普通参数，其余写在尖括号里，`put<k, v>(m)`，或用管道写成 `m->put<k, v>`（两者是同一个调用）；两个参数地位对等的操作两个都是普通参数（`merge(m1, m2)`、`union(a, b)`）。把它们全写成普通参数（`put(m, k, v)`、`get(m, k)`、`has(m, k)`）是编译期错误 `SemanticDiag::NoMatchingFunction`，诊断会指出哪些实参应当写在尖括号里并给出改写后的形式；对其他标准库函数也一样（`split('a,b', ',')` 应写作 `'a,b'->split<','>`）。在一个实参表里写两个前缀形式的调用（`f(has<a>(m), has<b>(m))`）目前会被解析成比较，这时用管道形式 `f(m->has<a>, m->has<b>)`。
 
-遍历先取数组，再用高阶算子：
+逐个元素累积出一张映射，把映射写成 `loop` 的状态：每一轮用上一轮的表，按从左到右的顺序（[6.8.6](06_expressions.md#686-loop)）。这里不用 `reduce`：它的合并函数把两个部分结果合成一个（[4.8](04_execution_model.md#48-高阶算子的顺序)），而"表加一个词"的两边不是同一种东西。
 
 ```cml
 func count_words(words: string[]) => Map<string, int> {
-    return words->reduce<func (acc: Map<string, int>, w: string) => Map<string, int> { acc->put<w, (acc[w] ?? 0) + 1> }, [] as Map<string, int>>
+    let empty = [] as Map<string, int>
+    return loop acc = empty for w in words do acc->put<w, (acc[w] ?? 0) + 1>
 }
 
 func main() sync {
