@@ -285,6 +285,27 @@ function debugTierRequested(runnerArgs) {
     return false
 }
 
+/** The `--backends` value the forwarded arguments carry (`--backends a,b` or `--backends=a,b`), or null. */
+export function backendsAskedIn(runnerArgs) {
+    for (let i = 0; i < runnerArgs.length; i++) {
+        if (runnerArgs[i] === '--backends' && i + 1 < runnerArgs.length) return runnerArgs[i + 1]
+        if (runnerArgs[i].startsWith('--backends=')) return runnerArgs[i].slice('--backends='.length)
+    }
+    return null
+}
+
+/**
+ * The `--backends` value a `--as-merge` run forwards. A list the caller gave stands: it is what the run
+ * reads, and replacing it here is the one thing the caller cannot see (`-AsMerge -Backends nvm,fvm,jit,prl`
+ * used to reach the cases as `fvm`, and neither the printed line nor the record said so). The merge
+ * selection's own answer stands in only when no list was given. Exported so a test can decide it with
+ * fixed arguments, without a host and without a build.
+ */
+export function asMergeBackends({ askedBackends = null, wantedBackends = null } = {}) {
+    if (askedBackends !== null && String(askedBackends).trim() !== '') return String(askedBackends)
+    return wantedBackends && wantedBackends.length > 0 ? wantedBackends.join(',') : 'all'
+}
+
 /**
  * Why the last `changedFiles()` answered null, as the sentence the caller must print. The fast
  * selection used to answer this question with one word -- "cannot read" -- and then widen to the
@@ -1010,12 +1031,17 @@ export function main(argv = process.argv.slice(2)) {
         }
         console.log(`[INFO] --as-merge: ${wanted.plans.length} plan(s) read whole against ${base.slice(0, 12)}; back ends: ${wanted.backends ? wanted.backends.join(',') : 'all'}`)
         options.targets = wanted.plans.map((plan) => path.join(REPO_ROOT, plan))
+        // A `--backends` the caller gave is kept: the parameter is what the run reads, and a list that
+        // is quietly replaced here is the one thing a caller cannot see. The merge's own answer stands
+        // in only when no list was given, which is the same shape as `--tier` below, where the merge's
+        // layer is authoritative (a merge reads the fast layer, not whatever the caller wrote).
+        const askedBackends = backendsAskedIn(options.runnerArgs)
         const rest = []
         for (let i = 0; i < options.runnerArgs.length; i += 1) {
             if (options.runnerArgs[i] === '--tier' || options.runnerArgs[i] === '--backends') i += 1
             else if (!/^--(tier|backends)=/.test(options.runnerArgs[i])) rest.push(options.runnerArgs[i])
         }
-        options.runnerArgs = [...rest, '--tier', wanted.tier, '--backends', wanted.backends ? wanted.backends.join(',') : 'all']
+        options.runnerArgs = [...rest, '--tier', wanted.tier, '--backends', asMergeBackends({ askedBackends, wantedBackends: wanted.backends })]
         process.env.CAMEL_READING_MODE = 'merge'
         process.env.CAMEL_READING_BASE = base
     }
