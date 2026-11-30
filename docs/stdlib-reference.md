@@ -2389,7 +2389,7 @@ The extent of one axis; a negative axis counts from the last one (`-1` is the la
 #### `pick_at`
 
 ```camel
-pick_at: (t: T[...], position: int, length: int) => T when is_numeric::<T>()
+pick_at: (t: T[...], position: int, length: int) => T
 ```
 
 The element at `position` of a rank-1 tensor whose length is `length`: `t[position]`, with the
@@ -8722,7 +8722,7 @@ is handed to a function that writes the reshape, which is the arrangement `rules
 #### `append_tangent`
 
 ```camel
-append_tangent: (dxs: T[], dv: T) => T[] when is_float::<T>()
+append_tangent: (dxs: T[], dv: T) => T[]
 ```
 
 The tangent of an appended array: the array's tangent with the value's tangent appended. Written as a
@@ -9342,10 +9342,9 @@ vmap_argmax_axis: (xs: T[...], axis: int[], keepdims: bool[]) => int[...] when i
 `argmax<axis, keepdims>(xs)` batched: each row's position of its largest element along the
 axis it was given. The positions are `int` whatever the operand's element is, so the type this
 function is generic in is the operand's (`T`), not its result's.
-    // [1, 2]
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `vmap_argmax_axis([[1.0, 9.0, 3.0], [4.0, 5.0, 6.0]] as float[2, 3], [0], [false])`
+- Example: `vmap_argmax_axis([[1.0, 9.0, 3.0], [4.0, 5.0, 6.0]] as float[2, 3], [0], [false])` gives `[1, 2]`
 
 #### `vmap_argmin_axis`
 
@@ -9355,10 +9354,9 @@ vmap_argmin_axis: (xs: T[...], axis: int[], keepdims: bool[]) => int[...] when i
 
 `argmin<axis, keepdims>(xs)` batched: each row's position of its smallest element along the
 axis it was given, with the earlier position on a tie.
-    // [0, 0]
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `vmap_argmin_axis([[1.0, 9.0, 3.0], [4.0, 5.0, 6.0]] as float[2, 3], [0], [false])`
+- Example: `vmap_argmin_axis([[1.0, 9.0, 3.0], [4.0, 5.0, 6.0]] as float[2, 3], [0], [false])` gives `[0, 0]`
 
 ### The reductions over every axis
 
