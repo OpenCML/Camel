@@ -87,3 +87,40 @@ expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::NoMatchingFunction"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
+
+[[tests]]
+name = "alias.var_argument_same_root"
+desc = "Two `var` arguments of one call that name the same place are two write-backs into one target, and the callee's final value for it would be two values (design principles 3.5, 198). A subscript's element is known only at run time, so the name is what is judged."
+kind = "negative"
+case = "../../../cases/compile/var_writeback/duplicate_root_refused.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::VarArgumentSameRoot"
+expect_output_contains = ["This call writes back into 'a' twice."]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "alias.var_argument_distinct_names"
+desc = "The other half of the rule: two `var` arguments with different names are two targets, so the call is accepted and both names carry their value back."
+kind = "behavior"
+case = "../../../cases/compile/var_writeback/distinct_roots_accepted.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm"]
+expect_exit = 0
+expect_stdout_contains = ["3"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 8000
+[[tests]]
+name = "alias.var_argument_subscripted_root"
+desc = "The name a `var` argument starts with is the target: two subscripts of one array write back into that array twice, and which element each reads is known only at run time, so the name is what is judged (design principles 3.5, 198)."
+kind = "negative"
+case = "../../../cases/compile/var_writeback/subscripted_root_refused.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::VarArgumentSameRoot"
+expect_output_contains = ["This call writes back into 'xs' twice."]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000

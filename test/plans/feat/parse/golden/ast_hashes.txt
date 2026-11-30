@@ -2337,6 +2337,9 @@ c88a7063f8c37555 ok test/cases/compile/var_closure/err_in_place_operator_on_a_ca
 ba52a245a3b5955a ok test/cases/compile/var_closure/ok_update_reads_captured.cml
 5a332c05c2bf95cd ok test/cases/compile/var_param_function/called_with_values.cml
 d0f850640423adb0 ok test/cases/compile/var_param_function/read_graphs.cml
+777b56dfe143ea70 ok test/cases/compile/var_writeback/distinct_roots_accepted.cml
+355175f857815482 ok test/cases/compile/var_writeback/duplicate_root_refused.cml
+7ccd57bb79a92c6a ok test/cases/compile/var_writeback/subscripted_root_refused.cml
 42eb70a58efbd845 ok test/cases/compile/when/applied.cml
 d608a6883b4df499 ok test/cases/compile/when/fold_broken_body.cml
 29eb01f28b3759af ok test/cases/compile/when/function_query.cml
@@ -2962,7 +2965,7 @@ f88afe47bd92f93b ok test/cases/linear/byref/var_capture_reference.cml
 8c7ef62aacba770a ok test/cases/linear/byref/var_function_as_value_function.cml
 f564122f7834552e ok test/cases/linear/byref/var_function_to_operator.cml
 3689f340c5a05298 ok test/cases/linear/byref/var_param_jit.cml
-4e41fdf3410fa0e9 ok test/cases/linear/byref/var_param_reference.cml
+3a2903467612522c ok test/cases/linear/byref/var_param_reference.cml
 fb0c044dd868aec2 ok test/cases/linear/byref/var_param_slot_array.cml
 b3e3f60b746122c4 ok test/cases/linear/byref/var_read_before_callee_write.cml
 2082cc9a6be46a30 ok test/cases/linear/byref/var_rule_subpasses.cml

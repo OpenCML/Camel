@@ -1958,6 +1958,14 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             },
         },
         {
+            SemanticDiag::VarArgumentSameRoot,
+            {
+                "VarArgumentSameRoot",
+                "This call writes back into '{0}' twice.",
+                "Each 'var' argument is a write-back into the caller's name, so two arguments that name the same place are two write-backs into one target, and the callee's final value for it would be two values. Which element a subscript names is known only at run time, so the name is what is judged (design principles 3.5, 198). Hand two different names, or take the value out first and pass the result back afterwards.",
+            },
+        },
+        {
             SemanticDiag::IgnoredSideEffect,
             {
                 "IgnoredSideEffect",

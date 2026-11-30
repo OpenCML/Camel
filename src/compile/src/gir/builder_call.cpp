@@ -2978,6 +2978,10 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
         GCT::node_ptr_t place;
     };
     std::vector<PathWriteBack> pathWriteBacks;
+    // Two `var` arguments of one call that name the same place are two write-backs into one
+    // target, and which element a subscript names is known only at run time, so the name is
+    // what is judged (design principles 3.5, 198).
+    std::set<std::string> varArgumentRoots;
     // The node to link and, at a `var` position, the variable the callee writes (if any).
     const auto passArgument =
         [&](const Argument &arg, bool isVar, Type *param, const std::string &paramLabel) {
@@ -2986,6 +2990,39 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                     arg.early != nullptr ? arg.early : valueOf(arg.node),
                     node_handle_t{},
                     LinkType::Norm};
+            }
+            // The write-back target is the name the argument path starts with, not the whole path:
+            // (a[0], a[1]) writes back into  twice and (v.a, v.b) into  twice, and which
+            // element a subscript names is known only at run time (design principles 3.5, 198).
+            // The root of the path: the first name in it that is a name in the program. An index
+            // expression carries the operator it applies (__idx__) beside the array it reads, so
+            // the walk asks each name and takes the first one the program wrote.
+            const auto rootOf = [&](const GCT::node_ptr_t &expr, const auto &self) -> std::string {
+                if (expr == nullptr) {
+                    return {};
+                }
+                if (expr->type() == GCT::NodeKind::DREF) {
+                    const std::string name = moduleLevelName(expr->name());
+                    if (name.empty() || name.starts_with("__")) {
+                        return {};
+                    }
+                    const size_t cut = name.find_first_of(".[");
+                    return cut == std::string::npos ? name : name.substr(0, cut);
+                }
+                for (size_t i = 0; i < expr->size(); ++i) {
+                    if (std::string found = self(expr->at(i), self); !found.empty()) {
+                        return found;
+                    }
+                }
+                return {};
+            };
+            if (const std::string root = rootOf(arg.expr, rootOf); !root.empty()) {
+                if (!varArgumentRoots.insert(root).second) {
+                    diags_->of(SemanticDiag::VarArgumentSameRoot)
+                        .atOrigin(arg.expr->origin())
+                        .commit(root);
+                    throw BuildAbortException();
+                }
             }
             // ① first cut: the argument stands at a `var` position, where the callee writes the
             // caller's cell back. A name bound to a version has no cell for that write to land in,
