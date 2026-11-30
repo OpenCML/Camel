@@ -5,7 +5,7 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：437 页（`<日期>-<主题>.cn.md`）
+## 索引：438 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
@@ -26,6 +26,7 @@
 | 2026-12-01 | [`2026-12-01-ssa-corpus-shapes.cn`](2026-12-01-ssa-corpus-shapes.cn.md) — 全语料 `--lowering ssa` 形状计数表 |
 | 2026-12-01 | [`2026-12-01-stale-branch-still-valid.cn`](2026-12-01-stale-branch-still-valid.cn.md) — 一条落后枝什么时候还算有效：三个问题 |
 | 2026-12-01 | [`2026-12-01-unmerged-lane-map.cn`](2026-12-01-unmerged-lane-map.cn.md) — `lane/` 下未合枝：能不能进批二 |
+| 2026-12-01 | [`2026-12-01-unnarrowed-branches-break-export.cn`](2026-12-01-unnarrowed-branches-break-export.cn.md) — 2026-12-01 不收窄的臂写会破导出：`-d` 那辆车为什么不进队列 |
 | 2026-12-01 | [`2026-12-01-w4-prl-window-readings.cn`](2026-12-01-w4-prl-window-readings.cn.md) — W4：`prl` 的 `T_S` / `T_1` / `T_P` —— 工作站窗口读数（2026-12-01 04:40 窗口） |
 | 2026-12-01 | [`2026-12-01-w4-prl-window-recipe.cn`](2026-12-01-w4-prl-window-recipe.cn.md) — W4：`prl` 的 `T_S` / `T_1` / `T_P` 测量配方 |
 | 2026-11-30 | [`2026-11-30-0400-report.cn`](2026-11-30-0400-report.cn.md) — 04:00 报点（11-30） |
