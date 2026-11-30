@@ -62,6 +62,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { scanDirs, PARTS } from './lib/source-roots.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -69,7 +70,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 // `src` holds the five blocks and the standard library since the move, and the seven
 // tools are `src/tools`; a directory a checkout does not have is skipped rather than stat'ed, so a
 // tree of either layout is scanned instead of crashing on the way in.
-const SCANNED = ['src', 'src/tools', 'include', 'modules', 'tools']
+const SCANNED = scanDirs(PARTS, ROOT) // every part: the list is scripts/lib/source-roots.mjs
 
 const SOURCE = /\.(?:h|hpp|hh|hxx|cpp|cc|cxx)$/
 

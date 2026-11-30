@@ -37,6 +37,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import url from 'node:url'
+import { scanDirs, ENGINE_PARTS } from '../../scripts/lib/source-roots.mjs'
 
 const HERE = path.dirname(url.fileURLToPath(import.meta.url))
 const SELF = url.fileURLToPath(import.meta.url)
@@ -47,8 +48,9 @@ const REPO_ROOT = path.resolve(HERE, '..', '..')
 // layout move, `src/kernel/`, `src/parse/`, `src/compile/` and `src/stdlib/` after it, and all of
 // them under `src/` since the move. The names of the earlier layouts stay in the list, so
 // a checkout of one is read the same way.
-const SOURCE_ROOTS = ['src/kernel', 'src/parse', 'src/compile', 'src/stdlib', 'kernel', 'parse', 'compile', 'lib']
-const ROOTS = [...SOURCE_ROOTS, 'src/tools', 'scripts', 'examples']
+// The C++ roots are scripts/lib/source-roots.mjs, one list for every scanning script.
+const SOURCE_ROOTS = scanDirs(ENGINE_PARTS, REPO_ROOT)
+const ROOTS = [...SOURCE_ROOTS, ...scanDirs(['tools'], REPO_ROOT), 'scripts', 'examples']
 const LIBRARY = path.join(REPO_ROOT, 'src', 'stdlib')
 // The core's own declarations: one file, `src/stdlib/std.cml` -- the same spelling since the layout
 // move, when the flat library became one directory per module and this file kept its name.
