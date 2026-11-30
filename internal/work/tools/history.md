@@ -499,3 +499,16 @@ node scripts/diagnostics-catalog.mjs --check --root <树>                    →
 ## 2026-12-01T03:05:00+08:00 既有缺口（不属任何一笔，记缺陷）：`runtime JitExecHasNoKernel` 缺 `examples.tsv` 的 pin
 
 尖上 `src/kernel/diagnostics/registry.tsv` 有 `runtime JitExecHasNoKernel 0x0001B6`，但 `examples.tsv` 里**没有它的 pin**；`diagnostics-catalog.mjs --write` 会顺手补一行 ⇒ 这是一笔独立的补丁，**不卷进任何车**。冻结后补（或下一次动 registry 时一起）。
+## 2026-12-01T03:07:00+08:00 未合枝清点第二件：26 条按"再装一次要花什么"分档
+
+页面 `internal/reports/2026-12-01-lane-readiness.cn.md`（`docsgen/lane-readiness` 一笔 `2f78a06cbf`）。判据是 `.git/camel-read/<sha>.lane` **记录**（读记录不算构建）。
+
+**基线红钉法**：取现尖上 `lag=0` 的那份记录（`native-decl-unloaded-badalloc`：`base=cfe907a613`、`4809/4789/1`），它的唯一红 = `transforms / transpose_loop_escape.two_values_of_two_kinds.nvm` ⇒ 这就是基线。
+
+| 档 | 条件 | 条数 | 名单 |
+|---|---|---|---|
+| **A 免读可装** | 有记录、`mode=merge`、`base`=现尖、`dirty=0`、红只有基线 | **1** | `native-decl-unloaded-badalloc` |
+| **B 换底重读** | 有记录但 `base` 落后（各 1 次构建 + 计划） | **13** | `block-identity`(299)、`cc-eval-readings-c1`(36)、`devices-warning`(310)、`exec-plan-counters`(221)、`find-race-lowering`(55)、`module-ref`(246)、`opt-inline-effect-chain`(207)、`opt-inline-vjp-tag`(13)、`pass-as-function-jit-with-arguments`(148)、`pass-as-function-tangent-arr`(275)、`ssa-branch-carry-tuple`(90)、`tools-bench-selection`(36)、`var-paths-field-root`(253) |
+| **C 先修** | 无记录 9 / 基线外红 3 | **12** | 无记录：`cc-capture-table`、`e8-heldgraph`、`export-model-one-road`、`misc-cmake-verify-deps`、`ssa-branch-carry-tuple-d`、`ssa-loop-carried`、`ssa-residue`、`varpaths-m1`、`w7-crosslang`；基线外红：`cc-coverage-table`、`edit-block-g`、`var-paths-top-level-var` |
+
+**两条口径**：① `.lane` **按被测 commit 归**，所以换基后的新 commit **不能借原枝的记录**（`ssa-branch-carry-tuple-d` 就是这样落进 C 档）；② 记录里的 `red=` 路径都指向 `/home/zjwei/camel-work/<树>/`，那是**同一仓库的别的工位树**（共享同一个 `.git/camel-read`），判据不受影响；③ **"无记录 ≠ 没读过"**——单点 `-Plan` 的跑法不写 `.lane`。
