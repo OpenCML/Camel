@@ -219,3 +219,17 @@ ssa-default-path     2451/2448/3          ← pg96 两条 + ast_record_changed
 口径以归档 CC2027/eval/DESIGN.md 为准；W 各条走同一条工作站测量线，判据逐条列编号，读数逐条记在下面。
 
 由 `cc-eval-readings`、`w8-saturation`、`w1-rq1-matrix`、`w2-e8-commit`、`w3-runtime-cost`、`w5-rq2-ablation`、`w6-rq3`、`w7-external-refs`、`w9-library-table`、`w10-match-throughput`、`w11-ptq`、`cc-supplements` 合成，下面是它们原来的记录，按时间排。
+
+## 2026-11-30T19:34+08:00 协调者：读数
+
+九个 W 事项的现状（旧目录已按 `D-1130-313` 删，读数原文此前在各旧页；本页是唯一去处）：
+- **W1 rq1 矩阵**：页在 integration（页首 `提交 ae852e3c0b`）；§5a prl c1 格判**不可比**——两趟 10 个样本、极差 48.8%/18.1%、`load` 与时间无单调关系（`load 3%` 那次反而更快、`load 1%` 那次更慢），与另三列 c1（22.5 s 量级）比值 **≈1.97–2.05×** 只报数不定因；**须在宽度 ≥4 那轮重设绑核与窗口后重测**，不给中位。
+- **W2 e8 提交段**：`lane/e8-heldgraph`（13 笔、落后 125+）在压两笔换底；**21:00–21:20 E8 窗口**（同脚本、两档、各 ≥3 轮）读数进本流。
+- **W3 运行时开销**：`lane/w3-runtime-cost` 已在尖上；探针读数未整篇收口。
+- **W5 rq2 消融**：`lane/c4-ort-comparison` 落后 115+，未做（C1 不做）。
+- **W6 rq3**：`lane/w6-rq3` 已在尖上。
+- **W7 外部参照**：无枝、未做。
+- **W9 库表**：无枝、未做。
+- **W10 match 吞吐**：`docsgen/w10-throughput/` 八页已在尖上；匹配器 220k–246k 匹配/秒、rewrites 恰一半、`saturate` 二次、`view` 30 µs → 7.3 ms、`edit` 0.255 ms → 42.1 ms；**40 档 `[load]` 17/18，不得支撑任何"与规模无关"的结论**。
+- **W11 ptq**：`lane/w11-ptq` 已在尖上。
+口径：截稿（2026-12-03）后本流只保 W1/W10 定版，其余按"不做"收。

@@ -329,3 +329,9 @@ L370: #if ENABLE_FASTVM_JIT          ← 类型在 #if 之外，两种构建里�
 元层：合并位与测试的吞吐，事项层与插件，过程痕迹的清理，测试断言不许空过。
 
 由 `merge-throughput`、`test-throughput`、`case-threads`、`work-items`、`traces-tools`、`traces-prose`、`vacuous-verdict`、`local-seat`、`promote-tools`、`test-kinds`、`ort-bundle`、`nojit-build-jitrefusal` 合成，下面是它们原来的记录，按时间排。
+
+## 2026-11-30T19:34+08:00 协调者：阶段
+
+旧事项已按 `D-1130-312/313` 并入十四条目标流，下列九件**分支早已合入 integration、只差验收读数**（暂记在本页，验收时改成完成）：
+`atomic-block`、`block-identity`、`cc-supplements`、`refactor-r1-guards`、`refactor-r2-layers`、`refactor-r3-testpasses`、`refactor-r9b-roots`、`startup-speed`、`test-throughput`。
+验收口径：每条给"在哪个尖上读的、哪份整层/晋级读数证明它已生效"；没有读数的不算完成。
