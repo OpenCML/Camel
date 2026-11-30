@@ -186,3 +186,21 @@ args = ["${case}", "std::nvm"]
 expect_exit = 0
 expect_stdout_exact = "taken: f\n"
 expect_output_not_contains = ["not exported", "is declared as imported", "PassInternalError"]
+
+# The other side of a module's pass being a value: a pass whose declaration says what it touches
+# (`tiles::compile` states `uses var driver`) has an operator that would have to carry that clause,
+# and the entry a pass call enters declares no resources. The name is a word of the pipeline, and
+# taking it as a value is refused with the clause quoted: the import is right, and what is missing
+# is the pass's resources on its operator. The refusal used to surface as an internal error
+# (`std::bad_alloc`) from the export stage, so the entry also pins that nothing crashes.
+[[tests]]
+name = "value.module_pass_that_states_resources_is_refused"
+kind = "negative"
+desc = "`tiles::compile` declares `uses var driver`, so it is a pipeline word: taking the name as a value is refused with the clause quoted, as a diagnostic and not an internal error."
+case = "../../../cases/modules/pass_as_value/take_pass_that_states_resources.cml"
+args = ["${case}", "std::nvm"]
+timeout_ms = 20000
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::PassDeclarationStatesResources"
+expect_output_contains = ["The pass 'tiles::compile' states 'uses var driver", "so it cannot be taken as a value"]
+expect_output_not_contains = ["internal error", "std::bad_alloc", "NativeResourceMismatch", "ImportNameNotExported"]
