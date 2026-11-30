@@ -131,10 +131,10 @@ slot_t __pass_order__(ArgsView &, ArgsView &norm, Context &ctx) {
 }
 
 /// The seven passes a program may call as a function, written once so this file can say which
-/// operators its executors answer for. It is not the list of every pass: the table is that list,
-/// through `OperatorTable::passKernelOperators()`, and the table also holds passes this file has no
-/// executor for. The two are kept apart on purpose -- this one is an assertion about the table,
-/// checked at startup below, not a second copy of its contents.
+/// operators its executors answer for. It is not the list of every pass: the executor layer's store
+/// is that list, and it also holds passes this file has no executor for. The two are kept apart on
+/// purpose -- this one is an assertion about the store, checked at startup below, not a second copy
+/// of its contents.
 constexpr const char *kPassCallUris[] = {
     "std:cxx::inline",
     "std:cxx::fold",
@@ -169,7 +169,7 @@ void declareStdPassCallTraits() {
         // table does not hold as a pass kernel would be a call this file answers for and the table
         // does not know is a pass. It is a development-time mistake, said out loud rather than
         // discovered later as a call that quietly did nothing.
-        if (table.passKernelOf(table.intern(uri)) == nullptr) {
+        if (::passKernelOf(table.intern(uri)) == nullptr) {
             std::fprintf(
                 stderr,
                 "camel: operator '%s' is listed as callable as a pass but the table holds no pass "
