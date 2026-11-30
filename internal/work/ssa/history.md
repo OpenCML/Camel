@@ -276,3 +276,12 @@ worktree: D:/Projects/Camel-wt/ssa-residue2  2d4ef5e38f [lane/ssa-path]   ← �
 **(b) 治"单名 + 结果在臂外"**：`armList[a]->output/value/type` 从 `members.size() > 1` 里移出、**单名也写**——**不是物化、不造对象**，读侧 `builder_control.cpp:2713-2714` 未动。
 **(a) 治"两臂都写"**：真因由探针钉住——两臂结果各在各自 region（19/25），**跨臂被读的是 `FILL 16`（臂 0 写的元组）** ⇒ **臂 1 开始时 SSA 环境里 `t` 仍指臂 0 的值**（臂间环境泄漏）。修法 `SsaEnv::beginArm` **一处定义**、建臂那一处调用（`kind == Arm`）；循环部分走 `declarePort`，是**同一条陈述的另一种写法**——正是决策者条件①要的"一处、对所有区域同一条"。
 **措辞纪律**：这次是**槽位写入**，不是物化；B2 之后要删的是"值节点交接"这件事本身，不是这行槽位写入。
+## 2026-12-01T02:05+08:00 交回：携带枝补两条覆盖 + 一条老枝判"保留"
+
+**交回**：`lane/ssa-branch-carry-tuple@558fc4a6e8`（3 笔）。基 `74913ea420`、干净树 `-AsMerge` ⇒ `total 2556, pass 2555, fail 1`，**唯一红是基线 `transpose_loop_escape.two_values_of_two_kinds.nvm`**；`.lane` 706 B、`mode=merge`、`dirty=0`。`ssa_lowering` 全族 `35/35`。
+**第二笔**（`558fc4a6e8`，协调者要求补的覆盖，**不属于本事项语义**）：`branch_join_two_names.cml`（循环里两臂各写一个名字，读回 `20 / 2`）+ `branch_join_one_arm.cml`（**分支外** `if`，用 `pick(2)` 守住避免常量折叠替我们选臂，`a=1,b=2` → 写 `a=3`，读回 `3 / 2`），计划加 4 条（两形 × `legacy|ssa`）、`backends = nvm/fvm/jit` + `backends_agree`、`expect_stdout` 钉死。补的原因是：**尖上 `878049eafc` 已把机制做出来，但"两臂各写不同名字"与"分支外 if 保留未写的那一个"这两形没有用例**——机制有了、覆盖没跟上，下次谁改都不会红。
+**期望值口径**（值得沿用）：先用 `expect_exit=0` 跑一遍确认两形成立，再把用例注释里那两句话（"20 and 2"、"`b` is 2, the value it had before the branch"）写成 `expect_stdout`，重跑 `12/12` 通过 ⇒ **注释与输出逐字对上，不是从输出抄的**。
+**`ast_hashes.txt` 的一个坑**：`-UpdateAstHashes -AstOnly <单文件>` 会**顺带重写 `benchmarks/cc/**` 的 15 行**（哈希变了）⇒ 还原后手工只插本事项那几行；本枝最终 `+4`（第一笔 2 条 + 第二笔 2 条）。
+
+**`lane/ssa-residue@5364dbcb40` 判"保留"（不删、不动、不打 tag）**：行为判据（5 个 probe 形状 × 两路）`field_write`/`loop_carried_plain`/`path_write_in_arm`/`two_writes_in_arm` 全过，**`var_argument.ssa` 仍拒**：`--lowering ssa does not handle a var handed to a call that writes it through its var parameter yet`（legacy 通过）。⇒ **`D-1201-030` 那一类没被 `878049eafc` 覆盖**，而它枝上独有 **10 个 `src` 文件（505+/98−）** + 5 个 probe 用例 → 冻结后以它为基础换底重开，**比现在删掉省事**。三篇报告页在尖上已有同名三份，重开时不要带那三份。
+**`lane/multi-exit-join`**：判"被 `878049eafc` 取代"，已 `tag archive/multi-exit-join` + 删枝（`git branch --list '*multi-exit-join*'` 空）。
