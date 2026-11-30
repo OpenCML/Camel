@@ -268,7 +268,7 @@ const reportsOf = (job) => Object.fromEntries((job.files || []).map((file) => [p
     check('the readings count the final verdicts of the layer', record.readings?.total === 5 && record.readings.pass === 2 && record.readings.fail === 1 && record.readings.skip === 1 && record.readings.known === 1, JSON.stringify(record.readings))
     const reds = files['promotion-5-reds.tsv'] ? fs.readFileSync(files['promotion-5-reds.tsv'], 'utf8') : ''
     const durations = files['promotion-5-durations.tsv'] ? fs.readFileSync(files['promotion-5-durations.tsv'], 'utf8') : ''
-    check('the red table holds plan id and case, and the durations hold every case', reds === 'p\told_red\n' && durations.split('\n').filter((l) => l && !l.startsWith('#')).length === 5, `${JSON.stringify(reds)} / ${durations.split('\n').length} lines`)
+    check('the red table holds plan id and case, and the durations hold every case', reds === '# 2 failed in this layer; 1 taken in as known, 0 as flaky; 1 left in this table\n# plan\ttest\tclass\tevidence\np\told_red\texit\tstatus=fail\n' && durations.split('\n').filter((l) => l && !l.startsWith('#')).length === 5, `${JSON.stringify(reds)} / ${durations.split('\n').length} lines`)
     check('the lock is free and no publish happened', !fs.existsSync(path.join(s.state, 'promotion', 'lock')) && !fs.existsSync(s.file('published.json')))
 }
 
@@ -487,6 +487,28 @@ const reportsOf = (job) => Object.fromEntries((job.files || []).map((file) => [p
     promote('start', f.args)
     const unlisted = await until(f, ended)
     check('when the plan tree cannot be listed the case stays absent and the message says so', unlisted.job.phase === 'failed' && /q\/skipped/.test(unlisted.job.error || '') && /could not be listed/.test(unlisted.job.error || ''), `${unlisted.job.phase} ${unlisted.job.error}`)
+}
+
+// ---- 2c''. every red line says why it is red, and the table says what it is a part of
+{
+    const rows = [
+        ...BASE_ROWS.slice(0, 4),
+        row('q', 'slow', 'pass'),
+        row('r', 'late', 'fail', { timed_out: true }),
+        row('r', 'costly', 'fail', { cpu_ms: 900, cpu_budget_ms: 500 }),
+        row('r', 'killed', 'fail', { signal: 'SIGSEGV' }),
+        row('r', 'asserted', 'fail', { verify_ms: 12 }),
+        row('r', 'plain', 'fail'),
+        row('r', 'unsteady', 'flaky'),
+    ]
+    const s = scenario({ rows })
+    promote('start', s.args)
+    const { job } = await until(s, ended)
+    const files = reportsOf(job)
+    const table = files['promotion-5-reds.tsv'] ? fs.readFileSync(files['promotion-5-reds.tsv'], 'utf8').split('\n') : []
+    const wanted = ['p\told_red\texit\tstatus=fail', 'r\tasserted\tassertion\tverify_ms=12, status=fail', 'r\tcostly\tbudget\tcpu_ms=900 > cpu_budget_ms=500', 'r\tkilled\tsignal\tsignal=SIGSEGV', 'r\tlate\ttimeout\ttimed_out=true', 'r\tplain\texit\tstatus=fail']
+    check('each red line carries its class and the field the class was read from', wanted.every((line, i) => table[i + 2] === line), JSON.stringify(table))
+    check('the table opens with the denominator: failed in the layer, taken in as known and as flaky, left', table[0] === '# 8 failed in this layer; 1 taken in as known, 1 as flaky; 6 left in this table', table[0])
 }
 
 // ---- 2d. a child that hangs past its limit ends the job in that phase, with no process left
