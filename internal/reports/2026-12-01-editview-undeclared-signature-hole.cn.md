@@ -3,6 +3,13 @@
 读数在 `5d7cb984c0`（当尖），二进制 `out/latest/build-info.json` 戳的就是这个 sha，`out/latest/bin/camel`
 的 mtime `2026-12-01T04:44:59+08:00`。
 
+**2026-12-01 补记：这个洞已经堵上了。** 下面记的是洞开口时的读数。堵它的是
+`lane/editview-block-type`（一笔）：原判据 `tt::as_ptr<FunctionType>` 在 release 下是 `static_cast`、
+对任何类型都非空；改成 `is_instance_of<FunctionType> || containsTypeVar` 之后，`edit` 块位置写的类型
+不是函数类型就**在编译期拒**，报 `SemanticDiag::EditBlockTypeNotAFunction`（`0x000224`）并带上期望类型与位置；
+`rc=1`、`stdout` 0 字节、四个后端（`.nvm/.fvm/.jit/.prl`）首行诊断相同，新用例
+`test/cases/probe/editview/block_type_not_a_function.cml` 钉住。**下面第 1 节那段程序现在编不过**，
+读数只作为"洞曾经存在"的记录。
 这条是给决策者的**记账**，不是用例：**不钉期望**。理由在第 3 节，一句话是"每次都不一样，钉哪个数都是把缺陷写成标准"。
 
 ## 1. 程序原文（最小化）

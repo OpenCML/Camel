@@ -306,3 +306,10 @@ only these back ends run, and `all` runs every one)
 **残留位置更正**：那 16 项**不在主检出**（主检出 status -uall 0 行），在池子槽 Camel-wt\console-res；全部 mtime **11-30 23:12**，早于修复提交 3c56fa89bb（11-30 23:49:42）37 分钟 ⇒ **修前遗留债**。判：**删 16/16**（已 git clean -f -- <16 个名字>，删后 status -uall 0 行，未碰那行已跟踪改动 internal/tools/prl-width.ps1）；**入库 0 项**（git grep 证明这些名字只出现在 <out: 写侧）；**.gitignore 不加**（?? 行本身就是警报，因已修且有防再犯自测）。
 **名字错误（一字符）**：文档与内部记录把文件名写成 🐫（双峰），而 nv_paths.cml:21 写的是 🐪（单峰）⇒ 按 🐫 grep 现场一无所获。已改：docs/test-plans.md:2396、internal/archive/pending-work.cn.md:449、internal/work/misc/history.md:194（协调者）+ scripts/check-plan-refs.mjs:44、	est/tools/tree-guard.mjs:12-13、	est/cases/tools/tree_guard.mjs:146（车道，lane/misc-emoji-name-mismatch @ e0eb659883，4 处）。自测 	ree_guard 改前改后 rc=0（那条自测在 **slow** 层，-Tier fast 选不中）。
 **一个自己踩的坑**：用 PowerShell [char]0x1F42B 做替换时把三个文件写成**空文件**（ConvertFromUtf32 的长度与 WriteAllText 的承接没核），已 git checkout -- 恢复并改用 node 重做，逐个核「替换 1 处、字节数不变」。
+
+## 2026-12-01T06:10:00+08:00 诊断覆盖两条红：补 3 条名钉、删 2 条假码，两门转绿
+枝 `lane/diag-coverage-pins @ 0a4985ded9`，只改 3 个**计划文件**（`scripts/` 一个没动，`PINNED_COVERAGE_RECORDED` 仍 16），`+8/−5`。
+**两门**：`diagnostics-catalog --coverage-check` rc=1（`4 problem(s)`：2 条"声明了没有用例提及" + 2 条"钉了不存在的码"）→ **rc=0**；`--pinned-coverage-check` `318 of 340 (3 named exception(s), 19 with no assertion)` → **`321 of 340 (… 16 …)` rc=0**。
+**19→16 是哪三个**（按引入笔查，不是随手挑）：`689d7e6fec` 带进的 `DeclaredSignatureMismatch`、`DeclaredEffectExceeded`，与 `a6d4f48234`/`96792bbb7f` 的 `JitExecHasNoKernel`；三条都用 `expect_diagnostic_name` 钉在已有用例上（`probe/editview.plan.toml` 两条、`feat/opt/jit_compile.plan.toml` 一条）。**没有调门槛**。
+**两条假码**：`RuntimeDiag::First`/`Late` 全仓只出现在那四行计划里，`registry.tsv` 从没有过、也不是改名（用例里是用户 kind `fail('First', …)`）⇒ 删掉"钉不存在码"那半句，保留消息断言与"不出现 a later round"。
+**唯一剩红是先在的**：`catalog.doc_is_generated` ⇒ `--verify-doc` rc=1（`docs/diagnostics.md` 落后于 `registry.tsv`，命令只读 registry 与 doc、不读计划），跟着 `17059b116b` 来；处置归合并位：每批装完跑 `--write` 再核 `--verify-doc`，变了随批提交。
