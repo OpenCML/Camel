@@ -151,9 +151,11 @@ const camel::runtime::Program *foldTypedOperators(
  * The std::opt fixpoint on `program`, with `config` for its call-rewrite rounds. `program` may
  * be detached from the running program (a function being exported); then the program is left as
  * it is. Stops after `maxRounds` rounds (each unrolls about one more level of a recursion of
- * static depth). Returns the rewritten program.
+ * static depth). `maxRounds` is the caller's number: the entries that call this function state
+ * their own bound, and no default is written here -- a caller that names no round is a compile
+ * error rather than a bound it never chose. Returns the rewritten program.
  */
 const camel::runtime::Program *simplifyGraph(
     const camel::core::context::context_ptr_t &context, const camel::runtime::Program *program,
-    const OptimizeRewriteConfig &config, std::ostream &os, size_t maxRounds = 16,
+    const OptimizeRewriteConfig &config, std::ostream &os, size_t maxRounds,
     GraphIRPass *caller = nullptr);
