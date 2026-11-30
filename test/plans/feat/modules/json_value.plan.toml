@@ -180,7 +180,8 @@ name = "json.gc.default.prl"
 desc = "A Json kept across allocation in a frame slot, through a function and in an array of Json is traced (mark-sweep, no forced collection; prl). As an `any` it was not."
 kind = "behavior"
 case = "../../../cases/modules/std/json/json_gc.cml"
-args = ["${case}", "--arg", "n=20000", "${run_prl}"]
+args = ["-t", "${cores}", "${case}", "--arg", "n=20000", "${run_prl}"]
+cores = 2
 envs = []
 expect_exit = 0
 expect_stdout_starts_with = "20000 [alpha, beta, gamma] x-20000\n20000 [v-0, v-1, v-2]"

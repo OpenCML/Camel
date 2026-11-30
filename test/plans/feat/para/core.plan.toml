@@ -25,7 +25,8 @@ name = "file_chunk_hash"
 desc = "Checks PRL can combine chunked file IO, worker-local hashing, and deterministic reduction."
 kind = "behavior"
 case = "../../../cases/para/core/file_chunk_hash.cml"
-args = ["${case}", "${run_prl}"]
+args = ["-t", "${cores}", "${case}", "${run_prl}"]
+cores = 4
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 # 60 s: what this entry is measured by is the process's own CPU time, and nearly all of that CPU is
@@ -228,7 +229,8 @@ name = "filter_keeps_all.tf"
 desc = "filter keeps every element whose predicate holds, also when the predicates run concurrently: forty filters over 3000 elements, count and sum of the kept elements checked. (The verdicts were bits of one std::vector<bool>, and concurrent writes to neighbouring bits lost some.)"
 kind = "behavior"
 case = "../../../cases/para/core/filter_keeps_all.cml"
-args = ["${case}", "std::prl"]
+args = ["-t", "${cores}", "${case}", "std::prl"]
+cores = 2
 expect_exit = 0
 expect_stdout_contains = ["filter_keeps_all total=80119959000"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
