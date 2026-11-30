@@ -431,7 +431,6 @@ assert(value === '42', `the value main returns, read from -o: ${value}`)
 }
 """
 
-
 # The defect sample, kept as a program that is refused today: the write and the loop's read
 # are in one region, so the copy the inliner made has no order between them.
 # `work`'s body reads a `var` array inside an inner loop and writes it after the loop, both in the

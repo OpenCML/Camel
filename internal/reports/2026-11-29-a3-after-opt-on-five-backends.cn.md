@@ -101,11 +101,11 @@ A3 的三个数组是 `place` 的 **`var` 参数**（`func place(c: int, n: int,
 [SUMMARY] total: 1502, pass: 1502, fail: 0
 ```
 
-本枝**没有**往 `feat/opt` 加条目（A3 仍然被拒，不能把"不拒"写成断言），只带了 W1 自己那条翻绿的计划。用例本体在：
+本枝**没有**往 `feat/opt` 加 A3 的条目（A3 仍然被拒，不能把"不拒"写成断言），只带了 W1 自己那条翻绿的计划。A3 用的程序与读数脚本**不进树**：探针一律不留，而被拒的程序没有任何计划条目能点名它（写"期望被拒"要么挂 `known_fail`，要么永远红）。它们在这份读数里的位置是：
 
-- `test/cases/opt/queens_effect_order.cml` —— 新增，A3 原文 + 出处（`4fc6bef7f7` 的 `benchmarks/rq1/matrix/a3_queens.cml`）；
-- `test/plans/probe/a3_opt_backends.plan.toml` —— 四个读数条目（`refuse`/`values`/`control`/`plain`），`tier = "debug"`，是读数不是闸门；
-- 等这条缺陷修好，`refuse` 那条读数应成为 `feat/opt` 里的闸门（`e9` 或 `commit_refusal` 均可），断言"exit 0 + 无该诊断"。
+- `test/cases/opt/queens_effect_order.cml` —— A3 原文，出处 `4fc6bef7f7` 的 `benchmarks/rq1/matrix/a3_queens.cml`；照 §1 的命令按出处还原即可重跑；
+- 读数脚本与其计划（`refuse` / `values` / `control` / `plain` 四条，`tier = "debug"`）同理，只用于取这里的读数；
+- 等这条缺陷修好，"五后端不再拒"应当成为 `feat/opt` 里的一条闸门（`e9` 或 `commit_refusal` 均可），断言"exit 0 + 无该诊断"。
 
 ## 7. 判据 ④：拒绝的路径
 
