@@ -494,3 +494,15 @@ o-child、pre-spawn）都在尖上，ssa-residue-recount.ps1 也在尖上（车�
 o-child 只占 6.68%，页上那组是 91% 的另一形状）；W1-2/W1-3 → 可重跑·不可比（真 CSV 是工作站产物、仓库里没有，只跑合成表自测）。
 **两个分母要写清**：复制表白 **26 行**（对过 10 / 不可比 9 / 缺脚本 3 / 不做 4 / 缺定义 0）与审计页 **24 行**（齐 11 / 缺定义 0 / 缺脚本或不可重跑 13）——审计页把"缺脚本"与"不可比"合成一格、且不抄晋级/闸门两行。
 **W6 的判定依据过期**（已批更正）：缺的不是"读数页"（cc-eval-w6/2026-11-30/SUMMARY.cn.md 在仓库里），是**驱动脚本 + 定版读数**（git grep '4433' 在 *.mjs/*.js/*.ps1 0 命中）；判定格不动。
+
+## 2026-12-01T07:0x W6 全量驱动修好：语料 4603（`lane/paper-numbers-scripts-b1-tool @ e7addbc141`，`79+/38−`）
+
+**修的因**：`find … | while read` 那条循环**继承了标准输入**，读 stdin 的用例吃掉了后面的路径 ⇒ 少枚举。改成"清单落文件 + `done < "$list"` + 两次 `timeout … </dev/null`"，并加自检"**清单数 ≠ 记录数就 exit 2**"。
+
+**语料实数**：`find test/cases benchmarks examples -name '*.cml' -type f | wc -l` ⇒ **4603**（`test/cases` 4468 + `benchmarks` 100 + `examples` 35）。**之前引用的 4572 是错的**（继承 stdin 少算 31）。
+
+**修后桶（`D:\Temp\w6-records3.tsv`，4603 行）**：`identical 2458`、`different 19`、`refused-same-diagnostic 1953`、`timeout 14`、`other 159`；`no time was read, printed or compared`。与修前差：`2438→2458 (+20)`、`1945→1953 (+8)`、`156→159 (+3)`、`19` 与 `14` 不变，合计 `4572→4603`。`-Records` 复算旧记录仍是 4572 ⇒ **分类器没改**，变的是被枚举到的程序数。
+
+**稳定性初判（两轮对照）**：**稳定复现 5 条** —— `modules/dup_protocol`（134/134）、`modules/autodiff/library_vjp_rule_constant`（139/0）、`library_loop_branch_in_machine`（0/139）、`compile/transforms/jvp_range_loop_is_lifted`（0/139）、`transpose_loop_escape_int`（0/139）。**不稳两条** —— `modules/io/roundtrip`、`para/core/block_sort_merge` 两轮翻面；`para/core/bootstrap_medians` 两轮都不同但有线程/时钟嫌疑 ⇒ **"19 条不同"是这一轮的 19 条，不是"恰好 19 个程序会分歧"**，页里必须这么写。
+
+**记录不入库**：300 KB 生成物、随时可重算、且下一次全量就跑作废 ⇒ 只在页里写"如何重算"，不提交记录文件。

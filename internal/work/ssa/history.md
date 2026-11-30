@@ -361,3 +361,17 @@ worktree: D:/Projects/Camel-wt/ssa-residue2  2d4ef5e38f [lane/ssa-path]   ← �
 
 ## 2026-12-01T05:35:00+08:00 ssa-loop-carried 换底重取（65cb199165，基 9509017878）
 零冲突、1 笔、树空；--numstat 与交回逐行相同（uilder_ssa.cpp +98、ssa_lowering.plan.toml 21/11 等 7 文件）。-AsMerge ⇒ 3882/2452/1、[FAIL] 只有基线 	ranspose_loop_escape…nvm、**opt.regions 两条 0 次出现**（没被带走）；-Plan modules/onnx 四后端 **123/123**。.lane 来自只跑 vm 那趟（-Backends 被吞，第 6 位 multi-backend-records 修它），全后端口径用 -Plan。**8aa5250adc 仍未进尖** ⇒ ssa_lowering.plan.toml:201-251 的 addative 并集冲突还没到；进尖后要再换底一次、只接 additive，>3 处停手。
+
+## 2026-12-01T07:0x SSA 第一层：具名拒绝 + 假话改真（`probe/inplace-append-in-arm @ 5bc1a89d69`，2 笔）
+
+**修前**：`arm_last_use.cml --lowering ssa` ⇒ `internal error: Runtime graph 'main' breaks its edge invariants (1 violation(s)): graph 'main' node 12 (7): arm 1 yields a int, the JOIN is a int[]`，后面还跟着一句假话 "No shape the program can write reaches it."
+
+**修后**：`…/arm_last_use.cml:4:9: [Error]: --lowering ssa does not handle a branch arm whose value does not fit the JOIN's type yet: the `if` written here.` ⇒ **exit 1 但不再是内部错误**。名字 `LoweringClass::ArmValueType`，挂在**既有的** `SemanticDiag::LoweringNotImplemented` 下 ⇒ **`registry.tsv` 340 codes 不变**（没有新码，是既有码的新类名；不为凑判据新开码）。
+
+**根因（调试打印定出，不是猜）**：`arms=2 absentElse=0 joinsNoValue=1 join=int[]`、`arm0 exit=int[]`、`arm1 exit=int` —— 语句位置的 `if` 里 JOIN 的类型取自"写 `var` 的那个臂"。拒绝条件因此落在"**某臂 exit 类型装不进 JOIN 类型**"上（按 `joinsNoValue` 一律拒会误伤两臂同型的合法形状）。
+
+**读数**：`flat_append.cml`（同一句 append、不在分支里）`--lowering ssa` ⇒ exit 0、stdout `[1]`；`arm.plan.toml`/`ssa.plan.toml` `-Tier all` 各 **2/2**；`--changed -Tier fast` 选中 **8399** 条 ⇒ `pass 4955, fail 1`，红只有基线 `transpose_loop_escape.two_values_of_two_kinds.nvm`、`XFAIL compositions.grad_vmap_f.fvm` ⇒ **新红 0**。
+
+**那句假话**：`git grep -rn 'No shape'` 命中**正好两处**（`src/tools/camel-cli/main.cpp:303`、`check.cpp:76`），都改成 "a shape a program can write reached a build with no answer for it"；其余命中是正常的"代码走不到"，未动。
+
+**记账（冻结后）**：同族**另一条**内部错误——两臂**都** append 时 `OPER 14 (:struct/append_arr) runs between BRCH 13 and its JOIN 12 and belongs to two arms, 0 and 1`（**臂之间共用了本该每臂一份的算子节点**），比这条更深，未动。
