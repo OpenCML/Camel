@@ -54,6 +54,7 @@ import { changedBase, plansForChanges, resolvedSelection } from '../../runner.mj
 import { measuredInstall, negativeSweepAccounting, negativeSweepLine } from '../run-tests.mjs'
 import { overSelectionProblems } from './over-selection.mjs'
 import { cudaVisibilityAudit } from '../check-cuda-visibility.mjs'
+import { planKindProblems } from '../plan-kinds.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(here, '..', '..', '..')
@@ -1351,6 +1352,9 @@ if (unreachablePlans.length > 0) {
         + `so they are not the branch's plans and this check does not fail on them.`
     )
 }
+
+//  --- plans are filed by kind: regress/ mirrors feat/, ids carry the kind and are unique ------
+problems.push(...planKindProblems(repoRoot).map((problem) => `plan-kinds: ${problem}`))
 
 //  --- no fast case path selects a slow-cost plan in full --------------------------------
 // The mirror of the check above. A plan file target runs in full whatever `--tier` says, so a

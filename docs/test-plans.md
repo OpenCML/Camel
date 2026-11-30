@@ -14,6 +14,53 @@ Test plans describe how the repository test runner executes Camel cases, compare
 
 When adding a new feature or test case, manually run the case from the command line first, inspect the raw execution flow and stdout/stderr, then write the plan assertions that lock in the intended behavior.
 
+## Three Kinds Of Plan
+
+A test answers one of three questions, and the answer decides where it lives and which machine
+reads it. The reasoning is in `docs/design/testing/README.cn.md`; this section is the filing rules
+the tree is held to.
+
+| Kind | Judges | Directory | Read by |
+|---|---|---|---|
+| functional | outputs, refusals and diagnostics match what the language and libraries specify | `test/plans/feat/**` | the build host: a merge reads what it touches, a promotion reads the whole layer |
+| regression | one fixed defect has not come back | `test/plans/regress/**` | the build host, under the same layer rules as functional |
+| performance | time, CPU, memory, scaling | `test/plans/perf/**` | only the workstation measurement line; never the build host |
+
+The rules, each one enforced where it is cheap to:
+
+- **A verdict that depends on time is a performance test.** An entry with `cpu_budget_ms`, with
+  `kind = "benchmark"`, or with an assertion that compares durations belongs under `perf/`. A
+  functional or regression entry may carry `timeout_ms`, but only as a hang guard, generous enough
+  not to fire when the host is loaded. An entry that also checks a result is two entries: the
+  functional one keeps the result and has no budget; the performance one is the same program with
+  the budget.
+- **`regress/` mirrors `feat/`.** The regression plan of `feat/<path>/<stem>.plan.toml` is
+  `regress/<path>/<stem>.plan.toml`, and a performance entry moved out of a functional plan goes to
+  `perf/<path>/<stem>.plan.toml`. A `perf/` plan that already covers the same thing takes the entry
+  instead of a new file. The selftest fails a `regress/` directory with no counterpart under
+  `feat/`.
+- **The plan `id` carries the kind.** A test is named `<id>/<test>`, and `id` is the plan's
+  declared `id`, else its file stem. Functional ids keep their form (`<dir>.<stem>`, unprefixed);
+  a regression id is `regress.<dir>.<stem>` and a performance id is `perf.<dir>.<stem>` (or
+  `perf.<stem>` for a plan directly in `perf/`). Because the kind is in the id, the same stem in
+  two kinds cannot give two tests one name, and a test keeps a readable name when it moves.
+  Regression and performance plans must declare their `id`; ids are unique across the tree.
+  `node test/tools/plan-kinds.mjs` prints the problems, and the runner self-test fails on them.
+- **Selection.** `--changed` selects `regress/` exactly as it selects `feat/`: a directory rule that
+  mirrors a source path into `test/plans/feat` mirrors it into `test/plans/regress` too
+  (`MIRRORED_KINDS` in `test/tools/plan-kinds.mjs`). `perf/` stays unselectable.
+- **The whole tree is every kind but performance.** With no target, with `all`, or with
+  `test/plans`, the runner reads every plan outside `test/plans/perf/`; `perf/` is read only when a
+  target names it (`test/plans/perf`, `--perf`). The daily whole-tree reading, the promotion layer
+  command and the release gate all name the tree this way, so a build host cannot read a
+  performance plan by asking for "everything". `BUILD_HOST_EXCLUDED_KINDS` in
+  `test/tools/plan-kinds.mjs` is the one definition.
+- **Moving entries.** A batch that moves entries between plans records `old name -> new name` in
+  `test/selection/moved-entries.json` and is proved with
+  `node scripts/check-moved-entries.mjs --before <ref> --after <ref>`: moved entries are
+  byte-identical apart from location, the entry count across the three kinds changes only by the
+  entries a split adds, and every old name resolves to exactly one new entry.
+
 ## Running The Tests
 
 - `npm run test` runs the **fast** layer: what a developer runs after a change.
