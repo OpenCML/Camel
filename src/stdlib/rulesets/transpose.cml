@@ -157,6 +157,62 @@ export rule bf16_t::<T, S>(x: S) when is_float::<S>() && is_float::<T>() { bf16(
     }
 } }
 
+/// The transpose of `float(xs)`, `f32(xs)`, `f16(xs)` and `bf16(xs)` where `xs` is an array of floats:
+/// the conversion of every element is linear, so its transpose carries the cotangent of the result
+/// back into the element width of `xs`. The cotangent has the result's extents, which are `xs`'s own,
+/// so the law needs no shape beyond the cotangent's. `X` is the operand's whole array type, the way
+/// the expansion names a law's operands, and the `match type` reads its element width (the scalar laws
+/// above do the same on the width of a scalar). One law per destination, for the reason the scalar laws
+/// give (`jvp_float_from_tensor` and its siblings are the forward half).
+export rule dtod_tensor_t::<T, X>(xs: X) when is_float::<T>() { float(xs) => func (ct: T[...]) {
+    return match type X {
+        case float[...] => ct
+        case float[?] => ct
+        case f32[...] => f32(ct)
+        case f32[?] => f32(ct)
+        case f16[...] => f16(ct)
+        case f16[?] => f16(ct)
+        case bf16[...] => bf16(ct)
+        case bf16[?] => bf16(ct)
+    }
+} }
+export rule f32_tensor_t::<T, X>(xs: X) when is_float::<T>() { f32(xs) => func (ct: T[...]) {
+    return match type X {
+        case float[...] => float(ct)
+        case float[?] => float(ct)
+        case f32[...] => ct
+        case f32[?] => ct
+        case f16[...] => f16(ct)
+        case f16[?] => f16(ct)
+        case bf16[...] => bf16(ct)
+        case bf16[?] => bf16(ct)
+    }
+} }
+export rule f16_tensor_t::<T, X>(xs: X) when is_float::<T>() { f16(xs) => func (ct: T[...]) {
+    return match type X {
+        case float[...] => float(ct)
+        case float[?] => float(ct)
+        case f32[...] => f32(ct)
+        case f32[?] => f32(ct)
+        case f16[...] => ct
+        case f16[?] => ct
+        case bf16[...] => bf16(ct)
+        case bf16[?] => bf16(ct)
+    }
+} }
+export rule bf16_tensor_t::<T, X>(xs: X) when is_float::<T>() { bf16(xs) => func (ct: T[...]) {
+    return match type X {
+        case float[...] => float(ct)
+        case float[?] => float(ct)
+        case f32[...] => f32(ct)
+        case f32[?] => f32(ct)
+        case f16[...] => f16(ct)
+        case f16[?] => f16(ct)
+        case bf16[...] => ct
+        case bf16[?] => ct
+    }
+} }
+
 // ---- the transpose rule of `stop_gradient` ----
 //
 // The engine answers `stop_gradient` with `camel::core::noGradient` (`lib/autodiff/operators.cpp`
