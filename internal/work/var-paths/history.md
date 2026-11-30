@@ -265,3 +265,12 @@ func main() sync { var p = {a: 1, b: 2}; take(p.a) }
  · 10 例按三改法逐个改写/删（累加⇒循环状态或 fold；真共享⇒`Ref`；讲不通⇒删并写清为什么）。
 **⑤ 推进顺序（四段）**：1 代码与诊断（今天）→ 2 `benchmarks` 7 个 + A 类 3 + C 类 14 → 3 B 类 39 逐条落判 → 4 捕获 `var`（`0x000215`）；**`--changed` 新增红 0 的硬时点是 12-02 20:00**，做不到则在 12-02 08:00 交"已完成 / 剩余 / 风险"三行，B 类可整体后推，**代码与 benchmarks 不许推**。
 **⑥ 分工**：本事项**一格一枝**（`lane/var-paths-top-level-var`，车道 `lane-stdlib-reds`，**唯一写者**）；`lane-arrangeable` 只做**只读交付**（真集 + 逐例改写建议 `D:\Temp\capture-rewrites\`），其旧枝 `lane/var-paths-captured-value` 冻结待清理。
+
+## 2026-12-01T01:10+08:00 更正：`D-1201-026` 的前提不成立（捕获 `var` 的写今天已被拒）
+**决策者撤回**（`D-1201-030`）：本页上一条"`D-1201-026` 裁决"作废，原文保留在上、此处更正。核对读数：
+- **默认路径今天已经拒**：`SemanticDiag::ClosureAssignsCapturedName` = `0x03000213`，在 `src/compile/src/gir/captures.cpp:457` 的 `requireCapturedNameWritable` 里，emit 就在**默认**降级路上；
+- **消息已给三条改法**（返回新值 / 写成循环状态或 fold / 用 `Ref`），与原则 203 一致；
+- **用例锁着**：`test/plans/feat/compile/var_closure.plan.toml :: err.a_closure_assigns_a_captured_var`；
+- **`0x000215` 已被占用**：`CapturedVarHandedToVarParameter`，所以"新造 `0x000215`"这一步取消。
+**⇒ 不新增诊断、不新增代码**。真正的分歧只有一处：`--lowering ssa` **在语义检查之前**就用 `LoweringNotImplemented 0x0300021F`（"does not handle a captured `var` yet"）挡住，后面跟两条 `UnresolvedReference` 噪声。
+**那 26 行归 `ssa`**（`D-1201-030`）：**让 `ssa` 把按值捕获的 `var` 降下来，不改用例绕开**。本事项只剩顶层 `var`（`D-1201-023`）。
