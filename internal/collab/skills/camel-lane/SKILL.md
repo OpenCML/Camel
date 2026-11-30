@@ -948,6 +948,20 @@ git checkout HEAD -- <那一个文件>          # 恢复，git status --porcelai
 > ② 要拦的是**调用方错误**时，用 `if` / `GUARD(...)` 具名诊断，不靠 `ASSERT`；
 > ③ 同一条代码在 Debug 绿、Release 崩，是这一类缺陷的指纹，别把它记成"环境差异"。
 
+> **别把 `ASSERT` 的命运扣到 `GUARD` 头上：`GUARD` 在出货构建里是活的，`ASSERT` 才是 `((void)0)`。**
+> `utils/assert.h` 里 `GUARD` 定义在 `#ifdef NDEBUG` **之前**，注释写着"this check is alive in the build that ships"，
+> 失败时打印 `Camel Invariant Violation / Location / Function / Guarantee / Reading` 然后 **abort**。
+> ⇒ 两条推论，都是实测过的：① 一条"走到 `GUARD` 的负例"**不需要 Debug 构建**，Release 上就会 abort
+> （`RC=134` 直跑拿到过）；② 但它**仍然需要独立进程**——abort 会带走同进程里的其它用例，
+> 塞进一个共用 pass 的用例里就是 `killed by a signal: 3`、整片红。所以形状是"**独立 pass + 独立计划条目**"，
+> 不是"debug 层才跑得动"。2026-11-30 我按错误口径裁过一次，把一条本可在 Release 上验的负例推成"只能 debug 层"。
+
+> **进程 abort 时 `stderr` 的缓冲会丢，`expect_stderr_contains` 钉不到 abort 原文。** 实测：`GUARD` 打印的那几行
+> 在直跑（终端）里看得到，走 runner 时 `exit` 与文字都对不上——只有 abort **之前** `os.flush()` 过的那行还拿得到。
+> ⇒ 想钉"这条路径被走到并被拒绝"，钉**那行 flush 过的标记 + 非 0 退出码**（退出码别写死 134：Windows 的 abort 不是 134）；
+> 想钉 abort 原文，得先改实现（打印后 flush 再抛/abort），那是语义面改动，另立卡。**取不到的读数不许写成断言**——
+> 占位的 `expect_stderr_contains` 比没有更坏，它是假绿。
+
 > **跳过不等于修好：写时复制下"不在草稿里"多半只是"还没拷进来"。** 修区域归属时先写成
 > `if (node(port) != nullptr) setNodeRegion(port, region);`——看着安全，实际上那个口日后被拷进草稿时
 > 会**带着旧区域（body）**，区域表与节点归属再次不一致，同一缺陷换个时间出现。⇒ 正确的形状是
