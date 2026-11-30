@@ -98,6 +98,26 @@ def main() -> int:
         print(f"C stderr: {refused.stderr.strip()}")
         ok = ok and c_empty and c_named and c_exit
 
+        # D: passes.run names a name that is not a pass at all -- a different refusal from C's:
+        # the configuration names something the pipeline cannot even read as a pass, so the answer
+        # is "which is not a pass", not "which is not a scheduling pass". Three things at once again:
+        # the run is refused, nothing of the program happens (stdout empty), and the diagnostic names
+        # both `passes.run` and the name it was given.
+        for not_a_pass in ("std::nope", "work"):
+            (tmp / ".opencmlrc").write_text(
+                json.dumps({"passes": {"run": not_a_pass}}), encoding="utf-8"
+            )
+            refused_name = camel(tmp, ["std::run"])
+            d_empty = refused_name.stdout == ""
+            d_named = "passes.run" in refused_name.stderr and not_a_pass in refused_name.stderr
+            d_branch = "not a pass" in refused_name.stderr and "not a scheduling pass" not in refused_name.stderr
+            d_exit = refused_name.returncode != 0
+            print(
+                f"D run={not_a_pass} exit {refused_name.returncode}, stdout empty {d_empty}, "
+                f"names passes.run and {not_a_pass} {d_named}, branch is 'not a pass' {d_branch}"
+            )
+            print(f"D stderr: {refused_name.stderr.strip()}")
+            ok = ok and d_empty and d_named and d_branch and d_exit
     print("run is a pass: " + ("PASS" if ok else "FAIL"))
     return 0 if ok else 1
 
