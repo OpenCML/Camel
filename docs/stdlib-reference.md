@@ -2942,6 +2942,42 @@ gradient of the wrong shape.
 - Failure: fault `RuntimeError` when `extents` disagrees with the tensor's shape.
 - Example: `sum_stated([1.0, 2.0, 3.0] as float[], [3])` gives `6.0`
 
+#### `concat_stated`
+
+```camel
+concat_stated: (a: T[...], b: T[...], axis: int, extents_a: int[], extents_b: int[]) => T[...] when is_numeric::<T>()
+```
+
+`concat`, with the extents of both parts stated: `concat_stated(a, b, axis, extents_a, extents_b)` is
+`concat<axis>(a, b)`, and the two lists are the parts' shapes.
+
+The value is that concat. A concat forgets how long each part was along the axis, and its adjoint
+hands each part the slice of the cotangent its length selects, so `rulesets.transpose`'s
+`concat_stated_t` reads the lists and nothing of the parts.
+along the axis
+
+- Pure.
+- Failure: fault `RuntimeError` when a list disagrees with its tensor's shape, or the parts do not fit.
+- Example: `concat_stated([1.0, 2.0] as float[2], [3.0] as float[1], 0, [2], [1])` gives `[1.0, 2.0, 3.0]`
+
+#### `reshape_stated`
+
+```camel
+reshape_stated: (t: T[...], shape: int[], extents: int[]) => T[...] when is_numeric::<T>()
+```
+
+`reshape`, with the extents of the operand stated beside the target:
+`reshape_stated(t, shape, extents)` is `reshape<shape>(t)`, and `extents` is the shape of `t`.
+
+The value is that reshape. A reshape forgets the shape it was given, so its adjoint -- the reshape
+back -- needs it from a known operand; `rulesets.transpose`'s `reshape_stated_t` reads `extents`
+for that and nothing of `t`.
+fit the element count
+
+- Pure.
+- Failure: fault `RuntimeError` when `extents` disagrees with the tensor's shape, or the target does not.
+- Example: `reshape_stated([1.0, 2.0, 3.0, 4.0] as float[4], [2, 2], [4])` gives `[[1.0, 2.0], [3.0, 4.0]]`
+
 #### `take_stated`
 
 ```camel
@@ -8533,6 +8569,19 @@ is handed to a function that writes the reshape, which is the arrangement `rules
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
 - Example: `reshape_jvp([1.0, 2.0, 3.0, 4.0] as float[], [2, 2])` gives `[[1.0, 2.0], [3.0, 4.0]]`
+
+#### `append_tangent`
+
+```camel
+append_tangent: (dxs: T[], dv: T) => T[] when is_float::<T>()
+```
+
+The tangent of an appended array: the array's tangent with the value's tangent appended. Written as a
+function and not in place because a rule's right side cannot carry the `<>` position the operator
+takes its value in; the call is transposed through its body, whose `append` has a law of its own.
+
+- Written in Camel: a subgraph, pure when the functions passed to it are.
+- Example: `append_tangent([0.5, 0.25] as float[], 1.0)` gives `[0.5, 0.25, 1.0]`
 
 ### The forward rules of `softmax` and `log_softmax`
 
