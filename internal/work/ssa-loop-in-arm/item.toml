@@ -1,0 +1,9 @@
+title = "分支臂里的循环写同一个 var：从内部错误变成具名拒绝"
+owner = "coordinator"
+stage = "讨论"
+since = "2026-11-30T17:05+08:00"
+criteria = [
+  "`LoweringClass::LoopInArm` 具名拒绝（`ssa_lowering.h/.cpp`）：一个写在分支臂里的循环若写同一个 `var`，报具名拒绝而不是内部错误",
+  "来源：被取代的旧枝 `lane/ssa-path` 的 `aad39fe319`（`git cherry lane/ssa-default-path lane/ssa-path origin/integration` 里 8 笔无等价补丁之一、唯一代码类）",
+  "落地方式：闸降到 40 以下后开 `lane/ssa-loop-in-arm`，从 `aad39fe319` cherry-pick，配 1 条最小用例（臂里的循环写同一个 var ⇒ 具名拒绝），`--changed` 新增红 0",
+]
