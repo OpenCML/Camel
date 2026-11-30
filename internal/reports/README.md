@@ -24,6 +24,7 @@
 | 2026-12-01 | [`2026-12-01-prl-fixed-overhead.cn`](2026-12-01-prl-fixed-overhead.cn.md) — `prl` 在 `binary_trees` 上慢 42% 的机制读数：固定开销，不是工作重复 |
 | 2026-12-01 | [`2026-12-01-prl-fork-accounting.cn`](2026-12-01-prl-fork-accounting.cn.md) — `prl` 的分叉账：提交的、被池取走的、由等待者自己跑的 |
 | 2026-12-01 | [`2026-12-01-reference-links-inventory.cn`](2026-12-01-reference-links-inventory.cn.md) — 引用式链接：定义、去向、引用（清点，不含改动） |
+| 2026-12-01 | [`2026-12-01-silent-success-instead-of-a-refusal.cn`](2026-12-01-silent-success-instead-of-a-refusal.cn.md) — 读不到元素类型时，语言把栈上的数当成了它：静默的成功比报错更坏 |
 | 2026-12-01 | [`2026-12-01-ssa-corpus-shapes.cn`](2026-12-01-ssa-corpus-shapes.cn.md) — 全语料 `--lowering ssa` 形状计数表 |
 | 2026-12-01 | [`2026-12-01-stale-branch-still-valid.cn`](2026-12-01-stale-branch-still-valid.cn.md) — 一条落后枝什么时候还算有效：三个问题 |
 | 2026-12-01 | [`2026-12-01-unmerged-lane-map.cn`](2026-12-01-unmerged-lane-map.cn.md) — `lane/` 下未合枝：能不能进批二 |
