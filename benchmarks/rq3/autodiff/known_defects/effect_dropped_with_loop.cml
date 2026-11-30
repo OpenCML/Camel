@@ -1,0 +1,47 @@
+/**
+ * A statement of a differentiated function runs once in the forward pass under the library
+ * (`modules/autodiff/library_effect_runs_once.cml`), and the engine does the same. When the function
+ * also holds a loop, the library's forward half does not run the statements: the module variable is
+ * not written and nothing is printed, with no diagnostic, while the value and the gradient are right.
+ * Three bodies, each with one write and one print: no loop, a `loop ... for`, a recursion lifted as a loop.
+ * Expected `writes=1` for every one; the library reads 1, 0 and 0.
+ */
+import { with_grad } from vjp
+
+var writes: int = 0
+
+with <w: float>
+func no_loop(x: float) => float sync {
+    writes = writes + 1
+    println('no_loop body')
+    return w * x
+}
+
+with <w: float>
+func counted(x: float) => float sync {
+    writes = writes + 1
+    println('loop body')
+    return loop s = x for i in [1.0, 2.0] do s * w + i
+}
+
+with <w: float>
+func rounds(i: int, x: float) => float {
+    return if i >= 3 then x else rounds<w>(i + 1, x * w + 0.5)
+}
+
+with <w: float>
+func recursed(x: float) => float sync {
+    writes = writes + 1
+    println('recursion body')
+    return rounds<w>(0, x)
+}
+
+func main() sync {
+    let a = with_grad(no_loop)<0.9>(1.0)
+    let w1 = writes
+    let b = with_grad(counted)<0.9>(1.0)
+    let w2 = writes
+    let c = with_grad(recursed)<0.9>(1.0)
+    let w3 = writes
+    println(`effect_dropped no_loop={} loop={} recursion={}`->format<w1, w2 - w1, w3 - w2>)
+}
