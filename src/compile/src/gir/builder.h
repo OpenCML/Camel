@@ -3372,6 +3372,19 @@ class Builder {
     // The capture rules a name handed to a `var` parameter of a function is asked
     // (requireCapturedNameWritable), and the record that the name escapes to the callee.
     void requireMutableArgument(const Argument &arg);
+    // The argument `argument`, written at position `at` of `call`, as the place it names: a path
+    // handed to a parameter that may be a `var` (argumentMayWriteBack) has each of its indices
+    // evaluated here, once, and named, so that the read the call is handed and the write-back after
+    // the call address the same element even when the call writes a name an index reads (design
+    // principles 3.5, 198: the place is fixed where the call is written, as Swift's `inout` fixes
+    // it). Any other argument is returned as it is.
+    GCT::node_ptr_t argumentPlaceOf(
+        const GCT::node_ptr_t &argument, const GCT::node_ptr_t &call, size_t at);
+    // The write-back of a path handed to a `var` parameter (design principles 3.5, 198): the
+    // parameter's final value is what the callee left in `cell`, read after the call, and it is
+    // assigned to `place` the way `place = value` is written (pathAssignmentOf, 3.5, 210), so the
+    // whole variable the path starts at is rebound.
+    void writeBackPath(node_handle_t cell, const GCT::node_ptr_t &place);
 
     std::any visit(const GCT::node_ptr_t &gct);
 
@@ -3772,6 +3785,10 @@ class Builder {
         GCT::node_ptr_t call        = nullptr;
         GCT::node_ptr_t replacement = nullptr;
         node_handle_t receiver      = nullptr;
+        /// The receiver as the place it names (argumentPlaceOf), made with the receiver's node and
+        /// handed on with it: its indices were evaluated then, and every build of the call reads
+        /// them by name instead of evaluating them again.
+        GCT::node_ptr_t place = nullptr;
         PipeMode mode               = PipeMode::Detect;
         PipeState *previous         = nullptr;
     };

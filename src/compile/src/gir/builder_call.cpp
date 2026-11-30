@@ -473,8 +473,21 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
         }
         // The receiver of a pipe whose value was taken apart is the value taken out.
         const bool pipeReceiver = i == 1 && pipe_ != nullptr && pipe_->call == gct;
-        const GCT::node_ptr_t &argumentExpr =
-            pipeReceiver && pipe_->replacement != nullptr ? pipe_->replacement : gct->at(i);
+        // A path handed where the parameter may be a `var` names its place here, once
+        // (argumentPlaceOf): the value read now and the write-back after the call address the
+        // same element. A pipe's receiver is built once for every overload it is tried with: its
+        // place is made with it, and every later build takes the place it handed on.
+        GCT::node_ptr_t argumentExpr = nullptr;
+        if (!pipeReceiver) {
+            argumentExpr = argumentPlaceOf(gct->at(i), gct, i);
+        } else if (pipe_->replacement != nullptr) {
+            argumentExpr = pipe_->replacement;
+        } else {
+            if (pipe_->receiver == nullptr) {
+                pipe_->place = argumentPlaceOf(gct->at(i), gct, i);
+            }
+            argumentExpr = pipe_->place != nullptr ? pipe_->place : gct->at(i);
+        }
         node_handle_t inputNode = nullptr;
         if (pipeReceiver && pipe_->receiver != nullptr) {
             inputNode = pipe_->receiver; // built once, before the overloads were asked
@@ -2958,6 +2971,13 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
         // after that write by the data edge itself and needs no control input for it.
         bool readsVersion = false;
     };
+    // A path handed to a `var` parameter: the fresh cell the callee writes, and the place the
+    // value it leaves there is written back into once the call is built (writeBackPath).
+    struct PathWriteBack {
+        node_handle_t cell;
+        GCT::node_ptr_t place;
+    };
+    std::vector<PathWriteBack> pathWriteBacks;
     // The node to link and, at a `var` position, the variable the callee writes (if any).
     const auto passArgument =
         [&](const Argument &arg, bool isVar, Type *param, const std::string &paramLabel) {
@@ -3084,6 +3104,14 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                 // An expression that is not a name, passed to a function, is a fresh object
                 // nobody else refers to.
                 node_handle_t variable = named ? arg.node : newVariable(arg.node);
+                // A path that starts at a name the program may write (`xs[i]`, `p.a`) is passed in
+                // as that fresh object, and what the callee leaves in it is written back into the
+                // place once the call is built (design principles 3.5, 198; writeBackPath).
+                if (const GCT::Node *root = placeRootOf(arg.expr);
+                    !named && root != nullptr && root != arg.expr &&
+                    isWritableNameRoot(moduleLevelName(root->name()))) {
+                    pathWriteBacks.push_back({variable, arg.expr});
+                }
                 // A `var` handed to another graph is read before the callee writes it, and what
                 // that read takes is the version the variable's nearest write made, not the cell
                 // the first write made: the port carries that version as a data edge, and the
@@ -3399,6 +3427,12 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
         linkSyncStatement(lastSyncedNode_, targetNode);
         lastSyncedNode_ = targetNode;
         chainedNodes_.insert(targetNode);
+    }
+    // The call hands each `var` parameter's final value back (design principles 3.5, 198): a path
+    // argument's is the cell it was passed in, and it is assigned to the place now, after the call
+    // and in the order the arguments are written.
+    for (const PathWriteBack &back : pathWriteBacks) {
+        writeBackPath(back.cell, back.place);
     }
     if (targetOperator == nullptr && (!dimValues.empty() || !dimPacks.empty()) &&
         targetFuncType != nullptr && targetFuncType->hasExitType()) {

@@ -1,0 +1,28 @@
+/**
+ * The index of a path handed to a `var` parameter is evaluated once, where the call is written
+ * (docs/design-principles.cn.md 3.5, 198, as Swift's `inout` fixes its place). `next` prints the
+ * index it hands out and moves a counter, so a second evaluation would print a second line, move
+ * the counter to 2 and write the value back into `xs[1]`: the value goes back into `xs[0]`, the
+ * element the call was handed, and the counter stays at 1.
+ */
+
+import state
+
+func bump(var x: int) => int {
+    x = x + 10
+    return x
+}
+
+func next(counter: state::Ref<int>) => int sync {
+    let k = state::get(counter)
+    state::set(counter, k + 1)
+    println('index {}'->format<k>)
+    return k
+}
+
+func main() sync {
+    let counter = state::ref(0)
+    var xs = [1, 2, 3]
+    println(bump(xs[next(counter)]))
+    println(xs, state::get(counter))
+}

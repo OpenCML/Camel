@@ -259,18 +259,21 @@ node_handle_t Builder::visitWithNode(const GCT::node_ptr_t &gct) {
             // enters a `T?`. A value that does not fit is left as it is, for the call to report.
             const bool concrete = wanted != nullptr && !containsTypeVar(wanted) &&
                                   wanted->code() != TypeCode::Function;
-            node_handle_t built = concrete && kind == GCT::NodeKind::DATA
-                                      ? visitInPosition(gct->at(i), wanted)
-                                      : visitOperand(gct->at(i), gct);
+            // A path handed where the parameter may be a `var` names its place here, once, as an
+            // ordinary argument does (argumentPlaceOf).
+            const GCT::node_ptr_t argument = argumentPlaceOf(gct->at(i), gct, i);
+            node_handle_t built            = concrete && kind == GCT::NodeKind::DATA
+                                                 ? visitInPosition(argument, wanted)
+                                                 : visitOperand(argument, gct);
             if (concrete && kind != GCT::NodeKind::DATA && built != nullptr &&
                 asTagged(wanted) != nullptr &&
                 asTagged(valueTypeOf(nodeTypeOf(built))) == nullptr &&
                 !valueTypeOf(nodeTypeOf(built))->equals(wanted)) {
-                if (node_handle_t entered = coerceTo(built, wanted, gct->at(i))) {
+                if (node_handle_t entered = coerceTo(built, wanted, argument)) {
                     built = entered;
                 }
             }
-            inputs.push_back({built, gct->at(i), name});
+            inputs.push_back({built, argument, name});
             refuseNonConstant(slot, inputs.back());
             continue;
         }

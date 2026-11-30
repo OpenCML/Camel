@@ -2919,6 +2919,17 @@ d940a3750ffdf6d5 ok test/cases/linear/byref/let_to_var_param_indirect.cml
 055242afe1b2d583 ok test/cases/linear/byref/param_assigned.cml
 0ce58f2c00f6801f ok test/cases/linear/byref/param_sorted.cml
 4b07f8d50aa130c9 ok test/cases/linear/byref/param_to_var_param.cml
+70261bd99bd4c365 ok test/cases/linear/byref/path_arg_field.cml
+4e9e994f62403d67 ok test/cases/linear/byref/path_arg_field_distinct_roots.cml
+74e2b3d0f7004b01 ok test/cases/linear/byref/path_arg_field_of_element.cml
+f433284a8e4a4c53 ok test/cases/linear/byref/path_arg_index.cml
+88512e6a84c84332 ok test/cases/linear/byref/path_arg_index_evaluated_once.cml
+fc22cf9c531ffddf ok test/cases/linear/byref/path_arg_index_fixed_at_the_call.cml
+47bb6ca2787c7069 ok test/cases/linear/byref/path_arg_nested_index.cml
+b88beaf52d1c4880 ok test/cases/linear/byref/path_arg_pipe_receiver.cml
+cc6679d109862ab1 ok test/cases/linear/byref/path_arg_value_semantics.cml
+6a39aa5fa2fd65a9 ok test/cases/linear/byref/path_arg_with_argument.cml
+6a92739d36831aba ok test/cases/linear/byref/path_arg_written_many_times.cml
 277279217e93ae38 ok test/cases/linear/byref/path_assigned.cml
 51f41e290c36dfea ok test/cases/linear/byref/path_assigned_allocs.cml
 2679d5ac8a29d803 ok test/cases/linear/byref/ref_handle_capture.cml

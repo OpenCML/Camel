@@ -982,37 +982,115 @@ node_handle_t Builder::visitOperand(const GCT::node_ptr_t &expr, const GCT::node
 }
 
 void Builder::requireMutableArgument(const Argument &arg) {
-    // The argument is handed to the callee as a resource: the cell is shared with it, so it keeps
-    // its cell and is never built as a value, wherever the callee is written.
-    if (arg.expr != nullptr && arg.expr->type() == GCT::NodeKind::DREF) {
-        if (const std::string name = moduleLevelName(arg.expr->name()); nodeAt(name).has_value()) {
-            node_handle_t node = resolveNodeByRef(name);
-            // ① first cut: a name handed to a `var` parameter is the caller's cell, and the
-            // callee's write-back lands in it, so it is no version: the cell is made here, where
-            // the call is written, and the name takes the cell path from this use on.
-            if (const VersionBinding *version = versionBindingOf(node); version != nullptr) {
-                node = materializeCell(node);
-            }
-            // The name a closure captured is a PORT and not a variable once the capture is by value
-            // (design principles 3.5, 197): the port is the value the name had where the closure
-            // was made, so there is nothing for the callee's write-back to write, and the rule that
-            // answers that write is the capture's. It is asked for a port and a cell alike
-            // (`requireCapturedNameWritable`); without this the general rule for a name that is not
-            // a variable answers, naming neither the rule nor the way out.
-            if (node != nullptr && (isVariable(node) || capturePortOfAVariable(node))) {
-                // A `var` parameter is the caller's cell, and the callee's write-back is the
-                // assignment written at the call (design principles 3.5, 192): where the name is one
-                // a closure of this body already holds the value of, the write-back is the write
-                // 3.5 (198) refuses.
-                requireCapturedNameWritable(node, name, true, arg.expr->origin());
-            }
-            if (isVariable(node)) {
-                escapingVariables_.insert(node);
-            }
-        }
-    }
     // A name the program may not write was refused before this was asked (requireWritableRoot,
-    // where the call passes its `var` arguments).
+    // where the call passes its `var` arguments). What is asked here is about the name the argument
+    // starts at: the argument itself, or the root of a path (`xs[i]`, `p.a`), whose write-back after
+    // the call is a write of that name (design principles 3.5, 198; writeBackPath).
+    const GCT::Node *root = placeRootOf(arg.expr);
+    if (root == nullptr) {
+        return;
+    }
+    const std::string name = moduleLevelName(root->name());
+    if (!nodeAt(name).has_value()) {
+        return;
+    }
+    const bool wholeName = root == arg.expr;
+    node_handle_t node   = resolveNodeByRef(name);
+    // ① first cut: a name handed to a `var` parameter is the caller's cell, and the callee's
+    // write-back lands in it, so it is no version: the cell is made here, where the call is
+    // written, and the name takes the cell path from this use on.
+    if (wholeName && versionBindingOf(node) != nullptr) {
+        node = materializeCell(node);
+    }
+    // The name a closure captured is a PORT and not a variable once the capture is by value (design
+    // principles 3.5, 197): the port is the value the name had where the closure was made, so there
+    // is nothing for the callee's write-back to write, and the rule that answers that write is the
+    // capture's. It is asked for a port and a cell alike (`requireCapturedNameWritable`); without
+    // this the general rule for a name that is not a variable answers, naming neither the rule nor
+    // the way out.
+    if (node != nullptr && (isVariable(node) || capturePortOfAVariable(node))) {
+        // The callee's write-back is the assignment written at the call (design principles 3.5,
+        // 192): where the name is one a closure of this body already holds the value of, the
+        // write-back is the write 3.5 (198) refuses.
+        requireCapturedNameWritable(node, name, true, arg.expr->origin());
+    }
+    // The whole name is handed to the callee as a resource: the cell is shared with it, so it keeps
+    // its cell and is never built as a value, wherever the callee is written. A path is handed in
+    // as its value, in a cell of its own, and the name's cell stays here.
+    if (wholeName && isVariable(node)) {
+        escapingVariables_.insert(node);
+    }
+}
+
+GCT::node_ptr_t Builder::argumentPlaceOf(
+    const GCT::node_ptr_t &argument, const GCT::node_ptr_t &call, size_t at) {
+    if (argument == nullptr || argument->type() == GCT::NodeKind::DREF ||
+        placeRootOf(argument) == nullptr) {
+        return argument;
+    }
+    // Only an element step names its place by a value: a field is named by the program's text.
+    bool computedIndex = false;
+    for (const GCT::Node *step = argument; step->type() != GCT::NodeKind::DREF;) {
+        const bool element = step->type() == GCT::NodeKind::LINK;
+        if (element && step->at(2)->type() != GCT::NodeKind::DATA) {
+            computedIndex = true;
+            break;
+        }
+        step = element ? step->at(1) : step->at(0);
+    }
+    // The scan's answer for this position (a callee it cannot name may write): asked of the call as
+    // written, before the callee is chosen, so that the argument is built once.
+    if (!computedIndex || !argumentMayWriteBack(call, at, {})) {
+        return argument;
+    }
+    const auto make = [&](GCT::node_ptr_t node, const GCT::node_ptr_t &as) {
+        node->setOrigin(as->origin());
+        return node;
+    };
+    // The path rebuilt from its root, in the order it is written: each index is evaluated where it
+    // stands, named, and the element step reads it by that name.
+    const std::function<GCT::node_ptr_t(const GCT::node_ptr_t &)> place =
+        [&](const GCT::node_ptr_t &node) -> GCT::node_ptr_t {
+        if (node->type() == GCT::NodeKind::DREF) {
+            return tree_->clone(node);
+        }
+        if (node->type() == GCT::NodeKind::ACCS) {
+            GCT::node_ptr_t base = place(node->at(0));
+            GCT::node_ptr_t step = node->accessByIndex()
+                                       ? make(tree_->makeAccs(node->accessIndex()), node)
+                                       : make(tree_->makeAccs(node->accessKey()), node);
+            *step << base;
+            return step;
+        }
+        GCT::node_ptr_t base  = place(node->at(1));
+        GCT::node_ptr_t index = node->at(2);
+        if (index->type() == GCT::NodeKind::DATA) {
+            index = tree_->clone(index);
+        } else {
+            ExpectedValueScope indexScope(expectedValueType_, nullptr);
+            node_handle_t value = valueOf(visitOperand(index, node));
+            if (nodeIsKind(value, runtime::GCNodeKind::Dref) || boundWithArgs_.contains(value)) {
+                rejectNameWithoutValue(value, "the index", index);
+            }
+            index = make(tree_->makeDRef(bindTemporary(value)), index);
+        }
+        GCT::node_ptr_t step = make(tree_->makeLink(2), node);
+        *step << tree_->clone(node->at(0)) << base << index;
+        return step;
+    };
+    return place(argument);
+}
+
+void Builder::writeBackPath(node_handle_t cell, const GCT::node_ptr_t &place) {
+    // The read is the variable as the call left it: the call is the cell's last writer
+    // (recordWrite), so the read takes the version after it and is ordered after it.
+    const std::string value = bindTemporary(readVariable(cell));
+    GCT::node_ptr_t assign  = tree_->makeAssign(GCT::AssignmentForm::Plain);
+    assign->setOrigin(place->origin());
+    GCT::node_ptr_t written = tree_->makeDRef(value);
+    written->setOrigin(place->origin());
+    *assign << tree_->clone(place) << written;
+    visitAssignNode(assign);
 }
 
 void Builder::evaluateDefaults(

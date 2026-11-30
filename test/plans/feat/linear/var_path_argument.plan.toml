@@ -1,0 +1,85 @@
+id = "linear.var_path_argument"
+order = 347
+tier = "fast"
+tags = ["feat", "linear", "var", "reference", "path"]
+
+# A `var` parameter is "passed in, passed back" (design principles 3.5, 198), and the argument may be
+# a path that starts at a `var` name: `f(a[i])` writes back into `a[i]`. The write-back is the path
+# assignment `a[i] = <the parameter's final value>` made where the call stands, so it rebinds the whole
+# variable (3.5, 210) and keeps value semantics. Each case prints the value the call returns and then
+# the place it wrote back into; the three back ends that run a program must print the same bytes.
+
+[defaults]
+kind = "behavior"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit"]
+backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000
+
+[[tests]]
+name = "index"
+desc = "An element handed to a `var` parameter: `bump(xs[1])` returns 3, and `xs[1]` holds 3 afterwards."
+case = "../../../cases/linear/byref/path_arg_index.cml"
+expect_stdout_exact = "3\n3\n[1, 3]\n"
+
+[[tests]]
+name = "nested_index"
+desc = "An element of an element: `bump(m[i][j])` writes back into `m[1][0]`, and the other places of `m` keep their values."
+case = "../../../cases/linear/byref/path_arg_nested_index.cml"
+expect_stdout_exact = "4\n4\n[[1, 2], [4, 4]]\n"
+
+[[tests]]
+name = "field"
+desc = "A field of a `var` struct: `p.a` starts at a name the program may write, as `p.a = 9` does, so it is accepted and `bump(p.a)` writes back into `p.a`; `p.b` is untouched."
+case = "../../../cases/linear/byref/path_arg_field.cml"
+expect_stdout_exact = "2\n2 2\n"
+
+[[tests]]
+name = "field_of_element"
+desc = "A field of an element: `bump(rs[i].f)` writes back into `rs[1].f`; `rs[0].f` keeps its value."
+case = "../../../cases/linear/byref/path_arg_field_of_element.cml"
+expect_stdout_exact = "11\n11 1\n"
+
+[[tests]]
+name = "written_many_times"
+desc = "The callee writes its `var` parameter three times and returns 0: what comes back into `xs[0]` is the parameter's final value, ((1 + 1) * 10) + 5 = 25."
+case = "../../../cases/linear/byref/path_arg_written_many_times.cml"
+expect_stdout_exact = "0\n[25, 2]\n"
+
+[[tests]]
+name = "value_semantics"
+desc = "The write-back rebinds the whole variable, so `let a = xs` taken before `bump(xs[0])` keeps the old array."
+case = "../../../cases/linear/byref/path_arg_value_semantics.cml"
+expect_stdout_exact = "2\n[2, 2] [1, 2]\n"
+
+[[tests]]
+name = "index_fixed_at_the_call"
+desc = "The place a path argument names is fixed where the call is written: `shift(xs[i], i)` writes back into `xs[0]`, the element `i` named before the call, although the same call writes `i` back as 1."
+case = "../../../cases/linear/byref/path_arg_index_fixed_at_the_call.cml"
+expect_stdout_exact = "0\n[101, 2, 3] 1\n"
+
+[[tests]]
+name = "index_evaluated_once"
+desc = "The index of a path handed to a `var` parameter is evaluated once, at the call: `bump(xs[next(counter)])` prints `index 0` once, writes 11 back into `xs[0]` and leaves the counter at 1."
+case = "../../../cases/linear/byref/path_arg_index_evaluated_once.cml"
+expect_stdout_exact = "index 0\n11\n[11, 2, 3] 1\n"
+
+[[tests]]
+name = "pipe_receiver"
+desc = "A pipe's receiver is the same place: `xs[next(counter)]->bump()` evaluates its index once and writes 11 back into `xs[0]`, as the argument in the parentheses does."
+case = "../../../cases/linear/byref/path_arg_pipe_receiver.cml"
+expect_stdout_exact = "index 0\n11\n[11, 2, 3] 1\n"
+
+[[tests]]
+name = "with_argument"
+desc = "A `var` context parameter takes a path the same way: `tick<xs[next(counter)]>()` evaluates its index once and writes 11 back into `xs[0]`."
+case = "../../../cases/linear/byref/path_arg_with_argument.cml"
+expect_stdout_exact = "index 0\n11\n[11, 2, 3] 1\n"
+
+[[tests]]
+name = "field_distinct_roots"
+desc = "Two `var` arguments whose paths start at two names: `combine(p.a, q.a)` returns (1 + 1) + (2 + 10) = 14 and writes 2 back into `p.a` and 12 into `q.a`."
+case = "../../../cases/linear/byref/path_arg_field_distinct_roots.cml"
+expect_stdout_exact = "14\np.a=2\nq.a=12\n"
