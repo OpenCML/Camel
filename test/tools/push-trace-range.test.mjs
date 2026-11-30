@@ -16,7 +16,9 @@
  * release merge fast-forwards a branch over a line of work that is already published under another
  * name, and read from the tip that branch held, every one of those commits looks written again.
  * That push is judged on nothing and says so; a commit written on top of published history is still
- * judged, and still refused when it carries a trace.
+ * judged, and still refused when it carries a trace. Each such commit is read against its own first
+ * parent, and the value the remote reported for the pushed ref counts as published even when the
+ * local remote-tracking ref is older.
  */
 import { execFileSync, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -242,6 +244,52 @@ try {
             'a trace written on top of published history is still refused',
             readTraced.status === 1 && /scanned/.test(readTraced.text) && /Held on/.test(readTraced.text),
             `exit ${readTraced.status}: ${readTraced.text.trim().slice(0, 300)}`,
+        )
+    }
+    // A branch based before a published commit that carries a trace, and that merged that commit in:
+    // the fresh commits stand on two boundaries, and a diff from either one reads the other side as
+    // written again. Each commit is read against its own first parent.
+    {
+        const stage = (extra) => {
+            const fx = fixture(cleanBase)
+            dir.push(fx.dir)
+            dir.push(publish(fx))
+            git(fx.dir, 'checkout', '--quiet', '-b', 'lane')
+            put(fx.dir, 'src/b.c', `${cleanBase}${extra}`)
+            git(fx.dir, 'add', '-A')
+            git(fx.dir, 'commit', '--quiet', '-m', 'lane change')
+            git(fx.dir, 'checkout', '--quiet', 'main')
+            put(fx.dir, 'src/a.c', `${cleanBase}${note(`Held on ${stamp(2026)}.`)}`)
+            git(fx.dir, 'add', '-A')
+            git(fx.dir, 'commit', '--quiet', '-m', 'published change with a trace')
+            const published = git(fx.dir, 'rev-parse', 'HEAD')
+            git(fx.dir, 'push', '--quiet', 'gh', 'HEAD:refs/heads/x')
+            git(fx.dir, 'checkout', '--quiet', 'lane')
+            git(fx.dir, 'merge', '--quiet', '--no-ff', '--no-edit', 'main')
+            return { fx, published, tip: git(fx.dir, 'rev-parse', 'HEAD') }
+        }
+        const clean = stage('int other(void) { return 1; }\n')
+        const readClean = hook(clean.fx, `refs/heads/lane ${clean.tip} refs/heads/lane ${zeros}`)
+        check(
+            'a branch based before a published commit with a trace, and merged with it, is not refused for that commit',
+            readClean.status === 0 && !/Held on/.test(readClean.text),
+            `exit ${readClean.status}: ${readClean.text.trim().slice(0, 300)}`,
+        )
+        const own = stage(note(`Own note from ${stamp(2027)}.`))
+        const readOwn = hook(own.fx, `refs/heads/lane ${own.tip} refs/heads/lane ${zeros}`)
+        check(
+            'the same branch carrying a trace of its own is refused for that line only',
+            readOwn.status === 1 && /Own note from/.test(readOwn.text) && !/Held on/.test(readOwn.text),
+            `exit ${readOwn.status}: ${readOwn.text.trim().slice(0, 300)}`,
+        )
+        // The remote-tracking ref is older than the remote: it still names the base, while the push
+        // line carries the value the remote holds now.
+        git(clean.fx.dir, 'update-ref', 'refs/remotes/gh/x', git(clean.fx.dir, 'rev-parse', 'main~1'))
+        const stale = hook(clean.fx, `refs/heads/lane ${clean.tip} refs/heads/x ${clean.published}`)
+        check(
+            'a stale remote-tracking ref does not make the published commit count as written by the push',
+            stale.status === 0 && !/Held on/.test(stale.text),
+            `exit ${stale.status}: ${stale.text.trim().slice(0, 300)}`,
         )
     }
 } finally {
