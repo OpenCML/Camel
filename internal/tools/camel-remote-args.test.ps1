@@ -213,6 +213,22 @@ $silentFallbacks = @($scriptAst.FindAll({
         }, $true)).Count
 Check 'a missing base says so instead of falling back silently' ($silentFallbacks -eq 1) "$silentFallbacks"
 
+# --- -Env: the names that reach the host, and how a value travels -----------------
+$envOk = Get-CamelEnvAssignments -Values @('CAMEL_ALLOCSHIM_SITES=a.cpp:12,b.cpp:3', 'CAMEL_ALLOCSHIM_EVERY=7')
+Check 'allowed names become assignments in the order given, values with commas whole' ($envOk.Problem -eq '' -and $envOk.Text -eq "CAMEL_ALLOCSHIM_SITES='a.cpp:12,b.cpp:3' CAMEL_ALLOCSHIM_EVERY='7' ") $envOk.Text
+$envJoined = Get-CamelEnvAssignments -Values @('CAMEL_ALLOCSHIM_EVERY=7,CAMEL_ALLOCSHIM_SITES=x')
+Check 'one word holding two assignments is split where a NAME= follows' ($envJoined.Text -eq "CAMEL_ALLOCSHIM_EVERY='7' CAMEL_ALLOCSHIM_SITES='x' ") $envJoined.Text
+$envOther = Get-CamelEnvAssignments -Values @('CAMEL_GC_STRESS=1')
+Check 'a name outside the list is refused with the reason, and nothing is sent' ($envOther.Problem -like '*not allowed*' -and $envOther.Text -eq '') $envOther.Problem
+$envMixed = Get-CamelEnvAssignments -Values @('CAMEL_ALLOCSHIM_EVERY=7', 'PATH=/x')
+Check 'one refused name refuses the whole list' ($envMixed.Problem -like '*PATH*' -and $envMixed.Text -eq '') $envMixed.Problem
+$envQuote = Get-CamelEnvAssignments -Values @("CAMEL_ALLOCSHIM_SITES=a'b")
+Check 'a value with a single quote is refused, not rewritten' ($envQuote.Problem -like '*single quote*') $envQuote.Problem
+$envBare = Get-CamelEnvAssignments -Values @('CAMEL_ALLOCSHIM_EVERY')
+Check 'a word without = is refused' ($envBare.Problem -like '*NAME=VALUE*') $envBare.Problem
+$runShape = "cd `$R/ && CAMEL_TEST_RUN_NAME='r' " + $envOk.Text + "node scripts/test.js 'p' --jobs 8"
+Check 'the run-name shape reads the assignments before the runner' ($runShape -match "CAMEL_TEST_RUN_NAME='[^']*' (\w+='[^']*' )*node ") $runShape
+
 # --- result ------------------------------------------------------------------
 Write-Host ''
 if (-not $Keep) { Remove-Item -Recurse -Force $scratch -ErrorAction SilentlyContinue }

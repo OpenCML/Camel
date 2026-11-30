@@ -392,8 +392,20 @@ param(
     # answered "cannot read origin/develop" and every gate run took the widening to the whole fast
     # layer without printing a symptom. A base that cannot be read here is exit 2 before the push,
     # naming the base and the layer it declines to run; it is never a run of the whole layer.
-    [switch]$Changed,
+    [Alias('Changed')][switch]$ChangedArg,
     [string]$ChangedBase = 'origin/develop',
+    # Read the branch as the merge seat would: the host runs `node scripts/test.js --as-merge`, which
+    # selects the plans `--changed --list` names (read whole) and the back ends `--list-backends`
+    # names, fast layer, against the integration tip the branch was rebased on (-ChangedBase, default
+    # the upstream's `integration`). The summary is fetched back as with `-FetchFile summary.json
+    # -FromThisRun`, and the record of the tree it read is written beside this checkout's git
+    # directory (`scripts/own-reading.mjs`), which is what lets the merge skip reading it again. It is
+    # one way to name a run, so it excludes -Plan and -Changed.
+    [switch]$AsMerge,
+    # Environment variables for the test on the host, `-Env CAMEL_ALLOCSHIM_SITES=a.cpp:12`: the
+    # allocation shim's settings and the other forensic tools' (the allowed prefixes are in
+    # `camel-remote-args.ps1`; any other name is refused). `-Env A=1,B=2` is two words.
+    [string[]]$Env = @(),
     # Rewrite the goldens of the named plans instead of checking them: runs the golden tool,
     # not the runner, because a golden mismatch cannot be fixed through the checking path.
     [switch]$UpdateGolden,
@@ -484,14 +496,14 @@ param(
 # 2026-11-16: the golden written by `-UpdateGolden` was reported missing by the run right after it).
 # Pair this with a path `.gitignore` covers (e.g. `out/trace-golden/...`), so a fetched record can
 # never be committed by accident.
-[string]$FetchFile = '',
+[Alias('FetchFile')][string]$FetchFileArg = '',
     # Read the fetched suffix from this invocation's own run directory instead of the live checkout:
     # `-FetchFile fail/<case>.<backend>/stdout.txt -FromThisRun` brings that file back from the run
     # this invocation just made. Every plan run is given its own name (printed as
     # `[camel-remote] run name`, handed to the runner as CAMEL_TEST_RUN_NAME), so another runner
     # invocation appearing later in the same host checkout cannot change which directory is read. If
     # the named directory is not there, nothing is fetched and no other run is read instead.
-    [switch]$FromThisRun,
+    [Alias('FromThisRun')][switch]$FromThisRunArg,
     # How long a wait for admission lasts, in seconds. There are two admissions. A token of the host's
     # pool is waited for with this number, always (it reaches the host as `CAMEL_TOKEN_WAIT_S`): a
     # build waits for its tokens that long, and so does each test case of a plan run for its one token.
@@ -553,6 +565,21 @@ $ErrorActionPreference = 'Stop'
 # The command-line lists and what a badly-given one means. Also its own file, for the same reason:
 # `camel-remote-args.test.ps1` measures the binding rule without a host.
 . (Join-Path $PSScriptRoot 'camel-remote-args.ps1')
+# `-AsMerge` is a run of its own kind: it excludes the other two ways to name what to read, and it
+# fetches the run's summary.json, which is where the record of the tree it read travels.
+# The three below are the parameters of those names, or what -AsMerge makes of them; the rest of the
+# script reads these and never the parameters.
+$Changed = [bool]$ChangedArg
+$FetchFile = $FetchFileArg
+$FromThisRun = [bool]$FromThisRunArg
+if ($AsMerge) {
+    if ($Plan.Count -gt 0 -or $Changed) {
+        Write-Host '[camel-remote] -AsMerge reads what a merge reads; it excludes -Plan and -Changed, which name another selection.'
+        exit 2
+    }
+    $FetchFile = 'summary.json'
+    $FromThisRun = $true
+}
 # `-FetchFile -FromThisRun`: what a run is called, what a suffix may name, and where the file lands.
 # Also its own file: `camel-remote-fetch.test.ps1` decides all three without a host.
 . (Join-Path $PSScriptRoot 'camel-remote-fetch.ps1')
@@ -600,6 +627,20 @@ if (-not $PSBoundParameters.ContainsKey('ChangedBase')) {
         Select-Object -First 1
     if ($upstreamRemote) { $changedBaseRef = "$upstreamRemote/develop" }
 }
+$asMergeBase = ''
+if ($AsMerge) {
+    # The branch was rebased on the integration tip, so the host holds that commit although it holds
+    # no branch of that name: the base travels as the commit.
+    if (-not $PSBoundParameters.ContainsKey('ChangedBase')) {
+        $changedBaseRef = if ($upstreamRemote) { "$upstreamRemote/integration" } else { 'origin/integration' }
+    }
+    $asMergeBase = (@(git -C $Path rev-parse --verify --quiet "$changedBaseRef^{commit}" 2>$null) | Select-Object -First 1)
+    if (-not $asMergeBase) {
+        Write-Host "[camel-remote] ERROR -AsMerge: cannot read $changedBaseRef here, so what a merge would read is unknown and nothing is selected."
+        exit 2
+    }
+    $Changed = $true
+}
 $cfg = Get-CamelGateConfig -LocalConfig $LocalConfig -ScriptRoot $PSScriptRoot -Override @{
     stateDir         = $StateDir
     hostLibStdCxxDir = $LibStdCxxDir
@@ -624,6 +665,15 @@ $Plan = @(Split-CamelArgList -Values $Plan)
 $AstOnly = @(Split-CamelArgList -Values $AstOnly)
 $AstDrop = @(Split-CamelArgList -Values $AstDrop)
 $Entry = @(Split-CamelArgList -Values $Entry)
+$hostEnvText = ''
+if ($Env.Count -gt 0) {
+    $hostEnv = Get-CamelEnvAssignments -Values $Env
+    if ($hostEnv.Problem) {
+        Write-Host "[camel-remote] $($hostEnv.Problem)"
+        exit 2
+    }
+    $hostEnvText = $hostEnv.Text
+}
 if ($Backends -and $Backends -notmatch '^[A-Za-z0-9_]+(,[A-Za-z0-9_]+)*$') {
     Write-Host "[camel-remote] -Backends is a comma-separated list of back end names (letters, digits, underscore), got '$Backends'"
     exit 2
@@ -2412,7 +2462,9 @@ $buildCmd = if ($Config -eq 'Debug') { "npm run debug$stackTraceArg" } else { "n
         # branch, so a selection made there answered "cannot read origin/develop" and the run fell
         # back to the whole fast layer. `CAMEL_TEST_BASE` stays for the sentences the runner prints
         # -- the list is the one taken against that base -- but the list is what it reads.
-        "ulimit -c 0 2>/dev/null; cd `$R/ && CAMEL_TEST_BASE='$changedBaseRef' node scripts/test.js --changed --changed-files '$remoteScratch/changed.txt' --jobs " + "`$CAMEL_JOBS$tierArg$listKnownArg"
+        $selectFlag = if ($AsMerge) { '--as-merge' } else { '--changed' }
+        $selectBase = if ($AsMerge) { $asMergeBase } else { $changedBaseRef }
+        "ulimit -c 0 2>/dev/null; cd `$R/ && CAMEL_TEST_BASE='$selectBase' node scripts/test.js $selectFlag --changed-files '$remoteScratch/changed.txt' --jobs " + "`$CAMEL_JOBS$tierArg$listKnownArg"
     } elseif ($planArgs) {
         # No CAMEL_TEST_EXTRA_LIB_DIRS here any more: the install a 26888783c-or-later build writes
         # carries the toolchain's libstdc++.so.6 in its `libs/` and finds it through its own
@@ -2434,7 +2486,7 @@ $buildCmd = if ($Config -eq 'Debug') { "npm run debug$stackTraceArg" } else { "n
     # must be the runner (after any other assignments), or the runner names its own directory and the
     # fetch after the plan finds nothing. A plan command shaped otherwise is refused here, not there.
     if ($runPlan -ne ':') {
-        $runPlan = $runPlan.Replace('cd $R/ && ', "cd `$R/ && CAMEL_TEST_RUN_NAME='$runName' ")
+        $runPlan = $runPlan.Replace('cd $R/ && ', "cd `$R/ && CAMEL_TEST_RUN_NAME='$runName' $hostEnvText")
         if ($runPlan -notmatch "CAMEL_TEST_RUN_NAME='[^']*' (\w+='[^']*' )*node ") {
             throw "camel-remote: the plan command does not hand its run name to the runner: $runPlan"
         }
@@ -4419,6 +4471,20 @@ exit `$code
     # `agents/test.md`). A row that goes has to be named by -AstDrop, and a bulk re-record may not
     # lose one at all; the refusal prints the rows it would have dropped, with their recorded hash,
     # and writes nothing.
+# A fetched `summary.json` of a plan run carries the record of the tree the run read
+# (`reading_record`); `scripts/own-reading.mjs` writes it into this repository's git directory, where
+# the merge seat looks for it. A summary without one, a tree whose scripts lack the tool, or a failure
+# of the tool only says so: the fetch itself is not made red by it.
+function Write-CamelOwnReading {
+    param([string]$Summary)
+    if ((Split-Path -Leaf $Summary) -ne 'summary.json') { return }
+    $tool = Join-Path $Path 'scripts/own-reading.mjs'
+    $node = Get-Command node -ErrorAction SilentlyContinue
+    if (-not (Test-Path -LiteralPath $tool) -or $null -eq $node) { return }
+    $said = & $node.Source $tool $Summary --repo $Path 2>&1 | Out-String
+    Write-Host ("[camel-remote] reading record: {0}" -f $said.Trim())
+}
+
 # The file `-FetchFile` asked for. Written after the run, on the same rule as the AST record:
 # the host sent it base64 between two markers, a payload that does not decode is reported and
 # nothing is written, and a directory the path needs is created first.
@@ -4438,6 +4504,7 @@ if ($null -ne $fetchPayloadText -and $FetchFile -ne '') {
             [System.Convert]::FromBase64String($fetchPayload)) -replace "`r`n", "`n"
         [System.IO.File]::WriteAllText($fetchTarget, $fetchText, (New-Object System.Text.UTF8Encoding($false)))
         Write-Host ("[camel-remote] -FetchFile: {0} bytes written to {1}" -f $fetchText.Length, $fetchTarget)
+        Write-CamelOwnReading -Summary $fetchTarget
     }
 }
 
@@ -4510,6 +4577,7 @@ if ($FromThisRun -and $FetchFile -ne '') {
         } else {
             $bytes = (Get-Item -LiteralPath $fetchTarget).Length
             Write-Host ("[camel-remote] -FetchFile -FromThisRun: {0} bytes of run {1} written to {2}" -f $bytes, $runName, $fetchTarget)
+            Write-CamelOwnReading -Summary $fetchTarget
             # Fetched runs are kept for reading, not for ever: the newest twenty run directories
             # stay, and anything else under the fetched directory (a file laid out without its run)
             # goes, so no path there can be mistaken for this run's.

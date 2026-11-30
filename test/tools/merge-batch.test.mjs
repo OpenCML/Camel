@@ -838,6 +838,231 @@ check(
     JSON.stringify([always, withJit, withPrl]),
 );
 
+// A lane handed in on the integration tip it was read on: the merge has the lane tip's tree, the
+// lane's own record (camel-read/<sha>.lane) names that tree, and the batch builds and reads nothing.
+// The record is written the way the runner writes it; what varies is what the batch must decide.
+const { writeLaneRecord } = await import('../../scripts/lib/own-reading.mjs');
+const sameBuildLog = path.join(readRoot, 'same-builds.log');
+const sameBuildStub = path.join(readRoot, 'stub-same-build.mjs');
+// Counts its builds, and records each as camel-remote does so the pushes go through the pre-push hook.
+fs.writeFileSync(
+    sameBuildStub,
+    `import { execFileSync } from 'node:child_process';\nimport fs from 'node:fs';\nimport path from 'node:path';\n` +
+        `fs.appendFileSync(${JSON.stringify(sameBuildLog)}, 'build\\n');\n` +
+        `const here = (...a) => execFileSync('git', a, { encoding: 'utf8' }).trim();\n` +
+        `const common = path.resolve(here('rev-parse', '--git-common-dir'));\n` +
+        `fs.mkdirSync(path.join(common, 'camel-built'), { recursive: true });\n` +
+        `fs.writeFileSync(path.join(common, 'camel-built', here('rev-parse', 'HEAD')), 'BUILD_EXIT=0\\n');\n`,
+);
+function sameLane(name, from) {
+    git(readMaker, ['fetch', '--quiet', 'origin', 'integration']);
+    git(readMaker, ['checkout', '--quiet', '-B', name, from ?? 'origin/integration']);
+    write(readMaker, `src/${name.replace('/', '_')}.cpp`, 'int f() { return 1; }\n');
+    commit(readMaker, `add ${name}`);
+    git(readMaker, ['push', '--quiet', '--force', 'origin', name]);
+    git(readSeat, ['fetch', '--quiet', 'origin', `+${name}:${name}`]);
+    return git(readSeat, ['rev-parse', name]);
+}
+function sameRecord(sha, over = {}, built = true) {
+    writeLaneRecord(common, {
+        commit: sha,
+        tree: git(readSeat, ['rev-parse', `${sha}^{tree}`]),
+        mode: 'named',
+        base: '',
+        cases: 'whole',
+        dirty: 0,
+        plans: ['test/plans/smoke', 'test/plans/feat'],
+        backends: ['fvm', 'nvm'],
+        tier: 'fast',
+        total: 10,
+        pass: 9,
+        fail: 1,
+        reds: [{ plan: 'plan_a', test: 'known_red', plan_path: 'test/plans/feat/compile.plan.toml', flaky: '' }],
+        ...over,
+    });
+    fs.mkdirSync(path.join(common, 'camel-built'), { recursive: true });
+    if (built) fs.writeFileSync(path.join(common, 'camel-built', sha), 'release 2026-01-01T00:00:00Z\n');
+}
+function runSame(name, sha) {
+    fs.writeFileSync(scenario, JSON.stringify([row('plan_a', 'known_red', 'fail'), row('plan_a', 'fine', 'pass')]));
+    for (const file of [readLog, selectLog, sameBuildLog]) fs.rmSync(file, { force: true });
+    const result = spawnSync(
+        process.execPath,
+        [
+            tool, '--seat', readSeat, '--lane', `${name}@${sha}=adds a unit; plans green`,
+            '--build', `node "${sameBuildStub}"`,
+            '--read', `node "${readStub}" "{seat}" {plans} "{backends}"`,
+            '--base', 'origin/integration', '--push',
+        ],
+        { encoding: 'utf8', timeout: 120000 },
+    );
+    const out = `${result.stdout ?? ''}${result.stderr ?? ''}`;
+    const tip = out.split('\n').find((one) => one.startsWith('  tip '))?.trim().split(/\s+/)[1];
+    const builds = fs.existsSync(sameBuildLog) ? fs.readFileSync(sameBuildLog, 'utf8').split('\n').filter(Boolean).length : 0;
+    return { status: result.status ?? -1, out, tip, builds, read: fs.existsSync(readLog) };
+}
+
+const sameA = sameLane('lane/same-a');
+sameRecord(sameA);
+const sameBefore = remoteTip();
+const sameRun = runSame('lane/same-a', sameA);
+const sameTree = git(readSeat, ['rev-parse', `${sameA}^{tree}`]);
+check(
+    'a lane whose merge has its own tip\'s tree, read on that tree with a record that covers the merge, is neither built nor read again and is pushed',
+    sameRun.status === 0 && sameRun.builds === 0 && !sameRun.read && sameRun.tip && remoteTip() === sameRun.tip && remoteTip() !== sameBefore,
+    sameRun.out,
+);
+check(
+    'the summary says the reading is the lane\'s own on that tree, and the merge tree is the lane tip\'s',
+    sameRun.out.includes(`the lane's own, on the same tree ${sameTree}`) && git(readSeat, ['rev-parse', `${sameRun.tip}^{tree}`]) === sameTree,
+    sameRun.out,
+);
+const sameRead = fs.existsSync(path.join(common, 'camel-read', sameRun.tip ?? 'none')) ? fs.readFileSync(path.join(common, 'camel-read', sameRun.tip), 'utf8') : '';
+const sameBuilt = fs.existsSync(path.join(common, 'camel-built', sameRun.tip ?? 'none')) ? fs.readFileSync(path.join(common, 'camel-built', sameRun.tip), 'utf8') : '';
+check(
+    'the build and reading records the hook asks for are written on the merge commit, naming where they came from',
+    sameRead.includes('baseline=2026-01-02-promotion-3-reds.tsv\n') && sameRead.includes(`same-tree-as=${sameA}\n`) && sameRead.includes('new=0\n') && sameBuilt.includes(`carried-from=${sameA}\n`),
+    `${sameRead}${sameBuilt}`,
+);
+
+// The record read fewer plans than the merge's selection names: the merge is built and read as before.
+const sameB = sameLane('lane/same-b');
+sameRecord(sameB, { plans: ['test/plans/smoke'] });
+const shortRun = runSame('lane/same-b', sameB);
+check(
+    'a record whose plans do not cover the merge\'s selection is not used: the merge is built and read, and the line says what was missing',
+    shortRun.status === 0 && shortRun.builds === 1 && shortRun.read && shortRun.out.includes('the lane\'s own reading is not used (it did not read test/plans/feat/compile)'),
+    shortRun.out,
+);
+const sameC = sameLane('lane/same-c');
+sameRecord(sameC, { backends: ['nvm'] });
+const backendRun = runSame('lane/same-c', sameC);
+check(
+    'a record that read other back ends than the merge reads is not used',
+    backendRun.status === 0 && backendRun.builds === 1 && backendRun.read && backendRun.out.includes('it did not read the back end(s) fvm'),
+    backendRun.out,
+);
+const sameD = sameLane('lane/same-d');
+sameRecord(sameD, { cases: 'narrowed', mode: 'changed', base: 'origin/integration' });
+const narrowRun = runSame('lane/same-d', sameD);
+check(
+    'a record of a case list that ran only some cases of the plans is not used',
+    narrowRun.status === 0 && narrowRun.builds === 1 && narrowRun.read && narrowRun.out.includes('it ran only some cases'),
+    narrowRun.out,
+);
+const sameE = sameLane('lane/same-e');
+sameRecord(sameE, { tier: 'slow' });
+const tierRun = runSame('lane/same-e', sameE);
+check(
+    'a record of another layer is not used',
+    tierRun.status === 0 && tierRun.builds === 1 && tierRun.read && tierRun.out.includes('it read the slow layer'),
+    tierRun.out,
+);
+const sameF = sameLane('lane/same-f');
+sameRecord(sameF, {}, false);
+const unbuiltRun = runSame('lane/same-f', sameF);
+check(
+    'a batch that reaches the build with no build record for the lane tip is built and read',
+    unbuiltRun.status === 0 && unbuiltRun.builds === 1 && unbuiltRun.read && unbuiltRun.out.includes('no build record stands for the lane tip'),
+    unbuiltRun.out,
+);
+
+// The selection `node scripts/test.js --as-merge` reads is the one the merge seat asks for: the plans
+// `--changed --list` names and the back ends `--list-backends` names, for the same base.
+{
+    const repo = path.resolve(here, '..', '..');
+    const env = { ...process.env, CAMEL_TEST_BASE: 'HEAD~1' };
+    const ask = (...args) => spawnSync(process.execPath, [path.join(repo, 'scripts', 'test.js'), ...args], { cwd: repo, env, encoding: 'utf8' });
+    const asMerge = ask('--as-merge', '--list');
+    const plans = ask('--changed', '--list');
+    const backends = ask('--changed', '--list-backends');
+    const lines = (text) => text.split(/\r?\n/).map((one) => one.trim()).filter(Boolean);
+    const wantPlans = lines(plans.stdout).filter((one) => !one.startsWith('[') && !one.startsWith('(no plan')).map((one) => path.relative(repo, one).replace(/\\/g, '/'));
+    const wantBackends = lines(backends.stdout).filter((one) => !one.startsWith('['));
+    const gotLines = lines(asMerge.stdout);
+    const gotBackends = gotLines.filter((one) => one.startsWith('backends: ')).map((one) => one.slice('backends: '.length));
+    check(
+        '--as-merge selects the plans and the back ends the merge seat asks for, item for item',
+        asMerge.status === 0 && plans.status === 0 && backends.status === 0 &&
+            JSON.stringify(gotLines.filter((one) => !one.startsWith('backends: '))) === JSON.stringify([...new Set(wantPlans)]) &&
+            gotBackends[0] === (wantBackends[0]?.startsWith('(') ? 'all' : [...new Set(wantBackends)].join(',')),
+        `${asMerge.stdout}${asMerge.stderr}|${plans.stdout}|${backends.stdout}`,
+    );
+}
+// A record written by an --as-merge run (mode=merge, its base the tip it was rebased on) is read like any other.
+const sameMerge = sameLane('lane/same-merge');
+sameRecord(sameMerge, { mode: 'merge', base: git(readSeat, ['rev-parse', 'origin/integration']) });
+const mergeModeRun = runSame('lane/same-merge', sameMerge);
+check(
+    'a record written by an --as-merge run takes the fast path when the tree is the same',
+    mergeModeRun.status === 0 && mergeModeRun.builds === 0 && !mergeModeRun.read && mergeModeRun.out.includes("the lane's own, on the same tree"),
+    mergeModeRun.out,
+);
+
+const sameDirty = sameLane('lane/same-dirty');
+sameRecord(sameDirty, { dirty: 14 });
+const dirtyRun = runSame('lane/same-dirty', sameDirty);
+check(
+    'a record of a checkout that was not clean when the run began is not used, and the line says so',
+    dirtyRun.status === 0 && dirtyRun.builds === 1 && dirtyRun.read && dirtyRun.out.includes('was not clean when the run began (dirty=14)'),
+    dirtyRun.out,
+);
+
+// The merge's tree is not the lane tip's: integration gained a page after the lane was cut.
+git(readMaker, ['fetch', '--quiet', 'origin', 'integration']);
+const staleFromTip = git(readMaker, ['rev-parse', 'origin/integration']);
+const sameG = sameLane('lane/same-g', staleFromTip);
+sameRecord(sameG);
+git(readMaker, ['checkout', '--quiet', '-B', 'integration', 'origin/integration']);
+write(readMaker, 'docs/moved.md', 'a page integration gained after the lane was cut\n');
+commit(readMaker, 'integration gains a page');
+git(readMaker, ['push', '--quiet', 'origin', 'integration']);
+const staleRun = runSame('lane/same-g', sameG);
+check(
+    'a lane whose merge does not have its own tip\'s tree is built and read, and its record is not used',
+    staleRun.status === 0 && staleRun.builds === 1 && staleRun.read && staleRun.out.includes('is not the lane tip\'s') && !staleRun.out.includes('the lane\'s own, on the same tree'),
+    staleRun.out,
+);
+
+// A red in the lane's own reading that the newest promotion does not list stops the merge as a read of its own would.
+const sameH = sameLane('lane/same-h');
+sameRecord(sameH, { reds: [{ plan: 'plan_a', test: 'brand_new', plan_path: 'test/plans/feat/compile.plan.toml', flaky: '' }] });
+const redBefore = remoteTip();
+const redRun = runSame('lane/same-h', sameH);
+check(
+    'a new red in the lane\'s own reading is printed with its plan, exits 5, builds nothing and pushes nothing',
+    redRun.status === 5 && redRun.builds === 0 && !redRun.read && remoteTip() === redBefore && redRun.out.includes('new red  plan_a  brand_new\n') && /pushed\s+no \(new reds\)/.test(redRun.out) &&
+        !fs.existsSync(path.join(common, 'camel-read', redRun.tip ?? 'none')),
+    redRun.out,
+);
+
+// A summary.json fetched back from another machine carries the record of the tree its run read;
+// scripts/own-reading.mjs writes it into this repository's git directory, and refuses one whose
+// commit or tree is not this repository's.
+{
+    const cli = path.resolve(here, '..', '..', 'scripts', 'own-reading.mjs');
+    const fetchedSummary = path.join(readRoot, 'fetched-summary.json');
+    const recordOf = (over) => ({
+        commit: sameA, tree: sameTree, mode: 'named', base: '', cases: 'whole', dirty: 0, plans: ['test/plans/smoke'],
+        backends: null, tier: 'fast', total: 1, pass: 1, fail: 0, reds: [], ...over,
+    });
+    const viaCli = (reading_record) => {
+        fs.writeFileSync(fetchedSummary, JSON.stringify({ reading_record }));
+        return spawnSync(process.execPath, [cli, fetchedSummary, '--repo', readSeat], { encoding: 'utf8' });
+    };
+    fs.rmSync(path.join(common, 'camel-read', `${sameA}.lane`), { force: true });
+    const written = viaCli(recordOf({}));
+    check(
+        'a fetched summary\'s reading record is written into the repository\'s git directory under the commit it names',
+        written.status === 0 && fs.existsSync(path.join(common, 'camel-read', `${sameA}.lane`)),
+        `${written.stdout}${written.stderr}`,
+    );
+    const wrongTree = viaCli(recordOf({ tree: sameB ? git(readSeat, ['rev-parse', `${sameB}^{tree}`]) : '0'.repeat(40) }));
+    check('a record whose tree is not the commit\'s tree here is refused', wrongTree.status === 1, `${wrongTree.stdout}${wrongTree.stderr}`);
+    const none = viaCli(null);
+    check('a summary with no reading record writes nothing and says so', none.status === 1 && none.stderr.includes('no reading_record'), `${none.stdout}${none.stderr}`);
+}
+
 fs.rmSync(readRoot, { recursive: true, force: true });
 
 // --- the files a lane adds must reach the merged result -----------------------------
