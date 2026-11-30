@@ -5,13 +5,14 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：425 页（`<日期>-<主题>.cn.md`）
+## 索引：426 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
 | 2026-12-01 | [`2026-12-01-c-branch-triage.cn`](2026-12-01-c-branch-triage.cn.md) — C 档里 9 条"无记录"的枝：排进队列还是判存档 |
 | 2026-12-01 | [`2026-12-01-h2-row-reading.cn`](2026-12-01-h2-row-reading.cn.md) — RQ2 的 H2 行：四段墙与 `#jit` 的第一次调用（20261201 窗口） |
 | 2026-12-01 | [`2026-12-01-lane-readiness.cn`](2026-12-01-lane-readiness.cn.md) — 未合 `lane/` 枝再装一次要花多少钱：26 条的三档 |
+| 2026-12-01 | [`2026-12-01-opt-quadratic-and-draft-visibility.cn`](2026-12-01-opt-quadratic-and-draft-visibility.cn.md) — Lang 优化器的规模缺陷：平方级的骨架，与"同一 draft 里读不到自己刚写的值" |
 | 2026-12-01 | [`2026-12-01-paper-numbers-audit.cn`](2026-12-01-paper-numbers-audit.cn.md) — 论文要引的数字：四列核对（只读审计） |
 | 2026-12-01 | [`2026-12-01-ssa-corpus-shapes.cn`](2026-12-01-ssa-corpus-shapes.cn.md) — 全语料 `--lowering ssa` 形状计数表 |
 | 2026-12-01 | [`2026-12-01-unmerged-lane-map.cn`](2026-12-01-unmerged-lane-map.cn.md) — `lane/` 下未合枝：能不能进批二 |
