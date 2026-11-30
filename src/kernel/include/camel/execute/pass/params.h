@@ -198,25 +198,36 @@ void setPassKernelLookup(PassKernelLookup lookup);
 /// installed is a wiring mistake, and the answer is reported rather than defaulted.
 bool passKernelLookupInstalled();
 
+/// What the standard library answers for a pass written in Camel: the `with` list of the function,
+/// which is that pass's declaration (a `.cml` declaration file is not where it lives), and the
+/// maker of the pass itself. It is the same pair every pass of the core is resolved to, so the
+/// pipeline binds and checks a Camel pass's parameters the way it binds and checks anyone's: the
+/// only thing the library answers differently is who makes the pass -- a Camel function applied
+/// lexically, not a kernel.
+struct CamelPassDescriptor {
+    PassDescriptor descriptor;
+    std::vector<PassParam> params;
+};
+
 /// The lookup a pass written in Camel is resolved through, installed by the standard library,
 /// which is where the applier and the library compiler live: the kernel can read a module's pass
-/// as a declaration and cannot build one. The factory answers with the pass for `word`, or with
-/// nothing when it does not know the word.
+/// as a declaration and cannot build one. The lookup answers with that pair for `word`, or with
+/// nothing when the word is no Camel pass of a module that is there.
 ///
-/// Not installed is not an error and not a fallback: a pass whose word no declaration names and
-/// whose Camel factory cannot be asked is **not a pass**, so the resolution returns empty and the
-/// caller answers with its unresolved-pass diagnostic. That answer is the one an unknown name
-/// gets -- `throwUnresolvedPass` writes the same sentence whether the word names nothing at all or
-/// names a Camel pass that the library cannot build -- and it must stay one sentence: a reader of
-/// a refused pipeline is not asked to tell "no such pass" from "no factory for it".
-using CamelPassFactoryLookup =
-    PassFactory (*)(const std::string &word, const camel::core::context::context_ptr_t &ctx);
+/// Not installed is not an error and not a fallback: a word no declaration names and no library
+/// answers for is **not a pass**, so the resolution returns empty and the caller answers with its
+/// unresolved-pass diagnostic. That is the answer an unknown name gets -- `throwUnresolvedPass`
+/// writes one sentence whether the word names nothing at all or names a Camel pass nothing can
+/// build -- and it must stay one sentence: a reader of a refused pipeline is not asked to tell
+/// "no such pass" from "no maker for it".
+using CamelPassDescriptorLookup = std::optional<CamelPassDescriptor> (*)(
+    const std::string &word, const camel::core::context::context_ptr_t &ctx);
 
 /// Installs the lookup (`std::exec`'s executor layer does this where the standard library is
 /// linked). The getter answers null when nothing is installed, which `resolvePass` reads as "this
 /// word is not a pass".
-void setCamelPassFactoryLookup(CamelPassFactoryLookup lookup);
-CamelPassFactoryLookup camelPassFactoryLookup();
+void setCamelPassDescriptorLookup(CamelPassDescriptorLookup lookup);
+CamelPassDescriptorLookup camelPassDescriptorLookup();
 
 /// The kernel of `operatorUri`, answered by the executor layer. There is no fallback: a tree that
 /// asked before the lookup was installed gets a `PassInternalError` (a run that resolved a pass

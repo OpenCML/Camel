@@ -284,21 +284,21 @@ void setPassKernelLookup(PassKernelLookup lookup) {
 
 namespace {
 
-std::atomic<CamelPassFactoryLookup> &camelPassFactoryLookupSlot() {
-    static std::atomic<CamelPassFactoryLookup> slot{nullptr};
+std::atomic<CamelPassDescriptorLookup> &camelPassDescriptorLookupSlot() {
+    static std::atomic<CamelPassDescriptorLookup> slot{nullptr};
     return slot;
 }
 
 } // namespace
 
-CamelPassFactoryLookup camelPassFactoryLookup() {
-    return camelPassFactoryLookupSlot().load(std::memory_order_acquire);
+CamelPassDescriptorLookup camelPassDescriptorLookup() {
+    return camelPassDescriptorLookupSlot().load(std::memory_order_acquire);
 }
 
 /// Installs the lookup `resolvePass` asks for a word no declaration names. Not installed leaves the
 /// word a non-pass, which is the unresolved-pass answer.
-void setCamelPassFactoryLookup(CamelPassFactoryLookup lookup) {
-    camelPassFactoryLookupSlot().store(lookup, std::memory_order_release);
+void setCamelPassDescriptorLookup(CamelPassDescriptorLookup lookup) {
+    camelPassDescriptorLookupSlot().store(lookup, std::memory_order_release);
 }
 
 std::shared_ptr<const PassDescriptor>
@@ -635,17 +635,27 @@ ResolvedPass resolvePass(const std::string &spec, const context_ptr_t &ctx) {
             }
         }
     }
-    const auto descriptor = findDescriptor(ctx, parsed.name);
+    auto descriptor = findDescriptor(ctx, parsed.name);
     if (!descriptor) {
-        // No declaration names this word. A pass written in Camel has none: the library builds it,
-        // so the library is asked -- and a library that is not installed, or that does not know the
-        // word, leaves the result empty. Empty is the answer "not a pass", which the caller writes
-        // with the same sentence an unknown name gets: one diagnostic, not two.
-        if (const CamelPassFactoryLookup lookup = camelPassFactoryLookup()) {
-            result.factory = lookup(parsed.name, ctx);
-            result.known   = result.factory != nullptr;
+        // No declaration names this word. A pass written in Camel has none -- its `with` list is
+        // its declaration -- and no kernel either: the standard library makes it. The library
+        // answers here with the same pair a declaration would have given, and what it answers goes
+        // the rest of this function's way: the same `bindArgs`, the same `bindFunctionValues`, the
+        // same `checkParams`, the same factory. A Camel pass therefore differs from a pass of the
+        // core in one thing only, who makes it. A library that is not installed, or that does not
+        // know the word, answers nothing, and the word stays "not a pass": the caller then writes
+        // the sentence an unknown name gets -- one diagnostic, not two.
+        if (const CamelPassDescriptorLookup lookup = camelPassDescriptorLookup()) {
+            if (auto camel = lookup(parsed.name, ctx)) {
+                FoundPass fromLibrary;
+                fromLibrary.params     = std::move(camel->params);
+                fromLibrary.descriptor = std::move(camel->descriptor);
+                descriptor             = std::move(fromLibrary);
+            }
         }
-        return result;
+        if (!descriptor) {
+            return result;
+        }
     }
     result.known = true;
     if (!descriptor->problem.empty()) {
