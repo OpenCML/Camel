@@ -148,6 +148,15 @@ class TaskflowBytecodeHandoff {
     /// Calls this run has on another thread right now: the pool keeps the caller a worker to run
     /// what it kept, so it never hands out more than one fewer than it has.
     std::atomic<int> forksInFlight_{0};
+    /// Every activation this run handed on, in submission order: the join reads it to find the
+    /// children that come before a faulted one. Pushed on the submit path that already runs. The
+    /// handle type is the one handoff.cpp keeps opaque behind the hook, so it is held as void *.
+    std::vector<void *> handles_;
+    /// Handles whose join has finished: held until the handoff dies, so a join that drains the
+    /// siblings submitted before it never reads a freed one.
+    std::vector<void *> retired_;
+    /// The submission order, which is program order: the first call taken in a run is 1.
+    uint64_t seqCounter_ = 0;
     /// FastVmSafepointHook::poll; `host` is the region of the thread's hosted call.
     static void pollSafepoint(void *host, std::string_view reason);
     static uint64_t nextRunId();
