@@ -140,70 +140,6 @@ std::optional<TensorShape> decodeShape(std::string_view text) {
     return shape;
 }
 
-namespace {
-
-std::optional<TensorShape> computeShape(std::span<const Anchor> anchors) {
-    return shapeOfType(anchors[0].graph->node(anchors[0].node)->dataType());
-}
-
-// ---- core.instance, core.reorder -------------------------------------------------------------
-
-/// The OPER node's operator declares index semantics.
-bool declaresIndexing(const GCGraph &graph, gc_node_ref_t node) {
-    if (graph.node(node)->kind != GCNodeKind::Oper) {
-        return false;
-    }
-    const sem::OperatorSemantics *s = camel::core::OperatorTable::instance().semantics(
-        graph.nodeBodyAs<GCOperBody>(node)->oper);
-    return s != nullptr && s->indexing != nullptr;
-}
-
-std::optional<NodeInstance> computeInstance(std::span<const Anchor> anchors) {
-    const GCGraph &graph = *anchors[0].graph;
-    if (!declaresIndexing(graph, anchors[0].node)) {
-        return std::nullopt;
-    }
-    NodeInstance value;
-    value.instance = instanceOf(graph, anchors[0].node);
-    if (value.instance) {
-        value.text = sem::toString(
-            *value.instance,
-            camel::core::OperatorTable::instance().semantics(
-                graph.nodeBodyAs<GCOperBody>(anchors[0].node)->oper));
-    }
-    return value;
-}
-
-std::string printInstance(const NodeInstance &value) {
-    if (!value.instance) {
-        return "none";
-    }
-    std::string out = value.text;
-    for (char &c : out) {
-        c = c == '\n' ? ';' : c;
-    }
-    while (!out.empty() && out.back() == ';') {
-        out.pop_back();
-    }
-    return out;
-}
-
-std::optional<Reorder> computeReorder(std::span<const Anchor> anchors) {
-    const auto freedom = reorderFreedomOf(*anchors[0].graph, anchors[0].node);
-    if (!freedom) {
-        return std::nullopt;
-    }
-    return Reorder{
-        .regroup         = freedom->regroup,
-        .permute         = freedom->permute,
-        .blockIdentity   = freedom->blockIdentity,
-        .contract        = freedom->contract,
-        .changePrecision = freedom->changePrecision,
-    };
-}
-
-} // namespace
-
 std::string encodeReorder(const Reorder &r) {
     return flags({r.regroup, r.permute, r.blockIdentity, r.contract, r.changePrecision});
 }
@@ -380,42 +316,8 @@ std::vector<std::vector<Anchor>> loopAnchors(const Program &program, const GCGra
     return all;
 }
 
-// ---- core.permissions ------------------------------------------------------------------------
-
-std::optional<int> computePermissions(std::span<const Anchor> anchors) {
-    const camel::core::sem::PermissionMask mask =
-        camel::core::tag::permissionsOf(*anchors[0].graph, anchors[0].node);
-    return mask != 0 ? std::optional<int>(mask) : std::nullopt;
-}
-
 CoreKinds registerCoreKinds() {
     CoreKinds k{};
-    k.shape = registerKind(KindSpec<TensorShape>{
-        .key               = "core.shape",
-        .owner             = "core",
-        // compute reads the node's record and nothing else (its type): the shape holds while the
-        // node does, though another node of its graph changed (facts.h, Dependency::Node).
-        .dependency        = Dependency::Node,
-        .readsDeclarations = false,
-        .compute           = computeShape,
-        .print             = [](const TensorShape &s) { return toString(s); },
-        .encode            = encodeShape,
-        .decode            = decodeShape,
-    });
-    k.instance = registerKind(KindSpec<NodeInstance>{
-        .key     = "core.instance",
-        .owner   = "core",
-        .compute = computeInstance,
-        .print   = printInstance,
-    });
-    k.reorder = registerKind(KindSpec<Reorder>{
-        .key     = "core.reorder",
-        .owner   = "core",
-        .compute = computeReorder,
-        .print   = [](const Reorder &r) { return toString(r); },
-        .encode  = encodeReorder,
-        .decode  = decodeReorder,
-    });
     k.effects = registerKind(KindSpec<EffectSummary>{
         .key     = "core.effects",
         .owner   = "core",
@@ -459,19 +361,6 @@ CoreKinds registerCoreKinds() {
         .compute   = computeLoopDomain,
         .print     = [](const LoopDomain &d) { return toString(d); },
         .anchorsIn = loopAnchors,
-    });
-    k.permissions = registerKind(KindSpec<int>{
-        .key               = "core.permissions",
-        .owner             = "core",
-        .cls               = FactClass::GraphContent,
-        .readsDeclarations = false,
-        .compute           = computePermissions,
-        .print = [](const int &mask) { return sem::permissionsText(static_cast<camel::core::sem::PermissionMask>(mask)); },
-        .encode = [](const int &mask) { return std::to_string(mask); },
-        .decode = [](std::string_view text) -> std::optional<int> {
-            const auto value = integer(text);
-            return value && *value > 0 && *value < 256 ? std::optional<int>(int(*value)) : std::nullopt;
-        },
     });
     k.resources   = registerKind(KindSpec<NodeResources>{
           .key     = "core.resources",
