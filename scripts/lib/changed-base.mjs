@@ -17,6 +17,7 @@
  * run prints can name both.
  */
 import { spawnSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
 
 export const INTEGRATION_REF = 'origin/integration'
 export const FALLBACK_REF = 'origin/develop'
@@ -44,4 +45,12 @@ export function resolveChangedBase({ env = process.env, cwd = process.cwd() } = 
 /** The first line of a run: which base, and the commit. */
 export function describeChangedBase(base) {
     return `--changed base: ${base.ref}${base.hash && base.hash !== base.ref ? ` (${base.hash})` : ''}${base.hash ? '' : ' (does not resolve)'} -- ${base.how}`
+}
+
+// `node scripts/lib/changed-base.mjs` prints the commit the base resolves to in the current directory,
+// or an empty line when it names nothing here, so a caller outside node (camel-remote.ps1) asks the same
+// question the runner does instead of deciding a base of its own.
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+    const base = resolveChangedBase()
+    process.stdout.write(`${base.hash ?? ''}\n`)
 }
