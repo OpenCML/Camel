@@ -232,3 +232,28 @@ only these back ends run, and `all` runs every one)
 ⇒ `D-1201-023` 的转换**在树上还没落地**（这是事实记录，不是缺陷）；**谁都不许顺手改**，含 `var-paths` 正在改的那 16 条。
 
 **连着决策者 `D-1201-049①` 的判词**：`effects/value_made_after_a_call_captures_its_version.cml` 的盒是**模块顶层 `var counter = 1`** ⇒ 按他的口径，这是"正在删的'顶层 var = 模块资源'残留，`var-paths` 落地后程序本身就被拒" ⇒ **这条不改形状、不标 `known_fail`、不动期望**（四路显式读已全绿）；真正要修的是另一条 `effects/handle_read_after_a_call_in_a_closure.cml`（盒是 `state::Ref`，已在修）。
+## 2026-12-01T03:20+08:00 闭包读盒（`state::Ref`）静默错：根因落在一处**只对 `var` 有的规则、对 `Ref` 盒缺一维**
+
+**同源读数（当尖 `a160d8b60eb7` 重建后，与决策者的读数逐字一致）**：
+```
+原程序 handle_read_after_a_call_in_a_closure.cml
+  std::nvm [5 | 1]   std::fvm [5 | 1]   std::jit [5 | 1]   std::prl [5 | 5]
+判别实验（闭包造在 call 之前）probe_order.cml
+  std::nvm [1]       std::fvm [1]       std::jit [1]       std::prl [5]
+```
+⇒ 上一版"prl 也是 1"是**旧二进制**，记账消掉；**判别实验把"创建时快照盒内容"这个假设排除**：造在写之前也读 `1`（这次是对的）⇒ 真正的问题是**读被排到写之前**（无冲突边）。
+
+**根因（`src/compile/src/gir/builder_call.cpp`）**：
+```
+:3258-3263  "A function called directly brings its captured variables with it: the call uses each of
+             them, and writes those the function writes, exactly as if they were `var` arguments."
+            captured = capturedUsesOf(targetGraph)
+:3264-3269  "…a read written before the call was not ordered before it, and a read written after it
+             did not take the version the call made."      ← 这段注释已经描述过同一类缺陷
+:3271-3300  addArgumentCaptures(...)   把"实参函数值所捕获的名字"并进本次调用的 captured 集
+:3288-3290  captures_.find(value.get()); if (end) return;     ← 只并登记过的
+:3292       for (origin : summary->second.variables)          ← 只遍历 variables
+```
+⇒ **`Ref` 盒的捕获既不在 `variables` 里、也没有"读了/写了哪个盒"这一维**：`through_a_closure` 里 `read()` 这次调用**不被记为读 `second`** ⇒ 与 `f()` 那次写之间没有冲突边 ⇒ 读排在写之前 ⇒ 印 `1`；而 `straight` 里的 `state::get` 直接写在函数体里，走普通节点依赖 ⇒ 印 `5`。**同一个程序两种写法、两个答案，正是"值/形状不该决定答案"的又一例。**
+
+**窄版改法（已派）**：`captures.cpp` 的 `capSummary` 为**盒捕获**加一维（这个闭包读/写了哪些 `Ref` 根），在 `:3292` 与 `variables` **并列**并入；**只在 `state::get`/`state::set` 这类盒操作上生效**。验收四条：原程序四路全 `5`、判别实验四路全 `5`、`effects_syntax` 全绿、`-AsMerge` 对最新红表逐名 `newReds=0`；**期望与实现同车**改成 `5\n5`、`backends` 补 `prl`、去掉 "A defect record" 措辞。通用版（所有捕获名都进足迹）影响调度面广，**冻结前不许升**，要决策者裁。
