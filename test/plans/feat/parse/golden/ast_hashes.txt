@@ -4612,6 +4612,7 @@ a930506f6a23da58 ok test/cases/probe/rule_branch/rule_if_right_side.cml
 033a2196e8695e77 ok test/cases/resources/conflict_per_resource.cml
 1d8195e737281964 ok test/cases/resources/effects.cml
 c45ab6f734e65bc5 ok test/cases/resources/names.cml
+e8148307cbb68094 ok test/cases/runtime/node_body_without_payload.cml
 fa62baba76b4dd8c ok test/cases/runtime/add_param/one_parameter.cml
 7d73d2a9ac73d29e ok test/cases/runtime/add_param/one_parameter_runs.cml
 ed14119fc4c5d6c3 ok test/cases/runtime/adopt_chain/grad_three_calls.cml

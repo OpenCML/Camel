@@ -1,0 +1,30 @@
+id = "runtime.invariants"
+order = 435
+tier = "fast"
+tags = ["feat", "runtime", "invariant", "guard"]
+desc = """
+The checks that are still there after a debug build is gone.
+
+An assertion is a sentence to the reader in a build with assertions and nothing at all in the build
+that ships: `ASSERT` expands to `((void)0)` under `NDEBUG`. A site whose next line reads through the
+object the assertion just checked therefore has no check in a release build at all, and what it does
+instead is the reading these entries pin. Each entry is one such site, stopped by name: the process
+answers with the violation and the value that crossed the bound, not with the adjacent bytes read as
+if they were what was asked for.
+
+Each entry is its own process: the process that stops is the reading, so two of them cannot share
+one.
+"""
+
+# A node without a payload has no body: its `payload` is `kNoPayload`, and the body read used to
+# return whatever the payload area holds one byte before it, reinterpreted as a body.
+[[tests]]
+name = "runtime.invariants.node_body_of_a_node_without_one_is_refused"
+desc = "Asking a node that carries no payload for its body stops the process and names the node, in a Release build."
+kind = "negative"
+case = "../../../cases/runtime/node_body_without_payload.cml"
+args = ["${case}", "test::node_body_without_payload"]
+expect_signal = "SIGABRT"
+expect_stderr_contains = ["Camel Invariant Violation", "node body read on a node that carries none", "has no payload, so the record at that offset is not a body"]
+expect_output_not_contains = ["NODE_BODY_WITHOUT_PAYLOAD graph="]
+timeout_ms = 20000
