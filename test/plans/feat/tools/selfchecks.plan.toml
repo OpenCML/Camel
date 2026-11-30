@@ -495,7 +495,9 @@ args = ["${case}"]
 expect_exit = 0
 expect_stdout_contains = ["merge-batch: ", " checks, 0 failed"]
 normalizers = ["normalize_newlines"]
-timeout_ms = 120000
+# 150 s: the work is about 32 s of CPU (measured: "used 32140 ms of CPU against a 120000 ms
+# timeout"), and the bound the runner wants is 4x the work, so 120 s fell under the margin.
+timeout_ms = 150000
 
 # Slow: about 70 s. The promotion job over a throwaway repository with stubbed layer, re-run, cleanup and
 # publish commands: the stubs sleep a few seconds and the stub layer starts a grandchild process whose pid is

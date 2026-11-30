@@ -2425,6 +2425,16 @@ try {
         Write-Host ("[camel-remote] not removing staging refs this run: {0}; 'could not read which branches exist' is not 'there are no branches'" -f $stagingKeepWhy)
     }
 
+    # A reading is a plan's result. With no `-Plan` and no `-Changed` the plan stage below is `:`,
+    # so the run prints a build and no `[SUMMARY]` -- and used to exit 0, which reads as "measured,
+    # green". `-Tier` is the layer *a plan* runs at, not a build option: asked alone it is a question
+    # about a selection nobody made. Refused here, before the host is touched, and not turned into a
+    # build-only run.
+    if (-not $Plan -and -not $Changed -and $PSBoundParameters.ContainsKey('Tier')) {
+        Write-Host '[camel-remote] -Tier names the layer a plan runs at; with no -Plan (and no -Changed) there is no plan, so the run would print a build and no [SUMMARY] and read as a green. Give -Plan, give -Changed, or drop -Tier.'
+        exit 2
+    }
+
     Set-BuildPhase 'starting' "[camel-remote] syncing $name on $sshHost"
 
     # --- run it there -------------------------------------------------------
@@ -2561,19 +2571,33 @@ $buildCmd = if ($Config -eq 'Debug') { "npm run debug$stackTraceArg" } else { "n
     # dead run kept a whole checkout unavailable (see the note beside the token reporter below). A
     # subshell changes nothing else: `code=${PIPESTATUS[0]}` is the subshell's status, which is the
     # plan's, because it is the subshell's last command.
+    # The plan's output is kept on the host as it streams, so the check after it can ask whether the
+    # runner printed a `[SUMMARY]` at all. A plan stage that ends without one measured nothing -- a
+    # mistyped target, a selection that came back empty, a runner that died before its first case --
+    # and `RUN_EXIT=0` over an empty output is the "no reading reads as a pass" this gate removes.
+    $summaryCheck = if ($runPlan -ne ':') {
+        @'
+if ! grep -q '\[SUMMARY\]' 'TEETMP'; then
+    echo "[camel-remote] no [SUMMARY] in this run's plan output: the plan stage is what makes a run a reading, and a build alone is not one. Treated as a failed run, not a green." >&2
+    if [ "$code" -eq 0 ]; then code=1; fi
+fi
+'@.Replace('TEETMP', "$remoteScratch/plan.out")
+    } else { '' }
     $planRunStage = if ($rowsChannel) {
         @'
 ( RUNPLAN 2>&1 ) 6>&- | tee 'TEETMP'
 code=${PIPESTATUS[0]}
+SUMMARYCHECK
 echo '__CAMEL_REMOTE_ROWS_START__'
 grep '^{' 'TEETMP' || true
 echo '__CAMEL_REMOTE_ROWS_END__'
-'@.Replace('RUNPLAN', $runPlanExec).Replace('TEETMP', "$remoteScratch/rows.txt")
+'@.Replace('RUNPLAN', $runPlanExec).Replace('SUMMARYCHECK', $summaryCheck).Replace('TEETMP', "$remoteScratch/plan.out")
     } else {
         @'
-( RUNPLAN 2>&1 ) 6>&-
+( RUNPLAN 2>&1 ) 6>&- | tee 'TEETMP'
 code=${PIPESTATUS[0]}
-'@.Replace('RUNPLAN', $runPlanExec)
+SUMMARYCHECK
+'@.Replace('RUNPLAN', $runPlanExec).Replace('SUMMARYCHECK', $summaryCheck).Replace('TEETMP', "$remoteScratch/plan.out")
     }
 
     # The width the plan asks for: 16 processes, narrowed by -Jobs and never widened. It is a ceiling,
