@@ -88,6 +88,9 @@ class TaskflowBytecodeHandoff {
         ++interpreter.calls;
         const FastVmSafepointScope safepoints({&pollSafepoint, &region});
         const FastVmForkScope forks({&hostedCallTake, &hostedCallForkJoin, this});
+        // Every fork offered from here on belongs to this hosted call: the join of this activation
+        // weighs its own forks against its own, not against the forks of the run.
+        beginHostedCall();
         const camel::core::error::DescribedFaultScope describedFaults;
         return interpreter.vm.callHosted(pc, frame, region.thread().callDepth);
     }
@@ -116,9 +119,11 @@ class TaskflowBytecodeHandoff {
     void noteForkCall(const FastVmForkCall &call) noexcept;
     /// Takes a call for another thread, or answers nullptr when the caller runs it.
     void *takeCallForFork(const FastVmForkCall &call) noexcept;
-    /// Waits for a taken call and gives back its value (hostedCallForkJoin).
+    /// Waits for a taken call and gives back its value (hostedCallForkJoin). A call the pool has
+    /// not picked up is run by this thread instead, and the task submitted for it becomes a no-op.
     slot_t joinFork(void *handle);
-    /// Runs a taken call on this thread, where the caller put it (a task of the pool).
+    /// Runs a taken call on this thread, where the caller put it (a task of the pool). A handle
+    /// another thread has claimed -- or has already run -- is left alone: an activation runs once.
     void runFork(void *handle);
 
     /// Hosted calls made and interpreters created so far. Exact only once the run has ended
@@ -143,22 +148,36 @@ class TaskflowBytecodeHandoff {
     };
 
     Interpreter &interpreterOfThisThread();
+    /// Numbers this thread's hosted call and answers with the number: every fork offered from it
+    /// carries that number, and a join compares only the forks that carry its own. A number is
+    /// never reused inside a run, so no fork of an earlier element or an earlier run shares one.
+    static uint64_t beginHostedCall() noexcept;
+    /// The activation of a handle this thread has claimed: the body of runFork, once the claim has
+    /// said that this thread is the one that runs it (a task of the pool, or the join itself).
+    void runForkBody(void *handle);
     /// The way to put one task on the pool (setForkSubmit).
     std::function<void(std::function<void()>)> forkSubmit_;
     /// Calls this run has on another thread right now: the pool keeps the caller a worker to run
     /// what it kept, so it never hands out more than one fewer than it has.
     std::atomic<int> forksInFlight_{0};
+    /// Fork tasks put on the pool that have not looked at their handle yet. A task reads the handle
+    /// once -- the claim, at its start -- and the handles are freed only after every one of them
+    /// has said so: the handle lives as long as the last thing that touches it.
+    std::atomic<int> tasksPending_{0};
     /// Every activation this run handed on, in submission order: the join reads it to find the
     /// children that come before a faulted one. The handle type is the one handoff.cpp keeps
     /// opaque behind the hook, so it is held as void *. A call is taken on whichever thread made
     /// it and a join is made on whichever thread wanted the value, so both lists and the order
     /// below are guarded: the activations of one run do not share a thread.
     std::mutex handlesMutex_;
+    /// Every handle of the run, in submission order: freed at the end of it, after the pool has
+    /// been drained. Nothing carried on the pool may still reach it when it goes.
     std::vector<void *> handles_;
     /// Handles whose join has finished: held until the handoff dies, so a join that drains the
-    /// siblings submitted before it never reads a freed one.
+    /// siblings submitted before it never reads a freed one. The same handles as `handles_`, kept
+    /// apart because a join reads this list's meaning, not a second owner of the allocation.
     std::vector<void *> retired_;
-    /// The submission order, which is program order: the first call taken in a run is 1.
+    /// Submission order, which is program order: the first call taken in a run is 1.
     uint64_t seqCounter_ = 0;
     /// FastVmSafepointHook::poll; `host` is the region of the thread's hosted call.
     static void pollSafepoint(void *host, std::string_view reason);
