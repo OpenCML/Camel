@@ -421,3 +421,16 @@ expect_exit = 0
 expect_stdout_contains = ["layer_norm library beta=[3.5, 2.0, -1.5]", "layer_norm_both_legs all_same=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.struct_whole_and_member_both_legs"
+desc = "A struct of two arrays of open rank (lengths 2 and 3) read both whole (handed to a callee that reads both members) and by member (`b` read again by the caller), through the engine, the library and a central difference. The caller's cotangent for the struct is the sum of what the call sent back and what the member read sent back; the join used to build a zero for the member the read did not reach, which needs a shape an open-rank array does not state, and refused with `the shape this program used has no transpose (the transform named it component)`. Each member is now the whole's own member plus what the read sent back, and no zero is built. `struct_both_legs all_same=true` is the reading, and the library's struct is printed (`b` is `6b + 1`, `a` is `2a`)."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_struct_whole_and_member_both_legs.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["struct library={ a: [2.0, 4.0], b: [4.0, -5.0, 13.0] }", "struct_both_legs all_same=true"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000

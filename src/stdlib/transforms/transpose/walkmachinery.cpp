@@ -774,7 +774,8 @@ std::optional<size_t> memberPlaceOf(WalkContext &ctx, gc_node_ref_t ref, const M
 }
 
 gc_node_ref_t memberJoinOf(
-    WalkContext &ctx, gc_node_ref_t ref, const std::vector<gc_node_ref_t> &slots) {
+    WalkContext &ctx, gc_node_ref_t ref, const std::vector<gc_node_ref_t> &slots,
+    gc_node_ref_t whole) {
     const camel::runtime::GCNode *const joinNode = ctx.function->node(ref);
     const Type *const joinPrimal = joinNode != nullptr ? joinNode->dataType() : nullptr;
     if (joinPrimal == nullptr || (joinPrimal->code() != camel::core::type::TypeCode::Tuple &&
@@ -822,6 +823,22 @@ gc_node_ref_t memberJoinOf(
             return rt::kInvalidNodeRef;
         }
         gc_node_ref_t part = i < slots.size() ? slots[i] : rt::kInvalidNodeRef;
+        if (whole != rt::kInvalidNodeRef) {
+            // The value was also read as a whole, and that cotangent already holds every member:
+            // the member is its projection, plus what reading it by place sent back. A zero built
+            // here would need the member's shape, which an array of open rank does not state, and
+            // the whole has it.
+            const gc_node_ref_t held = memberOf(ctx, whole, joinSpace.space, i);
+            part = part == rt::kInvalidNodeRef
+                       ? held
+                       : sumOfCotangents(ctx, memberSpace.space, held, part);
+            if (part == rt::kInvalidNodeRef) {
+                refuseMember(ctx, TransposeRefusalCause::Component);
+                ctx.os << " node=" << ref << " member=" << i
+                       << " why=no-addition-for-a-member-of-the-parameter\n";
+                return rt::kInvalidNodeRef;
+            }
+        }
         if (part == rt::kInvalidNodeRef) {
             // The member nobody read: the zero of its own space, asked the same way the answer
             // assembly asks for an unread parameter's (`zeroOfSpaceOf`, then the zero the type
@@ -861,31 +878,15 @@ bool joinMemberReadOf(
     std::vector<gc_node_ref_t> &cotangent = *ctx.book.cotangent;
     std::vector<bool> &hasCotangent       = *ctx.book.hasCotangent;
     const gc_node_ref_t whole             = cotangent[ref];
-    const gc_node_ref_t joined            = memberJoinOf(ctx, ref, slots);
+    // The value read **both whole and by member** has the adjoint of the two uses summed (`f(q) =
+    // q.0 * 2.0 + g(q)`). That sum is the aggregate's addition, which is its members' addition one
+    // place at a time -- derived from the type, not registered (design principles 9.9) -- and the
+    // join writes it member by member, from the whole's own members.
+    const gc_node_ref_t joined = memberJoinOf(ctx, ref, slots, whole);
     if (joined == rt::kInvalidNodeRef) {
         return false;
     }
-    const Type *const joinPrimal                    = ctx.function->node(ref)->dataType();
-    const camel::core::TangentSpaceAnswer joinSpace = camel::core::tangentSpaceOf(joinPrimal);
-    if (whole != rt::kInvalidNodeRef) {
-        // The value was read **both whole and by member**, and the adjoint of the two uses is their
-        // sum (`f(q) = q.0 * 2.0 + g(q)`). That sum is the aggregate's addition, which is its
-        // members' addition one place at a time -- derived from the type, not registered (design
-        // principles 9.9) -- so this is a sum and not a refusal (the aggregate's addition is
-        // derived from its type; refusing would judge the registry's completeness and call it the
-        // type's ability).
-        const gc_node_ref_t summed = sumOfCotangents(ctx, joinSpace.space, whole, joined);
-        if (summed == rt::kInvalidNodeRef) {
-            refuseMember(ctx, TransposeRefusalCause::Component);
-            ctx.os << " node=" << ref << " type=" << joinPrimal->toString()
-                   << " whole-and-member slots=" << slots.size()
-                   << " why=no-addition-for-a-member-of-the-parameter\n";
-            return false;
-        }
-        cotangent[ref] = summed;
-    } else {
-        cotangent[ref] = joined;
-    }
+    cotangent[ref]    = joined;
     hasCotangent[ref] = true;
     return true;
 }

@@ -400,7 +400,13 @@ std::optional<size_t> memberPlaceOf(WalkContext &ctx, gc_node_ref_t ref, const M
 /// The aggregate cotangent of the value `ref` that has `slots` filled and every other member
 /// zero, in the value's own tangent space: what reading one member at a time sends back to the
 /// whole. Refuses by name (and answers nothing) when a member has no space or no zero.
-gc_node_ref_t memberJoinOf(WalkContext &ctx, gc_node_ref_t ref, const std::vector<gc_node_ref_t> &slots);
+///
+/// `whole` is the cotangent the value also received as a whole, when it did: every member is then
+/// that cotangent's own member, plus what the member read sent back, and no zero is built -- a zero
+/// needs the member's shape, which an array of open rank does not state and the whole holds.
+gc_node_ref_t memberJoinOf(
+    WalkContext &ctx, gc_node_ref_t ref, const std::vector<gc_node_ref_t> &slots,
+    gc_node_ref_t whole = rt::kInvalidNodeRef);
 
 bool joinMemberReadOf(WalkContext &ctx, gc_node_ref_t ref, const std::vector<gc_node_ref_t> &slots);
 
