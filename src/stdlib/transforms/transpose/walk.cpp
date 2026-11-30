@@ -611,7 +611,10 @@ bool buildTransposeMember(
             for (size_t at = 0; at < sourcePorts.size() && at < function->funcType()->normTypesCount();
                  ++at) {
                 const Type *const portType = function->funcType()->normTypeAt(at);
-                if (camel::core::hasPartialTangent(portType) && sourcePorts[at] < nodeCount) {
+                if ((camel::core::hasPartialTangent(portType) ||
+                     portType->code() == camel::core::type::TypeCode::Struct ||
+                     portType->code() == camel::core::type::TypeCode::Tuple) &&
+                    sourcePorts[at] < nodeCount) {
                     forwardOf[sourcePorts[at]] = shapeWitnessOfParameter(at);
                 }
             }
@@ -2370,6 +2373,29 @@ bool buildTransposeMember(
                     // sub-slots to, so this member's cotangent is joined from them, here, and
                     // placed in the holder's slot like any member read whole -- the join the
                     // parameter's own port makes, one level down.
+                    // The value the cut carried for the holder is the witness of every shape inside
+                    // it: this member of it is the witness of this member's own shape, which is
+                    // what the join below makes the zero of an unread member from.
+                    if (forwardOf[ref] == rt::kInvalidNodeRef && forwardOf[holder] != rt::kInvalidNodeRef &&
+                        function->node(ref)->dataType() != nullptr) {
+                        const Type *const holderType = function->node(holder)->dataType();
+                        const gc_node_ref_t memberWitness =
+                            holderType != nullptr &&
+                                    holderType->code() == camel::core::type::TypeCode::Struct
+                                ? draft.addAccsNode(
+                                      const_cast<Type *>(function->node(ref)->dataType()),
+                                      std::string(tt::as_ptr<camel::core::type::StructType>(
+                                                      const_cast<Type *>(holderType))
+                                                      ->fieldName(member)))
+                                : draft.addAccsNode(
+                                      const_cast<Type *>(function->node(ref)->dataType()),
+                                      static_cast<uint32_t>(member));
+                        const gc_node_ref_t holderWitness = forwardOf[holder];
+                        draft.setNormInputs(
+                            memberWitness,
+                            std::span<const gc_node_ref_t>(&holderWitness, 1));
+                        forwardOf[ref] = memberWitness;
+                    }
                     if (!joinMemberRead(ref, nested->second)) {
                         return false;
                     }

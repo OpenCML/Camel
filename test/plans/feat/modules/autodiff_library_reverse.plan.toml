@@ -443,3 +443,16 @@ expect_exit = 0
 expect_stdout_contains = ["nested_model chained engine={ l: { w: [3.0, 4.0] }, depth: 0 } library={ l: { w: [3.0, 4.0] }, depth: 0 }", "nested_model whole engine={ l: { w: [0.9950548, 0.9993293] }, depth: 0 } library={ l: { w: [0.9950548, 0.9993293] }, depth: 0 }"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.unread_member"
+desc = "A model with a member the loss never reads, of an array whose length the type does not state, as the weight a gradient is asked of, under the library against the engine, at the top and one model down. The gradient is the model's own type, so the unread member holds the zero of its own shape, which is the shape of that member of the model's own forward value. Value 95.0."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_unread_member.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["unread_member top engine={ a: [3.0, 4.0], b: [0.0, 0.0, 0.0] } library={ a: [3.0, 4.0], b: [0.0, 0.0, 0.0] }", "unread_member nested engine={ inner: { a: [3.0, 4.0], b: [0.0, 0.0, 0.0] }, c: [3.0, 4.0] } library={ inner: { a: [3.0, 4.0], b: [0.0, 0.0, 0.0] }, c: [3.0, 4.0] }"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
