@@ -760,3 +760,9 @@ git diff --name-only origin/integration..tmpdocs      # 这一份才是"将要�
 **① `--changed` 必须在 rebase 到当尖之后跑。** 它比的是 `origin/integration`（或 `-ChangedBase` 给的基）与 HEAD，枝落后当尖时，**尖上有而枝上缺的提交会被当成"改动"**进来（今天一条车道因此得到 108 个文件 / 25 个计划的选择面，其中大部分是它落后的 5 笔）。正确顺序：`git fetch origin integration` → `git rebase origin/integration` → 再 `--changed`。
 
 **② 工时测量要挑窗口，窗口是我给的、失败算我的。** W2·E8 那次给了 18:03–18:07 的窗口，同期别的车道在编译、文档批在推，两档 `[load]` 中位 3–18.5、峰 11–26，三轮全过闸 ⇒ 只能记"不可比"。**教训**：给测量窗口前先看宿主与工作站有没有别的活；读数只能写"在这个窗口里测不出差"，不能写成"改动没效果"——后者是结论，前者才是读数。
+
+## 新工作树的 `.husky/_` 是 1 字节占位文件时，push guard 是哑的（2026-12-01，车道撞到并自己修好）
+
+`.husky/_` 若是个 1 字节的占位文件而不是那 17 个 shim，`npx husky` 什么都不装，`new-worktree.ps1 -Reuse` 的 push guard 就会用一行占位串代替真的 trace 检查（`the hook answered, but the process-trace check did not`，读数像 `scanned N files, M comment lines`）。修法：删掉那个 1 字节文件，从主检出复制 `.husky/_/*`（`h`、`husky.sh` 等共 17 个 shim）进新树的 `.husky/_`，再 `new-worktree.ps1 -VerifyOnly -Path <树>` 就不再报 STOPPED。
+
+**为什么记在这里**：这条与铁律 29「钩子一律不绕过」同一条线——guard 哑掉时看上去像「检查过了」，其实没检查；谁开新树都会撞。

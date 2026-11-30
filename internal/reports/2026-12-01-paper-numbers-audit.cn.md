@@ -42,7 +42,7 @@
 | W6 | RQ3 表（Lang 遍 vs C++ 版、阶段错误发现、库规模） | `lane/w6-rq3`（已合入尖） | 读数页不在 `internal/reports/`（本审计全程 grep 只两处提及 RQ3，无表） | 无 | 否 | **缺脚本或不可重跑**（**缺读数页**） |
 | W7 | fvm 对 CPython、jit 对 Node、cpp 对 g++ | 未记 | 无 | 无 | 否 | **缺脚本或不可重跑**（history `:134`「无枝，未做」） |
 | W8 | 两路重写逐字段：p1 `45/17`、p2 `55/25`、p3 `36/13` **IDENTICAL**；`svm 115`、`spectral_norm 415/208/601` 仍在 `rewrite::extract` 内部错 | `benchmarks/rq1/spectral-norm/model.cml`、`internal/reports/w8-instruments/p{1,2,3}_*.cml`、`test/cases/modules/nn/svm.cml` | `node benchmarks/cc/perf-w/w8-field-equality.mjs`（在尖上） | 12 个 `GRAPH_STATS` 字段逐字段比（graphs/nodes/edges/opers/direct_calls/indirect_calls/closures/branches/loops/eaches/bytes/specializations）；两路命令写死在脚本里（贪心 `std::cxx::algebra std::cxx::inline std::cxx::fold std::cxx::cse std::cxx::dce std::fvm`；饱和 `std::cxx::saturate rewrite::extract cost=rules::nodes …`） | **是** | **齐** |
-| W9-1 | 库规模五行：求导 `39 文件/35,785 行`、量化 `1/72`、ONNX `22/15,164`、饱和优化器 `19/8,526`、vmap `5/1,847`；规则条数 `203 / 1 / 67 / 37+6 / 27` | `src/stdlib/**` 的文件集（页 `:35-38` 只写了**求导**那一列的文件集原文；其余四库——量化、ONNX、饱和、vmap——页里没有文件集，§7 抽查时已确认） | 页 `:33-50`「每列的计数命令」原文：`git ls-files -- src/stdlib/autodiff`、`Get-Content … | Select-String '^\s*(export\s+)?rule\s'`、`Select-String '^\s*add\("([^"]+)",'` 等 | 文件数/行数（cml 与 C++ 分列）、`rule` 行数、注册表 `add("…")` 条数；计数树 `D:\Temp\cap542` @ **`3d2cd2625a`**（该提交在仓库里存在，`git cat-file -e 3d2cd2625a` rc=0） | **部分**（求导/量化/ONNX/vmap 四库与全部规则条数、`add()` 条数可重跑并已逐项对上；**饱和那行复算不出**——19 个文件是哪 19 个没写，见 §7） | **缺定义**（"饱和优化器这一行的 19 个文件是哪 19 个"没写；按 §5 三问，① 不全 ⇒ `缺定义`。补上文件集之后这一行可恢复为 `齐`） |
+| W9-1 | 库规模五行：求导 `39 文件/35,785 行`、量化 `1/72`、ONNX `22/15,164`、饱和优化器 `19/8,526`、vmap `5/1,847`；规则条数 `203 / 1 / 67 / 37+6 / 27` | `src/stdlib/**` 的文件集。**文件单位** = `git` 跟踪的单个文件（`git ls-tree -r` 的一行）；**行单位** = `(Get-Content -LiteralPath <f> \| Measure-Object).Count`（每个 `\n` 一行，**含空行、注释、文件末无换行的最后一行**；`Measure-Object -Line` 不数空行，**不用**）。五行清单的来路：求导 = `git ls-files -- src/stdlib/autodiff` ＋ `autodiff.cml`／`vjp.cml`／`rulesets/jvp.cml`／`rulesets/transpose.cml` 四个具名文件 ＋ `git ls-files -- src/stdlib/transforms` 里匹配 `jvp\|split\|transpose` 的（页 `:35-38` 原文）；量化 = `rulesets/int8.cml`；ONNX = `onnx.cml` ＋ `git ls-files -- src/stdlib/onnx`；vmap = `rulesets/vmap.cml` ＋ `transforms/**` 里匹配 `vmap`；**饱和 = 页里没有清单**（页 `:31` 只写"原文见交回"，交回不在仓库里，见 §8） | 页 `:33-50`「每列的计数命令」原文：`git ls-files -- src/stdlib/autodiff`、`Get-Content … | Select-String '^\s*(export\s+)?rule\s'`、`Select-String '^\s*add\("([^"]+)",'`。**`-Backends` 不适用**：这一行是静态计数——不启动 `camel`、不进 plan、不挑后端，所以没有能填 `-Backends` 的命令；凡静态计数行都写"不适用" | 文件数/行数（cml 与 C++ 分列）、`rule` 行数、注册表 `add("…")` 条数；**计数树** `D:\Temp\cap542` @ **`3d2cd2625a`**（`git cat-file -e 3d2cd2625a` rc=0）；**不计启动时间**——没有进程被启动，量的是源码文本，与机器、负载、后端、构建模式全无关，换机器重数必须逐位相同 | **部分**（求导/量化/ONNX/vmap 四库与全部规则条数、`add()` 条数可重跑并已逐项对上；**饱和那行复算不出**——19 个文件是哪 19 个没写，见 §7 与 §8） | **缺定义**（"饱和优化器这一行的 19 个文件是哪 19 个"没写；按 §5 三问，① 不全 ⇒ `缺定义`。补上文件集之后这一行可恢复为 `齐`） |
 | W9-2 | 27 模块运行时算子 **454**；逐模块（`math 96`、`tensor 110`、`graph 69`、`json 37`、`rewrite 18` …）与声明面并列 | 每模块一个 `import <module>` 程序（脚本生成到临时目录） | `node benchmarks/cc/perf-w/w9-module-operators.mjs`（在尖上） | 计数对象 = `camel inspect --ops` 输出里 `"module":"<m>"` 的行数（运行时注册表），与 `src/stdlib/<m>.cml` 的 `#op`/`export func` 声明面并列；`verify` 按 `D-1130-338 ③` 记 n/a | **是** | **齐** |
 | W10-1 | 匹配/改写吞吐四档（40 / 400 / 3000 / 6000 节点档） | `benchmarks/w10/gen_w10.mjs` 生成的程序 | `node benchmarks/w10/gen_w10.mjs --nodes N --out <scratch>`（页 `:22`） | 一个 rep = **算子自己量到的跨度**（不是脚本两头读钟）；时间列工作站独占窗口 **18:35:43–18:45:09**；页 `:8-10` 硬约束：**40 档（[load] 中位 17、峰 18）不得引作"与规模无关"**，只有 400/3000/6000 三档可支撑 | **是**（合入后重跑过：尖上 `gen_w10.mjs` 生成的四档在构建机上跑出 `visited` / `rewrites` / `rounds`，与 `docsgen/w10-throughput/w10-throughput.csv` 四档全对；**时间列 `不可比`**——构建机是共用机，`seconds` 只是算子自己的跨度。见 §7「合入之后」） | **可重跑**：按原命令跑 40/400/3000/6000 四档，`visited`/`rewrites`/`rounds` 与 `docsgen/w10-throughput/w10-throughput.csv` 逐列相等 |
 | W10-2 | `gt10k` 三格：**取不到**——数组字面量 10 000 元素 `std::stats` 只报 **5** 节点；链式 **10 004** 节点上 `opt::fold`、`opt::cse` 120 s 内不返回，`std::cxx::inline` 返回但 **Δ0** | 脚本生成的 `benchmarks/cc/perf-w/gt10k.cml` / `gt10k-chain.cml` | `node benchmarks/cc/perf-w/w10-gt10k.mjs --shape literal|chain --target 10000 --budget 120`（在尖上） | 进档条件 = `std::stats` 的 raw `nodes` ≥ 10 000；每遍 120 s 预算，超时记"not measured: the pass had not finished in 120 s" | **是**（合入后重跑过：literal **5** 节点、chain **10 004** 节点、`std::cxx::inline` 前后同 **10 004** ⇒ Δ0、`opt::cse` 120 s 内不返回；`opt::fold` 首轮超时、复跑在本机是 OOM——数字与判定不动，机制见 §7「合入之后」） | **齐**（读数本身是"取不到"，CSV 在枝上，可重跑） |
@@ -192,3 +192,69 @@ vmap: rulesets/vmap.cml + transforms/** matching vmap
 **开关是合没合。** 把这句话量化一次：W10-1 与 W1-1 的驱动（`benchmarks/w10/gen_w10.mjs`、`benchmarks/rq1/matrix/run_cell.ps1`）在尖 `89f18fccc5` 上 `git cat-file -e` 都是 **rc=128**，只在 `lane/cc-readings-repro @ 41cd70503c` 上；**这三行的"可重跑"成立与否，开关完全在 `cc-readings-repro` 合没合**——合了之后它们要按本节记的门槛（哪台机器、哪条命令、取哪个值）重跑一次，才能把"可重跑"从形容词变成读数；没合之前，按本页 §6 的口径它们仍是"在尖上查不到"。**这是论文要交代的风险点。**
 
 **开关后来合上了（2026-12-01 04:1x，`41cd70503c` 进尖），本页随即按那段门槛重跑了一次**（见上一段）：**W10-1 四档计数全对、W10-2 三格全对（fold 多一条"本机是 OOM"的机制差异）、W1-1 仍 `不可比`——它缺的不是合并，是工作站。** 于是三行里两行的"可重跑"由承诺变成了读数，第三行的"不可比"有了具体的那一句（哪台机器）。
+
+## §8 W9-1 的定义（2026-12-01 04:4x，只补定义，不改判定、不改数字）
+
+这一节只做一件事：把 §2 里 W9-1 那一行的"定义"写到能照着做的程度。**判定列与既有数字一格未动**。
+
+### ① 定义：量什么、单位是什么、什么不算
+
+- **量的对象**：五个库各自的**源码规模**——文件数与行数，cml 与 C++ 分列；外加规则条数（`rule` 行）与 ONNX 注册表条数（`add("<uri>", …)` 行）。
+- **"饱和"指哪一个库**：指**等价饱和优化器**这一行（表第 4 行），不是 W8 那次 A/B 读数；它的量是"实现等价饱和（`saturate` + `extract`）与六个遍（`fold`/`cse`/`inline`/`dce`/`algebra`/`saturate`）以及规则书 `rules.cml` 的那批源文件"的规模。
+- **文件集**：`git` 跟踪的文件集，**不是**磁盘上的文件、不是构建产物、不是 `.o`/`.cmo`；一行一个文件。
+- **计数单位**：行 = `(Get-Content -LiteralPath <f> | Measure-Object).Count`，即每个 `\n` 一行，**含空行、注释、文件末无换行的最后一行**。反例：`Measure-Object -Line` 不数空行，求导一档就少 **1 266 行**（34 519 vs 35 785），**不用它**。
+- **算不算启动时间**：**不算，也不可能有**。这一行没有进程被启动、没有 plan、没有后端、没有构建；量的是源码文本。所以它与机器、负载、CPU 频率、Release/Debug 全无关，**换一台机器重数必须逐位相同**。
+- **`-Backends`**：**不适用**。后端是"跑程序"才有的轴，这一行不跑程序；行里已经写死"不适用"，不留空。
+
+### ② 可重跑的句子：一条命令 + 清单来路
+
+清单**不是手抄的**，是表达式生成的；生成之后用"文件数 + 行数 + 分列"三样一起核（任一样对不上即 0 分）。
+
+```text
+# 四个库的文件集（页 :35-38 原文的等价写法；在计数树 3d2cd2625a 上）
+求导   = git ls-files -- src/stdlib/autodiff
+       + src/stdlib/autodiff.cml, src/stdlib/vjp.cml,
+         src/stdlib/rulesets/jvp.cml, src/stdlib/rulesets/transpose.cml
+       + git ls-files -- src/stdlib/transforms | 匹配 jvp|split|transpose
+量化   = src/stdlib/rulesets/int8.cml
+ONNX   = src/stdlib/onnx.cml + git ls-files -- src/stdlib/onnx
+vmap   = src/stdlib/rulesets/vmap.cml + git ls-files -- src/stdlib/transforms | 匹配 vmap
+饱和   = 【页里没有；本页 §8 也没能还原，见 ④】
+
+# 每个文件的行数（唯一口径）
+(Get-Content -LiteralPath $f | Measure-Object).Count
+
+# 规则条数与注册表条数
+Select-String '^\s*(export\s+)?rule\s' on rulesets/{int8,jvp,transpose,vmap}.cml, rules.cml
+Select-String '^\s*add\("([^"]+)",' on src/stdlib/onnx/lowering.cpp
+```
+
+**清单来路（谁列、怎么核）**：清单由上面这些 `git ls-files` / 具名文件表达式**生成**，不是人工枚举；核法是三样一起对——文件数、总行数、cml 与 C++ 分列，三条都相等才算复现（本页 §7 抽查就是这么核的）。
+
+### ③ 读数（本日重算，`3d2cd2625a`）
+
+| 库 | 文件 / 行 | cml / 其它 | 页里 | 一致 |
+|---|---|---|---|---|
+| 求导 | **39 / 35 785** | 5 / 4 985、34 / 30 800 | 39 / 35 785 | **是** |
+| 量化 | **1 / 72** | 1 / 0 | 1 / 72 | **是** |
+| ONNX | **22 / 15 164** | 1 / 117、21 / 15 047 | 22 / 15 164 | **是** |
+| vmap | **5 / 1 847** | 1 / 664、4 / 1 183 | 5 / 1 847 | **是** |
+| **饱和** | **cml 半边可复现：4 / 1 607**；C++ 半边**复现不出** | — | 19 / 8 526（cml 4 / 1 607，C++ 15 / 6 919） | **cml 精确对上；C++ 对不上** |
+
+`rule` 条数：`int8 1 / jvp 126 / transpose 77 / vmap 27 / rules.cml 37`；`add()` **67**（`tensor` 52 / `nn` 6 / `:op/` 6 / `:tangent/` 2 / `math` 1）。**全部与页里相等。**
+
+### ④ 一致 / 不一致：差在哪，缺的是哪一句
+
+- **四个库 + 全部规则条数与注册表条数：一致**（逐项相等，见上表）。
+- **饱和这一行：cml 4 文件 / 1 607 行与页里精确相等**——`opt.cml` 598 ＋ `rules.cml` 599 ＋ `rewrite.cml` 252 ＋ `laws.cml` 158 = **1 607**，这个和是唯一的（换成别的四个 cml 文件凑不出 1 607），所以 cml 半边的清单可定为这四个文件。
+- **C++ 半边对不上**：页里 **15 文件 / 6 919 行**。按最自然的两条规则算：
+  - `src/stdlib/std/cxx/opt/**` 去掉 `defun/`、`devirtualize/`、`specialize/` ⇒ **21 文件 / 6 667 行**（比页里多 6 个文件、少 252 行）；
+  - 只留 `generic/` ＋ `inline/` ＋ `opt/` ⇒ **13 文件 / 6 085 行**。
+  
+  两条都不是 15 / 6 919，也不存在"再多删 6 个文件同时补 252 行"的自然读法。**所以缺的那一句是**："饱和这一行的 15 个 C++ 文件是哪 15 个"。
+- **来路查证**：页 `:31` 写"原文见交回"，而**交回不在仓库里**——`git grep -n '8526\|8 526'` 全仓只命中页本身与两页无关的旧读数；`internal/work/cc-eval-readings/history.md:241` 存的是**另一张表**（按模块数的声明面计数），不是这五行。所以这一句不是"作者没写"，是**原文在仓库外**。
+- **要不要按新规则重算**：**不自己改**。若授权按"`std/cxx/opt` 去掉 defun/devirtualize/specialize + 四个 cml"重算，饱和行会变成 **25 文件 / 8 274 行**（cml 4 / 1 607，C++ 21 / 6 667）——那是**改数**，属论文层，须另行裁定；本页只把它当候选写在这里。
+
+### 结论（一句话）
+
+**W9-1 的定义已经写到只剩一句**：饱和那行 **15 个 C++ 文件**的名单。补上它（或授权按 §8④ 的规则重算并同步改论文里的数），这一行即可由 `缺定义` 恢复为 `齐`；在此之前判定不动。
