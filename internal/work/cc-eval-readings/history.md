@@ -506,3 +506,15 @@ o-child 只占 6.68%，页上那组是 91% 的另一形状）；W1-2/W1-3 → �
 **稳定性初判（两轮对照）**：**稳定复现 5 条** —— `modules/dup_protocol`（134/134）、`modules/autodiff/library_vjp_rule_constant`（139/0）、`library_loop_branch_in_machine`（0/139）、`compile/transforms/jvp_range_loop_is_lifted`（0/139）、`transpose_loop_escape_int`（0/139）。**不稳两条** —— `modules/io/roundtrip`、`para/core/block_sort_merge` 两轮翻面；`para/core/bootstrap_medians` 两轮都不同但有线程/时钟嫌疑 ⇒ **"19 条不同"是这一轮的 19 条，不是"恰好 19 个程序会分歧"**，页里必须这么写。
 
 **记录不入库**：300 KB 生成物、随时可重算、且下一次全量就跑作废 ⇒ 只在页里写"如何重算"，不提交记录文件。
+
+## 2026-12-01T07:5x 决策者 `D-1201-066`：三条红的判词与处置
+
+- **`edges.*.gir`（真缺陷被折进 xfail）**：从"安心区"移出单列，**冻结后第一条车道接**——按 `docs/design/effects/edges.cn.md` §1/§5.3 删 `control edge` 这个 kind、GATE 不带 control 输入（今天仍是 **6 条 CTRL 边**、`N04` 有 1 条 CTRL 输入，登记笔 `8213df8a67` 自己写 "pin it red"，等的是批 9 后半、那个 owner 车道已不存在）。
+- **`second_order_refused_vjp`（墓碑）**：**删**。理由：它等的是 vjp 去掉 `#macro` 那次**设计回滚**、不会发生；另一支措辞已由 `second_order_refused_vjp_func` 钉住且是绿的 ⇒ 删它不改变任何现在的行为。交 `lane-witness` 执行，`autodiff.plan.toml` 里只删这一条与它的标记。
+- **`grad_captured_var_written.macro.opt`（SIGABRT）**：bisect 到一笔后，**若在 autodiff/edit 块这一带**（CC 求导组会用到），**冻结前修**；**修之前保持红、不标 `known_fail`**。
+- **`step_counts` 两半**：`step.count` = 守卫落后于 `eb20efab7b`（2026-11-23 格式化：`loop` 头一行、循环体缩进 12→8），**按程序改守卫字面**、语义断言不动；`step.elementwise` **不是格式化能解释的**（格式化不改张量形状；每调用字节 `495676 → 251199`，还不是 4 的整数倍）⇒ **先查是哪一笔、为什么**（原地更新 / 融合 / 记账口径），**查清原因再按原因改表，不许照实测直接抄成期望**。
+- **新规矩（冻结后）**：`known_fail` 必须指向一个**还活着**的事项，指向无主事项的要报出来（做进 `check-plan-fields`）。
+
+## 2026-12-01T07:5x 记录：被拒的批 = 一辆都没进
+
+合并位（`seat-merge-2`）纠正我一处认知错误：我曾以为"4 辆车已经在 `126f9065f2` 上合过"，实际上一批被 `non-fast-forward` 拒 ⇒ **拒了就是一辆都没进**，它们是下一批（`ebdaf7e4f0`）才进的。以后：**只认逐枝 `git merge-base --is-ancestor` 的结果**，并让合并位报"批落"时带"这些枝现在都是尖的祖先（N/7 rc=0）"。

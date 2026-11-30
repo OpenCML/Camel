@@ -1,7 +1,7 @@
 # W4：`prl` 的 `T_S` / `T_1` / `T_P` —— 工作站窗口读数（2026-12-01 04:40 窗口）
 
 这一页是**读数**，配方在 `2026-12-01-w4-prl-window-recipe.cn.md`（那一页只写怎么跑、不含读数）。
-窗口：**2026-12-01 04:40:10 – 04:41:23**，工作站 `KOGLER-WORKSTAT`（28 逻辑核，1 物理封装）。
+窗口：**2026-12-01 04:40:10 – 04:41:23**，工作站 `KOGLER-WORKSTAT`（28 逻辑核，1 物理封装）；树 `a160d8b60e`（`D:\Projects\Camel-wt\console-res` 的 `out/latest/build-info.json` 记 `revision a160d8b60e…`、built 02:20，`camel.exe` mtime 02:19:30，窗口前未重建）。
 
 ## 一、窗口与铁律 22 的四件（原文）
 
