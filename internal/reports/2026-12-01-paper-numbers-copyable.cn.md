@@ -73,3 +73,61 @@
 - 本页**只读**：没有改审计页、没有改任何署名的页、没有跑计时、没有推远端；**表里的数一个也没有重算**。
 - 状态一栏的含义：`可重跑·对过` = 照第 4 格跑得到同一结论（构建机可核）；`可重跑·不可比` = 能跑，但秒数只在工作站窗口里算数；`缺脚本` = 量具或产物不在尖上（括注里写了缺哪件）；`缺定义` = 数字的定义缺一句（本页现无此行——W9-1 已按审计页 §8④ 的定义与清单重算成 25/8,274，旧值留痕）；`不做` = 不要引数字（W11 前提已证伪、W5/W7 没做、§3-3 是修前读数）。括注里的 `（**工作站侧**）` / `（**Windows 侧**）` 是**在哪台机器上跑**的标签，不是新的状态值；它是照第 4 格抄之前必须先看的一格。
 - 三件量具的落点：`internal/tools/rq1-cell-reps.ps1`、`internal/tools/test-time-breakdown.ps1`、`internal/tools/ssa-residue-recount.ps1`——**三件都在尖上**，各有 `-SelfTest`（PASS）。它们只把"读数怎么算"变成可照抄的命令：W1-2、W1-3 的 CSV 与 §4-4 的 `worker.log` 都是工作站产物，构建机上照抄只能得到形状（所以这两行读 `可重跑·不可比`）；§3-4 的两条 `git grep` 与 residue 在裸树上就能重算（`可重跑·对过`，本页在 `8e76dad555` 上重跑得 64 / 1295 / 0）。
+## 预演记录：这 21 条命令真跑过没有（2026-12-01）
+
+**这一节只记一件事**：表里"能跑"的那些命令，**今天在构建机上真的执行过一遍了吗**。每条记四格：清单行 | 命令 | 树 sha | 结果。
+**判据只有两个**：跑通（退出码 0）与它说会跑多少条；**时间一律不读**——构建机是共用机。
+
+### 一、真跑通的（构建机，`[provenance] tip` 为下表的树 sha）
+
+| 清单行 | 命令 | 树 sha | 退出码 | 条数 / 它产出的数 |
+|---|---|---|---|---|
+| 行 10（W8） | `node benchmarks/cc/perf-w/w8-field-equality.mjs` | `cd2b271c60` | **0** | 7 行；**七行全是 `not identical … saturating road produced no GRAPH_STATS`**（页上写 `IDENTICAL`——两回事，见"待决策者定"） |
+| 行 11（W9-1） | `git ls-files -- src/stdlib/autodiff` | `cd2b271c60` | **0** | **10 个文件、6,456 行**（页上写 39 文件 / 35,785 行） |
+| 行 11（W9-1 饱和行） | `git ls-files -- src/stdlib/std/cxx/opt` 去掉 `defun/`、`devirtualize/`、`specialize/` | `cd2b271c60` | **0** | **21** 个 C++ 文件（与页一致） |
+| 行 12（W9-2） | `node benchmarks/cc/perf-w/w9-module-operators.mjs` | `cd2b271c60` | **0** | 32 行；`io … spawn-failed`（该行模块在构建机上起不来） |
+| 行 19（§3-4） | `git grep -ci ssa -- src \| wc -l` | `cd2b271c60` | **0** | **253**（三读数里只有"无边界"这条有裸命令） |
+
+### 二、干跑（只列不跑）得到的条数
+
+| 清单行 | 命令（干跑形态） | 树 sha | 退出码 | 条数 |
+|---|---|---|---|---|
+| 行 16（§3-1） | `node test/tools/run-tests.mjs --list-cases test/plans/feat/opt/budget_bound.plan.toml --tier fast` | `cd2b271c60` | **0** | **3** |
+| 行 17（§3-2） | `node test/tools/run-tests.mjs --list-cases test/plans/feat/modules/onnx.plan.toml --tier fast` | `cd2b271c60` | **0** | **123** |
+| 行 18（§3-3） | `node test/tools/run-tests.mjs --list-cases test/plans/regress/nested_loop_stale_read.plan.toml --tier all` | `cd2b271c60` | **0** | **7** |
+| 行 24（§4-5） | `node test/tools/run-tests.mjs --list-cases test/plans/feat/linear --tier fast` | `cd2b271c60` | **0** | **321**（`feat/consistency` **415**） |
+| 行 25/26（晋级 104、闸门） | **干跑形态是** `node test/tools/run-tests.mjs --list-cases test/plans --tier fast`；`node scripts/test.js …` **不支持** `--list-cases` | — | — | 整层条数由上面那条给出；`test.js` 只负责真跑 |
+
+### 三、命令本身有问题、冻结夜前必须先定的
+
+| 清单行 | 问题（原文） | 建议 |
+|---|---|---|
+| 行 1/2/3 | `benchmarks/rq1/matrix/run_cell.sh` **存在但不可执行**（经 `matrix.sh` 调 → `Permission denied`）；用 `bash` 调 → `run_cell.sh: line 15: $2: unbound variable`（它读位置参数，不认 `-Id/-Backend` 具名参数） | **冻结夜前必须定它的位置参数形式**（或 `chmod +x` 并补 `--help`）；`run_cell.ps1` 与它是否同参数名，需作者核 |
+| 行 13（W10-1） | `node benchmarks/w10/gen_w10.mjs` 的解析器（`gen_w10.mjs:32-45`）**收四个参数：`--nodes`、`--rounds`、`--out`、`--name`**；`unknown argument` 只在**别的名字**上抛（例如 `--help`——预演时误传 `--help` 才触发 `unknown argument --help`） | **原命令 `--nodes N --out <scratch>` 本身合法，保留**；格子里补记四个合法参名 |
+| 行 14（W10-2） | 参数被接受后会**真去跑 camel**（`w10-gt10k.mjs:93 camel failed with no GRAPH_STATS`），不是"只列不跑"的形态 | 干跑用 `--budget 1` 之类的最小值；真跑留窗口 |
+| 行 21（§4-2） | 页上写"`gc_soak` 先给两个 `--arg`"，但**那两个参数没写出来** | 作者补齐 |
+
+### 四、只在 Windows / 工作站侧执行（构建机上**没有 `pwsh`**：`command -v pwsh` → none）
+
+| 清单行 | 命令 | 谁在哪台机器怎么跑 |
+|---|---|---|
+| 行 1/2/3 | `pwsh -File benchmarks/rq1/matrix/run_cell.ps1 …` | Windows 工作站：`$env:CAMEL_HOME="<树>\out\latest"`，`PATH` 加 `bin`，按页上命令跑；`-Cores 2,3` 需该机有对应核 |
+| 行 6（W4） | `Measure-Command { & $camel $case std::fvm -t 1 }` | **工作站净场窗口**；`$camel`、`$case` 要先定义（原文是片段，不是命令） |
+| 行 19（§3-4） | `pwsh -NoProfile -File internal/tools/ssa-residue-recount.ps1 -Rev <rev>` | Windows 侧；三读数（词边界 / 无边界 / residue）一次给出 |
+| 行 22（§4-3） | `pwsh -File internal/tools/camel-remote.ps1 -Check all` | Windows 侧；构建机上只有 `node scripts/release-gate.mjs --only static` 可作部分等价 |
+| 行 23（§4-4） | `pwsh -File internal/tools/test-time-breakdown.ps1 -Summary <run>/summary.json` | Windows 侧；**无宿主等价物** |
+| 行 21（§4-2） | `camel <case> 'std::profile top=0 hints=false' std::fvm` | 工作站；`gc_soak` 的两个 `--arg` 见第四节 |
+
+### 五、待决策者定（数要带树，改数不在这节）
+
+- **行 10（W8）**：页写 `IDENTICAL`；今天在树 `cd2b271c60` 上七行全是 `not identical … no GRAPH_STATS`。两边都记着，**不改数**。
+- **行 11（W9-1）**：页写求导 39 文件 / 35,785 行；今天在树 `cd2b271c60` 上 `src/stdlib/autodiff` 是 **10 文件 / 6,456 行**。饱和那行 21 文件对得上。**不改数**。
+- **行 25/26**：两行是**同一条命令**（`node scripts/test.js test/plans --tier fast --jobs 8`），页上当成两个读数；建议并一行并注明"另一次读数=另一天/另一负载"。
+
+### 六、还差什么才能冻结夜照抄执行
+
+1. 宿主上先有一棵**当尖已构建**的树（`[provenance] tip` = 当尖 sha，`binary built` 晚于起跑）；表里那些条数是从**干跑**来的，真跑要用这棵树。
+2. 行 1/2/3 的 `run_cell.sh` 位置参数先定死。
+3. 五条 `pwsh` 命令排 Windows 侧并写 `CAMEL_HOME`。
+4. 行 13 保留原命令、补四个参名；行 25/26 干跑形态改成 `run-tests.mjs --list-cases`。
+5. 行 10、行 11 的数由决策者按"数 + 树"一起定，定了再抄进论文。
