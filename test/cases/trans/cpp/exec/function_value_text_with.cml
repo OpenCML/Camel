@@ -1,0 +1,10 @@
+// A function value's text is its signature, and a `with` parameter is written the way a type
+// writes it: before the parameters a call passes (design principles 5.2 and the type notation).
+with <k: int>
+func bump(a: int, b: int) => int {
+    return a + b + k
+}
+
+func main() sync {
+    println(bump)
+}
