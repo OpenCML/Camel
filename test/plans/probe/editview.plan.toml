@@ -226,3 +226,52 @@ expect_exit = 0
 expect_stdout_contains = ["nodes= 1", "answer= 5"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
+[[tests]]
+name = "editview.p_inline_after_the_fix"
+desc = "(`exit(d)` hands out a `Node`) an edit reads the exit, inlines a function into it and replaces it, with no unwrapping: what the declaration says is what the body uses."
+kind = "behavior"
+case = "../../cases/probe/editview/p_inline_after_the_fix.cml"
+args = ["check", "${case}"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "editview.p_replace_after_the_fix"
+desc = "(`exit(d)` hands out a `Node`) the design's own spelling, `replace(exit(d), inline(exit(d), ...))`: both reads are the node itself."
+kind = "behavior"
+case = "../../cases/probe/editview/p_replace_after_the_fix.cml"
+args = ["check", "${case}"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "editview.n_exit_of_a_void_graph"
+desc = "`exit` of a graph that yields nothing is refused where it is written: the fault names the graph and says there is no result to read. Before this, a `void` graph's exit read as a silent null and the edit went on with it."
+kind = "behavior"
+case = "../../cases/probe/editview/n_exit_of_a_void_graph.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_stderr_contains = ["yields nothing, so there is no result to read", "nothing"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+[[tests]]
+name = "editview.draft_type_in_a_signature"
+desc = "(ordering) `Draft<F>` written in a program's own signature, not only inside the library: the type has to resolve to the draft type of that function."
+kind = "behavior"
+case = "../../cases/probe/editview/draft_type_in_a_signature.cml"
+args = ["check", "${case}"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+[[tests]]
+name = "editview.commit_of_user_visible"
+desc = "`commit_of` is gone: the commit an edit block lowers to is `commit(d)`, and the witness-taking spelling was never a name a program could write. Importing it is refused rather than resolving to an internal."
+kind = "behavior"
+case = "../../cases/probe/editview/commit_of_user_visible.cml"
+args = ["check", "${case}"]
+expect_exit = 1
+expect_stderr_contains = ["commit_of"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000

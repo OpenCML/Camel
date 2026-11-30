@@ -45,6 +45,7 @@
 #include "camel/runtime/program.h"
 #include "camel/runtime/reachable.h"
 #include "camel/runtime/region_roots.h"
+#include "camel/runtime/type_agreement.h"
 #include "graph/draft_view.h"
 #include "src/stdlib/std/cxx/opt/generic/rewrite.h"
 
@@ -868,16 +869,21 @@ gc_node_ref_t spliceCallInDraft(
     return inlined.valueExit;
 }
 
-/// `inline(t, at, fn)`: the body of the function value `fn` spliced into the region `at` is in,
-/// answering the node that holds the body's value. `at` decides the place as well
+/// `inline(t, at, fn, args…)`: the body of the function value `fn` spliced into the region `at` is
+/// in, answering the node that holds the body's value. `args` are the actuals, by position: the
+/// first binds the callee's first parameter and so on, and the count is the callee's parameter
+/// count. An argument that is a node of the draft is the call's input at that position; any other
+/// value is written into the draft as a constant of its type. `at` decides the place as well
 /// (docs/design/graph-editing/README.cn.md 7 and 15.3):
 ///
-/// * `at` is the call `fn` is made at -- the shape `replace(call, inline(call, ...))` expands in
-///   place: the body is spliced where the call stood, takes over its place in the block's chain
-///   and its order edges, and the call is gone. The call's own arguments are the actuals.
-/// * `at` is another statement of its block's chain -- an effect or a node that may fault -- it
-///   hands that place over to the code the body becomes and is gone afterwards. `fn` takes no
-///   arguments: there is no call site whose arguments could be bound.
+/// * `at` is the call `fn` is made at, written with no argument list -- the shape
+///   `replace(call, inline(call, ...))` expands in place: the body is spliced where the call stood,
+///   takes over its place in the block's chain and its order edges, and the call is gone. The
+///   call's own arguments are the actuals.
+/// * `at` is another statement of its block's chain -- an effect or a node that may fault, or a
+/// call
+///   with an argument list of its own -- it hands that place over to the code the body becomes and
+///   is gone afterwards; the body's parameters are bound to `args`.
 /// * `at` stands in no chain -- a pure node -- it only selects the region: the body lands in an
 ///   Inline region inside `at`'s, and `at` itself and its readers are left as they are. The body's
 ///   writes are writes of the region it landed in, so that region's exit `GATE` waits for them
@@ -885,7 +891,10 @@ gc_node_ref_t spliceCallInDraft(
 ///   say, which is the caller's (the operator writes no order edge into that region).
 ///
 /// Only a function value that captures nothing is expanded: the captures of a callee are values of
-/// the frame the value was made in, and a splice into another graph cannot name them.
+/// the frame the value was made in, and a splice into another graph cannot name them. So is a
+/// function value that takes `with` parameters, which a call carries and an argument list cannot.
+/// The argument types and their visibility in `at`'s region are the commit's to check, not this
+/// operator's: no predicate states them, and guessing would be a second type checker.
 slot_t inlineKernel(ArgsView &, ArgsView &norm, Context &) {
     static const char *site = "graph.inline";
     const auto *at          = norm.get<Handle *>(0);
@@ -932,8 +941,11 @@ slot_t inlineKernel(ArgsView &, ArgsView &norm, Context &) {
     // does the whole of the expansion -- the body takes the call's place in the chain and the order
     // edges, and the call is erased (draft_inline.h, inlineCallableInDraft). A call of *another*
     // function is a statement like any other and takes the branch below: what is expanded there is
-    // the function value the operator was given.
-    if (atIsCall && draft.calleeGraphOf(atRef) == calleeGraph) {
+    // the function value the operator was given. Written with an argument list, the operator is
+    // asked for those arguments and not for the call's: the call is then a statement like any other
+    // and the body takes its place (the branch below), which is the same reading of `at`.
+    const size_t givenArgs = norm.size() > 2 ? norm.size() - 2 : 0;
+    if (atIsCall && givenArgs == 0 && draft.calleeGraphOf(atRef) == calleeGraph) {
         const gc_node_ref_t valueExit = spliceCallInDraft(state, transaction, atRef, site);
         return toSlot(
             Handle::createInTransaction(transaction, valueExit, at->draft(), mm::autoSpace()));
@@ -954,13 +966,82 @@ slot_t inlineKernel(ArgsView &, ArgsView &norm, Context &) {
             "call "
             "with the value it should leave");
     }
-    // Every other `at`: the body is made as a call of its own. `fn` takes no argument, because the
-    // operator carries no argument list yet: the declaration would need one.
-    if (!calleeGraph->normPorts().empty() || !calleeGraph->withPorts().empty()) {
+    // Every other `at`: the body is made as a call of its own, `args` are that call's actuals, and
+    // the call is spliced where `at` stands. An argument that is a node of the draft is the call's
+    // input at its position; any other value is written into the draft as a constant of its type,
+    // which is what a value written into a graph is (design principles 7: a closure `(y) => f(3,
+    // y)` is how a constant is specialized in, and `add_constant` was the `inline(at, () => v)`
+    // case of the same).
+    //
+    // The argument types are asked here, and the relation is the one the commit's own checks use
+    // for a call's arguments: `camel::runtime::typesCompatible` (camel/runtime/type_agreement.h),
+    // which is what `EdgeChecker::checkCall` asks. Asking it here as well is the readable refusal:
+    // a `string` argument written into a `float` parameter reaches the graph as an operator node
+    // whose inputs are the wrong types, and the step that wrote the argument can still say which
+    // argument it was.
+    //
+    // Whether every argument is *visible* in `at`'s region stays the commit's: that is a question
+    // about the graph after the splice, and no operator answers it.
+    if (!calleeGraph->withPorts().empty()) {
         err::throwRuntimeFault(
             err::RuntimeDiag::InvalidArgument,
             site,
-            "the function value takes arguments: expand it at a call of it, which has them");
+            "the function value takes `with` parameters: expand it at a call of it, which carries "
+            "them");
+    }
+    if (givenArgs != calleeGraph->normPorts().size()) {
+        err::throwRuntimeFault(
+            err::RuntimeDiag::InvalidArgument,
+            site,
+            std::format(
+                "the function value takes {} argument(s), {} were given",
+                calleeGraph->normPorts().size(),
+                givenArgs));
+    }
+    const camel::core::type::FunctionType *const calleeType = calleeGraph->funcType();
+    std::vector<gc_node_ref_t> actuals;
+    actuals.reserve(givenArgs);
+    for (size_t i = 2; i < norm.size(); ++i) {
+        camel::core::type::Type *const argType = norm.type(i);
+        if (argType == nullptr) {
+            err::throwRuntimeFault(
+                err::RuntimeDiag::InvalidArgument,
+                site,
+                "an argument has no type at this call");
+        }
+        camel::core::type::Type *const paramType =
+            calleeType != nullptr && i - 2 < calleeType->normTypesCount()
+                ? calleeType->normTypeAt(i - 2)
+                : nullptr;
+        // The judgement is the seal's own `typesCompatible` (camel/runtime/type_agreement.h), the
+        // one `EdgeChecker::checkCall` and `checkOperator` ask -- so the argument a splice writes
+        // and the commit that reads it back are two askings of one question, not two rules. Before
+        // this the operator carried its own rule (`castSafetyFrom != Forbidden`), and the two could
+        // say different things about one edge.
+        if (paramType != nullptr && argType != nullptr &&
+            !camel::runtime::typesCompatible(paramType, argType)) {
+            err::throwRuntimeFault(
+                err::RuntimeDiag::InvalidArgument,
+                site,
+                std::format(
+                    "argument {} of the argument list has type {}, the function value's parameter "
+                    "is {}",
+                    i - 1,
+                    argType->toString(),
+                    paramType->toString()));
+        }
+        if (HandleType::is(argType, HandleKind::Node)) {
+            const auto *handle = norm.get<Handle *>(i);
+            if (handle == nullptr || handle->transaction() != &transaction) {
+                err::throwRuntimeFault(
+                    err::RuntimeDiag::InvalidArgument,
+                    site,
+                    "an argument that is a node is not a node of the graph this edit is making");
+            }
+            actuals.push_back(handle->index());
+            continue;
+        }
+        actuals.push_back(draft.materializeStaticValue(norm.slot(i), argType));
     }
     camel::core::type::Type *const valueType = camel::runtime::callValueTypeOf(*calleeGraph, 0);
     if (valueType == nullptr) {
@@ -992,6 +1073,11 @@ slot_t inlineKernel(ArgsView &, ArgsView &norm, Context &) {
     const gc_node_ref_t call = draft.addFuncNode(calleeGraph->id(), valueType);
     draft.setNodeRegion(call, draft.nodeRegion(atRef));
     draft.setNodeOrigin(call, draft.nodeOrigin(atRef));
+    // The actuals are the call's ordinary inputs, in the order they were written: the splice binds
+    // them to the callee's parameters in that order (draft_inline.cpp, orderedFuncActualInputs).
+    for (const gc_node_ref_t actual : actuals) {
+        draft.appendInput(camel::runtime::DraftEdgeKind::Data, call, actual);
+    }
     if (takesPlace) {
         draft.takeStatementPlace(atRef, call);
     }

@@ -1,0 +1,6 @@
+// 次序修复的读数：`Draft<F>` 在**声明**里出现（不是只在 graph.cml 自己的库里），要能解析成一个类型。
+import { Draft, open } from graph
+
+func opened(f: (x: int) => int) => Draft<(x: int) => int> {
+    return open(f)
+}

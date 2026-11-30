@@ -1,0 +1,30 @@
+// `inline(at, fn, args…)`: the argument list is the call the body is made as (`inline`'s doc block,
+// design `docs/design/graph-editing/README.cn.md` section 19.2). `at` is the statement of the chain,
+// so the body takes its place; the argument written here is a constant of its type, and the reading
+// is what the edited function prints -- the body's own `println` with the value the argument bound.
+
+import { Node, Graph, nodes, open, inline, commit, exit, sync_inputs } from graph
+
+func subject() => float sync {
+    println('start')
+    return 2.0
+}
+
+func logBody(y: float) => float sync {
+    println(`result = ${y}`)
+    return y
+}
+
+// 出口的那个节点；没有出口就退回第一个节点，和 `replace_exit.cml` 的解包写法一致。
+func exitNode(g: Graph) => Node spelling {
+    return exit(g)   // 出口读出来就是那个节点
+}
+
+func main() spelling sync {
+    let d = open(subject)
+    let at = sync_inputs(exitNode(d))[0]
+    let made = inline(at, logBody, 1.5)
+    let edited = commit::<() => float>(d) !! subject
+    println('edited runs:')
+    edited()
+}

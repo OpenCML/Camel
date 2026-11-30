@@ -1567,3 +1567,18 @@ expect_output_contains = ["The generic function 'gen' cannot be called with argu
 expect_output_not_contains = ["b true", "UnknownInternalError"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
+
+[[tests]]
+name = "nullable_argument_not_implicit"
+desc = "A `Node?` the program never writes a type for is refused in a `Node` parameter just the same: `maybe` is declared `=> Node?`, so the call's result is nullable and `shaped(maybe(out))` is the calling road read without a single annotation (`SemanticDiag::NoMatchingFunction`). Design principles 3.8: a `T?` is opened with `??`, `!!`, `match` or `?->`, never by being passed on as its payload."
+kind = "negative"
+case = "../../../cases/compile/tagged/err_nullable_argument_implicit.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::NoMatchingFunction"
+expect_diagnostic_line = 10
+expect_diagnostic_column = 19
+expect_output_contains = ["No matching function found for argument types", "shaped: (n: Node) => Node"]
+expect_output_not_contains = ["a true", "UnknownInternalError"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000

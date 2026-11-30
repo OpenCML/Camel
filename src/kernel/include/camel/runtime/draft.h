@@ -755,6 +755,14 @@ class GraphDraft : public camel::graph::Graph {
     gc_node_ref_t resolveForwardedCtrlRef(gc_node_ref_t id) const;
     std::span<std::byte> mutablePayloadOf(gc_node_ref_t id);
     std::span<std::byte> mutablePayloadOf(DraftNode *node);
+    /// Writes the record of the call an OPER node is (`GCOperBody::signature`) from the
+    /// inputs it has now: the types of its ordinary and `with` inputs, and the type it hands
+    /// on. The compiler writes this; the editing side never does, because a record the editor
+    /// refreshed would make the commit's Oper check vacuous (`graph/runtime/graph_edges`).
+    void refreshOperRecord(gc_node_ref_t id);
+    /// The same, for every OPER node of the graph: the pass boundary's blessing of the
+    /// graph the compiler's own rewrites produced.
+    void refreshOperRecords();
     /// Points the OPER node `id` at the operator `uri` names: it runs that operator from now on,
     /// and the operator pointer the node was created with is dropped (the URI is interned).
     void retargetOperNode(gc_node_ref_t id, std::string_view uri);
@@ -889,13 +897,15 @@ class GraphDraft : public camel::graph::Graph {
     GCEachBody eachBodyOf(gc_node_ref_t id) const;
     gc_node_ref_t addOperNode(
         camel::core::type::Type *type, operator_t op, std::string_view uri,
-        gc_slot_idx_t dataIndex = 0);
+        gc_slot_idx_t dataIndex             = 0,
+        camel::core::type::TypeId signature = camel::core::type::kNoTypeId);
     /// The same node for a caller that already holds the operator's id -- a declaration it
     /// resolved (`OperatorIndex::oper`) or an id the compiler resolved once. Nothing is looked up:
     /// the identity is copied into the node.
     gc_node_ref_t addOperNode(
         camel::core::type::Type *type, operator_t op, camel::core::OperId oper,
-        gc_slot_idx_t dataIndex = 0);
+        gc_slot_idx_t dataIndex             = 0,
+        camel::core::type::TypeId signature = camel::core::type::kNoTypeId);
     gc_node_ref_t addGateNode(camel::core::type::Type *type, gc_slot_idx_t dataIndex = 0);
     gc_node_ref_t addDrefNode(camel::core::type::Type *type = nullptr, gc_slot_idx_t dataIndex = 0);
 
@@ -1198,6 +1208,11 @@ class GraphDraft : public camel::graph::Graph {
     /// except inside a WritingScope, which the engine of writings.h opens.
     std::span<const WritingUnion> writings() const { return writings_; }
     void setWritings(std::vector<WritingUnion> log);
+    /// True while the draft carries values with several writings and no scope has opened the
+    /// edits that state allows: the state a saturation leaves behind, and the one an extraction
+    /// takes the draft out of. A graph encoded in it is not the graph a commit reads, so the
+    /// member that writes a node's record asks this before it asks for a payload.
+    bool carriesSeveralWritings() const { return !writings_.empty() && writingScope_ == 0; }
     class WritingScope {
       public:
         explicit WritingScope(GraphDraft &draft) : draft_(draft) { ++draft_.writingScope_; }

@@ -658,7 +658,7 @@ void Builder::handleAccessKey(
     //
     // a handle taken from a draft is an access to the draft, not to its value, so the
     // draft's one key stands here instead of the handle's (draftKeyOf). `erase(n)` inside a
-    // callback and `commit_of(d, f)` beside it then name one resource and are ordered by it.
+    // callback and `commit(d)` beside it then name one resource and are ordered by it.
     std::string key;
     const bool keyed = resourceName == kDraftResourceName
                            ? draftKeyOf(walk, graph, transaction, value, key)
@@ -745,7 +745,7 @@ bool Builder::draftKeyOf(
     // "a read or a write on a handle taken from a draft is an access to the draft" --
     // so the resource is the draft, and one body has one draft it speaks of. Keying the access by
     // the handle's value instead (the `h<value>` `handleKeyOf` gives) made `erase(n)` inside a
-    // callback and `commit_of(d, f)` beside it two resources: the draft was committed before the
+    // callback and `commit(d)` beside it two resources: the draft was committed before the
     // callback's edit ran, and `graph.erase` answered "the draft was committed or aborted already"
     // (internal/collab/g3-block-callback-erase.zh.md). The handle a statement took from the draft
     // is a node handle, and which draft it came from cannot be proved once it has been through a

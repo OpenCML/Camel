@@ -303,9 +303,15 @@ DraftGraphBuilder::addRegionPortNode(camel::core::type::Type *type, std::string 
 
 runtime::DraftNodeRef
 DraftGraphBuilder::addOperNode(const oper_idx_ptr_t &op, runtime::gc_slot_idx_t dataIndex) {
+    return addOperNode(op, dataIndex, camel::core::type::kNoTypeId);
+}
+
+runtime::DraftNodeRef DraftGraphBuilder::addOperNode(
+    const oper_idx_ptr_t &op, runtime::gc_slot_idx_t dataIndex,
+    camel::core::type::TypeId signature) {
     GUARD(op != nullptr, "DraftGraphBuilder operator target cannot be null.");
     const runtime::gc_node_ref_t id =
-        draft().addOperNode(op->funcType()->exitType(), nullptr, op->oper(), dataIndex);
+        draft().addOperNode(op->funcType()->exitType(), nullptr, op->oper(), dataIndex, signature);
     const auto node = ref(id);
     if (camel::core::OperatorTable::instance().isMacro(op->oper())) {
         draft().setNodeRuntimeFlags(id, runtime::kGCNodeFlagMacro);
@@ -324,6 +330,15 @@ void DraftGraphBuilder::retargetOperNode(
     // runs an implementation written for other arguments.
     draft().setOperRecord(node.id, group, op->oper());
     registerOperTarget(node, op);
+    // The operator changed; the record of the call is the inputs' types, which `refreshOperRecord`
+    // writes (an OPER node keeps its inputs when it is retargeted).
+    refreshOperRecord(node);
+}
+
+void DraftGraphBuilder::refreshOperRecord(runtime::DraftNodeRef node) {
+    if (node != nullptr) {
+        draft().refreshOperRecord(node.id);
+    }
 }
 
 runtime::DraftNodeRef DraftGraphBuilder::addGateNode(camel::core::type::Type *type) {
@@ -341,12 +356,17 @@ void DraftGraphBuilder::link(
     runtime::DraftEdgeKind kind, runtime::DraftNodeRef from, runtime::DraftNodeRef to,
     runtime::PortRole role) {
     draft().appendInput(kind, to.id, from.id, role);
+    refreshOperRecord(to);
 }
 
 bool DraftGraphBuilder::unlink(
     runtime::DraftEdgeKind kind, runtime::DraftNodeRef from, runtime::DraftNodeRef to,
     runtime::PortRole role) {
-    return draft().unlinkInput(kind, to.id, from.id, role);
+    const bool removed = draft().unlinkInput(kind, to.id, from.id, role);
+    if (removed) {
+        refreshOperRecord(to);
+    }
+    return removed;
 }
 
 void DraftGraphBuilder::addDependencyGraph(const graph_ptr_t &graph) {

@@ -13,6 +13,7 @@
 #include "camel/core/data/composite/tuple.h"
 #include "camel/core/module/userdef.h"
 #include "camel/core/operator_names.h"
+#include "camel/core/operator_table.h"
 #include "camel/core/tags.h"
 #include "camel/core/type/bytes.h"
 #include "camel/core/type/collection.h"
@@ -266,22 +267,31 @@ node_ptr_t Builder::visitBlockHeaded(const AST::node_ptr_t &ast) {
         // reaches the commit at all -- the fault boundary is outside the closure, so it catches the
         // fault and answers with the error, the draft is never committed and the old function is
         // untouched (design 6: the changes are all in or not at all). A commit written after the
-        // boundary would commit a body that faulted, which is why it is written inside it. The
-        // block's hand-over is the draft's root, so the commit is `commit_of(d, f)`: the draft is a
-        // `Graph`, which does not say what the commit gives, and the head's function is the witness
-        // that does (design 2: the fallback is `f`s type; design 5: the draft remembers the
-        // function it opened).
+        // boundary would commit a body that faulted, which is why it is written inside it.
+        // The block's hand-over is the draft's root: `open` makes it, and the commit is
+        // commit(d). The draft says what it gives -- Draft<F>, the F the head's function is
+        // -- so the commit needs no witness and infers the function from the draft itself (design
+        // 2: the fallback is the head function's type; design 5: the draft remembers the function
+        // it opened). Both operators are named by id: the compiler knows which operator it emits,
+        // and a program that shadows the module's names cannot change what a block lowers to.
+        const auto openOper   = camel::core::OperatorTable::instance().lookup("graph:open");
+        const auto commitOper = camel::core::OperatorTable::instance().lookup("graph:commit");
+        if (!openOper || !commitOper) {
+            // A block names `graph`'s operators through its head's import, so the module is
+            // registered by the time a block is lowered; not finding them is a broken table, not a
+            // program's mistake, and a scoped name would only hide it until a later pass.
+            throw std::runtime_error("gct: a block is lowered without `graph`'s open/commit");
+        }
         node_ptr_t overNameNode = tree_->makeNRef(overName);
         *overNameNode << headValue;
-        // The draft: `open(f)`, read by the name the body reads the graph by, so the body's own
+        // The draft: open(f), read by the name the body reads the graph by, so the body's own
         // references and this commit's argument are the same name read twice, not one node twice.
         node_ptr_t draftNameNode = tree_->makeNRef(headRoot);
         node_ptr_t openCall      = tree_->makeLink(2);
-        *openCall << tree_->makeDRef("graph::open") << tree_->makeDRef(overName);
+        *openCall << tree_->makeDRef(*openOper, "open") << tree_->makeDRef(overName);
         *draftNameNode << openCall;
-        node_ptr_t commit = tree_->makeLink(3);
-        *commit << tree_->makeDRef("graph::commit_of") << tree_->makeDRef(headRoot)
-                << tree_->makeDRef(overName);
+        node_ptr_t commit = tree_->makeLink(2);
+        *commit << tree_->makeDRef(*commitOper, "commit") << tree_->makeDRef(headRoot);
         setOriginFromAst(
             context_,
             commit,

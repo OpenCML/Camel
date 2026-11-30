@@ -1,0 +1,9 @@
+// 修后正例：`exit(d)` 读出来就是 `Node`，可以不经解包交给算子。
+// `Let out = exit(d)` 之后 `inline(out, …)` 与 `replace(out, w)` 都按 `Node` 收。
+export func after_inline(f: (x: float) => float) => ((x: float) => float)! {
+    return edit d = f {
+        let out = exit(d)
+        let w = inline(out, func (y: float) => float { y + 1.0 })
+        replace(out, w)
+    }
+}

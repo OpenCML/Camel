@@ -1,0 +1,27 @@
+// A splice is not the only way to write an edge: `replace` re-points one. An argument that does
+// not fit the call the operator node stands for is refused at the commit: the compiler wrote the
+// signature that call took on the node, and the commit asks that signature, not a fresh reading
+// of the declarations.
+import { Node, Graph, nodes, open, commit, exit, inputs, replace, add_constant, type_of, type_name } from graph
+
+func subject() => int sync {
+    println('start')
+    let a = 1 + 1
+    return a * 3
+}
+
+func exitNode(g: Graph) => Node spelling {
+    return exit(g)   // 出口读出来就是那个节点
+}
+
+func main() spelling sync {
+    let d = open(subject)
+    let mul = inputs(exitNode(d))[0]
+    let a = inputs(mul)[0]
+    let text = add_constant(d, 'text')
+    replace(a, text)
+    println(match commit::<() => int>(d) {
+        case error e => `commit refused: ${e.kind}: ${e.message}`
+        case v => 'commit ok'
+    })
+}
