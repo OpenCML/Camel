@@ -4337,7 +4337,15 @@ function selectTier(plans, tier, namedPlans = new Set(), compileOnly = false, ke
         // A plan file named as a target runs in full: naming the plan is the intent, and a plan
         // whose tests are mostly slow would otherwise run almost nothing. A directory target
         // still selects the layer, so the whole-tree `--tier` stays meaningful.
-        if ((namedPlans.has(entry.plan.__planPath) || wants(entry.plan, entry.test)) && keptBySelection(entry.plan, entry.test)) {
+        //
+        // The copies a `[[sweeps]]` entry derives are the exception: a sweep names the plans it
+        // copies, not its own tests, and its layers (a sample in one, the rest in `milestone`) are the
+        // whole of what it says about cost. A change that merely edits the sweep plan file names it,
+        // and running every copy of it in a fast reading is thousands of runs under a stress mode.
+        // So a sweep's copies follow `--tier` even in a plan file named as a target; to run them all,
+        // ask for the layer (`--tier milestone`, `--tier all`).
+        const namedRuns = namedPlans.has(entry.plan.__planPath) && entry.test.__sweep === undefined
+        if ((namedRuns || wants(entry.plan, entry.test)) && keptBySelection(entry.plan, entry.test)) {
             selected.add(index)
         }
     })

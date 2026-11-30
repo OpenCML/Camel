@@ -1745,7 +1745,7 @@ safepoints in more ways, so one sample is thin there); every other source plan k
 `sample`. The first tests of each source plan are taken, preferring one whose program runs
 to completion; without either field every copy follows the plan's layer, and with `sample`
 the copies the sample did not take are the `milestone` layer -- the full sweep is a milestone run,
-and `--tier milestone` is what selects those copies. `sample_tier = "slow"` puts the sampled copies in the slow layer instead of the fast one (`fast` is the default; the poison sweep uses `slow`). `feat/mm/gc_poison_sweep.plan.toml` is the
+and `--tier milestone` is what selects those copies. A sweep's copies follow `--tier` even when the plan file that holds the sweep is named as a target (an edit to that file names it): a plain run of it starts the fast copies, `--tier slow` the sample, `--tier milestone` or `--tier all` every copy. `sample_tier = "slow"` puts the sampled copies in the slow layer instead of the fast one (`fast` is the default; the poison sweep uses `slow`). `feat/mm/gc_poison_sweep.plan.toml` is the
 sweep: it checks the handle rules of the collector (`docs/technical/36_gc_handle_rules.md`)
 against the tests of the modules, so an operator added later is covered as soon as it has a
 test. A test that cannot run under a sweep (it asserts wall-clock time, or which graphs a back
