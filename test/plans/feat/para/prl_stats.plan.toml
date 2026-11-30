@@ -1,0 +1,29 @@
+tier = "fast"
+
+[[tests]]
+name = "prl.stats_on"
+tier = "fast"
+desc = "`std::prl stats=true` says, on one line of stderr, how many calls of a hosted fragment were offered to a worker, how many a worker took, and how many were therefore run by the thread that offered them."
+case = "../../../cases/para/core/println_whole_lines.cml"
+args = ["-t", "4", "${case}", "std::prl", "stats=true"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+assert(input.normalized.stderr.includes('offered='), `no offered= line: ${input.normalized.stderr}`)
+assert(input.normalized.stderr.includes('taken='), `no taken= field: ${input.normalized.stderr}`)
+assert(input.normalized.stderr.includes('inlined='), `no inlined= field: ${input.normalized.stderr}`)
+}
+"""
+
+[[tests]]
+name = "prl.stats_off"
+tier = "fast"
+desc = "Without the parameter the run writes no such line: the parameter is the pass's own setting, and adding it leaves every other run's output unchanged."
+case = "../../../cases/para/core/println_whole_lines.cml"
+args = ["-t", "4", "${case}", "std::prl"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+assert(!input.normalized.stderr.includes('[prl]'), `unexpected [prl] line: ${input.normalized.stderr}`)
+}
+"""

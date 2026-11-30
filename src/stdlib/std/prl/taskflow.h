@@ -307,6 +307,10 @@ struct TaskflowOptions {
     /// the next collection no sooner than twice the time the last one took, which holds the
     /// collector at a third of a production run.
     bool gcStress = false;
+    /// One line about the hand-off of this run's calls, on stderr, when it ends (`stats=true`):
+    /// how many were offered to a worker, how many a worker took, and how many were therefore run
+    /// by the thread that offered them.
+    bool stats = false;
     /// A blocking operator leaves its GC region for the wait (`blocking_leaves=true`, the
     /// default), so that a worker inside a sleep or a device synchronise does not stop the
     /// world; off: the wait holds the region, the collector gives up waiting for it, and the
