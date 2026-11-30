@@ -179,3 +179,35 @@ function Get-CamelAsMergeBase {
     }
     return @{ Base = $tip; Problem = '' }
 }
+
+# The base a `-Changed` run (and the change-scoped checks of a plan run) measure against.
+#
+# Not given: the one the runner uses, asked of `scripts/lib/changed-base.mjs` in the checkout (the merge
+# base of HEAD and the integration line, `origin/develop` when that cannot be read). The rule lives
+# there only, so the runner, `check-ast-hashes` and this script cannot drift apart. A checkout it cannot
+# answer for has no base, and the caller leaves it out: the readers that take one (`check-ast-hashes`) then read the whole record, as they do on their own.
+# Given and not resolving: refused, by name -- an explicit base that is wrong is the caller's mistake and
+# must not turn into a different question.
+# Returns `@{ Ref = <ref or sha or ''>; Problem = '' }`.
+function Get-CamelChangedBase {
+    param([string]$Path, [bool]$Explicit, [string]$Value = '', [string]$Tool = '')
+    if ($Explicit) {
+        git -C $Path rev-parse --verify --quiet "$Value^{commit}" 2>$null | Out-Null
+        if ($LASTEXITCODE -ne 0) { return @{ Ref = ''; Problem = "-ChangedBase $Value does not resolve to a commit here" } }
+        return @{ Ref = $Value; Problem = '' }
+    }
+    if ($Tool -and (Test-Path -LiteralPath $Tool)) {
+        # The resolver refuses (exit 2) a CAMEL_TEST_BASE that names nothing here: that is said, not skipped.
+        $errFile = [System.IO.Path]::GetTempFileName()
+        Push-Location $Path
+        $savedPreference = $ErrorActionPreference
+        $ErrorActionPreference = 'Continue' # a native tool's stderr is not an error record here
+        try { $said = @(& node $Tool 2> $errFile); $exit = $LASTEXITCODE } finally { $ErrorActionPreference = $savedPreference; Pop-Location }
+        $refusal = (@(Get-Content -LiteralPath $errFile -ErrorAction SilentlyContinue) -join ' ').Trim()
+        Remove-Item -LiteralPath $errFile -Force -ErrorAction SilentlyContinue
+        if ($exit -eq 2) { return @{ Ref = ''; Problem = $refusal } }
+        $asked = $said | Select-Object -First 1
+        if ($asked -and "$asked".Trim() -match '^[0-9a-f]{40}$') { return @{ Ref = "$asked".Trim(); Problem = '' } }
+    }
+    return @{ Ref = ''; Problem = '' }
+}

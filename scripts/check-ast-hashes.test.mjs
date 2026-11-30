@@ -56,10 +56,10 @@ function makeRepo() {
     return { dir, base }
 }
 
-function run(dir, env = {}) {
+function run(dir, env = {}, extra = ['--changed']) {
     const clean = { ...process.env }
     delete clean.CAMEL_TEST_BASE
-    const ran = spawnSync(process.execPath, ['scripts/check-ast-hashes.mjs', '--changed'], {
+    const ran = spawnSync(process.execPath, ['scripts/check-ast-hashes.mjs', ...extra], {
         cwd: dir,
         encoding: 'utf8',
         env: { ...clean, ...env },
@@ -111,7 +111,19 @@ try {
     {
         const { dir } = repo()
         const r = run(dir, { CAMEL_TEST_BASE: 'no-such-ref' })
-        check('unresolvable CAMEL_TEST_BASE: the whole record is read', /base unresolvable .*read the whole record/.test(r.out), r.out)
+        check('unresolvable CAMEL_TEST_BASE: refused by name, exit 2, nothing read', r.code === 2 && r.out.includes('CAMEL_TEST_BASE no-such-ref does not resolve') && !/read the whole record|changed against/.test(r.out), `${r.code} ${r.out}`)
+    }
+    // 6. --base: a ref that does not exist is refused by name and never answered with another base; a sha
+    // that exists is used; nothing given takes the default chain.
+    {
+        const { dir, base } = repo()
+        git(dir, 'update-ref', 'refs/remotes/origin/develop', base)
+        const refused = run(dir, {}, ['--base', 'origin/integration'])
+        check('--base naming a ref that does not exist: exit 2, named, no fallback to another base', refused.code === 2 && refused.out.includes('--base origin/integration does not resolve') && !/HEAD~1|as the diff base|changed against/.test(refused.out), `${refused.code} ${refused.out}`)
+        const given = run(dir, {}, ['--base', base])
+        check('--base naming a sha that exists: used', given.code === 0 && given.out.includes('changed against') && given.out.includes(base.slice(0, 12)), `${given.code} ${given.out}`)
+        const none = run(dir, {}, ['--changed'])
+        check('nothing given: the default chain answers', none.code === 0 && none.out.includes('origin/develop, because origin/integration cannot be read'), `${none.code} ${none.out}`)
     }
 } finally {
     for (const dir of made) fs.rmSync(dir, { recursive: true, force: true })

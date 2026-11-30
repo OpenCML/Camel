@@ -393,7 +393,7 @@ param(
     # layer without printing a symptom. A base that cannot be read here is exit 2 before the push,
     # naming the base and the layer it declines to run; it is never a run of the whole layer.
     [Alias('Changed')][switch]$ChangedArg,
-    [string]$ChangedBase = 'origin/develop',
+    [string]$ChangedBase = '',
     # Read the branch as the merge seat would: the host runs `node scripts/test.js --as-merge`, which
     # selects the plans `--changed --list` names (read whole) and the back ends `--list-backends`
     # names, fast layer, against the integration tip the branch was rebased on (-ChangedBase, default
@@ -613,19 +613,25 @@ if ($FromThisRun) {
 # once (`internal/tools/run-registry.ps1`).
 . (Join-Path $PSScriptRoot 'run-registry.ps1')
 
-# The develop a change is read against is the repository's own, whatever this checkout calls the
-# remote that holds it: a lane's worktree names it `origin`, while a long-lived tree on the build
-# host keeps `origin` for the staging repository the transfer fetches from and names the upstream
-# `gh`. So an unstated -ChangedBase is the develop of the remote whose fetch URL is the upstream
-# repository; a checkout with no such remote keeps `origin/develop`, and a base that does not resolve
-# is still refused, by name, before anything is pushed.
-$changedBaseRef = $ChangedBase
+# The base a change is read against is not decided here: `Get-CamelChangedBase` asks the runner's own
+# resolver (`scripts/lib/changed-base.mjs`), a checkout it cannot answer for passes none on, and a base
+# given with -ChangedBase that does not resolve is refused by name before anything is pushed.
+# `$upstreamRemote` is only the remote that holds the upstream repository, for -AsMerge's integration tip.
+$upstreamRemote = ''
 if (-not $PSBoundParameters.ContainsKey('ChangedBase')) {
     $upstreamRemote = @(git -C $Path remote -v 2>$null) |
         Where-Object { $_ -match '^(\S+)\s+\S*github\.com[:/]OpenCML/Camel(\.git)?\s+\(fetch\)$' } |
         ForEach-Object { ($_ -split '\s+')[0] } |
         Select-Object -First 1
-    if ($upstreamRemote) { $changedBaseRef = "$upstreamRemote/develop" }
+}
+$changedBaseRef = ''
+if (-not $AsMerge) {
+    $changedBaseResult = Get-CamelChangedBase -Path $Path -Explicit $PSBoundParameters.ContainsKey('ChangedBase') -Value $ChangedBase -Tool (Join-Path $PSScriptRoot '../../scripts/lib/changed-base.mjs')
+    if ($changedBaseResult.Problem) {
+        Write-Host "[camel-remote] $($changedBaseResult.Problem)"
+        exit 2
+    }
+    $changedBaseRef = $changedBaseResult.Ref
 }
 $asMergeBase = ''
 if ($AsMerge) {
@@ -633,6 +639,8 @@ if ($AsMerge) {
     # no branch of that name: the base travels as the commit.
     if (-not $PSBoundParameters.ContainsKey('ChangedBase')) {
         $changedBaseRef = if ($upstreamRemote) { "$upstreamRemote/integration" } else { 'origin/integration' }
+    } else {
+        $changedBaseRef = $ChangedBase
     }
     $asMergeResult = Get-CamelAsMergeBase -Path $Path -Ref $changedBaseRef
     if ($asMergeResult.Problem) {
@@ -2126,13 +2134,16 @@ try {
     if ($Changed -and -not $UpdateGolden) {
         $changedList = @()
         $listProblem = $null
+        if (-not $changedBaseRef) { $listProblem = 'cannot read a base: this checkout has no integration line to measure the change against (fetch origin/integration, or name one with -ChangedBase)' }
         try {
             # Three different refusals used to read as one: a ref that does not resolve, a ref with
             # no merge-base (a shallow clone, another root's history -- `git diff` answers across
             # that and reports every file), and a diff that failed. Each names itself here.
-            git -C $Path rev-parse --verify --quiet "$changedBaseRef^{commit}" 2>$null | Out-Null
-            if ($LASTEXITCODE -ne 0) {
-                $listProblem = "cannot read $changedBaseRef`: it does not resolve to a commit here"
+            if ($changedBaseRef) {
+                git -C $Path rev-parse --verify --quiet "$changedBaseRef^{commit}" 2>$null | Out-Null
+                if ($LASTEXITCODE -ne 0) {
+                    $listProblem = "cannot read $changedBaseRef`: it does not resolve to a commit here"
+                }
             }
             if (-not $listProblem) {
                 $common = @(git -C $Path merge-base $changedBaseRef HEAD 2>$null)
@@ -2439,7 +2450,7 @@ try {
     # resolved the line below says so: the fallback is then visible in the transcript instead of
     # being silent.
     $planBaseSha = ''
-    if ($planArgs) {
+    if ($planArgs -and $changedBaseRef) {
         $planBaseSha = "$(& git -C $Path merge-base $changedBaseRef HEAD 2>$null)".Trim()
     }
     $planBaseArg = if ($planBaseSha) { "CAMEL_TEST_BASE='$planBaseSha' " } else { '' }
@@ -2737,7 +2748,7 @@ echo '__CAMEL_REMOTE_GOLDENS_END__'
         # gate exists to remove. The base the host sees is useless for the question (the host's base
         # ref is the commit this run just pushed), so the question is asked here, on the caller's
         # checkout, before anything is transferred.
-        if ($checkerSpec.changed) {
+        if ($checkerSpec.changed -and $changedBaseRef) {
             $headSha = "$(& git -C $Path rev-parse HEAD 2>$null)".Trim()
             $baseSha = "$(& git -C $Path merge-base $changedBaseRef HEAD 2>$null)".Trim()
             if ($headSha -and $baseSha -and $headSha -eq $baseSha) {

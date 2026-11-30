@@ -1095,10 +1095,10 @@ check(
         `${scope.arrivalClass(['benchmarks/x.cml'])} ${scope.arrivalClass(['benchmarks/x.txt'])} ${scope.arrivalClass(['internal/x.cml'])}`,
     );
 }
-function fileLane(name, rel) {
+function fileLane(name, rel, text = 'let x = 1\n') {
     git(readMaker, ['fetch', '--quiet', 'origin', 'integration']);
     git(readMaker, ['checkout', '--quiet', '-B', name, 'origin/integration']);
-    write(readMaker, rel, 'let x = 1\n');
+    write(readMaker, rel, text);
     commit(readMaker, `add ${rel}`);
     git(readMaker, ['push', '--quiet', '--force', 'origin', name]);
     git(readSeat, ['fetch', '--quiet', 'origin', `+${name}:${name}`]);
@@ -1125,6 +1125,29 @@ check(
     intRun.status === 0 && !intRun.read && intRun.out.includes('not needed'),
     intRun.out,
 );
+// The ratchet on plan files runs on a batch that changes a plan, and stops what it rejects.
+movedAfter(
+    'test/tools/check-plan-fields.mjs',
+    [
+        "import fs from 'node:fs';",
+        "import path from 'node:path';",
+        'const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));',
+        "const bad = fs.existsSync('test/plans') ? walk('test/plans').filter((f) => fs.readFileSync(f, 'utf8').includes('MISSING_KIND')) : [];",
+        "if (bad.length > 0) { console.error('plan fields: ' + bad.join(', ')); process.exit(1); }",
+        '',
+    ].join('\n'),
+);
+const badPlan = fileLane('lane/plan-bad', 'test/plans/probe/bad.plan.toml', 'name = "x"\nMISSING_KIND\n');
+const badBefore = remoteTip();
+const badRun = runSame('lane/plan-bad', badPlan);
+check(
+    'a batch that changes a plan which the plan-field check rejects is stopped before the push',
+    badRun.status === 2 && remoteTip() === badBefore && badRun.out.includes('the plan-field check failed') && badRun.out.includes('plan fields: test'),
+    badRun.out,
+);
+const goodPlan = fileLane('lane/plan-good', 'test/plans/probe/good.plan.toml', 'name = "x"\n');
+const goodRun = runSame('lane/plan-good', goodPlan);
+check('a batch that changes a plan the check accepts goes through, with the check run', goodRun.status === 0 && goodRun.out.includes('check-plan-fields.mjs'), goodRun.out);
 
 // A red in the lane's own reading that the newest promotion does not list stops the merge as a read of its own would.
 const sameH = sameLane('lane/same-h');

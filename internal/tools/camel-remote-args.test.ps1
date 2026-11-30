@@ -249,6 +249,28 @@ Check 'a branch whose merge base is not the tip is refused locally, naming both'
 $missing = Get-CamelAsMergeBase -Path $asMergeRepo -Ref 'origin/integration'
 Check 'a tip that cannot be read here says to fetch and rebase' ($missing.Base -eq '' -and $missing.Problem -like '*fetch it, then rebase*') $missing.Problem
 
+# --- -ChangedBase: asked of the runner's resolver, never decided here ------------------
+$baseTool = Join-Path $PSScriptRoot '../../scripts/lib/changed-base.mjs'
+$baseRepo = Join-Path $scratch 'changed-base-repo'
+New-Item -ItemType Directory -Force -Path $baseRepo | Out-Null
+function Invoke-BaseGit { git -C $baseRepo -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false @args | Out-Null }
+Invoke-BaseGit init -q -b work
+Invoke-BaseGit commit -q --allow-empty -m a
+$baseNone = Get-CamelChangedBase -Path $baseRepo -Explicit $false -Tool $baseTool
+Check 'no base resolves: none is passed on, and nothing is refused' ($baseNone.Ref -eq '' -and $baseNone.Problem -eq '') "$($baseNone.Ref) $($baseNone.Problem)"
+$baseTip = (git -C $baseRepo rev-parse HEAD)
+Invoke-BaseGit update-ref refs/remotes/origin/integration $baseTip
+Invoke-BaseGit commit -q --allow-empty -m b
+$baseGot = Get-CamelChangedBase -Path $baseRepo -Explicit $false -Tool $baseTool
+Check 'not given: the merge base with the integration line, as the runner resolves it' ($baseGot.Ref -eq $baseTip -and $baseGot.Problem -eq '') "$($baseGot.Ref) $($baseGot.Problem)"
+$env:CAMEL_TEST_BASE = 'origin/no-such-env-base'
+try { $baseEnvBad = Get-CamelChangedBase -Path $baseRepo -Explicit $false -Tool $baseTool } finally { Remove-Item Env:CAMEL_TEST_BASE -ErrorAction SilentlyContinue }
+Check 'a CAMEL_TEST_BASE that names nothing is refused by name, not answered with the default chain' ($baseEnvBad.Ref -eq '' -and $baseEnvBad.Problem -like '*CAMEL_TEST_BASE origin/no-such-env-base does not resolve*') "$($baseEnvBad.Problem)"
+$baseGiven = Get-CamelChangedBase -Path $baseRepo -Explicit $true -Value 'origin/integration' -Tool $baseTool
+Check 'given and resolving: taken as given' ($baseGiven.Ref -eq 'origin/integration' -and $baseGiven.Problem -eq '') "$($baseGiven.Ref) $($baseGiven.Problem)"
+$baseWrong = Get-CamelChangedBase -Path $baseRepo -Explicit $true -Value 'origin/no-such' -Tool $baseTool
+Check 'given and not resolving: refused by name, not replaced by another base' ($baseWrong.Ref -eq '' -and $baseWrong.Problem -like '*origin/no-such*') "$($baseWrong.Ref) $($baseWrong.Problem)"
+
 # --- result ------------------------------------------------------------------
 Write-Host ''
 if (-not $Keep) { Remove-Item -Recurse -Force $scratch -ErrorAction SilentlyContinue }
