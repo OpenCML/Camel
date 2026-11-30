@@ -395,3 +395,16 @@ expect_exit = 0
 expect_stdout_contains = ["conv2d library b=[22.625]", "conv2d_both_legs all_same=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
+
+[[tests]]
+name = "autodiff.pool_both_legs"
+desc = "`avg_pool2d<2, 2, 0>` and `max_pool2d<2, 2, 0>` through the engine, the library and a central difference, on a 4 x 6 image with two channels and a loss that weighs every output position differently. Two input sizes pool to one output size, so the tangent's pooling is `avg_pool2d_stated`, which states the extents of the input beside it (the nn module's operator, checked against the tensor), and its transpose is the kernel's gradient at a zero array of those extents; the max pool's linear half is the same pooling of the masked tangent. Both used to be refused with `the rule's right side reads a value the transposed function is not handed`. `pool_both_legs all_same=true` is the reading, and the sum of the average pool's gradient is printed."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_pool_both_legs.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["pool library avg_total=-1.28125", "pool_both_legs all_same=true"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000

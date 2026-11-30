@@ -34,7 +34,7 @@ import { erfc as math_erfc, erf as math_erf, exp as math_exp, log as math_log, m
 // modules on the same side of it. What a ruleset needs of the library is the operator's own name:
 // a law's left side spells the operator (`nn/signatures/nn.cml`), and a family cannot read
 // another module's private function.
-import { avg_pool2d, conv2d, embedding, max_pool2d, max_pool2d_grad } from nn
+import { avg_pool2d, avg_pool2d_stated, conv2d, embedding, max_pool2d, max_pool2d_grad } from nn
 import { abs, add_stated, concat, concat_stated, div_stated, erf, erfc, exp, full, gelu, layer_norm, layer_norm_grad, linear, log, log_softmax, matmul, matmul_stated, max, max_axis_stated, maximum, mean, mean_axis_stated, mean_stated, min, min_axis_stated, minimum, mul_stated, one_hot, ones_like, permute, pick_at, relu, reshape, reshape_stated, rsqrt, shape, sigmoid, softmax, sqrt, subtract_stated, sum, sum_axis_stated, sum_stated, sum_to, sum_to_stated, take, take_stated, tanh, transpose, where, zeros_like } from tensor
 import { is_array, is_float, is_integer, is_same, is_string, Tangent } from types
 import { shape as array_shape } from array
@@ -2275,12 +2275,13 @@ export rule jvp_conv2d::<T>(x: T[...], w: T[...], b: T[...]) when is_float::<T>(
 export rule jvp_max_pool2d::<T>(x: T[...]) when is_float::<T>() {
     max_pool2d<2, 2, 0>(x) => func (dx: T[...]) {
         mul_stated(
-            avg_pool2d<2, 2, 0>(
+            avg_pool2d_stated<2, 2, 0>(
                 mul_stated(
                     max_pool2d_grad<2, 2, 0>(x, ones_like(max_pool2d<2, 2, 0>(x))),
                     dx,
                     shape(x),
-                    shape(x))),
+                    shape(x)),
+                shape(x)),
             full(shape(max_pool2d<2, 2, 0>(x)), T(2 * 2)),
             shape(max_pool2d<2, 2, 0>(x)),
             shape(max_pool2d<2, 2, 0>(x)))
@@ -2291,9 +2292,21 @@ export rule jvp_max_pool2d::<T>(x: T[...]) when is_float::<T>() {
 /// of its elements divided by a count that reads no element, so the tangent is the mean of the
 /// tangents -- and the padding's `+0` terms are `+0` on both sides. The window is the one the
 /// neighbouring `jvp_max_pool2d` writes, for the same reason.
+///
+/// The tangent's pooling is `avg_pool2d_stated`: it states the extents of `x` beside the input,
+/// because the spread that transposes it has to know how large the input was (two input sizes pool
+/// to one output size) and a tangent states no extents.
 export rule jvp_avg_pool2d::<T>(x: T[...]) when is_float::<T>() {
     avg_pool2d<2, 2, 0>(x) => func (dx: T[...]) {
-        avg_pool2d<2, 2, 0>(dx)
+        avg_pool2d_stated<2, 2, 0>(dx, shape(x))
+    }
+}
+
+/// `d(avg_pool2d_stated<2, 2, 0>(x, extents)) = avg_pool2d_stated<2, 2, 0>(dx, extents)`: the stated
+/// pooling is linear in its input, and the words it states are the call's.
+export rule jvp_avg_pool2d_stated::<T>(x: T[...], extents: int[]) when is_float::<T>() {
+    avg_pool2d_stated<2, 2, 0>(x, extents) => func (dx: T[...]) {
+        avg_pool2d_stated<2, 2, 0>(dx, extents)
     }
 }
 

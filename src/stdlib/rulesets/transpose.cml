@@ -53,7 +53,7 @@ import { erfc as math_erfc, erf as math_erf, exp as math_exp, log as math_log, p
 // design principles 10.1 allows between modules (only a *type* cycle is diagnosed; the one-way
 // layering the build enforces is the C++ kernel's, 10.5) and `rulesets.jvp` records the same
 // import from the forward side.
-import { avg_pool2d, avg_pool2d_grad, conv2d, conv2d_bias_grad, conv2d_bias_grad_shaped, conv2d_input_grad, conv2d_input_grad_shaped, conv2d_kernel_grad, conv2d_kernel_grad_shaped, embedding, embedding_table_grad, max_pool2d, max_pool2d_grad, softmax_cross_entropy, softmax_cross_entropy_grad } from nn
+import { avg_pool2d, avg_pool2d_grad, avg_pool2d_stated, conv2d, conv2d_bias_grad, conv2d_bias_grad_shaped, conv2d_input_grad, conv2d_input_grad_shaped, conv2d_kernel_grad, conv2d_kernel_grad_shaped, embedding, embedding_table_grad, max_pool2d, max_pool2d_grad, softmax_cross_entropy, softmax_cross_entropy_grad } from nn
 import { abs, add_stated, broadcast_like, concat_stated, div_stated, erf, erfc, exp, full, gelu, layer_norm, layer_norm_grad, linear, log, log_softmax, matmul, matmul_stated, max, max_axis_stated, maximum, mean, mean_axis_stated, mean_stated, min, min_axis_stated, minimum, mul_stated, numel, permute, pick_at, pow, relu, reshape, reshape_stated, rsqrt, shape, sigmoid, softmax, softmax_grad, sqrt, subtract, subtract_stated, sum, sum_axis_stated, sum_stated, sum_to, sum_to_stated, take, take_stated, tanh, transpose, where, zeros, zeros_like } from tensor
 import { is_float, is_same } from types
 
@@ -1776,20 +1776,11 @@ export rule linear_t::<T, A, B>(x: A, w: B) when is_float::<T>() { linear(x, w) 
 // recomputed a window's selection or a table's scatter would be a second implementation of the
 // kernel, and the kernels are where the padding, the ties and the repeated indices are decided.
 //
-// Neither pooling law is reached today, and the two stops are measured (`--trace transforms`,
-// `expect_exit = 0`) rather than assumed. A `max_pool2d` gradient stops one law before
-// `max_pool2d_t` is asked, at the `avg_pool2d` that `jvp_max_pool2d` writes in its linear half:
-//
-//     TRANSPOSE ... skip=law-reads-a-value uri=nn:avg_pool2d position=0 operand-types=f32[...],int
-//         reason=the rule's right side reads a value the caller does not carry
-//
-// The operand there is the **tangent**, and its type states no extents. An `avg_pool2d` gradient
-// stops at the same law, the same position and the same reason with the extents still in the type
-// (`operand-types=f32[1, 2, 4, 4],int`): `avg_pool2d_grad(x, ct, kernel)` reads `x` where the
-// answer is the window's geometry alone, which is not an operator this module has. It is written
-// with `avg_pool2d_grad` and not with `avg_pool2d` applied to the cotangent, for the reason above:
-// the two agree at stride one and no padding, and the engine's rule is the one the two legs are
-// compared against.
+// The two pooling laws are reached through the stated pooling. A pooling forgets how large its input
+// was (two sizes pool to one), and the adjoint of an average is a spread over the input's own shape, so
+// the tangent's pooling is `avg_pool2d_stated(dx, shape(x))` (`jvp_avg_pool2d`, and the linear half of
+// `jvp_max_pool2d`) and `avg_pool2d_stated_t` below reads the extents it states. `avg_pool2d_t` and
+// `max_pool2d_t` answer a pooling whose input is a value the half is handed.
 //
 // The operand lists are the ones the forward halves write. `stride` and `padding` are not named: a
 // call that passes either reaches no law and is refused by shape, which is the same limit the
@@ -1855,14 +1846,20 @@ export rule max_pool2d_t::<T>(x: T[...]) when is_float::<T>() { max_pool2d<2, 2,
     max_pool2d_grad<2, 2, 0>(x, ct)
 } }
 
-/// The cotangent of `avg_pool2d<2, 2, 0>(x)`: the kernel's gradient. A mean of a window is linear,
-/// so this is also the adjoint of the `avg_pool2d` a forward law writes in its
-/// **linear** half (`jvp_max_pool2d` does). No walk reaches it: it is refused at `position = 0` with
-/// `skip=law-reads-a-value` and `reason=the rule's right side reads a value the caller does not
-/// carry`, because `avg_pool2d_grad(x, ct, ...)` reads `x` and a transposed half is handed the
-/// cotangent and nothing else.
+/// The cotangent of `avg_pool2d<2, 2, 0>(x)`: the kernel's gradient, for a pooling whose input is a
+/// value the half is handed. A forward law's linear half writes `avg_pool2d_stated` instead (below),
+/// because the tangent it pools states no extents and a transposed half is handed the cotangent and
+/// nothing else.
 export rule avg_pool2d_t::<T>(x: T[...]) when is_float::<T>() { avg_pool2d<2, 2, 0>(x) => func (ct: T[...]) {
     avg_pool2d_grad<2, 2, 0>(x, ct)
+} }
+
+/// The cotangent of `avg_pool2d_stated<2, 2, 0>(x, extents)`: the kernel's gradient at an input of the
+/// stated extents. The gradient of an average reads the input's shape and none of its values (every
+/// element of a window is given the same share), so the input it is handed is a zero array of
+/// `extents` -- the only part of `x` a transposed half can know, because `x` is a tangent there.
+export rule avg_pool2d_stated_t::<T>(x: T[...], extents: int[]) when is_float::<T>() { avg_pool2d_stated<2, 2, 0>(x, extents) => func (ct: T[...]) {
+    avg_pool2d_grad<2, 2, 0>(zeros::<T>(extents), ct)
 } }
 
 /// The cotangent of `embedding(table, indices)`: the table's rows added back where the indices

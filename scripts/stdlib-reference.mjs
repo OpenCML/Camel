@@ -2928,6 +2928,8 @@ const EXCEPTIONS = {
                 'the rule answers `Tensor`, a named aggregate of the module; the declaration writes the `f32[...]` it produces',
             'avg_pool2d_grad (nn:avg_pool2d_grad)#result':
                 'the rule answers `Tensor`, a named aggregate of the module; the declaration writes the `f32[...]` it produces',
+            'avg_pool2d_stated (nn:avg_pool2d_stated)#result':
+                'the rule answers `Tensor`, a named aggregate of the module; the declaration writes the `f32[...]` it produces',
             'batch_norm (nn:batch_norm)#result':
                 'the rule answers `Tensor`, a named aggregate of the module; the declaration writes the `f32[...]` it produces',
             'conv2d (nn:conv2d)#result':

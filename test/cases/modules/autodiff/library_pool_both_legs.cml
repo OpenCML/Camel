@@ -1,0 +1,59 @@
+/**
+ * `avg_pool2d` and `max_pool2d` through the engine, the library and a central difference, on an
+ * image of 4 x 6 (not square) with two channels and a loss that weighs every output position
+ * differently (`sum(pooled * pooled * weights)`), so a cotangent spread to the wrong position is a
+ * different number.
+ *
+ * The average pool's tangent is `avg_pool2d_stated`, which states the extents of the input beside it:
+ * two input sizes pool to one output size, so the spread that transposes it has to be told which, and a
+ * tangent states none. The max pool's tangent is the average pool of the tangent masked by the
+ * window's maximum (a residual of the primal), so it is transposed through the same law and the mask's
+ * own product. The values of the input are all different, so no window has a tie.
+ */
+import { grad as engine_grad } from autodiff
+import { avg_pool2d, max_pool2d } from nn
+import { abs, sum } from tensor
+import { grad } from vjp
+
+func weights() => float[1, 2, 2, 3] {
+    return [[[[1.0, -2.0, 0.5], [3.0, 0.25, -1.5]], [[2.0, 1.0, -0.5], [-1.0, 1.5, 0.75]]]] as float[1, 2, 2, 3]
+}
+
+with <x: float[1, 2, 4, 6]>
+func avg() => float {
+    let y = avg_pool2d<2, 2, 0>(x)
+    return sum(y * y * weights())
+}
+func avg_plain(x: float[1, 2, 4, 6]) => float {
+    let y = avg_pool2d<2, 2, 0>(x)
+    return sum(y * y * weights())
+}
+
+with <x: float[1, 2, 4, 6]>
+func mx() => float {
+    let y = max_pool2d<2, 2, 0>(x)
+    return sum(y * y * weights())
+}
+func mx_plain(x: float[1, 2, 4, 6]) => float {
+    let y = max_pool2d<2, 2, 0>(x)
+    return sum(y * y * weights())
+}
+
+func near(a: float, b: float, tol: float) => bool {
+    let d = a - b
+    return d * d < tol * tol
+}
+
+func main() sync {
+    let x = [[[[0.1, -0.4, 0.8, 0.3, -0.9, 0.5], [0.2, -0.1, 0.7, -0.3, 0.6, 0.4], [-0.2, 0.9, -0.6, 0.15, 0.35, -0.75], [0.45, -0.55, 0.05, 0.95, -0.85, 0.65]], [[0.3, -0.8, 0.5, 0.2, -0.4, 0.6], [0.1, -0.7, 0.8, -0.5, 0.3, 0.9], [-0.1, 0.2, 0.4, -0.6, 0.25, -0.35], [0.12, -0.22, 0.32, -0.42, 0.52, -0.62]]]] as float[1, 2, 4, 6]
+    let dir = [[[[1.0, -2.0, 0.5, 3.0, 0.25, -1.0], [2.0, 1.5, -0.5, 1.0, -3.0, 0.75], [0.5, 1.0, 2.0, -1.5, 0.25, 1.25], [-2.0, 0.5, 1.0, 1.5, -0.75, 2.0]], [[1.0, 2.0, -1.0, 0.5, 1.5, -2.5], [0.75, -1.5, 2.0, 1.0, -0.5, 0.25], [3.0, -1.0, 0.5, 2.0, 1.0, -0.25], [0.5, 1.5, -2.0, 1.0, 0.25, -1.0]]]] as float[1, 2, 4, 6]
+    let h = 0.000001
+    let la = grad(avg)<x>()
+    let lm = grad(mx)<x>()
+    let same = sum(abs(la - engine_grad(avg)<x>())) < 0.000001 && sum(abs(lm - engine_grad(mx)<x>())) < 0.000001
+    let fd_a = (avg_plain(x + dir * h) - avg_plain(x - dir * h)) / (2.0 * h)
+    let fd_m = (mx_plain(x + dir * h) - mx_plain(x - dir * h)) / (2.0 * h)
+    println(`pool library avg_total={:.6}`->format<sum(la)>)
+    let along = near(sum(la * dir), fd_a, 0.00001) && near(sum(lm * dir), fd_m, 0.00001)
+    println(`pool_both_legs all_same={}`->format<same && along>)
+}
