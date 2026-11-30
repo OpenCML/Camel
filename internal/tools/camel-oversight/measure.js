@@ -12,7 +12,9 @@
 import { execFile } from 'node:child_process'
 import { readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
-import { arrivalClass } from '../../../scripts/lib/reading-scope.mjs'
+import { mkdirSync, existsSync, writeFileSync } from 'node:fs'
+import os from 'node:os'
+import { pathToFileURL } from 'node:url'
 
 // The watch reads the coordinator's own checkout while it merges there. `git status` refreshes the
 // index under `index.lock` by default, and a merge that runs into that lock fails with "Unable to write
@@ -69,11 +71,44 @@ const LANE_BRANCH = /^lane\//
 // docs/ and seat/ branches are records and merging, not deliveries.
 const DELIVERY_BRANCH = /^(lane|dm)\//
 
+// This file is loaded as a single copy and cannot import its neighbours, so the one implementation of
+// the arrival class (scripts/lib/reading-scope.mjs, with scripts/common.js it imports) is taken from the pushed line the way the plugin
+// takes its own files: `git show`, written under the hot directory by blob hash, imported from there.
+// A blob already imported is not fetched again. When it cannot be had the reason is returned, not thrown.
+const SCOPE_FILES = ['scripts/lib/reading-scope.mjs', 'scripts/common.js'] // the module and what it imports
+const SCOPE_MODULES = new Map() // the blobs' names -> arrivalClass
+async function readingScope(git, line) {
+    try {
+        const blobs = []
+        for (const file of SCOPE_FILES) blobs.push((await git(['rev-parse', `${line}:${file}`])).trim())
+        const key = blobs.map((blob) => blob.slice(0, 12)).join('-')
+        if (!SCOPE_MODULES.has(key)) {
+            // The two files keep their relative places under one directory named by their blobs; the
+            // directory is a module scope of its own, so common.js is read as a module there.
+            const dir = path.join(os.homedir(), '.camel-oversight', 'hot', `reading-scope-${key}`)
+            const entry = path.join(dir, SCOPE_FILES[0])
+            if (!existsSync(entry)) {
+                for (const file of SCOPE_FILES) {
+                    mkdirSync(path.dirname(path.join(dir, file)), { recursive: true })
+                    writeFileSync(path.join(dir, file), await git(['show', `${line}:${file}`]))
+                }
+                writeFileSync(path.join(dir, 'package.json'), '{"type":"module"}\n')
+            }
+            SCOPE_MODULES.set(key, (await import(pathToFileURL(entry).href)).arrivalClass)
+        }
+        return { arrivalClass: SCOPE_MODULES.get(key), error: null }
+    } catch (error) {
+        return { arrivalClass: null, error: `reading-scope.mjs could not be taken from ${line}: ${error.message}` }
+    }
+}
+
 /// Delivery branches with the commits of their own and whether they touch code: the build, the cases
 /// or the tools (the arrival class `build` or `read`). A branch of pure pages, reports and records
 /// is not judged for noise.
 async function deliveriesOf(git) {
     const line = (await git(['rev-parse', '--verify', '--quiet', 'origin/integration']).then(() => 'origin/integration', () => null)) || 'origin/develop'
+    const { arrivalClass, error } = await readingScope(git, line)
+    if (!arrivalClass) return { rows: [], error }
     const generated = await git(['show', `${line}:scripts/generated-files.json`])
         .then((text) => (JSON.parse(text).generated || []).map((one) => one.file), () => [])
     const names = (await git(['for-each-ref', '--format=%(refname:short)', 'refs/heads']))
@@ -86,7 +121,7 @@ async function deliveriesOf(git) {
         const files = (await git(['diff', '--name-only', `${line}...${branch}`]).catch(() => '')).split('\n').filter(Boolean)
         rows.push({ branch, ahead, code: ['build', 'read'].includes(arrivalClass(files, generated)) })
     }
-    return rows
+    return { rows, error: null }
 }
 
 /// Lane branches not yet merged, how far each is ahead and behind, and the worst behind. Merged means
@@ -123,7 +158,7 @@ async function branchesOf(git) {
     const behinds = rows.map((row) => row.behind).filter((value) => value !== null)
     const waits = rows.filter((row) => row.waitHours !== null).sort((x, y) => y.waitHours - x.waitHours)
     const oldest = waits.length ? { branch: waits[0].branch, hours: waits[0].waitHours } : null
-    return { base, unmerged: rows.length, maxBehind: behinds.length ? Math.max(...behinds) : 0, oldest, rows, deliveries: await deliveriesOf(git) }
+    return { base, unmerged: rows.length, maxBehind: behinds.length ? Math.max(...behinds) : 0, oldest, rows, ...(await deliveriesOf(git).then((one) => ({ deliveries: one.rows, deliveriesError: one.error }))) }
 }
 
 /// Branches already merged into develop and not deleted, local and on origin.
