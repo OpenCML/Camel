@@ -1834,7 +1834,7 @@ export rule linear_t::<T, A, B>(x: A, w: B) when is_float::<T>() { linear(x, w) 
 /// plain operator calls.
 ///
 /// The bias needs no inversion: `conv2dBiasGrad` reads `dy` alone and answers `[O]`.
-export rule conv2d_t::<T, X, Y, Z>(x: X, w: Y, b: Z) when is_float::<T>() { conv2d<1, 0>(x, w, b) => func (ct: T[...]) {
+export rule conv2d_t::<T>(x: T[...], w: T[...], b: T[...]) when is_float::<T>() { conv2d<1, 0>(x, w, b) => func (ct: T[...]) {
     (
         conv2d_input_grad_shaped(w, ct),
         conv2d_kernel_grad_shaped(x, ct),

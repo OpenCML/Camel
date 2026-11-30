@@ -382,3 +382,16 @@ expect_exit = 0
 expect_stdout_contains = ["literal library matrix=94.0 row=93.0", "literal_both_legs all_same=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.conv2d_both_legs"
+desc = "`conv2d<1, 0>` through the engine, the library and a central difference, for each of its three operands, on a 3 x 4 image and a 2 x 2 kernel with a squared (non-uniform) seed. The law named its three operands by type parameters, so it was asked for the six types a node of three tensors and a two-word window has and took four (`rule-ranks`); written with `T[...]` ports like the operator's forward law it fits the node. `conv2d_both_legs all_same=true` is the reading: each library gradient equals the engine's, and its dot product with a direction that weighs every position differently equals the central difference. The library's bias gradient is printed."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_conv2d_both_legs.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["conv2d library b=[22.625]", "conv2d_both_legs all_same=true"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
