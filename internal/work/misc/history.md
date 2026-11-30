@@ -262,3 +262,12 @@ only these back ends run, and `all` runs every one)
 **发现**：`internal/work/*/history.md` 里 12-01 之前那些手写的时刻**不可靠**——今天这一轮我连写了五个 `T03:55 / T04:05 / T04:15 / T04:20 / T04:40`，而对应提交的真实时刻是 `02:28:46 / 02:29:33 / 02:31:14 / 02:31:36 / 02:32:48`（相差约一个半小时）。已把这五处改回**提交时刻**。更早的条目里还有 `T04:45`、`T08:45`、`T09:10` 这类晚于当前时刻的值，来源已不可考，**不逐个改**（没有依据的判断不如留原样）。
 **规矩**：写事项记录时，标题里的时刻取**这笔提交的 `git log` 时刻**，不凭记忆手写；手写时刻只有在"那一刻有别的证据"（读数文件、`.lane` 的 `created`、宿主日志）时才用。
 **另**：`0d90ce5191` 的提交标题写"the round from 01:30 to 03:40"，那个区间也是手写的、不准（实际这一轮约 `02:20–02:35`）；它已推上 integration，**不重写已推提交**，记在这里更正。
+## 2026-12-01T02:42:00+08:00 `dm/` 四辆：一辆落尖、一辆已在尖上、两辆撞冲突退给决策者
+
+尖 `4265ebebe0 → 356b08e9a9`。逐辆：
+- **`dm/startup-2` 已装**（`merged 1` / `pushed yes`；免读 `31 plan(s), 1 red, 0 new`；换底 `2cb5798b60` 7 笔零冲突；trace `scanned 25 files, 102 comment lines, no trace`；`.lane` `mode=merge` / `base=4265ebebe0` / `dirty=0` / `total=4951 pass=4930 fail=1`）；
+- **`dm/cc-supplements @67982547f3` 已在 integration 上**（`merge-base == 枝尖`、own=0）⇒ 无内容可装，跳过；
+- **`dm/access-atomic @879873f857`（8 笔、behind 192）装不了**：换底后 `--diff-filter=U` 有 10 个文件，直并 `merge-tree --write-tree` 也 `exit 1` ⇒ 不是手法问题。冲突面：`docs/reference/camel-for-ai-diagnostics.md`、`gct/builder_expr.cpp`、`gir/builder.h`、`runtime/error/diagnostics/messages/runtime.cpp/.h`、`runtime/resources.h`、`runtime/resources.cpp`、`test/passes/test/atomic.cpp/.h`、`parse/golden/ast_hashes.txt`（最后一个是生成物）；
+- **`dm/each-syntax @e76313c803`（7 笔）只差一个文档页**：唯一冲突 `docs/diagnostics.md`（另一条同题枝 `varpaths-m1` 也撞它）。
+**处置**：合并位不碰 `dm/` 内容；已退给决策者重基——`each-syntax` 那页**取上游 + 重生成**（`docs/diagnostics.md` 是生成物，手工挑两段代码块必红）；`access-atomic` 的 `ast_hashes.txt` 同样换底后重生成。
+**教训**：`docs/diagnostics.md` 一条生成物在同一天里撞了**两条枝**（`dm/each-syntax` 与 `lane/varpaths-m1`）⇒ 凡是枝上带这一页的，交回前都要按"落地前那一刻重生成"的口径走（口径已在 `docsgen/` 绿有保质期那条里，这次是它在普通枝上的同一形状）。
