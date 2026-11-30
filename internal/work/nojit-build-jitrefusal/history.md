@@ -31,3 +31,29 @@ fastvm.h:595:64: error: unknown type name 'JitRefusal'
 **我的误判**：我 16:54 用 `git show origin/integration:src/stdlib/std/fvm/fastvm.h` 核的时候，尖还是 `3a5364c1ec`（第 1 车落地前），读到 `:381` 在 `#if :357…` 块内，就下了"尖编不过"的结论。**违反了自己立的"在含该提交的尖上核"**——两条读数差 22 分钟、差一车，就把"类型在块内"当成了现状。教训：占位的事实要靠"尖是否包含那个提交"来确认，不能靠"我刚刚 fetch 过"。
 
 **剩下的验收**：在新尖上重跑 `-Check nojit-compile`（不带探针）拿"绿"那一格；绿了把本事项记完成，检查器两处改动随 `lane/nojit-compile` 落地。
+
+## 2026-11-30T17:22+08:00 结案：不是缺陷，检查在含修复的尖上绿
+
+`lane-witness` 在 **`799a573ad7`**（第 1 车带进 `7f939acc3f` 之后）上重跑，两处取证原文：
+
+```
+git show HEAD:src/stdlib/std/fvm/fastvm.h
+L363:     struct JitRefusal {
+L370: #if ENABLE_FASTVM_JIT          ← 类型在 #if 之外，两种构建里都存在
+```
+
+```
+[nojit-compile] configuring build-nojit with ENABLE_FASTVM_JIT=OFF
+[nojit-compile] configure: exit 0 after 3.3 s
+[nojit-compile] build: exit 0 after 606.5 s
+[nojit-compile] removed build-nojit
+[nojit-compile] the tree compiles with ENABLE_FASTVM_JIT=OFF
+[camel-remote] --- nojit-compile: exit 0 ---
+[camel-remote] checks: nojit-compile is a named-only check, not part of -Check all; it ran because it was named
+```
+
+**两格的树不同，如实记**：红格取自第 1 车**之前**的 `4059df14a1`（探针在 ⇒ 红 131.4 s；删探针 ⇒ 仍红 158.7 s，`fastvm.h:595: unknown type name 'JitRefusal'`）；绿格取自 `799a573ad7`。**没有在新尖上补跑"探针红⇒删⇒绿"**，理由是：灵敏度是**检查脚本的属性**、与树是否含修复无关（旧树上它两次都该红就红），而当时构建机有四条车道同时在跑（load 74–90），再压 10–12 分钟整树无 JIT 编译不值。
+
+**另一条要写进检查脚本的理由**（它自己踩到）：无 JIT 的整树构建一开始用默认 `Debug` 配置，出现 `undefined reference to 'jitDebugTraceWrapper'`（314.3 s）——那是 **Debug 配置的链接**、不是无 JIT 的编译错 ⇒ 脚本固定 `--config Release`，与闸门构建同配置。
+
+**收尾**：检查器的两处改动（`internal/tools/camel-remote.ps1` 的 `$checkers` 行 + `scripts/check-nojit-compile.mjs`）随 `lane/nojit-compile` 落地（闸 39<40，已放行建枝）。
