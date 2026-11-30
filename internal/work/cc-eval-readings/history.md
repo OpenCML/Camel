@@ -282,3 +282,18 @@ n/signatures/nn.cml:40（2 / 24 / 0） |
 补上页里只给区间/列级中位的：rontend_ms、startup_ms 四列各 12 格，std::cpp 的 	ranslate_ms/compile_ms 12 格。例：rontend_ms a4 = 11.2 / 11.9 / 10.9 / 11.3（fvm/jit/cpp/prl）、b2 = 35.5 / 33.3 / 32.7 / 32.7；startup_ms cpp 列普遍 4.6–10.6 ms，fvm 列 15.5–27.3 ms。
 
 **W1 仍缺 12 格**：std::opt（opt=1）一列，需工作站按 un_cell.sh 跑；构建机上无可比读数。§5a c1 prl 那一格判**不可比**（5 次 44.4/49.7/41.8/63.3/41.6 s，窗口 load 3→73），证据齐、不是缺。
+
+## 2026-11-30 21:4x 剩余读数缺口清成 13 行（`lane-stdlib-reds` 只读清点）
+
+先标已闭合，免得表被看大：W1 主表 36 格 + §5a prl 12 行、W1 的 frontend/startup/translate/compile 72 格、W6 格数核对（**3300 对，2800 错**）、W9 的 27 个模块运行时算子数、W6「共用机制」一行（`internal/reports/cc-eval-w6/2026-11-30/SUMMARY.cn.md:68` 与 `w6-shared-mechanism.csv`：160 文件 / 76,383 行）。
+
+缺口按"能不能现在量"分六类（每行在原表里带路径与行号）：
+- **现在能**：#8 W6 的 16 条 "not attributed" 逐条归因 + 最小复现（只读 + 一次宿主构建，`progen.py diff/reduce`）；#12 W11 的 `inline_call(at)` 变体读数。
+- **等今晚窗口**：#4 W2 的 E8 提交段计时（21:00–21:20）。
+- **等工作站净场**：#1 W1 的 `std::opt`（opt=1）列、#2 W1 §5a `c1` prl 那一格（5 次 41.6–63.3 s、窗口内 load 3→73 ⇒ 不可比）、#9 W7 外部参照三列、#13 `perf.startup`。
+- **等 12-03 冻结**：#3 W1 定版重跑。
+- **决策已排除**：#6 `#jit` 增列、#7 `#gpu`/ORT 列、#11 W10 的"scale 无关"结论。
+- **不适用**：#10 `verify` 两格——**`verify` 不是语言模块**，只是 `rewrite` 的 C++ 源码目录（`src/stdlib/verify/` 只有 `CMakeLists.txt`/`translate.cpp`/`translate.h`，它自己的注释就写 "It is not a Camel module … not a `.cmo`"）。没有"运行时导出算子数"这一列可填，因为模块不存在；**不写"缺"、不写"不可得"**（决策者 `D-1130-338` ③ 定的口径）。
+- **缺的是定稿口径不是数据**：#5 W3 探针读数的整篇收口。
+
+下一件取 #8（W6 十六条归因）——唯一"一次宿主构建即可收口、且直接决定 W6 结论能否落地"的缺口。`E8` 那格归 `lane-oper-shape-guard`（`w2-e8-commit`）。
