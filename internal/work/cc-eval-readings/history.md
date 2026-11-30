@@ -233,3 +233,54 @@ ssa-default-path     2451/2448/3          ← pg96 两条 + ast_record_changed
 - **W10 match 吞吐**：`docsgen/w10-throughput/` 八页已在尖上；匹配器 220k–246k 匹配/秒、rewrites 恰一半、`saturate` 二次、`view` 30 µs → 7.3 ms、`edit` 0.255 ms → 42.1 ms；**40 档 `[load]` 17/18，不得支撑任何"与规模无关"的结论**。
 - **W11 ptq**：`lane/w11-ptq` 已在尖上。
 口径：截稿（2026-12-03）后本流只保 W1/W10 定版，其余按"不做"收。
+
+## 2026-11-30T20:30+08:00 决策者：读数
+
+CC 补充材料的探针（`dm/cc-supplements`，换底后在容器里重跑）。
+
+构建：`/work/dm/eval/out/latest/bin/camel`（v0.2.49，源码 `ea778b18ec`，容器 `camel-lanes`）；程序与原始读数在 `benchmarks/cc/`。容器负载约 20，**计时只作量级**，定稿数字由安静机器重取。
+
+## 1. 量化前提
+
+`int8` 规则 `matmul_int8` 要求 `is_constant(w)`。逐条读数（`benchmarks/cc/q_*.cml`）：
+
+| 做法 | 节点 | `is_constant` | 规则 |
+|---|---|---|---|
+| (b) 闭包捕获训练后的 `w`（`q_b_closure`、`q_c_arg`） | 捕获值是闭包图里的 **Port** | false | `rewrites=0 fired=no` |
+| 同上，`w` 经 `--arg` 绑定 | 绑定是根图对 `main` 的一次 CALL，`main` 自己的图里 `w` 仍是 Port | false | `rewrites=0` |
+| `with <w>` 绑定训练值（`q_d_with`） | Port | false | `rewrites=0` |
+| (a1) `inline(at, () => w)`（`q_a1`） | — | — | 拒绝：`error[RuntimeDiag::InvalidArgument]: Invalid argument of 'graph.inline': the function value captures variables: run \`std::defunctionalize\` on it and expand the call it leaves.` |
+| (a2) `add_constant(d, w)`（`q_a2`） | — | — | 编译期拒绝：`No candidate of 'add_constant' applies to (<> (Draft<...>, float[2, 2])): every candidate's 'when' condition is false ... when is_ordered::<T>()`（只收数、bool、字符串，不收张量） |
+| (a3) 对照：`inline(at, () => 字面量)` 后 `replace(端口, made)`（`q_a3`） | Data | true | `rewrites=1 fired=yes` |
+
+结论：运行期才产生的权重无法在同一程序内变成常量（`inline` 只展开不捕获变量的函数值，`add_constant` 不收张量）；字面量可以。**能用的最小做法是两段**：`camel q_f_train.cml -o w` 训练并写出 `w.npy`；再
+`camel q_e_pass.cml --arg w=w.npy std::opt q_e_pass::quantize`（`quantize` 是文件内 3 行的用户遍 `f->rewrite<[matmul_int8]>`）。`--arg` 绑定本身不够，必须先过 `std::opt`（特化使 `main` 的副本持有常量）再过规则；顺序反过来或不过 `std::opt`，输出与未量化相同。有效读数：未量化 `[[2.7551, 4.8383], ...]`，量化后 `[[2.7497, 4.8211], ...]`；字面量对照 `q_e_ctl` 同样触发。
+
+## 2. 共用机制的规模（`tab:libraries` 加一行）
+
+口径同 `summary-A-libraries.md`：`wc -l` 物理行；类别取 `node scripts/code-size.mjs` 的两个类，C++ 文件（`.cpp .cc .h .hpp .inc .def`），tip `65d83186a8`（fsh-dev）。
+
+| 类别 | 路径前缀 | 行数 |
+|---|---|---|
+| 内核（类型、图存储与提交、算子、事实、运行时、模块） | `src/kernel/` | 127801 |
+| 后端含内置算子 | `src/stdlib/std/`，**除** `src/stdlib/std/cxx/`（8816，冻结参照）与 `src/stdlib/std/selftest/`（228） | 67709（76753 − 8816 − 228） |
+| **共用机制合计** | | **195510** |
+
+细分：`src/kernel/runtime/` 32070；`src/stdlib/std/builtin/`（内置算子）12799、`fvm` 16926、`cpp` 12921、`exec` 6561、`prl` 5310。容器构建的源码 `ea778b18ec` 上同口径为 127772 + 67385 = 195157。注意：此口径不含 `src/compile/`、`src/parse/`，也不含 `src/stdlib/*.cml` 与 `transforms/`。
+
+## 3. 只对热函数优化
+
+选 A 类程序的限制：`a3_queens`、`a4_permute`（有 `var` 形参）和 `a1_fib`（自递归）都**无法**对热函数调用阶段：
+- `var` 形参：`Invalid call to 'graphs_of' with argument types (c: int, ...var rows: int[]...) => int: an operator calls a function argument with values, and a function with a var parameter must be given a variable.`（`opt.cml:375`，`hot/a3_*`、`hot/a4_*`）
+- 自递归纯函数：`camel: internal error: the value the graph 'opt::cse<(n: int) => int>' hands on has type '((n: int) => int)!', and the graph declares '((n: int) => int pure)!'`——**编译器缺陷**（非递归函数同样调用正常；`hot/a1_fib_hotstages.cml`）。
+
+所以另写 A 类程序 `a5_collatz`（热函数 `steps` 循环调用小函数 `next`，`lim=10000`，输出 849666，三种写法与两个后端输出全部相同）。命令：`hot/run_hot.sh 10000 5` 与 `1 5`（容器内，`--time-phases`）。(ii) 优化耗时 = `pass std::opt` 行；(i) 的阶段调用是调度遍行内的算子调用（`--time-phases` 没有单独行；`std::profile` 可见 `graph:commit`、`graph:inline_call` 等），其耗时取 `lim=1` 时调度行减基线，另有 `import opt` 在 `compile` 行多出的库加载。中位数（ms，最小值同向）：
+
+| | 基线执行 | (ii) 优化 / 执行 | (i) 阶段调用 / 库加载 / 执行 |
+|---|---|---|---|
+| fvm | 823 | 181 / 405 | 21 / 约 165 / 483 |
+| nvm | 2489 | 152（lim=1 时 344）/ 771 | 36 / 约 290 / 793 |
+
+(i) 去掉阶段调用后的执行约 462（fvm）、757（nvm）；加速取回比例：fvm 约 86%，nvm 约 101%（最小值读法分别 66% 与 约 100%，噪声大）。优化耗时之比：阶段调用本身约为 (ii) 的 0.1，计入库加载则约 1.0。
+
+提交：见本分支 `dm/cc-supplements`（未推送）。
