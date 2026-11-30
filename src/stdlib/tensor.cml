@@ -422,6 +422,7 @@ export func gemm_library() => string
 /// operator (design principles 9.3). `safe_fp` keeps a matmul on the canonical algorithm (design
 /// principles 7.4); the default lets a matmul the 7.3 rule permits use the library GEMM.
 with <safe_fp: bool = false>
+/// @example fuse(func (x: int) => int { x + 1 })    // the pass, as a function a pipeline can name
 export func fuse::<F>(f: F) => F! when is_function::<F>()
 
 // ---- the reductions along an axis, computed rather than declared ----
