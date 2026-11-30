@@ -117,3 +117,9 @@ E8 提交段三次窗口全部不可比，形状仍一致；执行计划计数�
 ## 2026-12-01T00:40+08:00 报告更正（决策者 `D-1201-001` ②）：`std::opt` 预算悬崖**已合**，判已达
 `06b816a026`（`dm/opt-budget` 那车）已把 `std::opt` 预算悬崖（`spent + calleeNodes > budget`）修进 `integration`；我 24:00 报告里把格 8 判成"未见落地"是错的。
 ⇒ 格 8 判**已达**；未落地的只剩**块身份的用例**（机制"按内容同身份"在位，缺一条把"两块内容相同 ⇒ 同一身份"钉住的用例，已交 `lane-stdlib-reds` 只读给出"机制在哪/用什么程序证明/用例该长什么样"）。
+
+## 2026-12-01T01:10+08:00 优化器三笔的第三笔定了靶子：`growth_budget` 默认值的两个来源
+**枝/树**：`lane/opt-array-share @ 56cbadec60`（父 = `c06817d296`，ahead 1 / behind 0，`status` 0），冲突只有 `ast_hashes.txt`（先取上游、待宿主 `-UpdateGolden` 重录后 `amend`）。枝上那笔 = `fold` 的"新造且独有"属性（`OperatorTraits::freshResult` / `sem::OperatorSemantics::freshResult`，`OperatorTable::freshResult` 回答；Camel 侧 `opt.cml:is_operation` 用 `fresh_result(n)`、C++ 侧 `foldDraft` 用 `freshResult`，两边都不认算子名）+ 用例 `opt/loop_collect/loop_collect_twice.cml`。
+**第三笔（A 组）**：`src/stdlib/opt.cml:579-582` 的 `with <growth_budget: int = 4096>` 与 `src/stdlib/std/cxx/opt/include/camel/passes/opt/config.h:55` 的 `kDefaultGrowthBudgetNodes = 4096` 是**同一个事实的两份**——默认值会漂而**没有任何读数会发现**；CLI 的 `growth_budget=` 与声明默认本来就是同一件事。做法：**C++ 侧删掉这个第二来源、改成从声明读**（经 `growthBudgetOf(args, passName)` 同一条路），注释写明"两份默认值必然漂移"；反例 = 把 C++ 侧默认改离声明默认**就该红**。
+**不选的两组**：B（`std.cml:361 #op('std:cxx::inline')` ↔ `std_pass_call.cpp:60 kPassCallUris`）——该文件注释自称"这是对 store 的断言，不是第二份内容，启动时校验"，**有校验的断言不是重复来源**；C（`opt.cml:529` 的 `4096` ↔ `config.h:27 kMaxInlineOwnerNodes`）——要先判"是传参回退还是声明默认"，**等 A 落完再判**。
+**同文件冲突**：`src/stdlib/opt.cml` 还有 `lane/editview-commit` 在改 188-192 / 258-262 / 349-362 / 560（`open`/`commit` 改 `edit` 块，`D-1201-033`），**区域不重叠**，但 `ast_hashes.txt` 两边都会改，**谁后合谁重录**。
