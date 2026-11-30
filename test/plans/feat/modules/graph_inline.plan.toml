@@ -90,7 +90,7 @@ timeout_ms = 20000
 # operator reads.
 [[tests]]
 name = "inline_refuses_a_function_value_that_captures_a_variable"
-desc = "a function value that closes over a variable is refused by `graph.inline`, which names the capture and the step it can offer, instead of splicing a body whose captures it cannot name"
+desc = "a function value that closes over a variable is refused by `graph.inline`, which names the capture and the step it can offer, instead of splicing a body whose captures it cannot name. This is a named capability gap rather than the intended semantics: when the step it names is implemented, this entry flips to expecting the expansion"
 kind = "negative"
 case = "../../../cases/opt/inline/capture_refusal.cml"
 args = ["${case}", "std::nvm"]
