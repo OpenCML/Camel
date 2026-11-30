@@ -7,6 +7,7 @@
 #include "camel/runtime/graph.h"
 
 #include <format>
+#include <ostream>
 
 using namespace camel::core::context;
 using namespace camel::core::type;
@@ -21,6 +22,21 @@ namespace camel::core::context {
 const std::string &Frame::graphName() const {
     GUARD(layout_ != nullptr, "Runtime frame has no runtime graph name.");
     return layout_->name;
+}
+
+/// The frame's slots as the JIT's fault dump prints them: no instruction reaches this, and the build
+/// says so in units -- a one-line edit to this body cost 394 rebuilt units inside the class
+/// definition and 312 here, which is the floor every edit under `src/kernel/core` pays (task-23).
+void Frame::printSlotsTo(std::ostream &os) const {
+    os << "frame <" << (graph() != nullptr ? graphName() : "(null)") << "> at "
+       << mm::formatAddress(this, true) << ":\n";
+    for (size_t i = 1; i < dynamicAreaType_->size(); ++i) {
+        slot_t s      = dynamicArea_[i];
+        type::Type *t = runtimeDataLayout()->typeAt(i);
+        os << "  [" << i << "] ";
+        rtdata::printSlotSafe(os, s, t);
+        os << "\n";
+    }
 }
 
 void FramePool::markFrameGraph(Frame *frame, const rtdata::Object::RefRelocator &relocate) {

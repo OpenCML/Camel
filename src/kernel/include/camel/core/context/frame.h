@@ -293,17 +293,13 @@ class Frame : public rtdata::Object {
     }
     void clearPendingFork() { pendingFork_ = nullptr; }
 
-    void printSlotsTo(std::ostream &os) const {
-        os << "frame <" << (graph() != nullptr ? graphName() : "(null)") << "> at "
-           << mm::formatAddress(this, true) << ":\n";
-        for (size_t i = 1; i < dynamicAreaType_->size(); ++i) {
-            slot_t s      = dynamicArea_[i];
-            type::Type *t = runtimeDataLayout()->typeAt(i);
-            os << "  [" << i << "] ";
-            rtdata::printSlotSafe(os, s, t);
-            os << "\n";
-        }
-    }
+    // Out of line (frame.cpp): its only callers are the JIT's dump of a frame's slots at a fault
+    // (`fvm/jit/runtime/trampoline.cpp`), so no instruction reaches it. Measured with the build's
+    // own unit counts (task-23): the same one-line edit inside this body cost 394 rebuilt units
+    // while the body stood here, and 312 once it is in the definition -- 312 is the floor every
+    // edit under `src/kernel/core` pays, so the 82 units between them are the header's own
+    // readers. A cold body buys none of them anything.
+    void printSlotsTo(std::ostream &os) const;
 
     virtual void
     updateRefs(const rtdata::Object::RefRelocator &relocate, const type::Type *type) override {
