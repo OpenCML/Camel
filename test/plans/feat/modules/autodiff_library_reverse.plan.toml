@@ -391,3 +391,16 @@ expect_exit = 1
 expect_stderr_contains = ["transpose has no transpose for this function", "this call's callee has no transpose of its own"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.data_parameter"
+desc = "A function with an integer array and an integer beside the weight, under the library against the engine, and the pullback of a function with an integer array parameter. The gradient of a discrete parameter is the zero of its own type (`Tangent<int>` is `int`), so the pullback keeps a member for it and the transposition answers the zero without a port: a scalar's is a constant and an array's is `tensor:zeros_like` of the value the cut carried for it. The array was taken for a value the transposed function must be handed, so `grad` could not be called (`cannot be called with argument types: <> (float)`). The weight's gradient is [[4.0, 12.0, 24.0]], and the pullback of `xs[idx[0]] * xs[0]` at ([3.0, 2.0], [1, 0]) is ([2.0, 3.0], [0, 0])."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_data_parameter.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["data_parameter engine=[[4.0, 12.0, 24.0]] library=[[4.0, 12.0, 24.0]] all_same=true", "pullback value=6.0 cotangents=([2.0, 3.0], [0, 0])"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000

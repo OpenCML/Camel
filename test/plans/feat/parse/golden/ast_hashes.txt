@@ -577,13 +577,13 @@ e5334eb76ce03465 ok src/stdlib/tiles.cml
 facd1562ced5e6f9 ok src/stdlib/time.cml
 55a69df7d58bcf54 ok src/stdlib/transforms.cml
 52dc2227a3c3668e ok src/stdlib/tree.cml
-97cd75ab278a571b ok src/stdlib/types.cml
+63aa0e741ddad462 ok src/stdlib/types.cml
 347d68b35d3e9a68 ok src/stdlib/vjp.cml
 3116b9ef88ee0a7c ok src/stdlib/autodiff/signatures/autodiff.cml
 6ae5ad8be3ee4eec ok src/stdlib/ckpt/signatures/ckpt.cml
 c219592077b5b712 no src/stdlib/nn/signatures/nn.cml
 b9b23c3234979dee ok src/stdlib/rulesets/int8.cml
-30e6cb1fead4926b ok src/stdlib/rulesets/jvp.cml
+f009250c28a591f1 ok src/stdlib/rulesets/jvp.cml
 8375a530eff268c4 ok src/stdlib/rulesets/probe_batch.cml
 7a11798394cc6e2c ok src/stdlib/rulesets/probe_missing.cml
 eab7ae5422a7ebc0 ok src/stdlib/rulesets/transpose.cml
@@ -3188,6 +3188,7 @@ b29c2756730c406d ok test/cases/modules/autodiff/library_axis_reduction_flag_omit
 4496587ca1f2aa37 ok test/cases/modules/autodiff/library_concat_both_legs.cml
 8573cfd3e6860c8f ok test/cases/modules/autodiff/library_constant_operators.cml
 d450e8b0cace9234 ok test/cases/modules/autodiff/library_data_dependent_loop.cml
+bb4c2b0e846f51c7 ok test/cases/modules/autodiff/library_data_parameter.cml
 a74f11b3f57ab518 ok test/cases/modules/autodiff/library_effect_runs_once.cml
 186b4d5d89eafb3f ok test/cases/modules/autodiff/library_erf_widths.cml
 77a85668ad09fbaf ok test/cases/modules/autodiff/library_forward_elementwise_both_legs.cml

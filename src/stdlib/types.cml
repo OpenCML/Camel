@@ -273,11 +273,14 @@ export type Jvp<F> = <...WithOf<F>>(...ParamsOf<F>, ...Tangent<ParamsOf<F>>) => 
 /// residual like every other one the second half reads, so `transpose(lin)` is `(ct) => (...)`
 /// whether `lin` came from a `with` function or from a plain one.
 ///
-/// Two kinds of parameter stand **before** the cotangent as ordinary arguments, and this alias can
-/// spell neither. A parameter **without** a tangent space (`int`, `bool`, a string): `Tangent<int>` is
-/// `()`, so it needs no cotangent, and the call site still has to supply its value -- the transposed
-/// member takes it as one ordinary argument (`transpose(pick)` reads the index and answers the
-/// array's cotangent). And a parameter whose **value a law's right side really reads** (design
+/// A parameter **without** a tangent space (`int`, `bool`, a string, an array of integers) has no
+/// cotangent to take, and its place in the answer is `Tangent<T>`: `Tangent<int>` is `int`, the zero
+/// of its own type, and `Tangent<string>` is `()`. A discrete parameter takes no port -- its member is
+/// its zero, a constant for a scalar and `zeros_like` of the value the cut carried for an array --
+/// and a value a law reads of it rides in the residual too.
+///
+/// One kind of parameter stands **before** the cotangent as an ordinary argument, and this alias
+/// cannot spell it: a parameter whose **value a law's right side really reads** (design
 /// principles 9.9): `transpose(read_outer)`'s member takes `x`'s value as a port *and*
 /// answers `x`'s cotangent, so that parameter stands in both halves of the shape. Written here as
 /// `(...ValueParamsOf<F>, ct: Tangent<ResultOf<F>>) => (...Tangent<ParamsOf<F>>)` if the splice could
