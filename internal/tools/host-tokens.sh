@@ -101,7 +101,18 @@
 #   batch    work nobody is waiting for                                   nice 19
 #
 # Every `CAMEL_TOKEN_AGE_S` seconds a ticket has waited (default 300) moves its effective class one step
-# toward `funnel`, so nothing waits for ever behind a stream of more important arrivals. `run`,
+# toward `build`, so nothing waits for ever behind a stream of more important arrivals. Aging stops at
+# `build`: `funnel` is a class a caller declares, not one earned by waiting. A test ticket that has waited
+# for an hour is still behind the merge seat that arrives now; were it to age into `funnel` it would tie
+# with the seats by arrival and the seats' priority would be gone exactly when the pool is overloaded.
+#
+# A funnel ticket has that priority only while the tokens held by funnel-class holders are below a share
+# of the pool, `CAMEL_TOKEN_FUNNEL_SHARE` (default two thirds of the pool, rounded down, and at least one). At or above the
+# share a funnel ticket orders as `build`, so two seats that each ask for sixteen of twenty-four cannot
+# keep every other class out. The class of a holder is the last field of its record beside the token
+# ("$TOKEN_DIR/token-NN.holder"); the count reads the records of the tokens the kernel says are locked,
+# and runs only when a funnel ticket is ordered against other tickets (never on the fast path of a free
+# token for a taker that is not funnel). `show` prints the count against the share. `run`,
 # `take-up-to` and the per-case `run-quiet` start the command under `nice` by class; that only lowers
 # the priority and needs no privilege. A process covered by `CAMEL_TOKENS_COVERED` is already inside the
 # priority its covering case chose, so it is not lowered a second time.
@@ -112,7 +123,7 @@
 # hold them until they exit, which is the same guarantee.
 #
 # The holder record beside each token is *explanation*, not truth: it says who took it, for which
-# lane, and when. If the record disagrees with the lock, the lock is right and the record is stale --
+# lane, when, and in which class (the funnel share is counted from the class). If the record disagrees with the lock, the lock is right and the record is stale --
 # that rule is written down because a record that is believed over the lock is how "registered but
 # nothing is running" became a thing to clean up by hand.
 set -u
@@ -171,6 +182,19 @@ set_class() {
     TOKEN_CLASS="$1"
 }
 set_class "${CAMEL_TOKEN_CLASS:-test}"
+
+# The share of the pool funnel-class holders may hold before a funnel ticket stops outranking the build
+# class; empty means two thirds of the pool, rounded down, resolved when it is read because the pool
+# size can change.
+FUNNEL_SHARE_ENV="${CAMEL_TOKEN_FUNNEL_SHARE:-}"
+case "$FUNNEL_SHARE_ENV" in
+    *[!0-9]*) die "CAMEL_TOKEN_FUNNEL_SHARE is not a number of tokens: '$FUNNEL_SHARE_ENV'" ;;
+esac
+# FUNNEL_FULL is '' while unknown, 0 or 1 once counted for the decision in hand; callers clear it
+# before each ordering decision so a count is never older than the decision it serves.
+FUNNEL_FULL=''
+FUNNEL_HELD=0
+FUNNEL_SHARE=0
 
 AGE_S="${CAMEL_TOKEN_AGE_S:-300}"
 case "$AGE_S" in
@@ -297,9 +321,38 @@ report_take() {
 # A ticket nobody holds a lock on is dead: its owner exited or was killed, and the kernel released
 # the lock with it. Whoever meets such a ticket removes it, so a dead waiter never blocks the queue.
 
+# Count the tokens held by funnel-class holders into FUNNEL_HELD, the share into FUNNEL_SHARE and
+# whether the share is reached into FUNNEL_FULL. A token counts when the kernel says it is locked and
+# the class in its holder record is funnel; an unlocked token's record is stale and is not read. The
+# record of a token taken a moment ago may not be written yet, so a token just handed from one holder
+# to another can be counted under the previous holder's class for that moment.
+count_funnel_held() {
+    local locks='' ino j=0 cls n=0 rest
+    # Two thirds rounded down is zero on a pool of one, which would take the priority away before a
+    # seat holds anything; the default is never below one token.
+    local share_default=$((POOL_SIZE * 2 / 3))
+    [ "$share_default" -ge 1 ] || share_default=1
+    FUNNEL_SHARE="${FUNNEL_SHARE_ENV:-$share_default}"
+    FUNNEL_HELD=0
+    if [ -s "$TOKEN_DIR/inodes" ] && locks="$(< /proc/locks)" 2>/dev/null; then
+        while read -r ino; do
+            j=$((j + 1))
+            [ "$j" -le "$POOL_SIZE" ] || break
+            [ -n "$ino" ] || continue
+            case "$locks" in *":$ino "*) ;; *) continue ;; esac
+            cls=''
+            { read -r _ _ _ _ cls rest < "$(record_path "$j")"; } 2> /dev/null || true
+            [ "$cls" = funnel ] && n=$((n + 1))
+        done < "$TOKEN_DIR/inodes"
+    fi
+    FUNNEL_HELD=$n
+    if [ "$n" -ge "$FUNNEL_SHARE" ]; then FUNNEL_FULL=1; else FUNNEL_FULL=0; fi
+}
+
 # Order key of a ticket: its effective class, then its sequence number. The class has moved one step
-# toward `funnel` for every CAMEL_TOKEN_AGE_S seconds the ticket has waited. Reads NOW_MS, so the
-# caller refreshes it (`now_ms`) once per decision. Sets TK_KEY, TK_RANK, TK_EFF, TK_WANT, TK_PID, TK_LANE
+# toward `build` for every CAMEL_TOKEN_AGE_S seconds the ticket has waited, and no further: only a
+# ticket declared `funnel` sorts as funnel, and it does so only while funnel holders are below their
+# share. Reads NOW_MS, so the caller refreshes it (`now_ms`) once per decision. Sets TK_KEY, TK_RANK, TK_EFF, TK_WANT, TK_PID, TK_LANE
 # and TK_T0. The sequence number is below 10^13, so the key sorts by class first.
 read_ticket() {
     local name="$1" cls='' want='' t0='' pid='' lane='' r w eff
@@ -309,8 +362,13 @@ read_ticket() {
     case "$t0" in ''|*[!0-9]*) t0=$NOW_MS ;; esac
     w=$((NOW_MS - t0))
     [ "$w" -ge 0 ] || w=0
-    eff=$((r - w / (AGE_S * 1000)))
-    [ "$eff" -ge 0 ] || eff=0
+    if [ "$r" -eq 0 ]; then
+        [ -n "$FUNNEL_FULL" ] || count_funnel_held
+        eff=$FUNNEL_FULL
+    else
+        eff=$((r - w / (AGE_S * 1000)))
+        [ "$eff" -ge 1 ] || eff=1
+    fi
     TK_RANK=$r; TK_EFF=$eff; TK_WANT=$want; TK_T0=$t0; TK_PID=$pid; TK_LANE=$lane
     TK_KEY=$((eff * 10000000000000 + 10#${name#t-}))
 }
@@ -419,6 +477,7 @@ queue_list() {
     local f name bi i n=0
     local -a names=() keys=()
     now_ms
+    FUNNEL_FULL=''
     for f in "$TOKEN_DIR/queue"/t-*; do
         [ -e "$f" ] || continue
         name="${f##*/}"
@@ -448,6 +507,8 @@ show() {
     free=0
     held=0
     echo "pool: $TOKEN_DIR size=$POOL_SIZE lane=$LANE reading=$(read_holder_mode)"
+    count_funnel_held
+    echo "funnel holders: $FUNNEL_HELD of share $FUNNEL_SHARE (a funnel ticket orders as build at or above the share)"
     local table=''
     [ -r /proc/locks ] && table="$(< /proc/locks)" 2>/dev/null
     i=1
@@ -527,13 +588,25 @@ release_held() {
 # the one that is not the head gives its part back, so the head always completes. A caller that can use
 # less than it asked for says so with `upto` and never waits for a full width.
 acquire() {
-    local want="$1" mode="$2" t0 tms attempts=0 served=0 behind stamp n
+    local want="$1" mode="$2" t0 tms attempts=0 served=0 behind stamp n own f
     now_ms; t0=$NOW_MS
     HELD_SET=' '
     ACQ_N=0
     MY_TICKET=''
-    # Fast path: no live ticket sorts before a taker of this class that arrives now.
-    if ! find_pred "$((CLASS_RANK * 10000000000000 + 9999999999999))" ''; then
+    # Fast path: no live ticket sorts before a taker of this class that arrives now. A funnel taker
+    # arrives as build when funnel holders are at their share, which takes a count; the count is made
+    # only when somebody is queued, so a free token with an empty queue costs nothing extra.
+    FUNNEL_FULL=''
+    own=$CLASS_RANK
+    if [ "$own" -eq 0 ]; then
+        for f in "$TOKEN_DIR/queue"/t-*; do
+            [ -e "$f" ] || continue
+            count_funnel_held
+            own=$FUNNEL_FULL
+            break
+        done
+    fi
+    if ! find_pred "$((own * 10000000000000 + 9999999999999))" ''; then
         grab "$want"
         if [ "$ACQ_N" -ge "$want" ] || { [ "$mode" = upto ] && [ "$ACQ_N" -ge 1 ]; }; then
             served=1
@@ -549,6 +622,7 @@ acquire() {
             register_ticket "$want"
         fi
         now_ms
+        FUNNEL_FULL=''
         read_ticket "$MY_TICKET"
         if find_pred "$TK_KEY" "$MY_TICKET"; then
             release_held
@@ -589,7 +663,7 @@ acquire() {
     drop_ticket
     stamp=$(date -u +%Y-%m-%dT%H:%M:%SZ)
     for n in $HELD_SET; do
-        printf '%s %s %s %s\n' "$$" "$LANE" "$WHO" "$stamp" > "$(record_path "$n")"
+        printf '%s %s %s %s %s\n' "$$" "$LANE" "$WHO" "$stamp" "$TOKEN_CLASS" > "$(record_path "$n")"
     done
     now_ms; ACQ_MS=$(( NOW_MS - t0 ))
     record_peak
@@ -1237,6 +1311,73 @@ self_test() {
         echo 'ok    a batch waiter that has aged is served ahead of test waiters that arrived after it'
     else
         echo "FAIL  an aged batch waiter: order '$order' (needs 'B T1 T2 ')"; bad=$((bad + 1))
+    fi
+    checks=$((checks + 1))
+    rm -f "$log" "$log.lock"
+
+    # 18a. aging stops at build: a test waiter that has waited more than two aging steps (one second
+    # each here, four waited) is still served after a funnel waiter that arrived later. Were it to age
+    # into funnel it would tie with the funnel waiter and win by arrival.
+    st_pool 1
+    AGE_S=1
+    log=$(mktemp); : > "$log"
+    ( take 1 > /dev/null; exec sleep 60 ) &
+    holder=$!
+    settle 'free=0 held=1'
+    ( ST_CLASS=test ST_WAIT=60 st_worker "$log" T 1 new 0 ) &
+    pids="$!"
+    st_wait_tickets 1
+    sleep 4
+    ( ST_CLASS=funnel ST_WAIT=60 st_worker "$log" F 1 new 0 ) &
+    pids="$pids $!"
+    st_wait_tickets 2
+    out=$(show)
+    kill -9 "$holder" 2> /dev/null
+    wait "$holder" 2> /dev/null
+    for p in $pids; do wait "$p" || true; done
+    AGE_S=300
+    order=$(st_order "$log")
+    case "$out" in *'class=test effective=build'*) eff_ok=1 ;; *) eff_ok=0 ;; esac
+    if [ "$order" = 'F T ' ] && [ "$eff_ok" = 1 ]; then
+        echo 'ok    a test waiter that has aged past two steps is still served after a funnel waiter that arrived later'
+    else
+        echo "FAIL  an aged test waiter against a late funnel waiter: order '$order' (needs 'F T '), effective build shown: $eff_ok"; bad=$((bad + 1))
+    fi
+    checks=$((checks + 1))
+    rm -f "$log" "$log.lock"
+
+    # 18b. the funnel share: with funnel holders at the share (two of three tokens here, two thirds
+    # rounded down), a funnel waiter orders as build and no longer jumps a build waiter that arrived
+    # before it; the test waiter that arrived first still comes last. `show` states the count.
+    st_pool 3
+    log=$(mktemp); : > "$log"
+    ( set_class funnel; take 2 > /dev/null; exec sleep 60 ) &
+    holder=$!
+    ( take 1 > /dev/null; exec sleep 60 ) &
+    holder2=$!
+    settle 'free=0 held=3'
+    pids=''
+    ( ST_CLASS=test ST_WAIT=60 st_worker "$log" T 1 new 0 ) &
+    pids="$!"
+    st_wait_tickets 1
+    ( ST_CLASS=build ST_WAIT=60 st_worker "$log" B 1 new 0 ) &
+    pids="$pids $!"
+    st_wait_tickets 2
+    ( ST_CLASS=funnel ST_WAIT=60 st_worker "$log" F 1 new 0 ) &
+    pids="$pids $!"
+    st_wait_tickets 3
+    out=$(show)
+    kill -9 "$holder2" 2> /dev/null
+    wait "$holder2" 2> /dev/null
+    for p in $pids; do wait "$p" || true; done
+    kill -9 "$holder" 2> /dev/null
+    wait "$holder" 2> /dev/null
+    order=$(st_order "$log")
+    case "$out" in *'funnel holders: 2 of share 2'*'class=funnel effective=build'*) shown=1 ;; *) shown=0 ;; esac
+    if [ "$order" = 'B F T ' ] && [ "$shown" = 1 ]; then
+        echo 'ok    with funnel holders at the share a funnel waiter orders as build, and show says so'
+    else
+        echo "FAIL  funnel share: order '$order' (needs 'B F T '), show states the share: $shown"; bad=$((bad + 1))
     fi
     checks=$((checks + 1))
     rm -f "$log" "$log.lock"
