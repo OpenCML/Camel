@@ -2029,6 +2029,11 @@ function laneReadingRecord(options, outcome, start) {
         cases: changed || options.entries.length > 0 ? 'narrowed' : 'whole',
         plans: targets,
         backends: options.backends,
+          // Which declared copies this reading did not read, and how many: `backends=` above names the
+          // back ends that ran, and without these two a reader cannot tell a reading that covered every
+          // declared copy from one that covered the ones the limit chose.
+          backEndsNotSelected: summary.notSelected ?? 0,
+          backEndsNotSelectedNames: summary.notSelectedNames ?? [],
         tier: options.tier,
         dirty,
         total: summary.pass + summary.fail + summary.skip + summary.xfail + summary.flaky,
@@ -2204,6 +2209,14 @@ async function flushOutput() {
 function printRunSummary(summary, transcript) {
     const total = summaryTotal(summary)
     const skipped = summary.skip > 0 ? `, skip: ${summary.skip}` : ''
+    // The back end copies this run did not read because the limit did not choose them: their own
+    // number, beside `skip` and never inside `pass`. `skip` counts cases that ran and were skipped;
+    // these never ran at all, and a reader who saw neither number would take a short reading for a
+    // complete one.
+    const notSelected =
+        summary.notSelected > 0
+            ? `, back end not selected: ${summary.notSelected}${summary.notSelectedNames?.length ? ` (${summary.notSelectedNames.join(',')})` : ''}`
+            : ''
     // Cases that never started for want of a token. Printed only when there are some, and never inside
     // `pass` or `fail`: the reading of these cases is absent, and the run exits 2 for it.
     const noToken = summary.notoken > 0 ? `, no token: ${summary.notoken}` : ''
@@ -2231,7 +2244,7 @@ function printRunSummary(summary, transcript) {
     console.log('')
     const line =
         `${COLORS.cyan}[SUMMARY]${COLORS.reset} total: ${total}, pass: ${summary.pass}, fail: ${summary.fail}` +
-        `${skipped}${known}${flaky}${noToken}${timedOut}${crashed}${rerun}${staleAllowedMark()}`
+        `${skipped}${notSelected}${known}${flaky}${noToken}${timedOut}${crashed}${rerun}${staleAllowedMark()}`
     console.log(line)
     // The same line, without its colour, closes the transcript: the file then states the total its
     // own lines were counted under, so a reader of the file alone -- `transcript.mjs --check` -- can
@@ -3818,6 +3831,15 @@ function expandBackends(test) {
     // name) runs as written: the list chooses among copies, and does not delete a case.
     const chosen = expanded.filter((one) => !one.__backend || backendListed(one.__backend))
     const kept = chosen.length > 0 ? chosen : expanded
+    // The copies this limit leaves out do not run at all. They are recorded here, by plan and name,
+    // so the run can say how many there were and which back ends they were: a total that quietly
+    // leaves them out reads like a complete one, and "the case is green" and "the case never ran" are
+    // the two readings this runner must never let look alike.
+    if (chosen.length > 0) {
+        for (const one of expanded) {
+            if (one.__backend && !backendListed(one.__backend)) backEndsNotSelected.set(`${one.__planId}/${one.name}`, one)
+        }
+    }
     const [first] = kept
     if (first?.__backend && first.__backendReference) first.__backendReference = null
     for (const one of kept.slice(1)) {
@@ -3827,6 +3849,14 @@ function expandBackends(test) {
 }
 
 let backendFilter = null
+
+/**
+ * The back end copies `limitBackends` left out of this run, by `<plan id>/<case name>`. They are not
+ * run, and they are not silently dropped either: the summary counts them as skipped and names the back
+ * ends, and the `.lane` record carries the same two numbers, so a reader of either can tell a short
+ * reading from a complete one. Filled by `expandBackends`, which is the one place that decides.
+ */
+const backEndsNotSelected = new Map()
 
 /** A back end is listed by its own name or by one of the `_`-separated words of it (`inline_jit` by `jit`). */
 function backendListed(name) {
@@ -5974,6 +6004,15 @@ async function executePlans(plans, options, sharedVars, logDir) {
         completed.set(test.name, result)
         fs.rmSync(scratch, { recursive: true, force: true })
     }
+    // The back end copies the limit left out: cases this reading did not run, so each gets its own
+    // `[SKIP]` line here with the reason in the line's own words, and is counted in `skip`. It has to
+    // be a case line in this record rather than a note beside the summary: `judgeTranscript` compares
+    // the file's case lines with the summary's total, so a count the record does not carry makes the
+    // run unreadable (exit 2) -- which is what folding these into `skip` without a line here did.
+    for (const one of backEndsNotSelected.values()) {
+        transcript.caseLine(printStatusLine('skip', one.name, `back end not selected (${one.__backend})`))
+        summary.skip += 1
+    }
     settlePassesConditions(entries, completed, summary)
     const stalls = stopLoopMonitor()
     const timings = []
@@ -6346,7 +6385,17 @@ async function main() {
         fs.rmSync(TEST_SCRATCH_RUN, { recursive: true, force: true })
     }
 
-    const readingRecord = laneReadingRecord(options, outcome, laneStart)
+    // The back end copies this run was told to leave out. They are already cases in this run: each got a
+      // `[SKIP]` line in the transcript and is counted in `skip` where it was printed, so nothing here
+      // adds to a count. What is kept is the number by back end, for the summary line and for `.lane`.
+      const notSelected = [...backEndsNotSelected.values()]
+      if (notSelected.length > 0) {
+          outcome.summary.notSelected = notSelected.length
+          outcome.summary.notSelectedNames = [...new Set(notSelected.map((one) => one.__backend))].sort()
+          outcome.summary.notSelectedRows = notSelected.map((one) => ({ plan: one.__planId, test: one.name, backend: one.__backend }))
+      }
+
+      const readingRecord = laneReadingRecord(options, outcome, laneStart)
     const split = gateSplit(outcome.wallMs)
     const cpuReadings = summarizeCpuReadings(outcome.timings)
     const slotTiming = summarizeSlotTimings(
