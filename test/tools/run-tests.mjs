@@ -3370,7 +3370,7 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
     // whole of what it may keep busy. Everything that sizes a pool to the machine reads this below:
     // the case's environment (`OMP_NUM_THREADS`, `MKL_NUM_THREADS`, `OPENBLAS_NUM_THREADS`) and the
     // compiler's own `-t` argument. A pool sized to the machine instead is a case holding one token
-    // and working five cores -- the load this lane was opened on.
+    // and working five cores.
     const caseThreads = String(logContext.clock?.tokens ?? Math.min(logContext.options.jobs, test.cores ?? 1))
     const scope = {
         ...sharedVars,
@@ -3442,10 +3442,10 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
     applyCudaDevice(env, test)
     // A pool that sizes itself to the machine is told the size the case holds a token for: a Python
     // case holding one token otherwise starts numpy's OpenMP pool on every core, and the load it
-    // makes belongs to no token (`[load] 1m 102`, 17 tokens held). Not for a `camel` case: its width
+    // makes belongs to no token. Not for a `camel` case: its width
     // is `-t` and nothing else -- `pools.*` in modules/threads pins that a library pool reading one
-    // of these keys would put the thread count above the budget, and measured, four of those cases
-    // went red when this was set for every tool. Before the test's own `envs`, so a plan that
+    // of these keys would put the thread count above the budget, and setting it for every tool
+    // turns some of those cases red. Before the test's own `envs`, so a plan that
     // writes one of these keys itself still wins.
     if (toolName !== 'camel') {
         env.OMP_NUM_THREADS = caseThreads
@@ -3501,7 +3501,7 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
     // (`src/tools/camel-cli/config.cpp`: `-t/--threads`, `Run::maxThreads`), so a plan that wants
     // more than one core writes it there, at `${cores}`. The runner does not insert it: `camel
     // check`/`inspect` refuse a setting written before their name, and `count.*` reads the pool's
-    // own size from it -- measured, 13 cases of check_command/threads red with it inserted.
+    // own size from it, and inserting it turns cases of check_command/threads red.
     const launch = wrapForCpu
         ? { command: process.execPath, args: [CHILD_CPU_TOOL, '--', toolExe, ...args] }
         : { command: toolExe, args }
