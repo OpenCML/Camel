@@ -37,7 +37,6 @@ for (const [index, rule] of (doc.directoryRules || []).entries()) {
     }
     for (const entry of rule.also || []) named.push({ where: `directoryRules[${index}] also`, name: entryName(entry) })
 }
-for (const entry of doc.slowCaseOwners?.entries || []) named.push({ where: 'slowCaseOwners', name: entryName(entry) })
 for (const { where, name } of named) {
     if (name && !resolves(name)) missing.push(`${where} names the plan '${name}', which is not under test/plans`)
 }

@@ -1217,7 +1217,7 @@ function moduleRoots(from) {
 //
 // `test/tools/selftest/` is the one directory where the name does not decide: the two files that
 // are checks in their own right are listed in SELF_CHECK_ENTRY_POINTS, and the fixtures beside
-// them (`over-selection.mjs`, `scratch_probe.mjs`, `selftest_probe.mjs`, `backend_echo.mjs`, the
+// them (`scratch_probe.mjs`, `selftest_probe.mjs`, `backend_echo.mjs`, the
 // fixture plans) are inputs of those two rather than checks that stand alone.
 const SELF_CHECK_ROOTS = ['test/tools', 'internal/tools', 'scripts']
 const SELF_CHECK_ENTRY_POINTS = new Set([

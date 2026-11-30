@@ -23,9 +23,8 @@
 //                      second definition, so a fast test outside the names was neither run
 //                      nor reported (measured: the list walked 8440 of the tree's 8441);
 //   2. slow layer   -- the plan files proved runnable on the shared host, named one by
-//                      one. Naming a file makes the runner run the whole plan, slow tests
-//                      included, whatever `--tier` says; that is the only honest way to reach
-//                      them, and a directory target would silently drop them again;
+//                      one, read at `--tier slow`: the entries whose own layer is slow, in
+//                      the plan files that hold them;
 //   3. static checks-- the checks a release has to pass, tree and compiler ones along with the
 //                      wheel tags of the last `npm run pypi:rollup` (that one prints a SKIPPED
 //                      banner when no wheel was built, so no layer claims a pass it did not take);
@@ -453,13 +452,12 @@ async function main() {
     // A caller may name a plan the slow list already has; report it as extra only when it is new.
     const extra = extraSlow.filter((file) => !SLOW_PLANS.includes(file))
     const slowPlans = [...SLOW_PLANS, ...extra]
-    const slowArgv = [...slowPlans, '--jobs', String(options.jobs), ...camelArg]
+    const slowArgv = [...slowPlans, '--tier', 'slow', '--jobs', String(options.jobs), ...camelArg]
 
     console.log('\n[gate] coverage')
     console.log(`[gate]   fast: ${FAST_TARGETS.join(' ')} (--tier fast: slow tests of those directories are the slow layer's)`)
-    console.log(`[gate]   slow: ${slowPlans.length} named plan file(s), in full -- naming the file is what makes a slow test run`)
+    console.log(`[gate]   slow: ${slowPlans.length} named plan file(s), read at --tier slow -- the list is where the slow tests live`)
     if (extra.length > 0) console.log(`[gate]   extra: ${extra.join(', ')} (caller-requested, not in the slow layer's list)`)
-    console.log('[gate]   the slow files that are also fast plans are run in full, so their fast tests appear in both phases')
     printSkipList()
 
     if (options.dryRun) {

@@ -52,7 +52,6 @@ import { execFileSync, spawnSync } from 'child_process'
 import { fileURLToPath } from 'url'
 import { changedBase, plansForChanges, resolvedSelection } from '../../runner.mjs'
 import { measuredInstall, negativeSweepAccounting, negativeSweepLine } from '../run-tests.mjs'
-import { overSelectionProblems } from './over-selection.mjs'
 import { cudaVisibilityAudit } from '../check-cuda-visibility.mjs'
 import { planKindProblems } from '../plan-kinds.mjs'
 
@@ -628,15 +627,15 @@ const green = runRunner(
 )
 if (green.status !== 0) problems.push(`green fixtures: runner exit ${green.status}, expected 0`)
 // One summary for eight fixtures: 1 payload + 3 scratch + 6 parallel + 3 serial + 4 collision +
-// 4 reuse + 5 visibility + 5 tier = 31 entries, every one of them passing. Every one of those
+// 4 reuse + 5 visibility + 2 tier (the fast layer of a five-entry plan) = 28 entries, every one of them passing. Every one of those
 // entries is named below, so a lost or doubled entry moves this line and its own fixture's reading.
-if (!green.output.includes('[SUMMARY] total: 31, pass: 31, fail: 0')) {
+if (!green.output.includes('[SUMMARY] total: 28, pass: 28, fail: 0')) {
     problems.push(`green fixtures: unexpected summary (${summaryLine(green.output)})`)
 }
-// Naming a plan file runs all of its entries at the default layer too, and no tier was typed, so the
-// run has no tier to say it does not apply.
-if (green.output.includes('named plan target(s) run in full')) {
-    problems.push(`green fixtures: the run named a tier that was never typed (${summaryLine(green.output)})`)
+// A named plan file is read at the layer like any directory: at the default layer only its fast
+// entries ran, and the run says how many of the plan's entries that was.
+if (!green.output.includes('named plan target(s) read at --tier fast')) {
+    problems.push(`green fixtures: the run did not say the named plan files were read at the layer (${summaryLine(green.output)})`)
 }
 
 //  --- the verify payload ----------------------------------------------------------------
@@ -729,9 +728,9 @@ if (serialLines.join(', ') !== 'PASS serial.first, PASS serial.second, PASS seri
     problems.push(`serial-marked run ran: ${serialLines.join(', ')}`)
 }
 
-// --- the tier filter, and the named plan that ignores it ---------------------------------------
-// With the DIRECTORY as the target the layer selects test by test; with the FILE as the target
-// the plan runs in full, because naming the plan is the intent.
+// --- the tier filter, whether the target is a directory or a plan file -------------------------
+// With the DIRECTORY as the target the layer selects test by test, and with the FILE as the target
+// too: naming a plan does not widen the layer, `--tier all` does.
 //
 // A layer is a run's own property: one run is one `--tier`, so the four layers are four runs and
 // they cannot be fewer. What they carry is not only this fixture: the sweep fixture below samples
@@ -785,36 +784,36 @@ const debugOnRelease = runRunner(['--tier', 'debug', '--build', 'release', tierD
 if (debugOnRelease.status === 0 || !debugOnRelease.output.includes('--tier debug runs on the Debug build')) {
     problems.push(`--tier debug --build release: expected a refusal, got exit ${debugOnRelease.status}: ${debugOnRelease.output.slice(0, 200)}`)
 }
-// A named plan runs in full whatever the layer says -- at the default layer it is the `green` run
-// above, where `tier.plan.toml` was one of eight named targets and all five of its entries ran at a
-// layer that selects two of them. The two layers below are named explicitly, because the flag has
-// to be typed for the reading to be about the flag.
-for (const [label, run] of [
-    ['--tier slow', runRunner(['--tier', 'slow', tierPlan])],
-    ['--tier milestone', runRunner(['--tier', 'milestone', tierPlan])],
+// A named plan file is read at the layer like a directory. The two layers below are named
+// explicitly, and each starts only the entry of its own layer; `--tier all` starts all but the
+// debug one.
+for (const [label, run, only] of [
+    ['--tier slow', runRunner(['--tier', 'slow', tierPlan]), 'PASS tier.slow'],
+    ['--tier milestone', runRunner(['--tier', 'milestone', tierPlan]), 'PASS tier.milestone'],
 ]) {
-    if (!run.output.includes('[SUMMARY] total: 5, pass: 5, fail: 0')) {
+    if (!run.output.includes('[SUMMARY] total: 1, pass: 1, fail: 0')) {
         problems.push(`named plan (${label}): unexpected summary (${summaryLine(run.output)})`)
     }
     const ran = statusLines(run.output)
-    if (ran.join(', ') !== 'PASS tier.fast, PASS tier.default, PASS tier.slow, PASS tier.milestone, PASS tier.debug') {
+    if (ran.join(', ') !== only) {
         problems.push(`named plan (${label}) ran: ${ran.join(', ')}`)
     }
-    if (!run.output.includes('named plan target(s) run in full')) {
-        problems.push(`named plan (${label}): the run did not say the named plan runs in full`)
+    if (!run.output.includes('named plan target(s) read at --tier')) {
+        problems.push(`named plan (${label}): the run did not say the named plan was read at the layer`)
     }
 }
-// `--changed`'s `layer: true` rule: the plan file stays a named target but follows the
-// tier, so a fast plan's slow test is filtered instead of run in full.
+const tierNamedAll = runRunner(['--tier', 'all', tierPlan])
+if (!tierNamedAll.output.includes('[SUMMARY] total: 4, pass: 4, fail: 0')) {
+    problems.push(`named plan (--tier all): unexpected summary (${summaryLine(tierNamedAll.output)})`)
+}
+// `--changed`'s `layer: true` rule marks a plan file to follow the tier too; that is now the rule for
+// every plan, so the marked one behaves like the unmarked one.
 const tierLayered = runRunner(['--tier', 'fast', '--selection-layer', tierPlan, tierPlan])
 if (!tierLayered.output.includes('[SUMMARY] total: 2, pass: 2, fail: 0')) {
     problems.push(`layered named plan: unexpected summary (${summaryLine(tierLayered.output)})`)
 }
 if (statusLines(tierLayered.output).join(', ') !== 'PASS tier.fast, PASS tier.default') {
     problems.push(`layered named plan ran: ${statusLines(tierLayered.output).join(', ')}`)
-}
-if (!tierLayered.output.includes('selected plan target(s) follow --tier fast')) {
-    problems.push('layered named plan: the run did not say the selected plan follows the tier')
 }
 
 // --- the risk-based fast sample of a sweep -----------------------------------------------------
@@ -1357,16 +1356,6 @@ if (unreachablePlans.length > 0) {
 //  --- plans are filed by kind: regress/ mirrors feat/, ids carry the kind and are unique ------
 problems.push(...planKindProblems(repoRoot).map((problem) => `plan-kinds: ${problem}`))
 
-//  --- no fast case path selects a slow-cost plan in full --------------------------------
-// The mirror of the check above. A plan file target runs in full whatever `--tier` says, so a
-// directory rule that resolves a fast case directory to a slow plan makes every edit in that
-// directory pay for the whole plan. The check derives the cost class from the tree (the plan's
-// tier, its tests' tiers and timeouts), the plan that runs each case from the plans' `case`
-// entries, and the selection from `plansForChanges`; the only recorded exception is
-// `slowCaseOwners` in plan-selection.json, and it must name a slow plan that shares a case with
-// a fast plan, so an exception that excuses nothing fails too.
-problems.push(...overSelectionProblems(repoRoot))
-
 //  --- a plan target may omit its `.plan.toml` suffix ------------------------------------
 // `node scripts/test.js test/plans/feat/exemplars` used to resolve to a directory that does not
 // exist and exit ENOENT, although the plan file next to it does; two agents lost time on it in
@@ -1380,11 +1369,11 @@ for (const target of ['test/plans/feat/exemplars', 'feat.exemplars']) {
         )
     }
 }
-// The suffix-less target must also run: naming a plan file runs it in full, so the tier fixture's
-// five tests (fast, default, slow, milestone, debug) all run whatever the tier says.
+// The suffix-less target must also run: it is the plan file, read at the default layer, so the tier
+// fixture's two fast entries (fast, default) run.
 const shorthand = runTestCli([path.join(here, 'tier', 'tier')])
-if (shorthand.status !== 0 || !shorthand.output.includes('[SUMMARY] total: 5, pass: 5, fail: 0')) {
-    problems.push(`target shorthand: a plan target without its suffix did not run in full (${summaryLine(shorthand.output)})`)
+if (shorthand.status !== 0 || !shorthand.output.includes('[SUMMARY] total: 2, pass: 2, fail: 0')) {
+    problems.push(`target shorthand: a plan target without its suffix did not run at the layer (${summaryLine(shorthand.output)})`)
 }
 
 //  --- a target that names a directory holding no plan refuses ------------------------------
@@ -1687,13 +1676,13 @@ if (!/^\[PASS\] names_its_own_card\b/m.test(idle.output)) {
 }
 
 const busy = splitNoBuild
-// The other run's own arithmetic: five entries of the tier fixture and two of the card fixture, one
+// The other run's own arithmetic: two entries of the tier fixture and two of the card fixture, one
 // of the two skipped. A host with no idle card must not fail the run, and the skip must be exactly
 // one -- which is what `skip: 1` counts, and what the two named reads below pin to the right entry.
 if (busy.status !== 0) {
     problems.push(`free device: a host with no idle card failed the run (exit ${busy.status})`)
 }
-if (!/\[SUMMARY\] total: 7, pass: 6, fail: 0, skip: 1\b/.test(busy.output)) {
+if (!/\[SUMMARY\] total: 4, pass: 3, fail: 0, skip: 1\b/.test(busy.output)) {
     problems.push(`free device: unexpected summary (${summaryLine(busy.output)})`)
 }
 if (!/^\[SKIP\] free_card\b/m.test(busy.output) || /^\[FAIL\] free_card\b/m.test(busy.output)) {

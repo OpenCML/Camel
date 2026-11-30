@@ -4304,7 +4304,7 @@ function coveredTiers(tier, compileOnly = false) {
 function relPath(abs) {
     return path.relative(path.resolve(TEST_ROOT, '..'), abs).split(path.sep).join('/')
 }
-function selectTier(plans, tier, namedPlans = new Set(), compileOnly = false, keep = null) {
+function selectTier(plans, tier, compileOnly = false, keep = null) {
     const order = []
     for (const plan of plans) {
         for (const test of plan.tests) order.push({ plan, test })
@@ -4334,18 +4334,10 @@ function selectTier(plans, tier, namedPlans = new Set(), compileOnly = false, ke
     })
     const selected = new Set()
     order.forEach((entry, index) => {
-        // A plan file named as a target runs in full: naming the plan is the intent, and a plan
-        // whose tests are mostly slow would otherwise run almost nothing. A directory target
-        // still selects the layer, so the whole-tree `--tier` stays meaningful.
-        //
-        // The copies a `[[sweeps]]` entry derives are the exception: a sweep names the plans it
-        // copies, not its own tests, and its layers (a sample in one, the rest in `milestone`) are the
-        // whole of what it says about cost. A change that merely edits the sweep plan file names it,
-        // and running every copy of it in a fast reading is thousands of runs under a stress mode.
-        // So a sweep's copies follow `--tier` even in a plan file named as a target; to run them all,
-        // ask for the layer (`--tier milestone`, `--tier all`).
-        const namedRuns = namedPlans.has(entry.plan.__planPath) && entry.test.__sweep === undefined
-        if ((namedRuns || wants(entry.plan, entry.test)) && keptBySelection(entry.plan, entry.test)) {
+        // `--tier` selects entries the same way whatever named the plan: a directory, a plan file on
+        // the command line, or a change that edited the file. To read every entry of a plan, ask for
+        // `--tier all`.
+        if (wants(entry.plan, entry.test) && keptBySelection(entry.plan, entry.test)) {
             selected.add(index)
         }
     })
@@ -4483,11 +4475,7 @@ export function planLineOf(planPath, needle) {
  * `[[sweeps]]` copies, no back-end expansion, no companion closure -- would agree with a run today
  * and disagree the first time a plan learned a sweep.
  */
-export function loadPlans(targets, tier, layeredPlans = new Set(), compileOnly = false, emptySelection = false, keep = null) {
-    // A plan file named on the command line (or by `--changed`'s self rule) runs in full; the
-    // plans a directory reaches follow the layer. The same plan reached both ways is named,
-    // unless `--changed` marked it `layer: true`: then the tier filter applies to it as well.
-    const namedPlans = new Set()
+export function loadPlans(targets, tier, _layeredPlans = new Set(), compileOnly = false, emptySelection = false, keep = null) {
     const discovered = []
     // A target that reaches no plan file named nothing: it is neither a layer question nor a plan
     // with a schema error. Kept apart so the callers can refuse with that sentence -- the layer
@@ -4496,10 +4484,8 @@ export function loadPlans(targets, tier, layeredPlans = new Set(), compileOnly =
     // is the directory beside `docs_links.plan.toml`, not a plan directory.
     const reachedNothing = []
     for (const target of targets) {
-        const resolved = path.resolve(target)
         const found = plansOfTarget(target)
         if (found.length === 0) reachedNothing.push(target)
-        if (fs.statSync(resolved).isFile() && !layeredPlans.has(resolved)) namedPlans.add(resolved)
         discovered.push(...found)
     }
     // No target is the whole plan tree -- that is what `node scripts/test.js` with no argument means,
@@ -4542,7 +4528,7 @@ export function loadPlans(targets, tier, layeredPlans = new Set(), compileOnly =
     // another layer -- and the count that separates them is the one before the filter, not after
     // it: `plans` is the post-filter list and reads 0 in that message's own case.
     return {
-        ...selectTier(plans, tier, namedPlans, compileOnly === true, keep),
+        ...selectTier(plans, tier, compileOnly === true, keep),
         reachedNothing,
         reachedButFiltered: plans.length,
     }
@@ -6060,7 +6046,7 @@ async function main() {
     const sharedVars = loadVars(options)
     const namedPlans = options.targets.filter((target) => {
         try {
-            return fs.statSync(target).isFile() && !options.layeredPlans.has(path.resolve(target))
+            return fs.statSync(target).isFile()
         } catch {
             return false
         }
@@ -6290,20 +6276,14 @@ async function main() {
         )
     }
     console.log(`${COLORS.cyan}[RETAIN]${COLORS.reset} ${formatRetention(retention)}`)
-    if (options.layeredPlans.size > 0 && options.tier !== 'all') {
-        // `--changed` marked these plans `layer: true`: naming them is not "run the whole file",
-        // it is "run the cases of this layer", so the slow cases that must not run from an
-        // ordinary change are filtered while the fast ones still run.
+    if (namedPlans.length > 0 && options.tier !== 'all') {
+        // A plan file on the command line is read at the layer like any other target: the entries of
+        // its other layers do not start. Said once, with the count that did, so that a reader who
+        // expected the whole file sees why it is smaller and how to read all of it.
+        const named = new Set(namedPlans.map((target) => path.resolve(target)))
+        const started = selected.plans.filter((plan) => named.has(path.resolve(plan.__planPath))).reduce((total, plan) => total + plan.tests.length, 0)
         console.log(
-            `${COLORS.cyan}[INFO]${COLORS.reset} selected plan target(s) follow --tier ${options.tier}: ${options.layeredPlans.size}`
-        )
-    }
-    if (namedPlans.length > 0 && options.tierExplicit) {
-        // Naming a plan file runs all of its entries, whatever `--tier` says; a directory target
-        // still selects the layer (see loadPlans). The line is printed only when the tier was typed,
-        // because that is the case where a reader would expect it to filter.
-        console.log(
-            `${COLORS.cyan}[INFO]${COLORS.reset} named plan target(s) run in full: ${namedPlans.length} (--tier ${options.tier} does not filter a plan file's entries)`
+            `${COLORS.cyan}[INFO]${COLORS.reset} named plan target(s) read at --tier ${options.tier}: ${started} entr${started === 1 ? 'y' : 'ies'} of ${namedPlans.length} plan file(s) started; the entries of the other layers need --tier all`
         )
     }
     if (options.selectionEmpty) {

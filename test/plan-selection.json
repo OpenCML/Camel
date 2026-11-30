@@ -823,18 +823,5 @@
             "prl": ["src/stdlib/std/prl/"],
             "gir": ["src/stdlib/std/gir/", "src/stdlib/std/nop/"]
         }
-    },
-    "slowCaseOwners": {
-        "comment": "Slow plans whose cases live in a directory a fast plan also uses. `ownCases` already keeps such a plan off the cases it does not run; this list records the cases it does run that a fast plan also runs, where the slow plan is therefore not the only owner of the changed path. The reason says why the slow plan must still run. The self-test derives the facts: it requires every entry to be a slow-cost plan (tier slow, a slow test, or a timeout of five minutes or more) that names at least one case a fast plan also names, so an entry that excuses nothing fails.",
-        "entries": [
-            {
-                "plan": "gpu/tiles.plan.toml",
-                "why": "Its GPU tests share resident.cml with the fast screens plan: a case that a fast and a slow plan both exercise can break only on one of them, so the case edit must run both. The plan stays slow because it needs a CUDA device and its 83 tests take minutes."
-            },
-            {
-                "plan": "feat/modules/rules.plan.toml",
-                "why": "Since 2026-11-25 `feat/mm/gc.plan.toml` is a fast plan (its 44 entries cost 0.12-0.86 s each) and it runs two of this plan's cases under the GC stress, `when_target.cml` and `extract_boundary.cml`: a change to either path is covered by the fast layer, so this plan file need not run whole, and its own entries that read those cases still run because `--changed` selects cases and the plan names them. The plan is slow-cost by one entry, `rules.the_coverage_check_refuses_every_refuted_law` (4.52 s of child wall clock, `tier = \"slow\"` on its own line -- the same 2 s rule as the tiers above)."
-            }
-        ]
     }
 }

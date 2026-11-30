@@ -41,7 +41,7 @@ and has no way to know who moved it. (Measured on 2026-11-24: a lane detached th
 baseline run and put it back, and the reading was sound, which is exactly why the rule has to be a
 rule rather than a judgement about how careful a session is.)
 
-During development, run the plans touched by the change plus `smoke`. Before finishing, run `smoke` and `feat/**` on the host. A plan file named explicitly runs in full, regardless of the selected tier; a directory selects its `fast` layer by default.
+During development, run the plans touched by the change plus `smoke`. Before finishing, run `smoke` and `feat/**` on the host. A plan file named explicitly is read at the selected tier like a directory, and the default layer is `fast`; `--tier all` reads every entry.
 
 Useful local, non-build checks:
 
