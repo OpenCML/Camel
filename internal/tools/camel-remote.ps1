@@ -3582,6 +3582,38 @@ echo '__CAMEL_REMOTE_SYNCED__'
 ) 6>&- &
 tokens_reporter=`$!
 if [ '$NoBuild' = 'True' ]; then
+    # The install is judged by what it is, not by what a stamp says it is. Two runs share a checkout:
+    # one builds, and the next one sends its own sources over the same files and runs -NoBuild against
+    # the install the first one produced. The stamp agrees with the tree in that case -- it was written
+    # from the same commit -- while the binary below it is another build's, and the reading that comes
+    # out belongs to a tree that is not this run's. So the products are read: their own mtime and hash,
+    # and whether any source this run sent is newer than them.
+    art_bin="out/$verifyTag/bin/camel"
+    art_lib="out/$verifyTag/libs/libcamel.so"
+    art_note=''
+    for art in "`$art_bin" "`$art_lib"; do
+        if [ -f "`$art" ]; then
+            art_note="`$art_note`$(basename "`$art") mtime=`$(date -r "`$art" +%Y-%m-%dT%H:%M:%S) sha256=`$(sha256sum "`$art" | cut -c1-12); "
+        else
+            art_note="`$art_note`$(basename "`$art") missing; "
+        fi
+    done
+    echo "[camel-remote] out/$verifyTag artifacts: `$art_note"
+    art_newer=''
+    if [ -f "`$art_bin" ]; then
+        art_newer=`$(find src include modules tools stdlib third_party cmake kernel parse compile lib -type f -newer "`$art_bin" 2>/dev/null | head -5 )
+    fi
+    if [ -n "`$art_newer" ]; then
+        echo "[camel-remote] -NoBuild refused: this run sent sources that are newer than out/$verifyTag/bin/camel (`$art_note); the install below it was built before them"
+        printf '%s\n' "`$art_newer" | sed 's/^/[camel-remote]   newer: /'
+        if [ '$AllowStale' = 'True' ]; then
+            echo '[camel-remote] -AllowStale: continuing anyway -- the numbers below belong to the install named above, not to this tree'
+            export CAMEL_GATE_STALE_ALLOWED="[STALE-ALLOWED artifacts-newer-than-sources=`$(printf '%s' "`$art_newer" | head -1)]"
+        else
+            echo '__CAMEL_REMOTE_STALE_BINARY__'
+            exit 4
+        fi
+    fi
     if [ -f scripts/build-info.js ]; then
         # Captured rather than piped so the marker the guard prints past -AllowStale can be handed
         # to the plan run: a reading that replayed a refused install has to carry that fact on its
@@ -3653,10 +3685,17 @@ if [ '$NoBuild' != 'True' ]; then
     done
     wait "`$build_pid"
     code=`$?
-    rm -f "`$build_progress"
     if [ -n "`$build_stopped" ]; then
         echo "[camel-remote] build stopped: `$build_stopped"
         code=124
+    fi
+    # A build that did not exit zero, OR that printed a compiler error and still exited zero, fails the
+    # whole run here: nothing below this line may read an install this build did not produce. The log
+    # the build was tee'd into is kept until this gate has read it, so the failure arrives with its own
+    # last lines rather than with a run that looks like it built.
+    build_errors=''
+    if [ -f "`$build_progress" ]; then
+        build_errors=`$(grep -nE '(^|: )(error|fatal error): |^\[FAIL\]|^Error: ' "`$build_progress" | head -5)
     fi
     build_ms=`$(( (`$(date +%s%N) - build_started_ns) / 1000000 ))
     # The plan runner folds this into its [SPLIT] line; it is the build's own clock, not this
@@ -3665,7 +3704,21 @@ if [ '$NoBuild' != 'True' ]; then
     echo "BUILD_SECONDS=`$CAMEL_GATE_BUILD_SECONDS"
     echo "BUILD_EXIT=`$code"
     node "`$R/scripts/build-report.mjs" --ninja-log "`$ninja_log" --from-line "`$ninja_before" --ccache-log "`$CCACHE_STATSLOG" 2>&1 || true
-    if [ `$code -ne 0 ]; then echo '__CAMEL_REMOTE_BUILD_FAILED__'; exit `$code; fi
+    if [ `$code -ne 0 ] || [ -n "`$build_errors" ]; then
+        if [ -n "`$build_errors" ]; then
+            echo "[camel-remote] the build printed a compile error while exiting `$code:"
+            printf '%s\n' "`$build_errors"
+            if [ "`$code" -eq 0 ]; then code=5; fi
+        fi
+        if [ -f "`$build_progress" ]; then
+            echo '[camel-remote] build log tail:'
+            tail -n 25 "`$build_progress"
+        fi
+        rm -f "`$build_progress"
+        echo '__CAMEL_REMOTE_BUILD_FAILED__'
+        exit `$code
+    fi
+    rm -f "`$build_progress"
     # What the build was handed, and what it left behind: a generator that ran inside it would have
     # rewritten a tracked file here, and every target compiled from that file would be compiled from
     # bytes that are not in the commit. This is the reading that says so, before the plan runs against

@@ -4,6 +4,7 @@
 import fs from 'fs'
 import path from 'path'
 import os from 'os'
+import crypto from 'crypto'
 import { performance } from 'perf_hooks'
 import { spawn, spawnSync } from 'child_process'
 import { fileURLToPath } from 'url'
@@ -1975,8 +1976,18 @@ function readProvenance(options) {
     const porcelain = gitOutput(['status', '--porcelain'])
     const dirty = porcelain === null ? 0 : porcelain.split('\n').filter((line) => line.trim() !== '').length
     let binaryBuilt = 'unknown'
+    let binaryArtefact = null
     try {
-        binaryBuilt = formatIsoTime(fs.statSync(camelBinary(options)).mtime)
+        const binary = camelBinary(options)
+        binaryBuilt = formatIsoTime(fs.statSync(binary).mtime)
+        // The artefact itself, beside the time it was made: a stamp and an mtime can both agree with
+        // this tree while the file is another build's (two runs share one checkout), and the hash is
+        // what a reader can compare between two lines without trusting either.
+        binaryArtefact = {
+            name: path.basename(binary),
+            mtime: binaryBuilt,
+            hash: crypto.createHash('sha256').update(fs.readFileSync(binary)).digest('hex').slice(0, 12)
+        }
     } catch {
         // A run that never started a camel program may have no binary (a plan of `tool = "node"`
         // cases, a tree that was never built): the field says `unknown` rather than inventing one.
@@ -1985,6 +1996,7 @@ function readProvenance(options) {
         sha: sha || null,
         dirty,
         binaryBuilt,
+        binaryArtefact,
         tree: REPO_ROOT,
         tier: options.tier,
         jobs: options.jobs,
