@@ -118,6 +118,13 @@ node scripts/promote.mjs cancel [<任务号>]                  # 结束工作进
    `git log -G <金标文件>` 找"只改金标、按那笔的新形状重录"的提交：有，就**把它和那笔一起撤，或当场重录**。
    不然编译器退回去了、记录留在新形状上，两边落到两侧 —— 2026-11-27 的例子：19:04 一笔把 16 条块探针按"块根成为节点"重录，
    19:56 revert 掉那笔编译器改动，集成尖端的 `ast_record` 就凭空多出 16 条"新红"，看着像既有红，其实是自己造的。
+6. **推了构建机要读的工具，推完立刻 install。** 这一车若改了 `internal/tools/host/camel-run.sh`
+   或 `internal/tools/host-tokens.sh`，**推完 `origin/integration` 的那一刻**就在构建机上从干净检出跑
+   `bash internal/tools/host/camel-run.sh install`（它用 tmp+mv 原子替换，正在跑的进程不受影响），
+   再跑 `camel-run status` 与 `camel-run self-test`，把 `installed <sha> …` 那行与 `selftest: N checks, 0 failed`
+   贴进这一批的记录。**不装 = 构建机上跑的还是旧工具**：2026-11-30 的实例是 `~/camel-work/bin` 里躺着 11-27 的旧
+   `host-tokens.sh`（没有 ticket/类/老化，起跑 `take-up-to` 一次性取、之后不长），两个合并位各只拿到 1 个令牌，
+   37 个计划的读数单线程跑了 34 分钟，而池子空着 22 个。
 
 ## 接手一条分支 = 冻结它
 
