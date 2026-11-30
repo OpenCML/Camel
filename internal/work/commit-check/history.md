@@ -148,3 +148,10 @@ edit/view ①③ 交付，②起枝 sha 已定
 **死结与解法**：(丁) 判死——无期望类型时 `declaredResult == nullptr`（`builder_expr.cpp:347-356`），块值就是 `F!`，没有 `G` 可解；**(己)** 落地：gct 给块尾 `commit` 的 DREF **按构造打标**（`Tree::setBlockCommit`）→ GIR `resolveDRefNode` 接标 → **调用点解析处**（`builder_call.cpp:96`）用 **`OtherType::paramsSpan()[0]`**（`Draft<F>` 的 `F`，`kernel/include/camel/core/type/other.h`，**不 include stdlib 头**）**前插 `F`** ⇒ `{F, G}`（有期望）或 `{F, F}`（无期望）；**两个类型实参都显式写**，类型检查器里没有缺省、没有按名字的分支（`grep 'commit'` 在该文件只剩诊断 API 与旧注释）。
 **由此暴露的真缺陷（重要）**：`effectBeyondDeclaration` 的 `type` 被从 `graph.funcType()` 换成 `declaration` ⇒ **"替换"而不是"追加"**，于是"提交自己的 body ⊄ F"**再也没人问**（`sec2_log_effect_exceeds_declared` 变成 `exit 0`、`answer = 3.0`）。**修正**：**先 `Effect`（对 `F`），通过后再 `DeclaredEffect`（对 `G`）**——`asDeclaration` 本来就用码字区分（`DeclaredEffect` vs `Effect`，`resources.cpp:1975/2000/2019` + 映射 `2798-2801`）。修后 `probe/editview` **30/30**；站点名改成 `graph::commit`（正文一字未动）。
 **记一条教训**：一个"回退/替换"式的改法，**最容易把某条判据整条抹掉而不报警**——两个问题要**都问**，不是用更严的那个替换更松的那个。
+## 2026-12-01T06:20+08:00 (iv) 作废、真缺陷命名：块外写的类型没有到达内核
+**作废**：上一轮"块尾 `graph::commit` 内核没被调用"是**错的**。真相：**内核进了**——块处在 `attempt` 的故障隔离里，**块内 stdout/stderr 被捕获**，所以三处 `fprintf` 一条都不出来；改用 `throw`（穿得出去）立刻看见 `COMMIT-KERNEL-ENTERED`。
+ · **判据（记牢）**：**"看不到" ≠ "没发生"**——与"读不到 ≠ 没变化"是同一类错误。**探针没用 `throw` 之前，任何"没被调用"的结论都不成立**；在故障隔离/捕获 stdio 的区域里更是如此。
+ · 另一条同批的错：`payload != nullptr ⇒ 块写了类型` **不成立**——GIR 给标记的 commit 填 `{F, F}`，`payload` 恒非空；正确判据是"**块写的类型与打开的函数不同**才算写了声明"（`typeEqualsIgnoringResources`）。
+**真缺陷（与 `D-1201-032`/`D-1201-034` 同条）**：**块写在块外的类型 `G` 没有到达内核**——带块外类型标注的程序里，内核拿到的 `declaration` 仍是被打开函数的类型 `F`（只在 `declaration` 含 `console` 时 `throw` 的探针，整轮 32 项零命中）。⇒ **gct "写 `G`" 这条路在"块外类型标注"位置没生效**；`builder_call.cpp` 的 `{F, G}` 前插只对"gct 真的写出 `G`"的调用有意义。
+**后果**：`DeclaredEffectExceeded` 负例**今天不可达**，原因是**声明没到内核**，不是判据不响——`desc` 按此写；修它要的是"块尾提交在有类型的那一层降级"（`D-1201-034`），截稿后修。
+**读数**：`commit-check` 车已提交 `08157c4d0f`（P0 五项全绿、`probe/editview` 31/32，唯一的红即本条）；`PassEffectBeyondType` 的成对读数取在 `sec2_log_effect_exceeds_declared`（修前 `expected exit 1, got exit 0`；修后 `'graph::commit' committed a graph that reaches past the effect its own type declares`）。
