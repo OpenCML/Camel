@@ -93,6 +93,8 @@ The kinds of parameter come from different places ([design principles 5.5](../..
 | `::<T>` | the type that was matched: a generic rule is instantiated per type |
 | `with <tile: int>` | whoever chooses this rule, bound once and then used at that value for the whole rewrite |
 
+In the condition, a parameter of a rule is a **node**, and the type of a node writes the type of the value it carries: a parameter written `x: T` is, in the condition, an `x` of type `Node<T>`, and `x: int` gives a `Node<int>`; a `const c: T` is still a **value** in the condition, and its node is `node_of(c)`, of type `Node<T>` ([9.2](#92-conditions-and-permissions)). `Node<T>` is a type a program can write: a head that writes `n: Node<int>` means "the node whose value type is `int`". Type arguments are inferred from the nodes of the arguments as [design principles 5.9](../../design-principles.en.md) says: the `x` of `range(x)` in a condition is a `Node<T>`, so `T` is the rule's own `T`; when they cannot be inferred, write them (`range::<int>(n)`).
+
 A `with` parameter is written like a function's ([7.4.2](07_statements.md#742-with-parameters)): it may have a default, and it may be given by name. **The binding is written where the rule is used**, the same spelling as a partial application of a function:
 
 ```cml

@@ -16,7 +16,8 @@ Every expression has a definite type at compile time; the graph contains only co
 | Floating-point | `float` (that is, `f64`), `f32` | Double and single precision |
 | Complex | `c64`, `c128` | Single and double precision complex: a real and an imaginary floating-point part |
 | Boolean | `bool` | `true`, `false` |
-| String | `string` | Sequence of bytes, immutable |
+| String | `string` | Valid UTF-8 text, immutable; length and subscripts count code points |
+| Bytes | `Bytes` | Binary data, immutable; a built-in type name, encoded and decoded explicitly to and from `string` |
 | Array | `T[]`, `T[4]`, `T[n]`, `T[...]` | Elements of the same type; the brackets hold dimensions: a constant, the unknown `?`, or a trailing pack `...s`; `T[][]` is a nested array, rank 2 is written `T[m, n]` |
 | Tuple | `(T1, T2, ...)` | By position, accessed with `.0`, `.1` |
 | Struct | `{ x: T1, y: T2 }`, or the name a `type` declares | By name, accessed with `.x`; `type Name = { ... }` declares a named type, see 3.3.3 |
@@ -28,11 +29,12 @@ Every expression has a definite type at compile time; the graph contains only co
 | No value | `void` | Return type of a function that returns no value; its only value prints as `null` |
 | Bottom | `never` | The type with no value: `fail('Kind', message)` and `exit(code)` have it, and it fits everywhere (it is assignable to any type, joins a branch and is inferred), but no expression gives a value of it |
 | Module types | A type name introduced by a module (e.g. `Json`); a numeric array is not a module type of its own (the transitional `Tensor` name is deleted, and writing it is an unknown name) | Introduced by a module; the name and the arguments in angle brackets are interpreted by the type itself, and the representation is the module's |
+
 There is no type `any`: after compilation every value has a definite type (design principles 5.10). Writing `any` in any type position is, like any other unknown type name, the compile-time error `SemanticDiag::UnresolvedTypeReference`; a parameter that takes several types uses a type parameter (see [7.5](07_statements.md#75-generic-functions)), and values of different types side by side go in a tuple or a struct.
 
 Reading JSON: for a known shape use `json::decode_as::<T>(text)`, whose result is a `T!`; for an unknown shape use `json::decode(text)`, which gives a `Json!`: an error value `JsonParseError` when the text is not JSON, and `JsonTooDeep` when the document nests deeper than the limit (neither is a fault, design principles 11.2; the limit is 10000), otherwise a `Json`, whose type is definite and whose content is known only at run time; take parts out with `get`, `as_int`, `as_array` and the like, each of which gives a value of a definite type (null when there is none) and also takes a `Json?`, `Json!` or `Json!?` so that calls chain, as in `j->get<'server'>->get<'port'>->as_int ?? 8080`; an accessor of a `Json!` gives the two-layer result (`Json!?` and the like) with the error of the document passed on unchanged, taken apart with `??` and `!!`; `as_float` takes an integer too, and `get<index>` out of range gives `null` (the accessor design settled in 11.2).
 
-The `T` and the rest parameter `...rest` in the signatures of the standard library (as in `println: (x: T, ...rest) => T`) are how the declaration is written: a call is instantiated at the types of its arguments, and the graph holds concrete types only.
+The `T` and the rest parameter `...rest` in the signatures of the standard library (as in `println: (x: T, ...rest) => void`) are how the declaration is written: a call is instantiated at the types of its arguments, and the graph holds concrete types only.
 
 Use `type` to give a type a name, see [7.7](07_statements.md#77-type-declarations):
 
@@ -110,7 +112,7 @@ func main() sync {
   |---|---|
   | `len(xs)` | Length |
   | `last(xs)` | The last element (of an empty array: the fault `RuntimeDiag::IndexOutOfRange`). A negative subscript does not count from the end, so use this for the last element, not `xs[-1]` |
-  | `a..b` | The interval `[a, a+1, ..., b-1]`; empty when `a >= b`. With a step write `range(a, b, step)` |
+  | `a..b` | A range: the integers `a`, `a+1`, ..., `b-1`, none when `a >= b`. Its value is the named type `Range`, not an array (see below the table). With a step write `range(a, b, step)` |
   | `xs[a..b]` | A new array of subscripts `a` to `b-1`. `a` and `b` are positions from 0 to the length; a bound outside the array (a negative one included) is the fault `RuntimeDiag::SliceOutOfRange`, as an index out of range is a fault. With both bounds inside the array and `b < a` the result is empty. To take "at most n" use `take` and `drop` of the `array` module, which cut by definition |
   | `concat(xs, ys)` | Concatenation into a new array |
   | `xs->contains<v>` | Whether an element equals `v`, by the `==` of the element type (arrays, tuples and structs compare by content, see [6.7.3](06_expressions.md)) |
@@ -119,6 +121,10 @@ func main() sync {
   | `map`, `filter`, `reduce`, `foreach` | See [6.10](06_expressions.md#610-higher-order-operators) |
   | `xs->append<v>` | A **new array** with `v` at the end; `xs` is unchanged. To append to a variable write `xs = xs->append<v>` (see 3.7); to join two arrays use `concat(xs, ys)` |
 
+- **A range is a value, not an array.** Where a program uses a large range, what it means is counting, not a large array; building the array and relying on optimisation to take it back works, but not reliably. So the value of `a..b` and of `range(a, b, s)` is the standard library's named type `Range = { start: int?, stop: int?, step: int }`, and no position builds an array from it. It is a named type and not a tuple because `(int, int, int)` cannot tell a range from a position in three dimensions, and the way it is subscripted and walked goes with its type (design principles 5.2, 5.4).
+  - A range reads its length, its `k`-th integer and whether it is empty; `for i in r` counts one per round ([6.8.6](06_expressions.md#686-loop)); `map` and the like applied to a range give an array of results.
+  - A range with an end left out is written `..b`, `a..` or `..`. As a subscript, the missing end is the dimension's own ([6.3](06_expressions.md#63-access-and-subscripts)); walked, a missing start counts from 0 and a missing stop counts on without end. A range with a negative step and no start can be completed only as a subscript.
+  - Where an integer array is wanted, the expected type says so and the range is converted to it: `let xs: int[] = 0..n`.
 - More array functions are in the `array` module, which has to be imported (`import { reverse, sum } from array`): `reverse`, `take`, `drop`, `enumerate`, `flatten`, `unique`, `index_of`, `find`, `find_index`, `any`, `all`, `count`, `chunks`, `sum`, `mean`, `min`, `max`, `argmax`, `argmin`, `flat_map`, `sort_by`, `zip_with`; see the [standard library reference](../../stdlib-reference.md).
 
 ### 3.3.2 Tuples
@@ -160,6 +166,9 @@ A struct type is written in one of two ways, and they are two different kinds of
 
 A literal must give all the fields the type requires. The fields of a declared type are in the order the declaration writes them: they are accessed by name, printed in declaration order, and that is the order of the value's layout. An anonymous struct type keeps its written order.
 
+- **The fields are positions with an expected type** (as array elements are, design principles 5.1): the expected type is the field's type, and a literal field takes it. With `type P = { a: float, b: float }`, the `1` in `let p: P = { a: 1, b: 2.0 }` is `1.0`; the fields need not be written in declaration order, they correspond by name and the value stores them in declaration order.
+- A field that **already has a type** is not converted implicitly: `let x = 1; let p: P = { a: x, b: 2.0 }` is `SemanticDiag::DeclaredTypeMismatch` (`{ a: int, b: float }` is not `P`), while a literal field still takes the field's type and may be computed: `let p: P = { a: x + 1.0, b: 2.0 }`.
+
 A value of an anonymous struct type may be used directly where a named struct type is expected (the shapes match):
 
 - when the field names and types correspond one to one (the order may differ) it *enters* that type: it is copied field by field when a copy is needed, and the resulting value has the named type;
@@ -178,8 +187,8 @@ A string is immutable text and is **always valid UTF-8**; length and subscripts 
 | `a + b` | Concatenation |
 | `==`, `!=`, `<`, `>`, `<=`, `>=` | Comparison in code point order (the same as UTF-8 byte order); a proper prefix comes first |
 | `string(x)`, `int(s)`, `float(s)`, `parse_int(s)`, `parse_float(s)` | Conversion, see 3.2 |
-| `fmt->format<a, b, ...>` | Formatting: `{}` takes the arguments in order; `{:.2f}`, `{:5d}`, `{:.17g}` and the like specify a format; too few arguments is a fault |
-| `` `x = ${x}` `` | A formatted string, shorthand for `'x = {}'->format<x>` ([2.5.4.1](02_lexical.md#2541-formatted-strings)) |
+| `` `x = ${x}` `` | A template string: a value is put into text with it, always, with a specification as in `${x:.2f}` ([2.5.4.1](02_lexical.md#2541-formatted-strings)) |
+| `fmt->format<a, b, ...>` | For a format string `fmt` known only at run time: `{}` takes the arguments in order; `{:.2f}`, `{:5d}`, `{:.17g}` and the like specify a format; too few arguments is a fault. It is the same call as a template string |
 | `strs->join<sep>` | Joins an array of strings |
 | `s[i]` | The `i`-th code point; the result is a string containing just that one character; an out-of-range subscript is a fault |
 
@@ -203,7 +212,7 @@ The result of `s[i]` is a one-character string, not a number; use `str::codepoin
 
 ### 3.3.5 Values that cannot be compared
 
-`==` and `!=` apply to numbers, `bool`, `string`, `Map` and `Set`, and to arrays, tuples, structs and tensors (numeric arrays): the whole comparison is "the shapes are the same and the elements are equal everywhere" and gives a `bool`; arrays, tuples and structs compare by content, element by element, and their element types must themselves be comparable ([6.7.3](06_expressions.md#673-comparison)). `===` and `!==` do the same thing element by element; see [6.7.3](06_expressions.md#673-comparison). Functions, composite values with a function in them, and a `T?`/`T!` by itself have no `==` (compile-time error).
+`==` and `!=` apply to numbers, `bool`, `string`, `Map` and `Set`, and to arrays, tuples, structs and tensors (numeric arrays): the whole comparison is "the shapes are the same and the elements are equal everywhere" and gives a `bool`; arrays, tuples and structs compare by content, element by element, and their element types must themselves be comparable ([6.7.3](06_expressions.md#673-comparison)). `===` and `!==` do the same thing element by element; see [6.7.3](06_expressions.md#673-comparison). Functions, composite values with a function in them, and a `T?`/`T!` by itself have no `==` (compile-time error): a function value has no identity, see [6.9](06_expressions.md#69-lambdas-and-function-types).
 
 ## 3.4 May be null `T?` and may fail `T!`
 
@@ -252,11 +261,11 @@ Rules:
 - The two tags can be combined: `T?!`, `T!?`. The marks are written from the innermost outwards: `T?!` is fallible(nullable(T)) and `T!?` is nullable(fallible(T)); a `match` opens the outer form only. The same one cannot be repeated. Positions such as array elements need parentheses: `(int?)[]`.
 - With generics: after `T` is declared at the head, a `T?` parameter binds `T` from a nullable argument ([7.5](07_statements.md#75-generic-functions)).
 - In `let x: int! = v` there must be a space between `!` and `=`.
-- Built-in fallible functions: `parse_int(s)`, `parse_float(s)`, `read_text(path)`, `remove(path)` and `remove_dir(path)` of the `fs` module, `decode` and `decode_as` of the `json` module. `error(kind, message)` constructs an error value and records the location of the call.
+- Built-in fallible functions: `parse_int(s)`, `parse_float(s)`, `read_text(path)`, `remove(path)` and `remove_dir(path)` of the `fs` module, `decode` and `decode_as` of the `json` module. `error('Kind', 'message')` constructs an error value and records the location of the call; when the kind name says enough, the message may be left out, and the message of `error('NotFound')` is the empty string.
 
 **Errors and faults are two different things.** Only an operation declared to return `T!` produces an error value. Division by zero, an out-of-range subscript and too deep a recursion are faults: the program terminates with a location, and `!!` cannot catch it (see [4.6](04_execution_model.md#46-faults-exit-and-resource-limits)).
 
-To raise a fault from a function body, write `fail('Kind', 'message')`: it is an expression of type `never` (it has no value), the kind is the name in angle brackets, and `attempt` isolates it into an error value.
+To raise a fault from a function body (what other languages call a panic), write `fail('Kind', 'message')`: it is for a caller that broke a precondition, the same kind of fault as a built-in division by zero or index out of range. It is written as `error('Kind', 'message')` is: both are "a kind and a message", and they differ only in that one builds an error value the program can handle and the other a fault that terminates. The kind is data each call gives, so it is an ordinary argument, not written in angle brackets; the message may be left out, and the message of `fail('EmptyInput')` is the empty string. `fail(...)` is an expression of type `never` (it has no value) and stands for any type, so it can be one arm of a branch: `if q <= 1.0 then q else fail('InvalidArgument', 'q > 1')`. A fault, like any effect, happens when it is needed, so a precondition check is written on the path the data takes, or in a `sync` block; `attempt` isolates it into an error value.
 
 **Behaviour of the current implementation, not yet decided**: a `match` on these two forms has exactly two cases; they can be printed but, apart from a `T?` with `null`, not compared with `==`.
 

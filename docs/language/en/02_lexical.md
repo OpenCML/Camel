@@ -140,9 +140,9 @@ The other way round, `func` and `type` among the position names are reserved wor
   | `1.0e21`, `1.0e-7` | `1e+21`, `1e-07` | With a decimal exponent below -4 or of 16 and more the exponent form is used, with a sign and at least two digits |
   | `1.0e15`, `0.0001` | `1000000000000000.0`, `0.0001` | Otherwise the plain decimal form |
   | The two zeros | `0.0`, `-0.0` | |
-  | Infinities, NaN | `inf`, `-inf`, `nan` | A NaN has no sign (`-nan` is never printed) |
+  | Infinities, NaN | `inf`, `-inf`, `nan` | A NaN has no sign (`-nan` is never printed). A NaN's payload and signalling bit are not part of the value: a NaN is a NaN, and after any operation, copying and moving between devices included, they are not guaranteed to stay as they were (IEEE 754 does not keep them through most operations either, and hardware quiets a signalling NaN at different points), so the text has no place for them; comparisons and tests ask only whether a value is a NaN, and a tag carried in a value is an integer type or an explicit bit cast |
 
-  A `f32` is written as the shortest text that reads back as that `f32` (`f32(0.1)` is `0.1`). `float(s)` and `parse_float(s)` read every text above. For another form give the placeholder of `format` a specification: `'{:.2f}'->format<2.5>` is `2.50`, `'{:.17g}'->format<0.1>` is `0.10000000000000001`.
+  A `f32` is written as the shortest text that reads back as that `f32` (`f32(0.1)` is `0.1`). `float(s)` and `parse_float(s)` read every text above. For another form give the interpolation a specification: `` `${2.5:.2f}` `` is `2.50`, `` `${0.1:.17g}` `` is `0.10000000000000001`.
 
   **Data text has exactly two supplements over a literal**. An entry argument reads every base of an integer literal (`0x`, `0b`, `0o`); the integer text of a conversion function is decimal digits (`int('0x10')` and `int('0o77')` are not integer texts). Beyond what the two share:
 
@@ -189,7 +189,7 @@ The other way round, `func` and `type` among the position names are reserved wor
 | `\u{H…}` | one Unicode code point written with 1 to 6 hexadecimal digits, e.g. `\u{4E2D}` is “中”; when it is not a scalar value, `\u` is kept as written |
 | anything else | an **unknown escape is a compile error**: `LexicalDiag::InvalidEscapeSequence` (an error, not a warning) names the escape that was written and the program does not build. `\q`, `\C`, `\m` and `\101` are all of them. A string that silently becomes another string is dearer than one that refuses to compile: nobody notices it until the program behaves wrongly |
 - **An octal digit is not an escape**: only a bare `\0` is the null byte. A `0` followed by another octal digit is an unknown escape, not a byte: `\01`, `\012`, `\101` and `\8` are all of them, each reported as `LexicalDiag::InvalidEscapeSequence` (one code and one message shape, with no diagnostic of its own for octal), and the program does not build. `\x` with no hexadecimal digit and a `\u{...}` that is not a scalar value are still kept as written by the table above; they are not unknown escapes here. To write a backslash itself, write `\\`, or use a raw string: `r"C:\dir"`.
-- `\$` is a `$` in a formatted string too.
+- `\$` is a `$` in a formatted string too. The one addition is `\${` (a dollar sign right before a left brace): in a formatted string it is the **structural escape** for a literal `${`, which starts no interpolation, see [2.5.4.1](#2541-formatted-strings); a plain or triple-quoted string gives `${` no such meaning, and `\${` there is the character escape `\$` followed by `{`, which is `${` as well.
 - A string is valid UTF-8 text, and its length and subscripts count code points: `len('héllo')` is 5, `len('中文')` is 2; a sequence of bytes is `Bytes`.
 
 #### 2.5.4.1 Formatted strings
@@ -200,15 +200,15 @@ The other way round, `func` and `type` among the position names are reserved wor
 - `\${` is a literal `${` and starts no interpolation. It is the structural escape of a formatted string (it decides whether `${` starts an interpolation), not a character escape; every other backslash pair uses the one table of [2.5.4](#254-strings). So `\$` is a `$` in a formatted string too, and `\${` prints `${` in a formatted string as it does in an ordinary one.
 - It may span lines, which are kept as written; the escapes inside a line are those of a string ([2.5.4](#254-strings)), and `` \` `` is a literal backtick (it does not close the string either).
 - When an interpolation holds no token that is neither white space nor a comment it is empty, the error `SyntaxDiag::EmptyInterpolation`: `${}`, `${ }` and `${/*c*/}` are all empty, `${/**/ 1}` is not. It is reported separately from an ordinary syntax error inside the interpolation.
-- It is shorthand for `'...'->format<...>`: the same tree and the same meaning ([6.2](06_expressions.md#62-literals-and-construction)).
+- It is the same tree and the same meaning as a call of `format` ([6.2.1](06_expressions.md#621-formatted-strings)). A value is put into text with it, always; `format` is used only when the format string itself is a value known only at run time.
 
 ```cml
 func main() sync {
     let name = 'Camel'
     let n = 42
-    println(`hello, ${name}!`)                    // the same as 'hello, {}!'->format<name>
+    println(`hello, ${name}!`)
     println(`n = ${n}, twice = ${n * 2}`)
-    println(`pi = ${3.14159:.2f}`)                // the same as 'pi = {:.2f}'->format<3.14159>
+    println(`pi = ${3.14159:.2f}`)
     println(`literal { } and \${not} interpolated`)
 }
 ```
@@ -219,8 +219,6 @@ n = 42, twice = 84
 pi = 3.14
 literal { } and ${not} interpolated
 ```
-
-The long form of the same call is still written `'{} + {} = {}'->format<1, 2, 1 + 2>`.
 
 ### 2.5.4 Booleans and null
 
