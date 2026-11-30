@@ -88,6 +88,9 @@ class TaskflowBytecodeHandoff {
         ++interpreter.calls;
         const FastVmSafepointScope safepoints({&pollSafepoint, &region});
         const FastVmForkScope forks({&hostedCallTake, &hostedCallForkJoin, this});
+        // Every fork offered from here on belongs to this hosted call: the join of this activation
+        // weighs its own forks against its own, not against the forks of the run.
+        beginHostedCall();
         const camel::core::error::DescribedFaultScope describedFaults;
         return interpreter.vm.callHosted(pc, frame, region.thread().callDepth);
     }
@@ -145,6 +148,10 @@ class TaskflowBytecodeHandoff {
     };
 
     Interpreter &interpreterOfThisThread();
+    /// Numbers this thread's hosted call and answers with the number: every fork offered from it
+    /// carries that number, and a join compares only the forks that carry its own. A number is
+    /// never reused inside a run, so no fork of an earlier element or an earlier run shares one.
+    static uint64_t beginHostedCall() noexcept;
     /// The activation of a handle this thread has claimed: the body of runFork, once the claim has
     /// said that this thread is the one that runs it (a task of the pool, or the join itself).
     void runForkBody(void *handle);
@@ -170,10 +177,7 @@ class TaskflowBytecodeHandoff {
     /// siblings submitted before it never reads a freed one. The same handles as `handles_`, kept
     /// apart because a join reads this list's meaning, not a second owner of the allocation.
     std::vector<void *> retired_;
-    /// The order of the run's forks: taking a call and finishing a join are numbered from this one
-    /// counter, under the same lock, so a sibling that joined before this call was submitted can be
-    /// told from one that joined after -- an answered child of an earlier attempt from a child of
-    /// the group now unwinding.
+    /// Submission order, which is program order: the first call taken in a run is 1.
     uint64_t seqCounter_ = 0;
     /// FastVmSafepointHook::poll; `host` is the region of the thread's hosted call.
     static void pollSafepoint(void *host, std::string_view reason);

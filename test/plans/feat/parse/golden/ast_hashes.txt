@@ -4597,6 +4597,7 @@ ddca1e8d0401f0ac ok test/cases/para/exec_pred/loop.cml
 34ae137394cac960 ok test/cases/para/exec_pred/order_edge.cml
 b114d0fc607401e3 ok test/cases/para/exec_pred/sync_block.cml
 92b751be1b27cbab ok test/cases/para/handoff/depth_across.cml
+4c81d6d5c370e29d ok test/cases/para/handoff/fault_after_caught.cml
 5b2e2127c9d03782 ok test/cases/para/handoff/fault_deep.cml
 89c15de9df414508 ok test/cases/para/handoff/fork_cost.cml
 b08f3c2443ce3977 ok test/cases/para/handoff/shapes.cml

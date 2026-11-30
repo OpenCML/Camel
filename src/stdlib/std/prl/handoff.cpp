@@ -146,14 +146,16 @@ struct ForkHandle {
     /// (which runs it here), done. The two claims are told apart because the task and the join are
     /// both in flight: a claim that could be taken twice ran the same activation twice, and an
     /// activation that runs twice reads one frame from two threads.
-    std::atomic<int> state{0}; // kQueued, kRunning, kJoinedHere, kDone
-    /// Submission order, which is program order: the join reports the earliest faulted child. Taking a
-    /// call and finishing a join are numbered from one counter, so the two are comparable: a sibling
-    /// that joined no earlier than this call was submitted is of the group now unwinding; one that
-    /// joined before is an answered child of an earlier `attempt` in the same run.
+    std::atomic<int> state{0}; // kQueued, kClaimed, kDone
+    /// Submission order, which is program order: the join reports the earliest faulted child.
     uint64_t seq = 0;
-    /// The number the join that read this activation took, or 0 while nobody has.
-    std::atomic<uint64_t> joinOrder{0};
+    /// The hosted call this activation was offered from -- one element of one operator, one entry
+    /// into `call()`. A join weighs its own forks against the forks of its own hosted call only: a
+    /// sibling that an earlier `attempt` caught belongs to that attempt's group, and its fault is
+    /// that attempt's, whatever order the two were submitted and joined in. The number is taken
+    /// from a counter that is per run and never reused, so no earlier element -- and nothing from
+    /// an earlier run -- can share a group with this one.
+    uint64_t group = 0;
     std::atomic<int> done{0};
 };
 
@@ -165,7 +167,20 @@ constexpr int kQueued  = 0;
 constexpr int kClaimed = 1;
 constexpr int kDone    = 2;
 
+/// The group of the hosted call this thread is running, and the counter that hands the groups out.
+/// A group is one element activation of one operator: `call()` starts one, every fork offered from
+/// it carries it, and a join compares only the forks that carry its own. The counter belongs to the
+/// run and is never reused, so the forks of an earlier element -- or of an earlier run on this
+/// thread -- never carry the group of the call now unwinding.
+thread_local uint64_t tHostedCallGroup = 0;
+std::atomic<uint64_t> gNextHostedCallGroup{1};
+
 } // namespace
+
+uint64_t TaskflowBytecodeHandoff::beginHostedCall() noexcept {
+    tHostedCallGroup = gNextHostedCallGroup.fetch_add(1, std::memory_order_relaxed);
+    return tHostedCallGroup;
+}
 
 void destroyForkHandles(std::vector<void *> &handles) {
     for (void *raw : handles) {
@@ -214,9 +229,12 @@ void *TaskflowBytecodeHandoff::takeCallForFork(const FastVmForkCall &call) noexc
         {0}};
     {
         // Submission order is program order, and the list is read by any thread's join: the two
-        // are written together, under one lock, or a join drains a half-written order.
+        // are written together, under one lock, or a join drains a half-written order. The group
+        // is fixed here for the same reason: it is read by every other thread's join, and it is
+        // the group of the hosted call that is offering this fork, on this thread.
         std::lock_guard lock(handlesMutex_);
-        handle->seq = ++seqCounter_;
+        handle->seq   = ++seqCounter_;
+        handle->group = tHostedCallGroup;
         handles_.push_back(handle);
     }
     forkCounters_.taken.fetch_add(1, std::memory_order_relaxed);
@@ -298,11 +316,13 @@ slot_t TaskflowBytecodeHandoff::joinFork(void *raw) {
     slot_t value             = handle->value;
     std::exception_ptr fault = handle->fault;
     if (fault) {
-        // A fault is reported where the run would have reached it in program order: the children
-        // submitted before this one that have not answered yet are drained first, and the earliest
-        // of the faults is raised. A child whose join is already done is left out: its fault has
-        // been reported there (or its value was taken), and raising it again here would report a
-        // fault of an earlier attempt -- the isolated faults of `attempt` must not end a later map.
+        // A fault is reported where the run would have reached it in program order: the children of
+        // this hosted call submitted before this one are drained first, and the earliest of their
+        // faults is raised. A sibling of another hosted call is not weighed at all: its fault is
+        // that call's -- the caught faults of an earlier `attempt` are the case that matters, and
+        // no order of submission and join tells that call's children from this one's, because a
+        // join may complete after a later call was submitted yet still belong to the earlier round.
+        // The group each fork carries says which call offered it, and that is the question here.
         // What is read here is the list as it stands now, copied under its lock: a call taken on
         // another thread while this join reads it may append to it.
         std::vector<void *> before;
@@ -314,14 +334,9 @@ slot_t TaskflowBytecodeHandoff::joinFork(void *raw) {
                 if (sibling == handle || sibling->seq >= handle->seq) {
                     continue;
                 }
-                // A sibling that finished before this call was submitted was answered by an
-                // earlier `attempt` in the same run: its fault is that attempt's, and raising it
-                // here would end this map with a fault of an earlier round. One that finished after
-                // this call was submitted is of the group now unwinding -- its join may be on
-                // another thread -- and is waited for like the unfinished ones, so the earliest
-                // fault of the group is the one raised whichever join gets here first.
-                const uint64_t joinedAt = sibling->joinOrder.load(std::memory_order_acquire);
-                if (joinedAt != 0 && joinedAt < handle->seq) {
+                // Only the forks of this hosted call: the siblings of an earlier element, and the
+                // answered children of an earlier `attempt`, carry another group and are left out.
+                if (sibling->group != handle->group) {
                     continue;
                 }
                 before.push_back(rawSibling);
@@ -344,14 +359,12 @@ slot_t TaskflowBytecodeHandoff::joinFork(void *raw) {
         }
         {
             std::lock_guard lock(handlesMutex_);
-            handle->joinOrder.store(++seqCounter_, std::memory_order_release);
             retired_.push_back(handle);
         }
         std::rethrow_exception(earliest);
     }
     {
         std::lock_guard lock(handlesMutex_);
-        handle->joinOrder.store(++seqCounter_, std::memory_order_release);
         retired_.push_back(handle);
     }
     return value;
