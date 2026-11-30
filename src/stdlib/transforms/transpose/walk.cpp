@@ -2469,8 +2469,15 @@ bool buildTransposeMember(
                     if (!memberCountByLayout && wholeType != nullptr) {
                         const std::optional<std::vector<int64_t>> extents =
                             camel::core::type::statedExtentsOf(wholeType);
-                        if (extents.has_value() && extents->size() == 1) {
-                            memberCount    = static_cast<size_t>((*extents)[0]);
+                        if (extents.has_value() && !extents->empty()) {
+                            // Every element of an array whose extents the type states, whatever
+                            // its rank: a fill lists the elements the source computed, each at its
+                            // flat position in the value (`slots`), and the others are the
+                            // template's constants.
+                            memberCount = 1;
+                            for (const int64_t extent : *extents) {
+                                memberCount *= static_cast<size_t>(extent);
+                            }
                             membersByIndex = true;
                         } else if (
                             !extents.has_value() &&
@@ -2488,12 +2495,19 @@ bool buildTransposeMember(
                         }
                     }
                     // The count has to be **known** as well as matched: a type that states neither
-                    // a tuple's arity nor a rank-one extent is the refusal, even where it hands out
+                    // a tuple's arity nor an array's extents is the refusal, even where it hands out
                     // no operand at all (an empty construction of an unstated shape would otherwise
                     // pass a `0 == 0` and place nothing, silently).
+                    // A fill lists the members it computes and takes the rest from its template
+                    // (constants), each value at the slot the payload names; so the operands are
+                    // at most the members, and a slot past the last member is no member.
+                    bool slotsFit =
+                        parts.size() <= memberCount && fillPayload->slots.size() >= parts.size();
+                    for (size_t i = 0; slotsFit && i < parts.size(); ++i) {
+                        slotsFit = static_cast<size_t>(fillPayload->slotOf(i)) < memberCount;
+                    }
                     if (whole == rt::kInvalidNodeRef || wholeType == nullptr ||
-                        !(memberCountByLayout.has_value() || membersByIndex) ||
-                        memberCount != parts.size()) {
+                        !(memberCountByLayout.has_value() || membersByIndex) || !slotsFit) {
                         refuse(TransposeRefusalCause::Kind);
                         // The two numbers the guard compared, so the line says *which* fact failed:
                         // `members=-` is a type that states no member count at all (the repair is a
@@ -2533,7 +2547,7 @@ bool buildTransposeMember(
                             // dimension, which is the only one a rank-one value has.
                             const gc_node_ref_t at = draft.materializeStaticValue(
                                 camel::core::rtdata::toSlot<camel::core::rtdata::Int64>(
-                                    static_cast<int64_t>(i)),
+                                    static_cast<int64_t>(fillPayload->slotOf(i))),
                                 Type::Int64(),
                                 rt::kGCNodeFlagConstant);
                             const std::array<gc_node_ref_t, 2> indexed{whole, at};
@@ -2543,12 +2557,16 @@ bool buildTransposeMember(
                                 std::span<const gc_node_ref_t>(indexed.data(), indexed.size()));
                         } else {
                             Type *const memberType =
-                                camel::core::type::tree::childType(wholeType, i);
+                                camel::core::type::tree::childType(
+                                    wholeType,
+                                    fillPayload->slotOf(i));
                             if (memberType == nullptr) {
                                 placedEveryMember = false;
                                 break;
                             }
-                            member = draft.addAccsNode(memberType, static_cast<uint32_t>(i));
+                            member = draft.addAccsNode(
+                                memberType,
+                                static_cast<uint32_t>(fillPayload->slotOf(i)));
                             draft.setNormInputs(member, std::span<const gc_node_ref_t>(&whole, 1));
                         }
                         if (member == rt::kInvalidNodeRef) {
