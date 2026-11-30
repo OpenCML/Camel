@@ -481,3 +481,21 @@ promotion 102（尖 `e24ae702b8`）整层 `5718 / 5690 / 6 红`：4 条 `benchma
 - 核法：改完 `.lane` 里那份 record 与当尖的差应正好是**动过的那几行**（例：`opt.cml` 哈希 `dbd7db46… → c26cd1ed…` + 新增行 `7b616f4b…`）。
 
 **③ 我自己的错（记一笔）**：上一轮我给某车道两处 `file:line` 与一个哈希 `210b42cc9` 让它去核"注释里有没有运行痕迹"，那棵树里**根本没有那两处路径与那个哈希**（实际是 `test/passes/test/…`，注释本来就是"说行为"的写法）⇒ **报行号/哈希前先 `git grep` 核一遍**，别把旧会话里的位置当现况。
+## 2026-12-01T03:05:00+08:00 诊断号碰撞的修法**第一次真的按工具走通**（`lane/native-decl-unloaded-badalloc`）
+
+两边都要加诊断、抢到同一个 `0x000222`（尖上 `VarArgumentSameRoot`、枝上 `PassDeclarationStatesResources`）。**修法不是手改号**：
+```
+node scripts/diagnostics-renumber.mjs --root <树> --base origin/integration --write
+  → diagnostics renumber: 1 declaration numbered
+    - semantic: PassDeclarationStatesResources 0x000222 -> 0x000223        exit 0
+node scripts/diagnostics-catalog.mjs --write --root <树>                    → 重出 4 个生成物  exit 0
+node scripts/diagnostics-renumber.mjs --root <树> --base origin/integration → no new declaration takes a published value  exit 0
+node scripts/diagnostics-catalog.mjs --check --root <树>                    → 340 codes, no value used twice, headers agree  exit 0
+```
+**口径**：只让**新增**的声明丢号、由 `--write` 按 registry 顺序取下一个空闲值；**已发布的号是历史，不动**；`docs/diagnostics.md` 之类的生成物一律重出，**不手挑代码块**（这正是 `dm/each-syntax` 与 `varpaths-m1` 都撞过的同一页）。
+**结果**：`git diff --stat` = 13 文件 `+164/−5`，其中号与生成物 4 个、枝原有 9 个，**无多余 src 改动**；判据 `[PASS] value.module_pass_that_states_resources_is_refused` ⇒ 拒绝面没被放宽；`ast_hashes.txt` 重算后 **0 增 0 删**（`-AstOnly` + `-Check ast-hashes`），**不需要第三笔**。
+**另一条过程事实**：`-AsMerge` 在基落后时会**直接拒**——`ERROR -AsMerge: rebase onto the current integration tip first (base 4631530821cb, tip cfe907a61398). A branch that is not on the tip reads a tree the merge would not have.` ⇒ 先换底再读，没有绕过。
+
+## 2026-12-01T03:05:00+08:00 既有缺口（不属任何一笔，记缺陷）：`runtime JitExecHasNoKernel` 缺 `examples.tsv` 的 pin
+
+尖上 `src/kernel/diagnostics/registry.tsv` 有 `runtime JitExecHasNoKernel 0x0001B6`，但 `examples.tsv` 里**没有它的 pin**；`diagnostics-catalog.mjs --write` 会顺手补一行 ⇒ 这是一笔独立的补丁，**不卷进任何车**。冻结后补（或下一次动 registry 时一起）。
