@@ -4772,6 +4772,9 @@ b0fe86217891085f ok test/cases/trans/cpp/exec/branches.cml
 483a578d347621f0 ok test/cases/trans/cpp/exec/composites.cml
 ef878f092d6c10be ok test/cases/trans/cpp/exec/draws.cml
 46cd0d21f1f443d4 ok test/cases/trans/cpp/exec/faults.cml
+f96faf355f389b83 ok test/cases/trans/cpp/exec/function_value_text_closure.cml
+66866e1bc7d672cb ok test/cases/trans/cpp/exec/function_value_text_plain.cml
+5af51c618ebb04a9 ok test/cases/trans/cpp/exec/function_value_text_with.cml
 6c54adae08237ea3 ok test/cases/trans/cpp/exec/functions.cml
 1c31a06b32b3ea94 ok test/cases/trans/cpp/exec/print_formats.cml
 66e007a3b0aa3a9f ok test/cases/trans/cpp/exec/recursion_limit.cml
