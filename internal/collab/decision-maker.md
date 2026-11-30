@@ -29,6 +29,7 @@
 - 再查过程痕迹（`scripts/check-process-traces.mjs --range`）、对 `origin/integration` 试合（`git merge-tree --write-tree`），只剩生成物冲突才推送、交给协调者。
 - 子代理开新枝前先问有没有同题的旧枝（协调者那边的 lane/ 与我这边的 dm/ 都算）。
 - 量时间的活只派到工作站测量线；我这边的容器只出对错与计数。
+- **远端只留在排队的 dm/ 枝**：推 `dm/<名字>` 到 GitHub 只为让协调者取去交车；它落进 integration（或被取代、退回）的当轮就从远端删掉，本地留着。每轮检查对一遍 `git ls-remote --heads origin "dm/*"` 与排队清单，多出来的删。子代理自己不推送。
 
 ## 每日代码审查
 
