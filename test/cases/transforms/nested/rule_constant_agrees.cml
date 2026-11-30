@@ -1,3 +1,7 @@
+// The gradient is answered: all ones, the engine's number and the hand number. The transposition half
+// has a rule for `reshape` now (`reshape_stated_t`, the twin of the stated reshape `jvp_reshape` writes),
+// so the refusal the paragraphs below describe no longer fires; they record why the case exists.
+//
 // The other half of `rule_writes_a_constant`, and the case that keeps that guard honest: the same
 // law, the same operator, and a node whose configuration IS the one the law wrote --
 // `jvp_reshape`'s left side is `reshape<[2, 2]>(x)` (`stdlib/rulesets/jvp.cml#jvp_reshape`) and this

@@ -2893,6 +2893,32 @@ bool liftGraph(
                 copyOf[ref] = at->second;
                 copied[ref] = true;
                 ++copiedKinds;
+                bool readByAnOperator = false;
+                for (gc_node_ref_t reader = 0; !readByAnOperator && reader < function.nodeCount();
+                     ++reader) {
+                    const rt::GCNode *readerNode = nodeOf(function, reader);
+                    if (readerNode == nullptr || readerNode->kind == rt::GCNodeKind::Gate) {
+                        continue;
+                    }
+                    for (const auto inputs :
+                         {function.normInputsOf(reader), function.withInputsOf(reader)}) {
+                        readByAnOperator = readByAnOperator ||
+                                           std::find(inputs.begin(), inputs.end(), ref) != inputs.end();
+                    }
+                }
+                if (pairIsTheCopy.contains(ref) && readByAnOperator) {
+                    // The join carries the pair its arms wrote, so a reader that is not the exit
+                    // takes the value and the tangent apart: the two halves are projections of the
+                    // pair, the same reading a loop-carried state port gets. Without them a value
+                    // chosen by a branch and then used by an operator had no tangent to hand it.
+                    const gc_node_ref_t joined     = at->second;
+                    const gc_node_ref_t half       = draft.addAccsNode(node->dataType(), 0);
+                    draft.setNormInputs(half, std::span<const gc_node_ref_t>(&joined, 1));
+                    const gc_node_ref_t halfTangent = draft.addAccsNode(node->dataType(), 1);
+                    draft.setNormInputs(halfTangent, std::span<const gc_node_ref_t>(&joined, 1));
+                    valueOf[ref]   = half;
+                    tangentOf[ref] = halfTangent;
+                }
                 break;
             }
             case NodeCase::Brch: {
