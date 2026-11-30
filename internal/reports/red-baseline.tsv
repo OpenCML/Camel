@@ -1,0 +1,48 @@
+# the red baseline, read at 09678ed8e8fa on 2026-12-01 (whole layer, -Plan test/plans -Tier all -Backends all)
+# one row per red: plan/test, tier, owner, note. The owner is the area that answers for it, not a fix promise.
+# NOT comparable to 2026-11-30 daily-all: that table included perf/**, mm.gc_poison_sweep, probe.editview and
+# parse.frontend; this one reads test/plans only. The next comparison must use the same selection, or it cannot name a new red.
+# publish rule: a red may be published only when its row names an owner (D-1201-065 item 3).
+compile.diag_catalog/catalog.coverage_zero	slow	coordinator	taibi (the test surface)
+compile.diag_catalog/catalog.pinned_coverage	slow	coordinator	taibi (the test surface)
+compile.diag_fixes/fixes_apply	slow	coordinator	not looked at yet
+opt.progen/progen_check	slow	lane/fvm-value-return	taibi / under investigation
+trans.cpp/agree_with_fvm	slow	lane-kinds-oper	under investigation
+opt.splice_place/perf_fib_smoke.opt.fvm	slow	lane/fvm-value-return	taibi / under investigation
+opt.splice_place/perf_fib_smoke.opt.jit	slow	lane/fvm-value-return	taibi / under investigation
+opt.splice_place/perf_fib_smoke.opt_twice.fvm	slow	lane/fvm-value-return	taibi / under investigation
+opt.splice_place/perf_fib_smoke.opt_twice.jit	slow	lane/fvm-value-return	taibi / under investigation
+opt.effects_kept/pass_written.inventory.nvm	slow	lane/fvm-value-return	taibi / under investigation
+opt.rounds_warning/budget.spent_is_not_a_fixpoint	slow	lane/fvm-value-return	taibi / under investigation
+trans.print_determinism/gir_prints_one_hash	slow	lane-kinds-oper	under investigation
+linear.var_reference/var_pipelines	slow	lane-kinds-oper	not looked at yet
+consistency.runner/runner.backend_matrix	slow	lane-oper-shape-guard	not looked at yet
+opt.inline_use/inline_keeps_stdout.drop.nvm	slow	lane/fvm-value-return	taibi / under investigation
+modules.checkpoints/native_state_checkpoints	slow	unassigned (first item after the freeze)	not looked at yet
+modules.autodiff/grad_captured_var_written.macro.opt	slow	lane-arrangeable	SIGABRT; root cause bisected to b59dcd8fea (var-paths resource accounting)
+modules.onnx/resnetbn_train_step_export	slow	lane-block-hash	not looked at yet
+modules.onnx/pass_export_equals_export_model	slow	lane-block-hash	not looked at yet
+modules.onnx/ort_core_slice	slow	lane-block-hash	not looked at yet
+modules.onnx/export_loop_for	slow	lane-block-hash	not looked at yet
+linear.backend_differential/backend_differential.tree	slow	lane-kinds-oper	not looked at yet
+mm.capacity/capacity.fold_clone_limit	slow	unassigned (first item after the freeze)	same ground as capacity.fold_clone_limit
+modules.stdlib_registry/registry.signatures_match	slow	lane-stdlib-reds	same ground as the five @example additions
+modules.stdlib_registry/registry.result_types_match	slow	lane-stdlib-reds	same ground as the five @example additions
+modules.stdlib_registry/registry.parameter_types_match	slow	lane-stdlib-reds	same ground as the five @example additions
+modules.stdlib_registry/registry.docs_complete	slow	lane-stdlib-reds	same ground as the five @example additions
+modules.stdlib_registry/registry.migrations_stay_migrated	slow	lane-stdlib-reds	same ground as the five @example additions
+step_counts/step.count	slow	coordinator	step_counts pair: the guard stopped at eb20efab7b
+step_counts/step.elementwise	slow	coordinator	step_counts pair: behaviour changed 495676 -> 251199 bytes, needs a bisect
+tools.load_class/load_class.tree	slow	lane-oper-shape-guard	the tool chain
+tools.autodiff_migration_ledger/tools.autodiff_migration_ledger.ratchet	slow	lane-oper-shape-guard	the tool chain
+tools.selfchecks/selfchecks.merge_batch	slow	lane-oper-shape-guard	the tool chain
+tools.selfchecks/selfchecks.host_tokens	slow	lane-oper-shape-guard	the tool chain
+docs.links/docs.snippets_compile	slow	coordinator	the docs gates
+gate.plan_inventory/gate.plan_inventory	slow	coordinator	the gate side
+gate.case_ledger/gate.case_ledger	slow	coordinator	the gate side
+tools.plan_launch/plan_launch.probe_and_selection	slow	lane-oper-shape-guard	the tool chain
+gate.conformance/gate.conformance_matrix	slow	coordinator	the gate side
+docs.headers/docs.headers.canonical	slow	coordinator	the docs gates
+transforms/transpose_loop_escape.two_values_of_two_kinds.nvm	fast	coordinator	the fast-layer baseline red; in the 105/106 tables
+feat.tools.exit_reporting/runner.exit_reporting_names_the_signal	slow	lane-oper-shape-guard	the tool chain
+feat.tools.layer_accounting/runner.tier_declared_against_started	slow	lane-oper-shape-guard	the tool chain
