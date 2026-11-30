@@ -566,11 +566,20 @@ export func add_constant::<T>(g: Graph, value: T) => Node when is_ordered::<T>()
 
 /// Checks the edits and makes the changed function: the same type as the one that was opened, with
 /// the values it captured, sharing every graph nothing changed. The draft is over. This is also
-/// the call an `edit` block's lowering makes: the block hands over the draft, and `Draft<F>`
-/// says what the commit gives, so no witness function is passed alongside it.
-/// @fails error value `GraphConflict` when a graph the draft touched changed since it was opened; error value `GraphInvalid` when an edit broke an invariant (the message names the graph, the node and the edge); error value `TxnUsed` when the draft was over already
-/// @example commit(open(func (x: int) => int { x + 1 }))
-export func commit::<F>(d: Draft<F>) => F! when is_function::<F>()
+/// the call an `edit` block's lowering makes.
+///
+/// One entry, and the declaration is always part of it: `G` is the type the position outside the
+/// block declares -- the block is a declaration position, and the type written there is the whole
+/// promise its value makes (design `graph-editing` 2: the expectation is the declaration the
+/// commit answers for). An `edit` block's lowering writes it as the second type argument
+/// (`commit::<F, G>`); a type the block does not write is the function that was opened, which is
+/// what `Draft<F>` holds. The commit answers two questions against `G`: the published graph's
+/// signature must be the one `G` declares, and every resource its body touches must be one `G`'s
+/// clause names (one report per resource the declaration leaves out).
+/// @fails error value `GraphConflict` when a graph the draft touched changed since it was opened; error value `GraphInvalid` when an edit broke an invariant (the message names the graph, the node and the edge) or when the published graph is not the declared function (the message names the signature or the resource the declaration leaves out); error value `TxnUsed` when the draft was over already
+/// @example commit::<func (x: int) => int, func (x: int) => int>(open(func (x: int) => int { x + 1 }))
+export func commit::<F, G>(d: Draft<F>) => G! when is_function::<F>()
+
 
 /// Drops the draft.
 /// @example abort(open(func (x: int) => int { x + 1 }))

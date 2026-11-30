@@ -1717,11 +1717,16 @@ const Program *RuntimeGraphDraftSession::commitChecked() {
     return commit();
 }
 
-const Program *RuntimeGraphDraftSession::commit(bool detached) { return runCommit(false, detached); }
+const Program *RuntimeGraphDraftSession::commit(
+    bool detached, const camel::core::type::FunctionType *declaration, bool declarationStated) {
+    return runCommit(false, detached, declaration, declarationStated);
+}
 
 const Program *RuntimeGraphDraftSession::prepared() { return runCommit(true, false); }
 
-const Program *RuntimeGraphDraftSession::runCommit(bool staged, bool detached) {
+const Program *RuntimeGraphDraftSession::runCommit(
+    bool staged, bool detached, const camel::core::type::FunctionType *declaration,
+    bool declarationStated) {
     if (!runtimeRoot_) {
         return nullptr;
     }
@@ -2232,7 +2237,9 @@ const Program *RuntimeGraphDraftSession::runCommit(bool staged, bool detached) {
                 tier.order,
                 notes.data(),
                 notes.size(),
-                sharedWalks ? &*sharedWalks : nullptr)) {
+                sharedWalks ? &*sharedWalks : nullptr,
+                declaration,
+                declarationStated)) {
             throw GraphCommitRefused(*violation);
         }
     }

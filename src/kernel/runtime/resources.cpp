@@ -1827,6 +1827,10 @@ std::string_view commitCheckName(CommitCheck check) {
         return "effect";
     case CommitCheck::Order:
         return "order";
+    case CommitCheck::DeclaredSignature:
+        return "declared signature";
+    case CommitCheck::DeclaredEffect:
+        return "declared effect";
     }
     return "effect";
 }
@@ -1917,8 +1921,9 @@ enum class EffectReader : uint8_t {
 /// something the commit is about to do or something the compiler already handed over.
 std::optional<CommitViolation> effectBeyondDeclaration(
     const Program &program, const GCGraph &graph, FootprintWalk &walk, const NodeAccessTable &table,
-    EffectReader reader) {
-    const auto *type = graph.funcType();
+    EffectReader reader, const camel::core::type::FunctionType *declaration = nullptr,
+    bool asDeclaration = false) {
+    const auto *type = declaration != nullptr ? declaration : graph.funcType();
     if (type == nullptr) {
         return std::nullopt; // nothing declares anything here
     }
@@ -1962,19 +1967,25 @@ std::optional<CommitViolation> effectBeyondDeclaration(
             resources.accesses.end(),
             [](const NodeAccess &access) { return access.resource.cls == ResourceClass::Unknown; });
         if (coverage.unnamed && unknown != resources.accesses.end()) {
+            // The declared reading names the resource the declaration leaves out, one report per
+            // resource (the repair is the clause to write); the edit's own reading keeps the whole
+            // sentence. An access no clause can name has no resource to name, so the reading says
+            // what it is instead.
             return CommitViolation{
-                .check  = CommitCheck::Effect,
+                .check  = asDeclaration ? CommitCheck::DeclaredEffect : CommitCheck::Effect,
                 .graph  = &graph,
                 .first  = ref,
                 .origin = graph.nodeOrigin(ref),
-                .text   = std::format(
-                    "{}, in a graph whose type declares {}, makes an access no clause can name "
-                    "({}): {} -- the commit would publish a body that reaches past its own "
-                    "declared effect",
-                    namedNode(program, graph, ref),
-                    declaredText,
-                    nodeAccessText(*unknown),
-                    unnamedReasonOf(program, graph, ref)),
+                .text   = asDeclaration
+                              ? std::string("an access no clause can name")
+                              : std::format(
+                                    "{}, in a graph whose type declares {}, makes an access no "
+                                    "clause can name ({}): {} -- the commit would publish a body "
+                                    "that reaches past its own declared effect",
+                                    namedNode(program, graph, ref),
+                                    declaredText,
+                                    nodeAccessText(*unknown),
+                                    unnamedReasonOf(program, graph, ref)),
             };
         }
         for (const NodeAccess &access : resources.accesses) {
@@ -1986,32 +1997,37 @@ std::optional<CommitViolation> effectBeyondDeclaration(
                 continue;
             }
             return CommitViolation{
-                .check  = CommitCheck::Effect,
+                .check  = asDeclaration ? CommitCheck::DeclaredEffect : CommitCheck::Effect,
                 .graph  = &graph,
                 .first  = ref,
                 .origin = graph.nodeOrigin(ref),
-                .text   = std::format(
-                    "{}, in a graph whose type declares {}, makes an access the type does not "
-                    "cover ({}): {}",
-                    namedNode(program, graph, ref),
-                    declaredText,
-                    nodeAccessText(access),
-                    closing),
+                .text   = asDeclaration
+                              ? std::string(access.resource.name)
+                              : std::format(
+                                    "{}, in a graph whose type declares {}, makes an access the "
+                                    "type does not cover ({}): {}",
+                                    namedNode(program, graph, ref),
+                                    declaredText,
+                                    nodeAccessText(access),
+                                    closing),
             };
         }
         if (resources.external &&
             std::find(beyond.begin(), beyond.end(), std::string("an effect outside the program")) !=
                 beyond.end()) {
             return CommitViolation{
-                .check  = CommitCheck::Effect,
+                .check  = asDeclaration ? CommitCheck::DeclaredEffect : CommitCheck::Effect,
                 .graph  = &graph,
                 .first  = ref,
                 .origin = graph.nodeOrigin(ref),
-                .text   = std::format(
-                    "{}, in a graph whose type declares {}, has an effect outside the program: {}",
-                    namedNode(program, graph, ref),
-                    declaredText,
-                    closing),
+                .text   = asDeclaration
+                              ? std::string("an effect outside the program")
+                              : std::format(
+                                    "{}, in a graph whose type declares {}, has an effect outside "
+                                    "the program: {}",
+                                    namedNode(program, graph, ref),
+                                    declaredText,
+                                    closing),
             };
         }
     }
@@ -2572,7 +2588,8 @@ std::optional<CommitViolation> commitViolation(
     const Program &program, const GCGraph &graph, std::span<const gc_node_ref_t> made,
     std::span<const gc_node_ref_t> changed, const GCGraph *before, const Program *beforeProgram,
     bool asksEffects, bool asksOrder, const EditNote *edits, size_t editCount,
-    CommitCheckWalks *walks) {
+    CommitCheckWalks *walks, const camel::core::type::FunctionType *declaration,
+    bool declarationStated) {
     // The tier first, and before any resolver runs: docs/design/graph-editing/README.cn.md 8.1's
     // table decides which of the six checks a commit is asked, and what decides that is which edit
     // the draft used -- read off the draft's edit record (`GraphDraft::editTier`) and not derived
@@ -2610,8 +2627,14 @@ std::optional<CommitViolation> commitViolation(
         }
         return withEditOrigin(violation);
     };
+    // The block's declaration is a claim about the function the block publishes, not about what the
+    // edit did: a block that edits nothing still publishes a function and still answers for it, so
+    // the declaration's questions are owed whenever the block stated one (design `graph-editing` 2
+    // and 8). The commit's own questions stay what the edit's tier asks; the declaration adds its
+    // own on top, and never takes the place of one.
+    const bool asksDeclaration = declaration != nullptr && declarationStated;
     if (!asksEffects && !asksOrder) {
-        if (!signatureChanged) {
+        if (!signatureChanged && !asksDeclaration) {
             return std::nullopt;
         }
         asksEffects = true;
@@ -2627,7 +2650,7 @@ std::optional<CommitViolation> commitViolation(
     }
     FootprintWalk &walk = walks->impl_->walks();
     const NodeAccessTable table(graph, *walks->impl_->resolver);
-    if (changed.empty() && !addsAnAccess(table, made) && !signatureChanged) {
+    if (changed.empty() && !addsAnAccess(table, made) && !signatureChanged && !asksDeclaration) {
         return std::nullopt;
     }
     // The two readings the in-place half owes are asked of what the edit *did*, and the graph it
@@ -2678,6 +2701,14 @@ std::optional<CommitViolation> commitViolation(
                         before->name(),
                         beforeBeyond->text));
             }
+            // The order of the questions is the order of the promises: the commit first answers
+            // for the edit -- the published body against the type the graph itself declares, which
+            // is the function that was opened -- and only a commit that passed that is asked the
+            // question the block's declaration adds (`DeclaredEffect`): the body against the type
+            // the block's position wrote. The first reading is not the declaration's and the
+            // declaration's is not the first: a body that reaches past the function it was opened
+            // on is a broken edit whatever the block declares, and a body within it may still
+            // reach past a narrower declaration.
             if (auto effect = effectBeyondDeclaration(
                     program,
                     graph,
@@ -2685,6 +2716,18 @@ std::optional<CommitViolation> commitViolation(
                     table,
                     EffectReader::Publishing)) {
                 return withSignatureNote(*effect);
+            }
+            if (declaration != nullptr) {
+                if (auto effect = effectBeyondDeclaration(
+                        program,
+                        graph,
+                        walk,
+                        table,
+                        EffectReader::Publishing,
+                        declaration,
+                        /*asDeclaration=*/true)) {
+                    return withSignatureNote(*effect);
+                }
             }
         }
         if (asksOrder) {
@@ -2706,6 +2749,18 @@ std::optional<CommitViolation> commitViolation(
         if (auto effect =
                 effectBeyondDeclaration(program, graph, walk, table, EffectReader::Publishing)) {
             return withSignatureNote(*effect);
+        }
+        if (declaration != nullptr) {
+            if (auto effect = effectBeyondDeclaration(
+                    program,
+                    graph,
+                    walk,
+                    table,
+                    EffectReader::Publishing,
+                    declaration,
+                    /*asDeclaration=*/true)) {
+                return withSignatureNote(*effect);
+            }
         }
     }
     if (!asksOrder) {
@@ -2751,6 +2806,10 @@ void reportCommitViolation(
             return core::error::RuntimeDiag::PassEffectBeyondType;
         case CommitCheck::Order:
             return core::error::RuntimeDiag::PassEffectOrder;
+        case CommitCheck::DeclaredSignature:
+            return core::error::RuntimeDiag::DeclaredSignatureMismatch;
+        case CommitCheck::DeclaredEffect:
+            return core::error::RuntimeDiag::DeclaredEffectExceeded;
         }
         return core::error::RuntimeDiag::PassEffectBeyondType;
     }();

@@ -283,7 +283,16 @@ bool HandleType::assignableFrom(Type *source) const {
         if (binding(mine) || binding(theirs)) {
             return true;
         }
-        return mine->equals(theirs);
+        // The two payloads are compared the way a function type is compared with the type a
+        // position expects of it, not by identity of the type object: the same function spelled
+        // without the qualifier its type carries (`(x: int) => int` for a type that prints
+        // `(x: int) => int pure`) is the same function, and the resources are compared by the rule
+        // a signature's resources have everywhere (`sem::covers`, design principles 3.3: a target
+        // that names no more resources takes a source that names fewer, and a source that names
+        // more is refused). A draft of a function that reaches `console` is therefore not a draft
+        // a pure position takes, and the declaration a commit answers for is asked about the
+        // effects it names when the commit runs.
+        return mine->assignableFrom(theirs);
     }
     // A node written without a value type is a node whose value type the program did not state: a
     // caller takes it where a value type is stated (`range::<int>(n)`), and a node whose value type
