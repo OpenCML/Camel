@@ -157,3 +157,8 @@ gc_stress_major            [stderr] double free or corruption (out)
 6 条逐字节三边一致；smoke/core/fib10_pipeline.cml 只差**程序自己打印的耗时**（ib10_pipeline.cml:17 的 {:.4f}，0.0001／0.0000／0.0002 秒），剥掉后三边完全相同；para/core/concurrent_calls.cml 的 calls that met a peer: 0(nvm/fvm) vs 2(prl) 是**设计**——用例头注释写明期望按后端分别写、不进差分测试，plan 两条期望即  ／2，endezvous 本身非确定性（设计原则 3.3）。
 
 结论：prl 没有"结果不同"类的不一致。由此得一条量具口径——**凡在 sync 里读挂钟的打印都不能当字节量具**。
+## 2026-11-30T23:05+08:00 协调者：
+一致性表钉到当尖（差 0 笔）
+- 量具原来落后 10 笔（`455cab34e0`）；在 `pools-red` 上换底到 `6c973be4d8` 后重建，`build-info.json` 的 `revision = 6c973be4d83ac6147d924120dc8a2dec59c00759`、`dirty=false`、`dirtyCount=0` ⇒ **差 0 笔**。
+- 同一 8 个程序、同一条命令重跑：6 条三边逐字节一致；`fib10_pipeline` 只差挂钟文字（`0.0002 → 0.0008`，值同）；`concurrent_calls` 仍 `0`(nvm/fvm) vs `2`(prl)、prl 连跑 3 次恒 `2`，属设计。与旧表逐行对照 8 条 `nvm` 全 `same_as_old=yes`。
+- 结论不变：**当尖上 prl 没有"结果不同"类不一致**。附带一句：换底后 `HEAD == origin/integration`，因为本车原枝的提交已被合进 integration、rebase 视作已应用而丢弃——"钉到尖"与"枝上还有自己的提交"是两件事。

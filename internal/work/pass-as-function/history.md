@@ -141,3 +141,15 @@ opt::inline 抛 PassInternalError（"effect node 1 (':io/println') with neither 
 两条已核的口径：ewrite.h:238-252 的注释**原文就点了这条错误串**并举 	est/cases/opt/effects/dce_effect_under_pure_arithmetic.cml 为实测形状；PlaceHandover::KeepsItsBlock 的注释原文是 "the body an inline splice moved in"，即我们这一种（handChainPlaceTo 两参走默认即是它）。基线：std::nvm 与 std::cxx::inline 两侧都 exit 0、各打一个空行 ⇒ 正确修法是"正常工作"，不是具名拒绝。
 
 修法边界：只在 inline 里修；不许改 old/cse/dce 让调用保住链位（那会同时改掉 std::cxx 侧、两侧又不同），不许给调用节点硬造 SYNC 边（那是伪造"本来有链位"的前提）。
+## 2026-11-30T23:05+08:00 协调者：
+`opt::inline` 去掉 effect 的链位，定位到内核一层的两个事实
+- `opt::inline` 在 `rc29_j.cml` 上抛 `PassInternalError`（`pass.cpp:1955`：`println` 既无值读者又无链位）。三轮补丁全被读数否掉：`(i)` 用 `inCallBlock` 的 `slotsBefore` 守卫只认内联体造出的节点、候选恒空；`(i′)` 改谓词仍空；`(i″)` 把收集提前到 `replaceAllValueUses` 之前、边还在时仍 **0 donors**。
+- 探针（`-vv`，四个 `// <DraftInlineTrace>` 点，交回前已退）给出决定性的三行：`takeStatementPlace` 之前 `syncInputsOf(call)=[1]`（1 = `:io/println`）、`syncUsersOf(call)=[]`；**交位之后 `syncInputsOf(anchor)=[]`、`syncUsersOf(anchor)=[]`**；`eraseNode(call)` 前后 anchor 始终无边、`alive` 不变。
+- ⇒ **`takeStatementPlace(call, gate)` 是空操作**：它的注释自己写明 "when the replacer is a statement of the block the call was written in"（`draft_inline.cpp:2610-2611`），而 `spliceChainAnchor` 造的是 `GATE`，`occupiesChainPlace` 又明确排除 `GCNodeKind::Gate`（`graph.cpp:2060`）。位置留在 call 上，call 被删，`println` 唯一的 sync 用户随之消失。
+- 修法改到 **(b)**：`!bodyHasChain` 那一支用 `handChainPlaceTo(call, result.valueExit, PlaceHandover::KeepsItsBlock)`（`draft.h:344-357` 的枚举文档原话就是 "the body an inline splice moved in"）。落地后实测 `gate == value`（`spliceChainAnchor` 在这一支返回的就是 `result.valueExit`），交位后 `value.syncInputs == [println]`，两条复现都 exit 0。
+- 判据（八项）：`rc29_j`/`rc29_j_round1_kept` 两条绿 → A（六行原样跑 `nvm`/`fvm`/不开优化三者逐字节且 `println` 恰好一次）→ B（内层两条效应语句 `a`/`b` 各一次，证明交出去的是整段链）→ 两条反控 → `feat/opt` 新增红 0 → `opt/effects` 整目录 + 单跑 `dce_effect_under_pure_arithmetic` → `-AsMerge`/`.lane`。
+
+不内联"带声明标签的被调者"已过闸，但 C++ 侧没有同一条判据
+- `lane/opt-inline-vjp-tag@7ff309c096`（`opt.cml:518-533` 的 `expandable` 加 `&& len(declaration_tags(c)) == 0`，11+/2−）+ 一条 `ast_hashes` 重录并进同一笔。
+- 读数：`custom_rule` 三条流水线同输出；`two_cubes` 与 `onerule` 都回到 20.0（原 10.0）；`feat/opt` 530/530、`feat/modules/autodiff` 159/159；`-AsMerge` 4111/4104/1，唯一红是基线族，**新增红 0 有 A/B 证明**（同一新尖退回 `opt.cml` 重编，红集逐名相同）。
+- C++ 侧查不到依据（照实记）：`std/cxx/opt/inline/engine.cpp:61-73` 只看小图/分支臂；`std/cxx/**` 全树 `declarationFacts|kGraphRefRule|isDeclaration` **0 命中**；`draft_inline.cpp` 五处拒绝里没有这条。C++ 在 `onerule` 上只是**碰巧**留住 `FUNC` 才答对。规范是设计原则 `:686`（内联保留来源 + 声明标签、读取遍告警）。已在装车与"按 686 完整修法"之间请决策者裁。

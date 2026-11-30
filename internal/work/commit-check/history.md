@@ -89,3 +89,8 @@ odeContentHash, contentHash, sameContent\、\draft_session.h:352\ 的 \	he same 
 - `--base 9509834e75…`（显式 sha）：`scope 4 of the 4 … against 9509834e75…`、`(4 process(es))`、落盘 **4 行**（4+/1−）。
 
 **验收口径（换底后的车道一律照此）**：传**显式 40 位 sha**，并以 `scope N of the N` 与自己 `git diff --name-only <sha>...HEAD` 里 `.cml` 的计数一致作为通过条件。工具自身的这个退化归决策者（元层），协调者只记不改。
+## 2026-11-30T23:05+08:00 协调者：
+edit/view ①③ 交付，②起枝 sha 已定
+- ③ `lane/edit-block-g@3d2cd2625a`（基 `6c973be4d8`，三笔各自可编译）：GCT 新增 `Tree::setBlockValue/isBlockValue`（照 `setBlockHeadModule` 的存法）、`visitBlockHeaded` 给块值节点打标；GIR **只对带标记的实参**把类型换成该候选的形参类型（声明而非转换），`sem::covers`/`assignableFrom` 本体未动。
+- 读数：探针 30 条 28 过（余 `sec2_log` 基线、`sec2_log_effect_exceeds_declared` 为 ② 的负例）；全 fast `4979/4954/3`、`-AsMerge` `2577/2574/3`，**新增红 0**；`.lane` 909 B；反控原文 `No matching function found for argument types: <> (int, string)` / `0x0300000F` ⇒ **未标记实参照旧被拒**。
+- ② 由 `lane-editview-a` 从 `3d2cd2625a` 起：`commit_declared::<F>(d: Draft<F>) => F!`、`footprintOf(提交图) ⊆ uses` 与两个既有检查**不短路**、`DeclaredSignatureMismatch/DeclaredEffectExceeded` 注册 + `CommitCheck` 两臂、第四条 `var file` 用例；`commit::<F>` 与 `sem::covers` 一行不动。
