@@ -1,0 +1,36 @@
+/**
+ * Parallel nesting three levels deep, with a deterministic total.
+ *
+ * The scheduler fans a `map` out over workers; an element function that itself runs a `map` offers
+ * those calls to the same workers, and an element of that inner map does it once more. So a worker
+ * running an item of the outer map offers items of the middle map, which offer items of the inner
+ * map: three hosting levels at once. A scheduler that deadlocks, loses an item or runs one twice
+ * changes the total, and a run that does not end at all is the deadlock this case is about.
+ *
+ * Nothing here is timed and nothing depends on which worker runs what: the value is a sum over the
+ * whole product of the three ranges
+ *
+ *   total = sum over x in 0..3, y in 0..3, z in 0..3 of (z * (x + y) + x * y)
+ *
+ * which is 240, printed as one line. Only the `prl` back end is asked for (`-t 4`): a back end that
+ * evaluates node by node never nests at all, so it says nothing about this case.
+ */
+
+func inner(x: int, y: int) => int {
+    return (0 .. 4)->map<func (z: int) => int { z * (x + y) + x * y }>->reduce<func (acc: int, v: int) => int {
+        acc + v
+    }, 0>
+}
+
+func middle(x: int) => int {
+    return (0 .. 4)->map<func (y: int) => int { inner(x, y) }>->reduce<func (acc: int, v: int) => int {
+        acc + v
+    }, 0>
+}
+
+func main() sync {
+    let total = (0 .. 4)->map<func (x: int) => int { middle(x) }>->reduce<func (acc: int, v: int) => int {
+        acc + v
+    }, 0>
+    println('nested total: {}'->format<total>)
+}
