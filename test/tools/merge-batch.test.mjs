@@ -870,6 +870,7 @@ function sameRecord(sha, over = {}, built = true) {
         mode: 'named',
         base: '',
         cases: 'whole',
+        dirty: 0,
         plans: ['test/plans/smoke', 'test/plans/feat'],
         backends: ['fvm', 'nvm'],
         tier: 'fast',
@@ -966,6 +967,47 @@ check(
     unbuiltRun.out,
 );
 
+// The selection `node scripts/test.js --as-merge` reads is the one the merge seat asks for: the plans
+// `--changed --list` names and the back ends `--list-backends` names, for the same base.
+{
+    const repo = path.resolve(here, '..', '..');
+    const env = { ...process.env, CAMEL_TEST_BASE: 'HEAD~1' };
+    const ask = (...args) => spawnSync(process.execPath, [path.join(repo, 'scripts', 'test.js'), ...args], { cwd: repo, env, encoding: 'utf8' });
+    const asMerge = ask('--as-merge', '--list');
+    const plans = ask('--changed', '--list');
+    const backends = ask('--changed', '--list-backends');
+    const lines = (text) => text.split(/\r?\n/).map((one) => one.trim()).filter(Boolean);
+    const wantPlans = lines(plans.stdout).filter((one) => !one.startsWith('[') && !one.startsWith('(no plan')).map((one) => path.relative(repo, one).replace(/\\/g, '/'));
+    const wantBackends = lines(backends.stdout).filter((one) => !one.startsWith('['));
+    const gotLines = lines(asMerge.stdout);
+    const gotBackends = gotLines.filter((one) => one.startsWith('backends: ')).map((one) => one.slice('backends: '.length));
+    check(
+        '--as-merge selects the plans and the back ends the merge seat asks for, item for item',
+        asMerge.status === 0 && plans.status === 0 && backends.status === 0 &&
+            JSON.stringify(gotLines.filter((one) => !one.startsWith('backends: '))) === JSON.stringify([...new Set(wantPlans)]) &&
+            gotBackends[0] === (wantBackends[0]?.startsWith('(') ? 'all' : [...new Set(wantBackends)].join(',')),
+        `${asMerge.stdout}${asMerge.stderr}|${plans.stdout}|${backends.stdout}`,
+    );
+}
+// A record written by an --as-merge run (mode=merge, its base the tip it was rebased on) is read like any other.
+const sameMerge = sameLane('lane/same-merge');
+sameRecord(sameMerge, { mode: 'merge', base: git(readSeat, ['rev-parse', 'origin/integration']) });
+const mergeModeRun = runSame('lane/same-merge', sameMerge);
+check(
+    'a record written by an --as-merge run takes the fast path when the tree is the same',
+    mergeModeRun.status === 0 && mergeModeRun.builds === 0 && !mergeModeRun.read && mergeModeRun.out.includes("the lane's own, on the same tree"),
+    mergeModeRun.out,
+);
+
+const sameDirty = sameLane('lane/same-dirty');
+sameRecord(sameDirty, { dirty: 14 });
+const dirtyRun = runSame('lane/same-dirty', sameDirty);
+check(
+    'a record of a checkout that was not clean when the run began is not used, and the line says so',
+    dirtyRun.status === 0 && dirtyRun.builds === 1 && dirtyRun.read && dirtyRun.out.includes('was not clean when the run began (dirty=14)'),
+    dirtyRun.out,
+);
+
 // The merge's tree is not the lane tip's: integration gained a page after the lane was cut.
 git(readMaker, ['fetch', '--quiet', 'origin', 'integration']);
 const staleFromTip = git(readMaker, ['rev-parse', 'origin/integration']);
@@ -1001,7 +1043,7 @@ check(
     const cli = path.resolve(here, '..', '..', 'scripts', 'own-reading.mjs');
     const fetchedSummary = path.join(readRoot, 'fetched-summary.json');
     const recordOf = (over) => ({
-        commit: sameA, tree: sameTree, mode: 'named', base: '', cases: 'whole', plans: ['test/plans/smoke'],
+        commit: sameA, tree: sameTree, mode: 'named', base: '', cases: 'whole', dirty: 0, plans: ['test/plans/smoke'],
         backends: null, tier: 'fast', total: 1, pass: 1, fail: 0, reds: [], ...over,
     });
     const viaCli = (reading_record) => {

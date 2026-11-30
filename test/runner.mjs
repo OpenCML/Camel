@@ -8,6 +8,7 @@ import { spawnSync } from 'child_process'
 import { fileURLToPath } from 'url'
 import { MIRRORED_KINDS } from './tools/plan-kinds.mjs'
 import { describeChangedBase, resolveChangedBase } from '../scripts/lib/changed-base.mjs'
+import { mergeSelection } from '../scripts/lib/merge-selection.mjs'
 
 const __filename = fileURLToPath(import.meta.url)
 const TEST_ROOT = path.dirname(__filename)
@@ -184,6 +185,10 @@ function parseArgs(argv) {
     // rather than "nothing changed"; the list is computed where the base exists and handed over.
     // Same selection either way, so a run here and a run through the gate answer one question.
     let changedFilesList = null
+    // `--as-merge`: read what a merge of this branch would read (`scripts/lib/merge-selection.mjs`: the
+    // plans `--changed --list` names, whole, on the back ends `--list-backends` names, fast layer),
+    // against the integration tip the branch was rebased on. With `--list` it prints that selection.
+    let asMerge = false
 
     for (let i = 0; i < argv.length; ++i) {
         const arg = argv[i]
@@ -197,6 +202,8 @@ function parseArgs(argv) {
             listCases = true
         } else if (arg === '--list-backends') {
             listBackends = true
+        } else if (arg === '--as-merge') {
+            asMerge = true
         } else if (arg === '--tier-report') {
             tierReport = true
         } else if (
@@ -248,6 +255,7 @@ function parseArgs(argv) {
                     ? [PLANS_ROOT]
                     : DEFAULT_TARGETS,
         changed,
+        asMerge,
         list,
         listCases,
         listBackends,
@@ -914,6 +922,45 @@ export function main(argv = process.argv.slice(2)) {
         if (list === null) console.log('(no back end limit: every back end is read)')
         else for (const name of list) console.log(name)
         return
+    }
+    if (options.asMerge) {
+        if (options.changed || options.namedTarget) {
+            console.error('[ERROR] --as-merge names the selection itself: a target or --changed beside it names another one')
+            process.exit(2)
+        }
+        const baseName = process.env.CAMEL_TEST_BASE || 'origin/integration'
+        const resolved = spawnSync('git', ['rev-parse', '--verify', `${baseName}^{commit}`], { cwd: REPO_ROOT, encoding: 'utf8' })
+        if (resolved.status !== 0) {
+            console.error(`[ERROR] --as-merge: cannot read ${baseName}; the selection is unknown, so nothing is selected`)
+            process.exit(2)
+        }
+        const base = resolved.stdout.trim()
+        let wanted
+        try {
+            wanted = mergeSelection(REPO_ROOT, base, options.changedFilesList)
+        } catch (error) {
+            console.error(`[ERROR] --as-merge: the selection could not be computed (${error.message})`)
+            process.exit(2)
+        }
+        if (options.list) {
+            for (const plan of wanted.plans) console.log(plan)
+            console.log(`backends: ${wanted.backends ? wanted.backends.join(',') : 'all'}`)
+            return
+        }
+        if (wanted.plans.length === 0) {
+            console.log('[INFO] --as-merge: this branch selects no plan; nothing is started')
+            process.exit(0)
+        }
+        console.log(`[INFO] --as-merge: ${wanted.plans.length} plan(s) read whole against ${base.slice(0, 12)}; back ends: ${wanted.backends ? wanted.backends.join(',') : 'all'}`)
+        options.targets = wanted.plans.map((plan) => path.join(REPO_ROOT, plan))
+        const rest = []
+        for (let i = 0; i < options.runnerArgs.length; i += 1) {
+            if (options.runnerArgs[i] === '--tier' || options.runnerArgs[i] === '--backends') i += 1
+            else if (!/^--(tier|backends)=/.test(options.runnerArgs[i])) rest.push(options.runnerArgs[i])
+        }
+        options.runnerArgs = [...rest, '--tier', wanted.tier, '--backends', wanted.backends ? wanted.backends.join(',') : 'all']
+        process.env.CAMEL_READING_MODE = 'merge'
+        process.env.CAMEL_READING_BASE = base
     }
     const selection = options.changed && options.targets.length === 0
         ? selectChangedTargets({ changedFilesList: options.changedFilesList })

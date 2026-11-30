@@ -142,6 +142,7 @@ import { fetchedSince } from './lib/fetched.mjs'
 import { arrivalClass, reachesBuild, reachesCases, reachesMachinery } from './lib/reading-scope.mjs'
 import { runLimitedSync } from './lib/job.mjs'
 import { laneReadingCovers, readLaneRecord } from './lib/own-reading.mjs'
+import { selectedBackends, selectedPlans } from './lib/merge-selection.mjs'
 
 // How many times a refused push is answered by merging the batch over what arrived meanwhile.
 const MAX_REMERGES = 2
@@ -523,57 +524,25 @@ let readTimeout = 5400
 const toSlashes = (text) => text.replace(/\\/g, '/').replace(/^\.\//, '')
 
 /**
- * The plans the batch touched, relative to the seat: the seat's own selector, asked about the change
- * against the integration tip the batch started from. A selector that cannot answer is no answer, and
- * the caller stops: an unknown selection is not an empty one.
+ * What the batch reads, from the selection every reader of "what a merge reads" shares
+ * (`scripts/lib/merge-selection.mjs`), asked of the merged tree against the integration tip the batch
+ * started from. A selector that cannot answer is no answer, and the caller stops: an unknown selection
+ * is not an empty one.
  */
 function touchedPlans(baseSha) {
-    const script = path.join(seat, 'scripts', 'test.js')
-    const run = spawnSync(process.execPath, [script, '--changed', '--list'], {
-        cwd: seat,
-        encoding: 'utf8',
-        env: { ...process.env, CAMEL_TEST_BASE: baseSha },
-        maxBuffer: 64 * 1024 * 1024,
-    })
-    if (run.error || run.status !== 0) {
-        const why = run.error ? run.error.message : `exit ${run.status}: ${(run.stdout + run.stderr).trim().split('\n').slice(-3).join(' | ')}`
-        fail(2, `the plans the batch touched could not be selected (${why}); nothing was pushed`)
+    try {
+        return selectedPlans(seat, baseSha)
+    } catch (error) {
+        fail(2, `the plans the batch touched could not be selected (${error.message}); nothing was pushed`)
     }
-    const plans = []
-    for (const raw of (run.stdout || '').split(/\r?\n/)) {
-        const line = raw.trim()
-        if (!line || line.startsWith('[') || line.startsWith('(no plan')) continue
-        const rel = path.isAbsolute(line) ? path.relative(seat, line) : line
-        plans.push(toSlashes(rel))
-    }
-    return [...new Set(plans)]
 }
 
-/**
- * The back ends the batch's reading keeps: the seat's own answer (`--changed --list-backends`), asked
- * against the same base as the plans. Null when the selection file sets no limit, which reads every
- * back end. A selector that cannot answer is no answer, as for the plans.
- */
 function touchedBackends(baseSha) {
-    const script = path.join(seat, 'scripts', 'test.js')
-    const run = spawnSync(process.execPath, [script, '--changed', '--list-backends'], {
-        cwd: seat,
-        encoding: 'utf8',
-        env: { ...process.env, CAMEL_TEST_BASE: baseSha },
-        maxBuffer: 64 * 1024 * 1024,
-    })
-    if (run.error || run.status !== 0) {
-        const why = run.error ? run.error.message : `exit ${run.status}: ${(run.stdout + run.stderr).trim().split('\n').slice(-3).join(' | ')}`
-        fail(2, `the back ends the batch touched could not be selected (${why}); nothing was pushed`)
+    try {
+        return selectedBackends(seat, baseSha)
+    } catch (error) {
+        fail(2, `the back ends the batch touched could not be selected (${error.message}); nothing was pushed`)
     }
-    const names = []
-    for (const raw of (run.stdout || '').split(/\r?\n/)) {
-        const line = raw.trim()
-        if (!line || line.startsWith('[')) continue
-        if (line.startsWith('(')) return null
-        names.push(line)
-    }
-    return [...new Set(names)]
 }
 
 /**

@@ -2118,12 +2118,10 @@ function readProvenance(options) {
  * none; `--entry` or a recorded case list (`--changed`) ran only some cases of the plans, which the
  * record states as `cases=narrowed`. Returns the record's fields, or null.
  */
-function laneReadingRecord(options, outcome) {
+function laneReadingRecord(options, outcome, start) {
     if (options.updateGolden || options.compileOnly || options.selectionEmpty) return null
-    const commit = gitOutput(['rev-parse', 'HEAD'])
-    const tree = gitOutput(['rev-parse', 'HEAD^{tree}'])
-    const porcelain = gitOutput(['status', '--porcelain'])
-    if (!commit || !tree || porcelain === null || porcelain.split(String.fromCharCode(10)).some((line) => line.trim() !== '')) return null
+    const { commit, tree, dirty } = start
+    if (!commit || !tree || dirty === null) return null
     const changed = options.selectionCases !== null
     const planRoot = path.relative(REPO_ROOT, PLANS_ROOT)
     const targets = options.targets.length > 0 ? options.targets.map((one) => path.relative(REPO_ROOT, one)) : [planRoot]
@@ -2134,16 +2132,31 @@ function laneReadingRecord(options, outcome) {
     return {
         commit,
         tree,
-        mode: changed ? 'changed' : 'named',
-        base: changed ? process.env.CAMEL_READING_BASE ?? '' : '',
+        mode: process.env.CAMEL_READING_MODE === 'merge' ? 'merge' : changed ? 'changed' : 'named',
+        base: changed || process.env.CAMEL_READING_MODE === 'merge' ? process.env.CAMEL_READING_BASE ?? '' : '',
         cases: changed || options.entries.length > 0 ? 'narrowed' : 'whole',
         plans: targets,
         backends: options.backends,
         tier: options.tier,
+        dirty,
         total: summary.pass + summary.fail + summary.skip + summary.xfail + summary.flaky,
         pass: summary.pass,
         fail: summary.fail,
         reds
+    }
+}
+
+/**
+ * The commit, its tree and the number of uncommitted paths of the checkout, read when the run begins:
+ * a run on a host patches the checkout and leaves untracked files as it goes, so what the tree was
+ * is only known at the start. A start that is not clean is recorded as dirty and no reader uses it.
+ */
+function laneStartState() {
+    const porcelain = gitOutput(['status', '--porcelain'])
+    return {
+        commit: gitOutput(['rev-parse', 'HEAD']),
+        tree: gitOutput(['rev-parse', 'HEAD^{tree}']),
+        dirty: porcelain === null ? null : porcelain.split(String.fromCharCode(10)).filter((line) => line.trim() !== '').length,
     }
 }
 
@@ -6095,6 +6108,7 @@ async function main() {
         process.exit(1)
     }
     limitBackends(options.backends)
+    const laneStart = laneStartState()
     if (options.printTimeSensitive) {
         // A question about plan files, not a run: nothing executes and no lock is taken, which is
         // what lets the gate ask it before it decides to take the host.
@@ -6438,7 +6452,7 @@ async function main() {
         fs.rmSync(TEST_SCRATCH_RUN, { recursive: true, force: true })
     }
 
-    const readingRecord = laneReadingRecord(options, outcome)
+    const readingRecord = laneReadingRecord(options, outcome, laneStart)
     const split = gateSplit(outcome.wallMs)
     const cpuReadings = summarizeCpuReadings(outcome.timings)
     const slotTiming = summarizeSlotTimings(

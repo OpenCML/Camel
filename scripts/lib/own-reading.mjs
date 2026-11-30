@@ -16,6 +16,8 @@
  *   tree=<sha>        that commit's tree; the reading speaks for every commit that has this tree
  *   mode=named|changed  plans named on the command line, or the plans `--changed` selected
  *   base=<ref>        what `--changed` compared with (empty for a named run)
+ *   dirty=<n>         uncommitted paths when the run began; a reading of a tree that was not clean at the
+ *                     start names no tree, and no reader uses it
  *   cases=whole|narrowed  `narrowed` when only some cases of the plans ran (`--changed`'s case list or
  *                     `--entry`): such a reading says nothing about the plans as a whole
  *   plans=<a,b>       the plan targets, relative to the repository root
@@ -39,6 +41,7 @@ export function formatLaneRecord(record) {
         `tree=${record.tree}`,
         `mode=${record.mode}`,
         `base=${record.base ?? ''}`,
+        `dirty=${record.dirty}`,
         `cases=${record.cases}`,
         `plans=${record.plans.map(toSlashes).join(',')}`,
         ...(record.backends ? [`backends=${record.backends.join(',')}`] : []),
@@ -109,6 +112,7 @@ function planRead(have, need) {
  */
 export function laneReadingCovers(record, { plans, backends, tier = 'fast' }) {
     if (record.tier !== tier) return { ok: false, why: `it read the ${record.tier} layer, the merge reads ${tier}` }
+    if (record.dirty !== '0') return { ok: false, why: `its checkout was not clean when the run began (dirty=${record.dirty})` }
     if (record.cases !== 'whole') return { ok: false, why: 'it ran only some cases of its plans (a --changed case list or --entry)' }
     const missing = plans.filter((plan) => !planRead(record.plans, plan))
     if (missing.length > 0) return { ok: false, why: `it did not read ${missing.join(', ')}` }
