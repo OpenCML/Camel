@@ -1,5 +1,5 @@
 {
-    "about": "Files that every branch regenerates from its own tree, so two branches that both touched the plans always conflict on them. scripts/merge-batch.mjs takes the integration side for a merge that conflicts only in these, then runs `regenerate` once on the merged tree and `check` after it. Each command runs in the seat and must need no build of the compiler. Not listed on purpose: test/plans/feat/parse/golden/ast_hashes.txt, whose recording (scripts/check-ast-hashes.mjs --update, through test/tools/parsecheck/check.py) runs the built compiler.",
+    "about": "Files that every branch regenerates from its own tree, so two branches that both touched the plans always conflict on them. scripts/merge-batch.mjs takes the integration side for a merge that conflicts only in these, then runs `regenerate` once on the merged tree and `check` after it. Each command runs in the seat and must need no build of the compiler. This list is the one record of the generated files: scripts/check-generated.mjs derives its run from it. An entry with a `from` field is one that check-generated regenerates in a copy of the tree and compares byte for byte (`from` says what the file is generated from; `count`, when present, names what the line counts: `entries` or `names`); the order of the entries is the order the generators run in, because a later one may read the page an earlier one wrote. Not listed on purpose: test/plans/feat/parse/golden/ast_hashes.txt, whose recording (scripts/check-ast-hashes.mjs --update, through test/tools/parsecheck/check.py) runs the built compiler.",
     "generated": [
         {
             "file": "test/selection/coverage-table.json",
@@ -9,7 +9,28 @@
         {
             "file": "docs/stdlib-reference.md",
             "regenerate": "node scripts/stdlib-reference.mjs --write",
-            "check": "node scripts/stdlib-reference.mjs --verify-doc"
+            "check": "node scripts/stdlib-reference.mjs --verify-doc",
+            "from": "the declarations under lib/ (stdlib/ in the earlier layout)",
+            "count": "entries"
+        },
+        {
+            "file": "docs/reference/camel-for-ai-stdlib-signatures.md",
+            "regenerate": "node scripts/camel-for-ai.mjs --write",
+            "check": "node scripts/camel-for-ai.mjs --check",
+            "from": "docs/stdlib-reference.md, as regenerated above",
+            "count": "names"
+        },
+        {
+            "file": "docs/reference/camel-for-ai.md",
+            "regenerate": "node scripts/camel-for-ai.mjs --write",
+            "check": "node scripts/camel-for-ai.mjs --check",
+            "from": "the keyword table, the parser and the diagnostic registry"
+        },
+        {
+            "file": "docs/reference/camel-for-ai-diagnostics.md",
+            "regenerate": "node scripts/camel-for-ai.mjs --write",
+            "check": "node scripts/camel-for-ai.mjs --check",
+            "from": "kernel/diagnostics/registry.tsv"
         },
         {
             "file": "internal/reports/README.md",

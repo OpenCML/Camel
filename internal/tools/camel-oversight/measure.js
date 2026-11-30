@@ -109,8 +109,14 @@ async function deliveriesOf(git) {
     const line = (await git(['rev-parse', '--verify', '--quiet', 'origin/integration']).then(() => 'origin/integration', () => null)) || 'origin/develop'
     const { arrivalClass, error } = await readingScope(git, line)
     if (!arrivalClass) return { rows: [], error }
-    const generated = await git(['show', `${line}:scripts/generated-files.json`])
-        .then((text) => (JSON.parse(text).generated || []).map((one) => one.file), () => [])
+    // The one record of the generated files. A record that cannot be read is no empty list: the
+    // reading says so, and no branch is judged against a list that is not there.
+    let generated
+    try {
+        generated = (JSON.parse(await git(['show', `${line}:scripts/generated-files.json`])).generated || []).map((one) => one.file)
+    } catch (error) {
+        return { rows: [], error: `scripts/generated-files.json could not be read from ${line}: ${firstLine(error)}` }
+    }
     const names = (await git(['for-each-ref', '--format=%(refname:short)', 'refs/heads']))
         .split('\n')
         .filter((name) => name && !PROTECTED.includes(name) && DELIVERY_BRANCH.test(name))
