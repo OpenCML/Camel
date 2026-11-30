@@ -372,12 +372,12 @@ timeout_ms = 20000
 
 [[tests]]
 name = "autodiff.refuses_loop_collect"
-desc = "A loop that only appends to a state that starts as `[]`, under the library: refused by the cut with its reason. The lift of the loop's value typed the round counter of the range as a pair of integers (`(int, int)` where the value holds an `int`), and the graph stopped at its own edge check."
+desc = "A loop that only appends to a state that starts as `[]` over a range whose bound is computed at run time (`for i in 0 .. n`), under the library: refused by the cut with its reason. Such a loop is built as a machine with a branch in its rounds, and the cut carries no value out of an arm of it."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/library_refuses_loop_collect.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 1
-expect_stderr_contains = ["split does not build this function", "this loop is on the chain the exit reads"]
+expect_stderr_contains = ["split does not build this function", "the rounds of this loop contain a branch"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
@@ -506,5 +506,18 @@ backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
 expect_stdout_contains = ["two_loops n3 engine=56.0 library=56.0", "two_loops n4 engine=120.0 library=120.0"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.loop_collect_grad"
+desc = "A loop that collects a value each round, read afterwards by index, differentiated in reverse under the library against the engine and the derivative worked out by hand: l0 + 2*l1 + l2*l2 over the collected [x*w] for x = [1, 2, 3] is 5w + 9w^2, whose gradient at w = 2 is 41.0, and the records { x: i*w, y: 0 } for i = 1, 2 read as ps[0].x + ps[1].x give 3.0. The forward half produces the collected arrays, the backward half collects their tangents, and the reverse of the collection is a read by position at each round; a state whose tangent nothing reads is not carried. Value 95.0."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_loop_collect_grad.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["collect_grad engine=41.0 library=41.0", "collect_records_grad engine=3.0 library=3.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000

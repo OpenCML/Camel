@@ -9,6 +9,7 @@
 
 #include "node_operator.h"
 #include "camel/core/operator_table.h"
+#include "camel/core/type/tree.h"
 #include "refusal_readings.h"
 #include "split_internal.h"
 #include "transpose/signature.h"
@@ -108,10 +109,20 @@ bool readLoopStates(
     cut.body.kind                     = form.kind;
     cut.body.iterableForm             = form.iterableForm;
     cut.body.collectionCount          = form.collectionCount;
+    // A loop that collects values the lift also collected the tangents of has twice the slots (the
+    // values' and then the tangents'); a loop that collects anything else is not a loop this cut reads.
+    cut.collected = 0;
+    cut.collectedValue.clear();
+    cut.collectedTangent.clear();
+    cut.collectedValueArrayType.clear();
+    cut.collectedTangentArrayType.clear();
     if (cut.body.collectionCount != 0) {
-        why = "this loop already collects values, and a cut's tape would have to be merged into a "
-              "collection the program asked for";
-        return false;
+        if (cut.body.collectionCount % 2 != 0) {
+            why = "this loop collects values whose tangents it does not collect, and a cut's tape "
+                  "would have to be merged into a collection the program asked for";
+            return false;
+        }
+        cut.collected = cut.body.collectionCount / 2;
     }
     for (uint32_t region = 1; region < view.regionCount(); ++region) {
         const camel::graph::RegionRecord one = view.region(region);
@@ -144,7 +155,9 @@ bool readLoopStates(
             return false;
         }
         cut.condResult = view.region(cut.condRegion).result;
-        if (cut.condResult == camel::graph::kNoNode || !view.contains(cut.condResult)) {
+        // The result may be a join (a condition that reads its machine through a branch): a node the
+        // face does not report as one but the graph holds.
+        if (cut.condResult == camel::graph::kNoNode || function->node(cut.condResult) == nullptr) {
             why = "the loop's condition region yields no value";
             return false;
         }
@@ -219,7 +232,33 @@ bool readLoopStates(
         return false;
     }
     std::vector<gc_node_ref_t> members;
-    if (stateCount == 1) {
+    if (cut.collected != 0) {
+        // The loop's value is `(state, ..., values..., tangents...)` and the body yields one member for
+        // each: a state's pair, then each collected value, then each collected tangent.
+        const camel::core::type::Type *valueType = view.typeOf(loop);
+        if (valueType == nullptr || valueType->code() != camel::core::type::TypeCode::Tuple ||
+            camel::core::type::tree::arity(valueType).value_or(0) !=
+                stateCount + 2 * cut.collected) {
+            why = "the loop's value is not the states, the values it collects and their tangents";
+            return false;
+        }
+        const std::span<const camel::graph::NodeRef> held =
+            view.inputs(bodyResult, camel::graph::PortGroup::Context);
+        if (held.size() != stateCount + 2 * cut.collected) {
+            why = "the loop's body does not yield one member for each state, each collected value "
+                  "and each collected tangent";
+            return false;
+        }
+        members.assign(held.begin(), held.begin() + static_cast<std::ptrdiff_t>(stateCount));
+        for (size_t c = 0; c < cut.collected; ++c) {
+            cut.collectedValue.push_back(held[stateCount + c]);
+            cut.collectedTangent.push_back(held[stateCount + cut.collected + c]);
+            cut.collectedValueArrayType.push_back(const_cast<camel::core::type::Type *>(
+                camel::core::type::tree::childType(valueType, stateCount + c)));
+            cut.collectedTangentArrayType.push_back(const_cast<camel::core::type::Type *>(
+                camel::core::type::tree::childType(valueType, stateCount + cut.collected + c)));
+        }
+    } else if (stateCount == 1) {
         members.push_back(bodyResult);
     } else {
         const std::span<const camel::graph::NodeRef> held =
@@ -320,6 +359,7 @@ bool readLoopCut(const rt::GCGraph *function, gc_node_ref_t loop, std::ostream &
     const camel::graph::GraphView &view = function->view();
     const std::string name              = std::string(view.name());
     const auto refuse                   = [&](std::string_view what) {
+        cut.refusedWhy = std::string(what);
         os << "REINTERP split function=" << name << " skip=" << refusalCauseName(RefusalCause::Loop)
            << " (" << what << ")\n";
         noteRefusal(RefusalReading("split", name, RefusalCause::Loop));
@@ -340,6 +380,50 @@ bool readLoopCut(const rt::GCGraph *function, gc_node_ref_t loop, std::ostream &
             "the loop is the function's answer and carries several states, so its value is not "
             "the pair (value, tangent)");
     }
+    if (cut.collected > 0 && cut.exitValueRoot == rt::kInvalidNodeRef) {
+        return refuse(
+            "the loop is the function's answer and collects values, so its value is not the pair "
+            "(value, tangent)");
+    }
+    // A loop that collects hands its readers the arrays it collected, and a state of it whose tangent
+    // nobody reads -- not as the loop's result, and not inside the rounds as an input of something a
+    // reader needs -- is dead: its backward half does not carry it. (The state that is only appended to
+    // beside the values the same rounds collect is the usual one.) What a state's tangent feeds is read
+    // from the closure of the tangents that are needed, to a fixed point.
+    if (cut.collected > 0) {
+        std::vector<char> live(cut.states.size(), 0);
+        for (const LoopProjection &one : cut.projections) {
+            if (one.tangent && one.collection < 0 && one.state < live.size()) {
+                live[one.state] = 1;
+            }
+        }
+        for (bool changed = true; changed;) {
+            changed = false;
+            std::unordered_set<gc_node_ref_t> reached;
+            std::vector<gc_node_ref_t> scratch;
+            for (gc_node_ref_t collected : cut.collectedTangent) {
+                regionClosure(view, cut.bodyRegion, collected, reached, scratch);
+            }
+            for (size_t j : cut.paired) {
+                if (live[j] != 0) {
+                    regionClosure(view, cut.bodyRegion, cut.states[j].nextTangent, reached, scratch);
+                }
+            }
+            for (size_t j : cut.paired) {
+                if (live[j] == 0 && reached.contains(cut.states[j].bodyTangent)) {
+                    live[j] = 1;
+                    changed = true;
+                }
+            }
+        }
+        std::vector<size_t> kept;
+        for (size_t j : cut.paired) {
+            if (live[j] != 0) {
+                kept.push_back(j);
+            }
+        }
+        cut.paired = std::move(kept);
+    }
     // What crosses. The tangent side is the closure of the body's tangent; the values it reads that
     // the forward side also has -- computed in the round, or one of the round's ports -- are this
     // loop's tape, and the ones it reads from outside the loop are the invariants.
@@ -347,6 +431,9 @@ bool readLoopCut(const rt::GCGraph *function, gc_node_ref_t loop, std::ostream &
     std::vector<gc_node_ref_t> valueOutside;
     for (const LoopState &state : cut.states) {
         regionClosure(view, cut.bodyRegion, state.nextValue, valueInside, valueOutside);
+    }
+    for (gc_node_ref_t collected : cut.collectedValue) {
+        regionClosure(view, cut.bodyRegion, collected, valueInside, valueOutside);
     }
     std::unordered_set<gc_node_ref_t> tangentInside;
     std::vector<gc_node_ref_t> tangentOutside;
@@ -359,6 +446,10 @@ bool readLoopCut(const rt::GCGraph *function, gc_node_ref_t loop, std::ostream &
             cut.states[j].nextTangent,
             tangentInside,
             tangentOutside);
+    }
+    for (gc_node_ref_t collected : cut.collectedTangent) {
+        tangentRoots.push_back(collected);
+        regionClosure(view, cut.bodyRegion, collected, tangentInside, tangentOutside);
     }
     std::unordered_set<gc_node_ref_t> roundValues; // the element and the state values
     if (cut.elementPaired) {
@@ -462,6 +553,17 @@ bool readLoopCut(const rt::GCGraph *function, gc_node_ref_t loop, std::ostream &
         const rt::GCNode *node = function->node(ref);
         if (node == nullptr) {
             continue;
+        }
+        // A value the round reads that stands in a region of its own -- an arm of a branch the round
+        // contains -- is not one value of the function's body but one per round: the rounds of a loop
+        // over a range whose bounds are computed at run time are a machine with a branch in them.
+        // The cut has no tape member for it yet, so it says so instead of carrying the value across
+        // as an invariant.
+        if (node->kind != rt::GCNodeKind::Data && function->nodeRegion(ref) != 0 &&
+            function->nodeRegion(ref) != cut.bodyRegion) {
+            return refuse(
+                "the rounds of this loop contain a branch (a loop over a range whose bounds are "
+                "computed at run time is one), and the cut carries no value out of an arm of it");
         }
         // A constant is written again by whichever half reads it, so it never crosses.
         if (node->kind == rt::GCNodeKind::Data) {
@@ -659,6 +761,19 @@ bool readLoopCut(const rt::GCGraph *function, gc_node_ref_t loop, std::ostream &
     return true;
 }
 
+/// The port a loop's rounds are numbered by, when the loop has one: the input of the node after its body's
+/// result and its condition's (`LoopView::roundPort`). The body and the condition may read it as any
+/// other value, so each half's loop seeds it with the round number of its own loop.
+gc_node_ref_t sourceRoundOf(const rt::GCGraph *function, const LoopCut &cut) {
+    const std::span<const gc_node_ref_t> with = function->withInputsOf(cut.loop);
+    const size_t at                           = cut.condRegion != 0 ? 2 : 1;
+    if (at >= with.size() || function->node(with[at]) == nullptr ||
+        function->node(with[at])->kind != rt::GCNodeKind::Port) {
+        return rt::kInvalidNodeRef;
+    }
+    return with[at];
+}
+
 /// What a loop's tape is made of: the element type (one tuple per round) and the array of them. A body
 /// whose tangent half reads nothing from the round still has to say how many rounds ran (design
 /// principles 9.9: 循环体回传不读残差时仍收一个 常量 1，反向循环靠它知道轮数), so the tape is then one
@@ -702,7 +817,8 @@ std::optional<LoopTape> loopTapeOf(const rt::GCGraph *function, const LoopCut &c
 /// of the backward half when the second loop is built. False, after saying why, when one of them is
 /// not a loop the cut can read.
 bool priorLoopsOf(
-    const rt::GCGraph *function, const LoopCut &cut, std::ostream &os, std::vector<LoopCut> &priors) {
+    const rt::GCGraph *function, const LoopCut &cut, std::ostream &os, std::vector<LoopCut> &priors,
+    std::string &why) {
     const camel::graph::GraphView &view = function->view();
     std::unordered_set<gc_node_ref_t> seenNodes;
     std::unordered_set<gc_node_ref_t> seenLoops;
@@ -725,7 +841,13 @@ bool priorLoopsOf(
                 }
                 LoopCut prior;
                 prior.exitValueRoot = ref; // the loop is read through projections, not answered whole
-                if (!readLoopCut(function, ref, os, prior)) {
+                std::string statesWhy;
+                if (!readLoopStates(function, ref, prior, statesWhy)) {
+                    why = statesWhy;
+                    os << "REINTERP split function=" << function->name()
+                       << " skip=" << refusalCauseName(RefusalCause::Loop) << " (" << statesWhy
+                       << ")\n";
+                    noteRefusal(RefusalReading("split", function->name(), RefusalCause::Loop));
                     ok = false;
                     return;
                 }
@@ -772,6 +894,13 @@ bool priorLoopsOf(
                 }
                 prior.projections = reads;
                 prior.valueProjections.clear();
+                // Read as a loop with the readers of its value known: which states' tangents are read
+                // decides which the backward half carries.
+                if (!readLoopCut(function, ref, os, prior)) {
+                    why = prior.refusedWhy;
+                    ok = false;
+                    return;
+                }
                 // What the loop itself depends on comes first.
                 std::vector<gc_node_ref_t> roots2;
                 for (gc_node_ref_t input : function->normInputsOf(ref)) {
@@ -824,6 +953,7 @@ SplitGraph cutLoopGraph(
     rt::GCGraph *function, std::ostream &os, LoopCut &cut) {
     SplitGraph built;
     if (!readLoopCut(function, cut.loop, os, cut)) {
+        built.refusedWhy = cut.refusedWhy;
         return built;
     }
     const std::span<const gc_node_ref_t> sourcePorts = function->normPorts();
@@ -831,7 +961,7 @@ SplitGraph cutLoopGraph(
     const size_t tangentCount                        = cut.paired.size();
     // The loops this one reads values from, each cut on its own beside it.
     std::vector<LoopCut> priors;
-    if (!priorLoopsOf(function, cut, os, priors)) {
+    if (!priorLoopsOf(function, cut, os, priors, built.refusedWhy)) {
         return built;
     }
     // One invariant is one closure member, whichever loop reads it: the invariants of every loop, in
@@ -1021,6 +1151,7 @@ SplitGraph cutLoopGraph(
         // last, so a later loop's array and states are values of this half like any other.
         struct ForwardLoopOut {
             std::vector<gc_node_ref_t> values;
+            std::vector<gc_node_ref_t> collected;
             gc_node_ref_t tapeValue = rt::kInvalidNodeRef;
         };
         const auto buildForwardLoop = [&](LoopCut &cut, const LoopTape &tape, ForwardLoopOut &out) -> bool {
@@ -1031,12 +1162,21 @@ SplitGraph cutLoopGraph(
             const bool iterates         = cut.elementPort != rt::kInvalidNodeRef;
             const gc_node_ref_t iterable =
                 iterates ? function->normInputsOf(cut.loop)[0] : rt::kInvalidNodeRef;
+        const gc_node_ref_t forwardRound =
+            draft.addPortNode(Type::Int64(), draft.allocateRuntimeSlot(Type::Int64()));
+        if (const gc_node_ref_t sourceRound = sourceRoundOf(function, cut);
+            sourceRound != rt::kInvalidNodeRef) {
+            forward.seed(sourceRound, forwardRound);
+        }
         // The primal loop: the same rounds, the value states alone, and one collection slot.
         rt::GCLoopBody forwardBody  = cut.body;
-        forwardBody.collectionCount = 1;
+        forwardBody.collectionCount = static_cast<uint32_t>(cut.collected + 1);
         std::vector<Type *> forwardLoopMembers;
         for (const LoopState &state : cut.states) {
             forwardLoopMembers.push_back(state.valueType);
+        }
+        for (Type *collectedArray : cut.collectedValueArrayType) {
+            forwardLoopMembers.push_back(collectedArray);
         }
         forwardLoopMembers.push_back(tapeType);
         Type *forwardLoopType                     = TupleType::create(forwardLoopMembers);
@@ -1104,6 +1244,15 @@ SplitGraph cutLoopGraph(
             }
             nextMembers.push_back(forward.copyOf[state.nextValue]);
         }
+        // What each round collects: the value of each collected slot, before the tape's slot.
+        for (gc_node_ref_t collected : cut.collectedValue) {
+            if (!forward.copyHalf(collected, built)) {
+                draft.setInsertRegion(0);
+                stopForward();
+                return false;
+            }
+            nextMembers.push_back(forward.copyOf[collected]);
+        }
         std::vector<gc_node_ref_t> tapeMembers;
         tapeMembers.reserve(cut.tape.size() + 1);
         if (countingOnly) {
@@ -1118,6 +1267,10 @@ SplitGraph cutLoopGraph(
         std::vector<Type *> bodyMembers;
         for (const LoopState &state : cut.states) {
             bodyMembers.push_back(state.valueType);
+        }
+        for (Type *collectedArray : cut.collectedValueArrayType) {
+            bodyMembers.push_back(
+                tt::as_ptr<ArrayType>(collectedArray)->elemType());
         }
         bodyMembers.push_back(tapeElementType);
         const gc_node_ref_t bodyResult = fillTuple(
@@ -1148,8 +1301,6 @@ SplitGraph cutLoopGraph(
         draft.setNormInputs(
             forwardLoop,
             std::span<const gc_node_ref_t>(forwardInputs.data(), forwardInputs.size()));
-        const gc_node_ref_t forwardRound =
-            draft.addPortNode(Type::Int64(), draft.allocateRuntimeSlot(Type::Int64()));
         std::vector<gc_node_ref_t> forwardWith{bodyResult};
         if (condResult != rt::kInvalidNodeRef) {
             forwardWith.push_back(condResult);
@@ -1166,10 +1317,19 @@ SplitGraph cutLoopGraph(
             draft.setNormInputs(value, std::span<const gc_node_ref_t>(&forwardLoop, 1));
             values.push_back(value);
         }
+        std::vector<gc_node_ref_t> collectedValues;
+        for (size_t c = 0; c < cut.collected; ++c) {
+            const gc_node_ref_t array = draft.addAccsNode(
+                cut.collectedValueArrayType[c],
+                static_cast<uint32_t>(stateCount + c));
+            draft.setNormInputs(array, std::span<const gc_node_ref_t>(&forwardLoop, 1));
+            collectedValues.push_back(array);
+        }
         const gc_node_ref_t tapeValue =
-            draft.addAccsNode(tapeType, static_cast<uint32_t>(stateCount));
+            draft.addAccsNode(tapeType, static_cast<uint32_t>(stateCount + cut.collected));
         draft.setNormInputs(tapeValue, std::span<const gc_node_ref_t>(&forwardLoop, 1));
             out.values    = values;
+            out.collected = collectedValues;
             out.tapeValue = tapeValue;
             return true;
         };
@@ -1182,7 +1342,10 @@ SplitGraph cutLoopGraph(
             }
             for (const LoopProjection &one : priors[k].projections) {
                 if (!one.tangent) {
-                    forward.seed(one.node, priorOut.values[one.state]);
+                    forward.seed(
+                        one.node,
+                        one.collection >= 0 ? priorOut.collected[static_cast<size_t>(one.collection)]
+                                            : priorOut.values[one.state]);
                 }
             }
             priorTapeValues.push_back(priorOut.tapeValue);
@@ -1206,7 +1369,10 @@ SplitGraph cutLoopGraph(
         // them in place even when the program's own exit is the cell itself.
         for (const LoopProjection &one : cut.projections) {
             if (!one.tangent) {
-                forward.seed(one.node, values[one.state]);
+                forward.seed(
+                    one.node,
+                    one.collection >= 0 ? mainOut.collected[static_cast<size_t>(one.collection)]
+                                        : values[one.state]);
             }
         }
         // The residuals computed from the loop's result: copied once, here -- after the loop, after
@@ -1312,7 +1478,7 @@ SplitGraph cutLoopGraph(
         rt::GCLoopBody backwardBody{};
         backwardBody.kind                = camel::core::LoopKind::For;
         backwardBody.iterableForm        = camel::core::LoopIterableForm::Array;
-        backwardBody.collectionCount     = 0;
+        backwardBody.collectionCount     = static_cast<uint32_t>(cut.collected);
         std::vector<Type *> tangentTypes;
         for (size_t j : cut.paired) {
             tangentTypes.push_back(cut.states[j].tangentType);
@@ -1320,9 +1486,27 @@ SplitGraph cutLoopGraph(
         Type *backwardLoopType = tangentCount == 1
                                      ? tangentTypes.front()
                                      : static_cast<Type *>(TupleType::create(tangentTypes));
+        // A loop that collects hands on a tuple: the tangent states, then the arrays of what its rounds
+        // collected of the tangent (the rounds yield one element of each).
+        Type *backwardResultType = backwardLoopType;
+        if (cut.collected > 0) {
+            std::vector<Type *> loopMembers = tangentTypes;
+            std::vector<Type *> roundMembers = tangentTypes;
+            for (Type *collectedArray : cut.collectedTangentArrayType) {
+                loopMembers.push_back(collectedArray);
+                roundMembers.push_back(tt::as_ptr<ArrayType>(collectedArray)->elemType());
+            }
+            backwardLoopType   = TupleType::create(loopMembers);
+            backwardResultType = TupleType::create(roundMembers);
+        }
         const gc_node_ref_t backwardLoop = draft.addLoopNode(backwardBody, backwardLoopType);
         const uint32_t region = draft.addRegion(rt::GCRegionKind::LoopBody, 0, backwardLoop, 1);
-        gc_node_ref_t backwardRoundPort = rt::kInvalidNodeRef;
+        gc_node_ref_t backwardRoundPort =
+            draft.addPortNode(Type::Int64(), draft.allocateRuntimeSlot(Type::Int64()));
+        if (const gc_node_ref_t sourceRound = sourceRoundOf(function, cut);
+            sourceRound != rt::kInvalidNodeRef) {
+            backward.seed(sourceRound, backwardRoundPort);
+        }
         draft.setInsertRegion(region);
         const gc_node_ref_t tapeElement =
             draft.addPortNode(tapeElementType, draft.allocateRuntimeSlot(tapeElementType));
@@ -1345,8 +1529,6 @@ SplitGraph cutLoopGraph(
                 stopBackward();
                 return false;
             }
-            backwardRoundPort =
-                draft.addPortNode(Type::Int64(), draft.allocateRuntimeSlot(Type::Int64()));
             draft.setInsertRegion(region);
             // The read is `pick_at(dxs, round, rounds)`, the linear read of the rule for `xs[i]`
             // (`jvp_idx_arr`), which states the length so that the reverse law reads a number and
@@ -1401,11 +1583,19 @@ SplitGraph cutLoopGraph(
                 nextTangents[t] = read;
             }
         }
+        for (gc_node_ref_t collected : cut.collectedTangent) {
+            if (!backward.copyHalf(collected, built)) {
+                draft.setInsertRegion(0);
+                stopBackward();
+                return false;
+            }
+            nextTangents.push_back(backward.copyOf[collected]);
+        }
         gc_node_ref_t backwardResult = nextTangents.front();
-        if (tangentCount > 1) {
+        if (tangentCount > 1 || cut.collected > 0) {
             backwardResult = fillTuple(
                 draft,
-                backwardLoopType,
+                backwardResultType,
                 std::span<const gc_node_ref_t>(nextTangents.data(), nextTangents.size()));
         }
         draft.setInsertRegion(0);
@@ -1457,14 +1647,23 @@ SplitGraph cutLoopGraph(
         const auto tangentValuesOf = [&](const LoopCut &cut, gc_node_ref_t backwardLoop) {
             std::vector<gc_node_ref_t> values;
             const std::vector<Type *> types = tangentTypesOf(cut);
+            const bool tupled               = types.size() > 1 || cut.collected > 0;
             for (size_t t = 0; t < types.size(); ++t) {
-                if (types.size() == 1) {
+                if (!tupled) {
                     values.push_back(backwardLoop);
                     continue;
                 }
                 const gc_node_ref_t part = draft.addAccsNode(types[t], static_cast<uint32_t>(t));
                 draft.setNormInputs(part, std::span<const gc_node_ref_t>(&backwardLoop, 1));
                 values.push_back(part);
+            }
+            // The arrays of what the rounds collected of the tangent, after the states.
+            for (size_t c = 0; c < cut.collected; ++c) {
+                const gc_node_ref_t array = draft.addAccsNode(
+                    cut.collectedTangentArrayType[c],
+                    static_cast<uint32_t>(types.size() + c));
+                draft.setNormInputs(array, std::span<const gc_node_ref_t>(&backwardLoop, 1));
+                values.push_back(array);
             }
             return values;
         };
@@ -1490,9 +1689,15 @@ SplitGraph cutLoopGraph(
                 if (!one.tangent) {
                     continue;
                 }
-                const size_t at = static_cast<size_t>(
-                    std::find(priors[k].paired.begin(), priors[k].paired.end(), one.state) -
-                    priors[k].paired.begin());
+                const size_t at =
+                    one.collection >= 0
+                        ? priors[k].paired.size() + static_cast<size_t>(one.collection)
+                        : static_cast<size_t>(
+                              std::find(
+                                  priors[k].paired.begin(),
+                                  priors[k].paired.end(),
+                                  one.state) -
+                              priors[k].paired.begin());
                 backward.seed(one.node, tangentValues[at]);
             }
         }
@@ -1518,24 +1723,17 @@ SplitGraph cutLoopGraph(
         // computes is the tangent of what the forward half's chain computed.
         gc_node_ref_t answered = backwardLoop;
         if (cut.exitTangentRoot != rt::kInvalidNodeRef) {
-            std::vector<gc_node_ref_t> tangentValues;
-            for (size_t t = 0; t < tangentCount; ++t) {
-                if (tangentCount == 1) {
-                    tangentValues.push_back(backwardLoop);
-                    continue;
-                }
-                const gc_node_ref_t part =
-                    draft.addAccsNode(tangentTypes[t], static_cast<uint32_t>(t));
-                draft.setNormInputs(part, std::span<const gc_node_ref_t>(&backwardLoop, 1));
-                tangentValues.push_back(part);
-            }
+            const std::vector<gc_node_ref_t> tangentValues = tangentValuesOf(cut, backwardLoop);
             for (const LoopProjection &one : cut.projections) {
                 if (!one.tangent) {
                     continue;
                 }
-                const size_t at = static_cast<size_t>(
-                    std::find(cut.paired.begin(), cut.paired.end(), one.state) -
-                    cut.paired.begin());
+                const size_t at =
+                    one.collection >= 0
+                        ? tangentCount + static_cast<size_t>(one.collection)
+                        : static_cast<size_t>(
+                              std::find(cut.paired.begin(), cut.paired.end(), one.state) -
+                              cut.paired.begin());
                 backward.seed(one.node, tangentValues[at]);
             }
             if (!backward.copyHalf(cut.exitTangentRoot, built)) {

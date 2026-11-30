@@ -910,7 +910,11 @@ gc_node_ref_t memberJoinOf(
             }
             if (part == rt::kInvalidNodeRef) {
                 refuseMember(ctx, TransposeRefusalCause::Component);
-                ctx.os << " node=" << ref << " member=" << i
+                ctx.os << " node=" << ref << " kind="
+                       << (ctx.function->node(ref) != nullptr
+                               ? static_cast<int>(ctx.function->node(ref)->kind)
+                               : -1)
+                       << " member=" << i
                        << " memberType=" << (memberType != nullptr ? memberType->toString() : "?")
                        << " space=" << memberSpace.space->toString()
                        << " why=no-zero-for-an-unread-member\n";

@@ -1227,6 +1227,9 @@ struct LoopProjection {
     gc_node_ref_t node = rt::kInvalidNodeRef;
     size_t state       = 0;
     bool tangent       = false;
+    /// The collection slot the node reads (the array of what a round collected, or the array of its
+    /// tangents when `tangent`), or -1 when it reads a state.
+    int collection = -1;
 };
 
 /// The loop a lifted graph's exit is, as the cut needs it: the node, its regions, the states it
@@ -1262,6 +1265,17 @@ struct LoopCut {
     std::vector<LoopProjection> projections;
     std::vector<gc_node_ref_t> valueProjections;
     Type *elementType = nullptr;
+    /// The values the loop collects each round whose tangents it collects beside them (the lifted
+    /// loop has twice as many collection slots, the values' and then the tangents'): how many, the
+    /// nodes of the body's result that are each round's value and each round's tangent of it, and
+    /// the types of the two arrays the loop's value holds for them.
+    size_t collected = 0;
+    /// Why the loop could not be read as a cut, in the words the refusal says to the reader.
+    std::string refusedWhy;
+    std::vector<gc_node_ref_t> collectedValue;
+    std::vector<gc_node_ref_t> collectedTangent;
+    std::vector<Type *> collectedValueArrayType;
+    std::vector<Type *> collectedTangentArrayType;
     /// A loop over an array that carries a tangent hands its body the pair (element, the element's
     /// tangent) out of the two arrays zipped (`jvp`): then `elementPort` is the pair port, the two
     /// projections of it are the body's reads of the value and of the tangent, and the loop's array
