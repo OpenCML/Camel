@@ -712,6 +712,15 @@ $checkers = [ordered]@{
     # script adds no judgement of its own; the tool decides against its baseline and its exit code
     # is this entry's (`scripts/check-e9-full.mjs`).
     'e9-full'             = @{ script = 'scripts/check-e9-full.mjs'; args = @('--matrix', 'full'); compiler = $true; namedOnly = $true }
+    # The other configuration, compiled: `ENABLE_FASTVM_JIT=OFF`, through the repository's own `-D`
+    # list, into its own build directory, and no further (`scripts/check-nojit-compile.mjs`). Twice
+    # now a compile error has lived only outside the x86-64 JIT branch -- the tree compiled with the
+    # option ON and not with it OFF, and neither CI nor this gate looked at the second
+    # configuration. It is `namedOnly` because it is a whole second build of the tree: the daily
+    # full gate asks for it by name (`-Check nojit-compile`), and the frequent paths -- merge
+    # batches, pre-push, `--changed` -- must never pay for it. It does not read and does not write
+    # `.camel-opts.json`: the option is turned off in the flag array, in memory.
+    'nojit-compile'       = @{ script = 'scripts/check-nojit-compile.mjs'; args = @(); compiler = $false; namedOnly = $true }
     # The whole static layer of the release gate, in the gate's own order and with the gate's own
     # criterion: this entry exists because the layer had never actually been run on the mainline.
     # The merges only ever ran plans, and the gate's static phase -- thirteen checks, four of which
@@ -2091,7 +2100,7 @@ try {
         if ($listProblem) {
             # What the fallback would have run, counted the way the run reads it: the report has to
             # carry the size of the thing that is not run, or "it failed" is itself unreadable.
-            $layerPlans = @(git -C $Path ls-files --cached --others --exclude-standard -- test/plans/smoke test/plans/feat test/plans/regress 2>$null |
+            $layerPlans = @(git -C $Path ls-files --cached --others --exclude-standard -- test/plans/smoke test/plans/feat 2>$null |
                 Where-Object { "$_" -like '*.plan.toml' })
             Write-Host "[camel-remote] ERROR -Changed: $listProblem"
             Write-Host "[camel-remote] ERROR -Changed: the plans this change touches are unknown, so none is selected and no plan runs. The fallback this replaces would have run the whole fast layer ($($layerPlans.Count) plan file(s) under test/plans/smoke and test/plans/feat), which reads exactly like a correct selection in every reading a gate takes."
