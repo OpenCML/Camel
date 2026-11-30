@@ -3694,6 +3694,7 @@ dff8026a6da83c18 ok test/cases/modules/optim/unknown_optimizer.cml
 710c423912ae3ca0 ok test/cases/modules/pass_as_value/cse_call.cml
 9885aa5f6fab3c5e ok test/cases/modules/pass_as_value/cse_call_cli.cml
 c513f4d9ce862327 ok test/cases/modules/pass_as_value/take_cse.cml
+9800d0e679f12d7c ok test/cases/modules/pass_as_value/take_module_pass.cml
 05aa4e511a4cc9d5 ok test/cases/modules/pass_as_value/take_opt_by_named_import.cml
 af96a1c0ee9522e9 ok test/cases/modules/pass_as_value/take_opt_two_segments.cml
 e94514433001a95a ok test/cases/modules/pass_as_value/take_transforms_pass.cml

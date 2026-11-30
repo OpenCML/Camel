@@ -173,3 +173,16 @@ timeout_ms = 20000
 expect_exit = 0
 expect_stdout_contains = ["REINTERP target=subject", "REINTERP calls="]
 expect_output_not_contains = ["not exported", "is declared as imported", "PassInternalError"]
+# The same rule for a pass declared outside `std`: `tensor::fuse` is a declaration of
+# `stdlib/tensor.cml` the way `std::opt` is one of `stdlib/std.cml`, so a program takes it by its
+# module and its name, and a call applies that pass. `tensor::fuse` changes no operator, so the
+# reading below is the program the pass handed back -- the name of its graph -- which is what says
+# the call went through the module's own kernel rather than through a copy of it.
+[[tests]]
+name = "value.tensor_pass_by_module_and_name"
+desc = "`tensor::fuse` -- a pass declared in a module that is not `std` -- is taken as a value and called: the program applies the pass to the function value it is given, and the graph the call answers is that function's, so the value is the module's own pass and the call reached its kernel."
+case = "../../../cases/modules/pass_as_value/take_module_pass.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "taken: f\n"
+expect_output_not_contains = ["not exported", "is declared as imported", "PassInternalError"]

@@ -1,0 +1,23 @@
+// The pass this case takes is declared in `stdlib/tensor.cml`, and its kernel is that module's own
+// (`tensor:fuse`). A module that is not `std` exports its passes the same way `std` does: the
+// declaration is a function value a program may take and call (design principles 9.1/9.3), and the
+// call runs the module's kernel. `tensor::fuse` writes the implementation choice of the tensor
+// operators as node attributes and changes no operator (design principles 9.3), so the program it
+// hands back is the program it was given -- which is what the reading below says: the pass was taken
+// by its module and its name, the call went through, and the graph it answered is `f`'s.
+import tensor
+import { graph_of, name } from graph
+
+func f(x: float) => float {
+    return 3.0 / x
+}
+
+func main() spelling sync {
+    // `tensor::fuse`, by its module and its name: the declaration is the value (the import above is
+    // what brings the module in).
+    let p = tensor::fuse
+    // A call applies the pass to the function value it is given and hands the program back; `!!` is
+    // the fallback the pass's `F!` answer needs where it is called.
+    let g = p(f) !! f
+    println(`taken: ${name(graph_of(g))}`)
+}
