@@ -1061,7 +1061,8 @@ export function main(argv = process.argv.slice(2)) {
         {
             cwd: REPO_ROOT,
             stdio: 'inherit',
-            env: process.env
+            // The base a `--changed` run compared with, for the record of the tree it read.
+            env: options.changed ? { ...process.env, CAMEL_READING_BASE: changedBase() } : process.env
         }
     )
     if (caseArgs.length > 0) {

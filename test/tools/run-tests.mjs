@@ -24,6 +24,7 @@ import { RUN_DIRS_KEPT, SCRATCH_DIR, formatRetention, pruneRunnerOutput, runnerO
 import { judgeTree, markChildrenNested, readTreeState, readTreeStateAsync, startTreeWatch, treeGuardRole } from './tree-guard.mjs'
 import { argProblems } from './cli-arg-domains.mjs'
 import { tierAccountingLine, tierAccountingProblems } from './tier-accounting.mjs'
+import { writeLaneRecord } from '../../scripts/lib/own-reading.mjs'
 import { formatIsoTime, provenanceLine, staleAllowedMark } from './provenance.mjs'
 import { normalizeReading, READING_NORMAL_VERSION } from './reading-normal.mjs'
 import { describeRefusals, formatRefusalSpec, matchesRefusal, parseRefusalSpec, refusals } from './reading-refusal.mjs'
@@ -2108,6 +2109,42 @@ function readProvenance(options) {
         tier: options.tier,
         jobs: options.jobs,
     })
+}
+
+/**
+ * The record of which tree this run read (`scripts/lib/own-reading.mjs`), written to the git common
+ * directory so a merge of this very tree need not read it again. A dirty checkout has no tree to
+ * name and `--update-golden`, `--compile-only` and an empty selection judge nothing, so they write
+ * none; `--entry` or a recorded case list (`--changed`) ran only some cases of the plans, which the
+ * record states as `cases=narrowed`. Returns the record's fields, or null.
+ */
+function laneReadingRecord(options, outcome) {
+    if (options.updateGolden || options.compileOnly || options.selectionEmpty) return null
+    const commit = gitOutput(['rev-parse', 'HEAD'])
+    const tree = gitOutput(['rev-parse', 'HEAD^{tree}'])
+    const porcelain = gitOutput(['status', '--porcelain'])
+    if (!commit || !tree || porcelain === null || porcelain.split(String.fromCharCode(10)).some((line) => line.trim() !== '')) return null
+    const changed = options.selectionCases !== null
+    const planRoot = path.relative(REPO_ROOT, PLANS_ROOT)
+    const targets = options.targets.length > 0 ? options.targets.map((one) => path.relative(REPO_ROOT, one)) : [planRoot]
+    const reds = outcome.timings
+        .filter((row) => row.red !== false && (row.tier === undefined || row.tier === 'fast'))
+        .map((row) => ({ plan: row.plan, test: row.test, plan_path: row.plan_path, flaky: row.flaky }))
+    const summary = outcome.summary
+    return {
+        commit,
+        tree,
+        mode: changed ? 'changed' : 'named',
+        base: changed ? process.env.CAMEL_READING_BASE ?? '' : '',
+        cases: changed || options.entries.length > 0 ? 'narrowed' : 'whole',
+        plans: targets,
+        backends: options.backends,
+        tier: options.tier,
+        total: summary.pass + summary.fail + summary.skip + summary.xfail + summary.flaky,
+        pass: summary.pass,
+        fail: summary.fail,
+        reds
+    }
 }
 
 function printProvenance(options) {
@@ -6401,6 +6438,7 @@ async function main() {
         fs.rmSync(TEST_SCRATCH_RUN, { recursive: true, force: true })
     }
 
+    const readingRecord = laneReadingRecord(options, outcome)
     const split = gateSplit(outcome.wallMs)
     const cpuReadings = summarizeCpuReadings(outcome.timings)
     const slotTiming = summarizeSlotTimings(
@@ -6440,11 +6478,19 @@ async function main() {
                 // measured: the paths, the tests that were running when each appeared, and the two
                 // readings the verdict is the difference of (test/tools/tree-guard.mjs).
                 tree: treeVerdict,
+                // The tree this run read, when it read one whole: a merge of that tree reads it again
+                // only when this does not cover what the merge reads. The same fields are written
+                // to `<git common dir>/camel-read/<sha>.lane` on the machine that ran the plans.
+                reading_record: readingRecord,
             },
             null,
             2
         )
     )
+    if (readingRecord) {
+        const common = gitOutput(['rev-parse', '--git-common-dir'])
+        if (common) writeLaneRecord(path.resolve(REPO_ROOT, common), readingRecord)
+    }
 
     // A run that starts no test measures nothing, and the code says which kind of nothing: 2 is
     // "not measured" -- the same code a missing install and an unreadable selection get -- while 0
