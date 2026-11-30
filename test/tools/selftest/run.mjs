@@ -1049,8 +1049,8 @@ for (const file of [
     'benchmarks/train.py',
     'test/cases/perf/fib_recursive.cml',
     'test/plans/perf/fib.plan.toml',
-    'test/plans/gpu/tiles_regions.plan.toml',
-    'test/plans/feat/mm/gc.plan.toml',
+    'test/plans/stress/gpu/tiles_regions.plan.toml',
+    'test/plans/stress/mm/gc.plan.toml',
     'test/plans/feat/opt/progen.plan.toml',
 ]) {
     if (plansForChanges([file]) !== null) {
@@ -1089,6 +1089,7 @@ const selectionDoc = JSON.parse(fs.readFileSync(path.join(repoRoot, 'test', 'pla
 const forbiddenPlan = (name) =>
     name === 'perf' ||
     name.startsWith('perf/') ||
+    name.startsWith('stress/') ||
     name === 'feat/mm/gc' ||
     name.startsWith('feat/mm/gc.') ||
     name.startsWith('feat/mm/gc_') ||
@@ -1178,16 +1179,12 @@ const RULELESS_ALLOWED = [
         why: 'the perf plans are deliberately not selectable',
     },
     {
-        match: /^test\/plans\/feat\/mm\/gc(\.plan\.toml|_collections\.plan\.toml|_elder_exhaustion\.plan\.toml|_root_window\.plan\.toml)$/,
-        why: 'the GC-stress plans are deliberately not selectable',
+        match: /^test\/plans\/stress\//,
+        why: 'the stress plans are read only when someone names one, and a change never selects them',
     },
     {
         match: /^test\/plans\/feat\/opt\/progen\.plan\.toml$/,
         why: 'a progen plan edit falls back to the fast layer: the plan is named only by the rule for test/tools/progen/, not by its own file or by a case',
-    },
-    {
-        match: /^test\/plans\/gpu\/tiles_(regions|decorator)\.plan\.toml$/,
-        why: 'these GPU plans are GC stress and deliberately not selectable',
     },
 ]
 // The index plus the files git would add: a class added but not committed yet must be caught

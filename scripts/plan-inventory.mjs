@@ -57,7 +57,8 @@ export const FAST_TARGETS = ['test/plans']
 // `tier = "slow"`, and the whole-plan slow files (the GPU tile plans, the two collection plans, the
 // corpus sweep). The performance plans (`test/plans/perf/`) are in no layer of this list or of the
 // fast layer: a build host does not read them (test/tools/plan-kinds.mjs), and the workstation's
-// measurement line names them itself.
+// measurement line names them itself; the stress plans (`test/plans/stress/`) are in none either, and
+// are read only when someone names one.
 //
 // The list grew on 2026-11-24 with the 261 cases the first full fast-layer record measured over
 // 2 s (internal/reports/2026-11-24-test-suite-inventory.cn.md, appendix B): a case is out of the
@@ -184,10 +185,7 @@ export const SLOW_PLANS = [
     'test/plans/feat/linear/var_reference.plan.toml',
     'test/plans/feat/mm/capacity.plan.toml',
     'test/plans/feat/mm/context_lifetime.plan.toml',
-    'test/plans/feat/mm/gc.plan.toml',
-    'test/plans/feat/mm/gc_elder_exhaustion.plan.toml',
     'test/plans/feat/mm/gc_pacing.plan.toml',
-    'test/plans/feat/mm/gc_soak.plan.toml',
     'test/plans/feat/mm/graph_space.plan.toml',
     'test/plans/feat/mm/mem_blocks.plan.toml',
     'test/plans/feat/mm/process_state.plan.toml',
@@ -333,6 +331,11 @@ export const SLOW_PLANS = [
     'test/plans/probe/dpack5.plan.toml',
     'test/plans/smoke/core.plan.toml',
 ]
+
+// Plans whose slow entries are read by `--tier slow` and never by naming the file, because the file
+// also holds a far larger milestone layer that naming it would run: the poison sweep's sampled copies
+// are slow, and every other copy of it is milestone.
+export const SLOW_BY_TIER_ONLY = ['test/plans/feat/mm/gc_poison_sweep.plan.toml']
 
 // The milestone layer is not a list here either: it is every test whose own tier line (or its
 // plan's) says `milestone`, which `--tier milestone` selects -- `agents/test.md`, General Policy:
@@ -500,6 +503,9 @@ export function planInventoryProblems() {
         // layer's by their own `tier` lines, and the gate runs the whole file; there is nothing
         // left for this loop to decide about it.
         if (slowSet.has(key)) continue
+        // A sweep whose sampled copies are `slow` and whose other copies are `milestone`: naming the
+        // file would run every copy, so `--tier slow` reads the sample and this list does not name it.
+        if (SLOW_BY_TIER_ONLY.includes(key)) continue
         slowOutside += slowTests
         if (!fastReaches(key)) {
             problems.push(

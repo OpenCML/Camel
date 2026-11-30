@@ -200,7 +200,7 @@ const TEST_FIELDS = new Set([
 ])
 const SWEEP_FIELDS = new Set([
     'name', 'plans', 'exclude', 'envs', 'args', 'skip_env_prefix', 'skip_args_prefix', 'timeout_scale',
-    'fast_sample', 'risk_tags', 'risk_sample',
+    'fast_sample', 'risk_tags', 'risk_sample', 'sample_tier',
 ])
 
 /** A plan file that contradicts the schema; it fails the plan, not the run. */
@@ -617,6 +617,9 @@ function validatePlanSchema(doc, planPath) {
             : `[[sweeps]] entry #${index + 1}`
         checkFields(planPath, sweep, SWEEP_FIELDS, where)
         checkListFields(planPath, sweep, where, SWEEP_LIST_FIELDS)
+        if (sweep.sample_tier !== undefined && sweep.sample_tier !== 'fast' && sweep.sample_tier !== 'slow') {
+            throw new PlanSchemaError(`${planLabel(planPath)}: ${where}: sample_tier must be 'fast' or 'slow', got ${JSON.stringify(sweep.sample_tier)}`)
+        }
     }
     // The fields this change implemented get a type check too: a plan that sets one of them to a
     // number must fail here, where the file and the test are named, not later inside an assertion.
@@ -1245,10 +1248,10 @@ function runProcess(command, args, { cwd, env, timeoutMs, marks, cpuReport = fal
 
 /**
  * The plans a target reaches. A target that is the plans root is "the whole tree", and the whole
- * tree is every plan but the performance ones (`BUILD_HOST_EXCLUDED_KINDS`): a build host asking for
- * everything must not start a timing verdict, and the one definition lives in plan-kinds.mjs. A
- * target that names `perf/` itself, or a plan under it, is read: that is how the workstation's
- * measurement line asks.
+ * tree is every plan but the performance and stress ones (`WHOLE_TREE_EXCLUDED_KINDS`): asking a
+ * host for everything must start neither a timing verdict nor a soak, and the one definition lives in
+ * plan-kinds.mjs. A target that names `perf/` or `stress/`, or a plan under one, is read: that is
+ * how the workstation's measurement line and a developer working on the module ask.
  */
 function plansOfTarget(target) {
     const found = walkPlans(target)
@@ -4109,6 +4112,9 @@ export function expandSweeps(doc, planPath) {
         // safepoints in more ways, so one sample is thin there), the rest keep `fast_sample`.
         const fastSample = Number.isInteger(sweep.fast_sample) && sweep.fast_sample > 0 ? sweep.fast_sample : 0
         const riskTags = new Set((sweep.risk_tags || []).map((tag) => String(tag)))
+        // The layer the sampled copies land in (default `fast`); the copies the sample did not take are
+        // `milestone` either way.
+        const sampleTier = sweep.sample_tier === 'slow' ? 'slow' : 'fast'
         const riskSample = Number.isInteger(sweep.risk_sample) && sweep.risk_sample > 0 ? sweep.risk_sample : 0
         for (const source of sweepSources(sweep, planPath)) {
             const { doc: sourceDoc, tests: sourceTests } = loadPlanTests(source)
@@ -4169,7 +4175,7 @@ export function expandSweeps(doc, planPath) {
                     ...(typeof test.verify_script_path === 'string'
                         ? { verify_script_path: path.resolve(sourceDir, test.verify_script_path) }
                         : {}),
-                    ...(sampleCount > 0 ? { tier: sampled.has(test) ? 'fast' : 'milestone' } : {}),
+                    ...(sampleCount > 0 ? { tier: sampled.has(test) ? sampleTier : 'milestone' } : {}),
                 })
             }
         }

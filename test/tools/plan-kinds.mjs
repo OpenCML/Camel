@@ -1,19 +1,22 @@
 // Copyright (c) the OpenCML Organization
 // SPDX-License-Identifier: MIT
 
-// The three kinds of plan, and the one place that says what each is for.
+// The four kinds of plan, and the one place that says what each is for.
 //
 //   feat     what the program does is right: outputs, refusals, diagnostics
 //   regress  a fixed defect has not come back
 //   perf     time, CPU, memory and scaling; the only kind whose verdict depends on how busy the
 //            machine is
+//   stress   a long, heavy run that presses on one module (the collector, the allocator); judged
+//            like a functional plan but too costly for any automatic reading
 //
 // Functional and regression plans judge correctness, which is the same on any machine, so a build
 // host reads them. A performance reading is only meaningful on a machine nobody else is using, so
-// the build host never reads `perf/`. Everything that needs to know which directory is which, or
+// the build host never reads `perf/`; a stress plan is read by nobody automatically, only when
+// someone names it. Everything that needs to know which directory is which, or
 // what "the whole tree" means on a shared host, imports it from here instead of spelling it again.
-// The design is docs/design/testing/README.cn.md; the conventions are docs/test-plans.md, "Three
-// kinds of plan".
+// The design is docs/design/testing/README.cn.md; the conventions are docs/test-plans.md, "Four
+// Kinds Of Plan".
 
 import fs from 'node:fs'
 import path from 'node:path'
@@ -22,7 +25,7 @@ import { fileURLToPath } from 'node:url'
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 
 /** Plan directories under test/plans, by kind. */
-export const PLAN_KINDS = ['feat', 'regress', 'perf']
+export const PLAN_KINDS = ['feat', 'regress', 'perf', 'stress']
 
 /**
  * The kinds whose directory layout is the feature tree's: `regress/<path>/<stem>` is the regression
@@ -31,14 +34,15 @@ export const PLAN_KINDS = ['feat', 'regress', 'perf']
 export const MIRRORED_KINDS = ['feat', 'regress']
 
 /**
- * The kinds a shared build host does not read. "The whole plan tree" -- no target, `all`,
- * `test/plans` -- means every plan except these; a kind is read only when a target names it
- * (`test/plans/perf`, `--perf`).
+ * The kinds "the whole plan tree" leaves out -- no target, `all`, `test/plans` -- so that asking for
+ * everything starts neither. A kind is read only when a target names it (`test/plans/perf`,
+ * `--perf`, `test/plans/stress/mm/gc_soak.plan.toml`). `stress` is left out on every host; `perf` is
+ * left out too, because the only reading of it is the workstation's measurement line, which names it.
  */
-export const BUILD_HOST_EXCLUDED_KINDS = ['perf']
+export const WHOLE_TREE_EXCLUDED_KINDS = ['perf', 'stress']
 
 /** The id prefix a plan of a kind carries; feature plans keep their `<dir>.<stem>` ids unprefixed. */
-export const ID_PREFIX = { feat: '', regress: 'regress.', perf: 'perf.' }
+export const ID_PREFIX = { feat: '', regress: 'regress.', perf: 'perf.', stress: 'stress.' }
 
 /** The kind of a plan path (absolute, or relative to the repository), or null outside the three. */
 export function planKindOf(planPath, plansRoot = path.join(REPO_ROOT, 'test', 'plans')) {
@@ -47,10 +51,10 @@ export function planKindOf(planPath, plansRoot = path.join(REPO_ROOT, 'test', 'p
     return PLAN_KINDS.includes(relative[0]) ? relative[0] : null
 }
 
-/** Whether a whole-tree reading on the build host leaves this plan out. */
+/** Whether a whole-tree reading leaves this plan out. */
 export function excludedFromWholeTree(planPath, plansRoot) {
     const kind = planKindOf(planPath, plansRoot)
-    return kind !== null && BUILD_HOST_EXCLUDED_KINDS.includes(kind)
+    return kind !== null && WHOLE_TREE_EXCLUDED_KINDS.includes(kind)
 }
 
 function walk(directory, out = []) {
@@ -106,10 +110,12 @@ export function planKindProblems(repoRoot = REPO_ROOT) {
                     problems.push(`${relative}: id '${id}' of a ${kind} plan starts with '${ID_PREFIX[kind]}'`)
                 }
             }
-            if (kind === 'regress') {
-                const mirrored = path.join(plansRoot, 'feat', path.dirname(path.relative(path.join(plansRoot, 'regress'), planPath)))
-                if (!fs.existsSync(mirrored)) {
-                    problems.push(`${relative}: regress/ mirrors feat/, and feat/${path.dirname(relative.slice('regress/'.length))} does not exist`)
+            if (kind === 'regress' || kind === 'stress') {
+                // regress/ mirrors feat/; stress/ mirrors the tree the plan came from, feat/ or one beside it (gpu/).
+                const directory = path.dirname(path.relative(path.join(plansRoot, kind), planPath))
+                const homes = kind === 'regress' ? ['feat'] : ['feat', '.']
+                if (!homes.some((home) => fs.existsSync(path.join(plansRoot, home, directory)))) {
+                    problems.push(`${relative}: ${kind}/ mirrors ${kind === 'regress' ? 'feat/' : 'feat/ or a tree beside it (gpu/)'}, and ${directory} is in neither`)
                 }
             }
             if (kind !== 'perf') {

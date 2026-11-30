@@ -14,17 +14,18 @@ Test plans describe how the repository test runner executes Camel cases, compare
 
 When adding a new feature or test case, manually run the case from the command line first, inspect the raw execution flow and stdout/stderr, then write the plan assertions that lock in the intended behavior.
 
-## Three Kinds Of Plan
+## Four Kinds Of Plan
 
-A test answers one of three questions, and the answer decides where it lives and which machine
-reads it. The reasoning is in `docs/design/testing/README.cn.md`; this section is the filing rules
-the tree is held to.
+A test answers one of four questions, and the answer decides where it lives, which machine reads it
+and whether anything reads it automatically. The reasoning is in `docs/design/testing/README.cn.md`;
+this section is the filing rules the tree is held to.
 
 | Kind | Judges | Directory | Read by |
 |---|---|---|---|
 | functional | outputs, refusals and diagnostics match what the language and libraries specify | `test/plans/feat/**` | the build host: a merge reads what it touches, a promotion reads the whole layer |
 | regression | one fixed defect has not come back | `test/plans/regress/**` | the build host, under the same layer rules as functional |
 | performance | time, CPU, memory, scaling | `test/plans/perf/**` | only the workstation measurement line; never the build host |
+| stress | the collector and the allocator hold up under a long, heavy run (soaks, forced-collection modes, large live sets) | `test/plans/stress/**` | nothing automatic: only someone who names the plan, while working on the module it presses on |
 
 The rules, each one enforced where it is cheap to:
 
@@ -33,32 +34,44 @@ The rules, each one enforced where it is cheap to:
   functional or regression entry may carry `timeout_ms`, but only as a hang guard, generous enough
   not to fire when the host is loaded. An entry that also checks a result is two entries: the
   functional one keeps the result and has no budget; the performance one is the same program with
-  the budget.
-- **`regress/` mirrors `feat/`.** The regression plan of `feat/<path>/<stem>.plan.toml` is
-  `regress/<path>/<stem>.plan.toml`, and a performance entry moved out of a functional plan goes to
-  `perf/<path>/<stem>.plan.toml`. A `perf/` plan that already covers the same thing takes the entry
-  instead of a new file. The selftest fails a `regress/` directory with no counterpart under
-  `feat/`.
+  the budget. A count (operator calls, allocated blocks, nodes executed) is the same on every machine
+  and is not a performance verdict: it is judged like any other output, in `feat/` or `regress/`.
+- **A stress plan is not a performance plan and not a functional gate.** It is judged like a
+  functional plan (the program must print what it prints, the checks must hold), but it costs so much
+  that no reading runs it: not a merge, a promotion, the build host's whole-tree reading or the
+  workstation's measurement line, and `--changed` never selects it. A developer working on the
+  collector or the allocator names it: `node scripts/test.js test/plans/stress/mm/gc_soak.plan.toml`.
+  Each stress plan says in its header why it is not read by default. The poison sweep
+  (`feat/mm/gc_poison_sweep`) is a memory-safety check, not a stress plan: it stays in `feat/`, with
+  its sampled copies in the slow layer.
+- **`regress/` and `stress/` mirror the tree they came from.** The regression plan of
+  `feat/<path>/<stem>.plan.toml` is `regress/<path>/<stem>.plan.toml`; a stress plan moved out of
+  `feat/mm/gc.plan.toml` is `stress/mm/gc.plan.toml`, and one moved out of `gpu/` is under
+  `stress/gpu/`. A performance entry moved out of a functional plan goes to
+  `perf/<path>/<stem>.plan.toml`; a `perf/` plan that already covers the same thing takes the entry
+  instead of a new file. The selftest fails a `regress/` or `stress/` directory with no counterpart.
 - **The plan `id` carries the kind.** A test is named `<id>/<test>`, and `id` is the plan's
   declared `id`, else its file stem. Functional ids keep their form (`<dir>.<stem>`, unprefixed);
-  a regression id is `regress.<dir>.<stem>` and a performance id is `perf.<dir>.<stem>` (or
-  `perf.<stem>` for a plan directly in `perf/`). Because the kind is in the id, the same stem in
-  two kinds cannot give two tests one name, and a test keeps a readable name when it moves.
-  Regression and performance plans must declare their `id`; ids are unique across the tree.
-  `node test/tools/plan-kinds.mjs` prints the problems, and the runner self-test fails on them.
+  a regression id is `regress.<dir>.<stem>`, a performance id `perf.<dir>.<stem>` (or
+  `perf.<stem>` for a plan directly in `perf/`) and a stress id `stress.<dir>.<stem>`. Because the
+  kind is in the id, the same stem in two kinds cannot give two tests one name, and a test keeps a
+  readable name when it moves. Regression, performance and stress plans must declare their `id`; ids
+  are unique across the tree. `node test/tools/plan-kinds.mjs` prints the problems, and the runner
+  self-test fails on them.
 - **Selection.** `--changed` selects `regress/` exactly as it selects `feat/`: a directory rule that
   mirrors a source path into `test/plans/feat` mirrors it into `test/plans/regress` too
-  (`MIRRORED_KINDS` in `test/tools/plan-kinds.mjs`). `perf/` stays unselectable.
-- **The whole tree is every kind but performance.** With no target, with `all`, or with
-  `test/plans`, the runner reads every plan outside `test/plans/perf/`; `perf/` is read only when a
-  target names it (`test/plans/perf`, `--perf`). The daily whole-tree reading, the promotion layer
-  command and the release gate all name the tree this way, so a build host cannot read a
-  performance plan by asking for "everything". `BUILD_HOST_EXCLUDED_KINDS` in
-  `test/tools/plan-kinds.mjs` is the one definition.
+  (`MIRRORED_KINDS` in `test/tools/plan-kinds.mjs`). `perf/` and `stress/` stay unselectable.
+- **The whole tree leaves out performance and stress.** With no target, with `all`, or with
+  `test/plans`, the runner reads every plan outside `test/plans/perf/` and `test/plans/stress/`;
+  either is read only when a target names it (`test/plans/perf`, `--perf`, a stress plan's path). The
+  daily whole-tree reading, the promotion layer command and the release gate all name the tree this
+  way, so asking for "everything" cannot start a timing verdict or a soak. `WHOLE_TREE_EXCLUDED_KINDS`
+  in `test/tools/plan-kinds.mjs` is the one definition. To resume a stress plan as an automatic
+  reading, move it back under `feat/` with its tier.
 - **Moving entries.** A batch that moves entries between plans records `old name -> new name` in
   `test/selection/moved-entries.json` and is proved with
   `node scripts/check-moved-entries.mjs --before <ref> --after <ref>`: moved entries are
-  byte-identical apart from location, the entry count across the three kinds changes only by the
+  byte-identical apart from location, the entry count across the kinds changes only by the
   entries a split adds, and every old name resolves to exactly one new entry.
 
 ## Running The Tests
@@ -743,8 +756,7 @@ shares no case with a fast plan, so the list cannot excuse nothing.
 What a rule deliberately does **not** select, because the project forbids it on a shared host:
 
 - `test/plans/perf/**` (benchmarks and the PyTorch showcase comparisons);
-- the GC-stress plans `feat/mm/gc`, `feat/mm/gc_collections`, `feat/mm/gc_elder_exhaustion`,
-  `feat/mm/gc_root_window`, `gpu/tiles_regions`.
+- the stress plans, `test/plans/stress/**` (the collector's soaks and forced-collection runs).
 
 No file rule names them, and the `test/plans/` self rule excludes them: editing one of those plan
 files falls back to the fast layer instead of running the plan. A change that is only relevant to
@@ -1092,7 +1104,7 @@ Every `[[tests]]` entry may use these common fields:
   budget is declared together with a timeout (the runner refuses `cpu_budget_ms` without
   `timeout_ms`), and, like `timeout_ms`, it states the measurement its number came from in a comment
   next to the value.
-  Only plans under `test/plans/perf/` declare it (see "Three Kinds Of Plan"); `node test/tools/plan-kinds.mjs`
+  Only plans under `test/plans/perf/` declare it (see "Four Kinds Of Plan"); `node test/tools/plan-kinds.mjs`
   reports it in a functional or regression plan.
 - `normalizers`
   Optional string array applied to captured output before assertions.
@@ -1733,7 +1745,7 @@ safepoints in more ways, so one sample is thin there); every other source plan k
 `fast_sample`. The first tests of each source plan are taken, preferring one whose program runs
 to completion; without either field every copy follows the plan's layer, and with `fast_sample`
 the copies the sample did not take are the `milestone` layer -- the full sweep is a milestone run,
-and `--tier milestone` is what selects those copies. `feat/mm/gc_poison_sweep.plan.toml` is the
+and `--tier milestone` is what selects those copies. `sample_tier = "slow"` puts the sampled copies in the slow layer instead of the fast one (`fast` is the default; the poison sweep uses `slow`). `feat/mm/gc_poison_sweep.plan.toml` is the
 sweep: it checks the handle rules of the collector (`docs/technical/36_gc_handle_rules.md`)
 against the tests of the modules, so an operator added later is covered as soon as it has a
 test. A test that cannot run under a sweep (it asserts wall-clock time, or which graphs a back

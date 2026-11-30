@@ -224,9 +224,9 @@ last one took, so the collector takes at most a third of a run however often the
 settings, where the stress asks for a collection at every safepoint -- says so with
 `std::prl gc_stress=true`, which serves every collection it asks for: with the pacing, the gate
 skipped 3,525 of the 3,532 polls of the `_prl` arms of
-`test/plans/feat/mm/gc_collections.plan.toml` and left them with 12 collections against the
+`test/plans/stress/mm/gc_collections.plan.toml` and left them with 12 collections against the
 3,538 the same case made on `std::fvm`. Every other run keeps the pacing, which is what the
-`std::prl` arms of `test/plans/feat/mm/gc_elder_exhaustion.plan.toml` are sized against.
+`std::prl` arms of `test/plans/stress/mm/gc_elder_exhaustion.plan.toml` are sized against.
 
 **The stack of a worker thread, and a dependency on the inside of Taskflow.** The evaluator nests
 on the native stack, and the default recursion limit is measured against 8 MiB (section 4.4).

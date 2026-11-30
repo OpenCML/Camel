@@ -1,6 +1,6 @@
 id = "mm.process_state"
 order = 372
-tier = "fast"
+tier = "slow"
 tags = ["feat", "mm", "gc", "process-state"]
 desc = """
 The process-level state of the runtime, registered by the owner that holds it (C24).

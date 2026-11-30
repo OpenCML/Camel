@@ -26,7 +26,7 @@ GC/MM plan and case directories above.
 The current centralized plan file is:
 
 ```text
-test/plans/feat/mm/gc.plan.toml
+test/plans/stress/mm/gc.plan.toml
 ```
 
 The capacity of the spaces the compiled program lives in (growth by segments, the limits and
@@ -181,7 +181,7 @@ $env:PATH = "$env:CAMEL_HOME\bin;$env:PATH"
 Objective: prove that GC behavior is observable and heap invariants can be checked without changing
 language-level cases.
 
-Automated tests in `test/plans/feat/mm/gc.plan.toml`:
+Automated tests in `test/plans/stress/mm/gc.plan.toml`:
 
 - `gc.verify_stress_nvm`
 - `gc.verify_stress_fvm`

@@ -307,6 +307,1062 @@
       "plan": "test/plans/feat/reduce_layout_counts.plan.toml",
       "split": true,
       "derived": true
+    },
+    {
+      "old": "mm.gc/gc.verify_stress_nvm",
+      "new": "stress.mm.gc/gc.verify_stress_nvm",
+      "plan": "test/plans/stress/mm/gc.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc/gc.verify_stress_fvm",
+      "new": "stress.mm.gc/gc.verify_stress_fvm",
+      "plan": "test/plans/stress/mm/gc.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc/gc.verify_stress_prl",
+      "new": "stress.mm.gc/gc.verify_stress_prl",
+      "plan": "test/plans/stress/mm/gc.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc/gc.snapshot_json",
+      "new": "stress.mm.gc/gc.snapshot_json",
+      "plan": "test/plans/stress/mm/gc.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc/gc.config_and_summary",
+      "new": "stress.mm.gc/gc.config_and_summary",
+      "plan": "test/plans/stress/mm/gc.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc/gc.manual_collect_passes",
+      "new": "stress.mm.gc/gc.manual_collect_passes",
+      "plan": "test/plans/stress/mm/gc.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc/gc.young_copying_major_stress_heap",
+      "new": "stress.mm.gc/gc.young_copying_major_stress_heap",
+      "plan": "test/plans/stress/mm/gc.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc/gc.young_copying_both_stress_heap",
+      "new": "stress.mm.gc/gc.young_copying_both_stress_heap",
+      "plan": "test/plans/stress/mm/gc.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc/gc.remembered_set_minor_copying",
+      "new": "stress.mm.gc/gc.remembered_set_minor_copying",
+      "plan": "test/plans/stress/mm/gc.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc/gc.foreign_resource_lifetime",
+      "new": "stress.mm.gc/gc.foreign_resource_lifetime",
+      "plan": "test/plans/stress/mm/gc.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc/gc.poison_selftest",
+      "new": "stress.mm.gc/gc.poison_selftest",
+      "plan": "test/plans/stress/mm/gc.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc/gc.tuple_trace_guard",
+      "new": "stress.mm.gc/gc.tuple_trace_guard",
+      "plan": "test/plans/stress/mm/gc.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc/gc.macro_constants.poison.nvm",
+      "new": "stress.mm.gc/gc.macro_constants.poison.nvm",
+      "plan": "test/plans/stress/mm/gc.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc/gc.macro_constants.moving_stress.nvm",
+      "new": "stress.mm.gc/gc.macro_constants.moving_stress.nvm",
+      "plan": "test/plans/stress/mm/gc.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc/gc.macro_constants.poison.fvm",
+      "new": "stress.mm.gc/gc.macro_constants.poison.fvm",
+      "plan": "test/plans/stress/mm/gc.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc/gc.macro_constants.moving_stress.fvm",
+      "new": "stress.mm.gc/gc.macro_constants.moving_stress.fvm",
+      "plan": "test/plans/stress/mm/gc.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc/gc.macro_constants.poison.prl",
+      "new": "stress.mm.gc/gc.macro_constants.poison.prl",
+      "plan": "test/plans/stress/mm/gc.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc/gc.macro_constants.moving_stress.prl",
+      "new": "stress.mm.gc/gc.macro_constants.moving_stress.prl",
+      "plan": "test/plans/stress/mm/gc.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc/gc.macro_constants.poison.jit",
+      "new": "stress.mm.gc/gc.macro_constants.poison.jit",
+      "plan": "test/plans/stress/mm/gc.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc/gc.macro_constants.moving_stress.jit",
+      "new": "stress.mm.gc/gc.macro_constants.moving_stress.jit",
+      "plan": "test/plans/stress/mm/gc.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc/gc.heap_workload.poison.nvm",
+      "new": "stress.mm.gc/gc.heap_workload.poison.nvm",
+      "plan": "test/plans/stress/mm/gc.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc/gc.heap_workload.poison.fvm",
+      "new": "stress.mm.gc/gc.heap_workload.poison.fvm",
+      "plan": "test/plans/stress/mm/gc.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc/gc.heap_workload.poison.prl",
+      "new": "stress.mm.gc/gc.heap_workload.poison.prl",
+      "plan": "test/plans/stress/mm/gc.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc/gc.heap_workload.poison.jit",
+      "new": "stress.mm.gc/gc.heap_workload.poison.jit",
+      "plan": "test/plans/stress/mm/gc.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc/gc.born_old.poison.nvm",
+      "new": "stress.mm.gc/gc.born_old.poison.nvm",
+      "plan": "test/plans/stress/mm/gc.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc/gc.born_old.moving_stress.nvm",
+      "new": "stress.mm.gc/gc.born_old.moving_stress.nvm",
+      "plan": "test/plans/stress/mm/gc.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc/gc.born_old.poison.fvm",
+      "new": "stress.mm.gc/gc.born_old.poison.fvm",
+      "plan": "test/plans/stress/mm/gc.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc/gc.born_old.moving_stress.fvm",
+      "new": "stress.mm.gc/gc.born_old.moving_stress.fvm",
+      "plan": "test/plans/stress/mm/gc.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc/gc.born_old.poison.prl",
+      "new": "stress.mm.gc/gc.born_old.poison.prl",
+      "plan": "test/plans/stress/mm/gc.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc/gc.born_old.moving_stress.prl",
+      "new": "stress.mm.gc/gc.born_old.moving_stress.prl",
+      "plan": "test/plans/stress/mm/gc.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc/gc.jit_object_constant.poison",
+      "new": "stress.mm.gc/gc.jit_object_constant.poison",
+      "plan": "test/plans/stress/mm/gc.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc/gc.jit_object_constant.default",
+      "new": "stress.mm.gc/gc.jit_object_constant.default",
+      "plan": "test/plans/stress/mm/gc.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc/gc.rewrite_condition_keeps_drafts_rooted",
+      "new": "stress.mm.gc/gc.rewrite_condition_keeps_drafts_rooted",
+      "plan": "test/plans/stress/mm/gc.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc/gc.saturation_condition_keeps_drafts_rooted",
+      "new": "stress.mm.gc/gc.saturation_condition_keeps_drafts_rooted",
+      "plan": "test/plans/stress/mm/gc.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc/gc.runtime_graph_constants.moving.nvm",
+      "new": "stress.mm.gc/gc.runtime_graph_constants.moving.nvm",
+      "plan": "test/plans/stress/mm/gc.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc/gc.runtime_graph_constants.moving.fvm",
+      "new": "stress.mm.gc/gc.runtime_graph_constants.moving.fvm",
+      "plan": "test/plans/stress/mm/gc.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc/gc.live_table.generational.nvm",
+      "new": "stress.mm.gc/gc.live_table.generational.nvm",
+      "plan": "test/plans/stress/mm/gc.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc/gc.live_table.generational.fvm",
+      "new": "stress.mm.gc/gc.live_table.generational.fvm",
+      "plan": "test/plans/stress/mm/gc.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc/gc.live_table.generational.prl",
+      "new": "stress.mm.gc/gc.live_table.generational.prl",
+      "plan": "test/plans/stress/mm/gc.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc/gc.macro_round_lifetime.moving_stress.nvm",
+      "new": "stress.mm.gc/gc.macro_round_lifetime.moving_stress.nvm",
+      "plan": "test/plans/stress/mm/gc.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc/gc.macro_round_lifetime.moving_stress.fvm",
+      "new": "stress.mm.gc/gc.macro_round_lifetime.moving_stress.fvm",
+      "plan": "test/plans/stress/mm/gc.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc/gc.macro_round_lifetime.moving_stress.jit",
+      "new": "stress.mm.gc/gc.macro_round_lifetime.moving_stress.jit",
+      "plan": "test/plans/stress/mm/gc.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc/gc.macro_round_lifetime.moving_stress.prl",
+      "new": "stress.mm.gc/gc.macro_round_lifetime.moving_stress.prl",
+      "plan": "test/plans/stress/mm/gc.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc/gc.view_frame_store.stress.nvm",
+      "new": "stress.mm.gc/gc.view_frame_store.stress.nvm",
+      "plan": "test/plans/stress/mm/gc.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc/gc.view_frame_store.stress.fvm",
+      "new": "stress.mm.gc/gc.view_frame_store.stress.fvm",
+      "plan": "test/plans/stress/mm/gc.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc/gc.view_frame_store.stress.jit",
+      "new": "stress.mm.gc/gc.view_frame_store.stress.jit",
+      "plan": "test/plans/stress/mm/gc.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_collections/gc.collections_major_stable_nvm",
+      "new": "stress.mm.gc_collections/gc.collections_major_stable_nvm",
+      "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_collections/gc.collections_major_stable_fvm",
+      "new": "stress.mm.gc_collections/gc.collections_major_stable_fvm",
+      "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_collections/gc.collections_major_stable_prl",
+      "new": "stress.mm.gc_collections/gc.collections_major_stable_prl",
+      "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_collections/gc.collections_major_young_nvm",
+      "new": "stress.mm.gc_collections/gc.collections_major_young_nvm",
+      "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_collections/gc.collections_major_young_fvm",
+      "new": "stress.mm.gc_collections/gc.collections_major_young_fvm",
+      "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_collections/gc.collections_major_young_prl",
+      "new": "stress.mm.gc_collections/gc.collections_major_young_prl",
+      "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_collections/gc.collections_both_stable_nvm",
+      "new": "stress.mm.gc_collections/gc.collections_both_stable_nvm",
+      "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_collections/gc.collections_both_stable_fvm",
+      "new": "stress.mm.gc_collections/gc.collections_both_stable_fvm",
+      "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_collections/gc.collections_both_stable_prl",
+      "new": "stress.mm.gc_collections/gc.collections_both_stable_prl",
+      "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_collections/gc.collections_both_young_nvm",
+      "new": "stress.mm.gc_collections/gc.collections_both_young_nvm",
+      "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_collections/gc.collections_both_young_fvm",
+      "new": "stress.mm.gc_collections/gc.collections_both_young_fvm",
+      "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_collections/gc.collections_both_young_prl",
+      "new": "stress.mm.gc_collections/gc.collections_both_young_prl",
+      "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_collections/gc.collection_constants_nvm",
+      "new": "stress.mm.gc_collections/gc.collection_constants_nvm",
+      "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_collections/gc.collection_constants_fvm",
+      "new": "stress.mm.gc_collections/gc.collection_constants_fvm",
+      "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_collections/gc.collection_constants_prl",
+      "new": "stress.mm.gc_collections/gc.collection_constants_prl",
+      "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_collections/gc.collections_tiny_major_stable_nvm",
+      "new": "stress.mm.gc_collections/gc.collections_tiny_major_stable_nvm",
+      "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_collections/gc.collections_tiny_major_stable_fvm",
+      "new": "stress.mm.gc_collections/gc.collections_tiny_major_stable_fvm",
+      "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_collections/gc.collections_tiny_major_stable_prl",
+      "new": "stress.mm.gc_collections/gc.collections_tiny_major_stable_prl",
+      "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_collections/gc.collections_tiny_major_young_nvm",
+      "new": "stress.mm.gc_collections/gc.collections_tiny_major_young_nvm",
+      "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_collections/gc.collections_tiny_major_young_fvm",
+      "new": "stress.mm.gc_collections/gc.collections_tiny_major_young_fvm",
+      "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_collections/gc.collections_tiny_major_young_prl",
+      "new": "stress.mm.gc_collections/gc.collections_tiny_major_young_prl",
+      "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_collections/gc.collections_tiny_minor_stable_nvm",
+      "new": "stress.mm.gc_collections/gc.collections_tiny_minor_stable_nvm",
+      "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_collections/gc.collections_tiny_minor_stable_fvm",
+      "new": "stress.mm.gc_collections/gc.collections_tiny_minor_stable_fvm",
+      "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_collections/gc.collections_tiny_minor_stable_prl",
+      "new": "stress.mm.gc_collections/gc.collections_tiny_minor_stable_prl",
+      "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_collections/gc.collections_tiny_minor_young_nvm",
+      "new": "stress.mm.gc_collections/gc.collections_tiny_minor_young_nvm",
+      "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_collections/gc.collections_tiny_minor_young_fvm",
+      "new": "stress.mm.gc_collections/gc.collections_tiny_minor_young_fvm",
+      "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_collections/gc.collections_tiny_minor_young_prl",
+      "new": "stress.mm.gc_collections/gc.collections_tiny_minor_young_prl",
+      "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_collections/gc.collections_tiny_both_stable_nvm",
+      "new": "stress.mm.gc_collections/gc.collections_tiny_both_stable_nvm",
+      "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_collections/gc.collections_tiny_both_stable_fvm",
+      "new": "stress.mm.gc_collections/gc.collections_tiny_both_stable_fvm",
+      "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_collections/gc.collections_tiny_both_stable_prl",
+      "new": "stress.mm.gc_collections/gc.collections_tiny_both_stable_prl",
+      "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_collections/gc.collections_tiny_both_young_nvm",
+      "new": "stress.mm.gc_collections/gc.collections_tiny_both_young_nvm",
+      "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_collections/gc.collections_tiny_both_young_fvm",
+      "new": "stress.mm.gc_collections/gc.collections_tiny_both_young_fvm",
+      "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_collections/gc.collections_tiny_both_young_prl",
+      "new": "stress.mm.gc_collections/gc.collections_tiny_both_young_prl",
+      "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_collections/gc.collection_trees_tree_major_stable_nvm",
+      "new": "stress.mm.gc_collections/gc.collection_trees_tree_major_stable_nvm",
+      "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_collections/gc.collection_trees_tree_major_stable_fvm",
+      "new": "stress.mm.gc_collections/gc.collection_trees_tree_major_stable_fvm",
+      "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_collections/gc.collection_trees_tree_major_stable_prl",
+      "new": "stress.mm.gc_collections/gc.collection_trees_tree_major_stable_prl",
+      "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_collections/gc.collection_trees_tree_major_young_nvm",
+      "new": "stress.mm.gc_collections/gc.collection_trees_tree_major_young_nvm",
+      "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_collections/gc.collection_trees_tree_major_young_fvm",
+      "new": "stress.mm.gc_collections/gc.collection_trees_tree_major_young_fvm",
+      "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_collections/gc.collection_trees_tree_major_young_prl",
+      "new": "stress.mm.gc_collections/gc.collection_trees_tree_major_young_prl",
+      "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_collections/gc.collection_trees_tree_minor_stable_nvm",
+      "new": "stress.mm.gc_collections/gc.collection_trees_tree_minor_stable_nvm",
+      "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_collections/gc.collection_trees_tree_minor_stable_fvm",
+      "new": "stress.mm.gc_collections/gc.collection_trees_tree_minor_stable_fvm",
+      "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_collections/gc.collection_trees_tree_minor_stable_prl",
+      "new": "stress.mm.gc_collections/gc.collection_trees_tree_minor_stable_prl",
+      "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_collections/gc.collection_trees_tree_minor_young_nvm",
+      "new": "stress.mm.gc_collections/gc.collection_trees_tree_minor_young_nvm",
+      "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_collections/gc.collection_trees_tree_minor_young_fvm",
+      "new": "stress.mm.gc_collections/gc.collection_trees_tree_minor_young_fvm",
+      "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_collections/gc.collection_trees_tree_minor_young_prl",
+      "new": "stress.mm.gc_collections/gc.collection_trees_tree_minor_young_prl",
+      "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_collections/gc.collection_trees_tree_both_stable_nvm",
+      "new": "stress.mm.gc_collections/gc.collection_trees_tree_both_stable_nvm",
+      "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_collections/gc.collection_trees_tree_both_stable_fvm",
+      "new": "stress.mm.gc_collections/gc.collection_trees_tree_both_stable_fvm",
+      "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_collections/gc.collection_trees_tree_both_stable_prl",
+      "new": "stress.mm.gc_collections/gc.collection_trees_tree_both_stable_prl",
+      "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_collections/gc.collection_trees_tree_both_young_nvm",
+      "new": "stress.mm.gc_collections/gc.collection_trees_tree_both_young_nvm",
+      "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_collections/gc.collection_trees_tree_both_young_fvm",
+      "new": "stress.mm.gc_collections/gc.collection_trees_tree_both_young_fvm",
+      "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_collections/gc.collection_trees_tree_both_young_prl",
+      "new": "stress.mm.gc_collections/gc.collection_trees_tree_both_young_prl",
+      "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_collections/gc.collection_trees_tiny_major_stable_nvm",
+      "new": "stress.mm.gc_collections/gc.collection_trees_tiny_major_stable_nvm",
+      "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_collections/gc.collection_trees_tiny_major_stable_fvm",
+      "new": "stress.mm.gc_collections/gc.collection_trees_tiny_major_stable_fvm",
+      "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_collections/gc.collection_trees_tiny_major_stable_prl",
+      "new": "stress.mm.gc_collections/gc.collection_trees_tiny_major_stable_prl",
+      "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_collections/gc.collection_trees_tiny_major_young_nvm",
+      "new": "stress.mm.gc_collections/gc.collection_trees_tiny_major_young_nvm",
+      "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_collections/gc.collection_trees_tiny_major_young_fvm",
+      "new": "stress.mm.gc_collections/gc.collection_trees_tiny_major_young_fvm",
+      "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_collections/gc.collection_trees_tiny_major_young_prl",
+      "new": "stress.mm.gc_collections/gc.collection_trees_tiny_major_young_prl",
+      "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_collections/gc.collection_trees_tiny_minor_stable_nvm",
+      "new": "stress.mm.gc_collections/gc.collection_trees_tiny_minor_stable_nvm",
+      "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_collections/gc.collection_trees_tiny_minor_stable_fvm",
+      "new": "stress.mm.gc_collections/gc.collection_trees_tiny_minor_stable_fvm",
+      "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_collections/gc.collection_trees_tiny_minor_stable_prl",
+      "new": "stress.mm.gc_collections/gc.collection_trees_tiny_minor_stable_prl",
+      "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_collections/gc.collection_trees_tiny_minor_young_nvm",
+      "new": "stress.mm.gc_collections/gc.collection_trees_tiny_minor_young_nvm",
+      "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_collections/gc.collection_trees_tiny_minor_young_fvm",
+      "new": "stress.mm.gc_collections/gc.collection_trees_tiny_minor_young_fvm",
+      "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_collections/gc.collection_trees_tiny_minor_young_prl",
+      "new": "stress.mm.gc_collections/gc.collection_trees_tiny_minor_young_prl",
+      "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_collections/gc.collection_trees_tiny_both_stable_nvm",
+      "new": "stress.mm.gc_collections/gc.collection_trees_tiny_both_stable_nvm",
+      "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_collections/gc.collection_trees_tiny_both_stable_fvm",
+      "new": "stress.mm.gc_collections/gc.collection_trees_tiny_both_stable_fvm",
+      "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_collections/gc.collection_trees_tiny_both_stable_prl",
+      "new": "stress.mm.gc_collections/gc.collection_trees_tiny_both_stable_prl",
+      "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_collections/gc.collection_trees_tiny_both_young_nvm",
+      "new": "stress.mm.gc_collections/gc.collection_trees_tiny_both_young_nvm",
+      "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_collections/gc.collection_trees_tiny_both_young_fvm",
+      "new": "stress.mm.gc_collections/gc.collection_trees_tiny_both_young_fvm",
+      "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_collections/gc.collection_trees_tiny_both_young_prl",
+      "new": "stress.mm.gc_collections/gc.collection_trees_tiny_both_young_prl",
+      "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_collections/gc.collection_constant_trees_nvm",
+      "new": "stress.mm.gc_collections/gc.collection_constant_trees_nvm",
+      "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_collections/gc.collection_constant_trees_fvm",
+      "new": "stress.mm.gc_collections/gc.collection_constant_trees_fvm",
+      "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_collections/gc.collection_constant_trees_prl",
+      "new": "stress.mm.gc_collections/gc.collection_constant_trees_prl",
+      "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_collections/gc.collfuzz",
+      "new": "stress.mm.gc_collections/gc.collfuzz",
+      "plan": "test/plans/stress/mm/gc_collections.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_elder_exhaustion/gc_elder_exhaustion.nested_map_default",
+      "new": "stress.mm.gc_elder_exhaustion/gc_elder_exhaustion.nested_map_default",
+      "plan": "test/plans/stress/mm/gc_elder_exhaustion.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_elder_exhaustion/gc_elder_exhaustion.nested_map_nvm",
+      "new": "stress.mm.gc_elder_exhaustion/gc_elder_exhaustion.nested_map_nvm",
+      "plan": "test/plans/stress/mm/gc_elder_exhaustion.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_elder_exhaustion/gc_elder_exhaustion.nested_map_fvm",
+      "new": "stress.mm.gc_elder_exhaustion/gc_elder_exhaustion.nested_map_fvm",
+      "plan": "test/plans/stress/mm/gc_elder_exhaustion.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_elder_exhaustion/gc_elder_exhaustion.nested_map_jit",
+      "new": "stress.mm.gc_elder_exhaustion/gc_elder_exhaustion.nested_map_jit",
+      "plan": "test/plans/stress/mm/gc_elder_exhaustion.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_elder_exhaustion/gc_elder_exhaustion.nested_map_simplify_nvm",
+      "new": "stress.mm.gc_elder_exhaustion/gc_elder_exhaustion.nested_map_simplify_nvm",
+      "plan": "test/plans/stress/mm/gc_elder_exhaustion.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_elder_exhaustion/gc_elder_exhaustion.nested_filter_nvm",
+      "new": "stress.mm.gc_elder_exhaustion/gc_elder_exhaustion.nested_filter_nvm",
+      "plan": "test/plans/stress/mm/gc_elder_exhaustion.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_elder_exhaustion/gc_elder_exhaustion.nested_filter_fvm",
+      "new": "stress.mm.gc_elder_exhaustion/gc_elder_exhaustion.nested_filter_fvm",
+      "plan": "test/plans/stress/mm/gc_elder_exhaustion.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_elder_exhaustion/gc_elder_exhaustion.nested_filter_jit",
+      "new": "stress.mm.gc_elder_exhaustion/gc_elder_exhaustion.nested_filter_jit",
+      "plan": "test/plans/stress/mm/gc_elder_exhaustion.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_elder_exhaustion/gc_elder_exhaustion.nested_filter_simplify_nvm",
+      "new": "stress.mm.gc_elder_exhaustion/gc_elder_exhaustion.nested_filter_simplify_nvm",
+      "plan": "test/plans/stress/mm/gc_elder_exhaustion.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_elder_exhaustion/gc_elder_exhaustion.nested_reduce_nvm",
+      "new": "stress.mm.gc_elder_exhaustion/gc_elder_exhaustion.nested_reduce_nvm",
+      "plan": "test/plans/stress/mm/gc_elder_exhaustion.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_elder_exhaustion/gc_elder_exhaustion.nested_reduce_fvm",
+      "new": "stress.mm.gc_elder_exhaustion/gc_elder_exhaustion.nested_reduce_fvm",
+      "plan": "test/plans/stress/mm/gc_elder_exhaustion.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_elder_exhaustion/gc_elder_exhaustion.nested_reduce_jit",
+      "new": "stress.mm.gc_elder_exhaustion/gc_elder_exhaustion.nested_reduce_jit",
+      "plan": "test/plans/stress/mm/gc_elder_exhaustion.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_elder_exhaustion/gc_elder_exhaustion.nested_foreach_nvm",
+      "new": "stress.mm.gc_elder_exhaustion/gc_elder_exhaustion.nested_foreach_nvm",
+      "plan": "test/plans/stress/mm/gc_elder_exhaustion.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_elder_exhaustion/gc_elder_exhaustion.nested_foreach_fvm",
+      "new": "stress.mm.gc_elder_exhaustion/gc_elder_exhaustion.nested_foreach_fvm",
+      "plan": "test/plans/stress/mm/gc_elder_exhaustion.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_elder_exhaustion/gc_elder_exhaustion.nested_foreach_jit",
+      "new": "stress.mm.gc_elder_exhaustion/gc_elder_exhaustion.nested_foreach_jit",
+      "plan": "test/plans/stress/mm/gc_elder_exhaustion.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_elder_exhaustion/gc_elder_exhaustion.nested_map_tf",
+      "new": "stress.mm.gc_elder_exhaustion/gc_elder_exhaustion.nested_map_tf",
+      "plan": "test/plans/stress/mm/gc_elder_exhaustion.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_elder_exhaustion/gc_elder_exhaustion.nested_map_tf_stress",
+      "new": "stress.mm.gc_elder_exhaustion/gc_elder_exhaustion.nested_map_tf_stress",
+      "plan": "test/plans/stress/mm/gc_elder_exhaustion.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_elder_exhaustion/gc_elder_exhaustion.nested_filter_tf_stress",
+      "new": "stress.mm.gc_elder_exhaustion/gc_elder_exhaustion.nested_filter_tf_stress",
+      "plan": "test/plans/stress/mm/gc_elder_exhaustion.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_elder_exhaustion/gc_elder_exhaustion.nested_reduce_tf_stress",
+      "new": "stress.mm.gc_elder_exhaustion/gc_elder_exhaustion.nested_reduce_tf_stress",
+      "plan": "test/plans/stress/mm/gc_elder_exhaustion.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_elder_exhaustion/gc_elder_exhaustion.nested_foreach_tf_stress",
+      "new": "stress.mm.gc_elder_exhaustion/gc_elder_exhaustion.nested_foreach_tf_stress",
+      "plan": "test/plans/stress/mm/gc_elder_exhaustion.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_elder_exhaustion/gc_elder_exhaustion.live_table_fvm",
+      "new": "stress.mm.gc_elder_exhaustion/gc_elder_exhaustion.live_table_fvm",
+      "plan": "test/plans/stress/mm/gc_elder_exhaustion.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_elder_exhaustion/gc_elder_exhaustion.live_table_nvm",
+      "new": "stress.mm.gc_elder_exhaustion/gc_elder_exhaustion.live_table_nvm",
+      "plan": "test/plans/stress/mm/gc_elder_exhaustion.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_root_window/root_window.gru_lite.poison",
+      "new": "stress.mm.gc_root_window/root_window.gru_lite.poison",
+      "plan": "test/plans/stress/mm/gc_root_window.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_root_window/root_window.gru_lite.moving_stress",
+      "new": "stress.mm.gc_root_window/root_window.gru_lite.moving_stress",
+      "plan": "test/plans/stress/mm/gc_root_window.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_root_window/root_window.residual_mlp.poison",
+      "new": "stress.mm.gc_root_window/root_window.residual_mlp.poison",
+      "plan": "test/plans/stress/mm/gc_root_window.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_root_window/root_window.residual_mlp.moving_stress",
+      "new": "stress.mm.gc_root_window/root_window.residual_mlp.moving_stress",
+      "plan": "test/plans/stress/mm/gc_root_window.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_soak/gc_soak.generational.3000.nvm",
+      "new": "stress.mm.gc_soak/gc_soak.generational.3000.nvm",
+      "plan": "test/plans/stress/mm/gc_soak.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_soak/gc_soak.mark_sweep.3000.nvm",
+      "new": "stress.mm.gc_soak/gc_soak.mark_sweep.3000.nvm",
+      "plan": "test/plans/stress/mm/gc_soak.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_soak/gc_soak.generational.3000.fvm",
+      "new": "stress.mm.gc_soak/gc_soak.generational.3000.fvm",
+      "plan": "test/plans/stress/mm/gc_soak.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_soak/gc_soak.mark_sweep.3000.fvm",
+      "new": "stress.mm.gc_soak/gc_soak.mark_sweep.3000.fvm",
+      "plan": "test/plans/stress/mm/gc_soak.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_soak/gc_soak.generational.3000.prl",
+      "new": "stress.mm.gc_soak/gc_soak.generational.3000.prl",
+      "plan": "test/plans/stress/mm/gc_soak.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_soak/gc_soak.mark_sweep.3000.prl",
+      "new": "stress.mm.gc_soak/gc_soak.mark_sweep.3000.prl",
+      "plan": "test/plans/stress/mm/gc_soak.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_soak/gc_soak.generational.12000.fvm",
+      "new": "stress.mm.gc_soak/gc_soak.generational.12000.fvm",
+      "plan": "test/plans/stress/mm/gc_soak.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_soak/gc_soak.mark_sweep.12000.fvm",
+      "new": "stress.mm.gc_soak/gc_soak.mark_sweep.12000.fvm",
+      "plan": "test/plans/stress/mm/gc_soak.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_soak/gc_live_large.generational.nvm",
+      "new": "stress.mm.gc_soak/gc_live_large.generational.nvm",
+      "plan": "test/plans/stress/mm/gc_soak.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_soak/gc_live_large.mark_sweep.nvm",
+      "new": "stress.mm.gc_soak/gc_live_large.mark_sweep.nvm",
+      "plan": "test/plans/stress/mm/gc_soak.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_soak/gc_live_large.generational.fvm",
+      "new": "stress.mm.gc_soak/gc_live_large.generational.fvm",
+      "plan": "test/plans/stress/mm/gc_soak.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_soak/gc_live_large.mark_sweep.fvm",
+      "new": "stress.mm.gc_soak/gc_live_large.mark_sweep.fvm",
+      "plan": "test/plans/stress/mm/gc_soak.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_soak/gc_live_large.generational.prl",
+      "new": "stress.mm.gc_soak/gc_live_large.generational.prl",
+      "plan": "test/plans/stress/mm/gc_soak.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_soak/gc_live_large.mark_sweep.prl",
+      "new": "stress.mm.gc_soak/gc_live_large.mark_sweep.prl",
+      "plan": "test/plans/stress/mm/gc_soak.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_soak/gc_prl_blocked_worker.generational",
+      "new": "stress.mm.gc_soak/gc_prl_blocked_worker.generational",
+      "plan": "test/plans/stress/mm/gc_soak.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_soak/gc_prl_blocked_worker.mark_sweep",
+      "new": "stress.mm.gc_soak/gc_prl_blocked_worker.mark_sweep",
+      "plan": "test/plans/stress/mm/gc_soak.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_soak/gc_heap_limit.generational.nvm",
+      "new": "stress.mm.gc_soak/gc_heap_limit.generational.nvm",
+      "plan": "test/plans/stress/mm/gc_soak.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_soak/gc_heap_limit.generational.fvm",
+      "new": "stress.mm.gc_soak/gc_heap_limit.generational.fvm",
+      "plan": "test/plans/stress/mm/gc_soak.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_soak/gc_heap_limit.generational.fits",
+      "new": "stress.mm.gc_soak/gc_heap_limit.generational.fits",
+      "plan": "test/plans/stress/mm/gc_soak.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_soak/gc_heap_limit.mark_sweep.nvm",
+      "new": "stress.mm.gc_soak/gc_heap_limit.mark_sweep.nvm",
+      "plan": "test/plans/stress/mm/gc_soak.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_soak/gc_heap_limit.mark_sweep.fvm",
+      "new": "stress.mm.gc_soak/gc_heap_limit.mark_sweep.fvm",
+      "plan": "test/plans/stress/mm/gc_soak.plan.toml",
+      "split": false
+    },
+    {
+      "old": "mm.gc_soak/gc_heap_limit.mark_sweep.fits",
+      "new": "stress.mm.gc_soak/gc_heap_limit.mark_sweep.fits",
+      "plan": "test/plans/stress/mm/gc_soak.plan.toml",
+      "split": false
+    },
+    {
+      "old": "gpu.tiles_regions/compiled_region_fresh_inputs_and_captures",
+      "new": "stress.gpu.tiles_regions/compiled_region_fresh_inputs_and_captures",
+      "plan": "test/plans/stress/gpu/tiles_regions.plan.toml",
+      "split": false
+    },
+    {
+      "old": "gpu.tiles_regions/resident_cpu_gpu_chain",
+      "new": "stress.gpu.tiles_regions/resident_cpu_gpu_chain",
+      "plan": "test/plans/stress/gpu/tiles_regions.plan.toml",
+      "split": false
+    },
+    {
+      "old": "gpu.tiles_regions/resident_fallback_fault",
+      "new": "stress.gpu.tiles_regions/resident_fallback_fault",
+      "plan": "test/plans/stress/gpu/tiles_regions.plan.toml",
+      "split": false
+    },
+    {
+      "old": "gpu.tiles_regions/outlined_execution",
+      "new": "stress.gpu.tiles_regions/outlined_execution",
+      "plan": "test/plans/stress/gpu/tiles_regions.plan.toml",
+      "split": false
+    },
+    {
+      "old": "gpu.tiles_regions/outlined_resident_execution",
+      "new": "stress.gpu.tiles_regions/outlined_resident_execution",
+      "plan": "test/plans/stress/gpu/tiles_regions.plan.toml",
+      "split": false
+    },
+    {
+      "old": "gpu.tiles_regions/resident_graph_transfers",
+      "new": "stress.gpu.tiles_regions/resident_graph_transfers",
+      "plan": "test/plans/stress/gpu/tiles_regions.plan.toml",
+      "split": false
+    },
+    {
+      "old": "gpu.tiles_regions/requires_device",
+      "new": "stress.gpu.tiles_regions/requires_device",
+      "plan": "test/plans/stress/gpu/tiles_regions.plan.toml",
+      "split": false
+    },
+    {
+      "old": "gpu.tiles_regions/preferred_resident_execution",
+      "new": "stress.gpu.tiles_regions/preferred_resident_execution",
+      "plan": "test/plans/stress/gpu/tiles_regions.plan.toml",
+      "split": false
+    },
+    {
+      "old": "gpu.tiles_regions/public_region_pass",
+      "new": "stress.gpu.tiles_regions/public_region_pass",
+      "plan": "test/plans/stress/gpu/tiles_regions.plan.toml",
+      "split": false
     }
   ]
 }

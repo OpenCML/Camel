@@ -1,6 +1,6 @@
 id = "mm.context_lifetime"
 order = 374
-tier = "fast"
+tier = "slow"
 tags = ["feat", "mm", "gc", "context-lifetime"]
 desc = """
 The lifetime of a `Context` that is not the only one of the process.

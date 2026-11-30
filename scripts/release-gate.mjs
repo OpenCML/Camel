@@ -256,7 +256,7 @@ function checkIncludes(include) {
             const key = rel(abs)
             const forbidden = CANNOT_START_BY_REL.get(key)
             if (excludedFromWholeTree(abs, path.join(ROOT, 'test', 'plans'))) {
-                refused.push({ key, reason: 'a performance plan: only the workstation measurement line reads test/plans/perf' })
+                refused.push({ key, reason: 'a performance or stress plan: only the workstation measurement line reads test/plans/perf, and a stress plan is read only when someone names it' })
             } else if (forbidden) refused.push({ key, reason: forbidden.reason })
             else extra.push(key)
         }
@@ -520,7 +520,7 @@ async function main() {
         }
         if (!phase.ok) failedPhases++
     }
-    console.log('[gate] not read     test/plans/perf: performance plans are measured on the workstation, never here')
+    console.log('[gate] not read     test/plans/perf and test/plans/stress: performance plans are measured on the workstation, stress plans only run when named')
     console.log(`[gate] held back   ${milestoneAccounting().files.length} plan files / ${milestoneAccounting().cases} milestone test entries (read from the tree; UNKNOWN, not green)`)
     if (partial) console.log('[gate] PARTIAL   this run did not cover every layer; it is not a gate result')
     console.log(`[gate] GATE: ${failedPhases === 0 ? 'all selected phases passed' : `FAILED (${failedPhases} phase(s))`}`)
