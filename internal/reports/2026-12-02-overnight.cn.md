@@ -291,3 +291,31 @@ tiles 行 = tiles 12 (run-time 12 / rows 350 / #op 0 / export func 5)
 
 ### 三、收窄车（`lane/autodiff-return-sink-narrow @ d0514c78c1`）读数
 `exec_plan.cpp +54 / −0`：`-Tier slow -Backends all` **57/57/0**（那 10 条全 PASS）、撤后基上**本来红的 `grad_captured_var_written` 变 rc=0 且六行不变**、`box_of_a_round` 仍 rc=134、快层 4356/1710/0、`-AsMerge` 686/344/0 + `TREE_STATE=clean`、`--citations` rc=0。**在合并队列里等尖稳定后落。**
+
+
+## 23:45– 第六批：冻结前缺陷的现状读数（第一批五行）与"sha 未合、内容已合"的那条枝
+
+### 一、第一批五行现状（尖 `160d8167db`，只量不修）
+| 行 | 判据 | 现状 | 读数原文/判词 |
+|---|---|---|---|
+| `:25` 程序里调 `std::run`/`nvm`/`fvm` | 只跑一次、输出与命令行一致、exit 0 | **红** | `Maximum recursion depth (0 open calls: the native stack of the thread, 8188 KiB, is full) exceeded when evaluating graph '__root__…'`；`expected exit 0, got exit 1`、stdout 无 `42`。修在 `lane/pass-entry-from-tip @ 1bc790cb09`（未进尖，红 `fvm_in_program`） |
+| `:28` a3 走 `std::opt` | 通过 | **绿（当日更正：先前的"红"是量错程序）** | 第一次量的是 `benchmarks/cc/q_a3_inline_literal.cml`——**它不是 a3**。a3 的定义在 `benchmarks/rq1/matrix/programs.tsv:4`：`a3 queens a3_queens.cml n=8 n=13`。那个 cc 程序自身报 `SemanticDiag::NoMatchingFunction`（`<graph:commit>` 调用不匹配，`std::nop` 也红），与 `std::opt` 无关。按真 a3（`a3_queens.cml --arg n=8`）重测：`std::opt` **PASS 256.85 ms**、`std::opt std::nop` **PASS 138.88 ms**、`std::nop` **PASS 43.14 ms**（`total 3 / pass 3 / fail 0`）；`std::opt std::fvm` 与命令行 `std::fvm` 的 `exit_code`/`stdout_normalized` **一致**（`total 3 / pass 3 / fail 0`）⇒ **(a) 优化器缺陷不成立，无需开 `lane/opt-a3-effect-order`** |
+| `:29` 遍里 `len(Map)` | 读到正确值 | **绿** | `[PASS] len_of_map_is_its_items.fvm 25.49 ms`；collections 计划 `total 113 / pass 47 / fail 0`。**定位（不修）：遍里那条不可达**——`Map` 给不进 pass 的 `with` 参数（入口类型检查拒）、`graph.cml` 无返回 `Map` 的接口、`src/stdlib/**` 遍里零处 `len(Map)`，用例注释亦写"no pass takes len(Map) today" |
+| `:31` fold 超线性 | 20001 档 ≤ 10001 档的 2.5 倍 | **未量（计时类，构建机不量）** | 前报：每次替换 `14,270 ns（图 30,003）→ 15,119 ns（图 60,003）= ×1.06` ⇒ **这一条达**；整体 **修前 3.72× / B 方案 3.53×** ⇒ **2.5× 这条线达不到**（B 已 revert）。**已上报裁决：记"判据不可达/本件未交付"（默认）还是改验收线** |
+| `:32` cse 重做 | 千级节点在预算内、与 C++ 逐字段同 | **未开始** | `git grep -c 'merge_key\|merge_plan\|key_field' src/stdlib/opt.cml` → **0**；`lane/opt-cse-map @ c547ce0d4f` 停在枝上未进尖 |
+
+**计数：红 2 / 绿 1 / 未量 1 / 未开始 1。**
+
+### 二、烂枝判定：`lane/prl-parallel-forkbody-safepoint` 已被尖端取代，零写操作
+```
+git cherry origin/integration lane/prl-parallel-forkbody-safepoint
+- a43f175ed8        ← "-" = 尖端已有等价补丁
+取代笔 1b26428d2d（在尖上）；两笔 patch 逐字节相同（各 33 行）
+git grep … origin/integration: src/stdlib/std/prl/handoff.cpp:351 与 src/stdlib/std/prl/taskflow.h:124 均命中
+```
+`archive/prl-parallel-forkbody-safepoint` **标签已存在**且指向同一 sha ⇒ 无需再建；枝**被 `Camel-wt\autodiff-else-if-chain` 检出** ⇒ 按规矩保留，**先挪树、再 `branch -D`**；该树改判**「可清」**、排冻结后第一批。
+**落后口径照实记**：本轮读到 **behind = 332**（merge 154 / 非 merge 178），插件报的是 111——两口径不同，都写下。
+
+### 三、一条固定口径（判枝用）
+**`lane-HEAD-unmerged` 是 sha 判据，不是内容判据。** 遇"落后很多"的枝，先 `git cherry origin/integration <枝>`：`-` 才算"内容已落"（再核有没有工作树检出）；`+` 才是"还有独立内容"。今晚 `prl-parallel-forkbody-safepoint` 正是"**sha 未合、内容已合**"的样本——下一个人不得据此当成还有活。
+**同一条纪律的另一面**：`lane/pass-as-function-deep-recursion` 的"0 特有笔"**只说明还没开始提交**（枝建 23:36:03、`= 160d8167db`、由 `prl-call-loop-host` 检出），**不说明可以放掉**。
