@@ -314,3 +314,15 @@ backends = ["nvm"]
 expect_exit = 1
 expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error"]
 expect_output_contains = ["err_each_do_omitted_two.cml:3", "'do'"]
+
+[[tests]]
+name = "each.a_zero_is_a_value"
+desc = "`find` and `race` give one round's result, and `0` is a value: a round that hands out 0 kept something, so the search stops there instead of running on to the round after it. What keeps nothing is the round itself -- a condition that did not hold, or a body whose own type is `T?` that answered null -- and the same holds for `false`. A run that read the slot rather than the round answered `1` where the first round was the answer."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/find_zero_is_a_value.cml"
+backends = ["nvm", "fvm", "prl"]
+expect_exit = 0
+expect_stdout_exact = "0\n1\n20\nfalse\n1\n0\nnull\n"
+expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
