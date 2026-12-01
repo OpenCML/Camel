@@ -707,3 +707,14 @@ o rule in test/plan-selection.json matches the 3 changed file(s) … so the sele
 **规则（钉死）**：**成批合车道只有 1 号一座**；2 号只做晋级、二分、撤回。派工回执里点明是哪座，不写"合并位"三个字了事。**"等静默窗口"这条路不成立**——文档线 1–3 分钟一笔，永远有动静；推被拒就 `fetch` 换到新尖重来，这是标准动作。
 
 **另一条读数**（同一天，别处）：这台机器上两个座位同时干同一件事时，谁都不知道对方在跑——**只在任务板与 binding 上写"谁在做"，不写在 chat 里**。
+
+## 2026-12-01 结论：宿主生成步的两条判据都在真批里验过（`8195ade7b2`）
+
+**读数（`merge-batch` 原文，`base ea062afec2` → 尖 `8195ade7b2`，单辆 `resources.cpp` +7/−1）**
+- 改构建输入 ⇒ `the batch changes 1 path(s) the build reads (src/kernel/runtime/resources.cpp), so this run builds the install it generates with` → **86.5 s**（真建）；
+- 构建后尖又动 ⇒ `re-merging over 0 commit(s) that touch no build input (0 file(s))` 那一步打 `with the install this tree was built for (-NoBuild)` → **10.7 s**（不建、不读）。
+- `builds 0` = 闸自己那次构建被省（车道自有读数在当尖成立、合并树与它逐字相同），**不是没建**；`camel-built/<新尖>` 与 `<合并树>` 都在。
+
+**记录名事实（冻结夜核记录用）**：车道自有读数转记到合并提交时，`camel-read/<新尖>` 写**无 `.lane` 后缀**的名字；带 `.lane` 的是"闸自己读的"那一路。**两种名都要看。**
+
+**coverage-table（同日口径更正）**：红尖来自**纯文档落尖**（新增 `internal/reports/*` 会改 `files` 输入的 sha，`internal/reports/` 行 745→746），`merge-batch` 自己落的批是绿的（`98b049cd`、`95d11050` 与 `8195ade7b2` 均 exit 0）。⇒ 工具侧加的"推前最终门禁"价值是"推的就是查过的"；**红尖由协调者的落文档流程负责**：在要推的树上 `--check` → 红则 `--tier fast` 重生成 → 再 `--check` → 才推，且重生成与文档同一笔。
