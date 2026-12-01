@@ -5,27 +5,44 @@
 /**
  * `perf-startup` — the start-up reading of the twelve matrix programs, one row per back end and per mode.
  *
- * What this measures, and what it refuses to measure
- * ---------------------------------------------------
+ * What this measures
+ * ------------------
  * The contract's row is `column, ms, ms_opt` and its cell is "the median over the twelve programs of
- * that program's start-up". The mock's own comment says which segment that is: *from launch to the
- * first result -- front end, stages, commits*. For the Camel back ends that segment is everything the
- * runtime does **before the program's body runs**: start-up, parse, the GCT front end, the GIR build
- * and every pass the pipeline asked for. It is read from the runtime's own accounting
- * (`--time-phases`), not from a clock this script starts around the process: a wall clock around a
- * child measures the child's whole life, and the work segment differs from program to program by
- * orders of magnitude, so a wall clock would be a reading of the program, not of the start-up.
+ * that program's start-up". The definition is the one the decision-maker settled (D-1202-008):
  *
- * Therefore: `startup_ms` = the sum of every phase `--time-phases` records except `teardown`. The
- * pass phases belong to the start-up because they run before the body does; `teardown` is excluded
- * because it runs after the last result. Which phases were summed is written into every row
- * (`phases`), so a reader can check the segment rather than trust it.
+ *   `startup_ms` = **whole process wall clock − the interval the program spends inside its `main`
+ *   body** (整进程墙钟 − 程序内 main 体区间)
  *
- * The one thing this script cannot read by itself is the prologue of `main` itself (the work segment
- * starts somewhere inside the body; see `startup-timed-main.cml`). For the matrix programs that
- * prologue is argument parsing and is left out of `startup_ms` on purpose -- it is the program's own
- * work, not the runtime's start-up. `cpp-three-part.mjs` is where the inside-`main` boundary matters,
- * because there the three parts of the `cpp` row are defined by it.
+ * because that is the user's view of start-up: the loader, the runtime's start-up, everything the
+ * pipeline does before `main` runs (parse, the front end, every pass the pipeline asked for) and the
+ * exit path. `run_cell.sh` reads the same quantity for the matrix, so a matrix cell and this file
+ * agree by definition rather than by coincidence.
+ *
+ * The two sides are measured differently, and both are needed:
+ *   - the wall is this script's clock around the child (`hrtime` before and after the spawn);
+ *   - the body interval is the runtime's own scheduling-stage row from `--time-phases`: exactly one
+ *     depth-0 row with `name = "pass"` and `detail` a scheduling pass (`nvm`, `fvm`, `jit`, `prl`,
+ *     `run`, `nop`, in either spelling: the matrix's back-end word gives `fvm`, a pass written as
+ *     `std::fvm` gives that, and the `std::` is stripped before the comparison). The program runs
+ *     *in* that stage, so that row is the body.
+ *
+ * What this measured before, and why it was wrong
+ * ----------------------------------------------
+ * An earlier revision summed **every** `wall_ns` in the timeline object except entries whose name
+ * matched `teardown`, walking nested entries recursively. That counted a parent phase and its nested
+ * children twice, and it summed the *execution itself* into "start-up". The result was arithmetically
+ * impossible: on `b1`/`fvm`/`opt=1` it reported **1381 ms** for the start-up of a process whose whole
+ * wall clock is **1289–1294 ms** — a segment of a process cannot outlast the process. Those numbers
+ * are not comparable with anything and must not be carried into the paper; a re-read is required.
+ *
+ * This file refuses rather than guesses: a timeline with no scheduling row, with more than one, or a
+ * body interval longer than the wall leaves the row with `startup_ms` empty and a `status` that says
+ * which of those happened. An empty cell with a reason beats a plausible number.
+ *
+ * Sizes: this script runs each program at its **`check_args`** size (the tsv's own column), while
+ * `run_cell.sh` runs the matrix at **`bench_args`**; every row records the arguments it used, so the
+ * two must not be put in one column without saying which size each side ran. Start-up is mostly
+ * independent of the size (the body is subtracted), but the passes are not free of it.
  *
  * Usage
  * -----
@@ -44,10 +61,11 @@
  * ------
  * `startup-readings.csv`:
  *
- *   program,backend,opt,startup_ms,phases,file,command
+ *   program,backend,opt,startup_ms,wall_ms,main_body_ms,args,phases,status,file,command
  *
  * One line per repetition, so `paper-data.mjs perf-startup` can take the median per
- * `backend|opt`. `opt` is 0 or 1; `ms_opt` in the paper's CSV is `opt=1`.
+ * `backend|opt`. `opt` is 0 or 1; `ms_opt` in the paper's CSV is `opt=1`. `phases` lists the depth-0
+ * rows that lie outside the body (provenance for the segment); `args` says which size the row ran.
  */
 
 import fs from 'node:fs'
@@ -124,42 +142,39 @@ function csvEscape(value) {
 }
 
 /**
- * Sum the phases `--time-phases` recorded, leaving out `teardown`.
+ * Read the timeline and return the two things the definition needs from it: the body interval (the
+ * scheduling stage, which is where the program runs) and the names of the depth-0 rows outside it,
+ * for provenance.
  *
- * The JSON is one object whose values are phase entries; the keys are the phase names the runtime
- * gave them (`start-up`, `parse`, `gir`, `pass:<name>`, `teardown`, ...). An entry's `wall_ns` is the
- * quantity the contract names ("ms" is wall time). A phase entry may nest (`modules`), so the walk is
- * recursive and every `wall_ns` found under a non-teardown key is summed.
+ * No recursion and no pattern matching over names: the timeline is an array of entries, each with
+ * `name`, `detail` and `depth`, and both the body and the rest are recognised by those three fields.
+ * The earlier revision walked nested objects and summed whatever carried a `wall_ns`, which counted
+ * a parent and its children twice and swallowed the execution (see the header). Depth 0 is the only
+ * level where a row is a stage of the run rather than a piece of one.
  */
-function sumStartupPhases(phasesPath) {
-  const raw = fs.readFileSync(phasesPath, 'utf8')
-  const doc = JSON.parse(raw)
-  const summed = []
-  let wallNs = 0
-  const excluded = []
-  const walk = (node, name) => {
-    if (node === null || typeof node !== 'object') return
-    if (Array.isArray(node)) {
-      node.forEach((child) => walk(child, name))
-      return
-    }
-    // The phase's own name, not the key it hangs under: the entries are an array, so the key is
-    // `phases` for all of them and a `teardown` entry must be recognised by its own name.
-    const phaseName = node.name || node.phase || name
-    const isTeardown = /teardown/i.test(phaseName)
-    if (typeof node.wall_ns === 'number') {
-      if (isTeardown) excluded.push(phaseName)
-      else {
-        wallNs += node.wall_ns
-        summed.push(phaseName)
-      }
-    }
-    for (const [key, value] of Object.entries(node)) {
-      if (typeof value === 'object' && value !== null) walk(value, key)
-    }
+const SCHEDULING = new Set(['nvm', 'fvm', 'jit', 'prl', 'run', 'nop'])
+
+// A pass row's `detail` is the pass as it was written on the command line, followed by whatever
+// settings it took (`std::defunctionalize report=false`), and a bare back-end word is what the
+// matrix produces (`fvm`). After the `std::` is stripped, `fvm` and `std::fvm` are the same
+// scheduling pass; comparing the whole detail would recognise only one of the two spellings.
+function schedulingName(detail) {
+  return String(detail || '').trim().split(/\s+/)[0].replace(/^std::/, '')
+}
+
+function readTimeline(phasesPath) {
+  const doc = JSON.parse(fs.readFileSync(phasesPath, 'utf8'))
+  const entries = Array.isArray(doc.phases) ? doc.phases : []
+  const top = entries.filter((e) => e && e.depth === 0 && typeof e.wall_ns === 'number')
+  const bodies = top.filter((e) => e.name === 'pass' && SCHEDULING.has(schedulingName(e.detail)))
+  const outside = top.filter((e) => !bodies.includes(e))
+  const label = (e) => (e.name === 'pass' ? `pass/${String(e.detail || '').trim()}` : String(e.name || ''))
+  return {
+    bodyNs: bodies.length === 1 ? bodies[0].wall_ns : null,
+    bodies: bodies.map(label),
+    outside: outside.filter((e) => !/teardown/i.test(String(e.name || ''))).map(label),
+    teardown: outside.filter((e) => /teardown/i.test(String(e.name || ''))).map(label)
   }
-  for (const [key, value] of Object.entries(doc)) walk(value, key)
-  return { wallNs, summed, excluded }
 }
 
 function main() {
@@ -214,25 +229,51 @@ function main() {
       process.stdout.write(`[dry-run] ${options.camel || '<camel>'} ${step.argv.join(' ')}\n`)
     }
     process.stdout.write(`[dry-run] ${grid.length} runs, ${programs.length} programs, back ends ${options.backends.join(',')}, opt 0/1\n`)
-    process.stdout.write('[dry-run] fields: program,backend,opt,startup_ms,phases,file,command\n')
+    process.stdout.write('[dry-run] fields: program,backend,opt,startup_ms,wall_ms,main_body_ms,args,phases,status,file,command\n')
     return 0
   }
 
   let failures = 0
+  let refusals = 0
   for (const step of grid) {
+    // The wall is this script's clock around the child: the definition is the user's view of the
+    // process, so the outside clock is the reading, not an impurity (see the header).
+    const startedNs = process.hrtime.bigint()
     const result = spawnSync(options.camel, step.argv, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
+    const wallNs = Number(process.hrtime.bigint() - startedNs)
     if (result.status !== 0 || !fs.existsSync(step.phasesPath)) {
       failures += 1
       process.stderr.write(`[startup-reading] FAILED ${step.tag}: exit ${result.status}\n${(result.stderr || '').split('\n').slice(0, 6).join('\n')}\n`)
       continue
     }
-    const { wallNs, summed } = sumStartupPhases(step.phasesPath)
+    const timeline = readTimeline(step.phasesPath)
+    let startupMs = ''
+    let status = 'ok'
+    if (timeline.bodyNs === null) {
+      // No scheduling row (or several): the body interval is unknown, so the difference is not a
+      // start-up. Refuse instead of turning the whole wall into one.
+      status = timeline.bodies.length === 0 ? 'no-main-body-row' : 'many-main-body-rows'
+    } else if (timeline.bodyNs > wallNs) {
+      // Physically impossible: a segment of a process longer than the process. The old revision
+      // produced exactly this shape; a row that says so is worth more than a number.
+      status = 'body-longer-than-wall'
+    } else {
+      startupMs = ((wallNs - timeline.bodyNs) / 1e6).toFixed(3)
+    }
+    if (status !== 'ok') {
+      refusals += 1
+      process.stderr.write(`[startup-reading] refused ${step.tag}: ${status} (body ${timeline.bodyNs === null ? '?' : (timeline.bodyNs / 1e6).toFixed(3)} ms, wall ${(wallNs / 1e6).toFixed(3)} ms)\n`)
+    }
     rows.push({
       program: step.program.id,
       backend: step.backend,
       opt: step.opt,
-      startup_ms: (wallNs / 1e6).toFixed(3),
-      phases: summed.join('+'),
+      startup_ms: startupMs,
+      wall_ms: (wallNs / 1e6).toFixed(3),
+      main_body_ms: timeline.bodyNs === null ? '' : (timeline.bodyNs / 1e6).toFixed(3),
+      args: step.program.args.join(' ').replace(/--arg /g, ''),
+      phases: timeline.outside.join('+'),
+      status,
       file: path.relative(options.repo, step.program.file),
       command: [path.basename(options.camel), ...step.argv].join(' ')
     })
@@ -240,10 +281,13 @@ function main() {
 
   fs.mkdirSync(options.outDir, { recursive: true })
   const outFile = path.join(options.outDir, 'startup-readings.csv')
-  const header = ['program', 'backend', 'opt', 'startup_ms', 'phases', 'file', 'command']
+  const header = ['program', 'backend', 'opt', 'startup_ms', 'wall_ms', 'main_body_ms', 'args', 'phases', 'status', 'file', 'command']
   const body = rows.map((row) => header.map((name) => csvEscape(row[name])).join(','))
   fs.writeFileSync(outFile, [header.join(','), ...body].join('\n') + '\n')
-  process.stdout.write(`[startup-reading] wrote ${outFile}: ${rows.length} rows, ${failures} failed runs\n`)
+  process.stdout.write(`[startup-reading] wrote ${outFile}: ${rows.length} rows, ${failures} failed runs, ${refusals} refused (start-up not computable)\n`)
+  // The size is part of the contract when the numbers are compared: the matrix runs `bench_args`,
+  // this file runs `check_args`, and the page must not put them in one column without saying so.
+  process.stdout.write('[startup-reading] sizes: these rows ran the tsv\'s check_args; the matrix column runs bench_args (both are recorded per row in `args`)\n')
   // A smoke run on the build host has to show the fields, not just write a file on a machine this
   // side cannot read: with CAMEL_STARTUP_PROVE set the first rows are printed and the exit code is 3,
   // so the runner records the printed fields in the test's failure note.
@@ -253,7 +297,7 @@ function main() {
     process.stdout.write(`[prove] ${rows.length} rows; fields ${header.join(',')}\n`)
     return 3
   }
-  return failures === 0 ? 0 : 1
+  return failures === 0 && refusals === 0 ? 0 : 1
 }
 
 process.exitCode = main()

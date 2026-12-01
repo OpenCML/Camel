@@ -246,8 +246,13 @@ const GENERATORS = {
       inputs: [options.matrixBench],
       columnsFrom: {
         column: 'the matrix back end name',
-        ms: 'matrix startup_ms, opt 0, median over the programs',
-        ms_opt: 'matrix startup_ms, opt 1, median over the programs'
+        // One definition for every row, cpp included (D-1202-008): the matrix column is the whole
+        // process wall minus the interval the program spends inside its `main` body -- for the Camel
+        // back ends the scheduling stage, for `cpp` the instrumented copy's `CAMEL_MAIN_BODY_NS`
+        // (`main-body.mjs`, the same insertion as `cpp-three-part.mjs`). `startup-reading.mjs` reads
+        // the same quantity; its rows run the check sizes while these run the bench sizes.
+        ms: 'matrix startup_ms = whole-process wall minus the in-main interval, opt 0, median over the programs (same definition for the cpp row)',
+        ms_opt: 'matrix startup_ms = whole-process wall minus the in-main interval, opt 1, median over the programs (same definition for the cpp row)'
       },
       unreadable: { column: 'which of the contract\'s 17 rows each back end is cannot be read here: the mock file names them' }
     }
