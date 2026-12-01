@@ -337,3 +337,13 @@ only these back ends run, and `all` runs every one)
 · 修法在**测试用例**（换一个仍在的 byref 程序，或整条删），属元层，已报决策者等一句。
 
 **三条的共同教训**：两条慢层红的"唯一检查在慢层"，而合并门只读快层 ⇒ **快层全绿不等于这些事是对的**（`D-1201-065` ③ 的又一次例证）。
+
+## 2026-12-01 `rules.every_exported_rule_enters_the_check` 的 4 倍余量（`task-640`，`D-1201-074 ⑦`）
+
+- 红的是它的**毒化副本**：`test/plans/feat/mm/gc_poison_sweep.plan.toml` 的 `[[sweeps]]` `timeout_scale = 20`，副本超时 = 20 × 源条目 `timeout_ms`。
+- 判据原文：`run-tests.mjs#timeoutMarginVerdict`，`cpuMs * TIMEOUT_MARGIN > timeoutMs` 即红，`TIMEOUT_MARGIN = 4`。
+- 算式：实测 `312,687 ms` ⇒ ×4 = `1,250,748` > 旧副本超时 `1,200,000`（3.84×，差 50,748 ms）；源需 ≥ 62,537.4 ⇒ 取 **75,000** ⇒ 副本 **1,500,000 = 4.80×**（cpuMs 长到 375,000 仍守 4×）。
+- 改动：**只**把该条目 `timeout_ms` 60000 → 75000（`expect_*`/`case`/`args` 未动），注释写同一段算式；`git diff --stat` 1 文件 +6/−1。
+- 读数：源条目 `[PASS] 2.81 s`（⇒ 75 s 是真界不是放水）；`[SUMMARY] total: 60, pass: 44, fail: 0, skip: 16`；毒化副本 `[PASS] poison:modules.rules:rules.every_exported_rule_enters_the_check 364.95 s`，`total: 165, pass: 149, fail: 0` ⇒ 整个 `rules` 计划在毒化下全绿，没有第二条撞 4× 线。`RUN_EXIT=0` 两次；`check-plan-fields` `findings=0`。
+- 一支为读**单条**毒化副本而做的**选择性收窄**（临时把 sweep 的 `plans` 收成 `["../modules/rules.plan.toml"]`，跑完 `git checkout --`、`status=0`、提交里没有它）：改的是**选择**不是输入，副本仍由 sweep 自己生成（`timeout_scale` 照旧）。**以后同类做法必须写清、不许默认发生。**
+- 枝 `lane/rules-timeout-margin`（内容 `2503d7ca59`）；**待补 `-AsMerge` 枝面读数后排车**。
