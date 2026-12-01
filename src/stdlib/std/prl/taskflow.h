@@ -121,8 +121,9 @@ namespace ctx = camel::core::context;
 // refusal repeats, it is reported as what it is (`consecutiveGiveUps_`: the heap is not being
 // collected). After a collection the next one starts no sooner than twice the time it took.
 //
-// Not covered (as before graphs ran as tasks): the collection the allocator runs inside an
-// allocation that finds the heap full; it does not go through a poll.
+// A full birth space only asks for a collection and lets the object be born old, so one runs only
+// where a thread polls a safepoint -- and graph work polls through this handshake, not straight
+// into the allocator, or the world is not stopped while it collects.
 // The part of a run that one fault ends (docs/technical/33_fault_isolation.md, 3.6). The run has
 // a root domain; every fault-isolation node opens one for the call it makes. Tasks belong to
 // the domain of the thread that started them (ThreadState::faultDomain). A fault is carried

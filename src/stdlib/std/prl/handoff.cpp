@@ -284,6 +284,12 @@ void TaskflowBytecodeHandoff::runForkBody(void *raw) {
         // to the interpreter -- the invariant above, made a fact of the hook rather than of the
         // thread the activation happens to run on.
         const FastVmForkScope noNestedForks({});
+        // The activation's safepoints leave and re-enter this thread's region through the gate, as
+        // a hosted call's do. Without the scope the interpreter's call boundary falls back to the
+        // allocator (fvm/hosted.cpp, fastVmSafepointSlowPath) and collects there: that collection
+        // sets no stop request and waits for no region to empty, so an object can move while
+        // another worker holds a raw pointer to it inside one.
+        const FastVmSafepointScope safepoints({&pollSafepoint, &region});
         // The frame this activation runs on is this thread's own, taken here and given back here:
         // the caller that offered the call never made one.
         handle->value = interpreter.vm.callPrepared(
