@@ -1690,6 +1690,11 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
             break;
         case OpCode::IMOD:
         case OpCode::LMOD:
+        case OpCode::LEN:
+            build.emitCallHelper(static_cast<uint32_t>(pc), helperBytecode);
+            slotCache.clear();
+            break;
+
             // The remainder of an integer division, in the helper: it faults on a zero divisor
             // (the fault path needs the driver), and it stores its own result.
             build.emitCallHelper(static_cast<uint32_t>(pc), helperBytecode);

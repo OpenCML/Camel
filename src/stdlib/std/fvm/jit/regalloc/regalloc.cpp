@@ -338,6 +338,11 @@ void collectDefUse(
             useSlot(bc.operands()[i]);
         defSlot(bc.result);
         break;
+    case OpCode::LEN:
+        useSlot(bc.fastop[0]);
+        defSlot(bc.result);
+        break;
+
     // Binary comparison: use fastop[0], fastop[1]; def result
     case OpCode::IADD:
     case OpCode::LADD:
