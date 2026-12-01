@@ -424,3 +424,28 @@ ninja: build stopped: subcommand failed.
 ## 2026-12-01 promotion 109
 
 `develop 21ff1489bd36 → cdc6e22ad50e`，`verdict: no new red`，`new=0 / fixed=0`，`[SUMMARY] total 7494 / pass 7467 / fail 1 / skip 23 / known 3`，`[plans] 418/418`；`accepted_missing_cases` 恰好 1 条（`75adf89318` 把 `value.module_pass_that_states_resources_is_refused` 改名为 `…_keeps_its_uses` 并翻成正例，`moved-entries.json` 有记），**不是放过红**。前一车被完整性门拒（无记录、无发布、不持锁）。记录枝 `7637ba5c45` 已按 records-only 合并落地（`10c6195f4f`）。
+
+## 2026-12-01 深夜：`len(Map)` 在 pass 里给 0（潜伏缺陷，`#5` 的另一半）
+
+**程序里是对的、pass 里是错的。** `std::fvm` 下 `len` 对 1 条 map 给 1、空 map 给 0、`keys/values/items` 的 len 全对（四种形态：`main sync` 直接写、普通嵌套函数、`sync` 嵌套函数、`when is_function` 泛型实例化），加 `std::opt` 前缀也对。但在 `src/stdlib/opt.cml` 的 pass 函数体里建同一张 1 条 map，打印得 `PB 0 0 1 3 4 1` ⇒ **两个 Map 形态都是 0**，数组/字符串/`keys` 全对；把值改成依赖运行期数据后仍 `PQ 0 1` ⇒ **不是常量折叠**。执行器插桩显示 `:coll/len` 确实被调用过、拿到的表 `size=1`（与 `items` 一致）⇒ **返回值在到达 `string()` 之前丢了**（0 是默认槽值），问题在**编译期执行 pass 的帧/槽路径**，不在 `:coll/len`（它是 `norm.get<Table*>(0)->size()`，程序里全对）。
+
+**为什么今晚不动**：唯一的调用点（cse 的 Map 版 `e9d4e4e5ad`）已随 `c4e0213974` 整体回退，尖上 `opt.cml` 一个 `Map<` 都没有 ⇒ **现场潜伏**；要改的那条路径正是 SSA 线接下来要动的地方，冻结前动它等于加风险。**归 findings，冻结后与 SSA 一起修**。`#5` 的"绿"只按**用例层面**（程序里的读法，由 `map_basic.cml` 与 `len_of_map_is_its_items.cml` 钉住）计。
+
+**顺带证伪一句注释**：`len_of_map_is_its_items.cml` 头注释"As for a pass ... `:coll/len` is the same executor either way"**是假话**（上面第 4 条读数证伪）。授权车道只改这一句、只这一个文件，不碰语义与期望。
+
+## 2026-12-01 深夜：`std::opt` 对合法程序报 `PassInternalError`（值特化后实参/形参错位）——已修
+
+**现象**：`std::opt` 在合法程序上报 `RuntimeDiag::PassInternalError`（help 自称编译器缺陷），rc=1、stdout 空。15 行最小程序即可复现：`camel p4_min.cml std::opt std::fvm` → `graph '__root__' node 11 (10): passes a string as ordinary argument 0 of 'r1$spec10', which takes a int`，而同一程序 `std::fvm` 打对 `R 16`。seed 25 原程序 147 行缩到 15 行仍红；原程序上是 `w34$spec21` node 3 → `r1$spec47`（审计记的 `$spec19`/`$spec40` 是同缺陷的另一种编号）。
+
+**症结**：常量实参触发值特化、把 `a2` 绑掉；**被绑掉的实参从调用节点删掉之后，剩余的实参与剩余的口错位**——第三个实参（string）滑到第 0 个 int 口上。位置 `specializeGraphWithBindings`（`src/kernel/runtime/draft_inline.cpp:1428 → :1079 → :1528-1544 删实参 → :754`）。
+
+**修法**（枝 `lane/opt-spec-arg-pairing @ 2dfd2cf68a`，1 文件 `draft_inline.cpp` +39/−1，parent 当尖 `6b3f07a770`）：**建图前对一遍两条路的形参数目**——`root` + 合并集合 vs. 被调副本 − 本次调用自己的值绑定（`Norm`/`With`/`Closure` 各数一遍）；**不相等就不采用重建**，退回函数本来就有的"从被叫副本自己特化"那条退路（`rootIndex` 落空那一支）。⇒ 调用与副本永远逐口对应。**没有放松诊断、没有把 `string` 当 `int`、没有插转换、没动 `std::opt` 与类型细化。**
+
+**验收读数（构建机，tier fast，二进制 sha256 `06acd7725536`）**：① 15 行程序 `std::opt std::fvm` 打 `R 16`、与 `std::fvm` **逐字节相同**；② seed 25 打出 `std::fvm` 那六行，**全矩阵里带 `std::opt` 的 16 格 16/16 绿**（`opt`/`macro+opt`/`opt+opt`/`inline+opt` × `nvm`/`fvm`/`jit`/`prl`；台账口径更正：原记 17 含 `default` 那格，那格在 tip 本就绿）；③ `feat/opt` total 1217 / pass 548 / fail 0，与 tip 同名同数、0 新红；④ `-AsMerge`（干净检出换底到 `6b3f07a770`）total 3038 / pass 745 / fail 0、`TREE clean`（0 before/0 after）、`status` 0 行；⑤ **反向读数**：把判据反过来（只在数目相等时回退）＝等于没修，两条探针立刻回到同一条 `PassInternalError` ⇒ **绿是这条判据给的，不是碰巧**。
+
+**留一条独立缺陷（冻结后）**：`origin` entry 与它命名的副本不是同一组形参——`r1$spec4`（id 1050）口 ref `[0,1]`/类型 `[int@0,string@1]`，而 root `r1` 是 `[0,1,2]`/`[int,int,string]` ⇒ 它擦的是 ref 2，entry 却写 `{Norm, 0}`（value 3）。已排除 `keyFor` 取错（`sameIdEntries=1`、`keys={61:0:0:3}`）与 id 复用（`DBGSTALE` 整轮未打印）；把形参换成互不相同类型后同一段流程自洽 ⇒ 与形状有关。修法不依赖该原因，故不阻塞合并。
+- **再收窄一手（19:xx，`len(Map)` 的"谁把它抹掉"）**：在 `generic.cpp:1500-1513` 的折叠循环入口打 `body->uri()`，**整场一次都没进入**（先只打含 `len` 的为 0 条，去掉过滤打所有 `Oper` 节点仍 0 条）——因为该探针的 pipeline 是 **`opt::cse`（Camel 版）+ `std::fvm`**，**C++ 的 `std::opt` 根本没被调用**，pass 库本身也不带 `std::opt` 构建 ⇒ **`generic.cpp` 的折叠与 `materializeStaticValue` 的折叠收尾全部与本案无关**；"静态区容器被当 `Table*` 读"那条也一并否掉（那条路一旦开跑必然响 LENOP）。
+- **位置收窄到一处**：**pass 库被 `compileAsProgram` 编译成"它自己的程序"那一段**（`src/kernel/core/module/userdef.cpp:250-275` → `SourceModuleLoader::buildProgramOfItsOwn`，实现面 `src/compile/src/module_source.cpp`，`:83` 有"每个入口函数一棵自己的 builder"的注释）——`len(pv)` 那个节点**在那次构建里就不在**（或已换成常量 0），执行 pass 时读者拿到从没写过的默认槽。**下一手**：在 `buildProgramOfItsOwn` 建完入口图后打印该图所有 `Oper` 节点的 uri，看还有没有 `coll/len`；没有就顺着"建图时谁把纯调用换掉/抹掉"再找一层（`src/compile/src/gir/` 一侧）。**未做，留给冻结后。**
+- **到底了（可点名一层）**：抹掉发生在 **GIR 建图器**（`src/compile/src/gir/`），不在任何 pass、不在执行。读数：在 `buildProgramOfItsOwn` 里 `builder->rootGraph()` 之后打全部 `Oper` 的 uri —— `BUILDPROG-SUMMARY[opt] oper=37 hasLen=0 hasColl=0 lenUris=-`，即 `opt` 模块被当独立程序构建完后，入口图 **37 个 Oper 节点里没有任何一个 uri 含 `len`，也没有任何一个含 `coll/`**（连 `pv->put<'k',1>` 的 `:coll/map_put` 也不在图里）⇒ **整条"常量 map 构建链（`[] as Map` → `put`）连同 `len(pv)` 在建图阶段就没了**，运行时自然没有 `__coll_len__` 可调（上一轮 LENOP 不响），读者拿到从没写过的槽 = 0。
+- **另排掉两条**（省接手的人重走）：不是 `typeFolder`（全树只有一处 `setTypeFolder` 注册：`src/stdlib/tensor/ops/registry.cpp:298`，`:coll/len` 没有类型折叠器）；不是 `std::opt` 的 `generic.cpp` 折叠（实测该循环在 `opt::cse` 这条 pipeline 里一次都不进入）。
+- **下一步该看的位置**（`src/compile/src/gir/builder_call.cpp`）：约 `:2039-2060`（判定实参"是常量"的三条路 `constantOfNode` / `staticArgOf` / `foldConstantCall`）、约 `:2765-2796`（算子调用的静态求值收尾 `resolutionInputs.statics` → `typeFoldedValues_[targetNode]`，以及谁消费 `typeFoldedValues_` 把它换成 Data 常量节点）。**要打的是"这个算子调用被折成了什么值、折的时候实参的静态表示是什么"**——即 Map 常量在建图器里的表示（是不是 note 22 那种"带类型的槽的容器"而非 `Table` 头，导致 `:coll/len` 的 `size()` 读到 0）。**一句话交接**：`len(Map)` 在 pass 里得 0 = 建图器把一个常量 Map 的 `:coll/len` 折成了 0（`builder_call.cpp` 的静态实参折叠路径），执行期根本看不到这个调用；`coll/map_put` 在同一处一起消失可作旁证。**修法仍排冻结后。**
