@@ -349,42 +349,27 @@ assert(out === 'step 1 | step 2 | step 3 | 6 | independent calls that met: 2 | s
 timeout_ms = 30000
 
 [[tests]]
-name = "concurrent_alloc.prl"
-desc = "Concurrent calls that allocate (a merge sort whose halves run concurrently, inside map elements, with reduce and filter) give the sequential result under PRL."
+name = "concurrent_alloc"
+desc = "Concurrent calls that allocate (a merge sort whose halves run concurrently, inside the rounds of an `each`, with another `each` keeping the large sums) give the sequential result on nvm, fvm and prl: the twelve sums, the five kept ones, and the sorted array."
 kind = "behavior"
 case = "../../../cases/para/core/concurrent_alloc.cml"
-args = ["-t", "4", "${case}", "${run_prl}"]
+args = ["-t", "4", "${case}", "${backend}"]
+backends = ["nvm", "fvm", "prl"]
 expect_exit = 0
+expect_stdout_exact = "[294880, 249840, 201416, 162396, 127812, 97923, 70556, 50397, 32017, 18355, 8342, 2073]\n[294880, 249840, 201416, 162396, 127812]\n[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95]\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const lines = input.normalized.stdout.trim().split(String.fromCharCode(10))
-assert(lines.length === 3, `unexpected output: ${lines.join(' | ')}`)
-assert(lines[0] === '[294880, 249840, 201416, 162396, 127812, 97923, 70556, 50397, 32017, 18355, 8342, 2073]', `sums: ${lines[0]}`)
-assert(lines[1] === '[294880, 249840, 201416, 162396, 127812]', `filtered: ${lines[1]}`)
-assert(lines[2] === '[' + Array.from({ length: 96 }, (_, i) => i).join(', ') + ']', `not sorted: ${lines[2]}`)
-}
-"""
 timeout_ms = 30000
 
 [[tests]]
 name = "concurrent_alloc.prl_gc_stress"
 tier = "slow"
-desc = "The same under PRL with a collection forced at every safepoint and every 5 allocations, heap verified before and after: values in flight on one worker survive a collection started by another."
+desc = "The same under PRL with a collection forced at every safepoint and every 5 allocations, heap verified before and after: the array an `each` is filling on one worker survives a collection started by another, and the three lines are the ones the run without the collector prints."
 kind = "behavior"
 case = "../../../cases/para/core/concurrent_alloc.cml"
 args = ["--gc-stress", "alloc=5,safepoint=1,kind=major", "--gc-check", "verify=both", "-t", "4", "${case}", "${run_prl}"]
 expect_exit = 0
+expect_stdout_exact = "[294880, 249840, 201416, 162396, 127812, 97923, 70556, 50397, 32017, 18355, 8342, 2073]\n[294880, 249840, 201416, 162396, 127812]\n[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95]\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-verify_script = """
-({ input, assert }) => {
-const lines = input.normalized.stdout.trim().split(String.fromCharCode(10))
-assert(lines.length === 3, `unexpected output: ${lines.join(' | ')}`)
-assert(lines[0] === '[294880, 249840, 201416, 162396, 127812, 97923, 70556, 50397, 32017, 18355, 8342, 2073]', `sums: ${lines[0]}`)
-assert(lines[1] === '[294880, 249840, 201416, 162396, 127812]', `filtered: ${lines[1]}`)
-assert(lines[2] === '[' + Array.from({ length: 96 }, (_, i) => i).join(', ') + ']', `not sorted: ${lines[2]}`)
-}
-"""
 timeout_ms = 60000
 
 [[tests]]
