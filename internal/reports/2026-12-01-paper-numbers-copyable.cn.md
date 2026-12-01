@@ -152,3 +152,24 @@
 6. **`run-tests.mjs --tier fast` 与 `camel-remote -Plan` 的整层口径相反**：前者**不需要** `-Backends all`（第 16/17/24/25 行就是它）；后者要 `-Plan test/plans -Tier all -Backends all` 三件齐，缺 `-Backends all` 会得到 `14713 / back end not selected: 3437` 那种假读数（正确形如 `16276 / 0`）。**这一条请在冻结夜照着敲之前先读一遍。**
 
 **彩排还剩下什么**：25 行里 24 行要真窗口——7 行只能 Windows 侧、4 行要工作站计时窗口（第 1/2/3/6 行）、2 行要长宿主槽（第 22 行 ~400 s、第 25 行整层）。**一晚上补不完**；正确形状是**先跑不依赖计时窗口的那批**（第 10/11/12/14/16/17/24 行与第 4/21 行、第 19 行的宿主等价 `git grep -ci 'ssa' -- src`），再单排一次工作站窗口跑第 1/2/3/6 行，最后第 25/22 行各一次。
+
+## 批 A 实测结果（2026-12-01，起跑点 `93d1cd4103`，`task-657`）
+
+**口径**：`[provenance] tip 93d1cd4103 | binary built 2026-12-01T11:29:15+08:00 | sha256 543e5891b870`；`run-tests.mjs --tier fast` **未加** `-Backends all`；时间数一律不作判定（E8 只判 exit code）；`stress` 层未碰。
+
+| 判定 | 条目 | 实测 |
+|---|---|---|
+| **相符（可写）** | A1 W8 场相等 | p1 **45/17**、p2 **55/25**、p3 **36/13**，三对都 `IDENTICAL`；svm **115**、spectral_norm **415/208/601** 仍 `rewrite::extract` 内部错（判词已细化为 "sync chain forks"） |
+| **相符（可写）** | A3 W9-2 算子总数 | `27 module(s) with a declaration file; run-time operators summed: 455`（graph 70、rewrite 18、onnx 5 逐项对） |
+| **相符（可写）** | A4 W10-2 | literal：`unit=5000 nodes=5`/`unit=200000 nodes=5` 后按设计抛 `still reads 5 nodes, short of 10000`；chain：**10004 节点**、`opt::fold`/`opt::cse` **120 s 内没跑完**、`std::cxx::inline 10004 -> 10004 … 0` |
+| **相符（可写）** | A5 `budget_bound` | `[SUMMARY] total: 3, pass: 3, fail: 0`；case 输出取到有界 **467** 与界 **1224**（1477/4043/8660 在 case stdout 内，未逐格取；时间不作数） |
+| **相符（可写）** | A6 `onnx.plan.toml` | `[SUMMARY] total: 123, pass: 123, fail: 0` |
+| **相符（可写）** | A8 / A9 | E8 `exit 0`；`gc_soak 'std::profile'` 两张百分表都在（`pass std::fvm 127.77 s` 不作数） |
+| **相符（可写）** | A2 的部分 | **文件数全对**（39/1/22/25/5）；**饱和 25/8,370 = 21/6,719 + 4/1,651 逐位**；vmap 5/1,847；量化 1/72；子树 10/6,456 |
+| **不符（须改数）** | A2 求导行数 | **36,175**（页写 36,168，+7 漂移） |
+| **不符（须改数）** | A2 ONNX 行数 | **15,837**（页写 15,822，+15 漂移） |
+| **不符（须改数）** | A7 `feat/linear` | `[SUMMARY] total: 607, pass: 299, fail: 0, skip: 308`（另有 `back end not selected: 306`、`ran as written … 9`）；**页的 321 既不是 607 也不是 299 ⇒ 这一格按本尖改写** |
+| **不可复现（不写）** | A2 规则条数 `77` 与 `37+6` | 本尖按页内表达式数不出可复现的数（ONNX 用 `^\s*(export\s+)?rule\s` 得 0）⇒ **删这一格或补确切路径与表达式** |
+| **不同树（按本尖记）** | A10 `git grep -ci 'ssa' -- src` | 本尖 **1286**（253 个文件计数之和）；页上 1295（`8e76dad555`）→1282（`f75a33d86`）是**两棵旧树**的数，**不可直接比** |
+
+**仍需窗口/更强机器（不得写）**：批 B 全部（秒数）、§3-4 词边界 64 与 `residue=0`（脚本只能 Windows 侧）、W2/§4-1 秒数、W3/W6（无脚本）。

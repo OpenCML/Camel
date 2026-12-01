@@ -378,3 +378,8 @@ nothing was read or pushed
 - 工具怎么修（挪到 `readTip` 之后 / 按构建输入判断去掉 `-NoBuild` / 让 `-Generate` 自己先建）**归决策者**，协调者不代改。
 
 **第二份读数（起跑点 `42997d7ff2`，`task-652` 第二次；与上一份逐名相同）**：`[SUMMARY] total: 16302, pass: 16106, fail: 23, skip: 136, known failures: 37, killed by a signal: 2`、`RUN_EXIT=1`；`[provenance] tip 42997d7ff2… | binary built 2026-12-01T11:00:42+08:00 | sha256 e40143eedaf4 | tier all | jobs 6`；`[TREE] clean: 0 before, 0 after, 1087 directories watched`；total 993 s（plan 972.5 s）。口径自证同前：`notSelected = []`、`backendsRead` **12 个**。**与上一份 `dd4684784e` 逐名比 `appeared = 0 / gone = 0`**（23 条红一字不差，只有耗时不同）⇒ 中间那 25 笔没有改动红集。对全量红表 `2026-12-01-daily-all-126f9065f2-reds.tsv`（43 行）仍 **new=0 / fixed=20**。跑完时尖又走了 13 笔，其中 `git diff --stat 42997d7ff2 bdfecaf3c5 -- test/plans test/cases` **为空**（语料未变）⇒ 两份可比。
+
+### 6.2b 批 A 已真跑（2026-12-01，`task-657`，起跑点 `93d1cd4103`）：六条相符、三条须改数、一条不同树
+
+**结论**：A1/A3/A4/A5/A6/A8/A9 **相符可写**；**A2 求导 36,175**（页 36,168）与 **ONNX 15,837**（页 15,822）**行数已漂移**；**A7 `feat/linear` 是 `total: 607, pass: 299, fail: 0, skip: 308`，页的 321 不成立**；**A10 本尖 1286**（页 1282/1295 是两棵旧树）。**A2 的规则条数 `77` 与 `37+6` 无可复现表达式 ⇒ 删格或补路径**。逐条明细见 `2026-12-01-paper-numbers-copyable.cn.md` 的「批 A 实测结果」。
+**冻结夜要做的**：这十条在**冻结提交**上再跑一次（命令与判据已在 §6.1），行数类的三条（36,175 / 15,837 / 1286）**必须重算**——它们是"随语料走"的数，不是常数。
