@@ -2376,6 +2376,49 @@ node_handle_t Builder::buildBranch(
     // records are the ones the joins above read, and the depth is what says whether a branch is
     // open at all.
     ssa_.endBranch();
+    // A node belongs to the arm whose region it was built in, and runs only while that arm is
+    // taken; an arm that reads it reads a value the other arm built, so the node would run only
+    // when the other arm is taken while this one reads it whenever it runs. That graph breaks the
+    // branch-arm invariant (branch_arms.cpp), and the shape is one a program can write: both arms
+    // write one `var`, and the second writes back the value it read, which is the node the first
+    // arm left. The refusal names the shape here, at the branch's own place, before the graph is
+    // written.
+    if (lowering_ == LoweringMode::Ssa && armList.size() > 1) {
+        auto &draft                = currGraph_->transaction().edit();
+        const draft_node_ref_t end = static_cast<draft_node_ref_t>(draft.nodeSlotCount());
+        for (const arm_ptr_t &arm : armList) {
+            for (draft_node_ref_t id = arm->firstNode; id < end; ++id) {
+                if (!draft.alive(id) || draft.nodeRegion(id) != arm->region) {
+                    continue;
+                }
+                for (auto inputs :
+                     {draft.normInputsOf(id), draft.withInputsOf(id), draft.ctrlInputsOf(id)}) {
+                    for (draft_node_ref_t input : inputs) {
+                        if (!draft.alive(input)) {
+                            continue;
+                        }
+                        const uint32_t region  = draft.nodeRegion(input);
+                        const arm_ptr_t *owner = nullptr;
+                        for (const arm_ptr_t &other : armList) {
+                            if (draft.regionWithin(region, other->region)) {
+                                owner = &other;
+                                break;
+                            }
+                        }
+                        if (owner == nullptr || *owner == arm) {
+                            continue;
+                        }
+                        diags_->of(SemanticDiag::LoweringNotImplemented)
+                            .atOrigin(gct->origin())
+                            .commit(
+                                loweringClassName(LoweringClass::ArmCrossingValue),
+                                "the `if` written here");
+                        throw BuildAbortException();
+                    }
+                }
+            }
+        }
+    }
     // A `var` an arm writes as a value is carried by the branch's JOIN. The join carries one value
     // slot: what the branch brings out is one thing -- its own value when one is used, followed by
     // every declaration its arms wrote, in declaration order (the design page's rule 1) -- several

@@ -1670,3 +1670,49 @@ tier = "fast"
 expect_exit = 0
 expect_stdout_contains = ["Resident loop: PASS"]
 timeout_ms = 60000
+
+# --- The device is named by its ordinal ---------------------------------------------------------
+# The refusals are pinned in `feat/modules/tiles.plan.toml`, which runs anywhere; these two need a
+# device, which is why they live in this plan. `--devices 0` names device 0 explicitly, and a run
+# that writes no `--devices` prefers device 0 as well (`configuredCudaOrdinal`), so the second entry
+# compares the two runs instead of pinning the same bytes twice. The assertion is the graph's --
+# `TILES_RESIDENCY` reports the tagged scope's three values as device blocks -- because a device
+# probe is not observable from the command line.
+
+[[tests]]
+name = "devices.ordinal_runs_on_device_zero"
+desc = "`--devices 0` names CUDA device 0 by its ordinal, and the `#gpu` scope's values are device blocks (`blocks.device` 2, `blocks.host` 0)."
+kind = "behavior"
+case = "../../cases/modules/tiles/devices_ordinal.cml"
+args = ["--devices", "0", "${case}", "tiles::compile", "std::fvm"]
+tier = "fast"
+# The two entries below are one reading in two runs, and the second one compares against the first:
+# a `differential` whose base was skipped fails (`compare_to target not found`), so both carry the
+# same precondition and skip together when the host has no idle card. `cuda_free_device` answers
+# the same question later, when the card is handed out; this probe answers it before either entry
+# starts, which is what makes the pair all-or-nothing.
+skip_unless = ["node", "test/tools/free-device.mjs"]
+expect_exit = 0
+expect_stdout_contains = ["TILES_RESIDENCY {\"blocks\":{\"device\":2,\"host\":0},\"body\":\"device\"", "12.0"]
+normalizers = ["strip_ansi", "normalize_newlines"]
+timeout_ms = 120000
+
+[[tests]]
+name = "devices.omitted_prefers_device_zero"
+desc = "A run that writes no `--devices` prefers device 0 and does not fall back to the host while a device is there: the same bytes as the `--devices 0` run."
+kind = "differential"
+case = "../../cases/modules/tiles/devices_ordinal.cml"
+args = ["${case}", "tiles::compile", "std::fvm"]
+tier = "fast"
+# Same precondition as the twin, and for the same reason: this entry compares against it, so the two
+# have to run or skip together.
+skip_unless = ["node", "test/tools/free-device.mjs"]
+# The two fields below are the ones `differential` evaluates (`run-tests.mjs`, the
+# `if (test.kind === 'differential')` block). Under a label kind (`behavior`) they were written
+# and never read -- `check-plan-fields` said so. The entry's point is that this run prints what its
+# twin printed, so the kind that compares is the kind it wants, not a second copy of the bytes.
+expect_exit = 0
+compare_to = "devices.ordinal_runs_on_device_zero"
+compare_fields = ["exit_code", "stdout_normalized"]
+normalizers = ["strip_ansi", "normalize_newlines"]
+timeout_ms = 120000

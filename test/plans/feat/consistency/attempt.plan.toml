@@ -465,7 +465,7 @@ backends = false
 case = "../../../cases/consistency/attempt/refuse_translate.cml"
 args = ["${case}", "std::cpp", "std::nop"]
 expect_exit = 0
-expect_output_contains = ["rt::attempt<double>(depth, at_12_12, tagged0, x)", "if (v1_call.failed()) {", "Function(graph=risky, tupleSlots=0)"]
+expect_output_contains = ["rt::attempt<double>(depth, at_12_12, tagged0, x)", "if (v1_call.failed()) {", "(x: float) => float pure"]
 expect_output_not_contains = ["TranslationRefused", "Segmentation fault", "dumped core"]
 # Slow layer: over the 2 s the fast layer allows -- 6.14 s of
 # child wall clock.

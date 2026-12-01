@@ -1713,6 +1713,7 @@ b5482fb4205d14b5 ok test/cases/compile/semantic/type_alias_recursion_array.cml
 696866559af70064 ok test/cases/compile/semantic/unresolved_reference.cml
 db556e1b3e4993f9 ok test/cases/compile/slot_encoding/negative_int_argument.cml
 22de3bdc39527153 ok test/cases/compile/slot_encoding/wrong_argument_type.cml
+002babe3ac82a88e ok test/cases/compile/ssa_lowering/arm_crossing.cml
 e3565781e06b7e2a ok test/cases/compile/ssa_lowering/arm_join.cml
 6b972de2b3449fd6 ok test/cases/compile/ssa_lowering/arm_nested.cml
 8ba37d7f4ed1fdcd ok test/cases/compile/ssa_lowering/arm_one_way.cml
@@ -2962,6 +2963,7 @@ d940a3750ffdf6d5 ok test/cases/linear/byref/let_to_var_param_indirect.cml
 70261bd99bd4c365 ok test/cases/linear/byref/path_arg_field.cml
 4e9e994f62403d67 ok test/cases/linear/byref/path_arg_field_distinct_roots.cml
 74e2b3d0f7004b01 ok test/cases/linear/byref/path_arg_field_of_element.cml
+f101b6845861dc18 ok test/cases/linear/byref/path_arg_field_same_root.cml
 f433284a8e4a4c53 ok test/cases/linear/byref/path_arg_index.cml
 88512e6a84c84332 ok test/cases/linear/byref/path_arg_index_evaluated_once.cml
 fc22cf9c531ffddf ok test/cases/linear/byref/path_arg_index_fixed_at_the_call.cml
@@ -3405,6 +3407,7 @@ f158251ad32cd1d4 ok test/cases/modules/graph_function/inline.cml
 0ef026613f8207ba ok test/cases/modules/graph_function/inline_args.cml
 be94f960783910e4 ok test/cases/modules/graph_function/inline_args_arities.cml
 05165a36e471546b ok test/cases/modules/graph_function/inline_args_type_refused.cml
+3eb9fab5f7818675 ok test/cases/modules/graph_function/inline_arity_refused.cml
 484217e709c1a814 ok test/cases/modules/graph_function/inline_call_place.cml
 b0d01283f16e38b4 ok test/cases/modules/graph_function/inline_edge_type_kept.cml
 b9354d971097e994 ok test/cases/modules/graph_function/inline_edge_type_refused.cml
@@ -4231,6 +4234,8 @@ db5978fbb3ef35a4 ok test/cases/modules/tiles/batch_matmul.cml
 0742d2ec95cba1f4 ok test/cases/modules/tiles/device_startup.cml
 4f453214eeeefdae ok test/cases/modules/tiles/device_tree.cml
 0ec284b65351618e ok test/cases/modules/tiles/device_tree_invalid.cml
+1a73290cd0344c56 ok test/cases/modules/tiles/devices_fallback.cml
+7dafdff582c0c7f6 ok test/cases/modules/tiles/devices_ordinal.cml
 893b2ab47a91ee4c ok test/cases/modules/tiles/empty_mean.cml
 7eba8e4803c6d905 ok test/cases/modules/tiles/extrema_bits.cml
 87a3ee6defa9342b ok test/cases/modules/tiles/fused_linear.cml
@@ -4683,7 +4688,7 @@ fe5250bc58671203 ok test/cases/probe/editview/root_observable_as_function.cml
 66026466ebf23d97 ok test/cases/probe/editview/sec12_step.cml
 e807a9ac9cd2b060 ok test/cases/probe/editview/sec2_count.cml
 f25c15ccece763f9 ok test/cases/probe/editview/sec2_fold.cml
-0dfbef456591b705 ok test/cases/probe/editview/sec2_log.cml
+82e71e9279abfe68 ok test/cases/probe/editview/sec2_log.cml
 49f2b62d7b15813e ok test/cases/probe/editview/sec2_log_as_argument.cml
 bb89f40b0d7b91cd ok test/cases/probe/editview/sec2_log_effect_exceeds_declared.cml
 5504cd0d038ed06d ok test/cases/probe/editview/sec2_log_no_expected_type.cml

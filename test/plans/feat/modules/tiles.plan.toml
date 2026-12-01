@@ -1472,3 +1472,79 @@ expect_stdout_exact = "TILES_CENSUS ops=2 device=1 gap=1\nTILES_CENSUS_DEVICE te
 normalizers = ["strip_ansi", "normalize_newlines"]
 timeout_ms = 30000
 
+
+# --- The device is named by its ordinal ---------------------------------------------------------
+# `--devices` takes `cpu` or CUDA ordinals in the order the pipeline may use them, never a name:
+# `--devices cuda` is refused before anything runs, and an ordinal this machine does not have is a
+# hard error rather than a fallback, with the count of devices the machine does have. `--devices cpu`
+# is the explicit host-only selection. A run that writes no `--devices` prefers device 0
+# (`configuredCudaOrdinal` in src/stdlib/tiles/src/capability.cpp), so a machine that has a device
+# does not quietly fall back to the host -- that reading needs a real device and lives in the gpu
+# tiles plan, because these entries have to run anywhere.
+#
+# `TILES_RESIDENCY` is the conclusion the transfer-inserting half reads: which block each value lives
+# in, decided by the graph. It is the same under every `--devices` spelling, so the assertion below is
+# about the cut and not about which device ran it: the `#gpu` scope's three values are device blocks
+# and none of them is on the host.
+
+[[tests]]
+name = "devices.name_is_refused"
+desc = "`--devices cuda` is not a device: the run is refused before anything executes, and the message says to write `cpu` or a CUDA ordinal."
+kind = "behavior"
+case = "../../../cases/modules/tiles/devices_ordinal.cml"
+args = ["--devices", "cuda", "${case}", "tiles::compile", "std::fvm"]
+expect_exit = 1
+expect_stderr_contains = ["'cuda' is not a device", "write cpu or a CUDA device ordinal"]
+normalizers = ["strip_ansi", "normalize_newlines"]
+timeout_ms = 60000
+
+[[tests]]
+name = "devices.ordinal_this_machine_lacks_is_an_error"
+desc = "An ordinal the machine does not have is `DeviceUnavailable`, not a fallback: `--devices 65535` names the ordinal and says how many CUDA devices the machine has, and the run exits 1."
+kind = "behavior"
+case = "../../../cases/modules/tiles/devices_ordinal.cml"
+args = ["--devices", "65535", "${case}", "tiles::compile", "std::fvm"]
+expect_exit = 1
+expect_stderr_contains = ["DeviceUnavailable", "CUDA device 65535 was named by --devices but is not available"]
+normalizers = ["strip_ansi", "normalize_newlines"]
+timeout_ms = 60000
+
+[[tests]]
+name = "devices.cpu_runs_the_program_on_the_host"
+desc = "`--devices cpu` is the explicit host-only selection: the same program runs and prints the host twin's number, and `TILES_RESIDENCY` still reports the `#gpu` scope's values as device blocks -- the report is the graph's, not a record of which device ran."
+kind = "behavior"
+case = "../../../cases/modules/tiles/devices_ordinal.cml"
+args = ["--devices", "cpu", "${case}", "tiles::compile", "std::fvm"]
+expect_exit = 0
+expect_stdout_contains = ["TILES_RESIDENCY {\"blocks\":{\"device\":2,\"host\":0},\"body\":\"device\"", "12.0"]
+normalizers = ["strip_ansi", "normalize_newlines"]
+timeout_ms = 60000
+
+# --- A run that wanted a device and found none says so ------------------------------------------
+# Design principles 13.4: without `--devices` the run prefers device 0; when the machine has no
+# usable device the host runs the `#gpu` scope, and the run warns once, with the reason -- it does
+# not fall back quietly. `--devices cpu` selected the host on purpose, so it is not a fallback and
+# says nothing. The driver makes a machine with a device look like one without (`CUDA_VISIBLE_DEVICES=-1`
+# for these two runs only), and the case has two `#gpu` scopes, so "once for the process" is countable.
+
+[[tests]]
+name = "devices.fallback_warns_once"
+desc = "A run without `--devices` that has no device warns once for the process (two tagged scopes, one line), names the reason, and computes the program correctly on the host."
+kind = "behavior"
+tool = "node"
+case = "../../../cases/modules/tiles/devices_fallback.mjs"
+args = ["${case}", "--camel", "${camel}", "warn-once"]
+expect_exit = 0
+expect_stdout_contains = ["devices fallback warns once: PASS"]
+timeout_ms = 120000
+
+[[tests]]
+name = "devices.cpu_selection_is_silent"
+desc = "`--devices cpu` is the host selected on purpose, not a fallback: the program computes the same numbers and the run says no warning."
+kind = "behavior"
+tool = "node"
+case = "../../../cases/modules/tiles/devices_fallback.mjs"
+args = ["${case}", "--camel", "${camel}", "cpu-silent"]
+expect_exit = 0
+expect_stdout_contains = ["devices fallback cpu selection is silent: PASS"]
+timeout_ms = 120000

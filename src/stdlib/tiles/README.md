@@ -389,9 +389,18 @@ be installed alongside NVRTC.
 
 The device a run uses is given on the command line with `--devices`
 (`docs/cli.md`): without it the back end takes CUDA device 0, and the host runs
-the program when there is none; `--devices 2` requires device 2, and a missing
-one is `DeviceUnavailable` rather than a fallback; `--devices cpu` runs wholly on
-the host. The named ordinals are checked once at startup, before any graph runs:
+the program when there is none -- and says so, once for the process, the first
+time a `#gpu` scope reaches the host:
+
+    warning: tiles: no device for a #gpu scope, so the host runs it (reason: ...)
+
+The reason after the prefix is the probe's own sentence: no device, or the driver
+or NVRTC that did not load. One line and not one per graph, because a program with
+ten tagged scopes falls back ten times to the same host. `--devices cpu` selects
+the host on purpose, so nothing fell back and nothing is said; `--devices 2`
+requires device 2, and a missing one is `DeviceUnavailable` rather than a
+fallback; `--devices cpu` runs wholly on the host. The named ordinals are checked
+once at startup, before any graph runs:
 a missing one is reported even when the program never reaches a device
 operation. `CAMEL_TILES_DEVICE`, which selected the ordinal before, is no longer
 read.

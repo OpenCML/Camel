@@ -67,5 +67,90 @@
 
 ## 四、这张表量不到的两件事（照实写）
 
-1. **"退回 cell"分不出来**。`exit 0` 的 3073 例里，哪些走的是 SSA 值、哪些退回 cell 路径，这次没有标记可读（没有打印"降级到 cell"的诊断或日志开关）。要分开，需要一条可读的读数（例如一条 `-v` 级日志按名字报"keeps its cell"），否则任何"退回 cell N 例"都是估的。
+1. ~~**"退回 cell"分不出来**~~ —— **这一列已经补上读数，见第五节**（`task-645`）：`exit 0` 的用例在今天的树上**没有一例**退回 cell。
 2. **一个用例多形状的例数没有测**。本次每例只取了**第一条** `does not handle …`；"同一用例报两个形状"需要第二轮按用例收集全部片段（脚本已备，只需把 `-m1` 去掉）。
+
+## 五、补上那一列：谁真的没造 cell（`task-645`）
+
+**读法**：cell（`var` 的共享位置）在图上就是**一个节点**——造它的是 `builder.h` 的 `newVariable`，
+算子是 `:var/new`（`src/stdlib/std/builtin/executors/builtin.cpp` 的 `{"var/new", __builtin__var_new__}`）。
+所以"这一例到底退没退回 cell"不要日志也能读：`std::gir` 打出的图里数 `:var/new` 这个**算子名**——
+数 0 = 全程按值降级，数 > 0 = 保住了 cell。**按算子名判、不按节点总数判**：节点数随任何降级改动变，
+"有没有 `:var/new`"就是这件事本身（同一条规矩见 `2026-12-01-arm-into-a-join-of-another-type.cn.md` §4）。
+
+**命令**：在第一节那条命令之后，对 `exit 0` 的用例再跑一遍
+`<tree>/out/latest/bin/camel --lowering ssa <case> std::gir std::nop`（`std::gir` 打图、`std::nop` 丢图，不执行）。
+**对照组**：把同一批用例换成 `--lowering legacy` 再数一遍——看这些程序在 cell 降级上**是不是真的有 cell**，
+证明这个数法看得见 cell。
+
+**读数（`7bf6b63968`，全量 4563 例，`jobs=4`，宿主 load 34.54/34.01/36.46，wall 132.8 s）**：
+
+| 项 | 例数 |
+| --- | ---: |
+| 语料总数（与第一节同一条 `git ls-files`） | 4563 |
+| 拒绝（具名形状） | 174 |
+| 内部错误 | 56 |
+| `exit 0` | 3168 |
+| 其它语义诊断（stderr 非空） | 1165 |
+| 其它非零退出且 stderr 空 | 0 |
+| — `exit 0` 里图打出来且通过交回检查 | 3156 |
+| — `exit 0` 里图打出来但交回检查拒收（见下） | 12 |
+| — 图里 `:var/new` = 0（**全程按值**） | **3168**（3156 + 被拒收那 12 例逐例数过，也都是 0） |
+| — 图里 `:var/new` > 0（**退回 cell**） | **0** |
+| **两列相加** | **3168 + 0 = 3168** = 本树的 `exit 0` 数 |
+
+**结论**：`exit 0` 的用例**没有一例退回 cell**——"退回 cell"这一列是空的，`--lowering ssa` 在能跑通的程序上完全按值降级。
+**这条读数不是空转**：同一批 3156 例换 `--lowering legacy` 再数，**33 例**图上确实有 `:var/new`（1~4 个），
+例如 `test/cases/probe/ssa-path-write/two_writes_in_arm.cml` = **4**、`test/cases/compile/var/append_in_arm.cml` = **1**、
+`test/cases/consistency/new_values/container_held.cml` = **1**、`test/cases/modules/optim/agreement.cml` = **1**。
+其中 `two_writes_in_arm.cml` 的那两个数已经钉进计划：`test/plans/feat/compile/ssa_lowering.plan.toml` 的
+`ssa_lowering.cell_count.legacy`（只要 4 个 `:var/new`）与 `ssa_lowering.cell_count.ssa`（只要 0 个），
+而同一份程序两条路径的答案由 `test/plans/probe/ssa-path-write/branch_carry.plan.toml` 钉着四个值。
+
+**顺带量到的一件别的事（不是 cell 问题，另立）**：那 12 例（`modules/std/python/*`、`modules/onnx/*`、
+`consistency/cleanup/python_output_*`、`consistency/attempt/resource_release.cml`、
+`effects/pure_reads_an_external_resource.cml`）在 `std::nop` 上是 `exit 0`，但 `std::gir` 把图交回去时被
+**交回检查**拒收：`Pass 'std::gir' returned a program whose call site reaches past the type it declares`
+（`RuntimeDiag::PassEffectContainment`，`0x0001AF`，`src/kernel/core/error/diagnostics/messages/runtime.cpp:124`）——
+即 SSA 路径给这几例建出的图里，**调用点标着 `pure`、体里却有访问**，效果包含不成立。它们的图**已经打出来了**
+（`modules/std/python/main.cml` 45 KB DOT），图里 `:var/new` 是 0；但这 12 例的 SSA 图违反契约，是一条**独立的缺陷线索**，
+记在这里供派工，本页不判它。
+
+**和第一节那张表的差额（本页不改老数，只报差额与原因）**：本页的读数是 `121b433d44`，
+复扫是 `7bf6b63968`。差额逐项：
+
+| 项 | 本页（`121b433d44`） | 复扫（`7bf6b63968`） | 差 | 原因 |
+| --- | ---: | ---: | ---: | --- |
+| 语料总数 | 4522 | 4563 | **+41** | 两棵树之间 `.cml` 有增有删（`git diff --name-status 121b433d44..7bf6b63968 -- '*.cml'`：新增 75、删除 33） |
+| 拒绝 | 235 | 174 | **−61** | 逐类见下表：exported value 一类**不再拒**（60 → 0），值位置分支臂 17 → 2，同时本事项这一批新具名拒进来（臂读另一臂建的值 6 例），`var` 形参写回 78 → 87 |
+| 内部错误 | 35 | 56 | **+21** | 负样本用例（故意写错、读诊断渲染的那一族）随语料增加，不是新的真实内部错误 |
+| `exit 0` | 3073 | 3168 | **+95** | 主要来源是 exported value（60）与值位置分支臂（15）两族转绿 |
+| 其它非零退出、stderr 空 | 112 | 0 | **−112** | **口径差，不是行为变化**：那 112 例是签名文件，今天它们的 stderr 里有诊断原文（如 `src/stdlib/nn/signatures/nn.cml:73:76: Expected ':' before '?'`），按本页自己的规则该归"其它语义诊断" ⇒ 归到下面那一列 |
+| 其它语义诊断 | 约 1000 | 1165 | **+约 165** | 同上（含那 112 例）与新增语料 |
+
+**六种形状逐类（按例，`7bf6b63968`）**：`var` 形参写回 **87** / 闭包捕获 **54** / flat **21** /
+值位置分支臂 **2** / **臂读另一臂建的值（本事项新类）6** / loop-carried **3**，合计 **173**；
+另有 **1** 例拒绝句与本表六种都对不上（原文在扫描产物里），六类合计 174 = 拒绝总数。
+
+**重算**：这一节的脚本是一次性的 `tool = "node"` 计划条目（不进仓库），核心就是下面这些行——
+`git ls-files` 同第一节取语料；每例先跑 `--lowering ssa <case> std::nop` 分桶；`exit 0` 的再跑
+`std::gir std::nop` 数 `:var/new`；`cells` 为 0 的再跑 `--lowering legacy` 数一遍（对照组）。
+
+```js
+const run = (args) => new Promise((done) => {
+  const child = spawn(CAMEL, args, { cwd: ROOT, env: { ...process.env, CAMEL_HOME } })
+  let cells = 0, tail = '', stderr = ''
+  child.stdout.on('data', (chunk) => {
+    if (args.includes('std::gir')) {           // count the operator's name, streamed
+      const text = tail + chunk
+      for (let at = text.indexOf(':var/new'); at !== -1; at = text.indexOf(':var/new', at + 1)) cells += 1
+      tail = text.slice(-8)
+    }
+  })
+  child.stderr.on('data', (chunk) => { stderr += chunk })
+  child.on('close', (code, signal) => done({ code, signal, stderr, cells }))
+})
+const first = await run(['--lowering', 'ssa', file, 'std::nop'])   // bucket: refused / internal / ok / other
+const ssa = await run(['--lowering', 'ssa', file, 'std::gir', 'std::nop'])        // the cell column
+const legacy = ssa.cells === 0 ? await run(['--lowering', 'legacy', file, 'std::gir', 'std::nop']) : null  // control
+```
