@@ -175,3 +175,13 @@ fast 层**按设计永远看不到**这四条 ⇒ 晋级 106–110 的"无新红
 
 - 两条处置已定：`catalog` 两条**补断言、不退役注册表行**（退役是决策者的决定）；`progen_check` **不 revert 任何近一天的提交**（已证 `git revert -m 1` 表达不了；涉事提交都不是合并）。
 - **元层**："慢层要有自己的红集（或周期性整层晋级步）"，否则这四条会一直无声累积 —— 归决策者，已报。
+
+## 更正（2026-12-01 17:1x，覆盖上面两处关于 `fixes_apply` 的写法）
+
+**`fixes_apply` 的 `leading-zero-09` 不是"慢性渲染缺"，是"用例读错了流"——一行测试侧缺陷，已定修。**
+
+- 宿主上直接跑（同一构建 `revision d86ae11d6e9c`、`builtAt` 宿主 16:49:46、`dirty false`）：`camel test/cases/compile/diag_fixes/leading_zero_09.cml --diag-format text --color never` 输出**第 7 行就是** `help: write the number without its leading zero`，**整行不换行**（`COLUMNS=30` 亦然）。
+- **分流跑**：`2>/dev/null`（stdout）**一行都没有**；`2>&1 >/dev/null`（stderr）**就是那 12 行**。
+- 于是 `test/cases/compile/diag_fixes/proof.mjs:191` 的 `const lines = shown.stdout.split('\n')` **永远拿空串** ⇒ 12+ 条 `the text format names the fix in a help: line` 一直在判红（`missing-comma`、`missing-then`、`extra-semicolon`、`stray-closer`、`missing-paren`、`missing-token`、`unclosed-string`、`illegal-character`、`comparison-needs-space`、`angle-close-after-space`、`line-starts-with-operator`、`unterminated-comment` 等）；**计划日志里只看到 `leading-zero-09` 一条，是因为运行器把 stdout 尾部截断了**。
+- 修法：`const lines = (shown.stdout + shown.stderr).split('\n')`。宿主已验证：**改前 15 checks failed → 改后 1**（只剩两个缺 `expectFix` 的 code）。归 `lane-misc`，与两个 `expectFix` 同一笔。
+- **教训**：读数说"只在某一条上红"时，先核**这一条读的是哪个流**，以及**日志有没有被截断**——两样都能把 12 条红伪装成 1 条。
