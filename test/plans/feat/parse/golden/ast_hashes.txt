@@ -799,6 +799,7 @@ d17c241d2d459fce ok test/cases/compile/collections/graph_shape.cml
 d5d2bb81e930a52f ok test/cases/compile/collections/macro_constant_trees.cml
 94e5b431ca5fb2d9 ok test/cases/compile/collections/macro_constants.cml
 79508ad8fc780630 ok test/cases/compile/collections/map_basic.cml
+bc1217eee6476ebc ok test/cases/compile/collections/map_len.cml
 a9ad9a6741ddf3c9 ok test/cases/compile/collections/refuse_export.cml
 d109966f545cf16c ok test/cases/compile/collections/refuse_grad.cml
 ef83dd7b2611f00b ok test/cases/compile/collections/refuse_onnx.cml
