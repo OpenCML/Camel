@@ -18,13 +18,15 @@
 # with `node scripts/test.js benchmarks/cc/paper-data/mlp-e-size.plan.toml` -- and belongs to no
 # batch: at 8000 steps a Camel row costs about a minute, so the whole file is about six.
 #
-# `kind = "benchmark"` makes every entry run alone, which is the point: the wall clock is part of
-# what these entries measure, and the two sides are read against each other.
+# `parallel = false` makes every entry run alone, which is the point: the wall clock is part of what
+# these entries measure, and the two sides are read against each other. `kind` stays `behavior`: a
+# `benchmark` entry hands the runner the benchmark harness contract instead -- it repeats the case and
+# expects a JSON payload on stdout -- and these cases print one `BENCH` line.
 id = "cc.paper-data.mlp-e-size"
 tier = "slow"
 
 [defaults]
-kind = "benchmark"
+kind = "behavior"
 parallel = false
 cores = 1
 timeout_ms = 600000
