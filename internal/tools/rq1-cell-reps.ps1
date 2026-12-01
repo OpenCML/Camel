@@ -109,13 +109,13 @@ function Summarise {
     Write-Host ('column: {0}   reps wanted: {1}   rows read: {2}   rows without a reading: {3}' -f
         $ColumnName, $RepCount, $Rows.Count, $skipped)
     Write-Host ''
-    Write-Host ('{0,-24} {1,>6}  {2,-26} {3,-26} {4}' -f 'program / backend', 'reps', 'median', 'range', 'ratio vs ' + $CompareBackend)
-    Write-Host ('{0,-24} {1,>6}  {2,-26} {3,-26} {4}' -f ('-' * 24), '-' * 6, '-' * 26, '-' * 26, '-' * 20)
+    Write-Host ('{0,-24} {1,6}  {2,-26} {3,-26} {4}' -f 'program / backend', 'reps', 'median', 'range', 'ratio vs ' + $CompareBackend)
+    Write-Host ('{0,-24} {1,6}  {2,-26} {3,-26} {4}' -f (('-' * 24), ('-' * 6), ('-' * 26), ('-' * 26), ('-' * 20)))
     foreach ($key in $cells.Keys) {
         $values = @($cells[$key])
         $program, $backend = $key -split ' / '
         if ($values.Count -ne $RepCount) {
-            Write-Host ('{0,-24} {1,>6}  {2}' -f $key, $values.Count, "expected $RepCount readings -- the cell is not a median") -ForegroundColor Yellow
+            Write-Host ('{0,-24} {1,6}  {2}' -f $key, $values.Count, "expected $RepCount readings -- the cell is not a median") -ForegroundColor Yellow
             continue
         }
         $median = Get-Median $values
@@ -132,7 +132,7 @@ function Summarise {
             $ratio = '1.000 (the denominator)'
         }
         $line++
-        Write-Host ('{0,-24} {1,>6}  {2,-26} {3,-26} {4}' -f $key, $values.Count,
+        Write-Host ('{0,-24} {1,6}  {2,-26} {3,-26} {4}' -f $key, $values.Count,
             (Format-Reading $median), $range, $ratio)
     }
     Write-Host ''
@@ -144,11 +144,14 @@ if ($SelfTest) {
     # Three readings per cell, chosen so the median is the middle one and the ratio is exact.
     $fixture = Join-Path ([System.IO.Path]::GetTempPath()) ('rq1-cell-reps-selftest-{0}.csv' -f [guid]::NewGuid())
     $lines = @($columns -join ',')
+    # fvm before prl on purpose: the ratio is read off the fvm row of the same program, so a
+    # fixture that put prl first would leave the prl row without one and the printer check below
+    # would have no ratio to match.
     foreach ($row in @(
-            @('a1', 'prl', 40600, 40631, 40664),
             @('a1', 'fvm', 32690.0, 32692.3, 32694.0),
-            @('c4', 'prl', 65600, 65636.2, 65670),
-            @('c4', 'fvm', 32600.0, 32630.0, 32660.0))) {
+            @('a1', 'prl', 40600, 40631, 40664),
+            @('c4', 'fvm', 32600.0, 32630.0, 32660.0),
+            @('c4', 'prl', 65600, 65636.2, 65670))) {
         $lines += ('{0},{1},-,-,same,NA,NA,NA,NA,{2},NA,NA,-' -f $row[0], $row[1], $row[2])
         $lines += ('{0},{1},-,-,same,NA,NA,NA,NA,{2},NA,NA,-' -f $row[0], $row[1], $row[3])
         $lines += ('{0},{1},-,-,same,NA,NA,NA,NA,{2},NA,NA,-' -f $row[0], $row[1], $row[4])
@@ -175,12 +178,37 @@ if ($SelfTest) {
     $range = ((@($cells['a1 / prl']) | Measure-Object -Minimum).Minimum, (@($cells['a1 / prl']) | Measure-Object -Maximum).Maximum)
     if ($range[0] -ne 40600 -or $range[1] -ne 40664) { $failures += "a1/prl range $($range -join '..'), expected 40600..40664" }
 
+    # The table itself, not only the arithmetic: the printer below was broken for as long as this
+    # fixture existed (an invalid alignment in the format string throws before the first row) and
+    # the checks above never called it, so `-SelfTest` stayed green on a tool that could not print.
+    # Capturing the host output is the point: a header, the min/max range text and a ratio are what
+    # a reader takes from a run, and the denominator row is the one the page quotes.
+    try {
+        $printed = @(& { Summarise -Rows $rows -ColumnName 'wall_ms' -RepCount 3 -CompareBackend 'fvm' } 6>&1 | ForEach-Object { "$_" })
+    }
+    catch {
+        $failures += "the table printer threw: $($_.Exception.Message)"
+        $printed = @()
+    }
+    if (-not ($printed | Where-Object { $_ -match 'program / backend' })) {
+        $failures += 'the table printer wrote no header'
+    }
+    if (-not ($printed | Where-Object { $_ -match 'a1 / fvm' -and $_ -match '32,692\.3 ms' })) {
+        $failures += 'the table printer wrote no a1 / fvm row with its median'
+    }
+    if (-not ($printed | Where-Object { $_ -match 'a1 / prl' -and $_ -match '1\.243' })) {
+        $failures += 'the table printer wrote no a1 / prl row with its ratio against fvm'
+    }
+    if (-not ($printed | Where-Object { $_ -match 'min 40,600\.0 ms .* max 40,664\.0 ms' })) {
+        $failures += 'the table printer wrote no min/max range'
+    }
+
     if ($failures.Count -gt 0) {
         Write-Host ('SELFTEST: FAIL -- ' + ($failures -join '; ')) -ForegroundColor Red
         exit 1
     }
-    Write-Host 'SELFTEST: PASS -- median over 3 reps, min/max range and the prl/fvm ratio all read as expected' -ForegroundColor Green
-    Write-Host '  (the fixture is deleted; nothing outside the temp directory was written)'
+    Write-Host 'SELFTEST: PASS -- median over 3 reps, min/max range, the prl/fvm ratio and the printed table all read as expected' -ForegroundColor Green
+    Write-Host "  (the table printer wrote $($printed.Count) line(s) for the fixture; nothing outside the temp directory was written)"
     exit 0
 }
 
