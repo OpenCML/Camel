@@ -231,3 +231,13 @@ H2 现状（12-01 02:21 那遍，37 个读数）：C0 16 / C1 16 / C2 4 / C3 1�
 - **`selfchecks.host_tokens` 的 4 个失败 = 读数机制与环境不一致**：判词一致地打印 `pool size=3 … reading=/proc/locks … free=3 held=0 peak=0`——**读不到"被持有"的事实**；这一片最近三笔 `b93f139cd0` / `b95c0cfe09` / `b35ad61d07` 都在动 `/proc/locks` 与 lease 计数。**原因未证**（可能该跑法下 flock 不体现在 `/proc/locks`）。
   ⇒ **对冻结夜的含义**：令牌池的**行为**未必坏，坏的是"它对持有量的读数"；论文里写"读数不可用"，不写"令牌池坏了"。
 - **两处都归决策者**（合并工具、锁与令牌池）；**协调者不代改**，只在您确认"新调用序列是意图"之后派一条只改夹具的车道。
+
+### 5.4 新增 `.cml` 必须带 `ast_hashes.txt` 那一行——`stress` 层也不例外（2026-12-01 实测）
+
+`lane/misc-prl-poison-stress` 的新用例在合并期被自己的闸拦下（`exit 5`、`pushed no`）：
+```
+missing  test/cases/stress/handoff_prl_poison.cml  recorded -    now 8cd886b6b955923b ok
+ast hashes: 1 file(s) read, 1 stale (0 mismatch, 1 missing, 0 gone)
+```
+**原因**：`stress` 层**不参与整树读数**，但 `parse.frontend` 的 ast 记录扫描按**"这棵树改过的 `.cml`"**走，**不看 `plan-kinds`**。⇒ **任何新增 `test/cases/**/*.cml` 都要带它的 `ast_hashes.txt` 行**（总行数同样加一），而且**要并进同一笔**（钩子逐笔扫，追加"补 golden"一笔清不掉祖先那笔）。
+**冻结夜若还要加用例**：重录用项目里那条重录路径（`check-ast-hashes --update` 或 runner 的 `-UpdateAstHashes`），**不要手抄哈希**。

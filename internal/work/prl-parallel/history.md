@@ -296,3 +296,16 @@ b986cc3371 prl: a join skips only the siblings answered before its call…   (= 
 - **性质判定**：`diff` 是**值不同**（不是顺序不同）；错误值每次都不一样 ⇒ 竞争/UAF，不是"没表达清楚的设计差异"。
 - **不许写成**：口径问题、prl 与 nvm 的语义分叉、`[SKIP]` 或余量问题。冻结夜如实写"占一格、已定性、未修"。
 - **不能当证据的东西**：本机 `out/latest` 的 revision 是 `1bd68a04c0`（2026-11-27，"Revert Merge lane/onnx-model…"），**不在 `develop` 也不在 `origin/integration` 的历史里**，用它跑 20 次全同（复现不了）——读数只认宿主当尖二进制。
+
+## 2026-12-01T10:50:00+08:00 UAF 定位收口：**根因 = 在飞的句柄值不在任何根来源里**（`-t 4` 的对照把它钉住了）
+
+**120 次读数（6 批 × 20 次单独进程，最小用例与 `stress` 用例，默认线程宽度与 `-t 4` 各一轮）**：90 次 `786497`、**26 次错值**、**3 次 SIGSEGV（`rc=139`，无输出）**、**1 次毒化守卫（`rc=134`）**。
+- **`-t 4` ⇒ 20/20 全绿**；同一提交同一二进制同一用例**默认宽度 ⇒ 9/20 绿**。⇒ **缺陷需要大量 worker**，与 `handoff.cpp:197-230` `takeCallForFork` 的深度门 `call.openCalls > 2*workers`、`inFlight ≤ workers-1` 随 worker 数放宽对得上（默认宽度下在飞的 fork 多一个数量级）。**先前那批 60/60 全绿是 `-t 4` 造成的**，不是"不复现"，必须记住。
+- **错值是可重复的内容，不是均匀乱码**：`783707` 共 5 次（本车道 3 次 + 协调者读数 2 次），另有 `784730`×3、`929786`×2、`779243`×2、`786263`×2、`876354`×2、`786407`×2，其中 4 个值在**两台不同二进制**上重复出现 ⇒ 读到的是同一处陈旧内存，**竞态已被升级为"确定的陈旧引用"**。
+- **对象**：在飞 fork 的 `ForkHandle::args`（`handoff.cpp:142`，`captureCallArgValues` 在调用者帧里抓取）与 `ForkHandle::value`（`:289-295` 写入，`:320` 读取）——两者都是**引用**，却存放在 C++ 结构里。
+- **安全点**：没有线程在 region 里的那个瞬间。`runForkBody` 先把引用写进 `handle->value`，**`region.leave()` 之后才发布 `done`**；`joinFork` 取值在任何 region 之外；排队中的 `args` 跨 region 离开更久。
+- **缺口**：**没有任何 root tracer 走 `handles_`**（`handles_` 是一串裸指针）；而 `docs/technical/36_gc_handle_rules.md` 第 4 节"region 外只持不移动之物"**没有覆盖"在飞句柄值"这一种** ⇒ **代码缺口 + 文档契约缺口**。
+- **两条佐证**：① `--gc-check poison,verify=both` 的 20 次（15 绿 5 红）**一次都没报 verify 路径**（stderr 全空）⇒ 陈旧引用**不在任何根或对象槽里**，是 C++ 侧 raw 引用；② 唯一非空 stderr 是毒化守卫那句逐字文本：`[camel] GC poison: a pointer to a Camel object was used after a safepoint moved the object (a raw pointer was kept across a safepoint; see docs/technical/36_gc_handle_rules.md)`。
+- **修正一处早先的判断**：`joinFork` 的 `yield()` 自旋**是放大器不是根因**（joiner 长时间在 region 外，别人更容易收集）；根因是**句柄里的引用没有任何根源**。⇒ 只把 join 换成已登记的阻塞等待**不会修好**它，只会把窗口缩小。
+**处置**：判**大改**（冻结前不动 `handoff.cpp`）；测据已用永久 `stress/` 用例固定（`test/cases/stress/handoff_prl_poison.cml`）；冻结后第一步 = 给"在飞的值"造根来源（`RootHandle` 落在 `ForkHandle` 上，或给 `handles_` 一条 tracer），**同时**把 `joinFork` 换到已登记的阻塞等待（`D-1201-075 ③` 的方向），并请决策者改 `36_gc_handle_rules.md` 第 4 节。
+**读数落在**：`D:\Temp\prl-uaf-logs\`（`CREATED.txt`、6 份 batch 日志、`runs.tsv` 120 行）。
