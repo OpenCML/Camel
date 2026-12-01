@@ -24,23 +24,18 @@ timeout_ms = 120000
 
 [[tests]]
 name = "file_chunk_hash"
-desc = "Checks PRL can combine chunked file IO, worker-local hashing, and deterministic reduction."
+desc = "Chunked file IO fanning out as one `each` over 32 chunks, each hashed 2047 times, reduced by one sha256 of the join. The program writes its own input -- ten lines of a fixed sentence -- to the path the plan names, so the size, the four chunk hashes and the final digest are the same on every machine and every run."
 kind = "behavior"
 case = "../../../cases/para/core/file_chunk_hash.cml"
-args = ["-t", "${cores}", "${case}", "${run_prl}"]
+args = ["-t", "4", "--arg", "path=${test_tmp}/chunk_input.txt", "${case}", "${backend}"]
+backends = ["nvm", "fvm", "prl"]
 cores = 4
 expect_exit = 0
+expect_stdout_exact = "File size: 550 bytes, chunks: 32, chunk size: 18 bytes\nFirst 4 chunk hashes:\n[b1b79551fb995d99dc3895ed1b1f84fe73dd3890179500e78597847caa31ef0a, 2928569d4d65a6f1b6397781ad2718ae53a6c1d411b848484c8e1b002836b0c2, 67735cfb020628d931243eb843b7edd76b71f6afe3fee933cd517546ff3ac5bc, beeeccc06b264d2cee61b2c675069bef01e8d79f6b12abf378078dc3dee9cf21]\nFinal digest = b9fd639a6ae8981145845512a64e046417a7ec5816e76f78e2b707a5db7b27e9\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-# 60 s: what this entry is measured by is the process's own CPU time, and nearly all of that CPU is
-# the PRL thread pool starting and stopping, not the hash. Measured on this host (load
-# 9.5-14, the same binary the gate uses): the run is 0.17-0.26 s of wall clock and hashes 11117
-# bytes in 32 chunks in 0.09-0.22 s by the case's own clock, while its CPU reads 1.7-3.9 s -- and
-# the same program on `std::nvm`, with no pool, is 0.11 s of wall and 0.11 s of CPU. So that figure
-# is how many workers the host lets a spinning pool create (`sys` is 1.4-3.6 s of it), which is the
-# neighbours'; 10000 left 4x of a 2.5 s reading and went red under load with nothing about the case
-# changed. 60000 is 4x a 15 s reading, four times the worst this host has produced, and the same
-# bound this plan gives its other start-up-bound entries (`filter_keeps_all`, `merge_sort_small`);
-# the work is a fifth of a second, so this is still a hang detector and not a speed gate.
+# 60 s: the work is a few milliseconds -- 550 bytes in 32 chunks -- and what the bound has to
+# cover is the PRL thread pool starting and stopping, which is what the previous reading of this
+# entry spent nearly all of its CPU on. It is a hang detector, not a speed gate.
 timeout_ms = 60000
 
 [[tests]]
