@@ -808,3 +808,18 @@ git diff --name-only origin/integration..tmpdocs      # 这一份才是"将要�
 
 那一遍毒化批次与 `-AsMerge` 并发跑，得到 `[map/poison-default]` **116/300 非正确**、`[map/poison-t8]` **21/300**；不并发后复跑 100/100，完整八批 **2400/2400** 全对。差别在 `-AsMerge` **重建了 `out/latest`**：批次用的是"复制出来的可执行文件"，**可执行文件复制了，`out/latest/lib` 里的 `.so` 没复制**，跑到一半被换掉。
 ⇒ 规则：**任何"毒化/压力批次"读数必须与"重建 `out/latest`"互斥**；复制可执行文件躲不掉，只能等重建结束。作废的读数要在交回里写明作废，不许混进判据。
+
+## 读数的三种"假阴性"（2026-12-01，一天里撞了三次，每次都让我把结论报错给决策者）
+
+**① `Select-Object -First N` 之后的空当 ≠ 不存在。** `lane-ssa-residue` 第一次找 `vmap`/`reinterp` 用了 `-List | Select-Object -First 10`，命中的前 10 条全是 `docs/design/` 下的文档（字母序在 `src/` 之前），于是"截断"被当成了"树里没有"，我据此向决策者报了"`vmap` 不存在"——**`vmap` 就在 `src/stdlib/array.cml:419`**，批处理规则也全在（`src/stdlib/rulesets/vmap.cml`、`transforms/vmap.cpp`、`transforms.cml` 的 `reinterp`），是决策者亲自点回来的。
+⇒ 规则：**搜树里的能力（symbol / 文件名 / 机制）一律不加 `-First`，先搜 `src/stdlib` 与 `test/cases`，再搜全树**；报告"不存在"时必须给**命令原文 + 命中数 + 搜过的路径**，三者缺一不许下"不存在"的结论。
+
+**② 一条用例红，可能只是它读错了流。** `fixes_apply` 的 `leading-zero-09` 一直只报一条文本格式红，看着像"慢性渲染缺"；实际是 `test/cases/compile/diag_fixes/proof.mjs:191` 用 `shown.stdout.split('\n')` 找 `help:` 行，而**诊断全在 stderr** ⇒ 12+ 条检查一直拿空串判红，**计划日志只显示一条，是运行器把 stdout 尾部截断了**。改一行（`(shown.stdout + shown.stderr)`）后宿主上 **15 checks failed → 1**。
+⇒ 规则：**读数说"只在某一条上红"时，先核这条读的是哪个流、日志有没有被截断**；两样都能把 12 条红伪装成 1 条。
+
+**③ 同一内容的另一组 sha 会伪装成"没合过"。** `paper-data` 那一车读数全绿，推送时尖被推走，从新尖重跑判 `the merge changes nothing`；`hot-programs` 那一车的唯一一笔在换底时被 git 判"已应用"而跳过——两处都是**同一内容另一组 sha 已经进尖**，而"尖 vs 枝"的反向账（`git diff --numstat 尖 枝`）里表现为"这枝会**删掉**九个文件"。
+⇒ 规则：**判一辆车要不要合，看 `尖 vs 枝` 的差量与方向**，不看标题也不看"是否 ahead"；出现"反向账"一律按"已合、作废"，并记一行**是谁把它带进去的**（`git log --oneline 尖 -- <路径>`），别重做第三遍。
+
+## `.cml` 注释里引用别的 `.cml` 写 `file.cml#Symbol`，不写字号（2026-12-01，`lane-ssa-residue` 自伤换来的）
+
+`check-doc-links --citations` 会拒 `'array.cml:400-425': names a line; cite 'array.cml#Symbol' instead`——**一次 `-AsMerge` 因此 exit 1**，而读数看着像闸门红。⇒ 写在 `.cml` 文件头部的说明里引用别处的程序，用 `#Symbol` 形式；`.md` 页里的行号引用不受这条限制。
