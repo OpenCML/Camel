@@ -1,0 +1,108 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+/**
+ * The MLP of the paper's `perf-e-size` table: one training program whose hidden width is `n`.
+ *
+ * Only `n` moves between rows of the table; everything else is the same row to row:
+ *
+ *   x   [32, 64]    the batch: 32 rows, 64 input features
+ *   w1  [64, n]     first layer
+ *   w2  [n, n]      the hidden-to-hidden weight: the square that sizes the row
+ *   w3  [n, 10]     output layer, 10 classes
+ *   y   [32, 10]
+ *
+ * Three matrix products per step (two hidden layers), loss `mean(y * y)`, plain SGD with one
+ * learning rate, 8000 steps for every n. The dtype is f32 throughout, the batch, the step count
+ * and the layer shapes are constants of the file, and `--arg n=` is the only argument.
+ *
+ * What the row times is one `time::timed` call around all 8000 steps: forward, backward and the
+ * parameter update of every step. The batch, the parameter tensors and their initialisation are
+ * built before the call, and the line is printed after it, so neither is inside the span.
+ *
+ * The parameters start at values that make the first loss 1.0 for every n (`w2` and `w3` are
+ * scaled by 1/n, `w1` by 1/64), so the six rows train the same function and the only thing that
+ * changes with the row is the cost of the n*n product. The loss falls monotonically, so the
+ * first and last values printed are the run's own check.
+ *
+ * Run: camel mlp-e-size.cml std::nvm --arg n=64
+ *
+ * `std::cpp` refuses this graph at this tree because every tensor operator has no C++ translation
+ * yet (design/cpp-standalone keeps tensors for a later phase), so the `cpp` column of the table
+ * has no reading from this program; the meta page beside this file records the refusal.
+ */
+
+import { with_grad } from autodiff
+import { sgd } from nn
+import { mean, ones, relu, zeros } from tensor
+import { timed } from time
+
+type Mlp = {
+    w1: f32[...],
+    b1: f32[...],
+    w2: f32[...],
+    b2: f32[...],
+    w3: f32[...],
+    b3: f32[...]
+}
+
+with <m: Mlp>
+func forward(x: f32[...]) => f32[...] {
+    let h1 = relu(x @ m.w1 + m.b1)
+    let h2 = relu(h1 @ m.w2 + m.b2)
+    return h2 @ m.w3 + m.b3
+}
+
+with <m: Mlp>
+func loss(x: f32[...]) => float {
+    let y = forward<m>(x)
+    return float(mean(y * y))
+}
+
+/// One step: the loss at the step's start and the parameters after it.
+func step(m: Mlp, x: f32[...], rate: float) => (float, Mlp) {
+    let vg = with_grad(loss)<m>(x)
+    return (vg.0, sgd(m, vg.1, rate))
+}
+
+/// The whole run: the loss of the first step and the loss of the last, the parameters carried
+/// from step to step.
+func run(m: Mlp, x: f32[...], i: int, total: int, rate: float, first: float, last: float)
+    => (float, float) {
+    return if i >= total then (first, last) else sync {
+        let r = step(m, x, rate)
+        return run(
+            r.1,
+            x,
+            i + 1,
+            total,
+            rate,
+            if i == 0 then r.0 else first,
+            r.0
+        )
+    }
+}
+
+func main(n: int) sync {
+    let rows = 32
+    let features = 64
+    let classes = 10
+    let total = 8000
+    let rate = 0.0005
+
+    let x = ones::<f32>([rows, features])
+    let m = {
+        w1: ones::<f32>([features, n]) * f32(1.0 / float(features)),
+        b1: zeros::<f32>([n]),
+        w2: ones::<f32>([n, n]) * f32(1.0 / float(n)),
+        b2: zeros::<f32>([n]),
+        w3: ones::<f32>([n, classes]) * f32(1.0 / float(n)),
+        b3: zeros::<f32>([classes])
+    }
+
+    let (r, nanoseconds) =
+        timed(func (steps: int) => (float, float) { run(m, x, 0, steps, rate, 0.0, 0.0) }, total)
+    'BENCH n={} steps={} loss_first={} loss_last={} train_ns={}'->format<
+        n, total, r.0, r.1, nanoseconds
+    >->println
+}
