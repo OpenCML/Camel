@@ -1110,3 +1110,14 @@ git rev-parse --show-toplevel      # 必须等于你的树（D:\Projects\Camel-w
 
 - **符号引用写 `file#Class::member`，不写 `file#Class.member`**：`scripts/check-doc-links.mjs:755-760` 的 `names()` 按 `::` 切分、取最后一段按词匹配，点号会被整体当成一个 token ⇒ 写成点号会以 "the file exists but does not name …" 判红。这条会把**任何新树的 `-AsMerge`** 弄成 exit 1，所以样本程序里的引用也一样要能验证。
 - **注释不是机制**：`taskflow.h:124-125` 那句"分配里触发的回收不经过 poll"是过时注释，照它修会去动 GC 内核；实际是 `runForkBody` 少装一个 `FastVmSafepointScope`。**引用注释前先在代码里找到那个行为**；找不到就当它不存在。
+
+## 注释里不写过程痕迹（2026-12-01，钩子按"整车跳过"级别执行）
+
+钩子 `process traces in comments` 会**逐行扫你新增的注释**，见到下列任何一种就点名并**把这辆车整辆跳过**（不是冲突、不是语义问题，重交前先改注释）：
+- **日期**（`on 2026-12-01`、`2026-11-30` 这类）；
+- **车道名**（`lane/ssa-var-param-call`）；
+- **晋级号**（`promotion 108`）；
+- **提交哈希**、**主机名**、**角色**、**交接路径**、**重构步骤号**。
+
+写法：**把"为什么"用现在时/一般事实讲**——"a lane that checks this tree out makes the next promotion measure a whole layer and then refuse to publish"，而不是"on 2026-12-01 a lane did so"。**出处（日期、晋级号、枝名）写进提交信息与交回**，不写进注释。
+实例：`lane/misc-publish-tree-guard @ 4adb4106a1bb` 三处注释（`camel-remote.ps1:1317`、`promote.mjs:225`、`promote.mjs:579`）被点名，整车 skipped。
