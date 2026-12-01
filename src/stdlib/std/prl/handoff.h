@@ -39,6 +39,32 @@
 void *hostedCallTake(void *host, const FastVmForkCall &call) noexcept;
 slot_t hostedCallForkJoin(void *host, void *handle);
 
+/// The region of the activation this thread is running, or null outside one.
+///
+/// A wait inside an activation -- the join of a taken fork -- leaves the region for the wait and
+/// enters again after it, as every other wait of the scheduler does (taskflow.h: a thread never
+/// waits for another task while it holds one). A join has no region of its own to leave: the
+/// activation's region belongs to the hosted call or to the fork body, so it publishes it here for
+/// the wait to find.
+extern thread_local TaskflowGcRegion *tActiveHandoffRegion;
+
+/// Sets `tActiveHandoffRegion` for one activation and puts the previous value back on the way out.
+/// A scope, not an assignment at the two entries, for the reason `FastVmForkScope` is one there: an
+/// early return or a fault restores it, and a nested activation puts the outer region back.
+class ScopedActiveHandoffRegion final {
+  public:
+    explicit ScopedActiveHandoffRegion(TaskflowGcRegion &region) noexcept
+        : previous_(tActiveHandoffRegion) {
+        tActiveHandoffRegion = &region;
+    }
+    ~ScopedActiveHandoffRegion() { tActiveHandoffRegion = previous_; }
+    ScopedActiveHandoffRegion(const ScopedActiveHandoffRegion &)            = delete;
+    ScopedActiveHandoffRegion &operator=(const ScopedActiveHandoffRegion &) = delete;
+
+  private:
+    TaskflowGcRegion *previous_ = nullptr;
+};
+
 class TaskflowBytecodeHandoff {
   public:
     explicit TaskflowBytecodeHandoff(ctx::context_ptr_t context);
@@ -83,6 +109,7 @@ class TaskflowBytecodeHandoff {
     slot_t call(size_t pc, camel::runtime::GCGraph *graph, TaskflowGcRegion &region, Fill &&fill) {
         Interpreter &interpreter = interpreterOfThisThread();
         region.enter();
+        const ScopedActiveHandoffRegion activeRegion(region);
         ctx::Frame *frame = interpreter.vm.acquireHostedFrame(graph);
         fill(frame);
         ++interpreter.calls;
