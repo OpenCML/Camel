@@ -90,6 +90,9 @@ H2 现状（12-01 02:21 那遍，37 个读数）：C0 16 / C1 16 / C2 4 / C3 1�
    的两条期望互斥），**3 条真缺陷、两个根**：
    · `analysis.parallelism.fvm` ⇒ `common/tree.h(66)` `Node already has a parent`，根在 `src/parse/src/ast/builder_expr.cpp:1726-1734`
      的两个 `for` 把**同一条语句**再 `<<` 进新列表而没有先 `takeAt`（正确惯用法在 `builder_rule.cpp:286-315`）。
+     **复现点就在 stdlib 里**：`src/stdlib/analysis.cml:232` 的 `return view d = f { report_of(shape_of(nodes(d))) }`
+     —— 该用例 `test/cases/opt/analysis/parallelism_counts.cml` 走这条 stdlib，**abort 发生在解析这一个 `view` 块时**；
+     它同时是 41 条 stale golden 里**唯一不在 `test/cases` 的那一条**（⇒ "40 用例 + 1 stdlib"是同一致因的两面）。
      **冻结前不修**：改一次要动 **41 行 golden AST**（`probe/editview/*` 36、`editview_b/*` 2、`blockscope` 1、`graph_pass` 1、
      `src/stdlib/analysis.cml` 1，`ast hashes: 5029 file(s) read, 41 stale`）并改 `data.h:437-440` 的契约；Release 仍全绿
      （`[PASS] analysis.parallelism.fvm`），补丁存 `D:\Temp\ast-balance-takeAt.patch`。
