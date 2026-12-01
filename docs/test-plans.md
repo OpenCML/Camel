@@ -960,8 +960,14 @@ fast layer's cases, so the rule is:
   (`<git common dir>/camel-read/<sha>`) says `scope=selected`, the plans and the back ends.
   `node scripts/merge-batch.mjs --whole` reads the whole fast layer on the same back ends and writes
   `scope=whole`.
-- A **promotion** reads the whole fast layer on fvm plus the back ends whose source changed since the last
-  promotion (develop), and `node scripts/promote.mjs start --from-batch` reuses a merge's reading only when
+- A **promotion** reads the whole fast layer, and it reads it on `all` whenever the layer holds even one
+  entry that declares more than one back end: such an entry is one case per back end and only the copies a
+  run names are read, so the selection file's answer (fvm plus the sources a change touches) would leave the
+  other copies unread, and a defect only they show would have to be found by somebody naming the back end on
+  purpose. A layer whose entries all name one back end or none keeps the selection's answer. The record's
+  `backends` field says which back ends were read and why, and the job says the same; the cost is what the
+  entries declare, since an entry with no `backends` list is one run either way.
+  `node scripts/promote.mjs start --from-batch` reuses a merge's reading only when
   its record says `scope=whole`; when the newest record says `selected`, the promotion reads the layer at
   its own tip. A red the merge did not look for is found there, and a promotion that finds it is repeated
   without the branch that caused it.
