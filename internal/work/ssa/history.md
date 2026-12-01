@@ -435,3 +435,9 @@ reached a build with no answer for it.
 - **定位**：`block_mb=24/64` ⇒ OOM 报完后 SIGSEGV；`block_mb=128/256/512/1024`，以及"不带 `constant_budget`（折不出 15.3 MB 常量）"⇒ `exit 0` 无信号 ⇒ **崩溃只在 OOM 展开这条路上**。
 - **结构证据**：`15.3 MB = 2,000,000 × 8 B` 是一份被折出的常量；拒绝里 `15.3 MB of the limit is reserved and 15.3 MB of that is in use` ⇒ 第一份已占 24 MB 块空间、失败的是下一份（commit 编码时按图克隆的那份）。机制与页 `internal/reports/2026-12-01-the-guard-that-answers-alive.cn.md` 的带符号栈一致（`Store::~Store` → `setNodeFactSlotOf` → `__dynamic_cast` 对已析构的栈上 `Graph`；`facts.cpp:703-711` 的 `aliveLocked` 因图没走 `forgetGraph` 而答"活着"）。
 - **裁决**：**冻结前不动**（修法要动 `Graph` 的"结束必通告"或 `alive_` 的 identity 反查，任一条都碰 `graph`/`facts` 契约面；卡片 `internal/backlog.md` 已排「冻结后」，期望不改 `D-1201-063 ⑫`）。论文写这一条时**不许**写成"内存耗尽没被拒绝"，要写"拒绝正确、清理崩溃"。
+
+## 2026-12-01 落地
+
+- 批 A（基 `6008fd71a8b6`）进尖，tip `60a9c775eccc3c3822c4526ea87f889a930c1616`；`lane/ssa-residue @ 9b8af031a0` 落地为 `105248e60620`（gir：一条臂里读另一条臂建的值，按名字拒绝`，6 文件 95+/1−，st hashes 5030 / 0 stale`）。
+- 读数：批 A `merged 6 / builds 1 (22.4 s) / reading 25 plan(s), 1 red, 0 new`——那 1 红是基线 `transpose_loop_escape…nvm`，**0 new**。
+

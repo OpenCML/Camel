@@ -356,3 +356,9 @@ src/compile/src/gir/builder_resources.cpp:693-711   handleAccessKey → walk.val
 - 两处判定点已经是同一个：实参侧 `builder_call.cpp:3120 → requireWritableRoot`（`builder_with.cpp:49-71`）与赋值侧 `pathAssignmentOf`（`builder_operator_writes.cpp:337`）都问 `isWritableNameRoot`；统一它们是 `f3d50be5d8`，路径写回是 `3695ad8cc2`。"两份真相"这条不存在。
 - 落的用例 `761470c306`：`test/cases/linear/byref/path_arg_field_same_root.cml` + `var_path_argument.plan.toml` 的 `field_same_root`（只加用例，`src` 未动）。读数：`[SUMMARY] total: 36, pass: 12, fail: 0, skip: 24`、`[PASS] field_same_root.fvm`；`array_alias` 9/9/0；`gate.case_ledger` / `gate.plan_inventory` PASS。
 - 教训：卡是旧的——派工前先在基上跑判据，这条算一次正例。
+
+## 2026-12-01 落地
+
+- 批 A 进尖，tip `60a9c775eccc3c3822c4526ea87f889a930c1616`；`lane/var-paths-field-arg @ dc852e9002` 落地为 `c9cc8a04061b`。
+- 批读数 `reading 25 plan(s), 1 red, 0 new`（1 红是基线）。
+

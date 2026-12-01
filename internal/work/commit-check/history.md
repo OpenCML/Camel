@@ -272,3 +272,9 @@ n/signatures/nn.cml:116 把形状符号 [N,C,H,W] 当成值（xtents 是 int[]�
   5. `opt.savepoint.rewrite_and_round` = 同上、**同一根因**（`mark at 7, draft at 8`）。
 - **连带事实**：`camel-remote` 不转发 `--build`（`--tier fast × Debug install` 无拼法；`CAMEL_HOME` 写死 `out/latest`，`--tier debug` 又强制只选 debug 层）⇒ 这五条原文只走一次例外路径取得，指纹两次一致。
 - **去向**：①② 需要计划格式"按构建限定/多句之一"字段（元层）；③④⑤ 各开一项（`tree.h(66)`、`draft_undo.cpp(712)`），冻结后修；冻结页 §四 第 5 条已按上表改写，禁止笼统写"5 个缺陷"或"环境问题"。
+
+## 2026-12-01 批 A 落地（合并位读数，不是新读数）
+
+- 批 A（基 `6008fd71a8b6`）进尖，tip `60a9c775eccc3c3822c4526ea87f889a930c1616`；本事项的 W6 量具（`lane/case-study-commit`）落地为 `9df9e52931ce`，**这一笔同时带着两页生成物**：`docs/stdlib-reference.md +104`、`docs/reference/camel-for-ai-stdlib-signatures.md +11/−5`——它们是`声明变了、页没跟着重生成`的真修复，不是绕过闸。
+- 批读数 `merged 6 / builds 1 (22.4 s) / reading 25 plan(s), 1 red, 0 new / pushed yes`；1 红是基线。
+
