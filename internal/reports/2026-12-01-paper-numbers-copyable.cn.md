@@ -35,7 +35,7 @@
 | §4-3：慢层清查 23 个 checker / 398 s | **23** 个 checker、**398 s**、`checks: 23 run, 4 failed`；`[load]` **40.68→70.6** | `2026-12-01-paper-numbers-audit.cn.md:70` | **在 Windows 侧跑** `pwsh -File internal/tools/camel-remote.ps1 -Check all`（全量 checker 清单只在这个脚本里）；只要 static 层时 `node scripts/release-gate.mjs --only static` 在构建机上也能跑；**忙机读数**（脚本自己打 `[load] WARNING`） | 可重跑·不可比（**Windows 侧**） |
 | §4-4：测试时间拆解（槽位合计 vs 墙钟） | `no-child` **5521.5 s**（8 槽合计）÷ 8 = **690 s** ≈ 墙钟 **758.8 s** 的 **91%**；`pre-spawn` **5521.1 s**（**99.99%**） | `2026-12-01-paper-numbers-audit.cn.md:71` | **只能在 Windows 侧执行**（没有宿主等价物）：`$env:CAMEL_HOME="<构建树>\out\latest"; pwsh -NoProfile -File internal/tools/test-time-breakdown.ps1 -Summary <run>\summary.json`（量具已在尖上，`-SelfTest` PASS；它读一次 run 的 `summary.json`，给出 slot / child / no-child / pre-spawn 的合计与占比；那次读数的 `worker.log` 不在仓库，构建机上读到的只是形状，秒数不可比） | 可重跑·不可比（**Windows 侧**） |
 | §4-5：计划面读数（`total/pass/fail` 三元组） | `feat/linear` 基 `887ea7f867` **309/0**、枝尖 `aee4931cdb` **298/11**；`feat/linear` **884/843/37**、`feat/consistency` **1205/1193/12** | `2026-12-01-paper-numbers-audit.cn.md:72` | `node test/tools/run-tests.mjs --tier fast --jobs 8 test/plans/feat/linear`（**在构建机上直接跑**，321 条；换 `test/plans/feat/consistency` 415 条） | 可重跑·对过 |
-| 晋级 104 与闸门：整棵 `test/plans` 快层通过率（同一条命令的两次读数） | 晋级 **5053 / 5029 / 1**（另 **21** skip、**2** known，tip **`1eac75ba21`**）；闸门 **5049 / 5025 / 1**（21 skip、2 known，唯一红是基线） | 晋级：`internal/reports/2026-12-01-promotion-104.record.json:11-15`、红名 `2026-12-01-promotion-104-reds.tsv`；闸门：`internal/work/commit-check/history.md:222` | `node scripts/test.js test/plans --tier fast --jobs 8`（构建机可跑，与晋级位同一层；两次读数是**另一天 / 另一负载**下的同一命令，不是两个命令） | 可重跑·对过 |
+| 晋级 104 与闸门：整棵 `test/plans` 快层通过率（同一条命令的两次读数） | 晋级 **5053 / 5029 / 1**（另 **21** skip、**2** known，tip **`1eac75ba21`**）；闸门 **5049 / 5025 / 1**（21 skip、2 known，唯一红是基线） | 晋级：`internal/reports/2026-12-01-promotion-104.record.json:11-15`、红名 `2026-12-01-promotion-104-reds.tsv`；闸门：`internal/work/commit-check/history.md:222` | `node scripts/test.js test/plans --tier fast --jobs 8 --backends all`（构建机可跑，与晋级位同一层；两次读数是**另一天 / 另一负载**下的同一命令，不是两个命令） | 可重跑·对过 |
 
 ## 本页做过的对账（只对页面之间，不重算测量）
 
@@ -96,7 +96,7 @@
 | 行 17（§3-2） | `node test/tools/run-tests.mjs --list-cases test/plans/feat/modules/onnx.plan.toml --tier fast` | `cd2b271c60` | **0** | **123** |
 | 行 18（§3-3） | `node test/tools/run-tests.mjs --list-cases test/plans/regress/nested_loop_stale_read.plan.toml --tier all` | `cd2b271c60` | **0** | **7** |
 | 行 24（§4-5） | `node test/tools/run-tests.mjs --list-cases test/plans/feat/linear --tier fast` | `cd2b271c60` | **0** | **321**（`feat/consistency` **415**） |
-| 行 25/26（晋级 104、闸门） | **干跑形态是** `node test/tools/run-tests.mjs --list-cases test/plans --tier fast`；`node scripts/test.js …` **不支持** `--list-cases` | — | — | 整层条数由上面那条给出；`test.js` 只负责真跑 |
+| 行 25/26（晋级 104、闸门） | **干跑形态是** `node test/tools/run-tests.mjs --list-cases test/plans --tier fast --backends all`；`node scripts/test.js …` **不支持** `--list-cases` | — | — | 整层条数由上面那条给出；`test.js` 只负责真跑 |
 
 ### 三、命令本身有问题、冻结夜前必须先定的
 
@@ -122,7 +122,7 @@
 
 - **行 10（W8）**：页写 `IDENTICAL`；今天在树 `cd2b271c60` 上七行全是 `not identical … no GRAPH_STATS`。两边都记着，**不改数**。
 - **行 11（W9-1）**：页写求导 39 文件 / 35,785 行；今天在树 `cd2b271c60` 上 `src/stdlib/autodiff` 是 **10 文件 / 6,456 行**。饱和那行 21 文件对得上。**不改数**。
-- **行 25/26**：两行是**同一条命令**（`node scripts/test.js test/plans --tier fast --jobs 8`），页上当成两个读数；建议并一行并注明"另一次读数=另一天/另一负载"。
+- **行 25/26**：两行是**同一条命令**（`node scripts/test.js test/plans --tier fast --jobs 8 --backends all`），页上当成两个读数；建议并一行并注明"另一次读数=另一天/另一负载"。
 
 ### 六、还差什么才能冻结夜照抄执行
 
@@ -131,3 +131,11 @@
 3. 五条 `pwsh` 命令排 Windows 侧并写 `CAMEL_HOME`。
 4. 行 13 保留原命令、补四个参名；行 25/26 干跑形态改成 `run-tests.mjs --list-cases`。
 5. 行 10、行 11 的数由决策者按"数 + 树"一起定，定了再抄进论文。
+
+## 2026-12-01 口径更正：整层命令必须带 `-Backends all`（本页命令已改）
+
+`test/tools/run-tests.mjs:1242` 的默认是 `backends: ['fvm']`，`internal/tools/camel-remote.ps1:2532` 不给 `-Backends` 就**一个字都不传**（`:2540` 也只在给了才打印），两者都是 **2026-11-29 `95054b67a7`** 一起落地的。⇒ **本页那些"整棵 `test/plans`"的命令原来漏了它，今天照抄只会跑 `fvm` 一套**：`[SUMMARY]` 会出现 `back end not selected: 3447`，`total` 停在 8520 而不是 16276 量级，与 `internal/reports/red-baseline.tsv` 的基线**不可直接比**。
+
+已做的更正：`camel-remote` 形态加 `-Backends all`，本地 `scripts/test.js` / `run-tests.mjs` 形态加 `--backends all`（两者都接受 `--backends <list>|all`，`--help` 原文可查）。
+
+**本页记录的历史读数是在没有该参数的口径下读的**（`5053 / 5049 / 5048`、`8520/5048/1` 那一族）：它们仍然是真实读数，但**是 fvm-only 层**；要得到与基线可比的总数，用更正后的命令重跑，并核对 `total` 与 `back end not selected` 两个数。

@@ -26,7 +26,7 @@
 
 | # | 检查 | 命令（照抄） | 期望读数 | 今天 rc | 谁负责 | 今天的状态 / 处理 |
 |---|---|---|---|---|---|---|
-| 10 | 快层（整棵 `test/plans`） | `pwsh -NoProfile -File internal/tools/camel-remote.ps1 -Path <树> -Plan test/plans -Tier fast` | `[SUMMARY] total: 8520, pass: 5048, fail: 1, skip: 3468, back end not selected: 3447, known failures: 2`——**fail 只许是基线那 1 条** | **1** | 合并位 | **红（今天，2 条 fail）**：① 基线 `transforms/transpose_loop_escape.two_values_of_two_kinds.nvm`（`2026-12-01-promotion-104-reds.tsv` 里唯一那条，允许）；② **新红** `modules.onnx/export_tangent_last_arr`：`An error value reached the exit of 'main' without being handled: ExportUnsupported: ':op/gt_d' at node ''`（`:23:26`）——**碰 onnx export 的车道修，或进基线后单独记；论文不得引用这条** |
+| 10 | 快层（整棵 `test/plans`） | `pwsh -NoProfile -File internal/tools/camel-remote.ps1 -Path <树> -Plan test/plans -Tier fast -Backends all` | `[SUMMARY] total: 8520, pass: 5048, fail: 1, skip: 3468, back end not selected: 3447, known failures: 2`——**fail 只许是基线那 1 条** | **1** | 合并位 | **红（今天，2 条 fail）**：① 基线 `transforms/transpose_loop_escape.two_values_of_two_kinds.nvm`（`2026-12-01-promotion-104-reds.tsv` 里唯一那条，允许）；② **新红** `modules.onnx/export_tangent_last_arr`：`An error value reached the exit of 'main' without being handled: ExportUnsupported: ':op/gt_d' at node ''`（`:23:26`）——**碰 onnx export 的车道修，或进基线后单独记；论文不得引用这条** |
 | 11 | 文档示例（slow，**已知红**） | `pwsh -NoProfile -File internal/tools/camel-remote.ps1 -Path <树> -Plan test/plans/perf/docs_links.plan.toml -Tier slow` | `[PASS] docs.snippets_compile` + stdout 含 `no stale snippet in`，rc=0 | **1** | docs / 示例车道 | **红（已知·不阻提交）**：`[FAIL] docs.snippets_compile 51.26 s cpu of 120.00 s budget`；`2 stale snippet problem(s) in 203 reader-facing document(s) (358 snippet(s) checked)`——`docs/language/06_expressions.md:639` 与 `docs/language/en/06_expressions.md:639` 的 PENDING（key `d68dc5ecd20aa709`，条目在 `scripts/check-doc-snippets.mjs:213/218`）已过期：snippet 现在能编译，条目该删。**另** `:602` 的 loop-head 与 `17_teaching_a_law.{cn,en}.md` 两条是**带理由的豁免**（`is exempted:`），不是红；**修法**：删那两条 PENDING；**论文不得引用这两页的该示例** |
 
 ## 3 论文数字表（论文正文的每个数都从这里抄）
@@ -60,7 +60,7 @@ node test/tools/check-plan-fields.mjs
 node scripts/check-process-traces.mjs --root .
 
 # 3) 构建闸（宿主；各自一次）
-pwsh -NoProfile -File internal/tools/camel-remote.ps1 -Path <树> -Plan test/plans -Tier fast
+pwsh -NoProfile -File internal/tools/camel-remote.ps1 -Path <树> -Plan test/plans -Tier fast -Backends all
 pwsh -NoProfile -File internal/tools/camel-remote.ps1 -Path <树> -Plan test/plans/perf/docs_links.plan.toml -Tier slow
 
 # 4) 论文数字表
@@ -78,3 +78,10 @@ pwsh -NoProfile -File internal/tools/camel-remote.ps1 -Path <树> -Plan test/pla
 - 本页的 rc 都是 2026-12-01 当天在这个树上跑出来的；红的三处（5、6、8、10 的新红、11）各自写了原因与修法，没有一处被写小。
 - 本页只加 md：`--range` 那条 trace 读数是 `scanned 0 files, 0 comment lines`，**它证明的是"本枝没加注释"，不是"全树干净"**——全树的 459 处见 §1 第 5 行。
 - 没有人因为这一页放宽过任何检查；要改判据，先写页、再请决策者裁。
+## 2026-12-01 口径更正：整层命令必须带 `-Backends all`（本页命令已改）
+
+`test/tools/run-tests.mjs:1242` 的默认是 `backends: ['fvm']`，`internal/tools/camel-remote.ps1:2532` 不给 `-Backends` 就**一个字都不传**（`:2540` 也只在给了才打印），两者都是 **2026-11-29 `95054b67a7`** 一起落地的。⇒ **本页那些"整棵 `test/plans`"的命令原来漏了它，今天照抄只会跑 `fvm` 一套**：`[SUMMARY]` 会出现 `back end not selected: 3447`，`total` 停在 8520 而不是 16276 量级，与 `internal/reports/red-baseline.tsv` 的基线**不可直接比**。
+
+已做的更正：`camel-remote` 形态加 `-Backends all`，本地 `scripts/test.js` / `run-tests.mjs` 形态加 `--backends all`（两者都接受 `--backends <list>|all`，`--help` 原文可查）。
+
+**本页记录的历史读数是在没有该参数的口径下读的**（`5053 / 5049 / 5048`、`8520/5048/1` 那一族）：它们仍然是真实读数，但**是 fvm-only 层**；要得到与基线可比的总数，用更正后的命令重跑，并核对 `total` 与 `back end not selected` 两个数。
