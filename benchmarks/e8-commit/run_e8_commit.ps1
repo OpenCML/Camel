@@ -91,7 +91,10 @@ foreach ($size in $allSizes) {
             $spans = @()
             $nodes = $null
             foreach ($line in ($stdout -split "`n")) {
-                if ($line -match '^E8-SIZE steps=(\d+) nodes=(\d+)') { $nodes = [int]$matches[2] }
+                # The line carries the filler function count between the two numbers since the
+                # programme became many functions with one fixed edited graph; the node count is
+                # still the last number on it, and it is the edited graph's.
+                if ($line -match '^E8-SIZE steps=(\d+)(?: functions=(\d+))? nodes=(\d+)') { $nodes = [int]$matches[3] }
                 elseif ($line -match '^E8-COMMIT rep=(\d+) seconds=([\d.]+)') { $spans += [double]$matches[2] }
             }
             if ($spans.Count -lt 2) { throw "run_e8_commit: $side on size $size gave $($spans.Count) spans" }
