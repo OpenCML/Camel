@@ -635,6 +635,12 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(size_t pc, Frame *root
                     NEXT();
                 }
             }
+            // The push comes before the frame is taken: `push` is where the recursion limit is
+            // checked, and it throws. A frame taken first would be in the pool but not on the call
+            // stack this activation belongs to, and the unwinding path releases by that stack,
+            // beginning with `currFrame` -- which the pool does not have on top (frame.h,
+            // `release`, `last == frame`).
+            push(pc, currFrame);
             Frame *funcFrame = acquireFrameForCall(runtimeTarget);
             // Recursive scalar functions are commonly unary after inlining/normalization. Keep that
             // arity in the bytecode hot path and fall back to the generic copier only for wider
@@ -649,7 +655,6 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(size_t pc, Frame *root
                     dstSlots,
                     bc->directCallArgTypes());
             }
-            push(pc, currFrame);
             pc        = getFuncExtraTargetPc(bc);
             currFrame = funcFrame;
             JUMP();
