@@ -82,3 +82,8 @@ each 家族的降级与写法，原子块与控制台、文件的整条写出。
 
 **为什么改**：`lane/find-race-lowering` 已进 integration；剩下的只有 `dm/access-atomic`——**`dm/` 枝按规矩只换底与重生成、不合其内容**，且**冻结前不碰**。事项里**没有可派的活**，`开发/合并` 两个 stage 都不再描述它 ⇒ 改 `stage = "等冻结"`，与 `refactor` 同处理。
 **冻结后第一件**：`dm/access-atomic` 换底到当尖、重生成、按"只读检查 → 重生成 → 只读检查"过一遍；原子块的语义面再看是否需要单独一枝。
+## 2026-12-01T10:55:00+08:00 `dm/each-syntax` 换名为 `dm/each-syntax-2`（决策者 `D-1201-075 ④` 授权）
+
+- **旧枝**：`dm/each-syntax @ 33b0372a85`，末笔是"**只改生成页**"的提交（`docs: the catalogue page of the diagnostics, written by the generator after the rebase`）⇒ `merge-batch` 按 `noiseCommits` **整枝跳过**（今天实测原文："it carries commits that change only generated files or records …, which a lane does not commit"）。
+- **处置（协调者执行，授权来自 `D-1201-075 ④`）**：`git branch dm/each-syntax-2 93010af014`（**退掉那笔生成页提交**）、`git tag archive/2026-12-01-dm-each-syntax 33b0372a85`、`git branch -D dm/each-syntax`。生成页交批里的 `-Generate` 重出。
+- **卡点**：`dm/each-syntax-2` 与当尖 **11 个文件真文本冲突**（`gct/builder_expr.cpp`、`gct/tree.cpp`、`gir/builder.h`、`gir/builder_control.cpp`、`semantic.cpp`、`registry.tsv`、`semantic.h`、`repetition_form.h`、`parse/src/ast/data.cpp`、`comprehension.plan.toml`、`docs/diagnostics.md`），`behind 508`（`merge-base 5bd6160004`、45 文件里 43 个被上游改过）⇒ **只能枝主换底**；协调者不替决策者解源码/期望冲突。远端另有 `origin/dm/each-syntax @ e76313c8`（更老，`behind 792`），未动、不据它起批。
