@@ -15,9 +15,7 @@ func main() sync {
     'Paths per worker: {}, steps per path: {}'->format<paths_per_worker, steps>->println
     
     let start = now()
-    let prices = (0 .. workers)->map<func (i: int) => float {
-        asian_call_price(paths_per_worker, steps, base_seed + i * 7919)
-    }>
+    let prices = each for i in 0 .. workers do asian_call_price(paths_per_worker, steps, base_seed + i * 7919)
     let total = prices->reduce<func (acc: float, cur: float) => float {
         acc + cur
     }, 0.0>

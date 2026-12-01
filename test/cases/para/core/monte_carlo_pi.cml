@@ -1,5 +1,5 @@
 /**
- * Parallel Monte Carlo estimator used to stress embarrassingly parallel map-reduce execution over many workers.
+ * Parallel Monte Carlo estimator used to stress embarrassingly parallel `each`-reduce execution over many workers.
  */
 
 import { pi_hits } from sim
@@ -15,9 +15,8 @@ func main() sync {
     'Samples per simulation: {}, total samples: {}'->format<samples_per_worker, total_samples>->println
     
     let start = now()
-    let total_hits = (0 .. repeat)->map<func (i: int) => int {
-        pi_hits(samples_per_worker, base_seed + i * 7919)
-    }>->reduce<func (acc: int, cur: int) => int {
+    let hits = each for i in 0 .. repeat do pi_hits(samples_per_worker, base_seed + i * 7919)
+    let total_hits = hits->reduce<func (acc: int, cur: int) => int {
         acc + cur
     }, 0>
     let duration = now() - start

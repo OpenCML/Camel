@@ -1,4 +1,4 @@
-// `map` over 64 elements, each a scalar recursion of about a millisecond or more written in
+// `each` over 64 elements, each a scalar recursion of about a millisecond or more written in
 // Camel (no module operator): coarse, independent elements.
 
 func fib(n: int) => int {
@@ -6,9 +6,7 @@ func fib(n: int) => int {
 }
 
 func main() sync {
-    let results = (0 .. 64)->map<func (i: int) => int {
-        fib(21 + i % 4)
-    }>
+    let results = each for i in 0 .. 64 do fib(21 + i % 4)
     println(results->reduce<func (acc: int, cur: int) => int {
         acc + cur
     }, 0>)
