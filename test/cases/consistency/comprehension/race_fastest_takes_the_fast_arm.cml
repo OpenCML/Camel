@@ -1,28 +1,27 @@
-// `race` is one EACH whose join is `fastest`: the round that finishes first wins, not the round that
-// was written first. Two arms, and the slow one is written first on purpose -- round 0 waits 200 ms and
-// answers 10, round 1 answers 11 at once. The five readings are the same race run five times, so a
-// winner that is "sometimes the fast arm" shows as a mixed column rather than as one lucky line.
+// `race` is one EACH whose join is `fastest`: the round that finishes first wins, not the round written
+// first. The slow arm is written first on purpose -- round 0 spins in a plain (non-recursive) function
+// for tens of milliseconds and answers its sum, round 1 answers 987 at once -- and the race runs five
+// times, so a winner that is only sometimes the fast arm shows as a mixed column rather than as one
+// lucky line.
 //
 // The two readings this pins, and the thread count each one means:
 //
 //   -t 8  eight threads, so the rounds of one repetition have workers to run on: the fast arm wins
-//         every time, and the five lines are 11.
+//         every time, and the five lines are 987.
 //   -t 1  one thread, so there is no "fastest" to have: the join falls back to `first`, the round that
-//         completes first in program order, and the arm written first is the one that answers -- the
-//         five lines are 10.
+//         completes first in program order, and the arm written first answers -- 1124999250000.
 //
-// Both readings are the same program, so a run whose thread count changes the winner and a run whose
-// it does not are told apart by one text compared twice.
+// The slow arm is a plain function on purpose: a recursive one leaves a footprint the build cannot
+// name, and `race` is then lowered to an ordered LOOP before any scheduler sees it
+// (`race_with_a_recursive_arm_is_lowered_to_an_ordered_loop.cml` records that shape). This case is the
+// one that reads the EACH the program wrote.
 
-import { sleep } from process
-
-func arm(delay: float, value: int) => int panic {
-    sleep(delay)
-    return value
+func spin(n: int) => int {
+    return (loop s = 0, i = 0 while i < n do (s + i, i + 1)).0
 }
 
 func run() => int? panic {
-    return race for x in [0, 1] do arm(if x == 0 then 0.2 else 0.0, 10 + x)
+    return race for x in [0, 1] do if x == 0 then spin(1500000) else 987
 }
 
 func main() sync {

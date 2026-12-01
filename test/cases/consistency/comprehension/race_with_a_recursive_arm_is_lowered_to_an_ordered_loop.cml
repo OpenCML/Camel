@@ -1,0 +1,31 @@
+// What a `race` becomes when one of its arms has a footprint the build cannot name -- a recursive arm
+// is the short way there (`fib` calling `fib`): the EACH draft is given up and the repetition is
+// lowered as an ordered LOOP, carrying the criterion it fell back on as `fallback.reason`. Nothing is
+// reported; the shape on the graph is the only sign.
+//
+// Two readings, and the second is the one that matters here:
+//
+//   std::gir   the node is a `LOOP for-while` with `fallback.reason="unnamed"`, not an `EACH[fastest]`
+//              -- so no scheduler can be given the rounds out of order, and there is no "fastest" left
+//              to honour;
+//   -t 8       the value is the arm written first (121393), five times out of five: an ordered loop
+//              gives the first round's result, and the eight threads change nothing.
+//
+// This case therefore pins the fallback, not a winner among rounds: `race_fastest_takes_the_fast_arm.cml`
+// is the case that keeps the `EACH[fastest]` and reads the winner.
+
+func fib(n: int) => int {
+    return if n < 2 then n else fib(n - 1) + fib(n - 2)
+}
+
+func run() => int? panic {
+    return race for x in [0, 1, 2, 3, 4, 5, 6, 7] do if x == 0 then fib(26) else fib(16)
+}
+
+func main() sync {
+    println(run())
+    println(run())
+    println(run())
+    println(run())
+    println(run())
+}
