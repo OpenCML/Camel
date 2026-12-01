@@ -1105,3 +1105,8 @@ git rev-parse --show-toplevel      # 必须等于你的树（D:\Projects\Camel-w
   换底之后 integration 又动了，树就不同，合并位会照旧构建与读数；所以换底、读数、交回尽量连着做。
 - **新增或改动基准程序的车道，同一笔里在 smoke 计划里加上或更新它那一条。** 论文里的数出自 `benchmarks/rq1`、`rq2`、`rq3`（及它们跑的 `benchmarks/parallel`）的程序，它们算得对不对由 `test/plans/feat/benchmarks/smoke.plan.toml` 逐条核：每个程序一条，最小规模，结果行整行锚定。改了程序的输出而不改这一条，计划就红；加了程序而没有这一条，没有任何闸门在读它。计时仍是手动的性能层，不在这里。
 - **交回前整理历史。** 在固定的起枝点上 `git rebase -i` 不可用（没有交互），用 `git rebase --onto` 加 `git commit --fixup` 与 `git rebase --autosquash` 的非交互写法，或在起枝点上重新按件提交：同一件事的中间态合成一两笔，每笔的信息写清做了什么、为什么。不 `reset --soft` 到会移动的引用。比 integration 多出 8 笔以上时，插件会提醒负责方退回整理。
+
+## 引用与注释的两条（2026-12-01 加，各有实例）
+
+- **符号引用写 `file#Class::member`，不写 `file#Class.member`**：`scripts/check-doc-links.mjs:755-760` 的 `names()` 按 `::` 切分、取最后一段按词匹配，点号会被整体当成一个 token ⇒ 写成点号会以 "the file exists but does not name …" 判红。这条会把**任何新树的 `-AsMerge`** 弄成 exit 1，所以样本程序里的引用也一样要能验证。
+- **注释不是机制**：`taskflow.h:124-125` 那句"分配里触发的回收不经过 poll"是过时注释，照它修会去动 GC 内核；实际是 `runForkBody` 少装一个 `FastVmSafepointScope`。**引用注释前先在代码里找到那个行为**；找不到就当它不存在。
