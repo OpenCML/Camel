@@ -512,6 +512,57 @@ slot_t constantBytesKernel(ArgsView &, ArgsView &norm, Context &) {
         camel::passes::opt::constantBytesOf(value, type, std::numeric_limits<size_t>::max());
     return toSlot<Int64>(static_cast<Int64>(bytes));
 }
+/// The bit pattern of a scalar float constant, as an integer: `f64` read as its 64 bits, `f32` as
+/// its 32, `f16` and `bf16` as their 16. Two constants of one type with one pattern are one value
+/// of the graph, whatever their spelling -- `1.0` and `1e0` are one pattern -- while `0.0` and
+/// `-0.0` are two, which `==` in Camel cannot tell apart. Null for a node that is no constant,
+/// and for a constant that is not a scalar float (a `c64`/`c128`, an array, an `int`): the
+/// pattern of a value that does not fit in a slot is not one word, and a caller that needs one
+/// has to say which part it means.
+slot_t bitPatternKernel(ArgsView &, ArgsView &norm, Context &) {
+    const auto *handle      = norm.get<Handle *>(0);
+    const NodeView node     = viewOf(handle, "graph.bit_pattern");
+    const TupleType *answer = asNullable(norm.resultType());
+    ASSERT(answer != nullptr, "bit_pattern answers an int?");
+    const camel::core::type::Type *type = node.dataType();
+    if (node.kind() != GCNodeKind::Data || type == nullptr || node.dataIndex() >= 0) {
+        return NullSlot;
+    }
+    const camel::core::type::TypeCode code = type->code();
+    if (code != camel::core::type::TypeCode::Float64 &&
+        code != camel::core::type::TypeCode::Float32 &&
+        code != camel::core::type::TypeCode::Float16 &&
+        code != camel::core::type::TypeCode::BFloat16) {
+        return NullSlot;
+    }
+    const auto index = static_cast<size_t>(-static_cast<int64_t>(node.dataIndex()));
+    slot_t slot      = NullSlot;
+    if (node.isDraft()) {
+        const auto slots = node.draft().staticSlots();
+        if (index >= slots.size()) {
+            return NullSlot;
+        }
+        slot = slots[index];
+    } else {
+        const GCGraph &graph = graphOf(handle, "graph.bit_pattern");
+        if (index >= graph.staticSlots().size()) {
+            return NullSlot;
+        }
+        slot = graph.staticSlots()[index];
+    }
+    // A slot holds the value itself: `f64` takes the whole word, `f32` its low four bytes and
+    // `f16`/`bf16` its low two (camel/core/rtdata/base.h, toSlot).
+    slot_t bits = slot;
+    if (code == camel::core::type::TypeCode::Float32) {
+        bits &= 0xFFFFFFFFULL;
+    } else if (
+        code == camel::core::type::TypeCode::Float16 ||
+        code == camel::core::type::TypeCode::BFloat16) {
+        bits &= 0xFFFFULL;
+    }
+    return makeSome(toSlot<Int64>(static_cast<Int64>(bits)), nullableOf(answer->payloadType()));
+}
+
 slot_t usersKernel(ArgsView &, ArgsView &norm, Context &) {
     const auto *handle  = norm.get<Handle *>(0);
     const NodeView view = viewOf(handle, "graph.users");
@@ -1213,6 +1264,7 @@ const std::vector<ReadOp> &readOps() {
         {"value_users", valueUsersKernel},
         {"is_constant", isConstantKernel},
         {"constant_bytes", constantBytesKernel},
+        {"bit_pattern", bitPatternKernel},
         {"kind", kindKernel},
         {"op", opKernel},
         {"op_name", opNameKernel},
@@ -1299,6 +1351,7 @@ const std::unordered_map<std::string, operator_t> &readKernels() {
         }
         out.emplace("constant", constantKernel);
         out.emplace("constant_bytes", constantBytesKernel);
+        out.emplace("bit_pattern", bitPatternKernel);
         return out;
     }();
     return kernels;

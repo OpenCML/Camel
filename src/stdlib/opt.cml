@@ -29,7 +29,7 @@
  */
 
 import { flatten, all, any, drop, flat_map, unique } from array
-import { Node, Graph, Draft, NodeKind, Region, RegionKind, graphs_of, graphs, nodes, inputs, with_inputs, value_users, users, kind, op, op_name, callee, callee_is_self, may_be_recomputed, fresh_result, may_fault, may_be_rearranged, is_anchor, is_written_slot, declaration_tags, is_constant, constant_bytes, type_of, type_name, region_of, region_kind, region_parent, permissions, writes_captures, tags, constant, open, replace, erase, eval, commit, abort, inline_call } from graph
+import { Node, Graph, Draft, NodeKind, Region, RegionKind, graphs_of, graphs, nodes, inputs, with_inputs, value_users, users, kind, op, op_name, callee, callee_is_self, may_be_recomputed, fresh_result, may_fault, may_be_rearranged, is_anchor, is_written_slot, declaration_tags, is_constant, constant_bytes, bit_pattern, type_of, type_name, region_of, region_kind, region_parent, permissions, writes_captures, tags, constant, open, replace, erase, eval, commit, abort, inline_call } from graph
 import { saturate as saturate_rules } from rewrite
 import { algebra as algebra_laws, distribution, simplify } from rules
 import { is_function } from types
@@ -63,15 +63,23 @@ func same_value::<T>(a: Node, b: Node) => bool {
     return if x != null && y != null then x == y else false
 }
 
-// Whether the two nodes are constants of one type and one value. Only the types whose `==` in
-// Camel is the equality of the graph's values are compared: a float is left out on purpose, for
-// Camel cannot read the bits of a scalar, so `0.0 == -0.0` holds while the two constants are
-// different values of the graph, and merging them would change the program.
+// Whether the two nodes are constants of one type and one value. A float is compared by its bit
+// pattern and not by `==`: `0.0 == -0.0` holds in Camel while the two constants are different
+// values of the graph, so a pattern that is not readable on either side is no match.
+// Whether the two nodes hold one float bit pattern: two spellings of one number (`1.0`, `1e0`)
+// are one pattern, and `0.0` and `-0.0` are two. A node whose pattern is not readable (not a
+// scalar float) matches nothing, so two unreadable nodes are not merged either.
+func same_bit_pattern(a: Node, b: Node) => bool {
+    let x = bit_pattern(a)
+    let y = bit_pattern(b)
+    return if x != null && y != null then x == y else false
+}
 func same_constant(a: Node, b: Node) => bool {
     return match type_text(a) {
         case 'int' => same_value::<int>(a, b)
         case 'i32' => same_value::<i32>(a, b)
         case 'bool' => same_value::<bool>(a, b)
+        case 'float' => same_bit_pattern(a, b)
         case _ => false
     }
 }
