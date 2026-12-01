@@ -401,7 +401,9 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 120000
 
 # A recursive arm is not an unnameable one: `fib` closes a cycle whose least fixed point is the empty
-# set, so the `race` that calls it keeps its `EACH[fastest]` and nothing is reported.
+# set, so the `race` that calls it keeps its `EACH[fastest]` and nothing is reported. The graph is
+# also one the scheduler keeps: a repetition whose rounds may run in blocks is not a single
+# sequential run, so the rounds are given blocks and the winner answers to the thread count.
 [[tests]]
 name = "each.race_with_a_recursive_arm_is_an_each"
 desc = "A `race` whose arm calls a recursive function keeps its `EACH[fastest]`: the reach of a recursive body is the least fixed point of the cycle it closes, and `fib` being pure that point is the empty set, so no resource is unnameable. The graph says so -- an `EACH[fastest]`, no `LOOP for-while`, no `fallback.reason` -- and no EachFallbackToOrderedLoop warning is printed."
@@ -414,6 +416,34 @@ expect_output_contains = ["EACH[fastest]!"]
 expect_output_not_contains = ["LOOP for-while", "fallback.reason", "EachFallbackToOrderedLoop", "[Error]", "error[", "Segmentation fault", "dumped core"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
+
+# The same program run: eight threads let the arm that answers at once win, one thread cannot. This
+# is the winner half of the shape above, and the pair the case's own comment describes.
+[[tests]]
+name = "each.race_with_a_recursive_arm_takes_the_fast_arm_at_eight_threads"
+desc = "The same `race` of recursive arms run with workers: the arm that answers at once (`fib(16)` = 987) is the winner, so the repetition's rounds were given blocks on the pool rather than run one after another. A graph that held an `EACH` and was still judged one sequential run would answer the arm written first (`fib(26)` = 121393) here."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/race_with_a_recursive_arm_is_an_each.cml"
+args = ["-t", "8", "${case}", "std::prl"]
+backends = ["prl"]
+expect_exit = 0
+expect_stdout_exact = "987\n"
+expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 120000
+
+[[tests]]
+name = "each.race_with_a_recursive_arm_falls_back_to_first_on_one_thread"
+desc = "The same program at `-t 1`: one thread, so no round can finish before one started earlier is done and `fastest` falls back to `first` -- the arm written first, `fib(26)` = 121393. One text, two thread counts: the winner says which half of the pair ran."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/race_with_a_recursive_arm_is_an_each.cml"
+args = ["-t", "1", "${case}", "std::prl"]
+backends = ["prl"]
+expect_exit = 0
+expect_stdout_exact = "121393\n"
+expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 120000
 
 # The shape a `race` does still fall back on: an arm that calls a function value. It cannot be told
 # apart round by round, so the repetition is an ordered loop -- and that one is reported.
