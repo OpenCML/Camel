@@ -357,3 +357,64 @@ expect_stdout_exact = "6\n6\nnote 0\nnote 1\nnote 2\nnote 3\n[0, 2, 4, 6]\nnote 
 expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
+# `race`'s join is `fastest`, and the two readings below are the same program at two thread counts: the
+# arm written first spins for tens of milliseconds in a plain (non-recursive) function and answers its
+# sum, the arm written second answers 987 at once, and the race runs five times so a winner that is only
+# sometimes the fast arm shows as a mixed column. The arm is plain on purpose: a recursive one leaves a
+# footprint the build cannot name and the EACH becomes an ordered LOOP before a scheduler sees it -- the
+# two `race_with_a_recursive_arm_*` entries below are that other shape.
+[[tests]]
+name = "each.race_fastest_takes_the_fast_arm"
+desc = "`race` takes the arm that finishes first, not the arm written first: at `-t 8` the rounds have workers, so the arm that answers at once (987) wins every one of the five repetitions while the arm written first spins for tens of milliseconds and answers 1124999250000. The other half of the same program is `each.race_fastest_falls_back_to_first_on_one_thread`: at `-t 1` there is no fastest to have and the join falls back to `first`, the arm written first -- so the thread count, not the text, is what the winner answers to."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/race_fastest_takes_the_fast_arm.cml"
+args = ["-t", "8", "${case}", "std::prl"]
+backends = ["prl"]
+expect_exit = 0
+expect_stdout_exact = "987\n987\n987\n987\n987\n"
+expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 120000
+
+[[tests]]
+name = "each.race_fastest_falls_back_to_first_on_one_thread"
+desc = "At `-t 1` the same program has one thread, so no round can finish before one started earlier is done: `fastest` falls back to `first` and the arm written first (the slow one, answering the sum 1124999250000) wins all five repetitions. The `-t 8` half of this pair is `each.race_fastest_takes_the_fast_arm`: one text, two thread counts, and the winner says which half ran."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/race_fastest_takes_the_fast_arm.cml"
+args = ["-t", "1", "${case}", "std::prl"]
+backends = ["prl"]
+expect_exit = 0
+expect_stdout_exact = "1124999250000\n1124999250000\n1124999250000\n1124999250000\n1124999250000\n"
+expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 120000
+
+# The other shape a `race` can have, and the one that has no "fastest" left to honour: an arm that calls
+# itself leaves a footprint the build cannot name (`fallback.reason="unnamed"`), the EACH draft is given
+# up, and the repetition becomes an ordered LOOP. Nothing is reported -- these two entries read the shape
+# off the graph and the value the ordered lowering gives.
+[[tests]]
+name = "each.race_with_a_recursive_arm_is_lowered_to_an_ordered_loop"
+desc = "A `race` whose slow arm calls a recursive function is not an `EACH[fastest]` at all: the arm's footprint is `unnamed`, so the build gives the EACH up and lowers an ordered `LOOP for-while` carrying `fallback.reason=\"unnamed\"`. This entry reads that shape off the graph -- it is what makes the `-t` reading below a statement about an ordered loop and not about a race."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/race_with_a_recursive_arm_is_lowered_to_an_ordered_loop.cml"
+args = ["${case}", "std::gir", "std::nop"]
+backends = ["nvm"]
+expect_exit = 0
+expect_output_contains = ['LOOP for-while', 'fallback.reason=\"unnamed\"']
+expect_output_not_contains = ["EACH[fastest]", "[Error]", "error[", "Segmentation fault", "dumped core"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000
+
+[[tests]]
+name = "each.race_with_a_recursive_arm_gives_the_first_round"
+desc = "The same lowered program, run at `-t 8`: the value is the arm written first (121393) five times out of five, because an ordered loop gives the first round's result and the eight threads have no rounds to reorder. This is the fallback read as a value, beside `each.race_with_a_recursive_arm_is_lowered_to_an_ordered_loop` which reads it as a shape."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/race_with_a_recursive_arm_is_lowered_to_an_ordered_loop.cml"
+args = ["-t", "8", "${case}", "std::prl"]
+backends = ["prl"]
+expect_exit = 0
+expect_stdout_exact = "121393\n121393\n121393\n121393\n121393\n"
+expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 120000
