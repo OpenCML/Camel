@@ -1650,7 +1650,7 @@ void TaskflowExecSchedPass::runItems(
                 continue;
             }
             region.enter();
-            (void)executeLinearNode(graph, item.node, frame, &plan);
+            (void)executeLinearNode(graph, item.node, frame, &plan, &region);
             if (item.leaveAfter) {
                 // An operator of a module can run for long; do not keep a collector waiting
                 // for the next one as well.
@@ -1697,7 +1697,7 @@ void TaskflowExecSchedPass::runItems(
                 break; // the arm ended in a tail call: there is no value to join
             }
             region.enter();
-            (void)executeLinearNode(graph, branch.join, frame);
+            (void)executeLinearNode(graph, branch.join, frame, nullptr, &region);
             break;
         }
         }
@@ -1873,12 +1873,12 @@ void TaskflowExecSchedPass::runLinearBody(
                 break;
             }
             region.enter();
-            (void)executeLinearNode(graph, nodeRef, frame, &plan);
+            (void)executeLinearNode(graph, nodeRef, frame, &plan, &region);
             region.leave();
             break;
         default:
             region.enter();
-            (void)executeLinearNode(graph, nodeRef, frame, &plan);
+            (void)executeLinearNode(graph, nodeRef, frame, &plan, &region);
             break;
         }
     }
@@ -2233,12 +2233,12 @@ void TaskflowExecSchedPass::runNodesInRange(
                 break;
             }
             region.enter();
-            (void)executeLinearNode(graph, nodeRef, frame, &plan);
+            (void)executeLinearNode(graph, nodeRef, frame, &plan, &region);
             region.leave();
             break;
         default:
             region.enter();
-            (void)executeLinearNode(graph, nodeRef, frame, &plan);
+            (void)executeLinearNode(graph, nodeRef, frame, &plan, &region);
             break;
         }
     }
@@ -2478,20 +2478,22 @@ slot_t TaskflowExecSchedPass::executeLinearMarkedOperator(
 }
 
 slot_t TaskflowExecSchedPass::executeLinearNode(
-    GCGraph *graph, gc_node_ref_t nodeRef, Frame *frame, const GraphPlan *plan) {
+    GCGraph *graph, gc_node_ref_t nodeRef, Frame *frame, const GraphPlan *plan,
+    TaskflowGcRegion *region) {
     // The same rows as the task path's, at the same place: the node, then its position's rows
     // (`executePreparedNode`). The two kinds that keep theirs elsewhere are the same two.
     const auto *node = requireNode(graph, nodeRef);
     if (node->kind == GCNodeKind::Oper || node->kind == GCNodeKind::Loop) {
-        return executeLinearNodeBody(graph, nodeRef, frame, plan);
+        return executeLinearNodeBody(graph, nodeRef, frame, plan, region);
     }
     return camel::execute::runNode(camel::execute::siteOfNode(graph, *frame, nodeRef), [&] {
-        return executeLinearNodeBody(graph, nodeRef, frame, plan);
+        return executeLinearNodeBody(graph, nodeRef, frame, plan, region);
     });
 }
 
 slot_t TaskflowExecSchedPass::executeLinearNodeBody(
-    GCGraph *graph, gc_node_ref_t nodeRef, Frame *frame, const GraphPlan *plan) {
+    GCGraph *graph, gc_node_ref_t nodeRef, Frame *frame, const GraphPlan *plan,
+    TaskflowGcRegion *region) {
     const auto *node = requireNode(graph, nodeRef);
 
     // The four shaped operators run through their own fast path, and this scheduler reads no node
@@ -2566,13 +2568,31 @@ slot_t TaskflowExecSchedPass::executeLinearNodeBody(
         return NullSlot;
 
     default: {
+        // The body runs as a flow on the executor and this thread waits for it. What that body
+        // produces is already in the node's own slot -- executePreparedNodeBody stores it there
+        // before every branch that has a value returns -- and every caller of executeLinearNode
+        // discards the answer, so no copy is carried across the wait here. Carrying one is what a
+        // raw `slot_t` on this thread's stack was: the wait is made with no region held (the
+        // callers leave theirs, see runItems and runLinearBody), so a collection can run while the
+        // other thread fills it in, and a stack no root reaches is exactly the value a poisoned
+        // collection moves out from under -- a silently wrong answer, not a crash. It does not blow
+        // up today only because the wait still holds the region, which is what this stops doing.
         tf::Taskflow flow;
-        slot_t result = NullSlot;
-        flow.emplace([this, graph, nodeRef, frame, &result](tf::Subflow &sf) {
-            result = executePreparedNode(graph, nodeRef, frame, sf, nullptr);
+        flow.emplace([this, graph, nodeRef, frame](tf::Subflow &sf) {
+            (void)executePreparedNode(graph, nodeRef, frame, sf, nullptr);
         });
+        // The wait itself, made the way every wait of the scheduler is: the region is left for it
+        // and entered again after it. Holding the region is what kept a collector out until it gave
+        // up (gave_up) -- and what made the stack copy of the value safe, which is why that copy is
+        // gone above and the value is only where the node put it.
+        if (region != nullptr) {
+            region->leave();
+        }
         runOnExecutor(flow);
-        return result;
+        if (region != nullptr) {
+            region->enter();
+        }
+        return NullSlot;
     }
     }
 }
