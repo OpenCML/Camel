@@ -9420,79 +9420,17 @@ None: choice: which lowering to run is the writer's decision
 A `var` at the top level of a module is the module's resource -- the value its own functions and the modules that import it read and write -- and a `var` written through one of its places keeps a cell for the same reason: the write needs somewhere to land, and a value is not such a place. The default lowering, `--lowering legacy`, builds both; this one has no answer for the shape yet, so it stops instead of building it another way behind the reader's back.
 ```
 
-**Example** (`test/cases/consistency/new_values/fannkuch_v1_original.cml`, run as `camel --lowering ssa test/cases/consistency/new_values/fannkuch_v1_original.cml std::nvm`)
+**Example** (`test/cases/compile/ssa_lowering/arm_crossing.cml`, run as `camel --lowering ssa test/cases/compile/ssa_lowering/arm_crossing.cml std::nvm`)
 
 ```camel
-/** The number of prefix reversals that sorts `perm` (a pancake flip until the first element is 0). */
-func count_flips(var perm: int[], n: int) => int {
-    let r = loop f = 0 while perm[0] != 0 do {
-        let k = perm[0]
-        // Reverse perm[0 .. k]: the flip the benchmark counts.
-        loop i = 0 while 2 * i < k do {
-            let t = perm[i]
-            perm[i] = perm[k - i]
-            perm[k - i] = t
-            i + 1
-        }
-        f + 1
-    }
-    return r
-}
-
-func fannkuch(n: int) => int[] {
-    var perm1: int[] = 0 .. n
-    var perm: int[] = 0 .. n
-    var count: int[] = 0 .. n
-
-    var r = n
-    var nperm = 0
-    var flips = 0
-    var checksum = 0
-    var done = false
-
-    loop tick = 0 while !done do {
-        // The counters for every level above r are reset, then perm is the permutation to score.
-        loop q = 0 while r > 1 do {
-            count[r - 1] = r
-            r = r - 1
-            q + 1
-        }
-        loop i = 0 while i < n do {
-            perm[i] = perm1[i]
-            i + 1
-        }
-
-        let f = count_flips(perm, n)
-        flips = (if f > flips then f else flips)
-        checksum = (if nperm % 2 == 0 then checksum + f else checksum - f)
-
-        // One step of the generator: rotate the first r elements, then spend a counter.
-        let inc = loop rr = r, more = true while more do {
-            if rr >= n then (rr, false)
-            else {
-                let p0 = perm1[0]
-                loop i = 0 while i < rr do {
-                    perm1[i] = perm1[i + 1]
-                    i + 1
-                }
-                perm1[rr] = p0
-                count[rr] = count[rr] - 1
-                if count[rr] > 0 then (rr, false) else (rr + 1, true)
-            }
-        }
-        r = inc.0
-        done = inc.0 >= n
-        nperm = nperm + 1
-        tick + 1
-    }
-
-    return [checksum, flips]
-}
-
-func main(n: int) sync {
-    let ans = fannkuch(n)
-    println(ans[0])
-    'Pfannkuchen({}) = {}'->format<n, ans[1]>->println
+func main() sync {
+    var a: int[] = [];
+    if true then {
+        a = a->append<1>;
+    } else {
+        a = a->append<2>;
+    };
+    println(a)
 }
 ```
 
