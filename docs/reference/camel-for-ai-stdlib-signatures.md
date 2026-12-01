@@ -217,7 +217,7 @@ tree_reduce: <f: (acc: R, leaf: A) => R> (t: T, init: R) => R
 tree_unzip: (r: R, s: S) => ?
 ```
 
-**`transforms`** — import { ... } from transforms — 6 name(s)
+**`transforms`** — import { ... } from transforms — 7 name(s)
 
 ```text
 jvp: (f: F) => Jvp<F> when is_function::<F>()
@@ -226,6 +226,7 @@ transpose: (f: F) => Transpose<F> when is_function::<F>()
 vmap: (f: F) => Vmap<F> when is_function::<F>()
 remat: (f: F) => F when is_function::<F>()
 first_with_as_param: (f: F) => FirstWithAsParam<F> when is_function::<F>()
+reinterp: (f: F) => F! when is_function::<F>()
 ```
 
 **`vjp`** — import { ... } from vjp — 4 name(s)
@@ -237,7 +238,7 @@ with_grad: (f: F) => ValueAndGradient<F> when is_function::<F>()
 has_aux: (f: F) => ValueAndGradientAndAux<F> when is_function::<F>()
 ```
 
-**`tensor`** — import { ... } from tensor — 84 name(s)
+**`tensor`** — import { ... } from tensor — 85 name(s)
 
 ```text
 zeros: (shape: int[]) => T[...] when is_numeric::<T>()
@@ -323,6 +324,7 @@ gemm_backend: () => string
 gemm_threads: () => int
 gemm_library_threads: () => int
 gemm_library: () => string
+fuse: <safe_fp: bool = false> (f: F) => F! when is_function::<F>()
 sum_to: (t: T[...], at: int[]) => T[...] when is_float::<T>()
 sum_to_stated: (t: T[...], at: int[], extents: int[]) => T[...] when is_float::<T>()
 broadcast_like: (t: T, like: S) => S
@@ -663,7 +665,7 @@ arity_probe: <tag: int, extra: int[] = []> (f: F, example: E) => int when is_fun
 zen: () => string
 ```
 
-**`graph`** — import { ... } from graph — 61 name(s)
+**`graph`** — import { ... } from graph — 62 name(s)
 
 ```text
 graph_of: (f: F) => Graph when is_function::<F>()
@@ -728,6 +730,7 @@ add_param: (like: Node) => Node
 add_constant: (g: Graph, value: T) => Node when is_ordered::<T>()
 commit: (d: Draft<F>) => G! when is_function::<F>()
 abort: (d: Graph) => void
+probe_handle: (f: F) => F! when is_function::<F>()
 check_pass_boundary: (before: F, after: F) => F! when is_function::<F>()
 ```
 
@@ -751,7 +754,7 @@ rule_needs: (r: Rule) => int
 rule_consts: (r: Rule) => int
 ```
 
-**`tiles`** — import { ... } from tiles — 9 name(s)
+**`tiles`** — import { ... } from tiles — 11 name(s)
 
 ```text
 upload: (value: f32[...]) => Device<f32[...]> uses var driver
@@ -763,6 +766,8 @@ benchmark: <fn: (a: f32, b: f32) => f32> (inputs: (f32, f32)) => string uses var
 regions: <fn: (a: f32, b: f32) => f32> () => string
 available: () => bool uses var driver
 device: () => string! uses var driver
+census: (f: F) => F! when is_function::<F>()
+test_outline_compiled: <reasons: bool = false, declarations: bool = false> (f: F) => F! when is_function::<F>()
 ```
 
 **`pyplot`** — import { ... } from pyplot — 1 name(s)
@@ -951,11 +956,12 @@ pi_hits: (samples: int, seed: int) => int panic
 asian_call_price: (paths: int, steps: int, seed: int) => float panic
 ```
 
-**`onnx`** — import { ... } from onnx — 5 name(s)
+**`onnx`** — import { ... } from onnx — 6 name(s)
 
 ```text
 supported_operators: () => string[]
 export_model: <out: string, dynamic_axes: int[] = [], target: string = 'onnxruntime-cpu'> (fn: F, example: E) => void! when is_function::<F>()
+export_model: <out: string = '', target: string = '', trace: bool = false, dump: bool = false, prep_stats: bool = false> (f: F) => F! when is_function::<F>()
 save: <out: string> (m: Model<F>) => void!
 model: <dynamic_axes: int[] = [], target: string = 'onnxruntime-cpu'> (fn: F, example: E) => Model<F>! when is_function::<F>()
 run: <model: Model<F>> (args: A) => ResultOf<F>! when is_function::<F>()
