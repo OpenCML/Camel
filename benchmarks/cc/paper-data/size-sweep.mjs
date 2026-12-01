@@ -17,6 +17,9 @@
 //       --backends nvm,fvm,jit,cpp --opt 1 --reps 3 --out <csv>
 //   node benchmarks/cc/paper-data/size-sweep.mjs --smoke      # b1, size 50, nvm, one repetition
 //
+// `--camel` may be relative: it is resolved once against the caller's directory, because every run
+// is spawned with the programme's directory as `cwd` (see `camelBinary`).
+//
 // Cost guard: a back end that times out at one size is marked `timeout` and its larger sizes are
 // `skipped`, so a slow tail cannot eat the window. The window is the caller's.
 //
@@ -97,7 +100,14 @@ function expandSizes(text) {
 }
 
 function camelBinary(given) {
-    if (given) return given
+    // Always absolute, even when the caller gave a relative path: every run below is spawned with
+    // `cwd` set to the programme's own directory, so a relative binary name resolves against that
+    // directory and not against the shell's. Measured on the build host, `--camel out/latest/bin/camel`
+    // produced four rows of `refused` with `wall_ms` 1-3 and no error text -- a shape that reads
+    // exactly like "the back end refused" when the truth is that the child was never started. A
+    // driver that fails silently is worse than one that refuses loudly, so the path is resolved once,
+    // here, where the caller can see it.
+    if (given) return path.resolve(given)
     const home = process.env.CAMEL_HOME
     const names = process.platform === 'win32' ? ['camel.exe', 'camel'] : ['camel']
     if (home) for (const n of names) if (fs.existsSync(path.join(home, 'bin', n))) return path.join(home, 'bin', n)
