@@ -5,7 +5,7 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：464 页（`<日期>-<主题>.cn.md`）
+## 索引：465 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
@@ -25,6 +25,7 @@
 | 2026-12-01 | [`2026-12-01-lane-readiness.cn`](2026-12-01-lane-readiness.cn.md) — 未合 `lane/` 枝再装一次要花多少钱：26 条的三档 |
 | 2026-12-01 | [`2026-12-01-multi-backend-entries.cn`](2026-12-01-multi-backend-entries.cn.md) — 哪些计划声明了多后端条目：`-Backends` 生效范围的底账 |
 | 2026-12-01 | [`2026-12-01-n1-training-chain.cn`](2026-12-01-n1-training-chain.cn.md) — D-1201-110 N1：训练链（a、b、c 三项；d 未做） |
+| 2026-12-01 | [`2026-12-01-n2-batching.cn`](2026-12-01-n2-batching.cn.md) — D-1201-110 N2：批处理正确性（`vmap` 的逐行语义 vs 手工逐条；JAX 对照） |
 | 2026-12-01 | [`2026-12-01-opt-quadratic-and-draft-visibility.cn`](2026-12-01-opt-quadratic-and-draft-visibility.cn.md) — Lang 优化器的规模缺陷：平方级的骨架，与"同一 draft 里读不到自己刚写的值" |
 | 2026-12-01 | [`2026-12-01-paper-data-contract-filled.cn`](2026-12-01-paper-data-contract-filled.cn.md) — 论文数据契约：12 个 CSV 的"实验与配方"填表结果 |
 | 2026-12-01 | [`2026-12-01-paper-numbers-audit.cn`](2026-12-01-paper-numbers-audit.cn.md) — 论文要引的数字：四列核对（只读审计） |
