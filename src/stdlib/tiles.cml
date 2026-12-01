@@ -63,6 +63,7 @@ export func device() => string! uses var driver
 /// written here and nowhere else -- the C++ side reads it from this declaration, so the
 /// `constant_budget=` word and the default are one thing.
 with <constant_budget: int = 8388608>
+/// @example (func (x: int) => int { x + 1 })->compile    // the pass as a value in a composition; its type carries the `uses var driver` this declaration writes
 export func compile::<F>(f: F) => F! uses var driver when is_function::<F>()
 
 /// Prints the operator surface of the program and hands it back unchanged: one `TILES_CENSUS` line
