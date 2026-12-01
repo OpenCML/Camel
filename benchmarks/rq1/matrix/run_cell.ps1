@@ -3,6 +3,18 @@
 # Prints one CSV line per repetition:
 #   program,backend,opt,size,status,exec_ms,frontend_ms,passes_ms,startup_ms,wall_ms,translate_ms,compile_ms,detail
 # The process runs pinned to -Cores with high priority; the caller owns the window.
+# Time columns (milliseconds; README.md "Time columns" has the whole table):
+#   exec_ms   the in-process execution: the scheduling stage's `pass` row of `camel --time-phases`,
+#             or the `camel-time` line a std::cpp program writes with CAMEL_TIME=1.
+#   frontend_ms, passes_ms, translate_ms   the timeline's other depth-0 rows.
+#   startup_ms   **whole process wall clock minus the interval the program spends inside its own
+#             `main` body** (the paper's definition). What is left is the loader, the runtime's
+#             start-up, everything before `main` runs and the exit path. Camel back ends: the
+#             scheduling stage is the body, so the cell subtracts `exec_ms` from the process wall.
+#             cpp: `main-body.mjs` writes an instrumented copy of the generated source whose stderr
+#             line `CAMEL_MAIN_BODY_NS=<n>` is that interval -- the same insertion as
+#             `cpp-three-part.mjs`. Pages that carry the earlier `wall - exec - frontend - passes`
+#             reading are frozen at it; do not mix them with this one.
 param(
   [Parameter(Mandatory=$true)][string]$Id,
   [Parameter(Mandatory=$true)][string]$Backend,
@@ -129,7 +141,12 @@ for ($rep = 1; $rep -le $Reps; $rep++) {
         # fails in the loader with 0xC0000135, printing nothing, which reads as a backend fault.
         $runPath = Join-Path $home_ 'libs'
       }
-      $cl = Invoke-Pinned $clang (@('-std=c++20','-O2','-ffp-contract=off') + $inc + @($progCpp) + $link + @('-o', $progExe)) (Join-Path $work "clang-$rep.out") (Join-Path $work "clang-$rep.err") $null $null 300
+      $progTimed = Join-Path $work "prog-$rep.timed.cpp"
+      # The copy that gets built is the instrumented one: its stderr carries the `main` body
+      # interval, and its stdout is the cell's program exactly, so the status check is unchanged.
+      $instrument = Invoke-Pinned (Get-Command node).Source @((Join-Path $here 'main-body.mjs'), $progCpp, $progTimed) (Join-Path $work "instrument-$rep.out") (Join-Path $work "instrument-$rep.err") $null $null 120
+      $cl = Invoke-Pinned $clang (@('-std=c++20','-O2','-ffp-contract=off') + $inc + @($progTimed) + $link + @('-o', $progExe)) (Join-Path $work "clang-$rep.out") (Join-Path $work "clang-$rep.err") $null $null 300
+      if ($instrument.Exit -ne 0) { $cl = @{ Exit = 'build'; WallMs = 0 }; Copy-Item (Join-Path $work "instrument-$rep.err") (Join-Path $work "clang-$rep.err") -ErrorAction SilentlyContinue }
       $compile_ms = ('{0:F1}' -f $cl.WallMs)
       if ($cl.Exit -eq 0) {
         $run = Invoke-Pinned $progExe $argv $outFile $errFile 'CAMEL_TIME' '1' $TimeoutSec $runPath
@@ -138,10 +155,10 @@ for ($rep = 1; $rep -le $Reps; $rep++) {
         if ($run.Exit -eq 0) {
           $errTxt = [IO.File]::ReadAllText($errFile)
           $m = [regex]::Match($errTxt, 'camel-time exec_ns=(\d+)')
-          if ($m.Success) {
-            $exec_ms = ('{0:F1}' -f ([double]$m.Groups[1].Value / 1e6))
-            $startup_ms = ('{0:F1}' -f ($run.WallMs - [double]$exec_ms))
-          }
+          if ($m.Success) { $exec_ms = ('{0:F1}' -f ([double]$m.Groups[1].Value / 1e6)) }
+          # whole process wall - the interval inside `main` (the instrumented copy's stderr line).
+          $body = [regex]::Match($errTxt, 'CAMEL_MAIN_BODY_NS=(\d+)')
+          if ($body.Success) { $startup_ms = ('{0:F1}' -f ($run.WallMs - [double]$body.Groups[1].Value / 1e6)) }
         }
       } else { $rc = @{ Exit = 'build'; WallMs = 0 }; Copy-Item (Join-Path $work "clang-$rep.err") $errFile -ErrorAction SilentlyContinue }
     }
@@ -150,7 +167,8 @@ for ($rep = 1; $rep -le $Reps; $rep++) {
     $wall_ms = ('{0:F1}' -f $run.WallMs)
     $ph = Get-Phases $tp
     $frontend_ms = $ph[0]; $passes_ms = $ph[1]; $exec_ms = $ph[2]
-    if ($ph[0] -ne 'NA') { $startup_ms = ('{0:F1}' -f ($run.WallMs - [double]$ph[0] - [double]$ph[1] - [double]$ph[2])) }
+    # whole process wall - the scheduling stage, which is the program's own `main` body here.
+    if ($ph[2] -ne 'NA') { $startup_ms = ('{0:F1}' -f ($run.WallMs - [double]$ph[2])) }
     $rc = $run
   }
   if ($rc.Exit -eq 124) { $status = 'timeout'; $detail = "no result within ${TimeoutSec}s" }
