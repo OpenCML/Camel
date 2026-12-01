@@ -1,3 +1,6 @@
+# Copyright (c) the OpenCML Organization
+# SPDX-License-Identifier: MIT
+
 """Write the MOCK data of the evaluation floats (CC2027 paper).
 
 Every number written here is invented to show the layout of the paper before the measurements exist
