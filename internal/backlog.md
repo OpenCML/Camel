@@ -3638,3 +3638,4 @@ egionToGraph 全无），而 EACH 条件/体是当前图的 inline 区域。四�
 - **池子（工作树槽）不互斥会污染读数**：`console-res` 06:36 判 `free clean detached`、06:44 被另一条车道领走，而先领者的计划还在跑 206 秒 ⇒ 两条车道同用一棵树；先领者的 `-AsMerge` 读数因此作废。**口径**：读数一旦发现槽被别人切走，**当轮丢弃并报**，不重试；读数里要有**槽名 + 领槽时的 sha**（不只是路径）。
 - **`stdlib-reference` 的 `--verify-docs` 里 "the examples that do not compile: …" 是统计行**：带 `@example-fragment` 的片段编不过不算问题；`EXAMPLE_STOPS` 是**记录表**（片段停在哪一步），补记录要写出缺的名字，判据一行不改。
 - **`stdlib-reference` 的 `--verify-docs` 里 "the examples that do not compile: …" 是统计行**：带 `@example-fragment` 的片段编不过不算问题；`EXAMPLE_STOPS` 是**记录表**（片段停在哪一步），补记录要写出缺的名字，判据一行不改。
+- **冻结后：step.elementwise 的整块零**——成员读的反向现在按**整块余切聚合**，每读一次补零加一次（495676 B/呼叫@87415d88af → 251199 B/呼叫@当尖，每步约 3.25 倍）。修法是**按成员累加、不为每次成员读物化整块零**；这是设计层的改，冻结前不动（决策者 D-1201-072 ⑤）。论文两个数都写、各带树，RQ3 读数页同步注明。
