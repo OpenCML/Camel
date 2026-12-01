@@ -161,3 +161,17 @@ new=0
   - 崩点都在 128–135 ms、`stdout` 只到第 1 行；**诊断构建（`CAMEL_STACK_TRACE=ON`）4/4 全绿** ⇒ 时序一挪就不崩 ⇒ 判为**线程间数据竞争**，栈不可靠。
 - **正在查**：`-fsanitize=thread` 独立构建（`lane-backend-speed`，决策者 `D-1130-309` ②）+ `ef38147064` 前后的二分（是否由 `16bf483346` 的 fork 记账三处修引入）。
 - **处置**：出现即"记 flaky + 重跑那一页"（连崩两次才报），**不 revert、不判某辆车的新红**；晋级整层读到同样处理。
+
+## 只在 `all`（slow）层可见的四条红：不是任何一辆车引入的（2026-12-01，`seat-merge-2` 二分，尖 `a238be3135`）
+
+fast 层**按设计永远看不到**这四条 ⇒ 晋级 106–110 的"无新红"与它们同时成立，不矛盾；**下次看到它们不要二分到最近一天的车**。
+
+| 红 | 首次出现 | 根因 | 归属 |
+| --- | --- | --- | --- |
+| `catalog.coverage_zero` | 现在只剩 `SemanticDiag::CaptureAfterRecursiveCall` 无测试 | 它唯一引用它的用例 `compile.module_load/load.recursive_late_var` 被 `b59dcd8fea`（12-01 06:30）删掉 | **测试侧补断言**（`lane-misc`） |
+| `catalog.pinned_coverage` | 底线 `PINNED_COVERAGE_RECORDED = 16`（`scripts/diagnostics-catalog.mjs:1503`），`188595dd8e`（11-30 23:00）由 16 越到 17，现 18 | 超出的两个 = `CaptureAfterRecursiveCall` + `SemanticDiag::IgnoredSideEffect`，都因 `b59dcd8fea` 删掉唯一断言（后者在 `linear.captured_writes/captured_write_graph.warnings` 里） | 同上 |
+| `fixes_apply` | `TopLevelVarMutable`（`b59dcd8fea`）、`EditBlockTypeNotAFunction`（`4541384f36`，12-01 05:43）无 `expectFix`；`leading-zero-09` 的文本格式 `help:` 行缺失是**慢性红**（11-28 21:13 就有） | 前者测试缺、后者文本渲染缺（JSON 里有） | **测试侧补**（`lane-misc`）；文本那条只记录 |
+| `progen_check`（17 wrong / 1025 格） | **≥3 天**：`10c6195f4f`、`e34d40b718`、`9509834e75e7` 同为 17；`d86ae11d6e9c`（11-28）是 35 | `std::opt` 造出 `string→int` 的调用边（`Runtime graph 'w34$specNN' breaks its edge invariants … passes a string as ordinary argument 0 of 'r1$specMM', which takes a int`） | **真缺陷**，优化器车道（与 `a3` 的 `PassEffectOrder` 同族） |
+
+- 两条处置已定：`catalog` 两条**补断言、不退役注册表行**（退役是决策者的决定）；`progen_check` **不 revert 任何近一天的提交**（已证 `git revert -m 1` 表达不了；涉事提交都不是合并）。
+- **元层**："慢层要有自己的红集（或周期性整层晋级步）"，否则这四条会一直无声累积 —— 归决策者，已报。
