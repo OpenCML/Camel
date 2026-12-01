@@ -7,17 +7,17 @@ compile.diag_catalog/catalog.coverage_zero	slow	coordinator	taibi (the test surf
 compile.diag_catalog/catalog.pinned_coverage	slow	coordinator	taibi (the test surface)
 compile.diag_fixes/fixes_apply	slow	coordinator	not looked at yet
 opt.progen/progen_check	slow	lane/fvm-value-return	taibi / under investigation
-trans.cpp/agree_with_fvm	slow	lane-kinds-oper	under investigation
-opt.splice_place/perf_fib_smoke.opt.fvm	slow	lane/fvm-value-return	taibi / under investigation
-opt.splice_place/perf_fib_smoke.opt.jit	slow	lane/fvm-value-return	taibi / under investigation
-opt.splice_place/perf_fib_smoke.opt_twice.fvm	slow	lane/fvm-value-return	taibi / under investigation
-opt.splice_place/perf_fib_smoke.opt_twice.jit	slow	lane/fvm-value-return	taibi / under investigation
+# retired at 82380b14f2 (green there): trans.cpp/agree_with_fvm	slow	lane-kinds-oper	under investigation
+# retired at 82380b14f2 (green there): opt.splice_place/perf_fib_smoke.opt.fvm	slow	lane/fvm-value-return	taibi / under investigation
+# retired at 82380b14f2 (green there): opt.splice_place/perf_fib_smoke.opt.jit	slow	lane/fvm-value-return	taibi / under investigation
+# retired at 82380b14f2 (green there): opt.splice_place/perf_fib_smoke.opt_twice.fvm	slow	lane/fvm-value-return	taibi / under investigation
+# retired at 82380b14f2 (green there): opt.splice_place/perf_fib_smoke.opt_twice.jit	slow	lane/fvm-value-return	taibi / under investigation
 opt.effects_kept/pass_written.inventory.nvm	slow	lane/fvm-value-return	taibi / under investigation
-opt.rounds_warning/budget.spent_is_not_a_fixpoint	slow	lane/fvm-value-return	taibi / under investigation
-trans.print_determinism/gir_prints_one_hash	slow	lane-kinds-oper	under investigation
+# retired at 82380b14f2 (green there): opt.rounds_warning/budget.spent_is_not_a_fixpoint	slow	lane/fvm-value-return	taibi / under investigation
+# retired at 82380b14f2 (green there): trans.print_determinism/gir_prints_one_hash	slow	lane-kinds-oper	under investigation
 linear.var_reference/var_pipelines	slow	lane-kinds-oper	not looked at yet
 consistency.runner/runner.backend_matrix	slow	lane-oper-shape-guard	not looked at yet
-opt.inline_use/inline_keeps_stdout.drop.nvm	slow	lane/fvm-value-return	taibi / under investigation
+# retired at 82380b14f2 (green there): opt.inline_use/inline_keeps_stdout.drop.nvm	slow	lane/fvm-value-return	taibi / under investigation
 modules.checkpoints/native_state_checkpoints	slow	unassigned (first item after the freeze)	not looked at yet
 modules.autodiff/grad_captured_var_written.macro.opt	slow	lane-arrangeable	SIGABRT; root cause bisected to b59dcd8fea (var-paths resource accounting)
 modules.onnx/resnetbn_train_step_export	slow	lane-block-hash	not looked at yet
@@ -35,16 +35,19 @@ step_counts/step.count	slow	coordinator	step_counts pair: the guard stopped at e
 step_counts/step.elementwise	slow	coordinator	step_counts pair: behaviour changed 495676 -> 251199 bytes, needs a bisect
 tools.load_class/load_class.tree	slow	lane-oper-shape-guard	the tool chain
 tools.autodiff_migration_ledger/tools.autodiff_migration_ledger.ratchet	slow	lane-oper-shape-guard	the tool chain
-tools.selfchecks/selfchecks.merge_batch	slow	lane-oper-shape-guard	the tool chain
+# retired at 82380b14f2 (green there): tools.selfchecks/selfchecks.merge_batch	slow	lane-oper-shape-guard	the tool chain
 tools.selfchecks/selfchecks.host_tokens	slow	lane-oper-shape-guard	the tool chain
-docs.links/docs.snippets_compile	slow	coordinator	the docs gates
-gate.plan_inventory/gate.plan_inventory	slow	coordinator	the gate side
-gate.case_ledger/gate.case_ledger	slow	coordinator	the gate side
-tools.plan_launch/plan_launch.probe_and_selection	slow	lane-oper-shape-guard	the tool chain
+# retired at 82380b14f2 (green there): docs.links/docs.snippets_compile	slow	coordinator	the docs gates
+# retired at 82380b14f2 (green there): gate.plan_inventory/gate.plan_inventory	slow	coordinator	the gate side
+# retired at 82380b14f2 (green there): gate.case_ledger/gate.case_ledger	slow	coordinator	the gate side
+# retired at 82380b14f2 (green there): tools.plan_launch/plan_launch.probe_and_selection	slow	lane-oper-shape-guard	the tool chain
 gate.conformance/gate.conformance_matrix	slow	coordinator	the gate side
-docs.headers/docs.headers.canonical	slow	coordinator	the docs gates
+# retired at 82380b14f2 (green there): docs.headers/docs.headers.canonical	slow	coordinator	the docs gates
 transforms/transpose_loop_escape.two_values_of_two_kinds.nvm	fast	coordinator	the fast-layer baseline red; in the 105/106 tables
 feat.tools.exit_reporting/runner.exit_reporting_names_the_signal	slow	lane-oper-shape-guard	the tool chain
-feat.tools.layer_accounting/runner.tier_declared_against_started	slow	lane-oper-shape-guard	the tool chain
+# retired at 82380b14f2 (green there): feat.tools.layer_accounting/runner.tier_declared_against_started	slow	lane-oper-shape-guard	the tool chain
 # 2026-12-01 08:4x 作废三行（在 09678ed8e8 上已绿，冻结夜重跑后重出）：docs.headers/docs.headers.canonical（a5916897de）、gate.plan_inventory/gate.plan_inventory（4b57aee19b + 060a048efa）、gate.case_ledger/gate.case_ledger（1bc59927bf）。
 # 2026-12-01 08:5x 再作废一行：docs.links/docs.snippets_compile —— 在 **82380b14f2** 上 `-Plan test/plans/feat/docs_links.plan.toml -Tier all` ⇒ `[PASS] docs.snippets_compile`、`[SUMMARY] total: 27, pass: 27, fail: 0`；`perf/docs_links -Tier all` ⇒ `1/1`。根因不是笔误：`b59dcd8fea` 之后顶层 `var` 是编译错误（`SemanticDiag::TopLevelVarMutable`），而语言参考还在教"顶层 `var` 是本模块资源"的计数器写法 ⇒ 三处（`05_modules` 规则句+示例、`07_statements` 散文）改成"顶层只有 `let`，`var` 是编译错误"，中英各一份；页外另改 `export` 列举里的 `var` 与作用域句。仍红（docs/gate 面）只有：gate.conformance/gate.conformance_matrix（cases.json 停在 11-15 的入口值约定，闸门整列失明）。
+# 2026-12-01 09:1x the whole-layer reading moved to 82380b14f2: 30 rows (2 new, 15 green, 0 renamed). Two rows below are the 2 new reds.
+consistency.attempt/attempt.translate.cpp	all	coordinator	expected output still says the graph form: 'Function(graph=risky, tupleSlots=0)' (pinned at test/plans/feat/consistency/attempt.plan.toml:468); 25cd1dd67c made the generated C++ print the function's signature instead, so the pin is stale -- being re-recorded
+mm.gc_poison_sweep/poison:consistency.attempt:attempt.translate.cpp	all	coordinator	the same example seen through gc_poison_sweep; goes green with the pin re-record above, not separately
