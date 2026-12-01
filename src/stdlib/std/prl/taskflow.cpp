@@ -1492,6 +1492,14 @@ TaskflowExecSchedPass::apply(const camel::runtime::Program *program, std::ostrea
             "[taskflow] run: task_graphs={} workers={}\n",
             taskGraphsRun_.load(std::memory_order_relaxed),
             executor_.num_workers());
+        // The count above means nothing on its own: a recursion splits only to a depth the shape of
+        // the machine fixes, and the run may start only so many graphs in all. Printed beside it, so
+        // 63 against a ceiling of 6 reads as the depth the shape allows rather than as a size that
+        // stopped growing.
+        std::cerr << std::format(
+            "[taskflow] run: fork_ceiling={} task_graph_budget_left={}\n",
+            forkDepthCeiling_,
+            taskGraphBudget_.load(std::memory_order_relaxed));
     }
     return nullptr;
 }
