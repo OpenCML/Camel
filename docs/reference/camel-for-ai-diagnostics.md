@@ -58,7 +58,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 
 | `ComparisonAcrossLines` | This '>' is read as a comparison with the next line, which starts with {0}: two statements may have been joined into one. |
 
-**Semantic — errors** (`SemanticDiag`) — 246
+**Semantic — errors** (`SemanticDiag`) — 247
 
 | `Redeclaration` | Redeclaration of reference: '{0}'. |
 | `ModuleNotFound` | Module '{0}' not found. {1} |
@@ -306,6 +306,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `EditBlockTypeNotAFunction` | An edit block yields a function (the new type of the function it edits); this position expects {0}. |
 | `VarArgumentSameRoot` | This call writes back into '{0}' twice. |
 | `TopLevelVarMutable` | A `var` at the top level of a module has nothing to rebind: write `let`. |
+| `ExpressionNestedTooDeep` | The expression nests deeper than the compiler's stack holds: {0} KiB of {1} KiB used. |
 
 **Semantic — warnings** (`SemanticDiag`) — 14
 
@@ -324,7 +325,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `StatementAfterFail` | This statement cannot run: the 'fail' written before it never returns. |
 | `UnusedAssignedValue` | The value this assignment stores is never read. |
 
-**Run time and passes — errors** (`RuntimeDiag`) — 47
+**Run time and passes — errors** (`RuntimeDiag`) — 48
 
 | `RuntimeError` | An error has occurred: {0}. |
 | `DivisionByZero` | Attempted division by zero. |
@@ -364,6 +365,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `SliceOutOfRange` | The range {0} to {1} is out of range for {2} of length {3}. |
 | `InvalidPassParameter` | Invalid pass specification '{0}': {1}. |
 | `PassNeedsExtraction` | Pass '{0}' cannot take the program: some values of it have several writings. |
+| `PassCalledFromInsideItsOwnRun` | Cannot run '{0}' from inside a program: this road does not return into the caller, so the call is refused. |
 | `PassNotProvidedByModule` | Module '{0}' provides no pass '{1}'; it provides {2}. |
 | `PassNotExportedByModule` | Module '{0}' declares '{1}' but does not export it, so it cannot be named as a pass; it provides {2}. |
 | `DeviceUnavailable` | CUDA device {0} was named by --devices but is not available: {1}. |
