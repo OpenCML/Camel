@@ -15,7 +15,7 @@
 | 2026-12-02 | [`2026-12-02-e3-per-pass-reread.cn`](2026-12-02-e3-per-pass-reread.cn.md) — E3「一个遍的行」怎么切：方法定死，并在当尖 `a7dfddbdc9` 上照它数 |
 | 2026-12-02 | [`2026-12-02-fold-draft-visibility-probe.cn`](2026-12-02-fold-draft-visibility-probe.cn.md) — 探针：同一草稿里 `replace` 之后，查询看到的是新值（前提成立） |
 | 2026-12-02 | [`2026-12-02-overnight-0000.cn`](2026-12-02-overnight-0000.cn.md) — 12-01 18:00 → 12-02 06:00 报点（**00:00 版**；06:00 再覆盖改写一次） |
-| 2026-12-02 | [`2026-12-02-overnight.cn`](2026-12-02-overnight.cn.md) — 2026-12-02 夜班记录：合进尖的八辆车、三个窗口、四处翻案 |
+| 2026-12-02 | [`2026-12-02-overnight.cn`](2026-12-02-overnight.cn.md) — 2026-12-02 夜班记录：四辆车上尖、五处翻案、一整簇 JIT 崩溃 |
 | 2026-12-02 | [`2026-12-02-paper-number-provenance.cn`](2026-12-02-paper-number-provenance.cn.md) — 论文数字的来路：每个数对到定义、程序、脚本、树 |
 | 2026-12-02 | [`2026-12-02-region-port-evidence-and-rejected-routes.cn`](2026-12-02-region-port-evidence-and-rejected-routes.cn.md) — 页：`std::opt` 之后 `std::cpp` 拒译——判据原始行与两条被否路线 |
 | 2026-12-02 | [`2026-12-02-rewrite-native-contract-receipt.cn`](2026-12-02-rewrite-native-contract-receipt.cn.md) — 契约页 `rewrite-native` 一行：填表回执（**这些数是归档里的真记录**，不是 mock） |
