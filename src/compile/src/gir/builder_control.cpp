@@ -3201,12 +3201,15 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
         resultType != nullptr && resultType->code() != TypeCode::Void,
         "The body of a list comprehension gives no value for the rounds of an EACH.");
 
-    // A round that writes a resource has no order against its other rounds, so this comprehension
-    // is a sequence: the EACH draft just built is given up and the rounds are lowered as a LOOP
-    // that collects one value per round. The condition's accesses are read too -- a condition that
-    // writes is as unorderable as a body that does. Nothing is reported: the shape changes, the
-    // meaning does not, and the values are the ones the ordered lowering gives, in the rounds'
-    // order.
+    // A round that writes a resource has no order against its other rounds -- the commit refuses
+    // one inside an EACH body or condition whatever the repetition declared (`eachBodyWrite`,
+    // runtime/resources.cpp) -- so this repetition is a sequence: the EACH draft just built is
+    // given up and the rounds are lowered as a LOOP. The condition's accesses are read too -- a
+    // condition that writes is as unorderable as a body that does. Nothing is reported: the shape
+    // changes, the meaning does not, and the values are the ones the ordered lowering gives, in the
+    // rounds' order. The keyword's join goes with the fallback (`eachJoinOf`): a `find` or a `race`
+    // still gives one round's result and stops at the round it meets first, which is the value the
+    // word names.
     {
         std::vector<draft_node_ref_t> made;
         const draft_node_ref_t first = condPart != nullptr
@@ -3216,6 +3219,7 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
         if (eachRoundsConflict(currGraph_.get(), first, made, &reason)) {
             return buildCollectedLoop(
                 gct,
+                combiner.join,
                 sequence,
                 elementType,
                 resultType,
@@ -5112,10 +5116,9 @@ camel::core::OperId appendArrayOper() {
 }
 
 node_handle_t Builder::buildCollectedLoop(
-    const GCT::node_ptr_t &gct, node_handle_t sequence, Type *elementType, Type *resultType,
-    const arm_ptr_t &bodyPart, const arm_ptr_t &condPart, std::vector<draft_node_ref_t> &made,
-    const std::string &reason) {
-    Type *valueType = ArrayType::create(resultType);
+    const GCT::node_ptr_t &gct, runtime::EachJoin join, node_handle_t sequence, Type *elementType,
+    Type *resultType, const arm_ptr_t &bodyPart, const arm_ptr_t &condPart,
+    std::vector<draft_node_ref_t> &made, const std::string &reason) {
     {
         // The EACH draft is given up before the LOOP is made. The nodes go first (they still name
         // the regions), then the regions end: a region's kind cannot change once it is made, so the
@@ -5132,32 +5135,71 @@ node_handle_t Builder::buildCollectedLoop(
         }
         draft.retireRegion(bodyPart->region);
     }
-    // The rounds collect into an array of the comprehension's own type, starting empty. Writing the
-    // static value is an edit and reading the node it produced is a view: two steps, two sides.
-    const slot_t empty = camel::core::rtdata::toSlot(
-        ::Array::create(camel::core::mm::autoSpace(), tt::as_ptr<ArrayType>(valueType), size_t{0}));
-    node_handle_t initial =
-        currGraph_->view().ref(currGraph_->edit().materializeStaticValue(empty, valueType));
+    // The space is the repetition's own, and a range is walked as the array it stands for: the
+    // EACH computes a round's element from the two bounds and the round's number (design
+    // principles 4.2), and a LOOP has no such round -- it walks the elements, so it takes the
+    // array the prelude's `to_array` gives, the way a sequence read in the rounds' order may.
+    if (Type *spaceType = valueTypeOf(nodeTypeOf(sequence)); spaceType != nullptr &&
+                                                             rangeValueType() != nullptr &&
+                                                             spaceType->equals(rangeValueType())) {
+        if (node_handle_t asArray = rangeArrayNode(sequence, gct); asArray != nullptr) {
+            sequence = asArray;
+        }
+    }
+    // The join decides the state the rounds hand on and the loop's value: `collect` and `keep`
+    // append the round's value to the array of them, and `find`/`race` keep the round's result in a
+    // `T?` the loop stops at. The join is the EACH's own answer (`eachJoinOf`), so the ordered
+    // lowering gives the value the keyword names and nothing about the fallback changes it.
+    const bool oneRound = runtime::eachJoinStopsWhenFound(join);
+    Type *loopType      = oneRound ? static_cast<Type *>(TupleType::nullable(resultType))
+                                   : static_cast<Type *>(ArrayType::create(resultType));
+    // The state the rounds start from: nothing kept, or nothing found. Both are static values; a
+    // collecting join's is written as an edit and read as a view (two steps, two sides), and a
+    // `null` is never written through, so one constant node serves every round.
+    node_handle_t initial = nullptr;
+    if (oneRound) {
+        const data_ptr_t nullValue = Data::null(loopType);
+        initial                    = currGraph_->addStaticDataNode(nullValue);
+        rememberConstant(initial, nullValue);
+    } else {
+        const slot_t empty = camel::core::rtdata::toSlot(
+            ::Array::create(
+                camel::core::mm::autoSpace(),
+                tt::as_ptr<ArrayType>(loopType),
+                size_t{0}));
+        initial =
+            currGraph_->view().ref(currGraph_->edit().materializeStaticValue(empty, loopType));
+    }
+    // The name of the state inside the body and the condition: a collecting join appends to it, a
+    // one-round join hands it the round's result.
+    const std::string stateName = oneRound ? "$hit" : "$out";
     // The round's next state is the state with the round's value appended, and -- when the rounds
     // are told apart -- only on the rounds whose condition holds: `if c then append(out, v) else
     // out` is a branch, so a round the condition drops evaluates nothing of the body. A `select`
     // would evaluate both sides and with them the element's effects, which is the one wrong answer
-    // a value comparison cannot see.
+    // a value comparison cannot see. A one-round join hands the round's result on the same way, and
+    // a round the condition drops hands on what it started with.
     node_handle_t statePort = nullptr;
     arm_ptr_t loopBody;
     {
         ExpectedValueScope partScope(expectedValueType_, nullptr);
+        const auto nextOf = [&](node_handle_t round, node_handle_t state) -> node_handle_t {
+            if (oneRound) {
+                // The round's value in the `T?` the loop's state is: the body stands in that
+                // position (a `find`'s body is a value that may be `null`, and a plain `T` is
+                // wrapped), and the round's result is the round's next state.
+                return coerceTo(round, loopType, gct->eachBody());
+            }
+            node_handle_t appended = currGraph_->addOperNode(loopType, appendArrayOper());
+            linkNodes(LinkType::Norm, state, appended);
+            linkNodes(LinkType::With, round, appended);
+            return appended;
+        };
         loopBody = buildArm(
             gct->eachBody(),
             [&]() -> node_handle_t {
-                const auto appendRound = [&](node_handle_t round) -> node_handle_t {
-                    node_handle_t appended = currGraph_->addOperNode(valueType, appendArrayOper());
-                    linkNodes(LinkType::Norm, statePort, appended);
-                    linkNodes(LinkType::With, round, appended);
-                    return appended;
-                };
                 if (gct->eachCondition() == nullptr) {
-                    return appendRound(valueNodeOf(visit(gct->eachBody())));
+                    return nextOf(valueNodeOf(visit(gct->eachBody())), statePort);
                 }
                 // The condition is read once a round, before the branch: it may look at the round's
                 // element and at what the body does not write.
@@ -5165,10 +5207,11 @@ node_handle_t Builder::buildCollectedLoop(
                 arm_ptr_t thenArm  = buildArm(
                     gct->eachBody(),
                     [&]() -> node_handle_t {
-                        return appendRound(valueNodeOf(visit(gct->eachBody())));
+                        return nextOf(valueNodeOf(visit(gct->eachBody())), statePort);
                     },
                     runtime::GCRegionKind::Arm);
-                // The arm the condition drops hands the state on unchanged: the round adds nothing.
+                // The arm the condition drops hands the state on unchanged: the round adds nothing,
+                // and finds nothing.
                 arm_ptr_t elseArm = buildArm(
                     gct->eachBody(),
                     [&]() -> node_handle_t { return statePort; },
@@ -5186,10 +5229,10 @@ node_handle_t Builder::buildCollectedLoop(
                     return port;
                 };
                 add(gct->eachElementName(), elementType);
-                statePort = add("$out", valueType);
+                statePort = add(stateName, loopType);
                 FunctionTypeFactory params;
                 params.addNormArg(gct->eachElementName(), elementType, false);
-                params.addNormArg("$out", valueType, false);
+                params.addNormArg(stateName, loopType, false);
                 params.setExitType(Type::Void());
                 std::vector<runtime::gc_node_ref_t> ids;
                 for (node_handle_t port : part.ports) {
@@ -5199,10 +5242,36 @@ node_handle_t Builder::buildCollectedLoop(
                 part.graph->edit().setRegionParams(part.region, params.build());
             });
     }
-    // The LOOP: the sequence it walks is the comprehension's space (for a range, the array the
-    // prelude's `to_array` gives, which is what the EACH form avoids building -- a sequence read in
-    // the rounds' order may build it), and its one state starts empty.
-    node_handle_t loopNode = currGraph_->addRegionLoopNode(camel::core::LoopKind::For, valueType);
+    // A one-round join stops the rounds: no round begins once the state it starts from says one
+    // has found its result (`find`), so the rounds after the hit are not started at all. The
+    // condition reads the state alone -- the round's element is not a name the condition has.
+    arm_ptr_t loopCond = nullptr;
+    if (oneRound) {
+        loopCond = buildArm(
+            gct->eachBody(),
+            [&]() -> node_handle_t {
+                return applyTagOperator(camel::core::oper::TagIsNull, stateName, gct->eachBody());
+            },
+            runtime::GCRegionKind::LoopCond,
+            [&](ArmBuild &part) {
+                node_handle_t port = currGraph_->addRegionPortNode(loopType, stateName);
+                part.graph->edit().setNodeRegion(nodeIdOf(port), part.region);
+                insertNode(stateName, port);
+                part.ports.push_back(port);
+                FunctionTypeFactory params;
+                params.addNormArg(stateName, loopType, false);
+                params.setExitType(Type::Void());
+                const std::vector<runtime::gc_node_ref_t> ids{nodeIdOf(port)};
+                part.graph->edit().setRegionPorts(part.region, ids);
+                part.graph->edit().setRegionParams(part.region, params.build());
+            });
+    }
+    // The LOOP: the sequence it walks is the repetition's space, and its one state starts empty or
+    // `null`. A one-round join's loop asks its condition before each round -- the `while` that
+    // stops it at the hit.
+    node_handle_t loopNode = currGraph_->addRegionLoopNode(
+        oneRound ? camel::core::LoopKind::ForWhile : camel::core::LoopKind::For,
+        loopType);
     registerNodeOrigin(context_, loopNode, gct, "gir.loop");
     stampPermissions(loopNode);
     // The shape changed and nothing reported it, so the graph says why: the LOOP carries the
@@ -5225,8 +5294,8 @@ node_handle_t Builder::buildCollectedLoop(
     }
     linkNodes(LinkType::Norm, sequence, loopNode);
     linkNodes(LinkType::Norm, initial, loopNode);
-    attachLoopParts(loopNode, loopBody, nullptr, gct);
-    // One state is its own value, so the loop node is what the comprehension evaluates to.
+    attachLoopParts(loopNode, loopBody, loopCond, gct);
+    // One state is its own value, so the loop node is what the repetition evaluates to.
     LEAVE("LOOP");
     return loopNode;
 }
