@@ -421,7 +421,7 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
         std::vector<PlanItem> items; // linear order
         // Runs inline on the calling thread, in linear order: its items are totally ordered,
         // or it has no two unordered items worth a task each (see the granularity rule at
-        // graphIsHeavy).
+        // graphIsHeavy), the halves of a divide-and-conquer recursion included.
         bool sequential = true;
         std::vector<std::vector<PlanItem>> chains;             // parallel scopes only
         std::vector<std::pair<uint32_t, uint32_t>> chainEdges; // chain -> chain
@@ -547,8 +547,9 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     // ---- Granularity ----------------------------------------------------------------------
     //
     // A scope runs as a task graph only when it has at least two items with no path between
-    // them that are each worth a task: a higher-order operator, a call of a heavy graph, or a
-    // branch one of whose arms contains such an item. Every other scope runs inline.
+    // them that are each worth a task: a higher-order operator, a call of a heavy graph, a
+    // self call of a graph that has two such self calls, or a branch one of whose arms contains
+    // such an item. Every other scope runs inline.
     //
     // A graph is heavy when its body, or the body of a graph it calls directly or indirectly,
     // contains a higher-order operator (`:mark/...`), an operator of a module (a URI with a
@@ -556,7 +557,13 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     // a call of a function value (the callee is not known when the plan is built). A graph
     // that only does built-in arithmetic, comparisons and calls of such graphs (the body of
     // `fib`) is light: a task per call costs more than the call. A recursive graph is
-    // therefore heavy exactly when its body is heavy apart from the recursive calls.
+    // therefore heavy exactly when its body is heavy apart from the recursive calls -- except
+    // for the two halves of a divide-and-conquer recursion: they are siblings whose values do
+    // not feed each other and each receives a piece of a value (a `slice` of the argument), and
+    // the language says such halves run concurrently, so a graph whose scope holds two such self
+    // calls is worth a split even when its body is otherwise light. A recursion that passes
+    // scalars divides nothing and keeps the old judgement. Granularity above that split is the
+    // depth ceiling's business.
     //
     // Decided once per graph when its plan is built; nothing is measured at run time.
     // CAMEL_TF_FANOUT_ALL=1 switches the rule off (every scope that is not totally ordered
