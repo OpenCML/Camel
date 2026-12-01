@@ -12,9 +12,10 @@
  * half, `inner_sum` printed for a few seeds, does not move; what the driver keeps alive across the
  * call is part of the shape.
  *
- * Nothing is fixed yet, so this program is not a gate: `stress/para/handoff_prl_poison.plan.toml`
- * registers it, and that plan is read by nobody unless someone names it (docs/test-plans.md,
- * "Four Kinds Of Plan").
+ * Nothing is fixed yet, so the program prints the sum of twenty rounds: one round is wrong about one
+ * run in thirty and would be green on almost every day, while one moved object among twenty is a
+ * different sum and a red reading. `stress/para/handoff_prl_poison.plan.toml` registers it and says
+ * why twenty.
  */
 
 func fib(n: int) => int {
@@ -48,6 +49,13 @@ func drive(step: int, steps: int, acc: int) => int {
     return if step == steps then acc else drive(step + 1, steps, mix(acc, inner_sum(step) + churn(0, 200, step)))
 }
 
+// Twenty rounds of the shape above in one process, added up: the plan reads one number, and one moved
+// object among the twenty makes it a number that is no answer to this program. The plan says why
+// twenty.
+func drive_rounds(n: int, acc: int) => int {
+    return if n == 0 then acc else drive_rounds(n - 1, acc + drive(0, 6, 1))
+}
+
 func main() sync {
-    println(drive(0, 6, 1))
+    println(drive_rounds(20, 0))
 }
