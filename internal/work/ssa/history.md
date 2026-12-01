@@ -475,3 +475,17 @@ reached a build with no answer for it.
 - **最有说服力的一条**：lane 自己新增的两个用例 `ssa_lowering.rebinding_loop.loop_carried`、`ssa_lowering.rebinding_loop.still_refused` **逐字在尖上**；尖上还多了 `arm_crossing.{legacy,ssa}` 与 `cell_count.{legacy,ssa}`；
 - 尖上 `still_refused` 的 `desc` 原文已写明 *"…that branch's arms now carry, so the loop-carried refusal this program used to give first is gone…"* ⇒ **尖上比它走得更远**。
 ⇒ **更早更弱的一版、不是独立第二份**。处置：`git tag archive/2026-12-01-ssa-loop-carried 65cb199165` + `git branch -D lane/ssa-loop-carried`（在合并位自己的座位里做）。未合分支因此回到 **3 条**（`dm/each-syntax-2`、`lane/fvm-signature-probe`、`lane/opt-inline-vjp-tag`）。
+
+## 2026-12-01T18:20:00+08:00 协调者：`task-658` 的结论**改写了 `task-645` 的归因**——这 12 例不是 SSA 的缺陷
+
+**测量（`task-658`，只读）**：同一条命令**去掉 `--lowering ssa`**（默认 cell 降级）⇒ **同样这 12 例、图字节相同、判词字节相同**；默认降级语料扫描原文 `[SCAN] total=4562 ok=3299 notOk=1263 graphOk=3287 containment=12 otherContract=0 graphFailedOther=0` ⇒ **本检查在默认降级上也只有这 12 例**（12/3299）。⇒ `task-645` 里"SSA 图违反契约"的措辞**错**，正确说法是"**这 12 个程序的图在任何降级下都违反**"；12 例与降级无关，只是恰好由 `--lowering ssa` 扫出来的。
+
+**判词出处**：一律 `pass.cpp:2062 effectContainmentText` ← `resources.cpp:1693 effectContainmentViolation`（`0x0001AF`）；只有 #5（`effects/pure_reads_an_external_resource.cml`）的"超承诺"那行是 `resources.cpp:1562-1564`。
+
+**三族**（12 例）：算子"没声明资源" **6** 例（`consistency/attempt/resource_release`、`modules/onnx/cc/model_and_run`、`cc/trained_mlp`、`model_run_wrong_shape`、`model_run_mlp`、`modules/std/python/errors`）；调用点"没有函数类型的值" **4** 例（`consistency/cleanup/python_output_before_exit`/`_before_fault`/`_normal`、`modules/std/python/main`）；写了 `pure` 却读 external **1** 例（`effects/pure_reads_an_external_resource`）；另有 `modules/std/python/basic` 归算子族。
+
+**根因（两种并存，按族分）**：① #2/#3/#4/#11 = **把 `pure` 当默认值写死**——被调值在编译期拿到空承诺函数类型（`builder_resources.cpp:402-485`，`:412` 只看 `mode != Concrete`）；② #1/#6-#10/#12 = **丢了命不出名的 effect 集**——`onnx:run` 只登记纯/非纯（`src/stdlib/onnx/module.cpp:726` `{"run", false}`）**没写资源**（`:745-747` 只给 `onnx:save` 写了 `externalAmbient("fs", rmw)`），python 九个算子写了 `externalEffect = true` 但**一条具名访问都没写**（`src/stdlib/python/module.cpp:113-144`）；而**发布口只拦 `anyOf`、不拦 `external`**（`builder.cpp:1911-1917`，孪生口 `builder_resources.cpp:1294-1313`）⇒ 具名承诺照样写上类型，检查按运行期足迹拒。③ #5 = **判据冲突**（`pure` 是否允许读 external），归作者裁定。
+
+**为什么到"打印"才拦**：`PassEffectContainment` 是**交回检查**（`pass.cpp:2247-2302`）。运行路径不交回图 ⇒ 12 例全跑得通（`rc=0`，除 `python_output_before_fault` 是故意 `rc=1`）；`std::nop` 交回空程序 ⇒ 不查；只有 `std::gir`/`std::agir`/`std::opt` 这类交回图的 pass 才触发。
+
+**⇒ 归因改挂**：这条缺陷**不属于 ssa 事项**，已另立事项 `effect-declarations`（`internal/work/effect-declarations/history.md`）承接方案与冻结后的活；本事项只留这条"归因改正"的记录。全文 `D:\Temp\task-658\report.md`（+ `evidence-12cases.txt`、`default-gir-scan.txt`、`probe1-python-main.txt`、`sample-python-main.ssa.dot`）。
