@@ -591,7 +591,10 @@ vjp_node_t zeroTangentOf(VjpBuilder &b, Type *primal, vjp_node_t primalNode) {
 }
 
 // A member read: the gradient of the member goes back to that member's position in the aggregate's
-// gradient, and the members that were not read get the zero tangent.
+// gradient, and the members that were not read get the zero tangent. A builder that keeps the
+// aggregate's gradient member by member (`VjpBuilder::accumulateMemberGradient`) is given the
+// member's gradient alone: the places nobody read are the zero it produces when the whole gradient
+// is read, once, rather than a whole aggregate built and thrown back for every read.
 void memberReadVjp(VjpBuilder &b, const VjpCall &call) {
     requireInputs(call, 1);
     requireWithInputs(call, 1);
@@ -619,6 +622,9 @@ void memberReadVjp(VjpBuilder &b, const VjpCall &call) {
     }
     Type *const tangent = machineryTangentTypeOf(aggregate);
     if (tangent == nullptr) {
+        return;
+    }
+    if (b.accumulateMemberGradient(call.inputs[0], *member, *dy)) {
         return;
     }
     std::vector<vjp_node_t> fields;
