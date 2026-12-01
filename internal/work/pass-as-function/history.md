@@ -257,3 +257,13 @@ diff --stat origin/integration...HEAD: 7 files, +171
 ## 2026-12-01T08:5x 补一条登记：`lane/pass-as-function-jit-with-arguments`
 
 `internal/work/misc/history.md:193` 的清理记录写着这条枝**已经删过**，但它现在**存在、未合、领先尖 1 笔**（尖 `423da01975`，工作树 `D:/Projects/Camel-wt/resource-eq` 占着）。判定取 **(a) 同名重建、未登记**：那一代已随 `D-1201-022 ③`（with 实参作为 `jit:exec` 的 with 输入）落地并删过，`cc-eval-readings/history.md:372` 记着这条枝对应的事项就是本事项 ⇒ 现在是**同一件事的第二轮**，缺的是这一轮的登记。**已补进本事项 `item.toml` 的 `branches`。** 若装它时 `git cherry origin/integration 423da01975` 全 `-`（即重建了一条 patch 等价的枝），按 (b) 处理：归档、删枝，不动记录。
+
+## 2026-12-01 收口核（协调者摘要，读数取自当尖 `c91bf82dec`）
+
+本事项**三条核心判据全达**，但整张事项不关——它还挂着 `export-one-road`、`module-pass-value` 等判据（那几条本轮未核，`export-one-road` 正在按"改输入再报处理不了"的形状退回重做）。
+
+- **`3b 进 integration`：成立**。`ef32a7981e`（`Merge lane/pass-as-function-3b into integration`，11-30 17:00）是尖的祖先（`merge-base --is-ancestor` rc=0），**6 文件 +239/−99**。
+- **`inline` 一族：成立**。`-Plan test/plans/feat/modules/graph_function.plan.toml -Tier all` ⇒ `inline_args / inline_args_arities / inline_args_type_refused / inline_edge_type_refused / inline_edge_type_kept` 全 `[PASS]`，`[SUMMARY] total: 8, pass: 8, fail: 0`。**8 不是 9**：队列里的 `136dc44c2c`（新增负例 `inline_arity_refused`）合入后应成 `9/9`——**待生效，不是缺口**。
+- **`feat/runtime` 函数值相关：成立**。`fastvm_invoke.twice` 与 `timed.{fvm,jit,nvm,prl}` 全 PASS，`total: 38, pass: 38, fail: 0`；其中 `ran as written … 3 (nvm)` 是 `lane/backend-copy-record` 已进尖的实证。
+- **第 4 步"已判未达、降为可停格、不追"未被重开：成立**。尖上只有一次有界冲刺 `d8744dd4ea`（02:04）带一笔 `7c720c5c42`（4 文件 +40/−23，`std::profile opstats` 改问声明），而 `history.md` 02:30 那条明写"第 4 步本身仍以 `groupPassWords`（`pass_spec.cpp`）为未达"；`ReferenceCamelPass` / `applyCamelPassLexically` 均 0 命中，散落的旧转接不在，也没有对应 `known_fail`。
+- **附：施加器只剩一份**。`CamelPassApplier`（`camel_pass_applier.cpp:55`，经 `makeCamelPassApplier` 造）是唯一实现；`pass.cpp` 的 `registerCamelPass` 是注册面。
