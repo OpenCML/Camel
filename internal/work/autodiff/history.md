@@ -95,3 +95,10 @@ RUN_EXIT=0
 **一处口径事实（要记住，不然会误判"读数丢了"）**：`-AsMerge` 的选法是"这枝相对尖改了哪些计划"；**树就停在尖上时差集为空**，工具自己说 `--as-merge: this branch selects no plan; nothing is started`（`exit 2`）。⇒ **要验证"落地后在尖上也是绿的"，只能用普通计划读**（`-Plan …/smoke.plan.toml -Tier fast`），它**不写 `.lane`**（`.lane` 只在 merge 口径下产生）。两种读不互相替代：枝上 `-AsMerge 129/129/0`、`.lane` 332 B；尖上普通读 `23/23/0`。
 
 **另核到两件**：尖上 smoke 计划里名字带 `refusal_` 的条目 **0 条**；`benchmarks/rq3/autodiff/refusals/` 只剩 `local_tensor_literal_argument.cml`、`nested_if_recursion.cml` 两个**未被这两件事碰过**的文件 ⇒ 改名确实落地。
+## 2026-12-01 成员读的反向不再造整块 tangent（`D-1201-084 ②`）与 `step.count` 的更正
+
+`train_step.cml` 的 23 处成员读（`block_forward` 10 处 × 2 个 block + 循环源/`norm_f`/`head` 3 处）**全部经过 `memberReadVjp`**，没有缺路径。同一把尺子（4 轮−3 轮、同二进制）两侧：`tensor:add`（pin 34）基 **218** → 修后 **34**；`zeros_like` 184 → **0**、`:op/fill` 23 → **0**、`:tangent/add_arr` 2 → **0**；`step.count` / `step.elementwise` FAIL → **PASS**。`218 = 34 + 184`（每处成员读多补一个 `add`）⇒ **218 是基的读数，不是覆盖缺口**。
+
+`shape 68` / `reshape 18` / `:op/access_key 23` **两侧逐字相同** ⇒ 它们是程序自己的 `shape(...)` 调用（`train_step.cml:158`/`:162`，启动一次），不是 tangent 物化。
+
+`test/cases/perf/step_budget.py` 那四处缩进字面量（12 空格）跟着 `eb20efab7b`（循环头三行并成一行、体左移一级）没对齐，导致计数已正确（34=pin）仍报"timed body 不是期望的"⇒ 机械对齐后 `step.count` PASS；该对齐单独一笔提交（用例侧，不与语义改动混）。

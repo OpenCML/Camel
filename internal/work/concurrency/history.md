@@ -87,3 +87,9 @@ each 家族的降级与写法，原子块与控制台、文件的整条写出。
 - **旧枝**：`dm/each-syntax @ 33b0372a85`，末笔是"**只改生成页**"的提交（`docs: the catalogue page of the diagnostics, written by the generator after the rebase`）⇒ `merge-batch` 按 `noiseCommits` **整枝跳过**（今天实测原文："it carries commits that change only generated files or records …, which a lane does not commit"）。
 - **处置（协调者执行，授权来自 `D-1201-075 ④`）**：`git branch dm/each-syntax-2 93010af014`（**退掉那笔生成页提交**）、`git tag archive/2026-12-01-dm-each-syntax 33b0372a85`、`git branch -D dm/each-syntax`。生成页交批里的 `-Generate` 重出。
 - **卡点**：`dm/each-syntax-2` 与当尖 **11 个文件真文本冲突**（`gct/builder_expr.cpp`、`gct/tree.cpp`、`gir/builder.h`、`gir/builder_control.cpp`、`semantic.cpp`、`registry.tsv`、`semantic.h`、`repetition_form.h`、`parse/src/ast/data.cpp`、`comprehension.plan.toml`、`docs/diagnostics.md`），`behind 508`（`merge-base 5bd6160004`、45 文件里 43 个被上游改过）⇒ **只能枝主换底**；协调者不替决策者解源码/期望冲突。远端另有 `origin/dm/each-syntax @ e76313c8`（更老，`behind 792`），未动、不据它起批。
+
+## 2026-12-01 并行调度的两条 P0 读数（正确性 + 性能各一条）
+
+**正确性**：`std::prl` 在 `--gc-check poison` 下**算错值**。原程序在树里：`test/cases/stress/handoff_prl_poison.cml`（`main` 一句 `println(drive(0, 6, 1))`），计划 `test/plans/stress/para/handoff_prl_poison.plan.toml`。冻结干净产物（`revision 5c4aba744d`、`dirty:false`）、每次新进程、3 组 × 20 次：`poison` + 默认宽度（32 线程）**7/20 错**（含 2 次 `rc=139` SIGSEGV）、`poison` + `-t 8` 2/20、`poison` + `-t 1` **0/20**、无 poison + `-t 8` 0/20、`std::nvm` + poison 0/10 ⇒ 合计 **10/60 = 16.7%**。两种形态：静默错值（`105313 / 784730 / 786407 / 88413 / 698085 / 783707 / 732681`，正确 `786497`）与 poison 断言中止（`a pointer to a Camel object was used after a safepoint moved the object`）。**缺陷随线程宽度上升**；**不开 poison 的"全等"不能否定它**。
+
+**性能**：`merge_sort_pure`（当尖，`--arg n=1000000 --arg block=16`，清窗）：`fvm -t 1` 8.452 s / `prl -t 8` **29.244 s**、cpu/wall **2.96**、**`offered=0 taken=0`** ⇒ 递归重调用没被 fork，并行路径**烧 3 个核还慢 3.46 倍**（不是安静退回串行）。修法目标（决策者 `D-1201-088 (b)`）：两个彼此没路径的递归调用必须同时跑，不可分叉形状上不得比串行慢。
