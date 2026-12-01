@@ -6632,6 +6632,24 @@ node that is no constant costs 0.
 - Example (a fragment, not compiled): `constant_bytes(n)`
 - Why it is not compiled: n is a node of the surrounding pass
 
+#### `bit_pattern`
+
+```camel
+bit_pattern: (n: Node) => int?
+```
+
+The bit pattern of a scalar float constant, as an integer: `f64` read as its 64 bits, `f32` as
+its 32, `f16` and `bf16` as their 16. The pattern is the value the graph holds, so two
+constants of one type with one pattern are one value whatever their spelling (`1.0` and `1e0`
+are one pattern), while `0.0` and `-0.0` are two -- which `==` in Camel cannot tell apart,
+since it answers the equality of the numbers and not of the words that hold them.
+Null for a node that is no constant, and for a constant whose value is not a scalar float
+(a `c64`/`c128`, an array, an `int`): its value is not one word, and a caller that wants
+one has to say which part of it it means.
+
+- Example (a fragment, not compiled): `bit_pattern(n)`
+- Why it is not compiled: n is a node of the surrounding pass
+
 #### `type_of`
 
 ```camel
