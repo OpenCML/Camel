@@ -468,6 +468,14 @@ std::vector<JitBlocker> collectRuntimeConstructs(const CompilationUnit &unit, bo
         case OpCode::ACCS:
             add(pc, "ACCS", fallback + " contains ACCS");
             break;
+        case OpCode::LEN:
+            // An array's length is read by the bytecode helper, which calls into C++: the array is
+            // an object the collector moves, and its size is the runtime's answer. Frameless code
+            // calls into C++ nowhere -- it has no safepoint and no stack map -- so a unit whose
+            // only such construct is a LEN has to be framed as well; lowered frameless, the helper
+            // call it emits is one nothing set up for, and the code dereferences what is not there.
+            add(pc, "LEN", fallback + " contains LEN");
+            break;
         case OpCode::SCHD:
             add(pc, "SCHD", where + " unsupported opcode SCHD");
             break;
