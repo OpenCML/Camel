@@ -348,6 +348,7 @@ c0dca747ebfecdf4 ok benchmarks/cc/hot/a4_permute_timed.cml
 43d660b7aba3b9fe ok benchmarks/cc/hot/a5_collatz_timed.cml
 9f9fe248fca109de ok benchmarks/cc/hot/a5_collatz_whole.cml
 07342a96e521765b ok benchmarks/cc/paper-data/bounds-timed.cml
+7928501dfeb550a7 ok benchmarks/cc/probes/v1_version_live.cml
 0b1d7174ff47d88e ok benchmarks/classic/binary_trees/main.cml
 fe1a55e9a28f4c95 ok benchmarks/classic/fannkuch/main.cml
 5981f0b6b3b77f48 ok benchmarks/classic/mandelbrot/main.cml
