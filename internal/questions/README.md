@@ -5,12 +5,14 @@
 > 这一页由 `node scripts/check-doc-links.mjs --questions-index --write` 从目录生成，不要手改：
 > 规矩在 `internal/reviews/` 的裁定里，落没落地看代码和提交，不看这张表。
 
-## 现在在等作者：3 页
+## 现在在等作者：5 页
 
 | 页 | 问什么 |
 | --- | --- |
 | [`2026-11-26-a-block-name-need-not-sort-its-statements`](2026-11-26-a-block-name-need-not-sort-its-statements.cn.md) | 块的名字不必先给语句定序 |
+| [`2026-12-01-how-to-time-a-commit`](2026-12-01-how-to-time-a-commit.cn.md) | 在 Camel 程序里，怎样把一次 `commit` 计时？ |
 | [`2026-12-01-jit-array-ops`](2026-12-01-jit-array-ops.cn.md) | 机器码里的数组操作走运行时调用（JIT 的能力缺口） |
+| [`2026-12-01-moved-entries-fanout`](2026-12-01-moved-entries-fanout.cn.md) | 问题：`moved-entries.json` 表达不了"一个条目长出多个后端臂"，谁改、怎么改 |
 | [`2026-12-01-prl-call-arm-criterion`](2026-12-01-prl-call-arm-criterion.cn.md) | `prl` 的 `call` 档：判据线要不要保留？ |
 
 ## 生成器不会删的行：305 行（页已不在 `questions/` 里）

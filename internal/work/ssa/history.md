@@ -519,3 +519,20 @@ reached a build with no answer for it.
 **为什么不改用例**：用例 pin 的是"这形状今天还没有答案、但拒绝得干净"；改成"期待 internal error"就是把缺陷写成规格。故回退引入笔：`git revert -m 1 16cd4ecc598b`，8 文件 +31/−383；落地后 `corpus_arm`+`ssa_lowering` 两计划 `total 29 / pass 15 / fail 0 / skip 14`。晋级 111 复核：`probe.corpus_arm.fannkuch_model` **PASS 31.16 ms**（回退目标达成）。
 
 **队列纪律**：`lane/ssa-var-param-call` 后续版本在 `branch_arms.cpp` 那条不变式上有答案之前**不得落**（同一条红会以同名回来，晋级被它挡住）。
+
+## 2026-12-01 深夜：`--lowering ssa` 的静默错（生成器派发恒真，程序永不结束）
+
+**现象**：带两个以上 `yield` 的生成器在 `--lowering ssa` 下**永不结束**、且**不报任何诊断**（连 `LoweringNotImplemented` 都没有）。11 行最小程序 `--lowering ssa` → rc=124 / 5 s 灌 2,461,008 B；**默认 lowering → rc=0 / 8 B**（`1 2 end`）。三例 `test/cases/compile/stream/*` 同样：45 s 灌 102.8 MB / 22.7 MB / 0 B，默认 lowering 同程序 31–42 ms。**触发点是 `yield` 个数 ≥ 2**，与 `error` 元素无关；输出形状为 `1` 一次、`2` 无限重复 ⇒ 收尾臂不可达。
+
+**机制（图探针原文）**：`__gen_step__` 的三个派发条件在 legacy 下是 `eq_l(:var/get(__gen_pc__), 0/1/2)`；在 SSA 下变成 `eq_l(PORT,0) · eq_l(1,1) · eq_l(2,2)` ⇒ **`__gen_pc__` 的读被换成了兄弟臂写进去的常量**，派发恒真。代码：`SsaEnv::rebind`（`src/compile/src/gir/ssa_env.cpp:128-144`）把 arm 里的写写进**共享 scope 绑定表**，同 branch 里后建的兄弟臂读到兄弟臂的写（`endBranch()` 未跑），而 `:128-130` 只把"进分支前的值"留给 JOIN、没留给兄弟臂入口。生成器侧形状见 `builder_generator.cpp:426-459`（`yieldArm`）、`:482-506`（`chain`）、`:420`（`stopHere`）。
+
+**归属**：`--lowering ssa` 的实现缺陷，不是用例不合法（默认 lowering 三例全绿、用例语义正是 legacy 的行为）。**静默错 > 崩溃 > 拒绝**，所以这条把 SSA 的优先级抬上去了。
+
+**处置**
+- 冻结前只做"宁可拒绝"：把"同一 branch 一个 arm 写、另一个 arm 读同名 `var`"归到已有的 `SsaRefusal::Arm`（`builder_ssa.cpp:151`），报具名拒绝；判据含"默认 lowering 三例输出字节逐字不变"与 `feat` 0 新红（90 分钟盒，枝 `lane/ssa-lowering-hang`）。
+- 正解排冻结后：臂内绑定只臂内有效、兄弟臂入口取 `before_`、JOIN 合 φ。
+- `yield_multi_value`（stdout 0 B）登记为**同族未定位**，本卡未打开。
+- 另牵出一条**元层**问题：**语料扫描没有逐文件超时**，一个静默错因此在宿主上挂成 4 小时 48 分（归决策者）。
+- **补充实测（19:23，为排错方向用）**：那 4 个挂住的进程 `-TERM` 就退（无需 `-KILL`），而**杀前杀后宿主 load 几乎没变**（45.3 / 40.9 / 39.3）⇒ 它们**不是在自旋吃 CPU**，而是"无限产出 stdout、到管道缓冲或写端阻塞"这一类**卡在输出上**。⇒ 判定要写准：**不终止的根因是派发恒真导致无限产出**，进程状态是"卡在输出"，不是"死循环自旋"。将来若给语料扫描加超时，`timeout` 杀不掉写阻塞的情况要一并考虑（用 `--lowering ssa` 跑时必须给 stdout 加限长或接 `/dev/null`）。
+- **冻结前的处置已落地（枝 `lane/ssa-lowering-hang @ 69986058b2`，一笔提交「ssa: a name one arm writes and another reads is refused, not built」，`builder_ssa.cpp` +57/−3）**：读数四条全成立——① 11 行最小程序 **rc=1 / stdout 0 / 1 s 内**，首条 `error[SemanticDiag::LoweringNotImplemented]: --lowering ssa does not handle a branch arm yet: the `var` __gen_pc__.`；② 三例 `stream/*` 从 rc=124 / 30.2 MB / 7.1 MB / 0 B → **rc=1 / 0 B / 1 s 内**；③ **默认 lowering 40 / 26 / 5 B 逐字节不变**（不许回退的那一半守住了）；④ `ssa_lowering` 27 例 pass 13 / fail 0，feat 层只剩基线红 `transpose_loop_escape.two_values_of_two_kinds.nvm`（未改动树上同红），`-AsMerge` `pass 2457 / fail 1`。**收窄规则**：只有"读的那个 arm 自己不写这个名字"才拒，否则会抢更具体的 `ArmCrossingValue`（行/列仍 `12:5`）。**已知不足**：拒后跟一条 `ImportNameNotExported`（abort 路径的 DREF 遗留），如实登记、本轮不清——它不改变 rc、不改变输出、不会误跑。
+- **四件套（规则 15）**：树 `D:\Temp\bh-width`；HEAD `69986058b2`；构建机 `~/camel-work/bh-width` 同 HEAD、二进制 **12-01 19:37:45**、`build-info.json` 记 `69986058b2 (clean)`；**未推**。`-AsMerge`：`pass 2457 / fail 1`，唯一红即基线 `transpose_loop_escape.two_values_of_two_kinds.nvm`。枝 `lane/ssa-lowering-hang @ 69986058b2` 已排进合并车，合并位按"树与枝尖逐字节相同"直接采用这份读数。
