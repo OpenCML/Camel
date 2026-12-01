@@ -511,3 +511,20 @@ db7d934528   10-21   0.666         66.6
 ### 2026-12-01 P0 三件的设计草案
 
 页面：`internal/plans/2026-12-01-fork-handoff-roots.cn.md`。要点：等待用 prl 自己的 `TaskflowGcRegion::leave()/enter()`（`BlockingWaitScope` 在 prl 零使用，且闸侧 hook 不维护 `held_`）；`args` → `rtdata::Tuple` + `mm::RootHandle`、`value` → 调用者帧 `resultSlot`（选型乙，不另起第二套根）；新增影响面是 `thread_local TaskflowGcRegion *tActiveRegion`（`joinFork` 拿不到调用者的区，hook 只有 `host`）；一笔提交、两段可读。
+
+## 2026-12-01 夜：8e6 上 ~1.67× 的钱花在哪（分相读数）
+
+工作树 `D:\Temp\arr663`，枝 `lane/prl-depth-ceiling`（读数笔 `c793c311f7`，只动读数不动调度）。n=8e6、Jobs 1、三次中位；**load 22.97→23.89，按铁律 22 记"不可比"，只报相对量**。做法不改产品代码：`leaf_timed.cml` 量叶子段（把 `n/leaf` 个块逐个 `array::sort` 计时），`total_timed.cml` 量全排序，归并段 = 全 − 叶。
+
+| leaf | 叶子段 L（串） | 归并段 M = T串−L | 全串 T | 全并行 T(32) | 串/并 | M 占串行 |
+|---|---|---|---|---|---|---|
+| 100 | 198.9 ms | **710.2 ms** | 909.1 ms | 1978.2 ms | **0.46×** | 78% |
+| 1000 | 197.1 ms | **524.2 ms** | 721.3 ms | 419.4 ms | 1.72× | 73% |
+| 10000 | 247.6 ms | **385.9 ms** | 633.5 ms | 379.4 ms | 1.67× | 61% |
+
+**判读**：`leaf=1e4` 上 `T并行 379.4 ≈ M串行 385.9`（差 1.7%）——**叶子段被并行掉了，归并段原封不动留在关键路径上**，1.67× 就是全部收益；叶子越小归并占比越高（1e4→1e2：61%→78%），且 L 几乎不变（198.9/197.1/247.6），符合"归并 = 每层 O(n)、层数随 leaf 变小而增加"。**不是 handoff 搬移**：`prl -t 1` 与 `fvm -t 1` 在 1e4 上 631.3 vs 633.5（差 0.3%）、1e3 上 698.9 vs 721.3 ⇒ 一个 worker 时调度器 + handoff 的固定代价可忽略。**`leaf=100` 的 0.46× 不是 worker 空转、是 scope 太多**（80000 个叶子调用，每个 scope 几十 µs 固定代价）。
+
+**位置**：`src/stdlib/std/prl/taskflow.cpp` 的 `TaskflowExecSchedPass::runScope`（`:1622–1690`）与 scope 链切分（`:1319–1347`）——一个 scope 按依赖切成若干 `chains`，递归节点里 `[lhs, rhs, merge]` 切成 3 条链，前两条并行、`merge` 要等两个子 scope 回来 ⇒ **归并永远在"返回的线程"上内联执行**；`handoff.cpp:211 takeCallForFork` **只对分支臂的调用 fork，归并调用不是 fork 对象**。⇒ 树顶只有 2→4→8 个线程在跑，32 worker 在归并段大量空转。**"归并能不能成为 fork 对象"是调度语义的改动，归决策者**——先做 `fanout_all=true` 的判别实验（有量再立设计卡）。
+- **判别实验（`fanout_all=true`）：判死"归并段被 fork 策略挡住"这一假设。** 同 n=8e6、`leaf=1e4`、`time::timed` 包住整次排序、Jobs 1、一个窗口内交替（`load 22.25→23.05`，按铁律 22 记**不可比**、只报相对量，三次中位）：`fvm -t 1` 609.6 ms / `prl` 默认 398.8 ms / `prl fanout_all` **360.0 ms**。而 `fanout_all` 把可 fork 单位从 **63 张抬到 1026 张（16×）**（`fork_ceiling=6 task_graph_budget_left=144`，深度上限与预算都被跳过；默认是 63 / `budget_left=81`）⇒ **多出来的 16 倍可 fork 单位只换到 10%，且两组区间重叠（默认最小 338.2 < fanout 中位 360.0）、没掉到 300 ms 以下**。⇒ **归并段的瓶颈不是 fork 策略，而是数据依赖的串行归约**（每个节点的归并必须等两个孩子；同一层虽独立，整棵归并树在关键路径上是 9 层 × O(n)）。**fork 策略不立卡。**
+- **代价一侧**：`leaf=100`（scope 爆炸档）`fanout_all` 比默认 **+1%**（2055.3 vs 2035.5 ms，区间重叠），串行 892.2 ms ⇒ 仍 0.44× ⇒ **这一档的代价是 scope 数（8 万个叶子调用），不是 fork 策略**；`fanout_all` 既不会更崩也不会变好。三条腿 checksum 全 `7999999` ⇒ **`fanout_all` 不改变结果**。
+- **下一手（设计改动，排冻结后、归决策者）**：要动的是**归并本身**——`src/stdlib/array.cml:366 export func merge_sorted::<T>` 与其 C++ 侧模块算子实现，做**并行归并**（输出区间对半分给两个线程 = merge-path）才是那一段的量所在；`mergesort(lhs)` + `mergesort(rhs)` + `merge_sorted` 这种写法天生把归并压在关键路径上。

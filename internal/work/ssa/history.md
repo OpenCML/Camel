@@ -536,3 +536,17 @@ reached a build with no answer for it.
 - **补充实测（19:23，为排错方向用）**：那 4 个挂住的进程 `-TERM` 就退（无需 `-KILL`），而**杀前杀后宿主 load 几乎没变**（45.3 / 40.9 / 39.3）⇒ 它们**不是在自旋吃 CPU**，而是"无限产出 stdout、到管道缓冲或写端阻塞"这一类**卡在输出上**。⇒ 判定要写准：**不终止的根因是派发恒真导致无限产出**，进程状态是"卡在输出"，不是"死循环自旋"。将来若给语料扫描加超时，`timeout` 杀不掉写阻塞的情况要一并考虑（用 `--lowering ssa` 跑时必须给 stdout 加限长或接 `/dev/null`）。
 - **冻结前的处置已落地（枝 `lane/ssa-lowering-hang @ 69986058b2`，一笔提交「ssa: a name one arm writes and another reads is refused, not built」，`builder_ssa.cpp` +57/−3）**：读数四条全成立——① 11 行最小程序 **rc=1 / stdout 0 / 1 s 内**，首条 `error[SemanticDiag::LoweringNotImplemented]: --lowering ssa does not handle a branch arm yet: the `var` __gen_pc__.`；② 三例 `stream/*` 从 rc=124 / 30.2 MB / 7.1 MB / 0 B → **rc=1 / 0 B / 1 s 内**；③ **默认 lowering 40 / 26 / 5 B 逐字节不变**（不许回退的那一半守住了）；④ `ssa_lowering` 27 例 pass 13 / fail 0，feat 层只剩基线红 `transpose_loop_escape.two_values_of_two_kinds.nvm`（未改动树上同红），`-AsMerge` `pass 2457 / fail 1`。**收窄规则**：只有"读的那个 arm 自己不写这个名字"才拒，否则会抢更具体的 `ArmCrossingValue`（行/列仍 `12:5`）。**已知不足**：拒后跟一条 `ImportNameNotExported`（abort 路径的 DREF 遗留），如实登记、本轮不清——它不改变 rc、不改变输出、不会误跑。
 - **四件套（规则 15）**：树 `D:\Temp\bh-width`；HEAD `69986058b2`；构建机 `~/camel-work/bh-width` 同 HEAD、二进制 **12-01 19:37:45**、`build-info.json` 记 `69986058b2 (clean)`；**未推**。`-AsMerge`：`pass 2457 / fail 1`，唯一红即基线 `transpose_loop_escape.two_values_of_two_kinds.nvm`。枝 `lane/ssa-lowering-hang @ 69986058b2` 已排进合并车，合并位按"树与枝尖逐字节相同"直接采用这份读数。
+
+## 2026-12-01 夜：拒绝的爆炸半径与正解设计页（冻结后接手用）
+
+尖 `e229d06ec6`（二进制 20:00:09），对照"改前" `024bbd9cda`（19:15:11，`merge-base --is-ancestor 69986058b2 024bbd9cda` = 假）。范围 = `compile/stream/*.cml`(94) + `diag_streams`(2) + `modules/stream`(3) + 计划里所有 `--lowering ssa` 引用的 9 个文件 = **110 例**，改前/改后各跑一次（`timeout 3`）。
+
+| 类 | 条数 |
+|---|---|
+| **(a) 改前 rc=124 → 改后 rc=1** | **3**：`generators_error_element`、`generators_sync_order`、`yield_multi_value`（stdout 0 B，`error[SemanticDiag::LoweringNotImplemented]`） |
+| **(b) 改前 rc=0 正确 → 改后 rc=1** | **1**：`test/cases/compile/stream/generators_early_stop.cml` |
+| **(c) 其余** | **106**（0→0 = 47；1→1 = 59；1→0 = 0；改后 rc=124 = **0**） |
+
+**(b) 的性质**：改前 `rc=0`、stdout **14 B = `1\na\n2\n-\n1\nend\n`**（正是计划里的 `expect_stdout_exact`），改后 `rc=1` 被拒。它和 (a) 三条**同形状**（`__gen_pc__` 一臂写、另一臂读），只是消费循环靠 `while acc < 2` 结束、**没踩到被污染的路径** ⇒ 它的"对"是**碰巧**。**闸门影响 0**：`stream.plan.toml:1101-1126` 那两条不带 `--lowering ssa`，默认 lowering 仍 `rc=0 / 14 B`（实测）。**决定：接受这次能力收窄**，不为此放松拒绝规则（放松等于把同形状的静默错放回来）。
+
+**正解设计页（未改一行代码）**：**部件 1 · arm 内绑定只在该 arm 生效**——漏点唯一 = `ssa_env.cpp:138` `scope->map()[name] = value` 写进**外层区域表**；改法 = `ssa_env.h:189` 加臂级回滚栈，`rebind`(`:121-147`) 入臂压栈、出臂回滚，补臂级 `beginArm/endArm`（分支级 `:149-162` 已有），调用点 `builder_control.cpp:2434-2442`。**部件 2 · 兄弟臂入口取分支进入值**——`before_` 现在只在**写时**记（`ssa_env.cpp:128-130`，`emplace` 一次）⇒ 正确性依赖**建臂顺序**；改成 `beginBranch()` 记入口快照，并让 `valueOf/portOf`(`:100-103`，被 `builder_control.cpp:2795`、`:3036` 调用) 在"臂内、本臂未写"时返回入口值。**部件 3 · JOIN 合 φ**——主体**已存在且正确**（`branchCarry` `ssa_env.cpp:175-234`），部件 1、2 后几乎不改；`before_` 的"只清最外层"守卫（`:150-155`）保留。**验证矩阵**：V1 `two_writes_in_arm`、V2 `arm_join`、V3 `arm_crossing` 仍走既有 `ArmCrossingValue`、V4 最小程序、V5 **`generators_early_stop` 必须回绿 14 B**、V6 `generators_sync_order` 与默认 lowering 逐字相同、**V7 反向读数**：只做 1+2 并把 `branchCarry` 直接 `return nullopt` ⇒ 必须回到 **rc=124**。收尾：全绿后**删掉今晚那条拒绝**（`builder_ssa.cpp:544-576`），保留 `ArmCrossingValue`。
