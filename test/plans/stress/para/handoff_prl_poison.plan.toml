@@ -16,10 +16,11 @@ id = "stress.para.handoff_prl_poison"
 # be green or red by luck.
 #
 # So this entry is the evidence, and the whole-tree reading is where the evidence shows: the program
-# prints the sum of eight rounds of the shape, so one moved object among the eight is a different
-# number and the reading is red. Eight rounds cost about 1.6 s; one round would be green on most days
-# and would not show the wall. When the scheduler's poisoned run is fixed, all eight print the right
-# number, the sum is right, and the case becomes a `regress/` case with nothing to delete.
+# prints the sum of twenty rounds of the shape, so one moved object among the twenty is a different
+# number and the reading is red. One round is wrong about one run in thirty, which is green on almost
+# every day; twenty rounds cost about 4 s and turn that into a red reading about every other day,
+# which is what a monitor is for. When the scheduler's poisoned run is fixed, all twenty print the
+# right number, the sum is right, and the case becomes a `regress/` case with nothing to delete.
 
 order = 370
 tier = "slow"
@@ -37,13 +38,12 @@ name = "poison_prl"
 # `--gc-check poison`: the same program under the same poisoning on `std::nvm`, and on `std::prl`
 # with no poisoning, prints the right number.
 tier = "slow"
-desc = "Eight rounds of a serial driver around a parallel inner function sum to 6291976 under poisoning."
+desc = "Twenty rounds of a serial driver around a parallel inner function sum to 15729940 under poisoning."
 kind = "behavior"
 case = "../../../cases/stress/handoff_prl_poison.cml"
 args = ["--gc-check", "poison", "${case}", "std::prl"]
 expect_exit = 0
-expect_stdout_exact = "6291976\n"
+expect_stdout_exact = "15729940\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-# A hang guard, not a budget: eight rounds cost about 1.6 s, and this is ten times the 60 s the case
-# it came from carries per round.
+# A hang guard, not a budget: twenty rounds cost about 4 s, and this is fifteen times that.
 timeout_ms = 60000
