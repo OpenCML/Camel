@@ -325,6 +325,7 @@ backends = ["nvm"]
 expect_exit = 1
 expect_output_not_contains = ["Camel Invariant Violation", "Segmentation fault", "dumped core", "internal error"]
 expect_output_contains = ["err_each_body_gives_no_value.cml:11:34", "EachBodyGivesNoValue", "loop for x in xs do println(x)"]
+expect_diagnostic_name = "SemanticDiag::EachBodyGivesNoValue"
 
 [[tests]]
 name = "each.a_zero_is_a_value"
@@ -469,6 +470,7 @@ args = ["${case}", "std::nop"]
 backends = ["nvm"]
 expect_exit = 0
 expect_output_contains = ["EachFallbackToOrderedLoop", "runs its rounds in the program's order"]
+expect_diagnostic_name = "SemanticDiag::EachFallbackToOrderedLoop"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
 

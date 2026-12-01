@@ -1498,8 +1498,18 @@ const PINNED_COVERAGE_EXCEPTIONS = [
 // `SemanticDiag::ResidualsAreNotVisible` lost the only case that asserted it when
 // `split_residuals_destructured` moved to `SemanticDiag::TypeNotIndexable`, which put
 // the count at 17; the diagnostic itself was then deleted, 307 codes -> 306,
-// and `--pinned-coverage` now prints "289 of 306 (1 named exception(s), 16 with no assertion)". The
+// and `--pinned-coverage` printed "289 of 306 (1 named exception(s), 16 with no assertion)". The
 // number moved because coverage moved in both directions, not because the gate was relaxed.
+//
+// 19 was the number the night three codes arrived without a case asserting them by code:
+// `SemanticDiag::EachBodyGivesNoValue`, `SemanticDiag::EachFallbackToOrderedLoop` and
+// `RuntimeDiag::PassCalledFromInsideItsOwnRun` each stood only in free text
+// (`expect_output_contains`/`expect_stderr_contains`), which this gate does not read, so
+// `--pinned-coverage` printed "322 of 344 (3 named exception(s), 19 with no assertion)" -- past the
+// 16 recorded here. The three are pinned with `expect_diagnostic_name` in the commit that says so,
+// which puts the reading at "325 of 344 (3 named exception(s), 16 with no assertion)". The record
+// did not move, and it is not raised to 19 to admit the gap: a code that arrives without a case
+// that asserts it is a case to write, not a floor to lower.
 const PINNED_COVERAGE_RECORDED = 16
 
 if (mode === '--pinned-coverage' || mode === '--pinned-coverage-check') {
