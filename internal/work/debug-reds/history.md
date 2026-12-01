@@ -68,3 +68,15 @@
 **B 组 4 条（冻结后）**：改后**仍然炸**，`Target = FunctionType`，与本次改动无关——`autodiff_library_reverse` fail=4、`compile/transforms` fail=3 逐名不变。入口：`src/kernel/core/data/composite/func.cpp:41`（`FunctionData::funcType()` 无条件 `as_ptr<FunctionType>(type_)`）与 `src/stdlib/transforms/transpose/walk.cpp:5043/5075`；已排除 `jvp.cpp:459-460`、`jvp_operator.cpp:94-98`、`autodiff/operators.cpp`（都有 `code() == Function` 守卫）。栈拿不到（`assert.cpp:106-123` 只在 `_WIN32` 取 `std::stacktrace`）⇒ 冻结后 gdb 或一次性打印。
 
 **证据**：`D:\Temp\task654\fix\`（`before-release-*`、`after-release-*`、`after-debug-*`）、`D:\Temp\task654\dbgruns\`（改前 Debug 36 份）。
+
+## 2026-12-01 更正：#2 的 14 条 = 10 条 `limit.*` + 4 条跨目录（不是 14 条 `limit.*`）
+
+**读数（`D:\Temp\task654\dbgruns\` 的 36 份日志，逐条把 `frame.h(597)` 命中行与其前面最近的 `[FAIL]` 配对）**
+- `feat/consistency/limits` **10 条**：`limit.direct.exceeds.fvm`、`limit.direct.after_devirtualize.exceeds.fvm`、`limit.moved.direct.without_passes.exceeds.fvm`、`limit.moved.direct.after_std_opt.still_stops.fvm`、`limit.moved.value.after_inline.past_it.still_stops.fvm`、`limit.moved.value.after_std_opt.past_it.still_stops.fvm`、`limit.map.exceeds.fvm`、`limit.default_exceeded.fvm`、`limit.default.map_exceeded.fvm`、`limit.10000.exceeds.fvm`（该日志里 `limit.10000.exceeds.fvm` 命中两次、只有一个用例 ⇒ 11 命中 = 10 用例）；
+- `feat/linear/faults` **2 条**：`recursion_depth_hot.fvm`、`recursion_depth_hot.inline_fvm`；
+- `feat/linear/runtime_negative` **1 条**：`recursion_depth_limit.fvm`；
+- `feat/consistency/attempt` **1 条**：`attempt.depth.limit.fvm`（`attempt.depth.limit.{nvm,jit,prl}` 不踩这处帧池 ⇒ 本来不红）。
+
+**为什么值得记**：只按 `^\[FAIL\] limit\.` 数会得到 10，**误以为"14 指不到出处"**；`84d6755c0b` → `ea062afec2` 期间 `test/plans/feat/consistency` 与 `test/cases/consistency` **0 笔改动**（`git diff --stat` 与 `git log` 均 0 行），所以"树没变"≠"14 不在那棵树上"——**14 跨了四个计划目录**。换序修的判据因此是 **这 14 条全消失**（不是 10 条）。
+
+**同日新量到第 8 个根候选（未派，冻结后）**：`attempt.library.inline_opt.prl` 撞 `src/kernel/include/camel/core/context/frame.h:154` `Guarantee: dynamicArea_[idx] != mm::kDebugUninitializedSlot && dynamicArea_[idx] != DeadSlot`，`Reading: Accessing uninitialized slot: idx = 10`，**仅 `.prl` 一条**；日志 `test/results/log/20261201_120511_87552_m59n/fail/consistency.attempt/attempt.library.inline_opt.prl/`。与 #2 的 `frame.h:597` 不同守卫、不同后端。
