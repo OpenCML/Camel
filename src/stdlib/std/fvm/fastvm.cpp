@@ -2158,7 +2158,7 @@ const PassKernel fastVmKernel(
         config.reportConfig = args.getBool("config");
         // `counts=true` asks for the plan-reach reading on stderr; the command line asks for it,
         // so the environment does not (design principles 9.3).
-        camel::execute::execPlanCountsAsked() = args.getBool("counts");
+        camel::execute::askExecPlanCounts(args.getBool("counts"));
         return std::make_unique<FastVMSchedPass>(ctx, config);
     });
 
@@ -2170,7 +2170,7 @@ const PassKernel fastVmJitKernel(
         const int64_t threshold = args.getInt("hot_threshold");
         config.jitHotThreshold  = threshold < 0 ? 0 : static_cast<size_t>(threshold);
         // The same reading `std::fvm` gives, asked for the same way: on the command line.
-        camel::execute::execPlanCountsAsked() = args.getBool("counts");
+        camel::execute::askExecPlanCounts(args.getBool("counts"));
         return std::make_unique<FastVMSchedPass>(ctx, config);
     });
 

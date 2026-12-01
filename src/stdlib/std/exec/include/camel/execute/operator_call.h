@@ -28,10 +28,11 @@
 
 #include "camel/core/context/frame.h"
 #include "camel/core/rtdata.h"
+#include "camel/profile/build_mode.h"
+#include "camel/profile/counters.h"
 #include "camel/runtime/exec_plan.h"
 #include "camel/utils/assert.h"
 
-#include <atomic>
 #include <cstdio>
 #include <cstdlib>
 #include <memory>
@@ -43,46 +44,55 @@ namespace camel::execute {
 /// asking. What asks for them is a pass parameter (`std::fvm counts=true`), not an environment
 /// variable: a run's behaviour is decided by the program, the command line and the build options
 /// (design principles 9.3), so a normal run prints nothing new and nothing outside the command line
-/// turns the print on. The back end that reads the parameter sets this before it runs.
+/// turns the print on.
 ///
-/// Every one of them is an atomic, written with a relaxed addition: `std::prl` runs operator calls
-/// on several threads at once, and a plain counter there is one object written by all of them and
-/// read by the thread that prints the line. Relaxed is enough because nothing is decided by these
-/// numbers -- they say how often a path was taken, not which of two events came first -- and the
-/// print reads them once, after the last call returned.
+/// The counting is compiled in only by the profile build (`camel/profile/build_mode.h`): every
+/// addition stands in `if constexpr (camel::profile::kProfile)`, and a Release build discards the
+/// branch and, with it, every reference to the per-thread records -- so a normal build carries no
+/// counter and no instruction for one. Asking a build that has none for the counts says so, on the
+/// line the numbers would have been printed on, instead of printing zeros.
 ///
-/// Nothing is added when nobody asked for the counts. The addition is not free in the place it
-/// would stand: `planOf` and `siteOfSlot` are on the path of every operator call and of the JOIN a
-/// loop body with a branch reaches once a round, so an unwritten request to count put one cache
-/// line's worth of writes per call on every worker of a run. `std::prl -t 8` showed what that
-/// costs: a loop with one branch a round (`monte_carlo`) ran at 1.01x the single-threaded interval,
-/// and at 6.1x once the counts were taken only when asked.
-inline std::atomic<bool> &execPlanCountsAsked() {
-    static std::atomic<bool> asked{false};
-    return asked;
+/// Each thread adds to its own record and the print sums the records once, after the last call
+/// returned: nothing here writes a cache line another thread reads, which is what the counts used
+/// to cost when each was one atomic. `std::prl -t 8` against a loop with one branch a round
+/// (`monte_carlo`) ran at 1.01x the single-threaded interval while those atomics were written on
+/// every call, and at 6.1x once the writes were gone.
+namespace exec_counts {
+inline bool &asked() {
+    static bool flag = false;
+    return flag;
 }
-inline std::atomic<unsigned long long> &execPlanAskCount() {
-    static std::atomic<unsigned long long> count{0};
-    return count;
-}
-inline std::atomic<unsigned long long> &planOwnerSwitchCount() {
-    static std::atomic<unsigned long long> count{0};
-    return count;
-}
-inline std::atomic<unsigned long long> &execPlanCacheHitCount() {
-    static std::atomic<unsigned long long> count{0};
-    return count;
-}
-inline void printExecPlanCountsIfWanted() {
-    if (!execPlanCountsAsked().load(std::memory_order_relaxed)) {
+} // namespace exec_counts
+
+/// Turns the counts on for this run (`std::fvm counts=true`), when this build has them.
+inline void askExecPlanCounts(bool asked) {
+    if constexpr (camel::profile::kProfile) {
+        exec_counts::asked() = asked;
         return;
     }
-    std::fprintf(
-        stderr,
-        "COUNTS execPlanOf=%llu cacheHits=%llu ownerSwitches=%llu\n",
-        execPlanAskCount().load(std::memory_order_relaxed),
-        execPlanCacheHitCount().load(std::memory_order_relaxed),
-        planOwnerSwitchCount().load(std::memory_order_relaxed));
+    if (asked) {
+        std::fprintf(
+            stderr,
+            "COUNTS not recorded: the operator-call counts (planOf, cache hits, owner switches) "
+            "are kept only by a profile build (`npm run profile`), and this build is not one.\n");
+    }
+}
+
+/// Prints the counts when the run asked for them. A build without them prints nothing here: the
+/// ask already answered, on the same line, when the pass parameter was read.
+inline void printExecPlanCountsIfWanted() {
+    if constexpr (camel::profile::kProfile) {
+        if (!exec_counts::asked()) {
+            return;
+        }
+        const camel::profile::counters::ThreadCounts total = camel::profile::counters::totals();
+        std::fprintf(
+            stderr,
+            "COUNTS execPlanOf=%llu cacheHits=%llu ownerSwitches=%llu\n",
+            static_cast<unsigned long long>(total.execPlanOf),
+            static_cast<unsigned long long>(total.execPlanCacheHits),
+            static_cast<unsigned long long>(total.planOwnerSwitches));
+    }
 }
 
 /// Where one operator call stands in the plan it runs in: `node` is the operator node the plan laid
@@ -125,15 +135,16 @@ inline const camel::runtime::ExecPlan &planOf(camel::core::context::Frame &frame
     const bool heldOwner = layout->execPlan.load(std::memory_order_acquire) != nullptr;
     bool asked           = false;
     const auto &plan     = camel::runtime::execPlanAtVersion(*layout, &asked);
-    if (asked) {
-        if (execPlanCountsAsked().load(std::memory_order_relaxed)) [[unlikely]] {
-            execPlanAskCount().fetch_add(1, std::memory_order_relaxed);
+    if constexpr (camel::profile::kProfile) {
+        camel::profile::counters::ThreadCounts &counts = camel::profile::counters::thread();
+        if (asked) {
+            ++counts.execPlanOf;
             if (heldOwner) {
-                planOwnerSwitchCount().fetch_add(1, std::memory_order_relaxed);
+                ++counts.planOwnerSwitches;
             }
+        } else {
+            ++counts.execPlanCacheHits;
         }
-    } else if (execPlanCountsAsked().load(std::memory_order_relaxed)) [[unlikely]] {
-        execPlanCacheHitCount().fetch_add(1, std::memory_order_relaxed);
     }
     return plan;
 }
@@ -164,11 +175,12 @@ inline OperatorCallSite siteOfNode(
     GUARD(layout != nullptr, "an operator ran in a frame that has no runtime graph");
     bool asked       = false;
     const auto &plan = camel::runtime::execPlanAtVersion(*layout, &asked);
-    if (execPlanCountsAsked().load(std::memory_order_relaxed)) [[unlikely]] {
+    if constexpr (camel::profile::kProfile) {
+        camel::profile::counters::ThreadCounts &counts = camel::profile::counters::thread();
         if (asked) {
-            execPlanAskCount().fetch_add(1, std::memory_order_relaxed);
+            ++counts.execPlanOf;
         } else {
-            execPlanCacheHitCount().fetch_add(1, std::memory_order_relaxed);
+            ++counts.execPlanCacheHits;
         }
     }
     return OperatorCallSite{plan, frame, node};

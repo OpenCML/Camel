@@ -10,6 +10,8 @@
 #include "camel/execute/graph_runtime_support.h"
 #include "camel/execute/limits.h"
 #include "camel/execute/pass/runtime_sched.h"
+#include "camel/profile/build_mode.h"
+#include "camel/profile/counters.h"
 
 #include <algorithm>
 #include <atomic>
@@ -593,8 +595,10 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     bool graphIsHeavy(camel::runtime::GCGraph *graph);
     bool boundedLight(GraphPlan &plan);
     // Task graphs run since the pass started: scopes, and unordered operators that asked for
-    // helpers (reported with CAMEL_TF_GC_STATS).
-    std::atomic<uint64_t> taskGraphsRun_{0};
+    // helpers (reported with CAMEL_TF_GC_STATS). Counted in the profile build only, one record per
+    // thread (camel/profile/counters.h) and summed when the line is printed: a Release build has no
+    // counter here at all, and the run's line says so instead of printing a zero.
+    camel::profile::counters::ThreadCounts taskGraphBaseline_;
     // How deep a recursion may still split into task graphs: a scope whose activation is below more
     // forked scopes than this runs inline on the thread that reached it. Read from the shape of the
     // machine -- about two leaves per worker, the reading `takeCallForFork` states for the bytecode

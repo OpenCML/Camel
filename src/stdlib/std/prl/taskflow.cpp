@@ -1556,7 +1556,9 @@ TaskflowExecSchedPass::apply(const camel::runtime::Program *program, std::ostrea
     // A run whose work is the collection stress asks for its collections one for one
     // (`gc_stress=true`); every other run keeps the gate's pacing.
     TaskflowGcGate::instance().setCollectionsPaced(!options_.gcStress);
-    taskGraphsRun_.store(0, std::memory_order_relaxed);
+    if constexpr (camel::profile::kProfile) {
+        taskGraphBaseline_ = camel::profile::counters::totals();
+    }
     {
         std::lock_guard lock(heavyMutex_);
         heavyGraphs_.clear();
@@ -1637,35 +1639,55 @@ TaskflowExecSchedPass::apply(const camel::runtime::Program *program, std::ostrea
     }
     if (options_.stats) {
         // How the calls of a hosted fragment were offered, taken and inlined: one line, written
-        // only when the run asks for it, so the output of every other run stays as it was.
-        uint64_t offered = 0;
-        uint64_t taken   = 0;
-        if (handoff_) {
-            const auto forks = handoff_->forkStats();
-            offered          = forks.calls;
-            taken            = forks.taken;
+        // only when the run asks for it, so the output of every other run stays as it was. The
+        // numbers are a diagnostic and exist only in the profile build
+        // (camel/profile/build_mode.h); a Release build says which reading is missing instead of
+        // printing three zeros.
+        if constexpr (camel::profile::kProfile) {
+            uint64_t offered = 0;
+            uint64_t taken   = 0;
+            if (handoff_) {
+                const auto forks = handoff_->forkStats();
+                offered          = forks.calls;
+                taken            = forks.taken;
+            }
+            std::cerr << std::format(
+                "[prl] offered={} taken={} inlined={}\n",
+                offered,
+                taken,
+                offered - taken);
+        } else {
+            std::cerr
+                << "[prl] counts not recorded: offered, taken and inlined are kept only by a "
+                   "profile build (`npm run profile`), and this build is not one.\n";
         }
-        std::cerr << std::format(
-            "[prl] offered={} taken={} inlined={}\n",
-            offered,
-            taken,
-            offered - taken);
     }
     if (gcStats) {
         TaskflowGcGate::instance().reportStats(std::cerr);
-        reportHandoff();
-        std::cerr << std::format(
-            "[taskflow] run: task_graphs={} workers={}\n",
-            taskGraphsRun_.load(std::memory_order_relaxed),
-            executor_.num_workers());
-        // The count above means nothing on its own: a recursion splits only to a depth the shape of
-        // the machine fixes, and the run may start only so many graphs in all. Printed beside it,
-        // so 63 against a ceiling of 6 reads as the depth the shape allows rather than as a size
-        // that stopped growing.
-        std::cerr << std::format(
-            "[taskflow] run: fork_ceiling={} task_graph_budget_left={}\n",
-            forkDepthCeiling_,
-            taskGraphBudget_.load(std::memory_order_relaxed));
+        if constexpr (camel::profile::kProfile) {
+            const camel::profile::counters::ThreadCounts total = camel::profile::counters::since(
+                taskGraphBaseline_, camel::profile::counters::totals());
+            reportHandoff();
+            std::cerr << std::format(
+                "[taskflow] run: task_graphs={} workers={}\n",
+                total.taskGraphs,
+                executor_.num_workers());
+            // The count above means nothing on its own: a recursion splits only to a depth the
+            // shape of the machine fixes, and the run may start only so many graphs in all. Printed
+            // beside it, so 63 against a ceiling of 6 reads as the depth the shape allows rather
+            // than as a size that stopped growing.
+            std::cerr << std::format(
+                "[taskflow] run: fork_ceiling={} task_graph_budget_left={}\n",
+                forkDepthCeiling_,
+                taskGraphBudget_.load(std::memory_order_relaxed));
+        } else {
+            // A Release build has the numbers nowhere: saying which diagnosis is missing is what
+            // keeps the line from reading as "the run started no task graphs".
+            std::cerr
+                << "[taskflow] counts not recorded: task_graphs, fork_ceiling and the fork counts "
+                   "are kept only by a profile build (`npm run profile`), and this build is not "
+                   "one; `gc_stats` printed the allocator's statistics above and nothing else.\n";
+        }
     }
     return nullptr;
 }
@@ -1866,7 +1888,9 @@ void TaskflowExecSchedPass::runScope(
         }
     }
 
-    taskGraphsRun_.fetch_add(1, std::memory_order_relaxed);
+    if constexpr (camel::profile::kProfile) {
+        ++camel::profile::counters::thread().taskGraphs;
+    }
     instance->frame           = frame;
     instance->tailNode        = &tailNode;
     instance->parentDepth     = region.thread().callDepth;
@@ -3690,7 +3714,9 @@ void TaskflowExecSchedPass::runElements(
         for (size_t helper = 0; helper < helpers; ++helper) {
             flow.emplace([&drain]() { (void)drain(false); }).name("ELEMENTS");
         }
-        taskGraphsRun_.fetch_add(1, std::memory_order_relaxed);
+        if constexpr (camel::profile::kProfile) {
+            ++camel::profile::counters::thread().taskGraphs;
+        }
         // A fault that comes out of a task here is not the operator's answer: the answer is the
         // fault of the smallest index, and an element that faults is kept in `faults` -- but a
         // fault can also leave a task without passing through that keeper (a call that faults
