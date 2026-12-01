@@ -8,6 +8,7 @@
 #include "builder.h"
 #include "builder_helpers.h"
 #include "builder_support.h"
+#include "ssa_lowering.h"
 
 #include "camel/compile/gir/static_function.h"
 #include "camel/core/data/composite/tuple.h"
@@ -2447,6 +2448,31 @@ node_handle_t Builder::buildBranch(
                 entersImplicitly(joinType, exitType)) {
                 coerceArmExit(arm, joinType, gct);
             }
+        }
+    }
+    // The SSA lowering hands each arm's value to the JOIN's single slot, and the graph it builds
+    // carries the type the slot declares: an arm whose value does not fit that type builds a graph
+    // that breaks its own edge invariants, which is a defect of the compiler and not a report a
+    // reader can act on. The shape is a program a reader can write -- the default lowering builds
+    // it -- so it is refused by name before the graph is written, at the branch's own place.
+    // The JOIN's type is settled from the arms, and every arm's value has to fit it: an arm that
+    // hands the slot a value of another type builds a graph that breaks its own edge invariants,
+    // which is a defect of the compiler and not a report a reader can act on. The shape is one a
+    // program can write -- a statement-position `if` whose arms hand the JOIN values of different
+    // types, where the slot is declared from the arm that writes a `var` and the other arm hands
+    // it a value of another type -- so it is refused by name before the graph is written.
+    if (lowering_ == LoweringMode::Ssa && joinType != nullptr && !absentElse &&
+        joinType->code() != TypeCode::Void) {
+        for (const arm_ptr_t &arm : armList) {
+            Type *exitType = arm->exitType();
+            if (exitType == nullptr || exitType->code() == TypeCode::Void ||
+                joinType->assignableFrom(exitType)) {
+                continue;
+            }
+            diags_->of(SemanticDiag::LoweringNotImplemented)
+                .atOrigin(gct->origin())
+                .commit(loweringClassName(LoweringClass::ArmValueType), "the `if` written here");
+            throw BuildAbortException();
         }
     }
     // The JOIN takes what each arm gives; each arm is the region it was built in, which the

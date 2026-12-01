@@ -1,0 +1,23 @@
+tier = "fast"
+
+# The shape under judgement: a loop, an `if` arm, and `acc = acc->append<x>` inside that arm where the
+# old `acc` value is the arm's last use of it. The question is whether that append can happen in place
+# (no new sequence allocated). This entry pins what the program answers; the dump entry below pins the
+# shape the tree builds today, which is what the judgement is read off.
+
+[[tests]]
+name = "inplace_append_arm.runs"
+kind = "behavior"
+case = "../../../cases/probe/inplace_append/arm_last_use.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["[0, 2]"]
+
+[[tests]]
+name = "inplace_append_arm.dump"
+kind = "behavior"
+case = "../../../cases/probe/inplace_append/arm_last_use.cml"
+args = ["${case}", "std::gir", "std::stats", "std::nop"]
+expect_exit = 0
+expect_stdout_contains = [":struct/append_arr", "GRAPH_STATS", "\"branches\":1", "\"loops\":1"]
+expect_stdout_not_contains = ["assn_owned"]

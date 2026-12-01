@@ -88,7 +88,7 @@
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { fetchedSince } from './lib/fetched.mjs'
 import { listBackends } from './lib/list-backends.mjs'
 import { reachesBuild, reachesCases, reachesMachinery } from './lib/reading-scope.mjs'
@@ -227,6 +227,95 @@ function backendsToRead({ repo, tree, dir, tip, remote, develop }) {
     fs.writeFileSync(changed, files + String.fromCharCode(10))
     const names = listBackends({ tree, args: ['--changed-files', changed] })
     return names ? { list: names, text: names.join(',') } : { list: null, text: 'all' }
+}
+
+/**
+ * The entries of a tree's fast layer that run over more than one back end, and the copies they make:
+ * `{ entries, copies, names }`. A plan entry with `backends = ["nvm", "fvm", ...]` is one case per
+ * back end, and only the copies a run is told to read are read -- so this is the count of entries
+ * whose other copies a promotion would not reach if it were not told `all`.
+ *
+ * Read with the runner of the tree being measured (`loadPlanEntries`, `testTier`), not by parsing the
+ * plan files a second way: two readings of a plan file drift, and the one that drifts is this one. The
+ * plan tree is walked the way the runner walks it for a directory target, and the layer of each entry
+ * is the runner's own answer.
+ */
+async function multiBackendEntries(tree) {
+    const plansRoot = path.join(tree, 'test', 'plans')
+    const runnerFile = path.join(tree, 'test', 'tools', 'run-tests.mjs')
+    // A tree with no plan tree of its own has no layer to count -- the layer command would find
+    // nothing to read there either. That answer is named, not turned into a zero: a promotion whose
+    // plan tree went missing would otherwise read fvm alone and say nothing about it.
+    if (!fs.existsSync(plansRoot)) return { entries: 0, copies: 0, names: [], unreadable: `${plansRoot} does not exist` }
+    if (!fs.existsSync(runnerFile)) return { entries: 0, copies: 0, names: [], unreadable: `${runnerFile} does not exist` }
+    const runner = await import(pathToFileURL(runnerFile).href)
+    const planFiles = []
+    const walk = (dir) => {
+        for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+            const full = path.join(dir, entry.name)
+            if (entry.isDirectory()) walk(full)
+            else if (entry.name.endsWith('.plan.toml')) planFiles.push(full)
+        }
+    }
+    walk(plansRoot)
+    const names = new Set()
+    let entries = 0
+    let copies = 0
+    for (const planPath of planFiles) {
+        let loaded
+        try {
+            loaded = runner.loadPlanEntries(planPath)
+        } catch {
+            // A plan file the runner cannot read is a defect that plan's own run reports; it is not
+            // an entry of the layer here, and inventing one would make the count disagree with the
+            // layer the command goes on to read.
+            continue
+        }
+        const plan = { ...loaded.doc, __planPath: planPath }
+        for (const test of loaded.entries) {
+            const backends = Array.isArray(test.backends) ? test.backends : null
+            if (!backends || backends.length < 2) continue
+            if (runner.testTier(plan, test) !== 'fast') continue
+            entries += 1
+            copies += backends.length
+            for (const name of backends) names.add(name)
+        }
+    }
+    return { entries, copies, names: [...names].sort() }
+}
+
+/**
+ * The back ends the whole-layer reading of a promotion reads, and why.
+ *
+ * The selection file answers which back ends a *change* reaches (fvm plus the sources it touches), and
+ * that answer is right for a merge, which reads what its batch touched. A promotion reads the whole
+ * layer, and the layer holds entries that declare several back ends -- one case per back end, of which
+ * only the copies a run names are read. With the selection's answer those entries are read on fvm
+ * alone, so a defect only the other copies show is one the layer never looks for: it takes somebody
+ * naming the back end on purpose. So when the layer holds even one such entry the whole layer is read
+ * on `all` -- every copy the entries declare -- and when it holds none the selection's answer stands
+ * and nothing is added. The cost is bounded by what the entries declare: an entry with no `backends`
+ * list is one run either way, and `all` adds no copy to an entry that names a single one.
+ */
+async function layerBackends({ repo, tree, dir, tip, remote, develop }) {
+    const selection = backendsToRead({ repo, tree, dir, tip, remote, develop })
+    const multi = await multiBackendEntries(tree)
+    if (multi.unreadable) {
+        return {
+            ...selection,
+            multi,
+            why: `the layer could not be counted (${multi.unreadable}), so the selection's answer stands: ${selection.text}`,
+        }
+    }
+    if (multi.entries === 0) return { ...selection, multi, why: 'no entry of the fast layer declares more than one back end' }
+    return {
+        list: null,
+        text: 'all',
+        multi,
+        why:
+            `${multi.entries} entr${multi.entries === 1 ? 'y' : 'ies'} of the fast layer declare more than one back end ` +
+            `(${multi.copies} copies), so every one of them is read rather than the selection's ${selection.text}`,
+    }
 }
 
 function fill(template, values) {
@@ -538,6 +627,13 @@ function doStatus(flags, positional) {
     if (job.verdict) {
         say(`verdict: ${job.verdict}`)
         if (job.promotion) say(`promotion ${job.promotion}, compared with ${job.comparedWith}`)
+        // Beside the verdict, because the verdict is about a reading and this says what the reading
+        // read: "no new red" from a whole layer on every back end and "no new red" from fvm alone are
+        // the same words for different answers.
+        if (job.backends) {
+            const names = job.backends.names ? ` (${job.backends.names.join(',')})` : ''
+            say(`back ends: ${job.backends.read}${names}`)
+        }
         for (const red of job.newReds || []) say(`  new red: ${red}`)
         if ((job.newReds || []).length) {
             say('merges in range (bisect these):')
@@ -799,8 +895,25 @@ async function runWorker(flags) {
         }
         const at = () => git(tree, ['rev-parse', 'HEAD'])
         if (at() !== tip) throw new Error(`the measuring tree is at ${at()}, not at the tip ${tip}`)
-        const reading = config.batchReading ? { list: config.batchReading.backends ?? null, text: 'the merge reading' } : backendsToRead({ repo, tree, dir, tip, remote: config.remote, develop: config.develop })
+        const reading = config.batchReading
+            ? { list: config.batchReading.backends ?? null, text: 'the merge reading', multi: null, why: 'the batch read the whole layer; its record names the back ends' }
+            : await layerBackends({ repo, tree, dir, tip, remote: config.remote, develop: config.develop })
         values.backends = reading.text
+        // What this reading reads, in the job as well as in the record: a promotion that says only
+        // "no new red" cannot be told from one that read fvm alone, and that is the difference a
+        // later reader has to be able to see without the log.
+        const backendsRead = {
+            read: reading.text,
+            why: reading.why,
+            entries_declaring_more_than_one: reading.multi?.entries ?? 0,
+            copies: reading.multi?.copies ?? 0,
+            names: reading.multi ? reading.multi.names : reading.list,
+        }
+        updateJob(dir, { backends: backendsRead })
+        appendLog(
+            dir,
+            `[layer] back ends: ${reading.text}${reading.multi ? ` (${reading.multi.names.join(',')})` : ''} -- ${reading.why}`,
+        )
         let layer
         if (config.batchReading) {
             // The merge seat already read the whole fast layer at this commit: its summary stands in
@@ -994,6 +1107,11 @@ async function runWorker(flags) {
             reading_source: config.batchReading ? 'merge batch' : 'layer run',
             ...(config.batchReading ? { reading_commit: config.batchReading.sha } : {}),
             scope: WHOLE_SCOPE,
+            // Which back ends this reading read, and why: `all` when the layer holds entries that
+            // declare more than one (every copy of them is read), else the selection's answer. A row
+            // that said only the totals would let a reading on fvm alone and a reading on every back
+            // end look the same to the next person comparing the two.
+            backends: backendsRead,
             jobs: config.jobs,
             measured_at: new Date().toISOString(),
             readings,
@@ -1170,11 +1288,18 @@ async function publish({ config, repo, tip, dir, out, names, promotion, children
                 `\n  the worker's environment is in ${environmentPath}`,
         )
     }
+    // The develop the push actually left behind, read from the remote rather than assumed: the record
+    // says which commit was measured and this says where the branch now is, and a promotion whose job
+    // did not say it left the next reader comparing logs with the remote by eye. Read even when the
+    // check is off -- it is one `ls-remote` -- and left out when the answer cannot be had: an empty or
+    // unreadable answer is not a develop tip, and writing a guess here is worse than writing nothing.
+    const developListed = git(repo, ['ls-remote', config.remote, `refs/heads/${config.develop}`], { allowFailure: true }) || ''
+    const developTip = developListed.split(/\s+/)[0] || ''
+    const pushedDevelop = /^[0-9a-f]{40}$/.test(developTip) ? developTip : null
     if (verify) {
-        const listed = git(repo, ['ls-remote', config.remote, `refs/heads/${config.develop}`], { allowFailure: true }) || ''
-        const there = listed.split(/\s+/)[0]
-        if (there !== tip) throw new Error(`after the publish ${config.remote}/${config.develop} is ${there || 'unreadable'}, not the measured ${tip}`)
+        if (developTip !== tip) throw new Error(`after the publish ${config.remote}/${config.develop} is ${developTip || 'unreadable'}, not the measured ${tip}`)
     }
+    if (pushedDevelop) appendLog(dir, `[publish] ${config.remote}/${config.develop} is ${pushedDevelop}`)
     // The record is what the next merge and the next promotion compare against, and they find it in
     // the tree they read: a record left on a local branch is a promotion the next comparison never
     // hears of, and every batch after it is held to an older table. The branch goes to the remote with
@@ -1187,7 +1312,17 @@ async function publish({ config, repo, tip, dir, out, names, promotion, children
         appendLog(dir, `[publish] record branch ${recordBranch} pushed; land it on integration as a records-only merge`)
     }
     // Forced: a job that ended before its publish (see `publishLater`) is past the phase guard.
-    updateJob(dir, { published: { sha: tip, recordCommit, recordBranch, recordPushed: !recordPush.error && recordPush.code === 0, ...how } }, { force: true })
+    // `pushedDevelop` is the develop the push left behind, and it is written only here, after the
+    // push succeeded: a job that did not publish carries no such field, so the field never means
+    // "the last place a push was tried".
+    updateJob(
+        dir,
+        {
+            published: { sha: tip, recordCommit, recordBranch, recordPushed: !recordPush.error && recordPush.code === 0, ...how },
+            ...(pushedDevelop ? { pushedDevelop } : {}),
+        },
+        { force: true },
+    )
 }
 
 // ---------------------------------------------------------------- publish later

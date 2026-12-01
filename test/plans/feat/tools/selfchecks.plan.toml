@@ -266,7 +266,7 @@ timeout_ms = 120000
 [[tests]]
 name = "selfchecks.camel_remote_targets"
 tier = "slow"
-desc = "`internal/tools/camel-remote-targets.test.ps1`: the sentence a `-Plan` target is announced with before the push -- a directory, a plan file, the whole tree -- and the refusal of the whole tree, which used to be reported as a `--changed` failure the caller never asked for."
+desc = "`internal/tools/camel-remote-targets.test.ps1`: the sentence a `-Plan` target is announced with before the push -- a directory, a plan file, the whole tree -- the refusal of the whole tree, which used to be reported as a `--changed` failure the caller never asked for, and the refusal of a path that names nothing in this tree, which used to travel to the host and leave a run directory there before the runner refused it."
 kind = "behavior"
 tool = "node"
 case = "../../../../internal/tools/camel-remote-targets.test.ps1"
@@ -845,3 +845,16 @@ expect_exit = 0
 expect_stdout_contains = ["selection-plans-exist: ", "0 missing"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 60000
+
+[[tests]]
+name = "selfchecks.multi_backend_records"
+tier = "fast"
+desc = "`test/tools/multi-backend-records.test.mjs`: the record carries `backends_read=` and `backends_covered=` beside a `backends=` line whose old meaning (absent = every back end) is unchanged, an old record still parses, and `--as-merge` forwards the `--backends` list the caller gave instead of replacing it with the merge selection's own answer. Text and fixed arguments only: no host, no build, no `pwsh`."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/multi-backend-records.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["multi-backend-records: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 120000
