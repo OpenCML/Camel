@@ -117,20 +117,29 @@ function Format-CamelPlanTargetLine {
     }
     if ($missing.Count -gt 0) {
         $names = ($missing | ForEach-Object { $_.Name }) -join ', '
-        $parts += "$names names nothing in this tree (no such file or directory), so the runner will refuse it"
+        $parts += "$names names nothing in this tree (no such file or directory), and a target like that is refused before anything is sent to the host"
     }
     return "[camel-remote] plan target: " + ($parts -join '; ')
 }
 
-# Why a whole-tree target is refused before the push, as the lines to print. Empty means it may run.
+# Why a `-Plan` target is refused before the push, as the lines to print. Empty means it may run.
 #
-# The tree is a layer question, and the runner answers it with `fast` when nothing names a layer
-# (`test/tools/run-tests.mjs#selectTier`), so `-Plan test/plans` read as "the whole tree" in the
-# command and as "the fast layer" in the output -- measured as
-# `[tier] fast: 387 plan file(s), 9919 declared test entries, 9919 started`, with nothing in the run
-# saying one layer had been chosen for it. A run that measured the wrong layer cannot be told from a
-# complete one afterwards, so the target is refused here instead: one word (`-Tier`) says what was
-# meant, and this refusal costs no transfer, no build and no slot.
+# Two targets are refused here, and both are refused *before* anything is sent:
+#
+#   * a path that names nothing in this tree -- no plan file and no directory of plan files. Before
+#     this refusal, a target the caller mistyped travelled to the host, the host made a run
+#     directory under `~/<workroot>/.remote-runs/`, synced the tree, and only then did the runner
+#     refuse the path: a wasted transfer, a queue place and a build slot, and a directory left
+#     behind on the host. The file system on this side answers the question in the first microsecond
+#     of the run, so a path like that is refused here, named exactly as the caller wrote it.
+#   * the whole plan tree with no `-Tier` -- the tree is a layer question, and the runner answers it
+#     with `fast` when nothing names a layer (`test/tools/run-tests.mjs#selectTier`), so `-Plan
+#     test/plans` read as "the whole tree" in the command and as "the fast layer" in the output --
+#     measured as `[tier] fast: 387 plan file(s), 9919 declared test entries, 9919 started`, with
+#     nothing in the run saying one layer had been chosen for it. A run that measured the wrong
+#     layer cannot be told from a complete one afterwards, so the target is refused here instead:
+#     one word (`-Tier`) says what was meant, and this refusal costs no transfer, no build and no
+#     slot.
 #
 # The wording matters as much as the refusal. The reading that motivated this arrived as
 # `[ERROR] --changed: the cases this change selects could not be computed` -- a sentence about a
@@ -144,6 +153,17 @@ function Get-CamelPlanTargetRefusal {
         # whole tree is a legitimate recording there and there is no layer to name.
         [switch]$Golden
     )
+    $missing = @(@($Targets) | Where-Object { $_.Kind -eq 'missing' })
+    if ($missing.Count -gt 0) {
+        # One line per missed path, each carrying the caller's own spelling: a sentence that summed
+        # the list up would leave the reader to work out which of several is the wrong one.
+        $lines = @()
+        foreach ($one in $missing) {
+            $lines += "[camel-remote] no such plan file: $($one.Name); nothing was sent to the host (exit 2)."
+        }
+        $lines += '[camel-remote] a -Plan target is a plan file or a directory of plan files in this tree, and that path is neither: the run would have travelled to the host, synced the tree and left a run directory under .remote-runs before the runner refused it, so it is refused here instead.'
+        return $lines
+    }
     $tree = @(@($Targets) | Where-Object { $_.Kind -eq 'tree' })
     if ($tree.Count -eq 0) { return @() }
     if ($Golden) { return @() }
