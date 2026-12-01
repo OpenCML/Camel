@@ -5,7 +5,7 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：462 页（`<日期>-<主题>.cn.md`）
+## 索引：463 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
@@ -43,6 +43,7 @@
 | 2026-12-01 | [`2026-12-01-silent-success-instead-of-a-refusal.cn`](2026-12-01-silent-success-instead-of-a-refusal.cn.md) — 读不到元素类型时，语言把栈上的数当成了它：静默的成功比报错更坏 |
 | 2026-12-01 | [`2026-12-01-ssa-corpus-shapes.cn`](2026-12-01-ssa-corpus-shapes.cn.md) — 全语料 `--lowering ssa` 形状计数表 |
 | 2026-12-01 | [`2026-12-01-stale-branch-still-valid.cn`](2026-12-01-stale-branch-still-valid.cn.md) — 一条落后枝什么时候还算有效：三个问题 |
+| 2026-12-01 | [`2026-12-01-std-stage-in-program.cn`](2026-12-01-std-stage-in-program.cn.md) — 程序里能不能像调用函数一样调用 `std::` 的各个阶段 |
 | 2026-12-01 | [`2026-12-01-the-guard-that-answers-alive.cn`](2026-12-01-the-guard-that-answers-alive.cn.md) — 那个回答"我还活着"的护栏 |
 | 2026-12-01 | [`2026-12-01-unmerged-lane-map.cn`](2026-12-01-unmerged-lane-map.cn.md) — `lane/` 下未合枝：能不能进批二 |
 | 2026-12-01 | [`2026-12-01-unnarrowed-branches-break-export.cn`](2026-12-01-unnarrowed-branches-break-export.cn.md) — 2026-12-01 不收窄的臂写会破导出：`-d` 那辆车为什么不进队列 |
