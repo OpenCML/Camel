@@ -278,3 +278,14 @@ n/signatures/nn.cml:116 把形状符号 [N,C,H,W] 当成值（xtents 是 int[]�
 - 批 A（基 `6008fd71a8b6`）进尖，tip `60a9c775eccc3c3822c4526ea87f889a930c1616`；本事项的 W6 量具（`lane/case-study-commit`）落地为 `9df9e52931ce`，**这一笔同时带着两页生成物**：`docs/stdlib-reference.md +104`、`docs/reference/camel-for-ai-stdlib-signatures.md +11/−5`——它们是`声明变了、页没跟着重生成`的真修复，不是绕过闸。
 - 批读数 `merged 6 / builds 1 (22.4 s) / reading 25 plan(s), 1 red, 0 new / pushed yes`；1 红是基线。
 
+
+## 2026-12-01T12:45:00+08:00 `draft-undo-audit` 三格齐（Debug 那格已取到），且它已在尖上
+
+**① Debug 两条红转绿 —— 成立（同一棵树、同一份 Debug 产物形态，先红后绿）**
+- Debug 产物：本地车道树 `lane/draft-undo-audit @ e3cee818e2`（`build-info.json`：`"config": "Debug"`、`"tag": "debug"`、`"revision": "e3cee818e2…"`、`"dirty": false`）；因本机缺 `python312_d.lib`，按 CMake 自带开关关 python/pyplot（选项写在 `.gitignore` 忽略的 `.camel-opts.json`，不进树、不改构建规则）。
+- **红**（旧判据 + 新探针，`sha256 b173106509df`）：`total: 3, pass: 0, fail: 3`、`exit 3`，stderr 原文 `Camel Invariant Violation: … Guarantee : rollbackTo leaves the draft the mark found`（`draft_undo.cpp(731)`），两条逐字相同 ⇒ 与冻结夜那份 Debug 红（`draft_undo.cpp(712)` 同一句 `Guarantee`）**同源同形**。
+- **绿**（还原为本枝改动后重建，`sha256 5babb951bc4e`，同一棵树、`dirty=false`）：`pass: 3, fail: 0`、`exit 0`；另 `test/plans/debug --tier debug` ⇒ `total: 3, pass: 3, fail: 0`。
+**② Release 不退化 —— 成立**：`feat/opt -Tier fast` `total: 1215 / pass 546 / fail 0`；枝面 `-AsMerge` `total: 7590 / pass 4503 / fail 1`，唯一红是 `promotion-105` 表里那行，**新增红 0**。
+**③ 新探针会红 —— 成立（两向都试）**：旧判据 + 新探针 ⇒ `SELFCHECK clean verdict=nodes FAIL`；临时泄漏活节点 ⇒ 同红且 `class=nodes hook=run verdict=nodes FAIL`；还原 ⇒ `[PASS]`。④ `plan-fields findings=0 delta=+0 ratchet=ok`。
+**口径（必须随读数一起引用）**：这一轮的 Debug 产物是**关掉 python/pyplot 扩展**的形态，**不是宿主那份完整形态**；三个用例都不 import python、断言在 `draft_undo`/selfcheck 一侧 ⇒ **足以判"两条红是否转绿"，不足以当"整份 Debug 产物健康"的读数**。
+**意义**：它已在尖上（`lane/draft-undo-audit e3cee818e2 → 210c5c168076`，随 `poison-stress` 那批落）⇒ **Debug 那 127 条里 `draft_undo` 那一族的 2 条应当已经消失**，冻结后按断言归根时以新尖为准重采。
