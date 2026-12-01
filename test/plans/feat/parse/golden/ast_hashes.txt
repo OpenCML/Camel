@@ -3553,6 +3553,8 @@ cec1701c8db91506 ok test/cases/modules/nn/tiny_rnn.cml
 5b60a2e28c8b40db ok test/cases/modules/onnx/dynamic_axes.cml
 6cbef22e105e9a28 ok test/cases/modules/onnx/dynamic_axes_absent.cml
 d6a4662b2168beae ok test/cases/modules/onnx/export_branch.cml
+295a0757bc8e5917 ok test/cases/modules/onnx/export_branch_pass.cml
+5895f77e76b6127f ok test/cases/modules/onnx/export_branch_pass_save.cml
 244bcaeda395c486 ok test/cases/modules/onnx/export_canonical_kernel.cml
 8604e275ad4d7e59 ok test/cases/modules/onnx/export_capability.cml
 52e71076a88782a8 ok test/cases/modules/onnx/export_collect_reverse.cml
