@@ -80,3 +80,25 @@
 **为什么值得记**：只按 `^\[FAIL\] limit\.` 数会得到 10，**误以为"14 指不到出处"**；`84d6755c0b` → `ea062afec2` 期间 `test/plans/feat/consistency` 与 `test/cases/consistency` **0 笔改动**（`git diff --stat` 与 `git log` 均 0 行），所以"树没变"≠"14 不在那棵树上"——**14 跨了四个计划目录**。换序修的判据因此是 **这 14 条全消失**（不是 10 条）。
 
 **同日新量到第 8 个根候选（未派，冻结后）**：`attempt.library.inline_opt.prl` 撞 `src/kernel/include/camel/core/context/frame.h:154` `Guarantee: dynamicArea_[idx] != mm::kDebugUninitializedSlot && dynamicArea_[idx] != DeadSlot`，`Reading: Accessing uninitialized slot: idx = 10`，**仅 `.prl` 一条**；日志 `test/results/log/20261201_120511_87552_m59n/fail/consistency.attempt/attempt.library.inline_opt.prl/`。与 #2 的 `frame.h:597` 不同守卫、不同后端。
+
+## 127 条红的分账（2026-12-01，冻结前定位的最后一格）
+
+**结论：`127 = 95（落在 7 个不变量位点）+ 21（条目钉住 Release 安装目录的跑法缺口）+ 11（另有 7 种形状）`。论文不得写成"127 条都是缺陷"或"127 条分 7 个根"。**
+
+**那 32 条"无位点"分完了：`a=0 / b=32（8 组）/ c=0`，且没有一条是 `SIGABRT`**——形态是诊断 25 + `SIGSEGV` 4 + golden 3。所以"无位点"的真因不是"abort 没打位置"，是**这批红根本不是不变量 abort**。
+
+| 组 | 条数 | 判据原文关键段 |
+|---|---:|---|
+| A 条目钉 `out/latest`、Debug 报 `out/debug` | **21** | `expected diagnostic … in out/latest/stdlib/math.cml: that diagnostic is reported in out/debug/stdlib/math.cml, not in the file the entry requires` |
+| B 深 JSON 耗尽原生栈 | 2 | `JsonTooDeep … nests deeper than the limit of 10000 levels … would exhaust the native stack` + `SIGSEGV` |
+| C autodiff capture 写的 effect containment | 2 | `'std::fvm' committed a graph that reaches past the effect its own type declares … (state:set)` |
+| D tensor golden 快照漂移 | 2 | `snapshot differs from golden`，`log_softmax specials [… nan …]` 参与比较 |
+| E rules 静默 `SIGSEGV` | 2 | `expected exit 0, got signal SIGSEGV (rc=139)` + `[output] both empty` |
+| F tensor golden 哈希漂移 | 1 | `expect_stdout_exact differs at offset 19`（`ffn=` 期望 `ce7b689a…` 实际 `7d29df43…`） |
+| G 改写 pass 上的 effect containment | 1 | `Pass 'opt::cse' returned a program whose call site reaches past the type it declares` |
+| H transpose 拒绝函数形状 | 1 | `cause=parameter-value-not-promised` + `transpose has no transpose for this function` |
+
+**A 组 21 条是跑法缺口，不是产品缺陷**（两侧都有读数）：`test/plans/feat/modules/stdlib_faults.plan.toml` 里 `expect_diagnostic_file = "../../../../out/latest/stdlib/…"` 的条目**正好 21 行**（`math` 8、`statistics` 8、`array` 5）；同计划里 2 条写相对路径 `stdlib/array.cml` 的**没红**；用 Release 产物跑同一计划 **21/21 PASS**（`total 112 / pass 40 / fail 0`，Debug 那次 `pass 19 + fail 21 = 40` 刚好补上）。计划与 stdlib 内容两 tip 间可比（该计划 sha256 相同、`math/statistics/array.cml` 未变）。
+**C 与 G 分开计**（同一诊断、不同主语：调度 pass vs 改写 pass）⇒ 论文写"effect containment 共 3 条、两个主语"。
+**第 8 个根 `frame.h(154)`（`attempt.library.inline_opt.prl`）在 127 之外，单列一行。**
+*待决策者裁定*：那 21 个条目是否改成相对路径（测试计划归决策者）；协调者默认冻结后改。
