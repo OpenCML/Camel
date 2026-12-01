@@ -9792,11 +9792,13 @@ The reach of a round is measured from the calls its arm makes. A call through a 
 // calls it keeps its `EACH[fastest]`. (Before the fixed point was read through the cycle, this same
 // program was lowered to an ordered `LOOP` with `fallback.reason="unnamed"` and warned about it.)
 //
-// The case reads the shape, not a winner: whether the rounds of this program can run out of order is
-// the scheduler's reading of the graph it was handed, and this graph is one the scheduler runs as a
-// single sequential run -- so the winner here would say nothing about `fastest`. What this case pins
-// is that no fallback happened: no `LOOP for-while`, no `fallback.reason`, and no
-// EachFallbackToOrderedLoop warning.
+// The case reads the shape and, at eight threads, the winner: an `EACH[fastest]` is a repetition
+// whose rounds may run at once, so the graph is one the scheduler keeps (it is not a single
+// sequential run) and the rounds are given blocks -- `each 'main' ... 8 block(s), fastest`. With
+// workers the arm that answers at once (`fib(16)` = 987) wins; at `-t 1` no round can finish before
+// one started earlier is done, `fastest` falls back to `first`, and the arm written first
+// (`fib(26)` = 121393) answers. No `LOOP for-while`, no `fallback.reason`, and no
+// EachFallbackToOrderedLoop warning is printed either way.
 
 func fib(n: int) => int {
     return if n < 2 then n else fib(n - 1) + fib(n - 2)
