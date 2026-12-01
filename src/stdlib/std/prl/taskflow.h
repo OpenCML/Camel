@@ -576,6 +576,15 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     // granularity of parallel scheduling is not atomic; a task for every small call costs more
     // than it saves).
     uint32_t forkDepthCeiling_ = 0;
+    // Task graphs this run may still start. The ceiling above bounds the shape of one recursion;
+    // this bounds the total, so that no program can turn its work into an unbounded number of tasks
+    // (a scope per level of a recursion is one way, a loop of parallel regions is another). When it
+    // runs out, the scopes it would have split run inline on the thread that reached them. Read
+    // from the shape of the machine like the ceiling above, not from a measurement.
+    std::atomic<uint64_t> taskGraphBudget_{0};
+    // Reserves one task graph of the run's budget; false when it is spent (the scope then runs
+    // inline).
+    bool takeTaskGraphBudget();
 
     // ---- Bytecode hand-off (handoff.h, handoff.cpp) ---------------------------------------
     //

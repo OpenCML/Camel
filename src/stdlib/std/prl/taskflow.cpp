@@ -636,6 +636,16 @@ bool TaskflowExecSchedPass::graphIsHeavy(GCGraph *graph) {
     return heavy;
 }
 
+bool TaskflowExecSchedPass::takeTaskGraphBudget() {
+    uint64_t left = taskGraphBudget_.load(std::memory_order_relaxed);
+    while (left != 0) {
+        if (taskGraphBudget_.compare_exchange_weak(left, left - 1, std::memory_order_relaxed)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 uint64_t TaskflowExecSchedPass::nextPlanEpoch() {
     static std::atomic<uint64_t> next{1};
     return next.fetch_add(1, std::memory_order_relaxed);
@@ -1371,6 +1381,11 @@ TaskflowExecSchedPass::apply(const camel::runtime::Program *program, std::ostrea
             }
         }
         forkDepthCeiling_ = ceiling;
+        // The same reading bounds the total: a few task graphs per worker for the split, plus room
+        // for the scopes a program opens one after another. Past it a scope runs inline, so the
+        // count of task graphs a run can start is a function of the machine, never of n.
+        taskGraphBudget_.store(
+            workers > 1 ? static_cast<uint64_t>(workers) * 4 + 16 : 0, std::memory_order_relaxed);
     }
     gcTraceFlag().store(options_.gcStats >= 2, std::memory_order_relaxed);
     // A run whose work is the collection stress asks for its collections one for one
@@ -1604,11 +1619,14 @@ void TaskflowExecSchedPass::runScope(
     // deeper than the ceiling a task per level costs more than the level's own work, and a
     // recursion that forked at every level of its own tree would run one task graph per node of it
     // (design principles 3.6 and 9.10: a shape with nothing coarse left to split runs inline, and
-    // the same call is one activation on one thread, not a thread of its own). `fanout_all` turns
-    // the rule off on purpose -- a reading that has to come from the program rather than from the
-    // rule -- so it splits at every level as it always did.
+    // the same call is one activation on one thread, not a thread of its own). The run's budget is
+    // the same rule for the whole program: it is what keeps the count of task graphs a function of
+    // the machine rather than of n. `fanout_all` turns the rule off on purpose -- a reading that has
+    // to come from the program rather than from the rule -- so it splits at every level as it
+    // always did.
     if (scope.sequential || nativeStackIsTight(region.thread()) ||
-        (!fanOutAll_ && region.thread().forkLevel >= forkDepthCeiling_)) {
+        (!fanOutAll_ &&
+         (region.thread().forkLevel >= forkDepthCeiling_ || !takeTaskGraphBudget()))) {
         runItems(plan, scope.items, frame, tailNode, region);
         return;
     }
