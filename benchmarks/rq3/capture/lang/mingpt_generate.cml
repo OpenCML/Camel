@@ -59,7 +59,7 @@ func generate(tokens: int[], len: int, left: int) => int[] {
         tokens
     } else {
         let next = argmax(tokens, len);
-        generate(tokens->push(next), len + 1, left - 1)
+        generate(tokens->append<next>, len + 1, left - 1)
     }
 }
 
