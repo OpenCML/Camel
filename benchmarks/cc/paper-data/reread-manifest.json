@@ -1,0 +1,612 @@
+{
+  "what": "The freeze night's reread plan for the paper's twelve contract CSVs (plus the runtime-cost long table). One entry per CSV: what the mock file's shape and units are, which columns already have a reading in the tree, which must be reread at the freeze tip, the command that produces each, the estimated cost, the night's window it belongs to, and the lane whose readings it needs. It holds no readings of its own: every number here is either a shape (rows, columns), a definition, or a recorded value cited from a page, and the values the freeze night produces belong in the CSVs this plan feeds, not here.",
+  "mock": {
+    "path": "internal/plans/paper-data-mock/",
+    "source_commit": "3ef48b4b89",
+    "branch": "fsh-dev",
+    "authority": "make_mock.py: units and column meaning; the CSVs' headers: names and order; records/: two archived readings (E3 and E9)",
+    "warning": "every number in the mock files is invented to show the layout (first line of each CSV says so) and must not be quoted"
+  },
+  "windows": {
+    "night-1": "2026-12-03 evening, the first workstation window as planned: W1-3 reruns, H2 rows, the profile lines, plus the build-host line of counts",
+    "night-2": "2026-12-04 early morning, one whole segment of about 150 minutes (approved): nothing is cut from the columns; the order, and what to cut if the window proves shorter, are in night_plan"
+  },
+  "sites": {
+    "16-thread": {
+      "what": "its own site, not the two-core window: the readings that need sixteen threads cannot be taken there",
+      "belongs": ["perf-cores, all five tiers, one after the other: -t 1, 2, 4, 8 and 16", "perf-matrix, the prl and prl_opt columns (twelve programs, two columns)"],
+      "conditions": {
+        "affinity": "cores 0-15, all sixteen logical cores bound",
+        "priority": "high",
+        "power": "the high-performance plan, its GUID written down and the previous plan restored after the run",
+        "load": "the one-minute load stays at or under 8; above that the reading is postponed to the next window",
+        "threads": "-t 16; -Cores is a CPU affinity mask and is not the thread count"
+      },
+      "budget_minutes": 20,
+      "slot": "first item of the 2026-12-04 window, while the machine is quietest",
+      "meta_requirement": "every row from this site says in its meta: sixteen-thread site, a different site from the two-core window, with the affinity, the priority, the power plan and the window's load; five tiers at one site, affinity 0-15, high priority, the high-performance plan, a one-minute load at or under 8, -Cores is an affinity mask and the thread count is -t P"
+    }
+  },
+  "night_plan": {
+    "night-1": {
+      "length_minutes": 45,
+      "workstation_minutes": 38,
+      "order": ["perf-matrix (eight columns)", "perf-startup, same batch", "local-rewrite", "runtime-cost items 5 to 8, same batch"],
+      "build_host_in_parallel": ["libraries 2", "stage-faults-injected 10", "rewrite-native counts 15", "stage-faults-roots long run 65, across the night", "rewrite-eqsat counts"]
+    },
+    "night-2": {
+      "length_minutes": 150,
+      "cut_policy": "nothing is cut from the columns: the largest perf-e-size size and perf-bounds both stay",
+      "order": [
+        { "what": "the sixteen-thread site (perf-cores, all five tiers, and perf-matrix's prl pair)", "minutes": 20 },
+        { "what": "perf-e-size", "minutes": 45 },
+        { "what": "perf-bounds", "minutes": 40 },
+        { "what": "rewrite-native, counts and ratios", "minutes": 20 },
+        { "what": "runtime-cost items 1 to 4", "minutes": 15 },
+        { "what": "libraries", "minutes": 10 },
+        { "what": "stage-faults-roots, the finishing and triage", "minutes": 12 },
+        { "what": "reserve", "minutes": 20 }
+      ],
+      "sum_minutes": 162,
+      "if_shorter_than_150": "cut stage-faults-roots (12) and libraries (10) first, both already have partial readings today; do not cut the largest perf-e-size size and do not cut perf-bounds. Cutting those two brings the list to 140 minutes.",
+      "note": "libraries is a build-host count and overlaps the workstation work, so its real cost is lower than its budget line; the budget is still counted at 10 and is not used as slack."
+    }
+  },
+  "definitions": {
+    "perf-bounds": {
+      "formula": "bound = T1 / T_serial",
+      "T1": "the whole work, framed inside the program with time::timed, measured with one worker (-t 1)",
+      "T_serial": "the serial part, measured as two separate spans inside the same program: the leaf segment (a leaf block's own sorting) and the merge segment (the merging of the merge recursion). T_serial is whichever of the two holds at least 95 percent of the work under -t 1",
+      "meta_requirement": "each program's meta says which of the two segments it took, with its share; if neither reaches 95 percent, both are written down and no single segment is named serial. The number is a ratio of two in-program spans, never a wall clock",
+      "mock_note": "perf-bounds.csv's mock values (1.0, 16, 400, 10, 16) are the parallelism read from the graph, which is a different quantity; the reread follows the formula above"
+    },
+    "rewrite-native.same_graph_pct": {
+      "source": "records/e3-summary-29ea0a011.md, E3 isomorphism, function share iso, plain variant",
+      "recorded": { "fold": 87.7, "cse": 95.2, "dce": 99.8 },
+      "note": "the same page holds the line counts too (fold 47/423, cse 57/102, dce 26/81), so both halves of this file have a recorded reading; the reread question is only whether the freeze tip still gives the same counts"
+    },
+    "stage-faults-roots": {
+      "source": "records/e3-summary-29ea0a011.md, E9 section: thirteen root-cause lines over 500 programs",
+      "groups": 13,
+      "reduced_programs": "not stated on either record: the reduce step takes one representative per root cause, and no page gives the count. The paper writes thirteen groups with one representative each; if the run's representatives differ from thirteen, the measured count is written with the page it came from, and eleven is never written because no page states it"
+    },
+    "libraries": {
+      "lines": "source lines of the rule set",
+      "rules": "the number of rules",
+      "operators": "the operator vocabulary the rule set is written against",
+      "contract_metric_value": "two claims per library; the meaning of the five columns beyond lines/rules comes from the paper's own table"
+    },
+    "rewrite-eqsat": {
+      "cost_greedy": "relative to the unoptimized program",
+      "cost_eqsat": "relative to the unoptimized program",
+      "time_greedy": "the mock comment gives no denominator for this column",
+      "time_eqsat": "as time_greedy",
+      "time_saturation": "saturation time as a share of the unoptimized run of the matrix",
+      "saturation_s": "seconds"
+    }
+  },
+  "entries": [
+    {
+      "csv": "perf-matrix",
+      "mock": {
+        "rows": 16,
+        "columns": 19,
+        "names": ["id", "name", "class", "nvm_s", "nvm_opt", "fvm", "fvm_opt", "jit", "jit_opt", "prl", "prl_opt", "cpp", "cpp_opt", "cpython", "node", "gxx", "tensor", "tensor_peer", "expected"],
+        "units": "nvm_s is seconds (the nvm time); nvm_opt, fvm, fvm_opt, jit, jit_opt, cpp, cpp_opt, cpython, node, gxx are speed-ups over nvm at steady state; prl and prl_opt are fvm times the 16-thread speed-up of the cores panel, i.e. speed-ups over nvm; tensor and tensor_peer exist on the D rows only; expected names the back end the row expects"
+      },
+      "today": {
+        "columns": ["id", "expected"],
+        "source": "benchmarks/rq1/matrix/programs.tsv (ids) and expected/<id>-bench.txt; no bench-sized matrix is in the tree, only matrix-check.csv"
+      },
+      "reread": {
+        "columns": ["nvm_s", "nvm_opt", "fvm", "fvm_opt", "jit", "jit_opt", "cpp", "cpp_opt", "prl", "prl_opt"],
+        "site": "workstation",
+        "window": "night-1 for the eight plan columns; the prl pair belongs to the sixteen-thread site at the front of the 2026-12-04 window",
+        "est_minutes": 25,
+        "depends_on": ["the W1-3 cell reruns", "the sixteen-thread site for the prl pair"],
+        "status": "ready",
+        "commands": [
+          {
+            "site": "workstation",
+            "cwd": "the tree",
+            "run": "pwsh benchmarks/rq1/matrix/run_cell.ps1 -Id <id> -Backend <nvm|fvm|jit|cpp> -Size bench -Opt <0|1> -Reps 3 -Cores 2",
+            "produces": "one line per repetition: the thirteen time columns, exec_ms among them"
+          },
+          {
+            "site": "workstation",
+            "cwd": "the tree",
+            "run": "pwsh internal/tools/rq1-cell-reps.ps1 -Csv <matrix-bench.csv> -Column exec_ms -Reps 3",
+            "produces": "the per-cell aggregate of the repetitions"
+          }
+        ],
+        "notes": "nvm_s = exec_ms / 1000; a speed-up cell = the nvm cell's exec_ms over that back end's exec_ms at the same opt. The prl columns need the cores window's 16-thread reading, not a two-core run."
+      },
+      "gaps": {
+        "cpython": "the reference implementations are not in this tree; benchmarks/rq1/crosslang runs them only from --refs and does not time them",
+        "node": "as cpython",
+        "gxx": "as cpython",
+        "tensor": "no reading in the tree carries this column",
+        "tensor_peer": "as tensor"
+      }
+    },
+    {
+      "csv": "perf-startup",
+      "mock": {
+        "rows": 9,
+        "columns": 3,
+        "names": ["column", "ms", "ms_opt"],
+        "units": "milliseconds; median from launch to the first result (front end, stages, commits; cpp includes g++)",
+        "rows_named": ["nvm", "fvm", "jit", "prl", "cpp", "cpython", "node", "gxx", "tensor"]
+      },
+      "today": { "columns": [], "source": "nothing: matrix-bench.csv is not in the tree" },
+      "reread": {
+        "columns": ["ms", "ms_opt"],
+        "site": "workstation",
+        "window": "night-1",
+        "est_minutes": 0,
+        "depends_on": ["perf-matrix's bench batch, same cells"],
+        "status": "ready",
+        "commands": [
+          {
+            "site": "workstation",
+            "cwd": "the tree",
+            "run": "no separate run: read the same matrix-bench.csv, and per back end take the median of (wall_ms - exec_ms)",
+            "produces": "everything the process spends before the program's own work: start-up, front end, stages; for cpp the compiler run is inside the process wall, so the same subtraction covers g++"
+          }
+        ],
+        "notes": "this is the only formula in the plan that is a subtraction of two columns of one reading; both columns come from the same --time-phases timeline, so the subtraction stays inside one instrument."
+      },
+      "gaps": {
+        "cpython": "as perf-matrix",
+        "node": "as perf-matrix",
+        "gxx": "as perf-matrix",
+        "tensor": "as perf-matrix",
+        "rows": "the mock has nine rows and the contract's placeholder count is 17; the rows are the mock's, not a count"
+      }
+    },
+    {
+      "csv": "perf-b1-size",
+      "mock": {
+        "rows": 9,
+        "columns": 5,
+        "names": ["n", "nvm", "fvm", "jit", "cpp"],
+        "units": "seconds: total time (start-up, compile, run) with std::opt, against the image side n; the matrix runs b1 at n = 3200",
+        "sizes": [50, 100, 200, 400, 800, 1600, 3200, 6400, 12800]
+      },
+      "today": { "columns": [], "source": "nothing: run_cell takes -Size check|bench only, and programs.tsv holds one size per program" },
+      "reread": {
+        "columns": ["nvm", "fvm", "jit", "cpp"],
+        "site": "workstation",
+        "window": "night-2",
+        "est_minutes": 15,
+        "depends_on": ["a size sweep driver"],
+        "status": "needs-driver",
+        "commands": [
+          {
+            "site": "workstation",
+            "cwd": "the tree",
+            "run": "pwsh benchmarks/cc/paper-data/size-sweep.ps1 -Id b1 -Sizes 50,100,200,400,800,1600,3200,6400,12800 -Backends nvm,fvm,jit,cpp -Opt 1 -Reps 3 -Cores 2",
+            "produces": "one line per (size, back end, repetition) with the nine sizes of the mock; the script runs the same timed command line run_cell.ps1 runs, with --arg size=<n> replacing the bench_args of programs.tsv"
+          }
+        ],
+        "notes": "the driver does not exist yet: it is a loop around the matrix's own timed command line, and its only new decision is the size list. It is also the natural home of the perf-e-size sweep."
+      },
+      "gaps": { "driver": "benchmarks/cc/paper-data/size-sweep.ps1 is to be written by the measurement line (benchmarks/, not test/)" }
+    },
+    {
+      "csv": "perf-e-size",
+      "mock": {
+        "rows": 7,
+        "columns": 6,
+        "names": ["n", "nvm", "fvm", "jit", "cpp", "pytorch"],
+        "units": "seconds; the MLP against the matrix side n, kernels growing as n cubed with a per-operator overhead that does not grow; D3 is n = 64 and D1 is n = 2048",
+        "sizes": [32, 64, 128, 256, 512, 1024, 2048]
+      },
+      "today": { "columns": [], "source": "nothing: no size sweep driver, and no page maps the E-class rows to the tensor harness's models" },
+      "reread": {
+        "columns": ["nvm", "fvm", "jit", "cpp", "pytorch"],
+        "site": "workstation",
+        "window": "night-2",
+        "est_minutes": 45,
+        "depends_on": ["the size sweep driver", "the tensor harness for the pytorch column"],
+        "status": "needs-driver",
+        "commands": [
+          {
+            "site": "workstation",
+            "cwd": "the tree",
+            "run": "pwsh benchmarks/cc/paper-data/size-sweep.ps1 -Id mlp -Sizes 32,64,128,256,512,1024,2048 -Backends nvm,fvm,jit,cpp -Opt 1 -Reps 3 -Cores 2",
+            "produces": "the four Camel columns"
+          },
+          {
+            "site": "workstation",
+            "cwd": "the tree",
+            "run": "python benchmarks/run.py --model mlp --sizes 32,64,128,256,512,1024,2048 (the tensor harness writes <model>.csv with latency_median_ms and a meta sidecar)",
+            "produces": "the pytorch column"
+          }
+        ],
+        "notes": "the largest size dominates: the mock's own model is about 900 s of kernels at n = 2048, so three repetitions of that size may not fit in one window. If they do not, the honest move is to report the large sizes with one repetition and say so, not to shorten the repetitions silently."
+      },
+      "gaps": {
+        "mapping": "which benchmark program is the E-class row (the mock calls it MLP, D3 = n 64, D1 = n 2048) must be confirmed by the paper side before the sweep runs",
+        "harness": "benchmarks/run.py's models are mlp, lenet, gru, transformer; the size list and the model choice are an argument the script must be checked to accept"
+      }
+    },
+    {
+      "csv": "perf-cores",
+      "mock": {
+        "rows": 5,
+        "columns": 6,
+        "names": ["cores", "C0", "C1", "C2", "C3", "C4"],
+        "units": "speed-up over one core of fvm (+opt) on 1, 2, 4, 8 and 16 cores",
+        "rows_named": ["C0", "C1", "C2", "C3", "C4"]
+      },
+      "today": { "columns": [], "source": "the prl window's recipe and driver exist but name three programs; nothing is measured yet" },
+      "reread": {
+        "columns": ["C0", "C1", "C2", "C3", "C4"],
+        "site": "workstation, the sixteen-thread site for all five tiers",
+        "window": "night-2, first item",
+        "est_minutes": 20,
+        "depends_on": ["the prl window car", "the sixteen-thread site", "the program set (C3 is k-fold training)"],
+        "status": "needs-definition",
+        "commands": [
+          {
+            "site": "workstation",
+            "cwd": "the tree",
+            "run": "pwsh internal/tools/prl-window.ps1 -SelfTest",
+            "produces": "a green self test before any reading; a missing input exits 2 and writes no file"
+          },
+          {
+            "site": "workstation",
+            "cwd": "the tree",
+            "run": "pwsh internal/tools/prl-window.ps1 -Commands  (then each line)  camel -t <P> <program> [std::opt] std::prl --time-phases=<f>",
+            "produces": "per (program, P) the pass row of the timeline, the same row the matrix reads exec_ms from"
+          },
+          {
+            "site": "workstation",
+            "cwd": "the tree",
+            "run": "pwsh internal/tools/prl-window.ps1 -Table",
+            "produces": "the table of the window's readings"
+          }
+        ],
+        "notes": "the five programs are C0 to C4; C3 is k-fold training and its program is benchmarks/parallel/cases/kfold.cml, which is not in programs.tsv. All five tiers are read at the sixteen-thread site, one after the other, because a ladder taken at two different sites is not a ladder: the same affinity, priority, power plan and load gate hold for -t 1 as for -t 16, and the meta says so."
+      },
+      "gaps": {
+        "programs": "the window's three programs against the table's five; C3 has no matrix program (benchmarks/rq1/matrix/programs.tsv lists c0, c1, c2, c4)",
+        "cores": "resolved by the sixteen-thread site: all five tiers are read there, not in the two-core window"
+      }
+    },
+    {
+      "csv": "perf-bounds",
+      "mock": {
+        "rows": 5,
+        "columns": 2,
+        "names": ["program", "bound"],
+        "units": "the mock's values are the parallelism read from the graph; the reread uses bound = T1 / T_serial (see definitions)",
+        "rows_named": ["C0", "C1", "C2", "C3", "C4"]
+      },
+      "today": { "columns": [], "source": "nothing: no instrument computes an upper bound" },
+      "reread": {
+        "columns": ["bound"],
+        "site": "workstation",
+        "window": "night-2",
+        "est_minutes": 40,
+        "depends_on": ["instrumented versions of the five programs"],
+        "status": "needs-driver",
+        "commands": [
+          {
+            "site": "workstation",
+            "cwd": "the tree",
+            "run": "camel -t 1 <program>_timed.cml std::prl --time-phases=<f>",
+            "produces": "two in-program spans: T1 around the whole work, T_serial around the serial part; bound = T1 / T_serial"
+          }
+        ],
+        "notes": "each program needs two time::timed spans added: one around the whole work and one around the segment the paper calls serial. Which segments are serial is written per program in the meta file, because that is the one part of the ratio a reader cannot check from the number."
+      },
+      "gaps": {
+        "instrumentation": "the five programs have no timed spans today; adding them is a small edit under benchmarks/, and the serial segment of each must be named by the paper side",
+        "definition": "the formula is given, the per-program serial segment is not"
+      }
+    },
+    {
+      "csv": "local-rewrite",
+      "mock": {
+        "rows": 10,
+        "columns": 8,
+        "names": ["program", "config", "row", "read", "scalar", "tensor", "infer", "handoff"],
+        "units": "seconds per part, cumulative; row is the bar's position in the figure (training 5 to 1, HotSpot 15 to 11, configs C0, C1, C2, C3, std::jit by call count); HotSpot's C3 is nan, i.e. not measured"
+      },
+      "today": {
+        "columns": ["program", "config", "read", "scalar", "tensor", "infer", "handoff"],
+        "source": "benchmarks/rq2/matrix.csv (the ablation's per-configuration table) and its segments.csv; the ablation's own runs are the readings"
+      },
+      "reread": {
+        "columns": ["read", "scalar", "tensor", "infer", "handoff"],
+        "site": "workstation",
+        "window": "night-1",
+        "est_minutes": 3,
+        "depends_on": ["the H2 rows car"],
+        "status": "ready",
+        "commands": [
+          {
+            "site": "workstation",
+            "cwd": "the tree",
+            "run": "pwsh internal/tools/rq2-h2-parts.ps1 -SelfTest",
+            "produces": "a green self test; a missing profile writes not_measured and exits 2"
+          },
+          {
+            "site": "workstation",
+            "cwd": "the tree",
+            "run": "pwsh internal/tools/rq2-h2-parts.ps1 -Table -RunnerCsv <a.csv>,<b.csv>,<c.csv> -Profiles <dir>",
+            "produces": "the five part columns per configuration"
+          },
+          {
+            "site": "workstation",
+            "cwd": "the tree",
+            "run": "python benchmarks/rq2/ablation.py --camel <camel> --out <dir> --reps 3",
+            "produces": "the raw runs the table is built from"
+          }
+        ],
+        "notes": "row is a property of the figure's layout, not of a reading: it is filled from the paper's figure order, and the two programs are named training and HotSpot in the mock, which are the ablation's and the hot-stage programs."
+      },
+      "gaps": { "row": "the figure's bar order is the paper's, so this column is written from the figure, not measured" }
+    },
+    {
+      "csv": "rewrite-eqsat",
+      "mock": {
+        "rows": 3,
+        "columns": 7,
+        "names": ["program", "cost_greedy", "cost_eqsat", "time_greedy", "time_eqsat", "time_saturation", "saturation_s"],
+        "units": "costs relative to the unoptimized program; saturation_s in seconds; time_saturation is the saturation time as a share of the unoptimized run of the matrix; the mock comment gives no denominator for time_greedy and time_eqsat",
+        "rows_named": ["D1", "D2", "D3"]
+      },
+      "today": {
+        "columns": ["program", "cost_greedy", "cost_eqsat"],
+        "source": "benchmarks/cc/perf-w/w8-field-equality.csv (GRAPH_STATS node counts of the greedy and saturating roads)"
+      },
+      "reread": {
+        "columns": ["cost_greedy", "cost_eqsat", "time_greedy", "time_eqsat", "time_saturation", "saturation_s"],
+        "site": "workstation",
+        "window": "night-1 for the counts, night-2 for the times",
+        "est_minutes": 12,
+        "depends_on": ["the eqsat timer", "perf-matrix's nvm_s for the share"],
+        "status": "needs-driver",
+        "commands": [
+          {
+            "site": "workstation",
+            "cwd": "the tree",
+            "run": "node benchmarks/cc/perf-w/w8-field-equality.mjs --bin <camel>",
+            "produces": "the two cost columns (the script takes no time reading)"
+          },
+          {
+            "site": "workstation",
+            "cwd": "the tree",
+            "run": "camel <D-program> std::cxx::saturate --time-phases=<f>  (with the stage's own time::timed span around it)",
+            "produces": "saturation_s from the span, time_saturation as that over perf-matrix's nvm_s for the same program, and the two optimiser times from the pass rows"
+          }
+        ],
+        "notes": "the mock's eqsat is the tree's saturate road; the paper's word and the code's word should be reconciled in one line before the table is rendered. The share column depends on perf-matrix, so it is one of the few cells that reads across two tables."
+      },
+      "gaps": { "timer": "the W8 script deliberately takes no timing; the four time columns need a timer this plan cannot name as existing" }
+    },
+    {
+      "csv": "rewrite-native",
+      "mock": {
+        "rows": 3,
+        "columns": 6,
+        "names": ["stage", "lines_lang", "lines_cxx", "same_graph_pct", "time_ratio", "run_ratio"],
+        "units": "lines are source lines of the stage's Lang and C++ implementations; same_graph_pct is the function-level isomorphism share; time_ratio is optimiser time (Lang over C++) and run_ratio is the run time of the optimised program (Lang-optimised over C++-optimised); the line counts and same_graph_pct are the earlier evaluation's measured numbers, the two ratios are mock",
+        "rows_named": ["fold", "cse", "dce"]
+      },
+      "today": {
+        "columns": ["stage", "lines_lang", "lines_cxx", "same_graph_pct"],
+        "source": "records/e3-summary-29ea0a011.md: E3 lines and complexity (fold 47/423, cse 57/102, dce 26/81) and E3 isomorphism function share for the plain variant (87.7, 95.2, 99.8)"
+      },
+      "reread": {
+        "columns": ["lines_lang", "lines_cxx", "same_graph_pct", "time_ratio", "run_ratio"],
+        "site": "build host for the counts and the share, workstation for the two ratios",
+        "window": "night-1 for the counts, night-2 for the ratios",
+        "est_minutes": 15,
+        "depends_on": ["an E3 line counter and the gir-dot function comparison in the tree"],
+        "status": "needs-driver",
+        "commands": [
+          {
+            "site": "build host",
+            "cwd": "the tree",
+            "run": "wc -l over the Lang and C++ files of each stage (the counter's rule: non-blank, non-comment lines)",
+            "produces": "lines_lang and lines_cxx"
+          },
+          {
+            "site": "build host",
+            "cwd": "the tree",
+            "run": "node scripts/test.js test/plans/feat/opt",
+            "produces": "the per-stage pair verdicts the tree already gates on"
+          },
+          {
+            "site": "workstation",
+            "cwd": "the tree",
+            "run": "camel <case> std::opt::<stage> --time-phases=<f> on the two roads (Lang and C++)",
+            "produces": "the optimiser time of each road (time_ratio) and the run time of the optimised program (run_ratio)"
+          }
+        ],
+        "notes": "the numbers exist; the reason to recount is that they were taken on an older tip and opt.cml has been regenerated since, not that anything is missing. The recount's rule is the record's own (non-blank, non-comment lines), and lizard is not needed for the fault-free half of the table."
+      },
+      "gaps": { "counter": "no line counter for the stage file ranges is in this tree: the archive's e3_loc.py is not here" }
+    },
+    {
+      "csv": "libraries",
+      "mock": {
+        "rows": 5,
+        "columns": 9,
+        "names": ["library", "lines", "rules", "operators", "contract", "metric", "value", "metric2", "value2"],
+        "units": "lines and rules are the rule set's source lines and rule count; operators is the operator vocabulary; the remaining five columns are the two claims the paper makes about each library (what it is checked against, which metric, and the value)",
+        "rows_named": ["differentiation", "quantization", "ONNX export", "eqsat optimizer", "batching"]
+      },
+      "today": {
+        "columns": ["lines", "rules", "operators"],
+        "source": "internal/reports/cc-eval-prelim/2026-11-28/A-libraries-files.csv (per file, physical lines) and benchmarks/cc/perf-w/w9-module-operators.csv (run-time operators per module)"
+      },
+      "reread": {
+        "columns": ["lines", "rules", "operators"],
+        "site": "build host",
+        "window": "night-1",
+        "est_minutes": 2,
+        "depends_on": ["the five libraries' file scopes"],
+        "status": "needs-definition",
+        "commands": [
+          {
+            "site": "build host",
+            "cwd": "the tree",
+            "run": "wc -l <the files of each library>  (summed per library)",
+            "produces": "lines"
+          },
+          {
+            "site": "build host",
+            "cwd": "the tree",
+            "run": "node benchmarks/cc/perf-w/w9-module-operators.mjs --bin <camel>",
+            "produces": "operators per module, to be summed over each library's modules"
+          }
+        ],
+        "notes": "the tree's readings are keyed by file group and by module; the paper's five rows are keyed by library, so the mapping from the five names to file sets is the thing this row is missing, not the count."
+      },
+      "gaps": {
+        "mapping": "the five libraries' file scopes (which files make up quantization, batching and the eqsat optimiser)",
+        "claims": "the contract, metric and value columns are the paper's claims, not readings"
+      }
+    },
+    {
+      "csv": "stage-faults-roots",
+      "mock": {
+        "rows": 10,
+        "columns": 6,
+        "names": ["group", "where", "symptom", "cause", "root_causes", "caught_by"],
+        "units": "one row per root cause; root_causes is the number of programs behind the group and caught_by names the layer that caught it (difftest or commit)",
+        "record": "thirteen root-cause groups over 500 programs at pin 29ea0a011, with the seed list of each group"
+      },
+      "today": {
+        "columns": ["group", "where", "symptom", "root_causes", "caught_by"],
+        "source": "records/e3-summary-29ea0a011.md E9 section; the thirteen lines name the pipeline, the outcome, the program count and the seeds"
+      },
+      "reread": {
+        "columns": ["group", "where", "symptom", "cause", "root_causes", "caught_by"],
+        "site": "build host",
+        "window": "night-1 into night-2 (a long run)",
+        "est_minutes": 65,
+        "depends_on": ["the progen lane's generator version"],
+        "status": "needs-definition",
+        "commands": [
+          {
+            "site": "build host",
+            "cwd": "the tree",
+            "run": "python test/tools/progen/progen.py diff --seeds <range> --matrix full --jobs 6 --out <dir>",
+            "produces": "one outcome per cell: OK, REFUSED, MISMATCH, CRASH; the table's groups come from triaging the non-OK cells"
+          },
+          {
+            "site": "build host",
+            "cwd": "the tree",
+            "run": "python test/tools/progen/reduce.py <the failing programs of one group>",
+            "produces": "one reduced program per root cause, which is what the paper's cause column describes"
+          }
+        ],
+        "notes": "two cell matrices are in play and they are not the same: the record's E9 ran 99 cells per program (nine pipelines by eleven), while the tree's runner with --matrix full runs 101 (twenty-five rewrite sequences by four schedulers). The freeze night runs 101, and the paper writes both numbers side by side with a line saying the two counts are of different cell sets and cannot be compared."
+      },
+      "gaps": {
+        "matrix": "the record's 99-cell matrix is the archive script's, not the tree runner's",
+        "reduced": "neither record states how many reduced programs came out; the reduce step takes one representative per root cause"
+      }
+    },
+    {
+      "csv": "stage-faults-injected",
+      "mock": {
+        "rows": 8,
+        "columns": 5,
+        "names": ["kind", "fault", "injected", "caught_commit", "caught_difftest"],
+        "units": "counts: how many faults of that shape were injected, and how many the commit check and the differential test caught",
+        "rows_named": ["six invalid-graph shapes", "two valid-graph-wrong-meaning shapes"]
+      },
+      "today": {
+        "columns": ["kind", "fault", "injected"],
+        "source": "internal/reports/cc-eval-prelim/2026-11-28/C-stage-faults.csv and the injected passes in src/stdlib/test/commit_checks.cpp"
+      },
+      "reread": {
+        "columns": ["injected", "caught_commit", "caught_difftest"],
+        "site": "build host",
+        "window": "night-1",
+        "est_minutes": 10,
+        "depends_on": ["stage-faults-roots' differential run for the caught_difftest column"],
+        "status": "ready",
+        "commands": [
+          {
+            "site": "build host",
+            "cwd": "the tree",
+            "run": "node scripts/test.js test/plans/feat/opt/commit_refusal.plan.toml",
+            "produces": "which injected faults the commit check refuses, and which it lets through"
+          }
+        ],
+        "notes": "the six invalid-graph shapes are the ones a rule can inject; the two valid-graph shapes need the differential run, so this row shares its second half with stage-faults-roots."
+      },
+      "gaps": { "difftest": "the caught_difftest column is a by-product of the E9 run, not a separate experiment" }
+    },
+    {
+      "csv": "runtime-cost",
+      "mock": {
+        "rows": 9,
+        "columns": 9,
+        "names": ["item", "program", "backend", "metric", "value", "unit", "reps", "take", "meta"],
+        "units": "no mock defines this file: the columns are the coordinator's long-table shape for the eight placeholders and the paragraph's total",
+        "note": "this file is not among the twelve mock CSVs"
+      },
+      "today": {
+        "columns": ["item", "program", "metric", "take", "meta"],
+        "source": "benchmarks/cc/paper-data/runtime-cost.csv's skeleton (written by paper-data.mjs), which carries the plan's rows and no values"
+      },
+      "reread": {
+        "columns": ["value", "unit", "reps"],
+        "site": "workstation, with the counts read on the build host",
+        "window": "night-1 for the shares and the stage columns, night-2 for the commit curves and the version counts",
+        "est_minutes": 20,
+        "depends_on": ["the training program's time::timed spans", "perf-matrix's wall time for the front-end shares"],
+        "status": "needs-driver",
+        "commands": [
+          {
+            "site": "workstation",
+            "cwd": "the tree",
+            "run": "pwsh benchmarks/e8-commit/run_e8_commit.ps1 -Before <camel> -After <camel>",
+            "produces": "the commit span per size, as the program's own time::timed lines; with one build only, the same binary stands on both sides and the run says so"
+          },
+          {
+            "site": "build host",
+            "cwd": "the tree",
+            "run": "camel <the 10^4-round cse and with_grad program> std::profile gc_stats=1 std::fvm",
+            "produces": "graph_versions_max, graph_versions_final, graph_sweep_ms, graph_collections in the spaces line"
+          },
+          {
+            "site": "workstation",
+            "cwd": "the tree",
+            "run": "camel <the same program> std::profile std::fvm",
+            "produces": "the exec:plan and fvm:bytecode rows of the phases section"
+          },
+          {
+            "site": "workstation",
+            "cwd": "the tree",
+            "run": "camel <the training program> std::opt std::fvm --time-phases=<f>",
+            "produces": "the front-end share: the depth-0 parse, compile and encode rows over total_ns, which is the matrix's frontend_ms definition"
+          }
+        ],
+        "notes": "the stage columns need the training program to carry time::timed spans around the stage and around one training step; the front-end share needs no new instrument."
+      },
+      "gaps": {
+        "stage_program": "the training program of the running example has no timed stage span yet",
+        "share": "the front-end share is a composition of the timeline's depth-0 rows, not a single line of std::profile"
+      }
+    }
+  ],
+  "already_written": [
+    { "file": "benchmarks/cc/paper-data/bounds-timed.cml", "for": ["perf-bounds"], "does": "the template the five copies start from: the head comment is the contract (the bound is T1 over T_serial, the leaf and merge segments are measured apart, and the one holding at least 95 percent of the work at one thread is the serial part), and the three bodies marked FILL are the only thing each copy changes", "verified": "compiles and runs on the build host against the current Release installation: std::fvm exits 0 and prints the BOUNDS line; the placeholder bodies are constant-folded, so those nanoseconds carry no meaning and only the shape is a contract" }
+  ],
+  "must_be_written": [
+    { "file": "benchmarks/cc/paper-data/size-sweep.ps1", "for": ["perf-b1-size", "perf-e-size"], "does": "loops the matrix's own timed command line over a size list" },
+    { "file": "benchmarks/cc/paper-data/e3-lines.mjs", "for": ["rewrite-native"], "does": "counts a stage's Lang and C++ source lines by the record's rule (non-blank, non-comment)" },
+
+    { "file": "benchmarks/cc/paper-data/eqsat-timer", "for": ["rewrite-eqsat"], "does": "times the saturating road with an in-program span, which the W8 script deliberately does not do" }
+  ]
+}
