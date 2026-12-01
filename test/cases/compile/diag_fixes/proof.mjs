@@ -411,6 +411,15 @@ expectFix({
     accepted: true,
 })
 
+// An edit block in a position that expects a value: the advice is to write the block where a
+// function type is expected, which is not one edit -- so the report carries no fix, and the
+// registry does not promise one.
+expectNoFix({
+    label: 'edit-block-type',
+    file: 'probe/editview/block_type_not_a_function.cml',
+    name: 'SemanticDiag::EditBlockTypeNotAFunction',
+})
+
 // A name that resolves to nothing: the compiler does not know which name was meant, and a fix that
 // picks one is worse than a sentence.
 expectNoFix({ label: 'unresolved-reference', file: 'compile/semantic/unresolved_reference.cml', name: 'SemanticDiag::UnresolvedReference' })
