@@ -66,6 +66,17 @@ H2 现状（12-01 02:21 那遍，37 个读数）：C0 16 / C1 16 / C2 4 / C3 1�
    以及 `trans.*` 两条慢层红。
 4. **闸门在冻结提交上重跑**：`reports-index --check`、`check-doc-links --citations`、
    `diagnostics-catalog --verify-doc`、`--verify-ops`；`docsgen/` 的绿有保质期，落地前那一刻重算。
+5. **"Release 那层全绿"不许写成"没有缺陷"**（2026-12-01 实测）：同一棵树、同一批用例，
+   **Release 全绿而 Debug 出 5 条红**——`feat/runtime` 快层 `37 / 37 pass / 0 fail` 对 `37 / 36 / 1 fail`
+   （`killed by a signal: 1`），`feat/opt` 快层 `1211 / 542 pass / 0 fail` 对 `1211 / 538 / 4 fail`
+   （`killed by a signal: 3`）。五条是 `runtime.invariants.node_body_of_a_node_without_one_is_refused`、
+   `analysis.parallelism.fvm`、`commit_checks.camel_pass_is_asked_when_the_build_asks`、
+   `opt.rewrite_application.abandoned_leaves_nothing`、`opt.savepoint.rewrite_and_round`。
+   Debug 产物 `sha256 86f84ebca56d`（`built 2026-12-01T09:17:10`，构建机 `-Config Debug`，一次 211.4 s），
+   同一份产物上 `--tier debug` 三条全绿（`debug.view_escape_aborts` 等，`total: 3, pass: 3`）。
+   ⇒ 论文与冻结页凡写"整层绿"的地方，**必须写明是 Release 层**；Debug 层这 5 条红的分诊结论出来前，
+   **不许**把它们写成"已修"或"环境问题"。
+   （入口：`--build debug` 是既有开关，`CAMEL_HOME` 指 `out/debug` 不成立——`run-tests.mjs:720` 会覆盖它。）
 
 ## 五、谁在哪一格
 
