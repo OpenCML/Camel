@@ -409,3 +409,9 @@ nothing was read or pushed
 - **缺定义**：`+6`（`laws.cml` 里 18 行匹配 "rule" 的全是注释与函数名，没有任何 `rule` 声明）。
 
 **命令原文**（每条都在页 §A 的同一处，未加参数）：求导/ONNX/vmap/饱和 = `git ls-files -- src/stdlib/…` + 逐文件 `(Get-Content -LiteralPath <f> | Measure-Object).Count`；规则 = `Select-String '^\s*(export\s+)?rule\s'`；注册表 = `Select-String 'add\("([^"]+)"' src/stdlib/onnx/lowering.cpp`；`feat/linear` = `node test/tools/run-tests.mjs --tier fast --jobs 8 test/plans/feat/linear`。`[provenance] tip 87028974c8… | binary built 2026-12-01T12:40:13 | sha256 038471662a19`。
+
+### 论文三处改数（决策者 `D-1201-082 ③` 已定，照此改）
+
+1. `feat/linear`：**写 `607 total / 299 pass / 308 skip`**，`321` 撤掉（它是旧口径，两次读数都给不出 321）。
+2. **ONNX 注册表 `add("`：现在就是 `80`**（`77` 是 `3d2cd2625a` 上的旧值，今天已漂 +3）。
+3. **drop rule 去掉 `+6`，只写 `37`**（`+6` 没有可复现定义：`laws.cml`/`opt.cml`/`rewrite.cml` 按同一表达式都是 0）。

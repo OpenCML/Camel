@@ -102,3 +102,10 @@
 **C 与 G 分开计**（同一诊断、不同主语：调度 pass vs 改写 pass）⇒ 论文写"effect containment 共 3 条、两个主语"。
 **第 8 个根 `frame.h(154)`（`attempt.library.inline_opt.prl`）在 127 之外，单列一行。**
 *待决策者裁定*：那 21 个条目是否改成相对路径（测试计划归决策者）；协调者默认冻结后改。
+
+## 2026-12-01 决策者 `D-1201-082 ①`：21 条条目的处置与论文写法
+
+- **冻结后**把 `test/plans/feat/modules/stdlib_faults.plan.toml` 里那 21 个 `expect_diagnostic_file = "../../../../out/latest/stdlib/…"` 改成相对路径（同计划里 2 条写 `stdlib/array.cml` 的已经绿），改后重跑 Debug 整层取新红数。
+- **论文写法（已定）**：`Debug 127 条红 = 95 条落在 7 个不变量位点 + 21 条条目钉了 Release 安装目录 + 11 条另 7 种形状`；**第 8 个根 `frame.h(154)` 单列，不在 127 内**。
+- 那 11 条另 7 种形状：`JsonTooDeep` 耗尽原生栈(2)、autodiff capture 写的 effect containment(2)、tensor golden 快照/哈希漂移(3)、rules 静默 SIGSEGV(2)、改写 pass 上的 effect containment(1)、transpose 拒绝函数形状(1)。
+- 重算读数（`ed86f29a63`，Debug 整层 36 计划）：`127 → 101`，`disappeared 26 = 22（本次两个修）+ 4（`draft_undo.cpp:712`，待指认那一笔）`，`new 0`。
