@@ -1414,12 +1414,6 @@
       "new": "modules.autodiff_library_reverse/autodiff.or_in_stop_condition",
       "plan": "test/plans/feat/modules/autodiff_library_reverse.plan.toml",
       "split": false
-    },
-    {
-      "old": "modules.pass_as_value/value.module_pass_that_states_resources_is_refused",
-      "new": "modules.pass_as_value/value.module_pass_that_states_resources_keeps_its_uses",
-      "plan": "test/plans/feat/modules/pass_as_value.plan.toml",
-      "split": false
     }
   ]
 }
