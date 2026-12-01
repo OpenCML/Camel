@@ -171,3 +171,16 @@ H2 现状（12-01 02:21 那遍，37 个读数）：C0 16 / C1 16 / C2 4 / C3 1�
 批 C 真车读数（`b66894bfeda0`）：`merged 1 / skipped 0 / builds 0 (0.0 s) / reading 1 plan(s), 0 red, 0 new / pushed yes`，`reading` 原文 `the merge adds only pages and records`。
 - 旧工具遇"只动计划/记录"的批**也要走一趟构建**；新工具自己判 `the merge adds only pages and records` ⇒ **不构建**。
 - ⇒ 冻结夜里**只改计划/期望/记录的小车不吃构建时间**（这类车在冻结夜最多），真正的代码车照旧构建。这是那套改造的第二收益（第一是"合并位不再需要本地安装"）。
+
+## 2026-12-01 分支形状：枝尖不许是"只改生成物/记录"的提交（代价第一次这么具体）
+
+`merge-batch` 的 `noiseCommits` 规则：**只要枝里有一笔整笔都是噪声（`internal/reports/`、`internal/work/`、生成物），整枝跳过**，判词原文：
+```
+<lane>: it carries commits that change only generated files or records (internal/reports/, internal/work/), which a lane does not commit: <sha> docs: … written by the generator after the rebase
+```
+实例：`dm/each-syntax` 的 8 笔里 **7 笔是真代码**（`src/parse`、`src/compile/gct`、`src/kernel/diagnostics`，44 个文件），**只有枝尖一笔**是换底后生成器写出的诊断目录页 ⇒ `merged 0 / skipped 1 / builds 0`，整枝被跳。
+
+⇒ **冻结夜最怕的形状**：车看着好、形状不对、整枝被跳，而那时没人有时间 rebase 别人的枝。三条口径：
+1. **车道枝尖不许是生成物/记录提交**（规则 31 早已写着，这里是它第一次以"整枝被跳"的形式咬人）；
+2. 换底后**生成器写出来的页不要提交**——合并时由 `-Generate` 统一重生成并折进合并提交（今天刚验过这条路真的会落进提交）；
+3. 出现这种枝，**改枝的人只能是枝主**；协调者与合并位都不替别人 rebase。
