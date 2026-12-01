@@ -340,3 +340,29 @@ node scripts/test.js test/plans --tier fast --jobs 8
 **与红表比对**：对 `red-baseline.tsv`（**34 行**）⇒ `new=1 / fixed=12`，唯一 new 是 `selfchecks.merge_batch`，而它在 `red-baseline.tsv` 里本是**注释掉的 `# retired at 82380b14f2`** 行 ⇒ **是"复活"不是新缺陷**；对最新全量红表 `2026-12-01-daily-all-126f9065f2-reds.tsv`（43 行）⇒ **`new=0 / fixed=20`**，20 条 fixed 逐条验过**不是被跳过**（136 条 `[SKIP]` 里没有它们）。
 
 **两条信号红的处置**：`grad_captured_var_written.macro.opt`（SIGABRT）与 `capacity.fold_clone_limit`（SIGSEGV，`expected exit 1` 却崩）**冻结前不动**，进冻结后的 Debug/断言分诊名单（§5.5 那一族）。
+
+### 5.7 合并工具的一道缺口：改 `src/`/`stdlib/` 的车起不来（2026-12-01 实测，冻结夜前必须知道）
+
+**现象**：`lane/pass-as-function-census-value @ 0088fc3af0`（决策者批的 `census` 交回程序那一格）起批即中止：
+```
+merge-batch: regenerate on the host (docs/stdlib-reference.md, …), with the build of this batch
+merge-batch: regenerate on the host took 16.3 s (exit 4)
+merge-batch: the generated-file step on the host failed (exit 4): pwsh … -NoBuild -Generate -Jobs 4 -TokenClass funnel
+nothing was read or pushed
+[camel-remote] -NoBuild refused: this run sent sources that are newer than out/latest/bin/camel
+[camel-remote]   newer: src/stdlib/tiles/src/census.cpp
+[camel-remote]   newer: src/stdlib/tiles.cml
+```
+**根因（两处，都在 `scripts/merge-batch.mjs`）**
+1. `regenerateOnHost()` **写死** `-NoBuild`，而文件头注释说这一步是 "**with the build this batch just made**"——**注释与实现不一致**；
+2. 时序：`main()` 里 `L1220 tip = regenerateGenerated(baseSha, tip)` **在 `readTip`（构建+读数）之前**，且 `L1328-1331` 明说宿主那步**不在构建后重跑** ⇒ **批内不存在"构建后重生成页面"的路径**。
+
+**为什么"先手工建一次再起批"救不了**：宿主判据是 `find src include modules … -newer "$art_bin"`（`camel-remote.ps1` L3860-3866）⇒ 比的是**合并树上源文件的 mtime**，而批的合并动作**必然重写**这些文件 ⇒ 它们的 mtime 永远是"批开始的那一刻"，**永远比先建的二进制新**。
+
+**两条"能过闸但都该拒绝"的路**：`-AllowStale` 会让这一步**用旧二进制生成页面**（`CAMEL_GATE_STALE_ALLOWED` 写进读数，正是本条红的成因）；`touch -d` 改源文件 mtime 到二进制之前是**伪造时间戳骗闸**。**两条都不许**。
+
+**对冻结夜的含义**
+- 冻结夜的读数车（计划/用例车）**不受影响**——它们 `builds 0`；
+- **凡改 `src/` 或 `stdlib/` 的车，一律按"冻结后第一辆"排队**（现在有 `lane/pass-as-function-census-value`、`lane/opt-inline-vjp-tag`）；
+- 论文里**不出现依赖这一格的数**（`tiles` 的 `census` 是报告遍，论文没有数靠它）；
+- 工具怎么修（挪到 `readTip` 之后 / 按构建输入判断去掉 `-NoBuild` / 让 `-Generate` 自己先建）**归决策者**，协调者不代改。
