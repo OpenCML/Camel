@@ -309,3 +309,35 @@ b986cc3371 prl: a join skips only the siblings answered before its call…   (= 
 - **修正一处早先的判断**：`joinFork` 的 `yield()` 自旋**是放大器不是根因**（joiner 长时间在 region 外，别人更容易收集）；根因是**句柄里的引用没有任何根源**。⇒ 只把 join 换成已登记的阻塞等待**不会修好**它，只会把窗口缩小。
 **处置**：判**大改**（冻结前不动 `handoff.cpp`）；测据已用永久 `stress/` 用例固定（`test/cases/stress/handoff_prl_poison.cml`）；冻结后第一步 = 给"在飞的值"造根来源（`RootHandle` 落在 `ForkHandle` 上，或给 `handles_` 一条 tracer），**同时**把 `joinFork` 换到已登记的阻塞等待（`D-1201-075 ③` 的方向），并请决策者改 `36_gc_handle_rules.md` 第 4 节。
 **读数落在**：`D:\Temp\prl-uaf-logs\`（`CREATED.txt`、6 份 batch 日志、`runs.tsv` 120 行）。
+
+## 2026-12-01T11:20:00+08:00 曲线与 Debug 面的收口：`-t 4` 20/20 → `-t 8` 13 → `-t 12` 10 → 默认 9
+
+**曲线（最小用例、`--gc-check poison`、每批 20 次单独进程；连同前几轮共 190 次读数）**
+
+| 宽度 | 通过 | 红的形状 |
+|---|---:|---|
+| `-t 4` | **20/20** | — |
+| `-t 8` | **13/20** | 652339、786263、**647152**×2、105313、645230、876354 |
+| `-t 12` | **10/20** | 451102、**587637**×2、929786、786407、502041、876354、784730、849570、786263 |
+| 默认（宿主整宽） | **9/20** | 783707×2、786441、784730、929786、786407、561623、647062、779243、645230、SIGSEGV |
+
+合计 **136 次 `786497`、46 次错值、8 次"没有答案"**（4 次 SIGSEGV `rc=139`、1 次毒化守卫 `rc=134`、2 次 Debug 断言、1 次 SIGABRT）。**单调**；同一错值在同一批里出现两次 ⇒ 错值是**原子值**。
+
+**门槛（`handoff.cpp:194-230`，全部按 `workers = executor_.num_workers()`）**：`workers <= 1` 一次都不 offer；**在飞 fork ≤ `workers-1`**；**只从 `openCalls ≤ 2*workers` 的调用里 fork**。`-t` 即 `workerCount()`（缺省取宿主硬件线程数）⇒ `-t 4` = 在飞≤3、深度≤8；`-t 8` = ≤7/≤16；`-t 12` = ≤11/≤24；默认 = 宿主整宽。**这就是"`-t 4` 全绿"的机制**：不是 fork 被关掉，是在飞数量与可 fork 深度被压到几乎没有窗口。**先前那批 60/60 全绿是 `-t 4` 造成的，不能拿来反驳本缺陷。**
+
+**Debug 面（最锐利的一条读数）**：`-Tier debug` 真跑 `out/debug/bin/camel`（`sha256 a9613ec34e64`）后 10 次 = 6 过 / 2 SIGSEGV / **2 次断言中止**：
+```
+Camel Invariant Violation:
+    Location : ../src/kernel/include/camel/core/rtdata/base.h(181)
+    Function : T camel::core::rtdata::fromSlot(slot_t) [T = unsigned long]
+    Guarantee: slot_value != DeadSlot
+    Reading  : Accessing uninitialized slot: the slot was never written, and reading it as an
+               8-byte value would take the fill pattern for data
+```
+⇒ **Debug 下同一窗口表现为"调用者读了一个另一个线程从没填过的帧槽"**：不是内容过期，是**坑位没被写**。与根因同构：值被取走时槽还没被写。
+
+**方法论（两条，都踩过）**
+- **`-Config Debug` 只决定建哪个配置，不决定跑哪个产物**：`run-tests.mjs:1360` 只有**本层是 `debug`** 时才用 `out/debug`；所以 `-Config Debug` 配 `slow`/`fast` 计划会**建 Debug、跑 Release**（实测 `summary.json` 里 `build = "release"`），读数等于没证明任何事。
+- **`-StackTrace` 在这台宿主上打不出栈**（`Stack Trace: (not available on this platform)`），只点到检查点、点不到调用者；它只作诊断，不判绿红。
+
+**收尾状态**：探针与临时计划全部删除；借用树还回原 detached 点（`c91bf82dec`），工作树与主检出 `status --porcelain -uall` 均 0 行；`src/` 一字未改、无 commit、无 push。证据留在 `D:\Temp\prl-uaf-logs\`（`CREATED.txt`、11 份 batch 日志、`runs.tsv` 190 行、`SUMMARY.md`）。
