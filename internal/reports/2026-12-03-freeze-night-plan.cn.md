@@ -47,7 +47,7 @@ H2 现状（12-01 02:21 那遍，37 个读数）：C0 16 / C1 16 / C2 4 / C3 1�
 
 | 窗口 | 脚本（冻结提交里的） | 窗口里第一步 | 判据 |
 |---|---|---|---|
-| **H2**（`DESIGN §6.4` 的分段墙钟） | `internal/tools/rq2-h2-parts.ps1` | `-SelfTest`，把 `SELFTEST_RC` 记进读数 | `-Opt 0` 是主表、`-Opt 1` 单列一表 |
+| **H2**（`DESIGN §6.4` 的分段墙钟） | `internal/tools/rq2-h2-parts.ps1` | `-SelfTest`，把 `SELFTEST_RC` 记进读数 | **只出一张表**（`config,part,ms,share` + `total`）；维度是 **C0–C3 四个配置 × read/scalar/train/eval 四段**，**脚本没有 `-Opt`、H2 也不含这一维**（`D-1201-073 ③` 纠正：`-Opt 0`/`-Opt 1` 分表属 **W1**，那条在 §二 第 1/1b 行由 `benchmarks/rq1/matrix/run_cell.ps1` 跑） |
 | **prl**（`T_S`/`T_1`/`T_P` 三条计时判据） | `internal/tools/prl-window.ps1` | `-SelfTest`，把 `SELFTEST_RC` 记进读数 | 90 次 = 3 程序 × 6 档 × 5 次；表里对账 `sum_s` = 列出的 run 之和、`runs` = 真读到的次数 |
 
 **两条共同的硬规矩**（今天踩过）：**缺输入 `exit 2` 且不写文件**——没有二进制、没有日志、页上找不到命令来源，都不许"写一张空表还退 0"（`benchmarks/cc/perf-w` 那三个脚本就是这样无声骗人的，已修）。prl 那条的命令来源只有一处：`internal/reports/2026-12-01-w4-prl-window-recipe.cn.md` 的 `:51/:54/:57` 三种形 + 设计页 `:80` 的 P 阶梯 + `§四 :96-:98` 三个程序；**页上没有就停，不手写命令补上**。
