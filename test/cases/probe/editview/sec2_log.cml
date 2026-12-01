@@ -1,4 +1,5 @@
-// Design `docs/design/graph-editing/README.cn.md` section 2, example 2, verbatim.
+// The design page's example 2 (`docs/design/graph-editing/README.cn.md`), in the shape today's
+// library allows: `exit` still gives a `Node`, so the page's `match` unpack is not written here.
 // 加了效应时，块头写出新的函数类型
 // (`exit` hands the node out as a `Node`: a graph that hands nothing out is refused where `exit`
 // is written, so the example hands the node straight to the operators.)
