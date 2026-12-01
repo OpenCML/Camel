@@ -406,3 +406,11 @@ ninja: build stopped: subcommand failed.
 - **祖先关系也不等于内容**：`is-ancestor` 为 1（不是祖先）完全可能"内容全在"（以别的提交或别的方式进尖）。
 
 ⇒ 三条分开用：**"有没有东西要合"看内容（merge-tree 结果树 / 两点 diff）；"历史怎么走"看祖先；`cherry` 两者都不能替。** 排在车序之前先核这一条，能省一整车的构建与读数（今晚那车 8.1 s 就结束了，没烧构建）。
+
+## 2026-12-01 `0x000223`（`PassDeclarationStatesResources`）退役
+
+**我这条报错过一次**：我报给决策者的前提是"`builder_expr.cpp:1405` 还在发 `0x000223` 的拒绝，所以只能改措辞"。决策者的答复是：**那一行是旧树**；当尖（`gh/integration`）那里发的是 `ImportNameNotExported`，上面的注释写明"声明了资源的遍是值、这里不拒绝"，`src/` 里只剩定义（`semantic.h:509`、`messages/semantic.cpp:1977`、`registry.tsv:712`、`examples.tsv:201`），`examples.tsv:201` 指的 `take_pass_that_states_resources.cml` 现在**编译通过**。
+
+⇒ 处置：**整个退役**（删枚举、消息、两表各一行，生成器重生成两份文档，一笔，`--check` 绿），不再选"只改措辞"。派工第一步是**在当尖复核"有没有发射点"**，有就退回措辞版。
+
+**教训**：引用 `file:line` 之前先在**要报的那棵树**上 `git grep` 一次——我引的是一份已经前进过的树里的行号，等于把旧事实当现行事实；这跟"注释不能当机制"是同一类错。
