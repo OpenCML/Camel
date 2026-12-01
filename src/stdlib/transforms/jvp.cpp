@@ -30,8 +30,9 @@
 #include "camel/core/rtdata/tuple.h"
 #include "camel/core/tangent_space.h"
 #include "camel/core/type/composite/array.h"
-#include "camel/core/type/enum.h"
+#include "camel/core/type/composite/stream.h"
 #include "camel/core/type/composite/tuple.h"
+#include "camel/core/type/enum.h"
 #include "camel/core/type/resolver.h"
 
 #include "camel/runtime/draft.h"
@@ -4024,10 +4025,17 @@ bool liftGraph(
                     return fail(refusal);
                 }
                 const rt::GCNode *calleeFace = nodeOf(function, calleeValue);
+                const Type *faceType = calleeFace != nullptr ? calleeFace->dataType() : nullptr;
+                // A value of a stream type is its step function (StreamType::stepType): a call of
+                // a stream is one pull, and its signature is the one the stream type gives it.
+                // Every other callee is a function value already.
                 auto *calleeType =
-                    calleeFace != nullptr
-                        ? tt::as_ptr<FunctionType>(const_cast<Type *>(calleeFace->dataType()))
-                        : nullptr;
+                    faceType == nullptr
+                        ? nullptr
+                        : (faceType->code() == TypeCode::Stream
+                               ? tt::as_ptr<core::type::StreamType>(const_cast<Type *>(faceType))
+                                     ->stepType()
+                               : tt::as_ptr<FunctionType>(const_cast<Type *>(faceType)));
                 if (calleeType == nullptr) {
                     discardBranches();
                     return fail(refusal);
