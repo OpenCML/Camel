@@ -5,7 +5,7 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：460 页（`<日期>-<主题>.cn.md`）
+## 索引：461 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
@@ -15,6 +15,7 @@
 | 2026-12-01 | [`2026-12-01-c-branch-triage.cn`](2026-12-01-c-branch-triage.cn.md) — C 档里 9 条"无记录"的枝：排进队列还是判存档 |
 | 2026-12-01 | [`2026-12-01-citable-readings.cn`](2026-12-01-citable-readings.cn.md) — 论文可复现性 · 可引读数清单 |
 | 2026-12-01 | [`2026-12-01-daily-all-126f9065f2.cn`](2026-12-01-daily-all-126f9065f2.cn.md) — 全层读数（12-01，尖 `126f9065f2`） |
+| 2026-12-01 | [`2026-12-01-daily-all-tier.cn`](2026-12-01-daily-all-tier.cn.md) — 全量层 35 小时后的第一次：45 条红里 11 条是同一处 `replace` |
 | 2026-12-01 | [`2026-12-01-debug-reds-readings.cn`](2026-12-01-debug-reds-readings.cn.md) — Debug 账目三格：#3 真修一处，#1 与 #2 当尖复核为绿 |
 | 2026-12-01 | [`2026-12-01-doc-links-code-boundaries.cn`](2026-12-01-doc-links-code-boundaries.cn.md) — 文档链接检查的代码边界：25 个探针，逐类给"现在会不会误判"和一行判定命令 |
 | 2026-12-01 | [`2026-12-01-editview-undeclared-signature-hole.cn`](2026-12-01-editview-undeclared-signature-hole.cn.md) — `edit` 块的声明不是函数类型时：提交照常发生，块的值读出来是外来内存的一串整数 |
