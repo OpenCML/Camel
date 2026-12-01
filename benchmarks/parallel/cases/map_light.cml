@@ -1,14 +1,10 @@
-// `map`, `filter` and `reduce` over a large array with element functions of a few built-in
-// operators each: the work of an element is far smaller than a task.
+// `each` over a large array, the same array kept by a condition, then `reduce`: the element work of
+// the first two is a few built-in operators each, far smaller than a task.
 
 func main() sync {
     let n = 300000
-    let values = (0 .. n)->map<func (x: int) => int {
-        x * x % 1000 + 1
-    }>
-    let kept = values->filter<func (x: int) => bool {
-        x % 3 == 0
-    }>
+    let values = each for x in 0 .. n do x * x % 1000 + 1
+    let kept = each for x in values if x % 3 == 0
     let total = kept->reduce<func (acc: int, cur: int) => int {
         acc + cur
     }, 0>
