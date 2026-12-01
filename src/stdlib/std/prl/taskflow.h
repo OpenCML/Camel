@@ -630,9 +630,12 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     // the interpreter of the calling thread instead of evalGraph. What the two sides agree on
     // at that boundary is written at TaskflowBytecodeHandoff::call.
     //
-    // CAMEL_TF_BYTECODE=0 switches the hand-off off (every graph is evaluated by the
-    // scheduler, as before); it is also off under CAMEL_TF_LINEAR and while an execution
-    // observer or the inspection mode is active. CAMEL_TF_DIAG=1 prints the decision per graph.
+    // The pass parameters switch it: `std::prl bytecode=false` turns the hand-off off (every
+    // graph is evaluated by the scheduler, as before 4.3.3), `linear=true` asks for the
+    // node-by-node evaluator, and `diag=true` prints the decision per graph. It is also off while
+    // an execution observer or the inspection mode is active. (The environment variables these
+    // three names once were -- CAMEL_TF_BYTECODE, CAMEL_TF_LINEAR, CAMEL_TF_DIAG -- are gone:
+    // pass settings are pass parameters since the standard library declares them, std.cml.)
     std::unique_ptr<TaskflowBytecodeHandoff> handoff_;
     /// Classifies the graphs reachable from `root`, compiles the serial ones -- and the graphs of
     /// a loop with nothing to fork, which run as one sequential call of the same image -- and
