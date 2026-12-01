@@ -377,3 +377,13 @@ ninja: build stopped: subcommand failed.
 **我的过失**：今天有一次把 docs/history 的一笔提交落进了负责人主检出 `D:\Projects\Camel` 的 `develop` 上（`0df9b5263f`），随即 `git reset --hard origin/develop` 收回。收回本身没造成残留（status 0 行），但**动作本身是错的**。
 **决策者裁定（照办）**："以后主检出只做 `--ff-only`，任何写都不在那里。"
 ⇒ 我的操作口径改成：主检出**只**用于 `git -C D:\Projects\Camel fetch` 与 `merge --ff-only`（晋级之后快进时），**一切提交、分支操作、工作树改动都在 `Camel-wt\<lane>` 或 `Camel-wt\docs` 里做**；`git reset --hard` 在主检出一律不用。
+
+## 2026-12-01T12:25:00+08:00 清理：已合进 integration 的本地分支一次删掉 32 条
+
+**起因**：插件提醒"已合进 develop 却没删的本地分支 39 条（上限 20）"。
+**做法（照铁律 12 的口径，只删"已合并且没被工作树占着"的）**：
+1. `git branch --merged origin/integration`，只取 `lane/` `docsgen/` `record/` `seat/` `fix/` 前缀；
+2. 用 `git worktree list --porcelain` 把被工作树占着的排除（**被占着的一条都没删**，本轮排除数 0）；
+3. 逐条 `git branch -d`（**`-d` 不是 `-D`**：git 自己会拒未合并的；`git branch -d` 拒绝的一条都没出现，即这 32 条确实都已合）。
+**结果**：`merged candidates = 32 → deleted = 32, refused = 0`；本地分支总数 331（其中大部分是 `docsgen/` 与旧 `lane/` 未合/存档枝，未动）。
+**未动**：未合的四条（`dm/each-syntax-2`、`lane/fvm-signature-probe`、`lane/opt-inline-vjp-tag`、`lane/ssa-loop-carried`）与它们的存档标签；主检出 `D:\Projects\Camel`（决策者 `D-1201-077 ⑪`：只做 `--ff-only`，删分支也在 `Camel-wt\docs` 里做）。
