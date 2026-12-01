@@ -260,3 +260,15 @@ n/signatures/nn.cml:116 把形状符号 [N,C,H,W] 当成值（xtents 是 int[]�
 - **`--tier debug` 全绿**：`[PASS] debug.view_escape_aborts 193.79 ms`、`[PASS] debug.view_escape_aborts_alias 221.04 ms`、`[PASS] debug.camel_pass_commit_checks_asked_by_the_build 976.21 ms`、`[SUMMARY] total: 3, pass: 3, fail: 0`。
 - **判据 ④ 原文里的 `regions_ensure_refused` 这个仓里不存在**：扫 60 条 `lane/`、`dm/`、`seat/` 枝 `git grep -l 'regions_ensure' <ref> -- test` **0 命中**、尖上 `test/` 下 0 命中，只有本事项两处文字提到它 ⇒ **判据指向一个从来没落进仓的用例**。**真正的 Debug 专用 SIGABRT 用例是 `debug.view_escape_aborts`**（`test/plans/debug/view_escape.plan.toml`：`CAMEL_ASSERT_NOT_VIEW` 在 Debug 里 abort，Linux 上 `signal = SIGABRT`、`exitCode = null`），**已在这次 Debug 产物上通过**。
 - **`feat/runtime` / `feat/opt` 的 Debug 读数待补**：第一次用 `-NoBuild` 跑出来的是 **Release** 产物（`binary built 08:50:47`、`sha256 ef749c566697`），按 `camel-remote.ps1:119` 只有 `-Tier debug` 才读 `out/debug` ⇒ 那两份**不算** Debug 读数；改为 `CAMEL_HOME=<tree>/out/debug node scripts/test.js … --tier fast` 重跑，判据是 `[provenance]` 里 `binary built 09:17:10`、`sha256 86f84ebca56d`。
+
+## 2026-12-01 Debug 五条红的分诊（协调者摘要，原文取自 `sha256 86f84ebca56d`）
+
+- **道具**：同一棵树 `3ae12cdec42e`、Debug 产物 `binary built 2026-12-01T09:17:10` / `sha256 86f84ebca56d`、`tier fast`、`jobs 8`。`feat/runtime`：`total: 37, pass: 36, fail: 1, killed by a signal: 1`；`feat/opt`：`total: 1211, pass: 538, fail: 4, killed by a signal: 3`。同一份产物上 `--tier debug` 三条全绿（`total: 3, pass: 3`）。
+- **分类结果：2 条口径、3 条真缺陷（2 个根因）**——不是"5 个缺陷"，也不是"环境问题"。
+  1. `runtime.invariants.node_body_of_a_node_without_one_is_refused` = **只在 Release 成立的钉子**。Debug 吐 `Camel Debug Assertion Failed` @ `graph.h(1082)`、`Expression : n != nullptr && n->hasPayload()`；条目期望 `GUARD` 的三句。`ASSERT` 在 `GUARD` 之上、`NDEBUG` 下为空 ⇒ Debug 先 `abort`。两构建都按设计 `abort`，**不是实现错**。
+  2. `commit_checks.camel_pass_is_asked_when_the_build_asks` = **只在 Release 成立的钉子**（不是 signal）。四条 `output does not contain 'CAMEL_CHECKS …'`；`stderr` 只有一行 `Pass 'opt::cse' returned a program whose call site reaches past the type it declares …`。checks build 自己先问，`asks=0` 的输出必然不出现；`debug/` 那条钉 `asks=1`，**期望互斥**。
+  3. `analysis.parallelism.fvm` = **真缺陷**（Release 看不见）。`expected exit 0, got signal SIGABRT (rc=134)`；`Camel Debug Assertion Failed` @ `common/tree.h(66)`、`node->parent_ == nullptr`、`Node already has a parent` ⇒ 同一个 `Load` 节点被挂两个父亲。
+  4. `opt.rewrite_application.abandoned_leaves_nothing` = **真缺陷**。`Camel Invariant Violation` @ `runtime/draft_undo.cpp(712)`、`Guarantee : rollbackTo leaves the draft the mark found`、`Reading : … (mark at 3 node(s), draft at 5); a write of that class went round its hook`。
+  5. `opt.savepoint.rewrite_and_round` = 同上、**同一根因**（`mark at 7, draft at 8`）。
+- **连带事实**：`camel-remote` 不转发 `--build`（`--tier fast × Debug install` 无拼法；`CAMEL_HOME` 写死 `out/latest`，`--tier debug` 又强制只选 debug 层）⇒ 这五条原文只走一次例外路径取得，指纹两次一致。
+- **去向**：①② 需要计划格式"按构建限定/多句之一"字段（元层）；③④⑤ 各开一项（`tree.h(66)`、`draft_undo.cpp(712)`），冻结后修；冻结页 §四 第 5 条已按上表改写，禁止笼统写"5 个缺陷"或"环境问题"。
