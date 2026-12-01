@@ -445,6 +445,20 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
         bool prepared      = false;
     };
     static constexpr size_t kNoBytecode = std::numeric_limits<size_t>::max();
+    /// What the linear walk does at a node, worked out once when the plan is built: the node's kind
+    /// and, for an operator, the two declarations that decide how it is run (`isMarked`,
+    /// `callsGraphs`) are facts of the graph version, not of the round. Filled beside `opers` in
+    /// buildGraphPlan, from the same `ExecPlan` snapshot, and rebuilt with the plan when a graph
+    /// version changes.
+    enum class LinearAction : uint8_t {
+        Skip,           // Data, Port, Loop: the value is in its slot already
+        Call,           // Func, Call
+        MarkedOper,     // the scheduler runs the element calls itself (`:mark/...`)
+        CallsGraphsOper,// the operator calls graphs: it owns the region around the call
+        LinearOper,     // an operator whose function is a plain pointer: executePreparedOperator
+        LinearNode,     // any other node kind the walk dispatches on (a JOIN, a GATE, a conversion)
+        Brch,           // the walk selects an arm here
+    };
     struct GraphPlan {
         camel::runtime::GCGraph *graph = nullptr;
         // The execution plan of the graph version, shared with the other back ends. Held here,
@@ -479,6 +493,11 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
         // once the node has run.
         std::vector<PreparedOper> opers;
         std::vector<camel::runtime::gc_data_idx_t> operArgs;
+        /// Per topo index: what the linear walk does there. The walk meets the same nodes every
+        /// round of an `each`; looking their kind and their operator's declarations up again in
+        /// each round is what a repetition of tiny rounds paid for 55-60 ns a node (see
+        /// runNodesInRange). One byte a node, filled in buildGraphPlan.
+        std::vector<uint8_t> linearActions;
         /// The function of each operator node, by node reference, resolved the first time the node
         /// runs: null until then. A plan is a value and keeps no table a back end writes in place,
         /// so the table a run fills in is the run's, kept with the graph version it belongs to.
@@ -697,6 +716,11 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     /// the way the whole walk takes it, and a repetition in it is refused (the caller has checked).
     void runNodesInRange(
         GraphPlan &plan, ctx::Frame *frame, TaskflowGcRegion &region, size_t from, size_t to);
+    /// What the linear walk does at `ref`: its kind, and for an operator the two declarations that
+    /// decide how it runs. Worked out once per plan (buildGraphPlan) and read from
+    /// GraphPlan::linearActions, so a round of an `each` does not look either up again.
+    static LinearAction linearActionOf(camel::runtime::GCGraph *graph,
+                                       camel::runtime::gc_node_ref_t ref);
     void executeCallNode(
         camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t nodeRef, ctx::Frame *frame,
         TaskflowGcRegion &region);
