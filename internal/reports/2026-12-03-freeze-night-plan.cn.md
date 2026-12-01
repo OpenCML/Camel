@@ -77,3 +77,32 @@ H2 现状（12-01 02:21 那遍，37 个读数）：C0 16 / C1 16 / C2 4 / C3 1�
 | 整层读数与红表比 | `seat-merge-1` |
 | 冻结点、合并、推 integration | `seat-merge-2` |
 | 论文数与页面 | 协调者 |
+
+## 六、`step.elementwise` 这条红：冻结夜怎么写它
+
+这条**不是**"数变了所以改期望"，也不是"指得出某一笔的缺陷"。四种写法的分界如下，冻结夜只准用第 4 种。
+
+| 事实 | 读数 | 树 |
+| --- | --- | --- |
+| 旧规则集下**期望值是测出来的真值** | `[PASS] step.count`、`[PASS] step.elementwise`、`[SUMMARY] total: 2, pass: 2, fail: 0` | `87415d88af`（11-16） |
+| 中间**跑不起来**（红的理由换过一次） | `no derivative rule for operator ':op/access_key' of type 'Block[]'` | `6bace0f534`（11-23） |
+| 同上 | `no derivative rule for operator ':op/cast' of type 'f32[16, 16, 32, 16]'` | `b9aa2359a3`（11-23） |
+| 现在是**数值错** | `tensor:add 218.00 calls/step, 1 block(s) of 251199 bytes per call`、期望 `495676` | `22aa42ad27`（11-24）起，当尖同值 |
+
+**守恒检查不通过**：旧 `34 × 495676 = 16,852,984 B/step`，新 `218 × 251199 ≈ 54,761,382 B/step`（**3.25×**，调用数 **6.41×**）⇒ 不是重新切块、也不是融合。
+
+**机理（候选，未落成一笔）**：11-22/23 那批"四个结构算子按算子调用"重写 + 成员读反向改为**整块 tangent 聚合**（`tangentAggregateOf` 造 `:op/fill`，其余位置补零），于是每读一个成员就多一组 add ⇒ 次数上升、每次变小、总量上升。**没有任何一笔的正文说"多做这些分配是有意的"**，所以按规矩**不判"对的"**。
+
+⇒ **冻结夜写法**（第四种）：`step.elementwise` 记**红**、写明**已复现**、**区间已知**（`87415d88af` 通过 → `22aa42ad27` 起 218/251199，中间两处拒跑），**不写"优化器变慢了 N 倍"**（那需要时间读数，构建机没有），**不改期望、不加 `known_fail`**。论文里凡引这个元素字节数的句子，一律换成"这条守卫今天红，见红表"。
+
+**两处拒跑的原文**（`camel-remote` 的记录里每个 `[stderr]` 行截在 256 字符，所以下面就是记录里存在的部分；完整段落在宿主 scratch，未取——要全段得再跑一次构建，冻结前不占机器）：
+
+```
+# 6bace0f534（2026-11-23）  [SUMMARY] total: 2, pass: 0, fail: 2   RUN_EXIT=1
+[stderr] (step)/tmp/tmpddm9l1vx/step.cml:114:33: [Error]: An error has occurred: autodiff: no derivative rule for operator ':op/access_key' of type 'Block[]': a differentiated value passes through it, so its gradient cannot be dropped silently. The ...
+
+# b9aa2359a3（2026-11-23）  [SUMMARY] total: 2, pass: 0, fail: 2   RUN_EXIT=1
+[stderr] (step)/tmp/tmp8ce6d9lk/step.cml:85:12: [Error]: An error has occurred: autodiff: no derivative rule for operator ':op/cast' of type 'f32[16, 16, 32, 16]': a differentiated value passes through it, so its gradient cannot be dropped silently....
+```
+
+同一句 `a differentiated value passes through it, so its gradient cannot be dropped silently` 出现在两处 ⇒ 那段时间里的红**不是"数错了"，是"算不出来"**：**这正好是论文里"优化器会失败"那句话的实证**，写进去比只写"有一条红"有力。
