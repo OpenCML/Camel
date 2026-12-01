@@ -391,11 +391,6 @@ node_handle_t Builder::pathAssignmentOf(const GCT::node_ptr_t &gct) {
     // A `var` built as a value has no cell to store into: `x.f = e` rebuilds the whole value and
     // rebinds the name (`ssaAssignmentOf`), and the array is copied rather than taken.
     const SsaEnv::Entry *ssaTarget = isVariable(variable) ? nullptr : ssa_.find(nodeScope_, name);
-    // A path written after a call wrote the name through its `var` parameter rebuilds the whole
-    // value over the version the callee left, so the write-back is taken before the path is.
-    if (ssaTarget != nullptr && flushVarArgumentWriteBack(name) != nullptr) {
-        ssaTarget = ssa_.find(nodeScope_, name);
-    }
     // A `var` a loop head carries as state is no cell of this body: the name stands for the round's
     // value, so there is nothing to take an array out of (`inPlace` below), and the write is the
     // round's next state (loopStateAssignmentOf).
@@ -582,13 +577,6 @@ node_handle_t Builder::ssaAssignmentOf(const GCT::node_ptr_t &gct) {
     }
     const std::string name       = moduleLevelName(target->name());
     const SsaEnv::Entry *binding = ssa_.find(nodeScope_, name);
-    // A write that stands after a call wrote this name through its `var` parameter starts from the
-    // version the callee left: the write-back is taken here first, so `x = e` after `f(x)` does not
-    // throw the call's write away (design principles 3.5: the value the call handed back is the
-    // name's value from then on).
-    if (binding != nullptr && flushVarArgumentWriteBack(name) != nullptr) {
-        binding = ssa_.find(nodeScope_, name);
-    }
     // ① first cut: a name bound to a version is written the way the SSA one is -- the name is
     // rebound to the value and nothing is stored. A write met in another epoch has left the
     // context that declared the name: the cell is made then, and the write is the cell path's.
