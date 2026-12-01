@@ -276,7 +276,7 @@ args = ["${case}"]
 # One run: the check runs the binary itself over the cases it names.
 backends = ["nvm"]
 expect_exit = 0
-expect_stdout_contains = ["[FAMILY] :enum/tag cases=6 nodes=6", "[FAMILY] :enum/field cases=4 nodes=5", "[FAMILY] :enum/make cases=0 nodes=0", "[FAMILY] ok"]
+expect_stdout_contains = ["[FAMILY] :enum/tag cases=6 nodes=6", "[FAMILY] :enum/field cases=5 nodes=12", "[FAMILY] :enum/make cases=1 nodes=6", "[FAMILY] ok"]
 expect_output_not_contains = ["[FAMILY] RED"]
 timeout_ms = 300000
 
