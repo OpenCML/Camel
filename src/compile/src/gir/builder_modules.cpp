@@ -451,16 +451,24 @@ describeResources(const camel::core::sem::ResourceSignature &signature, const Fu
 /// takes to a type; this is the one reader that has the type and needs the record -- the general
 /// pass call entry, which has no clause of its own and takes the pass's (design principles 9.1,
 /// 9.3: a pass is a value through its operator, and the declaration is what that value carries).
-camel::core::sem::ResourceSpec
-resourcesOfSignature(const camel::core::sem::ResourceSignature &signature) {
+camel::core::sem::ResourceSpec resourcesOfSignature(
+    const camel::core::sem::ResourceSignature &signature, const std::string &module) {
     camel::core::sem::ResourceSpec spec;
     spec.result         = signature.result;
     spec.allocates      = signature.allocates;
     spec.externalEffect = signature.external;
     spec.spelling       = signature.spelling;
+    // A clause writes a resource of its own module bare (`uses driver`), and the record names it
+    // the way the module that declares it writes it (`tiles:driver`): one resource, one name, or
+    // the registry would hold the same driver twice.
+    const auto qualified = [&module](const std::string &resource) {
+        return resource.find(':') == std::string::npos ? module + ":" + resource : resource;
+    };
     for (const auto &use : signature.ambient) {
         camel::core::sem::ResourceAccess access;
-        access.resource  = {.cls = camel::core::sem::ResourceClass::Ambient, .name = use.name};
+        access.resource = {
+            .cls  = camel::core::sem::ResourceClass::Ambient,
+            .name = qualified(use.name)};
         access.binding   = {.kind = camel::core::sem::ResourceBinding::Kind::Ambient, .index = 0};
         access.mode      = use.mode;
         access.modifiers = use.modifiers;
@@ -635,7 +643,7 @@ void Builder::declareNativeOperator(const GCT::node_ptr_t &gct) {
         // declaration here, where the declaration is.
         auto &table = camel::core::OperatorTable::instance();
         table.set(uri, {.pure = false});
-        table.declareResources(uri, resourcesOfSignature(written));
+        table.declareResources(uri, resourcesOfSignature(written, module_->name()));
         funcType = funcType->withResources(written);
     } else if (declaredSpec != nullptr) {
         // The operator's own resources, when it has any to state. A pure operator's record is the
