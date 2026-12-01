@@ -2510,6 +2510,7 @@ c54ea4b7b647a64b ok test/cases/consistency/comprehension/each_forms.cml
 90857619059ab918 ok test/cases/consistency/comprehension/each_names_stay_names.cml
 3dc1e8ff8f46f1f2 ok test/cases/consistency/comprehension/each_zip_unequal.cml
 f2bb9f4c4a749edd ok test/cases/consistency/comprehension/err_condition_type.cml
+0369fcca76f7e991 ok test/cases/consistency/comprehension/err_each_body_gives_no_value.cml
 2ee7e792a1a86359 no test/cases/consistency/comprehension/err_each_do_omitted_two.cml
 3fed363e17cd8adb no test/cases/consistency/comprehension/err_each_without_for.cml
 59f77d6f846323e4 ok test/cases/consistency/comprehension/err_element_type.cml
