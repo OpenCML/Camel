@@ -29,6 +29,7 @@
 #include <algorithm>
 #include <format>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <ostream>
 #include <string>
@@ -105,17 +106,36 @@ std::optional<gc_node_ref_t> nodeWithNormInput(const GraphDraft &draft) {
 std::optional<Probe> makeProbe(UndoClass cls, GraphDraft &draft) {
     switch (cls) {
     case UndoClass::Nodes: {
-        // The node's own content, changed and put back: a flag rather than a type, because any
-        // node has one and no two values of it are equal.
+        // Both halves of the class, because the journal writes them differently and the audit asks
+        // about both. The body of a node that was already there is changed in place and put back by
+        // its hook: a flag rather than a type, because any node has one and no two values of it are
+        // equal. A node the segment *appends* has no body at the mark to put back -- the rollback
+        // takes it away by emptying its slot, which is what `sameNodes` asks of every slot past the
+        // mark (draft.h, `rollbackTo`: the ids are not given back). This probe appended nothing
+        // until now, so the second half was never walked by the self-check, and the audit went a
+        // month without meeting the shape it was losing.
         const gc_node_ref_t id = firstLive(draft);
         if (id == camel::runtime::kInvalidNodeRef) {
             return std::nullopt;
         }
         const uint8_t old = draft.header(id)->runtimeFlags;
+        auto appended     = std::make_shared<gc_node_ref_t>(camel::runtime::kInvalidNodeRef);
         return Probe{
             cls,
-            [id, old](GraphDraft &target) { target.setNodeRuntimeFlags(id, old ^ 1u); },
-            [id, old](GraphDraft &target) { target.setNodeRuntimeFlags(id, old); },
+            [id, old, appended](GraphDraft &target) {
+                target.setNodeRuntimeFlags(id, old ^ 1u);
+                // A node of the plainest shape: the append is the point, so the body it carries is
+                // whatever `DraftNodeInit`'s defaults name.
+                *appended = target.addNode(camel::runtime::DraftNodeInit{});
+            },
+            [id, old, appended](GraphDraft &target) {
+                target.setNodeRuntimeFlags(id, old);
+                // The rollback takes the appended node away; a round whose hook was skipped leaves it
+                // standing, and this is what puts the draft back so the next round starts clean.
+                if (*appended != camel::runtime::kInvalidNodeRef && target.header(*appended) != nullptr) {
+                    target.eraseNode(*appended);
+                }
+            },
         };
     }
     case UndoClass::Regions: {
