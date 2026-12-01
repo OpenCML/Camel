@@ -56,3 +56,15 @@
 2. **"14 条"对不上**：根表在 `84d6755c0b` 上是 14 条，`ea062afec2` 上两种 tier 都是 **10 条**（名字集相同）⇒ 差集 4 个名字与"被哪一笔改掉/改名"必须能指到提交，**否则论文里的 14 是没树的数**；已派原车道补这条对账。
 
 **未测（明说）**：Debug **整层**没跑（只跑该计划）；`nvm/jit/prl` 后端未测（计划只选 `fvm`，`back end not selected: 88`）。冻结夜整层跑一次补齐。
+
+## 2026-12-01 结论：#3 A 组 8 条修好（`arrayLengthReason` 入口守卫，6 行），B 组 4 条留冻结后
+
+**改动**：`lane/debug-reds-type-cast @ a356c4f23e`（父 = 当尖，`src/compile/src/gir/builder_diagnostics.cpp`，**+6/−1**）：`arrayLengthReason` 入口加守卫 `type == nullptr || type->code() != TypeCode::Array ⇒ return {}` —— 把"不是数组"归到 `:2832` 已经在用的 `stated == nullptr` 语义（"不是这条问题"），调用方接着问下一个问题。
+
+**判据（命令 + 读数）**：Debug 层 `-Tier fast -Build debug -Jobs 1`（读数前 `-Config Debug -Build debug` 重建，日志带 `[camel executable (debug)]`）：A 组 8 条（`context.{tuple_argument,argument_field,return_field}_text`、`literal_conversion.float_to_int`、`body_literal`、`typeof_inside_tuple_is_refused`、`typeof.declaration_type`、`type_identity.void_member`）逐条 `SIGABRT(type.h(45), Target=ArrayType)` → **`[PASS]`**；用例自己的 `verify_*` 逐项对上（`SemanticDiag::DeclaredTypeMismatch, line 15, column 29` + `This value has type 'string', which is not the declared type 'float'`）；五个计划 Debug `fail` `3/1/1/2/1` → **`0/0/0/0/0`**（`literal_context 95/56/0/39`、`literals 30/21/0/9`、`generics 55/51/0/4`、`static_expansion 88/85/0/3`、`type_identity 9/9/0`）。
+
+**Release 不变差**：`feat/compile` `2545/1936/1/608` 改前改后逐字相同（唯一红 `transpose_loop_escape.two_values_of_two_kinds.nvm` 本来就在）；`feat/modules/autodiff_library_reverse.plan.toml` `128/69/0/59` 相同；**新红 0**。
+
+**B 组 4 条（冻结后）**：改后**仍然炸**，`Target = FunctionType`，与本次改动无关——`autodiff_library_reverse` fail=4、`compile/transforms` fail=3 逐名不变。入口：`src/kernel/core/data/composite/func.cpp:41`（`FunctionData::funcType()` 无条件 `as_ptr<FunctionType>(type_)`）与 `src/stdlib/transforms/transpose/walk.cpp:5043/5075`；已排除 `jvp.cpp:459-460`、`jvp_operator.cpp:94-98`、`autodiff/operators.cpp`（都有 `code() == Function` 守卫）。栈拿不到（`assert.cpp:106-123` 只在 `_WIN32` 取 `std::stacktrace`）⇒ 冻结后 gdb 或一次性打印。
+
+**证据**：`D:\Temp\task654\fix\`（`before-release-*`、`after-release-*`、`after-debug-*`）、`D:\Temp\task654\dbgruns\`（改前 Debug 36 份）。
