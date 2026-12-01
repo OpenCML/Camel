@@ -1,22 +1,25 @@
 id = "stress.para.handoff_prl_poison"
 
-# A stress plan: it presses on one module and no automatic reading runs it -- not a merge, a
-# promotion, a whole-tree reading or the measurement line, and `--changed` never selects it. It is
-# run by naming it (`node scripts/test.js test/plans/stress/para/handoff_prl_poison.plan.toml
-# --tier slow`) while working on the parallel scheduler.
+# A stress plan: it presses on one module. No merge and no promotion runs it, `--changed` never
+# selects it, and the measurement line names its own plans; the whole-tree reading does run it, so the
+# number this program prints is a red reading whenever the scheduler moves an object under the
+# collector. It is run by naming it
+# (`node scripts/test.js test/plans/stress/para/handoff_prl_poison.plan.toml --tier slow`) while
+# working on the parallel scheduler, and by the whole-tree reading.
 #
-# It is here rather than in `feat/` for a reason that is not cost: the program prints one number
-# and costs about 0.2 s, but the poisoned scheduler prints a different one now and then. A value
-# that is in flight across threads is in no root the collector walks, and the join spins waiting
-# for it, so which run reads a moved object is decided by timing. A case that is wrong now and then
-# cannot sit in a layer a merge reads, and it cannot be added to the poison sweep
-# (`feat/mm/gc_poison_sweep`) either -- that sweep copies other plans' tests and keeps a sample of
-# them, so the entry it kept would be green or red by luck.
+# It is here rather than in `feat/` for a reason that is not cost: the program prints one number and
+# costs about 0.2 s, but the poisoned scheduler prints a different one now and then. A value that is in
+# flight across threads is in no root the collector walks, and the join spins waiting for it, so which
+# run reads a moved object is decided by timing. A single run that is wrong now and then cannot fail a
+# layer a merge reads, and the entry cannot be added to the poison sweep (`feat/mm/gc_poison_sweep`)
+# either -- that sweep copies other plans' tests and keeps a sample of them, so the entry it kept would
+# be green or red by luck.
 #
-# So this entry is the evidence, not the guard: `expect_stdout_exact` states what the program must
-# print, and the judge -- repeated runs that all print the same thing and none of which crashes --
-# belongs to the person running the plan. When the scheduler's poisoned run is fixed, the same case
-# becomes a `regress/` case.
+# So this entry is the evidence, and the whole-tree reading is where the evidence shows: the program
+# prints the sum of eight rounds of the shape, so one moved object among the eight is a different
+# number and the reading is red. Eight rounds cost about 1.6 s; one round would be green on most days
+# and would not show the wall. When the scheduler's poisoned run is fixed, all eight print the right
+# number, the sum is right, and the case becomes a `regress/` case with nothing to delete.
 
 order = 370
 tier = "slow"
@@ -24,7 +27,7 @@ tags = ["feat", "para", "prl", "gc", "program"]
 
 # The layer is the house one for `--gc-check` entries: `stress/mm/gc_root_window.plan.toml` says it
 # beside its own poison entries ("the entries that run under `--gc-stress` or `--gc-check` are in
-# the slow layer"). Naming the plan therefore needs `--tier slow`.
+# the slow layer"). Naming the plan therefore needs `--tier slow`, and the fast layer does not run it.
 
 [[tests]]
 name = "poison_prl"
@@ -34,13 +37,13 @@ name = "poison_prl"
 # `--gc-check poison`: the same program under the same poisoning on `std::nvm`, and on `std::prl`
 # with no poisoning, prints the right number.
 tier = "slow"
-desc = "A serial driver around a parallel inner function prints 786497 under poisoning, every run."
+desc = "Eight rounds of a serial driver around a parallel inner function sum to 6291976 under poisoning."
 kind = "behavior"
 case = "../../../cases/stress/handoff_prl_poison.cml"
 args = ["--gc-check", "poison", "${case}", "std::prl"]
 expect_exit = 0
-expect_stdout_exact = "786497\n"
+expect_stdout_exact = "6291976\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-# A hang guard, not a budget: the program costs about 0.2 s, and this is the same 60 s the case it
-# came from carries.
+# A hang guard, not a budget: eight rounds cost about 1.6 s, and this is ten times the 60 s the case
+# it came from carries per round.
 timeout_ms = 60000
