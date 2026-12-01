@@ -4726,6 +4726,7 @@ b767830c284b64aa ok test/cases/probe/inplace_append/flat_append.cml
 94b24e572be502ef ok test/cases/probe/prl/nested_three_deep.cml
 240b8e7533bc9168 ok test/cases/probe/rule_branch/program_if_control.cml
 a930506f6a23da58 ok test/cases/probe/rule_branch/rule_if_right_side.cml
+730112689b83a2d5 ok test/cases/probe/ssa-path-write/arm_writes_a_tuple.cml
 8411225738eee514 ok test/cases/probe/ssa-path-write/loop_carried_plain.cml
 e033e0c6427bd1a9 ok test/cases/probe/ssa-path-write/two_writes_in_arm.cml
 541b0bf8b2555fd9 ok test/cases/probe/t301/bool.cml
