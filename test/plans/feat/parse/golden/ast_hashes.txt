@@ -608,7 +608,7 @@ e065061c9e91b782 ok src/stdlib/statistics.cml
 8f1757aa8f0cbb76 ok src/stdlib/tensor_definitions.cml
 0163a9746312978e ok src/stdlib/test_support.cml
 a3ac49ac09dcaed1 ok src/stdlib/this.cml
-9a735aa6ad5ae831 ok src/stdlib/tiles.cml
+c03765df1ed1080a ok src/stdlib/tiles.cml
 8d39c9b59fcb803b ok src/stdlib/time.cml
 313ff2dca102d170 ok src/stdlib/transforms.cml
 52dc2227a3c3668e ok src/stdlib/tree.cml
@@ -3723,7 +3723,7 @@ c513f4d9ce862327 ok test/cases/modules/pass_as_value/take_cse.cml
 9800d0e679f12d7c ok test/cases/modules/pass_as_value/take_module_pass.cml
 05aa4e511a4cc9d5 ok test/cases/modules/pass_as_value/take_opt_by_named_import.cml
 af96a1c0ee9522e9 ok test/cases/modules/pass_as_value/take_opt_two_segments.cml
-7fe0d1d9946ec988 ok test/cases/modules/pass_as_value/take_pass_that_states_resources.cml
+945078abfadac827 ok test/cases/modules/pass_as_value/take_pass_that_states_resources.cml
 07e90fbd2c0e745d ok test/cases/modules/pass_as_value/take_tiles_census.cml
 e94514433001a95a ok test/cases/modules/pass_as_value/take_transforms_pass.cml
 8c07ed2ce3f365a5 ok test/cases/modules/pass_as_value/unknown_name.cml
