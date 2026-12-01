@@ -39,7 +39,12 @@ func main() sync {
 let n = 42
 let ratio: float = 0.75
 let names: string[] = []
-var count = 0
+
+func bump(start: int) => int {
+    var count = start
+    count = count + 1
+    return count
+}
 ```
 
 - 必须有初值。类型可以省略，由初值推出；写出类型时初值必须是这个类型（字面量按所写的类型解释：`let a: i32 = 3`、`let b: f32 = 1`、`let c: float = 0.1 + 0.2`；字面量之间的运算按精确值算完再放进去，见 [3.2](03_data_model.md#32-数值)）。其他表达式必须本来就是这个类型，或是它接受的类型：`var acc: V = p`（`p: V`）直接成立，途中不做任何转换（`let x: float = n`，`n: int`，是 `SemanticDiag::DeclaredTypeMismatch`，应写 `float(n)`）。**文本也不转换**：`let x: int = '42'` 是 `DeclaredTypeMismatch`（消息说 `string` 不能作为 `int`），取数应写 `int('42')` 或 `parse_int('42')`。写出的类型是 `T?`、`T!` 时，`T` 的值装入这个形式（[3.4](03_data_model.md#34-可能为空-t-与可能出错-t)）。
@@ -53,7 +58,7 @@ var count = 0
 
   结构体解构 `let { x, y } = p` 与数组解构 `let [a, b] = xs` 不在语言里：名字位置上的 `{` 或 `[` 是普通语法错误。用 `p.x`、`xs[0]`。
 - **`let _ = e` 有意丢弃 `e` 的值。** `_` 不是名字：它不绑定任何东西，所以同一个块里可以写任意多次，也不能读它。表达式与任何 `let` 的初值一样求值（在同步块里按顺序）。这是表明有意忽略一个 `T!` 的写法（[7.1](#71-表达式语句)）。单独写是这样；元组解构的名字表里也可以写 `_`（`let (x, _) = t`），表示丢掉对应位置的那个元素——名字的个数仍要与元组的元素个数相等，少了或多了都是 `SemanticDiag::TupleUnpackingCountMismatch`，报在 `let` 上。`var _` 仍不是写法。**这条迁移过**：以前名字少于元素个数是静默截断（只绑前几个，其余丢掉），现在是上面那条错误；外部程序里靠少写名字丢值的写法要补上 `_` 或补全名字（见 [reports/unpack-count-migration.md](../../internal/reports/unpack-count-migration.md)）。
-- 模块顶层的 `let` 是全局常量，顶层的 `var` 是本模块的一个资源，函数读它、写它，可以导出，也可以写进 `uses`（[5.3](05_modules.md#53-导出)）。**顶层的声明与书写顺序无关，只看依赖**：`let area = pi * r * r` 可以写在 `let pi` 之前；顶层的值之间成环是 `SemanticDiag::ModuleValueCycle`（[5.6](05_modules.md#56-模块的加载)）。函数体里的局部 `let` 仍是先声明后使用。
+- 模块顶层只能声明 `let`，它是全局常量；顶层的 `var` 没有可重绑的对象，是编译错误（`SemanticDiag::TopLevelVarMutable`）——要改的值写在函数体里的块中。顶层值的导出与 `uses` 见 [5.3](05_modules.md#53-导出)。**顶层的声明与书写顺序无关，只看依赖**：`let area = pi * r * r` 可以写在 `let pi` 之前；顶层的值之间成环是 `SemanticDiag::ModuleValueCycle`（[5.6](05_modules.md#56-模块的加载)）。函数体里的局部 `let` 仍是先声明后使用。
 
 ## 7.3 `return`
 

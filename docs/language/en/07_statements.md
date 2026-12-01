@@ -39,7 +39,12 @@ Using the value means taking it apart with `!!`, `->` or `match`, passing it on,
 let n = 42
 let ratio: float = 0.75
 let names: string[] = []
-var count = 0
+
+func bump(start: int) => int {
+    var count = start
+    count = count + 1
+    return count
+}
 ```
 
 - An initial value is required. The type can be omitted and is inferred from the initial value; when the type is written, the initial value must be of that type (a literal is interpreted according to the type written: `let a: i32 = 3`, `let b: f32 = 1`, `let c: float = 0.1 + 0.2`; an operation between literals is computed with its exact value before it is put in, see [3.2](03_data_model.md#32-numbers)). Any other expression must already have the declared type, or a type it accepts: `var acc: V = p` with `p: V` is fine, and nothing is converted on the way (`let x: float = n` with `n: int` is `SemanticDiag::DeclaredTypeMismatch`; write `float(n)`). **Text is not converted either**: `let x: int = '42'` is `DeclaredTypeMismatch` (the message says a `string` cannot be used as an `int`); write `int('42')` or `parse_int('42')`. A declared `T?` or `T!` takes a `T` by putting it into that form ([3.4](03_data_model.md#34-may-be-null-t-and-may-fail-t)).
@@ -53,7 +58,7 @@ var count = 0
 
   Struct destructuring `let { x, y } = p` and array destructuring `let [a, b] = xs` are not in the language: a `{` or a `[` where a name stands is an ordinary syntax error. Use `p.x`, `xs[0]`.
 - **`let _ = e` drops the value of `e` on purpose.** `_` is not a name: nothing is bound, so it can be written any number of times in one block, and it cannot be read. The expression is evaluated like the initial value of any `let` (in a sync block, in order). It is the way to say that a `T!` is ignored deliberately ([7.1](#71-expression-statements)). On its own it is that form; the name list of a tuple destructuring may also write `_` (`let (x, _) = t`), which drops the element in that position -- the number of names still equals the number of elements, and a count that does not is `SemanticDiag::TupleUnpackingCountMismatch`, reported at the `let`. `var _` is still not a form. **This changed**: fewer names than elements used to bind the first ones and drop the rest in silence; it is the error above now, so a program that leaned on the truncation writes the `_` or the missing names (see [reports/unpack-count-migration.md](../../../internal/reports/unpack-count-migration.md)).
-- A `let` at the module top level is a global constant; a top-level `var` is a resource of its module: functions read and write it, it can be exported, and `uses` can name it ([5.3](05_modules.md#53-exports)). **The top-level declarations do not depend on the order they are written in, only on what they use**: `let area = pi * r * r` may come before `let pi`; top-level values that depend on each other are `SemanticDiag::ModuleValueCycle` ([5.6](05_modules.md#56-loading-modules)). A local `let` in a function body is still declared before it is used.
+- Only a `let` can be declared at the module top level, where it is a global constant; a top-level `var` has no name to rebind and is a compile error (`SemanticDiag::TopLevelVarMutable`) -- a value that changes is written in a block inside a function. Exporting a top-level value and naming it in `uses` are [5.3](05_modules.md#53-exports). **The top-level declarations do not depend on the order they are written in, only on what they use**: `let area = pi * r * r` may come before `let pi`; top-level values that depend on each other are `SemanticDiag::ModuleValueCycle` ([5.6](05_modules.md#56-loading-modules)). A local `let` in a function body is still declared before it is used.
 
 ## 7.3 `return`
 
