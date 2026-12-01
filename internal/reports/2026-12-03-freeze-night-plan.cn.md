@@ -66,6 +66,12 @@ H2 现状（12-01 02:21 那遍，37 个读数）：C0 16 / C1 16 / C2 4 / C3 1�
    以及 `trans.*` 两条慢层红。
 4. **闸门在冻结提交上重跑**：`reports-index --check`、`check-doc-links --citations`、
    `diagnostics-catalog --verify-doc`、`--verify-ops`；`docsgen/` 的绿有保质期，落地前那一刻重算。
+   **合并这一侧还有一条今天用命换来的事实**：`stdlib-reference --verify-doc` 的真实判据是"**`out/latest` 的 stamp
+   与这一棵合并树逐字节匹配**"，而合并树 = 当尖 + 该批各车 ⇒ **尖每动一次就要重编一次**（今晚因此被打回三次）。
+   ⇒ 冻结夜若那条工具改造（`lane/tools-merge-batch-camel-checks`：把需要 `camel` 的检查挪到"宿主构建合并树之后"、
+   `-Generate` 同一次调用把重生成的页送回、折进同一笔合并提交）**已进尖**，由宿主那次构建承担，合并位不必本地构建；
+   **若尚未进尖**，合并位必须在**该批的合并树里**建一次（`npm run build`，判据是 `out/latest/build-info.json`
+   的 fingerprint 对上这棵树），否则这一批永远过不去。
 5. **"Release 那层全绿"不许写成"没有缺陷"**（2026-12-01 实测）：同一棵树、同一批用例，
    **Release 全绿而 Debug 出 5 条红**——`feat/runtime` 快层 `37 / 37 pass / 0 fail` 对 `37 / 36 / 1 fail`
    （`killed by a signal: 1`），`feat/opt` 快层 `1211 / 542 pass / 0 fail` 对 `1211 / 538 / 4 fail`
