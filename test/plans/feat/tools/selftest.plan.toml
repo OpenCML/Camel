@@ -1,0 +1,196 @@
+id = "feat.tools.selftest"
+tier = "fast"
+order = 919
+tags = ["feat", "tools", "selfcheck", "gate"]
+desc = "The self-checks of the tools a merge runs on: the selection rules, the hooks, the build report and the scan over the gate's own scripts, all under the 2 s a case of the fast layer may cost -- the plan a change to `internal/tools/` selects"
+
+# The fast layer is the merge gate, and it reads this plan for a change to `internal/tools/`.
+#
+# That rule used to name `feat/docs_links.plan.toml` alone, and every one of its 27 cases is
+# `tier = "slow"`: a merge that touched only a gate script selected a plan whose cases the fast layer
+# does not hold, so the run had nothing to read. Two merges read it as `[tier] fast: 0 plan file(s)`
+# and exited 2 -- the shape of "no plan selected" with a plan named in the record, which is the one
+# shape a merge must never take for green. The fast layer did reach these files only when the same
+# merge happened to carry a `.mjs`, which is coverage by accident, not by rule.
+#
+# What is in: the self-checks of the gate's own machinery that finish inside the 2 s a fast case is
+# allowed (`docs/test-plans.md`: over 2 s is `slow`). The times in the comments are wall clocks
+# measured on the workstation, one run each, warm; the gate host is a different machine, so they are
+# that machine's numbers and the entries carry a `timeout_ms` far above both.
+#
+# What is not in, and why -- each of these costs minutes, and a gate that pays minutes per merge is a
+# gate people route around:
+#
+#   * `test/tools/merge-batch.test.mjs` -- 6 min 30 s. It is the one that proves the merge tool, so
+#     its absence here is the largest hole in this plan; it runs in `feat/tools/selfchecks.plan.toml`
+#     (slow layer, where the merge seat runs it deliberately) and stays there until running it is
+#     cheap.
+#   * `test/tools/promote.test.mjs` -- 5 min 30 s, same reason and the same home.
+#   * `test/tools/architecture-guards.test.mjs` (20.5 s), `golden-scope` (9.8 s),
+#     `promotion-record` (9.5 s), `tool-exit` (5.2 s), `selection-ast-scope` (3.7 s),
+#     `pre-push-conflict-markers` (3.1 s), `entry-without-case` (2.2 s) -- over the 2 s line.
+#   * `internal/tools/camel-oversight-refs.test.mjs` (14.4 s), `camel-oversight-reload.test.mjs`
+#     (18.4 s), `red-table-context.test.mjs` (16.8 s) -- over the 2 s line, and slow for the reason
+#     their own files state: each builds fixture repositories.
+#   * every `internal/tools/*.test.ps1` -- `camel-remote-args`, `push-hooks-guard`, `new-worktree`,
+#     `hook-integration`, `camel-remote-fetch`, `camel-remote-targets`, `camel-remote-cleanup`,
+#     `camel-cleanup`, `camel-gate-state`, `run-registry`, `git-bash`, and the two cost files. These
+#     are the checks of `camel-remote.ps1` itself (the build gate failing closed, `-NoBuild`'s
+#     product comparison, the `[provenance]` line, `products-touched` refusals), and **no plan can
+#     start them on the gate**: the build host has no `pwsh` (measured: `uname -s` says `Linux`,
+#     `command -v pwsh` prints nothing). They are entries of `feat/tools/selfchecks.plan.toml`,
+#     started through `test/tools/pwsh-selfcheck.mjs`, where they skip with the host named as the
+#     reason. This plan does not repeat that: a skip in the fast layer would cost a merge a line of
+#     output and prove nothing.
+#
+# `test/tools/plan-launch.test.mjs` (9.5 s) is named here for a different reason: it needs an
+# install to launch, and a plan case may not build one.
+#
+# So a merge that touches `internal/tools/` reads this plan and `feat/docs_links.plan.toml`. Both are
+# wanted: the walks of docs_links (`conflict-markers`, `check-doc-links --citations`) read the `.ps1`
+# and `.mjs` files of this family, so an unfinished merge or a stale citation in one of them is
+# reported there and nowhere else.
+
+[[tests]]
+name = "selftest.selection_plans_exist"
+tier = "fast"
+desc = "Every plan the selection rules name exists, 369 of them at the last reading: a rule that names a plan nobody can run selects nothing for the change it was written for, which is the defect this file exists for and the one a rename re-introduces."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/selection-plans-exist.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["0 missing"]
+timeout_ms = 60000
+
+[[tests]]
+name = "selftest.selection_rule_reason"
+tier = "fast"
+desc = "Every rule of `test/plan-selection.json` says why it names the plans it names; a rule without a reason is one nobody can tell is still right."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/selection-rule-reason.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["0 failed"]
+timeout_ms = 60000
+
+[[tests]]
+name = "selftest.selection_internal_tools"
+tier = "fast"
+desc = "A change to a gate script selects this plan and still selects `feat/docs_links`: the first is what the fast layer can read, the second is the walk that reads these `.ps1` files. Fixed fixture, no merge and no build."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/selection-internal-tools.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = [" fail 0"]
+timeout_ms = 60000
+
+[[tests]]
+name = "selftest.selection_docs_only"
+tier = "fast"
+desc = "A change that is only backlog rows and dated plan pages selects a plan and leaves no file unmatched: the docs rule is the one that closed the widening."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/selection-docs-only.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = [" fail 0"]
+timeout_ms = 60000
+
+[[tests]]
+name = "selftest.hook_checker_contract"
+tier = "fast"
+desc = "The pre-push hook and the checker it calls agree on the contract between them: what the hook asks for and what the checker accepts are one shape, so a push is refused by the check it names and not by a mismatch."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/hook-checker-contract.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["0 failed"]
+timeout_ms = 60000
+
+[[tests]]
+name = "selftest.case_writes_stay_out_of_the_checkout"
+tier = "fast"
+desc = "A case's writes land in its own scratch directory and not in the checkout: a run that writes into the tree makes the next reading's provenance a lie (dirty tree, no sha)."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/case-writes-stay-out-of-the-checkout.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["0 failed"]
+timeout_ms = 60000
+
+[[tests]]
+name = "selftest.build_report"
+tier = "fast"
+desc = "The build report the gate prints is read back from the same lines it prints, so a merge cannot record a build it did not measure."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/build-report.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["0 failed"]
+timeout_ms = 60000
+
+[[tests]]
+name = "selftest.built_sources"
+tier = "fast"
+desc = "The set of sources a build is expected to have compiled is derived from the tree, not pinned: a new directory of sources either lands in it or is named as not compiled."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/built-sources.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["0 failed"]
+timeout_ms = 60000
+
+[[tests]]
+name = "selftest.probe_environment"
+tier = "fast"
+desc = "The environment a case is started in is the environment the plan asked for: a probe that reads it sees the plan's words, not the runner's."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/probe-environment.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["0 failed"]
+timeout_ms = 60000
+
+[[tests]]
+name = "selftest.backend_arg"
+tier = "fast"
+desc = "Which back end a case runs on is an argument the entry must satisfy: an entry that names a back end with no `run_<name>` in `test/vars.toml` is refused by name instead of running nowhere."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/backend-arg.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["0 failed"]
+timeout_ms = 60000
+
+[[tests]]
+name = "selftest.reading_normal"
+tier = "fast"
+desc = "Both directions of `normalizeReading`: under-normalising makes every comparison say changed, over-normalising makes two different failures one string."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/reading-normal.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = [" fail 0"]
+timeout_ms = 60000
+
+[[tests]]
+name = "selftest.camel_pass_scan"
+tier = "fast"
+desc = "The scan over the gate's own scripts (`internal/tools/branch-check-strings.mjs`) reads what it says it reads: this is the only self-check under `internal/tools` cheap enough for the fast layer, and it is the file a change to the gate's scripts is most likely to break."
+kind = "behavior"
+tool = "node"
+case = "../../../../internal/tools/camel-pass-scan.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["checks passed"]
+timeout_ms = 60000
