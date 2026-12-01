@@ -1,0 +1,29 @@
+// V1 probe (CC runtime-cost contract, section "测量" row V1): 10^4 rounds each apply `with_grad` to
+// the same function while `opt::cse` is in the pipeline, and the graph space's version counters are
+// read at exit.
+//
+// Run (build machine, counting class -- no timing is read from this run):
+//   camel --gc graph_mb=1 v1_version_live.cml opt::cse std::profile gc_stats=1 report=false hints=false std::fvm
+// Read: the `[camel] spaces:` line -- `graph_versions_max`, `graph_versions_final`,
+// `graph_programs_max`, `graph_collections`, `graph_sweep_ms`.
+//
+// Each round builds the gradient of `h` at a call; the built program is unreachable after its round,
+// so what the counters show is how many versions stay live at once, not how many were built.
+import { with_grad } from autodiff
+
+with <x: float>
+func h() => float {
+    return x * x + 3.0 * x
+}
+
+func step(acc: float, i: int) => float {
+    let g = with_grad(h);
+    let (value, slope) = g<0.5>();
+    return acc + value + slope
+}
+
+func main() sync {
+    let rounds = 10000;
+    let total = (0 .. rounds)->reduce<step, 0.0>;
+    `v1 rounds=${rounds} total=${total:.6f}`->println
+}
