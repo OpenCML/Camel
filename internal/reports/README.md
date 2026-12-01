@@ -5,7 +5,7 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：455 页（`<日期>-<主题>.cn.md`）
+## 索引：456 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
@@ -29,6 +29,7 @@
 | 2026-12-01 | [`2026-12-01-prl-effective-thread-bound.cn`](2026-12-01-prl-effective-thread-bound.cn.md) — `prl` 的有效线程上限：`offered + 1` |
 | 2026-12-01 | [`2026-12-01-prl-fixed-overhead.cn`](2026-12-01-prl-fixed-overhead.cn.md) — `prl` 在 `binary_trees` 上慢 42% 的机制读数：固定开销，不是工作重复 |
 | 2026-12-01 | [`2026-12-01-prl-fork-accounting.cn`](2026-12-01-prl-fork-accounting.cn.md) — `prl` 的分叉账：提交的、被池取走的、由等待者自己跑的 |
+| 2026-12-01 | [`2026-12-01-prl-merge-sort-caveat.cn`](2026-12-01-prl-merge-sort-caveat.cn.md) — `merge_sort` 的加速比掉了，但不是调度器退化：那个基准程序被重写过 |
 | 2026-12-01 | [`2026-12-01-prl-w1-window-readings.cn`](2026-12-01-prl-w1-window-readings.cn.md) — W1-1 读数：RQ1 矩阵在工作站窗口里量到的 30 格（36 格中 6 格 `cpp` 被判 `refused`） |
 | 2026-12-01 | [`2026-12-01-prl-window-readings.cn`](2026-12-01-prl-window-readings.cn.md) — prl 窗口读数（2026-12-01，工作站，当尖 `4ec44f6d7a`） |
 | 2026-12-01 | [`2026-12-01-reference-links-inventory.cn`](2026-12-01-reference-links-inventory.cn.md) — 引用式链接：定义、去向、引用（清点，不含改动） |
