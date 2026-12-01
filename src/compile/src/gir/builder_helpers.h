@@ -586,6 +586,20 @@ inline void setNodeMacro(node_handle_t node, bool enabled) {
     nodeDraftOf(node)->setNodeRuntimeFlags(nodeIdOf(node), flags);
 }
 
+/// Says that the value `node` makes is a module's top-level value, the one the program's static
+/// area holds until the program ends (runtime::kGCNodeFlagStaticHold). One place says it: where a
+/// name of the root graph's top level is bound (`builder_expr.cpp`).
+inline void setNodeStaticHold(node_handle_t node, bool enabled) {
+    GUARD(node != nullptr, "Cannot update runtime flags of null draft node.");
+    uint8_t flags = nodeHeaderOf(node)->runtimeFlags;
+    if (enabled) {
+        flags = static_cast<uint8_t>(flags | runtime::kGCNodeFlagStaticHold);
+    } else {
+        flags = static_cast<uint8_t>(flags & ~runtime::kGCNodeFlagStaticHold);
+    }
+    nodeDraftOf(node)->setNodeRuntimeFlags(nodeIdOf(node), flags);
+}
+
 inline compile_graph_ptr_t createCompileGraph(
     runtime::GraphId id, FunctionType *funcType, const compile_graph_ptr_t &outer,
     std::string name = "", const std::vector<camel::source::origin_id_t> &parameterOrigins = {}) {
