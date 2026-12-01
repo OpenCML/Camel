@@ -456,6 +456,10 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
         std::vector<std::unique_ptr<PlanScope>> scopes; // [0]: top level
         std::vector<PlanBranch> branches;
         std::vector<camel::runtime::gc_node_ref_t> topo;
+        /// Per repetition of the execution plan: 1 when its rounds may run in blocks on the pool
+        /// (an EACH whose regions hold no other repetition and no tail call), 0 when it must run
+        /// the linear way. Filled when the plan is built, read by the linear walk without a lock.
+        std::vector<uint8_t> eachInBlocks;
         camel::runtime::gc_node_ref_t lastNode = camel::runtime::kInvalidNodeRef;
         bool lastNodeIsJoin                    = false;
         bool anchorOk                          = false;
@@ -655,6 +659,18 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     void runLinearBody(
         GraphPlan &plan, ctx::Frame *frame, std::atomic<uint32_t> &tailNode,
         TaskflowGcRegion &region);
+    /// Runs the repeating chain of `plan` that starts at `loop.begin` on the pool: the rounds are
+    /// given out in blocks, each block runs in a frame of its own, and the join the loop's payload
+    /// names decides what the rounds' results become (exec_plan.h, ExecLoop::Join). `false` when
+    /// this repetition must run the linear way after all.
+    bool runEachInBlocks(
+        GraphPlan &plan, const camel::runtime::ExecLoop &loop, ctx::Frame *frame,
+        TaskflowGcRegion &region);
+    /// The nodes of the linear order in [from, to), run in `frame` on the calling thread: one
+    /// region of a graph whose whole order is not walked. A branch inside the range takes its arm
+    /// the way the whole walk takes it, and a repetition in it is refused (the caller has checked).
+    void runNodesInRange(
+        GraphPlan &plan, ctx::Frame *frame, TaskflowGcRegion &region, size_t from, size_t to);
     void executeCallNode(
         camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t nodeRef, ctx::Frame *frame,
         TaskflowGcRegion &region);
