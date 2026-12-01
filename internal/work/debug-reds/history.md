@@ -138,3 +138,14 @@
 `__root__` tail 链：`produced 19 / copies 7 / give-backs 21 / kept 1 / packed 4 / tail 33`，两盒 `kept 0`、只有 `packed`；`at 8 value 14 kind 8`（CALL）是中间那条边，而 `keptByProgram` 的传播（`exec_plan.cpp:1487-1501`）**只跟 `packersOf`、不跟 Call 边** ⇒ 修法：把 **tail 链上的 Call 边**纳入 `keptByProgram` 传播（"被调用者接手即 kept"），并必须钉住绿形状不变。
 
 第二个候选（"模块静态区接管 ⇒ kept"）被读数否掉：`planValueUses` 里加 `dataIndex < 0` 一类后，`__root__` 的 `produced 19 / copies 7 / give-backs 21 / kept 1 / packed 4` **逐字未变** ⇒ 模块级 `state::ref` 节点的 `dataIndex` 不是负的，该类在这张图里不存在。
+
+## 2026-12-01 `known_fail` 名单普查（25 条，不是 42）
+
+**真正的 `known_fail` 标记 25 条**（先前"42"里有 17 行是注释/散文/`[defaults]` 里提到该词）。判据：`known_fail = true` 或 `known_fail = [..]` 才算条目。
+
+- **drift = 13 / 25**（该条的计划或 case 文件在 2026-11-29 之后被改过）。
+- **"判词变了但没人注意"的候选 = 4 条（5 行）**：`autodiff::second_order_refused_vjp`（**已实测：pin 逐字 same，保留**）、`onnx::pass_export_equals_export_model`×2、`onnx::ort_loop_values_dynamic`、`onnx::ort_loop_loaded_weights`（后三者**依赖宿主 onnxruntime CPU kernel，未跑，保留，冻结夜抽跑**）。
+- `nested.*`（7 条）与 `editview::generic_block` 虽 drift 但**没钉字符串** ⇒ 保留 + 冻结夜抽跑。
+- 其余 13 条结构完整（有结束条件、有主）⇒ 保留。
+
+**`autodiff::second_order_refused_vjp` 当尖原文**（`std::nvm`/`std::fvm` 同，`rc=1`）：`error[RuntimeDiag::RuntimeError]: … and what that returns is not a function that is named or built in it. …`；pin 的 34 字符整段出现 ⇒ **same**。红的原因与 pin 写的一致，`known_fail_ends_when` 仍未到。
