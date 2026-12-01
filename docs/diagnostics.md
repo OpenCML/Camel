@@ -17,7 +17,7 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-341 diagnostics: 319 errors, 22 warnings. 15 carry a machine-applicable edit, 326 say why they carry none.
+340 diagnostics: 319 errors, 21 warnings. 15 carry a machine-applicable edit, 325 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -294,7 +294,6 @@ prints one entry.
 | `0x03000222` | [SemanticDiag::VarArgumentSameRoot](#varargumentsameroot) | Error | no |
 | `0x03000224` | [SemanticDiag::TopLevelVarMutable](#toplevelvarmutable) | Error | yes |
 | `0x03000225` | [SemanticDiag::EditBlockTypeNotAFunction](#editblocktypenotafunction) | Error | no |
-| `0x03100002` | [SemanticDiag::IgnoredSideEffect](#ignoredsideeffect) | Warn | no |
 | `0x03100090` | [SemanticDiag::ExitInUnusedBranch](#exitinunusedbranch) | Warn | no |
 | `0x031000C0` | [SemanticDiag::UnusedFallibleValue](#unusedfalliblevalue) | Warn | no |
 | `0x03100110` | [SemanticDiag::NullTestNeverNull](#nulltestnevernull) | Warn | no |
@@ -9624,46 +9623,6 @@ func main() => int! {
     print("AFTER THE BLOCK")
     print(g)
     return g
-}
-```
-
-### IgnoredSideEffect
-
-`0x03100002` · Warn · `SemanticDiag::IgnoredSideEffect`
-
-**Fix**
-
-None: choice: a value that has to be taken has no single spelling - bind it, return it or pass it on
-
-**Message**
-
-```text
-{0} is not in a sync block, and {1}.
-```
-
-**Help**
-
-```text
-Put it in a sync block ('sync { ... }', or a function body 'func f() => T sync { ... }'): the block runs whether or not anything needs it, so the write runs with it. Outside one, the write runs only if something reads the variable afterwards. A 'var' argument is not reported this way: it is a value passed in and handed back, and the write is made where the call stands (design principles 3.1, 3.5).
-```
-
-**Example** (`test/cases/compile/diag_json/warnings_visible.cml`, run as `camel test/cases/compile/diag_json/warnings_visible.cml`)
-
-```camel
-// Line numbers below are asserted by the plan.
-func inc(var x: int) => int sync {
-    x += 1
-    return 0
-}
-
-func main() {
-    var c = 0
-    inc(c)
-    let r = if c > 0 then sync {
-        c += 10
-        0
-    } else 0
-    println(c + r)
 }
 ```
 

@@ -3429,33 +3429,8 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
         }
         callValues_[targetNode] = std::move(value);
     }
-    std::vector<node_handle_t> capturedWrites;
     for (const CapturedUse &use : captured) {
         orderAfterLastWriter(use.variable, targetNode);
-        if (use.written) {
-            capturedWrites.push_back(use.origin);
-        }
-    }
-    if (!synced_ && !capturedWrites.empty()) {
-        // A `var` argument is a value passed in and handed back: the write it takes is written back
-        // where the call stands (design principles 3.1 and 3.5), so a
-        // call that takes one is not reported for that reason -- `sync` has nothing to do with it,
-        // and an assignment (`__assn__`, whose first parameter is a `var`) is that same shape.
-        // What stays reported here is a write to a variable the callee captured: that write is not
-        // handed back at the call, so where the call stands still decides whether it runs.
-        const std::string subject =
-            std::format("The call of '{}: {}'", targetName, targetFuncType->toString());
-        // The graphs whose writes count here: the callee's, and the one of each function value
-        // the call hands to a parameter whose resources are the value's.
-        std::vector<DraftGraphBuilder *> writingGraphs;
-        if (targetGraph) {
-            writingGraphs.push_back(targetGraph.get());
-        }
-        for (const compile_graph_ptr_t &value : argumentFunctions) {
-            writingGraphs.push_back(value.get());
-        }
-        unit_->pendingIgnoredWrites.push_back(
-            {std::move(writingGraphs), capturedWrites, gct->origin(), subject, "it writes"});
     }
     for (const Passed &arg : passed) {
         if (arg.written != nullptr) {

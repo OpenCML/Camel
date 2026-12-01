@@ -229,7 +229,6 @@ class Builder {
         std::set<std::string> operatorOnlyNames;
         // What the link step reports per module, collected while its bodies are built.
         std::vector<compile_graph_ptr_t> builtBodies;
-        std::vector<PendingIgnoredWrite> pendingIgnoredWrites;
         // The names the module's source declares anywhere: a function or a type declared, and the
         // NREF that binds a name in any body (`let`, `var`, a parameter). Read once, on the first
         // name the declaration-site check cannot resolve (resolveGenericTemplateNames); the module
@@ -1647,16 +1646,6 @@ class Builder {
         node_handle_t origin;
         bool written = false;
     };
-    // A write of captured variables outside a sync block, reported once every body
-    // is built: while a recursive function's body is open its writes are only an upper bound.
-    struct PendingIgnoredWrite {
-        std::vector<DraftGraphBuilder *> graphs;
-        std::vector<node_handle_t> variables;
-        camel::source::origin_id_t origin;
-        std::string subject;
-        std::string verb;
-    };
-    // (ModuleUnit::pendingIgnoredWrites.)
     // Dropped effects (design principles 3.1): outside a sync block an effectful expression
     // whose result nothing uses is not connected to the graph's exit and does not run. That
     // is legal; the builder warns about it. Graphs whose exit depends on an effect, and the
@@ -2958,8 +2947,6 @@ class Builder {
     // the access node of the part of a call that wrote it; nullptr when the write produced no
     // value of its own, and the read is ordered after the write with a control input instead.
     node_handle_t valueVersionOf(node_handle_t variable);
-    // Reports the writes of captured variables that turned out to be real.
-    void reportIgnoredCapturedWrites();
     // Whether running `node` of `graph` is an effect: an operator that is neither pure nor
     // state-only, a call of a function whose clause names a resource or whose exit depends on one,
     // a branch with such an arm. A `var` parameter is not one (design principles 3.1 and 3.5):
@@ -3809,15 +3796,13 @@ class Builder {
     /// The tail every statement whose parts are regions shares (a branch, a loop): running the
     /// parts is like entering an arm, so the statement uses every variable they used and writes
     /// those they wrote. `mergeArmVariables` puts that on `node`, the node the statement's value
-    /// is; the parts' callees become callees of the arm the statement is in; a write by one of
-    /// those callees to a variable it captured is reported, and `subject` and `verb` are how that
-    /// report names the statement and the write; and the statement takes its one place in the
-    /// block's chain, which enters `chainEntry` and continues from `chainExit`. `versionOf` is the
-    /// variable whose version `node` becomes, when there is one (a branch: what its JOIN joins).
+    /// is; the parts' callees become callees of the arm the statement is in; and the statement
+    /// takes its one place in the block's chain, which enters `chainEntry` and continues from
+    /// `chainExit`. `versionOf` is the variable whose version `node` becomes, when there is one (a
+    /// branch: what its JOIN joins).
     void attachRegionStatement(
         node_handle_t node, const std::vector<arm_ptr_t> &parts, const GCT::node_ptr_t &gct,
-        node_handle_t chainEntry, node_handle_t chainExit, const std::string &subject,
-        const char *verb, node_handle_t versionOf = nullptr);
+        node_handle_t chainEntry, node_handle_t chainExit, node_handle_t versionOf = nullptr);
     /// The names of a block that is not a graph (an arm).
     void enterBlockScope();
     void leaveBlockScope();

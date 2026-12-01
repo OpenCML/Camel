@@ -509,7 +509,6 @@ enum class SemanticDiag : uint32_t {
     TopLevelVarMutable          = 0x000224,
 
     // Warnings
-    IgnoredSideEffect = 0x100002,
     // 0x90 and up, clear of the warnings above.
     ExitInUnusedBranch = 0x100090,
     // Design principles log 2.11: 0xC0 and up.

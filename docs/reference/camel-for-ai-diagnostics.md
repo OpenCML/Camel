@@ -307,9 +307,8 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `VarArgumentSameRoot` | This call writes back into '{0}' twice. |
 | `TopLevelVarMutable` | A `var` at the top level of a module has nothing to rebind: write `let`. |
 
-**Semantic — warnings** (`SemanticDiag`) — 15
+**Semantic — warnings** (`SemanticDiag`) — 14
 
-| `IgnoredSideEffect` | {0} is not in a sync block, and {1}. |
 | `ExitInUnusedBranch` | This '{0}' gives the value of the '{1}' it is in, and nothing uses that value: it does not leave the function. |
 | `UnusedFallibleValue` | This value has type '{0}' and nothing uses it: an error it holds is lost{1}. |
 | `NullTestNeverNull` | {0} has type '{1}', which is never null: this test is always {2}. |
