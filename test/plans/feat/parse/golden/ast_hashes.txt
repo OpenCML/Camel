@@ -2963,6 +2963,7 @@ d940a3750ffdf6d5 ok test/cases/linear/byref/let_to_var_param_indirect.cml
 70261bd99bd4c365 ok test/cases/linear/byref/path_arg_field.cml
 4e9e994f62403d67 ok test/cases/linear/byref/path_arg_field_distinct_roots.cml
 74e2b3d0f7004b01 ok test/cases/linear/byref/path_arg_field_of_element.cml
+f101b6845861dc18 ok test/cases/linear/byref/path_arg_field_same_root.cml
 f433284a8e4a4c53 ok test/cases/linear/byref/path_arg_index.cml
 88512e6a84c84332 ok test/cases/linear/byref/path_arg_index_evaluated_once.cml
 fc22cf9c531ffddf ok test/cases/linear/byref/path_arg_index_fixed_at_the_call.cml
