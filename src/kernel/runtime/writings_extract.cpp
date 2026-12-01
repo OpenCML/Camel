@@ -272,7 +272,21 @@ DraftWritings::extract(const CostModel &model, camel::core::context::Context *co
                 }
                 for (gc_node_ref_t wait : draft_.ctrlInputsOf(member)) {
                     const gc_node_ref_t to = chosen[classOf[wait]];
-                    if (to != node && std::find(ctrl.begin(), ctrl.end(), to) == ctrl.end()) {
+                    if (to == kInvalidNodeRef || to == node) {
+                        continue;
+                    }
+                    // A wait that already reads this node would close a cycle of inputs: the
+                    // representative would wait on `to` while `to` reads the representative. One
+                    // hop is what this guard can see -- the draft has no transitive input query --
+                    // so a longer cycle is still left to `checkSyncEdges`, which stays as it is.
+                    bool toReadsNode = false;
+                    for (gc_node_ref_t input : inputsOf(to)) {
+                        if (input == node) {
+                            toReadsNode = true;
+                            break;
+                        }
+                    }
+                    if (!toReadsNode && std::find(ctrl.begin(), ctrl.end(), to) == ctrl.end()) {
                         ctrl.push_back(to);
                         rewired = true;
                     }
@@ -314,7 +328,16 @@ DraftWritings::extract(const CostModel &model, camel::core::context::Context *co
             // (src/stdlib/std/cxx/opt/generic/generic.cpp); a node a chain does not hold is erased
             // as it was.
             const gc_node_ref_t replacement = multi[node] ? chosen[classOf[node]] : node;
-            if (replacement != node && replacement != kInvalidNodeRef &&
+            // One place in the chain belongs to one node. When several writings of one class sit on
+            // that chain, each of them would hand its place to the same replacement and the
+            // replacement would then be followed by all of their successors -- the fork
+            // `checkSyncEdges` reports. Only a replacement outside the chain has a place to receive
+            // one; one already in the chain keeps the place it has, and the place of a writing
+            // folded into it goes with that writing. The skeleton is copied, not re-chosen.
+            const bool replacementHasNoPlace = replacement != kInvalidNodeRef &&
+                                               draft_.syncInputsOf(replacement).empty() &&
+                                               draft_.syncUsersOf(replacement).empty();
+            if (replacement != node && replacementHasNoPlace &&
                 draft_.alive(replacement) && !draft_.syncUsersOf(node).empty()) {
                 draft_.handChainPlaceTo(node, replacement);
             }
