@@ -219,7 +219,16 @@ std::unordered_map<const GCT::Node *, Builder::SsaAnswer> Builder::scanBodyForSs
                 answer.asHandle = false;
             }
         }
-        if (call != nullptr && argumentMayWriteBack(call, index, scopes)) {
+        // The write-back a call makes is taken where the build can take it: the call is handed a
+        // cell made for it and the value it leaves there is the name's next version
+        // (`varArgumentCellOf`, `flushVarArgumentWriteBack`), which is the write-back as a value a
+        // `var` parameter hands back (design principles 3.5: the parameter's final value is a
+        // returned one). Only a position a signature says is a `var` is taken that way, and only by
+        // this lowering: the scan's answer also feeds the cell lowering's first cut, where an
+        // argument at such a position stays the variable's cell.
+        bool definiteVar = false;
+        if (call != nullptr && argumentMayWriteBack(call, index, scopes, &definiteVar) &&
+            !(definiteVar && lowering_ == LoweringMode::Ssa)) {
             answer.asValue  = false; // written by the callee through its `var` parameter
             answer.asHandle = false;
             if (answer.refusal == SsaRefusal::None) {
@@ -719,11 +728,18 @@ Builder::CalleeValue Builder::calleeValueOf(const GCT::Node *callee) {
 
 bool Builder::argumentMayWriteBack(
     const GCT::Node *call, size_t index,
-    const std::vector<std::unordered_map<std::string, const GCT::Node *>> &scopes) {
+    const std::vector<std::unordered_map<std::string, const GCT::Node *>> &scopes, bool *definite) {
     // A `var` parameter is two-way: the callee reads the argument and writes into it, so the
     // argument cannot be a value. Which position that is, the callee's function type says -- the
     // `var` marks its parameters carry -- so the answer is read off the value the callee name
     // stands for and never off the spelling of the name.
+    //
+    // `definite` answers whether that question was answered by a signature this scan read. Every
+    // other `true` below is "may write, this scan cannot tell", which the new lowering still
+    // refuses: a value is handed to a callee only where the signature says the position writes it.
+    if (definite != nullptr) {
+        *definite = false;
+    }
     if (call == nullptr || index == 0) {
         return false; // the callee itself is named, not handed
     }
@@ -766,6 +782,9 @@ bool Builder::argumentMayWriteBack(
         }
         const size_t count = byWith ? signature->withTypesCount() : signature->normTypesCount();
         if (at < count && (byWith ? signature->withIsVarAt(at) : signature->normIsVarAt(at))) {
+            if (definite != nullptr) {
+                *definite = true; // a signature of this program says the position is a `var`
+            }
             return true;
         }
     }
@@ -794,6 +813,53 @@ bool Builder::ssaDeclarationIsEligible(
 
 bool Builder::nameIsSsa(const std::string &name) const {
     return ssa_.find(nodeScope_, name) != nullptr;
+}
+
+node_handle_t
+Builder::varArgumentCellOf(const SsaEnv::Entry *entry, node_handle_t value, node_handle_t call) {
+    GUARD(
+        entry != nullptr && value != nullptr,
+        "A `var` argument is a name the SSA environment stands for a value.");
+    // The cell is made for this call alone: the name keeps standing for a value, and the value the
+    // callee leaves in the cell is read back against the name when it is next used. That is the
+    // write-back of a `var` parameter as a value (design principles 3.5: the parameter's final
+    // value is a returned one), and it is not the declaration's cell -- no read of the name reads
+    // it and no later call shares it.
+    node_handle_t cell = newVariable(value);
+    originNames_.try_emplace(cell, entry->name);
+    varArgumentWriteBack_[entry->key] = VarArgumentWriteBack{cell, call};
+    varArgumentCells_.insert(cell);
+    return cell;
+}
+
+node_handle_t Builder::flushVarArgumentWriteBack(const std::string &name) {
+    if (varArgumentWriteBack_.empty()) {
+        return nullptr;
+    }
+    const SsaEnv::Entry *entry = ssa_.find(nodeScope_, name);
+    if (entry == nullptr) {
+        return nullptr;
+    }
+    const auto found = varArgumentWriteBack_.find(entry->key);
+    if (found == varArgumentWriteBack_.end()) {
+        return nullptr;
+    }
+    const VarArgumentWriteBack pending = found->second;
+    varArgumentWriteBack_.erase(found);
+    node_handle_t value = readVariable(pending.cell);
+    if (value == nullptr) {
+        return nullptr;
+    }
+    // The name's version is what the callee left behind, by the same two rules a write follows: it
+    // is the arm's write where an arm is being built, and the round's next state where a loop head
+    // carries the name (ssaAssignmentOf, noteLoopStateWrite).
+    ssa_.rebind(nodeScope_, entry->name, value, armWritesHere());
+    // Both of the rules a write follows (ssaAssignmentOf): `rebind` above is the arm's write where
+    // an arm is being built, and this note is the round's next state where a loop head carries the
+    // name. It stands here whether or not the write is in an arm: a loop body is built as an arm
+    // too, and `noteLoopStateWrite` answers for a name no head carries by recording nothing.
+    noteLoopStateWrite(entry->name, value);
+    return value;
 }
 
 Builder::SsaRefusal Builder::ssaDeclarationRefusal(const GCT::node_ptr_t &decl) {

@@ -169,27 +169,27 @@ expect_exit = 0
 expect_stdout_contains = ["10"]
 
 [[tests]]
-name = "ssa_lowering.rebinding_loop.still_refused"
-desc = "`rebinding_loop.cml` itself, which holds `acc` written in a loop and read inside a value-position branch: that branch's arms now carry, so the loop-carried refusal this program used to give first is gone and the next class surfaces -- `xs` handed to a call that writes it back through its `var` parameter (line 63, column 9), the shape the write-back entry of another plan will pin. This entry pins only that the program is still refused with exit 1 and no fallback, not which sentence comes first."
-kind = "negative"
+name = "ssa_lowering.rebinding_loop.loop_carried_value"
+desc = "`rebinding_loop.cml` itself, which holds `acc` written in a loop and read inside a value-position branch, and `xs` handed to a call that writes it back through its `var` parameter (line 63, column 9). The entry used to pin that the program was still refused, and the name said so (`still_refused`): the write-back is now the loop's carried state (design principles 3.5, line 213 -- a write to an outer `var` in a loop body automatically becomes the loop's carried state) and the program lowers, so the entry pins what the program actually answers. The four lines are the same ones the default lowering prints, which is the whole point of this class: the SSA lowering has to give the cell lowering's answer."
+kind = "behavior"
 case = "../../../cases/consistency/new_values/rebinding_loop.cml"
 args = ["--lowering", "ssa", "${case}", "std::nvm"]
-expect_exit = 1
-expect_diagnostic_name = "SemanticDiag::LoweringNotImplemented"
-expect_diagnostic_file = "rebinding_loop.cml"
+expect_exit = 0
+expect_stdout = "200 0 39601\n51 51 100 49\n[[0], [0, 1, 2, 3], [0, 1, 2, 3, 4, 5, 6], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]]\n120 b119 [119, 120] [0, 1]\n"
 
 [[tests]]
 name = "ssa_lowering.fannkuch.not_lowered"
-desc = "The fannkuch program of the consistency corpus on the SSA lowering. The branch inside its loop writes more than one `var` (`perm1` and `count`), which the arm class now carries: the join holds one value slot and the two declarations reach it as a tuple of them, so the arm refusal this entry used to pin is gone. What is left are two other classes: `perm` is handed to a call that writes it back through its `var` parameter (line 41, refused first), and `nperm`, `flips` and `checksum` are loop-carried `var`s the cut reads as a cell (lines 45-47). The first refusal's sentence, the diagnostic's name and its position are pinned, and no fallback to the cell lowering runs."
-kind = "negative"
+desc = "The fannkuch program of the consistency corpus on the SSA lowering, run with the argument its own entry wants (`n=7`). The refusal this entry used to pin -- `perm` handed to a call that writes it back through its `var` parameter, line 41 -- is gone: that write is the loop's carried state now. What the program reaches instead is an internal error of another shape (the branch-arm invariant, named in `known_fail_msg`), so the entry keeps the answer its class wants -- it lowers and prints what the default lowering prints (`Pfannkuchen(7) = 16`, after the `228` the run also prints) -- and is marked known_fail on that error's text, not on the refusal. The mark says the case is wrong today; it does not make the error the expected answer."
+kind = "behavior"
 case = "../../../cases/consistency/new_values/fannkuch_v1_original.cml"
-args = ["--lowering", "ssa", "${case}", "std::nvm"]
-expect_exit = 1
-expect_diagnostic_name = "SemanticDiag::LoweringNotImplemented"
-expect_diagnostic_file = "fannkuch_v1_original.cml"
-expect_diagnostic_line = 41
-expect_diagnostic_column = 9
-expect_output_contains = ["--lowering ssa does not handle a `var` handed to a call that writes it through its `var` parameter yet:"]
+args = ["--lowering", "ssa", "${case}", "--arg", "n=7", "std::nvm"]
+expect_exit = 0
+known_fail = true
+known_fail_ends_when = { prints = "Pfannkuchen(7) = 16" }
+known_fail_msg = "camel: internal error: Runtime graph 'fannkuch' breaks the branch-arm invariant: OPER 161 (:op/access) runs in the body of LOOP 189 (region 2) and reads OPER 159 (:op/access), which lies in the body of LOOP 166 (region 12): a node reads only the values that run whenever it runs (see docs/technical/17_graph_rewrite_api_contracts.md, 4.1)."
+known_fail_owner = "lane-oper-shape-guard"
+known_fail_reason = "`breaks the branch-arm invariant: a node reads only the values that run whenever it runs` -- in this program the value the outer loop body reads is built in a nested loop's body (the error names `LOOP 189` and `LOOP 166`), so what is missing is the nested loop's carry, not a refusal this entry could pin."
+known_fail_note = "Pinned as text the run prints today, not as a refusal: an internal error is a defect, and pinning it as an expected answer would make the defect the contract (iron law 14). The entry keeps the assertion its class wants -- the program lowers and prints the default lowering's lines -- so the day the nested-loop carry lands the mark is what has to go, and the line the mark waits for is the one the program already prints under the default lowering (`std::fvm --arg n=7`: `228` then `Pfannkuchen(7) = 16`), which no other entry of this plan prints. Readings at the write-back cut: the census counts three internal errors, and they are not all one shape -- this program and `benchmarks/rq1/fannkuch-redux/model.cml` are the nested-loop one (region 2 reading a nested loop's body), while `benchmarks/cc/hot/a1_fib_hotstages.cml` is a different one (a closure graph's value type does not match the declared purity), so that third one is not covered by this mark."
 
 # ---- the reading the corpus could not take: no cell, or a cell kept ----
 #

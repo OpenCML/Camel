@@ -1144,7 +1144,12 @@ std::any Builder::resolveDRefNode(const GCT::node_ptr_t &gct) {
     }
     auto optNode = nodeAt(name);
     if (optNode.has_value()) {
-        node_handle_t node = optNode.value();
+        // A `var` a call wrote through its `var` parameter hands its value back here: the read
+        // written after the call takes the version the callee left (`flushVarArgumentWriteBack`,
+        // design principles 3.5). The flush changes this very binding, so the name is asked again
+        // -- `optNode` is what the name stood for before the write-back.
+        flushVarArgumentWriteBack(name);
+        node_handle_t node = nodeAt(name).value_or(optNode.value());
         if (!sameGraph(node, currGraph_)) {
             // A name bound to an operator or to a set of overloads has no value that a
             // capture could hold (it was captured as a port of type void, and the call of
