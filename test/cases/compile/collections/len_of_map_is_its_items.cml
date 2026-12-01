@@ -9,10 +9,8 @@
 // `len` must not move with that choice -- `map_len` reads the same numbers under the default shape,
 // and this entry reads them beside `items()`.
 //
-// The pass-time reading is not here: a pass receives its arguments as `with` parameters, and a Map
-// cannot be given to one (the entry checks the type and refuses it: "a value of type 'Map<string,
-// int>' cannot be given"), so the only Maps a pass can hold are ones it builds itself, and
-// `:coll/len` is the same executor either way.
+// In a program the length is the table's size. Inside a pass the length is the pass executor's
+// own slot, and no pass takes len(Map) today, so that reading is not pinned by this case.
 
 func main() sync {
     var m: Map<string, int> = [] as Map<string, int>

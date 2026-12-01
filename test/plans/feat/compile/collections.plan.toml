@@ -1281,7 +1281,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 
 [[tests]]
 name = "len_of_map_is_its_items"
-desc = "`len` of a `Map` is the number of entries it holds, and the same Map read through `items()` answers the same number at every step of a build and a removal; the array and the string beside them are the two other answers `len` gives. The pass-time reading is not in this entry: a Map cannot be given to a pass's `with` parameter (the entry refuses the type), so a pass can only hold the Maps it builds itself, and `:coll/len` is the same executor either way."
+desc = "`len` of a `Map` is the number of entries it holds, and the same Map read through `items()` answers the same number at every step of a build and a removal; the array and the string beside them are the two other answers `len` gives. The length inside a pass is the executor's own slot value, and no pass takes len(Map) today, so it is not part of this entry."
 kind = "behavior"
 case = "../../../cases/compile/collections/len_of_map_is_its_items.cml"
 args = ["${case}", "${backend}"]
