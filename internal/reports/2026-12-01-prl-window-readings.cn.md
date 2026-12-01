@@ -64,3 +64,13 @@
 - **工具页点名的程序与决策者点名的不同**：`prl-window.ps1 -Commands` 从 `internal/reports/2026-12-01-w4-prl-window-recipe.cn.md:103-105` 取的是 `merge_sort_pure` / `binary_trees` / `fib`；决策者点的是 `merge_sort` / `mc_pi` / `monte_carlo`。读数用工具自带的 `-Programs` 覆盖生成，**结论以决策者那三个为准**。
 - **`monte_carlo` 必须给尺寸**：不给 `--arg seeds --arg m` 直接 `error[RuntimeDiag::EntryArgumentMissing]`（exit 1，0.05 s）；`benchmarks/parallel/README.md:46` 自己写默认尺寸"不是测量尺寸"。
 - **第一轮窗口作废**：12:57 起跑时 12:58 起本机出现 8 个 `clang++` 满载（load 100%、queue 50–83），按纪律不动别人的程序、整轮作废，等 load≤15、queue≤5 连续三次（210 s）后重跑。
+
+## 口径注：`taken` 不等于分块
+
+**一句话**：`std::prl` 的 `[prl] offered/taken/inlined` 数的是 **handoff 的 hosted 片段呼叫**，不是"高阶算子的元素有没有分块"；判"分块还是线性"不能看 `taken`。
+
+原文（另一条车道的诊断，2026-12-01，树 `f4eb960813`，构建机/工作站 `load 26–47`，**属"不可比（窗口不静）"，只作机制证据，不作结论数**）：
+
+> `std::prl` 的 `[prl] offered/taken/inlined` 数的是 **handoff 的 hosted 片段呼叫**（`src/stdlib/std/prl/handoff.cpp` 的 fork 钩子，`handoff.cpp:29`），不是"高阶算子的元素有没有分块"。元素分块走的是**自助分块**那条路：`TaskflowExecSchedPass::runElements`（`src/stdlib/std/prl/taskflow.cpp:3292`），调用线程先自己跑，`kProbeNs = 20'000`（20 µs）后按测得的节奏决定要不要叫帮手，`kChunkNs = 50'000`（50 µs）是目标块长，`kSpawnNs = 200'000`（200 µs）是"剩下的活还值得叫帮手"的门槛（`taskflow.cpp:3284-3288`）。所以判"分块还是线性"**不能看 `taken`**：今日 `mc_pi_timed` 在 `prl -t 8` 上 **4.85×**（区间 0.2024 → 0.0417 s），它的 `fork: calls=0 taken=0 busy=0 workers=8` 与 1.3× 的 `monte_carlo_timed` **一模一样**；`monte_carlo_timed` 的 `[taskflow] run: task_graphs=1 workers=8`、`bytecode: graphs=2 bytecodes=110 calls=17 interpreters=9` 也说明块是真分出去的（9 个解释器 = 8 worker + 主线程）。要看分块，看区间随 `-t` 的缩放：`monte_carlo` `prl` t1 **0.356** → t4 **0.273** → t8 **0.251** → t16 **0.246**，把每轮工作加十倍（`m=2000000`）仍只有 t1 **3.536** → t16 **2.674** = **1.32×**。
+
+**这条口径注的用处**：先前有一轮把一个 1.2–1.5× 的读数归因到"`runNodesInRange` 把含重复区域的 EACH 退回线性"；按上面两条 diag 读数（`task_graphs=1`、`interpreters=9`、`offered/taken=0` 在 4.85× 的程序上同样为 0）**那条归因站不住**，改动已撤回，未动调度器。
