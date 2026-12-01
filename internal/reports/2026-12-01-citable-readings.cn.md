@@ -23,8 +23,8 @@
 | 事项 | 数（含单位） | 树 | 命令（可复制） | 产物路径 | 备注 |
 |---|---|---|---|---|---|
 | 三棵树 `merge_sort` 并行度 | v0.2.0 **1.01×**（`prl` 9.66 s vs `nvm -t1` 9.76 s）；10-14 **4.30×**（2.11 vs 9.08）；"今日尖" **0.377×**（1.1221 vs 0.4225） | `edac8477aa` / `42d4603427` / **今日尖缺 sha** | 各自 `camel <该树自己的 test/cases/para/core/merge_sort.cml> std::nvm -t 1` 与 `… std::prl`，5 次中位（1e8、叶 1e6）；今日尖用 `benchmarks/parallel/cases/merge_sort_blocks_timed.cml` | 仓内 `internal/work/perf/history.md`（三棵树对照一节） | **今日尖那一行缺树名** ⇒ 引它前须补 sha（`D-1201-096` 的 004 正在 `ced1e67dc8` 上重读，回来后替换）；v0.2.0 的 `prl` 不并行，不能当 5× 出处 |
-| `mc_pi` 并行度 | 今日 **2.31× / 2.33×**（`prl -t8` / `-t16` 对 `fvm -t1`）；新口径区间读数 **4.58×（未复核）** | 今日 `4ec44f6d7a`；4.58× 的那次**树与命令缺** | `camel benchmarks/parallel/cases/mc_pi.cml std::fvm -t 1` / `std::prl -t 8` | 仓内 `internal/reports/2026-12-01-prl-window-readings.cn.md:18-30` | 4.58× **追不到树与命令，不得引用**；正文用今日 2.31–2.33×（带树），或等区间制的静窗复核 |
-| shuffle 卡片排序 | CPU **1.42 → 0.74 s（1.92×）**、峰值 RSS **294 → 263 MB（−10.6%）** | 枝 `perf-shuffle @ 14099e116f` | **命令行原文缺**（页只写"同夹具、n=8e6、`std::fvm -t 1`"，CPU 用进程 CPU 计数器而非墙钟） | 仓内 `internal/work/perf/history.md`（shuffle 第一步一节） | 行为逐字节不变（150/150 seed md5 同）；**引它前须补夹具路径与计时方式** |
+| `mc_pi` 并行度（区间制，**未复核**） | 区间 **4.58×**（`fvm -t 1` 0.2053 s 对 `prl -t 8` 0.0448 s，5 次中位，`load 32–38`） | `7b059ae1c0`（`mc_pi_timed.cml`） | `camel benchmarks/parallel/cases/mc_pi_timed.cml std::fvm -t 1` / `… std::prl -t 8` | 宿主 `/tmp/` 那次窗口（本页 D 类第 3 条） | **窗口不静（60 s 均值 27–67%），本轮标"不可比"**；静窗复核回来才可引 |
+| shuffle 卡片排序 | CPU **1.42 → 0.74 s（1.92×）**、峰值 RSS **294 → 263 MB（−10.6%）**（两腿同树同窗的 A/B 对；`14099e116f` 换底后只做"改后"复核：0.72–0.77 s / 262.6–263.1 MB，噪声内一致） | `perf-shuffle @ ce8f1bbc27`（base `72a02f4f5f`） | `cd ~/camel-work/jgir-accesses; CAMEL_HOME=$PWD/out/latest; /usr/bin/time -f 'WALL %e USER %U SYS %S MAXRSS %M' ./out/latest/bin/camel -t 1 /tmp/fx/fx_shuffle.cml std::fvm --arg n=8000000`（夹具 `fx_shuffle.cml` 只做 shuffle：`seed(1)` 后 `(0 .. n)->shuffle<next_key()>`，153 字节，**不在仓库里**） | 仓内 `internal/work/perf/history.md`（shuffle 第一步一节） | CPU = `/usr/bin/time` 的 `%U+%S`（**整个进程**，含起动与编译 ⇒ 同页"只抽签 0.37 s 底座"是必要的对照）；每腿 4 次取中位；改前腿是把 `random/operators.cpp` 临时退回 `HEAD~1` 重编、测完还原（分支不动）⇒ 同树同窗的一对 |
 | 宽度表（`handoff_prl_poison`） | 默认 600 次 **1.0%**（Wilson 0.5–2.2%）；`-t 4` 1.0%；`-t 8` **23.0%**；`-t 12` **48.0%**；`-t 16` 46.0%；`-t 24` 36.0% | 尖 `47f62504f4`，binary sha256 前 16 `be205aa09663ec6c` | `camel --gc-check poison [-t N] test/cases/stress/handoff_prl_poison.cml std::prl` | 宿主 `~/camel-work/bh-width/width-runs.tsv` | 单点百分比必须同时写**尖 + binary sha256 + 宽度来源**；145 个错值里 135 个是静默错值 |
 
 ## C 不得引用（附替换口径）
@@ -39,6 +39,7 @@
 | N1 §3-3 fannkuch 超时 | 今天重跑给的是"已终止"，不是超时 | 写"修前超时；今天已终止（带树）" |
 | §3-4 的 `1295 / 64` | 随树漂；当尖 `09678ed8e8` 是 **1282 / 59** | 用 1282/59，并同时写树 |
 | 闸门 `5053 / 5049 / 5048` 里除 Q1 外的两次 | 与晋级同一条命令的另两次读数，重复记账 | 只引 Q1 那一行 |
+| `mc_pi` 的 `2.31× / 2.33×`（`prl -t8`/`-t16` 对 `fvm -t1`） | **旧墙钟口径**（`internal/reports/2026-12-01-prl-window-readings.cn.md`），`D-1201-099` 已作废墙钟判据 | 只用区间制（§B `mc_pi_timed`），或等静窗复核 |
 | M1 的 `425.24 ms` | 构建机读数（`load 52.7→65.04`） | 只引五数与 43 B |
 | 一切**整程序墙钟**加速比（`2.05×`、`2.06×`、`0.67×`、`2.3×`、`2.28–2.93×`） | `D-1201-099` 已作废墙钟判据 | 一律换成区间制（§B 前两行），或写"整进程秒仅备查" |
 
