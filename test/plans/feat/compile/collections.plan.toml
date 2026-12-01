@@ -1278,3 +1278,17 @@ expect_output_contains = ["The type 'Boxed' cannot be a key of 'Set<Boxed>'", "[
 expect_output_not_contains = ["never printed"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 
+
+[[tests]]
+name = "len_of_map_is_its_items"
+desc = "`len` of a `Map` is the number of entries it holds, and the same Map read through `items()` answers the same number at every step of a build and a removal; the array and the string beside them are the two other answers `len` gives. The pass-time reading is not in this entry: a Map cannot be given to a pass's `with` parameter (the entry refuses the type), so a pass can only hold the Maps it builds itself, and `:coll/len` is the same executor either way."
+kind = "behavior"
+case = "../../../cases/compile/collections/len_of_map_is_its_items.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout = "0 0\n1 1\n3 3\n1 1\n3 4\n"
+expect_output_not_contains = ["[Error]", "invalid"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 30000
