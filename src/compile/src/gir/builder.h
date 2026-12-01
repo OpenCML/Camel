@@ -1147,6 +1147,12 @@ class Builder {
         const GCT::Node *call, size_t index,
         const std::vector<std::unordered_map<std::string, const GCT::Node *>> &scopes,
         bool *definite = nullptr);
+    /// Whether the callee of `call` reads the parameter at `index` inside a branch's arm: a read
+    /// there is answered by the branch's join, so a write-back the call leaves in a cell has no
+    /// place to be read from there, and such a call is refused instead of carried as a value.
+    /// Answered `true` for every callee this scan cannot read -- a shape it cannot read keeps the
+    /// refusal it had before a write-back was carried as a value at all.
+    bool calleeReadsVarParamInArm(const GCT::Node *call, size_t index);
     /// Whether `name` stands for a value built as SSA: such a name is not a constant the compiler
     /// knows, the same way the cell it stands for was not (what it holds may be another value by
     /// the time an unrolled loop or a static key runs).

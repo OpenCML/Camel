@@ -86,6 +86,45 @@ bool opensRegion(GCT::NodeKind kind) {
     }
 }
 
+/// Whether a read of `name` stands inside a branch's arm somewhere under `node`. The arm is the
+/// region a `CASE`/`TCASE` opens, and a read there is answered by the branch's join rather than by
+/// the place the value was made: a name whose next version is taken out of a cell the call filled
+/// has no such place, so a callee that reads its `var` parameter in an arm is a shape this
+/// lowering does not carry -- the call is refused where it stands (see `calleeReadsVarParamInArm`).
+bool readsNameInsideAnArm(const GCT::Node *node, const std::string &name, bool inside = false) {
+    if (node == nullptr) {
+        return false;
+    }
+    const bool arm =
+        inside || node->type() == GCT::NodeKind::CASE || node->type() == GCT::NodeKind::TCASE;
+    if (arm && node->type() == GCT::NodeKind::DREF && node->name() == name) {
+        return true;
+    }
+    for (size_t i = 0; i < node->size(); ++i) {
+        if (readsNameInsideAnArm(node->at(i), name, arm)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/// The function a module's top level declares as `name`, from the graph construction tree itself:
+/// a declaration is a node of that tree, so the body is reachable before any of it is built.
+const GCT::Node *findFunctionNamed(const GCT::Node *node, const std::string &name) {
+    if (node == nullptr) {
+        return nullptr;
+    }
+    if (node->type() == GCT::NodeKind::FUNC && node->name() == name) {
+        return node;
+    }
+    for (size_t i = 0; i < node->size(); ++i) {
+        if (const GCT::Node *found = findFunctionNamed(node->at(i), name)) {
+            return found;
+        }
+    }
+    return nullptr;
+}
+
 /// What a region does with a `var` that is read and written from outside it: an arm hands the value
 /// to the branch's JOIN, a loop body hands it to the loop head's port, and
 /// every other region -- a closure's body, a block of its own, a static loop's body, a loop's
@@ -226,9 +265,17 @@ std::unordered_map<const GCT::Node *, Builder::SsaAnswer> Builder::scanBodyForSs
         // returned one). Only a position a signature says is a `var` is taken that way, and only by
         // this lowering: the scan's answer also feeds the cell lowering's first cut, where an
         // argument at such a position stays the variable's cell.
+        //
+        // The write-back is taken as a value only where the callee reads the position outside a
+        // branch's arm: an arm answers a read with the branch's join, and the cell the call filled
+        // is not a place such a read can be taken from (`calleeReadsVarParamInArm`). A callee whose
+        // answer cannot be read -- no declaration this scan reaches, no parameter name in the
+        // signature -- is answered as one that reads in an arm, which keeps the refusal this shape
+        // has always had here.
         bool definiteVar = false;
         if (call != nullptr && argumentMayWriteBack(call, index, scopes, &definiteVar) &&
-            !(definiteVar && lowering_ == LoweringMode::Ssa)) {
+            !(definiteVar && lowering_ == LoweringMode::Ssa &&
+              !calleeReadsVarParamInArm(call, index))) {
             answer.asValue  = false; // written by the callee through its `var` parameter
             answer.asHandle = false;
             if (answer.refusal == SsaRefusal::None) {
@@ -789,6 +836,75 @@ bool Builder::argumentMayWriteBack(
         }
     }
     return false;
+}
+
+bool Builder::calleeReadsVarParamInArm(const GCT::Node *call, size_t index) {
+    // The callee the call names, by the route `argumentMayWriteBack` takes: the call's first child,
+    // under the type application and the `with` bindings, as a name.
+    if (call == nullptr || index == 0) {
+        return true;
+    }
+    if (call->type() != GCT::NodeKind::LINK && call->type() != GCT::NodeKind::WITH) {
+        return true;
+    }
+    const bool byWith       = call->type() == GCT::NodeKind::WITH;
+    const GCT::Node *callee = call->at(0);
+    if (callee != nullptr && callee->type() == GCT::NodeKind::TAPP && callee->size() > 0) {
+        callee = callee->at(0); // `f::<T>(x)`: the function is still the first child
+    }
+    if (callee != nullptr && callee->type() == GCT::NodeKind::WITH && callee->size() > 0) {
+        callee = callee->at(0); // `f<w>(x)`: the callee is under the `with` bindings
+    }
+    if (callee == nullptr || callee->type() != GCT::NodeKind::DREF) {
+        return true; // a lambda written where the callee stands, or nothing to name it by
+    }
+    // The body is the declaration's graph construction tree node, which exists from the moment the
+    // module is declared -- not the built graph, which may not exist yet.
+    const ModuleUnit *unit = currentModuleUnit();
+    if (unit == nullptr) {
+        return true;
+    }
+    const std::string written = callee->name();
+    const GCT::Node *func     = nullptr;
+    if (unit->tree != nullptr) {
+        func = findFunctionNamed(unit->tree->root(), written);
+        if (func == nullptr && moduleLevelName(written) != written) {
+            func = findFunctionNamed(unit->tree->root(), moduleLevelName(written));
+        }
+    }
+    if (func == nullptr) {
+        return true;
+    }
+    // The parameter's name is the one the signature records (design principles 4.4: a position's
+    // name and its `var` mark stand together in the signature), so no second table of names is
+    // kept.
+    const CalleeValue value = calleeValueOf(callee);
+    const size_t at         = index - 1;
+    bool decided            = false;
+    for (const FunctionType *signature : value.signatures) {
+        if (signature == nullptr) {
+            continue;
+        }
+        const size_t count = byWith ? signature->withTypesCount() : signature->normTypesCount();
+        if (at >= count) {
+            continue;
+        }
+        const size_t slot = byWith ? at : signature->withTypesCount() + at;
+        if (!signature->hasArgNames() || slot >= signature->argNamesCount()) {
+            continue;
+        }
+        const std::string parameter{signature->argNameAt(slot)};
+        if (parameter.empty()) {
+            continue;
+        }
+        decided = true;
+        if (readsNameInsideAnArm(func, parameter)) {
+            return true;
+        }
+    }
+    // No signature of this program named the position: answered as one that reads the parameter in
+    // an arm, so a shape this scan cannot read keeps the refusal it has always been given here.
+    return !decided;
 }
 
 bool Builder::ssaDeclarationIsEligible(
