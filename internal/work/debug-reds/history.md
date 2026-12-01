@@ -153,3 +153,50 @@
 ## 2026-12-01 合入 integration（`c6a1e7a525`）
 
 Debug `#3` 的真修（`src/stdlib/transforms/jvp.cpp` +12/−4：`StreamType` 的值**就是**它的 step 函数，设计原则 5.4）合入：Debug `pass 65/fail 4 → 67/fail 2`，Release 不变；枝面 `1 plan(s), 0 red, 0 new`；宿主真建 25.7 s。
+
+## 2026-12-01 夜：修槽车落尖、SSA 卡降级、另捞到一个 P1 栈溢出
+
+**① 未初始化槽（`prl` 帧）：已落尖**（`lane/prl-slot-init`，合并 `3ff9fd5017`）。病根：块帧有 4 个槽在 [7,11) 是循环自己的 cond/body 槽（块开始时 UNINIT），且 **`stateSlot`(8) 不是任何节点的边** ⇒ 任何"按边收块输入"的做法都必须显式加上它（去掉它会在后面的轮次里失败，不在 fan-out 处）。修法：块帧只拷 ① 循环自己的节点的**外部**输入（去重）② `loop.stateSlot`。随后补一笔把注释里的 `frame.h:154` 改成符号引用 `camel/core/context/frame.h#Frame::get`——**注释里写行号会被 `check-doc-links --citations` 拒，而它红 ⇒ 任何整次运行 exit 1（`pass 35/fail 0` 也一样）**；今天同型两次（`e9.plan.toml:1461`、`taskflow.cpp:2070`）。
+
+**② `arm_crossing.ssa` 的 SSA 卡：降级**。`uncaught_exceptions()` 全 0、同源重建 rc=1（3/3）、加一行 `fprintf` 就把 139 变成 1 ⇒ "异常展开期重入"**撤回**；改判 **codegen 敏感的崩溃（UB 疑似）、`#0` 未符号化**。`--lowering ssa` 3174/3170；V3 现在 rc=0/`[1]` 与默认 lowering 一致 ⇒ **`arm_crossing.ssa` 的期望过时**（归决策者）。`yieldArm` 的下一步已读到接口级：值形下整名赋值走 `visitAssignNode` → `ssaAssignmentOf`（`ssa_.rebind(..., armWritesHere())` `:644`、`noteLoopStateWrite` `:658`），**臂的记录与循环状态登记两条路本来就在**；缺的是 `yieldArm` 拿返回值当 GATE 的 Ctrl/Sync 输入（`:456-457`），那是**数据节点不是"这一臂的写"**。改动面 1–2 文件、10–20 行；**最大不成立点**：若 `:766` 的 `loopStateAssignmentOf` 已返回真节点，则 GATE 20→17 的原因另在别处。
+
+**③ 新卡 P1：长表达式栈溢出**（页面 `D:\Temp\2026-12-01-card-long-expression-stack-overflow.cn.md`）。变量链 `f(x) = x + 1 + … + N`：Linux **N=600 绿、N=700 起崩**；纯字面量链 **N≈4585 崩且边界抖动**（4584 三次崩两次）；Windows 同形态 3000 / 20001 崩。退出码 `0xC00000FD`（STACK_OVERFLOW，Linux `-11`）、**无 stderr**、`--time-phases` 不生成。**不是 parse**：两形状阈值差 ~5 倍，且 N=900 带 `std::gir` **零行 DOT**、N=600 正常 2423 行 ⇒ 崩在 **parse 之后、pass 之前**（图/类型侧逐层递归；字面量那条另在前端精确值求值）。**危害 P1**：700 项就崩、且时绿时红会污染全量层/门禁。派枝第一步：`gdb -batch -ex run -ex "bt 40"` + `ulimit -s 65536` 验"阈值按比例抬升"（确认栈深度、排除算法性死循环）。
+
+## 2026-12-01 夜（补）：`pass-entry-from-tip` 的根因 —— FastVM 的 `apply` 不可重入
+
+换底到 `3ff9fd5017` 后读数 `4/5`：`run_in_program` **PASS 29.49 ms**、`nvm_in_program` **PASS 31.08**、`run_after_opt` **PASS 107.64**、负例 `non_executing_pass_in_program` **PASS 38.17**、`fvm_in_program` **FAIL（SIGSEGV rc=139）**。
+
+**根因（设计层）**：`FastVMSchedPass::apply` **不可重入**——一进来就 `precompile(*program, runtimeRoot)` 并 `stackDepth_ = 0; nestedCalls_ = 0;`，而外层 `main` 的解释循环还在跑、还在读那张字节码表 ⇒ 子执行"成功返回"之后外层帧被写坏。探针时序原文：`FVMD precompile start/done` → `call start` → `applyFrom set` → 子 `precompile start/done` → `call start` → **`call done 7`** → `apply end` → **SIGSEGV**。
+
+**证据链（排除三种误判）**：同一二进制里 `run_in_program`/`nvm_in_program` 绿而 `fvm` 崩（不是"从程序里调执行遍"这条路普遍不通，`std::run` 也绿）；`fastvm.cpp`/`context.cpp` 自旧底上游 **0 笔**（不是 rebase 弄坏的）；换底零冲突。`std::run`/`nvm` 不崩，是因为它们走 `applyFrom` 里 `call(graph, frame)` 这个**重入专用入口**。
+
+**正确入口找到了但不够**：`invoke(ctx, program, graph, …)`（树上**零调用者**，注释写 "a caller that holds a graph"）——实测**不崩但丢效应**（`println(42)` 没落到 stdout，`[stdout] ok`、`2/5`）⇒ 换入口要连**效应刷新/控制台边界**一起动，估 2–3 小时，**排冻结后**。
+
+**卡**：`D:\Temp\2026-12-01-card-fastvm-subexec-reentrancy.cn.md`（含落点表：`pass.cpp applyRegisteredPass`、`pass/base.h PassRunResult.executedTheProgram`、`pass/sched.h applyFrom` 默认 `apply`、`pass_call_operator.cpp` 取 `entry`、`nodevm.cpp` 走 `call(graph, rootFrame)`、`fastvm.cpp applyFrom` 缺陷所在；规模 22 文件 `+264/−148`）。
+
+**不许做的三件**：① 不许为"可重入"去动 `apply` 的 `precompile` 语义；② 不许把 `fvm_in_program` 移出计划或标 `known_fail`（那是改测试迁就红）；③ 不许拿 `applyRegisteredPass` 的签名绕过。**枝停 `1bc790cb09`，不落、不推；冻结后由专用车道修。**
+
+## 2026-12-01 夜（P1 栈溢出卡追到底）两个独立递归点、都是深递归不是死循环
+
+构建机直跑（ssh `88zjwei`，树 `review-1127 @ 2571f508f1` 的 Release 产物）；卡追加到 `D:\Temp\2026-12-01-card-long-expression-stack-overflow.cn.md`（114 → 195 行）。
+
+**判词一：是深递归用光栈，不是算法性死循环。** 同一程序两种栈上限：
+```
+default 8192 KB : var N=600 exit=0 | var N=700 exit=139 | var N=3000 exit=139
+64 MB (65536)   : var N=700 exit=0 | var N=3000 exit=0 | N=4000/4500/5000 exit=0 | N=5600/6400 exit=139
+```
+⇒ **8× 栈把阈值从 ~600–700 抬到 ~5000–5600（同比例）**。旁证 `lit N=4585` 8 MB 平跑 3/3 崩、64 MB 全绿（gdb 下曾一次正常退出 ⇒ 卡上"边界抖动"= ASLR）。
+
+**判词二：两个形状死在两个不同递归点、每操作数栈耗差 7.3×。**
+- **变量链**（N=700，`bt` 总帧数 **2533**，栈顶 `camel::core::module::compileForLoad` ⇒ **模块编译期、不是 pass 期**）：`gir::Builder::visitOperand` → `visit` → `dispatch` → `visitLinkNode`（**4 帧/操作数、13.4 KB/操作数**，同级帧 `$sp` 差 `0x3440`），最深处再进 `foldLiteralCall` → `foldedLiteralValue` → `isFoldedOperator`，`#0` 是栈耗尽时正在算 `std::string` 哈希。**为什么按长度递归**：`visitLinkNode` 每个操作数调 `visitOperand`，而左结合链的**左操作数就是剩下整条链**，`visitOperand` 对非名字 operand 走 `visit(expr)` 回到 `visitLinkNode` ⇒ 深度 = `+` 的个数。
+- **字面量链**（N=5000）：回溯是**另一个点**——`gct::Builder::visitData` ↔ `visitBinaryExpr`（**2 帧/操作数、1.8 KB/操作数**，`$sp` 差 `0x720`，≥4000 帧）⇒ **GCT（AST→GCT）阶段**，不是 GIR 折叠；`4585 × 1.8 KB ≈ 8.4 MB` 与"4585 崩 / 4000 绿"吻合。
+
+**判词三：卡上那条"阈值差 5 倍 ⇒ 不是 parse"的推断只对一半。** 5× 的真来源是**两个形状死在不同递归点、每操作数栈耗差 7.3×**（13.1 KB vs 1.8 KB），可达 N 比 ~6.5× 由此而来；旁证 `var N=600 → 2423 行 DOT`、`lit N=4000 → 13 行 DOT` ⇒ 字面量链到 GIR 之前已被折成一个常量，所以撞不到 GIR 那条重递归。
+
+**⇒ 冻结后两条独立车道**：GIR 的 `visitOperand`/`visitLinkNode`（`src/compile/src/gir/builder_calls.cpp`）、GCT 的 `visitData`/`visitBinaryExpr`。**回归用例别按固定 N**（边界随 ASLR 抖动）：按栈深度判，或用例侧显式给大栈。
+
+## 2026-12-01 23:00–23:30 尖上 10 条真新红：定位到 `#6` 并撤销
+- 整层 `-Tier all -Backends all`（尖 `e1886afacb`）：`total 16559 / pass 16329 / fail 27 / skip 166 / known 37 / killed 1`。**10 条同一族**：`ref.foreach_gives_back` ×4、`closure_capture_gives_its_box_back` ×4、`ref_handle_capture.runs`、`plan_refs.closure_holder`；失败原文 `the table gives back three references at the operator: … gives 2`。
+- **A 侧对照**（`7b9eca0a16^`=`4b363795dc`，4 份 slow 计划）**57/57 PASS** ⇒ 不是红表漏记，是今晚真新红；二分第一盏坏灯 = `7b9eca0a16`。
+- **处置**：revert -m 1 → `ca1cfa8c8a`；重做车 `lane/autodiff-return-sink-narrow`（两处收窄）交回全绿。详见 `internal/work/autodiff/history.md` 同日条目。
+- **纪律升级（第二次撞到）**：**交回的五条判据没覆盖到的行为面，不能因为"全绿"就宣布没变**——"窄读证不了语义"（`opt-cse-map` 那次），"窄读也证不了 slow 层的引用计数"（这次）。

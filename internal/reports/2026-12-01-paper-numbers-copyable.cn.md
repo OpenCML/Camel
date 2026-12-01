@@ -173,3 +173,30 @@
 | **不同树（按本尖记）** | A10 `git grep -ci 'ssa' -- src` | 本尖 **1286**（253 个文件计数之和）；页上 1295（`8e76dad555`）→1282（`f75a33d86`）是**两棵旧树**的数，**不可直接比** |
 
 **仍需窗口/更强机器（不得写）**：批 B 全部（秒数）、§3-4 词边界 64 与 `residue=0`（脚本只能 Windows 侧）、W2/§4-1 秒数、W3/W6（无脚本）。
+
+
+---
+
+## 23:40 追加：在当尖 `30f09a1c03` 上重数（本文上表的三个数要改）
+
+**为什么追加**：上表的数取在旧尖，而今晚尖动过三次（`e1886afacb` 撤 `#6` 得 `ca1cfa8c8a` → 记录 `65497fe266` → 晋级 112 记录 `30f09a1c03`）。以下每个数都带命令与原文。
+
+| 指标 | 本文上表 | 当尖 `30f09a1c03` | 判词 |
+|---|---|---|---|
+| `#op` 声明 | 162 | **162** | 没漂 |
+| `export func` 声明 | 333 | **334** | **漂 +1**：唯一差在 `graph`（`+export func bit_pattern(n: Node) => int?`，来自 `d73e885997`）。**正文若写 333，必须同时标树 `61669c5f82`（11-30）。** |
+| 27 模块运行时算子 | 456 | **457** | **上表少记 1**：`tiles 11→12`（上表已记）+ **`graph 70→71`（上表未记）**；仓内 CSV 的 455 是 `61669c5f82` 那份，构造上不可能含 12-01 的两个 +1 |
+| `OperatorGroup::create` | （不得引用） | **153**（23 文件） | 数成立，但它是**算子组**，不是算子数：一组持一串按声明顺序解析的重载；声明面 162+334、运行时面 457 都与它不同 ⇒ **只可写"导出的算子组 153 个"** |
+
+**运行时算子的重数命令与原文**（构建机，当尖构建；这是计数不是计时）：
+```
+node benchmarks/cc/perf-w/w9-module-operators.mjs --bin <当尖构建的 camel.exe>
+tip 30f09a1c03 | binary Camel v0.2.50 (Build ead0e3079197_archive/bare_integration_20261128_5615_g30f09a1c03)
+sha256(16) of out/latest/bin/camel = 682338bb9ebcae21
+table: 27 module(s) with a declaration file; run-time operators summed: 457
+tiles 12 (run-time 12 / rows 350 / #op 0 / export func 5)
+逐模块：tiles 11→12、graph 70→71 / rows 408→409、rewrite rows 426→427（run-time 仍 18），其余模块 run-time 一列没动
+```
+**声明面的重数**（`w9-module-operators.mjs:66-74` 的两条正则，逐 `src/stdlib/<m>.cml`，28 模块）：`#op` 合计 **162**（27 模块逐个相同）；`export func` 合计 **334**（唯一差在 `graph`）。
+**出处两枚仍在**：`git cat-file -t 7b059ae1c0` → `commit`（`bench: the interval of mc_pi and monte_carlo, timed inside the program`）、`git cat-file -t 53c94b0a49` → `commit`（`Merge lane/ast-parent-fix into integration`）；今天三次换尖没丢。
+**一处更正**：`2026-12-02-paper-number-provenance.cn.md:311` 把 +1 归给"`tiles` 声明面新增算子"——**不成立**（`tiles.cml` 在 CSV 底与当尖都是 `export func` 5 / `#op` 0，`b0b1267b9e` 只加了一行 `/// @example` 注释）；+1 来自**运行时表行**（`0088fc3af0` 改 `census.cpp` `+10/−3`），而 `graph` 那 +1 与它无关、是 `d73e885997` 的 `bit_pattern`。

@@ -579,3 +579,21 @@ o-child 只占 6.68%，页上那组是 91% 的另一形状）；W1-2/W1-3 → �
 - **尖上快层 2 条红**：`opt.loop_collect_copy.{fvm_and_full_pipeline,two_loops_lang_cse}`，`GraphInvalid: Draft payload planning found dead node ref 7/29 in region-port list of node 20/43`（`<graph::commit>` 抛出）；`-Jobs 1` 与两棵树都复现，失败产物备份在宿主 `/tmp/reweigh-20261201/red-loop-collect-copy/`。
 - **④ RQ3 计数（构建机）**：类 1 **13 个形状**，tiered 13/13、all 13/13 拦下、3 条对照无误拒；类 2 构造 2 个（提交校验拦不住、只有前缀差分发现）；前缀差分 100×33 格 = OK 3182 / REFUSED 12 / REFUSED_UNLOCATED 40 / RUN_ERROR 66，6 程序有坏格且**在 `default`/`none` 档就有**（生成器或前端差异）；饱和对贪心 **3/5 逐字段相同**（45/17/57、55/25/80、36/13/39），2/5 在 `rewrite::extract` 上自毁（`svm_train` "lies on a cycle of inputs"）。
 - **版本存活（`D-1201-109 ⑥`）**：`with_grad` 是**函数不是遍**（`autodiff.cml:69`、`vjp.cml:218`，模块不注册 pass）⇒ 形状只能是"`opt::cse` 作遍 + 程序内每轮真跑梯度"；读数 `graph_versions_max 51 / final 51 / collections 19`（3 次一致，`graph_mb=1`，10⁴ 轮）⇒ **同时上不抬高上限**。
+
+## 2026-12-01 夜：论文计数补两件、撤回一个我自己的数、`#7` fold 判死为 O(N²)
+
+**① `stage-faults-*` 转录完成**（只读，7 页全在）：四后端 × 6 前缀 = **2,400 格 / 2,344 OK / 56 红**（`RUN_ERROR` 48 + `REFUSED_UNLOCATED` 8）；逐 stage 拆 `none 2 / macro 2 / inline 2 / fold 4 / cse 2 / dce 2`（每后端）。**`algebra` 那 400 格没跑是量具缺项**（`test/tools/progen/runner.py` 的 `REWRITES` 里没有 `algebra`），不是跑红。注入静默值 14 条 **13 过 1 红**，唯一红是 `commit_loop_body_read`（期望 exit 60 实得 0，且拒绝正文里节点号漂移 `OPER 25 (:op/copy)` vs 断言 `COPY 24`）⇒ **判据成立、断言要改**。另：`20261128_150654_…_csem2` 这个 run id 在页上就是省略号，引用时写"页上省略"或去 `test/results/log/` 取全；`load` 与 `binary built` 是两页拼合，引用要写明各自来自哪页。
+
+**② `rewrite-native.lines_*`**：尖 `53c94b0a49` 上 `opt.cml` **632**（1 文件）vs `cxx/opt/**` **8,996**（27 文件，`wc -l`）；实现面 7 文件 **5,675**；三口径并列（`wc -l` 8,996 / `(Get-Content).Count` 8,999 / 非空 8,530）。记录树 `353d36e3d1` 的 **552 / 8,768 / 5,504 全部复核成立**（可作"旧树 vs 当尖"的增量引用）。
+
+**③ 撤回一条我自己的数**：先前引的「C++ **7,520 行 / 11 文件**」**复不出**（27 文件 8,996、7 文件 5,675、13 个 `.cpp` 7,954、`generic/*` 7 文件 4,236 都不是它）⇒ **永久撤掉，不再引用**。
+
+**④ 两条口径更正**：契约引的「13 组根因 / 11 个约简程序」**出处不在本树、但有清单指针**（`benchmarks/cc/paper-data/reread-manifest.json:69` → `records/e3-summary-29ea0a011.md` 的 E9 节）⇒ 写法应是"需取归档原件"，不是"查无此数"。同页 `:402` 给出 `47/57/26` 对 `423/102/81`（fold 47/423、cse 57/102、dce 26/81）与 `87.7/95.2/99.8`，而它们是**逐 stage 行数、不是按文件**——树里 `opt.cml` 一个文件装四个重写、`generic.cpp` 2,304 行被多个 stage 共用 ⇒ **按文件切永远得不到 47/57/26**；文件级比值（1:8.98 / 1:14.23）**不能冒充** `lines_lang/lines_cxx`，要引那两列只能取归档原件或在冻结尖上重做逐 stage 归属。
+
+**⑤ `#7` fold：判死为 O(N²)**（构建机、标"不可比、只作相对形状"）。`opt::fold` **397 ms → 204.94 s（×515）**而规模只 ×20。`graph:is_written_slot` 单次 **52.6 µs → 1.55 ms（×29.5）**、调用次数 ×19.97 ⇒ 单次近似线性于图规模 × N 个节点 ⇒ **O(N²)**；`:mark/map_arr` 占比 51.5%→50.2% **没升**（它是容器，行里装的就是 `is_written_slot` 的时间，报告 `operator time 198.6%` 的嵌套重复计入即证据）；`graph:replace` 只占 2.6%→3.7% ⇒ **旧口径"墙在逐次 `replace`"作废**（那来自单独的 `replace` 微基准，不能与真实 fold 分布互引）。归因链：`opt.cml:361 fold_round` 的 `visited->map` → `evaluated/foldable(n)`（`:81/:291/:320`）→ `isWrittenSlotKernel`（`src/stdlib/graph/read.cpp:1234`，主体 `:960-1000`）。**修法方向 = 让该查询在一轮 fold 内可缓存**（同一草稿版本内逐节点重复问同一个问题），属设计改动、排冻结后。
+
+## 2026-12-01 22:40–23:40 窗口四段（三段到手）与论文计数重数
+- **窗口开不了的真因是判据错**：`sweep-clean.ps1` 的 `builds -eq 0` 把 **agent 宿主的 `node` 进程**也算作别人的构建 ⇒ 会话活着时永不成立。v4 三次 `builds 5/5/8` 里 `clang/ninja/cmake` 全为 0；改判据后同机同段 **`builds 0` → ACCEPT**（`cpu avg 5.7% / max 12.0% / free 18.3 GB`）。v4 attempt 原文保留为证据。
+- **读数**（工作站、绑核、高性能电源、`sha256(16) 6659e4992961752a`、revision `db6b366e65`）：`mcpi` **4.20x**（18.157→4.323 s，hits 两腿一致 3926996777）；timed **0.27x / 0.28x**（`prl-default` 两格 `|span−own|` 5.4%/9.4% 标 `待查`、不入比值 ⇒ 该对照今次不可用）；**144 格矩阵全取到**（每后端 36×4，`NA` 是 `fvm/jit/prl` 无 `translate_ms/compile_ms`）。**宽度块如实未跑**（`stopped before running … (MaxMinutes 40, Deadline 23:00)`）。
+- **论文的数在当尖重数**：`#op` **162**（没漂）、`export func` **334**（**漂 +1**，`graph` 的 `bit_pattern`）、运行时算子 **457**（论文写 456，**少记 1**：tiles +1 已记、**graph 70→71 未记**）、`OperatorGroup::create` **153 只算"算子组"不得当算子数**。出处 `7b059ae1c0`/`53c94b0a49` 均在。
+- **W4 那张表作废**：`C0–C3` 全是 `exit=1` + 空 digest（参数没写 `--arg`，被当裸词塞进 pass 位），`wall_ms` 是报错耗时；`C4` 是唯一有效格。改正后五条全 `exit=0`，`C4` digest 与原表逐位相同。原始数据已进仓 `internal/reports/w4-take-and-run-raw-2026-11-30/`。

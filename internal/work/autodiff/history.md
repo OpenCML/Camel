@@ -102,3 +102,24 @@ RUN_EXIT=0
 `shape 68` / `reshape 18` / `:op/access_key 23` **两侧逐字相同** ⇒ 它们是程序自己的 `shape(...)` 调用（`train_step.cml:158`/`:162`，启动一次），不是 tangent 物化。
 
 `test/cases/perf/step_budget.py` 那四处缩进字面量（12 空格）跟着 `eb20efab7b`（循环头三行并成一行、体左移一级）没对齐，导致计数已正确（34=pin）仍报"timed body 不是期望的"⇒ 机械对齐后 `step.count` PASS；该对齐单独一笔提交（用例侧，不与语义改动混）。
+
+## 2026-12-01 夜：#124 侦察判死为"甲"，并把它改成一枝
+
+侦察页 `D:\Temp\recon-D-1201-124.md`（443 行，仓库外）。`grad_captured_var_written.cml std::opt` 的 rc=134 是 `state/module.cpp:106` 的 `!handle->disposed()` 保证被踩，性质是 **over-release（跨图共用同一计数器）**，不是泄漏：每个盒子 `1 + retains − give-backs = 0`。
+
+**7.3 的分叉判死为甲**（只读，仪表版二进制）：11 条 apply **全在一张 37 节点 plan** 里，另一张 28 节点图对这些 `state::ref` **零条行** ⇒ 不是"两图各记一次出生"。37 节点那张自己是平的（`slot1 = 1 出生 + 3 取`、`slot2 = 1 + 2`）⇒ 归零**按计划**发生，不是记错数。真病灶：**归零之后那次读是打包进闭包、由被调方执行时的读，任何 plan 都没给它记行**（在被调方那张图里它是外来值）⇒ 调用方在调用位 give-back 就是释放点。
+
+**⇒ 对修法是加严，不是改方向**：H1 判据必须两句，**缺一改完还会崩**——① 这样的值在**进入被调实例时取一次 hold**（位置规格照 `exec_plan.cpp:1802-1813`，只在产出节点取，不挪到调用位）；② give-back 落在**实例出口**、由 `runNode` 返回后执行（`applyRefEntriesForInstanceExit`，与 `applyRefEntriesForLoopExit` 同构）。只搬行不取 hold ⇒ 从"立刻 over-release"变成"更晚的归零"。
+
+**枝**：`lane/autodiff-return-sink`（当尖 `4b363795dc` 起，闸当时 `lane/` 未合 = 20 开的一格）。判据含 `box_of_a_round` **必须仍是 rc=134**（病因不同：产出节点跑 4 次、计划只有一行）——它变绿或变成别样红即越界。
+
+**落地（当晚）**：`lane/autodiff-return-sink @ bbab7b62de`（1 文件 `src/stdlib/std/exec/exec_plan.cpp +32/−0`，**只动 `passesWhatItReadsOn` 一处判据**）→ 合并 **`7b9eca0a16`** → 尖 **`db6b366e65`**（`merged 1 / builds 1（25.2 s） / reading 4 plan(s), 0 red, 0 new / pushed yes`）。五条判据：① `grad_captured_var_written std::opt` **rc=0**、stdout 逐字 `1 / 2 / 19.0 / 6.0`，`autodiff.plan.toml -Tier all` 296/239/0；② A 的 `pos=20` 那对 `packed=1` 行**不再落**（`leaves=1`、值算 `kept`），两盒终值 **2/1 从不归零**；③ `box_of_a_round` **仍 rc=134**（同一 Guarantee/Reading）；④ `feat/modules+opt+mm` 4356/1710/0、`-AsMerge` 686/344/0、`--citations` rc=0；⑤ `live` 在 N=1/10/1000/10000 恒 1、`released=0`。
+
+**两条如实记账**：① **B 的表也变了**（同一判据对同一形状 FILL→`with_grad` 生效，`pos=6` 两条 give-back 不再落、终值 0/0 → 1/1；`B` 仍 rc=0、stdout 不变）——这是"行按明文不落"的必然结果，属**行为变化**，不是误伤；② `released=0` 是甲 的既定取舍（模块级盒子留到过程结束），**不随调用次数涨**，不另立卡。
+
+## 2026-12-01 22:00–23:30 `#6` 判错、撤销、以正确形状重做
+- **`#6`（`autodiff-return-sink`，合并 `7b9eca0a16`）被我判错**：我按 `exec_plan.h:344-350` 的注释（"行不落地、值算作 kept"）把它当"修实现偏离、不改语义"，**而它实际改了"还给调用者的引用个数"（3→2）**——那是可观测语义。我的五条判据（`grad_captured_var_written` rc=0、A 的 `pos=20` 两行不落、`box_of_a_round` rc=134、`feat/modules+opt+mm` 快层、`live` 常量）**没有一条数过"引用给回几个"**。
+- **证据四路**：① A 侧 `7b9eca0a16^`=`4b363795dc` 上那 4 份 slow 计划 **57/57 PASS**；② 二分第一盏坏灯正是 `7b9eca0a16`；③ `show --stat` 只有 `exec_plan.cpp +32`；④ 形状吻合"还 3→2"。
+- **已撤**：revert `83146ae49a` → merge 尖 `ca1cfa8c8a`（`diff --stat` = 1 file / 32 deletions），撤后 4 份 slow 计划 57/57、整层 fast 与 promotion-111 逐项相同。
+- **重做**：`lane/autodiff-return-sink-narrow @ d0514c78c1`（`+54/−0`）两处收窄——**不盖 `Call` 分支**、**算子只留"跑完还持有"那类**（`OperatorTable::isMarked`/`elementCalls` 排除 `foreach/map/filter/reduce`）；`grad_captured_var_written` 重新 rc=0 六行不变、十条红全绿、`box_of_a_round` 仍 rc=134。
+- **判词**：`#6` 的目的对、**形状过宽**；两处过宽一收，目的与用例契约不冲突。

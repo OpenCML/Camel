@@ -528,3 +528,17 @@ db7d934528   10-21   0.666         66.6
 - **判别实验（`fanout_all=true`）：判死"归并段被 fork 策略挡住"这一假设。** 同 n=8e6、`leaf=1e4`、`time::timed` 包住整次排序、Jobs 1、一个窗口内交替（`load 22.25→23.05`，按铁律 22 记**不可比**、只报相对量，三次中位）：`fvm -t 1` 609.6 ms / `prl` 默认 398.8 ms / `prl fanout_all` **360.0 ms**。而 `fanout_all` 把可 fork 单位从 **63 张抬到 1026 张（16×）**（`fork_ceiling=6 task_graph_budget_left=144`，深度上限与预算都被跳过；默认是 63 / `budget_left=81`）⇒ **多出来的 16 倍可 fork 单位只换到 10%，且两组区间重叠（默认最小 338.2 < fanout 中位 360.0）、没掉到 300 ms 以下**。⇒ **归并段的瓶颈不是 fork 策略，而是数据依赖的串行归约**（每个节点的归并必须等两个孩子；同一层虽独立，整棵归并树在关键路径上是 9 层 × O(n)）。**fork 策略不立卡。**
 - **代价一侧**：`leaf=100`（scope 爆炸档）`fanout_all` 比默认 **+1%**（2055.3 vs 2035.5 ms，区间重叠），串行 892.2 ms ⇒ 仍 0.44× ⇒ **这一档的代价是 scope 数（8 万个叶子调用），不是 fork 策略**；`fanout_all` 既不会更崩也不会变好。三条腿 checksum 全 `7999999` ⇒ **`fanout_all` 不改变结果**。
 - **下一手（设计改动，排冻结后、归决策者）**：要动的是**归并本身**——`src/stdlib/array.cml:366 export func merge_sorted::<T>` 与其 C++ 侧模块算子实现，做**并行归并**（输出区间对半分给两个线程 = merge-path）才是那一段的量所在；`mergesort(lhs)` + `mergesort(rhs)` + `merge_sorted` 这种写法天生把归并压在关键路径上。
+
+## 2026-12-01 夜：`call` 档的前提被驳回；0.55× 重新定位到"执行层 + 扩展性"
+
+车道 `lane/prl-call-loop-host`（`dfe24825b4`，**零改动**、`status` 0 行），枝 `lane/prl-slot-init @ 703f683340` 修槽那笔落尖后开始。
+
+**前提驳回（有 diag 原文）**：问题页那句 `graph 'one' is evaluated node by node: it has a loop` **在尖上 0 命中**；实际是 `graph 'one' is one sequential run: runs as bytecode (it has a loop and nothing to fork)`、`graph 'arm' … runs as bytecode` ⇒ 这条在 `50ede6dca2`（11-29）就修掉了，而问题页读数的树是 `333096c058`（在其后）⇒ **问题页读数与诊断对不上今天的树**（记录缺陷）。机制计数（host 无关）：`offered=320000 taken=0 inlined=320000`、`bytecode: calls=17`、`fork: calls=320000 taken=0` ⇒ 320000 次调用**全在镜像内**，改 `handoff.cpp:542-641` 不会有任何变化。
+
+**定位（留给"整段交字节码"那条路）**：被调图进了镜像、**调用者没进**——`graph '__g_63__' stays on the scheduler: it calls a graph that is not serial`；`handoff.cpp:693-705` 的 `obstacle` 闭包按"被调图 serial"传播，而镜像补充（`722-764`）只向 **callee** 方向闭包，从不把 caller 补回来 ⇒ **判据应按"被调图在镜像里"重算，不是按 serial**。即使改也只省 8 次调用，不可能把 0.55× 拉到 2.32×。
+
+**0.55× 的真构成**（同批比值，`load` 自报不可比、绝对值不取）：`prl -t 1 / std::fvm` = **1.05–1.08×**（`call_loopfree` 0.94–0.99×）⇒ 设计页 `T_1/T_S ≤ 1.1` 在这条用例上**已过**，每次调用只多 5–8%；而 `std::fvm` 自己为"带 1 轮循环的被调图"多付 **2.7×**（128.6 vs 47.0 ms，同一 320000 次调用），`prl -t 8` 在同一批是 **0.29–0.33 s**、**比 `fvm -t 1`（128 ms）还慢 2.3–2.6 倍** ⇒ 症结是**执行层循环激活成本 + 8 线程争用**，不在 host 判定、也不在每次调用。两项都在 P0 附近，**要决策者点头**才动。
+
+**两条臂**（不进树）：`D:\Temp\prl-arms\call 臂.cml`、`call_loopfree 臂.cml`；明日窗口四腿（`fvm -t 1` / `prl -t 1` / `prl -t 8` / `prl` 默认）× 5 次中位、绑核，`fvm -t 1` 定第①项、`prl -t 8 / -t 1` 定第②项。
+
+**另**：`prl-slot-init` 的未初始化槽修法已落尖（`3ff9fd5017`），读数 Debug `41/26/0/15`、Release 同、`-AsMerge` `868/541/0/327`、`[PASS] concurrent_alloc.prl_fans_out 84.27 ms`；`taskflow.cpp:1641` 的 `!takeTaskGraphBudget()` 才是真正的 cap（`:1383` 上限 `+= 2`）。
