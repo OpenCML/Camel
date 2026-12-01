@@ -243,3 +243,13 @@ n/signatures/nn.cml:116 把形状符号 [N,C,H,W] 当成值（xtents 是 int[]�
 枝 `lane/editview-block-type @ 0437237a83`（1 笔，基 `f5979008de`）。**根因不是漏检**：`gct/builder_expr.cpp:302-325` 原判据 `tt::as_ptr<FunctionType>(payload) != nullptr` 里 **`as_ptr` 是 `static_cast`**（`src/kernel/include/camel/utils/type.h:33-48`，只有 debug 里 `assert`）⇒ release 下**任何类型的载荷都返回非空** ⇒ `int!` 位置照样提交、块值按"那个类型"读 ⇒ 外来内存当整数——**7 次 `1.29–1.39×10^14` 的机制就是它**（不是随机数）。
 **改法**：`is_instance_of<FunctionType>(payload) || containsTypeVar(payload)` 才当函数类型；否则 `isEdit` 时 `SemanticDiag::EditBlockTypeNotAFunction`（**0x000224**）在**块头位置**、带期望类型 `payload->toString()` 提交（生成物经目录 `--write` 更新，未手改）。**类型变量豁免**：`=> F! when is_function::<F>()` 由约束层判（我第一版判据太紧、按"不改期望"退回了）。
 读数：四后端 `rc=1`、`stdout` 0 字节、首行诊断相同；`probe.editview` `34/33/0/1`（1 条既有 known failure `editview.generic_block`）；`feat/compile/edit_view` `4/4`；`regions 6/6`；fast 层 `8521` 里只剩基线一条红；`ast_hashes` 重录 `5049 行`；`diagnostics-catalog --check` rc=0。
+
+## 2026-12-01 收口（协调者摘要，读数取自当尖 ce37b82）
+
+三条判据全部核过，事项关。
+
+- 六条红清零：`[PASS] frontend.ast_record_changed / ast_record / ast_snapshot`、`[PASS] nullable_argument_not_plain / nullable_argument_not_generic`、`[PASS] fusion_group.profile.none`；五计划总账 `[SUMMARY] total: 141, pass: 130, fail: 0, skip: 10, known failures: 1`。`feat.compile.edit_view` 4/4、`probe.editview` 31 PASS + 1 个已申报 `[XFAIL] editview.generic_block`。
+- 期望有没有被动：`nullable` 两条的 `expect_*` 与引入版 `728c7f09eb` 逐字段相同（用例输入各加过一行 `let out: Node? = exit(d)`，因为 `exit` 的返回变了、隐式来源消失；另补第三条 `nullable_argument_not_implicit`）。`fusion_group` 的 golden 是 `36d7ce2f7f` 的申报过的重录（`allocations 68→75`、`inside operator calls 54→61`、`autodiff:with_grad` 的分配 `9→16`，其余未动）。
+- 裁定：判据 ② 的原话改成「`nullable` 两条的 `expect_*` 一字不许改；`fusion_group` 的 golden 只许申报过的重录一次、理由必须落在树里」；理由那句已由 `60061aa241` 补进 `test/cases/modules/tensor/fusion_group_profile.py`（+5 行注释）。
+- 块身份：`test/cases/runtime/block_identity.py` + `feat/runtime/block_identity.plan.toml`（`[PASS] runtime.block_identity.a_body_names_its_content`，`block_body` 3/3）⇒ 已有钉住的用例。
+- `iv-region-port` 的 Debug 半边：未复核：主机无 Debug 产物（`out/debug` 里 `camel` / `libcamel.so` / `build-info.json` 全缺，`RUN_EXIT=4`）；Release 快层新增红 0（`fail: 0`、`probe/` 在红表 0 行）。除非决策者批一次 Debug 构建，这条只写"未复核"。

@@ -546,3 +546,12 @@ o-child 只占 6.68%，页上那组是 91% 的另一形状）；W1-2/W1-3 → �
 **两处清单要补**：`Measure-Command { & $camel $case … }` 是**片段**（`$camel`/`$case` 未定义）；`§4-2` 说 `gc_soak` 要两个 `--arg` 但**值没写出来**。
 
 **结构性问题（比任何一条命令都重要）**：**构建机上没有 `pwsh`**（`command -v pwsh` → none）。清单里 8 条 `pwsh -File …` 在构建机上一条都不能直接执行——冻结夜照抄会在 8 条上全部"命令不存在"，那不是数不对，是**跑不起来**。⇒ 已派一条车道给每条写**宿主侧等价命令**（`camel-run.sh` / `node` 入口）并干跑验证，跑不了的逐条写"只能在 Windows 侧 + 谁怎么跑"。
+
+## 2026-12-01 W6 第 4 步证完（协调者摘要）
+
+`-Records` 重算这条路能用，且不启动 camel。小样 3 程序（`-Limit 3`）：
+
+- 跑的模式 `identical 3 / total 3`、rc=0、wall 1.97 s；`-Records` 重算同表、rc=0、wall 0.51 s，`Compare-Object` line for line 相同；另加一组三桶样本（identical / refused-same-diagnostic / other）也一字不差；5 行合成 records 能让五个桶同时出现。
+- 真在算：把 `rc1` 由 `0` 改 `1` ⇒ `identical 3` 变 `identical 2 + other 1`；把 `rc2 139→0` ⇒ `different` 桶出现。
+- 不启动 camel：`-Camel` 指向不存在的文件、`-Remote` 指向不可达宿主，输出一字不差；无 `out/` 的目录也能跑。
+- 它不会说的坏消息：删掉 records 一行 ⇒ 只是 `corpus:` 3→2、`total` 3→2，rc 仍 0、它自己不点名（`-Records` 不枚举语料，那条"记录数 ≠ 枚举数就 `exit 2`"的守卫只在跑的模式里生效）。⇒ 冻结夜第 4 步的判据已改成"逐桶相同且 `corpus:`/`total` 相同"，并写进 `internal/reports/2026-12-01-w6-freeze-night-commands.cn.md`。
