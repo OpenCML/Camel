@@ -845,3 +845,16 @@ expect_exit = 0
 expect_stdout_contains = ["selection-plans-exist: ", "0 missing"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 60000
+
+[[tests]]
+name = "selfchecks.multi_backend_records"
+tier = "fast"
+desc = "`test/tools/multi-backend-records.test.mjs`: the record carries `backends_read=` and `backends_covered=` beside a `backends=` line whose old meaning (absent = every back end) is unchanged, an old record still parses, and `--as-merge` forwards the `--backends` list the caller gave instead of replacing it with the merge selection's own answer. Text and fixed arguments only: no host, no build, no `pwsh`."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/multi-backend-records.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["multi-backend-records: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 120000
