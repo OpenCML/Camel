@@ -29,14 +29,24 @@ by `1/n`, `w1` by `1/64`): the six rows train the same function, and the only th
 changes is the cost of the `n × n` product. The loss falls monotonically from 1.0, so
 `loss_first` and `loss_last` on the `BENCH` line are the run's own check.
 
-Commands, one per column:
+Commands, one per column. **The thread count is part of the command, not a note beside it.** The Camel
+side takes it only from `-t` (`docs/cli.md`, `-t`/`--threads`: "the threads a run may use, for every
+pool of it … without the option each uses the machine's core count. There is no environment
+variable for it"); the PyTorch side takes it from `OMP_NUM_THREADS`/`MKL_NUM_THREADS` and reports the
+pool it got as `torch.get_num_threads()`. A Camel command without `-t` is a run at the machine's core
+count, and no PyTorch thread count can be matched to it: the two rows would be two measurements, not
+one row.
 
 ```
-camel mlp-e-size.cml std::nvm --arg n=64
-camel mlp-e-size.cml std::fvm --arg n=64
-camel mlp-e-size.cml std::jit --arg n=64
-python mlp-e-size.pytorch.py --n 64
+camel -t 1 mlp-e-size.cml std::nvm --arg n=64
+camel -t 1 mlp-e-size.cml std::fvm --arg n=64
+camel -t 1 mlp-e-size.cml std::jit --arg n=64
+OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 python mlp-e-size.pytorch.py --n 64
 ```
+
+One thread on each side is the pairing the shakedown below was taken at. A window that reads the
+Camel columns at `-t 16` must read the PyTorch column at `OMP_NUM_THREADS=16` in the same window,
+and say so on the same page as the numbers.
 
 All three Camel columns run the same program and the same timed span; only the back end differs.
 There is no per-backend variant of the program.
@@ -73,10 +83,21 @@ outside. It prints the same `BENCH` line plus its version, device, dtype and thr
 CPU only, and that is why it sits beside the other three columns: the Lang side is a CPU run, so
 this column is a CPU run as well (eager, `torch.device("cpu")`, f32). A GPU run would not be the
 same measurement and cannot be compared with the Camel columns. The thread count is printed
-because it decides what the number means; it is set with `OMP_NUM_THREADS` to match the Lang side
-of the window.
+because it decides what the number means; it is set with `OMP_NUM_THREADS`/`MKL_NUM_THREADS` to the
+same number the Camel side is started with (`-t`), **and that number is 1 on both sides for the rows
+of this page**: `-t 1` for the three Camel commands above, `OMP_NUM_THREADS=1 MKL_NUM_THREADS=1` for
+this script, whose `threads=` field then reads `1`. A row of this table is not comparable to a row
+read at another thread count.
 
 ## Shakedown: six rows, one run each (build host, not a paper reading)
+
+**These six rows are not a citable reading.** They were taken on the build host at one run per row
+while the host's load average went from 19 to 53, and — the part that matters for a comparison — the
+thread count was not written down with them. The numbers are consistent with one thread on each
+side: `n = 1024` on `nvm` read 54.37 s here against 58.67 s for `-t 1` on a quiet workstation, and
+the PyTorch script's `n = 1024` read 28.69 s here against 26.74 s for `OMP_NUM_THREADS=1` there. So
+they are kept as a shakedown that says the six rows run and the span is framed, with their thread
+count now stated, and they are not quoted as a measurement.
 
 Machine: `tangshan88`, 32 cores; the load average was 19 at the start and 53 at the end of the
 window (the host was shared with other lanes), which is why these are "it runs and the span is
@@ -107,10 +128,13 @@ The calibration that chose 8000 steps: at 8000 steps the widest row (`n = 1024`,
 54.37 s here, so the same row stays under about two minutes on a host under this load.
 
 The PyTorch script runs in the same window: at 8000 steps it prints `n = 64` 2.66 s and
-`n = 1024` 28.69 s with one thread, and the same `loss_first`/`loss_last` the Camel columns print
-(to f32 rounding: 2.83e-14 against 2.81e-14 at `n = 64`), so the two sides time the same
-computation. The thread count matters more than it looks: the same script with PyTorch's default
-32 threads on this host did not finish a single row in ten minutes while the host carried a load
-average above 50, and finished in seconds with one thread. The PyTorch column is therefore read
-with `OMP_NUM_THREADS` set to the same count the Camel side runs with, and the count is printed on
-every run.
+`n = 1024` 28.69 s with **one thread** (`OMP_NUM_THREADS=1 MKL_NUM_THREADS=1`, `threads=1`), and the
+same `loss_first`/`loss_last` the Camel columns print (to f32 rounding: 2.83e-14 against 2.81e-14 at
+`n = 64`), so the two sides time the same computation. Both of those numbers belong to the shakedown
+above and are not citable: they are one run each on a host under load, and the Camel side's `-t` was
+not recorded with them (see "These six rows are not a citable reading"). The thread count matters
+more than it looks: the same script with PyTorch's default threads on this host did not finish a
+single row in ten minutes while the host carried a load average above 50, and finished in seconds
+with one thread. The PyTorch column is therefore read with `OMP_NUM_THREADS`/`MKL_NUM_THREADS` set to
+the same number the Camel side is started with (`-t`), **1 for the shakedown and 1 for the commands
+above**, and the count is printed on every run as `threads=`.

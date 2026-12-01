@@ -1,0 +1,138 @@
+# The two sides of the MLP row at one thread each, with the run's own cost figures.
+#
+# The perf-e-size page compares a Camel run with a PyTorch run of the same 8000 steps. The page
+# prints the four commands with their thread count (`-t 1` for Camel, `OMP_NUM_THREADS=1
+# MKL_NUM_THREADS=1` for the script) because `-t` is the only way the Camel side takes one, and
+# because a Camel run without it uses the machine's core count: two runs at different thread counts
+# are two measurements, not one row.
+#
+# This plan is how those four commands are run when the row is read: every entry names its thread
+# count in its name and in its command, and the PyTorch entries check `threads=1` in the script's own
+# line, so the record says which thread count produced the number. The runner also records, for each
+# entry, `cpu_ms` (the CPU time of the case's process tree) and `child_ms` (the wall time the child
+# ran), which is what says whether a run was one thread or more: `cpu_ms / child_ms` near 1 is one
+# thread, and a figure well above 1 is a run that took more than the one core it declared.
+#
+# Three entries per cell, so the reading is a median of three and the spread is visible; the page
+# takes the median of a cell's three and writes the spread beside it. It is a pointed plan -- run it
+# with `node scripts/test.js benchmarks/cc/paper-data/mlp-e-size.plan.toml` -- and belongs to no
+# batch: at 8000 steps a Camel row costs about a minute, so the whole file is about six.
+#
+# `kind = "benchmark"` makes every entry run alone, which is the point: the wall clock is part of
+# what these entries measure, and the two sides are read against each other.
+id = "cc.paper-data.mlp-e-size"
+tier = "slow"
+
+[defaults]
+kind = "benchmark"
+parallel = false
+cores = 1
+timeout_ms = 600000
+
+[[tests]]
+name = "e-size.camel.n64.t1.rep1"
+desc = "The Camel side at n=64 with one thread, run 1 of 3. `-t 1` is in the command the record keeps."
+case = "mlp-e-size.cml"
+args = ["-t", "1", "${case}", "--arg", "n=64", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["BENCH n=64 steps=8000"]
+
+[[tests]]
+name = "e-size.camel.n64.t1.rep2"
+desc = "The Camel side at n=64 with one thread, run 2 of 3."
+case = "mlp-e-size.cml"
+args = ["-t", "1", "${case}", "--arg", "n=64", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["BENCH n=64 steps=8000"]
+
+[[tests]]
+name = "e-size.camel.n64.t1.rep3"
+desc = "The Camel side at n=64 with one thread, run 3 of 3."
+case = "mlp-e-size.cml"
+args = ["-t", "1", "${case}", "--arg", "n=64", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["BENCH n=64 steps=8000"]
+
+[[tests]]
+name = "e-size.camel.n1024.t1.rep1"
+desc = "The Camel side at n=1024 with one thread, run 1 of 3."
+case = "mlp-e-size.cml"
+args = ["-t", "1", "${case}", "--arg", "n=1024", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["BENCH n=1024 steps=8000"]
+
+[[tests]]
+name = "e-size.camel.n1024.t1.rep2"
+desc = "The Camel side at n=1024 with one thread, run 2 of 3."
+case = "mlp-e-size.cml"
+args = ["-t", "1", "${case}", "--arg", "n=1024", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["BENCH n=1024 steps=8000"]
+
+[[tests]]
+name = "e-size.camel.n1024.t1.rep3"
+desc = "The Camel side at n=1024 with one thread, run 3 of 3."
+case = "mlp-e-size.cml"
+args = ["-t", "1", "${case}", "--arg", "n=1024", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["BENCH n=1024 steps=8000"]
+
+[[tests]]
+name = "e-size.pytorch.n64.t1.rep1"
+desc = "The PyTorch side at n=64 with one thread, run 1 of 3. The script's own line must read `threads=1`, so the record proves the count rather than restating the command."
+tool = "python"
+case = "mlp-e-size.pytorch.py"
+args = ["${case}", "--n", "64"]
+envs = ["OMP_NUM_THREADS=1", "MKL_NUM_THREADS=1"]
+expect_exit = 0
+expect_stdout_contains = ["BENCH n=64 steps=8000", "threads=1"]
+
+[[tests]]
+name = "e-size.pytorch.n64.t1.rep2"
+desc = "The PyTorch side at n=64 with one thread, run 2 of 3."
+tool = "python"
+case = "mlp-e-size.pytorch.py"
+args = ["${case}", "--n", "64"]
+envs = ["OMP_NUM_THREADS=1", "MKL_NUM_THREADS=1"]
+expect_exit = 0
+expect_stdout_contains = ["BENCH n=64 steps=8000", "threads=1"]
+
+[[tests]]
+name = "e-size.pytorch.n64.t1.rep3"
+desc = "The PyTorch side at n=64 with one thread, run 3 of 3."
+tool = "python"
+case = "mlp-e-size.pytorch.py"
+args = ["${case}", "--n", "64"]
+envs = ["OMP_NUM_THREADS=1", "MKL_NUM_THREADS=1"]
+expect_exit = 0
+expect_stdout_contains = ["BENCH n=64 steps=8000", "threads=1"]
+
+[[tests]]
+name = "e-size.pytorch.n1024.t1.rep1"
+desc = "The PyTorch side at n=1024 with one thread, run 1 of 3."
+tool = "python"
+case = "mlp-e-size.pytorch.py"
+args = ["${case}", "--n", "1024"]
+envs = ["OMP_NUM_THREADS=1", "MKL_NUM_THREADS=1"]
+expect_exit = 0
+expect_stdout_contains = ["BENCH n=1024 steps=8000", "threads=1"]
+
+[[tests]]
+name = "e-size.pytorch.n1024.t1.rep2"
+desc = "The PyTorch side at n=1024 with one thread, run 2 of 3."
+tool = "python"
+case = "mlp-e-size.pytorch.py"
+args = ["${case}", "--n", "1024"]
+envs = ["OMP_NUM_THREADS=1", "MKL_NUM_THREADS=1"]
+expect_exit = 0
+expect_stdout_contains = ["BENCH n=1024 steps=8000", "threads=1"]
+
+[[tests]]
+name = "e-size.pytorch.n1024.t1.rep3"
+desc = "The PyTorch side at n=1024 with one thread, run 3 of 3."
+tool = "python"
+case = "mlp-e-size.pytorch.py"
+args = ["${case}", "--n", "1024"]
+envs = ["OMP_NUM_THREADS=1", "MKL_NUM_THREADS=1"]
+expect_exit = 0
+expect_stdout_contains = ["BENCH n=1024 steps=8000", "threads=1"]
