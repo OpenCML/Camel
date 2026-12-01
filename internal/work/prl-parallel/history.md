@@ -468,3 +468,22 @@ db7d934528   10-21   0.666         66.6
 | 各层合并 | 0.1814 | 0.8805 | **0.21×** |
 
 `[prl] offered=0 taken=0 inlined=0` ⇒ **1024 个互不相关的块一个 task 都没切**；合并段多出的 0.70 s 全是调度开销。上限 = **15.6×（28 核）/ 8.8×（8 核）** ⇒ **5× 可达，差的是两件正相反的事：独立兄弟要 offer 成 task、合并段不许负收益**。
+
+### 2026-12-01 分叉的安全点：三件已知缺陷（P0 修法 C，不落地）
+
+**修法本身对**：`runForkBody` 里 `callPrepared` 之前加 `FastVmSafepointScope`（与 `handoff.h:89` 同一写法）。
+- ① poison 三宽度各 3×20：**9 组全 20/20**，0 错值 0×134 0×139；② 不开 poison 默认宽度 3×20 全对；
+- ③ **300 次直跑对照：修前 282/300（15 错值 + 2×134 + 1×139 = 6.0% 非正确）→ 修后 300/300**；两侧 `taken=144`（通道确实走到）。
+
+**为什么不能落**：`prl_handoff_functional` **6/6 红**（`gave_up=1: the gate gave up on a collection`）。`joinFork`（`handoff.cpp:313-325`）在父线程自己的区内 `yield()` 自旋等子任务；修好后取走线程请求收集，收集要等"无人在区内"，等不到的正是抱着区的父线程。
+
+**根因是"这条洞是承重的"**：`ForkHandle` 有两个跨线程裸值都不在根里——`args`（`fastvm.cpp:208` 捕获 → `handoff.cpp:226` 存 → `:299` 消费）与 `value`（子线程写、父线程在 `joinFork` `:326` 读）。它们今天安全**正因为**父线程抱区自旋把世界停住。给自旋包 `BlockingWaitScope` 后，收集会落进"子写 `value` → 父读 `value`"这条缝，两者同时暴露。
+
+**三件已知缺陷**（冻结后按"设计级有根单元"重做）：
+1. **fork body 漏接安全点 gate**：`runForkBody` 无 `FastVmSafepointScope` ⇒ 解释器 call boundary 直接 `autoSpace().safepoint()`，不设 `stopRequested_`、不等区空；
+2. **`joinFork` 自旋未声明为阻塞等待**：`taskflow.h:116-118` 写了正确形状（会等的地方用 `mm::BlockingWaitScope`），钩子也注册了（`taskflow.cpp:1329`），实现没跟；
+3. **fork 交接的 `args`/`value` 无根**，且靠 1 的自旋副作用护住——三者里唯一的设计级洞，也是"为什么不能只修 1"的证据。
+
+**口径（论文必须写）**：**红表里没有这件，因为计划不是探测器**——`stress/para/handoff_prl_poison` 在未修复基上连跑 150 次全绿（它自己的注释写着 "this entry is the evidence, not the guard"）。所以"红表干净"**不等于**分叉运行时是对的；默认宽度下 **6.0%** 的失败率只由 **300 次直跑对照**量得到（poison 开时默认宽度 26/120 = 21.7%，`-t 12` 6/20、`-t 16` 1/20、`-t 24` 3/20、`-t 4/-t 8` 0/40、`-t 1/-t 2` 0/40）。
+
+证据枝：`lane/prl-parallel-forkbody-safepoint @ a43f175ed8`（本地、未推、不合并）。
