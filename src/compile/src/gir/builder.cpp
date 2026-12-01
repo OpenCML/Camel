@@ -8,10 +8,12 @@
 #include "ssa_lowering.h"
 
 #include "camel/compile/gir/static_function.h"
+#include "camel/core/error/abort.h"
 #include "camel/core/numeric_convert.h"
 #include "camel/core/operator_names.h"
 #include "camel/core/rtdata/string.h"
 #include "camel/execute/entry_args.h"
+#include "camel/execute/limits.h"
 #include "camel/runtime/control.h"
 #include "camel/runtime/graph.h"
 #include "camel/utils/log.h"
@@ -883,6 +885,21 @@ void Builder::recordResult(const GCT::node_ptr_t &gct, const std::any &res) {
 }
 
 any Builder::visit(const GCT::node_ptr_t &node) {
+    // One frame per operand: a left-associative chain of `n` operators is `n` visits deep, and
+    // what pays for it is the thread's native stack. The limit that holds is therefore the
+    // stack's, not a count (camel/execute/limits.h, the same guard the interpreters use): a long
+    // chain is refused here as a diagnostic, where it used to take the process down with a
+    // signal. Nothing is refused that the stack holds, and the depth refused is the depth the
+    // operand costs -- 13 KiB for a call's operand against 2 KiB for a binary one -- so no count
+    // can stand in for it.
+    if (camel::execute::nativeStackNearlyExhausted()) [[unlikely]] {
+        const size_t usedKib  = camel::execute::nativeStackUsed() / 1024;
+        const size_t totalKib = camel::execute::nativeStackSize() / 1024;
+        diags_->of(SemanticDiag::ExpressionNestedTooDeep)
+            .atOrigin(node->origin())
+            .commit(usedKib, totalKib);
+        throw camel::core::error::BuildAbortException{};
+    }
     if (recorder_ == nullptr) [[likely]] {
         return dispatch(node);
     }

@@ -507,6 +507,7 @@ enum class SemanticDiag : uint32_t {
     EditBlockTypeNotAFunction   = 0x000225,
     VarArgumentSameRoot         = 0x000222,
     TopLevelVarMutable          = 0x000224,
+    ExpressionNestedTooDeep     = 0x000226,
 
     // Warnings
     // 0x90 and up, clear of the warnings above.

@@ -17,7 +17,7 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-340 diagnostics: 319 errors, 21 warnings. 15 carry a machine-applicable edit, 325 say why they carry none.
+341 diagnostics: 320 errors, 21 warnings. 15 carry a machine-applicable edit, 326 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -294,6 +294,7 @@ prints one entry.
 | `0x03000222` | [SemanticDiag::VarArgumentSameRoot](#varargumentsameroot) | Error | no |
 | `0x03000224` | [SemanticDiag::TopLevelVarMutable](#toplevelvarmutable) | Error | yes |
 | `0x03000225` | [SemanticDiag::EditBlockTypeNotAFunction](#editblocktypenotafunction) | Error | no |
+| `0x03000226` | [SemanticDiag::ExpressionNestedTooDeep](#expressionnestedtoodeep) | Error | no |
 | `0x03100090` | [SemanticDiag::ExitInUnusedBranch](#exitinunusedbranch) | Warn | no |
 | `0x031000C0` | [SemanticDiag::UnusedFallibleValue](#unusedfalliblevalue) | Warn | no |
 | `0x03100110` | [SemanticDiag::NullTestNeverNull](#nulltestnevernull) | Warn | no |
@@ -9625,6 +9626,28 @@ func main() => int! {
     return g
 }
 ```
+
+### ExpressionNestedTooDeep
+
+`0x03000226` · Error · `SemanticDiag::ExpressionNestedTooDeep`
+
+**Fix**
+
+None: choice: how to split a long chain is the writer's
+
+**Message**
+
+```text
+The expression nests deeper than the compiler's stack holds: {0} KiB of {1} KiB used.
+```
+
+**Help**
+
+```text
+The compiler reads an expression one operand at a time, so a left-associative chain of thousands of terms costs stack for every term. Split the chain into several statements (let a = ... + ...; let b = a + ...), or write the sum as a loop over the terms.
+```
+
+*No example: no test small enough to show raises it.*
 
 ### ExitInUnusedBranch
 

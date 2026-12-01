@@ -1,0 +1,47 @@
+# The one thing that must not happen to a long expression: the process dying of a signal.
+#
+# Two shapes, two recursions (they are the two `git show` backtraces behind
+# the two limits below): a variable chain is walked by the GIR builder, about 13 KiB
+# of stack an operand; a literal chain by the GCT builder, about 2 KiB an operand. Both used to end
+# in a signal with no diagnostic at all, at a depth that moved with the stack (7x between the two
+# shapes), so no fixed N could be asserted.
+#
+# What is asserted is therefore the shape of the answer and not a depth: no signal, and the refusal
+# is a diagnostic with a name. `var_chain_200` is a depth every stack holds -- it stays green, which
+# is the other half: the guard must not refuse a legal program.
+
+[[tests]]
+name = "compile.long_expression.var_chain_200"
+desc = "A 200-term left-associative chain is built: a depth every stack holds -- including the Debug build's -- is not refused."
+kind = "behavior"
+case = "../../../cases/compile/long_expression/var_chain_200.cml"
+args = ["${case}", "std::nop"]
+expect_exit = 0
+
+[[tests]]
+name = "compile.long_expression.var_chain_5000"
+desc = "A 5000-term variable chain is refused by name (`ExpressionNestedTooDeep`) instead of taking the process down with a signal."
+kind = "behavior"
+case = "../../../cases/compile/long_expression/var_chain_5000.cml"
+args = ["${case}", "std::nop"]
+expect_exit = "script"
+verify_script = """
+assert(input.signal === null, `died of signal ${input.signal}`)
+assert(input.exit_code === 1, `exit ${input.exit_code} with stderr: ${input.normalized.stderr}`)
+assert(input.diagnostics.length > 0, 'no diagnostic: the build said nothing')
+assert(input.diagnostics[0].name === 'SemanticDiag::ExpressionNestedTooDeep', input.diagnostics[0].name)
+"""
+
+[[tests]]
+name = "compile.long_expression.literal_chain_4585"
+desc = "A 4585-term literal chain is refused by name too: the other recursion (the GCT walk) is guarded by the same stack question."
+kind = "behavior"
+case = "../../../cases/compile/long_expression/lit_chain_4585.cml"
+args = ["${case}", "std::nop"]
+expect_exit = "script"
+verify_script = """
+assert(input.signal === null, `died of signal ${input.signal}`)
+assert(input.exit_code === 1, `exit ${input.exit_code} with stderr: ${input.normalized.stderr}`)
+assert(input.diagnostics.length > 0, 'no diagnostic: the build said nothing')
+assert(input.diagnostics[0].name === 'SemanticDiag::ExpressionNestedTooDeep', input.diagnostics[0].name)
+"""
