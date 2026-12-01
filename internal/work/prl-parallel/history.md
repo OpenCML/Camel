@@ -350,3 +350,19 @@ Camel Invariant Violation:
 - **到点处置**：4 小时不绿就**回退**、RQ1 的 prl 列横幅照旧、冻结后接着做。
 - **11-29 那条答复当时只落在问题页、没立事项（决策者自认漏了）**，本次随修复一起记进本事项判据：**join 必须用调度器已登记的阻塞等待，不另造**。
 - 卡片：`task-653`，车道 `lane-block-hash`，分支 `lane/prl-inflight-root`。
+
+## 2026-12-01T13:10:00+08:00 `task-653` 中途判决：缺陷**不是**"在飞句柄值无根"，(b) 是放大器
+
+**判据 1 红（每档 20 跑、`-Jobs 1`、`--gc-check poison`、干净树 `HEAD c387858528`）**：`-t 1` / `-t 2` / `-t 4` **各 20/20 绿**；`-t 8` **14/20**（错值 779243 585260 484371 783707 779243 683231）；默认宽度 **19/20**；三点全上（(a) 根 + (b) 宣告等待）**15/20、12/20（含 2 次 SIGSEGV）**；只留 (a) **11/20**（那批主机 560–1080 ms，负载不同，标非窗口）。⇒ **缺陷从 8 线程起出现**，三点**没让判据变绿**。
+
+**为什么 (a) 不是这条路（插桩读数，一次构建，已随回退删掉）**：每进程末尾 `joins=144 waitEnters=23..37 waitCollections=6132..22110 tracerCalls=3811..8070 handlesWalked=6273..22373 argMoves=0 valueMoves=0 graphMoves=0` ⇒ **collector 走了上万次在飞 handle、一个指针都没搬过**；该用例可交接的调用（`fib/gcd/mix/churn/inner_sum/drive`）参数与返回值**全是 `int`**。⇒ "在飞句柄值无根"（`task-650` 的口径）**解释不了这个用例**，我据此撤回把 (a) 当本缺陷解释。
+
+**(b) 是放大器**：宣告等待让 collector 在等待期**真的进来**（`waitCollections` 从 `0` → `6k–22k`），窗口变宽 ⇒ 红得更多。**不发布**；决策者原批的 (b) 已报撤回。
+
+**比"根"更强的判据**：`src/kernel/core/mm/poison.cpp:48-72` 命中保护页就打印 `GC poison: a pointer to a Camel object was used after a safepoint moved the object` 并 `_exit(134)`；而红的那批是"**一个错数 + `exit 0` + stderr 空**" ⇒ **不是读了被搬走的对象，是算出来的数本身错了**（值进了错的槽，或某次激活的结果没进该进的槽）。这条把"GC 根"方向整个排除。
+
+**改的方向**：在 `joinFork` 的返回值、`forkWriteSlot` 的写入、`captureCallArgValues` 读到的参数值上，逐点与 `-t 1` 的串行结果对照，找**第一次出现分歧的那次激活/那个槽**。插桩只加这三处、一次构建一批跑。
+
+**另立一条（不同判据，别混）**：`taskflow.cpp(2171)` `fillClosureCallFrame` 的 `closure->size() == closureNodes.size()`（"Taskflow closure size mismatch"）——`closure` 是 C++ 参数，跨 `planFor(...)`（`taskflow.cpp:628-663`）与 `framePool_.acquire(...)`（`:2145-2151`）到 `:2171` 才读。
+
+**留档**：`D:\Temp\prl-inflight-root-a-plus-b.patch`（21222 B，含临时插桩，**不应用、不进仓库**）、`D:\Temp\prl-inflight-evidence.md`、`prl-inflight-*.log`。树已回退干净（`src/` 与 `36_gc_handle_rules.md` 均 checkout、`status` 空）。
